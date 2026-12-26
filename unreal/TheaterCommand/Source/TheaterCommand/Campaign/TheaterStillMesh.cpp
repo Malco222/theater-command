@@ -2,6 +2,7 @@
 
 #include "Campaign/TheaterSpeed.h"
 #include "DynamicMeshBuilder.h"
+#include "HAL/IConsoleManager.h"
 #include "LocalVertexFactory.h"
 #include "MaterialShared.h"
 #include "Materials/Material.h"
@@ -14,8 +15,70 @@
 #include "StaticMeshResources.h"
 #include "UObject/UObjectIterator.h"
 
+#include <memory>
+#include <vector>
+
 namespace
 {
+	// (Waste, 25 December 2026; the header tells it whole.) Read as a model is made: a model made before a change goes
+	// on as it was made.
+	TAutoConsoleVariable<int32> CVarLeanStill(
+		TEXT("tc.Speed.LeanStill"), 0,
+		TEXT("0 (as it comes): every still model keeps Unreal's editing copy of its points for life, 152 bytes a point, shown or not, and each new proxy of it turns every point into the chip's form again, as before. 1: the ground's tiles and the squares of towns and of woods made from now on give that copy back at the end of the frame they are laid in, and keep their points once, in the chip's form (56 bytes a point); shown, the chip gets them from there, and hidden, the chip gives its memory back as before. A square hidden and shown again is not turned over again. The same buffers filled by the same calls: the same picture."));
+
+	// (With tc.Speed.LeanStill.) A square hidden and shown again costs the game's side nothing: its buffers stand. But
+	// the drawing thread sends every one of its points to the chip again in that frame, as it did before. The map
+	// paces the squares it shows by their points (tc.Speed.ShowSpread), and that pacing held both costs down. So such
+	// a square goes on counting there, at this share of its points.
+	TAutoConsoleVariable<int32> CVarLeanStillResend(
+		TEXT("tc.Speed.LeanStillResend"), 100,
+		TEXT("With tc.Speed.LeanStill 1: how much of a square that is hidden and shown again counts in the pacing of squares newly shown (tc.Speed.ShowSpread), in hundredths of its points. 100 (as it comes): all of it, so the squares come so many a frame exactly as with the switch off and the drawing thread sends no more to the chip in a frame than before. 0: nothing, so all such squares come in the one frame: the game's side has no work for them, the drawing thread sends them all at once."));
+
+	/** The kinds of still mesh (the names given to UTheaterStillMesh::Make) that give their editing copy back under
+	 * tc.Speed.LeanStill: the map's largest, and the ones nothing reads back. Not the lines and works of the table,
+	 * which the seam's keeper reads every time it looks (KeepSeamTwins, LayOverSeam), nor the rivers and the sides'
+	 * wash, whose inks are changed in place, nor an army's body, which its piece reads. A kind joins this list only
+	 * when every reader of an editing copy has been looked at: tests/waste-lean-still.test.ts. */
+	const TCHAR* const LeanKinds[] = { TEXT("LandTile"), TEXT("TownSquare"), TEXT("TownSquareFar"), TEXT("TreeSquare") };
+
+	bool GivesBack(const TCHAR* Kind)
+	{
+		for (const TCHAR* Lean : LeanKinds)
+		{
+			if (FCString::Strcmp(Kind, Lean) == 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A point of the editing copy in the chip's form, as the procedural mesh's own proxy converts it
+	 * (ConvertProcMeshToDynMeshVertex). */
+	void ToChipForm(const FProcMeshVertex& From, FDynamicMeshVertex& To)
+	{
+		To.Position = FVector3f(From.Position);
+		To.Color = From.Color;
+		To.TextureCoordinate[0] = FVector2f(From.UV0);
+		To.TextureCoordinate[1] = FVector2f(From.UV1);
+		To.TextureCoordinate[2] = FVector2f(From.UV2);
+		To.TextureCoordinate[3] = FVector2f(From.UV3);
+		To.TangentX = FVector3f(From.Tangent.TangentX);
+		To.TangentZ = FVector3f(From.Normal);
+		To.TangentZ.Vector.W = From.Tangent.bFlipTangentY ? -127 : 127;
+	}
+
+	/** (tc.Speed.LeanStill.) What ToChipForm made of a point, and no more: 56 bytes where the editing copy has 152 and
+	 * the engine's own chip-form point, with room for eight texture places, 88. */
+	struct FTheaterStillPoint
+	{
+		FVector3f Position;
+		FVector2f TextureCoordinate[4];
+		FPackedNormal TangentX;
+		FPackedNormal TangentZ;
+		FColor Color;
+	};
+
 	/** One section's buffers on the drawing thread, kept as the procedural mesh's own proxy keeps them. */
 	struct FTheaterStillSection
 	{
@@ -24,12 +87,190 @@ namespace
 		{
 		}
 
-		UMaterialInterface* Material = nullptr;
 		FStaticMeshVertexBuffers VertexBuffers;
 		FDynamicMeshIndexBuffer32 IndexBuffer;
 		FLocalVertexFactory VertexFactory;
-		bool bVisible = true;
+		int32 Users = 0; // (tc.Speed.LeanStill; the drawing thread's: how many proxies in being draw from this section, where their model keeps it)
 	};
+
+	/** On the drawing thread: a section's buffers given back to the chip. What the buffers hold of the points
+	 * themselves stays in them. */
+	void OffChip(FTheaterStillSection* Section)
+	{
+		Section->VertexBuffers.PositionVertexBuffer.ReleaseResource();
+		Section->VertexBuffers.StaticMeshVertexBuffer.ReleaseResource();
+		Section->VertexBuffers.ColorVertexBuffer.ReleaseResource();
+		Section->IndexBuffer.ReleaseResource();
+		Section->VertexFactory.ReleaseResource();
+	}
+
+	/** On the drawing thread: a section's buffers given back to the chip, and the section gone. */
+	void LetGo(FTheaterStillSection* Section)
+	{
+		OffChip(Section);
+		delete Section;
+	}
+
+	/** (tc.Speed.LeanStill.) On the drawing thread: a section that was taken off the chip is sent to it again from
+	 * what its buffers hold: what InitFromDynamicVertex has the drawing thread do when a section is first filled,
+	 * done again (as Battle/ShipFineMesh.cpp does it for a ship's shape). */
+	void OnChip(FRHICommandListImmediate& RHICmdList, FTheaterStillSection* Section)
+	{
+		Section->VertexBuffers.PositionVertexBuffer.InitResource(RHICmdList);
+		Section->VertexBuffers.StaticMeshVertexBuffer.InitResource(RHICmdList);
+		Section->VertexBuffers.ColorVertexBuffer.InitResource(RHICmdList);
+		Section->IndexBuffer.InitResource(RHICmdList);
+		FLocalVertexFactory::FDataType Data;
+		Section->VertexBuffers.PositionVertexBuffer.BindPositionVertexBuffer(&Section->VertexFactory, Data);
+		Section->VertexBuffers.StaticMeshVertexBuffer.BindTangentVertexBuffer(&Section->VertexFactory, Data);
+		Section->VertexBuffers.StaticMeshVertexBuffer.BindPackedTexCoordVertexBuffer(&Section->VertexFactory, Data);
+		Section->VertexBuffers.StaticMeshVertexBuffer.BindLightMapVertexBuffer(&Section->VertexFactory, Data, 0);
+		Section->VertexBuffers.ColorVertexBuffer.BindColorVertexBuffer(&Section->VertexFactory, Data);
+		Section->VertexFactory.SetData(RHICmdList, Data);
+		Section->VertexFactory.InitResource(RHICmdList);
+	}
+
+	/** (tc.Speed.LeanStill.) The last holder of a kept section has gone, on whatever thread that was: a proxy thrown
+	 * away on the drawing thread, or the model itself (laid again, cleared, destroyed) on the game thread or where
+	 * its render state is made, from where the letting go is sent to the drawing thread. It comes there after the
+	 * orders that filled the buffers, which were sent first. */
+	void LetGoWhereDrawn(FTheaterStillSection* Section)
+	{
+		if (IsInRenderingThread())
+		{
+			LetGo(Section);
+		}
+		else
+		{
+			ENQUEUE_RENDER_COMMAND(TheaterStillLetGo)([Section](FRHICommandListImmediate&)
+			{
+				LetGo(Section);
+			});
+		}
+	}
+
+	/** (tc.Speed.LeanStill.) A new proxy draws from a section its model keeps: the drawing thread counts it, and sends
+	 * the section to the chip again if it had been taken off. Sent after the orders that first filled the section, so
+	 * a section just filled is found on the chip. The order holds the section too, so it is there when the order comes. */
+	void TakeUp(const std::shared_ptr<FTheaterStillSection>& Section)
+	{
+		ENQUEUE_RENDER_COMMAND(TheaterStillTakeUp)([Section](FRHICommandListImmediate& RHICmdList)
+		{
+			if (Section->Users++ == 0 && !Section->VertexFactory.IsInitialized())
+			{
+				OnChip(RHICmdList, Section.get());
+			}
+		});
+	}
+
+	/** (tc.Speed.LeanStill.) Whether a section's editing copy has been given back: no point and no corner left, and
+	 * still the box round them that the model's bounds are made of. Nothing else leaves a section so: one that was
+	 * never filled or has been cleared has no box (FProcMeshSection::Reset), and one laid again has its points. */
+	bool GivenBack(const FProcMeshSection& Section)
+	{
+		return Section.ProcVertexBuffer.Num() == 0 && Section.ProcIndexBuffer.Num() == 0 && Section.SectionLocalBox.IsValid != 0;
+	}
+}
+
+/** (tc.Speed.LeanStill.) What a still mesh keeps of the sections whose editing copy it has given back. Looked at and
+ * changed only where the model itself is: on the game thread, and where its render state and its proxy are made. */
+struct FTheaterStillKeeps
+{
+	/** A section is kept in one of two forms. Until it is first shown: its points set aside in the chip's form, and
+	 * its corners. From then on: the buffers themselves, which hold the same, on the chip while a proxy draws from
+	 * them and off it while none does. */
+	struct FKept
+	{
+		TArray<FTheaterStillPoint> Aside;
+		TArray<uint32> AsideCorners;
+		std::shared_ptr<FTheaterStillSection> Section; // (the proxies drawn from it hold it too, and the last holder lets it go)
+		int32 Points = 0;
+		int32 Corners = 0;
+
+		bool Is() const
+		{
+			return Section || Aside.Num() > 0;
+		}
+	};
+	std::vector<FKept> Sections; // (by the section's number; nothing kept where Is() says no)
+
+	/** What is kept of a section that has since been cleared or laid again, or that the model no longer has, is let go. */
+	void Tidy(UProceduralMeshComponent& Of)
+	{
+		const size_t Count = static_cast<size_t>(Of.GetNumSections());
+		if (Sections.size() > Count)
+		{
+			Sections.resize(Count);
+		}
+		for (size_t Index = 0; Index < Sections.size(); ++Index)
+		{
+			const FProcMeshSection* Source = Of.GetProcMeshSection(static_cast<int32>(Index));
+			if (Sections[Index].Is() && !(Source && GivenBack(*Source)))
+			{
+				Sections[Index] = FKept();
+			}
+		}
+	}
+
+	/** Every section that still has its editing copy and can be drawn is set aside in the chip's form, and the editing
+	 * copy given back. Not a section that something may be stood on or hit: its points are read again whenever the
+	 * model's collision is worked out. */
+	void PutAside(UProceduralMeshComponent& Of)
+	{
+		Tidy(Of);
+		const int32 Count = Of.GetNumSections();
+		Sections.resize(static_cast<size_t>(Count));
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			FProcMeshSection* Source = Of.GetProcMeshSection(Index);
+			FKept& Kept = Sections[static_cast<size_t>(Index)];
+			if (!Source || Kept.Is() || Source->bEnableCollision || Source->ProcIndexBuffer.Num() == 0 || Source->ProcVertexBuffer.Num() == 0)
+			{
+				continue;
+			}
+			Kept.Points = Source->ProcVertexBuffer.Num();
+			Kept.Corners = Source->ProcIndexBuffer.Num();
+			Kept.Aside.SetNumUninitialized(Kept.Points);
+			for (int32 Point = 0; Point < Kept.Points; ++Point)
+			{
+				FDynamicMeshVertex Turned;
+				ToChipForm(Source->ProcVertexBuffer[Point], Turned);
+				FTheaterStillPoint& To = Kept.Aside[Point];
+				To.Position = Turned.Position;
+				To.TextureCoordinate[0] = Turned.TextureCoordinate[0];
+				To.TextureCoordinate[1] = Turned.TextureCoordinate[1];
+				To.TextureCoordinate[2] = Turned.TextureCoordinate[2];
+				To.TextureCoordinate[3] = Turned.TextureCoordinate[3];
+				To.TangentX = Turned.TangentX;
+				To.TangentZ = Turned.TangentZ;
+				To.Color = Turned.Color;
+			}
+			Kept.AsideCorners = MoveTemp(Source->ProcIndexBuffer);
+			Source->ProcVertexBuffer.Empty();
+			Source->ProcIndexBuffer.Empty();
+		}
+	}
+
+	/** How many points of section Index are still to be turned over or filled into buffers on the game's side when the
+	 * model is next shown: none of a section whose buffers stand. */
+	int32 Owed(UProceduralMeshComponent& Of, int32 Index) const
+	{
+		const FProcMeshSection* Source = Of.GetProcMeshSection(Index);
+		if (!Source)
+		{
+			return 0;
+		}
+		if (Source->ProcVertexBuffer.Num() > 0)
+		{
+			return Source->ProcVertexBuffer.Num();
+		}
+		// (what is set aside counts only while it is of the section as it is now: Tidy may not have come by yet)
+		return static_cast<size_t>(Index) < Sections.size() && GivenBack(*Source) ? Sections[static_cast<size_t>(Index)].Aside.Num() : 0;
+	}
+};
+
+namespace
+{
 
 	/**
 	 * The procedural mesh's proxy with its drawing moved from GetDynamicMeshElements (every frame, every view, every
@@ -70,63 +311,117 @@ namespace
 
 			const ERHIFeatureLevel::Type ChipLevel = GetScene().GetFeatureLevel();
 			const int32 Count = Component->GetNumSections();
-			Sections.SetNumZeroed(Count);
+			// (tc.Speed.LeanStill: nullptr for a model that keeps its editing copy, and then all is as before)
+			FTheaterStillKeeps* const Lean = Component->Keeps;
+			if (Lean)
+			{
+				Lean->Tidy(*Component);
+				Lean->Sections.resize(static_cast<size_t>(Count));
+			}
+			Sections.resize(static_cast<size_t>(Count));
 			for (int32 Index = 0; Index < Count; ++Index)
 			{
-				const FProcMeshSection* Source = Component->GetProcMeshSection(Index);
-				if (!Source || Source->ProcIndexBuffer.Num() == 0 || Source->ProcVertexBuffer.Num() == 0)
+				FProcMeshSection* Source = Component->GetProcMeshSection(Index);
+				FDrawn& Drawn = Sections[static_cast<size_t>(Index)];
+				FTheaterStillKeeps::FKept* Kept = Lean ? &Lean->Sections[static_cast<size_t>(Index)] : nullptr;
+				if (Kept && Kept->Section)
 				{
-					continue;
+					// (its buffers stand, filled when it was first shown, and its editing copy is given back: Tidy has seen
+					// to it that what is kept is of the section as it is now. Nothing to turn over, nothing to fill.)
+					Drawn.Kept = Kept->Section;
+					Drawn.Section = Drawn.Kept.get();
 				}
-				FTheaterStillSection* Made = new FTheaterStillSection(ChipLevel);
+				else
+				{
+					const bool bAside = Kept && Kept->Aside.Num() > 0;
+					if (!bAside && (!Source || Source->ProcIndexBuffer.Num() == 0 || Source->ProcVertexBuffer.Num() == 0))
+					{
+						continue;
+					}
+					FTheaterStillSection* Made = new FTheaterStillSection(ChipLevel);
+					TArray<FDynamicMeshVertex> Vertices;
+					if (bAside)
+					{
+						// (tc.Speed.LeanStill: set aside in the chip's form when it was laid, by ToChipForm as below)
+						Vertices.SetNumUninitialized(Kept->Aside.Num());
+						for (int32 Point = 0; Point < Vertices.Num(); ++Point)
+						{
+							const FTheaterStillPoint& From = Kept->Aside[Point];
+							FDynamicMeshVertex& To = Vertices[Point];
+							To.Position = From.Position;
+							To.Color = From.Color;
+							To.TextureCoordinate[0] = From.TextureCoordinate[0];
+							To.TextureCoordinate[1] = From.TextureCoordinate[1];
+							To.TextureCoordinate[2] = From.TextureCoordinate[2];
+							To.TextureCoordinate[3] = From.TextureCoordinate[3];
+							To.TangentX = From.TangentX;
+							To.TangentZ = From.TangentZ;
+						}
+						Made->IndexBuffer.Indices = MoveTemp(Kept->AsideCorners);
+						Kept->Aside.Empty();
+						Kept->AsideCorners.Empty();
+					}
+					else
+					{
+						// The points, as the procedural mesh's proxy converts them (ConvertProcMeshToDynMeshVertex).
+						Vertices.SetNumUninitialized(Source->ProcVertexBuffer.Num());
+						for (int32 Point = 0; Point < Vertices.Num(); ++Point)
+						{
+							ToChipForm(Source->ProcVertexBuffer[Point], Vertices[Point]);
+						}
+						Made->IndexBuffer.Indices = Source->ProcIndexBuffer;
+					}
+					Made->VertexBuffers.InitFromDynamicVertex(&Made->VertexFactory, Vertices, 4);
+					BeginInitResource(&Made->VertexBuffers.PositionVertexBuffer);
+					BeginInitResource(&Made->VertexBuffers.StaticMeshVertexBuffer);
+					BeginInitResource(&Made->VertexBuffers.ColorVertexBuffer);
+					BeginInitResource(&Made->IndexBuffer);
+					BeginInitResource(&Made->VertexFactory);
+					Drawn.Section = Made;
 
-				// The points, as the procedural mesh's proxy converts them (ConvertProcMeshToDynMeshVertex).
-				TArray<FDynamicMeshVertex> Vertices;
-				Vertices.SetNumUninitialized(Source->ProcVertexBuffer.Num());
-				for (int32 Point = 0; Point < Vertices.Num(); ++Point)
-				{
-					const FProcMeshVertex& From = Source->ProcVertexBuffer[Point];
-					FDynamicMeshVertex& To = Vertices[Point];
-					To.Position = FVector3f(From.Position);
-					To.Color = From.Color;
-					To.TextureCoordinate[0] = FVector2f(From.UV0);
-					To.TextureCoordinate[1] = FVector2f(From.UV1);
-					To.TextureCoordinate[2] = FVector2f(From.UV2);
-					To.TextureCoordinate[3] = FVector2f(From.UV3);
-					To.TangentX = FVector3f(From.Tangent.TangentX);
-					To.TangentZ = FVector3f(From.Normal);
-					To.TangentZ.Vector.W = From.Tangent.bFlipTangentY ? -127 : 127;
+					// (tc.Speed.LeanStill.) The buffers hold all of it now, so the editing copy goes back, and the
+					// buffers are the model's to keep for its next proxy. Not a section that something may be stood on
+					// or hit: its points are read again whenever the model's collision is worked out.
+					if (bAside || (Kept && !Source->bEnableCollision))
+					{
+						if (!bAside)
+						{
+							Kept->Points = Source->ProcVertexBuffer.Num();
+							Kept->Corners = Source->ProcIndexBuffer.Num();
+							Source->ProcVertexBuffer.Empty();
+							Source->ProcIndexBuffer.Empty();
+						}
+						Kept->Section = std::shared_ptr<FTheaterStillSection>(Made, &LetGoWhereDrawn);
+						Drawn.Kept = Kept->Section;
+					}
 				}
-				Made->IndexBuffer.Indices = Source->ProcIndexBuffer;
-				Made->VertexBuffers.InitFromDynamicVertex(&Made->VertexFactory, Vertices, 4);
-				BeginInitResource(&Made->VertexBuffers.PositionVertexBuffer);
-				BeginInitResource(&Made->VertexBuffers.StaticMeshVertexBuffer);
-				BeginInitResource(&Made->VertexBuffers.ColorVertexBuffer);
-				BeginInitResource(&Made->IndexBuffer);
-				BeginInitResource(&Made->VertexFactory);
-
-				Made->Material = Component->GetMaterial(Index);
-				if (!Made->Material)
+				if (Drawn.Kept)
 				{
-					Made->Material = UMaterial::GetDefaultMaterial(MD_Surface);
+					TakeUp(Drawn.Kept);
 				}
-				Made->bVisible = Source->bSectionVisible;
-				Sections[Index] = Made;
+				Drawn.Material = Component->GetMaterial(Index);
+				if (!Drawn.Material)
+				{
+					Drawn.Material = UMaterial::GetDefaultMaterial(MD_Surface);
+				}
+				Drawn.bVisible = Source->bSectionVisible;
 			}
 		}
 
 		virtual ~FTheaterStillProxy() override
 		{
-			for (FTheaterStillSection* Section : Sections)
+			for (const FDrawn& Each : Sections)
 			{
-				if (Section)
+				// (This proxy's own are let go here, as before. One that its model keeps too is taken off the chip when
+				// the last proxy drawing from it goes, as before, but is not thrown away: it goes with its last
+				// holder, here or there: LetGoWhereDrawn.)
+				if (Each.Section && !Each.Kept)
 				{
-					Section->VertexBuffers.PositionVertexBuffer.ReleaseResource();
-					Section->VertexBuffers.StaticMeshVertexBuffer.ReleaseResource();
-					Section->VertexBuffers.ColorVertexBuffer.ReleaseResource();
-					Section->IndexBuffer.ReleaseResource();
-					Section->VertexFactory.ReleaseResource();
-					delete Section;
+					LetGo(Each.Section);
+				}
+				else if (Each.Section && --Each.Section->Users == 0)
+				{
+					OffChip(Each.Section);
 				}
 			}
 		}
@@ -135,17 +430,18 @@ namespace
 		virtual void DrawStaticElements(FStaticPrimitiveDrawInterface* PDI) override
 		{
 			int32 Shown = 0;
-			for (const FTheaterStillSection* Section : Sections)
+			for (const FDrawn& Each : Sections)
 			{
-				Shown += Section && Section->bVisible ? 1 : 0;
+				Shown += Each.Section && Each.bVisible ? 1 : 0;
 			}
 			PDI->ReserveMemoryForMeshes(Shown);
-			for (const FTheaterStillSection* Section : Sections)
+			for (const FDrawn& Each : Sections)
 			{
-				if (!Section || !Section->bVisible)
+				if (!Each.Section || !Each.bVisible)
 				{
 					continue;
 				}
+				const FTheaterStillSection* Section = Each.Section;
 				// (the batch the procedural mesh's proxy makes each frame, made once; its primitive uniform buffer is left
 				// to the scene, which gives a static batch the proxy's own)
 				FMeshBatch Mesh;
@@ -156,7 +452,7 @@ namespace
 				Element.MinVertexIndex = 0;
 				Element.MaxVertexIndex = Section->VertexBuffers.PositionVertexBuffer.GetNumVertices() - 1;
 				Mesh.VertexFactory = &Section->VertexFactory;
-				Mesh.MaterialRenderProxy = Section->Material->GetRenderProxy();
+				Mesh.MaterialRenderProxy = Each.Material->GetRenderProxy();
 				Mesh.ReverseCulling = IsLocalToWorldDeterminantNegative();
 				Mesh.Type = PT_TriangleList;
 				Mesh.DepthPriorityGroup = SDPG_World;
@@ -194,7 +490,15 @@ namespace
 		}
 
 	private:
-		TArray<FTheaterStillSection*> Sections;
+		/** A section as this proxy draws it. */
+		struct FDrawn
+		{
+			FTheaterStillSection* Section = nullptr; // (nullptr: an empty section, nothing drawn)
+			std::shared_ptr<FTheaterStillSection> Kept; // (tc.Speed.LeanStill: set where the model keeps these buffers too; then they are not this proxy's alone to let go)
+			UMaterialInterface* Material = nullptr;
+			bool bVisible = true;
+		};
+		std::vector<FDrawn> Sections;
 		FMaterialRelevance MaterialRelevance;
 	};
 }
@@ -206,20 +510,23 @@ UTheaterStillMesh::UTheaterStillMesh(const FObjectInitializer& ObjectInitializer
 
 FPrimitiveSceneProxy* UTheaterStillMesh::CreateSceneProxy()
 {
-	if (!TheaterSpeed::StillMeshes())
+	// (tc.Speed.LeanStill.) A model that gives its editing copy back is drawn as a still mesh whatever
+	// tc.Speed.StillMeshes says: the old way would find nothing to draw.
+	if (!TheaterSpeed::StillMeshes() && !Keeps)
 	{
 		return Super::CreateSceneProxy();
 	}
 	const bool bKeptShade = TheaterSpeed::StillShade();
 	// (Speed log: how many still models are handed to the draw thread in a frame, and their points. This is done at the
-	// frame's end, outside every timed job; where it is done on the game thread, it is timed here as one.)
+	// frame's end, outside every timed job; where it is done on the game thread, it is timed here as one. A section
+	// whose buffers stand (tc.Speed.LeanStill) counts no points here, and rightly: none of it is turned over or filled.)
 	if (TheaterSpeed::IsLogging())
 	{
 		int32 Points = 0;
 		for (int32 Index = 0; Index < GetNumSections(); ++Index)
 		{
 			const FProcMeshSection* Section = GetProcMeshSection(Index);
-			Points += Section ? Section->ProcVertexBuffer.Num() : 0;
+			Points += Keeps ? Keeps->Owed(*this, Index) : Section ? Section->ProcVertexBuffer.Num() : 0;
 		}
 		TheaterSpeed::NoteMade(TheaterSpeed::EMade::StillModels);
 		TheaterSpeed::NoteMade(TheaterSpeed::EMade::StillPoints, Points);
@@ -235,7 +542,115 @@ FPrimitiveSceneProxy* UTheaterStillMesh::CreateSceneProxy()
 
 UTheaterStillMesh* UTheaterStillMesh::Make(UObject* Outer, const TCHAR* Kind)
 {
-	return NewObject<UTheaterStillMesh>(Outer, MakeUniqueObjectName(Outer, UTheaterStillMesh::StaticClass(), FName(Kind)));
+	UTheaterStillMesh* Made = NewObject<UTheaterStillMesh>(Outer, MakeUniqueObjectName(Outer, UTheaterStillMesh::StaticClass(), FName(Kind)));
+	if (CVarLeanStill.GetValueOnGameThread() != 0 && GivesBack(Kind))
+	{
+		Made->Keeps = new FTheaterStillKeeps();
+	}
+	return Made;
+}
+
+void UTheaterStillMesh::CreateRenderState_Concurrent(FRegisterComponentContext* Context)
+{
+	// (tc.Speed.LeanStill.) Every change to a model comes by here at the frame's end, also for a model that is hidden
+	// and gets no proxy. The model is put into the scene, if it is shown: its proxy fills buffers from what was newly
+	// laid and gives the editing copy back. Then what is kept of sections that have gone or been laid again is let
+	// go (a tile of ground put away and cleared holds nothing from now, and not from when it is next laid and shown),
+	// and what still has an editing copy (the model is hidden, or its proxy comes later with others) is set aside in
+	// the chip's form, so that a square of woods laid out of sight is as lean as one that has been seen.
+	Super::CreateRenderState_Concurrent(Context);
+	if (Keeps)
+	{
+		if (IsInGameThread() && TheaterSpeed::IsLogging())
+		{
+			THEATER_SPEED_SCOPE(StillModelPutAside);
+			Keeps->PutAside(*this);
+		}
+		else
+		{
+			Keeps->PutAside(*this);
+		}
+	}
+}
+
+void UTheaterStillMesh::OnComponentDestroyed(bool bDestroyingHierarchy)
+{
+	// (a model thrown away lets its kept buffers go at once, as its proxy's went at once before, and not when the
+	// engine next clears out)
+	delete Keeps;
+	Keeps = nullptr;
+	Super::OnComponentDestroyed(bDestroyingHierarchy);
+}
+
+void UTheaterStillMesh::BeginDestroy()
+{
+	delete Keeps;
+	Keeps = nullptr;
+	Super::BeginDestroy();
+}
+
+namespace
+{
+	/** What is kept of Mesh's section Its, where Mesh is a still mesh that has given that section's editing copy back. */
+	const FTheaterStillKeeps::FKept* KeptOf(UProceduralMeshComponent* Mesh, int32 Section, const FProcMeshSection& Its)
+	{
+		const UTheaterStillMesh* Still = Cast<UTheaterStillMesh>(Mesh);
+		const FTheaterStillKeeps* Lean = Still ? Still->Keeps : nullptr;
+		if (!Lean || static_cast<size_t>(Section) >= Lean->Sections.size() || !Lean->Sections[static_cast<size_t>(Section)].Is() || !GivenBack(Its))
+		{
+			return nullptr;
+		}
+		return &Lean->Sections[static_cast<size_t>(Section)];
+	}
+}
+
+int32 UTheaterStillMesh::PointsOf(UProceduralMeshComponent* Mesh, int32 Section)
+{
+	const FProcMeshSection* Its = Mesh && Section >= 0 && Section < Mesh->GetNumSections() ? Mesh->GetProcMeshSection(Section) : nullptr;
+	if (!Its)
+	{
+		return 0;
+	}
+	const FTheaterStillKeeps::FKept* Kept = KeptOf(Mesh, Section, *Its);
+	return Kept ? Kept->Points : Its->ProcVertexBuffer.Num();
+}
+
+int32 UTheaterStillMesh::CornersOf(UProceduralMeshComponent* Mesh, int32 Section)
+{
+	const FProcMeshSection* Its = Mesh && Section >= 0 && Section < Mesh->GetNumSections() ? Mesh->GetProcMeshSection(Section) : nullptr;
+	if (!Its)
+	{
+		return 0;
+	}
+	const FTheaterStillKeeps::FKept* Kept = KeptOf(Mesh, Section, *Its);
+	return Kept ? Kept->Corners : Its->ProcIndexBuffer.Num();
+}
+
+int32 UTheaterStillMesh::OwedOf(UProceduralMeshComponent* Mesh)
+{
+	int32 Points = 0;
+	int64 Resent = 0;
+	const UTheaterStillMesh* Still = Cast<UTheaterStillMesh>(Mesh);
+	// (tc.Speed.LeanStill: a model that is not in the scene has its standing buffers off the chip, and the drawing
+	// thread sends them again when it is shown: tc.Speed.LeanStillResend)
+	const bool bOffChip = Still && Still->Keeps && Still->SceneProxy == nullptr;
+	for (int32 Section = 0; Mesh && Section < Mesh->GetNumSections(); ++Section)
+	{
+		const FProcMeshSection* Its = Mesh->GetProcMeshSection(Section);
+		Points += Still && Still->Keeps ? Still->Keeps->Owed(*Mesh, Section) : Its ? Its->ProcVertexBuffer.Num() : 0;
+		if (bOffChip && Its)
+		{
+			const FTheaterStillKeeps::FKept* Kept = KeptOf(Mesh, Section, *Its);
+			Resent += Kept && Kept->Section ? Kept->Points : 0;
+		}
+	}
+	if (Resent > 0)
+	{
+		const int32 Asked = CVarLeanStillResend.GetValueOnGameThread();
+		const int64 Share = Asked < 0 ? 0 : Asked > 100 ? 100 : Asked;
+		Points += static_cast<int32>((Resent * Share + 50) / 100);
+	}
+	return Points;
 }
 
 void UTheaterStillMesh::RemakeAll()

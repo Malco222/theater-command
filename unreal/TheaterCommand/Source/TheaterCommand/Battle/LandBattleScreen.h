@@ -1,9 +1,11 @@
 #pragma once
 
+#include "Battle/LandFold.h"
 #include "Battle/LandTags.h"
 #include "CoreMinimal.h"
 #include "Battle/LandFieldMap.h"
 #include "Battle/LandHudWords.h"
+#include "Battle/LandReplay.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -94,6 +96,18 @@ private:
 		int32 Block = -1;
 	};
 	mutable TArray<FTagBox> TagBoxes;
+	/** One plate for a corps whose units' names would crowd his screen (release 2, the row "corpsnames"; LandFold.h): which
+	 * units stand under which corps' name from one frame to the next, the plates as drawn this frame for a click on one,
+	 * and the one under his pointer (an index into them, -1 none), which reads out who stands under it. */
+	struct FFoldBox
+	{
+		FSlateRect Rect;
+		bool bMine = true;
+		std::vector<int> Blocks;
+	};
+	mutable LandFold::Book Folds;
+	mutable TArray<FFoldBox> FoldBoxes;
+	mutable int32 HoverCorps = -1;
 	/** Each name's own room on his screen (release 2, the trial word "tagroom"; LandTags.h): whether it is on, the names'
 	 * places from one frame to the next, the real second they were last laid, and the dispatches' plates this frame. */
 	bool bTagRoom = false;
@@ -113,6 +127,12 @@ private:
 	 * plate names what it belongs to, its real men and the drawing ratio. */
 	mutable int32 HoverBlock = -1;
 	FVector2D HoverAt = FVector2D(-1.0, -1.0);
+	/** Where the pointer was when it last really moved, and the clock then (the screen's own, that runs on while the battle is
+	 * paused): what it rests on says what it is for a few seconds only (LandHudWords::HintShown). A press ends it at once. */
+	FVector2D RestedAt = FVector2D(-1.0, -1.0);
+	double RestedFrom = -1.0e9;
+	/** How plainly a sentence so long under the pointer still shows, 1 to 0. */
+	float HintShown(const FString& Says) const;
 	/** The view's keys held handed to the scene (and let go of all at once when the screen loses the keyboard). */
 	void HandViewKeys();
 	/** The film in a corner's picture (release 2, -TheaterLandCorner), as a brush. */
@@ -123,9 +143,16 @@ private:
 	/** His cards' row, scrolled (the first card shown) where more units than fit: the row never wraps (the UI director,
 	 * 22 November 18:26Z); kept in range by the painting. */
 	mutable int32 CardFirst = 0;
+	/** How many cards an arrow turns the row (one; a row full on the plainer screen where the army fills more than two
+	 * rows), and the mark of the units in hand when the row was last painted (-1 none), so that a change of them can
+	 * bring a card into view once: both set by the painting. */
+	mutable int32 CardStep = 1;
+	mutable int32 CardHand = -1;
 	/** The clock's and the camera's buttons (PAUSE, x1, x2, x4, FILM) stand in the top bar beside the clock where it has
 	 * the room, else at the foot's right end: worked out each frame before his screen is painted. */
 	mutable bool bControlsOnTop = false;
+	/** What is left of his screen while the battle's first shot is filmed (FLandBattleState::ScreenAway): 1, all of it. */
+	mutable float ShotSeen = 1.0f;
 	/** The map of the field (release 2): where it stands as last painted (not Valid() while it is folded, the row is off or
 	 * his screen is not up), its ground painted small and what that was made from (so it is made once, not each frame),
 	 * folded away by M, and the left button held on it (his view goes with the pointer). */
@@ -145,6 +172,11 @@ private:
 	FVector2D ToPixels(const FGeometry& Geometry, const FVector2D& Local) const;
 	FVector2D ToLocal(const FGeometry& Geometry, const FVector2D& Pixels) const;
 	int32 TagUnder(const FVector2D& Local) const;
+	/** The corps' plate under a place on the screen as drawn this frame: an index into FoldBoxes, -1 none. */
+	int32 CorpsUnder(const FVector2D& Local) const;
+	/** The unit a press there means: the one whose tag is there, or, on a corps' plate, the unit under it nearest those he
+	 * holds (-1 none). */
+	int32 PlateUnder(const FVector2D& Local) const;
 	/** The general's tags, routes, drags, cards and order bar; the height his cards take at the bottom. */
 	double PaintGeneral(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	/** Field notes (release 2, FieldNotes.h): the note up, its buttons (LATER or CLOSE, NOTES OFF, the paper itself) and
@@ -154,6 +186,13 @@ private:
 	/** The replay map (release 2, LandReplay.h), open over the after card: the field from above, the blocks where the
 	 * battle had them at the time its 20 seconds have reached, the ways they went, its clock, its key, AGAIN and CLOSE. */
 	void PaintReplay(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	/** A field as a staff map draws it (LandReplay.h), laid into its box: the ground, and the blocks where they stand at a
+	 * battle time with the ways they went. KnownFrom below 0, the replay map's: the whole way of every block, one not yet
+	 * found as its outline. From 0 up, a battle still being fought: only what his side sees now, and the ways since then. */
+	void PaintStaffMap(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId, const LandReplay::Map& M, const LandReplay::Fit& Fit, double T, double KnownFrom, float Fade) const;
+	/** A quiet stretch passed over (release 2, the row `nextmoment`; LandMoments.h): the whole screen a staff map coming up
+	 * out of the dark, both armies closing on it as far as his side sees them, and the place it has come to ringed. */
+	void PaintPass(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	/** Which note the home was chosen for (-2 none yet), when, and whether it stands at the right edge. */
 	mutable int32 NoteShown = -2;
 	mutable double NoteSince = 0.0;

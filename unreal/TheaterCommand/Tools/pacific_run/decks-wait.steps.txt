@@ -49,7 +49,7 @@ close
 end-month
 # 009: the second ends the month with no strike planned. July 1943, and the month's card says who flew it: among your
 # staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no strike
-# for them this month", and the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air",
+# for them this month", and the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air again",
 # with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost"
 # and "0 of theirs shot down". (Until 25 December a British landing at Zamboanga led this card and the strike was an
 # entry below it; with the island rows on in the ship list the strike leads.)

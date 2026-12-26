@@ -19,6 +19,7 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLens.h"
 #include "Battle/LandScript.h"
+#include "Battle/LandWoodsLine.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -101,61 +102,6 @@ namespace
 	{
 		const std::string Word = GroundWordAt(F, X, Y);
 		return Word == "buildings" || Word == "suburb" || Word == "industry";
-	}
-
-	/** The woods' edges within a box (x0, y0, x1, y1, field metres): where a woods cell meets one that is not, along a
-	 * row or column of cells, joined into runs. Two points a stretch. */
-	std::vector<std::pair<double, double>> WoodsEdges(const LandFeed::Field& F, const double* Box)
-	{
-		std::vector<std::pair<double, double>> Out;
-		if (F.Cols <= 0 || F.Rows <= 0 || F.Cell <= 0.0 || F.Ground.size() < static_cast<size_t>(F.Cols) * static_cast<size_t>(F.Rows))
-		{
-			return Out;
-		}
-		auto Woods = [&F](int Col, int Row)
-		{
-			if (Col < 0 || Row < 0 || Col >= F.Cols || Row >= F.Rows)
-			{
-				return false;
-			}
-			const size_t Kind = F.Ground[static_cast<size_t>(Row) * static_cast<size_t>(F.Cols) + static_cast<size_t>(Col)];
-			return Kind < F.Grounds.size() && F.Grounds[Kind] == "woods";
-		};
-		const int C0 = FMath::Max(0, static_cast<int>(std::floor(Box[0] / F.Cell))), C1 = FMath::Min(F.Cols - 1, static_cast<int>(std::floor(Box[2] / F.Cell)));
-		const int R0 = FMath::Max(0, static_cast<int>(std::floor(Box[1] / F.Cell))), R1 = FMath::Min(F.Rows - 1, static_cast<int>(std::floor(Box[3] / F.Cell)));
-		// (the lines between rows: a run along x where the cell below and the cell above differ)
-		for (int Row = R0; Row <= R1 + 1; ++Row)
-		{
-			int Start = -1;
-			for (int Col = C0; Col <= C1 + 1; ++Col)
-			{
-				const bool bEdge = Col <= C1 && Woods(Col, Row - 1) != Woods(Col, Row);
-				if (bEdge && Start < 0) Start = Col;
-				if (!bEdge && Start >= 0)
-				{
-					Out.push_back({ Start * F.Cell, Row * F.Cell });
-					Out.push_back({ Col * F.Cell, Row * F.Cell });
-					Start = -1;
-				}
-			}
-		}
-		// (the lines between columns: a run along y)
-		for (int Col = C0; Col <= C1 + 1; ++Col)
-		{
-			int Start = -1;
-			for (int Row = R0; Row <= R1 + 1; ++Row)
-			{
-				const bool bEdge = Row <= R1 && Woods(Col - 1, Row) != Woods(Col, Row);
-				if (bEdge && Start < 0) Start = Row;
-				if (!bEdge && Start >= 0)
-				{
-					Out.push_back({ Col * F.Cell, Start * F.Cell });
-					Out.push_back({ Col * F.Cell, Row * F.Cell });
-					Start = -1;
-				}
-			}
-		}
-		return Out;
 	}
 
 	FVector2D ViewSize()
@@ -311,6 +257,11 @@ void ALandBattle::ShowGeneral()
 	}
 	LandFell::Phase("general: the clipboard");
 	G.Clipboard.Update(S.Rec, S.Battle);
+	// (how each of his fights is going, release 2, `fares`: read from the same views, a word for the screen and no more)
+	if (FLandLive::RuleNow(TEXT("fares")))
+	{
+		S.Fares.Read(S.Rec);
+	}
 	// (the enemy's hidden from him: kept off the screen in the film too, so it never gives the ambush away)
 	G.FoeHidden.clear();
 	for (const LandCommand::Tag& T : G.Clipboard.Tags())
@@ -349,6 +300,21 @@ void ALandBattle::ShowGeneral()
 				G.MapView.push_back(At.X);
 				G.MapView.push_back(At.Y);
 			}
+		}
+	}
+	// What an attack would cost (release 2, `odds`): asked of the rules while his pointer says ATTACK, once a second as the
+	// units move; their answer is there a frame or two later, and the screen says it by the pointer.
+	if (Live.IsValid() && FLandLive::RuleNow(TEXT("odds")))
+	{
+		std::string Question;
+		if (G.Odds.Ask(G.Clipboard.Chosen(), !S.bOver && G.Would == "ATTACK" ? G.OddsFoe : -1, S.Real, Question))
+		{
+			Live->Outlook(WideOf(Question));
+		}
+		if (const LandOdds::Read* Said = G.Odds.Now())
+		{
+			// (sent in before the rules had answered: the answer that comes then is its)
+			G.Attacks.Heard(G.Clipboard.Chosen(), G.OddsFoe, *Said);
 		}
 	}
 	LandFell::Phase("general: the tags and routes");
@@ -619,6 +585,23 @@ void ALandBattle::ShowGeneral()
 			G.Routes.push_back(std::move(R));
 		}
 	}
+	// The way his chief of staff means, while he points an opening out (release 2, `opening`; LandBattleOpening.cpp).
+	if (const LandOpening::Read* const Up = OpeningsShown() ? S.Opening.Up(S.Battle) : nullptr)
+	{
+		const LandCommand::Tag* const Unit = G.Clipboard.TagOf(Up->Unit);
+		const LandCommand::Tag* const Foe = G.Clipboard.TagOf(Up->Target);
+		if (Unit && Foe && FMath::Square(Foe->X - Unit->X) + FMath::Square(Foe->Y - Unit->Y) > 0.25)
+		{
+			FLandGeneralShown::Route R;
+			R.Block = Up->Unit;
+			R.bAttack = R.bOpening = true;
+			Along(R.Points, Unit->X, Unit->Y, Foe->X, Foe->Y, 0.6);
+			if (R.Points.size() >= 2)
+			{
+				G.Routes.push_back(std::move(R));
+			}
+		}
+	}
 	// His ground, while he stands his blocks on it; and the woods on and near it, where a block starts hidden.
 	if (G.Clipboard.Deploying())
 	{
@@ -628,8 +611,10 @@ void ALandBattle::ShowGeneral()
 		{
 			G.bWoodsMade = true;
 			const double Near[4] = { Room[0] - 150.0, Room[1] - 150.0, Room[2] + 150.0, Room[3] + 150.0 };
-			G.WoodsField = WoodsEdges(S.Rec.Ground, Near);
+			G.WoodsField = LandWoodsLine::Round(S.Rec.Ground, Near);
 		}
+		FVector2D Was;
+		bool bWas = false;
 		for (size_t K = 0; K + 1 < G.WoodsField.size(); K += 2)
 		{
 			// (a stretch cut in pieces of a cell or two, so it lies over the rises; those behind the eye left out)
@@ -637,8 +622,11 @@ void ALandBattle::ShowGeneral()
 			const std::pair<double, double>& B = G.WoodsField[K + 1];
 			const double Long = FMath::Sqrt((B.first - A.first) * (B.first - A.first) + (B.second - A.second) * (B.second - A.second));
 			const int32 Steps = FMath::Clamp(static_cast<int32>(Long / 40.0), 1, 40);
-			FVector2D Was;
-			bool bWas = PixelOf(A.first, A.second, 0.6, Was);
+			// (it goes on from the last one's end, whose place in the picture is known, or a new line begins)
+			if (K == 0 || A != G.WoodsField[K - 1])
+			{
+				bWas = PixelOf(A.first, A.second, 0.6, Was);
+			}
 			for (int32 Step = 1; Step <= Steps; ++Step)
 			{
 				const double F = static_cast<double>(Step) / Steps;
@@ -907,6 +895,7 @@ void ALandBattle::GeneralMove(const FVector2D& Pixel, int32 OnTag)
 		{
 			const bool bGuns = std::all_of(Hand.begin(), Hand.end(), [&Clip](int Id) { const LandCommand::Tag* T = Clip.TagOf(Id); return T && T->Kind == "art"; });
 			G.Would = bGuns || G.Armed == "fire" ? "FIRE ON IT" : "ATTACK";
+			G.OddsFoe = Foe;
 		}
 		else
 		{
@@ -1257,6 +1246,11 @@ void ALandBattle::GeneralRelease(const FVector2D& Pixel, int32 Button, bool bShi
 			S.NoteAge = 0.0;
 			return;
 		}
+		if (!bFire)
+		{
+			// (for the after card, row `nexttime`: what stood by his pointer as he sent them)
+			G.Attacks.Took(Hand, Foe, G.OddsFoe == Foe ? G.Odds.Now() : nullptr);
+		}
 		GiveGeneral(WideOf(Command), bFire ? TEXT("fire") : TEXT("attack"), Foe, TArray<FVector2D>(), Target ? Target->X : X, Target ? Target->Y : Y);
 		G.Armed.clear();
 		return;
@@ -1511,7 +1505,7 @@ void ALandBattle::GeneralView(double Real)
 	}
 	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
 	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
-	if (S.bCard || G.bFilm)
+	if (S.bCard || G.bFilm || S.ScreenAway > 0.0)
 	{
 		In.EdgeRight = In.EdgeAhead = 0.0;
 	}
@@ -1903,6 +1897,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		G.bFilm = false;
 		S.Eye.Ride(-1);
 	}
+	else if (Word == TEXT("takeview"))
+	{
+		// (any key or button of his while the battle's first shot is filmed with his screen away: the camera ends it)
+		S.bScreenTaken = true;
+	}
 	else if (Word == TEXT("topview"))
 	{
 		// (O or TOP VIEW: his view swings to look down on the field from about 100 m up; again, back as it was)
@@ -1969,6 +1968,21 @@ void ALandBattle::GeneralDo(const FString& Word)
 			S.NoteAge = 0.0;
 		}
 	}
+	else if (Word.StartsWith(TEXT("take:")) || Word.StartsWith(TEXT("takemore:")))
+	{
+		// (a corps' plate clicked, release 2, the row "corpsnames": all that stand under it in hand, "takemore" beside
+		// those he holds; the units by their numbers, a comma after each)
+		const bool bMore = Word.StartsWith(TEXT("takemore:"));
+		TArray<FString> Numbers;
+		Word.Mid(bMore ? 9 : 5).ParseIntoArray(Numbers, TEXT(","), true);
+		std::vector<int> Taken;
+		for (const FString& Number : Numbers)
+		{
+			Taken.push_back(FCString::Atoi(*Number));
+		}
+		Clip.Choose(Taken, bMore);
+		GeneralPickBlock = -1;
+	}
 	else if (Word.StartsWith(TEXT("follow:")))
 	{
 		// (a unit's card clicked twice: the view glides to it and keeps it in the middle till he moves the view)
@@ -1999,6 +2013,16 @@ void ALandBattle::GeneralDo(const FString& Word)
 		bGeneralMoved = false;
 		GeneralCarry = -1;
 		bGeneralCarryAll = false;
+	}
+	else if (Word == TEXT("moment"))
+	{
+		// (N, release 2: to what is happening, or on to the next thing that does; LandBattleMoments.cpp)
+		NextMoment();
+	}
+	else if (Word == TEXT("opening") || Word == TEXT("opening:show"))
+	{
+		// (Y, release 2: the order his chief of staff points out, given; a press on his words: the view to the unit first)
+		AnswerOpening(Word == TEXT("opening:show"));
 	}
 	else if (Word == TEXT("next") || Word == TEXT("back"))
 	{
@@ -2033,7 +2057,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 	// 21:27Z, as the rules' own fallBackWhy has them)
 	else if (Word == TEXT("allback") && S.Rec.After == 2)
 	{
-		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS PURSUING: TO STOP, CALL OFF THE PURSUIT" : "YOUR ARMY HAS BROKEN AND IS ALREADY FALLING BACK");
+		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS PURSUING: TO STOP, CALL OFF THE PURSUIT" : "YOUR ARMY IS ALREADY FALLING BACK");
 	}
 	// (ALL FALL BACK is for his whole army, so it is answered before "pick up a unit first": with nothing in hand it was
 	// refused, and the button for the whole army did nothing until a unit was picked up. The R2 Mac pass of 25 November 2026.)
@@ -2315,6 +2339,11 @@ void ALandBattle::TickScript()
 		return;
 	}
 	FLandBattleState& S = *State;
+	if (S.bOpening)
+	{
+		ScriptAt = RealT; // (tc.Speed.BattleCard: his steps begin when the title card has lifted, as his hand would)
+		return;
+	}
 	FLandGeneralShown& G = S.General;
 	LandCommand::General& Clip = G.Clipboard;
 	const double Since = RealT - ScriptAt;

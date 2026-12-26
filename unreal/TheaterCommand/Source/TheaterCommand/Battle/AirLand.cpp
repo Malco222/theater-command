@@ -2,6 +2,7 @@
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirLandClimate.h"
+#include "Battle/AirTownPlan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1516,6 +1517,7 @@ namespace AirLand
 				Sea4 = SeasonOf(G.S);
 				Ly = G.L;
 				Count.Climate = AirLandClimate::Line(G);
+				bAbroad = G.C != AirLandClimate::Climate::North;
 			}
 			Character();
 			// (the climate's country over the terrain's: every scale 1 in northern Europe's, so its blocks are as before)
@@ -1584,6 +1586,15 @@ namespace AirLand
 					Tn.CoreLine = AtCore.S[0]->Line;
 				}
 			}
+			if (P.bStreets && !Towns.empty())
+			{
+				LayStreets(Towns.front());
+			}
+			if (P.bCountry)
+			{
+				LayCountry();
+				Count.bCountry = true;
+			}
 			// Bridges: the roads and railways that cross a river.
 			{
 				std::vector<char> Seen(static_cast<size_t>(L.NextLine), 0);
@@ -1632,6 +1643,7 @@ namespace AirLand
 		{
 			double Ride = 1.0e9;
 			uint64_t H = 0;
+			double U = 0.0, V = 0.0, Needles = 0.0; // the place in it, metres from its corner; how much of this forest is conifer
 		};
 		Stand StandAt(double X, double Y, Memo* Kept) const
 		{
@@ -1645,6 +1657,9 @@ namespace AirLand
 			// (from the nearest ride: the grid's lines and the edge of its 4 km)
 			S.Ride = std::min({ A * 0.5 - std::fabs(RU - (std::floor(RU / A) + 0.5) * A), B * 0.5 - std::fabs(RV - (std::floor(RV / B) + 0.5) * B), R.Border * 4000.0 });
 			S.H = Hash3(R.IX * 7919 + R.IY, static_cast<int64_t>(std::floor(RU / A)), static_cast<int64_t>(std::floor(RV / B)), Seed ^ 0xC6);
+			S.U = RU - std::floor(RU / A) * A;
+			S.V = RV - std::floor(RV / B) * B;
+			S.Needles = Unit(Hash(R.IX, R.IY, Seed ^ 0x3C0));
 			return S;
 		}
 
@@ -1705,8 +1720,10 @@ namespace AirLand
 			return Out;
 		}
 
-		Ink Farmland(double X, double Y, double T, double RiverNear, const Near& Nr, Memo* Kept) const
+		Ink Farmland(double X, double Y, double T, double RiverNear, const Near& AtRiver, Memo* Kept) const
 		{
+			Near Nr = AtRiver;
+			const double Low = P.bCountry ? LowGround(X, Y, Nr, Kept) : 0.0;
 			// (the ground pulled about by slow noise, so the blocks' borders bend)
 			double PullX = 0.0, PullY = 0.0;
 			FbmTwo(X / 1100.0, Y / 1100.0, Seed ^ 0xA0, Seed ^ 0xA1, 3, *Kept, PullX, PullY);
@@ -1720,7 +1737,7 @@ namespace AirLand
 			const double SX = B.SX * Size, SY = B.SY * Size;
 			// Meadows: by a river the land is wet grass, its long narrow strips square to the river and parted by ditches
 			// (the Weser marsh); none in a block out in the dry country, so no field block reads as a lone polygon.
-			const double Wet = Clamp01(1.0 - RiverNear);
+			const double Wet = P.bCountry ? Low : Clamp01(1.0 - RiverNear);
 			const bool bMeadow = bMarsh ? Unit(HB, 3) < 0.7 : Unit(HB, 3) < 0.9 * Wet;
 
 			// Woods: a forest (none in a meadow), or plantations of a few strips' width in some blocks.
@@ -1843,8 +1860,54 @@ namespace AirLand
 				}
 				return Here.bWood;
 			};
-			const bool bWooded = FieldWooded(K, V);
+			const bool bWooded = P.bCountry ? false : FieldWooded(K, V);
 			double Forest = bWooded ? 1.0 : 0.0;
+			if (P.bCountry && !bMeadow)
+			{
+				// (the country as it lies: a wood holds whole runs of three strips, so its edge is no comb, and where it meets the
+				// fields its outer crowns hang out over them, here a little and there a good way)
+				const double Run3 = std::floor(K / 3.0);
+				auto PieceOf = [&](double Kr, double Vq, double& Lo3, double& Long3) -> bool
+				{
+					const Memo::Strip Its = StripAt(static_cast<int64_t>(Kr * 3.0 + 1.0));
+					Long3 = Lerp(260.0, 700.0, Its.Long) * Ly.Lengths;
+					const double Off3 = Its.Off * Long3, C3 = std::floor((Vq + Off3) / Long3);
+					Lo3 = C3 * Long3 - Off3;
+					const int64_t KI = static_cast<int64_t>(Kr) * 3 + 1;
+					Memo::Field& Here = Kept->Fields[Memo::Place(B.IX * 7919 + B.IY, KI, static_cast<uint64_t>(static_cast<int64_t>(C3)), Memo::FieldBits)];
+					if (Here.IX != B.IX || Here.IY != B.IY || Here.K != KI || Here.C != C3)
+					{
+						const double MU = 0.5 * (EdgeAt(Kr * 3.0) + EdgeAt(Kr * 3.0 + 3.0)), MV = Lo3 + 0.5 * Long3;
+						Here.bWood = WoodLean(SX + MU * CA - MV * SA, SY + MU * SA + MV * CA, Kept) > 0.0;
+						Here.IX = B.IX;
+						Here.IY = B.IY;
+						Here.K = KI;
+						Here.C = C3;
+					}
+					return Here.bWood;
+				};
+				double Lo3 = 0.0, Long3 = 1.0, Aside = 0.0, AsideLong = 1.0;
+				const bool bIn = PieceOf(Run3, V, Lo3, Long3);
+				const double TT = std::max(1.0, T), Hangs = bIn ? 0.0 : 2.0 + 9.0 * SmoothStep(-0.35, 0.65, Noise(X / 21.0, Y / 21.0, Seed ^ 0x3E2, Kept) + 0.4 * Noise(X / 8.0, Y / 8.0, Seed ^ 0x3E3, Kept)), Look = TT + Hangs;
+				Forest = bIn ? 1.0 : 0.0;
+				auto Beside = [&](double Dist, bool bOther)
+				{
+					if (bOther != bIn)
+					{
+						Forest = bIn ? std::min(Forest, Clamp01(Dist / TT + 0.5)) : std::max(Forest, Clamp01(0.5 - (Dist - Hangs) / TT));
+					}
+				};
+				const double FromLo = U - EdgeAt(Run3 * 3.0), FromHi = EdgeAt(Run3 * 3.0 + 3.0) - U, FromNear = V - Lo3, FromEnd = Lo3 + Long3 - V;
+				if (FromLo < Look) Beside(FromLo, PieceOf(Run3 - 1.0, V, Aside, AsideLong));
+				if (FromHi < Look) Beside(FromHi, PieceOf(Run3 + 1.0, V, Aside, AsideLong));
+				if (FromNear < Look) Beside(FromNear, PieceOf(Run3, Lo3 - 1.0, Aside, AsideLong));
+				if (FromEnd < Look) Beside(FromEnd, PieceOf(Run3, Lo3 + Long3 + 1.0, Aside, AsideLong));
+				if (bIn)
+				{
+					Forest = std::min(Forest, 1.0 - LineCover(Border, 3.0, T));
+				}
+			}
+			else
 			{
 				const double TT = std::max(1.0, T);
 				auto EdgeWith = [&](double Dist, bool bOther)
@@ -1870,7 +1933,13 @@ namespace AirLand
 
 			// The field's crop.
 			Ink F;
-			if (bMeadow)
+			const double DU = std::min(bLoGone ? Far : U - Lo, bHiGone ? Far : Hi - U);
+			const double DV = std::min(FV, 1.0 - FV) * Len;
+			if (P.bCountry && bMeadow)
+			{
+				F = MeadowNow(X, Y, T, DU, DV, HF, HB, Kept);
+			}
+			else if (bMeadow)
 			{
 				F = Vary(Over(Sea4.WetPasture, Sea4.Pasture, 0.4 * Unit(HF, 1)), HF, 0.08, 0.03);
 			}
@@ -1890,30 +1959,34 @@ namespace AirLand
 				}
 				const Ink Crops[7] = { Sea4.Pasture, Sea4.Cereal, Sea4.Plough, Sea4.Stubble, Sea4.Fallow, Sea4.Bright, Bright(Sea4.Cereal, 0.82) };
 				F = Vary(Crops[Which], HF, 0.07, 0.04);
+				if (P.bCountry)
+				{
+					const double From = bLoGone ? EdgeAt(K - 1.0) : Lo;
+					F = Worked(F, Which, X, Y, T, U - From, (bHiGone ? EdgeAt(K + 2.0) : Hi) - From, FV * Len, Len, HF, Kept);
+					F = Which == 0 ? Lone(F, X, Y, T, 74.0, 0.16, 0x3EA) : F;
+				}
 				// ploughed earth: the furrows' long lines, faint, along the strip
-				if (Which == 2)
+				else if (Which == 2)
 				{
 					F = Bright(F, 1.0 + 0.05 * Shows(5.0, T) * std::sin(U * 2.0 * Pi / 4.5));
 				}
 			}
 			// within a field: slow patches of wetter and drier ground
 			const double Fine = Shows(30.0, T);
-			F = Bright(F, 1.0 + 0.06 * Fbm(X / 120.0, Y / 120.0, Seed ^ 0xAB, 2, Kept) + (Fine > 0.0 ? 0.04 * Fine * Noise(X / 26.0, Y / 26.0, Seed ^ 0xAC, Kept) : 0.0));
+			if (!P.bCountry) F = Bright(F, 1.0 + 0.06 * Fbm(X / 120.0, Y / 120.0, Seed ^ 0xAB, 2, Kept) + (Fine > 0.0 ? 0.04 * Fine * Noise(X / 26.0, Y / 26.0, Seed ^ 0xAC, Kept) : 0.0));
 
 			// The strips' edges: a balk of rough grass, or a ditch in a meadow.
-			const double DU = std::min(bLoGone ? Far : U - Lo, bHiGone ? Far : Hi - U);
-			const double DV = std::min(FV, 1.0 - FV) * Len;
 			// (a meadow's ditches hold water that catches the sky's light)
 			// (a meadow stays dark, wet grass out to the haze, only the thin lines of its ditches catching the light: the
 			// art director's second look, 20:08Z)
 			const Ink Balk = bMeadow ? InkOf(Ly.MeadowWater) : Bright(Sea4.Grass, 0.95);
-			F = Over(F, Balk, bMeadow ? 0.6 * std::max(LineCover(DU, 1.2, T), LineCover(DV, 1.0, T)) : 0.75 * std::max(Cover(DU, 1.2, T), Cover(DV, 1.0, T)));
+			if (!P.bCountry || !bMeadow) F = Over(F, Balk, bMeadow ? 0.6 * std::max(LineCover(DU, 1.2, T), LineCover(DV, 1.0, T)) : 0.75 * std::max(Cover(DU, 1.2, T), Cover(DV, 1.0, T)));
 
 			// Woods over the fields.
 			if (bPlanted || Forest > 0.0)
 			{
 				const Stand In = bPlanted ? Stand() : StandAt(X, Y, Kept);
-				Ink W = Woods(X, Y, T, bPlanted, HB, In, Kept);
+				Ink W = P.bCountry ? Timber(X, Y, T, bPlanted, HB, In, Kept) : Woods(X, Y, T, bPlanted, HB, In, Kept);
 				double Amount = bPlanted ? Clamp01(std::min({ Border - 5.0, U - RunLo, RunHi - U, RunLong - std::fabs(V - RunMid) }) / std::max(1.0, T) + 0.5) : Forest;
 				if (bPlanted && Forest > Amount)
 				{
@@ -1935,12 +2008,12 @@ namespace AirLand
 				const double DFU = U - (Unit(HB, 9) - 0.5) * 60.0, DFV = V - (Unit(HB, 10) - 0.5) * 120.0;
 				if (DFU * DFU + DFV * DFV < 75.0 * 75.0)
 				{
-					F = Farmstead(F, DFU, DFV, T, HB);
+					F = P.bCountry ? Farm(F, DFU, DFV, T, HB, Kept) : Farmstead(F, DFU, DFV, T, HB);
 				}
 			}
 
 			// The block's border: a hedgerow on its bank, or a ditch, or a farm track (none of them wider than 3.2 m each side).
-			if (Border >= 3.3 + 0.5 * T)
+			if (Border >= (P.bCountry ? 6.0 : 3.3) + 0.5 * T)
 			{
 				return F;
 			}
@@ -1953,6 +2026,10 @@ namespace AirLand
 			}
 			else if (Kind < Hedges)
 			{
+				if (P.bCountry)
+				{
+					return HedgeAt(F, X, Y, Border, T, HE, Kept);
+				}
 				// (a hedgerow's trees in clumps along it, gaps here and there)
 				const double Along = (X * -SA + Y * CA) / 9.0;
 				const double Clumps = 0.75 + 0.25 * Noise(Along, Unit(HE, 2) * 50.0, Seed ^ 0xAF, Kept);
@@ -1968,6 +2045,8 @@ namespace AirLand
 			}
 			return F;
 		}
+
+#include "Battle/AirLandCountry.inl"
 
 		/** A village: houses along its roads, orchards and yards behind them. */
 		Ink VillageAt(const Ink& Under, const Village& Vi, double X, double Y, double T, const Near& Nr) const
@@ -2600,6 +2679,10 @@ namespace AirLand
 			{
 				return false;
 			}
+			if (P.bStreets && !Towns.empty())
+			{
+				return TownOnStreets(X, Y, T, Nr, Out, Kept);
+			}
 			if (!Towns.empty())
 			{
 				const Town& Tn = Towns.front();
@@ -2731,6 +2814,8 @@ namespace AirLand
 			return false;
 		}
 
+#include "Battle/AirLandTown.inl"
+
 		/** The old town's ramparts: a ring of park on the old walls and the zig-zag star of the bastions' moat round it,
 		 * dark water, on the side away from the river. */
 		bool Rampart(double X, double Y, double T, const Near& Nr, const Ink& Under, Ink& Out) const
@@ -2768,7 +2853,7 @@ namespace AirLand
 				const double InPark = Clamp01((R - WallIn) / std::max(1.0, T) + 0.5) * Clamp01((Moat - Half - R) / std::max(1.0, T) + 0.5);
 				// (the walls' park: old trees close together over its paths, bare and dark)
 				const double Old = SmoothStep(-0.25, 0.15, Noise(E / 35.0, N / 35.0, Seed ^ 0xF6));
-				const Ink Walls = Over(ParkAt(E, N, T, false), Tall(Bright(Sea4.Broadleaf, 0.95 + 0.12 * Shows(9.0, T) * Noise(E / 8.0, N / 8.0, Seed ^ 0xEA)
+				const Ink Walls = P.bStreets ? Trees(GardensAt(E, N, T, false), E, N, T, 0.75 * Old, 9.0, 17.0, 0x1F8) : Over(ParkAt(E, N, T, false), Tall(Bright(Sea4.Broadleaf, 0.95 + 0.12 * Shows(9.0, T) * Noise(E / 8.0, N / 8.0, Seed ^ 0xEA)
 					+ 0.1 * Shows(20.0, T) * Noise(E / 20.0, N / 20.0, Seed ^ 0xEC)), TreeHigh(17.0)), 0.75 * Old);
 				Out = Over(Under, Walls, InPark);
 				const double Water = Cover(std::fabs(R - Moat), Half, T);
@@ -2780,6 +2865,13 @@ namespace AirLand
 				return true;
 			}
 			return false;
+		}
+
+		bool InOldTown(double X, double Y) const
+		{
+			double E = 0.0, N = 0.0;
+			ToCompass(X, Y, E, N);
+			return !Towns.empty() && Towns.front().CoreReach(E, N) < Towns.front().CoreR;
 		}
 
 		int What(double X, double Y) const
@@ -2912,18 +3004,21 @@ namespace AirLand
 				}
 				Out = Over(Out, Tall(Water, 0.0), Cover(D, Half, T));
 			}
-			// Railways and roads over everything; bridges over the water.
+			// Railways and roads over everything; bridges over the water. (A town on its own streets has them low: a fire reads
+			// whatever stands 3 m high as a house, and burnt its way out over the river on a bridge: AirCityHouses)
+			const double Bridge = P.bStreets ? 2.4 : 8.0;
 			if (Nr.S[2])
 			{
 				const double D = Nr.D[2];
 				Out = Over(Out, Rgb(102, 94, 86), Cover(D, Nr.Half[2] + 2.0, T) * 0.7);
-				Out = Over(Out, Tall(Rgb(64, 60, 58), Nr.D[0] < Nr.Half[0] ? 8.0 : 0.0), Cover(D, 4.5, T) * 0.75);
+				Out = Over(Out, Tall(Rgb(64, 60, 58), Nr.D[0] < Nr.Half[0] ? Bridge : 0.0), Cover(D, 4.5, T) * 0.75);
 			}
 			// (an avenue's crowns reach 8.5 m past the road)
 			if (Nr.S[1] && Nr.D[1] < Nr.Half[1] + 8.6 + 0.5 * std::max(1.0, T))
 			{
 				const Seg& S = *Nr.S[1];
 				const double D = Nr.D[1], Half = Nr.Half[1];
+				const bool bInOld = P.bStreets && InOldTown(X, Y); // (there it is one of the old town's streets: OnStreets)
 				const bool bOverWater = Nr.D[0] < Nr.Half[0];
 				const bool bInTown = S.Kind != LineKind::Road && TownReach(X, Y) < 0.85;
 				if (S.Flags & Avenue && !bOverWater && !bInTown)
@@ -2940,7 +3035,7 @@ namespace AirLand
 					// two carriageways of pale concrete, a strip of grass between
 					Road = Over(Road, Sea4.Grass, Cover(D, 2.5, T));
 				}
-				Out = Over(Out, Tall(Road, bOverWater ? 8.0 : Out.H * 0.0), Cover(D, Half, T) * (bOverWater && !(S.Flags & Bridged) ? 0.0 : 0.95));
+				Out = Over(Out, Tall(Road, bOverWater ? Bridge : Out.H * 0.0), Cover(D, Half, T) * (bInOld || (bOverWater && !(S.Flags & Bridged)) ? 0.0 : 0.95));
 			}
 			// Spires and chimneys.
 			{
@@ -3208,6 +3303,11 @@ namespace AirLand
 
 	void Painter::Scar(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const
 	{
+		if (Inner->P.bCraters)
+		{
+			Crater(F, X, Y, Kilograms, Pixels, bBgra, Box);
+			return;
+		}
 		// A crater (a 250 kg bomb's some 10 m across on soft ground) and the spoil thrown round it, darker for being
 		// fresh earth; on a roof, the roof broken in to dark rubble some 25 m round.
 		const double R = 5.0 * std::cbrt(std::max(50.0, Kilograms) / 250.0);
@@ -3232,6 +3332,67 @@ namespace AirLand
 				{
 					const double V = Px[C] * (1.0 - Thrown * 0.5) + Earth[bBgra ? 2 - C : C] * Thrown * 0.5;
 					Px[C] = static_cast<uint8_t>(std::clamp(V * Dark + 0.5, 0.0, 255.0));
+				}
+			}
+		}
+	}
+
+	void Painter::Crater(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const
+	{
+		// (AIR-SCENE.md item 195: a stick of bombs left a row of the same dark oval on the Mac of 25 December. Each has dice of its
+		// own, made of where it fell, so that the near picture and the finer one over it have the same hole)
+		const uint64_t Dice = Hash(static_cast<int64_t>(std::llround(X * 10.0)), static_cast<int64_t>(std::llround(Y * 10.0)), 0xC7A7E55EEDull);
+		const auto Throw = [Dice](int Nth) { return Unit(Dice, Nth); };
+		const double Tau = 6.283185307179586;
+		// (a fuse a moment sooner or later: shallow and wide, or deep; and not quite where its stick would have it, less than its
+		// own burst hides)
+		const double R = 5.0 * std::cbrt(std::max(50.0, Kilograms) / 250.0) * (0.72 + 0.62 * Throw(1));
+		const double Off = 0.8 * R * std::sqrt(Throw(2)), OffWay = Tau * Throw(3);
+		const double CX = X + Off * std::cos(OffWay), CY = Y + Off * std::sin(OffWay);
+		const double Way = Tau * Throw(4), Long = 1.0 + 0.35 * Throw(5), WayX = std::cos(Way), WayY = std::sin(Way);
+		double Turn[7];
+		for (int K = 0; K < 7; ++K)
+		{
+			Turn[K] = Tau * Throw(6 + K);
+		}
+		// (among houses the walls it brought down: paler, broken, and farther round it than earth flies)
+		const int On = Inner->What(CX, CY);
+		const bool bHouses = On >= 4;
+		const double Reach = R * (bHouses ? 4.2 : 3.4);
+		const Ink Pit = bHouses ? Ink{ 60.0f, 54.0f, 49.0f, 0.0f } : Ink{ 66.0f, 56.0f, 46.0f, 0.0f };
+		const Ink Spoil = bHouses ? Ink{ 128.0f, 116.0f, 104.0f, 0.0f } : Ink{ 108.0f, 93.0f, 74.0f, 0.0f };
+		const double Most = Reach * 1.3 * Long;
+		Box[0] = std::max(0, static_cast<int>(std::floor((CX - Most - F.X0) / F.Step)));
+		Box[1] = std::max(0, static_cast<int>(std::floor((F.Y1() - (CY + Most)) / F.Step)));
+		Box[2] = std::min(F.W - 1, static_cast<int>(std::floor((CX + Most - F.X0) / F.Step)));
+		Box[3] = std::min(F.H - 1, static_cast<int>(std::floor((F.Y1() - (CY - Most)) / F.Step)));
+		for (int J = Box[1]; J <= Box[3]; ++J)
+		{
+			for (int K = Box[0]; K <= Box[2]; ++K)
+			{
+				const double PX = F.X0 + (K + 0.5) * F.Step, PY = F.Y1() - (J + 0.5) * F.Step;
+				const double DX = PX - CX, DY = PY - CY;
+				const double Along = (DX * WayX + DY * WayY) / Long, Aside = DY * WayX - DX * WayY;
+				const double D = std::hypot(Along, Aside), A = std::atan2(Aside, Along);
+				const double Lip = R * (1.0 + 0.14 * std::sin(2.0 * A + Turn[0]) + 0.1 * std::sin(3.0 * A + Turn[1]) + 0.07 * std::sin(5.0 * A + Turn[2]));
+				const double In = Cover(D, Lip, F.Step);
+				// (thrown out in tongues, most of it by the lip, less and less to their ends, in clods)
+				const double Tongue = 0.72 + 0.22 * std::sin(3.0 * A + Turn[3]) + 0.2 * std::sin(5.0 * A + Turn[4]) + 0.16 * std::sin(8.0 * A + Turn[5]);
+				const double Out = std::clamp((D - Lip) / std::max(0.5 * F.Step, Reach * Tongue - Lip), 0.0, 1.0);
+				const double Clods = 0.45 + 0.95 * Noise(PX / 3.1, PY / 3.1, Dice);
+				const double Thrown = (1.0 - In) * std::clamp((1.0 - std::pow(Out, 1.5)) * Clods * (bHouses ? 1.2 : 1.05), 0.0, 0.94);
+				// (the low sun: it is on the pit's far wall, the near one is in the lip's shadow; the heap round it has its lit side
+				// toward the sun)
+				const double Sunward = (DX * Inner->SunDX + DY * Inner->SunDY) / std::max(1.0, Lip);
+				const double PitLight = std::clamp(0.62 - 0.5 * Sunward, 0.3, 1.25);
+				const double Heap = 1.0 + 0.36 * std::clamp(Sunward, -1.0, 1.0) * std::clamp(1.0 - 2.2 * Out, 0.0, 1.0) + 0.3 * (Clods - 0.92);
+				uint8_t* Px = Pixels + (static_cast<size_t>(J) * F.W + K) * 4;
+				const double Holes[3] = { Pit.R * PitLight, Pit.G * PitLight, Pit.B * PitLight }, Heaps[3] = { Spoil.R * Heap, Spoil.G * Heap, Spoil.B * Heap };
+				for (int C = 0; C < 3; ++C)
+				{
+					const int From = bBgra ? 2 - C : C;
+					const double V = (Px[C] * (1.0 - Thrown) + Heaps[From] * Thrown) * (1.0 - 0.94 * In) + Holes[From] * 0.94 * In;
+					Px[C] = static_cast<uint8_t>(std::clamp(V + 0.5, 0.0, 255.0));
 				}
 			}
 		}

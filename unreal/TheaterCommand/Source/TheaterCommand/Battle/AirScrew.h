@@ -13,6 +13,8 @@
  * - each blade's long axis runs from its fat root to its thin tip; the hub lies on that axis, the screw's radius back
  *   from the tip, the blade's length being nine tenths of the radius;
  * - blades whose hubs meet are one airscrew.
+ * Its shaft is square to its blades; two blades alone stand in one line (the I-16's), and there the shaft is the way their
+ * outer halves are thin.
  * Plain C++, so that the cloud test finds the same hubs in the same files the game reads.
  */
 namespace AirScrew

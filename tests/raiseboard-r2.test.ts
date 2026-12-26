@@ -38,6 +38,8 @@ describe('the BUILD screen', () => {
       for (const u of b.units) {
         expect(u.needs.length, `${nat} ${u.key}`).toBeGreaterThan(0);
         expect(BOARD.units[u.id].best).toBeTruthy();
+        expect(u.name.length, u.name).toBeLessThanOrEqual(17); // (a longer one is drawn too small to read on its card)
+        expect(u.tag !== '' && (u.state !== 'locked' || u.away < 100), `${nat} ${u.key} ${u.tag}`).toBe(false);
         // A unit that can be ordered has every need met, and one that cannot names what is missing.
         expect(u.needs.every((x) => x.ok), `${nat} ${u.key} ${u.why}`).toBe(u.why === null);
         expect(u.away).toBeGreaterThanOrEqual(u.turns);
@@ -93,7 +95,13 @@ describe('the BUILD screen', () => {
     const heavy = of('heavy');
     expect(heavy.away).toBe(Math.max(13, Math.ceil((8800 + 1500 - b.money) / b.net)) + 3); // (the tanks and the second factory)
     expect(of('cv').needs.some((x: { k: string }) => x.k === 'limit')).toBe(true);
-    expect(of('cv').away).toBeGreaterThanOrEqual(100); // ("NOT YET" on the card)
+    expect(of('cv').away).toBeGreaterThanOrEqual(100);
+    // (Why no number of turns brings it stands on the picture; a unit with a number has none.)
+    expect([of('cv').tag, heavy.tag]).toEqual(['no plans', '']);
+    expect(of('cv').needs.find((x: { k: string }) => x.k === 'limit').text).toBe('plans for aircraft carriers');
+    const hungary = screen('HUN').units as { group: string; tag: string }[];
+    expect([...new Set(hungary.filter((u) => u.group === 'sea').map((u) => u.tag))]).toEqual(['no coast']);
+    expect(hungary.filter((u) => u.group !== 'sea' && u.tag)).toEqual([]);
   });
 
   it('walks the whole road to a unit two steps of research away', () => {
@@ -220,6 +228,7 @@ describe('the BUILD screen', () => {
     const then = men(TC().raiseBoard(-1));
     expect([then.m.can, then.u.away]).toEqual([false, 4]);
     expect(then.m.whyNot).toMatch(/still being gathered in/);
+    expect(then.m.under).toMatch(/^The next call can go out in \w+ \d{4}\.$/);
     // A great power calls nobody this way.
     const big = war('ITA');
     big.flags['mp:ITA'] = 0.4;

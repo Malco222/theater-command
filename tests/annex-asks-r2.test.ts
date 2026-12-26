@@ -100,7 +100,7 @@ describe('a Soviet player is asked', () => {
     expect(LAND.map((nm) => holder(g, nm))).toEqual(['EST/EST', 'LAT/LAT', 'LAT/LAT', 'LIT/LIT', 'ROM/ROM', 'ROM/ROM']);
     const cards = out.announce.filter((c) => c.title === 'YOUR CABINET ASKS');
     expect(cards.map((c) => c.facts![0].value)).toEqual(['Estonia, Latvia and Lithuania', 'Bessarabia and Bukovina']);
-    expect(cards[0].text).toBe('The war cabinet asks whether our troops should enter Estonia, Latvia and Lithuania. Estonia becomes part of your country, without a fight. Latvia becomes part of your country, without a fight: Latvia and Courland. Lithuania becomes part of your country, without a fight. New corps would form: 8th Army at Latvia and 11th Army at Lithuania, 3 divisions each. Finland may lean further toward the Axis in the months after, because of it.');
+    expect(cards[0].text).toBe('The war cabinet asks whether our troops should enter Estonia, Latvia and Lithuania. Estonia becomes part of your country, without a fight. Latvia becomes part of your country, without a fight: Latvia and Courland. Lithuania becomes part of your country, without a fight. New corps would form: 8th Army in Latvia and 11th Army in Lithuania, 3 divisions each. Finland may lean further toward the Axis in the months after, because of it.');
     expect(cards[1].text).toContain('Romania leans 35 points toward the Axis at once.');
     // (the questions are no story of the month's newsreel: the two cards carry one title, and the 3D game's banner finds
     // a story's film by its title, so the second question would have played the first one's film. With no film, the

@@ -53,6 +53,52 @@ namespace
 		return uncompress(Out.data(), &Got, File.data() + From, static_cast<uLong>(File.size() - From)) == Z_OK && Got == Long;
 	}
 
+	/** Her still figures left out of her near form, as the living crew's rows do it (her crew file names each one's points):
+	 *  every figure's plates go and nobody else's, and her runs still lie end to end. */
+	void LeavesHerFigures(const std::filesystem::path& Crews, const std::string& Name, const ShipFineCore::Mesh& Near)
+	{
+		std::string Text, Error;
+		LandJson::Json Crew;
+		if (!LandJson::ReadFile((Crews / (Name + ".json")).string(), Text) || !LandJson::Parse(Text, Crew, Error))
+		{
+			Check(false, Name + ": her crew file reads (" + Error + ")");
+			return;
+		}
+		Check(Crew["near_points"].Int() == static_cast<int>(Near.Points), Name + ": her crew file is this near form's (else run Tools/ship_crew's stations again)");
+		std::vector<std::pair<uint32_t, uint32_t>> Runs;
+		std::vector<uint8_t> His(Near.Points, 0);
+		for (const LandJson::Json& Man : Crew["men"].Items)
+		{
+			const uint32_t First = static_cast<uint32_t>(Man["points"].At(0).Int()), Many = static_cast<uint32_t>(Man["points"].At(1).Int());
+			Runs.emplace_back(First, Many);
+			for (uint32_t K = First; K < First + Many && K < Near.Points; ++K) His[K] = 1;
+		}
+		uint32_t Theirs = 0, Shared = 0;
+		for (size_t K = 0; K + 2 < Near.Index.size(); K += 3)
+		{
+			const int In = His[Near.Index[K]] + His[Near.Index[K + 1]] + His[Near.Index[K + 2]];
+			Theirs += In == 3 ? 1 : 0;
+			Shared += In == 1 || In == 2 ? 1 : 0;
+		}
+		ShipFineCore::Mesh Left = Near;
+		const uint32_t Gone = ShipFineCore::LeaveOut(Left, Runs);
+		Check(Shared == 0, Name + ": no plate hangs between a figure and his ship");
+		Check(Gone == Theirs && Gone > Runs.size() * 100 && Left.Triangles == Near.Triangles - Gone && Left.Index.size() == static_cast<size_t>(Left.Triangles) * 3 && Left.Points == Near.Points, Name + ": her figures left out, and no more");
+		uint32_t Next = 0;
+		bool bInOrder = Left.Groups.size() == Near.Groups.size();
+		for (const ShipFineCore::Range& Run : Left.Groups)
+		{
+			bInOrder = bInOrder && Run.FirstIndex == Next;
+			Next = Run.FirstIndex + Run.Indices;
+		}
+		bool bNone = true;
+		for (const uint32_t K : Left.Index) bNone = bNone && !His[K];
+		Check(bInOrder && Next == Left.Triangles * 3 && bNone, Name + ": without them her runs lie end to end");
+		// (runs past her points leave her as she is)
+		ShipFineCore::Mesh Whole = Near;
+		Check(ShipFineCore::LeaveOut(Whole, { { Near.Points + 5, 40 } }) == 0 && Whole.Index == Near.Index, Name + ": a run past her points takes nothing");
+	}
+
 	bool Same(const ShipFineCore::Mesh& A, const ShipFineCore::Mesh& B)
 	{
 		return A.Points == B.Points && A.Triangles == B.Triangles && A.Index == B.Index && A.At == B.At;
@@ -223,6 +269,7 @@ namespace
 				{
 					const double Backs = BackShare(Mesh);
 					Check(Backs < 0.01, Told + ": her bow is closed (" + std::to_string(Backs * 100.0) + " percent of it shows a back)");
+					LeavesHerFigures(Folder.parent_path() / "Crew", Name, Mesh);
 				}
 				// each turret's guns lie ahead of her house, where the game's own frame has it (her bow at -X)
 				for (size_t K = 0; K < Turrets.Count(); ++K)
@@ -339,6 +386,82 @@ namespace
 		}
 	}
 
+	/** "BCA27A" as the engine reads it: linear light. */
+	ShipPaintCore::Linear HexLinear(const std::string& Hex)
+	{
+		const unsigned long Said = std::strtoul(Hex.c_str(), nullptr, 16);
+		const auto One = [Said](int Shift)
+		{
+			const double V = static_cast<double>((Said >> Shift) & 255u) / 255.0;
+			return static_cast<float>(V <= 0.04045 ? V / 12.92 : std::pow((V + 0.055) / 1.055, 2.4));
+		};
+		return { One(16), One(8), One(0), 1.0f };
+	}
+
+	/** Her decks as the air battles' lens can show them (Paints::ForTheAir), on every finer ship the game has. */
+	void AirDecks(const std::filesystem::path& Source, const std::filesystem::path& Folder)
+	{
+		const auto Bright = [](const ShipPaintCore::Linear& Of) { return 0.2126f * Of.R + 0.7152f * Of.G + 0.0722f * Of.B; };
+		int Ships = 0, Paled = 0, Kept = 0;
+		bool bHeld = true, bWood = true, bMarks = true, bRest = true, bLines = true;
+		for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Folder))
+		{
+			std::string Text, Wrong;
+			LandJson::Json File;
+			if (Entry.path().extension() != ".json" || !LandJson::ReadFile(Entry.path().string(), Text) || !LandJson::Parse(Text, File, Wrong))
+			{
+				continue;
+			}
+			ShipFineCore::Paints Paints;
+			std::vector<std::string> Names;
+			for (const LandJson::Json& Each : File["colours"].Items) Paints.Colours.push_back(HexLinear(Each.Str("")));
+			for (const LandJson::Json& Each : File["paint_names"].Items) Names.push_back(Each.Str(""));
+			Paints.Names(Names);
+			const std::vector<ShipPaintCore::Linear> Was = Paints.Colours;
+			Paints.ForTheAir(Names);
+			++Ships;
+			float Deck = 0.0f, Line = 0.0f;
+			for (size_t K = 0; K < Was.size() && K < Names.size(); ++K)
+			{
+				const ShipPaintCore::Linear &Old = Was[K], &New = Paints.Colours[K];
+				const bool bSame = Old.R == New.R && Old.G == New.G && Old.B == New.B;
+				if (Names[K] == "planks" || Names[K] == "flight")
+				{
+					bHeld = bHeld && Bright(New) <= 0.1251f && Bright(New) <= Bright(Old) + 1e-6f;
+					bSame ? ++Kept : ++Paled;
+					bHeld = bHeld && bSame == (Bright(Old) <= 0.09f);
+					// (still wood: as warm in its order, red over green over blue, and none of them gone)
+					bWood = bWood && (bSame || ((New.R > New.G) == (Old.R > Old.G) && (New.G > New.B) == (Old.G > Old.B) && New.B > 0.04f));
+					Deck = std::max(Deck, Bright(New));
+				}
+				else if (Names[K] == "red" || Names[K] == "white" || Names[K] == "line")
+				{
+					bMarks = bMarks && New.R == 0.5f * Old.R && New.G == 0.5f * Old.G && New.B == 0.5f * Old.B;
+					Line = Names[K] == "line" ? Bright(New) : Line;
+				}
+				else
+				{
+					bRest = bRest && bSame;
+				}
+			}
+			bLines = bLines && Line > 2.0f * Deck;
+		}
+		Check(Ships > 30 && Paled > 30 && Kept > 3, "every ship's decks looked at, pale ones and dark");
+		Check(bHeld, "the air battles' decks: pale wood held under the lens's flat part, a dark deck as it was");
+		Check(bWood, "and still wood, no grey");
+		Check(bMarks && bLines, "the red, the white and the lines at half their light, the lines still twice as bright as the deck");
+		Check(bRest, "and no other paint touched");
+		std::string Air, Sea, Store;
+		Check(LandJson::ReadFile((Source / "Battle/AirBattle.cpp").string(), Air) && LandJson::ReadFile((Source / "Battle/SeaBattle.cpp").string(), Sea)
+			&& LandJson::ReadFile((Source / "Battle/ShipFineMesh.cpp").string(), Store), "the scenes' text");
+		const size_t Fine = Air.find("Stage->SetFineShips("), Asked = Air.find("Stage->PaintDecksForTheAir()"), Laid = Air.find("The ships as the battle lays them");
+		Check(Fine != std::string::npos && Asked != std::string::npos && Laid != std::string::npos && Fine < Asked && Asked < Laid, "asked for once her finer ships are on, before one is laid");
+		Check(Air.find("!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT(\"TheaterAirPaleDecks\")) && Stage->PaintDecksForTheAir()") != std::string::npos, "by day, and never with -TheaterAirPaleDecks");
+		Check(Sea.find("PaintDecksForTheAir") == std::string::npos, "never at sea");
+		const size_t Named = Store.find("Paints.Names(PaintNames);"), Toned = Store.find("Paints.ForTheAir(PaintNames);"), Black = Store.find("Paints.Palette.Soot = ");
+		Check(Named < Toned && Toned < Black && Black != std::string::npos, "each ship's paints toned as she is read");
+	}
+
 	/** What draws her takes her corners from Turned alone: Index itself is only read to find each point's group. */
 	void Corners(const std::filesystem::path& Source)
 	{
@@ -351,9 +474,9 @@ namespace
 			return Met;
 		};
 		Check(Times("ShipFineCore::Turned(Mesh, ") == 2, "her buffers and her halves both take their corners turned");
-		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 
+		Check(Times("Mesh.Index[") == 2 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 && Times("ApartBoxes[Piece] += ShipFineParts::At(Mesh, static_cast<int32>(Mesh.Index[I]))") == 1
 			&& Times("Mesh.Index.data()") == 1 && Times("ShipDecks::Of(Mesh.At.data(), Mesh.At.size() / 3, Mesh.Index.data(), Mesh.Index.size())") == 1,
-			"and nothing else hands them on as the file has them (but to the reading of her decks' heights, which has no sides)");
+			"and nothing else hands them on as the file has them (but to the reading of her decks' heights and to the boxes of the guns that turn, which have no sides)");
 		Check(Face.find("(Vertices[B] - Vertices[C]) ^ (Vertices[A] - Vertices[C])") != std::string::npos, "the older models' rule is the one this test holds her to");
 	}
 
@@ -677,6 +800,7 @@ int main(int Many, char** Given)
 	}
 	Files(Given[2]);
 	PaintLists(Given[1]);
+	AirDecks(Given[1], Given[2]);
 	Corners(Given[1]);
 	Names(Given[2]);
 	Boats(Given[2]);

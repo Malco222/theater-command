@@ -1,0 +1,135 @@
+# Ships answer a click (release 2, row shipanswers; Brian, 25 December 2026: "Like planes I want ships to have real
+# sounds when I click on them"). Every kind of ship is clicked once at least, and the log says what was played.
+
+# How to run: the sound ON (no -nosound; the Mac's own volume may be down, the mixer works the same), beside
+# -TheaterShots=<folder> -TheaterSteps=<this file>, with these words:
+#   -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped "-LogCmds=LogTheater Verbose"
+# -TheaterFar lays the whole world, for the last part alone: only there has a player a fleet whose first ship is a
+# carrier. Without it steps 041 to 044 read MISSING and the rest is the same. Without the last word the log is silent
+# about sounds that played. No save: three fresh starts. No month ends. Three to five minutes.
+
+# How to read it: python3 -I ship_clicks.py <this file> <the log>. It holds the log against the HEAR lines below.
+# "HEAR ship_answer_cruiser" above a step: between the line "Steps: ..." of the step before and this step's own, the log
+# says once "Sound: ship_answer_cruiser answers (ship_answer_cruiser_1), at 0.88", _1 and _2 by turns for each kind; a
+# step with no HEAR line has no such line. A ship still heard as the next one speaks is cut: ", and cuts the last one
+# short". Nowhere may stand "has not been brought in".
+# The pictures show nothing new: look at them only where a step reads MISSING.
+# "click-fleet" and "press-option" are new words of the step player, of the same day as this file.
+
+# ---- Germany, September 1939: a fleet in hand, one after another quickly --------------------------------------------
+# 001: the German table
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: whatever card the first month opened with put down (DEAD where there was none: that is right)
+close
+# 004: 2 battleships, 8 cruisers, 20 destroyers: the largest kind speaks for the fleet
+# HEAR ship_answer_battleship
+select-unit	Battle Fleet	does
+# 005: 2 cruisers, 6 destroyers, 6 submarines. From this step to 009 each cuts the last ship short
+# HEAR ship_answer_cruiser
+select-unit	Swinemunde Fleet	does
+# 006: 27 submarines
+# HEAR ship_answer_submarine
+select-unit	U-boat Fleet	does
+# 007: the same fleet again: its second recording
+# HEAR ship_answer_battleship
+select-unit	Battle Fleet	does
+# 008: sent to sea with a right click: heard a little louder, at 1.00
+# HEAR ship_answer_battleship
+order-sea	North Sea	does
+# 009: the cruisers' second recording
+# HEAR ship_answer_cruiser
+select-unit	Swinemunde Fleet	does
+# 010: told to attack: his own ships answer, and the attack card opens
+# HEAR ship_answer_cruiser
+order-unit	Polish Navy	card ATTACK POLISH NAVY
+# 011: the card put away, nothing sent
+close
+# 012: the fleet put down
+close
+
+# ---- Other countries' fleets: a left click with nothing in hand --------------------------------------------------------
+# 013: an enemy fleet in sight, 4 destroyers and 4 submarines
+# HEAR ship_answer_destroyer
+click-fleet	Polish Navy	does
+# 014: an enemy fleet known only from a report, in the North Sea: a far-off sound, never its kind
+# HEAR ship_answer_far
+click-fleet	British ships reported	does
+
+# ---- Ships ordered on the BUILD screen: the stamp, and a third of a second later the ship ---------------------------------
+# 015: the BUILD screen, 4,420 in the treasury
+open-page	builddoor	does
+# 016: the destroyers' card: a card is no order, so no ship is heard
+press	Destroyers
+# 017: ordered in Hamburg
+# HEAR ship_answer_destroyer
+press	BUILD · 1,000	does
+# 018
+press	Submarines
+# 019: ordered in Bremen
+# HEAR ship_answer_submarine
+press	BUILD · 480	does
+# 020
+press	Troopships
+# 021: ordered in Kiel
+# HEAR ship_answer_transport
+press	BUILD · 1,400	does
+# 022: back to the map
+close
+
+# ---- The switch on OPTIONS: off, and at once every ship is silent; on again --------------------------------------------------
+# 023
+press	MENU
+# 024
+press	OPTIONS
+# 025: the row "Sound: ships answer when you click them" is on this shelf
+press	SOUND AND FILM
+# 026: OFF. The log: "... switched OFF on OPTIONS (saved)" (the run's own settings, put back after it)
+press-option	ships answer when you click them	does
+# 027
+press	BACK TO THE WAR
+# 028: SILENT: no line "Sound: ship_answer..." in this step
+select-unit	Swinemunde Fleet	does
+# 029
+press	MENU
+# 030
+press	OPTIONS
+# 031: ON again
+press-option	ships answer when you click them	does
+# 032
+press	BACK TO THE WAR
+# 033: heard again
+# HEAR ship_answer_submarine
+select-unit	U-boat Fleet	does
+
+# ---- Poland: destroyers of his own ------------------------------------------------------------------------------------------
+# 034
+start	POL 1939-09 seed 1
+# 035
+key	space
+# 036: (DEAD where no card was up)
+close
+# 037: 4 destroyers, 5 submarines, his own this time
+# HEAR ship_answer_destroyer
+select-unit	Polish Navy	does
+
+# ---- America, on the whole world: carriers ------------------------------------------------------------------------------------
+# 038
+start	USA 1939-09 seed 1
+# 039
+key	space
+# 040: (DEAD where no card was up)
+close
+# 041: 12 battleships, in harbour at San Diego
+# HEAR ship_answer_battleship
+select-unit	Pacific Fleet	does
+# 042: 4 carriers
+# HEAR ship_answer_carrier
+select-unit	Pacific Carrier Fleet	does
+# 043: 3 cruisers and 13 destroyers at Manila
+# HEAR ship_answer_cruiser
+select-unit	Asiatic Fleet	does
+# 044: the carriers' second recording
+# HEAR ship_answer_carrier
+select-unit	Pacific Carrier Fleet	does

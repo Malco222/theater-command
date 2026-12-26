@@ -1,0 +1,23 @@
+# All his fighters with one key (row flyAllFighters) on the Mac: the raid of clear-raid.steps.txt (France, January 1940,
+# seed 1, DAY BOMBING: RHINELAND; ten fighter squadrons and a bomber group), flown live from the campaign.
+# Launch: -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterAirCampaignLive -TheaterAirClearHud
+#   -TheaterAirAllFighters
+# Without -TheaterAirAllFighters there is no button ALL FIGHTERS and 0 answers "does not press this key yet".
+
+# 001: the French table
+start	FRA 1940-01 seed 1
+# 002: the raid's card
+open-page	plan:bomb:7:33.10	card DAY BOMBING: RHINELAND
+# 003: flown; the opening film over: the line at the foot, and beside it the button ALL FIGHTERS with its key
+press	FLY IT YOURSELF	does
+air-wait	flyover
+air-wait	3s
+# 004: 0: ten cards lit, 10 SQUADRONS and the orders over them, none over another
+air-key	0
+# 005: the fight, battle second 210; 0 again: the note over the orders says how many are not in a fight
+air-wait	210
+air-key	0
+# 006: and again: only those lit
+air-key	0
+# 007: STAY CLOSE for them
+air-key	g

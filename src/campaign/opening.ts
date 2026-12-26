@@ -424,6 +424,7 @@ export function openingEffort(g: Game, nat: string, o: Opening): void {
   openingWatch.tell?.({ turn: g.turn, nat, on: o.enemy, what: 'effort', why: o.why, tied: o.tied, with: o.with, friend: o.friend, ask: o.ask });
 }
 
+const ofName = (name: string): string => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 const nameOf = (g: Game, id: string | null): string => (id && g.nations[id] ? theName(g.nations[id]) : 'its other enemies');
 const Name = (g: Game, id: string): string => theName(g.nations[id], true);
 
@@ -752,7 +753,9 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
           me, g.regions.find((r) => r.ctrl === me && r.port && !r.overseas)?.id, nat);
         return '';
       }
-      const where = x === me ? 'your frontier' : `the frontiers of ${nameOf(g, x)} and its allies, yours among them`;
+      // (The month's band holds 76 letters, monthcard.ts BAND_ROOM, and is cut at a comma or a colon where it can be: "Bulgaria
+      // is bringing its army up to the frontiers of the Soviet Union and…" had neither. The Mac's night of 25 December 2026.)
+      const where = x === me ? 'your frontier' : `your frontier, and ${ofName(nameOf(g, x))}`;
       warning(g, 'An army on your frontier', r?.why === 'covet'
         // (The playtest of 24 December 2026, Bolivia: "man the frontier ... and it will think again" was no promise the game
         // could keep against an army twice his own. What would do it is on his list while the army is up: gathering.ts.)

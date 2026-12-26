@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Battle/AirBail.h"
+#include "Battle/AirFlakField.h"
 #include "Battle/AirMarks.h"
 #include "Battle/AirTurret.h"
 #include "Battle/NationKit.h"
@@ -88,6 +90,21 @@ namespace AirShow
 		double Go = -1.0, Wait = -1.0;
 	};
 
+	/**
+	 * What a bomber group does in the dark, on a night raid the player flies himself (release 2, the row flyNight; the
+	 * view's extra.flares, been, round, screw, rest and lit, src/battle/air/night.ts). bTold false: any other battle.
+	 */
+	struct InDark
+	{
+		bool bTold = false;
+		bool bGreen = false;  // told to go round again for the green flares, or it has been; else it bombs on the red
+		bool bBeen = false;   // it has been round
+		double Round = -1.0;  // how much of its circle is flown, 0 to 1; -1: it is on none
+		double Screw = 0.0;   // what is left of its corkscrew, 1 to 0
+		double Rest = 0.0;    // how long until it can be ordered again, 1 to 0
+		int Lit = -1;         // the searchlights' hold on it, a number that rises with each; -1: none
+	};
+
 	/** One air group as a view gives it. */
 	struct Group
 	{
@@ -102,6 +119,9 @@ namespace AirShow
 		/** Alt is the height drawn (the view's extra.drawAlt where it gives one, and the show's own let-down for a
 		 * torpedo group, Show::Heights); CountAlt the battle's own height band (extra.alt), which nothing drawn reads. */
 		double CountAlt = 0.0;
+		/** Metres a level bomber box's high squadrons (TightSlotOf's flights stepped up on the lead's right) fly over their
+		 * places in it: a raid with some of its bombers higher than the rest (AirHeights::Level::Mixed). 0: the box as it is. */
+		double StepUp = 0.0;
 		bool bAbreast = false; // a torpedo group on its approach: low abreast, each on its own line to the ships
 		double Ammo = 1.0, Run = 0.0;
 		/** The pilots' brief (shown, never counted; -1 where an older recording does not say): the enemy group a fighter
@@ -141,6 +161,7 @@ namespace AirShow
 		int SquadOf = 0;
 		std::vector<std::string> SquadNames;
 		int Vets = 0;
+		InDark Dark; // (a bomber group of a night raid he flies himself)
 	};
 
 	/** One event of a view, with what the show needs of its extra. */
@@ -206,6 +227,17 @@ namespace AirShow
 		std::string PieceWhat;  // (air:mark-hit: what it struck, where the ticket sent only counts and names no piece)
 		bool bLane = false;
 		double FromX = 0.0, FromY = 0.0, ToX = 0.0, ToY = 0.0, Width = 0.0;
+		// air:lost (release 2, the rules' crashes, the Battle rules card's row flyCrashes; Brian, 25 December 2026): the box
+		// one of whose bombers this aircraft runs into on its way down, -1 none, and how many air seconds after the hit
+		// (her own loss follows, How struck, With this one's Fid); and whether what struck her was an enemy going down.
+		int StrikesBox = -1;
+		double StrikesAt = 0.0;
+		bool bFoe = false;
+		/** (Release 2, a night raid) air:flares: which flares fell (red, green) at (X, Y), metres from the aiming point, and
+		 * How well (good, fair, poor). air:lit, air:unlit: the searchlights' hold, its number, and the air seconds of it left. */
+		std::string Colour;
+		double Off = 0.0, Left = 0.0;
+		int Light = -1;
 	};
 
 	/** A ship under attack, as the view's ships give it. */
@@ -273,6 +305,8 @@ namespace AirShow
 		            //   (MarkGunBase plus the piece's id), At (its muzzle), Aim (where it is laid: short of the lead), Vel
 		            //   (none: it stands), What (the kit's air_guns row, cannon20), Rate (rounds a minute), Mv; a GunStop with
 		            //   its Key when the burst ends
+		GunLay,     // (SetGunLays) a ship's light gun's crew on an aircraft and not firing, or waiting for one: Key (its stream),
+		            //   At (its muzzle), Aim (the aircraft)
 	};
 	/** The column's light flak streams' keys (MarkGun): above every aircraft's guns' (a craft's key times 64) and below
 	 * the ships' streams (ShipGuns::StreamBase, 1 << 27), so a MarkGun key is never a ship's (ShipGuns::IsStream). */
@@ -401,6 +435,9 @@ namespace AirShow
 		 * from then on once they stand. Read only where bFeathered. Empty with the row off, and for an aircraft with
 		 * no dead engine: the scene stops a feathered airscrew at once where it stands, as before. */
 		std::vector<double> DeadTurned;
+		/** (SetEngineSpent) Its dead airscrew was never feathered: it windmilled until its engine seized, and now stands
+		 * still or runs down to it. bFeathered is told true with it, since it is drawn the same way. */
+		bool bSeized = false;
 		/** A bomber's bay doors, 0 shut to 1 open (the model's bay.port and bay.starboard turned that share of their
 		 * travel): opened on the last seconds of the bomb run, held open while the stick falls away, then shut. */
 		double Bay = 0.0;
@@ -450,6 +487,7 @@ namespace AirShow
 		 * falls as a stone does); and how long it lives, air seconds. */
 		double Flutter = 0.0, Life = 400.0;
 		bool bTrail = false; // it trails fire or smoke (its Key the trail's)
+		bool bMeeting = false; // (Show::SetCrashes) a piece on its way to the bomber it strikes
 		/** 1 while it may still pass into the deck, and passes out of sight in any drawn tile it falls into (under one
 		 * tile's foot it may yet fall into a lower tile beside it); 0 once it is under the deck's laid base, or there is
 		 * no deck, and it falls on to the ground or the sea. */
@@ -481,6 +519,9 @@ namespace AirShow
 		 * (it carries a hit the battle counted) or one that falls beside her. */
 		int Ship = -1;
 		bool bStrikes = false;
+		/** (SetBail) A parachute: the man himself, from the moment he climbs out (Man.bOn; bOpen from when his canopy is
+		 * full). Which aircraft he left: Man.From, her key. */
+		AirBail::Man Man;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -544,6 +585,15 @@ namespace AirShow
 	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);
+	/**
+	 * A bomber's place in the stream, on a night raid the player flies himself (SlotOf gives it to any group the night has
+	 * told of, Group::Dark). By night no box was flown: each crew flew its own course and hardly saw another. StreamWide
+	 * abreast and as deep as it takes, StreamAcross and StreamDeep metres apart and no two neighbours at one height, each off
+	 * its even place by a throw of its own that is the same every time: room for each to corkscrew in (Show::Corkscrew).
+	 */
+	constexpr int StreamWide = 5;
+	constexpr double StreamAcross = 340.0, StreamDeep = 320.0, StreamHigh = 130.0;
+	Vec StreamSlotOf(const Group& G, int Slot);
 	/**
 	 * Where a slot of a day bomber box lies at the real spacing of the 8th Air Force's combat box (Show::SetTightBox;
 	 * Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid: "why are all the bombers skattered like
@@ -624,6 +674,9 @@ namespace AirShow
 		int FallsOnTime = 0, FallsOffTime = 0; // falls that struck the sea or ground within a quarter of the battle's dur, or not
 		double MostOffTime = 0.0;            // air seconds, the worst of those
 		int ChutesOffTime = 0;               // parachutes not opened when the battle said
+		// (SetBail) men seen leaving their aircraft; let out sooner than their canopies' time allows, since she was near
+		// the ground; not shown at all, since she was in it or a moment from it; and come down, on land and in the sea
+		int BailsOut = 0, BailsLow = 0, BailsNone = 0, BailsDown = 0, BailsAtSea = 0;
 		int HitsShown = 0, FiresOut = 0, Regained = 0, Ditched = 0;
 		// The fighter pilots (the pilots' section of AirShow.cpp):
 		int Fights = 0;                    // fighter groups that came to blows
@@ -739,6 +792,7 @@ namespace AirShow
 		double ShipBombMove = 0.0;         // the farthest a dive bomb was moved from where it would have come down, metres
 		int WingDrops = 0;                 // engines that died with a wing dropped toward them (SetEngineOut)
 		int Staggers = 0;                  // bombers that fell out of a box and lost way at once (SetEngineOut)
+		int BurntOff = 0;                  // dead engines that did with smoking, their trail thinned out and stopped (SetEngineSpent)
 		int StragsOut = 0;                 // stragglers that went out to their dead engine's side behind a tight box before going down
 		long SweepStationSteps = 0;        // a sweeping escort's pilots' steps flown on station over its bombers (SetEscortOver)
 		int EscortsMadeOnStation = 0;      // escorts made at their station over their bombers as the battle opened
@@ -748,6 +802,31 @@ namespace AirShow
 		int FallsCapped = 0;               // falls begun still flying whose speed the height lost held down, at least one step
 		int FallsSteepened = 0;            // of those, burning ones who steepened to come down in the battle's time
 		long FlyAsideSteps = 0;            // a bomber off her place, flying, her way given aside of another's (FlyAside)
+		// (release 2, 25 December 2026: Show::SetCrashes)
+		int Meetings = 0;                  // ways down laid to run into a bomber the battle says was struck
+		int MeetingsMet = 0;               // and seen to: the two airframes touching as she is lost
+		int MeetingsByFighters = 0;        // of those met, by a fighter going down
+		/** Each of those met: how fast the one came past the other, metres a second; what they had between them to tear with,
+		 * megajoules; where they first touched (metres ahead and right of her middle); how far each part of hers was torn as her
+		 * loss was shown (starboard wing, port wing, fuselage behind the wing, at it, ahead of it; 1 all the way); what she lost
+		 * ("wing", "cut", "body"), and on which side. */
+		struct Blow
+		{
+			int By = 0, Her = 0;
+			bool bFighter = false, bPiece = false;
+			double Speed = 0.0, Has = 0.0, X = 0.0, Y = 0.0, Torn[5] = {}, Side = 0.0, After = 0.0;
+			std::string Lost;
+		};
+		std::vector<Blow> Blows;
+		int StruckUnmet = 0;               // bombers the battle says were struck, lost with nothing seen to touch them
+		double MeetApart = 0.0;            // the farthest apart two airframes were as they met, metres (skin to skin)
+		double MeetPull = 0.0;             // the hardest a way down was bent to meet one, m/s2
+		double MeetLate = 0.0;             // the longest a struck bomber's loss waited to be seen, air seconds
+		int Dodges = 0;                    // bombers that broke away from one going down
+		int DodgesLate = 0;                // and were struck all the same
+		double DodgeMost = 0.0;            // the farthest one moved from her place, metres
+		double DodgeBank = 0.0;            // the steepest she banked for it, degrees
+		std::vector<std::pair<int, int>> MetBy; // who struck whom, the falling one's key first
 	};
 
 	/** The cloud deck as drawn over a board point (Show::DeckAt): its tile's foot and the height where it hides what
@@ -756,6 +835,8 @@ namespace AirShow
 	{
 		double Foot = 0.0, Hide = 0.0;
 	};
+
+	struct Hulk; // (AirShowCrash.inl: an aircraft as what another tears through)
 
 	class Show
 	{
@@ -812,6 +893,8 @@ namespace AirShow
 		/** The day's vapour-trail height, metres over the sea (0: none that day); AirFeed::Apply sets it from the place
 		 * and month (AirFeed::TrailHeight), never a draw of its own. */
 		double TrailM = 0.0;
+		/** And how far over it, metres, a trail is whole. */
+		double TrailWholeM = 600.0;
 		/** Torpedo planes: wave-top over the sea (metres), the height they break away at, and that past a ship's masts. */
 		double TorpedoLowM = 18.0, TorpedoAwayM = 30.0, TorpedoHopM = 55.0;
 		/** A fall begun lower than this over the ground or the sea strikes as soon as it can (the loss is the battle's;
@@ -986,6 +1069,41 @@ namespace AirShow
 		void SetEngineOut(bool bOn) { bEngineOut = bOn; }
 		bool EngineOut() const { return bEngineOut; }
 		/**
+		 * A dead engine burns off its oil and is done (AIR-SCENE.md item 175; Brian, 25 December 2026: "once an engine is
+		 * out an done shouldnt it eventually stop smoking?", "the propeller will stop"). Until then its thin dark streak
+		 * never cleared, and one that windmilled poured heavy smoke all the way home with its airscrew turning. With this
+		 * on, on an aircraft of two engines or more, by the air clock (his x1 is half an air second a real second):
+		 * - its oil smoke is heavy for SpentOil (SpentWind where it windmills: the airscrew drives its pump on), or its
+		 *   coolant blows off for SpentCoolant; then the trail is the kit's "spent", which thins to nothing over SpentThin,
+		 *   and it is stopped. A fire put out goes over to "spent" from the extinguisher's puff;
+		 * - an airscrew that windmills seizes SeizeAfter after its engine died, dry of oil, and runs down to its stop over
+		 *   SeizeRunDown (PlaneOut::bSeized; only with SetEngineOut, which tells of airscrews running down);
+		 * - a fire nobody puts out burns on, and a single engine that is only hit, and still turns, smokes on as before;
+		 * - an engine that died stays dead: a bomber that got back into her box on three engines and was knocked out of it
+		 *   again by a second hit had the first one running once more (Craft::DeadBefore).
+		 * One whose smoke has stopped still counts as trailing where a hit looks for somebody to light (Smoked), so every
+		 * hit is shown on the same aircraft as before. Looks only. Off here; the air battle has it on
+		 * (-TheaterAirSmokeForever: off). Off: as before, to the byte.
+		 */
+		void SetEngineSpent(bool bOn) { bEngineSpent = bOn; }
+		bool EngineSpent() const { return bEngineSpent; }
+		double SpentOil = 9.0, SpentWind = 15.0, SpentCoolant = 14.0, SpentThin = 14.0, SeizeAfter = 24.0, SeizeRunDown = 2.2;
+		/**
+		 * Crews who bail out (AIR-SCENE.md item 176; Brian, 25 December 2026: "remember parachutes and realistic graphics if
+		 * they can bail out"). The battle says how many get out of an aircraft and when each canopy opens (Event::Chutes,
+		 * ChuteAt), and that is kept to the frame. Before, a canopy was put into the air under her at that moment, dropped
+		 * 1.6 s unopened, and was gone as it touched the ground. With this on each is a man (AirBail.h): he leaves by his own
+		 * hatch or over the side, OpenS and a free fall of 0.4 to 2.4 s before that moment, at her speed; his canopy is full
+		 * on it; he drifts with the smoke's wind and swings; and he is seen for AirBail::DownS once he is down. The sound is
+		 * where he is as his canopy fills. A man who could not be under an open canopy 30 m up is let out sooner, or, from
+		 * lower than 100 m, not shown (nobody is ever shown to come to harm). The dice the show throws are thrown as before,
+		 * so all else goes as it did. Off here; the air battle has it on (-TheaterAirOldChutes: off). Off: as before, to the
+		 * byte.
+		 */
+		void SetBail(bool bOn, const Vec& Wind = Vec(3.0, -2.0, 0.0)) { bBail = bOn; BailWind = Wind; }
+		bool Bail() const { return bBail; }
+		const Vec& BailsIn() const { return BailWind; }
+		/**
 		 * A ship is struck when the bombs come down (AIR-SCENE.md item 148, 24 December 2026). The battle counts a dive
 		 * strike's hits in the moment its bombers are over the ships, and the show held each a fixed 30 air s; but a dive
 		 * from 4,400 m takes 35 to 50 air s to its bomb, one from 7,100 m up to 80. So at Midway the Haruna blew up 13
@@ -1081,6 +1199,36 @@ namespace AirShow
 		double JoinCloseMost = 8.0, JoinEase = 0.5;
 		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
 		bool bNight = false;
+		/**
+		 * A night raid the player flies himself (release 2, the row flyNight; a group the night has told of, Group::Dark):
+		 * its bombers fly as a stream (StreamSlotOf), corkscrew when it is ordered (Corkscrew), and each lets her bombs go
+		 * for herself, on the flares (NightDrop). The rules have the odds of all three; this is how they look.
+		 *
+		 * The corkscrew: a swing of ScrewWide metres to each side and ScrewHigh up and down, once round in ScrewRound air
+		 * seconds, brought in and taken out over ScrewEase; banked ScrewBankMost degrees at the most, rolled ScrewRollMost a
+		 * second. Each aircraft at a moment of her own, a little after the one beside her.
+		 */
+		double ScrewWide = 125.0, ScrewHigh = 55.0, ScrewRound = 26.0, ScrewEase = 5.0, ScrewBankMost = 48.0, ScrewRollMost = 24.0;
+		/** Going round again: the rules' circle (src/battle/air/night.ts, NIGHT.round.r), metres, each crew her own. */
+		double CircleM = 1200.0;
+		/** Two of the stream that would pass within StreamClearM metres of each other in the next StreamClearT air seconds:
+		 * the higher goes over, the lower under, by up to StreamClearGam (radians of climb). */
+		double StreamClearM = 90.0, StreamClearT = 6.0, StreamClearGam = 0.13;
+		/** The bombs: round the flares, scattered FlareScatterM (one sigma, metres) by each crew's own throw. Along her way
+		 * she waits for her moment, at most StreamDropMost air seconds after her group's; across it a bomb is given at most
+		 * FlareDriftMost metres a second, as a wind would. */
+		double FlareScatterM = 380.0, StreamDropMost = 35.0, FlareDriftMost = 14.0;
+		/** The target flares that have fallen (air:flares): where, and which. */
+		struct Marker
+		{
+			double X = 0.0, Y = 0.0, Off = 0.0, At = 0.0; // At: air seconds
+			bool bGreen = false;
+			std::string How; // good, fair or poor
+		};
+		const std::vector<Marker>& Markers() const { return FlaresDown; }
+		/** The flares a group bombs on now, as the rules have it (night.ts best): the red, or for one that has been round the
+		 * nearer of the two. Null before any has fallen. */
+		const Marker* MarkerOf(const Group& G) const;
 		/**
 		 * Hit and run (Brian, 11 December 2026: "the fighters fly around aimlessly and don't have direct aggressive
 		 * strafing runs at the bombers, and then peel off. They seem to just go around in circles"). A fighter's passes
@@ -1217,6 +1365,39 @@ namespace AirShow
 		void SetBoxApart(bool bOn) { bBoxApart = bOn; }
 		bool BoxApart() const { return bBoxApart; }
 		/**
+		 * "Falling planes can hit others" (release 2; the Battle rules card's row "flyCrashes"; Brian, 25 December 2026: "if a
+		 * plane is spiring out of of formation and going down it can hit and take down another plane", "have the other
+		 * planes aware and try to avoid if possible", "but have the physics be real that they can hit each other", "enemy
+		 * planes going down can take out bombers to if they cant control it"). Whether one is struck is the rules' to say
+		 * (src/battle/air/crash.ts: the way down flown through the box); the show makes it seen (AirShowCrash.inl):
+		 * - the way down is bent, no harder than MeetPullMost, to meet the bomber of that box it comes nearest to, and she is
+		 *   lost as the two airframes touch and where they touch: a wing torn off, the tail gone, cut in two; a fighter
+		 *   breaks up on her, a bomber goes on down with more of it gone, and each gives the other some of its way;
+		 * - a bomber one is falling at sees it, after the time a pilot takes, banks and pulls or pushes out of its way, no
+		 *   harder than a bomber can (DodgePull, DodgeRoll), clear of her neighbors, and slides back into her place; the
+		 *   one who is struck tries too, too late;
+		 * - so a way down is eased aside of the rest (SetBoxApart) by less, and a fighter's too.
+		 * Off, not a throw of the show's dice or a metre of anyone's way is changed.
+		 */
+		void SetCrashes(bool bOn) { bCrashes = bOn; }
+		bool Crashes() const { return bCrashes; }
+		/** (For the film of one, Battle/AirCrashFilm, AIR-SCENE.md item 202; reading them changes nothing.) The meetings laid
+		 * and not yet seen to: who comes down on whom, and when they are to meet (air time, a little either way). */
+		struct Collision
+		{
+			int Faller = 0, Victim = 0;
+			double At = 0.0, In = 0.0; // (In: how long before that it was laid)
+		};
+		std::vector<Collision> CrashesToCome() const;
+		/** (For the films of the air battle, AIR-SCENE.md items 185 and 201; reading them changes nothing.) The bombers going
+		 * down whose crews have yet to leave them: whose, how many men get out, and air seconds until the first of them goes. */
+		struct Leaving
+		{
+			int Plane = 0, Men = 0;
+			double In = 0.0;
+		};
+		std::vector<Leaving> CrewsToLeave() const;
+		/**
 		 * "Ships throw up a wall of anti-aircraft fire" (release 2, pass 3 of 15 December 2026; Brian: "when the torpedo or
 		 * dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). On, while a dive bomber or
 		 * a torpedo plane is on its run at a ship (Role::Dive, its Target a ship), the ships' guns show what their bearing
@@ -1232,6 +1413,24 @@ namespace AirShow
 		 */
 		void SetShipFlak(bool bOn) { bShipFlak = bOn; }
 		bool ShipFlak() const { return bShipFlak; }
+		/**
+		 * The guns round a target on land (24 December 2026, AIR-SCENE.md item 169; AirFlakField.h). Once the battle has told
+		 * heavy flak on a box of level bombers, and there are no ships below, the batteries fire on it until it is out of
+		 * the ring: salvos of four about the box and a barrage in the air ahead of it, up to some six bursts an air second,
+		 * no more than FlakFieldMost hanging, each clear of every aircraft and of the eye, told as the ships' bursts are by
+		 * how far they are from the eye. So it needs SetShipFlak, whose far bursts are cheap ones. Looks only, on dice of
+		 * its own: every loss, hit and flight stays as it was. Off here; the air battle sets it for a raid by day.
+		 */
+		void SetFlakField(bool bOn) { bFlakField = bOn; }
+		bool FlakFieldOn() const { return bFlakField; }
+		/** The bursts of it that hang at once at most, and how long the kit hangs one (air seconds). */
+		static constexpr int FlakFieldMost = 320;
+		static constexpr double FlakFieldHangS = 50.0;
+		static constexpr double FieldEyeM = 45.0; // (none bursts nearer the eye: its smoke would fill the picture)
+		static constexpr double FieldFullM = 1200.0; // (a burst laid nearer the eye than this is a whole one, farther off one of fewer pieces)
+		/** For the tests and the log: the bursts it has laid, and the most that hung at once. */
+		int FlakFieldLaid() const { return FieldLaid; }
+		int FlakFieldHung() const { return FieldHung; }
 		/**
 		 * (development only: the air battle's -TheaterAirShipFlakMost=rounds,bursts,streams,splashes) The wall's bounds, for
 		 * judging on the Mac how much fire the frame carries: the heavy rounds shown a second, the bursts hanging at once,
@@ -1253,6 +1452,12 @@ namespace AirShow
 		double ShipFlakFarM = 2500.0;
 		double ShipFlakSpeckM = 5000.0; // (and past this as the kit's "ship_speck": one round puff, a speck against the sky; within ShipFlakFarM "ship_heavy". 22 December 2026: each of the three is seen to its own air_flak.<kind>.beyond_m, 14 km, where the air battle draws nothing else past 4)
 		double ApartM = 40.0 * 0.3048, ApartMost = 40.0, ApartLookS = 3.0, StragLookS = 8.0, StragAsideMost = 8.0, StragApartM = 60.0 * 0.3048;
+		/** (SetCrashes) How hard a way down is bent to meet the bomber it strikes, metres a second squared (a bomber, a
+		 * fighter); how far ahead a bomber sees one coming down at her, air seconds, how close it may come before she
+		 * moves, metres skin to skin; how hard she pulls, how fast she rolls into it, degrees a second, how steep she
+		 * banks, degrees, and how far she goes, metres; and how clear of the others a way down is still eased, metres (ApartM without it). */
+		double MeetPullMost = 12.0, MeetPullFtr = 28.0;
+		double DodgeLookS = 3.5, DodgeM = 14.0, DodgePull = 6.0, DodgeRoll = 32.0, DodgeBankMost = 38.0, DodgeFarM = 24.0, CrashApartM = 29.0 * 0.3048, CrashClearM = 21.0 * 0.3048;
 		double AsideLookS = 8.0, AsideMost = 8.0, AsideFloorM = 60.0, AsideApartM = 50.0 * 0.3048;
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
@@ -1446,6 +1651,9 @@ namespace AirShow
 		double DropDueOf(int Key) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
+		/** The ships on whose models the scene turns the light guns: it is told whom each of those follows while it does not fire
+		 * (GunLay; ShipGuns::Gunnery::LaysOn). None by default, and nothing else changes with it. */
+		void SetGunLays(const std::vector<int>& Of) { Gunners.LaysOn = Of; }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud
 		 * test's trace); and a last line, "# strike on" or "# strike off", with what holds it. */
 		std::string Describe() const;
@@ -1523,6 +1731,8 @@ namespace AirShow
 			Vec TrailAt2;
 			std::string TrailKind;   // fire, oil, streak, glycol or smoke, as last laid by LayTrail
 			bool bFireOut = false;   // its dead engine's fire put out (the streak stays from then)
+			bool bBurntOff = false;  // (SetEngineSpent) its dead engine has done smoking
+			std::vector<int> DeadBefore; // (SetEngineSpent) engines that died before those of DeadEngines did, their airscrews stopped
 			bool bLiquid = false;    // liquid-cooled engines: white glycol first
 			std::vector<int> DeadEngines;
 			bool bFeathered = false;
@@ -1555,6 +1765,9 @@ namespace AirShow
 			double Ended = -1.0;     // fall seconds when it struck the sea or ground (a ditching floats a while)
 			std::vector<double> ChuteTimes; // fall seconds when each parachute opens, as the battle said
 			int ChuteNext = 0;
+			// (SetBail) when each of her crew leaves her and when his canopy is full (fall seconds), and which is next to go
+			std::vector<double> BailAt, BailFull;
+			int BailNext = 0;
 			std::vector<std::pair<double, std::string>> TrailPlan; // air times its trail changes kind ("" stops it)
 			bool bShown = true;
 			bool bJoining = false;   // a replacement still closing up to its slot
@@ -1630,6 +1843,9 @@ namespace AirShow
 			bool bStooping = false;
 			const char* Task = "";
 			double Weave = 0.0;      // its own phase in an escort's weave
+			double Screw = 0.0, ScrewRate = 0.0; // a night raid's bomber: how much of a corkscrew she flies now, 0 to 1, and how fast that grows (DarkEased)
+			double Circle = 0.0;     // and how much of her circle's turn she is let bank for, 0 to 1 (going round again)
+			bool bHomeward = false;  // and she has bombed and turned for home by herself (NightHome)
 			bool bDropped = false;   // its bombs gone
 			/** Its stick: bombs still in the bay to go, when the next leaves, and whether it is a torpedo. Its bay doors:
 			 * 0 shut to 1 open, as they stand; when the last bomb of the stick left (-1: none yet). */
@@ -1680,6 +1896,55 @@ namespace AirShow
 			double LaneU0 = 0.0, LaneSide = 0.0;
 			int LaneHold = -1;
 			bool bLaneGuns = false;
+			// (SetCrashes) Her way out of the path of one coming down at her, right of and over her place (X, Y: metres,
+			// metres a second), the bank and the climb she shows for it, radians; whom she breaks from, when she acts, the
+			// way she goes and how far, and until when.
+			double DodgeX = 0.0, DodgeZ = 0.0, DodgeVx = 0.0, DodgeVz = 0.0, DodgeAz = 0.0, DodgeBank = 0.0;
+			Vec DodgeWorn; // (and as it is worn, WearDodge: metres, and the heading, the climb and the bank it gives her)
+			double DodgeHdg = 0.0, DodgeGam = 0.0, DodgeWornBank = 0.0;
+			int DodgeFrom = 0;
+			double DodgeSee = 1e18, DodgeUntil = -1.0, DodgeToX = 0.0, DodgeToZ = 0.0;
+			bool bDodging = false;
+			// (and falling, the way it is pushed about besides: bent to meet another, or given by one it met; and whom it
+			// met last, and when: the two are not kept apart as they part)
+			Vec Shove;
+			bool bCarry = false; // (one that is to strike another: its own way carries it on until it has)
+			Vec CarryA;          // (and a fighter's turn with it, dying away: how it was turning as it was hit, m/s2)
+			int MetWith = 0;
+			double MetAt = -1e9;
+			// (and how she was struck, for StartFall: what is torn off her, how far out, her look)
+			std::string HitHow;
+			double HitSide = 0.0, HitOut = 0.0;
+		};
+
+		/** (SetCrashes) A way down laid to run into a bomber of a box: the two of them, when they meet (air time), where on
+		 * her (her own frame); a piece of one blown apart in its stead (its key, 0: the aircraft itself). */
+		struct Meeting
+		{
+			int Faller = 0, Victim = 0, Box = -1, Piece = 0;
+			double At = 0.0, In = 0.0, Pull = 0.0; // (when, air time; how long after it was laid; how hard its way is bent)
+			double Across = 0.0;                   // (how fast it would cut across her fuselage then, metres a second)
+			bool bClean = false;                   // (a fighter's: its way ends in her fuselage, nothing of her wing before it)
+			double Clock = 0.0;                    // (how long since it was laid, by its own steps)
+			Vec Aim;
+			std::vector<Vec> Way; // (its way down as it was laid, WayStep apart)
+			bool bOver = false;
+			bool bClear = false; // (its way there goes near no other bomber)
+			// (where the two were a step ago, for a blow between two steps)
+			Vec WasF, WasV;
+			bool bWas = false;
+			// (touching, Grind: one going through the other; for how long, and how long since they last touched or drew nearer; how far through
+			// each part of either is torn, by AirShowCrash.inl's zones, the falling one's first, 1 all the way; which have gone; what
+			// she has been given of the other's way; and the nearest they came, for a blow that tears nothing)
+			bool bIn = false;
+			double InT = 0.0, Out = 0.0, Gap = 1e9, Torn[2][5] = {};
+			int Off[2] = { 0, 0 };
+			Vec Blow, NearWhere, First; // (First: where, about her middle, her own axes)
+			double Hard = 0.0, Has = 0.0; // (as they touched: how fast, m/s, and with how much, joules)
+			double Nearest = 1e9, NearAt = 0.25;
+			int NearZone = 4;
+			// (a piece: how far it has been moved over from the way it was laid on, and how fast it goes over)
+			Vec Over, OverVel;
 		};
 
 		/** The beat of a fighter group's passes on one box, as the battle gives it (Fire::Go, Fire::Wait). */
@@ -1755,6 +2020,8 @@ namespace AirShow
 			bool bForBomb = false;
 			/** (SetShipStruck) The railway cut or the factory wrecked, held until half the raid's bombs are down (Landed). */
 			bool bForFall = false;
+			/** (SetCrashes) A bomber struck by one going down: that loss's Fid, until the two are seen to meet (-1: none). */
+			int Crash = -1;
 		};
 
 		/** A hit the battle counted, being shown: the burst that carries it (see "The gunnery" in AirShow.cpp). */
@@ -1968,6 +2235,9 @@ namespace AirShow
 		bool bBoxClose = false;              // (SetBoxClose)
 		bool bStragFall = false;             // (SetStragFall)
 		bool bEngineOut = false;             // (SetEngineOut)
+		bool bEngineSpent = false;           // (SetEngineSpent)
+		bool bBail = false;                  // (SetBail)
+		Vec BailWind = Vec(3.0, -2.0, 0.0);
 		bool bShipStruck = false;            // (SetShipStruck)
 		/** (SetShipStruck) A dive strike on ships, by its group: how many of its bombs have been let go at each ship, the
 		 * air time its first came down (-1: none yet) and that a hit no bomb was left to carry was last shown. */
@@ -1984,6 +2254,21 @@ namespace AirShow
 		bool bFlakHits = false;              // (SetFlakHits)
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
+		bool bCrashes = false;              // (SetCrashes)
+		std::map<int, Meeting> Meetings;    // (by the falling one's Fid)
+		/** (SetCrashes, SetBail) One of the crew of a bomber cut in two: still in what is left of her till she has fallen clear
+		 * of the fire (LetClear). */
+		struct Aboard
+		{
+			Thing Him;
+			double Since = 0.0, When = 0.0; // (air time: when he would have been thrown out of her, and when he is out)
+		};
+		std::vector<Aboard> Aboards;
+		mutable bool bGhost = false;        // (FallPath: a copy flown on, nothing of it seen or counted)
+		mutable std::map<std::pair<int, int>, std::pair<double, double>> StrikeEase; // (StrikesEasily: by loss and aircraft, when asked and what it takes)
+		struct FallWay { double T = -1e9; std::vector<Vec> Way; };
+		std::map<int, FallWay> FallWays;    // (WatchFallers: each one going down, its way from T, WatchStep apart)
+		double WatchedAt = -1e9;            // (and when it last looked)
 		bool bGunTrue = false;              // (SetGunTrue)
 		bool bPressOn = false;              // (SetPressOn)
 		/** (SetPressOn) A box flown away from the battle's own place for it: the group as drawn (its place, height and
@@ -1998,6 +2283,10 @@ namespace AirShow
 		bool bGunsTurn = false;             // (SetGunsTurn)
 		void TellGunLines(const Craft& C, PlaneOut& P) const;
 		bool bShipFlak = false;             // (SetShipFlak)
+		bool bFlakField = false;            // (SetFlakField)
+		std::map<int, AirFlakField::Guns> FieldGuns; // (by box, from the first heavy flak the battle tells on it)
+		std::deque<double> FieldHangs;      // when each burst that still hangs was laid (AirT)
+		int FieldLaid = 0, FieldHung = 0;
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
@@ -2038,6 +2327,15 @@ namespace AirShow
 		void Reconcile(const Group& G, Band& B);
 		Craft& Make(const Group& G, const Vec& At, double Hdg, double Spd, Role Doing);
 		Vec SlotPlace(const Group& G, int Slot) const;
+		// (a night raid: AirShowNight.inl)
+		void DarkEased(Craft& C, const Group* G, double Dt);
+		void NightPlace(const Craft& C, const Group& G, Cmd& K) const;
+		double NightClear(const Craft& C) const;
+		void Corkscrew(const Craft& C, const Group& G, Vec& To, Vec& ToVel) const;
+		void NightDrop(const Group& G, const std::vector<int>& Keys);
+		bool NightHome(Craft& C, const Group& G, Band& B, double Dt);
+		void DriftToFlares(Thing& Bomb, const Craft& C) const;
+		std::vector<Marker> FlaresDown;
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */
 		bool TightKept(const Group& G) const;
@@ -2079,6 +2377,7 @@ namespace AirShow
 		 * his nose over or under her by ClearMissM (Fly). Off, never called. */
 		void ClearOfBox(const Craft& C, Cmd& K) const;
 		void Pilot(Craft& C, double Dt);
+		void FlyPlace(Craft& C, double Dt); // (one step of her own pilot's; Pilot, before SetCrashes)
 		bool Fights(const Group& G, int Id) const;
 		// The fighter pilots (AirShow.cpp, the pilots' section).
 		/** Once a frame, before the pilots fly: pairs made up, the beat read, each pair given its enemy group, the
@@ -2212,6 +2511,72 @@ namespace AirShow
 		/** (SetBoxApart) A falling bomber eased out of the way of every bomber still flying that her fall, as she is
 		 * moving now (V), would bring her within ApartM of in the next ApartLookS air seconds. */
 		void FallAside(Craft& C, const Vec& V, double Dt);
+		// (SetCrashes; AirShowCrash.inl)
+		/** Where one falling will be each Step from now, N of them and where it is: PilotFall's own laws flown on a copy of
+		 * it, without what pushes it aside, down to 40 m over the ground. */
+		std::vector<Vec> FallPath(const Craft& F, double Step, int N) const;
+		/** The bomber of box Box that F, on Way (FallPath, WayStep apart) from now, comes nearest to meeting no sooner than
+		 * Soonest air seconds on: laid in M, and how hard its way must be bent for it (m/s2; 1e9 none).
+		 * bLay: M is to be flown; a fighter's then is laid where it comes at her fuselage before her wing, if one is. */
+		double EasiestMeeting(const Craft& F, const std::vector<Vec>& Way, int Box, double Soonest, Meeting& M, bool bLay = false) const;
+		/** C as it would be were the loss E its own, for EasiestMeeting before anyone is picked to fall. */
+		Craft AsFalling(const Craft& C, const Event& E) const;
+		/** How hard C's way would have to be bent, were it to go down by loss E Lead air seconds on, for it to meet a bomber of
+		 * the box it strikes (m/s2; kept a quarter of a second), and the most that may be. */
+		double StrikesEasily(const Event& E, const Craft& C, double Lead) const;
+		double PullMost(const Craft& C) const { return C.bFighter ? MeetPullFtr : MeetPullMost; }
+		/** And the most that is still flown, once it falls. */
+		double BendMost(const Craft& C) const { return (C.bFighter ? 1.6 : 2.1) * PullMost(C); }
+		/** How C was turning a moment ago, m/s2 (CarryA). */
+		static Vec CarryOf(const Craft& C);
+		/** Whether an event is the loss of one that is to strike a bomber on its way down, and she is to be seen struck. */
+		bool Strikes(const Event& E) const;
+		/** Whether a loss of Unit's waits to be shown that is to strike a bomber of Box. */
+		bool StrikesOwed(int Unit, int Box) const;
+		/** Whether any of its group could now. */
+		bool AnyStrikes(const Event& E) const;
+		/** The air seconds from now until the bomber E strikes is lost, as the battle has it. */
+		double StruckIn(const Event& E) const { return (E.T - ShownT) * Scale + E.StrikesAt + 0.6; }
+		/** C has just begun to fall by loss E: its way laid to the bomber it strikes, if it can meet one. */
+		void LayMeeting(Craft& C, const Event& E);
+		/** (SetBail) Nobody is seen to jump into a collision: he whose aircraft comes down at another is out before they meet, or
+		 * stays till well after; the crew of one that is struck stay till she has fallen clear, those of one cut in two too. */
+		void JumpBefore(const Meeting& M);
+		void JumpAfter(Craft& C);
+		void LetClear(double Dt);
+		/** Its way down bent to its meeting for Dt, and what a blow gave it dying away. */
+		void BendToMeet(Craft& C, double Dt);
+		/** After each step: the biggest piece of one blown apart bent to its meeting, and whoever touches, met. */
+		void MeetNow(double Dt);
+		/** Two that touch going through one another for Dt: what gives on each, by what they weigh, how fast the one goes past
+		 * the other and how strong the parts are that meet; her loss shown as the first of hers goes. */
+		void Grind(int Fid, Meeting& M, double Dt);
+		/** The biggest piece of one blown apart strikes her: the same sum at once. */
+		void MeetPiece(int Fid, Meeting& M, const Thing& P, const Vec& Where);
+		/** Her loss shown: by which part of her went (a wing, parting at a share At of her span; her fuselage; nothing). */
+		bool LoseHer(int Fid, Meeting& M, int Zone_, double At, const Vec& Where, const Vec& Blow);
+		/** A wing or the tail torn off one that is going down. */
+		void TearOff(Craft& C, int Zone_, double At, const Vec& V, const Vec& Where);
+		void Scraps(const Craft& Of, const Vec& Where, const Vec& Way, int N);
+		/** How one going down moves, with what pushes it about. */
+		Vec FallVelocity(const Craft& C) const;
+		Hulk HulkAs(const Craft& C) const;
+		/** Another bomber of the box found for one whose own is gone; false where there is none. */
+		bool LayAgain(Meeting& M, const Craft& C);
+		static constexpr double WayStep = 0.1, WatchStep = 0.25;
+		/** A meeting over without the two having met, or with no bomber left to strike: her loss shown as it can be. */
+		void ReleaseUnmet(const Held& H);
+		/** Whether C is the one laid to be struck, and by which. */
+		const Meeting* StruckNext(int Key) const;
+		/** How far apart two airframes are, metres: the nearest of each one's fuselage and wing to the other's, less
+		 * their thickness; and where between them. */
+		static double AirframesApart(const Craft& A, const Vec& Pa, const Craft& B, const Vec& Pb, Vec& Between);
+		/** Who sees one coming down at her, once a frame; the way she goes from it; and flying it, on top of her place. */
+		void WatchFallers();
+		void PickDodge(Craft& C, const Craft& F, const std::vector<Vec>& Way, double Since);
+		void FlyDodge(Craft& C, double Dt);
+		/** Her way aside on her as she is drawn (Way 1), or taken off again for her own pilot to fly her place (-1). */
+		static void WearDodge(Craft& C, double Way);
 		/** (SetBoxApart) How far an aircraft's airframe reaches from her middle along E (a metre long, the board's axes),
 		 * from her attitude: half her length, span and height along it. */
 		static double ApartReach(const Craft& Q, const Vec& E);
@@ -2367,6 +2732,8 @@ namespace AirShow
 		 * ground or the sea this frame, and flak's splinters on the aircraft it hit. */
 		void LandStray();
 		void FlakRound(double Dt);
+		/** (SetFlakField) The batteries round a target on land, this frame. */
+		void FlakField(double Dt);
 		/** The ships' anti-aircraft guns this frame (ShipGuns.cpp): the light guns' streams at the raiders in their reach,
 		 * the heavy guns' rounds bursting where the raiders were going to be, a few rounds striking home. With no air
 		 * time passing (Dt 0), every stream stopped. */
@@ -2385,9 +2752,18 @@ namespace AirShow
 		ShipGuns::Plane PlaneOf(const Craft& C) const;
 		void ShotsOut(const std::vector<ShipGuns::Shot>& Fired);
 		void SmallThings(double Dt);
+		/** (SetBail) When each of a falling aircraft's crew leaves her; those whose moment it is let out, and those climbing
+		 * out moved along with her (Moved: the way she goes now; bAll: she is coming apart, whoever is left goes now). */
+		void PlanBail(Craft& C, const Event& E);
+		void LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll);
+		/** (SetBail) How long till a man's canopy is full, let go High over the ground and falling so fast, asked for in Left:
+		 * from 30 m up at the least; near the ground he pulls at once. */
+		double PullsIn(double High, double Falls, double Left);
+		/** (SetBail) Dt of a man's way; false once he is to be seen no more. */
+		bool FlyMan(Thing& T, double Dt);
 		void StartFall(Craft& C, const Event& E);
 		/** A falling aircraft blown apart: the flash, the pieces, the model gone (explode, or a burning one's boom). */
-		void BlowApart(Craft& C, bool bFireball);
+		void BlowApart(Craft& C, bool bFireball, int Most = 6);
 		/** A piece of a lost aircraft, falling or fluttering on its own, its trail if it has one. */
 		void Piece(const Craft& C, int Slot, const Vec& At, const Vec& Vel, double Size, double Flutter, const char* Trail, double Life = 400.0);
 		/** A hit survived (air:hit), and a straggler's fire put out (air:fireout). */
@@ -2398,6 +2774,14 @@ namespace AirShow
 		/** A dead engine's trail as its state has it: burning, put out (the thin dark streak that stays), or out and
 		 * running oil smoke (white glycol first on a liquid-cooled type; a feathered one thinning to the streak). */
 		void DeadEngineTrail(Craft& C, bool bFire);
+		/** (SetEngineSpent) Its dead engine's trail from From air seconds on: the kit's "spent", thinning to nothing, and
+		 * then none. False where a dead engine smokes on as before: the row off, or its only engine, which still turns. */
+		bool SpentFrom(Craft& C, double From) const;
+		/** Whether it trails smoke, or did until its dead engine had burnt off: a hit that lights a trail goes to another. */
+		static bool Smoked(const Craft& C) { return C.TrailKey != 0 || C.bBurntOff; }
+		/** (SetEngineSpent) When its windmilling airscrew seizes, air time; 0 or under for one that never does. */
+		std::vector<int> DeadSeen(const Craft& C) const;
+		double SeizesAt(const Craft& C) const;
 		/** (SetEngineOut) Told each time an aircraft's dead engines or their feathering change: when each died, and the
 		 * wing drop the newest gives. Nothing with the row off. */
 		void EnginesNow(Craft& C);

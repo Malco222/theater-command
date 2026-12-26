@@ -148,6 +148,9 @@ describe('damaged towns', () => {
     g.flags['dmg:any'] = 1;
     g.flags[`dmg:${berlin}`] = pct;
     expect(TC().load(saveGame(g))).toBeTruthy();
+    // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month; with
+    // research at the staff there is room beside it for the damaged town's own.)
+    TC().act('desk:research:staff');
     return { todo: (TC().view() as View).todo.find((t) => t.k === 'page:repairs'), page: TC().page('repairs') as Page };
   };
 
@@ -155,6 +158,8 @@ describe('damaged towns', () => {
     const light = withDamage(6);
     expect(light.todo?.t).toMatch(/ IS DAMAGED$/);
     expect(light.page.headline).toMatch(/^1 town damaged, costing /);
+    // (the row names what the damage costs, what one press repairs and the price, as the page has them; 25 December 2026)
+    expect(light.todo?.tip).toMatch(/^Berlin \(6%\): it pays [\d,]+ a month less until repaired\. One press on DAMAGED TOWNS repairs it for [\d,]+, done at once and earned back in \d+ months?\. Your staff can see to this every month: REPAIR THEM EVERY MONTH, on the same page\.$/);
     const heavy = withDamage(45);
     expect(heavy.todo?.t).toMatch(/ IS IN RUINS$/);
     expect(heavy.page.headline).toMatch(/^1 town in ruins, costing /);
@@ -165,12 +170,12 @@ describe('damaged towns', () => {
     const rows = none.page.sections.flatMap((s) => s.rows);
     expect(rows.map((r) => r.title)).toEqual(['Berlin  \u00B7  UNDER 1% DAMAGED']);
     expect(rows[0].lines[0]).toMatch(/^The damage costs you nothing a month yet\.  \u00B7  Repair [\d,]+, done at once\.$/);
-    expect(rows[0].lines.join(' ')).not.toMatch(/Pays for itself/);
+    expect(rows[0].lines.join(' ')).not.toMatch(/pays? for itself/i);
     expect(none.todo).toBeUndefined();
     // (and a town that costs something says its months as before)
     const some = withDamage(6);
     expect(some.page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  6% DAMAGED');
-    expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/Pays for itself in [\d.]+ months\.$/);
+    expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/It pays for itself in \d+ months\.$/);
     expect(withDamage(45).page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  45% IN RUINS');
   }, 120000);
 });

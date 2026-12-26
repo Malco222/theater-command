@@ -696,6 +696,9 @@ struct FRaidCard
 	int32 InReach = 0; // how many targets are in reach
 	TArray<FRaidStop> Strip;
 	TArray<FRaidSeat> Seats;
+	// (Release 2, the Battle rules card's row flySendEscort.) His fighters that could still go with the bombers: what they would
+	// change, in the card's own figures, and the press that adds them all. EscortAct is empty where the rules offer none.
+	FString EscortLabel, EscortHead, EscortWords, EscortTip, EscortAct;
 	TArray<FRaidMeet> Meets;
 	float Success = 0.0f;
 	FString Verdict;
@@ -1026,8 +1029,38 @@ struct FRaiseNeed
 	FString Kind; // its sign: works, yard, town, line, tech, men, money, rifles, friend, field, limit, other
 	FString Text, Tail; // "1 factory", "Berlin has 4"
 	FString Fix, Terms, Act, WhyNot; // "Research Tank arm", "3 turns", the press, and why it cannot be pressed now
+	FString Under; // what of that why stands under the press: nothing where the line above it says it
 	int32 Count = 0; // how many of them, for the card's short row of ticks: 0 where a tick says it all
 	bool bOk = false, bCan = false;
+};
+
+/** (Release 2, one press to any unit: wish.ts) One step of the road to a unit: what it is, the month it is done, and its bar on the road's length, 0 to 1. */
+struct FRaiseStep
+{
+	FString Kind, Text, When; // its sign, "Medium tanks research", "March 1940"
+	float From = 0.0f, To = 0.0f;
+	bool bDone = false, bNow = false;
+};
+
+/** (Release 2, wish.ts) The road to a unit he cannot order yet, and the press that sends his staff down it: MAKE IT HAPPEN. */
+struct FRaiseWish
+{
+	bool bValid = false;
+	bool bOn = false, bCan = false; // his staff is at work on it; it can be pressed now
+	FString Label, Terms, Under, WhyNot, Act; // the button, what it promises, the line under it, why not, the press
+	FString Title, Has, Step, Ready; // the road's heading, what is there already, what is being done now, the month the unit stands
+	int32 Turns = 0; // until it stands: 100 and more where nothing gives a date
+	float Share = 0.0f, Now = 0.0f; // how much of the road is behind it; where this month stands on it
+	TArray<FRaiseStep> Road;
+};
+
+/** (Release 2, wish.ts) A unit his staff is bringing about, for the list of what is on order. */
+struct FRaiseComing
+{
+	FString Id, Name, Ready, Step, Act; // Act stops it
+	int32 Turns = 0, Order = INDEX_NONE; // Order: its place among the orders, once it is ordered
+	float Share = 0.0f;
+	bool bOwn = false;
 };
 
 /** A unit that can be built, or could be once what it needs is there. */
@@ -1039,6 +1072,7 @@ struct FRaiseUnit
 	FString State; // ready, wait (not his month), poor (money alone is missing), busy (every line is taken), locked
 	FString Why, Where, Note, Ready; // Where is the city that builds it, Ready the month it would stand
 	int32 Cost = 0, Turns = 0, City = INDEX_NONE;
+	FString Tag; // why no number of turns brings it: "no coast", "no plans"; empty everywhere else
 	FString Pays; // "21,300 rifles", where that is the price and not money (China's corps); empty everywhere else
 	int32 Away = 0; // turns until the first could stand, with every missing need begun today
 	int32 Most = 0; // how many could be ordered at once now
@@ -1046,6 +1080,7 @@ struct FRaiseUnit
 	bool bOwn = false, bFaster = false; // one of the nation's own formations; a big city that builds it a turn sooner
 	TArray<FString> Plans; // the ways of fighting it serves
 	TArray<FRaiseNeed> Needs;
+	FRaiseWish Wish; // (wish.ts) not valid with that rule off, for a unit he can order now, and for one that nothing brings
 };
 
 /** One line of a city: a factory, a slip or the drill ground (foot), with what is being built on it. */
@@ -1078,6 +1113,7 @@ struct FRaiseScreen
 	TArray<FRaiseChoice> Groups, Plans;
 	TArray<FRaiseUnit> Units;
 	TArray<FRaiseCity> Cities;
+	TArray<FRaiseComing> Coming; // (wish.ts) the units his staff is bringing about, the first pressed first
 };
 
 struct FHomeBoard
@@ -1177,6 +1213,9 @@ struct FBuildBoard
 	FString Raise; // (release 2, builders or soldiers) the warning about raising corps here this month, or empty
 };
 
+/** Where a page's scrolling box stands as the page is laid out: as it is (an order given on it), at its top, or where it was left. */
+enum class EPagePlace : uint8 { Keep, Top, AsLeft };
+
 struct FOfficePage
 {
 	bool bValid = false;
@@ -1190,6 +1229,7 @@ struct FOfficePage
 	TArray<FPageButton> Top;
 	TArray<FPageSection> Sections;
 	int32 Revision = 0;
+	EPagePlace Place = EPagePlace::Keep; // where the screen's scrolling box stands as it is laid out
 };
 
 /** One of the two stocks a great power keeps in the grand campaign: oil, or supplies. */
@@ -1655,6 +1695,8 @@ struct FCampaignView
 	bool bVoyageLog = false; // (release 2, voyage.ts) each fleet keeps a voyage log on its page
 	bool bSailors = false; // (release 2, the sea field's sailor rules: battle/sea/ticket.ts) men go into the water when a ship goes down
 	bool bOwnWater = false; // (release 2, the sea field's own water: battle/sea/ticket.ts) captains mind their own side's torpedoes
+	bool bSeaOrders = false; // (release 2, the sea field's admiral: battle/sea/ticket.ts) the player's orders in a fleet action count
+	bool bSeaNights = false; // (release 2, the sea field by night: battle/sea/ticket.ts) some fleet actions are fought by night
 	bool bSeaMines = false; // (release 2, mines.ts) fleets can lay minefields at sea
 	bool bHeavySeas = false; // (release 2, heavyseas.ts) gales blow at sea: fleets slowed, convoys late, shadows lost
 	bool bShadowRelay = false; // (release 2, shadow.ts) a fresh squadron takes over a shadow whose fuel has run out (the switch as set)
@@ -1664,6 +1706,7 @@ struct FCampaignView
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
+	bool bAfterWar = false; // (release 2) every country he still fights signs a peace once the war between the alliances is decided (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
 	bool bNeutralPorts = false; // (release 2, neutralports.ts) a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set)
@@ -1697,6 +1740,7 @@ struct FCampaignView
 	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
 	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
 	bool bStaffSpends = false; // (release 2, staffspends.ts; the playtest's third round of 24 December 2026, find 2) his staff spends its share of each month's money and lets none pile up
+	bool bWish = false; // (release 2, wish.ts) one press on the BUILD screen, and his staff takes every step to a unit he cannot order yet
 	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
@@ -1784,12 +1828,20 @@ struct FCampaignView
 	bool bPosts = false;
 	/** (Release 2, coastheld.ts) 'The conquered coast is watched': a computer staff's coast watch covers the harbours it has taken too. */
 	bool bCoastHeld = false;
+	/** (Release 2, meeting.ts) 'War meetings and messages to allies': the player's deals with his allies (WarTable.h draws them). */
+	bool bWarMeeting = false;
+	/** (Release 2, joinwar.ts) 'Ask an ally to join your war': an ally at peace with an enemy of the player's can be asked to declare war on it. */
+	bool bJoinWar = false;
 	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
 	bool bSecondFront = false;
 	/** (Release 2, ownarmy.ts) 'An offensive needs an army of its own': an offensive on a front where a computer staff has no troops of its own does not hold its army. */
 	bool bOwnArmy = false;
 	/** (Release 2, hitback.ts) 'Armies under attack hit back': a computer staff that has been attacked strikes weak points at once and opens its general offensive when it sees places enough. */
 	bool bHitBack = false;
+	/** (Release 2, colonyhelp.ts) 'Help for threatened colonies': a computer country ships corps it can spare to its ground overseas that an enemy comes at by land. */
+	bool bColonyHelp = false;
+	/** (Release 2, sidewar.ts) 'Every front has a commander': a computer country's army across the sea fights its own front whatever the main army does, and comes home when its war is won. */
+	bool bSideWar = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */
@@ -2035,6 +2087,8 @@ struct FAnnouncement
 	FString More; // what it means from here on: how the country can come back
 	TArray<FString> FactLabels, FactValues; // three figures for the foot
 	int32 Region = INDEX_NONE; // its capital, to look at afterwards
+	FString Unit; // (release 2, wish.ts) the unit it is about, by the BUILD screen's id: its studio picture stands where the flag would
+	bool bOwnUnit = false; // one of the country's own formations (RaiseModel)
 };
 
 /** One story of the month's newsreel: whose, its headline, the words read out, and the place shown meanwhile. */
@@ -2119,6 +2173,7 @@ struct FSeaOffer
 	int32 Zone = INDEX_NONE;
 	FString ZoneName;
 	FString Words;
+	FString Light; // by night only (the row seanights): the moon, and whose radar finds the range
 	FSeaOfferSide Mine;
 	FSeaOfferSide Theirs;
 	float Chance = 0.5f;

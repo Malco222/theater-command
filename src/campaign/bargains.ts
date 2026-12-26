@@ -271,6 +271,12 @@ export function standing(g: Game, row: BargainRow, bids: Record<string, number>,
   return Object.fromEntries(Object.entries(bids).filter(([b]) => whyNoBargain(g, row, b, ctx) === null));
 }
 
+/** How the goods would go to one who bids for them, as things stand today, and the share of them sunk on the way. A right to a base ships nothing. */
+export function bidWay(g: Game, row: BargainRow, buyer: string, ctx: TradeCtx = new Map()): { way: 'land' | 'sea' | 'none' | 'base'; lost: number } {
+  const r = routeOf(g, row, buyer, ctx);
+  return r.way === 'none' ? { way: 'none', lost: 1 } : row.gives.base ? { way: 'base', lost: 0 } : { way: r.way, lost: r.lost };
+}
+
 // ---- What a bargain is worth, and the computer's bid -------------------------------------------------------------
 
 /** What a bargain is worth to a country a month, in production points: its goods, the production it keeps going, a base right at the floor. */
@@ -386,7 +392,9 @@ function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void 
  * use of the Azores": no ground changes hands, and "Portugal sells the Azores to Australia" read as if it did (24
  * December 2026, from a war as America). Words only.
  */
-const sellsWords = (row: BargainRow): string => (row.gives.base ? `leases the use of ${row.name}` : `sells ${row.name}`);
+const sellsWords = (row: BargainRow, goods = row.name): string => (row.gives.base ? `leases the use of ${goods}` : `sells ${goods}`);
+/** A contract's goods in a sale to this country: the old buyer's name is no part of them in a sale to another ("Romania sells Romanian oil for Italy to Japan", 25 December 2026). Words only. */
+export const goodsTo = (row: BargainRow, B: Nation): string => row.name.replace(/ for ([A-Z][a-z]+)$/, (all: string, old: string) => (old === B.name ? all : ''));
 
 /** Starts a term: the seller sells to this buyer (or to nobody) for the next 'term' months. */
 function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, ctx: TradeCtx, quiet = false, from = g.turn): void {
@@ -397,8 +405,8 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
   if (quiet) return;
   const S = g.nations[row.seller], B = buyer ? g.nations[buyer] : null;
   // (The price is the winning sealed bid: only the seller and the buyer are told it. Everyone else hears who buys.)
-  const plain = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
-  const words = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
+  const plain = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
+  const words = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
   const me = g.human;
   if (me && (me === row.seller || me === buyer)) headline(g, 'info', words, me, capOf(g, row.seller));
   else if (me && was === me) headline(g, 'info', `${plain} Your term is over.`, me, capOf(g, row.seller));
@@ -443,6 +451,21 @@ function endTerm(g: Game, row: BargainRow, h: BargainHeld, why: string): void {
 function stillTakesOne(g: Game, row: BargainRow, nat: string): boolean {
   const B = g.nations[nat];
   return !!B && B.alive && !B.dormant && !atWar(g, nat, row.seller);
+}
+
+/** Why a seller sells no more, in the news: to the player who sells as to the player who buys. */
+function whyNoSale(g: Game, row: BargainRow): string {
+  const S = g.nations[row.seller], me = row.seller === g.human;
+  const why = !S.alive || S.capital < 0 ? 'it has fallen' : S.atWar.length ? (me ? 'you are at war' : 'it is at war') : me ? 'you have joined a side' : 'it has joined a side';
+  return me ? `You no longer sell ${yours(row)}: ${why}.` : `${S.name} no longer sells ${row.name}: ${why}.`;
+}
+
+/** Why a buyer's term ends before its time, in the news. (The playtest of 24 December 2026, the third round's find 8: "Belgium can no longer take Greek exports", and not why.) */
+function whyNoLonger(g: Game, row: BargainRow, nat: string): string {
+  const B = g.nations[nat], who = theName(B, true), goods = row.seller === g.human ? yours(row) : row.name, end = `its term for ${goods} is at an end.`;
+  if (!B.alive) return `${who} has fallen: ${end}`;
+  if (B.dormant) return `${who} buys nothing abroad now: ${end}`;
+  return `Nothing has got through to ${theName(B)} for ${BARGAINS.cutMonths === 1 ? 'a month' : `${BARGAINS.cutMonths} months`}: ${end}`;
 }
 
 /** True while the buyer of a term can still take the goods. */
@@ -492,7 +515,7 @@ function setSplit(g: Game, row: BargainRow, a: string, b: string, bids: Record<s
   h.half = { buyer: b, price: bids[b], way: 'none', seas: [], lost: 0, share: 0 };
   refresh(g, row, h, ctx);
   const S = g.nations[row.seller], A = g.nations[a], B = g.nations[b], me = g.human;
-  const plain = `${S.name} sells ${row.name} half to ${theName(A)} and half to ${theName(B)} for a year.`;
+  const plain = `${S.name} sells ${goodsTo(row, A)} half to ${theName(A)} and half to ${theName(B)} for a year.`;
   if (me && (me === row.seller || me === a || me === b)) {
     const priced = me === row.seller ? ` ${The(A)} pays ${money(bids[a] * SPLIT.part)} a month and ${theName(B)} ${money(bids[b] * SPLIT.part)}; neither side's patience with you falls for it.` : ` Your half costs ${money(bids[me] * SPLIT.part)} a month.`;
     headline(g, 'info', plain + priced, me, capOf(g, row.seller));
@@ -527,7 +550,7 @@ export function bargainsMonth(g: Game): void {
     if (!S) continue;
     const h = bk.rows[row.id];
     if (!sells(g, row.seller)) {
-      if (h?.buyer) endTerm(g, row, h, `${S.name} no longer sells ${row.name}: it is at war or has joined a side.`);
+      if (h?.buyer) endTerm(g, row, h, whyNoSale(g, row));
       // (No term runs on: the first month it sells again a round opens.)
       if (h) { delete h.round; delete h.shut; h.until = Math.min(h.until, g.turn); }
       continue;
@@ -547,7 +570,7 @@ export function bargainsMonth(g: Game): void {
       }
       if (!stillTakes(g, row, st)) {
         const gone = st.half && stillTakesOne(g, row, st.buyer) ? st.half.buyer : st.buyer;
-        endTerm(g, row, st, `${theName(g.nations[gone], true)} can no longer take ${row.name}: the term is at an end.`);
+        endTerm(g, row, st, whyNoLonger(g, row, gone));
         st.until = g.turn - 1;
       }
     }
@@ -821,6 +844,8 @@ export function baseRight(g: Game, nat: string, region: number): boolean {
   return false;
 }
 
+/** The provinces baseField can ever answer more than 0 for, by name: only a named row gives a base (rowsOf: the others give goods). */
+export const baseFieldPlaces = (): string[] => BARGAINS.rows.flatMap((r) => (r.gives.base && r.gives.field ? [r.gives.base] : []));
 /** The class of airfield a bargain's right counts at this region while it is held (air.ts fieldClass). */
 export function baseField(g: Game, region: number): number {
   if (!bargainRules(g)) return 0;
@@ -1027,17 +1052,25 @@ const seesPatience = (g: Game, viewer: string | null, seller: string, power: str
   !!viewer && (viewer === power || viewer === seller || agentIn(g, viewer, [power]));
 
 /** What reached a bargain's buyer this month. The production it kept going is told only to a viewer who may read the buyer's books (intel.ts). */
-function cargoOf(g: Game, row: BargainRow, h: BargainHeld, viewer: string | null): BargainView['cargo'] {
+function cargoOf(g: Game, row: BargainRow, h: BargainHeld, viewer: string | null, earns: (nat: string) => number = (nat) => income(g, nat)): BargainView['cargo'] {
   if (!h.buyer || h.share <= 0 || row.gives.base) return { moved: false, sup: 0, oil: 0, pp: 0 };
   const goods = goodsOf(g, row), out = row.output?.[h.buyer] ?? 0;
-  const pp = out > 0 ? (knowsBooks(g, h.buyer, viewer) ? r2(out * Math.max(0, income(g, h.buyer))) : null) : 0;
+  const pp = out > 0 ? (knowsBooks(g, h.buyer, viewer) ? r2(out * Math.max(0, earns(h.buyer))) : null) : 0;
   return { moved: true, sup: r2(goods.sup * h.share), oil: r2(goods.oil * h.share), pp };
 }
 
 /** Every bargain with a buyer or an open round, as a viewer's map shows them. */
-export function bargainsView(g: Game, viewer: string | null = g.human): BargainView[] {
+export function bargainsView(g: Game, viewer: string | null = g.human, ctx: TradeCtx = new Map()): BargainView[] {
   if (!bargainRules(g)) return [];
-  const out: BargainView[] = [], ctx: TradeCtx = new Map();
+  const out: BargainView[] = [];
+  // (Waste, 25 December 2026. One picture asks nothing twice: a buyer's income is worked out once for all the bargains it
+  // holds, the viewer's steps once for all the rounds open, and whether the viewer can bid is asked with the picture's own
+  // record of the seas (`ctx`), which it was asked without: with a round open for every neutral, each sea's closing and
+  // risk for the viewer were counted again for every round. The same figures, each from the same call.)
+  const earned = new Map<string, number>();
+  const earns = (nat: string): number => { let e = earned.get(nat); if (e === undefined) earned.set(nat, (e = income(g, nat))); return e; };
+  let steps: number[] | null = null;
+  const stepsOf = (nat: string): number[] => (steps ??= bidSteps(g, nat));
   for (const row of rowsOf(g)) {
     const h = book(g).rows[row.id], S = g.nations[row.seller];
     if (!h || !S || (!h.buyer && !h.round) || !sells(g, row.seller)) continue;
@@ -1049,8 +1082,8 @@ export function bargainsView(g: Game, viewer: string | null = g.human): BargainV
       // (Only the bids that can be taken, and that the viewer may see: that a rival has bid at all is part of its sealed bid.)
       bids: Object.entries(bids).filter(([nat]) => viewer && seesBid(g, viewer, row, nat)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([nat, offer]) => ({ nat, offer })),
       mine: viewer ? h.round.bids[viewer] ?? null : null,
-      steps: viewer && viewer !== row.seller ? bidSteps(g, viewer) : [],
-      canBid: viewer && viewer !== row.seller ? (h.round.opened === g.turn ? whyNoBargain(g, row, viewer) : 'The bids are in: the seller is choosing.') : 'It is yours to sell.',
+      steps: viewer && viewer !== row.seller ? stepsOf(viewer).slice() : [],
+      canBid: viewer && viewer !== row.seller ? (h.round.opened === g.turn ? whyNoBargain(g, row, viewer, ctx) : 'The bids are in: the seller is choosing.') : 'It is yours to sell.',
       accept: viewer === row.seller,
     } : null;
     // (Those the viewer can see, lowest first; then the hidden ones by name, so the order gives nothing away.)
@@ -1064,7 +1097,7 @@ export function bargainsView(g: Game, viewer: string | null = g.human): BargainV
       id: row.id, seller: row.seller, sellerName: S.name, capital: S.capital, name: row.name, sign: row.sign,
       buyer: h.buyer, price: h.buyer && viewer && seesBid(g, viewer, row, h.buyer) ? h.price : null, monthsLeft: h.buyer ? Math.max(0, h.until - g.turn + 1) : 0, way: h.way,
       state: !h.buyer ? 'none' : h.share <= 0 ? 'cut' : h.lost >= TRADE.sea.raided ? 'raided' : 'open',
-      seas: h.seas, lossAt, round, cargo: cargoOf(g, row, h, viewer), lean: r2(S.opinion), base: row.gives.base ? g.byName[row.gives.base]?.id ?? -1 : -1, patience,
+      seas: h.seas, lossAt, round, cargo: cargoOf(g, row, h, viewer, earns), lean: r2(S.opinion), base: row.gives.base ? g.byName[row.gives.base]?.id ?? -1 : -1, patience,
     });
   }
   return out;

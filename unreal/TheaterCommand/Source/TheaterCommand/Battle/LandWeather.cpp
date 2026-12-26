@@ -156,15 +156,17 @@ namespace LandWeather
 		{
 			W.Wet = std::clamp(Num(Numbers, "day.rain.wet_least", 0.55) + (1.0 - Num(Numbers, "day.rain.wet_least", 0.55)) * S, 0.0, 1.0);
 			// (the haze thickens with the strength's square: a light rain keeps half the field's depth at a kilometre, a
-			// downpour closes it to a ghost; the art director's R5. Its colour a darker grey than any dry day's, the sky's
-			// low value, R1)
-			W.HazeTimes = 1.0 + Num(Numbers, "day.rain.haze_more", 1.3) * std::pow(S, Num(Numbers, "day.rain.haze_curve", 2.0));
+			// downpour closes it to a ghost; the art director's R5. Its colour a darker grey than any dry day's, R1, by the
+			// measure of the battles' film sky and dark grade since 24 December: a rainy sky is still the brightest thing in
+			// the picture, and what the wet ground gives back)
+			W.HazeTimes = 1.0 + Num(Numbers, "day.rain.haze_more", 1.8) * std::pow(S, Num(Numbers, "day.rain.haze_curve", 2.0));
 			W.HazeToward = Num(Numbers, "day.rain.haze_toward", 0.95) * std::sqrt(S); // (even a light rain's sky goes grey)
-			W.HazeInk[0] = Num(Numbers, "day.rain.haze_r", 0.2);
-			W.HazeInk[1] = Num(Numbers, "day.rain.haze_g", 0.21);
-			W.HazeInk[2] = Num(Numbers, "day.rain.haze_b", 0.23);
-			W.LightTimes = 1.0 - Num(Numbers, "day.rain.dimmer", 0.12) * S;
-			W.SkyTimes = 1.0 - Num(Numbers, "day.rain.sky_dimmer", 0.4) * S;
+			W.HazeInk[0] = Num(Numbers, "day.rain.haze_r", 0.42);
+			W.HazeInk[1] = Num(Numbers, "day.rain.haze_g", 0.435);
+			W.HazeInk[2] = Num(Numbers, "day.rain.haze_b", 0.455);
+			W.LightTimes = 1.0 - Num(Numbers, "day.rain.dimmer", 0.06) * S;
+			W.SkyTimes = 1.0 - Num(Numbers, "day.rain.sky_dimmer", 0.12) * S;
+			W.DomeTimes = W.SkyTimes;
 			// (wet things shine: the ground's sheen from the sky at a low angle, the hedges' and the walls' a little, the
 			// steel most; the rougher the wetter, from the dry numbers each ink was made with. The ground's and the plants'
 			// no smoother than 0.75 at the wettest, the art director's R2: sheen is for flat hard things)
@@ -180,22 +182,24 @@ namespace LandWeather
 		else
 		{
 			// (the haze takes the lid's own grey, darker than the snow lying under it, so the grey lid stands over white
-			// ground at the horizon too: the art director's round 2 on S2. Even a light snow's haze mostly the lid's)
-			W.HazeTimes = 1.0 + Num(Numbers, "day.snow.haze_more", 0.6) * S;
+			// ground at the horizon too: the art director's round 2 on S2. Even a light snow's haze mostly the lid's. Since
+			// 25 December the air is thick with it, as falling snow is: a far wood goes, one at 600 m is a grey shape)
+			W.HazeTimes = 1.0 + Num(Numbers, "day.snow.haze_more", 5.0) * std::pow(S, Num(Numbers, "day.snow.haze_curve", 1.5));
 			W.HazeToward = Num(Numbers, "day.snow.haze_toward", 1.0) * std::sqrt(S);
-			W.HazeInk[0] = Num(Numbers, "day.snow.haze_r", 0.38);
-			W.HazeInk[1] = Num(Numbers, "day.snow.haze_g", 0.40);
-			W.HazeInk[2] = Num(Numbers, "day.snow.haze_b", 0.45);
+			W.HazeInk[0] = Num(Numbers, "day.snow.haze_r", 0.5);
+			W.HazeInk[1] = Num(Numbers, "day.snow.haze_g", 0.52);
+			W.HazeInk[2] = Num(Numbers, "day.snow.haze_b", 0.56);
 			W.LightTimes = 1.0 - Num(Numbers, "day.snow.dimmer", 0.0) * S; // (the snow lying keeps its white: L205 to 220 near)
-			W.SkyTimes = 1.0 - Num(Numbers, "day.snow.sky_dimmer", 0.45) * S;
-			// (the flakes light discs, L225 to 240 against the lid, a wood or a hull: three times the darker haze's grey,
-			// the art director's S3)
-			W.InkOverHaze = Num(Numbers, "day.snow.ink_over_haze", 3.0);
+			W.SkyTimes = 1.0 - Num(Numbers, "day.snow.sky_dimmer", 0.15) * S;
+			W.DomeTimes = 1.0 + Num(Numbers, "day.snow.dome_more", 3.5) * S;
+			// (the flakes light, L225 to 240 against the lid, a wood or a hull: twice the haze's grey, the art director's S3)
+			W.InkOverHaze = Num(Numbers, "day.snow.ink_over_haze", 2.0);
 		}
 		W.HazeTimes = std::max(1.0, W.HazeTimes);
 		W.HazeToward = std::clamp(W.HazeToward, 0.0, 1.0);
 		W.LightTimes = std::clamp(W.LightTimes, 0.3, 1.0);
 		W.SkyTimes = std::clamp(W.SkyTimes, 0.3, 1.0);
+		W.DomeTimes = std::clamp(W.DomeTimes, 0.3, 6.0);
 		return W;
 	}
 

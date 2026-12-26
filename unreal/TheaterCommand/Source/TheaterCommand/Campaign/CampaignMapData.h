@@ -94,7 +94,7 @@ struct FChartChoice
 	 * file says.
 	 */
 	bool bStageFar = false;
-	/** What the table laid, once it has (FCampaignMapData::LoadMap): the wider chart at all, and the whole world's. */
+	/** What the table laid, once it has (FCampaignMapData::TellChart): the wider chart at all, and the whole world's. */
 	bool bLaid = false;
 	bool bWideLaid = false;
 	bool bWholeLaid = false;
@@ -105,8 +105,15 @@ struct FChartChoice
 class FCampaignMapData
 {
 public:
-	/** Reads the map, the nations and the September 1939 armies. Returns false and says why if a file is missing or malformed. */
-	bool Load(FString& OutError);
+	/**
+	 * Reads the map, the nations and the September 1939 armies. Returns false and says why if a file is missing or malformed.
+	 * bAhead (loading, 25 December 2026: tc.Speed.GroundAhead): read on a thread of its own before the table asks for it, so
+	 * what is laid is not written down yet (FChartChoice); the table does that as it takes the data, with TellChart. The
+	 * wish (ChartChoice) must have been made on the game's own thread before.
+	 */
+	bool Load(FString& OutError, bool bAhead = false);
+	/** Writes down what this data lays, for everyone who asks ChartChoice after this: Load does it itself, except ahead. The game's own thread. */
+	void TellChart() const;
 
 	/**
 	 * (The front door.) The one answer to "which map is laid", the same for the whole run: see FChartChoice. The wish
@@ -210,7 +217,7 @@ public:
 	FString SourceDescription;
 
 private:
-	bool LoadMap(const FString& Path, FString& OutError);
+	bool LoadMap(const FString& Path, FString& OutError, bool bAhead);
 	bool LoadNations(const FString& Path, FString& OutError);
 	bool LoadSetup(const FString& Path, FString& OutError);
 

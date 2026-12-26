@@ -4,6 +4,8 @@
 #include "Async/Async.h" // (AsyncThread: a fine sheet modelled on a thread of its own, tc.Speed.QuietModel)
 #include "CoreGlobals.h" // (IsInGameThread)
 #include "Campaign/PictureSize.h" // (tc.Speed.Size's arithmetic)
+#include "Campaign/ProbePaint.h" // (tc.Speed.ProbePaint's reading)
+#include "Campaign/ShaderSpell.h" // (when the engine was at work on materials' shaders: two lines of the speed log)
 #include "Campaign/SlowedMacWords.h" // (whether the command line is the Play icon's own)
 #include "Campaign/TheaterStillMesh.h"
 #include "Campaign/WastedPictures.h" // (tc.Speed.Waste's rule)
@@ -19,6 +21,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
+#include "Materials/MaterialInstanceDynamic.h" // (tc.Speed.ProbePaint: a paint's own numbers)
 #include "Misc/ScopeLock.h"
 #include "Misc/ScopeRWLock.h" // (FRWLock)
 #include "Misc/App.h" // (FApp::IsUnattended: a test's run keeps the engine's clear-out every minute, tc.Speed.TidyAside)
@@ -29,6 +32,7 @@
 #include "RenderTimer.h"
 #include "RHI.h"
 #include "RHIStats.h" // (GNumDrawCallsRHI, GNumPrimitivesDrawnRHI: what the chip was sent a frame, the speed log's own line)
+#include "ShaderCompiler.h" // (GShaderCompilingManager: how many shader jobs are under way, the speed log's two lines of them)
 #include "UObject/UObjectGlobals.h" // (FCoreUObjectDelegates: the engine's clearing out of what is no longer used)
 #include "UObject/UObjectIterator.h"
 #include <atomic>
@@ -108,6 +112,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarModelWarmMB(
 		TEXT("tc.Speed.ModelWarmMB"), 400,
 		TEXT("The megabytes of read models after which the queue stops reading the files no nation is named for; 0 reads only those."));
+	TAutoConsoleVariable<int32> CVarModelWarmSea(
+		TEXT("tc.Speed.ModelWarmSea"), 0,
+		TEXT("1 also reads ahead, with the nations' own machines, the carrier aircraft a sea battle can show (Wildcat, Hellcat, Dauntless, Devastator, Kate, Val), so that the first of each over a fleet is not read in the frame that shows it; 0 leaves them to that frame, as before. The same models and paints either way."));
 	TAutoConsoleVariable<int32> CVarFineAside(
 		TEXT("tc.Speed.FineAside"), 1,
 		TEXT("1 makes the smaller copies of a fine sheet's pictures on the thread that models it; 0 in the frame that dresses it, as before."));
@@ -120,7 +127,10 @@ namespace
 		TEXT("The ms of tiles of ground stood up in one frame, over every sheet together, after which the rest wait for the next frame (one is always stood up); 0 stands up five a sheet whatever they take, as before."));
 	TAutoConsoleVariable<int32> CVarQuietModel(
 		TEXT("tc.Speed.QuietModel"), 0,
-		TEXT("(for measuring first) How a fine sheet is modelled. 0: on the engine's pool with its loops spread over every spare core, as before. 1: its loops on its one pool thread. 2: its loops spread at the background's priority. 3: on a thread of its own at the lowest priority, its loops on that thread. 4: as 3, and on a Mac that thread is marked as background work, which the system keeps to the efficiency cores. The same ground whichever; it comes later the quieter it is made."));
+		TEXT("(for measuring first) How a fine sheet is modelled. 0: on the engine's pool with its loops spread over every spare core, as before. 1: its loops on its one pool thread. 2: its loops spread at the background's priority. 3: on a thread of its own at the lowest priority, its loops on that thread. 4: as 3, and on a Mac that thread is marked as background work, which the system keeps to the efficiency cores. 5: as 3, with helpers of the sheet's own for its loops (tc.Speed.SheetHands), so that none of the engine's workers is at the ground. The same ground whichever; it comes later the quieter it is made."));
+	TAutoConsoleVariable<int32> CVarSheetHands(
+		TEXT("tc.Speed.SheetHands"), 2,
+		TEXT("With tc.Speed.QuietModel 5: how many helpers of its own, at the lowest priority, a fine sheet has beside the thread that models it (up to 6; two sheets are modelled at a time). Read as a sheet is begun."));
 	TAutoConsoleVariable<int32> CVarFontRoom(
 		TEXT("tc.Speed.FontRoom"), 1,
 		TEXT("1 gives Unreal eight pages for the letters it has cut, where it had one and threw every letter away when a second was wanted; 0 leaves it at one, as before. Read as the table is laid. The same letters either way."));
@@ -133,9 +143,15 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarStraightCloth(
+		TEXT("tc.Speed.StraightCloth"), 0,
+		TEXT("(for measuring first) 1 works out the meshes of a land battle's dressed men over all the cores and hands them straight to the buffers Unreal draws from, as new kinds of men come; 0 makes them one after another through Unreal's slow editing format, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarLeanPuffs(
 		TEXT("tc.Speed.LeanPuffs"), 0,
 		TEXT("(for measuring first) 1 writes the points of a battle's smoke, fire, dust and tracers once, by the worker that draws them, just as the graphics chip holds them; 0 sends them through Unreal's procedural mesh, copied four times over, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarBriskPuffs(
+		TEXT("tc.Speed.BriskPuffs"), 0,
+		TEXT("(for measuring first) 1 works out all the points of a puff of a battle's smoke, fire, dust and tracers together, a step at a time, and reads once the lines of the effects' recipe that every frame asks for; 0 works out one point after another and looks the lines up again each frame, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
@@ -199,12 +215,24 @@ namespace
 	TAutoConsoleVariable<int32> CVarPieceStill(
 		TEXT("tc.Speed.PieceStill"), 1,
 		TEXT("1 makes the model of an army, an air fleet or a fleet in harbour on the campaign map a still model, drawn like a stored one and its shadow kept while it stands; only a fleet at sea, whose wake is shown, hidden and bent, keeps a plain hand-built one. 0 makes every piece's model a plain hand-built one, as before. Read as a piece's model is made. The same picture either way."));
+	TAutoConsoleVariable<float> CVarPiecesSpread(
+		TEXT("tc.Speed.PiecesSpread"), 0.0f,
+		TEXT("The ms a frame that new models of the campaign map's armies and fleets may take where nobody can see them, once the war has changed under them (3 is the measure to try): a piece in sight is made at once, as before; the others wear their old models until their turn, the nearest to the eye's point first, and are made in the frame they come into sight at the latest. 0 makes them all in the frame that lays the war, as before (some 180 at a month's end on the whole world, 270 to 360 ms on the Mac, 24 December 2026). The same pieces either way. Off until the Mac has timed it."));
+	TAutoConsoleVariable<int32> CVarKeepShips(
+		TEXT("tc.Speed.KeepShips"), 0,
+		TEXT("1 keeps the ships of a fleet on the campaign map when only its number, its plate or what it is about has changed, and makes only its colours, its plate and, as it puts to sea or comes into harbour, its wake again; the wake lies in a mesh of its own, so that a fleet's ships are a still model at sea as in harbour, drawn like a stored one. 0 makes the whole fleet again for any change, as before (a fleet costs as much to make as two to ten armies, and in two of three made again at a month's end the same ships stood there before), with ships and wake in one plain hand-built model at sea. Read as a fleet is made. The same picture either way. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
 	TAutoConsoleVariable<int32> CVarHandAhead(
 		TEXT("tc.Speed.HandAhead"), 1,
 		TEXT("1 asks the rules what an army will ask as it is taken in hand (whether it stands, where it can reach, what the trains can do, what a gate keeps, its province's orders) while the pointer rests on its flag, on the rules' own thread, so the press finds them answered (they took 15 to 20 ms of the press's frame); 0 asks them in the press's frame, as before. The same answers either way."));
+	TAutoConsoleVariable<int32> CVarBargainsAhead(
+		TEXT("tc.Speed.BargainsAhead"), 0,
+		TEXT("1 asks the rules for the map's look at the bargains (TC.bargainsLook) together with an order that changes the war: on the rules' own thread with an order answered there, and inside the press's own long frame with a month ended at once, so the frame that shows the war again finds it answered (it took 4 ms of that frame on average on the Mac, 38 after a month's end); 0 asks it in the frame after the order, as before. The same look either way. Needs tc.Speed.RulesMemo. Off until the Mac has timed it."));
+	TAutoConsoleVariable<float> CVarLanesSpread(
+		TEXT("tc.Speed.LanesSpread"), 0.0f,
+		TEXT("The ms a frame the bargains' trade lanes and border tints may take to be put on the ground when they are laid again as the eye rises or comes down (on each 8.5% of its height; 13 to 26 ms of that one frame on the Mac): their points are stood on the ground over the frames that follow, a run of up to 256 at the least a frame, and the mesh's sections are made together once all stand, the ribbons laid before showing until then; the next laying waits for the one under way. 0 lays them in the frame that asks, as before. The same ribbons either way. A run that only takes pictures lays them at once. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarWarSpread(
 		TEXT("tc.Speed.WarSpread"), 1,
 		TEXT("1 begins a war from the opening screen under a plate: the rules start it a few frames after the press, and the table is laid a step a frame before the war is entered (map run 8: 1.2 to 1.4 s of laying in a 2.2 to 2.5 s frame); 0 does it all in the press's frame, as before. The same table either way."));
@@ -223,6 +251,15 @@ namespace
 	TAutoConsoleVariable<int32> CVarTidyAside(
 		TEXT("tc.Speed.TidyAside"), 1,
 		TEXT("1 has Unreal clear out what is no longer used every five minutes, where it did every 61 s in one frame of 40 to 63 ms, and at once behind any pause of a quarter of a second that the game already has (a load, a month's end); 0 leaves it every 61 s, as before. A test's run (-unattended) keeps its 61 s and has the second half only. Read as the table is laid. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarTidyBattle(
+		TEXT("tc.Speed.TidyBattle"), 0,
+		TEXT("(for measuring first, with tc.Speed.TidyAside) 0 (as it comes): while a battle's scene has the picture the clear-out is asked for behind any pause of a quarter of a second, and the engine's own clock asks for it as on the table, as before. 1: once one clear-out has been done behind the scene's own load (or 45 s after the scene took the picture) no pause is taken for it, and in a player's game the engine's clock is held off, until the scene is put away; the clear-out then comes behind the way back to the table. One is still asked for in the open with the game two gigabytes over its least. 2: and a test's run (-unattended) has its clock held off too, to measure what a player's game would do. Why: on the Mac, 24 December 2026, a stop of 266 ms in a fight was followed at once by a frame of 247 ms of which the clear-out was 229. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarHoldAway(
+		TEXT("tc.Speed.HoldAway"), 0,
+		TEXT("(for measuring first) 0 (as it comes): under an air or a sea battle the table that is put away has its lettering, standards and smoke worked out every frame all the same, 1.0 to 1.9 ms of the game thread, as before. 1: while it is put away that work is left, and done once with the last view asked as it is brought back, as under a land battle since November. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarPictureSizes(
+		TEXT("tc.Speed.PictureSizes"), 0,
+		TEXT("(for measuring first) 0 (as it comes): a land battle's men and an air battle's ships take their finer forms by how many of the WINDOW's pixels they stand, as before. 1: by how many of the pixels the picture is drawn in, where the window is a fine one filled from a picture of half its lines (r.SecondaryScreenPercentage.GameViewport under 100): the men's two finer sizes and a ship's middle form begin where they would in a plain window of the picture's size. A man's farthest size and a ship's nearest form keep the window's measure. Nothing changes in a window drawn pixel for pixel. Read every frame."));
 
 	TAutoConsoleVariable<int32> CVarFrameCap(
 		TEXT("tc.Speed.FrameCap"), 0,
@@ -290,9 +327,21 @@ namespace
 	TAutoConsoleVariable<int32> CVarWarmField(
 		TEXT("tc.Speed.WarmField"), 0,
 		TEXT("0 (as it comes): a land battle's own meshes have their paints' shaders and pipelines made the first time one is drawn, in the fight, as before. 1: as the field comes up a small sheet in each of those paints is hung round the eye, outside the picture, with one fallen copy of each kind of tree and a plate of roots, so that the Mac does that work at the opening. Read once, as a land battle's first frame is drawn. Off until the Mac has timed it."));
+	TAutoConsoleVariable<int32> CVarWarmTwins(
+		TEXT("tc.Speed.WarmTwins"), 0,
+		TEXT("(with tc.Speed.WarmField) 0 (as it comes): the opening's shelf holds sheets for the battle's own meshes and fallen copies of what can be knocked down, as before. 1: and one twin, a thousandth of its size, of every kind of instanced mesh the battle has made by then, drawn yet or not: the men's nearer cloth, what is laid only near the eye, a tree's nearest level. In a game run from the editor's binary a paint's shaders come the first time a mesh in it is drawn, also for the engine's own kinds of mesh, so the film's first close shot of men and of a vehicle each stood a tenth of a second (Mac, 24 December 2026). Nothing of it is in the picture. Read once, as a land battle's first frame is drawn. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarWarmTell(
 		TEXT("tc.Speed.WarmTell"), 0,
 		TEXT("A measurement's tool, 0 as it comes and never a look of the game's. 1: through a land battle every kind of mesh and paint the Mac draws for the first time after the battle's opening is named in the log as it comes, with the part that wore it, the battle's second and whether in the picture or outside it (a kind tc.Speed.WarmField's shelf stood for is drawn in the opening and not named). 2: and one still is taken while that shelf hangs, into the run's picture folder. Read once, as a land battle's first frame is drawn."));
+	TAutoConsoleVariable<int32> CVarQuickField(
+		TEXT("tc.Speed.QuickField"), 0,
+		TEXT("(for measuring first) How a land battle's field is made ready, in the seconds before it shows. 0: all of it on the game's own thread, one thing after another, as before. The sum of 1 the soldiers' files read on the other cores while the ground is shaped, 2 the ground shaped over the cores, 4 its meshes and its trees', hedges' and houses' worked out over the cores, 8 the models of its tanks, guns and lorries read over the cores; 15 all four. Read as a battle opens. The same field either way."));
+	TAutoConsoleVariable<int32> CVarBattleCard(
+		TEXT("tc.Speed.BattleCard"), 0,
+		TEXT("0 (as it comes): from the click on a land battle the campaign's map stands still until the field is laid, and the field stands still again a few times as its men and vehicles come, as before. 1: the battle's name and date stand on black meanwhile, from before the field is laid until its picture runs smoothly, and the battle's clock waits with them. Read as a battle the player fights opens (Battle/LandBattleCard.cpp); -TheaterNoBattleCard leaves it out of a run. Off until it has been seen on the Mac."));
+	TAutoConsoleVariable<int32> CVarSteadyGlide(
+		TEXT("tc.Speed.SteadyGlide"), 0,
+		TEXT("0 (as it comes): the campaign eye's calm travel (the tour of the enemy's month near you, the way home after it, a moment at the front) eases by each frame's own length, so a frame that stood still a third of a second while the war was laid carries the eye most or all of its way in one step, as before. 1: on a calm travel a long frame counts as a thirtieth of a second, so the eye sets off from where it stood once the table moves again, and the way home keeps its second and a half of travel. The same table either way; only where the eye stands in the frames after a stall. The log's lines \"Calm travel: a frame of N ms ...\" are written either way."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -301,10 +350,15 @@ namespace
 		TEXT("tc.Speed.ProbeNoShade"),
 		TEXT(""),
 		TEXT("(as tc.Speed.ProbeHide) While it is set, the kinds of part it names throw no shadow and are drawn as ever: the price of a kind's shadows alone. Emptied or changed, every part throws its shadow again."));
+	TAutoConsoleVariable<FString> CVarProbePaint(
+		TEXT("tc.Speed.ProbePaint"),
+		TEXT(""),
+		TEXT("A measurement's tool, empty as it comes and never a look of the game's. While it is set, every paint that the game itself has told the number it names has one part of that number made the value given, only where it is what follows an @: FieldHow.x:1@1.25 makes the first part of the fields' FieldHow 1 where it is 1.25 (snow as it lay before the row snowmud, whose paints have 1.25; bare ground's 0 and sand's 2 are left), several joined by plus signs. So a look that a paint's own arithmetic draws, with no part to hide, is priced inside one fight (-TheaterLookTime's turns). Emptied or changed, every paint has its number back as the game told it. A word that is misspelt is not read at all."));
 
 	FRWLock HoldersGuard; // (tc.Speed.HoldersLock: see TheaterSpeed::FHoldersRead)
 
 	thread_local int32 QuietHere = 0; // (tc.Speed.QuietModel: this thread is modelling a fine sheet quietly, and how)
+	thread_local TheaterSheetCrew::FCrew* CrewHere = nullptr; // (tc.Speed.QuietModel 5: and its helpers, while no loop of its is under way)
 
 	// (What was made, counted on whichever thread made it; read and cleared on the game thread.)
 	std::atomic<int32> MadeNow[static_cast<int32>(TheaterSpeed::EMade::Count)];
@@ -319,6 +373,10 @@ namespace
 	double TidyWeighedAt = 0.0; // (...when the game's memory was last read for it, once a second)
 	double TidyLowMB = 0.0; // (...and the least the game has held since the engine last cleared out)
 	bool bTidyOwed = false; // (...and the game holds half a gigabyte over that least: the next pause is taken, whenever the last clear-out was)
+	double SceneSince = 0.0; // (tc.Speed.TidyBattle: when a battle's scene took the picture, by the machine's clock; 0 on the table)
+	double TidyDoneAt = 0.0; // (...when the engine last cleared out in fact, by the same clock: an ask is not yet a clear-out)
+	float TidyEveryWas = 0.0f; // (...and the engine's own wait between clear-outs as it was found when held off for the scene; 0 while not held off)
+	double TidyLeftSaidAt = 0.0; // (...and when the log last said that a pause was left untaken)
 
 	// (The machine's own state, for the log's line on it: see ReadMachine.)
 	struct FMachineReading
@@ -377,6 +435,8 @@ namespace
 		uint64 Total = 0; // over the summary's five seconds
 		uint64 Worst = 0; // the most in any one frame of them
 		int32 Calls = 0;
+		int32 FrameCalls = 0; // how often it ran in this frame so far...
+		uint64 FrameLongest = 0; // ...and the longest single run of those
 	};
 	TArray<FSlot>& Slots()
 	{
@@ -402,6 +462,7 @@ namespace
 	int32 WindowSlow = 0;
 	int32 WindowSlowBeside = 0; // (of those, the ones in or just after a frame the step player looked at the game)
 	bool bLookedBefore = false; // (the step player worked in the frame before this one)
+	FShaderSpell ShaderJobs; // (the engine's work on materials' shaders, frame by frame: Campaign/ShaderSpell.h)
 	double WindowWorst = 0.0;
 	double WindowGame = 0.0, WindowDraw = 0.0, WindowChip = 0.0;
 	double WindowRHI = 0.0; // (the RHI thread's, where there is one: none, and its work is the draw thread's)
@@ -598,10 +659,13 @@ namespace
 				for (int32 Index = 0; Index < Mesh->GetNumSections(); ++Index)
 				{
 					const FProcMeshSection* Section = Mesh->GetProcMeshSection(Index);
-					if (Section && Section->bSectionVisible && Section->ProcIndexBuffer.Num() > 0)
+					// (25 December 2026: asked of the still mesh, which also knows a section whose editing copy has been
+					// given back, tc.Speed.LeanStill; of any other model, and with the switch off, the same two numbers as before)
+					const int32 Corners = UTheaterStillMesh::CornersOf(Mesh, Index);
+					if (Section && Section->bSectionVisible && Corners > 0)
 					{
-						Entry.Points += Section->ProcVertexBuffer.Num();
-						Entry.Triangles += Section->ProcIndexBuffer.Num() / 3;
+						Entry.Points += UTheaterStillMesh::PointsOf(Mesh, Index);
+						Entry.Triangles += Corners / 3;
 						++Entry.Sections;
 					}
 				}
@@ -758,6 +822,11 @@ namespace TheaterSpeed
 		return CVarModelWarmMB.GetValueOnGameThread();
 	}
 
+	int32 ModelWarmSea()
+	{
+		return CVarModelWarmSea.GetValueOnGameThread();
+	}
+
 	bool RegionGrid()
 	{
 		return CVarRegionGrid.GetValueOnAnyThread() != 0; // (asked on the sheets' threads too)
@@ -795,7 +864,12 @@ namespace TheaterSpeed
 
 	int32 QuietModel()
 	{
-		return FMath::Clamp(CVarQuietModel.GetValueOnGameThread(), 0, 4);
+		return FMath::Clamp(CVarQuietModel.GetValueOnGameThread(), 0, 5);
+	}
+
+	int32 SheetHands()
+	{
+		return QuietModel() == 5 ? FMath::Clamp(CVarSheetHands.GetValueOnGameThread(), 0, 6) : 0;
 	}
 
 	bool StandOne()
@@ -828,6 +902,11 @@ namespace TheaterSpeed
 		return CVarLeanPuffs.GetValueOnGameThread() != 0;
 	}
 
+	bool BriskPuffs()
+	{
+		return CVarBriskPuffs.GetValueOnGameThread() != 0;
+	}
+
 	bool NewsCores()
 	{
 		return CVarNewsCores.GetValueOnGameThread() != 0;
@@ -841,6 +920,11 @@ namespace TheaterSpeed
 	bool StraightMesh()
 	{
 		return CVarStraightMesh.GetValueOnGameThread() != 0;
+	}
+
+	bool StraightCloth()
+	{
+		return CVarStraightCloth.GetValueOnGameThread() != 0;
 	}
 
 	bool TornShade()
@@ -884,6 +968,62 @@ namespace TheaterSpeed
 		return CVarWarmField.GetValueOnGameThread() != 0;
 	}
 
+	bool WarmTwins()
+	{
+		return CVarWarmTwins.GetValueOnGameThread() != 0;
+	}
+
+	int32 QuickField()
+	{
+		return CVarQuickField.GetValueOnGameThread();
+	}
+
+	bool BattleCard()
+	{
+		return CVarBattleCard.GetValueOnGameThread() != 0;
+	}
+
+	// (Speed, 25 December 2026: tc.Speed.SteadyGlide. The whole-game thread's reading of the Mac's logs of 24 December:
+	// each stop of the calm tour lays the whole war as it stood at that step, some 0.4 s of one frame on the whole world,
+	// and the month's last picture is 0.6 s more as the eye is sent home. The eye eases by Dist * min(seconds * rate, 1):
+	// at the calm tour's rate of 3.75 a frame of 0.27 s and more is the whole way in one step, so the travel Brian asked
+	// to be calm (16 December 2026: "right now its very choppy, clunky") is a cut on the very frames it was made for.
+	// With the switch a frame counts for a thirtieth of a second at most: an eighth of the way that is left.)
+	float GlideStep(float DeltaSeconds)
+	{
+		return CVarSteadyGlide.GetValueOnGameThread() != 0 ? FMath::Min(DeltaSeconds, SteadyGlideStep) : DeltaSeconds;
+	}
+
+	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate)
+	{
+		// (a long frame with a way still to go; under a fiftieth of the eye's own distance the eye has as good as arrived)
+		if (DeltaSeconds > 0.1f && Left > 0.02 * FMath::Max(Far, 1.0))
+		{
+			const double Took = FMath::Max(FApp::GetDeltaTime(), static_cast<double>(DeltaSeconds)); // (the world's own seconds stop at 0.4)
+			UE_LOG(LogTheater, Display, TEXT("Calm travel: a frame of %.0f ms fell in the eye's travel, and the eye went %.0f hundredths of the way it had left in one step (tc.Speed.SteadyGlide %d)"),
+				Took * 1000.0, 100.0f * FMath::Clamp(GlideStep(DeltaSeconds) * Rate, 0.0f, 1.0f), CVarSteadyGlide.GetValueOnGameThread() != 0 ? 1 : 0);
+		}
+	}
+
+	bool HoldAway()
+	{
+		return CVarHoldAway.GetValueOnGameThread() != 0;
+	}
+
+	double PictureShare()
+	{
+		if (CVarPictureSizes.GetValueOnGameThread() == 0)
+		{
+			return 1.0;
+		}
+		// (the share of the window's lines the picture is drawn in: the player's controller sets it to 50 in a fine
+		// window, where two of the window's pixels a point are filled from one of the picture's)
+		static IConsoleVariable* const Filled = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport"));
+		const double Hundredths = Filled ? static_cast<double>(Filled->GetFloat()) : 100.0;
+		// (0 is the engine's "as the screen asks": the window's own measure then, as before)
+		return Hundredths > 0.0 && Hundredths < 100.0 ? FMath::Clamp(Hundredths / 100.0, 0.4, 1.0) : 1.0;
+	}
+
 	int32 WarmTell()
 	{
 		return FMath::Clamp(CVarWarmTell.GetValueOnGameThread(), 0, 2);
@@ -922,6 +1062,16 @@ namespace TheaterSpeed
 	bool HandAhead()
 	{
 		return CVarHandAhead.GetValueOnGameThread() != 0;
+	}
+
+	bool BargainsAhead()
+	{
+		return CVarBargainsAhead.GetValueOnGameThread() != 0;
+	}
+
+	double LanesSpread()
+	{
+		return FMath::Clamp(static_cast<double>(CVarLanesSpread.GetValueOnGameThread()), 0.0, 1000.0);
 	}
 
 	bool SaveAside()
@@ -981,6 +1131,16 @@ namespace TheaterSpeed
 		return CVarPieceStill.GetValueOnGameThread() != 0;
 	}
 
+	double PiecesSpread()
+	{
+		return FMath::Clamp(static_cast<double>(CVarPiecesSpread.GetValueOnGameThread()), 0.0, 1000.0);
+	}
+
+	bool KeepShips()
+	{
+		return CVarKeepShips.GetValueOnGameThread() != 0;
+	}
+
 	float SidesFade()
 	{
 		return FMath::Clamp(CVarSidesFade.GetValueOnGameThread(), 0.0f, 2.0f);
@@ -997,14 +1157,53 @@ namespace TheaterSpeed
 		QuietHere = Was;
 	}
 
-	EParallelForFlags ModelLoop()
+	FModelLoop ModelLoop(EParallelForFlags AsEver)
 	{
-		// (1, 3 and 4 keep the loop to the thread it is on; 2 spreads it at the background's priority)
-		return QuietHere == 2 ? EParallelForFlags::BackgroundPriority : QuietHere != 0 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None;
+		// (1, 3 and 4 keep the loop to the thread it is on, and so does 5 where it has no helpers free: a loop inside a
+		// loop; 2 spreads it at the background's priority)
+		return { QuietHere == 2 ? EParallelForFlags::BackgroundPriority : QuietHere != 0 ? EParallelForFlags::ForceSingleThread : AsEver, QuietHere == 5 ? CrewHere : nullptr };
 	}
 
-	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work)
+	void ParallelFor(int32 Num, TFunctionRef<void(int32)> Body, FModelLoop How)
 	{
+		if (!How.Crew)
+		{
+			::ParallelFor(Num, Body, How.Flags); // (as before)
+			return;
+		}
+		CrewHere = nullptr; // (one loop at a time: one inside this one runs on the thread it is met on)
+		How.Crew->Do(Num, &Body, [](const void* Loop, int32_t Index) { (*static_cast<const TFunctionRef<void(int32)>*>(Loop))(Index); });
+		CrewHere = How.Crew;
+	}
+
+	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work, int32 Hands)
+	{
+		if (How == 5 && Hands > 0)
+		{
+			// The sheet's thread as with 3, and its helpers with it (Campaign/SheetCrew.h). They stand idle between its
+			// loops, and are gone before the future says that the sheet is done.
+			return AsyncThread([Hands, Mine = MoveTemp(Work)]()
+			{
+				TheaterSheetCrew::FCrew Crew;
+				TArray<TFuture<void>> Helpers;
+				for (int32 Hand = 0; Hand < Hands; ++Hand)
+				{
+					Helpers.Add(AsyncThread([&Crew]()
+					{
+						const FQuietModelling Alone(1); // (a loop inside a helper's row runs on the helper)
+						Crew.Serve();
+					}, 8 * 1024 * 1024, TPri_Lowest));
+				}
+				CrewHere = &Crew;
+				Mine();
+				CrewHere = nullptr;
+				Crew.Close();
+				for (const TFuture<void>& Helper : Helpers)
+				{
+					Helper.Wait();
+				}
+			}, 8 * 1024 * 1024, TPri_Lowest);
+		}
 		if (How >= 3)
 		{
 			// A thread of its own for this one sheet, at the lowest priority the engine has, so that the frame's own
@@ -1167,7 +1366,37 @@ namespace TheaterSpeed
 		{
 			Each[Slot].Frame += Cycles;
 			++Each[Slot].Calls;
+			++Each[Slot].FrameCalls;
+			Each[Slot].FrameLongest = FMath::Max(Each[Slot].FrameLongest, Cycles);
 		}
+	}
+
+	// (Speed, 25 December 2026: the step player's "set	tc.NAME=VALUE".) One of the game's own console variables set
+	// between two steps of a step run, so that one sitting plays the same months both ways of a switch: two launches
+	// differ by the Mac's heat and by what its disk holds ready, the second war of one launch by neither. Only names
+	// that begin with "tc." are taken: a step file prices the game's switches and sets nothing of the engine's.
+	bool SetByStep(const FString& NameIsValue, FString& OutSays)
+	{
+		FString Name, Value;
+		if (!NameIsValue.Split(TEXT("="), &Name, &Value))
+		{
+			OutSays = TEXT("not tc.NAME=VALUE");
+			return false;
+		}
+		Name.TrimStartAndEndInline();
+		Value.TrimStartAndEndInline();
+		IConsoleVariable* Variable = Name.StartsWith(TEXT("tc.")) ? IConsoleManager::Get().FindConsoleVariable(*Name) : nullptr;
+		if (!Variable)
+		{
+			OutSays = TEXT("no console variable of the game's by that name");
+			UE_LOG(LogTheater, Warning, TEXT("Speed: a step names no console variable of the game's called %s"), *Name);
+			return false;
+		}
+		const FString Was = Variable->GetString();
+		Variable->Set(*Value, ECVF_SetByConsole);
+		OutSays = FString::Printf(TEXT("%s, was %s"), *Variable->GetString(), *Was);
+		UE_LOG(LogTheater, Display, TEXT("Speed: %s set to %s, was %s (a step of the step player)"), *Name, *Variable->GetString(), *Was);
+		return true;
 	}
 
 	void NoteRulesCall(const FString& Function, double Seconds, bool bFromMemo)
@@ -1197,8 +1426,36 @@ namespace TheaterSpeed
 	// stutters, 100 and 140 ms, and made each of them 40 ms longer: a quarter of a second takes the loads and the
 	// months' ends and leaves those. And the half minute does not hold when a clear-out is owed, see TidyWhenHeavy:
 	// a second load inside the half minute left its 900 MB to be cleared out in the open.)
+	// (Speed: tc.Speed.TidyBattle. Whether the clear-out waits for a battle's end: the switch asked, a scene with the
+	// picture, and its opening over. In the opening the field or the sky comes up, in frames of a second and more, and
+	// the clear-out behind those takes away what the table left: so the opening lasts until one clear-out has been
+	// DONE since the scene took the picture (an ask alone is not counted: the engine may put it off a frame, and a
+	// longer wait set meanwhile would cancel it), and five seconds at the least; with none done, 45 s, by which time
+	// no battle has begun its fight.)
+	static const double TidyOpeningLeast = 5.0, TidyOpeningMost = 45.0;
+	static bool TidyWaitsForBattle(double Now)
+	{
+		if (CVarTidyBattle.GetValueOnGameThread() == 0 || CVarTidyAside.GetValueOnGameThread() == 0 || SceneSince <= 0.0)
+		{
+			return false;
+		}
+		const double In = Now - SceneSince;
+		return In > TidyOpeningMost || (In > TidyOpeningLeast && TidyDoneAt > SceneSince);
+	}
+
 	static void TidyBehind(double FrameTook)
 	{
+		if (FrameTook > 0.25 && TidyWaitsForBattle(FPlatformTime::Seconds()))
+		{
+			// (a stop in a fight is not made longer: on the Mac, 24 December 2026, a frame of 247 ms behind a stop of 266.
+			// Said at most every ten seconds: a row of long frames is one stop.)
+			if (bLogging && FPlatformTime::Seconds() - TidyLeftSaidAt > 10.0)
+			{
+				TidyLeftSaidAt = FPlatformTime::Seconds();
+				UE_LOG(LogTheater, Display, TEXT("Speed: a pause of %.0f ms in a battle is not taken for the engine's clear-out, which waits for the battle's end (tc.Speed.TidyBattle)"), FrameTook * 1000.0);
+			}
+			return;
+		}
 		if (FrameTook > 0.25 && CVarTidyAside.GetValueOnGameThread() != 0 && GEngine && (bTidyOwed || FPlatformTime::Seconds() - TidiedAt > 30.0))
 		{
 			TidiedAt = FPlatformTime::Seconds(); // (asked: not asked again for half a minute, whatever comes of it, unless one is owed again)
@@ -1256,6 +1513,59 @@ namespace TheaterSpeed
 			{
 				UE_LOG(LogTheater, Display, TEXT("Speed: the engine's clear-out is owed, the game holding %.0f MB, %.0f over its least since the last: the next pause is taken for it (tc.Speed.TidyAside)"), HoldsMB, OverMB);
 			}
+		}
+	}
+
+	// (Speed: tc.Speed.TidyBattle, the engine's own clock. Told every frame whether a battle's scene has the picture,
+	// by the player's tick through TrimHighMap. In a battle's fight the engine's own wait between clear-outs is held
+	// off, an hour, and put back as it was found when the scene is put away or the switch is taken off: the engine has
+	// then waited longer than its wait and clears out in the next frame, behind the way back to the table, and one is
+	// owed besides, so that the way back's own pause is taken whenever the last was. In a test's run only where the
+	// switch is 2: a test keeps its minute, which is what finds an object held too loosely (see the first half).)
+	static void NoteSceneForTidy(bool bScene)
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (bScene && SceneSince <= 0.0)
+		{
+			SceneSince = Now;
+		}
+		else if (!bScene)
+		{
+			SceneSince = 0.0;
+		}
+		const int32 Asked = CVarTidyBattle.GetValueOnGameThread();
+		const bool bHoldOff = TidyWaitsForBattle(Now) && (Asked >= 2 || !FApp::IsUnattended());
+		if (bHoldOff == (TidyEveryWas > 0.0f))
+		{
+			return;
+		}
+		static const TCHAR* const EveryName = TEXT("gc.TimeBetweenPurgingPendingKillObjects");
+		IConsoleVariable* const Between = IConsoleManager::Get().FindConsoleVariable(EveryName);
+		if (!Between)
+		{
+			return;
+		}
+		if (bHoldOff)
+		{
+			// (the wait as found is kept whatever comes of the set, so that it is tried once a scene and put back the same)
+			const float Was = Between->GetFloat();
+			TidyEveryWas = FMath::Max(Was, 1.0f);
+			if (Was < 3600.0f)
+			{
+				Between->Set(3600.0f, ECVF_SetByCode);
+			}
+			UE_LOG(LogTheater, Display, TEXT("Speed: the engine's own clear-out is held off while the battle stands, %s %.0f where it was %.0f (tc.Speed.TidyBattle)"), EveryName, Between->GetFloat(), Was);
+		}
+		else
+		{
+			Between->Set(TidyEveryWas, ECVF_SetByCode);
+			// (what waited: the game's memory now against the least it held since the last clear-out, which is the most a
+			// battle without one has piled up)
+			const double HoldsMB = static_cast<double>(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024.0);
+			UE_LOG(LogTheater, Display, TEXT("Speed: the engine's own clear-out is let go again, %s back at %.0f, and one is owed; the game holds %.0f MB, %.0f over its least since the last (tc.Speed.TidyBattle)"),
+				EveryName, Between->GetFloat(), HoldsMB, TidyLowMB > 0.0 ? FMath::Max(HoldsMB - TidyLowMB, 0.0) : 0.0);
+			TidyEveryWas = 0.0f;
+			bTidyOwed = true;
 		}
 	}
 
@@ -1585,6 +1895,7 @@ namespace TheaterSpeed
 
 	void TrimHighMap(double Height, bool bScene, bool bLandBattle)
 	{
+		NoteSceneForTidy(bScene); // (tc.Speed.TidyBattle: the one place the player's tick says every frame whether a battle's scene has the picture)
 		if (bLandBattle)
 		{
 			return; // (the battle sets the same settings for itself and puts them back as it found them, laid or not)
@@ -2504,6 +2815,169 @@ namespace TheaterSpeed
 		}
 	}
 
+	/**
+	 * tc.Speed.ProbePaint: the third measuring tool, for a look that a paint's own arithmetic draws. Hiding a part
+	 * (tc.Speed.ProbeHide) prices what is drawn; snow torn into mud, the fields' rows or a wet street are no parts: the
+	 * ground's one paint works them out dot by dot, and asks one of its numbers whether to. So this turns that number,
+	 * inside one fight, on every paint the game itself has told it (a paint that only has it from its parent is not this
+	 * look's, and is left), and where the word says so only on one that has the look's own value (FieldHow.x:1@1.25: a
+	 * field with no snow keeps its 0). The paints are walked twice a second while it is set, since a fight makes new ones (ground a
+	 * shell dug); one the game tells its number anew meanwhile is laid again, and what the game said then is what it gets
+	 * back. Emptied or changed, every paint still alive has its number back, unless the game has told it another since.
+	 * What it cannot price: work the chip's program does whatever the number says (a compiler may do both sides of a
+	 * small choice and pick); that is in every frame, with the look and without, and only two builds side by side show it.
+	 */
+	static void TickProbePaint(double Now)
+	{
+		struct FPainted
+		{
+			TWeakObjectPtr<UMaterialInstanceDynamic> Paint;
+			FName Number;
+			FLinearColor Was = FLinearColor::Black;
+			FLinearColor Laid = FLinearColor::Black;
+		};
+		static TArray<FPainted> PaintTaken;
+		static FString PaintLaid;
+		static std::vector<ProbePaint::Ask> PaintAsks;
+		static double PaintNextWalk = 0.0;
+		static int32 PaintWalks = 0, PaintLater = 0, PaintAgain = 0;
+		const FString Asked = CVarProbePaint.GetValueOnGameThread();
+		if (Asked.IsEmpty() && PaintLaid.IsEmpty())
+		{
+			return; // (as it comes: nothing asked and nothing to put back)
+		}
+		const auto ToldOf = [](UMaterialInstanceDynamic* Paint, const FName& Number) -> const FVectorParameterValue*
+		{
+			return Paint->VectorParameterValues.FindByPredicate([&Number](const FVectorParameterValue& Each)
+			{
+				return Each.ParameterInfo.Name == Number && Each.ParameterInfo.Association == EMaterialParameterAssociation::GlobalParameter;
+			});
+		};
+		if (Asked != PaintLaid)
+		{
+			int32 Back = 0, Told = 0;
+			for (const FPainted& Each : PaintTaken)
+			{
+				UMaterialInstanceDynamic* Alive = Each.Paint.Get();
+				if (!Alive)
+				{
+					continue;
+				}
+				const FVectorParameterValue* Is = ToldOf(Alive, Each.Number);
+				if (Is && Is->ParameterValue.Equals(Each.Laid, 1.e-6f))
+				{
+					Alive->SetVectorParameterValue(Each.Number, Each.Was);
+					++Back;
+				}
+				else
+				{
+					++Told; // (the game has told it another since: that stands)
+				}
+			}
+			if (PaintTaken.Num() > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed probe: %d of %d paints have their numbers back as the game told them (%d laid after the first walk, %d laid again; %d the game told anew, left)"),
+					Back, PaintTaken.Num(), PaintLater, PaintAgain, Told);
+			}
+			PaintTaken.Reset();
+			PaintAsks.clear();
+			PaintLaid = Asked;
+			PaintNextWalk = 0.0;
+			PaintWalks = PaintLater = PaintAgain = 0;
+			if (!Asked.IsEmpty())
+			{
+				std::string Why;
+				if (!ProbePaint::Read(std::string(TCHAR_TO_UTF8(*Asked)), PaintAsks, &Why))
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Speed probe: tc.Speed.ProbePaint \"%s\" is not read (%s): nothing is laid"), *Asked, UTF8_TO_TCHAR(Why.c_str()));
+				}
+			}
+		}
+		if (PaintAsks.empty() || Now < PaintNextWalk)
+		{
+			return;
+		}
+		PaintNextWalk = Now + 0.5;
+		const std::vector<std::string> Names = ProbePaint::Names(PaintAsks);
+		int32 Laid = 0, Already = 0;
+		FString Said;
+		for (const std::string& Name : Names)
+		{
+			const FName Number(UTF8_TO_TCHAR(Name.c_str()));
+			int32 Here = 0, So = 0;
+			FLinearColor First = FLinearColor::Black, Made = FLinearColor::Black, Left = FLinearColor::Black;
+			for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
+			{
+				UMaterialInstanceDynamic* Paint = *It;
+				if (!IsValid(Paint) || Paint->HasAnyFlags(RF_ClassDefaultObject))
+				{
+					continue;
+				}
+				const FVectorParameterValue* Told = ToldOf(Paint, Number);
+				if (!Told)
+				{
+					continue;
+				}
+				const FLinearColor Is = Told->ParameterValue;
+				float Parts[4] = { Is.R, Is.G, Is.B, Is.A };
+				const bool bChanges = ProbePaint::Lay(PaintAsks, Name, Parts);
+				const FLinearColor Wanted(Parts[0], Parts[1], Parts[2], Parts[3]);
+				FPainted* Mine = PaintTaken.FindByPredicate([Paint, &Number](const FPainted& Each) { return Each.Paint.Get() == Paint && Each.Number == Number; });
+				if (Mine)
+				{
+					if (bChanges)
+					{
+						Mine->Was = Is; // (the game told it anew while the probe held it)
+						Mine->Laid = Wanted;
+						Paint->SetVectorParameterValue(Number, Wanted);
+						++PaintAgain;
+					}
+					continue;
+				}
+				if (!bChanges)
+				{
+					if (So++ == 0)
+					{
+						Left = Is;
+					}
+					continue;
+				}
+				FPainted& One = PaintTaken.AddDefaulted_GetRef();
+				One.Paint = Paint;
+				One.Number = Number;
+				One.Was = Is;
+				One.Laid = Wanted;
+				Paint->SetVectorParameterValue(Number, Wanted);
+				if (Here++ == 0)
+				{
+					First = Is;
+					Made = Wanted;
+				}
+			}
+			Laid += Here;
+			Already += So;
+			if (PaintWalks == 0)
+			{
+				Said += Here > 0
+					? FString::Printf(TEXT(" %s made (%.3f, %.3f, %.3f, %.3f) on %d paints, the first of which had (%.3f, %.3f, %.3f, %.3f), and %d more are left as they are;"),
+						*Number.ToString(), Made.R, Made.G, Made.B, Made.A, Here, First.R, First.G, First.B, First.A, So)
+					: So > 0
+						? FString::Printf(TEXT(" %s changed on no paint (%d were told it and are left as they are, the first with (%.3f, %.3f, %.3f, %.3f): the look it asks for is not laid here);"),
+							*Number.ToString(), So, Left.R, Left.G, Left.B, Left.A)
+						: FString::Printf(TEXT(" %s changed on no paint (0 were told it and are left as they are: no paint here has such a number);"), *Number.ToString());
+			}
+		}
+		if (PaintWalks++ == 0)
+		{
+			Said.RemoveFromEnd(TEXT(";"));
+			UE_LOG(LogTheater, Display, TEXT("Speed probe: tc.Speed.ProbePaint \"%s\":%s"), *PaintLaid, *Said);
+		}
+		else
+		{
+			PaintLater += Laid;
+		}
+	}
+
 	void NoteFrame(float DeltaSeconds, UWorld* World)
 	{
 		ApplyCommandLineSets(); // (in case no table was laid first: it is done once)
@@ -2512,6 +2986,7 @@ namespace TheaterSpeed
 		ApplyFrameCap(); // (after the command line's sets, so that -TheaterSet=tc.Speed.FrameCap=60 is in force from the first frame)
 		TickPictureSize(FPlatformTime::Seconds()); // (tc.Speed.Size: after the cap, which says how many frames are asked)
 		TickProbe(World, FPlatformTime::Seconds()); // (tc.Speed.ProbeHide, tc.Speed.ProbeNoShade: nothing unless a measurement sets one)
+		TickProbePaint(FPlatformTime::Seconds()); // (tc.Speed.ProbePaint: nothing unless a measurement sets it)
 		// (Speed: tc.Speed.TidyAside, the second half. The frame just ended by the machine's own clock, which the game's
 		// speed and its pauses do not stretch; and when the engine last cleared out, whoever asked.)
 		const double SeenNow = FPlatformTime::Seconds();
@@ -2527,6 +3002,7 @@ namespace TheaterSpeed
 					if (IsInGameThread())
 					{
 						TidiedAt = FPlatformTime::Seconds();
+						TidyDoneAt = TidiedAt; // (tc.Speed.TidyBattle: done, not only asked)
 						TidyLowMB = 0.0; // (the least is found afresh: what was cleared goes over the frames that follow)
 						bTidyOwed = false;
 					}
@@ -2693,6 +3169,42 @@ namespace TheaterSpeed
 					}
 					UE_LOG(LogTheater, Display, TEXT("Speed: still models of that frame by kind, the most points first: %s"), *Kinds);
 				}
+				// (25 December 2026, a line of its own once more: a job that ran more than once in that frame and took 20 ms
+				// of it together, how often it ran and its longest single run. A month's end makes some 180 of the map's
+				// army pieces in one frame, and the line above gives their sum alone: whether that was 180 of 2 ms or one
+				// great fleet of 40 could not be told.)
+				{
+					FString Often;
+					for (const FSlot* Slot : Heavy)
+					{
+						if (Slot->FrameCalls > 1 && Ms(Slot->Frame) >= 20.0)
+						{
+							Often += FString::Printf(TEXT("%s%s %d times (the longest %.1f ms)"), Often.IsEmpty() ? TEXT("") : TEXT(", "), *Slot->Name, Slot->FrameCalls, Ms(Slot->FrameLongest));
+						}
+					}
+					if (!Often.IsEmpty())
+					{
+						UE_LOG(LogTheater, Display, TEXT("Speed: jobs of that frame run more than once: %s"), *Often);
+					}
+				}
+			}
+		}
+		// (25 December) Whether the engine was at work on materials' shaders in this frame. A game run from the editor's
+		// binary asks for a material's shaders as it is first drawn: fetched from the engine's cache store in a few ms,
+		// or compiled on this machine, a tenth of a second each and more. The Mac's logs of 24 and 25 December could not
+		// tell which of the two a fight's first fallen tree had been (a second on the 24th, with the disk too full for
+		// the store to keep anything; 23 ms on the 25th). A long frame between these two lines is the engine's compiling.
+		{
+			const int32 JobsNow = GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+			const FShaderSpell::ESaid Said = ShaderJobs.Frame(JobsNow, DeltaSeconds);
+			if (Said == FShaderSpell::ESaid::Began)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: shader jobs under way, %d as of this frame: a material first drawn is being fetched from the engine's cache store or compiled on this machine"), ShaderJobs.Most);
+			}
+			else if (Said == FShaderSpell::ESaid::Ended)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: shader jobs done: at most %d under way over %.2f s (%d frames, the longest %.0f ms, %d of them over 33 ms); none for %d frames since"),
+					ShaderJobs.Most, ShaderJobs.Seconds, ShaderJobs.Frames, ShaderJobs.Worst, ShaderJobs.Slow, FShaderSpell::QuietFrames);
 			}
 		}
 		WindowModelling += SheetsModelling > 0 ? 1 : 0;
@@ -2703,6 +3215,8 @@ namespace TheaterSpeed
 			Slot.Total += Slot.Frame;
 			Slot.Worst = FMath::Max(Slot.Worst, Slot.Frame);
 			Slot.Frame = 0;
+			Slot.FrameCalls = 0;
+			Slot.FrameLongest = 0;
 		}
 		WindowClock += DeltaSeconds;
 		++WindowFrames;

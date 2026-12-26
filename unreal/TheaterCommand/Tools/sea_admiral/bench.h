@@ -57,7 +57,8 @@ namespace Bench
 	class Rules
 	{
 	public:
-		Rules(const std::string& Script, int Which, int Seed, bool bAttacker)
+		/** (bAdmiral: with live.ts's stand-in for the rules' answers to the admiral's orders; bNight: a night action, with them too) */
+		Rules(const std::string& Script, int Which, int Seed, bool bAttacker, bool bAdmiral = false, bool bNight = false)
 		{
 			int In[2], Out[2];
 			if (pipe(In) || pipe(Out)) throw std::runtime_error("no pipe");
@@ -69,7 +70,7 @@ namespace Bench
 				dup2(Out[1], 1);
 				for (const int F : { In[0], In[1], Out[0], Out[1] }) close(F);
 				const std::string W = std::to_string(Which), S = std::to_string(Seed);
-				execlp("node", "node", Script.c_str(), "serve", W.c_str(), S.c_str(), bAttacker ? "att" : "def", static_cast<char*>(nullptr));
+				execlp("node", "node", Script.c_str(), "serve", W.c_str(), S.c_str(), bAttacker ? "att" : "def", bNight ? "night" : bAdmiral ? "admiral" : "plain", static_cast<char*>(nullptr));
 				_exit(127);
 			}
 			close(In[0]);
@@ -199,7 +200,8 @@ namespace Bench
 				S.Face = P["face"].Num() * 180.0 / M_PI;
 				const std::string C = P["extra"]["cls"].Str("dd");
 				S.Long = C == "bb" || C == "cv" ? 240.0 : C == "ca" ? 180.0 : 110.0;
-				S.bShown = P["state"].Str("") != "gone" && P["state"].Str("") != "withdrawn";
+				// (by night the scene draws no enemy his side has not made out)
+				S.bShown = P["state"].Str("") != "gone" && P["state"].Str("") != "withdrawn" && !(P["side"].Str("") != Last["me"].Str("") && P["extra"]["unseen"].Truth());
 				Ships.push_back(S);
 			}
 		}

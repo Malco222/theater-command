@@ -14,6 +14,7 @@
 import data from '../../data/campaign/raiseboard.json';
 import { ARSENAL, harbourSite, homePort, isCity, offers, stepsCost, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
 import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
+import { abroad as overThere, inExile } from './exile';
 import { barredKind } from './ground';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
 import { MEN_PER_DIV, type Build, type Game, type Kind, type Region } from './types';
@@ -21,7 +22,7 @@ import { classNow, menLeft, menRules } from './manpower';
 import { QUICK, quick, quickNeeds } from './quickbuild';
 import { gateOf, hasTech, locked, monthsFor, teamsOf, techById, techOf, whyNotResearch, whyNoPara, workOf } from './tech';
 import { eliteOf, specialsOf, whyNoElite } from './traits';
-import { whyNoPlans } from './plans';
+import { PLAN_WORDS, whyNoPlans } from './plans';
 import { roomsFor } from './billets';
 import { riflesStand } from './rifles';
 import { besieged } from './siege';
@@ -30,8 +31,11 @@ import { townName } from './towns';
 import { turnToDate } from '../core/ticket';
 
 export const BOARD = data as unknown as {
-  groups: { id: BoardGroup; label: string; hint: string }[];
+  /** `exile`: the hint for a country led from its colonies (exile.ts), whose corps are raised in their ports. */
+  groups: { id: BoardGroup; label: string; hint: string; exile?: string }[];
   plans: { id: string; label: string; hint: string; picks: string[] }[];
+  /** A special formation's name where its own is too long for a card, by its id. */
+  short: Record<string, string>;
   units: Record<string, { name: string; best: string; beware: string }>;
   cities: number;
 };
@@ -46,8 +50,8 @@ export interface BoardNeed {
   text: string; tail: string;
   /** How many of them, for the card's short row of ticks: 0 where a tick says it all. */
   n: number;
-  /** What one press does about it, or null: the technology to begin, the region and the work to order there, or more of the country's people to call up (wider.ts), at a price in political capital. */
-  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; capital: number; turns: number; why: string | null } | null;
+  /** What one press does about it, or null: the technology to begin, the region and the work to order there, or more of the country's people to call up (wider.ts), at a price in political capital. `why` it cannot be pressed now, in full; `under`: what of that stands under the press, where the line itself says some of it already. */
+  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null; under?: string } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; capital: number; turns: number; why: string | null; under?: string } | null;
 }
 
 export interface BoardUnit {
@@ -58,11 +62,15 @@ export interface BoardUnit {
   /** What is delivered: '3 divisions', '100 fighters'. */
   size: string;
   cost: number; turns: number;
+  /** The men it takes, in divisions' worth. */
+  men: number;
   /** The rifles it takes from the store, for a nation that keeps one (China): they are its price where no money is asked. 0 for every other. */
   rifles: number;
   /** 'ready' can be ordered now, 'poor' waits on money alone, 'busy' on a factory, a slip or a town coming free, 'locked' on something the country lacks. */
   state: 'ready' | 'poor' | 'busy' | 'locked';
   why: string | null;
+  /** Why no number of turns brings a locked one, in two words for its picture: 'no coast', 'no plans', or ''. */
+  tag: string;
   /** The city that builds it (-1 where none can now), and whether its many factories make it a turn quicker there. */
   city: number; faster: boolean;
   note: string;
@@ -74,6 +82,19 @@ export interface BoardUnit {
   most: number;
   plans: string[];
   needs: BoardNeed[];
+  /** What still stands between the country and it, as figures: for the staff that takes the steps by itself, and the road the card draws (wish.ts). */
+  road: BoardRoad;
+}
+
+/** What a unit still waits on: `tech` what has to be researched, in its order; `works` the levels still to order in one place (the price of each, and the turns one takes), or `left`, the turns until those going up there stand; the turns until a line is free, until the men are there and until the rifles are; and `stuck`, something that no turn and no press of his staff's brings. */
+export interface BoardRoad {
+  tech: string[];
+  works: { what: 'factory' | 'yard'; region: number; costs: number[]; turns: number; left: number } | null;
+  line: number; men: number; arms: number; stuck: boolean;
+  /** The turns until the men are there if more of the country's people are called up for it, which only the player may do; `men` counts the classes that come of age alone. */
+  called: number;
+  /** Every place that could take it, free or not: which it is ("12:works:0"), and the turns until it is free. Units that want the same place wait for each other there (wish.ts). Empty where the place itself is still to be built, and with that rule off. */
+  lines: { id: string; free: number }[];
 }
 
 /** One place in a city where something is built: empty where `id` is ''. */
@@ -96,21 +117,26 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
 const inTurns = (n: number): string => (n <= 1 ? 'next turn' : `in ${n} turns`);
 /**
  * The men a unit is short of: the press that calls up more of the player's people where his country may (wider.ts), and
- * the turns until there are enough, by such calls or by the classes that come of age, whichever is sooner.
+ * the turns until there are enough, by such calls or by the classes that come of age, whichever is sooner; `age` by those
+ * classes alone.
  */
-function menNeed(g: Game, nat: string, heads: number, men: number): { need: BoardNeed; turns: number } {
+function menNeed(g: Game, nat: string, heads: number, men: number): { need: BoardNeed; turns: number; age: number } {
   const short = heads - men * MEN_PER_DIV, ok = short <= 1e-6;
   const need: BoardNeed = { k: 'men', ok, text: `${people(heads)} men`, tail: `you have ${people(men * MEN_PER_DIV)}`, n: 0, fix: null };
-  if (ok) return { need, turns: 0 };
+  if (ok) return { need, turns: 0, age: 0 };
   const month = classNow(g, nat) * MEN_PER_DIV;
-  let turns = month > 0 ? Math.ceil(short / month - 1e-9) : FAR;
+  const age = Math.min(FAR, month > 0 ? Math.ceil(short / month - 1e-9) : FAR);
+  let turns = age;
   const v = nat === g.human ? widerView(g) : null;
   if (v && v.men > 0 && (!v.why || v.wants)) {
     const first = v.wants === 'months' ? Math.max(1, (g.flags[`widet:${nat}`] ?? g.turn) + WIDER.gap - g.turn) : v.wants ? 1 : 0;
     turns = Math.min(turns, first + (Math.ceil(short / v.men - 1e-9) - 1) * WIDER.gap);
-    need.fix = { do: 'callup', label: `Call up ${people(v.men)} more men`, capital: v.cost, turns: 0, why: v.why };
+    need.fix = {
+      do: 'callup', label: `Call up ${people(v.men)} more men`, capital: v.cost, turns: 0, why: v.why,
+      ...(v.wants === 'months' ? { under: `The next call can go out in ${turnToDate(g.turn + first).label}.` } : {}),
+    };
   }
-  return { need, turns: Math.min(turns, FAR) };
+  return { need, turns: Math.min(turns, FAR), age };
 }
 
 const people = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1000 ? (Math.round(n / 100) * 100).toLocaleString('en-US') : String(Math.max(0, Math.round(n))));
@@ -160,7 +186,7 @@ function techNeed(g: Game, nat: string, id: string): { need: BoardNeed; turns: n
     need: {
       k: 'tech', ok: false, text: `${t.name} research`, n: 0,
       tail: `${more ? `${first.name} first, ` : ''}${plural(road.turns, 'turn')}${busy ? `, once a team is free ${inTurns(busy)}` : ''}`,
-      fix: { do: 'research', id: first.id, label: `Research ${first.name}`, turns: monthsFor(first, g.turn, g), why },
+      fix: { do: 'research', id: first.id, label: `Research ${first.name}`, turns: monthsFor(first, g.turn, g), why, ...(busy ? { under: '' } : {}) }, // (the line says when a team is free)
     },
     turns: road.turns + busy,
   };
@@ -199,6 +225,8 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   // The best place to put up the works a unit lacks: where most of it stands already, the capital before others. For
   // tanks never a city on ground too steep for them while another will do (the playtest of 24 December: Nepal was offered
   // a second factory in Kathmandu, which could build it no tanks either), and never a city under siege.
+  // (A country led from its colonies builds there: exile.ts. And a shipyard goes up in a colony's harbour where there is no
+  // place for one at home, for the rules allow it: the playtest of 25 December, Holland on Java, "your country has no coast".)
   const memo = new Map<string, Work | null>();
   const best = (what: 'factory' | 'yard', kind = ''): Work | null => {
     const id = `${what}:${kind}`;
@@ -206,10 +234,11 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const steepToo = !!kind && hillWorks(g, nat, kind);
     let at: Region | null = null, rank = -Infinity;
     for (const r of g.regions) {
-      if (!isHome(g, nat, r) || r.overseas) continue;
+      const far = overThere(g, nat, r);
+      if (!isHome(g, nat, r) || (far && what === 'factory')) continue;
       if (what === 'yard' ? !r.port && !harbourSite(g, nat, r) : !isCity(r) || besieged(g, r) || (!!kind && !steepToo && barredKind(g, kind as Kind, r))) continue;
       const have = what === 'yard' ? yardLevel(g, r) + yardsComing(r.id).length : r.fac + factoriesComing(r.id).length;
-      const k = have * 100 + (r.id === n.capital ? 50 : 0) + r.vp;
+      const k = have * 100 + (r.id === n.capital ? 50 : 0) + r.vp - (far ? 1e6 : 0);
       if (k > rank) { rank = k; at = r; }
     }
     const o = at ? offers(g, nat, at.id).find((x) => x.key === `work:${what}`) : undefined;
@@ -218,15 +247,23 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     return out;
   };
   /** Why there is no place at all for such works. */
+  const homeland = (): Region[] => g.regions.filter((r) => isHome(g, nat, r) && !overThere(g, nat, r));
+  const inland = !homeland().some((r) => r.seas.length);
   const nowhere = (what: 'factory' | 'yard'): string => {
-    const home = g.regions.filter((r) => isHome(g, nat, r) && !r.overseas);
-    return what === 'yard' ? (home.some((r) => r.seas.length) ? 'you have no harbour to build one in' : 'your country has no coast: take a harbour from another first') : home.some((r) => isCity(r) && besieged(g, r)) ? 'your cities are under siege' : 'you have no city to build one in';
+    const home = homeland();
+    return what === 'yard' ? (!inland ? 'you have no harbour to build one in' : 'your country has no coast: take a harbour from another first') : home.some((r) => isCity(r) && besieged(g, r)) ? 'your cities are under siege' : 'you have no city to build one in';
   };
 
   const men = menRules(g) ? Math.max(0, menLeft(g, nat)) : Infinity;
   const drafted = new Set<string>(); // (the units that wait longest on their men)
 
   const units: BoardUnit[] = [];
+  // (wish.ts) The turns the places at work are free in, by city and sort.
+  const taken = new Map<string, number[]>();
+  if (g.flags['wish:on'] === 1) for (const b of n.queue) {
+    const s = b.line === undefined || b.waits !== undefined ? null : slotOf(g, b);
+    if (s) taken.set(`${b.line}:${s}`, [...(taken.get(`${b.line}:${s}`) ?? []), b.eta]);
+  }
   for (const o of list) {
     const id = unitOf(g, nat, o.key, o.kind);
     const words = BOARD.units[id];
@@ -241,6 +278,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     let wait = 0; // the turns until the last missing thing is there, each begun today
     let free = Infinity; // how many lines could take one now
     let bill = 0; // what has to be put up first costs, every step of it
+    const road: BoardRoad = { tech: [], works: null, line: 0, men: 0, called: 0, arms: 0, stuck: false, lines: [] };
     const cost = small ? small.cost : o.cost, turns = small ? small.months : o.months;
 
     if (abroad) needs.push({ k: 'friend', ok: !!o.from, text: 'a friendly great power', tail: o.from ? `${g.nations[o.from].name} sells them` : 'none will sell now', n: 0, fix: null });
@@ -252,7 +290,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       const line = group === 'air' ? o.line ?? -1 : o.at;
       free = places.reduce((sum, r) => sum + freeLines(g, nat, r, slot, busy), 0);
       const seat = g.regions[line] && will(g.regions[line]) ? g.regions[line] : places.find((r) => r.id === n.capital) ?? places.slice().sort((a, b) => b.fac - a.fac)[0];
-      if (slot === 'foot') needs.push({ k: 'town', ok: places.length > 0, text: 'any town of yours', tail: seat ? `${name(seat.id)} trains them` : 'you hold none at home', n: 0, fix: null });
+      if (slot === 'foot') needs.push({ k: 'town', ok: places.length > 0, text: inExile(g, nat) ? 'a port of yours' : 'any town at home', tail: seat ? `${name(seat.id)} trains them` : 'you hold none', n: 0, fix: null });
       else {
         const what = slot === 'slip' ? 'yard' : 'factory';
         const text = slot === 'slip' ? (need > 1 ? `a level ${need} shipyard` : 'a shipyard') : `${plural(need, 'factory', 'factories')} in one city`.replace('1 factory in one city', '1 factory');
@@ -271,6 +309,8 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
           // three. All of them can go up at once, so the last is ordered when the money for all is there.)
           const steps = spot && spot.open ? Math.max(0, need - spot.have) : 0;
           bill = spot ? stepsCost(g, nat, what, g.regions[spot.region], steps) : 0;
+          if (spot && (on || steps)) road.works = { what, region: spot.region, costs: on ? [] : Array.from({ length: steps }, (_, i) => stepsCost(g, nat, what, g.regions[spot.region], i + 1) - stepsCost(g, nat, what, g.regions[spot.region], i)), turns: spot.turns, left };
+          else road.stuck = true;
           const label = slot === 'slip' ? (spot && harbourSite(g, nat, g.regions[spot.region]) && !spot.have ? `Build a harbour at ${name(spot.region)}` : spot && spot.have ? `Enlarge the shipyard at ${name(spot.region)}` : `Build a shipyard at ${name(spot?.region ?? -1)}`) : `Build a factory in ${name(spot?.region ?? -1)}`;
           const none = slot === 'slip' && spot && harbourSite(g, nat, g.regions[spot.region]) && !homePort(g, nat) ? 'you have no harbour yet' : 'you have none yet';
           const toGo = steps > 1 ? `, ${steps} ${slot === 'slip' ? 'levels' : 'factories'} to build` : '';
@@ -283,10 +323,15 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
           wait = Math.max(wait, on ? left : steps ? Math.min(FAR, Math.max(left, saving(bill) + spot!.turns)) : FAR);
         }
       }
+      if (g.flags['wish:on'] === 1) for (const r of places) {
+        const on = taken.get(`${r.id}:${slot}`) ?? [], all = Math.max(on.length, linesAt(g, nat, r)[slot]);
+        for (let k = 0; k < all; k++) road.lines.push({ id: `${r.id}:${slot}:${k}`, free: k < on.length ? Math.max(1, on[k] - g.turn) : 0 });
+      }
       if (places.length && free <= 0) {
         const left = nextFree(g, nat, slot, will);
         needs.push({ k: 'line', ok: false, text: slot === 'works' ? 'a free factory' : slot === 'slip' ? 'a free slip' : 'a free town', tail: `all are busy, the next is free ${inTurns(left)}`, n: 0, fix: null });
         wait = Math.max(wait, left);
+        road.line = left;
       }
     }
     // What has to be known first.
@@ -299,6 +344,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       const t = techNeed(g, nat, of);
       needs.push(t.need);
       wait = Math.max(wait, t.turns);
+      if (!t.need.ok) road.tech = roadTo(g, nat, of).steps;
     }
     if (o.at < 0 && group === 'air' && !needs.some((x) => !x.ok)) needs.push({ k: 'field', ok: false, text: 'an airfield', tail: 'build one in a province first', n: 0, fix: null });
     const heads = small ? small.divs * MEN_PER_DIV : o.men ?? 0;
@@ -307,10 +353,11 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       if (m.turns > wait) drafted.add(o.key);
       needs.push(m.need);
       wait = Math.max(wait, m.turns);
+      road.men = m.age; road.called = m.turns;
     }
     // (China's new corps are armed from its store of rifles, rifles.ts: a need like any other, with the month it is met.)
     const arms = group === 'air' || group === 'ship' || abroad ? null : rifleNeed(g, nat, heads / MEN_PER_DIV);
-    if (arms) { needs.push(arms.need); wait = Math.max(wait, arms.turns); }
+    if (arms) { needs.push(arms.need); wait = Math.max(wait, arms.turns); road.arms = arms.turns; }
     // (Release 2, billets.ts) Room at home for one more corps.
     const rooms = group === 'air' || group === 'ship' ? Infinity : roomsFor(g, nat, kind as Kind, heads / MEN_PER_DIV, o.at, !!elite || group === 'cadre' || group === 'para');
     if (rooms <= 0 && o.at >= 0) needs.push({ k: 'limit', ok: false, text: 'room for one more corps', tail: 'every province holds five', n: 0, fix: null });
@@ -318,7 +365,10 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     if (cost > 0 || !arms) needs.push({ k: 'money', ok: paid, text: '', tail: '', n: 0, fix: null }); // (the bridge writes the money's words, in its own scale)
     const why = small ? (small.ok ? null : small.why) : o.why;
     // A limit on how many there may be, or a hull that waits on a great power's plans.
-    const bar = group === 'ship' ? whyNoPlans(g, nat, item) : needs.some((x) => x.k === 'tech' && !x.ok) ? null : group === 'para' ? whyNoPara(g, nat) : elite ? whyNoElite(g, nat, elite.id) : null;
+    // (A hull's plans in few words, the list's own way: the sentence of the arsenal took seven of the panel's narrow lines.)
+    const plans = group === 'ship' && whyNoPlans(g, nat, item) !== null;
+    if (plans) needs.push({ k: 'limit', ok: false, text: `plans for ${PLAN_WORDS[item as keyof typeof PLAN_WORDS].many}`, tail: 'only great powers draw them: take ground from one in a war, or send an agent to steal them', n: 0, fix: null });
+    const bar = group === 'ship' ? null : needs.some((x) => x.k === 'tech' && !x.ok) ? null : group === 'para' ? whyNoPara(g, nat) : elite ? whyNoElite(g, nat, elite.id) : null;
     if (bar) needs.push({ k: 'limit', ok: false, text: bar.replace(/\.$/, ''), tail: '', n: 0, fix: null });
     // Whatever else holds it (a date at the strictest stops, a limit on how many, plans, rifles): in the rules' own sentence.
     if (why && !needs.some((x) => !x.ok)) needs.push({ k: 'other', ok: false, text: why.replace(/\.$/, ''), tail: '', n: 0, fix: null });
@@ -329,16 +379,21 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     // (Whatever has to be put up first is paid for too, before the unit is.)
     // (What nothing on this screen can bring, plans that no yard of the country holds or a limit reached, has no date.)
     const saved = needs.some((x) => !x.ok && (x.k === 'limit' || x.k === 'other' || x.k === 'friend' || x.k === 'field')) ? FAR : Math.min(FAR, saving(cost + bill));
+    if (saved >= FAR && needs.some((x) => !x.ok && (x.k === 'limit' || x.k === 'other' || x.k === 'friend' || x.k === 'field'))) road.stuck = true;
     const each = heads / MEN_PER_DIV;
     const most = why ? 0 : group === 'cadre' || abroad ? 1 : Math.max(1, Math.min(9, free, rooms, arms ? arms.most : 9, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each > 0 && Number.isFinite(men) ? Math.floor(men / each + 1e-9) : 9));
     units.push({
       key: small ? `${o.key}@${small.divs}` : o.key, id,
       group: group === 'air' ? 'air' : group === 'ship' ? 'sea' : id === 'arm' || id === 'heavy' || slot === 'works' ? 'guns' : 'foot',
-      name: elite && id !== 'heavy' ? elite.label.replace(/ corps$/i, '') : group === 'cadre' || group === 'abroad' ? o.label : words.name,
+      // (Said as short as a card is narrow, "Soviet tanks" for "Tanks from the Soviet Union": the Mac of 25 December 2026
+      // drew the long one so small that nobody could read it. The list of needs names the country that sells them.)
+      name: elite && id !== 'heavy' ? BOARD.short[elite.id] ?? elite.label.replace(/ corps$/i, '') : group === 'abroad' ? `${o.from ? g.nations[o.from].adj : 'Foreign'} tanks` : group === 'cadre' ? o.label.replace(/, a cadre$/, '') : words.name,
       best: words.best, beware: words.beware, own: group === 'elite' && (id !== 'heavy' || o.key === 'elite'),
-      size: small ? plural(small.divs, 'division') : o.size, cost, turns, rifles: arms ? arms.takes : 0, state, why,
+      size: small ? plural(small.divs, 'division') : o.size, cost, turns, men: each, rifles: arms ? arms.takes : 0, state, why,
+      // (Why no number of turns brings it, on the card's picture: of a landlocked country's ships "NOT YET" was no answer.)
+      tag: state !== 'locked' || Math.max(wait, saved) + turns < FAR ? '' : inland && missing.includes('yard') ? 'no coast' : plans ? 'no plans' : '',
       city, faster: slot === 'works' && !abroad && city >= 0 && g.regions[city].fac >= QUICK.big.factories && cityTurns(g.regions[city], turns + QUICK.big.faster) < turns + QUICK.big.faster,
-      note: small ? small.note : o.note, away: Math.max(wait, saved) + turns, wait, most, needs,
+      note: small ? small.note : o.note, away: Math.max(wait, saved) + turns, wait, most, needs, road,
       plans: BOARD.plans.filter((p) => p.picks.includes(id)).map((p) => p.id),
     });
   }

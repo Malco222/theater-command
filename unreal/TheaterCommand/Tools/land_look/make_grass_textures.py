@@ -151,15 +151,27 @@ def arc(foot, lean, high, droop, n=7):
 
 
 def blade_half(w, n=7):
-    return [w * v for v in np.interp(np.linspace(0, 1, n + 1), [0, 0.35, 0.75, 1.0], [0.8, 1.0, 0.6, 0.0])]
+    return [w * v for v in np.interp(np.linspace(0, 1, n + 1), [0, 0.12, 0.35, 0.75, 1.0], [0.4, 0.8, 1.0, 0.6, 0.0])]
 
 
-def grass(s, r, count, low, tall, width, depth_from=0.45, dry=0.12, lean=0.35, warm=(1.35, 1.05, 0.95), roots=0.34):
+def rooted(s, r, q, deep):
+    """Where a blade of the row q (0 the furthest, 1 the nearest) has its root: along the card, and up the picture. A
+    clump is a round patch of ground deep metres high in the picture, looked at a little from above: the furthest rows
+    stand up the card, the nearest at its foot, both short; the longest lies between them. So its lower edge is a ragged
+    bow. With every root on one line the card's own foot showed, as a ruler's edge laid across the field (two of them
+    a corner of a paving slab)."""
+    row = min(1.0, max(0.0, q + r.normal(0.0, 0.09)))
+    wide = (1.0 - abs(2.0 * row - 1.0) ** 2.4) ** (1.0 / 2.4)
+    # (thinner toward the card's ends: a clump fades out, a length of fence stops)
+    along = 2.0 * r.random() - 1.0 if r.random() < 0.45 else r.random() + r.random() - 1.0
+    return 0.47 * s.across * along * max(0.12, wide), deep * (1.0 - row) ** 0.8
+
+
+def grass(s, r, count, low, tall, width, depth_from=0.45, dry=0.12, lean=0.35, warm=(1.35, 1.05, 0.95), roots=0.34, deep=0.12):
     """count blades, the furthest first and darkest; each dark in the press at its foot and light at its tip."""
     order = np.linspace(0.0, 1.0, count)
     for q in order:
-        # (thinner toward the card's ends: a clump fades out, a length of fence stops)
-        x = (r.random() - 0.5 if r.random() < 0.3 else 0.5 * (r.random() + r.random()) - 0.5) * s.across * 0.94
+        x, foot = rooted(s, r, q, deep)
         top = envelope(x, s.across, r, **ROUNDED) * s.high
         high = min(top, (low + (tall - low) * r.random() ** 1.2) * (0.2 + 0.8 * envelope(x, s.across, r, **ROUNDED)))
         way = r.normal(0.0, lean) * high
@@ -169,14 +181,12 @@ def grass(s, r, count, low, tall, width, depth_from=0.45, dry=0.12, lean=0.35, w
         if r.random() < dry:
             hue = np.array(warm) * r.uniform(0.95, 1.15)
         w = width * r.uniform(0.7, 1.25)
-        # (rooted a little up the picture, the further ones the more: a card stands in the ground along a line, and a clump
-        # does not)
-        foot = min(0.08, 0.16 * tall) * r.random() * (1.0 - 0.6 * q)
+        high = min(high, s.high - foot - 0.004)
 
         def shade(t, value=value, hue=hue, high=high):
             up = t * high / s.high  # (dark by its height over the roots, not along itself)
             return hue * value * (roots + (1.0 - roots) * min(1.0, up * 2.2) ** 0.8) * (0.9 + 0.22 * t) * 0.62
-        s.ribbon([(a, min(b + foot, s.high)) for a, b in arc(x, way, high, r.uniform(0.0, 0.32))], blade_half(w), shade, fold=r.uniform(0.04, 0.2))
+        s.ribbon([(a, b + foot) for a, b in arc(x, way, high, r.uniform(0.0, 0.32))], blade_half(w), shade, fold=r.uniform(0.04, 0.2))
 
 
 def head(s, r, neck, way, kind, col, size=1.0):
@@ -222,14 +232,15 @@ def head(s, r, neck, way, kind, col, size=1.0):
                 s.blob(d, 0.0019 * size, 0.0036 * size, 0.3, np.asarray(col) * r.uniform(0.85, 1.2))
 
 
-def culms(s, r, count, low, tall, kinds, cols, size=1.0):
+def culms(s, r, count, low, tall, kinds, cols, size=1.0, deep=0.12):
     """count flowering stems among the blades, each nodding its head."""
     for q in range(count):
         x = (r.random() - 0.5) * s.across * 0.84
         high = min(s.high * 0.88, (low + (tall - low) * r.random())) * (0.35 + 0.65 * envelope(x, s.across, r, **ROUNDED))
         lean = r.normal(0.0, 0.10) * high
         nod = r.uniform(0.15, 0.75) * (1 if lean >= 0 else -1)
-        spine = [(x + lean * (k / 6) ** 1.6, high * k / 6) for k in range(7)]
+        up = deep * r.uniform(0.15, 0.85)
+        spine = [(x + lean * (k / 6) ** 1.6, min(up, 0.3 * high) + (high - min(up, 0.3 * high)) * k / 6) for k in range(7)]
         value = r.uniform(0.8, 1.15)
         s.ribbon(spine, [0.0013] * 7, lambda t, v=value: np.array([1.05, 1.0, 0.85]) * v * (0.32 + 0.4 * t) * 0.8, 0.05)
         k = kinds[int(r.integers(len(kinds)))]
@@ -316,7 +327,8 @@ def steppe(name, r):
         x = (r.random() - 0.62) * s.across * 0.7
         high = r.uniform(0.42, 0.66)
         lean = r.uniform(0.02, 0.10)
-        spine = [(x + lean * (k / 5) ** 2, high * k / 5) for k in range(6)]
+        up = r.uniform(0.02, 0.10)
+        spine = [(x + lean * (k / 5) ** 2, up + (high - up) * k / 5) for k in range(6)]
         v = r.uniform(0.8, 1.15)
         s.ribbon(spine, [0.0011] * 6, lambda t, v=v: np.array([1.15, 1.0, 0.85]) * v * (0.3 + 0.3 * t), 0.0)
         for j in range(4):
@@ -345,7 +357,8 @@ def weeds(name, r):
         lean = r.normal(0.0, 0.06)
         kind = q % 3
         v = r.uniform(0.75, 1.15)
-        spine = [(x + lean * (k / 6) ** 1.5, high * k / 6) for k in range(7)]
+        up = r.uniform(0.02, 0.10)
+        spine = [(x + lean * (k / 6) ** 1.5, up + (high - up) * k / 6) for k in range(7)]
         s.ribbon(spine, [0.0026, 0.0025, 0.0023, 0.0021, 0.0018, 0.0015, 0.0012], lambda t, v=v: np.array([1.0, 0.86, 0.8]) * v * (0.28 + 0.24 * t), 0.15)
         if kind < 2:
             for k in range(15):
@@ -379,7 +392,8 @@ def short(name, r):
     culms(s, r, 7, 0.27, 0.35, (1, 1, 2), ((0.80, 0.68, 0.62), (0.66, 0.62, 0.62)), size=0.6)
     # (clover and plantain at its foot)
     for k in range(46):
-        x, y = (r.random() - 0.5) * s.across * 0.9, r.uniform(0.012, 0.085)
+        x, y = rooted(s, r, k / 45.0, 0.12)
+        y += r.uniform(0.008, 0.05)
         v = r.uniform(0.34, 0.6)
         for j in range(3):
             a = r.uniform(0, 6.28) + j * 2.1
@@ -390,14 +404,15 @@ def short(name, r):
 
 def sward(name, r):
     s = Sheet(name)
-    grass(s, r, 330, 0.045, 0.135, 0.0019, dry=0.14, roots=0.42)
+    grass(s, r, 330, 0.045, 0.135, 0.0019, dry=0.14, roots=0.42, deep=0.05)
     for k in range(40):
-        x, y = (r.random() - 0.5) * s.across * 0.95, r.uniform(0.006, 0.035)
+        x, y = rooted(s, r, k / 39.0, 0.05)
+        y += r.uniform(0.004, 0.02)
         v = r.uniform(0.4, 0.66)
         for j in range(3):
             a = r.uniform(0, 6.28) + j * 2.1
             s.blob((x + 0.005 * math.cos(a), y + 0.0032 * math.sin(a)), 0.0052, 0.0034, a, np.array([0.8, 1.0, 0.8]) * v)
-    grass(s, r, 150, 0.03, 0.085, 0.0019, depth_from=0.85, dry=0.12, roots=0.5)
+    grass(s, r, 150, 0.03, 0.085, 0.0019, depth_from=0.85, dry=0.12, roots=0.5, deep=0.05)
     return s.done()
 
 
@@ -410,11 +425,11 @@ def flowers(name, r):
 
     def leafy(count, low, tall, from_):
         for q in np.linspace(from_, 1.0, count):
-            x = (r.random() - 0.5) * s.across * 0.9
+            x, foot = rooted(s, r, (q - from_) / (1.0 - from_), 0.10)
             high = (low + (tall - low) * r.random() ** 1.3) * (0.25 + 0.75 * envelope(x, s.across, r, **ROUNDED))
             way = np.clip(r.normal(0, 0.4) * high, -s.across / 2 - x + 0.01, s.across / 2 - x - 0.01)
             c = (straw if r.random() < 0.12 else green) * q * r.uniform(0.8, 1.25)
-            s.ribbon(arc(x, way, high, r.uniform(0, 0.3)), blade_half(r.uniform(0.002, 0.0038)), lambda t, c=c, high=high: c * (0.5 + 0.65 * min(1.0, 2.2 * t * high / s.high)), 0.14)
+            s.ribbon([(a, b + foot) for a, b in arc(x, way, high, r.uniform(0, 0.3))], blade_half(r.uniform(0.002, 0.0038)), lambda t, c=c, high=high: c * (0.5 + 0.65 * min(1.0, 2.2 * t * high / s.high)), 0.14)
     leafy(110, 0.08, 0.30, 0.45)
     spots = []
     for q in range(26):
@@ -426,7 +441,8 @@ def flowers(name, r):
                 break
         spots.append((x, top))
         foot = x + r.normal(0, 0.03)
-        spine = [(foot + (x - foot) * (k / 5) ** 1.4, top * k / 5) for k in range(6)]
+        up = r.uniform(0.02, 0.08)
+        spine = [(foot + (x - foot) * (k / 5) ** 1.4, up + (top - up) * k / 5) for k in range(6)]
         s.ribbon(spine, [0.0014] * 6, lambda t: green * (0.45 + 0.75 * t), 0.1)
         v = r.uniform(0.88, 1.1)
         if kind == "daisy":

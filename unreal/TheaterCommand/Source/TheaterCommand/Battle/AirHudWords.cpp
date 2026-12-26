@@ -1,5 +1,6 @@
 #include "Battle/AirHudWords.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 
@@ -11,6 +12,124 @@ namespace AirHudWords
 		{
 			std::string Out = Text;
 			for (char& C : Out) C = static_cast<char>(static_cast<unsigned char>(C) < 128 ? std::toupper(static_cast<unsigned char>(C)) : static_cast<unsigned char>(C));
+			return Out;
+		}
+
+		std::vector<std::string> WordsOf(const std::string& Text)
+		{
+			std::vector<std::string> Out;
+			std::string Now;
+			for (const char C : Text + " ")
+			{
+				if (C != ' ') Now += C;
+				else if (!Now.empty()) { Out.push_back(Now); Now.clear(); }
+			}
+			return Out;
+		}
+
+		/** Each whole word that is From (its case aside, a comma after it kept) turned to To; dropped where To is empty. */
+		std::string Turned(const std::string& Text, const std::string& From, const std::string& To)
+		{
+			std::string Out;
+			for (const std::string& Word : WordsOf(Text))
+			{
+				const bool bComma = Word.back() == ',';
+				const bool bIt = Capitals(bComma ? Word.substr(0, Word.size() - 1) : Word) == From;
+				const std::string Now = bIt ? (To.empty() ? To : To + (bComma ? "," : "")) : Word;
+				if (!Now.empty()) Out += (Out.empty() ? "" : " ") + Now;
+			}
+			return Out;
+		}
+
+		bool HasDigit(const std::string& Text)
+		{
+			return std::any_of(Text.begin(), Text.end(), [](char C) { return C >= '0' && C <= '9'; });
+		}
+
+		/** A word that tells which one it is and stays whole: a number ("3", "354th", "1.", "I/12"), a Roman one, a letter ("A"). */
+		bool Numbers(const std::string& Word)
+		{
+			if (HasDigit(Word) || Word.find('/') != std::string::npos) return true;
+			const std::string Bare = Word.back() == '.' ? Word.substr(0, Word.size() - 1) : Word;
+			return !Bare.empty() && (Bare.find_first_not_of("IVX") == std::string::npos || (Bare.size() == 1 && Bare[0] >= 'A' && Bare[0] <= 'Z'));
+		}
+
+		/** The first letters of a word, so many, an accented one whole. */
+		std::string FirstOf(const std::string& Word, int Letters)
+		{
+			size_t At = 0;
+			for (; Letters > 0 && At < Word.size(); --Letters)
+			{
+				++At;
+				while (At < Word.size() && (static_cast<unsigned char>(Word[At]) & 0xC0) == 0x80) ++At;
+			}
+			return Word.substr(0, At);
+		}
+
+		/** A formation down to its number and its letters: "GC 3", "354th FG A", "1. JD", "11 Gp.". */
+		std::string CodeOf(const std::string& Name)
+		{
+			// (words that tell nothing here, and the one-word names whose letters their own air force wrote)
+			static const char* const Idle[] = { "NO.", "N.\xC2\xBA", "DE", "DI", "OF", "THE", "AVIATION" };
+			static const char* const Known[][2] = { { "GROUP", "Gp." }, { "WING", "Wg." }, { "SQUADRON", "Sqn." }, { "JAGDGESCHWADER", "JG" }, { "KAMPFGESCHWADER", "KG" }, { "JAGDDIVISION", "JD" },
+				{ "FLIEGERDIVISION", "FD" }, { "JAGDGRUPPE", "JGr." }, { "KAMPFGRUPPE", "KGr." }, { "JAGDVERBAND", "JV" }, { "KAMPFVERBAND", "KV" }, { "LENTOLAIVUE", "LLv" }, { "LENTORYKMENTTI", "LeR" } };
+			std::string Out;
+			std::vector<std::string> Run;
+			auto Add = [&Out](const std::string& Word) { Out += (Out.empty() ? "" : " ") + Word; };
+			auto Close = [&]()
+			{
+				if (Run.size() == 1)
+				{
+					std::string Short = FirstOf(Run[0], 4);
+					if (Short.size() < Run[0].size()) Short += ".";
+					for (const auto& One : Known)
+					{
+						if (Capitals(Run[0]) == One[0]) Short = One[1];
+					}
+					Add(Short);
+				}
+				else if (!Run.empty())
+				{
+					std::string Letters;
+					for (const std::string& Word : Run) Letters += FirstOf(Word, 1);
+					Add(Letters);
+				}
+				Run.clear();
+			};
+			for (const std::string& Word : WordsOf(Name))
+			{
+				// (the air force's own tag, "RAAF", and a country in brackets: his own squadrons all have it)
+				const bool bForce = Word.size() >= 3 && Word.compare(Word.size() - 2, 2, "AF") == 0;
+				if (Numbers(Word))
+				{
+					Close();
+					Add(Word);
+				}
+				else if (!bForce && Word.front() != '(' && std::none_of(std::begin(Idle), std::end(Idle), [&](const char* Each) { return Capitals(Word) == Each; }))
+				{
+					Run.push_back(Word);
+				}
+			}
+			Close();
+			return Out;
+		}
+
+		/** "4" as "4th". */
+		std::string Placed(int K)
+		{
+			const int Tens = K % 100, Ones = K % 10;
+			return std::to_string(K) + (Tens >= 11 && Tens <= 13 ? "th" : Ones == 1 ? "st" : Ones == 2 ? "nd" : Ones == 3 ? "rd" : "th");
+		}
+
+		/** "354th FG A" as "354 FG A". */
+		std::string Unplaced(const std::string& Code)
+		{
+			std::string Out;
+			for (const std::string& Word : WordsOf(Code))
+			{
+				const int K = std::atoi(Word.c_str());
+				Out += (Out.empty() ? "" : " ") + (K > 0 && Word == Placed(K) ? std::to_string(K) : Word);
+			}
 			return Out;
 		}
 
@@ -54,7 +173,9 @@ namespace AirHudWords
 			{ "air:spent:plain", "are out of ammunition and heading home" },
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
-			{ "routing", "break off and head for home" } };
+			{ "routing", "break off and head for home" },
+			{ "air:back", "go back to the bombers" },
+			{ "air:next", "turn on the next of the raiders" } };
 	}
 
 	std::string Aim::Line() const
@@ -88,7 +209,8 @@ namespace AirHudWords
 		return Out;
 	}
 
-	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling)
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
+		int ShipsAblaze)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -101,6 +223,14 @@ namespace AirHudWords
 		else if (Mine + Their == 0 && Head.Worth <= 0.0)
 		{
 			Out.Word = "NO LOSSES YET";
+		}
+		else if (!bSky && (bToFall || bFalling) && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
+		{
+			// (the bombs still aboard or in the air, none counted yet: the rules' scale has only the aircraft lost on it, and a
+			// raid loses aircraft on its way in whatever its bombs go on to do. Over Oahu that read BEHIND SO FAR for 196
+			// battle seconds, thirteen minutes at x1, beside "Your chance now: about 100%", and AHEAD SO FAR to a defender
+			// about to lose his ships. No verdict where there is none yet: the losses, and that the bombs are still to come.)
+			Out.Word = "SO FAR";
 		}
 		else
 		{
@@ -117,7 +247,9 @@ namespace AirHudWords
 		if (bSky) return Out;
 		if (ShipsHit > 0)
 		{
-			Add("Ships hit: " + std::to_string(ShipsHit) + (ShipsSunk > 0 ? ", sunk: " + std::to_string(ShipsSunk) : std::string()));
+			// (a ship lost to fire is ablaze and afloat in the picture to the battle's end: she is not told as sunk)
+			const int Ablaze = std::clamp(ShipsAblaze, 0, std::max(ShipsSunk, 0)), Down = ShipsSunk - Ablaze;
+			Add("Ships hit: " + std::to_string(ShipsHit) + (Down > 0 ? ", sunk: " + std::to_string(Down) : std::string()) + (Ablaze > 0 ? ", ablaze: " + std::to_string(Ablaze) : std::string()));
 		}
 		else if (Head.bCut) Add("The rail line is cut");
 		else if (Head.bRuined) Add("A factory is wrecked");
@@ -198,6 +330,66 @@ namespace AirHudWords
 		return std::clamp((Comes + Stays + Fades - Rested) / Fades, 0.0, 1.0);
 	}
 
+	std::vector<ShortName> ShorterNames(const std::string& Name)
+	{
+		std::vector<ShortName> Out;
+		auto Offer = [&Out](const std::string& Text, bool bCode)
+		{
+			if (!Text.empty() && (Out.empty() || Out.back().Text != Text)) Out.push_back({ Text, bCode });
+		};
+		static const char* const Shorter[][2] = { { "AND", "&" }, { "SQUADRON", "Sqn." }, { "FIGHTER", "Ftr." }, { "FIGHTERS", "Ftrs." }, { "BOMBERS", "Bmrs." }, { "GROUP", "Gp." }, { "AVIATION", "" },
+			{ "BOMBER", "Bmr." }, { "DIVISION", "Div." }, { "REGIMENT", "Regt." } };
+		std::string Now = Name;
+		for (const auto& Pair : Shorter)
+		{
+			Now = Turned(Now, Pair[0], Pair[1]);
+			if (Now != Name) Offer(Now, false);
+		}
+		if (!HasDigit(Name))
+		{
+			return Out;
+		}
+		// Part of a bigger formation (src/battle/air/squadrons.ts partName): "X (4 of 10)", "II. Gruppe, X", "X, 2nd Wing".
+		const size_t Of = Name.rfind(" ("), Comma = Name.find(", ");
+		if (Of != std::string::npos && std::atoi(Name.c_str() + Of + 2) > 0)
+		{
+			const int K = std::atoi(Name.c_str() + Of + 2);
+			const std::string Whole = CodeOf(Name.substr(0, Of));
+			Offer(Whole + Name.substr(Of), true);
+			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(K) + "/" + Whole : Placed(K) + " " + Whole, true);
+			Offer(Placed(K), true);
+		}
+		else if (Comma != std::string::npos && Numbers(WordsOf(Name).front()) && !HasDigit(Name.substr(0, Comma)))
+		{
+			const std::string First = WordsOf(Name).front(), Whole = CodeOf(Name.substr(Comma + 2));
+			Offer(Name.substr(0, Comma + 2) + Whole, true);
+			Offer(First + "/" + Whole, true);
+			std::string Close = First.substr(0, First.find('.')) + "/" + Whole;
+			Close.erase(std::remove(Close.begin(), Close.end(), ' '), Close.end());
+			Offer(Close, true);
+		}
+		else if (Comma != std::string::npos && std::atoi(Name.c_str() + Comma + 2) > 0)
+		{
+			const std::string Part = Name.substr(Comma + 2), Whole = CodeOf(Name.substr(0, Comma));
+			Offer(Whole + ", " + Part, true);
+			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(std::atoi(Part.c_str())) + "/" + Whole : WordsOf(Part).front() + " " + Whole, true);
+			Offer(WordsOf(Part).front(), true);
+		}
+		else
+		{
+			const std::string Whole = CodeOf(Name);
+			Offer(Whole, true);
+			Offer(Unplaced(Whole), true);
+			std::string Bare;
+			for (const std::string& Word : WordsOf(Whole))
+			{
+				if (Numbers(Word)) Bare += (Bare.empty() ? "" : " ") + Word;
+			}
+			Offer(Bare, true);
+		}
+		return Out;
+	}
+
 	std::string HintOf(const std::string& Action)
 	{
 		struct Hint
@@ -214,13 +406,19 @@ namespace AirHudWords
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
 			{ "close", "Your fighters stay beside the bombers and fight only what comes at them." },
 			{ "ahead", "Your fighters fly ahead of the bombers and clear the way. The bombers are more alone while they do." },
+			{ "fighters", "Take all your fighter squadrons in hand at once. Press it again for only those not in a fight." },
+			{ "moment", "Go to what matters most now and stay with it. No order is given. Esc goes back to the whole fight." },
 			{ "hunt", "Your fighters leave the bombers and go after the enemy's fighters." },
 			{ "strafe", "Your fighters go down to the road and shoot up the column. Its guns shoot back." },
+			{ "flares:red", "Bomb on the red target flares as they lie. One run and home, but the first flares often fall wide." },
+			{ "flares:green", "Fly one more circle over the target and bomb on the green flares, which mostly fall closer. The guns and night fighters get longer at you." },
+			{ "corkscrew", "The bombers weave steeply to shake off a searchlight or a night fighter. They cannot bomb while they do." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
 			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
 			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer. A click on any aircraft or ship does the same." },
 			{ "map", "Show or hide the small map of the sky." },
+			{ "cards", "Show the next of your squadrons' cards. There are more than fit here at once." },
 			{ "speed:0", "Stop the clock. You can look round and give orders while it stands." },
 			{ "speed:0.5", "Half pace, for the thick of the fight." },
 			{ "speed:1", "The battle's own pace." },
@@ -230,6 +428,20 @@ namespace AirHudWords
 		{
 			if (Action == One.Action) return One.Says;
 		}
+		return std::string();
+	}
+
+	std::string OrderSays(const std::string& Action, bool bDefends)
+	{
+		if (Action == "close") return "They stay beside the bombers and turn on whatever comes at them. It is the bombers' best cover.";
+		if (Action == "ahead") return "They clear the way ahead. The bombers have less cover while they do.";
+		if (Action == "hunt")
+		{
+			return bDefends ? "They go after the enemy's fighters first, not the bombers."
+				: "They leave the bombers and go after the enemy's fighters. Expect to lose more bombers.";
+		}
+		if (Action == "hold") return bDefends ? "They circle here until you send them on." : "They circle here until you send them on. The bombers fly on without them.";
+		if (Action == "low") return "They go down low. Enemy fighters above can dive on them, and guns on the ground hit more often.";
 		return std::string();
 	}
 }

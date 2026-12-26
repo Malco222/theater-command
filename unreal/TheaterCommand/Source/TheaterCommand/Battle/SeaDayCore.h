@@ -14,7 +14,7 @@
  * Two modes. SEED (the default, today): the numbers the scene uses now, passed through as the scene holds them: the
  * stage's sun from the seed's hour kept 12 to 70 degrees up (ASeaBattle::OpenOn), and its sky, haze and sea material
  * after their switches (TodayScene: SkyColour, SeaSkyLight, MovingSea's SkyHigh, HazeTop and HazeReach, the kept fog after
- * BattleLook::AirHaze); the key 7.0 and the fills 0.75 at 5,800 K, the sky light 0.72: every share 1, so the lamps get
+ * BattleLook::AirHaze); the key 7.0 and the fills 0.75 at 6,500 K, the sky light 0.72: every share 1, so the lamps get
  * today's numbers bit for bit. With no TodayScene passed, its built-in numbers (SeaSkyLight's 229/230/231, HazeInk,
  * SkyOnScreen's 221/221/223, the haze from 15 km at twice the room's), which are the scene's only on a command line with
  * none of -TheaterSeaSky=, -TheaterSeaGrade=, -TheaterBattleGrade=, -TheaterSeaHigh=, -TheaterSeaHaze= or
@@ -57,7 +57,7 @@ namespace SeaDay
 	// Battle/AirStage.cpp), each pinned against its source by the cloud test.
 
 	/** LightTheBattle: the key and each fill (intensity), the key's warmth (K), the sky light. */
-	inline constexpr double KeyDay = 7.0, FillDay = 0.75, KelvinDay = 5800.0, SkyDay = 0.72;
+	inline constexpr double KeyDay = 7.0, FillDay = 0.75, KelvinDay = 6500.0, SkyDay = 0.72;
 	/** OpenOn: the hour from the seed, 8 in the morning plus up to 7 hours; "-TheaterSeaHour=" taken from 5 to 19; the
 	 * stage's sun kept 12 to 70 degrees up. */
 	inline constexpr double SeedHourFrom = 8.0, AskedHourLeast = 5.0, AskedHourMost = 19.0, ClampLow = 12.0, ClampHigh = 70.0;
@@ -101,7 +101,8 @@ namespace SeaDay
 	 * against a clear day's at the same sun, the day's at UnlitDayLowest degrees for any sun under it. */
 	inline constexpr double FillsOnSea = 2.0, UnlitDayLowest = 6.0;
 	/** The key's warmth: exactly KelvinDay above KelvinEaseHigh, easing to TwilightKelvin by KelvinEaseLow (the
-	 * atmosphere's per-pixel transmittance then reddens a low sun), and the moon's and the glow's NightKelvin. */
+	 * atmosphere's per-pixel transmittance then reddens a low sun; since 25 December the two are the same, so nothing is
+	 * left to ease), and the moon's and the glow's NightKelvin. */
 	inline constexpr double KelvinEaseHigh = 12.0, KelvinEaseLow = 6.0, TwilightKelvin = 6500.0, NightKelvin = 8000.0;
 	/** The sun's lamp: from the glow's at KeyRampLow to the day's at KeyRampHigh, log-linear in her height (she keys only
 	 * above -4, where under the horizon she puts nothing on the water). Below -4 the night's own body, faded in from
@@ -325,6 +326,13 @@ namespace SeaDay
 		bool bPerPixelTransmittance = false;
 		double Bias = 0.0;                     // stops over BattleLook's own
 		double Saturation = 1.0, BlueGain = 1.0; // the night grade
+		double Contrast = 0.0;                 // the lens's own contrast (0: the battle grade's, as it is)
+		/** The key's own colour beside its warmth, the fills' and the sky's lamp's, and the air behind everything as a share of
+		 * what the key would light in it (the engine's sky; below 0: as the scene has it). Only a film night sets them. */
+		Rgb KeyTint{ 1.0, 1.0, 1.0 }, FillTint{ 1.0, 1.0, 1.0 }, Behind{ -1.0, -1.0, -1.0 };
+		/** What the key's lamp is told for KeyTint to be what lands on the sea: the key is the sun of the engine's sky, so the
+		 * engine takes the air's share off it by itself, most of the blue and the most from a low lamp. */
+		Rgb KeyLamp{ 1.0, 1.0, 1.0 };
 		Rgb HourLight{ 1.0, 1.0, 1.0 };         // what the hour does to smoke (the kit's Tick)
 		/** The light on the level sea (the key's lamp times the sine of its height, the sky light, FillsOnSea fills), and
 		 * every unlit piece's factor: that against a clear day's at the same sun (at UnlitDayLowest for a lower one), at
@@ -347,6 +355,50 @@ namespace SeaDay
 	};
 
 	// ---------------------------------------------------------------------------------------------------------------
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// The film's night (the row "seanights": a night battle by the rules)
+
+	/** A night as the pictures film one. Field mode's own night (LookOf) is a true one: nearly black, and blacker still under
+	 * the battle's grade. A war film's night is another thing: a deep blue sky with stars in it, ships black against the
+	 * moon's path, a lens so far open that a gun's flash, a fire or a star shell burns through the dark. So the lamps are a
+	 * little above what the moon gives and the lens is opened by more stops, which costs the moonlight nothing (it is made as
+	 * much weaker) and gives every flame two or three times its light by day. Worked out on the cloud's own film of the night
+	 * battles, moon full, half and none. */
+	struct NightFilm
+	{
+		/** How much of a full moon well up lights the battle, 0 (none) to 1. */
+		double Moon = 0.0;
+		/** The key and the sky over the horizon, as shares of a clear day's; the sky's lamp over the latter's share (the
+		 * shadow sides of the ships would be holes without it). */
+		double Key = 0.10, Sky = 0.062, Fill = 1.8;
+		Rgb KeyTint{ 0.66, 0.86, 1.14 }, SkyTint{ 0.54, 0.80, 1.14 }, FillTint{ 0.72, 0.91, 1.15 };
+		/** How much of the key the film sky's clouds take on their lit edges: the pictures were made for a sun. */
+		double CloudEdge = 0.12;
+		double Stops = 1.5, Contrast = 1.15;
+		/** Where the key stands: the moon, never lower than her light still reaches a deck; without one, the sky's glow from
+		 * the side, for from straight above every deck is white and every side black. */
+		double KeyUp = 50.0, KeyFrom = 0.0;
+	};
+	/** The night of a field: its moon, or none. */
+	NightFilm FilmNightOf(const Field& F);
+	/** What a film sky's clouds leave of the light: the shares of the key, the sky's lamp and the horizon. */
+	struct CloudsLeave
+	{
+		double Key = 1.0, Above = 1.0, Horizon = 1.0;
+	};
+	/** A look worked out by LookOf in field mode, lit as the film's night. The clouds' shares of the key and of the sky's lamp
+	 * are the scene's to take (it does by day too); what is no lamp, the sky's colours and the haze, has them in it here. */
+	Look FilmNight(const Look& Worked, const NightFilm& N, const TodayScene& Given, const CloudsLeave& Under, double UnitsPerMetre);
+
+	/** A tint as one of the engine's lamps can be told it: its colour is held in bytes, so no part of it may stand over 1. The
+	 * colour with its strongest part at 1, and what the lamp's intensity takes over for it. */
+	struct LampPaint
+	{
+		Rgb Colour{ 1.0, 1.0, 1.0 };
+		double Strength = 1.0;
+	};
+	LampPaint PaintOf(const Rgb& Tint);
 
 	/** A smooth step from 0 at From to 1 at To, either way round (From above To: falling as X rises). */
 	double Ease(double From, double To, double X);

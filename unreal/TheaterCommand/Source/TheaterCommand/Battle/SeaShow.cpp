@@ -166,11 +166,12 @@ namespace SeaShow
 		/**
 		 * Her pitch (degrees, bow up plus) on the sea as it is drawn, which is level about her: a stern that lifts far shows
 		 * her red bottom and her screws in the open air (the Mac's pictures, 24 December). So the stern lifts by the black
-		 * band at her waterline and no farther, the bow by some more, each coming softly to its most.
+		 * band at her waterline and no farther, the bow by some more, each coming softly to its most. A boat's deck lies a
+		 * metre over the sea, and more tilt than that either way puts one end of it under with her rails standing out.
 		 */
-		double InTheWater(double Pitch, double Long)
+		double InTheWater(double Pitch, double Long, bool bBoat)
 		{
-			const double Half = 0.5 * std::max(Long, 20.0), Lift = Half * std::sin(Pitch * Deg), Most = Lift < 0.0 ? 0.8 : 2.2;
+			const double Half = 0.5 * std::max(Long, 20.0), Lift = Half * std::sin(Pitch * Deg), Most = bBoat ? 0.7 : Lift < 0.0 ? 0.8 : 2.2;
 			return std::asin(Most * std::tanh(Lift / Most) / Half) / Deg;
 		}
 		/** Three swells summed, their periods within 15% of each other, so a ship's ride never repeats (and never bobs
@@ -204,15 +205,19 @@ namespace SeaShow
 	bool ColumnRoom::Take(double T, double FromEye)
 	{
 		Lots.erase(std::remove_if(Lots.begin(), Lots.end(), [T](const Lot& L) { return L.Until <= T; }), Lots.end());
-		const bool bFar = FromEye > Far;
-		int FarNow = 0;
-		for (const Lot& L : Lots) if (L.bFar) ++FarNow;
-		if (static_cast<int>(Lots.size()) >= Most || (bFar && FarNow >= FarMost))
+		const bool bFar = FromEye > Far, bClose = FromEye < Close;
+		int FarNow = 0, CloseNow = 0;
+		for (const Lot& L : Lots)
+		{
+			FarNow += L.bFar ? 1 : 0;
+			CloseNow += L.bClose ? 1 : 0;
+		}
+		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost) || (bClose && CloseMost > 0 && CloseNow >= CloseMost + Kept))
 		{
 			++Refused;
 			return false;
 		}
-		Lots.push_back({ T + Life, bFar });
+		Lots.push_back({ T + Life, bFar, bClose });
 		++Given;
 		Peak = std::max(Peak, static_cast<int>(Lots.size()));
 		return true;
@@ -364,14 +369,6 @@ namespace SeaShow
 
 	// ---------------------------------------------------------------------------------------------------------------
 	// The dramatic moments' item 10 (26 November): the side a hit struck her on, and the holes her oil runs out of.
-
-	double OilLeak::RateAt(double T) const
-	{
-		// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
-		if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
-		const double Left = 1.0 - (T - From) / Life;
-		return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
-	}
 
 	void OilLeak::Hashed(uint64_t Seed, OilLeak& Leak)
 	{
@@ -1095,6 +1092,7 @@ namespace SeaShow
 				R.Nation = H->Nation;
 				R.bBoat = bBoat;
 				R.bWakeless = E.bWakeless;
+				R.bHidden = E.bUnseen && MySide >= 0 && H->Side != MySide;
 				R.Aim = Aim;
 				R.Told = ShownT;
 				R.Arrive = ShownT + Running;
@@ -1183,7 +1181,7 @@ namespace SeaShow
 			{
 				Best->bRunning = false;
 				Best->P = Hit;
-				Emit(FxKind::TrackStop, Hit, std::string(), Best->Key);
+				if (!Best->bHidden) Emit(FxKind::TrackStop, Hit, std::string(), Best->Key);
 			}
 			Fx& X = Emit(FxKind::TorpedoHit, Hit, "torpedo", Struck->Key);
 			X.Side = Struck->Side;
@@ -1639,7 +1637,9 @@ namespace SeaShow
 			const Vec Over = E.bAim ? Vec(E.AimX, E.AimY, 0.0) : E.bAt ? Vec(E.X, E.Y, 0.0) : At;
 			const int Key = NextKey++;
 			Fx& S = Emit(FxKind::Starshell, Vec(Over.X, Over.Y, 420.0 + 60.0 * Mix(static_cast<uint64_t>(Key) * 41 + F.Seed)), std::string(), Key);
-			S.Until = E.T + 40.0;
+			// (a fleet action's flies to its burst first, Size seconds on: the rules' own times)
+			S.Size = E.In;
+			S.Until = E.T + E.In + (E.Burn > 0.0 ? E.Burn : 40.0);
 			S.Side = E.Side;
 			++Check.Starshells;
 			return;
@@ -2122,7 +2122,13 @@ namespace SeaShow
 	{
 		// (every ship but an enemy boat still in the fight: his own, the escorts, the merchants, and a boat going down,
 		// limping away or given up are all drawn)
-		if (MySide < 0 || H.Class != "ss" || H.Side == MySide || H.Doing != Fate::Line || H.bAbandoned) return true;
+		if (MySide < 0 || H.Side == MySide || H.Doing != Fate::Line || H.bAbandoned) return true;
+		if (H.Class != "ss")
+		{
+			// (a fleet action by night: an enemy ship nobody of his has made out, as the rules say with every view)
+			const Piece* Her = PieceNow(H.Piece);
+			return !Her || !Her->bUnseen;
+		}
 		const auto It = Hunts.find(H.Key);
 		if (It == Hunts.end()) return false;
 		const Hunted& W = It->second;
@@ -2880,6 +2886,9 @@ namespace SeaShow
 			case ShipGuns::ShotKind::StreamStop:
 				Emit(FxKind::GunStop, Vec(), std::string(), S.Key);
 				break;
+			case ShipGuns::ShotKind::Lay:
+				Emit(FxKind::GunLay, S.At, std::string(), S.Key).Aim = S.Aim;
+				break;
 			case ShipGuns::ShotKind::Round:
 			{
 				Fx& E = Emit(FxKind::ShipGun, S.At, S.What, S.Ship);
@@ -3526,8 +3535,8 @@ namespace SeaShow
 			H.Pitch = AtForce(R.Pitch, Force) * (0.35 + 0.65 * std::sqrt(std::max(0.0, 1.0 - Beam * Beam))) * Swells(ShownT, H.PitchT, H.Roll0 * 1.7 + 0.5) * Calm;
 			H.Heave = R.Heave * High * Swells(ShownT, H.PitchT * 1.05, H.Roll0 * 2.3 + 1.3) * Calm;
 			H.DiveAngle = Sinking != 0.0 ? Clamp(-std::atan(Sinking / std::max(1.5, std::fabs(H.Spd))) / Deg, -12.0, 12.0) : 0.0;
-			H.Pitch += H.DiveAngle;
-			if (H.Class != "ss") H.Pitch = InTheWater(H.Pitch, SizeOf(H.Class).Long);
+			H.SeaPitch = H.Pitch;
+			H.Pitch = InTheWater(H.Pitch, SizeOf(H.Class).Long, H.Class == "ss") + H.DiveAngle;
 			if (H.Doing != Fate::Sinking && std::fabs(H.Heel) > Check.MostHeel)
 			{
 				Check.MostHeel = std::fabs(H.Heel);
@@ -3827,6 +3836,7 @@ namespace SeaShow
 				if (OnHull(Fall, 4.0, -1)) continue;
 				// (a boat's or a merchant's one round throws a light column, which takes none of the kit's room for the big
 				// ones: as a ship's anti-aircraft gun's splash, GunShots)
+				if (!bOneGun && Fell.Calibre < 180.0 && !Columns.RoomForLight(ShownT, Flat(Fall - Eye))) continue;
 				if (!bOneGun && !Columns.Take(ShownT, Flat(Fall - Eye))) continue;
 				Fx& E = Emit(FxKind::Splash, Fall, Splash);
 				E.Size = Fell.Calibre;
@@ -4181,6 +4191,18 @@ namespace SeaShow
 		return bClear;
 	}
 
+	void Show::StartTrack(const Torp& T)
+	{
+		Fx& S = Emit(FxKind::TrackStart, T.P, std::string(), T.Key);
+		S.Vel = T.Way * T.Speed;
+		S.Side = T.Side;
+		S.Text = T.Nation; // (whose torpedo: the scene draws the Japanese ships' oxygen torpedoes' tracks faint)
+		if (T.bWakeless) S.What = "wakeless";
+		S.Aim = T.End;
+		S.Until = T.Ends;
+		S.Size = static_cast<double>(T.Ship);
+	}
+
 	void Show::LaunchTube(Held& R, size_t Tube, const FirePlace& From, const TubeWay& W)
 	{
 		Torp T;
@@ -4201,15 +4223,11 @@ namespace SeaShow
 		T.AimAt = W.AimAt;
 		T.Arrive = R.Arrive;
 		T.Running = R.Running;
+		T.bHidden = R.bHidden;
+		T.bWakeless = R.bWakeless;
+		T.Nation = R.Nation;
 		Torps.push_back(T);
-		Fx& S = Emit(FxKind::TrackStart, T.P, std::string(), T.Key);
-		S.Vel = T.Way * T.Speed;
-		S.Side = T.Side;
-		S.Text = R.Nation; // (whose torpedo: the scene draws the Japanese ships' oxygen torpedoes' tracks faint)
-		if (R.bWakeless) S.What = "wakeless";
-		S.Aim = T.End;
-		S.Until = T.Ends;
-		S.Size = static_cast<double>(T.Ship);
+		if (!T.bHidden) StartTrack(T);
 		++Check.TracksRun;
 		if (R.Salvo >= 1 && R.Salvo <= static_cast<int>(Check.SalvoTracks.size())) ++Check.SalvoTracks[static_cast<size_t>(R.Salvo - 1)];
 		if (ShownT > R.Told + 1e-9)
@@ -4573,8 +4591,15 @@ namespace SeaShow
 			if (bStop)
 			{
 				T.bRunning = false;
-				Emit(FxKind::TrackStop, T.P, std::string(), T.Key);
+				if (!T.bHidden) Emit(FxKind::TrackStop, T.P, std::string(), T.Key);
 				continue;
+			}
+			if (T.bHidden)
+			{
+				// (his lookouts sight the tracks: they show from where they are now)
+				if (ShownT < T.Arrive - LateSight) continue;
+				T.bHidden = false;
+				StartTrack(T);
 			}
 			Emit(FxKind::TrackMove, T.P, std::string(), T.Key).Vel = T.Way * T.Speed;
 		}
@@ -5247,6 +5272,31 @@ namespace SeaShow
 		++Check.Slicks;
 		Check.MenReal += W.Real;
 		Check.MenKept += W.Men;
+	}
+
+	void Show::Leavers(std::vector<Leaver>& Out) const
+	{
+		Out.clear();
+		for (const Wreck& W : Wrecked)
+		{
+			// (one left under the water waits, LeaveUp: nobody leaves her until she is up)
+			if (W.bGone || W.Start > 1e17) continue;
+			Leaver L;
+			L.Ship = W.Ship;
+			L.Start = W.Start;
+			L.End = W.End;
+			L.Men = W.Men;
+			L.Out = W.Out;
+			L.bLeft = W.bLeft;
+			L.bStruck = W.bStruck;
+			Out.push_back(L);
+		}
+	}
+
+	void Show::OverSide(int Ship, double Side)
+	{
+		for (Wreck& W : Wrecked)
+			if (W.Ship == Ship) W.Lee = Side < 0.0 ? -1.0 : 1.0;
 	}
 
 	void Show::AbandonShip(Hull& H, const std::string& Words)
@@ -6933,6 +6983,7 @@ namespace SeaShow
 			S.Heading = Wrap(H.Hdg + H.Rate * On) / Deg;
 			S.Heel = H.Heel;
 			S.Pitch = H.Pitch;
+			S.SeaPitch = H.SeaPitch;
 			S.DiveAngle = H.DiveAngle;
 			S.Heave = H.Heave;
 			S.Speed = H.Spd;
@@ -6998,6 +7049,12 @@ namespace SeaShow
 			{
 				S.Wake = 0.0;
 				S.Funnel = 0.0;
+			}
+			// (carried by the waves that are drawn, where the scene has someone for it; a boat keeps the show's own ride, which her
+			// men on her casing stand by: HandAt)
+			if (Carrier && H.Class != "ss")
+			{
+				Carrier->Ride(DrawT, -std::atan(H.Spd * H.Rate / Gee) / Deg * MotionOf(H.Class).TurnHeel, S);
 			}
 			OutShips.push_back(S);
 		}
@@ -7067,6 +7124,7 @@ namespace SeaShow
 		OutTorps.clear();
 		for (const Torp& T : Torps)
 		{
+			if (T.bHidden) continue;
 			TorpOut O;
 			O.Key = T.Key;
 			O.Side = T.Side;

@@ -50,6 +50,42 @@ export const townName = (r: Region): string => TOWNS.names[r.name] ?? r.name;
 const IN_PLACES = new Set((placesData as { in?: string[] }).in ?? []);
 export const inOrAt = (r: Region): string => (TOWNS.names[r.name] !== undefined || IN_PLACES.has(r.name) || placeName(r.name) !== r.name ? `in ${placeName(r.name)}` : `at ${r.name}`);
 
+const PLACE_LISTS = placesData as { on?: string[]; inIsles?: string[] };
+const ON_PLACES = new Set(PLACE_LISTS.on ?? []), IN_ISLES = new Set(PLACE_LISTS.inIsles ?? []);
+/** The words that aim at a place: "strikes at Lorraine" stays. */
+const AIMED = /(?:aim|aims|aimed|strike|strikes|struck|look|looks|looking|point|points|pointed|directed|blow|effort|thrust|drive|offensive|fire|fires|fired)$/;
+let placeWords: { regions: Region[]; at: RegExp; on: RegExp; said: Map<string, string> } | null = null;
+
+/**
+ * A finished sentence with its places as English says them: "The airfield in Lorraine is bombed", "troops surrender in
+ * Latvia", "the corps on the Riviera", "is besieged on Malta". The rules' sentences say "at" of every province, right
+ * for one named for its town and wrong for one named for a stretch of country: one or two lines of every month's report
+ * (the wars of 25 December 2026, read whole). Display only, for a line on its way to the screen: what the rules store and
+ * read again keeps its words.
+ */
+export function placesSaid(g: Game, text: string): string {
+  if (!/\b[AaIi][tn] /.test(text)) return text;
+  if (placeWords?.regions !== g.regions) {
+    const said = new Map<string, string>();
+    for (const r of g.regions) {
+      const words = inOrAt(r);
+      if (words.startsWith('in ')) said.set(r.name, (ON_PLACES.has(r.name) || (r.nb.length === 0 && !IN_ISLES.has(r.name)) ? 'on ' : 'in ') + words.slice(3));
+    }
+    const names = (xs: string[]): string => xs.sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    // (Not where the name goes on, "at Kent's side", "at Virginia Beach".)
+    const over = "(?![\\w\\u00C0-\\u024F'\\u2019-]| [A-Z])";
+    placeWords = { regions: g.regions, said, at: new RegExp(`\\b([Aa])t (?:the )?(${names([...said.keys()]) || '(?!)'})${over}`, 'g'), on: new RegExp(`\\b([Ii])n (the (?:${names([...ON_PLACES]) || '(?!)'}))${over}`, 'g') };
+  }
+  const { at, on, said } = placeWords;
+  return text
+    .replace(at, (whole, a: string, name: string, i: number) => {
+      if (AIMED.test(text.slice(0, i).trimEnd())) return whole;
+      const words = said.get(name)!;
+      return a === 'A' ? words.charAt(0).toUpperCase() + words.slice(1) : words;
+    })
+    .replace(on, (_, i: string, name: string) => `${i === 'I' ? 'O' : 'o'}n ${name}`);
+}
+
 /**
  * The harbour of a port province, for a sentence that names where ships gather or sail from (the Japan playtest of 15
  * December 2026, finding 6: "American shipping gathering at Oregon"): its chief harbour where the province is named
@@ -214,7 +250,7 @@ export interface Prize {
 const listed = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 /** A country's name as the owner of something: "Canada's", "the United States'". */
-const whoseIs = (n: { name: string }): string => `${theName(n as Parameters<typeof theName>[0])}${/s$/.test(n.name) ? "'" : "'s"}`;
+export const whoseIs = (n: { name: string }): string => `${theName(n as Parameters<typeof theName>[0])}${/s$/.test(n.name) ? "'" : "'s"}`;
 /**
  * A town's share of its country's victory points (the UI director, review-1441x878, 18 November): the count before
  * the owner, "2 of Canada's 13 victory points"; a town that holds them all, "Panama's only victory point" or "all 3

@@ -7,10 +7,19 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { canRaise, income, provinceYield } from '../src/campaign/economy';
-import { fallWarning } from '../src/campaign/danger';
-import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
-import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, victorOf } from '../src/campaign/game';
+import { km } from '../src/campaign/air';
+import { canRaise, deliver, income, orderCorps, provinceYield } from '../src/campaign/economy';
+import { aimView, layAim, setNextAim } from '../src/campaign/aims';
+import { fallWarning, homeAlarms, redAlarm } from '../src/campaign/danger';
+import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, newHomeWorth, seatAfter, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
+import { GOALS } from '../src/campaign/goals';
+import { SEAT_LEAST, seatGuard, seatIsLast, seaThreat } from '../src/campaign/lastseat';
+import { attacksNow, readAgain } from '../src/campaign/goodattacks';
+import { orderMarch } from '../src/campaign/marches';
+import { planReserves, reservesOf, sendReserves } from '../src/campaign/reserves';
+import { seatLeftOpen } from '../src/campaign/seat';
+import { openingForce } from '../src/campaign/turn';
+import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, setWar, victorOf } from '../src/campaign/game';
 import { classNow, homeShare } from '../src/campaign/manpower';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -18,7 +27,7 @@ import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Game, Region } from '../src/campaign/types';
 
-interface Bridge { load(text: string): unknown; save(): { text: string }; view(): Record<string, any>; act(a: string): { ok: boolean; note?: string }; endMonth(): Record<string, any> }
+interface Bridge { load(text: string): unknown; save(): { text: string }; view(): Record<string, any>; act(a: string): { ok: boolean; note?: string }; page(id: string): Record<string, any>; endMonth(): Record<string, any>; previewAttack(ids: number[], to: number, open: boolean): Record<string, any> }
 const TC = (globalThis as unknown as { TC: Bridge }).TC;
 
 /** A war on the whole-world map with `nat` in the player's hands, at war with Germany. */
@@ -186,6 +195,56 @@ describe('the colonies are the country', () => {
     expect(abroad(g, 'NED', java)).toBe(false);
   });
 
+  // (The small countries' playtest of 25 December 2026: ordered in Batavia, formed at Curacao, on the other side of the world.)
+  it('a corps ordered where there is no room forms at the nearest place his roads lead to, and the news says so', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    const seat = g.regions[g.nations.NED.capital], far = g.byName['Curacao'];
+    g.nations.NED.pp = 200;
+    expect(orderCorps(g, 'NED', 'inf', seat.id)).not.toBeNull();
+    while (seat.units.length < 5) addCorps(g, 'NED', `Guard ${seat.units.length}`, 'inf', 1, seat.id, {});
+    const had = new Set(g.corps.map((c) => c.id));
+    g.nations.NED.queue[0].eta = g.turn;
+    deliver(g, 'NED');
+    const formed = g.corps.filter((c) => !had.has(c.id));
+    expect(formed).toHaveLength(1);
+    const at = g.regions[formed[0].reg];
+    expect(far.ctrl).toBe('NED');
+    expect(at.id).not.toBe(far.id);
+    const steps = (from: Region): number => { const seen = new Map([[from.id, 0]]); for (const [id, d] of seen) for (const j of g.regions[id].nb) if (!seen.has(j) && allied(g, 'NED', g.regions[j].ctrl)) seen.set(j, d + 1); return seen.get(at.id) ?? 999; };
+    expect(steps(seat)).toBeLessThan(5);
+    expect(g.headlines.at(-1)!.text).toContain(`has finished forming at ${at.name}, the nearest place with room to Batavia, and is ready for orders.`);
+    // With every place that Java's roads lead to full, the next island over takes it, and not the Caribbean.
+    const reached = new Set([seat.id]);
+    for (const id of reached) for (const j of g.regions[id].nb) if (allied(g, 'NED', g.regions[j].ctrl)) reached.add(j);
+    expect(reached.has(far.id)).toBe(false);
+    for (const id of reached) while (canRaise(g, 'NED', g.regions[id]) && g.regions[id].units.length < 5) addCorps(g, 'NED', `Guard ${id}`, 'inf', 1, id, {});
+    g.nations.NED.pp = 200;
+    expect(orderCorps(g, 'NED', 'inf', seat.id)).not.toBeNull();
+    const before = new Set(g.corps.map((c) => c.id));
+    g.nations.NED.queue[0].eta = g.turn;
+    deliver(g, 'NED');
+    const over = g.corps.filter((c) => !before.has(c.id));
+    expect(over).toHaveLength(1);
+    expect(reached.has(over[0].reg)).toBe(false);
+    expect(km(g, seat.id, over[0].reg)).toBeLessThan(3000);
+    expect(km(g, seat.id, far.id)).toBeGreaterThan(10_000);
+  });
+
+  // (The same playtest: four red rows for Holland and Rotterdam every month of the war, and not one quiet month could be skipped.)
+  it('the lost home country raises no alarm every month, until his side stands on it again', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    const lost = home(g, 'NED')[0];
+    addCorps(g, 'GER', 'Garrison', 'inf', 3, lost.id, {});
+    expect(homeAlarms(g, 'NED')).toEqual([]);
+    TC.load(saveGame(g));
+    const needs = (globalThis as unknown as { TC: { needsYou(): { reasons: { key: string }[] } } }).TC.needsYou();
+    expect(needs.reasons.map((r) => r.key)).not.toContain('danger');
+    capture(g, home(g, 'NED')[1], 'NED');
+    expect(homeAlarms(g, 'NED').map((a) => a.region)).toContain(lost.id);
+  });
+
   it('they feed their own garrisons, on their own ground only, and hunger does not take them', () => {
     const hungry = (g: Game): string[] => { computeSupply(g); return g.corps.filter((c) => c.nat === 'NED' && g.regions[c.reg].overseas && !c.supplied).map((c) => g.regions[c.reg].name); };
     const off = war('NED', false);
@@ -251,6 +310,337 @@ describe('the way home', () => {
     expect(seatsMoved(g)).toEqual([]);
     expect(g.headlines.at(-1)!.text).toMatch(/^France is free again\. The French government comes home from /);
   });
+
+  /** The Netherlands led from Batavia, and its home ground in the hands `hold` says, the conqueror beaten there by the Red Army. */
+  const freed = (hold: (r: Region, k: number) => string): Game => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    for (const [k, r] of home(g, 'NED').entries()) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.prev = 'GER'; r.ctrl = hold(r, k); }
+    if (!atWar(g, 'SOV', 'GER')) setWar(g, 'SOV', 'GER');
+    g.nations.SOV.align = 'allies_cobelligerent';
+    g.nations.NED.league = true;
+    // (No German army stands beside the freed ground.)
+    for (const r of home(g, 'NED')) for (const j of r.nb) for (const u of [...g.regions[j].units, ...(g.regions[j].garr ?? [])]) if (u.nat === 'GER') removeCorps(g, u);
+    return g;
+  };
+  // (The small countries' playtest of 25 December 2026: a Netherlands in the League led its war from Batavia. The Red Army
+  // freed Holland, Belgium and France came back from their fall, and the one country that never gave in did not.)
+  it('a power that is no ally of his, but beat the conqueror, hands the country back, and what it frees later too', () => {
+    const g = freed(() => 'SOV'), old = g.flags['exhome:NED'];
+    expect([allied(g, 'NED', 'SOV'), atWar(g, 'NED', 'SOV')]).toEqual([false, false]);
+    const red = addCorps(g, 'SOV', 'Rifle Corps', 'inf', 3, old, {});
+    exileMonth(g, 'NED');
+    expect(inExile(g, 'NED')).toBe(false);
+    expect(g.nations.NED.capital).toBe(old);
+    expect(home(g, 'NED').map((r) => r.ctrl)).toEqual(home(g, 'NED').map(() => 'NED'));
+    expect(g.headlines.slice(-3).map((h) => h.text)).toEqual([
+      'The Soviet Union drove the enemy out of Holland, Rotterdam and 3 more provinces and hands them back to you.',
+      'The Soviet corps at Holland goes home: the province has changed hands.',
+      'The Netherlands is free again. The Dutch government comes home from Batavia.']);
+    expect(g.regions[red.reg].ctrl).toBe('SOV');
+
+    // A part of it still in German hands comes back the month after it is freed.
+    const h = freed((r) => (r.name === 'Friesland' ? 'GER' : 'SOV')), last = h.byName['Friesland'];
+    exileMonth(h, 'NED');
+    expect([inExile(h, 'NED'), last.ctrl]).toEqual([false, 'GER']);
+    last.prev = 'GER'; last.ctrl = 'SOV';
+    exileMonth(h, 'NED');
+    expect(last.ctrl).toBe('NED');
+    expect(h.headlines.at(-1)!.text).toBe('The Soviet Union drove the enemy out of Friesland and hands it back to you.');
+
+    // Not from the hands of an enemy, nor of a friend of one, nor while the enemy stands beside it.
+    const kept = (x: Game): boolean => { exileMonth(x, 'NED'); return inExile(x, 'NED') && home(x, 'NED').every((r) => r.ctrl !== 'NED'); };
+    expect(kept(freed(() => 'GER'))).toBe(true);
+    expect(kept(freed(() => 'ITA'))).toBe(true);
+    const near = freed(() => 'SOV'), east = near.byName['Gelderland'], over = east.nb.find((j) => near.regions[j].ctrl === 'GER')!;
+    addCorps(near, 'GER', 'Rearguard', 'inf', 3, over, {});
+    exileMonth(near, 'NED');
+    expect([east.ctrl, near.byName['Holland'].ctrl, inExile(near, 'NED')]).toEqual(['SOV', 'NED', false]);
+    for (const u of [...near.regions[over].units]) removeCorps(near, u);
+    exileMonth(near, 'NED');
+    expect(east.ctrl).toBe('NED');
+  });
+
+  // (Their replay of the same day: the card led with "The front moves forward from Friesland to Rotterdam: five provinces
+  // taken", or with Hollandia lost to Japan, and the two lines of news stood nowhere on it.)
+  it('the month\'s card tells it as a liberation and leads with it, and no front counts it as won', () => {
+    const g = freed(() => 'SOV'), lost = g.byName['Medan'], mark = monthMark(g);
+    exileMonth(g, 'NED');
+    // (And a far town lost the same month, which led before.)
+    lost.prev = 'NED'; lost.ctrl = 'JAP'; lost.since = g.turn;
+    const c = monthCard(g, mark, 'NED', { whole: true }), lead = c.lead!, rows = c.rows.map((r) => `${r.place} ${r.tag} ${r.line}`);
+    expect([lead.tag, lead.tone, lead.head, lead.kind]).toEqual(['FREED', 'good', 'The Netherlands is free again', 'LIBERATION']);
+    expect(lead.follows).toBe('The Dutch government comes home from Batavia. The Soviet Union drove the enemy out of Holland, Rotterdam and 3 more provinces and hands them back to you.');
+    expect([lead.join, lead.facts]).toEqual([{ word: 'by', name: 'the Soviet Union' }, [{ n: '5', label: 'provinces handed back' }]]);
+    expect(rows.some((r) => r.startsWith('Medan LOST'))).toBe(true);
+    expect(rows.filter((r) => /Holland|Rotterdam|Friesland|front|free again/.test(r))).toEqual([]);
+    expect(c.boxes.find((b) => b.key === 'provinces')!.sub).toBe('5 won · 1 lost');
+  });
+
+  // (Their third note: Belgium, a member of the Allies, went home in May 1944 under "The German front: six provinces taken
+  // without a battle". What his allies free is his from that day, with the enemy as its last holder.)
+  it('and so where his own allies freed it for him', () => {
+    const g = war('BEL');
+    capitulate(g, 'BEL', 'GER');
+    const mark = monthMark(g), n = home(g, 'BEL').length;
+    for (const r of home(g, 'BEL')) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.prev = 'GER'; r.ctrl = 'BEL'; r.since = g.turn; }
+    exileMonth(g, 'BEL');
+    expect(inExile(g, 'BEL')).toBe(false);
+    const c = monthCard(g, mark, 'BEL', { whole: true }), lead = c.lead!;
+    expect([lead.tag, lead.head, lead.facts]).toEqual(['FREED', 'Belgium is free again', [{ n: String(n), label: 'provinces freed' }]]);
+    expect([lead.join, lead.follows]).toEqual([undefined, 'The Belgian government comes home from Matadi.']);
+    expect(c.rows.filter((r) => /front|without a battle/.test(`${r.place} ${r.line}`))).toEqual([]);
+  });
+
+  it('a part that comes back later is a row of its own, in the words of its news', () => {
+    const g = freed((r) => (r.name === 'Friesland' ? 'GER' : 'SOV')), last = g.byName['Friesland'];
+    const first = monthMark(g);
+    exileMonth(g, 'NED');
+    const c = monthCard(g, first, 'NED', { whole: true }).lead!;
+    expect(c.follows).toMatch(/hands them back to you\. One province of your home country is still in other hands\.$/);
+    expect(c.facts).toEqual([{ n: '4', label: 'provinces handed back' }, { n: '1', label: 'still to free' }]);
+    last.prev = 'GER'; last.ctrl = 'SOV'; g.turn++;
+    const mark = monthMark(g);
+    exileMonth(g, 'NED');
+    const m = monthCard(g, mark, 'NED', { whole: true }), row = [m.lead, ...m.rows].find((r) => r?.tag === 'FREED')!;
+    expect([row.place, row.head, row.line]).toEqual(['Friesland', 'The Soviet Union hands Friesland back to you', 'The Soviet Union drove the enemy out of Friesland and hands it back to you.']);
+  });
+
+  it('and his country has the big card that France and Belgium have', () => {
+    const g = freed(() => 'SOV');
+    TC.load(saveGame(g));
+    const e = TC.endMonth(), own = e.announce.filter((a: { nat: string }) => a.nat === 'NED');
+    expect(own.map((a: { title: string }) => a.title)).toEqual(['THE NETHERLANDS IS FREE']);
+    expect(own[0].text).toContain('The Dutch government comes home from Batavia. The Soviet Union drove the enemy out of ');
+    expect([own[0].good, own[0].region]).toEqual([true, g.flags['exhome:NED']]);
+    expect(e.month.lead.headline).toBe('The Netherlands is free again');
+  }, 120_000);
+});
+
+// (The same playtest, find 17: "VICTORY: THE CANAL LINE. Brussels is still Belgian when July 1940 opens. It is done" beside
+// "Belgium is lost, but the war is not". A campaign is judged as the month opens, and Germany moves before Belgium does.)
+it('a campaign won as the month opened says on its card what was lost of it before the player\'s turn', () => {
+  const g = war('BEL'), kept = GOALS.BEL.long, B = g.byName['Brussels'], from = B.nb.map((j) => g.regions[j]).find((r) => r.owner === 'BEL')!;
+  for (const r of [B, ...B.nb.map((j) => g.regions[j])]) for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u);
+  from.prev = 'BEL'; from.ctrl = 'GER';
+  for (let k = 0; k < 4; k++) addCorps(g, 'GER', `Panzer ${k + 1}`, 'arm', 3, from.id, {});
+  try {
+    GOALS.BEL.long = { title: 'The canal line', text: 'Brussels is still Belgian when the month opens.', own: ['Brussels'], until: g.turn };
+    TC.load(saveGame(g));
+    const e = TC.endMonth(), after = loadGame(TC.save().text)!;
+    expect(after.byName['Brussels'].ctrl).toBe('GER');
+    const card = e.announce.find((a: { title: string }) => a.title === 'VICTORY: THE CANAL LINE');
+    expect(card.text).toContain('Brussels is still Belgian when the month opens. It is done. The enemy took Brussels in the weeks after, but the campaign was won by then. The long campaign is won.');
+    expect(card.facts.map((f: { value: string }) => f.value)).toEqual(['done, lost since']);
+  }
+  finally { GOALS.BEL.long = kept; }
+}, 120_000);
+
+// (The small countries' playtest of 25 December 2026, finds 15 and 16: led from Batavia, December 1942. One press of
+// SEND n CORPS UP left one corps of five in the city under the words "Guards stay at your capital"; two Japanese corps
+// landed there the month after, the campaign was over, and no warning had said that it hung on that city.)
+describe('the last seat of a government in exile', () => {
+  /** The Netherlands led from Batavia, at war with Japan, all of the Indies but Java, Lampung and a post on Borneo lost, `n` divisions in the city and three Japanese ones across the sea. */
+  const java = (n: number, lost = (r: Region): boolean => !['Batavia', 'Bandoeng', 'Semarang', 'Soerabaja', 'Oosthaven', 'Sintang'].includes(r.name), sees = true): Game => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    if (!atWar(g, 'JAP', 'NED')) setWar(g, 'JAP', 'NED');
+    for (const r of isles(g, 'NED')) {
+      for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u);
+      if (lost(r)) { r.prev = 'NED'; r.ctrl = 'JAP'; }
+    }
+    const seat = g.byName['Batavia'];
+    for (let k = 0; k < Math.floor(n); k++) addCorps(g, 'NED', `KNIL ${k + 1}`, 'inf', 1, seat.id, {});
+    if (n % 1) addCorps(g, 'NED', 'KNIL depot', 'inf', 1, seat.id, {}).str = n % 1;
+    for (let k = 0; k < 3; k++) addCorps(g, 'JAP', `Rikugun ${k + 1}`, 'inf', 1, g.byName['Pontianak'].id, {});
+    // (A post inland that sees who stands in that harbour.)
+    if (sees) addCorps(g, 'NED', 'Sintang post', 'inf', 1, g.byName['Sintang'].id, {}).str = 0.15;
+    else g.byName['Sintang'].ctrl = 'JAP';
+    computeSupply(g);
+    return g;
+  };
+
+  it('is the last where no port is left that could take the government with this one lost, and the next seat is not promised', () => {
+    const g = java(5);
+    expect([g.regions[g.nations.NED.capital].name, homeLost(g, 'NED') > 1 - EXILE.hold]).toEqual(['Batavia', true]);
+    expect([seatIsLast(g, 'NED'), seatAfter(g, 'NED')]).toEqual(['sure', null]);
+    // With the whole of the Indies his, the government goes on from the next port.
+    const all = java(5, () => false);
+    expect([seatIsLast(all, 'NED'), seatAfter(all, 'NED')?.name]).toEqual([null, seatFor(all, 'NED')?.name]);
+    // Short of the half without the seat and past it with the seat: the last one, though seatFor still names a port.
+    const some = java(5, () => false), seat = some.byName['Batavia'], worth = isles(some, 'NED').reduce((n, r) => n + newHomeWorth(r), 0);
+    for (const r of isles(some, 'NED')) if (r !== seat && r.name !== 'Soerabaja' && (homeLost(some, 'NED') * worth + newHomeWorth(r)) / worth <= 0.5) r.ctrl = 'JAP';
+    expect(homeLost(some, 'NED')).toBeLessThanOrEqual(0.5);
+    expect([seatFor(some, 'NED')?.name, seatAfter(some, 'NED'), seatIsLast(some, 'NED')]).toEqual(['Soerabaja', null, 'sure']);
+    // And only for the player's own country, in exile.
+    expect(seatIsLast(war('NED'), 'NED')).toBeNull();
+  });
+
+  it('is said once while it is well held, and is a red warning with a row of its own while a landing could take it', () => {
+    const held = java(5), w = fallWarning(held)!;
+    expect(seaThreat(held, 'NED')).toMatchObject({ nat: 'JAP', at: held.byName['Pontianak'].id, corps: 5, open: false, last: 'sure' });
+    expect([w.level, w.head, w.note]).toEqual(['reach', 'If Batavia falls, your campaign ends', 'Keep your best troops at Batavia.']);
+    expect(w.sub).toBe('Japanese troops at Pontianak can land at Batavia next month, and 5 corps hold it. No other port is left to lead from.');
+    expect([redAlarm(held), homeAlarms(held), fallWarning(held, 'NED', true)]).toEqual([false, [], null]);
+
+    const thin = java(0.5), t = fallWarning(thin, 'NED', true)!, [row] = homeAlarms(thin);
+    expect([t.level, t.head, t.note, redAlarm(thin)]).toEqual(['fall', 'The Netherlands can fall next month', 'Bring more troops to Batavia this month.', true]);
+    expect(t.sub).toMatch(/^Japanese troops at Pontianak can land at Batavia next month, and only one corps holds it\. No other port is left to lead from: if Batavia falls, your campaign ends\./);
+    expect([row.case, row.region, row.by, row.lines[1]]).toEqual(['open', thin.byName['Batavia'].id, 'JAP', 'No other port is left to lead from: if Batavia falls, your campaign ends.']);
+
+    // Where he cannot see into a harbour, only that their ships can come: enough for the word, not for the alarm.
+    const dark = java(5, undefined, false);
+    expect(seaThreat(dark, 'NED')).toMatchObject({ nat: 'JAP', at: -1, open: false });
+    expect(fallWarning(dark)!.sub).toBe('Japanese ships can bring troops to Batavia next month, and 5 corps hold it. No other port is left to lead from.');
+
+    // Nobody who could come over the sea, and nothing is said of a landing.
+    const quiet = java(5);
+    quiet.nations.JAP.sealift = 0; quiet.nations.GER.sealift = 0; quiet.nations.ITA.sealift = 0;
+    expect([seaThreat(quiet, 'NED'), redAlarm(quiet), homeAlarms(quiet), /can land at|can bring troops/.test(fallWarning(quiet)?.sub ?? '')]).toEqual([null, false, [], false]);
+  });
+
+  it('and the news of a new seat says so where it is the last', () => {
+    const g = java(5, () => false), islands = isles(g, 'NED'), worth = islands.reduce((n, r) => n + newHomeWorth(r), 0), next = g.byName['Soerabaja'];
+    // As much of the rest lost as leaves him under the half without Batavia, and over it without Soerabaja too.
+    let gone = newHomeWorth(g.byName['Batavia']);
+    for (const r of islands) if (r !== next && r.name !== 'Batavia' && (gone + newHomeWorth(r)) / worth <= 0.5) { r.prev = 'NED'; r.ctrl = 'JAP'; gone += newHomeWorth(r); }
+    for (const u of [...g.byName['Batavia'].units]) if (u.nat === 'NED') removeCorps(g, u);
+    capture(g, g.byName['Batavia'], 'JAP');
+    expect([g.regions[g.nations.NED.capital].name, seatIsLast(g, 'NED')]).toEqual(['Soerabaja', 'sure']);
+    expect(g.headlines.some((h) => h.text === 'Batavia is lost. The Dutch government moves to Soerabaja and fights on from there. No other port is left to lead from: if Soerabaja falls, your campaign ends.')).toBe(true);
+  });
+
+  it('keeps the troops a landing would have to beat when the rest is sent to the front', () => {
+    const g = java(5), city = g.byName['Batavia'], beach = g.byName['Semarang'];
+    addCorps(g, 'NED', 'Semarang garrison', 'inf', 1, beach.id, {});
+    const need = seatGuard(g, 'NED'), now = reservesOf(g)!, stay = now.stays.filter((x) => x.region === city.id).flatMap((x) => x.corps);
+    expect(need).toBeGreaterThanOrEqual(SEAT_LEAST);
+    expect(stay.reduce((n, c) => n + c.divs * c.str, 0)).toBeGreaterThanOrEqual(Math.min(5, need));
+    expect(now.waiting.every((c) => c.reg !== beach.id)).toBe(true);
+    // With the Indies his, one guards the city as at any capital, and the rest may go.
+    const all = java(5, () => false);
+    expect(seatGuard(all, 'NED')).toBe(0);
+    expect(reservesOf(all)!.stays.filter((x) => x.region === city.id && x.why === 'capital').flatMap((x) => x.corps)).toHaveLength(1);
+  });
+
+  // (Find 20 of the same: from August 1942 on SEND stripped Batavia while other ports were left, and from October, when it
+  // was the last, it brought nobody, though two corps stood at Semarang.)
+  it('keeps three divisions while other ports are left too, and is filled up first when it has fewer', () => {
+    const g = java(5, (r) => r.name === 'Pontianak'), city = g.byName['Batavia'];
+    expect([seatIsLast(g, 'NED'), seaThreat(g, 'NED'), seatGuard(g, 'NED')]).toEqual([null, null, SEAT_LEAST]);
+    const kept = reservesOf(g)!.stays.filter((x) => x.region === city.id && x.why === 'capital').flatMap((x) => x.corps);
+    expect(kept.reduce((n, c) => n + c.divs * c.str, 0)).toBe(SEAT_LEAST);
+    expect(fallWarning(g)?.sub ?? '').not.toMatch(/land at Batavia/);
+
+    const thin = java(0.5), beach = thin.byName['Semarang'], next = thin.byName['Bandoeng'];
+    for (const r of [beach, next]) for (let k = 0; k < 2; k++) addCorps(thin, 'NED', `${r.name} ${k + 1}`, 'inf', 1, r.id, {});
+    const plan = planReserves(thin)!, [first] = plan.goals;
+    expect([first.front.region, first.front.seat! >= SEAT_LEAST, first.send.map((x) => thin.regions[x.c.reg].name).sort()]).toEqual([thin.byName['Batavia'].id, true, ['Bandoeng', 'Semarang']]);
+    TC.load(saveGame(thin));
+    const page = TC.page('moves'), row = page.sections.flatMap((x: { rows?: { title: string; lines: string[] }[] }) => x.rows ?? []).find((x: { title: string }) => x.title.startsWith('Batavia'));
+    expect(row.title).toBe('Batavia  \u00B7  2 corps');
+    expect(row.lines[1]).toBe('Your government sits there, and the enemy can land. Too few troops hold it to throw a landing back.');
+    expect(sendReserves(thin, plan).goals[0].front.region).toBe(thin.byName['Batavia'].id);
+    // (Find 25: Batavia empty, the enemy two marches off, and two corps next door "guard your capital: Bandoeng".) They go in.
+    const near = java(1), town = near.byName['Bandoeng'];
+    for (let k = 0; k < 4; k++) addCorps(near, 'NED', `Bandoeng ${k + 1}`, 'inf', 1, town.id, {});
+    addCorps(near, 'JAP', 'Palembang force', 'inf', 1, near.byName['Palembang'].id, {});
+    computeSupply(near);
+    const asks = seatGuard(near, 'NED'), home = planReserves(near)!, to = home.goals.find((x) => x.front.region === near.byName['Batavia'].id)!;
+    const come = to.send.filter((x) => x.c.reg === town.id).length, rest = home.now.stays.filter((x) => x.region === town.id && x.why === 'capital').flatMap((x) => x.corps).length;
+    expect([come, come + 1 >= asks, come < asks, rest]).toEqual([Math.ceil(asks) - 1, true, true, 4 - come]);
+    // Held by enough, it asks for nobody.
+    expect(planReserves(java(5))!.now.room.every((f) => !f.seat)).toBe(true);
+  }, 60_000);
+
+  // (Find 23: Batavia asked for three divisions and kept three, one of them under orders for Padang, and stood with two.)
+  it('and a corps under orders to march away counts for no guard there', () => {
+    const g = java(5), city = g.byName['Batavia'], cs = city.units.filter((u) => u.nat === 'NED'), weigh = (list: typeof cs): number => list.reduce((n, c) => n + c.divs * c.str, 0);
+    const before = seaThreat(g, 'NED')!, asked = seatGuard(g, 'NED');
+    cs[0].ap = 0;
+    expect(orderMarch(g, cs[0], g.byName['Soerabaja'].id)).toMatchObject({ kept: true, moved: 0 });
+    const now = seaThreat(g, 'NED')!;
+    expect([now.corps, now.own, now.odds > before.odds]).toEqual([4, 4, true]);
+    expect(seatGuard(g, 'NED')).toBeCloseTo(asked, 6);
+    const stay = reservesOf(g)!.stays.filter((x) => x.region === city.id && x.why === 'capital').flatMap((x) => x.corps);
+    expect(stay.includes(cs[0])).toBe(false);
+    expect(weigh(stay)).toBeGreaterThanOrEqual(Math.min(4, asked));
+  }, 60_000);
+
+  it('and no attack takes them along: the list and the card keep them at home, and the card says what his own order would do', () => {
+    // Bandoeng, beside the city, is lost to one Japanese corps; eight divisions stand in Batavia.
+    const beside = (n: number): Game => {
+      const g = java(n), there = g.byName['Bandoeng'];
+      for (const u of [...there.units]) removeCorps(g, u);
+      there.prev = 'NED'; there.ctrl = 'JAP';
+      addCorps(g, 'JAP', 'Bandoeng garrison', 'inf', 1, there.id, {}).str = 0.3;
+      computeSupply(g);
+      return g;
+    };
+    const g = beside(8), city = g.byName['Batavia'], target = g.byName['Bandoeng'];
+    const need = seatGuard(g, 'NED'), inCity = city.units.filter((u) => u.nat === 'NED'), weigh = (cs: typeof city.units): number => cs.reduce((n, c) => n + c.divs * c.str, 0);
+    expect([need >= SEAT_LEAST, weigh(inCity)]).toEqual([true, 8]);
+    const all = seatLeftOpen(g, 'NED', inCity, target)!;
+    expect([all.beside, all.road, all.sea?.nat]).toEqual([undefined, undefined, 'JAP']);
+    expect(weigh(all.stay!)).toBeGreaterThanOrEqual(need);
+    expect(weigh(all.stay!) - all.stay![0].divs).toBeLessThan(need);
+    expect(seatLeftOpen(g, 'NED', inCity.filter((c) => !all.stay!.includes(c)), target)).toBeNull();
+    const row = attacksNow(g).find((x) => x.at === target.id)!;
+    expect(row.corps.length).toBeGreaterThan(0);
+    expect(weigh(inCity.filter((c) => !row.corps.includes(c.id)))).toBeGreaterThanOrEqual(need);
+    // One picked by hand: the staff brings in others from the city, and leaves the guard there.
+    const opened = openingForce(g, [inCity[0]], target).corps;
+    expect(weigh(inCity.filter((c) => !opened.includes(c)))).toBeGreaterThanOrEqual(need);
+    // The whole of a smaller garrison on his own order: his to say, and told in red.
+    const small = beside(4);
+    // (Find 22: Bandoeng, his own town next door, 88% with Batavia's corps and nothing without them, and the page of every
+    // place his armies could take did not name it.) The row stands, and the press for the safe ones leaves it alone.
+    const none = beside(3), called = attacksNow(none).find((x) => x.at === target.id)!;
+    expect([called.seat, called.sure, called.chance >= 0.7]).toEqual([true, false, true]);
+    expect(readAgain(none, called)).toMatchObject({ seat: true, sure: false, corps: called.corps });
+    // (Find 24: that row took all three, and with Bandoeng won the campaign was over the month after.) One will do, so one goes.
+    expect([called.corps.length, called.guard]).toEqual([1, 2]);
+    expect(row.seat).toBeUndefined();
+    TC.load(saveGame(none));
+    const page = TC.page('moves'), said = page.sections.flatMap((x: { rows?: { title: string; lines: string[] }[] }) => x.rows ?? []).find((x: { title: string }) => /BANDOENG/i.test(x.title));
+    expect(said.lines.join(' ')).toContain('It takes troops out of Batavia, where your government sits and the enemy can land, so it is yours to call.');
+    TC.load(saveGame(small));
+    const card = TC.previewAttack(small.byName['Batavia'].units.map((c) => c.id), target.id, false);
+    expect(card.empties.red).toBe(true);
+    expect(card.empties.text).toContain('Japanese troops at Pontianak can land at Batavia next month. No other port is left to lead from: if Batavia falls, your campaign ends.');
+  }, 60_000);
+});
+
+// (The same playtest: Belgium's army sat in the Congo from 1942 on with "New research" for an aim.)
+describe('the next aim of a country that has lost its homeland', () => {
+  it('is the way home: the capital it left, with the nearest ground of its side and whether its corps are there', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    expect(setNextAim(g, true)).toBe(true);
+    const old = g.regions[g.flags['exhome:NED']];
+    expect(layAim(g, 'NED')).toBe('The way home');
+    const v = aimView(g, 'NED');
+    expect([v.id, v.text.startsWith('Amsterdam is in your hands, or an ally\'s, by the end of '), v.label, v.done]).toEqual(['home', true, "Amsterdam in your hands or an ally's", false]);
+    // Alone against Germany it is told what would open the way; with Britain on its side, which harbour lies nearest.
+    expect(v.line).toBe('In the hands of Germany. No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).');
+    g.nations.NED.league = g.nations.UK.league = true;
+    expect([allied(g, 'NED', 'UK'), aimView(g, 'NED').line]).toEqual([true,
+      'In the hands of Germany. No road leads there from your side\'s ground yet. The harbour nearest to it is Dover, and a landing of your side\'s can open the way. None of your 11 corps is there yet: bring some by road or by rail. You have no ships to bring them by sea.']);
+    // (On this map the Dutch keep no harbour for a yard. With troopships of its own the line says BY SEA again.)
+    g.nations.NED.sealift = 1;
+    expect(aimView(g, 'NED').line).toContain('bring some by road, by rail or BY SEA.');
+    g.nations.NED.sealift = 0;
+    // An ally takes it, and the aim is won; and it is never laid twice running.
+    old.prev = 'GER'; old.ctrl = 'UK';
+    expect([aimView(g, 'NED').done, aimView(g, 'NED').line]).toEqual([true, 'Held by the United Kingdom.']);
+    old.ctrl = 'GER';
+    delete g.flags['aim:open'];
+    expect(layAim(g, 'NED')).not.toBe('The way home');
+    // At home there is no such aim.
+    const home = war('NED');
+    setNextAim(home, true);
+    expect(layAim(home, 'NED')).not.toBe('The way home');
+  }, 60_000);
 });
 
 describe('what the player reads', () => {

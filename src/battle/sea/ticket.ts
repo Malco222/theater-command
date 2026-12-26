@@ -16,7 +16,7 @@ import type { ForceTicket, Side, SideTicket } from '../core/types';
 import { DICE, RULES_CLASSES, SEA, waterOf } from './numbers';
 import { shipWords } from './result';
 import { hullsOf } from './pieces';
-import { SEA_CLASSES, SEA_KIND, type FleetTicket, type SeaClass, type SeaSailors, type SeaShips, type SeaTicket, type ShipRow } from './types';
+import { SEA_CLASSES, SEA_KIND, type FleetTicket, type SeaClass, type SeaNight, type SeaSailors, type SeaShips, type SeaTicket, type ShipRow } from './types';
 import { seaAction } from '../../campaign/sea-words';
 
 const surfaceOf = (f: Fleet): SeaShips => ({ bb: f.ships.bb, cv: f.ships.cv, ca: f.ships.ca, dd: f.ships.dd });
@@ -97,10 +97,11 @@ function researchOf(g: Game, nat: string): string[] {
 }
 
 /** The lines the card shows before the fight, in the rules' own words (navy.ts seaBattles, seaplan.ts). */
-function linesOf(fleets: FleetTicket[], air: Record<Side, number>, odds: number): TicketLine[] {
+function linesOf(fleets: FleetTicket[], air: Record<Side, number>, odds: number, night: SeaNight | null, adj: Record<Side, string>): TicketLine[] {
   const ships = (side: Side): SeaShips => { const s: SeaShips = { bb: 0, cv: 0, ca: 0, dd: 0 }; for (const f of fleets) if (f.side === side) for (const c of SEA_CLASSES) s[c] += f.ships[c]; return s; };
   const lines: TicketLine[] = [{ label: 'Forces', value: `${shipWords(ships('att'))} against ${shipWords(ships('def'))}` }];
   if (air.att > 0.5 || air.def > 0.5) lines.push({ label: 'Air', value: air.att > air.def ? 'The attacker has the stronger air cover from the coast' : air.def > air.att ? 'The defender has the stronger air cover from the coast' : 'Even', effect: `Worth ${Math.round(air.att)} against ${Math.round(air.def)}` });
+  if (night) lines.push({ label: 'Light', value: `By night, ${moonWords(night.moon)}`, effect: `Nobody shoots at what he cannot see${radarWords(night, adj) ? `. ${radarWords(night, adj)}` : ''}` });
   lines.push({ label: 'Odds', value: `${odds.toFixed(1)} to 1`, effect: `Between ${(odds * DICE[0]).toFixed(1)} and ${(odds * DICE[1]).toFixed(1)} to 1 as the day goes` });
   return lines;
 }
@@ -152,6 +153,66 @@ export function setOwnWater(g: Game, on: boolean): void {
 }
 
 /**
+ * The admiral's orders count (release 2; sim.ts admiral): on in a grand campaign whose 'seaOrders' flag is set, as own
+ * water is. Set by setSeaOrders (the options page's 'seaordersrule'); the ticket only reads it.
+ */
+export const seaOrdersOn = (g: Game): boolean => g.flags.open === 1 && g.flags.seaOrders === 1;
+
+/** Turns the admiral's orders on or off in a campaign under way, as own water's switch is: off deletes the flag, so the
+ *  save is as one that never had it. It changes nothing else. */
+export function setSeaOrders(g: Game, on: boolean): void {
+  if (on) g.flags.seaOrders = 1;
+  else delete g.flags.seaOrders;
+}
+
+/**
+ * Fleet actions by night (release 2; sim.ts lookOut, data/battle/sea.json night): on in a grand campaign whose 'seaNights'
+ * flag is set, as the admiral's orders are. Set by setSeaNights (the options page's 'seanightsrule'); the ticket only reads it.
+ */
+export const seaNightsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.seaNights === 1;
+
+/** Turns night actions on or off in a campaign under way, as the admiral's orders' switch is: off deletes the flag, so the
+ *  save is as one that never had it. It changes nothing else. */
+export function setSeaNights(g: Game, on: boolean): void {
+  if (on) g.flags.seaNights = 1;
+  else delete g.flags.seaNights;
+}
+
+/** A number from 0 to 1 for an action, by a hash of the war, the month, the sea and who found whom: no dice are drawn, and
+ *  the same action is always met in the same light. */
+const nightDraw = (g: Game, m: Pick<SeaMeeting, 'turn' | 'zone' | 'nat'>, what: string): number => hashString(`seanight:${what}:${g.seed}:${m.turn}:${m.zone}:${m.nat}`) / 4294967296;
+
+/** Whether a campaign's action is fought by night: with the switch on, a share of those no carrier is in (sea.json
+ *  night.share). */
+export const byNight = (g: Game, m: Pick<SeaMeeting, 'turn' | 'zone' | 'nat'>, fleets: FleetTicket[]): boolean =>
+  seaNightsOn(g) && !fleets.some((f) => f.ships.cv > 0) && nightDraw(g, m, 'dark') < SEA.night.share;
+
+/** The night an action is fought in: the moon's age, how high she stands and where, by hashes; and radar for a side whose
+ *  navy has the research that lays guns by it (tech.json firecontrol). */
+export function nightFor(g: Game, m: Pick<SeaMeeting, 'turn' | 'zone' | 'nat'>, nats: Record<Side, string>): SeaNight {
+  const has = (nat: string): boolean => techRules(g) && (g.nations[nat]?.tech?.done ?? []).includes('firecontrol');
+  const radar: SeaNight['radar'] = { ...(has(nats.att) ? { att: true } : {}), ...(has(nats.def) ? { def: true } : {}) };
+  return {
+    moon: { lit: Math.round((1 - Math.cos(2 * Math.PI * nightDraw(g, m, 'age'))) * 50) / 100, up: Math.round(-25 + 80 * nightDraw(g, m, 'height')), from: Math.round(200 * Math.PI * nightDraw(g, m, 'bearing')) / 100 },
+    ...(Object.keys(radar).length ? { radar } : {}),
+  };
+}
+
+/** The moon in words: "no moon", "a half moon low in the sky", "a full moon". */
+export function moonWords({ lit, up }: SeaNight['moon']): string {
+  if (up <= 0 || lit < 0.06) return 'no moon';
+  return `${lit > 0.9 ? 'a full moon' : lit > 0.65 ? 'a bright moon' : lit > 0.35 ? 'a half moon' : 'a thin moon'}${up < 15 ? ' low over the sea' : ''}`;
+}
+/** A night action in a sentence or two, for the card the 3D game asks with. */
+export const nightWords = (night: SeaNight, adj: Record<Side, string>): string =>
+  `A night action, with ${moonWords(night.moon)}. ${radarWords(night, adj) || 'Neither fleet has radar'}.`;
+/** Whose guns find the range by radar, in words for the card; empty with nobody's. */
+function radarWords(night: SeaNight, adj: Record<Side, string>): string {
+  const { att, def } = night.radar ?? {};
+  return att && def ? 'Both fleets have radar' : att || def ? `The ${adj[att ? 'att' : 'def']} fleet has radar` : '';
+}
+
+/**
  * What the field needs of men in the water for an action in this sea this month, with the switch on: the water's band
  * from the historian's table. The calls are left to the staff (stop for survivors where it holds the water; fight for
  * every ship) until the campaign carries the player's calls and the staff's submarine rule (form B3: the rules
@@ -177,17 +238,18 @@ export function seaTicket(g: Game, m: SeaMeeting): SeaTicket {
   const odds = m.A / Math.max(1e-6, m.D);
   const air = { att: m.airA, def: m.airD };
   const sailors = sailorsOf(g, m.zone);
+  const night = byNight(g, m, fleets) ? nightFor(g, m, { att: attNat, def: defNat }) : null;
   return {
     domain: 'sea', kind: SEA_KIND,
     seed: hashString(`seafield:${g.seed}:${g.turn}:${m.zone}:${m.nat}`),
     turn: g.turn, date: turnToDate(g.turn).label,
     // The second in the same sea this month is "The second action ...", as the battle stars name it.
     title: seaAction(zone.name, 1 + g.seaReports.filter((r) => r.turn === g.turn && r.zone === m.zone).length),
-    place: { zone: m.zone, zoneName: zone.name, fleets, air, ...(sailors ? { sailors } : {}), ...(ownWaterOn(g) ? { ownWater: true as const } : {}) },
+    place: { zone: m.zone, zoneName: zone.name, fleets, air, ...(sailors ? { sailors } : {}), ...(ownWaterOn(g) ? { ownWater: true as const } : {}), ...(seaOrdersOn(g) ? { admiral: true as const } : {}), ...(night ? { night } : {}) },
     att: sideTicket(attNat, nation(attNat).adj, nation(attNat).color, human('att'), fleets.filter((f) => f.side === 'att'), researchOf(g, attNat)),
     def: sideTicket(defNat, nation(defNat).adj, nation(defNat).color, human('def'), fleets.filter((f) => f.side === 'def'), researchOf(g, defNat)),
     reckoning: { A: m.A, D: m.D, odds, dice: DICE, even: 1 },
-    lines: linesOf(fleets, air, odds),
+    lines: linesOf(fleets, air, odds, night, { att: nation(attNat).adj, def: nation(defNat).adj }),
     limit: SEA.field.limit,
   };
 }
@@ -203,7 +265,7 @@ export interface PlainFleet { name: string; nat: string; ships: Partial<SeaShips
  * as the switch would put them on the ticket (its 'early' names fleets by their place in att then def, from 1, as the
  * ids are given here); none where left out.
  */
-export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Partial<Record<Side, number>>; seed: number; odds?: number; human?: Side | null; zoneName?: string; title?: string; research?: Partial<Record<Side, string[]>>; sailors?: SeaSailors; ownWater?: boolean }): SeaTicket {
+export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Partial<Record<Side, number>>; seed: number; odds?: number; human?: Side | null; zoneName?: string; title?: string; research?: Partial<Record<Side, string[]>>; sailors?: SeaSailors; ownWater?: boolean; admiral?: boolean; night?: SeaNight }): SeaTicket {
   let id = 1;
   const make = (p: PlainFleet, side: Side): FleetTicket => {
     const ships = { bb: p.ships.bb ?? 0, cv: p.ships.cv ?? 0, ca: p.ships.ca ?? 0, dd: p.ships.dd ?? 0 }, rows = rowsOf(p.rows, ships);
@@ -227,11 +289,11 @@ export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Par
   return {
     domain: 'sea', kind: SEA_KIND, seed: o.seed, turn: 0, date: 'September 1939',
     title: o.title ?? seaAction(o.zoneName ?? 'North Sea'),
-    place: { zone: 0, zoneName: o.zoneName ?? 'North Sea', fleets, air, ...(o.sailors ? { sailors: o.sailors } : {}), ...(o.ownWater ? { ownWater: true as const } : {}) },
+    place: { zone: 0, zoneName: o.zoneName ?? 'North Sea', fleets, air, ...(o.sailors ? { sailors: o.sailors } : {}), ...(o.ownWater ? { ownWater: true as const } : {}), ...(o.admiral ? { admiral: true as const } : {}), ...(o.night ? { night: o.night } : {}) },
     att: sideTicket(nat('att'), nat('att'), '#5577aa', o.human === 'att', fleets.filter((f) => f.side === 'att'), o.research?.att),
     def: sideTicket(nat('def'), nat('def'), '#aa5544', o.human === 'def', fleets.filter((f) => f.side === 'def'), o.research?.def),
     reckoning: { A, D, odds, dice: DICE, even: 1 },
-    lines: linesOf(fleets, air, odds),
+    lines: linesOf(fleets, air, odds, o.night ?? null, { att: nat('att'), def: nat('def') }),
     limit: SEA.field.limit,
   };
 }

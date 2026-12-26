@@ -1,0 +1,45 @@
+# The sailors on deck seen from as near as his own camera goes (the rows deckcrew and seacommand; Battle/DECK-CREW.md).
+# With Tools/sea_live/mac/line.json: one battleship a side, with cruisers and destroyers.
+2.5     picture 01-beside-his-flagship
+4       press begin
+13      pick mine 0
+14.5    order enemy 0
+16      press low
+20      wheel 12
+24      picture 02-the-nearest-his-own-view-goes
+# (the wheel turned on from there: alongside her, among her men; the quiet then runs at the battle's own pace)
+25      wheel 2
+30      picture 03-alongside-her
+31      wheel 9
+35      picture 04-in-among-her-men
+36      slide 60 0
+39      picture 05-along-her-rail
+40      twist 40
+43      picture 06-turned-along-her-deck
+44      wheel -9
+49      picture 07-off-her-again
+50      press ride
+54      wheel 12
+58      picture 08-riding-her
+59      press back
+60      press speed:4
+@290    press speed:1
++2      press low
++7      wheel 12
++4      wheel 2
++5      picture 09-alongside-in-the-fight
++0.5    wheel 9
++4      picture 10-among-her-men-in-the-fight
++0.5    key Space
++1.5    picture 11-held
++0.5    key Space
++1      press film
++5      picture 12-the-film
++8      picture 13-the-film
++8      picture 14-the-film
++8      picture 15-the-film
++8      press back
++2      press speed:4
+over+2  picture 16-the-end
+over+9  press continue
+over+13 quit

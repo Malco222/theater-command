@@ -130,12 +130,14 @@ namespace WeatherFall
 		R.SnowStrengthAlpha = 0.7;
 		R.StrengthLength = 0.3;
 		R.Snow = {
-			Snowed("near", 8.0, 2.0, 0.03, 0.9, 0.4, 1.0, 0.12, 2),
-			Snowed("middle", 22.0, 1.0, 0.025, 0.8, 3.0, 4.5, 0.15, 0),
-			Snowed("far", 64.0, 0.2, 0.05, 0.55, 8.0, 12.0, 0.2, -1),
+			Snowed("near", 8.0, 5.0, 0.03, 0.9, 0.7, 2.2, 0.12, 2),
+			Snowed("middle", 22.0, 3.5, 0.025, 0.9, 3.0, 4.5, 0.15, 0),
+			Snowed("far", 44.0, 0.6, 0.045, 0.7, 8.0, 11.0, 0.2, -1),
 		};
-		// (the flakes soft discs, the near ones 5 to 9 pixels in a 675-pixel picture and the middle ones 2 to 4, as the
-		// big soft flakes a lens sees near it: the art director's S3, round 2)
+		R.SnowShutter = 0.025;
+		// (the flakes soft, the near ones 5 to 9 pixels in a 675-pixel picture and the middle ones 2 to 4, as the big soft
+		// flakes a lens sees near it: the art director's S3, round 2. Three times as many since 25 December, the far
+		// box smaller, so that they stand thick; none whole within 2.2 m, where a round one read as a lamp)
 		R.Snow[0].WindShare = 0.75;
 		R.Snow[2].WindShare = 0.45;
 		return R;
@@ -155,6 +157,7 @@ namespace WeatherFall
 		Num("strength_alpha", StrengthAlpha);
 		Num("strength_alpha_curve", StrengthAlphaCurve);
 		Num("snow_strength_alpha", SnowStrengthAlpha);
+		Num("snow_shutter_s", SnowShutter);
 		Num("strength_length", StrengthLength);
 		double Most = MostDrops;
 		Num("most_drops", Most);
@@ -165,6 +168,7 @@ namespace WeatherFall
 		StrengthAlpha = std::clamp(StrengthAlpha, 0.0, 1.0);
 		StrengthAlphaCurve = std::clamp(StrengthAlphaCurve, 0.25, 4.0);
 		SnowStrengthAlpha = std::clamp(SnowStrengthAlpha, 0.0, 1.0);
+		SnowShutter = std::clamp(SnowShutter, 0.0, 0.1);
 		StrengthLength = std::clamp(StrengthLength, 0.0, 1.0);
 		for (Layer& L : Rain) ReadLayer(Find, "rain", L);
 		for (Layer& L : Snow) ReadLayer(Find, "snow", L);
@@ -205,16 +209,19 @@ namespace WeatherFall
 		return std::round(Wind / Step) * Step;
 	}
 
-	Mesh Make(const Layer& L, double Step, int MostDrops, uint64_t Seed)
+	Mesh Make(const Layer& L, double Step, int MostDrops, uint64_t Seed, double UpTo)
 	{
 		Mesh M;
 		const int N = DropsIn(L, MostDrops);
-		M.DropCount = N;
-		const size_t Points = static_cast<size_t>(N) * 4 + 2;
+		M.Whole = N;
+		// (only the drops a strength up to UpTo can show; anything that is not a number under 1 makes them all)
+		const bool bAll = !(UpTo < 1.0);
+		const double Under = bAll ? 2.0 : std::max(0.0, UpTo) + TurnSlack;
+		const size_t Points = (bAll ? static_cast<size_t>(N) : std::min(static_cast<size_t>(N), static_cast<size_t>(Under * N) + 2)) * 4 + 2;
 		M.Points.reserve(Points * 3);
 		M.Corners.reserve(Points * 2);
 		M.Drops.reserve(Points * 4);
-		M.Triangles.reserve(static_cast<size_t>(N) * 6);
+		M.Triangles.reserve((Points - 2) / 4 * 6);
 		static const float CornerOf[4][2] = { { -1.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
 		for (int I = 0; I < N; ++I)
 		{
@@ -227,6 +234,10 @@ namespace WeatherFall
 			const float Size = static_cast<float>(Share(Seed, K + 5));
 			// (its turn to show: the drops a strength shows are the same wherever the eye is, spread evenly through the box)
 			const float Turn = static_cast<float>((static_cast<double>(I) + Share(Seed, K + 6)) / std::max(1, N));
+			if (static_cast<double>(Turn) >= Under)
+			{
+				break; // (the turns rise with I: no drop after this one shows at such a strength either)
+			}
 			const int First = static_cast<int>(M.Points.size() / 3);
 			for (int C = 0; C < 4; ++C)
 			{
@@ -235,6 +246,7 @@ namespace WeatherFall
 				M.Drops.insert(M.Drops.end(), { Steps, Phase, Size, Turn });
 			}
 			M.Triangles.insert(M.Triangles.end(), { First, First + 1, First + 2, First, First + 2, First + 3 });
+			++M.DropCount;
 		}
 		// (the bounds: a box's side either way of the middle, so the mesh, kept at the eye, is never left out of the picture)
 		const float B = static_cast<float>(L.Box);
@@ -263,7 +275,7 @@ namespace WeatherFall
 		P.Move[2] = static_cast<float>(Step);
 		P.Move[3] = static_cast<float>(K == Kind::Snow ? L.Flutter : 0.0);
 		P.Look[0] = static_cast<float>(L.Width);
-		P.Look[1] = static_cast<float>(L.Length * (R.StrengthLength + (1.0 - R.StrengthLength) * S));
+		P.Look[1] = static_cast<float>(K == Kind::Snow ? R.SnowShutter : L.Length * (R.StrengthLength + (1.0 - R.StrengthLength) * S));
 		P.Look[2] = static_cast<float>(L.NearFrom);
 		P.Look[3] = static_cast<float>(L.NearFull);
 		P.Lens[0] = static_cast<float>(std::max(0.0, PixelAngle));

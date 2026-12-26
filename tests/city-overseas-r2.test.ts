@@ -118,14 +118,14 @@ describe('what it leaves to the other readings', () => {
   it('a goal town and a city together share the one row, the goal\'s town first', () => {
     const g = seat('UK', ['GER', 'ITA']), r = at(g, 'El Alamein');
     clear(g, r); r.ctrl = 'ITA'; r.since = g.turn;
-    put(g, 'ITA', '10th Army (test)', 4, r);
+    // (An army with a real chance of taking them: at a few chances in a hundred the list keeps quiet, army-abroad-r2.)
+    put(g, 'ITA', '10th Army (test)', 16, r);
     const cities = cityThreats(g, 'UK', all(g)).map((t) => g.regions[t.region].name);
+    expect(cities).toEqual(['Alexandria']);
     const x = row(list(g), THREAT)!;
-    if (cities.length) {
-      expect(x.t).toBe(`${1 + cities.length} TOWNS OF YOURS ARE THREATENED`);
-      expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for.');
-      expect(x.tip).toContain(`The enemy threatens ${cities[0]}`);
-    } else expect(x.t).toBe('CAIRO IS THREATENED');
+    expect(x.t).toBe('2 TOWNS OF YOURS ARE THREATENED');
+    expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for.');
+    expect(x.tip).toContain('The enemy threatens Alexandria too.');
   });
 
   it('ground he has conquered, and his home ground, are not in it', () => {
@@ -158,7 +158,7 @@ describe('Manila, every army beside it and the way by sea', () => {
     const x = row(list(g), THREAT)!;
     expect(x.t).toBe('MANILA IS THREATENED');
     expect(x.tip.startsWith('Beside Manila stand ')).toBe(true);
-    expect(x.tip).toMatch(/Japanese (army of \d+ corps|corps[^.]*) at Lingayen and (2|a) Japanese corps[^.]* at Bataan/);
+    expect(x.tip).toMatch(/Japanese (army of \d+ corps|corps[^.]*) at Lingayen and (2|a) Japanese corps[^.]* (at|in) Bataan/);
     // one army beside it reads as it always did
     const one = luzon('Lingayen');
     expect(cityThreats(one, 'USA', all(one))[0].also).toBeUndefined();

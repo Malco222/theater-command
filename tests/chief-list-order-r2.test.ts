@@ -57,20 +57,23 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // (Until find A37 of the Pacific playtest of 24 December 2026 this was A CORPS HAS NO SUPPLIES, whose advice is to
     // march back. No road leads home from Kent: a corps only a ship can reach has the row that says so, forgotten.ts.)
     expect(after[0], names(after)).toMatchObject({ t: 'A CORPS CUT OFF IN KENT', tone: 2 });
-    // Five rows or fewer: nothing folds, and the rest stand as they stood.
+    // (With the sixth round's row that is six, so the chores share one; the rest stand as they stood.)
     expect(after.length).toBeLessThanOrEqual(5);
     // (the province the corps stands in can build too: the towns' number is left out)
     const bare = (rows: Todo[]): string[] => rows.map((r) => r.t.replace(/^\d+ TOWNS/, 'TOWNS'));
     // (Release 2's next aim, the campaign playtest of 24 December 2026, findings 1 and 8: the aim's row stands first
     // while the list has room for it, and gives way when a sixth row comes, so that no job of his is sent into a
     // shared row for it. The jobs below stand as they stood.)
-    expect(bare(before)[0]).toBe('NEXT AIM: TAKE KATOWICE');
+    // (The sixth round of the same day: the ground his armies could take has a row in war's first month, which makes six.)
+    expect(before.some((r) => r.t.startsWith('NEXT AIM'))).toBe(false);
+    expect(bare(before)[0]).toBe('GROUND YOU COULD TAKE THIS MONTH');
     // (The Pacific playtest of the same day, find J61: with a red row on the list, what only offers him something, here
     // the idle design teams and the towns that can build, stands after every other job.)
-    const offers = (t: string): boolean => /DESIGN TEAMS|WORTH BUILDING IN$/.test(t), jobs = bare(before).slice(1);
-    expect(jobs.filter(offers)).toHaveLength(2);
-    expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), ...jobs.filter(offers)]);
-    expect(after.some((r) => /CHORES|NEXT AIM/.test(r.t))).toBe(false);
+    const offers = (t: string): boolean => /DESIGN TEAMS|WORTH BUILDING IN$|^GROUND YOU/.test(t), jobs = bare(before);
+    expect(jobs.filter(offers)).toHaveLength(3);
+    expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
+    expect(after.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\); \d+ towns are worth building in/);
+    expect(after.some((r) => /NEXT AIM/.test(r.t))).toBe(false);
   }, 240000);
 
   it('never sends the screen more than five rows while chores stand among them: they share a row that names each', () => {
@@ -78,6 +81,8 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     const g = game();
     strand(g);
     setDamage(g, g.regions[g.nations.GER.capital], 12);
+    // (Two corps wait in the rear as the war opens, and that few are not told of at all.)
+    addCorps(g, 'GER', '92nd Test Corps', 'inf', 3, 'Bavaria', {});
     put(g);
     const rows = todo();
     expect(rows.length, names(rows)).toBeLessThanOrEqual(5);
@@ -88,11 +93,12 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // of the campaign playtest of the same day: and those worth building in.)
     // (Find 1 of the third playtest of 24 December 2026: three corps that wait behind the front are a chore too. So few take
     // no row from his next aim, as the first test shows, and share this one.)
-    expect(heap.t, names(rows)).toBe('4 CHORES WAIT');
+    // (The sixth round of the same day: the ground he could take has a row of its own, so the idle design teams share too.)
+    expect(heap.t, names(rows)).toBe('5 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
     // A press opens what the first of them would open.
     expect(heap.k).toBe('page:moves');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 design teams are idle \(RESEARCH\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);
@@ -102,7 +108,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     put(h);
     const longer = todo();
     expect(longer.length, names(longer)).toBe(5);
-    expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', expect.stringMatching(/OPEN$|GUARD|BARS THE WAY/), '5 CHORES WAIT']);
+    expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', expect.stringMatching(/^GROUND YOU|OPEN$|GUARD|BARS THE WAY/), '5 CHORES WAIT']);
     expect(longer.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\)/);
     // The fold is the list's alone: the count of months a standing job was left goes on as before.
     TC().endMonth();

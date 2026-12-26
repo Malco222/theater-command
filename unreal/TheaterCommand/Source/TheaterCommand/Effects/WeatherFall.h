@@ -49,8 +49,16 @@ public:
 	bool Setup(USceneComponent* Parent, double InUnitsPerMetre, uint64 InSeed = 1);
 	bool IsReady() const { return bReady; }
 
-	/** What falls and how hard (0 to 1); None or 0 draws none. A change of kind makes that kind's meshes. */
+	/** What falls and how hard (0 to 1); None or 0 draws none. A change of kind makes that kind's meshes, with the
+	 * drops this strength can show (WeatherFall::Make's UpTo: the rest of a layer never shows at it, and was four points
+	 * a drop for the chip to fold away every frame). A strength that later rises past what the meshes hold makes them
+	 * again, whole: twice a battle at most. */
 	void SetFall(WeatherFall::Kind InKind, double InStrength);
+	/** Every layer made whole whatever the strength, as before 25 December 2026 (the land battle's
+	 * "-TheaterLandFallWhole": the way back, and the other half of a pair of stills). Before SetFall. */
+	void SetWhole(bool bOn) { bWhole = bOn; }
+	/** The strength the meshes hold drops for (1: whole; 0: none made). */
+	double MadeUpTo() const { return MadeTo; }
 	/** The wind, metres a second along the world's own X and Y. */
 	void SetWind(double WorldX, double WorldY);
 	/** The drops' colour (linear): what the haze shows behind them, as the scene's haze is lit. */
@@ -77,7 +85,8 @@ private:
 		WeatherFall::Layer Layer;
 		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Ink;
-		int32 Drops = 0;
+		int32 Drops = 0;  // the layer's drops (what a strength of 1 shows)
+		int32 Held = 0;   // the drops its mesh holds
 		FVector Placed = FVector(1.0e30, 1.0e30, 1.0e30);
 	};
 
@@ -94,6 +103,8 @@ private:
 	WeatherFall::Kind Kind = WeatherFall::Kind::None;
 	WeatherFall::Kind Made = WeatherFall::Kind::None;
 	double Strength = 0.0;
+	double MadeTo = 0.0; // (the strength the meshes hold drops for)
+	bool bWhole = false; // (SetWhole, or a strength that rose past MadeTo: every layer whole from then on)
 	double WindX = 0.0, WindY = 0.0;
 	FLinearColor InkNow = FLinearColor(0.5f, 0.52f, 0.55f, 1.0f);
 	double Light = 1.0;

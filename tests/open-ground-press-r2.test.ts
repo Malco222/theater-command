@@ -11,7 +11,7 @@ import { frontNow, type OpenGoal } from '../src/campaign/openground';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { walkIn } from '../unreal/TheaterCommand/Rules/moves-open';
+import { openGroundRow, walkIn } from '../unreal/TheaterCommand/Rules/moves-open';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
@@ -124,6 +124,52 @@ describe('what it leaves alone', () => {
   }, 60000);
 });
 
+// (The small countries' playtest of 25 December 2026, find 7: Turkey's three corps in Sinai, beside Suez, all walked into
+// the empty desert south of it; five left Damascus, a goal, for another, and it stood open for a year.)
+describe('who of an army goes along', () => {
+  /** Orel empty, and all the other ground beside the army that takes it and beside Orel his own, so that Orel leads nowhere and nobody threatens. `far`: one province beyond Orel left to the enemy, with nobody in it. */
+  const pocket = (far: boolean): { g: Game; from: Region; read: () => OpenGoal } => {
+    const first = open((g) => clear(g, 'Orel')), from = goal(first, 'Orel')!.from;
+    const g = open((y) => {
+      clear(y, 'Orel');
+      const orel = at(y, 'Orel'), home = y.regions[from];
+      const beyond = orel.nb.find((j) => !home.nb.includes(j) && j !== from && !allied(y, 'SOV', y.regions[j].ctrl))!;
+      for (const j of new Set([...orel.nb, ...home.nb, ...y.regions[beyond].nb])) {
+        const r = y.regions[j];
+        if (j === orel.id || j === from) continue;
+        if (allied(y, 'SOV', r.ctrl)) { if (orel.nb.includes(j)) clear(y, r.name); continue; } // (one army alone beside it)
+        clear(y, r.name);
+        if (!(far && j === beyond)) r.ctrl = 'SOV';
+      }
+      while (home.units.filter((c) => !c.dead).length > 4) removeCorps(y, home.units[0]);
+      while (home.units.filter((c) => !c.dead).length < 4) addCorps(y, 'SOV', `Fresh ${home.units.length}`, 'inf', 2, home.id, {});
+      for (const c of home.units) { c.ap = 2; c.fought = false; }
+    });
+    const home = g.regions[from];
+    home.vp = 0; home.cap = false; home.fac = 0;
+    return { g, from: home, read: () => frontNow(g, undefined, true).goals.find((x) => name(g, x.to) === 'Orel')! };
+  };
+
+  it('one corps takes ground that leads no further, and the page says why the rest stay', () => {
+    const { from, read } = pocket(false), x = read();
+    expect([x.from, x.go.length, x.stay, x.keep]).toEqual([from.id, 1, 3, 'end']);
+    const row = page().sections.flatMap((q) => q.rows).find((r) => r.buttons.some((b) => b.act === `walkin:${x.to}`))!;
+    expect(row.lines[0]).toBe(`1 corps from ${from.name} walks in; 3 stay there, since Orel leads no further.`);
+  }, 60000);
+
+  it('the whole army goes where the ground opens more of the enemy, but one corps stays in a town that counts', () => {
+    const { g, from, read } = pocket(true);
+    expect([read().go.length, read().stay]).toEqual([4, 0]);
+    for (const mark of [{ vp: 1 }, { cap: true }, { fac: 2 }]) {
+      Object.assign(from, { vp: 0, cap: false, fac: 0 }, mark);
+      expect([read().go.length, read().stay, read().keep]).toEqual([3, 1, 'guard']);
+    }
+    // (Where another of his stands there already, nobody more is kept.)
+    addCorps(g, 'SOV', 'One that stays', 'inf', 1, from.id, {}).ap = 0;
+    expect(read().go.length).toBe(4);
+  }, 90000);
+});
+
 describe('what came of it', () => {
   it('names what was taken, and who was there after all', () => {
     const g = open((x) => { for (const n of HOLES) clear(x, n); });
@@ -144,5 +190,29 @@ describe("the chief's list", () => {
     expect(row.tip).toContain('A press opens MOVE THE ARMY');
     open();
     expect((TC().view() as Did['view']).todo.some((r) => / LIE OPEN$/.test(r.t))).toBe(false);
+  }, 60000);
+
+  it('counts what the press takes and, of what it leaves to him, only his own towns and works: a standing chore while those are all', () => {
+    const g = open((x) => { for (const n of HOLES) clear(x, n); }), f = frontNow(g);
+    // (Britain, May 1940 to January 1942: the row stood in 16 of 21 months, in 9 of them with nothing for the button.)
+    const now = openGroundRow(g, f)!, own = g.regions[f.goals[0].to];
+    expect(now.cls).toBeUndefined();
+    const was = own.owner;
+    own.owner = g.human!;
+    // (The campaign playtest of 25 December 2026, its fourth round: 14 to 19 months running for Gedaref, Tokar and Wajir,
+    // three empty deserts of his own that no press would walk into.)
+    const none = { ...f, goals: f.goals.map((x) => ({ ...x, risky: true })) };
+    Object.assign(own, { vp: 0, fac: 0, cap: false });
+    expect(openGroundRow(g, none)).toBeNull();
+    own.vp = 1;
+    const one = openGroundRow(g, none)!;
+    expect(one).toMatchObject({ t: 'A PROVINCE LIES OPEN', cls: 'open', offer: false, said: 'a province lies open (MOVE THE ARMY)' });
+    expect(one.tip).toBe(`Nobody is seen at ${own.name}, beside an army of yours that can still move. A press opens MOVE THE ARMY: your staff would not walk into it unasked, and says why.`);
+    // What the press takes counts whoever's it is, and one such makes it news again.
+    const mixed = openGroundRow(g, { ...none, goals: none.goals.map((x, i) => (i === 1 ? { ...x, risky: false } : x)) })!;
+    expect([mixed.t, mixed.cls]).toEqual(['2 PROVINCES LIE OPEN', undefined]);
+    own.owner = 'GER';
+    expect(openGroundRow(g, none)).toBeNull();
+    own.owner = was;
   }, 60000);
 });

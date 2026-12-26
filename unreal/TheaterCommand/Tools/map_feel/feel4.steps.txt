@@ -40,7 +40,7 @@ end-month
 # 006: the second press. Must show January 1942 and the month's card, which leads "Bukovina is lost", stamped LOST, with
 # "The front falls back.". Its rows: Polesie, LOST, "The line broke and the province is lost."; Vinnitsa, LOST, the same
 # words. No place stands twice with the same news; Vinnitsa's railway yard, bombed, is its own row. The raids flown in the
-# new month's first days say so: "225 bombers struck the troops there as January opened."
+# new month's first days say so: "225 bombers broke down its defences as January opened."
 end-month
 # 007: Esc. Must show the map and the list, its first row OIL RUNS OUT THIS MONTH, still amber: the store is not yet empty.
 # (A banner AN ARMY ON YOUR FRONTIER may stand at the top: leave it)

@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 93914f2ce 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 805a4b45b 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2539,10 +2539,10 @@
   function fireWhereTheFightIs(b, side, mine, foes, main) {
     const human = !!b.ticket[side].human;
     const want = /* @__PURE__ */ new Map();
-    const live4 = (g) => g.order?.kind !== "withdraw" && g.hunts === void 0;
+    const live5 = (g) => g.order?.kind !== "withdraw" && g.hunts === void 0;
     const inReach = (g, t) => !t.hid && b.gap(g, t) <= reachOf(g);
     const tanks = b.units.filter((u) => u.side === side && ok(u) && u.kind === "arm");
-    const mortars = mine.filter((g) => g.team === "mor" && live4(g));
+    const mortars = mine.filter((g) => g.team === "mor" && live5(g));
     if (tanks.length && GUNWISE.fire.onGuns > 0) {
       const guns = foes.filter((f) => f.team === "atg" && !f.hid && tanks.some((t) => b.gap(f, t) <= reachOf(f))).sort((a, c) => a.id - c.id);
       for (const f of guns) {
@@ -2551,7 +2551,7 @@
       }
     }
     for (const g of mine) {
-      if (!live4(g) || want.has(g.id)) continue;
+      if (!live5(g) || want.has(g.id)) continue;
       if (g.team === "mg" || g.team === "mor") {
         const own = quarry(b, footOf(b, side, g), foes);
         const t = [g.team === "mor" ? main : null, own].find((x) => !!x && x.kind !== "arm" && x.kind !== "fort" && inReach(g, x) && (g.team === "mor" || b.canSee(g, x)));
@@ -2646,11 +2646,11 @@
   function tanksForTanks(b, side, u, partner, foes) {
     if (!TANKWISE.pin.on || u.kind !== "arm" || u.team) return null;
     const mine = b.units.filter((q) => q.side === side && ok2(q) && q !== u);
-    const free = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
-    if (!free.length) return null;
+    const free2 = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
+    if (!free2.length) return null;
     const foot = partner ? [partner] : mine.filter((q) => ofLine2(q) && LAND.pierce.foot.includes(q.kind));
     const shy = (f) => foot.some((q) => b.pierceShare(q, f, reachOf(q)) < LAND.pierce.shy);
-    const need2 = free.filter(shy);
+    const need2 = free2.filter(shy);
     if (!need2.length) return null;
     return need2.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, need2[0]);
   }
@@ -2950,8 +2950,8 @@
   function teamUp(b, side, u, foes) {
     if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
-    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    const free2 = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
+    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free2(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
     const dir = side === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
     if (b.teamsRule && ownArm(u)) {
@@ -4114,6 +4114,7 @@
         "drift: on the move no line is dressed as on parade: each man drifts up to 'along' metres ahead of and behind his place and 'across' to either side of it, over 'every' [least, most] seconds of his own. rout: in a rout the share in headlong flight, and the share running upright with their rifles (the rest bent low), each for a spell of his own.",
         "react: seconds [least, most] over which a squad's men take up a new order, never all in one moment. rise: a man lying or kneeling who must get up and go (his block gone on, its line swung round) gets up within this many seconds, his own moment; leash: each man's own slack, up to this many metres, before a block going on without him gets him up; calm: a change of the squad's task within this many seconds of its last is taken up by all at once (a squad creeping forward in a firefight changes from moving to firing and back each half second: no man's moment is set back by that). ground: going to ground when fire comes (raw men 'raw' times slower); up: getting up to move, the leader's team first and the rest by teams; settle: taking their firing places as the squad halts; back: falling back, the gun team last; break: a rout (a few go, then the rest); rally: gathering again.",
         "watch: holding or waiting, the men of a squad take different stances by what shelters each (open: the share lying; cover: woods, a bank, a wreck; works: fieldworks and houses) and each keeps his for 'keep' [least, most] seconds of his own; 'sentries' of each squad kneel watching, the duty passing on every 'turn' [least, most] seconds; far from the enemy ('far' metres) a share 'easy' stand easy; its leader has his glasses up a share 'glasses' of the time.",
+        "bare: men on field works with no trench drawn before them (more men than places, works taken from their owners, a field drawn without them) shoot as on open ground: this share from the knee, each man always the same way, the rest lying. Before, a whole line stood upright in the open to shoot (25 Dec 2026, seen in the desert, Italy and China).",
         "scan: a man watching faces his own way: his own lean of up to 'own' radians off the squad's front, a fresh look every 'every' [least, most] seconds within 'arc' radians (sentries the whole of it, the rest 'rest' of it, a man lying 'lying' of it), turning his head and shoulders at 'rate' radians a second; a leader looks along his line to his men a share 'back' of his looks.",
         "pause: a man firing from the line breaks off every 'every' [least, most] seconds for 'for' [least, most] (a fresh clip, a look for his target); a machine gun every 'gun' [least, most] seconds for 'gunFor' (a new belt or drum, a hot barrel).",
         "ready: on the approach, not yet under fire, the distance from the enemy at which each man brings his rifle to the ready, as a share of rifle range (ranges.bound), by his own number between 'ready' [least, most]: the scouts and the wary first, the rest trotting on with rifles at the port.",
@@ -4124,6 +4125,7 @@
       rout: [0.55, 0.27],
       react: { rise: 1.4, leash: 10, calm: 3, ground: [0, 1], raw: 1.5, up: [0, 2.5], settle: [0, 1.5], back: [0, 2], break: [0, 2.5], rally: [0, 2] },
       watch: { open: 0.75, cover: 0.5, works: 0.3, keep: [25, 45], sentries: 2, turn: [40, 80], far: 600, easy: 0.3, glasses: 0.35 },
+      bare: 0.3,
       scan: { own: 0.22, every: [4, 9], arc: 0.6, rest: 0.4, lying: 0.3, rate: 1.6, back: 0.12 },
       pause: { every: [8, 14], for: [2, 3.5], gun: [25, 40], gunFor: [3, 4.5] },
       ready: [0.6, 2.4],
@@ -4359,9 +4361,9 @@
      * along the line before across it; 'whim' (0 to 1, by the man and the place) keeps them from filling it like a rank.
      */
     share(id, men, open, whim) {
-      const out = /* @__PURE__ */ new Map(), free = [];
+      const out = /* @__PURE__ */ new Map(), free2 = [];
       this.slots.forEach((s, i) => {
-        if (!this.has[i] && open(s)) free.push(i);
+        if (!this.has[i] && open(s)) free2.push(i);
       });
       const take = (who, i) => {
         out.set(who, i);
@@ -4379,7 +4381,7 @@
       for (const g of men) {
         if (g.as !== "gun") continue;
         let best = -1, bc = Infinity;
-        for (const i of free) {
+        for (const i of free2) {
           if (this.has[i]) continue;
           const c = cost(g, i, "gun");
           if (c < bc && beside(i, g.by.length)) {
@@ -4393,7 +4395,7 @@
         g.by.forEach((w, k) => take(w, by2[k]));
       }
       const pairs2 = [];
-      for (const g of men) if (!out.has(g.who)) for (const i of free) {
+      for (const g of men) if (!out.has(g.who)) for (const i of free2) {
         if (this.has[i]) continue;
         const c = cost(g, i, g.as) + WHIM * whim(g.who, i);
         if (c < Infinity) pairs2.push([c, g, i]);
@@ -5766,6 +5768,8 @@
     }
     return [least, nx, ny];
   }
+  var WAY = ["vx", "vy", "heading", "speed", "pushed", "front", "track", "wx", "wy", "net", "trod", "jam", "stuck", "fast", "slow", "lastX", "lastY", "harm", "phase", "since"];
+  var BACK = { stood: 3, turned: 0.15 };
   var LEADS = { loader: ["mg", "at", "hmg", "mortar"], crew: ["gun"], rifle: ["officer"], holder: ["holder"], spotter: ["sniper"] };
   var SPACE = { men: 1.6, crew: 1.1, cell: 2, pass: 0.6 };
   var NOBODY = [];
@@ -5840,6 +5844,8 @@
       __publicField(this, "narrow", []);
       __publicField(this, "seed");
       __publicField(this, "settled", false);
+      /** Where each block stood as the steps nobody watches began (unseen); null while the men are watched. */
+      __publicField(this, "left", null);
       /**
        * Platoon cam (release 2; Brian, 22 November: "Do 2 and 3"): the squad leading each side's assault, as [block, group
        * (grp)], chosen every half second (Drill.pickLeads), and the battle time the next choice is made.
@@ -6045,7 +6051,7 @@
      * (thin). They are kept under the block's id less one, negative, so no lookup by a block's id finds them, and the 3D
      * game draws them with the block's own men (view).
      */
-    addMech(u) {
+    addMech(u, was) {
       const key = -(u.id + 1);
       this.squads.delete(key);
       if (!this.b.mech || u.kind !== "arm") return;
@@ -6063,7 +6069,7 @@
         tray: { value: c, enumerable: true },
         men0: { value: Math.round(u.men0 * M.share), enumerable: true }
       });
-      this.squads.set(key, this.make(v, { base, n: c, carriers, of: u.id }));
+      this.squads.set(key, this.make(v, { base, n: c, carriers, of: u.id }, was));
     }
     /**
      * An armoured block's carriers, its tray over four of them (one at least). What its corps carries where the campaign
@@ -6397,7 +6403,7 @@
       });
     }
     // ---- Who is in a block ------------------------------------------------------------------------------------------
-    make(u, mech) {
+    make(u, mech, was) {
       const men = [], veh = [];
       const n = mech ? mech.n : Math.max(0, u.figures0);
       const roles = rolesFor(u.kind, u.tray, n, u.team);
@@ -6514,6 +6520,7 @@
         lost: 0,
         ...mech ? { of: mech.of } : {}
       };
+      if (was) for (const k of WAY) sq[k] = was[k];
       this.layStart(sq);
       return sq;
     }
@@ -6542,10 +6549,11 @@
     layStart(sq) {
       const u = sq.u;
       sq.phase = this.phaseOf(sq);
-      const tpl = u.kind === "arm" || u.kind === "art" ? "line" : sq.phase === "rest" ? "rest" : "line";
+      const files = sq.phase === "column" && u.kind !== "arm" && u.kind !== "art";
+      const tpl = files ? "column" : u.kind === "arm" || u.kind === "art" ? "line" : sq.phase === "rest" ? "rest" : "line";
       for (const m of sq.men) {
         const [a, l] = this.slot(sq, m, tpl);
-        const s = toWorld(u, u.face, a, l);
+        const s = toWorld(u, files ? sq.heading : u.face, a, l);
         const best = this.seek(sq, m, s, this.threatDir(sq), sq.men);
         m.x = best.x;
         m.y = best.y;
@@ -6616,28 +6624,7 @@
       }
       for (const sq of this.squads.values()) {
         const u = sq.u;
-        const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
-        sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
-        sq.lastStr = u.str;
-        const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
-        sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
-        sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
-        sq.lastX = u.x;
-        sq.lastY = u.y;
-        sq.track.push(u.x, u.y);
-        if (sq.track.length > 2) sq.trod += moved;
-        if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
-          const [x0, y0, x1, y1] = sq.track;
-          sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
-          sq.track.splice(0, 2);
-        }
-        const span2 = (sq.track.length / 2 - 1) * DT;
-        sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
-        sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
-        sq.net = Math.hypot(sq.wx, sq.wy);
-        this.gait(sq, span2, moved);
-        sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
-        sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+        this.goes(sq);
         this.dooms(sq);
         if (this.exits && this.leaves(sq)) continue;
         this.falls(sq);
@@ -6675,6 +6662,186 @@
       if (t >= this.leadAt) {
         this.leadAt = t + 0.5;
         this.pickLeads();
+      }
+    }
+    /** What a block has lost and the ground it has made, a step on: what its men go by (its harm, its way, its pace). */
+    goes(sq) {
+      const u = sq.u;
+      const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
+      sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
+      sq.lastStr = u.str;
+      const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
+      sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
+      sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
+      sq.lastX = u.x;
+      sq.lastY = u.y;
+      sq.track.push(u.x, u.y);
+      if (sq.track.length > 2) sq.trod += moved;
+      if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
+        const [x0, y0, x1, y1] = sq.track;
+        sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
+        sq.track.splice(0, 2);
+      }
+      const span2 = (sq.track.length / 2 - 1) * DT;
+      sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
+      sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
+      sq.net = Math.hypot(sq.wx, sq.wy);
+      this.gait(sq, span2, moved);
+      sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
+      sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+    }
+    /**
+     * A step of the fight that nobody watches (LiveBattle.pass, release 2, row `quickpass`; looks only, as all the drill):
+     * the men stay where they are, and only what must not stand still goes on: their blocks' ways and paces, a killing
+     * round in the air, a stretcher on its way, the men of a block that has left the fight. back() stands the rest again.
+     */
+    unseen() {
+      if (this.b.over) return;
+      if (!this.left) {
+        this.left = /* @__PURE__ */ new Map();
+        for (const [key, sq] of this.squads) this.left.set(key, { x: sq.u.x, y: sq.u.y, face: sq.u.face });
+      }
+      this.hullGrid = null;
+      this.footGrid = null;
+      this.drawOn();
+      for (const sq of this.squads.values()) {
+        this.goes(sq);
+        this.dooms(sq);
+        if (this.exits && this.leaves(sq)) continue;
+        if (sq.carries?.length) {
+          for (const c of sq.carries) this.carryStep(sq, c);
+          sq.carries = sq.carries.filter((c) => c.front.job === c || c.rear.job === c);
+        }
+      }
+      this.shellKills.clear();
+      this.byOf.clear();
+      this.landAt.clear();
+      this.hitNow.clear();
+      this.bursts.length = 0;
+    }
+    /**
+     * The men back after steps nobody watched (unseen): those of a block that has gone on are drawn up afresh where it is
+     * now, as it goes now, by what draws them up when the battle opens (make); those of one that has stood stay as they
+     * are. The fallen lie where they fell, and a stretcher and its bearers are where they have got to. Whom the block lost
+     * meanwhile lies on the field at once, with no round for him now. The steps after this one settle the rest: the
+     * picture comes back a few seconds on.
+     */
+    back() {
+      const left = this.left, t = this.b.t;
+      this.left = null;
+      if (!left) return;
+      for (const u of this.b.units) this.join(u);
+      const gone = /* @__PURE__ */ new Set();
+      for (const [key, was] of left) {
+        const sq = this.squads.get(key), u = sq?.u;
+        if (!sq || !u) continue;
+        sq.nextThink = t + roll(this.seed, u.id, key, 6) * 0.3;
+        if (key !== u.id || !live(u) || Math.hypot(u.x - was.x, u.y - was.y) < BACK.stood && Math.abs(wrap(u.face - was.face)) < BACK.turned) continue;
+        const its = [key, -(key + 1), -(key + 1) - 1e6, -(key + 1) - 2e6, -(key + 1) - 3e6];
+        const old = its.map((k) => this.squads.get(k)), h = this.trails.get(key);
+        this.digs?.leave(key);
+        this.squads.set(key, this.make(u, void 0, sq));
+        this.addMech(u, old[1]);
+        this.addEscorts(u);
+        if (h && this.trails.has(key)) this.trails.set(key, h);
+        its.forEach((k, i) => {
+          const now = this.squads.get(k);
+          if (old[i] && now) this.takeUp(old[i], now, gone);
+          if (now) this.rolls(now);
+        });
+        this.priMemo.delete(key);
+      }
+      for (const [k, list] of this.escorts) this.escorts.set(k, list.filter((m) => !gone.has(m)));
+      this.tankMemo = { t: -1, at: {} };
+      this.layApart();
+      const shot = this.shots.length;
+      for (const sq of this.squads.values()) if (live(sq.u) || !this.exits) {
+        this.falls(sq);
+        this.dooms(sq, true);
+      }
+      this.shots.push(...this.shots.splice(shot).filter((r) => r.fc));
+      this.bursts.length = 0;
+    }
+    /** A block's men drawn up afresh (back) take over from those before them: the fallen, the stretchers and whoever is leaving are as they were, the rest are new. */
+    takeUp(old, now, gone) {
+      const keeps = (m) => m.fell !== void 0 || !!m.job || m.lv !== void 0 || !!m.light;
+      for (const f of ["men", "veh"]) for (let i = 0; i < now[f].length; i++) {
+        const m = old[f][i];
+        if (!m || m.n !== now[f][i].n) continue;
+        if (keeps(m)) now[f][i] = m;
+        else gone.add(m);
+      }
+      for (const m of old.fo ?? []) gone.add(m);
+      now.lost = old.lost;
+      now.lastStr = old.lastStr;
+      now.shelledAt = old.shelledAt;
+      now.lying = old.lying;
+      now.dressing = old.dressing;
+      now.carries = old.carries;
+      now.brs = old.brs?.map((m) => keeps(m) ? m : now.men.find((x) => x.n === m.n) ?? m);
+      for (const m of now.brs ?? []) m.br = true;
+      now.flank = old.flank;
+      now.flankOf = old.flankOf;
+      now.smokeAt = old.smokeAt;
+      now.smokeLeft = old.smokeLeft;
+      now.closeAt = old.closeAt;
+      now.nextThink = this.b.t;
+      now.memo = void 0;
+      if (now.tier >= 1) {
+        for (const m of now.men) if (m.j === void 0 && m.fell !== void 0) this.regroup(now, m);
+      }
+    }
+    /**
+     * Vehicles drawn up afresh while their block is on its way (back) are on their way with it: its lorries in their file
+     * with the men aboard, its tanks under way. Drawn up as a battle opens they stood behind it or at a halt, each took its
+     * order in its own moment, and they closed up on the block for the next twenty seconds.
+     */
+    rolls(sq) {
+      const v = sq.speed, u = sq.u;
+      if (v <= 0.4 || sq.phase === "hold" || sq.phase === "startline") return;
+      const way = this.bearing(sq), under = (m) => {
+        m.pose = "drive";
+        m.face = way;
+        m.v = v;
+        m.went = v;
+      };
+      if (u.kind === "arm") {
+        if (!this.tankmind) return;
+        for (const m of sq.men) if (m.role === "tank" && m.fell === void 0 && !m.tm && this.stands(sq, m)) {
+          under(m);
+          m.way = v;
+          m.tm = this.mindOf(sq, m, this.b.t);
+          const s = this.tankPlace(sq, m);
+          m.x = s[0];
+          m.y = s[1];
+          m.spot = s;
+          m.slotAt = s;
+          m.cover = "none";
+        }
+        if (this.trunks) this.clearTrunks(sq);
+        this.clearAll(sq);
+        this.dryAll(sq);
+        return;
+      }
+      if (u.kind !== "mot" || sq.down || !sq.veh.length || sq.men.some((m) => m.fell === void 0 && !m.job && m.pose !== "mounted")) return;
+      sq.veh.forEach((c, i) => {
+        const s = toWorld(u, way, 0, u.d / 2 - 8 - i * 18);
+        under(c);
+        c.x = s[0];
+        c.y = s[1];
+        c.spot = s;
+        c.slotAt = s;
+        c.cover = "none";
+        if (this.b.trucks) c.roadF = way;
+      });
+      if (this.trunks) this.clearTrunks(sq);
+      this.clearAll(sq);
+      this.dryAll(sq);
+      for (const m of sq.men) if (m.pose === "mounted" && m.fell === void 0) {
+        const p = this.seat(sq, m);
+        m.x = p[0];
+        m.y = p[1];
+        m.spot = p;
       }
     }
     /**
@@ -7347,13 +7514,13 @@
         const q = [x, y];
         return this.leash(sq, q, more) === q;
       };
-      const free = (m) => this.stands(sq, m) && m.esc === void 0 && !m.astray && !m.pr && !m.aid && !m.scout && m.role === "rifle" && !CARRIED.has(m.pose);
+      const free2 = (m) => this.stands(sq, m) && m.esc === void 0 && !m.astray && !m.pr && !m.aid && !m.scout && m.role === "rifle" && !CARRIED.has(m.pose);
       for (const [v, k] of tanks) {
         const list = this.escorts.get(k) ?? [];
         if (list.length < E.men) {
           const [bx, by2] = fwd(v.face), back = [v.x - bx * E.gap, v.y - by2 * E.gap];
           const ways = sq.speed > E.moving ? [fwd(u.face), fwd(sq.heading)] : [fwd(u.face)], near = within(back[0], back[1], -4);
-          const cand = sq.men.filter((m) => near && free(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach && ways.every(([x, y]) => (back[0] - m.x) * x + (back[1] - m.y) * y > -E.gap)).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
+          const cand = sq.men.filter((m) => near && free2(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach && ways.every(([x, y]) => (back[0] - m.x) * x + (back[1] - m.y) * y > -E.gap)).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
           for (const m of cand.slice(0, E.men - list.length)) {
             m.esc = k;
             list.push(m);
@@ -8002,11 +8169,11 @@
       }
       const carries = sq.carries ?? (sq.carries = []);
       if (sq.lying?.length && fighting(u) && sq.down && sq.boarding === void 0) {
-        const free = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
-        for (let i = 0; i + 1 < free.length && sq.lying.length; i += 2) {
+        const free2 = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
+        for (let i = 0; i + 1 < free2.length && sq.lying.length; i += 2) {
           const man = sq.lying.shift(), [ax, ay] = b.aidOf(u);
           const by2 = this.litterWay([man.x, man.y], [clamp2(ax, 3, f.w - 3), clamp2(ay, 3, f.h - 3)]), to = by2[by2.length - 1];
-          const c = { man, front: free[i], rear: free[i + 1], stage: "fetch", from: [man.x, man.y], to, way: bearing2(man.x, man.y, by2[0][0], by2[0][1]), t0: t, t1: t, by: by2, on: [[], []] };
+          const c = { man, front: free2[i], rear: free2[i + 1], stage: "fetch", from: [man.x, man.y], to, way: bearing2(man.x, man.y, by2[0][0], by2[0][1]), t0: t, t1: t, by: by2, on: [[], []] };
           for (const m of [c.front, c.rear]) {
             m.job = c;
             m.aim = void 0;
@@ -8697,7 +8864,7 @@
       }
       const keep = W.keep[0] + (W.keep[1] - W.keep[0]) * roll(this.seed, u.id, m.n, 115), win = Math.floor((t + keep * roll(this.seed, u.id, m.n, 116)) / keep);
       if (near >= W.far && roll(this.seed, u.id, m.n, win, 118) < W.easy) return "idle";
-      const lying = m.cover === "works" || m.cover === "building" ? W.works : m.cover === "woods" || m.cover === "rock" || m.cover === "wreck" || m.cover === "rough" || m.cover === "crest" ? W.cover : W.open;
+      const lying = this.bare(m) ? W.open : m.cover === "works" || m.cover === "building" ? W.works : m.cover === "woods" || m.cover === "rock" || m.cover === "wreck" || m.cover === "rough" || m.cover === "crest" ? W.cover : W.open;
       return roll(this.seed, u.id, m.n, win, 117) < lying ? "hide" : "wait";
     }
     /**
@@ -9298,7 +9465,7 @@
      */
     clear(room, sq, m, p) {
       const hulls = !!this.houses && this.clearsHulls(sq, m);
-      const free = (x, y) => {
+      const free2 = (x, y) => {
         if (hulls && this.inHull(x, y)) return false;
         const cx = Math.floor(x / SPACE.cell), cy = Math.floor(y / SPACE.cell);
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
@@ -9307,13 +9474,13 @@
         }
         return true;
       };
-      if (free(p[0], p[1])) return p;
+      if (free2(p[0], p[1])) return p;
       const a0 = roll(this.seed, sq.u.id, m.n, 53) * 2 * Math.PI;
       for (let r = 0.8; r <= 4.01; r += 0.8) {
         const n = Math.max(8, Math.round(r * 6));
         for (let i = 0; i < n; i++) {
           const a = a0 + i * 2 * Math.PI / n, x = p[0] + Math.sin(a) * r, y = p[1] + Math.cos(a) * r;
-          if (free(x, y)) {
+          if (free2(x, y)) {
             const q = [x, y];
             if (this.leash(sq, q, -4) === q) return q;
           }
@@ -10269,9 +10436,23 @@
         m.until = Math.max(until, this.b.t + d / BODY.pace + 0.5);
       } else m.v = Math.min(pace, Math.max(1.4, d / BODY.rush));
     }
+    /**
+     * Squad life: on ground the rules call field works, with nothing before him all the same. The 3D field digs trenches
+     * there and gives most of the men a place at their wall (trenchesOn, digIn); where it has none (a man over their number,
+     * one who took the works from their owners, a field drawn without them) a whole line stood upright in the open to shoot.
+     * Such a man goes down as he would on any open ground.
+     */
+    bare(m) {
+      return this.life && m.cover === "works" && m.dig === void 0;
+    }
+    /** Which of those shoot from the knee (DR.life.bare), each man always the same way. */
+    knees(m) {
+      return roll(this.seed, m.n, 171) < DR.life.bare;
+    }
     /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
     firePose(m) {
       if (m.role === "mg") return "lmg_burst";
+      if (this.bare(m)) return this.knees(m) ? "fire_kneel" : "fire_prone";
       switch (m.cover) {
         case "works":
         case "building":
@@ -10293,6 +10474,7 @@
      */
     lowPose(m) {
       if (m.role === "mg") return "hide";
+      if (this.bare(m)) return this.knees(m) ? "cower" : "hide";
       switch (m.cover) {
         case "works":
         case "building":
@@ -11045,11 +11227,11 @@
           m.aim = void 0;
           m.until = t + 2;
         } else if (r < 0.35) {
-          m.pose = "cower";
+          m.pose = this.bare(m) ? this.lowPose(m) : "cower";
           m.aim = void 0;
           m.until = t + 2 + r * 4;
         } else {
-          m.pose = m.cover === "works" || m.cover === "building" ? "fire_kneel" : "fire_prone";
+          m.pose = this.bare(m) ? this.firePose(m) : m.cover === "works" || m.cover === "building" ? "fire_kneel" : "fire_prone";
           m.aim = this.aimAt(m, e);
           m.until = t + 2 + r * 3;
         }
@@ -11086,10 +11268,10 @@
     flee(sq) {
       const u = sq.u, t = this.b.t, back = u.side === "att" ? Math.PI : 0, v = Math.max(2, sq.speed);
       for (const m of this.up(sq)) {
-        const spread = Math.min(1, (t - sq.since) / 15);
-        const a = back + (roll(this.seed, u.id, m.n, 13) - 0.5) * 0.9 * spread;
-        const lag = (roll(this.seed, u.id, m.n, 14) - 0.5) * 30 * spread;
-        const across = (m.jx * 2 + (roll(this.seed, u.id, m.n, 15) - 0.5) * u.w) * (0.5 + spread * 0.7);
+        const spread2 = Math.min(1, (t - sq.since) / 15);
+        const a = back + (roll(this.seed, u.id, m.n, 13) - 0.5) * 0.9 * spread2;
+        const lag = (roll(this.seed, u.id, m.n, 14) - 0.5) * 30 * spread2;
+        const across = (m.jx * 2 + (roll(this.seed, u.id, m.n, 15) - 0.5) * u.w) * (0.5 + spread2 * 0.7);
         const [rx, ry] = right(u.face);
         const s = [u.x + across * rx + Math.sin(a) * (10 + lag), u.y + across * ry + Math.cos(a) * (10 + lag)];
         m.aim = void 0;
@@ -11668,7 +11850,7 @@
       if (!tanks.length) return;
       let e, behind;
       for (const m of tanks) {
-        const tm = m.tm ?? (m.tm = { next: t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220)), ph: sq.phase, bnd: m.k % 2 ? "cover" : "go", halt: 0, settle: lerpIn(T.settle, roll(this.seed, u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed });
+        const tm = m.tm ?? (m.tm = this.mindOf(sq, m, t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220))));
         if ((m.went ?? 0) < 0.3) tm.still ?? (tm.still = t);
         else tm.still = void 0;
         if (t < tm.next) continue;
@@ -11714,6 +11896,10 @@
         this.mind(sq, m, tm, tanks, e, behind);
         if (m.pose === "halt" && m.shot !== void 0 && t - m.shot < 1.5) m.pose = "fire";
       }
+    }
+    /** A tank's own mind as she is given her first order: she takes it up at battle time next. */
+    mindOf(sq, m, next) {
+      return { next, ph: sq.phase, bnd: m.k % 2 ? "cover" : "go", halt: 0, settle: lerpIn(DR.tankmind.settle, roll(this.seed, sq.u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed };
     }
     /**
      * Where a tank left behind by her block makes for: the place her own orders give her (mind, tanks). Sent to a rifleman's
@@ -16860,7 +17046,7 @@
         this.pending = this.pending.filter((p) => !(p.id === w.unit && p.held));
         if (u && now.some((p) => !p.smoke)) delete u.orderAt;
         if (u && fighting2(u)) for (const p of now) {
-          p.go();
+          p.go(this, u);
           p.held.went = r33(this.t);
         }
       }
@@ -16885,7 +17071,7 @@
       this.pending = this.pending.filter((p) => !slot(p));
       if (held2.due <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
-        go();
+        go(this, u);
         held2.went = r33(this.t);
         return;
       }
@@ -16926,6 +17112,22 @@
      */
     known(u) {
       return !this.fog || this.ticket[u.side].human || this.seen.has(u.corps) || !!u.found || this.over !== null;
+    }
+    /**
+     * For a copy of the battle alone (ahead.ts), on which one side's staff thinks something through (counsel.ts): what it
+     * does not know leaves the copy. The other side's blocks it has not met or that lie hidden, those still coming up that
+     * it has not been told of, and where the other army will break: that is read as its bar is shown to it (shownLevel).
+     */
+    asKnownTo(me) {
+      const he = me === "att" ? "def" : "att", k = this.ticket.reckoning.spread;
+      this.units = this.units.filter((u) => u.side === me || !live2(u) || !u.hid && this.known(u));
+      this.coming = this.coming.filter((c) => c.u.side === me || this.known(c.u));
+      if (this.led) this.led.draw[he] = 1;
+      if (k) this.ticket = { ...this.ticket, reckoning: { ...this.ticket.reckoning, spread: { ...k, W: { ...k.W, [he]: this.shownLevel(he) } } } };
+    }
+    /** For a copy of the battle alone (counsel.ts): other dice from here on, so that what comes of an order is no one throw's luck. */
+    rollAnew(seed) {
+      this.rng = new Rng(seed);
     }
     /** A block's name in a dispatch: the side nobody plays carries its country, so it never reads like the player's own (ruling 226(7)). */
     named(u) {
@@ -17001,7 +17203,7 @@
           const back = !!this.aftermath && by2 === this.aftermath.side;
           for (const u of us) {
             const o = back ? { kind: "withdraw", x: c.x + (us.length > 1 ? u.x - cx : 0), y: by2 === "att" ? 0 : this.field.h, via: true, ...c.run ? { run: true } : {} } : { kind: "move", x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...c.run ? { run: true } : {} };
-            give(u, () => this.send(u, o));
+            give(u, (b, w) => b.send(w, { ...o }));
           }
           this.say({ what: "contact", side: by2, text: "" });
           this.events.pop();
@@ -17014,7 +17216,7 @@
           hands(us);
           for (const p of lineUp(us, by2, c.x0, c.y0, c.x1, c.y1, 150)) {
             const u = this.unit(p.id);
-            give(u, () => this.send(u, { kind: "move", x: p.x, y: p.y, face: p.face }));
+            give(u, (b, w) => b.send(w, { kind: "move", x: p.x, y: p.y, face: p.face }));
           }
           return true;
         }
@@ -17024,12 +17226,12 @@
           if (!t || t.side === by2 || !live2(t) || t.hid && !(this.staffing && this.lostTrack(t)) || !all.length) return false;
           hands(all);
           const lone = all.some((u) => u.team !== "snp") ? all.filter((u) => u.team === "snp") : [];
-          for (const u of lone) give(u, () => {
-            u.order = null;
-            u.path = [];
-            u.keepFace = null;
-            u.aim = t.id;
-            delete u.cut;
+          for (const u of lone) give(u, (_, w) => {
+            w.order = null;
+            w.path = [];
+            w.keepFace = null;
+            w.aim = t.id;
+            delete w.cut;
           });
           const us = lone.length ? all.filter((u) => u.team !== "snp") : all;
           if (!us.length) return true;
@@ -17047,33 +17249,33 @@
               const e = foes.reduce((m, f) => dist(f.x, f.y, px, py) < dist(m.x, m.y, px, py) ? f : m, t);
               if (e !== t) {
                 const o2 = { kind: "attack", x: e.x, y: e.y, target: e.id, press: true, lane: lane - ((e.x - t.x) * rx + (e.y - t.y) * ry), axis, ...together };
-                give(u, () => this.send(u, o2));
+                give(u, (b, w) => b.send(w, { ...o2 }));
                 return;
               }
             }
             const o = { kind: "attack", x: t.x, y: t.y, target: t.id, press: us.length > 1, ...us.length > 1 ? { lane, axis } : {}, ...together };
-            give(u, () => this.send(u, o));
+            give(u, (b, w) => b.send(w, { ...o }));
           });
           return true;
         }
         case "hold": {
           const us = mine(c.units);
           hands(us);
-          for (const u of us) give(u, () => {
-            u.order = null;
-            u.path = [];
-            u.keepFace = null;
-            delete u.aim;
-            delete u.search;
-            delete u.searchR;
-            delete u.cut;
+          for (const u of us) give(u, (_, w) => {
+            w.order = null;
+            w.path = [];
+            w.keepFace = null;
+            delete w.aim;
+            delete w.search;
+            delete w.searchR;
+            delete w.cut;
           });
           return us.length > 0;
         }
         case "withdraw": {
           const us = mine(c.units);
           hands(us);
-          for (const u of us) give(u, () => this.send(u, { kind: "withdraw", x: u.x, y: by2 === "att" ? 0 : this.field.h }));
+          for (const u of us) give(u, (b, w) => b.send(w, { kind: "withdraw", x: w.x, y: by2 === "att" ? 0 : b.field.h }));
           return us.length > 0;
         }
         case "withdrawAll": {
@@ -17138,7 +17340,7 @@
             this.fallBar[by2] = this.breaking(by2);
             this.coming = this.coming.filter((k) => k.u.side !== by2);
             hands(us);
-            for (const u of us) give(u, () => this.send(u, { kind: "withdraw", x: u.x, y: by2 === "att" ? 0 : this.field.h }));
+            for (const u of us) give(u, (b, w) => b.send(w, { kind: "withdraw", x: w.x, y: by2 === "att" ? 0 : b.field.h }));
             this.say({ what: "land:fallBack", side: by2, text: `${this.army(by2)} falls back.` });
             return true;
           }
@@ -17148,7 +17350,7 @@
             const us = all.filter((_, i) => whys[i] === null);
             if (!us.length) return false;
             hands(us);
-            for (const u of us) give(u, () => this.wait(u));
+            for (const u of us) give(u, (b, w) => b.wait(w));
             return true;
           }
           if (c.do === "land:cut") {
@@ -17163,7 +17365,7 @@
             for (const u of us) {
               const k = (u.x - cx) * ax + (u.y - cy) * ay, q = us.length > 1 ? this.hedgeNear(p.x + ax * k, p.y + ay * k, LAND.cutters.near) : null;
               const [px, py] = q ? [q.x, q.y] : [x, y];
-              give(u, () => this.cutGo(u, px, py));
+              give(u, (b, w) => b.cutGo(w, px, py));
             }
             return true;
           }
@@ -17173,7 +17375,7 @@
             if (!l.every(Number.isFinite)) return false;
             const us = mine(c.units ?? []).filter((u) => this.smokeWhy(u, l[0], l[1], l[2], l[3]) === null);
             if (!us.length) return false;
-            for (const u of us) give(u, () => this.lay(u, l), true);
+            for (const u of us) give(u, (b, w) => b.lay(w, l), true);
             return true;
           }
           if (c.do === "land:staff") {
@@ -17196,14 +17398,14 @@
             const us = mine(c.units ?? []).filter((u) => u.kind !== "fort");
             if (!Number.isFinite(x) || !Number.isFinite(y) || !us.length) return false;
             hands(us);
-            for (const u of us) give(u, () => {
-              u.order = null;
-              u.path = [];
-              u.keepFace = null;
-              delete u.aim;
-              u.search = [x, y];
-              delete u.searchR;
-              delete u.cut;
+            for (const u of us) give(u, (_, w) => {
+              w.order = null;
+              w.path = [];
+              w.keepFace = null;
+              delete w.aim;
+              w.search = [x, y];
+              delete w.searchR;
+              delete w.cut;
             });
             return true;
           }
@@ -17212,12 +17414,12 @@
             const guns = mine(c.units ?? []).filter((u) => u.kind === "art");
             if (!t || t.side === by2 || !live2(t) || t.hid || !guns.length) return false;
             hands(guns);
-            for (const u of guns) give(u, () => {
-              u.order = null;
-              u.path = [];
-              u.keepFace = null;
-              u.aim = t.id;
-              delete u.cut;
+            for (const u of guns) give(u, (_, w) => {
+              w.order = null;
+              w.path = [];
+              w.keepFace = null;
+              w.aim = t.id;
+              delete w.cut;
             });
             return true;
           }
@@ -17243,7 +17445,7 @@
         return;
       }
       if (!air) {
-        go();
+        go(this, u);
         return;
       }
       const R = LAND.radio, hit = u.state === "wavering" || u.str < R.hqAt * u.str0;
@@ -17251,7 +17453,7 @@
       this.pending = this.pending.filter((p) => p.id !== u.id || !p.smoke !== !smoke);
       if (at <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
-        go();
+        go(this, u);
         return;
       }
       this.pending.push(smoke ? { at, id: u.id, go, smoke } : { at, id: u.id, go });
@@ -17268,7 +17470,7 @@
         if (!u) continue;
         if (!p.smoke) delete u.orderAt;
         if (fighting2(u)) {
-          p.go();
+          p.go(this, u);
           if (p.held) p.held.went = Math.round(this.t * 1e3) / 1e3;
         }
       }
@@ -18892,7 +19094,8 @@
         u.hid = true;
         u.lostAt = [u.x, u.y];
         const where = this.inWoods(u) ? "the woods" : "the hedges";
-        this.say({ what: "land:hidden", unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : "", x: u.x, y: u.y });
+        const how = u.speed > 0.5 ? "is out of the enemy's sight" : "has gone to ground";
+        this.say({ what: "land:hidden", unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} ${how} in ${where}.` : "", x: u.x, y: u.y });
       }
     }
     /** (sight) Where a block gone to ground again was last seen by the other side; null where it is not hidden, or was never seen. */
@@ -21183,6 +21386,317 @@
     }
   };
 
+  // ../../src/battle/land/ahead.ts
+  function copied(root, keep) {
+    const done = /* @__PURE__ */ new Map();
+    const of = (o) => {
+      if (o === null || typeof o !== "object" || keep.has(o)) return o;
+      const was = done.get(o);
+      if (was !== void 0) return was;
+      if (ArrayBuffer.isView(o)) {
+        const c2 = o.slice();
+        done.set(o, c2);
+        return c2;
+      }
+      if (o instanceof Map) {
+        const c2 = /* @__PURE__ */ new Map();
+        done.set(o, c2);
+        for (const [k, v] of o) c2.set(of(k), of(v));
+        return c2;
+      }
+      if (o instanceof Set) {
+        const c2 = /* @__PURE__ */ new Set();
+        done.set(o, c2);
+        for (const v of o) c2.add(of(v));
+        return c2;
+      }
+      const c = Array.isArray(o) ? new Array(o.length) : Object.create(Object.getPrototypeOf(o));
+      done.set(o, c);
+      for (const k of Object.keys(o)) c[k] = of(o[k]);
+      return c;
+    };
+    return of(root);
+  }
+  function aheadOf(b) {
+    const { drill } = b;
+    b.drill = null;
+    try {
+      return copied(b, /* @__PURE__ */ new Set([b.ticket, b.field]));
+    } finally {
+      b.drill = drill;
+    }
+  }
+
+  // ../../src/battle/land/outlook.ts
+  var OUTLOOK = {
+    /** Where an attacker stands and fights, as a share of his reach (sim.ts closeTo). */
+    stand: 0.6,
+    /**
+     * From the reckoning to what came of it: the log of (what his blocks did over what they took, the way there counted) is
+     * about base + ratio x log(did / took), held within 'most' either way and fading over 'fade' metres of way, + many x
+     * log(how many of his blocks go) + far x the way in metres / 1,000 ('farthest' at the most) + ahead x the enemies between
+     * (three at the most). The farther he sends them, the less the count of who stands where now is worth, and the more they
+     * are struck on the way: a battery behind its own front looks an easy prey and is not. Fitted on 1,626 attacks of up to
+     * three blocks at any distance in staff-run battles on the practice grounds, from the order to a minute after they met.
+     */
+    read: { base: 0.5, ratio: 1.26, fade: 500, many: -0.45, far: -0.73, farthest: 1200, ahead: -0.21, most: 2.5 },
+    /**
+     * The least of that log for each word ('dear' below the last). In 1,538 attacks it had not been fitted on, on the
+     * practice grounds and in the set battles by the rules the game has on, his blocks came out ahead in 8 of 10 'good'
+     * ones, 5 of 10 'even', 2 of 10 'costly' and 1 of 13 'dear', and paid 0.6, 1.1, 1.9 and 2.8 for each one the enemy lost.
+     */
+    words: { good: 0.36, even: -0.14, costly: -0.74 },
+    /**
+     * No more of his blocks than this for a word: four or more sent at one enemy are a battle of their own, and what comes
+     * of it no longer hangs on whom they were sent at (rank correlation 0.58, 0.55 and 0.47 for one, two and three blocks,
+     * 0.32 for four, 0.2 and less beyond: 600 attacks).
+     */
+    upTo: 3
+  };
+  var live3 = (u) => u.state === "steady" || u.state === "wavering";
+  var spread = (a, b) => (Math.max(a.w, a.d) + Math.max(b.w, b.d)) / 4;
+  function strike(b, u, t, uAt, tAt, aspect) {
+    const gap = Math.max(0, dist(uAt[0], uAt[1], tAt[0], tAt[1]) - spread(u, t));
+    let p = u.power0 * (0.35 + 0.65 * (u.str / u.str0)) * LAND.rate * LAND.aspect[aspect][0];
+    if (u.state === "wavering") p *= LAND.wavering;
+    if (u.kind === "art") {
+      const G2 = gunsOf(u);
+      p *= gap < G2.closeAt ? G2.close : G2.punch;
+    }
+    if (u.kind === "arm" && LAND.tanksClose.ground.includes(coverAt(b.field, uAt[0], uAt[1]))) p *= LAND.tanksClose.punch;
+    const rise = b.sight ? b.lines().heightAt(uAt[0], uAt[1]) - b.lines().heightAt(tAt[0], tAt[1]) : heightAt(b.field, uAt[0], uAt[1]) - heightAt(b.field, tAt[0], tAt[1]);
+    if (rise > LAND.height.over) p *= LAND.height.up;
+    else if (rise < -LAND.height.over) p *= LAND.height.down;
+    let take = b.groundTake(t, tAt);
+    if (t.side === "def" && dist(tAt[0], tAt[1], t.home[0], t.home[1]) < LAND.hold.within) take *= b.holdTake(u, t);
+    if (t.kind === "arm") {
+      if (b.measured && (u.kind === "arm" || u.team === "atg")) take *= b.armourAt(u, t, faceOfAspect(aspect), gap) ?? 1;
+      if (b.pierce) take *= b.pierceShare(u, t, gap, uAt, tAt);
+    }
+    return p * take;
+  }
+  function reckon(b, us, t) {
+    const at = us.map((u) => {
+      const far = Math.max(1, dist(u.x, u.y, t.x, t.y)), to = Math.min(far, reachOf(u) * OUTLOOK.stand + spread(u, t));
+      return [t.x + (u.x - t.x) / far * to, t.y + (u.y - t.y) / far * to];
+    });
+    let did = 0, took = 0, near = 0;
+    us.forEach((u, i) => {
+      did += strike(b, u, t, at[i], [t.x, t.y], aspectOf(t.face, t.x, t.y, at[i][0], at[i][1]));
+    });
+    for (const e of b.units) {
+      if (e.side !== t.side || !live3(e) || e.hid || !b.known(e)) continue;
+      let k = -1, least = Infinity;
+      us.forEach((u, i) => {
+        const g = Math.max(0, dist(e.x, e.y, at[i][0], at[i][1]) - spread(e, u));
+        if (g < least) {
+          least = g;
+          k = i;
+        }
+      });
+      if (k < 0 || least > reachOf(e)) continue;
+      if (e !== t && (e.kind !== "art" || e.team)) near++;
+      if (e !== t && e.engaged !== void 0 && !us.some((u) => u.id === e.engaged)) continue;
+      took += strike(b, e, us[k], [e.x, e.y], at[k], "front");
+    }
+    return { did, took, near };
+  }
+  function between(b, u, t) {
+    const way = Math.max(1, dist(u.x, u.y, t.x, t.y)), dx = (t.x - u.x) / way, dy = (t.y - u.y) / way;
+    return b.units.filter((e) => {
+      if (e === t || e.side !== t.side || !live3(e) || e.hid || !b.known(e)) return false;
+      const along = (e.x - u.x) * dx + (e.y - u.y) * dy, off = Math.abs((e.x - u.x) * dy - (e.y - u.y) * dx);
+      return along > 0 && dist(e.x, e.y, u.x, u.y) < way - 60 && off < (e.w + u.w) / 2;
+    }).length;
+  }
+  function outlook(b, ids, target, me) {
+    if (b.t <= 0 || b.over) return null;
+    const t = b.unit(target);
+    if (!t || t.side === me || !live3(t) || t.hid || !b.known(t) || b.ring(t)) return null;
+    const us = ids.map((id) => b.unit(id)).filter((u) => !!u && u.side === me && live3(u) && u.kind !== "art" && u.kind !== "fort");
+    if (!us.length || us.length > OUTLOOK.upTo) return null;
+    const r = reckon(b, us, t), R = OUTLOOK.read, W = OUTLOOK.words;
+    const lead = us.reduce((n, u) => dist(u.x, u.y, t.x, t.y) < dist(n.x, n.y, t.x, t.y) ? u : n);
+    const way = dist(lead.x, lead.y, t.x, t.y), ahead2 = between(b, lead, t);
+    const raw = Math.max(-R.most, Math.min(R.most, Math.log(Math.max(1e-6, r.did) / Math.max(1e-6, r.took))));
+    const log = R.base + R.ratio * raw * Math.exp(-way / R.fade) + R.many * Math.log(us.length) + R.far * Math.min(way, R.farthest) / 1e3 + R.ahead * Math.min(ahead2, 3);
+    const word = log >= W.good ? "good" : log >= W.even ? "even" : log >= W.costly ? "costly" : "dear";
+    return { word, price: Math.round(Math.exp(-log) * 10) / 10, near: r.near, ahead: ahead2 };
+  }
+
+  // ../../src/battle/land/counsel.ts
+  var COUNSEL = {
+    /** Battle seconds: the first look, from one look's start to the next, and how long an opening is offered. */
+    from: 20,
+    every: 30,
+    offered: 15,
+    /** An opening found later than this after its look began is let go: the field has moved on. */
+    stale: 12,
+    /** In the thinking the order goes this long after the look (he has to read it), and is fought out for `ahead` in all. */
+    late: 12,
+    ahead: 60,
+    /** The likely orders tried, the nearest first; an enemy that is already on another of his blocks counts as `shared` metres nearer. */
+    tries: 6,
+    reach: 1300,
+    shared: 400,
+    /** Those that did best go again with other dice, this many of them; the first round has one set of dice, the second two
+     * more. (Four of them won no more battles, 74 of the same 120, for half as much work again.) */
+    again: 2,
+    dice: 3,
+    /** Only an attack his pointer would call one of these is thought through: the staff does not send him where his own screen says it is a bad trade. */
+    words: ["good", "even"],
+    /** The least that must be won for it to be told: his lead in how near the armies are to breaking, on average. */
+    least: 0.02,
+    /** Nothing within this of a known enemy: nobody to send. */
+    near: 900,
+    /** What an end counts for, either way, against a lead of 0 to 1.2 while both still stand. */
+    end: 1.5,
+    most: 1.2
+  };
+  var stands = (u) => u.state === "steady" || u.state === "wavering";
+  var foesOf = (b, me) => b.units.filter((e) => e.side !== me && stands(e) && !e.hid && b.known(e) && !b.ring(e));
+  var free = (b, me) => b.units.filter((u) => u.side === me && stands(u) && u.kind !== "art" && u.kind !== "fort" && !u.team && !(u.taken && (u.order || u.orderAt !== void 0)));
+  var Counsel = class {
+    constructor(me) {
+      __publicField(this, "me", me);
+      /** The opening offered now, if any. */
+      __publicField(this, "opening", null);
+      /** The copy the look under way is thought through on, and when it was taken. */
+      __publicField(this, "at", null);
+      __publicField(this, "lookAt", -Infinity);
+      __publicField(this, "tries", []);
+      /** Left alone, by set of dice; and the copies as they stand at the moment the order goes, for up to there nothing differs. */
+      __publicField(this, "base", []);
+      __publicField(this, "alone", []);
+      __publicField(this, "jobs", []);
+      __publicField(this, "again", false);
+      __publicField(this, "run", null);
+      __publicField(this, "told", 0);
+    }
+    /**
+     * Goes on thinking, at most `steps` steps of a copy, and looks after the opening offered. True while there is more to do
+     * at once; false where it waits for the battle to go on.
+     */
+    work(b, steps) {
+      this.keep(b);
+      if (b.over || b.setup || b.aftermath || b.t <= 0) {
+        this.drop();
+        this.opening = null;
+        return false;
+      }
+      if (!this.at) {
+        if (b.t < COUNSEL.from || b.t - this.lookAt < COUNSEL.every || this.opening) return false;
+        if (!this.look(b)) return false;
+      }
+      if (b.t - this.lookAt > COUNSEL.stale) {
+        this.drop();
+        return false;
+      }
+      try {
+        return this.think(b, steps);
+      } catch {
+        this.drop();
+        return false;
+      }
+    }
+    drop() {
+      this.at = null;
+      this.run = null;
+      this.jobs = [];
+      this.tries = [];
+      this.base = [];
+      this.alone = [];
+      this.again = false;
+    }
+    /** An opening is offered while it is one: in time, both blocks standing, the enemy in sight, his block still free. */
+    keep(b) {
+      const o = this.opening;
+      if (o && (b.t > o.until || !this.holds(b, o.unit, o.target))) this.opening = null;
+    }
+    holds(b, unit2, target) {
+      return free(b, this.me).some((u) => u.id === unit2) && foesOf(b, this.me).some((e) => e.id === target);
+    }
+    /** A look begins: the copy, and the likely orders. False where there is nobody to send, or nobody to send him at. */
+    look(b) {
+      const mine = free(b, this.me), foes = foesOf(b, this.me);
+      if (!mine.some((u) => foes.some((e) => dist(u.x, u.y, e.x, e.y) < COUNSEL.near))) return false;
+      const likely = [];
+      for (const u of mine) {
+        const by2 = foes.map((e) => ({ e, d: dist(u.x, u.y, e.x, e.y) })).filter((x) => x.d < COUNSEL.reach).sort((x, y) => x.d - y.d || x.e.id - y.e.id).slice(0, 2);
+        for (const { e, d } of by2) {
+          if (u.order?.kind === "attack" && u.order.target === e.id && u.engaged === e.id) continue;
+          const word = outlook(b, [u.id], e.id, this.me)?.word;
+          if (!word || !COUNSEL.words.includes(word)) continue;
+          likely.push({ unit: u.id, target: e.id, far: d - (e.engaged !== void 0 && e.engaged !== u.id ? COUNSEL.shared : 0) });
+        }
+      }
+      this.lookAt = b.t;
+      if (!likely.length) return false;
+      this.at = aheadOf(b);
+      this.at.asKnownTo(this.me);
+      this.tries = likely.sort((x, y) => x.far - y.far || x.unit - y.unit || x.target - y.target).slice(0, COUNSEL.tries).map(({ unit: unit2, target }) => ({ unit: unit2, target, sum: 0, n: 0 }));
+      this.jobs = [...Array.from({ length: COUNSEL.dice }, (_, die) => ({ t: null, die })), ...this.tries.map((t) => ({ t, die: 0 }))];
+      return true;
+    }
+    /** The copies fought on; the next one begun, the second round, and at the end the opening. */
+    think(b, steps) {
+      for (let left = steps; left > 0; ) {
+        if (!this.run) {
+          const job = this.jobs.shift();
+          if (!job) {
+            if (this.again || !this.tries.length) {
+              this.tell(b);
+              return false;
+            }
+            this.again = true;
+            this.tries = this.tries.sort((x, y) => y.sum - x.sum).slice(0, COUNSEL.again);
+            for (const t of this.tries) for (let die = 1; die < COUNSEL.dice; die++) this.jobs.push({ t, die });
+            continue;
+          }
+          const c2 = aheadOf(job.t ? this.alone[job.die] : this.at);
+          if (!job.t) c2.rollAnew(hashString(`counsel:${b.ticket.seed}:${Math.round(this.lookAt * 10)}:${job.die}`));
+          else if (!c2.over && !c2.aftermath && !c2.command({ do: "attack", units: [job.t.unit], target: job.t.target }, this.me)) {
+            this.tries = this.tries.filter((t) => t !== job.t);
+            this.jobs = this.jobs.filter((j) => j.t !== job.t);
+            continue;
+          }
+          this.run = { b: c2, job, until: this.lookAt + COUNSEL.ahead };
+        }
+        const R = this.run, c = R.b;
+        if (!R.job.t && !this.alone[R.job.die] && (c.t >= this.lookAt + COUNSEL.late - 1e-6 || c.over || c.aftermath)) this.alone[R.job.die] = aheadOf(c);
+        if (!c.over && !c.aftermath && c.t < R.until - 1e-6) {
+          c.step();
+          left--;
+          continue;
+        }
+        const v = this.lead(c);
+        if (R.job.t) {
+          R.job.t.sum += v - this.base[R.job.die];
+          R.job.t.n++;
+        } else this.base[R.job.die] = v;
+        this.run = null;
+      }
+      return true;
+    }
+    /** How the battle stands for him: how much nearer the other army is to breaking than his own. */
+    lead(c) {
+      const winner = c.over?.winner ?? c.aftermath?.winner;
+      if (winner) return winner === this.me ? COUNSEL.end : -COUNSEL.end;
+      return Math.min(COUNSEL.most, c.breaking(this.me === "att" ? "def" : "att")) - Math.min(COUNSEL.most, c.breaking(this.me));
+    }
+    /** The look is over: the best of them is the opening, where it is worth telling and still there. */
+    tell(b) {
+      const best = this.tries.map((t) => ({ ...t, gain: t.sum / t.n })).sort((x, y) => y.gain - x.gain)[0];
+      this.drop();
+      if (!best || best.gain <= COUNSEL.least || !this.holds(b, best.unit, best.target)) return;
+      const u = b.unit(best.unit), e = b.unit(best.target), other2 = b.units.find((x) => x.side === this.me && x !== u && stands(x) && x.kind !== "art" && !x.team && (e.engaged === x.id || x.engaged === e.id));
+      const from = (x) => aspectOf(e.face, e.x, e.y, x.x, x.y), side = !!other2 && from(other2) === "front" && from(u) !== "front";
+      const apart = !b.units.some((x) => x !== e && x.side === e.side && stands(x) && b.known(x) && !x.hid && x.kind !== "art" && dist(x.x, x.y, e.x, e.y) < COUNSEL.near);
+      const why = e.state === "wavering" ? "wavering" : side ? "flank" : other2 ? "held" : apart ? "apart" : "near", word = outlook(b, [u.id], e.id, this.me)?.word;
+      this.opening = { n: ++this.told, t: b.t, until: b.t + COUNSEL.offered, unit: u.id, target: e.id, ...other2 ? { by: other2.id } : {}, why, ...word ? { word } : {} };
+    }
+  };
+
   // ../../src/battle/land/formation.ts
   var FORMATIONS = ["line", "two", "wedge", "column"];
   var ROW = 110;
@@ -22050,10 +22564,10 @@
     }
     return true;
   };
-  var misses = (a, p, between) => {
+  var misses = (a, p, between2) => {
     const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], span2 = p[0] - a0, dx = p[1] - a1, dy = p[2] - a2, df = turn2(a3, p[3]);
-    for (let i = 0; i < between.length; i++) {
-      const q = between[i], u = span2 > 0 ? (q[0] - a0) / span2 : 0;
+    for (let i = 0; i < between2.length; i++) {
+      const q = between2[i], u = span2 > 0 ? (q[0] - a0) / span2 : 0;
       if (farther(q[1] - (a1 + dx * u), q[2] - (a2 + dy * u), KEEP_M)) return true;
       if (Math.abs(turn2(a3 + df * u, q[3])) > KEEP_F) return true;
     }
@@ -22175,7 +22689,7 @@
         k.out = r2(t);
       }
     }
-    /** Ends every track: its last point kept (the recorder's close, at the battle's end). */
+    /** Ends every track where its man stands: its last point kept (the recorder's close, at the battle's end; and as nobody watches for a while, LiveBattle.pass). */
     close() {
       for (const k of this.order) if (k.pend.length) {
         const q = k.pend[k.pend.length - 1];
@@ -22408,6 +22922,12 @@
       __publicField(this, "lastPhase", "");
       __publicField(this, "placed", false);
       __publicField(this, "sentOver", false);
+      /** The copy of the fight sent ahead (scout), the last second and phase told of it; null while none is out. */
+      __publicField(this, "scouting", null);
+      /** Nobody has watched the men since pass: they stand again before the next step that is watched (back). */
+      __publicField(this, "unwatched", false);
+      /** The player's chief of staff, who thinks orders through on copies of the fight (counsel); null until he is first asked. */
+      __publicField(this, "staff", null);
       this.me = opts.me ?? null;
       this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: void 0 } : ticket);
       const guns = opts.atguns === true && opts.hide !== false ? withAtGuns(ticket) : ticket;
@@ -22614,6 +23134,10 @@
         this.seen.add(r.n);
         this.roundsNew.push(r);
       }
+      this.lookOn(t);
+    }
+    /** The step's events, and the view of its second where that is new. */
+    lookOn(t) {
       const v = this.sim.view();
       for (const e of v.events) this.events.push(e);
       const phase = v.after?.phase ?? "";
@@ -22624,15 +23148,15 @@
       }
     }
     /** One view as the recording keeps it: the blocks as the player may know them, and what the release 2 rows add. */
-    row(v, t) {
+    row(v, t, sim = this.sim) {
       return {
         t: r2(t),
-        units: v.units.map((u) => landUnitOut(u, v.t, !this.me || this.sim.known(u), !!this.me && u.side === this.me, this.sim)),
+        units: v.units.map((u) => landUnitOut(u, v.t, !this.me || sim.known(u), !!this.me && u.side === this.me, sim)),
         balance: v.balance,
         zones: v.zones,
         // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
         // nobody playing, or no spread, the true ones, as the view above read them)
-        ...v.breaking ? { breaking: { att: r32(this.sim.shownBar("att", this.me)), def: r32(this.sim.shownBar("def", this.me)) } } : {},
+        ...v.breaking ? { breaking: { att: r32(sim.shownBar("att", this.me)), def: r32(sim.shownBar("def", this.me)) } } : {},
         ...v.contact !== void 0 ? { contact: v.contact } : {},
         ...v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p.phase, main: p.main ?? [], startY: p.startY ?? null }])) } : {},
         ...v.setup ? { setup: v.setup } : {},
@@ -22642,12 +23166,12 @@
         ...v.riders?.length ? { riders: v.riders } : {},
         // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
         // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
-        ...this.sim.screenView(this.me ?? void 0),
+        ...sim.screenView(this.me ?? void 0),
         // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
         // by its t and unit; the night patrol: the attack's own route, and where it was caught)
-        ...this.sim.phonesView(this.me ?? void 0),
-        ...this.sim.bearerView(this.me ?? void 0),
-        ...this.sim.patrolView(this.me ?? void 0),
+        ...sim.phonesView(this.me ?? void 0),
+        ...sim.bearerView(this.me ?? void 0),
+        ...sim.patrolView(this.me ?? void 0),
         // (after the break, pursue: who broke, who chooses or pursues, and the phase)
         ...v.after ? { after: v.after } : {},
         ...v.over ? { over: v.over } : {}
@@ -22659,11 +23183,83 @@
      */
     tick(seconds, maxSteps = 50) {
       const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
+      if (this.unwatched) this.back();
+      if (steps) this.scouting = null;
       for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== "ask"; i++) {
         this.sim.step();
         this.look();
       }
       return this.delta();
+    }
+    /**
+     * What lies ahead, up to battle time `t` (release 2, row `quickpass`): a copy of the fight is fought on by itself, with
+     * no men drawn, and told in a delta's shapes, its events and views and nothing of the men; the battle itself has not
+     * moved. The next call goes on from there, at most maxSteps steps each. `halt` where the copy ends or would ask the
+     * player: he is taken no further unseen. An order, or the battle going on, calls the scout home: his word no longer holds.
+     */
+    scout(t, maxSteps = 100) {
+      const S = this.scouting ?? (this.scouting = { sim: aheadOf(this.sim), second: this.lastView, phase: this.lastPhase }), sim = S.sim;
+      const events = [], views = [];
+      const halted = () => !!sim.over || !!sim.setup || sim.aftermath?.phase === "ask";
+      for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !halted(); i++) {
+        sim.step();
+        if (sim.over) break;
+        const v = sim.view(), phase = v.after?.phase ?? "";
+        for (const e of v.events) events.push(e);
+        if (Math.floor(sim.t) !== S.second || phase !== S.phase) {
+          S.second = Math.floor(sim.t);
+          S.phase = phase;
+          views.push(this.row(v, sim.t, sim));
+        }
+      }
+      return { t: r2(sim.t), ...halted() ? { halt: true } : {}, men: [], tails: [], rounds: [], events, views, phases: [], contact: sim.contactAt };
+    }
+    /**
+     * The player's chief of staff goes on looking for an opening (release 2, row `opening`; counsel.ts), at most `steps`
+     * steps of a copy of the fight; the battle itself has not moved. `busy`: he has more to think about at once; else he
+     * waits for the battle to go on. The opening is the one he offers now, null while there is none.
+     */
+    counsel(steps = 100) {
+      if (!this.me) return { busy: false, opening: null };
+      const staff = this.staff ?? (this.staff = new Counsel(this.me)), busy = staff.work(this.sim, steps);
+      return { busy, opening: staff.opening };
+    }
+    /**
+     * Fights on until battle time `t` with nobody watching the men (release 2, row `quickpass`): the same fight, a fortieth
+     * of the work. They stay where they are, and stand again where their blocks have got to as soon as anything is watched
+     * (back). At most maxSteps steps; never past the battle's end, nor where the player is asked.
+     */
+    pass(t, maxSteps = 200) {
+      this.scouting = null;
+      const sim = this.sim;
+      if (!this.unwatched) {
+        this.unwatched = true;
+        this.keeper.close();
+      }
+      for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !sim.over && !sim.setup && sim.aftermath?.phase !== "ask"; i++) {
+        sim.drill = null;
+        try {
+          sim.step();
+        } finally {
+          sim.drill = this.drill;
+        }
+        this.drill.unseen();
+        if (sim.over) {
+          this.unwatched = false;
+          this.drill.back();
+          this.drill.step();
+          this.look();
+          break;
+        }
+        this.lookOn(sim.t);
+      }
+      return this.delta();
+    }
+    /** The men stand again after a pass, where their blocks have got to. */
+    back() {
+      this.unwatched = false;
+      this.drill.back();
+      if (!this.sim.over) this.look();
     }
     /** Fights on until battle time `t` (or the end), at most maxSteps steps. */
     to(t, maxSteps = 50) {
@@ -22701,6 +23297,7 @@
     /** One of the player's orders, in the rules' own shapes. False where the rules refuse it. */
     order(c) {
       if (!this.me) return false;
+      this.scouting = null;
       const was = this.sim.aftermath?.phase, ok4 = this.sim.command(c, this.me);
       if (ok4 && was && this.sim.over) {
         const v = this.sim.view();
@@ -22732,6 +23329,13 @@
         if (why) return why;
       }
       return null;
+    }
+    /**
+     * What sending those of his blocks at that enemy would be like, for the words by his pointer (outlook.ts); null where
+     * nothing honest can be said. Asked as often as he points: it changes nothing in the battle.
+     */
+    outlook(ids, target) {
+      return this.me ? outlook(this.sim, ids, target, this.me) : null;
     }
     /**
      * Hold until relieved: why one of his blocks may not wait for help (null where it may), and the battle second help
@@ -22947,11 +23551,11 @@
   }
 
   // Rules/land-bridge.ts
-  var live3 = null;
+  var live4 = null;
   var none = { t: 0, men: [], tails: [], rounds: [], events: [], views: [], phases: [], contact: null };
   function need() {
-    if (!live3) throw new Error("No ground battle is being fought: TC.landStart first.");
-    return live3;
+    if (!live4) throw new Error("No ground battle is being fought: TC.landStart first.");
+    return live4;
   }
   var DUG = "It is dug in where it stands.";
   var DRAWN2 = { line: "in a line", two: "in two lines", wedge: "in a wedge", column: "in a column" };
@@ -22986,7 +23590,7 @@
       }));
     },
     landStart(key, seed, opts) {
-      live3 = livePiece(key, seed ?? void 0, {
+      live4 = livePiece(key, seed ?? void 0, {
         me: opts?.me ?? null,
         setup: !!opts?.setup,
         platoons: opts?.platoons !== false,
@@ -23047,7 +23651,7 @@
         looksOn: opts?.looksOn,
         crossing: opts?.crossing === true
       });
-      return live3.header();
+      return live4.header();
     },
     /**
      * A campaign battle live (release 2, behind the game's switch): its ticket as the campaign's TC.battleLook gives it,
@@ -23061,7 +23665,7 @@
       const ticket = look ? look.ticket : ticketOrLook;
       const o = { ...look?.live ?? {}, ...opts ?? {} };
       const sky = o.sky ?? (Array.isArray(o.latLon) && o.latLon.length === 2 ? { ...ticketSky(o.wet === false ? { ...ticket, weather: void 0 } : ticket), latLon: o.latLon } : void 0);
-      live3 = liveTicket(ticket, {
+      live4 = liveTicket(ticket, {
         me: o.me ?? null,
         setup: !!o.setup,
         platoons: o.platoons !== false,
@@ -23130,13 +23734,23 @@
         crossing: o.crossing === true,
         ...o.kitYears ? { kitYears: o.kitYears } : {}
       });
-      return live3.header();
+      return live4.header();
     },
     landTick(seconds, maxSteps) {
-      return live3 ? live3.tick(seconds, maxSteps ?? 50) : none;
+      return live4 ? live4.tick(seconds, maxSteps ?? 50) : none;
     },
     landTo(t, maxSteps) {
-      return live3 ? live3.to(t, maxSteps ?? 50) : none;
+      return live4 ? live4.to(t, maxSteps ?? 50) : none;
+    },
+    landScout(t, maxSteps) {
+      return live4 ? live4.scout(t, maxSteps ?? 100) : none;
+    },
+    landPass(t, maxSteps) {
+      return live4 ? live4.pass(t, maxSteps ?? 200) : none;
+    },
+    landCounsel(steps) {
+      const { busy, opening: o } = need().counsel(steps ?? 100);
+      return { busy, note: o ? `${o.n} ${o.t.toFixed(1)} ${o.until.toFixed(1)} ${o.unit} ${o.target} ${o.by ?? -1} ${o.why} ${o.word ?? "none"}` : "" };
     },
     landOrder(c) {
       const ok4 = need().order(c);
@@ -23169,6 +23783,10 @@
     },
     landSmokeWhy(id, x0, y0, x1, y1) {
       return { why: need().smokeWhy(Number(id), x0 ?? void 0, y0 ?? void 0, x1 ?? void 0, y1 ?? void 0) };
+    },
+    landOutlook(ids, target) {
+      const o = need().outlook((ids ?? []).map(Number), Number(target));
+      return { ok: true, note: o ? `${o.word} ${o.price.toFixed(1)} ${o.near} ${o.ahead}` : "" };
     },
     landCanPlace(id, x, y) {
       const why = need().canPlace(id, x, y);
@@ -23215,11 +23833,11 @@
       return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems, ...places };
     },
     landResult() {
-      return { over: live3?.sim.over ?? null };
+      return { over: live4?.sim.over ?? null };
     },
     landEnd() {
-      const over = live3?.sim.over ?? null;
-      live3 = null;
+      const over = live4?.sim.over ?? null;
+      live4 = null;
       return { over };
     }
   };

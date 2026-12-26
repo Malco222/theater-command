@@ -1,0 +1,35 @@
+# The seventh round of the campaign's feel, 25 December 2026 (release 2), its last piece: peace after the great war (row
+# afterwar, Brian's pick of that day, "Add the peace button"). Once the war between the alliances is decided every country he
+# still fights will sign: a row on the chief's list, the page PEACE TALKS, and one press that signs with all of them.
+# (Before, a Turkey at war with Britain, France and five more in August 1945 had no way to end it.)
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterWorld -TheaterFar (the saved war is of the whole world), -TheaterScreenSize=medium and
+# -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/feel7-peace-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The saved war is the campaign playtester's Turkey, played by hand to August 1942 and by a plain player after it.
+
+# 001: the war loaded: August 1945, Turkey, Sinai and Damascus under its flag. First in the list, in amber, THE WAR IS DECIDED:
+# CHOOSE ITS END. No row about a peace yet: the countries offer one as the month turns
+load	feel7-peace-tur-aug1945.save.json
+# 002: END THE MONTH, the first press. Three armies have moves left, so the button asks for a second press
+end-month
+# 003: the second press. Must show the month's report of August 1945 with a band at its top under the British flag, "The great war is
+# decided", whole. (A banner MANCHUKUO HAS FALLEN may stand over the map: leave it)
+end-month
+# 004: Esc. September 1945, and second in the list 7 COUNTRIES WILL SIGN A PEACE. Its card: "The great war is decided. Britain,
+# France, Australia, Canada, South Africa and 2 more will sign a peace with you. PEACE TALKS says what each side would keep."
+close
+# 005: that row pressed. Must show PEACE TALKS, "7 of your enemies will sign if you ask.", at its head one red button MAKE PEACE
+# WITH ALL 7 (its hover ends "It would end your last war: your industry goes back to half speed, about 649 a month less."),
+# and a row for each country. Britain's says "Britain has offered you peace. The offer stands.", "You would hand
+# back Palestine, Kuwait, Sinai and Transjordan." and "Hold on for 5 more months without losing ground to its side, and
+# each side keeps what it holds instead.", with a button ACCEPT
+press	7 COUNTRIES WILL SIGN A PEACE
+# 006: MAKE PEACE WITH ALL 7, one press. Must say "Turkey makes peace with Britain, France, Australia, Canada, South Africa and 2
+# more. It hands back Damascus, Palestine, Deir ez-Zor and 5 more." The page now reads "You are at peace under a truce." and lists
+# seven truces, the first "Truce with Australia: 24 of 24 months left."
+press	MAKE PEACE WITH ALL 7
+# 007: Esc. The map: Sinai is British again and Damascus French, and no front is drawn in the south. The list has no
+# row about a peace and no road to Tor any more
+close

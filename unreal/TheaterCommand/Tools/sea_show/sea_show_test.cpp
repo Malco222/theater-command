@@ -334,6 +334,7 @@ namespace
 		case SeaShow::FxKind::Dispatch: return "dispatch";
 		case SeaShow::FxKind::Gun: return "gun";
 		case SeaShow::FxKind::GunStop: return "gunstop";
+		case SeaShow::FxKind::GunLay: return "gunlay";
 		case SeaShow::FxKind::ShipGun: return "shipgun";
 		case SeaShow::FxKind::PlaneHit: return "planehit";
 		case SeaShow::FxKind::ChargeDrop: return "chargedrop";
@@ -3761,7 +3762,9 @@ int main(int Argc, char** Argv)
 		Need(Scene, "const double Face = FMath::DegreesToRadians(Ship.Heading);", "the heading steered");
 		Need(BodyAt(StageCpp, "void AAirStage::Steer("), "Ship->Yaw = HeadingToYaw(Face) + 180.0;", "Steer");
 		Need(BodyAt(StageCpp, "double AAirStage::HeadingToYaw("), "return FMath::RadiansToDegrees(BoardHeading);", "HeadingToYaw");
-		Need(BodyAt(StageCpp, "void AAirStage::MoveShip("), "FRotator(Trim + Ship.WayTrim, Ship.Yaw, List + Ship.WayList)", "MoveShip");
+		// (and what a hit rocks her by on top of it, nothing with the row "searock" off: Tools/sea_fire/sea_rock_test.cpp holds its side)
+		Need(BodyAt(StageCpp, "void AAirStage::MoveShip("), "FRotator(Trim + Ship.WayTrim + Struck.Trim, Ship.Yaw, List + Ship.WayList + Struck.List)", "MoveShip");
+		Need(BodyAt(StageCpp, "void AAirStage::MoveShip("), "Struck = bRockUnderWay && Ship.bUnderWay ? Ship.Lay : ShipRock::Lean();", "MoveShip's rock");
 		Need(BodyAt(StageCpp, "double AAirStage::SideOf("), "return ShipTrueSide::OfWay(Ship->Yaw, Local.X, Local.Y);", "SideOf");
 		Need(BodyAt(StageCpp, "void AAirStage::Hit("), "Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);", "the stage's Hit");
 		Need(Air, "Stage->Hit(E.Key, Strike, Now, FString(), ShipStruckSide(E.Key, Strike));", "the air battle's call");

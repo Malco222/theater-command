@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/AirHeights.h"
 #include "Battle/AirMarks.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirSky.h"
@@ -92,6 +93,9 @@ namespace AirFeed
 		int TargetProvince = -1;
 		/** The day's vapour-trail height, metres (TrailHeight: from the place's weather zone and month, never a draw). */
 		double TrailM = 0.0;
+		/** (the row "flyHighRaid", Battle/AirHeights) The heights drawn over the rules' own: off as read, set by the scene
+		 * (RaiseTo) before the first view is read. */
+		AirHeights::Raise High;
 		/** The day's sky (place.cloud): a deck or scattered cumulus, its base and top; absent, cumulus. */
 		AirSky::Day Cloud;
 		/**
@@ -134,6 +138,15 @@ namespace AirFeed
 		};
 		std::vector<Start> Starts;
 		bool bRadar = false;
+		/** (Release 2, a night raid the player flies himself, the row flyNight) place.dark: how many searchlights stand
+		 * round the target, and the moon (0 none, 1 full). Not given for any other battle. */
+		struct Darkness
+		{
+			bool bGiven = false;
+			int Lamps = 0;
+			double Moon = 0.0;
+		};
+		Darkness Dark;
 	};
 	bool ReadSky(const Json& J, Sky& Out);
 	/** The day's vapour-trail height, metres, by the weather zone (place.cloud.zone), the month (from 0) and the
@@ -155,6 +168,28 @@ namespace AirFeed
 	{
 		double At = 0.0;
 		std::string Why;
+	};
+
+	/** (Release 2) A night raid flown by the player, as it stands (view.night): the searchlights that can reach the raid
+	 * (none through a closed deck), the moon, and the target flares that have fallen: where, how far from the aiming point,
+	 * how well (good, fair, poor) and when (battle seconds). */
+	struct NightNow
+	{
+		struct Flares
+		{
+			bool bGreen = false;
+			double X = 0.0, Y = 0.0, Off = 0.0, At = 0.0;
+			std::string How;
+		};
+		bool bGiven = false;
+		int Lamps = 0;
+		double Moon = 0.0;
+		std::vector<Flares> Fallen;
+		const Flares* Of(bool bGreen) const
+		{
+			for (const Flares& F : Fallen) if (F.bGreen == bGreen) return &F;
+			return nullptr;
+		}
 	};
 
 	/** The top of a view: the clock, the bars, the aim slip, the names. */
@@ -180,6 +215,7 @@ namespace AirFeed
 		double MarksCut = -1.0, MarksFire = -1.0;
 		/** sim.called(u): only names new or changed since the last view (the screen keeps them). */
 		std::map<int, std::string> Called;
+		NightNow Night; // (a night raid; bGiven false in any other)
 	};
 
 	/** A ship on the board as the view gives it (its name and class for a label; the show gets AirShow::Ship). */
@@ -229,9 +265,16 @@ namespace AirFeed
 		std::vector<Label> Labels;
 		/** (A raid on troops) view.marks: the pieces changed since the last view, the guns firing back, the cut. */
 		AirMarks::View Marks;
+		NightNow Night;
 	};
 	/** One TC.battleView() (or one recorded view) read against the sky. */
 	bool ReadView(const Json& J, const Sky& S, Frame& Out);
+	/** (the row "flyHighRaid") The battle's heights drawn as they were flown (AirHeights::For, by its kind and the raider's
+	 * bomber; which kind of raid it is by its title, date and place, or as Asked says), for every view read from then on,
+	 * and its trails with them (Apply). Off: every height the rules' own, and the day's trail height. */
+	void RaiseTo(Sky& S, bool bOn, AirHeights::Level Asked = AirHeights::Level::Rules);
+	/** The same for views already read (a recording's), once. */
+	void RaiseViews(const Sky& S, std::vector<Frame>& Views);
 
 	/** The after card (TC.battleEnd().after, or the recording's after). */
 	struct AfterRow

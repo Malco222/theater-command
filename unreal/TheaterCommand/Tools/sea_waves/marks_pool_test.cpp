@@ -76,6 +76,12 @@ public:
 	 * Tools/fleet_sea/scene_test.cpp plays it) */
 	bool bTornFoam = false;
 	void LayFoam(TArray<FVector>&, TArray<FVector>&, TArray<FVector2D>&, TArray<FColor>&, TArray<int32>&) {}
+	/** (ships' oil as a sheet of its own, row "seaoil", in place of DrawMarks' dark discs: off here, and so never laid;
+	 * Tools/fleet_sea/scene_test.cpp plays it) */
+	bool bSeaOil = false;
+	TObjectPtr<UProceduralMeshComponent> OilSheet;
+	SeaMarksPool::Shape OilShape;
+	void LayOil() {}
 
 	void LayWakes();
 	void SeeMenLand();
@@ -160,6 +166,10 @@ namespace
 		{ "Battle/SeaBattle.h", "bool bMarksPutAway = false;" },
 		{ "Battle/SeaBattle.h", "bool bTornFoam = false;" },
 		{ "Battle/SeaBattle.h", "void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);" },
+		{ "Battle/SeaBattle.h", "bool bSeaOil = false;" },
+		{ "Battle/SeaBattle.h", "TObjectPtr<UProceduralMeshComponent> OilSheet;" },
+		{ "Battle/SeaBattle.h", "SeaMarksPool::Shape OilShape;" },
+		{ "Battle/SeaBattle.h", "void LayOil();" },
 		{ "Battle/SeaBattle.h", "void SeeMenLand();" },
 		{ "Battle/SeaBattle.h", "\tvoid DrawMarksPooled(const TArray<FVector>& FV, const TArray<FVector>& FN, const TArray<FVector2D>& FU, const TArray<FColor>& FC, const TArray<int32>& FT,\n"
 								"\t\tTArray<FVector>& DV, TArray<FVector>& DN, TArray<FColor>& DC, TArray<int32>& DT, bool bInk);" },

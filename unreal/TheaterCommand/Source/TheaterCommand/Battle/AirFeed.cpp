@@ -472,6 +472,15 @@ namespace AirFeed
 		}
 		Out.bRadar = Place["radar"].Truth(false);
 
+		// (Release 2) A night raid flown by the player (place.dark): the searchlights round the target, and the moon.
+		const Json& Dark = Place["dark"];
+		if (Dark.IsObject())
+		{
+			Out.Dark.bGiven = true;
+			Out.Dark.Lamps = std::clamp(Dark["lamps"].Int(0), 0, 64);
+			Out.Dark.Moon = std::clamp(Dark["moon"].Num(0.0), 0.0, 1.0);
+		}
+
 		// The day's sky (sky.ts): kept as given; a bundle from before it has none, and cumulus stands in.
 		const Json& Cloud = Place["cloud"];
 		if (Cloud.IsObject())
@@ -588,9 +597,11 @@ namespace AirFeed
 		double Band = 0.0, Low = 0.0;
 		for (const AirShow::Group& G : First)
 		{
-			if (G.Side != 0 || G.bFighter || G.Alt <= 0.0) continue;
-			if (G.Alt > 2000.0) Band = Band > 0.0 ? std::min(Band, G.Alt) : G.Alt;
-			else Low = std::max(Low, G.Alt);
+			// (the clouds lie as the rules' heights have them, whatever height the raid is drawn at: AirHeights)
+			const double Alt = S.High.Is() ? G.CountAlt : G.Alt;
+			if (G.Side != 0 || G.bFighter || Alt <= 0.0) continue;
+			if (Alt > 2000.0) Band = Band > 0.0 ? std::min(Band, Alt) : Alt;
+			else Low = std::max(Low, Alt);
 		}
 		if (Band <= 0.0 && Low <= 0.0)
 		{
@@ -616,7 +627,8 @@ namespace AirFeed
 		Show.TargetR = S.TargetR;
 		Show.Year = S.Year;
 		Show.Month = S.Month + 1; // (the place's month counts from 0, as the rules' calendar does)
-		Show.TrailM = S.TrailM;
+		Show.TrailM = S.High.TrailFrom(S.TrailM);
+		Show.TrailWholeM = S.High.TrailWhole();
 		Show.bNight = S.bNight; // (a bomber stream by night flies no tight box: Show::SetTightBox)
 		for (const auto& Pair : S.Guns)
 		{
@@ -628,6 +640,34 @@ namespace AirFeed
 		// on troops, as the desk's OnTroops asks: a raid of another kind that someday carries marks is not laid by them,
 		// the reviewer, 25 November)
 		if (S.PlaceKind == "ground" && S.Marks.Has()) Show.SetMarks(S.Marks);
+	}
+
+	void RaiseTo(Sky& S, bool bOn, AirHeights::Level Asked)
+	{
+		S.High = AirHeights::Raise();
+		if (!bOn) return;
+		const auto Bomber = S.Models.find(S.AttNat + ":bmr");
+		S.High = AirHeights::For(S.PlaceKind, S.bNight, Bomber != S.Models.end() ? Bomber->second : std::string(), S.TrailM,
+			AirHeights::NumberOf(S.Title + "|" + S.Date + "|" + S.PlaceName), Asked);
+	}
+
+	/** A group's height drawn, of the battle's own, and its high squadrons' (a mixed raid's level bombers). */
+	static void Lift(const Sky& S, AirShow::Group& G)
+	{
+		G.Alt = S.High.Of(G.Alt);
+		if (G.Side == 0 && !G.bFighter && G.Strike != "dive" && G.Strike != "torpedo") G.StepUp = S.High.StepUp;
+	}
+
+	void RaiseViews(const Sky& S, std::vector<Frame>& Views)
+	{
+		if (!S.High.Is()) return;
+		for (Frame& F : Views)
+		{
+			// (a group with a height of its own to be drawn at keeps it, as ReadView does)
+			for (AirShow::Group& G : F.Groups)
+				if (G.Alt == G.CountAlt) Lift(S, G);
+			for (AirShow::Event& E : F.Events) E.Alt = S.High.Of(E.Alt);
+		}
 	}
 
 	bool ReadView(const Json& J, const Sky& S, Frame& Out)
@@ -701,6 +741,27 @@ namespace AirFeed
 			}
 		}
 
+		// (Release 2) A night raid flown by the player: view.night, the lamps, the moon and the flares that have fallen.
+		const Json& Night = J["night"];
+		if (Night.IsObject())
+		{
+			Out.Night.bGiven = true;
+			Out.Night.Lamps = std::clamp(Night["lamps"].Int(0), 0, 64);
+			Out.Night.Moon = std::clamp(Night["moon"].Num(0.0), 0.0, 1.0);
+			for (const Json& F : Night["flares"].Items)
+			{
+				NightNow::Flares Row;
+				Row.bGreen = F["colour"].Str("red") == "green";
+				Row.X = F["x"].Num(S.TargetX);
+				Row.Y = F["y"].Num(S.TargetY);
+				Row.Off = F["off"].Num(0.0);
+				Row.How = F["how"].Str("fair");
+				Row.At = F["at"].Num(H.T);
+				Out.Night.Fallen.push_back(std::move(Row));
+			}
+			H.Night = Out.Night;
+		}
+
 		for (const Json& U : J["units"].Items)
 		{
 			const Json& X = U["extra"];
@@ -732,6 +793,7 @@ namespace AirFeed
 			// (the height drawn: the battle's drawAlt where it gives one, else its own band; the band kept as CountAlt)
 			G.CountAlt = X["alt"].Num(X["drawAlt"].Num(0.0));
 			G.Alt = X["drawAlt"].Num(G.CountAlt);
+			if (S.High.Is() && !X["drawAlt"].IsNumber()) Lift(S, G);
 			G.Face = U["face"].Num();
 			G.W = U["w"].Num(400.0);
 			G.D = U["d"].Num(300.0);
@@ -791,6 +853,17 @@ namespace AirFeed
 				for (const Json& Nm : Sq["names"].Items) if (Nm.IsString()) G.SquadNames.push_back(Nm.Text);
 			}
 			G.Vets = std::max(0, X["vets"].Int(0));
+			// (a night raid flown by the player: which flares it bombs on, its circle, its corkscrew, the lights on it)
+			if (const std::string Flares = X["flares"].Str(""); !Flares.empty())
+			{
+				G.Dark.bTold = true;
+				G.Dark.bGreen = Flares == "green";
+				G.Dark.bBeen = X["been"].Truth(false);
+				G.Dark.Round = X["round"].Num(-1.0);
+				G.Dark.Screw = std::clamp(X["screw"].Num(0.0), 0.0, 1.0);
+				G.Dark.Rest = std::clamp(X["rest"].Num(0.0), 0.0, 1.0);
+				G.Dark.Lit = X["lit"].Int(-1);
+			}
 
 			Label L;
 			L.Id = G.Id;
@@ -826,7 +899,7 @@ namespace AirFeed
 			Ev.Y = E["y"].Num(X["y"].Num(0.0));
 			Ev.Kind = X["kind"].Str("");
 			Ev.Chutes = X["chutes"].Int(0);
-			Ev.Alt = X["alt"].Num(-1.0);
+			Ev.Alt = S.High.Of(X["alt"].Num(-1.0));
 			const Json& By = X["by"];
 			Ev.bByFlak = By.IsString() && By.Text == "flak";
 			Ev.By = By.IsNumber() ? By.Int() : -1;
@@ -868,6 +941,13 @@ namespace AirFeed
 			Ev.BomberArt = X["bomber"].IsObject() ? std::max(0, X["bomber"]["art"].Int(0)) : -1;
 			// (release 2, the rules' aces, row flyAces: the ace of its group this loss is, by name; AirShow PickToFall)
 			Ev.AceDown = Ev.What == "air:lost" ? X["aceDown"].Str("") : std::string();
+			// (release 2, the rules' crashes, row flyCrashes: the box one of whose bombers it runs into, and when; AirShowCrash.inl)
+			if (Ev.What == "air:lost" && X["strikes"].IsObject())
+			{
+				Ev.StrikesBox = X["strikes"]["box"].Int(-1);
+				Ev.StrikesAt = X["strikes"]["at"].Num(0.0);
+			}
+			Ev.bFoe = X["foe"].Truth(false);
 			// Where the battle has it hit (engine, wing, tail, cockpit, fuselage): the gunnery lays its strikes there.
 			Ev.Part = X["hit"].Str("");
 			// The models it moves (AR1): a loss's models, a straggler's model (1 where the recording does not say).
@@ -888,6 +968,11 @@ namespace AirFeed
 				Ev.ToY = To.At(1).Num();
 			}
 			Ev.Width = X["width"].Num(0.0);
+			// (a night raid flown by the player: the flares as they fall, the searchlights' hold on a group)
+			Ev.Colour = X["colour"].Str("");
+			Ev.Off = X["off"].Num(0.0);
+			Ev.Left = X["left"].Num(0.0);
+			Ev.Light = Ev.What == "air:lit" || Ev.What == "air:unlit" ? X["id"].Int(-1) : -1;
 			Out.Events.push_back(std::move(Ev));
 		}
 

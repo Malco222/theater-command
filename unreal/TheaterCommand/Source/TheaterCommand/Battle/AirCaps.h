@@ -22,4 +22,14 @@ namespace AirCaps
 	constexpr double Dulls = 1.8, Foam = 2.0;
 	/** Where the material cannot tear them (made before it knew how): fewer, and their foam fainter. */
 	constexpr double ShareWhole = 0.45, FoamWhole = 0.5;
+	/** With the breaking waves' own picture (Battle/AirBreakers.h, item 178): its points a side, the metres it covers as painted,
+	 * and the waves in it (150 thousandths of a second to paint, once, as the stage is raised). */
+	constexpr int BreakersSide = 1024, Breakers = 420;
+	constexpr double BreakersMetres = 160.0;
+	/** Its two readings by these times, how many of its waves break, and how much the foam's lace tears them ("CapLace"; wholly
+	 * as in item 159, which cut the new waves back into chips: they are ragged as painted). */
+	constexpr double BreakersSmall = 0.5, BreakersLarge = 1.1, BreakersShare = 1.5, BreakersLace = 0.25;
+	/** The crest a shade darker than the light it stands in, and the foam behind it the water's own colour, paler (red, green and
+	 * blue; 0.79, 0.81, 0.82 and 0.50, 0.62, 0.62 as made, white paper beside a sea this dark). */
+	constexpr float Crest[3] = { 0.74f, 0.77f, 0.78f }, Stain[3] = { 0.34f, 0.48f, 0.50f };
 }

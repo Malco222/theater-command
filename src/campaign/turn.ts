@@ -10,7 +10,7 @@ import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOpti
 import { planSeaBattle, type SeaPlan } from './seaplan';
 import { attackTargets, fleetAttackOn, orderFleetAttack, planFleetAttack, whyNotFleetAttack, type FleetAttackPlan, type FleetAttackResult } from './fleetattack';
 import {
-  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
+  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidCount, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
   type AirfieldCard, type AirfieldRow, type BaseOption, type DayNight, type GroupJob, type GroupRow, type RaidKind, type RaidKindView, type RaidPlan, type RaidReplay, type RaidTarget,
 } from './airwar';
 import { beachOpen } from './secondwave';
@@ -54,6 +54,8 @@ import { seatLeftOpen, type SeatOpen } from './seat';
 import { decksAtRest, decksFlyLate, decksStayAtRest } from './deckstaff';
 import { laidUpSweep } from './laidup';
 import { screenOffers, screensMonth, sendScreen, whyNotScreen, type ScreenOffer, type ScreenSent } from './screenorder';
+import { boundBy } from './promised';
+import { postedByHim } from './round';
 import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -92,6 +94,7 @@ import {
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
 import { MANPOWER, callEarly, classGapUntil, classNow, earlyClass, earlyGap, manpower, menWords, raisable, whyNotEarly, type MenView } from './manpower';
+import { wishMonth } from './wish';
 import { commandView, crossingWord, handOver, setDepth, setStaffCap, staffMonth, type CommandView, type CrossingWord } from './desks';
 import { dropBehind, pressQueue } from './townqueue';
 import { HISTORY, dialView, setStop, whyNotStop, type DialView, type Stop } from './history';
@@ -100,6 +103,7 @@ import { watchMonth, watchOn } from './watch';
 import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
+import { judge, reweigh } from './meeting';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { frontierMonth } from './frontier';
 import { watchOpens } from './watchnow';
@@ -167,6 +171,8 @@ function closePhase(g: Game, nat: string): void {
     breadMonth(g);
     // Armies that hide and wait for a storm may be noticed by the enemy (release 2, stormwait.ts).
     waitsMonth(g);
+    // Promises between the player and his allies are judged: kept, late or broken (release 2, meeting.ts).
+    judge(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -214,6 +220,8 @@ export function stepAI(g: Game): string {
     // An army of its that hid and waited for this month's storm goes in first, and another may be told to hide (release 2, stormstaff.ts).
     aiWaits(g, nat);
     if (!g.nations[nat].alive) { closePhase(g, nat); ensureSupply(g); return nat; }
+    // An ally of the player's weighs what it promised him once more, and may go back on it (release 2, meeting.ts).
+    reweigh(g, nat);
     runAI(g, nat);
     // (Anything goes: a neighbour that has just taken the province it marched on the player for offers him peace there and then, parley.ts.)
     parleyTaken(g, nat);
@@ -270,6 +278,8 @@ export function beginHuman(g: Game): void {
   screensMonth(g, current(g));
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
+  // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
+  wishMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
   // (Your own carriers wait for you, release 2, deckstaff.ts: aircraft he has stood down on a carrier fleet he keeps
   // under his own orders stay stood down through his air staff's month. Nothing with that switch off.)
@@ -513,8 +523,15 @@ const ownOrder = (g: Game, c: Corps): boolean => c.nat === g.human && canOrder(g
 
 export interface Reach { cost: number; prev: number; attack: boolean }
 
-/** Every region this corps could get to this month, and the enemy-held ones it could attack. */
-export function reach(g: Game, c: Corps): Map<number, Reach> {
+/**
+ * Every region this corps could get to this month, and the enemy-held ones it could attack.
+ *
+ * (Speed, 25 December 2026.) `near`: for an asker who will look up a few places only, how many provinces each province
+ * stands from the nearest of them (marches.ts hopsTo). A place too far from all of them to be of any use with what is
+ * left of the month is then not marched on from, and the answer is whole for those places and may lack others. It rests
+ * on what enemyReach's `asked` rests on (marches.ts): no step costs less than one week. The rules never give it.
+ */
+export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
   const out = new Map<number, Reach>();
   if (c.kind === 'fort' || c.ap <= 0) return out;
   out.set(c.reg, { cost: 0, prev: -1, attack: false });
@@ -527,6 +544,7 @@ export function reach(g: Game, c: Corps): Map<number, Reach> {
     open.sort((a, b) => out.get(a)!.cost - out.get(b)!.cost);
     const a = open.shift()!;
     const ca = out.get(a)!.cost;
+    if (near && near[a] > Math.ceil(c.ap - ca)) continue;
     for (const j of g.regions[a].nb) {
       const r = g.regions[j];
       const friendly = allied(g, c.nat, r.ctrl);
@@ -700,8 +718,23 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
   if (cap < 0 || !g.regions[cap].nb.includes(target.id)) return null;
   const extra = candidates(g, target).filter((c) => c.reg === cap && !picked.includes(c));
   if (!extra.length) return null;
-  const why = seatLeftOpen(g, g.human, [...extra, ...picked.filter((c) => c.reg === cap)], target);
-  return why ? { corps: extra, why } : null;
+  const why = seatLeftOpen(g, g.human, [...extra, ...picked.filter((c) => c.reg === cap)], target, undefined, extra);
+  // (At the seat of a government in exile only as many as a landing there asks for.)
+  const back = why?.stay ?? extra;
+  return why && back.length ? { corps: back, why } : null;
+}
+
+/**
+ * (Release 2, 25 December 2026) The corps in reach of an attack that stand where they stand by his own word and that he
+ * did not pick for it: told to hold their line (round.ts), or promised to an ally in that place (promised.ts). The staff
+ * leaves them where they are when it widens an attack, as the presses of MOVE THE ARMY do: until then a right-click beside
+ * an army he had posted took it off its post, for every corps that fights follows up. On his own order they go: picked by
+ * hand, or by "send everyone".
+ */
+export function toldToStay(g: Game, picked: readonly Corps[], target: Region): { c: Corps; word: boolean }[] {
+  if (g.human === null) return [];
+  const sworn = boundBy(g);
+  return candidates(g, target).filter((c) => !picked.includes(c) && (postedByHim(g, c) || sworn.has(c.id))).map((c) => ({ c, word: sworn.has(c.id) }));
 }
 
 /**
@@ -712,7 +745,9 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 export function openingForce(g: Game, picked: Corps[], target: Region): { corps: Corps[]; widened: boolean } {
   // (Release 2) ...but never, by itself, the army that holds his capital where its going would leave the city open.
   const back = seatHeldBack(g, picked, target);
-  const all = back ? candidates(g, target).filter((c) => !back.corps.includes(c)) : candidates(g, target);
+  // (...nor an army he told to hold its line, or promised an ally there.)
+  const stay = new Set([...(back?.corps ?? []), ...toldToStay(g, picked, target).map((x) => x.c)]);
+  const all = stay.size ? candidates(g, target).filter((c) => !stay.has(c)) : candidates(g, target);
   if (all.length <= picked.length) return { corps: picked, widened: false };
   const mine = previewAttack(g, picked, target), full = previewAttack(g, all, target);
   if (full && (!mine || full.odds > mine.odds * 1.02)) return { corps: all, widened: true };
@@ -720,7 +755,7 @@ export function openingForce(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /** An assessment as the player's staff can report it: exact where every defender is identified, a band where not. */
-function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
+export function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
   // (The intelligence report, release 2; Brian, 10 December 2026: ghosts in the odds.) A plant his agent swallowed is
   // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
   // says so. The battle itself meets only what is there. Nothing with the switch off.
@@ -2371,14 +2406,16 @@ export const EVE_NO_RAID = 'It is the eve of war: no raid flies until the first 
 const eveRaid = (g: Game, kind: RaidKind): boolean => onEve(g) && kind !== 'recon';
 const eveMenu = (g: Game, menu: RaidKindView[]): RaidKindView[] => (onEve(g) ? menu.map((k) => (k.key === 'recon' ? k : { ...k, targets: 0, why: EVE_NO_RAID })) : menu);
 
-/** The raid planner's menu: each kind of raid and how many targets are in reach this month. */
-export const raidMenu = (g: Game): RaidKindView[] => eveMenu(g, raidKinds(g, g.human));
+/** The raid planner's menu: each kind of raid (or the one asked for) and how many targets are in reach this month. */
+export const raidMenu = (g: Game, only: RaidKind | null = null): RaidKindView[] => eveMenu(g, raidKinds(g, g.human, only));
 
 /** The same menu with a bombing raid named once, by day or by night (the design director's ruling 117, point 6). */
 export const raidMenuOne = (g: Game): RaidKindView[] => eveMenu(g, raidKindsOne(g, g.human));
 
 /** Every target for one kind of raid, nearest first. With `lead`, only those that one of the player's groups can fly against. */
 export const raidTargetsFor = (g: Game, kind: RaidKind, lead = -1): RaidTarget[] => (eveRaid(g, kind) ? [] : raidTargets(g, kind, g.human, lead));
+/** How many there are, without weighing each up. */
+export const raidCountFor = (g: Game, kind: RaidKind, lead = -1): number => (eveRaid(g, kind) ? 0 : raidCount(g, kind, g.human, lead));
 
 /**
  * A raid weighed up before it is ordered: who could fly it, who is going, what will meet it, the chance of success,
@@ -2698,8 +2735,8 @@ export function damagedCities(g: Game): RepairView[] {
 }
 
 /** What 'Repair all' would do now: the towns the treasury can pay for, best first, their price and what they bring back each month. */
-export function repairAllOutlook(g: Game): RepairAll | null {
-  return g.human && damageRules(g) ? repairAllPlan(g, g.human) : null;
+export function repairAllOutlook(g: Game, towns?: RepairView[]): RepairAll | null {
+  return g.human && damageRules(g) ? repairAllPlan(g, g.human, towns) : null;
 }
 
 /** Every damaged town on the map, for the map's marks: where and how badly. */

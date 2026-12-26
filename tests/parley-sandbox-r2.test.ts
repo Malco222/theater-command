@@ -214,7 +214,7 @@ describe('what the player reads (campaign-bridge.ts)', () => {
     TC.load(saveGame(g));
     page = TC.page('peace')!;
     row = page.sections[0].rows.find((r) => r.nat === 'PAR')!;
-    expect(row.lines.join(' ')).toContain(`You would keep ${chaco}`);
+    expect(row.lines.join(' ')).toMatch(new RegExp(`You would keep (the )?${chaco}`));
     expect(row.buttons[0].act).toBe('parley:accept:PAR');
     const done = TC.act('parley:accept:PAR');
     expect(done.ok).toBe(true);

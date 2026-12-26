@@ -1,6 +1,7 @@
 #include "Battle/LandHudWords.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
@@ -34,7 +35,7 @@ namespace LandHudWords
 			{ "gone", "have fled the field", false },
 			{ "withdrawn", "have fallen back out of the battle", false },
 			{ "land:found", "have left cover and can be seen", false },
-			{ "land:hidden", "have gone to ground", true },
+			{ "land:hidden", "are out of the enemy's sight", true },
 			{ "land:smoke", "lay smoke screens", true },
 			{ "land:bearers", "carry back their wounded", true },
 			{ "land:wire", "have telephone lines cut", true },
@@ -60,10 +61,29 @@ namespace LandHudWords
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack)
 	{
 		Aim Out;
-		if (!Rec.bLive || Rec.Me < 0 || Rec.bOver) return Out;
+		if (!Rec.bLive || Rec.Me < 0) return Out;
+		if (Rec.bOver && Battle >= Rec.End - 1e-6)
+		{
+			const int Winner = LandFeed::SideOf(Rec.Result.Winner);
+			if (Winner < 0) return Out;
+			const bool bMine = Winner == Rec.Me, bAttackLost = Winner == 1;
+			const std::string& How = Rec.Result.How;
+			Out.Won = bMine ? 1 : -1;
+			Out.Time = bMine ? "THE FIELD IS YOURS" : "THE FIELD IS THEIRS";
+			if (How == "time") Out.Task = "THE DAY IS OVER";
+			else if (How == "withdrew") Out.Task = bMine ? "THEIR ARMY HAS WITHDRAWN" : "YOUR ARMY HAS WITHDRAWN";
+			else if (How == "spent" && bAttackLost) Out.Task = bMine ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else if (How == "spent") Out.Task = bMine ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
+			else if (How == "rout" || How == "destroyed") Out.Task = bMine ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			else Out.Task = "THE BATTLE IS DECIDED"; // (a day the staff fought out: "objective")
+			return Out;
+		}
 		if (Rec.After > 0 && Battle >= Rec.AfterAt - 1e-6)
 		{
-			Out.Task = Rec.AfterWinner == Rec.Me ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			const bool bTheirs = Rec.AfterWinner == Rec.Me;
+			if (!WasSpent(Rec)) Out.Task = bTheirs ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			else if (Rec.AfterBroke == 0) Out.Task = bTheirs ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else Out.Task = bTheirs ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
 			return Out;
 		}
 		if (bFallingBack)
@@ -81,6 +101,21 @@ namespace LandHudWords
 		return Out;
 	}
 
+	bool WasSpent(const LandFeed::Recording& Rec)
+	{
+		for (auto E = Rec.Events.rbegin(); E != Rec.Events.rend(); ++E)
+		{
+			if (E->What == "broken" && LandFeed::SideOf(E->Side) == Rec.AfterBroke) return E->Broke == "worn";
+		}
+		return false;
+	}
+
+	std::string BreakHead(const LandFeed::Recording& Rec)
+	{
+		const std::string Who = Rec.AfterBrokeName.empty() ? "The enemy army" : Rec.AfterBrokeName;
+		return Who + (!WasSpent(Rec) ? " has broken." : Rec.AfterBroke == 0 ? " calls off its attack." : " gives up the ground.");
+	}
+
 	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most)
 	{
 		struct Group
@@ -90,6 +125,8 @@ namespace LandHudWords
 			int Side = -1;
 			double First = 0.0, Last = 0.0;
 			std::vector<int> Units;
+			/** What was said of each of them last. */
+			std::vector<std::string> Said;
 		};
 		std::vector<Group> Groups;
 		// (every group from the battle's start, so that one never changes its members as the clock moves on)
@@ -113,17 +150,40 @@ namespace LandHudWords
 			}
 			if (!Into)
 			{
-				Groups.push_back({ Is, E.What, E.Text, Side, E.T, E.T, {} });
+				Groups.push_back({ Is, E.What, E.Text, Side, E.T, E.T, {}, {} });
 				Into = &Groups.back();
 			}
 			Into->Last = E.T;
 			Into->Text = E.Text;
-			if (E.Unit >= 0 && std::find(Into->Units.begin(), Into->Units.end(), E.Unit) == Into->Units.end()) Into->Units.push_back(E.Unit);
+			if (E.Unit < 0) continue;
+			const auto Known = std::find(Into->Units.begin(), Into->Units.end(), E.Unit);
+			if (Known == Into->Units.end())
+			{
+				Into->Units.push_back(E.Unit);
+				Into->Said.push_back(E.Text);
+			}
+			else
+			{
+				Into->Said[static_cast<size_t>(Known - Into->Units.begin())] = E.Text;
+			}
 		}
 		std::vector<Group> Up;
 		for (Group& G : Groups)
 		{
-			if (Battle - G.Last <= Stays) Up.push_back(std::move(G));
+			if (Battle - G.Last > Stays) continue;
+			// (those it is no longer true of are left out, LandDesk::Outlived; the line goes with the last of them)
+			const size_t Had = G.Units.size();
+			for (size_t K = Had; K-- > 0;)
+			{
+				if (!LandDesk::Outlived(Rec, G.What, G.Units[K], Battle)) continue;
+				G.Units.erase(G.Units.begin() + static_cast<std::ptrdiff_t>(K));
+				G.Said.erase(G.Said.begin() + static_cast<std::ptrdiff_t>(K));
+			}
+			if (Had > 0 && G.Units.empty()) continue;
+			if (G.Units.size() < Had && G.Units.size() == 1) G.Text = G.Said.front();
+			// (the same words are up already, a unit through two hedges one after the other: once, and new again)
+			std::erase_if(Up, [&G](const Group& Each) { return Each.Units.size() <= 1 && G.Units.size() <= 1 && Each.Text == G.Text; });
+			Up.push_back(std::move(G));
 		}
 		std::stable_sort(Up.begin(), Up.end(), [](const Group& A, const Group& B) { return A.Last < B.Last; });
 		while (Up.size() > Most)
@@ -152,7 +212,7 @@ namespace LandHudWords
 		return Line.rfind("By the day's end, ", 0) == 0 || Line.rfind("In all, ", 0) == 0;
 	}
 
-	Day DayOf(const LandFeed::Recording& Rec)
+	Day DayOf(const LandFeed::Recording& Rec, int Attacks, int Against)
 	{
 		Day Out;
 		if (!Rec.bLive || !Rec.bOver || Rec.Me < 0 || Rec.Me > 1 || Rec.Views.empty()) return Out;
@@ -289,7 +349,19 @@ namespace LandHudWords
 		}
 		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
 		if (Rec.Result.How == "withdrew" || (bWon && Rec.Result.Level.rfind("Close", 0) != 0)) return Out;
-		if (Idle > 0)
+		if (Against >= 2 && Against * 3 >= Attacks)
+		{
+			// (test battles on the ten practice grounds, an order every 15 seconds as a new player might give them, won in 100:
+			// defending 42 with none given, 44 with only attacks IN YOUR FAVOR, 18 with only COSTLY ones and BAD TRADES at enemies
+			// more than 350 metres off; attacking 64, 65 and 45, those at any distance; 200 battles each, 65 of 100)
+			const std::string Part = Against < Attacks ? std::to_string(Against) + " of your " + std::to_string(Attacks) + " attacks"
+				: Against == 2 ? "both your attacks" : "all " + std::to_string(Against) + " of your attacks";
+			const std::string Said = " where your pointer said COSTLY or A BAD TRADE. ";
+			Out.Tip = Me == 1 ? "You held this ground, and " + Part + " went out" + Said + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR."
+				: Part + " went in" + Said + "Look for one where it says IN YOUR FAVOR.";
+			Out.Tip[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Out.Tip[0])));
+		}
+		else if (Idle > 0)
 		{
 			Out.Tip = Idle == 1 ? FirstIdle + " never fired a shot. Bring every unit near enough to fight."
 				: std::to_string(Idle) + " of your units never fired a shot. Bring every unit near enough to fight.";
@@ -299,6 +371,18 @@ namespace LandHudWords
 			Out.Tip = "Your units were hit from the side or from behind " + std::to_string(Flanked) + " times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
 		}
 		return Out;
+	}
+
+	double HintShown(double Rested, size_t Letters)
+	{
+		// (a grown reader takes in some 17 letters a second: twice that long, but never under 4 s; the longest, what the bars
+		// at the top say, has 258)
+		const double Comes = 0.2, Fades = 0.6, Reads = std::clamp(1.5 + 0.12 * static_cast<double>(Letters), 4.0, 24.0);
+		if (!(Rested >= Comes))
+		{
+			return 0.0;
+		}
+		return std::clamp((Comes + Reads + Fades - Rested) / Fades, 0.0, 1.0);
 	}
 
 	std::string HintOf(const std::string& Action)
@@ -320,6 +404,9 @@ namespace LandHudWords
 			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },
 			{ "general:topview", "Look straight down on the field. Press again to go back." },
 			{ "general:hillview", "Look along the ground from low down. Press again to go back." },
+			{ "general:moment", "Go to where something is happening. When all is quiet, a map shows the time passing until something does." },
+			{ "general:opening", "Give the order your chief of staff points out. Or let it pass: he takes it back by himself." },
+			{ "general:opening:show", "Go to the unit he means and take it in hand, before you give the order." },
 			{ "general:lockon", "Follow the unit in hand as it moves. Press again to let go." },
 			{ "general:ride", "Watch the unit in hand from close by, as a film. C or Esc brings you back." },
 			{ "general:double", "Then click the ground: they go there at a run, faster but easier to hit, and short of breath on arrival." },

@@ -57,6 +57,18 @@
 // round's joined tree, and seated Japan's months three to seven, while such an order stood, differ from the old
 // fingerprints in that one field: with "foes":0 taken out of them all thirteen saves are the same to the byte. The war
 // nobody plays is the same as it was. So only seated Japan's fingerprints three to seven were taken again.
+// Retaken on the mends after the playtest of the small countries (25 December 2026, 7fe2c014f). One of them has no switch
+// and changes a sentence a save keeps, and nothing else in it: aircraft that leave a field bombed shut are told as "With
+// the airfield at Lille knocked out, ... falls back to", where the news said "With Lille lost" of a town that stood
+// (air.ts, find 21). Both wars were played on 5c8d93b5f (on which this test passed whole) and on 7008b0ce4, every month's
+// save laid beside its fellow, field by field: they differ in those headlines alone (fourteen of them by month twelve, thirty-five by month thirty-four),
+// seated Japan's from month eight and the war nobody plays from month nine. So only those fingerprints were taken again.
+// Retaken on the plain words of the seventh round (25 December 2026, tests/plain-words-r2.test.ts). They have no switch and
+// change sentences a save keeps, and nothing else in it: "took <1% more damage" is "less than 1%", a fleet is "the Home
+// Fleet" but "Force H", and "Romania sells Romanian oil for Italy to Germany" is "Romanian oil to Germany". Both wars were
+// played on fbd087cf1 (on which this test passed whole) and on that head with those words, the one nobody plays to
+// month thirty-four, every month's save laid beside its fellow, field by field: they differ in the texts of air reports
+// and headlines alone. So all the fingerprints were taken again but the one of the war nobody plays on its first day.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

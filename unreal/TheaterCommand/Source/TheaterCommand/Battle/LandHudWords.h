@@ -17,12 +17,14 @@ namespace LandHudWords
 	/** What the player has to do to win, one line in capitals. */
 	struct Aim
 	{
-		/** The task ("BREAK THEIR ARMY"); empty where there is none to give (a film, the battle over). */
+		/** The task ("BREAK THEIR ARMY"); empty where there is none to give (a film). */
 		std::string Task;
 		/** The time it has to be done in ("4:20 LEFT", "IN 6:00" before the clock runs); empty where time is no part of it. */
 		std::string Time;
 		/** Its last minute: the screen shows it in amber. */
 		bool bLast = false;
+		/** The battle over: 1 he holds the field, -1 the enemy does, and the two words above say how it ended; 0 before. */
+		int Won = 0;
 		/** The task and the time as the screen writes them, with the kit's dot between. */
 		std::string Line() const;
 	};
@@ -30,9 +32,21 @@ namespace LandHudWords
 	/**
 	 * The player's aim at a battle time. An attack wins by breaking the enemy's army before the day is done, a defence by
 	 * still standing when it is (sim.ts judge). Limit is the day's length in battle seconds as the live header has it.
-	 * bFallingBack: ALL FALL BACK has been given.
+	 * bFallingBack: ALL FALL BACK has been given. Once the battle shown has reached its end the line says how it was
+	 * decided, for the seconds before the result's card; the rules know the end sooner, and nothing tells it early.
 	 */
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack);
+
+	/**
+	 * How the army that broke gave way (Rec.AfterBroke, the rules' own reason in the dispatch of its break): worn out along
+	 * its line with the rest of it still steady it is spent, not broken: an attack called off, a defence giving up the
+	 * ground (the MacBook Air's pictures of 25 December: "The Soviet army has broken." beside "most of it was still
+	 * steady"). False: half of it running or gone, or no reason given.
+	 */
+	bool WasSpent(const LandFeed::Recording& Rec);
+	/** The question's heading, on the enemy's army: "The Soviet army has broken.", "The Soviet army gives up the ground.",
+	 * "The Soviet army calls off its attack." */
+	std::string BreakHead(const LandFeed::Recording& Rec);
 
 	/** Seconds one dispatch stays up, as the desk's; and how near in time several of a kind are told as one. */
 	constexpr double Stays = 9.0, Together = 5.0;
@@ -74,13 +88,20 @@ namespace LandHudWords
 	/**
 	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
 	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
-	 * rules' own. Nothing is guessed: a tip names only what the recording shows.
+	 * rules' own. Nothing is guessed: a tip names only what the recording shows, or what he ordered: Attacks he sent in,
+	 * Against of them where his pointer said COSTLY or A BAD TRADE (0 and 0 without the row `nexttime`).
 	 */
-	Day DayOf(const LandFeed::Recording& Rec);
+	Day DayOf(const LandFeed::Recording& Rec, int Attacks = 0, int Against = 0);
 
 	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
 	bool TellsLossesOnly(const std::string& Line);
 
 	/** What a button of the battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
+
+	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
+	 * moved: it comes once the pointer rests, stays long enough to be read twice, and goes until it moves again. The air
+	 * battle's law (AirHudWords::HintShown), where the Mac's film of 24 December showed a sentence standing over the picture
+	 * the whole battle long, because the mouse lay still on a button. */
+	double HintShown(double Rested, size_t Letters);
 }

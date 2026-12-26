@@ -130,6 +130,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			Guns.Add(Spot);
 		}
 	}
+	const TArray<FSeatGround> Seats = SeatGroundsNear(Near); // (tc.Map.TrueSeats: the shipyards and the airfields)
 	// (A river in a wood is open to the sky: no tree stands in it or on its very bank, and on the bank toward the eye, which
 	// looks north over the table, none so near that its crown lies over the water.)
 	struct FWater { FVector2D A, Along; double Long, HalfA, HalfB; };
@@ -171,12 +172,13 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	{
 		const FVector2D Here(X, Y);
 		const int32 RegionId = Terrain.Region[IndexAt(X, Y)];
-		if (TreeClearingsKept.IsValidIndex(RegionId) && TreeClearingsKept[RegionId].ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 7.8 * 7.8; }))
+		if (TreeClearingsKept.IsValidIndex(RegionId) && TreeClearingsKept[RegionId].ContainsByPredicate([&Here, &Kept = TreeClearingsKept[RegionId]](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < FMath::Square(ArmyClearing(static_cast<int32>(&Spot - Kept.GetData()))); }))
 		{
 			return true;
 		}
 		if (Guns.ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 4.6 * 4.6; })
-			|| Crossings.ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 1.5 * 1.5; }))
+			|| Crossings.ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 1.5 * 1.5; })
+			|| Seats.ContainsByPredicate([&Here](const FSeatGround& Seat) { return Seat.Off(Here) < 0.9; }))
 		{
 			return true;
 		}
@@ -228,9 +230,10 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 		constexpr double Dot = 0.5 / TheaterMapCrowns::SheetSide;
 		const double Left = static_cast<double>(Cell % TheaterMapCrowns::Across) / TheaterMapCrowns::Across + Dot, Right = static_cast<double>(Cell % TheaterMapCrowns::Across + 1) / TheaterMapCrowns::Across - Dot;
 		const double Top = static_cast<double>(Cell / TheaterMapCrowns::Across) / TheaterMapCrowns::Down + Dot, Low = static_cast<double>(Cell / TheaterMapCrowns::Across + 1) / TheaterMapCrowns::Down - Dot;
-		const float Leaf = Look.Leaf;
+		const double Fallen = SnowLying(FVector2D(At.X, At.Y), WinterHard);
+		const float Leaf = Look.Leaf * (Worn.Kind == TheaterMapCrowns::EKind::Bare ? FMath::Lerp(Woods::Wet(Fallen), 1.0f, Look.SnowEven) : 1.0f);
 		const FColor Colour(Woods::Kept(Worn.Leaf.R * Leaf), Woods::Kept(Worn.Leaf.G * Leaf), Woods::Kept(Worn.Leaf.B * Leaf), 255);
-		const FVector2D Snow(SnowLying(FVector2D(At.X, At.Y), WinterHard) * Look.Snow, 0.0);
+		const FVector2D Snow(Fallen * Look.Snow * FMath::Lerp(Woods::Carries(Worn.Kind, At.Seed), 1.0f, Look.SnowEven), 0.0);
 		for (int32 K = 0; K < 4; ++K)
 		{
 			const bool bRight = K == 1 || K == 2, bUp = K >= 2;
@@ -245,9 +248,13 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	};
 
 	// ---- the woods, and the copses among the fields
+	// (From the eye's side away from it: the eye looks north over the table, so the nearest trees are drawn first, and what
+	// stands hidden behind them is passed over by its depth before its leaves are worked out. The other way about, as it was
+	// until 25 December 2026, a deep wood was painted from the back, and a quarter of its dots for nothing.)
 	const int32 I0 = FMath::FloorToInt32(West / Woods::Spacing) - 1, I1 = FMath::CeilToInt32(East / Woods::Spacing), J0 = FMath::FloorToInt32(North / Woods::Spacing) - 1, J1 = FMath::CeilToInt32(South / Woods::Spacing);
-	for (int32 J = J0; J <= J1; ++J)
+	for (int32 Line = J0; Line <= J1; ++Line)
 	{
+		const int32 J = Look.NearFirst > 0.0f ? J0 + J1 - Line : Line;
 		for (int32 I = I0; I <= I1; ++I)
 		{
 			const Woods::FPlace At = Woods::PlaceAt(I, J);

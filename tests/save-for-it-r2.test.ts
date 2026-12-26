@@ -36,8 +36,10 @@ const stops = (): string[] => (TC().needsYou() as { reasons: { why: string }[] }
 const kept = (g: Game): string[] => Object.keys(g.flags).filter((k) => /^spend:(for|men)/.test(k));
 
 const cpp = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', import.meta.url), 'utf8') as string;
+// (Without 'wishrule', on since 25 December 2026: its MAKE IT HAPPEN saves for the unit as well and takes this press's place, and
+// what he saves for goes over to it; tests/wish-r2.test.ts. This press is what he has with that one switched off.)
 const SHIP: string[] = [];
-for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true' && m[2] !== 'wishrule') SHIP.push(m[2]);
 
 function start(nat: string, desks: string[], share = 50, ship = SHIP): void {
   const door = TC().starts() as { level: string; depth: string };
@@ -58,7 +60,7 @@ describe('save for it', () => {
       start(nat, ['build', 'towns'], share);
       const u = unit('corps:art'), p = purse(u);
       expect([u.state, p.ok, p.fix, p.can], nat).toEqual(['poor', false, 'Save for it', true]);
-      expect(p.tail).toMatch(/^you have [\d,]+, about (a turn|\d+ turns) of saving away if your staff leaves it alone$/);
+      expect(p.tail).toMatch(/^you have [\d,]+, about (a turn|\d+ turns) away if you save$/);
       expect(u.save).toBeGreaterThan(0);
       const said = act(p.act);
       expect(said).toMatchObject({ ok: true });

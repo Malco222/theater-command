@@ -57,7 +57,9 @@ describe('the fourth round\'s picture steps say what the rules give', () => {
     for (const place of ['Polesie', 'Vinnitsa']) expect(rows.filter((r) => r.place === place && r.tag === 'LOST').map((r) => r.text)).toEqual(['The line broke and the province is lost.']);
     expect(rows.some((r) => r.place === 'Bukovina')).toBe(false);
     expect(new Set(rows.map((r) => `${r.place}|${r.tag}|${r.text}`)).size).toBe(rows.length);
-    expect(rows.some((r) => r.text === '225 bombers struck the troops there as January opened.')).toBe(true);
+    // (Since the seventh round his air staff's raids on troops at three places are one row; the two on towns stay a row each.)
+    expect(rows.some((r) => r.text === '225 bombers broke down its defences as January opened.')).toBe(true);
+    expect(rows.filter((r) => r.place === 'Three provinces').map((r) => r.text)).toEqual(['Their bombers hit factories in Lille, Bordeaux and Brussels.', 'Your bombers struck the troops in Debrecen, Vinnitsa and Polesie.']);
     expect([out.view.todo[0].t, out.view.todo[0].tone]).toEqual(['OIL RUNS OUT THIS MONTH', 1]);
     says(out.view.todo[0].t);
   }, 120000);

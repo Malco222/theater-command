@@ -1,0 +1,86 @@
+# War meetings and messages to allies, 25 December 2026 (release 2, row warmeeting). Brian: "host a meeting with your allies",
+# "debate how you want to attack and fight and who will do what", "you can't always trust what they agree to", "the ally will
+# always look out for its own best interest", "so it has to be mutually beneficial", and "send messages to your allies".
+# What these steps show: the switch, the three doors on DIPLOMACY, a whole meeting from the call to the handshake, the book of
+# letters and promises, a message to one ally with a price, and the month after.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878),
+# with -TheaterWorld -TheaterFar (the saved war is of the whole world), -TheaterScreenSize=medium and WITHOUT -TheaterR2RowsAsShipped (the row ships off, and only a test run shows its switch).
+# Each step's picture is step-NNN.png. While the war table is open "press" finds its painted places by their words.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/war-table-steps-r2 pins them). The look is Tools/war_table's to the pixel but for the engine's own letters: pictures of
+# these screens drawn in the cloud lie in /mnt/project-files/allied-meetings/pictures/.
+# The saved war is Britain's, April 1940, played by the computer from September 1939. Nothing in it was set by hand.
+# WRONG anywhere: words cut off or over each other, a grey box in place of a flag, an arrow that does not lie on its place or
+# that lags behind the map, the top bar or the chief's list showing through, a click sound missing.
+
+# ---- The switch -----------------------------------------------------------------------------------------------------------------
+# 001: the war loaded
+load	war-table-uk-apr1940.save.json
+# 002-004: MENU, OPTIONS, then the shelf THIS WAR
+press	MENU
+press	OPTIONS
+press	THIS WAR
+# 005: its row brought into view. Must show "War meetings and messages to allies" reading OFF
+scroll-to	War meetings and messages to allies
+# 006: pressed. The row reads ON
+press	War meetings and messages to allies
+# 007: back to the war
+press	BACK TO THE WAR
+
+# ---- The call -------------------------------------------------------------------------------------------------------------------
+# 008: DIPLOMACY. Must show among its buttons HOST A MEETING and SEND WORD TO AN ALLY, and no LETTERS AND PROMISES yet
+open-page	powers
+# 009: HOST A MEETING. The page is gone, the frame is put away, the map is dimmed. Must show "Call your allies to the table?",
+# France and Belgium with their flags, five flags to choose from of which those two are framed, and "It takes 10 political
+# capital, and you have 30. Your allies come again in October at the earliest."
+press	HOST A MEETING
+
+# ---- Where we fight ------------------------------------------------------------------------------------------------------------
+# 010: CALL THE MEETING. The map shows between the cards. Must show "Where do we fight next?", a card for Belgium on the left with
+# "The enemy stands on my own land, and you talk of Sedan?" and AGAINST in red, one for France on the right with "Strike at Sedan,
+# and I will feel it on my own front." and FOR in green; on the map a gold arrow into Sedan with the plate "Sedan, May" and a red
+# toothed wall at Antwerp with the plate "Hold Antwerp"; below, three arguments
+press	CALL THE MEETING
+# 011: the view goes down to Sedan. The arrow, the wall and both plates must keep to their places, and no plate may lie under a card
+look-at	Sedan near
+# 012: the argument "My staff is sure of Sedan. We will win there." Belgium's card turns to FOR
+press	My staff is sure of Sedan
+
+# ---- Who does what ------------------------------------------------------------------------------------------------------------
+# 013: GO WITH MY PLAN. Must show "Sedan: who does what?", three columns (You, Belgium, France), each with its parts as buttons,
+# what it gives and gets, and a pair of scales; "Attack Sedan in May" under YOU GIVE; WILL SHAKE ON IT under both allies
+press	GO WITH MY PLAN
+# 014: France's column pressed. It is framed, and the row below reads SWEETEN FRANCE'S DEAL
+press	table:who:FRA
+
+# ---- The handshake --------------------------------------------------------------------------------------------------------------
+# 015: READ THE PLAN OUT. Must show "Everyone said yes. Do you believe them?", the typed sheet lying a little askew with a line for
+# Britain, Belgium and France, and beside each ally how far it can be trusted and why
+press	READ THE PLAN OUT
+# 016: SHAKE HANDS (a stamp is heard). Must show the book, "Letters and promises", with four promises and the line "You shake hands
+# with Belgium and France."
+press	SHAKE HANDS
+
+# ---- A message to one ally ---------------------------------------------------------------------------------------------------
+# 017: SEND WORD TO AN ALLY. Must show "A message to France" and a telegram from Paris that says no: "No. Germany is too strong for
+# me on that front. I can hold there, but not attack."
+press	SEND WORD TO AN ALLY
+# 018: Lend me troops. Must show a telegram with a price: "2 corps are a large part of my army. But I will do it if you send 200 in
+# money a month.", and AGREE: 200 IN MONEY A MONTH in gold
+press	Lend me troops
+# 019: AGREE. Must show the book again, with France's two corps and his money on it, and "You shake hands with France."
+press	AGREE
+# 020: Esc. The map with the whole frame back, and the pointer working on it
+close
+
+# ---- The month after ----------------------------------------------------------------------------------------------------------
+# 021: END THE MONTH. The month's own screens come as ever
+end-month
+# 022: DIPLOMACY. LETTERS AND PROMISES now stands beside the other two
+open-page	powers
+# 023: it is pressed. Must show how each promise stands in May
+press	LETTERS AND PROMISES
+# 024: Look, the first. The map goes to the place of the first promise, and the book stays where it is
+press	Look
+# 025: Esc
+close

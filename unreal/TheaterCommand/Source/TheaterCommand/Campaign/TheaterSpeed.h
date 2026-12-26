@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Async/Future.h" // (TFuture: ModelAside)
 #include "Async/ParallelFor.h" // (EParallelForFlags)
+#include "Campaign/SheetCrew.h" // (a fine sheet's own helpers, tc.Speed.QuietModel 5)
 #include "HAL/PlatformTime.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 
@@ -66,6 +67,15 @@ class APlayerController;
  *                         first asks, as before. The same models and paints either way.
  *   tc.Speed.ModelWarmMB  400 (default): the megabytes of read models after which the queue stops reading the files that no
  *                         nation on the table is named for; 0 reads only those.
+ *   tc.Speed.ModelWarmSea 0 (default, until the Mac has timed it; 25 December 2026, from the Mac's sea flights of the 24th):
+ *                         1 puts in that queue, after the nations' own machines, the carrier aircraft a sea battle's strikes
+ *                         and covering fighters fly (Wildcat, Hellcat, Dauntless, Devastator, Kate, Val; Seafire, Avenger,
+ *                         Skua and Swordfish once they have files). No table of the map names them, so the first to come over a
+ *                         fleet was read in the frame that showed it, in sight: one frame of 92 ms for a Dauntless off Samar.
+ *                         Some 4 MB held for each, read once in a sitting whether a sea battle comes or not. A battle begun
+ *                         by a launch word opens before the queue has run and shows nothing of it: the proof is a campaign
+ *                         launch's lines "Speed: model Dauntless read aside in N ms". 0: read in the frame that first shows
+ *                         one, as before. The same models and paints either way.
  *   tc.Speed.RegionGrid   1 (default): the province at a place is looked for among those whose bounds reach into its
  *                         square of the map (FCampaignMapData::FindRegionAt), the same province as before. 0: every
  *                         province is looked at, as before.
@@ -119,6 +129,14 @@ class APlayerController;
  *                         3: each sheet on a thread of its own at the engine's lowest priority, its loops on that
  *                         thread. 4: as 3, and on a Mac the thread is marked as background work, which Apple's chips
  *                         keep to their efficiency cores, leaving the fast ones to the frame. STILL FOR MEASURING.
+ *                         5 (25 December 2026): as 3, with helpers of its own for the loops (Campaign/SheetCrew.h; how
+ *                         many: tc.Speed.SheetHands), so that the ground comes about as soon as with 0 while none of the
+ *                         engine's workers is at it. In the logs of 24 December the picture of the whole-world map stood
+ *                         still for 0.4 to 3.2 s, 58 times, each time inside the seconds in which sheets were modelled on
+ *                         all four of the Mac's workers and until they were done: the draw thread waits there for a small
+ *                         job of its own. STILL FOR MEASURING (speed-groundstop of Tools/speed_night/night-speed.sh).
+ *   tc.Speed.SheetHands   2 (default): with tc.Speed.QuietModel 5, the helpers a fine sheet has beside the thread that
+ *                         models it, up to 6. (Two sheets are modelled at a time.) Read as a sheet is begun.
  *   tc.Speed.FontRoom     1 (default): Unreal is allowed eight pages for the letters it has cut (Slate's font cache;
  *                         Slate.MaxFontAtlasPagesBeforeFlush), where it had one and threw every letter away each time a
  *                         second was wanted: a 25 to 45 ms frame about ten times in a two-minute journey (the same
@@ -151,6 +169,15 @@ class APlayerController;
  *                         most of the 7 to 8 ms a frame the kit takes of the game thread on a warm Mac (24 December
  *                         2026). Read each frame, so it may be turned while a battle stands. The same points, colours,
  *                         order and bounds, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.BriskPuffs   0 (default). 1: the kit that lays a battle's smoke, fire, dust and tracers (land, sea and air)
+ *                         works out all the points of a puff together, a step at a time, which the processor can do two or
+ *                         four at once, where it went from point to point asking of each what kind of piece it is; and
+ *                         the rows of the recipe that every frame asks for by name, about a hundred lines, are read once
+ *                         (Effects/TheaterFxBrisk.inl, Battle::SetBrisk). The kit's Draw is 2 to 4 ms of a core a frame in
+ *                         a busy battle on the Mac and up to 5.5 on a hot one (25 December 2026); in the air the game
+ *                         thread does it itself, as the scene asks for the frame's end at once. In the cloud a fifth less
+ *                         of it on land, three tenths in the air and at sea. The same sums on the same numbers: every
+ *                         place and byte is held to the old way's by Tools/fx_brisk. Read each frame. STILL FOR MEASURING.
  *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
  *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
  *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
@@ -243,6 +270,34 @@ class APlayerController;
  *                         the next pause is taken for it whenever the last was; only at two gigabytes over is it asked
  *                         for in the open (mended after capture 3, where half a gigabyte asked in the open and a list
  *                         of loads was cleared out every half minute, in frames of 97 and 138 ms).
+ *   tc.Speed.TidyBattle   (with tc.Speed.TidyAside) 0 (default): in a battle as on the table, as before. 1: once one
+ *                         clear-out has been done behind a battle scene's own load (or 45 s after the scene took the
+ *                         picture) no pause is taken for the clear-out, and in a player's game the engine's own
+ *                         clock is held off (an hour), until the scene is put away: the
+ *                         wait is then put back as it was found, the engine clears out in the next frame, behind the
+ *                         way back to the table, and one is owed besides. Two gigabytes over the least still asks in
+ *                         the open. 2: a test's run ("-unattended") has its clock held off as well, to measure what a
+ *                         player's game does; at 1 a test keeps its minute. Why: the Mac's logs of 24 December 2026.
+ *                         A stop of 266 ms in a Vinnitsa fight was followed at once by a frame of 247 ms, 229 of them
+ *                         the clear-out, and behind a battle's load the clear-out was 170 to 180 ms; in a quiet live
+ *                         battle it is about 21 ms a time. The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.HoldAway     0 (default): the table put away under an air or a sea battle has its per-frame work done all
+ *                         the same (ACampaignMapActor::UpdateForCamera: the lettering, the standards, the smoke; 1.0
+ *                         to 1.9 ms of the game thread a frame by the whole-game thread's reading of 25 December 2026),
+ *                         as before. 1: left while it is put away, and done once with the last view asked as it is
+ *                         brought back, which is what a land battle has asked for itself since November (HoldUpdates).
+ *                         The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.PictureSizes 0 (default): a land battle's men (ALandBattle::DrawMen) and an air battle's ships
+ *                         (AAirStage::ShowFine) take their forms by how many of the window's pixels they stand, as
+ *                         before. 1: where the window is a fine one filled from a picture of half its lines (Brian's
+ *                         2881 by 1786, drawn at 1441 by 893 and filled out; r.SecondaryScreenPercentage.GameViewport
+ *                         50), the men's two finer sizes and a ship's middle form go by the picture's pixels, so they
+ *                         begin where they do in a plain window of the picture's size, the one every timed flight used
+ *                         (1441 by 878). The art thread's find of 25 December 2026: in his window the finer men stood
+ *                         twice as far out as meant, 270,000 to 330,000 triangles of men in close shots against
+ *                         150,000 to 200,000. A man's farthest size and a ship's nearest form keep the window's
+ *                         measure: those would show. Nothing changes in a window drawn pixel for pixel. Off until the
+ *                         Mac has timed it and its stills have been laid side by side.
  * (Release 2, map run 7, 22 November 2026: the month's turn and the Y key's sides view.)
  *   tc.Speed.MonthSpread  1 (default): the month's turn is spread. The season's masks picture is sent again only when
  *                         the winter's hardness has changed (in summer it had not, and the whole picture and its smaller
@@ -327,6 +382,32 @@ class APlayerController;
  *                         every frame, and with tc.Speed.StillShade their shadows kept while they stand. A fleet at sea
  *                         keeps its plain body, reached for its wake through AArmyPiece::WakeBody alone. Read as a
  *                         piece's model is made (AArmyPiece::Rebuild). 0: as before. The same picture either way.
+ *   tc.Speed.PiecesSpread 0 (default, until the Mac has timed it; 25 December 2026, from the Mac's logs of the 24th, where
+ *                         ShowArmies was 270 to 360 ms of a month's end on the whole world): the ms a frame that the new
+ *                         models of armies and fleets nobody can see may take. A month changes some 180 of the 310 pieces
+ *                         in something they show, and each was made again whole in the frame that laid the war, most of
+ *                         them far from anything on the screen. With the switch on, 3 being the measure to try, a piece
+ *                         in sight is made at once, as before; the others only note what they stand for and are made in
+ *                         the frames after, the nearest first, so many ms a frame (one that takes more than its frame's
+ *                         share is paid back by frames that make none), or in the frame in which they come into sight, if
+ *                         that is sooner: last thing in each frame, with the camera where the picture is taken from,
+ *                         nothing in sight is owed. The same as a war opens, before anybody has looked at it, and for the
+ *                         pieces sent to join an army, which are never made where nobody sees them go
+ *                         (Campaign/CampaignPiecesSpread.cpp, AArmyPiece::StandFor). 0: all in the frame that lays the
+ *                         war, as before. The same pieces, to the point, either way: Tools/pieces_spread. In the speed
+ *                         log BuildPiece is one piece made, whichever way, and KeepPieces the frames after.
+ *   tc.Speed.KeepShips    0 (default, until the Mac has timed it; 25 December 2026). A fleet's piece shows three ships at
+ *                         the most, however many it has, and they are nearly all of what it costs: 43,000 to 240,000
+ *                         points, 4 to 20 ms in the cloud where an army of the old look takes 2. All of them were made
+ *                         again whenever anything on its plate changed. On the whole world 16 or so of 35 fleets are made
+ *                         again at a month's end; in 8 to 11 of those the very same ships stood there before, and in 3
+ *                         to 5 more nothing but the wake came or went. With the switch on those ships stay
+ *                         (AArmyPiece::ShipsAsked says what they were built from), and the wake lies in a plain mesh of
+ *                         its own beside them (AArmyPiece::WakeBody), so that it can come and go, and so that a fleet's
+ *                         ships are a still model at sea too, not handed to the draw thread afresh every frame. 0: as
+ *                         before. The same picture either way, but that the see-through wake is put in order among
+ *                         other see-through things by its own middle, a few units from where the two together had
+ *                         theirs. Tools/pieces_spread proves the rest to the point.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -342,6 +423,31 @@ class APlayerController;
  *                         nothing in the war changes, the table takes every key and press meanwhile, and anything else
  *                         asked of the rules that is not already kept waits for them first. Needs tc.Speed.RulesAside
  *                         and tc.Speed.RulesMemo. 0: asked in the press's frame, as before. The same answers either way.
+ *   tc.Speed.BargainsAhead 0 (default, until the Mac has timed it; 25 December 2026, a lead of the thread "Make the whole
+ *                         game run faster" from the Mac's logs of the 23rd and 24th: 81 asks of 4.3 ms on average, 37.9
+ *                         at worst, the first after a month's end, each in the frame that shows the war again): the
+ *                         map's look at the bargains (TC.bargainsLook, Campaign/BargainCalls.cpp) is asked together with
+ *                         an order that changes the war and kept as tc.Speed.RulesMemo keeps a question's answer, so
+ *                         BargainLayer::ShowOnMap finds it answered. With an order answered on the rules' own thread
+ *                         (FCampaignSession::Order) it is asked there, after the hand's questions; with a month ended
+ *                         at once (FCampaignSession::EndMonth) it is asked in the press's own frame, which is a pause
+ *                         of a second or more already. The look is asked once an order, as before (the rules keep each
+ *                         bargain's last sea way from look to look), only sooner; where something forgets the kept
+ *                         answers in between, the map asks again as it always has. Needs tc.Speed.RulesMemo. 0: asked
+ *                         in the frame after the order, as before. The same look either way.
+ *   tc.Speed.LanesSpread  0 (default, until the Mac has timed it; 25 December 2026, from the Mac's logs of the 23rd and
+ *                         24th: the bargains' trade lanes and border tints, laid again on each 8.5% of the eye's height
+ *                         (Campaign/BargainLayer.cpp, BargainMeshes), took 13 to 26 ms of that one frame, 110 times in a
+ *                         frame of over 33 ms and at every such step of a zoom besides): the ms a frame their points
+ *                         may take to be put on the ground (five questions of the ground a point). The shapes are
+ *                         worked out in the frame that asks, the points stood over the frames that follow (a run of up
+ *                         to 256 at the least a frame), and once all stand the three sections are made together, as at
+ *                         once; until then the ribbons laid before are shown, and the next laying waits for the one
+ *                         under way, so they are never more than one laying behind the eye. The first laying for a
+ *                         map, a new book of bargains and the tints laid again alone are at once as before, and so is
+ *                         every laying in a run that only takes pictures. 0: in the frame that asks, as before. The
+ *                         same ribbons either way. The speed log has a line for every laying, at once or over frames:
+ *                         its points, the ground's ms and the sections'.
  *   tc.Speed.WarSpread    1 (default): a war begun or continued from the opening screen puts a plate over the screen at
  *                         once; the rules start it a few frames on, and the table is laid under the plate a step a
  *                         frame (the land, the towns, the holders, the armies, the works, the season, the war's marks,
@@ -471,6 +577,13 @@ class APlayerController;
  *                         where a show flag only says what all shadows or all instanced meshes cost. Emptied or
  *                         changed, every part is put back as it was.
  *   tc.Speed.ProbeNoShade The same for a kind's shadows alone: it is drawn as ever and throws none.
+ * And a third for measuring only, empty as it comes (25 December 2026):
+ *   tc.Speed.ProbePaint   While it is set, one part of a number of a paint's is made the value given, on every paint
+ *                         the game itself has told that number: FieldHow.x:1@1.25 makes the fields' FieldHow begin
+ *                         with 1 where it begins with 1.25 (snow as before the row snowmud); several joined by plus signs. What
+ *                         a look costs that a paint's own arithmetic draws, with no part to hide. Emptied or changed,
+ *                         every paint has its number back. Its reading is Campaign/ProbePaint.h, proved in the cloud
+ *                         by Tools/probe_paint.
  * And one that is off until the Mac has timed and pictured it (24 December 2026):
  *   tc.Speed.FarShade     0 (default): a far vehicle's shadow is thrown by her far pieces, as before: 5,000 to 8,000
  *                         triangles a hull, drawn again into the shadow pages every frame she drives. 1: by a coarse
@@ -510,6 +623,22 @@ class APlayerController;
  *                         frames after the fight began (11 before) and none of the five standing frames; the field
  *                         no longer in coming up. The variable comes 0; the ship list's row "warmfield" sets it on
  *                         (Brian's card of 24 December 2026), for as long as the Mac's nights show the same.
+ *   tc.Speed.WarmTwins    (with tc.Speed.WarmField) 0 (default): the opening's shelf holds what it held. 1: and one
+ *                         twin of every kind of instanced mesh the battle has made by then, whether one of the kind
+ *                         is drawn yet or not: two copies a thousandth of their size behind and above the lens, in
+ *                         the kind's own mesh and paints, with its shadow, its custom depth, its moving or standing
+ *                         and its wind. Why: Unreal asks for an instanced mesh's pipelines as the mesh is
+ *                         registered, but in a game run from the editor's binary a paint's shaders come only when
+ *                         a mesh in it is first drawn, so a kind no instance of which is in the opening's picture
+ *                         has its shaders and pipelines made in the fight after all. On the Mac, 24 December 2026,
+ *                         with the shelf hung: the film's first close shot of men stood 115 ms and its first close
+ *                         shot of a vehicle 153 ms, each with one paint first drawn; the men's nearer levels wear
+ *                         M_LandCloth where the farthest, the only one in the general's view, wears M_LandClothFar
+ *                         (Battle/LandCloth). Kinds are told apart by their paints, their ways and the layout of
+ *                         their mesh's points; while the shelf hangs the battle's parts are looked through again
+ *                         every few frames, for a live battle's men come with its first piece. A twin draws its
+ *                         mesh's nearest level alone. Nothing of it is in the picture. Read once, as a land
+ *                         battle's first frame is drawn. LandBattleWarm.cpp. Not timed on the Mac: off until it is.
  *   tc.Speed.WarmTell     0 (default): nothing. A measurement's tool and never a look of the game's. 1: through a
  *                         land battle every kind of mesh and paint the Mac draws for the first time after the
  *                         battle's opening is named in the log as it comes ("Land battle: first drawn at ..."),
@@ -522,6 +651,55 @@ class APlayerController;
  *                         still is taken while that shelf hangs, into the run's picture folder, to show that
  *                         nothing of it is in the picture. Read once, as a land battle's first frame is drawn.
  *                         LandBattleTell.cpp.
+ *   tc.Speed.StraightCloth 0 (default). 1: the meshes of a land battle's dressed men, their bodies, heads and helmets at
+ *                         every size, are worked out and laid in the form the graphics chip reads over all the cores at
+ *                         once, and the game thread only finishes them (Battle/LandCloth.cpp's MakeReady,
+ *                         Battle/StraightMesh.h's Prepare and Finish). Before, the game thread made them one after
+ *                         another through Unreal's editing format, some 4 ms a mesh: that is what the picture stands for
+ *                         as a battle's first men come, a third of a second for 92 meshes at Vinnitsa and a whole one for
+ *                         266 at Normandy, and a sixth again in the middle of that fight as men of two new kinds arrive
+ *                         (the Mac, 24 December 2026). Read as men come. The same points, triangles, colours and
+ *                         settings in the same order, held to the old way's by Tools/straight_cloth, so the same
+ *                         picture, on less memory a point (four or five pairs of coordinates for eight). Since 25
+ *                         December 2026 the ship list's row "straightcloth" sets it on, by Brian's card, while the Mac
+ *                         shows no fault of it.
+ *   tc.Speed.BattleCard   0 (default). 1: a land battle the player fights opens behind a title card, its name and date on
+ *                         black, which goes up before the field is laid and clears once the men and vehicles are there
+ *                         and eight frames in a row were quick; the battle's clock stands with it. Before, the
+ *                         campaign's map stood still 3 to 8 s after the click, and then the field, shown for a blink,
+ *                         stood still again three to seven times, 0.8 to 2.2 s in all (26 battles' openings on the Mac,
+ *                         24 December 2026). It hides those waits and does not shorten them. The first of these switches
+ *                         that the player sees: Brian's card of 25 December 2026, "Show the name and date", and since then
+ *                         the ship list's row "battlecard" sets it on, while the Mac shows no fault of it.
+ *                         "-TheaterNoBattleCard" leaves it out of a run. Read as a battle opens.
+ *                         Battle/LandBattleCard.cpp, Battle/BattleOpening.h (when it may lift), Tools/battle_card.
+ *   tc.Speed.QuickField   0 (default). What is done on more than one core between the click on a land battle and its field, the
+ *                         one long frame in which the campaign's map (or tc.Speed.BattleCard's black) stands still: 7.4 s
+ *                         at Normandy, 3 to 4 elsewhere, all of it on the game thread (the Mac, 24 December 2026). The sum of
+ *                         1: the soldiers' files and their gore twins read, posed and dressed by the engine's workers from
+ *                         before the ground is begun (Battle/LandSoldiers.h; 1.35 of Normandy's seconds, one file after
+ *                         another before); 2: the ground's rows, parcels, tiles and trees shared out over the cores
+ *                         (LandField::Field::Share; 1.2 s); 4: the ground's meshes, the clutter's sample, the things' kinds and
+ *                         their meshes' buffers worked out over the cores, and only finished on the game thread, past
+ *                         Unreal's editing format as tc.Speed.StraightMesh does (Battle/StraightMesh.h's Prepare and Finish;
+ *                         4.2 s with the laying itself); 8: the models of its tanks, guns and lorries read and painted
+ *                         over the cores, a model each (LandKit::Battle::Load; 0.15 to 0.6 s). 15: all four. The same ground to
+ *                         the bit (Tools/quick_field), the same men and vehicles, the same meshes and copies in the same
+ *                         order. Read as a battle opens; the log's lines
+ *                         "Land battle: the ground's things by their parts" and those that name this switch say what each
+ *                         took.
+ * (25 December 2026, the calm tour of a month's end; found by the whole-game thread in the Mac's logs of 24 December.)
+ *   tc.Speed.SteadyGlide  0 (default): the campaign eye's calm travel eases by each frame's own length. A stop of the
+ *                         tour near the player lays the whole war as it stood at that step in the frame that sends
+ *                         the eye on (some 0.4 s on the whole world), and the month's last picture is laid in the frame
+ *                         that sends it home (0.6 s): the frame after such a stall carries the eye most or all of its
+ *                         way in one step, a cut where the calm tour (tc.UI.SmoothMonth) meant a glide. 1: on a calm
+ *                         travel (the tour, the way home, a moment at the front) a long frame counts as a thirtieth of
+ *                         a second (as the sides view's fade has it), so the eye sets off from where it stood once the
+ *                         table moves again; and the way home's second and a half is of travel, not of the clock.
+ *                         Nothing drawn changes. The log's
+ *                         lines "Calm travel: a frame of N ms fell in the eye's travel ..." are written either way,
+ *                         in a flight and in a played month alike.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -584,6 +762,7 @@ namespace TheaterSpeed
 	bool FogAside();
 	int32 ModelWarm(); // 1 reads the model files ahead on a thread of its own, 0 in the frame that first asks, as before
 	int32 ModelWarmMB(); // the megabytes of read models after which the queue leaves the files no nation is named for
+	int32 ModelWarmSea(); // (tc.Speed.ModelWarmSea) 1 also queues the carrier aircraft a sea battle can show; 0 leaves them to the frame that first shows one
 	bool RegionGrid();
 	bool RiverInks();
 	bool FrontWeights();
@@ -591,14 +770,17 @@ namespace TheaterSpeed
 	bool BordersKept();
 	int32 SheetShelf(); // how many fine sheets are kept on the shelf: 0 for none, as before
 	double TileTime(); // the ms of tiles stood up in a frame: 0 for no limit, as before
-	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
+	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac, 5 as 3 with helpers of its own
+	int32 SheetHands(); // (tc.Speed.SheetHands) those helpers: 0 without tc.Speed.QuietModel 5
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
+	bool BriskPuffs(); // (tc.Speed.BriskPuffs) the effects kit's puffs worked out all points at once: false one after another, as before
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
+	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
 	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before
@@ -608,6 +790,14 @@ namespace TheaterSpeed
 	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
+	bool WarmTwins(); // (tc.Speed.WarmTwins, with tc.Speed.WarmField) and a twin of every kind of instanced mesh the battle has made, drawn yet or not: false as before
+	int32 QuickField(); // (tc.Speed.QuickField) a land battle's field made ready over the cores: the sum of 1 the soldiers' files, 2 the ground, 4 the meshes, 8 the vehicles' models; 0 all on the game thread, as before
+	bool BattleCard(); // (tc.Speed.BattleCard) a live land battle opens behind a title card, from before its field is laid until its picture runs: false the map and then the field standing still, as before
+	constexpr float SteadyGlideStep = 1.0f / 30.0f; // (tc.Speed.SteadyGlide) the most seconds one frame counts for on the eye's calm travel
+	float GlideStep(float DeltaSeconds); // (tc.Speed.SteadyGlide) the seconds a frame counts for on the eye's calm travel: its own, as before, or at most SteadyGlideStep
+	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate); // (tc.Speed.SteadyGlide) the log's line when a long frame fell in a calm travel with a way still to go
+	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
+	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
@@ -621,8 +811,12 @@ namespace TheaterSpeed
 	bool StillShade(); // (tc.Speed.StillShade; on any thread) a still model says its shape cannot change, so its shadow is kept: false drawn again every frame, as before
 	bool PieceShade(); // (tc.Speed.PieceShade) a piece's model made again keeps the shadow the table gave the piece: false throws one until the eye has been close, as before
 	bool PieceStill(); // (tc.Speed.PieceStill) a piece's body without a wake is a still model: false a plain procedural mesh, as before
+	double PiecesSpread(); // (tc.Speed.PiecesSpread) the ms a frame new models of armies and fleets nobody can see may take: 0 all in the frame that lays the war, as before
+	bool KeepShips(); // (tc.Speed.KeepShips) a fleet made again keeps the ships that stand there where they are the ones it asks for: false all of it made again, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool HandAhead(); // (tc.Speed.HandAhead) what an army asks as it is taken in hand, asked ahead on the rules' thread while the pointer rests on its flag: false in the press's frame, as before
+	bool BargainsAhead(); // (tc.Speed.BargainsAhead) the map's look at the bargains asked together with an order that changes the war: false in the frame after it, as before
+	double LanesSpread(); // (tc.Speed.LanesSpread) the ms a frame the bargains' ribbons may take to be put on the ground when the eye's height asks for them again: 0 all in the frame that asks, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before
 	bool NationsAside(); // (tc.Speed.NationsAside) the opening screen's countries worked out on the rules' thread: false in the press's frame, as before
@@ -640,7 +834,8 @@ namespace TheaterSpeed
 
 	/**
 	 * (tc.Speed.QuietModel.) Stood on a thread while it models a fine sheet quietly: the loops under it that would
-	 * spread over the cores (ModelLoop) run on that thread alone (1), or spread at the background's priority (2).
+	 * spread over the cores (ModelLoop) run on that thread alone (1, 3, 4), or spread at the background's priority (2),
+	 * or are shared with the sheet's own helpers (5).
 	 * Elsewhere, and with the switch off, they spread as they always have.
 	 */
 	struct FQuietModelling
@@ -653,13 +848,25 @@ namespace TheaterSpeed
 	private:
 		int32 Was = 0;
 	};
-	/** How a loop of a sheet's modelling is to run on this thread: spread over the cores as ever, or (under an FQuietModelling) as that asks. */
-	EParallelForFlags ModelLoop();
+	/** What a loop of a sheet's modelling is told: the engine's own word on it, or the helpers that share it. */
+	struct FModelLoop
+	{
+		EParallelForFlags Flags = EParallelForFlags::None;
+		TheaterSheetCrew::FCrew* Crew = nullptr;
+	};
+	/**
+	 * How a loop of a sheet's modelling is to run on this thread: spread over the cores as ever (AsEver: the loop's own
+	 * word for that), or, under an FQuietModelling, as that asks.
+	 */
+	FModelLoop ModelLoop(EParallelForFlags AsEver = EParallelForFlags::None);
+	/** The engine's ParallelFor for a loop with ModelLoop's word (found by that word's type): the engine's own, or shared with the crew. */
+	void ParallelFor(int32 Num, TFunctionRef<void(int32)> Body, FModelLoop How);
 	/**
 	 * (tc.Speed.QuietModel.) Sets a fine sheet's modelling going aside and returns the future that says when it is
-	 * done: on the engine's pool as before (0, 1, 2), or on a thread of its own at the lowest priority (3, 4).
+	 * done: on the engine's pool as before (0, 1, 2), or on a thread of its own at the lowest priority (3, 4, 5), with
+	 * so many helpers beside it, of the same priority, for the loops under an FQuietModelling of 5.
 	 */
-	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work);
+	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work, int32 Hands = 0);
 
 	/**
 	 * What was made in a frame, for the speed log (on any thread): a long frame is followed by a line of these, and
@@ -756,6 +963,13 @@ namespace TheaterSpeed
 	/** (for THEATER_SPEED_SCOPE) */
 	int32 SlotFor(const TCHAR* Name);
 	void AddTime(int32 Slot, uint64 Cycles);
+
+	/**
+	 * (the step player's "set	tc.NAME=VALUE", 25 December 2026) Sets one of the game's own console variables between two
+	 * steps, so that one sitting plays the same months both ways of a switch. False, and why in OutSays, where the words
+	 * are not NAME=VALUE or name no variable beginning with "tc."; else what it is now and what it was.
+	 */
+	bool SetByStep(const FString& NameIsValue, FString& OutSays);
 
 	/** Times what is left of the block it stands in, while the speed log is being written. */
 	struct FScope

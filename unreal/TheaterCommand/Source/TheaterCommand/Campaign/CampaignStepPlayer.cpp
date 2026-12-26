@@ -5,6 +5,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
+#include "Campaign/WarTable.h" // war table hook
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
@@ -12,6 +13,7 @@
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
 #include "Battle/LandLive.h"
+#include "Battle/LandOdds.h"
 #include "InputCoreTypes.h"
 #include "TheaterCommand.h"
 #include "Engine/Engine.h"
@@ -136,10 +138,11 @@ namespace
 	{
 		static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 		if (Low.Len() == 1 && Low[0] >= TEXT('1') && Low[0] <= TEXT('9')) { return Numbers[Low[0] - TEXT('1')]; }
+		if (Low == TEXT("0")) { return EKeys::Zero; } // (the row "flyAllFighters")
 		if (Low == TEXT("tab")) { return EKeys::Tab; }
 		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
 		if (Low == TEXT("faster")) { return EKeys::Equals; }
-		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmb")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmbun")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
 		return EKeys::Invalid;
 	}
 
@@ -514,6 +517,18 @@ FStepPlayer::FSeen FStepPlayer::Look(ACampaignPlayerController& Player, int32 Re
 
 bool FStepPlayer::Press(ACampaignPlayerController& Player, const FString& Words)
 {
+	if (WarTable::IsOpen(&Player))
+	{
+		// (war table hook: its places to press are painted, not buttons of their own)
+		FString Why;
+		if (!WarTable::PressWords(&Player, Words, Why))
+		{
+			bMissing = true;
+			Note = Why;
+			return false;
+		}
+		return true;
+	}
 	// "WORDS" presses the first button that carries them; "WORDS#2" the second of several alike.
 	FString Wanted = Words, Count;
 	int32 Which = 1;
@@ -686,14 +701,17 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = bWaitSeen = false;
+	bMonthWatched = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
 	LandWait.Reset();
 	LandPass.Reset();
 	LandHeld = NAME_None;
+	bLandPoints = bLandPoints && Step.Verb == TEXT("land-wait"); // (land-click enemy: held there through a wait after it)
 	bFingers = bFingersDid = bFingersStayed = false; // (release 2, tc.Map.Trackpad)
+	bOptionDid = false;
 	FingersRegion = INDEX_NONE;
 	OnScreen = -1;
 	Note.Reset();
@@ -907,6 +925,21 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else
 		{
 			Player.OpenPage(FString::Printf(TEXT("group:%d"), Group));
+		}
+	}
+	else if (Verb == TEXT("click-fleet"))
+	{
+		// (Release 2, row shipanswers) A left click on a fleet's figure, his own or another country's: "select-unit" picks up
+		// his own alone, and never passes the click that looks at a foreign fleet.
+		if (!Find(Step.Target) || Fleet == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no fleet of that name");
+		}
+		else if (!Player.ClickOnFleetFigure(Fleet))
+		{
+			bMissing = true;
+			Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that fleet's figure") : TEXT("that fleet has no figure on the table");
 		}
 	}
 	else if (Verb == TEXT("also-select-unit"))
@@ -1202,6 +1235,77 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			Note = TEXT("found with no list that scrolls round it: nothing to do");
 		}
 	}
+	else if (Verb == TEXT("click-army"))
+	{
+		// (Release 2, row armyanswers) "select-unit" puts an army in hand without the press on its flag, which is what is heard.
+		if (!Find(Step.Target) || (Corps == INDEX_NONE && Region == INDEX_NONE))
+		{
+			bMissing = true;
+			Note = TEXT("no corps or place of that name");
+		}
+		else
+		{
+			TargetRegion = Corps != INDEX_NONE ? CorpsRegion : Region;
+			if (!Player.ClickOnArmyFigure(TargetRegion))
+			{
+				bMissing = true;
+				Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that army's flag") : TEXT("no army of the player's there that takes orders");
+			}
+		}
+	}
+	else if (Verb == TEXT("click-airfield"))
+	{
+		if (!Find(Step.Target) || Region == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no such place");
+		}
+		else
+		{
+			TargetRegion = Region;
+			if (!Player.ClickOnAirfield(Region))
+			{
+				bMissing = true;
+				Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that airfield") : TEXT("no airfield there, or an army is in hand");
+			}
+		}
+	}
+	else if (Verb == TEXT("press-option"))
+	{
+		// (Release 2, row shipanswers) The button on a row of the OPTIONS page, found by the row's title: the button itself
+		// reads only ON or OFF, as its neighbours do, so "press" cannot tell one from another. The page must be open.
+		const FString Want = Plain(Step.Target);
+		auto Named = [&Player, &Want]() -> TOptional<FGameOption>
+		{
+			for (const FGameOption& Option : Player.GetOptions())
+			{
+				if (!Want.IsEmpty() && Plain(Option.Name.ToString()).Contains(Want))
+				{
+					return Option;
+				}
+			}
+			return TOptional<FGameOption>();
+		};
+		const TOptional<FGameOption> Row = Named();
+		if (!Player.GetOpening().bVisible || Player.GetOpening().Tab != 2)
+		{
+			bMissing = true;
+			Note = TEXT("the OPTIONS page is not open");
+		}
+		else if (!Row.IsSet())
+		{
+			bMissing = true;
+			Note = TEXT("no row of that title on the OPTIONS page");
+		}
+		else
+		{
+			Player.PressOption(Row->Id);
+			const TOptional<FGameOption> Now = Named();
+			const FString Read = Row->State.ToString(), Reads = Now.IsSet() ? Now->State.ToString() : FString(TEXT("nothing"));
+			bOptionDid = Read != Reads;
+			Note = FString::Printf(TEXT("\"%s\" read %s and now reads %s"), *Row->Name.ToString(), *Read, *Reads);
+		}
+	}
 	else if (Verb == TEXT("press-each"))
 	{
 		Sweep(Player, Step);
@@ -1250,7 +1354,19 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	{
 		bMonth = true;
 		Player.EndMonth();
+		// (Speed, 25 December 2026: "end-month	watched". The month's tour is left to play, as it does for a player who
+		// watches it: a hurried month skips the watch a second in, so the stops of the tour near him, the frames that lay
+		// the war at each and the eye's travel between them were in no flight. Its questions and screens are answered as ever.)
+		bMonthWatched = Step.Target.Equals(TEXT("watched"), ESearchCase::IgnoreCase);
 		Context.Reset();
+	}
+	else if (Verb == TEXT("set"))
+	{
+		// (Speed, 25 December 2026: "set	tc.Speed.PiecesSpread=3". One of the game's own switches is set between two steps,
+		// so that one sitting plays the same months with it and without: TheaterSpeed::SetByStep. A switch set is the
+		// step's doing, as an option pressed is.)
+		bOptionDid = TheaterSpeed::SetByStep(Step.Target, Note);
+		bMissing = !bOptionDid;
 	}
 	else if (Verb == TEXT("air-key") || Verb == TEXT("air-wait"))
 	{
@@ -1336,6 +1452,14 @@ void FStepPlayer::ActAir(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("air-wait takes battle seconds (212), real seconds (20s), flyover or card");
 		}
+		return;
+	}
+	if (S->bFlying && What == TEXT("u") && Battle->FirstWordOffered())
+	{
+		// (as on the keyboard, the row flyFirstOrders: the film's one button, and the film runs on)
+		Battle->GiveFirstWord();
+		bAirDid = true;
+		Note = TEXT("his word in the film: the fighters go high");
 		return;
 	}
 	if (S->bFlying)
@@ -1555,14 +1679,14 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 	if (Step.Verb == TEXT("land-wait"))
 	{
 		const bool bReal = Low.EndsWith(TEXT("s")) && Low.LeftChop(1).IsNumeric();
-		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
+		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || Low == TEXT("opening") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
 		{
 			LandWait = Low;
 		}
 		else
 		{
 			bMissing = true;
-			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, broken or card");
+			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, opening, broken or card");
 		}
 		return;
 	}
@@ -1656,6 +1780,19 @@ void FStepPlayer::LandClick(SLandBattleScreen& Screen, const FString& Low)
 		LandMouse(Screen, EKeys::LeftMouseButton, Middle - FVector2D(160.0, 80.0), Middle + FVector2D(160.0, 80.0));
 		return;
 	}
+	if (Low == TEXT("enemy"))
+	{
+		// (pointed at and not pressed, and held there until the picture: the enemy's card, and what an attack would cost)
+		LandPointed = INDEX_NONE;
+		bLandPoints = LandPoint(Screen);
+		LandSettle = 2.0f;
+		if (!bLandPoints)
+		{
+			bMissing = true;
+			Note = TEXT("no enemy unit's name to point at; ");
+		}
+		return;
+	}
 	// A button by its words: what it does, in the order it is looked for (ALL FALL BACK is the question's own where it is
 	// up, else the bar's).
 	TArray<FString> Wanted;
@@ -1669,7 +1806,7 @@ void FStepPlayer::LandClick(SLandBattleScreen& Screen, const FString& Low)
 	else
 	{
 		bMissing = true;
-		Note = TEXT("land-click takes field, field-right, drag, ALL FALL BACK, KEEP FIGHTING, FILM, PURSUE, END THE BATTLE, CONTINUE or action:<what a button does>");
+		Note = TEXT("land-click takes field, field-right, drag, enemy, ALL FALL BACK, KEEP FIGHTING, FILM, PURSUE, END THE BATTLE, CONTINUE or action:<what a button does>");
 		return;
 	}
 	for (const FString& Action : Wanted)
@@ -1692,6 +1829,48 @@ void FStepPlayer::LandClick(SLandBattleScreen& Screen, const FString& Low)
 		}
 	}
 	Note = TEXT("no button on the battle screen does that; ");
+}
+
+bool FStepPlayer::LandPoint(SLandBattleScreen& Screen)
+{
+	const ALandBattle* Battle = LandOpen.Get();
+	const FLandBattleState* S = Battle ? Battle->GetState() : nullptr;
+	if (!S)
+	{
+		return false;
+	}
+	// The enemy unit whose name stands nearest the middle, where the pointer finds that name and no button or other name
+	// over it; the one pointed at already, as long as it can be had.
+	const FGeometry Geometry = Screen.GetTickSpaceGeometry();
+	const FVector2D Middle = Geometry.GetLocalSize() * 0.5;
+	double Nearest = TNumericLimits<double>::Max();
+	FVector2D Spot = Middle;
+	int32 Foe = INDEX_NONE;
+	for (const SLandBattleScreen::FTagBox& Box : Screen.TagBoxes)
+	{
+		const LandCommand::Tag* Tag = S->General.Clipboard.TagOf(Box.Block);
+		const FVector2D Center((Box.Rect.Left + Box.Rect.Right) * 0.5, (Box.Rect.Top + Box.Rect.Bottom) * 0.5);
+		if (!Tag || Tag->bMine || Screen.ButtonAt(Center) || Screen.TagUnder(Center) != Box.Block)
+		{
+			continue;
+		}
+		const double Far = Box.Block == LandPointed ? -1.0 : FVector2D::Distance(Center, Middle);
+		if (Far < Nearest)
+		{
+			Nearest = Far;
+			Spot = Center;
+			Foe = Box.Block;
+		}
+	}
+	LandPointed = Foe;
+	if (Foe == INDEX_NONE)
+	{
+		return false;
+	}
+	const FVector2D Point = Geometry.LocalToAbsolute(Spot);
+	SWidget& Widget = Screen; // (its own handler: Slate gives a move to whatever window lies under the point on the Mac)
+	Widget.OnMouseMove(Geometry, FPointerEvent(0u, 0u, Point, Point, TSet<FKey>(), EKeys::Invalid, 0.0f, FSlateApplication::Get().GetModifierKeys()));
+	return true;
 }
 
 void FStepPlayer::LandMouse(SLandBattleScreen& Screen, const FKey& Button, const FVector2D& FromLocal, const FVector2D& ToLocal)
@@ -1789,6 +1968,17 @@ FStepPlayer::FLandSeen FStepPlayer::LandLook() const
 	Seen.LookAt[0] = S->Pose.Look.X; Seen.LookAt[1] = S->Pose.Look.Y; Seen.LookAt[2] = S->Pose.Look.Z;
 	Seen.Armed = UTF8_TO_TCHAR(S->General.Armed.c_str());
 	Seen.Said = UTF8_TO_TCHAR(S->Note.c_str());
+	if (const LandCommand::Tag* Foe = bLandPoints ? S->General.Clipboard.TagOf(LandPointed) : nullptr)
+	{
+		// (release 2, `odds`: what his screen says an attack on it would cost)
+		const LandOdds::Read* Odds = S->General.Odds.Now();
+		Seen.bOdds = Odds != nullptr;
+		Seen.Pointed = UTF8_TO_TCHAR(Foe->Name.c_str());
+		if (Odds)
+		{
+			Seen.Pointed += FString::Printf(TEXT(", ATTACK: %s (%s %s)"), UTF8_TO_TCHAR(LandOdds::Head(*Odds)), UTF8_TO_TCHAR(LandOdds::Trade(*Odds).c_str()), UTF8_TO_TCHAR(LandOdds::Others(*Odds).c_str()));
+		}
+	}
 	return Seen;
 }
 
@@ -1799,6 +1989,10 @@ bool FStepPlayer::LandWaiting() const
 	if (!S || LandWait.IsEmpty())
 	{
 		return false; // (handed back, or nothing asked: nothing left to wait for)
+	}
+	if (S->bOpening)
+	{
+		return true; // (tc.Speed.BattleCard: the field still behind the opening's title card)
 	}
 	if (LandWait == TEXT("card"))
 	{
@@ -1818,6 +2012,12 @@ bool FStepPlayer::LandWaiting() const
 		// and takes a press, which it does not in its first half second)
 		const bool bShown = S->Rec.After != 0 && S->Battle >= S->Rec.AfterAt - 1e-6;
 		return !S->bCard && !(S->AfterUp > 0.5 || (bShown && S->Rec.After == 2));
+	}
+	if (LandWait == TEXT("opening"))
+	{
+		// (release 2, `opening`: his chief of staff's sign is up; it comes when he has thought one through, so at no set time.
+		// Once an army has broken there is none to come)
+		return !S->bCard && S->Rec.After == 0 && !(Battle->OpeningsShown() && S->Opening.Up(S->Battle));
 	}
 	if (LandWait.EndsWith(TEXT("s")))
 	{
@@ -1857,6 +2057,7 @@ FString FStepPlayer::LandNow(const FLandSeen& Now) const
 		if (Now.bNight != Was.bNight || Now.bSetup != Was.bSetup) { Bits.Add(TEXT("the battle began")); }
 		if (Now.bCard != Was.bCard) { Bits.Add(TEXT("the after card came")); }
 	}
+	if (!Now.Pointed.IsEmpty()) { Bits.Add(TEXT("pointing at ") + Now.Pointed); }
 	if (!Now.Said.IsEmpty()) { Bits.Add(TEXT("note: ") + Now.Said); }
 	return FString::Join(Bits, TEXT("; "));
 }
@@ -2029,7 +2230,7 @@ void FStepPlayer::Log(ACampaignPlayerController& Player, const FStep& Step)
 		Note = Note.IsEmpty() ? Eye : Note + TEXT("; ") + Eye;
 	}
 	// (an air step is judged on the battle it was given to, which the table's reading does not see)
-	const bool bChanged = bAirDid || bLandDid || bFingersDid || After.Bare != Before.Bare || After.Open != Before.Open || After.Hand != Before.Hand;
+	const bool bChanged = bAirDid || bLandDid || bFingersDid || bOptionDid || After.Bare != Before.Bare || After.Open != Before.Open || After.Hand != Before.Hand;
 	// (the pointer's slip counts as an answer only for a step that points: for a click it only names what is under the pointer)
 	const bool bPointing = Step.Verb == TEXT("point-at");
 	FString Words = After.Words;
@@ -2082,7 +2283,7 @@ void FStepPlayer::Log(ACampaignPlayerController& Player, const FStep& Step)
 		Pass = (Worst <= FCString::Atof(*Expect.Mid(12).TrimStartAndEnd()) && (!bMonth || After.Bare != Before.Bare)) ? TEXT("true") : TEXT("false");
 	}
 	// (a land step's expect words are read on the field it was played on: nothing, asks, closed, falls-back, view, paused,
-	// running, order, card)
+	// running, order, odds, card)
 	if (bLand && !LandPass.IsEmpty())
 	{
 		Pass = LandPass;
@@ -2135,6 +2336,14 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		return false;
 	}
 	Clock += DeltaSeconds;
+	if (bLandPoints)
+	{
+		// (land-click enemy: held on that unit's name as it moves, and against the Mac's own pointer, till a step that is not a wait)
+		if (const TSharedPtr<SLandBattleScreen> Pointing = LandScreenUp())
+		{
+			LandPoint(*Pointing);
+		}
+	}
 	const FStep Step = Steps[At]; // (a copy: a sweep adds its presses to the list)
 	if (Phase == 0)
 	{
@@ -2299,9 +2508,17 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
+			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, about half way: step-NNN-waiting.png.
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of, Share) && Share >= 0.5f)
+			{
+				bWaitSeen = true;
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("step-%03d-waiting.png"), Logged + 1)), true, false);
+			}
 			if (bMonth && Clock > 1.0f)
 			{
-				Player.StepThroughMonth(); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
+				Player.StepThroughMonth(bMonthWatched); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
 			}
 			return true;
 		}
@@ -2336,7 +2553,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 					+ FMath::Abs(Now.LookAt[0] - LandBefore.LookAt[0]) + FMath::Abs(Now.LookAt[1] - LandBefore.LookAt[1]) + FMath::Abs(Now.LookAt[2] - LandBefore.LookAt[2]);
 				bLandDid = Now.bAsk != LandBefore.bAsk || Now.bBack != LandBefore.bBack || Now.Ping != LandBefore.Ping || Now.Held != LandBefore.Held
 					|| Now.Armed != LandBefore.Armed || Now.Speed != LandBefore.Speed || Now.bFilm != LandBefore.bFilm || Now.bCard != LandBefore.bCard
-					|| Now.bNight != LandBefore.bNight || Now.bSetup != LandBefore.bSetup || Moved > 0.5;
+					|| Now.bNight != LandBefore.bNight || Now.bSetup != LandBefore.bSetup || Moved > 0.5 || (bLandPoints && !Now.Pointed.IsEmpty());
 				// The step's expect word, read on the field (the table's reading does not see the battle).
 				const FString Want = Step.Expect.TrimStartAndEnd().ToLower();
 				const bool bQuiet = Now.bAsk == LandBefore.bAsk && Now.bBack == LandBefore.bBack && Now.Ping == LandBefore.Ping && Now.Held == LandBefore.Held
@@ -2350,6 +2567,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 				else if (Want == TEXT("view")) { LandPass = Moved > 0.5 && bQuiet ? TEXT("true") : TEXT("false"); }
 				else if (Want == TEXT("paused")) { LandPass = Now.Speed <= 0.0 && bQuiet ? TEXT("true") : TEXT("false"); }
 				else if (Want == TEXT("running")) { LandPass = Now.Speed > 0.0 && bQuiet ? TEXT("true") : TEXT("false"); }
+				else if (Want == TEXT("odds")) { LandPass = Now.bOdds ? TEXT("true") : TEXT("false"); }
 				else if (Want == TEXT("order")) { LandPass = Now.Ping != LandBefore.Ping ? TEXT("true") : TEXT("false"); }
 			}
 			else if (LandBefore.bThere && !Now.bThere)

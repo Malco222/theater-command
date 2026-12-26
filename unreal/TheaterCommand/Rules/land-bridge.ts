@@ -22,6 +22,20 @@
 //   TC.landTick(seconds, maxSteps)         -> a delta: what was fought in up to `seconds` more (none while setup is open).
 //                                             It opens {"t":..., and {"t":...,"end":... when it is the battle's last
 //   TC.landTo(t, maxSteps)                 -> a delta: fought on to battle time t
+//   TC.landScout(t, maxSteps)              -> a delta of events and views alone: what a copy of the battle, sent ahead, finds
+//                                             up to battle time t (the row "quickpass"). The battle itself has not moved; the next
+//                                             call goes on from there, an order or a landTo calls it home. {"t":...,"halt":true:
+//                                             the battle ends there, or asks the player
+//   TC.landCounsel(steps)                  -> { busy, note }: the player's chief of staff goes on thinking orders through on
+//                                             copies of the fight, at most that many steps of them (the row "opening"), and
+//                                             the one he points out now: "3 181.2 196.2 12 7 5 flank even" (which one it is in
+//                                             this battle, from when until when he offers it, the block to send, the enemy to
+//                                             send it at, his other block that is on that enemy or -1, why, and the words by
+//                                             his pointer, or none), or "". The battle itself has not moved. busy: he has more
+//                                             to think about at once
+//   TC.landPass(t, maxSteps)               -> a delta: fought on to battle time t with nobody watching the men (the same row):
+//                                             the same fight, a fortieth of the work, no men in it; they stand again where
+//                                             their blocks have got to in the next landTo
 //   TC.landOrder(command)                  -> { ok, why?, note? }: one of the player's orders, in the rules' shapes (core/types Command):
 //                                             move { units, x, y, face?, run? }, line, attack { units, target }, hold,
 //                                             withdraw, land:fire, land:staff { units } (back to his staff), auto. Each
@@ -50,6 +64,11 @@
 //   TC.landCutWhy(id, x?, y?)              -> { why }: why that tank block of his may not cut a gap there (null where it may)
 //   TC.landSmokeWhy(id, x0?, y0?, x1?, y1?) -> { why }: why that block of his may not lay smoke along that line (null where
 //                                             it may); with no point or line, whether it may at all
+//   TC.landOutlook([ids], target)          -> { ok, note }: what sending those blocks of his at that enemy would be like, for
+//                                             the words by his pointer (the screen's row "odds"): "costly 1.8 3 1" (good, even,
+//                                             costly or dear; what he would lose for each one the enemy loses, about; the
+//                                             enemy's other units that could fire on them there; those that stand in the way),
+//                                             or "" where nothing honest can be said. It changes nothing in the battle
 //   TC.landCanPlace(id, x, y)              -> { ok, why }: whether a block may stand there in the setup step
 //   TC.landPlace(id, x, y, face)           -> { ok, why }: places it; the next delta starts the men again (reset)
 //   TC.landPlaceMany([[id, x, y, face], ...]) -> { ok, why, id?, who? }: places several as one act, all or none; a
@@ -187,6 +206,19 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
     return live ? live.to(t, maxSteps ?? 50) : none;
   },
 
+  landScout(t: number, maxSteps?: number) {
+    return live ? live.scout(t, maxSteps ?? 100) : none;
+  },
+
+  landPass(t: number, maxSteps?: number) {
+    return live ? live.pass(t, maxSteps ?? 200) : none;
+  },
+
+  landCounsel(steps?: number) {
+    const { busy, opening: o } = need().counsel(steps ?? 100);
+    return { busy, note: o ? `${o.n} ${o.t.toFixed(1)} ${o.until.toFixed(1)} ${o.unit} ${o.target} ${o.by ?? -1} ${o.why} ${o.word ?? 'none'}` : '' };
+  },
+
   landOrder(c: Command) {
     const ok = need().order(c);
     const o = c as { do?: string; units?: number[] };
@@ -227,6 +259,11 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
 
   landSmokeWhy(id: number, x0?: number | null, y0?: number | null, x1?: number | null, y1?: number | null) {
     return { why: need().smokeWhy(Number(id), x0 ?? undefined, y0 ?? undefined, x1 ?? undefined, y1 ?? undefined) };
+  },
+
+  landOutlook(ids: number[], target: number) {
+    const o = need().outlook((ids ?? []).map(Number), Number(target));
+    return { ok: true, note: o ? `${o.word} ${o.price.toFixed(1)} ${o.near} ${o.ahead}` : '' };
   },
 
   landCanPlace(id: number, x: number, y: number) {

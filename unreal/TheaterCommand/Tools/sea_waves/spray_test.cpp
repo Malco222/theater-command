@@ -305,11 +305,37 @@ int main(int ArgC, char** ArgV)
 			"aft " + Num(P.Aft) + ", downwind " + Num(P.Downwind));
 		Check("one sheet a plunge, and 1.5 s of rest between sheets", P.LeastGap >= 1.5 - 1e-9 && P.Sheets > 3, Num(P.LeastGap) + " s least gap, " + std::to_string(P.Sheets) + " sheets");
 		Check("no sheet thrown by halves (every batch carries its sheet; the green sea and the spindrift go with it)", P.Partial == 0, std::to_string(P.Partial) + " partial");
-		// (and the same sheet through the naval spray row the effects thread may add: one call, the sheet whole)
+		// (and the same through the kit's filmed sheets: one call each side of her stem)
 		const Played Row = Sweep("dd", 110.0, 11.0, 6, 0.0, false, 120.0, 7.5, 0.0, true);
-		Check("through the naval spray row (the requires-probe): the same sheets, one call each, the same height and fan",
-			Row.Sheets == P.Sheets && Row.Calls == Row.Sheets && std::fabs(Row.MostTop - P.MostTop) < 1e-9,
+		Check("as the kit's filmed sheets: the same sheets, one call for each side of her stem, the same height and fan",
+			Row.Sheets == P.Sheets && Row.Calls == 2 * Row.Sheets && std::fabs(Row.MostTop - P.MostTop) < 1e-9,
 			std::to_string(Row.Sheets) + " sheets, " + std::to_string(Row.Calls) + " calls");
+		// (the show steps its ships 20 times a second: her bow stands still for two frames of a screen's 60 and moves on in the
+		// third, which is no plunge three times as fast)
+		{
+			FleetSpray::Spray Smooth{ FleetSpray::Settings() }, Stepped{ FleetSpray::Settings() };
+			Ride A = RideOf("dd", 110.0, 11.0, 4, 0.0), B = RideOf("dd", 110.0, 11.0, 4, 0.0);
+			FleetSpray::Wind Wind;
+			Wind.U = WindOf(4);
+			double Highest = 0.0, HighestStepped = 0.0;
+			std::vector<FleetSpray::Hull> Hers(1);
+			std::vector<FleetSpray::Call> Calls;
+			for (int F = 0; F < 60 * 120; ++F)
+			{
+				const double T = F / 60.0;
+				At(A, T, Wind.U);
+				At(B, (F / 3) / 20.0, Wind.U);
+				Hers[0] = A.H;
+				Smooth.Step(T, Hers, 0.0, 0.0, Wind, false, Calls);
+				for (const FleetSpray::Call& C : Calls) Highest = std::max(Highest, C.Top);
+				Hers[0] = B.H;
+				Stepped.Step(T, Hers, 0.0, 0.0, Wind, false, Calls);
+				for (const FleetSpray::Call& C : Calls) HighestStepped = std::max(HighestStepped, C.Top);
+			}
+			Check("a ship moved 20 times a second throws no more and no higher at 60 frames than one moved every frame",
+				Highest > 0.5 && std::fabs(HighestStepped - Highest) < 0.15 * Highest && std::abs(Stepped.Counted().Sheets - Smooth.Counted().Sheets) <= 2,
+				Num(Highest) + " and " + Num(HighestStepped) + " m, " + std::to_string(Smooth.Counted().Sheets) + " and " + std::to_string(Stepped.Counted().Sheets) + " sheets");
+		}
 	}
 
 	// ----------------------------------------------------------------------------------------------------------------
@@ -407,6 +433,72 @@ int main(int ArgC, char** ArgV)
 		Check("the same spray every play", One == Two && !One.empty(), std::to_string(One.size()) + " characters of calls");
 		Check("and whatever order the ships are asked in", Back == One, Back == One ? "the same" : "differs");
 		Check("nothing thrown while a picture run skips ahead", Skipped.empty(), Skipped.empty() ? "no calls" : "calls made");
+	}
+
+	// ----------------------------------------------------------------------------------------------------------------
+	// A wave that strikes her side (the row "hullsea"): a smaller sheet there, on the nearest ships only, in a room of its own.
+	{
+		auto Play = [](bool bFilm, bool bSkip, double Strength, double Rise, FleetSpray::Count& Counted, std::string& Said, bool& bGood)
+		{
+			FleetSpray::Settings Set;
+			Set.Seed = 1944;
+			Set.bSprayRow = bFilm;
+			FleetSpray::Spray Spray(Set);
+			Line L = LineOf(6, 4, false);
+			std::vector<FleetSpray::Call> Calls;
+			std::map<std::pair<int, int>, double> Last;
+			for (int Fr = 0; Fr < 30 * 60; ++Fr)
+			{
+				const double T = Fr / 30.0;
+				std::vector<FleetSpray::Blow> Struck;
+				for (size_t I = 0; I < L.Rides.size(); ++I)
+				{
+					At(L.Rides[I], T, FleetSpray::WindFor(L.W.U, false));
+					L.Ships[I] = L.Rides[I].H;
+					// (each ship struck on both sides four times a second, amidships)
+					for (int Hand = 0; Hand < 2 && Fr % 8 == 0; ++Hand)
+					{
+						const FleetSpray::Hull& H = L.Ships[I];
+						const double Sx = std::cos(H.Heading) * (Hand > 0 ? 1.0 : -1.0), Sy = -std::sin(H.Heading) * (Hand > 0 ? 1.0 : -1.0);
+						Struck.push_back(FleetSpray::Blow{ H.Key, Hand, H.X + Sx * 5.5, H.Y + Sy * 5.5, 0.4, Sx, Sy, 55.0, Strength, Rise });
+					}
+				}
+				Spray.Step(T, L.Ships, 0.0, 0.0, L.W, bSkip, Calls);
+				const std::vector<int> Near = Spray.Throwing();
+				Spray.Sides(T, L.Ships, Struck, bSkip, Calls);
+				for (const FleetSpray::Call& C : Calls)
+				{
+					if (C.Is != FleetSpray::What::Side)
+					{
+						continue;
+					}
+					const FleetSpray::Hull& H = L.Ships[static_cast<size_t>(C.Key - 10)];
+					const double Off = (C.X - H.X) * C.WayX + (C.Y - H.Y) * C.WayY;
+					const std::pair<int, int> Which(C.Key, C.WayX * std::cos(H.Heading) - C.WayY * std::sin(H.Heading) > 0.0 ? 1 : 0);
+					const auto Was = Last.find(Which);
+					bGood = bGood && C.Kit == FleetSpray::Row::Side && std::find(Near.begin(), Near.end(), C.Key) != Near.end() && Off > 5.5 && Off < 7.5 && C.Top >= FleetSpray::SideLeast &&
+						C.Top <= FleetSpray::SideMost * 11.0 && (Was == Last.end() || T - Was->second >= FleetSpray::SideRest - 1e-9);
+					Last[Which] = T;
+					char Buf[120];
+					std::snprintf(Buf, sizeof Buf, "%.3f %d %.3f %.3f %.3f|", C.T, C.Key, C.X, C.Y, C.Top);
+					Said += Buf;
+				}
+			}
+			Counted = Spray.Counted();
+		};
+		bool bGood = true, bNone = true;
+		FleetSpray::Count Many, Again, Soft, Skipped, Plain;
+		std::string One, Two, None;
+		Play(true, false, 0.8, 4.5, Many, One, bGood);
+		Play(true, false, 0.8, 4.5, Again, Two, bGood);
+		Play(true, false, 0.3, 4.5, Soft, None, bNone);
+		Play(true, true, 0.8, 4.5, Skipped, None, bNone);
+		Play(false, false, 0.8, 4.5, Plain, None, bNone);
+		Check("a hard wave on her side throws a sheet off it: the nearest four ships, off her plates, each side at rest between two", bGood && Many.Sides > 50, std::to_string(Many.Sides) + " in a minute of the hardest");
+		Check("in a room of its own, and the bows' sheets are what they were", Many.MostSideLive <= FleetSpray::MostSide && Many.Sheets == Soft.Sheets && Many.MostLive == Soft.MostLive && Many.SidesDropped > 0,
+			std::to_string(Many.MostSideLive) + " puffs at the most, " + std::to_string(Many.SidesDropped) + " left unthrown");
+		Check("the same every play; none for a soft wave, none in a skip, none without the film", One == Two && !One.empty() && Soft.Sides == 0 && Skipped.Sides == 0 && Plain.Sides == 0,
+			std::to_string(One.size()) + " characters of calls");
 	}
 
 	// ----------------------------------------------------------------------------------------------------------------
@@ -516,7 +608,7 @@ int main(int ArgC, char** ArgV)
 					H.Heading = S.Heading * Pi / 180.0;
 					H.Speed = S.Speed;
 					H.Heave = S.Heave - S.Dived;
-					H.Pitch = S.Pitch;
+					H.Pitch = S.SeaPitch;
 					H.bThrows = S.bShown && (S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping) && (S.Class != "ss" || S.Dive.empty() || S.Dive == "surfaced");
 					Mx += S.At.X;
 					My += S.At.Y;

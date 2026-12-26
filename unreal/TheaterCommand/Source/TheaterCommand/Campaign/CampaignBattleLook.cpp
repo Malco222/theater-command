@@ -40,6 +40,8 @@ namespace
 	TArray<TPair<TWeakObjectPtr<UDirectionalLightComponent>, bool>> LampsKeptOut;
 	// How far the engine reckoned the air's paling before the battle (it stops at 96 km unless told), to be put back.
 	float PalingDepthBefore = -1.0f;
+	// The brightness it was given as it began.
+	double BattleSkyBright = 1.0;
 }
 
 void BattleLook::AirSkyBegin(AActor& Scene, UDirectionalLightComponent* Sun)
@@ -108,8 +110,18 @@ void BattleLook::AirSkyBegin(AActor& Scene, UDirectionalLightComponent* Sun)
 	Made->SetGroundAlbedo(FColor(static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(36.0 * Beyond), 0, 255)), static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(80.0 * Beyond), 0, 255)),
 		static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(95.0 * Beyond), 0, 255))));
 	BattleSky = Made;
+	BattleSkyBright = Bright;
 	UE_LOG(LogTheater, Display, TEXT("Battle look: a sky stands behind the air battle (air %.2f, dust %.2f, distance %.2f, haze over the sky %.2f, brightness %.2f, the world beyond the sea %.2f, paling reckoned to %.0f km); %d lamps were told to keep out of it or to light it"),
 		Air, Dust, Far, HazeOver, Bright, Beyond, Deep, LampsKeptOut.Num());
+}
+
+void BattleLook::AirSkyDim(double Share)
+{
+	if (USkyAtmosphereComponent* Sky = BattleSky.Get())
+	{
+		const float Bright = static_cast<float>(BattleSkyBright * FMath::Clamp(Share, 0.0, 4.0));
+		Sky->SetSkyAndAerialPerspectiveLuminanceFactor(FLinearColor(Bright, Bright, Bright));
+	}
 }
 
 void BattleLook::AirSkyEnd()

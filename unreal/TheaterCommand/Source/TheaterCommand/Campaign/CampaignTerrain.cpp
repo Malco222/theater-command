@@ -23,14 +23,8 @@ namespace
 	int32 WorldWide = 0, WorldHigh = 0;
 	float WorldStep = 2.0f;
 
-	void LoadWorldHeights()
+	void ReadWorldHeights()
 	{
-		static bool bLooked = false;
-		if (bLooked)
-		{
-			return;
-		}
-		bLooked = true;
 		TArray<uint8> Bytes;
 		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data/Campaign/elevation-world.bin"));
 		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() < 16 || FMemory::Memcmp(Bytes.GetData(), "TCE2", 4) != 0)
@@ -50,6 +44,17 @@ namespace
 		WorldHigh = static_cast<int32>(FileHeight);
 		WorldHeights.SetNumUninitialized(WorldWide * WorldHigh);
 		FMemory::Memcpy(WorldHeights.GetData(), Bytes.GetData() + 16, WorldHeights.Num() * sizeof(int16));
+	}
+
+	/** The same, once a run: read by the first thread to ask, and every other waits for it (the map's own sheet and the world's may be built at once: GroundAhead.h). */
+	void LoadWorldHeights()
+	{
+		static const bool bLooked = []()
+		{
+			ReadWorldHeights();
+			return true;
+		}();
+		(void)bLooked;
 	}
 
 	/** The world's height at a point of the world's own frame (x east from the seam, round and round; y south from 71.4 N), in metres. */
@@ -89,6 +94,130 @@ namespace
 		const float Flat = FMath::Lerp(FMath::Lerp(static_cast<float>(Row0[XA]), static_cast<float>(Row0[XB]), Fx),
 			FMath::Lerp(static_cast<float>(Row1[XA]), static_cast<float>(Row1[XB]), Fx), Fy);
 		return (Flat > 0.0f) == (Smooth > 0.0f) ? Smooth : Flat;
+	}
+
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.SunMarch.) Heights that WorldMetresAt cannot exceed: one for each block of
+	 * WorldTopSide by WorldTopSide cells of the world's heights, in whole metres, made once by whoever asks first.
+	 *
+	 * In a cell WorldMetresAt reads the sixteen heights round it as a Catmull-Rom surface, or the four nearest flat.
+	 * Along one line such a curve's two outer weights are nought or less and come to -T(1 - T)/2, at least -1/8, and
+	 * all four come to one; over the two directions the weights below nought come to at least -(1/8 + 1/8 + 2/64).
+	 * So the surface is nowhere above the largest of the sixteen by more than 0.28125 of their spread, and the flat
+	 * reading is nowhere above the largest of its four. Where none of the sixteen is above the sea the answer is
+	 * never above it either: the surface is only taken where it lies the same side of the sea as the flat reading.
+	 * A block's number is that bound over every height any of its cells can read, with WorldTopSlack metres on top
+	 * for the rounding of the sums (under one metre whatever heights the file holds), rounded up.
+	 */
+	const int32 WorldTopSide = 4;
+	const double WorldTopSlack = 4.0;
+	const int16 WorldTopNone = TNumericLimits<int16>::Max(); // (a bound too high to keep: asked about such a block, the answer is "none")
+	struct FWorldTops
+	{
+		TArray<int16> Tops;
+		int32 Wide = 0, High = 0;
+	};
+	const FWorldTops& WorldTops()
+	{
+		// (a function's own static: made by the first thread to ask, and every other waits for it. The world's heights
+		// were read before any terrain that reads them was built, so they stand by now and are not changed again.)
+		static const FWorldTops Made = []()
+		{
+			FWorldTops Fresh;
+			if (WorldWide <= 1 || WorldHigh <= 1)
+			{
+				return Fresh;
+			}
+			Fresh.Wide = (WorldWide + WorldTopSide - 1) / WorldTopSide;
+			Fresh.High = (WorldHigh + WorldTopSide - 1) / WorldTopSide;
+			Fresh.Tops.SetNumUninitialized(Fresh.Wide * Fresh.High);
+			for (int32 BlockY = 0; BlockY < Fresh.High; ++BlockY)
+			{
+				// (a cell Y0 reads rows Y0 - 1 to Y0 + 2, held inside the file)
+				const int32 RowFrom = FMath::Max(BlockY * WorldTopSide - 1, 0);
+				const int32 RowTo = FMath::Min(BlockY * WorldTopSide + WorldTopSide - 1 + 2, WorldHigh - 1);
+				for (int32 BlockX = 0; BlockX < Fresh.Wide; ++BlockX)
+				{
+					// (a cell X0 reads columns X0 - 1 to X0 + 2, round the world)
+					int32 Most = TNumericLimits<int16>::Lowest(), Least = TNumericLimits<int16>::Max();
+					for (int32 Row = RowFrom; Row <= RowTo; ++Row)
+					{
+						const int16* Heights = WorldHeights.GetData() + Row * WorldWide;
+						for (int32 Column = BlockX * WorldTopSide - 1; Column <= BlockX * WorldTopSide + WorldTopSide - 1 + 2; ++Column)
+						{
+							const int32 Height = Heights[((Column % WorldWide) + WorldWide) % WorldWide];
+							Most = FMath::Max(Most, Height);
+							Least = FMath::Min(Least, Height);
+						}
+					}
+					const double Top = (Most > 0 ? Most + 0.28125 * (Most - Least) : 0.0) + WorldTopSlack;
+					Fresh.Tops[BlockY * Fresh.Wide + BlockX] = Top >= WorldTopNone ? WorldTopNone : static_cast<int16>(FMath::CeilToInt32(Top));
+				}
+			}
+			return Fresh;
+		}();
+		return Made;
+	}
+
+	/** A height in metres that WorldMetresAt(X, Y) is not above, from the blocks' numbers alone: nothing of the sixteen heights is read. */
+	float WorldMetresAtMost(double X, double Y)
+	{
+		if (WorldWide <= 1)
+		{
+			return 0.0f; // (WorldMetresAt's own answer)
+		}
+		const FWorldTops& Kept = WorldTops();
+		if (Kept.Wide <= 0)
+		{
+			return TNumericLimits<float>::Max();
+		}
+		// (the cell exactly as WorldMetresAt finds it)
+		const double Gx = X / WorldStep, Gy = FMath::Clamp(Y / WorldStep, 0.0, static_cast<double>(WorldHigh - 1));
+		const int32 X0 = FMath::FloorToInt32(Gx), Y0 = FMath::Min(FMath::FloorToInt32(Gy), WorldHigh - 2);
+		int32 Column = X0 % WorldWide;
+		if (Column < 0)
+		{
+			Column += WorldWide;
+		}
+		const int16 Top = Kept.Tops[(Y0 / WorldTopSide) * Kept.Wide + Column / WorldTopSide];
+		return Top == WorldTopNone ? TNumericLimits<float>::Max() : static_cast<float>(Top);
+	}
+
+	/** The same for every place of a box at once: a height that WorldMetresAt is above nowhere from (MinX, MinY) to (MaxX, MaxY). */
+	float WorldMetresAtMostOver(double MinX, double MinY, double MaxX, double MaxY)
+	{
+		if (WorldWide <= 1)
+		{
+			return 0.0f;
+		}
+		const FWorldTops& Kept = WorldTops();
+		// (the cells of the box's two corners, each exactly as WorldMetresAt finds a place's cell: dividing, holding and
+		// rounding down never put a place between the corners into a cell outside theirs)
+		const int32 FirstX = FMath::FloorToInt32(MinX / WorldStep), LastX = FMath::FloorToInt32(MaxX / WorldStep);
+		const int32 FirstY = FMath::Min(FMath::FloorToInt32(FMath::Clamp(MinY / WorldStep, 0.0, static_cast<double>(WorldHigh - 1))), WorldHigh - 2);
+		const int32 LastY = FMath::Min(FMath::FloorToInt32(FMath::Clamp(MaxY / WorldStep, 0.0, static_cast<double>(WorldHigh - 1))), WorldHigh - 2);
+		if (Kept.Wide <= 0 || LastX < FirstX || LastY < FirstY || LastX - FirstX >= WorldWide)
+		{
+			return TNumericLimits<float>::Max(); // (no blocks, or a box no march asks about: no bound)
+		}
+		int16 Top = 0;
+		for (int32 CellX = FirstX; CellX <= LastX;)
+		{
+			int32 Column = CellX % WorldWide;
+			if (Column < 0)
+			{
+				Column += WorldWide;
+			}
+			const int32 BlockX = Column / WorldTopSide;
+			for (int32 BlockY = FirstY / WorldTopSide; BlockY <= LastY / WorldTopSide; ++BlockY)
+			{
+				Top = FMath::Max(Top, Kept.Tops[BlockY * Kept.Wide + BlockX]);
+			}
+			// (on to the first cell of the next block along; the world's last block is the narrower, and the cell after
+			// its last is the world's first again)
+			CellX += FMath::Min(WorldTopSide - Column % WorldTopSide, WorldWide - Column);
+		}
+		return Top == WorldTopNone ? TNumericLimits<float>::Max() : static_cast<float>(Top);
 	}
 
 	/** Fills a ring into the fine bitmap. The ring is in map units; the bitmap's corner stands at (OffX, OffY). */
@@ -246,28 +375,75 @@ void FCampaignTerrain::Smooth(TArray<float>& Field, int32 Columns, int32 Rows, i
 	}
 }
 
-void FCampaignTerrain::LoadElevation()
+namespace
 {
-	Elevation.Reset();
-	ElevationWidth = ElevationHeight = 0;
-	TArray<uint8> Bytes;
-	const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data/Campaign/elevation.bin"));
-	if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() < 12 || FMemory::Memcmp(Bytes.GetData(), "TCE1", 4) != 0)
+	/** The map's own heights as their file has them, in metres: one for every whole map unit, or none. */
+	struct FMapHeights
 	{
-		UE_LOG(LogTheater, Display, TEXT("No elevation data at %s: the relief will be invented from each region's kind of country."), *Path);
+		TArray<int16> Metres;
+		int32 Wide = 0, High = 0;
+	};
+
+	/** Reads elevation.bin. None where the file is missing or not whole. */
+	FMapHeights ReadMapHeights()
+	{
+		FMapHeights Read;
+		TArray<uint8> Bytes;
+		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data/Campaign/elevation.bin"));
+		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() < 12 || FMemory::Memcmp(Bytes.GetData(), "TCE1", 4) != 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("No elevation data at %s: the relief will be invented from each region's kind of country."), *Path);
+			return Read;
+		}
+		uint32 FileWidth = 0, FileHeight = 0;
+		FMemory::Memcpy(&FileWidth, Bytes.GetData() + 4, 4);
+		FMemory::Memcpy(&FileHeight, Bytes.GetData() + 8, 4);
+		if (FileWidth == 0 || FileHeight == 0 || static_cast<int64>(Bytes.Num()) < 12 + static_cast<int64>(FileWidth) * FileHeight * 2)
+		{
+			return Read;
+		}
+		Read.Wide = static_cast<int32>(FileWidth);
+		Read.High = static_cast<int32>(FileHeight);
+		Read.Metres.SetNumUninitialized(Read.Wide * Read.High);
+		FMemory::Memcpy(Read.Metres.GetData(), Bytes.GetData() + 12, Read.Metres.Num() * sizeof(int16));
+		return Read;
+	}
+
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.HeightsOnce.) The same, read once and kept for every terrain. The table keeps
+	 * the map's own terrain, the world's coarse one and up to 19 fine sheets', standing or shelved: a list each was
+	 * the one file 21 times over.
+	 */
+	const FMapHeights& SharedMapHeights()
+	{
+		// (a function's own static: read by the first thread to ask, and every other waits for it. Two fine sheets may
+		// be modelled at a time, each on a thread of its own.)
+		static const FMapHeights Kept = []()
+		{
+			FMapHeights Read = ReadMapHeights();
+			UE_LOG(LogTheater, Display, TEXT("The map's heights are read once and kept for every sheet of ground: %d x %d (tc.Speed.HeightsOnce)."), Read.Wide, Read.High);
+			return Read;
+		}();
+		return Kept;
+	}
+}
+
+void FCampaignTerrain::LoadElevation(bool bShared)
+{
+	if (bShared)
+	{
+		const FMapHeights& Kept = SharedMapHeights();
+		Elevation.Empty(); // (and the room its own list took, had it been built with one before)
+		ElevationWidth = Kept.Wide;
+		ElevationHeight = Kept.High;
+		Heights = Kept.Metres.GetData();
 		return;
 	}
-	uint32 FileWidth = 0, FileHeight = 0;
-	FMemory::Memcpy(&FileWidth, Bytes.GetData() + 4, 4);
-	FMemory::Memcpy(&FileHeight, Bytes.GetData() + 8, 4);
-	if (FileWidth == 0 || FileHeight == 0 || static_cast<int64>(Bytes.Num()) < 12 + static_cast<int64>(FileWidth) * FileHeight * 2)
-	{
-		return;
-	}
-	ElevationWidth = static_cast<int32>(FileWidth);
-	ElevationHeight = static_cast<int32>(FileHeight);
-	Elevation.SetNumUninitialized(ElevationWidth * ElevationHeight);
-	FMemory::Memcpy(Elevation.GetData(), Bytes.GetData() + 12, Elevation.Num() * sizeof(int16));
+	FMapHeights Own = ReadMapHeights();
+	Elevation = MoveTemp(Own.Metres);
+	ElevationWidth = Own.Wide;
+	ElevationHeight = Own.High;
+	Heights = Elevation.GetData();
 }
 
 float FCampaignTerrain::MetresAt(double X, double Y) const
@@ -286,10 +462,41 @@ float FCampaignTerrain::MetresAt(double X, double Y) const
 	const int32 X0 = FMath::Min(FMath::FloorToInt32(Gx), ElevationWidth - 2);
 	const int32 Y0 = FMath::Min(FMath::FloorToInt32(Gy), ElevationHeight - 2);
 	const float Fx = static_cast<float>(Gx - X0), Fy = static_cast<float>(Gy - Y0);
-	const int16* Row0 = Elevation.GetData() + Y0 * ElevationWidth + X0;
+	const int16* Row0 = Heights + Y0 * ElevationWidth + X0;
 	const int16* Row1 = Row0 + ElevationWidth;
 	return FMath::Lerp(FMath::Lerp(static_cast<float>(Row0[0]), static_cast<float>(Row0[1]), Fx),
 		FMath::Lerp(static_cast<float>(Row1[0]), static_cast<float>(Row1[1]), Fx), Fy);
+}
+
+float FCampaignTerrain::MetresAtMost(double X, double Y) const
+{
+	// (Speed: tc.Speed.SunMarch.) Where MetresAt reads the world's heights, by the same test as MetresAt makes.
+	if (WorldShiftX >= 0.0 && (ElevationWidth <= 1 || X < 0.0 || Y < 0.0 || X > ElevationWidth - 1 || Y > ElevationHeight - 1))
+	{
+		return WorldMetresAtMost(X + WorldShiftX, Y);
+	}
+	return TNumericLimits<float>::Max(); // (the map's own heights: no bound is kept for them)
+}
+
+float FCampaignTerrain::MetresAtMostOver(double MinX, double MinY, double MaxX, double MaxY) const
+{
+	// (Speed: tc.Speed.SunMarch.) Only where MetresAt reads the world's heights at every place of the box: where the
+	// box lies wholly to one side of the map's own heights, which is MetresAt's own test asked of the box's edges.
+	if (WorldShiftX >= 0.0 && (ElevationWidth <= 1 || MaxX < 0.0 || MaxY < 0.0 || MinX > ElevationWidth - 1 || MinY > ElevationHeight - 1))
+	{
+		return WorldMetresAtMostOver(MinX + WorldShiftX, MinY, MaxX + WorldShiftX, MaxY);
+	}
+	return TNumericLimits<float>::Max();
+}
+
+void FCampaignTerrain::ReadyMetresAtMost() const
+{
+	// (only where this terrain reads the world's heights and they are there: a sitting that begins on the smaller map
+	// makes nothing, and the whole world laid later in it makes its own)
+	if (WorldShiftX >= 0.0 && WorldWide > 1)
+	{
+		WorldTops();
+	}
 }
 
 float FCampaignTerrain::FineLandHeightAt(double X, double Y) const
@@ -301,15 +508,15 @@ float FCampaignTerrain::FineLandHeightAt(double X, double Y) const
 	return ShelfHeight + FMath::Max(Lift + Tooth, 0.0f);
 }
 
-void FCampaignTerrain::Build(const FCampaignMapData& Data)
+void FCampaignTerrain::Build(const FCampaignMapData& Data, int32 HeightsOnce)
 {
-	BuildOver(Data, 0.0, 0.0, Data.Width, Data.Height, 1.5, false);
+	BuildOver(Data, 0.0, 0.0, Data.Width, Data.Height, 1.5, false, HeightsOnce);
 }
 
-void FCampaignTerrain::BuildOver(const FCampaignMapData& Data, double MinX, double MinY, double Wide, double High, double InCell, bool bLandFromHeights)
+void FCampaignTerrain::BuildOver(const FCampaignMapData& Data, double MinX, double MinY, double Wide, double High, double InCell, bool bLandFromHeights, int32 HeightsOnce)
 {
 	const double StartTime = FPlatformTime::Seconds();
-	LoadElevation();
+	LoadElevation(HeightsOnce != 0);
 	OriginX = MinX;
 	OriginY = MinY;
 	ExtentX = Wide;

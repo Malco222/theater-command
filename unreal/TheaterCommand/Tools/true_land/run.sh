@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$(cd "$HERE/../.." && pwd)/Source/TheaterCommand"
 OUT="${TRUELAND_OUT:-${TMPDIR:-/tmp}/true_land}"
 mkdir -p "$OUT"
-python3 "$HERE/cut.py" "$SRC/Campaign/CampaignMapActor.h" "$SRC/Campaign/CampaignMapActor.cpp" "$OUT"
+python3 "$HERE/cut.py" "$SRC/Campaign/CampaignMapActor.h" "$SRC/Campaign/CampaignMapActor.cpp" "$SRC/Campaign/CampaignTrueSeats.cpp" "$OUT"
 # (the sums that need no engine at all, by themselves and at their strictest)
 for SUMS in MapWoods MapFields MapRivers MapSmoke MapCrowns MapBridges MapTowns; do
   echo "#include \"Campaign/$SUMS.h\"" > "$OUT/$SUMS.cpp"

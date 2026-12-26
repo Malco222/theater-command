@@ -23,7 +23,7 @@ import { armyOf } from './joint';
 import { fleetToHold, foesFound, seaHold } from './lanesea';
 import { NAVY, atSea, closedTo, fleetName, fleetReach, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
-import { openRoadTo, type OpenRoad } from './seat';
+import { emptyRoadTo, openRoadTo, type OpenRoad } from './seat';
 import { besieged, besiegerOf, fieldCtrl } from './siege';
 import { townName } from './towns';
 import type { Corps, Fleet, Game, Region } from './types';
@@ -45,6 +45,13 @@ export interface Cornered {
   ships: number;
   port: number;
 }
+
+/**
+ * A corps under this share of its strength, with no ship to take it off, is past any order of his: it has no row. (The
+ * campaign playtest of 25 December 2026: the same three garrisons at Palu, at 3 to 10% of their strength, stood on the
+ * chief's list twenty months running with "No ship of yours can take them off".)
+ */
+const BEYOND_HELP = 0.15;
 
 /**
  * (Find 7.) His corps outside his home ground that were beaten since his last month opened, or stand under half strength,
@@ -89,7 +96,7 @@ export function cornered(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat
   out.sort((a, b) => b.corps.length - a.corps.length || a.region - b.region);
   // The way out over the sea, by the rules the BY SEA order goes by: to the nearest of his home ports that will take them.
   for (const x of out) { const off = shipsOff(g, nat, g.regions[x.region], x.corps, (r) => home(r) && r.ctrl === nat); x.ships = off.ships; x.port = off.port; }
-  return out;
+  return out.filter((x) => x.ships > 0 || x.corps.some((c) => c.str >= BEYOND_HELP));
 }
 
 /**
@@ -114,8 +121,8 @@ export function shipsOff(g: Game, nat: string, from: Region, corps: Corps[], may
 export interface GoalThreat {
   region: number;
   town: string;
-  /** 'siege': the enemy is round it. 'beside': in a province next to it. 'road': two marches off, and stronger than all on the road. 'sea': he can come to it over the sea (seaThreat). */
-  how: 'siege' | 'beside' | 'road' | 'sea';
+  /** 'siege': the enemy is round it. 'beside': in a province next to it. 'road': two marches off, and stronger than all on the road. 'far': three, and nobody on the road. 'sea': he can come to it over the sea (seaThreat). */
+  how: 'siege' | 'beside' | 'road' | 'far' | 'sea';
   by: string;
   from: number;
   road: OpenRoad | null;
@@ -159,7 +166,7 @@ function seaThreat(g: Game, nat: string, r: Region): { by: string; from: number;
 
 /**
  * (Find 7.) The towns the goals still open to him name, held by his side, that an enemy army he can see besieges, stands
- * beside, or could reach in two marches with the road open (seat.ts, the capital's own reading), or can come to over
+ * beside, or could reach in two marches with the road open (seat.ts, the capital's own reading), in three with nobody on it, or can come to over
  * the sea (seaThreat). His home ground is the home alarms', but for an island of it that no road leads to: those read
  * the roads alone. The besieged first, then the nearest enemy, and those threatened from the sea last.
  */
@@ -175,6 +182,8 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
       const base = { region: r.id, town: townName(r), mine: r.ctrl === nat, goal: `your ${GOAL_NAME[key]}, ${goal.title}` };
       const land = landThreat(g, nat, r, seen, foe);
       if (land) { out.push({ ...base, ...land }); continue; }
+      const far = emptyRoadTo(g, nat, r, seen);
+      if (far) { out.push({ ...base, how: 'far', by: far.by, from: far.from, road: far }); continue; }
       const sea = seaThreat(g, nat, r);
       if (sea) out.push({ ...base, how: 'sea', ...sea, road: null });
     }
@@ -182,7 +191,7 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
   return out.sort((a, b) => HOW_ORDER[a.how] - HOW_ORDER[b.how]);
 }
 
-const HOW_ORDER = { siege: 0, beside: 1, road: 2, sea: 3 };
+const HOW_ORDER = { siege: 0, beside: 1, road: 2, far: 3, sea: 4 };
 
 /**
  * How an enemy army he can see threatens a town by land: round it, beside it, or two marches off with the road open.
@@ -237,6 +246,12 @@ export function cityThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
 /** Why a threatened town matters to him: the goal that asks for it, or that it is a city of his own overseas (`cityThreats`). */
 export const threatWhy = (x: GoalThreat): string => (x.goal ? `${x.town} is a town ${x.goal}, asks for.` : `${x.town} is one of your own cities overseas.`);
 
+/** The nearest army that can come to a threatened town, as a row says it (helpTo); "best", where a nearer one would lay its own place open. `more`: troops of his stand in the town already. */
+export function helpWords(help: ReturnType<typeof helpTo>, more: boolean): string {
+  if (!help) return `No ${more ? 'other ' : ''}army of yours can come by road or rail.`;
+  return `${help.past ? 'Best' : 'Nearest'} ${more ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
+}
+
 /** What a threat to a goal town says: who and how far, which goal asks for it, and what of his can come. */
 export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint8Array): string {
   if (x.how === 'sea') return seaThreatWords(g, nat, x, seen);
@@ -244,11 +259,12 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
   const where = x.how === 'siege' ? `${who} ${many ? 'are' : 'is'} round ${x.town}.`
     : x.how === 'beside' && x.also?.length ? besideAll(g, nat, x, seen)
     : x.how === 'beside' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, beside ${x.town}, and can attack it next month.`
+    : x.how === 'far' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, three marches from ${x.town}, and nobody of your side stands on the road between. ${many ? 'They' : 'It'} could be at the town next month${x.road!.bare ? ', and nobody stands in it' : ''}.`
     : `${who} ${many ? 'stand' : 'stands'} at ${at}, two marches from ${x.town}. Next month ${it} can reach the town: ${x.road!.bare ? 'nobody stands in it' : `${it} ${many ? 'are' : 'is'} stronger than all your side has on the road and in the town`}.`;
   const r = g.regions[x.region], there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length;
   // (Never the troops already on that road, whose leaving would open it wider: danger.ts says the same of the capital's.)
   const help = helpTo(g, nat, x.region, x.road ? [x.region, x.road.via] : [x.region], seen);
-  const can = !help ? `No ${there ? 'other ' : ''}army of yours can come by road or rail.` : `Nearest ${there ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
+  const can = helpWords(help, there > 0);
   // (Where no army of his can march or ride there within the month, the sea is said: it is the way to a city overseas.
   // And his allies next door, who are then all the help at hand.)
   const lone = !help || help.months > 1;
@@ -350,7 +366,7 @@ function seaThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint8Array):
     : `${theName(g.nations[x.by], true)} took ${placeName(isle.name)} in ${turnToDate(isle.since).label}, ${isle.seas.some((z) => r.seas.includes(z)) ? 'on the same sea as' : 'one sea from'} ${x.town}.`;
   const there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length, lift = liftLeft(g, nat);
   const help = r.nb.length ? helpTo(g, nat, x.region, [x.region], seen) : null;
-  const can = help ? `Nearest ${there ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`
+  const can = help ? helpWords(help, there > 0)
     : r.port ? `More can come only by sea: ${lift ? `your ships can still carry ${lift} corps this month` : 'all your shipping is in use this month'}.` : 'No army of yours can come by road or rail.';
   return `${sign} Troops can come ashore there from the sea. ${x.town} is a town ${x.goal}, asks for. ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${can}`;
 }

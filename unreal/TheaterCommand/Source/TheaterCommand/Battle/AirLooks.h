@@ -179,6 +179,10 @@ namespace AirLooks
 	 * on: every aircraft's blade in Content/Models is Tools/build_plane.py's one blade made to its radius, and this is
 	 * that blade measured (air_prop_film_test F1 measures it again on every model and holds this to it): a third of the
 	 * ring by the root, a sixth half way out, a twentieth at the tips, for three blades; four blades a third more.
+	 * (Four of the small countries' fighters, the P.24, Gladiator, D.XXI and M.S.406, have slimmer blades of their own,
+	 * which cover about two thirds of that. Their discs are drawn by this one all the same, and show as well over cloud
+	 * as every other machine's: the veil hides 14 per cent more of the sky than their own blades would a quarter of the
+	 * way out, 6 half way and 3 by the tips.)
 	 */
 	double BladeCover(double R, int Blades);
 	constexpr double CoverRings[10] = { 0.075, 0.175, 0.275, 0.375, 0.475, 0.575, 0.675, 0.775, 0.875, 0.975 };

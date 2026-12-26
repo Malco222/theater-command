@@ -15,7 +15,7 @@
 import type { Corps, Game, Region } from './types';
 import { STACK } from './types';
 import { TRUEWATCH, trueWatchOn, watchFill } from './truewatch';
-import { NAVY, landingOpts, lookAcross, seaPathTo, seaSearch, shipsFor } from './navy';
+import { NAVY, landingOpts, lookAcross, seaHold, seaPathTo, seaSearch, shipsFor } from './navy';
 import { harbourShut } from './neutralports';
 import { rivalShut } from './parley';
 import { hopShores, pacificGround } from './pacific';
@@ -110,7 +110,7 @@ function sails(g: Game, att: string, q: Region, all: Corps[], r: Region, reach: 
   // called six American shores open in the month Japan landed on Attu, the one shore it had come for.)
   if (rivalShut(g, att, r)) return 0;
   const look = lookAcross(g, att, q, r, reach);
-  if (!look || look.barred || look.account.risk > D.risk || (heedsCard(r) && !look.account.hold.open)) return 0;
+  if (!look || look.barred || look.account.risk > D.risk || (heedsCard(r) && !seaHold(g, att, look.path, r).open)) return 0;
   return waveFor(g, att, q, cs, r, D.odds)?.length ?? 0;
 }
 

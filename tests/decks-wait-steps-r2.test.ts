@@ -117,9 +117,9 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     // (Until 25 December 2026 a British landing at Zamboanga led this card and the strike was an entry among its rows;
     // with the island rows on in the ship list the landing weighs less, and the strike is the card's lead story.)
     const lead = e.month.lead!;
-    expect([lead.stamp, lead.headline, lead.line, lead.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', 'The 4th Fleet is struck from the air', 'One cruiser and 2 destroyers of the 4th Fleet are sunk.', ['235 aircraft flew', '6 lost', '0 of theirs shot down']]);
+    expect([lead.stamp, lead.headline, lead.line, lead.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', 'The 4th Fleet is struck from the air again', 'One cruiser and 2 destroyers of the 4th Fleet are sunk.', ['235 aircraft flew', '6 lost', '0 of theirs shot down']]);
     expect(e.month.rows.some((r) => r.place === 'The 4th Fleet')).toBe(false);
-    says('the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air", with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost" and "0 of theirs shot down"');
+    says('the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air again", with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost" and "0 of theirs shot down"');
     says('with the island rows on in the ship list the strike leads');
     // July: the enemy fleet is still there, and the row is back.
     expect([mine()?.t, mine()?.tone]).toEqual(['YOUR CARRIERS CAN STRIKE A FLEET', 1]);

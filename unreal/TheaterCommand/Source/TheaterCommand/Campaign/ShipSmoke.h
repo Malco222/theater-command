@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 #include "ShipWay.h"
 
@@ -227,6 +228,86 @@ namespace TheaterShipSmoke
 		const double Turn = Now / Life + static_cast<double>(Which) / static_cast<double>(Count < 1 ? 1 : Count) + Seed;
 		return Turn - std::floor(Turn);
 	}
+
+	// ---- (release 2, tc.Map.TrueSmoke: the plume as smoke. The soft discs above, drawn out until they meet, are one even
+	// ribbon: beside the towns' billows and on a sea with waves they look like a strip of gauze. With the painted billows on,
+	// the same plume, of the same fire, thickness, colour, reach and height, is a heap of them.)
+
+	/** Seconds a billow takes from the funnel to the plume's end: a third longer than a soft puff, or a ship lying still puffs like a kettle. */
+	inline constexpr double BillowLife = 3.2;
+	/** And how much further astern the heap trails than the soft puffs did: its tail is torn and thin where theirs was even to its end. */
+	inline constexpr double BillowTrail = 1.35;
+	/** The most billows all the fleets together may take of one frame. */
+	inline constexpr int MostBillows = 660;
+
+	/** How many billows make a plume: enough of them that neighbours lie over each other all the way. */
+	inline int Billows(int LevelOf, bool bUnderWay)
+	{
+		const int L = LevelOf < 0 ? 0 : LevelOf > 2 ? 2 : LevelOf;
+		static constexpr int Way[3] = { 18, 16, 15 }, Still[3] = { 10, 8, 0 };
+		return bUnderWay ? Way[L] : Still[L];
+	}
+
+	/** One billow of a plume: a puff, and what tells it from its neighbours. */
+	struct FBillow
+	{
+		FPuff Puff;           // where, how big (Size: half its breadth), how thick
+		FInk Ink;
+		double Aside = 0.0;   // across the eye's view, in her lengths
+		double Worn = 0.0;    // how far the wind has torn it, 0 to 1
+		std::uint32_t Own = 0; // the same for its whole life, and no two neighbours'
+	};
+
+	/** A number from 0 to 1 that belongs to a billow. */
+	inline double Throw(std::uint32_t A, std::uint32_t B)
+	{
+		std::uint32_t H = A * 2654435761u ^ (B + 0x9E3779B9u) * 2246822519u;
+		H ^= H >> 15;
+		H *= 3266489917u;
+		H ^= H >> 13;
+		return static_cast<double>(H & 0xFFFFu) / 65535.0;
+	}
+
+	/**
+	 * A whole plume at the clock's Now, its oldest smoke first, so that the new lies over the old. Lies is how her fire burns
+	 * now, which says how the plume lies; Made(seconds ago) the fire a billow of that age carries (Carries). Seed tells one
+	 * funnel from the next. Nothing is kept from frame to frame: a billow is known by its place in the clock's count.
+	 */
+	template <typename TMade, typename TEach>
+	inline void Heap(const FFire& Lies, int Count, double GirthOf, double Now, double Seed, TMade&& Made, TEach&& Each)
+	{
+		if (Count < 1 || GirthOf <= 0.0)
+		{
+			return;
+		}
+		const double Beat = (Now / BillowLife + Seed) * static_cast<double>(Count);
+		const double Newest = std::floor(Beat), On = Beat - Newest;
+		const std::uint32_t Funnel = static_cast<std::uint32_t>(static_cast<std::int64_t>(std::floor(Seed * 65536.0)) & 0x7FFFFFFF);
+		for (int K = Count - 1; K >= 0; --K)
+		{
+			const double Age = (static_cast<double>(K) + On) / static_cast<double>(Count);
+			FFire Fire = Made(Age * BillowLife);
+			Fire.Reach = BillowTrail * Lies.Reach;
+			Fire.High = Lies.High;
+			Fire.Lee = Lies.Lee;
+			Fire.End = Lies.End;
+			FBillow Out;
+			Out.Own = static_cast<std::uint32_t>(static_cast<std::int64_t>(Newest - static_cast<double>(K)) & 0x7FFFFFFF) * 977u + Funnel;
+			Out.Puff = Puff(Fire, Age, Count, GirthOf);
+			Out.Puff.Stretch = 1.0;
+			Out.Puff.Size *= 0.95 + 0.5 * Throw(Out.Own, 1u); // (its picture is ragged at the edge where a disc was soft: a little broader for the same breadth of smoke)
+			Out.Puff.Rise *= 0.86 + 0.28 * Throw(Out.Own, 2u);
+			Out.Puff.Thick = Clamp((1.25 + 1.5 * Age) * Out.Puff.Thick, 0.0, 1.0); // (and thicker along its tail: a billow is mostly gaps by then, and it should trail off, not stop)
+			Out.Aside = (2.0 * Throw(Out.Own, 3u) - 1.0) * 0.4 * Out.Puff.Size * Age;
+			Out.Worn = 0.12 + 0.88 * Age;
+			Out.Ink = Ink(Fire.Dark, Age);
+			if (Out.Puff.Thick > 0.004)
+			{
+				Each(static_cast<const FBillow&>(Out));
+			}
+		}
+	}
+	// ---- (end)
 
 	/**
 	 * How she steams on a course of her own, Clock seconds into it: her places at each tick (Each seconds apart) and

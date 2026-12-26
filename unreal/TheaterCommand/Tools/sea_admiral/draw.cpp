@@ -111,26 +111,37 @@ namespace
 		for (double T = 0.0; T < Seconds; T += 0.05) S.Frame(R, 0.05);
 	}
 
+	/** On to a time of the battle, or to its end. (Their fleet breaks off and he is asked whether to pursue: the battle holds
+	 * till he says, so the tool says it for him, or it would wait here for ever.) */
 	void Till(Scene& S, Rules& R, double BattleT)
 	{
-		while (S.T < BattleT && !S.D.Over() && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+		while (S.T < BattleT && !S.D.Over() && S.Last["over"].IsNull())
+		{
+			S.Frame(R, 0.05);
+			if (S.D.AsksChase(1.0)) S.D.Press("no");
+		}
 	}
 }
 
 int main(int N, char** V)
 {
 	if (N < 7) return 2;
-	const std::string Moment = V[3];
-	const bool bSmall = Moment.find("few") != std::string::npos;
-	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : 5, Moment == "after" ? 3 : 7, true);
+	// (a "+" at its end: with the admiral's orders, BROADSIDE and the dodge, by live.ts's stand-in for them; "*": a night action, with
+	// them too)
+	std::string Moment = V[3];
+	const bool bNight = !Moment.empty() && Moment.back() == '*', bAdmiral = bNight || (!Moment.empty() && Moment.back() == '+');
+	if (bAdmiral) Moment.pop_back();
+	// (the fleets: "-few" two small lines, "-18" eighteen pieces a side, else the largest)
+	const bool bSmall = Moment.find("few") != std::string::npos, bEighteen = Moment.find("-18") != std::string::npos;
+	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : bEighteen ? 7 : 5, Moment == "after" ? 3 : Moment.compare(0, 5, "chase") == 0 ? 1 : Moment.find("moon") != std::string::npos ? 4 : 7, true, bAdmiral, bNight);
 	Scene S;
 	S.D.SetMeasure(Letters(V[2]));
 	S.Window(std::atof(V[4]), std::atof(V[5]));
 	S.Open(R.Opened);
 	Behind(S, 2300.0, 420.0, 8.0, 0.0);
 	S.Look(0.05);
-	const bool bTips = Moment == "setup" || Moment == "first-order" || Moment == "tip";
-	if (!bTips) S.D.Knows({ "pick", "engage", "pace", "plot", "film" });
+	const bool bTips = Moment.compare(0, 5, "setup") == 0 || Moment == "first-order" || Moment.find("tip") != std::string::npos;
+	if (!bTips) S.D.Knows({ "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge", "silence", "openfire" });
 	Rest(S, R, 0.6);
 	double X = 0.0, Y = 0.0;
 
@@ -150,13 +161,45 @@ int main(int N, char** V)
 		Till(S, R, T);
 	};
 
-	if (Moment == "setup") {}
+	if (Moment.compare(0, 5, "setup") == 0) {}
 	else if (Moment == "first-order" || Moment == "first-few")
 	{
 		for (const int Id : Of(S, true, "bb")) if (S.D.InHand().empty()) S.D.Press("pick:" + std::to_string(Id));
 		PointAt(Of(S, false, "bb"));
 	}
 	else if (Moment == "tip") { S.D.Press("begin"); Rest(S, R, 2.0); }
+	else if (Moment == "closing" || Moment == "skip")
+	{
+		S.D.Press("begin");
+		Behind(S, 1500.0, 330.0, 7.0, 0.05);
+		Rest(S, R, 2.0);
+		if (Moment == "skip") { S.D.Press("nextmoment"); Rest(S, R, 0.8); }
+	}
+	else if (Moment.compare(0, 5, "range") == 0)
+	{
+		// (nearly in range: the last two minutes of the way)
+		S.D.Press("begin");
+		while (S.Last["sea"]["quiet"].Truth() && S.Last["sea"]["minutes"].Int(9) > 2) S.Frame(R, 0.05);
+		Behind(S, 1500.0, 330.0, 7.0, 0.05);
+		Rest(S, R, 1.0);
+	}
+	else if (Moment.compare(0, 5, "night") == 0)
+	{
+		// (the fleets close in the dark; "sight": the enemy just made out; "silent": guns silent till he is near; "guns": the fight)
+		S.D.Press("begin");
+		if (Moment.find("silent") != std::string::npos) S.D.Press("holdfire");
+		if (Moment.find("sight") != std::string::npos || Moment.find("silent") != std::string::npos)
+			while (!S.Last["sea"]["night"]["sighted"].Truth() && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+		if (Moment.find("silent") != std::string::npos)
+			while (S.Last["sea"]["night"]["near"].Num(9999.0) > 2400.0 && !S.Last["sea"]["night"]["met"].Truth()) S.Frame(R, 0.05);
+		if (Moment.find("guns") != std::string::npos)
+		{
+			while (!S.Last["sea"]["night"]["met"].Truth() && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+			Till(S, R, S.T + 40.0);
+		}
+		Behind(S, 1100.0, 330.0, 9.0, 0.0);
+		Rest(S, R, 1.0);
+	}
 	else if (Moment.compare(0, 6, "engage") == 0)
 	{
 		S.D.Press("begin");
@@ -187,6 +230,16 @@ int main(int N, char** V)
 		S.D.Move(X, Y);
 		Rest(S, R, 0.4);
 	}
+	else if (Moment.compare(0, 5, "group") == 0)
+	{
+		// (a large fleet's tray, the destroyers taken up)
+		Fight(390.0);
+		Behind(S, 900.0, 520.0, 13.0, 0.0, 24.0);
+		Rest(S, R, 0.6);
+		S.D.Press("group:3");
+		S.D.Leave();
+		Rest(S, R, 0.4);
+	}
 	else if (Moment == "calm")
 	{
 		Fight(300.0);
@@ -206,13 +259,14 @@ int main(int N, char** V)
 		S.D.Press("plot");
 		Rest(S, R, 0.6);
 	}
-	else if (Moment == "film" || Moment == "film-moved")
+	else if (Moment == "film" || Moment == "film-moved" || Moment == "film-foot")
 	{
 		Fight(350.0);
 		Behind(S, 600.0, 90.0, 2.0, 0.05, 30.0);
 		S.D.Press("film");
 		Rest(S, R, 4.0);
 		if (Moment == "film-moved") { S.D.Move(700.0, 500.0); Rest(S, R, 0.4); }
+		if (Moment == "film-foot") { S.D.Move(900.0, S.High() - 30.0); Rest(S, R, 0.5); }
 	}
 	else if (Moment == "ride")
 	{
@@ -228,7 +282,7 @@ int main(int N, char** V)
 		S.D.Press(Moment == "ask-staff" ? "staff" : "allbreak");
 		Rest(S, R, 0.5);
 	}
-	else if (Moment == "torpedo")
+	else if (Moment.compare(0, 7, "torpedo") == 0)
 	{
 		S.D.Press("begin");
 		const auto Coming = [&]()
@@ -238,9 +292,20 @@ int main(int N, char** V)
 				if (Z.At(I)["kind"].Str("") == "torpedo" && Z.At(I)["side"].Str("") != S.Last["me"].Str("")) return true;
 			return false;
 		};
-		while (!Coming() && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+		while (!Coming() && S.Last["over"].IsNull())
+		{
+			S.Frame(R, 0.05);
+			if (S.D.AsksChase(1.0)) S.D.Press("no");
+		}
 		Rest(S, R, 3.0);
 		Behind(S, 700.0, 330.0, 9.0, 0.0, 15.0);
+	}
+	else if (Moment.compare(0, 5, "chase") == 0)
+	{
+		S.D.Press("begin");
+		while (!S.D.AsksChase(0.5) && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+		Behind(S, 900.0, 420.0, 10.0, 0.0, 20.0);
+		Rest(S, R, 0.4);
 	}
 	else if (Moment.compare(0, 5, "after") == 0)
 	{

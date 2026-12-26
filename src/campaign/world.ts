@@ -22,7 +22,7 @@ import './far-rows'; // the far side's rows are laid over the data before anythi
 import data from '../../data/campaign/world.json';
 import { addCorps, allied, armySize, bloc, capitalDistances, computeSupply, headline, nationOf, regionOf, setWar, standsBy, theName } from './game';
 import { addFleet, chartSeas, type FleetRow } from './navy';
-import { clientMonth, farCountries, farGround, farSettle } from './far';
+import { clientMonth, clientsInto, farCountries, farGround, farSettle } from './far';
 import { keepersOf, onRun, pacificFreed, pacificRuns } from './pacific';
 import { fieldClass, seedClass, seedFields } from './air';
 import { newLab, researches } from './research';
@@ -358,6 +358,26 @@ function settleFallen(g: Game, from: number): void {
     r.ctrl = (r.overseas ? protectorOf(g, by, r) : null) ?? (g.nations[by]?.alive ? by : r.ctrl);
     r.since = g.turn;
   }
+}
+
+/**
+ * Who else is at war with `nat` by the month's end, once those in `into` are: the dominions that follow their mother
+ * country and the clients that follow their patron (worldMonth, on its own terms). Nothing is changed. (The small
+ * countries' playtest of 25 December 2026, find 8: Turkey declared war on Britain, and five dominions the question had
+ * not named came in with the month's end.)
+ */
+export function followersInto(g: Game, nat: string, into: string[]): { nat: string; of: string }[] {
+  const all = new Set(into), out: { nat: string; of: string }[] = [];
+  if (!worldOn(g) || (g.flags.dom ?? 0) > 0) return out;
+  for (let moved = true; moved;) {
+    moved = false;
+    const next = Object.entries(WORLD.follow).filter(([id, of]) => {
+      const n = g.nations[id];
+      return all.has(of) && !!n?.alive && id !== g.human && !!g.nations[of]?.alive && allied(g, id, of) && !n.atWar.includes(nat) && !allied(g, id, nat) && !truceBars(g, id, nat);
+    }).map(([id, of]) => ({ nat: id, of }));
+    for (const x of [...next, ...clientsInto(g, nat, all)]) if (!all.has(x.nat)) { all.add(x.nat); out.push(x); moved = true; }
+  }
+  return out;
 }
 
 /**

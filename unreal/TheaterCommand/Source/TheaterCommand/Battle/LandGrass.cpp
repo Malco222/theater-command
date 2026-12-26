@@ -98,6 +98,8 @@ namespace LandGrass
 		constexpr Cell ShortA{ 0, 1280, 1024, 384, 1.15 }, ShortB{ 1024, 1280, 1024, 384, 1.15 };
 		constexpr Cell SwardA{ 0, 1664, 1024, 192, 0.85 }, SwardB{ 0, 1856, 1024, 192, 0.85 };
 		constexpr Cell Flowers{ 1024, 1664, 1024, 384, 1.15 };
+		/** A hill of rice, the sheaf of blades that fans up out of one root: the middle of either tall clump. */
+		constexpr Cell HillA{ 132, 866, 252, 414, 0.42 }, HillB{ 640, 866, 252, 414, 0.42 };
 		/** The paint of a card that carries the flowers' cell, whose picture holds their colours. */
 		constexpr Paint FlowerPaint{ 186, 186, 186 };
 		/** The corn's cells are darker numbers than the rest (the ears would clip): their paint is this much the brighter. */
@@ -106,15 +108,19 @@ namespace LandGrass
 		/**
 		 * A slab of the field: a standing card with a cell's picture, its roots Sunk under the ground at (X, Y), turned
 		 * Yaw, W and H times its size, its top leaning Lean metres out of its plane (bent over in its upper half where
-		 * Bends is 2). Drawn from both sides, each side lit from the sky and a little from where it faces.
+		 * Bends is 2). Its middle stands Bow metres out of the line between its ends, so that its foot is no ruler's edge
+		 * on the ground. Drawn from both sides, each side lit from the sky and a little from where it faces.
 		 */
-		void Card(Mesh& M, const Cell& C, double X, double Y, double Yaw, double W, double H, double Lean, int Bends, const Paint& Colour, bool bFlip)
+		void Card(Mesh& M, const Cell& C, double X, double Y, double Yaw, double W, double H, double Lean, int Bends, const Paint& Colour, bool bFlip, double Bow = 0.0)
 		{
 			const Vec Along{ std::cos(Yaw), std::sin(Yaw), 0 }, Face{ -std::sin(Yaw), std::cos(Yaw), 0 };
-			const double Half = 0.5 * C.Across * W, Tall = C.Tall() * H, Sunk = 0.035;
+			// (no deeper than the first few roots: the picture's clump has a ragged lower edge, and a card sunk past it stands
+			// on the ground's own line, as straight as a ruler)
+			const double Half = 0.5 * C.Across * W, Tall = C.Tall() * H, Sunk = std::clamp(0.06 * Tall, 0.01, 0.035);
 			// (a pixel in from the cell's edges, so that no neighbour shows along a card's side)
 			const double U0 = (C.Left + 1.5) / PictureSide, U1 = (C.Left + C.Wide - 1.5) / PictureSide;
 			const double V0 = (C.Top + 1.5) / PictureSide, V1 = (C.Top + C.High - 1.5) / PictureSide;
+			const int Folds = Bow != 0.0 ? 2 : 1, Row = Folds + 1;
 			for (int Side = 0; Side < 2; ++Side)
 			{
 				const Vec Out = Side == 0 ? Face : Face * -1.0;
@@ -123,20 +129,24 @@ namespace LandGrass
 				{
 					const double T = static_cast<double>(K) / Bends;
 					const Vec Mid = Vec{ X, Y, 0 } + Face * (Lean * T * T) + Vec{ 0, 0, Tall * T - Sunk };
-					const Vec N = Way(Vec{ 0, 0, 1 } + Out * 0.45, { 0, 0, 1 });
-					for (int End = 0; End < 2; ++End)
+					for (int End = 0; End <= Folds; ++End)
 					{
-						Put(M, Mid + Along * (End == 0 ? -Half : Half), N, Colour);
-						const double U = (End == 0) != bFlip ? U0 : U1;
+						const double Way1 = 2.0 * End / Folds - 1.0, Off = Bow * (0.5 - std::abs(Way1));
+						const Vec N = Way(Vec{ 0, 0, 1 } + (Out + Along * (Way1 * (Side == 0 ? Bow : -Bow) / Half)) * 0.45, { 0, 0, 1 });
+						Put(M, Mid + Along * (Way1 * Half) + Face * Off, N, Colour);
+						const double U = 0.5 * (U0 + U1) + (bFlip ? -0.5 : 0.5) * (U1 - U0) * Way1;
 						M.Uvs.push_back(static_cast<float>(U));
 						M.Uvs.push_back(static_cast<float>(V1 + (V0 - V1) * T));
 					}
 				}
 				for (int K = 0; K < Bends; ++K)
 				{
-					const uint32_t A = First + 2 * static_cast<uint32_t>(K);
-					Facing(M, A, A + 1, A + 3, Out);
-					Facing(M, A, A + 3, A + 2, Out);
+					for (int End = 0; End < Folds; ++End)
+					{
+						const uint32_t A = First + static_cast<uint32_t>(Row * K + End), B = A + static_cast<uint32_t>(Row);
+						Facing(M, A, A + 1, B + 1, Out);
+						Facing(M, A, B + 1, B, Out);
+					}
 				}
 			}
 		}
@@ -237,6 +247,13 @@ namespace LandGrass
 			Ear(M, R, Neck, { std::cos(Turn), std::sin(Turn), 0 }, R.Range(0.075, 0.1), Bow, Times(Straw, 1.06), Spikelets);
 		}
 
+		/** How far a grass card's middle stands out of line: about Off metres, either way. */
+		double Bowed(Dice& R, double Off)
+		{
+			const double By = Off * R.Range(0.7, 1.3);
+			return R.Next() < 0.5 ? By : -By;
+		}
+
 		/** Where the cards of a clump stand: round its middle, each turned some way of its own off the round, so that from
 		 * above a clump is neither a star nor a pen. */
 		template <class Lay>
@@ -278,7 +295,7 @@ namespace LandGrass
 			const Paint Of = Here.bSteppe ? Paint{ 122, 120, 72 } : Paint{ 100, 112, 62 };
 			Arching(Out.Near, R, 4, 0.22, 0.2, 0.36, 0.005, Times(Of, 0.62), Times(Of, 1.12));
 			Round(R, 4, 0.2, [&](int K, double X, double Y, double Yaw) {
-				Card(Out.Cards, K % 2 == 0 ? ShortA : ShortB, X, Y, Yaw, R.Range(0.65, 0.95), R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
+				Card(Out.Cards, K % 2 == 0 ? ShortA : ShortB, X, Y, Yaw, R.Range(0.65, 0.95), R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5, Bowed(R, 0.13));
 			});
 		}
 
@@ -291,7 +308,7 @@ namespace LandGrass
 			Round(R, 3, 0.24, [&](int K, double X, double Y, double Yaw) {
 				const Cell& C = Here.bSteppe ? (K == 2 ? TallB : Feather) : K == 0 ? TallA : K == 1 ? TallB : Weeds;
 				const Paint Own = Here.bSteppe && K == 2 ? Blend(Buff, Green, 0.4) : Of;
-				Card(Out.Cards, C, X, Y, Yaw, R.Range(0.95, 1.15), R.Range(0.86, 1.0), R.Range(0.06, 0.2), 2, Times(Own, R.Range(0.92, 1.08)), R.Next() < 0.5);
+				Card(Out.Cards, C, X, Y, Yaw, R.Range(0.95, 1.15), R.Range(0.86, 1.0), R.Range(0.06, 0.2), 2, Times(Own, R.Range(0.92, 1.08)), R.Next() < 0.5, Bowed(R, 0.13));
 			});
 		}
 
@@ -345,8 +362,8 @@ namespace LandGrass
 			const Paint Of = Here.bSteppe ? Paint{ 122, 120, 72 } : Paint{ 100, 112, 62 };
 			Arching(Out.Near, R, 3, 0.2, 0.2, 0.34, 0.005, Times(Of, 0.62), Times(Of, 1.1));
 			Round(R, 3, 0.18, [&](int K, double X, double Y, double Yaw) {
-				if (K < 2) Card(Out.Cards, Flowers, X, Y, Yaw, R.Range(0.85, 1.0), R.Range(0.9, 1.1), R.Range(0.03, 0.1), 1, Times(FlowerPaint, R.Range(0.94, 1.05)), K == 1);
-				else Card(Out.Cards, ShortB, X, Y, Yaw, 0.95, R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), false);
+				if (K < 2) Card(Out.Cards, Flowers, X, Y, Yaw, R.Range(0.85, 1.0), R.Range(0.9, 1.1), R.Range(0.03, 0.1), 1, Times(FlowerPaint, R.Range(0.94, 1.05)), K == 1, Bowed(R, 0.13));
+				else Card(Out.Cards, ShortB, X, Y, Yaw, 0.95, R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), false, Bowed(R, 0.13));
 			});
 		}
 
@@ -357,7 +374,7 @@ namespace LandGrass
 			const Paint Of{ 90, 97, 72 };
 			Arching(Out.Near, R, 4, 0.35, 0.06, 0.13, 0.004, Times(Of, 0.75), Times(Of, 1.12), true);
 			Round(R, 5, 0.27, [&](int K, double X, double Y, double Yaw) {
-				Card(Out.Cards, K % 2 == 0 ? SwardA : SwardB, X, Y, Yaw, R.Range(0.65, 0.9), R.Range(0.75, 1.05), R.Range(0.02, 0.05), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
+				Card(Out.Cards, K % 2 == 0 ? SwardA : SwardB, X, Y, Yaw, R.Range(0.65, 0.9), R.Range(0.75, 1.05), R.Range(0.02, 0.05), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5, Bowed(R, 0.1));
 			});
 		}
 	}
@@ -365,6 +382,66 @@ namespace LandGrass
 	bool Retuft(Slab What, BaseMesh& M, uint64_t Seed, bool bSnow)
 	{
 		if (What == Slab::None || M.Near.Empty()) return false;
+		if (What == Slab::Bank)
+		{
+			// (the earth stays; the grass takes the colour of the blades that stood on it, all that lies over its crown)
+			double Half = 0.5, Top = 0.05;
+			for (size_t K = 0; K < M.Near.Points(); ++K)
+			{
+				Half = std::max(Half, std::fabs(static_cast<double>(M.Near.Positions[3 * K])));
+				Top = std::max(Top, static_cast<double>(M.Near.Positions[3 * K + 2]));
+			}
+			Paint Blade;
+			double Of = 0.0;
+			for (size_t K = 0; K < M.Near.Points(); ++K)
+			{
+				if (M.Near.Positions[3 * K + 2] < 0.72 * Top) continue;
+				const Rgb8& C = M.Near.Colours[K];
+				Blade = { Blade.R + C.R, Blade.G + C.G, Blade.B + C.B };
+				Of += 1.0;
+			}
+			if (Of < 1.0) return false;
+			Blade = Times(Blade, 1.0 / Of);
+			if (bSnow) return true;
+			// (how high the earth stands at a spot of the bank: a card is rooted in it and not under it)
+			auto Stands = [&M](double X, double Y) -> double
+			{
+				double Best = 0.0;
+				for (size_t T = 0; T + 2 < M.Near.Triangles.size(); T += 3)
+				{
+					const float* A = &M.Near.Positions[3 * static_cast<size_t>(M.Near.Triangles[T])];
+					const float* B = &M.Near.Positions[3 * static_cast<size_t>(M.Near.Triangles[T + 1])];
+					const float* C = &M.Near.Positions[3 * static_cast<size_t>(M.Near.Triangles[T + 2])];
+					const double Area = static_cast<double>(B[0] - A[0]) * (C[1] - A[1]) - static_cast<double>(C[0] - A[0]) * (B[1] - A[1]);
+					// (a blade of grass is no earth)
+					if (std::abs(Area) < 0.02) continue;
+					const double U = ((X - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Y - A[1])) / Area, V = ((B[0] - A[0]) * (Y - A[1]) - (X - A[0]) * (B[1] - A[1])) / Area;
+					if (U < 0.0 || V < 0.0 || U + V > 1.0) continue;
+					Best = std::max(Best, A[2] + U * (B[2] - A[2]) + V * (C[2] - A[2]));
+				}
+				return Best;
+			};
+			Dice R(Seed ^ 0xBA4Cull);
+			Mesh Cards;
+			// (six rows along it: two on the crown, on either side one at its shoulder and one low down, the outer the more hanging
+			// out over the water)
+			static const double Rows[6][3] = { { 0.06, 0.26, 0.02 }, { 0.16, 0.24, -0.09 }, { -0.16, 0.24, -0.09 }, { 0.27, 0.2, -0.13 }, { -0.27, 0.2, -0.13 }, { -0.06, 0.2, 0.02 } };
+			const int Many = static_cast<int>(std::lround(2.0 * Half / 0.62));
+			for (int Row = 0; Row < 6; ++Row)
+				for (int K = 0; K < Many; ++K)
+				{
+					const Cell& C = R.Next() < 0.4 ? SwardA : R.Next() < 0.4 ? SwardB : R.Next() < 0.5 ? ShortA : ShortB;
+					const double X = std::clamp(-Half + 2.0 * Half * (K + 0.5 + 0.35 * (R.Next() - 0.5) + (Row % 2 == 1 ? 0.2 : -0.1)) / Many, 0.22 - Half, Half - 0.22), Y = Rows[Row][0] + R.Range(-0.04, 0.04);
+					const double Tall = Rows[Row][1] * R.Range(0.65, 1.35);
+					const size_t First = Cards.Points();
+					Card(Cards, C, X, Y, (Row == 0 || Row == 5 ? R.Range(-1.6, 1.6) : R.Range(-0.7, 0.7)) + (Rows[Row][0] < 0.0 ? 3.14159265 : 0.0), R.Range(0.75, 1.05), Tall / C.Tall(), Rows[Row][2] * R.Range(0.6, 1.5), 1, Times(Blade, R.Range(0.84, 1.1) * (Row == 3 || Row == 4 ? 0.9 : 1.0)), R.Next() < 0.5, Bowed(R, 0.05));
+					const float Up = static_cast<float>(Stands(X, Y));
+					for (size_t P = First; P < Cards.Points(); ++P) Cards.Positions[3 * P + 2] += Up;
+				}
+			M.Cards = std::move(Cards);
+			M.bGrass = true;
+			return true;
+		}
 		// How tall the region's own stood and what colour it was, its tips the more (they are what is seen).
 		double High = 0.05, Share = 0.0;
 		for (size_t K = 0; K < M.Near.Points(); ++K) High = std::max(High, static_cast<double>(M.Near.Positions[3 * K + 2]));
@@ -384,10 +461,20 @@ namespace LandGrass
 			Round(R, Count, Off, [&](int K, double X, double Y, double Yaw) {
 				const Cell& C = Pick(K);
 				const double H = High / C.Tall(), W = std::clamp(std::sqrt(H), 0.75, 1.3);
-				Card(Out.Cards, C, X, Y, Yaw, W * R.Range(0.85, 1.1), H * R.Range(0.85, 1.05), High * Lean * R.Range(0.5, 1.5), Bends, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
+				Card(Out.Cards, C, X, Y, Yaw, W * R.Range(0.85, 1.1), H * R.Range(0.85, 1.05), High * Lean * R.Range(0.5, 1.5), Bends, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5, What == Slab::Corn ? 0.0 : Bowed(R, 0.12 * W));
 			});
 		};
 		const auto Blades = [&](int Count, double Spread) { Arching(Out.Near, R, Count, Spread, 0.55 * High, 0.95 * High, 0.004 + 0.003 * High, Times(Of, 0.66), Times(Of, 1.1), High < 0.25); };
+		// (the same at a spot of the slab: a thing with no solid blade at all is laid out by neither the game nor the painter)
+		const auto Sprig = [&](double X, double Y, int Count, double Spread) {
+			const size_t First = Out.Near.Points();
+			Blades(Count, Spread);
+			for (size_t P = First; P < Out.Near.Points(); ++P)
+			{
+				Out.Near.Positions[3 * P] += static_cast<float>(X);
+				Out.Near.Positions[3 * P + 1] += static_cast<float>(Y);
+			}
+		};
 		if (bSnow && (What == Slab::Tuft || What == Slab::Feather || What == Slab::Tall))
 		{
 			Winter(Out.Near, R, High, Of);
@@ -428,12 +515,17 @@ namespace LandGrass
 				const Cell& C = K == 0 ? SwardA : SwardB;
 				Card(Out.Cards, C, R.Range(-0.1, 0.1), K == 0 ? -0.03 : 0.03, R.Range(-0.05, 0.05), 1.45, High / C.Tall() * R.Range(0.95, 1.1), 0.0, 1, Times(Of, R.Range(0.94, 1.06)), K == 1);
 			}
+			for (int K = 0; K < 5; ++K) Sprig(-0.6 + 0.3 * K, 0.0, 1, 0.02);
 			break;
 		case Slab::Rows:
-			for (int K = 0; K < 4; ++K)
+			// (hill by hill, as hands set them out, a hand's breadth out of line at most: water shows between them until the
+			// leaves close over it)
+			for (int K = 0; K < 16; ++K)
 			{
-				const Cell& C = K % 2 == 0 ? ShortA : ShortB;
-				Card(Out.Cards, C, R.Range(-0.06, 0.06), 0.3 * (K - 1.5) + R.Range(-0.03, 0.03), R.Range(-0.12, 0.12), 1.08, High / C.Tall() * R.Range(0.9, 1.06), High * R.Range(-0.12, 0.12), 2, Times(Of, R.Range(0.93, 1.07)), R.Next() < 0.5);
+				const Cell& C = K % 2 == 0 ? HillA : HillB;
+				const double X = 0.3 * (K % 4 - 1.5) + R.Range(-0.03, 0.03), Y = 0.3 * (K / 4 - 1.5) + R.Range(-0.02, 0.02);
+				Card(Out.Cards, C, X, Y, R.Range(0.0, GrassPi), R.Range(0.66, 0.9), High / C.Tall() * R.Range(0.85, 1.06), High * R.Range(-0.1, 0.1), 1, Times(Of, R.Range(0.9, 1.08)), R.Next() < 0.5);
+				Sprig(X, Y, 2, 0.02);
 			}
 			break;
 		default: return false;
@@ -468,5 +560,34 @@ namespace LandGrass
 		// (a card of it is a few triangles, so the turf is seen a little further than its three dozen blades were)
 		if (B == Base::Sward) M.FarFrom = 30.0f;
 		return true;
+	}
+
+	void Lay(Mesh& M, const Wisp& W, int Which, bool bFlip, bool bBoth, const Rgb8& Root, const Rgb8& End)
+	{
+		// (the thick of the tall clumps: at its edges a clump is a few lone blades)
+		constexpr Cell Thick[2] = { { 116, 876, 288, 400, 0.56 }, { 624, 876, 288, 400, 0.56 } };
+		const Cell& C = Thick[Which % 2 == 0 ? 0 : 1];
+		const auto V = [](const std::array<double, 3>& P) { return Vec{ P[0], P[1], P[2] }; };
+		const Paint From{ static_cast<double>(Root.R), static_cast<double>(Root.G), static_cast<double>(Root.B) };
+		const Paint To{ static_cast<double>(End.R), static_cast<double>(End.G), static_cast<double>(End.B) };
+		for (int Side = 0; Side < (bBoth ? 2 : 1); ++Side)
+		{
+			const uint32_t First = static_cast<uint32_t>(M.Points());
+			for (size_t K = 0; K < 9; ++K)
+			{
+				const double Down = static_cast<double>(K / 3) * 0.5, Over = static_cast<double>(K % 3) * 0.5;
+				Put(M, V(W.At[K]), Way(V(W.Out[K]), { 0, 0, 1 }), Blend(From, To, Down));
+				M.Uvs.push_back(static_cast<float>((C.Left + C.Wide * (bFlip ? 1.0 - Over : Over)) / PictureSide));
+				M.Uvs.push_back(static_cast<float>((C.Top + C.High * (1.0 - Down)) / PictureSide));
+			}
+			for (uint32_t Row = 0; Row < 2; ++Row)
+				for (uint32_t Col = 0; Col < 2; ++Col)
+				{
+					const uint32_t A = First + 3 * Row + Col;
+					const Vec Out = V(W.Out[4]) * (Side == 0 ? 1.0 : -1.0);
+					Facing(M, A, A + 1, A + 4, Out);
+					Facing(M, A, A + 4, A + 3, Out);
+				}
+		}
 	}
 }

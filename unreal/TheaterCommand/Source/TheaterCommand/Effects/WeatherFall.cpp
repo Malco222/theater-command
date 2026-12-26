@@ -93,6 +93,12 @@ void FWeatherFall::SetFall(WeatherFall::Kind InKind, double InStrength)
 	{
 		Make();
 	}
+	else if (bReady && Kind != WeatherFall::Kind::None && Strength > MadeTo)
+	{
+		// (the strength has risen past the drops the meshes hold: made again, whole, so it is not made a third time)
+		bWhole = true;
+		Make();
+	}
 }
 
 void FWeatherFall::SetWind(double WorldX, double WorldY)
@@ -130,6 +136,7 @@ void FWeatherFall::Make()
 	}
 	Layers.Reset();
 	Made = WeatherFall::Kind::None;
+	MadeTo = 0.0;
 	USceneComponent* Parent = Holder.Get();
 	if (!Parent || !Parent->GetOwner())
 	{
@@ -150,10 +157,14 @@ void FWeatherFall::Make()
 	AActor* Owner = Parent->GetOwner();
 	const double U = UnitsPerMetre;
 	const double Step = Recipe.StepOf(Kind);
+	// (waste, 25 December 2026: only the drops this strength can show. A drop shows while its turn is under the strength
+	// and the turns rise through a layer's mesh, so the rest of it, more than half at a light rain's 0.45, was points for
+	// the chip to fold away every frame. The picture is the same: WeatherFall::Make, Tools/land_weather)
+	const double UpTo = bWhole ? 1.0 : Strength;
 	int32 LayerIndex = 0;
 	for (const WeatherFall::Layer& Layer : Recipe.Of(Kind))
 	{
-		const WeatherFall::Mesh Drops = WeatherFall::Make(Layer, Step, Recipe.MostDrops, Seed * 0x9E3779B97F4A7C15ull + static_cast<uint64>(LayerIndex) * 0x632BE59BD9B4E019ull + static_cast<uint64>(Kind));
+		const WeatherFall::Mesh Drops = WeatherFall::Make(Layer, Step, Recipe.MostDrops, Seed * 0x9E3779B97F4A7C15ull + static_cast<uint64>(LayerIndex) * 0x632BE59BD9B4E019ull + static_cast<uint64>(Kind), UpTo);
 		++LayerIndex;
 		const int32 Count = static_cast<int32>(Drops.Points.size() / 3);
 		if (Drops.DropCount <= 0 || Count <= 0)
@@ -206,9 +217,11 @@ void FWeatherFall::Make()
 		Shown.Layer = Layer;
 		Shown.Mesh = Mesh;
 		Shown.Ink = Ink;
-		Shown.Drops = Drops.DropCount;
+		Shown.Drops = Drops.Whole;
+		Shown.Held = Drops.DropCount;
 	}
 	Made = Layers.Num() > 0 ? Kind : WeatherFall::Kind::None;
+	MadeTo = Layers.Num() > 0 ? (UpTo < 1.0 ? UpTo : 1.0) : 0.0;
 	UE_LOG(LogTheater, Display, TEXT("Rain and snow: %s"), *Said());
 }
 
@@ -270,6 +283,7 @@ void FWeatherFall::Clear()
 	}
 	Layers.Reset();
 	Made = WeatherFall::Kind::None;
+	MadeTo = 0.0;
 }
 
 FString FWeatherFall::Said() const
@@ -280,13 +294,16 @@ FString FWeatherFall::Said() const
 	}
 	FString Out = FString::Printf(TEXT("%s at %.2f, wind %.1f, %.1f m/s, the drops wrapped round the eye on the graphics chip (M_LandFall):"),
 		ANSI_TO_TCHAR(WeatherFall::NameOf(Made)), Strength, WindX, WindY);
-	int32 All = 0;
+	int32 All = 0, Held = 0, Whole = 0;
 	for (const FShownLayer& Each : Layers)
 	{
 		const int32 Showing = FMath::RoundToInt(Each.Drops * Strength);
 		All += Showing;
+		Held += Each.Held;
+		Whole += Each.Drops;
 		Out += FString::Printf(TEXT(" %s %.0f m box, %d of %d drops;"), ANSI_TO_TCHAR(Each.Layer.Name.c_str()), Each.Layer.Box, Showing, Each.Drops);
 	}
-	Out += FString::Printf(TEXT(" %d showing in all"), All);
+	Out += FString::Printf(TEXT(" %d showing in all; the meshes hold %d of %d drops (made for a strength up to %.2f%s)"), All, Held, Whole, MadeTo,
+		bWhole ? TEXT(", whole") : TEXT(""));
 	return Out;
 }

@@ -9,7 +9,7 @@ would pass. The parameters the game never sets (SheenEdge, SheenLowSun, SheenGla
 script's own defaults, so they are checked against AirSheen's too. Also: nothing carried (U = V = 0), no chips and no
 fill is the ink exactly, and the emissive nothing.
 The block's inputs from M_MapSurface above it are stand-ins: "tinted" the paint's colour, "chipped" the worn chips'
-share, "given" the figures' own fill (nothing on an aircraft: FigureFill is 0 unless C++ sets it).
+share, "given" the figures' own fill (left out of the battles' own form, build_map_surface's field, which M_AirPaint is).
 No Unreal here: "unreal" is a stand-in that only names node kinds. Usage:
     air_metal_grid > grid.txt
     python3 -I -B Tools/air_show/air_metal_material.py Tools/build_content.py grid.txt
@@ -117,7 +117,7 @@ def build(src):
     env = dict(unreal=Unreal(), node=node, scalar=scalar, vector=vector, connect=connect, _feed=_feed, one_in=one_in,
                node_from=node_from, times=two("MaterialExpressionMultiply"), plus=two("MaterialExpressionAdd"), lerp=lerp,
                to_property=to_property, chipped=stand_in("chipped"), tinted=stand_in("tinted"), given=stand_in("given"),
-               m=None, air=True)
+               m=None, air=True, field=True)
     exec(compile(block_of(src), "build_content.py if-air block", "exec"), env)
     return out
 

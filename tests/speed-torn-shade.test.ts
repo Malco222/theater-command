@@ -25,7 +25,8 @@ describe('the tracks\' marks cast no shadow only where they lie flat', () => {
     // most 14; and where a tank turns on the spot up to 3 more, so that her prints there don't flicker)
     expect(drive).toContain('const double Own = bPrints ? 0.0012 * static_cast<double>((Serial / 32) % 12) + 0.00025 * (V % 4) : 0.001 * (V % 16);');
     const lifts = [...drive.matchAll(/([\d.]+) \+ Own/g)].map((m) => Number(m[1]));
-    expect(lifts.length).toBe(6);
+    // (one of them the yard's dirt that her tracks carry onto a city's street)
+    expect(lifts.length).toBe(7);
     expect([...drive.matchAll(/\+ Own \+ 0\.001 \* static_cast<double>\(Serial % 4\)/g)]).toHaveLength(2);
     for (const l of lifts) expect(l + 0.015 + (l === 0.008 ? 0.003 : 0)).toBeLessThanOrEqual(0.04);
     // (a piece drawn out over several steps keeps her lift, and spans a hollow of 3 cm at the most)
@@ -38,7 +39,7 @@ describe('the tracks\' marks cast no shadow only where they lie flat', () => {
     const snowy = between(drive, 'if (Snow >= 0.5 ', 'continue;');
     expect(snowy).toContain('0.05, 0.8, Rgb(');
     expect(drive.replace(snowy, '')).not.toContain('0.05, 0.8');
-    expect([...drive.replace(snowy, '').matchAll(/\+ Own, 0\.0, -1\.0,/g)]).toHaveLength(2);
+    expect([...drive.replace(snowy, '').matchAll(/\+ Own, 0\.0, -1\.0,/g)]).toHaveLength(3);
     const land = at('LandBattle.cpp');
     expect(land).toContain('bRutsShade = !bTornShade || S.Ruts.Snow >= 0.5;');
     // (read after the field has said how deep its snow lies)

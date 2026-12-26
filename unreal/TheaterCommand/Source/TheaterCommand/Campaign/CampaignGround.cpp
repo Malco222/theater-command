@@ -95,27 +95,30 @@ namespace
 	 * little bluer than it is meant to look, by these shares of red, green and blue.
 	 * ("-TheaterTone=0.6,0.64,0.7" tries others without a rebuild.)
 	 */
+	// (These numbers of the launch's words, and the kept tables of the world below them, are each a function's own static made
+	// whole in one go, 25 December 2026: the map's own sheet and the world's may be painted at once on two threads
+	// (GroundAhead.h), and the second to ask must never read a number the first is still reading. The same numbers.)
 	/** How strongly a slope is leaned for the shading of the relief. ("-TheaterRelief=0.08" tries another.) */
 	float ReliefStrength()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.22f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterRelief="), Kept);
-		}
+			float Read = 0.22f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterRelief="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
 	/** How thick the noise must be before a wood stands: lower, and there are more woods. ("-TheaterWoods=0.58" tries another.) */
 	float WoodsFrom()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.575f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterWoods="), Kept);
-		}
+			float Read = 0.575f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterWoods="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -126,24 +129,23 @@ namespace
 	 */
 	float SmallFolds()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.33f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterFolds="), Kept);
-			Kept = FMath::Clamp(Kept, 0.0f, 1.0f);
-		}
+			float Read = 0.33f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterFolds="), Read);
+			return FMath::Clamp(Read, 0.0f, 1.0f);
+		}();
 		return Kept;
 	}
 
 	float LowlandCalm()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 1.0f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterLowland="), Kept);
-		}
+			float Read = 1.0f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterLowland="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -245,25 +247,24 @@ namespace
 	};
 	const FMountainLook& MountainLook()
 	{
-		static FMountainLook Kept;
-		static bool bRead = false;
-		if (!bRead)
+		static const FMountainLook Kept = []()
 		{
-			bRead = true;
+			FMountainLook Read;
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterMountains="), Asked, false))
 			{
 				Asked.ParseIntoArray(Parts, TEXT(","));
-				Kept.bOn = !(Parts.Num() == 1 && FCString::Atof(*Parts[0]) <= 0.0f);
-				float* const Numbers[] = { &Kept.From, &Kept.Folds, &Kept.Deep, &Kept.SnowOver, &Kept.SnowBand };
+				Read.bOn = !(Parts.Num() == 1 && FCString::Atof(*Parts[0]) <= 0.0f);
+				float* const Numbers[] = { &Read.From, &Read.Folds, &Read.Deep, &Read.SnowOver, &Read.SnowBand };
 				for (int32 K = 0; K < Parts.Num() && K < 5; ++K)
 				{
 					*Numbers[K] = FCString::Atof(*Parts[K]);
 				}
-				Kept.SnowBand = FMath::Max(Kept.SnowBand, 50.0f);
+				Read.SnowBand = FMath::Max(Read.SnowBand, 50.0f);
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -319,34 +320,34 @@ namespace
 	 */
 	FVector2f ClearingFrom()
 	{
-		static FVector2f Kept(-1.0f, -1.0f);
-		if (Kept.X < 0.0f)
+		static const FVector2f Kept = []()
 		{
-			Kept = FVector2f(0.76f, 0.16f);
+			FVector2f Read(0.76f, 0.16f);
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterClearings="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 2)
 			{
-				Kept = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
+				Read = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
 	/** How thickly the lakes of the northern forest lie, and the pools of the tundra, against what the rulings give: 1 is as ruled. ("-TheaterLakes=1.2,0.8" tries others.) */
 	FVector2f LakesFrom()
 	{
-		static FVector2f Kept(-1.0f, -1.0f);
-		if (Kept.X < 0.0f)
+		static const FVector2f Kept = []()
 		{
-			Kept = FVector2f(1.0f, 1.0f);
+			FVector2f Read(1.0f, 1.0f);
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLakes="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 2)
 			{
-				Kept = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
+				Read = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -394,17 +395,17 @@ namespace
 
 	FVector3f Tone()
 	{
-		static FVector3f Kept(0.0f);
-		if (Kept.X <= 0.0f)
+		static const FVector3f Kept = []()
 		{
-			Kept = FVector3f(0.74f, 0.79f, 0.83f); // (a tenth lighter than it first was: the far view by day now sits at the brightness of the art director's target)
+			FVector3f Read(0.74f, 0.79f, 0.83f); // (a tenth lighter than it first was: the far view by day now sits at the brightness of the art director's target)
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterTone="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 3)
 			{
-				Kept = FVector3f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
+				Read = FVector3f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 }
@@ -420,6 +421,24 @@ static bool IsCoolPaint(const FColor& Colour)
 	return Hsv.R >= 195.0f && Hsv.R <= 285.0f && Hsv.G >= 0.2f;
 }
 
+/** (The film look.) Whether a blue or a violet beyond Europe is laid as a slate, and not as the bright map laid it, its wheat left in gold. */
+static bool IsSlated()
+{
+	return FilmLook::On() && FilmLook::Numbers().Beside < 0.5f;
+}
+
+/** A country's glaze where it lies: in Europe or beyond it. */
+static FSeen GlazeAt(const FColor& Colour, bool bBeyond)
+{
+	const FSeen Glaze = GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
+	if (!bBeyond || !IsSlated() || !IsCoolPaint(Colour))
+	{
+		return Glaze;
+	}
+	const FilmLook::FNumbers& Film = FilmLook::Numbers();
+	return FSeen(Glaze.R * Film.SlateRed, Glaze.G * Film.SlateGreen, Glaze.B * Film.SlateBlue);
+}
+
 float FCampaignGround::WashBoost(const FColor& NationColour)
 {
 	// A nation whose colour has little colour in it (Germany's grey, the Baltic states' stone) is washed on
@@ -429,7 +448,7 @@ float FCampaignGround::WashBoost(const FColor& NationColour)
 	return 1.0f + 0.2f * (1.0f - FMath::SmoothStep(0.2f, 0.34f, Colourful));
 }
 
-void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale)
+void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear, int32 SunMarch)
 {
 	NX = Terrain.NX;
 	NY = Terrain.NY;
@@ -737,6 +756,92 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 			}
 			return Best;
 		};
+		// (Speed, 25 December 2026: tc.Speed.RiversNear.) The same asked of the ruled stretches near the place alone.
+		// The chart is ruled in squares of 64 units, and a stretch is entered in every square that its own box,
+		// widened by 32 units each way, touches, in the order the stretches are kept. A place asks the stretches of its
+		// own square. Every stretch that runs within 32 units of the place is among them, and they come in the old
+		// order: so wherever the nearest ruled river is under 32 units off, the distance, the nearest place on it,
+		// and which of two equally near stretches is taken are what asking all of them gives; and where it is
+		// further off, the answer is 32 or more either way. Nothing asks more of either than "under 25" or "under 30".
+		// (Each asker below chooses between the two where it asks: ToRuled itself is as it was, to the letter.)
+		// (A stretch's far end is its near end plus the step, not wrapped, so the ruling is sized from RuledBox, which
+		// holds both; and a place off the ruling is not pushed into a square at its edge: it is far from every one.)
+		const bool bRuledNear = RiversNear != 0 && Ruled.Num() > 0;
+		const double NearSide = 64.0, NearWiden = 32.0;
+		const double NearMinX = RuledBox.Min.X - NearWiden, NearMinY = RuledBox.Min.Y - NearWiden;
+		int32 NearWide = 0, NearHigh = 0;
+		TArray<int32> NearStart, NearItems; // the stretches of square N are NearItems[NearStart[N]] up to, not with, NearItems[NearStart[N + 1]]
+		if (bRuledNear)
+		{
+			NearWide = FMath::FloorToInt32((RuledBox.Max.X + NearWiden - NearMinX) / NearSide) + 1;
+			NearHigh = FMath::FloorToInt32((RuledBox.Max.Y + NearWiden - NearMinY) / NearSide) + 1;
+			NearStart.Init(0, NearWide * NearHigh + 1);
+			TArray<int32> NearFilled;
+			for (int32 Round = 0; Round < 2; ++Round)
+			{
+				// (the first round counts each square's stretches, the second enters them)
+				for (int32 Which = 0; Which < Ruled.Num(); ++Which)
+				{
+					const FRuledStretch& Stretch = Ruled[Which];
+					const int32 Across0 = FMath::Clamp(FMath::FloorToInt32((FMath::Min(Stretch.A.X, Stretch.B.X) - NearWiden - NearMinX) / NearSide), 0, NearWide - 1);
+					const int32 Across1 = FMath::Clamp(FMath::FloorToInt32((FMath::Max(Stretch.A.X, Stretch.B.X) + NearWiden - NearMinX) / NearSide), 0, NearWide - 1);
+					const int32 Down0 = FMath::Clamp(FMath::FloorToInt32((FMath::Min(Stretch.A.Y, Stretch.B.Y) - NearWiden - NearMinY) / NearSide), 0, NearHigh - 1);
+					const int32 Down1 = FMath::Clamp(FMath::FloorToInt32((FMath::Max(Stretch.A.Y, Stretch.B.Y) + NearWiden - NearMinY) / NearSide), 0, NearHigh - 1);
+					for (int32 Down = Down0; Down <= Down1; ++Down)
+					{
+						for (int32 Across = Across0; Across <= Across1; ++Across)
+						{
+							if (Round == 0)
+							{
+								++NearStart[Down * NearWide + Across + 1];
+							}
+							else
+							{
+								NearItems[NearFilled[Down * NearWide + Across]++] = Which;
+							}
+						}
+					}
+				}
+				if (Round == 0)
+				{
+					for (int32 Sum = 1; Sum < NearStart.Num(); ++Sum)
+					{
+						NearStart[Sum] += NearStart[Sum - 1];
+					}
+					NearItems.Init(0, NearStart.Last());
+					NearFilled = NearStart;
+				}
+			}
+		}
+		auto ToRuledNear = [&Ruled, &NearStart, &NearItems, NearSide, NearMinX, NearMinY, NearWide, NearHigh](const FVector2D& P, FVector2D& OutNearest) -> double
+		{
+			double Best = 1.0e9;
+			const double AcrossAt = (P.X - NearMinX) / NearSide, DownAt = (P.Y - NearMinY) / NearSide;
+			if (!(AcrossAt >= 0.0 && DownAt >= 0.0 && AcrossAt < NearWide && DownAt < NearHigh))
+			{
+				return Best; // (off the ruling altogether: no ruled river runs within 32 units)
+			}
+			const int32 InSquare = FMath::FloorToInt32(DownAt) * NearWide + FMath::FloorToInt32(AcrossAt);
+			for (int32 Item = NearStart[InSquare]; Item < NearStart[InSquare + 1]; ++Item)
+			{
+				// (each weighed as ToRuled weighs it, line for line)
+				const FRuledStretch& Stretch = Ruled[NearItems[Item]];
+				const FVector2D Along = Stretch.B - Stretch.A;
+				const double T = ((P - Stretch.A) | Along) / FMath::Max(Along.SizeSquared(), 1.0e-9);
+				const FVector2D Nearest = Stretch.A + Along * FMath::Clamp(T, 0.0, 1.0);
+				double Off = FVector2D::Distance(P, Nearest);
+				if (((T < 0.0 && Stretch.bSource) || (T > 1.0 && Stretch.bMouth)) && Off > 1.2)
+				{
+					Off += 100.0;
+				}
+				if (Off < Best)
+				{
+					Best = Off;
+					OutNearest = Nearest;
+				}
+			}
+			return Best;
+		};
 		// (which turn of the world brings a course over the ruled rivers, if any does)
 		auto RuledTurn = [&](const FCampaignWorldRivers::FCourse& Of, double& OutOffset)
 		{
@@ -773,10 +878,22 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 				int32 Near = 0;
 				if (Of.Points.Num() >= 4 && RuledTurn(Of, Offset))
 				{
-					FVector2D Unused;
-					for (const FVector2f& Point : Of.Points)
+					if (bRuledNear)
 					{
-						Near += ToRuled(FVector2D(Point.X + Offset, Point.Y), Unused) < 25.0 ? 1 : 0;
+						// (tc.Speed.RiversNear: the same count, each point asked of the stretches near it)
+						FVector2D UnusedNear;
+						for (const FVector2f& Point : Of.Points)
+						{
+							Near += ToRuledNear(FVector2D(Point.X + Offset, Point.Y), UnusedNear) < 25.0 ? 1 : 0;
+						}
+					}
+					else
+					{
+						FVector2D Unused;
+						for (const FVector2f& Point : Of.Points)
+						{
+							Near += ToRuled(FVector2D(Point.X + Offset, Point.Y), Unused) < 25.0 ? 1 : 0;
+						}
 					}
 				}
 				SameRiver[Index] = Near * 2 >= Of.Points.Num() && Near > 0 ? 1 : 0;
@@ -792,6 +909,23 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 			if (Course.MaxY < BoxMinY || Course.MinY > BoxMaxY)
 			{
 				continue;
+			}
+			if (RiversNear != 0)
+			{
+				// (Speed, 25 December 2026: tc.Speed.RiversNear.) A course that no turn of the world brings onto this
+				// sheet is laid nowhere on it: the test its laying makes at the foot of this loop, asked before the
+				// work and not after it. (Whether such a course is a ruled river itself is still worked out when a
+				// tributary of it that is laid here asks: IsSameRiver keeps no more than it kept.)
+				bool bLaidSomewhere = false;
+				for (int32 Turn = -2; Turn <= 2 && !bLaidSomewhere; ++Turn)
+				{
+					const double Shift = Turn * Data.WorldWidth - Data.ShiftX;
+					bLaidSomewhere = !(Course.MaxX + Shift < BoxMinX || Course.MinX + Shift > BoxMaxX);
+				}
+				if (!bLaidSomewhere)
+				{
+					continue;
+				}
 			}
 			const int32 Last = Course.Points.Num() - 1;
 			if (Last < 1)
@@ -878,11 +1012,25 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 						// the same water all the way down, however far the heights' course and the ribbon part. What
 						// is left is its headwaters above the ribbon's source, which run into the ribbon.)
 						int32 First = INDEX_NONE;
-						for (int32 K = 0; K <= LaidTo && First == INDEX_NONE; ++K)
+						if (bRuledNear)
 						{
-							if (ToRuled(CourseLine[K] + FVector2D(Offset, 0.0), Nearest) < 25.0)
+							// (tc.Speed.RiversNear: the same search, each point asked of the stretches near it)
+							for (int32 K = 0; K <= LaidTo && First == INDEX_NONE; ++K)
 							{
-								First = K;
+								if (ToRuledNear(CourseLine[K] + FVector2D(Offset, 0.0), Nearest) < 25.0)
+								{
+									First = K;
+								}
+							}
+						}
+						else
+						{
+							for (int32 K = 0; K <= LaidTo && First == INDEX_NONE; ++K)
+							{
+								if (ToRuled(CourseLine[K] + FVector2D(Offset, 0.0), Nearest) < 25.0)
+								{
+									First = K;
+								}
 							}
 						}
 						if (First != INDEX_NONE)
@@ -896,7 +1044,7 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 							bMeetsRibbon = true;
 						}
 					}
-					else if ((IsSameRiver(Course.Joins) || Course.Joins < 0) && ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest) < 30.0)
+					else if ((IsSameRiver(Course.Joins) || Course.Joins < 0) && (bRuledNear ? ToRuledNear(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest) : ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest)) < 30.0)
 					{
 						// (a tributary of it: the painted river it joined has stood aside, so it runs on to the ribbon.
 						// Where its course crosses the ribbon on the way to where the painted river ran, it stops there.)
@@ -925,7 +1073,17 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 						}
 						if (!bCrossed)
 						{
-							ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest);
+							// (tc.Speed.RiversNear: this asks with no bound, and may: nothing was crossed, so LaidTo and its
+							// point are as they stood when the same place was found under 30 units from a ruled river
+							// just above, and the nearest place on it is found again)
+							if (bRuledNear)
+							{
+								ToRuledNear(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest);
+							}
+							else
+							{
+								ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest);
+							}
 							CourseLine[LaidTo] = Nearest - FVector2D(Offset, 0.0);
 						}
 						bMeetsRibbon = true;
@@ -1376,6 +1534,18 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 		const float Drop = ToSun.Z / Flat.Size() * Step.Size() * static_cast<float>(Terrain.Cell); // how far the light's line falls each step
 		const int32 Steps = FMath::CeilToInt32(26.0 / (Step.Size() * Terrain.Cell));
 		const bool bFineBeyond = bBeyond && Terrain.Cell <= 3.0 && Terrain.HasElevation() && Outside.Num() == Count;
+		// (tc.Speed.SunMarch: handed in by the caller, see the header. What the terrain answers from is made here, on
+		// this thread, before the rows are shared out among many.)
+		const bool bSunMarch = SunMarch != 0 && bFineBeyond;
+		if (bSunMarch)
+		{
+			Terrain.ReadyMetresAtMost();
+		}
+		// (the box a cell's nine marches stay in, from its middle: a third of a cell either way for the nine points,
+		// the first step to the last along each axis, and a little over for the sums' rounding)
+		const double MarchFirst = Terrain.Cell, MarchLast = Steps * Terrain.Cell, MarchSlack = Terrain.Cell / 3.0 + 1.0 / 64.0;
+		const FVector2D MarchLow(FMath::Min(Step.X * MarchFirst, Step.X * MarchLast) - MarchSlack, FMath::Min(Step.Y * MarchFirst, Step.Y * MarchLast) - MarchSlack);
+		const FVector2D MarchHigh(FMath::Max(Step.X * MarchFirst, Step.X * MarchLast) + MarchSlack, FMath::Max(Step.Y * MarchFirst, Step.Y * MarchLast) + MarchSlack);
 		ParallelFor(NY, [&](int32 J)
 		{
 			for (int32 I = 0; I < NX; ++I)
@@ -1389,9 +1559,56 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 					// of each cell, and the cell takes the share of them that lie in shadow: a step is a third as long.)
 					const FVector2D Middle = Terrain.PointAt(I, J);
 					int32 Dark = 0;
+					// (tc.Speed.SunMarch, see below: first one question for all nine marches of this cell. Their every
+					// step lies in the box from MarchLow to MarchHigh round its middle; the first step is the one the
+					// light's line has climbed least at, since the sun stands above the map and Drop is above nought;
+					// and a point's own height is nought or more. So where nothing in the box can stand above the line
+					// at that first step, no step of the nine darkens anything, and the cell's share is nought as ever.)
+					if (bSunMarch && !(FMath::Max(Terrain.MetresAtMostOver(Middle.X + MarchLow.X, Middle.Y + MarchLow.Y, Middle.X + MarchHigh.X, Middle.Y + MarchHigh.Y), 0.0f) * Tall - 1 * Drop > 0.15f))
+					{
+						Thrown[Idx] = Dark / 9.0f;
+						continue;
+					}
 					for (int32 Sub = 0; Sub < 9; ++Sub)
 					{
 						const FVector2D From = Middle + FVector2D((Sub % 3 - 1) / 3.0, (Sub / 3 - 1) / 3.0) * Terrain.Cell;
+						if (bSunMarch)
+						{
+							// (Speed, 25 December 2026: tc.Speed.SunMarch. The light's line climbs Drop a step, some 89 m of
+							// ground on a fine sheet, so over sea, plains and low hills nothing on the way can stand above
+							// it, and every step was still read through the sixteen heights round it. The terrain keeps a
+							// height that the ground of each small block of the world is not above (MetresAtMost). The test
+							// below never falls as the height rises, so a step that fails it with that height fails it with
+							// the true one, and is passed over unread; any other step is read and tested as it always was.
+							// The point's own height is nought or more, so it is read only once a step could darken ground
+							// that stood at the sea's level. The same shadows, to the bit.)
+							bool bMineRead = false;
+							float MineLate = 0.0f;
+							for (int32 K = 1; K <= Steps; ++K)
+							{
+								const FVector2D Over = From + FVector2D(Step.X, Step.Y) * (K * Terrain.Cell);
+								const float AtMost = FMath::Max(Terrain.MetresAtMost(Over.X, Over.Y), 0.0f) * Tall - K * Drop;
+								if (!(AtMost > 0.15f))
+								{
+									continue;
+								}
+								if (!bMineRead)
+								{
+									MineLate = FMath::Max(Terrain.MetresAt(From.X, From.Y), 0.0f) * Tall;
+									bMineRead = true;
+								}
+								if (!(AtMost > MineLate + 0.15f))
+								{
+									continue;
+								}
+								if (FMath::Max(Terrain.MetresAt(Over.X, Over.Y), 0.0f) * Tall - K * Drop > MineLate + 0.15f)
+								{
+									++Dark;
+									break;
+								}
+							}
+							continue;
+						}
 						const float Mine = FMath::Max(Terrain.MetresAt(From.X, From.Y), 0.0f) * Tall;
 						for (int32 K = 1; K <= Steps; ++K)
 						{
@@ -2301,6 +2518,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	// (Speed: a fine sheet's thread reads whose each province is here while ground may change hands: held until the
 	// two tables of it below are made, and no longer.)
 	TheaterSpeed::FHoldersRead Reading;
+	auto IsBeyond = [&Data](int32 Id) { return Data.FirstBeyond != INDEX_NONE && Id >= Data.FirstBeyond; };
 	// Each nation's colour and how much wash it needs, looked up once per region.
 	TArray<FSeen> RegionStain;
 	TArray<float> RegionBoost;
@@ -2315,12 +2533,15 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			// A member of the League: its ground is the League's teal, with a trace of the country's own colour.
 			Colour = FColor(ToByte(FMath::Lerp(Colour.R / 255.0f, 0x1F / 255.0f, 0.9f)), ToByte(FMath::Lerp(Colour.G / 255.0f, 0xA8 / 255.0f, 0.9f)), ToByte(FMath::Lerp(Colour.B / 255.0f, 0xA6 / 255.0f, 0.9f)));
 		}
-		RegionStain[Region.Id] = GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
+		RegionStain[Region.Id] = GlazeAt(Colour, IsBeyond(Region.Id));
 		RegionBoost[Region.Id] = WashBoost(Colour);
 		// (The art director's round 31, "blue beside gold".) Beyond Europe, ground held under a blue or violet paint
 		// is marked for the material by a half added to its boost (see the land's material: its ripe wheat, its trees
 		// and its palest ground take no wash). Argentina's and Uruguay's wash is 1.35 times the common one, by her ruling.
-		if (Data.FirstBeyond != INDEX_NONE && Region.Id >= Data.FirstBeyond && IsCoolPaint(Colour))
+		// (Not under the film look: its earth is brown and its glaze thin, and gold squares beside blue ones were a
+		// chessboard round Buenos Aires, and the paddocks of the wild ground a soldier's camouflage in the Chaco, on the
+		// Mac's pictures of 25 December 2026. There such a country is glazed like any other, all its ground alike.)
+		if (IsBeyond(Region.Id) && IsCoolPaint(Colour) && !IsSlated())
 		{
 			const bool bThick = Region.Owner == TEXT("ARG") || Region.Owner == TEXT("URU");
 			RegionBoost[Region.Id] = 1.0f + (bThick ? 0.35f : RegionBoost[Region.Id] - 1.0f) + 0.5f;
@@ -2334,11 +2555,10 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	}
 	// (The ownership paint.) Occupied ground: the stripe's colour, for each province whose holder is not its lawful
 	// owner. And the sieges: the besieger's stain, and how far each point of the field lies from the side it comes by.
-	auto StainOf = [&Data](const FString& Tag)
+	auto StainOf = [&Data](const FString& Tag, bool bBeyond)
 	{
 		const FCampaignNation* Nation = Data.FindNation(Tag);
-		const FColor Colour = Nation ? Nation->Color : FColor(150, 150, 150);
-		return GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
+		return GlazeAt(Nation ? Nation->Color : FColor(150, 150, 150), bBeyond);
 	};
 	TArray<FSeen> RegionStripe;
 	TArray<uint8> RegionOccupied;
@@ -2351,7 +2571,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 		{
 			continue;
 		}
-		const FSeen Owner = StainOf(Region.Lawful);
+		const FSeen Owner = StainOf(Region.Lawful, IsBeyond(Region.Id));
 		const float Snow = RegionSnow.IsValidIndex(Region.Id) ? FMath::RoundToFloat(RegionSnow[Region.Id] * 20.0f) / 20.0f : 0.0f;
 		const FString Pair = FString::Printf(TEXT("%s>%s:%d"), *Region.Owner, *Region.Lawful, FMath::RoundToInt32(Snow * 20.0f));
 		float* Known = Mixes.Find(Pair);
@@ -2394,7 +2614,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			SiegeOf[Sieges[K].Region] = K;
 		}
 		SiegeFront.Add(&FrontOf(Data, Terrain, Sieges[K].Region, Sieges[K].From, Sieges[K].bEverySide));
-		SiegeStain.Add(StainOf(Sieges[K].By));
+		SiegeStain.Add(StainOf(Sieges[K].By, IsBeyond(Sieges[K].Region)));
 	}
 	// The nation's colour is a stain over the ground, not a coat of paint: the colour a point takes under it is
 	// the nation's own, lighter on light ground and darker on dark, so the lie of the land shows through. How

@@ -91,6 +91,11 @@ export interface LeftEmpty {
   cut: boolean;
   /** With this province lost, and no other, another army of his own would have no road back where it has one today: where the most of his corps stand so, and how many (null where none). */
   strands: { region: number; corps: number } | null;
+  /**
+   * (The small countries' playtest of 25 December 2026.) Nobody stands beside it but the army under attack, and that army,
+   * beaten, can fall back onto ground beside this place, a town that counts: where, and `foes`, `from` and `weight` are its own.
+   */
+  beaten?: number[];
 }
 
 /** Everything leftEmpty found: the provinces, the worst first, and whether losing all of them together would close the road where no one of them does. */
@@ -98,6 +103,9 @@ export interface LeftEmptyAll { places: LeftEmpty[]; cutTogether: boolean }
 
 /** What corps weigh where they stand: divisions at their strength, as seat.ts weighs an open road; guns and engineers, which hold no ground alone under the guns' rule, weigh nothing. */
 const holdWeight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum + (gunsRule(g) && !fights(c) ? 0 : c.divs * c.str), 0);
+
+/** What is left to walk into an empty town of an army just beaten, as a share of what it was: a staff's rule of thumb. */
+const BEATEN_LEFT = 0.5;
 
 /** A province his army is fed from by right, as the supply rules have it: a capital, a great industrial province or a depot on its owner's own ground, held by his side. */
 const home = (g: Game, nat: string, r: Region): boolean => r.ctrl === r.owner && allied(g, nat, r.ctrl) && (r.cap || r.fac >= 3 || !!g.flags[`depot:${r.id}`]);
@@ -132,8 +140,13 @@ function roads(g: Game, nat: string, side: Uint8Array, won: number, lost: Readon
  * Empty where the attack empties nothing, where nobody he can see stands beside what it empties, and outside the
  * grand campaign, whose cards are as they were. The target itself is the attack's own business and is never counted
  * as a place the enemy stands "beside".
+ *
+ * `beaten` (the attack card asks so) names one thing more. (Yugoslavia, October 1942: the attack on Vojvodina, 68%, took
+ * both corps out of Zagreb. It won, and the two Italian corps just beaten there fell back beside Zagreb and walked into
+ * it the same month; four corps in Slovenia were cut off.) A town that counts, left with nobody and with no other enemy
+ * beside it, where the army under attack can fall back onto ground that borders it.
  */
-export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, seen: Uint8Array = sightOf(g, nat)): LeftEmptyAll {
+export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, seen: Uint8Array = sightOf(g, nat), beaten = false): LeftEmptyAll {
   const none: LeftEmptyAll = { places: [], cutTogether: false };
   if (g.flags.open !== 1 || !going.length) return none;
   const gone = new Set(followers(g, going, target));
@@ -152,25 +165,31 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
     if (siege && !atWar(g, nat, r.ctrl)) continue;
     let foes = 0, reported = 0, weight = 0, atLeast = false;
     const by = new Map<number, number>();
-    for (const j of r.nb) {
-      if (j === target.id) continue;
+    const count = (j: number): void => {
       const x = g.regions[j];
-      if (!seen[j]) { if (atWar(g, nat, fieldCtrl(g, x))) atLeast = true; continue; }
+      if (!seen[j]) { if (atWar(g, nat, fieldCtrl(g, x))) atLeast = true; return; }
       let here = 0, n = 0;
       for (const u of x.units) if (threat(u)) { n++; here += u.divs * u.str; }
       // (What his map reports there and nobody has confirmed stands on his card as on his map: a false report is not given away by being left out.)
       const ghosts = ghostAt(g, j, nat);
       const told = ghosts ? ghosts.list.filter((s) => atWar(g, s.nat, nat)) : [];
       for (const s of told) { n += s.corps; reported += s.corps; here += s.divs; }
-      if (!n) continue;
+      if (!n) return;
       foes += n; weight += here; by.set(j, here);
+    };
+    for (const j of r.nb) if (j !== target.id) count(j);
+    // (Nobody else beside it: the army under attack itself, where it can come round.)
+    let round: number[] | undefined;
+    if (beaten && !foes && !siege && !stay.length && seen[target.id] && (r.vp > 0 || r.cap || r.fac > 0)) {
+      const back = target.nb.filter((j) => r.nb.includes(j) && target.units.some((u) => threat(u) && allied(g, u.nat, fieldCtrl(g, g.regions[j]))) && !g.regions[j].units.some(ours));
+      if (back.length) { count(target.id); if (foes) { round = back; weight *= BEATEN_LEFT; atLeast = false; } }
     }
     if (!foes && (!siege || stay.length)) continue;
     // (Somebody stays: a warning only where the enemy beside them outweighs them, at the odds guardFor asks of a guard.)
     if (stay.length && holdWeight(g, stay) * YIELD_ODDS >= weight) continue;
     places.push({
       region: id, movers, stay, siege, garrison: (r.garr ?? []).some(ours), foes, reported, weight,
-      from: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || a - b), atLeast, cut: false, strands: null,
+      from: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || a - b), atLeast, cut: false, strands: null, ...(round ? { beaten: round } : {}),
     });
   }
   if (!places.length) return none;
@@ -235,8 +254,8 @@ export interface GuardPlan {
  * back: the card's own front), so the answer is asked again of the smaller attack until it settles; where it does
  * not, or nobody is left who could take the ground, `go` is empty and there is no guard to offer.
  */
-export function guardFor(g: Game, nat: string, going: Corps[], target: Region, lead: number | undefined, without: (stay: ReadonlySet<Corps>) => Corps[] = (stay) => going.filter((c) => !stay.has(c)), seen: Uint8Array = sightOf(g, nat)): GuardPlan | null {
-  const first = leftEmpty(g, nat, going, target, seen);
+export function guardFor(g: Game, nat: string, going: Corps[], target: Region, lead: number | undefined, without: (stay: ReadonlySet<Corps>) => Corps[] = (stay) => going.filter((c) => !stay.has(c)), seen: Uint8Array = sightOf(g, nat), beaten = false): GuardPlan | null {
+  const first = leftEmpty(g, nat, going, target, seen, beaten);
   if (!first.places.length) return null;
   const weigh = (cs: Corps[]): number => holdWeight(g, cs);
   const pick = (p: LeftEmpty): { stay: Corps[]; short: boolean } => {
@@ -263,7 +282,7 @@ export function guardFor(g: Game, nat: string, going: Corps[], target: Region, l
     const go = without(stay);
     if (!go.some(fights)) break;
     // (A province with no guard to be had is emptied by the smaller attack as by the whole one: it is on the card already.)
-    const again = leftEmpty(g, nat, go, target, seen).places.filter((p) => !posts.some((q) => q.region === p.region && !q.stay.length));
+    const again = leftEmpty(g, nat, go, target, seen, beaten).places.filter((p) => !posts.some((q) => q.region === p.region && !q.stay.length));
     if (!again.length) return { posts, go };
     for (const p of again) {
       const add = pick(p).stay;
@@ -338,9 +357,10 @@ function placeWorth(g: Game, nat: string, r: Region): Worth | null {
  * the landing rules' own range (navy.json landing.range, troopships cross so many seas at most), through straits that
  * let that enemy's ships pass and over seas his own side does not close (navy.ts closedTo's own measure, with only the
  * enemy ships he has found counted): an enemy harbour with troops in it, or one he cannot see into; or enemy warships.
- * A place his own troops stand next to by land is not at a landing's mercy, and is asked about the land only.
+ * A place his own troops stand next to by land is not at a landing's mercy, and is asked about the land only (`alone`:
+ * those next door are not counted, since the one who asks reckons with them himself).
  */
-function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, seen: Uint8Array, to = -1): Comer | null {
+function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, seen: Uint8Array, to = -1, alone = false): Comer | null {
   const foe = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u));
   let land: Comer | null = null;
   for (const j of r.nb) {
@@ -349,7 +369,7 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
     if (there.length && (!land || there.length > (land as { corps: number }).corps)) land = { how: 'land', nat: there[0].nat, at: j, corps: there.length };
   }
   if (land) return land;
-  if (!r.seas.length || r.nb.some((j) => g.regions[j].units.some((u) => !gone.has(u) && allied(g, u.nat, nat) && realUnit(u)))) return null;
+  if (!r.seas.length || (!alone && r.nb.some((j) => g.regions[j].units.some((u) => !gone.has(u) && allied(g, u.nat, nat) && realUnit(u))))) return null;
   // (A landing there, won or thrown back, or its shelling by an enemy fleet: the game's own marks and reports.)
   for (const n of g.nations[nat].atWar) {
     const at = g.flags[`landedAt:${r.id}:${n}`];
@@ -359,9 +379,30 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
     const b = g.shoreReports[i];
     if (b.region === r.id && atWar(g, b.nat, nat)) return { how: 'shelled', nat: b.nat, months: g.turn - b.turn };
   }
+  const { ports, ships } = seaComers(g, nat, r, seen, to);
+  let port: Extract<Comer, { how: 'port' }> | null = null;
+  for (const { nat: n, at, seas, troops: { length: corps }, dark } of ports) {
+    // (Troops he can see before a harbour he cannot see into; then the nearer; then the more of them.)
+    if (!port || Number(dark) - Number(port.dark) < 0 || (dark === port.dark && (seas < port.seas || (seas === port.seas && corps > port.corps)))) port = { how: 'port', nat: n, at, seas, corps, dark };
+  }
+  return port && !port.dark ? port : ships ?? port;
+}
+
+/** An enemy harbour from which a landing could come: the seas between, and the enemy corps he can see on it (none, and `dark`, where he cannot see it). */
+export interface SeaPort { nat: string; at: number; seas: number; troops: Corps[]; dark: boolean }
+
+/**
+ * Where a landing on this place could come from, as his side can see: every enemy harbour within the landing rules' own
+ * range with troops in it or that he cannot see into, and the nearest enemy warships he has found within that range.
+ * `to` is a shore that does not count as a harbour (the one a landing of his own goes to). `bars` false leaves the
+ * seas his side closes open: his fleet holds them today against the ships he has found, and nobody knows of the rest.
+ */
+export function seaComers(g: Game, nat: string, r: Region, seen: Uint8Array, to = -1, bars = true): { ports: SeaPort[]; ships: Extract<Comer, { how: 'ships' }> | null } {
+  const foe = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u));
   // The seas his side closes to an enemy's troopships, each asked once.
   const shut = new Map<number, boolean>();
   const closes = (z: number): boolean => {
+    if (!bars) return false;
     let v = shut.get(z);
     if (v === undefined) {
       const ours = seaSide(g, z, nat, false).total;
@@ -374,7 +415,8 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
     }
     return v;
   };
-  let port: Extract<Comer, { how: 'port' }> | null = null, ships: Extract<Comer, { how: 'ships' }> | null = null;
+  const ports: SeaPort[] = [];
+  let ships: Extract<Comer, { how: 'ships' }> | null = null;
   for (const n of g.nations[nat].atWar) {
     const N = g.nations[n];
     if (!N?.alive || N.sealift <= 0) continue; // (a country with no shipping lands nobody)
@@ -390,17 +432,15 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
       let seas = 0;
       for (const z of p.seas) if (d[z] > 0 && (!seas || d[z] < seas)) seas = d[z];
       if (!seas) continue;
-      const corps = seen[p.id] ? p.units.filter(foe).length : 0, dark = !seen[p.id];
-      if (!corps && !dark) continue;
-      // (Troops he can see before a harbour he cannot see into; then the nearer; then the more of them.)
-      if (!port || Number(dark) - Number(port.dark) < 0 || (dark === port.dark && (seas < port.seas || (seas === port.seas && corps > port.corps)))) port = { how: 'port', nat: n, at: p.id, seas, corps, dark };
+      const dark = !seen[p.id], troops = dark ? [] : p.units.filter(foe);
+      if (troops.length || dark) ports.push({ nat: n, at: p.id, seas, troops, dark });
     }
     for (const f of g.fleets) {
       if (f.nat !== n || surfaceShips(f) <= 0 || inPassage(f) || !(d[f.zone] > 0) || fleetKnown(g, f, nat) === 'none') continue;
       if (!ships || d[f.zone] < ships.seas) ships = { how: 'ships', nat: n, sea: f.zone, seas: d[f.zone] };
     }
   }
-  return port && !port.dark ? port : ships ?? port;
+  return { ports, ships };
 }
 
 /**
@@ -408,8 +448,9 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
  * side leaves (the weightiest, where they come from several), what stays there, what it is to him and who could come for
  * it. Null where a real unit stays, where none was there, where the place is nothing to him, where nobody could come, and
  * outside the grand campaign. `to` is the enemy shore a landing goes to: the troops there are the ones he goes to meet.
+ * `alone`: his troops next door are left out of the reckoning (comersFor).
  */
-export function leftBehind(g: Game, nat: string, going: Corps[], to = -1, seen?: Uint8Array): LeftBehind | null {
+export function leftBehind(g: Game, nat: string, going: Corps[], to = -1, seen?: Uint8Array, alone = false): LeftBehind | null {
   if (g.flags.open !== 1 || !going.length || !g.nations[nat]?.atWar.length) return null;
   const gone = new Set(going);
   let best: LeftBehind | null = null, eyes = seen; // (his sight is asked for only once a place is left bare: most hands leave none)
@@ -422,7 +463,7 @@ export function leftBehind(g: Game, nat: string, going: Corps[], to = -1, seen?:
     if (!movers.length || stay.some(realUnit)) continue;
     const worth = placeWorth(g, nat, r);
     if (!worth || (best && order.indexOf(best.worth.what) <= order.indexOf(worth.what))) continue;
-    const comer = comersFor(g, nat, r, gone, (eyes ??= sightOf(g, nat)), to);
+    const comer = comersFor(g, nat, r, gone, (eyes ??= sightOf(g, nat)), to, alone);
     if (comer) best = { region: id, movers, posts: stay, worth, comer };
   }
   return best;

@@ -45,6 +45,11 @@ class USceneComponent;
  * keeps, as LandBattle's FromBody does for the near meshes). Without it the pieces are drawn on the steel's own ink and a
  * far wreck shows her paint unburnt (said once in the log).
  *
+ * With the row "farworn" (25 December 2026) her pieces are drawn on her model's worn far ink (Battle/LandArmourInk,
+ * M_LandFarArmour) where she has one: the same places, points and triangles, four more pairs of numbers a point
+ * (LandArmour::PointsOf), and her number in the battle as the instance's custom number 1, by which the chip finds how
+ * she herself has been used.
+ *
  * A vehicle is drawn by her pieces only while her bodies stand within a give of where the pieces draw them (LandKit::
  * FarOff; the give 0.25 m at the hand-over, 1.8 mm a metre beyond: about two pixels of the usual lens): a tank or a
  * lorry always (0.22 m at worst over the two recorded battles), a gun while her barrel is near its rest lay and her
@@ -122,8 +127,9 @@ public:
 	 * Vehicle Vehicle (her Battle::Vehicles() number) is drawn from Model: the model's pieces made if they are not yet,
 	 * and her instances taken (a vehicle enlisted again gives back her old ones first). False: she is not drawn by
 	 * instances (TK1 off, or her model's pieces could not be made): every body of hers keeps its own far mesh.
+	 * Worn: her model's worn far ink, or none (the row "farworn"): read as her model's pieces are made.
 	 */
-	bool Enlist(int32 Vehicle, const LandKit::Model& Model);
+	bool Enlist(int32 Vehicle, const LandKit::Model& Model, UMaterialInstanceDynamic* Worn = nullptr);
 	/** Whether body Body of vehicle Vehicle (just enlisted) needs no far section of its own: it is merged into a piece
 	 * and her model does not keep its far meshes (a gun keeps hers, for when she cannot be drawn at rest). */
 	bool TakesFar(int32 Vehicle, int32 Body) const;
@@ -207,6 +213,9 @@ private:
 		TWeakObjectPtr<UMaterialInstanceDynamic> Ink;
 		float Specular = 0.35f, Roughness = 0.6f;
 		FLinearColor Tint = FLinearColor::White;
+		/** Her worn far ink, where her pieces are drawn on it (the row "farworn"; the stick keeps Ink): its Specular is the
+		 * most her paint may shine, its Roughness the least, 1 and 0 as made. */
+		TWeakObjectPtr<UMaterialInstanceDynamic> Worn;
 	};
 	/** One vehicle: her model's kind, her instance in each piece (-1: none), and what was last put there. */
 	struct FOne
@@ -236,7 +245,7 @@ private:
 		bool bSeen = true;
 	};
 
-	int32 KindFor(const LandKit::Model& Model);
+	int32 KindFor(const LandKit::Model& Model, UMaterialInstanceDynamic* Worn);
 	/** Piece Piece of a model's split: the hull's, the turret's, or the lid-up copy (never the stick, which is no
 	 * piece of the split). */
 	static const LandKit::FarPiece& SplitPiece(const LandKit::FarSplit& Split, int32 Piece)
@@ -258,6 +267,8 @@ private:
 	 * place a frame before Before, BeforeQ, BeforeS (the same: no move). */
 	void Put(int32 Vehicle, FOne& One, int32 Piece, const FVector& At, const FQuat& Q, const FVector& S, const FVector& Before, const FQuat& BeforeQ,
 		const FVector& BeforeS);
+	/** Instance Slot of piece Piece of Kind told whose it is: her soot, and on the worn far ink her number. */
+	static void TellInstance(const FKind& Kind, UInstancedStaticMeshComponent* Copies, int32 Piece, int32 Slot, int32 Vehicle, float Soot);
 	/** Her instance in piece Piece given back: the piece's last vehicle moved into it (Draw removes the tail). */
 	void Drop(FOne& One, int32 Piece);
 	void Release(FOne& One);

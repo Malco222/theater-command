@@ -119,6 +119,11 @@ namespace LandSteppe
 	/** A plain stand-in for a kit model whose file is not given (the cloud test without the kit, a build without it):
 	 * a white box under a straw roof, a post, a hurdle, a stack. Plain on purpose: the kit is what is meant to be seen. */
 	void PlainKit(LandField::Base B, LandField::BaseMesh& Out);
+	/** The village's garden fence on trial "wallwork": hazel rods woven in and out of stakes, a panel as long as the kit's
+	 * (4.11 m, eight stakes), its foot under the ground so that it follows a slope. The kit's near one was seven bars
+	 * with the field between them, its far one, from 60 m, a solid brown board. Here both are close weaves: rod by rod
+	 * to 45 m, then a thin wall with a ragged top that carries the weave drawn (LandField's OfWattle). */
+	void Wattle(LandField::BaseMesh& Out);
 	/** The burnt-out cottage without the flat ground its model brings (the all but black oval and the floor of ash): on
 	 * trial "ruinash" that ground is laid on the field for each (LandField's LayAshes). */
 	void LiftAsh(LandField::Mesh& M);

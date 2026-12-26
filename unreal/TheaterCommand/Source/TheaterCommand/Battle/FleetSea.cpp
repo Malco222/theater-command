@@ -1,5 +1,7 @@
 #include "Battle/FleetSea.h"
 
+#include "Battle/SeaOil.h"
+
 #include "Async/ParallelFor.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/SceneComponent.h"
@@ -162,6 +164,8 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	Told.Wind = FMath::Clamp(Room.Wind, 0.5, 24.0);
 	Told.Toward = Room.Toward;
 	Told.Seed = Room.Seed;
+	Told.Swell = Room.LeastSwell;
+	Told.SwellLong = Room.SwellLong;
 	Swell.Begin(Told);
 	const double Waves = FPlatformTime::Seconds();
 
@@ -642,6 +646,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	Wins[0] = Fine.Shown;
 	Wins[1] = Broad.Shown;
 	FleetSea::NumbersNow(Swell, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
+	FleetSea::NumbersLain(EyeX - Room.Middle.X, EyeY - Room.Middle.Y, SeaOil::Goes * Room.Wind * BattleT, Nums);
 	LayFires(EyeX, EyeY);
 	// (each one that is not what the material was last told, whichever they are)
 	for (int32 K = 0; K < FleetSea::NumberCount; ++K)
@@ -677,6 +682,20 @@ double FFleetSeaSheet::HeightAt(double X, double Y, double Least) const
 		Up += Fine.Hands[Fine.Showing]->Drawn.UpAt(X, Y);
 	}
 	return Up;
+}
+
+double FFleetSeaSheet::WavesAt(double X, double Y, double Least) const
+{
+	if (!bOn || Bands[0].Now == INDEX_NONE)
+	{
+		return 0.0;
+	}
+	const FleetSwell::Sheet* Frames[FleetSwell::Bands];
+	for (int32 B = 0; B < FleetSwell::Bands; ++B)
+	{
+		Frames[B] = Bands[B].Now != INDEX_NONE ? &Bands[B].Moments[Bands[B].Now]->Of : nullptr;
+	}
+	return Swell.HeightAt(Frames, X, Y, Least, 2);
 }
 
 void FFleetSeaSheet::SayTimes()

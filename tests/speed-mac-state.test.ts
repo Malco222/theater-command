@@ -42,11 +42,18 @@ describe('the Mac\'s own state round a speed flight', () => {
     expect(from).toBeGreaterThan(0);
     expect(fly).toBe(from + 4);
     expect(lines[from + 1].startsWith('state() {')).toBe(true);
-    const body = lines.slice(fly, fly + 4).join('\n');
+    const end = lines.findIndex((l: string, k: number) => k > fly && l.endsWith('state "$n" "$s0"; return $c; }'));
+    expect(end - fly).toBeLessThanOrEqual(7);
+    const body = lines.slice(fly, end + 1).join('\n');
     // (the swap is read before the launch's words are run, the state said after them, and the launch's code is kept)
     expect(body.indexOf('s0=$(swapped)')).toBeGreaterThan(0);
     expect(body.indexOf('s0=$(swapped)')).toBeLessThan(body.indexOf('"${w[@]}"; c=$?'));
     expect(body.indexOf('"${w[@]}"; c=$?')).toBeLessThan(body.indexOf('state "$n" "$s0"; return $c; }'));
+    // (since 25 December a flight can have the memory watcher beside it: begun before the launch's words, stopped by its own number straight after them)
+    expect(body.indexOf('& wp=$!; fi')).toBeGreaterThan(body.indexOf('s0=$(swapped)'));
+    expect(body.indexOf('& wp=$!; fi')).toBeLessThan(body.indexOf('"${w[@]}"; c=$?'));
+    expect(body.indexOf('kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null')).toBeGreaterThan(body.indexOf('"${w[@]}"; c=$?'));
+    expect(body.indexOf('kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null')).toBeLessThan(body.indexOf('state "$n" "$s0"; return $c; }'));
     // (no piece launches the game past "fly": each launch of timed.sh or run.sh stands behind it)
     const past = lines.filter((l: string) => /"\$D\/tool\/(timed|run)\.sh"/.test(l) && !/\bfly "\$D\/tool\/(timed|run)\.sh"/.test(l));
     expect(past).toEqual([]);

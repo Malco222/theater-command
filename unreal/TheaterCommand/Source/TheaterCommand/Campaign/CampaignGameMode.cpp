@@ -305,6 +305,7 @@ void ACampaignGameMode::LayOutWar()
 	{
 		return;
 	}
+	Table->ReadPieces(Session->GetView()); // (tc.Speed.PiecesTogether: the pieces' model files, read on other threads while the land and the towns are laid)
 	// (Release 2, tc.Speed.WarSpread: in map run 8 the war's first laying took 1.2 to 1.4 s of one frame.) The laying in
 	// its steps, in the order it was always laid. Each reads the session's picture as the step is taken: nothing changes
 	// it between them, for the opening's plate stands over the map and no order is taken until the war is entered.
@@ -697,6 +698,10 @@ void ACampaignGameMode::WaitForSave()
 void ACampaignGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	WaitForSave();
+	if (Orchestra.IsValid())
+	{
+		LayeredScoreGone(0.0f);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -1170,6 +1175,16 @@ float ACampaignGameMode::NowVolume() const
 
 void ACampaignGameMode::SetMusicMood(const FString& InMood)
 {
+	// (the layered music of a battle holds the moods until its closing piece has been heard out: BeginLayeredScore)
+	if (Orchestra.IsValid())
+	{
+		Orchestra->Tick();
+		if (!Orchestra->IsOver())
+		{
+			return;
+		}
+		LayeredScoreGone(1.0f);
+	}
 	// (a battle scene's score holds the music while it runs: BeginBattleScore. Its pieces take their turns here, the
 	// controller asking every frame.)
 	if (bBattleScore)
@@ -1252,6 +1267,10 @@ void ACampaignGameMode::SetMusicMood(const FString& InMood)
 void ACampaignGameMode::BeginBattleScore()
 {
 	bBattleSceneUp = true;
+	if (Orchestra.IsValid())
+	{
+		LayeredScoreGone(0.8f); // (the last battle's closing piece)
+	}
 	// (a battle begun while the last one's stinger still plays takes over from it: the stinger fades below)
 	if (bBattleScore && !bBattleEnding)
 	{
@@ -1409,6 +1428,14 @@ void ACampaignGameMode::StopBattleScore()
 	// (the scene has closed: the theme, if it is what plays, comes back up to the opening screen's level)
 	const bool bWasUp = bBattleSceneUp;
 	bBattleSceneUp = false;
+	if (Orchestra.IsValid())
+	{
+		if (!Orchestra->HasEnded())
+		{
+			LayeredScoreGone(2.0f);
+		}
+		return;
+	}
 	if (bWasUp && !bBattleScore && Music && bMusicOn)
 	{
 		Music->AdjustVolume(FadeLeft(1.5f), NowVolume());
@@ -1424,6 +1451,69 @@ void ACampaignGameMode::StopBattleScore()
 		Music->FadeOut(2.0f, 0.0f);
 	}
 	MusicMood.Reset(); // (the mood asked for next begins its piece)
+}
+
+bool ACampaignGameMode::BeginLayeredScore(BattleAtmosphere::Scene Where)
+{
+	if (!FBattleOrchestra::IsReady(Where))
+	{
+		return false;
+	}
+	if (Orchestra.IsValid())
+	{
+		LayeredScoreGone(0.8f); // (the last battle's closing piece)
+	}
+	if (Music && bMusicOn)
+	{
+		Music->FadeOut(2.0f, 0.0f);
+	}
+	// (whatever an older battle's music was at is over)
+	bBattleSceneUp = true;
+	bBattleScore = bBattleContact = bBattleEnding = bStingerUp = bHomePlaying = false;
+	BattleScoreDb = 0.0f;
+	MusicMood = TEXT("battle");
+	LayeredDipDb = 0.0;
+	Orchestra = MakeShared<FBattleOrchestra>();
+	Orchestra->Begin(this, Where);
+	SetLayeredLevel(0.05f);
+	return true;
+}
+
+void ACampaignGameMode::TellLayeredScore(const BattleScore::Fortunes& Fortunes, double DipDb)
+{
+	if (!Orchestra.IsValid())
+	{
+		return;
+	}
+	if (DipDb != LayeredDipDb)
+	{
+		LayeredDipDb = DipDb;
+		SetLayeredLevel(0.05f);
+	}
+	Orchestra->Tell(Fortunes);
+}
+
+double ACampaignGameMode::LayeredScoreBackDb() const
+{
+	return Orchestra.IsValid() && bMusicOn ? Orchestra->BackDb() : 0.0;
+}
+
+void ACampaignGameMode::SetLayeredLevel(float FadeSeconds)
+{
+	if (Orchestra.IsValid())
+	{
+		static const bool bQuiet = FParse::Param(FCommandLine::Get(), TEXT("TheaterQuiet"));
+		const float Dip = static_cast<float>(FMath::Pow(10.0, LayeredDipDb / 20.0));
+		Orchestra->SetLevel(MusicLevel, bMusicOn ? Dip * (bMusicDucked ? 0.3f : 1.0f) * (bQuiet ? 0.003f : 1.0f) : 0.0f, FadeSeconds);
+	}
+}
+
+void ACampaignGameMode::LayeredScoreGone(float FadeSeconds)
+{
+	Orchestra->Stop(FadeSeconds);
+	Orchestra.Reset();
+	Music = nullptr;   // (what played before the battle has long faded)
+	MusicMood.Reset(); // (so the mood asked for next begins its piece)
 }
 
 void ACampaignGameMode::PlayHomecoming()
@@ -1453,6 +1543,11 @@ void ACampaignGameMode::DuckMusic(bool bDown)
 		return;
 	}
 	bMusicDucked = bDown;
+	if (Orchestra.IsValid())
+	{
+		SetLayeredLevel(0.8f);
+		return;
+	}
 	if (Music && bMusicOn)
 	{
 		Music->AdjustVolume(FadeLeft(0.8f), NowVolume());
@@ -1466,6 +1561,10 @@ void ACampaignGameMode::DuckForScene(bool bDown)
 		return;
 	}
 	bSceneDucked = bDown;
+	if (Orchestra.IsValid())
+	{
+		return; // (the layered music is the battle's own, and at its own level under it)
+	}
 	if (Music && bMusicOn)
 	{
 		Music->AdjustVolume(FadeLeft(0.8f), NowVolume());
@@ -1477,6 +1576,11 @@ void ACampaignGameMode::SetMusicLevel(int32 Level)
 	MusicLevel = FMath::Clamp(Level, 0, 2);
 	const float Loud[] = { 0.08f, 0.15f, 0.3f }; // (quiet, as ruled, loud: they stood at 0.26, 0.55 and 0.9 before the real sounds)
 	MusicVolume = FParse::Param(FCommandLine::Get(), TEXT("TheaterQuiet")) ? 0.0005f : Loud[MusicLevel];
+	if (Orchestra.IsValid())
+	{
+		SetLayeredLevel(0.4f);
+		return;
+	}
 	if (Music && bMusicOn)
 	{
 		Music->AdjustVolume(FadeLeft(0.4f), NowVolume());
@@ -1485,6 +1589,12 @@ void ACampaignGameMode::SetMusicLevel(int32 Level)
 
 bool ACampaignGameMode::ToggleMusic()
 {
+	if (Orchestra.IsValid())
+	{
+		bMusicOn = !bMusicOn;
+		SetLayeredLevel(1.0f);
+		return bMusicOn;
+	}
 	if (!Music)
 	{
 		return false;

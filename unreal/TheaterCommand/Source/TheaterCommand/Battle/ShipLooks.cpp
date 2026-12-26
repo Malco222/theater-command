@@ -2,6 +2,7 @@
 
 #include "Battle/ConvoyLooksCore.h"
 #include "Battle/ShipDecks.h"
+#include "Battle/ShipOpenings.h"
 #include "Battle/ShipScarCore.h"
 #include "Battle/ShipTrueSide.h"
 #include "Effects/BattleEffects.h"
@@ -34,11 +35,20 @@ namespace ShipLookParts
 	template <typename TKit>
 	constexpr bool HasCookOffMove = requires(TKit* K, const FVector& A, const FVector& U, float C, int32 P, float O, float J, float F, int32 I) { K->CookOff(A, U, C, P, O, J, F, I); K->CookOffMove(I, A, U, A); };
 
-	/** Whether the kit can move what a look lit (0 a fire, 1 a leak, 2 a cook-off) with her as she goes. */
+	// (25 December 2026: the hole a hit leaves smokes on)
+	template <typename TKit>
+	constexpr bool HasWound = requires(TKit* K, int32 I, const FVector& A, const FVector& V, const FString& Kind) { K->Wound(I, A, Kind); K->WoundMove(I, A, V); K->WoundOut(I); K->WoundFor(Kind); };
+
+	// (and so do the openings about it, Battle/ShipOpenings: rows of their own, "hull_smoke")
+	template <typename TKit>
+	constexpr bool HasMouth = requires(TKit* K, int32 I, const FVector& A, const typename TKit::FHullMouth& M) { K->HasHullSmoke(); K->HullSmoke(I, M); K->HullSmokeMove(I, A, A, A); K->HullSmokeOut(I); };
+
+	/** Whether the kit can move what a look lit (0 a fire, 1 a leak, 2 a cook-off, 3 a hole that smokes, 4 an opening that does)
+	 * with her as she goes. */
 	template <typename TKit>
 	constexpr bool Rides(uint8 What)
 	{
-		return What == 0 ? HasBurnMove<TKit> : What == 1 ? HasSteamMove<TKit> : HasCookOffMove<TKit>;
+		return What == 0 ? HasBurnMove<TKit> : What == 1 ? HasSteamMove<TKit> : What == 2 ? HasCookOffMove<TKit> : What == 3 ? HasWound<TKit> : HasMouth<TKit>;
 	}
 
 	template <typename TKit>
@@ -60,6 +70,20 @@ namespace ShipLookParts
 			if constexpr (HasSteamMove<TKit>)
 			{
 				Kit->SteamMove(Id, At, Way, Velocity);
+			}
+		}
+		else if (What == 3)
+		{
+			if constexpr (HasWound<TKit>)
+			{
+				Kit->WoundMove(Id, At, Velocity);
+			}
+		}
+		else if (What == 4)
+		{
+			if constexpr (HasMouth<TKit>)
+			{
+				Kit->HullSmokeMove(Id, At, Way, Velocity);
 			}
 		}
 		else
@@ -94,6 +118,83 @@ namespace ShipLookParts
 			if (Kit)
 			{
 				Kit->SteamStop(Id);
+			}
+		}
+	}
+
+	/** How long the hole a hit of Size left smokes at most, seconds (0: not in this kit's recipe). */
+	template <typename TKit>
+	static double WoundFor(TKit* Kit, const FString& Size)
+	{
+		if constexpr (HasWound<TKit>)
+		{
+			return Kit ? Kit->WoundFor(Size) : 0.0;
+		}
+		return 0.0;
+	}
+
+	/** It begins to, and goes on as long as she carries it. */
+	template <typename TKit>
+	static void Wound(TKit* Kit, int32 Id, const FVector& At, const FString& Size)
+	{
+		if constexpr (HasWound<TKit>)
+		{
+			Kit->Wound(Id, At, Size);
+		}
+	}
+
+	template <typename TKit>
+	static void WoundOut(TKit* Kit, int32 Id)
+	{
+		if constexpr (HasWound<TKit>)
+		{
+			if (Kit)
+			{
+				Kit->WoundOut(Id);
+			}
+		}
+	}
+
+	/** Whether the kit draws smoke out of a ship's openings (its recipe may leave it out). */
+	template <typename TKit>
+	static bool Mouths(TKit* Kit)
+	{
+		if constexpr (HasMouth<TKit>)
+		{
+			return Kit && Kit->HasHullSmoke();
+		}
+		return false;
+	}
+
+	/** One of them begins to: At and Way in the world, One's sizes in metres. bFire: near enough to the burst to burn. */
+	template <typename TKit>
+	static void Mouth(TKit* Kit, int32 Id, const FVector& At, const FVector& Way, const ShipOpenings::Opening& One, double Seconds, bool bFire)
+	{
+		if constexpr (HasMouth<TKit>)
+		{
+			typename TKit::FHullMouth Is;
+			Is.At = At;
+			Is.Way = Way;
+			Is.Wide = static_cast<float>(One.Wide);
+			Is.High = static_cast<float>(One.High);
+			Is.Share = static_cast<float>(One.Share);
+			Is.After = static_cast<float>(One.After);
+			Is.Seconds = static_cast<float>(Seconds);
+			Is.Over = static_cast<float>(One.Over);
+			Is.Out = static_cast<float>(One.Out);
+			Is.bFire = bFire;
+			Kit->HullSmoke(Id, Is);
+		}
+	}
+
+	template <typename TKit>
+	static void MouthOut(TKit* Kit, int32 Id)
+	{
+		if constexpr (HasMouth<TKit>)
+		{
+			if (Kit)
+			{
+				Kit->HullSmokeOut(Id);
 			}
 		}
 	}
@@ -236,7 +337,14 @@ namespace ShipLookParts
 	/** Her hull's turn as she is drawn, for a place X metres along her: a ship broken in two has two. */
 	static FQuat TurnOf(const FShipLie& Lie, double X)
 	{
-		return FRotator(Lie.bBroken && X < Lie.CutAt ? Lie.ForePitch : Lie.Pitch, Lie.Yaw, Lie.Roll).Quaternion();
+		const bool bFore = Lie.bBroken && X < Lie.CutAt;
+		return FRotator(bFore ? Lie.ForePitch : Lie.Pitch, Lie.Yaw, bFore ? Lie.ForeRoll : Lie.Roll).Quaternion();
+	}
+
+	/** And how far that part of her has moved from where the whole ship lies, scene units (none but where a magazine tore her). */
+	static FVector OffOf(const FShipLie& Lie, double X)
+	{
+		return !Lie.bBroken ? FVector::ZeroVector : X < Lie.CutAt ? Lie.ForeOff : Lie.RestOff;
 	}
 }
 
@@ -290,6 +398,7 @@ void FShipLooks::End()
 	Kit = nullptr;
 	NextBurn = 0;
 	NextCook = 0;
+	NextHole = 0;
 }
 
 void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow, double Side)
@@ -521,6 +630,27 @@ void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurs
 	}
 }
 
+FShipLooks::FTorn FShipLooks::TornOf(const FDue& Item, const FShipLie& Lie, const FVector& Mine, double Side)
+{
+	FTorn Torn;
+	Torn.Hand = Side > 0.0 ? 1.0 : -1.0;
+	Torn.bTorpedo = Item.bTorpedo;
+	if (!Lie.Decks || Item.bHolds || !(Item.bShell || Item.bTorpedo))
+	{
+		return Torn;
+	}
+	// A shell came in over the water: through her side somewhere under where it burst. (a torpedo struck under the sea)
+	const double Share = static_cast<double>((Item.Mix >> 5) % 1000u) / 999.0;
+	const double X = Item.bTorpedo ? Mine.X : Mine.X + (static_cast<double>((Item.Mix >> 7) % 1000u) / 999.0 - 0.5) * 0.12 * Lie.Long;
+	ShipDecks::Place Found;
+	if (ShipDecks::Plating(*Lie.Decks, X, Item.bTorpedo ? 0.5 : ShipScarCore::EntryHigh(FMath::Min(Mine.Z, 0.12 * Lie.Long), Share), Side, Found))
+	{
+		Torn.bHas = true;
+		Torn.Mine = FVector(Found.X, Found.Y - ShipScarCore::SideIn * Torn.Hand, Item.bTorpedo ? -ShipScarCore::TorpedoDeep : Found.Z);
+	}
+	return Torn;
+}
+
 void FShipLooks::Mark(const FDue& Item, const FShipLie& Lie, const FVector& Mine, const FVector& Before, double Side)
 {
 	// (her real decks and sides alone: without them there is no plating to put a hole in)
@@ -535,18 +665,15 @@ void FShipLooks::Mark(const FDue& Item, const FShipLie& Lie, const FVector& Mine
 	Left.bHolds = Item.bHolds;
 	Left.Chance = static_cast<double>((Item.Mix >> 3) % 1000u) / 999.0;
 	Left.Mine = Mine;
-	ShipDecks::Place Found;
 	if (Do == TEXT("blast") || Do == TEXT("spark"))
 	{
 		Left.Row = Do == TEXT("spark") ? FString(TEXT("light")) : Left.Row;
 		Marks.Add(Left);
-		// A shell came in over the water: through her side somewhere under where it burst.
-		const double Share = static_cast<double>((Item.Mix >> 5) % 1000u) / 999.0;
-		const double X = Mine.X + (static_cast<double>((Item.Mix >> 7) % 1000u) / 999.0 - 0.5) * 0.12 * Lie.Long;
-		if (Do == TEXT("blast") && Item.bShell && !Item.bHolds && ShipDecks::Plating(*Lie.Decks, X, ShipScarCore::EntryHigh(FMath::Min(Mine.Z, 0.12 * Lie.Long), Share), Side, Found))
+		const FTorn Torn = TornOf(Item, Lie, Mine, Side);
+		if (Do == TEXT("blast") && Torn.bHas)
 		{
-			Left.What = FMark::EWhat::Side;
-			Left.Mine = FVector(Found.X, Found.Y - ShipScarCore::SideIn * (Side > 0.0 ? 1.0 : -1.0), Found.Z);
+			Left.What = Torn.bTorpedo ? FMark::EWhat::Torpedo : FMark::EWhat::Side;
+			Left.Mine = Torn.Mine;
 			Marks.Add(Left);
 		}
 	}
@@ -556,17 +683,24 @@ void FShipLooks::Mark(const FDue& Item, const FShipLie& Lie, const FVector& Mine
 		Left.Across = FMath::Clamp(Item.Step.A, 0.05, 0.6) * Lie.Beam;
 		Marks.Add(Left);
 	}
-	else if (Do == TEXT("column") && Item.bTorpedo && ShipDecks::Plating(*Lie.Decks, Before.X, 0.5, Side, Found))
+	else if (Do == TEXT("column") && Item.bTorpedo)
 	{
-		Left.What = FMark::EWhat::Torpedo;
-		Left.Mine = FVector(Found.X, Found.Y - ShipScarCore::SideIn * (Side > 0.0 ? 1.0 : -1.0), -ShipScarCore::TorpedoDeep);
-		Marks.Add(Left);
+		if (const FTorn Torn = TornOf(Item, Lie, Before, Side); Torn.bHas)
+		{
+			Left.What = FMark::EWhat::Torpedo;
+			Left.Mine = Torn.Mine;
+			Marks.Add(Left);
+		}
 	}
 }
 
 void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(int32, FShipLie&)> LieOf)
 {
 	Kit = Effects;
+	if (ShipLookParts::Mouths(Effects))
+	{
+		Openings();
+	}
 	int32 Glances = 0; // (a salvo's glances are spread over frames: each is a burst of work for the kit)
 	for (int32 K = 0; K < Due.Num();)
 	{
@@ -623,7 +757,7 @@ void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(
 		}
 		const FVector Velocity = (At - Rider.Last) / Since;
 		const bool bMoves = Velocity.SizeSquared() > FMath::Square(0.05 * Lie.UnitsPerMetre);
-		if (bMoves || Rider.bMoving)
+		if (bMoves || Rider.bMoving || Rider.What >= 3) // (a hole smokes only while the kit is told where it is, on a ship lying still too)
 		{
 			ShipLookParts::Move(Effects, Rider.What, Rider.Id, At, Way, bMoves ? Velocity : FVector::ZeroVector);
 		}
@@ -636,12 +770,12 @@ void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(
 
 FVector FShipLooks::InWorld(const FShipLie& Lie, const FVector& Mine)
 {
-	return Lie.World.TransformPosition(Lie.Base + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine) * Lie.UnitsPerMetre);
+	return Lie.World.TransformPosition(Lie.Base + ShipLookParts::OffOf(Lie, Mine.X) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine) * Lie.UnitsPerMetre);
 }
 
 double FShipLooks::OverSea(const FShipLie& Lie, const FVector& Mine)
 {
-	return (Lie.Base.Z - Lie.SeaZ) / FMath::Max(Lie.UnitsPerMetre, 0.001) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine).Z;
+	return (Lie.Base.Z + ShipLookParts::OffOf(Lie, Mine.X).Z - Lie.SeaZ) / FMath::Max(Lie.UnitsPerMetre, 0.001) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine).Z;
 }
 
 FVector FShipLooks::WayInWorld(const FShipLie& Lie, const FVector& Mine)
@@ -701,6 +835,116 @@ void FShipLooks::Drown(const FRider& Rider, FBattleEffects* Effects)
 	{
 		ShipLookParts::SteamStop(Effects, Rider.Id);
 	}
+	else if (Rider.What == 3)
+	{
+		ShipLookParts::WoundOut(Effects, Rider.Id);
+	}
+	else if (Rider.What == 4)
+	{
+		ShipLookParts::MouthOut(Effects, Rider.Id);
+	}
+}
+
+const ShipOpenings::Table& FShipLooks::Openings()
+{
+	static const ShipOpenings::Table All = []
+	{
+		ShipOpenings::Table Read;
+		FString Text;
+		std::string Error = "no such file";
+		if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data/Battle/ship-openings.json"))) && Read.Read(std::string(TCHAR_TO_UTF8(*Text)), Error))
+		{
+			UE_LOG(LogTheater, Log, TEXT("Ship looks: smoke comes out of ships' openings."));
+		}
+		else
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Ship looks: Content/Data/Battle/ship-openings.json not read (%s): only the holes smoke."), UTF8_TO_TCHAR(Error.c_str()));
+		}
+		return Read;
+	}();
+	return All;
+}
+
+void FShipLooks::Room(uint8 What, int32 Id, int32 Most, FBattleEffects* Effects)
+{
+	int32 Oldest = INDEX_NONE, Smoking = 0;
+	for (int32 K = 0; K < Riders.Num(); ++K)
+	{
+		if (Riders[K].What == What && (Id == INDEX_NONE || Riders[K].Ship == Id))
+		{
+			++Smoking;
+			Oldest = Oldest == INDEX_NONE || Riders[K].Until < Riders[Oldest].Until ? K : Oldest;
+		}
+	}
+	if (Smoking >= Most)
+	{
+		Drown(Riders[Oldest], Effects);
+		Riders.RemoveAt(Oldest, 1, EAllowShrinking::No);
+	}
+}
+
+void FShipLooks::Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const FString& Size, uint32 Mix, const FTorn& Torn, double Now, FBattleEffects* Effects)
+{
+	const double For = ShipLookParts::WoundFor(Effects, Size);
+	if (!(For > 0.0))
+	{
+		return;
+	}
+	const bool bColumn = Size == TEXT("torpedo"), bMouths = Lie.Model && ShipLookParts::Mouths(Effects) && !Openings().Empty();
+	// (a torpedo's hole is in her side at the water's edge: where the kit can draw that, it smokes out along her plating, below)
+	if (!(bColumn && bMouths && Torn.bHas))
+	{
+		// (the newest holes smoke: one more than she or the scene has room for puts out the oldest, whose smoke drifts off as it was)
+		const int32 Hole = 320000 + (NextHole++ % 1000);
+		ShipLookParts::Wound(Effects, Hole, InWorld(Lie, Mine), Size);
+		Room(3, Id, MostHoles, Effects);
+		Room(3, INDEX_NONE, MostHolesAll, Effects);
+		Ride(Id, 3, Hole, Lie, Mine, FVector::UpVector, Now, Now + For);
+	}
+	if (!bMouths)
+	{
+		return;
+	}
+	ShipOpenings::Blow By;
+	const FVector& At = bColumn && Torn.bHas ? Torn.Mine : Mine;
+	By.X = At.X;
+	By.Y = At.Y;
+	By.Z = At.Z;
+	By.Row = TCHAR_TO_UTF8(*Size);
+	By.Seed = Mix;
+	std::vector<ShipOpenings::Opening> Smokes = Openings().Struck(std::string(TCHAR_TO_UTF8(**Lie.Model)), By);
+	std::erase_if(Smokes, [](const ShipOpenings::Opening& One) { return One.What == ShipOpenings::Kind::Hole; }); // (that is the kit's Wound)
+	if (Torn.bHas)
+	{
+		// (the torn hole in her side, a torpedo's by what of it stands over the sea)
+		const double Chance = static_cast<double>((Mix >> 3) % 1000u) / 999.0;
+		const double Radius = Torn.bTorpedo ? ShipScarCore::TorpedoOf(Chance).Hole : ShipScarCore::EntryOf(ShipScarCore::BurstOf(TCHAR_TO_UTF8(*Size), false, Chance)).Hole;
+		if (Radius > 0.3)
+		{
+			ShipOpenings::Opening One;
+			One.X = Torn.Mine.X;
+			One.Y = Torn.Mine.Y;
+			One.Z = Torn.bTorpedo ? 0.5 * (Radius - ShipScarCore::TorpedoDeep) : Torn.Mine.Z;
+			One.WayY = Torn.Hand;
+			One.WayZ = 0.0;
+			One.Wide = 1.6 * Radius;
+			One.High = Torn.bTorpedo ? FMath::Max(0.6, Radius - ShipScarCore::TorpedoDeep) : 1.6 * Radius;
+			One.Over = FMath::Max(0.0, Mine.Z - One.Z);
+			One.After = Torn.bTorpedo ? 1.2 : 0.2; // (a torpedo's once its water has fallen away)
+			Smokes.insert(Smokes.begin(), One);
+		}
+	}
+	for (const ShipOpenings::Opening& One : Smokes)
+	{
+		const FVector Place(One.X, One.Y, One.Z), Way(One.WayX, One.WayY, One.WayZ);
+		// (the thinner it comes, the sooner it is over)
+		const double Seconds = For * (0.55 + 0.45 * One.Share);
+		const int32 Its = 330000 + (NextMouth++ % 1000);
+		ShipLookParts::Mouth(Effects, Its, InWorld(Lie, Place), WayInWorld(Lie, Way), One, Seconds, FVector::Dist(Place, At) < 8.0);
+		Room(4, Id, MostMouths, Effects);
+		Room(4, INDEX_NONE, MostMouthsAll, Effects);
+		Ride(Id, 4, Its, Lie, Place, Way, Now, Now + One.After + Seconds);
+	}
 }
 
 void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops)
@@ -721,6 +965,17 @@ void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, con
 	Rider.Last = InWorld(Lie, Mine);
 	Rider.LastWay = WayInWorld(Lie, Way);
 	Rider.LastAt = Now;
+}
+
+void FShipLooks::Bits(const FShipLie& Lie, FBattleEffects* Effects, const FVector& WorldAt, const FString& Kind, const FVector& Outboard)
+{
+	if (!Effects)
+	{
+		return;
+	}
+	// (her bow is toward her model's -X)
+	const FVector Bow = Lie.World.TransformVectorNoScale(FRotator(0.0, Lie.Yaw, 0.0).RotateVector(-FVector::ForwardVector));
+	Effects->ShipBits(WorldAt, Kind, Lie.World.TransformPosition(FVector(Lie.Base.X, Lie.Base.Y, Lie.SeaZ)), Bow, static_cast<float>(Lie.Long), static_cast<float>(Lie.Beam), Outboard, Lie.Goes);
 }
 
 void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Effects, double Now)
@@ -750,7 +1005,13 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		// (a burst on her bridge, funnel or a turret is on steel, where it is put: the kit lays any other burst at the
 		// ground under it, which a scene makes her deck)
 		const bool bAbove = At == TEXT("bridge") || At == TEXT("funnel") || At.StartsWith(TEXT("turret"));
-		Effects->ShellOfSize(Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, TEXT("town"), Step.A > 0.5 || bAbove);
+		Effects->ShellOfSize(Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, TEXT("town"), Step.A > 0.5 || bAbove || Lie.bSteel, FVector::ZeroVector, Lie.Goes);
+		// (and what it tears off her: AIR-SCENE.md item 171, where the kit has a row for it)
+		Bits(Lie, Effects, Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, FVector::ZeroVector);
+		if (Under <= 0.0)
+		{
+			Smoke(Item.Ship, Lie, Mine, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, Item.Mix, TornOf(Item, Lie, Mine, Side), Now, Effects);
+		}
 		Mark(Item, Lie, Mine, Before, Side);
 	}
 	else if (Do == TEXT("column"))
@@ -763,6 +1024,14 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		// no lean and draws as it did)
 		Effects->ShellOfSize(Lie.World.TransformPosition(Beside), Kind.IsEmpty() ? FString(TEXT("bomb500")) : Kind, TEXT("water"), false,
 			Lie.World.TransformVectorNoScale(-Abeam * Toward));
+		if (Item.bTorpedo)
+		{
+			// (a torpedo's: out of her side with the water, from under the edge of her deck)
+			const FVector Side_ = Beside - Abeam * (2.0 * U * Toward) + FVector(0.0, 0.0, 0.6 * FMath::Max(Mine.Z, 4.0) * U);
+			Bits(Lie, Effects, Lie.World.TransformPosition(Side_), TEXT("torpedo"), Lie.World.TransformVectorNoScale(Abeam * Toward));
+			// (and smoke out of the hole in her side, or, where the kit has only the smoke of a hole in a deck, over her deck's edge)
+			Smoke(Item.Ship, Lie, FVector(Mine.X, 0.42 * Lie.Beam * Toward, FMath::Max(Mine.Z, 1.0)), TEXT("torpedo"), Item.Mix, TornOf(Item, Lie, Before, Toward), Now, Effects);
+		}
 		Mark(Item, Lie, Mine, Before, Toward);
 	}
 	else if (Do == TEXT("fire"))

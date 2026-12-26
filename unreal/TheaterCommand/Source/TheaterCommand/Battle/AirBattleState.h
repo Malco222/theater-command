@@ -1,20 +1,33 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirBailFilm.h"
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
+#include "Battle/AirClashFilm.h"
+#include "Battle/AirCrashFilm.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
+#include "Battle/AirFirstOrders.h"
 #include "Battle/AirGrit.h"
 #include "Battle/AirHold.h"
 #include "Battle/AirLookBack.h"
+#include "Battle/AirMoments.h"
+#include "Battle/AirNextTime.h"
+#include "Battle/AirNight.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/ArmsSound.h"
+#include "Battle/DeepSound.h"
+#include "Battle/ShipAlarm.h"
+#include "Battle/AirVapour.h"
+#include "Battle/SeaNightDome.h"
+#include "Battle/ShipGunSound.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -165,6 +178,27 @@ struct FAirBattleState
 	AirTorpedoTracks Torpedoes;
 	size_t TracksLaid = 0;
 	std::vector<size_t> TracksOn;
+	/** (Release 2) The Battle rules card's "A crew bails out, filmed" (FLandLive's rule "flyBailFilm"), read once as the
+	 * battle opens: the shot, and how long his hand has been off the camera (AirBattleBailFilm.cpp). Off, nothing of it runs. */
+	bool bBailFilm = false;
+	AirBailFilm BailFilm;
+	double BailQuiet = 0.0;
+	FVector BailAsked = FVector::ZeroVector;
+	std::vector<int> BailHand;
+	/** (Release 2) The Battle rules card's "The first attack, filmed" (FLandLive's rule "flyClashFilm"): the same of the enemy
+	 * fighters' first going in at the bombers (AirBattleClashFilm.cpp). Off, nothing of it runs. */
+	bool bClashFilm = false;
+	AirClashFilm ClashFilm;
+	double ClashQuiet = 0.0;
+	FVector ClashAsked = FVector::ZeroVector;
+	std::vector<int> ClashHand;
+	/** (Release 2) The Battle rules card's "A collision, filmed" (FLandLive's rule "flyCrashFilm"): the same of a plane going
+	 * down that strikes another (AirBattleCrashFilm.cpp). Off, nothing of it runs. */
+	bool bCrashFilm = false;
+	AirCrashFilm CrashFilm;
+	double CrashQuiet = 0.0;
+	FVector CrashAsked = FVector::ZeroVector;
+	std::vector<int> CrashHand;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -228,6 +262,7 @@ struct FAirBattleState
 	 */
 	bool bWarming = false;
 	double Curtain = 0.0;
+	double FlyWide = 0.0;       // (the grand opening: its last picture's lens, by which its cuts are told)
 	int FlyPictures = 0;        // (the picture run: the flyover's shots taken, one bit each)
 	FVector GlideEye = FVector::ZeroVector;
 	FRotator GlideFacing = FRotator::ZeroRotator;
@@ -251,6 +286,10 @@ struct FAirBattleState
 	/** (the types drawn so this battle: a group's colours on their near shapes, which are laid on the painted skin, take none
 	 * of the row flyPlaneGrit's dirt, for the sheets carry it: UnitColoursLay) */
 	std::set<std::string> PlaneSkinned;
+
+	/** The Battle rules card's "Paint on distant aircraft" (rule "flyFarPaint", 25 December 2026), read with those two, which it needs one
+	 * of (AAirBattle::FarPaintRead): 0 off (past 300 m a painted aircraft is her file's far shape in plain paint, as before), 1 on. */
+	int FarPaintOn = 0;
 
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
@@ -310,15 +349,37 @@ struct FAirBattleState
 	/** GroundFireOn, the row "flyGroundFire": the ground kit's fires (a burning city, a ship's deck, burning oil) from the
 	 * sea battles' filmed sheet (FBattleEffects::SetFilm, M_SeaFire); a build without that sheet burns as before. */
 	int GroundFireOn = -1;
+	/** ShipGunsOn, the row "flyShipGuns": ships' light guns fire out of the guns on their models (AAirStage::LightGunAt), with
+	 * battle-fx-ship-guns.json laid on both kits. Looks only. */
+	int ShipGunsOn = -1;
+	/** ShipGunsTurnOn, the row "flyShipGunsTurn": those guns turn and lift after the aircraft they fire at
+	 * (AAirStage::SetGunsTurn, Battle/ShipGunMounts), where the finer ships are on (flyFineShips). Looks only. */
+	int ShipGunsTurnOn = -1;
+	/** The row "flyCrewStations" (with flyDeckCrew): the men of the ships below are off duty until the aircraft come near, then run
+	 * to their posts (AAirBattle::CrewsToStations; Battle/ShipCrewStations.h); and the ships on which the gong has rung. */
+	bool bCrewStations = false;
+	TSet<int32> CrewsRung;
 	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
 	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).
 	 * -TheaterAirOldSplash: as before. Said anew as each battle opens. */
 	bool bFilmWater = false;
 	bool bRiverMud = false; // (the ground kit holds the row of a bomb in a river: AIR-SCENE.md item 163)
+	/** An aircraft that crashes goes up in her petrol and lies burning (AIR-SCENE.md item 191; -TheaterAirOldCrash: as before);
+	 * how many whole heavies have, and how many fighters and pieces, for the numbers of their fires (AAirBattle::WreckBurns). */
+	bool bRealCrash = false;
+	int WrecksBig = 0, WrecksSmall = 0;
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp; AIR-SCENE.md item 181) GrandTrailsOn: -1 not yet read, 0 the
+	 * kit's contrails as above, 1 the ribbons of Battle/AirVapour in their place. Ribbons: every trail in the sky; RibbonKeys:
+	 * who trailed on the last step, sorted; RibbonSeen: every aircraft there has been to see; RibbonAt: that step's clock. */
+	int GrandTrailsOn = -1;
+	AirVapour::Trails Ribbons;
+	std::vector<int> RibbonKeys;
+	std::set<int> RibbonSeen;
+	double RibbonAt = -1.0;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
@@ -400,6 +461,31 @@ struct FAirBattleState
 	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
 	bool bTimeCut = false;
 	AirDesk::TimeCut Cut;
+	/** "Straight into the fight" (flyStraightIn; Brian, 25 December 2026: "i dont like the minute later count down before the
+	 * battle"): that cut as a blink with no words, from the opening film's last frame, or from the moment he ends it
+	 * (bFilmCut), to the formations meeting (AirBattleHud.cpp FilmCuts, FilmStep, StraightOn). Read with the one above. */
+	bool bStraightIn = false;
+	bool bFilmCut = false;
+	/** "Orders before the formations meet" (flyFirstOrders; Brian, 24 December 2026: "easy and fun"): the opening film asks
+	 * whether his fighters climb above the enemy first (SAirBattleScreen::PaintFirstWord), and his word is carried out as
+	 * each squadron flies (AirBattleHud.cpp FirstWordStep). Read once as a battle begins, with the one above. */
+	bool bFirstOrders = false;
+	AirFirstOrders::FirstWord First;
+	/** "Go to what matters" (flyNextMoment, 25 December 2026): what there is to go to, and what he has seen of it. */
+	bool bNextMoment = false;
+	AirMoments::Book Moments;
+	/** He passes a quiet stretch over (N; AAirBattle::PassGoesOn), and the battle second he began at. */
+	bool bPassing = false;
+	double PassFrom = 0.0;
+	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
+	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
+	bool bOrderWords = false;
+	FString Ordered;
+	double OrderedAt = -1.0e9;
+	/** (The same row) What he ordered and how the height went, and the one line the result's card draws from it after a
+	 * day that went badly (AAirBattle::TipFor); empty, none. */
+	AirNextTime::Ledger Ledger;
+	std::string NextTime;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
@@ -463,4 +549,25 @@ struct FAirBattleState
 		}
 		return false;
 	}
+	/** (Row "deepsound": Battle/AirBattleDeep.cpp.) The deep mix's rows for the air; bOn false, and nothing in it, with the
+	 * row off. And when each ship was last heard struck, real seconds. */
+	DeepSound::Kit Deep;
+	std::map<int, double> DeepHitAt;
+	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
+	ShipAlarm::Watch Alarm;
+	/** (Row "deepsound", shipLightGuns.) The light guns of the ships below, each size with takes of its own. */
+	ShipGunSound::Guns LightGuns;
+	/** (Row "armsound", Battle/ArmsSound.h.) The aircraft's guns' takes in turn, and the crash of two aircraft. */
+	ArmsSound::Air Arms;
+	std::set<int> AlarmSinking; // (the ships shown going down)
+	/** (Release 2, a raid by night he flies himself, the row flyNight: Battle/AirBattleNight.cpp.) Whether this battle is
+	 * drawn by night; false, and nothing below is used, in any other. The night's own light and lens, its searchlights,
+	 * flares and fire bombs, and the real stars with the moon, laid at the eye's first frame and at each cut. */
+	bool bNightLit = false;
+	AirNight::Rig NightRig;
+	double NightInX = 0.0, NightInY = 1.0; // (the raid's way in: the moon stands by it)
+	AirNight::Scene Night;
+	FSeaNightDome NightDome;
+	float NightLens = -1.0f; // (the lens it was laid for; under 0: not laid yet)
+	int32 NightStarts = 0;
 };

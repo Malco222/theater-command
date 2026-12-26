@@ -3,8 +3,11 @@
  * Tools/sea_admiral/run.sh.
  *   sea_admiral_test hands <data/battle/sea.json>            every key and click of SEA-LIVE.md on a small made battle
  *   sea_admiral_test tapes <recording.json> ...              the recorded actions through the desk, at five window sizes
+ *   (play, fuzz, news: "admiral" as the last word turns on live.ts's stand-in for BROADSIDE and the dodge; "night" fights it in
+ *    the dark, with them too)
  *   sea_admiral_test play <live.mjs> <which> <seed> <side>   an admiral who only clicks and presses keys, a whole battle long
  *   sea_admiral_test fuzz <live.mjs> <which> <seed> <side>   the same battle under hands that do anything
+ *   sea_admiral_test news <live.mjs> <which> <seed> <side> <pace>   a battle watched and its news held to their pace (SEA_ADMIRAL_NEWS=1 prints them)
  *   sea_admiral_test junk <rounds> <seed>                    broken views, broken answers, broken places
  *   sea_admiral_test clock <live.mjs>                        what a frame of the largest fleets costs
  */
@@ -13,6 +16,7 @@
 
 #include "Battle/SeaAdmiralInner.h"
 
+#include <cctype>
 #include <chrono>
 #include <random>
 #include <set>
@@ -42,9 +46,38 @@ namespace
 		if (Said.size() < 40 && Said.insert(What).second) std::printf("  FAILED %s\n", What.c_str());
 	}
 
+	/** Both fleets have a Battleship 4: a line of words that names a ship says whose she is. (A name by itself, on her tag, her
+	 * card or the plot, has her side's colour and mark.) Nothing where every line does. */
+	std::string Whose(const Sheet& P)
+	{
+		static const char* const Kinds[4] = { "battleship ", "carrier ", "cruiser ", "destroyers " };
+		std::string Before;
+		for (const Item& I : P.Items)
+		{
+			if (I.What != Shape::Words) continue;
+			std::string S = P.WordOf(I);
+			for (char& C : S) C = static_cast<char>(std::tolower(static_cast<unsigned char>(C)));
+			for (const char* Kind : Kinds)
+			{
+				const size_t N = std::char_traits<char>::length(Kind);
+				for (size_t At = S.find(Kind); At != std::string::npos; At = S.find(Kind, At + 1))
+				{
+					if (At + N >= S.size() || !std::isdigit(static_cast<unsigned char>(S[At + N]))) continue;
+					if (At == 0 && S.find_first_not_of("0123456789", N) == std::string::npos) continue;
+					// (a line may be cut just before her name)
+					const std::string Lead = At ? S.substr(0, At) : Before + " ";
+					const auto Ends = [&Lead](const char* With) { const std::string W = With; return Lead.size() >= W.size() && Lead.compare(Lead.size() - W.size(), W.size(), W) == 0; };
+					if (!Ends("our ") && !Ends("enemy ")) return "whose ship: \"" + P.WordOf(I) + "\"";
+				}
+			}
+			Before = S;
+		}
+		return std::string();
+	}
+
 	void Look(const Sheet& P, const std::string& Where, bool bRest = false)
 	{
-		for (const std::string& F : { SheetCheck::Fault(P, bRest), SheetCheck::SlateFault(P, false, bRest), SheetCheck::SlateFault(P, true, bRest) })
+		for (const std::string& F : { SheetCheck::Fault(P, bRest), SheetCheck::SlateFault(P, false, bRest), SheetCheck::SlateFault(P, true, bRest), Whose(P) })
 			if (!F.empty()) Fault(Where + ": " + F);
 	}
 
@@ -65,6 +98,21 @@ namespace
 		return All.find(Words) != std::string::npos;
 	}
 
+	/** The news as they stand on the page, the newest first, each in one piece however many lines it takes. */
+	std::vector<std::string> NewsOn(const Sheet& P)
+	{
+		std::vector<std::string> All;
+		double Last = -99.0;
+		for (const Item& I : P.Items)
+		{
+			if (I.What != Shape::Words || I.Layer != 13 || I.X > 60.0 || I.Y > P.High * 0.4) continue;
+			if (I.Y - Last < 20.0 * I.X / 35.0) All.back() += " " + P.WordOf(I);
+			else All.push_back(P.WordOf(I));
+			Last = I.Y;
+		}
+		return All;
+	}
+
 	/** Whether the word at his pointer, held here, names a ship of his. */
 	bool Names(SeaAdmiral::Desk& D, const std::string& Called, double X, double Y)
 	{
@@ -72,7 +120,7 @@ namespace
 		const Sheet& P = D.Paint();
 		if (P.Pointer != 1) return false;
 		for (const Item& I : P.Items)
-			if (I.What == Shape::Words && I.Layer >= 34 && P.WordOf(I).compare(0, Called.size() + 2, Called + "  ") == 0) return true;
+			if (I.What == Shape::Words && I.Layer >= 34 && P.WordOf(I).compare(0, Called.size() + 6, "Our " + Called + "  ") == 0) return true;
 		return false;
 	}
 
@@ -98,6 +146,12 @@ namespace
 		double Str = 1.0;
 		int Ships = 1, Ships0 = 1;
 		std::string Order = std::string(), Strike = std::string(), Gait = "cruise";
+		int Foe = -1;
+		/** (the admiral's orders: the seconds till the torpedoes at her arrive, below 0 none; whether she turns away; the share of her guns that bear) */
+		double Fish = -1.0, Bears = -1.0;
+		bool bEvading = false;
+		/** (by night: nobody of the other side makes her out; she holds her fire) */
+		bool bUnseen = false, bSilent = false;
 	};
 
 	struct Made
@@ -105,36 +159,64 @@ namespace
 		std::vector<Ship> Ships;
 		std::string Me = "att", Broken = "null", Events = "[]", Zones = "[]", Over = "null";
 		double T = 0.0, NearHis = 0.0, NearTheirs = 0.0, Chance = 0.62;
+		int Minutes = 4;
 		bool bQuiet = true;
+		/** The rules have the admiral's orders and say so; bSays: their answers come whether they said so or not. */
+		bool bAdmiral = false, bSays = false;
+		/** A night action, and what the rules say of it: the enemy found, not found by him, a gun fired, near enough for star shell, till the next. */
+		bool bNight = false, bSighted = false, bHidden = true, bMet = false, bInReach = false;
+		int StarIn = 0;
 
 		std::string Text() const
 		{
 			const std::string Them = Me == "att" ? "def" : "att";
-			std::string U, O, C, F;
+			std::string U, O, C, F, Tp, Gn;
 			for (const Ship& S : Ships)
 			{
 				const std::string Id = std::to_string(S.Id);
 				const auto Add = [&Id](std::string& To, const std::string& What) { To += (To.empty() ? "\"" : ",\"") + Id + "\":" + What; };
 				char B[640];
 				std::snprintf(B, sizeof B,
-					"%s{\"id\":%d,\"side\":\"%s\",\"kind\":\"%s\",\"name\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"face\":%.3f,\"str\":%.3f,\"mor\":1,\"state\":\"%s\",\"figures0\":%d,\"figures\":%d,\"speed\":11,\"engaged\":-1,"
-					"\"extra\":{\"cls\":\"%s\",\"ships0\":%d,\"ships\":%d,\"speed\":\"%s\"}}",
-					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Cls, S.Ships0, S.Ships, S.Gait.c_str());
+					"%s{\"id\":%d,\"side\":\"%s\",\"kind\":\"%s\",\"name\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"face\":%.3f,\"str\":%.3f,\"mor\":1,\"state\":\"%s\",\"figures0\":%d,\"figures\":%d,\"speed\":11,\"engaged\":%d,"
+					"\"extra\":{\"cls\":\"%s\",\"ships0\":%d,\"ships\":%d,\"speed\":\"%s\"%s%s}}",
+					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Foe, S.Cls, S.Ships0, S.Ships, S.Gait.c_str(), S.bUnseen ? ",\"unseen\":true" : "", S.bSilent ? ",\"holdsFire\":true" : "");
 				U += B;
 				Add(C, "\"" + S.Name + (S.Ships < S.Ships0 ? " \xC2\xB7 " + std::to_string(S.Ships) + " of " + std::to_string(S.Ships0) : std::string()) + "\"");
 				if (!S.Order.empty()) Add(O, S.Order);
 				if (!S.Strike.empty()) Add(F, S.Strike);
+				if (S.bHis && S.Fish >= 0.0) Add(Tp, "{\"in\":" + std::to_string(S.Fish) + ",\"evading\":" + (S.bEvading ? "true}" : "false}"));
+				if (S.bHis && S.Bears >= 0.0) Add(Gn, std::to_string(S.Bears));
 			}
 			char B[256];
 			std::snprintf(B, sizeof B, "{\"t\":%.1f,\"limit\":1500,\"me\":\"%s\",\"over\":%s,", T, Me.c_str(), Over.c_str());
 			char N[256];
-			std::snprintf(N, sizeof N, "\"sea\":{\"quiet\":%s,\"broken\":%s,\"near\":{\"%s\":%.3f,\"%s\":%.3f},\"odds\":1.1,\"chance\":%.3f,\"minutes\":4,", bQuiet ? "true" : "false", Broken.c_str(), Me.c_str(), NearHis,
-				Them.c_str(), NearTheirs, Chance);
-			return std::string(B) + "\"units\":[" + U + "],\"events\":" + Events + ",\"zones\":" + Zones + "," + N + "\"orders\":{" + O + "},\"called\":{" + C + "},\"strike\":{" + F + "}}}";
+			std::snprintf(N, sizeof N, "\"sea\":{\"quiet\":%s,\"broken\":%s,\"near\":{\"%s\":%.3f,\"%s\":%.3f},\"odds\":1.1,\"chance\":%.3f,\"minutes\":%d,", bQuiet ? "true" : "false", Broken.c_str(), Me.c_str(), NearHis,
+				Them.c_str(), NearTheirs, Chance, Minutes);
+			return std::string(B) + "\"units\":[" + U + "],\"events\":" + Events + ",\"zones\":" + Zones + "," + N + "\"orders\":{" + O + "},\"called\":{" + C + "},\"strike\":{" + F + "}" + (bAdmiral || bSays ? ",\"fish\":{" + Tp + "},\"bears\":{" + Gn + "}" : std::string()) + (bNight ? Dark() : std::string()) + "}}";
+		}
+		/** The view's `sea.night` (SEA-LIVE.md). */
+		std::string Dark() const
+		{
+			int Guns = 0, Held = 0;
+			double Near = 1e9;
+			for (const Ship& S : Ships)
+				if (S.bHis && S.State == "steady" && std::string(S.Cls) != "cv")
+				{
+					++Guns;
+					Held += S.bSilent;
+					for (const Ship& E : Ships)
+						if (!E.bHis && !E.bUnseen) Near = std::min(Near, std::hypot(E.X - S.X, E.Y - S.Y));
+				}
+			const auto Yes = [](bool b) { return b ? "true" : "false"; };
+			char B[320];
+			std::snprintf(B, sizeof B, ",\"night\":{\"moon\":{\"lit\":0.5,\"up\":30,\"from\":90},\"guns\":%d,\"held\":%d,\"star\":%d,\"inReach\":%s,\"sighted\":%s,\"hidden\":%s,\"near\":%s,\"met\":%s}", Guns, Held, StarIn,
+				Yes(bInReach), Yes(bSighted), Yes(bHidden), Near < 1e8 ? std::to_string(Near).c_str() : "null", Yes(bMet));
+			return B;
 		}
 		std::string Opened() const
 		{
-			return "{\"field\":{\"size\":20000,\"edge\":2500,\"zoneName\":\"North Sea\"},\"head\":{\"title\":\"Two squadrons\",\"date\":\"May 1941\",\"zoneName\":\"North Sea\",\"odds\":1.1,\"chance\":0.62,"
+			return std::string("{\"field\":{\"size\":20000,\"edge\":2500,\"zoneName\":\"North Sea\"") + (bAdmiral ? ",\"admiral\":true" : "")
+				+ (bNight ? ",\"night\":{\"moon\":{\"lit\":0.5,\"up\":30,\"from\":90},\"radar\":{\"att\":true},\"star\":{\"reach\":5400,\"flight\":8,\"burn\":45,\"r\":2500},\"point\":1400}" : "") + "},\"head\":{\"title\":\"Two squadrons\",\"date\":\"May 1941\",\"zoneName\":\"North Sea\",\"odds\":1.1,\"chance\":0.62,"
 				"\"att\":{\"nat\":\"UK\",\"adj\":\"British\",\"human\":true,\"fleets\":[\"Home Fleet\"]},\"def\":{\"nat\":\"GER\",\"adj\":\"German\",\"human\":false,\"fleets\":[\"Battle Fleet\"]}},\"view\":" + Text() + "}";
 		}
 		Ship& Of(int Id)
@@ -155,6 +237,10 @@ namespace
 				else if (Do == "attack" || Do == "ability") S.Order = "{\"kind\":\"attack\",\"target\":" + std::to_string(O["target"].Int()) + (O["units"].Count() > 1 ? ",\"fleet\":true}" : "}");
 				else if (Do == "move") S.Order = "{\"kind\":\"move\",\"x\":" + std::to_string(O["x"].Num()) + ",\"y\":" + std::to_string(O["y"].Num()) + "}";
 				else if (Do == "line") S.Order = "{\"kind\":\"move\",\"x\":" + std::to_string((O["x0"].Num() + O["x1"].Num()) / 2) + ",\"y\":" + std::to_string((O["y0"].Num() + O["y1"].Num()) / 2) + "}";
+				else if (Do == "sea:broadside" && bAdmiral) S.Order = "{\"kind\":\"broadside\"}";
+				else if (Do == "sea:evade" && bAdmiral) S.bEvading = S.Fish >= 0.0;
+				else if (Do == "sea:holdFire" && bNight) S.bSilent = O["on"].Truth();
+				else if (Do == "sea:star" && bNight) StarIn = 90;
 				else if (Do == "sea:speed") S.Gait = O["speed"].Str("");
 			}
 		}
@@ -170,15 +256,20 @@ namespace
 		std::vector<std::string> Heard;
 		double Lx = -1.0, Ly = -1.0;
 
-		explicit Table(bool bKnows = true, const char* Me = "att")
+		explicit Table(bool bKnows = true, const char* Me = "att", bool bAdmiral = false, bool bNight = false)
 		{
 			M.Me = Me;
+			M.bAdmiral = bAdmiral || bNight;
+			M.bNight = bNight;
 			M.Ships = { { 1, true, "bb", "Battleship 1", 9300, 5000 }, { 2, true, "bb", "Battleship 2", 10700, 5000 }, { 3, true, "ca", "Cruiser 1", 8600, 5700 }, { 4, true, "cv", "Carrier 1", 10000, 3900 },
 				{ 5, true, "dd", "Destroyers 1", 11300, 5900 }, { 11, false, "bb", "Battleship 1", 9500, 9000 }, { 12, false, "ca", "Cruiser 1", 10700, 8800 }, { 13, false, "dd", "Destroyers 1", 11600, 8600 } };
 			for (const int Id : { 5, 13 }) M.Of(Id).Ships = M.Of(Id).Ships0 = 4;
 			M.Of(4).Strike = "{\"ready\":true,\"in\":0}";
+			// (a night action has no carriers, and nobody is in sight as it opens)
+			if (bNight) std::erase_if(M.Ships, [](const Ship& H) { return H.Id == 4; });
+			for (Ship& H : M.Ships) H.bUnseen = bNight && !H.bHis;
 			S.Window(1440.0, 900.0);
-			if (bKnows) S.D.Knows({ "pick", "engage", "pace", "plot", "film" });
+			if (bKnows) S.D.Knows({ "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge", "silence", "openfire" });
 			S.Open(Read(M.Opened()));
 			S.Cam.Over(10000.0, 5400.0, 0.0, 2600.0, 520.0, 9.0);
 			Rest(0.6);
@@ -349,7 +440,7 @@ namespace
 		std::printf("The opening\n");
 		Table A(false);
 		const Sheet& P = A.Rest(0.3);
-		Check(A.S.D.Waiting() && A.S.D.Pace() == 1.0 && Says(P, "Press Space to take command"), "it waits for him, the fleets steaming on behind the card");
+		Check(A.S.D.Waiting() && A.S.D.Pace() == 1.0 && Says(P, "Space: take command"), "it waits for him, the fleets steaming on behind the card");
 		{
 			Table Long(false);
 			Long.S.T = 43.0;
@@ -399,6 +490,39 @@ namespace
 		A.S.D.Move(X, Y);
 		Check(Says(A.Rest(0.4), "hull"), "there a ship under a moving pointer says who she is");
 		Check(!Says(A.Rest(4.0), "hull"), "and the picture is clean again when it rests");
+
+		// Enemies in a cluster, their names crowding each other: the pointer lies still, and so does what it says.
+		Table C;
+		C.Key("Space");
+		for (int I = 0; I < 16; ++I)
+			C.M.Ships.push_back({ 40 + I, false, I % 4 ? "dd" : "bb", (I % 4 ? "Destroyers " : "Battleship ") + std::to_string(20 + I), 9700.0 + (I % 8) * 95.0, I < 8 ? 7600.0 : 8000.0 });
+		C.Give();
+		C.Rest(1.0);
+		C.Hull(43, X, Y);
+		int Places = 0, Named = 0, Changed = 0;
+		for (double Dy = -70.0; Dy <= 10.0; Dy += 8.0)
+			for (double Dx = -120.0; Dx <= 160.0; Dx += 23.0)
+			{
+				C.S.D.Move(X + Dx, Y + Dy);
+				C.Rest(0.8);
+				const int Is = C.S.D.EnemyInMind();
+				++Places;
+				Named += Is >= 0;
+				for (int K = 0; K < 12; ++K)
+				{
+					C.Frame(0.1);
+					if (C.S.D.EnemyInMind() != Is) { ++Changed; break; }
+				}
+			}
+		Check(Named * 3 > Places && Changed == 0, "at rest among names that crowd each other it stays on one ship (" + std::to_string(Changed) + " of " + std::to_string(Places) + " places changed)");
+		C.Hull(43, X, Y);
+		C.S.D.Move(X, Y);
+		C.Rest(0.5);
+		const int On0 = C.S.D.EnemyInMind();
+		for (Ship& O : C.M.Ships) O.X += O.Id >= 40 ? 2500.0 : 0.0;
+		C.Give();
+		C.Rest(0.5);
+		Check(On0 >= 40 && C.S.D.EnemyInMind() < 0, "but not on one that has steamed away from under it");
 	}
 
 	void Picking()
@@ -476,7 +600,7 @@ namespace
 		A.ClickCard(1);
 		A.Hull(11, X, Y);
 		A.S.D.Move(X, Y);
-		Check(Says(A.Frame(), "ENGAGE: Battleship 1, 4.0 km, in range") && A.S.D.Paint().Pointer == 2, "over an enemy the pointer says what a right click does");
+		Check(Says(A.Frame(), "ENGAGE: enemy Battleship 1, 4.0 km, in range") && A.S.D.Paint().Pointer == 2, "over an enemy the pointer says what a right click does");
 		A.Click(1, X, Y);
 		Check(Engaged(11, { 1 }), "a right click on her hull: engage");
 		A.Clear();
@@ -542,6 +666,35 @@ namespace
 		A.Click(0, X, Y);
 		Check(Engaged(12, { 1, 2, 4, 3, 5 }), "and the next click on one gives it");
 		A.Clear();
+		{
+			// Seen from low over the sea his own ships stand before the enemy's: her name and masts hide the hull behind.
+			Table C;
+			C.Key("Space");
+			bool bHidden = false;
+			for (double Up = 6400.0; Up < 8600.0 && !bHidden; Up += 100.0)
+			{
+				C.M.Of(3).X = 10000.0 + 700.0 * (Up - 2800.0) / 6000.0;
+				C.M.Of(3).Y = Up;
+				C.S.D.Leave();
+				C.Give();
+				C.Rest(1.0);
+				C.Hull(12, X, Y);
+				bHidden = Names(C.S.D, "Cruiser 1", X, Y);
+			}
+			Check(bHidden, "his cruiser stands before the enemy's");
+			C.Key("K");
+			Check(C.Got.empty() && Says(C.Frame(), "STRIKE: click the enemy"), "K there asks which enemy");
+			C.Click(0, X, Y);
+			Check(C.Do() == "ability" && C.Got[0]["target"].Int() == 12, "and the click goes past his own ship to the enemy behind her");
+			C.S.D.Leave();
+			C.Key("Esc");
+			C.Key("Esc");
+			C.Rest(1.0);
+			C.Clear();
+			C.Click(0, X, Y);
+			C.Key("H");
+			Check(C.Do() == "hold" && C.UnitsOf() == Ids{ 3 }, "while a click with nothing to name still picks his own");
+		}
 		A.Hull(11, X, Y);
 		A.S.D.Move(X, Y);
 		A.Key("K");
@@ -593,8 +746,15 @@ namespace
 		Check(!Says(A.Frame(), "HAND TO THE STAFF") && Says(A.Frame(), "back to your fleet"), "at rest the film shows only the way back");
 		A.S.D.Move(600.0, 500.0);
 		A.Rest(0.5);
-		Check(A.ClickCard(1) && A.S.D.InHand() == Ids{ 1 } && A.S.D.Looking() == View::Film, "the pointer moved brings the desk back, and the tray picks in it");
 		double X = 0.0, Y = 0.0;
+		Check(Says(A.Frame(), "HAND TO THE STAFF") && Says(A.Frame(), "YOUR SHIPS") && !Says(A.Frame(), "Battleship 2") && !A.Card(1, X, Y), "the pointer moved brings the desk back, but not the tray");
+		A.S.D.Move(700.0, A.S.High() - 30.0);
+		A.Rest(0.5);
+		Check(!Says(A.Frame(), "YOUR SHIPS") && A.ClickCard(1) && A.S.D.InHand() == Ids{ 1 } && A.S.D.Looking() == View::Film, "at the picture's foot the tray comes, and picks as ever");
+		Check(A.Button("hold", X, Y), "his orders with it");
+		A.S.D.Move(700.0, 400.0);
+		A.Rest(0.6);
+		Check(!A.Button("hold", X, Y) && Says(A.Frame(), "YOUR SHIPS"), "and both go as he leaves it");
 		A.Mark(11, false, X, Y);
 		A.S.D.Press("pick:1");
 		A.Click(1, X, Y);
@@ -637,6 +797,25 @@ namespace
 		Check(A.S.D.Wheel(A.S.Wide() * 0.5, A.S.High() * 0.5, 2.0) && !A.S.D.Wheel(20.0, 300.0, 2.0), "the wheel off the plot is the camera's");
 		A.Key("O");
 		Check(!A.S.D.Wheel(A.S.Wide() * 0.5, A.S.High() * 0.5, 2.0), "O closes it");
+		{
+			// A battleship in every place of the plot in turn: her name never lies on its measure, its north or its head.
+			Table C;
+			C.Key("Space");
+			C.ClickCard(1);
+			C.Key("O");
+			C.Rest(0.5);
+			C.S.D.Wheel(C.S.Wide() * 0.3, C.S.High() * 0.75, 3.0);
+			C.Rest(0.5);
+			const int Was = Failed;
+			for (double Y0 = 1500.0; Y0 <= 9000.0; Y0 += 50.0)
+				for (double X0 = 5000.0; X0 <= 13000.0; X0 += 350.0)
+				{
+					C.M.Of(1).X = X0;
+					C.M.Of(1).Y = Y0;
+					C.Give(0.0);
+				}
+			Check(Failed == Was, "a ship's name on the large plot stays off its measure, its north and its head");
+		}
 		A.Key("M");
 		Check(Says(A.Frame(), "PLOT"), "M folds the small plot");
 		A.Key("M");
@@ -692,6 +871,120 @@ namespace
 		Check(A.S.D.InHand() == Ids{ 3 }, "a ship lost is out of her group");
 	}
 
+	/** A large fleet: a card for each kind of ship, and those of one kind when he takes it up. */
+	void LargeFleet()
+	{
+		std::printf("A large fleet\n");
+		const auto Cards = [](const Sheet& P, const std::string& Head) { int N = 0; for (const auto& Q : P.Spots) N += P.Book->Text(Q.Name).compare(0, Head.size(), Head) == 0; return N; };
+		const auto Fill = [](Table& A, int Bb, int Cv, int Ca, int Dd)
+		{
+			std::erase_if(A.M.Ships, [](const Ship& S) { return S.bHis; });
+			int Id = 100;
+			const auto Add = [&](const char* Cls, const char* Name, int N, double Y0, int Each)
+			{
+				for (int I = 0; I < N; ++I)
+				{
+					A.M.Ships.push_back({ Id++, true, Cls, std::string(Name) + " " + std::to_string(I + 1), 10000.0 + (I - N / 2.0) * 420.0, Y0 });
+					A.M.Ships.back().Ships = A.M.Ships.back().Ships0 = Each;
+				}
+			};
+			Add("bb", "Battleship", Bb, 5000, 1);
+			Add("cv", "Carrier", Cv, 3900, 1);
+			Add("ca", "Cruiser", Ca, 5700, 1);
+			Add("dd", "Destroyers", Dd, 6100, 4);
+			A.S.D.Begin(Read(A.M.Opened()));
+			A.S.Give(Read(A.M.Text()));
+			A.Rest(0.3);
+			A.S.D.Press("begin");
+		};
+		Table A;
+		Fill(A, 6, 1, 5, 6);
+		double X = 0.0, Y = 0.0, X1 = 0.0, Y1 = 0.0;
+		Check(Cards(A.Frame(), "group:") == 4 && !A.Card(100, X, Y), "eighteen pieces: four cards, one for each kind");
+		Check(Says(A.Frame(), "Battleships") && Says(A.Frame(), "all 24") && Says(A.Frame(), "unhurt"), "how many there are, and that none is hurt");
+		A.M.Of(103).Str = 0.62;
+		A.M.Of(101).State = "gone";
+		A.Give();
+		// (a ship leaves the line at half her strength: at 0.62 she has a quarter of her hull)
+		Check(Says(A.Frame(), "5 of 6 \xC2\xB7 worst 24%"), "how many are left, and the worst hull");
+		A.Button("group:0", X, Y);
+		A.S.D.Move(X, Y);
+		Check(Says(A.Frame(), "Our battleships: 5 of 6 left, the worst hull 24%"), "in words under the pointer");
+		A.Click(0, X, Y);
+		Check(A.S.D.InHand() == Ids({ 100, 102, 103, 104, 105 }) && A.Card(103, X1, Y1), "a click takes them all in hand and brings out their own cards");
+		Check(Cards(A.Frame(), "group:") == 4, "the other kinds keep their cards");
+		A.Button("group:0", X1, Y1);
+		Check(X == X1 && Y == Y1, "and she keeps her place under his pointer");
+		A.Rest(1.0);
+		Check(A.ClickCard(103) && A.S.D.InHand() == Ids{ 103 } && A.Card(104, X1, Y1), "one of them by her card: the rest of the cards stay");
+		A.ClickOn("group:0");
+		A.Rest(1.0);
+		A.ClickOn("group:0");
+		Check(A.S.D.InHand().size() == 5 && !A.Card(103, X1, Y1), "a second click puts the cards away, the ships still in hand");
+		A.Rest(1.0);
+		A.Key("1");
+		Check(A.S.D.InHand().size() == 5 && A.Card(103, X1, Y1), "their number does the same as a click");
+		A.Key("4");
+		Check(A.S.D.InHand().size() == 6 && A.Card(112, X1, Y1) && !A.Card(103, X1, Y1), "another number, another kind");
+		A.S.D.Leave();
+		A.Key("Esc");
+		A.Frame();
+		Check(!A.Card(112, X1, Y1) && A.S.D.InHand().empty(), "nobody in hand: the cards go in by themselves");
+		A.ClickOn("group:0");
+		A.Rest(1.0);
+		A.ClickOn("group:2", 0, true);
+		Check(A.S.D.InHand().size() == 10, "Shift and a click adds a kind");
+		A.Rest(1.0);
+		A.Lx = -1.0;
+		A.Button("group:2", X, Y);
+		A.Click(0, X, Y);
+		A.Twice(X, Y);
+		Check(A.Lx >= 0.0 && A.Card(107, X1, Y1), "a quick second click goes to them, and the cards stay out");
+		A.Rest(1.0);
+		A.Key("Tab");
+		Check(A.S.D.InHand().size() == 1 && A.Card(A.S.D.InHand().front(), X1, Y1), "Tab shows whom it took");
+		for (int Id = 100; Id < 106; ++Id) A.M.Of(Id).State = "gone";
+		A.Give();
+		Check(Says(A.Frame(), "none left") && !A.Button("group:0", X, Y), "a kind that is gone says so, and is nothing to click");
+		// One tied into a group of his own: the kind has no number then, and she shows hers.
+		A.Key("4");
+		A.Rest(1.0);
+		A.ClickCard(112);
+		A.Key("7", false, true);
+		A.Key("Esc");
+		A.ClickOn("group:3");
+		int Sevens = 0;
+		const Sheet& Page = A.Frame();
+		for (const Item& I : Page.Items) Sevens += I.What == Shape::Words && I.Size == 8 && Page.WordOf(I) == "7";
+		Check(Sevens == 1, "a ship he has tied otherwise shows her own number");
+
+		Table Few;
+		Fill(Few, 4, 1, 4, 5);
+		Check(Cards(Few.Frame(), "group:") == 0 && Few.Card(100, X, Y) && !Few.S.D.Press("group:0"), "fourteen: a card for each, as ever");
+
+		// Every window, every kind open, up to more of one kind than any tray has room for.
+		bool bAll = true;
+		for (const auto& Size : { std::pair<double, double>{ 1280, 720 }, { 1440, 900 }, { 1920, 1080 }, { 1024, 768 }, { 2560, 1664 } })
+			for (const auto& Of : { std::array<int, 4>{ 6, 2, 8, 8 }, { 4, 0, 5, 9 }, { 2, 0, 0, 24 } })
+			{
+				Table W;
+				W.S.Window(Size.first, Size.second);
+				Fill(W, Of[0], Of[1], Of[2], Of[3]);
+				W.S.Cam.Over(10000.0, 5400.0, 0.0, 2600.0, 520.0, 9.0);
+				for (int K = 0; K < 4; ++K)
+				{
+					if (!Of[static_cast<size_t>(K)]) continue;
+					W.Rest(0.8);
+					bAll = bAll && W.ClickOn("group:" + std::to_string(K)) && W.S.D.InHand().size() == static_cast<size_t>(Of[static_cast<size_t>(K)]);
+					const int First = 100 + (K > 0 ? Of[0] : 0) + (K > 1 ? Of[1] : 0) + (K > 2 ? Of[2] : 0), Last = First + Of[static_cast<size_t>(K)] - 1;
+					bAll = bAll && W.Card(First, X, Y);
+					for (int Turn = 0; Turn < 9 && !W.Card(Last, X, Y); ++Turn) W.ClickOn("tray:more");
+					bAll = bAll && W.Card(Last, X, Y) && W.Button("hold", X, Y);
+				}
+			}
+		Check(bAll, "at every size of window every ship of the kind can be reached");
+	}
+
 	void Pace()
 	{
 		std::printf("The pace\n");
@@ -718,7 +1011,7 @@ namespace
 		A.Key("Plus");
 		A.M.Of(1).Str = 0.55;
 		A.Give();
-		Check(A.S.D.Pace() == 2.0 && Says(A.Frame(), "Battleship 1 is badly hit"), "a pace he chose in the last five seconds is left alone, the news said");
+		Check(A.S.D.Pace() == 2.0 && Says(A.Frame(), "Our Battleship 1 is badly hit"), "a pace he chose in the last five seconds is left alone, the news said");
 		A.Rest(6.0);
 		A.M.Of(2).Str = 0.55;
 		A.Give();
@@ -734,6 +1027,217 @@ namespace
 		Check(A.S.D.Pace() == 8.0 && Says(A.Frame(), "\xC3\x97" "8"), "the chase runs eight times as fast again");
 		A.Key("Minus");
 		Check(A.S.D.Pace() == 4.0, "and a pace key takes that in hand too");
+	}
+
+	/** N: the quiet water passed over on the plot, to the first gun or the next aircraft. */
+	void TheSkip()
+	{
+		std::printf("Straight to the first gun\n");
+		Table A(false);
+		A.Key("N");
+		Check(!A.S.D.Waiting() && A.S.D.Pace() == 8.0, "N on the opening card begins the battle; the dark comes first");
+		A.Rest(0.4);
+		Check(A.S.D.Pace() == 120.0 && Says(A.Frame(), "To the first gun"), "then the quiet goes by at a hundred and twenty");
+		{
+			const Sheet& P = A.S.D.Paint();
+			Check(std::any_of(P.Items.begin(), P.Items.end(), [&P](const Item& I) { return I.What == Shape::Box && I.W > P.Wide - 1.0 && I.H > P.High - 1.0 && I.Fill.A > 0.9; }), "with the sea dark behind the plot");
+		}
+		Check(!A.S.D.TakeArrival(), "no arrival yet");
+		A.M.bQuiet = false;
+		A.Clear();
+		A.Give();
+		Check(A.S.D.Pace() == 1.0 && Says(A.Frame(), "IN RANGE") && std::count(A.Heard.begin(), A.Heard.end(), "bell") == 1, "in range: \xC3\x97" "1, said, with a bell");
+		Check(A.S.D.TakeArrival() && !A.S.D.TakeArrival(), "the scene is told once to show him his fleet anew");
+		A.Rest(0.8);
+		{
+			const Sheet& P = A.S.D.Paint();
+			Check(std::none_of(P.Items.begin(), P.Items.end(), [&P](const Item& I) { return I.What == Shape::Box && I.W > P.Wide - 1.0 && I.H > P.High - 1.0; }), "and the dark is gone");
+		}
+		A.Key("N");
+		Check(A.S.D.Pace() == 1.0 && Says(A.Frame(), "no quiet to pass over"), "once the guns fire there is nothing to pass over");
+
+		Table B;
+		B.Key("Space");
+		Check(Says(B.Frame(), "press N to go there now") && B.ClickOn("nextmoment"), "the line under the bar says so, and is its button");
+		B.Rest(0.4);
+		B.Key("N");
+		Check(B.S.D.Pace() == 8.0 && B.S.D.TakeArrival(), "N again stops there");
+		B.Key("N");
+		B.Rest(0.4);
+		B.Key("Space");
+		Check(B.S.D.Pace() == 0.0 && Says(B.Frame(), "PAUSED"), "Space holds the battle where it is");
+		B.Key("N");
+		B.Rest(0.4);
+		Check(B.S.D.Pace() == 120.0, "and N goes on from there");
+		B.Key("Esc");
+		Check(B.S.D.Pace() == 8.0, "Esc ends it");
+		B.S.D.TakeArrival();
+		B.Key("C");
+		B.Key("N");
+		B.Rest(0.4);
+		Check(B.S.D.Looking() == View::Fleet && B.S.D.Pace() == 120.0, "from the film");
+		B.Key("N");
+		Check(B.S.D.Looking() == View::Film && !B.S.D.TakeArrival(), "back to the film");
+		B.Key("C");
+
+		// Aircraft stop it; those he has seen he can pass over, and the next lot stops it again.
+		const auto Raid = [&B](bool bOn) { for (auto& One : B.S.Ships) if (One.Piece == 1) One.bRaided = bOn; };
+		B.Clear();
+		B.Key("N");
+		B.Rest(0.4);
+		Raid(true);
+		B.Frame();
+		Check(B.S.D.Pace() == 1.0 && Says(B.Frame(), "AIRCRAFT OVER YOUR FLEET"), "aircraft over his fleet stop it, at the battle's own pace");
+		B.Key("N");
+		B.Rest(0.6);
+		Check(B.S.D.Pace() == 120.0, "N passes those over");
+		Raid(false);
+		B.Rest(0.3);
+		Raid(true);
+		B.Frame();
+		Check(B.S.D.Pace() == 1.0, "the next ones stop it again");
+	}
+
+	/** The row "seaopening": BEGIN opens on the film of the men running to their guns, and any key or click gives him the command. */
+	void TheOpening()
+	{
+		std::printf("The opening, filmed\n");
+		const auto Made = [](Table& T) { T.S.D.OpensOnFilm(true); T.Frame(); T.Clear(); };
+		const auto Bare = [](Table& T) { const Sheet& P = T.S.D.Paint(); return P.Spots.empty() && std::count_if(P.Items.begin(), P.Items.end(), [](const Item& I) { return I.What == Shape::Words; }) == 2; }; // (its words, and their shadow)
+		{
+			Table A;
+			Made(A);
+			Check(A.S.D.Waiting() && !A.S.D.Opening() && A.S.D.Looking() == View::Fleet, "the opening card stands as ever");
+			Check(A.Key("Space") && !A.S.D.Waiting() && A.S.D.Opening() && A.S.D.Looking() == View::Film && !A.S.D.TakeCommand() && !A.S.D.TakeArrival(), "Space begins, and the film has the picture");
+			Check(A.S.D.Pace() == 8.0 && A.S.D.Hurries(), "the approach is run as ever (the scene strolls and makes it good)");
+			A.Rest(0.3);
+			Check(Bare(A) && Says(A.Frame(), "Any key: take command"), "the desk is gone but for one line");
+			A.S.D.Move(700.0, 860.0);
+			A.Rest(1.0);
+			Check(A.S.D.Opening() && Bare(A), "a pointer moved brings nothing back, at the picture's foot neither");
+			A.S.D.OpeningDone();
+			Check(!A.S.D.Opening() && A.S.D.Looking() == View::Fleet && A.S.D.TakeArrival() && !A.S.D.TakeCommand() && !A.S.D.TakeArrival(), "it ends by itself: his fleet, as at any opening, told once");
+			A.S.D.OpeningDone();
+			Check(!A.S.D.TakeArrival(), "and not again");
+			A.Rest(0.6);
+			Check(!Bare(A) && !Says(A.Frame(), "Any key"), "his desk is back");
+			A.Key("C");
+			Check(A.S.D.Looking() == View::Film && !A.S.D.Opening(), "C is the ordinary film from then on");
+			std::vector<std::string> Learnt = A.S.D.TakeLearnt();
+			Check(Learnt.empty(), "nothing counts as learnt that he knew");
+		}
+		{
+			Table A(false);
+			Made(A);
+			A.Key("Space");
+			A.S.D.TakeLearnt();
+			A.Rest(2.0);
+			Check(A.S.D.TakeLearnt().empty(), "the film that comes by itself teaches him no key");
+			A.Key("C");
+			Check(A.S.D.Looking() == View::Film && !A.S.D.Opening() && !A.S.D.TakeCommand() && A.S.D.TakeLearnt() == std::vector<std::string>{ "film" }, "C keeps the film, as the ordinary one");
+		}
+		for (const char* K : { "Space", "Esc", "Enter" })
+		{
+			Table A;
+			Made(A);
+			A.ClickOn("begin");
+			Check(A.S.D.Opening(), "a click on BEGIN opens on the film too");
+			Check(A.S.D.Key(K, true, false, false, true) && A.S.D.Opening(), std::string(K) + " still held from before does not end it");
+			Check(A.S.D.Key(K, true, false, false, false) && A.S.D.Opening(), "nor a second tap of it at once");
+			A.Rest(0.6);
+			Check(A.Key(K) && !A.S.D.Opening() && A.S.D.Looking() == View::Fleet && A.S.D.TakeCommand() && !A.S.D.TakeCommand() && !A.S.D.TakeArrival() && A.S.D.Pace() == 8.0, std::string(K) + " ends it and does nothing else: he stands over his fleet, the battle running");
+		}
+		{
+			Table A;
+			Made(A);
+			A.Key("Space");
+			Check(!A.S.D.Key("W", true, false, false, false) && !A.S.D.Opening() && A.S.D.TakeCommand(), "a key of the camera's ends it and is the camera's");
+			Table B;
+			Made(B);
+			B.Key("Space");
+			B.Key("1");
+			Check(!B.S.D.Opening() && B.S.D.InHand() == Ids{ 1, 2 } && B.S.D.TakeCommand(), "a number ends it and picks his ships");
+			Table C;
+			Made(C);
+			C.Key("Space");
+			C.Key("V");
+			Check(!C.S.D.Opening() && C.S.D.Looking() == View::Ride, "V ends it aboard a ship");
+			Table D;
+			Made(D);
+			D.Key("Space");
+			D.Rest(1.0);
+			D.Key("N");
+			D.Rest(0.4);
+			Check(!D.S.D.Opening() && D.S.D.Looking() == View::Fleet && D.S.D.Pace() == 120.0, "N ends it and passes the quiet over");
+			Table E;
+			Made(E);
+			E.Key("Space");
+			Check(!E.S.D.Key("Tab", true, false, true, false) && E.S.D.Opening(), "a key with Command is the system's");
+		}
+		{
+			Table A;
+			Made(A);
+			A.Key("Space");
+			A.S.D.Double(0, 700.0, 400.0);
+			A.S.D.Up(0, 700.0, 400.0);
+			A.Frame();
+			Check(A.S.D.Opening(), "the second half of a double click on BEGIN is not meant for the film");
+			A.Rest(0.6);
+			double X = 0.0, Y = 0.0;
+			A.Hull(1, X, Y);
+			A.Click(0, X, Y);
+			Check(!A.S.D.Opening() && A.S.D.TakeCommand() && A.S.D.InHand().empty() && A.Got.empty(), "a click ends it, and is spent on that: no ship picked by a click into the film");
+			A.Click(0, X, Y);
+			Check(A.S.D.InHand() == Ids{ 1 }, "the next one picks her");
+			Table B;
+			Made(B);
+			B.Key("2");
+			const Ids Had = B.S.D.InHand();
+			B.Key("Space");
+			B.Rest(0.6);
+			B.Hull(11, X, Y);
+			B.Click(1, X, Y);
+			Check(!B.S.D.Opening() && B.Got.empty() && !Had.empty() && B.S.D.InHand() == Had, "nor an order given; whom he had in hand he has still");
+		}
+		{
+			Table A;
+			Made(A);
+			A.Key("N");
+			Check(!A.S.D.Waiting() && !A.S.D.Opening() && A.S.D.Looking() == View::Fleet, "N on the card: straight to the first gun, no film");
+			Table B;
+			Made(B);
+			B.Key("Space");
+			B.Rest(1.0);
+			B.M.bQuiet = false;
+			B.Give();
+			Check(!B.S.D.Opening() && B.S.D.Looking() == View::Fleet && B.S.D.TakeCommand(), "the first gun ends it");
+			Table C;
+			Made(C);
+			for (auto& One : C.S.Ships) if (One.Piece == 1) One.bRaided = true;
+			C.Frame();
+			C.Key("Space");
+			Check(!C.S.D.Opening() && C.S.D.Looking() == View::Fleet, "with aircraft over a fleet already there is none");
+			Table D;
+			Made(D);
+			D.Key("Space");
+			D.Rest(1.0);
+			for (auto& One : D.S.Ships) if (One.Piece == 11) One.bRaided = true;
+			D.Frame();
+			Check(!D.S.D.Opening() && D.S.D.TakeCommand(), "and those that come end it");
+			Table E;
+			Made(E);
+			E.Key("Space");
+			E.Rest(SeaAdmiral::Desk::OpeningMost - 1.0);
+			Check(E.S.D.Opening(), "it may take its time");
+			E.Rest(1.5);
+			Check(!E.S.D.Opening() && E.S.D.TakeCommand(), "but not for ever");
+			Table F;
+			F.Key("Space");
+			Check(!F.S.D.Opening() && F.S.D.Looking() == View::Fleet, "with the row off BEGIN is what it was");
+			Made(E);
+			E.S.Open(Read(E.M.Opened()));
+			Check(E.S.D.Waiting() && !E.S.D.Opening() && !E.S.D.TakeCommand(), "a new battle on the same desk is clean");
+		}
 	}
 
 	void Asks()
@@ -890,19 +1394,579 @@ namespace
 			Many += (I ? "," : "") + std::string("{\"t\":3,\"what\":\"") + Kinds[I % 5] + "\",\"unit\":" + std::to_string(I % 2 ? I % 5 + 1 : 11 + I % 3) + ",\"side\":\"" + (I % 2 ? "att" : "def") + "\",\"x\":9000,\"y\":9000,\"extra\":{\"cls\":\"dd\"}}";
 		A.M.Events = Many + "]";
 		A.Give();
-		P = &A.Frame();
-		Lines = 0;
-		for (const auto& B : P->Spots) Lines += P->Book->Text(B.Name).compare(0, 5, "news:") == 0;
-		Check(Lines == 3, "never more than three, whatever comes at once");
 		A.M.Events = "[]";
+		{
+			int Most = 0, New = 0;
+			double Last = -99.0, Closest = 99.0;
+			std::string Was = NewsOn(A.Frame()).front();
+			for (int I = 0; I < 400; ++I)
+			{
+				const std::vector<std::string> On = NewsOn(A.Frame(0.05));
+				Most = std::max(Most, static_cast<int>(On.size()));
+				if (On.empty() || On.front() == Was) continue;
+				Was = On.front();
+				if (Last > 0.0) Closest = std::min(Closest, I * 0.05 - Last);
+				Last = I * 0.05;
+				++New;
+			}
+			Check(Most <= 3 && New >= 2 && Closest > 4.9, "sixty things at once: three lines at most, a new one every five seconds and no sooner");
+		}
 		A.M.T += 1.0;
 		char Z[256];
 		std::snprintf(Z, sizeof Z, "[{\"id\":900,\"kind\":\"torpedo\",\"unit\":12,\"side\":\"def\",\"at\":%.1f,\"until\":%.1f,\"x\":9300,\"y\":5600,\"extra\":{}}]", A.M.T, A.M.T + 90.0);
 		A.M.Zones = Z;
 		A.Give();
 		bool bCried = false;
-		for (int I = 0; I < 80 && !bCried; ++I) bCried = Says(A.Give(), "TORPEDOES");
+		for (int I = 0; I < 80 && !bCried; ++I) bCried = Says(A.Give(), "Torpedoes at our Battleship 1!");
 		Check(bCried, "torpedoes running at his ships are cried out");
+		struct From { double X, Y; const char* Said; };
+		for (const From& S : { From{ 9300.0, 9000.0, "From ahead." }, From{ 6000.0, 5200.0, "From her left." }, From{ 12500.0, 5200.0, "From her right." }, From{ 9300.0, 1000.0, "From behind." } })
+		{
+			Table C;
+			C.Key("Space");
+			C.M.Of(12).X = S.X;
+			C.M.Of(12).Y = S.Y;
+			std::snprintf(Z, sizeof Z, "[{\"id\":900,\"kind\":\"torpedo\",\"unit\":12,\"side\":\"def\",\"at\":%.1f,\"until\":%.1f,\"x\":9300,\"y\":5000,\"extra\":{}}]", C.M.T, C.M.T + 90.0);
+			C.M.Zones = Z;
+			C.Give();
+			Check(Says(C.Rest(0.5), std::string("Torpedoes at our Battleship 1! ") + S.Said), std::string("which side of her they come from, in plain words: ") + S.Said);
+		}
+	}
+
+	/** What a commander would be told from the first gun on, the weightiest first and each thing once. */
+	void FirstMinute()
+	{
+		std::printf("The first minute of gunfire\n");
+		Table A;
+		A.Key("Space");
+		std::vector<std::string> All;
+		const auto Watch = [&](double Seconds)
+		{
+			for (double Done = 0.0; Done < Seconds; Done += 0.1)
+			{
+				const std::vector<std::string> On = NewsOn(A.Frame(0.1));
+				if (!On.empty() && (All.empty() || All.back() != On.front())) All.push_back(On.front());
+			}
+		};
+		const auto Told = [&All](const std::string& Words) { return std::count(All.begin(), All.end(), Words) == 1; };
+		A.M.Of(11).Str = 0.99; // (a bomb's work, long before the guns)
+		A.Give();
+		Watch(3.0);
+		Check(All.empty(), "nothing to tell before the guns");
+		A.M.bQuiet = false;
+		A.M.Events = "[{\"t\":2,\"what\":\"contact\",\"side\":\"att\",\"unit\":3}]";
+		A.Give();
+		A.M.Events = "[]";
+		A.M.Of(1).Foe = 11;
+		A.Give();
+		Watch(6.0);
+		Check(All.size() == 2 && All[0] == "The first salvos! The fleets are in range." && All[1] == "Our battleships open fire.", "the first salvos, then the battleships' own");
+		A.M.Of(12).Str = 0.96;
+		A.M.Of(3).Str = 0.95;
+		A.Give();
+		Watch(12.0);
+		Check(Told("First hit! Our guns strike enemy Cruiser 1.") && Told("First hit on us: our Cruiser 1 is struck."), "the first hit on each side");
+		A.M.Of(12).Str = 0.93;
+		A.M.Of(1).Str = 0.96;
+		A.Give();
+		Watch(12.0);
+		Check(All.size() == 4, "and only the first");
+		A.M.Of(3).Str = 0.86;   // (a cruiser under three quarters)
+		A.M.Of(11).Str = 0.74;  // (a battleship under half)
+		A.M.Of(13).Str = 0.80;  // (destroyers: no word of their hulls)
+		A.Give();
+		Watch(0.5);
+		Check(All.back() == "Enemy Battleship 1 is badly damaged: hull 48%.", "the weightiest first");
+		Watch(12.0);
+		Check(All.size() == 6 && All.back() == "Our Cruiser 1 is damaged: hull 72%.", "then the lesser; nothing of destroyers");
+		A.M.Of(3).Str = 0.80;
+		A.Give();
+		Watch(12.0);
+		Check(All.size() == 6, "each quarter once");
+		A.M.Of(2).Str = 0.86;
+		A.Give();
+		A.M.Of(4).Str = 0.86;
+		A.Give();
+		A.M.Of(4).Str = 0.61;
+		A.Give();
+		Watch(12.0);
+		Check(All.size() == 8 && All.back() == "Our Carrier 1 is nearly finished: hull 22%.", "two quarters in a breath: only the last is said");
+		// The ship he named, knocked out by the one he sent at her.
+		A.ClickCard(1);
+		double X = 0.0, Y = 0.0;
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		A.M.Of(11).Str = 0.6;
+		A.M.Events = "[{\"t\":9,\"what\":\"sea:burning\",\"unit\":11,\"side\":\"def\",\"x\":9500,\"y\":9000,\"extra\":{\"cls\":\"bb\"}}]";
+		A.M.Of(11).State = "gone";
+		A.M.Of(1).Order.clear();
+		A.Give();
+		A.M.Events = "[]";
+		Watch(12.0);
+		Check(All.size() == 9 && All.back() == "Our Battleship 1 knocked out enemy Battleship 1: she is burning and out of the fight!", "his own ship's work is said to be hers");
+		Table B;
+		B.Key("Space");
+		B.M.bQuiet = false;
+		B.Hull(11, X, Y);
+		B.S.D.Move(X, Y);
+		B.Key("F");
+		B.M.Of(11).State = "gone";
+		for (Ship& S : B.M.Ships) S.Order.clear();
+		B.M.Events = "[{\"t\":2,\"what\":\"sea:sunk\",\"unit\":11,\"side\":\"def\",\"x\":9500,\"y\":9000,\"extra\":{\"cls\":\"bb\"}}]";
+		B.Give();
+		B.M.Events = "[]";
+		Check(Says(B.Rest(6.0), "Your fleet sank enemy Battleship 1!"), "and his whole fleet's to be its own");
+		if (std::getenv("SEA_ADMIRAL_NEWS")) for (const std::string& L : All) std::printf("    %s\n", L.c_str());
+		// (a strike of three carriers is one line)
+		Table C;
+		C.Key("Space");
+		C.M.Events = "[{\"t\":1,\"what\":\"ability\",\"side\":\"def\",\"extra\":{\"key\":\"strike\",\"target\":1}},{\"t\":1,\"what\":\"ability\",\"side\":\"def\",\"extra\":{\"key\":\"strike\",\"target\":2}},"
+			"{\"t\":1,\"what\":\"ability\",\"side\":\"def\",\"extra\":{\"key\":\"strike\",\"target\":4}}]";
+		C.Give();
+		C.M.Events = "[]";
+		Check(Says(C.Rest(0.3), "Enemy bombers in the air: they are after our Battleship 1 and 2 more ships."), "three carriers' aircraft together: one line");
+		// (a second strike at the same ship is told as one)
+		C.Rest(20.0);
+		C.M.Events = "[{\"t\":30,\"what\":\"sea:strike\",\"unit\":1,\"side\":\"def\"}]";
+		C.Give();
+		C.M.Events = "[]";
+		C.Rest(20.0);
+		C.M.Events = "[{\"t\":60,\"what\":\"sea:strike\",\"unit\":1,\"side\":\"def\"}]";
+		C.Give();
+		C.M.Events = "[]";
+		Check(Says(C.Rest(6.0), "Enemy bombers attack our Battleship 1 again."), "a second strike comes \"again\", not in the same words");
+	}
+
+	/** Whose ship every line speaks of, both fleets having a Battleship 1, a Cruiser 1 and Destroyers 1 (Whose, above, holds
+	 * every page of every test to it; here each thing that can be said is said once). */
+	void WhoseShip()
+	{
+		std::printf("Whose ship\n");
+		Table A;
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.Give();
+		const auto Told = [&A](const std::string& What, int Unit, const char* Side, const std::string& Extra, const std::string& Words)
+		{
+			char E[400];
+			std::snprintf(E, sizeof E, "[{\"t\":%.1f,\"what\":\"%s\",\"unit\":%d,\"side\":\"%s\",\"x\":9000,\"y\":9000,\"extra\":{%s}}]", A.M.T + 1.0, What.c_str(), Unit, Side, Extra.c_str());
+			A.M.Events = E;
+			A.Give();
+			A.M.Events = "[]";
+			// (what is weightier may be told first)
+			bool bSaid = false;
+			for (int I = 0; I < 160 && !bSaid; ++I) bSaid = Says(A.Frame(0.1), Words);
+			Check(bSaid, Words);
+			A.Rest(12.0);
+		};
+		Told("sea:sunk", 11, "def", "\"cls\":\"bb\"", "Enemy Battleship 1 is sunk!");
+		Told("sea:sunk", 2, "att", "\"cls\":\"bb\"", "Our Battleship 2 is sunk.");
+		Told("sea:burning", 12, "def", "\"cls\":\"ca\"", "Enemy Cruiser 1 is burning and out of the fight.");
+		Told("sea:burning", 3, "att", "\"cls\":\"ca\"", "Our Cruiser 1 is burning and out of the fight.");
+		Told("sea:sunk", 13, "def", "\"cls\":\"dd\"", "Enemy destroyer sunk!");
+		Told("sea:sunk", 5, "att", "\"cls\":\"dd\"", "We have lost a destroyer.");
+		Told("sea:torpedoHit", 11, "def", "", "Our torpedoes hit enemy Battleship 1!");
+		Told("sea:torpedoHit", 1, "att", "", "Torpedo hit on our Battleship 1!");
+		Told("sea:torpedo", 5, "att", "\"target\":11", "Our Destroyers 1 fire torpedoes at enemy Battleship 1.");
+		Told("sea:strike", 1, "def", "\"landed\":5,\"flown\":6", "Enemy bombers attack our Battleship 1.");
+		Told("sea:strike", 12, "att", "\"landed\":5,\"flown\":6", "Our bombers attack enemy Cruiser 1.");
+		Told("ability", 4, "att", "\"key\":\"strike\",\"target\":11,\"count\":40", "40 bombers fly off to strike enemy Battleship 1.");
+		Told("ability", 11, "def", "\"key\":\"strike\",\"target\":4", "they are after our Carrier 1.");
+		Told("wavering", 5, "att", "", "Our Destroyers 1 are wavering.");
+		Told("routing", 3, "att", "", "Our Cruiser 1 has had enough and breaks off.");
+		Told("sea:comb", 1, "att", "", "Our Battleship 1 turns away from the torpedoes.");
+		double X = 0.0, Y = 0.0;
+		A.ClickCard(1);
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		Check(Says(A.Frame(), "Our Battleship 1") && Says(A.Frame(), "engaging enemy Battleship 1"), "the ship in hand and what she is told, each with its side");
+		A.S.D.Leave();
+		A.Key("J");
+		Check(Says(A.Frame(), "Following our Battleship 1"), "the ship the view follows");
+		A.Key("J");
+		A.Key("Esc");
+		A.S.D.Move(X, Y);
+		Check(Says(A.Frame(), "Enemy Battleship 1  \xC2\xB7  hull"), "and an enemy under the pointer");
+	}
+
+	/** The page as one line of numbers and words, to hold two of them against each other. */
+	std::string Written(const Sheet& P)
+	{
+		std::string All;
+		for (const Item& I : P.Items)
+		{
+			char B[200];
+			std::snprintf(B, sizeof B, "%d %d %.1f %.1f %.1f %.1f %06x %.2f %d ", static_cast<int>(I.What), static_cast<int>(I.Layer), I.X, I.Y, I.W, I.H, I.Fill.Rgb, I.Fill.A, I.Count);
+			All += B + (I.Word >= 0 ? P.WordOf(I) : std::string()) + "\n";
+		}
+		for (const auto& S : P.Spots) All += P.Book->Text(S.Name) + "\n";
+		return All;
+	}
+
+	/** BROADSIDE (B) and the dodge (T), against a stand-in for the rules' answers (Made::Obey). */
+	void AdmiralsOrders()
+	{
+		std::printf("Broadside and the dodge\n");
+		double X = 0.0, Y = 0.0;
+		{
+			// Without the rules' word for them nothing of it is there, even if a view should speak of it.
+			Table A, B;
+			for (Table* One : { &A, &B })
+			{
+				One->Key("Space");
+				One->M.bQuiet = false;
+				One->M.bSays = One == &B;
+				One->M.Of(1).Fish = 30.0;
+				One->M.Of(1).Bears = 0.5;
+				One->M.Of(2).Fish = 40.0;
+				One->Give();
+				One->ClickCard(1);
+			}
+			bool bSame = true, bNone = true;
+			for (int I = 0; I < 40; ++I)
+			{
+				if (I == 10) bNone = !A.Key("B") && !A.Key("T") && !B.Key("B") && !B.Key("T") && !B.S.D.Press("broadside") && !B.S.D.Press("evade") && B.Got.empty();
+				const std::string Page = Written(A.Give(0.1));
+				bSame = bSame && Page == Written(B.Give(0.1));
+			}
+			Check(bNone, "without the rules' word for them B and T are nobody's keys, and send nothing");
+			Check(bSame && !B.Button("broadside", X, Y) && !Says(B.Frame(), "GUNS") && !Says(B.Frame(), "Torpedoes at"), "and the page is the same, thing for thing");
+		}
+		Table A(true, "att", true);
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.Give();
+		Check(A.Key("B") && A.Got.empty() && Says(A.Frame(), "Pick your ships first"), "B with nobody in hand says what it is for");
+		A.ClickCard(1);
+		A.ClickCard(3, true);
+		A.ClickCard(4, true);
+		A.Key("B");
+		Check(A.Got.size() == 1 && A.Do() == "sea:broadside" && A.UnitsOf() == Ids({ 1, 3 }), "B: the gun ships in hand turn side-on, the carrier not");
+		A.Clear();
+		A.Key("B");
+		Check(A.Got.empty() && Says(A.Frame(), "every gun firing"), "B again sends nothing");
+		A.ClickCard(1);
+		Check(Says(A.Frame(), "side-on to the enemy"), "her order is said by her name");
+		Check(A.ClickOn("hold") && A.Do() == "hold", "HOLD takes it back");
+		A.Clear();
+		Check(A.ClickOn("broadside") && A.Do() == "sea:broadside", "and the button gives it");
+		A.ClickCard(4);
+		A.Clear();
+		Check(!A.Button("broadside", X, Y) && A.Key("B") && A.Got.empty() && Says(A.Frame(), "no big guns"), "a carrier alone has no such button");
+
+		// How many of her guns can fire: of the one picked ship only.
+		A.ClickCard(3);
+		A.M.Of(3).Order.clear();
+		for (const auto& [Share, Words] : { std::pair<double, const char*>{ 1.0, "ALL GUNS" }, { 0.8, "MOST GUNS" }, { 0.45, "FEW GUNS" } })
+		{
+			for (const int Id : { 1, 2, 3 }) A.M.Of(Id).Bears = Share;
+			int N = 0;
+			const Sheet& P = A.Give();
+			for (const Item& I : P.Items) N += I.What == Shape::Words && P.WordOf(I) == Words;
+			Check(N == 1, std::string(Words) + ", said once");
+		}
+		Check(Says(A.Frame(), "FEW GUNS : turn her side-on (B)") || Says(A.Frame(), "FEW GUNS"), "and what to do about it");
+		A.Key("B");
+		A.S.D.Leave();
+		Check(Says(A.Frame(), "FEW GUNS") && !Says(A.Frame(), "turn her side-on"), "told so already: not said again");
+		A.Card(3, X, Y);
+		A.S.D.Move(X, Y);
+		Check(Says(A.Frame(), "few guns can fire"), "under the pointer too");
+		A.ClickCard(1, true);
+		Check(!Says(A.Frame(), "FEW GUNS"), "with several in hand nothing of guns");
+		A.S.D.Leave();
+		A.Key("Esc");
+
+		// Torpedoes.
+		A.Clear();
+		Check(A.Key("T") && A.Got.empty() && Says(A.Frame(), "No torpedoes are running at your ships"), "T with no torpedoes about says so");
+		A.M.Of(2).Fish = 48.0;
+		A.M.Of(5).Fish = 61.0;
+		A.Give();
+		Check(Says(A.Frame(), "Torpedoes at our Battleship 2 and one more ship!") && A.Button("evade", X, Y) && !Says(A.Frame(), "From her"), "the warning names her, and offers T");
+		A.Clear();
+		A.Key("T");
+		Check(A.Got.size() == 1 && A.Do() == "sea:evade" && A.UnitsOf() == Ids({ 2, 5 }), "T with nobody in hand: every ship with torpedoes at her");
+		A.Give();
+		Check(Says(A.Frame(), "Torpedoes at our Battleship 2 and one more ship! They are turning away") && !A.Button("evade", X, Y), "turning: it says so, and offers nothing more");
+		A.Clear();
+		A.Key("T");
+		Check(A.Got.empty() && Says(A.Frame(), "turning away already"), "T again sends nothing");
+		A.M.Of(2).Fish = A.M.Of(5).Fish = -1.0;
+		A.M.Of(2).bEvading = A.M.Of(5).bEvading = false;
+		A.M.Events = "[{\"t\":300,\"what\":\"sea:torpedoMiss\",\"unit\":2,\"side\":\"def\",\"extra\":{\"turned\":true}}]";
+		A.Give();
+		A.M.Events = "[]";
+		Check(!Says(A.Frame(), "Torpedoes at"), "past: the warning is gone");
+		Check(Says(A.Rest(6.0), "Torpedoes missed our Battleship 2!"), "and the news say they missed");
+		A.M.Of(1).Fish = 50.0;
+		A.M.Of(3).Fish = 30.0;
+		A.Give();
+		A.Key("Esc");
+		A.ClickCard(1);
+		A.Clear();
+		A.Key("T");
+		Check(A.UnitsOf() == Ids{ 1 }, "with one of them in hand T is for her");
+		A.Give();
+		Check(Says(A.Frame(), "Torpedoes at our Cruiser 1!") && A.Button("evade", X, Y), "the warning goes on for the one that does nothing yet");
+		A.Clear();
+		A.Key("Esc");
+		A.ClickCard(2);
+		Check(A.ClickOn("evade") && A.UnitsOf() == Ids{ 3 }, "with a ship in hand that has none at her, the warning's button is for those that have");
+		A.Give();
+		// (a ship he ordered before she dodged goes back to it: the desk keeps her order as the rules do)
+		A.M.Of(1).Order = "{\"kind\":\"attack\",\"target\":11}";
+		A.Give();
+		A.ClickCard(1);
+		A.S.D.Leave();
+		Check(Says(A.Frame(), "turning away from torpedoes"), "her order is shown again only when she is out of it");
+		A.M.Of(1).Fish = A.M.Of(3).Fish = -1.0;
+		A.M.Of(1).bEvading = A.M.Of(3).bEvading = false;
+		A.Give();
+		Check(Says(A.Frame(), "engaging enemy Battleship 1"), "and then it is");
+		// Refused: said plainly, and it can be asked again.
+		A.M.Of(1).Fish = 20.0;
+		A.Give();
+		A.S.D.Press("evade");
+		A.S.D.TakeOrders();
+		A.S.D.Answered(false);
+		Check(Says(A.Frame(), "Too late to turn") && A.Button("evade", X, Y), "too late: said so");
+		// The chase: a standing order could let them go.
+		A.M.Broken = "\"def\"";
+		for (const int Id : { 11, 12, 13 }) A.M.Of(Id).State = "routing";
+		A.Give();
+		A.Clear();
+		A.Key("B");
+		Check(A.Got.empty() && !A.Button("broadside", X, Y) && Says(A.Frame(), "running for home"), "in the chase there is no broadside to turn to");
+
+		// The whole bar in every window, with everything it can hold.
+		bool bAll = true;
+		for (const auto& Size : { std::pair<double, double>{ 1280, 720 }, { 1440, 900 }, { 1920, 1080 }, { 1024, 768 }, { 2560, 1664 } })
+		{
+			Table W(true, "att", true);
+			W.S.Window(Size.first, Size.second);
+			W.Frame();
+			W.Key("Space");
+			W.M.bQuiet = false;
+			W.M.Of(4).Bears = W.M.Of(1).Bears = 0.5;
+			W.M.Of(1).Fish = 12.0;
+			W.Give();
+			for (const int Id : { 1, 4 })
+			{
+				W.S.D.Press("pick:" + std::to_string(Id));
+				if (Id == 4) W.S.D.Down(0, 0, 0, false, false), W.S.D.Leave();
+				W.S.D.Press("main");
+				W.Frame();
+				bAll = bAll && W.Button("breakoff", X, Y) && W.Button("full", X, Y) && W.Button("main", X, Y) && (Id == 4 || W.Button("broadside", X, Y));
+			}
+		}
+		Check(bAll, "every fighting order stands in the bar at every size of window");
+	}
+
+	/** Where the rules have the admiral's orders three things are taught and no more, each as it matters: B, F and T. */
+	void AdmiralsTips()
+	{
+		Table A(false, "att", true);
+		const Sheet& Card = A.Rest(0.6);
+		Check(Says(Card, "ORDERS") && Says(Card, "right-click an enemy") && Says(Card, "fight by themselves") && !Says(Card, "Drag a box"), "with the admiral's orders the card says how a ship is told anything, and no tip stands under it");
+		const auto Tip = [&]() { for (const char* W : { "side-on to the enemy, so that", "is badly hurt. Press F", "Press T: the ships in danger", "Drag a box", "Space stops", "O opens", "C watches" }) if (Says(A.S.D.Paint(), W)) return std::string(W); return std::string(); };
+		A.S.D.Press("begin");
+		A.Rest(3.0);
+		Check(Tip().empty(), "far off yet: nothing to teach");
+		A.M.Minutes = 2;
+		A.Give();
+		A.Rest(1.5);
+		Check(Says(A.S.D.Paint(), "Nearly in range. Press 1 to pick your battleships, then B"), "nearly in range: B, and how to have the ships for it");
+		A.Key("1");
+		Check(Says(A.Frame(), "Nearly in range. Press B: your ships turn"), "with them in hand only the key");
+		// Torpedoes break in on it; the rest waits.
+		A.M.bQuiet = false;
+		A.M.Of(2).Fish = 40.0;
+		A.M.Of(12).Str = 0.7;
+		A.Give();
+		A.Rest(0.5);
+		Check(Tip() == "Press T: the ships in danger", "torpedoes running: T, at once");
+		A.Key("T");
+		A.M.Of(2).Fish = -1.0;
+		A.M.Of(2).bEvading = false;
+		A.Give();
+		A.Rest(2.0);
+		Check(Tip() == "is badly hurt. Press F" && Says(A.S.D.Paint(), "Enemy Cruiser 1 is badly hurt"), "learnt, and past: then the enemy that is badly hurt, by her name");
+		A.Clear();
+		// (he engaged another a while ago: F is for the one spoken of all the same)
+		double X = 0.0, Y = 0.0;
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		A.S.D.Leave();
+		A.Frame();
+		A.Clear();
+		A.Key("F");
+		Check(A.Do() == "attack" && A.Got[0]["target"].Int() == 12 && A.S.D.EnemyInMind() == 12, "F there is for the ship the line names");
+		A.Rest(5.0);
+		Check(Tip() == "side-on to the enemy, so that", "B again, not learnt yet");
+		A.Key("1");
+		A.Key("B");
+		A.Rest(5.0);
+		Check(Tip().empty(), "all three learnt: nothing more is taught");
+		std::vector<std::string> Got = A.S.D.TakeLearnt();
+		int N = 0;
+		for (const char* W : { "broadside", "focus", "dodge" }) N += static_cast<int>(std::count(Got.begin(), Got.end(), W));
+		Check(N == 3, "and the desk says so, for his next battle");
+
+		// Unheeded: half a minute, once more later, and then no more in this battle.
+		Table C(false, "att", true);
+		C.S.D.Press("begin");
+		C.M.bQuiet = false;
+		C.Give();
+		int Times = 0;
+		double Stood = 0.0;
+		bool bWas = false;
+		for (double S0 = 0.0; S0 < 240.0; S0 += 0.25)
+		{
+			const bool bIs = Says(C.Frame(0.25), "so that every gun can fire");
+			Times += bIs && !bWas;
+			Stood += bIs ? 0.25 : 0.0;
+			bWas = bIs;
+		}
+		Check(Times == 2 && Stood < 63.0, "a tip he does not heed comes twice, half a minute each, and lets him be");
+	}
+
+	/** A night action: who is not made out is nowhere on the screen, Z holds and opens fire, X fires star shell. */
+	void InTheDark()
+	{
+		std::printf("In the dark\n");
+		{
+			Table A(true, "att", true);
+			A.S.D.Press("begin");
+			A.Rest(0.5);
+			A.Clear();
+			Check(!A.S.D.Key("Z", true, false, false, false) && !A.S.D.Key("X", true, false, false, false) && !A.S.D.Press("holdfire") && !A.S.D.Press("star") && A.Rest(0.2).Items.size() > 0 && A.Got.empty() && !Says(A.Frame(), "HOLD FIRE"),
+				"by day Z and X are nobody's, and nothing of the night stands on the screen");
+		}
+		Table A(false, "att", true, true);
+		Check(Says(A.Rest(0.6), "NIGHT") && Says(A.S.D.Paint(), "A half moon, and your radar sees farther than their eyes") && Says(A.S.D.Paint(), "straight to the first sight of them"), "the card tells of the night, the moon and whose radar it is");
+		A.Key("Space");
+		A.Rest(1.0);
+		double X = 0.0, Y = 0.0;
+		const auto Nowhere = [&](int Id) { return !A.Tag(Id, X, Y) && !A.Mark(Id, false, X, Y); };
+		Check(Says(A.Frame(), "Nobody in sight") && Nowhere(11) && Nowhere(12) && Nowhere(13), "nobody made out yet: no tag, no mark on the plot");
+		A.Hull(11, X, Y);
+		A.S.D.Move(X, Y);
+		A.Frame();
+		Check(A.S.D.EnemyInMind() != 11, "and the pointer on the dark where she is finds nobody");
+		A.S.D.Leave();
+		Check(A.S.D.Pace() == 8.0 && Says(A.Frame(), "In sight in about 4 minutes"), "the fleets close at eight times the pace");
+
+		// Hold fire.
+		A.M.Minutes = 3;
+		A.Give();
+		A.Rest(1.5);
+		Check(Says(A.Frame(), "Press Z: your ships hold their fire"), "the first thing taught is to hold fire");
+		A.Clear();
+		Check(A.Key("Z") && A.Do() == "sea:holdFire" && A.Got[0]["on"].Truth() && A.UnitsOf() == Ids({ 1, 2, 3, 5 }) && Says(A.Frame(), "OPEN FIRE") && Says(A.Frame(), "Guns silent"), "Z: every ship with guns holds her fire");
+		A.Rest(6.0);
+		A.Clear();
+		Check(!Says(A.Frame(), "Press Z") && A.Key("X") && A.Got.empty() && Says(A.Frame(), "star shell reaches 5.4 km"), "star shell is refused while nobody is near enough");
+		std::vector<std::string> Got = A.S.D.TakeLearnt();
+		Check(std::count(Got.begin(), Got.end(), "silence") == 1, "and the desk says that he knows it");
+
+		// Made out: x8 ends, a bell, and he has the choice.
+		A.Rest(3.0);
+		A.M.bSighted = A.M.bInReach = true;
+		A.M.Of(11).bUnseen = false;
+		A.Clear();
+		A.Give();
+		Check(A.S.D.Pace() == 1.0 && Says(A.Frame(), "SHIPS IN THE DARK") && std::count(A.Heard.begin(), A.Heard.end(), "bell") == 1, "the first of them made out: \xC3\x97" "1, said, with a bell");
+		A.Rest(3.0);
+		Check(Says(A.Frame(), "ENEMY BATTLESHIP 1") && !Says(A.Frame(), "GERMAN FLEET") && A.Mark(11, false, X, Y) && Nowhere(12) && Says(A.Frame(), "Enemy at 3.4 km") && Says(A.Frame(), "No sign they have seen us"), "she alone has a tag and a mark, and the line says how near she is");
+		A.Key("N");
+		Check(A.S.D.Pace() == 1.0 && Says(A.Frame(), "no quiet to pass over"), "N passes nothing over any more");
+		A.Rest(5.0);
+		Check(!Says(A.Frame(), "open fire first"), "far off yet: nothing to teach");
+		for (const int Id : { 11, 12, 13 }) A.M.Of(Id).Y -= 1700.0;
+		A.Give();
+		A.Rest(1.5);
+		Check(Says(A.Frame(), "Press Z: open fire first!"), "near enough, and not seen: open fire");
+		A.M.bHidden = false;
+		A.Give();
+		Check(Says(A.Frame(), "They have seen us") && Says(A.Frame(), "open fire before they do"), "or before they do, once they have seen him");
+		// The one he marked goes out of sight.
+		A.Hull(11, X, Y);
+		A.Click(0, X, Y);
+		Check(A.S.D.EnemyInMind() == 11, "marked with a click");
+		A.S.D.Leave();
+		A.M.Of(11).bUnseen = true;
+		A.Give();
+		Check(A.S.D.EnemyInMind() < 0 && Nowhere(11) && Says(A.Frame(), "Lost from sight"), "out of sight again: no mark, no tag, and the line says so");
+		A.M.Of(11).bUnseen = false;
+		A.Give();
+
+		// Star shell, once for one word.
+		A.Clear();
+		Check(A.ClickOn("star") && A.Do() == "sea:star" && A.UnitsOf() == Ids({ 1, 2, 3, 5 }) && Says(A.Frame(), "in 8 seconds, and your guns open fire"), "STAR SHELL: by the button, and it says when it bursts");
+		A.Give();
+		A.Clear();
+		A.Key("X");
+		Check(A.Got.empty() && Says(A.Frame(), "ready in 90 seconds"), "the next one is not ready yet");
+		A.Key("Z");
+		Check(A.Do() == "sea:holdFire" && !A.Got[0]["on"].Truth() && Says(A.Frame(), "Open fire!"), "Z again: open fire");
+
+		// Torpedoes from nobody in sight are not cried; a gun ends the line.
+		A.Clear();
+		A.M.Events = "[{\"t\":9,\"what\":\"sea:torpedo\",\"unit\":13,\"side\":\"def\",\"x\":9,\"y\":9,\"extra\":{\"target\":1,\"unseen\":true}}]";
+		A.Give();
+		Check(std::count(A.Heard.begin(), A.Heard.end(), "bell") == 0, "torpedoes launched by nobody in sight ring no bell");
+		A.M.Events = "[]";
+		A.M.bMet = true;
+		A.M.bQuiet = false;
+		A.Give();
+		Check(Says(A.Frame(), "THE GUNS OPEN FIRE") && !Says(A.Frame(), "HOLD FIRE") && !Says(A.Frame(), "STAR SHELL"), "the first gun: said, and the night's line is gone");
+		A.Clear();
+		A.Key("Z");
+		Check(A.Got.empty() && Says(A.Frame(), "nothing left to hide"), "and Z has nothing to do any more");
+	}
+
+	/** Nothing on the page says what whole battles against the rules have shown to be untrue. */
+	void TrueAdvice()
+	{
+		std::printf("What the advice says\n");
+		const auto All = [](const Sheet& P) { std::string S; for (const Item& I : P.Items) if (I.What == Shape::Words) S += P.WordOf(I) + " "; return S; };
+		for (const bool bAdmiral : { false, true })
+			for (const int Fleet : { 0, 1, 2 }) // (all kinds; no carrier; destroyers alone)
+			{
+				Table A(false, "att", bAdmiral);
+				if (Fleet) std::erase_if(A.M.Ships, [&](const Ship& S) { return S.bHis && (std::string(S.Cls) == "cv" || (Fleet == 2 && std::string(S.Cls) != "dd")); });
+				A.S.D.Begin(Read(A.M.Opened()));
+				A.S.Last = Read(A.M.Text());
+				const std::string Page = All(A.Rest(0.6));
+				Check(Page.find("press K") == std::string::npos && Page.find("one ship at a time") == std::string::npos && Page.find("(F)") == std::string::npos, "the card promises nothing that does not work");
+				Check((Page.find("turn your battleships and cruisers side-on") != std::string::npos) == (!bAdmiral && Fleet < 2) && (Page.find("aircraft out by themselves") != std::string::npos) == (!bAdmiral && Fleet == 0), "it says what does, for the fleet he has");
+			}
+		Table A;
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.M.NearHis = 0.8;
+		Check(Says(A.Give(), "NEAR BREAKING OFF. R may save a badly hit ship."), "near breaking off: what R can do, and no more");
+
+		// The bar between the flags says what it is, and under the pointer how far along each fleet is.
+		Table R0;
+		R0.Key("Space");
+		const auto OnRope = [&R0](const char* Words)
+		{
+			for (const auto& Q : R0.S.D.Paint().Spots)
+				if (R0.S.D.Paint().Book->Text(Q.Name) == "rope") { R0.S.D.Move(Q.X + Q.W * 0.4, Q.Y + Q.H / 2); break; }
+			return Says(R0.Frame(), Words);
+		};
+		Check(Says(R0.Frame(), "WHO BREAKS OFF FIRST") && OnRope("Nobody is hurt yet"), "the bar between the flags has its words");
+		R0.M.bQuiet = false;
+		R0.M.NearHis = 0.35;
+		R0.M.NearTheirs = 0.6;
+		R0.Give();
+		Check(OnRope("our fleet 35% of the way, the German fleet 60%") && R0.S.D.Paint().Pointer == 0, "and under the pointer the two figures; it is nothing to press");
+		R0.M.Broken = "\"def\"";
+		R0.Give();
+		R0.S.D.Press("no");
+		Check(OnRope("the German fleet has broken off") || Says(R0.Frame(), "PURSUE"), "and who it was");
 	}
 
 	void Tips()
@@ -934,6 +1998,7 @@ namespace
 		Table B(false);
 		B.S.D.Knows(Got);
 		Check(!Says(B.Rest(2.0), "Click one of your ships"), "what he has learnt is never shown again");
+		AdmiralsTips();
 	}
 
 	void Ending()
@@ -1116,7 +2181,17 @@ namespace
 		bool ClickCard(int Id, bool bShift = false)
 		{
 			double X = 0.0, Y = 0.0;
-			if (!CardOf(S.D, S.Wide(), S.High(), S.Last["sea"]["called"][std::to_string(Id).c_str()].Str(""), X, Y)) return false;
+			const std::string Called = S.Last["sea"]["called"][std::to_string(Id).c_str()].Str("");
+			if (!CardOf(S.D, S.Wide(), S.High(), Called, X, Y))
+			{
+				// (a crowded tray: the card of her kind first, which takes them all in hand; with Shift he would lose those he has)
+				int Kind = 0;
+				const Json& U = S.Last["units"];
+				for (size_t I = 0; I < U.Count(); ++I)
+					if (U.At(I)["id"].Int() == Id) { const std::string Cls = U.At(I)["extra"]["cls"].Str(""); Kind = Cls == "bb" ? 0 : Cls == "cv" ? 1 : Cls == "ca" ? 2 : 3; }
+				Go(0.7);
+				if (bShift || !ClickOn("group:" + std::to_string(Kind)) || !CardOf(S.D, S.Wide(), S.High(), Called, X, Y)) return false;
+			}
 			Click(0, X, Y, bShift);
 			return true;
 		}
@@ -1131,10 +2206,10 @@ namespace
 	/** What the rules hold for a piece now. */
 	std::string Holds(const Scene& S, int Id) { return S.Last["sea"]["orders"][std::to_string(Id).c_str()]["kind"].Str("none"); }
 
-	void Play(const char* Script, int Which, int Seed, bool bAttacker)
+	void Play(const char* Script, int Which, int Seed, bool bAttacker, bool bAdmiral, bool bNight)
 	{
-		std::printf("An admiral's battle: practice %d, seed %d, %s\n", Which, Seed, bAttacker ? "attacking" : "defending");
-		Rules R(Script, Which, Seed, bAttacker);
+		std::printf("An admiral's battle: practice %d, seed %d, %s%s\n", Which, Seed, bAttacker ? "attacking" : "defending", bNight ? ", by night" : bAdmiral ? ", with broadside and the dodge" : "");
+		Rules R(Script, Which, Seed, bAttacker, bAdmiral, bNight);
 		Scene S;
 		S.Window(Windows[Seed % 5][0], Windows[Seed % 5][1]);
 		S.Open(R.Opened);
@@ -1143,7 +2218,7 @@ namespace
 		H.Go(0.6);
 		Check(S.D.Waiting(), "the card stands");
 		H.Key("Space");
-		int Shown = 0, Asked = 0, Lost = 0;
+		int Shown = 0, Asked = 0, Lost = 0, Dodged = 0, Undodged = 0;
 		double Stuck = 0.0, LastT = -1.0;
 		long Turns = 0;
 		if (const std::vector<int> Cv = H.Of(true, "cv"); !Cv.empty())
@@ -1192,12 +2267,47 @@ namespace
 			H.Go(H.Roll(0.3, 1.6));
 			const std::vector<int> Us = H.Of(true), Them = H.Of(false);
 			if (Us.empty() || Them.empty()) { H.Go(1.0); continue; }
+			const auto AtOurs = [&]()
+			{
+				const Json& Fish = S.Last["sea"]["fish"];
+				for (size_t I = 0; I < Fish.Count(); ++I)
+					if (std::find(Us.begin(), Us.end(), std::atoi(Fish.Keys[I].c_str())) != Us.end()) return true;
+				return false;
+			};
+			if (bAdmiral && AtOurs() && !S.Last["sea"]["broken"].IsString())
+			{
+				// Torpedoes at his ships: T, or the button, and the next view has every one of them turning.
+				H.Key("Esc");
+				if (H.Pick(2)) H.Key("T"); else H.ClickOn("evade");
+				H.Go(0.3);
+				if (S.Last["sea"]["broken"].IsString()) continue; // (a fleet broke off in that very second)
+				const Json& Fish = S.Last["sea"]["fish"];
+				for (size_t I = 0; I < Fish.Count(); ++I)
+					if (Fish.Values[I]["in"].Num() < 80.0 && !Fish.Values[I]["evading"].Truth() && std::find(Us.begin(), Us.end(), std::atoi(Fish.Keys[I].c_str())) != Us.end()) ++Undodged;
+				++Dodged;
+			}
+			if (const Json& Dark = S.Last["sea"]["night"]; bNight && !Dark["met"].Truth() && !S.Last["sea"]["broken"].IsString())
+			{
+				// By night: guns silent from the start, open once the enemy is near or has seen him, now and then with star shell.
+				const bool bSilent = Dark["held"].Int() > 0, bNow = Dark["sighted"].Truth() && (Dark["near"].Num(9999.0) < 2300.0 || !Dark["hidden"].Truth());
+				if (bSilent ? bNow : !bNow)
+				{
+					H.Key("Esc");
+					if (bSilent && Dark["inReach"].Truth() && Dark["star"].Int() == 0 && H.Pick(3) == 0) H.Key("X");
+					else if (H.Pick(2) || !H.ClickOn("holdfire")) H.Key("Z");
+					H.Go(0.3);
+				}
+			}
 			const int A = Us[static_cast<size_t>(H.Pick(static_cast<int>(Us.size())))], E = Them[static_cast<size_t>(H.Pick(static_cast<int>(Them.size())))];
 			double X = 0.0, Y = 0.0;
 			bool bHas = false;
 			const bool bChase = S.Last["sea"]["broken"].IsString();
-			switch (H.Pick(13))
+			switch (H.Pick(bAdmiral ? 16 : 13))
 			{
+			case 13: case 14: case 15:
+				H.Key(std::to_string(1 + H.Pick(3)).c_str());
+				if (H.Pick(2) == 0 || !H.ClickOn("broadside")) H.Key("B");
+				break;
 			case 0:
 				bHas = H.Spot(A, X, Y);
 				if (bHas) H.Click(0, X, Y);
@@ -1285,17 +2395,76 @@ namespace
 		Check(S.D.Closed(), "he fought it to the end and closed the card");
 		if (S.Refused) std::printf("  refused: %s\n", S.LastRefused.c_str());
 		Check(S.Refused == 0, std::to_string(S.Orders) + " orders, none refused");
+		if (bNight) Check(H.Given["sea:holdFire"] > 0, "he held his fire in the dark");
+		if (bAdmiral) Check(H.Given["sea:broadside"] > 0 && (Dodged == 0 || H.Given["sea:evade"] > 0) && Undodged <= Dodged / 4, "broadsides given, and torpedoes dodged " + std::to_string(Dodged) + " times");
 		Check(Lost == 0, "every hold he gave stood in the next view (" + std::to_string(Shown) + " of " + std::to_string(Asked) + ")");
 		std::string All;
 		for (const auto& G : H.Given) All += " " + G.first + " " + std::to_string(G.second);
 		std::printf("  given:%s; %.0f battle seconds, %ld frames\n", All.c_str(), S.T, H.Frames);
 	}
 
+	/** A whole battle watched, the news written down: from the first gun on something is told, never more than a line in five real
+	 * seconds (but that a fleet has broken off), and never the same line twice. He gives one order: his fleet at one enemy. */
+	void Listen(const char* Script, int Which, int Seed, bool bAttacker, int Speed, bool bAdmiral, bool bNight)
+	{
+		std::printf("The news of a battle: practice %d, seed %d, %s, at \xC3\x97%d\n", Which, Seed, bAttacker ? "attacking" : "defending", Speed);
+		Rules R(Script, Which, Seed, bAttacker, bAdmiral, bNight);
+		Scene S;
+		S.Window(1920.0, 1080.0);
+		S.Open(R.Opened);
+		Behind(S, 2300.0, 420.0, 8.0);
+		S.D.Press("begin");
+		std::vector<std::string> Shown;
+		std::map<std::string, int> Times;
+		double Now = 0.0, Last = -99.0, Contact = -1.0, Longest = 0.0, Quiet = 0.0;
+		int Close = 0, Twice = 0, Most = 0;
+		while (!S.D.Over() && S.Last["over"].IsNull() && Now < 1500.0)
+		{
+			const Sheet& P = S.Frame(R, 0.1);
+			if (S.D.AsksChase(0.5)) break;
+			if (S.D.Pace() > 0.0) Now += 0.1;
+			if (Contact < 0.0 && S.Last["contact"].IsNumber())
+			{
+				Contact = Last = Now;
+				for (int V = 1; V < Speed; V *= 2) S.D.Key("Plus", true, false, false, false);
+				for (const char* Cls : { "bb", "ca", "dd" })
+				{
+					std::vector<int> Foe;
+					const Json& U = S.Last["units"];
+					for (size_t I = 0; I < U.Count(); ++I)
+						if (U.At(I)["side"].Str("") != S.Last["me"].Str("") && U.At(I)["extra"]["cls"].Str("") == Cls) Foe.push_back(U.At(I)["id"].Int());
+					if (Foe.empty()) continue;
+					S.D.Press("main");
+					S.D.Press("clear");
+					break;
+				}
+			}
+			const std::vector<std::string> On = NewsOn(P);
+			Most = std::max(Most, static_cast<int>(On.size()));
+			if (On.empty() || (!Shown.empty() && On.front() == Shown.back())) continue;
+			const bool bBreak = On.front().find("had enough") != std::string::npos;
+			if (Contact >= 0.0)
+			{
+				if (Now - Last < 4.85 && !bBreak && Shown.size() && Last > Contact) ++Close;
+				if (S.Last["sea"]["broken"].IsNull()) { Longest = std::max(Longest, Now - Last); if (Now - Contact < 60.0) Quiet = std::max(Quiet, Now - Last); }
+				Last = Now;
+			}
+			Shown.push_back(On.front());
+			if (++Times[On.front()] > 1) { ++Twice; std::printf("    twice: %s\n", On.front().c_str()); }
+			if (std::getenv("SEA_ADMIRAL_NEWS")) std::printf("    %6.1f s  %5.0f  %s\n", Contact < 0.0 ? -1.0 : Now - Contact, S.T, On.front().c_str());
+		}
+		std::printf("  %zu lines; the longest silence after the first gun %.0f real seconds (%.0f in the first minute)\n", Shown.size(), Longest, Quiet);
+		Check(Close == 0, "never more than a line in five seconds");
+		Check(Twice == 0, "nothing said twice");
+		Check(Most <= 3, "three lines at most");
+		Check(Quiet > 0.0 && Quiet < 22.0, "the first minute of gunfire is told");
+	}
+
 	// ---- Hands that do anything ------------------------------------------------------------------------------------------------------------
 
-	const char* const Keys[] = { "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "H", "R", "L", "G", "F", "K", "J", "V", "I", "O", "M", "C", "Y", "N", "P", "W", "A", "S", "D", "Q", "E", "U", "Up", "Left", "1", "2", "3", "9", "0", "", "Z", "\xFF" };
-	const char* const Buttons[] = { "begin", "pause", "speed:1", "speed:2", "speed:4", "speed:3", "slower", "faster", "hold", "breakoff", "allbreak", "full", "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff",
-		"yes", "no", "clear", "next", "prev", "tip", "tray:more", "tray:less", "news:0", "news:7", "news:-1", "look:3", "pick:1", "pick:99999", "pick:", "pick:x", "continue", "", "speed:", "nonsense" };
+	const char* const Keys[] = { "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "H", "R", "L", "G", "F", "K", "J", "V", "I", "O", "M", "C", "Y", "N", "P", "B", "T", "W", "A", "S", "D", "Q", "E", "U", "Up", "Left", "1", "2", "3", "9", "0", "", "Z", "X", "\xFF" };
+	const char* const Buttons[] = { "begin", "pause", "speed:1", "speed:2", "speed:4", "speed:3", "slower", "faster", "hold", "breakoff", "allbreak", "broadside", "evade", "holdfire", "star", "full", "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff",
+		"yes", "no", "clear", "next", "prev", "tip", "tray:more", "tray:less", "group:0", "group:2", "group:3", "group:9", "rope", "news:0", "news:7", "news:-1", "look:3", "pick:1", "pick:99999", "pick:", "pick:x", "continue", "", "speed:", "nonsense" };
 
 	/** (bEndings: he may also say yes to what ends the battle) */
 	void Anything(Hands& H, Scene& S, bool bEndings)
@@ -1346,19 +2515,21 @@ namespace
 		}
 		default:
 			if (H.Pick(4) == 0) S.D.LetGo();
+			if (H.Pick(6) == 0) S.D.OpeningDone();
 			if (H.Pick(6) == 0) Behind(S, H.Roll(200, 4000), H.Roll(5, 2500), H.Roll(-5, 60), H.Roll(-180, 180));
 			if (H.Pick(60) == 0) S.Window(H.Roll(640, 3000), H.Roll(480, 1900));
 			break;
 		}
 	}
 
-	void Fuzz(const char* Script, int Which, int Seed, bool bAttacker)
+	void Fuzz(const char* Script, int Which, int Seed, bool bAttacker, bool bAdmiral, bool bNight)
 	{
 		std::printf("Hands that do anything: practice %d, seed %d, %s\n", Which, Seed, bAttacker ? "attacking" : "defending");
-		Rules R(Script, Which, Seed, bAttacker);
+		Rules R(Script, Which, Seed, bAttacker, bAdmiral, bNight);
 		Scene S;
 		S.Window(1440.0, 900.0);
 		S.Open(R.Opened);
+		S.D.OpensOnFilm(Seed % 2 == 0);
 		Behind(S, 2300.0, 420.0, 8.0);
 		Hands H{ S, R, std::mt19937(static_cast<unsigned>(Seed)), 0, {} };
 		long Done = 0;
@@ -1417,7 +2588,8 @@ namespace
 		int Orders = 0;
 		for (int N = 0; N < Rounds; ++N)
 		{
-			Table A(N % 2 == 0, N % 3 ? "att" : "def");
+			Table A(N % 2 == 0, N % 3 ? "att" : "def", N % 5 != 0, N % 7 == 3);
+			for (const int Id : { 1, 3, 5 }) { A.M.Of(Id).Fish = Id * 9.0; A.M.Of(Id).Bears = 0.3 * Id; }
 			Json O = Read(A.M.Opened());
 			for (int K = static_cast<int>(Dice() % 6); K > 0; --K) Spoil(O, Dice);
 			A.S.Open(O);
@@ -1507,28 +2679,37 @@ int main(int N, char** V)
 {
 	if (N < 2) return 2;
 	const std::string What = V[1];
+	const bool bNight = N > 6 && std::string(V[N - 1]) == "night", bAdmiral = bNight || (N > 6 && std::string(V[N - 1]) == "admiral");
 	try
 	{
 		if (What == "hands" && N > 2)
 		{
 			Opening();
 			AtThePointer();
-		AtThePointer();
 			Picking();
 			Orders();
 			EveryView();
 			Groups();
+			LargeFleet();
 			Pace();
+			TheSkip();
+			TheOpening();
 			Asks();
 			Pursuit();
 			News();
+			FirstMinute();
+			WhoseShip();
+			AdmiralsOrders();
+			InTheDark();
+			TrueAdvice();
 			Tips();
 			Ending();
 			Numbers(V[2]);
 		}
 		else if (What == "tapes") for (int I = 2; I < N; ++I) Tape(V[I]);
-		else if (What == "play" && N > 5) Play(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def");
-		else if (What == "fuzz" && N > 5) Fuzz(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def");
+		else if (What == "play" && N > 5) Play(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def", bAdmiral, bNight);
+		else if (What == "fuzz" && N > 5) Fuzz(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def", bAdmiral, bNight);
+		else if (What == "news" && N > 6) Listen(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def", std::atoi(V[6]), bAdmiral, bNight);
 		else if (What == "junk" && N > 3) Junk(std::atoi(V[2]), std::atoi(V[3]));
 		else if (What == "clock" && N > 2) Clock(V[2]);
 		else return 2;

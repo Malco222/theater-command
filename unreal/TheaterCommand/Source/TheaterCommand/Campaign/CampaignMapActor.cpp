@@ -1,4 +1,5 @@
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignCardGround.h"
 #include "Algo/Reverse.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Campaign/TheaterStillMesh.h"
@@ -11,10 +12,14 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignFilmLook.h" // (release 2, the film look: tc.Map.Film)
 #include "Campaign/BigWorks.h" // (release 2, the great works: tc.Map.BigWorks)
+#include "Campaign/MapRiverMouths.h" // (release 2, tc.Map.RiverMouths: where the rivers end)
 #include "Campaign/CampaignSnowLook.h" // (release 2, winter that looks like winter: tc.Map.TrueSnow)
 #include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
 #include "Campaign/CampaignTrueLand.h" // (release 2, the land as it lies: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke)
+#include "Campaign/CampaignTrueSea.h" // (release 2, the sea as it looks from a bomber: tc.Map.TrueSea)
 #include "Campaign/CampaignTrueWoods.h"
+#include "Campaign/CampaignWorldJoin.h"
+#include "Campaign/GroundAhead.h" // (speed, the ground begun as the game starts: tc.Speed.GroundAhead)
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapSmoke.h"
 
@@ -224,6 +229,146 @@ namespace
 		TEXT("tc.Map.ShipSmokeLong"), 1.0f,
 		TEXT("With tc.Map.ShipSmoke: how far astern a ship's smoke streams under way, 0 (it stands over her) to 2 (twice as far)."));
 
+	// (Waste, 25 December 2026.) The land's sheets are painted on other threads while the ground is built
+	// (TrueLand::Begin), but LoadMaterials, the very next thing, asked for the trees' sheet and the towns' at once, and
+	// asking waits for the painting: the Mac's logs of 24 December have "The campaign map's sheet of trees: painted in
+	// 1.35 s, 1.69 s of them waited for" at every launch, the game's thread standing still for it in a table built in
+	// 4.5 s. Nothing reads those two pictures until a frame is drawn: they are only named to the woods' and towns'
+	// paints. With the switch on they are named just before the towns and the woods are built, when the ground has been
+	// built and painted and the sheets are long done. The same paints with the same pictures when the table stands.
+	// Read once as a table's materials are loaded.
+	TAutoConsoleVariable<int32> CVarLateSheets(
+		TEXT("tc.Speed.LateSheets"), 0,
+		TEXT("0 (as it comes): as the campaign table is built its materials ask for the trees' painted sheet and the towns' at once, and the game's thread waits for their painting (1.6 to 1.8 s of every launch on the Mac). 1: the two pictures are given to their materials just before the towns and woods are built, by when they are painted; the table that stands is the same. The log tells it: \"The campaign map's sheet of trees: painted in N s, N s of them waited for\" and \"Campaign table built in N s\"."));
+	// (Waste, 25 December 2026.) On the whole-world map the rules cross 145 rivers of the wider chart, in 8,257
+	// stretches, and the heights give 3,228 painted courses. To know which painted course is a ruled river itself,
+	// FCampaignGround::Build holds every point of a course against every stretch. A sheet did that for every course in
+	// its own rows of the world, whether any turn of the world brought the course onto the sheet or not: Europe's own
+	// sheet for the rivers of North America and Asia, the two sheets west of Ireland for every river of their
+	// latitudes, of which not one reaches them. Counted in the cloud on stand-ins, five sixths of Europe's matching
+	// went to courses that were then laid nowhere; the Mac's logs of 24 December have "Ground: 995 x 1143 pixels of
+	// paint ... made in 2.4 s" on the whole world against 0.8 to 1.1 s on the smaller map, on the game's own thread at
+	// every launch. With the switch on such a course is passed over before the work, and a place is held against the
+	// ruled stretches within 32 units of it alone. The same waters either way: every picture Build makes is byte for
+	// byte what it was (Tools/ground_rivers). Read here, on the game's own thread, as a sheet's painting begins, and
+	// handed to Build, which may run on another.
+	TAutoConsoleVariable<int32> CVarRiversNear(
+		TEXT("tc.Speed.RiversNear"), 0,
+		TEXT("0 (as it comes): a sheet of ground matches every painted river course in its rows of the world with every ruled stretch of river, as before. 1: only the courses that some turn of the world brings onto the sheet, and each place against the ruled stretches within 32 units of it alone; the pictures that are painted are the same. The log tells it: \"Ground: N x N pixels of paint ... made in N s\", \"Campaign table built in N s\" and \"fine sheet N,N was modelled in N s\". Read as a sheet's painting begins."),
+		ECVF_Default);
+
+	// (Speed, 25 December 2026: tc.Speed.SunMarch, with the map graphics thread's agreement. A fine sheet of ground
+	// beyond Europe works out its thrown shadows by a march toward the sun from nine points of every cell, up to 17
+	// steps each, and read the world's height at every step through the sixteen heights round it: three quarters of
+	// the sheet's painting, by a profile of the game's own painter, though the light's line climbs some 89 m of ground
+	// a step and over sea, plains and low hills nothing can stand above it. With the switch on a step is passed over
+	// unread where a height kept for each small block of the world shows that no ground there can stand in the
+	// light's way (FCampaignTerrain::MetresAtMost; 1.5 MB, made once), and a whole cell's nine marches at once where
+	// nothing they cross can. The same shadows either way: every picture Build makes is byte for byte what it was
+	// (Tools/ground_rivers). Read and handed to Build as RiversNear is.)
+	TAutoConsoleVariable<int32> CVarSunMarch(
+		TEXT("tc.Speed.SunMarch"), 0,
+		TEXT("0 (as it comes): a fine sheet of ground beyond Europe reads the ground's height at every step of every march toward the sun that its thrown shadows are worked out by, as before. 1: a step is passed over unread where no ground there can stand in the light's way; the pictures that are painted are the same. The log tells it: \"fine sheet X,Y was modelled in N s on other threads\". Read as a sheet's painting begins."),
+		ECVF_Default);
+
+	// (Memory, 25 December 2026: tc.Speed.HeightsOnce, with the map graphics thread's agreement. Every terrain read
+	// elevation.bin afresh and kept a list of its heights for itself, 5.1 MB: the map's own, the world's coarse sheet
+	// and each fine sheet of the world, of which 7 stand and 12 more are kept on the shelf at most. With the switch on
+	// the file is read once and all of them read the one list: about 95 MB less with 19 fine sheets kept, and no more
+	// reading of the file as a sheet is modelled. The heights are the same, and so is every picture painted from them
+	// (Tools/ground_rivers). Read here, on the game's own thread, as a terrain's building begins, and handed in.)
+	TAutoConsoleVariable<int32> CVarHeightsOnce(
+		TEXT("tc.Speed.HeightsOnce"), 0,
+		TEXT("0 (as it comes): the map's own terrain, the world's coarse one and every fine sheet of the world beyond it each read the map's file of heights and keep a list of their own (5.1 MB), as before. 1: the file is read once and they all read one list; the ground is the same. The log tells it: \"The map's heights are read once and kept for every sheet of ground\". Read as a terrain's building begins, so it is set before the launch."),
+		ECVF_Default);
+
+	// (Loading, 25 December 2026: tc.Speed.PiecesTogether.) Opening a war, the table's pieces are built in one frame, and each
+	// model the first of them asks for is read there and then, one after another: 460 to 1033 ms of the laying's 1.1 to 3.3 s
+	// in 13 launches on the MacBook Air the night of 24 December 2026. The same files, read by the same reader, on four threads
+	// instead (FMiniatureMesh::ReadTogether, as an air battle's opening has them), begun before the land is laid.
+	TAutoConsoleVariable<int32> CVarPiecesTogether(
+		TEXT("tc.Speed.PiecesTogether"), 0,
+		TEXT("0 (as it comes): as a war is laid on the table each model file its armies, fleets and agents want is read in the frame that first asks for it, one after another, as before. 1: they are read at once on other threads from the moment the laying begins, and each is waited for only where it is not in yet; the pieces are the same. The log tells it: \"model files of the war's pieces read at once\", then \"read aside in N ms, with others; waited for N ms\" for each."),
+		ECVF_Default);
+
+	// (Loading, 25 December 2026: tc.Speed.LandOnce.) Every war opened on the table, a save loaded too, had every river, bridge
+	// and railway of the map laid afresh: on the whole world 700 to 842 ms of the 1.0 to 1.3 s a second war of a sitting took
+	// on the MacBook Air the night of 24 December 2026. They are the map's, the same in every war on it.
+	TAutoConsoleVariable<int32> CVarLandOnce(
+		TEXT("tc.Speed.LandOnce"), 0,
+		TEXT("0 (as it comes): the rivers, their bridges and the railways are laid afresh for each war opened on the table, as before. 1: where a war's rivers, crossings and tracks are those the table already has, they stay as they were first laid. One thing only is not the same: near a shore beyond Europe a river laid again took the height of a fine sheet that stood there by then; now it keeps the height a freshly started game gives it. The log tells it: \"The land is the one on the table\"."),
+		ECVF_Default);
+
+	// (Loading, 25 December 2026: tc.Speed.LandQuick.) The first laying of that land is one thread's work: on the whole world some
+	// 285 ms for the rivers, 253 for seating the bridges, 175 for the railways. The same sums, shared out.
+	TAutoConsoleVariable<int32> CVarLandQuick(
+		TEXT("tc.Speed.LandQuick"), 0,
+		TEXT("0 (as it comes): the rivers and the railways are laid one after another on the game's own thread, and each track is held against every stretch of every river for its bridges, as before. 1: the rivers and the railways are laid several at a time on the pool's threads and joined in their own order, and a track is held only against the stretches in its reach; the land is the same point for point. The time is the speed log's SetLand."),
+		ECVF_Default);
+
+	/** Whether two wars' geography is the same, to the last digit. */
+	bool SameLand(const FLandFeatures& One, const FLandFeatures& Other)
+	{
+		if (One.Rivers.Num() != Other.Rivers.Num() || One.Crossings.Num() != Other.Crossings.Num() || One.Rails.Num() != Other.Rails.Num() || One.Steep != Other.Steep)
+		{
+			return false;
+		}
+		for (int32 K = 0; K < One.Rivers.Num(); ++K)
+		{
+			const FLandRiver &A = One.Rivers[K], &B = Other.Rivers[K];
+			if (!A.Name.Equals(B.Name) || !A.Into.Equals(B.Into) || A.Course != B.Course)
+			{
+				return false;
+			}
+		}
+		for (int32 K = 0; K < One.Crossings.Num(); ++K)
+		{
+			const FLandCrossing &A = One.Crossings[K], &B = Other.Crossings[K];
+			if (A.A != B.A || A.B != B.B || A.River != B.River || A.At != B.At)
+			{
+				return false;
+			}
+		}
+		for (int32 K = 0; K < One.Rails.Num(); ++K)
+		{
+			const FLandRail &A = One.Rails[K], &B = Other.Rails[K];
+			if (A.A != B.A || A.B != B.B || A.At != B.At)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
+	bool bLeavesOwed = false;
+	bool bTrimOwed = false;
+
+	/** (tc.Speed.LateSheets) The painted sheets LoadMaterials left for later are given to their materials: the very calls it
+	 * would have made. The trees' only where the woods wear their painted cards (LoadMaterials owes it only then), the towns'
+	 * only where the towns' two paints were made. */
+	void LayOwedSheets(UMaterialInstanceDynamic* Woods, UMaterialInstanceDynamic* Town, UMaterialInstanceDynamic* StudioTown)
+	{
+		if (bLeavesOwed && Woods)
+		{
+			Woods->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+		}
+		if (bTrimOwed && (Town || StudioTown))
+		{
+			UTexture2D* Sheet = TrueLand::TownSheet(); // (one picture of the sheet for both towns' paints, as in LoadMaterials)
+			if (Town)
+			{
+				Town->SetTextureParameterValue(TEXT("Trim"), Sheet);
+			}
+			if (StudioTown)
+			{
+				StudioTown->SetTextureParameterValue(TEXT("Trim"), Sheet);
+			}
+		}
+		bLeavesOwed = false;
+		bTrimOwed = false;
+	}
+
 	bool ShipSmokeWanted()
 	{
 		static const bool bShipSmokeAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShipSmoke"));
@@ -245,6 +390,31 @@ namespace
 	TAutoConsoleVariable<float> CVarSurfMuch(
 		TEXT("tc.Map.SurfMuch"), 1.0f,
 		TEXT("With tc.Map.Surf: how strong the breakers are, 0 (none: the sea as before) to 2. Seen at once."));
+
+	// (Release 2.) The mend of 25 December 2026 to the map by night, after its first night on Brian's Mac: one fire painted
+	// a whole capital red, flames beside that red looked green, and the rivers were paler than the land.
+	TAutoConsoleVariable<int32> CVarFireGlow(
+		TEXT("tc.Map.FireGlow"), 1,
+		TEXT("1: by night a burning town's light is bright beside the fire and falls away fast, its flames are orange, and the rivers are darker than the land; 0: as before 25 December 2026. Fires change at once, rivers at the next turn of day or night."));
+
+	// (Release 2.) The fault M7 of those pictures: POLAND lettered across its armies' flags, Bohemia across an army.
+	TAutoConsoleVariable<int32> CVarNamesUnder(
+		TEXT("tc.Map.NamesUnder"), 1,
+		TEXT("1: the names on the campaign map lie under the armies' flags, a province's name keeps off the place where its army stands and sinks back where one covers it; 0: as before 25 December 2026, over them. The flags at once, the places the next time the names are laid."));
+
+	// (And one of its small ones: from high up Latvia's flag flew over Tallinn, Lithuania's over Riga.)
+	TAutoConsoleVariable<int32> CVarFlagsHome(
+		TEXT("tc.Map.FlagsHome"), 1,
+		TEXT("1: from high up a flag on the campaign map flies close over its own army, its pole no longer than close to, and an army whose flag would fly over another country stands on another side of its town; 0: the pole grows with the flag, as before 25 December 2026. For a launch: -TheaterSet=tc.Map.FlagsHome=0."));
+
+	// (Release 2.) The pictures of 25 December 2026 once more: near Rome a sea lane's dashes lay on the water like bars of
+	// chalk. They are laid as broad as they must be to be seen from high up, and close to that is ten pixels.
+	TAutoConsoleVariable<int32> CVarFineLanes(
+		TEXT("tc.Map.FineLanes"), 1,
+		TEXT("1: the dashes of the sea lanes and trade routes on the campaign map keep to a fine line as the eye comes down; 0: as broad on the ground at every height, as before 25 December 2026."));
+	/** How broad the lanes' dashes are at each of their weights, against the one for the eye high up, and how near the eye is when each takes over. */
+	constexpr double LaneBreadths[] = { 1.0, 0.62, 0.38, 0.23 };
+	constexpr float LaneNearer[] = { 5600.0f, 3400.0f, 2100.0f };
 
 	bool SurfWanted()
 	{
@@ -334,6 +504,8 @@ ACampaignMapActor::ACampaignMapActor()
 	WorksMesh = MakeStill(TEXT("Works"), false);
 	BuildingsMesh = MakeStill(TEXT("Buildings"), false);
 	BigWorksMesh = MakeStill(TEXT("BigWorks"), true); // (release 2, tc.Map.BigWorks: empty while it is off; its stacks throw long shadows)
+	SeatsMesh = MakeStill(TEXT("Seats"), true); // (release 2, tc.Map.TrueSeats: the shipyards and what stands on the airfields; empty while it is off)
+	SeatsFlatMesh = MakeStill(TEXT("SeatsFlat"), false); // (and the airfields' grass and runways, which throw no shadow)
 	RoomMesh = MakeStill(TEXT("WarRoom"), false);
 	CloudMesh = MakeMesh(TEXT("Clouds"), false);
 	SmokeMesh = MakeMesh(TEXT("Smoke"), false);
@@ -424,8 +596,17 @@ bool ACampaignMapActor::BuildMap()
 	}
 	SkyAsideBuilding = TFuture<void>();
 	SkyAside.Reset();
+	{
+		// (tc.Speed.GroundAhead: what the module began as the game started is taken below, piece by piece, where it is what is asked for here)
+		GroundAhead::FAsked Asked;
+		Asked.VerticalScale = VerticalScale;
+		Asked.HeightsOnce = CVarHeightsOnce.GetValueOnGameThread();
+		Asked.RiversNear = CVarRiversNear.GetValueOnGameThread();
+		Asked.SunMarch = CVarSunMarch.GetValueOnGameThread();
+		GroundAhead::Open(Asked);
+	}
 	FString Error;
-	if (!Data.Load(Error))
+	if (!GroundAhead::TakeData(Data) && !Data.Load(Error))
 	{
 		UE_LOG(LogTheater, Error, TEXT("The campaign map could not be built: %s"), *Error);
 		return false;
@@ -438,7 +619,10 @@ bool ACampaignMapActor::BuildMap()
 
 	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
 	LoadMaterials();
-	Terrain.Build(Data);
+	if (!GroundAhead::TakeTerrain(Terrain))
+	{
+		Terrain.Build(Data, CVarHeightsOnce.GetValueOnGameThread());
+	}
 	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
 	PaintGround();
 	PrepareLand();
@@ -454,6 +638,10 @@ bool ACampaignMapActor::BuildMap()
 		BuildWarRoom();
 	}
 	BuildSheetMargin();
+	// (tc.Speed.LateSheets: the trees' and towns' sheets, painted by now. The trees' only where the woods wear the painted
+	// cards: without them WoodsMaterial is a plain surface that has no such picture. BuildTowns is called from other places
+	// too; the owed sheets are given here only, once in each building of the table.)
+	LayOwedSheets(bTrueWoods ? WoodsMaterial.Get() : nullptr, TownMaterial.Get(), StudioTownMaterial.Get());
 	BuildTowns();
 	BuildParade();
 	BuildTrees();
@@ -527,6 +715,7 @@ bool ACampaignMapActor::BuildMap()
 			MapUnitsAMetre, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.GetSafeNormal().Z, -1.0, 1.0))));
 	}
 
+	GroundAhead::Close(); // (tc.Speed.GroundAhead: the table stands, and what is left of the early making is let go)
 	UE_LOG(LogTheater, Log, TEXT("Campaign table built in %.2f s: %d labels, %d army pieces"),
 		FPlatformTime::Seconds() - StartTime, Labels.Num(), Pieces.Num());
 	return true;
@@ -760,7 +949,7 @@ void ACampaignMapActor::KeepSeamTwins()
 	// SquaresRound. Still laid once: the shadows of the clouds, which lie over the home map alone.)
 	UProceduralMeshComponent* const Kept[] = {
 		BorderMesh.Get(), RailMesh.Get(), RiverMesh.Get(), RiverDampMesh.Get(), WorksMesh.Get(), WorksLeftMesh.Get(), CivicMesh.Get(), PrizesMesh.Get(), ScarsMesh.Get(),
-		BuildingsMesh.Get(), BigWorksMesh.Get(), TownMesh.Get(), TownFarMesh.Get(), AirSignMesh.Get(), AirPennantMesh.Get(), GunLineMesh.Get(), ColumnsMesh.Get(),
+		BuildingsMesh.Get(), BigWorksMesh.Get(), SeatsMesh.Get(), SeatsFlatMesh.Get(), TownMesh.Get(), TownFarMesh.Get(), AirSignMesh.Get(), AirPennantMesh.Get(), GunLineMesh.Get(), ColumnsMesh.Get(),
 		LanesMesh.Get(), ChartMesh.Get(), WrecksMesh.Get(), WatchMesh.Get(), FrontLineMesh.Get(), EnemyReachMesh.Get(), CutLampMesh.Get(),
 		RailLightMesh.Get(), OrdersMesh.Get(), HighlightMesh.Get(), MovesMesh.Get(), PointerMesh.Get(), WakeMesh.Get() };
 	const bool bOverSeam = OverSeam();
@@ -2531,8 +2720,9 @@ void ACampaignMapActor::LandVector(FName Name, const FLinearColor& Value)
 
 void ACampaignMapActor::SeaScalar(FName Name, float Value)
 {
-	if (SeaMaterial) { SeaMaterial->SetScalarParameterValue(Name, Value); }
-	if (Name == TEXT("Surf"))
+	const bool bSurf = Name == TEXT("Surf");
+	if (SeaMaterial) { SeaMaterial->SetScalarParameterValue(Name, bSurf ? Value * SurfFromHere : Value); }
+	if (bSurf)
 	{
 		// (the water's-edge line: the coarse world sheet has none, and a fine sheet's fades with the eye's height)
 		SurfNow = Value;
@@ -2564,7 +2754,7 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 	// (From the top, waves so small crawl like static: the chop goes as its crests come under about six pixels
 	// apart, and the swell after it. On the paper map there is nothing: the material sees to that.)
 	const float Chopping = 1.0f - FMath::SmoothStep(6500.0f, 9500.0f, CameraDistance);
-	const float Swelling = 1.0f - FMath::SmoothStep(13000.0f, 20000.0f, CameraDistance);
+	const float Swelling = bTrueSea ? TrueSea::SwellAt(CameraDistance) : 1.0f - FMath::SmoothStep(13000.0f, 20000.0f, CameraDistance);
 	SeaScalar(TEXT("Swell"), 1.3f * Hour * Swelling * Moves);
 	SeaScalar(TEXT("Chop"), 0.55f * Hour * Chopping * Moves);
 	SeaScalar(TEXT("Shallows"), (1.0f - Moon) * Chopping * Moves); // (no flicker in the shallows by night)
@@ -2581,6 +2771,29 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 	{
 		SeaScalar(TEXT("Breakers"), 0.0f);
 		bBreakersShown = false;
+	}
+	if (bTrueSea)
+	{
+		// (Release 2, tc.Map.TrueSea: what its paint has and M_Sea's has not. From high up less of the surf, or the coasts
+		// are ruled in white again; by moonlight a dark sky in the waves, less light out of the deeps and duller foam.)
+		const TrueSea::FNumbers& Sea = TrueSea::Numbers();
+		const float Here = TrueSea::SurfAt(CameraDistance);
+		if (Here != SurfFromHere)
+		{
+			SurfFromHere = Here;
+			SeaScalar(TEXT("Surf"), SurfNow);
+		}
+		if (Moon != TrueSeaMoon)
+		{
+			TrueSeaMoon = Moon;
+			auto Hued = [Moon](const FLinearColor& Day, float ByDay, float Night) { const float Much = ByDay * FMath::Lerp(1.0f, Night, Moon); return FLinearColor(Day.R * Much, Day.G * Much, Day.B * Much, 1.0f); };
+			SeaVector(TEXT("SeaSky"), Hued(TrueSea::SkyByDay, Sea.Sky, Sea.SkyNight));
+			SeaVector(TEXT("SeaDeep"), Hued(TrueSea::DeepByDay, Sea.Deep, Sea.DeepNight));
+			SeaVector(TEXT("SeaFoam"), Hued(TrueSea::FoamByDay, Sea.Foam, Sea.FoamNight));
+			SeaVector(TEXT("SeaMilk"), Hued(TrueSea::MilkByDay, Sea.Foam, Sea.FoamNight));
+			SeaScalar(TEXT("SeaRough"), Sea.Rough);
+			SeaScalar(TEXT("SeaShine"), Sea.Shine);
+		}
 	}
 	LandScalar(TEXT("WatersMove"), Hour * Chopping * FMath::Min(Moves, 1.5f)); // (the land's painted lakes and rivers: the sea's recipe, weaker)
 	SeaScalar(TEXT("Glints"), FMath::Lerp(1.0f, 0.7f, Moon) * FMath::Min(Moves, 1.0f));
@@ -2700,6 +2913,8 @@ void ACampaignMapActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	SkyAsideBuilding = TFuture<void>();
 	SkyAside.Reset();
 	FMiniatureMesh::StopWarm(); // (speed: the model file in flight is read by a thread that must not outlive the table)
+	FWorldDelegates::OnWorldPostActorTick.Remove(BeforePicture); // (tc.Speed.PiecesSpread)
+	BeforePicture.Reset();
 	for (const auto& Pair : FineSheets)
 	{
 		if (Pair.Value->Building.IsValid())
@@ -3063,6 +3278,11 @@ void ACampaignMapActor::LoadMaterials()
 		StudioMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town);
 	}
 	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	// (Waste, 25 December 2026, tc.Speed.LateSheets: whether the trees' and towns' painted sheets are asked for here, and
+	// waited for, or given in BuildMap just before the towns are built)
+	const bool bLateSheets = CVarLateSheets.GetValueOnGameThread() != 0;
+	bLeavesOwed = false;
+	bTrimOwed = false;
 	// (Release 2, the land as it lies: the trees as painted cards, and the dark that lies under them and along the rivers.)
 	bTrueWoods = false;
 	if (TrueLand::Woods())
@@ -3070,7 +3290,12 @@ void ACampaignMapActor::LoadMaterials()
 		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapWoods.M_MapWoods")))
 		{
 			WoodsMaterial = UMaterialInstanceDynamic::Create(Painted, this);
-			WoodsMaterial->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+			// (tc.Speed.LateSheets: asking for the sheet waits for its painting; with the switch on it is given in BuildMap, LayOwedSheets)
+			bLeavesOwed = bLateSheets;
+			if (!bLateSheets)
+			{
+				WoodsMaterial->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+			}
 			WoodsMaterial->SetScalarParameterValue(TEXT("Toward"), TrueLand::Numbers().Toward);
 			bTrueWoods = true;
 		}
@@ -3087,12 +3312,23 @@ void ACampaignMapActor::LoadMaterials()
 		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapTown.M_MapTown")))
 		{
 			TownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
-			TownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			bTrimOwed = bLateSheets; // (tc.Speed.LateSheets, as the trees' sheet above: both towns' paints are given it in LayOwedSheets)
+			// (Waste, 25 December 2026: the sheet was asked for twice, once for each of the towns' two paints, and each asking
+			// made a picture of its own of the same painted levels, 2048 by 1024 with its smaller copies: about 11 MB of the
+			// chip's memory for a second copy of the same picture. One picture now, given to both.)
+			UTexture2D* TownsSheet = bLateSheets ? nullptr : TrueLand::TownSheet();
+			if (!bLateSheets)
+			{
+				TownMaterial->SetTextureParameterValue(TEXT("Trim"), TownsSheet);
+			}
 			TownMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White * TrueLand::Numbers().Towns);
 			// (the town in the raid's picture stands in the studio, high over the middle of the table: like StudioMaterial it knows
 			// neither the fog of war nor the weather down there, only the film look's darker tone)
 			StudioTownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
-			StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			if (!bLateSheets)
+			{
+				StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TownsSheet);
+			}
 			StudioTownMaterial->SetVectorParameterValue(TEXT("Tint"), (FilmLook::On() ? FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town : FLinearColor::White) * TrueLand::Numbers().Towns);
 		}
 		else
@@ -3127,6 +3363,31 @@ void ACampaignMapActor::LoadMaterials()
 			UE_LOG(LogTheater, Warning, TEXT("Surf: tc.Map.Surf is on, but M_SeaSurf is missing (run Tools/build_content.sh to make it). The sea is drawn as before."));
 		}
 	}
+	bTrueSea = false;
+	SurfFromHere = 1.0f;
+	TrueSeaMoon = -1.0f;
+	if (TrueSea::On())
+	{
+		// (Release 2, tc.Map.TrueSea: the same places, and before the breakers, which it has in its own way.)
+		if (UMaterialInterface* AsItLooks = TrueSea::Material())
+		{
+			SeaParent = AsItLooks;
+			bTrueSea = true;
+			if (WakeInk)
+			{
+				WakeInk->SetVectorParameterValue(TEXT("Foam"), TrueSea::WakeFoam);
+				WakeInk->SetVectorParameterValue(TEXT("Band"), TrueSea::WakeBand);
+				if (AArmyPiece::ShipsRide())
+				{
+					// (tc.Map.ShipRide: the foam goes into holes from her stern on, and LayWake breaks the water at her bows)
+					WakeInk->SetScalarParameterValue(TEXT("Centre"), TrueSea::WakeCentre);
+					WakeInk->SetScalarParameterValue(TEXT("Contrast"), TrueSea::WakeContrast);
+					WakeInk->SetScalarParameterValue(TEXT("Sharp"), TrueSea::WakeSharp);
+				}
+			}
+		}
+	}
+	FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide(); // (and the wakes of the fleets made from here on are laid for it)
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of
@@ -3237,11 +3498,15 @@ namespace
 void ACampaignMapActor::PaintGround()
 {
 	const double StartTime = FPlatformTime::Seconds();
-	Paint.Build(Data, Terrain, VerticalScale);
+	// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, as the painting begins)
+	if (!GroundAhead::TakePaint(Paint))
+	{
+		Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread(), CVarSunMarch.GetValueOnGameThread());
+	}
 
 	// The pictures the land's colour comes from: one pixel for every point of the terrain.
-	GroundPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
-	TintPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Tint, true, false, TEXT("TableTint"));
+	GroundPicture = GroundAhead::Picture(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
+	TintPicture = GroundAhead::Picture(Paint.NX, Paint.NY, Paint.Tint, true, false, TEXT("TableTint"));
 	ReliefPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Relief, false, false, TEXT("TableRelief"));
 	MasksPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Masks, false, false, TEXT("TableMasks"));
 	MasksSentFor = -1.0f; // (made without snow: the season lays its own the first time it is told the month)
@@ -3262,17 +3527,18 @@ void ACampaignMapActor::PaintGround()
 		Clear.Init(FColor(0, 0, 0, 255), Paint.NX * Paint.NY);
 		FogPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Clear, false, false, TEXT("TableFog"));
 	}
-	WaterPicture = CampaignTextures::Create(Paint.WaterNX, Paint.WaterNY, Paint.Water, true, false, TEXT("TableWater"));
+	WaterPicture = GroundAhead::Picture(Paint.WaterNX, Paint.WaterNY, Paint.Water, true, false, TEXT("TableWater"));
 	ShorePicture = CampaignTextures::Create(Paint.WaterNX, Paint.WaterNY, Paint.Surf, false, false, TEXT("TableShore"));
 
 	// The fine detail that repeats over it: grass, tree-tops, rock and sand, and the ripples on the water.
+	// (tc.Speed.GroundAhead: each as it was painted while the engine started, or painted here.)
 	TArray<FColor> Pixels;
-	CampaignTextures::MakeGroundDetail(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeGroundDetail, Pixels);
 	DetailPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableDetail"));
-	CampaignTextures::MakeGroundBumps(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeGroundBumps, Pixels);
 	BumpsPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableBumps"));
 	// The fields of the quilt: one pixel a field, read without smoothing so that each keeps its own tone and its edge.
-	CampaignTextures::MakeFields(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeFields, Pixels);
 	{
 		// (the mean of the quilt's own tones, as the land's paint reads them: what the strips fade toward from high up)
 		double Sum[3] = { 0.0, 0.0, 0.0 };
@@ -3291,11 +3557,11 @@ void ACampaignMapActor::PaintGround()
 		FieldsPicture->Filter = TF_Nearest;
 		FieldsPicture->UpdateResource();
 	}
-	CampaignTextures::MakeWaterBumps(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeWaterBumps, Pixels);
 	RipplesPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableRipples"));
-	CampaignTextures::MakeWaves(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeWaves, Pixels);
 	WavesPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableWaves"));
-	CampaignTextures::MakeHaze(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeHaze, Pixels);
 	HazePicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableHaze"));
 
 	LandMaterial->SetTextureParameterValue(TEXT("Ground"), GroundPicture);
@@ -3306,7 +3572,7 @@ void ACampaignMapActor::PaintGround()
 		{
 			Paint.Occupied.Init(FColor(0, 0, 0, 0), Paint.NX * Paint.NY);
 		}
-		OccupiedPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Occupied, true, false, TEXT("TableOccupied"));
+		OccupiedPicture = GroundAhead::Picture(Paint.NX, Paint.NY, Paint.Occupied, true, false, TEXT("TableOccupied"));
 		LandMaterial->SetTextureParameterValue(TEXT("Occupied"), OccupiedPicture);
 		// ("-TheaterLandScalar=StripesThinSnow:0.4,Band:0.3" tries other numbers in the land's paint without a rebuild)
 		FString ScalarsAsked;
@@ -3943,38 +4209,6 @@ bool ACampaignMapActor::UpdateLand(FLandSheet& Sheet, float CameraDistance, cons
 	return Missing.Num() > 0;
 }
 
-namespace
-{
-	/**
-	 * A picture or a field that runs right round the world is made to meet itself at the seam: along each row the
-	 * two ends are brought to the value half way between them, and the correction dies away over Reach points in
-	 * from each end. What is laid by noise (the swell, the grit, the tooth of the slopes) does not otherwise come
-	 * round to where it started, and would show as a line down the middle of the Atlantic.
-	 */
-	void MeetAtSeam(TArray<FColor>& Pixels, int32 Wide, int32 High, int32 Reach, bool bAlphaToo)
-	{
-		if (Wide < Reach * 2 + 2 || Pixels.Num() < Wide * High)
-		{
-			return;
-		}
-		for (int32 J = 0; J < High; ++J)
-		{
-			FColor* Row = Pixels.GetData() + J * Wide;
-			const FColor West = Row[0], East = Row[Wide - 1];
-			const float Half[4] = { (East.R - West.R) * 0.5f, (East.G - West.G) * 0.5f, (East.B - West.B) * 0.5f, (East.A - West.A) * 0.5f };
-			for (int32 K = 0; K < Reach; ++K)
-			{
-				const float Much = FMath::Square(1.0f - static_cast<float>(K) / Reach);
-				auto Shift = [Much](uint8 Was, float By) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Was + By * Much), 0, 255)); };
-				FColor& A = Row[K];
-				FColor& B = Row[Wide - 1 - K];
-				A = FColor(Shift(A.R, Half[0]), Shift(A.G, Half[1]), Shift(A.B, Half[2]), bAlphaToo ? Shift(A.A, Half[3]) : A.A);
-				B = FColor(Shift(B.R, -Half[0]), Shift(B.G, -Half[1]), Shift(B.B, -Half[2]), bAlphaToo ? Shift(B.A, -Half[3]) : B.A);
-			}
-		}
-	}
-}
-
 void ACampaignMapActor::BuildWorld()
 {
 	if (FogAsideBuilding.IsValid())
@@ -4002,48 +4236,26 @@ void ACampaignMapActor::BuildWorld()
 		LandScalar(TEXT("StripeTiling"), Whole(0.0158)); // (the stripes of occupied ground: 0.38 of the ruling's spacing)
 		SeaScalar(TEXT("RippleTiling"), Whole(0.0095));
 		SeaScalar(TEXT("RippleTilingSecond"), Whole(0.0061));
+		if (bTrueSea && SeaMaterial)
+		{
+			for (const TCHAR* Read : TrueSea::Reads)
+			{
+				SeaVector(Read, TrueSea::RoundTheWorld(SeaMaterial->K2_GetVectorParameterValue(Read), Round));
+			}
+		}
 	}
 	// The land beyond today's map, on one coarse sheet that covers the whole world (the whole-world map, step one).
-	WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true);
-	WorldPaint.Build(Data, WorldTerrain, VerticalScale);
-	// (the world runs right round: its pictures are made to meet themselves at the seam)
-	MeetAtSeam(WorldPaint.Ground, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Tint, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Relief, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Masks, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Cover, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Water, WorldPaint.WaterNX, WorldPaint.WaterNY, 16, true);
-	MeetAtSeam(WorldPaint.Surf, WorldPaint.WaterNX, WorldPaint.WaterNY, 16, true);
-	if (Paint.WaterNX > 1 && Paint.WaterNY > 1)
+	// (tc.Speed.GroundAhead: it may have been made as the game started, GroundAhead.cpp's MakeWorld, by these same three calls.)
+	if (!GroundAhead::TakeWorld(WorldTerrain, WorldPaint))
 	{
-		// Along the map's own box the world's sea takes the colour of the map's sea at that edge, dying away over
-		// some forty units, so that no line shows in the water where the map's sheet ends.
-		const double Reach = 42.0;
-		ParallelFor(WorldPaint.WaterNY, [&](int32 J)
-		{
-			for (int32 I = 0; I < WorldPaint.WaterNX; ++I)
-			{
-				const double X = WorldTerrain.OriginX + I * WorldPaint.WaterStep, Y = WorldTerrain.OriginY + J * WorldPaint.WaterStep;
-				const double EdgeX = FMath::Clamp(X, 0.0, Data.Width), EdgeY = FMath::Clamp(Y, 0.0, Data.Height);
-				const double Away = FVector2D::Distance(FVector2D(X, Y), FVector2D(EdgeX, EdgeY));
-				if (Away <= 0.0 || Away >= Reach)
-				{
-					continue; // inside the box (the map's own sea lies there) or too far off to matter
-				}
-				const int32 EI = FMath::Clamp(FMath::RoundToInt32(EdgeX / Paint.WaterStep), 0, Paint.WaterNX - 1), EJ = FMath::Clamp(FMath::RoundToInt32(EdgeY / Paint.WaterStep), 0, Paint.WaterNY - 1);
-				const FColor& Edge = Paint.Water[EJ * Paint.WaterNX + EI];
-				FColor& Here = WorldPaint.Water[J * WorldPaint.WaterNX + I];
-				const float Much = 1.0f - FMath::SmoothStep(0.0f, static_cast<float>(Reach), static_cast<float>(Away));
-				Here = FColor(static_cast<uint8>(FMath::Lerp(static_cast<float>(Here.R), static_cast<float>(Edge.R), Much)),
-					static_cast<uint8>(FMath::Lerp(static_cast<float>(Here.G), static_cast<float>(Edge.G), Much)),
-					static_cast<uint8>(FMath::Lerp(static_cast<float>(Here.B), static_cast<float>(Edge.B), Much)), Here.A);
-			}
-		});
+		WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true, CVarHeightsOnce.GetValueOnGameThread());
+		WorldPaint.Build(Data, WorldTerrain, VerticalScale);
+		WorldJoin::Finish(Data, Paint, WorldTerrain, WorldPaint);
 	}
 	WorldPictures.Reset();
 	auto Picture = [this](const TArray<FColor>& Pixels, int32 Wide, int32 High, bool bColour, const TCHAR* Name, bool bSharp = false)
 	{
-		UTexture2D* Made = CampaignTextures::Create(Wide, High, Pixels, bColour, false, Name, bSharp);
+		UTexture2D* Made = GroundAhead::Picture(Wide, High, Pixels, bColour, false, Name, bSharp);
 		WorldPictures.Add(Made);
 		return Made;
 	};
@@ -4212,7 +4424,7 @@ int32 ACampaignMapActor::MakeSnowMasksBeyond(const FCampaignTerrain& Shape, cons
 			Mask.G = Green;
 		}
 		Snowed += InRow;
-	});
+	}, TheaterSpeed::ModelLoop());
 	return Snowed.load();
 }
 
@@ -4245,7 +4457,7 @@ bool ACampaignMapActor::LaySnowBeyond()
 		THEATER_SPEED_SCOPE(SeasonMasksBeyond);
 		TArray<FColor> Pixels;
 		const int32 Snowed = MakeSnowMasksBeyond(WorldTerrain, WorldPaint, Hard, SouthHard, Pixels);
-		MeetAtSeam(Pixels, WorldPaint.NX, WorldPaint.NY, 16, true);
+		WorldJoin::MeetAtSeam(Pixels, WorldPaint.NX, WorldPaint.NY, 16, true);
 		CampaignTextures::Update(WorldSnowPicture, Pixels);
 		WorldSnowFor = Hard;
 		WorldSouthSnowFor = SouthHard;
@@ -4410,23 +4622,27 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			float Hard = 0.0f, SouthHard = 0.0f; // (and with the snow that lies this month)
 			WintersBeyond(Hard, SouthHard);
 			// (Speed: tc.Speed.QuietModel, for measuring. How its loops run: spread over the cores as before, on this one
-			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
-			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
+			// thread alone, spread at the background's priority, or shared with helpers of its own. And where it runs: on
+			// the engine's pool as before, or on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, HazeThen = MoveTemp(Haze)]()
+			// (tc.Speed.RiversNear, tc.Speed.SunMarch and tc.Speed.HeightsOnce: read here, on the game's own thread, and handed to the sheet's modelling and painting by value)
+			const int32 RiversNearThen = CVarRiversNear.GetValueOnGameThread();
+			const int32 SunMarchThen = CVarSunMarch.GetValueOnGameThread();
+			const int32 HeightsOnceThen = CVarHeightsOnce.GetValueOnGameThread();
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HeightsOnceThen, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
 				const double Apron = 36.0;
-				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true);
-				Sheet->Paint.Build(*Map, Sheet->Shape, Scale);
+				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true, HeightsOnceThen);
+				Sheet->Paint.Build(*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen);
 				if (bAside)
 				{
 					PrepareFineSheet(*Sheet, HazeThen, Hard, SouthHard);
 				}
 				Sheet->ModelSeconds = FPlatformTime::Seconds() - Began; // (for the speed log: read only once bBuilt is seen)
 				Sheet->bBuilt = true;
-			});
+			}, TheaterSpeed::SheetHands());
 		}
 	}
 
@@ -5444,6 +5660,17 @@ void ACampaignMapActor::ForgetBorderEdges(const FBox2D& Box)
 void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 {
 	THEATER_SPEED_SCOPE(SetLand);
+	const bool bLandOnce = CVarLandOnce.GetValueOnGameThread() != 0;
+	if (bLandOnce && bLandLaid && SameLand(InLand, LandGiven) && KeepRivers())
+	{
+		// (tc.Speed.LandOnce. Its bridges are stood again for this war's blown ones and cut tracks, by ShowWorks a step on, and
+		// the trees are owed another planting, both as after a laying.)
+		bWorksShown = false;
+		PlantBanks();
+		UE_LOG(LogTheater, Display, TEXT("The land is the one on the table: its %d rivers, %d crossings and %d tracks are kept as they lie (tc.Speed.LandOnce)"), Land.Rivers.Num(), Land.Crossings.Num(), Land.Rails.Num());
+		return;
+	}
+	LandGiven = bLandOnce ? InLand : FLandFeatures(); // (as the rules gave it: the table's own is drawn on, and its tracks bent, below)
 	Land = InLand;
 	// (The art director, 18 November 2026, at Quebec: the rules' bridges over the St Lawrence stood on dry land beside a
 	// pond. The chart's line for that river ends where its estuary begins, a channel too narrow for a sheet of ground
@@ -5496,10 +5723,11 @@ void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 			UE_LOG(LogTheater, Display, TEXT("Rivers: the %s is drawn on through %d of its crossings that lie beyond its mouth"), *Land.Rivers[Index].Name, Added - Beyond.Num());
 		}
 	}
+	CarryRiversOn(); // (release 2, tc.Map.RiverMouths)
 	bLandLaid = true;
 	bWorksShown = false;
 	BuildWaterways();
-	SeatBridges(); // (release 2, tc.Map.TrueRivers: every bridge on its river as it is drawn, under the track that crosses there)
+	SeatBridges(CVarLandQuick.GetValueOnGameThread() != 0); // (release 2, tc.Map.TrueRivers: every bridge on its river as it is drawn, under the track that crosses there)
 	BuildRailways();
 	BuildWorks();
 	PlantBanks(); // (release 2, tc.Map.TrueWoods: the trees along the rivers, and none on the railways)
@@ -5522,7 +5750,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 	// ---- (end release 2)
 	// (release 2, the flak brief: the guns are stood again where the switch is turned)
 	const bool bFlakRing = FlakRingAsked();
-	if (!BuildingsMesh || !Data.IsLoaded() || (Works == ShownBuildings && bFlakRing == bFlakRingShown))
+	if (!BuildingsMesh || !Data.IsLoaded() || (Works == ShownBuildings && bFlakRing == bFlakRingShown && !SeatsTurned()))
 	{
 		return;
 	}
@@ -5544,7 +5772,9 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 
 	FMiniatureMesh Model;
 	const double Unit = UnitScale * 2.1; // the size the towns are built to
-	int32 Count = 0;
+	// (release 2, tc.Map.TrueSeats: the shipyards and the airfields first, each on a place of its own; the rest keeps off them)
+	const bool bSeats = SeatWorks(Works);
+	int32 Count = StandSeats(Works, bSeats);
 	int32 RingTowns = 0, RingAsked = 0, RingSeated = 0, RingRows = 0, RingTwos = 0, RingNone = 0, RingPlots = 0; // (release 2, the flak brief: what the ring came to, for the log)
 	// (The flak ring's second mend.) Which of a town's six public plots are built on or going up, a bit a line, as
 	// ShowCivic was last given them: a pit makes way for those.
@@ -5589,7 +5819,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 					for (const double Share : { 1.0, 0.65, 0.35 })
 					{
 						OutSpot = Middle + Way * (Roofs + Beyond * Share);
-						if (Data.FindRegionAt(OutSpot.X, OutSpot.Y) == Id && GroundAt(OutSpot.X, OutSpot.Y) > 0.0f && (!bClearOfYard || OffBigWorks(Id, OutSpot) > Off))
+						if (Data.FindRegionAt(OutSpot.X, OutSpot.Y) == Id && GroundAt(OutSpot.X, OutSpot.Y) > 0.0f && (!bClearOfYard || (OffBigWorks(Id, OutSpot) > Off && OffSeats(Id, OutSpot) > Off)))
 						{
 							return true;
 						}
@@ -5726,7 +5956,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 			++Count;
 		}
 		// A shipyard: slipways running down to the water, a hull on each, and a gantry crane over them.
-		if (Built.Y > 0 && (PlaceOnCoast(Spot) || Place(FVector2D(10.0, 1.0), Spot)))
+		if (!bSeats && Built.Y > 0 && (PlaceOnCoast(Spot) || Place(FVector2D(10.0, 1.0), Spot)))
 		{
 			const FVector At = SurfacePoint(Spot.X, Spot.Y, 0.02);
 			const double Turn = Facing(Spot);
@@ -5765,7 +5995,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 			double Turn = 0.0;
 			{
 				FVector2D FieldAt;
-				const bool bField = Built.W > 0 && Place(FVector2D(-10.0, 13.0), FieldAt);
+				const bool bField = !bSeats && Built.W > 0 && Place(FVector2D(-10.0, 13.0), FieldAt);
 				const FVector2D Base = WorldToMap(ArmySpot(Id, 0));
 				TArray<FVector2D> Row;
 				double RowScore = -1.0e9;
@@ -5804,6 +6034,10 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 							if (bField)
 							{
 								Room = FMath::Min(Room, FVector2D::Distance(Stand, FieldAt) - 6.5);
+							}
+							if (bSeats)
+							{
+								Room = FMath::Min(Room, OffSeats(Id, Stand) - Ring); // (release 2, tc.Map.TrueSeats: off the airfield and the shipyard)
 							}
 							Tried.Add(Stand);
 						}
@@ -5925,6 +6159,15 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 						KeptPlaces.Emplace(FieldAt, 6.5);
 					}
 					{
+						// (release 2, tc.Map.TrueSeats: the airfield and the shipyard, a row of places along each)
+						TArray<TPair<FVector2D, double>> SeatPlaces;
+						SeatRounds(Id, SeatPlaces);
+						for (const TPair<FVector2D, double>& SeatPlace : SeatPlaces)
+						{
+							KeptPlaces.Emplace(SeatPlace.Key, SeatPlace.Value + Ring);
+						}
+					}
+					{
 						// (the town's other works, where they stand: the builder's yard, the factory, the shipyard)
 						FVector2D WorksAt;
 						if (GoingUp != 0 && Place(FVector2D(1.5, 10.0), WorksAt))
@@ -5943,7 +6186,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 							KeptPlaces.Emplace(WorksAt, 3.0 + Ring);
 						}
 						// (the mend: a shipyard with no coast of its own to stand on is built east of the town, and is kept off there too)
-						if (Built.Y > 0 && (PlaceOnCoast(WorksAt) || Place(FVector2D(10.0, 1.0), WorksAt)))
+						if (!bSeats && Built.Y > 0 && (PlaceOnCoast(WorksAt) || Place(FVector2D(10.0, 1.0), WorksAt)))
 						{
 							KeptPlaces.Emplace(WorksAt, 4.0 + Ring);
 						}
@@ -6225,7 +6468,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 		// An airfield, by its size: a landing ground is a mown strip with a hut and a windsock; an airfield has a
 		// hard runway and hangars; an air base has crossing runways, a row of hangars and a control tower; and
 		// the greatest has three runways in a triangle.
-		if (Built.W > 0 && Place(FVector2D(-10.0, 13.0), Spot))
+		if (!bSeats && Built.W > 0 && Place(FVector2D(-10.0, 13.0), Spot))
 		{
 			AirfieldSpots.Add(Id, Spot);
 			// (an airfield is a big place, and the player has to find it; but one with nobody flying from it is
@@ -7234,10 +7477,23 @@ bool ACampaignMapActor::TurnRivers()
 	return true;
 }
 
+bool ACampaignMapActor::KeepRivers()
+{
+	// The rivers as BuildWaterways would lay them this moment, but for their courses: their ice is the winter's and their
+	// haze this picture's. Both are kept as they change; what is not quite there is put right in place, or they are laid again.
+	if (!RiverMesh || bRiverInksFor != TheaterSpeed::RiverInks() || RiversHazedFor.Num() != HazeSet.Num() || !RiversHazedFor.Includes(HazeSet))
+	{
+		return false;
+	}
+	const bool bHour = HazeSet.Num() > 0 && (NightNow > 0.5f) != bRiversNightFor;
+	return (RiversDrawnFor == WinterHard && !bHour) || TurnRivers();
+}
+
 void ACampaignMapActor::BuildWaterways()
 {
 	RiverMesh->ClearAllMeshSections();
 	RiverPaths.Reset();
+	TroopRiverBoxes.Reset(); // (release 2, tc.Map.TrueArmies)
 	RiverBroad.Reset();
 	RiverHalf.Reset();
 	// A river is a ribbon of water set into the land along its course: narrow at the source, broader at the
@@ -7348,25 +7604,7 @@ void ACampaignMapActor::BuildWaterways()
 	// (Seen at Quebec in the first picture of the rule below: asked only of the one place, a ribbon broke off on dry
 	// land short of its first bridge. The chart draws the estuary's head as a channel a unit or two across, which no
 	// sheet of ground shows as water: the very channel the ribbon is there to stand for.)
-	auto SeaAt = [this](const FVector2D& At)
-	{
-		if (Data.FindRegionAt(At.X, At.Y) != INDEX_NONE)
-		{
-			return false;
-		}
-		if (Data.IsCharted(At.X, At.Y))
-		{
-			for (const TArray<FVector2D>& Ring : Data.Land)
-			{
-				if (FCampaignMapData::PointInRing(Ring, At.X, At.Y))
-				{
-					return false; // (land no province claims, or a lake cut out of it: the lakes have their own rule)
-				}
-			}
-			return true;
-		}
-		return WorldTerrain.HasElevation() && WorldTerrain.MetresAt(WrapX(At.X), At.Y) <= 0.0f;
-	};
+	auto SeaAt = [this](const FVector2D& At) { return ChartSeaAt(At); };
 	auto OpenSeaAt = [&SeaAt](const FVector2D& At)
 	{
 		return SeaAt(At) && SeaAt(At + FVector2D(2.0, 0.0)) && SeaAt(At - FVector2D(2.0, 0.0)) && SeaAt(At + FVector2D(0.0, 2.0)) && SeaAt(At - FVector2D(0.0, 2.0));
@@ -7480,37 +7718,51 @@ void ACampaignMapActor::BuildWaterways()
 			}
 		}
 	}
-	FCampaignMeshBuffers Buffers, BuffersBeyond;
-	FCampaignMeshBuffers Damps; // (release 2, tc.Map.TrueRivers: the damp ground along Europe's rivers)
+	/** What the laying gives: the ribbons in Europe [0] and beyond it [1], and what is kept of them. */
+	struct FRiversLaid
+	{
+		FCampaignMeshBuffers Water[2];
+		FCampaignMeshBuffers Damps; // (release 2, tc.Map.TrueRivers: the damp ground along Europe's rivers)
+		TArray<FColor> PlainInks[2];
+		TArray<int32> InkRegions[2];
+		TArray<FRiverCut> Cuts;
+		TArray<TArray<FVector2D>> Paths;
+		TArray<double> Broads;
+		TArray<TArray<double>> Halves;
+	};
+	FRiversLaid All;
 	// (Speed, 18 November 2026: tc.Speed.RiverInks. Each point's ink as it is before the haze, and the province the
 	// haze is asked of for it, none for a point it never darkens: so that where the haze moves the inks are changed
 	// in place, the same inks, and the rivers are not laid again, a tenth of a second on the wider chart.)
 	const bool bKeepInks = TheaterSpeed::RiverInks();
-	TArray<FColor> PlainInks[2];
-	TArray<int32> InkRegions[2];
 	// (tc.Speed.MonthQuick: and each cross-section's own paints before any ice, so that a new month's ice is laid the same way: TurnRivers)
 	RiverCuts.Reset();
-	for (const FLandRiver& River : Land.Rivers)
+	// (One river, laid after what To already holds. It reads the table and writes nothing but To: tc.Speed.LandQuick.)
+	auto LayRiver = [&](const FLandRiver& River, FRiversLaid& To)
 	{
+		TArray<FColor> (&PlainInks)[2] = To.PlainInks;
+		TArray<int32> (&InkRegions)[2] = To.InkRegions;
+		TArray<FRiverCut>& Cuts = To.Cuts;
+		FCampaignMeshBuffers& Damps = To.Damps;
 		const int32 Count = River.Course.Num();
 		if (Count < 2)
 		{
-			continue;
+			return;
 		}
 		// (a river of the wider chart goes in a section of its own, which is put away when the eye is high: from
 		// there the coarse sheet's painted great rivers stand for them, and a ribbon laid at the fine ground's
 		// height would show through the coarse ground only in scraps)
 		const bool bRiverBeyond = Data.bWorld && (River.Course[0].X < 0.0 || River.Course[0].Y < 0.0 || River.Course[0].X > Data.Width || River.Course[0].Y > Data.Height);
-		FCampaignMeshBuffers& Into = bRiverBeyond ? BuffersBeyond : Buffers;
 		const int32 Kind = bRiverBeyond ? 1 : 0;
+		FCampaignMeshBuffers& Into = To.Water[Kind];
 		const int32 RiverIndex = static_cast<int32>(&River - Land.Rivers.GetData());
 		TArray<FVector2D> Path = RiverLaid[RiverIndex];
 		const double Broad = FCampaignMapData::RiverBroad(River.Name);
-		RiverPaths.Add(Path); // (kept, with how broad it is, for the towns' own bridges)
-		RiverBroad.Add(Broad);
+		To.Paths.Add(Path); // (kept, with how broad it is, for the towns' own bridges)
+		To.Broads.Add(Broad);
 		// (release 2, the flak ring's second mend: and its ribbon's half breadth at each point as it is laid below, wander,
 		// flare and widening and all, for the gun pits that keep off the water; none past where the ribbon stops)
-		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
+		TArray<double>& Halves = To.Halves.AddDefaulted_GetRef();
 		int32 Previous[5] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
 		// (The art director, 18 November 2026, at Quebec on build 1668: past the town the St Lawrence's ribbon carried on
 		// across the estuary's open water, a river drawn on top of the sea. The coarse sheet of ground, which is what
@@ -7548,6 +7800,15 @@ void ACampaignMapActor::BuildWaterways()
 				bRises = FVector2D::DistSquared(Other.Course[K], River.Course[0]) > 16.0;
 			}
 		}
+		// (release 2, tc.Map.RiverMouths: a river that ends at no water the map draws, in a swamp or a desert, thins out over
+		// its last twenty units; it stopped there at its full breadth)
+		double RunWhole = 0.0;
+		const bool bSinks = RiverSinks.IsValidIndex(RiverIndex) && RiverSinks[RiverIndex];
+		for (int32 K = 1; K < Path.Num() && bSinks; ++K)
+		{
+			RunWhole += FVector2D::Distance(Path[K], Path[K - 1]);
+		}
+		auto Sinks = [bSinks, &RunWhole](double Down) { return bSinks ? TheaterRiverMouths::Sinks(RunWhole - Down) : 1.0; };
 		if (!bRiverBeyond && TrueLand::Rivers())
 		{
 			// (Release 2, the land as it lies, tc.Map.TrueRivers: Europe's rivers swell and narrow between ragged banks, with
@@ -7562,7 +7823,7 @@ void ACampaignMapActor::BuildWaterways()
 			}
 			auto HalfThere = [&](double Down, double Share) // (so far down the river, that share of its points behind)
 			{
-				const double Rises = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Down)) : 1.0;
+				const double Rises = (bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Down)) : 1.0) * Sinks(Down);
 				return Broad * FMath::Lerp(0.5, 1.0, FMath::Sqrt(Share)) * Rises * Lie::Swell(Down, RiverIndex);
 			};
 			for (int32 K = 0; K < Path.Num(); ++K)
@@ -7604,7 +7865,7 @@ void ACampaignMapActor::BuildWaterways()
 				}
 				const FVector2D Along = (Fine[FMath::Min(K + 1, Fine.Num() - 1)] - Fine[FMath::Max(K - 1, 0)]).GetSafeNormal(), Side(Along.Y, -Along.X);
 				const FVector2D Came = (At - Fine[FMath::Max(K - Lie::Bend, 0)]).GetSafeNormal(), Goes = (Fine[FMath::Min(K + Lie::Bend, Fine.Num() - 1)] - At).GetSafeNormal();
-				const double Thin = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, FineRun[K])) : 1.0;
+				const double Thin = (bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, FineRun[K])) : 1.0) * Sinks(FineRun[K]);
 				const Lie::FSection Cross = Lie::At(FineRun[K], RiverIndex, HalfThere(FineRun[K], FineShare[K]), Thin, Side.X, Side.Y, Came.X * Goes.Y - Came.Y * Goes.X, Drawn);
 				FRiverCut Cut;
 				Cut.At = At;
@@ -7620,7 +7881,7 @@ void ACampaignMapActor::BuildWaterways()
 				RiverCutInks(Cut, Plain);
 				if (bKeepInks)
 				{
-					RiverCuts.Add(Cut);
+					Cuts.Add(Cut);
 				}
 				const int32 RegionHere = HazeSet.Num() > 0 || bKeepInks ? Data.FindRegionAt(At.X, At.Y) : INDEX_NONE;
 				const bool bUnderHaze = HazeSet.Num() > 0 && HazeSet.Contains(RegionHere);
@@ -7664,8 +7925,28 @@ void ACampaignMapActor::BuildWaterways()
 					Damp[P] = Wet[P];
 				}
 			}
-			continue;
+			return;
 		}
+		const bool bToChartShore = bRiverBeyond && RiverMouthsWanted();
+		// (Release 2, tc.Map.RiverMouths; the Salado on the Mac, 25 December 2026: a river stopped in a field in sight of the
+		// sea. The coarse sheet's points lie six units apart, and toward a shore its ground slopes down over all of the last
+		// two of them, where a fine sheet's stands high to the beach: the ribbon laid on it lay under the land the eye sees.
+		// It is laid where a fine sheet will have the ground, as it is farther inland.)
+		auto LaidAt = [this, bToChartShore](const FVector2D& At, double Up)
+		{
+			FVector Laid = SurfacePointOver(At.X, At.Y, Up);
+			const double X = WrapX(At.X);
+			if (bToChartShore && WorldTerrain.NX > 0 && WorldTerrain.ShoreAt(X, At.Y) < 12.0f && !FineSheetAt(X, At.Y) && !ChartSeaAt(At))
+			{
+				double Ground = WorldTerrain.FineLandHeightAt(X, At.Y);
+				for (const FVector2D& Step : { FVector2D(0.8, 0.0), FVector2D(-0.8, 0.0), FVector2D(0.0, 0.8), FVector2D(0.0, -0.8) })
+				{
+					Ground = FMath::Max(Ground, static_cast<double>(WorldTerrain.FineLandHeightAt(X + Step.X, At.Y + Step.Y)));
+				}
+				Laid.Z = FMath::Max(Laid.Z, MapToWorld(At.X, At.Y, Ground + Up).Z);
+			}
+			return Laid;
+		};
 		// (how far along the river each point lies, how broad the river is there and how brown: for its sand bars)
 		TArray<double> RunAt, HalfAt;
 		TArray<float> BrownAt;
@@ -7689,11 +7970,13 @@ void ACampaignMapActor::BuildWaterways()
 			const double Wanders = (1.0 + FMath::SmoothStep(0.08f, 0.34f, JungleHere) * (Wander > 0.0 ? 0.4 * Wander : 0.3 * Wander)) * (bRiverBeyond ? Flare : 1.0);
 			// (it widens into the open water it meets: to a little over twice its breadth, over its last seven points)
 			const double Widens = MeetsWater < Path.Num() && K <= MeetsWater ? 1.0 + 1.2 * FMath::SmoothStep(static_cast<double>(MeetsWater - 7), static_cast<double>(MeetsWater), static_cast<double>(K)) : 1.0;
-			const double Rises = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Run)) : 1.0;
+			const double Rises = (bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Run)) : 1.0) * Sinks(Run);
 			const double Half = Broad * FMath::Lerp(0.5, 1.0, FMath::Sqrt(static_cast<double>(K) / FMath::Max(Path.Num() - 1, 1))) * Wanders * Widens * Rises;
 			Halves.Add(Half);
 			// A river does not run over the sea: stop where the land does.
-			if (GroundAt(Path[K].X, Path[K].Y) <= 0.0f && K > Path.Num() / 2)
+			// (Release 2, tc.Map.RiverMouths: beyond Europe that is asked of the chart, above, and of it alone. The coarse
+			// sheet's own shore lies up to two of its points off the one a fine sheet shows.)
+			if (!bToChartShore && K > Path.Num() / 2 && GroundAt(Path[K].X, Path[K].Y) <= 0.0f)
 			{
 				break;
 			}
@@ -7758,7 +8041,7 @@ void ACampaignMapActor::BuildWaterways()
 			RiverCutInks(Cut, Plain);
 			if (bKeepInks)
 			{
-				RiverCuts.Add(Cut);
+				Cuts.Add(Cut);
 			}
 			const int32 RegionHere = HazeSet.Num() > 0 || bKeepInks ? Data.FindRegionAt(Path[K].X, Path[K].Y) : INDEX_NONE;
 			const bool bUnderHaze = HazeSet.Num() > 0 && HazeSet.Contains(RegionHere);
@@ -7771,7 +8054,7 @@ void ACampaignMapActor::BuildWaterways()
 			for (int32 P = 0; P < 5; ++P)
 			{
 				// (the banks a hair lower than the water between them, so the water is never hidden by its bank)
-				Here[P] = Into.AddVertex(SurfacePointOver(Across[P].X, Across[P].Y, (P == 0 || P == 4 ? Lift - 0.03 : Lift) - Under), FVector::UpVector, Inks[P]);
+				Here[P] = Into.AddVertex(LaidAt(Across[P], (P == 0 || P == 4 ? Lift - 0.03 : Lift) - Under), FVector::UpVector, Inks[P]);
 				if (bKeepInks)
 				{
 					PlainInks[Kind].Add(Plain[P]);
@@ -7876,7 +8159,55 @@ void ACampaignMapActor::BuildWaterways()
 				}
 			}
 		}
+	};
+	if (CVarLandQuick.GetValueOnGameThread() == 0 || Land.Rivers.Num() < 2)
+	{
+		for (const FLandRiver& River : Land.Rivers)
+		{
+			LayRiver(River, All);
+		}
 	}
+	else
+	{
+		// (tc.Speed.LandQuick) Each river laid by itself, several at a time, then joined in the rules' own order. What is
+		// worked out the first time it is asked for is asked for here, on the game's own thread.
+		TrueLand::Rivers();
+		TrueLand::Numbers();
+		RiverDayTint();
+		FCampaignClimate::Get();
+		FCampaignMapData::RiverBroad(FString());
+		TArray<FRiversLaid> Each;
+		Each.SetNum(Land.Rivers.Num());
+		ParallelFor(Each.Num(), [this, &LayRiver, &Each](int32 K)
+		{
+			LayRiver(Land.Rivers[K], Each[K]);
+		}, EParallelForFlags::Unbalanced);
+		for (FRiversLaid& One : Each)
+		{
+			for (FRiverCut& Cut : One.Cuts)
+			{
+				Cut.First += All.PlainInks[Cut.Section].Num();
+			}
+			All.Cuts.Append(One.Cuts);
+			for (int32 Kind = 0; Kind < 2; ++Kind)
+			{
+				All.Water[Kind].Append(One.Water[Kind]);
+				All.PlainInks[Kind].Append(One.PlainInks[Kind]);
+				All.InkRegions[Kind].Append(One.InkRegions[Kind]);
+			}
+			All.Damps.Append(One.Damps);
+			All.Paths.Append(MoveTemp(One.Paths));
+			All.Broads.Append(One.Broads);
+			All.Halves.Append(MoveTemp(One.Halves));
+		}
+	}
+	RiverPaths = MoveTemp(All.Paths);
+	RiverBroad = MoveTemp(All.Broads);
+	RiverHalf = MoveTemp(All.Halves);
+	RiverCuts = MoveTemp(All.Cuts);
+	const FCampaignMeshBuffers &Buffers = All.Water[0], &BuffersBeyond = All.Water[1], &Damps = All.Damps;
+	TArray<FColor> (&PlainInks)[2] = All.PlainInks;
+	TArray<int32> (&InkRegions)[2] = All.InkRegions;
 	if (!WaterMaterial)
 	{
 		WaterMaterial = UMaterialInstanceDynamic::Create(SurfaceMaterial, this);
@@ -8257,11 +8588,12 @@ void ACampaignMapActor::BuildRailways()
 	const FColor Iron = FromHex(TEXT("34261E")).ToFColor(false);
 	const double Lift = 0.16, Half = 0.14;
 	FCampaignMeshBuffers Buffers, Sleepers;
-	for (const FLandRail& Rail : Land.Rails)
+	// (One track, laid after what is already there. It reads the table and writes nothing but the two it is given: tc.Speed.LandQuick.)
+	auto LayRail = [&](const FLandRail& Rail, FCampaignMeshBuffers& Line, FCampaignMeshBuffers& Across)
 	{
 		if (!Data.Regions.IsValidIndex(Rail.A) || !Data.Regions.IsValidIndex(Rail.B))
 		{
-			continue;
+			return;
 		}
 		const FVector2D Stops[3] = { Data.Regions[Rail.A].Center, Rail.At, Data.Regions[Rail.B].Center };
 		for (int32 Leg = 0; Leg < 2; ++Leg)
@@ -8278,24 +8610,51 @@ void ACampaignMapActor::BuildRailways()
 			for (int32 K = 0; K <= Steps; ++K)
 			{
 				const FVector2D P = A + Dir * (Length * K / Steps);
-				const int32 Left = Buffers.AddVertex(SurfacePointOver(P.X + Side.X * Half, P.Y + Side.Y * Half, Lift), FVector::UpVector, Iron);
-				const int32 Right = Buffers.AddVertex(SurfacePointOver(P.X - Side.X * Half, P.Y - Side.Y * Half, Lift), FVector::UpVector, Iron);
+				const int32 Left = Line.AddVertex(SurfacePointOver(P.X + Side.X * Half, P.Y + Side.Y * Half, Lift), FVector::UpVector, Iron);
+				const int32 Right = Line.AddVertex(SurfacePointOver(P.X - Side.X * Half, P.Y - Side.Y * Half, Lift), FVector::UpVector, Iron);
 				if (PrevLeft != INDEX_NONE)
 				{
-					Buffers.AddTriangleFacingUp(PrevLeft, PrevRight, Left);
-					Buffers.AddTriangleFacingUp(PrevRight, Left, Right);
+					Line.AddTriangleFacingUp(PrevLeft, PrevRight, Left);
+					Line.AddTriangleFacingUp(PrevRight, Left, Right);
 				}
 				PrevLeft = Left;
 				PrevRight = Right;
 				// A sleeper across the line at every step.
 				const FVector2D S0 = P + Side * 0.55, S1 = P - Side * 0.55, Back = Dir * 0.13;
-				const int32 T0 = Sleepers.AddVertex(SurfacePointOver(S0.X - Back.X, S0.Y - Back.Y, Lift), FVector::UpVector, Iron);
-				const int32 T1 = Sleepers.AddVertex(SurfacePointOver(S1.X - Back.X, S1.Y - Back.Y, Lift), FVector::UpVector, Iron);
-				const int32 T2 = Sleepers.AddVertex(SurfacePointOver(S0.X + Back.X, S0.Y + Back.Y, Lift), FVector::UpVector, Iron);
-				const int32 T3 = Sleepers.AddVertex(SurfacePointOver(S1.X + Back.X, S1.Y + Back.Y, Lift), FVector::UpVector, Iron);
-				Sleepers.AddTriangleFacingUp(T0, T1, T2);
-				Sleepers.AddTriangleFacingUp(T1, T2, T3);
+				const int32 T0 = Across.AddVertex(SurfacePointOver(S0.X - Back.X, S0.Y - Back.Y, Lift), FVector::UpVector, Iron);
+				const int32 T1 = Across.AddVertex(SurfacePointOver(S1.X - Back.X, S1.Y - Back.Y, Lift), FVector::UpVector, Iron);
+				const int32 T2 = Across.AddVertex(SurfacePointOver(S0.X + Back.X, S0.Y + Back.Y, Lift), FVector::UpVector, Iron);
+				const int32 T3 = Across.AddVertex(SurfacePointOver(S1.X + Back.X, S1.Y + Back.Y, Lift), FVector::UpVector, Iron);
+				Across.AddTriangleFacingUp(T0, T1, T2);
+				Across.AddTriangleFacingUp(T1, T2, T3);
 			}
+		}
+	};
+	if (CVarLandQuick.GetValueOnGameThread() == 0)
+	{
+		for (const FLandRail& Rail : Land.Rails)
+		{
+			LayRail(Rail, Buffers, Sleepers);
+		}
+	}
+	else
+	{
+		// (tc.Speed.LandQuick) Sixteen tracks to a part, several parts at a time, joined in the rules' own order.
+		struct FRailsLaid { FCampaignMeshBuffers Line, Across; };
+		const int32 Block = 16;
+		TArray<FRailsLaid> Each;
+		Each.SetNum(FMath::DivideAndRoundUp(Land.Rails.Num(), Block));
+		ParallelFor(Each.Num(), [this, &LayRail, &Each, Block](int32 Part)
+		{
+			for (int32 K = Part * Block; K < FMath::Min((Part + 1) * Block, Land.Rails.Num()); ++K)
+			{
+				LayRail(Land.Rails[K], Each[Part].Line, Each[Part].Across);
+			}
+		});
+		for (const FRailsLaid& One : Each)
+		{
+			Buffers.Append(One.Line);
+			Sleepers.Append(One.Across);
 		}
 	}
 	Buffers.Commit(RailMesh, 0, RailInk);
@@ -9519,7 +9878,8 @@ bool ACampaignMapActor::GetAirfieldWorld(int32 RegionId, FVector& OutWorld) cons
 {
 	if (const FVector2D* Spot = AirfieldSpots.Find(RegionId))
 	{
-		OutWorld = SurfacePoint(Spot->X, Spot->Y, 0.6);
+		const FVector2D* const Level = AirfieldLevels.Find(RegionId); // (release 2, tc.Map.TrueSeats: over its own levelled ground)
+		OutWorld = Level ? MapToWorld(Spot->X, Spot->Y, Level->X + 0.6) : SurfacePoint(Spot->X, Spot->Y, 0.6);
 		return true;
 	}
 	return false;
@@ -9607,7 +9967,6 @@ void ACampaignMapActor::ShowAirfieldSigns(const TArray<FViewAirfield>& Fields)
 	ParkedMeshes.Reset();
 	ParkedFields.Reset();
 	FMiniatureMesh Model;
-	const double Field = UnitScale * 2.1 * 1.3; // (the size the airfields in use are built to)
 	auto Ahead = [](double Turn, double Along, double Across) -> FVector
 	{
 		const double R = FMath::DegreesToRadians(Turn);
@@ -9624,13 +9983,16 @@ void ACampaignMapActor::ShowAirfieldSigns(const TArray<FViewAirfield>& Fields)
 		}
 		const FCampaignNation* Whose = Data.FindNation(Each.Nation);
 		const FLinearColor HolderLivery = Whose ? FLinearColor(Whose->Color) : FLinearColor(0.5f, 0.5f, 0.5f);
-		const double Turn = Lie->X, Wide = 1.5 + 0.3 * Lie->Y;
-		const FVector At = SurfacePoint(Spot->X, Spot->Y, 0.02);
+		// (release 2, tc.Map.TrueSeats: how large the field is laid, and its aircraft on it; a whole one with it off)
+		const FFieldRow Row = FieldRowOf(Each.Region);
+		const double Field = UnitScale * 2.1 * 1.3 * Row.Scale; // (the size the airfields in use are built to)
+		const double Turn = Lie->X, Wide = Row.Wide;
+		const FVector At = Row.At;
 		// One small aircraft for each group, drawn up in a row on the grass on the side away from the hangars,
 		// their noses to the runway: silver, with wings and fin tipped in their country's colour.
 		// (Brian, 17 November 2026: "it says i have planes at an airfield but none are there". One aircraft stood for a
 		// whole group of eighty and could not be found: now one for every twenty-five or so, never fewer than two.)
-		const int32 Parked = Each.Aircraft > 0 ? FMath::Clamp(FMath::CeilToInt32(Each.Aircraft / 25.0f), FMath::Max(Each.Groups, 2), 6) : FMath::Min(Each.Groups, 6);
+		const int32 Parked = FMath::Min(Each.Aircraft > 0 ? FMath::Clamp(FMath::CeilToInt32(Each.Aircraft / 25.0f), FMath::Max(Each.Groups, 2), 6) : FMath::Min(Each.Groups, 6), Row.Most);
 		// (These silver ones are what the table shows from working height and above. Close to, each field's aircraft
 		// are its country's own fighters: see ShowParkedPlanes.)
 		// (Brian, 24 November 2026 21:53Z: "when i have a unit on an allied airfield there is no way to know its there".) On a
@@ -9641,6 +10003,8 @@ void ACampaignMapActor::ShowAirfieldSigns(const TArray<FViewAirfield>& Fields)
 			: FMath::Clamp(Each.Aircraft > 0 ? FMath::RoundToInt32(Parked * float(Each.YourAircraft) / float(Each.Aircraft)) : Each.YourGroups, 1, Parked - 1);
 		FParkedField& Kept = ParkedFields.AddDefaulted_GetRef();
 		Kept.Spot = *Spot;
+		Kept.At = At;
+		Kept.Scale = Row.Scale;
 		Kept.Nation = Each.Nation;
 		Kept.Turn = Turn;
 		Kept.Wide = Wide;
@@ -9702,12 +10066,12 @@ void ACampaignMapActor::ShowParkedPlanes(float CameraDistance, const FVector& Ca
 	const bool bClose = CameraDistance < (bParkedClose ? 3500.0f : 3200.0f);
 	bParkedClose = bClose;
 	const FVector2D Eye = WorldToMap(CameraFocus);
-	const double Field = UnitScale * 2.1 * 1.3, Metre = 0.5 * Field / 9.0;
+	const double WholeField = UnitScale * 2.1 * 1.3;
 	// (The art director's note of round 23: the change from box to aircraft must not show as a pop. Neither is
 	// swapped in a single frame: the boxes go down into the ground and the aircraft come up out of it, over about
 	// a third of a second, as the eye comes close or a field comes near it, and the other way as it leaves.)
 	const float Step = (GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f) / 0.32f;
-	const double Sink = 0.4 * Field;
+	const double Sink = 0.4 * WholeField;
 	const float BoxesWere = BoxesDown;
 	BoxesDown = FMath::Clamp(BoxesDown + (bClose ? Step : -Step), 0.0f, 1.0f);
 	if (BoxesDown != BoxesWere)
@@ -9721,7 +10085,8 @@ void ACampaignMapActor::ShowParkedPlanes(float CameraDistance, const FVector& Ca
 	auto MakePlanes = [&](FParkedField& Each) -> int32
 	{
 		FMiniatureMesh Planes;
-		const FVector At = SurfacePoint(Each.Spot.X, Each.Spot.Y, 0.02);
+		const FVector At = Each.At;
+		const double Field = WholeField * Each.Scale, Metre = 0.5 * Field / 9.0;
 		auto Ahead = [](double Turn, double Along, double Across) -> FVector
 		{
 			const double R = FMath::DegreesToRadians(Turn);
@@ -10042,7 +10407,7 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 		static const TPair<const TCHAR*, int32> Named[] = {
 			TPair<const TCHAR*, int32>(TEXT("Berlin"), 8), TPair<const TCHAR*, int32>(TEXT("Paris"), 4), TPair<const TCHAR*, int32>(TEXT("London"), 5),
 			TPair<const TCHAR*, int32>(TEXT("Moscow"), 6), TPair<const TCHAR*, int32>(TEXT("Rome"), 7), TPair<const TCHAR*, int32>(TEXT("Warsaw"), 2),
-			TPair<const TCHAR*, int32>(TEXT("Budapest"), 3), TPair<const TCHAR*, int32>(TEXT("Madrid"), 0), TPair<const TCHAR*, int32>(TEXT("Athens"), 7),
+			TPair<const TCHAR*, int32>(TEXT("Budapest"), 3), TPair<const TCHAR*, int32>(TEXT("Madrid"), 0), TPair<const TCHAR*, int32>(TEXT("Athens"), 9),
 			TPair<const TCHAR*, int32>(TEXT("Ankara"), 2), TPair<const TCHAR*, int32>(TEXT("Stockholm"), 0), TPair<const TCHAR*, int32>(TEXT("Brussels"), 3),
 		};
 		Site.Landmark = (Region.Id * 7 + 1) % 4;
@@ -10093,6 +10458,10 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 		}
 		return GroundAt(X, Y) > 0.0f && Data.FindRegionAt(X, Y) == Id;
 	};
+	if (TrueSeatsWanted()) // (release 2, tc.Map.TrueSeats: none of it stands out over the water)
+	{
+		Site.Sea = [this](double X, double Y) { return GroundAt(X, Y) <= 0.03f; };
+	}
 	Site.bPacked = IsTownPacked(Region.Id);
 	// The roads and railways out of it run toward the towns of the provinces next door.
 	for (const int32 Next : Region.Neighbors)
@@ -10152,6 +10521,12 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 			{
 				UE_LOG(LogTheater, Verbose, TEXT("Towns: %s has its quay from the real heights' coast"), *Region.Name);
 			}
+		}
+		if (TrueQuaysWanted()) // (release 2, tc.Map.TrueQuays: along the shore, with its ships afloat)
+		{
+			Site.bQuay = SeatQuay(Region.Id, Site.Radius + 16.0, Site.Unit / Site.MapUnit * (Site.bPacked ? 0.85 : 1.0), Site.bQuay, Site.Quay, Site.SeaBearing, Site.Berths);
+			Site.bQuayLow = true;
+			Site.QuayBack = Data.bWorld && Data.FirstBeyond != INDEX_NONE && Region.Id >= Data.FirstBeyond ? 0.6 : 0.0;
 		}
 	}
 	Site.bPlots = bTownPlots && CivicInside(Region.Id);
@@ -10895,13 +11270,17 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			const FLinearColor DayTint = FilmLook::On() ? FLinearColor(Film.SeaRed, Film.SeaGreen, Film.SeaBlue) : FLinearColor::White;
 			SeaScalar(TEXT("Grey"), FMath::Lerp(DayGrey, SeaNight.X, Moon));
 			SeaVector(TEXT("Tint"), FMath::Lerp(DayTint, SeaNightTint, Moon));
-			SeaVector(TEXT("Lift"), FMath::Lerp(FLinearColor::Black, SeaNightLift, Moon));
+			SeaVector(TEXT("Lift"), FMath::Lerp(FLinearColor::Black, bTrueSea ? SeaNightLift * TrueSea::Numbers().LiftNight : SeaNightLift, Moon));
 			SeaScalar(TEXT("Surf"), FMath::Lerp(0.45f, SeaNight.Y, Moon));
 		}
 		if (WaterMaterial)
 		{
 			const FLinearColor DayRiver = RiverDayTint();
-			WaterMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(DayRiver, RiverNightTint, Moon));
+			// (That steel was mixed for the land as it was before the film look, which is darker by night too: over it every
+			// river was the palest thing in sight, like a concrete road, and the sand of tc.Map.TrueRivers' banks glowed. The
+			// mend of 25 December 2026, tc.Map.FireGlow: a cold gleam, darker than the fields and lighter than the woods.)
+			const bool bDarkNight = (FilmLook::On() || TrueLand::Rivers()) && CVarFireGlow.GetValueOnGameThread() != 0 && RiverNightTint == FLinearColor(7.0f, 3.0f, 1.45f);
+			WaterMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(DayRiver, bDarkNight ? FLinearColor(1.2f, 0.9f, 0.6f) : RiverNightTint, Moon));
 		}
 		// The shipping lanes and trade routes are dimmed with the land by night: in the blackout they shone like chalk.
 		if (LanesInk)
@@ -11557,6 +11936,7 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 			}
 			FMiniatureMesh Model;
 			FRandomStream Random(SY * 977 + SX * 131 + 5);
+			const TArray<FSeatGround> SeatsNear = bTrueWoods ? TArray<FSeatGround>() : SeatGroundsNear(FBox2D(FVector2D(SX * Square, SY * Square), FVector2D((SX + 1) * Square, (SY + 1) * Square)));
 			for (int32 J = 0; J < PerSide && !bTrueWoods; ++J)
 			{
 				for (int32 I = 0; I < PerSide; ++I)
@@ -11582,7 +11962,7 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 						continue;
 					}
 					// Nor where the armies of the region stand: a clearing for each of the first three, and one for its airfield.
-					if (RegionId >= 0 && Clearings[RegionId].ContainsByPredicate([X, Y](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, FVector2D(X, Y)) < 7.8 * 7.8; }))
+					if (RegionId >= 0 && Clearings[RegionId].ContainsByPredicate([X, Y, &Kept = Clearings[RegionId]](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, FVector2D(X, Y)) < FMath::Square(ArmyClearing(static_cast<int32>(&Spot - Kept.GetData()))); }))
 					{
 						continue;
 					}
@@ -11590,6 +11970,10 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 					if (GunClearings.ContainsByPredicate([X, Y](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, FVector2D(X, Y)) < 4.6 * 4.6; }))
 					{
 						continue;
+					}
+					if (SeatsNear.ContainsByPredicate([X, Y](const FSeatGround& Seat) { return Seat.Off(FVector2D(X, Y)) < 0.9; }))
+					{
+						continue; // (release 2, tc.Map.TrueSeats: nor on an airfield or in a shipyard)
 					}
 					const float Height = Terrain.Height[Terrain.Index(GI, GJ)];
 					const FVector Foot = SurfacePoint(X, Y, 0.0);
@@ -11804,12 +12188,64 @@ void ACampaignMapActor::BuildLabels()
 	BuildWords();
 }
 
+bool ACampaignMapActor::NamesUnderWanted()
+{
+	return CVarNamesUnder.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignMapActor::FlagsHomeWanted()
+{
+	return CVarFlagsHome.GetValueOnAnyThread() != 0; // (the shipyards' and airfields' seats ask it from many threads)
+}
+
+void ACampaignMapActor::ArmyRounds(TArray<FVector>& Out) const
+{
+	Out.Reset(Pieces.Num());
+	for (const TObjectPtr<AArmyPiece>& Piece : Pieces)
+	{
+		if (Piece && !Piece->IsHidden())
+		{
+			const FVector2D Stands = WorldToMap(Piece->GetActorLocation());
+			Out.Add(FVector(Stands.X, Stands.Y, 0.9 * Piece->GetBaseRadius() * Piece->GetActorScale3D().X / UnitScale));
+		}
+	}
+}
+
+bool ACampaignMapActor::ArmyOnWord(const TArray<FVector>& Rounds, const FVector2D& Spot, double HalfLong, double Tall)
+{
+	return Rounds.ContainsByPredicate([&Spot, HalfLong, Tall](const FVector& Round)
+	{
+		return TheaterBigWorks::HidesWord(Spot.X - Round.X, Spot.Y - Round.Y, Round.Z, Round.Z, HalfLong, Tall, 0.0);
+	});
+}
+
 void ACampaignMapActor::BuildWords()
 {
 	THEATER_SPEED_SCOPE(BuildWords);
 	MapWords.Reset();
 	int32 NamesMoved = 0, NamesOffShore = 0;
 	FString NamesOnWater, NamesOverRoofs;
+	// (release 2, tc.Map.NamesUnder: where each province's army stands, or would, for the names to keep off: the round of its
+	// base, and a little of the ground behind it that its men hide from a player who looks north; and off one another)
+	const bool bOffArmies = NamesUnderWanted();
+	TArray<FVector2D> ArmyPlaces;
+	for (int32 Id = 0; bOffArmies && Id < Data.Regions.Num(); ++Id)
+	{
+		ArmyPlaces.Add(WorldToMap(ArmySpot(Id, 0, 1)));
+	}
+	auto WordTaken = [this, &ArmyPlaces](int32 RegionId, const FVector2D& Spot, double HalfWide, double Tall)
+	{
+		auto Hides = [&ArmyPlaces, &Spot, HalfWide, Tall](int32 Id)
+		{
+			return ArmyPlaces.IsValidIndex(Id) && TheaterBigWorks::HidesWord(Spot.X - ArmyPlaces[Id].X, Spot.Y - ArmyPlaces[Id].Y, 6.4, 6.4, HalfWide, Tall, 1.5);
+		};
+		// (nor across the name of a province lettered before it)
+		auto Crosses = [&Spot, HalfWide, Tall](const FMapWord& Laid)
+		{
+			return FMath::Abs(Laid.From.Y - Spot.Y) < 0.7 * (Tall + Laid.Height) && FMath::Abs(Laid.From.X - Spot.X) < HalfWide + 0.55 * Laid.Height * Laid.Text.Len() + 0.5;
+		};
+		return Hides(RegionId) || Data.Regions[RegionId].Neighbors.ContainsByPredicate(Hides) || MapWords.ContainsByPredicate(Crosses);
+	};
 	// A province's own name, small, lying on its ground: for every province that has no plate, and for every one
 	// whose plate carries its town's name instead.
 	for (const FCampaignRegion& Region : Data.Regions)
@@ -11834,6 +12270,7 @@ void ACampaignMapActor::BuildWords()
 			// or else round the town, the nearest clear place first, north before south.
 			const double Roofs = TownRadius(Region.Id) + 2.5, HalfWide = 0.55 * Tall * Region.Name.Len() + 0.5;
 			double BehindWorks = 0.0; // (release 2, tc.Map.BigWorks: see below)
+			bool bOffArmy = false; // (release 2, tc.Map.NamesUnder: the same)
 			auto Clear = [&](const FVector2D& Spot)
 			{
 				if (Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
@@ -11860,7 +12297,11 @@ void ACampaignMapActor::BuildWords()
 						}
 					}
 				}
-				return BehindWorks <= 0.0 || !BigWorksHideWord(Region.Id, Spot, HalfWide, Tall, BehindWorks);
+				if (bOffArmy && WordTaken(Region.Id, Spot, HalfWide, Tall))
+				{
+					return false;
+				}
+				return BehindWorks <= 0.0 || (!BigWorksHideWord(Region.Id, Spot, HalfWide, Tall, BehindWorks) && !SeatHidesWord(Region.Id, Spot, HalfWide, Tall));
 			};
 			// (The art director, 18 November 2026, on build 1668: Holland's "H" sat on Amsterdam's harbour crane at the
 			// coast. A name keeps off the coast and the quays: every part of it lies on dry land with a letter's
@@ -11901,13 +12342,15 @@ void ACampaignMapActor::BuildWords()
 			bool bWasClear = false, bPlaced = false;
 			// (release 2, tc.Map.BigWorks: clear of the great works too, their stacks and all; or at least of the halls; and
 			// where the province has no such place, where the name lies without them. With no yards that is the first look.)
-			for (const double Behind : { 9.0, 3.5, 0.0 })
+			// (and off the armies' places, tc.Map.NamesUnder, while there is room for that too)
+			for (const double Behind : { 9.0, 3.5, -3.5, 0.0 })
 			{
-				if (bPlaced || (Behind > 0.0 && BigWorksYards.Num() == 0))
+				bOffArmy = bOffArmies && Behind > 0.0;
+				if (bPlaced || (Behind < 0.0 && !bOffArmies) || (Behind != 0.0 && BigWorksYards.Num() == 0 && SeatGrounds.Num() == 0 && !bOffArmy))
 				{
 					continue;
 				}
-				BehindWorks = Behind;
+				BehindWorks = FMath::Abs(Behind);
 				bWasClear = Clear(At);
 				bPlaced = bWasClear && OffShore(At);
 				for (double Out = Roofs + 1.5; Out < Roofs + 26.0 && !bPlaced; Out += 3.0)
@@ -12005,6 +12448,40 @@ void ACampaignMapActor::BuildWords()
 					}
 					bOverRoofs = true;
 					NamesOverRoofs += (NamesOverRoofs.IsEmpty() ? TEXT("") : TEXT(", ")) + Region.Name;
+				}
+			}
+		}
+		else if (bOffArmies)
+		{
+			// (tc.Map.NamesUnder: a province with no plate has its name at its middle, which is where its army stands too: the
+			// name steps aside, to the south first, where the ground is open to the eye)
+			const double HalfWide = 0.55 * Tall * Region.Name.Len() + 0.5;
+			auto Open = [&](const FVector2D& Spot)
+			{
+				for (const double End : { -1.0, 0.0, 1.0 })
+				{
+					if (GroundAt(Spot.X + End * HalfWide, Spot.Y) <= 0.0f)
+					{
+						return false;
+					}
+				}
+				return Data.FindRegionAt(Spot.X, Spot.Y) == Region.Id && !WordTaken(Region.Id, Spot, HalfWide, Tall) && !BigWorksHideWord(Region.Id, Spot, HalfWide, Tall, 3.5) && !SeatHidesWord(Region.Id, Spot, HalfWide, Tall);
+			};
+			const FVector2D Kept = At;
+			bool bOpen = Open(Kept);
+			for (double Out = 3.0; Out < 26.0 && !bOpen; Out += 2.5)
+			{
+				for (const double Bearing : { 180.0, 135.0, -135.0, 90.0, -90.0, 45.0, -45.0, 0.0 })
+				{
+					const double Turn = FMath::DegreesToRadians(Bearing);
+					const FVector2D Spot = Kept + FVector2D(FMath::Sin(Turn), -FMath::Cos(Turn)) * Out;
+					if (Open(Spot))
+					{
+						At = Spot;
+						bOpen = true;
+						++NamesMoved;
+						break;
+					}
 				}
 			}
 		}
@@ -12283,12 +12760,19 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	// room for all its armies like that, they are drawn at four fifths and the search is made again with less
 	// room asked for. Only when even that fails does an army stand in the middle of the province.
 	const int32 Wanted = FMath::Max(Count, Slot + 1);
-	auto Collect = [this, &Region, Wanted](double Size, TArray<FVector2D>& Spots)
+	const bool bField = AArmyPiece::InTheField(); // (release 2, tc.Map.TrueArmies: troops stand round the flag, and want land round it)
+	auto Collect = [this, &Region, Wanted, bField](double Size, TArray<FVector2D>& Spots)
 	{
 		const double Out = TownRadius(Region.Id) + 8.0 * Size, Apart = 14.6 * Size;
-		auto Try = [this, &Region, &Spots, Wanted, Apart](const FVector2D& Spot)
+		bool bFlagHome = FlagsHomeWanted(); // (release 2, tc.Map.FlagsHome: see below)
+		double Room = 0.0; // how much of the ground round a place must be open: see FieldRoom
+		auto Try = [this, &Region, &Spots, &bFlagHome, &Room, Wanted, Apart, Size](const FVector2D& Spot)
 		{
 			if (Spots.Num() >= Wanted || Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
+			{
+				return;
+			}
+			if (Room > 0.0 && FieldRoom(Spot, 7.0 * Size) < Room)
 			{
 				return;
 			}
@@ -12299,20 +12783,61 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 					return;
 				}
 			}
+			// (from high up its flag is seen this far north and east of it)
+			const int32 Under = bFlagHome ? Data.FindRegionAt(Spot.X + 7.0, Spot.Y - 18.0) : INDEX_NONE;
+			if (Under != INDEX_NONE && Data.Regions[Under].Home != Region.Home)
+			{
+				return;
+			}
 			Spots.Add(Spot);
 		};
 		auto Toward = [](double Bearing) { const double Rad = FMath::DegreesToRadians(Bearing); return FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)); }; // (degrees east of north)
-		for (int32 K = 0; K < 3; ++K)
+		auto Beside = [&Try, &Toward, &Region, Out, Apart]()
 		{
-			Try(Region.Center + FVector2D(0.34 * Out + Apart * K, -0.94 * Out));
+			for (int32 K = 0; K < 3; ++K)
+			{
+				Try(Region.Center + FVector2D(0.34 * Out + Apart * K, -0.94 * Out));
+			}
+			for (int32 K = 0; K < 3; ++K)
+			{
+				Try(Region.Center + FVector2D(-0.34 * Out - Apart * K, -0.94 * Out));
+			}
+			for (const double Bearing : { 75.0, -75.0, 125.0, -125.0, 180.0, 100.0, -100.0, 150.0, -150.0 })
+			{
+				Try(Region.Center + Toward(Bearing) * Out);
+			}
+		};
+		// (Release 2, tc.Map.TrueArmies: before all that, the places with room for its troops, by the town or a little
+		// further out: all the ground round them open, then most of it. Its flag over its own country comes first here too.)
+		if (bField)
+		{
+			const bool bHomeFirst = bFlagHome;
+			for (const bool bHome : { true, false })
+			{
+				bFlagHome = bHome && bHomeFirst;
+				for (const double Share : { 1.0, 0.85, 0.7 })
+				{
+					Room = Share;
+					Beside();
+					for (const double Further : { 5.0, 10.0 })
+					{
+						for (double Bearing = 20.0; Bearing < 380.0 && Spots.Num() < Wanted; Bearing += 20.0)
+						{
+							Try(Region.Center + Toward(Bearing) * (Out + Further));
+						}
+					}
+				}
+			}
+			Room = 0.0;
+			bFlagHome = bHomeFirst;
 		}
-		for (int32 K = 0; K < 3; ++K)
+		// (Release 2, tc.Map.FlagsHome: first the places from which its flag flies over its own country, or the sea; a town
+		// close under a northern border had its army's flag over the neighbour. Then the rest, as before.)
+		Beside();
+		if (bFlagHome)
 		{
-			Try(Region.Center + FVector2D(-0.34 * Out - Apart * K, -0.94 * Out));
-		}
-		for (const double Bearing : { 75.0, -75.0, 125.0, -125.0, 180.0, 100.0, -100.0, 150.0, -150.0 })
-		{
-			Try(Region.Center + Toward(Bearing) * Out);
+			bFlagHome = false;
+			Beside();
 		}
 		for (const double Further : { 6.0, 12.0, 20.0, 30.0 })
 		{
@@ -12335,7 +12860,47 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	{
 		*bOutSmall = bSmall;
 	}
-	const FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
+	FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
+	if (bField && (!Spots.IsValidIndex(Slot) || (Slot == 0 && FieldRoom(Spot, 7.0) < 0.5)))
+	{
+		// (Release 2, tc.Map.TrueArmies: a small island, a town that fills its province, or more armies than a small country
+		// has fields for. An army stands where most of the ground round it is open, and closer to the houses than
+		// elsewhere; the second and third of a full province each take what the ones before them have left.)
+		TArray<FVector2D> Taken;
+		for (int32 Which = Slot == 0 ? 0 : FMath::Min(Spots.Num(), Slot); Which <= Slot; ++Which)
+		{
+			Taken.Reset();
+			for (int32 Before = 0; Before < FMath::Min(Which, Spots.Num()); ++Before)
+			{
+				Taken.Add(Spots[Before]);
+			}
+			Spot = Spots.IsValidIndex(Which) ? Spots[Which] : Which == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Which);
+			double Best = FieldRoom(Spot, 4.0) + 0.05; // (as close as its troops ever stand: see PlanTroops)
+			for (const double Out : { 6.5, 5.0, 3.5 })
+			{
+				for (double Bearing = 20.0; Bearing < 380.0; Bearing += 20.0)
+				{
+					const double Rad = FMath::DegreesToRadians(Bearing);
+					const FVector2D Near = Region.Center + FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)) * (TownRadius(Region.Id) + Out);
+					if (Data.FindRegionAt(Near.X, Near.Y) != Region.Id || GroundAt(Near.X, Near.Y) <= 0.0f
+						|| Taken.ContainsByPredicate([&Near](const FVector2D& Other) { return FVector2D::DistSquared(Near, Other) < 9.0 * 9.0; }))
+					{
+						continue;
+					}
+					const double Open = FieldRoom(Near, 4.0);
+					if (Open > Best)
+					{
+						Best = Open;
+						Spot = Near;
+					}
+				}
+			}
+			if (Which < Slot)
+			{
+				Spots.Add(Spot);
+			}
+		}
+	}
 	return SurfacePoint(Spot.X, Spot.Y, 0.0);
 }
 
@@ -12426,6 +12991,110 @@ void ACampaignMapActor::WarmModels(const FCampaignView& View)
 	FMiniatureMesh::WarmModels(Nations, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12, View.DesignYears);
 }
 
+void ACampaignMapActor::ReadPieces(const FCampaignView& View)
+{
+	if (CVarPiecesTogether.GetValueOnGameThread() == 0 || FMiniatureMesh::bOldPieces || FMiniatureMesh::bCodeBuilt)
+	{
+		return; // (the pieces built in code want no files)
+	}
+	// (the name functions go by the year and the designs, which ShowArmies is about to set: set here as it sets them, and put
+	// back as they stood)
+	const TGuardValue<int32> YearShown(FMiniatureMesh::Year, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12);
+	const TGuardValue<TMap<FString, FIntVector>> DesignsShown(FMiniatureMesh::DesignYears, View.DesignYears);
+	TArray<FString> Files; // (in the order the pieces ask: the armies, the fleets, the air fleets, the agents)
+	auto Want = [&Files](FString Model)
+	{
+		int32 Colon = INDEX_NONE;
+		if (Model.FindChar(TEXT(':'), Colon))
+		{
+			Model.LeftInline(Colon); // ("Truck:SOV" is the file Truck)
+		}
+		if (!Model.IsEmpty())
+		{
+			Files.AddUnique(Model);
+		}
+	};
+	// What stands on an army's base (FMiniatureMesh::Force) and behind it (BuildGunLines), by each kind of corps a nation has.
+	// (One too many is no waste: tc.Speed.ModelWarm reads all of these in the months that follow. One missed is read when it
+	// is asked for, as before.)
+	TSet<FString> Seen;
+	for (const FViewCorps& Unit : View.Corps)
+	{
+		const FString Kind = Unit.Elite == TEXT("heavy") ? Unit.Elite : Unit.Kind;
+		bool bSeen = false;
+		Seen.Add(Unit.Nation + TEXT("|") + Kind, &bSeen);
+		if (bSeen)
+		{
+			continue;
+		}
+		if (Kind == TEXT("arm") || Kind == TEXT("heavy"))
+		{
+			const FString HeavyTank = Kind == TEXT("heavy") ? FMiniatureMesh::HeavyTankOf(Unit.Nation) : FString();
+			Want(HeavyTank.IsEmpty() ? FMiniatureMesh::MainTankOf(Unit.Nation) : HeavyTank);
+		}
+		else if (Kind == TEXT("art"))
+		{
+			Want(FMiniatureMesh::MainGunOf(Unit.Nation));
+		}
+		else if (Kind == TEXT("mot"))
+		{
+			Want(FMiniatureMesh::MainCarrierOf(Unit.Nation));
+		}
+		else if (Kind == TEXT("cav"))
+		{
+			Want(FMiniatureMesh::FigureFile(Unit.Nation, 1));
+		}
+		else if (Kind == TEXT("eng"))
+		{
+			Want(FMiniatureMesh::FigureFile(Unit.Nation, 2));
+		}
+		Want(FMiniatureMesh::FigureFile(Unit.Nation, 0)); // (men stand about a tank or a gun too)
+	}
+	// A battleship's or a cruiser's floatplane and a carrier's deck are the navy's own fighter (CampaignShips.cpp). A fleet
+	// known only from a report is a marker, with no ships.
+	for (const FViewFleet& Fleet : View.Fleets)
+	{
+		if (!Fleet.bReport && Fleet.Battleships + Fleet.Carriers + Fleet.Cruisers > 0)
+		{
+			Want(FMiniatureMesh::MainFighterOf(Fleet.Nation));
+		}
+	}
+	// An air fleet has a piece only where the table shows no airfield for it (ShowFleets).
+	TSet<int32> WithAirfield;
+	for (const FViewAirfield& Field : View.Airfields)
+	{
+		WithAirfield.Add(Field.Region);
+	}
+	for (const FViewAirFleet& Wing : View.AirFleets)
+	{
+		if (WithAirfield.Contains(Wing.Base))
+		{
+			continue;
+		}
+		if (Wing.Bombers > 0)
+		{
+			Want(FMiniatureMesh::MainBomberOf(Wing.Nation));
+		}
+		if (Wing.Fighters > 0)
+		{
+			Want(FMiniatureMesh::MainFighterOf(Wing.Nation));
+		}
+	}
+	if (View.Agents.Num() > 0 || View.FoeAgents.Num() > 0)
+	{
+		Want(TEXT("AgentReader"));
+	}
+	if (View.AgentMarks.Num() > 0)
+	{
+		Want(TEXT("AgentReaderMark"));
+	}
+	const int32 Many = FMiniatureMesh::ReadTogether(Files);
+	if (Many > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Speed: %d model files of the war's pieces read at once on other threads as it is laid (tc.Speed.PiecesTogether)"), Many);
+	}
+}
+
 void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom)
 {
 	THEATER_SPEED_SCOPE(ShowArmies);
@@ -12454,6 +13123,8 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 
 	// Where every corps' piece stood before this change, for the ones that are about to march.
 	TMap<int32, FVector> Before;
+	TMap<int32, double> FacedBefore; // (release 2, tc.Map.TrueArmies: and the way it faced)
+	const bool bInTheField = AArmyPiece::InTheField();
 	for (const AArmyPiece* Piece : Pieces)
 	{
 		if (Piece)
@@ -12461,6 +13132,10 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			for (const FViewCorps& Unit : Piece->GetCorps())
 			{
 				Before.Add(Unit.Id, Piece->GetRestLocation());
+				if (bInTheField)
+				{
+					FacedBefore.Add(Unit.Id, Piece->GetTroops().Bearing);
+				}
 			}
 		}
 	}
@@ -12539,7 +13214,9 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 				const float SouthHard = WinterHardInMonth(TurnNow + 7 + 6);
 				Piece->SetOnSnow(Data.Regions.IsValidIndex(Group[0].Region) && SnowLying(Data.Regions[Group[0].Region].Center, Hard, SouthHard) >= 0.5f);
 			}
+			LetPieceWait(Piece, Spot); // (tc.Speed.PiecesSpread)
 			Piece->SetArmy(this, *Nation, Group[0].Region, Group);
+			bPiecesOwed |= Piece->IsOwed();
 			Piece->SetRestLocation(Spot);
 			Piece->SetSize(static_cast<float>(PieceSize.X));
 			Piece->SetStandard(StandardGrowth, StandardLean);
@@ -12612,12 +13289,35 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			}
 		}
 		Road.Add(Piece->GetRestLocation());
+		// (Release 2, tc.Map.TrueArmies.) An army in the field marches down the road on its own feet and wheels, its flag
+		// with it. One he carried by hand sends its flag ahead that way, and its troops march after it from where they stood.
+		TArray<FVector> Afoot;
+		const double Faced = FacedBefore.FindRef(Lead.CorpsId);
+		if (bInTheField)
+		{
+			Afoot.Add(*From);
+			for (int32 Leg = 0; Leg + 1 < Lead.Path.Num(); ++Leg)
+			{
+				if (Data.Regions.IsValidIndex(Lead.Path[Leg]))
+				{
+					Afoot.Add(ArmySpot(Lead.Path[Leg], 0));
+				}
+			}
+			Afoot.Add(Piece->GetRestLocation());
+		}
 
 		const FString Key = FString::Printf(TEXT("%d|%s"), Piece->GetRegionId(), *Piece->GetNationTag());
 		if (!KeysBefore.Contains(Key))
 		{
 			// Nobody of theirs was there before: the piece itself makes the march.
-			Piece->MarchAlong(Road, false, CarriedFrom == nullptr);
+			if (!bInTheField || CarriedFrom || !MarchTroops(Piece, Afoot, Faced, true, false))
+			{
+				Piece->MarchAlong(Road, false, CarriedFrom == nullptr);
+				if (bInTheField && CarriedFrom)
+				{
+					MarchTroops(Piece, Afoot, Faced, false, false);
+				}
+			}
 		}
 		else if (const FCampaignNation* Nation = Data.FindNation(Piece->GetNationTag()))
 		{
@@ -12633,9 +13333,29 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			if (AArmyPiece* Courier = World->SpawnActor<AArmyPiece>(CarriedFrom ? *CarriedFrom : *From, Piece->Upright()))
 			{
 				RoundPiece(Courier);
+				LetPieceWait(Courier, Courier->GetActorLocation()); // (tc.Speed.PiecesSpread: one that nobody sees on its way is never made)
 				Courier->SetArmy(this, *Nation, Piece->GetRegionId(), Travellers);
+				if (Courier->IsOwed())
+				{
+					bPiecesOwed = true;
+					SentUnmade.Add(Courier);
+				}
+				if (bInTheField)
+				{
+					// (Release 2, tc.Map.TrueArmies: they march in, and the army they join stands as it stood until they are there.)
+					Courier->SetOnSnow(Piece->IsOnSnow());
+					Courier->SetRestLocation(Piece->GetRestLocation());
+					Courier->SetSize(static_cast<float>(Piece->GetActorScale3D().X));
+					Courier->SetStandard(StandardGrowth, StandardLean);
+					if (MarchTroops(Courier, Afoot, Faced, CarriedFrom == nullptr, true))
+					{
+						TroopsSent.Add(Courier);
+						Piece->HoldTroops(World->GetTimeSeconds() + Courier->MarchLasts());
+						continue;
+					}
+				}
 				Courier->MarchAlong(Road, true, CarriedFrom == nullptr);
-				if (AArmyPiece::CarriedWithWeight())
+				if (AArmyPiece::CarriedWithWeight() && !bInTheField)
 				{
 					// (Release 2, armies with weight: the army it joins takes its weight as it lands. UpdateSmoke watches for it.)
 					FJoining Join;
@@ -12665,6 +13385,7 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 	}
 	BuildGunLines();
 	BuildCamps(); // (after the guns, which a camp keeps clear of)
+	BuildTroops(); // (release 2, tc.Map.TrueArmies: the troops of armies that stand in the field)
 
 	// The fleets and the air fleets are part of the same picture.
 	ShowFleets(View);
@@ -12999,7 +13720,8 @@ void ACampaignMapActor::BuildGunLines()
 		}
 		// The nation's own gun or the standard one, at four fifths of the size of the pieces on the base: on the
 		// art director's painting a gun runs 190 px beside a base 410 px across.
-		const double Metre = (Line.Piece->GetBaseRadius() * Line.Piece->GetActorScale3D().X / 3.7) * 0.8;
+		const bool bInTheField = AArmyPiece::InTheField(); // (release 2, tc.Map.TrueArmies: at the size of the troops they stand behind, with their crews)
+		const double Metre = bInTheField ? Line.Piece->GetBaseRadius() * Line.Piece->GetActorScale3D().X / 5.4 : (Line.Piece->GetBaseRadius() * Line.Piece->GetActorScale3D().X / 3.7) * 0.8;
 		const FString Gun = FMiniatureMesh::MainGunOf(Line.Piece->GetNationTag());
 		// (A model's front is toward -X: turned so that its front looks where the enemy lies. The way there is taken
 		// on the table, whose axes are not the map's.)
@@ -13010,7 +13732,11 @@ void ACampaignMapActor::BuildGunLines()
 		{
 			const FVector2D Place = Spot(Swing, Round(Guns, K, Gap));
 			const FVector Ground = SurfacePointOver(Place.X, Place.Y, 0.1);
-			if (!Model.Vehicle(Gun, Ground, Metre, Faces, false))
+			if (bInTheField)
+			{
+				StandGun(Line.Piece, Place, Faces - 180.0, Metre, 3, static_cast<uint32>(Here * 11 + K), Model);
+			}
+			else if (!Model.Vehicle(Gun, Ground, Metre, Faces, false))
 			{
 				Model.Vehicle(TEXT("Gun75:") + Line.Piece->GetNationTag(), Ground, Metre, Faces, false);
 			}
@@ -13118,6 +13844,7 @@ void ACampaignMapActor::GetCrowds(TArray<TPair<AArmyPiece*, int32>>& Out) const
 
 void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 {
+	THEATER_SPEED_SCOPE(ShowFleets);
 	UWorld* World = GetWorld();
 	if (!World || !Data.IsLoaded())
 	{
@@ -13398,7 +14125,9 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		const FVector2D From = bCarried ? WorldToMap(Piece->GetActorLocation()) : WasSpot ? *WasSpot : At;
 		if (Piece)
 		{
+			LetPieceWait(Piece, MapToWorld(At.X, At.Y, 0.02)); // (tc.Speed.PiecesSpread)
 			Piece->SetFleet(this, *Nation, Fleet);
+			bPiecesOwed |= Piece->IsOwed();
 			Piece->SetAtAnchor(bInHarbour && !Fleet.bReport);
 			Piece->SetStandard(StandardGrowth, StandardLean);
 			Piece->SetRestLocation(MapToWorld(At.X, At.Y, 0.02));
@@ -13511,7 +14240,9 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		}
 		if (Piece)
 		{
+			LetPieceWait(Piece, SurfacePoint(At.X, At.Y, 0.0)); // (tc.Speed.PiecesSpread)
 			Piece->SetAirFleet(this, *Nation, Wing);
+			bPiecesOwed |= Piece->IsOwed();
 			Piece->SetStandard(StandardGrowth, StandardLean);
 			Piece->SetRestLocation(SurfacePoint(At.X, At.Y, 0.0));
 			Flying.Add(Wing.Id);
@@ -16170,6 +16901,11 @@ void ACampaignMapActor::ShowLanes(const TArray<FViewLane>& Lanes)
 	{
 		Key += TEXT("~");
 	}
+	const bool bFine = CVarFineLanes.GetValueOnGameThread() != 0;
+	if (bFine)
+	{
+		Key += TEXT("^");
+	}
 	if (Key == ShownLanes)
 	{
 		return;
@@ -16251,8 +16987,49 @@ void ACampaignMapActor::ShowLanes(const TArray<FViewLane>& Lanes)
 		LanesInk->SetScalarParameterValue(TEXT("Brightness"), 1.0f);
 		ShownNight = -1.0f; // (so that the hour's light is laid on it at once)
 	}
-	Buffers.Commit(LanesMesh, 0, LanesInk ? static_cast<UMaterialInterface*>(LanesInk) : static_cast<UMaterialInterface*>(HighlightMaterial));
+	UMaterialInterface* const LaneInk = LanesInk ? static_cast<UMaterialInterface*>(LanesInk) : static_cast<UMaterialInterface*>(HighlightMaterial);
+	if (Buffers.Commit(LanesMesh, 0, LaneInk) && bFine)
+	{
+		// (Release 2, tc.Map.FineLanes: the same dashes drawn in toward their middle line for the eye nearer by, each weight a
+		// section of its own; UpdateLanes shows one. A ribbon's points come in pairs, its left edge and its right.)
+		for (int32 Weight = 1; Weight < static_cast<int32>(UE_ARRAY_COUNT(LaneBreadths)); ++Weight)
+		{
+			FCampaignMeshBuffers Finer = Buffers;
+			for (int32 Left = 0; Left + 1 < Finer.Vertices.Num(); Left += 2)
+			{
+				const FVector Middle = 0.5 * (Buffers.Vertices[Left] + Buffers.Vertices[Left + 1]);
+				Finer.Vertices[Left] = Middle + (Buffers.Vertices[Left] - Middle) * LaneBreadths[Weight];
+				Finer.Vertices[Left + 1] = Middle + (Buffers.Vertices[Left + 1] - Middle) * LaneBreadths[Weight];
+			}
+			Finer.Commit(LanesMesh, Weight, LaneInk);
+		}
+	}
+	LanesWeight = INDEX_NONE;
+	UpdateLanes(LanesSeenFrom);
 	SetNight(NightNow, bLamplightNow);
+}
+
+void ACampaignMapActor::UpdateLanes(float CameraDistance)
+{
+	LanesSeenFrom = CameraDistance;
+	if (!LanesMesh || LanesMesh->GetNumSections() < 2)
+	{
+		return; // (none are drawn, or at one breadth only)
+	}
+	int32 Weight = 0;
+	for (const float Nearer : LaneNearer)
+	{
+		// (a little farther off to go back to the broader than to come to the finer: a hand on the wheel does not make them flicker)
+		Weight += CameraDistance < Nearer * (LanesWeight > Weight ? 1.06f : 1.0f) ? 1 : 0;
+	}
+	if (Weight != LanesWeight)
+	{
+		LanesWeight = Weight;
+		for (int32 Section = 0; Section < LanesMesh->GetNumSections(); ++Section)
+		{
+			LanesMesh->SetMeshSectionVisible(Section, Section == Weight);
+		}
+	}
 }
 
 FString ACampaignMapActor::ModelFor(const FString& Nation, const FString& Kind)
@@ -16289,7 +17066,9 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	TArray<FVector> Framing;
 	bool bBattleLook = false;
 	SetStudioBackdrop(Stage, false, 0.0);
-	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Team")))
+	PutAwayCardGround(Stage);
+	bool bMachine = false; // (release 2, tc.UI.CardGround: a tank, an aircraft or a ship, who gets a field, a sky or a sea behind her)
+	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Chosen") || Kind == TEXT("Team")))
 	{
 		// (a gun's crew is always the battle's: there is no painted one. Where it cannot be had, a painted rifleman)
 		const bool bTeam = Kind == TEXT("Team");
@@ -16369,6 +17148,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 			const FVector2D Middle = Region->Center;
 			const double High = U * VerticalScale;
 			Site.Ground = [U, High, Middle](double X, double Y, double Lift) { return FVector((Middle.Y - Y) * U, (X - Middle.X) * U, Lift * High); };
+			Site.bQuayLow = false; // (its board is flat, and its water lies at the board's own height)
 			Site.bPlots = false;
 			// (Release 2, tc.Map.TrueTowns: the town wears its sheet here too; its board, built after it, its plain paint.)
 			Built.bTrim = TownMaterial != nullptr;
@@ -16451,9 +17231,13 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	{
 		return true; // (release 2, tc.UI.WornCards: in the battles' worn paint, framed and laid there: CampaignWornCards.cpp)
 	}
-	else if (!Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true))
+	else if (!BuildSeaShip(Model, Built) && !Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true)) // (release 2, tc.UI.WornCards: a warship as the sea battles draw her)
 	{
 		return false;
+	}
+	else
+	{
+		bMachine = true;
 	}
 	if (Built.Vertices.Num() == 0)
 	{
@@ -16506,6 +17290,11 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	Stage->SetMaterial(PlainAt, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
+	if (bMachine)
+	{
+		// (release 2, tc.UI.CardGround: she was built standing on her ground, or on the water, at nothing)
+		SetCardGround(Stage, Model, OutRadius, -Middle.Z, CardStudio::UnderOf(CardStudio::PlaceNow(Model), Built.Vertices, Built.Triangles, OutRadius, -Middle.Z));
+	}
 	return true;
 }
 
@@ -16717,6 +17506,13 @@ void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double 
 		// (release 2, Quick building: a gun and her crew are wider than they are high, and all of them is the picture)
 		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.92, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
 	}
+	else if (bLarge && CardStudio::PlaceFor(Model) == CardGround::Place::Sea)
+	{
+		// (The Mac's pictures of 25 December 2026: a carrier ran off both sides of her card, and a battleship's bow and a
+		// cruiser's were cut off. The aircraft on a ship's deck has so many points that both ends of her hull fell into the
+		// outermost hundredth, which the box above leaves out for a tank's aerial. A ship is fitted by all of her.)
+		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.9, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
+	}
 	else if (Model.StartsWith(TEXT("Target:")))
 	{
 		// (a raid's target is looked down on as the table is, and its board fills the picture, large or small)
@@ -16815,10 +17611,11 @@ bool ACampaignMapActor::GetAirfieldOutline(int32 RegionId, TArray<FVector>& OutC
 	}
 	// (as ShowBuildings lays the field: the towns' unit, an empty field built smaller, its grass Long by Wide, turned)
 	const double Unit = UnitScale * 2.1;
-	const double Field = Unit * 1.3 * (bAirfieldsKnown && !AirfieldsUsed.Contains(RegionId) ? 0.62 : 1.0);
+	const FVector2D* const Level = AirfieldLevels.Find(RegionId); // (release 2, tc.Map.TrueSeats: its height, and its share of its whole size)
+	const double Field = Unit * 1.3 * (Level ? Level->Y : bAirfieldsKnown && !AirfieldsUsed.Contains(RegionId) ? 0.62 : 1.0);
 	const double Long = (2.9 + 0.45 * Lie->Y) * 0.62 * Field, Wide = (1.5 + 0.3 * Lie->Y) * 0.66 * Field;
 	const double Turn = FMath::DegreesToRadians(Lie->X), C = FMath::Cos(Turn), S = FMath::Sin(Turn);
-	const FVector Middle = SurfacePoint(Spot->X, Spot->Y, 0.3);
+	const FVector Middle = Level ? MapToWorld(Spot->X, Spot->Y, Level->X + 0.3) : SurfacePoint(Spot->X, Spot->Y, 0.3);
 	const double Along[4] = { Long, Long, -Long, -Long }, Across[4] = { -Wide, Wide, Wide, -Wide };
 	for (int32 Each = 0; Each < 4; ++Each)
 	{
@@ -18103,10 +18900,12 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	auto Blaze = [&](const FVector& Foot, int32 Seed, double Size, float Strength)
 	{
 		bDrawingLight = true;
+		// (by night the cold light all round turns yellow to green: they are drawn redder)
+		const FLinearColor FlameInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), CVarFireGlow.GetValueOnGameThread() != 0 ? GetMoonlight() : 0.0f);
 		Draw(Foot + FVector(0.0, 0.0, 0.3 * Size), 2.0 * Size, FLinearColor(1.0f, 0.22f, 0.04f), 0.22f * Strength);
 		TheaterMapSmoke::Flames(Now, Seed, [&](double Aside, double Back, double High, double HalfBroad, double HalfHigh, double Turn, int32 Cell, float Alpha)
 		{
-			Billow(Foot + Right * (Aside * Size) + FVector(Back * Size, 0.0, High * Size), HalfBroad * Size, HalfHigh * Size, Turn, Cell, FLinearColor(1.0f, 0.80f, 0.60f), Alpha * 0.85f * Strength * TrueLand::Numbers().Flames);
+			Billow(Foot + Right * (Aside * Size) + FVector(Back * Size, 0.0, High * Size), HalfBroad * Size, HalfHigh * Size, Turn, Cell, FlameInk, Alpha * 0.85f * Strength * TrueLand::Numbers().Flames);
 		});
 		bDrawingLight = false;
 	};
@@ -18357,7 +19156,11 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		else if (OnTheMarch.Contains(Key))
 		{
 			OnTheMarch.Remove(Key);
-			if (bWithWeight)
+			if (Piece->StandsInField())
+			{
+				// (release 2, tc.Map.TrueArmies: a flag planted in the ground raises no ring of dust. Its vehicles raise theirs on the road.)
+			}
+			else if (bWithWeight)
 			{
 				Thuds.Add(ThudOf(Piece, 1.0));
 			}
@@ -18365,6 +19168,43 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			{
 				SetDowns.Emplace(Piece->GetActorLocation(), Now);
 			}
+		}
+	}
+	// (Release 2, tc.Map.TrueArmies.) The dust of an army on the road: behind each vehicle, low and rolling out as it is
+	// left behind, more of it the faster it goes; pale over sand, and a little thrown snow in winter.
+	if (AArmyPiece::InTheField())
+	{
+		TArray<AArmyPiece::FWalkDust> Raised;
+		auto Dusts = [&](const AArmyPiece* Marching)
+		{
+			if (!Marching || !Marching->AreTroopsWalking())
+			{
+				return;
+			}
+			Raised.Reset();
+			Marching->GetWalkDust(Raised);
+			const bool bSandy = Data.Regions.IsValidIndex(Marching->GetRegionId()) && Data.Regions[Marching->GetRegionId()].Terrain == TEXT("desert");
+			const FLinearColor Ink = Marching->IsOnSnow() ? FLinearColor(0.60f, 0.62f, 0.66f) : bSandy ? FLinearColor(0.66f, 0.57f, 0.42f) : FLinearColor(0.44f, 0.38f, 0.30f);
+			for (int32 K = 0; K < Raised.Num(); ++K)
+			{
+				const AArmyPiece::FWalkDust& Tail = Raised[K];
+				for (int32 Puffed = 0; Puffed < 3; ++Puffed)
+				{
+					const double Old = (Puffed + FMath::Frac(Now * 1.9 + K * 0.37)) / 3.0; // (0 as it is raised, 1 as it is gone)
+					const FVector Beside(-Tail.Back.Y, Tail.Back.X, 0.0);
+					const double Sway = 0.8 * FMath::Sin(K * 2.3 + Puffed * 1.7 + Now * 0.9);
+					Draw(Tail.At + (Tail.Back * (7.5 * Old) + Beside * (Sway * Old)) * Tail.Metre + FVector(0.0, 0.0, (0.3 + 1.6 * Old) * Tail.Metre),
+						(1.1 + 2.6 * Old) * Tail.Metre, Ink, static_cast<float>(0.34 * FMath::Min(Tail.Pace, 1.0) * FMath::Min(1.0, 5.0 * Old) * FMath::Square(1.0 - Old)));
+				}
+			}
+		};
+		for (const AArmyPiece* Piece : Pieces)
+		{
+			Dusts(Piece);
+		}
+		for (const TWeakObjectPtr<AArmyPiece>& Sent : TroopsSent)
+		{
+			Dusts(Sent.Get());
 		}
 	}
 	SetDowns.RemoveAll([Now](const TPair<FVector, double>& Down) { return Now - Down.Value > 1.6; });
@@ -18606,11 +19446,42 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 						// (two funnels' smoke is each a little less than one funnel's alone; run together it is a little more)
 						const double PlumeGirth = TheaterShipSmoke::Girth(PlumeOf.Class) * (FunnelsOn < 2 ? 1.0 : bEachFunnel ? 0.8 : 1.15);
 						const double PlumeLong = PlumeOf.Long;
-						if (PlumeGirth <= 0.0 || PlumeLong <= 0.0 || FleetPuffs + PlumePuffs > TheaterShipSmoke::MostPuffs)
+						const int32 PlumeBillows = bBillows ? TheaterShipSmoke::Billows(SmokeLevel, bSteamsOn) : 0;
+						if (PlumeGirth <= 0.0 || PlumeLong <= 0.0 || (bBillows ? FleetPuffs + PlumeBillows > TheaterShipSmoke::MostBillows : FleetPuffs + PlumePuffs > TheaterShipSmoke::MostPuffs))
 						{
 							continue;
 						}
 						const double PlumeSeed = FMath::Frac(FleetEntry.Key * 0.137 + (FunnelFirst + PlumeIndex) * 0.29);
+						if (bBillows)
+						{
+							// (tc.Map.TrueSmoke: the same plume as a heap of painted billows, ShipSmoke.h, Heap; none where she is a speck)
+							const double PlumePixels = PlumeLong * PixelsAtOne / FMath::Max(FVector::Distance(PlumeTop, EyeAt), 1.0);
+							const float PlumeSeen = static_cast<float>(FMath::SmoothStep(6.0, 12.0, PlumePixels));
+							if (PlumeSeen <= 0.02f)
+							{
+								continue;
+							}
+							FleetPuffs += PlumeBillows;
+							NewHeap(PlumeTop);
+							TheaterShipSmoke::Heap(Steam, PlumeBillows, PlumeGirth, Now, PlumeSeed,
+								[&](double MadeAgo)
+								{
+									if (!bSteamsOn)
+									{
+										return Steam;
+									}
+									double MadePace = 0.0, MadeGather = 0.0;
+									const double MadeKeeps = Steamer->SteamedAt(MadeAgo, MadePace, MadeGather);
+									return TheaterShipSmoke::Carries(Steam, TheaterShipSmoke::Fire(MadePace, MadeGather, FunnelMuch, FunnelLong), MadeKeeps);
+								},
+								[&](const TheaterShipSmoke::FBillow& One)
+								{
+									const FVector BillowAt = PlumeTop + Steamer->AsternBy(PlumeTop, One.Puff.Astern * PlumeLong) + FVector(0.0, 0.0, One.Puff.Rise * PlumeLong)
+										+ LeeWay * (One.Puff.Lee * PlumeLong) + Right * (One.Aside * PlumeLong);
+									Lump(BillowAt, One.Puff.Size * PlumeLong, FLinearColor(static_cast<float>(One.Ink.R), static_cast<float>(One.Ink.G), static_cast<float>(One.Ink.B)), static_cast<float>(One.Puff.Thick) * PlumeSeen, One.Worn, One.Own);
+								});
+							continue;
+						}
 						for (int32 PuffIndex = 0; PuffIndex < PlumePuffs; ++PuffIndex)
 						{
 							const double PuffAge = TheaterShipSmoke::AgeOf(Now, PuffIndex, PlumePuffs, PlumeSeed);
@@ -18882,7 +19753,12 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			const float GlowNight = FMath::Clamp(Moon, 0.0f, 1.0f) * (1.0f - GetPaper());
 			const APlayerController* GlowWatcher = World->GetFirstPlayerController();
 			const TheaterSpeed::FEye OneView(GlowWatcher); // (the view worked out once for all these points: see TheaterSpeed)
-			const FLinearColor GlowHeart(FColor(255, 108, 38)), GlowRed(FColor(170, 34, 14));
+			// (The mend of 25 December 2026, tc.Map.FireGlow. On the Mac one fire painted a whole capital and its fields a
+			// flat red: every face was laid twice over, once for each side, in a material that shows both sides, so the
+			// light was twice what is reckoned below; and three pools, the town's light and the haze lay over each other.
+			// Now each face is laid once, and the light is bright and orange beside the fire and falls away fast from it.)
+			const bool bGlowNear = CVarFireGlow.GetValueOnGameThread() != 0;
+			const FLinearColor GlowHeart(bGlowNear ? FColor(255, 138, 58) : FColor(255, 108, 38)), GlowRed(bGlowNear ? FColor(196, 60, 20) : FColor(170, 34, 14));
 			auto GlowInked = [](const FLinearColor& Colour, float Alpha)
 			{
 				FLinearColor Out = Colour;
@@ -18912,7 +19788,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				const FVector TownAt(TownLaid.X, TownLaid.Y + (Data.bFar && Data.WorldWidth > 0.0 ? FMath::RoundToDouble((Burning.FireAt.Y - TownLaid.Y) / (Data.WorldWidth * UnitScale)) * (Data.WorldWidth * UnitScale) : 0.0), TownLaid.Z);
 				// The pool reaches half a town's width beyond the houses; it stays under about a third of its
 				// province's width; and from the top it is never under about forty pixels across.
-				double PoolOut = 2.0 * Houses * (bHard ? 1.0 : 0.67) * FMath::Lerp(1.0, 1.45, GlowHigh);
+				double PoolOut = (bGlowNear ? 1.7 : 2.0) * Houses * (bHard ? 1.0 : 0.67) * FMath::Lerp(1.0, 1.45, GlowHigh);
 				if (Province.Area > 1.0)
 				{
 					PoolOut = FMath::Min(PoolOut, FMath::Max(0.15 * FMath::Sqrt(Province.Area) * UnitScale, 1.1 * Houses));
@@ -18964,8 +19840,12 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				// orange at the hub and red at the edge. On the ground it follows the ground.
 				auto GlowFan = [&](const FVector& Hub, const TArray<FVector>& Brim, float Thick, bool bOnGround, bool bSpare)
 				{
-					static const double RingOut[3] = { 0.34, 0.68, 1.0 };
-					static const float RingThick[3] = { 0.82f, 0.36f, 0.0f }, RingRed[3] = { 0.3f, 0.7f, 1.0f };
+					static const double RingsOut[2][3] = { { 0.34, 0.68, 1.0 }, { 0.2, 0.5, 1.0 } };
+					static const float RingsThick[2][3] = { { 0.82f, 0.36f, 0.0f }, { 0.52f, 0.17f, 0.0f } }, RingsRed[2][3] = { { 0.3f, 0.7f, 1.0f }, { 0.25f, 0.65f, 1.0f } };
+					const double* const RingOut = RingsOut[bGlowNear ? 1 : 0];
+					const float* const RingThick = RingsThick[bGlowNear ? 1 : 0];
+					const float* const RingRed = RingsRed[bGlowNear ? 1 : 0];
+					const bool bOnce = bGlowNear && bFireGlowAdds; // (M_Glow shows both sides of a face)
 					auto Laid = [&](const FVector& Point)
 					{
 						if (!bOnGround)
@@ -18989,11 +19869,19 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 					for (int32 Spoke = 0; Spoke < Around; ++Spoke)
 					{
 						const int32 Near0 = Start + 1 + Spoke, Next0 = Start + 1 + (Spoke + 1) % Around;
-						GlowFire.Triangles.Append({ Start, Near0, Next0, Start, Next0, Near0 });
+						GlowFire.Triangles.Append({ Start, Near0, Next0 });
+						if (!bOnce)
+						{
+							GlowFire.Triangles.Append({ Start, Next0, Near0 });
+						}
 						for (int32 Band = 0; Band + 1 < 3; ++Band)
 						{
 							const int32 A0 = Near0 + Band * Around, B0 = Next0 + Band * Around, A1 = A0 + Around, B1 = B0 + Around;
-							GlowFire.Triangles.Append({ A0, A1, B1, A0, B1, A1, A0, B1, B0, A0, B0, B1 });
+							GlowFire.Triangles.Append({ A0, A1, B1, A0, B1, B0 });
+							if (!bOnce)
+							{
+								GlowFire.Triangles.Append({ A0, B1, A1, A0, B0, B1 });
+							}
 						}
 					}
 				};
@@ -19013,8 +19901,8 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 					};
 					const FLobe Lobes[3] = {
 						{ FireFoot, 1.0, 1.0, 0.0, 1.0f },
-						{ FireFoot + WindWay * (0.5 * PoolOut), 0.8, 1.4, 1.3, 0.7f },
-						{ FireFoot - WindWay * (0.22 * PoolOut) + WindAcross * ((Burning.Seed % 2 == 0 ? 0.48 : -0.48) * PoolOut), 0.55, 1.0, 2.9, 0.6f } };
+						{ FireFoot + WindWay * ((bGlowNear ? 0.4 : 0.5) * PoolOut), 0.8, 1.4, 1.3, bGlowNear ? 0.45f : 0.7f },
+						{ FireFoot - WindWay * (0.22 * PoolOut) + WindAcross * ((Burning.Seed % 2 == 0 ? 0.48 : -0.48) * PoolOut), 0.55, 1.0, 2.9, bGlowNear ? 0.35f : 0.6f } };
 					for (const FLobe& Lobe : Lobes)
 					{
 						TArray<FVector> Brim;
@@ -19025,7 +19913,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 						}
 						// (As added light the ground sixty pixels beyond the houses goes from night's (46,64,77) to about
 						// (77,72,80), a faint rose; laid over as a wash it needs more to show at all.)
-						GlowFan(Lobe.Centre, Brim, (bFireGlowAdds ? 0.24f : 0.36f) * PoolThick * Lobe.Share, true, false);
+						GlowFan(Lobe.Centre, Brim, (bFireGlowAdds ? (bGlowNear ? 0.34f : 0.24f) : 0.36f) * PoolThick * Lobe.Share, true, false);
 					}
 				}
 				// 2. The town: its roofs and walls take the light, strongest beside the fire and a dark red at the far
@@ -19036,10 +19924,10 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 					const FVector ToEye = (SmokeEye - TownAt).GetSafeNormal();
 					const double Before = 1.2 * Houses + 2.0 * UnitScale;
 					const double Tilted = FMath::Sqrt(FMath::Max(1.0 - Up.Z * Up.Z, 0.0)); // (how much of the ground's depth the eye sees)
-					const double Part = bHard ? 1.0 : 0.67;
+					const double Part = (bHard ? 1.0 : 0.67) * (bGlowNear ? 0.75 : 1.0);
 					const double Wide = 1.3 * 1.05 * Houses * Part, Deep = 1.3 * (1.05 * Houses * FMath::Max(Tilted, 0.3) + 0.25 * Houses) * Part;
 					const FVector Lift(0.0, 0.0, 0.25 * Houses);
-					const FVector Over = FMath::Lerp(TownAt, FireFoot, bHard ? 0.0 : 0.6) + Lift + ToEye * Before;
+					const FVector Over = FMath::Lerp(TownAt, FireFoot, !bHard || bGlowNear ? 0.6 : 0.0) + Lift + ToEye * Before;
 					TArray<FVector> Brim;
 					for (int32 Spoke = 0; Spoke < Spokes; ++Spoke)
 					{
@@ -19047,7 +19935,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 						Brim.Add(Over + (Right * (FMath::Cos(Angle) * Wide) + Up * (FMath::Sin(Angle) * Deep)) * Uneven(Angle, 0.7, 0.5));
 					}
 					// (a roof beside the fire goes from night's (29,32,39) to about (221,104,63); one at the far edge to a dark red)
-					GlowFan(FireFoot + Lift + ToEye * Before, Brim, (bFireGlowAdds ? 0.52f : 0.6f) * Glowing, false, true);
+					GlowFan(FireFoot + Lift + ToEye * Before, Brim, (bFireGlowAdds ? (bGlowNear ? 0.5f : 0.52f) : 0.6f) * Glowing, false, true);
 				}
 				// 3. The haze: low in the air on the downwind side, no taller than the town is wide. (It stands just
 				// clear of the ground, so that the ground does not cut it.)
@@ -19060,7 +19948,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 						const double Angle = Spoke * 2.0 * PI / Spokes;
 						Brim.Add(Hub + (Right * (FMath::Cos(Angle) * HazeWide) + Up * (FMath::Sin(Angle) * HazeHigh)) * Uneven(Angle, 2.1, 1.0));
 					}
-					GlowFan(Hub, Brim, (bFireGlowAdds ? 0.13f : 0.2f) * PoolThick, false, true);
+					GlowFan(Hub, Brim, (bFireGlowAdds ? (bGlowNear ? 0.07f : 0.13f) : 0.2f) * PoolThick, false, true);
 				}
 			}
 			if (!GlowFire.Commit(FireGlowMesh, 0, FireGlowInk))
@@ -19988,7 +20876,15 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	{
 		return;
 	}
+	// (Speed: tc.Speed.HoldAway. Put away under an air or a sea battle, the table is hidden and its lettering, standards
+	// and smoke are worked out for nobody, 1.0 to 1.9 ms a frame: left, and done once as it is brought back, SetPutAway.)
+	if (bAwayForBattle && TheaterSpeed::HoldAway())
+	{
+		bLeftAway = true;
+		return;
+	}
 	THEATER_SPEED_SCOPE(MapUpdate);
+	KeepPieces(); // (tc.Speed.PiecesSpread: before anything below reads a piece)
 	// (lines put off by a press that changed whose ground is whose: see SetHolders)
 	// (Release 2: while an order's result card holds its ink at the start, the front line waits with it, and is drawn in
 	// its new place as the card is put away and the ink sets off, as it is in the frame after any other press: so that
@@ -20114,6 +21010,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateAgents(CameraDistance, CameraYaw); // (before the signs: from high up each agent is one of them)
 	UpdateCutLamps(CameraDistance);
 	UpdateRailLight(CameraDistance);
+	UpdateLanes(CameraDistance);
 	UpdateTrains(CameraFocus, CameraDistance);
 	UpdateColumns(CameraFocus, CameraDistance); // (release 2: supply columns' convoys on the roads, CampaignColumns.cpp)
 	UpdatePortLife(CameraFocus, CameraDistance); // (release 2: the little ships at the ports, CampaignPortLife.cpp; tc.Map.PortLife)
@@ -20191,6 +21088,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			Shade(Pair.Value);
 		}
 	}
+	KeepTroops(CameraDistance, CameraFocus, 0.004); // (release 2, tc.Map.TrueArmies: the troops of the armies in the field)
 
 	// Trees are drawn only close to: in the squares of country round what the eye is looking at.
 	const bool bNear = CameraDistance < 7200.0f; // (from working height and above the woods are one canopy: art fix 7)
@@ -20203,15 +21101,15 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	// point first and one always; the rest are still owed the frame after, and the photographer and the step player
 	// wait for them (bSquaresComing). A square taken away costs nothing and goes at once, as before.)
 	const int32 ShowSpread = TheaterSpeed::ShowSpread();
+	// (Waste, 25 December 2026, the whole-game thread's find: a square that has given Unreal's editing copy back
+	// (tc.Speed.LeanStill) has no points left there to count, so every such square would have passed in the one
+	// frame. The still mesh itself says what a showing still costs: every point of a model that keeps its copy, the
+	// very number counted here before; and of a lean one the points not yet in buffers and, while it is hidden, those
+	// the drawing thread will send to the chip again, at tc.Speed.LeanStillResend's share: all of them as it comes,
+	// so the squares come at the same pace with the switch off and on.)
 	auto PointsOf = [](UProceduralMeshComponent* Mesh)
 	{
-		int32 Points = 0;
-		for (int32 Section = 0; Mesh && Section < Mesh->GetNumSections(); ++Section)
-		{
-			const FProcMeshSection* Its = Mesh->GetProcMeshSection(Section);
-			Points += Its ? Its->ProcVertexBuffer.Num() : 0;
-		}
-		return Points;
+		return UTheaterStillMesh::OwedOf(Mesh);
 	};
 	bSquaresComing = false;
 	{
@@ -20465,6 +21363,12 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		{
 			const TArray<FIntVector4> Again = LastWorks;
 			ShownBuildings.Reset();
+			ShowBuildings(Again);
+		}
+		// (tc.Map.TrueSeats turned, or the rivers and railways laid since: the shipyards and the airfields are seated again)
+		if (SeatsTurned())
+		{
+			const TArray<FIntVector4> Again = LastWorks;
 			ShowBuildings(Again);
 		}
 		// ---- (end release 2)

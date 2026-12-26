@@ -111,9 +111,9 @@ namespace SeaAdmiral
 		/** The pointer left the window, or the screen lost the mouse: drags are dropped, no hover stands. */
 		void Leave();
 		/** A button by its name, as a click on it; false where there is no such button or it cannot be pressed now.
-		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "pick:<piece>", "hold", "breakoff", "allbreak", "full",
-		 * "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff", "yes", "no", "clear",
-		 * "next", "prev", "tip", "tray:more", "tray:less", "news:<n>", "look:<piece>", "continue". */
+		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "nextmoment" (N: the quiet passed over), "pick:<piece>", "hold", "breakoff", "allbreak", "full",
+		 * "broadside" and "evade" (both only where the rules have them: the field's `admiral`), "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff", "yes", "no", "clear",
+		 * "next", "prev", "tip", "tray:more", "tray:less", "group:<kind>" (a large fleet's: 0 battleships, 1 carriers, 2 cruisers, 3 destroyers), "news:<n>", "look:<piece>", "continue". */
 		bool Press(const std::string& Button);
 
 		// ---- What the scene takes from him ------------------------------------------------------------------------------------
@@ -123,6 +123,8 @@ namespace SeaAdmiral
 		void Answered(bool bOk);
 		/** Battle seconds a real second now: 0 held; with the approach's and the chase's rush. */
 		double Pace() const;
+		/** The quiet minutes before the first shot are run by faster than he set (Pace() above x4): nothing is asked of him. */
+		bool Hurries() const;
 		View Looking() const;
 		/** The piece he rides with, -1 none. */
 		int RideOn() const;
@@ -130,8 +132,14 @@ namespace SeaAdmiral
 		int Locked() const;
 		/** The scene could not hold it (she was lost to sight, or his hands moved the view off her): the desk lets go too. */
 		void LetGo();
+		/** His camera is close beside a ship's deck, among her men (or no more): the quiet runs at his own pace meanwhile, for
+		 * at eight times it her sea would race past them. */
+		void Beside(bool bIs);
 		/** Once: he asked to be taken to a place on the board. */
 		bool TakeLook(double& X, double& Y);
+		/** Once: the quiet water has been passed over (N), and his own view stands where it stood: the scene shows him his
+		 * fleet anew, as at the opening. */
+		bool TakeArrival();
 		/** Once: I, the look from deck height (or back up, when the view is low already: the scene knows). Piece: whose deck,
 		 * -1 wherever his view stands. */
 		bool TakeLow(int& Piece);
@@ -141,6 +149,21 @@ namespace SeaAdmiral
 		std::vector<std::string> TakeSounds();
 		/** The opening card is up: he has not begun yet. */
 		bool Waiting() const;
+
+		// ---- The opening, filmed (the row "seaopening") ----------------------------------------------------------------------
+		/** Said after Begin: this battle opens on the film. BEGIN gives the picture to it, the desk gone but for one line at the
+		 * foot, and any key or click of his ends it: he has the command. So do the first gun, a ship made out in the dark,
+		 * aircraft over a fleet, and OpeningMost. N passes the quiet over as ever, and there is no film. */
+		void OpensOnFilm(bool bDoes);
+		/** That film has the picture. */
+		bool Opening() const;
+		/** It has come to its end by itself (or found nothing to show): the scene shows him his fleet as at any opening
+		 * (TakeArrival). */
+		void OpeningDone();
+		/** Once: he, or the battle, broke it off: he stands over his fleet at once, no camera on its way there. */
+		bool TakeCommand();
+		/** Real seconds after which it is over whatever it still shows. */
+		static constexpr double OpeningMost = 34.0;
 
 		// ---- First battles' tips -----------------------------------------------------------------------------------------------
 		/** The tips he has learnt in earlier battles (names as TakeLearnt gives them); all of them: none is shown. */

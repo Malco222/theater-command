@@ -1,0 +1,119 @@
+{
+ "_what": "The battles' layered music (row layeredscore) and their background (row battleair), read once as a battle opens: Battle/BattleScore, Battle/BattleAtmosphere (the numbers of the two mixers) and Battle/BattleSoundtrack (\"play\", the engine's side). And the campaign map's background (row mapair), \"map\": Campaign/MapAir. A number left out is the code's own.",
+ "levels": {
+  "_what": "each layer's level, dB: the quiet ones are lifted, since a battle lies over them",
+  "breath": 4,
+  "contact": 3,
+  "fight": 1,
+  "height": 0,
+  "loss": 3
+ },
+ "fight": {
+  "_what": "the brass joins at this meter, once the nearer side is this far on its way to breaking and the call has had this many bars (a bar is 2 seconds)",
+  "meter": 0.3,
+  "at": 0.07,
+  "bars": 8
+ },
+ "height": {
+  "_what": "the full orchestra, once the nearer side is this far on its way to breaking",
+  "at": 0.45
+ },
+ "turn": {
+  "_what": "Brian's recording of The Final Salute breaks in: the enemy this much nearer to breaking than the player's side, the battle this far on, this many bars after contact; again only when the lead fell under againUnder and was won back, againBars later",
+  "lead": 0.1,
+  "at": 0.3,
+  "bars": 16,
+  "againUnder": 0,
+  "againBars": 96,
+  "songDb": -0.5,
+  "swellDb": 0
+ },
+ "loss": {
+  "_what": "the lament: the player's side this much nearer to breaking, this far on; over once the gap is under over, bars at the least",
+  "lead": 0.1,
+  "at": 0.35,
+  "over": 0.04,
+  "bars": 8,
+  "contactDb": -8
+ },
+ "lull": {
+  "meter": 0.2,
+  "bars": 6,
+  "contactDb": -6
+ },
+ "close": {
+  "db": 0
+ },
+ "leave": {
+  "seconds": 4
+ },
+ "ceiling": {
+  "db": -1
+ },
+ "air": {
+  "_what": "the background's eleven loops: each at its fullest, dB; how far wind and far guns stand back in the thick of it; metres at which the ear loses them",
+  "fullDb": {
+   "men_far": 0,
+   "guns_far": 0,
+   "armour_far": -1,
+   "wind_deep": -1,
+   "sea_heavy": -4,
+   "ship_under_way": -2,
+   "naval_guns_far": -3,
+   "slipstream": -3,
+   "formation_far": -2,
+   "flak_far": -4,
+   "fighters_far": -5
+  },
+  "windInFightDb": -12,
+  "gunsInFightDb": -6,
+  "menFrom": 0.25,
+  "menWhole": 0.7,
+  "low": 60,
+  "high": 600,
+  "shipNear": 60,
+  "shipFar": 900,
+  "planeNear": 60,
+  "planeFar": 700
+ },
+ "map": {
+  "_what": "the campaign map's twelve loops: each at its fullest, dB; the whole of it with the camera down at low and up at high (the camera's distance); how much of what several loops add up to is taken off again (0 none, 0.5 all); how far round the camera's point things are heard, as a share of its distance, and in the map's measure at the least and the most; how many loops play at once",
+  "fullDb": {
+   "map_sea": 0,
+   "map_shore": 0,
+   "map_land": 0,
+   "map_snow": 0,
+   "map_desert": 0,
+   "map_town": 0,
+   "map_harbour": 0,
+   "map_front": 0,
+   "map_sky": 0,
+   "map_camp": 0,
+   "map_train": 0,
+   "map_rain": 0
+  },
+  "lowDb": -10,
+  "highDb": -20,
+  "low": 1800,
+  "high": 12000,
+  "hold": 0.35,
+  "reach": 0.2,
+  "reachLeast": 14,
+  "reachMost": 140,
+  "most": 5
+ },
+ "play": {
+  "_what": "the music's level at the middle music setting, and what soft and full add; the background's level; how far the battle's own sounds stand back under Brian's recording, the lament and the closing piece, and the seconds down and back; the share of a near blast's dip the music takes; the ceiling over a sea battle, dB",
+  "musicDb": -2,
+  "softDb": -5.5,
+  "fullDb": 2,
+  "airDb": 0,
+  "songBackDb": -6,
+  "lossBackDb": -5,
+  "endBackDb": -10,
+  "backSeconds": 1.5,
+  "returnSeconds": 3,
+  "dipShare": 0.85,
+  "seaCeilingDb": -1.5
+ }
+}

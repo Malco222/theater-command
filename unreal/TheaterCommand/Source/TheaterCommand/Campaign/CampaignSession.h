@@ -417,6 +417,13 @@ public:
 		bool bPlain = true;
 		/** The nation's adjective as the tray's head names its army ("the German army"), where no general leads it. */
 		FString Adjective;
+		/**
+		 * (tc.Speed.PressAside) What a page's button asks once the hand has been laid out again: the fleet in hand
+		 * (FleetInHand), and the pages to be read, each with its province: the first, and the next only where that one does not
+		 * read. These two are asked as orders are, not as questions, so they are asked last and taken in that order (PressAhead).
+		 */
+		int32 Fleet = INDEX_NONE;
+		TArray<TPair<FString, int32>> Rooms;
 	};
 	/** The marches an order made, and the rules' sentence on it. */
 	struct FMoveAnswer
@@ -424,7 +431,19 @@ public:
 		TArray<FCorpsMove> Moved;
 		FString Note;
 	};
+	/** What came of a button on a page: Act's answer, all of it. */
+	struct FActAnswer
+	{
+		bool bOk = false;
+		FString Note;
+		/** The page the rules say comes next, or "close". */
+		FString Open;
+		TArray<FSortie> Sorties;
+		FActExtras Extras;
+	};
 	/** Each Guess is run on the rules' thread, on the answer as read there: it may use only what it was given. Then is run on the game thread. */
+	/** (tc.Speed.PressAside) Act, with what the page and the hand ask after it. */
+	void ActAside(const FString& Action, int32 RegionId, bool bAside, TFunction<FHandNext(const FActAnswer&)>&& Guess, TFunction<void(const FActAnswer&)>&& Then);
 	void MoveAside(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds, bool bAside,
 		TFunction<FHandNext(const FMoveAnswer&)>&& Guess, TFunction<void(const FMoveAnswer&)>&& Then);
 	void LandAside(const TArray<int32>& CorpsIds, int32 RegionId, bool bAside, TFunction<FHandNext(const FLandingResult&)>&& Guess, TFunction<void(const FLandingResult&)>&& Then);
@@ -549,6 +568,10 @@ public:
 	/** The player, as the seller, sells the bargain Id to Buyer ("" for nobody). */
 	bool BargainSell(const FString& Id, const FString& Buyer, FString& OutNote);
 
+	// War table hook: war meetings and messages to allies (Campaign/WarTableCalls.cpp; switched off until Brian says yes)
+	/** One press on the war table ("table:meet" ...): the whole table after it as JSON text, for Campaign/WarTableLook. Takes the new picture of the war where the press changed it. */
+	bool WarTable(const FString& Act, FString& OutJson);
+
 private:
 	bool CallRules(const FString& Function, const FString& ArgumentsJson, TSharedPtr<FJsonObject>& OutObject);
 	struct FAside;
@@ -621,6 +644,26 @@ private:
 	TFunction<void()> AsideThen;
 	/** The rules' last answers to the questions that change nothing, by question and what was asked: see CallRules. */
 	TMap<FString, FString> RulesMemo;
+	/**
+	 * (Speed, tc.Speed.BargainsAhead) True once the map has asked for its look at the bargains (BargainsLook) since the
+	 * look was last asked ahead with an order: only then is it asked ahead with the next one. So the rules are asked for
+	 * the look once an order, as before, and where the map stops reading it (a run of quiet months, a screen over the
+	 * table) one look at most is asked that it never reads.
+	 */
+	bool bLookSeen = false;
+	/**
+	 * (tc.Speed.PressAside) What the rules were asked on their own thread straight after a page's button, beyond the
+	 * questions that change nothing: the fleet in hand and the page, in the order the game thread asks them. CallRules
+	 * takes each where it is the very next thing asked, and lets them all go where anything else is. They last no longer
+	 * than the button's own Then (Deliver).
+	 */
+	struct FAskedAhead
+	{
+		FString Function, Arguments;
+		TSharedPtr<FJsonObject> Answer;
+		double Seconds = 0.0;
+	};
+	TArray<FAskedAhead> PressAhead;
 	FCampaignView View;
 	bool bReady = false;
 	bool bRunning = false;

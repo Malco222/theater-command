@@ -23,6 +23,8 @@ namespace LandScape
 {
 	namespace
 	{
+#include "Battle/LandSandBushes.inl"
+
 		constexpr double Pi = 3.14159265358979323846;
 
 		enum Crop : int
@@ -71,6 +73,8 @@ namespace LandScape
 		const Tone GravelDark = Rgb(84, 64, 48);
 		const Tone GravelRed = Rgb(122, 78, 54);
 		const Tone SandSheet = Rgb(198, 174, 130);
+		/** The sand as the ground's own surface lays it, with the dark gravel left to its picture ("fieldrows"). */
+		const Tone Sheets = Rgb(200, 184, 149);
 		const Tone Limestone = Rgb(192, 180, 152);
 		const Tone Dust = Rgb(196, 178, 142);
 		const Tone Rut = Rgb(148, 128, 96);
@@ -457,12 +461,20 @@ namespace LandScape
 			 * rules' rough, the stony serir between, its varnished gravel darkening it in patches (Varn) and the sheets
 			 * paling it (Sand). No noise finer than some 30 m: the ground's points lie 4 m apart, and a finer one draws as
 			 * square cells. */
-			static Tone Plain(int Kind, double N1, double N2, double Broad, double W, double Varn, double Sand, double Drift)
+			static Tone Plain(int Kind, double N1, double N2, double Broad, double W, double Varn, double Sand, double Drift, bool bOurs = false)
 			{
 				// (the art director's read, 18:30Z: the varnished patches 25 to 35 per cent darker than the sand, the
 				// gravel's dark brown to black-brown with some red-brown; the sheets bare pale sand; the rises limestone)
 				const double Sandy = Clamp01(Sand + 0.9 * W);
 				const double Rocky = Kind == KRough ? 0.85 : Smooth(-0.38, -0.62, Broad + 0.2 * N1) * (1.0 - W);
+				if (bOurs)
+				{
+					// (the ground's surface lays the dark gravel in it by the metre, GravelAt: here only the sand, and the pale
+					// rock of the rises, with what turns slowly)
+					Tone Sheet = Mixed(Sheets, Mixed(Limestone, Varnish, 0.2), 0.8 * Rocky);
+					Sheet = Varied(Sheet, 1.0 + 0.05 * Broad + 0.02 * N1 + 0.03 * Drift, 0.015 * Broad + 0.01 * N1);
+					return Sheet;
+				}
 				Tone T = Mixed(SerirMid, SerirPale, 0.45 + 0.18 * N1);
 				T = Mixed(T, Mixed(GravelDark, GravelRed, 0.35 + 0.3 * N1), 0.12 + 0.46 * Varn);
 				T = Mixed(T, Mixed(Limestone, Varnish, 0.25), Rocky);
@@ -473,8 +485,34 @@ namespace LandScape
 				return Varied(T, 1.0 + 0.04 * Broad + 0.012 * N2 + (0.07 + 0.06 * Sandy) * Drift, 0.015 * Broad);
 			}
 
+			/** The desert has no fields: its one plain tone is the sand sheet's, and what lies over the land is the wind's. */
+			LandField::LiesOver Over() const override { return LandField::LiesOver::Sand; }
+			Bushes OverBushes() const override { return { SandBushes, std::size(SandBushes), LandField::Base::Fern }; }
+			Tone OverTone() const override { return Rgb(151, 134, 104); }
+			/** A pebble of the gravel round the eye: on trial, "fieldrows", nearly the tone of the gravel it lies on, dusty as
+			 * that is (a dark pebble on pale sand is a hole). */
+			Tone Weathered(const Tone& T) const { return Fd.FieldRows() ? Mixed(T, OverTone(), 0.55) : T; }
+			/** How much of the gravel lies bare: most on the varnished flats and the rises, least on the sheets and in the wadis. */
+			double OverAt(const Spot& S) const override
+			{
+				const double Sandy = Clamp01(Read(S.X, S.Y, 2) + 0.9 * Wadi(S.X, S.Y));
+				const double Bare = 0.2 + 0.85 * Read(S.X, S.Y, 1) - 0.4 * Sandy - 0.2 * Read(S.X, S.Y, 3) + 0.1 * S.N1 + (S.Kind == KRough ? 0.25 : 0.0);
+				return std::clamp((S.Kind == KVillage || S.Kind == KYard ? 0.25 : Bare) * (1.0 - 0.6 * Smooth(24.0, 2.0, S.Lane)), 0.03, 0.96);
+			}
+
+			/** The plain at a place: as it was, or, "fieldrows", the sand sheet alone where the surface lays the gravel in it, and
+			 * beyond the laid field what the two come to together. */
+			Tone Laid(const Spot& S, int Kind, double N2, double W) const
+			{
+				const double Varn = Read(S.X, S.Y, 1), Sand = Read(S.X, S.Y, 2), Drift = Read(S.X, S.Y, 3);
+				if (!Fd.FieldRows()) return Plain(Kind, S.N1, N2, S.Broad, W, Varn, Sand, Drift);
+				const Tone Sheet = Plain(Kind, S.N1, N2, S.Broad, W, Varn, Sand, Drift, true);
+				return S.Ours >= 1.0 ? Sheet : Mixed(Mixed(Sheet, OverTone(), OverAt(S)), Sheet, S.Ours);
+			}
+
 			Tone Colour(const Spot& S) const override
 			{
+				if (S.bPlain) return Sheets;
 				switch (S.Kind)
 				{
 				case KLane:
@@ -486,7 +524,8 @@ namespace LandScape
 					const double Phase = Off / 0.85 + 0.6 * Noise(S.X / 38.0, S.Y / 38.0, Seed ^ 0xF7);
 					const double Line = 2.0 * std::fabs(Phase - std::floor(Phase) - 0.5);
 					const double RutK = Smooth(0.7, 0.95, Line) * Smooth(S.LaneHalf + 0.4, S.LaneHalf - 0.8, Off);
-					Tone T = Plain(KOpen, S.N1, S.N2, S.Broad, Wadi(S.X, S.Y), Read(S.X, S.Y, 1), Read(S.X, S.Y, 2), Read(S.X, S.Y, 3));
+					Tone T = Laid(S, KOpen, S.N2, Wadi(S.X, S.Y));
+					if (S.Ours > 0.0) T = Mixed(T, OverTone(), 0.22 * S.Ours); // (some of the gravel, crushed into it)
 					T = Mixed(T, Dust, 0.12 * Smooth(S.LaneHalf + 1.5, 0.4 * S.LaneHalf, Off));
 					return Mixed(T, Rut, 0.5 * RutK);
 				}
@@ -494,11 +533,20 @@ namespace LandScape
 				case KYard: return Varied(Rgb(200, 180, 144), 1.0 + 0.05 * S.N2, 0.01);
 				case KWater: return Rgb(84, 104, 104);
 				case KMarsh: return Varied(Rgb(178, 172, 150), 1.0 + 0.06 * S.N1, 0.0); // (a sabkha: grey-white salt crust)
-				case KWorks: return Varied(Mixed(Limestone, SerirMid, 0.5), 1.0 + 0.06 * S.N2, 0.0); // (stone thrown up from the rock)
+				case KWorks:
+				{
+					// (stone thrown up from the rock)
+					const Tone Thrown = Varied(Mixed(Limestone, SerirMid, 0.5), 1.0 + 0.06 * S.N2, 0.0);
+					if (!Fd.FieldRows()) return Thrown;
+					// (on trial, "fieldrows": in heaps on the plain, which goes on through the line: one tone from edge to edge read
+					// from above as a sheet laid on the desert)
+					const Tone Open = Laid(S, KOpen, S.N2, Wadi(S.X, S.Y));
+					return Mixed(Open, Thrown, 0.55 * Smooth(0.0, 22.0, S.Edge + 10.0 * S.N1) * Smooth(-0.1, 0.5, S.N1 + 0.4 * S.N2));
+				}
 				default: break;
 				}
 				const double W = Wadi(S.X, S.Y);
-				Tone T = Plain(S.Kind, S.N1, S.N2, S.Broad, W, Read(S.X, S.Y, 1), Read(S.X, S.Y, 2), Read(S.X, S.Y, 3));
+				Tone T = Laid(S, S.Kind, S.N2, W);
 				if (bSpring) T = Mixed(T, Rgb(150, 150, 104), 0.22 * W + 0.08 * Smooth(0.3, 0.8, S.N1) * (1.0 - W));
 				if (bLand) T = RidgePaint(WadiPaint(T, S.X, S.Y, S.N1), S.X, S.Y);
 				// (beside a track: the older wheels' spread, the broken crust a little paler than the plain, fading out)
@@ -508,7 +556,7 @@ namespace LandScape
 
 			Tone Far(const Spot& S, bool /*bWoods*/, double /*Gap*/) const override
 			{
-				Tone T = Plain(S.Kind == KWoods ? static_cast<int>(KOpen) : S.Kind, S.N1, 0.0, S.Broad, 0.0, Read(S.X, S.Y, 1), Read(S.X, S.Y, 2), Read(S.X, S.Y, 3));
+				Tone T = Laid(S, S.Kind == KWoods ? static_cast<int>(KOpen) : S.Kind, 0.0, 0.0);
 				if (bTracks) T = Braided(T, S, true); // (the tracks' corridors run on into the haze)
 				if (bLand) T = RidgePaint(WadiPaint(T, S.X, S.Y, S.N1), S.X, S.Y);
 				// (the escarpment by its own contrast, which survives the haze better than its height: a scree slope at its
@@ -555,7 +603,8 @@ namespace LandScape
 				// sheets (the art director's read, 18:30Z), cobbles a few to the square metre, a flat stone in thirty square
 				// metres, a dry tuft now and then
 				const double Bare = Read(S.X, S.Y, 2), Dark = Read(S.X, S.Y, 1);
-				const double Pave = (0.55 + 0.75 * Dark) * (1.0 - 0.85 * Bare);
+				// (on trial, "fieldrows": as thick as the surface shows its gravel, and none on the sand sheets)
+				const double Pave = Fd.FieldRows() ? 1.5 * Smooth(0.3, 0.75, OverAt(S)) : (0.55 + 0.75 * Dark) * (1.0 - 0.85 * Bare);
 				if (Pick < 0.55) return Grown{ ClutOf(CGravel), 1.9 * Pave };
 				if (Pick < 0.8) return Grown{ ClutOf(CPebbles), 0.5 * Pave };
 				if (Pick < 0.86) return Grown{ ClutOf(CSlab), 0.16 * (1.0 - 0.7 * Bare) };
@@ -665,8 +714,8 @@ namespace LandScape
 					{
 						const double A = 2.0 * Pi * Unit(Hash(0x9EB, B)), D = 0.24 * Unit(Hash(0x9EC, B));
 						const double R = 0.035 + 0.05 * Unit(Hash(0x9ED, B));
-						const Tone Top = B == 0 ? Limestone : B == 1 ? GravelRed : GravelDark;
-						Chip(W, D * std::cos(A), D * std::sin(A), R, 0.42 * R, Hash(0x9EE, B), Top, B == 0 ? LimeUnder : VarnishUnder);
+						const Tone Top = Weathered(B == 0 ? Limestone : B == 1 ? GravelRed : GravelDark);
+						Chip(W, D * std::cos(A), D * std::sin(A), R, 0.42 * R, Hash(0x9EE, B), Top, Weathered(B == 0 ? LimeUnder : VarnishUnder));
 					}
 					M.FarFrom = 30.0f;
 					break;
@@ -680,8 +729,8 @@ namespace LandScape
 						const double A = 2.0 * Pi * Unit(Hash(0x6A7, B)), D = 0.8 * std::sqrt(Unit(Hash(0x6A8, B)));
 						const double R = 0.014 + 0.026 * Unit(Hash(0x6A9, B));
 						const double Which = Unit(Hash(0x6AA, B));
-						const Tone Top = Which < 0.1 ? Limestone : Which < 0.3 ? GravelRed : Mixed(GravelDark, Rgb(62, 48, 38), Unit(Hash(0x6AC, B)));
-						Grain(W, D * std::cos(A), D * std::sin(A), R, 0.4 * R, Hash(0x6AB, B), Top, Which < 0.1 ? LimeUnder : Mixed(Top, Rgb(40, 32, 26), 0.4));
+						const Tone Top = Weathered(Which < 0.1 ? Limestone : Which < 0.3 ? GravelRed : Mixed(GravelDark, Rgb(62, 48, 38), Unit(Hash(0x6AC, B))));
+						Grain(W, D * std::cos(A), D * std::sin(A), R, 0.4 * R, Hash(0x6AB, B), Top, Which < 0.1 ? LimeUnder : Mixed(Top, Rgb(40, 32, 26), Fd.FieldRows() ? 0.2 : 0.4));
 					}
 					M.FarFrom = 26.0f;
 					break;
@@ -698,14 +747,19 @@ namespace LandScape
 				case CTwigs:
 				{
 					// a dead shrub: a dozen grey twigs splayed from a sand hummock's crown, its short sand tail to the lee
-					Chip(W, 0.0, 0.0, 0.22, 0.08, 0x7A16, TailRidge, TailFlank);
-					Tail(W, 0.14, 0.5, 0.36, 0.04, TailRidge, TailFlank);
+					// (on trial, "fieldrows": its foot in the ground itself, whose picture has the blown sand: a hummock of its own lay
+					// there as a pale plate)
+					if (!Fd.FieldRows())
+					{
+						Chip(W, 0.0, 0.0, 0.22, 0.08, 0x7A16, TailRidge, TailFlank);
+						Tail(W, 0.14, 0.5, 0.36, 0.04, TailRidge, TailFlank);
+					}
 					const size_t Twigs = M.Near.Points();
 					for (int B = 0; B < 12; ++B)
 					{
 						const double A = 2.0 * Pi * Unit(Hash(0x7A17, B)), Out = 0.12 + 0.18 * Unit(Hash(0x7A18, B));
 						const double High = 0.18 + 0.22 * Unit(Hash(0x7A19, B));
-						W.Blade(0.0, 0.0, 0.05, Out * std::cos(A), Out * std::sin(A), High, 0.01, Rgb(92, 84, 72), Rgb(150, 142, 126));
+						W.Blade(0.0, 0.0, Fd.FieldRows() ? -0.02 : 0.05, Out * std::cos(A), Out * std::sin(A), High, 0.01, Rgb(92, 84, 72), Rgb(150, 142, 126));
 					}
 					LitUp(M.Near, Twigs);
 					M.Paint = 2;
@@ -727,6 +781,12 @@ namespace LandScape
 
 			bool OwnClutter(LandField::Base B, LandField::BaseMesh& M) const override
 			{
+				// (on trial, "fieldrows": the thorn bushes of T_LandSand)
+				if (B == LandField::Base::Fern && Fd.FieldRows())
+				{
+					ThornBush(M, 0x7405, Rgb(84, 76, 52), Rgb(138, 134, 98));
+					return true;
+				}
 				// (on trial: a rut's end pieces, fading ahead (+x as built) in the cow path's slot and behind in the stubble's,
 				// which the desert never lays; drawn as the ground's clutter, as the rut's other pieces are)
 				if ((B != LandField::Base::Trodden && B != LandField::Base::Stubble) || !bTracks) return false;
@@ -804,7 +864,10 @@ namespace LandScape
 					}
 					break;
 				case KBoulder: Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f); break;
-				case KSangar: Stands(0.45f, 0.45f, 0.6f, 0.0f, 220.0f); break; // (a man kneels behind it)
+				case KSangar:
+					Stands(0.45f, 0.45f, 0.6f, 0.0f, 220.0f); // (a man kneels behind it)
+					if (Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
+					break;
 				case KPalm:
 				{
 					// (its near level is five times an oak's: plain from 90 m, a crown from 400 m, as the bocage's trees)

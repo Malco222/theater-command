@@ -123,10 +123,11 @@ export function airOver(g: Game, nat: string, p: number): { air: number; mine: n
     if (f.ftr + f.bmr <= 0) continue;
     const foe = atWar(g, f.nat, nat);
     if (!foe && !friendOf(g, f.nat, nat)) continue;
-    if (grounded(g, f) || wrecked(g, f)) continue;
     const d = kmTo(g, f, p);
     if (!Number.isFinite(d)) continue;
     const R = airRange(f, g);
+    if (cover(d, R.ftr) <= 0 && cover(d, R.bmr) <= 0) continue; // (out of reach: it adds nothing to either side)
+    if (grounded(g, f) || wrecked(g, f)) continue;
     if (foe) {
       const w = f.close ? A.close : f.mission === 'ground' ? A.ground : f.mission === 'line' ? A.line : f.mission === 'support' ? A.support : 0;
       if (!w) continue;

@@ -12,7 +12,7 @@ namespace FleetSea
 {
 	enum class Number : int
 	{
-		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Count
+		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Foot, Lain, Count
 	};
 	inline constexpr int NumberCount = static_cast<int>(Number::Count);
 	/** The parameter's name in the material. */
@@ -59,6 +59,10 @@ namespace FleetSea
 	void NumbersOf(const FleetSwell::Field& Sea, const Light& By, int Rows, int Columns, Numbers& Out);
 	/** A frame's: the eye's place on the board (metres) and height, the fan laid for it, the wake windows. */
 	void NumbersNow(const FleetSwell::Field& Sea, const FleetSwell::Fan& Laid, double EyeX, double EyeY, double EyeUp, const Window (&Wins)[2], Numbers& Out);
+	/** Where the patterns lie that rest on the water: the eye's place (metres east and north of a point of the sea that stays the
+	 * same for the battle, near its middle, so that the chip's numbers hold a millimetre), and how far oil has drifted down the
+	 * wind since the battle began (metres). */
+	void NumbersLain(double East, double North, double Drift, Numbers& Out);
 	/** The Kth fire's (0 to MostFires - 1), from the eye's place on the board. */
 	void NumbersFire(int K, const Fire& One, double EyeX, double EyeY, Numbers& Out);
 }

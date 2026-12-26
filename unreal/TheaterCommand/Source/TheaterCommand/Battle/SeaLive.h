@@ -37,6 +37,9 @@ namespace SeaLive
 	public:
 		/** The most battle seconds the rules are asked for at once, up to x4 and past it (the approach and the chase). */
 		static constexpr double Stride = 1.0, LongStride = 2.0;
+		/** The approach's own pace; above it (N) at most this many strides a frame. */
+		static constexpr double ApproachPace = 8.0;
+		static constexpr int LeapStrides = 2;
 		/** A frame longer than this, real seconds, moves the battle no further than this: a hitch never skips the fight. */
 		static constexpr double LongestFrame = 0.1;
 		/** Battle seconds the picture runs on after the last blow before the card comes up; none where he handed it over. */
@@ -58,11 +61,26 @@ namespace SeaLive
 		 * steam on with their guns silent, so the picture stays alive behind the card. */
 		double Step(double RealSeconds, std::vector<SeaFeed::Frame>& Views);
 
+		/** Above 0, and while the film is on (the row "seagrand"): where the desk hurries through the quiet minutes the picture
+		 * runs at this pace instead, a ship as heavy as she is, and what it falls behind is kept (Behind). RunOn makes it good
+		 * between two shots: the rules run on by as much at once, no further than the first contact, and the battle time to go
+		 * on from is given back. So the first shot falls as soon as it did. */
+		double Stroll = 0.0;
+		double Behind() const { return Owing; }
+		double RunOn(std::vector<SeaFeed::Frame>& Views);
+		/** RunOn never makes good more than this at once, battle seconds: the rest is forgiven. */
+		static constexpr double LongestRun = 90.0;
+
 		SeaAdmiral::Desk& Desk() { return His; }
 		const SeaAdmiral::Desk& Desk() const { return His; }
 		double Now() const { return T; }
-		/** The pace the picture runs at now: the desk's, 1 after the end. */
-		double Pace() const { return bOver || bFailed ? 1.0 : His.Pace(); }
+		/** Above 0: the picture runs no faster than this for now, whatever the desk says, and nothing of it is made good: the film
+		 * shows a ship's last moments, or her magazine, at the pace such things have (the row "seaepic"; the pursuit after a won
+		 * fight runs at twice the pace). */
+		double Holds = 0.0;
+		/** The pace the picture runs at now: the desk's, 1 after the end; and without Holds. */
+		double Pace() const { return Holds > 0.0 ? std::min(Asked(), Holds) : Asked(); }
+		double Asked() const { return bOver || bFailed ? 1.0 : Stroll > 0.0 && His.Hurries() ? Stroll : His.Pace(); }
 		bool Over() const { return bOver || bFailed; }
 		/** He has pressed CONTINUE: hand back Answer(). */
 		bool Closed() const { return His.Closed(); }
@@ -77,6 +95,8 @@ namespace SeaLive
 		bool Ask(const char* Function, const std::string& Arguments, std::string& Reply);
 		bool Read(const std::string& Reply, SeaFeed::Frame& Out);
 		void Fail(const std::string& Why);
+		/** The rules' next Seconds as a view after Views; false where there is none to be had this frame. */
+		bool Fetch(double Seconds, std::vector<SeaFeed::Frame>& Views);
 
 		Rules Call;
 		SeaAdmiral::Desk His;
@@ -87,7 +107,7 @@ namespace SeaLive
 		std::vector<SeaShow::Zone> OwedZones;
 		bool bOwedZones = false;
 		std::string Opening, End;
-		double T = 0.0, Fed = 0.0, OverAt = 0.0;
+		double T = 0.0, Fed = 0.0, OverAt = 0.0, Owing = 0.0;
 		int InARow = 0;
 		bool bOver = false, bHanded = false, bAsked = false, bFailed = false;
 	};
@@ -96,7 +116,7 @@ namespace SeaLive
 	 * afloat (limping home), or none. */
 	void StandsOf(const SeaShow::Show& Show, const SeaFreeEye::Lengths& Long, std::vector<SeaAdmiral::Stand>& Out);
 
-	/** The picture as a camera at Eye looking at Look sees it: Lens degrees across, Aspect wide to high (board metres). The
-	 * two functions hold everything they need by themselves. */
-	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect);
+	/** The picture as a camera at Eye looking at Look sees it: Lens degrees across, Aspect wide to high (board metres), turned
+	 * over to the right by Roll degrees (SeaLiveEye::Shot's). The two functions hold everything they need by themselves. */
+	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect, double Roll = 0.0);
 }

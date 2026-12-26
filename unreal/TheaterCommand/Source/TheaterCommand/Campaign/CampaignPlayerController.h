@@ -437,7 +437,7 @@ struct FCustomPage
 	TArray<FCustomChip> Places; // the battlefields of the kind chosen, only those that passed the art director and the Mac
 	TArray<FCustomChip> Sizes; // the treasury
 	TArray<FCustomChip> Roles; // attack, defend
-	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky
+	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky; at sea, where it is offered: by day or by night
 	FText PlaceBlurb;
 	FCustomSideView Mine;
 	FCustomSideView Theirs;
@@ -452,11 +452,13 @@ struct FCustomState
 {
 	TSharedPtr<FJsonObject> Offer; // TC.customOffer, read once
 	bool bOfferSea = false; // it was asked for with the sea (read again when the row seacommand is turned on or off)
+	bool bOfferNight = false; // and with battles at sea by night (the row seanights)
 	FString Domain = TEXT("land");
 	FString Place, AirPlace, SeaPlace;
 	FString Size = TEXT("battle");
 	FString Role = TEXT("att");
-	FString Kind = TEXT("bomb");
+	FString Kind = TEXT("bomb"); // in the air
+	FString SeaKind = TEXT("day"); // at sea, where a night battle is offered
 	int32 Nat[2] = { 0, 1 }; // his and the computer's, as places in the offer's list of nations
 	int32 Kit[2] = { 3, 3 };
 	int32 Train[2] = { 2, 2 }; // 1 raw to 4 veteran
@@ -466,6 +468,9 @@ struct FCustomState
 	bool bPicked = false; // his own army has been made at least once
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
+
+	/** A battle at sea by night is on the page. */
+	bool IsSeaNight() const { return bOfferNight && Domain == TEXT("sea") && SeaKind == TEXT("night"); }
 };
 
 /** The opening screen: where a campaign can begin and as whom, and the campaign saved on this computer if there is one. */
@@ -996,7 +1001,7 @@ public:
 	 * each in turn and puts a new army in his hand. The plate is said once nothing else holds the screen.
 	 */
 	void ShowReady();
-	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil; }
+	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil && !IsMonthNoticeHeld(); }
 	const TArray<FReadyUnit>& GetReadyUnits() const { return ReadyUnits; }
 	/**
 	 * (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026: "waits behind a button".) In a month whose enemy's moves
@@ -1023,6 +1028,10 @@ public:
 	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
 	 */
 	static bool IsSmoothMonthStyle();
+	/** (Release 2, tc.UI.WorldMoves; -TheaterWorldMoves.) END THE MONTH counts the other countries while they play their month. */
+	static bool IsWorldMovesStyle();
+	/** How many of the other countries have had their month, of how many, and how much of the wait that is, 0 to 1: true only while he waits for it, with the switch on and rules that tell. */
+	bool GetWorldMoved(int32& OutMoved, int32& OutOf, float& OutShare) const;
 	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
 	void SayMonthReady(const FString& Date, const FString& Warning);
 	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */
@@ -1042,6 +1051,8 @@ public:
 	FText GetRulesNote() const;
 	/** A line of news for the player, shown for a few seconds. Empty when there is none. */
 	FText GetNotice() const;
+	/** The month's own first words wait while its report lies open: they had covered the report's last rows. */
+	bool IsMonthNoticeHeld() const;
 	/** (Brian's memorial card) The plate for the capital ships just lost, and how far it is shown (0 none, 1 whole: it fades in and out). */
 	const FMemorialShow& GetMemorial() const { return Memorial; }
 	float GetMemorialShown() const;
@@ -1189,6 +1200,7 @@ public:
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
 	void OrderRaise(const FString& Key, int32 Count);
+	void RingRaise(const FString& Action) const; // what was just ordered there is heard: its engine, its gun, its boots
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
@@ -1659,6 +1671,11 @@ public:
 	bool IsMapShown() const;
 	/** A fleet in hand: picked up like an army, sent to a sea with a right-click, its ships shown as cards. */
 	bool PickUpFleet(int32 FleetId);
+	/** A fleet as the war has it now: null when there is no war, or no fleet of that number is known. (Good until the next order.) */
+	const struct FViewFleet* FleetNow(int32 FleetId) const;
+	FString MyCountry() const; // the player's own country, for what its units sound like
+	const TCHAR* WingAnswer(int32 WingId) const; // what an air group on the map answers a click with
+	const TCHAR* FieldAnswer(int32 RegionId); // what the aircraft on an airfield answer: null where none are known, or armies and aircraft are switched to answer as before
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */
@@ -1921,6 +1938,12 @@ public:
 		double Since = 0.0; // (it takes no press in its first half second, as the SCRAMBLE card)
 	};
 	const FSeaCard& GetSeaCard() const { return SeaCard; }
+	/**
+	 * A battle or a question has the screen, the SCRAMBLE card and his fleet's among them: no page or screen opens until it
+	 * is over or answered. (The Mac's flights of the night of 24 to 25 December 2026: R opened the month's report behind
+	 * "The action in the North Sea", one over the other.)
+	 */
+	bool IsPageBarred() const { return bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Scramble.bVisible || SeaCard.bVisible; }
 	/** COMMAND THE FLEET, or LEAVE IT TO THE STAFF. */
 	void AnswerSea(bool bCommand);
 	void ToggleSeaRest();
@@ -1947,6 +1970,12 @@ public:
 	void SayWhy(const FString& Why);
 	/** R2 bargains hook: says a note in the notice line with no sound of its own (the caller has played the order's one). */
 	void SayNote(const FString& Note) { Notify(Note, 6.0); }
+	/** War table hook: a screen, a card or a paper lies over the map (IsTableBusy without the war table itself). */
+	bool IsPaperUp() const;
+	/** War table hook: the place on the map under the pointer. */
+	bool PlaceUnderPointer(FVector& OutWorld) const { return PointerOnTable(OutWorld); }
+	/** War table hook: a handshake or a place handed over changed the war: the map and the orders are laid out again. */
+	void ShowWarAfterTable();
 	/** The weather in the east this month, for the date plate; empty in clear weather. */
 	FText GetWeatherText() const;
 	// ---- (Rules 84.3.3) FIRST COMMAND: the staff's notes ------------------------------------------------------
@@ -2091,6 +2120,16 @@ public:
 	 * and nothing done, where that fleet has no figure, no other fleet is in hand, or a card already lies over the table.
 	 */
 	bool RightClickOnFleetFigure(int32 FleetId);
+	/**
+	 * (Release 2, for the step player.) A left click on a fleet's figure, as the mouse gives it: one of his own is picked
+	 * up, or put down where it is in hand already; another country's is looked at, or attacked with the fleet in hand.
+	 * False, and nothing done, where that fleet has no figure or a card lies over the table.
+	 */
+	bool ClickOnFleetFigure(int32 FleetId);
+	/** (Release 2, for the step player.) A left click on the flag of his army there: it is in hand. False where he has none to give orders to, or a card lies over the table. */
+	bool ClickOnArmyFigure(int32 RegionId);
+	/** (Release 2, for the step player.) A left click on a province's airfield, nothing in hand: its page opens. False where there is no airfield, an army is in hand, or a card lies over the table. */
+	bool ClickOnAirfield(int32 RegionId);
 	/** On the approach order's card: another way up is picked. */
 	void PickApproach(int32 Index);
 	/** True while a card, a page or a screen lies over the table and its clicks do not reach the map. */
@@ -2104,7 +2143,7 @@ public:
 	/** True while the game plays something through by itself: the other countries' month, a newsreel, an announcement. */
 	bool IsBusyForSteps() const;
 	/** Answers what a month's end puts in the way, as a player in a hurry would: the question, the newsreel, the announcements, the replay. */
-	void StepThroughMonth();
+	void StepThroughMonth(bool bLetTourPlay = false); // (bLetTourPlay, "end-month	watched": the screens are answered, the tour of the month is not skipped)
 	bool RestoreCampaign(const FString& SaveText);
 	/**
 	 * Begins a grand campaign as this country from this month, with these dice, this level and this depth, as the opening
@@ -2251,7 +2290,8 @@ private:
 	void Notify(const FString& Text, double Seconds = 5.0);
 	void OpenFaceOff(int32 RegionId, bool bOpening = false, const FAttackPreview* Given = nullptr);
 	/** (tc.Speed.CardAside) OpenFaceOff(RegionId, true) with its forecast worked out on the rules' thread: the card stands at once and fills when it comes. */
-	void OpenFaceOffAside(int32 RegionId);
+	void OpenFaceOffAside(int32 RegionId, bool bWiden = true); // (bWiden: the staff brings in everyone in reach where that is the better attack; not for a row of MOVE THE ARMY, which names its corps)
+	void RowHandBack(); // the card of such a row is put away: the hand is the whole army of its province again
 	/**
 	 * (Rules 84.1.) The army in hand is ordered onto enemy ground with no army in its field. Where the town's guard
 	 * will fight, opens the attack card and returns true. Otherwise returns false (nothing is risked: no card and no
@@ -2294,6 +2334,14 @@ private:
 	void FinishAnswer();
 	/** The nation's adjective as the army in hand's tray names it, for the rules' thread, which reads no map. */
 	FString HandAdjective() const;
+	/**
+	 * (tc.Speed.PressAside) What follows a page's button once the rules have answered it: PressPage's second half, run at
+	 * once with the switch off. bPressOut: from such a press until its answer is laid. FinishPress: that answer, now, and
+	 * waited for: called before anything else opens, closes or presses a page, so that everything keeps the order it had.
+	 */
+	void AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
+	void FinishPress();
+	bool bPressOut = false;
 	/** What follows an order's answer, on the game thread: what OrderTo, ConfirmWar, ConfirmMarch and ResolveAttack did once the rules had answered. */
 	void AfterMarch(int32 RegionId, const TArray<FCorpsMove>& Marches, FString Said, const FString& MarchSays, const FString& MarchMeets, const TOptional<FVector>& Carried);
 	void AfterFarMarch(const TArray<FCorpsMove>& Marches, const FString& Said, bool bWasSpent, const TOptional<FVector>& Carried);
@@ -2361,6 +2409,7 @@ private:
 	int32 ArmyRegion = INDEX_NONE;
 	TArray<int32> PickedCorps;
 	TArray<int32> PickedBeforeMass; // the corps that were in hand before "send everyone" was pressed on the attack card
+	bool bRowHand = false; // the attack card was opened from a row of MOVE THE ARMY: the corps in hand are that row's and may stand in several provinces
 	TArray<FReachRegion> Reach;
 	TSet<int32> EnemyReach; // with an army in hand: the regions the enemy he can see could strike next month
 	/** (release 1) A view of the map that has been kept, to come back to: where it looks, from how far, turned and tipped how. */
@@ -2568,6 +2617,8 @@ private:
 
 	FString NoticeText;
 	double NoticeUntil = 0.0;
+	int32 MonthSaid = -1; // the notice that said the month's own first words (IsMonthNoticeHeld), and how long it still has to stand
+	double MonthNoticeLeft = 0.0;
 	// (release 2, tc.UI.DispatchLog) what the notice line has said lately, oldest first, each with the month it was said in
 	struct FKeptNotice
 	{
@@ -2882,6 +2933,8 @@ private:
 	void GatherMoments();
 	void TickMoments(float DeltaTime);
 	void ForgetMoments();
+	/** An answer given to his cabinet: its banner goes once none of its questions is open. */
+	void DropAnsweredBanner();
 	// ---- (release 2, tc.UI.ResultRibbon)
 	FFaceOff ResultCard; // the card of the result on the ribbon, as it stood when the battle had been fought: K opens it again
 	FString ResultWhen; // the month it was fought in: a result not read before the month's end is not told in the next
@@ -2946,6 +2999,7 @@ private:
 	void LayOutFleet();
 	int32 SeaNear(const FVector2D& MapPoint) const;
 	int32 PointedField = INDEX_NONE; // the province whose airfield the pointer is over
+	bool bBombersAnswered = false; // (row armyanswers) the last airfield clicked: its bombers were heard, or its fighters
 	/**
 	 * (Brian, 24 November 2026: "its hard to click on an airfield"; the art director's spec, item 1.) The airfield whose
 	 * ring, 28 of the screen's units across round the middle of its runway, the pointer is in, at any height of the eye;
@@ -3074,8 +3128,14 @@ private:
 	{
 		// (Release 2, Quick building: the BUILD screen is read for the city picked on it, and not for the province picked on
 		// the map. Its board asks for no province with that switch off.)
-		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
+		return RegionOfPage(Id, RaiseDesk.City, SelectedRegion, ArmyRegion);
 	}
+	/** PageRegion's own rule, given what it reads (tc.Speed.PressAside asks it on the rules' thread). */
+	static int32 RegionOfPage(const FString& Id, int32 City, int32 Selected, int32 Army)
+	{
+		return Id == TEXT("home") ? City : Selected == INDEX_NONE && Id == TEXT("spies") ? Army : Selected;
+	}
+	TSharedPtr<class FCampaignMapAir> MapHeard; // (Release 2, row mapair: Campaign/CampaignMapAir.h) the campaign map's background
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;

@@ -50,6 +50,10 @@ namespace LandDesk
 	 * Side reads it: the attacker's as it is, the defender's mirrored as result.ts levelFor mirrors it. */
 	std::string LevelFor(const std::string& Level, int Side);
 
+	/** A dispatch that its unit has outlived: one that "has gone to ground" is on the march or in a fight again, and its card
+	 * says so beside it (the MacBook Air's pictures of 25 December). */
+	bool Outlived(const LandFeed::Recording& Rec, const std::string& What, int Unit, double Battle);
+
 	class Desk
 	{
 	public:

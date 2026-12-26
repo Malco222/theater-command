@@ -8,7 +8,7 @@
 //    ships.ts name (the plain "Fighter:<nation>" and its kind for every nation) finds a row;
 //  - each type's limits lie inside physical bounds (a fighter's tightest turn 150 to 450 m and its roll 40 to 200 degrees
 //    a second; a bomber's roll 15 to 70), checked on the figures as worked out before Limits holds them, so that the row
-//    can fail (the reviewer of 25 November: on the held figures it could not); the two the hold catches are named;
+//    can fail (the reviewer of 25 November: on the held figures it could not); the three the hold catches are named;
 //  - the stalls: VMin from the type's weight and lift, and every quoted stall's lift that of the field it sits in;
 //  - the worked-out turn agrees with the turns the table gives;
 //  - the orderings the record is sure of hold, each with its source beside it;
@@ -293,11 +293,11 @@ int main(int Argc, char** Argv)
 	{
 		std::string Out, Off, Held, Cache, Stall;
 		int Turns = 0;
-		// (the two the hold catches, and why: the Me 262A's jet thrust is weak at a fighting speed and its wing loading
-		// high, about 495 m worked out, flown at 450 as the brief's fighter bound; the Swordfish I is a biplane, its two
-		// wings' area on a short span, about 136 m worked out, flown at 150. Any other caught, or either of these let go,
-		// fails the row)
-		static const std::set<std::string> HeldOnes = { "Me 262A", "Swordfish I" };
+		// (the three the hold catches, and why: the Me 262A's jet thrust is weak at a fighting speed and its wing loading
+		// high, about 495 m worked out, flown at 450 as the brief's fighter bound; the Swordfish I and the Gladiator I
+		// are biplanes, their two wings' area on a short span, about 136 and 124 m worked out, flown at 150. Any other
+		// caught, or one of these let go, fails the row)
+		static const std::set<std::string> HeldOnes = { "Me 262A", "Swordfish I", "Gladiator I" };
 		for (const AirPerf::Row& R : T.Rows)
 		{
 			const AirPerf::Flight F = AirPerf::Limits(R);

@@ -26,6 +26,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townName } from '../src/campaign/towns';
 import { orderRepair } from '../src/campaign/turn';
+import { planKeeps } from '../src/campaign/townworth';
 import { sizeTerms } from '../src/campaign/unitcards';
 import { turnToDate } from '../src/core/ticket';
 import type { Game, Region } from '../src/campaign/types';
@@ -133,14 +134,15 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     start('GER');
     TC().endMonth();
     expect(stoodIn(game())?.towns).toBe(1);
-    // He spends the treasury on other things: as the month ends no town can pay for anything, and the row is gone.
+    // He spends the treasury on other things: as the month ends it holds no more than his staff keeps in hand, and the row is gone.
     const g = game();
-    g.nations.GER.pp = 0;
+    g.nations.GER.pp = planKeeps(g, 'GER');
     expect(TC().load(saveGame(g))).toBeTruthy();
     expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(false);
-    // The next month opens with its income, the row is back, and it was left a second month: it is not a new job.
+    // The next month opens with its income, the row is back (among the chores: the French beside the Saar take a row of
+    // their own by now, arrived.ts), and it was left a second month: it is not a new job.
     TC().endMonth();
-    expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(true);
+    expect(todo().some((r) => /WORTH BUILDING IN$|CHORES WAIT$/.test(r.t))).toBe(true);
     expect(stoodIn(game())?.towns).toBe(2);
   }, 240000);
 
@@ -204,6 +206,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const h = loadGame(saveGame(g))! as Game;
     setStood(h, { towns: 3, ruins: 3 });
     expect(TC().load(saveGame(h))).toBeTruthy();
+    TC().act('desk:research:staff'); // (the ground his armies could take has a row since the sixth round: this leaves room for both)
     expect(todo().some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(todo().some((r) => / IS DAMAGED$/.test(r.t))).toBe(true);
 
@@ -211,6 +214,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const one = loadGame(saveGame(g))! as Game;
     setStood(one, { towns: 2, ruins: 6, 'ruins:at': 1 });
     expect(TC().load(saveGame(one))).toBeTruthy();
+    TC().act('desk:research:staff');
     const after = todo();
     expect(after.some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(after.at(-1)!.t).toMatch(/ IS DAMAGED$/);
@@ -233,7 +237,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     g.nations.SWE.pp += 400000;
     const damaged = (n: number, at: number): Todo[] => {
       const h = loadGame(saveGame(g))! as Game;
-      for (const r of towns.slice(0, n)) setDamage(h, r, 12);
+      for (const r of towns.slice(0, n)) setDamage(h, r, 30); // (enough in the poorest of the five to be worth its price, repairs.ts REPAIR_BACK)
       setStood(h, { ruins: 6, 'ruins:at': at });
       expect(TC().load(saveGame(h))).toBeTruthy();
       TC().endMonth();

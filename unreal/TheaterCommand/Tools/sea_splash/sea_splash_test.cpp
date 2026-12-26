@@ -17,6 +17,7 @@
 //     Tools/sea_splash/run.sh [out folder]
 //     sea_splash_test <battle-fx.json> <battle-fx-sea-splashes.json> <battle-fx-sea-torpedo.json> [recordings...]
 #include "../fx_lamps/fx_lamps_recipe.h"
+#include "Battle/SeaDeluge.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
 #include "Battle/SeaSplashRows.h"
@@ -111,13 +112,13 @@ namespace
 		double HeadLight() const { const uint8_t* C = Colours + 4 * (1 + Ring + 5 * Ring / 8); return (C[0] + C[1] + C[2]) / 765.0; }
 	};
 
-	std::vector<Column> Columns(const Battle& Kit, int Puffs)
+	std::vector<Column> Columns(const Battle& Kit, int Puffs, float Film = 5.0f)
 	{
 		std::vector<Column> All;
 		const size_t Each = static_cast<size_t>(Kit.PerPuff());
 		for (size_t I = 0; I < static_cast<size_t>(Puffs) && !Kit.Films().empty(); ++I)
 		{
-			if (Kit.Films()[I * Told] == 5.0f)
+			if (Kit.Films()[I * Told] == Film)
 			{
 				All.push_back({ &Kit.Points()[I * Each], &Kit.Colours()[I * Each * 4], &Kit.Films()[I * Told], Kit.Ring() });
 			}
@@ -143,7 +144,9 @@ namespace
 	{
 		const std::string Name = std::string(Of.Name) + ": ";
 		int WasMost = 0, IsMost = 0;
-		bool bOne = true, bRange = true, bNumbers = true, bForward = true, bSeated = true, bPlain = true;
+		bool bOne = true, bRange = true, bNumbers = true, bForward = true, bSeated = true, bPlain = true, bSkirt = true;
+		int MostLow = 0;
+		double SkirtLast = 0.0;
 		double Eaten = 0.0, Lasts = 0.0;
 		double Highest = 0.0, Lowest = 1e9, Longest = 0.0, Shortest = 1e9, Jump = 0.0, Over = 1e9, DarkFoot = 1.0, LateFoot = 1.0, PaleFoot = 1e9;
 		for (int Shot = 0; Shot < 6; ++Shot)
@@ -175,11 +178,21 @@ namespace
 				IsMost = std::max(IsMost, Puffs);
 				std::vector<Column> All = Columns(Is, Puffs);
 				All.erase(std::remove_if(All.begin(), All.end(), [&](const Column& C) { return (C.Foot() - At).Length() > 300.0; }), All.end());
+				// (the column itself is by far the highest: the others are the low splashes round its foot, which hide its lower edge)
+				std::sort(All.begin(), All.end(), [](const Column& A, const Column& B) { return (A.Head() - A.Foot()).Length() > (B.Head() - B.Foot()).Length(); });
+				const size_t Low = All.empty() ? 0 : All.size() - 1;
+				MostLow = std::max(MostLow, static_cast<int>(Low));
+				for (size_t L = 1; L < All.size(); ++L)
+				{
+					const Vec Base = All[L].Foot() - All[0].Foot();
+					bSkirt = bSkirt && (All[L].Head() - All[L].Foot()).Length() < 0.36 * (All[0].Head() - All[0].Foot()).Length() && std::hypot(Base.X, Base.Y) < 0.42 * Of.MostM;
+					SkirtLast = std::max(SkirtLast, Now - Hit);
+				}
+				All.resize(std::min<size_t>(All.size(), 1));
 				const double Alpha = All.empty() ? 0.0 : All[0].Alpha() * (1.0 - static_cast<double>(All[0].Film[4]));
 				Jump = std::max(Jump, Frame > 1 ? std::fabs(Alpha - WasAlpha) : 0.0);
 				WasAlpha = Alpha;
-				bOne = bOne && All.size() <= 1;
-				bPlain = bPlain && (All.empty() || static_cast<size_t>(Puffs) > All.size());
+				bPlain = bPlain && (All.empty() || static_cast<size_t>(Puffs) > All.size() + Low);
 				if (All.empty())
 				{
 					continue;
@@ -227,6 +240,7 @@ namespace
 			Shortest = std::min(Shortest, Last - First);
 		}
 		Check(Name + "one filmed piece from the hit to its end, over its foam", bOne && bPlain && Shortest > 0.0);
+		Check(Name + "low splashes round its foot, gone before it is", bSkirt && MostLow >= 3 && MostLow <= 7 && SkirtLast > 0.4 * Shortest && SkirtLast < 0.99 * Shortest, Said("%.0f of them at once, the last gone at %.1f s", MostLow, SkirtLast));
 		Check(Name + "once through one film, never backward", bForward);
 		Check(Name + "every number told of it is in its range, every point a number", bRange && bNumbers);
 		Check(Name + "it stands on the sea where it struck", bSeated);
@@ -250,7 +264,9 @@ namespace
 			Kit.Shell(0.0, Vec(40.0 * (Shot - 6), 0.0, 0.0), "sea_heavy", "water");
 		}
 		Kit.Draw(0.0, Eye);
-		const std::vector<Column> All = Columns(Kit, Kit.Draw(2.0, Eye));
+		std::vector<Column> All = Columns(Kit, Kit.Draw(2.0, Eye));
+		// (without the low splashes round their feet)
+		All.erase(std::remove_if(All.begin(), All.end(), [](const Column& C) { return C.Head().Z - C.Foot().Z < 40.0; }), All.end());
 		int Alike = 0, Films = 0, Turned = 0;
 		for (size_t I = 0; I < All.size(); ++I)
 		{
@@ -268,6 +284,292 @@ namespace
 		Check("no two of them alike", Alike == 0, std::to_string(Alike) + " pairs");
 	}
 
+	/** What a miss flings out on every side (SetFilmFling): the pieces of its own film beside the column of each row. */
+	void CheckFling(const FxLamps::JsonRecipe& Recipe, const Row& Of)
+	{
+		const std::string Name = std::string(Of.Name) + " flung: ";
+		int MostOff = 0, MostOn = 0, Bursts = 9, MostBursts = 0;
+		bool bForward = true, bRange = true, bSame = true, bOnce = true;
+		double Widest = 0.0, Narrowest = 1e9, WasWide = 0.0, Tallest = 0.0, Jump = 0.0, Soonest = 1e9;
+		for (int Shot = 0; Shot < 6; ++Shot)
+		{
+			Battle Plain, Off, On;
+			Begin(Plain, Recipe, true);
+			Begin(Off, Recipe, true);
+			Begin(On, Recipe, true);
+			Off.SetFilmFling(false);
+			On.SetFilmFling(true);
+			const Vec At(25.0 * Shot, 0.0, 0.0);
+			const Battle::View Eye = Looking(At + Vec(-20.0 * Shot, -420.0, 12.0 + 40.0 * Shot), At + Vec(0.0, 0.0, 20.0));
+			for (Battle* Kit : { &Plain, &Off, &On })
+			{
+				for (int Warm = 0; Warm < Shot; ++Warm)
+				{
+					Kit->Shell(0.0, At + Vec(0.0, 900.0, 0.0), Of.Name, "water"); // (other dice for each)
+				}
+				Kit->Draw(0.0, Eye);
+			}
+			struct Seen { double Film, Alpha, Wide; };
+			std::vector<Seen> Last;
+			double Wide = 0.0;
+			const double Hit = 20.0;
+			for (int Frame = 0; Frame < 1050; ++Frame)
+			{
+				const double Now = Hit + Frame * Step;
+				if (Frame == 0)
+				{
+					for (Battle* Kit : { &Plain, &Off, &On })
+					{
+						Kit->Shell(Now, At, Of.Name, "water");
+					}
+				}
+				const int A = Plain.Draw(Now, Eye), B = Off.Draw(Now, Eye), C = On.Draw(Now, Eye);
+				bSame = bSame && A == B;
+				for (size_t I = 0; bSame && I < static_cast<size_t>(A * Plain.PerPuff()); ++I)
+				{
+					bSame = Plain.Points()[I].X == Off.Points()[I].X && Plain.Points()[I].Y == Off.Points()[I].Y && Plain.Points()[I].Z == Off.Points()[I].Z;
+				}
+				MostOff = std::max(MostOff, B);
+				MostOn = std::max(MostOn, C);
+				bSame = bSame && Columns(Off, B, 9.0f).empty();
+				std::vector<Seen> Here;
+				for (const Column& F : Columns(On, C, 9.0f))
+				{
+					bRange = bRange && F.Film[1] >= 0.0f && F.Film[1] < 2.0f * Battle::FlingFrames && std::isfinite(F.Foot().Length()) && std::isfinite(F.Head().Length()) && std::fabs(F.Foot().Z) < 0.1 * Of.MostM;
+					Here.push_back({ F.Film[1], F.Alpha() * (1.0 - static_cast<double>(F.Film[4])), F.Wide() });
+					Wide = std::max(Wide, F.Wide());
+					Tallest = std::max(Tallest, F.Head().Z - F.Foot().Z);
+					Soonest = std::min(Soonest, Now - Hit);
+				}
+				// (told apart by their widths, which do not change: none goes back in its film, comes twice or goes at a stroke)
+				for (const Seen& Is : Here)
+				{
+					const auto Was = std::find_if(Last.begin(), Last.end(), [&](const Seen& One) { return std::fabs(One.Wide - Is.Wide) < 1.0e-3 * Is.Wide; });
+					bForward = bForward && (Was == Last.end() || Is.Film >= Was->Film);
+					Jump = std::max(Jump, Was == Last.end() ? 0.0 : std::fabs(Is.Alpha - Was->Alpha));
+				}
+				for (const Seen& Was : Last)
+				{
+					const bool bGone = std::none_of(Here.begin(), Here.end(), [&](const Seen& One) { return std::fabs(One.Wide - Was.Wide) < 1.0e-3 * Was.Wide; });
+					Jump = std::max(Jump, bGone ? Was.Alpha : 0.0);
+				}
+				if (Frame == 60)
+				{
+					Bursts = std::min(Bursts, static_cast<int>(Here.size()));
+				}
+				MostBursts = std::max(MostBursts, static_cast<int>(Here.size()));
+				bOnce = bOnce && (Frame < 1049 || Here.empty());
+				Last = Here;
+			}
+			Widest = std::max(Widest, Wide);
+			Narrowest = std::min(Narrowest, Wide);
+			WasWide = std::max(WasWide, Wide);
+		}
+		const int Two = Of.LeastM >= 28.0 ? 2 : 1;
+		Check(Name + "off, every column is laid as it was", bSame);
+		Check(Name + (Two == 2 ? "two bursts, one before it and one behind" : "one burst before it"), Bursts == Two && MostBursts == Two, std::to_string(Bursts) + " to " + std::to_string(MostBursts));
+		Check(Name + "from the moment it strikes, and gone by the end", Soonest < 0.05 && bOnce, Said("%.3f s%.0s", Soonest, 0.0));
+		Check(Name + "once through its film, never backward, every number in its range", bForward && bRange);
+		Check(Name + "flung wider than it is high", Narrowest > 1.4 * Of.LeastM && Widest < 2.6 * Of.MostM, Said("%.0f to %.0f m", Narrowest, Widest));
+		Check(Name + "never higher than the column's own film", Tallest < 1.35 * Of.MostM, Said("%.0f m%.0s", Tallest, 0.0));
+		Check(Name + "never comes or goes at a stroke", Jump < 0.12, Said("%.3f of it a frame at most%.0s", Jump, 0.0));
+		Check(Name + "one piece more than before at the most", MostOn <= MostOff + 1, std::to_string(MostOn) + ", not " + std::to_string(MostOff));
+	}
+
+	/** Where that water comes down on a ship (Battle/SeaDeluge), and what the kit lays there. */
+	void CheckAboard(const FxLamps::JsonRecipe& Recipe)
+	{
+		SeaDeluge::Ship Her;
+		Her.X = 5000.0;
+		Her.Y = 7000.0;
+		Her.Heading = 0.7;
+		Her.Speed = 14.0;
+		Her.Long = 180.0;
+		Her.Beam = 18.0;
+		const double High = SeaDeluge::HighOf("sea_medium"), Ax = std::sin(Her.Heading), Ay = std::cos(Her.Heading);
+		int Near = 0, Far = 0, Shots = 0, Most = 0;
+		bool bOn = true, bTold = true, bSide = true, bGoes = true;
+		double Soonest = 1e9, Latest = 0.0, Up = 0.0;
+		for (int Shot = 0; Shot < 400; ++Shot)
+		{
+			const double Along = -60.0 + 120.0 * (Shot % 20) / 19.0, Side = Shot % 2 == 0 ? 1.0 : -1.0;
+			auto At = [&](double Off) { return Vec(Her.X + Along * Ax + Side * (9.0 + Off) * Ay, Her.Y + Along * Ay - Side * (9.0 + Off) * Ax, 0.0); };
+			const Vec Close = At(4.0), Off = At(22.0), Past = At(SeaDeluge::ReachOf(High) + 0.5);
+			const std::vector<SeaDeluge::Fall> Falls = SeaDeluge::Over(Close.X, Close.Y, High, Her, static_cast<uint64_t>(Shot)), Again = SeaDeluge::Over(Close.X, Close.Y, High, Her, static_cast<uint64_t>(Shot));
+			++Shots;
+			Near += static_cast<int>(Falls.size());
+			Far += static_cast<int>(SeaDeluge::Over(Off.X, Off.Y, High, Her, static_cast<uint64_t>(Shot)).size());
+			Most = std::max(Most, static_cast<int>(Falls.size()));
+			bTold = bTold && Falls.size() == Again.size() && SeaDeluge::Over(Past.X, Past.Y, High, Her, 1).empty();
+			double Last = 9.0;
+			for (size_t I = 0; I < Falls.size(); ++I)
+			{
+				const SeaDeluge::Fall& F = Falls[I];
+				const double Fore = (F.X - Her.X) * Ax + (F.Y - Her.Y) * Ay, Beam = (F.X - Her.X) * Ay - (F.Y - Her.Y) * Ax;
+				bOn = bOn && std::fabs(Fore) <= 90.0 && std::fabs(Beam) <= 9.0;
+				bSide = bSide && Beam * Side < Last;
+				Last = Beam * Side;
+				// (by the time it falls that place on her is where the column flung it: within its reach of the shell)
+				bGoes = bGoes && std::hypot(F.X + Her.Speed * F.After * Ax - Close.X, F.Y + Her.Speed * F.After * Ay - Close.Y) < 1.2 * SeaDeluge::ReachOf(High);
+				bTold = bTold && F.X == Again[I].X && F.Y == Again[I].Y && F.After == Again[I].After;
+				Soonest = std::min(Soonest, F.After);
+				Latest = std::max(Latest, F.After);
+				Up = std::max(Up, F.High);
+			}
+		}
+		Check("water aboard: a shell close beside her drenches her, one farther off less, one out of reach not", Near > 2 * Shots && Far > 0 && Far < Near && Most <= 6 && bTold, Said("%.1f falls, not %.1f", 1.0 * Near / Shots, 1.0 * Far / Shots));
+		Check("water aboard: on her, her near side first, where the column flung it", bOn && bSide && bGoes);
+		Check("water aboard: down again when water thrown so high is", Soonest > 1.0 && Latest < 5.0 && Up < 7.0, Said("%.1f to %.1f s", Soonest, Latest));
+		Check("water aboard: none from a boat's gun or a row that has no column", SeaDeluge::HighOf("sea_small") <= 0.0 && SeaDeluge::HighOf("how105") <= 0.0 && SeaDeluge::HighOf("sea_heavy") > SeaDeluge::HighOf("sea_light"));
+
+		Battle Off, On;
+		Begin(Off, Recipe, true);
+		Begin(On, Recipe, true);
+		On.SetFilmFling(true);
+		On.SetSeaUp([](double, double) { return 4.0; }); // (a sea that has risen under her: her deck has not)
+		const Vec Deck(0.0, 0.0, 7.0), Goes(14.0, 0.0, 0.0);
+		const bool bOff = Off.WaterAboard(0.0, Deck, Goes, 2.0, 5.0), bLaid = On.WaterAboard(0.0, Deck, Goes, 2.0, 5.0);
+		const Battle::View Eye = Looking(Vec(30.0, -150.0, 12.0), Vec(30.0, 0.0, 8.0));
+		bool bBefore = true, bSits = true, bWith = true;
+		int Frames = 0;
+		for (int Frame = 0; Frame < 600; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye), 9.0f);
+			bBefore = bBefore && (Now >= 2.0 || All.empty());
+			for (const Column& C : All)
+			{
+				++Frames;
+				bSits = bSits && std::fabs(C.Foot().Z - Deck.Z) < 0.6;
+				bWith = bWith && std::fabs(C.Foot().X - 14.0 * Now) < 0.35 * 14.0 * (Now - 2.0) + 0.5;
+			}
+		}
+		Check("water aboard: breaks on her deck when it is down, and goes on with her", !bOff && bLaid && bBefore && bSits && bWith && Frames > 60 && Frames < 360 && On.Draw(12.0, Eye) == 0, std::to_string(Frames) + " frames");
+	}
+
+	/** The sheet off one side of a ship's bow (BowSpray, the row seaspray): when each piece of it is born and how high it gets. */
+	void CheckBow(const FxLamps::JsonRecipe& Recipe)
+	{
+		Battle Off, On;
+		Begin(Off, Recipe, false);
+		Begin(On, Recipe, true);
+		// (off her port bow as she runs along X at 14 metres a second)
+		const Vec Stem(0.0, 2.0, 0.0), Out(0.3, 1.0, 0.0), Goes(14.0, 0.0, 0.0);
+		constexpr double Top = 9.0;
+		const bool bOff = Off.BowSpray(0.0, Stem, Out, Goes, Top), bNone = On.BowSpray(0.0, Stem, Out, Goes, 0.0), bLaid = On.BowSpray(0.0, Stem, Out, Goes, Top);
+		const Battle::View Eye = Looking(Vec(20.0, 140.0, 12.0), Vec(20.0, 0.0, 6.0));
+		int Most = 0, First = -1, Full = -1, Last = 0;
+		double Up = 0.0, Ahead = -1e9, Astern = 0.0, Aside = 1e9;
+		for (int Frame = 0; Frame < 600; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye));
+			const int Here = static_cast<int>(All.size());
+			First = First < 0 && Here > 0 ? Frame : First;
+			Full = Here > Most ? Frame : Full;
+			Most = std::max(Most, Here);
+			Last = Here > 0 ? Frame : Last;
+			for (const Column& C : All)
+			{
+				Up = std::max(Up, C.Head().Z);
+				Ahead = std::max(Ahead, C.Foot().X - (Stem.X + Goes.X * Now));
+				Astern = std::max(Astern, Stem.X + Goes.X * Now - C.Foot().X);
+				Aside = std::min(Aside, C.Foot().Y - Stem.Y);
+			}
+		}
+		Check("bow spray: nothing without the film, nor a sheet of no height", !bOff && !bNone && bLaid && Off.Draw(1.0, Eye) == 0);
+		Check("bow spray: seven pieces at the most, one after another, down again within six seconds", Most >= 5 && Most <= 7 && First >= 0 && Full * Step > 0.5 && Last * Step < 6.0,
+			std::to_string(Most) + " together, " + Said("from %.2f s, all of them at %.2f s", First * Step, Full * Step) + Said(", gone at %.1f s, highest picture %.1f m", Last * Step, Up));
+		Check("bow spray: goes on with her and falls back along her side, never across her bow", Ahead < 3.0 && Astern > 4.0 && Aside > -1.0,
+			Said("%.1f m before her stem, %.1f m behind it", Ahead, Astern));
+		// (an eye before her bow looks along her side: there each piece moves out as it comes clear of her, so that her plates do
+		// not cut it at a ruled line)
+		Battle Kit;
+		Begin(Kit, Recipe, true);
+		Kit.BowSpray(0.0, Stem, Out, Goes, Top);
+		auto MeanOut = [&Kit](double Now, const Vec& From)
+		{
+			const std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(From, Vec(14.0 * Now, 0.0, 6.0))));
+			double Sum = 0.0;
+			for (const Column& C : All)
+			{
+				Sum += C.Foot().Y;
+			}
+			return Sum / std::max<double>(1.0, static_cast<double>(All.size()));
+		};
+		const double Early = MeanOut(0.3, Vec(180.0, 20.0, 8.0)) - MeanOut(0.3, Vec(4.2, 160.0, 8.0));
+		const double Late = MeanOut(2.0, Vec(180.0, 20.0, 8.0)) - MeanOut(2.0, Vec(28.0, 160.0, 8.0));
+		Check("bow spray: clear of her plates to an eye that looks along her", std::fabs(Early) < 0.5 && Late > 0.8, Said("%.2f m further out at first, %.2f m at two seconds", Early, Late));
+	}
+
+	/** The smaller sheet where a wave strikes a ship's side (SideSpray, the rows seaspray and hullsea together). */
+	void CheckSide(const FxLamps::JsonRecipe& Recipe)
+	{
+		Battle Off, On;
+		Begin(Off, Recipe, false);
+		Begin(On, Recipe, true);
+		// (off her port side as she runs along X at 14 metres a second)
+		const Vec Side(0.0, 6.0, 0.0), Out(0.0, 1.0, 0.0), Goes(14.0, 0.0, 0.0);
+		constexpr double Top = 4.0;
+		const bool bOff = Off.SideSpray(0.0, Side, Out, Goes, Top), bNone = On.SideSpray(0.0, Side, Out, Goes, 0.0), bLaid = On.SideSpray(0.0, Side, Out, Goes, Top);
+		const Battle::View Eye = Looking(Vec(0.0, 120.0, 10.0), Vec(0.0, 0.0, 4.0));
+		int Most = 0, Last = 0;
+		double Up = 0.0, With = 0.0, Inboard = 1e9, Outboard = -1e9;
+		for (int Frame = 0; Frame < 360; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye));
+			Most = std::max(Most, static_cast<int>(All.size()));
+			Last = All.empty() ? Last : Frame;
+			for (const Column& C : All)
+			{
+				Up = std::max(Up, C.Head().Z);
+				Inboard = std::min(Inboard, C.Foot().Y - Side.Y);
+				Outboard = std::max(Outboard, C.Foot().Y - Side.Y);
+				With = std::max(With, C.Foot().X);
+			}
+		}
+		const double Gone = Last * Step;
+		Check("side spray: nothing without the film, nor a sheet of no height", !bOff && !bNone && bLaid && Off.Draw(1.0, Eye) == 0);
+		Check("side spray: five pieces, over within four seconds", Most == 5 && Gone > 0.8 && Gone < 4.0, std::to_string(Most) + " pieces, " + Said("gone at %.1f s, highest picture %.1f m", Gone, Up));
+		Check("side spray: off her plates and never through them, and left behind as she goes on", Inboard > -0.5 && Outboard > 0.5 && Outboard < Top && With < 0.9 * Goes.X * Gone + 1.2 * Top,
+			Said("%.1f to %.1f m out from her side, ", Inboard, Outboard) + Said("%.0f m along while she goes %.0f", With, Goes.X * Gone));
+	}
+
+	/** The smaller sheet where a wave strikes a ship's side (SideSpray, the rows seaspray and hullsea together). */
+	void CheckSide(const FxLamps::JsonRecipe& Recipe)
+	{
+		Battle Off, On;
+		Begin(Off, Recipe, false);
+		Begin(On, Recipe, true);
+		// (off her port side as she runs along X at 14 metres a second)
+		const Vec Side(0.0, 6.0, 0.0), Out(0.0, 1.0, 0.0), Goes(14.0, 0.0, 0.0);
+		constexpr double Top = 4.0;
+		const bool bOff = Off.SideSpray(0.0, Side, Out, Goes, Top), bNone = On.SideSpray(0.0, Side, Out, Goes, 0.0), bLaid = On.SideSpray(0.0, Side, Out, Goes, Top);
+		const Battle::View Eye = Looking(Vec(0.0, 120.0, 10.0), Vec(0.0, 0.0, 4.0));
+		int Most = 0, Last = 0;
+		double Up = 0.0, With = 0.0, Inboard = 1e9, Outboard = -1e9;
+		for (int Frame = 0; Frame < 360; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye));
+			Most = std::max(Most, static_cast<int>(All.size()));
+			Last = All.empty() ? Last : Frame;
+			for (const Column& C : All)
+			{
+				Up = std::max(Up, C.Head().Z);
+				Inboard = std::min(Inboard, C.Foot().Y - Side.Y);
+				Outboard = std::max(Outboard, C.Foot().Y - Side.Y);
+				With = std::max(With, C.Foot().X);
+			}
+		}
+		const double Gone = Last * Step;
+		Check("side spray: nothing without the film, nor a sheet of no height", !bOff && !bNone && bLaid && Off.Draw(1.0, Eye) == 0);
+		Check("side spray: five pieces, over within four seconds", Most == 5 && Gone > 0.8 && Gone < 4.0, std::to_string(Most) + " pieces, " + Said("gone at %.1f s, highest picture %.1f m", Gone, Up));
+		Check("side spray: off her plates and never through them, and left behind as she goes on", Inboard > -0.5 && Outboard > 0.5 && Outboard < Top && With < 0.9 * Goes.X * Gone + 1.2 * Top,
+			Said("%.1f to %.1f m out from her side, ", Inboard, Outboard) + Said("%.0f m along while she goes %.0f", With, Goes.X * Gone));
+	}
+
 	void CheckLens(const FxLamps::JsonRecipe& Recipe)
 	{
 		double Closest = 0.0;
@@ -279,7 +581,9 @@ namespace
 		{
 			// (the lens flies straight through it)
 			const double Now = 1.0 + Frame * Step, Y = -60.0 + Frame;
-			const std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(Vec(0.0, Y, 14.0), Vec(0.0, Y + 100.0, 14.0))));
+			std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(Vec(0.0, Y, 14.0), Vec(0.0, Y + 100.0, 14.0))));
+			// (without the low splashes round its foot, metres to the side of this lens)
+			All.erase(std::remove_if(All.begin(), All.end(), [](const Column& C) { return C.Head().Z - C.Foot().Z < 40.0; }), All.end());
 			const double Alpha = All.empty() ? 0.0 : All[0].Alpha();
 			Closest = std::fabs(Y) < 4.0 ? std::max(Closest, Alpha) : Closest;
 			Jump = Was >= 0.0 && Y <= 0.0 ? std::max(Jump, std::fabs(Alpha - Was)) : Jump;
@@ -333,15 +637,19 @@ namespace
 		Show.SetMine(SeaFeed::SideOf(Rec.Views.front().Head.Me));
 		const double Mid = Rec.Board.Size * 0.5;
 		Show.Eye = SeaShow::Vec(Mid, Mid - 3000.0, 900.0);
+		Show.Columns.Filmed(); // (as ASeaBattle does with the fling's film there)
 		size_t Given = 0;
 		auto TakeNext = [&]() { const SeaFeed::Frame& F = Rec.Views[Given++]; Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact); };
 		TakeNext();
-		Battle Kits[2];
+		// (the strips; the filmed columns; and those with what they fling out)
+		Battle Kits[3];
 		Begin(Kits[0], Recipe, false);
 		Begin(Kits[1], Recipe, true);
-		double Took[2] = { 0.0, 0.0 };
-		long Laid[2] = { 0, 0 };
-		int Most[2] = { 0, 0 }, Fell = 0, Shown = 0;
+		Begin(Kits[2], Recipe, true);
+		Kits[2].SetFilmFling(true);
+		double Took[3] = { 0.0, 0.0, 0.0 };
+		long Laid[3] = { 0, 0, 0 };
+		int Most[3] = { 0, 0, 0 }, Fell = 0, Shown = 0;
 		bool bRange = true;
 		Vec Watched(Mid, Mid, 0.0);
 		const double Ends = Rec.Views.back().Head.T;
@@ -362,12 +670,13 @@ namespace
 				const Vec At(E.At.X, E.At.Y, 0.0);
 				Kits[0].Shell(T, At, Row, "water");
 				Kits[1].Shell(T, At, Row, "water");
+				Kits[2].Shell(T, At, Row, "water");
 				Fell += std::string(Row).rfind("sea_", 0) == 0 ? 1 : 0;
 				Watched = At;
 			}
 			Show.Effects.clear();
 			const Battle::View Eye = Looking(Watched + Vec(500.0, -700.0, 60.0), Watched);
-			for (int K = 0; K < 2; ++K)
+			for (int K = 0; K < 3; ++K)
 			{
 				const auto From = std::chrono::steady_clock::now();
 				const int Puffs = Kits[K].Draw(T, Eye);
@@ -376,8 +685,8 @@ namespace
 				Most[K] = std::max(Most[K], Puffs);
 				for (const Column& C : Columns(Kits[K], Puffs))
 				{
-					Shown += K;
-					bRange = bRange && K == 1 && C.Film[1] >= 0.0f && C.Film[1] < 2.0f * Battle::WaterFrames && std::fabs(C.Film[2]) + C.Film[3] <= 1.0f && std::isfinite(C.Foot().Length()) && std::isfinite(C.Head().Length());
+					Shown += K == 1 ? 1 : 0;
+					bRange = bRange && K >= 1 && C.Film[1] >= 0.0f && C.Film[1] < 2.0f * Battle::WaterFrames && std::fabs(C.Film[2]) + C.Film[3] <= 1.0f && std::isfinite(C.Foot().Length()) && std::isfinite(C.Head().Length());
 				}
 			}
 		}
@@ -389,6 +698,11 @@ namespace
 		char Say[200];
 		std::snprintf(Say, sizeof(Say), "%d columns, %ld pieces, not %ld; at most %d a frame, not %d; %.0f ms in all, not %.0f", Fell, Laid[1], Laid[0], Most[1], Most[0], Took[1], Took[0]);
 		Check(Name, Shown > 0 && bRange && Laid[1] <= Laid[0] && Most[1] <= Most[0] && Took[1] < 1.1 * Took[0] + 5.0, Say);
+		std::snprintf(Say, sizeof(Say), "%ld pieces; at most %d a frame; %.0f ms in all", Laid[2], Most[2], Took[2]);
+		Check(Name + ", with the water flung out: no dearer than the strips were", Laid[2] <= Laid[0] && Most[2] <= Most[0] && Took[2] < 1.2 * Took[0] + 10.0, Say);
+		std::snprintf(Say, sizeof(Say), "%d at most of the kit's 3,000 pieces, %d columns at once, %d of %d shells found no room", Most[2], Show.Columns.Peak, Show.Columns.Refused, Show.Columns.Refused + Show.Columns.Given);
+		Check(Name + ", in the filmed columns' room: under a third of the kit's, and most shells throw up their water, which two in three did not in the room as made",
+			Most[2] <= 1000 && Show.Columns.Peak <= Show.Columns.Most && Show.Columns.Refused * 3 <= Show.Columns.Refused + Show.Columns.Given, Say);
 	}
 }
 
@@ -406,8 +720,15 @@ int main(int Count, char** Words)
 		Row{ "sea_bomb250", 32.0, 46.0, 5.0, 11.0, false }, Row{ "sea_torpedo", 46.0, 60.0, 5.5, 13.0, true } })
 	{
 		CheckRow(Recipe, Of);
+		if (!Of.bTorpedo && Of.LeastM >= 14.0)
+		{
+			CheckFling(Recipe, Of);
+		}
 	}
 	CheckSalvo(Recipe);
+	CheckAboard(Recipe);
+	CheckSide(Recipe);
+	CheckBow(Recipe);
 	CheckLens(Recipe);
 	CheckOthers(Recipe);
 	for (int I = 4; I < Count; ++I)

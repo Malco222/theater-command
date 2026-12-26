@@ -47,10 +47,11 @@ namespace
 		}
 		StaffWhisper::Facts F;
 		F.bGeneral = G.bOn && !G.bFilm;
-		F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight;
+		F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight || S.Pass.IsOn();
 		F.bNoteUp = S.FieldDesk.Showing() && S.FieldDesk.Now().bShown;
 		F.bDeploying = G.Clipboard.Deploying();
 		F.Real = S.Real;
+		F.bBusy = F.bBusy || S.bOpening; // (tc.Speed.BattleCard: nobody reads behind the title card)
 		const std::vector<int> Hand = G.Clipboard.Chosen();
 		if (!Hand.empty())
 		{
@@ -122,10 +123,13 @@ void ALandBattle::TickFieldNotes()
 	}
 	FieldNotes::Facts F;
 	F.bGeneral = G.bOn && !G.bFilm;
-	F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight;
+	// (nor under the map that a quiet stretch is passed over on: a note is stamped once he is back to see it)
+	F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight || S.Pass.IsOn();
 	F.bDeploying = G.Clipboard.Deploying();
 	F.Placed = S.FieldPlaced;
 	F.Orders = S.FieldOrders;
+	F.bQuiet = S.QuietFor > FLandBattleState::QuietSaid;
+	F.Moments = S.FieldMoments;
 	if (S.bGeneralEye)
 	{
 		const auto Look = S.GeneralEye.LookAt();
@@ -142,6 +146,7 @@ void ALandBattle::TickFieldNotes()
 	F.bOwnSpeed = S.bOwnSpeed;
 	F.Battle = S.Battle;
 	F.Real = S.Real;
+	F.bBusy = F.bBusy || S.bOpening; // (as above)
 	const FieldNotes::Up Before = S.FieldDesk.Now();
 	if (S.FieldDesk.Tick(F))
 	{

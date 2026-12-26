@@ -281,8 +281,8 @@ namespace FleetSwell
 		const double Low = B < 2 ? 0.0 : 2.0 * Pi / To[B], High = 2.0 * Pi / From[B];
 		const double LieCos = std::cos(Lies(B)), LieSin = std::sin(Lies(B));
 		// (a swell from a storm elsewhere: long, low, a third of a quarter off the wind's own waves) [EST]
-		const double SwellK = Kp / 2.3, SwellWide = SwellK * 0.22, SwellAway = 0.62;
-		const double SwellHeight = 0.10 * std::sqrt(0.5 * 0.0105 / (2.5 * Kp * Kp)) * 4.0 + 0.14;
+		const double SwellK = Sky.SwellLong > 0.0 ? std::min(Kp / 2.3, 2.0 * Pi / Sky.SwellLong) : Kp / 2.3, SwellWide = SwellK * 0.22, SwellAway = 0.62;
+		const double SwellHeight = std::max(0.10 * std::sqrt(0.5 * 0.0105 / (2.5 * Kp * Kp)) * 4.0 + 0.14, Sky.Swell);
 		for (int Row = 0; Row < N; ++Row)
 		{
 			for (int Col = 0; Col < N; ++Col)
@@ -470,11 +470,24 @@ namespace FleetSwell
 		Out.bMade = true;
 	}
 
-	double Field::HeightAt(const Sheet* const* Frames, double X, double Y, double Least) const
+	double Field::HeightAt(const Sheet* const* Frames, double X, double Y, double Least, int Tries) const
 	{
+		struct Ways
+		{
+			double Cos[Bands], Sin[Bands];
+			Ways()
+			{
+				for (int B = 0; B < Bands; ++B)
+				{
+					Cos[B] = std::cos(Lies(B));
+					Sin[B] = std::sin(Lies(B));
+				}
+			}
+		};
+		static const Ways Way;
 		double PushX = 0.0, PushY = 0.0, Up = 0.0;
-		// (the water that now stands at X, Y started a little way off: looked for in four steps)
-		for (int Try = 0; Try < 4; ++Try)
+		// (the water that now stands at X, Y started a little way off: looked for in a few steps)
+		for (int Try = 0; Try < Tries; ++Try)
 		{
 			double Ex = 0.0, Ny = 0.0, H = 0.0;
 			for (int B = 0; B < Bands; ++B)
@@ -484,7 +497,7 @@ namespace FleetSwell
 				{
 					continue;
 				}
-				const double LieCos = std::cos(Lies(B)), LieSin = std::sin(Lies(B)), Dx = X - PushX, Dy = Y - PushY;
+				const double LieCos = Way.Cos[B], LieSin = Way.Sin[B], Dx = X - PushX, Dy = Y - PushY;
 				double U = (Dx * LieCos + Dy * LieSin) / Long[B] * N, V = (Dy * LieCos - Dx * LieSin) / Long[B] * N;
 				U -= std::floor(U / N) * N;
 				V -= std::floor(V / N) * N;
@@ -559,6 +572,12 @@ namespace FleetSwell
 		Gate(Old, Lies, Lies / 15.0, KeptStart, KeptFull, KeptMid);
 	}
 
+	namespace
+	{
+		/** How far to the side the fan's edges stand clear, times the tallest waves (measured: Tools/fleet_sea/wake_test.cpp). */
+		constexpr double BackShare = 0.75;
+	}
+
 	Fan FanFor(double Height, double Facing, double Pitch, double HalfWide, double HalfHigh, double Tallest)
 	{
 		Fan Out;
@@ -584,19 +603,22 @@ namespace FleetSwell
 		Out.Span = 2.0 * HalfSpan;
 		Out.Left = Facing - HalfSpan;
 		// The nearest water in the picture: where its lower edge meets the tops of the waves (nearer than the still sea's).
-		double Near = 0.0;
+		double Near = 0.0, Begins = 0.0;
 		if (HalfSpan < Pi && -Lowest < Steep)
 		{
 			const double Over = std::max(H - 1.2 * Tallest, 0.25 * H);
 			const double Down = std::max(-Lowest, 0.0);
 			Near = Down > 1e-4 ? Over / std::tan(Down) : 1e9;
-			Near = std::max(0.8 * Near - 1.5 * Tallest, 0.0);
-			Near = std::min(Near, 0.25 * Out.Farthest);
+			Begins = std::min(0.8 * Near - 1.5 * Tallest, 0.25 * Out.Farthest);
+			Near = std::max(Begins, 0.0);
 		}
-		Out.Near = Near;
+		// The waves push the water to and fro by about as much as they are high: the fan's edges stand that much clear of the
+		// picture's at the eye's feet too, where so and so many degrees more are only a hand's breadth.
+		Out.Back = HalfSpan < Pi ? BackShare * std::max(Tallest, 0.0) / std::sin(HalfSpan) : 0.0;
+		Out.Near = HalfSpan < Pi ? std::max(Begins + Out.Back, 0.0) : 0.0;
 		// (from the foot of the eye the rows begin a third of its height apart; from further off, as far apart as they are far)
 		Out.Scale = std::max(Near, 0.35 * H + 2.0);
-		Out.Grow = std::log1p((Out.Farthest - Near) / Out.Scale);
+		Out.Grow = std::log1p((Out.Farthest - Out.Near) / Out.Scale);
 		return Out;
 	}
 
