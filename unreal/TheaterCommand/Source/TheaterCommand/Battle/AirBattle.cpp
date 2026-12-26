@@ -1495,6 +1495,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
+	FightViewRead(); // (the row "flyFightView", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
 	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
@@ -1620,6 +1621,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
+	FightViewRead(); // (the row "flyFightView", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
 	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
@@ -12149,6 +12151,11 @@ void AAirBattle::AimEye(double Real)
 		}
 	}
 	double Away = Distance * TypeAway / 800.0, Down = Pitch, Heading = Yaw;
+	// (release 2, row flyFightView: a fighter held, seen from the side with the most of the battle behind her; off, nothing)
+	if (ShipsLook < 0 && GunsLook < 0 && !bChutesLook)
+	{
+		FightViewLook(Real, Focus, Away, Heading, Down);
+	}
 	StrategyAway = Away;
 	StrategySpan = CrowdSpan;
 	StrategyGroups = static_cast<int32>(Picked.size());
@@ -12680,6 +12687,11 @@ void AAirBattle::Orbit(const FVector2D& DeltaPixels)
 		State->LockTurn += DeltaPixels.X * 0.25;
 		State->LockTilt += DeltaPixels.Y * 0.2;
 		return;
+	}
+	// (the row "flyFightView": what the camera had laid over his own way of looking is his from here; off, nothing)
+	if (State.IsValid())
+	{
+		FightViewTaken();
 	}
 	Yaw += DeltaPixels.X * 0.25;
 	Pitch = FMath::Clamp(Pitch - DeltaPixels.Y * 0.2, -80.0, 10.0);

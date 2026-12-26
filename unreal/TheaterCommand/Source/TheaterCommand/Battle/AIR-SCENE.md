@@ -5239,3 +5239,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: a collision, filmed: begins at air ... s, beside bomber ... as ... comes down at her.", "... they meet at air ... s.", "... over at air ... s".
    Tests: air_crash_film_test, and the scene's side from its source. Look for: her near shape before they meet and her torn one after, the torn part drifting off in the picture. Wrong: the eye swinging fast, the one who falls shown only as he
    hits her, a wing across the lens, the camera staying with an empty sky.
+203. **The camera looks into the fight** (release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "make it more realistic, and dramatic battles"; the row "flyFightView", "The camera looks into the
+   fight", OFF until his card).
+   Picking a fighter squadron holds the camera close behind one of its aircraft, looking wherever she is flying: on the Mac's own pictures of 25 December two fighters and empty cloud, with hundreds of aircraft in the air. With the row on
+   the camera goes round her to the side with the most of the battle behind her (Battle/AirView, AirBattleView.cpp): every aircraft and ship in the picture counts by how large it would be there, the sun in the picture takes a little off, and
+   going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
+   15; sooner where all but nothing is behind her. Which of the squadron it holds (AirHold) counts by the same: the one with the battle behind her.
+   His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails; so are the films' own shots, the ships', the guns' and the parachutes'.
+   Off: -TheaterAirNoFightView; for a run: -TheaterAirFightView. With the row off AirHold's sums are the same to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "The camera looks into the fight" (flyFightView) on: ..."; each going round at Verbose.
+   Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
+   of the time with two or fewer from 70 % to 20 % and mostly under 11 %. Strikes on ships as before (the ships fill the picture already). Nought to five times round a battle.
+   Tests: air_view_test. Look for: bombers and other fighters behind her within a second of picking her. Wrong: the camera swinging fast or back and forth, coming round after he has moved it himself, the sun straight in the lens.

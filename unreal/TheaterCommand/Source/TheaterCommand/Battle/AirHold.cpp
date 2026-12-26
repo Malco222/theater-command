@@ -3,6 +3,7 @@
 #include "Battle/AirDesk.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace
@@ -15,6 +16,9 @@ namespace
 		const Vec Off = B.At - A.At;
 		return Off.Dot(Off);
 	}
+
+	/** How many pixels of 1920 a metre is across a metre off, through the strategy camera's lens of 55 degrees. */
+	constexpr double DeepPixels = 1920.0 / (2.0 * 0.5205670505517459);
 
 	double SpanOf(const AirShow::PlaneOut& P) { return P.Span > 1.0 ? P.Span : 12.0; }
 	double BoxOf(const AirShow::PlaneOut& P) { return std::clamp(AirHold::BoxSpans * SpanOf(P), 0.5 * AirHold::BoxM, AirHold::BoxM); }
@@ -83,11 +87,40 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 		F.At = A->At;
 		F.Reach = KnotM;
 		F.Worth = 1.0 + std::min(Company, 10.0) + (A->Side == Now.MySide ? 0.5 : 0.0) + (A->bFiring ? 1.0 : 0.0);
+		if (const auto Its = Behind.find(A->Key); Its != Behind.end()) F.Worth += Deep * Its->second;
 		// (a duel's worth kept in the order of its company, so that with nothing else up the best of them is still held)
 		if (About < FightLeast && Now.Only < 0) F.Worth = Duel * F.Worth / (F.Worth + 1.0);
 		Offer(F);
 	}
 	return Top;
+}
+
+void AirHold::Look(const std::vector<const AirShow::PlaneOut*>& Up, const Told& Now)
+{
+	DeepIn = Now.bCut ? 0.0 : DeepIn - std::max(Now.Real, 0.0);
+	if (Now.bDeep && Now.Only >= 0 && DeepIn > 0.0) return;
+	Behind.clear();
+	if (!Now.bDeep || Now.Only < 0) return;
+	DeepIn = DeepS;
+	for (const AirShow::PlaneOut* A : Up)
+	{
+		if (A->Group != Now.Only) continue;
+		// (what there is to see from her by the way it lies, in twelfths of the compass, no higher or lower than a picture takes in)
+		std::array<double, 12> Sides{};
+		for (const AirShow::PlaneOut* B : Up)
+		{
+			if (B->Group == A->Group) continue;
+			const Vec Off = B->At - A->At;
+			const double Flat = std::hypot(Off.X, Off.Y), Pixels = SpanOf(*B) * DeepPixels / (std::sqrt(Off.Dot(Off)) + DeepAway);
+			if (Pixels <= DeepLeast || Off.Z > 0.3 * Flat || Off.Z < -0.7 * Flat) continue;
+			const int Side = static_cast<int>(std::floor((std::atan2(Off.X, Off.Y) + Pi) * 6.0 / Pi)) % 12;
+			Sides[static_cast<size_t>(Side)] += std::sqrt(std::min(1.0, (Pixels - DeepLeast) / (DeepFull - DeepLeast)));
+		}
+		// (as much as one picture takes in: two of them side by side)
+		double Most = 0.0;
+		for (size_t I = 0; I < Sides.size(); ++I) Most = std::max(Most, Sides[I] + Sides[(I + 1) % Sides.size()]);
+		Behind[A->Key] = Most;
+	}
 }
 
 double AirHold::Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told& Now) const
@@ -127,6 +160,7 @@ const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, 
 	{
 		if (P.bShown && !P.bFalling && !P.bOnGround) Up.push_back(&P);
 	}
+	Look(Up, Now);
 	Find Here;
 	const Find Top = Best(Up, Groups, Now, Here);
 	const Vec Was = Held.At;

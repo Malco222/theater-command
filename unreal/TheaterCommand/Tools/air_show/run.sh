@@ -1194,6 +1194,29 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Which way the strategy camera looks at a fight between fighters (AIR-SCENE.md item 203, release 2, 26 December 2026; the
+# Mac's own pictures of a fighter squadron followed, two aircraft over a deck of cloud in a battle of hundreds; the row
+# flyFightView; Brian's "more realistic, and dramatic battles"). air_view_test, over every recorded raid, the camera as it was
+# beside the row on: more of the battle in the picture, seldom one or two alone, round her once in three quarters of a minute at
+# the most and never fast or with a jolt; the law on skies made up for it (his hand, a formation, ships, the sun); and the
+# scene's side, read from its source. Four raids at a time, half a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_view_test.cpp" "$SRC/Battle/AirView.cpp" "$SRC/Battle/AirHold.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_view_test" -pthread; then echo "FAIL: air_view_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_view_test*.txt
+  if "$OUT/air_view_test" --source "$SRC" > "$OUT/air_view_test-source.txt" \
+    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+         printf '%s\0%s\0' "$R" "$OUT/air_view_test-$(basename "$R" .json).txt"
+       done | xargs -0 -n 2 -P 4 bash -c '"$0" "$1" > "$2"' "$OUT/air_view_test"; then
+    echo "pass: the camera looks into the fight ($C)"
+  else
+    echo "FAIL: the camera looks into the fight ($C; $OUT/air_view_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_view_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Ships are struck as the bombs land (AIR-SCENE.md item 148, release 2, 24 December 2026; the row flyShipStruck,
 # AirShow::Show::SetShipStruck). air_ship_struck_test, over every recorded battle played as the scene plays it with the row
 # off and on: each hit of a dive strike in the frame its bomb comes down on that ship, the misses in the sea clear of every
