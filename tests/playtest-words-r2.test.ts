@@ -218,7 +218,7 @@ describe('a reserve with the men for one division', () => {
     const inf = p.raise.find((x) => x.kind === 'inf')!;
     // (the arm's own three divisions are beyond the reserve, and its card says so)
     expect(inf.ok).toBe(false);
-    expect(inf.why).toMatch(/^The reserve has not the men: this takes 45,000 /);
+    expect(inf.why).toMatch(/^The reserve is short of men: this takes 45,000 /);
     const size = (d: number): Size => inf.sizes.find((x) => x.divs === d)!;
     expect(size(1).ok, size(1).why).toBe(true);
     expect(size(2).ok).toBe(false);
