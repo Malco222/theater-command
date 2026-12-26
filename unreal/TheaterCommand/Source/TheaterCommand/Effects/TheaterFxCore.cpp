@@ -400,6 +400,7 @@ namespace TheaterFx
 		TracerDayOver = std::max(1.0, Num("tracer.day_over", 1.0));
 		ReadSpark();
 		ReadScreens();
+		ReadDust();
 		ReadScraps();
 		CannonHeartCol = Picture("air_guns.flash_heart", Rgb::FromPicture(240, 220, 150));
 		FlameCol = Picture("fire.flame_colour", Rgb::FromPicture(207, 134, 56));
@@ -7883,6 +7884,16 @@ namespace TheaterFx
 		const Rgb GroundDust = PaintOf(Ground).Dust;
 		R.Low = Picture(P + "low." + Ground, GroundDust);
 		R.High = Picture(P + "high." + Ground, GroundDust * Num(P + "colour_from_ground", 1.25));
+		if (DustFilmed.bOn)
+		{
+			auto Toned = [](const Rgb& C, double Times, double Greyed)
+			{
+				const float G = 0.3f * C.R + 0.59f * C.G + 0.11f * C.B;
+				return C.Mix(Rgb(G, G, G), Greyed) * Times;
+			};
+			R.Folds = Picture(P + "film.dark." + Ground, Toned(R.Low, DustFilmed.Shade, DustFilmed.ShadeGrey));
+			R.Sunny = Picture(P + "film.bright." + Ground, Toned(R.High, DustFilmed.Lit, DustFilmed.LitGrey));
+		}
 		DustRows.push_back(R);
 		return DustRows.back();
 	}
@@ -8035,7 +8046,8 @@ namespace TheaterFx
 			B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			B.Turn = D.U(0.0, 2.0 * Pi);
 			B.Thin = 1;
-			if (D.U() < Row.LowShare)
+			const bool bLowSkirt = D.U() < Row.LowShare;
+			if (bLowSkirt)
 			{
 				// (a low dense skirt along the ground, wider than the billows: the trail's body, thick from the ground to
 				// a vehicle's height, so what drives in it is hidden; the billows above it are the soft tall part)
@@ -8061,6 +8073,10 @@ namespace TheaterFx
 				B.Heart *= 1.0 - 0.25 * Soft;
 				B.Inner *= 1.0 - 0.2 * Soft;
 				B.R1 *= 1.0 + 0.15 * Soft;
+			}
+			if (FilmsDust())
+			{
+				RollDust(B, Row, bLowSkirt, ShareK, Fast);
 			}
 			Bits.push_back(B);
 			++DustSince;
@@ -8646,6 +8662,95 @@ namespace TheaterFx
 		B.LitCol = W.Lit * (W.LitInk * Tone);
 		B.SunSide = W.SunSide;
 		B.FilmPale = 1.0;
+	}
+
+	void Battle::ReadDust()
+	{
+		DustFilmed = DustLook();
+		const std::string P = "dust.vehicles.film.";
+		DustLook& W = DustFilmed;
+		W.bOn = Num(P + "on", 0.0) > 0.5;
+		if (!W.bOn)
+		{
+			return;
+		}
+		W.Wide = SafeNum(Num(P + "wide", W.Wide), 0.1, 3.0, W.Wide);
+		W.LowWide = SafeNum(Num(P + "low_wide", W.LowWide), 0.1, 3.0, W.LowWide);
+		W.Flat = SafeNum(Num(P + "flat", W.Flat), 0.1, 2.0, W.Flat);
+		W.LowFlat = SafeNum(Num(P + "low_flat", W.LowFlat), 0.1, 2.0, W.LowFlat);
+		W.Shade = SafeNum(Num(P + "shade", W.Shade), 0.05, 2.0, W.Shade);
+		W.ShadeGrey = SafeNum(Num(P + "shade_grey", W.ShadeGrey), 0.0, 1.0, W.ShadeGrey);
+		W.Lit = SafeNum(Num(P + "lit", W.Lit), 0.1, 3.0, W.Lit);
+		W.LitGrey = SafeNum(Num(P + "lit_grey", W.LitGrey), 0.0, 1.0, W.LitGrey);
+		W.Ink = SafeNum(Num(P + "ink", W.Ink), 0.1, 3.0, W.Ink);
+		W.LitInk = SafeNum(Num(P + "lit_ink", W.LitInk), 0.1, 3.0, W.LitInk);
+		W.SunSide = SafeNum(Num(P + "sun_side", W.SunSide), 0.01, 3.0, W.SunSide);
+		W.Turn = SafeNum(Num(P + "turn", W.Turn), 0.0, 3.2, W.Turn);
+		W.FadeIn = SafeNum(Num(P + "fade_in_s", W.FadeIn), 0.02, 3.0, W.FadeIn);
+		W.FadeInSlow = SafeNum(Num(P + "fade_in_slow_s", W.FadeInSlow), 0.02, 3.0, W.FadeInSlow);
+		W.RollS = SafeNum(Num(P + "roll_s", W.RollS), 0.1, 60.0, W.RollS);
+		W.Haze = SafeNum(Num(P + "haze", W.Haze), 0.0, 1.0, W.Haze);
+		W.HazeThick = SafeNum(Num(P + "haze_thick", W.HazeThick), 0.0, 1.0, W.HazeThick);
+		W.Lean = SafeNum(Num(P + "lean", W.Lean), 0.0, 1.0, W.Lean);
+		W.MostThin = SafeNum(Num(P + "most_thin", W.MostThin), 1.0, 32.0, W.MostThin);
+		W.Drawn = Range(P + "drawn", W.Drawn.A, W.Drawn.B);
+		W.From = Range(P + "from", W.From.A, W.From.B);
+		W.Alpha = Range(P + "alpha", W.Alpha.A, W.Alpha.B);
+		W.Sheer = Range(P + "sheer", W.Sheer.A, W.Sheer.B);
+	}
+
+	void Battle::RollDust(Bit& B, const DustRow& Row, bool bLow, double Thinned, double Fast) const
+	{
+		// The dust behind a tank (the row filmdust; the owner, 24 December 2026: "The smoke needs to be more realistic though").
+		// Its puffs were soft blots of one tone, so a trail stood as a smooth glowing ball; and bright sand is of fire's own
+		// hue, so the pass that keeps fire orange (M_FireSpread) turned the ball's thick middle yellow and left its thin rim
+		// pink. Real dust boils up in billows, bright where the sun strikes them and brown in their folds, with a haze between
+		// them, and is torn to rags as it thins. How each puff goes stays as VehicleDust laid it: only what it is made of
+		// changes. It is laid as a gun's dust is (GunShot, LayBlast), with no fire in it
+		if (Thinned > DustFilmed.MostThin)
+		{
+			return;
+		}
+		const DustLook& W = DustFilmed;
+		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x94D049BB133111EBull ^ 0xD0575ull);
+		const double Tone = S.U(0.94, 1.05);
+		if (S.U() < W.Haze)
+		{
+			B.Col = B.Col2 = Row.Folds.Mix(Row.Sunny, 0.5) * (W.Ink * Tone);
+			B.Alpha *= W.HazeThick;
+			B.HazeAlpha = std::min(B.Alpha, B.HazeAlpha * W.HazeThick);
+			B.Heart = B.Inner = 0.45;
+			return;
+		}
+		B.Film = 2;
+		B.FilmHotS = 0.06; // (LayBlast's way; no FilmHot and no glow: nothing in it burns)
+		B.FilmGlow = 0.0;
+		B.FilmPaint = 1.0;
+		B.FilmRollS = W.RollS;
+		B.FilmFlip = S.U() < 0.5;
+		const double First = W.From.Pick(S); // (past the film's first pictures, which are one smooth ball)
+		B.FilmFrom = std::clamp(First, 0.0, 0.9) * FilmFrames + (S.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+		B.FilmDrawn = std::clamp(W.Drawn.Pick(S), 1.0, 4.0);
+		B.StretchBy = 0.6 * B.Life;
+		B.FilmSeat = B.From;
+		B.FilmFlat = (bLow ? W.LowFlat : W.Flat) * S.U(0.85, 1.15);
+		// (damp ground gives thin dust: less of each piece, and more of what is behind it seen through it)
+		const double Dusty = std::min(1.0, W.Lean + std::max(Row.Share, 0.0));
+		B.FilmSheer = std::clamp(W.Sheer.Pick(S) * Dusty, 0.05, 0.99);
+		B.Turn = S.U(-W.Turn, W.Turn) * (bLow ? 0.4 : 1.0);
+		B.Rough = B.TwinPx = 0.0;
+		B.Lumps = 0;
+		B.ShadowK = 0.0;
+		const double Wide = (bLow ? W.LowWide : W.Wide) * (1.0 + 0.5 * (std::max(Thinned, 1.0) - 1.0));
+		B.R0 *= Wide;
+		B.R1 *= Wide;
+		// (it swells out of the ground: at once behind a fast tank, gently behind a slow one, whose few puffs are each seen come)
+		B.FadeIn = std::max(B.FadeIn, W.FadeIn * Fast + W.FadeInSlow * (1.0 - Fast));
+		B.Alpha = std::clamp(W.Alpha.Pick(S), 0.05, 1.0) * Dusty; // (how whole a piece is, not how thick)
+		B.HazeBy = 0.0;
+		B.Col = B.Col2 = Row.Folds * (W.Ink * Tone);
+		B.LitCol = Row.Sunny * (W.LitInk * Tone);
+		B.SunSide = W.SunSide;
 	}
 
 	void Battle::ReadSpark()
@@ -20023,7 +20128,9 @@ namespace TheaterFx
 			Turn += std::atan2(DownRight < 0.0 ? -DownUp : DownUp, std::fabs(DownRight));
 		}
 		const double HalfUp = Half / std::sqrt(Longer) * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
-		const Vec Mid(At.X, At.Y, std::max(At.Z, B.FilmSeat.Z) + Swell);
+		// (what drifts along the ground, a tank's dust, stands on the ground where it is by now; the rest where it was born)
+		const double Seat = B.bHug ? Height(At.X, At.Y) : B.FilmSeat.Z;
+		const Vec Mid(At.X, At.Y, std::max(At.Z, Seat) + Swell);
 		double Cos = std::cos(Turn), Sin = std::sin(Turn), Drawn = 1.0;
 		const bool bTongue = B.FilmTongue > 0.0 && B.FilmDrawn > 1.0;
 		if (bTongue)
@@ -20046,7 +20153,7 @@ namespace TheaterFx
 		}
 		else
 		{
-			Stands.Z = std::max(Stands.Z, B.FilmSeat.Z + Swell + (B.bAfloat ? 0.62 : 0.72) * HalfUp);
+			Stands.Z = std::max(Stands.Z, Seat + Swell + (B.bAfloat ? 0.62 : 0.72) * HalfUp);
 		}
 		const double Side = Eye.Sun.Dot(Right), Above = std::max(0.0, B.bFilmLies ? Eye.Sun.Z : Eye.Sun.Dot(Up)), Front = std::max(0.0, -Eye.Sun.Dot(Eye.Forward));
 		const double Sky = 0.35 * std::max(0.0, B.bFilmLies ? 1.0 : Up.Z) + 0.1;

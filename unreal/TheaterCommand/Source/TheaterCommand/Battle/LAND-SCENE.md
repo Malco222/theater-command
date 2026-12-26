@@ -1471,6 +1471,23 @@ for this battle alone; `Battle::HandShot` draws it and says what each number is.
 - All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
   file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
 
+## Dust behind moving vehicles (release 2, the row `filmdust`, ON as a repair)
+
+What a tank stirred up lay as soft round puffs, one over another: a smooth ball rolled behind it, all of one light, and in the
+desert its middle was so bright that the step which keeps flames orange (`M_FireSpread`) took it for fire and turned it yellow.
+Now the puffs are pieces of the filmed smoke in the ground's own color, with a sunny and a shaded side. The recipe is
+`Content/Effects/battle-fx-land-dust.json` (its twin: `tools/battle-fx/fx-land-dust.json`), laid over `battle-fx.json` for this
+battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` reads the numbers.
+
+- **No more pieces, and no wider.** As many as before within 3 in 100, over 0.56 to 0.95 of the area they covered.
+- **It comes up slowly.** A filmed piece shows its edge from its first frame, where a puff was a haze; so it swells over 0.2 s
+  behind a fast tank and over 1 s behind one that crawls (`fade_in_s`, `fade_in_slow_s`), or it pops in behind the slow one.
+- **Dry ground gives it body, wet ground and woods a veil** (`lean`): with the full body everywhere it hung in a wood like smoke.
+- It thins out by being eaten from its edge, as all filmed smoke does, and lies on the ground it was thrown from.
+- In a low sun its sunny side is still over that step's line, as every pale dust is; that is the step's to mend.
+- `Tools/land_dust/run.sh` checks it with both compilers, and that without the recipe every piece is as it was, to the byte. It
+  needs the filmed fires (`landfire`), and no new material.
+
 ## Smoke in the day's own light (release 2, the row `daysmoke`, ON as a repair)
 
 No lamp of the engine lights the effects kit's smoke, dust and flung earth: they were painted for a fair forenoon and stood so in
@@ -3559,6 +3576,10 @@ tank: what they show is what the battle has.
   picture follows another: a film ends on the men still standing. Under a jungle's trees no rise shows them either, and there it
   goes low among them instead, 7.5 m from a man who holds his ground, the lens a little over his head, with whoever stands round
   him in the picture; the last six such places come again only where there is no other (`LowWere`).
+  Between trees `World::Open` is no help: it takes a wood for one block 14 m high, so nobody in a wood was ever in the open, not
+  even ten steps off, and over the Ardennes' spruces eight pictures of one film hung over one empty patch of crowns, 38 s together.
+  Nearer than 16 m (`AmongTrees`) what really stands there decides (`OpenTo`): each trunk, bough and wall on the way, right up to
+  him, for a place chosen past the last bough before him showed boughs only.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
   and size: 96 pieces for a skirmish, about 385 for two corps. A barrage's shells fall on another of six places each turn, strewn
