@@ -206,7 +206,7 @@ namespace
 	}
 
 	/** ALL FALL BACK may stand on his screen: not once it is given, not once a battle is decided (his own army broken goes
-	 * back already, a chase of his own has END THE CHASE), nor once his army is coming apart, when the rules take no such
+	 * back already, and one that chases has won), nor once his army is coming apart, when the rules take no such
 	 * order any more (the land testers, SCREENS7-2). */
 	bool MayAllBack(const FLandBattleState& S)
 	{
@@ -214,8 +214,8 @@ namespace
 	}
 
 	/** The way past that chase, or past that way out, is offered him (SKIP TO THE RESULT, the plainer screen's): Enter
-	 * presses it. (Of a chase of his own too: it takes four to twelve minutes at x1, about as long as the battle, and END
-	 * THE CHASE gives up what it would still catch, 9,000 men on average; the land testers, SCREENS7-1.) */
+	 * presses it. (Of a chase of his own too: it takes four to twelve minutes at x1, about as long as the battle;
+	 * the land testers, SCREENS7-1.) */
 	bool HisLeave(const FLandBattleState* S)
 	{
 		return (HisBroke(S) || HisBack(S) || HisChase(S)) && ClearHud(*S) && S->General.bOn && !S->bCard && !S->Rec.bOver && S->AfterSent == 0;
@@ -293,7 +293,7 @@ namespace
 
 	bool AllBackAnswer(const FString& Action)
 	{
-		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no") || Action == TEXT("general:pursue") || Action == TEXT("general:endbattle");
+		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no") || Action == TEXT("general:pursue") || Action == TEXT("general:endbattle") || Action == TEXT("general:skipchase");
 	}
 
 	/** Whether each name on his screen finds room of its own (release 2, the trial word "tagroom"; LandTags.h).
@@ -740,10 +740,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	// (of the beaten army's own player it takes him off the field, and the chase goes on without him, at once and to the same
 	// end: up to five minutes of it, played at x1, with nothing left to win, and LEAVE THE FIELD told no one that; Enter, as
 	// the result card's CONTINUE, HisLeave)
-	// (his own chase has both: the way to its result beside the button that calls it off, SCREENS7-1)
-	const FString RunSkip = bHisPursuit && bClear ? TEXT("SKIP TO THE RESULT  ENTER") : TEXT("");
-	const FString RunEnd = bHisPursuit ? TEXT("END THE CHASE") : bClear ? TEXT("SKIP TO THE RESULT  ENTER") : TEXT("LEAVE THE FIELD");
-	const double RunEndW = WideOf(RunEnd, Typed(10.0f, true, 30)) + 22.0 + (RunSkip.IsEmpty() ? 0.0 : WideOf(RunSkip, Typed(10.0f, true, 30)) + 22.0 + 6.0);
+	// (his own chase has the same way past it, SCREENS7-1; END THE CHASE, which let the rest get away, is gone, SCREENS8-2)
+	const FString RunEnd = bClear ? TEXT("SKIP TO THE RESULT  ENTER") : bHisPursuit ? TEXT("SKIP TO THE RESULT") : TEXT("LEAVE THE FIELD");
+	const double RunEndW = WideOf(RunEnd, Typed(10.0f, true, 30)) + 22.0;
 	if (bGeneral)
 	{
 		// (the keel: one real piece on his screen's lowest layer, made before anything else of it. The engine begins a
@@ -1271,16 +1270,17 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	// have the option to continue on with the battle or end it"). The player who won is asked in the middle of the screen,
 	// as ALL FALL BACK's question is, once the clock shown has come up to the break, and it stands until he answers. While
 	// a pursuit runs, one line under the title band says so and how long it can last, with the button that ends it: his
-	// own pursuit called off, or the battle ended where it is his army that broke. The words are the UI director's (26
-	// November, 13:32Z and 18:12Z; battle-pursue-UI-MARKS.md); no key ends a battle that can still be won or a chase of his own, since that cannot be taken
-	// back.
+	// own pursuit or the enemy's, fought out at once. The words were the UI director's (26 November, 13:32Z and 18:12Z;
+	// battle-pursue-UI-MARKS.md). Since 26 December END THE BATTLE lets nobody go: his staff leads the chase, fought out at
+	// once and unseen (`skipchase`). Over 60 won battles handed to the campaign, ending without it cost the enemy a tenth
+	// less, never his own side more, and gave him nothing (the land testers, SCREENS8-2); so Enter may answer it.
 	// ----
 	if (AfterAsking(&S))
 	{
 		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
 		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
 		const FString Head = Wide(LandHudWords::BreakHead(S.Rec));
-		const TArray<FString> Lines = Wrap(TEXT("Chase them, or end the battle now. The clock stands until you choose. A chase goes on until the last of them has left the field. It can cost them more men, and you can skip to its result or end it at any time."), LineFace, Inner);
+		const TArray<FString> Lines = Wrap(TEXT("Lead the chase yourself, or end the battle now. If you end it, your staff leads the chase and you see the result at once. The clock stands until you choose."), LineFace, Inner);
 		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
 		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
 		Fill(QX - 1.0, QY - 1.0, QW + 2.0, QH + 2.0, Brass, 14);
@@ -1295,7 +1295,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		QLine += 16.0;
 		const double Next = Button(TEXT("CHASE THEM  P"), TEXT("general:pursue"), QX + 22.0, QLine, true, 16);
-		Button(TEXT("END THE BATTLE"), TEXT("general:endbattle"), Next, QLine, false, 16);
+		Button(TEXT("END THE BATTLE  ENTER"), TEXT("general:skipchase"), Next, QLine, false, 16);
 	}
 	else if (bRunning)
 	{
@@ -1309,12 +1309,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		if (S.AfterSent == 0)
 		{
-			double RunX = (Size.X - RunEndW) * 0.5;
-			if (!RunSkip.IsEmpty())
-			{
-				RunX = Button(RunSkip, TEXT("general:skipchase"), RunX, RunY + 6.0, false, 8);
-			}
-			Button(RunEnd, TEXT("general:endbattle"), RunX, RunY + 6.0, false, 8);
+			Button(RunEnd, bHisPursuit ? TEXT("general:skipchase") : TEXT("general:endbattle"), (Size.X - RunEndW) * 0.5, RunY + 6.0, false, 8);
 		}
 	}
 
@@ -1597,8 +1592,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const FButton* Under = ButtonAt(HoverAt);
 		// (LOCK ON does another thing with no unit in hand where the view can keep up with the fighting, the row `keepup`)
 		const bool bKeeps = Under && Under->Action == TEXT("general:lockon") && Scene->KeepUpOffered();
-		const bool bEnds = Under && Under->Action == TEXT("general:endbattle"), bLeaves = bEnds && HisBroke(&S), bLeft = bEnds && HisBack(&S), bCalls = bEnds && HisChase(&S);
-		const FString Said = Under ? Wide(LandHudWords::HintOf(bKeeps ? std::string("general:lockon:keepup") : bLeaves ? std::string("general:endbattle:lost") : bLeft ? std::string("general:endbattle:back") : bCalls ? std::string("general:endbattle:chase") : std::string(TCHAR_TO_UTF8(*Under->Action)))) : FString();
+		const bool bEnds = Under && Under->Action == TEXT("general:endbattle"), bLeaves = bEnds && HisBroke(&S), bLeft = bEnds && HisBack(&S);
+		const FString Said = Under ? Wide(LandHudWords::HintOf(bKeeps ? std::string("general:lockon:keepup") : bLeaves ? std::string("general:endbattle:lost") : bLeft ? std::string("general:endbattle:back") : std::string(TCHAR_TO_UTF8(*Under->Action)))) : FString();
 		const float Shown = HintShown(Said);
 		if (!Said.IsEmpty() && Shown > 0.0f)
 		{
@@ -5602,6 +5597,15 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		if (!Event.IsRepeat())
 		{
 			Scene->GeneralDo(TEXT("pursue"));
+		}
+		return FReply::Handled();
+	}
+	// (and Enter ends the battle there: his staff leads the chase, unseen)
+	if (Key == EKeys::Enter && AfterAsking(S))
+	{
+		if (!Event.IsRepeat())
+		{
+			Scene->GeneralDo(TEXT("skipchase"));
 		}
 		return FReply::Handled();
 	}

@@ -674,7 +674,6 @@ namespace LandHudWords
 			{ "general:allback", "Break off the whole battle. You are asked once more before it is done." },
 			{ "general:begin", "Start the clock. Your staff fights every unit you give no order." },
 			{ "general:endbattle", "End the battle now. What is left of the beaten army gets away." },
-			{ "general:endbattle:chase", "Call your men back. What is left of the beaten army gets away." },
 			// (his own army beaten: the enemy's chase is fought out all the same, 28,471 men lost either way over Maine)
 			{ "general:endbattle:lost", "Skip to the result. The chase is fought out without you, and costs you no more than staying." },
 			{ "general:skipchase", "Skip to the result. The chase is fought out at once, and ends as it would if you watched it." },

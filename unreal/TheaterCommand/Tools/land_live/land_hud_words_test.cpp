@@ -618,7 +618,7 @@ int main(int Count, char** Words)
 			const LandHudWords::Chances A = LandHudWords::BackChances(Own, 0.5, true), B = LandHudWords::BackChances(Own + 0.1, 0.5, true), C = LandHudWords::BackChances(Own, 0.6, true), D = LandHudWords::BackChances(Own, 0.5, false);
 			Check(B.Away < A.Away && B.Win < A.Win && C.Away > A.Away && C.Win > A.Win && D.Away < A.Away, "each bar the right way");
 		}
-		Check(!LandHudWords::HintOf("general:endbattle:chase").empty() && LandHudWords::HintOf("general:endbattle:chase") != LandHudWords::HintOf("general:endbattle"), "his own chase called off is no battle ended");
+		Check(!LandHudWords::HintOf("general:skipchase").empty() && LandHudWords::HintOf("general:skipchase") != LandHudWords::HintOf("general:endbattle:lost"), "the way past a chase of his own costs him nothing to say");
 		Check(!LandHudWords::HintOf("general:endbattle:lost").empty() && LandHudWords::HintOf("general:endbattle:lost") != LandHudWords::HintOf("general:endbattle"), "the beaten player's own sentence");
 	}
 
