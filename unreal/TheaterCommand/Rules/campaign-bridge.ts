@@ -266,7 +266,7 @@ import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
-import { airWords, gunsOfThem, raidKindRows, shipsLose, type RaidKind, type RaidPlan, type RaidWay } from '../../../src/campaign/airwar';
+import { airWords, chanceRange, gunsOfThem, raidKindRows, shipsLose, type RaidKind, type RaidPlan, type RaidWay } from '../../../src/campaign/airwar';
 import { fieldRepairView } from '../../../src/campaign/fieldstate';
 import { orderScout as sendScout, previewRaid as weighRaid, previewDayNight as weighDayNight, joinOffers, orderJoinAll, orderSendBack, orderEvacuate, evePlan, orderEvePlan, orderCash, orderSeen, orderDrafts, orderSchool } from '../../../src/campaign/turn';
 import { FIGHTERS } from '../../../src/campaign/fighters';
@@ -13267,7 +13267,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
           // (the guns' part: the line under the bombers lost, and the note on the WHAT A HIT DOES line; the 3D card's
           // column is narrower than the browser's, so the note stops at the figure)
           toGuns: w.toGuns, gunsWords: w.gunsWords, stopNote: w.stopNote.replace(/ of the bombing$/, ''),
-          foot: w.foot, ...(w.band ? { band: w.band } : {}),
+          foot: w.foot, ...(w.band ? { band: w.band } : {}), ...(w.chance ? { chance: w.chance } : {}),
           act: w.kind === kind ? '' : `open:plan:${w.kind}:${target}:${carry.join('.')}`,
           tip: w.kind === kind ? `The raid is planned ${w.kind === 'night' ? 'by night' : 'by day'}.` : `Plan it ${w.kind === 'night' ? 'by night' : 'by day'} instead. Nobody you picked is dropped.`,
         });
@@ -13302,6 +13302,8 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
           ...(dn.fog ? { fog: { live: dn.fog.live, fighters: dn.fog.fighters, guns: dn.fog.guns, damage: dn.fog.damage, band: dn.fog.band } } : {}),
         };
       })() : null,
+      // (Fog on raids: the chance low to high where nobody has seen what stands there; the 3D card prints it in place of the figure.)
+      ...((chance) => (chance ? { chance } : {}))(chanceRange(p)),
       success: p.success, verdict: p.verdict, bombers: Math.round(p.bombers), bomberLoss: Math.round(p.bomberLossN), bomberShare: p.bomberLoss,
       fighters: Math.round(p.fighters), fighterLoss: Math.round(p.fighterLossN), foeLoss: Math.round(p.foeLossN),
       meets: p.meets.map((m) => ({ nat: m.nat, name: m.name, base: m.baseName, ftr: Math.round(m.ftr), able: Math.round(m.able) })),

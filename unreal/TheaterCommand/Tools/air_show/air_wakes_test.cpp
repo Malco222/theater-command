@@ -306,8 +306,8 @@ namespace
 		Check(!Has(Sea, "SetWakes("), "the sea battles, whose ships steam, do not", "");
 		const size_t Ticks = Stage.find("void AAirStage::Advance("), Lays = Stage.find("LayWakes(Now);", Ticks), Asks = Stage.rfind("if (Wakes.IsValid())", Lays);
 		Check(Ticks != std::string::npos && Lays != std::string::npos && Asks > Ticks && Lays - Asks < 60, "nothing is laid where nobody asked", "");
-		const size_t Hits = Stage.find("void AAirStage::Hit("), Struck = Stage.find("Wakes->Fleet.Struck(Id", Hits), Sinks = Stage.find("void AAirStage::Sink("), Lost = Stage.find("Wakes->Fleet.Lost(Id", Sinks);
-		Check(Struck != std::string::npos && Struck < Sinks && Lost != std::string::npos && Lost - Sinks < 1200, "a hit slows her, her end stops her", "");
+		const size_t Hits = Stage.find("void AAirStage::Hit("), Struck = Stage.find("WakeStruck(Id, Strike);", Hits), Tells = Stage.find("void AAirStage::WakeStruck("), Sinks = Stage.find("void AAirStage::Sink("), Lost = Stage.find("Wakes->Fleet.Lost(Id", Sinks);
+		Check(Struck != std::string::npos && Struck < Sinks && Tells != std::string::npos && Stage.find("Wakes->Fleet.Struck(Id", Tells) - Tells < 300 && Lost != std::string::npos && Lost - Sinks < 1200, "a hit slows her, her end stops her", "");
 		const size_t Lay = Stage.find("void AAirStage::LayWakes(");
 		Check(Lay != std::string::npos && Stage.find("if (Ship.bHarbour || Ship.bDocked || Ship.bUnderWay)", Lay) - Lay < 1800, "none in a harbour or a dock", "");
 		Check(Has(Stage, "M_SeaFoam.M_SeaFoam") && Has(Stage, "the ships make no wakes"), "and none, told once, where the foam's material has not been built", "");

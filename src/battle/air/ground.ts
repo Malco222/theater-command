@@ -5,9 +5,9 @@
 // from the same lines.
 
 import mapData from '../../generated/campaign-map.json';
-import worldMap from '../../generated/world-map.json';
 import { riversOf } from '../../campaign/rivers';
 import type { Game } from '../../campaign/types';
+import { WORLD_MAP } from '../../campaign/world';
 import { SKY } from './book';
 
 type Pt = [number, number];
@@ -41,15 +41,17 @@ interface MapLike { land: Pt[][][] | Pt[][]; regions: { id: number; terrain: str
 
 /**
  * The ground round a target. 'at' turns a map point into board metres (the ticket's own turn of the board), and
- * 'centre' is the target province's map position.
+ * 'centre' is the target province's map position. 'whole': how far round the target every point of a line is kept (a harbour's coast).
  */
-export function groundOf(g: Game, target: number, at: (x: number, y: number) => Pt): AirGround {
-  const maps: MapLike[] = [mapData as unknown as MapLike, ...(g.flags.world === 1 ? [worldMap as unknown as MapLike] : [])];
+export function groundOf(g: Game, target: number, at: (x: number, y: number) => Pt, whole = 0): AirGround {
+  // (The world's chart as the campaign has it: until 26 December 2026 the older chart of the Americas alone was read here,
+  // so every raid in Asia and the Pacific was flown over endless inland country, Tokyo's with no bay and no sea.)
+  const maps: MapLike[] = [mapData as unknown as MapLike, ...(g.flags.world === 1 ? [WORLD_MAP as unknown as MapLike] : [])];
   const lo = -MARGIN, hi = SKY.w + MARGIN, hiY = SKY.h + MARGIN;
   const inBox = ([x, y]: Pt): boolean => x >= lo && x <= hi && y >= lo && y <= hiY;
   const thin = (pts: Pt[]): Pt[] => {
     const out: Pt[] = [];
-    for (const p of pts) { const l = out[out.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) >= FINE) out.push(p); }
+    for (const p of pts) { const l = out[out.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) >= FINE || (whole > 0 && Math.hypot(p[0] - SKY.target.x, p[1] - SKY.target.y) < whole)) out.push(p); }
     return out;
   };
   // A line, cut to the runs that come within the box (one point either side kept, so it runs off the edge).
