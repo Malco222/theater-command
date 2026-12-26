@@ -10549,7 +10549,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		THEATER_SPEED_SCOPE(SeaWrecks);
 		DrawWrecks();
 	}
-	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt, EyeLens); // (step 11: night fighting's beams and star shells)
+	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt, EyeLens, Effects ? Effects->AtRest() : nullptr); // (step 11: night fighting's beams and star shells; the kit's pieces are the last frame's, which it still holds)
 	if (Effects && Eye)
 	{
 		int32 ViewW = 1600, ViewH = 1000;

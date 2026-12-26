@@ -373,6 +373,9 @@ public:
 	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:
 	 * no such fire, or the kit is drawing on its worker (ask again). */
 	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const;
+	/** The kit itself, to look at what it laid last (its points, their colors, how many puffs): null while it isn't ready or
+	 * draws on its worker. Only to be read, and not kept past the call. */
+	const TheaterFx::Battle* AtRest() const { return IsReady() && !bDrawing ? &Core : nullptr; }
 	/** For a sea with waves of its own: the foam that columns of water leave is not laid as flat pieces, but told
 	 * (TheaterFx::Battle::SetSeaTakesFoam). */
 	void SetSeaTakesFoam(bool bOn);
