@@ -150,6 +150,7 @@ import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitbac
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
+import { farQuayHelp, farQuayOn, setFarQuay } from '../../../src/campaign/farquay';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
@@ -178,6 +179,8 @@ import { battleCalls } from './battle-bridge';
 import { aAn } from '../../../src/campaign/articles';
 import { nearMoves, type NearArrow } from './near-moves'; // (release 2, the enemy's month near you)
 import { seaOfferCalls } from './sea-offer'; // (release 2, the month that stops where his fleet meets the enemy)
+import { meetingKey, type SeaPlayed } from '../../../src/battle/sea/handoff';
+import type { SeaFought, SeaMeeting } from '../../../src/campaign/navy';
 import { scrambleCalls } from './scramble-demo'; // (release 2, the scramble offer's stand-in: a demonstration, nothing booked)
 import { formationOffers, whyNotAnswerOffers, type RowOffer } from '../../../src/campaign/turn';
 import { DIV_WORD, askDecline, askForm, asideLines, cardRowOf, headOf, noteOf, offerCalls, offerLines, offersLook, type OffersLook } from './offers-look'; // (release 2, the whole world: formations offered out of the player's own corps, ruling B8)
@@ -223,7 +226,7 @@ import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
-import { ownWaterOn, sailorsOn, seaNightsOn, seaOrdersOn, setOwnWater, setSailors, setSeaNights, setSeaOrders } from '../../../src/battle/sea/ticket';
+import { ownWaterOn, sailorsOn, seaGunsOn, seaNightsOn, seaOrdersOn, setOwnWater, setSailors, setSeaGuns, setSeaNights, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
 import { PLANS, whyNoTechPlans } from '../../../src/campaign/plans';
 import { oddsWord } from '../../../src/campaign/seaplan';
@@ -327,7 +330,7 @@ import { quick, quickTurns } from '../../../src/campaign/quickbuild';
 import { BOARD as RAISE_WORDS, FAR, callPrice, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
 import { WISH_MONTH, addWish, askedNames, dropWish, manyOf, noteLate, saidName, setWish, whyNoWish, wishBought, wishFor, wishMen, wishMoney, wishOfOrder, wishOn, wishStep, wishWork, wishesCame, wishesOf, type Wish, type WishHands } from '../../../src/campaign/wish';
 import { wishBook, wishCard, wishHere, wishOrders, wishWaits } from './wish-page';
-import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces } from '../../../src/campaign/forces';
+import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceOrders, setCount, swapUnit } from './force-page';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
@@ -1455,6 +1458,8 @@ function drawView(step = false) {
     seaOrders: seaOrdersOn(s),
     // (Release 2, night actions: battle/sea/ticket.ts) Whether some fleet actions are fought in the dark.
     seaNights: seaNightsOn(s),
+    // (Release 2, guns that are hit stay silent: battle/sea/ticket.ts) Whether a gun turret that is hit is out for good.
+    seaGuns: seaGunsOn(s),
     // (Release 2, mines.ts) Whether fleets can lay mines at sea, and the fields the player knows of: his side's and the enemy's he has found.
     seaMines: seaMinesOn(s),
     mines: minesSeen(s),
@@ -1641,6 +1646,7 @@ function drawView(step = false) {
     colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
+    farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
@@ -3039,6 +3045,7 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
   todoStood = {};
   planMonth = null;
   quietRun = null; quietMark = null; quietCard = null; // (release 2, "run the quiet months": no run is carried into another war)
+  seaDesk.opened(new Map()); // (release 2, sea-offer.ts: nor a battle at sea fought by hand in the war before)
   // Air campaigns are set right after startOpen, as the war runners set them (TC_AC=1), so a war started here is the
   // war the gates measured.
   if (options?.view === 'grand') {
@@ -3113,8 +3120,12 @@ function save() {
   // rules' flags only while the save is made, and taken out again as the save is loaded, so the war itself never
   // carries it and a save and load gives back the same text.
   const stood = Object.keys(todoStood).length > 0;
-  if (!lastMonth && !lastCard && !stood) return { text: saveGame(s) };
+  // (Release 2, sea-offer.ts) A battle at sea he has fought by hand waits for the month's end: a war closed on its
+  // result's card has it when it is opened again.
+  const atSea = seaDesk.fought();
+  if (!lastMonth && !lastCard && !stood && !atSea.size) return { text: saveGame(s) };
   const flags = s.flags as Record<string, unknown>;
+  if (atSea.size) flags.seaFought = [...atSea];
   if (lastMonth) flags.monthReport = lastMonth;
   // (Release 2, "run the quiet months": the line a run laid on the card is the sitting's, and is not written into the
   // save, so a war run by the press and the same months ended one by one give the same save text.)
@@ -3130,7 +3141,23 @@ function save() {
       a: back(monthBook.a, s.airReports.length, KEEP_SEA), shore: back(monthBook.shore, (s.shoreReports ?? []).length, KEEP_SEA),
     };
   }
-  try { return { text: saveGame(s) }; } finally { delete flags.monthReport; delete flags.monthCard; delete flags.monthBook; delete flags.todoStood; }
+  try { return { text: saveGame(s) }; } finally { delete flags.monthReport; delete flags.monthCard; delete flags.monthBook; delete flags.todoStood; delete flags.seaFought; }
+}
+
+/** The battles at sea he had fought by hand and the month had not booked, as a save carries them (see save): none where they do not read right, or are of another month. */
+function foughtOfSave(s: Game): SeaPlayed {
+  const flags = s.flags as Record<string, unknown>;
+  const kept = flags.seaFought;
+  delete flags.seaFought;
+  const out: SeaPlayed = new Map();
+  if (!Array.isArray(kept)) return out;
+  for (const one of kept) {
+    const [key, p] = (Array.isArray(one) ? one : []) as [unknown, { meeting?: SeaMeeting; fought?: SeaFought } | undefined];
+    const m = p?.meeting, f = p?.fought;
+    if (m && f && key === meetingKey(m) && m.turn === s.turn && Array.isArray(m.mine) && Array.isArray(m.met)
+      && typeof f.R === 'number' && Number.isFinite(f.R) && f.R >= 0 && !!f.sunk && typeof f.sunk === 'object') out.set(meetingKey(m), { meeting: m, fought: f });
+  }
+  return out;
 }
 
 /**
@@ -3225,6 +3252,7 @@ function load(text: string) {
   const bookKept = bookOfSave(g);
   const kept = reportOfSave(g);
   todoStood = stoodOfSave(g);
+  seaDesk.opened(foughtOfSave(g));
   idleOpen = g.human && g.nations[g.human] ? { turn: g.turn, pp: g.nations[g.human].pp } : null; planMonth = null; // (what a loaded month opened with is not kept: what it holds now)
   lastMonth = kept.report;
   lastReel = -9;
@@ -7510,9 +7538,30 @@ function fortify(region: number) {
 
 function cancel(id: number) {
   const s = game();
-  const ok = orderCancelBuild(s, id);
-  if (ok) forgetOwnOrder(id);
-  return { ok, view: view() };
+  return { ...takeBack(s, id), view: view() };
+}
+/**
+ * An order taken back, from whichever screen: the money comes back, what was queued behind it comes off with it, and his staff
+ * no longer works toward the unit it was placed for. (The playtest of 26 December 2026: only HOME's own press ended that, so
+ * ships taken back in a town's panel were ordered again next month without a word, and fighters were told of as here.)
+ */
+function takeBack(s: Game, id: number): { ok: boolean; note: string } {
+  const me = s.human, was = me ? queueOf(s, me).slice() : [], wished = wishOfOrder(s, me, id), b = me ? s.nations[me].queue.find((x) => x.id === id) : undefined;
+  if (!orderCancelBuild(s, id)) return { ok: false, note: 'An order can only be taken back in the month it was placed.' };
+  forgetOwnOrder(id);
+  // (Release 2, townqueue.ts: what was queued behind a building taken back, and needs it, comes off with it.)
+  const off = me ? was.filter((q) => !queueOf(s, me).includes(q)).map((q) => queuedName(s, q)) : [];
+  return {
+    ok: true,
+    note: `The order is taken back and the money returned.${off.length ? ` ${upFirst(listOf(off))}, queued behind it, ${off.length === 1 ? 'comes' : 'come'} off the queue too: nothing had been paid.` : ''}${wished && me ? ` ${wishBack(s, me, wished, b)}` : ''}`,
+  };
+}
+/** The units his staff no longer works toward once an order placed for one of them is taken back (forces.ts takenBack), in a sentence. */
+function wishBack(s: Game, me: string, w: Wish, b: Build | undefined): string {
+  const what = b?.item === 'factory' ? 'factory' : 'yard', cards = w.order === undefined ? wishHands(s).board()?.units ?? [] : [];
+  const { units, whole, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split('@')[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+  const names = [...whole.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units.filter((x) => !whole.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
+  return `Your staff no longer works toward ${listOf(names)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join('')}`;
 }
 
 /**
@@ -10458,6 +10507,10 @@ function fleetAttackPage(s: Game, id: number, target: number): Page | null {
       ].filter((x) => x.rows.length || x.text),
     };
   }
+  // (Release 2, the row `seacommand`; Battle/SEA-LIVE.md) Where the 3D game lets him command his fleets, an attack at sea
+  // is his to fight as the month's own actions are. In harbour, or with no gun ship of his own, it is the staff's.
+  const guns = p.ours.fleets.some((x) => x.ships && x.ships.bb + x.ships.ca + x.ships.dd > 0);
+  const command = !p.why && p.where === 'sea' && guns && seaDesk.commands();
   const ticket: PageRow[] = p.lines.map((l) => ({ nat: '', title: l.label, lines: [l.value, l.effect ?? ''].filter(Boolean), buttons: [] }));
   const losses: PageRow[] = p.odds ? [
     { nat: card.nat, title: 'You are likely to lose', lines: [likely(p.likely.ours as unknown as Record<string, number>, p.risk.ours), range(p.range.ours as unknown as Record<string, number>[], true)], buttons: [] },
@@ -10469,7 +10522,8 @@ function fleetAttackPage(s: Game, id: number, target: number): Page | null {
     headline: p.why ? p.why : p.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1, about ${share(p.win)} to win` : 'Its strength is not known',
     note: `${card.name} against ${name}, ${where}. ${p.where === 'harbour' ? 'Ships at anchor cannot manoeuvre, and the harbour\'s guns fire on the attackers.' : 'Fought at once, on the ships, guns, air cover, training and readiness of both sides.'}`,
     top: [
-      { label: 'SEND THEM IN', act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? 'The fleet sails at once and the battle is fought now. The side that loses makes for its home port.', danger: !p.why && p.win < 0.4 },
+      ...(command ? [{ label: 'COMMAND THE FLEET', act: `fleetcommand:${id}:${target}`, ok: true, tip: 'You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.', danger: p.win < 0.4 }] : []),
+      { label: 'SEND THEM IN', act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command ? 'Your staff commands, and the battle is over at once. The side that loses makes for its home port.' : 'The fleet sails at once and the battle is fought now. The side that loses makes for its home port.'), danger: !p.why && p.win < 0.4 },
       { label: 'CALL IT OFF', act: `goto:fleet:${id}`, ok: true, tip: 'The fleet stays where it is, in your hand.' },
     ],
     sections: [
@@ -13451,6 +13505,11 @@ function staffPage(s: Game): Page | null {
  * as an air battle (battle-bridge.ts battleEnd) comes with 'fought', what the battle reports, paid in place of the dice,
  * and says its after card ('after').
  */
+/** What SEND THEM IN answers, beside the war as it then stands. */
+interface FleetSent { ok: boolean; note: string; fly: Flight | null; flies: Flight[]; open: string; seaFight: number; outcome: string; sunk: { zone: number; nat: string; cls: string; n: number }[] }
+/** An attack on an enemy fleet that he has just commanded himself (TC.seaAttack): what SEND THEM IN answered as the order was given with his result. */
+let attackSaid: { g: Game; turn: number; order: string; said: FleetSent } | null = null;
+
 function act(action: string, region = -1, fought?: FoughtAir) {
   const s = game();
   const h0 = s.headlines.length;
@@ -13620,15 +13679,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       if (b) savedBought(s, `corps:${kind}`, b);
       note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : why ?? 'That cannot be ordered now.';
     } else if (part[1] === 'cancel') {
-      // (Release 2, townqueue.ts: what was queued behind a building taken back, and needs it, comes off with it.)
-      const was = s.human ? queueOf(s, s.human).slice() : [], wished = wishOfOrder(s, s.human, Number(part[2]));
-      ok = orderCancelBuild(s, Number(part[2]));
-      if (ok) forgetOwnOrder(Number(part[2]));
-      // (wish.ts: an order his staff placed toward a unit he asked for, taken back, or it would be placed again next month.)
-      if (ok && wished) dropWish(s, s.human!, wished);
-      const off = s.human ? was.filter((q) => !queueOf(s, s.human!).includes(q)).map((q) => queuedName(s, q)) : [];
-      const offWords = off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0] ?? '';
-      note = ok ? `The order is taken back and the money returned.${off.length ? ` ${offWords.charAt(0).toUpperCase()}${offWords.slice(1)}, queued behind it, ${off.length === 1 ? 'comes' : 'come'} off the queue too: nothing had been paid.` : ''}${wished ? ` Your staff no longer works toward ${wishWords(s, wished)}.` : ''}` : 'An order can only be taken back in the month it was placed.';
+      ({ ok, note } = takeBack(s, Number(part[2])));
     } else if (part[1] === 'factory') {
       // ('home:factory:<region>': the factory the board offers where it is worth its price, worthBoard; the arsenal's own order.)
       const at = Number(part[2]), offer = arsenalOffers(s, at).find((o) => o.key === 'work:factory');
@@ -14245,6 +14296,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = seaNightsOn(s)
       ? 'Night battles at sea are on: about three in ten fleet actions without a carrier are fought in the dark, where nobody shoots at what he cannot see.'
       : on ? 'Night battles at sea work in the grand campaign only.' : 'Night battles at sea are off: every fleet action is fought by day.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'seagunsrule') {
+    // (Release 2, guns that are hit stay silent: battle/sea/ticket.ts) Switched in any month.
+    const on = part[1] === 'on';
+    setSeaGuns(s, on);
+    ok = true;
+    note = seaGunsOn(s)
+      ? 'Guns can be knocked out at sea: in fleet actions fought live, a gun turret that is hit never fires again in that battle, and a ship shoots only with the guns that still work and can turn far enough.'
+      : on ? 'Knocked-out guns work in the grand campaign only.' : 'Guns are no longer knocked out at sea: a ship that is hit shoots weaker, with all its guns.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'fleetshadow') {
@@ -15164,6 +15225,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = shipsOutHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'farquayrule') {
+    // (Release 2, farquay.ts: a computer country whose war by land is done sails from the harbours it has taken and
+    // orders the troopships it needs. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFarQuay(s, on);
+    note = farQuayHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'sidewarrule') {
     // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
     // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
@@ -15356,10 +15425,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   } else if (part[0] === 'fleetattack') {
     // (Release 2, fleetattack.ts) The fleet sent straight at an enemy fleet: fought at once. The map shows the guns over
     // the water and the ships that went down, as it does for the month's fights at sea.
+    // (He commanded it himself, TC.seaAttack: the order was given as his battle ended, and its answer waits here, once.)
+    const by = attackSaid;
+    attackSaid = null;
+    if (by && by.g === s && by.turn === s.turn && by.order === `fleetattack:${part[1]}:${part[2]}`) return { ...by.said, view: view() };
     const sea0 = lastSeaReport(s);
     const out = orderFleetAttackNow(s, Number(part[1]), Number(part[2]));
     ok = !!out;
-    note = out ? out.text : previewFleetAttack(s, Number(part[1]), Number(part[2]))?.why ?? 'That fleet cannot be attacked now.';
+    // (':staff': he had asked to command it and no battle could be opened. Where there was none to fight, the line says so.)
+    note = out ? `${part[3] === 'staff' && out.outcome === 'fought' ? 'This battle could not be fought by hand, so your staff commanded the fleet. ' : ''}${out.text}` : previewFleetAttack(s, Number(part[1]), Number(part[2]))?.why ?? 'That fleet cannot be attacked now.';
     const fought = ok ? seaFightsSince(s, sea0) : null;
     const zone = out?.report?.zone ?? (out ? s.fleets.find((f) => f.id === Number(part[1]))?.zone ?? -1 : -1);
     return { ok, note, fly, flies: [], open: '', seaFight: ok ? zone : -1, outcome: out?.outcome ?? '', sunk: fought?.sunk ?? [], view: view() };
@@ -16637,7 +16711,14 @@ function find(name: string) {
 // order, and why a garrison goes nowhere (reachHand). The march up and the attack is planned with a garrison in hand as
 // if out, as the reach and the odds are. A hand that is all garrison, refused a march, a train or an approach with
 // nothing said, is told why in the answer, in the words the pointer gives it (sayWhyInside).
-const { seaDoor, ...battleTable } = battleCalls({ game, attack: playerOrder(attack), raid: (k, t, ids, f) => playerOrder(act)(`raid:${k}:${t}:${ids.join('.')}`, -1, f) });
+const { seaDoor, ...battleTable } = battleCalls({
+  game, attack: playerOrder(attack), raid: (k, t, ids, f) => playerOrder(act)(`raid:${k}:${t}:${ids.join('.')}`, -1, f),
+  fleetAttack: (id, target) => {
+    attackSaid = null;
+    const s = game(), order = `fleetattack:${id}:${target}`, { view: _, ...said } = playerOrder(act)(order);
+    if (said.ok) attackSaid = { g: s, turn: s.turn, order, said: said as FleetSent };
+  },
+});
 
 /** What the table remembers beside the war itself, in one piece: the month that stops at sea is played, put by and laid down again with it. */
 const tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast });
@@ -16645,7 +16726,7 @@ const tableTo = (x: ReturnType<typeof tableNow>): void => {
   ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast } = x);
 };
 // (Release 2, the 3D game's row `seacommand`) The month stops where a fleet of his meets the enemy: Rules/sea-offer.ts.
-const seaTable = seaOfferCalls({
+const { seaDesk, ...seaTable } = seaOfferCalls({
   game, endMonth: endMonthWithLessons, door: seaDoor,
   before: () => {
     const { text } = save(), was = JSON.parse(JSON.stringify(tableNow())) as ReturnType<typeof tableNow>;
@@ -16655,7 +16736,7 @@ const seaTable = seaOfferCalls({
       // (what save() writes beside the war is taken out again as load() takes it; the month's mark is the one the text
       // carries, counted for the lists as the text keeps them)
       const book = bookOfSave(back);
-      reportOfSave(back); stoodOfSave(back);
+      reportOfSave(back); stoodOfSave(back); foughtOfSave(back);
       g = back;
       tableTo({ ...was, monthBook: was.monthBook ? book ?? was.monthBook : null });
       return true;
@@ -16726,6 +16807,7 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 // act('ownwaterrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).seaOrders = (on: boolean) => { const s = game(); setSeaOrders(s, !!on); return { on: seaOrdersOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).seaNights = (on: boolean) => { const s = game(); setSeaNights(s, !!on); return { on: seaNightsOn(s) }; };
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).seaGuns = (on: boolean) => { const s = game(); setSeaGuns(s, !!on); return { on: seaGunsOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).ownWater = (on: boolean) => { const s = game(); setOwnWater(s, !!on); return { on: ownWaterOn(s) }; };
 // (Release 2: mines.ts, heavyseas.ts, shadow.ts) TC.seaMines(on), TC.heavySeas(on), TC.shadowRelay(on) at any time; the
 // options page uses act('seaminesrule:on' / 'heavyseasrule:on' / 'shadowrelayrule:on', or ':off').
@@ -16844,6 +16926,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   seaordersrule: (s) => { setSeaOrders(s, true); return seaOrdersOn(s); },
   // (Release 2, battle/sea/ticket.ts seaNightsOn: as the line above; the 3D's row is seanights.)
   seanightsrule: (s) => { setSeaNights(s, true); return seaNightsOn(s); },
+  // (Release 2, battle/sea/ticket.ts seaGunsOn: as the lines above; the 3D's row is seagunsout.)
+  seagunsrule: (s) => { setSeaGuns(s, true); return seaGunsOn(s); },
   // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
   secondyardrule: (s) => { setYards(s, true); return yardsOn(s); },
   towntitlesrule: (s) => { setTitles(s, true); return titlesOn(s); },
@@ -16970,6 +17054,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   colonyhelprule: (s) => setColonyHelp(s, true),
   // (Release 2, shipsout.ts: armies overseas set out; switched in any month.)
   shipsoutrule: (s) => setShipsOut(s, true),
+  // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
+  farquayrule: (s) => setFarQuay(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)

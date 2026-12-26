@@ -95,6 +95,8 @@ export function reckoned(carried: boolean, chance: number): string {
   if (chance >= 0.995) return carried ? 'As the staff expected: they were sure of it.' : 'Worse than the staff expected: they were sure of it.';
   if (chance <= 0.005) return carried ? 'Better than the staff expected: they gave it no chance.' : 'As the staff expected: they gave it no chance.';
   const p = `they gave you about ${Math.round(chance * 100)}% to win it.`;
+  // (about even is a toss-up before the first shot, so neither end of it surprises anybody)
+  if (chance >= 0.4 && chance <= 0.6) return `It could have gone either way: the staff gave you about ${Math.round(chance * 100)}%.`;
   if (carried) return chance < 0.5 ? `You did better than the staff expected: ${p}` : `As the staff expected: ${p}`;
   return chance >= 0.5 ? `You did worse than the staff expected: ${p}` : `As the staff feared: ${p}`;
 }
@@ -118,15 +120,15 @@ export function afterLines(t: SeaTicket, r: FieldResult, me: Side, headline = fa
   const x = r.extra as unknown as SeaLosses, them = other(me);
   const count = (n: SeaShips): number => n.bb + n.cv + n.ca + n.dd;
   const mine = lostOn(t, x, me, 'sunk'), theirs = lostOn(t, x, them, 'sunk');
-  const said = (n: SeaShips): string => andList(kindsOf(n)) || 'none';
+  const said = (n: SeaShips): string => andList(kindsOf(n)) || 'no ship';
   const staffLine = r.lines.find((l) => l.startsWith('The staff settled'));
   const noShot = !!staffLine && staffLine.endsWith('no shot had been fired.');
   const noneSunk = count(mine) + count(theirs) === 0;
   // Fought to the end, the campaign's headline is the one bill of losses (the UI director, round 2): the line says them
   // only where there is no headline, as in practice. Handed to the staff, it says what went down before, which differs.
   const lossLine = x.toDice
-    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${said(mine)} and ${people(t[them].adj)} ${said(theirs)}.`
-    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${said(mine)} and ${people(t[them].adj)} ${said(theirs)}.`;
+    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${said(mine)}, ${people(t[them].adj)} ${said(theirs)}.`
+    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${said(mine)}, ${people(t[them].adj)} ${said(theirs)}.`;
   // The ships each side took home badly hurt, every one named by its kind (b458, 3): out of the fight burning, or
   // afloat at half its hull or less, so a close victory reads as one. Handed to the staff, only those burning: the
   // staff's settlement may yet sink a ship that was afloat when it took over.
@@ -173,6 +175,8 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
     // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
     ...(t.place.admiral ? { admiral: true as const } : {}),
+    // And guns that are hit stay silent (place.gunsOut): the scene then goes by each ship's own turrets (view, extra.turrets).
+    ...(t.place.gunsOut ? { gunsOut: true as const } : {}),
     ...(t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}),
   };
 }
@@ -269,8 +273,8 @@ export function seaAfter(t: SeaTicket, r: FieldResult, me: Side, o: { kicker?: s
   const x = r.extra as unknown as SeaLosses, them = other(me), won = r.winner === me;
   const lines = afterLines(t, r, me);
   if (o.told && x.toDice) {
-    const said = (n: SeaShips): string => andList(kindsOf(n)) || 'none';
-    lines.push(`In all you lost ${said(o.told[me])} and ${people(t[them].adj)} ${said(o.told[them])}.`);
+    const said = (n: SeaShips): string => andList(kindsOf(n)) || 'no ship';
+    lines.push(`In all you lost ${said(o.told[me])}, ${people(t[them].adj)} ${said(o.told[them])}.`);
   }
   return {
     won, level: levelFor(r.level, me), title: t.title, kicker: o.kicker ?? `Fleet action · ${t.date}`, lines,

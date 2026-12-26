@@ -1,5 +1,5 @@
 {"name": "Submarine_JAP", "about": "Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; goes, how he goes with her as she turns: with, on her; or on his feet, by the way she has turned, every ten degrees to starboard, how often 15 cm nearer to her he steps to have room, x where he has none; points, the figure's in her near form. Rails: places of the top wire, from forward aft. Aside: places the game lays there where a man has no room, and where he stands instead, if anywhere. Tight: cells of her decks without room for a man, by runs: free, not, free. Mounts: a gun that turns: N, what she turns about (ahead, starboard), the degrees she was built pointing up.", "near_points": 39034,
-"mounts": [],
+"mounts": [[1, -5.850, -0.000, 24]],
 "rails": {"port": [[-2.25, -1.07, 5.15], [-3.05, -0.99, 5.15]],
 "starboard": [[-2.25, 1.06, 5.16], [-3.05, 0.98, 5.16]]},
 "aside": {"port": [[35.78, 0.52, 35.98, 0.52, 2.63], [34.25, -0.66, 34.05, -0.66, 2.53], [34.26, 0.60, 34.26, 0.60, 2.55], [33.41, 0.02, 33.41, 0.17, 2.54], [32.52, 0.09, 32.32, 0.09, 2.50], [31.67, -0.00, 31.67, 0.15, 2.50], [30.25, -0.66, 30.25, -0.66, 2.45], [30.63, -0.01, 30.63, 0.14, 2.43], [28.25, -1.16, 28.25, -1.01, 2.29], [27.35, 0.19, 27.55, 0.19, 2.32], [26.25, -1.16, 26.25, -1.16, 2.20], [21.19, 0.25, 21.19, 0.25, 2.26], [20.25, -1.66, 20.25, -1.51, 1.93], [-3.11, -1.49, -3.51, -1.49, 1.81], [-28.25, -2.16, -28.05, -2.16, 1.22], [-32.75, -1.16, -32.75, -1.16, 1.80], [-33.75, -1.16, -33.75, -1.16, 1.73], [-34.75, -1.16, -34.75, -1.01, 1.80]],
@@ -11,9 +11,9 @@
   {"at": [0.95, 0.62, 4.15], "yaw": 41, "does": "look", "seat": 1.04, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [23371, 394]},
   {"at": [0.90, -0.78, 4.15], "yaw": -60, "does": "stand", "seat": 1.04, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [23765, 378]},
   {"at": [1.70, 0.00, 6.04], "yaw": -0, "does": "look", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [24143, 412]},
-  {"at": [-5.43, -0.78, 3.50], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "gun": 1, "points": [27395, 387]},
-  {"at": [-5.43, 0.78, 3.50], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "gun": 1, "points": [27981, 387]},
-  {"at": [-4.87, 0.31, 3.49], "yaw": -170, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "round", "group": 0, "gun": 1, "points": [28368, 399]},
-  {"at": [-4.88, -0.34, 3.04], "yaw": 165, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "round", "group": 0, "gun": 1, "points": [28767, 392]},
+  {"at": [-5.43, -0.78, 3.50], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "gun": 1, "goes": "with", "points": [27395, 387]},
+  {"at": [-5.43, 0.78, 3.50], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "gun": 1, "goes": "with", "points": [27981, 387]},
+  {"at": [-4.87, 0.31, 3.49], "yaw": -170, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "round", "group": 0, "gun": 1, "goes": "with", "points": [28368, 399]},
+  {"at": [-4.88, -0.34, 3.04], "yaw": 165, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "round", "group": 0, "gun": 1, "goes": "000000000000000000000000000000000000", "points": [28767, 392]},
   {"at": [7.20, 0.60, 1.90], "yaw": -15, "does": "ease", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [36097, 412]}
 ]}

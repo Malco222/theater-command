@@ -1722,6 +1722,7 @@ struct FCampaignView
 	bool bOwnWater = false; // (release 2, the sea field's own water: battle/sea/ticket.ts) captains mind their own side's torpedoes
 	bool bSeaOrders = false; // (release 2, the sea field's admiral: battle/sea/ticket.ts) the player's orders in a fleet action count
 	bool bSeaNights = false; // (release 2, the sea field by night: battle/sea/ticket.ts) some fleet actions are fought by night
+	bool bSeaGuns = false; // (release 2, the sea field's guns: battle/sea/ticket.ts) a gun turret that is hit is out for good
 	bool bSeaMines = false; // (release 2, mines.ts) fleets can lay minefields at sea
 	bool bHeavySeas = false; // (release 2, heavyseas.ts) gales blow at sea: fleets slowed, convoys late, shadows lost
 	bool bShadowRelay = false; // (release 2, shadow.ts) a fresh squadron takes over a shadow whose fuel has run out (the switch as set)
@@ -1873,6 +1874,8 @@ struct FCampaignView
 	bool bSideWar = false;
 	/** (Release 2, shipsout.ts) 'Armies overseas set out': an enemy on a far island no longer keeps computer America's whole army at home, nor a full harbour across the Atlantic its next corps on the quay. */
 	bool bShipsOut = false;
+	/** (Release 2, farquay.ts) 'Conquerors take to the sea': a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs. */
+	bool bFarQuay = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */
