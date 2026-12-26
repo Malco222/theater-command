@@ -77,6 +77,15 @@ describe("the day's draws are the average day on average", () => {
       'On the day, well led: I./JG 1; ragged: the 303rd Bomb Group.',
     ]);
   });
+
+  it('a raid by night is told as the night it was', () => {
+    const o = { place: 'Istanbul', month: 8, raid: true, adj: 'Turkish', control: [] as [string, string][], meet: [] as [string, string][], well: ['No. 1 Group'], ragged: [], night: true };
+    expect(dayLines({ ...o, cloud: { cover: 0, eighths: 0, find: 1.11, aim: 1.12, usual: 0.25 } })).toEqual([
+      'The night: a clear sky over Istanbul (usually 2/8 in September). The fighters found each other at 111% of a usual night, and the bombs fell at 112% of a usual night\'s aim.',
+      'On the night, well led: No. 1 Group.',
+    ]);
+    expect(dayLines({ ...o, well: [], cloud: { cover: 0.3, eighths: 2, find: 1, aim: 1, usual: 0.3 } })).toEqual(['The night: 2/8 cloud over Istanbul, about usual for September.']);
+  });
 });
 
 describe('the Bremen raid with the switch', () => {

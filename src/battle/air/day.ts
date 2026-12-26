@@ -144,18 +144,18 @@ export function leadWords(bomber: boolean, luck: number): string {
 
 /**
  * The after card's account of the day (at most four lines): the cloud, the controllers, the escort's rendezvous and the
- * leaders, each only where it moved something.
+ * leaders, each only where it moved something. A raid by night is told as the night it was.
  */
-export function dayLines(o: { place: string; month: number; cloud: DayCloud | null; raid: boolean; control: [string, string][]; meet: [string, string][]; well: string[]; ragged: string[]; adj: string }): string[] {
+export function dayLines(o: { place: string; month: number; cloud: DayCloud | null; raid: boolean; control: [string, string][]; meet: [string, string][]; well: string[]; ragged: string[]; adj: string; night?: boolean }): string[] {
   const out: string[] = [];
   const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
   if (o.cloud) {
-    const c = o.cloud, when = MONTHS[((o.month % 12) + 12) % 12];
+    const c = o.cloud, day = o.night ? 'night' : 'day', when = MONTHS[((o.month % 12) + 12) % 12];
     const sky = c.eighths === 0 ? 'a clear sky' : c.eighths === 8 ? 'ten-tenths cloud' : `${c.eighths}/8 cloud`;
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
     if (c.find >= 1.1 || c.find <= 0.9 || (o.raid && (c.aim >= 1.1 || c.aim <= 0.9))) {
-      out.push(`The day: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when}). The fighters found each other at ${pct(c.find)} of a usual day${o.raid ? `, and the bombs fell at ${pct(c.aim)} of a usual day's aim` : ''}.`);
-    } else out.push(`The day: ${sky} over ${o.place}, about usual for ${when}.`);
+      out.push(`The ${day}: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when}). The fighters found each other at ${pct(c.find)} of a usual ${day}${o.raid ? `, and the bombs fell at ${pct(c.aim)} of a usual ${day}'s aim` : ''}.`);
+    } else out.push(`The ${day}: ${sky} over ${o.place}, about usual for ${when}.`);
   }
   const how = (k: string): string[] => o.control.filter(([, h]) => h === k).map(([n]) => n);
   const parts = [
@@ -169,6 +169,6 @@ export function dayLines(o: { place: string; month: number; cloud: DayCloud | nu
     : late.length ? `${list(late)} came late to the rendezvous` : missed.length ? `${list(missed)} missed the rendezvous` : '';
   if (m) out.push(`The escort: ${m}.`);
   const l = [o.well.length ? `well led: ${list(o.well)}` : '', o.ragged.length ? `ragged: ${list(o.ragged)}` : ''].filter(Boolean);
-  if (l.length) out.push(`On the day, ${l.join('; ')}.`);
+  if (l.length) out.push(`On the ${o.night ? 'night' : 'day'}, ${l.join('; ')}.`);
   return out.slice(0, 4);
 }

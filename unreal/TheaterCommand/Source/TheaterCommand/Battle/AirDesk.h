@@ -941,7 +941,12 @@ namespace AirDesk
 		 *  3. the fires (Burning, told by the scene each frame before Watch): while two or more burn there the eye stays
 		 *     until BurnHoldS after the last burst, going slowly round them, and its lens draws in on them. None: it ends
 		 *     FallHoldS after the last burst, as before.
-		 * The clock (Quicken) runs quicker while there is nothing but the fall or the fires to see, never at the bursts.
+		 * A box that bombs together, by day, has all its bombs down some three air seconds after the first. By night every
+		 * bomber of the stream aims for herself, and theirs came down for forty: over a minute of one town at x1, in one shot
+		 * (the air battle tester, 26 December 2026). So BurstMostS after the first burst the watch goes on to the fires
+		 * whatever still falls, the last sticks bursting among them.
+		 * The clock (Quicken) runs quicker while there is nothing but the fall or the fires to see, never at the bursts; among
+		 * a stream's last ones an air second takes a real one (LateAirS).
 		 */
 		void SetRide(bool bOn) { bRide = bOn; }
 		/** (AIR-SCENE.md item 182, bombs let go higher than the rules' own height: AirHeights::Raise::FallsLonger) While only
@@ -961,12 +966,17 @@ namespace AirDesk
 		static constexpr double RideOffS = 6.0, EndUpM = 1150.0, EndOffM = 1050.0, EndLens = 44.0, EndAcrossM = 720.0;
 		static constexpr double BurnHoldS = 16.0, BurnNearM = 1100.0, BurnTurn = 0.4; // (BurnTurn: degrees round them an air second)
 		/** The air seconds to a real one the clock runs at while only the bombs fall, and while only the fires burn. */
-		static constexpr double FallAirS = 1.5, BurnAirS = 1.3;
+		static constexpr double FallAirS = 1.5, BurnAirS = 1.3, LateAirS = 1.0;
+		/** The bursts watched at most while more bombs fall (air seconds from the first). */
+		static constexpr double BurstMostS = 10.0;
 		/** How many times the player's own pace the clock runs now, at least 1, eased over Real seconds: AirS the air seconds
 		 * to a real one the player's own pace runs (AirDesk::Clock::AirPace). 1 with no ride on. */
 		double Quicken(double AirS, double Real);
 		/** The bombs are down and the eye stays for the fires: the clock is not to run the raid home meanwhile. */
 		bool Stays() const { return bRide && Out.What == Part::Fall && LastBurst >= 0.0; }
+		/** It has shown enough of a stream's bursts, and left more bombs falling: the clock need not wait for the last of them at the
+		 * player's own pace once the fight has wound down. */
+		bool Enough() const { return bEnough; }
 		/** (For the screen's line: only the bombs falling, or the fires, with the clock run on over them.) */
 		bool Quick() const { return Faster > 1.05; }
 		/** His own camera: this watch ends, and none is taken again this battle. */
@@ -999,6 +1009,8 @@ namespace AirDesk
 		double DeckBase = 0.0, DeckOver = 0.0; // (metres; over 0: no deck)
 		int Stick = -1, MostFalling = 0;           // whose stick it rides with; the most of the box's bombs seen in the air
 		double Faster = 1.0, FirstLands = 1e9;     // the clock's quickening now; the air seconds until the first strikes
+		double FirstBurst = -1.0;                  // (air seconds)
+		bool bEnough = false;                      // the bursts have been watched for BurstMostS, and more bombs fall
 		double High = 0.0, OffFrom = -1.0, OffFor = 1.0, BurnFrom = -1.0, Turned = 0.0; // (High: over the town as it began)
 		AirShow::Vec Facing; // (the way it looks, a unit)
 		AirShow::Vec Behind, Struck, End, OffAt, OffVel; // the eye's way from its stick, a unit; the middle of where the box's strike; where it comes to rest; where it drew off, and how fast

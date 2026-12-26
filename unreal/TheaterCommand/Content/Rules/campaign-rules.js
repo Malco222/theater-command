@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 00eca684d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1cb0b1549 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -149022,12 +149022,12 @@
     const out = [];
     const list10 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
     if (o.cloud) {
-      const c = o.cloud, when3 = MONTHS2[(o.month % 12 + 12) % 12];
+      const c = o.cloud, day = o.night ? "night" : "day", when3 = MONTHS2[(o.month % 12 + 12) % 12];
       const sky = c.eighths === 0 ? "a clear sky" : c.eighths === 8 ? "ten-tenths cloud" : `${c.eighths}/8 cloud`;
       const pct19 = (x) => `${Math.round(x * 100)}%`;
       if (c.find >= 1.1 || c.find <= 0.9 || o.raid && (c.aim >= 1.1 || c.aim <= 0.9)) {
-        out.push(`The day: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when3}). The fighters found each other at ${pct19(c.find)} of a usual day${o.raid ? `, and the bombs fell at ${pct19(c.aim)} of a usual day's aim` : ""}.`);
-      } else out.push(`The day: ${sky} over ${o.place}, about usual for ${when3}.`);
+        out.push(`The ${day}: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when3}). The fighters found each other at ${pct19(c.find)} of a usual ${day}${o.raid ? `, and the bombs fell at ${pct19(c.aim)} of a usual ${day}'s aim` : ""}.`);
+      } else out.push(`The ${day}: ${sky} over ${o.place}, about usual for ${when3}.`);
     }
     const how = (k) => o.control.filter(([, h]) => h === k).map(([n]) => n);
     const parts3 = [
@@ -149040,7 +149040,7 @@
     const m = late.length && missed2.length ? `${list10(late)} came late to the rendezvous and ${list10(missed2)} missed it` : late.length ? `${list10(late)} came late to the rendezvous` : missed2.length ? `${list10(missed2)} missed the rendezvous` : "";
     if (m) out.push(`The escort: ${m}.`);
     const l = [o.well.length ? `well led: ${list10(o.well)}` : "", o.ragged.length ? `ragged: ${list10(o.ragged)}` : ""].filter(Boolean);
-    if (l.length) out.push(`On the day, ${l.join("; ")}.`);
+    if (l.length) out.push(`On the ${o.night ? "night" : "day"}, ${l.join("; ")}.`);
     return out.slice(0, 4);
   }
 
@@ -149800,7 +149800,8 @@
         meet: rows(D5.meet),
         well: D5.well.map(name4),
         ragged: D5.ragged.map(name4),
-        adj: this.ticket.def.adj
+        adj: this.ticket.def.adj,
+        night: !!this.night
       });
     }
     /**

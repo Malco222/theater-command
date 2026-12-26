@@ -674,7 +674,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const rows = (m: Map<number, DayDraw>): [string, string][] => [...m].map(([id, d]) => [name(id), d.how] as [string, string]);
     return dayLines({
       place: placeName(this.place.name), month: this.when.month, cloud: D.cloud, raid: D.raid,
-      control: rows(D.control), meet: rows(D.meet), well: D.well.map(name), ragged: D.ragged.map(name), adj: this.ticket.def.adj,
+      control: rows(D.control), meet: rows(D.meet), well: D.well.map(name), ragged: D.ragged.map(name), adj: this.ticket.def.adj, night: !!this.night,
     });
   }
 

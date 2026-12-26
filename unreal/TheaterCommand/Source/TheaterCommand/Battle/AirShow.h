@@ -2339,6 +2339,7 @@ namespace AirShow
 		void NightDrop(const Group& G, const std::vector<int>& Keys);
 		bool NightHome(Craft& C, const Group& G, Band& B, double Dt);
 		void DriftToFlares(Thing& Bomb, const Craft& C) const;
+		double NightRun(const Group& G) const;
 		std::vector<Marker> FlaresDown;
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */

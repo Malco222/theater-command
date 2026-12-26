@@ -1,5 +1,6 @@
 #include "Battle/AirNextTime.h"
 
+#include <cstdio>
 #include <cstdlib>
 
 namespace AirNextTime
@@ -65,6 +66,11 @@ namespace AirNextTime
 			return;
 		}
 		const std::vector<int> Units = UnitsOf(Command);
+		if (Is("air:flares"))
+		{
+			bWaited = bWaited || (!Units.empty() && After(Command, "wait").rfind("true", 0) == 0);
+			return;
+		}
 		if (Is("air:band"))
 		{
 			const int To = std::atoi(After(Command, "band").c_str());
@@ -127,7 +133,7 @@ namespace AirNextTime
 		return N;
 	}
 
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet)
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night)
 	{
 		Day Out;
 		Out.Level = Card.Level;
@@ -136,6 +142,8 @@ namespace AirNextTime
 		Out.bNight = bNight;
 		Out.bMet = bMet;
 		Out.bLittle = !Card.Stamp.empty();
+		const AirFeed::NightNow::Flares* const Red = bNight ? Night.Of(false) : nullptr;
+		Out.RedWide = Red && Red->How == "poor" ? Red->Off : 0.0;
 		for (const AirDesk::Tag& T : Tags)
 		{
 			if (T.bMine && T.bFighter)
@@ -155,6 +163,12 @@ namespace AirNextTime
 		if (!WentBadly(Of.Level))
 		{
 			return std::string();
+		}
+		if (Of.Side == 0 && Of.bNight && Of.RedWide > 0.0 && !Book.Waited() && !Book.Left())
+		{
+			char Off[16];
+			std::snprintf(Off, sizeof(Off), "%.1f km", Of.RedWide / 1000.0);
+			return std::string("The red flares fell ") + Off + " wide, and your bombers aimed at them. On such a night WAIT FOR THE GREEN: the bombs do about twice as much, though more bombers are lost.";
 		}
 		if (Of.Side == 0 && Of.bLittle)
 		{
