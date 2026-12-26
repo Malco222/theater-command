@@ -760,7 +760,7 @@ namespace SeaAdmiral
 			else if (I.bWaiting) std::snprintf(A.Words, sizeof(A.Words), "PAUSED. Give your orders. Space: begin. N: skip to the %s.", First);
 			else if (I.bHeld) std::snprintf(A.Words, sizeof(A.Words), "PAUSED. Give your orders; Space goes on.");
 			else if (I.Broken == 0) std::snprintf(A.Words, sizeof(A.Words), "YOUR FLEET IS BREAKING OFF. The battle ends when it is clear.");
-			else if (I.AsksOfChase()) A.Words[0] = 0;
+			else if (I.AsksOfChase()) A.Words[0] = 0; // (the question beside it says it all)
 			else if (I.Broken == 1) std::snprintf(A.Words, sizeof(A.Words), "THE CHASE%s: sink what you can before they get away.", bRush ? " at \xC3\x97" "8" : "");
 			else if (I.Near[0] >= 0.75 && I.Near[0] >= I.Near[1]) { std::snprintf(A.Words, sizeof(A.Words), "YOUR FLEET IS NEAR BREAKING OFF. R may save a badly hit ship."); A.Color = Ink{ 0xF0A184, 1.0f }; A.bCry = true; }
 			else if (I.Near[1] >= 0.75) std::snprintf(A.Words, sizeof(A.Words), "THE %s FLEET IS NEAR BREAKING OFF. Keep firing!", Capitals(Enemy).c_str());

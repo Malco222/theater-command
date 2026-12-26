@@ -5962,11 +5962,11 @@ void AAirBattle::Tick(float DeltaSeconds)
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
 		Stage->LightWakes(WeatherSun, WeatherSky);
 		Stage->SeaLitBy(BattleKey.Get());
-		CrewsToStations();
 		if (S.ShipSideGunsOn == 1)
 		{
 			Stage->TrainOnPlanes(S.Show.AirNow());
 		}
+		CrewsToStations();
 		Stage->Advance(S.Show.AirNow());
 		// (row "flyShipGunsOut": a main turret that a bomb has struck smokes, its guns down on their stops)
 		for (const TPair<int32, int32>& Hit : Stage->TakeTurretsStruck())
