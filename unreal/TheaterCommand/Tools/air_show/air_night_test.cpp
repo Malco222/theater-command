@@ -144,6 +144,7 @@ namespace
 		Show.SetCrashes(true);
 		Show.SetGunTrue(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		Show.SetBail(true, Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
