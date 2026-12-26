@@ -221,7 +221,7 @@ int main(int Count, char** Words)
 			// (over the Ruhr five fighter wings were late at the rendezvous within a second, four lines of three rows each)
 			AirHudWords::Feed Day;
 			const std::string Late = " is late at the rendezvous: the bombers fly on alone for now.";
-			Day.Say("air:day", "7/8 cloud over the Ruhr, more than usual for February.", -1, -1, false);
+			Day.Say("air:day", "A mostly cloudy sky over the Ruhr, cloudier than usual for February.", -1, -1, false);
 			Day.Say("air:day", "No. 11 Group, 1st Wing" + Late, 0, 1, true);
 			Day.Say("air:day", "No. 11 Group, 2nd Wing has missed the rendezvous: the bombers go on without it.", 0, 2, true);
 			Same(AirHudWords::LineOf(Day.Lines()[1], ""), "No. 11 Group, 1st Wing" + Late, "one late in its own words");

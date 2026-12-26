@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9cbcc3878 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8120c4e57 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -151477,11 +151477,12 @@
     const worst2 = hold4 > 0 ? rows.filter((r) => r.hold > 0).sort((a, b) => order2.indexOf(b.how) - order2.indexOf(a.how))[0] : void 0;
     return { how: worst2 ? worst2.how : kit >= 1.1 ? table[0].how : table.find((r) => r.kit === 1 && !r.hold)?.how ?? rows[0].how, kit, hold: hold4 };
   }
+  var skyWords2 = (eighths) => eighths <= 0 ? "a clear sky" : eighths <= 2 ? "a few clouds" : eighths <= 4 ? "scattered clouds" : eighths <= 7 ? "a mostly cloudy sky" : "solid cloud";
+  var forMonth = (c, when4) => c.cover > c.usual + 0.15 ? `cloudier than usual for ${when4}` : c.cover < c.usual - 0.15 ? `clearer than usual for ${when4}` : `about usual for ${when4}`;
   function cloudWords(place4, month3, d, raid2) {
-    const sky = d.eighths === 0 ? "A clear sky" : d.eighths === 8 ? "Ten-tenths cloud" : `${d.eighths}/8 cloud`;
+    const words3 = skyWords2(d.eighths), sky = `${words3[0].toUpperCase()}${words3.slice(1)}`;
     const when4 = MONTHS2[(month3 % 12 + 12) % 12];
-    const more = d.cover > d.usual + 0.15, less = d.cover < d.usual - 0.15;
-    const usual2 = more ? `, more than usual for ${when4}` : less ? `, less than usual for ${when4}` : `, about usual for ${when4}`;
+    const usual2 = `, ${forMonth(d, when4)}`;
     const thick = d.eighths >= 5, thin = d.eighths <= 3;
     const then = d.eighths === 8 && d.find >= 1.1 ? "." : d.find >= 1.1 ? raid2 ? thick ? ": gaps enough to find the bombers, and for the bombers to see the target." : ": the bombers are easily found, and so is the target." : thick ? ": gaps enough for the fighters to find each other." : ": the fighters will find each other easily." : d.find <= 0.9 ? raid2 ? thin ? ": enough to hide some of the bombers, and the target from some of them." : ": fighters will struggle to find the bombers, and the bombers to see the target." : thin ? ": enough for fighters to lose each other." : ": the fighters will struggle to find each other." : ".";
     return `${sky} over ${place4}${usual2}${then}`;
@@ -151509,11 +151510,12 @@
     const list11 = (names8) => namesInOne([...new Set(names8)]);
     if (o.cloud) {
       const c = o.cloud, day = o.night ? "night" : "day", when4 = MONTHS2[(o.month % 12 + 12) % 12];
-      const sky = c.eighths === 0 ? "a clear sky" : c.eighths === 8 ? "ten-tenths cloud" : `${c.eighths}/8 cloud`;
-      const pct21 = (x) => `${Math.round(x * 100)}%`;
+      const line = `The ${day}: ${skyWords2(c.eighths)} over ${o.place}, ${forMonth(c, when4)}.`;
       if (c.find >= 1.1 || c.find <= 0.9 || o.raid && (c.aim >= 1.1 || c.aim <= 0.9)) {
-        out.push(`The ${day}: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when4}). The fighters found each other at ${pct21(c.find)} of a usual ${day}${o.raid ? `, and the bombs fell at ${pct21(c.aim)} of a usual ${day}'s aim` : ""}.`);
-      } else out.push(`The ${day}: ${sky} over ${o.place}, about usual for ${when4}.`);
+        const found2 = c.find >= 1.3 ? "far more easily than usual" : c.find >= 1.1 ? "more easily than usual" : c.find > 0.9 ? "about as easily as usual" : c.find > 0.7 ? "less easily than usual" : "far less easily than usual";
+        const fell2 = c.aim >= 1.3 ? "much closer to the target" : c.aim >= 1.1 ? "closer to the target" : c.aim > 0.9 ? "about as true as usual" : c.aim > 0.7 ? "wider of the target" : "much wider of the target";
+        out.push(`${line} The fighters found each other ${found2}${o.raid ? `, and the bombs fell ${fell2}` : ""}.`);
+      } else out.push(line);
     }
     const n = (b) => (o.bombed ?? []).reduce((s, x) => s + (x.from === b ? x.n : 0), 0), all = n(0) + n(1) + n(2);
     const wide3 = 2 * n(2) > all ? "From high up, the bombs fell wider." : 2 * n(0) > all ? "From low down, the bombs fell closer together." : "";
