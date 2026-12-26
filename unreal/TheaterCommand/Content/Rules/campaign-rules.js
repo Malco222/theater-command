@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 51ab68eb2 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0a22880b2 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -40504,10 +40504,11 @@
       return `Your name: ${xs.length > 3 ? `${xs.slice(0, 2).join(", ")} and ${xs.length - 2} others` : list(xs)} will count you a friend for joining ${xs.length === 1 ? "its" : "their"} war.`;
     }
     const lost = viewers(g2).filter((n) => n.id !== on2 && !atWar(g2, g2.human, n.id) && viewOf(g2, n.id).regard !== "enemy");
-    const deeds = nameBook(g2).deeds, had = deeds.length;
+    const was = g2.goodname, deeds = nameBook(g2).deeds, had = deeds.length;
     deeds.push({ kind: d.kind, to: d.to, turn: g2.turn });
     const turned = lost.filter((n) => viewOf(g2, n.id).regard === "enemy").map((n) => called(g2, n.id));
     deeds.length = had;
+    if (!was) delete g2.goodname;
     const what = d.kind === "truceBroke" ? `You signed a peace with ${who}, and the world will remember that you broke it.` : d.kind === "turned" ? `${called(g2, on2, true)} was your ally. The world does not forget that.` : `You have no quarrel with ${who}, and its friends will remember it longest.`;
     return `Your name: ${what}${turned.length ? ` ${turned.length > 3 ? `${turned.slice(0, 3).join(", ")} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ""}`;
   }
@@ -118698,7 +118699,10 @@
     const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : "A LIGHT SHARE";
     const tone = P2.excuse ? "dim" : P2.light ? "bad" : P2.full ? "good" : "fair";
     const idle = B3?.idle ?? 0, steady4 = B3?.steady ?? 0;
-    const note5 = P2.excuse ?? (P2.light ? `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}. ${idle < NAME2.calls.idle ? "Allies notice after three." : B3?.shrugged !== void 0 ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
+    const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call).map((l) => bare(g2, l.nat)))];
+    const given3 = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => bare(g2, v.to)))];
+    const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
+    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}. ${idle < NAME2.calls.idle ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
     return {
       head: `YOUR PART IN THE WAR OF ${(a?.name ?? "the alliance").toUpperCase()}`,
       badge,
@@ -119325,7 +119329,7 @@
     return [...open4, ...done].slice(0, most).map((v) => {
       const mine6 = v.by === me, who = mine6 ? v.to : v.by, its = open4.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing2(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
-      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.last).toUpperCase()}`;
+      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
       const tone = v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
       const buttons = [];
       if (!v.end && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn2("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
