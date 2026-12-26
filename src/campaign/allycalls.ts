@@ -93,7 +93,9 @@ export function partsOf(g: Game): Parts | null {
   const mine = row[0], its = work - mine.work, theirs = army - mine.army > 0 ? its / (army - mine.army) : 0;
   const even = theirs > P.floor ? mine.work / mine.army / theirs : 1;
   const since = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
-  const home = g.regions.some((r) => r.owner === me && !r.overseas && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+  // (His own country: its mainland, and an island that counts for its will to fight. A pretend Japan was excused from every
+  // call for thirty months because New Zealand held Marcus Island.)
+  const home = g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 0) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
   // (A circle of his own dominions does not count its mother country's part: a pretend Britain at the head of the League, with
   // four fifths of its army, was told that Canada did not mind.)
   const led = allies.every((a) => patronOf(a) === me);
@@ -102,7 +104,10 @@ export function partsOf(g: Game): Parts | null {
   const idle = foes.length && !excuse && !(g.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g.turn - Math.max(lastBlow(g, me, foes), since) : 0;
   // (Nobody fades in a war his allies have stopped fighting too: a pretend America that had beaten Germany and Japan was "fading"
   // for the last eight months of its war, against one small enemy nobody marched on.)
-  const still = !(theirs > P.floor), quiet = !still && idle >= P.quiet ? idle : 0;
+  // (Nor one who carries most of the alliance's fighting, whether he attacks or holds: a pretend Germany that gave no order was
+  // "fading" with nine tenths of the Axis's war on its front, and Italy, with eight British divisions before it, called it out.)
+  const still = !(theirs > P.floor), most = work > 0 && mine.work / work >= P.most;
+  const quiet = !still && !most && idle >= P.quiet ? idle : 0;
   // (Nobody carries his part by doing nothing: where the whole alliance stands still, 'even' is 1 and a pretend America was told
   // every three months that it carried its part of the war, with none of the work.)
   return { all, even, light: !excuse && (even < P.light || quiet > 0), full: !led && even >= P.full && !quiet && mine.work / mine.army > P.floor, excuse, quiet, still };
