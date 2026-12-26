@@ -673,6 +673,21 @@ namespace
 				Line({ { 0.63, 0.29 }, { 0.4, 0.5 }, { 0.07, 0.72 }, { 0.19, 0.93 }, { 0.45, 0.63 }, { 0.74, 0.36 }, { 0.63, 0.29 } });
 				Line({ { 0.47, 0.61 }, { 0.57, 0.7 } });
 				break;
+			case 53: // (the top bar's menu) three slides on their rails, each set at its own place: the options
+				Line({ { 0.12, 0.24 }, { 0.54, 0.24 } });
+				Ring(0.64, 0.24, 0.1);
+				Line({ { 0.74, 0.24 }, { 0.88, 0.24 } });
+				Line({ { 0.12, 0.5 }, { 0.22, 0.5 } });
+				Ring(0.32, 0.5, 0.1);
+				Line({ { 0.42, 0.5 }, { 0.88, 0.5 } });
+				Line({ { 0.12, 0.76 }, { 0.58, 0.76 } });
+				Ring(0.68, 0.76, 0.1);
+				Line({ { 0.78, 0.76 }, { 0.88, 0.76 } });
+				break;
+			case 54: // (the top bar's menu) a file with its tab, lying open: the wars that were kept
+				Line({ { 0.12, 0.8 }, { 0.12, 0.22 }, { 0.38, 0.22 }, { 0.46, 0.33 }, { 0.8, 0.33 }, { 0.8, 0.46 } });
+				Line({ { 0.12, 0.8 }, { 0.26, 0.46 }, { 0.92, 0.46 }, { 0.78, 0.8 }, { 0.12, 0.8 } });
+				break;
 			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
 			{
 				const double North = FMath::DegreesToRadians(static_cast<double>(Hand.Get()));
@@ -16213,7 +16228,7 @@ namespace
 							SNew(SBox)
 							.Visibility_Lambda([]() { return ACampaignPlayerController::IsDispatchLogStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
 							[
-								SlimRow(-1, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })
+								SlimRow(3, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })
 							]
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
@@ -16222,7 +16237,7 @@ namespace
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
-							SlimRow(-1, TEXT("OPTIONS"), TEXT(""), TEXT("How the game looks, sounds and handles, and a switch for each new feature."), [this]()
+							SlimRow(53, TEXT("OPTIONS"), TEXT(""), TEXT("How the game looks, sounds and handles, and a switch for each new feature."), [this]()
 							{
 								Controller->OpenMenu();
 								if (Controller->GetOpening().bVisible)
@@ -16233,7 +16248,7 @@ namespace
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
-							SlimRow(-1, TEXT("SAVE, LOAD OR NEW WAR"), TEXT(""), TEXT("The game's own menu: save this war, open another, or begin a new one."), [this]() { Controller->OpenMenu(); })
+							SlimRow(54, TEXT("SAVE, LOAD OR NEW WAR"), TEXT(""), TEXT("The game's own menu: save this war, open another, or begin a new one."), [this]() { Controller->OpenMenu(); })
 						]
 					]
 				]);
