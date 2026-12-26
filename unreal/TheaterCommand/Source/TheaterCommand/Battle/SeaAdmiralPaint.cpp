@@ -1622,9 +1622,9 @@ namespace SeaAdmiral
 		std::string OddsWords(double C)
 		{
 			char P[48];
-			std::snprintf(P, sizeof(P), " (the staff give you %d%%).", static_cast<int>(std::lround(C * 100.0)));
-			if (C >= 0.995) return "The staff are sure you will win.";
-			if (C <= 0.005) return "The staff give you no chance of winning.";
+			std::snprintf(P, sizeof(P), " (the staff gives you %d%%).", static_cast<int>(std::lround(C * 100.0)));
+			if (C >= 0.995) return "The staff is sure you will win.";
+			if (C <= 0.005) return "The staff gives you no chance of winning.";
 			return (C >= 0.8 ? "The odds are well in your favor" : C >= 0.58 ? "The odds lean your way" : C >= 0.42 ? "An even fight" : C >= 0.2 ? "The odds are against you" : "A desperate fight") + std::string(P);
 		}
 
