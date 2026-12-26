@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/SeaNightCore.h"
+#include "Battle/SeaNightVeil.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
@@ -14,6 +15,10 @@ class USpotLightComponent;
 namespace SeaShow
 {
 	class Show;
+}
+namespace TheaterFx
+{
+	class Battle;
 }
 
 /**
@@ -34,6 +39,10 @@ namespace SeaShow
  *  - A fleet star shell: one shadowless point light at the flare and a glow at it, the same lamp the convoy's own
  *    starshells use (ConvoyLooks: 400,000 cd reaching 3 km, white with a little yellow), flown by ConvoyLook::StarAt.
  *    In a convoy night the core sends none of its own, so the rules' starshells are never doubled.
+ *
+ * Its mesh is drawn over all that the effects kit laid (Mesh), so smoke, fire and spray nearer to the eye than a shaft, a
+ * lamp or a flare take their share of it here, before it is laid (Battle/SeaNightVeil.h, 26 December 2026): until then a
+ * searchlight miles off shone straight through the black smoke of a ship burning beside the camera.
  *
  * THE FRAME'S BUDGET (45 frames a second on the MacBook Air, which is GPU-bound): at most 7 lamps, every one shadowless
  * and falling off as the square — MostBeamLamps (4) spot lights for the beams and MostStarLamps (3) point lights for the
@@ -86,8 +95,9 @@ public:
 	double Glow() const { return bOn ? Reckoned.Glow() : 0.0; }
 	/** Every frame, after the scene's own show steps are drawn (ASeaBattle::Tick, after DrawWrecks): the show's frame
 	 * read, stepped, and what it says drawn. bSkip: a picture run skipping ahead (every beam out, nothing carried over).
-	 * EyeLens: the camera's lens, degrees across. */
-	void Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt, double EyeLens);
+	 * EyeLens: the camera's lens, degrees across. Smoke: the effects kit as it last laid its pieces, null while there is
+	 * none or it is at work on its worker (FBattleEffects::AtRest); then nothing stands before the lights. */
+	void Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt, double EyeLens, const TheaterFx::Battle* Smoke);
 	/** The battle's end (ASeaBattle::EndPlay): every lamp out and the mesh cleared, before the room is given back. */
 	void End();
 	/** The night's own counts, for the frame-time line and the bench. */
@@ -118,6 +128,8 @@ private:
 	};
 
 	void LayBeams(double Now, const FVector& EyeAt, double EyeLens);
+	/** A place in the scene as the effects kit has it: its frame in metres. */
+	FVector Kitted(const FVector& At) const { return At / Room.UnitsPerMetre; }
 	void LightStars(double Now);
 	void Dark();
 	UProceduralMeshComponent* Mesh();
@@ -128,6 +140,7 @@ private:
 	FRoom Room;
 	SeaNight::Night Reckoned;
 	SeaNight::Frame Read;
+	SeaNight::Veil Before; // (the smoke, fire and spray that may stand between the eye and the lights, this frame)
 	bool bOn = false, bBegun = false, bDark = true;
 	/** [EST] The share of a real searchlight's candelas the spot light is given, and of the shaft's strength: the real
 	 * lamps are hundreds of millions of candelas, which no scene is exposed for. "-TheaterSeaNightBeam=lamp,shaft" tries
