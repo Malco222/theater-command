@@ -14,7 +14,8 @@ export const CONVOY = convoyData as unknown as {
   detect: { radar: number; sight: number; asdic: number; deep: number; slip: number; boat: number };
   torpedo: { speed: number; hit: number; escortHit: number; escortSinks: number; column: number };
   hunt: { patterns: number; hurt: number; harm: number; forced: number };
-  surface: { gunAt: number; gunEvery: number; boatHits: number; boatHarm: number; escortHits: number; escortHarm: number; fight: number; scuttleIn: [number, number]; repair: number; escape: number; strike: number; board: number; taken: number; ramShare: number; merchantGuns: number; merchantHits: number };
+  surface: { gunAt: number; gunEvery: number; boatHits: number; boatHarm: number; escortHits: number; escortHarm: number; fight: number; scuttleIn: [number, number]; repair: number; escape: number; strike: number; board: number; taken: number; ramShare: number; merchantGuns: number; merchantHits: number; manIn: number };
+  scope: { look: number; every: number; sight: number; radar: number; mean: number; radarMean: number; down: number; careful: number };
   light: { dark: number; moonlit: number; weather: [number, number] };
   arrive: { home: number; alone: number };
   doctrine: Record<string, ConvoyHabits | string>;

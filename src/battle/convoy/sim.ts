@@ -24,7 +24,7 @@ import type {
   BoatDoing, ConvoyClass, ConvoyCommand, ConvoyCounts, ConvoyFleet, ConvoyKit, ConvoyOverExtra, ConvoyPlan, ConvoyPlanView, ConvoySpot, ConvoyTempo, ConvoyTally, ConvoyTicket, ConvoyUnit, ConvoyView, Dive, Echo, EscortDoing,
 } from './types';
 
-const B = CONVOY.boat, E = CONVOY.escort, D = CONVOY.detect, T = CONVOY.torpedo, H = CONVOY.hunt, S = CONVOY.surface;
+const B = CONVOY.boat, E = CONVOY.escort, D = CONVOY.detect, T = CONVOY.torpedo, H = CONVOY.hunt, S = CONVOY.surface, P = CONVOY.scope;
 /** A number from 0 to under 1 fixed by a whole number: looks only, never the battle's dice (as the fleet action's mix). */
 export const mix = (n: number): number => { let h = n >>> 0; h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 const chanceIn = (mean: number, dt: number): number => 1 - Math.exp(-dt / Math.max(1e-6, mean));
@@ -102,7 +102,7 @@ export const SCREEN_WORDS = {
  * night itself never reads it): a salvo fired, a hit, a ship going down, a pattern dropped, guns opening, a boat forced up.
  */
 const SCENE_FOR: Record<string, number> = {
-  'sea:torpedo': 8, 'sea:torpedoHit': 20, 'sea:sunk': 10, 'sea:depthCharge': 18, 'sea:depthChargeHit': 12, 'sea:gun': 10, 'sea:surrender': 20, 'sea:starshell': 6,
+  'sea:torpedo': 8, 'sea:torpedoHit': 20, 'sea:sunk': 10, 'sea:depthCharge': 18, 'sea:depthChargeHit': 12, 'sea:gun': 10, 'sea:surrender': 20, 'sea:starshell': 6, 'sea:scopeSeen': 8,
 };
 /** A boat forced to the surface: longer, it is the hunt's end. */
 const SCENE_FORCED = 30;
@@ -250,6 +250,8 @@ interface Boat {
   band: boolean;
   /** A smart night: gathered and waiting to go in with the pack; sent in (the pack's word, or her own under 'will'); the second she next looks at where to go in. */
   wait: boolean; sent: boolean; pickAt: number;
+  /** A smart night: the second until which she keeps her periscope down (it was seen), and the second her keel last came out on the surface (-1 while it is under): her gun's crew are at it S.manIn later. */
+  scopeDown: number; surfAt: number;
 }
 interface Escort {
   u: ConvoyUnit; fleet: number; nat: string; kit: ConvoyKit;
@@ -424,7 +426,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
           harm: 0, doomed: false, repairAt: Infinity, scuttleAt: Infinity, struck: -1, nextGun: 0, gunOn: -1,
           side: Math.sin(from) >= 0 ? 1 : -1, ahead: this.rng.range(-0.3, 0.7), until: 0, lastHeard: -Infinity, sees: new Set(), order: null, target: -1, depth: null,
           abandoned: false, saying: null, ducking: false, duckQuiet: false, duckWhy: '', duckUp: -Infinity, downAt: -Infinity, kept: false, off: false, stopped: '',
-          scopeAt: -1, rise: null, looking: false, band: false, wait: false, sent: false, pickAt: 0 };
+          scopeAt: -1, rise: null, looking: false, band: false, wait: false, sent: false, pickAt: 0, scopeDown: -Infinity, surfAt: -1 };
         u.extra.dive = 'surfaced'; u.extra.keel = 0; u.extra.scope = false; u.extra.tubes = B.tubes; u.extra.heard = []; u.extra.gunMm = gunMmOf(f.nat);
         this.boats.push(boat);
         this.boatOf.set(u.id, boat);
@@ -494,6 +496,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     for (const e of this.escorts) if (e.doing !== 'lost') this.escortHelm(e, dt, checking);
     for (const b of this.boats) if (b.doing !== 'out' && b.doing !== 'left' && b.doing !== 'lost') this.boatHelm(b, dt, checking);
     if (checking) { this.seek(); this.look(); }
+    if (this.smart) this.scopes(dt);
     this.landTorps();
     this.burstCharges();
     if (now % S.gunEvery < CONVOY.tick) this.guns();
@@ -738,6 +741,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     // keel in its band, C1b (a), from her keel leaving the surface to its coming back to it)
     if (this.atScope(b)) { if (b.scopeAt < 0) b.scopeAt = now; } else b.scopeAt = -1;
     if (b.keel <= 0) b.band = false; else if (b.keel >= B.scope - 0.5) b.band = true;
+    if (this.atSurface(b)) { if (b.surfAt < 0) b.surfAt = now; } else b.surfAt = -1;
     b.looking = false;
     // (a rise to attack on the surface cut short at periscope depth waits for the order's gate below: she may go on up)
     if (b.saying && b.keel === b.keelTo && !(b.saying.cut && b.saying.why === 'attack')) this.sayDive(b);
@@ -808,7 +812,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         const m = bx * bx + by * by <= (B.fireAt + 300) * (B.fireAt + 300) || b.order === 'attack' || b.order === 'under' || this.ticket.place.habits[b.nat]?.warships ? this.targetFor(b) : null;
         // (she fires only from periscope depth or the surface, the design director's C3 (a): deeper, or on her way between
         // them, she holds her salvo until she is at one or the other)
-        if (m && dist(u.x, u.y, m.x, m.y) <= B.fireAt && b.tubes > 0) { if (this.atSurface(b) || this.atScope(b)) this.fire(b, m); }
+        // (a smart night: nor dived while she keeps her periscope down because it was seen, scopeSeen)
+        if (m && dist(u.x, u.y, m.x, m.y) <= B.fireAt && b.tubes > 0) { if (this.atSurface(b) || (this.atScope(b) && now >= b.scopeDown)) this.fire(b, m); }
         else if (b.tubes === 0 && b.load === 0) this.leave(b, 'spent');
         break;
       }
@@ -910,6 +915,12 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     // (a duck left unsaid is said once it is no longer brief: down AGAIN, held by sonar, or kept down, at periscope depth
     // with an escort in her sight or drawing off out of it)
     if (b.ducking && b.duckQuiet && (now - b.downAt >= AGAIN || b.off || this.onSonar(b) || (b.keel >= B.scope - 0.5 && this.seesEscort(b)))) this.sayDuck(b);
+    // (a smart night, her captain's own care: while he looks through the periscope with an escort near, she creeps, to
+    // show less of a feather; never while he aims, when the columns would pass her by)
+    if (this.wit.att && speed > B.creep) {
+      const why = this.scopeUp(b);
+      if (why === 'round' || why === 'look') { const near = this.nearestEscort(u.x, u.y); if (near && dist(near.u.x, near.u.y, u.x, u.y) <= P.careful) speed = B.creep; }
+    }
     this.steer(u, goX, goY, speed, dt);
     void checking;
   }
@@ -1438,6 +1449,10 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     for (const b of this.boats) {
       if (b.doing === 'lost' || b.doing === 'left' || b.doing === 'out') continue;
       if (!this.atSurface(b) || b.abandoned) { b.u.extra.gun = undefined; continue; }
+      // (a smart night: forced up, her crew man the gun and fight whatever lies within its reach while they are aboard,
+      // the nearest escort first; and no gun opens fire before they have had time to get to it, S.manIn)
+      if (this.smart && (b.doing === 'up' || b.doing === 'gun') && b.struck < 0) { const g = this.gunTarget(b); if (g) { b.doing = 'gun'; b.gunOn = g.id; } }
+      if (this.smart && this.sec - b.surfAt < S.manIn) { b.u.extra.gun = undefined; continue; }
       let on = b.doing === 'gun' ? b.gunOn : b.order === 'gun' ? b.target : -1;
       const t = on >= 0 ? this.byId.get(on) : undefined;
       if (!t || !live(t) || dist(b.u.x, b.u.y, t.x, t.y) > S.gunAt) { b.u.extra.gun = undefined; continue; }
@@ -1478,6 +1493,14 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
       this.firedAt.set(`${m.u.id}:${best.u.id}`, this.sec);
       if (this.rng.chance(S.merchantHits)) this.shellBoat(best, m.u.id);
     }
+  }
+
+  /** A smart night: what a boat forced up turns her gun on: the nearest escort afloat within its reach, else the nearest merchant. */
+  private gunTarget(b: Boat): ConvoyUnit | null {
+    const e = this.nearestEscort(b.u.x, b.u.y);
+    if (e && dist(e.u.x, e.u.y, b.u.x, b.u.y) <= S.gunAt) return e.u;
+    const m = this.nearestMerchant(b.u.x, b.u.y);
+    return m && dist(m.u.x, m.u.y, b.u.x, b.u.y) <= S.gunAt ? m.u : null;
   }
 
   /** Whether a gun opening fire on a piece is news: not where it fired at her within AGAIN (a boat ducking under its fire and up again). */
@@ -1674,10 +1697,10 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
    * boat near its ring. A boat within NEAR of the convoy's edge, or ahead of it in the path of its columns, will have
    * her shot unless she is put down, and the escort that holds her goes for her whoever else is away, up to AWAY_NEAR
    * of the screen. Farther out, one escort hunts a boat (two where the
-   * group is trained for it or the screen hunts to the kill), while fewer are away than the plan lets go.
+   * group is trained for it or the screen hunts to the kill), while fewer are away than the plan lets go. So too for a
+   * boat she does not hold, whose periscope she has seen (scopeSeen).
    */
-  private wantsHunt(e: Escort): boolean {
-    const b = this.boatOf.get(e.holds);
+  private wantsHunt(e: Escort, b: Boat | undefined = this.boatOf.get(e.holds)): boolean {
     if (!b || this.sec < e.stay) return false;
     const plan = this.plans.screen, away = this.awayCount();
     const off = this.offBox(b.u.x, b.u.y);
@@ -1847,6 +1870,94 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
 
   /** Who hears a boat now: the escorts that hold her. */
   private heardBy(b: Boat): number[] { return this.escorts.filter((e) => e.holds === b.u.id && e.doing !== 'lost').map((e) => e.u.id); }
+
+  // ---- A raised periscope (a smart night; Brian's ask of 26 December 2026: "should the sub have a periscope that can be seen?") ----
+
+  /**
+   * Why her periscope is up this second, or null where it is down (a smart night; convoy.json scope). Only with her
+   * keel at periscope depth, her crew aboard, and not while she keeps it down because it was seen: 'round', her look
+   * round on coming there (C1's, her lookouts' time); 'aim', while a ship lies within her reach and she has a torpedo
+   * in a tube; 'look', one look of P.look seconds in every P.every, each boat on her own beat.
+   */
+  private scopeUp(b: Boat): 'round' | 'aim' | 'look' | null {
+    if (b.dive !== 'periscope' || !this.atScope(b) || b.abandoned || this.sec < b.scopeDown) return null;
+    if (!this.looked(b)) return 'round';
+    if (b.doing === 'close' && b.tubes > 0 && this.offBox(b.u.x, b.u.y) <= B.fireAt * 1.15) return 'aim';
+    return (this.sec + b.u.id * 7) % P.every < P.look ? 'look' : null;
+  }
+
+  /** The night's weather as a share of its best (how far the eye sees tonight against a clear night under the same moon): sea-search radar finds a periscope less far in a rough sea. */
+  private calm(): number {
+    const L = this.ticket.place.light, clear = CONVOY.light.dark + CONVOY.light.moonlit * L.moon.lit * (L.moon.up > 0 ? 1 : 0);
+    return clamp(L.vis / Math.max(1, clear) / CONVOY.light.weather[1], 0.3, 1);
+  }
+
+  /**
+   * A smart night: the escorts' eyes and radar on a raised periscope. Her feather is seen within a share of how far
+   * lookouts see a surfaced boat tonight (P.sight; twice as far under star shell), the more of it the faster she goes;
+   * radar finds it within P.radar in the night's best weather. Within reach it is seen in P.mean seconds of showing on
+   * average (radar P.radarMean), sooner the nearer: half that alongside.
+   */
+  private scopes(dt: number): void {
+    const vis = this.ticket.place.light.vis;
+    for (const b of this.boats) {
+      if (b.doing === 'out' || b.doing === 'left' || b.doing === 'lost' || this.scopeUp(b) === null) continue;
+      const feather = 0.6 + 0.8 * clamp(b.u.speed / B.dived, 0, 1);
+      const lit = this.zones.some((z) => z.kind === 'starshell' && dist(z.x, z.y, b.u.x, b.u.y) <= z.r);
+      const eye = vis * P.sight * feather * (lit ? 2 : 1), set = P.radar * this.calm() * feather;
+      for (const e of this.escorts) {
+        if (e.doing === 'lost' || e.holds === b.u.id) continue;
+        const d = dist(e.u.x, e.u.y, b.u.x, b.u.y);
+        const by = d <= eye ? 'sight' : e.kit.radar && d <= set ? 'radar' : null;
+        if (!by) continue;
+        const reach = by === 'sight' ? eye : set;
+        if (!this.rng.chance(chanceIn((by === 'sight' ? P.mean : P.radarMean) * (0.5 + 0.5 * d / reach), dt))) continue;
+        this.scopeSeen(e, b, d, by);
+        break;
+      }
+    }
+  }
+
+  /**
+   * An escort has seen a boat's periscope (the scene's 'sea:scopeSeen', said from the escort with the boat as 'on').
+   * It is a spot, not a contact she holds: the side has where the periscope stood (a last-seen mark of kind 'scope'),
+   * every escort already after that boat makes for it, and the escort that saw it leaves the screen for it by her
+   * side's plan, to search there with her sonar (the staff's and, where its side fights to a plan, the player's own;
+   * else his own reports it and waits for his order). One on a hunt of her own that holds nothing turns for it instead. The boat's captain, who sees the escort turn for him, takes the
+   * periscope down for P.down seconds and fires nothing dived meanwhile; left to his own call on a smart night, he
+   * goes deep. Told to the pack's side ('sea:found', by 'scope') where it is news and no escort hunts her already.
+   */
+  private scopeSeen(e: Escort, b: Boat, d: number, by: 'sight' | 'radar'): void {
+    const now = this.sec, id = b.u.id, x = Math.round(b.u.x), y = Math.round(b.u.y);
+    const br = Math.round((((bearing(e.u.x, e.u.y, b.u.x, b.u.y) % TAU) + TAU) % TAU) * 1000) / 1000;
+    const last = this.heldAt.get(id);
+    const news = now - (last ?? -Infinity) >= this.newsFor;
+    const ago = last === undefined ? { first: true } : { first: false, since: now - last };
+    const hunted = this.escorts.some((o) => o.prey === id && HUNTING.has(o.doing));
+    this.heldAt.set(id, now);
+    this.spots.def.set(id, { id, name: b.u.name, cls: 'ss', x, y, t: now, dive: 'periscope', kind: 'scope' });
+    this.noteContact('escort');
+    this.say('sea:scopeSeen', e.u, news ? (by === 'radar' ? `${e.u.name} has a periscope on radar.` : `${e.u.name} sights a periscope.`) : '', { on: id, by, range: Math.round(d), bearing: br, x, y, news }, undefined, 'def', x, y);
+    for (const o of this.escorts) if (o.doing !== 'lost' && o.holds < 0 && HUNTING.has(o.doing) && (o.prey === id || o.chase === id)) { o.dx = b.u.x; o.dy = b.u.y; o.seenAt = now; }
+    const own = this.wit.def && !this.staffRuns(e.u);
+    if (e.holds < 0 && e.order === null && HUNTING.has(e.doing) && e.prey !== id && e.chase !== id) {
+      // (on a hunt of her own with nothing held: the periscope she has just seen is the better spot, and her hunt goes on there)
+      e.prey = id; e.chase = id; e.dx = b.u.x; e.dy = b.u.y; e.seenAt = now;
+      e.doing = d >= 600 ? 'run' : 'search';
+      if (own) this.say('sea:order', e.u, `${e.u.name} turns for the periscope it sighted.`, { ok: true, do: 'hunt', own: true, units: [e.u.id], target: id }, undefined, 'def');
+    } else if (e.holds < 0 && (e.doing === 'screen' || e.doing === 'back') && (this.wit.def ? this.wantsHunt(e, b) : this.staffRuns(e.u) && (this.awayCount() < Math.ceil(E.keepAway * this.escorts.length) || e.u.extra.ships > 1))) {
+      e.prey = id; e.chase = id; e.dx = b.u.x; e.dy = b.u.y;
+      e.doing = d >= 600 ? 'run' : 'search';
+      e.huntFrom = now; e.seenAt = now; e.attacks = 0; e.order = null;
+      this.tally.hunts++;
+      if (own) this.say('sea:order', e.u, `${e.u.name} leaves the screen for the periscope it sighted.`, { ok: true, do: 'hunt', own: true, units: [e.u.id], target: id }, undefined, 'def');
+    }
+    b.scopeDown = now + P.down;
+    this.sceneTo.att = Math.max(this.sceneTo.att, now + (SCENE_FOR['sea:scopeSeen'] ?? 0));
+    const deep = this.wit.att && b.order === null && (b.doing === 'close' || b.doing === 'away' || b.doing === 'evade');
+    if (news && !hunted) this.say('sea:found', b.u, deep ? '' : `An escort has seen ${b.u.name}'s periscope.`, { by: 'scope', from: e.u.id, ...ago }, undefined, 'att');
+    if (deep) this.goDeep(b, 'her periscope has been seen');
+  }
 
   /** The escorts' search: radar and lookouts on a surfaced boat, sonar on a dived one (convoy.json detect, kit by navy). */
   private seek(): void {
@@ -2120,7 +2231,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
   private showLooks(): void {
     for (const b of this.boats) {
       const x = b.u.extra;
-      x.dive = b.dive; x.keel = Math.round(b.keel * 10) / 10; x.scope = b.dive === 'periscope' && b.keel <= B.scope + 0.5; x.tubes = b.tubes;
+      x.dive = b.dive; x.keel = Math.round(b.keel * 10) / 10; x.scope = this.smart ? this.scopeUp(b) !== null : b.dive === 'periscope' && b.keel <= B.scope + 0.5; x.tubes = b.tubes;
       x.heard = this.heardBy(b);
       x.doing = b.doing; x.order = b.order ?? undefined; x.off = b.off || undefined;
       // (at periscope depth, or on her way to it, because a rise of hers to attack on the surface stopped there: why, while the order stands)
