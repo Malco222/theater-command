@@ -253,6 +253,13 @@
 #                            give; 276 ms at the median on 24 December) and whether the war opened, and the war a month later, are the
 #                            same to the letter of their saves: A GAIN, A LOSS, NOT TO BE TOLD, or ANOTHER WAR, and then the switch stays 0.
 #                            It borrows the test runs' own save, campaign-pictures-whole.json, and puts it back; no file of the player's
+#   speed-rowsfirst   7 min  BY NAME ONLY (26 Dec)  A NEW WAR SET UP AND DRAWN ONCE, NOT TWICE, for a night after Saturday 26 December's (the whole-game
+#                            thread's tc.Speed.RowsFirst, 0 as it comes: a1a602cd6, bundle after-5-rows-first; it leaves itself out of a game
+#                            without it). What the game stands for between BEGIN and the table: 53 to 297 ms on 24 December, 834 and 886 as
+#                            Japan, 841 at Anything goes. Four launches on the whole world, as history began and at Anything goes, each once
+#                            beginning without the switch and once with it; in each, Germany's war and Japan's begun five times, the switch
+#                            turned between them. rowsfirst.py beside this script reads the log's line "the campaign was set up in" and
+#                            whether it is the same war: A GAIN, A LOSS, NOT TO BE TOLD, or ANOTHER WAR, and then the switch stays 0
 #   speed-calmtour    9 min  BY NAME ONLY (25 Dec)  THE CALM TOUR AFTER A MONTH'S END, WHERE THE EYE GOES AFTER EACH STOP, for a night after
 #                            Saturday 26 December's (tc.Speed.SteadyGlide, 0 as it comes; it leaves itself out in a game without it). Each
 #                            stop of the tour near the player lays the whole war as it stood at that step in the frame that sends the eye
@@ -2042,6 +2049,26 @@ continueahead() { local n="$1" b way i=0 c=0 r told=(); b="$(dirname "$0")/conti
   r=$(python3 -I "$b" "$O/continue" "${told[@]}" | cut -c1-520); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: no price of the switch from these launches: not marked, to be flown again once the cause is known"; c=1;; *"THE SWITCH STAYS 0"*) c=1;; esac
   echo "    $n: to look at side by side: steps 1 to 5 in shots/$n-1 (without) and shots/$n-2 (with). Whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
+# a new war set up and drawn once instead of twice (26 Dec; the whole-game thread's tc.Speed.RowsFirst, 0 as it comes, read each time a war is begun): all it can
+# give is the one call the game's own thread waits for, "Rules: the campaign was set up in N ms", so it is turned between wars begun one after another in ONE
+# sitting. But a player begins one war a sitting, and the rules run slower the first time (in the cloud Japan at Anything goes 1.9 s for 1.1): so four launches,
+# each history once with the first war as it comes and once with the switch, "0 1 1 0" for each country after that. rows_first/rows-first.steps.txt stands as the
+# launch as history began, the switch at 0 first; the others are made of it, 0 and 1 changed about, and at Anything goes the two countries, so that Japan, who
+# has the most to gain there, is that launch's first war. Its name first
+ROWSF="$(dirname "$0")/rows_first"; [ -e "$ROWSF/rows-first.steps.txt" ] || ROWSF="$T/speed_night/rows_first"
+rowsfirst() { local n="$1" b i=0 c=0 r one way dial m told=() swap=(); b="$(dirname "$0")/rowsfirst.py"; [ -e "$b" ] || b="$D/tool/rowsfirst.py"; [ -e "$b" ] || b="$T/speed_night/rowsfirst.py"; mkdir -p "$O/rowsfirst"
+  [ -e "$b" ] || { echo "    $n: no rowsfirst.py beside this script or in the night's tools"; return 1; }
+  for one in 0,3 0,5 1,5 1,3; do i=$((i + 1)); m="$n-$i"; way="${one%,*}"; dial="${one#*,}"; [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $m: not begun, too late"; c=1; break; }
+    swap=(-e '/^$/d'); [ "$way" = 1 ] && swap+=(-e 's/RowsFirst=0/RowsFirst=x/' -e 's/RowsFirst=1/RowsFirst=0/' -e 's/RowsFirst=x/RowsFirst=1/')
+    [ "$dial" = 5 ] && swap+=(-e '/^start/s/GER/XXX/' -e '/^start/s/JAP/GER/' -e '/^start/s/XXX/JAP/')
+    sed "${swap[@]}" "$ROWSF/rows-first.steps.txt" > "$O/rowsfirst/$m.steps.txt" || return 1
+    fly "$D/tool/timed.sh" "$m" 300 take "-TheaterSteps=$O/rowsfirst/$m.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterHistory=$dial" "-TheaterSet=tc.Speed.RowsFirst=$way"; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$m.log" ] || { echo "    $m: no log"; c=1; continue; }; cp "$D/logs/$m.log" "$O/rowsfirst/"; cp "$D/shots/$m/steps.jsonl" "$O/rowsfirst/$m.steps.jsonl" 2>/dev/null; told+=("$m=$one")
+    grep -a "Steps: .*MISSING" "$O/rowsfirst/$m.log" | clean | cut -c1-200 | head -4
+    echo "    $m: $(grep -a -c 'Rules: the campaign was set up in' "$O/rowsfirst/$m.log") wars begun (10 is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  r=$(python3 -I "$b" "$O/rowsfirst" "${told[@]}" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: no price of the switch from these launches: not marked, to be flown again once the cause is known"; c=1;; *"THE SWITCH STAYS 0"*) c=1;; esac
+  echo "    $n: to look at side by side: the pictures of the start steps in shots/$n-1 to -4, the same country's all alike in one launch. Whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 # the rules begun before the campaign table (25 Dec; the whole-game thread's tc.Speed.RulesAhead, 0 as it comes, read as the launch has it): all it can give is the
 # game thread's wait from "Campaign table built" to "Bringing up level for play", 0.215 to 0.273 s in the Mac's 46 full logs of 23 December, so it is priced by that
 # wait and by launches: the shortest sitting on the whole world (speed-groundahead's steps) as built and with it, "- R - R R -", so that neither side has only the
@@ -2308,6 +2335,8 @@ piece() { local n="$1"; case "$n" in
     elif [ -e "$TICKET" ]; then once "$NOW$n" beetturns "$n" "$BEETVIN" "-TheaterLandTicket=$TICKET"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-continueahead) if ! has "tc.Speed.ContinueAhead" Campaign/CampaignSession.cpp; then out "$n" "this game has no tc.Speed.ContinueAhead yet (the whole-game thread's 4e1a3c39d on claude/project-thread-an58ml, not built in)"
     elif [ ! -e "$CONTAHEAD/continue-ahead.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no continue_ahead or month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" continueahead "$n"; fi;;
+  speed-rowsfirst) if ! has "tc.Speed.RowsFirst" Campaign/CampaignSession.cpp; then out "$n" "this game has no tc.Speed.RowsFirst yet (the whole-game thread's a1a602cd6, bundle after-5-rows-first, not built in)"
+    elif [ ! -e "$ROWSF/rows-first.steps.txt" ]; then out "$n" "no rows_first folder beside this script or in $T/speed_night"; else once "$NOW$n" rowsfirst "$n"; fi;;
   speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
     elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
   speed-landopen) if has "tc.Speed.StraightCloth" Campaign/TheaterSpeed.cpp && has "tc.Speed.BattleCard" Campaign/TheaterSpeed.cpp; then once "$NOW$n" landopen "$n"; else out "$n" "this game has not the two switches yet (tc.Speed.StraightCloth, tc.Speed.BattleCard)"; fi;;

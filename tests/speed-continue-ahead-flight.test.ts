@@ -22,7 +22,7 @@ const root = 'unreal/TheaterCommand';
 const tools = `${root}/Tools/speed_night`;
 const campaign = `${root}/Source/TheaterCommand/Campaign`;
 const night: string = readFileSync(`${tools}/night-speed.sh`, 'utf8');
-const fn = night.slice(night.indexOf('CONTAHEAD="$(dirname "$0")/continue_ahead"'), night.indexOf('\n# the rules begun before the campaign table (25 Dec;'));
+const fn = night.slice(night.indexOf('CONTAHEAD="$(dirname "$0")/continue_ahead"'), night.indexOf('\n# a new war set up and drawn once instead of twice (26 Dec;'));
 const piece = night.slice(night.indexOf('  speed-continueahead) if'), night.indexOf('  speed-openwar)'));
 const steps: string[] = readFileSync(`${tools}/continue_ahead/continue-ahead.steps.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'));
 

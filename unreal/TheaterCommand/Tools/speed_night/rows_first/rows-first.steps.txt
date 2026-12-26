@@ -1,0 +1,30 @@
+# rows-first.steps.txt (speed thread, 26 December 2026; asked by the thread "Continue making the whole game faster"): new wars begun one
+# after another in one sitting, with that thread's tc.Speed.RowsFirst at 0 and at 1 in turns. At 0, as it comes, a new war is begun and
+# drawn, then told the ship list's rules and drawn again; at Anything goes it is begun whole twice as well. At 1 it is told them first.
+# Flown four times by the piece speed-rowsfirst of night-speed.sh, as history began and at Anything goes, each once as it stands here and
+# once with 0 and 1 changed about; at Anything goes the two countries change places too, so that Japan is the launch's first war.
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterHistory=3 or 5, and the switch as in the first "set" below.
+# The first war of a launch stands by itself: a player begins one war a sitting, and the rules run slower the first time (in the cloud
+# Germany 0.6 s for 0.3, Japan 1.8 for 1.0). So does the other country's first. The four after it are counted, 0, 1, 1, 0.
+# The switch is read each time a war is begun. Same dice every time, so it must be the same war. Read with rowsfirst.py beside
+# night-speed.sh, by the log's line "Rules: the campaign was set up in N ms".
+# 001, 002: the launch's first war
+set	tc.Speed.RowsFirst=0
+start	GER 1939-09 seed 1
+# 003: the other country's first
+start	JAP 1939-09 seed 1
+# 004 to 011: its four that count
+set	tc.Speed.RowsFirst=0
+start	JAP 1939-09 seed 1
+set	tc.Speed.RowsFirst=1
+start	JAP 1939-09 seed 1
+start	JAP 1939-09 seed 1
+set	tc.Speed.RowsFirst=0
+start	JAP 1939-09 seed 1
+# 012 to 017: the first country's four. TO LOOK AT: the same table and the same numbers in all of them
+start	GER 1939-09 seed 1
+set	tc.Speed.RowsFirst=1
+start	GER 1939-09 seed 1
+start	GER 1939-09 seed 1
+set	tc.Speed.RowsFirst=0
+start	GER 1939-09 seed 1
