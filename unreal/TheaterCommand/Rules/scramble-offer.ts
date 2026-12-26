@@ -33,6 +33,7 @@ import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import { fly, forecastAir, raidField, type RaidMeeting } from '../../../src/campaign/air';
 import { GREAT, dayRaid, nextGreatRaid, noteGreatRaid } from '../../../src/campaign/dayraid';
 import { airTicket } from '../../../src/battle/air/ticket';
+import type { SeaPlayed } from '../../../src/battle/sea/handoff';
 import { loadGame, saveGame } from '../../../src/campaign/save';
 import type { AirFleet, AirMission, Game } from '../../../src/campaign/types';
 import { raidWords, scrambleCalls, type ScrambleMode, type ScrambleOffer } from './scramble-demo';
@@ -47,9 +48,11 @@ export type MonthScramble = Omit<ScrambleOffer, 'demo'>;
 
 export interface ScrambleHooks {
   game: () => Game;
-  /** The month's end as the table has it, which may itself stop at sea (Rules/sea-offer.ts). */
-  endMonth: () => object;
+  /** The month's end as the table has it, which may itself stop at sea (Rules/sea-offer.ts); quiet: nothing at sea is asked again. */
+  endMonth: (quiet?: boolean) => object;
   seaLeave: (key: string, o?: { rest?: boolean }) => object | null;
+  /** What he has fought at sea this month by hand: the month forgets it once it is played, and it is wanted again where the war goes back. */
+  seaDesk: { fought: () => SeaPlayed; opened: (played: SeaPlayed) => void };
   /** The war and the table as they stand, remembered: the answer puts them back, and says whether it could. */
   before: () => () => boolean;
   /** The war and the table as the month left them, put by: the answer lays them down again. */
@@ -71,6 +74,8 @@ interface Stop {
   /** His own results, by raid, for the month's end. */
   fought: Map<string, FoughtAir>;
   stops: number;
+  /** What he fought at sea in this month before it. */
+  sea: SeaPlayed;
   /** The month as the staff fought it. */
   put: () => void;
   out: object;
@@ -91,7 +96,7 @@ export function scrambleOffers(h: ScrambleHooks) {
   let mode: ScrambleMode = 'never';
   let stop: Stop | null = null;
   /** A month that has stopped at sea: the raids met as it was played, which come after his action there. */
-  let atSea: { g: Game; turn: number; met: Met[]; back: () => boolean } | null = null;
+  let atSea: { g: Game; turn: number; met: Met[]; back: () => boolean; sea: SeaPlayed } | null = null;
 
   /** Whether a raid is worth his flying it, by the setting. */
   function worth(r: RaidMeeting, his: number): boolean {
@@ -137,19 +142,20 @@ export function scrambleOffers(h: ScrambleHooks) {
       return undefined;
     };
     dayRaid.on = true;
-    try { return { out: h.endMonth(), met }; } finally { raidField.fought = was; dayRaid.on = wasOn; }
+    try { return { out: h.endMonth(fought.size > 0), met }; } finally { raidField.fought = was; dayRaid.on = wasOn; }
   }
 
   /** The card in the month's place. */
   const answer = (scramble: MonthScramble) => ({ steps: [], headlines: [], events: [], fallen: null, announce: [], newsreel: null, year: null, month: null, ready: [], scramble });
 
   /** The month as played put by, the war gone back, and its first raid's card; the month itself where that can't be done. */
-  function halt(out: object, met: Met[], back: () => boolean, st: Stop | null): object {
+  function halt(out: object, met: Met[], back: () => boolean, sea: SeaPlayed, st: Stop | null): object {
     const put = h.after(), first = met.shift()!;
     try {
       if (!back()) { put(); return out; }
+      h.seaDesk.opened(sea);
       const g = h.game();
-      stop = { g, turn: g.turn, open: first, met, asked: new Set([...(st?.asked ?? []), first.key]), fought: st?.fought ?? new Map(), stops: (st?.stops ?? 0) + 1, put, out };
+      stop = { g, turn: g.turn, sea, open: first, met, asked: new Set([...(st?.asked ?? []), first.key]), fought: st?.fought ?? new Map(), stops: (st?.stops ?? 0) + 1, put, out };
       return answer(first.offer);
     } catch { put(); stop = null; return out; }
   }
@@ -158,6 +164,7 @@ export function scrambleOffers(h: ScrambleHooks) {
   function lay(st: Stop): object {
     stop = null;
     st.put();
+    h.seaDesk.opened(new Map());
     noteGreatRaid(h.game());
     return st.out;
   }
@@ -170,13 +177,14 @@ export function scrambleOffers(h: ScrambleHooks) {
     const fought = st?.fought ?? new Map<string, FoughtAir>();
     if ((mode === 'never' && !fought.size) || !s.human || !s.nations[s.human]?.atWar.length) return h.endMonth();
     const notes = mode === 'every' ? (st?.stops ?? 0) < MOST : mode === 'big' && !st && s.turn >= nextGreatRaid(s);
+    const sea = st?.sea ?? h.seaDesk.fought();
     let back: (() => boolean) | null = null;
     if (notes) { try { back = h.before(); } catch { back = null; } }
     const { out, met } = watched(st?.asked ?? new Set(), fought, !!back);
     if (!back || !met.length) return out;
     // (It stopped at sea first, and the war has gone back already: his raids come after his action there.)
-    if ('sea' in out) { const g = h.game(); atSea = { g, turn: g.turn, met, back }; return out; }
-    return halt(out, met, back, st);
+    if ('sea' in out) { const g = h.game(); atSea = { g, turn: g.turn, met, back, sea }; return out; }
+    return halt(out, met, back, sea, st);
   }
 
   const waiting = (id: string): Stop | null => {
@@ -191,7 +199,7 @@ export function scrambleOffers(h: ScrambleHooks) {
       const out = h.seaLeave(key, o);
       if (!held || !out || 'sea' in out) return out;
       atSea = null;
-      return halt(out, held.met, held.back, null);
+      return halt(out, held.met, held.back, held.sea, null);
     },
     scrambleMode(m: string) {
       if (m === 'every' || m === 'big' || m === 'never') mode = m;

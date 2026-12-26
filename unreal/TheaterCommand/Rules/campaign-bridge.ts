@@ -16786,7 +16786,7 @@ const monthDoor = {
 const { seaDesk, ...seaTable } = seaOfferCalls({ game, endMonth: endMonthWithLessons, door: seaDoor, ...monthDoor });
 // (Release 2, the 3D game's row `flyDefend`) And where the enemy comes for his ground by day and his fighters go up to
 // meet the raid: Rules/scramble-offer.ts, round the month that may stop at sea.
-const raidTable = scrambleOffers({ game, endMonth: seaTable.endMonth, seaLeave: seaTable.seaLeave, ...monthDoor, airStartOn: battleTable.airStartOn });
+const raidTable = scrambleOffers({ game, endMonth: seaTable.endMonth, seaLeave: seaTable.seaLeave, seaDesk, ...monthDoor, airStartOn: battleTable.airStartOn });
 (globalThis as Record<string, unknown>).TC = {
   digest, find,
   raidsFlown, fleetInHand, warFleetAttack, briefing, sack: sackGeneral, drafts: draftsFor, school: schoolFor, evePlanGo, towns: townsList, join: joinArmyAt, sendBack, seaAt: (x: number, y: number) => { try { return { sea: seaUnder(x, y, game()) }; } catch { return { sea: seaUnder(x, y) }; } },

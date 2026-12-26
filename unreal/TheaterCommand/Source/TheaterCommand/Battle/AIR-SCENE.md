@@ -1330,7 +1330,20 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      it books nothing, and when it ends the month's real answer (kept aside) is shown. Step file:
      air-battles/every-kind/scramble/mac-steps/scramble-demo.steps.txt; the switch off, scramble-off.steps.txt beside it
      (launched with `-TheaterAirNoRuleDefend`).
-   Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on and the demonstration, END THE
+   - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
+     contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
+     with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
+     lays the month down as it was put by (`ScrambleLeaveAside`, on the rules' thread). SCRAMBLE: TC.battleEnd answers
+     `{ ok, again: true, note, after }`, the rules keep what he fought, and `ScrambleHandBack` ends the month once more
+     (`EndMonthAgain`) with it in place of the dice. The month in hand is shown only after the demonstration, which is
+     told by its steps. **What stops it:** computer staffs never bombed by day where his fighters can rise (0 raids in
+     168 months), so while the row is on, and only then, an enemy staff gathers fighters on a field in reach and makes
+     one great raid by day with what it really has, every three months at most, and only where the fight is open (its own
+     forecast 0.3 to 0.65). BIG RAIDS ONLY stops for that raid or a fight for the sky of its size; EVERY RAID for up to
+     three raids by day a month. By night next to none of his fighters rise, so night raids stay the staff's.
+   Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on, every few months END THE MONTH
+   stops on "A German raid on Kent" or its like, the battle opens with his side YOURS, and after CONTINUE the month's
+   report tells of the raid with the losses the after card gave; with the demonstration, END THE
    MONTH stops on the card over Kent; SCRAMBLE opens the battle over Kent with the RAF the side marked YOURS and "now
    about" high; after CONTINUE the month's watch and card come as ever, and nothing of the battle is booked.
 53. **Bomber nose art** (release 2; Brian, 25 November 2026 01:30Z: "american only"). Each American bomber wears one of

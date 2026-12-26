@@ -4040,6 +4040,22 @@ bool FCampaignSession::ScrambleLeave(const FString& Id, bool bRest, FString& Out
 	return true;
 }
 
+void FCampaignSession::ScrambleLeaveAside(const FString& Id, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen)
+{
+	// (read on the rules' thread, as SeaLeaveAside's and EndMonthAside's are: it is a whole month's answer)
+	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
+	Order(TEXT("scrambleLeave"), FString::Printf(TEXT("[%s,{\"rest\":%s}]"), *JsonQuote(Id), bRest ? TEXT("true") : TEXT("false")), bAside && TheaterSpeed::MonthAside(),
+		[Read](const TSharedPtr<FJsonObject>& Answer)
+		{
+			*Read = ReadMonth(Answer, false);
+			return FHandNext();
+		},
+		[Read, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			Then(Answer.IsValid(), Answer.IsValid() ? MoveTemp(*Read) : FMonthResult());
+		});
+}
+
 FString FCampaignSession::ScrambleArgs(const FString& Id)
 {
 	return FString::Printf(TEXT("[%s]"), *JsonQuote(Id));

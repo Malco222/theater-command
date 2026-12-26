@@ -535,7 +535,7 @@ namespace
 		// -TheaterAirScrambleDemo has the bridge's stand-in offer one raid after the month, booking nothing. Off until that
 		// stop lands, the Mac holds 45 fps, the art director and a playtest pass it (ruling 217); -TheaterAirRuleDefend turns
 		// it on for a run. The campaign reads it (AAirBattle::DefendOn), as flyLive; it is never sent to the land rules.)
-		{ TEXT("flyDefend"), TEXT("Scramble your fighters"), TEXT("When an enemy raid on your ground meets your fighters, the month stops on a SCRAMBLE card: take it and you fly your fighters against the raid in the battle in the air. Off: your staff meets every enemy raid."), TEXT("TheaterAirNoRuleDefend"), false, TEXT("TheaterAirRuleDefend") },
+		{ TEXT("flyDefend"), TEXT("Scramble your fighters"), TEXT("Every few months at most, an enemy air force in reach gathers for a great raid on you by day. The month stops on a SCRAMBLE card: take it and you fly your fighters against the raid in the battle in the air. Off: no such raid comes, and your staff meets all others."), TEXT("TheaterAirNoRuleDefend"), false, TEXT("TheaterAirRuleDefend") },
 		// (The raid camera holds steady, release 2: Brian, 26 November 2026 04:11Z, watching a raid, "the bombing video
 		// camera is super choppy", "the german planes kept hopping forward like it was buffering". The strategy camera
 		// goes with the aircraft it is on (AirDesk::Overview) instead of taking its crowd's middle whole, which jumped the
