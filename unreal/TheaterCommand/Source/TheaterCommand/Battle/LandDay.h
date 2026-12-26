@@ -66,6 +66,7 @@ namespace LandDay
 	/** How much of the middle tones' colour the picture keeps in the end: Day the ground's own grade's, let go toward Low as
 	 * the evening comes on (Late), never less than by day. */
 	double ColourKept(double Day, double Low, double Late);
+
 	/**
 	 * What the day does to smoke, dust and flung earth, which no lamp of the engine lights (release 2, the row "daysmoke").
 	 * Every one of them was painted for a fair forenoon and stood so in every battle: under Italy's December cloud, where the
