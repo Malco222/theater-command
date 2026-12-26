@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3bceda08c5 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b6e40b44ea 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -103922,14 +103922,22 @@
     g2.flags[asked3(id, b)] = g2.turn;
     headline(g2, "event", `${cap17(sideName2(b))} ${b === "axis" ? "asks" : "ask"} ${theName(g2.nations[id])} to join. ${theirWar(g2, b)}${theirWar(g2, b) ? " " : ""}The choice is yours: open DIPLOMACY, YOUR COUNTRY'S PATH.`, id);
   }
+  var asksNow = (g2) => {
+    const me = g2.human;
+    return me && small(me) ? ["axis", "allies"].find((x) => {
+      const on2 = g2.flags[asked3(me, x)];
+      return on2 !== void 0 && g2.turn - on2 < SHOWN && mayJoin2(g2, me, x);
+    }) : void 0;
+  };
+  function asksLine(g2) {
+    const b = asksNow(g2);
+    return b ? `${cap17(sideName2(b))} ${b === "axis" ? "asks" : "ask"} you to join.` : "";
+  }
   function causeRow(g2) {
     const c = commonCause(g2);
     const at14 = c ? g2.flags[told3(g2, c.bloc)] : void 0;
     if (!c || at14 === void 0 || g2.turn - at14 >= SHOWN) {
-      const me = g2.human, b = me && small(me) ? ["axis", "allies"].find((x) => {
-        const on2 = g2.flags[asked3(me, x)];
-        return on2 !== void 0 && g2.turn - on2 < SHOWN && mayJoin2(g2, me, x);
-      }) : void 0;
+      const b = asksNow(g2);
       return b ? { t: `${sideName2(b).toUpperCase()} ${b === "axis" ? "ASKS" : "ASK"} YOU TO JOIN`, tip: `${theirWar(g2, b)}${theirWar(g2, b) ? " " : ""}In ${sideName2(b)} you share supply lines, and your armies may cross each other's land. An alliance, once joined, is not left. Open DIPLOMACY to choose, or stay out of it.` } : null;
     }
     return {
@@ -130355,12 +130363,12 @@
     };
   }
   function firstPick(g2, shown5) {
-    const army2 = (V) => g2.nations[V.nat].armyPeak ?? 0, largest2 = (xs) => xs.reduce((m, V) => !m || army2(V) > army2(m) ? V : m, void 0);
-    const changed2 = largest2(shown5.filter((V) => g2.goodname?.moved?.[V.nat] !== void 0));
+    const army2 = (V) => g2.nations[V.nat].armyPeak ?? 0, largest = (xs) => xs.reduce((m, V) => !m || army2(V) > army2(m) ? V : m, void 0);
+    const changed2 = largest(shown5.filter((V) => g2.goodname?.moved?.[V.nat] !== void 0));
     if (changed2) return changed2.nat;
     const a = allianceOf(g2), lead3 = a && a.id !== "league" ? leaderOf(g2, a.id, DIPLOMACY.leaders) : "";
     if (lead3 && shown5.some((V) => V.nat === lead3)) return lead3;
-    return (largest2(shown5.filter((V) => V.ally)) ?? largest2(shown5.filter((V) => V.war)) ?? largest2(shown5))?.nat ?? "";
+    return (largest(shown5.filter((V) => V.ally)) ?? largest(shown5.filter((V) => V.war)) ?? largest(shown5))?.nat ?? "";
   }
   function namePage(g2, up4) {
     sameWar(g2);
@@ -168297,11 +168305,6 @@
     if (state === 2) return `${oil ? "OIL RUNS" : "SUPPLIES RUN"} OUT ${left2 < 1 ? "THIS MONTH" : `IN ${left2} MONTH${left2 === 1 ? "" : "S"}`}`;
     return `${oil ? "OIL" : "SUPPLIES"} FOR ${left2} MORE MONTHS`;
   }
-  function lineSaid(l, lanes2) {
-    const lane = l.lane ? lanes2.find((x) => x.id === l.lane) : void 0;
-    return `${lane ? lane.name : l.label.charAt(0).toLowerCase() + l.label.slice(1)} ${num14(l.amount)}`;
-  }
-  var largest = (ls, lanes2) => ls.filter((l) => l.amount >= 0.05).sort((a, b) => b.amount - a.amount).slice(0, 3).map((l) => lineSaid(l, lanes2)).join(", ");
   var dryFull = (b) => b.net > 0.05 && b.cap > 0 && b.stock + 0.05 >= b.cap;
   function dryStands(b, state) {
     const oil = b.good === "oil", who2 = oil ? "the forces need" : "the country needs", word3 = oil ? "oil" : "supply";
@@ -168659,19 +168662,17 @@
     return all.map((h, i) => ({ h, i })).sort((a, b) => rank2(a.h) - rank2(b.h) || (a.h.drain ? 0 : b.h.gain - a.h.gain) || a.i - b.i).map((x) => x.h);
   }
   var TOLD2 = 3;
+  var inTip = (h) => !h.head || h.drain ? h.text : h.gain >= 0.05 ? `${h.head}: up to ${num14(h.gain)} a month` : h.head;
   function dryRow(g2, nat, v, good, state, ways2) {
     if (!state) return null;
     const b = v[good], helps = dryHelps(g2, nat, v, good, ways2, false).filter((h) => !h.gone && !h.peace);
-    const drain = helps.find((h) => h.drain), first2 = helps.filter((h) => !h.drain).slice(0, drain ? TOLD2 - 1 : TOLD2);
-    const told4 = [...first2, ...drain ? [drain] : []].map((h) => h.text);
-    const into2 = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
+    const first2 = helps.filter((h) => !h.drain).slice(0, TOLD2), told4 = (first2.length ? first2 : helps.slice(0, 1)).map(inTip);
     const tone = state === 3 && shortNow(b) ? slightShort(b) ? 1 : 2 : state === 2 ? 1 : void 0;
     return {
       k: `page:${PAGE[good]}`,
       t: dryTitle(b, state),
       tip: [
         dryStands(b, state),
-        `The most comes from: ${into2 || "nothing at all"}. The most goes to: ${outOf}.`,
         dryCosts(b),
         ...told4.length ? ["What you can do:", ...told4.map((x) => `· ${x}`)] : [],
         `Click to open ${DRY_DOOR[good]}, with every line of the books.`
@@ -184997,7 +184998,7 @@ ${pages}` : pages;
         tone: 1,
         t: title,
         said: title.toLowerCase(),
-        tip: `${told4.join(" ")}${rest > 0 ? ` ${upFirst14(inWords5(rest))} more ${rest === 1 ? "place is" : "places are"} as badly off.` : ""} Beaten again, ${one2 ? "it has" : "they have"} nowhere to go: ${groups.some((x2) => x2.ships) ? `take ${one2 ? "it" : "them"} off by sea, ` : ""}bring up fresh corps beside ${one2 ? "it" : "them"}, or dig in. Click to select ${groups.length === 1 ? one2 ? "it" : "them" : "the largest group"}.`
+        tip: `${told4.join(" ")}${rest > 0 ? ` ${upFirst14(inWords5(rest))} more ${rest === 1 ? "place is" : "places are"} as badly off.` : ""} If ${one2 ? "it is" : "they are"} beaten there, ${one2 ? "it has" : "they have"} nowhere to go: ${groups.some((x2) => x2.ships) ? `take ${one2 ? "it" : "them"} off by sea, ` : ""}bring up fresh corps beside ${one2 ? "it" : "them"}, or dig in. Click to select ${groups.length === 1 ? one2 ? "it" : "them" : "the largest group"}.`
       }, `cornered:${groups[0].region}`, groups.reduce((sum5, x2) => sum5 + x2.corps.reduce((y, c) => y + 200 - pct23(c), 0), 0)));
     }
     const stronger2 = new Set(pictureArrivals(s).map((a) => a.region));
@@ -191903,7 +191904,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     const shared2 = commonCause(s);
     const path = {
       open: opts.length > 0,
-      lead: opts.length ? `${upFirst14(theName2(s, me.id))} is ${where3}. ${foes.length ? `You are at war with ${listOf14(foes.map((x) => theName2(s, x)))}.` : "You are at peace."}${shared2 ? ` ${causeLine(s, shared2)}` : ""} ${small(me.id) ? "A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you." : "You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you."}` : "",
+      lead: opts.length ? `${upFirst14(theName2(s, me.id))} is ${where3}. ${foes.length ? `You are at war with ${listOf14(foes.map((x) => theName2(s, x)))}.` : "You are at peace."}${shared2 ? ` ${causeLine(s, shared2)}` : asksLine(s) ? ` ${asksLine(s)}` : ""} ${small(me.id) ? "A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you." : "You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you."}` : "",
       options: opts.map((o) => {
         const T3 = PATH_TEXT[o.id];
         let text = !foes.length ? T3.text : T3.text.replace(/ You are at war with nobody until (.*)$/, o.now ? "" : " It brings no new war until $1");
