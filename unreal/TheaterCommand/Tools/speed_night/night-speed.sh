@@ -300,6 +300,17 @@
 #                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
 #                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
 #                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
+#   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
+#                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
+#                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
+#                            At 7,000 units the shadows of all pieces near are switched in one frame and every point of their models is
+#                            turned over: 33 ms of a frame of 39 to 48 on 24 December, down and up again. ONE launch of at most 13
+#                            minutes on the whole world: Germany's war of September 1943 opened FOUR times, the switch 1, 2, 2, 1 by a
+#                            step before each opening (at 1 the pieces are as at 0, and the ground, towns and woods lean in all four),
+#                            Switzerland's war for a moment between two of them, so that every piece is made again. Each time the wheel
+#                            is turned from 19,990 units to the ground and back, twice, over Vienna. zoomride.py: the frames over 33 ms
+#                            of a ride and the longest, the hand-over's ms and points, whether the switch reached the pieces, each turn
+#                            by itself. The memory needs two launches (speed-leanstill-nor's way). LPMORE=<name=value,...> adds settings.
 #   speed-piecesspread 12 min BY NAME ONLY (25 Dec)  THE MAP'S ARMIES AND FLEETS MADE ONLY WHERE THEY ARE SEEN, for a night after Saturday 26
 #                            December's (the map graphics thread's tc.Speed.PiecesSpread, 0 as it comes, 3 the value to try: cb2666cd7 on
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, or whose step player has no "set").
@@ -1849,6 +1860,19 @@ deckplanes() { local n="$1" r c=0 b w=usa-1942-03-landings-on v=sui-1944-03-late
   r=$(python3 -I "$b" --switch=tc.Speed.DeckPlanes "$O/months/$n.log" | cut -c1-420); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
   echo "    $n: the pictures to set side by side are in shots/$n (the Peloponnese of each block, with the pieces and without). THE BAR IS THE GRAPHICS THREAD'S: if the models cost under some 0.3 ms at 0, nothing more is asked of them; over it, what the switch spares is for that thread to weigh, with part 13 of its MAC-FLIGHTS.md for what is right and wrong in the pictures"; return $c; }
+# the hitch as the eye goes down over the armies and up again (26 Dec; the whole-game thread's tc.Speed.LeanStill 2: the pieces' models keep their points in the
+# chip's form, so a shadow switched turns none of them over): Germany's war of September 1943 opened four times in one launch, 1, 2, 2, 1, Switzerland's between two of
+# them, the wheel turned from 19,990 units to the ground and back twice each time. zoomride.py beside this script reads it. Its name first
+leanpieces() { local n="$1" r c=0 b w=ger-1943-09-late-war v=sui-1944-03-late-war; b="$(dirname "$0")/zoomride.py"; [ -e "$b" ] || b="$D/tool/zoomride.py"; [ -e "$b" ] || b="$T/speed_night/zoomride.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no zoomride.py beside this script or in the night's tools"; return 1; }
+  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1; cp "$MONTHS/lean-pieces.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 780 take "-TheaterSteps=$O/months/lean-pieces.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.LeanStill=1,tc.Speed.SteadyGlide=0${LPMORE:+,$LPMORE}"; r=$?
+  rm -f "$O/months/$w.json" "$O/months/$v.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'tc.Speed.LeanStill set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'Steps: .* wheel ' "$O/months/$n.log") turns of the wheel (60 is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n. WORTH ASKING BRIAN if the longest frame of a ride falls from over 33 ms to under it in both twins; whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
@@ -1991,6 +2015,11 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$MONTHS/deck-planes.steps.txt" ]; then out "$n" "no deck-planes.steps.txt in the month_wait folder beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
     elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" deckplanes "$n"; fi;;
+  speed-leanpieces) if ! has "LeanPieceKinds" Campaign/TheaterStillMesh.cpp; then out "$n" "this game's tc.Speed.LeanStill has no value 2 (the whole-game thread's 0c9abdac7 on claude/project-thread-an58ml)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has 'TEXT("wheel")' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no wheel (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/lean-pieces.steps.txt" ]; then out "$n" "no lean-pieces.steps.txt in the month_wait folder beside this script or in $T/speed_night"
+    elif [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ] || [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no ger-1943-09-late-war.json.gz or no sui-1944-03-late-war.json.gz in the month_wait folder: the war, and the one opened between two blocks"
+    else once "$NOW$n" leanpieces "$n"; fi;;
   speed-piecesspread) if ! has "tc.Speed.PiecesSpread" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PiecesSpread (the map graphics thread's cb2666cd7 on claude/project-thread-e1kzau)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
     elif [ ! -e "$MONTHS/pieces-spread.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no pieces-spread.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" piecesspread "$n"; fi;;
