@@ -521,7 +521,7 @@ namespace
 		const size_t Sky = Air.find("AirFeed::ReadSky(Opened[\"sky\"], S.Board)"), Raised = Air.find("Raised(S.Board)"), View = Air.find("AirFeed::ReadView(Opened[\"view\"], S.Board, First)");
 		Check(Sky < Raised && Raised < View && View != std::string::npos && Count(Air, "AirFeed::RaiseViews(S.Recording.Board, S.Recording.Views);") == 1, "the heights are set before the battle's first view is read, a recording's with it", "");
 		// The trails: read as the battle opens, told after each step of the show, built beside the frame's other work, laid at its end.
-		const size_t Advance = Air.find("S.Show.Advance(S.BattleT);"), Told = Air.find("TrailsFly();"), Build = Air.find("TrailsBuild();"), Draw = Air.find("\tDraw(Real);", Build == std::string::npos ? 0 : Build), Shown = Air.find("TrailsShow();");
+		const size_t Advance = Air.find("S.Show.Advance(LastFlown(Real, S.BattleT));"), Told = Air.find("TrailsFly();"), Build = Air.find("TrailsBuild();"), Draw = Air.find("\tDraw(Real);", Build == std::string::npos ? 0 : Build), Shown = Air.find("TrailsShow();");
 		Check(Count(Air, "TrailsRead();") == 1 && Advance < Told && Told < Build && Build < Draw && Draw < Shown && Shown != std::string::npos, "the scene's four calls, each once and in their order", "");
 		// (and in the row flyStraightIn's own loop, which flies minutes out of sight inside one frame)
 		const size_t Hidden = Hud.find("S.Show.Advance(S.BattleT);"), Laid = Hud.find("TrailsFly();", Hidden == std::string::npos ? 0 : Hidden), Flown = Hud.find("S.Cut.Flew(");

@@ -188,6 +188,6 @@ describe("the sky's words fit the sky", () => {
       }
     }
     expect(cloudWords('the Riviera', 6, day(0.75, 0.85, 1.15), true)).toBe(
-      '6/8 cloud over the Riviera, about usual for July: there are gaps enough for the defence to find the bombers, and for the bomb aimers to see their aiming point.');
+      '6/8 cloud over the Riviera, about usual for July: there are gaps enough for the defense to find the bombers, and for the bomb aimers to see their aiming point.');
   });
 });

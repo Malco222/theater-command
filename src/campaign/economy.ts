@@ -854,6 +854,23 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   return true;
 }
 
+/**
+ * (Peace at a price, parley.ts.) The works a country has on order that stand in ground it no longer holds and could be
+ * finished nowhere else (a level of fortification, of a town's building, a factory, a yard, a field) are taken back,
+ * whatever month they were ordered in, and their cost goes back to its treasury. For ground that changes hands by a
+ * treaty: what is lost in war is lost with its money, as before (deliver, deliverCivic, deliverArsenal). Returns what
+ * was taken back, in order: nothing where it has no such order there.
+ */
+export function worksTakenBack(g: Game, nat: string, ground: Set<number>): Build[] {
+  const n = g.nations[nat];
+  if (!n) return [];
+  const gone = n.queue.filter((b) => (b.what === 'fort' || b.what === 'civic' || b.what === 'work') && ground.has(b.region) && g.regions[b.region]?.ctrl !== nat);
+  if (!gone.length) return [];
+  n.queue = n.queue.filter((b) => !gone.includes(b));
+  for (const b of gone) n.pp += b.cost;
+  return gone;
+}
+
 /** The nearest place with room to a province: the fewest marches by friendly roads, then the lower number; with none by road, the fewest kilometres over the sea. */
 function nearestRoom(g: Game, nat: string, from: Region, room: (x: Region) => boolean): Region | null {
   const seen = new Set<number>([from.id]);

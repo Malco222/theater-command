@@ -57,10 +57,7 @@ bool AAirStage::GunOut(int32 Id, const FString& Mount, const FString& Strike, do
 	if (bShell)
 	{
 		++Ship->Hits;
-		if (Wakes.IsValid())
-		{
-			Wakes->Fleet.Struck(Id, TCHAR_TO_UTF8(*Strike));
-		}
+		WakeStruck(Id, Strike);
 		if (Ship->FirstHitAt < 0.0)
 		{
 			Ship->FirstHitAt = Now;

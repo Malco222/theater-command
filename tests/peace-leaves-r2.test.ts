@@ -11,6 +11,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { CEDE, setCede } from '../src/campaign/cedepeace';
+import { BUDGET, orderFort } from '../src/campaign/economy';
+import { restRipens, setGrounded } from '../src/campaign/grounded';
+import { standDownQuiet } from '../src/campaign/groundstaff';
 import { afterPaying, tryOut } from '../src/campaign/drypeace';
 import { parleyPay, parleyPrices } from '../src/campaign/parley';
 import { needOf, stores } from '../src/campaign/resources';
@@ -77,6 +80,46 @@ describe('the price paid in a copy', () => {
   });
 });
 
+describe('works on order in ground the peace gives away', () => {
+  // (The thread that tries to break the game, 26 December 2026: forts ordered at Formosa and Taihoku stayed on Japan's
+  // list in what was American ground, and were dropped the month they were due, with the money and without a word.)
+  it('are taken back with their cost, whatever month they were ordered in, and the news of the peace says so', () => {
+    const g = war(), n = g.nations.JAP;
+    const y = ['USA', 'SOV', 'UK', 'NED'].find((e) => { const h = tryOut(g); return parleyPay(h, e).ok && g.regions.filter((r) => r.ctrl === 'JAP' && h.regions[r.id].ctrl !== 'JAP' && r.owner === 'JAP').length >= 2; })!;
+    const h = tryOut(g);
+    parleyPay(h, y);
+    const goes = g.regions.filter((r) => r.ctrl === 'JAP' && r.owner === 'JAP' && h.regions[r.id].ctrl !== 'JAP'), stays = g.regions.find((r) => r.id === n.capital)!;
+    n.queue = n.queue.filter((b) => b.what !== 'fort');
+    n.pp += 1000;
+    const had = n.pp, there: NonNullable<ReturnType<typeof orderFort>>[] = [];
+    for (const r of goes) { const b = there.length < 2 ? orderFort(g, 'JAP', r.id) : null; if (b) there.push(b); }
+    const here = orderFort(g, 'JAP', stays.id)!;
+    expect(there).toHaveLength(2);
+    expect(here).not.toBeNull();
+    expect(n.pp).toBeCloseTo(had - there[0].cost - there[1].cost - here.cost, 6);
+    // (One of them ordered two months ago: by hand it could not be taken back any more.)
+    there[0].ordered = g.turn - 2;
+    const forts = (): number[] => n.queue.filter((b) => b.what === 'fort').map((b) => b.id);
+    expect(forts().sort()).toEqual([...there.map((b) => b.id), here.id].sort());
+    const done = parleyPay(g, y);
+    expect(done.ok).toBe(true);
+    expect(forts()).toEqual([here.id]);
+    expect(n.pp).toBeCloseTo(had - here.cost, 6);
+    const sum = Math.round((there[0].cost + there[1].cost) * BUDGET.scale).toLocaleString('en-US');
+    const at = [...new Set(there.map((b) => b.region))].map((id) => g.regions[id].name);
+    expect(done.said).toMatch(new RegExp(` The 2 works on order at .+ are taken back: ${sum} returns to the treasury\\.$`));
+    for (const name of at) expect(done.said).toContain(name);
+  });
+
+  it('nothing is said, and nothing taken back, where he has no works on order there', () => {
+    const g = war(), pp = g.nations.JAP.pp, q = g.nations.JAP.queue.length;
+    const done = parleyPay(g, 'NED');
+    expect(done.ok).toBe(true);
+    expect(done.said).not.toMatch(/on order/);
+    expect([g.nations.JAP.pp, g.nations.JAP.queue.length]).toEqual([pp, q]);
+  });
+});
+
 describe('PEACE TALKS', () => {
   it('a good deal less is said on the row in amber, and the button\'s words say all of it, with every place', () => {
     TC.load(june);
@@ -91,6 +134,27 @@ describe('PEACE TALKS', () => {
     for (const n of ['SOV', 'CHN', 'UK', 'USA', 'NED', 'FRA']) expect(pay(n), n).not.toMatch(/\d more|undefined|NaN|\{|  /);
     // The page is read, and nothing is written by it.
     expect(TC.save().text).toBe(save);
+  });
+
+  it('an order of the same month that moves his books moves what the page says of them', () => {
+    // (The thread that tries to break the game, 26 December 2026: Japan of June 1943 moved a fleet's base, and the page
+    // still said oil at 17 then 77 in 100 where a save read back said 13 then 62. The page kept its answer by the
+    // month, the wars, the ground and the corps. Here four air groups that stood down last month go back on patrol,
+    // which burns their oil in full again at once. An order to stand down moves nothing that month since 26 December
+    // 2026: the rest counts from the month after the order, grounded.ts.)
+    const g = war();
+    setGrounded(g, true);
+    expect(standDownQuiet(g, 'JAP').groups).toHaveLength(4);
+    restRipens(g, 'JAP');
+    TC.load(saveGame(g));
+    const them = ['NED', 'UK', 'USA'], before = them.map(pay);
+    expect(before[0]).toMatch(/Oil: 43 in 100 of what your forces need comes in today, and 15 in 100 after it\./);
+    expect(TC.act('ground:up').ok).toBe(true);
+    const page = them.map(pay);
+    for (let i = 0; i < them.length; i++) expect(page[i], them[i]).not.toBe(before[i]);
+    // What the page says is what the same war says read back from its save.
+    TC.load(TC.save().text);
+    expect(them.map(pay)).toEqual(page);
   });
 
   it('once one is paid the page reads the others afresh', () => {

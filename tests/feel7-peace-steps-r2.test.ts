@@ -67,10 +67,12 @@ describe('peace after the great war: the picture steps say what the rules give',
     says(`one red button ${all.label} (its hover ends "${all.tip!.split('It cannot be undone. ')[1]}")`);
     expect(orders).toContain(`press\t${all.label}`);
     const britain = talks.sections[0].rows.find((r) => r.nat === 'UK')!;
-    // (since the price of peace the dominions stand in Britain's row and sign with it: three rows for seven enemies)
-    expect(talks.sections[0].rows).toHaveLength(3);
+    // (Peace at a price, on in the ship list since 25 December 2026: the four dominions stand in Britain's row, and the
+    // counts on the row, the headline and the button are still of the seven countries the war ends with.)
+    expect(talks.sections[0].rows.map((r) => r.nat)).toEqual(['UK', 'FRA', 'NEP']);
     expect(britain.lines).toContain('Australia, Canada, South Africa and New Zealand sign when Britain does.');
-    for (const line of britain.lines.slice(-4)) says(`"${line}"`);
+    expect([offer.t, talks.headline, all.label]).toEqual(['7 COUNTRIES WILL SIGN A PEACE', '7 of your enemies will sign if you ask.', 'MAKE PEACE WITH ALL 7']);
+    for (const line of britain.lines.slice(-3)) says(`"${line}"`);
     says(`with a button ${britain.buttons[0].label}`);
     expect(['Sinai', 'Damascus'].map(holder)).toEqual(['TUR', 'TUR']);
     const done = TC().act(all.act, -1);

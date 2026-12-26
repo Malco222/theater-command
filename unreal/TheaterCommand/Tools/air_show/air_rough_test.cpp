@@ -338,7 +338,7 @@ namespace
 		Check(Count(Rules, "{ TEXT(\"flyRoughAir\"), TEXT(\"Rough air and close bursts rock the planes\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoRoughAir\"), false, TEXT(\"TheaterAirRoughAir\") }") == 1
 			&& Count(Ship, "{ TEXT(\"flyRoughAir\"), EKind::LandRule") == 1 && Count(Mine, "return FLandLive::RuleNow(TEXT(\"flyRoughAir\"));") == 1, "the row flyRoughAir on the card and in the ship list, read by the air battle", "");
 		Check(Count(Body(Scene, "bool AAirBattle::BeginReplay("), "\tRoughRead();") == 1 && Count(Body(Scene, "bool AAirBattle::BeginLiveCall("), "\tRoughRead();") == 1, "read once as each battle opens, a recording's and a live one's", "");
-		const size_t Flown = Scene.find("S.Show.Advance(S.BattleT);"), Laid = Scene.find("\tRoughStep();"), Played = Scene.find("\tPlayEffects();", Laid);
+		const size_t Flown = Scene.find("S.Show.Advance(LastFlown(Real, S.BattleT));"), Laid = Scene.find("\tRoughStep();"), Played = Scene.find("\tPlayEffects();", Laid);
 		Check(Count(Scene, "\tRoughStep();") == 1 && Flown < Laid && Played != std::string::npos, "worked out once a frame, after the show's own step and before its effects are played", "");
 		Check(Count(Body(Scene, "void AAirBattle::Draw("), "RoughLaid(P)") == 1 && Count(Body(Scene, "void AAirBattle::PlayEffects("), "RoughAt(E)") == 1, "each aircraft drawn as she rides, and what is hers played there", "");
 		const std::string Steps = Body(Mine, "void AAirBattle::RoughStep(");

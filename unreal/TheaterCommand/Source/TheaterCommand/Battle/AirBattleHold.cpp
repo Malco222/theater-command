@@ -36,6 +36,7 @@ bool AAirBattle::HoldAim(double Real, FVector& OutFocus, double& OutSpan, double
 	S.HoldQuiet = Asked.Equals(S.HoldAsked, 1e-6) ? S.HoldQuiet + Real : 0.0;
 	S.HoldAsked = Asked;
 	S.HeldPlane = -1;
+	S.bHeldBox = false;
 	if (!S.bHoldFight || !S.Show.Smooth() || !S.bSteadyEye || (S.Watch < 0 && !S.Hand.empty()))
 	{
 		return false;
@@ -80,5 +81,6 @@ bool AAirBattle::HoldAim(double Real, FVector& OutFocus, double& OutSpan, double
 	OutSpan = Aim.Span;
 	OutAway = Aim.TypeAway;
 	S.HeldPlane = Held.Plane;
+	S.bHeldBox = S.bRoam && Held.Plane < 0 && Held.Group >= 0 && S.Watch < 0;
 	return Aim.bFound;
 }

@@ -58,7 +58,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Marks, Sky, SkyIs, Men, Swimmers, Without, Rides, Flyer, Laid;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Marks, Sky, SkyIs, Men, Swimmers, Without, Flyer, Laid, Rides;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -1263,9 +1263,9 @@ int main(int Argc, char** Argv)
 	// The effects kit lights them, and tells where their flames stand; the oil lies under those.
 	const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
 	auto Kit = std::make_unique<KitFires::Scene>();
-	// Shells in the sea ("shells=ROW:AWAY:ASIDE:AGE[:INBOARD],...": a sizes row, metres off and to the right, seconds since; INBOARD
-	// the bearing of a ship it stands against; "water=FILE" shows their columns as moving pictures out of that sheet, "debris=FILE" what they throw off her).
-	struct Struck { std::string Row; double East, North, Age, Inboard; };
+	// Shells in the sea ("shells=ROW:AWAY:ASIDE:AGE[:INBOARD[:DYE]],...": a sizes row, metres off and to the right, seconds since; INBOARD
+	// the bearing of a ship it stands against, or nothing; DYE the dye of the ship that fired it, sea_splash.dyes; "water=FILE" shows their columns as moving pictures out of that sheet, "debris=FILE" what they throw off her).
+	struct Struck { std::string Row; double East, North, Age, Inboard; std::string Dye; };
 	std::vector<Struck> Shells;
 	for (std::stringstream Each(Ask.Shells); Each.good();)
 	{
@@ -1275,7 +1275,7 @@ int main(int Argc, char** Argv)
 		for (std::stringstream In(One); std::getline(In, Part, ':');) { Parts.push_back(Part); }
 		if (Parts.size() < 4) { continue; }
 		const double Off = std::atof(Parts[1].c_str()), Right = std::atof(Parts[2].c_str());
-		Shells.push_back({ Parts[0], EyeX + std::cos(Facing) * Off + std::sin(Facing) * Right, EyeY + std::sin(Facing) * Off - std::cos(Facing) * Right, std::atof(Parts[3].c_str()), Parts.size() > 4 ? std::atof(Parts[4].c_str()) : -1.0 });
+		Shells.push_back({ Parts[0], EyeX + std::cos(Facing) * Off + std::sin(Facing) * Right, EyeY + std::sin(Facing) * Off - std::cos(Facing) * Right, std::atof(Parts[3].c_str()), Parts.size() > 4 && !Parts[4].empty() ? std::atof(Parts[4].c_str()) : -1.0, Parts.size() > 5 ? Parts[5] : std::string() });
 	}
 	std::sort(Shells.begin(), Shells.end(), [](const Struck& A, const Struck& B) { return A.Age > B.Age; });
 	// Anti-aircraft shells bursting in the air ("flak=AWAY:ASIDE:UP:AGE,...": metres off, to the right and over the sea, seconds since).
@@ -2270,7 +2270,7 @@ int main(int Argc, char** Argv)
 			for (; Fell < Shells.size() && Ends - Shells[Fell].Age < Now + Runs; ++Fell)
 			{
 				const Struck& S = Shells[Fell];
-				Kit->Kit.Shell(Ends - S.Age, Vec(S.North, S.East, 0.0), S.Row.c_str(), "water", false, S.Inboard < 0.0 ? Vec() : Vec(std::sin(S.Inboard * Deg), std::cos(S.Inboard * Deg), 0.0));
+				Kit->Kit.Shell(Ends - S.Age, Vec(S.North, S.East, 0.0), S.Row.c_str(), "water", false, S.Inboard < 0.0 ? Vec() : Vec(std::sin(S.Inboard * Deg), std::cos(S.Inboard * Deg), 0.0), Vec(), S.Dye.c_str());
 			}
 			for (; Gone < Flak.size() && Ends - Flak[Gone].Age < Now + Runs; ++Gone)
 			{

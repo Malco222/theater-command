@@ -3443,11 +3443,11 @@ function laneOf(pieces: { x: number; y: number }[], road: [number, number][] | n
 
 /** What each kind of piece is called in a dispatch. */
 const MARK_WORDS: Record<string, string> = {
-  men: 'infantry', wagon: 'horse-drawn wagons', lorry: 'lorries', halftrack: 'half-tracks', car: 'staff cars', gun: 'field guns', aa: 'anti-aircraft guns', tank: 'tanks',
+  men: 'infantry', wagon: 'horse-drawn wagons', lorry: 'trucks', halftrack: 'half-tracks', car: 'staff cars', gun: 'field guns', aa: 'anti-aircraft guns', tank: 'tanks',
 };
 
 /**
- * The line for the biggest hit of a bomb pattern or a strafing pass, in plain words ("Bombs burst among the lorries:
+ * The line for the biggest hit of a bomb pattern or a strafing pass, in plain words ("Bombs burst among the trucks:
  * several are burning."); 'your' where the troops are the player's own.
  */
 function markWords(x: MarkNews, what: MarkWhat, own: boolean): string {

@@ -1,4 +1,4 @@
-// The way to an enemy overseas (release 2, row wayover, OFF until the owner answers; src/campaign/wayover.ts,
+// The way to an enemy overseas (release 2, row wayover, ON since 26 December 2026 by the coordinator's choice; src/campaign/wayover.ts,
 // wayoverrule.ts, navy.ts hisWay and coverHis, Rules/moves-way.ts). On the saved game of America in July 1944 from the
 // late wars' playtest of 26 December 2026: Japan still stood in January 1946 in that war, with six corps of three
 // divisions in Pennsylvania that no road led from to any front and Kushiro three seas from Honolulu.
@@ -42,9 +42,9 @@ const way = (): Section | undefined => page().sections.find((s) => s.heading.sta
 const at = (name: string): number => game().regions.find((r) => r.name === name)!.id;
 
 describe('the way to an enemy overseas', () => {
-  it('is off in the ship list until the owner answers, and the saved game carries it on', () => {
-    expect(SHIP).not.toContain('wayoverrule');
-    expect(read(`${SRC}Release2Ship.cpp`)).toMatch(/TEXT\("wayover"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("wayoverrule"\), false,/);
+  it('is on in the ship list by the coordinator\'s choice, and the saved game carries it on as well', () => {
+    expect(SHIP).toContain('wayoverrule');
+    expect(read(`${SRC}Release2Ship.cpp`)).toMatch(/TEXT\("wayover"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("wayoverrule"\), true,/);
     load();
     const g = game();
     expect([g.human, TC().view().date, wayOverOn(g), TC().view().wayover]).toEqual(['USA', 'July 1944', true, true]);

@@ -120,6 +120,12 @@ namespace AirWakes
 		return Found == Ships.end() ? 0.0 : Found->second.Speed;
 	}
 
+	double Fleet::CameOf(int Key) const
+	{
+		const auto Found = Ships.find(Key);
+		return Found == Ships.end() ? 0.0 : Found->second.Along;
+	}
+
 	void Fleet::Lay(const std::vector<Berth>& At, FleetWake::Scene& Out) const
 	{
 		Out.Now = Clock;

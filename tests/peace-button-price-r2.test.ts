@@ -183,7 +183,11 @@ describe('Britain and its dominions', () => {
     expect(parleyEnds(g).sort()).toEqual(foes.filter((x) => g.nations[x].alive).sort());
     TC.load(saveGame(g));
     const p = TC.page('peace');
-    expect(p.top.map((b) => [b.label, b.act, b.ok])).toEqual([['MAKE PEACE WITH ALL 2', 'parley:ask:all', true]]);
+    // (Two rows and two signatures, and six countries the war ends with: the button, the headline and the list's row
+    // count the countries, as the news of the peace names them. Until 26 December 2026 they counted rows, "ALL 2".)
+    expect(p.sections[0].rows.map((r: { nat: string }) => r.nat).sort()).toEqual(['FRA', 'UK']);
+    expect(p.top.map((b) => [b.label, b.act, b.ok])).toEqual([['MAKE PEACE WITH ALL 6', 'parley:ask:all', true]]);
+    expect(p.headline).toBe('6 of your enemies will sign if you ask.');
     // (It ends his last war: what that does to his money is said on the button, as on any offer that does.)
     expect(p.top[0].tip).toMatch(/It cannot be undone\. It would end your last war: your industry goes back to /);
     expect(TC.page('lastact').note).toContain(T.lastAct);

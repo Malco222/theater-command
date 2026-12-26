@@ -25,7 +25,8 @@ load	jap-1943-08-oil-lane-shut.json	does
 # buttons BACK ON PATROL OVER THAT SEA and THE MOBILE FLEET. Further down, an entry "Where it goes"
 # reads: "Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their
 # patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are
-# left up. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing." Under
+# left up. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter
+# of its oil." Under
 # COMES IN EACH MONTH · 2.9 the line "The southern oil lane · 0" reads "The Luzon Strait is closed to the ships of
 # Japan." (perhaps under the fold: the page must scroll there)
 press	THE OIL HAS RUN OUT
