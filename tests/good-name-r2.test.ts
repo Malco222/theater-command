@@ -1036,10 +1036,34 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     press(fresh, 'table:name:tab:deeds');
     expect(JSON.stringify(fresh.goodname ?? null)).toBe(before);
   });
+  it('what he picked on the page stays with that war and that seat', () => {
+    // (Every campaign started from the menu has the same seed. A pretend Germany's page, then a new war as Britain in the same
+    // sitting: the new page opened on Italy with no reasons under it, and an open question would have stood there too.)
+    const g = seat(britain);
+    press(g, 'table:name:tab:deeds');
+    expect(press(g, 'table:name:ask:walk').name!.place.ask).not.toBeNull();
+    expect(press(g, 'table:name').name!.rowsHead).toMatch(/^NOTHING YET/);
+    const other = seat(italy), page = press(other, 'table:name').name!;
+    expect([page.place.ask, page.rowsHead, page.pick?.nat]).toEqual([null, 'THE GREAT POWERS, THE LARGEST OF YOUR ALLIES AND ENEMIES, AND WHOEVER CHANGED ITS MIND', 'GER']);
+    // (An older month of the same war, loaded: a new sitting as well.)
+    const later = seat(britain);
+    month(later);
+    press(later, 'table:name:tab:foes');
+    expect(press(later, 'table:name').name!.rowsHead).toBe('THE COUNTRIES YOU ARE AT WAR WITH');
+    expect(press(g, 'table:name').name!.rowsHead).toMatch(/^THE GREAT POWERS/);
+    // (The same war a month on keeps what he picked.)
+    press(g, 'table:name:tab:foes');
+    month(g);
+    expect(press(g, 'table:name').name!.rowsHead).toBe('THE COUNTRIES YOU ARE AT WAR WITH');
+  });
   it('nothing that cannot be taken back happens without a question, and the question says what comes of it', () => {
     const g = seat(britain);
+    // (The Allies are many: he leads them, not "it".)
+    expect(press(g, 'table:name').name!.place.text).toMatch(/^You stand in the Allies, and you lead them\. /);
     const ask = press(g, 'table:name:ask:walk').name!.place.ask!;
     expect(ask.title).toBe('Walk out of the Allies tonight?');
+    // (Canada goes with him, so he is not alone: the card says what frees him to ask for peace.)
+    expect(ask.lines.filter((x) => x.includes('let you out'))).toEqual(['Your war with Germany goes on. Outside the Allies, you can ask an enemy to let you out.']);
     expect(ask.lines[0]).toBe('You are gone today. France wakes up to the news.');
     expect(ask.lines).toContain('Canada goes with you. Together you found the League of the Unaligned, and you lead it.'.replace('the League of the Unaligned', ask.lines.find((x) => x.startsWith('Canada goes'))!.slice('Canada goes with you. Together you found '.length, -', and you lead it.'.length)));
     expect(ask.lines.at(-1)).toBe('Every ally you leave remembers it for the rest of the war, and the whole world hears that you walk out on your friends.');
