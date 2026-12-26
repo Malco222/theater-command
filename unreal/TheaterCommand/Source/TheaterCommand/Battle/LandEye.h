@@ -1338,6 +1338,8 @@ namespace LandEye
 		Vec LastClose;
 		bool bClosePlaced = false, bCloseNow = false; // (the shot on the screen is one)
 		static constexpr double CloseDrift = 0.9;       // metres a second it moves across
+		std::vector<Vec> LowWere;                      // (the men the last of them low under trees were of)
+		static constexpr int LowPlenty = 5;             // (under trees, low among them: how many in one picture are enough)
 		int ThereStays = 0, TakenStyle = 0;
 		std::vector<ThereBeat> ThereLog;
 		/** The tanks that have fired of late or are about to (tracks, sorted), for the tanks' turn. */

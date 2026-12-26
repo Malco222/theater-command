@@ -81,10 +81,12 @@ namespace LandGrassFire
 	{
 		const LandField::Ground* Gp = &G;
 		if (bWet || G.SnowLying() > 0.02) return [](double, double) { return Growth::None; };
-		return [Gp](double X, double Y) {
+		// (on the dry steppe a field of the rules is a hay meadow, of the same straw as the grass round it: a fire goes on across it)
+		const bool bSteppe = G.OverAll() == LandField::LiesOver::Grass;
+		return [Gp, bSteppe](double X, double Y) {
 			const LandField::Surface Su = Gp->At(X, Y);
 			const bool bCorn = Su.What == LandField::Drawn::Crop && Gp->CornAt(X, Y);
-			const bool bGrass = Su.What == LandField::Drawn::Rough || Su.What == LandField::Drawn::Beyond || Su.What == LandField::Drawn::Pasture;
+			const bool bGrass = Su.What == LandField::Drawn::Rough || Su.What == LandField::Drawn::Beyond || Su.What == LandField::Drawn::Pasture || (bSteppe && Su.What == LandField::Drawn::Crop);
 			if (!bCorn && !bGrass) return Growth::None;
 			const std::string Fx = Su.Fx;
 			// ("mud": the thaw's and the autumn rains' wet ground, also on a day when nothing falls)
