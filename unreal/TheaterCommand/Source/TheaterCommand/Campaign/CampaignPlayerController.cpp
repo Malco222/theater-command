@@ -3155,10 +3155,23 @@ void ACampaignPlayerController::WheelDown()
 	}
 }
 
+bool ACampaignPlayerController::NobodyGoes()
+{
+	// (The game broken on purpose, 26 December 2026.) NONE leaves every corps of the army behind, and STAND AND DIG IN, FALL BACK,
+	// NO DRAFTS and the other orders of its card then did nothing without a word. A right-click has always said it.
+	if (PickedCorps.Num() > 0)
+	{
+		return false;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.5f);
+	Notify(TEXT("Every corps of this army has been told to stay behind. Press ALL, or click the corps the order is for."), 6.0);
+	return true;
+}
+
 void ACampaignPlayerController::SetStance(const FString& Posture)
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -3794,6 +3807,23 @@ namespace
 		return Count == 1 ? FString(TEXT("1 factory")) : FString::Printf(TEXT("%d factories"), Count);
 	}
 
+	/** The technology the rules' sentence asks for ("Needs the technology Tank arm. Open Research to begin it."): its name, or none. */
+	FString CardWhyTech(const FString& Why)
+	{
+		const FString Words(TEXT("Needs the technology "));
+		if (!Why.StartsWith(Words))
+		{
+			return FString();
+		}
+		const FString Name = Why.RightChop(Words.Len());
+		int32 Stop = Name.Find(TEXT(". Open Research"));
+		if (Stop == INDEX_NONE)
+		{
+			Stop = Name.Find(TEXT("."));
+		}
+		return (Stop == INDEX_NONE ? Name : Name.Left(Stop)).TrimStartAndEnd();
+	}
+
 	/**
 	 * (tc.UI.CardWhy) Money short: by how much, and the months of saving at what the treasury gains a month, as the BUILD
 	 * board's "the month your savings reach its price" reckons it (the rules' savedBy: what is short over the month's net).
@@ -4066,18 +4096,7 @@ FString ACampaignPlayerController::CardFamilyLine(bool bAir, int32 Here)
 		// the technology Tank arm": two reasons, and nowhere a word that both hold. Where the design offices hold the card
 		// as well, the head names both, the technology first as the card does, so the card's line is the head's first
 		// step. The technology's name is read from the rules' own sentence, as CardFixFor reads it.)
-		FString TechHeld;
-		const FString TechWords(TEXT("Needs the technology "));
-		if (Tanks->Why.StartsWith(TechWords))
-		{
-			TechHeld = Tanks->Why.RightChop(TechWords.Len());
-			int32 TechStop = TechHeld.Find(TEXT(". Open Research"));
-			if (TechStop == INDEX_NONE)
-			{
-				TechStop = TechHeld.Find(TEXT("."));
-			}
-			TechHeld = (TechStop == INDEX_NONE ? TechHeld : TechHeld.Left(TechStop)).TrimStartAndEnd();
-		}
+		const FString TechHeld = CardWhyTech(Tanks->Why);
 		Head = TechHeld.IsEmpty() ? FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need))
 			: FString::Printf(TEXT("Tanks need the technology %s and a town with %s."), *TechHeld, *CardWhyFactories(Need));
 	}
@@ -4847,6 +4866,12 @@ FString ACampaignPlayerController::ArmsLesson(bool bWhole)
 		{
 			continue;
 		}
+		const FString Tech = Fix.Go == ECardGo::Research && Family.IsEmpty() ? CardWhyTech(Fix.Line) : FString();
+		if (!Tech.IsEmpty())
+		{
+			// (An order he can follow, not the card's reason: "Tanks: Needs the technology Tank arm. Open Research to begin it.")
+			Held = FString::Printf(TEXT("research %s first, under RESEARCH on the top bar."), *Tech);
+		}
 		if (Fix.Go == ECardGo::Research && !Family.IsEmpty())
 		{
 			Held += TEXT(" RESEARCH on the top bar begins the technology.");
@@ -4872,7 +4897,7 @@ FString ACampaignPlayerController::ArmsLesson(bool bWhole)
 		return FString();
 	}
 	Lines.Add(TEXT("Order them all under BUILD on the top bar, or press 1."));
-	return FString::Join(Lines, bWhole ? TEXT("\n") : TEXT(" "));
+	return FString::Join(Lines, TEXT("\n")); // (a line to a kind, on the note as in the GUIDE)
 }
 
 bool ACampaignPlayerController::ShowArmsLesson()
@@ -6358,7 +6383,7 @@ void ACampaignPlayerController::SackGeneral(int32 GeneralId)
 void ACampaignPlayerController::ToggleDrafts()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -8291,7 +8316,8 @@ void ACampaignPlayerController::OpenHowToPlay()
 	FDocumentPage Guide;
 	Guide.bValid = true;
 	Guide.Title = TEXT("How to play");
-	Guide.Subtitle = TEXT("Theater Command, 1939 to 1945. Esc, or H again, closes this page.");
+	Guide.Subtitle = TEXT("Pick a heading to read about it. Esc, or H again, closes this page.");
+	Guide.bByHeading = true;
 	auto Add = [&Guide](const TCHAR* Heading, const TCHAR* Body)
 	{
 		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
@@ -8301,27 +8327,31 @@ void ACampaignPlayerController::OpenHowToPlay()
 	// (Release 2, tc.Map.Trackpad: the trackpad's fingers named where the switch is on)
 	Add(TEXT("THE TABLE"), IsTrackpadStyle()
 		? TEXT("You are looking down at a map table. Drag it, or slide two fingers on a trackpad, to move across it; scroll or pinch to zoom in where the pointer is; ")
-		  TEXT("right-drag, twist two fingers or press Q and E to turn the view, and hold Option as you slide to tilt it. Double-click open ground to glide there. ")
-		  TEXT("(OPTIONS can make the two-finger slide zoom instead.) ")
+		  TEXT("right-drag, twist two fingers or press Q and E to turn the view, and hold Option as you slide to tilt it. Double-click open ground to glide there.\n")
+		  TEXT("(OPTIONS can make the two-finger slide zoom instead.)\n")
 		  TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has.")
-		: TEXT("You are looking down at a map table. Drag to move across it, scroll to zoom, and right-drag (or press Q and E) to turn the view. ")
+		: TEXT("You are looking down at a map table. Drag to move across it, scroll to zoom, and right-drag (or press Q and E) to turn the view.\n")
 		  TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has."));
 	Add(TEXT("A MONTH"),
-		TEXT("Each turn is one month. Give your orders, then press END THE MONTH, or Enter. The other nations move, and the month's news is shown at the top right. ")
+		TEXT("Each turn is one month. Give your orders, then press END THE MONTH, or Enter. The other nations move, and the month's news stands as seals at the edge of the map: click one to read it. REPORT (R) has all of it.\n")
 		TEXT("Every corps has a few moves each month: marching through friendly ground costs one, and entering enemy ground costs more."));
+	if (IsQuietMonthsStyle())
+	{
+		// (release 2, the months nothing happens in: said where the month is)
+		Guide.Sections.Last().Body += TEXT("\nRUN QUIET MONTHS, under END THE MONTH, ends one quiet month after another and stops by itself when something needs you.");
+	}
 	// (The guided start's December pass: country goals, a town's number and the secret service had a clause or an old line here.)
 	Add(TEXT("WHAT WINNING MEANS"),
 		TEXT("GOALS (O), under the small map, shows what your country plays for. Every country has a short campaign and a long one, each with its own list and its own date, and many have a bold one beside them: an offer, never a duty. ")
 		TEXT("A tick marks what is done, and GO THERE looks at a place on the list.\n")
 		TEXT("Goals only judge the war, they never steer it. Win one or miss one, and you can play on."));
-	Add(TEXT("MOVING AND ATTACKING"),
-		TEXT("Click one of your flags to pick the army up. Ground it can march to lightens, ground it can attack turns red, and a neutral country's ground beside it turns amber. A dashed amber line marks how deep the enemy you can see could strike next month, fainter and finer round an ally's or a neutral's ground. ")
-		TEXT("Click where it should go and click again to send it, or drag the flag there. An attack first shows both armies and the odds: SEND THEM IN fights it, CALL IT OFF does not. Esc puts the army down.\n")
-		TEXT("NEXT ARMY (Tab), under END THE MONTH, goes round every army that still waits for an order, so that none is missed; STAND THIS MONTH on an army's card tells it to wait where it is. ")
-		TEXT("Right-click friendly ground too far for this month and the army marches there by itself over the months, halting if the enemy comes near. An army with no moves left can be sent on the same way: it sets off as the next month opens.\n")
-		TEXT("In the army's tray you can leave some corps behind, say what it does if attacked (stand, dig in or fall back), and send it BY SEA from a port. Beyond its march, a right-click on a place with a station dot sends it by rail along the lit lines, which takes its whole month.\n")
-		TEXT("What stands round an army's base says what it is about: sandbags and wire when it is dug in behind its fieldworks (a short row while it is still digging), tents and a fire when it is in camp and resting, ")
-		TEXT("a truck and crates while supply reaches it, and a red barred board when it is cut off. The dotted line to where an army would go has a ring for each province on the way, and ends in red where there would be a battle."));
+	// (The screens' check, 26 December 2026: one section of 330 words before. An army is sent with the right button, as the
+	// staff's notes, the army's tray and the keys' card all say; the second click on the same ground still does it.)
+	Add(TEXT("MOVING AN ARMY"),
+		TEXT("Click one of your flags to pick the army up. The ground it can reach lights up: right-click where it should go, or drag the flag there. Esc puts the army down.\n")
+		TEXT("NEXT ARMY (Tab), under END THE MONTH, goes round every army that still waits for an order, so that none is missed. STAND THIS MONTH on an army's card tells it to wait where it is. ")
+		TEXT("\nRight-click friendly ground too far for this month and the army marches there by itself over the months, halting if the enemy comes near. An army with no moves left can be sent on the same way: it sets off as the next month opens.\n")
+		TEXT("Beyond its march, a right-click on a place with a station dot sends it by rail along the lit lines, which takes its whole month. BY SEA, on its card, sails it from a port."));
 	if (IsTrackpadStyle())
 	{
 		// (release 2, tc.Map.Trackpad: a slide that begins on a flag moves the map; a short hold takes the flag in hand)
@@ -8334,15 +8364,23 @@ void ACampaignPlayerController::OpenHowToPlay()
 	}
 	if (IsGroupOrderStyle())
 	{
-		// (release 2, tc.UI.GroupOrder: several armies and one order, said at the end of MOVING AND ATTACKING)
-		Guide.Sections.Last().Body += TEXT(" To send several armies with one order, pick one up, hold Shift and click the others: each wears the ring. A right-click on ground of yours or a friend's then marches them all there, this month or over the months. An attack is still ordered army by army, with its odds in front of you.");
+		// (release 2, tc.UI.GroupOrder: several armies and one order, said at the end of MOVING AN ARMY)
+		Guide.Sections.Last().Body += TEXT("\nTo send several armies with one order, pick one up, hold Shift and click the others: each wears the ring. A right-click on ground of yours or a friend's then marches them all there. An attack is still ordered army by army, with its odds in front of you.");
 	}
+	Add(TEXT("ATTACKING"),
+		TEXT("With an army in hand, ground it can attack turns red, and a neutral country's ground beside it turns amber. Right-click red ground and a card shows both armies, the odds and your chance. Nothing is spent until you say so.\n")
+		TEXT("SEND THEM IN fights it, CALL IT OFF does not. FIGHT IT YOURSELF, where the card offers it, takes you onto the battlefield: you place your units, then order them as the battle runs.\n")
+		TEXT("If your army may be attacked, its card says what it does then: stand and dig in, or fall back. A dashed amber line on the map marks how deep the enemy you can see could strike next month, fainter and finer round an ally's or a neutral's ground."));
 	if (IsResultRibbonStyle() && IsMomentBannerStyle())
 	{
 		// (release 2, tc.UI.ResultRibbon: where a battle's result is told, said where SEND THEM IN is said)
-		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("SEND THEM IN fights it, CALL IT OFF does not."),
-			TEXT("SEND THEM IN fights it, CALL IT OFF does not. Once it is fought the card puts itself down: the smoke rises where they fought, and a ribbon at the top of the map says who won and what it cost. K opens the battle's whole card again, and Enter puts the ribbon away."));
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("then order them as the battle runs.\n"),
+			TEXT("then order them as the battle runs.\nOnce it is fought, the smoke rises where they fought and a ribbon at the top of the map says who won and what it cost. K opens the battle's whole card again, and Enter puts the ribbon away.\n"));
 	}
+	Add(TEXT("WHAT AN ARMY'S CAMP SAYS"),
+		TEXT("What stands round an army says what it is about: sandbags and wire when it is dug in behind its fieldworks (a short row while it is still digging), tents and a fire when it is in camp and resting, ")
+		TEXT("a truck and crates while supply reaches it, and a red barred board when it is cut off.\n")
+		TEXT("The dotted line to where an army would go has a ring for each province on the way, and ends in red where there would be a battle."));
 	Add(TEXT("WAR AND PEACE"),
 		TEXT("Marching onto amber ground means declaring war. The game first tells you who that country's friends are and what will follow, and nothing happens unless you say yes.\n")
 		TEXT("DIPLOMACY shows who is at war, where every neutral stands between the Axis and the Allies, and lets you court a neutral with political capital. ")
@@ -8425,48 +8463,52 @@ void ACampaignPlayerController::OpenHowToPlay()
 		}
 	}
 	Add(TEXT("OIL AND SUPPLIES"),
-		TEXT("In the grand campaign a great power keeps stocks of oil and of supplies. The two gauges under the treasury show how full the depots are and how many months they will last; rest the mouse on one to read where it comes from and where it goes. ")
+		TEXT("In the grand campaign a great power keeps stocks of oil and of supplies. The gauges by the treasury show how full the depots are; rest the mouse on one to read how long it will last, where it comes from and where it goes.\n")
 		TEXT("Tanks, aircraft and ships burn oil, and the people at home and the army eat supplies. Much of both comes by sea along the dashed lanes on the map: pale where cargoes get through, amber where raiders are at them, red where the lane is cut. The game warns you when a stock has six months left."));
 	Add(TEXT("RESEARCH AND GENERALS"),
-		TEXT("RESEARCH is where your research teams get their work. In the grand campaign it is a tree of technologies: pick one for each idle team, because a team never chooses for itself, and the button at the top says when some are idle. ")
+		TEXT("RESEARCH is where your research teams get their work. In the grand campaign it is a tree of technologies: pick one for each idle team. The number on the button at the top says how many are idle. ")
 		TEXT("Some technologies unlock orders in the arsenal, and medium and heavy tanks, long-range fighters and heavy bombers change the models on your pieces. In a historical scenario research keeps to history's dates, and you move design teams between branches instead.\n")
-		TEXT("GENERALS lists your commanders. Give a waiting general a corps, promote an officer from the ranks, and spend the skill points your generals earn in battle. A corps with no general fights by the book."));
+		TEXT("GENERALS (2) lists your commanders. Give a waiting general a corps, promote an officer from the ranks, and spend the skill points your generals earn in battle. A corps with no general fights by the book."));
 	Door(TEXT("unlock orders in the arsenal"), TEXT("unlock new orders under BUILD"));
+	if (const FCampaignSession* Teams = GetSession(); Teams && Teams->GetView().bLabGoals)
+	{
+		// (release 2, labgoals.ts: with a goal set, a team does choose for itself)
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("pick one for each idle team. "), TEXT("pick one for each idle team, or press WORK TOWARD IT on one still locked, and your teams find their own way to it, step by step. "));
+	}
 	Add(TEXT("RIVERS, RAILWAYS AND ENGINEERS"),
-		TEXT("The great rivers are crossed at bridges. Blow the bridges and nothing on wheels or tracks can cross until engineers rebuild them. ")
+		TEXT("The great rivers are crossed at bridges. Blow the bridges and nothing on wheels or tracks can cross until engineers rebuild them.\n")
 		TEXT("Armies are fed along the railways, and troops beyond a cut line fight weaker until engineers relay it. Click a province to see the work that can be ordered there."));
 	Add(TEXT("FINDING YOUR WAY ABOUT"),
-		TEXT("The small map in the corner shows every country in its color, your armies in white, your allies' in blue and the enemy's in red. Click or drag on it to look somewhere else. ")
+		TEXT("The small map in the corner shows every country in its color, your armies in white, your allies' in blue and the enemy's in red. Click or drag on it to look somewhere else.\n")
 		TEXT("Under it: FORCES (L) lists every army, fleet and airfield you command with a way to each; REPORT (R) is what every nation did last month; GOALS (O) is what winning means and how far you have got; ")
-		TEXT("CAPITAL (C) looks at your capital; and MAP VIEWS (Y) steps through the map as it is, the wealth view (gold by what a province pays, so you can see what is worth taking) and friend and foe (your ground green, your allies' blue, your enemies' red). ")
+		TEXT("CAPITAL (C) looks at your capital; and MAP VIEWS (Y) steps through the map as it is, the wealth view (gold by what a province pays, so you can see what is worth taking) and friend and foe (your ground green, your allies' blue, your enemies' red).\n")
 		TEXT("Click a province to see its chief town and THE PRIZE: what taking it would be worth to you. Its RECRUIT and WORKS tabs hold what can be ordered there. ")
-		TEXT("The line beside END THE MONTH says how many armies can still move: click it, or press Tab, to go to the next. ")
-		TEXT("The room's day goes slowly by, and at night the towns on the map light their windows; T holds it at day or at night. ")
-		TEXT("The date plate says when the weather is against you: in the mud of the eastern spring and autumn the ground there turns brown and every army on it is slowed, and in the eastern winter armies without winter kit fight and march badly. ")
+		TEXT("The room's day goes slowly by, and at night the towns on the map light their windows; T holds it at day or at night.\n")
+		TEXT("The date plate says when the weather is against you: in the mud of the eastern spring and autumn the ground there turns brown and every army on it is slowed, and in the eastern winter armies without winter kit fight and march badly.\n")
 		TEXT("In the grand campaign, ground under a shadow is ground you have no eyes on: what stands there is not known until your troops, your allies, an agent or a reconnaissance flight come near."));
 	Door(TEXT("Its RECRUIT and WORKS tabs hold what can be ordered there."), TEXT("What can be ordered there, and in every other town, is under BUILD on the top bar."));
 	if (IsDispatchLogStyle())
 	{
 		// (release 2, tc.UI.DispatchLog: where a notice can be read again once it has left the screen)
-		Guide.Sections.Last().Body += TEXT(" What your staff tells you at the top of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first.");
+		Guide.Sections.Last().Body += TEXT("\nWhat your staff tells you at the top of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first.");
 	}
 	Add(TEXT("YOUR ARMIES' CARDS"),
-		TEXT("Pick an army up and each corps is a card, with a small card for each of its divisions: its name, its strength and its stripes of experience. ")
-		TEXT("Two bars belong to the whole corps. MORALE rises with victories, on home soil, with friends near and with rest, and falls with defeats, hunger and want of pay; it is worth up to fifteen parts in a hundred in battle. ")
-		TEXT("Where an ally's corps stand beside your army, the tray offers to ASK them TO JOIN: they march and attack under your orders, keep their own flag, and go home when you SEND them BACK or leave them a month without your troops. ")
+		TEXT("Pick an army up and each corps is a card, with a small card for each of its divisions: its name, its strength and its stripes of experience.\n")
+		TEXT("Two bars belong to the whole corps. MORALE rises with victories, on home soil, with friends near and with rest, and falls with defeats, hunger and want of pay; it is worth up to fifteen parts in a hundred in battle.\n")
+		TEXT("Where an ally's corps stand beside your army, the tray offers to ASK them TO JOIN: they march and attack under your orders, keep their own flag, and go home when you SEND them BACK or leave them a month without your troops.\n")
 		TEXT("REST is spent by marching and fighting. A corps that neither moves nor fights for a whole month rests: it takes replacements half as fast again, and its morale and rest rise. Point at the bars to read why they stand where they do."));
 	Add(TEXT("FLEETS"),
-		TEXT("A fleet is picked up like an army: click its flag, and its ships are dealt as cards. The seas it can reach this month are ringed in brass. Right-click a ringed sea to send it there, or its own harbor to bring it home. ")
-		TEXT("PATROL seeks out the enemy's warships and guards your convoys; RAID SHIPPING goes for merchant ships and keeps clear of a fight; HUNT SUBMARINES sweeps a sea with the fleet's destroyers. ")
-		TEXT("In the grand campaign a fleet with heavy guns can shell an enemy coast: the coasts it can reach turn red, and a right-click on one shows what the guns would do to the troops there or to the city before you give the word. ")
-		TEXT("ORDERS opens everything else: every sea in reach with the enemy known there, the shipping lanes it could escort and what that would save, and the way to split ships off as a fleet of their own or join another fleet. ")
-		TEXT("Heavy ships want destroyers round them: a thinly screened fleet risks a torpedo. ")
+		TEXT("A fleet is picked up like an army: click its flag, and its ships are dealt as cards. The seas it can reach this month are ringed in brass. Right-click a ringed sea to send it there, or its own harbor to bring it home.\n")
+		TEXT("PATROL seeks out the enemy's warships and guards your convoys; RAID SHIPPING goes for merchant ships and keeps clear of a fight; HUNT SUBMARINES sweeps a sea with the fleet's destroyers.\n")
+		TEXT("In the grand campaign a fleet with heavy guns can shell an enemy coast: the coasts it can reach turn red, and a right-click on one shows what the guns would do to the troops there or to the city before you give the word.\n")
+		TEXT("ORDERS opens everything else: every sea in reach with the enemy known there, the shipping lanes it could escort and what that would save, and the way to split ships off as a fleet of their own or join another fleet.\n")
+		TEXT("Heavy ships want destroyers round them: a thinly screened fleet risks a torpedo.\n")
 		TEXT("A corps in a port can go BY SEA to a friendly port or land on an enemy coast. Before a landing the game tells you what it will meet, and asks."));
 	Add(TEXT("THE AIR WAR"),
-		TEXT("Aircraft belong to airfields, which stand on the map: a landing ground, an airfield, an air base. Click an airfield to open it and see the air groups based there. ")
-		TEXT("A fighter group patrols its own sky, sticks with a bomber group as escort, or rests. Any group can fly one raid a month. To plan a raid you pick its kind and its target, and you are shown the chance of success and the losses to expect. ")
-		TEXT("Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number. The raid is flown at once, and you watch it go. ")
-		TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on. ")
+		TEXT("Aircraft belong to airfields, which stand on the map: a landing ground, an airfield, an air base. Click an airfield to open it and see the air groups based there.\n")
+		TEXT("A fighter group patrols its own sky, sticks with a bomber group as escort, or rests. Any group can fly one raid a month. To plan a raid you pick its kind and its target, and you are shown the chance of success and the losses to expect.\n")
+		TEXT("Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number. FLY THE RAID sends them at once and you watch it go; FLY IT YOURSELF, where the card offers it, lets you lead them in the air.\n")
+		TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on.\n")
 		TEXT("Engineers lay out new airfields and enlarge old ones; "));
 	// (Release 2, tc.UI.BuildDoor: the door that builds bigger airfields, as the top bar names it.)
 	Guide.Sections.Last().Body += IsBuildDoorStyle()
@@ -8475,8 +8517,8 @@ void ACampaignPlayerController::OpenHowToPlay()
 	// ---- (release 2, tc.UI.MomentBanner: how the month's great events are told with the banners on)
 	if (IsMomentBannerStyle())
 	{
-		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on. "),
-			TEXT("When a month brings great events, a banner at the top of the map tells each for a few seconds: K plays its newsreel or opens its card, and G goes to the place. Space skips a newsreel, and with no banner up K turns newsreels off or on. "));
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on.\n"),
+			TEXT("When a month brings great events, a banner at the top of the map tells each for a few seconds: K plays its newsreel or opens its card, and G goes to the place. Space skips a newsreel, and with no banner up K turns newsreels off or on.\n"));
 	}
 	// ---- (end release 2)
 	if (FCampaignSession* Session = GetSession())
@@ -9056,7 +9098,7 @@ void ACampaignPlayerController::SetAgentWork(const FString& Act)
 void ACampaignPlayerController::StandThisMonth()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -9077,7 +9119,7 @@ bool ACampaignPlayerController::IsStandingThisMonth() const
 void ACampaignPlayerController::HoldThisLine()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -14617,7 +14659,7 @@ void ACampaignPlayerController::LayOutLook()
 void ACampaignPlayerController::TrayTownOrder(int32 Which)
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || !Map.IsValid() || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0 || IsAnswering())
+	if (!Session || !Map.IsValid() || ArmyRegion == INDEX_NONE || IsAnswering() || NobodyGoes())
 	{
 		return;
 	}

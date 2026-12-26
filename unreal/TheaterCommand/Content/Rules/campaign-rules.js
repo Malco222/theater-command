@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5ff6de18d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 30af8e21c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -85661,7 +85661,7 @@
     const C5 = RIVALS.characters[character];
     const source = plansKnown(g2, nat);
     const me = g2.human;
-    const name5 = (id) => g2.nations[id]?.name ?? id;
+    const name5 = (id) => g2.nations[id] ? theName(g2.nations[id]) : id;
     const efforts = !source ? [] : effortsOf(g2, nat).map((e) => ({
       name: e.name,
       target: e.target,
@@ -165960,7 +165960,7 @@
         const field7 = `airfield at ${placeName(r.place)}`, works3 = `fieldworks at ${placeName(r.place)}`;
         const rails = (r.mission === "bomb" || r.mission === "night") && (/^The (?:railway through|bombs fell on the rail yards of) /.test(r.result) || r.region >= 0 && g2.regions[r.region]?.fac === 0 && /^No bombers /.test(r.result));
         const cut3 = /^The railway through .+ is cut/.test(r.result);
-        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town2)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named10 ? cap25(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbor`, `${what} struck the ships in harbor.`, "The raid on the harbor was beaten off."] : r.mission === "fleet" ? ["fleet", cap25(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap25(r.place.replace(/^the /, "The ")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named10 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town2), `${what} broke down its defenses.`, "The raid on its defenses was beaten off."] : ["factories", named10 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
+        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town2)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named10 ? cap25(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbor`, `${what} struck the ships in harbor.`, "The raid on the harbor was beaten off."] : r.mission === "fleet" ? ["fleet", cap25(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap25(r.place.replace(/^the /i, "")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named10 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town2), `${what} broke down its defenses.`, "The raid on its defenses was beaten off."] : ["factories", named10 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
         row5.picture = pic;
         row5.place = place4;
         row5.line = r.won ? att ? hit : hit.replace(/^([\d,]+) (bombers|aircraft)/, "Their $2") : miss;
@@ -166660,6 +166660,10 @@
       const lostHere = { n: num13(ours2), label: att ? plane === "bomber" ? `bomber${ours2 === 1 ? "" : "s"} lost` : "aircraft lost" : ours2 === 1 ? "fighter lost" : "fighters lost" };
       row5.figures = att ? ours2 ? [lostHere] : theirs ? [shot] : [] : theirs ? [shot] : ours2 ? [lostHere] : [];
       row5.facts = [{ n: num13(sum6((f) => f.flown)), label: att ? "aircraft flew" : "aircraft came" }, { n: num13(ours2), label: "lost" }, { n: num13(theirs), label: "of theirs shot down" }];
+      if (bombed.some((x) => x.row.theirs !== row5.theirs)) {
+        row5.theirs = null;
+        delete row5.join;
+      }
       for (const x of bombed) if (x !== keep7) ranked2.splice(ranked2.indexOf(x), 1);
     }
     card.bands = banded.slice(0, 2).map((b) => b.band);
@@ -170345,7 +170349,7 @@
   var ROOM2 = {
     forces: { rows: 12 },
     moves: { rows: 5, row: 46 },
-    goals: { row: 60 },
+    goals: { row: 60, lead: 120 },
     spies: { rows: 8, row: 14 },
     crossings: { rows: 5, calm: true }
   };
@@ -170438,8 +170442,8 @@
       } else if (!s.rows.length && words2(text) > TEXT) {
         how.push({ key: `how.${part2}`, label: s.heading.split("  ·  ")[0].toUpperCase(), text });
         continue;
-      } else if (s.rows.length && words2(text) > LEAD2) {
-        const [first2, rest] = lead2(text, LEAD2);
+      } else if (s.rows.length && words2(text) > (room2.lead ?? LEAD2)) {
+        const [first2, rest] = lead2(text, room2.lead ?? LEAD2);
         if (rest) {
           text = first2;
           how.push({ key: `how.${part2}`, label: s.heading.split("  ·  ")[0].toUpperCase(), text: rest });
@@ -180872,7 +180876,7 @@
         const goal = goalOf(s, me.id, key11);
         if (!goal || goalState(s, key11) !== "open" || goalBarred(s, me.id, goal)) continue;
         const checks = goalChecks(s, me.id, goal);
-        lines2.push(`The ${GOAL_NAME[key11]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalWhen(goal, (t) => turnToDate(t).label)}.`);
+        lines2.push(`The ${GOAL_NAME[key11]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalDue(s, me.id, goal)}.`);
         break;
       }
       const months10 = s.turn - 1;
@@ -185374,11 +185378,18 @@ ${standing12}`,
       note: !ok4 ? "The next aim is for a country you lead in the grand campaign." : nextAimOn(s) ? `The next aim is on: beside your campaigns you always have one near thing to play for, an offer with a year to run and never a duty. Won or left, another follows.${a && a.state === "open" ? ` Yours now: ${a.title}. The O key shows it.` : ""}` : "The next aim is off: no aim is set, and the one that stood is gone. Your campaigns are as they were."
     };
   }
+  var goalDue = (s, me, goal) => goalWhen(goal, (turn2) => turnToDate(turn2).label, goalEndsIn(s, me, goal), goal.war ? theName2(s, goal.war.with) : "");
+  function goalLostWhy(s, me, goal, key11, done) {
+    const n = s.nations[me], end2 = goalEndsIn(s, me, goal);
+    if (key11 === "bold" && n?.alive) return "Not taken up: its time ran out.";
+    if (!n?.alive && !(goal.outlast === void 0 && (n?.fellOn?.turn ?? s.turn) > end2)) return "Lost: the country fell first.";
+    if (goal.outlast !== void 0 || !Number.isFinite(end2) || s.turn <= end2) return "Lost: its time ran out.";
+    return `Lost: its time ran out ${goal.until !== void 0 ? `when ${turnToDate(end2 + 1).label} opened` : `at the end of ${turnToDate(end2).label}`}${done ? ". All of it is yours today, but too late" : ""}.`;
+  }
   function goalsPage(s) {
     const me = s.human ?? playerLost(s) ?? fallenNation;
     if (!me || !s.nations[me]) return null;
     const gone = !s.human;
-    const date4 = (turn2) => turnToDate(turn2).label;
     const sections = [];
     let open5 = 0, wonAny = 0;
     for (const key11 of GOAL_KEYS) {
@@ -185388,10 +185399,10 @@ ${standing12}`,
       const state = goalState(s, key11) === "open" && barred3 ? "out" : goalState(s, key11);
       const checks = goalChecks(s, me, goal);
       const done = checks.filter((c) => c.done).length;
-      const left2 = goalEnds(goal) - s.turn + 1;
+      const left2 = goalEndsIn(s, me, goal) - s.turn + 1;
       if (state === "open") open5++;
       if (state === "won") wonAny++;
-      const standing12 = state === "won" ? "Won." : state === "lost" ? key11 === "bold" && s.nations[me]?.alive ? "Not taken up: its time ran out." : "Lost: its time ran out, or the country fell." : state === "out" ? barred3 && goal.trade?.length ? "Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS." : "Not in play in this campaign." : `${done} of ${checks.length} done, ${goalWhen(goal, date4)}${goal.outlast === void 0 && left2 > 0 ? ` (${left2} month${left2 === 1 ? "" : "s"} left)` : ""}.`;
+      const standing12 = state === "won" ? "Won." : state === "lost" ? goalLostWhy(s, me, goal, key11, done === checks.length) : state === "out" ? barred3 && goal.trade?.length ? "Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS." : "Not in play in this campaign." : `${done} of ${checks.length} done, ${goalDue(s, me, goal)}${goal.outlast === void 0 && left2 > 0 && Number.isFinite(left2) ? ` (${left2} month${left2 === 1 ? "" : "s"} left)` : ""}.`;
       sections.push({
         heading: `THE ${GOAL_NAME[key11].toUpperCase()}  ·  ${goal.title.toUpperCase()}`,
         text: `${goal.text}${key11 === "bold" && state === "open" ? "\nAn offer, never a duty: nothing is lost by leaving it." : ""}
@@ -187544,12 +187555,17 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     ];
     const secure = !!x.secure;
     const standing12 = secure && falling ? `The cabinet has no trust left in you. Your office is secure, so it cannot bring you down, but it still withholds. ${v.withheld ?? ""}` : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.` : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months10(v.crisisMonths)} running the cabinet falls (it has been there for ${months10(v.low)}).` : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months10(v.crisisMonths)} running, the cabinet falls.`;
+    const office = `${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. `;
+    const purse2 = `Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? "−" : "+"}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. `;
+    const pressing3 = `${falling ? `${standing12} ` : ""}${v.doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${v.withheld ?? ""} ` : ""}`;
     return {
       id: "cabinet",
       title: "THE CABINET",
       // (the headline is one short line: the screen cuts a long one off. Trust is shown rounded down, as the cabinet reckons it.)
       headline: `Trust ${Math.floor(v.trust)} of 100  ·  ${v.trustWord}`,
-      note: `${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? "−" : "+"}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${v.doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${v.withheld ?? ""} ` : ""}${cabinetTab === "now" ? `${v.form.blurb} ` : ""}${standing12} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+      // (What presses comes first: a short page shows the first words of this, and it put away that the cabinet is about to fall, and what
+      // its doubts cost him. The screens' check, 26 December 2026.)
+      note: `${pressing3}${pressing3 ? `${purse2}${office}` : `${office}${purse2}`}${cabinetTab === "now" ? `${v.form.blurb} ` : ""}${falling ? "" : `${standing12} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
       top: [
         ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? "This page is open." : t.tip })),
         secure ? { label: "LET IT BRING ME DOWN", act: "cabinet:office:fall", ok: true, danger: true, tip: "Your office is secure now. The cabinet never falls and you are never turned out of office, though a cabinet that doubts you still holds back money and political capital. Press to let it bring you down: a cabinet left with no trust in you for months running then falls." } : { label: "MAKE MY OFFICE SECURE", act: "cabinet:office:secure", ok: true, tip: `A cabinet left with no trust in you for ${months10(v.crisisMonths)} running falls. Press to make your office secure: the cabinet, its ministers, directives and trust all work as they do, and it still withholds when it doubts you, but it never falls.` },
@@ -190736,7 +190752,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
   }
   function lessonShown(s, l, open5 = false, of2 = LESSONS.length, names8) {
     const w = lessonWords(s, l, LESSON_GAME, "", open5, names8);
-    return { kind: "lesson", id: l.id, n: l.n, of: of2, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
+    return { kind: "lesson", id: l.id, n: l.n, of: of2, head: w.head, text: placesSaid(s, w.text), deed: w.deed, does: l.does, due: l.due };
   }
   var lessonPlace = (s, reg) => placeThe(s.regions[reg].name);
   var fromCapital = (s, reg) => {
@@ -190762,7 +190778,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     for (const key11 of ["short", "long"]) {
       const goal = goalState(s, key11) === "open" ? goalOf(s, me, key11) : void 0;
       if (!goal || goalBarred(s, me, goal)) continue;
-      const when7 = goalWhen(goal, (turn2) => turnToDate(turn2).label);
+      const when7 = goalDue(s, me, goal);
       return { goal: GOAL_NAME[key11], when: goal.until === void 0 && goal.outlast === void 0 ? `must be won ${when7}` : `is ${when7}` };
     }
     return void 0;
@@ -190910,16 +190926,17 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     const all = [...LESSONS, ...MORE2];
     const waiting3 = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur || lessonStood(l.id)));
     const done = all.filter((l) => isDone(lessonBook, l.id)).length;
-    const state = `${done ? `${WORD_COUNT[done]} done.` : "None done yet."}${waiting3.length ? ` ${waiting3.length === 1 ? "One is" : `${WORD_COUNT[waiting3.length]} are`} waiting for you.` : ""}`;
+    const state = `${done ? `${WORD_COUNT[done]} done.` : "None done yet."}${waiting3.length ? ` ${waiting3.length === 1 ? "One is" : `${WORD_COUNT[waiting3.length]} are`} waiting for you.` : ""}${done + waiting3.length < all.length ? " Press a line to read it." : ""}`;
     let lit = false;
+    const said = (l) => s ? { text: placesSaid(s, lessonWords(s, l, LESSON_GAME).text) } : {};
     const row5 = (l) => {
-      if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: "done", lit: false };
+      if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: "done", lit: false, ...said(l) };
       if (waiting3.includes(l)) {
         const glow = !lit;
         lit = true;
         return { id: l.id, n: l.n, head: l.head, state: "now", lit: glow };
       }
-      return { id: l.id, n: l.n, head: l.head, state: "later", lit: false };
+      return { id: l.id, n: l.n, head: l.head, state: "later", lit: false, ...said(l) };
     };
     const groups = [
       ...LESSON_GROUPS.map((gr, k) => ({ label: first2 ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row5) })),
