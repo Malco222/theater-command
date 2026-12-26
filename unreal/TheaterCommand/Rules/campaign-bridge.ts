@@ -17298,6 +17298,10 @@ function lessonNow(moment: LessonMoment = {}) {
       if (fresh !== undefined) lessonTipDue(s, 'cut', fresh);
       lessonCuts = now;
     }
+    // (The newcomer's night of 26 December 2026: "Read the month card" came back to card after card until one of its pins was
+    // clicked, for a player who reads his cards and goes on by his list.) A note that has lain on the cards of its months
+    // (STANDS_MOST) is read: it is done as the next card opens.
+    if (m.card && lessonStood('card') && !lessonBook.later.includes('card')) lessonDid(s, 'line', m);
     const l = currentLesson(s, lessonBook, m, lessonStood);
     // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. GOALS
     // goes before a lesson once the first that is due has had its months on the desk, since it names a month that ends the
