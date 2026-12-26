@@ -20,6 +20,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { (globalThis as { TC_FAR?: number }).TC_FAR = 1; });
 
+import { aimView, layAim } from '../src/campaign/aims';
 import { rowsOf, titleOf, yourGoods, yours, bargainsMonth } from '../src/campaign/bargains';
 import { attacksNow } from '../src/campaign/goodattacks';
 import { helpTo } from '../src/campaign/danger';
@@ -170,5 +171,30 @@ describe('what the list says of towns', () => {
     TC().r2Ship(SHIP);
     expect(list().filter((r) => / ENDS (THE|A) WAR/.test(r.t))).toEqual([]);
     expect(rows(/^TOWNS TO SURROUND/).find((r) => /^Zagreb/.test(r.title))!.lines[0]).toBe('Yugoslavia gives up the moment the town falls, and your war with Yugoslavia is over.');
+  });
+});
+
+describe('a small country whose wars are won', () => {
+  const words = (): string => (TC().page('goals') as { sections: { heading: string; text: string }[] }).sections.slice(-1)[0].text;
+  it('is offered the next country it could beat, as a great power is', () => {
+    const g = war('1943-01-all-beaten'), hers = (id: string): number => g.nations[id].capital;
+    expect(['BUL', 'HUN', 'YUG'].map((id) => [g.nations[id].alive, g.regions[hers(id)].ctrl])).toEqual([[false, 'ROM'], [false, 'ROM'], [false, 'ROM']]);
+    expect(aimView(g, 'ROM')).toMatchObject({ state: 'won', title: 'Take Zagreb' });
+    expect(layAim(g, 'ROM')).toBe('Beat Slovakia');
+    // (Not one that asks for a thing more, and not one that has beaten nobody.)
+    const more = war('1943-01-all-beaten');
+    more.regions[at(more, 'Ploiesti')].ctrl = 'BUL';
+    expect(layAim(more, 'ROM')).not.toBe('Beat Slovakia');
+    const none = war('1943-01-all-beaten');
+    for (const id of ['BUL', 'HUN', 'YUG', 'POL']) none.regions[none.nations[id].capital].ctrl = 'GER';
+    expect(layAim(none, 'ROM')).not.toBe('Beat Slovakia');
+  });
+  it('reads that no aim fits today where nobody is left it could beat, and what its campaign still asks', () => {
+    const g = war('1943-01-all-beaten');
+    g.flags[`aim:no:${g.nations.SVK.capital}`] = 1;
+    expect(layAim(g, 'ROM')).toBeNull();
+    TC().load(saveGame(g));
+    TC().r2Ship(SHIP);
+    expect(words()).toMatch(/\nWon\. No other aim fits your position today; the next is set in the month one does\. Your long campaign asks only that you keep what you hold: it is decided when January 1946 opens\. Eight aims won so far\.$/);
   });
 });

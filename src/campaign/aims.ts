@@ -749,6 +749,12 @@ function lacking(g: Game, nat: string): { key: GoalKey; more: number } | null {
   return null;
 }
 
+/** Whether a country holds the capital of one that is beaten, and none of its own open campaigns asks for a thing it hasn't got. */
+function conqueror(g: Game, nat: string): boolean {
+  if (!Object.values(g.nations).some((n) => n.id !== nat && !n.alive && !n.dormant && g.regions[n.capital]?.ctrl === nat)) return false;
+  return GOAL_KEYS.every((key) => { const goal = goalState(g, key) === 'open' ? goalOf(g, nat, key) : undefined; return !goal || goalChecks(g, nat, goal).every((x) => x.done); });
+}
+
 /** Who a war on a country brings in on its side today: its guarantors, and those who stand with it. */
 const comeFor = (g: Game, nat: string, on: string): string[] => [...new Set([...guarantorsOf(g, nat, on).filter((x) => x.comes).map((x) => x.nat), ...standsWith(g, nat, on)])].filter((x) => x !== on);
 
@@ -758,12 +764,16 @@ const comeFor = (g: Game, nat: string, on: string): string[] => [...new Set([...
  * With no war on, and only where he makes his own history (Anything goes), or as a great power whose campaigns are all
  * decided, it is a neighbour he may declare war on and has the better of by `rival.odds`, with all who would come to its
  * help: one his campaigns name first, then the most ground for the least army. One he lets pass at peace is not named again.
+ *
+ * (A beginner's Romania, 26 December 2026: Bulgaria, Hungary and Yugoslavia beaten, the short and the bold campaign won in
+ * December 1942, and "another aim follows" all through 1943 with 60,000 lying idle.) A smaller country that has beaten another
+ * and holds its capital, and whose own campaigns ask no more of it than to keep what they name, is offered the next one too.
  */
 function rivalFor(g: Game, nat: string, not: number): number | null {
   const me = g.nations[nat], ours = fieldDivisions(g, nat), great = majorsOf(g), atPeace = !me.atWar.some((id) => g.nations[id]?.alive);
   if (ours <= 0) return null;
   const states = GOAL_KEYS.filter((key) => goalOf(g, nat, key)).map((key) => goalState(g, key));
-  if (atPeace && !(noScript(g) ? states.some((x) => x !== 'open') || lacking(g, nat) : great.includes(nat) && states.length && states.every((x) => x !== 'open'))) return null;
+  if (atPeace && !(noScript(g) ? states.some((x) => x !== 'open') || lacking(g, nat) : great.includes(nat) ? states.length && states.every((x) => x !== 'open') : conqueror(g, nat))) return null;
   const named = new Set(GOAL_KEYS.flatMap((key) => (goalState(g, key) === 'open' ? goalOf(g, nat, key)?.beaten ?? [] : [])));
   const over = atPeace ? [] : acrossTheWater(g, nat, great);
   let seas: Set<number> | null = null, best: { at: number; rank: number } | null = null;

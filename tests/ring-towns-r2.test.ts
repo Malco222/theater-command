@@ -135,7 +135,9 @@ describe('a town that only its own guard holds, and that would not open its gate
     expect(x.chance).toBeGreaterThanOrEqual(0.4);
     const row = rowOf(g, HELSINKI)!;
     expect(row.title).toBe('Helsinki  \u00B7  only its town guard holds it');
-    expect(row.lines[0]).toMatch(/^Only its town guard holds it, about [\d,]+ men, and nobody stands in the country round it\.$/);
+    // (What ends the war stands first, since the playtest of 26 December 2026.)
+    expect(row.lines[0]).toBe('Finland gives up the moment the town falls, and your war with Finland is over.');
+    expect(row.lines[1]).toMatch(/^Only its town guard holds it, about [\d,]+ men, and nobody stands in the country round it\.$/);
     expect(row.buttons[0].tip).toContain(`your chances are then about ${Math.min(95, Math.round(x.chance! * 100))}%, if nothing else changes.`);
     // One row for the town, here and on the list.
     expect(page().sections.flatMap((y) => y.rows).filter((r) => r.title.startsWith(HELSINKI)).length).toBe(1);

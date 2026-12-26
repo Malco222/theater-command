@@ -6225,7 +6225,7 @@ function endMonth() {
   if (me0 && s.nations[me0] && !fallen) {
     for (const a of aimsWon) announce.unshift({
       nat: me0, title: a.done.toUpperCase(), text: `${a.text} It is done.${lostSince(a.place)}`,
-      more: 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.',
+      more: aimView(s, me0).state === 'open' ? 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.' : aimsPause(s, me0),
       kicker: `Aim won \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
     });
   }
@@ -11521,6 +11521,17 @@ function aimDoor(id: string): Page['sections'][number]['rows'][number]['buttons'
   return [];
 }
 
+/**
+ * What follows an aim that is over while none is open: the next is laid as the month opens in which this one ends, so there is
+ * none today that fits. (A beginner's Romania, 26 December 2026: "Another aim follows as your next month opens" stood here for
+ * eleven months, after every neighbor it could beat was beaten.) Where a campaign of his asks only that he keeps what he holds, that is what is left.
+ */
+function aimsPause(s: Game, me: string): string {
+  const left = GOAL_KEYS.flatMap((key) => { const goal = goalState(s, key) === 'open' ? goalOf(s, me, key) : undefined; return goal ? [{ key, goal, kept: goalChecks(s, me, goal).every((c) => c.done) }] : []; });
+  const stay = left.length && left.every((x) => x.kept) ? left[left.length - 1] : undefined, due = stay ? goalDue(s, me, stay.goal) : '';
+  return `No other aim fits your position today; the next is set in the month one does.${stay && due.startsWith('decided') ? ` Your ${GOAL_NAME[stay.key]} asks only that you keep what you hold: it is ${due}.` : ''}`;
+}
+
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
 function aimSection(s: Game, me: string): Page['sections'][number] | null {
   const a = aimView(s, me);
@@ -11528,7 +11539,7 @@ function aimSection(s: Game, me: string): Page['sections'][number] | null {
   const won = a.won > 0 ? ` ${a.won === 1 ? 'One aim' : `${upFirst(inWords(a.won))} aims`} won so far.` : '';
   const r = a.place >= 0 ? s.regions[a.place] : undefined;
   const standing = a.state === 'open' ? `${aimLeft(a)}${won}`
-    : `${a.state === 'won' ? 'Won.' : 'Not taken up: its time ran out, and nothing is lost.'} Another aim follows as your next month opens.${won}`;
+    : `${a.state === 'won' ? 'Won.' : 'Not taken up: its time ran out, and nothing is lost.'} ${aimsPause(s, me)}${won}`;
   return {
     heading: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`,
     text: `${a.text}${a.state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it, and another follows.' : ''}\n${standing}`,
