@@ -6,11 +6,12 @@ vi.hoisted(() => { (globalThis as { TC_FAR?: number }).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { addCorps, allied, atWar, computeSupply, removeCorps } from '../src/campaign/game';
-import { farGround, marchOf } from '../src/campaign/marches';
+import { SEA_SPARES, advanceMarches, farGround, marchMonths, marchOf, orderSeaMarch, planSeaMarch } from '../src/campaign/marches';
+import { CAMP_WAITS, settleStands } from '../src/campaign/round';
 import { RESERVE_FAR, planReserves, reservesOf } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { seaMarchTo } from '../src/campaign/seamarch';
-import { planSea } from '../src/campaign/seareserves';
+import { planSea, sendSea } from '../src/campaign/seareserves';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -94,5 +95,45 @@ describe('an army with a road to the front that is too long', () => {
       expect(m.risk).toBeLessThan(0.1);
     }
     expect(ground.has(g.byName.Nikolayevsk.id)).toBe(true);
+  }, 60000);
+
+  it('sails on from a harbour on the way, though a road leads to the goal from there', () => {
+    // (Shipped from Philadelphia for Alaska, an American corps put in at Guatemala City and walked the rest: eight months.)
+    const { g } = at, [c] = put(g, 'Philadelphia', 1), to = g.byName.Kuskokwim.id;
+    computeSupply(g);
+    const walk = marchMonths(c, farGround(g, c).get(to)!.cost), p = planSeaMarch(g, c, to);
+    expect(walk).toBeGreaterThan(5);
+    expect(p.ok).toBe(true);
+    expect(p.months + SEA_SPARES).toBeLessThanOrEqual(walk);
+    // A place a road leads to in good time is still marched to.
+    expect(planSeaMarch(g, c, g.byName['New York'].id).ok).toBe(false);
+    expect(orderSeaMarch(g, c, to).why).toBe('');
+    let months = 0;
+    for (; marchOf(g, c) >= 0 && months < 6; months++) { g.turn++; c.ap = c.apMax; g.nations.UK.liftUsed = 0; advanceMarches(g); }
+    expect(g.regions[c.reg].name).toBe('Kuskokwim');
+    expect(months).toBeLessThanOrEqual(p.months);
+  }, 60000);
+
+  it('gathered at a harbour it waits there for the landing, and is not sent up to a front; for half a year', () => {
+    const { g } = at, camp = g.byName.Petropavlovsk;
+    // (With Vladivostok's front on the same coast: the road from the harbour leads to it.)
+    const four = put(g, 'Petropavlovsk', 4);
+    computeSupply(g);
+    const first = planReserves(g)!, waits = (): number[] => reservesOf(g)!.waiting.map((x) => x.id), [c, other] = four.filter((x) => first.now.waiting.includes(x));
+    expect(other, first.now.stays.filter((x) => x.region === camp.id).map((x) => x.why).join()).toBeDefined();
+    // What the press for a camp leaves behind it, for one of the two.
+    const sea = planSea(g, first)!, x = sea.goals.find((y) => y.gather)!;
+    const did = sendSea(g, { ...sea, goals: [x] });
+    expect(did.went.length).toBeGreaterThan(0);
+    for (const w of did.went) expect(g.flags[`camp:${w.c.id}`] % 100000).toBe(x.front.region + 1);
+    g.flags[`camp:${c.id}`] = g.turn * 100000 + camp.id + 1;
+    c.str -= 0.01;
+    expect(waits()).not.toContain(c.id);
+    expect(waits()).toContain(other.id);
+    expect(reservesOf(g)!.stays.find((y) => y.why === 'camp')!.corps.map((y) => y.id)).toEqual([c.id]);
+    g.turn += CAMP_WAITS + 1;
+    settleStands(g);
+    expect(g.flags[`camp:${c.id}`]).toBeUndefined();
+    expect(reservesOf(g)!.stays.some((y) => y.why === 'camp')).toBe(false);
   }, 60000);
 });

@@ -333,7 +333,7 @@ export function marchState(g: Game, c: Corps): { to: number; months: number; roa
   if (to < 0 || !g.regions[to]) return null;
   // (An order over the sea that is not over the water yet: the road to the harbour, the port, and the road on.)
   if (g.flags[`marchSea:${c.id}`] !== undefined) {
-    const ground = farGround(g, c), m = ground.has(to) ? null : seaNow(g, c, to, ground);
+    const ground = seaGround(g, c, to, farGround(g, c), 1, seaKept(g, c.id)), m = ground && seaNow(g, c, to, ground);
     if (m) return { to, months: Math.max(1, m.arrives), road: [...m.road, m.port, ...m.on] };
   }
   const way = farRoad(g, c, to);
@@ -383,18 +383,44 @@ function seaNow(g: Game, c: Corps, to: number, ground: Map<number, { cost: numbe
   return (kept.quay >= 0 && kept.port >= 0 ? seaMarchTo(g, c, to, ground, kept) : null) ?? seaMarchTo(g, c, to, ground);
 }
 
+/** So many months sooner by ship than by road, and an order goes over the sea though a road leads there; one that is under way, a month. */
+export const SEA_SPARES = 3;
+/** The harbours such an order looks at lie within so many months of road. */
+const QUAY_NEAR = 2;
+/** Of the ground a corps can march over, what lies near enough for the harbour it sails from. */
+export function nearGround(c: Corps, ground: Map<number, { cost: number; prev: number }>): Map<number, { cost: number; prev: number }> {
+  const most = QUAY_NEAR * Math.max(1, c.apMax ?? 4);
+  return new Map([...ground].filter(([, w]) => w.cost <= most));
+}
+/**
+ * The ground an order over the sea to a place is read on, or null where the road is to be taken: all of it where no road leads there,
+ * the near part of it where the ships are there so many months sooner. (The newcomer's playtest of 26 December 2026, America with
+ * Germany beaten: nine corps shipped from Bergen, Oslo and Philadelphia for the Kuskokwim in Alaska put in at Guatemala City and
+ * Eureka, and since a road leads on from there each walked it, eight months through Mexico and Canada, with the ships in harbour.)
+ */
+export function seaGround(g: Game, c: Corps, to: number, ground: Map<number, { cost: number; prev: number }>, spare = SEA_SPARES, kept?: { quay: number; port: number }): Map<number, { cost: number; prev: number }> | null {
+  const road = ground.get(to);
+  if (!road) return ground;
+  const months = marchMonths(c, road.cost);
+  if (months <= spare + 1 || (g.nations[c.nat]?.sealift ?? 0) <= 0) return null;
+  const near = nearGround(c, ground);
+  if (near.has(to)) return null;
+  const way = (kept && kept.quay >= 0 && kept.port >= 0 ? seaMarchTo(g, c, to, near, kept) : null) ?? seaMarchTo(g, c, to, near);
+  return way && way.risk < SEA_DANGER && countMonths(c, way.arrives) + spare <= months ? near : null;
+}
+
 /** One order over the sea before it is given: as planMarch, with the way itself. `now` where it is there this month. */
 export interface SeaPlan extends MarchPlan { way: SeaMarch | null }
 
 /**
  * (Release 2; the campaign playtest of 24 December 2026, find 11.) Before an order is given: can this corps be sent over
  * the sea to a friendly place on one order, and the whole way in words for the pointer. `ok` false, with no line, where a
- * road leads there or no such order can be given: then what planMarch says of the place stands. Reads the game only.
+ * road leads there in good time (seaGround) or no such order can be given: then what planMarch says of the place stands. Reads the game only.
  */
 export function planSeaMarch(g: Game, c: Corps, to: number, groundOf: GroundOf = () => farGround(g, c)): SeaPlan {
   const no: SeaPlan = { ok: false, spent: c.ap <= 0, now: false, months: 0, road: [], line: '', way: null };
   if (!g.human || !humanUp(g) || !g.regions[to] || to === c.reg || !friendlyTo(g, c, to) || !canOrder(g, c) || c.town !== undefined || onEve(g)) return no;
-  const way = seaMarchTo(g, c, to, groundOf());
+  const on = seaGround(g, c, to, groundOf()), way = on && seaMarchTo(g, c, to, on);
   return way ? { ok: true, spent: c.ap <= 0, now: way.arrives <= 0, months: countMonths(c, way.arrives), road: [...way.road, way.port, ...way.on], line: seaMarchWords(g, c, to, way), way } : no;
 }
 
@@ -412,7 +438,7 @@ export function orderSeaMarch(g: Game, c: Corps, to: number): MarchOrder & { wor
   g.flags[`marchRep:${c.id}`] = lastReportId(g);
   g.flags[`marchLegs:${c.id}`] = moved > 0 ? 1 : 0;
   g.flags[`marchAt:${c.id}`] = g.turn;
-  if (!farGround(g, c).has(to)) seaKeep(g, c, m, m.risk >= SEA_DANGER);
+  if (seaGround(g, c, to, farGround(g, c), 1, { quay: c.reg === m.via ? c.reg : m.quay, port: m.port })) seaKeep(g, c, m, m.risk >= SEA_DANGER);
   g.flags[`marchAs:${c.id}`] = standing(c);
   return { kept: true, moved, months: Math.max(1, m.arrives), why: '', words: p.line, path };
 }
@@ -535,9 +561,11 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const id = Number(k.slice(6)), c = g.corps.find((x) => x.id === id && !x.dead);
     const to = c ? marchOf(g, c) : -1;
     if (!c || to < 0 || !g.regions[to]) { forgetMarch(g, [id]); continue; } // (the corps is no more: there is nobody to tell of)
-    const ground = farGround(g, c);
-    // (An order over the sea whose goal a road leads to now is over the water, or has no need of it: a march like any other.)
+    let ground = farGround(g, c);
+    // (An order over the sea whose goal a road leads to now is over the water, or has no need of it: a march like any other. But for
+    // one that has put in on the way, on a coast from which the road is longer than the rest of the voyage: seaGround.)
     const quay = g.flags[`marchSea:${id}`] === undefined ? -1 : seaKept(g, id).quay;
+    if (quay >= 0) ground = seaGround(g, c, to, ground, 1, seaKept(g, id)) ?? ground;
     if (quay >= 0 && ground.has(to)) for (const f of ['marchSea', 'marchQuay', 'marchPort']) delete g.flags[`${f}:${id}`];
     live.push({ id, c, to, ground, far: ground.get(to)?.cost ?? ground.get(quay)?.cost ?? 1e9, nth: live.length });
   }

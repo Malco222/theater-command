@@ -72,6 +72,7 @@ const WHY: { why: StayWhy; says: (g: Game, n: number, where: string) => string }
   { why: 'taken', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'holds' : 'hold'} ground you have taken, at ${where}. With nobody there it goes back to its people.` },
   { why: 'border', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'watches' : 'watch'} the border of a country that is not your friend: ${where}.` },
   { why: 'plan', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} at ${where} for the crossing you have planned.` },
+  { why: 'camp', says: (_g, n, where) => `${corpsN(n)} you gathered at ${where} ${n === 1 ? 'waits' : 'wait'} for a landing of yours.` },
   { why: 'held', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'holds its line' : 'hold their line'} by your order: ${where}.` },
   { why: 'post', says: (_g, n, where) => `${n === 1 ? '1 small garrison guards' : `${n} small garrisons guard`} the place where ${n === 1 ? 'it stands' : 'they stand'}: ${where}.` },
   { why: 'worn', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'is' : 'are'} under half strength and ${n === 1 ? 'rests' : 'rest'}: ${where}.` },

@@ -26,7 +26,7 @@ import { leftBehind, realUnit } from './leftempty';
 import { aboutMonths, bridgeInTheWay, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
 import { boundBy, vowKey } from './promised';
 import { onWheels, riverName, type Crossing } from './rivers';
-import { atFront, holdsLine, standsThisMonth } from './round';
+import { atFront, gathers, holdsLine, standsThisMonth } from './round';
 import { openRoad } from './seat';
 import { fieldCtrl } from './siege';
 import { ghostAt } from './spyreport';
@@ -92,7 +92,7 @@ export interface FrontPlace {
 }
 
 /** Why a corps stays where it is. */
-export type StayWhy = 'capital' | 'promise' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'air' | 'held' | 'harbour' | 'sea' | 'cut';
+export type StayWhy = 'capital' | 'promise' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'camp' | 'air' | 'held' | 'harbour' | 'sea' | 'cut';
 export interface StayPut { why: StayWhy; region: number; corps: Corps[] }
 
 export interface Reserves {
@@ -403,6 +403,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     if (sworn.size) keep('promise', go.filter((c) => sworn.has(c.id)));
     if (named.includes(reg)) keep('alarm', go);
     if (reg === quay) keep('plan', go);
+    keep('camp', go.filter((c) => gathers(g, c)));
     go.sort(light);
     // (Those on the march away do not stay either: with them counted, one press after another in the same month freed the
     // last guards of a border, since the troops the first had sent still stood there.)
