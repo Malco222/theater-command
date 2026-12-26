@@ -212,6 +212,16 @@ function toHold(g: Game, nat: string): Region[] {
   return out.sort((a, b) => Number(b.id === seat) - Number(a.id === seat) || b.vp - a.vp || a.id - b.id);
 }
 
+/** True while an aim about a place rests: a year after one that was let go or, for a place to hold, was won. */
+const rests = (g: Game, id: number): boolean => (g.flags[`aim:rest:${id}`] ?? 0) > g.turn;
+
+/**
+ * The place to hold next, or undefined. (The second playtest of late wars, 26 December 2026: France of 1943, its front
+ * still, was told to hold Lyon, then Marseille, then Lyon, then Marseille, 14 months on end.) One he has just held for
+ * an aim is not asked of him again for a year, unless the country itself can fall next month. `not`: never this one.
+ */
+const nextToHold = (g: Game, nat: string, not = -1): Region | undefined => { const out = toHold(g, nat).filter((r) => r.id !== not); return out.find((r) => !rests(g, r.id)) ?? (inPeril(g, nat) ? out[0] : undefined); };
+
 // ---- A campaign on the map, for a great power at war ---------------------------------------------------------------
 // (The campaign playtest of 24 December 2026, second look, finding 8: "One aim for four years. Britain January 1942 to
 // 1945: 'Germany beaten' ... there is enough to do and no one says what for"; and the night the aims were built
@@ -553,7 +563,7 @@ function toRelieve(g: Game, nat: string): number[] {
   const at = new Set<number>();
   for (const x of cutOffPlaces(g, nat, new Set())) if (x.left > 0) at.add(x.region);
   for (const r of g.regions) if (allied(g, nat, r.ctrl) && besieged(g, r)) at.add(r.id);
-  return [...at].filter((id) => unfedAt(g, nat, id).length > 0 && !((g.flags[`aim:rest:${id}`] ?? 0) > g.turn)).sort((a, b) => unfedAt(g, nat, b).length - unfedAt(g, nat, a).length || a - b);
+  return [...at].filter((id) => unfedAt(g, nat, id).length > 0 && !rests(g, id)).sort((a, b) => unfedAt(g, nat, b).length - unfedAt(g, nat, a).length || a - b);
 }
 
 /** Of the provinces round a place, those his side holds and those his enemies hold. */
@@ -766,7 +776,7 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
         .sort((a, b) => Number(b.cap) - Number(a.cap) || b.vp - a.vp || a.id - b.id);
       return back.length ? { at: back[0].id, need: 0 } : null;
     }
-    case 'hold': { const r = toHold(g, nat).find((x) => x.id !== not); return r ? { at: r.id, need: 0 } : null; }
+    case 'hold': { const r = nextToHold(g, nat, not); return r ? { at: r.id, need: 0 } : null; }
     case 'take': { const t = fairTargets(g, nat, AIMS.take.odds).find((x) => !x.capitalOf && x.r.id !== not); return t ? { at: t.r.id, need: 0 } : null; }
     case 'capital': { const t = fairTargets(g, nat, AIMS.take.odds).find((x) => !!x.capitalOf && x.r.id !== not); return t ? { at: t.r.id, need: 0 } : null; }
     case 'theatre': { const at = stretchFor(g, nat, spot, not, lean); return at === null ? null : { at, need: 0 }; }
@@ -825,8 +835,9 @@ function haveOf(g: Game, nat: string, id: AimId): number {
  * with (a peace, an armistice, an ally who keeps a province of his): there is nothing left to do for it.
  */
 function standing(g: Game, nat: string, a: AimKept): 'done' | 'open' | 'void' {
-  // (A place to hold is won by the clock alone, and only while it is his: once lost, there is nothing left to hold.)
-  if (a.row.id === 'hold') return g.regions[a.at]?.ctrl !== nat ? 'void' : g.turn > a.by ? 'done' : 'open';
+  // (A place to hold is won by the clock, and only while it is his: once lost, there is nothing left to hold. It is won
+  // too on the day no enemy is left: the same France was still holding Marseille a month after its war had ended.)
+  if (a.row.id === 'hold') return g.regions[a.at]?.ctrl !== nat ? 'void' : g.turn > a.by || (g.flags['aim:peace'] !== 1 && !g.nations[nat].atWar.some((id) => g.nations[id]?.alive)) ? 'done' : 'open';
   if (a.row.id === 'theatre') {
     // (A stretch is clear when no country he is at war with holds a province of it, however that came about.)
     const r = g.regions[a.at], name = r ? stretchName(g, r) : null;
@@ -967,7 +978,7 @@ export interface AimEnd { won: boolean; title: string; done: string; text: strin
 /**
  * Looks at the open aim and returns it if it is decided just now: won the moment what it asks for holds (what stands
  * as the month after its last one opens still counts, as for a campaign), not taken up once that month has gone by.
- * A place to hold is won when its clock has run with the place still his. One that has become void (the place to
+ * A place to hold is won when its clock has run with the place still his, or when no enemy is left. One that has become void (the place to
  * hold is lost, the place to take is now a friend's or a neutral's), or whose country has fallen, goes without a word. Safe to call as often as an interface likes.
  *
  * (The campaign playtest of 24 December 2026, second look: an aim laid at peace, "New research", stood on through an
@@ -1030,6 +1041,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (!won && a.row.id === 'friend') g.flags['aim:no:friend'] = 1;
   if (!won && a.row.id === 'rival' && g.flags['aim:peace'] === 1 && !forIt) g.flags[`aim:no:${a.at}`] = 1;
   if (!won && a.row.id === 'relief') g.flags[`aim:rest:${a.at}`] = g.turn + AIMS.months;
+  if (won && a.row.id === 'hold') g.flags[`aim:rest:${a.at}`] = g.turn + AIMS.months;
   if (won) g.flags['aim:won'] = (g.flags['aim:won'] ?? 0) + 1;
   const w = wordsOf(g, nat, a);
   tell(g, nat, won ? 'is won' : AIM_LEFT, w.title, a.at);
@@ -1048,7 +1060,7 @@ function frontAim(g: Game, nat: string, front: { foe: string; step: number }, pr
   const tries: [AimId, () => number | null | undefined][] = [
     ['road', () => theirs(capitalFor(g, nat, notAt('road'), front.step))], ['theatre', () => theirs(stretchFor(g, nat, 'attack', notAt('theatre'), front.step))],
     ['capital', () => (fair?.capitalOf ? fair.r.id : null)], ['take', () => (fair && !fair.capitalOf ? fair.r.id : null)],
-    ['bulge', () => bulgeFor(g, nat, notAt('bulge'), front.foe)], ['hold', () => (pressed ? toHold(g, nat).find((r) => r.id !== notAt('hold'))?.id : null)],
+    ['bulge', () => bulgeFor(g, nat, notAt('bulge'), front.foe)], ['hold', () => (pressed ? nextToHold(g, nat, notAt('hold'))?.id : null)],
   ];
   for (const [id, find] of tries) { const r = row(id), at = r ? find() : null; if (r && at !== null && at !== undefined) return laid(r, at, 0); }
   return null;
@@ -1105,7 +1117,7 @@ function nextOf(g: Game, nat: string): AimKept | null {
   a = a ?? pick(spot, false);
   // (The playtest of whole campaigns, 26 December 2026, find 9: "Build at home" with Helsinki under siege, and in Athens
   // with German troops next door.) Pressed at home with nothing else to name, the place to hold is his capital again.
-  if (!a && pressed) { const seat = toHold(g, nat)[0], r = row('hold'); if (seat && r) a = laid(r, seat.id, 0); }
+  if (!a && pressed) { const seat = toHold(g, nat)[0], r = row('hold'); if (seat && r && (seat.id === g.nations[nat].capital || !rests(g, seat.id))) a = laid(r, seat.id, 0); }
   a = a ?? make(row('goal'), -1, 'wait') ?? (pressed ? null : make(row('rival'), -1, 'wait')) ?? (beside ? pick('wait', false) : null) ?? pick(spot, true) ?? (beside ? pick('wait', true) : null);
   return a;
 }

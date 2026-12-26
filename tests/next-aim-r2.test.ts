@@ -377,6 +377,55 @@ describe('the next aim beside the campaigns', () => {
   }, 60000);
 });
 
+describe('a place to hold is not asked for over and over (the second playtest of late wars, 26 December 2026)', () => {
+  const whole = AIMS.ladder.slice();
+  afterEach(() => { AIMS.ladder.splice(0, AIMS.ladder.length, ...whole); });
+  /** France of October 1939 with a German corps in Savoy: Lyon and Marseille are near enough to be held, and the ladder is cut to that row and the army's. */
+  const pressed = (): Game => {
+    start('FRA');
+    endMonth();
+    const g = game(), c = g.corps.find((x) => x.nat === 'GER' && !x.dead && x.kind === 'inf')!, from = g.regions[c.reg], to = g.regions.find((r) => r.name === 'Savoy')!;
+    from.units = from.units.filter((x) => x.id !== c.id);
+    c.reg = to.id;
+    to.units.push(c);
+    AIMS.ladder.splice(0, AIMS.ladder.length, ...whole.filter((r) => r.id === 'hold' || r.id === 'army'));
+    delete g.flags['aim:open'];
+    g.flags['aim:end'] = 1;
+    return g;
+  };
+  /** The aim's clock run to its end, and what the rules make of it then. */
+  const runOut = (g: Game): unknown => { g.turn = aimView(g, 'FRA').by + 1; return judgeAims(g, 'FRA'); };
+
+  it('one held is not asked for again within the year, and may be after it', () => {
+    const g = pressed(), first = g.turn;
+    expect(layAim(g, 'FRA')).toBe('Hold Lyon');
+    expect(runOut(g)).toMatchObject({ won: true, title: 'Hold Lyon' });
+    const won = g.turn;
+    expect(won).toBe(first + 4);
+    expect(layAim(g, 'FRA')).toBe('Hold Marseille');
+    expect(runOut(g)).toMatchObject({ won: true, title: 'Hold Marseille' });
+    // (It went on: Hold Lyon, Hold Marseille, Hold Lyon.)
+    expect(layAim(g, 'FRA')).toBe('A bigger army');
+    // A year after it was won it rests no longer. (The clock is moved and not the war: by the next autumn his front reads otherwise.)
+    const rest = `aim:rest:${g.regions.find((r) => r.name === 'Lyon')!.id}`;
+    expect(g.flags[rest]).toBe(won + AIMS.months);
+    delete g.flags['aim:open'];
+    g.flags[rest] = g.turn;
+    expect(layAim(g, 'FRA')).toBe('Hold Lyon');
+  }, 60000);
+
+  it('it is won on the day no enemy is left, and not held on into the peace', () => {
+    const g = pressed();
+    expect(layAim(g, 'FRA')).toBe('Hold Lyon');
+    g.turn++;
+    expect(judgeAims(g, 'FRA')).toBeNull();
+    for (const id of g.nations.FRA.atWar) g.nations[id].atWar = g.nations[id].atWar.filter((x) => x !== 'FRA');
+    g.nations.FRA.atWar = [];
+    expect(judgeAims(g, 'FRA')).toMatchObject({ won: true, title: 'Hold Lyon' });
+    expect(g.flags['aim:open']).toBeUndefined();
+  }, 60000);
+});
+
 describe('"A bigger army" is not won by waiting', () => {
   // (The review of the night it was built: France's dated mobilisation won this aim in two months with no order given.)
   // (The third round's find 8, the same day: the army's row is a chore now, laid only where no other row has anything
