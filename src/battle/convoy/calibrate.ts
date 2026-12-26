@@ -39,31 +39,76 @@ export function staffNight(t: ConvoyTicket, seed: number): ConvoySim {
   return sim;
 }
 
-/** Fights the card 'n' times computer against computer (the seeds from the ticket's): the distribution a night is ranked in. */
-export function staffNights(t: ConvoyTicket, n = 40): StaffNights {
-  const keys = countKeys(t);
-  const counts: Record<string, number[]> = {}, sums: Record<string, number[]> = {}, tsums: Record<string, number[]> = {};
-  for (const k of keys) { counts[k] = []; sums[k] = new Array(10).fill(0); }
-  let tkeys: (keyof ConvoyTally)[] = [];
-  for (let i = 0; i < n; i++) {
-    const sim = staffNight(t, hashString(`convoystaff:${t.seed}:${i}`));
-    if (!tkeys.length) { tkeys = Object.keys(sim.tally) as (keyof ConvoyTally)[]; for (const k of tkeys) tsums[k] = new Array(10).fill(0); }
-    let tenth = 0;
-    while (!sim.over) {
-      sim.advance();
-      while (tenth < 10 && (sim.worked >= ((tenth + 1) * sim.limit) / 10 || sim.over)) {
-        for (const k of keys) sums[k][tenth] += valueOf(sim.counts, k);
-        for (const k of tkeys) tsums[k][tenth] += sim.tally[k];
-        tenth++;
+/**
+ * The card fought 'n' times computer against computer (the seeds from the ticket's), a little at a time: the 3D game
+ * fights the staff's nights while the player's own night runs, a few ticks a picture, where the browser's page fights
+ * them all before it opens. However it is cut up, the nights and their order are the same, and so is what comes of them.
+ */
+export class StaffRun {
+  readonly n: number;
+  private readonly t: ConvoyTicket;
+  private readonly keys: string[];
+  private readonly counts: Record<string, number[]> = {};
+  private readonly sums: Record<string, number[]> = {};
+  private readonly tsums: Record<string, number[]> = {};
+  private tkeys: (keyof ConvoyTally)[] = [];
+  private i = 0;
+  private sim: ConvoySim | null = null;
+  private tenth = 0;
+  private out: StaffNights | null = null;
+  /** Battle ticks worked so far over all the nights (for a table's own count). */
+  ticks = 0;
+
+  constructor(t: ConvoyTicket, n = 40) {
+    this.t = t; this.n = n;
+    this.keys = countKeys(t);
+    for (const k of this.keys) { this.counts[k] = []; this.sums[k] = new Array(10).fill(0); }
+  }
+
+  /** True once every night is fought. */
+  get done(): boolean { return this.i >= this.n; }
+  /** The share of the nights fought so far, 0 to 1 (whole nights, and the one in hand by its clock). */
+  get share(): number { return this.done ? 1 : (this.i + (this.sim ? Math.min(1, this.sim.worked / Math.max(1, this.sim.limit)) : 0)) / Math.max(1, this.n); }
+
+  /** Works up to 'ticks' of the nights' battle ticks. True once every night is fought. */
+  work(ticks: number): boolean {
+    const { keys, sums, tsums } = this;
+    for (let k = 0; k < ticks && this.i < this.n; k++) {
+      if (!this.sim) {
+        this.sim = staffNight(this.t, hashString(`convoystaff:${this.t.seed}:${this.i}`));
+        this.tenth = 0;
+        if (!this.tkeys.length) { this.tkeys = Object.keys(this.sim.tally) as (keyof ConvoyTally)[]; for (const key of this.tkeys) tsums[key] = new Array(10).fill(0); }
+      }
+      const sim = this.sim;
+      if (!sim.over) { sim.advance(); this.ticks++; }
+      while (this.tenth < 10 && (sim.worked >= ((this.tenth + 1) * sim.limit) / 10 || sim.over)) {
+        for (const key of keys) sums[key][this.tenth] += valueOf(sim.counts, key);
+        for (const key of this.tkeys) tsums[key][this.tenth] += sim.tally[key];
+        this.tenth++;
+      }
+      if (sim.over) {
+        for (const key of keys) this.counts[key].push(valueOf(sim.counts, key));
+        this.sim = null;
+        this.i++;
       }
     }
-    for (const k of keys) counts[k].push(valueOf(sim.counts, k));
+    return this.done;
   }
-  const profile: Record<string, number[]> = {}, tallies: Record<string, number[]> = {};
-  for (const k of keys) profile[k] = sums[k].map((s) => s / n);
-  for (const k of tkeys) tallies[k] = tsums[k].map((s) => s / n);
-  return { n, counts, profile, tallies };
+
+  /** The nights, the rest of them fought out first where they are not all fought yet. */
+  finish(): StaffNights {
+    if (this.out) return this.out;
+    while (!this.done) this.work(4096);
+    const { n, keys } = this;
+    const profile: Record<string, number[]> = {}, tallies: Record<string, number[]> = {};
+    for (const k of keys) profile[k] = this.sums[k].map((s) => s / n);
+    for (const k of this.tkeys) tallies[k] = this.tsums[k].map((s) => s / n);
+    return (this.out = { n, counts: this.counts, profile, tallies });
+  }
 }
+
+/** Fights the card 'n' times computer against computer (the seeds from the ticket's): the distribution a night is ranked in. */
+export function staffNights(t: ConvoyTicket, n = 40): StaffNights { return new StaffRun(t, n).finish(); }
 
 /**
  * What the rest of the night would cost from this battle second, on the computer's own nights' means (for 'dice'), and

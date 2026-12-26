@@ -74,7 +74,49 @@ export interface ConvoyPlace {
   surrender: boolean;
   /** The player's own nation where his side holds allies' pieces too: he commands only his own, the staff the rest (ruling 241 Q4). */
   mine?: string;
+  /**
+   * A smart night (Brian's ask of 26 December 2026 that every side play smart and logically): both sides'
+   * captains fight to a plan (ConvoyPlan). The player's own pieces act on his side's plan by themselves, his escorts
+   * hunting what they find and his boats going in as the plan says, and an order to one piece overrides it for that
+   * piece; the staff picks its side's plan by what it meets. Left out, the night is the old one to the byte. A side's
+   * name: that side alone fights so (the tables' own, to set one side's wits against the other's old play).
+   */
+  smart?: boolean | Side;
 }
+
+/** How a pack goes in (a smart night): each boat as she is ready; gathered off the convoy's bow and sent in together; or held off until the word. */
+export type PackPlan = 'will' | 'together' | 'hold';
+/** The depth a pack's captains attack at: each his own call (on the surface in the dark, submerged where the escorts find boats from afar), or as ordered. */
+export type PackDepth = 'captain' | 'surface' | 'under';
+/** How far a screen lets go of the convoy to hunt: a third of it on short hunts, half, or two thirds hunting to the kill. */
+export type ScreenPlan = 'close' | 'balanced' | 'hard';
+
+/** The two sides' standing plans on a smart night: the pack's (how and at what depth) and the screen's. */
+export interface ConvoyPlan { pack: PackPlan; depth: PackDepth; screen: ScreenPlan }
+
+/** A side's plan as its own picture shows it (ConvoyView.standing: the core's 'plan' is the land battle's own). */
+export interface ConvoyPlanView {
+  /** The pack's side: how its boats go in and at what depth. */
+  pack?: PackPlan;
+  depth?: PackDepth;
+  /** The convoy's side: how its screen hunts. */
+  screen?: ScreenPlan;
+  /** Who set it: the staff (it follows the night) or the player (it stands until he changes it or hands it back). */
+  by: 'staff' | 'player';
+  /** The pack's side: boats gathered and waiting off the convoy's bow, and boats still to come up. */
+  waiting?: number;
+  coming?: number;
+  /** The pack's side: whether it has learnt that the escorts find surfaced boats from beyond sight (radar). */
+  radar?: boolean;
+  /** The pack's side: the battle second its gathered boats were last sent in together (none yet: left out). */
+  strike?: number;
+  /** The convoy's side: escorts away from the screen now, and the most its plan lets go. */
+  away?: number;
+  most?: number;
+}
+
+/** The night's pace for a side's player, as the 3D game's clock reads it (ConvoySim.tempo): looks only. */
+export type ConvoyTempo = 'scene' | 'run' | 'tense' | 'quiet';
 
 export type ConvoyTicket = FieldTicket<ConvoyPlace>;
 
@@ -106,6 +148,9 @@ export interface ConvoyExtra {
   heardNames?: string[];
   gun?: number;
   gunMm?: number;
+  /** On a smart night: gathered off the convoy's bow, waiting to go in with the pack; 'join', on her way there. */
+  wait?: boolean;
+  join?: boolean;
   // An escort's.
   echo?: Echo;
   huntPhase?: 'search' | 'run' | 'blind' | 'open';
@@ -132,7 +177,15 @@ export type ConvoyCommand =
   | { do: 'convoy:surface'; units: number[] }
   | { do: 'convoy:evade'; units: number[] }
   | { do: 'convoy:gun'; units: number[]; target: number }
-  | { do: 'convoy:leave'; units: number[] };
+  | { do: 'convoy:leave'; units: number[] }
+  /** Hands a piece back: a boat to her captain (by the pack's plan on a smart night), an escort to the screen's plan (a smart night only). */
+  | { do: 'convoy:free'; units: number[] }
+  /**
+   * A smart night's standing plan for the player's whole side (no pieces named): the pack's way in and depth, or the
+   * screen's leash. 'go': the boats waiting to go in are sent in now. 'staff': hands the plan back to the staff, which
+   * then changes it as the night does.
+   */
+  | { do: 'convoy:plan'; pack?: PackPlan; depth?: PackDepth; screen?: ScreenPlan; go?: boolean; staff?: boolean };
 
 /** The night's counts: boats lost by fleet, escort ships lost by fleet, merchants sunk. The campaign books these. */
 export interface ConvoyCounts { ss: Record<number, number>; dd: Record<number, number>; mv: number }
@@ -160,6 +213,8 @@ export interface ConvoyView extends BattleView<ConvoyUnit> {
   lastSeen: ConvoySpot[];
   /** Every boat the night's card brings, those still to come and those gone included (the pack's score counts them all). */
   pack: number;
+  /** On a smart night, a side's own picture: its standing plan (none in the whole picture, or on an old night). */
+  standing?: ConvoyPlanView;
 }
 
 /** What the night's end carries for the after card (FieldResult.extra). */

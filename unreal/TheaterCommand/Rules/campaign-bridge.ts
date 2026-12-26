@@ -118,6 +118,7 @@ import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAi
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls, customRules, seaRules } from './custom-bridge';
+import { convoyCalls } from './convoy-bridge';
 import { KEEP_REPORTS, KEEP_SEA, copyGame, crossesToWhole, keepAir, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
@@ -17748,6 +17749,8 @@ const raidTable = scrambleOffers({ game, endMonth: seaTable.endMonth, seaLeave: 
   // (release 2) A battle of your own (custom-bridge.ts): two sides, a treasury each, fought on a war of their own.
   // (Luck like real battles there too: on, unless the war he has open was given the switch and he has turned it off.)
   ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g), rules: () => customRules(g), seaStartOn: battleTable.seaStartOn, seaRules: () => seaRules(g) }),
+  // (release 2) A convoy's night (convoy-bridge.ts): the wolf pack against a convoy's escorts, either side his to command.
+  ...convoyCalls({ game: () => g, startOn: battleTable.convoyStartOn }),
   // (release 2 and the 1.5.1 patch: the general's battle of a garrison in hand is looked at, and settled, with it out of its town)
   battleLook: lookOut(battleTable.battleLook), battleSettleLand: goOut(battleTable.battleSettleLand),
 };
