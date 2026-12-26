@@ -1255,6 +1255,63 @@ namespace LandKit
 			return true;
 		}
 
+		/** The spots of a far shape's own sheet that are somebody's, as points of hers (LandFarSkin): each where it lies on her
+		 * plain shape, with the paint, the second and third colours' shares that her near shape has there. */
+		void SpotsAsPoints(const RawMesh& R, const LandFarSkin::Told& Told, const std::vector<LandFarSkin::Spot>& Spots, RawMesh& Out)
+		{
+			const size_t N = Spots.size();
+			Out.Points.resize(N * 3);
+			Out.Facings.resize(N * 3);
+			Out.Paints.resize(N);
+			Out.Parts.resize(N);
+			Out.Blend.resize(N);
+			Out.Blend2.resize(N);
+			for (std::vector<int>* List : { &Out.SootIn, &Out.Wear, &Out.DustIn, &Out.Haze })
+			{
+				List->assign(N, 0);
+			}
+			Out.ShadeIn.assign(N, 1.0f);
+			for (size_t K = 0; K < N; ++K)
+			{
+				const LandFarSkin::Spot& S = Spots[K];
+				const uint32_t* C = &R.Triangles[static_cast<size_t>(S.Triangle) * 3];
+				for (size_t I = 0; I < 3; ++I)
+				{
+					Out.Points[K * 3 + I] = R.Points[C[0] * 3 + I] * (1.0f - S.U - S.W) + R.Points[C[1] * 3 + I] * S.U + R.Points[C[2] * 3 + I] * S.W;
+					Out.Facings[K * 3 + I] = R.Facings[C[0] * 3 + I] * (1.0f - S.U - S.W) + R.Facings[C[1] * 3 + I] * S.U + R.Facings[C[2] * 3 + I] * S.W;
+				}
+				Out.Parts[K] = R.Parts[C[0]];
+				Out.Paints[K] = Told.Plane[7][S.At];
+				Out.Blend[K] = Told.Plane[8][S.At];
+				Out.Blend2[K] = Told.Plane[9][S.At];
+			}
+		}
+
+		/** The three pictures of a far shape's sheet, from its spots' paint (four bytes each, in Spots' order) and what is told
+		 * of them: what is nobody's filled from beside it. */
+		void FlatPictures(const LandFarSkin::Told& Told, const std::vector<LandFarSkin::Spot>& Spots, const std::vector<uint8_t>& Colour, LandFarSkin::Sheet& Out)
+		{
+			const size_t All = static_cast<size_t>(Out.Size) * static_cast<size_t>(Out.Size);
+			Out.Paint.assign(All * 4, 0);
+			Out.Dirt.resize(All * 4);
+			Out.Lean.resize(All * 4);
+			for (size_t K = 0; K < Spots.size(); ++K)
+			{
+				std::memcpy(&Out.Paint[static_cast<size_t>(Spots[K].At) * 4], &Colour[K * 4], 3);
+			}
+			LandFarSkin::Spread(Out.Size, Spots, Out.Paint);
+			for (size_t At = 0; At < All; ++At)
+			{
+				// (the other two are told for the whole sheet)
+				Out.Paint[At * 4 + 3] = static_cast<uint8_t>(std::min<int>(Told.Plane[10][At], 100) * 255 / 100);
+				for (size_t C = 0; C < 4; ++C)
+				{
+					Out.Dirt[At * 4 + C] = Told.Plane[C][At];
+					Out.Lean[At * 4 + C] = Told.Plane[4 + C][At];
+				}
+			}
+		}
+
 		/** Points on a sharp edge (where the mesh splits a corner's normals, as it does on every plate's edge): the
 		 * paint chips there first. 1 on an edge, 0 elsewhere. */
 		std::vector<float> Edges(const RawMesh& R)
@@ -3210,7 +3267,7 @@ namespace LandKit
 		}
 	}
 
-	bool Model::Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes)
+	bool Model::Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes, const std::string* FarBytes)
 	{
 		Json Doc;
 		if (!Doc.Parse(Text, OutError))
@@ -3678,6 +3735,18 @@ namespace LandKit
 		}
 		// (release 2, the row "armourskin": her places on her sheet, before any cut below, which carries them on)
 		bSkin = SkinBytes && LaySkin(Near, *SkinBytes);
+		// (release 2, the row "farworn": the far shape's places on its own small sheet, and each spot of that sheet as a point
+		// of its own: where it lies on her, and the paint her near shape has there. Painted below as her points are)
+		Flat = LandFarSkin::Sheet();
+		LandFarSkin::Told FlatTold;
+		RawMesh FlatRaw;
+		std::vector<LandFarSkin::Spot> FlatSpots;
+		if (bSkin && FarBytes && LandFarSkin::Read(*FarBytes, FlatTold) && LaySkin(Far, FlatTold.Layout))
+		{
+			Flat.Size = FlatTold.Size;
+			FlatSpots = LandFarSkin::Whose(Flat.Size, Far.Triangles, Far.Spots);
+			SpotsAsPoints(Far, FlatTold, FlatSpots, FlatRaw);
+		}
 		if (bCamouflage)
 		{
 			// (near only: from far off a blotch is smaller than a pixel, and the far mesh's plates blend it well enough)
@@ -3908,10 +3977,11 @@ namespace LandKit
 		std::vector<uint8_t> PaintedMade;
 		Painted.clear();
 
-		// Each level of detail painted and cut into the bodies.
-		for (int Level = 0; Level < 2; ++Level)
+		// Each level of detail painted and cut into the bodies. (And the far shape's own sheet, spot by spot, where she has
+		// one: painted by the same lines, and put away before the cut.)
+		for (int Level = 0; Level < (Flat.Empty() ? 2 : 3); ++Level)
 		{
-			const RawMesh& Raw = Level == 0 ? Near : Far;
+			const RawMesh& Raw = Level == 0 ? Near : Level == 1 ? Far : FlatRaw;
 			const size_t N = Raw.Count();
 			bool bFileBlend = false;
 			for (int B : Raw.Blend)
@@ -3922,7 +3992,7 @@ namespace LandKit
 					break;
 				}
 			}
-			std::vector<float> Edge = Edges(Raw);
+			std::vector<float> Edge = Level < 2 ? Edges(Raw) : std::vector<float>(N, 0.0f);
 			if (Level == 0 && NearEdgeOwn.size() <= Edge.size())
 			{
 				// (the burnt coat's cut adds points: her own keep the edges they had before it)
@@ -3931,7 +4001,7 @@ namespace LandKit
 			std::vector<uint8_t> Colour(N * 4, 255);
 			std::vector<float> Burn(N, 0.0f);
 			std::vector<uint8_t> BurntTo(D.bBurntCoat ? N * 3 : 0, 0);
-			std::vector<float> Dirt(D.bMarks ? N * 6 : 0, 0.0f);
+			std::vector<float> Dirt(D.bMarks && Level < 2 ? N * 6 : 0, 0.0f);
 			for (size_t K = 0; K < N; ++K)
 			{
 				const int PaintK = std::max(0, std::min(Raw.Paints[K], static_cast<int>(Paint.size()) - 1));
@@ -4100,7 +4170,7 @@ namespace LandKit
 					}
 					return Cv;
 				};
-				if (D.bMarks)
+				if (!Dirt.empty())
 				{
 					const Lin Added = Finish(Lin()), Whole = Finish(Lin(1.0, 1.0, 1.0));
 					float* To = &Dirt[K * 6];
@@ -4116,6 +4186,10 @@ namespace LandKit
 				Colour[K * 4 + 1] = ToPicture(C.G);
 				Colour[K * 4 + 2] = ToPicture(C.B);
 				Colour[K * 4 + 3] = 255;
+				if (Level == 2)
+				{
+					continue; // (a spot of the sheet: how she burns is told by her points)
+				}
 				// How black she burns here: everything chars, most round the engine deck and the hatches, and what
 				// faces the sky; rubber and canvas burn away to black.
 				double Near2Fire = 0.0;
@@ -4209,6 +4283,12 @@ namespace LandKit
 				Burn[K] = static_cast<float>(Clamp(B * (D.bBurntCoat ? 0.9 + 0.2 * Uneven : 0.8 + 0.4 * Uneven), 0.0, 1.0));
 			}
 
+			if (Level == 2)
+			{
+				FlatPictures(FlatTold, FlatSpots, Colour, Flat);
+				break;
+			}
+
 			// The cut: every point to its owner's body, in file order (a track's links one after another).
 			std::vector<std::vector<uint32_t>> Members(Bodies.size());
 			std::vector<std::vector<uint32_t>> ByPart(Parts.size());
@@ -4254,7 +4334,7 @@ namespace LandKit
 				Out.Soot.resize(List.size());
 				Out.Paints.resize(List.size());
 				Out.Burnt.resize(D.bBurntCoat ? List.size() * 3 : 0);
-				const bool bPlaces = bSkin && Level == 0;
+				const bool bPlaces = Level == 0 ? bSkin : !Flat.Empty();
 				Out.Spots.resize(bPlaces ? List.size() * 2 : 0);
 				Out.Smoke.resize(bPlaces ? List.size() : 0);
 				for (size_t J = 0; J < List.size(); ++J)
@@ -7783,6 +7863,8 @@ namespace LandKit
 		}
 		std::string Why, SkinBytes;
 		const bool bHasSkin = Skins && Skins(File, SkinBytes);
+		std::string FarBytes;
+		const bool bHasFar = bHasSkin && FarSkins && FarSkins(File, FarBytes);
 		Model& Look = Looks[OutKey];
 		if (Asking)
 		{
@@ -7791,13 +7873,15 @@ namespace LandKit
 			Its.Called = ModelName;
 			Its.Text = std::move(Text);
 			Its.Skin = std::move(SkinBytes);
+			Its.Far = std::move(FarBytes);
 			Its.Wants = D;
 			Its.Into = &Look; // (a map's entries stay where they are)
 			Its.bSkin = bHasSkin;
+			Its.bFar = bHasFar;
 			Look.File = File;
 			return true;
 		}
-		if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr))
+		if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr, bHasFar ? &FarBytes : nullptr))
 		{
 			Looks.erase(OutKey);
 			OutError = ModelName + ".json: " + Why;
@@ -7817,7 +7901,7 @@ namespace LandKit
 		{
 			AskedLook& Its = Them[static_cast<size_t>(K)];
 			const std::string File = Its.Into->File; // (Model::Load begins her anew)
-			Its.bRead = Its.Into->Load(Its.Text, Its.Wants, Its.Why, Its.bSkin ? &Its.Skin : nullptr);
+			Its.bRead = Its.Into->Load(Its.Text, Its.Wants, Its.Why, Its.bSkin ? &Its.Skin : nullptr, Its.bFar ? &Its.Far : nullptr);
 			std::string().swap(Its.Text);
 			if (!Its.bRead)
 			{
@@ -7846,6 +7930,20 @@ namespace LandKit
 			}
 		}
 		return true;
+	}
+
+	void Battle::LetGoFlat(const Model& Look)
+	{
+		for (auto& Each : Looks)
+		{
+			if (&Each.second == &Look)
+			{
+				for (std::vector<uint8_t>* Picture : { &Each.second.Flat.Paint, &Each.second.Flat.Dirt, &Each.second.Flat.Lean })
+				{
+					std::vector<uint8_t>().swap(*Picture);
+				}
+			}
+		}
 	}
 
 	bool ReadFireOdds(const std::string& Text, std::map<std::string, FireOdds>& Out, std::string& OutError)

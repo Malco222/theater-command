@@ -2,6 +2,7 @@
 
 #include "Async/Async.h"
 #include "Battle/FarShade.h"
+#include "Battle/LandArmourSkin.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -40,12 +41,29 @@ namespace LandCrowdParts
 	 * last two corners swapped, as FromBody's: the model files wind their faces the other way round to the engine's
 	 * front (LandBattle.cpp, LandParts::KitFront; drawn as they stood, every far vehicle was inside out). A triangle that
 	 * repeats a corner is left out (it draws nothing). Null where there is nothing to draw.
+	 * With Worn given (the row "farworn": the piece on M_LandFarArmour) the colours are Worn's, and its four pairs a point
+	 * go in the third to the sixth coordinate.
 	 */
-	static UStaticMesh* PieceMesh(UObject* Owner, const LandKit::Mesh& M, UMaterialInterface* Ink, double U, const uint8_t* BurntWhole = nullptr)
+	struct FWornPiece
+	{
+		LandArmour::Points Places;
+		std::vector<uint8_t> Colours;
+		/** Whether it tells of every point of the piece. */
+		bool Fits(const LandKit::Mesh& M) const
+		{
+			bool bFits = Colours.size() == M.Colours.size();
+			for (const std::vector<float>& Pair : Places.Pair)
+			{
+				bFits = bFits && Pair.size() == M.Count() * 2;
+			}
+			return bFits;
+		}
+	};
+	static UStaticMesh* PieceMesh(UObject* Owner, const LandKit::Mesh& M, UMaterialInterface* Ink, double U, const uint8_t* BurntWhole = nullptr, const FWornPiece* Worn = nullptr)
 	{
 		const int32 Count = static_cast<int32>(M.Count());
 		if (!Owner || !Ink || Count <= 0 || M.Triangles.empty() || M.Points.size() != static_cast<size_t>(Count) * 3
-			|| M.Normals.size() != M.Points.size() || M.Colours.size() != static_cast<size_t>(Count) * 4)
+			|| M.Normals.size() != M.Points.size() || M.Colours.size() != static_cast<size_t>(Count) * 4 || (Worn && !Worn->Fits(M)))
 		{
 			return nullptr;
 		}
@@ -58,7 +76,8 @@ namespace LandCrowdParts
 		auto Signs = Attributes.GetVertexInstanceBinormalSigns();
 		auto Colours = Attributes.GetVertexInstanceColors();
 		auto Uvs = Attributes.GetVertexInstanceUVs();
-		Uvs.SetNumChannels(BurntWhole ? 2 : 1);
+		Uvs.SetNumChannels(Worn ? 6 : BurntWhole ? 2 : 1);
+		const std::vector<uint8_t>& Paint = Worn ? Worn->Colours : M.Colours;
 		const FPolygonGroupID Group = D.CreatePolygonGroup();
 		Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Ink");
 		D.ReserveNewVertices(Count);
@@ -78,7 +97,7 @@ namespace LandCrowdParts
 			const FVector3f Across = FMath::Abs(Normal.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector;
 			Tangents[Corner] = FVector3f::CrossProduct(Across, Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
 			Signs[Corner] = 1.0f;
-			Colours[Corner] = FVector4f(FLinearColor(FColor(M.Colours[K * 4], M.Colours[K * 4 + 1], M.Colours[K * 4 + 2], M.Colours[K * 4 + 3])));
+			Colours[Corner] = FVector4f(FLinearColor(FColor(Paint[K * 4], Paint[K * 4 + 1], Paint[K * 4 + 2], Paint[K * 4 + 3])));
 			const float Soot = K < M.Soot.size() ? M.Soot[K] : 0.0f;
 			if (BurntWhole)
 			{
@@ -89,6 +108,11 @@ namespace LandCrowdParts
 			else
 			{
 				Uvs.Set(Corner, 0, FVector2f(Soot, 0.0f));
+			}
+			for (int32 Pair = 0; Worn && Pair < 4; ++Pair)
+			{
+				const std::vector<float>& Two = Worn->Places.Pair[Pair];
+				Uvs.Set(Corner, 2 + Pair, FVector2f(Two[K * 2], Two[K * 2 + 1]));
 			}
 			Corners[I] = Corner;
 		}
@@ -324,6 +348,13 @@ UMaterialInterface* FLandCrowd::InkFor(const LandKit::Model& Model, FKind& Kind)
 
 void FLandCrowd::InkHigh(FKind& Kind, bool bOn) const
 {
+	if (UMaterialInstanceDynamic* Worn = Kind.Worn.Get())
+	{
+		// (the most her worn paint may shine, and the least it may be rough)
+		Worn->SetScalarParameterValue(TEXT("Specular"), bOn ? HighSpecular : 1.0f);
+		Worn->SetScalarParameterValue(TEXT("Roughness"), bOn ? HighRoughness : 0.0f);
+		Worn->SetVectorParameterValue(TEXT("Tint"), bOn ? HighTint : FLinearColor::White);
+	}
 	UMaterialInstanceDynamic* Ink = Kind.Ink.Get();
 	if (!Ink)
 	{
@@ -403,7 +434,7 @@ void FLandCrowd::MakeStick(FKind& Kind, UMaterialInterface* Ink)
 	Kind.GunBody = GunBody;
 }
 
-int32 FLandCrowd::KindFor(const LandKit::Model& Model)
+int32 FLandCrowd::KindFor(const LandKit::Model& Model, UMaterialInstanceDynamic* Worn)
 {
 	const FString Name(UTF8_TO_TCHAR(Model.Name.c_str()));
 	const FString Nation(UTF8_TO_TCHAR(Model.Dressed.Nation.c_str()));
@@ -439,6 +470,25 @@ int32 FLandCrowd::KindFor(const LandKit::Model& Model)
 	{
 		return -1;
 	}
+	// (the row "farworn": what the worn far ink is told a point; all of her pieces on it, or none)
+	LandCrowdParts::FWornPiece WornPieces[Stick];
+	for (int32 Piece = 0; Piece < Stick && Worn; ++Piece)
+	{
+		const LandKit::FarPiece& Of = SplitPiece(Kind.Split, Piece);
+		if (Of.Empty())
+		{
+			continue;
+		}
+		// (the lid-up copy is its piece again, point for point: only where they stand differs)
+		LandArmour::PointsOf(Model, Kind.Split, Piece == LidUp && Kind.Split.OpenOf >= 0 ? Kind.Split.Pieces[Kind.Split.OpenOf] : Of, WornPieces[Piece].Places, WornPieces[Piece].Colours);
+		if (!WornPieces[Piece].Fits(Of.Merged))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: the worn far paint of %s (%s) does not fit her pieces: she is drawn plain past the hand-over."), *Name, *Nation);
+			Worn = nullptr;
+		}
+	}
+	Kind.Worn = Worn;
+	UMaterialInterface* PieceInk = Worn ? Worn : Ink;
 	for (int32 Piece = 0; Piece < Stick; ++Piece)
 	{
 		const LandKit::FarPiece& Of = SplitPiece(Kind.Split, Piece);
@@ -446,7 +496,7 @@ int32 FLandCrowd::KindFor(const LandKit::Model& Model)
 		{
 			continue;
 		}
-		UStaticMesh* Mesh = Of.Anchor >= 0 ? LandCrowdParts::PieceMesh(Scene, Of.Merged, Ink, U, Model.bBurntCoat ? Model.BurntColour : nullptr) : nullptr;
+		UStaticMesh* Mesh = Of.Anchor >= 0 ? LandCrowdParts::PieceMesh(Scene, Of.Merged, PieceInk, U, Model.bBurntCoat ? Model.BurntColour : nullptr, Worn ? &WornPieces[Piece] : nullptr) : nullptr;
 		if (!Mesh && Piece == LidUp)
 		{
 			// (the lid-up copy only shows the lid up: without it she shows it shut, as before)
@@ -464,11 +514,11 @@ int32 FLandCrowd::KindFor(const LandKit::Model& Model)
 			MakeUniqueObjectName(Scene, UInstancedStaticMeshComponent::StaticClass(), FName(TEXT("LandCrowd"))));
 		Copies->SetupAttachment(On);
 		Copies->SetStaticMesh(Mesh);
-		Copies->SetMaterial(0, Ink);
+		Copies->SetMaterial(0, PieceInk);
 		Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Copies->SetCanEverAffectNavigation(false);
 		Copies->SetCastShadow(true);
-		Copies->SetNumCustomDataFloats(1);
+		Copies->SetNumCustomDataFloats(Worn ? 2 : 1);
 		// (places removed off the end only, as LandVat's: swap-removal keeps its arrays from shrinking and growing again)
 		Copies->SetRemoveSwap();
 		if (bPrev)
@@ -491,9 +541,10 @@ int32 FLandCrowd::KindFor(const LandKit::Model& Model)
 		InkHigh(Kind, true);
 	}
 	Kind.bMade = true;
-	UE_LOG(LogTheater, Display, TEXT("Land battle: %s (%s) far as %d instanced pieces (hull %d triangles, turret %d)%s, made in %.1f ms (TK1)."), *Name, *Nation,
+	UE_LOG(LogTheater, Display, TEXT("Land battle: %s (%s) far as %d instanced pieces (hull %d triangles, turret %d)%s%s, made in %.1f ms (TK1)."), *Name, *Nation,
 		Kind.Split.Count(), static_cast<int32>(Kind.Split.Pieces[0].Merged.Triangles.size() / 3), static_cast<int32>(Kind.Split.Pieces[1].Merged.Triangles.size() / 3),
 		Kind.Copies[LidUp].IsValid() ? (Kind.Split.OpenOf == LandKit::FarSplit::HullPiece ? TEXT(" and her hull with the commander's lid up") : TEXT(" and her turret with the commander's lid up")) : TEXT(""),
+		Worn ? TEXT(", in her own worn paint (farworn)") : TEXT(""),
 		(FPlatformTime::Seconds() - Took) * 1000.0);
 	return Index;
 }
@@ -513,6 +564,15 @@ void FLandCrowd::SetPlace(UInstancedStaticMeshComponent* Copies, int32 Slot, con
 	OneAt[0] = FTransform(Q, At, S).GetRelativeTransform(Home);
 	OneBefore[0] = FTransform(BeforeQ, Before, BeforeS).GetRelativeTransform(Home);
 	Copies->BatchUpdateInstancesTransforms(Slot, OneAt, OneBefore, false, false, false);
+}
+
+void FLandCrowd::TellInstance(const FKind& Kind, UInstancedStaticMeshComponent* Copies, int32 Piece, int32 Slot, int32 Vehicle, float Soot)
+{
+	Copies->SetCustomDataValue(Slot, 0, FMath::Max(Soot, 0.0f), false);
+	if (Piece != Stick && Kind.Worn.IsValid())
+	{
+		Copies->SetCustomDataValue(Slot, 1, static_cast<float>(Vehicle), false);
+	}
 }
 
 void FLandCrowd::Put(int32 Vehicle, FOne& One, int32 Piece, const FVector& At, const FQuat& Q, const FVector& S, const FVector& Before, const FQuat& BeforeQ,
@@ -548,7 +608,7 @@ void FLandCrowd::Put(int32 Vehicle, FOne& One, int32 Piece, const FVector& At, c
 			SetPlace(Copies, Slot, At, Q, S, From, FromQ, FromS);
 		}
 	}
-	Copies->SetCustomDataValue(Slot, 0, FMath::Max(One.Soot, 0.0f), false);
+	TellInstance(Kind, Copies, Piece, Slot, Vehicle, One.Soot);
 	One.Slot[Piece] = Slot;
 	One.At[Piece] = At;
 	One.Q[Piece] = Q;
@@ -584,7 +644,7 @@ void FLandCrowd::Drop(FOne& One, int32 Piece)
 		if (UInstancedStaticMeshComponent* Copies = Kind.Copies[Piece].Get())
 		{
 			SetPlace(Copies, Slot, Other.At[Piece], Other.Q[Piece], Other.S[Piece], Other.Before[Piece], Other.BeforeQ[Piece], Other.BeforeS[Piece]);
-			Copies->SetCustomDataValue(Slot, 0, FMath::Max(Other.Soot, 0.0f), false);
+			TellInstance(Kind, Copies, Piece, Slot, Moved, Other.Soot);
 		}
 		Holder[Slot] = Moved;
 		Other.Slot[Piece] = Slot;
@@ -606,7 +666,7 @@ void FLandCrowd::Release(FOne& One)
 	One = FOne();
 }
 
-bool FLandCrowd::Enlist(int32 Vehicle, const LandKit::Model& Model)
+bool FLandCrowd::Enlist(int32 Vehicle, const LandKit::Model& Model, UMaterialInstanceDynamic* Worn)
 {
 	if (Vehicle < 0)
 	{
@@ -621,7 +681,7 @@ bool FLandCrowd::Enlist(int32 Vehicle, const LandKit::Model& Model)
 	{
 		return false;
 	}
-	const int32 Index = KindFor(Model);
+	const int32 Index = KindFor(Model, Worn);
 	if (Index < 0)
 	{
 		return false;

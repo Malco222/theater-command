@@ -4053,8 +4053,13 @@ void AAirBattle::LaySky()
 		Normals.Init(FVector::UpVector, Count);
 		Clouds->SetBoundsScale(2.0e7f);
 		Clouds->SetRelativeLocation(WorldVector(Drift.X, Drift.Y, 0.0));
-		Clouds->CreateMeshSection(0, Points, Triangles, Normals, Rings, Slots, TArray<FVector2D>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-		Clouds->SetMaterial(0, TurnedInk);
+		// (tc.Speed.AirSkyOnce, tc.Speed.AirSkyTrim, Battle/AirBattleSkyLean.cpp: with either on as the battle opens the
+		// mesh is laid there, one face or in pieces; with both 0, as they come, here, as before)
+		if (!SkyLeanOpen(TurnedInk))
+		{
+			Clouds->CreateMeshSection(0, Points, Triangles, Normals, Rings, Slots, TArray<FVector2D>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+			Clouds->SetMaterial(0, TurnedInk);
+		}
 		CloudInk = TurnedInk;
 		CloudPoints.Reset();
 		CloudColours.Reset();
@@ -5824,6 +5829,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			Eye->SetActorLocationAndRotation(Eye->GetActorLocation() + Jolt.Offset, Eye->GetActorRotation() + FRotator(0.0, 0.0, Jolt.RollDegrees));
 		}
 	}
+	SkyLeanStep(); // (tc.Speed.AirSkyOnce, tc.Speed.AirSkyTrim: once the eye is aimed and jolted; both 0, nothing)
 	TrailsShow(); // (and sent, in the frame that began them)
 	// film critic: the camera as drawn this frame (its jolt on), its shot and the aircraft in frame
 	if (FilmCritic::On() && Eye) { FilmCritic::Air(this, S, *Eye, UnitsPerMetre, DeltaSeconds, ShipsLook >= 0 ? TEXT("overview-ships") : GunsLook >= 0 ? TEXT("overview-guns") : bChutesLook ? TEXT("overview-chutes") : TEXT("overview")); }
