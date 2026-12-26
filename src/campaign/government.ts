@@ -1670,6 +1670,8 @@ export interface DirectiveView extends Directive {
   asidePrice: number;
   /** The month the next directive would be set if this one were set aside today. */
   asideNext: number;
+  /** True once what it asks for is done, and the month's end has still to say so: nothing is due then. */
+  met: boolean;
   /** True while it is set aside because his country is in danger (release 2): `left` is what it will have when the danger passes, and `progress` says so. */
   waits: boolean;
   /** The odds as they stand today, in a sentence: for a town to take, what the attack card reads with the corps in reach brought up; for a place to hold, what the enemy's corps in reach could attack it at. Null for other jobs. */
@@ -1776,6 +1778,7 @@ function progressOf(g: Game, d: Directive): string {
   if (d.kind === 'spare') { const lost = (d.lost ?? 0) + menLostSince(g, d.nat, d.seen ?? -1); return `The army has lost ${lost.toLocaleString('en-US')} men in battle since the order came: the cabinet will stand for ${(d.target ?? 0).toLocaleString('en-US')}.`; }
   const r = g.regions[d.region!];
   if (d.kind === 'hold') return besieged(g, r) ? `${townName(r)} is under siege, and holds.` : d.tested ? `${townName(r)} has been attacked, and holds.` : `${townName(r)} is in your hands, and the enemy has not come for it yet.`;
+  if (allied(g, d.nat, r.ctrl)) return `${townName(r)} is in ${r.ctrl === d.nat ? 'your hands' : `the hands of ${theName(g.nations[r.ctrl])}, your ally`}: the directive is met as the month ends.`;
   const mine = r.units.some((u) => !u.dead && allied(g, u.nat, d.nat));
   return mine && besieged(g, r) ? `Your side stands round ${townName(r)}: the town has still to fall.` : `${townName(r)} is held by ${theName(g.nations[r.ctrl])}.`;
 }
@@ -1822,7 +1825,7 @@ export function government(g: Game, nat: string | null = g.human): GovView | nul
     ...empty, mine: true, trust: Math.floor(st.trust + 1e-9), trustWord: trustWord(st.trust, form.fallsAt), rest: restOf(st), low: st.low, since: st.since ?? 0,
     doubts, withheld: doubts ? `It withholds ${Math.round(C.lowShare * 100)}% of the political capital you would earn each month and ${Math.round(C.lowIncome * 100)}% of the treasury's income until its trust is back to ${C.lowTrust}.` : null,
     capital: Math.floor(n.pc), capitalMonth: Math.round((pcIncome(nat, g) + civicSum(g, nat).pc + cm) * 100) / 100, seats, tracks,
-    directive: d ? { ...d, text: textShown(g, n, d), small: smallJob(d), waits: isHeld(g, d), oddsLine: oddsLineOf(g, d), by: d.from === nat ? 'The war cabinet' : theName(g.nations[d.from], true), left: Math.max(0, d.due - g.turn + 1), progress: progressOf(g, d), reward: rewardWords(d), price: Math.round(missedCost(st, false, d) * form.swing * 10) / 10, asidePrice: Math.round(missedCost(st, true, d) * form.swing * 10) / 10, asideNext: Math.max(g.turn + GOV.directives.retry, d.due + 1 + GOV.directives.every) } : null,
+    directive: d ? { ...d, text: textShown(g, n, d), small: smallJob(d), met: standing(g, d) === 'done', waits: isHeld(g, d), oddsLine: oddsLineOf(g, d), by: d.from === nat ? 'The war cabinet' : theName(g.nations[d.from], true), left: Math.max(0, d.due - g.turn + 1), progress: progressOf(g, d), reward: rewardWords(d), price: Math.round(missedCost(st, false, d) * form.swing * 10) / 10, asidePrice: Math.round(missedCost(st, true, d) * form.swing * 10) / 10, asideNext: Math.max(g.turn + GOV.directives.retry, d.due + 1 + GOV.directives.every) } : null,
     nextIn: d ? 0 : Math.max(0, st.next - g.turn), done: st.done, missed: st.missed, sums,
     wings: wingsView(st),
     promise: v && vr ? {

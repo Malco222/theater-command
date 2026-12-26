@@ -9356,7 +9356,7 @@ function todoRows(s: Game): TodoRow[] {
         out.push({ k: 'page:cabinet', t: 'THE DIRECTIVE IS SET ASIDE', tip: `${d.title}. ${d.progress} Open THE CABINET.`, chore: 3, said: 'the directive is set aside (THE CABINET)' });
       } else if (d && d.issued === s.turn) {
         out.push({ k: 'page:cabinet', t: 'A NEW DIRECTIVE', tip: `${d.by}: ${d.title}. ${d.text} Open THE CABINET.` });
-      } else if (d && d.left <= 2) {
+      } else if (d && d.left <= 2 && !d.met) {
         out.push({ k: 'page:cabinet', t: d.left <= 1 ? 'A DIRECTIVE IS DUE THIS MONTH' : 'A DIRECTIVE IS DUE NEXT MONTH', tip: `${d.title}. ${d.progress} Open THE CABINET.` });
       }
     }
