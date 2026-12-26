@@ -209,11 +209,42 @@ export function wishOrders(s: Game, book: WishBook, gain: number, up: boolean): 
 export interface WishWait { title: string; tip: string; men?: boolean; /** It is news of this month, though what it tells of may wait for men too. */ news?: boolean; said?: string }
 const COUNT = ['', 'One', 'Two', 'Three'];
 const joined = (each: string[]): string => (each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : each[0]);
-/** A unit he is told of: it comes later than promised (the month that is found, wish.ts noteLate), or waits on what only he can give, the men of a wider call-up or something his staff cannot bring. Two or three of one sort share a row. Nothing while every one is on its way. */
+/** A unit or a force that comes later than promised, found as this month opened (wish.ts noteLate): why, the day it was promised for, and the turns it gains if he calls up more men, 0 where that brings nothing. */
+interface Late { w: Wish; why: string; call: number; how: string; due: number }
+/** (The units of a force go by its name, and it is told of once: forces.ts.) */
+const called = (w: Wish): string => w.group ?? w.name;
+function lateOf(s: Game, book: WishBook): Late[] {
+  const late: Late[] = [];
+  for (const w of book.on) {
+    const u = w.order === undefined && w.late === s.turn ? book.card(w) : undefined;
+    if (u && !u.road.stuck && book.dueOf(w) - s.turn < FAR) late.push({ w, why: lateWords(s, u, book, w), call: u.needs.some((x) => x.k === 'men' && !x.ok && x.fix) ? book.sooner(u, w) : 0, how: callWords(u), due: w.due });
+  }
+  // (A force that comes later as a whole: the last of its units says why.)
+  for (const f of forcesOf(s)) if (f.late === s.turn) {
+    const last = unitsOf(s, f).filter((w) => w.order === undefined && w.came === undefined).reduce<Wish | null>((x, y) => (x && book.dueOf(x) >= book.dueOf(y) ? x : y), null), u = last && book.card(last);
+    if (last && u && !u.road.stuck && book.dueOf(last) - s.turn < FAR) late.push({ w: last, why: lateWords(s, u, book, last), call: 0, how: '', due: f.due });
+  }
+  return late;
+}
+/** "Your heavy tanks were promised for March 1941 and now come in June 1941: your factory is busy." */
+function lateSaid(book: WishBook, late: Late[]): string {
+  if (late.length === 1) {
+    const { w, why, call, how, due } = late[0], many = manyOf(called(w));
+    return `Your ${saidName(called(w))} ${many ? 'were' : 'was'} promised for ${when(due)} and now ${many ? 'come' : 'comes'} in ${when(book.dueOf(w))}: ${why}.${call > 0 ? ` If you ${how}, ${many ? 'they are' : 'it is'} here ${turns(call)} sooner.` : ''}`;
+  }
+  const one = late.every((x) => x.why === late[0].why), more = late.find((x) => x.call > 0);
+  return `${COUNT[late.length] ?? late.length} units come later than promised${one ? `, because ${late[0].why}` : ''}: ${joined(late.map(({ w, why, due }) => `${saidName(called(w))} in ${when(book.dueOf(w))} (promised for ${when(due)}${one ? '' : `; ${why}`})`))}.${more ? ` If you ${more.how}, they come sooner.` : ''}`;
+}
+/**
+ * The month's news of those whose delay he can do nothing about; '' where there is none. (The playtest of whole campaigns,
+ * 26 December 2026: YOUR BREAKTHROUGH FORCE COMES LATER took one of the five places on his list in 101 months of 1,652, the
+ * first in 49 of them, and there was nothing to press.) His list keeps the ones a call for more men brings sooner.
+ */
+export function lateNews(s: Game, book: WishBook): string { const late = lateOf(s, book).filter((x) => !x.call); return late.length ? lateSaid(book, late) : ''; }
+/** A unit he is told of: it comes later than promised (the month that is found, wish.ts noteLate) and more men would bring it sooner, or waits on what only he can give, the men of a wider call-up or something his staff cannot bring. Two or three of one sort share a row. Nothing while every one is on its way. */
 export function wishWaits(s: Game, book: WishBook, gain: number, menSaid: boolean): WishWait[] {
-  const rows: WishWait[] = [], held: { w: Wish; why: string; was: string }[] = [], late: { w: Wish; why: string; call: number; how: string; due: number }[] = [], men: { w: Wish; text: string; tail: string; soon: number; how: string }[] = [];
-  // (The units of a force go by its name, and it is told of once: forces.ts.)
-  const called = (w: Wish): string => w.group ?? w.name, told1 = (list: { w: Wish }[], w: Wish): boolean => w.force !== undefined && list.some((x) => x.w.force === w.force);
+  const rows: WishWait[] = [], held: { w: Wish; why: string; was: string }[] = [], late = lateOf(s, book).filter((x) => x.call > 0), men: { w: Wish; text: string; tail: string; soon: number; how: string }[] = [];
+  const told1 = (list: { w: Wish }[], w: Wish): boolean => w.force !== undefined && list.some((x) => x.w.force === w.force);
   for (const w of book.on) {
     if (w.order !== undefined) continue;
     const u = book.card(w), it = manyOf(w.name), said = saidName(w.name);
@@ -222,14 +253,9 @@ export function wishWaits(s: Game, book: WishBook, gain: number, menSaid: boolea
     const need = u.needs.find((x) => x.k === 'men' && !x.ok && x.fix), day = book.dueOf(w), told = w.late === s.turn;
     if (u.road.stuck) { if (!told1(held, w)) held.push({ w, why: heldWords(s, u, gain), was: '' }); }
     else if (told && day - s.turn >= FAR) held.push({ w, why: heldWords(s, u, gain), was: when(w.due) });
-    else if (told) late.push({ w, why: lateWords(s, u, book, w), call: need ? book.sooner(u, w) : 0, how: callWords(u), due: w.due });
+    else if (late.some((x) => x.w === w)) { /* said below */ }
     // (Only once nothing else holds it up: while the research runs, the next classes come of age.)
     else if (need && !menSaid && !u.needs.some((x) => !x.ok && x.k !== 'men' && x.k !== 'money')) { const soon = told1(men, w) ? 0 : book.sooner(u, w); if (soon > 0) men.push({ w, text: need.text, tail: need.tail, soon, how: callWords(u) }); }
-  }
-  // (A force that comes later as a whole: the last of its units says why.)
-  for (const f of forcesOf(s)) if (f.late === s.turn) {
-    const last = unitsOf(s, f).filter((w) => w.order === undefined && w.came === undefined).reduce<Wish | null>((x, y) => (x && book.dueOf(x) >= book.dueOf(y) ? x : y), null), u = last && book.card(last);
-    if (last && u && !u.road.stuck && book.dueOf(last) - s.turn < FAR) late.push({ w: last, why: lateWords(s, u, book, last), call: 0, how: '', due: f.due });
   }
   const name = (w: Wish): string => called(w).toUpperCase(), is = (w: Wish, many: string, one: string): string => (manyOf(called(w)) ? many : one);
   const same = (whys: string[]): boolean => whys.every((x) => x === whys[0]), names = (list: { w: Wish }[]): string => joined(list.map(({ w }) => saidName(called(w))));
@@ -242,13 +268,7 @@ export function wishWaits(s: Game, book: WishBook, gain: number, menSaid: boolea
     const { w, text, tail, soon, how } = men[0];
     rows.push({ title: `YOUR ${name(w)} ${is(w, 'WAIT', 'WAITS')} FOR MEN`, men: true, said: `your ${saidName(called(w))} ${is(w, 'wait', 'waits')} for men`, tip: `Your staff has done what it can: ${is(w, 'they take', 'it takes')} ${text}, and ${tail}. If you ${how}, ${is(w, 'they are', 'it is')} here ${turns(soon)} sooner. That is yours to decide.` });
   } else if (men.length) rows.push({ title: `${men.length} UNITS WAIT FOR MEN`, men: true, said: `${men.length} units you asked for wait for men`, tip: `Your staff has done what it can for your ${joined(men.map(({ w }) => saidName(called(w))))}: they take ${joined(men.map((x) => x.text))}, and ${men[0].tail}. If you ${men[0].how}, they come sooner. That is yours to decide.` });
-  if (late.length === 1) {
-    const { w, why, call, how, due } = late[0];
-    rows.unshift({ title: `YOUR ${name(w)} ${is(w, 'COME', 'COMES')} LATER`, news: true, men: call > 0, tip: `Your ${saidName(called(w))} ${is(w, 'were', 'was')} promised for ${when(due)} and now ${is(w, 'come', 'comes')} in ${when(book.dueOf(w))}: ${why}.${call > 0 ? ` If you ${how}, ${is(w, 'they are', 'it is')} here ${turns(call)} sooner.` : ''}` });
-  } else if (late.length) {
-    const one = same(late.map((x) => x.why));
-    rows.unshift({ title: `${late.length} UNITS COME LATER`, news: true, men: late.some((x) => x.call > 0), tip: `${COUNT[late.length] ?? late.length} units come later than promised${one ? `, because ${late[0].why}` : ''}: ${joined(late.map(({ w, why, due }) => `${saidName(called(w))} in ${when(book.dueOf(w))} (promised for ${when(due)}${one ? '' : `; ${why}`})`))}.${late.some((x) => x.call > 0) ? ` If you ${late.find((x) => x.call > 0)!.how}, they come sooner.` : ''}` });
-  }
+  if (late.length) rows.unshift({ title: late.length === 1 ? `YOUR ${name(late[0].w)} ${is(late[0].w, 'COME', 'COMES')} LATER` : `${late.length} UNITS COME LATER`, news: true, men: true, tip: lateSaid(book, late) });
   return rows;
 }
 
@@ -268,7 +288,7 @@ export function wishHere(s: Game, w: Wish, u: BoardUnit | undefined): { nat: str
   const took = s.turn - w.since;
   return {
     nat: s.human!, title: `YOUR ${name.toUpperCase()} ${it ? 'ARE' : 'IS'} HERE`, kicker: `As you asked \u00B7 ${when(s.turn)}`, good: true,
-    text: `${HERE[kindOf(w.key, u?.id ?? '')](town, it)} You asked for ${it ? 'them' : 'it'} ${took <= 0 ? 'this month' : `${turns(took)} ago`}.`,
+    text: `${HERE[kindOf(w.key, u?.id ?? '')](town, it)} You asked for ${it ? 'them' : 'it'} ${took <= 0 ? 'this month' : `${took} month${took === 1 ? '' : 's'} ago`}.`,
     more: spot ? `${corps ? `${corps.name} waits` : it ? 'They wait' : 'It waits'} for your orders in ${spot.name}.` : '',
     facts: [
       ...(corps ? [{ label: 'Strength', value: turnsOf(corps.divs, 'division') }] : []),

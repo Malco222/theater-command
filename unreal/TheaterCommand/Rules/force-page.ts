@@ -223,20 +223,31 @@ export function buildForce(s: Game, plan: string, board: RaiseBoard | null, book
 /** "infantry (two), tanks and artillery". */
 const madeOfPicks = (picks: { u: BoardUnit; n: number }[]): string => listed(picks.filter((x) => x.n > 0).map((x) => `${saidName(wholeName(x.u))}${x.n > 1 ? ` (${N[x.n]})` : ''}`));
 
-/** The card of the day the last unit of a force is here. */
+/** The units of a force by their kinds, the first asked for first. */
+function kindsOf(s: Game, f: Force): Wish[][] {
+  const kinds = new Map<string, Wish[]>();
+  for (const w of unitsOf(s, f)) kinds.set(w.key, [...(kinds.get(w.key) ?? []), w]);
+  return [...kinds.values()];
+}
+/** "infantry (two), tanks and artillery": what a force under way or whole is made of. */
+export const forceMade = (s: Game, f: Force): string => listed(kindsOf(s, f).map((w) => `${saidName(w[0].name)}${w.length > 1 ? ` (${N[w.length]})` : ''}`));
+/** Where a unit of his that came stands: its corps, or the town it was built in while that is his; -1 where neither is. */
+const spotOf = (s: Game, w: Wish): number => { const c = w.label ? s.corps.find((x) => x.nat === s.human && !x.dead && x.name === w.label) : undefined; return c ? c.reg : s.regions[w.city ?? -1]?.owner === s.human ? w.city! : -1; };
+/** Where a whole force is shown on the map: where the last of it came. */
+export const forceSpot = (s: Game, f: Force): number | undefined => unitsOf(s, f).filter((w) => w.came === s.turn).map((w) => spotOf(s, w)).find((x) => x >= 0);
+
+/** The card of the day the last unit of a force is here (wish.ts newHere: the first force of a way of fighting, and later one with a unit in it that is new to him). */
 export function forceHere(s: Game, f: Force, units: BoardUnit[]): { nat: string; title: string; kicker: string; text: string; more: string; facts: { label: string; value: string }[]; region: number; good: boolean; unit: string; own: boolean } {
   const all = unitsOf(s, f), took = s.turn - f.since, card = (w: Wish): BoardUnit | undefined => units.find((u) => u.key.split('@')[0] === w.key);
-  const spot = (w: Wish): number => { const c = w.label ? s.corps.find((x) => x.nat === s.human && !x.dead && x.name === w.label) : undefined; return c ? c.reg : s.regions[w.city ?? -1]?.owner === s.human ? w.city! : -1; };
-  const kinds = new Map<string, Wish[]>();
-  for (const w of all) kinds.set(w.key, [...(kinds.get(w.key) ?? []), w]);
-  const parts = [...kinds.values()], name = (w: Wish[]): string => `${saidName(w[0].name)}${w.length > 1 ? ` (${N[w.length]})` : ''}`;
+  const parts = kindsOf(s, f), again = !f.card?.includes(`force:${f.plan}`), fresh = again ? parts.filter((w) => f.card?.includes(w[0].key)) : [];
   const first = all.map((w) => card(w)).find((u) => u && FORCES.forces[f.plan]?.parts.find((x) => x.any.includes(u.id))) ?? card(all[0]);
-  const lead = all.slice().sort((a, b) => (card(b)?.cost ?? 0) - (card(a)?.cost ?? 0))[0];
+  // (A second card is there for the new unit: its picture, and its place on the map.)
+  const lead = (fresh.length ? fresh.flat() : all.slice()).sort((a, b) => (card(b)?.cost ?? 0) - (card(a)?.cost ?? 0))[0];
   return {
     nat: s.human!, title: `YOUR ${f.name.toUpperCase()} IS READY`, kicker: `As you asked \u00B7 ${when(s.turn)}`, good: true,
-    text: `The last of it is here: ${listed(parts.map(name))}. You asked for it ${took <= 0 ? 'this month' : `${turns(took)} ago`}.`,
-    more: 'It is strongest when it goes in together.',
-    facts: parts.slice(0, 4).map((w) => ({ label: `${w[0].name}${w.length > 1 ? ` \u00D7${w.length}` : ''}`, value: listed([...new Set(w.map(spot).filter((r) => r >= 0).map((r) => s.regions[r].name))].slice(0, 3)) || 'With your forces' })),
-    region: spot(lead), unit: (card(lead) ?? first)?.id ?? '', own: (card(lead) ?? first)?.own ?? false,
+    text: `The last of it is here: ${forceMade(s, f)}. You asked for it ${took <= 0 ? 'this month' : `${took} month${took === 1 ? '' : 's'} ago`}.`,
+    more: fresh.length ? `It is your first with ${listed(fresh.map((w) => saidName(w[0].name)))}.` : 'It is strongest when it goes in together.',
+    facts: parts.slice(0, 4).map((w) => ({ label: `${w[0].name}${w.length > 1 ? ` \u00D7${w.length}` : ''}`, value: listed([...new Set(w.map((x) => spotOf(s, x)).filter((r) => r >= 0).map((r) => s.regions[r].name))].slice(0, 3)) || 'With your forces' })),
+    region: spotOf(s, lead), unit: (card(lead) ?? first)?.id ?? '', own: (card(lead) ?? first)?.own ?? false,
   };
 }
