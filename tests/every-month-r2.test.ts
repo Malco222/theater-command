@@ -134,6 +134,25 @@ describe('the building plan, said once', () => {
     expect(planPart(g, of(8, 8))).toHaveLength(2);
     expect(planPart(g, [])).toEqual([]);
   }, 120000);
+
+  // (The newcomer's playtest of 26 December 2026: America saved for a tank force from December to May, and April's card said
+  // "Your towns have every building that pays for itself" with 60 towns on BUILD waiting for one.)
+  it('says that the money is put by, and not that every building stands, while it saves for the units he asked for', () => {
+    open(rich);
+    const g = game(), worth = townsWorth(g, 'SOV', { farms: 0, men: false }).all;
+    keepTowns(g, 'plan', true);
+    g.flags['spend:on'] = 1;
+    setSavesFor(g, 'corps:arm', 4000);
+    const said = (): string[] => g.headlines.filter((h) => h.desk === 'towns' && h.nat === 'SOV' && h.turn === g.turn).map((h) => h.text);
+    const plan = (keep: number) => worthPlan(g, 'SOV', worth, planKeeps(g, 'SOV') + keep, 40);
+    expect(plan(0).list.length).toBeGreaterThan(0);
+    expect(plan(4000)).toMatchObject({ list: [], save: null, held: true });
+    g.nations.SOV.queue = g.nations.SOV.queue.filter((b) => b.what !== 'civic');
+    expect(townsMonth(g, plan, () => { throw new Error('nothing is to be ordered'); }, () => false)).toBeNull();
+    expect(said()).toContain('Your towns wait: your money is put by for the units you asked for. Building goes on by itself once they are ordered.');
+    expect(said().join(' ')).not.toMatch(/every building/);
+    expect(nothingNow(plan(4000), worth)).toBe('There is nothing to spare for it this month.');
+  }, 120000);
 });
 
 // (The playtest of the monthly orders, 25 December 2026, finds 1, 2 and 4: a market hall at Petsamo in the month it was shut in,
