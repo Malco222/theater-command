@@ -278,7 +278,11 @@ export function callWords(g: Game, l: AllyLetter): string {
   const book = g.goodname?.blow ?? -1;
   if (last < 0 && book > 0 && book < reach) last = book;
   const began = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
-  const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - reach);
+  // (No blow of his at all that the book knows of, in a war older than the fights that are kept: the months are counted from
+  // the war's first day, as his page counts them. A pretend Greece read "no blow at an enemy of your alliance for 13 months"
+  // on its page and, a month on, "your army has not attacked in 8 months" in Britain's letter. A blow the book knows inside
+  // the kept months was no attack by land, so there the letter still speaks of the months the fights can vouch for.)
+  const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - (book >= reach ? reach : Math.max(1, began)));
   const quiet = `your army has not attacked ${ago < 0 ? 'at all' : ago > 11 ? 'in more than a year' : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
   const before = (g.goodname?.deeds ?? []).some((d) => (d.kind === 'silent' || d.kind === 'refused') && d.to?.includes(l.nat));
   return `${letDown(g, l.nat) ? 'You have let me down before. ' : before ? 'I am asking again. ' : ''}${front}, and ${quiet}. ${askWords(g, l.asks[0])}.`;

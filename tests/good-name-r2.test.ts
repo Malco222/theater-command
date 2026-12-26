@@ -911,7 +911,13 @@ describe('Your word follows you: allies who notice', () => {
     cut.reports = [];
     fought(cut, 'GER', 'FRA', false, 200, cut.turn - 9);
     fought(cut, 'FRA', 'GER', true, 6);
-    expect(said(cut)).toBe('in 9 months');
+    // (The book knows of no blow of his either: the months are counted from the war's first day, as his page counts them. A
+    // pretend Greece read "for 13 months" on its page and "in 8 months" in Britain's letter.)
+    expect(said(cut)).toBe('in more than a year');
+    const young = clone(cut);
+    for (const k of Object.keys(young.flags)) if (/^war:(ITA:(FRA|UK)|(FRA|UK):ITA)$/.test(k)) young.flags[k] = young.turn - 11;
+    expect(said(young)).toBe('in 11 months');
+    expect(A.partsOf(young)!.quiet).toBe(11);
     // (Fifty older ones before them, as in a long sitting: the letter reads as it will once the war is saved and opened again,
     // where it said "at all" until then.)
     const sitting = clone(cut);
@@ -919,8 +925,8 @@ describe('Your word follows you: allies who notice', () => {
     fought(sitting, 'GER', 'FRA', false, 50, 1);
     fought(sitting, 'GER', 'FRA', false, 200, sitting.turn - 9);
     fought(sitting, 'FRA', 'GER', true, 6);
-    expect(said(sitting)).toBe('in 9 months');
-    expect(said(loadGame(saveGame(sitting))!)).toBe('in 9 months');
+    expect(said(sitting)).toBe('in more than a year');
+    expect(said(loadGame(saveGame(sitting))!)).toBe('in more than a year');
     // (His last blow lies before them, and the book remembers its month: a pretend Britain's letter read "in more than a
     // year" in the sitting it came in, and "in 9 months" once the war had been saved and opened again.)
     const kept = clone(cut);
