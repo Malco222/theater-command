@@ -1543,7 +1543,10 @@ namespace AirShow
 		else
 		{
 			C.VMin = 65.0; C.VMax = 110.0; C.VTop = 150.0; C.RMin = 500.0; C.GMax = 2.0; C.RollMax = 40.0 * Deg;
-			if (C.Form.bDive) { C.GMax = 5.0; C.RMin = 300.0; C.RollMax = 90.0 * Deg; C.VTop = 165.0; }
+			// (a dive bomber by her type or by her work today: the British carriers' Swordfish and Barracudas dive as well as
+			// they drop torpedoes. With a level bomber's two g they went 1,400 m under the sea before they climbed again: the air
+			// battle tester, Naples in September 1941)
+			if (C.Form.bDive || G.Strike == "dive") { C.GMax = 5.0; C.RMin = 300.0; C.RollMax = 90.0 * Deg; C.VTop = 165.0; }
 			// (her roll's own time, by her size: longer for a twin and longer again for a four-engined heavy; kept short
 			// enough that her pilot's turn after his box, Fly's, stays as steady as it was)
 			C.RollTime = C.Form.Engines.size() >= 4 || C.Form.Span >= 28.0 ? 0.22 : C.Form.Engines.size() >= 2 || C.Form.Span >= 20.0 ? 0.18 : 0.15;

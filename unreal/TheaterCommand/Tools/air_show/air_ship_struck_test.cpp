@@ -76,6 +76,7 @@ namespace
 		double FirstBomb = -1.0;      // and down
 		double FirstHit = -1.0;       // and the first ship hit by one
 		double LastHitAir = -1.0, CalledAir = -1.0;
+		double Lowest = 1e9;          // the lowest a dive bomber flew, metres over the sea or the ground
 		int Unsteady = 0;             // frames with a dive hit still to come and the clock not held to his pace
 		std::uint64_t Sum = 1469598103934665603ull;
 		AirShow::Checks Checked;
@@ -165,6 +166,7 @@ namespace
 				Mix(Out.Sum, P.At.X + P.At.Y * 3.0 + P.At.Z * 7.0 + P.Bank);
 				const auto G = Show.Groups().find(P.Group);
 				if (G != Show.Groups().end() && G->second.Strike == "dive" && P.StickAway > 0 && Out.FirstLetGo < 0.0) Out.FirstLetGo = Real;
+				if (G != Show.Groups().end() && G->second.Strike == "dive" && !P.bFalling && !P.bOnGround) Out.Lowest = std::min(Out.Lowest, P.At.Z - (Show.Ground ? Show.Ground(P.At.X, P.At.Y) : 0.0));
 			}
 			std::map<int, int> Down;
 			for (const AirShow::Fx& E : Show.Effects)
@@ -376,6 +378,17 @@ int main(int Argc, char** Argv)
 		Check(Now.Checked.ShipBombMove <= 45.0, "a dive bomber's aim is her bomb's: none drawn sideways as it falls", Said("%.0f m at most", Now.Checked.ShipBombMove));
 		WordsWait(Now, Was);
 		Check(Now.LastHitAir - Now.CalledAir < 130.0, "all of them within the strike", Said("%.0f air s after the battle has them hit", Now.LastHitAir - Now.CalledAir));
+		Check(Now.Lowest > 10.0, "her dive ends in the air", Said("%.0f m over the sea at the lowest", Now.Lowest));
+		// The same strike by the types that carry torpedoes on other days: the British carriers dived with Swordfish and with
+		// Barracudas. (They pulled out like level bombers, 1,400 m under the sea: the air battle tester, 26 December 2026.)
+		for (const char* Type : { "Swordfish", "Barracuda" })
+		{
+			AirFeed::Recording Other = Rec;
+			for (AirFeed::Frame& F : Other.Views) for (AirShow::Group& G : F.Groups) if (G.Strike == "dive") G.Model = Type;
+			const Played Dived = Play(Other, RowAs::On);
+			Check(Dived.Lowest > 10.0 && Dived.Hits == Told && Dived.Unborne == 0, std::string(Type) + " crews sent to dive pull out over the sea too, and hit as many",
+				Said("%.0f m at the lowest, %.0f hits, %.0f of them with no bomb", Dived.Lowest, Dived.Hits, Dived.Unborne));
+		}
 		// More hits than there are bombers to carry them: six times each. And none at all to carry them: no bombs called.
 		AirFeed::Recording Many = Rec, None = Rec;
 		int Sixfold = 0;
