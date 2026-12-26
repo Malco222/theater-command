@@ -252,7 +252,7 @@ import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState
 import { storesPage } from './stores-page';
 import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
-import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
+import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
@@ -9071,7 +9071,7 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // marches in" of ground the page left alone, since that army is all that holds its own.) Such ground has its line and its
   // button on the page and no row here, unless it is his own ground in enemy hands, or what he plays for next.
   let alone = new Set<number>();
-  try { alone = new Set(pictureFront(s).left.filter((y) => y.why !== 'town' && y.why !== 'busy' && s.regions[y.to].owner !== me.id && !(s.flags['aim:open'] === 1 && s.flags['aim:at'] === y.to)).map((y) => y.to)); } catch { /* every road has its row */ }
+  try { alone = new Set([...pictureFront(s).rings.map((y) => y.to), ...pictureFront(s).left.filter((y) => y.why !== 'town' && y.why !== 'busy' && s.regions[y.to].owner !== me.id && !(s.flags['aim:open'] === 1 && s.flags['aim:at'] === y.to)).map((y) => y.to)]); } catch { /* every road has its row */ }
   const roads = openRoads(s, me).filter((y) => !alone.has(y.to.id));
   if (!roads.length) return null;
   const x = roads[0];
@@ -9241,8 +9241,13 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, the sixth round.) And the ground an army of his could win at good odds: the page has every such attack on one
   // list, and the open ground under it, so one row speaks for both. (His own ground lying empty in enemy hands keeps its row.)
   try { win = attacksRow(s, humanUp(s) && !onEve(s), road?.offer ? road.tip.split(/(?<=\.)\s(?=[A-Z])/)[0] : ''); } catch { /* the page stands without the row */ }
+  // (The second night of whole campaigns, 26 December 2026.) A town whose army has gone inside, with nobody round it: neither row speaks of it.
+  let ring: TodoRow | null = null;
+  if (humanUp(s) && !onEve(s)) try { ring = ringsRow(s, pictureFront(s)); } catch { /* the page stands without the row */ }
   if (road && !(win && road.offer)) out.push(road);
   if (win) out.push(win);
+  // (An offer that passes, as an open road: a row of its own for three months, and for as long as it stands where it is his next aim or a capital.)
+  if (ring) { const x: TodoRow = ring, seat = x.place !== undefined && (!!s.regions[x.place].cap || (s.flags['aim:open'] === 1 && s.flags['aim:at'] === x.place)); out.push(seat || (todoStood[x.cls ?? ''] ?? 0) <= TODO_STALE ? { ...x, stays: true } : x); }
   // (Find 47 of the campaign playtest of 25 December 2026, moves-around.ts.) A front that has stood still for months, and the way round it.
   if (!win && !road && humanUp(s) && !onEve(s)) try { const still = todoStood.still ?? 0, best = boldNow(s), row = best || (still && todoStood['still:at'] === still) ? stillRow(s, still, todoStood['still:at'] === still ? waysNow(s) : [], best) : null; if (row) out.push(row); } catch { /* the page stands without the row */ }
   // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
@@ -14037,11 +14042,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : strike(s, part[1], (x) => struckAt(s, x));
     return { ...did, fly, flies, open, view: view() };
   }
-  if (part[0] === 'walkin' || part[0] === 'postidle') {
+  if (part[0] === 'walkin' || part[0] === 'ring' || part[0] === 'postidle') {
     // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them; and the
     // armies at the front with nothing worth doing told to hold.
     const up = humanUp(s) && !onEve(s);
-    const did = !up ? { ok: false, note: 'It is not your month.' } : part[0] === 'walkin' ? walkIn(s, part[1], (ids, to) => takeDone(s, ids, to)) : holdOrderOn() ? holdTheIdle(s) : { ok: false, note: 'That order cannot be given now.' };
+    const did = !up ? { ok: false, note: 'It is not your month.' } : part[0] === 'walkin' ? walkIn(s, part[1], (ids, to) => takeDone(s, ids, to)) : part[0] === 'ring' ? layRing(s, part[1], (ids, to) => takeDone(s, ids, to, false)) : holdOrderOn() ? holdTheIdle(s) : { ok: false, note: 'That order cannot be given now.' };
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'goods') {

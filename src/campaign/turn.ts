@@ -1584,6 +1584,26 @@ export function marchOutlook(g: Game, corps: Corps[], to: number): MarchOutlook 
     line: `Only ${guardWords}, holds ${v.town}, and it will fight: your army goes at the town as it arrives.` };
 }
 
+/**
+ * How many of these corps, marched into a province in this order, a town that only its guard holds opens its gates to
+ * (marchOutlook's 'gates', asked of one copy of the campaign for all of them, where a copy for each number would do the
+ * whole load of a campaign over and over). 0 where it opens them to none, or where the march is no such thing.
+ */
+export function gatesAfter(g: Game, corps: Corps[], to: number): number {
+  const r = g.regions[to], me = g.human;
+  if (!r || me === null || !siegeRules(g) || current(g) !== me || onEve(g) || !atWar(g, me, r.ctrl)) return 0;
+  const v = townSiege(g, to), order = corps.map((c) => c.id);
+  if (!v || v.inside !== 0 || !order.length) return 0;
+  return offCopy(g, `gates ${to} ${order.join(',')}`, (h) => {
+    for (let n = 0; n < order.length; n++) {
+      const hc = h.corps.find((x) => x.id === order[n]);
+      if (hc) orderMove(h, hc, to);
+      if (allied(h, me, h.regions[to].ctrl)) return n + 1;
+    }
+    return 0;
+  }) ?? 0;
+}
+
 /** What an order to take a place came to. */
 /**
  * The storm of a town an army already stands round, as the choice its card puts (ruling 182): the storm now with
