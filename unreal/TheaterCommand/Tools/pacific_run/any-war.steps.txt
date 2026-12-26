@@ -1,0 +1,83 @@
+# Peace talks in every war (row anywar, ON in the ship list by the Pacific thread's recommendation on the coordinator's
+# word of 26 December 2026, which is not the owner's pick; the two saved games below carry the switch ON in themselves
+# as well: a rule a saved game has on stays on when it is loaded). ONE launch, 20 steps, about three minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved games it loads lie gzipped in saves/ beside this file: unzip them INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/ita-1944-07-italy-alone.json.gz > "<folder of the step file>/ita-1944-07-italy-alone.json"
+#   gunzip -kc saves/sov-1944-01-war-in-the-west.json.gz > "<folder of the step file>/sov-1944-01-war-in-the-west.json"
+# Both are the late wars' playtester's own games (26 December 2026), the switch turned on in the save and nothing else
+# changed: Italy two months after Germany's fall, alone against Britain, America, France and the Soviet Union; and the
+# Soviet Union of January 1944, at war with Germany, Italy, Slovakia, Hungary and Romania. Without the switch neither
+# has a room PEACE TALKS at all.
+# Every sentence quoted below is what the rules gave there on the version this file came with
+# (tests/any-war-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off.
+
+# ---- Italy, July 1944: alone against four great powers ----
+# 001: the saved game opens: Italy, July 1944
+load	ita-1944-07-italy-alone.json	does
+# 002: the room PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 3 of them would for a
+# price." Four entries under AT WAR WITH YOU: The Soviet Union, Britain, America, France, and none for a lesser
+# country. The Soviet Union's last line reads "It names no price yet: this war is young, and it wants to see how it
+# goes until January 1945." and it has one button, ASK FOR PEACE. Britain's last three lines read, the first in amber,
+# "It would sign today at a price: you hand back Khartoum, Asyut, Kampala and 38 more; you give up Addis Ababa,
+# Asmara, Benghazi and 2 more; it keeps Tripoli, Bir Hakeim, Hon and 2 more, which it holds." and "Australia,
+# Canada, South Africa, New Zealand and Nepal sign when Britain does." and, in amber again (the rule Your word
+# follows you), "Your name: Japan and Thailand fight on against Britain, and will remember that you made your own
+# peace." Beside it two buttons: ASK FOR PEACE, and in
+# red PAY THE PRICE. America's line: "It would sign today at a price: you give up Asmara, Benghazi, Mogadishu and 1
+# more." France's last two: "It would sign today at a price: you hand back Fort-Lamy, Abeche, Ati and 13 more; you
+# give up Piedmont." and "Belgium, Luxembourg and the Netherlands sign when France does." The page must open without
+# a wait to be felt.
+open-page	peace
+# 003: Britain's price paid (the first PAY THE PRICE on the page is Britain's). The note says "Italy buys peace from
+# Britain: it gives up Addis Ababa, Asmara, Benghazi and 7 more and hands back Khartoum, Asyut, Kampala and 38 more.
+# The works on order at Tobruk are taken back: 1,200 returns to the treasury." The page is read again: "Nobody you
+# are fighting signs as things stand, but France would for a price.", Britain is gone from AT WAR WITH YOU and stands
+# under TRUCES: "Truce with Britain: 24 of 24 months left. Its staff makes no war on you while it lasts. Declaring
+# war on it ends the truce." America's entry now ends "It names no price: you have too little left to give."
+press	PAY THE PRICE	does
+# 004: Esc. On the map East Africa, Egypt and the Sudan wear Britain's color again, and no Italian army stands there
+close
+# 005: one army still has moves left: the first press shows the nudge
+end-month
+# 006: the second ends the month. August 1944, and the month's card, which leads "Peace between Italy and Britain"
+end-month		does
+# 007: Esc puts the card away
+close
+# 008: PEACE TALKS again: the truce now has "23 of 24 months left"
+open-page	peace
+# 009: Esc
+close
+
+# ---- The Soviet Union, January 1944: Germany's lesser allies sign with it ----
+# 010: the saved game opens: the Soviet Union, January 1944
+load	sov-1944-01-war-in-the-west.json	does
+# 011: PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 2 of them would for a price." Two
+# entries: Germany and Italy, none for Slovakia, Hungary or Romania. Germany's last three lines read "It would sign
+# today at a price: you hand back Bessarabia and Dobruja; it keeps Vinnitsa, which it holds." and "Romania, Hungary
+# and Slovakia sign when Germany does." and, in amber, "Your name: Britain, the United States, Australia and 19 more
+# fight on against Germany, and will remember that you made your own peace." Italy's reads "It would sign today for
+# no ground: each side gives back what
+# it has taken.", and its second button is MAKE PEACE.
+open-page	peace
+# 012: Germany's price paid. The note says "The Soviet Union buys peace from Germany: it gives up Vinnitsa and hands
+# back Bessarabia and Dobruja." The page is read again: only Italy is left under AT WAR WITH YOU, and under TRUCES
+# stands "Truce with Germany: 24 of 24 months left. Its staff makes no war on you while it lasts. Declaring war on
+# it ends the truce."
+press	PAY THE PRICE	does
+# 013: Esc. On the map Bessarabia wears Romania's color again, and the front from the Baltic to the Black Sea is quiet
+close
+# 014 and 015: the month ends (the nudge, then the month). February 1944, and the month's card leads "Peace between
+# the Soviet Union and Germany"
+end-month
+end-month		does
+# 016: Esc puts the card away
+close
+# 017 to 019: OPTIONS, THIS WAR: the switch "Peace talks in every war" reads ON (this saved game has it on)
+press	MENU
+press	OPTIONS
+press	THIS WAR
+# 020: back on the map
+press	BACK TO THE WAR

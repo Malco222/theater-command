@@ -40,9 +40,9 @@ const inf = (g: Game): string => noRifles(g, 'CHN', PRODUCTION.builds.inf.divs, 
 const stand = (g: Game, town: string, levels: number): void => { g.flags[`wk:rifles:${at(g, town).id}`] = levels; };
 
 describe('the switch', () => {
-  it('is off in the ship list, on in the save beside the picture steps, and belongs to the grand campaign', () => {
+  it('is on in the ship list (the coordinator\'s choice of 26 December 2026, not the owner\'s pick), on in the save beside the picture steps, and belongs to the grand campaign', () => {
     const row = read(`${SRC}Release2Ship.cpp`).match(/\{ TEXT\("rifleworks"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("rifleworksrule"\), (true|false)/);
-    expect(row?.[1]).toBe('false');
+    expect(row?.[1]).toBe('true');
     const g = china();
     expect(rifleWorksOn(g)).toBe(true);
     expect(rifleWorksHelp(g)).toBe(RIFLEWORKS.says.on);

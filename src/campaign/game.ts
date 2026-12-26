@@ -173,7 +173,8 @@ export function capitalDistances(g: Game, capital: number): Int16Array {
   return d;
 }
 
-export function createGame(seed: number, human: string | null): Game {
+/** (`drawn` false: a wider world is laid over this one at once, which counts the distances to each capital and draws the supply picture itself, save.ts.) */
+export function createGame(seed: number, human: string | null, drawn = true): Game {
   const md = mapData as any;
   const regions: Region[] = md.regions.map(regionOf);
   const byName: Record<string, Region> = {};
@@ -198,7 +199,7 @@ export function createGame(seed: number, human: string | null): Game {
   setupResearch(g);
   // Depots: home regions that can feed an army even when cut off from the capital.
   (md.regions as any[]).forEach((r) => { if (r.flags.depot) g.flags['depot:' + r.id] = 1; });
-  for (const n of Object.values(nations)) if (n.capital >= 0) g.capDist[n.id] = capitalDistances(g, n.capital);
+  if (drawn) for (const n of Object.values(nations)) if (n.capital >= 0) g.capDist[n.id] = capitalDistances(g, n.capital);
   // 1 September 1939.
   setWar(g, 'GER', 'POL');
   setWar(g, 'SVK', 'POL');
@@ -208,7 +209,7 @@ export function createGame(seed: number, human: string | null): Game {
   headline(g, 'war', 'Germany invades Poland. Britain and France declare war on Germany.', 'GER');
   for (const n of Object.values(nations)) n.armyPeak = armySize(g, n.id);
   openingStations(g);
-  computeSupply(g);
+  if (drawn) computeSupply(g);
   return g;
 }
 
