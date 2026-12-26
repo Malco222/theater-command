@@ -1089,6 +1089,8 @@ smoke that shoots out, tears, rolls over and hangs, and the dust that the blast 
   white, yellow and orange and gone in a tenth of a second, and up to seven low, thin pieces of dust in the ground's own colour, none off
   water or marsh or under a gun that stands high. Lamp and brass case are as before. The figures are a 75's in
   `Content/Effects/battle-fx-land-guns.json` (`muzzle.shot`; `shot_k` in a gun's own row is its share, a howitzer's 0.85).
+- **Fire first** (26 December): the smoke's film comes up over the shot's first two hundredths of a second (`LayShot`,
+  Comes). Its first picture, the gas as smooth as it left the bore, stood before the gun as a glass bell for a frame.
 - `M_LandFilm` draws it (`LAND_FILM_BURST_HLSL`, texture `Shot`). `FBattleEffects::SetGunFilm` switches it on where the
   material has that texture and `landfire` is on; without them a log line and the old flash.
 - Rifles, machine guns, mortars, infantry's rockets and the ships' guns are as before. **Off, every frame is the same to the
@@ -3632,6 +3634,10 @@ off (`Away`): the first drawing was lost on the snow from the general's height, 
   `TC_REBUILD=M_LandArmour,M_LandFarArmour`. An old material would paint a washed tank up to 29 times too bright; without the
   rebuild run with `-TheaterLandNoWhitewash`.
 - Vehicles with no sheet of their own (`DirtFar`'s points) wear the mean of forty.
+- **Not boards, not a cream back** (26 December, from the land testers' LOOKS3-11 and 3-12): the brush's strokes are broad
+  and uneven (as fine as the rain's lines they were the grain of planks), over the chalk the rain runs only from ledges and
+  bolts and thinner, and where snow lies deep enough for whitewash nothing dries to dust on her, whatever the sky does: a
+  clear January day gave one T-34 a cream hull under a green turret.
 - Test: `Tools/land_armour/run.sh` (`CheckWhitewash`). Pictures: `armour_picture`'s word `white 1`.
 
 **A track over a snowy street** (26 December, no row): where the wind has swept a street's stones bare, her mark was drawn on them

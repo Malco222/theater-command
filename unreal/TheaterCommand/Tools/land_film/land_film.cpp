@@ -180,6 +180,12 @@ int main(int Argc, char** Argv)
 		std::fprintf(stderr, "land film: %s\n", Why.c_str());
 		return 1;
 	}
+	// (the game puts a commander's figure in the open hatch of the tanks that have one and shuts all other lids, LandBattle.cpp
+	// ShutEmptyLids; this film draws none of the figures, so here every lid is shut)
+	for (LandKit::Vehicle& Vh : B.Kit.Vehicles())
+	{
+		Vh.bShutLid = true;
+	}
 	if (bWhat)
 	{
 		std::vector<std::pair<double, std::string>> Told;
@@ -188,12 +194,6 @@ int main(int Argc, char** Argv)
 		{
 			std::snprintf(Line, sizeof(Line), "%-10s %s (%.0f %.0f)", E.What.c_str(), E.Text.c_str(), E.X, E.Y);
 			Told.emplace_back(E.T, Line);
-		}
-		// (as the game does: a tank whose army and model have no commander's figure goes with her lid down, LandBattle.cpp ShutEmptyLids)
-		for (LandKit::Vehicle& Vh : B.Kit.Vehicles())
-		{
-			const std::string& Is = Vh.Look().Name;
-			Vh.bShutLid = !((Vh.Nation == "USA" || Vh.Nation == "GER") && (Is.find("Sherman") != std::string::npos || Is.find("Panzer") != std::string::npos || Is.find("Tiger") != std::string::npos));
 		}
 		for (LandKit::Vehicle& Vh : B.Kit.Vehicles())
 			if (Vh.Died >= 0.0)

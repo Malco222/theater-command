@@ -467,12 +467,13 @@ namespace
 			bElse = bElse && std::fabs(LandArmour::ToneOf(A.Also[3]) - B.Also[3]) < 1e-5 && LandArmour::WhitewashOf(B.Also[3]) == 0.0;
 			for (int K = 0; K < 4; ++K)
 			{
-				bElse = bElse && A.Mine[K] == B.Mine[K] && (K == 3 || A.Also[K] == B.Also[K]);
+				// (but her dust: where a crew limes its tank for the snow nothing dries to dust)
+				bElse = bElse && (K == 2 ? A.Mine[K] < 0.12f * B.Mine[K] + 1e-5f : A.Mine[K] == B.Mine[K]) && (K == 3 || A.Also[K] == B.Also[K]);
 			}
 		}
 		Check(Tanks > Many * 0.86 && Tanks < Many * 0.98 && Lorries > Many * 0.45 && Lorries < Many * 0.65, "on snow nine tanks in ten are washed white and half the lorries (" + std::to_string(Tanks) + " and " + std::to_string(Lorries) + " of 400)");
 		Check(Fresh < Many / 3, "and few of them lately");
-		Check(bElse, "and nothing else of her is changed by it");
+		Check(bElse, "and nothing else of her is changed by it but the summer's dust, which is gone");
 		// The chip: a dark coat gets much paler on her flanks, her marks, tracks and canvas not at all, her roofs from high up hardly.
 		std::mt19937 Dice(1943);
 		std::uniform_real_distribution<float> One(0.0f, 1.0f);

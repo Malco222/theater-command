@@ -18974,7 +18974,10 @@ namespace TheaterFx
 		const Vec Line = Eye.Eye - At;
 		const double Along = std::clamp(Line.Dot(B.FilmWay), 0.0, 0.7 * Wide), Clear = (Line - B.FilmWay * Along).Length();
 		const double Wears = EasedIn((Old - 0.12) / 0.88);
-		const double A = B.Alpha * (1.0 - EasedIn((Old - 0.3) / 0.7)) * EasedIn((Clear - 0.05 * Wide) / std::max(0.2 * Wide, 0.01));
+		// (nor is it there at once: the first two hundredths of a second are fire. The film's first picture, the gas still as smooth
+		// as it left the bore, stood before the gun as a glass bell)
+		const double Comes = EasedIn((Age - 0.004) / 0.02);
+		const double A = B.Alpha * Comes * (1.0 - EasedIn((Old - 0.3) / 0.7)) * EasedIn((Clear - 0.05 * Wide) / std::max(0.2 * Wide, 0.01));
 		if (A < 0.004)
 		{
 			return 0;
