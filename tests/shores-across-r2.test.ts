@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { addCorps, allied, atWar, computeSupply, removeCorps } from '../src/campaign/game';
-import { SHORE_RISK, shoresNow } from '../src/campaign/goodshores';
+import { SHORE_RISK, quayWords, shoresNow } from '../src/campaign/goodshores';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { planSea } from '../src/campaign/seareserves';
@@ -114,5 +114,27 @@ describe('an army with the enemy\'s shore across the water', () => {
     }
     // Of two shores as good otherwise, the one with a harbour stands first: the best of all has one.
     expect(list[0].dockless).toBeUndefined();
+  }, 60000);
+
+  it('hears that the enemy wrecks the harbours he is driven from, and that engineers put one right; a crew on the quay sails along', () => {
+    const empty = (x: Game): void => { for (const c of [...x.corps]) if (!c.dead && atWar(x, 'UK', c.nat)) removeCorps(x, c); };
+    const g = britain(empty), list = shoresNow(g)!.shores, said = /^(\w+) troops wreck the harbours they are driven from\. If they wreck this one, no ship feeds your men there for about three months, and hungry men fight at half their strength\. An engineer corps among them would put it right in half the time\.$/;
+    // Germany's own harbours are left whole, and so are Italy's.
+    const burnt = (x: { to: number }): boolean => { const r = g.regions[x.to]; return !!r.port && r.ctrl === 'GER' && r.owner !== 'GER' && !r.nb.some((j) => g.regions[j].port && allied(g, 'UK', g.regions[j].ctrl)); };
+    const quays = list.filter(burnt), rows = shores()!.rows;
+    expect(quays.length).toBeGreaterThan(0);
+    expect(list.some((x) => g.regions[x.to].port && !burnt(x))).toBe(true);
+    for (const x of list.filter((y) => !y.dockless)) {
+      const card = TC().landingPlan(x.corps, x.to) as { verdict: string; tone: string; under: string }, row = rows.find((r) => r.title.startsWith(`${g.regions[x.to].name} `));
+      expect(`${card.verdict}\n${card.under}`.includes('wreck the harbours')).toBe(burnt(x));
+      if (row) expect(row.lines.some((l) => said.test(l))).toBe(burnt(x));
+    }
+    const first = quays[0], h = britain((x) => { empty(x); addCorps(x, 'UK', '1st Engineers', 'eng', 1, first.from, {}); }), crew = h.corps.find((c) => c.name === '1st Engineers')!;
+    const x = shoresNow(h)!.shores.find((y) => y.to === first.to)!, card = TC().landingPlan(x.corps, x.to) as { ok: boolean; verdict: string; under: string };
+    expect([x.from, x.corps[0]]).toEqual([first.from, crew.id]);
+    expect(card.ok).toBe(true);
+    expect(`${card.verdict}\n${card.under}`).not.toContain('wreck the harbours');
+    expect(quayWords(h, 'UK', h.regions[x.to], h.corps.filter((c) => x.corps.includes(c.id)))).toBe('German troops wreck the harbours they are driven from. The engineers among your men can put this one right in half the time.');
+    expect(quayWords(h, 'UK', h.regions[x.to], h.corps.filter((c) => x.corps.includes(c.id) && c !== crew))).toContain('Take 1st Engineers along: engineers put it right in half the time.');
   }, 60000);
 });

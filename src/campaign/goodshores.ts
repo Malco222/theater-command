@@ -22,6 +22,7 @@ import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
 import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaKept, seaPathTo, seaReadingKept, seaSearch, whyNotLand, type SeaHold } from './navy';
 import { FAIR } from './openground';
+import { PRIZES, burnsThere, hasPrize } from './prizes';
 import { boundBy } from './promised';
 import { prizeOf } from './towns';
 import { outlookOf } from './turn';
@@ -92,7 +93,9 @@ const ready = (g: Game, me: string, r: Region, sworn = boundBy(g)): Corps[] => r
 function wave(g: Game, cs: Corps[], to: Region): Corps[] {
   const go: Corps[] = [];
   for (const c of cs) if (whyNotLand(g, [...go, c], to) === null) go.push(c);
-  return go;
+  // (Engineers sail with them where the enemy wrecks his harbours and a berth is left; first in the row, so that none of them stays as the guard.)
+  const me = g.human!, crew = go.length && quaysAtRisk(g, me, to) ? sappers(g, me, g.regions[go[0].reg]).find((e) => whyNotLand(g, [e, ...go], to) === null) : undefined;
+  return crew ? [crew, ...go] : go;
 }
 
 /** What a place is worth to him, for the order of the list: a capital, a fallen country brought back, factories, a harbour to supply from, and whether it leads anywhere. */
@@ -119,6 +122,25 @@ export function dockWords(g: Game, me: string, to: Region, cs: Corps[]): string 
   if (!near) return '';
   const till = turnToDate(g.turn + monthsUnfed(Math.min(...cs.map((c) => c.org))) - 1).label.split(' ')[0];
   return `There is no harbour there for your supply ships. What the men carry lasts until about the end of ${till}${near.length ? `: before that they must take ${near.length > 1 ? `one of ${near.slice(0, -1).join(', ')} and ${near[near.length - 1]}` : near[0]} beside it` : ', and no harbour of the enemy\'s stands beside it'}.`;
+}
+
+/**
+ * True where the harbour he would land at is likely to be wrecked as the enemy is driven from it, and no other of his side's
+ * stands beside it to feed the force. (America's landing at Bergen, May 1943, five corps on a shore where nobody was seen: the
+ * Germans wrecked the quays, the force was thrown out in its second month on six dice of six, and with the harbour whole it
+ * still held then on five of six. The staff "expects to hold it", and the card's twenty-second line said "may be wrecked".)
+ */
+const quaysAtRisk = (g: Game, me: string, to: Region): boolean =>
+  atWar(g, me, to.ctrl) && hasPrize(g, to, 'harbour') && burnsThere(g, to.ctrl, to) && !to.nb.some((j) => g.regions[j].port && allied(g, me, g.regions[j].ctrl));
+/** His engineers on a quay who could sail with a landing. */
+const sappers = (g: Game, me: string, r: Region): Corps[] => r.units.filter((c) => !c.dead && c.kind === 'eng' && c.nat === me && c.joint === undefined && c.ap >= Math.min(4, c.apMax) && unbidden(g, c));
+/** What a wrecked harbour would mean for these corps, in words, and who can put it right; '' where the enemy makes no habit of it. */
+export function quayWords(g: Game, me: string, to: Region, cs: Corps[]): string {
+  if (!cs.length || !quaysAtRisk(g, me, to)) return '';
+  const adj = g.nations[to.ctrl].adj, n = PRIZES.burn.months.harbour, wait = n === 1 ? 'a month' : `${['no', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? n} months`;
+  if (cs.some((c) => c.kind === 'eng')) return `${adj} troops wreck the harbours they are driven from. The engineers among your men can put this one right in half the time.`;
+  const near = sappers(g, me, g.regions[cs[0].reg])[0];
+  return `${adj} troops wreck the harbours they are driven from. If they wreck this one, no ship feeds your men there for about ${wait}, and hungry men fight at half their strength. ${near ? `Take ${near.name} along: engineers put it right in half the time.` : 'An engineer corps among them would put it right in half the time.'}`;
 }
 
 /** One landing by these corps, as its card would have it; null where it cannot be made. (`after` and the divisions are left at nothing where the beach or the sea behind it is lost already.) */

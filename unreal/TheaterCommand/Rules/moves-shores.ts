@@ -3,7 +3,7 @@
 // on. A landing is always his own call, so no button at the page's head orders them all: each row has its own, and the
 // order is the one a landing on the map gives. The page is drawn by C++ that knows none of this.
 
-import { dockWords, landReady, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
+import { dockWords, landReady, quayWords, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
 import { planSea } from '../../../src/campaign/seareserves';
@@ -46,7 +46,7 @@ function after(x: GoodShore): { text: string; amber: boolean } {
 
 /** `open`: what the landing leaves open where it sails from, in the landing card's own words. */
 function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string): PageRow {
-  const n = x.corps.length, then = after(x), dry = x.dockless ? dockWords(s, s.human!, s.regions[x.to], s.corps.filter((c) => x.corps.includes(c.id))) : '';
+  const n = x.corps.length, then = after(x), go = s.corps.filter((c) => x.corps.includes(c.id)), dry = x.dockless ? dockWords(s, s.human!, s.regions[x.to], go) : quayWords(s, s.human!, s.regions[x.to], go);
   if (!open && x.thin >= 0) open = `${x.bare ? `Nobody would be left at ${name(s, x.from)}` : `What stays at ${name(s, x.from)} would be weaker than the enemy beside it`}, and the enemy at ${name(s, x.thin)} could take the harbour.`;
   return {
     nat: s.regions[x.to].ctrl, title: `${name(s, x.to)}  \u00B7  ${chance(x)}`,
