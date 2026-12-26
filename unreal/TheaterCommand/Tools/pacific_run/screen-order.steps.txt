@@ -43,7 +43,7 @@ open-page	fleet:52
 close
 # 007: 3 armies at the front still have moves left: the first press shows the nudge
 end-month
-# 008: the second ends the month. December 1943, and the month's card, which leads "Norway capitulates to Germany".
+# 008: the second ends the month. December 1943, and the month's card, which leads "The 2nd Fleet is struck from the air".
 # Among the month's news is the line "13 destroyers of the 1st Escort Fleet join the Pacific Carrier Fleet off the
 # Carolines: it has 20 of the 21 its heavy ships need." No row of the chief's list asks what the 1st Escort Fleet
 # should do: it is no more
