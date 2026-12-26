@@ -272,12 +272,25 @@
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, whose step player has no "set", or
 #                            whose tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz). ONE launch of at most 15
 #                            minutes on the whole world: the Pacific run's America of March 1942 (37 fleets, 30 seen whole) opened
-#                            FOUR times, the switch 0, 1, 1, 0 by a step before each opening, tc.Speed.PiecesSpread held at 0. Each
+#                            FOUR times, the switch 0, 1, 1, 0 by a step before each opening, tc.Speed.PiecesSpread held at 0, and
+#                            Switzerland's war of March 1944 for a moment between two of them, so that every fleet is made again. Each
 #                            time a view of the seas round Britain is held still (eight looks at London from far in a row; without
 #                            the switch a fleet at sea is handed to the draw thread every frame), then March and April are played
 #                            with their tours. piecesspread.py --switch=tc.Speed.KeepShips: the draw thread's ms a frame in the view
 #                            held still, twin by twin, and the frame that lays each month with ShowFleets and the longest single
 #                            piece made in it. KSMORE=<name=value,...> adds settings to the launch.
+#   speed-deckplanes   12 min BY NAME ONLY (26 Dec)  WHAT THE MAP'S ARMY AND FLEET PIECES COST, AND THEIR DECKS' FIGHTERS IN A PLAIN FORM, for
+#                            a night after Saturday 26 December's (the graphics thread's tc.Speed.DeckPlanes, 0 as it comes, 1 to try:
+#                            ae0a44dfa on claude/project-thread-rwqi9j; it leaves itself out in a game without it, whose step player has
+#                            no "set", or whose tree has not the two saved wars). A fleet's deck fighters come in a unit card's finest
+#                            form, some 28,000 to 45,000 triangles each. ONE launch of at most 15 minutes on the whole world, the map
+#                            drawn at its window's full size: the war of speed-keepships opened FOUR times, the switch 0, 1, 1, 0 by a
+#                            step before each opening, Switzerland's war for a moment between two of them. Each time the Peloponnese
+#                            from far is held still (the most ships' triangles in one picture), with the pieces, without their models
+#                            (tc.Speed.ProbeHide=Body+Hull) and with them again, then March is played with its tour. piecesspread.py
+#                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
+#                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
+#                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
 #   speed-piecesspread 12 min BY NAME ONLY (25 Dec)  THE MAP'S ARMIES AND FLEETS MADE ONLY WHERE THEY ARE SEEN, for a night after Saturday 26
 #                            December's (the map graphics thread's tc.Speed.PiecesSpread, 0 as it comes, 3 the value to try: cb2666cd7 on
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, or whose step player has no "set").
@@ -1777,17 +1790,32 @@ piecesspread() { local n="$1" r c=0 b; b="$(dirname "$0")/piecesspread.py"; [ -e
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
   echo "    $n: the pictures to set side by side are in shots/$n. Whether the switch goes on, and at what value, is the map graphics thread's to say with these lines"; return $c; }
 # the same for the fleets' ships kept where they stand (the map graphics thread's tc.Speed.KeepShips): America's war of March 1942, a view of the seas round Britain
-# held still and two months, four times in one launch, 0, 1, 1, 0. The war comes from the game tree's Pacific run and is taken away again
-keepships() { local n="$1" r c=0 b w=usa-1942-03-landings-on; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
+# held still and two months, four times in one launch, 0, 1, 1, 0. The war comes from the game tree's Pacific run and is taken away again. Between two blocks
+# Switzerland's war is opened for a moment (26 Dec): a fleet whose ships are the same as before is not made again when a war is opened, and would keep the way before
+keepships() { local n="$1" r c=0 b w=usa-1942-03-landings-on v=sui-1944-03-late-war; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
   [ -e "$b" ] || { echo "    $n: no piecesspread.py beside this script or in the night's tools"; return 1; }
-  gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/keep-ships.steps.txt" "$O/months/" || return 1
+  gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1; cp "$MONTHS/keep-ships.steps.txt" "$O/months/" || return 1
   fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/keep-ships.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.KeepShips=0,tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0${KSMORE:+,$KSMORE}"; r=$?
-  rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  rm -f "$O/months/$w.json" "$O/months/$v.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
   echo "    $n: $(grep -a -c 'tc.Speed.KeepShips set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step, $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended, $(grep -a -c 'Steps: .* look-at London far: ' "$O/months/$n.log") looks at London done, heat at the end $("$TC/heat/heat" 2>/dev/null)"
   r=$(python3 -I "$b" --switch=tc.Speed.KeepShips "$O/months/$n.log" | cut -c1-420); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
   echo "    $n: the pictures to set side by side are in shots/$n (the eight of London of each block, and those after each month). Whether the switch goes on is the map graphics thread's to say with these lines"; return $c; }
+# what the map's army and fleet pieces cost, and the fighters on the ships' decks in a plain form (26 Dec; the graphics thread's tc.Speed.DeckPlanes): the same war
+# four times in one launch, 0, 1, 1, 0, Switzerland's between two of them; the Peloponnese held still with the pieces, without their models and with them again
+deckplanes() { local n="$1" r c=0 b w=usa-1942-03-landings-on v=sui-1944-03-late-war; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no piecesspread.py beside this script or in the night's tools"; return 1; }
+  gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1; cp "$MONTHS/deck-planes.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/deck-planes.steps.txt" -TheaterScreenSize=medium -TheaterMapSize=100 -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.DeckPlanes=0,tc.Speed.SteadyGlide=0${DPMORE:+,$DPMORE}"; r=$?
+  rm -f "$O/months/$w.json" "$O/months/$v.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'tc.Speed.DeckPlanes set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step, $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended, $(grep -a -c 'Steps: .* look-at Peloponnese far: ' "$O/months/$n.log") looks at the Peloponnese done, heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  echo "    $n: the battleships as they were built, by the log: a country twice, some 38,000 triangles at 0 and 10,400 at 1 (once only: the switch did not reach her)"
+  grep -a -o "Model Battleship:[A-Z]* built: .*" "$O/months/$n.log" | clean | cut -c1-120 | sort -u | head -8
+  r=$(python3 -I "$b" --switch=tc.Speed.DeckPlanes "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n (the Peloponnese of each block, with the pieces and without). THE BAR IS THE GRAPHICS THREAD'S: if the models cost under some 0.3 ms at 0, nothing more is asked of them; over it, what the switch spares is for that thread to weigh, with part 13 of its MAC-FLIGHTS.md for what is right and wrong in the pictures"; return $c; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
@@ -1921,7 +1949,13 @@ piece() { local n="$1"; case "$n" in
   speed-keepships) if ! has "tc.Speed.KeepShips" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.KeepShips (the map graphics thread's 08ede14fc on claude/project-thread-e1kzau)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
     elif [ ! -e "$MONTHS/keep-ships.steps.txt" ]; then out "$n" "no keep-ships.steps.txt in the month_wait folder beside this script or in $T/speed_night"
-    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"; else once "$NOW$n" keepships "$n"; fi;;
+    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
+    elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" keepships "$n"; fi;;
+  speed-deckplanes) if ! has "tc.Speed.DeckPlanes" Campaign/CampaignMiniatures.cpp; then out "$n" "this game has no tc.Speed.DeckPlanes (the graphics thread's ae0a44dfa on claude/project-thread-rwqi9j)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/deck-planes.steps.txt" ]; then out "$n" "no deck-planes.steps.txt in the month_wait folder beside this script or in $T/speed_night"
+    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
+    elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" deckplanes "$n"; fi;;
   speed-piecesspread) if ! has "tc.Speed.PiecesSpread" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PiecesSpread (the map graphics thread's cb2666cd7 on claude/project-thread-e1kzau)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
     elif [ ! -e "$MONTHS/pieces-spread.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no pieces-spread.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" piecesspread "$n"; fi;;
