@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of aaf6555f5 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a1a157297 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78130,7 +78130,8 @@
     const idle = foes.length && !excuse && !(g2.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g2.turn - Math.max(lastBlow(g2, me, foes), since) : 0;
     const still = !(theirs > P2.floor), most = work2 > 0 && mine6.work / work2 >= P2.most, sat = idle >= P2.quiet;
     const quiet2 = !still && !most && sat ? idle : 0;
-    return { all, even, light: !excuse && (even < P2.light || quiet2 > 0), full: !led && even >= P2.full && !sat && mine6.work / mine6.army > P2.floor, excuse, quiet: quiet2, still };
+    const light = !excuse && (even < P2.light || quiet2 > 0);
+    return { all, even, light, full: !led && even >= P2.full && !sat && mine6.work / mine6.army > P2.floor, excuse, quiet: quiet2, still, held: !light && !still && sat && even >= P2.full ? idle : 0 };
   }
   function tideOf(g2, nat) {
     const from2 = g2.turn - NAME2.part.look, foes = foesWith(g2, nat);
@@ -118886,13 +118887,13 @@
     const P2 = partsOf(g2), B3 = g2.goodname;
     if (!P2) return null;
     const me = P2.all[0], a = allianceOf(g2);
-    const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : P2.still ? "A QUIET WAR" : "A LIGHT SHARE";
+    const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : P2.held ? "HOLDING THE LINE" : P2.still ? "A QUIET WAR" : "A LIGHT SHARE";
     const tone = P2.excuse ? "dim" : P2.light ? "bad" : P2.full ? "good" : P2.still ? "dim" : "fair";
     const idle = B3?.idle ?? 0, steady4 = B3?.steady ?? 0;
     const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call).map((l) => bare(g2, l.nat)))];
     const given3 = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => bare(g2, v.to)))];
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
-    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : P2.still ? "Your alliance fights little these months, and nobody counts who does more." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
+    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? "Your alliance fights little these months, and nobody counts who does more." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
     return {
       head: `YOUR PART IN THE WAR OF ${(a?.name ?? "the alliance").toUpperCase()}`,
       badge,
