@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9e404f1f6 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c96caee63 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32459,6 +32459,7 @@
     airPool: () => airPool,
     airQuality: () => airQuality,
     airRange: () => airRange,
+    airRng: () => airRng,
     airTargets: () => airTargets,
     airUpkeep: () => airUpkeep,
     airWar: () => airWar,
@@ -32550,6 +32551,7 @@
     poolIn: () => poolIn,
     previewAir: () => previewAir,
     raid: () => raid,
+    raidField: () => raidField,
     raiseAirForce: () => raiseAirForce,
     ratedAir: () => ratedAir,
     rebaseAir: () => rebaseAir,
@@ -83932,10 +83934,10 @@
       told4.push({ note: note5, region, corps: cs.map((c) => c.id) });
       headline(g2, "info", note5, me, region);
     };
-    const groups = (rows, keyOf2) => {
+    const groups = (rows, keyOf3) => {
       const by2 = /* @__PURE__ */ new Map();
       for (const x of rows) {
-        const k = keyOf2(x);
+        const k = keyOf3(x);
         const list11 = by2.get(k);
         if (list11) list11.push(x);
         else by2.set(k, [x]);
@@ -83948,11 +83950,11 @@
     }
     if (waiting3.length) {
       const byId2 = new Map(live7.map((x) => [x.id, x.c]));
-      const most = (rows, keyOf2) => {
+      const most = (rows, keyOf3) => {
         const n = /* @__PURE__ */ new Map();
-        let best = keyOf2(rows[0]);
+        let best = keyOf3(rows[0]);
         for (const x of rows) {
-          const k = keyOf2(x);
+          const k = keyOf3(x);
           n.set(k, (n.get(k) ?? 0) + 1);
           if (n.get(k) > n.get(best)) best = k;
         }
@@ -92469,6 +92471,128 @@
   var evenBerths = (b) => ({ ...b, luck: { bb: 1, cv: 1, ca: 1, dd: 1, ss: 1 } });
   var berthsSay = (line, words3) => line.replace(/\{(\w+)\}/g, (m, k) => words3[k] ?? m);
 
+  // ../../src/campaign/dayraid.ts
+  var DAY_RAID = {
+    /** Months from one great raid on him to the next, at the least, and as many again by the luck of the draw. */
+    apart: 3,
+    luck: 2,
+    /** Months before the same place is raided so again. */
+    again: 9,
+    /** His fighters that must go up over the place, and the raid's bombers and escorts, at the least. */
+    risers: 40,
+    bombers: 40,
+    escorts: 40,
+    /** The chance a staff is content with, the least it flies at, the most (no fight for him beyond it), and the share of the bombers it will lose. */
+    fair: 0.4,
+    least: 0.3,
+    most: 0.65,
+    loss: 0.3,
+    /** Places each bomber group looks at, bomber groups that look, fighter groups asked for a place, and the most of either that fly together. */
+    look: 12,
+    leads: 3,
+    asked: 5,
+    together: 3,
+    /** The most bombers in one raid: about the biggest the war saw by day over Britain and Germany before 1944. */
+    stream: 500,
+    /** Fighter groups brought forward in a month, the number in reach it is content with, those that stay to guard the homeland, and the months they are left there. */
+    forward: 2,
+    groups: 5,
+    home: 3,
+    patience: 4
+  };
+  var dayRaid = { on: false };
+  var GREAT2 = ":great";
+  var NEXT = "gr:next";
+  var gatherKey = (nat) => `gr:at:${nat}`;
+  var untilKey = (nat) => `gr:till:${nat}`;
+  var wasKey = (t) => `gr:was:${t}`;
+  var nextGreatRaid = (g2) => g2.flags[NEXT] ?? 0;
+  function noteGreatRaid(g2) {
+    if (nextGreatRaid(g2) <= g2.turn) g2.flags[NEXT] = g2.turn + DAY_RAID.apart;
+  }
+  function placesFor2(g2, f, me, rail2) {
+    const worth11 = (id) => g2.regions[id].fac + g2.regions[id].vp + rail2 * railsAt(id).length;
+    const out = [];
+    for (const r of g2.regions) {
+      if (r.ctrl !== me || !(r.fac > 0 || r.vp > 0 || railsAt(r.id).length >= 3 || airfieldsHold(g2, r.id) > 0)) continue;
+      if (g2.turn < (g2.flags[wasKey(r.id)] ?? 0) || whyNotMission(g2, f, "bomb", r.id) !== null) continue;
+      const a = assessAir(g2, [f], "bomb", r.id);
+      if (!a.why && a.D >= DAY_RAID.risers) out.push({ t: r.id, D: a.D });
+    }
+    return out.sort((a, b) => worth11(b.t) - worth11(a.t) || a.t - b.t).slice(0, DAY_RAID.look);
+  }
+  var withinReach2 = (g2, nat, fighters, t) => {
+    const far2 = Math.max(0, ...fighters.map((f) => airRange(f, g2).ftr));
+    return g2.regions.some((r) => (r.ctrl === nat || allied(g2, r.ctrl, nat)) && airfieldsHold(g2, r.id) > 0 && km(g2, r.id, t) <= far2);
+  };
+  function handfuls(of2, most) {
+    const out = [[]];
+    for (const f of of2) for (const h of [...out]) if (h.length < most) out.push([...h, f]);
+    return out.slice(1);
+  }
+  function planGreatRaid(g2, nat, mine6, fit4) {
+    const me = g2.human, K5 = DAY_RAID, R3 = AIRWAR.ai.raids;
+    if (!me) return { raid: null, short: -1 };
+    const bombers = mine6.filter((f) => fit4(f) && f.kind !== "ftr" && f.bmr >= 1 && f.ready >= R3.ready).sort((a, b) => b.bmr - a.bmr || a.id - b.id);
+    const fighters = mine6.filter((f) => fit4(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= AIRWAR.ai.escortReady);
+    const leads = [];
+    for (const f of bombers) if (leads.length < K5.leads && f.bmr >= K5.bombers && !leads.some((x) => homeOf3(x) === homeOf3(f))) leads.push(f);
+    let best = null, short = -1, shortBy = 0;
+    const seen2 = /* @__PURE__ */ new Set();
+    for (const lead2 of leads) for (const { t, D: D6 } of placesFor2(g2, lead2, me, R3.rail)) {
+      if (seen2.has(t)) continue;
+      seen2.add(t);
+      const near4 = (f) => whyNotMission(g2, f, "bomb", t) === null;
+      const escorts = fighters.filter(near4).map((f) => ({ f, e: assessAir(g2, [lead2, f], "bomb", t).E })).filter((x) => x.e > 0).sort((a, b) => b.e - a.e || a.f.id - b.f.id).slice(0, K5.asked).map((x) => x.f);
+      const more = bombers.filter((f) => f !== lead2 && near4(f)).slice(0, K5.together - 1);
+      let sent2 = null, size = Infinity, E = 0;
+      for (const guard of handfuls(escorts, K5.together)) for (let b = 0; b <= more.length; b++) {
+        const fleets = [lead2, ...more.slice(0, b), ...guard];
+        if (b > 0 && fleets.reduce((s, f) => s + (f.kind === "ftr" ? 0 : f.bmr), 0) > K5.stream) break;
+        const a = assessAir(g2, fleets, "bomb", t);
+        E = Math.max(E, a.E);
+        if (a.why || a.E < K5.escorts) continue;
+        const fc = forecastAir(g2, a, "bomb", t);
+        if (fc.bomberLoss > K5.loss || fc.success < K5.least || fc.success > K5.most) continue;
+        const n = fleets.reduce((s, f) => s + f.ftr + f.bmr, 0) + (fc.success < K5.fair ? 1e4 * (1 + K5.fair - fc.success) : 0);
+        if (n < size) {
+          size = n;
+          sent2 = { t, fleets, fc, risers: a.D };
+        }
+      }
+      if (sent2) {
+        const v = sent2.fc.worth + sent2.fc.foeLoss - sent2.fc.ftrLoss - sent2.fc.bmrLoss;
+        if (!best || v > best.v) best = { ...sent2, v };
+      } else if (D6 > shortBy && E < D6 * 1.5 && withinReach2(g2, nat, fighters, t)) {
+        short = t;
+        shortBy = D6;
+      }
+    }
+    return { raid: best, short };
+  }
+  function greatRaid(g2, nat, mine6, T3) {
+    const me = g2.human, K5 = DAY_RAID;
+    if (!dayRaid.on || !me || nat === me || !atWar(g2, nat, me)) return -1;
+    const at11 = g2.flags[gatherKey(nat)] !== void 0 && g2.turn <= (g2.flags[untilKey(nat)] ?? 0) && g2.regions[g2.flags[gatherKey(nat)]]?.ctrl === me ? g2.flags[gatherKey(nat)] : -1;
+    const next = nextGreatRaid(g2);
+    if (g2.turn < next - 1) return at11;
+    const { raid: raid2, short } = planGreatRaid(g2, nat, mine6, T3.fit);
+    if (raid2 && g2.turn >= next) {
+      T3.send(raid2);
+      g2.flags[wasKey(raid2.t)] = g2.turn + K5.again;
+      g2.flags[NEXT] = g2.turn + K5.apart + Math.floor(airRng(g2, `great:${nat}`).range(0, K5.luck + 1));
+      return at11;
+    }
+    if (raid2 || short < 0) return at11;
+    if (at11 < 0) {
+      g2.flags[gatherKey(nat)] = short;
+      g2.flags[untilKey(nat)] = g2.turn + K5.patience;
+    }
+    const to = at11 < 0 ? short : at11;
+    T3.forward(to, { groups: K5.groups, home: K5.home, monthly: K5.forward });
+    return to;
+  }
+
   // ../../src/campaign/flagnames.ts
   var made = /* @__PURE__ */ new Map();
   function flagName(prefix, id) {
@@ -93765,7 +93889,7 @@
     const front = frontOf3(g2, nat);
     const fields = g2.regions.filter((r) => hasAirfield(g2, r.id));
     const free2 = (id) => fieldServes(g2, id) - roomTaken(g2, id);
-    const placesFor2 = (f) => {
+    const placesFor3 = (f) => {
       const R3 = f.kind === "bmr" ? rangesOf(f).bmrRange : rangesOf(f).ftrRange;
       const covers2 = front.filter((t) => km(g2, f.base, t) <= R3);
       const near4 = fields.map((r) => ({ r, d: km(g2, f.base, r.id) })).filter((x) => x.r.id !== f.base && x.d <= AIR.ferry && !overOcean(g2, f, x.r) && whyNotBase(g2, f, x.r) === null).sort((a, b) => a.d - b.d || a.r.id - b.r.id);
@@ -93778,7 +93902,7 @@
         if (over <= 0) break;
         const here = g2.airFleets.filter((f) => land2(f) && f.base === F2 && f.moved !== g2.turn && keepsRoom(f) > 0 && !posted(g2, f));
         if (!here.length) break;
-        const dest = (f) => placesFor2(f).find((r) => free2(r.id) >= keepsRoom(f));
+        const dest = (f) => placesFor3(f).find((r) => free2(r.id) >= keepsRoom(f));
         const bySize = [...here].sort((a, b) => keepsRoom(a) - keepsRoom(b) || a.id - b.id);
         let pick5 = null;
         for (const f of bySize) {
@@ -93798,7 +93922,7 @@
         }
         if (!pick5) {
           const f = bySize[bySize.length - 1];
-          const to = placesFor2(f).filter((r) => free2(r.id) >= LEAST_PART).sort((a, b) => free2(b.id) - free2(a.id))[0];
+          const to = placesFor3(f).filter((r) => free2(r.id) >= LEAST_PART).sort((a, b) => free2(b.id) - free2(a.id))[0];
           if (!to) break;
           const part2 = Math.min(over, free2(to.id));
           if (part2 < LEAST_PART || part2 >= keepsRoom(f)) break;
@@ -94865,9 +94989,11 @@
     const E = a.Epow / hx, D6 = a.Dpow * hx;
     return E > 0 ? Math.max(0, 1 - D6 / E) : 0;
   }
+  var raidField = {};
   function fly(g2, nat, m, target, fleets, salt = "", battle, transit, own3 = false) {
     const a = assessAir(g2, fleets, m, target, void 0, transit);
     if (a.why) return null;
+    if (!battle && !transit && raidField.fought && nat !== g2.human) battle = raidField.fought({ g: g2, nat, m, target, fleets, salt, a });
     if (battle?.fell) {
       for (const x of a.att) if (battle.fell[x.f.id]) muster(g2, x.f);
     }
@@ -95988,11 +96114,29 @@
     const beaches = [...["", ":o"].map((s) => (g2.flags[`st:aim:${nat}${s}`] ?? 0) - 1), ...hopAims(g2, nat).map((h) => h.to.id)].filter((t, i, a) => t >= 0 && a.indexOf(t) === i && !!g2.regions[t] && atWar(g2, nat, g2.regions[t].ctrl) && wanted2(t));
     const BP = nat === g2.human ? R3.beach : void 0;
     for (const t of beaches) callUp(g2, nat, mine6, t, BP, plan2?.named);
+    const great = dayRaid.on ? greatRaid(g2, nat, mine6, {
+      fit: fit4,
+      send: ({ t, fleets }) => {
+        const rep = fly(g2, nat, "bomb", t, fleets, GREAT2);
+        look = null;
+        hit.add(t);
+        for (const f of fleets) {
+          used.add(f.id);
+          if (rep) {
+            f.mission = "bomb";
+            f.target = t;
+            f.flew = g2.turn;
+          }
+        }
+      },
+      forward: (t, by2) => callUp(g2, nat, mine6, t, { ...by2, sky: 1 }, plan2?.named)
+    }) : -1;
+    const kept13 = great >= 0 ? [...beaches, great] : beaches;
     const battles = effortBattles(g2, nat, ph);
     const held5 = FB ? defendBattles(g2, nat) : [];
     const fights3 = [.../* @__PURE__ */ new Set([...battles, ...held5])];
     const free2 = plan2 ? mine6.filter((f) => !plan2.named.has(f.id)) : mine6;
-    baseByThreat(g2, nat, mine6, beaches, fights3, plan2?.named);
+    baseByThreat(g2, nat, mine6, kept13, fights3, plan2?.named);
     baseBombers(g2, nat, free2, fights3);
     if (ph?.posture === "attack" || held5.length) closeStaff(g2, free2, [.../* @__PURE__ */ new Set([...ph?.posture === "attack" ? battles : [], ...held5])], !!FB, nat);
     let flown2 = 0;
@@ -133562,13 +133706,13 @@
     memo(sq) {
       const u = sq.u, on2 = live4(u);
       if (sq.memo && sq.memo.fig === u.figures && sq.memo.on === on2) return sq.memo;
-      const up4 = [], keys4 = [], keyOf2 = /* @__PURE__ */ new Map(), bySec = /* @__PURE__ */ new Map(), stand3 = [];
+      const up4 = [], keys4 = [], keyOf3 = /* @__PURE__ */ new Map(), bySec = /* @__PURE__ */ new Map(), stand3 = [];
       for (const m of sq.men) {
         if (!this.stands(sq, m)) continue;
         stand3.push(m);
         if (m.j === void 0) {
           keys4.push(m);
-          keyOf2.set(m.k, m);
+          keyOf3.set(m.k, m);
         }
         if (m.pr || m.doom !== void 0) continue;
         up4.push(m);
@@ -133580,7 +133724,7 @@
         }
       }
       const all = sq.tier >= 1 ? [...up4].sort((a, c) => (a.sec ?? a.k) - (c.sec ?? c.k) || (a.j ?? 0) - (c.j ?? 0)) : up4;
-      return sq.memo = { fig: u.figures, on: on2, stand: stand3, struck: on2 ? [...stand3, ...sq.veh] : stand3, up: up4, keys: keys4, keyOf: keyOf2, all, bySec };
+      return sq.memo = { fig: u.figures, on: on2, stand: stand3, struck: on2 ? [...stand3, ...sq.veh] : stand3, up: up4, keys: keys4, keyOf: keyOf3, all, bySec };
     }
     /** Whom a man who keeps by another keeps by in his section now: a loader his weapon, a gun's crew its gun, a runner his officer. */
     leadOf(sq, m) {
@@ -159338,14 +159482,14 @@
       }
     }
     const answer2 = (sea) => ({ steps: [], headlines: [], events: [], fallen: null, announce: [], newsreel: null, year: null, month: null, ready: [], sea });
-    function endMonth2() {
+    function endMonth2(quiet2 = false) {
       const s = h.game();
       if (stop && (stop.g !== s || stop.turn !== s.turn)) stop = null;
       const st = stop;
       stop = null;
       const fought2 = new Map([...st?.fought ?? [], ...h.door.played]);
       for (const [key10, p] of fought2) h.door.played.set(key10, p);
-      const asks2 = mode === "ask" && !!s.human && s.flags.seaStaff !== 1 && (st?.stops ?? 0) < MOST2 && seaMaybe(s);
+      const asks2 = !quiet2 && mode === "ask" && !!s.human && s.flags.seaStaff !== 1 && (st?.stops ?? 0) < MOST2 && seaMaybe(s);
       let back = null;
       if (asks2) {
         try {
@@ -159430,6 +159574,11 @@
   var DEMO_NOTE = "That was a demonstration of the scramble: nothing was booked, and the month goes on as it was.";
   var scrambleCount = (n) => n.toLocaleString("en");
   var scrambleAn = (word3) => /^[AEIOU]/i.test(word3) ? "An" : "A";
+  function raidWords2(r) {
+    const { adj, name: name4, bombers, escorts, fighters, groups } = r;
+    const who = bombers > 0 ? `about ${scrambleCount(bombers)} bombers, ${escorts > 0 ? `with ${scrambleCount(escorts)} fighters as escort` : "with no escort"}` : `about ${scrambleCount(escorts)} fighters, come to win the sky`;
+    return `${scrambleAn(adj)} ${adj} raid is heading for ${name4}: ${who}. About ${scrambleCount(fighters)} of your fighters can rise to meet it${groups.length ? ` (${groups.slice(0, 3).join(", ")}${groups.length > 3 ? " and more" : ""})` : ""}.`;
+  }
   function findScramble(g2) {
     const me = g2.human;
     if (!me || !g2.nations[me]?.atWar.length) return null;
@@ -159454,7 +159603,7 @@
       const adj = g2.nations[c.nat]?.adj ?? c.nat;
       const name4 = g2.regions[c.target].name;
       const groups = [...new Set(t.ticket.def.forces.map((f) => f.name))];
-      const words3 = `${scrambleAn(adj)} ${adj} raid is heading for ${name4}: about ${scrambleCount(bombers)} bombers, ${escorts > 0 ? `with ${scrambleCount(escorts)} fighters as escort` : "with no escort"}. About ${scrambleCount(fighters)} of your fighters can rise to meet it${groups.length ? ` (${groups.slice(0, 3).join(", ")}${groups.length > 3 ? " and more" : ""})` : ""}.`;
+      const words3 = raidWords2({ adj, name: name4, bombers, escorts, fighters, groups });
       return {
         id: `demo:${kind}:${c.target}:${c.nat}:${c.ids.join(".")}`,
         kind,
@@ -159508,6 +159657,177 @@
         offered2.delete(String(id));
         void opts;
         return { ok: true };
+      }
+    };
+  }
+
+  // Rules/scramble-offer.ts
+  var MOST3 = 3;
+  var FEW = 20;
+  var SKY2 = { size: 40, low: 0.2, high: 0.8 };
+  var keyOf = (g2, r, ids2) => `raid:${g2.turn}:${r.m}:${r.target}:${r.nat}:${ids2.join(".")}`;
+  function staffOnRaid(raider) {
+    const n = Math.min(95, Math.max(5, Math.round((1 - raider) * 20) * 5));
+    return n >= 60 ? `Your staff expects to turn it back: about ${n} times in 100.` : n >= 40 ? `It could go either way: your staff would turn it back about ${n} times in 100.` : `Your staff fears it gets through: it would turn it back only about ${n} times in 100.`;
+  }
+  function scrambleOffers(h) {
+    const demo = scrambleCalls(h.game, h.airStartOn);
+    let mode = "never";
+    let stop = null;
+    let atSea2 = null;
+    function worth11(r, his2) {
+      if (r.m !== "bomb" && r.m !== "superiority") return false;
+      if (mode === "every") return his2 >= FEW;
+      if (r.g.turn < nextGreatRaid(r.g)) return false;
+      if (r.salt === GREAT2) return true;
+      if (r.m !== "superiority" || his2 < SKY2.size || r.a.E < SKY2.size) return false;
+      const chance3 = forecastAir(r.g, r.a, r.m, r.target).success;
+      return chance3 >= SKY2.low && chance3 <= SKY2.high;
+    }
+    function offerFor(r, me, ids2, key10) {
+      const { ticket: t } = airTicket(r.g, r.m, r.target, ids2, r.nat);
+      if (!t || t.def.nat !== me || !t.def.forces.length) return null;
+      const sum5 = (rows, k) => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
+      const bombers = sum5(t.att.forces, "bmr"), escorts = sum5(t.att.forces, "ftr"), fighters = sum5(t.def.forces, "ftr");
+      if (fighters <= 0) return null;
+      const adj = r.g.nations[r.nat]?.adj ?? r.nat, name4 = r.g.regions[r.target].name, groups = [...new Set(t.def.forces.map((f) => f.name))];
+      const words3 = `${raidWords2({ adj, name: name4, bombers, escorts, fighters, groups })} ${staffOnRaid(forecastAir(r.g, r.a, r.m, r.target).success)}`;
+      return { id: key10, kind: r.m, target: r.target, name: name4, nat: r.nat, adj, words: words3, ticket: true, bombers, escorts, fighters, groups };
+    }
+    function watched2(asked5, fought2, notes) {
+      const met2 = [], was = raidField.fought, wasOn = dayRaid.on;
+      raidField.fought = (r) => {
+        const given3 = was?.(r);
+        if (given3) return given3;
+        try {
+          const me = r.g.human;
+          if (!me || r.g !== h.game() || r.g.regions[r.target]?.ctrl !== me || r.m !== "bomb" && r.m !== "superiority") return void 0;
+          const ids2 = r.fleets.map((f) => f.id), key10 = keyOf(r.g, r, ids2), mine6 = fought2.get(key10);
+          if (mine6) {
+            noteGreatRaid(r.g);
+            return mine6;
+          }
+          if (!notes || asked5.has(key10) || met2.length >= MOST3 || mode === "big" && met2.length > 0) return void 0;
+          const his2 = r.a.def.reduce((s, x) => s + (x.f.nat === me ? x.f.ftr * x.w : 0), 0);
+          if (!worth11(r, his2)) return void 0;
+          const offer = offerFor(r, me, ids2, key10);
+          if (offer) met2.push({ key: key10, text: saveGame(r.g), nat: r.nat, m: r.m, target: r.target, ids: ids2, salt: r.salt, offer });
+        } catch {
+        }
+        return void 0;
+      };
+      dayRaid.on = true;
+      try {
+        return { out: h.endMonth(fought2.size > 0), met: met2 };
+      } finally {
+        raidField.fought = was;
+        dayRaid.on = wasOn;
+      }
+    }
+    const answer2 = (scramble) => ({ steps: [], headlines: [], events: [], fallen: null, announce: [], newsreel: null, year: null, month: null, ready: [], scramble });
+    function halt(out, met2, back, sea, st) {
+      const put4 = h.after(), first2 = met2.shift();
+      try {
+        if (!back()) {
+          put4();
+          return out;
+        }
+        h.seaDesk.opened(sea);
+        const g2 = h.game();
+        stop = { g: g2, turn: g2.turn, sea, open: first2, met: met2, asked: /* @__PURE__ */ new Set([...st?.asked ?? [], first2.key]), fought: st?.fought ?? /* @__PURE__ */ new Map(), stops: (st?.stops ?? 0) + 1, put: put4, out };
+        return answer2(first2.offer);
+      } catch {
+        put4();
+        stop = null;
+        return out;
+      }
+    }
+    function lay4(st) {
+      stop = null;
+      st.put();
+      h.seaDesk.opened(/* @__PURE__ */ new Map());
+      noteGreatRaid(h.game());
+      return st.out;
+    }
+    function endMonth2() {
+      const s = h.game();
+      if (stop && (stop.g !== s || stop.turn !== s.turn)) stop = null;
+      const st = stop;
+      stop = null;
+      atSea2 = null;
+      const fought2 = st?.fought ?? /* @__PURE__ */ new Map();
+      if (mode === "never" && !fought2.size || !s.human || !s.nations[s.human]?.atWar.length) return h.endMonth();
+      const notes = mode === "every" ? (st?.stops ?? 0) < MOST3 : mode === "big" && !st && s.turn >= nextGreatRaid(s);
+      const sea = st?.sea ?? h.seaDesk.fought();
+      let back = null;
+      if (notes) {
+        try {
+          back = h.before();
+        } catch {
+          back = null;
+        }
+      }
+      const { out, met: met2 } = watched2(st?.asked ?? /* @__PURE__ */ new Set(), fought2, !!back);
+      if (!back || !met2.length) return out;
+      if ("sea" in out) {
+        const g2 = h.game();
+        atSea2 = { g: g2, turn: g2.turn, met: met2, back, sea };
+        return out;
+      }
+      return halt(out, met2, back, sea, st);
+    }
+    const waiting3 = (id) => {
+      const st = stop, s = h.game();
+      return st && st.g === s && st.turn === s.turn && st.open.key === String(id) ? st : null;
+    };
+    return {
+      endMonth: endMonth2,
+      seaLeave(key10, o) {
+        const at11 = atSea2, s = h.game(), held5 = at11 && at11.g === s && at11.turn === s.turn ? at11 : null;
+        const out = h.seaLeave(key10, o);
+        if (!held5 || !out || "sea" in out) return out;
+        atSea2 = null;
+        return halt(out, held5.met, held5.back, held5.sea, null);
+      },
+      scrambleMode(m) {
+        if (m === "every" || m === "big" || m === "never") mode = m;
+        demo.scrambleMode(m);
+        return { mode };
+      },
+      scrambleDemo: demo.scrambleDemo,
+      scrambleStart(id) {
+        if (String(id).startsWith("demo:")) return demo.scrambleStart(id);
+        const st = waiting3(id);
+        if (!st) return null;
+        const { key: key10, text, nat, m, target, ids: ids2, salt } = st.open;
+        const war = loadGame(text);
+        if (!war) return null;
+        const settle3 = (fought2) => {
+          if (!fought2 || stop !== st) return { ok: false, note: "Your staff met the raid." };
+          const copy2 = loadGame(text), fleets = copy2 ? ids2.map((i) => copy2.airFleets.find((f) => f.id === i)).filter((f) => !!f) : [];
+          const rep = copy2 ? fly(copy2, nat, m, target, fleets, salt, fought2) : null;
+          if (!copy2 || !rep) return { ok: false, note: "Your staff met the raid." };
+          st.fought.set(key10, fought2);
+          return { ok: true, again: true, note: "Your fighters have met the raid. The month goes on.", after: afterCard2(copy2, rep, fought2) };
+        };
+        return h.airStartOn(war, m, target, ids2, nat, "def", settle3);
+      },
+      scrambleLeave(id, o) {
+        if (String(id).startsWith("demo:")) return demo.scrambleLeave(id, o);
+        const st = waiting3(id);
+        if (!st) return null;
+        if (st.fought.size) {
+          if (o?.rest) st.stops = MOST3;
+          return endMonth2();
+        }
+        const next = o?.rest || mode !== "every" || st.stops >= MOST3 ? void 0 : st.met.shift();
+        if (next) {
+          st.open = next;
+          st.asked.add(next.key);
+          st.stops++;
+          return answer2(next.offer);
+        }
+        return lay4(st);
       }
     };
   }
@@ -164005,11 +164325,11 @@
   var SEA_ALLIES = 3;
   var weigh8 = (cs) => cs.reduce((n, c) => n + (fights(c) || c.kind === "fort" ? c.divs * c.str : 0), 0);
   var kept12 = /* @__PURE__ */ new WeakMap();
-  var keyOf = (g2, ships) => `${ships}|${g2.flags.neutralports}|${g2.flags.secondwave}|${g2.flags.berths}`;
+  var keyOf2 = (g2, ships) => `${ships}|${g2.flags.neutralports}|${g2.flags.secondwave}|${g2.flags.berths}`;
   function planSea(g2, plan2) {
     const me = g2.human, all = plan2?.now.stays.filter((x) => x.why === "sea").flatMap((x) => x.corps) ?? [];
     if (!plan2 || !me || !all.length || plan2.now.eve) return null;
-    const ships = liftLeft(g2, me), lift2 = g2.nations[me].sealift, key10 = keyOf(g2, ships), had = kept12.get(plan2.now);
+    const ships = liftLeft(g2, me), lift2 = g2.nations[me].sealift, key10 = keyOf2(g2, ships), had = kept12.get(plan2.now);
     if (had && had.key === key10) return had.now;
     const now2 = lift2 > 0 ? seaReadingKept(g2, seaKept(), () => skyReadingKept(g2, skyKept(), () => shareSea(g2, me, plan2, all, ships, lift2))) : { goals: [], all, left: all, ships, lift: lift2 };
     kept12.set(plan2.now, { key: key10, now: now2 });
@@ -184499,10 +184819,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
   var tableTo = (x) => {
     ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth: planMonth2, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast } = x);
   };
-  var { seaDesk: seaDesk2, ...seaTable } = seaOfferCalls({
-    game,
-    endMonth: endMonthWithLessons,
-    door: seaDoor,
+  var monthDoor = {
     before: () => {
       const { text } = save(), was = JSON.parse(JSON.stringify(tableNow()));
       return () => {
@@ -184524,7 +184841,9 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
         tableTo(was);
       };
     }
-  });
+  };
+  var { seaDesk: seaDesk2, ...seaTable } = seaOfferCalls({ game, endMonth: endMonthWithLessons, door: seaDoor, ...monthDoor });
+  var raidTable = scrambleOffers({ game, endMonth: seaTable.endMonth, seaLeave: seaTable.seaLeave, seaDesk: seaDesk2, ...monthDoor, airStartOn: battleTable.airStartOn });
   globalThis.TC = {
     digest,
     find: find3,
@@ -184642,8 +184961,10 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     // own order, his attack or his raid, with what the field reports in place of the dice. Taken as his own deeds, as the
     // same orders given from the map are.
     ...battleTable,
-    // The month's end, which may stop at sea (sea-offer.ts; with TC.seaMode at 'never', as it starts, the month's end alone).
+    // The month's end, which may stop at sea (sea-offer.ts; with TC.seaMode at 'never', as it starts, the month's end alone),
+    // or where an enemy raid meets his fighters (scramble-offer.ts; with TC.scrambleMode at 'never', as it starts, never).
     ...seaTable,
+    ...raidTable,
     // (release 2) A battle of your own (custom-bridge.ts): two sides, a treasury each, fought on a war of their own.
     // (Luck like real battles there too: on, unless the war he has open was given the switch and he has turned it off.)
     ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags["r2:realluckrule"] !== 1 || realLuckOn(g), rules: () => customRules(g), seaStartOn: battleTable.seaStartOn, seaRules: () => seaRules(g) }),
@@ -184657,7 +184978,6 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     return { on: subScene.on };
   };
   Object.assign(globalThis.TC, bargainCalls(game, view2));
-  Object.assign(globalThis.TC, scrambleCalls(game, battleTable.airStartOn));
   Object.assign(globalThis.TC, offerCalls(game, view2));
   globalThis.TC.marked = (on2) => {
     const s = game();
