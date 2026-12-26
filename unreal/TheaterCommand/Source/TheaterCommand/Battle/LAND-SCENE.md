@@ -3597,6 +3597,20 @@ The tool must be given the field as the game lays it (the look words of the ship
 drill costs the same within the measure's noise (`Houses.towns` lets a line over open country ask nothing). In a city about
 half as many bursts are drawn, as most men there see nobody. Test: `tests/land-clearline-r2.test.ts`.
 
+## Foot soldiers bring their own mortars (release 2, on from the update after 26 December's: row `ownmortars`)
+
+Nine of ten men in the drawn battles fell to rifles and machine guns (the land testers' REALISM2-1). In the US Army's count
+of real wounds, shells and bombs made 58 of 100 and bullets 20. The rules are right about who is lost: a division's power
+counts its 81 and 82 mm mortars (`shells.ts` MORTARS), it only never names them. So with `Drill.ownmortars` a share of the
+men a block of foot takes from another, 40 m apart or more, fall to the bombs of its own mortars (`drill.ts` OWN_MORTARS): one
+salvo's men are gathered for up to 12 s, then fall together, where most of a handful looked at stand close, with a miss or two
+13 to 34 m about the first bomb. The tubes stand out of sight behind the block, so the round names the block and no man (`by`
+without `k`: no flash, the thump from the block's place). A man struck by a shell now falls where he is, some way off its
+burst; before, he ran to the spot. Looks only: the fight ends the same to the last digit.
+
+Men who fall to mortars, off and on: Calabria 0 and 28 of 100, China 0 and 43, Kharkov's tank battle 0 and hardly any more.
+Test: `tests/land-ownmortars-r2.test.ts`. `-TheaterLandRuleOwnMortars` turns it on for a run, `-TheaterLandNoOwnMortars` off.
+
 ## The tank you see is the tank that fights (release 2, on from the update after 26 December's: row `asfought`)
 
 A campaign battle's tanks were drawn by a list of stand-ins (`live.ts` `standInModel`: nation, year, and a mix), from the
@@ -3607,6 +3621,15 @@ Char B1, the 7TP) or its light tank, which the armour sheet weighs the same. A h
 drawn as Tigers where the nation's heavy tank is one; the Soviet KV and the others wait for models of their own. Captured
 tanks are what their last owner had by then, in one tank unit of four at the most. A set piece keeps the historian's tanks.
 Looks only. Test: `tests/land-asfought-r2.test.ts`.
+
+## Trees torn by shellfire (release 2, inside the row `wallwork`)
+
+A city's torn trees were poles with straight sticks and a round blob of leaves at each stick's end: bare of snow and grey in
+Kharkov's winter they read as poles with dark discs. `TornTree` (LandCity.cpp) draws them as the war left them: a trunk
+that leans and spreads at its foot, one side scorched, snapped off some metres up in a crown of pale splinters; boughs broken
+short, two that keep their forked twigs, one that hangs by its bark; leaves only from April to October (never on snow), a few
+ragged sprays on the twigs that are left. A stump is a trunk snapped at a man's height with its bough at its foot. Three
+levels: the twigs end at 110 m, the middle one stands in from 45 m.
 
 ## Lids stay shut over nobody (release 2, a repair without a row)
 

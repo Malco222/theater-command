@@ -784,6 +784,13 @@ namespace
 		// seen. Looks only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
 		// -TheaterLandRuleClearLine turns it on for a run, -TheaterLandNoClearLine off.)
 		{ TEXT("clearline"), TEXT("Men and tanks fire at what they see"), TEXT("A rifleman, a machine gunner or a tank fires only where his own line to the enemy is open. Behind a hill, a house or a hedge bank he holds his fire, or shoots at the wall that hides the enemy, and a tank drives on to where she can see. Off: shots go through hills and houses. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoClearLine"), false, TEXT("TheaterLandRuleClearLine") },
+		// (The infantry's own mortars, release 2: the land testers' REALISM2-1, 26 December 2026: nine of ten men fell to
+		// bullets, where the US Army's count of real wounds has 58 of 100 from shells and bombs. The rules' Drill.ownmortars,
+		// drill.ts OWN_MORTARS: a share of the men a block of foot takes from another beyond close range fall to its own 81 mm
+		// mortars, two or three together where they bunch, with a miss or two about them; the tubes stand out of sight. Looks
+		// only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
+		// -TheaterLandRuleOwnMortars turns it on for a run, -TheaterLandNoOwnMortars off.)
+		{ TEXT("ownmortars"), TEXT("Foot soldiers bring their own mortars"), TEXT("Every infantry unit had mortars of its own, and most men in the real war were hit by shells and bombs, not bullets. Now you see their bombs land among the men they fight, and men fall to them two or three together. Off: nearly everyone falls to rifles and machine guns. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnMortars"), false, TEXT("TheaterLandRuleOwnMortars") },
 		// (The tank you see is the tank that fights, release 2: the land testers' REALISM2-3 and FILMS2-6, 26 December 2026:
 		// three tank units in seven of the campaign were drawn as another tank than the rules weigh, a Tiger that fought as a
 		// Panzer IV, Italians in StuGs. live.ts drawnAs names the model by what the rules weigh, a heavy tank corps in its

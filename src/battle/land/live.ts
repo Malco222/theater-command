@@ -457,6 +457,12 @@ export interface LiveOpts {
    */
   clearline?: boolean;
   /**
+   * The infantry's own mortars (release 2, looks only; the land testers' REALISM2-1, 26 December 2026; Drill.ownmortars): of
+   * the men a block of foot takes from another beyond close range, a share fall to the bombs of its own mortars, two or three
+   * together, with a miss or two about them. Who is lost, and when, is the rules'. Needs `blast`. Off unless true.
+   */
+  ownmortars?: boolean;
+  /**
    * The tank you see is the tank that fights (release 2, looks only, a campaign battle's; the land testers' REALISM2-3
    * and FILMS2-6, 26 December 2026): each tank and gun block is drawn as what the rules weigh it as (drawnAs), a
    * heavy tank corps in its heavy tanks, and at most one tank block in four as a captured one. Off unless true: the
@@ -918,7 +924,7 @@ export class LiveBattle {
     if (opts.cars === true && !piece) sim.cars = true;
     if (opts.aa === true && !piece) sim.aa = true;
     if (opts.light === true && !piece) sim.light = true;
-    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.clearline === true ? { clearline: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
+    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.clearline === true ? { clearline: true } : {}), ...(opts.ownmortars === true ? { ownmortars: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
     // Every block of his side placeable (the rules' setupOn all), not only his guns and teams.
     if (opts.setup && this.me) sim.setupOn(this.me, true);
     if (opts.hide !== false) sim.hideOn();

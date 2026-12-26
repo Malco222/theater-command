@@ -688,6 +688,14 @@ const LANE = { long: 15, man: 0.35, off: 0.7, again: 0.3, wait: 1.2, by: [0.9, 1
  * either hand and 'on' metres nearer the enemy.
  */
 const OWN_LINE = { own: 1.5, roof: 5, keep: 2.5, foot: 1.5, tank: 2.2, gun: 1.2, mates: 3, others: 2, again: 1.5, blind: 0.5, far: 25, spell: 8, shift: 4, aside: [8, 16, 26, 36], on: [0, 12, 24], apart: 14, reload: 5, hide: { back: [10, 18, 28], round: [0, 0.5, -0.5, 1, -1], wait: [2, 6] as [number, number] }, next: { aside: [18, 28, 40], on: [4, -6, 12] }, used: 13, open: { more: 3, stir: 0.45, by: [7, 13] as [number, number] } };
+/**
+ * The infantry's own mortars (Drill.ownmortars): the share of the throws, one for each man or handful a block loses to
+ * another's foot, that go to a salvo and not to bullets (those struck too near for mortars keep to bullets, so 28 to 43 of
+ * 100 men fall to it in battles of foot); how near its own block they are not fired (metres, front to front); how long its men are gathered (seconds); how
+ * many men the dice look at for the place, and how far from the man it falls (metres, least and most); the misses of the
+ * salvo (least, most), how far from the first bomb (metres) and how long before or after it (seconds).
+ */
+const OWN_MORTARS = { share: 0.55, near: 40, hold: 12, look: 8, off: [1.2, 3.2], strays: [1, 2], round: [13, 34], apart: [-1.2, 2.4] } as const;
 /** How far outside his block's box a man may be (Drill.leash), metres; one in flight, further. */
 const RING = 45;
 /**
@@ -939,6 +947,11 @@ interface Squad {
    * next burst (thin), and where and when the last 'shell' event that took one of its key men burst (Drill.shelled).
    */
   held?: number;
+  /**
+   * The infantry's own mortars (Drill.ownmortars): a salvo on its way to this block, the block whose tubes fire it and since
+   * when the men it will take have been owed.
+   */
+  salvo?: { by: number; t: number };
   anchor?: { x: number; y: number; t: number; l?: number };
   /** Where the block stood last step; the ground it makes over about half a second (a m/s vector), its heading and pace by that. */
   lastX: number;
@@ -1301,6 +1314,16 @@ export class Drill {
    */
   readonly clearline: boolean;
   /**
+   * The infantry's own mortars (release 2, looks only; the land testers' REALISM2-1, 26 December 2026: nine of ten men fell to
+   * bullets, where the US Army's count of real wounds has 58 of 100 from shells and bombs and 20 from bullets). Every army's
+   * infantry carried 81 and 82 mm mortars in its battalions (shells.ts MORTARS), and the rules count them in the division's
+   * power, never by themselves; so a share of the men a block of foot takes from another at more than arm's length go to
+   * their bombs: two or three together where they stand close, with a miss or two of the same salvo about them. The tubes
+   * stand out of sight behind the block, so nobody on the field is seen to fire them. Who is lost, and when, is the rules'
+   * (a salvo waits a few seconds for its men, as a gun's shell does: DR.blast). Off unless asked (OWN_MORTARS).
+   */
+  readonly ownmortars: boolean;
+  /**
    * A tank's machine guns, seen firing (release 2; Brian, 25 November 2026, 15:55Z: "i never see the machine guns on
    * the tanks firing"; 15:56Z: "i dont want it to be all the time as thats unrealistic with ammo"): each tank her own
    * machine-gun mind: short bursts at targets worth the rounds, spells and pauses at her own pace and moment, the guns
@@ -1350,7 +1373,7 @@ export class Drill {
   private tankMemo: { t: number; at: Partial<Record<Side, [number, number][]>> } = { t: -1, at: {} };
   private readonly priMemo = new Map<number, { t: number; men: Man[] }>();
 
-  constructor(b: LandBattle, opts: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; shellwise?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; ownpace?: boolean; clearline?: boolean; scale?: number } = {}) {
+  constructor(b: LandBattle, opts: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; shellwise?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; ownpace?: boolean; clearline?: boolean; ownmortars?: boolean; scale?: number } = {}) {
     this.b = b;
     this.seed = b.ticket.seed;
     this.sections = !!opts.sections || !!opts.platoons;
@@ -1363,6 +1386,7 @@ export class Drill {
     this.tankmind = !!opts.tankmind;
     this.tankmg = !!opts.tankmg;
     this.clearline = !!opts.clearline;
+    this.ownmortars = !!opts.ownmortars;
     this.exits = !!opts.exits;
     this.teamwork = !!opts.teamwork;
     this.fallen = !!opts.fallen;
@@ -2988,9 +3012,12 @@ export class Drill {
     // (Bearers on a carry go on with it: never the next to fall.)
     const cand = this.crewFirst(sq, n, sq.men.filter((m) => m.j !== undefined && m.fell === undefined && !m.job && m.doom === undefined));
     if (!cand.length) return;
+    // (the infantry's own mortars: these men wait for a salvo, or it took some of them)
+    const left = this.ownmortars && b.blast ? this.bombed(sq, n, cand) : n;
+    if (left <= 0 || !cand.length) { sq.memo = undefined; return; }
     // Who struck: each block striking it this step its share of the men, by what it did (HITS-4); the planes theirs, to
     // their strafing run (HITS-7); else the enemy block owed most for the harm, or the one it faces.
-    for (const [by, k] of this.strikersFor(sq, n)) {
+    for (const [by, k] of this.strikersFor(sq, left)) {
       if (!cand.length) break;
       if (by === AIR) this.airThin(sq, k, cand);
       else this.thinBy(sq, by, k, cand);
@@ -3057,11 +3084,73 @@ export class Drill {
     }
   }
 
-  /** The men one striker takes of a block now (thin): k of them, from cand, with their rounds. */
-  private thinBy(sq: Squad, by: LandUnit | undefined, k: number, cand: Man[]): void {
+  /**
+   * The infantry's own mortars (ownmortars; OWN_MORTARS): of the `n` men a block has just lost, how many are left for the
+   * bullets. The block that does it most harm now, where it is infantry with mortars of its own and farther off than they may
+   * safely fire near their own men, takes a share of its men by salvoes: one salvo's men are gathered for a few seconds, as
+   * a gun's are (DR.blast), then fall together to its bombs.
+   */
+  private bombed(sq: Squad, n: number, cand: Man[]): number {
+    const u = sq.u, b = this.b, O = OWN_MORTARS, most = DR.blast.most.mortar;
+    const tubes = (e: LandUnit | undefined): e is LandUnit => !!e && live(e) && !e.team && e.cal === 'mortar' && b.gap(e, u) >= O.near;
+    let by = sq.salvo && b.unit(sq.salvo.by);
+    if (!tubes(by)) {
+      sq.salvo = undefined;
+      by = this.recentStriker(u);
+      // (one throw a man lost, the same for as long as none is)
+      if (!tubes(by) || roll(this.seed, u.id, by.id, sq.lost, 611) >= O.share) return n;
+      sq.salvo = { by: by.id, t: b.t };
+    }
+    if (n < most && fighting(u) && !b.over && b.t - (sq.salvo?.t ?? b.t) < O.hold) return 0;
+    sq.salvo = undefined;
+    const k = Math.min(n, most, cand.length);
+    this.thinBy(sq, by, k, cand, true);
+    const owe = this.owing.get(u.id), o = owe?.get(by.id);
+    if (owe && o !== undefined) owe.set(by.id, o - (u.power0 / Math.max(1, sq.m0)) * k);
+    return n - k;
+  }
+
+  /**
+   * Where a salvo's first bomb falls: a pace or two from a man of the block, of a handful the dice name the one with most of
+   * his mates about him (men bunch, and that is where a bomb takes more than one).
+   */
+  private bombSpot(sq: Squad, pool: readonly Man[]): [number, number] {
+    const u = sq.u, reach = REACH.mortar;
+    let best = pool[0], most = -1;
+    for (let i = 0; i < Math.min(OWN_MORTARS.look, pool.length); i++) {
+      const m = pool[Math.floor(roll(this.seed, u.id, sq.lost, i, 612) * pool.length) % pool.length];
+      const near = pool.reduce((a, q) => a + (Math.hypot(q.x - m.x, q.y - m.y) <= reach ? this.exposed(q) : 0), 0);
+      if (near > most) { most = near; best = m; }
+    }
+    const a = 2 * Math.PI * roll(this.seed, u.id, best.n, sq.lost, 613), d = OWN_MORTARS.off[0] + (OWN_MORTARS.off[1] - OWN_MORTARS.off[0]) * roll(this.seed, u.id, best.n, sq.lost, 614);
+    return [clamp(best.x + d * Math.cos(a), 1, this.b.field.w - 1), clamp(best.y + d * Math.sin(a), 1, this.b.field.h - 1)];
+  }
+
+  /** The rest of a salvo (ownmortars): a miss or two round its first bomb, a moment before or after it, clear of men and vehicles. */
+  private strays(sq: Squad, by: LandUnit, at: readonly [number, number], lands: number): void {
+    const u = sq.u, t = this.b.t, O = OWN_MORTARS, all = this.standing(sq);
+    const many = O.strays[0] + Math.floor(roll(this.seed, u.id, sq.lost, 615) * (O.strays[1] - O.strays[0] + 1));
+    for (let i = 0; i < many; i++) {
+      // (of three places the one farthest from any man of the block)
+      let x = at[0], y = at[1], far = -1;
+      for (let j = 0; j < 3; j++) {
+        const a = 2 * Math.PI * roll(this.seed, u.id, sq.lost, 3 * i + j, 616), d = O.round[0] + (O.round[1] - O.round[0]) * roll(this.seed, u.id, sq.lost, 3 * i + j, 617);
+        const px = clamp(at[0] + d * Math.cos(a), 1, this.b.field.w - 1), py = clamp(at[1] + d * Math.sin(a), 1, this.b.field.h - 1);
+        let near = this.onVehicle(px, py, DR.rounds.indirect.onVehicle, lands - t) ? 0 : 60;
+        for (const q of all) near = Math.min(near, Math.hypot(q.x - px, q.y - py));
+        if (near > far) { far = near; x = px; y = py; }
+      }
+      const l = Math.max(t + 0.3, lands + O.apart[0] + (O.apart[1] - O.apart[0]) * roll(this.seed, u.id, sq.lost, i, 618));
+      this.bursts.push([x, y, l]);
+      this.book({ t: Math.round(t * 10) / 10, l: Math.round(l * 10) / 10, by: by.id, w: 'mortar', on: u.id, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: 'miss' });
+    }
+  }
+
+  /** The men one striker takes of a block now (thin): k of them, from cand, with their rounds; `bomb`: to its own mortars (bombed). */
+  private thinBy(sq: Squad, by: LandUnit | undefined, k: number, cand: Man[], bomb = false): void {
     const u = sq.u, b = this.b;
     let n = k;
-    const shell = !!by && ((by.kind === 'arm' && !this.mgKill(by, u, sq.lost)) || (by.kind === 'art' && by.team !== 'mg' && by.team !== 'snp'));
+    const shell = bomb || !!by && ((by.kind === 'arm' && !this.mgKill(by, u, sq.lost)) || (by.kind === 'art' && by.team !== 'mg' && by.team !== 'snp'));
     // Armoured infantry aboard an armoured carrier (DR.mech.armoured; the design director, 23 November 07:06Z(2): struck
     // through her armour, which a bullet does not pierce): small arms take none of them. They fall to a shell, or once
     // they are down; till then the block's count of men waits for them (it is never changed).
@@ -3069,7 +3158,7 @@ export class Drill {
     if (!pool.length) return;
     const take = (m: Man): void => { pool.splice(pool.indexOf(m), 1); const i = cand.indexOf(m); if (i >= 0) cand.splice(i, 1); };
     const from: [number, number] = by ? [by.x, by.y] : [u.x, u.y];
-    let burst: [number, number] | undefined, burstL: number | undefined;
+    let burst: [number, number] | undefined, burstL: number | undefined, astray = false;
     // Shell blasts (release 2; Brian, 23 November 05:04Z: "explosions on the ground should be able to take out multiple
     // people if they are close to it"; LandBattle.blast, off unless turned on): the men a block loses to shells are taken
     // together, as one burst takes them. Its losses to a gun or a tank's high explosive wait for a burst (DR.blast.hold
@@ -3080,7 +3169,7 @@ export class Drill {
     // Infantry with tanks (release 2, LandBattle.escort): a man of the block in the path of a tank on the move of the
     // block that struck it (by), close under her nose, when the rules take one from it, is the one taken: by her tracks
     // (a 'track' round, no shot). A tank of any other block crushes nobody: the loss falls the ordinary way, to by.
-    if (b.escort) {
+    if (b.escort && !bomb) {
       const crushed = this.crushOf(sq, pool, by);
       if (crushed) {
         const [v, m, tu] = crushed;
@@ -3095,7 +3184,8 @@ export class Drill {
     }
     const blast = shell && b.blast && !!by;
     const cal: Calibre = by?.cal ?? 'field';
-    if (blast) {
+    if (bomb) burst = this.bombSpot(sq, pool);
+    else if (blast) {
       const a = sq.anchor && b.t - sq.anchor.t <= DR.blast.anchor ? sq.anchor : undefined;
       if (a) { burst = [a.x, a.y]; burstL = a.l; }
       else if (fighting(u) && !b.over && n < DR.blast.most[cal] && b.t - (sq.held ??= b.t) < DR.blast.hold) return;
@@ -3134,11 +3224,13 @@ export class Drill {
       // (HITS-5: a burst lands when its round does; its mates fall with it)
       let mate = false, fresh = false;
       if (shell && by && (!burst || Math.hypot(m.x - burst[0], m.y - burst[1]) > reach)) { burst = this.shellSpot(by, m); burstL = undefined; fresh = true; }
+      else if (bomb && burstL === undefined) fresh = true;
       else if (blast) mate = true;
       const lands = by ? this.killRound(by, sq, m, shell ? burst : undefined, mate, undefined, burstL) : undefined;
       if (fresh && burst) {
         burstL = lands;
         if (lands !== undefined && lands > b.t + 1e-6) { this.bursts.push([burst[0], burst[1], lands]); if (this.shellwise) this.hears(by, burst[0], burst[1], lands); } else this.duck(burst[0], burst[1]);
+        if (bomb && by && !astray) { astray = true; this.strays(sq, by, burst, lands ?? b.t); }
       }
       if (m.doom !== undefined) continue;
       this.fallNow(sq, m);
@@ -8658,7 +8750,7 @@ export class Drill {
    */
   private killer(by: LandUnit | undefined, v: Man, at: [number, number], shellAt: boolean): { s?: Man; w: Weapon; from: Man[]; blind: boolean } {
     const t = this.b.t, tq = by ? this.squads.get(by.id) : undefined;
-    let s: Man | undefined, w: Weapon = shellAt ? (by?.kind === 'arm' || by?.team === 'atg' ? 'tank' : by?.team === 'mor' ? 'mortar' : 'gun') : 'rifle';
+    let s: Man | undefined, w: Weapon = shellAt ? (by?.kind === 'arm' || by?.team === 'atg' ? 'tank' : by?.team === 'mor' || (by && by.kind !== 'art') ? 'mortar' : 'gun') : 'rifle';
     let from: Man[] = [], blind = false;
     if (tq) {
       const shells = (x: Man): boolean => x.role === 'tank' || x.role === 'gun' || x.role === 'mortar';
@@ -8805,7 +8897,8 @@ export class Drill {
       this.book({ ...r, fc, u: a, h }, v, 'hole');
     } else this.book(r);
     // (a man on foot whose round is in flight: on his feet till it reaches him, going to meet it)
-    if (foot && L > t + 1e-6 && v.fell === undefined) this.doomTo(vq, v, at, L);
+    // (with the infantry's own mortars: a shell finds him where he is then, some way off its burst, and he runs to none)
+    if (foot && L > t + 1e-6 && v.fell === undefined) this.doomTo(vq, v, this.ownmortars && p ? this.ahead2(v, l - t) : at, L);
     return L;
   }
 
