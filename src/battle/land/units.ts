@@ -215,6 +215,13 @@ export interface LandUnit extends UnitBase {
    */
   dry?: boolean;
   /**
+   * A landing from the sea (release 2, the beach landing): set on a block of the attack that begins the battle in its
+   * landing craft, out on the sea of a field with a beach (LandField.shore). While it is on the sea it is afloat: it
+   * runs in at the craft's own pace (LAND.landing.craft) and strikes no blow. Its cover says where it is: 'sea' in its
+   * craft, 'surf' wading from the ramp, then the ground it stands on like any block.
+   */
+  craft?: boolean;
+  /**
    * Neighbours join the fight (release 2): set only on a block of a corps that comes up from next door, its corps'
    * ForceTicket.joined (the share of the battle it is there for). It stands off the field till its march from its edge
    * would bring it to its side's line at (1 - joined) of the battle's clock (LandBattle.comeOn), then walks on as a b407

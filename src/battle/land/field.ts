@@ -16,7 +16,9 @@ import planData from '../../../data/battle/city-plans.json';
 // fieldworks and bunker first; then marsh and rock; rough last. Desert is a paint of the whole field, from the terrain.)
 // Then a city's own (Brian, 18 November, "if are attacking in hills than have that or a forrest or towns ect"; the art
 // director's rings): its suburbs of houses and gardens, its industry, and its parks and squares.
-export const GROUNDS = ['open', 'field', 'woods', 'rough', 'marsh', 'water', 'road', 'bridge', 'buildings', 'rock', 'bunker', 'works', 'blown', 'suburb', 'industry', 'park'] as const;
+// And a landing beach's own (release 2, the beach landing; Brian, 2026-12-26: "Build the beach landing first"): the open
+// sea the landing craft run in over, the surf the men wade from the ramp to the water's edge, and the sand above it.
+export const GROUNDS = ['open', 'field', 'woods', 'rough', 'marsh', 'water', 'road', 'bridge', 'buildings', 'rock', 'bunker', 'works', 'blown', 'suburb', 'industry', 'park', 'sea', 'surf', 'sand'] as const;
 export type Ground = (typeof GROUNDS)[number];
 const G = Object.fromEntries(GROUNDS.map((k, i) => [k, i])) as Record<Ground, number>;
 
@@ -56,7 +58,20 @@ export interface LandPlace {
    * prices a crossing (river): one river a field.
    */
   stream?: Stream;
+  /**
+   * A landing from the sea (release 2, the beach landing): the attack comes ashore over a beach before the defence. The
+   * field lays the sea along the attacker's edge, the surf, the sand and a dune line under the defence's guns (BEACH,
+   * layBeach). Absent, the field is the one it always was. A landing crosses no river: where both are given, the beach.
+   */
+  shore?: Shore;
 }
+
+/**
+ * The beach of a landing, as the campaign knows it: how gently the sand rises (1 metre in `slope`, 30 steep to 100
+ * flat) and how high the tide stands when the craft go in (0 low water, the widest sand and the longest run over it; 1
+ * high water, the narrowest).
+ */
+export interface Shore { slope: number; tide: number }
 
 /**
  * A city's own river as it lies to the attack (b526). 'up': along the attack's line, up the field through the city's
@@ -153,6 +168,13 @@ export interface LandField {
    * edge, keeps behind the defence's front line as it read it (front, metres north): the defence draws up no deeper.
    */
   stream?: FieldStream;
+  /**
+   * A landing beach (place.shore): the water's edge west to east, a point every `step` metres from x 0 (`line`, metres
+   * north), and above each the top of the sand, where the dune line stands (`top`); the sea lies south of the line and
+   * the surf is its last BEACH.surf metres. Its slope and tide as the place gave them. The ground and the heights carry
+   * all of it for the fight; this is for the screens and the 3D game's water.
+   */
+  shore?: { step: number; line: number[]; top: number[]; slope: number; tide: number; surf: number };
 }
 
 export interface FieldStream {
@@ -170,6 +192,18 @@ export interface FieldStream {
 }
 
 export const FIELD = { w: 3000, h: 2000, cell: 25 };
+
+/**
+ * A landing beach, in metres (release 2, the beach landing). Every figure a first setting, marked M.
+ *   dune: how far north of the attacker's edge the dune line stands, the top of the sand: 100 m before the defence's
+ *     works and 140 m before its front row, so its rifles reach the top of the sand and its bunkers the middle of it.
+ *   sand: the sand's width at low water and at high water; the tide sets it between.
+ *   surf: the last of the sea, which the men wade from the ramp.
+ *   swing, wave: how far the water's edge swings either side of its line, and over what length.
+ *   bank: how high the dune line stands over the top of the sand.
+ *   ease: over how many metres inland of the dunes the province's own relief comes in.
+ */
+export const BEACH = { dune: 1140, sand: { low: 320, high: 120 }, surf: 60, swing: 30, wave: [1700, 640], bank: 2, ease: 150 };
 
 /** Where each side forms up: the attacker's band along the south, the defender's along the north. */
 export const zonesOf = (w: number, h: number): LandField['zones'] => ({ att: [w * 0.12, 120, w * 0.88, 480], def: [w * 0.12, h * 0.62, w * 0.88, h * 0.9] });
@@ -447,6 +481,10 @@ export function buildField(place: LandPlace, seed: number, bend?: Bend): LandFie
     }
   }
 
+  // A landing beach (place.shore): the sea, the surf, the sand and the dune line, laid over whatever the province's own
+  // ground had there. Before the works, so a bunker line stands above the beach untouched.
+  const shore = place.shore ? layBeach(place.shore, seed, ground, height, cols, rows, cell) : undefined;
+
   // Fortress works: bunkers along the front edge of the line the defenders draw up on, across their zone and a little
   // past it, thicker with the level, so the defenders stand in their works (the art director, ruling 226(12)).
   const beneath: Record<number, number> = {};
@@ -483,7 +521,39 @@ export function buildField(place: LandPlace, seed: number, bend?: Bend): LandFie
     ...(built.streetEdge ? { streetEdge: built.streetEdge } : {}),
     ...(course ? { bend, course } : {}),
     ...(stream ? { stream } : {}),
+    ...(shore ? { shore } : {}),
   };
+}
+
+/**
+ * Lays a landing beach over the attacker's end of a field (place.shore; BEACH): south of the water's edge the sea, its
+ * last metres the surf; above it the sand, rising a metre in `slope` to the dune line, a bank of rough ground; inland of
+ * that the province's own ground, lifted to stand on the dunes, its own relief coming in over BEACH.ease. The water's
+ * edge swings gently from the battle's seed (its own draws: the rest of the field draws as it did). The sea and the
+ * surf lie flat at 0, the water's own level: the bed below it is the 3D game's to draw, from the slope.
+ */
+function layBeach(shore: Shore, seed: number, ground: number[], height: number[], cols: number, rows: number, cell: number): NonNullable<LandField['shore']> {
+  const rng = new Rng(seed ^ 0xbeac4), B = BEACH;
+  const slope = Math.max(10, shore.slope || 40), tide = Math.min(1, Math.max(0, shore.tide ?? 0.5));
+  const wide = B.sand.low + (B.sand.high - B.sand.low) * tide;
+  const ph = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2)];
+  /** The water's edge and the top of the sand at x. */
+  const edge = (x: number): number => B.dune - wide + B.swing * (0.65 * Math.sin((x / B.wave[0]) * Math.PI * 2 + ph[0]) + 0.35 * Math.sin((x / B.wave[1]) * Math.PI * 2 + ph[1]));
+  const top = (x: number): number => B.dune + 0.4 * (edge(x) - (B.dune - wide));
+  const lift = (B.dune - (B.dune - wide)) / slope + B.bank;
+  for (let c = 0; c < cols; c++) {
+    const x = (c + 0.5) * cell, e = edge(x), t = top(x);
+    for (let r = 0; r < rows; r++) {
+      const y = (r + 0.5) * cell, i = r * cols + c;
+      if (y < e - B.surf) { ground[i] = G.sea; height[i] = 0; }
+      else if (y < e) { ground[i] = G.surf; height[i] = 0; }
+      else if (y < t) { ground[i] = G.sand; height[i] = (y - e) / slope; }
+      else if (y < t + cell) { ground[i] = G.rough; height[i] = (t - e) / slope + B.bank; }
+      else { const k = Math.min(1, (y - t - cell) / B.ease); height[i] = lift + height[i] * k * k * (3 - 2 * k); }
+    }
+  }
+  const step = 100, n = Math.round((cols * cell) / step) + 1, r1 = (v: number): number => Math.round(v * 10) / 10;
+  return { step, line: Array.from({ length: n }, (_, i) => r1(edge(i * step))), top: Array.from({ length: n }, (_, i) => r1(top(i * step))), slope, tide, surf: B.surf };
 }
 
 /** A quadratic curve from a to b about k, as points. */

@@ -7,7 +7,7 @@ import { ENGINEERING } from '../../campaign/rivers';
 import { antiTank, snipedIn, tollFor, tollOf, type Facing } from '../../campaign/support';
 import { FORT_MUL, KIND, TERRAIN_DEF, type Corps, type Game, type Kind, type Region } from '../../campaign/types';
 import type { AirOnCall, FieldTicket, ForceKit, ForceTicket, SeaOnCall, Side, SideTicket } from '../core/types';
-import type { LandPlace, Terrain } from './field';
+import type { LandPlace, Shore, Terrain } from './field';
 import { LAND } from './rules';
 
 const force = (corps: number, name: string, nat: string, kind: string, divs: number, share: number, dug = false, first = 1, str = 0.9, kit?: ForceKit | null): ForceTicket =>
@@ -25,6 +25,8 @@ export interface SampleOpts {
   river?: boolean; bridgeDown?: boolean; fort?: number; dug?: boolean; town?: LandPlace['townSize']; seed?: number; humanAtt?: boolean; title?: string;
   /** Fighters on call over the field, by side (air support): left out, none. */
   air?: Partial<Record<Side, AirOnCall>>;
+  /** A landing from the sea (release 2, the beach landing): the beach the attack comes ashore over. Left out, none. */
+  shore?: Shore;
   /** Ships' guns on call off the field, by side (release 2, the shore guns): left out, none. */
   sea?: Partial<Record<Side, SeaOnCall>>;
   /** The ticket's date, 'September 1939' where not said: the year the fighters fly in, and whether they carry bombs. */
@@ -79,7 +81,7 @@ function made(terrain: Terrain, reckoning: FieldTicket<LandPlace>['reckoning'], 
   };
   return {
     domain: 'land', kind: 'field', seed: o.seed ?? 7, turn: 1, date: o.date ?? 'September 1939', title: o.title ?? 'A practice field',
-    place: { region: -1, name: 'Practice ground', terrain, river: o.river ? 'Wend' : null, bridgeDown: !!o.bridgeDown, town: o.town === null ? null : 'Millbrook', townSize: o.town === undefined ? 'village' : o.town, fort: o.fort ?? 0, mines: 0 },
+    place: { region: -1, name: 'Practice ground', terrain, river: o.river ? 'Wend' : null, bridgeDown: !!o.bridgeDown, town: o.town === null ? null : 'Millbrook', townSize: o.town === undefined ? 'village' : o.town, fort: o.fort ?? 0, mines: 0, ...(o.shore ? { shore: o.shore } : {}) },
     att, def, reckoning, lines: [], limit: LAND.limit, ...(o.hist !== undefined ? { hist: o.hist } : {}),
   };
 }

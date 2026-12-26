@@ -162,7 +162,8 @@ interface Way { m: Going; goal: number; pts: [number, number][]; whole: boolean;
  * tank block without cutters on a field with hedges, the bocage switch on (hedge cutters' C1-B): as tracks go, over no
  * hedge line but at a gap.
  */
-type Going = Motion | 'ashore' | 'hedged';
+// ('craft:...': a block of a landing that came in its landing craft, by how it moves ashore; the sea is open to it.)
+type Going = Motion | 'ashore' | 'hedged' | `craft:${Motion}`;
 /**
  * A strike called in (air support): who called it, which of the side's groups flies it, when, and its legs, one flight
  * each. A strike the player aims is one leg down his run, carrying all the side's bank spread along it; the staff's
@@ -184,6 +185,8 @@ interface Salvo { side: Side; by: 'you' | 'staff'; fleet: number; heavy: boolean
 
 /** River ground: a block may wade it, never stand in it (b464(5)). */
 const inRiver = (g: Ground): boolean => g === 'water' || g === 'blown';
+/** A landing beach's own grounds (field.ts layBeach): the sea, the surf and the sand. */
+const BEACH_GROUND = new Set<Ground>(['sea', 'surf', 'sand']);
 /**
  * What a block takes in one tick, as step gathers it: the harm, the strikers' nerve multipliers added, who struck it and
  * how hard, whether every blow was fire on cover. team, teamNerve (support teams in battle, sim.teamsRule): the harm its
@@ -890,6 +893,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (streetsOf(ticket.place)) this.ticket = { ...ticket, limit: Math.round(ticket.limit * (1 + LAND.city.clock * builtShare(this.field))) };
     deploy(this.units, 'att', this.field);
     deploy(this.units, 'def', this.field);
+    // A landing from the sea (release 2, the beach landing): the attack's blocks drawn up on the sea are in their craft.
+    if (this.field.shore) for (const u of this.units) if (u.side === 'att' && motionOf(u) !== 'fixed' && groundAt(this.field, u.x, u.y) === 'sea') u.craft = true;
     // Corps from next door (release 2): their time is reckoned from where the armies stand as the battle opens.
     if (joining.length) this.comeOn(joining);
     // A city's own river up the field with the whole defence drawn up on one bank of it, or a second river along the
@@ -2438,10 +2443,19 @@ export class LandBattle implements BattleSim<LandUnit> {
   // (A joiner over dry ground keeps off the water only where the river bends away from the dry lanes; with no bend it wades.)
   private going(u: LandUnit): Going {
     if (this.bocage && this.heldBack(u)) return 'hedged';
+    // A landing's block (LandUnit.craft) finds its way over the sea as over open ground: in to the beach, and back out to
+    // its craft where it is ordered off.
+    if (u.craft) return `craft:${this.goes(u)}`;
     return u.dry && motionOf(u) === 'foot' && (u.joined === undefined || this.field.bend) ? 'ashore' : this.goes(u);
   }
   private ashore: Record<Ground, number> | null = null;
-  private paceOf(m: Going): Record<Ground, number> { return m === 'ashore' ? (this.ashore ??= { ...LAND.pace.foot, water: 0, blown: 0 }) : m === 'hedged' ? LAND.pace.tracks : LAND.pace[m]; }
+  private craftPace: Partial<Record<Going, Record<Ground, number>>> = {};
+  private paceOf(m: Going): Record<Ground, number> {
+    if (m === 'ashore') return (this.ashore ??= { ...LAND.pace.foot, water: 0, blown: 0 });
+    if (m === 'hedged') return LAND.pace.tracks;
+    if (m.startsWith('craft:')) return (this.craftPace[m] ??= { ...LAND.pace[m.slice(6) as Motion], sea: 1 });
+    return LAND.pace[m as Motion];
+  }
   private route(u: LandUnit, x: number, y: number): [number, number][] {
     const m = this.going(u), f = this.field;
     if (m === 'fixed') return [[x, y]];
@@ -2470,6 +2484,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       return way;
     }
   }
+
+  /** In its landing craft, out on the sea of a landing beach (LandUnit.craft; LAND.landing). */
+  afloat(u: LandUnit): boolean { return !!u.craft && groundAt(this.field, u.x, u.y) === 'sea'; }
 
   private cellAt(x: number, y: number): number {
     const f = this.field;
@@ -3635,6 +3652,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     const unseen = this.pierce ? new Set(this.units.filter((e) => e.hid).map((e) => e.id)) : null;
     for (const u of this.units) {
       if (!fighting(u)) continue;
+      // In its landing craft (LAND.landing): it strikes no blow until it is off the sea.
+      if (this.afloat(u)) { u.engaged = undefined; continue; }
       // Line of sight (LAND.los): only what it can see, or what its side's observers see for fire from far back.
       const t = this.sight ? this.seenTargetOf(u) : this.targetOf(u);
       u.engaged = t?.id;
@@ -4464,7 +4483,10 @@ export class LandBattle implements BattleSim<LandUnit> {
     // (line of sight on, GROUND-14: the heights as the 3D game draws them, a river's bed 2 m under its banks, never the
     // rules' sea level less 2 m, which made a mountain river a gorge)
     const rise = this.sight ? this.lines().heightAt(uAt[0], uAt[1]) - this.lines().heightAt(tAt[0], tAt[1]) : heightAt(this.field, uAt[0], uAt[1]) - heightAt(this.field, tAt[0], tAt[1]);
-    if (rise > LAND.height.over) p *= LAND.height.up; else if (rise < -LAND.height.over) p *= LAND.height.down;
+    // (A landing beach's own rise is the card's: the landing's price counts the ground that stands over the sand, so a
+    // blow to or from a block on the sea, the surf or the sand is never weighed by height again; b418.)
+    const onBeach = this.field.shore && (BEACH_GROUND.has(groundAt(this.field, uAt[0], uAt[1])) || BEACH_GROUND.has(groundAt(this.field, tAt[0], tAt[1])));
+    if (onBeach) { /* priced on the card */ } else if (rise > LAND.height.over) p *= LAND.height.up; else if (rise < -LAND.height.over) p *= LAND.height.down;
     const aspect = rearguard || pair ? 'front' : aspectOf(t.face, t.x, t.y, u.x, u.y);
     const [am, nm] = LAND.aspect[aspect];
     // Measured armour (release 2): a tank's blow on a tank, or a gun's over open sights, by the face and the range.
@@ -4808,6 +4830,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     const double = !run && (u.order?.kind === 'move' || u.order?.kind === 'withdraw') && !!u.order.run;
     if (double) u.winded = this.t + LAND.double.winded;
     let v = top * Math.max(0.12, pace) * (run ? 1.15 : 1) * (double ? LAND.double.pace[m] : 1) * (u.state === 'wavering' ? 0.85 : 1);
+    // In its landing craft (LAND.landing): the craft's pace, whatever it carries and however shaken the men aboard.
+    if (g === 'sea' && u.craft) v = LAND.landing.craft;
     // Pinned (LAND.pin; a sniper team's fire, release 2): men on foot go to ground and crawl, at most LAND.pin.most
     // seconds a battle, counted while it moves; never routing or falling back.
     if (u.pinTo !== undefined && this.t < u.pinTo && m === 'foot' && !run && u.order?.kind !== 'withdraw' && (u.pinSpent ?? 0) < LAND.pin.most) {
@@ -4821,12 +4845,14 @@ export class LandBattle implements BattleSim<LandUnit> {
     const [ax, ay] = ahead(head);
     let nx = u.x + ax * stepLen, ny = u.y + ay * stepLen;
     // Ground it cannot enter: try a little to either side, else stop. Not while it is still walking out of such ground.
-    if (LAND.pace[m][groundAt(this.field, nx, ny)] <= 0 && LAND.pace[m][g] > 0 && !run) {
+    // (The sea is open to a landing's block, which goes back out to its craft: LandUnit.craft.)
+    const enters = (gg: Ground): boolean => LAND.pace[m][gg] > 0 || (gg === 'sea' && !!u.craft);
+    if (!enters(groundAt(this.field, nx, ny)) && enters(g) && !run) {
       let moved = false;
       for (const sw of [0.5, -0.5, 1, -1]) {
         const [bx, by] = ahead(head + sw);
         const tx = u.x + bx * stepLen, ty = u.y + by * stepLen;
-        if (LAND.pace[m][groundAt(this.field, tx, ty)] > 0) { nx = tx; ny = ty; moved = true; break; }
+        if (enters(groundAt(this.field, tx, ty))) { nx = tx; ny = ty; moved = true; break; }
       }
       if (!moved) { u.speed = 0; u.act = 'idle'; return; }
     }

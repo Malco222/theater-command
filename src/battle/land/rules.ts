@@ -419,13 +419,13 @@ export const LAND = {
    * prices, the field draws but never prices again). Counted twice, the plain attack carried 23 points less often than
    * the card said in the campaign's dug-in battles, four in five of all it fights; counted once it lands within 3 (b407).
    */
-  cover: { open: 1, field: 0.95, woods: 0.7, rough: 0.85, marsh: 1, water: 1.25, road: 1.05, bridge: 1.2, buildings: 0.55, rock: 0.75, bunker: 0.4, works: 1, blown: 1.25, suburb: 0.75, industry: 0.6, park: 0.9 } as Record<Ground, number>,
+  cover: { open: 1, field: 0.95, woods: 0.7, rough: 0.85, marsh: 1, water: 1.25, road: 1.05, bridge: 1.2, buildings: 0.55, rock: 0.75, bunker: 0.4, works: 1, blown: 1.25, suburb: 0.75, industry: 0.6, park: 0.9, sea: 0.5, surf: 1, sand: 1 } as Record<Ground, number>,
   pace: {
-    foot: { open: 1, field: 0.9, woods: 0.6, rough: 0.7, marsh: 0.35, water: 0.35, road: 1.1, bridge: 1, buildings: 0.7, rock: 0.4, bunker: 0.5, works: 0.8, blown: 0.15, suburb: 0.85, industry: 0.75, park: 1 },
-    wheels: { open: 0.9, field: 0.8, woods: 0.3, rough: 0.4, marsh: 0, water: 0, road: 1.5, bridge: 1.2, buildings: 0.5, rock: 0, bunker: 0, works: 0.5, blown: 0, suburb: 0.7, industry: 0.55, park: 0.85 },
-    tracks: { open: 1, field: 0.9, woods: 0.4, rough: 0.6, marsh: 0.12, water: 0, road: 1.3, bridge: 1, buildings: 0.5, rock: 0, bunker: 0, works: 0.6, blown: 0, suburb: 0.75, industry: 0.55, park: 0.95 },
-    guns: { open: 1, field: 0.9, woods: 0.4, rough: 0.5, marsh: 0.15, water: 0, road: 1.4, bridge: 1, buildings: 0.6, rock: 0, bunker: 0, works: 0.7, blown: 0, suburb: 0.75, industry: 0.6, park: 0.95 },
-    fixed: { open: 0, field: 0, woods: 0, rough: 0, marsh: 0, water: 0, road: 0, bridge: 0, buildings: 0, rock: 0, bunker: 0, works: 0, blown: 0, suburb: 0, industry: 0, park: 0 },
+    foot: { open: 1, field: 0.9, woods: 0.6, rough: 0.7, marsh: 0.35, water: 0.35, road: 1.1, bridge: 1, buildings: 0.7, rock: 0.4, bunker: 0.5, works: 0.8, blown: 0.15, suburb: 0.85, industry: 0.75, park: 1, sea: 0, surf: 0.35, sand: 0.85 },
+    wheels: { open: 0.9, field: 0.8, woods: 0.3, rough: 0.4, marsh: 0, water: 0, road: 1.5, bridge: 1.2, buildings: 0.5, rock: 0, bunker: 0, works: 0.5, blown: 0, suburb: 0.7, industry: 0.55, park: 0.85, sea: 0, surf: 0.25, sand: 0.5 },
+    tracks: { open: 1, field: 0.9, woods: 0.4, rough: 0.6, marsh: 0.12, water: 0, road: 1.3, bridge: 1, buildings: 0.5, rock: 0, bunker: 0, works: 0.6, blown: 0, suburb: 0.75, industry: 0.55, park: 0.95, sea: 0, surf: 0.5, sand: 0.8 },
+    guns: { open: 1, field: 0.9, woods: 0.4, rough: 0.5, marsh: 0.15, water: 0, road: 1.4, bridge: 1, buildings: 0.6, rock: 0, bunker: 0, works: 0.7, blown: 0, suburb: 0.75, industry: 0.6, park: 0.95, sea: 0, surf: 0.25, sand: 0.5 },
+    fixed: { open: 0, field: 0, woods: 0, rough: 0, marsh: 0, water: 0, road: 0, bridge: 0, buildings: 0, rock: 0, bunker: 0, works: 0, blown: 0, suburb: 0, industry: 0, park: 0, sea: 0, surf: 0, sand: 0 },
   } as Record<Motion, Record<Ground, number>>,
   /**
    * Tanks are blind in the streets: what they strike and what they take there. Not in woods: the card prices tanks in
@@ -805,6 +805,20 @@ export const LAND = {
     bombs: 2, toss: 1.5,
     bombsFrom: { GER: 1941, UK: 1942, USA: 1942, SOV: 1941, ITA: 1941, JAP: 1943, FRA: 1943, POL: 9999, _: 1942 } as Record<string, number>,
   },
+  /**
+   * A landing from the sea (release 2, the beach landing; Brian, 2026-12-26: "Build the beach landing first"; field.ts
+   * BEACH and layBeach; LandUnit.craft). The attack begins in its landing craft on the sea, runs in to the surf, wades
+   * to the water's edge and fights its way up the sand. The card has priced the landing already (the campaign's
+   * `assaultStrength`: the attack cut to its share for coming from the sea), and the field shares out the card's own
+   * power, so the beach is drawn and never priced again (b418): the sea is crossed quickly, a block in its craft is a
+   * small target that cannot answer, and the sand is open ground like any other. Every figure a first setting, marked M.
+   *   craft: metres a second a landing craft runs in, battle time, whatever it carries (about twice a man's march, as
+   *     8 knots is to a route march).
+   * The grounds' own figures are in cover and pace above: 'sea' takes what LAND.cover.sea says and is entered by no
+   * block but one in its craft; 'surf' is waded at the river's pace under the river's exposure; 'sand' is open, a
+   * little slower, and heavy going for wheels and towed guns.
+   */
+  landing: { craft: 12 },
   /**
    * Ships' guns on call (release 2, the shore guns; sim.ts "Ships' guns"): salvos from the side's fleets off a coastal
    * battle, by the book of the fighters on call above: counted on the card, held back from the side's blows while it

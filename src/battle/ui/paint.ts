@@ -17,6 +17,8 @@ const WASH: Record<Ground, string> = {
   bridge: '#e4dabf', buildings: '#d6caac', rock: '#cbc5b6', bunker: '#d8ceb1', works: '#dccfae', blown: '#9db2bd',
   // A city's own, plainly (the design director, b511(c): blocks, streets and cover enough to read, no more).
   suburb: '#dcd3b4', industry: '#cfc4a9', park: '#cfd2a6',
+  // A landing beach's (release 2): the sea, the surf and the sand.
+  sea: '#8fa9b8', surf: '#b9cbd0', sand: '#ead8a9',
 };
 const SAND: Partial<Record<Ground, string>> = { open: '#ead8a9', rough: '#dcc79a', field: '#e7d3a1', road: '#ead8a9', bunker: '#dcc79a' };
 
