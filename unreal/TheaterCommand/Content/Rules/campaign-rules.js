@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6bccce5c2 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 364e3019c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -50141,7 +50141,7 @@
   }
   function whyNoWorks(g2, nat, wing) {
     const name5 = g2.nations[nat].name;
-    if (worksAreFactories(g2)) return buildsWing(g2, nat, wing) ? null : `Needs a city with ${plural2(quickNeeds(g2, wing, ARSENAL.air[wing].factories), "factory", "factories")}.`;
+    if (worksAreFactories(g2)) return buildsWing(g2, nat, wing) ? null : `Needs a town with ${plural2(quickNeeds(g2, wing, ARSENAL.air[wing].factories), "factory", "factories")}.`;
     const w = SMALL2().works[nat];
     if (!w || w.ftr === null && w.bmr === null) return `${name5} has no aircraft industry: more aircraft come only from abroad.`;
     const from3 = w[wing], other5 = wing === "ftr" ? "bmr" : "ftr";
@@ -79990,7 +79990,7 @@
         const seat6 = g2.regions[now2.region], city = seat6.name;
         const { who: who2, many: many3 } = enemyWords(g2, road.from, road.by, nat, false, kept18.sight(nat));
         const it = many3 ? "they" : "it";
-        const ends = now2.how === "taken" && now2.sure ? ` If ${city} falls, ${theName(n)} is out of the war.` : "";
+        const ends = now2.how === "taken" && now2.sure ? ` If ${city} falls, ${endWords(g2, nat, seatAfter(g2, nat) ? "your campaign ends" : `${theName(n)} is out of the war`)}.` : "";
         const old = out.findIndex((a) => a.region === road.from && a.by === road.by);
         if (!all) all = helpers(g2, nat);
         const help = nearestHelp(g2, nat, seat6.id, all.filter((h) => h.region !== seat6.id && h.region !== road.via), rails, true, kept18);
@@ -91275,7 +91275,7 @@
     note3(g2, st, `Directive stands again: ${d.title}.`);
     headline(g2, "info", alarmWords(GOV.directives.alarm.again, { TITLE: d.title, DATE: date(d.due) }), nat, d.region);
   }
-  var trustWord = (t, fallsAt) => Math.floor(t) <= fallsAt ? "None left" : t < 35 ? "Doubtful" : t < 55 ? "Uneasy" : t < 75 ? "Steady" : t < 90 ? "Firm" : "Complete";
+  var trustWord = (t, fallsAt) => Math.floor(t) <= fallsAt ? "Too low" : t < 35 ? "Doubtful" : t < 55 ? "Uneasy" : t < 75 ? "Steady" : t < 90 ? "Firm" : "Complete";
   var mv = (m) => ({ id: m.id, name: m.name, plus: m.plus, minus: m.minus, wing: m.wing ?? null });
   var pct9 = (x) => Math.round(x * 100);
   function wingsView(st) {
@@ -170781,7 +170781,7 @@
     buttons.push({ label: "GO THERE", act: `goto:region:${w.beach}`, ok: true, tip: "Looks at the beach on the map." });
     return {
       nat: foe.id,
-      title: `${q} to ${at9(s, w.beach)}${w.kind === "home" && w.hops > 0 ? `  ·  ${count7(w.hops, "march", "marches")} from ${at9(s, foe.capital)}` : w.kind === "step" && !w.past ? "  ·  a step on the way" : ""}`,
+      title: `${s.regions[w.quay].name} to ${s.regions[w.beach].name}${w.kind === "home" && w.hops > 0 ? `  ·  ${count7(w.hops, "march", "marches")} from ${at9(s, foe.capital)}` : w.kind === "step" && !w.past ? "  ·  a step on the way" : ""}`,
       lines: [where2(s, w), ...near4 ? [near4] : [], b.text, ...dry ? [dry] : [], ...w.second ? [wave2(s, w)] : [], force3(s, w), sea.text, ...sky ? [sky] : [], ...plan2 ? [plan2] : []],
       tones: ["", ...near4 ? ["good"] : [], b.tone, ...dry ? [starves(w.dry) ? "amber" : ""] : [], ...w.second ? [""] : [], "", sea.tone, ...sky ? [""] : [], ...plan2 ? [w.planned ? "good" : "muted"] : []],
       buttons
@@ -188946,7 +188946,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
           ]
         }] };
       } else if (x.promiseWhy !== void 0) {
-        const targets2 = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [];
+        const near4 = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [], hopeless3 = (t) => t.chance < 5e-3;
+        const targets2 = [...near4.filter((t) => !hopeless3(t)), ...near4.filter(hopeless3)];
         word3 = {
           heading: "PROMISE A TOWN",
           text: x.promiseWhy ?? (targets2.length ? `Give the cabinet your word that a town will be in your side's hands by a day you name. Keep it and its trust rises; break it and it remembers. Promises kept: ${x.kept ?? 0}. Broken: ${x.broken ?? 0}. Any other enemy town within reach can be promised from its own province panel.` : "No enemy town is within reach of your ground or your troops to promise."),
