@@ -6,7 +6,7 @@
 // it has doubled and some months have passed, and told when it has gone. Judged by his own sight alone: nothing is
 // read of any staff's plan.
 import { afterEach, describe, expect, it } from 'vitest';
-import { FRONTIER, frontierHelp, frontierMonth, frontierOn, frontierReadings, frontierStanding, frontierWatch, frontierWords, setFrontier } from '../src/campaign/frontier';
+import { FRONTIER, frontierHelp, frontierMonth, frontierOn, frontierReadings, frontierStanding, frontierWatch, frontierWords, frontiersWords, setFrontier } from '../src/campaign/frontier';
 import { allied, atWar, createGame, declareWar } from '../src/campaign/game';
 import { SIGHT, sightOf } from '../src/campaign/intel';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -170,6 +170,44 @@ describe('Frontier posts: what he is told', () => {
     expect(h.about).toBe('SOV');
     expect(g.regions[h.region!].ctrl).toBe('FIN');
     expect(frontierStanding(g)).toEqual([{ nat: 'SOV', corps: told[0].corps, since: g.turn }]);
+  });
+
+  it('on the first month, several such armies come on one card, never one each', () => {
+    const told: Told[] = [];
+    const g = finland(false);
+    const [one, other] = ['EST', 'SWE'];
+    // (Estonia and Sweden set strong armies beside his border too, and every corps of his own is away.)
+    for (const r of g.regions) r.units = r.units.filter((u) => u.nat !== 'FIN' || u.kind === 'fort');
+    g.corps = g.corps.filter((u) => u.nat !== 'FIN' || u.kind === 'fort');
+    const pattern = g.corps.find((u) => u.nat === 'SOV' && !u.dead && u.kind !== 'fort')!;
+    const beside = (nat: string) => g.regions.find((r) => r.ctrl === nat && r.nb.some((j) => g.regions[j].ctrl === 'FIN'));
+    const swe = beside(other)!, from = g.regions.find((r) => r.ctrl === 'SOV' && r.nb.some((j) => g.regions[j].ctrl === 'FIN' && g.regions[j].nb.some((k) => g.regions[k].ctrl !== 'FIN' || k !== r.id)))!;
+    // (No Estonian ground touches Finland: Estonia is given one Soviet province beside it, with its army.)
+    from.ctrl = from.owner = one;
+    from.units = [];
+    let id = 95_000;
+    for (const [nat, at, n] of [[other, swe, 4], [one, from, 5]] as const) for (let k = 0; k < n; k++) { const c = { ...pattern, id: id++, nat, region: at.id }; g.corps.push(c); at.units.push(c); }
+    setFrontier(g, true);
+    frontierWatch.tell = (e) => told.push(e);
+    const begun = g.headlines.length;
+    frontierMonth(g);
+    expect(told.every((e) => e.what === 'stands')).toBe(true);
+    expect(told.map((e) => e.nat)).toEqual(expect.arrayContaining([one, other]));
+    expect(cards(g, begun)).toEqual([]);
+    const said = g.headlines.slice(begun).filter((h) => h.warn);
+    expect(said.map((h) => h.warn)).toEqual(['Armies on your frontiers']);
+    expect(said[0].text).toMatch(/^\w+ neighbours keep more corps on your border than you have there: /);
+    expect(said[0].text).toMatch(/Estonia \(\w+ corps at /);
+    expect(said[0].text).toMatch(/Sweden \(\w+ corps at /);
+    expect(said[0].nat).toBe('FIN');
+    expect(g.regions[said[0].region!].ctrl).toBe('FIN');
+    // Each stands in the book by itself, so each has its row on the list and is told of again when it grows.
+    expect(frontierStanding(g).map((x) => x.nat)).toEqual(told.map((e) => e.nat).sort());
+    // With more than three, the others stand by name alone.
+    const many = [...frontierReadings(g)].filter((r) => told.some((e) => e.nat === r.nat));
+    const four = frontiersWords(g, [...many, { ...many[0], nat: 'NOR', beside: 1 }, { ...many[0], nat: 'LAT', beside: 1 }]);
+    expect(four).toMatch(/ So do? /);
+    expect(four.length).toBeLessThan(620);
   });
 
   it('no card on the first month for an army that does not outnumber him so', () => {
