@@ -12988,6 +12988,11 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 	}
 	// (Release 2, tc.Map.TrueFight.) Those who have just been seen to win their ground march on from where they fought.
 	TSet<int32> FromFight;
+	if (TroopsFallenIn != View.Turn)
+	{
+		TroopsFallenIn = View.Turn;
+		TroopsFallen.Reset(); // (their ranks are filled up again)
+	}
 	TellFights(Before, FacedBefore, FromFight);
 	TSet<FString> KeysBefore;
 	PieceByKey.GetKeys(KeysBefore);
@@ -17680,6 +17685,10 @@ void ACampaignMapActor::UpdateSorties()
 	{
 		return;
 	}
+	if (RaidLanded.Num() > 0)
+	{
+		ClearLanded(INDEX_NONE, false); // (release 2, tc.Map.TrueRaid)
+	}
 	if (Flights.Num() == 0)
 	{
 		if (SortieMesh->GetNumSections() > 0)
@@ -17719,13 +17728,16 @@ void ACampaignMapActor::UpdateSorties()
 		// The course of the raid, pencilled on the table from the airfield to the target while it is flown.
 		auto Pencil = [&]()
 		{
-			const double Length = FVector2D::Distance(Field, Aimed);
+			// (tc.Map.TrueRaid: from the edge of the airfield to the edge of the town. Over its roofs the dashes lay like planks.)
+			const double Whole = FVector2D::Distance(Field, Aimed), Clear = Flight.True.IsValid() ? FMath::Min(1.05 * TownRadius(Flight.Sortie.Region) + 1.0, 0.45 * Whole) : 0.0;
+			const FVector2D Begins = FMath::Lerp(Field, Aimed, 0.3 * Clear / FMath::Max(Whole, 0.01)), Stops = FMath::Lerp(Aimed, Field, Clear / FMath::Max(Whole, 0.01));
+			const double Length = FVector2D::Distance(Begins, Stops);
 			const int32 Dashes = FMath::Clamp(FMath::RoundToInt32(Length / 7.0), 2, 200);
 			for (int32 Dash = 0; Dash < Dashes; ++Dash)
 			{
 				TArray<FVector2D> Stroke;
-				Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.15) / Dashes));
-				Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.75) / Dashes));
+				Stroke.Add(FMath::Lerp(Begins, Stops, (Dash + 0.15) / Dashes));
+				Stroke.Add(FMath::Lerp(Begins, Stops, (Dash + 0.75) / Dashes));
 				// (The art director's round 37: close up the dashes were cream slabs 30 px wide through the middle of the
 				// bombers, and by night the brightest thing after the beams. Thinned below playing height, let down by night.)
 				const double Thin = FMath::Lerp(0.3, 1.0, FMath::SmoothStep(2600.0, 4600.0, static_cast<double>(SortieSeenFrom)));

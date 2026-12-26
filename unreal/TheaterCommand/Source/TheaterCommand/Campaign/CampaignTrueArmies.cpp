@@ -278,6 +278,7 @@ struct FTheaterTroopWalk
 	double Clock = 0.0, Lasts = 1.0;
 	double Metre = 9.0, Most = 1.0;
 	bool bFlagToo = false; // the flag goes with them; else it is there already
+	bool bFile = true; // they fall into a column (TheaterMapArmies::FallsIn)
 	bool bThenGone = false; // the piece was only sent to join another: it is taken off once they are in
 };
 
@@ -581,6 +582,7 @@ bool AArmyPiece::StepWalk(double Seconds)
 		MarchClock = Walk.Clock;
 		TheaterMapArmies::FMarcher Bearer;
 		Bearer.Late = TheaterMapArmies::FlagLate;
+		Bearer.bFile = Walk.bFile;
 		const TheaterMapArmies::FStride Stride = TheaterMapArmies::Stride(Bearer, Walk.Road, Time, 1.0);
 		SetActorLocation(Shown(Time >= 1.0 ? HomeLocation() : FVector(Stride.At[0], Stride.At[1], Stride.At[2])));
 	}
@@ -689,6 +691,33 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 	Plan.Seed = GetTypeHash(Plan.Tag) * 31u + static_cast<uint32>(First);
 	Plan.Army = Muster(Kinds, Plan.Seed);
 	Plan.Metre = MetreFor(Plan.Army, Piece->GetBaseRadius() / 7.0, 72.0) * Size;
+	uint32 Missing = 0;
+	for (const FTroopsFallen& Fell : TroopsFallen)
+	{
+		// (tc.Map.TrueFight: without those who were seen to be hit this month, if all of its corps were in that fight and no other)
+		if (Fell.Corps.Num() != Piece->GetCorps().Num() || Piece->GetCorps().ContainsByPredicate([&Fell](const FViewCorps& Unit) { return !Fell.Corps.Contains(Unit.Id); }))
+		{
+			continue;
+		}
+		for (const FVector& Lost : Fell.Things)
+		{
+			std::vector<FThing>& Things = Plan.Army.Things;
+			size_t Nearest = Things.size();
+			for (size_t K = 0; K < Things.size(); ++K)
+			{
+				if (static_cast<int32>(Things[K].What) == static_cast<int32>(Lost.Z)
+					&& (Nearest == Things.size() || std::hypot(Things[K].X - Lost.X, Things[K].Y - Lost.Y) < std::hypot(Things[Nearest].X - Lost.X, Things[Nearest].Y - Lost.Y)))
+				{
+					Nearest = K;
+				}
+			}
+			if (Nearest < Things.size() && Things.size() > 3)
+			{
+				Things.erase(Things.begin() + static_cast<std::ptrdiff_t>(Nearest));
+				Missing = Missing * 31u + static_cast<uint32>(Nearest) + 1u;
+			}
+		}
+	}
 	// The armies that stand near: no man of this one stands nearer to their flags than to his own.
 	TArray<FVector2D, TInlineAllocator<8>> Others;
 	for (const AArmyPiece* Other : Pieces)
@@ -802,6 +831,10 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 	}
 	KeepTroopsDry(Plan);
 	Plan.Ground = GroundOfTroops(Middle);
+	if (Missing > 0u)
+	{
+		Named += FString::Printf(TEXT("-%u"), Missing);
+	}
 	Plan.Made = FString::Printf(TEXT("%s|%s|%u|%.0f,%.0f,%.1f|%.0f|%.2f|%.2f|%d%d%d%d%d%d|%s"), *Plan.Tag, *Named, Plan.Seed, Middle.X * 8.0, Middle.Y * 8.0, Plan.Ground, Bearing, Size * Closer, Plan.Most,
 		Plan.bOnSnow ? 1 : 0, Plan.bSupplied ? 1 : 0, Plan.bCutOff ? 1 : 0, Plan.bTents ? 1 : 0, Plan.bFire ? 1 : 0, Plan.bPitched ? 1 : 0,
 		*(FMiniatureMesh::MainTankOf(Plan.Tag) + FMiniatureMesh::HeavyTankOf(Plan.Tag) + FMiniatureMesh::MainGunOf(Plan.Tag) + FMiniatureMesh::MainCarrierOf(Plan.Tag)));
@@ -901,6 +934,11 @@ void ACampaignMapActor::KeepTroopsDry(FTheaterTroopPlan& Plan) const
 					bMoved = true;
 				}
 			}
+		}
+		if (!bMoved && Things.size() > 3)
+		{
+			Things.erase(Things.begin() + static_cast<std::ptrdiff_t>(K)); // (no room for it on this side of the water)
+			--K;
 		}
 	}
 }
@@ -1315,13 +1353,49 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 	Piece->StandTroops(LastAskedDistance, false); // (told how far the eye is)
 	// The road: the short way round the world, its corners rounded, and laid on the ground.
 	const double Round = Data.bFar && Data.WorldWidth > 0.0 ? Data.WorldWidth * UnitScale : 0.0;
+	const double Sight = FMath::Square(LastAskedDistance * 1.3 + 600.0);
+	const bool bInSight = LastAskedDistance < 12500.0
+		&& (FVector::DistSquared2D(Corners[0], LastAskedFocus) < Sight || FVector::DistSquared2D(Corners.Last(), LastAskedFocus) < Sight);
+	FTheaterTroopPlan Plan;
+	PlanTroops(Piece, Plan);
+	const double Grown = TheaterMapArmies::Grown(LastAskedDistance, Plan.Most);
 	std::vector<TheaterArmyCarry::FSpot> Straight, Bent;
 	for (const FVector& Corner : Corners)
 	{
 		double Along = Corner.Y;
-		if (Round > 0.0 && !Straight.empty())
+		if (!Straight.empty())
 		{
-			Along += FMath::RoundToDouble((Straight.back().Y - Along) / Round) * Round;
+			const TheaterArmyCarry::FSpot Last = Straight.back();
+			Along += Round > 0.0 ? FMath::RoundToDouble((Last.Y - Along) / Round) * Round : 0.0;
+			if (bInSight)
+			{
+				// (nobody drives over the roofs of a town: its road goes round it, half a lorry clear of its walls)
+				std::vector<FTownRing> Towns;
+				const FVector2D A(Last.X, Last.Y), B(Corner.X, Along);
+				for (const FCampaignRegion& Region : Data.Regions)
+				{
+					FVector Middle = MapToWorld(Region.Center.X, Region.Center.Y, 0.0f);
+					Middle.Y += Round > 0.0 ? FMath::RoundToDouble((0.5 * (A.Y + B.Y) - Middle.Y) / Round) * Round : 0.0;
+					const FVector2D Town(Middle.X, Middle.Y);
+					const FVector2D Way = B - A;
+					const double Share = FMath::Clamp(FVector2D::DotProduct(Town - A, Way) / FMath::Max(Way.SizeSquared(), 1e-6), 0.0, 1.0);
+					const double Off = FVector2D::Distance(A + Way * Share, Town);
+					if (Off < 40.0 * UnitScale && Off < TownRadius(Region.Id) * UnitScale + 1.8 * Plan.Metre * Grown)
+					{
+						Towns.push_back(FTownRing{ Town.X, Town.Y, TownRadius(Region.Id) * UnitScale + 1.8 * Plan.Metre * Grown });
+					}
+				}
+				std::vector<std::array<double, 2>> Past;
+				PastTowns({ A.X, A.Y }, { B.X, B.Y }, Towns, [this](double X, double Y)
+				{
+					const FVector2D Place = WorldToMap(FVector(X, Y, 0.0));
+					return GroundAt(Place.X, Place.Y) <= 0.0f;
+				}, Past);
+				for (size_t K = 0; K + 1 < Past.size(); ++K)
+				{
+					Straight.push_back(TheaterArmyCarry::FSpot{ Past[K][0], Past[K][1], Corner.Z });
+				}
+			}
 		}
 		Straight.push_back(TheaterArmyCarry::FSpot{ Corner.X, Along, Corner.Z });
 	}
@@ -1353,8 +1427,6 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 			Walk->Road.Add(X, Y, SurfacePoint(Place.X, Place.Y, 0.0).Z, GroundAt(Place.X, Place.Y) <= 0.0f);
 		}
 	}
-	FTheaterTroopPlan Plan;
-	PlanTroops(Piece, Plan);
 	if (bThenGone)
 	{
 		Piece->WantTroops(FString(), Plan.Army.Reach * Plan.Metre, Plan.Most);
@@ -1370,18 +1442,18 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 	{
 		Seen += Other && Other != Piece && Other->HasWalkers() ? 1 : 0;
 	}
-	const double Sight = FMath::Square(LastAskedDistance * 1.3 + 600.0);
-	const bool bInSight = LastAskedDistance < 12500.0
-		&& (FVector::DistSquared2D(Corners[0], LastAskedFocus) < Sight || FVector::DistSquared2D(Corners.Last(), LastAskedFocus) < Sight);
 	TArray<TObjectPtr<UProceduralMeshComponent>> Walkers;
 	if (bInSight && Seen < 8)
 	{
+		const double Long = Walk->Road.Long(), FromTurn = FMath::DegreesToRadians(FromBearing), ToTurn = FMath::DegreesToRadians(Plan.Bearing);
+		const std::array<double, 2> Sets = Walk->Road.Way(0.0, 60.0), Comes = Walk->Road.Way(Long, 60.0);
 		double Column = 0.0;
-		const std::vector<FFile> Files = TheaterMapArmies::Column(Plan.Army, &Column);
+		const std::vector<FFile> Files = TheaterMapArmies::Column(Plan.Army, &Column, FMath::Cos(FromTurn) * Sets[0] + FMath::Sin(FromTurn) * Sets[1], FMath::Cos(FromTurn) * Sets[1] - FMath::Sin(FromTurn) * Sets[0]);
+		Walk->bFile = FallsIn(Long, Column * Plan.Metre * Grown);
+		const std::vector<size_t> Takes = Walk->bFile ? Berths(Plan.Army, Files, FMath::Cos(ToTurn) * Comes[0] + FMath::Sin(ToTurn) * Comes[1], FMath::Cos(ToTurn) * Comes[1] - FMath::Sin(ToTurn) * Comes[0]) : std::vector<size_t>();
 		const bool bFine = LastAskedDistance < FineUnder;
 		const FVector FromFoot(Walk->Road.At.front()[0], Walk->Road.At.front()[1], Walk->Road.At.front()[2]);
 		const FVector ToFoot(Walk->Road.At.back()[0], Walk->Road.At.back()[1], Walk->Road.At.back()[2]);
-		const double FromTurn = FMath::DegreesToRadians(FromBearing), ToTurn = FMath::DegreesToRadians(Plan.Bearing);
 		for (size_t K = 0; K < Files.size(); ++K)
 		{
 			const FThing& One = Plan.Army.Things[K];
@@ -1389,22 +1461,26 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 			{
 				continue;
 			}
+			const size_t Berth = Walk->bFile ? Takes[K] : K;
+			const FThing& There = Plan.Army.Things[Berth];
 			FMarcher Marcher;
-			auto Beside = [&](const FVector& Foot, double Turn, double* Out)
+			auto Beside = [&](const FThing& Thing, const FVector& Foot, double Turn, double* Out)
 			{
-				Out[0] = (FMath::Cos(Turn) * One.X - FMath::Sin(Turn) * One.Y) * Plan.Metre;
-				Out[1] = (FMath::Sin(Turn) * One.X + FMath::Cos(Turn) * One.Y) * Plan.Metre;
+				Out[0] = (FMath::Cos(Turn) * Thing.X - FMath::Sin(Turn) * Thing.Y) * Plan.Metre;
+				Out[1] = (FMath::Sin(Turn) * Thing.X + FMath::Cos(Turn) * Thing.Y) * Plan.Metre;
 				const FVector2D Place = WorldToMap(FVector(Foot.X + Out[0], Foot.Y + Out[1], 0.0));
 				Out[2] = SurfacePoint(Place.X, Place.Y, 0.0).Z - Foot.Z;
 			};
-			Beside(FromFoot, FromTurn, Marcher.From);
-			Beside(ToFoot, ToTurn, Marcher.To);
+			Beside(One, FromFoot, FromTurn, Marcher.From);
+			Beside(There, ToFoot, ToTurn, Marcher.To);
 			Marcher.FromTurn = FromTurn + FMath::DegreesToRadians(One.Turn);
-			Marcher.ToTurn = ToTurn + FMath::DegreesToRadians(One.Turn);
+			Marcher.ToTurn = ToTurn + FMath::DegreesToRadians(There.Turn);
+			Marcher.bFile = Walk->bFile;
+			Marcher.Wheel = std::remainder(ToTurn - FromTurn, 6.283185307179586);
 			Marcher.Late = Column > 0.0 ? Files[K].Back / Column : 0.0;
 			Marcher.Aside = Files[K].Aside * Plan.Metre;
 			FMiniatureMesh Alone;
-			Stamp(Alone, TroopModel(static_cast<int32>(One.What), Plan.Tag, Plan.bOnSnow, bFine), FVector::ZeroVector, -FVector::ForwardVector, FVector::UpVector, One.Size, One.What, Plan.Seed * 31u + static_cast<uint32>(K));
+			Stamp(Alone, TroopModel(static_cast<int32>(One.What), Plan.Tag, Plan.bOnSnow, bFine), FVector::ZeroVector, -FVector::ForwardVector, FVector::UpVector, There.Size, One.What, Plan.Seed * 31u + static_cast<uint32>(Berth)); // (as the one that will stand there)
 			if (Alone.Triangles.Num() == 0)
 			{
 				continue;

@@ -622,7 +622,6 @@ void ACampaignMapActor::MoveBoats(FTheaterFight& Now, double Time, double Grown)
 		const FTheaterFight::FColumn& Column = Now.Columns[0];
 		Craft.bShown = bPiecesShown && Pose.bShown;
 		Craft.X = Pose.X;
-		Craft.Small = Pose.Small;
 		UProceduralMeshComponent* Hull = Craft.Hull.Get();
 		UProceduralMeshComponent* Ramp = Craft.Ramp.Get();
 		for (UProceduralMeshComponent* Mesh : { Hull, Ramp })
@@ -636,7 +635,7 @@ void ACampaignMapActor::MoveBoats(FTheaterFight& Now, double Time, double Grown)
 		const std::array<double, 3> Mid = Column.Road.Spot(Pose.X * Column.Metre);
 		const std::array<double, 2> Heads = Column.Road.Way(Pose.X * Column.Metre, 30.0);
 		const FVector Ahead(Heads[0], Heads[1], 0.0), Right(-Heads[1], Heads[0], 0.0);
-		Craft.Metre = Column.Metre * Grown * FMath::Max(Pose.Small, 0.02);
+		Craft.Metre = Column.Metre * Grown;
 		Craft.Pace = Pose.Pace;
 		Craft.At = FVector(Mid[0], Mid[1], 0.0) + Right * (Boat.Y * Column.Metre);
 		{
@@ -660,6 +659,73 @@ void ACampaignMapActor::MoveBoats(FTheaterFight& Now, double Time, double Grown)
 			const double Falls = FMath::DegreesToRadians(-4.0 + 103.0 * Pose.Drop);
 			const FVector Front = Craft.Front * FMath::Cos(Falls) - Up * FMath::Sin(Falls), Top = Up * FMath::Cos(Falls) + Craft.Front * FMath::Sin(Falls);
 			Ramp->SetWorldTransform(FTransform(FMatrix(-Front, -Side, Top, FVector::ZeroVector).ToQuat(), BesideEye(Craft.At + Up * (Fight::FloorHigh * Craft.Metre)), FVector(Craft.Metre)));
+		}
+	}
+}
+
+void ACampaignMapActor::DrawVeils(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const
+{
+	if (Now.Boats.Num() == 0 || !bPiecesShown)
+	{
+		return;
+	}
+	const bool bClose = Brush.Distance < 5200.0;
+	const FTheaterFight::FColumn& Column = Now.Columns[0];
+	const double Metre = Column.Metre;
+	// One bank of it: over a thing so long that lies along this line, nearer to the eye than the thing is, and going with the wind as it thins.
+	auto Bank = [&](const FVector& Middle, const FVector& Along, double Long, double High, double Since, uint32 Own)
+	{
+		const double Thick = Fight::Veil(Since);
+		if (Thick < 0.01)
+		{
+			return;
+		}
+		const double Radius = 5.2 * (bClose ? 1.0 : 1.2), Thins = FMath::Max(Since - Fight::VeilGathers, 0.0);
+		const int32 Many = FMath::CeilToInt((Long + 0.8 * Radius) / (0.52 * Radius));
+		const FVector Eyeward = (Brush.Eye - Middle).GetSafeNormal();
+		Brush.NewHeap(Middle);
+		for (int32 K = 0; K < Many; ++K)
+		{
+			const double A = TheaterMapArmies::Throw(Own, static_cast<uint32>(K) * 4u + 1u) - 0.5, B = TheaterMapArmies::Throw(Own, static_cast<uint32>(K) * 4u + 2u) - 0.5, C = TheaterMapArmies::Throw(Own, static_cast<uint32>(K) * 4u + 3u);
+			const double Far = ((K + 0.5) / Many - 0.5) * (Long + 0.6 * Radius);
+			const FVector Aside(-Along.Y, Along.X, 0.0);
+			Brush.Lump(Middle + (Along * (Far + 0.5 * A * Radius) + Aside * (0.8 * B * Radius) + Brush.Downwind * ((0.7 + 1.2 * C) * Since) + Eyeward * (High + 0.35 * Radius)) * Metre,
+				Radius * (0.76 + 0.55 * C + 0.16 * Thins) * Metre, FLinearColor(0.56f, 0.60f, 0.63f), static_cast<float>(FMath::Min(1.10 * Thick, 0.95)), 0.40 + 0.50 * FMath::Min(Thins / 1.6, 1.0), Own * 9u + static_cast<uint32>(K));
+		}
+	};
+	for (int32 K = 0; K < Now.Boats.Num(); ++K)
+	{
+		const Fight::FBoat& Boat = Now.Plan.Boats[static_cast<size_t>(K)];
+		const double Ends = Boat.Leaves + Fight::BoatGoes;
+		for (const double From : { 0.0, Ends - Fight::VeilGathers })
+		{
+			if (Time < From || Time >= From + Fight::VeilLasts || (From > 0.0 && Boat.HitAt >= 0.0))
+			{
+				continue;
+			}
+			// (where the boat is as it comes out of it, or as it goes into it)
+			const double X = Fight::BoatAt(Now.Plan, K, From + Fight::VeilGathers).X - 0.5 * Boat.Long();
+			const std::array<double, 3> Mid = Column.Road.Spot(X * Metre);
+			const std::array<double, 2> Heads = Column.Road.Way(X * Metre, 30.0);
+			const FVector Ahead(Heads[0], Heads[1], 0.0), Right(-Heads[1], Heads[0], 0.0);
+			const FVector2D On(Mid[0] - Heads[1] * Boat.Y * Metre, Mid[1] + Heads[0] * Boat.Y * Metre);
+			const FVector2D Spot = WorldToMap(FVector(On.X, On.Y, 0.0));
+			Bank(FVector(On.X, On.Y, SurfacePoint(Spot.X, Spot.Y, 0.0).Z) + Turned, Ahead, Boat.Long(), 2.6, Time - From, Boat.Own + (From > 0.0 ? 7u : 0u));
+		}
+	}
+	if (Now.Plan.Escort.bThere && Now.Ship.Mesh.IsValid())
+	{
+		for (const double From : { 0.0, Now.Plan.Escort.Until - Fight::VeilGathers })
+		{
+			if (Time < From || Time >= From + Fight::VeilLasts)
+			{
+				continue;
+			}
+			FVector At, Front, Side, Up;
+			EscortLies(Now, From + Fight::VeilGathers, false, At, Front, Side, Up);
+			const FVector2D Spot = WorldToMap(At);
+			At.Z = SurfacePoint(Spot.X, Spot.Y, 0.0).Z;
+			Bank(At + Turned, Front, Fight::EscortLong, 4.0, Time - From, Now.Seed * 3u + 900u + (From > 0.0 ? 7u : 0u));
 		}
 	}
 }
@@ -867,12 +933,12 @@ bool ACampaignMapActor::MakeEscort(FTheaterFight& Now)
 	return true;
 }
 
-double ACampaignMapActor::EscortLies(const FTheaterFight& Now, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const
+bool ACampaignMapActor::EscortLies(const FTheaterFight& Now, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const
 {
 	const FTheaterFight::FColumn& Column = Now.Columns[0];
 	const Fight::FEscort& Her = Now.Plan.Escort;
 	double X = 0.0, Y = 0.0;
-	const double Small = Fight::EscortAt(Her, Time, X, Y);
+	const bool bSeen = Fight::EscortAt(Her, Time, X, Y);
 	const double Inland = FMath::DegreesToRadians(Column.Bearing), Heads = FMath::DegreesToRadians(Column.Bearing + Her.Heads);
 	OutAt = Column.Foot + FVector(FMath::Cos(Inland) * X - FMath::Sin(Inland) * Y, FMath::Sin(Inland) * X + FMath::Cos(Inland) * Y, 0.0) * Column.Metre;
 	const FVector Ahead(FMath::Cos(Heads), FMath::Sin(Heads), 0.0), Right(-Ahead.Y, Ahead.X, 0.0);
@@ -893,7 +959,7 @@ double ACampaignMapActor::EscortLies(const FTheaterFight& Now, double Time, bool
 	const FVector Level = FVector::CrossProduct(OutFront, Right);
 	OutUp = Level * FMath::Cos(Roll) + Right * FMath::Sin(Roll);
 	OutSide = FVector::CrossProduct(OutUp, OutFront);
-	return Small;
+	return bSeen;
 }
 
 void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown)
@@ -905,8 +971,7 @@ void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown
 		return;
 	}
 	FVector At, Front, Side, Up;
-	const double Small = EscortLies(Now, Time, true, At, Front, Side, Up);
-	Ship.bShown = bPiecesShown && Small > 0.0;
+	Ship.bShown = EscortLies(Now, Time, true, At, Front, Side, Up) && bPiecesShown;
 	if (Mesh->IsVisible() != Ship.bShown)
 	{
 		Mesh->SetVisibility(Ship.bShown);
@@ -917,7 +982,7 @@ void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown
 	}
 	const FVector2D On = WorldToMap(At);
 	Ship.Sea = SurfacePoint(On.X, On.Y, 0.0).Z;
-	Ship.Metre = Now.Columns[0].Metre * Grown * FMath::Max(Small, 0.02);
+	Ship.Metre = Now.Columns[0].Metre * Grown;
 	At.Z = Ship.Sea + 0.05 * Ship.Metre * FMath::Sin(1.1 * Time);
 	Mesh->SetWorldTransform(FTransform(FMatrix(-Front, -Side, Up, FVector::ZeroVector).ToQuat(), BesideEye(At), FVector(Ship.Metre * Ship.Scale)));
 }
@@ -933,7 +998,7 @@ void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& B
 	const bool bClose = Brush.Distance < 5200.0;
 	const double Metre = Ship.Metre, Own = Metre * Ship.Scale; // (the army's, and hers)
 	FVector At, Front, Side, Up;
-	const float Small = static_cast<float>(EscortLies(Now, Time, true, At, Front, Side, Up));
+	EscortLies(Now, Time, true, At, Front, Side, Up);
 	At.Z = Ship.Sea;
 	auto Spot = [&](const FVector& Mid, const FVector& Of) { return Mid + Turned + (-Front * Of.X - Side * Of.Y + Up * Of.Z) * Own; };
 	// ---- Broken water along her sides and behind her, low as she goes slowly. ----
@@ -942,7 +1007,7 @@ void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& B
 	for (int32 K = 0; K < (bClose ? 14 : 6); ++K)
 	{
 		const double Many = bClose ? 7.0 : 3.0, Old = (K / 2 + FMath::Frac(0.55 * Brush.Now + (K % 2) * 0.43)) / Many, Hand = K % 2 == 0 ? -1.0 : 1.0;
-		const float Fresh = Small * static_cast<float>(FMath::Min(1.0, 7.0 * Old) * (1.0 - Old));
+		const float Fresh = static_cast<float>(FMath::Min(1.0, 7.0 * Old) * (1.0 - Old));
 		Brush.Lump(Spot(At, FVector((-0.49 + 0.34 * Old) * Ship.Long, -Hand * (0.08 + 0.52 * FMath::Sqrt(Old)) * Ship.Beam, 0.0)), (0.42 + 0.40 * Old) * Metre, Foam, 0.95f * Fresh, 0.1 + 0.6 * Old, Now.Seed * 3u + 500u + static_cast<uint32>(K));
 		Brush.Lump(Spot(At, FVector((0.47 + 0.28 * Old) * Ship.Long, Hand * (0.12 + 0.30 * Old) * Ship.Beam, 0.0)), (0.50 + 0.45 * Old) * Metre, Foam, 0.85f * Fresh, 0.1 + 0.6 * Old, Now.Seed * 3u + 540u + static_cast<uint32>(K));
 	}
@@ -956,7 +1021,7 @@ void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& B
 		{
 			const double Old = (K + FMath::Frac(0.22 * Brush.Now * Many + 0.41 * F)) / Many, Age = 4.6 * Old;
 			Brush.Lump(Mouth + (Brush.Downwind * (1.6 * Age) - Front * (1.0 * Age) + FVector(0.0, 0.0, 1.5 * Age * (1.0 - 0.45 * Old))) * Metre, (0.55 + 2.0 * Old) * Metre, FLinearColor(0.10f, 0.094f, 0.088f),
-				0.80f * Small * static_cast<float>(FMath::Min(1.0, 8.0 * Old) * FMath::Pow(1.0 - Old, 1.4)), 0.2 + 0.6 * Old, Now.Seed * 5u + static_cast<uint32>(F * 40 + K));
+				0.80f * static_cast<float>(FMath::Min(1.0, 8.0 * Old) * FMath::Pow(1.0 - Old, 1.4)), 0.2 + 0.6 * Old, Now.Seed * 5u + static_cast<uint32>(F * 40 + K));
 		}
 	}
 	// ---- Her guns: a sheet of flame at each muzzle, the shells on their way, and the smoke that is thrown out before her and drifts off. ----
@@ -992,7 +1057,7 @@ void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& B
 				{
 					const double Share = (L + 0.5) / Many, Sways = TheaterMapArmies::Throw(Now.Seed + static_cast<uint32>(K) * 37u + static_cast<uint32>(J) * 5u, 600u + static_cast<uint32>(L)) - 0.5;
 					Brush.Lump(Muzzle + (Fires * (0.4 + 5.8 * Share * Spent) + Across * (1.6 * Sways * Spent) + Brush.Downwind * (0.85 * Age) + FVector(0.0, 0.0, (0.25 + 0.3 * Share) * Age)) * Metre,
-						(0.6 + (1.1 + 0.6 * Share) * Spent + 0.26 * Age) * Metre, FLinearColor(0.44f, 0.40f, 0.35f), 0.80f * Small * static_cast<float>(FMath::Clamp(9.0 * (Age - 0.05), 0.0, 1.0) * FMath::Pow(Left, 1.7)),
+						(0.6 + (1.1 + 0.6 * Share) * Spent + 0.26 * Age) * Metre, FLinearColor(0.44f, 0.40f, 0.35f), 0.80f * static_cast<float>(FMath::Clamp(9.0 * (Age - 0.05), 0.0, 1.0) * FMath::Pow(Left, 1.7)),
 						0.15 + 0.7 * Age / Hangs, Now.Seed * 7u + static_cast<uint32>(K) * 11u + static_cast<uint32>(J * 53 + L));
 				}
 			}

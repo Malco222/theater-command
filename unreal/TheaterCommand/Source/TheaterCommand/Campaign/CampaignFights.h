@@ -103,7 +103,7 @@ struct FTheaterFight
 	{
 		TWeakObjectPtr<UProceduralMeshComponent> Hull, Ramp;
 		FVector At = FVector::ZeroVector, Front = FVector::ForwardVector; // its bow on the water, and the way it points
-		double Metre = 9.0, Pace = 0.0, Sea = 0.0, X = 0.0, Small = 1.0; // (Sea: how high the water stands there; X: how far along the way its bow is)
+		double Metre = 9.0, Pace = 0.0, Sea = 0.0, X = 0.0; // (Sea: how high the water stands there; X: how far along the way its bow is)
 		bool bShown = false;
 	};
 	TArray<FCraft> Boats; // one for each of the plan's boats
@@ -141,6 +141,13 @@ struct FTheaterFight
 		int32 Column = INDEX_NONE; // or none: the defenders'
 		FVector Foot = FVector::ZeroVector;
 		double Most = 1.0;
+		struct FHeap
+		{
+			FVector At = FVector::ZeroVector;
+			double Wide = 0.0;
+		};
+		TArray<FHeap> Heaps; // where its lorry, its stores and its tents are, from its foot at their life size
+		double GoneAt = 1e9;   // when it is given up, if those who left it do not come back
 	};
 	TArray<FLeft> LeftBehind;
 	TArray<double> PutOutAt; // and for each of its shells, when the fire it lit is put out for the same reason

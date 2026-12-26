@@ -799,7 +799,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 					const double Along = (static_cast<double>(J) + 0.5) / Many - 0.5, Hand = J % 2 == 0 ? 1.0 : -1.0, Boils = FMath::Frac(0.55 * Time + TheaterMapArmies::Throw(Dice, 1u));
 					const double Reaches = Share < 1.0 ? 1.0 : 1.0 - 0.45 * FMath::Min(Share - 1.0, 1.0);
 					const FVector At = FVector(Middle.X, Middle.Y, Now.Water + 0.05 * UnitScale) + (Line * (Along * 0.92 * Reaches * She.Long) + FVector(-Line.Y, Line.X, 0.0) * (Hand * (0.10 + 0.95 * TheaterMapArmies::Throw(Dice, 2u)) * FMath::Max(She.Beam, 15.0))) * M;
-					Brush.Lump(At, FMath::Max(She.Beam, 15.0) * (0.42 + 0.62 * Boils) * M, Foam, Left * 0.62f * static_cast<float>(Comes * Goes * FMath::Min(1.0, 6.0 * Boils) * (1.0 - Boils)), 0.12 + 0.62 * Boils, Dice);
+					Brush.Lump(At, FMath::Max(She.Beam, 15.0) * (0.85 + 0.95 * Boils) * M, Foam, Left * 0.40f * static_cast<float>(Comes * Goes * FMath::Min(1.0, 3.0 * Boils) * (1.0 - Boils)), 0.42 + 0.48 * Boils, Dice);
 				}
 			}
 		}
