@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { atWar, computeSupply, removeCorps } from '../src/campaign/game';
+import { atWar, computeSupply, placeName, removeCorps } from '../src/campaign/game';
 import { RING, attacksNow, readAgain } from '../src/campaign/goodattacks';
 import { SHORE_RISK } from '../src/campaign/goodshores';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -156,6 +156,15 @@ describe('an army with no enemy near it and no front that wants it', () => {
     for (const n of [...g.nations.USA.atWar]) { g.nations[n].atWar = g.nations[n].atWar.filter((x) => x !== 'USA'); }
     g.nations.USA.atWar = [];
     expect(planSea(g, { ...eve, now: { ...eve.now } })).toBeNull();
+  }, 60000);
+
+  it('names the shore nearest to his next aim first, and says so', () => {
+    const g = alone((x) => { const paris = x.byName.Paris; Object.assign(x.flags, { 'aim:open': 1, 'aim:at': paris.id }); if (!atWar(x, 'USA', paris.ctrl)) paris.ctrl = 'GER'; });
+    const camp = planSea(g, planReserves(g))!.goals.find((x) => x.gather && x.gather.length > 3)!, paris = g.byName.Paris;
+    const far = (id: number): number => Math.hypot(g.regions[id].x - paris.x, g.regions[id].y - paris.y), near = [...camp.gather!].sort((a, b) => far(a) - far(b))[0];
+    const lines = page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!.rows.find((x) => x.title.startsWith(g.regions[camp.front.region].name))!.lines.join(' ');
+    expect(lines).toContain(`, ${placeName(g.regions[near].name)}, `);
+    expect(lines).toContain(` among them, and ${placeName(g.regions[near].name)} is the nearest to Paris.`);
   }, 60000);
 
   it('is no such army where the enemy stands across the water: Britain, November 1940', () => {

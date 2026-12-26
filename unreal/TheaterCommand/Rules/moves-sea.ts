@@ -3,7 +3,7 @@
 // fights. Where no front has a use for them, the harbour from which they could land on the enemy's shores. The reckoning is
 // src/campaign/seareserves.ts, and every order here is the one a click on the map gives.
 
-import { fights, placeName, theName } from '../../../src/campaign/game';
+import { atWar, fights, placeName, theName } from '../../../src/campaign/game';
 import { aboutMonths } from '../../../src/campaign/marches';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
@@ -41,7 +41,13 @@ function stands(g: Game, x: SeaGoal): string {
 /** "14 shores of Japan, Kyoto, Sapporo and Niigata among them": what a landing from there could reach. */
 function reach(g: Game, ids: readonly number[]): string {
   const whose = listed([...new Set(ids.map((id) => g.regions[id].ctrl))].slice(0, 3).map((n) => theName(g.nations[n]))), n = ids.length;
-  return n <= 3 ? `${listed(ids.map((id) => at(g, id)))}, held by ${whose}` : `${n} shores held by ${whose}, ${listed(ids.slice(0, 3).map((id) => at(g, id)))} among them`;
+  if (n <= 3) return `${listed(ids.map((id) => at(g, id)))}, held by ${whose}`;
+  // (The night playtest of 26 December 2026: America's aim was Paris, eight of twelve shores in reach were French, and the page named
+  // Holland, Hamburg and Bremen.) The shore nearest to his next aim is named first, and said to be.
+  const aim = g.flags['aim:open'] === 1 ? g.regions[g.flags['aim:at']] : undefined, war = !!aim && !!g.human && atWar(g, g.human, aim.ctrl);
+  const far = (id: number): number => Math.hypot(g.regions[id].x - aim!.x, g.regions[id].y - aim!.y);
+  const near = war ? ids.reduce((best, id) => (far(id) < far(best) ? id : best)) : -1, named = near < 0 ? ids.slice(0, 3) : [near, ...ids.filter((id) => id !== near).slice(0, 2)];
+  return `${n} shores held by ${whose}, ${listed(named.map((id) => at(g, id)))} among them${near >= 0 && near !== aim!.id ? `, and ${at(g, near)} is the nearest to ${at(g, aim!.id)}` : ''}`;
 }
 
 function seaRowOf(g: Game, x: SeaGoal, up: boolean): PageRow {
