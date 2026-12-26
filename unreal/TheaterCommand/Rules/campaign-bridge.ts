@@ -238,7 +238,7 @@ import { foldFloods } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
-import { dryAlert, dryRow, dryState, fleetsAtSea, type DryState } from '../../../src/campaign/runningdry';
+import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
@@ -8406,7 +8406,8 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
     const line = [...fresh, ...stale];
     // (The third playtest of the same day, find 1: with the Germans before Moscow 23 corps waited in the rear, and the row
     // that sends them up was one of 4 CHORES WAIT. So many keep a row of their own while there is room, moves-page.ts.)
-    const heap = new Set(line.filter((r) => (r.cls && r.chore !== 2 && !r.stays) || r.chore === 1));
+    // (A warning whose months are counted, warnsOff, is none of the chores while it is red or amber.)
+    const heap = new Set(line.filter((r) => (r.cls && !r.tone && r.chore !== 2 && !r.stays) || r.chore === 1));
     const idle = [2, 3].flatMap((c) => line.filter((r) => r.chore === c).reverse());
     while (idle.length && line.length - heap.size + 1 > TODO_SHOWN) heap.add(idle.shift()!);
     if (heap.size > 1) {
@@ -8427,6 +8428,17 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
 
 /** How many rows of the chief's list the 3D game draws (CampaignHUD.cpp, MakeToDo and UpdateFold). */
 const TODO_SHOWN = 5;
+
+/**
+ * A red or amber row that stands month after month as it is (release 2; the campaign playtest of 26 December 2026, find
+ * 14: THE OIL HAS RUN OUT was red for 21 months in Italy, and three British corps had their backs to the sea for 22). A
+ * warning that never changes is not read any more, and it holds down what the list offers him (todoFold's `burns`). It
+ * is red for three months, and again when it gets a quarter worse (`bad`, noteTodoOpened); in between it is a standing
+ * job at the foot of the list. The runs of quiet months go by the row itself and stop as they did.
+ */
+const warnsOff = (r: TodoRow, cls: string, bad: number): TodoRow => ({ ...r, cls, n: Math.round(bad), ...((todoStood[cls] ?? 0) > TODO_STALE ? { tone: undefined } : {}) });
+/** How bad a stock that runs down is, for warnsOff: the months it is short of three, and from ten up what is missing of the need, in hundredths. */
+const dryBad = (b: Parameters<typeof monthsLeft>[0], state: DryState): number => (state === 3 ? 10 + Math.max(0, 1 - b.met) * 100 : 1 + Math.max(0, DRY.soon - monthsLeft(b)));
 
 /** The jobs of a folded row, as its hover names them. */
 const saidOf = (rows: TodoRow[]): string => rows.map((r) => r.said ?? r.t.toLowerCase()).join('; ');
@@ -8544,8 +8556,15 @@ function noteIdle(s: Game, next: Record<string, number>): void {
   // (While he builds, a month counts in which the treasury opened higher than the month before, whatever he paid in it.)
   const had = Math.max(hand ? hand.pp : has, ordered && idleOpen?.turn === s.turn - 1 ? idleOpen.pp : 0);
   let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood['idle:at'] ?? 0, fresh: false, told: todoStood['idle:told'] ?? 0 }, (hand?.spare ?? (todoStood.idle ?? 0) > 0) && !(ordered && idleSpent(s, me, idleBar(s, TOWN_WORTH.begins))), had, has);
+  // (The campaign playtest of 26 December 2026, find 13: the row stood in 9 of 160 rich months. One building of 600 started the
+  // count again while 2,000 a month piled up, and China sat on 79,329.) Six months' income and more, and the month opened with
+  // more than the last one: that lies idle whatever he bought in between.
+  const inc = income(s, me.id), grew = !idleOpen || idleOpen.turn !== s.turn - 1 || has > idleOpen.pp + 1e-9;
+  const rich = inc > 0 && has >= TOWN_WORTH.rich * inc && grew ? (todoStood['idle:rich'] ?? 0) + Number(!!idleOpen && idleOpen.turn === s.turn - 1) : 0, full = rich >= TOWN_WORTH.grown;
+  if (rich) next['idle:rich'] = rich;
+  if (full && i.months < rich) i = { ...i, months: rich, at: i.at || (todoStood['idle:at'] ?? 0), told: i.told ?? todoStood['idle:told'] ?? 0 };
   idleOpen = { turn: s.turn, pp: has };
-  if (i.months >= TOWN_WORTH.grown) { try { if (!idleSpent(s, me) && idleBuys(s, me)) i = idleTold(i, has, ordered); } catch { /* told in a month that can be read */ } }
+  if (i.months >= TOWN_WORTH.grown) { try { if ((full || !idleSpent(s, me)) && idleBuys(s, me)) i = idleTold(i, has, ordered && !full); } catch { /* told in a month that can be read */ } }
   if (i.months) next.idle = i.months;
   if (i.at) next['idle:at'] = i.at;
   if (i.told) next['idle:told'] = i.told;
@@ -8636,10 +8655,20 @@ function armyRow(s: Game, me: Nation): TodoRow | null {
 /** The row for it: while nothing is on order, nothing was bought this month and the treasury has grown for three months or more. Where something is on order and the treasury fills all the same, only in the month he is told, until he buys something in it. Its first sentence is the one a run of quiet months stops on, the month it is first told (`sort`). */
 function idleRow(s: Game, me: Nation): TodoRow | null {
   const months = todoStood.idle ?? 0;
-  if (months < TOWN_WORTH.grown || idleSpent(s, me) || savesFor(s)) return null; // (what he saves on purpose is not idle)
-  const buys = idleBuys(s, me), asked = wishesOf(s, me.id).some((w) => w.came === undefined);
-  const filling = idleOrdered(s, me);
-  if (!buys || (filling && (!todoStood['idle:new'] || idleBought(s, me)))) return null;
+  if (savesFor(s)) return null; // (what he saves on purpose is not idle)
+  const filling = idleOrdered(s, me), told = months >= TOWN_WORTH.grown && !idleSpent(s, me) && !(filling && (!todoStood['idle:new'] || idleBought(s, me)));
+  // (Six months' income that still grows is said on, whatever he builds: only in the month he buys something it keeps still.)
+  const rich = !told && (todoStood['idle:rich'] ?? 0) >= TOWN_WORTH.grown && !idleBought(s, me), buys = told || rich ? idleBuys(s, me) : null;
+  if (!buys) return null;
+  const asked = wishesOf(s, me.id).some((w) => w.came === undefined);
+  if (rich) {
+    // (What holds every corps back is said with it: Iraq had 13,511 and no men, China 43,296 and rifles for one brigade in five months.)
+    const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng'), held = corps.every((o) => o.why && !o.poor) ? corps.reduce<(typeof corps)[number] | undefined>((x, y) => (x && (x.men ?? 0) <= (y.men ?? 0) ? x : y), undefined) : undefined;
+    return {
+      k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old', chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
+      tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}, the income of ${inWords(Math.round(freeMoney(s, me) / Math.max(1e-6, income(s, me.id))))} months, and the treasury still grows: it would pay for ${buys.words}.${held ? ` No corps can be raised with it today. ${held.why}` : ''} Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+    };
+  }
   return {
     k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
     tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}. ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
@@ -8792,10 +8821,12 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
       return `${upFirst(theWords(listNames(x.corps.map((c) => c.name))))} ${m === 1 ? 'stands' : 'stand'} ${inOrAt(r)} at ${lo === hi ? `${lo}` : `${lo} to ${hi}`}% of ${m === 1 ? 'its' : 'their'} strength, with the enemy beside ${m === 1 ? 'it' : 'them'} and no friendly ground behind.${way ? ` ${way}` : ''}`;
     });
     const rest = groups.length - told.length;
-    out.push({
-      k: `siege:${groups[0].region}`, tone: 1, t: `${one ? 'A CORPS' : `${n} CORPS`} WITH ${sea ? `${one ? 'ITS BACK' : 'BACKS'} TO THE SEA` : 'NO WAY BACK'}`,
+    const title = `${one ? 'A CORPS' : `${n} CORPS`} WITH ${sea ? `${one ? 'ITS BACK' : 'BACKS'} TO THE SEA` : 'NO WAY BACK'}`;
+    // (warnsOff: worse with every corps more, and with what they lose of their strength.)
+    out.push(warnsOff({
+      k: `siege:${groups[0].region}`, tone: 1, t: title, said: title.toLowerCase(),
       tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} Beaten again, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. A press takes ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'} in hand.`,
-    });
+    }, `cornered:${groups[0].region}`, groups.reduce((sum, x) => sum + x.corps.reduce((y, c) => y + 200 - pct(c), 0), 0)));
   }
   // (The Pacific playtest by hand of 25 December 2026, mend 3: eight Japanese corps stood beside Manila for two months
   // and America's list said nothing. His own cities overseas that no goal names stand in the same row, after the goals'.)
@@ -9168,7 +9199,7 @@ function todoRows(s: Game): TodoRow[] {
   // the need is not met (runningdry.ts). Where the list is long a plain one is the last to join the chores' row.
   try {
     const v = pictureStores(s), ways = new Map();
-    if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
+    if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) { const said = `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})`; out.push(row.tone ? warnsOff({ ...row, said }, `short:${good}`, dryBad(v[good], dryOf(v, good))) : { ...row, chore: 3, said }); } }
   } catch { /* the list stands without the rows */ }
   // (Release 2, groundstaff.ts) An air group he stood down to save oil with ground the enemy holds in its reach again: amber, and a press opens OIL.
   // (The playtest of 25 December 2026: amber the first month it names a group, a standing job once he has left them all down before.)
@@ -9211,7 +9242,7 @@ function todoRows(s: Game): TodoRow[] {
   const book = pictureTrade(s);
   if (book) {
     const cut = book.deals.filter((d) => d.state === 'cut').length;
-    if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.', chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
+    if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.', cls: 'cutroute', n: cut, chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
     else if (book.houses > book.used && book.pc >= book.cost && book.anyReady()) {
       // (It said "A country is ready to sign", in up to 6 of 14 months, and which one stood only on the page.)
       const best = book.bestReady(), who = best ? theName(s, best.nat) : '';
