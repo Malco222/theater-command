@@ -4596,6 +4596,7 @@ void AAirStage::StartTest(const FString& Key)
 	if (OwnEffects->Begin(Root, UnitsPerMetre, [this](const FVector& Point) { return FVector(Point.X, Point.Y, GroundZ(Point)); }))
 	{
 		Effects = OwnEffects.Get();
+		Effects->SetGroundShared(true); // (tc.Speed.PuffsCores: GroundZ only reads)
 		Effects->SetLampShine(0.0f);
 		Effects->SetSun(TowardSun());
 		Effects->SetWind(FVector(-2.0, 3.0, 0.0)); // (the trade wind, from the north-east)

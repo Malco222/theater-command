@@ -3217,6 +3217,7 @@ bool ALandBattle::Open()
 	}();
 	if (Effects)
 	{
+		Effects->SetGroundShared(true); // (tc.Speed.PuffsCores: the field's HeightAt only reads, and the men ask it from every core)
 		// (the camera stands among the bursts: smoke and dust fade as they come within a few metres in front of the
 		// lens, and nothing is laid at or behind it; the kit's flat painted craters give way to the torn earth below)
 		Effects->SetLensFade(1.0f, 5.0f, 0.3f);

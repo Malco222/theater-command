@@ -1,5 +1,6 @@
 #include "Effects/BattleEffects.h"
 
+#include "Async/ParallelFor.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -1658,6 +1659,15 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 		Core.SetBrisk(!Core.Brisk());
 		UE_LOG(LogTheater, Log, TEXT("Speed: the effects' puffs are worked out %s from now on (tc.Speed.BriskPuffs)"), Core.Brisk() ? TEXT("all points at once") : TEXT("point by point"));
 	}
+	if (const bool bCores = bGroundShared && TheaterSpeed::PuffsCores(); bCores != Core.HasRun())
+	{
+		// (between two Draws, as above. The same picture either way)
+		Core.SetRun(bCores ? TheaterFx::Battle::RunFn([](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		}) : TheaterFx::Battle::RunFn());
+		UE_LOG(LogTheater, Log, TEXT("Speed: the effects' puffs are laid %s from now on (tc.Speed.PuffsCores)"), bCores ? TEXT("over several cores") : TEXT("on one core"));
+	}
 	Clock = Now;
 	PlayTest(Now);
 	const TheaterFx::Vec EyeAt = ToFx(Eye);
@@ -1720,17 +1730,44 @@ void FBattleEffects::FillFrame(FTheaterPuffFrame& Frame, int32 Drawn, bool bFilm
 	const uint8_t* Rgba = Core.Colours().data();
 	FVector3f* Places = Frame.Places.GetData();
 	FColor* Colours_ = Frame.Colours.GetData();
-	FVector Low(0.0), High(0.0);
-	for (int32 Index = 0; Index < Puffs * PerPuff; ++Index)
+	// (tc.Speed.PuffsCores: a stretch of the puffs to each core. Off, one stretch: all of them, here)
+	const int32 Hands = Core.HasRun() ? FMath::Clamp(Puffs / 256, 1, 12) : 1;
+	const auto Shared = [Hands](TFunctionRef<void(int32)> Stretch)
 	{
-		const FVector At = FVector(From[Index].X, From[Index].Y, From[Index].Z) * UnitsPerMetre;
-		Places[Index] = FVector3f(At);
-		Low = Index == 0 ? At : FVector::Min(Low, At);
-		High = Index == 0 ? At : FVector::Max(High, At);
-		const uint8_t* Byte = Rgba + static_cast<size_t>(Index) * 4;
-		Colours_[Index] = FColor(Byte[0], Byte[1], Byte[2], Byte[3]); // (linear already, as the sections')
+		if (Hands > 1)
+		{
+			ParallelFor(Hands, Stretch, EParallelForFlags::Unbalanced);
+		}
+		else
+		{
+			Stretch(0);
+		}
+	};
+	TArray<FBox, TInlineAllocator<12>> Rounds;
+	Rounds.Init(FBox(ForceInit), Hands);
+	Shared([&](int32 Hand)
+	{
+		const int32 First = Puffs * Hand / Hands * PerPuff, Last = Puffs * (Hand + 1) / Hands * PerPuff;
+		FVector Low(0.0), High(0.0);
+		for (int32 Index = First; Index < Last; ++Index)
+		{
+			const FVector At = FVector(From[Index].X, From[Index].Y, From[Index].Z) * UnitsPerMetre;
+			Places[Index] = FVector3f(At);
+			Low = Index == First ? At : FVector::Min(Low, At);
+			High = Index == First ? At : FVector::Max(High, At);
+			const uint8_t* Byte = Rgba + static_cast<size_t>(Index) * 4;
+			Colours_[Index] = FColor(Byte[0], Byte[1], Byte[2], Byte[3]); // (linear already, as the sections')
+		}
+		if (Last > First)
+		{
+			Rounds[Hand] = FBox(Low, High);
+		}
+	});
+	Frame.Round = FBox(ForceInit);
+	for (const FBox& Each : Rounds)
+	{
+		Frame.Round += Each;
 	}
-	Frame.Round = Puffs > 0 ? FBox(Low, High) : FBox(ForceInit);
 	if (!bAny)
 	{
 		return;
@@ -1742,26 +1779,30 @@ void FBattleEffects::FillFrame(FTheaterPuffFrame& Frame, int32 Drawn, bool bFilm
 		Core.FilmSpot(Point, U, V);
 		Spots.Add(FVector2DHalf(FVector2f(static_cast<float>(U), static_cast<float>(V))));
 	}
-	FVector2DHalf* Film = Frame.Films.GetData();
-	for (int32 Each = 0; Each < Puffs; ++Each)
+	Shared([&](int32 Hand)
 	{
-		FVector2DHalf Shows[3] = { FVector2DHalf(FVector2f::ZeroVector), FVector2DHalf(FVector2f::ZeroVector), FVector2DHalf(FVector2f::ZeroVector) };
-		const float* Tells = Each < Filmed ? Shown.data() + static_cast<size_t>(Each) * Told : nullptr;
-		if (Tells && Tells[0] > 0.0f)
+		const int32 First = Puffs * Hand / Hands, Last = Puffs * (Hand + 1) / Hands;
+		FVector2DHalf* Film = Frame.Films.GetData() + static_cast<int64>(First) * PerPuff * 4;
+		for (int32 Each = First; Each < Last; ++Each)
 		{
-			for (int32 Pair = 0; Pair < 3; ++Pair)
+			FVector2DHalf Shows[3] = { FVector2DHalf(FVector2f::ZeroVector), FVector2DHalf(FVector2f::ZeroVector), FVector2DHalf(FVector2f::ZeroVector) };
+			const float* Tells = Each < Filmed ? Shown.data() + static_cast<size_t>(Each) * Told : nullptr;
+			if (Tells && Tells[0] > 0.0f)
 			{
-				Shows[Pair] = FVector2DHalf(FVector2f(Tells[2 * Pair], Tells[2 * Pair + 1]));
+				for (int32 Pair = 0; Pair < 3; ++Pair)
+				{
+					Shows[Pair] = FVector2DHalf(FVector2f(Tells[2 * Pair], Tells[2 * Pair + 1]));
+				}
+			}
+			for (int32 Point = 0; Point < PerPuff; ++Point, Film += 4)
+			{
+				Film[0] = Spots[Point];
+				Film[1] = Shows[0];
+				Film[2] = Shows[1];
+				Film[3] = Shows[2];
 			}
 		}
-		for (int32 Point = 0; Point < PerPuff; ++Point, Film += 4)
-		{
-			Film[0] = Spots[Point];
-			Film[1] = Shows[0];
-			Film[2] = Shows[1];
-			Film[3] = Shows[2];
-		}
-	}
+	});
 }
 
 void FBattleEffects::LayLean(const FVector& FirstAt, int32 Drawn, const FPuffFrameRef& Frame)
