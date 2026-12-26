@@ -88,6 +88,18 @@ namespace AirShore
 	 * gives the same quay. */
 	std::vector<Load> OnTheQuay(const std::vector<std::vector<double>>& Yard);
 
+	/** One flat stone face of a breakwater: three corners, x and y on the board, z metres over the sea, its paint 0xRRGGBB. */
+	struct Stone
+	{
+		double At[3][3] = {};
+		uint32_t Paint = 0;
+	};
+
+	/** A breakwater of tipped rock, from its row of the harbour's yard (x, y, ground, length, width, height, heading, kind):
+	 * the roadway along its top in cast lengths, and the rock down both sides and round both ends into the water, no two
+	 * stones alike, dark and green where the sea wets them. The same row gives the same stones. Nothing for any other row. */
+	std::vector<Stone> Tipped(const std::vector<double>& Row);
+
 	/** How high what stands in a harbour goes, metres over the sea: its breakwaters and piers, sheds, cranes with their jibs
 	 * whichever way they are turned, harbour lights and oil tanks. For what flies low over it. */
 	class Standing
