@@ -595,6 +595,12 @@ private:
 	TArray<int32> BladesNearKinds;
 	int32 BladesNearAsked = 0, BladesWholeTris = 0, BladesLeanTris = 0;
 	double BladesNearSaidAt = -1.0e9;
+	/** (The same switch, the corn.) Its unshadowed clutter meshes (by ClutterCopies' number), each with its whole and
+	 * its lean mesh (by ThingMeshes' number): with 1 the lean one is theirs, with 2 the whole; the shadowed twins of the
+	 * squares near the eye are never touched. A bundle's triangles whole and lean. Empty with the switch off as the
+	 * field was made, or where the field has no corn. */
+	TArray<int32> BladesCornCopies, BladesCornWhole, BladesCornLean;
+	int32 CornWholeTris = 0, CornLeanTris = 0;
 	TSharedPtr<LandCarpet::Squares> Carpet;
 	/** The corn drawn stalk by stalk round the lens (the art director's cut 4, fix 4): whether the stalks' meshes were
 	 * made (StalkInk), and whether the eye is low enough for them now (they are shown, and the bundles cleared within

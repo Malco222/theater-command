@@ -20,6 +20,13 @@
 //  5. Said: a patch's triangles and points whole and lean, its blades' breadth, what the squares round a low eye send
 //     with and without, and how many more patches change mesh a metre walked.
 //
+//  6. The corn. Where the thick grass is on, a bundle of corn (Base::Wheat) is cards and a few thin solid blades in
+//     every land: too few to be taken for a twin of its own (not Bladed), but cards and thin blades (ThinBlades), so
+//     the game makes its unshadowed mesh lean, since the corn has its shadowed twin already. Its lean form is held as
+//     the rice's is. In a field with corn to stand in, the carpet as the game sets it up today (the corn's line at 25
+//     m, its twin) is walked: no bundle whose square is within 21 m of the eye lies in the unshadowed mesh, the one
+//     that is lean, and none past 29 m in the shadowed one; said: the bundles in each and what they send.
+//
 // Not held here: the engine's half (ALandBattle::MakeField and LayClutter in Battle/LandBattle.cpp), which only
 // Unreal's compiler and the Mac can check; tests/waste-blades-near.test.ts holds its lines in the sources. Nor what
 // can be seen: the pictures drawn both ways (Tools/land_field's LAND_FIELD_BLADES_NEAR) and the Mac's stills.
@@ -175,6 +182,26 @@ namespace
 		return std::hypot(std::max({ X0 - EyeX, 0.0, EyeX - (X0 + Side) }), std::max({ Y0 - EyeY, 0.0, EyeY - (Y0 + Side) }));
 	}
 
+	/** The same for a thing that may lie on its square's very edge (a place worked out in doubles and kept as a float
+	 * can land on the next square's first line): the nearest and the farthest of the squares it may be in. */
+	void NearestsOf(const LandField::Placed& P, double EyeX, double EyeY, double& Least, double& Most)
+	{
+		Least = 1e9;
+		Most = 0.0;
+		for (const double DX : { -0.01, 0.01 })
+		{
+			for (const double DY : { -0.01, 0.01 })
+			{
+				LandField::Placed Q = P;
+				Q.X = static_cast<float>(static_cast<double>(P.X) + DX);
+				Q.Y = static_cast<float>(static_cast<double>(P.Y) + DY);
+				const double D = NearestOf(Q, EyeX, EyeY);
+				Least = std::min(Least, D);
+				Most = std::max(Most, D);
+			}
+		}
+	}
+
 	/** The things a carpet has laid, by what they are (a thing laid in a kind's twin counts as the kind's). */
 	std::map<uint64_t, int> Things(const Laid& L)
 	{
@@ -184,6 +211,124 @@ namespace
 			for (const LandField::Placed& P : M) ++Out[KeyOf(P)];
 		}
 		return Out;
+	}
+
+	/** 6. The corn: its lean form, and where the game's carpet lays it lean (the unshadowed mesh past the shadows' line). */
+	void TestCorn(const LandField::Ground& G, const LandField::Field& Words, const std::string& Name)
+	{
+		const LandField::BaseMesh& Whole = G.BaseOf(LandField::Base::Wheat);
+		if (!Whole.bGrass || Whole.Cards.Empty())
+		{
+			std::printf("  the corn: no slab of cards here (the thick grass off), so nothing is made of it\n");
+			Check(!LandBladesNear::ThinBlades(Whole), Name + ": corn that is no slab of cards is not taken");
+			return;
+		}
+		Check(LandBladesNear::ThinBlades(Whole), Name + ": a bundle of corn is cards and nothing else but thin solid blades");
+		Check(!LandBladesNear::Bladed(Whole), Name + ": and too few of them for a twin of its own (it has the shadowed one)");
+		const LandField::BaseMesh Lean = LandBladesNear::Lean(Whole);
+		const size_t LP = Lean.Near.Points(), LT = Lean.Near.Tris();
+		std::printf("  a bundle of corn whole: %zu triangles of blades on %zu points and %zu of cards on %zu; lean: %zu of blades on %zu points and the same cards (%zu triangles on %zu points for %zu on %zu); drawn to %.0f m\n",
+			Whole.Near.Tris(), Whole.Near.Points(), Whole.Cards.Tris(), Whole.Cards.Points(), LT, LP, LT + Lean.Cards.Tris(), LP + Lean.Cards.Points(),
+			Whole.Near.Tris() + Whole.Cards.Tris(), Whole.Near.Points() + Whole.Cards.Points(), static_cast<double>(Whole.FarFrom));
+		// (Its height is not said: LandGrass draws several random numbers inside one call's arguments, which g++ and
+		// clang++ take in a different order, so a bundle is 1.01 m high built by the one and 0.99 m by the other, and this
+		// test's lines must be the same from both.)
+		Check(Lean.Cards.Positions == Whole.Cards.Positions && Lean.Cards.Normals == Whole.Cards.Normals && Lean.Cards.Uvs == Whole.Cards.Uvs && Lean.Cards.Triangles == Whole.Cards.Triangles
+			&& Lean.Cards.Colours.size() == Whole.Cards.Colours.size() && std::memcmp(Lean.Cards.Colours.data(), Whole.Cards.Colours.data(), Whole.Cards.Colours.size() * sizeof(LandField::Rgb8)) == 0,
+			Name + ": the lean bundle's cards are the whole one's to the bit");
+		Check(LT > 0 && LT < Whole.Near.Tris() && LP > 0 && LP < Whole.Near.Points() && LT <= 20 && LP <= 32, Name + ": the lean bundle keeps one solid blade (at most 20 triangles on 32 points), fewer than the whole one's");
+		bool bFirst = Lean.Near.Positions.size() == 3 * LP && Lean.Near.Normals.size() == 3 * LP && std::equal(Lean.Near.Positions.begin(), Lean.Near.Positions.end(), Whole.Near.Positions.begin())
+			&& std::equal(Lean.Near.Normals.begin(), Lean.Near.Normals.end(), Whole.Near.Normals.begin()) && std::equal(Lean.Near.Triangles.begin(), Lean.Near.Triangles.end(), Whole.Near.Triangles.begin())
+			&& std::memcmp(Lean.Near.Colours.data(), Whole.Near.Colours.data(), LP * sizeof(LandField::Rgb8)) == 0 && Lean.Near.Uvs.size() == std::min(Whole.Near.Uvs.size(), 2 * LP)
+			&& Lean.Near.Marks.size() == std::min(Whole.Near.Marks.size(), LP);
+		for (const uint32_t I : Lean.Near.Triangles) bFirst = bFirst && I < LP;
+		Check(bFirst, Name + ": that blade is the whole bundle's first, its points and triangles the same to the bit and in the same order");
+		Check(LP % 2 == 0 && LT % 2 == 0 && std::equal(Lean.Near.Positions.begin(), Lean.Near.Positions.begin() + static_cast<std::ptrdiff_t>(3 * LP / 2), Lean.Near.Positions.begin() + static_cast<std::ptrdiff_t>(3 * LP / 2)),
+			Name + ": the blade the bundle keeps has both its faces");
+		Check(Lean.Name == Whole.Name && Lean.FarFrom == Whole.FarFrom && Lean.Radius == Whole.Radius && Lean.Height == Whole.Height && Lean.bGrass == Whole.bGrass && Lean.Paint == Whole.Paint
+			&& Lean.Class == Whole.Class && Lean.Far.Empty() && Lean.Mid.Empty() && Lean.bSight == Whole.bSight,
+			Name + ": nothing else of the bundle changes (where it ends, its size, how it is painted)");
+		Check(LandBladesNear::Lean(Lean).Near.Tris() == LT, Name + ": a lean bundle is not made leaner again");
+
+		// An eye where the corn stands thickest (the field searched in squares of 64 m), in the carpet as the game has it.
+		double BestX = 0.0, BestY = 0.0;
+		size_t Best = 0;
+		std::vector<LandField::Placed> Box;
+		const double Wide = Words.Cols * Words.Cell, Deep = Words.Rows * Words.Cell;
+		for (double Y = 128.0; Y + 192.0 < Deep; Y += 64.0)
+		{
+			for (double X = 128.0; X + 192.0 < Wide; X += 64.0)
+			{
+				Box.clear();
+				G.Clutter(X, Y, X + 64.0, Y + 64.0, Box);
+				const size_t Corn = static_cast<size_t>(std::count_if(Box.begin(), Box.end(), [](const LandField::Placed& P) { return P.Kind == LandField::Base::Wheat; }));
+				if (Corn > Best)
+				{
+					Best = Corn;
+					BestX = X + 32.0;
+					BestY = Y + 32.0;
+				}
+			}
+		}
+		if (Best <= 500)
+		{
+			std::printf("  the corn: none to stand in here (at most %zu bundles in a square of 64 m)\n", Best);
+			return;
+		}
+		Laid Game;
+		SetUp(Game, G, {}, false);
+		const int Kinds = static_cast<int>(LandField::Base::Count);
+		const size_t Own = static_cast<size_t>(LandField::Base::Wheat), Twin = static_cast<size_t>(Kinds) + Own;
+		const double Sway = LandCarpet::Squares::ReachSway, To = LandBladesNear::To;
+		bool bNearWhole = true, bFarLean = true;
+		double Now = 0.0, EyeX = BestX - 40.0, EyeY = BestY - 20.0, Walked = 0.0;
+		long long Steps = 0, WholeSum = 0, LeanSum = 0;
+		const std::vector<LandField::Placed> None;
+		const auto Look = [&](bool bCount)
+		{
+			const std::vector<LandField::Placed>& Unshadowed = Game.Meshes.size() > Own ? Game.Meshes[Own] : None;
+			const std::vector<LandField::Placed>& Shadowed = Game.Meshes.size() > Twin ? Game.Meshes[Twin] : None;
+			double Least = 0.0, Most = 0.0;
+			for (const LandField::Placed& P : Unshadowed)
+			{
+				NearestsOf(P, EyeX, EyeY, Least, Most);
+				bNearWhole = bNearWhole && Most > To - Sway - 1e-6;
+			}
+			for (const LandField::Placed& P : Shadowed)
+			{
+				NearestsOf(P, EyeX, EyeY, Least, Most);
+				bFarLean = bFarLean && Least < To + Sway + 1e-6 && P.Kind == LandField::Base::Wheat;
+			}
+			if (bCount)
+			{
+				++Steps;
+				WholeSum += static_cast<long long>(Shadowed.size());
+				LeanSum += static_cast<long long>(Unshadowed.size());
+			}
+		};
+		Game.Step(G, EyeX, EyeY, EyeX + 10.0, EyeY, true, Now);
+		for (int K = 0; K < 40 + 1200 + 300; ++K)
+		{
+			// (stood a moment, then a man walking 65 m, then a ride of 124 m looking 60 m ahead)
+			const double DX = K < 40 ? 0.0 : K < 1240 ? 0.05 : 0.4, DY = K < 40 ? 0.0 : K < 1240 ? 0.02 : -0.1, Ahead = K < 1240 ? 10.0 : 60.0;
+			EyeX += DX;
+			EyeY += DY;
+			Now += 1.0 / 30.0;
+			const double Far = std::hypot(DX, DY) > 0.0 ? Ahead / std::hypot(DX, DY) : 0.0;
+			Game.Step(G, EyeX, EyeY, EyeX + (K < 40 ? 10.0 : DX * Far), EyeY + DY * Far, false, Now);
+			Walked += std::hypot(DX, DY);
+			Look(K >= 40);
+		}
+		Check(Game.bSound, Name + ": the corn's meshes hold what the carpet says they hold");
+		Check(bNearWhole, Name + Said0(": no bundle of corn whose square is within %.0f m of the eye lies in the unshadowed mesh, the lean one", To - Sway));
+		Check(bFarLean, Name + Said0(": none whose square is past %.0f m lies in the shadowed mesh, and only corn is in it", To + Sway));
+		const double WholeTris = static_cast<double>(Whole.Near.Tris() + Whole.Cards.Tris()), LeanTris = static_cast<double>(LT + Lean.Cards.Tris());
+		const double WholePoints = static_cast<double>(Whole.Near.Points() + Whole.Cards.Points()), LeanPoints = static_cast<double>(LP + Lean.Cards.Points());
+		const double W = static_cast<double>(WholeSum) / std::max(1LL, Steps), L = static_cast<double>(LeanSum) / std::max(1LL, Steps);
+		Check(L > W, Name + ": in standing corn more bundles lie past the line than within it");
+		std::printf("  the corn round the eye (all sides, %lld steps over %.0f m from %.0f, %.0f): %.0f bundles in the shadowed meshes and %.0f in the unshadowed; lean those send %.0f triangles and %.0f points for the %.0f and %.0f they were (%.0f %% and %.0f %% fewer); no more places changed, the carpet is the game's own\n",
+			Steps, Walked, BestX - 40.0, BestY - 20.0, W, L, W * WholeTris + L * LeanTris, W * WholePoints + L * LeanPoints, (W + L) * WholeTris, (W + L) * WholePoints,
+			100.0 * L * (WholeTris - LeanTris) / std::max(1.0, (W + L) * WholeTris), 100.0 * L * (WholePoints - LeanPoints) / std::max(1.0, (W + L) * WholePoints));
 	}
 
 	void TestLand(const LandFeed::Recording& Rec, const Land& Of, const std::string& Trial)
@@ -219,6 +364,7 @@ namespace
 		{
 			Check(K >= static_cast<int>(LandField::Base::Clut0) && K != static_cast<int>(LandField::Base::Wheat) && K != static_cast<int>(LandField::Base::Stalks), Name + ": the kind taken is a region's own clutter, not the corn");
 		}
+		TestCorn(G, Words, Name);
 		if (Bladed.empty())
 		{
 			return;
