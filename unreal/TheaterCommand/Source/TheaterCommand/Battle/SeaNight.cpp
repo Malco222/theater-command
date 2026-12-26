@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Effects/TheaterFxCore.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -29,7 +30,7 @@ namespace SeaNightParts
 	static constexpr float StarGlow = 6.0f, ShaftGlow = 1.0f;
 	/** The shaft: rings along its axis and points across it, with the art director's fall-off (the campaign map's beams:
 	 * 0.80 of its strength at the lamp, 0.36 at the ship it is on, out to nothing past her with no hard end). */
-	static constexpr int32 Rings = 12;
+	static constexpr int32 Rings = SeaNight::ShaftRings;
 	static constexpr double Across[7] = { -1.9, -1.5, -0.5, 0.0, 0.5, 1.5, 1.9 };
 	static constexpr float Share[7] = { 0.0f, 0.125f, 0.34f, 1.0f, 0.34f, 0.125f, 0.0f };
 	static constexpr double AtLamp = 0.80, AtShip = 0.36;
@@ -46,6 +47,9 @@ namespace SeaNightParts
 	/** [EST] The same light spread over a wider shaft is thinner: from this half width on (metres) it falls with the square
 	 * root of it (in truth with the width itself, which would leave nothing to see at the ship). */
 	static constexpr double FullTo = 4.0;
+	/** [EST] The haze is asked for on the shaft's axis, and from this half width on (metres) on both its sides too, so many
+	 * half widths out; and how long a patch is at least to the eye, half of it, in half widths. */
+	static constexpr double HazeSidesFrom = 5.0, HazeSide = 1.5, HazeSeen = 2.0;
 	/** [EST] The eye inside the beam, or near it (shares of the spread): the lamp dazzles. Its halo grows (Dazzle), but is
 	 * never larger to the eye than MostHalo (radians from the middle to the rim), and two wide, faint glows lie round it: a
 	 * small burning middle that thins out quickly, as a lens takes it, never a white disc like a moon. And the least a
@@ -66,9 +70,8 @@ namespace SeaNightParts
 	 * a little over. */
 	static constexpr double Heart = 0.9, Halo = 2.6, HaloShare = 0.3, PoolOver = 1.6;
 
-	/** [EST] A round light's sides, and its fall-off: this share of its light this far out, then to nothing at the rim. */
-	static constexpr int32 DiscSides = 14;
-	static constexpr double HalfWay = 0.38, HalfLight = 0.34;
+	/** [EST] A round light's sides (its fall-off is the core's, HaloOut and HaloLight). */
+	static constexpr int32 DiscSides = 18;
 
 	/** From nothing at the one to all of it at the other, with no corner. */
 	static double Smooth(double At, double Nothing, double All)
@@ -111,21 +114,31 @@ void FSeaNight::FLaid::Disc(const FVector& Mid, const FVector& AcrossBy, const F
 {
 	using namespace SeaNightParts;
 	// (M_Glow has no picture of its own: four corners in one paint were a bright square, so the light falls off by its points)
-	FColor Half = Paint, Rim = Paint;
-	Half.A = static_cast<uint8>(FMath::RoundToInt32(HalfLight * Paint.A));
-	Rim.A = 0;
+	constexpr int32 Steps = SeaNight::HaloSteps;
+	FColor Paints[Steps];
+	for (int32 K = 0; K < Steps; ++K)
+	{
+		Paints[K] = Paint;
+		Paints[K].A = static_cast<uint8>(FMath::RoundToInt32(SeaNight::HaloLight[K] * Paint.A));
+	}
 	const int32 Middle = Add(Mid, Paint), First = Middle + 1;
 	for (int32 I = 0; I < DiscSides; ++I)
 	{
 		const double Round = 2.0 * UE_DOUBLE_PI * I / DiscSides;
 		const FVector Out = AcrossBy * FMath::Cos(Round) + AlongBy * FMath::Sin(Round);
-		Add(Mid + Out * HalfWay, Half);
-		Add(Mid + Out, Rim);
+		for (int32 K = 0; K < Steps; ++K)
+		{
+			Add(Mid + Out * SeaNight::HaloOut[K], Paints[K]);
+		}
 	}
 	for (int32 I = 0; I < DiscSides; ++I)
 	{
-		const int32 In = First + 2 * I, NextIn = First + 2 * ((I + 1) % DiscSides);
-		Triangles.Append({ Middle, In, NextIn, In, In + 1, NextIn + 1, In, NextIn + 1, NextIn });
+		const int32 In = First + Steps * I, NextIn = First + Steps * ((I + 1) % DiscSides);
+		Triangles.Append({ Middle, In, NextIn });
+		for (int32 K = 0; K + 1 < Steps; ++K)
+		{
+			Triangles.Append({ In + K, In + K + 1, NextIn + K + 1, In + K, NextIn + K + 1, NextIn + K });
+		}
 	}
 }
 
@@ -169,7 +182,7 @@ void FSeaNight::SetShare(double Share)
 	}
 }
 
-void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt)
+void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt, double EyeLens, const TheaterFx::Battle* Smoke)
 {
 	if (!bOn)
 	{
@@ -209,7 +222,12 @@ void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FV
 	{
 		Part.Reset();
 	}
-	LayBeams(EyeAt);
+	Before.Clear();
+	if (Smoke)
+	{
+		Before.Take(Smoke->Points(), Smoke->Colours(), Smoke->PuffsDrawn(), Smoke->PerPuff(), Kitted(EyeAt));
+	}
+	LayBeams(Now, EyeAt, EyeLens);
 	LightStars(Now);
 	UProceduralMeshComponent* M = Mesh();
 	if (!M)
@@ -285,10 +303,10 @@ void FSeaNight::End()
 // ---------------------------------------------------------------------------------------------------------------------
 // The beams
 
-void FSeaNight::LayBeams(const FVector& EyeAt)
+void FSeaNight::LayBeams(double Now, const FVector& EyeAt, double EyeLens)
 {
 	using namespace SeaNightParts;
-	const double U = Room.UnitsPerMetre, Night = Reckoned.Glow();
+	const double U = Room.UnitsPerMetre, Night = Reckoned.Glow(), HalfAcross = FMath::Tan(FMath::DegreesToRadians(0.5 * FMath::Clamp(EyeLens, 2.0, 150.0)));
 	const std::vector<SeaNight::Beam>& Beams = Reckoned.Beams();
 	int32 Lit = 0;
 	for (const SeaNight::Beam& B : Beams)
@@ -304,7 +322,7 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 			continue;
 		}
 		// The lamp: one shadowless spot light down the axis, its cone the real pencil's spread (a little wider, so the
-		// water about her hull is lit too), by the real lamp's candelas at LampShare.
+		// water about her hull is lit too), by the real lamp's candelas at LampShare, as much of it as a ship can bear.
 		if (USpotLightComponent* Lamp = BeamLamp(Lit))
 		{
 			const float Pencil = static_cast<float>(FMath::RadiansToDegrees(B.Spread));
@@ -314,7 +332,7 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 			Lamp->SetLightColor(BeamInk);
 			Lamp->SetAttenuationRadius(static_cast<float>(PastHer * B.Long * U));
 			// (candelas as the kit's lamps are said, at 100 units a metre)
-			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * LensShare * B.Light * FMath::Square(U / 100.0)));
+			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * SeaNight::LampLeft(B, Beams, LampShare) * LensShare * B.Light * FMath::Square(U / 100.0)));
 			Lamp->SetVisibility(true);
 		}
 		// The shaft: as much of it as the night's haze and smoke carry (the core's Shaft), facing the eye, narrow at the
@@ -327,40 +345,64 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 		const double Abreast = FMath::Clamp(((EyeAt - From) | Way) / U, 0.0, Full);
 		const double Outside = Smooth(FVector::Dist(EyeAt, From + Way * (Abreast * U)) / FMath::Max(HalfWide(Abreast), 1e-6), InsideAt, OutsideFrom);
 		const double Shaft = B.Shaft * ShaftShare * B.Light * Night * Outside;
+		// (what of it comes through the smoke that stands nearer to the eye: asked for at every few of its rings)
+		Before.Between(Kitted(From), Kitted(From + Way * (Full * U)));
+		const double LampComes = Before.Left(Kitted(From));
 		if (Shaft > 0.01)
 		{
-			int32 Before[7] = { 0, 0, 0, 0, 0, 0, 0 };
+			constexpr int32 Asked = Rings / SeaNight::VeilStep + 2;
+			double Comes[Asked];
+			for (int32 Each = 0; Each < Asked; ++Each)
+			{
+				Comes[Each] = Before.Left(Kitted(From + Way * (Full * SeaNight::RingAt(FMath::Min(Each * SeaNight::VeilStep, Rings)) * U)));
+			}
+			int32 Last[7] = { 0, 0, 0, 0, 0, 0, 0 };
 			for (int32 Ring = 0; Ring <= Rings; ++Ring)
 			{
-				const double Run = static_cast<double>(Ring) / Rings, Along = Full * Run * Run * Run; // (close together near the lamp, where the eye may stand)
+				const double Along = Full * SeaNight::RingAt(Ring), Step = Full * (SeaNight::RingAt(FMath::Min(Ring + 1, Rings)) - SeaNight::RingAt(FMath::Max(Ring - 1, 0))) / (Ring > 0 && Ring < Rings ? 2.0 : 1.0);
 				const FVector At = From + Way * (Along * U);
 				const double Wide = HalfWide(Along);
 				const FVector OffHer = FVector::CrossProduct(Way, (At - EyeAt).GetSafeNormal());
 				const double Thin = FMath::Sqrt(FMath::Min(1.0, FullTo * U / FMath::Max(Wide, 1e-6)));
 				const double Fades = (Along <= B.Long ? FMath::Lerp(AtLamp, AtShip, Along / FMath::Max(B.Long, 1.0))
 													: FMath::Lerp(AtShip, 0.0, (Along - B.Long) / FMath::Max(Full - B.Long, 1.0)))
-					* Smooth(OffHer.Size(), EndsAt * B.Spread, EndsFrom * B.Spread) * Thin * LensShare;
+					* Smooth(OffHer.Size(), EndsAt * B.Spread, EndsFrom * B.Spread) * Thin * LensShare
+					* SeaNight::ShaftLeft(Wide / U, FVector::Dist(At, EyeAt) / U, HalfAcross)
+					* FMath::Lerp(Comes[Ring / SeaNight::VeilStep], Comes[Ring / SeaNight::VeilStep + 1], static_cast<double>(Ring % SeaNight::VeilStep) / SeaNight::VeilStep);
 				const FVector Side = OffHer.GetSafeNormal();
+				// (the haze it shines through: where it is wide, by its two sides too, or a patch ends in an upright line)
+				// (nor a patch shorter, as the eye sees it, than the shaft is wide: along a beam that comes nearly at the eye
+				// they stood close together as upright bars)
+				const double Least = FMath::Max(Step, HazeSeen * Wide / U / FMath::Max(OffHer.Size(), 1e-3));
+				const auto HazeOff = [&At, &Side, Wide, U, Now, Least](double Off)
+				{
+					const FVector There = At + Side * (Off * Wide);
+					return SeaNight::HazeAt(SeaNight::P3(There.Y / U, There.X / U, There.Z / U), Now, Least);
+				};
+				const double Mid = Fades > 0.004 ? HazeOff(0.0) : 1.0;
+				const bool bByItsSides = Fades > 0.004 && Wide > HazeSidesFrom * U;
+				const double Hazes[2] = { bByItsSides ? HazeOff(-HazeSide) : Mid, bByItsSides ? HazeOff(HazeSide) : Mid };
 				int32 Here[7];
 				for (int32 A = 0; A < 7; ++A)
 				{
-					Here[A] = Parts[ShaftSection].Add(At + Side * (Across[A] * Wide), Ink(BeamInk, Shaft * Fades * Share[A]));
+					const double Haze = FMath::Lerp(Mid, Hazes[Across[A] < 0.0 ? 0 : 1], FMath::Min(1.0, FMath::Abs(Across[A]) / HazeSide));
+					Here[A] = Parts[ShaftSection].Add(At + Side * (Across[A] * Wide), Ink(BeamInk, Shaft * Fades * Haze * Share[A]));
 				}
 				if (Ring > 0)
 				{
 					for (int32 A = 0; A + 1 < 7; ++A)
 					{
-						Parts[ShaftSection].Triangles.Append({ Before[A], Here[A], Here[A + 1], Before[A], Here[A + 1], Before[A + 1] });
+						Parts[ShaftSection].Triangles.Append({ Last[A], Here[A], Here[A + 1], Last[A], Here[A + 1], Last[A + 1] });
 					}
 				}
-				FMemory::Memcpy(Before, Here, sizeof(Here));
+				FMemory::Memcpy(Last, Here, sizeof(Here));
 			}
 		}
 		// Its lamp as it is seen from off her beam: a white heart in a halo of its own light.
 		const double Away = FVector::Dist(EyeAt, From);
 		const FVector Toward = (EyeAt - From).GetSafeNormal();
 		const FVector Right = FVector::CrossProduct(Toward, FVector::UpVector).GetSafeNormal(), Up = FVector::CrossProduct(Right, Toward).GetSafeNormal();
-		const double Burns = B.Light * Night;
+		const double Burns = B.Light * Night * LampComes; // (behind smoke it is as faint as its shaft)
 		// (off the axis by its sine: behind the lamp there is no beam to look into)
 		double Into = (Way | Toward) > 0.0 ? 1.0 - Smooth(FVector::CrossProduct(Way, Toward).Size(), DazzleFrom * B.Spread, DazzleTo * B.Spread) : 0.0;
 		if (Into > 0.0)
@@ -385,7 +427,7 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 		if (B.Target < 0 && To.Z < 2.0 * U)
 		{
 			const double Pool = (0.5 * B.MirrorM + B.Long * std::tan(B.Spread)) * PoolOver * U;
-			Parts[GlowSection].Disc(FVector(To.X, To.Y, 0.15 * U), FVector(Pool, 0.0, 0.0), FVector(0.0, Pool, 0.0), Ink(BeamInk, 0.45 * Burns * LensShare));
+			Parts[GlowSection].Disc(FVector(To.X, To.Y, 0.15 * U), FVector(Pool, 0.0, 0.0), FVector(0.0, Pool, 0.0), Ink(BeamInk, 0.45 * B.Light * Night * Before.Left(Kitted(To)) * LensShare));
 		}
 		++Lit;
 	}
@@ -423,8 +465,9 @@ void FSeaNight::LightStars(double Now)
 	// The flares: each as a glow at its own light (the convoy looks' own flare), and the newest few given a lamp.
 	for (const FBurning& Each : Burning)
 	{
+		Before.Between(Kitted(Each.At), Kitted(Each.At));
 		const double Wide = 1.4 * U; // [EST] (the flare and its parachute, drawn as the convoy's own are)
-		Parts[GlowSection].Disc(Each.At, FVector(Wide, 0.0, 0.0), FVector(0.0, Wide, 0.0), Ink(StarInk, Each.Light * Night));
+		Parts[GlowSection].Disc(Each.At, FVector(Wide, 0.0, 0.0), FVector(0.0, Wide, 0.0), Ink(StarInk, Each.Light * Night * Before.Left(Kitted(Each.At))));
 	}
 	Burning.Sort([](const FBurning& A, const FBurning& B) { return A.T0 > B.T0; });
 	const int32 Lamps = FMath::Min(Burning.Num(), MostStarLamps);

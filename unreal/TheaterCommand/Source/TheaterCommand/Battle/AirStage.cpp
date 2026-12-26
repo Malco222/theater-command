@@ -2765,6 +2765,12 @@ void AAirStage::LayShip(const FStageShip& Given)
 		}
 	}
 	Ship.Hull->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
+	if (Ship.FineName.IsEmpty())
+	{
+		// (an older hull's decks are measured now, while the scene is laid: asked for first as she was lost, they held up that
+		// frame for 15 to 34 ms on the Mac)
+		DecksOf(Ship);
+	}
 }
 
 void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow, double Side)

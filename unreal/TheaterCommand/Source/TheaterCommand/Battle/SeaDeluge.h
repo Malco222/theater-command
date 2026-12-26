@@ -39,6 +39,26 @@ namespace SeaDeluge
 		double Across() const { return 1.5 * High; }
 	};
 
+	/** Whether a column at (X, Y) stands beside her, or will as she steams on: Out, the way out from the side of her it stands
+	 * off (level, a unit long), and Clear, how far its foot is from her plates, metres (0: against them). A column's picture
+	 * is a sheet that turns to the eye, so to an eye that looks along her its near half would stand inside her, cut by her
+	 * plates at a ruled line; told this, the kit moves it out (TheaterFx::Battle::StandsBeside). */
+	inline bool Beside(double X, double Y, double High, const Ship& Her, double& OutX, double& OutY, double& Clear)
+	{
+		const double Cos = std::cos(Her.Heading), Sin = std::sin(Her.Heading);
+		const double Along = (X - Her.X) * Sin + (Y - Her.Y) * Cos, Across = (X - Her.X) * Cos - (Y - Her.Y) * Sin; // (plus: off her starboard side)
+		const double Off = std::fabs(Across) - 0.5 * Her.Beam, Lasts = 1.5 * std::sqrt(std::max(High, 0.0)); // (seconds it stands, about)
+		if (!(High > 0.0) || !(Her.Long > 0.0) || !(Off < 0.5 * High) || !(Along < 0.5 * Her.Long + std::max(Her.Speed, 0.0) * Lasts) || !(Along > -0.5 * Her.Long))
+		{
+			return false;
+		}
+		const double Side = Across < 0.0 ? -1.0 : 1.0;
+		OutX = Side * Cos;
+		OutY = -Side * Sin;
+		Clear = std::max(Off, 0.0);
+		return true;
+	}
+
 	/** How far from its foot a column High metres high still flings water worth drawing. */
 	inline double ReachOf(double High) { return 0.7 * High; }
 

@@ -164,7 +164,31 @@ namespace SeaNight
 		double Light = 0.0;       // 0 to 1: its shutter, coming up and going out
 		double Shaft = 0.0;       // 0 to 1: how much of its shaft shows in the night's haze and smoke
 		std::string Size;         // the lamp's own name ("36-inch")
+		int On = -1;              // the ship its light falls on first (an enemy: it is shut before one of its own side), -1 none
+		double First = 0.0;       // and how far from the lamp she is, metres
 	};
+	/** How much of beam B's lamp the scene is given, 0 to 1, when the scene is told Share of the lamps' candelas. A real
+	 * searchlight lays ten suns on a ship at a mile, and under a film night's open lens her side came out one white patch with
+	 * neither plates nor men on it. So what all the beams on her give her together runs up to a little over a day's sun and
+	 * never past it: the brightest thing in the night, and still a ship. A beam that is on no ship keeps all of its light. */
+	double LampLeft(const Beam& B, const std::vector<Beam>& All, double Share);
+	/** How much of a shaft is left, 0 to 1, where it is Wide (half its width, metres) and Off metres from an eye whose lens takes
+	 * in HalfAcross (the tangent of half its angle, across). Through a long lens a shaft that passes between the camera and
+	 * the ship it films is a wall of haze, and the ship is gone behind it. */
+	double ShaftLeft(double Wide, double Off, double HalfAcross);
+	/** How thick the night's haze and smoke stand At a place, as a share of their middle, 0.15 to 1.9: drifting patches some
+	 * 45 to 300 m long. A shaft that shines alike all along its way is a white band ruled over the horizon. Step: how far apart
+	 * the shaft is drawn there, metres, or how long a patch has to be to look like one; a smaller one is left out, or it would
+	 * jump from one ring to the next. */
+	double HazeAt(const P3& At, double Time, double Step);
+	/** A shaft's rings, and how far along it ring Which lies (a share of its length): close together near the lamp, where the
+	 * eye may stand, and near enough to one another farther out to carry the haze's patches. */
+	constexpr int ShaftRings = 128;
+	double RingAt(int Which);
+	/** How a round light falls off from its middle, where it is 1: its light at these shares of the way out. In two straight
+	 * steps, as it was, a lamp that shone at the camera was a flat disc with a ring round it. */
+	constexpr int HaloSteps = 5;
+	constexpr double HaloOut[HaloSteps] = { 0.10, 0.22, 0.42, 0.68, 1.0 }, HaloLight[HaloSteps] = { 0.72, 0.42, 0.17, 0.045, 0.0 };
 	struct Star
 	{
 		int Key = 0;              // its own
@@ -176,7 +200,7 @@ namespace SeaNight
 	/** The night's own counts (the cloud test reads them). */
 	struct Tally
 	{
-		int Unmasked = 0, Held = 0, Sweeps = 0, Refused = 0, Preempted = 0, Spreads = 0, StarsFired = 0, StarsRefused = 0;
+		int Unmasked = 0, Held = 0, Sweeps = 0, Refused = 0, Masked = 0, Preempted = 0, Spreads = 0, StarsFired = 0, StarsRefused = 0;
 		int MostBeams = 0, MostStarsSide = 0;
 	};
 
@@ -229,6 +253,7 @@ namespace SeaNight
 			double StarsUntil = -1.0; // (her last spread's burn-out)
 			int StarTarget = -1;
 			int Spreads = 0;
+			double Open = 1.0, OpenAt = -1.0; // (its shutter, shut while a ship of its own side stands in the light: 1 open, and when it last moved)
 			Beam Drawn;
 		};
 

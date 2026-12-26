@@ -339,6 +339,8 @@ private:
 	TMap<int32, double> DrawnRake; // (how far behind the tip of her deck her model's stem meets the water, metres: where her bow wave begins)
 	TMap<int32, FVector> Falling;
 	TSet<int32> FireTrails, FunnelTrails;
+	/** The filmed fires of ships that began to sink, by trail: since when (seconds) each dies out on her. */
+	TMap<int32, double> FiresDying;
 	TMap<int32, uint8> FunnelsChosen;
 	double FunnelsChosenAt = -100.0;
 	int32 FunnelsShot = -2; // (the shot the funnels were chosen for: chosen again at once on a cut)
@@ -766,7 +768,7 @@ private:
 
 	// What the room had before the battle took its place, put back by EndPlay.
 	struct FKeptLamp { TWeakObjectPtr<UDirectionalLightComponent> Lamp; FRotator Rotation; float Intensity = 0.0f; FLinearColor Colour; float Temperature = 0.0f; float SourceAngle = 0.0f; FLinearColor SunDisc = FLinearColor::White; bool PerPixel = false; };
-	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour; };
+	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour, Lower; bool bLowerBlack = false; };
 	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; };
 	TArray<FKeptLamp> KeptLamps;
 	TArray<FKeptSky> KeptSkies;
@@ -805,6 +807,8 @@ private:
 	static constexpr float NightFires = 0.2f;
 	// (how much brown a night's gun smoke keeps: the rest is moonlight on grey, FBattleEffects::SetSmokePaint)
 	static constexpr float NightSmokePaint = 0.25f;
+	// (how much of the moonlight a burning ship's old smoke gives back, FBattleEffects::SetSmokeNight)
+	static constexpr float NightSmokeLight = 0.10f;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;

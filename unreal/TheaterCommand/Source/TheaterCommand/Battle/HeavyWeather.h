@@ -61,6 +61,11 @@ public:
 	 * blows from (radians), from the battle's opening (BeginT) set on the stage, and said. */
 	static void Ice(AAirStage* Stage, const SeaShow::Field& Board, double WindU, double WindFrom, double BeginT);
 
+	/** ApplyEvents' hook right before the column of a shell or a bomb that went into the sea at (X, Y) is laid (Row as
+	 * Deluge's): where it stands beside a ship, the kit is told (SeaDeluge::Beside, FBattleEffects::StandsBeside), so that
+	 * her side never cuts it at a ruled line. */
+	static void Beside(FBattleEffects* Kit, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre, const TMap<int32, double>& DrawnLong);
+
 	/** ApplyEvents' hook for a shell or a bomb that went into the sea at (X, Y) on the show's ground, its column thrown by Row
 	 * (SeaSplashRows): the water of it that comes down on the ships close beside it (Battle/SeaDeluge), each fall on the
 	 * deck or roof that stands there. Nothing without the kit's fling (FBattleEffects::HasFilmFling), nor for one far from the
