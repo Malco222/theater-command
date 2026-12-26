@@ -25,6 +25,7 @@
 #include "Battle/AirDesk.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
+#include "Battle/AirLee.h"
 #include "Battle/AirRoam.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirSky.h"
@@ -86,6 +87,7 @@ namespace
 		double Home = 0.0;   // (how long his own picture had stood before it, real seconds)
 		bool bFighters = true; // (as it began: no bomber in the air)
 		bool bTaken = false; // (another shot, or the end, took the camera from it)
+		bool bLee = false; // (as it began: in the smoke of one who burns, but for her it goes down with)
 		bool bAfter = false; // (as it began: a fighter was after another, in reach of a picture from behind him)
 		bool bPressed = false, bHers = false; // (as it began: a bomber somewhere has a fighter within 600 m going in at her; she, or one within 300 m, is such a one)
 	};
@@ -305,6 +307,12 @@ namespace
 							&& To.Unit().Dot(Vec(std::sin(East) * std::cos(Up), std::cos(East) * std::cos(Up), std::sin(Up))) > 0.97);
 					}
 				}
+				for (const AirShow::PlaneOut& P : Show.Planes())
+				{
+					const double Up = P.Pitch * Pi / 180.0, East = P.Heading * Pi / 180.0;
+					New.bLee = New.bLee || (P.bShown && P.bBurning && !(P.Key == New.Plane && P.bFalling)
+						&& AirLee::Blown(P.At, Vec(std::sin(East) * std::cos(Up), std::cos(East) * std::cos(Up), std::sin(Up)) * P.Speed, Roam.Now().Eye, Vec(), 0.0));
+				}
 				for (const Vec& At : Pressed) New.bHers = New.bHers || (At - Her).Length() < 300.0;
 				Out.Shots.push_back(New);
 				EmptyOn = SpeckOn = OnFor = 0.0;
@@ -385,7 +393,7 @@ namespace
 		Play(Rec, Off, false, false);
 		Play(Rec, On, true, false);
 		Play(Rec, Hand, true, true);
-		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Alone = 0, Short = 0, Called = 0, Came = 0, Idle = 0, Idles = 0;
+		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Alone = 0, Short = 0, Called = 0, Came = 0, Idle = 0, Idles = 0, Smoked = 0;
 		double Specks = 0.0, Shown = 0.0, Empty = 0.0, EmptyLong = 0.0, Lost = 0.0, Turned = 0.0, Near = 1e9;
 		std::string Worst;
 		for (size_t K = 0; K < On.Shots.size(); ++K)
@@ -398,6 +406,7 @@ namespace
 			Short += It.Real < 1.0 && !It.bTaken ? 1 : 0;
 			const bool bBox = It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Past || It.Of == AirRoam::Take::Wide;
 			Called += bBox && It.bPressed ? 1 : 0;
+			Smoked += It.bLee ? 1 : 0;
 			Came += bBox && It.bPressed && It.bHers ? 1 : 0;
 			// (the last of its kind is never the next: not counted right after one)
 			const AirRoam::Take Before = K > 0 ? On.Shots[K - 1].Of : AirRoam::Take::None;
@@ -441,6 +450,7 @@ namespace
 		// (his own picture of a squadron has the whole of a fight between fighters in it, as specks: it is a glance between two others)
 		Check(Alone * 2 <= static_cast<int>(On.Shots.size()) || On.Free < 60.0 || (On.HomeLong <= 20.0 && On.Home <= 0.45 * On.Free), "in a battle of fighters alone his own picture is a glance between others", Said("%.0f s at the most, %.0f of %.0f s", On.HomeLong, On.Home, On.Free));
 		Check(Called < 5 || Came * 10 >= Called * 6, "with bombers under attack it goes to them, not to a formation nobody is at", Said("%.0f of %.0f", Came, Called));
+		Check(Smoked == 0, "never begun in the smoke of one who burns", Said("%.0f", Smoked));
 		Check(Idles < 5 || Idle * 2 <= Idles, "with nobody at the bombers it goes to a fighter who is after another, not to them", Said("beside bombers %.0f of %.0f times", Idle, Idles));
 		bool bQuiet = Hand.Takes <= AirRoam::TakenMost && Hand.Hands.size() < static_cast<size_t>(AirRoam::TakenMost) && Hand.After == 0;
 		std::string Waited;
@@ -452,6 +462,19 @@ namespace
 		Check(bQuiet, "his hand ends it at once, and it lets him be longer each time", Said("taken %.0f times,", Hand.Takes) + " quiet for" + (Waited.empty() ? " none" : Waited));
 	}
 	/** His own picture over a formation: a dozen bombers that fly north, and six of the other side's fighters that come at them. */
+	/** The smoke of one who burns (AirLee): she flies north at 90 m a second, the eye with her. */
+	void Lee()
+	{
+		std::printf("behind one who burns\n");
+		const Vec At(0.0, 0.0, 6000.0), Goes(0.0, 90.0, 0.0);
+		const auto Is = [&](double East, double North, const Vec& EyeGoes, double For) { return AirLee::Blown(At, Goes, At + Vec(East, North, 0.0), EyeGoes, For); };
+		Check(Is(13.0, -65.0, Goes, 4.0) && Is(0.0, -200.0, Goes, 4.0), "in her smoke, close behind her and farther back", "");
+		Check(!Is(45.0, -65.0, Goes, 4.0) && !Is(-60.0, -300.0, Goes, 4.0), "clear of it off to a side", "");
+		Check(!Is(13.0, 65.0, Goes, 4.0) && !Is(0.0, -500.0, Goes, 4.0), "nor before her, nor where it has thinned", "");
+		Check(Is(10.0, 120.0, Vec(), 4.0) && !Is(10.0, 120.0, Vec(), 1.0) && !Is(60.0, 120.0, Vec(), 4.0), "an eye that stands on her path has it once she is by", "");
+		Check(!AirLee::Blown(At, Vec(), At, Goes, 4.0), "one who goes nowhere leaves none", "");
+	}
+
 	void Law()
 	{
 		std::printf("his own picture over a formation\n");
@@ -581,7 +604,7 @@ int main(int Argc, char** Argv)
 		std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 		return Failed ? 1 : 0;
 	}
-	if (Argc == 1) Law();
+	if (Argc == 1) Lee(), Law();
 	bool bHigh = false, bMixed = false;
 	for (int A = 1; A < Argc; ++A)
 	{
