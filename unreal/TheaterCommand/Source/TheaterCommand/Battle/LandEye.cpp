@@ -1363,6 +1363,23 @@ namespace LandEye
 		return true;
 	}
 
+	bool Director::OpenTo(const Vec& Eye, const Vec& At, int Except) const
+	{
+		if (!Set.bThere || !Here.Solid || Flat(Eye, At) >= AmongTrees) return !Here.Open || Here.Open(Eye, At);
+		// (World::Open takes a wood for one block 14 m high, so between trees nobody was ever in the open, not even a man ten
+		// steps off, and the film went up over the leaves of a wood with a thousand men in it. Near by, what really stands
+		// there decides, trunk by trunk and bough by bough, right up to him)
+		const Vec Way = At - Eye;
+		const double Long = Way.Length();
+		const Vec Dir = Way * (1.0 / std::max(Long, 1e-6));
+		for (double D = 0.8; D < Long - 0.6; D += 0.5)
+		{
+			const Vec P = Eye + Dir * D;
+			if (P.Z < HeightAt(P.X, P.Y) - 0.1 || Here.Solid(P, Except) == 2) return false;
+		}
+		return true;
+	}
+
 	bool Director::TrackSeen(const Vec& Eye, int Track, double T, double Over) const
 	{
 		Vec At;
@@ -1706,7 +1723,7 @@ namespace LandEye
 					const Vec Chest(S.X, S.Y, HeightAt(S.X, S.Y) + (C && (IsDown(C->Pose) || InTrench(C)) ? 0.35 : 1.0));
 					if (Flat(Chest, P.Eye) > Within || !InPicture(P, Chest, 0.95)) continue;
 					// (over the ground's own rise as well: from a low lens a fold of the steppe hides a man 30 m off)
-					if ((Here.Open && !Here.Open(P.Eye, Chest)) || SmokeBetween(P.Eye, Chest, Battle) || !SeenFrom(P.Eye, Chest, Ma.Track)) continue;
+					if (!OpenTo(P.Eye, Chest, Ma.Track) || SmokeBetween(P.Eye, Chest, Battle) || !SeenFrom(P.Eye, Chest, Ma.Track)) continue;
 					if (++Seen >= Enough) return Seen;
 				}
 		return Seen;
@@ -1832,7 +1849,7 @@ namespace LandEye
 		const double Foot = HeightAt(S.X, S.Y);
 		const Vec Mid(S.X, S.Y, Foot + 0.65 * High);
 		if (!InPicture(P, Mid, 0.95)) return 0.0;
-		if ((Here.Open && !Here.Open(P.Eye, Mid)) || SmokeBetween(P.Eye, Mid, Battle) || !SeenFrom(P.Eye, Mid, Who)) return 0.0;
+		if (!OpenTo(P.Eye, Mid, Who) || SmokeBetween(P.Eye, Mid, Battle) || !SeenFrom(P.Eye, Mid, Who)) return 0.0;
 		// Three heights of him, and the line from each to the lens: behind the ground once, or in the growth at two places,
 		// it is hid. Past where the lowest line runs over a man's height nothing grows into it, but round the lens again.
 		constexpr double From[] = { 0.7, 1.4, 2.1, 2.8, 3.8, 5.0, 6.5, 8.5, 11.0, 14.0, 18.0, 23.0, 30.0 };

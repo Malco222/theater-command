@@ -1229,6 +1229,7 @@ namespace LandFilm
 			World.GroundWord = [this](double X, double Y) { return std::string(G->At(X, Y).Fx); };
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bSolidShots = ("," + std::string(V) + ",").find(",landtracers,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bScreenFilm = ("," + std::string(V) + ",").find(",screenfilm,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bFilmDust = ("," + std::string(V) + ",").find(",filmdust,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bTankSmoke = ("," + std::string(V) + ",").find(",tanksmoke,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bLaunchers = ("," + std::string(V) + ",").find(",launchers,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bGunFilm = ("," + std::string(V) + ",").find(",gunfilm,") != std::string::npos;
@@ -1349,12 +1350,14 @@ namespace LandFilm
 		bool bHotScraps = false; // (on trial "hotscraps")
 		bool bTankSmoke = false; // (on trial "tanksmoke")
 		bool bScreenFilm = false; // (on trial "screenfilm")
+		bool bFilmDust = false; // (on trial "filmdust")
 
 		bool LoadCore(std::string& Why)
 		{
-			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json", "battle-fx-land-screen.json" })
+			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json", "battle-fx-land-screen.json", "battle-fx-land-dust.json" })
 			{
 				if (std::string(One) == "battle-fx-land-screen.json" && !bScreenFilm) continue; // (release 2, a smoke round's screen as a film shows it)
+				if (std::string(One) == "battle-fx-land-dust.json" && !bFilmDust) continue; // (release 2, the vehicles' dust in billows)
 				if (std::string(One) == "battle-fx-land-column.json" && !bTankSmoke) continue; // (release 2, a burning tank's column as it goes)
 				if (std::string(One) == "battle-fx-land-launchers.json" && !World.bLaunchers) continue; // (release 2, soldiers' own anti-tank weapons)
 				if (std::string(One) == "battle-fx-land-scraps.json" && !bHotScraps) continue; // (release 2, sparks, flying earth and a hit vehicle's first smoke)

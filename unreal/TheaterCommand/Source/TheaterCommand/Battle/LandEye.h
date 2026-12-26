@@ -949,6 +949,10 @@ namespace LandEye
 		 * and the first round the lens left out). Except: the track the point is on (a tank's hull runs 3.2 m from her
 		 * middle, so her own hull would hide her own shot), -1 none. */
 		bool SeenFrom(const Vec& Eye, const Vec& At, int Except) const;
+		/** Whether the line from the eye to a point on that track is open: by the ground and what stands on it as a whole
+		 * (World::Open: banks, houses, woods); with bThere, closer than AmongTrees, by each thing that really stands there. */
+		bool OpenTo(const Vec& Eye, const Vec& At, int Except) const;
+		static constexpr double AmongTrees = 16.0;
 		/** Whether a pose (eye, look) would be a bad picture: the lens in or too near something, the picture filled near
 		 * the lens, or screened past Limit. */
 		bool BadPicture(const Vec& Eye, const Vec& Look, double Fov, double Limit) const;

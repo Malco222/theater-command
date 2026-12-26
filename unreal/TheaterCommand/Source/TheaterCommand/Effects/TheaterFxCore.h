@@ -1377,6 +1377,7 @@ namespace TheaterFx
 			double LowShare = 0.5, LowFlatten = 0.35, LowWide = 1.25, LowThick = 1.2; // (the low dense skirts among the billows)
 			Span Life{ 4.0, 6.0 }, LifeFast{ 7.0, 10.0 }, R0{ 0.5, 0.9 }, R1{ 1.5, 2.5 }, R1Fast{ 3.5, 5.0 }, RiseM{ 1.0, 3.0 }, Alpha{ 0.35, 0.5 };
 			Rgb Low, High; // (its colour by the ground, where it is thrown up; and higher in the air, paler)
+			Rgb Folds, Sunny; // (as a film shows it, DustLook: its billows' shaded folds and their sunny side)
 		};
 		/** An air_trails row, read once a kind. */
 		struct TrailRow
@@ -2615,6 +2616,30 @@ namespace TheaterFx
 		void RollScreen(Bit& B, const Source& S, double T, double Full) const;
 		/** A soft puff of a phosphorus round's ball made a piece of the film; it goes as it went. */
 		void ScreenBillow(Bit& B) const;
+		/** The dust behind moving vehicles as a film shows it (dust.vehicles.film; release 2, the row "filmdust"): its puffs are
+		 * pieces of the filmed smoke in the dust's own colour, with a sunlit and a shaded side. Off, or without filmed fires: soft
+		 * blots of one tone, as before. */
+		struct DustLook
+		{
+			bool bOn = false;
+			double Wide = 0.75, LowWide = 0.7;     // (so many times as wide as the soft puffs', the billows and the low skirts: a filmed piece is dense to its edge)
+			double Flat = 0.7, LowFlat = 0.4;      // (and so many times as high as wide)
+			double Shade = 0.62, ShadeGrey = 0.25; // (its folds, where the ground has no "dark" of its own: this much of the dust's own brightness, and so far toward its own grey)
+			double Lit = 1.0, LitGrey = 0.1;       // (its sunny side, the same, where the ground has no "bright")
+			double Ink = 1.0, LitInk = 1.2;        // (and both of them, all grounds')
+			double SunSide = 1.0, Turn = 0.4, RollS = 3.0;
+			double FadeIn = 0.2, FadeInSlow = 1.0; // (how soon a piece has swollen out of the ground, behind a fast vehicle and a slow one)
+			double Lean = 0.25;                    // (how much of a piece there is: this and the ground's own share of dust, 1 at the most)
+			double Haze = 0.3, HazeThick = 0.45;   // (this share of the puffs stays soft, the haze between the billows, this much as dense)
+			double MostThin = 1.6;                 // (a far trail thinned further than this keeps its soft puffs, which reach back over their gaps)
+			Span Drawn{ 1.1, 1.6 }, From{ 0.14, 0.36 }, Alpha{ 0.45, 0.7 }, Sheer{ 0.6, 0.85 };
+		};
+		DustLook DustFilmed;
+		void ReadDust();
+		bool FilmsDust() const { return DustFilmed.bOn && bFilmLand && HasFilm(); }
+		/** A soft puff of a vehicle's dust made a piece of the film; it goes as it went. bLow: a skirt along the ground; Thinned:
+		 * how many puffs of a far trail it stands for; Fast: 0 a vehicle just moving to 1 at full speed. */
+		void RollDust(Bit& B, const DustRow& Row, bool bLow, double Thinned, double Fast) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);

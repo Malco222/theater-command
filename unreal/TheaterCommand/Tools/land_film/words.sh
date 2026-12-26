@@ -4,7 +4,7 @@
 ON=houses,church,walltop,spruce,edge,plain,america,leaftrees,filmtrees,gritty,rollingground,farhills,bankfaces,armourskin,runs,crouch,leave,city,citywalls,ruinash,worndown,openroads,farcrowns,climate,builtcells,rivers,bridgeonly,knockdown,bigtrees,landfire,clothmen,wintercloth
 CARD=fieldrows,longshadows,thickgrass,openshot,filmsky,trenches,riverwater,hours,trackprints,wallwork,shellfilm
 # (the land thread's repairs of 25 December)
-MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,launchers,screenfilm,openhatches,crewhands,snowmud,daysmoke
+MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,launchers,screenfilm,openhatches,crewhands,snowmud,daysmoke,filmdust
 # (the looks a place of its own needs, on in the ship list since then: a desert, a city, rice country, the south, deep spruce
 # woods and a low sun. Without them a film of such a place shows it as it was before 26 December)
 PLACES=desertland,trigh,deserthouses,rice,southhouses,sprucedepth,lowsunshade,cityfar,outskirts,citywrecks
