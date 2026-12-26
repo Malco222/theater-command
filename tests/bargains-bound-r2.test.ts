@@ -45,8 +45,8 @@ describe('all the goods a country buys', () => {
   });
   it('count the terms that run: bound already, it bids for nothing more until one ends', () => {
     const g = entered(), rows = rowsOf(g).filter((r) => heldOf(g, r.id)), most = BARGAINS.bid.most * income(g, 'ITA');
-    // (Four sellers sell to it already, at the most a sale can cost: the share of all of them is full.)
-    for (const r of rows.slice(0, 4)) Object.assign(heldOf(g, r.id)!, { buyer: 'ITA', price: most, since: g.turn, until: g.turn + 11, way: 'land', share: 1 });
+    // (As many sellers sell to it already, at the most a sale can cost, as fill the share of all of them.)
+    for (const r of rows.slice(0, Math.ceil(BARGAINS.bid.all / BARGAINS.bid.most))) Object.assign(heldOf(g, r.id)!, { buyer: 'ITA', price: most, since: g.turn, until: g.turn + 11, way: 'land', share: 1 });
     bargainsMonth(g);
     expect(bids(g, 'ITA')).toEqual([]);
     expect(bids(g, 'UK').length).toBeGreaterThan(0);
