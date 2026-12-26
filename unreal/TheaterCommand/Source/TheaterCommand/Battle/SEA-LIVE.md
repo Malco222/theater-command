@@ -100,6 +100,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - C, the film, finds its own ships and cuts by itself; back from it he stands over his own fleet, wherever it has sailed. At the
   end the picture stands over ships too, his own first, and the card comes over them.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
+  Over the film the ships keep their own pace both times, and the time is made good at its cuts (SEA-GRAND.md).
+- N once a fleet has broken off: straight to the end of the battle, whatever happens on the way.
   Aircraft going in on a ship bring it back to the battle's own pace until they are done (Stand::bRaided).
 - The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
 - ALL BREAK OFF and HAND IT TO THE STAFF each ask once, and say what the answer costs. In the chase (the enemy has broken off)

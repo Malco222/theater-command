@@ -472,6 +472,13 @@ namespace SeaDirector
 			}
 	}
 
+	bool Director::Enough(double T, double Past) const
+	{
+		// (the fight is lost and won: guns and shells their moment, a ship going down all of hers, whatever else a glance)
+		if (Timed(Now.What)) return T >= std::min(Now.Least, Now.bOff ? 2.9 : 5.0) && (Now.bOff || Past >= Now.After);
+		return T >= (GoingDown(Now.What) || OnDeck(Now.What) ? Now.For : std::min(Now.For, 4.5));
+	}
+
 	void Director::Dies(const Seen& In, double BattleT, std::vector<Beat>& Out) const
 	{
 		// (a ship that goes under four times as fast as a ship can is a toy's)
@@ -2028,6 +2035,16 @@ namespace SeaDirector
 			Men->Firing(BattleT, Guns);
 			const bool bFires = std::find(Guns.begin(), Guns.end(), std::make_pair(Now.On, Now.Stand.Gun)) != Guns.end();
 			Silent = bRolling && Now.What == Kind::GunCrew && !bFires ? Silent + Run : 0.0;
+		}
+
+		Comes = -1.0;
+		if (bEpic && std::any_of(In.Show->Ships().begin(), In.Show->Ships().end(), [](const ShipOut& Ship) { return Ship.Doing == Fate::Sinking; }))
+		{
+			std::vector<Beat> Ends;
+			Dies(In, BattleT, Ends);
+			// (one destroyer's last is waited for, not every one's)
+			for (const Beat& B : Ends)
+				if (const ShipOut* Ship = Afloat(In, B.On); Ship && (SmallEnds < 1 || Weight(*Ship) > 0.7) && B.Due > BattleT && (Comes < 0.0 || B.Due < Comes)) Comes = B.Due;
 		}
 
 		const bool bLost = bRolling && Lost(In, Dt);

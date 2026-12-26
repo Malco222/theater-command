@@ -469,13 +469,18 @@ int main(int Argc, char** Argv)
 	// (the quiet minutes at the ships' own pace, the time made good at the cuts: ASeaBattle::StepLive with the row "seagrand")
 	double EndRuns = 0.0, Quiet = 0.0, QuietFrom = -1.0, QuietTo = 0.0, Fastest = 0.0, Leapt = 0.0, WasT = S.T;
 	int Leaps = 0, OffCut = 0;
+	// (and the same of the chase, once a fleet has broken off: the ships lost in it, and those a leap went past)
+	double Chase = 0.0, ChaseFrom = -1.0, ChaseTo = 0.0, ChaseFastest = 0.0, ChaseLeapt = 0.0;
+	int ChaseLeaps = 0, ChaseOffCut = 0, Losses = 0, Passed = 0;
+	size_t Told = 0;
 	if (bGrand)
 	{
 		S.Stroll = SeaGrand::Stroll;
 		S.Rolling = [&]() { return Film.Rolling(); };
-		S.Ends = [&](double Dt) { return Film.Ends(Dt); };
+		S.Ends = [&](double Dt) { return Film.Ends(Dt, S.Live.Desk().Chases()); };
 		S.Leave = [&]() { Film.Leave(); };
 		if (bEpic) S.Holds = [&]() { return Film.Holds(); };
+		if (bEpic) S.Awaits = [&]() { return Film.Awaits(); };
 		S.OnRunOn = S.OnEffects;
 	}
 
@@ -517,7 +522,7 @@ int main(int Argc, char** Argv)
 			BackAt = Real;
 			SkipTo = Shots.back().At;
 		}
-		const bool bHurries = D.Hurries();
+		const bool bHurries = D.Hurries(), bChases = D.Chases();
 		S.Frame(Dt);
 		if (bTurn)
 		{
@@ -558,6 +563,27 @@ int main(int Argc, char** Argv)
 			// (a leap of less than a second, at a cut, is one too)
 			else if (Quiet > 0.2 && !S.Seen.bCut) Fastest = std::max(Fastest, Went / Dt);
 		}
+		const bool bChased = bGrand && bChases && Film.Rolling() && D.Looking() == SeaAdmiral::View::Film;
+		if (bChased)
+		{
+			if (ChaseFrom < 0.0) ChaseFrom = S.T;
+			Chase += Dt;
+			ChaseTo = S.T;
+			if (Went > 1.0)
+			{
+				++ChaseLeaps;
+				ChaseLeapt = std::max(ChaseLeapt, Went);
+				ChaseOffCut += S.Seen.bCut ? 0 : 1;
+			}
+			else if (Chase > 0.2 && !S.Seen.bCut) ChaseFastest = std::max(ChaseFastest, Went / Dt);
+		}
+		for (; Told < S.Rec.Views.size() && S.Rec.Views[Told].Head.T <= S.T + 1e-9; ++Told)
+			for (const SeaShow::Event& E : S.Rec.Views[Told].Events)
+				if (bChased && (E.What == "sea:sunk" || E.What == "sea:burning"))
+				{
+					++Losses;
+					Passed += Went > 1.0 ? 1 : 0;
+				}
 		// (a ship's end at the pace such things have, whatever the battle runs at)
 		if (Film.Holds() > 0.0 && Film.Age() > 0.1) EndRuns = std::max(EndRuns, Went / Dt);
 		if (D.Looking() != SeaAdmiral::View::Film || !Film.Rolling()) { Steady = 0; continue; }
@@ -975,6 +1001,13 @@ int main(int Argc, char** Argv)
 			Is(Leaps > 0 && OffCut == 0 && Leapt < 100.0, Said("time leaps at the cuts alone: %.0f times, %.0f off them", Leaps, OffCut));
 			// (a last shot begun just before the first contact is let run its time)
 			Is(Quiet < (QuietTo - QuietFrom) / 8.0 + 9.0, Said("and nobody waits longer for it than at eight times the pace: %.1f s for %.0f", Quiet, QuietTo - QuietFrom));
+		}
+		if (Chase > 5.0)
+		{
+			std::printf("  the chase: %.0f battle s in %.1f s, %d leaps of %.0f s at most, %d ships lost\n", ChaseTo - ChaseFrom, Chase, ChaseLeaps, ChaseLeapt, Losses);
+			Is(ChaseFastest < 1.01, Said("the ships keep their own pace in the chase too: %.2f times", ChaseFastest));
+			Is(ChaseOffCut == 0 && ChaseLeapt < 100.0, Said("time leaps at the cuts alone there: %.0f times, %.0f off them", ChaseLeaps, ChaseOffCut));
+			Is(Passed == 0, Said("and never past a ship that is lost: %.0f of %.0f", Passed, Losses));
 		}
 		const int Grand = Kinds["into a sea"] + Kinds["drenched"] + Kinds["under her bow"] + Kinds["from her bridge"] + Kinds["low broadside"] + Kinds["near miss"] + Kinds["blowing up"] + Kinds["going under"] + Kinds["past her guns"] + Kinds["bracketed"];
 		Is(Grand * 6 >= static_cast<int>(Shots.size()), Said("the grand shots are there: %.0f of %.0f", Grand, static_cast<double>(Shots.size())));

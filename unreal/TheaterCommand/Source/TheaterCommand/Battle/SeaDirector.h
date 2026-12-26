@@ -202,21 +202,27 @@ namespace SeaDirector
 		double KeepsWithin() const { return bRolling && Now.What == Kind::Bracket ? std::max(900.0, Now.Off0 + 500.0) : 900.0; }
 		/** The shot has stood its time by the next frame, and waits for no moment. (Not while a bow goes into a sea within a second or
 		 * two that is to be the next picture: over a leap of the clock it would be another sea.) */
-		bool Ends(double RealDt) const
+		bool Ends(double RealDt, bool bChase = false) const
 		{
 			if (!bRolling) return false;
 			if (Now.What == Kind::Plunge) return Now.Past + RealDt >= Now.After && Now.T + RealDt >= Now.Least;
+			if (bChase) return Enough(Now.T + RealDt, Now.Past + RealDt);
 			return Now.Due < 0.0 && Now.T + RealDt >= Now.For && !(bSeaComes && Now.T + RealDt < Now.Most);
 		}
 		/** The pace it holds the battle to while it shows a ship's end or her magazine, 0 for any other picture: a pursuit runs at
 		 * twice the pace, and a cruiser that goes down in five seconds is a toy. (SeaLiveEye::Seen::Pace is the pace without it.) */
 		double Holds() const { return bRolling && bEpic && (Now.What == Kind::LastOf || Now.What == Kind::Blast) ? 1.0 : 0.0; }
+		/** The battle time at which the next ship going down comes to her last moments (Kind::LastOf), -1 none: a leap at a cut
+		 * goes no further (SeaLive::Action::Awaits), or she would be gone by the next picture. */
+		double Awaits() const { return bRolling ? Comes : -1.0; }
 		/** Which of its ways the first sweep goes, 0 to 3. */
 		int SweepsBy() const { return Now.Way; }
 		/** Real seconds since the last cut. */
 		double Age() const { return Now.T; }
 
 	private:
+		/** In the chase: its picture has said what it has to say after T seconds, Past of them since its moment. */
+		bool Enough(double T, double Past) const;
 		/** The pace the battle has in a picture of that kind, where Asked is the pace without Holds. */
 		double PaceOf(Kind What, double Asked) const { return std::max(bEpic && (What == Kind::LastOf || What == Kind::Blast) ? std::min(Asked, 1.0) : Asked, 0.25); }
 		/** Something worth a shot. */
@@ -384,6 +390,7 @@ namespace SeaDirector
 		double Silent = 0.0; // (for so long the gun filmed has not fired)
 		std::vector<int> Left;
 		std::vector<SeaShow::Show::Leaver> Leaving;
+		double Comes = -1.0;
 		double SoughtRail = -1.0e9; // (when a rail was last sought for the men of a ship that is seen going down, in seconds of film)
 		/** When each ship's end began (the show's word), the acts of theirs already shown (ship's key times 2 and the act), the ships
 		 * whose end has had a picture, and how many of those small ships had. */
