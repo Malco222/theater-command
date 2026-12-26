@@ -32,7 +32,7 @@ function hand(g: Game, nat: string, r: Region): void {
   r.ctrl = nat;
 }
 const ME = 'GER';
-const field = (g: Game): Corps[] => g.corps.filter((c) => !c.dead && c.nat === ME && c.kind !== 'fort' && !c.voy);
+const field = (g: Game): Corps[] => g.corps.filter((c) => !c.dead && c.nat === ME && c.kind !== 'fort');
 const warsaw = (g: Game): Region => g.regions.find((r) => r.name === 'Warsaw')!;
 /** September 1939 with Katowice taken, so that the aim is Warsaw; `inside` corps of his stand in Warsaw's province, all the rest on the border of France. */
 function war(inside: number): Game {
