@@ -14,7 +14,7 @@
 import { skyKept, skyReadingKept } from './air';
 import { allied, atWar, fights, placed, roomForAll } from './game';
 import { SHORE_RISK, pull } from './goodshores';
-import { farGround, orderSeaMarch, waitsForShips } from './marches';
+import { farGround, forTheFront, orderSeaMarch, waitsForShips } from './marches';
 import { NAVY, foeShores, landingRisk, liftLeft, seaKept, seaPathTo, seaReadingKept, seaSearch } from './navy';
 import { fits } from './islands';
 import { harbourShut } from './neutralports';
@@ -288,7 +288,7 @@ export function sendSea(g: Game, plan: SeaReserves, only = -1): { went: SeaWay[]
     for (const x of goal.send) {
       const done = orderSeaMarch(g, x.c, goal.front.region);
       if (done.why || (!done.kept && !done.moved)) stayed.push({ c: x.c, why: done.why || 'the way is closed' });
-      else send.push({ ...x, months: done.kept ? Math.max(1, done.months) : 0 });
+      else { if (goal.own && !goal.gather) forTheFront(g, x.c); send.push({ ...x, months: done.kept ? Math.max(1, done.months) : 0 }); }
     }
     went.push(...send);
     if (send.length) goals.push({ ...goal, send });

@@ -9,10 +9,11 @@ import { atWar, computeSupply, placeName, removeCorps } from '../src/campaign/ga
 import { RING, attacksNow, readAgain } from '../src/campaign/goodattacks';
 import { SHORE_RISK } from '../src/campaign/goodshores';
 import { quietRowClass } from '../src/campaign/quiet';
+import { advanceMarches, farGround, marchOf, orderMarch } from '../src/campaign/marches';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { AIM_NEAR, SEA_CAMPS, SEA_CAMP_FAR, SEA_IDLE, aimFar, planSea } from '../src/campaign/seareserves';
-import type { Game } from '../src/campaign/types';
+import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { STILL, boldest } from '../unreal/TheaterCommand/Rules/moves-around';
 
@@ -198,5 +199,32 @@ describe('an army with no enemy near it and no front that wants it', () => {
     alone((g) => { g.nations.USA.sealift = 0; });
     expect(row(FAR)).toBeUndefined();
     expect(row(/^YOUR ARMY HAS NO SHIPS$/)!.tip).toMatch(/^\d+ of your \d+ divisions stand where no road leads to the front, most of them at Washington, .+, and you have no troopships\. Troopships built at .+ would take them over the sea: order them under BUILD\.$/);
+  }, 60000);
+});
+
+describe('corps on their way to a front that is gone', () => {
+  // (The newcomer's night of 26 December 2026: Germany gave in in November 1944, and ten American corps marched on for up to eight months
+  // to Oslo, Stettin and Liege, with Japan the only enemy left.)
+  it('halt and wait for orders, told in one line; a march of his own goes on', () => {
+    const g = open('feel4-ger-dec1941');
+    // (Three far from a place at the front, with no moves left this month, so that each keeps the order.)
+    const far = (to: number): Corps[] => g.corps.filter((c) => !c.dead && c.nat === 'GER' && c.kind === 'inf' && c.town === undefined && !c.job && c.joint === undefined && (farGround(g, c).get(to)?.cost ?? 0) > 8).slice(0, 3);
+    const to = planReserves(g)!.now.fronts.filter((f) => f.war).map((f) => f.region).find((r) => far(r).length === 3)!, three = far(to);
+    expect(three).toHaveLength(3);
+    const [own, ...sent] = three;
+    for (const c of three) { c.ap = 0; expect(orderMarch(g, c, to, c !== own)).toMatchObject({ kept: true, why: '' }); }
+    const text = saveGame(g), go = (gone: boolean): { told: string[]; marching: number[] } => {
+      const h = loadGame(text)!;
+      if (gone) for (const r of h.regions) if (atWar(h, 'GER', r.ctrl)) r.ctrl = 'GER';
+      for (const c of h.corps) c.ap = c.apMax;
+      const told = advanceMarches(h).told.map((x) => x.note);
+      return { told, marching: [...sent, own].map((c) => h.corps.find((x) => x.id === c.id)!).filter((c) => marchOf(h, c) >= 0 || c.reg === to).map((c) => c.id) };
+    };
+    expect(go(false).told.join(' ')).not.toContain('no enemy is left near there');
+    expect(go(false).marching).toHaveLength(3);
+    const over = go(true), line = over.told.filter((x) => x.includes('no enemy is left near there'));
+    expect(line).toHaveLength(1);
+    expect(line[0]).toBe(`2 of your corps have halted on their marches to ${g.regions[to].name}: no enemy is left near there. They wait for orders.`);
+    expect(over.marching).toEqual([own.id]);
   }, 60000);
 });

@@ -49,6 +49,7 @@
  *   marchAt:ID          the month the order was given
  *   marchAs:ID          how it stood when the march last left it (see settleMarches)
  *   marchStaff:ID       1 for a march his staff chose the place of, at one press for many (reserves.ts)
+ *   marchWar:ID         1 for one of those to a place with an enemy near it: with none left near, it ends (warGone)
  *   marchSea:ID         for an order over the sea, until it is over the water: 1, or 2 where it was given knowing that the
  *                       crossing is dangerous; with marchQuay:ID and marchPort:ID, its harbour and its port (id + 1)
  *   hot:MONTH           1 once that month's reach is written down, and
@@ -80,10 +81,31 @@ export const marchOf = (g: Game, c: Corps): number => { const v = g.flags[key(c.
 export const waitsForShips = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchSea:${c.id}`] !== undefined;
 /** Ends the standing marches of these corps, without a word. */
 export function forgetMarch(g: Game, ids: number[]): void {
-  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff']) delete g.flags[`${k}:${id}`];
+  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff', 'marchWar']) delete g.flags[`${k}:${id}`];
 }
 /** True for a march his staff ordered at a press of SEND (reserves.ts), and not he himself for that corps: a good attack on its way may take it along (goodattacks.ts). */
 export const staffMarch = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchStaff:${c.id}`] === 1;
+/** Within so many provinces of a place, going by land, an enemy still makes it a place at the front. */
+export const FRONT_NEAR = 3;
+/** Whether ground of an enemy of theirs lies within FRONT_NEAR provinces of a place. */
+function foeNear(g: Game, nat: string, to: number): boolean {
+  const seen = new Set<number>([to]);
+  let ring = [to];
+  for (let n = 0; n < FRONT_NEAR && ring.length; n++) {
+    const next: number[] = [];
+    for (const i of ring) for (const j of g.regions[i].nb) if (!seen.has(j)) { if (atWar(g, nat, g.regions[j].ctrl)) return true; seen.add(j); next.push(j); }
+    ring = next;
+  }
+  return false;
+}
+/** Notes that a march his staff chose goes to the front, so that it ends when the front there is gone. A place with no enemy near it is no such place: a border at peace, a harbour to gather in. */
+export function forTheFront(g: Game, c: Corps): void { const to = marchOf(g, c); if (to >= 0 && foeNear(g, c.nat, to)) g.flags[`marchWar:${c.id}`] = 1; }
+/**
+ * True for a march his staff sent to the front when nothing of the enemy is left near the place: the country there has given in, or
+ * the front has moved far on. (The newcomer's night of 26 December 2026: Germany gave in in November 1944, and ten American corps
+ * went on for up to eight months to Oslo, Stettin and Liege with Japan the only enemy left.)
+ */
+const warGone = (g: Game, c: Corps, to: number): boolean => g.flags[`marchWar:${c.id}`] === 1 && !foeNear(g, c.nat, to);
 const friendlyTo = (g: Game, c: Corps, id: number): boolean => { const r = g.regions[id]; return !!r && allied(g, c.nat, r.ctrl); };
 const lastReportId = (g: Game): number => (g.reports.length ? g.reports[g.reports.length - 1].id : 0);
 /**
@@ -348,7 +370,7 @@ export function orderMarch(g: Game, c: Corps, to: number, staff = false): MarchO
   g.flags[`marchLegs:${c.id}`] = moved > 0 ? 1 : 0;
   g.flags[`marchAt:${c.id}`] = g.turn;
   g.flags[`marchAs:${c.id}`] = standing(c);
-  if (staff) g.flags[`marchStaff:${c.id}`] = 1;
+  if (staff) { g.flags[`marchStaff:${c.id}`] = 1; forTheFront(g, c); }
   const left = farRoad(g, c, to);
   return { kept: true, moved, months: left ? marchMonths(c, left.cost) : 1, why: '' };
 }
@@ -523,6 +545,8 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
   const spoken = new Map<number, Corps[]>();
   const arrived: { c: Corps; to: number }[] = [], near: { c: Corps; to: number; rings: number }[] = [];
   const halted: { c: Corps; at: number; to: number; why: MarchEnd; one: string; many: string }[] = [];
+  // (Those his staff sent to a front that is gone.)
+  const quiet: { c: Corps; to: number }[] = [], NO_FOE = 'no enemy is left near there';
   // (Those that stand in a harbour and wait there for a ship, or for room at the port they are bound for.)
   const ashore: { c: Corps; at: number; port: number; cause: string }[] = [];
   for (const { id, c, to, ground } of live) {
@@ -543,6 +567,7 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
       near.push({ c, to, rings });
     };
     if (c.reg === to) { arrive(); continue; }
+    if (warGone(g, c, to)) { end('closed', haltWords(c, here, goal, NO_FOE, NO_FOE), c.reg); quiet.push({ c, to }); continue; }
     if (!canOrder(g, c)) { halt('closed', 'the way is closed'); continue; }
     // Its first leg always marches. After that it halts for news: an attack on it since its last leg, or (below)
     // a next halt the enemy can strike now and could not when the order was given.
@@ -647,6 +672,11 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const h = hs[0], at = g.regions[h.at].name, goal = g.regions[h.to].name;
     say(hs.length === 1 ? haltWords(h.c, at, goal, h.one, h.many)
       : `${h.c.name} and ${hs.length - 1} more corps have halted at ${at} on their march to ${goal}: ${h.many}. They wait for orders.`, h.at, hs.map((x) => x.c));
+  }
+  if (quiet.length) {
+    const goals = [...groups(quiet, (x) => `${x.to}`)].sort((a, b) => b.length - a.length).map((xs) => g.regions[xs[0].to].name), at = groups(quiet, (x) => `${x.c.reg}`).sort((a, b) => b.length - a.length)[0][0].c.reg;
+    const named = goals.length > 3 ? `${goals.slice(0, 3).join(', ')} and ${goals.length - 3} more places` : goals.length > 1 ? `${goals.slice(0, -1).join(', ')} and ${goals[goals.length - 1]}` : goals[0];
+    say(quiet.length === 1 ? haltWords(quiet[0].c, g.regions[at].name, goals[0], NO_FOE, NO_FOE) : `${quiet.length} of your corps have halted on their marches to ${named}: ${NO_FOE}. They wait for orders.`, at, quiet.map((x) => x.c));
   }
   if (waiting.length) {
     const byId = new Map(live.map((x) => [x.id, x.c] as const));
