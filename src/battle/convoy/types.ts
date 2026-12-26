@@ -141,6 +141,7 @@ export interface ConvoyExtra {
   // A boat's.
   dive?: Dive;
   keel?: number;
+  /** Her periscope shows above the water: at periscope depth on an old night; on a smart night only while it is raised (her look round, a look, her aim). */
   scope?: boolean;
   tubes?: number;
   heard?: number[];
@@ -204,8 +205,8 @@ export interface ConvoyTally {
   scuttled: number; rammed: number; shelled: number; crushed: number; captured: number;
 }
 
-/** A piece of the other side that a side has lost touch with: where and when it last knew of her (the faded 'last seen' mark). */
-export interface ConvoySpot { id: number; name: string; cls: ConvoyClass; x: number; y: number; t: number; dive?: Dive; kind?: Echo['kind'] }
+/** A piece of the other side that a side has lost touch with: where and when it last knew of her (the faded 'last seen' mark). 'scope': where an escort saw her periscope (a smart night). */
+export interface ConvoySpot { id: number; name: string; cls: ConvoyClass; x: number; y: number; t: number; dive?: Dive; kind?: Echo['kind'] | 'scope' }
 
 /** The night as one side sees it (ConvoySim.view): the core's picture, the marks of pieces lately lost from sight, and the pack's size. */
 export interface ConvoyView extends BattleView<ConvoyUnit> {

@@ -76,7 +76,15 @@ describe('the escorts', () => {
 
   it('never more away from the screen than the plan lets go', () => {
     let most = 0, cap = 0;
-    fight(ticket(RADAR, 23768, 'def', true), 'def', (s) => { const p = s.view('def').standing!; most = Math.max(most, p.away! - p.most!); cap = Math.max(cap, p.most!); });
+    fight(ticket(RADAR, 23768, 'def', true), 'def', (s) => {
+      const p = s.view('def').standing!;
+      // (a boat at the convoy's side is hunted whoever else is away, up to three in four of the guard: sim.ts AWAY_NEAR.
+      // Since the periscope rule of 26 December an escort that sights a periscope a few hundred metres off goes for it
+      // by that rule too, so this night sees five of six away for a moment)
+      const near = Math.ceil(0.75 * s.units.filter((u) => u.kind === 'dd' && u.state !== 'gone').length);
+      most = Math.max(most, p.away! - Math.max(p.most!, near - 1));
+      cap = Math.max(cap, p.most!);
+    });
     // (a hunt that began before the cap fell is run out, so one over is seen; never two)
     expect(most).toBeLessThanOrEqual(1);
     expect(cap).toBeLessThanOrEqual(4);
