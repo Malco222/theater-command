@@ -925,6 +925,12 @@ namespace SeaDay
 		// (foam, marks, columns: painted by no lamp, so by the two shares; and never bright enough to glow)
 		L.UnlitShare = 0.6 * N.Key + 0.6 * N.Sky;
 		L.HourLight = Scale(Rgb{ 0.80, 0.97, 1.18 }, L.UnlitShare);
+		{
+			// (the moon's colour and the sky's, as much of each as there is: in the day's own white, foam lay on the blue
+			// night like straw)
+			const Rgb Both = Mix(N.SkyTint, N.KeyTint, N.Key / std::max(N.Key + N.Sky, 1e-6));
+			L.FoamTint = Scale(Both, 1.0 / std::max(Luminance(Both), 1e-6));
+		}
 
 		// (the horizon: the scene's own by day at the night's share, in the night's blue; clouds take half as much of it as by
 		// day, or a closed deck's night would have no horizon at all for a ship to stand out against)
