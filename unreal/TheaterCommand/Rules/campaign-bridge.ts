@@ -159,7 +159,7 @@ import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
 import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
-import { fedAt } from '../../../src/campaign/wayover';
+import { fedAt, shipsKept } from '../../../src/campaign/wayover';
 import { setWayOver, wayOverHelp, wayOverOn } from '../../../src/campaign/wayoverrule';
 import { rifleWorksHelp, rifleWorksMark, rifleWorksOn, setRifleWorks } from '../../../src/campaign/rifleworks';
 import { isleKeepHelp, isleKeepOn, setIsleKeep } from '../../../src/campaign/islekeep';
@@ -6038,7 +6038,9 @@ function endMonth() {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       try { noteArrivals(s, foes0, held0); } catch { /* the list has one row fewer */ }
-      const out = advanceMarches(s);
+      // (Release 2, wayover.ts) The ships that the landing he has named needs stay in port for it.
+      const keep = ((): number => { try { return shipsKept(s, ghostsOf(s, me), true); } catch { return 0; } })();
+      const out = advanceMarches(s, keep);
       // (The same playtest, find 10) An army told to hold because nothing was worth doing there waits again where that has changed.
       try { settleLulls(s); } catch { /* the order stands another month */ }
       // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.

@@ -10,14 +10,14 @@ import { fieldRepairCost, fieldRepairing, whyNotFieldRepair } from '../../../src
 import { monthsUnfed, placeName, theName } from '../../../src/campaign/game';
 import { landReady } from '../../../src/campaign/goodshores';
 import { marchOf } from '../../../src/campaign/marches';
-import { plannedCrossing } from '../../../src/campaign/navy';
+import { liftLeft, plannedCrossing } from '../../../src/campaign/navy';
 import { inWords } from '../../../src/campaign/rifles';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import { arsenalOffers, orderArsenal, orderFieldRepair } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { forecastLine, weatherOn, zoneOfRegion } from '../../../src/campaign/weather';
 import { turnToDate } from '../../../src/core/ticket';
-import { dropWay, sendSecond, standing, starves, takeWay, waysOver, type SecondWave, type WayOver } from '../../../src/campaign/wayover';
+import { ENOUGH, dropWay, sendSecond, shipsKept, standing, starves, takeWay, wayReady, waysOver, type SecondWave, type WayOver } from '../../../src/campaign/wayover';
 import { WAYOVER, wayOverOn } from '../../../src/campaign/wayoverrule';
 import { NOT_UP, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -75,13 +75,16 @@ function beach(s: Game, w: WayOver): { text: string; tone: string } {
 /** What it would take to stay, where the force would not. */
 const stay = (h: NonNullable<WayOver['hold']>): string => `It would have ${count(h.has, 'division')} there by then, and about ${inWords(h.need)} would be needed to stay`;
 
+/** (The second night of whole campaigns, 26 December 2026.) The landing is ready and every ship he has went with other corps this month: they stay in port for it as the next month opens (wayover.ts shipsKept). '' with a ship left, and for a landing that is not ready. */
+const shipsGone = (s: Game, w: WayOver): string => (wayReady(s, w) && liftLeft(s, s.human!) <= 0 ? 'Your ships have all sailed this month. Next month they stay in port for this landing, and corps on their way overseas wait for the ship after it.' : '');
+
 /** Who would go and where they stand. */
 function force(s: Game, w: WayOver): string {
   const { there, coming, rest } = standing(s, w), all = [...there, ...coming, ...rest], q = at(s, w.quay);
   if (!all.length) return `No corps of yours that is free could be at ${q} within ${aboutMonths(WAYOVER.gather).replace('about ', '')}.`;
   const stands = there.length === all.length ? ` ${all.length === 1 ? 'It stands' : 'All stand'} at ${q}.`
     : ` ${there.length ? `${upFirst(corpsN(there.length))} ${there.length === 1 ? 'stands' : 'stand'} at ${q}` : `None is at ${q} yet`}${coming.length ? `, ${coming.length === 1 ? 'one is' : `${inWords(coming.length)} are`} on the way` : ''}${rest.length ? `; ${rest.length === all.length ? 'they' : 'the rest'} could be there in ${aboutMonths(w.months)}` : ''}.`;
-  return `${upFirst(corpsN(all.length))} would go: ${listed(all.map((c) => c.name))}.${stands} ${w.lift > 0 ? `Your ships carry ${corpsN(w.lift)} a month.` : 'You have no troopships: build them at a shipyard first.'}`;
+  return `${upFirst(corpsN(all.length))} would go: ${listed(all.map((c) => c.name))}.${stands} ${w.lift > 0 ? `Your ships carry ${corpsN(w.lift)} a month.${w.planned && there.length && (there.length >= ENOUGH || !coming.length) && liftLeft(s, s.human!) <= 0 ? ' All of them have sailed this month.' : ''}` : 'You have no troopships: build them at a shipyard first.'}`;
 }
 
 /** The corps of the second wave no order has yet sent to its quay. */
@@ -220,6 +223,9 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
       label: `LAND ${go.corps.length} CORPS NOW`, act: `strike:l${w.quay}.${w.beach}`, ok: up,
       tip: up ? `Sends ${go.corps.length === 1 ? 'this corps' : `these ${inWords(go.corps.length)} corps`} over the sea to ${at(s, w.beach)} now: ${listed(s.corps.filter((c) => !c.dead && go.corps.includes(c.id)).map((c) => c.name))}. ${!w.seen ? `You cannot see who holds ${at(s, w.beach)}, so nobody can give you the odds.` : go.foes ? `The fight for the beach is decided at once: a chance of about ${pct(go.chance)}%.` : 'You can see nobody there today.'}${w.after === 'lost' ? ` Your staff expects ${go.corps.length === 1 ? 'it' : 'them'} ${THROWN}${w.second ? ' unless a second wave follows' : ''}.` : ''}` : NOT_UP,
     });
+    // (America, December 1942: "THE LANDING AT RENNES IS READY", and no button beside it, for no ship was left.)
+    const gone = go ? '' : shipsGone(s, w);
+    if (gone) buttons.push({ label: `LAND ${there.length} CORPS NOW`, act: `strike:l${w.quay}.${w.beach}`, ok: false, tip: up ? gone : NOT_UP });
     if (w.better) buttons.push({ label: `PLAN FOR ${s.regions[w.better.beach].name.toUpperCase()} INSTEAD`, act: `moves:way:${w.better.quay}.${w.better.beach}`, ok: up, tip: up ? `Your staff would rather land at ${at(s, w.better.beach)}, from ${at(s, w.better.quay)}${w.better.chance === null ? '' : `: a chance of about ${pct(w.better.chance)}% of getting ashore, against ${pct(w.chance ?? 0)}% here`}. The press names it as your plan and sends the corps there.` : NOT_UP });
     if (n) buttons.push({ label: `SEND ${n} MORE CORPS`, act: `moves:way:${w.quay}.${w.beach}`, ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${inWords(n)} corps`} of the force that ${n === 1 ? 'has' : 'have'} no order yet to ${q}.` : NOT_UP });
     const more = w.second && !n ? unsent(s, w.second).length : 0;
@@ -270,15 +276,15 @@ export function wayHalf(s: Game, up: boolean): WayHalf {
 
 export interface LandingRow { k: string; t: string; tip: string; cls: string; first?: true; said: string }
 
-/** The list draws a row of this many letters. From this many corps on the quay a landing can go without waiting for the last. */
-const TITLE = 34, ENOUGH = 3;
+/** The list draws a row of this many letters. */
+const TITLE = 34;
 
 /**
  * The row of the chief's list for the crossing he has made his plan (the playtest of 26 December 2026: America's plan
  * stood nine months, five corps on the quay and nobody seen on the beach, and the list never spoke of it). Ready to
  * sail: it leads the rows with nothing due, and a press takes the army on the quay in hand. Held up by the sky or the
  * sea, short of a second wave or too weak for what stands there: which of them, and who works on it. While fewer than ENOUGH corps stand on the
- * quay and others are still on their way there is nothing for him to do and no row, and without a plan nothing is worked
+ * quay and others are still on their way, or the second wave is, there is nothing for him to do and no row, and without a plan nothing is worked
  * out for it.
  */
 export function landingRow(s: Game, up: boolean): LandingRow | null {
@@ -297,12 +303,22 @@ export function landingRow(s: Game, up: boolean): LandingRow | null {
   if (w.second && alone) return { ...page, t: 'YOUR LANDING NEEDS A SECOND WAVE', said: `your landing at ${to} needs a second wave (MOVE THE ARMY)`, tip: `${stand} ${look} ${wave(s, w)}${more} Open MOVE THE ARMY to gather it.` };
   if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return { ...page, t: 'YOUR LANDING IS TOO WEAK', said: `your landing at ${to} is too weak (MOVE THE ARMY)`, tip: `${stand} ${look}${couldUse(s, w)}${more} ${open}` };
   if (starves(w.dry)) return { ...page, t: 'YOUR LANDING HAS NO HARBOUR', said: `your landing at ${to} has no harbour (MOVE THE ARMY)`, tip: `${stand} ${harbour(s, w)}${more} ${open}` };
+  // (Its second wave is on its way to the quay it lands from: nothing for him to do until it stands there, and the page says how far it is.)
+  if (!wayReady(s, w)) return null;
+  const gone = shipsGone(s, w);
+  if (gone) return { ...page, t: 'YOUR LANDING WAITS FOR SHIPS', said: `your landing at ${to} waits for ships (MOVE THE ARMY)`, tip: `${stand} ${gone}${more} ${open}` };
   const t = `THE LANDING AT ${to.toUpperCase()} IS READY`;
   const dry = harbour(s, w);
   return {
     k: `siege:${w.quay}`, cls: 'landing', first: true, t: t.length <= TITLE ? t : 'YOUR LANDING IS READY', said: `your landing at ${to} is ready`,
     tip: `${stand} ${sea} ${look}${dry ? ` ${dry}` : ''}${w.second ? ` ${wave(s, w)}` : ''}${more} Click to take the army in hand, and hold the pointer over ${to} for the landing's card. The order to sail is yours.`,
   };
+}
+
+/** For the section that ships corps elsewhere: that the landing he has named is ready and wants those ships first; '' without one. */
+export function landingFirst(s: Game): string {
+  const n = shipsKept(s, ghostsOf(s, s.human)), w = n ? waysOver(s, ghostsOf(s, s.human)).find((x) => x.planned) : undefined;
+  return w ? ` Your landing at ${at(s, w.beach)} is ready and needs the ships for ${corpsN(n)}: sail it first, or it waits another month.` : '';
 }
 
 /** The great enemy whose way stands on the page with a crossing to take; '' for none. */

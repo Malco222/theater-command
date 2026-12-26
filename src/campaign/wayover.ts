@@ -22,7 +22,7 @@ import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { whatIf } from './look';
 import { farGround, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch } from './marches';
-import { NAVY, coverWaits, foeShores, hisReach, landingOpts, lookAcross, ownFronts, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, skyBar, skyDenied, wayWeights } from './navy';
+import { NAVY, coverWaits, foeShores, hisReach, landingOpts, liftLeft, lookAcross, ownFronts, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, skyBar, skyDenied, wayWeights } from './navy';
 import { harbourShut } from './neutralports';
 import { boundBy } from './promised';
 import { planReserves, reservesOf } from './reserves';
@@ -514,6 +514,41 @@ export function standing(g: Game, w: WayOver): { there: Corps[]; coming: Corps[]
     (x.c.reg === w.quay ? there : marchOf(g, x.c) === w.quay ? coming : rest).push(x.c);
   }
   return { there, coming, rest };
+}
+
+/** From this many corps on the quay a landing can go without waiting for the last. */
+export const ENOUGH = 3;
+
+/**
+ * Whether the landing he has named could sail this month, his ships apart: enough of the force on the quay, the sea and the
+ * sky open to it, a beach his staff would take, and where it would be thrown back alone, the second wave standing at its own
+ * quay (as many of it as his ships carry in a month), to land beside it the month after.
+ */
+export function wayReady(g: Game, w: WayOver): boolean {
+  const { there, coming } = standing(g, w);
+  if (!w.planned || w.lift <= 0 || !there.length || (coming.length && there.length < ENOUGH)) return false;
+  if (w.barred || (w.risk >= WAYOVER.risk && !w.clear)) return false;
+  if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return false;
+  return !w.second || secondStands(w);
+}
+/** Whether as much of the second wave as his ships carry in a month stands at its quay. */
+export const secondStands = (w: WayOver): boolean => !!w.second && w.second.force.filter((x) => !x.c.dead && x.c.reg === w.second!.quay).length >= Math.min(Math.max(1, w.lift), w.second.force.length);
+
+/**
+ * The ships that stay in port as his month opens, for the landing he has named and that is ready to sail: one for each corps
+ * of it on the quay; 0 without one. (The second night of whole campaigns, 26 December 2026. America, December 1942 to March
+ * 1943: "THE LANDING AT RENNES IS READY", four corps in Wales, a beach nobody was seen on, and no button to sail them by.
+ * The corps on their way over the ocean, the plan's own second wave among them, had taken every ship on the first day of
+ * each month, before he could give an order. On other dice Kushiro stood ready for ten months.) The corps on a march of
+ * months wait for the next ship (marches.ts advanceMarches); an order he gives himself takes any ship that is there.
+ * `opens`: asked before the month's marches go, so what is read of the war after them is worked out anew.
+ */
+export function shipsKept(g: Game, told: Told[] = [], opens = false): number {
+  const me = g.human;
+  if (!me || !wayOverOn(g) || !plannedCrossing(g, me)) return 0;
+  const w = waysOver(g, told).find((x) => x.planned);
+  if (opens) kept.delete(g);
+  return w && wayReady(g, w) ? Math.min(standing(g, w).there.length, liftLeft(g, me)) : 0;
 }
 
 /** What is still wanting before the landing can sail, each as the end of "Still wanting: ...". */
