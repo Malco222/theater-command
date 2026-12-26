@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/SeaLiveEye.h"
+#include "Battle/SeaPlunge.h"
 #include "Battle/SeaShow.h"
 #include "Battle/ShipEnd.h"
 
@@ -28,6 +29,10 @@
  * back to her as she rears up, rolls over or slides down, from among her people in the water; a magazine is seen whole, from a
  * mile off; and it has long glasses: past her guns at the ship she fires at, and a ship among the columns of water from far away. It
  * opens on a sweep along the flagship and over her bow toward the enemy. The ends of small ships after the first two give way.
+ *
+ * With bPlunge and bDrench besides (the row "seadrench"; Battle/SEA-GRAND.md, "Water over the bow") it films the sea itself: low off
+ * a ship's bow as she goes into a wave, which it knows two seconds ahead (Battle/SeaPlunge), and from her deck as a shell goes in
+ * close beside her and its water comes down on her men (Battle/SeaSoak).
  *
  * Every shot moves with what it shows and every change of shot is a clean cut. Plain C++, no engine: Tools/sea_director
  * films whole battles with it.
@@ -62,11 +67,14 @@ namespace SeaDirector
 		Shoulder,  // through a long glass past a ship as her guns fire, at the one she fires at
 		Bracket,   // through a long glass at a ship as a salvo falls round her
 		Sweep,     // the film's first picture: along the flagship from astern and up over her bow toward the enemy
+		// Only with bPlunge, and with bDrench and Men:
+		Plunge,    // from a boat that goes along low off her bow, as she goes into a sea and throws it aside
+		Drench,    // on her deck as a shell goes in beside her, and its water comes down on her
 		Count
 	};
 	const char* NameOf(Kind What);
 
-	/** A ship's living crew, for the two shots among them (Battle/SeaAboard gives it; another may stand in for it in a test). Her
+	/** A ship's living crew, for the shots among them (Battle/SeaAboard gives it; another may stand in for it in a test). Her
 	 * own frame: x ahead of amidships, y to starboard, z up from her waterline, metres. */
 	struct Aboard
 	{
@@ -110,6 +118,23 @@ namespace SeaDirector
 		};
 		/** False for a gun that stands as it was built: the shot is as ByGun laid it. */
 		virtual bool Holds(int /*Key*/, int /*Gun*/, const Vec& /*Eye*/, Held& /*Out*/) const { return false; }
+		/** The water of a shell that went in beside her, in her own frame as she lies in that moment: the column's foot at the sea and
+		 * how high it goes (metres), how fast she leaves it astern (metres a second), and where on her deck its water breaks, so many
+		 * seconds from now, and how high it splashes up there. */
+		struct Water
+		{
+			struct Fall
+			{
+				Vec At;
+				double After = 0.0, High = 0.0;
+			};
+			Vec Column;
+			double High = 0.0, Astern = 0.0;
+			std::vector<Fall> Falls;
+		};
+		/** On her deck as that water comes down: it looks at the column first (Look0) and then where the water breaks (Look1). False:
+		 * no place shows it. */
+		virtual bool ByWater(int /*Key*/, const Water& /*Is*/, const Vec& /*Sun*/, unsigned /*Turn*/, Stand& /*Out*/) const { return false; }
 	};
 
 	/** How far the horizon leans in a picture made from her deck, degrees (SeaLiveEye::Shot::Roll): whoever holds the camera stands
@@ -145,6 +170,9 @@ namespace SeaDirector
 		/** The shots of the row "seaepic" (with bGrand), and what it knows of how a ship goes down (null: by the show's own word). */
 		bool bEpic = false;
 		const Doom* Dying = nullptr;
+		/** The shots of the row "seadrench" (with bGrand): bows throw sheets of water (the row "seaspray"), and the water of a shell
+		 * that misses comes down on the ship beside it (the row "seafling"; with Men). */
+		bool bPlunge = false, bDrench = false;
 
 		bool Rolling() const { return bRolling; }
 		Kind Showing() const { return Now.What; }
@@ -159,13 +187,19 @@ namespace SeaDirector
 		int KeepsColumns() const
 		{
 			if (!bGrand || !bRolling) return 0;
-			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss || Now.What == Kind::Bracket ? 6 : 3;
+			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss || Now.What == Kind::Bracket || Now.What == Kind::Drench ? 6 : 3;
 		}
 		/** Those are kept for shells that fall within so many metres of the eye (SeaShow::ColumnRoom::KeptWithin): a long glass
 		 * stands far from the ship it shows. */
 		double KeepsWithin() const { return bRolling && Now.What == Kind::Bracket ? std::max(900.0, Now.Off0 + 500.0) : 900.0; }
-		/** The shot has stood its time by the next frame, and waits for no moment. */
-		bool Ends(double RealDt) const { return bRolling && Now.Due < 0.0 && Now.T + RealDt >= Now.For; }
+		/** The shot has stood its time by the next frame, and waits for no moment. (Not while a bow goes into a sea within a second or
+		 * two that is to be the next picture: over a leap of the clock it would be another sea.) */
+		bool Ends(double RealDt) const
+		{
+			if (!bRolling) return false;
+			if (Now.What == Kind::Plunge) return Now.Past + RealDt >= Now.After && Now.T + RealDt >= Now.Least;
+			return Now.Due < 0.0 && Now.T + RealDt >= Now.For && !(bSeaComes && Now.T < Now.Most);
+		}
 		/** The pace it holds the battle to while it shows a ship's end or her magazine, 0 for any other picture: a pursuit runs at
 		 * twice the pace, and a cruiser that goes down in five seconds is a toy. (SeaLiveEye::Seen::Pace is the pace without it.) */
 		double Holds() const { return bRolling && bEpic && (Now.What == Kind::LastOf || Now.What == Kind::Blast) ? 1.0 : 0.0; }
@@ -195,6 +229,8 @@ namespace SeaDirector
 			/** LastOf: how she goes, the seconds of her end that have run (at its own pace) and that pace. */
 			ShipEnd::Hers Ends;
 			double Since = 0.0, Slow = 1.0;
+			/** Drench: the shell's place on the board and how high its column goes. */
+			double WetX = 0.0, WetY = 0.0, WetHigh = 0.0;
 		};
 		struct Take
 		{
@@ -222,9 +258,10 @@ namespace SeaDirector
 			/** Bridge: metres to starboard of her middle line the camera stands (Ahead of her middle), and how far it looks down
 			 * (degrees); Bear is then off her bow and not from north. */
 			double Abeam = 0.0, Down = 0.0;
-			/** GunCrew, OverSide: the place aboard her. */
+			/** GunCrew, Drench, OverSide: the place aboard her; Drench: when the first of the water comes down (real seconds). */
 			Aboard::Stand Stand;
 			Aboard::Rail Rail;
+			double Wets = 0.0;
 		};
 		/** A ship as a place that moves, for judging a shot before it is taken. */
 		struct Mark
@@ -246,11 +283,17 @@ namespace SeaDirector
 		bool Begin(const SeaLiveEye::Seen& In, const Beat& From);
 		/** What of her crew is worth a shot, and that shot, if there is a place for a camera. */
 		void Crews(const SeaLiveEye::Seen& In, std::vector<Beat>& Out) const;
+		/** The bows about to go into a sea, and the ships a shell has just gone in beside. */
+		void Seas(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
+		/** What the water of that shell does to her (nothing: it does not reach her). */
+		static Aboard::Water WaterOn(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship, double X, double Y, double High);
+		/** Whether what it shows now may be left at once for the deck of a ship that is drenched. */
+		bool Gives() const;
 		/** The ships going down whose last minute is on or near. */
 		void Dies(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
 		/** Men in the water and what they hold on to, between a camera on the water and what it looks at. */
 		static double People(const SeaLiveEye::Seen& In, const Vec& Eye, const Vec& At, double Lens);
-		bool Among(const Beat& From, Take& Out);
+		bool Among(const SeaLiveEye::Seen& In, const Beat& From, Take& Out);
 		SeaLiveEye::Shot AmongThem(double U, double Dt);
 		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
 		double Try(const SeaLiveEye::Seen& In, const Beat& From, const SeaShow::ShipOut& Ship, double Bear, Take& Out) const;
@@ -297,6 +340,18 @@ namespace SeaDirector
 		std::map<int, std::pair<double, std::string>> EndsAt;
 		std::vector<int> Acted;
 		int SmallEnds = 0;
+		/** Every bow in the sea, watched; one that is to be the next picture is all but there; when such a picture was last shown,
+		 * and one of a deck drenched (seconds of film). */
+		SeaPlunge::Watch Bows;
+		bool bSeaComes = false, bFought = false; // (bFought: somebody has fired)
+		double PlungeAt = -1.0e9, DrenchAt = -1.0e9;
+		/** The shells that went into the sea in this moment and whose water falls on whatever is close by. */
+		struct Wet
+		{
+			double T = 0.0, X = 0.0, Y = 0.0, High = 0.0;
+		};
+		std::vector<Wet> Wets;
+		double SoughtAt = -1.0; // (the last frame, in seconds of film, in which a place aboard was sought for one)
 		Aboard::Frame Deck;
 		unsigned Turn = 0;
 	};

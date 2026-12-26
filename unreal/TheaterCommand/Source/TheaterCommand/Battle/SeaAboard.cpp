@@ -409,6 +409,36 @@ namespace SeaAboard
 		return Best > 0.0;
 	}
 
+	bool ByWater(const Her& Ship, const Aboard::Water& Is, const Vec& Sun, unsigned Turn, Aboard::Stand& Out)
+	{
+		Out = Aboard::Stand();
+		SeaRush::Crew Then;
+		if (!Ship.Decks || !Ship.Decks->Good() || !Ship.Men || !Ship.Rush || Ship.Rush->NearPoints != Ship.Men->NearPoints || !Ship.Foresee || !Ship.Foresee(SeaSoak::Every, SeaSoak::Many, -1.0, Then)) return false;
+		// (what comes down on her comes down on her deck or on the roof over it)
+		Aboard::Water On = Is;
+		On.Falls.clear();
+		for (Aboard::Water::Fall F : Is.Falls)
+			if (ShipDecks::DeckAt(*Ship.Decks, F.At.X, F.At.Y, F.At.Z)) On.Falls.push_back(F);
+		std::vector<SeaSoak::Barrel> Great;
+		if (Ship.Barrels) Ship.Barrels(Great);
+		double Best = 0.0;
+		for (size_t K = 0; K < Ship.Rush->Stands.size(); ++K)
+		{
+			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun);
+			if (One.Worth < SeaSoak::Least) continue;
+			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K));
+			if (Good <= Best) continue;
+			Best = Good;
+			Out.Eye0 = Out.Eye1 = One.Eye;
+			Out.Look0 = One.Eye + SeaRush::WayOf(One.Yaw0, One.Up0) * 12.0;
+			Out.Look1 = One.Eye + SeaRush::WayOf(One.Yaw1, One.Up1) * 12.0;
+			Out.Lens = SeaSoak::Lens;
+			Out.Good = Good;
+			Out.Men = static_cast<int>(std::lround(One.Men));
+		}
+		return Best > 0.0;
+	}
+
 	// ---- What the scene hands the director -----------------------------------------------------------------------------------
 
 	void Men::Fires(int Key, int Gun, double BattleT, const Vec& Aim)
@@ -513,5 +543,11 @@ namespace SeaAboard
 	{
 		Her Ship;
 		return Of && Of(Key, Ship) && SeaAboard::ByRail(Ship, Side, Sun, Turn, Out);
+	}
+
+	bool Men::ByWater(int Key, const Water& Is, const Vec& Sun, unsigned Turn, Stand& Out) const
+	{
+		Her Ship;
+		return Of && Of(Key, Ship) && SeaAboard::ByWater(Ship, Is, Sun, Turn, Out);
 	}
 }

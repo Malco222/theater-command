@@ -2,6 +2,7 @@
 
 #include "Battle/SeaDirector.h"
 #include "Battle/SeaRush.h"
+#include "Battle/SeaSoak.h"
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipGunPlaces.h"
@@ -92,6 +93,7 @@ namespace SeaAboard
 		// Where the men at a gun have their heads now, her own frame; empty or false: not known, they are where her crew's rule takes them.
 		std::function<bool(int Gun, std::vector<Vec>& Out)> Heads;
 		const SeaRush::Hers* Rush = nullptr; // the places to film her men from as they run to their guns (Battle/SeaOpening)
+		std::function<void(std::vector<SeaSoak::Barrel>& Out)> Barrels; // those of her turrets as they lie now; empty: not known
 		// Where her men will be from now on, as ShipCrew::Fleet::Foresee; empty or false: not known.
 		std::function<bool(double Every, int Many, double GongIn, SeaRush::Crew& Out)> Foresee;
 		SeaDirector::Aboard::Frame Lies;
@@ -137,6 +139,10 @@ namespace SeaAboard
 	 * stand now (where that is known). */
 	bool ByRail(const Her& Ship, int Side, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Rail& Out);
 
+	/** On her deck as the water of a shell that went in beside her comes down: of the places her men's run was filmed from, the one
+	 * that shows the column, the water and her men best. */
+	bool ByWater(const Her& Ship, const SeaDirector::Aboard::Water& Is, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Stand& Out);
+
 	/** What the scene hands the director (Director::Men). */
 	class Men : public SeaDirector::Aboard
 	{
@@ -155,6 +161,7 @@ namespace SeaAboard
 		bool ByGun(int Key, int Gun, const Vec& Sun, unsigned Turn, Stand& Out) const override;
 		bool ByRail(int Key, int Side, const Vec& Sun, unsigned Turn, Rail& Out) const override;
 		bool Holds(int Key, int Gun, const Vec& Eye, Held& Out) const override;
+		bool ByWater(int Key, const Water& Is, const Vec& Sun, unsigned Turn, Stand& Out) const override;
 
 	private:
 		struct Burst

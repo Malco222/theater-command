@@ -364,6 +364,34 @@ void ASeaBattle::BoardShips()
 		Out.Lies.Ahead = Way(Hers.Ahead);
 		Out.Lies.Starboard = Way(Hers.Starboard);
 		Out.Lies.Up = Way(Hers.Up);
+		if (bSeaDrench)
+		{
+			// (a camera on her weather deck keeps clear of her great guns, wherever they are trained)
+			Out.Barrels = [this, Key, Lies = Out.Lies](std::vector<SeaSoak::Barrel>& Great)
+			{
+				TArray<FStageTurret> Turrets;
+				const double* Long = DrawnLong.Find(Key);
+				if (!Stage || !Stage->Turrets(Key, Turrets)) return;
+				for (const FStageTurret& Each : Turrets)
+				{
+					TArray<FVector> Muzzles;
+					FVector Bore = FVector::ForwardVector;
+					bool bNear = false;
+					if (!Stage->TurretMuzzles(Key, Each.Mount, Muzzles, Bore, bNear)) continue;
+					const auto Hers = [&Lies](const FVector& Off)
+					{
+						const SeaAboard::Vec V{ Off.X, Off.Y, Off.Z };
+						return SeaAboard::Vec{ V.X * Lies.Ahead.X + V.Y * Lies.Ahead.Y + V.Z * Lies.Ahead.Z, V.X * Lies.Starboard.X + V.Y * Lies.Starboard.Y + V.Z * Lies.Starboard.Z, V.X * Lies.Up.X + V.Y * Lies.Up.Y + V.Z * Lies.Up.Z };
+					};
+					const FVector Middle(Lies.At.X, Lies.At.Y, Lies.At.Z);
+					for (const FVector& Muzzle : Muzzles)
+					{
+						const FVector Is = BoardOf(Muzzle);
+						Great.push_back({ Hers(Is - Middle), Hers((BoardOf(Muzzle + Bore * UnitsPerMetre) - Is).GetSafeNormal()), FMath::Clamp(0.055 * (Long ? *Long : 200.0), 4.0, 16.0) });
+					}
+				}
+			};
+		}
 		return true;
 	};
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: the film camera goes among the men of the finer ships (%d models with a place at their guns)."), static_cast<int32>(Faces->size()));
@@ -488,6 +516,10 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 			L.Film.bEpic = FilmDoom.IsValid();
 			L.Film.Dying = FilmDoom.Get();
 			L.Film.SunUp = SunUp;
+			// (a bow that goes into a sea, where the bows throw their filmed sheets; a deck under the water of a near miss, where the
+			// misses fling theirs over the ships)
+			L.Film.bPlunge = bSeaDrench && Weather.IsValid() && Effects.IsValid() && Effects->HasFilmWater();
+			L.Film.bDrench = bSeaDrench && bFlungWater && FilmMen.IsValid() && Effects.IsValid() && Effects->HasFilmFling();
 		}
 		Filmed = L.Film.Frame(In, BattleT);
 	}
