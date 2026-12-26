@@ -116,6 +116,8 @@ describe('the FORCES page, as the 3D game shows it', () => {
     expect(top.tip).toBe('21 armies stand where no enemy is next door. One press tells them all to hold: they ask for no more orders, month after month, until you give one or an enemy comes next door. Armies beside the enemy are left to you.');
     expect(page.top.some((b) => b.act === 'postnone')).toBe(false);
     for (const row of armies()) expect(row.buttons.map((b) => b.label)).toEqual(['GO THERE', 'HOLD THIS LINE']);
+    // (The page's note says that they can still move; a row says it only where some of its corps have used their month.)
+    for (const row of armies()) expect(row.lines.join(' ')).not.toMatch(/\. \d+ corps can still move/);
   });
 
   it('one press: the notice says how many, nobody asks for orders, and every row says it holds', () => {
@@ -151,7 +153,7 @@ describe('the FORCES page, as the 3D game shows it', () => {
     expect(round()).toMatchObject({ bright: 9, quiet: 0, all: 11 });
     const page = forces(), rows = armies();
     expect(page.note).toBe('11 of your armies can still move this month. They are listed first. 9 armies hold their lines and ask for no orders.');
-    const holds = rows.map((r) => r.lines[1].startsWith('It holds this line'));
+    const holds = rows.map((r) => r.lines[1]?.startsWith('It holds this line'));
     expect(holds.filter(Boolean).length).toBe(9);
     expect(holds.indexOf(true)).toBe(11);
     expect(holds.slice(11).every(Boolean)).toBe(true);
@@ -190,7 +192,7 @@ describe('the FORCES page, as the 3D game shows it', () => {
     // An order given while it was on (or in an older save) is shown, and can be taken back.
     holdArmy(g, rear, true);
     TC.load(saveGame(g));
-    const row = armies().find((r) => r.lines[1].startsWith('It holds this line'))!;
+    const row = armies().find((r) => r.lines[1]?.startsWith('It holds this line'))!;
     expect(row.buttons.map((b) => b.label)).toEqual(['GO THERE', 'TAKE THE ORDER BACK']);
     expect(forces().top.filter((b) => b.act.startsWith('post')).map((b) => b.label)).toEqual(['TAKE BACK 1 HOLD ORDER']);
     expect(act(`posthold:${rear}:0`).ok).toBe(true);

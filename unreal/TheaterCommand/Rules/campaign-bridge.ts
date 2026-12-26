@@ -11322,7 +11322,7 @@ function forcesPage(s: Game): Page | null {
       sort: (moving.length && holds !== 'all' ? 0 : 1) * 1e6 - cs.reduce((n, c) => n + men(c), 0) / 1000,
       row: {
         nat: me, title: `${s.regions[reg].name}${gen ? `  ·  ${gen}` : ''}`,
-        lines: [`${corpsAndForts(cs)}, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, hides ?? '', held || (moving.length ? `${moving.length} corps can still move this month.` : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
+        lines: [`${corpsAndForts(cs)}, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, hides ?? '', held || (moving.length ? (moving.length < cs.length ? `${moving.length} of its ${cs.length} corps can still move this month.` : '') : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
         buttons,
       },
     };
@@ -16151,7 +16151,8 @@ function diplomacy() {
     options: opts.map((o) => {
       const T = PATH_TEXT[o.id];
       // (The line on wars to come is for whoever still weighs the step: not for a member who is at war already.)
-      let text = o.now && foes.length ? T.text.replace(/ You are at war with nobody until .*$/, '') : T.text;
+      // (And who has a war already, as Japan in September 1939, reads "You are at war with nobody" beside it of no step.)
+      let text = !foes.length ? T.text : T.text.replace(/ You are at war with nobody until (.*)$/, o.now ? '' : ' It brings no new war until $1');
       if (o.id === 'alone' && !o.now && o.ok) text = `Step back to strict neutrality: you stop leaning toward ${at > 0 ? 'the Axis' : 'the Allies'}, and answer to nobody.`;
       if (o.id === 'join' && others.length) text += ` Its members today: ${listOf(others.map((n) => theName(s, n.id)))}.`;
       if (o.id === 'join' && o.now && leagueInvites(s).some((x) => x.ok)) text += ' Every country you invite is one more whose war becomes yours.'; // (find 7: said over the INVITE buttons)
