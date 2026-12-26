@@ -4298,7 +4298,7 @@ def build_land_grass_or_tell():
             unreal.log_error("Theater Command: and the half-built M_LandGrass could not be removed:\n" + traceback.format_exc())
 
 
-FILM_SKIES = ("T_LandSkyFair", "T_LandSkyTowers", "T_LandSkyLow", "T_LandSkyDeck")
+FILM_SKIES = ("T_LandSkyFair", "T_LandSkyTowers", "T_LandSkyLow", "T_LandSkyDeck", "T_LandSkyDry")
 
 
 def build_land_film_sky():

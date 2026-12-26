@@ -2045,7 +2045,9 @@ int main(int Argc, char** Argv)
 		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && (Bm.Crown.Empty() || Bm.Class == LandField::BaseMesh::Draw::House) && Bm.CrownCards.Empty())) bUvs = false;
 		if (!bUvs) BadCards += std::string(" ") + BaseNames[B];
 		// (the slabs of grass, on trial "thickgrass", have a picture of their own: CheckSlabs; a garden's plants have the leaves')
-		if (!Bm.Cards.Empty() && !Bm.bGrass && B < static_cast<int>(LandField::Base::Clut0)) ++Carded;
+		// (nor does a region's own low scrub in the fern's place count, the desert's thorn bush: twigs' leaves, and no boughs)
+		const bool bScrub = static_cast<LandField::Base>(B) == LandField::Base::Fern && !Bm.bBoughs;
+		if (!Bm.Cards.Empty() && !Bm.bGrass && !bScrub && B < static_cast<int>(LandField::Base::Clut0)) ++Carded;
 	}
 	// LAND_FIELD_DIGEST=1: a digest of everything laid (the tiles' three meshes, the ring, every base's levels, every
 	// instance), so a change meant to leave the ground as it was can be shown to (the same digest before and after).
@@ -3130,7 +3132,8 @@ int main(int Argc, char** Argv)
 		// it, so the pieces are matched 4 m inside the overlap, where every try that lays one lies within it)
 		const bool bRuts = F.Tried("trigh") && LookLaid == "desert";
 		auto Inside = [&](const LandField::Placed& P) {
-			const double M = bRuts && (P.Kind == LandField::Base::Clut5 || P.Kind == LandField::Base::Trodden || P.Kind == LandField::Base::Stubble) ? 6.0 : 10.0;
+			// (reeds stand in clumps, each some way off the try that lays them)
+			const double M = P.Kind == LandField::Base::Reed ? 6.0 : bRuts && (P.Kind == LandField::Base::Clut5 || P.Kind == LandField::Base::Trodden || P.Kind == LandField::Base::Stubble) ? 6.0 : 10.0;
 			return P.X >= CX - M && P.X < CX + M && P.Y >= CY - M && P.Y < CY + M;
 		};
 		std::vector<std::pair<float, float>> PA, PB;

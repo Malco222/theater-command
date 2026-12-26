@@ -147,8 +147,9 @@ namespace LandScape
 			return All && Water * 12 > All ? Look::Island : Look::Jungle;
 		}
 		// The dry steppe east of the Volga (Mongolia, Khalkhin Gol, Kazakhstan, Iran, the Horn): short grass and sand, no
-		// farms. The lower Don and the Volga by Stalingrad stay the east's farmland and its winter.
-		if (Is(C, "steppe") && !(F.Lon > 38.0 && F.Lon < 47.0 && F.Lat > 43.0)) return Look::Dry;
+		// farms. The lower Don and the Volga by Stalingrad stay the east's farmland and its winter; the Kalmyk steppe south
+		// of them (Elista, the Black Lands) is grazing land without a wood or a plough, and so the dry steppe's too.
+		if (Is(C, "steppe") && (!(F.Lon > 38.0 && F.Lon < 47.0 && F.Lat > 43.0) || (F.Lon > 43.2 && F.Lat > 44.4 && F.Lat < 47.4))) return Look::Dry;
 		// Normandy, Brittany and Maine (the bocage proper) and the hedged fields of England keep the bocage.
 		// (the bocage proper: Normandy, Maine, Brittany and the Vendée; Flanders, Picardy and Champagne east of it are open
 		// farmland, and so is France in 1940 from Sedan to the Somme: the production lead, 22 November)
@@ -306,13 +307,23 @@ namespace LandScape
 		{
 		case Look::Desert:
 			// (the desert's noon: dust hanging pale and warm low over the plain, the far escarpment a pale band; desert.json
-			// D6C9B2 at 3,400 m)
+			// D6C9B2 at 3,400 m. Its hue half as deep since 26 December: laid over the low sky the set's own took all the
+			// blue out of it, and the desert stood under a brown-grey, colourless sky)
 			A.bSet = true;
-			Ink(A.HazeInk, 0.85, 0.74, 0.56);
+			Ink(A.HazeInk, 0.81, 0.745, 0.645);
 			Ink(A.HazeOvercast, 0.66, 0.61, 0.52);
 			A.HazeDensity = 0.0055; // (pushed out from the set's 3,400 m to some 4,400 m on a clear day, so the escarpment's face reads at two kilometres: the art director's read, 18:30Z)
 			A.SkyDust = 1.15;
 			Grade(0.55, 0.66, 1.25, -0.6, 0.55, 1.02, 0.96);
+			// (as the dry steppe's, and from a low sun on: over bright sand the sky as the engine draws it was a slate grey lid,
+			// darker than the ground, at any hour)
+			A.SkyLift = 3.4;
+			A.LiftFrom = 4.0;
+			A.LiftWhole = 34.0;
+			// (and bluer: the warm grade over the sand takes the little blue that the engine's sky has)
+			A.SkyTint[0] = 0.72;
+			A.SkyTint[1] = 0.96;
+			A.SkyTint[2] = 1.38;
 			A.Cover = 0.05; // (the desert's own clear, deep sky and hard shadows: the art director's read, 18:30Z)
 			break;
 		case Look::Med:
@@ -414,6 +425,12 @@ namespace LandScape
 			A.SkyDust = 0.8;
 			Grade(0.50, 0.55, 1.35, -0.5, 0.55, 1.01, 0.99);
 			A.SkyLift = 3.2; // (the art director on 849c1bc1: Baghdad's zenith 50,59,74 under a sun 61 degrees up)
+			// (as the desert's, and from a low sun on: over straw at evening the gaps between the clouds were near black)
+			A.LiftFrom = 4.0;
+			A.LiftWhole = 34.0;
+			A.SkyTint[0] = 0.78;
+			A.SkyTint[1] = 0.97;
+			A.SkyTint[2] = 1.28;
 			break;
 		default: break;
 		}
@@ -840,45 +857,235 @@ namespace LandScape
 		M.Far = LandField::Mesh();
 		M.Cards = LandField::Mesh();
 		M.Sprigs = LandField::Mesh();
-		Writer W(M.Near);
-		// (its heart: a lumpy cushion nobody sees through, dark as the inside of a bush is)
-		constexpr int Round = 8;
-		uint32_t Low[Round], High[Round];
-		const uint32_t Top = W.Vert(0.04, -0.05, 0.42, 0.0, 0.0, 1.0, Mixed(Foot, Leaf, 0.45));
-		for (int K = 0; K < Round; ++K)
+		Writer W(M.Near), Cards(M.Cards);
+		const auto Roll = [BushSeed](int A, int B) { return Unit(Hash(BushSeed, static_cast<uint64_t>(A), static_cast<uint64_t>(B))); };
+		// (it is lower to one side: nothing out there grows round. What lies under it is the ground's own picture's)
+		const double Side = 2.0 * Pi * Roll(1, 0);
+		const auto Out = [&](double A) { return 1.0 + 0.16 * std::cos(A - Side) + 0.09 * std::sin(3.0 * A + 2.0 * Side); };
+		// (its wood: grey stems that fan from the root and fork twice, thin as pencils, bare where the goats have been. A stem
+		// is two blades across one another, so that it is there from every side)
+		const Tone Bark = Mixed(Foot, Rgb(126, 114, 96), 0.55), Dry = Mixed(Leaf, Rgb(176, 162, 136), 0.65);
+		const auto Stick = [&W](double X0, double Y0, double Z0, double X1, double Y1, double Z1, double Wide, const Tone& From, const Tone& To) {
+			W.Blade(X0, Y0, Z0, X1, Y1, Z1, Wide, From, To);
+			// (across it, standing: seen from the side, where the blade is a line)
+			const double H = 0.5 * Wide, L = std::hypot(X1 - X0, Y1 - Y0) + 1e-9, NX = -(Y1 - Y0) / L, NY = (X1 - X0) / L;
+			for (const double S : { 1.0, -1.0 })
+			{
+				const uint32_t A = W.Vert(X0, Y0, Z0 - H, 0.3 * S * NX, 0.3 * S * NY, 0.95, From), B = W.Vert(X1, Y1, Z1 - 0.3 * H, 0.3 * S * NX, 0.3 * S * NY, 0.95, To), C = W.Vert(X0, Y0, Z0 + H, 0.3 * S * NX, 0.3 * S * NY, 0.95, From);
+				if (S > 0.0) W.Tri(A, C, B);
+				else W.Tri(A, B, C);
+			}
+		};
+		constexpr int Stems = 13;
+		for (int K = 0; K < Stems; ++K)
 		{
-			const double A = 2.0 * Pi * (K + 0.5 * Unit(Hash(BushSeed, 100 + K))) / Round, X = std::cos(A), Y = std::sin(A);
-			const double Out = 0.62 + 0.24 * Unit(Hash(BushSeed, 120 + K));
-			High[K] = W.Vert(0.62 * Out * X, 0.62 * Out * Y, 0.32, 0.25 * X, 0.25 * Y, 0.95, Mixed(Foot, Leaf, 0.3));
-			Low[K] = W.Vert(0.9 * Out * X, 0.9 * Out * Y, -0.05, 0.3 * X, 0.3 * Y, 0.95, Varied(Foot, 0.8, 0.0));
+			const double A = 2.0 * Pi * (K * 0.381966 + 0.12 * Roll(3, K)), Rise = 0.25 + 0.65 * (K + 0.5) / Stems, Flat = std::cos(Rise * 0.5 * Pi), Long = (0.62 + 0.22 * Roll(4, K)) * Out(A);
+			const double X = Long * Flat * std::cos(A), Y = Long * Flat * std::sin(A), Z = 0.10 + 0.52 * Long * std::sin(Rise * 0.5 * Pi);
+			Stick(0.05 * std::cos(A), 0.05 * std::sin(A), 0.0, X, Y, Z, 0.022, Varied(Bark, 0.8, 0.0), Bark);
+			for (int F = 0; F < 3; ++F)
+			{
+				const double At = 0.55 + 0.2 * F, Turn = A + (F - 1) * 0.55 + 0.4 * (Roll(5, 8 * K + F) - 0.5), Reach = 0.26 + 0.16 * Roll(6, 8 * K + F);
+				const double PX = X * At, PY = Y * At, PZ = Z * At;
+				W.Blade(PX, PY, PZ, PX + Reach * Flat * std::cos(Turn), PY + Reach * Flat * std::sin(Turn), PZ + Reach * (0.30 + 0.4 * std::sin(Rise * 0.5 * Pi)), 0.012, Bark, Varied(Dry, 0.9 + 0.2 * Roll(7, 8 * K + F), 0.0));
+			}
 		}
-		for (int K = 0; K < Round; ++K)
+		// (its leaves, small and few, on cards of the leaves' picture (T_LandLeaves' first quarter) round its outside: the
+		// stems and the shade show between them. Greyer and paler above, where the sun and the dust are)
+		constexpr int Many = 22;
+		for (int K = 0; K < Many; ++K)
 		{
-			const int N = (K + 1) % Round;
-			W.Tri(Top, High[K], High[N]);
-			W.Tri(High[K], Low[K], Low[N]);
-			W.Tri(High[K], Low[N], High[N]);
-		}
-		// (its sprays, stiff, on every side of it: each a twig that widens to its leaves and ends in a point, no two in one
-		// plane, drawn from both sides; paler the farther out and up they stand, lit as the bush is there)
-		for (int B = 0; B < 150; ++B)
-		{
-			const double A = 2.0 * Pi * (B * 0.381966 + 0.1 * Unit(Hash(BushSeed, 200 + B))), High1 = (B + 0.5) / 150.0;
-			const double Flat = std::sqrt(std::max(0.0, 1.0 - High1 * High1)), Long = 0.82 + 0.36 * Unit(Hash(BushSeed, 400 + B));
-			const double DX = std::cos(A) * Flat, DY = std::sin(A) * Flat, DZ = 0.68 * High1;
-			// (across it: level, turned about the twig by its own number)
-			const double Spin = Pi * Unit(Hash(BushSeed, 700 + B)), Wide = 0.025 + 0.035 * Unit(Hash(BushSeed, 500 + B));
-			const double AX = -std::sin(A) * std::cos(Spin) - DZ * std::cos(A) * std::sin(Spin), AY = std::cos(A) * std::cos(Spin) - DZ * std::sin(A) * std::sin(Spin), AZ = Flat * std::sin(Spin);
-			const double NX = 0.35 * DX, NY = 0.35 * DY, NZ = 0.9 + 0.1 * High1, Light = (0.74 + 0.34 * High1) * (0.86 + 0.28 * Unit(Hash(BushSeed, 600 + B)));
-			const auto Put = [&](double Along, double Across, const Tone& C) { return W.Vert(Long * Along * DX + Across * AX, Long * Along * DY + Across * AY, Long * Along * DZ + Across * AZ + 0.04, NX, NY, NZ, C); };
-			const uint32_t Root = Put(0.42, 0.0, Varied(Foot, 0.8, 0.0)), L = Put(0.8, Wide, Varied(Leaf, Light, 0.0)), R = Put(0.76, -Wide, Varied(Leaf, 0.92 * Light, 0.0)), Tip = Put(1.0, 0.0, Varied(Leaf, 1.14 * Light, 0.0));
-			W.Tri(Root, R, L);
-			W.Tri(L, R, Tip);
-			W.Tri(Root, L, R);
-			W.Tri(L, Tip, R);
+			const double Up = (K + 0.5) / Many, A = 2.0 * Pi * (K * 0.381966 + 0.1 * Roll(8, K)) + Side, C = std::cos(A), S = std::sin(A), R = Out(A);
+			const double Lean = 1.30 - 0.95 * Up + 0.3 * (Roll(9, K) - 0.5); // (off the upright, radians)
+			const double Tall = 0.40 + 0.14 * Roll(10, K), Half = 0.5 * Tall, From = 0.36 * R * (1.0 - 0.75 * Up);
+			const double UX = std::sin(Lean) * C, UY = std::sin(Lean) * S, UZ = std::cos(Lean);
+			const double Turned = 0.9 * (Roll(11, K) - 0.5), RX = -S * std::cos(Turned), RY = C * std::cos(Turned), RZ = std::sin(Turned);
+			const double L = 0.88 + 0.24 * Roll(12, K);
+			const Tone Feet = Varied(Mixed(Foot, Leaf, 0.55), 0.95 * L, 0.0), Tips = Varied(Mixed(Leaf, Dry, 0.3 + 0.4 * Roll(13, K)), 1.16 * L, 0.0);
+			constexpr double E = 0.004;
+			uint32_t At[4];
+			for (int Q = 0; Q < 4; ++Q)
+			{
+				const double Way = Q == 0 || Q == 3 ? -1.0 : 1.0, High1 = Q < 2 ? 0.0 : 1.0;
+				const double PX = From * C + UX * Tall * High1 + RX * Half * Way, PY = From * S + UY * Tall * High1 + RY * Half * Way, PZ = 0.03 + 0.15 * Up + UZ * Tall * High1 + RZ * Half * Way * High1;
+				const double NX = 0.9 * PX, NY = 0.9 * PY, NZ = 0.6 + PZ, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+				At[Q] = Cards.Vert(PX, PY, std::max(0.0, PZ), NX / NL, NY / NL, NZ / NL, High1 > 0.5 ? Tips : Feet);
+				M.Cards.Uvs.push_back(static_cast<float>(Way < 0.0 ? E : 0.5 - E));
+				M.Cards.Uvs.push_back(static_cast<float>(High1 > 0.5 ? E : 0.5 - E));
+			}
+			Cards.Tri(At[0], At[1], At[2]);
+			Cards.Tri(At[0], At[2], At[3]);
 		}
 		M.Paint = 2;
 		M.FarFrom = 55.0f;
+	}
+
+	void DryStoneRing(LandField::BaseMesh& M, uint64_t RingSeed, const Tone& Pale, const Tone& Dull)
+	{
+		// The horseshoe: 1.8 m to the middle of its wall, open to -x over a third of the way round, the wall 0.7 m thick at
+		// its foot and 0.45 at the top, chest high to a kneeling man.
+		constexpr double Mean = 1.8, Open = 2.15, Tall = 0.92; // (Open: how far round it goes to either side of +x, radians)
+		const auto Roll = [RingSeed](int A, int B) { return Unit(Hash(RingSeed, static_cast<uint64_t>(A), static_cast<uint64_t>(B))); };
+		const auto Thick = [](double Z) { return 0.70 - 0.27 * std::clamp(Z / Tall, 0.0, 1.0); };
+		// (its top: lower toward both ends, where it has slipped, and never level)
+		const auto TopAt = [&Roll](double A) {
+			const double End = std::clamp((Open - std::fabs(A)) / 0.5, 0.0, 1.0);
+			return Tall * (0.42 + 0.58 * std::sqrt(End)) * (1.0 + 0.07 * std::sin(5.0 * A + 6.0 * Roll(0, 1)) + 0.05 * std::sin(11.0 * A + 6.0 * Roll(0, 2)));
+		};
+		// The three levels: stone by stone; the wall as one face with the stones' picture on it; the same, plainer.
+		M.Near = LandField::Mesh();
+		M.Mid = LandField::Mesh();
+		M.Far = LandField::Mesh();
+		// (one face of a stone or of the wall, its own points, turned out of From)
+		const auto Face = [](Writer& W, const double (&P)[4][3], const double (&From)[3], const Tone (&Of)[4]) {
+			double N[3], Mid[3];
+			const double UX = P[1][0] - P[0][0], UY = P[1][1] - P[0][1], UZ = P[1][2] - P[0][2], VX = P[2][0] - P[0][0], VY = P[2][1] - P[0][1], VZ = P[2][2] - P[0][2];
+			N[0] = UY * VZ - UZ * VY;
+			N[1] = UZ * VX - UX * VZ;
+			N[2] = UX * VY - UY * VX;
+			const double L = std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
+			if (L < 1e-9) return;
+			for (int C = 0; C < 3; ++C) Mid[C] = 0.25 * (P[0][C] + P[1][C] + P[2][C] + P[3][C]) - From[C];
+			const bool bBack = N[0] * Mid[0] + N[1] * Mid[1] + N[2] * Mid[2] < 0.0;
+			const double S = (bBack ? -1.0 : 1.0) / L;
+			uint32_t Id[4];
+			for (int K = 0; K < 4; ++K) Id[K] = W.Vert(P[K][0], P[K][1], P[K][2], S * N[0], S * N[1], S * N[2], Of[K]);
+			if (bBack)
+			{
+				W.Tri(Id[0], Id[2], Id[1]);
+				W.Tri(Id[0], Id[3], Id[2]);
+			}
+			else
+			{
+				W.Tri(Id[0], Id[1], Id[2]);
+				W.Tri(Id[0], Id[2], Id[3]);
+			}
+		};
+		// (one stone as it lies in the wall: its face a square with its corners knocked off, no two alike, a little swollen, its
+		// sides running back into the wall. Along the wall, In through it: Yaw turns its face out of the wall. Lit as a stone
+		// that weather has rounded, not as a box)
+		int Many = 0;
+		const auto Stone = [&](Writer& W, double X, double Y, double Z, double Yaw, double Long, double Deep, double High, double Tip, bool bLoose) {
+			const int Own = ++Many;
+			const double Ca = std::cos(Yaw), Sa = std::sin(Yaw), Red = Roll(20, Own);
+			const Tone Whole = Wearing(Varied(Mixed(Dull, Pale, 0.15 + 0.8 * Roll(21, Own)), 0.94 + 0.12 * Roll(22, Own), Red > 0.85 ? 0.025 : 0.0), LandField::OfHewn);
+			constexpr int Round = 8;
+			double AtU[Round], AtV[Round];
+			for (int K = 0; K < 4; ++K)
+			{
+				// (its corner K, cut off across by its own share)
+				const double SU = K == 0 || K == 3 ? -1.0 : 1.0, SV = K < 2 ? -1.0 : 1.0, CutU = 0.12 + 0.55 * Roll(23, 8 * Own + K) * Roll(27, 8 * Own + K), CutV = 0.16 + 0.6 * Roll(24, 8 * Own + K) * Roll(28, 8 * Own + K), Off = 0.90 + 0.16 * Roll(25, 8 * Own + K);
+				const bool bFirst = K % 2 == 0;
+				AtU[2 * K] = SU * (bFirst ? Off : Off - CutU);
+				AtV[2 * K] = SV * (bFirst ? Off - CutV : Off);
+				AtU[2 * K + 1] = SU * (bFirst ? Off - CutU : Off);
+				AtV[2 * K + 1] = SV * (bFirst ? Off : Off - CutV);
+			}
+			const auto Put = [&](double U, double V, double In, double NU, double NV, double NIn, const Tone& C) {
+				const double PX = 0.5 * Long * U, PY = 0.5 * Deep * In, PZ = 0.5 * High * V + Tip * PX, L = std::sqrt(NU * NU + NV * NV + NIn * NIn);
+				return W.Vert(X + PX * Ca - PY * Sa, Y + PX * Sa + PY * Ca, Z + PZ, (NU * Ca - NIn * Sa) / L, (NU * Sa + NIn * Ca) / L, NV / L, C);
+			};
+			// (each face of one normal: the walls' picture is laid by it, and one that turned from point to point drew it out in
+			// stripes. Its roundness is in its tones, darker toward the joints)
+			const double Swell = 0.10 + 0.22 * Roll(26, Own);
+			double Off[Round];
+			uint32_t Rim[Round];
+			const uint32_t Middle = Put(0.12 * (Roll(29, Own) - 0.5), 0.1, -1.0 - Swell, 0.0, 0.10, -1.0, Varied(Whole, 1.06, 0.0));
+			for (int K = 0; K < Round; ++K)
+			{
+				Off[K] = -1.0 + 0.1 * Roll(37, 8 * Own + K);
+				Rim[K] = Put(AtU[K], AtV[K], Off[K], 0.0, 0.10, -1.0, Varied(Whole, 0.93 - 0.14 * (0.5 - 0.5 * AtV[K]), 0.0));
+			}
+			for (int K = 0; K < Round; ++K)
+			{
+				const int N = (K + 1) % Round;
+				W.Tri(Middle, Rim[K], Rim[N]);
+				// (its side there, running back into the wall: outward across this edge)
+				const double NU = 0.5 * High * (AtV[N] - AtV[K]), NV = -0.5 * Long * (AtU[N] - AtU[K]);
+				const Tone Edge = Varied(Whole, 0.92 + 0.06 * NV / (std::fabs(NU) + std::fabs(NV) + 1e-9), 0.0), Deeper = Varied(Edge, 0.8, 0.0);
+				const uint32_t A = Put(AtU[K], AtV[K], Off[K], NU, NV, 0.0, Edge), B = Put(0.92 * AtU[K], 0.92 * AtV[K], 0.9, NU, NV, 0.0, Deeper);
+				const uint32_t C = Put(0.92 * AtU[N], 0.92 * AtV[N], 0.9, NU, NV, 0.0, Deeper), D = Put(AtU[N], AtV[N], Off[N], NU, NV, 0.0, Edge);
+				W.Tri(A, B, C);
+				W.Tri(A, C, D);
+			}
+			// (its far end, for one that lies by itself or across the top; in the wall nobody sees it)
+			if (!bLoose) return;
+			const uint32_t End = Put(0.0, 0.0, 0.9 + Swell, 0.0, 0.10, 1.0, Whole);
+			uint32_t Back[Round];
+			for (int K = 0; K < Round; ++K) Back[K] = Put(0.92 * AtU[K], 0.92 * AtV[K], 0.9, 0.0, 0.10, 1.0, Varied(Whole, 0.86, 0.0));
+			for (int K = 0; K < Round; ++K) W.Tri(End, Back[(K + 1) % Round], Back[K]);
+		};
+		Writer Near(M.Near);
+		// (between the stones: what is behind them, the wall's own filling, dim but never black)
+		const auto Wall = [&](Writer& W, int Steps, double In, const Tone& Foot, const Tone& Head, const Tone& Lid) {
+			for (int K = 0; K < Steps; ++K)
+			{
+				const double A0 = -Open + 2.0 * Open * K / Steps, A1 = -Open + 2.0 * Open * (K + 1) / Steps;
+				const double H0 = TopAt(A0) - In, H1 = TopAt(A1) - In, C0 = std::cos(A0), S0 = std::sin(A0), C1 = std::cos(A1), S1 = std::sin(A1);
+				const double F0 = 0.5 * Thick(0.0) - In, T0 = 0.5 * Thick(H0) - In, T1 = 0.5 * Thick(H1) - In;
+				const double Heart[3] = { Mean * std::cos(0.5 * (A0 + A1)), Mean * std::sin(0.5 * (A0 + A1)), 0.35 };
+				for (const double S : { 1.0, -1.0 })
+				{
+					const double P[4][3] = { { (Mean + S * F0) * C0, (Mean + S * F0) * S0, -0.05 }, { (Mean + S * F0) * C1, (Mean + S * F0) * S1, -0.05 }, { (Mean + S * T1) * C1, (Mean + S * T1) * S1, H1 }, { (Mean + S * T0) * C0, (Mean + S * T0) * S0, H0 } };
+					Face(W, P, Heart, { Foot, Foot, Head, Head });
+				}
+				const double P[4][3] = { { (Mean + T0) * C0, (Mean + T0) * S0, H0 }, { (Mean + T1) * C1, (Mean + T1) * S1, H1 }, { (Mean - T1) * C1, (Mean - T1) * S1, H1 }, { (Mean - T0) * C0, (Mean - T0) * S0, H0 } };
+				Face(W, P, Heart, { Lid, Lid, Lid, Lid });
+				for (const int End : { 0, 1 })
+				{
+					if (End == 0 ? K != 0 : K != Steps - 1) continue;
+					const double C = End ? C1 : C0, Sn = End ? S1 : S0, H = End ? H1 : H0, T = End ? T1 : T0;
+					const double Q[4][3] = { { (Mean + F0) * C, (Mean + F0) * Sn, -0.05 }, { (Mean - F0) * C, (Mean - F0) * Sn, -0.05 }, { (Mean - T) * C, (Mean - T) * Sn, H }, { (Mean + T) * C, (Mean + T) * Sn, H } };
+					Face(W, Q, Heart, { Foot, Foot, Head, Head });
+				}
+			}
+		};
+		const Tone Middle = Mixed(Dull, Pale, 0.5);
+		const Tone Fill = Wearing(Varied(Dull, 0.62, 0.0), LandField::OfRubble);
+		Wall(Near, 22, 0.13, Fill, Fill, Wearing(Varied(Middle, 0.86, 0.0), LandField::OfRubble));
+		// (the stones, course on course, on both faces and over the top; big ones at the foot; each course starts on its own)
+		for (const double S : { 1.0, -1.0 })
+		{
+			double Z = 0.0;
+			for (int Course = 0; Z < Tall && Course < 9; ++Course)
+			{
+				const double High = (0.215 - 0.014 * Course) * (0.9 + 0.2 * Roll(30, 2 * Course + (S > 0.0 ? 1 : 0)));
+				double A = -Open - 0.04 + 0.1 * Roll(31, 2 * Course + (S > 0.0 ? 1 : 0));
+				for (int K = 0; A < Open && K < 60; ++K)
+				{
+					const int Own = 1000 * (S > 0.0 ? 1 : 2) + 64 * Course + K;
+					const double Long = High * (1.15 + 1.25 * Roll(32, Own)), Out = Mean + S * (0.5 * Thick(Z + 0.5 * High) - 0.11 + 0.035 * (Roll(33, Own) - 0.5));
+					const double At = A + 0.5 * Long / Out;
+					A += (Long + 0.012) / Out;
+					if (At > Open + 0.02 || Z + 0.55 * High > TopAt(At)) continue;
+					Stone(Near, Out * std::cos(At), Out * std::sin(At), Z + 0.5 * High - 0.03 + 0.03 * (Roll(38, Own) - 0.5), At + S * 0.5 * Pi + 0.22 * (Roll(34, Own) - 0.5), Long, 0.27, High * (0.94 + 0.24 * Roll(35, Own)), 0.2 * (Roll(36, Own) - 0.5), false);
+				}
+				Z += High * 0.95;
+			}
+		}
+		// (flat ones across the top, and what has rolled off lying about its foot)
+		for (int K = 0; K < 17; ++K)
+		{
+			const double A = -Open + 0.06 + (2.0 * Open - 0.12) * (K + 0.8 * Roll(40, K)) / 17.0;
+			Stone(Near, (Mean + 0.1 * (Roll(41, K) - 0.5)) * std::cos(A), (Mean + 0.1 * (Roll(42, K) - 0.5)) * std::sin(A), TopAt(A) - 0.02, A + 0.5 * Pi + 0.9 * (Roll(43, K) - 0.5), 0.26 + 0.2 * Roll(44, K), 0.24 + 0.14 * Roll(45, K), 0.11 + 0.07 * Roll(46, K), 0.3 * (Roll(47, K) - 0.5), true);
+		}
+		for (int K = 0; K < 16; ++K)
+		{
+			const double A = 2.0 * Pi * Roll(50, K), Out = Roll(51, K) < 0.75 ? Mean + 0.5 + 0.6 * Roll(52, K) * Roll(53, K) : Mean - 0.5 - 0.3 * Roll(52, K), Size = 0.09 + 0.15 * Roll(54, K) * Roll(55, K);
+			Stone(Near, Out * std::cos(A), Out * std::sin(A), 0.22 * Size, 2.0 * Pi * Roll(56, K), 1.5 * Size, 1.1 * Size, 0.85 * Size, 0.5 * (Roll(57, K) - 0.5), true);
+		}
+		const Tone Laid = Wearing(Varied(Middle, 0.93, 0.0), LandField::OfFieldstone), LaidFoot = Wearing(Varied(Middle, 0.8, 0.0), LandField::OfFieldstone), Lid = Wearing(Varied(Middle, 1.02, 0.0), LandField::OfRubble);
+		{
+			Writer Mid(M.Mid), Far(M.Far);
+			Wall(Mid, 18, 0.0, LaidFoot, Laid, Lid);
+			// (some of its cap stones, so that its top is still a broken line)
+			for (int K = 0; K < 17; K += 2)
+			{
+				const double A = -Open + 0.06 + (2.0 * Open - 0.12) * (K + 0.8 * Roll(40, K)) / 17.0;
+				Stone(Mid, Mean * std::cos(A), Mean * std::sin(A), TopAt(A) + 0.02, A + 0.5 * Pi + 0.9 * (Roll(43, K) - 0.5), 0.3 + 0.2 * Roll(44, K), 0.3, 0.14, 0.3 * (Roll(47, K) - 0.5), true);
+			}
+			Wall(Far, 9, 0.0, LaidFoot, Laid, Lid);
+		}
+		M.MidFrom = 45.0f;
 	}
 
 	void Writer::Clods(uint64_t ClodSeed, const Tone& Earth, double Lying)

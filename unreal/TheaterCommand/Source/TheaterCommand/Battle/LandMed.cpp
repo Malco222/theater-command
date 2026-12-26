@@ -1319,6 +1319,11 @@ namespace LandScape
 				case KBoulder:
 				case KSangar:
 					Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f);
+					if (K == KSangar && Fd.Tried("wallwork"))
+					{
+						DryStoneRing(M, 0x5A27, Rgb(196, 188, 166), Rgb(150, 142, 122)); // (grey hill limestone)
+						break;
+					}
 					if (K == KSangar && Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
 					break;
 				case KPole: M.FarFrom = 220.0f; break;
