@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 02bba8795 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d68e71894 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -50125,7 +50125,7 @@
   }
   function whyNoWorks(g2, nat, wing) {
     const name5 = g2.nations[nat].name;
-    if (worksAreFactories(g2)) return buildsWing(g2, nat, wing) ? null : `Needs a city with ${plural2(quickNeeds(g2, wing, ARSENAL.air[wing].factories), "factory", "factories")}.`;
+    if (worksAreFactories(g2)) return buildsWing(g2, nat, wing) ? null : `Needs a town with ${plural2(quickNeeds(g2, wing, ARSENAL.air[wing].factories), "factory", "factories")}.`;
     const w = SMALL2().works[nat];
     if (!w || w.ftr === null && w.bmr === null) return `${name5} has no aircraft industry: more aircraft come only from abroad.`;
     const from3 = w[wing], other5 = wing === "ftr" ? "bmr" : "ftr";
@@ -65830,6 +65830,7 @@
     let provinces = 0;
     for (const r of g2.regions) if (r.owner === nat && !r.overseas) provinces++;
     const week = newsWeek(g2);
+    const capital3 = g2.flags[`exhome:${nat}`] ?? X.capital;
     g2.passings.push({
       id: g2.passings.length + 1,
       turn: g2.turn,
@@ -65838,7 +65839,7 @@
       nat,
       by: by2,
       how,
-      capital: X.capital,
+      capital: capital3,
       provinces,
       weeks: (g2.turn - 1) * 4 + week,
       ...g2.human === nat ? { player: true } : {}
@@ -78918,24 +78919,27 @@
   var MONTHS2 = 3;
   var HOME = 0.1;
   var ALL = 0.25;
+  var STILL = 6;
   function lostWar(g2) {
     const me = g2.human, n = me ? g2.nations[me] : null;
     if (!me || !n?.alive || g2.flags.open !== 1 || g2.flags.dom || !inExile(g2, me) || g2.turn - g2.flags[`exile:${me}`] < MONTHS2) return null;
     const great = majorsOf(g2).filter((id) => id !== me && g2.nations[id]?.alive), foes = great.filter((id) => atWar(g2, me, id));
     if (!foes.length || great.some((id) => allied(g2, me, id) && foes.some((f) => atWar(g2, id, f)))) return null;
-    let home2 = 0, homeAll = 0, held5 = 0, began = 0;
+    let home2 = 0, homeAll = 0, held5 = 0, began = 0, moved2 = 0;
     const taken4 = {};
     for (const r of g2.regions) {
       if (r.ctrl === me) held5++;
+      if (r.ctrl === me || r.prev === me) moved2 = Math.max(moved2, r.since);
       if ((r.first ?? r.owner) === me) began++;
       if (r.owner !== me || r.overseas) continue;
       homeAll++;
       if (r.ctrl === me) home2++;
       else if (foes.includes(r.ctrl)) taken4[r.ctrl] = (taken4[r.ctrl] ?? 0) + 1 + r.vp;
     }
-    if (home2 > HOME * homeAll || held5 > ALL * began) return null;
+    const still = g2.turn - moved2;
+    if (home2 > HOME * homeAll || held5 > ALL * began && still < STILL && !laidDown(g2)) return null;
     const by2 = victorOf(g2, me), most = foes.filter((f) => taken4[f]).sort((a, b) => taken4[b] - taken4[a] || (a < b ? -1 : 1))[0];
-    return { home: home2, homeAll, held: held5, began, foes, to: by2 && foes.includes(by2) && homeOf2(g2, g2.regions[n.capital]) === me && g2.regions[n.capital].ctrl === by2 ? by2 : most ?? by2 ?? foes[0] };
+    return { home: home2, homeAll, held: held5, began, foes, still, to: by2 && foes.includes(by2) && homeOf2(g2, g2.regions[n.capital]) === me && g2.regions[n.capital].ctrl === by2 ? by2 : most ?? by2 ?? foes[0] };
   }
   var laidDown = (g2) => !!g2.flags[LAID];
   var foughtOn = (g2) => g2.flags[ON] !== void 0 && g2.turn - g2.flags[ON] < 12;
@@ -79800,7 +79804,7 @@
         const seat6 = g2.regions[now2.region], city = seat6.name;
         const { who: who2, many: many3 } = enemyWords(g2, road.from, road.by, nat, false, kept16.sight(nat));
         const it = many3 ? "they" : "it";
-        const ends = now2.how === "taken" && now2.sure ? ` If ${city} falls, ${theName(n)} is out of the war.` : "";
+        const ends = now2.how === "taken" && now2.sure ? ` If ${city} falls, ${endWords(g2, nat, seatAfter(g2, nat) ? "your campaign ends" : `${theName(n)} is out of the war`)}.` : "";
         const old = out.findIndex((a) => a.region === road.from && a.by === road.by);
         if (!all) all = helpers(g2, nat);
         const help = nearestHelp(g2, nat, seat6.id, all.filter((h) => h.region !== seat6.id && h.region !== road.via), rails, true, kept16);
@@ -90977,7 +90981,7 @@
     note3(g2, st, `Directive stands again: ${d.title}.`);
     headline(g2, "info", alarmWords(GOV.directives.alarm.again, { TITLE: d.title, DATE: date(d.due) }), nat, d.region);
   }
-  var trustWord = (t, fallsAt) => Math.floor(t) <= fallsAt ? "None left" : t < 35 ? "Doubtful" : t < 55 ? "Uneasy" : t < 75 ? "Steady" : t < 90 ? "Firm" : "Complete";
+  var trustWord = (t, fallsAt) => Math.floor(t) <= fallsAt ? "Too low" : t < 35 ? "Doubtful" : t < 55 ? "Uneasy" : t < 75 ? "Steady" : t < 90 ? "Firm" : "Complete";
   var mv = (m) => ({ id: m.id, name: m.name, plus: m.plus, minus: m.minus, wing: m.wing ?? null });
   var pct9 = (x) => Math.round(x * 100);
   function wingsView(st) {
@@ -115164,6 +115168,13 @@
     handedOver(g2, was);
     return true;
   }
+  function exileOver(g2, nat) {
+    if (!inExile(g2, nat)) return;
+    const old = g2.regions[g2.flags[`exhome:${nat}`]];
+    delete g2.flags[`exile:${nat}`];
+    delete g2.flags[`exhome:${nat}`];
+    if (old) moveSeat(g2, nat, old);
+  }
   function exileMonth(g2, nat) {
     if (nat !== g2.human) return;
     handedBack(g2, nat);
@@ -121198,7 +121209,7 @@
     recordFall(g2, nat, by2, "beaten");
     nationDone(g2, nat);
     rememberWars(g2, nat);
-    const armistice = nat === "FRA" && !g2.flags.dom && !X.freedOn && !noScript(g2);
+    const armistice = nat === "FRA" && !g2.flags.dom && !X.freedOn && !noScript(g2) && !inExile(g2, nat);
     delete X.freedOn;
     const keeping = keptForces(g2, nat, by2, armistice ? (r) => r.vichy : void 0);
     const army2 = armistice && armisticeArmyOn(g2) ? armisticeArmy(g2, nat) : null;
@@ -121296,6 +121307,7 @@
       }
     }
     handedOver(g2, was);
+    exileOver(g2, nat);
     atomFallen(g2, nat, by2);
     for (const n of Object.values(g2.nations)) if (n.alive && n.atWar.includes(by2)) checkCollapse(g2, n.id, by2);
     afterFall(g2, nat);
@@ -129112,7 +129124,7 @@
   function lostWords2(s, w) {
     const me = s.nations[s.human], seat6 = s.regions[me.capital]?.name ?? "its colonies", name5 = theName(me);
     const home2 = w.home ? `${w.homeAll - w.home} of the ${w.homeAll} provinces of your home ground are` : "all of your home ground is";
-    return `You lead ${name5} from ${seat6}, ${home2} in enemy hands, and ${w.held === 1 ? "one province is" : `${w.held} provinces are`} left under your flag. ${cap24(listed19(w.foes.map((id) => theName(s.nations[id]))))} ${w.foes.length === 1 ? "fights" : "fight"} against you, and no great power fights beside you.`;
+    return `You lead ${name5} from ${seat6}, ${home2} in enemy hands, and ${w.held === 1 ? "one province is" : `${w.held} provinces are`} left under your flag. ${cap24(listed19(w.foes.map((id) => theName(s.nations[id]))))} ${w.foes.length === 1 ? "fights" : "fight"} against you, and no great power fights beside you.${w.still >= 6 ? ` No ground has been won or lost for ${months5(w.still)}.` : ""}`;
   }
   function lostRow(s, k) {
     const w = lostWar(s);
@@ -168607,7 +168619,7 @@
   }
 
   // Rules/moves-around.ts
-  var STILL = { from: 3, again: 6, rows: 3, bold: 0.6 };
+  var STILL2 = { from: 3, again: 6, rows: 3, bold: 0.6 };
   function stoodStill(s) {
     const me = s.human;
     if (s.flags.open !== 1 || !me || !s.nations[me]?.atWar.length) return false;
@@ -168618,10 +168630,10 @@
   function boldest(s) {
     const all = attacksNow(s);
     if (all.some((x) => x.sure)) return null;
-    const why = reasons(s), good = all.filter((x) => Math.round(x.chance * 100) >= STILL.bold * 100 && !x.seat && !x.vow?.early && !x.report && !x.hungry);
+    const why = reasons(s), good = all.filter((x) => Math.round(x.chance * 100) >= STILL2.bold * 100 && !x.seat && !x.vow?.early && !x.report && !x.hungry);
     return good.sort((a, b) => Number(why.has(b.at)) - Number(why.has(a.at)) || b.chance - a.chance || a.at - b.at)[0] ?? null;
   }
-  var stillTold = (months10, last, ways2) => months10 >= STILL.from && (!last || months10 >= last + STILL.again) && ways2().length > 0;
+  var stillTold = (months10, last, ways2) => months10 >= STILL2.from && (!last || months10 >= last + STILL2.again) && ways2().length > 0;
   function waysRound(s, ifWar) {
     const me = s.human;
     if (!me) return [];
@@ -168653,13 +168665,13 @@
   var names5 = (s, ids2, most = 3) => listed19([...ids2.slice(0, most).map((id) => s.regions[id].name), ...ids2.length > most ? [`${ids2.length - most} more`] : []]);
   var monthsSaid2 = (n) => `${["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n] ?? n} months`;
   function aroundHalf(s, up4, months10, ifWar, price4) {
-    if (!up4 || months10 < STILL.from) return [];
+    if (!up4 || months10 < STILL2.from) return [];
     const ways2 = waysRound(s, ifWar);
     if (!ways2.length) return [];
     return [{
       heading: "ANOTHER WAY ROUND",
       text: `Your front has stood still for ${monthsSaid2(months10)}: no attack there has had ${Math.round(SURE * 100)}% or better. ${ways2.length === 1 ? "This country is" : "These countries are"} at peace with you and ${ways2.length === 1 ? "lies" : "lie"} beside your enemy's ground. War on ${ways2.length === 1 ? "it" : "one of them"} opens a new front, and it is a step you cannot take back.`,
-      rows: ways2.slice(0, STILL.rows).map(({ nat, x, beyond: beyond3 }) => {
+      rows: ways2.slice(0, STILL2.rows).map(({ nat, x, beyond: beyond3 }) => {
         const bill2 = price4(nat), from3 = s.regions[x.from[0]].name, place4 = s.regions[x.at].name, land2 = cap24(theName(s.nations[nat]));
         return {
           nat,
@@ -168681,7 +168693,7 @@
       const n = best.corps.length, gain = worth10(s, best.at);
       return row5(`Your front has stood still for ${monthsSaid2(months10)}, and your best attack waits for your word: ${best.what === "storm" ? "a storm on " : ""}${s.regions[best.at].name}, about ${pct19(best.chance)}%, with ${n} corps against ${best.foes || "the town's own guard"}${best.foes ? " there" : ""}.${gain ? ` ${gain}` : ""} ${called2(s, best)} Click to open MOVE THE ARMY, where it has a button of its own.${all.length ? ` Another way round leads through ${theName(s.nations[all[0].nat])}, which is at peace with you: its price stands there too.` : ""}`);
     }
-    const { nat, x, great } = all[0], land2 = theName(s.nations[nat]), more = all.slice(1, STILL.rows).filter((w) => great || !w.great).map((w) => theName(s.nations[w.nat]));
+    const { nat, x, great } = all[0], land2 = theName(s.nations[nat]), more = all.slice(1, STILL2.rows).filter((w) => great || !w.great).map((w) => theName(s.nations[w.nat]));
     return row5(`Your front has stood still for ${monthsSaid2(months10)}, and there is another way round, through ${land2}. It is at peace with you and lies beside your enemy's ground.${great ? ` It is a great power, with ${great === 1 ? "one division" : `${great} divisions`} in the field.` : ""} At war with it, your staff gives your army at ${s.regions[x.from[0]].name} about ${pct19(x.chance)}% at ${s.regions[x.at].name}.${more.length ? ` ${cap24(listed19(more))} ${more.length === 1 ? "is another such way" : "are other such ways"}.` : ""} Click to open MOVE THE ARMY, where each way stands with its price.`);
   }
 
@@ -170107,7 +170119,7 @@
     buttons.push({ label: "GO THERE", act: `goto:region:${w.beach}`, ok: true, tip: "Looks at the beach on the map." });
     return {
       nat: foe.id,
-      title: `${q} to ${at9(s, w.beach)}${w.kind === "home" && w.hops > 0 ? `  ·  ${count7(w.hops, "march", "marches")} from ${at9(s, foe.capital)}` : w.kind === "step" && !w.past ? "  ·  a step on the way" : ""}`,
+      title: `${s.regions[w.quay].name} to ${s.regions[w.beach].name}${w.kind === "home" && w.hops > 0 ? `  ·  ${count7(w.hops, "march", "marches")} from ${at9(s, foe.capital)}` : w.kind === "step" && !w.past ? "  ·  a step on the way" : ""}`,
       lines: [where2(s, w), ...near4 ? [near4] : [], b.text, ...dry ? [dry] : [], ...w.second ? [wave2(s, w)] : [], force3(s, w), sea.text, ...sky ? [sky] : [], ...plan2 ? [plan2] : []],
       tones: ["", ...near4 ? ["good"] : [], b.tone, ...dry ? [starves(w.dry) ? "amber" : ""] : [], ...w.second ? [""] : [], "", sea.tone, ...sky ? [""] : [], ...plan2 ? [w.planned ? "good" : "muted"] : []],
       buttons
@@ -176941,7 +176953,7 @@
             tip: [
               m.line,
               ...!m.comes && Math.floor(m.divs) >= 1 ? [`That is enough for about ${Math.floor(m.divs)} division${Math.floor(m.divs) === 1 ? "" : "s"}.`] : [],
-              m.full ? FULL_RESERVE : m.comes ?? `Each month ${words4(m.classMen)} more come of age${m.home < 0.995 ? `, from the ${Math.round(m.home * 100)}% of the homeland still in your hands` : ""}.`,
+              m.full ? FULL_RESERVE : m.comes ?? `Each month ${words4(m.classMen)} more come of age${inExile(s, m.nat) ? ", in the lands overseas still under your flag" : m.home < 0.995 ? `, from the ${Math.round(m.home * 100)}% of the homeland still in your hands` : ""}.`,
               `Drawn since the campaign opened: ${words4(m.drawn)}.`,
               "Every new corps and every replacement comes out of this reserve. When it is spent, nothing new can be raised.",
               "Click for the count, and your say over the call-up."
@@ -184064,7 +184076,7 @@ ${pages}` : pages;
     const { m, early: early2, wide: wide4 } = gone, theirs = staffRunsDesk(s, "build");
     if (theirs && !early2 && !wide4) return null;
     const men3 = menWords;
-    const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more` : m.comes ? m.comes.replace(/\.$/, "") : `${men3(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ""}`;
+    const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more` : m.comes ? m.comes.replace(/\.$/, "") : `${men3(m.classMen)} men come of age each month${inExile(s, me.id) ? " in the lands overseas still under your flag" : m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ""}`;
     return {
       k: "page:men",
       t: "NO MEN LEFT FOR A NEW CORPS",
@@ -188154,7 +188166,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
           ]
         }] };
       } else if (x.promiseWhy !== void 0) {
-        const targets2 = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [];
+        const near4 = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [], hopeless3 = (t) => t.chance < 5e-3;
+        const targets2 = [...near4.filter((t) => !hopeless3(t)), ...near4.filter(hopeless3)];
         word3 = {
           heading: "PROMISE A TOWN",
           text: x.promiseWhy ?? (targets2.length ? `Give the cabinet your word that a town will be in your side's hands by a day you name. Keep it and its trust rises; break it and it remembers. Promises kept: ${x.kept ?? 0}. Broken: ${x.broken ?? 0}. Any other enemy town within reach can be promised from its own province panel.` : "No enemy town is within reach of your ground or your troops to promise."),
@@ -188620,7 +188633,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
   }
   var boldKept = null;
   function boldNow2(s) {
-    if ((todoStood.still ?? 0) < STILL.from) return null;
+    if ((todoStood.still ?? 0) < STILL2.from) return null;
     let sum5 = 0;
     for (const c of s.corps) if (!c.dead) sum5 = Math.imul(sum5, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.str * 1e3) | 0;
     const mark4 = `${s.turn}|${s.nations[s.human].atWar.join()}|${sum5}|${Object.keys(s.flags).length}|${s.reports.length}`;
