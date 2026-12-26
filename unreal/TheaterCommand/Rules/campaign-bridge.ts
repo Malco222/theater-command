@@ -158,6 +158,7 @@ import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewa
 import { quietFrontsHelp, quietFrontsSet, setQuietFronts } from '../../../src/campaign/quietfronts';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
+import { escortsJoinHelp, escortsJoinSet, setEscortsJoin } from '../../../src/campaign/escorts';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
@@ -1694,6 +1695,7 @@ function drawView(step = false) {
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
+    escortsjoin: escortsJoinSet(s), // (release 2, escorts.ts: fighters join the bombers from other airfields)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
@@ -16077,6 +16079,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = farRailHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'escortsjoinrule') {
+    // (Release 2, escorts.ts: a computer country's day raids take fighters from its other airfields in reach as their
+    // escort, as a player's can; never against the player's own ground, troops or aircraft. The computer opponent
+    // thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setEscortsJoin(s, on);
+    note = escortsJoinHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'farsailrule') {
     // (Release 2, farquay.ts, its second switch: a computer country that has conquered its continent builds troopships
     // two at a time, brings its idle corps to its harbours and lands on a new shore each month. The computer opponent
@@ -17981,6 +17992,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
   farsailrule: (s) => setFarSail(s, true),
   farrailrule: (s) => setFarRail(s, true),
+  // (Release 2, escorts.ts: fighters join the bombers from other airfields; switched in any month.)
+  escortsjoinrule: (s) => setEscortsJoin(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)
   openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
