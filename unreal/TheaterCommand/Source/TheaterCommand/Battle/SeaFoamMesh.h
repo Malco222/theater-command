@@ -16,7 +16,7 @@ struct FSeaFoamFrame
 
 	TArray<FVector3f> Places; // (in the mesh's own places, which are the world's)
 	TArray<FColor> Colours;
-	TArray<FVector2DHalf> Spots; // (SpotsAPoint a point; the ink reads the first: the sky in the water, the sun on the foam)
+	TArray<FVector2DHalf> Spots; // (SpotsAPoint a point; the ink reads the first: the sky in the water, the sun on the foam; and the second: SeaFoam::Point's Aside)
 	FSeaFoamCorners Corners;     // (three to a triangle, in the order they are drawn)
 	FBox Round = FBox(ForceInit); // (round all the points)
 
@@ -58,6 +58,10 @@ public:
 
 	bool IsLean() const { return Last.IsValid(); }
 
+	/** How far aside of itself each point's foam lies (SeaFoam::Point's AsideX and AsideY, from the first point on; none for the
+	 * points past the last of them): for the next section that is made. */
+	void Spread(TArray<FVector2D>&& InAsides) { Asides = MoveTemp(InAsides); }
+
 	/** The procedural mesh's, and to be called in their place: what was sent the lean way goes, and the section is drawn. */
 	void CreateMeshSection(int32 Section, const TArray<FVector>& Points, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& Spots, const TArray<FColor>& Colours, const TArray<FProcMeshTangent>& Tangents, bool bCollision);
 	void ClearMeshSection(int32 Section);
@@ -66,6 +70,7 @@ public:
 	virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
 
 private:
+	TArray<FVector2D> Asides;        // (told by Spread, for the next section)
 	TArray<FSeaFoamFrameRef> Frames; // (the three or four that go round: one being written, one or two on their way, the last)
 	FSeaFoamFrameRef Last;           // (what the mesh shows now; none: it is drawn from its section)
 	int32 RoomPoints = 0, RoomCorners = 0; // (how many the lean proxy's buffers hold; more, and it is made again with larger ones)

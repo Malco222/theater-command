@@ -92,6 +92,17 @@ puts it into one.
   from close by. Its pattern was drawn out upward at every height; now it is read by `Streams` (`HullWash.cpp`): by the sea it lies along
   her, dragged aft, and slants upward only where it is thrown high. The height over the sea alone may tell it. Told by how high the water
   is thrown at a place, the strands folded in zigzags. Judge a change from that far off, abeam, on a pale ship and on a dark one.
+- The foam's pattern is read by the place on the level sea. On the steep faces of a bow wave that drew it out into bristles, and the
+  whole wave read as white fur. So each point of the net says how far aside the foam that lies there belongs (`AsideX`, `AsideY`,
+  worked out by `Spread` in `SeaFoam.cpp`: the true way along the face less the level one). It goes to the ink as the mesh's second
+  texture place (`USeaFoamMesh::Spread`, `SendFoam`, `AAirStage::LayWakes`), and `M_SeaFoam` made before 26 December 2026 does not read it.
+- Thick white must not be shaded by the lace picture's bubbles: those are dark at each cell's edge, and drawn over a whole white face
+  they are lizard skin, or cracked glaze. There its slow patches (`w`) shade it.
+- Through the holes in the thrown water her black band showed, and where she lifts a red thread of her bottom. The sea's own dark water
+  stands in them now (`Foots`, `Shins` in `HullWash::Lay`). By her own bow wave it must not go down so far (`Lain`): the sheet is drawn
+  over the foam there and ended on it in a dark line.
+- From dead ahead a bow wave of one height all along stood on her bows as two stiff wings. It is higher at one place than at the next
+  (`Humps` in `AcrossHer`) and rounder on top; and the net is shaded over two rows, for over one each hump showed as a snowy spur.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 - A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.

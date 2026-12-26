@@ -593,7 +593,12 @@ public:
 	int32 GetNumSections() const { return static_cast<int32>(ProcMeshSections.size()); }
 	void CreateMeshSection(int32 Section, const TArray<FVector>& Points, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& Spots, const TArray<FColor>& Colours, const TArray<FProcMeshTangent>& Tangents, bool bCollision)
 	{
-		FMarksMesh::CreateMeshSection(Section, Points, Triangles, Normals, Spots, Colours, Tangents, bCollision);
+		const TArray<FVector2D> None;
+		CreateMeshSection(Section, Points, Triangles, Normals, Spots, None, None, None, Colours, Tangents, bCollision);
+	}
+	void CreateMeshSection(int32 Section, const TArray<FVector>& Points, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& Spots, const TArray<FVector2D>& Spots1, const TArray<FVector2D>& Spots2, const TArray<FVector2D>& Spots3, const TArray<FColor>& Colours, const TArray<FProcMeshTangent>& Tangents, bool bCollision)
+	{
+		FMarksMesh::CreateMeshSection(Section, Points, Triangles, Normals, Spots, Spots1, Spots2, Spots3, Colours, Tangents, bCollision);
 		UpdateBounds();
 		MarkRenderStateDirty();
 	}
@@ -707,6 +712,7 @@ public:
 			To.Position = FVector3f(Point.Position);
 			To.Color = Point.Color;
 			To.TextureCoordinate[0] = FVector2f(Point.UV0);
+			To.TextureCoordinate[1] = FVector2f(Point.UV1);
 			To.TangentX = FVector3f(Point.Tangent.TangentX);
 			To.TangentZ = FVector3f(Point.Normal);
 			To.TangentZ.Vector.W = Point.Tangent.bFlipTangentY ? -127 : 127;

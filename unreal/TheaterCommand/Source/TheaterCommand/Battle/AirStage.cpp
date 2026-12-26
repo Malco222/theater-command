@@ -3652,12 +3652,13 @@ void AAirStage::LayWakes(double Now)
 	}
 	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
 	TArray<FVector> V, N;
-	TArray<FVector2D> U;
+	TArray<FVector2D> U, Asides;
 	TArray<FColor> C;
 	TArray<int32> T;
 	V.Reserve(Count);
 	N.Reserve(Count);
 	U.Reserve(Count);
+	Asides.Reserve(Count);
 	C.Reserve(Count);
 	T.Reserve(static_cast<int32>(W.Sheet.Index.size()));
 	for (const SeaFoam::Point& P : W.Sheet.Points)
@@ -3665,13 +3666,14 @@ void AAirStage::LayWakes(double Now)
 		V.Add(BoardToLocal(FVector2D(P.X, P.Y), P.Z));
 		N.Add(FVector::UpVector);
 		U.Add(FVector2D(P.Sky, P.Lit));
+		Asides.Add(FVector2D(P.AsideX, P.AsideY));
 		C.Add(FColor(Byte(P.Fresh), Byte(P.Old), Byte(P.Water), 255));
 	}
 	for (const int32_t K : W.Sheet.Index)
 	{
 		T.Add(K);
 	}
-	WakeMesh->CreateMeshSection(0, V, T, N, U, C, TArray<FProcMeshTangent>(), false);
+	WakeMesh->CreateMeshSection(0, V, T, N, U, Asides, TArray<FVector2D>(), TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 	WakeMesh->SetMaterial(0, WakeInk);
 }
 

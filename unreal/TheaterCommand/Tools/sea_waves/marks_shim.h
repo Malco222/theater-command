@@ -163,6 +163,8 @@ struct TPair
 	TPair(const K& InKey, const V& InValue) : Key(InKey), Value(InValue) {}
 };
 
+template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
+
 enum class EAllowShrinking { No, Yes };
 template <class T>
 class TArray
@@ -184,6 +186,7 @@ public:
 		if (!IsValidIndex(K)) MarksShim::Fail("a TArray read past its end");
 		return D[static_cast<size_t>(K)];
 	}
+	void SetNumZeroed(int32 N) { D.resize(static_cast<size_t>(N), T()); }
 	int32 Add(const T& X)
 	{
 		D.push_back(X);
@@ -427,8 +430,8 @@ struct FProcMeshVertex
 	FVector Normal = FVector(0.0, 0.0, 1.0);
 	FProcMeshTangent Tangent;
 	FColor Color = FColor(255, 255, 255);
-	FVector2D UV0;
-	bool operator==(const FProcMeshVertex& V) const { return Position == V.Position && Normal == V.Normal && Tangent == V.Tangent && Color == V.Color && UV0 == V.UV0; }
+	FVector2D UV0, UV1; // (the game sends no third)
+	bool operator==(const FProcMeshVertex& V) const { return Position == V.Position && Normal == V.Normal && Tangent == V.Tangent && Color == V.Color && UV0 == V.UV0 && UV1 == V.UV1; }
 	bool operator!=(const FProcMeshVertex& V) const { return !(*this == V); }
 };
 
@@ -488,7 +491,14 @@ public:
 	void Tally() { Creates = Updates = Mismatched = Clears = MaterialsSet = Dirtied = 0; }
 
 	void CreateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0,
-		const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool /*bCreateCollision*/)
+		const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool bCreateCollision)
+	{
+		const TArray<FVector2D> None;
+		CreateMeshSection(SectionIndex, Vertices, Triangles, Normals, UV0, None, None, None, VertexColors, Tangents, bCreateCollision);
+	}
+
+	void CreateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0,
+		const TArray<FVector2D>& UV1, const TArray<FVector2D>& /*UV2*/, const TArray<FVector2D>& /*UV3*/, const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool /*bCreateCollision*/)
 	{
 		++Creates;
 		if (SectionIndex >= static_cast<int32>(ProcMeshSections.size())) ProcMeshSections.resize(static_cast<size_t>(SectionIndex) + 1);
@@ -502,6 +512,7 @@ public:
 			V.Position = Vertices[K];
 			V.Normal = Normals.Num() == NumVerts ? Normals[K] : FVector(0.0, 0.0, 1.0);
 			V.UV0 = UV0.Num() == NumVerts ? UV0[K] : FVector2D(0.0, 0.0);
+			V.UV1 = UV1.Num() == NumVerts ? UV1[K] : FVector2D(0.0, 0.0);
 			V.Color = VertexColors.Num() == NumVerts ? VertexColors[K] : FColor(255, 255, 255);
 			V.Tangent = Tangents.Num() == NumVerts ? Tangents[K] : FProcMeshTangent();
 			Section.SectionLocalBox.Add(V.Position);

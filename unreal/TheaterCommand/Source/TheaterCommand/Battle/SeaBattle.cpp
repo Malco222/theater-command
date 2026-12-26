@@ -5746,6 +5746,9 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	N.Reserve(First + Count);
 	U.Reserve(First + Count);
 	C.Reserve(First + Count);
+	TArray<FVector2D> Asides;
+	Asides.Reserve(First + Count);
+	Asides.SetNumZeroed(First);
 	const bool bOiled = bSeaOil && OilTrails.Any();
 	for (const SeaFoam::Point& P : FoamSheet.Points)
 	{
@@ -5755,6 +5758,11 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 		N.Add(FVector::UpVector);
 		U.Add(FVector2D(P.Sky, P.Lit));
 		C.Add(FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255));
+		Asides.Add(FVector2D(P.AsideX, P.AsideY));
+	}
+	if (Foam)
+	{
+		Foam->Spread(MoveTemp(Asides));
 	}
 	T.Reserve(T.Num() + static_cast<int32>(FoamSheet.Index.size()));
 	for (const int32 K : FoamSheet.Index)
@@ -5798,13 +5806,14 @@ void ASeaBattle::SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, 
 	const FSeaFoamFrameRef Frame = Foam->Spare();
 	Frame->Open(Ships + V.Num());
 	// (the same sums as LayFoam's, and the turn into the chip's form as the procedural mesh and its proxy make it)
-	auto Lay = [&Frame](int32 K, const FVector& Place, const FVector2D& Spot, const FColor& Colour, FBox& Round)
+	auto Lay = [&Frame](int32 K, const FVector& Place, const FVector2D& Spot, const FVector2D& Aside, const FColor& Colour, FBox& Round)
 	{
 		Frame->Places[K] = FVector3f(Place);
 		Frame->Colours[K] = Colour;
 		FVector2DHalf* Spots = &Frame->Spots[K * FSeaFoamFrame::SpotsAPoint];
 		Spots[0] = FVector2DHalf(FVector2f(Spot));
-		for (int32 Which = 1; Which < FSeaFoamFrame::SpotsAPoint; ++Which)
+		Spots[1] = FVector2DHalf(FVector2f(Aside));
+		for (int32 Which = 2; Which < FSeaFoamFrame::SpotsAPoint; ++Which)
 		{
 			Spots[Which] = FVector2DHalf(FVector2f::ZeroVector);
 		}
@@ -5821,12 +5830,12 @@ void ASeaBattle::SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, 
 		for (const SeaFoam::Point& P : FoamPieces.Points(Piece))
 		{
 			const float Left = bOiled ? static_cast<float>(1.0 - 0.9 * OilTrails.ThickAt(P.X, P.Y)) : 1.0f;
-			Lay(K++, World(P.X, P.Y, P.Z), FVector2D(P.Sky, P.Lit), FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255), Rounds[Piece]);
+			Lay(K++, World(P.X, P.Y, P.Z), FVector2D(P.Sky, P.Lit), FVector2D(P.AsideX, P.AsideY), FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255), Rounds[Piece]);
 		}
 	});
 	for (int32 K = 0; K < V.Num(); ++K)
 	{
-		Lay(Ships + K, V[K], U[K], C[K], Rounds[Pieces]);
+		Lay(Ships + K, V[K], U[K], FVector2D::ZeroVector, C[K], Rounds[Pieces]);
 	}
 	for (const FBox& Round : Rounds)
 	{

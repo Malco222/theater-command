@@ -5519,7 +5519,7 @@ def _sea_foam_texts():
     foam = ink + """
 // (the glue: one point of the ships' foam; the board's east and north are the world's Y and X)
 SeaFoamFns Foams;
-float2 FoamAt = float2(FoamPlace.y, FoamPlace.x);
+float2 FoamAt = float2(FoamPlace.y, FoamPlace.x) + FoamAside;
 float FoamHides = 0.0f;
 float3 FoamLight = Foams.Lay(FoamAt, ddx(FoamAt), ddy(FoamAt), float4(FoamMark.x, FoamMark.y, FoamMark.z, FoamMuch), FoamTold, FoamWhite, FoamSky, FoamDeep, Lace, LaceSampler, FoamHides);
 FoamHid = FoamHides;
@@ -5553,8 +5553,10 @@ def build_sea_foam():
 
     The sheet's points say how much fresh foam lies there (red), how much old (green) and how much of a wave's own water shows
     (blue), all of it by the alpha; their texture coordinate, how much of the sky that water gives back to the eye and how the
-    sun falls on the foam. One Custom node tears the foam into rafts of bubbles, holes and threads by the place on the sea
-    ("Lace"), so that it lies still on the water while the ship goes on. "SkyLight" is the light the stage's sea mirrors, "Deep"
+    sun falls on the foam; the second one, how far aside of itself the foam that lies there belongs, metres east and north
+    (SeaFoam::Point's Aside: on a wave's steep face the pattern would else be drawn out into bristles). One Custom node tears
+    the foam into rafts of bubbles, holes and threads by the place on the sea ("Lace"), so that it lies still on the water while
+    the ship goes on. "SkyLight" is the light the stage's sea mirrors, "Deep"
     the water's own dark; "Brightness" the unlit inks' share of the day's light, as M_Wake's."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_SeaFoam")
@@ -5565,6 +5567,7 @@ def build_sea_foam():
     colour = node(m, unreal.MaterialExpressionVertexColor, -1500, 200)
     pins = {"FoamPlace": sea_metres(m, node(m, unreal.MaterialExpressionWorldPosition, -2700, 0), scalar(m, "UnitsPerMetre", 100.0, -2700, 100), -2500, 0),
             "FoamMark": colour, "FoamMuch": (colour, "A"),
+            "FoamAside": node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 100, coordinate_index=1),
             "FoamTold": node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 350, coordinate_index=0),
             "FoamWhite": white, "FoamSky": vector(m, "SkyLight", (0.57, 0.62, 0.71, 1.0), -1500, 750), "FoamDeep": vector(m, "Deep", (0.004, 0.011, 0.016, 1.0), -1500, 900),
             "Lace": lace_picture(m, -1500, 1050)}
