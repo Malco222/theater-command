@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 1f666f829 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 0e510a620 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -5748,6 +5748,7 @@
   var BODY = { down: 1.2, up: 0.9, crawl: 3.5, pace: 1.4, rush: 1.2 };
   var LANE = { long: 15, man: 0.35, off: 0.7, again: 0.3, wait: 1.2, by: [0.9, 1.4, 2, 2.8] };
   var OWN_LINE = { own: 1.5, roof: 5, keep: 2.5, foot: 1.5, tank: 2.2, gun: 1.2, mates: 3, others: 2, again: 1.5, blind: 0.5, far: 25, spell: 8, shift: 4, aside: [8, 16, 26, 36], on: [0, 12, 24], apart: 14, reload: 5, hide: { back: [10, 18, 28], round: [0, 0.5, -0.5, 1, -1], wait: [2, 6] }, next: { aside: [18, 28, 40], on: [4, -6, 12] }, used: 13, open: { more: 3, stir: 0.45, by: [7, 13] } };
+  var OWN_MORTARS = { share: 0.55, near: 40, hold: 12, look: 8, off: [1.2, 3.2], strays: [1, 2], round: [13, 34], apart: [-1.2, 2.4] };
   var RING = 45;
   var LINE_FRONT = { pace: 2.5, halted: 8, side: 0.5 };
   var UP_AGAIN = 20;
@@ -6028,6 +6029,16 @@
        */
       __publicField(this, "clearline");
       /**
+       * The infantry's own mortars (release 2, looks only; the land testers' REALISM2-1, 26 December 2026: nine of ten men fell to
+       * bullets, where the US Army's count of real wounds has 58 of 100 from shells and bombs and 20 from bullets). Every army's
+       * infantry carried 81 and 82 mm mortars in its battalions (shells.ts MORTARS), and the rules count them in the division's
+       * power, never by themselves; so a share of the men a block of foot takes from another at more than arm's length go to
+       * their bombs: two or three together where they stand close, with a miss or two of the same salvo about them. The tubes
+       * stand out of sight behind the block, so nobody on the field is seen to fire them. Who is lost, and when, is the rules'
+       * (a salvo waits a few seconds for its men, as a gun's shell does: DR.blast). Off unless asked (OWN_MORTARS).
+       */
+      __publicField(this, "ownmortars");
+      /**
        * A tank's machine guns, seen firing (release 2; Brian, 25 November 2026, 15:55Z: "i never see the machine guns on
        * the tanks firing"; 15:56Z: "i dont want it to be all the time as thats unrealistic with ammo"): each tank her own
        * machine-gun mind: short bursts at targets worth the rounds, spells and pauses at her own pace and moment, the guns
@@ -6103,6 +6114,7 @@
       this.tankmind = !!opts.tankmind;
       this.tankmg = !!opts.tankmg;
       this.clearline = !!opts.clearline;
+      this.ownmortars = !!opts.ownmortars;
       this.exits = !!opts.exits;
       this.teamwork = !!opts.teamwork;
       this.fallen = !!opts.fallen;
@@ -7876,7 +7888,12 @@
       if (n <= 0) return;
       const cand = this.crewFirst(sq, n, sq.men.filter((m) => m.j !== void 0 && m.fell === void 0 && !m.job && m.doom === void 0));
       if (!cand.length) return;
-      for (const [by2, k] of this.strikersFor(sq, n)) {
+      const left = this.ownmortars && b.blast ? this.bombed(sq, n, cand) : n;
+      if (left <= 0 || !cand.length) {
+        sq.memo = void 0;
+        return;
+      }
+      for (const [by2, k] of this.strikersFor(sq, left)) {
         if (!cand.length) break;
         if (by2 === AIR) this.airThin(sq, k, cand);
         else this.thinBy(sq, by2, k, cand);
@@ -7948,11 +7965,75 @@
         this.fallNow(sq, m);
       }
     }
-    /** The men one striker takes of a block now (thin): k of them, from cand, with their rounds. */
-    thinBy(sq, by2, k, cand) {
+    /**
+     * The infantry's own mortars (ownmortars; OWN_MORTARS): of the `n` men a block has just lost, how many are left for the
+     * bullets. The block that does it most harm now, where it is infantry with mortars of its own and farther off than they may
+     * safely fire near their own men, takes a share of its men by salvoes: one salvo's men are gathered for a few seconds, as
+     * a gun's are (DR.blast), then fall together to its bombs.
+     */
+    bombed(sq, n, cand) {
+      const u = sq.u, b = this.b, O = OWN_MORTARS, most = DR.blast.most.mortar;
+      const tubes = (e) => !!e && live(e) && !e.team && e.cal === "mortar" && b.gap(e, u) >= O.near;
+      let by2 = sq.salvo && b.unit(sq.salvo.by);
+      if (!tubes(by2)) {
+        sq.salvo = void 0;
+        by2 = this.recentStriker(u);
+        if (!tubes(by2) || roll(this.seed, u.id, by2.id, sq.lost, 611) >= O.share) return n;
+        sq.salvo = { by: by2.id, t: b.t };
+      }
+      if (n < most && fighting(u) && !b.over && b.t - (sq.salvo?.t ?? b.t) < O.hold) return 0;
+      sq.salvo = void 0;
+      const k = Math.min(n, most, cand.length);
+      this.thinBy(sq, by2, k, cand, true);
+      const owe = this.owing.get(u.id), o = owe?.get(by2.id);
+      if (owe && o !== void 0) owe.set(by2.id, o - u.power0 / Math.max(1, sq.m0) * k);
+      return n - k;
+    }
+    /**
+     * Where a salvo's first bomb falls: a pace or two from a man of the block, of a handful the dice name the one with most of
+     * his mates about him (men bunch, and that is where a bomb takes more than one).
+     */
+    bombSpot(sq, pool) {
+      const u = sq.u, reach = REACH.mortar;
+      let best = pool[0], most = -1;
+      for (let i = 0; i < Math.min(OWN_MORTARS.look, pool.length); i++) {
+        const m = pool[Math.floor(roll(this.seed, u.id, sq.lost, i, 612) * pool.length) % pool.length];
+        const near = pool.reduce((a2, q) => a2 + (Math.hypot(q.x - m.x, q.y - m.y) <= reach ? this.exposed(q) : 0), 0);
+        if (near > most) {
+          most = near;
+          best = m;
+        }
+      }
+      const a = 2 * Math.PI * roll(this.seed, u.id, best.n, sq.lost, 613), d = OWN_MORTARS.off[0] + (OWN_MORTARS.off[1] - OWN_MORTARS.off[0]) * roll(this.seed, u.id, best.n, sq.lost, 614);
+      return [clamp2(best.x + d * Math.cos(a), 1, this.b.field.w - 1), clamp2(best.y + d * Math.sin(a), 1, this.b.field.h - 1)];
+    }
+    /** The rest of a salvo (ownmortars): a miss or two round its first bomb, a moment before or after it, clear of men and vehicles. */
+    strays(sq, by2, at, lands) {
+      const u = sq.u, t = this.b.t, O = OWN_MORTARS, all = this.standing(sq);
+      const many = O.strays[0] + Math.floor(roll(this.seed, u.id, sq.lost, 615) * (O.strays[1] - O.strays[0] + 1));
+      for (let i = 0; i < many; i++) {
+        let x = at[0], y = at[1], far = -1;
+        for (let j = 0; j < 3; j++) {
+          const a = 2 * Math.PI * roll(this.seed, u.id, sq.lost, 3 * i + j, 616), d = O.round[0] + (O.round[1] - O.round[0]) * roll(this.seed, u.id, sq.lost, 3 * i + j, 617);
+          const px = clamp2(at[0] + d * Math.cos(a), 1, this.b.field.w - 1), py = clamp2(at[1] + d * Math.sin(a), 1, this.b.field.h - 1);
+          let near = this.onVehicle(px, py, DR.rounds.indirect.onVehicle, lands - t) ? 0 : 60;
+          for (const q of all) near = Math.min(near, Math.hypot(q.x - px, q.y - py));
+          if (near > far) {
+            far = near;
+            x = px;
+            y = py;
+          }
+        }
+        const l = Math.max(t + 0.3, lands + O.apart[0] + (O.apart[1] - O.apart[0]) * roll(this.seed, u.id, sq.lost, i, 618));
+        this.bursts.push([x, y, l]);
+        this.book({ t: Math.round(t * 10) / 10, l: Math.round(l * 10) / 10, by: by2.id, w: "mortar", on: u.id, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: "miss" });
+      }
+    }
+    /** The men one striker takes of a block now (thin): k of them, from cand, with their rounds; `bomb`: to its own mortars (bombed). */
+    thinBy(sq, by2, k, cand, bomb = false) {
       const u = sq.u, b = this.b;
       let n = k;
-      const shell = !!by2 && (by2.kind === "arm" && !this.mgKill(by2, u, sq.lost) || by2.kind === "art" && by2.team !== "mg" && by2.team !== "snp");
+      const shell = bomb || !!by2 && (by2.kind === "arm" && !this.mgKill(by2, u, sq.lost) || by2.kind === "art" && by2.team !== "mg" && by2.team !== "snp");
       const pool = sq.of !== void 0 && !shell ? cand.filter((m) => !(m.pose === "mounted" && DR.mech.armoured.includes(this.lorryOf(sq, m).ml ?? ""))) : cand.slice();
       if (!pool.length) return;
       const take = (m) => {
@@ -7961,8 +8042,8 @@
         if (i >= 0) cand.splice(i, 1);
       };
       const from = by2 ? [by2.x, by2.y] : [u.x, u.y];
-      let burst, burstL;
-      if (b.escort) {
+      let burst, burstL, astray = false;
+      if (b.escort && !bomb) {
         const crushed = this.crushOf(sq, pool, by2);
         if (crushed) {
           const [v, m, tu] = crushed;
@@ -7982,7 +8063,8 @@
       }
       const blast = shell && b.blast && !!by2;
       const cal = by2?.cal ?? "field";
-      if (blast) {
+      if (bomb) burst = this.bombSpot(sq, pool);
+      else if (blast) {
         const a = sq.anchor && b.t - sq.anchor.t <= DR.blast.anchor ? sq.anchor : void 0;
         if (a) {
           burst = [a.x, a.y];
@@ -8022,7 +8104,8 @@
           burst = this.shellSpot(by2, m);
           burstL = void 0;
           fresh = true;
-        } else if (blast) mate = true;
+        } else if (bomb && burstL === void 0) fresh = true;
+        else if (blast) mate = true;
         const lands = by2 ? this.killRound(by2, sq, m, shell ? burst : void 0, mate, void 0, burstL) : void 0;
         if (fresh && burst) {
           burstL = lands;
@@ -8030,6 +8113,10 @@
             this.bursts.push([burst[0], burst[1], lands]);
             if (this.shellwise) this.hears(by2, burst[0], burst[1], lands);
           } else this.duck(burst[0], burst[1]);
+          if (bomb && by2 && !astray) {
+            astray = true;
+            this.strays(sq, by2, burst, lands ?? b.t);
+          }
         }
         if (m.doom !== void 0) continue;
         this.fallNow(sq, m);
@@ -14577,7 +14664,7 @@
      */
     killer(by2, v, at, shellAt) {
       const t = this.b.t, tq = by2 ? this.squads.get(by2.id) : void 0;
-      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" ? "mortar" : "gun" : "rifle";
+      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" || by2 && by2.kind !== "art" ? "mortar" : "gun" : "rifle";
       let from = [], blind = false;
       if (tq) {
         const shells = (x) => x.role === "tank" || x.role === "gun" || x.role === "mortar";
@@ -14746,7 +14833,7 @@
         if (v.role === "tank") r.fate = fateOf(vq.esc ? null : this.b.vehicle(vq.u), fc === "front" ? "front" : fc === "rear" ? "rear" : "side", roll(this.seed, vq.u.id, v.n, 96), roll(this.seed, vq.u.id, v.n, 95));
         this.book({ ...r, fc, u: a, h }, v, "hole");
       } else this.book(r);
-      if (foot && L2 > t + 1e-6 && v.fell === void 0) this.doomTo(vq, v, at, L2);
+      if (foot && L2 > t + 1e-6 && v.fell === void 0) this.doomTo(vq, v, this.ownmortars && p ? this.ahead2(v, l - t) : at, L2);
       return L2;
     }
     /**
@@ -23079,7 +23166,7 @@
       if (opts.cars === true && !piece) sim.cars = true;
       if (opts.aa === true && !piece) sim.aa = true;
       if (opts.light === true && !piece) sim.light = true;
-      this.drill = sim.drillOn({ sections: true, ...opts.platoons === false ? {} : { platoons: true }, ...opts.book !== void 0 ? { book: opts.book } : {}, ...opts.life === true ? { life: true } : {}, ...opts.hatches === true ? { hatches: true } : {}, ...opts.seasoned === true ? { seasoned: true } : {}, ...opts.shellwise === true ? { shellwise: true } : {}, ...opts.leaders === true ? { leaders: true } : {}, ...opts.tankmind === true ? { tankmind: true } : {}, ...opts.tankmg === true ? { tankmg: true } : {}, ...opts.clearline === true ? { clearline: true } : {}, ...opts.exits === true ? { exits: true } : {}, ...opts.teamwork === true ? { teamwork: true } : {}, ...opts.fallen === true ? { fallen: true } : {}, ...opts.ownpace === true ? { ownpace: true } : {} });
+      this.drill = sim.drillOn({ sections: true, ...opts.platoons === false ? {} : { platoons: true }, ...opts.book !== void 0 ? { book: opts.book } : {}, ...opts.life === true ? { life: true } : {}, ...opts.hatches === true ? { hatches: true } : {}, ...opts.seasoned === true ? { seasoned: true } : {}, ...opts.shellwise === true ? { shellwise: true } : {}, ...opts.leaders === true ? { leaders: true } : {}, ...opts.tankmind === true ? { tankmind: true } : {}, ...opts.tankmg === true ? { tankmg: true } : {}, ...opts.clearline === true ? { clearline: true } : {}, ...opts.ownmortars === true ? { ownmortars: true } : {}, ...opts.exits === true ? { exits: true } : {}, ...opts.teamwork === true ? { teamwork: true } : {}, ...opts.fallen === true ? { fallen: true } : {}, ...opts.ownpace === true ? { ownpace: true } : {} });
       if (opts.setup && this.me) sim.setupOn(this.me, true);
       if (opts.hide !== false) sim.hideOn();
       if (opts.armour !== false) sim.measured = true;
@@ -23699,6 +23786,7 @@
         tankwise: opts?.tankwise === true,
         cracks: opts?.cracks === true,
         clearline: opts?.clearline === true,
+        ownmortars: opts?.ownmortars === true,
         trueambush: opts?.trueambush === true,
         patient: opts?.patient === true,
         asfought: opts?.asfought === true,
@@ -23781,6 +23869,7 @@
         tankwise: o.tankwise === true,
         cracks: o.cracks === true,
         clearline: o.clearline === true,
+        ownmortars: o.ownmortars === true,
         trueambush: o.trueambush === true,
         patient: o.patient === true,
         asfought: o.asfought === true,
