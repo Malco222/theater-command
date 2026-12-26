@@ -60,6 +60,8 @@ public:
 	static constexpr double QuietS = 6.0;
 	/** A change to something farther off than this is a cut, not a sweep across empty sky (metres). */
 	static constexpr double CutM = 900.0;
+	/** (bPart) Over to others altogether, so many times farther off than it stands from them: a cut too. */
+	static constexpr double OtherAways = 1.5;
 	/** How much of the picture what is held may fill, across and up; and how large an aircraft may be in it, in pixels of
 	 * a picture 1920 across (it never stands nearer than that, nor farther off than the old framing). */
 	static constexpr double Fill = 0.72, MostPixels = 130.0;
@@ -127,8 +129,11 @@ private:
 		int Mid = -1;
 		AirShow::Vec At;
 	};
+	const Aim& Pick(const std::vector<AirShow::PlaneOut>& Planes, const std::map<int, AirShow::Group>& Groups, const Told& Now);
 	Aim Out;
 	Find Held;
+	std::set<int> Last; // (those looked at a frame ago, and the middle of them)
+	AirShow::Vec LastMid;
 	std::set<int> Mates; // (those about her that were looked at in the last frame: let go of only a good way farther out)
 	double HeldFor = 0.0, BetterFor = 0.0;
 	/** (bDeep) What there is to see behind each of the squadron he follows, by its key, and how long till it is looked at again. */
