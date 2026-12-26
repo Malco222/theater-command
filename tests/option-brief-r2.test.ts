@@ -85,7 +85,7 @@ describe('the card', () => {
   });
 
   it('says one line of the switch\'s words, and keeps all of them as its tip', () => {
-    expect(page).toContain('const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 45)) : Option.Blurb;');
+    expect(page).toContain('const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 92)) : Option.Blurb;'); // (92 letters, two lines, since the check of every screen of 26 December 2026: one line broke off before it said anything)
     expect(page).toContain('.ToolTipText(bBriefCards ? Option.Blurb : FText::GetEmpty())');
     expect(page).toContain('Folding(TEXT("Options.Blurb"), SNew(STextBlock).Text(BlurbShown)');
     // The card shows the short line in the one place where it showed the words; nothing else of the card is changed.

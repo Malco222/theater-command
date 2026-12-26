@@ -176,7 +176,7 @@ describe('the page', () => {
     expect(page).toContain('for (const FGameOption& Option : OnShelf)');
     // The open shelf is the one last pressed, else the first that holds a row.
     expect(page).toContain('int32 ShelfOpen = OptionShelves::Find(OptionShelfKey);');
-    expect(page).toContain('ShelfOpen = ShelfHeld.IndexOfByPredicate(');
+    expect(page).toMatch(/const int32 ShelfFirst = ShelfHeld\.IndexOfByPredicate\([\s\S]{0,200}ShelfOpen = ShelfFirst;/);
     expect(hud).toMatch(/\n\t\tFString OptionShelfKey;/);
   });
 
