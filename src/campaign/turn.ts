@@ -52,9 +52,12 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
+import { decksAtRest, decksFlyLate, decksStayAtRest } from './deckstaff';
+import { laidUpSweep } from './laidup';
+import { screenOffers, screensMonth, sendScreen, whyNotScreen, type ScreenOffer, type ScreenSent } from './screenorder';
 import { boundBy } from './promised';
 import { postedByHim } from './round';
-import { parleyTaken } from './parley';
+import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
@@ -104,6 +107,7 @@ import { aiBread, breadMonth } from './bread';
 import { judge, reweigh } from './meeting';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { frontierMonth } from './frontier';
+import { watchOpens } from './watchnow';
 import { aiWaits } from './stormstaff';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
@@ -270,6 +274,9 @@ export function beginHuman(g: Game): void {
   quietNews(g);
   // A field of his that has become crowded since last month: the month card says so once (b448).
   crowdedNews(g);
+  // Destroyers he sent to screen another fleet take their next step, and join it where they can (release 2,
+  // screenorder.ts): before his admirals' month, so that a fleet they sail has its screen. Nothing where none was sent.
+  screensMonth(g, current(g));
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
   // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
@@ -277,7 +284,11 @@ export function beginHuman(g: Game): void {
   // His free research teams take the next step toward the goals he set them (release 2, labgoals.ts; nothing with that switch off): before his staff's desk, which chooses for the rest.
   labGoalsMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
+  // (Your own carriers wait for you, release 2, deckstaff.ts: aircraft he has stood down on a carrier fleet he keeps
+  // under his own orders stay stood down through his air staff's month. Nothing with that switch off.)
+  const rested = decksAtRest(g);
   staffMonth(g);
+  decksStayAtRest(g, rested);
   // And then, as his own presses would, the buildings he queued for his towns (release 2, townqueue.ts; nothing with that switch off).
   pressQueue(g);
   // His armies that wait for a storm: orders that no longer hold are forgotten, and he is told where it has come (release 2, stormwait.ts).
@@ -287,9 +298,22 @@ export function beginHuman(g: Game): void {
   ensureSupply(g);
   // Last of all, the alarm for his country as his card will read it: a cabinet that heeds it sets its directive to take a town aside (release 2; nothing with that switch off).
   setAsideInAlarm(g);
+  // And the coast watch, on the map he will give his orders on: after his fleets have come in or gone back to their
+  // jobs, his staff's desks have done their month and the supply picture is fresh (release 2, truewatch.ts: the
+  // shores a landing can sail for as things stand; nothing with that switch off).
+  watchOpens(g);
+  // Peace by asking (release 2, parley.ts): the month's count for each war of his that the rule reads is taken here, on
+  // the three readings his PEACE TALKS page will show him, and an offer made or withdrawn with it. Nothing with its
+  // switch off, and nothing where the months did not turn since it was last taken.
+  parleyOpening(g);
+  // (laidup.ts: a fleet laid up to save oil that has since sailed or been handed back loses its mark.)
+  laidUpSweep(g);
 }
 
 export function endHuman(g: Game): void {
+  // Your own carriers wait for you (release 2, deckstaff.ts): the aircraft of a carrier fleet he kept under his own
+  // orders and gave no strike this month are flown by his admirals now. Nothing with that switch off.
+  decksFlyLate(g);
   // His armies that hid and waited for this month's storm go in, where he has not led them himself (release 2, stormwait.ts).
   stormGoesIn(g);
   entrench(g, current(g));
@@ -2111,6 +2135,28 @@ export function orderMerge(g: Game, id: number, into: number): boolean {
   const a = myFleet(g, id), b = myFleet(g, into);
   if (!a || !b) return false;
   return whyNotMerge(g, a, b) === null && merge(g, a, b);
+}
+
+/** The fleets of his that could send destroyers to one of his fleets short of them, soonest first (release 2, screenorder.ts). */
+export function screensFor(g: Game, id: number): ScreenOffer[] {
+  const t = myFleet(g, id);
+  return t ? screenOffers(g, t) : [];
+}
+
+/** Why one of his fleets cannot send destroyers to another now, or null. */
+export function whyNotSendScreen(g: Game, id: number, donor: number): string | null {
+  const t = myFleet(g, id), d = myFleet(g, donor);
+  return t && d ? whyNotScreen(g, t, d) : 'That fleet cannot be given orders now.';
+}
+
+/**
+ * Sends the destroyers one of his fleets can spare to another of his fleets (release 2, screenorder.ts): split off,
+ * brought to it and joined, in one order. They join at once where the two lie together; else they are a fleet of his
+ * own on its way, which joins as one of his months opens. Null where the order cannot be given.
+ */
+export function orderScreen(g: Game, id: number, donor: number): ScreenSent | null {
+  const t = myFleet(g, id), d = myFleet(g, donor);
+  return t && d ? sendScreen(g, t, d) : null;
 }
 
 export function orderShip(g: Game, c: Corps, to: number): boolean {

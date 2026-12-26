@@ -1,0 +1,49 @@
+# Cities are not stormed from the sea (row cityshore; OFF in the ship list until the owner answers its card, so the one
+# saved game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch,
+# 14 steps, about two minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/jap-1941-01-manila-is-held.json.gz > "<folder of the step file>/jap-1941-01-manila-is-held.json"
+# It is the playtester's own game of Japan (history stop 3, played by hand from September 1939), taken up in January
+# 1941 in the cloud: the switch turned on by its own act, war declared on the United States by the player's own order,
+# and saved by the rules' own save before anything else was ordered. Every sentence quoted below is what the rules gave
+# there on the version this file came with (tests/city-shore-steps-r2 pins them). How any of it LOOKS, and whether a
+# line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank card, no sentence cut off, and no blue tint on Manila in 004.
+
+# ---- Japan, January 1941: the month war is declared on America ----
+# 001: the saved game opens: Japan, January 1941, at war with the United States since this month
+load	jap-1941-01-manila-is-held.json	does
+# 002: XI Corps in hand, at Hainan, where it waits with the 48th Division
+select-unit	XI Corps
+# 003: BY SEA is lit on the army's card
+press	BY SEA	does
+# 004: the coasts this force can land on this month are tinted blue. Round Manila: Lingayen, Bataan and Legaspi are
+# tinted; Manila itself, which American troops hold, is NOT
+look-at	Manila near
+# 005: a right-click on Manila: no card opens, and the note says "American troops hold the city of Manila, and no force
+# storms a held city straight from its ships. Land on a shore beside it, at Lingayen, Bataan or Legaspi, and march in."
+# (Lingayen first: the shore this force's own landing card rates best. Legaspi last: its card reads "Ashore, then cut off".)
+order-province	Manila
+# 006: a right-click on Lingayen: the card "Land at Lingayen?" opens. Its first line: "War was declared this month:
+# the defenders are caught unready, and no fleet can stop the crossing." The odds on it are long in Japan's favour (in
+# the cloud 66 to 1 for XI Corps alone, 86 to 1 with the 48th Division beside it). The button SEND THEM IN
+order-province	Lingayen	card
+# 007: the landing is ordered. In the cloud XI Corps took the beach: "The landing at Lingayen has succeeded: the troops
+# are ashore."
+press	SEND THEM IN	does
+# 008 to 010: OPTIONS, THE SEA: the switch "Cities are not stormed from the sea" reads ON (this saved game has it on;
+# a new campaign has it OFF until the owner has chosen)
+press	MENU
+press	OPTIONS
+press	THE SEA
+# 011: back on the map
+press	BACK TO THE WAR
+# 012: 25 armies still have moves left: the first press shows the nudge
+end-month
+# 013: the second ends the month. February 1941: Japanese troops hold Lingayen, and Manila is still American. From
+# here the city is fought for by land, and stands a siege
+end-month		does
+# 014: Manila from close by: the American flag over the city, the Japanese beside it at Lingayen
+look-at	Manila near

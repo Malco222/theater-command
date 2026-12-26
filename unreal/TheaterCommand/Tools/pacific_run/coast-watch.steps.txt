@@ -1,0 +1,60 @@
+# The coast watch reports real sailings (row truewatch; ON in the ship list since the owner's pick of 25 December
+# 2026, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on when
+# it is loaded). ONE launch, 15 steps, about three minutes: three months are ended.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1942-09-coast-watch.json.gz > "<folder of the step file>/usa-1942-09-coast-watch.json"
+# It is the playtester's own game of America (history stop 3, played by hand from September 1939 to August 1942), with
+# the switch turned on by its own act in the cloud and one month ended with nothing ordered: September 1942, and no
+# shore of America's that a landing can sail for yet. Nothing is ordered in the steps either, so the war goes as the
+# rules play it: a quiet October, in November a warning and the red row, and in December the row has left the list
+# again with no landing made (the watch tells what can sail, not what will). Until 25 December this file showed a
+# landing on Adak from Tokyo; with the row isleguard on, Japan's home army no longer sails, and the war in this saved
+# game goes another way. Every sentence quoted below is what the rules gave there on the version this file came with
+# (tests/coast-watch-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the
+# Mac.
+# Right: no ERROR in the log, no blank card, no sentence cut off, and the red row first in the chief's list.
+
+# ---- America, September 1942: nothing can sail yet ----
+# 001: the saved game opens: America, September 1942. The chief's list has no red row; its first is in amber, 2 CORPS
+# CUT OFF ON GUAM
+load	usa-1942-09-coast-watch.json	does
+# 002: 1 army at the front still has moves left: the first press shows the nudge
+end-month
+# 003: the second ends the month. October 1942, and the month's card, which leads "Defeat in the Celebes Sea". It has
+# no Coast watch warning: no shipping is gathering yet
+end-month		does
+# ---- October 1942: still quiet ----
+# 004: Esc. The chief's list has no red row
+close
+# 005: 2 armies still have moves left: the first press shows the nudge
+end-month
+# 006: the second ends the month. November 1942, and the card leads "The Combined Fleet is struck from the air". Its
+# first band is a WARNING titled Coast watch: "The coast watch reports Japanese shipping gathering at Kuantan". Read in
+# full it says: "The coast watch reports Japanese shipping gathering at Kuantan, with troops on the quays: enough to
+# carry one corps. Nothing bars their way to Palawan, and they can sail before you next give orders. Ships of yours on
+# the crossing, fighters over Palawan or troops in it would hold them off: nobody holds it now."
+end-month		does
+# ---- November 1942: Palawan lies open ----
+# 007: Esc. First in the chief's list, in red: A LANDING CAN SAIL FOR PALAWAN. Held over that row, its tip reads
+# "Japanese troops at Kuantan can land on Palawan. Nothing bars the way as things stand. Close the crossing with a
+# fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. A press goes to Palawan."
+close
+# 008: that row pressed: the map goes to Palawan, in the Philippines
+press	A LANDING CAN SAIL FOR PALAWAN
+# 009: 3 armies still have moves left: the first press shows the nudge
+end-month
+# 010: the second ends the month. December 1942, and the card leads "The Pacific Carrier Fleet is struck from the
+# air". It has no Coast watch warning
+end-month		does
+# ---- December 1942: the row has gone, and no landing came ----
+# 011: Esc. The chief's list has no red row any more, and Palawan is still America's
+close
+# 012 to 014: OPTIONS, THE SEA: the switch "The coast watch reports real sailings" reads ON (this saved game has it
+# on, and so has a new campaign since the owner's pick)
+press	MENU
+press	OPTIONS
+press	THE SEA
+# 015: back on the map
+press	BACK TO THE WAR

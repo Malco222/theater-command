@@ -793,7 +793,8 @@ namespace
 			TEXT("bargainsLook"), // R2 bargains hook: the map's look at the bargains (changes nothing; Campaign/BargainCalls.cpp)
 			TEXT("warFleetAttack"), // (release 2) a fleet set down on a fleet at peace: read on a copy, the save as it was
 			TEXT("buildBoard"), // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
-			TEXT("raiseBoard") }; // (release 2, Quick building) the BUILD screen for another city: it reads and never writes
+			TEXT("raiseBoard"), // (release 2, Quick building) the BUILD screen for another city: it reads and never writes
+			TEXT("seaWarn") }; // (release 2, the Pacific playtest's A25) what one crossing by sea would cost: the map asks it under the pointer, and it reads only
 		return Questions.Contains(Function);
 	}
 
@@ -1688,8 +1689,14 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("postRoom"), Out.bPostRoom); // (release 2, postroom.ts)
 	Object->TryGetBoolField(TEXT("cratedAir"), Out.bCratedAir); // (release 2, cratedair.ts)
 	Object->TryGetBoolField(TEXT("secondWave"), Out.bSecondWave); // (release 2, secondwave.ts)
+	Object->TryGetBoolField(TEXT("cityShore"), Out.bCityShore); // (release 2, cityshore.ts)
+	Object->TryGetBoolField(TEXT("grounded"), Out.bGrounded); // (release 2, grounded.ts)
+	Object->TryGetBoolField(TEXT("cede"), Out.bCede); // (release 2, cedepeace.ts)
+	Object->TryGetBoolField(TEXT("deckswait"), Out.bDecksWait); // (release 2, deckswait.ts)
+	Object->TryGetBoolField(TEXT("trueWatch"), Out.bTrueWatch); // (release 2, truewatch.ts)
 	Object->TryGetBoolField(TEXT("armclock"), Out.bArmClock); // (release 2, armclock.ts)
 	Object->TryGetBoolField(TEXT("noscript"), Out.bNoScript); // (release 2, noscript.ts)
+	Object->TryGetBoolField(TEXT("rival"), Out.bRival); // (release 2, noscript.ts rivalOn)
 	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
 	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
 	// (Release 2, exile.ts) The governments that sit away from their capital: the capital each left, and its seat now.
@@ -3355,6 +3362,17 @@ FString FCampaignSession::WhyNotBySea(const TArray<int32>& CorpsIds, int32 Regio
 	FString Why;
 	TSharedPtr<FJsonObject> Object;
 	if (CorpsIds.Num() > 0 && CallRules(TEXT("bySeaWhy"), FString::Printf(TEXT("[[%s],%d]"), *IdList(CorpsIds), RegionId), Object))
+	{
+		Object->TryGetStringField(TEXT("why"), Why);
+	}
+	return Why;
+}
+
+FString FCampaignSession::CrossingWarn(const TArray<int32>& CorpsIds, int32 RegionId)
+{
+	FString Why;
+	TSharedPtr<FJsonObject> Object;
+	if (CorpsIds.Num() > 0 && CallRules(TEXT("seaWarn"), FString::Printf(TEXT("[[%s],%d]"), *IdList(CorpsIds), RegionId), Object))
 	{
 		Object->TryGetStringField(TEXT("why"), Why);
 	}

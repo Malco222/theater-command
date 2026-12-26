@@ -288,7 +288,7 @@ describe('what he reads', () => {
     expect(TC.view().pages.map((p) => p.id)).toContain('peace');
     const p = TC.page('peace');
     expect(p.top?.map((b) => [b.label, b.act, b.ok])).toEqual([['MAKE PEACE WITH ALL 2', 'parley:ask:all', true]]);
-    expect(p.top![0].tip).toMatch(/Britain: You would hand back .+ It cannot be undone\.$/);
+    expect(p.top![0].tip).toMatch(/Britain: You would hand back .+ It cannot be undone\. It would end your last war: your industry goes back to /);
     const words = flat(p);
     expect(words).not.toMatch(/\{\w+\}|undefined|NaN|::|\.:|: :/);
     expect(words).not.toContain('0 of 6 months');

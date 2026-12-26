@@ -75,6 +75,7 @@ import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
 import { airShare, noScript, worksAircraft } from './noscript';
+import { standsDown } from './grounded';
 
 type Sched = [number, number, number][];
 interface NatSpec { quality: number; ftrRange: number; bmrRange: number }
@@ -966,6 +967,8 @@ function airOverNow(g: Game, side: Set<string>, foes: Set<string>, region: numbe
     const d = kmTo(g, f, region);
     if (d > longestReach()) continue;
     if ((wx && grounded(g, f)) || wrecked(g, f)) continue;
+    // (Release 2, grounded.ts: a group that rests and refits flies nothing, so it is not counted over a battle either.)
+    if (standsDown(g, f)) continue;
     const R = rangesOf(f, g);
     let w = weight.get(f.nat);
     if (w === undefined) { w = airWeight(g, f.nat) ?? 1; weight.set(f.nat, w); }
@@ -4159,7 +4162,10 @@ export function airAI(g: Game, nat: string, ph?: PlanPhase | null, skies?: numbe
   const n = g.nations[nat];
   // His air staff leaves the carriers' wings to whoever runs his navy.
   // (Air campaigns, ruling 236.2: a group flying in a campaign is the campaign's, and the staff leaves it alone.)
-  const mine = airFleetsOf(g, nat).filter((f) => (!afloat(f) || !byHand(g, nat, 'navy')) && !inCampaign(g, f));
+  // (Release 2, grounded.ts: a group the player has stood down to save oil is his to put back on patrol, and his staff
+  // leaves it as it is. A computer's staff orders every group afresh each month, and stands its quiet ones down again
+  // after it has based and flown the rest: groundstaff.ts staffGrounds.)
+  const mine = airFleetsOf(g, nat).filter((f) => (!afloat(f) || !byHand(g, nat, 'navy')) && !inCampaign(g, f) && !(nat === g.human && standsDown(g, f)));
   // A group that has flown this month already stays away until the next.
   for (const f of mine) if (f.flew !== g.turn) { f.mission = 'support'; f.target = -1; }
   // (Its ground support is decided afresh each month, once its fighters are based: closeStaff.)

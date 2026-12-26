@@ -4913,12 +4913,16 @@ function capitalWatch(g: Game, nat: string): void {
   else if (g.flags[key] === undefined) g.flags[key] = g.turn;
 }
 
-export function checkCollapse(g: Game, nat: string, by: string): void {
+/**
+ * Whom a country gives in to if its fall were checked now with `by` at its door, or null where it stands. It changes
+ * nothing: checkCollapse acts on it, and PEACE TALKS asks it to say that an enemy's end is near (parley.ts fallLine).
+ */
+export function collapseTo(g: Game, nat: string, by: string): string | null {
   const n = g.nations[nat];
-  if (!n || !n.alive || n.capital < 0) return;
+  if (!n || !n.alive || n.capital < 0) return null;
   // A country that has been liberated stands for as long as its capital does (the grand campaign).
-  if (standsFreed(g, n)) return;
-  if (collapseScore(g, nat) < n.resilience) return;
+  if (standsFreed(g, n)) return null;
+  if (collapseScore(g, nat) < n.resilience) return null;
   // The grand campaign: a country gives in to the enemy at its throat, not to whoever's month it happens to be, and
   // to nobody while no enemy holds any of its home ground or stands on its border.
   if (g.flags.open === 1) {
@@ -4928,12 +4932,17 @@ export function checkCollapse(g: Game, nat: string, by: string): void {
     // terms all the same, to the enemy at its throat or else to the one that struck it. The will test above is unchanged.)
     const seat = g.regions[n.capital];
     const press = atomPress(g, nat);
-    if (!press && siegeRules(g) && allied(g, nat, seat.ctrl) && !besieged(g, seat) && homeLost(g, nat) < SIEGE.stand) return;
+    if (!press && siegeRules(g) && allied(g, nat, seat.ctrl) && !besieged(g, seat) && homeLost(g, nat) < SIEGE.stand) return null;
     const to = victorOf(g, nat) ?? press;
-    if (!to) return;
+    if (!to) return null;
     by = to;
   }
-  capitulate(g, nat, by);
+  return by;
+}
+
+export function checkCollapse(g: Game, nat: string, by: string): void {
+  const to = collapseTo(g, nat, by);
+  if (to) capitulate(g, nat, to);
 }
 
 /** The share of a nation's home country, by worth, that an enemy holds. With `also`, as it would stand with that province taken too. */
@@ -7729,7 +7738,7 @@ const formMade = (g: Game, nat: string, row: any[]): Corps[] | null => (farOn(g)
  * never comes. As built a player's America had the 24th and 25th Infantry Divisions made out of the Hawaiian
  * Division's corps in October 1941 without a word, as a computer's has. A computer's rows are as they were.)
  */
-function formRow(g: Game, nat: string, row: any[], id: number, take = false): boolean {
+function formRow(g: Game, nat: string, row: any[], id: number, take = false, told?: Reformed[]): boolean {
   // A row marked 'open' is the open grand campaign's alone (ruling 233, rider b609(a)): the history campaign's roster stays the book's.
   if (row[6]?.open && g.flags.open !== 1) return false;
   // (The far side: a row made from corps on the board, `from`, as a dated expedition's is: the design director's
@@ -7738,26 +7747,73 @@ function formRow(g: Game, nat: string, row: any[], id: number, take = false): bo
   // country alike. A reorganisation makes nothing from nothing: the row takes its strength out of the corps it
   // names, in their order, and never more than they hold; a corps emptied is struck off; with none of them left
   // the row does not come, and with its own place lost it is never formed at the capital instead.)
-  const made = formMade(g, nat, row);
-  const reg = formPlace(g, nat, row, made);
-  if (!reg) return false;
-  if (made && id >= 0 && hisOffers(g, nat) && !take) { offerMade(g, nat, id, row[6]); return false; }
+  const all = formMade(g, nat, row);
+  const reg = formPlace(g, nat, row, all);
+  if (!reg) { if (id >= 0) delete g.flags[formWaitKey(id)]; return false; }
+  if (all && id >= 0 && hisOffers(g, nat) && !take) { offerMade(g, nat, id, row[6]); return false; }
+  // (A date lifts nobody across the sea. 25 December 2026, from a war played by hand as America: the Hawaiian Division,
+  // sent to Manila and besieged there at 69%, was gone one June with no word, its men made into the 24th and 25th
+  // Infantry Divisions on Oahu, thirteen seas away; and a computer's America lost it the same way off the island it
+  // had just taken. A row takes men only from those of its corps that stand where it forms or on ground touching that
+  // by land. One that stands elsewhere is left whole where it is. With none of them there the row waits, asked again
+  // each month (`formWaitKey`, read in `startPhase`), and forms when one of them is back; the player is told once.
+  // Where every one of its corps is at its place, as in every war before this, nothing is read differently. A row the
+  // player takes as an offer is his own order and is not held.)
+  const made = all && !take ? all.filter((x) => x.reg === reg.id || reg.nb.includes(x.reg)) : all;
+  if (all && made && !made.length) {
+    if (id >= 0 && g.flags[formWaitKey(id)] === undefined) {
+      g.flags[formWaitKey(id)] = g.turn;
+      if (nat === g.human) {
+        const away = all[0], where = g.regions[away.reg];
+        headline(g, 'info', `Your army's schedule would form the ${row[2]} ${onOrAt(reg)} ${reg.name} this month from the men of the ${listOf(all.map((x) => x.name))}. `
+          + `${all.length > 1 ? `None of them stands there (the ${away.name} is ${onOrAt(where)} ${where.name})` : `It stands ${onOrAt(where)} ${where.name}`}, so nobody is taken: `
+          + `the new formation waits until ${all.length > 1 ? 'one of them' : 'it'} is back ${onOrAt(reg)} ${reg.name}.`, nat, away.reg);
+      }
+    }
+    return false;
+  }
+  if (id >= 0) delete g.flags[formWaitKey(id)];
   const c = addCorps(g, nat, row[2], row[3], row[4], reg.id, row[6] ?? {});
   // A row by date reads its strength as a first-day row does (ruled 16:32Z, 17 November 2026; no row of Europe's book says one).
   if (row[6]?.str !== undefined) c.str = row[6].str;
   if (made) {
     const want = c.divs * c.str;
     let got = 0;
+    const from: string[] = [], gone: string[] = [];
     for (const x of made) {
       const has = x.divs * x.str, part = Math.min(has, want - got);
       if (part <= 0) continue;
       got += part;
-      if (has - part < 1e-9) removeCorps(g, x); else x.str = (has - part) / x.divs;
+      from.push(x.name);
+      if (has - part < 1e-9) { gone.push(x.name); removeCorps(g, x); } else x.str = (has - part) / x.divs;
     }
     c.str = got / c.divs;
     g.supplyDirty = true;
+    told?.push({ c, from, gone });
   }
   return true;
+}
+
+/** The flag of a row of the formations list that waits for one of the corps it is made from to come back (`formRow`): the month it first waited. */
+const formWaitKey = (id: number): string => `formwait:${id}`;
+/** A formation made this month from corps on the board: the corps that gave men, and those of them struck off for it. */
+interface Reformed { c: Corps; from: string[]; gone: string[] }
+/** "a", "a and b", "a, b and c". */
+const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * The player's line of news for formations his army's schedule made this month out of corps he had (25 December 2026:
+ * the line for new formations said "at no cost to you" of two divisions made from a third, which was gone). Words only.
+ */
+function reformedNews(g: Game, nat: string, told: Reformed[]): void {
+  if (!told.length) return;
+  const at = (c: Corps): string => `${onOrAt(g.regions[c.reg])} ${g.regions[c.reg].name}`;
+  const from = [...new Set(told.flatMap((t) => t.from))], gone = [...new Set(told.flatMap((t) => t.gone))];
+  const kept = from.filter((nm) => !gone.includes(nm));
+  const what = told.length === 1 ? `the ${told[0].c.name} forms ${at(told[0].c)}` : `${listOf(told.map((t) => `the ${t.c.name} ${at(t.c)}`))} are formed`;
+  const end = gone.length === from.length ? (gone.length > 1 ? ', which are stood down' : ', which is stood down')
+    : gone.length ? `: the ${listOf(gone)} ${gone.length > 1 ? 'are' : 'is'} stood down, the ${listOf(kept)} ${kept.length > 1 ? 'keep' : 'keeps'} the rest` : `, which ${from.length > 1 ? 'keep' : 'keeps'} the rest`;
+  headline(g, 'info', `Your army reorganises this month by its own schedule: ${what} from the men of the ${listOf(from)}${end}. No new men join.`, nat, told[0].c.reg);
 }
 
 /**
@@ -7803,16 +7859,21 @@ export function startPhase(g: Game, nat: string): void {
   const span = armHooks.span?.(g, nat) ?? null;
   // (Anything goes has no script, noscript.ts: no corps comes free on its date, for anyone. An army is what its country raises.)
   const script = !noScript(g);
+  // (A row of the formations list that waits for the corps it is made from, `formRow`, is asked again each month.)
+  const reformed: Reformed[] = [];
   if (script) [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
-    if (row[1] !== nat || (span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn)) return;
-    formRow(g, nat, row, j >= early.length ? formId(j - early.length) : -1);
+    const id = j >= early.length ? formId(j - early.length) : -1;
+    if (row[1] !== nat) return;
+    if ((span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn) && !(id >= 0 && g.flags[formWaitKey(id)] !== undefined)) return;
+    formRow(g, nat, row, id, false, reformed);
   });
   // (The far side: the player's reorganisations offered and not yet answered stand or lapse as any offer does: ruling
   // B8 and the design director's ruling of 13:39Z, 25 November 2026, point 3, `formRow`. Never for a computer.)
   if (hisOffers(g, nat)) ((setup as any).formations ?? []).forEach((row: any[], k: number) => { if (offerOpen(g, nat, formId(k))) offerStands(g, nat, row, formId(k)); });
   // The fortress rows of this month, and those whose orders take them out of their works (the fortress rows' switch on).
   if (script) fortsMonth(g, nat);
-  if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c)));
+  if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c) && !reformed.some((t) => t.c === c)));
+  if (stood) reformedNews(g, nat, reformed);
   if (script) expeditions(g, nat);
   // Corps whose long passage ends this month come ashore after the month's arrival rows (ruling 229, part 1).
   landVoyages(g, nat);
