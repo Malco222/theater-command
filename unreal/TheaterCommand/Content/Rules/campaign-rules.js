@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 225c72c0d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2c34ac785 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -47446,6 +47446,7 @@
     else {
       delete g2.flags["wish:on"];
       delete g2.wishes;
+      delete g2.forces;
     }
     return true;
   }
@@ -47942,6 +47943,66 @@
   }
   function notFree(g2, nat) {
     for (const h of g2.headlines) if (h.turn === g2.turn && h.nat === nat && h.kind === "info") h.text = h.text.replace(/ A research team is free for new work\.$/, "");
+  }
+
+  // ../../data/campaign/farquay.json
+  var farquay_default = {
+    _about: "Taken harbours (release 2, src/campaign/farquay.ts; off unless the switch is thrown). For a computer country whose war by land is done (no enemy field corps stands on or beside the ground in one piece with its capital) the ground it has conquered there is read as a far shore: its army abroad's staff may name a harbour there for its quay (staff.ts abroad), for corps that stand free within three marches. A quay so named where the force stands ready is kept 'keep' months, not three. While such a quay is named the country's programme orders a troopship from the arsenal, at the player's price and under the arsenal's own limit, one at a time: while its ships cannot lift the landing force (open.json 'descent.force'), and after that whenever every troopship it has carried a corps in each of the last 'busy' months. 'leave' names the countries whose crossings are the Pacific's own business and are not touched. Never the player's country.",
+    busy: 3,
+    keep: 6,
+    leave: [
+      "USA",
+      "JAP"
+    ]
+  };
+
+  // ../../src/campaign/farquay.ts
+  var FARQUAY = farquay_default;
+  var farQuayOn = (g2) => g2.flags.open === 1 && g2.flags.farquay === 1;
+  function setFarQuay(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.farquay = 1;
+    else {
+      delete g2.flags.farquay;
+      for (const k of Object.keys(g2.flags)) {
+        if (!k.startsWith("st:quayTaken:")) continue;
+        const nat = k.slice("st:quayTaken:".length);
+        for (const x of [k, `st:foe:${nat}:o`, `st:quay:${nat}:o`, `st:quayAt:${nat}:o`]) delete g2.flags[x];
+      }
+    }
+    return farQuayOn(g2) === on2;
+  }
+  var farQuayFor = (g2, nat) => farQuayOn(g2) && nat !== g2.human && !FARQUAY.leave.includes(nat) && !!g2.nations[nat]?.alive;
+  function conqueredShore(g2, nat, home2) {
+    if (!farQuayFor(g2, nat)) return null;
+    const great = majorsOf(g2);
+    const foe = (r) => r.units.some((u) => !u.dead && u.kind !== "fort" && u.town === void 0 && u.nat !== nat && (atWar(g2, nat, u.nat) || great.includes(u.nat) && !allied(g2, nat, u.nat)));
+    let taken3 = false;
+    for (const id of home2.list) {
+      const r = g2.regions[id];
+      if (r.owner !== nat || r.overseas) taken3 = true;
+      if (foe(r)) return null;
+      for (const j of r.nb) if (!home2.on[j] && foe(g2.regions[j])) return null;
+    }
+    if (!taken3) return null;
+    const own3 = new Uint8Array(g2.regions.length);
+    for (const id of home2.list) {
+      const r = g2.regions[id];
+      if (r.owner === nat && !r.overseas) own3[id] = 1;
+    }
+    return own3;
+  }
+  function wantsTroopship(g2, nat) {
+    if (!farQuayFor(g2, nat)) return false;
+    const force5 = open_default.descent?.force ?? 3;
+    const n = g2.nations[nat];
+    if (g2.flags[`st:quayTaken:${nat}`] !== 1 || n.queue.some((b) => b.what === "ship" && b.item === "tp")) return false;
+    if (n.sealift < force5) return true;
+    for (let k = 1; k <= FARQUAY.busy; k++) if ((g2.flags[`lift:${nat}:${g2.turn - k}`] ?? 0) < n.sealift) return false;
+    return true;
+  }
+  function farQuayHelp(g2) {
+    return farQuayOn(g2) ? "Conquerors take to the sea: a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs." : "A computer country sails only from its own country's harbours and builds no troopships, so one that has conquered its continent stays there.";
   }
 
   // ../../src/campaign/arsenal.ts
@@ -48898,6 +48959,7 @@
       return m && m.turn >= g2.turn - 1 ? m.loss ?? 0 : 0;
     };
     if (room2("ship", "dd") && NAVY.convoys.some((c) => c.to === nat && bled(c.id) >= P2.bled)) out.push("ship:dd");
+    if (wantsTroopship(g2, nat)) out.push("ship:tp");
     const A3 = airBought(g2, nat);
     const can3 = (w) => room2("air", w) && A3.over[w] + ARSENAL.air[w].count <= P2.share * A3.base[w];
     const raid2 = g2.raids[nat];
@@ -56356,11 +56418,15 @@
     const foe = ids2[flag2(g2, kf) - 1], quay = g2.regions[flag2(g2, kq) - 1];
     const room2 = (p) => roomLeft(g2, p, nat, placed(g2, p, nat).filter((u) => u.nat !== nat).length, placed(g2, p, nat).filter((u) => u.nat === nat)) >= D6.force;
     const kept13 = colonyHelpOn(g2) && nat !== g2.human ? keptAt(g2, nat, staffEye(g2, nat, characterOf(g2, nat))) : null;
-    if (foe && quay && !kept13?.has(quay.id) && g2.nations[foe].alive && atWar(g2, nat, foe) && allied(g2, nat, quay.ctrl) && room2(quay) && (g2.turn - flag2(g2, at11) < 3 || lodgment(g2, nat, 1)?.short)) return { foe, quay };
+    const mark4 = `st:quayTaken:${nat}`;
+    const keeps2 = (p) => flag2(g2, mark4) === 1 && farQuayFor(g2, nat) && g2.turn - flag2(g2, at11) < FARQUAY.keep && p.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== "fort" && u.kind !== "eng").length >= D6.force;
+    const lapsed2 = flag2(g2, mark4) === 1 && !conqueredShore(g2, nat, homeGround(g2, nat));
+    if (!lapsed2 && foe && quay && !kept13?.has(quay.id) && g2.nations[foe].alive && atWar(g2, nat, foe) && allied(g2, nat, quay.ctrl) && room2(quay) && (g2.turn - flag2(g2, at11) < 3 || lodgment(g2, nat, 1)?.short || keeps2(quay))) return { foe, quay };
     if (flag2(g2, none4) === g2.turn) return null;
     const drop3 = (why = "") => {
       delete g2.flags[kf];
       delete g2.flags[kq];
+      delete g2.flags[mark4];
       g2.flags[none4] = g2.turn;
       if (why) abroadWatch.tell?.({ turn: g2.turn, nat, why });
       return null;
@@ -56373,7 +56439,8 @@
     if (!foes.length) return drop3("no enemy quiet long enough");
     const shores = foes.map((e) => harbours(g2, e).filter((r) => opensOn(g2, nat, r) || opensSoon(g2, nat, r)));
     if (!shores.some((s) => s.length)) return drop3(`no shore of the list open (${foes.join(",")})`);
-    const home2 = homeGround(g2, nat).on;
+    const whole4 = homeGround(g2, nat), taken3 = conqueredShore(g2, nat, whole4);
+    const home2 = whole4.on;
     const seen2 = new Uint8Array(g2.regions.length);
     const idle = [];
     const clear = secondFrontOn(g2) ? SECONDFRONT.plan?.clear ?? 0 : 0;
@@ -56420,12 +56487,27 @@
     if (kept13) {
       for (let i = idle.length - 1; i >= 0; i--) if (kept13.has(idle[i].id)) idle.splice(i, 1);
     }
-    if (!idle.length) return drop3("no quiet harbour abroad");
+    const won = [];
+    if (taken3) for (const id of whole4.list) {
+      const r = g2.regions[id];
+      if (!taken3[id] && r.port && r.seas.length > 0 && !kept13?.has(id)) won.push(r);
+    }
+    if (!idle.length && !won.length) return drop3("no quiet harbour abroad");
     const shut = g2.seas.map((z) => closedTo(g2, z.id, nat));
     let best = null, bw = 0, bs = Infinity, bh = -1;
     let near4 = null, bd = Infinity;
     const lands2 = (u) => fights(u) && u.str >= SECONDFRONT.plan.fit;
-    for (const p of idle) {
+    const skies = /* @__PURE__ */ new Map();
+    const sky = (s) => {
+      let v = skies.get(s.id);
+      if (v === void 0) {
+        v = skyDenies(g2, nat, s.id);
+        skies.set(s.id, v);
+      }
+      return v;
+    };
+    for (const p of won.length ? [...idle, ...won] : idle) {
+      const tk = !!taken3 && whole4.on[p.id] === 1;
       if (!room2(p)) {
         abroadWatch.tell?.({ turn: g2.turn, nat, why: `${p.name}: no room` });
         continue;
@@ -56436,7 +56518,7 @@
       let spare2 = 0;
       for (let i = 0; i < q.length; i++) {
         const r = g2.regions[q[i]];
-        const all = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng");
+        const all = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !(tk && u.hold && whole4.on[r.id]));
         const own3 = byMap ? all.filter(lands2) : all;
         spare2 += r.id === p.id ? own3.length : Math.min(own3.filter((u) => !KIND[u.kind].mobile).length, Math.max(0, all.length - 1));
         if (d[r.id] >= 3) continue;
@@ -56450,8 +56532,13 @@
         continue;
       }
       const stands5 = D6.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && (!byMap || lands2(u))).length + spare2 : 0;
+      const from2 = tk ? seaSearch(g2, nat, p, { max: NAVY.landing.range }) : null;
+      const sails2 = (s) => {
+        const path = seaPathTo(from2, s);
+        return !!path && !sky(s) && landingRisk(g2, nat, path, s) <= D6.risk;
+      };
       foes.forEach((e, k) => {
-        const w = quayWorth(g2, nat, p, shores[k], shut);
+        const w = quayWorth(g2, nat, p, from2 ? shores[k].filter(sails2) : shores[k], shut);
         const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
         if (w.worth > bw + 1e-9 || even && (w.seas < bs || w.seas === bs && stands5 > bh)) {
           best = { foe: e, quay: p };
@@ -56459,7 +56546,7 @@
           bs = w.seas;
           bh = stands5;
         }
-        const d2 = shores[k].length ? seaHops(g2, p.seas, shores[k]) : Infinity;
+        const d2 = shores[k].length && !tk ? seaHops(g2, p.seas, shores[k]) : Infinity;
         if (d2 < bd) {
           bd = d2;
           near4 = { foe: e, quay: p };
@@ -56475,6 +56562,8 @@
     g2.flags[kf] = ids2.indexOf(got.foe) + 1;
     g2.flags[kq] = got.quay.id + 1;
     g2.flags[at11] = g2.turn;
+    if (taken3 && whole4.on[got.quay.id]) g2.flags[mark4] = 1;
+    else delete g2.flags[mark4];
     return got;
   }
   function quayPick(g2, nat, shores, shut, room2) {
@@ -62172,6 +62261,7 @@
       if (!S6?.alive || S6.atWar.length) {
         n.queue.splice(n.queue.indexOf(b), 1);
         n.pp += b.cost;
+        orderLost(g2, nat, b.id);
         if (b.what === "corps") returnMen(g2, nat, b.divs ?? 0);
         if (nat === g2.human) headline(g2, "info", `${S6 ? theName(S6, true) : "The seller"} is at war and keeps its old ${b.what === "air" ? "fighters" : "tanks"} for itself: the order is cancelled, and the money comes back.`, nat, b.region);
         continue;
@@ -167837,6 +167927,14 @@
     if (left2.length) g2.forces = left2;
     else delete g2.forces;
   }
+  function takenBack(g2, nat, w, again) {
+    const units2 = [w, ...w.order === void 0 ? wishesOf(g2, nat).filter((x) => x !== w && x.order === void 0 && x.came === void 0 && again(x)) : []];
+    const of2 = forcesOf(g2).filter((f) => units2.some((x) => x.force === f.id));
+    for (const x of units2) dropWish(g2, nat, x);
+    const whole4 = of2.filter((f) => !unitsOf(g2, f).length);
+    for (const f of whole4) forget4(g2, f);
+    return { units: units2, whole: whole4, rest: of2.filter((f) => !whole4.includes(f) && !forceDone(g2, f)) };
+  }
   var forcesCame = (g2) => forcesOf(g2).filter((f) => {
     const w = unitsOf(g2, f);
     return w.length > 0 && forceDone(g2, f) && w.some((x) => x.came === g2.turn);
@@ -169760,6 +169858,8 @@
       // (release 2, sidewar.ts: every front has a commander)
       shipsout: shipsOutOn(s),
       // (release 2, shipsout.ts: armies overseas set out)
+      farquay: farQuayOn(s),
+      // (release 2, farquay.ts: conquerors take to the sea)
       twooceans: twoOceansOn(s),
       // (release 2, twooceans.ts: an army for two oceans)
       isleguard: isleGuardOn(s),
@@ -175014,9 +175114,23 @@ ${next.text}` : ""}` : next ? next.also : "";
   }
   function cancel(id) {
     const s = game();
-    const ok4 = orderCancelBuild(s, id);
-    if (ok4) forgetOwnOrder(id);
-    return { ok: ok4, view: view2() };
+    return { ...takeBack3(s, id), view: view2() };
+  }
+  function takeBack3(s, id) {
+    const me = s.human, was = me ? queueOf(s, me).slice() : [], wished = wishOfOrder(s, me, id), b = me ? s.nations[me].queue.find((x) => x.id === id) : void 0;
+    if (!orderCancelBuild(s, id)) return { ok: false, note: "An order can only be taken back in the month it was placed." };
+    forgetOwnOrder(id);
+    const off3 = me ? was.filter((q) => !queueOf(s, me).includes(q)).map((q) => queuedName(s, q)) : [];
+    return {
+      ok: true,
+      note: `The order is taken back and the money returned.${off3.length ? ` ${upFirst14(listOf14(off3))}, queued behind it, ${off3.length === 1 ? "comes" : "come"} off the queue too: nothing had been paid.` : ""}${wished && me ? ` ${wishBack(s, me, wished, b)}` : ""}`
+    };
+  }
+  function wishBack(s, me, w, b) {
+    const what = b?.item === "factory" ? "factory" : "yard", cards = w.order === void 0 ? wishHands(s).board()?.units ?? [] : [];
+    const { units: units2, whole: whole4, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split("@")[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+    const names8 = [...whole4.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units2.filter((x) => !whole4.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
+    return `Your staff no longer works toward ${listOf14(names8)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join("")}`;
   }
   function arsenal(region = -1) {
     const s = game();
@@ -180808,13 +180922,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
         if (b) savedBought(s, `corps:${kind}`, b);
         note5 = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : why ?? "That cannot be ordered now.";
       } else if (part2[1] === "cancel") {
-        const was = s.human ? queueOf(s, s.human).slice() : [], wished = wishOfOrder(s, s.human, Number(part2[2]));
-        ok4 = orderCancelBuild(s, Number(part2[2]));
-        if (ok4) forgetOwnOrder(Number(part2[2]));
-        if (ok4 && wished) dropWish(s, s.human, wished);
-        const off3 = s.human ? was.filter((q) => !queueOf(s, s.human).includes(q)).map((q) => queuedName(s, q)) : [];
-        const offWords = off3.length > 1 ? `${off3.slice(0, -1).join(", ")} and ${off3[off3.length - 1]}` : off3[0] ?? "";
-        note5 = ok4 ? `The order is taken back and the money returned.${off3.length ? ` ${offWords.charAt(0).toUpperCase()}${offWords.slice(1)}, queued behind it, ${off3.length === 1 ? "comes" : "come"} off the queue too: nothing had been paid.` : ""}${wished ? ` Your staff no longer works toward ${wishWords(s, wished)}.` : ""}` : "An order can only be taken back in the month it was placed.";
+        ({ ok: ok4, note: note5 } = takeBack3(s, Number(part2[2])));
       } else if (part2[1] === "factory") {
         const at11 = Number(part2[2]), offer = arsenalOffers(s, at11).find((o) => o.key === "work:factory");
         const b = orderArsenal(s, "work:factory", at11);
@@ -182080,6 +182188,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
       const on2 = part2[1] === "on";
       ok4 = setShipsOut(s, on2);
       note5 = shipsOutHelp(s);
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
+    if (part2[0] === "farquayrule") {
+      const on2 = part2[1] === "on";
+      ok4 = setFarQuay(s, on2);
+      note5 = farQuayHelp(s);
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "sidewarrule") {
@@ -184117,6 +184231,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
     colonyhelprule: (s) => setColonyHelp(s, true),
     // (Release 2, shipsout.ts: armies overseas set out; switched in any month.)
     shipsoutrule: (s) => setShipsOut(s, true),
+    // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
+    farquayrule: (s) => setFarQuay(s, true),
     // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
     sidewarrule: (s) => setSideWar(s, true),
     // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
