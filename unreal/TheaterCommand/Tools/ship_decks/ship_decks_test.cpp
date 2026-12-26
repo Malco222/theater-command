@@ -286,12 +286,17 @@ int main(int Argc, char** Argv)
 		M.Box(-20.0, -10.0, -3.0, 3.0, 4.0, 9.0);
 		M.Box(-50.0, 50.0, -0.05, 0.05, 11.9, 12.0);
 		M.Box(8.0, 11.0, -1.5, 1.5, 4.0, 14.0);
+		M.Box(20.05, 20.45, 3.05, 3.45, 4.0, 6.6);   // (a ventilator)
+		M.Box(-50.0, 50.0, 4.9, 4.95, 5.0, 5.05);    // (a rail)
 		const ShipDecks::Grid G = M.Decks();
 		double Z = 0.0;
 		Check(G.Good() && ShipDecks::DeckAt(G, 30.0, 2.0, Z) && std::abs(Z - 4.0) < 1e-3, "by hand: the open deck at 4 m");
 		Check(ShipDecks::DeckAt(G, 30.0, 0.0, Z) && std::abs(Z - 4.0) < 1e-3, "by hand: the deck under the wire, not the wire");
 		Check(ShipDecks::DeckAt(G, -15.0, 0.0, Z) && std::abs(Z - 9.0) < 1e-3, "by hand: the house's roof at 9 m");
 		Check(!ShipDecks::DeckAt(G, 0.0, 8.0, Z) && !ShipDecks::DeckAt(G, 80.0, 0.0, Z), "by hand: no deck beside her or past her end");
+		Check(ShipDecks::DeckAt(G, 20.25, 3.25, Z) && std::abs(Z - 4.0) < 1e-3 && ShipDecks::BulkAt(G, 20.25, 3.25, Z) && std::abs(Z - 6.6) < 1e-3, "by hand: a ventilator is no deck, but nobody sees past it");
+		Check(ShipDecks::BulkAt(G, 30.0, 4.9, Z) && std::abs(Z - 4.0) < 1e-3 && ShipDecks::BulkAt(G, 30.0, 0.0, Z) && std::abs(Z - 4.0) < 1e-3, "by hand: one sees past a rail and under a wire");
+		Check(ShipDecks::BulkAt(G, -15.0, 0.0, Z) && std::abs(Z - 9.0) < 1e-3 && !ShipDecks::BulkAt(G, 0.0, 8.0, Z), "by hand: a house is as high as its roof, and beside her there is nothing");
 		ShipDecks::Place P;
 		Check(ShipDecks::Seat(G, 0.0, 0.0, 4.0, 4.0, P) && std::abs(P.Z - 4.0) < 1e-3 && std::abs(P.X) < 1e-9 && std::abs(P.Y) < 1e-9, "by hand: a fire amidships where it was asked, on the deck");
 		Check(ShipDecks::Seat(G, -15.0, 0.0, 4.0, 4.0, P) && std::abs(P.Z - 9.0) < 1e-3, "by hand: a fire on the house's roof");
