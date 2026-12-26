@@ -299,6 +299,24 @@ namespace
 		TEXT("0 (as it comes): the rivers, their bridges and the railways are laid afresh for each war opened on the table, as before. 1: where a war's rivers, crossings and tracks are those the table already has, they stay as they were first laid. One thing only is not the same: near a shore beyond Europe a river laid again took the height of a fine sheet that stood there by then; now it keeps the height a freshly started game gives it. The log tells it: \"The land is the one on the table\"."),
 		ECVF_Default);
 
+	// (Speed, 26 December 2026.) Ground that changes hands is painted again province by province, not in one box round
+	// every province that changed: see Campaign/PaintPatches.h.
+	TAutoConsoleVariable<int32> CVarPaintPatches(
+		TEXT("tc.Speed.PaintPatches"), 0,
+		TEXT("1 paints and sends to the chip only the provinces that changed hands (a siege, the season's stripes on occupied ground), each with its margin; 0 one box round all of them, whatever lies between, as before. Read each time. The same paint either way."),
+		ECVF_Default);
+
+	/** The boxes of a picture that were painted go to the chip, with their share of its smaller copies. */
+	void SendPaint(UTexture2D* Picture, const TArray<FColor>& Pixels, const TArray<FIntRect>& Boxes)
+	{
+		if (CVarPaintPatches.GetValueOnGameThread() == 0 && Boxes.Num() == 1)
+		{
+			CampaignTextures::UpdateBoxAll(Picture, Pixels, Boxes[0].Min.X, Boxes[0].Min.Y, Boxes[0].Max.X, Boxes[0].Max.Y); // (as before)
+			return;
+		}
+		CampaignTextures::UpdateBoxesAll(Picture, Pixels, Boxes);
+	}
+
 	// (Waste, 26 December 2026: tc.Speed.BordersSquares.) tc.Speed.BordersKept hands over only the kinds of line that
 	// changed, but a kind is one section over the whole world, and a province that changes hands changes two or three of
 	// the three kinds. So nearly all of the 469,082 points were laid again and turned over again for the graphics chip: four
@@ -4705,12 +4723,12 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 				continue; // (speed: one sheet dressed a frame)
 			}
 			bDressing = true;
-			if (Sheet.HoldersChanged.bIsValid)
+			if (Sheet.HoldersChanged.IsAny())
 			{
 				// (Speed: tc.Speed.HoldersLock. Ground changed hands while it was being modelled, which did not wait for
 				// it: that ground is painted again first, as it would have been had the sheet been up already.)
-				const FBox2D Changed = Sheet.HoldersChanged;
-				Sheet.HoldersChanged = FBox2D(ForceInit);
+				const PaintPatches::FGround Changed = MoveTemp(Sheet.HoldersChanged);
+				Sheet.HoldersChanged = PaintPatches::FGround();
 				RepaintBeyond(Changed, &Sheet);
 			}
 			DressFineSheet(Sheet);
@@ -4722,7 +4740,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 				bFineSheetsComing = true;
 				continue; // (the month turned while it lay on the shelf: LaySnowBeyond lays its snow before any of it is seen)
 			}
-			if (Sheet.HoldersChanged.bIsValid)
+			if (Sheet.HoldersChanged.IsAny())
 			{
 				// (Speed: tc.Speed.SheetShelf. Ground changed hands while it lay on the shelf, which did not paint it
 				// then: that ground is painted again now, before any of it is seen, as RepaintBeyond would have.)
@@ -4735,8 +4753,8 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 					continue;
 				}
 				bCaughtUp = true;
-				const FBox2D Changed = Sheet.HoldersChanged;
-				Sheet.HoldersChanged = FBox2D(ForceInit);
+				const PaintPatches::FGround Changed = MoveTemp(Sheet.HoldersChanged);
+				Sheet.HoldersChanged = PaintPatches::FGround();
 				RepaintBeyond(Changed, &Sheet);
 			}
 			// Its tiles are stood up a few each frame, out of sight; when the view has all it wants of them, the
@@ -14768,22 +14786,99 @@ void ACampaignMapActor::LaySieges()
 	}
 }
 
-void ACampaignMapActor::RepaintBeyond(const FBox2D& Changed, FFineSheet* Only)
+TArray<FIntRect> ACampaignMapActor::PaintBoxes(const PaintPatches::FGround& Ground, double Reach) const
+{
+	if (CVarPaintPatches.GetValueOnGameThread() != 0 && Ground.CanPart())
+	{
+		return PaintPatches::OnSheet(Ground.Each, Terrain.OriginX, Terrain.OriginY, Terrain.Cell, Terrain.NX, Terrain.NY, PaintPatches::Reach(Reach, Terrain.Cell), Data.bWorld ? Data.WorldWidth : 0.0);
+	}
+	const FBox2D& Round = Ground.Round;
+	const int32 I0 = FMath::Clamp(FMath::FloorToInt32((Round.Min.X - Reach) / Terrain.Cell), 0, Terrain.NX - 1);
+	const int32 I1 = FMath::Clamp(FMath::CeilToInt32((Round.Max.X + Reach) / Terrain.Cell), 0, Terrain.NX - 1);
+	const int32 J0 = FMath::Clamp(FMath::FloorToInt32((Round.Min.Y - Reach) / Terrain.Cell), 0, Terrain.NY - 1);
+	const int32 J1 = FMath::Clamp(FMath::CeilToInt32((Round.Max.Y + Reach) / Terrain.Cell), 0, Terrain.NY - 1);
+	return TArray<FIntRect>({ FIntRect(I0, J0, I1, J1) });
+}
+
+void ACampaignMapActor::AddSiegesMoved(const TArray<FCampaignGround::FSiege>& Were, PaintPatches::FGround& Ground) const
+{
+	auto Same = [](const FCampaignGround::FSiege& A, const FCampaignGround::FSiege& B)
+	{
+		return A.Region == B.Region && A.By == B.By && A.Depth == B.Depth && A.bEverySide == B.bEverySide && A.From == B.From && A.Town.X == B.Town.X && A.Town.Y == B.Town.Y && A.Island == B.Island;
+	};
+	auto AddThoseNotIn = [&](const TArray<FCampaignGround::FSiege>& These, const TArray<FCampaignGround::FSiege>& Others)
+	{
+		for (const FCampaignGround::FSiege& Each : These)
+		{
+			if (Data.Regions.IsValidIndex(Each.Region) && !Others.ContainsByPredicate([&](const FCampaignGround::FSiege& Other) { return Same(Each, Other); }))
+			{
+				Ground.Add(Data.Regions[Each.Region].Bounds);
+			}
+		}
+	};
+	AddThoseNotIn(Were, Paint.Sieges); // (lifted, or laid otherwise)
+	AddThoseNotIn(Paint.Sieges, Were); // (new)
+}
+
+void ACampaignMapActor::RepaintBeyond(const PaintPatches::FGround& Ground, FFineSheet* Only)
 {
 	THEATER_SPEED_SCOPE(RepaintBeyond);
+	const FBox2D& Changed = Ground.Round;
 	if (!Data.bWorld || !Changed.bIsValid || Data.Regions.Num() <= Data.FirstBeyond)
 	{
 		return;
 	}
-	if (Changed.Min.X >= 0.0 && Changed.Min.Y >= 0.0 && Changed.Max.X <= Data.Width && Changed.Max.Y <= Data.Height)
+	const double Margin = FCampaignGround::BandReach + 2.0;
+	// (Speed: tc.Speed.PaintPatches. Province by province, and of those only the ones that reach beyond the map's own ground
+	// with the margin they are painted with: the ground beside a province at the map's edge has its frontier too.)
+	const bool bPatches = CVarPaintPatches.GetValueOnGameThread() != 0 && Ground.CanPart();
+	TArray<FBox2D> Beyond;
+	if (bPatches)
+	{
+		for (const FBox2D& Each : Ground.Each)
+		{
+			const double Reach = PaintPatches::Reach(Margin, WorldTerrain.Cell);
+			if (Each.Min.X < Reach || Each.Min.Y < Reach || Each.Max.X > Data.Width - Reach || Each.Max.Y > Data.Height - Reach)
+			{
+				Beyond.Add(Each);
+			}
+		}
+		if (Beyond.Num() == 0)
+		{
+			return;
+		}
+	}
+	else if (Changed.Min.X >= 0.0 && Changed.Min.Y >= 0.0 && Changed.Max.X <= Data.Width && Changed.Max.Y <= Data.Height)
 	{
 		return; // (all of it on the map's own ground)
 	}
-	const double Margin = FCampaignGround::BandReach + 2.0;
 	auto Again = [&](FCampaignGround& Painted, FCampaignTerrain& Shape, UTexture2D* Tint, UTexture2D* Relief, UTexture2D* Stripes)
 	{
 		if (Painted.Tint.Num() != Shape.NX * Shape.NY || Shape.NX <= 0)
 		{
+			return;
+		}
+		if (bPatches)
+		{
+			const TArray<FIntRect> Boxes = PaintPatches::OnSheet(Beyond, Shape.OriginX, Shape.OriginY, Shape.Cell, Shape.NX, Shape.NY, PaintPatches::Reach(Margin, Shape.Cell), Data.WorldWidth);
+			if (Boxes.Num() == 0)
+			{
+				return;
+			}
+			Shape.MeasureFrontiers(Data, Boxes);
+			Painted.PaintTint(Data, Shape, Boxes);
+			if (Tint)
+			{
+				SendPaint(Tint, Painted.Tint, Boxes);
+				if (Relief)
+				{
+					SendPaint(Relief, Painted.Relief, Boxes);
+				}
+				if (Stripes && Painted.Occupied.Num() == Painted.Tint.Num())
+				{
+					SendPaint(Stripes, Painted.Occupied, Boxes);
+				}
+			}
 			return;
 		}
 		bool bAny = false;
@@ -14834,7 +14929,19 @@ void ACampaignMapActor::RepaintBeyond(const FBox2D& Changed, FFineSheet* Only)
 		{
 			// (Speed: tc.Speed.SheetShelf. Nothing of it is on the table: the ground that changed is kept, and painted
 			// when the sheet comes off the shelf, before any of it is seen. See UpdateFineSheets.)
-			Sheet.HoldersChanged += Changed;
+			if (!bPatches)
+			{
+				Sheet.HoldersChanged.Add(Ground);
+				continue;
+			}
+			for (const FBox2D& Each : Beyond)
+			{
+				// (tc.Speed.PaintPatches: and only what lies on it, so that a sheet with nothing to paint comes off the shelf at once)
+				if (PaintPatches::OnSheet({ Each }, Sheet.Shape.OriginX, Sheet.Shape.OriginY, Sheet.Shape.Cell, Sheet.Shape.NX, Sheet.Shape.NY, PaintPatches::Reach(Margin, Sheet.Shape.Cell), Data.WorldWidth).Num() > 0)
+				{
+					Sheet.HoldersChanged.Add(Each);
+				}
+			}
 			continue;
 		}
 		if (Sheet.bBuilt)
@@ -15254,7 +15361,7 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 	// (release 2, the front you can read: where the player has skipped the month's watching, in this frame, the new
 	// colour is laid at once, as where ink is not allowed: see SkipInk)
 	const bool bInkHere = bInkAllowed && InkSkipFrame != GFrameCounter;
-	FBox2D Changed(ForceInit);
+	PaintPatches::FGround Changed;
 	TArray<int32> Taken; // (ink that spreads: the provinces in sight that have a new holder)
 	TSet<int32> TakenSet;
 	bool bHolders = false;
@@ -15289,13 +15396,13 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 		}
 		if ((bNewHolder || bNewLaw || Turned.Contains(Data.Regions[i].Owner)) && Data.Regions[i].Bounds.bIsValid)
 		{
-			Changed += Data.Regions[i].Bounds;
+			Changed.Add(Data.Regions[i].Bounds);
 		}
 	}
 	Changing.Release();
 	for (FFineSheet* Sheet : InTheMaking)
 	{
-		Sheet->HoldersChanged += Changed; // (painted again when it is done: see UpdateFineSheets)
+		Sheet->HoldersChanged.Add(Changed); // (painted again when it is done: see UpdateFineSheets)
 	}
 
 	// The sieges: the besieger's colour on the field. A siege newly laid comes in from the frontier; one that has
@@ -15361,7 +15468,7 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 	{
 		bSiegesMoving |= Each.Value.Depth != Each.Value.Target;
 	}
-	if (!Changed.bIsValid)
+	if (!Changed.IsAny())
 	{
 		if (!bLandLaid && SiegesShown.Num() > 0 && Paint.Sieges.Num() == 0)
 		{
@@ -15370,11 +15477,11 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 			{
 				if (Data.Regions[Each.Key].Bounds.bIsValid)
 				{
-					Changed += Data.Regions[Each.Key].Bounds;
+					Changed.Add(Data.Regions[Each.Key].Bounds);
 				}
 			}
 		}
-		if (!Changed.bIsValid)
+		if (!Changed.IsAny())
 		{
 			return;
 		}
@@ -15387,10 +15494,7 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 	// Ground has changed hands. Repaint it, with a margin for the band of thick paint along the new
 	// frontier, rebuild only the pieces of the land that touches, and redraw the frontier lines.
 	const double Margin = FCampaignGround::BandReach + 2.0; // (the band of stronger stain along the new frontier reaches that far in)
-	const int32 I0 = FMath::Clamp(FMath::FloorToInt32((Changed.Min.X - Margin) / Terrain.Cell), 0, Terrain.NX - 1);
-	const int32 I1 = FMath::Clamp(FMath::CeilToInt32((Changed.Max.X + Margin) / Terrain.Cell), 0, Terrain.NX - 1);
-	const int32 J0 = FMath::Clamp(FMath::FloorToInt32((Changed.Min.Y - Margin) / Terrain.Cell), 0, Terrain.NY - 1);
-	const int32 J1 = FMath::Clamp(FMath::CeilToInt32((Changed.Max.Y + Margin) / Terrain.Cell), 0, Terrain.NY - 1);
+	TArray<FIntRect> Boxes = PaintBoxes(Changed, Margin);
 	{
 		// (Speed, 17 November: the frontiers are measured again in the box that was changed, not over the whole table.
 		// Where the League has turned, ground far from the box changes colour too: then the whole of it.)
@@ -15401,7 +15505,7 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 		}
 		else
 		{
-			Terrain.MeasureFrontiers(Data, I0, J0, I1, J1);
+			Terrain.MeasureFrontiers(Data, Boxes);
 		}
 	}
 	// (names written on ground that has changed hands are inked to suit its new paint)
@@ -15455,20 +15559,31 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 		}
 		bSiegesMoving = false;
 	}
+	const TArray<FCampaignGround::FSiege> SiegesWere = Paint.Sieges;
 	LaySieges();
+	if (CVarPaintPatches.GetValueOnGameThread() != 0 && Changed.CanPart())
+	{
+		// (Speed: tc.Speed.PaintPatches. A siege whose colour has just gone to where it was going is ground to paint too. The
+		// one box round everything mostly covered it, and where it did not the siege stood as it was until the next change.)
+		PaintPatches::FGround Sieged = Changed;
+		AddSiegesMoved(SiegesWere, Sieged);
+		Sieged.Add(SiegesOwed);
+		SiegesOwed = PaintPatches::FGround();
+		Boxes = PaintBoxes(Sieged, Margin);
+	}
 	// Only the nations' paint changes: the land itself is left as it is.
 	{
 		THEATER_SPEED_SCOPE(PaintTint);
-		Paint.PaintTint(Data, Terrain, I0, J0, I1, J1);
+		Paint.PaintTint(Data, Terrain, Boxes);
 	}
 	RepaintBeyond(Changed);
 	// (Speed, 17 November: only the box that was painted is sent, with its share of each smaller copy. The whole
 	// world's pictures were being halved and sent again for one province: 144 ms on the press, 125 a frame later.)
-	CampaignTextures::UpdateBoxAll(ReliefPicture, Paint.Relief, I0, J0, I1, J1); // (it carries how much wash each nation's ground needs)
+	SendPaint(ReliefPicture, Paint.Relief, Boxes); // (it carries how much wash each nation's ground needs)
 	if (!bInk)
 	{
-		CampaignTextures::UpdateBoxAll(TintPicture, Paint.Tint, I0, J0, I1, J1);
-		CampaignTextures::UpdateBoxAll(OccupiedPicture, Paint.Occupied, I0, J0, I1, J1);
+		SendPaint(TintPicture, Paint.Tint, Boxes);
+		SendPaint(OccupiedPicture, Paint.Occupied, Boxes);
 		if (bLinesLater && bLandLaid)
 		{
 			BordersDue = GFrameCounter + 3; // (two frames after the front line's: its second weight lands in the frame between)
@@ -15511,7 +15626,7 @@ void ACampaignMapActor::SetHolders(const TArray<FString>& Holders, const TArray<
 		InkSeconds = bAskedSeconds ? FMath::Clamp(AskedSeconds, 0.2f, 5.0f) : 1.0f;
 		InkBeganFrame = GFrameCounter; // (in the month's replay the step shortens it to fit: see FitInk)
 	}
-	InkBox = FIntRect(I0, J0, I1, J1);
+	InkBoxes = MoveTemp(Boxes);
 	bInkBorders = true;
 	TintShown = Paint.Tint;
 	OccupiedShown = Paint.Occupied;
@@ -15553,35 +15668,41 @@ void ACampaignMapActor::StepInk(double Second)
 		// (share covered = 1 - (1 - t) squared; where a siege's colour stood already, it goes on from there)
 		ShareOfRun.Add(FMath::Lerp(Run.Start, 1.0f, Phase.Share));
 	}
-	for (int32 J = InkBox.Min.Y; J <= InkBox.Max.Y; ++J)
+	for (const FIntRect& Box : InkBoxes)
 	{
-		for (int32 I = InkBox.Min.X; I <= InkBox.Max.X; ++I)
+		for (int32 J = Box.Min.Y; J <= Box.Max.Y; ++J)
 		{
-			const int32 Idx = Terrain.Index(I, J);
-			const FColor &Old = TintBefore[Idx], &New = Paint.Tint[Idx];
-			const int32 Region = Terrain.Region[Idx];
-			const int32 Run = Region >= 0 ? RunOf[Region] : INDEX_NONE;
-			float Share = Late, Darker = 1.0f;
-			if (Run != INDEX_NONE)
+			for (int32 I = Box.Min.X; I <= Box.Max.X; ++I)
 			{
-				const float Behind = FCampaignGround::BehindFront(*FrontOfRun[Run], Terrain, I, J, ShareOfRun[Run]);
-				Share = FMath::SmoothStep(-1.4f, 1.4f, Behind);
-				// (the wet rim: the twelve pixels just behind the front are 15% darker, and dry to the plain stain. Never brighter.)
-				const float Wet = FMath::SmoothStep(-1.4f, 0.6f, Behind) * (1.0f - FMath::SmoothStep(2.2f, 3.4f, Behind));
-				Darker = 1.0f - 0.15f * Wet * (1.0f - Dry);
+				const int32 Idx = Terrain.Index(I, J);
+				const FColor &Old = TintBefore[Idx], &New = Paint.Tint[Idx];
+				const int32 Region = Terrain.Region[Idx];
+				const int32 Run = Region >= 0 ? RunOf[Region] : INDEX_NONE;
+				float Share = Late, Darker = 1.0f;
+				if (Run != INDEX_NONE)
+				{
+					const float Behind = FCampaignGround::BehindFront(*FrontOfRun[Run], Terrain, I, J, ShareOfRun[Run]);
+					Share = FMath::SmoothStep(-1.4f, 1.4f, Behind);
+					// (the wet rim: the twelve pixels just behind the front are 15% darker, and dry to the plain stain. Never brighter.)
+					const float Wet = FMath::SmoothStep(-1.4f, 0.6f, Behind) * (1.0f - FMath::SmoothStep(2.2f, 3.4f, Behind));
+					Darker = 1.0f - 0.15f * Wet * (1.0f - Dry);
+				}
+				FColor Shown = Blend(Old, New, Share, Darker);
+				Shown.A = static_cast<uint8>(FMath::Lerp(static_cast<float>(Old.A), static_cast<float>(New.A), Late));
+				TintShown[Idx] = Shown;
+				// (the stripes of occupied ground arrive with the front, and leave with it)
+				const FColor &OldStripe = OccupiedBefore[Idx], &NewStripe = Paint.Occupied[Idx];
+				FColor Stripe = Blend(OldStripe, NewStripe, Share, Darker);
+				Stripe.A = static_cast<uint8>(FMath::Lerp(static_cast<float>(OldStripe.A), static_cast<float>(NewStripe.A), Share));
+				OccupiedShown[Idx] = Stripe;
 			}
-			FColor Shown = Blend(Old, New, Share, Darker);
-			Shown.A = static_cast<uint8>(FMath::Lerp(static_cast<float>(Old.A), static_cast<float>(New.A), Late));
-			TintShown[Idx] = Shown;
-			// (the stripes of occupied ground arrive with the front, and leave with it)
-			const FColor &OldStripe = OccupiedBefore[Idx], &NewStripe = Paint.Occupied[Idx];
-			FColor Stripe = Blend(OldStripe, NewStripe, Share, Darker);
-			Stripe.A = static_cast<uint8>(FMath::Lerp(static_cast<float>(OldStripe.A), static_cast<float>(NewStripe.A), Share));
-			OccupiedShown[Idx] = Stripe;
 		}
 	}
-	CampaignTextures::UpdateBox(TintPicture, TintShown, InkBox.Min.X, InkBox.Min.Y, InkBox.Max.X, InkBox.Max.Y);
-	CampaignTextures::UpdateBox(OccupiedPicture, OccupiedShown, InkBox.Min.X, InkBox.Min.Y, InkBox.Max.X, InkBox.Max.Y);
+	for (const FIntRect& Box : InkBoxes)
+	{
+		CampaignTextures::UpdateBox(TintPicture, TintShown, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y);
+		CampaignTextures::UpdateBox(OccupiedPicture, OccupiedShown, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y);
+	}
 	if (bInkBorders && Phase.bBorders)
 	{
 		bInkBorders = false;
@@ -15651,11 +15772,11 @@ void ACampaignMapActor::EndInk()
 	OccupiedBefore.Reset();
 	TintShown.Reset();
 	OccupiedShown.Reset();
-	if (InkBox.Width() >= 0 && InkBox.Height() >= 0 && InkBox.Max.X > 0)
+	if (InkBoxes.Num() != 1 || InkBoxes[0].Max.X > 0)
 	{
-		// (the ink ran inside the box its ground was painted in: that box is what is sent, with its smaller copies)
-		CampaignTextures::UpdateBoxAll(TintPicture, Paint.Tint, InkBox.Min.X, InkBox.Min.Y, InkBox.Max.X, InkBox.Max.Y);
-		CampaignTextures::UpdateBoxAll(OccupiedPicture, Paint.Occupied, InkBox.Min.X, InkBox.Min.Y, InkBox.Max.X, InkBox.Max.Y);
+		// (the ink ran inside the boxes its ground was painted in: those are what is sent, with their smaller copies)
+		SendPaint(TintPicture, Paint.Tint, InkBoxes);
+		SendPaint(OccupiedPicture, Paint.Occupied, InkBoxes);
 	}
 	else
 	{
@@ -15708,7 +15829,7 @@ void ACampaignMapActor::UpdateOwnershipPaint()
 	}
 	const float Passed = static_cast<float>(FMath::Clamp(Now - PaintStepped, 0.0, 0.2));
 	PaintStepped = Now;
-	FBox2D Moved(ForceInit);
+	PaintPatches::FGround Moved;
 	bSiegesMoving = false;
 	for (auto It = SiegesShown.CreateIterator(); It; ++It)
 	{
@@ -15720,7 +15841,7 @@ void ACampaignMapActor::UpdateOwnershipPaint()
 		Siege.Depth = FMath::FInterpConstantTo(Siege.Depth, Siege.Target, Passed, Siege.Speed);
 		if (Data.Regions.IsValidIndex(It.Key()) && Data.Regions[It.Key()].Bounds.bIsValid)
 		{
-			Moved += Data.Regions[It.Key()].Bounds;
+			Moved.Add(Data.Regions[It.Key()].Bounds);
 		}
 		if (Siege.Depth != Siege.Target)
 		{
@@ -15731,25 +15852,39 @@ void ACampaignMapActor::UpdateOwnershipPaint()
 			It.RemoveCurrent();
 		}
 	}
-	if (!Moved.bIsValid)
+	if (!Moved.IsAny())
 	{
 		return;
 	}
-	const int32 I0 = FMath::Clamp(FMath::FloorToInt32((Moved.Min.X - 2.0) / Terrain.Cell), 0, Terrain.NX - 1), I1 = FMath::Clamp(FMath::CeilToInt32((Moved.Max.X + 2.0) / Terrain.Cell), 0, Terrain.NX - 1);
-	const int32 J0 = FMath::Clamp(FMath::FloorToInt32((Moved.Min.Y - 2.0) / Terrain.Cell), 0, Terrain.NY - 1), J1 = FMath::Clamp(FMath::CeilToInt32((Moved.Max.Y + 2.0) / Terrain.Cell), 0, Terrain.NY - 1);
+	const TArray<FCampaignGround::FSiege> SiegesWere = Paint.Sieges;
 	LaySieges();
-	Paint.PaintTint(Data, Terrain, I0, J0, I1, J1);
+	if (CVarPaintPatches.GetValueOnGameThread() != 0 && Moved.CanPart())
+	{
+		AddSiegesMoved(SiegesWere, Moved); // (tc.Speed.PaintPatches: what is laid now and was not is painted now, whatever moved it)
+	}
+	TArray<FIntRect> Boxes = PaintBoxes(Moved, 2.0);
+	Paint.PaintTint(Data, Terrain, Boxes);
+	SiegesOwed.Add(Moved);
 	if (bSiegesMoving)
 	{
-		CampaignTextures::UpdateBox(TintPicture, Paint.Tint, I0, J0, I1, J1);
-		CampaignTextures::UpdateBox(OccupiedPicture, Paint.Occupied, I0, J0, I1, J1);
+		for (const FIntRect& Box : Boxes)
+		{
+			CampaignTextures::UpdateBox(TintPicture, Paint.Tint, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y);
+			CampaignTextures::UpdateBox(OccupiedPicture, Paint.Occupied, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y);
+		}
 	}
 	else
 	{
-		// (at rest: the box's share of the pictures' smaller copies is made again, for the far view)
-		CampaignTextures::UpdateBoxAll(TintPicture, Paint.Tint, I0, J0, I1, J1);
-		CampaignTextures::UpdateBoxAll(OccupiedPicture, Paint.Occupied, I0, J0, I1, J1);
-		CampaignTextures::UpdateBoxAll(ReliefPicture, Paint.Relief, I0, J0, I1, J1);
+		// (at rest: the boxes' share of the pictures' smaller copies is made again, for the far view)
+		if (CVarPaintPatches.GetValueOnGameThread() != 0)
+		{
+			// (tc.Speed.PaintPatches: and that of the sieges that came to rest before this one, whose wash was not sent either)
+			Boxes = PaintBoxes(SiegesOwed, 2.0);
+		}
+		SiegesOwed = PaintPatches::FGround();
+		SendPaint(TintPicture, Paint.Tint, Boxes);
+		SendPaint(OccupiedPicture, Paint.Occupied, Boxes);
+		SendPaint(ReliefPicture, Paint.Relief, Boxes);
 	}
 }
 
@@ -16007,7 +16142,7 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 		bool bSnowMoved = false;
 		// (Release 2, map run 7: tc.Speed.MonthSpread. Where the snow's weight moved, the box of those provinces only;
 		// a province with no bounds that moved sends the whole picture, as before.)
-		FBox2D SnowBox(ForceInit);
+		PaintPatches::FGround SnowGround;
 		bool bSnowEverywhere = false;
 		Paint.RegionSnow.SetNumZeroed(Data.Regions.Num());
 		for (const FCampaignRegion& Region : Data.Regions)
@@ -16030,7 +16165,7 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 			{
 				if (Region.Bounds.bIsValid)
 				{
-					SnowBox += Region.Bounds;
+					SnowGround.Add(Region.Bounds);
 				}
 				else
 				{
@@ -16043,18 +16178,19 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 		{
 			THEATER_SPEED_SCOPE(SeasonSnowPaint);
 			EndInk();
-			if (TheaterSpeed::MonthSpread() && !bSnowEverywhere && SnowBox.bIsValid)
+			if (TheaterSpeed::MonthSpread() && !bSnowEverywhere && SnowGround.IsAny())
 			{
 				// (the margin ground changing hands is painted with: the band of stronger stain along a frontier)
-				const double Margin = FCampaignGround::BandReach + 2.0;
-				const int32 I0 = FMath::Clamp(FMath::FloorToInt32((SnowBox.Min.X - Margin) / Terrain.Cell), 0, Terrain.NX - 1);
-				const int32 I1 = FMath::Clamp(FMath::CeilToInt32((SnowBox.Max.X + Margin) / Terrain.Cell), 0, Terrain.NX - 1);
-				const int32 J0 = FMath::Clamp(FMath::FloorToInt32((SnowBox.Min.Y - Margin) / Terrain.Cell), 0, Terrain.NY - 1);
-				const int32 J1 = FMath::Clamp(FMath::CeilToInt32((SnowBox.Max.Y + Margin) / Terrain.Cell), 0, Terrain.NY - 1);
-				Paint.PaintTint(Data, Terrain, I0, J0, I1, J1);
-				CampaignTextures::UpdateBoxAll(TintPicture, Paint.Tint, I0, J0, I1, J1);
-				CampaignTextures::UpdateBoxAll(OccupiedPicture, Paint.Occupied, I0, J0, I1, J1);
-				CampaignTextures::UpdateBoxAll(ReliefPicture, Paint.Relief, I0, J0, I1, J1);
+				const TArray<FIntRect> Boxes = PaintBoxes(SnowGround, FCampaignGround::BandReach + 2.0);
+				Paint.PaintTint(Data, Terrain, Boxes);
+				SendPaint(OccupiedPicture, Paint.Occupied, Boxes);
+				if (CVarPaintPatches.GetValueOnGameThread() == 0)
+				{
+					// (Speed: tc.Speed.PaintPatches. The snow is in the stripes' colour and in nothing else that is painted: at 1
+					// the two pictures that come out as they were are not sent.)
+					SendPaint(TintPicture, Paint.Tint, Boxes);
+					SendPaint(ReliefPicture, Paint.Relief, Boxes);
+				}
 			}
 			else
 			{

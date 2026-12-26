@@ -2515,6 +2515,15 @@ int32 FCampaignGround::PaintedRegion(int32 Index, const FCampaignTerrain& Terrai
 
 void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, int32 I0, int32 J0, int32 I1, int32 J1)
 {
+	PaintTint(Data, Terrain, TArray<FIntRect>({ FIntRect(I0, J0, I1, J1) }));
+}
+
+void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, const TArray<FIntRect>& Boxes)
+{
+	if (Boxes.Num() == 0)
+	{
+		return;
+	}
 	// (Speed: a fine sheet's thread reads whose each province is here while ground may change hands: held until the
 	// two tables of it below are made, and no longer.)
 	TheaterSpeed::FHoldersRead Reading;
@@ -2624,57 +2633,60 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	// country's own colour and never a brighter one.
 	const FVector3f Toned = Tone();
 	const bool bFilm = FilmLook::On();
-	for (int32 J = J0; J <= J1; ++J)
+	for (const FIntRect& Box : Boxes)
 	{
-		for (int32 I = I0; I <= I1; ++I)
+		for (int32 J = Box.Min.Y; J <= Box.Max.Y; ++J)
 		{
-			const int32 Idx = Terrain.Index(I, J);
-			const FSeen Bare(GroundR[Idx], GroundG[Idx], GroundB[Idx]);
-			const int16 Id = ShoreRegion.IsValidIndex(Idx) ? ShoreRegion[Idx] : Terrain.Region[Idx];
-			FSeen C = Bare;
-			float Band = 0.0f, Boost = 0.0f;
-			if (Id >= 0)
+			for (int32 I = Box.Min.X; I <= Box.Max.X; ++I)
 			{
-				// (under the film look the earth's own light and dark comes up through the glaze much more strongly)
-				const float Shade = bFilm ? FMath::Lerp(0.42f + 1.05f * Bare.Light(), 2.3f * Bare.Light(), FilmLook::Numbers().Through) : 0.42f + 1.05f * Bare.Light();
-				C = RegionStain[Id] * Shade;
-				const double Far = Terrain.BorderDistance[Idx] * Terrain.Cell;
-				Band = Terrain.Region[Idx] >= 0 ? FMath::Pow(FMath::Clamp(1.0f - static_cast<float>(Far / BandReach), 0.0f, 1.0f), 1.7f) : 0.0f;
-				C = C * (1.0f - 0.2f * Band);
-				Boost = RegionBoost[Id] - 1.0f;
-				// (A siege: the besieger's plain stain over the field, from the sides his side holds, as deep as the
-				// siege has gone. The town keeps an island of its holder's colour to the end. Soft-edged, and no line.)
-				float Besieged = 0.0f;
-				if (SiegeOf[Id] != INDEX_NONE && Terrain.Region[Idx] == Id)
+				const int32 Idx = Terrain.Index(I, J);
+				const FSeen Bare(GroundR[Idx], GroundG[Idx], GroundB[Idx]);
+				const int16 Id = ShoreRegion.IsValidIndex(Idx) ? ShoreRegion[Idx] : Terrain.Region[Idx];
+				FSeen C = Bare;
+				float Band = 0.0f, Boost = 0.0f;
+				if (Id >= 0)
 				{
-					const FSiege& Siege = Sieges[SiegeOf[Id]];
-					const float Out = static_cast<float>(FVector2D::Distance(Terrain.PointAt(I, J), Siege.Town));
-					Besieged = FrontCover(*SiegeFront[SiegeOf[Id]], Terrain, I, J, Siege.Depth) * FMath::SmoothStep(Siege.Island - 1.4f, Siege.Island + 1.4f, Out + 0.6f * Wander(Terrain.PointAt(I, J)));
-					C = Mix(C, SiegeStain[SiegeOf[Id]] * Shade * (1.0f - 0.2f * Band), Besieged);
-					Boost = FMath::Lerp(Boost, WashBoost(FColor(ToByte(SiegeStain[SiegeOf[Id]].R), ToByte(SiegeStain[SiegeOf[Id]].G), ToByte(SiegeStain[SiegeOf[Id]].B))) - 1.0f, Besieged);
-				}
-				// (Occupied ground: the stripe's colour, made as the stain is; none within about three map units of a
-				// national frontier, eleven pixels at working height, so that the frontier's band stays clean; and none
-				// under a besieger's colour, which is plain.)
-				if (RegionOccupied[Id])
-				{
-					const FSeen Stripe = RegionStripe[Id] * Shade * (1.0f - 0.2f * Band);
-					const float Clear = Terrain.Region[Idx] >= 0 ? FMath::SmoothStep(0.4f, 3.5f, static_cast<float>(Far)) : 0.0f;
-					Occupied[Idx] = FColor(ToByte(Stripe.R * Toned.X), ToByte(Stripe.G * Toned.Y), ToByte(Stripe.B * Toned.Z), ToByte(Clear * (1.0f - Besieged)));
+					// (under the film look the earth's own light and dark comes up through the glaze much more strongly)
+					const float Shade = bFilm ? FMath::Lerp(0.42f + 1.05f * Bare.Light(), 2.3f * Bare.Light(), FilmLook::Numbers().Through) : 0.42f + 1.05f * Bare.Light();
+					C = RegionStain[Id] * Shade;
+					const double Far = Terrain.BorderDistance[Idx] * Terrain.Cell;
+					Band = Terrain.Region[Idx] >= 0 ? FMath::Pow(FMath::Clamp(1.0f - static_cast<float>(Far / BandReach), 0.0f, 1.0f), 1.7f) : 0.0f;
+					C = C * (1.0f - 0.2f * Band);
+					Boost = RegionBoost[Id] - 1.0f;
+					// (A siege: the besieger's plain stain over the field, from the sides his side holds, as deep as the
+					// siege has gone. The town keeps an island of its holder's colour to the end. Soft-edged, and no line.)
+					float Besieged = 0.0f;
+					if (SiegeOf[Id] != INDEX_NONE && Terrain.Region[Idx] == Id)
+					{
+						const FSiege& Siege = Sieges[SiegeOf[Id]];
+						const float Out = static_cast<float>(FVector2D::Distance(Terrain.PointAt(I, J), Siege.Town));
+						Besieged = FrontCover(*SiegeFront[SiegeOf[Id]], Terrain, I, J, Siege.Depth) * FMath::SmoothStep(Siege.Island - 1.4f, Siege.Island + 1.4f, Out + 0.6f * Wander(Terrain.PointAt(I, J)));
+						C = Mix(C, SiegeStain[SiegeOf[Id]] * Shade * (1.0f - 0.2f * Band), Besieged);
+						Boost = FMath::Lerp(Boost, WashBoost(FColor(ToByte(SiegeStain[SiegeOf[Id]].R), ToByte(SiegeStain[SiegeOf[Id]].G), ToByte(SiegeStain[SiegeOf[Id]].B))) - 1.0f, Besieged);
+					}
+					// (Occupied ground: the stripe's colour, made as the stain is; none within about three map units of a
+					// national frontier, eleven pixels at working height, so that the frontier's band stays clean; and none
+					// under a besieger's colour, which is plain.)
+					if (RegionOccupied[Id])
+					{
+						const FSeen Stripe = RegionStripe[Id] * Shade * (1.0f - 0.2f * Band);
+						const float Clear = Terrain.Region[Idx] >= 0 ? FMath::SmoothStep(0.4f, 3.5f, static_cast<float>(Far)) : 0.0f;
+						Occupied[Idx] = FColor(ToByte(Stripe.R * Toned.X), ToByte(Stripe.G * Toned.Y), ToByte(Stripe.B * Toned.Z), ToByte(Clear * (1.0f - Besieged)));
+					}
+					else
+					{
+						Occupied[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), 0);
+					}
 				}
 				else
 				{
-					Occupied[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), 0);
+					Occupied[Idx] = FColor(0, 0, 0, 0);
 				}
-			}
-			else
-			{
-				Occupied[Idx] = FColor(0, 0, 0, 0);
-			}
-			Tint[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), ToByte(Band));
-			if (Relief.IsValidIndex(Idx))
-			{
-				Relief[Idx].A = ToByte(Boost);
+				Tint[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), ToByte(Band));
+				if (Relief.IsValidIndex(Idx))
+				{
+					Relief[Idx].A = ToByte(Boost);
+				}
 			}
 		}
 	}
