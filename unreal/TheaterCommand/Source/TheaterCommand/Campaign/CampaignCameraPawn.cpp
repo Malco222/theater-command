@@ -124,6 +124,7 @@ void ACampaignCameraPawn::Pan(const FVector2D& Input, float DeltaSeconds)
 	{
 		return;
 	}
+	++Moves;
 	const FRotator Heading(0.0f, TargetYaw, 0.0f);
 	const FVector Forward = Heading.Vector();
 	const FVector Right = FRotationMatrix(Heading).GetUnitAxis(EAxis::Y);
@@ -134,12 +135,14 @@ void ACampaignCameraPawn::Pan(const FVector2D& Input, float DeltaSeconds)
 
 void ACampaignCameraPawn::PanWorld(const FVector& Delta)
 {
+	Moves += Delta.IsNearlyZero() ? 0 : 1;
 	TargetFocus += FVector(Delta.X, Delta.Y, 0.0);
 	Focus += FVector(Delta.X, Delta.Y, 0.0);
 }
 
 void ACampaignCameraPawn::ZoomBy(float Steps)
 {
+	Moves += FMath::IsNearlyZero(Steps) ? 0 : 1;
 	// A trackpad sends scroll events in bursts of dozens. However many arrive, the zoom being asked for is
 	// never allowed to get more than a fifth of the whole range ahead of where the view has got to.
 	const float Asked = FMath::Clamp(TargetZoom + Steps * 0.045f, 0.0f, 1.0f);
@@ -148,11 +151,13 @@ void ACampaignCameraPawn::ZoomBy(float Steps)
 
 void ACampaignCameraPawn::RotateBy(float Degrees)
 {
+	Moves += FMath::IsNearlyZero(Degrees) ? 0 : 1;
 	TargetYaw += Degrees;
 }
 
 void ACampaignCameraPawn::TiltBy(float Degrees)
 {
+	Moves += FMath::IsNearlyZero(Degrees) ? 0 : 1;
 	TargetTilt = FMath::Clamp(TargetTilt + Degrees, -30.0f, 30.0f);
 }
 
@@ -164,6 +169,7 @@ void ACampaignCameraPawn::SetHeading(float YawDegrees, float TiltDegrees)
 
 void ACampaignCameraPawn::GoTo(const FVector& WorldFocus, float InZoom, bool bImmediately)
 {
+	++Moves;
 	TargetFocus = FVector(WorldFocus.X, WorldFocus.Y, 0.0);
 	if (bWraps)
 	{

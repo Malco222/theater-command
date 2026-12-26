@@ -203,6 +203,7 @@ public:
 		Q = T.Q;
 		S = T.S;
 	}
+	FTransform GetRelativeTransform() const { return FTransform(Q, L, S); }
 	FTransform World() const
 	{
 		const FTransform Mine(Q, L, S);
