@@ -583,6 +583,95 @@ namespace
 	};
 }
 
+#ifdef SPREAD
+/**
+ * Torn foam (tc.Map.TrueShips) lies on the water: a fleet on a straight course, and each point of her wake reads the foam's
+ * picture where the water under it says, however far she has run. Come to rest she reads it as she was built; and the foam of
+ * before the row is read as it always was.
+ */
+static void TornFoam(const FTable& Table)
+{
+	const FVector2D Way(0.6, 0.8);
+	TArray<FVector> At;
+	TArray<FVector2D> Head;
+	TArray<double> Ran;
+	for (int32 K = 0; K <= 400; ++K)
+	{
+		Ran.Add(5.0 * K);
+		Head.Add(Way);
+		At.Add(FVector(Way.X * 5.0 * K, Way.Y * 5.0 * K, 0.0));
+	}
+	FViewFleet Fleet;
+	Fleet.Id = 90001;
+	Fleet.Nation = TEXT("GER");
+	Fleet.Battleships = 2;
+	Fleet.Cruisers = 3;
+	Fleet.Destroyers = 6;
+	Fleet.Stance = TEXT("patrol");
+	for (const bool bTorn : { false, true })
+	{
+		TGuardValue<bool> Windy(FMiniatureMesh::bWindSea, true);
+		TGuardValue<bool> Lace(FMiniatureMesh::bLaceWake, bTorn);
+		for (const double Size : { 1.0, 1.7 })
+		{
+			AArmyPiece* Piece = Table.Map->GetWorld()->SpawnActor<AArmyPiece>(FVector::ZeroVector, FRotator(0.0f, 0.0f, 0.0f));
+			Piece->SetActorScale3D(FVector(Size));
+			Piece->SetFleet(Table.Map, *Table.Map->Data.FindNation(Fleet.Nation), Fleet);
+			Check(Piece->bHasWake && Piece->WakeBody && Piece->WakeRead.Num() == (bTorn ? Piece->WakeLaid.Num() : 0), "a fleet at sea has no wake, or does not know how it reads its foam");
+			if (!Piece->bHasWake || !Piece->WakeBody)
+			{
+				return;
+			}
+			const auto& Points = Piece->WakeBody->GetProcMeshSection(2)->ProcVertexBuffer;
+			TArray<FVector2D> Built;
+			for (const auto& Point : Points)
+			{
+				Built.Add(Point.UV0);
+			}
+			Piece->SailCourse(At, Head, Ran, 0.02, 0.0f);
+			Piece->SetActorScale3D(FVector(Size));
+			std::vector<double> First;
+			for (const double Run : { 700.0, 711.0, 905.5, 1604.25 })
+			{
+				Piece->BendWake(Run, Way, 0.5);
+				bool bLies = true, bNear = true, bAsBuilt = true;
+				for (int32 K = 0; K < Points.Num(); ++K)
+				{
+					bAsBuilt = bAsBuilt && Points[K].UV0 == Built[K];
+					if (!bTorn)
+					{
+						continue;
+					}
+					// (how far along her course the water under the point lies, and the place in the picture that it reads, brought to the same measure)
+					const double Beam = Piece->WakeBeams[K] * Size, Round = 12.0 * Beam;
+					const double There = Run + Points[K].Position.Y * Size, Reads = Points[K].UV0.X * Beam;
+					const double Sum = There + Reads;
+					if (First.size() < static_cast<size_t>(Points.Num()))
+					{
+						First.push_back(Sum);
+						continue;
+					}
+					const double Off = std::remainder(Sum - First[static_cast<size_t>(K)], Round);
+					bLies = bLies && std::fabs(Off) < 0.01;
+					bNear = bNear && std::fabs(Points[K].UV0.X - Built[K].X) <= 12.0;
+				}
+				Check(bLies, "torn foam slides over the water as she sails");
+				Check(bNear, "what the foam reads runs away");
+				Check(bTorn || bAsBuilt, "the old foam is read another way than it was");
+			}
+			Piece->StraightenWake();
+			bool bBack = true;
+			for (int32 K = 0; K < Points.Num(); ++K)
+			{
+				bBack = bBack && Points[K].UV0 == Built[K];
+			}
+			Check(bBack, "come to rest, her wake is not read as it was built");
+			Piece->Destroy();
+		}
+	}
+}
+#endif
+
 int main(int ArgumentCount, char** Arguments)
 {
 	for (int K = 1; K < ArgumentCount; ++K)
@@ -601,6 +690,12 @@ int main(int ArgumentCount, char** Arguments)
 		Tables[1].bKeep = FParse::Param(FCommandLine::Get(), TEXT("Keep"));
 	}
 	const FCampaignMapData& Data = Tables[0].Map->Data;
+#ifdef SPREAD
+	if (!bSums)
+	{
+		TornFoam(Tables[0]);
+	}
+#endif
 	FWar War(Seed);
 	War.Open(Data, static_cast<int32>(Asked("Corps=", Data.bWorld ? 260 : 130)), static_cast<int32>(Asked("Fleets=", Data.bWorld ? 34 : 18)), 10);
 	FRandomStream Hand(Seed * 977 + 5);

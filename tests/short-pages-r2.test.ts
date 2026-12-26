@@ -162,8 +162,8 @@ describe('the 3D game', () => {
     expect(session).toContain("Out.Id = Id.FindChar(TEXT('~'), Part) ? Id.Left(Part) : Id;");
     const at = pc.indexOf("const FString Into = Asked.FindChar(TEXT('~'), Part) ? Asked.Left(Part) : Asked;");
     expect(at).toBeGreaterThan(0);
-    expect(pc.slice(at, at + 300)).toContain('Page = Session->Page(Asked, PageRegion(Into));');
-    expect(pc.slice(at, at + 300)).toContain('Page.Place = PlaceAfter(Left, Into);');
+    expect(pc.slice(at, at + 480)).toContain('Page = Session->Page(Asked, PageRegion(Into));');
+    expect(pc.slice(at, at + 480)).toContain('Page.Place = PlaceAfter(Left, Into);');
     // (its own look for a seller of fighters reads the whole page, not the part that shows)
     expect(pc).toContain('Session->Page(TEXT("abroad~"), INDEX_NONE)');
   });

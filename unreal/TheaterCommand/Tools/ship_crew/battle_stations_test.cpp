@@ -243,7 +243,9 @@ int main(int Argc, char** Argv)
 		Hold(static_cast<int>(Came.size()) == Rest + Down, Name, "men at their posts who were never on their way there");
 		if (!Came.empty()) Hold(Came.back() < 75.0, Name, "the last man comes after " + std::to_string(Came.back()) + " s");
 		Hold(Through <= 3 + Ran / 25, Name, std::to_string(Through) + " of " + std::to_string(Ran) + " times a man runs through her steel");
-		Hold(Tight * 20 <= Climbed + 40, Name, std::to_string(Tight) + " of " + std::to_string(Climbed) + " times a man on a ladder has another at his heels");
+		// (over a rim the next man starts when the one before him is four fifths over it, Crew::Clears: one such pair is told four
+		// times, and on a submarine's few steps that is all there is)
+		Hold(Tight * 20 <= Climbed + 80, Name, std::to_string(Tight) + " of " + std::to_string(Climbed) + " times a man on a ladder has another at his heels");
 		Hold(Inside * 50 <= Stood + 100, Name, std::to_string(Inside) + " of " + std::to_string(Stood) + " times a man waits inside another");
 		std::printf("     %-16s %3d men: %3d on watch, %3d at ease, %3d below; half at their posts after %4.1f s, all but one in ten %4.1f, the last %4.1f; steel %.1f %%\n", Name.c_str(), Posts, Watch, Rest, Down,
 			Came.empty() ? 0.0 : Came[Came.size() / 2], Came.empty() ? 0.0 : Came[Came.size() * 9 / 10], Came.empty() ? 0.0 : Came.back(), Ran > 0 ? 100.0 * Through / Ran : 0.0);

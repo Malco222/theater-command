@@ -649,6 +649,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, the sea field by night: battle/sea/ticket.ts) Some fleet actions are fought in the dark.
 			Add(TEXT("seanightsrule"), TEXT("Battles at sea by night"), TEXT("Some fleet actions without carriers are fought by night. A ship fires only at what her lookouts or her radar have found, so you can creep close with silent guns, or light the enemy up with star shells. The battle's card tells you of the moon and of whose radar finds the range. It can be switched in any month: off, every fleet action is fought by day."),
 				Now.bSeaNights ? TEXT("ON") : TEXT("OFF"), Now.bSeaNights);
+			// (Release 2, battle/sea/ticket.ts; the owner 26 December 2026) A gun that is hit is out for good.
+			Add(TEXT("seagunsrule"), TEXT("Guns knocked out at sea"), TEXT("In a fleet action fought on the sea field, a gun turret that is hit never fires again in that battle. A ship shoots only with the guns that still work and can turn far enough to reach the enemy, so one that has lost its forward guns has to turn before it can fire. It works only in fleet actions fought live; those settled without the sea field are as before. It can be switched in any month."),
+				Now.bSeaGuns ? TEXT("ON") : TEXT("OFF"), Now.bSeaGuns);
 			// (Release 2, mines.ts; Brian 24 November 2026 20:38Z) Minefields laid across a narrow sea or off an enemy harbour.
 			Add(TEXT("seaminesrule"), TEXT("Mines at sea"), TEXT("A fleet with destroyers, cruisers or submarines can lay a field of mines from its page with LAY MINES, across a narrow sea or off a harbour an enemy fleet sails from. Enemy ships at sea there, or sailing from a harbour on it, may lose a ship each month until their destroyers sweep it, and a field wears down over a few months. The computer's admirals lay fields too. It can be switched in any month: off, every field is gone."),
 				Now.bSeaMines ? TEXT("ON") : TEXT("OFF"), Now.bSeaMines);
@@ -996,6 +999,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, shipsout.ts; the computer opponent thread's find of 26 December 2026: an empty Spanish island off Africa kept America's whole army at home.)
 			Add(TEXT("shipsoutrule"), TEXT("Armies overseas set out"), TEXT("Computer America, Canada and Brazil send their armies across the ocean as soon as ships can take them. An enemy on a far island no longer keeps the whole army at home, and when one harbour across the Atlantic is full they send the next army to another. Off: they wait at home."),
 				Now.bShipsOut ? TEXT("ON") : TEXT("OFF"), Now.bShipsOut);
+			// (Release 2, farquay.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union that had won its whole continent stood still for years with one troopship.)
+			Add(TEXT("farquayrule"), TEXT("Conquerors take to the sea"), TEXT("A computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs, so it can land on other continents. Off: it sails only from its own country's harbours and builds no troopships."),
+				Now.bFarQuay ? TEXT("ON") : TEXT("OFF"), Now.bFarQuay);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1396,7 +1402,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("labgoalsrule") || Id == TEXT("wayoverrule") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("staffspendsrule") || Id == TEXT("wishrule") || Id == TEXT("forcesrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaordersrule") || Id == TEXT("seanightsrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("afterwarrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("noscriptrule") || Id == TEXT("rivalrule") || Id == TEXT("cratedairrule") || Id == TEXT("secondwaverule") || Id == TEXT("cityshorerule") || Id == TEXT("groundedrule") || Id == TEXT("cederule") || Id == TEXT("deckswaitrule") || Id == TEXT("truewatchrule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule") || Id == TEXT("quickbuildrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("labgoalsrule") || Id == TEXT("wayoverrule") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("staffspendsrule") || Id == TEXT("wishrule") || Id == TEXT("forcesrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaordersrule") || Id == TEXT("seanightsrule") || Id == TEXT("seagunsrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("afterwarrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("noscriptrule") || Id == TEXT("rivalrule") || Id == TEXT("cratedairrule") || Id == TEXT("secondwaverule") || Id == TEXT("cityshorerule") || Id == TEXT("groundedrule") || Id == TEXT("cederule") || Id == TEXT("deckswaitrule") || Id == TEXT("truewatchrule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule") || Id == TEXT("quickbuildrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -1404,7 +1410,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			FString Note;
 			const FCampaignView& Now = Session->GetView();
 			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("labgoalsrule") ? Now.bLabGoals : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("fromwaitrule") ? Now.bFromWait : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("armisticearmyrule") ? Now.bArmisticeArmy : Id == TEXT("cabinetalarmrule") ? Now.bCabinetAlarm : Id == TEXT("nextaimrule") ? Now.bNextAim : Id == TEXT("annexasksrule") ? Now.bAnnexAsks : Id == TEXT("quickbuildrule") ? Now.bQuickBuild : Id == TEXT("staffspendsrule") ? Now.bStaffSpends : Id == TEXT("wishrule") ? Now.bWish : Id == TEXT("forcesrule") ? Now.bForces : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
-				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater : Id == TEXT("seaordersrule") ? Now.bSeaOrders : Id == TEXT("seanightsrule") ? Now.bSeaNights
+				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater : Id == TEXT("seaordersrule") ? Now.bSeaOrders : Id == TEXT("seanightsrule") ? Now.bSeaNights : Id == TEXT("seagunsrule") ? Now.bSeaGuns
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("parleyrule") ? Now.bParley : Id == TEXT("afterwarrule") ? Now.bAfterWar : Id == TEXT("shorefreerule") ? Now.bShoreFree : Id == TEXT("takenheldrule") ? Now.bTakenHeld : Id == TEXT("neutralportsrule") ? Now.bNeutralPorts : Id == TEXT("berthsrule") ? Now.bBerths : Id == TEXT("armclockrule") ? Now.bArmClock : Id == TEXT("noscriptrule") ? Now.bNoScript : Id == TEXT("rivalrule") ? Now.bRival : Id == TEXT("cratedairrule") ? Now.bCratedAir : Id == TEXT("secondwaverule") ? Now.bSecondWave : Id == TEXT("cityshorerule") ? Now.bCityShore : Id == TEXT("groundedrule") ? Now.bGrounded : Id == TEXT("cederule") ? Now.bCede : Id == TEXT("deckswaitrule") ? Now.bDecksWait : Id == TEXT("truewatchrule") ? Now.bTrueWatch : Id == TEXT("wayoverrule") ? Now.bWayOver : Id == TEXT("postroomrule") ? Now.bPostRoom : Id == TEXT("widerrule") ? Now.bWiderCall : Id == TEXT("exilerule") ? Now.bExile : Id == TEXT("roadsrule") ? Now.bRoads : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("weatherrule") ? Now.bWeatherOver : Id == TEXT("wxstationsrule") ? Now.bWxStations : Id == TEXT("squeezerule") ? Now.bSqueezeLand
 				: Id == TEXT("stormwaitrule") ? Now.bStormWait : Id == TEXT("breadrule") ? Now.bBreadTrains
@@ -1711,6 +1717,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bShipsOut;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("farquayrule"))
+	{
+		// (Release 2, farquay.ts: conquerors take to the sea; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bFarQuay;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -5412,7 +5437,13 @@ void ACampaignPlayerController::CancelOrder(int32 OrderId)
 	{
 		return;
 	}
-	Notify(Session->CancelOrder(OrderId) ? TEXT("The order is taken back and the money returned.") : TEXT("An order can only be taken back in the month it was placed."), 4.0);
+	FString Said;
+	const bool bTaken = Session->CancelOrder(OrderId, &Said);
+	if (Said.IsEmpty())
+	{
+		Said = bTaken ? TEXT("The order is taken back and the money returned.") : TEXT("An order can only be taken back in the month it was placed.");
+	}
+	Notify(Said, Said.Len() > 70 ? 7.0 : 4.0);
 	RefreshRegionPanel(Map->GetSelectedRegion());
 }
 
@@ -5532,6 +5563,10 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	}
 	RaiseDesk.City = INDEX_NONE; // (release 2, Quick building: the BUILD screen opens with no city picked)
 	const int32 Revision = Page.Revision + 1;
+	if (Id.StartsWith(TEXT("fleetattack:")))
+	{
+		Session->TellSeaMode(StopsAtSea()); // (release 2, the row seacommand: whether the card offers COMMAND THE FLEET)
+	}
 	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
 	Page.Place = EPagePlace::Top; // (the same page opened again in the same month stands where it was: KeepPagePlace)
@@ -5620,6 +5655,42 @@ void ACampaignPlayerController::ReturnToHomeFront()
 		HomeKept = Kept;
 		RaiseDesk.Tab = Tab;
 		++Page.Revision;
+	}
+}
+
+void ACampaignPlayerController::ShowSeaFight(const FActExtras& Extras, bool bGuns)
+{
+	if (!Map.IsValid() || !Map->GetData().Seas.IsValidIndex(Extras.SeaFight))
+	{
+		return;
+	}
+	if (Extras.Outcome == TEXT("fought"))
+	{
+		Map->AddSeaBattle(Extras.SeaFight);
+		static const TCHAR* Order[] = { TEXT("bb"), TEXT("cv"), TEXT("ca"), TEXT("dd"), TEXT("ss") };
+		int32 Shown = 0;
+		for (const TCHAR* Class : Order)
+		{
+			for (const FSinking& Sinking : Extras.Sinkings)
+			{
+				for (int32 Each = 0; Sinking.Zone >= 0 && Sinking.Class == Class && Each < FMath::Min(Sinking.Count, 2) && Shown < 6; ++Each)
+				{
+					Map->AddSinking(Sinking.Zone, Sinking.Nation, Sinking.Class, Shown++);
+				}
+			}
+		}
+		Remember(Extras.Sinkings); // (Brian's memorial card: the battleships and carriers among them, by name)
+		if (bGuns)
+		{
+			CampaignSounds::Play(this, TEXT("ship_guns"), 0.6f);
+			CampaignSounds::PlayLater(this, TEXT("explosion"), 0.9f, 0.4f);
+			BattleMusicUntil = FPlatformTime::Seconds() + 10.0;
+		}
+	}
+	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+	{
+		const FVector2D At = Map->GetData().Seas[Extras.SeaFight].Center;
+		Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Clamp(Eye->GetZoom(), 0.42f, 0.6f));
 	}
 }
 
@@ -5768,6 +5839,10 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		// after a ~: he stays where he is on it, and it is no step for Esc to take back.
 		int32 Part = INDEX_NONE;
 		const FString Into = Asked.FindChar(TEXT('~'), Part) ? Asked.Left(Part) : Asked;
+		if (Into.StartsWith(TEXT("fleetattack:")))
+		{
+			Session->TellSeaMode(StopsAtSea()); // (as in OpenPage)
+		}
 		Page = Session->Page(Asked, PageRegion(Into));
 		Page.Revision = Opened;
 		Page.Place = PlaceAfter(Left, Into);
@@ -5790,6 +5865,11 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 			}
 		}
 		LessonPageChanged();
+		return;
+	}
+	if (Action.StartsWith(TEXT("fleetcommand:")))
+	{
+		CommandAttack(Action.Mid(13)); // (release 2, the row seacommand; Campaign/CampaignSeaOffer.cpp)
 		return;
 	}
 	if (const int32 Aside = CVarPressAside.GetValueOnGameThread(); Aside >= 2 || (Aside == 1 && !bScripted))
@@ -5856,8 +5936,8 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 	{
 		return;
 	}
-	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
-	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
+	// (the attack card's order is its own id, or that with ":staff"; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
+	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action == HeldBackCard + TEXT(":staff") || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
 	{
 		// The card's own order went ahead: the split it was made for stands.
 		HeldBackSquadron = HeldBackFrom = INDEX_NONE;
@@ -5909,31 +5989,7 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 	{
 		// (Release 2, fleetattack.ts) A fleet sent straight at the enemy: the room is put away, and where it was fought the
 		// guns are seen and heard over the water, with the ships that went down, as in the month's own fights at sea.
-		if (Extras.Outcome == TEXT("fought"))
-		{
-			Map->AddSeaBattle(Extras.SeaFight);
-			static const TCHAR* Order[] = { TEXT("bb"), TEXT("cv"), TEXT("ca"), TEXT("dd"), TEXT("ss") };
-			int32 Shown = 0;
-			for (const TCHAR* Class : Order)
-			{
-				for (const FSinking& Sinking : Extras.Sinkings)
-				{
-					for (int32 Each = 0; Sinking.Zone >= 0 && Sinking.Class == Class && Each < FMath::Min(Sinking.Count, 2) && Shown < 6; ++Each)
-					{
-						Map->AddSinking(Sinking.Zone, Sinking.Nation, Sinking.Class, Shown++);
-					}
-				}
-			}
-			Remember(Extras.Sinkings); // (Brian's memorial card: the battleships and carriers among them, by name)
-			CampaignSounds::Play(this, TEXT("ship_guns"), 0.6f);
-			CampaignSounds::PlayLater(this, TEXT("explosion"), 0.9f, 0.4f);
-			BattleMusicUntil = FPlatformTime::Seconds() + 10.0;
-		}
-		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
-		{
-			const FVector2D At = Map->GetData().Seas[Extras.SeaFight].Center;
-			Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Clamp(Eye->GetZoom(), 0.42f, 0.6f));
-		}
+		ShowSeaFight(Extras, true);
 		ClosePage();
 		return;
 	}

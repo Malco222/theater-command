@@ -140,6 +140,20 @@ function forget(g: Game, f: Force): void {
   if (left.length) g.forces = left; else delete g.forces;
 }
 
+/**
+ * He has taken back an order his staff placed for a unit he asked for, by whichever press: he no longer wants that unit, or it
+ * would be ordered again next month. Works he takes back are taken back for every unit still to be ordered that would have the
+ * same begun again (`again`). A force he has taken the last unit of back is forgotten with it, and not told of as given up.
+ */
+export function takenBack(g: Game, nat: string, w: Wish, again: (w: Wish) => boolean): { units: Wish[]; whole: Force[]; rest: Force[] } {
+  const units = [w, ...(w.order === undefined ? wishesOf(g, nat).filter((x) => x !== w && x.order === undefined && x.came === undefined && again(x)) : [])];
+  const of = forcesOf(g).filter((f) => units.some((x) => x.force === f.id));
+  for (const x of units) dropWish(g, nat, x);
+  const whole = of.filter((f) => !unitsOf(g, f).length);
+  for (const f of whole) forget(g, f);
+  return { units, whole, rest: of.filter((f) => !whole.includes(f) && !forceDone(g, f)) };
+}
+
 /** The forces whose last unit came as this month opened. */
 export const forcesCame = (g: Game): Force[] => forcesOf(g).filter((f) => { const w = unitsOf(g, f); return w.length > 0 && forceDone(g, f) && w.some((x) => x.came === g.turn); });
 

@@ -6,6 +6,7 @@
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
 #include "Battle/HullSeaScene.h" // (the sea against the ships, row "hullsea")
 #include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
+#include "Battle/SeaFoamMesh.h" // (its mesh, and the lean way to it: tc.Speed.LeanFoam)
 #include "Battle/SeaOil.h" // (oil on the stage's sea, row "seaoil")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
 #include "Battle/SeaWeather.h" // the clouds and the weather (step 13)
@@ -266,7 +267,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Marks;
 	UPROPERTY()
-	TObjectPtr<UProceduralMeshComponent> Foam;
+	TObjectPtr<USeaFoamMesh> Foam;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> MarkInk;
 	UPROPERTY()
@@ -527,6 +528,16 @@ private:
 	/** And those guns turn and lift after the aircraft they fire at (the same words; -TheaterSeaGunsTurn=1, only with bLightGuns and
 	 * the finer ships: AAirStage::SetGunsTurn, Battle/ShipGunMounts.h). Off: they lie as the model was built. */
 	bool bGunsTurn = false;
+	/** And every other gun of hers (26 December: "make sure all cannons can move around and shoot in a realistic range of motion";
+	 * -TheaterSeaSideGuns=1, only with bGunsTurn: AAirStage::SetSideGuns, Battle/ShipSideGuns.h): those along her sides turn to the
+	 * enemy ships on their own side and fire, and her heavy rounds at aircraft leave guns that are laid on them, a destroyer's her
+	 * main turrets. Off: they stand as the model was built, and those rounds leave her deck. */
+	bool bSideGuns = false;
+	/** (bSideGuns.) Tells the stage, before it moves the ships, whom each ship's side guns may fire at; and, after, flashes and
+	 * sounds the rounds they have fired and sends them on their way (SeaShow's SideRound). */
+	void TellSideGuns();
+	void PlaySideGuns();
+	double SideGunHeardAt = -100.0;
 	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
@@ -630,6 +641,18 @@ private:
 	/** DrawMarks: the ships' foam put into its lists, in the ink's own words (red fresh foam, green old, blue the wave's own
 	 * water; the texture place the sky in that water and the sun on the foam). */
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+	/** (tc.Speed.LeanFoam.) The ships' foam the lean way: LayFoam puts nothing into DrawMarks' lists, for it is laid in pieces
+	 * (LayFoamLean: false where this picture's goes the old way), and SendFoam writes them in the graphics chip's own form, the
+	 * rest of the frame's foam (V, U, C and T, as DrawMarks laid it) after them, and hands them to the mesh. What is kept from
+	 * one picture to the next is the triangles, with what they were made for: the pieces' nets and the rest's own. */
+	bool LayFoamLean(const SeaFoam::Look& By);
+	void SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T);
+	bool bFoamLean = false;
+	SeaFoam::Pieces FoamPieces;
+	SeaFoam::Pieces::Hands FoamHands;
+	FSeaFoamCorners FoamCorners;
+	std::vector<SeaFoam::Net> FoamNets;
+	TArray<int32> FoamRest;
 	/** -TheaterSeaOil=1 (row "seaoil"; the owner, 25 December 2026, of ships going down: "Or oil slicks"), where the stage's own sea
 	 * is drawn: the trails out of ships' holed sides (SeaShow's OilLeaks) and the slicks where they went down, as Battle/SeaOil
 	 * lays them, with their own ink (M_SeaOil, Battle/SeaOilInk.inl). By default, or where that ink is missing, DrawMarks' brown
@@ -655,6 +678,8 @@ private:
 	bool bTurrets = false;
 	void TrainTurrets(const SeaShow::ShipOut& Ship);
 	void FlashTurrets();
+	/** Whether ship Key is drawn with turrets of her own, which TrainTurrets lays. */
+	bool HasTurrets(int32 Key) const;
 	/** -TheaterSeaBroadside=1 (row "seabroadside"; the owner, 24 December 2026: "should they rock back a little bit"), only
 	 * with the filmed fire, whose smoke it is made of: a big gun's fireball turns into its own rolling smoke and beats the sea
 	 * under it white (battle-fx-sea-broadside.json), her turrets fire a few hundredths of a second apart and run back in their
@@ -786,6 +811,9 @@ private:
 	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's, or as much of it as a
 	 * film sky leaves. */
 	FLinearColor SeaSkyNow() const;
+	/** The white of the unlit foam (the vector "Foam" of M_SeaFoam, M_Wake and M_HullWash): their own by day, in the colour of
+	 * the night's light in a night battle. */
+	FLinearColor FoamWhiteNow() const;
 
 	/** The scene opened on a recording's text (BeginReplay's file, or BeginMonthScene's); Where names it in a warning. */
 	bool OpenOn(const FString& Text, const FString& Name, const FString& Where);

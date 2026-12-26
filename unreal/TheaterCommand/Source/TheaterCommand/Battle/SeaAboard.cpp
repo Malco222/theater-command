@@ -13,6 +13,8 @@ namespace SeaAboard
 	using ShipCrew::Plan;
 	using ShipCrew::Post;
 
+	bool DeckUnder(const ShipDecks::Grid& Decks, double X, double Y, double& OutZ) { return ShipDecks::DeckAt(Decks, -X, -Y, OutZ); }
+
 	namespace
 	{
 		constexpr double Pi = 3.14159265358979323846, Rad = Pi / 180.0;
@@ -20,12 +22,11 @@ namespace SeaAboard
 		double Dot(const Vec& A, const Vec& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 		Vec Of(const ShipCrew::Place& P) { return { P.X, P.Y, P.Z }; }
 
-		/** The deck or roof there, or the sea's level where she has none. (Her decks are kept with her bow toward -X and her
-		 * right hand at -Y.) */
+		/** The deck or roof there, or the sea's level where she has none. */
 		double Stands(const ShipDecks::Grid& Decks, double X, double Y)
 		{
 			double Z = 0.0;
-			return ShipDecks::DeckAt(Decks, -X, -Y, Z) ? Z : 0.0;
+			return DeckUnder(Decks, X, Y, Z) ? Z : 0.0;
 		}
 
 		/** Metres from a mast or a staff of hers to a point. */
@@ -318,6 +319,14 @@ namespace SeaAboard
 		}
 		else if (const auto Found = Ship.Seen->Guns.find(Gun); Found != Ship.Seen->Guns.end()) All = &Found->second;
 		if (!All) return false;
+		// (how many of them the sun reaches: in her own shade men and gun are black shapes before a bright sky. Of the crews that fire,
+		// one in the light goes first)
+		double Dark = 0.0;
+		if (Sun.Length() > 0.5 && !Men.Heads.empty())
+		{
+			for (const Vec& Head : Men.Heads) Dark += 1.0 - SeaSoak::SunAt(Head - Vec{ 0.0, 0.0, 0.25 }, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
+			Dark /= static_cast<double>(Men.Heads.size());
+		}
 		double Best = 0.0;
 		for (const Shown& Place : *All)
 		{
@@ -333,7 +342,7 @@ namespace SeaAboard
 			double Good = 4.0 * Place.Worth + (P.Round < 90.0 ? 0.6 : P.Round < 100.0 ? 0.3 : 0.0);
 			// (lit from the side, or from behind the camera: against the light their faces are gone)
 			if (Sun.Length() > 0.5) Good -= 0.6 * std::max(0.0, Dot(Vec{ F.X, F.Y, 0.0 }.Unit(), Vec{ Sun.X, Sun.Y, 0.0 }.Unit()) - 0.2);
-			Good += 0.7 * Chance(Turn, P.Way + (P.Side > 0 ? 8 : 0));
+			Good += 0.7 * Chance(Turn, P.Way + (P.Side > 0 ? 8 : 0)) - 1.2 * Dark;
 			if (Good <= Best) continue;
 			Best = Good;
 			Out = One;
@@ -418,15 +427,17 @@ namespace SeaAboard
 		Aboard::Water On = Is;
 		On.Falls.clear();
 		for (Aboard::Water::Fall F : Is.Falls)
-			if (ShipDecks::DeckAt(*Ship.Decks, F.At.X, F.At.Y, F.At.Z)) On.Falls.push_back(F);
+			if (DeckUnder(*Ship.Decks, F.At.X, F.At.Y, F.At.Z)) On.Falls.push_back(F);
 		std::vector<SeaSoak::Barrel> Great;
 		if (Ship.Barrels) Ship.Barrels(Great);
 		double Best = 0.0;
 		for (size_t K = 0; K < Ship.Rush->Stands.size(); ++K)
 		{
-			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun);
+			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
 			if (One.Worth < SeaSoak::Least) continue;
-			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K));
+			// (ships of one class have the same places: not the same picture again)
+			const bool bAgain = std::any_of(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
+			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (bAgain ? 0.0 : 0.3);
 			if (Good <= Best) continue;
 			Best = Good;
 			Out.Eye0 = Out.Eye1 = One.Eye;

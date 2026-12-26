@@ -219,6 +219,54 @@ describe('one press', () => {
     expect(force('break').on).toBe(false);
   }, 60_000);
 
+  // (The playtest of 26 December 2026. America took three ships back in a town's panel and the staff ordered the same three
+  // again next month without a word; Britain took two fighters back and next month they counted as arrived.)
+  const orders = (nat: string): { id: number; name: string }[] => game().nations[nat].queue.map((b) => ({ id: b.id, name: b.name }));
+  for (const [how, back] of [['a town\'s panel', (id: number) => TC().cancel(id) as { ok: boolean; note: string }], ['HOME', (id: number) => act(`home:cancel:${id}`)]] as const) it(`an order of it taken back in ${how} stays taken back, and the last one ends it`, () => {
+    for (const plan of ['sea', 'sky']) {
+      start('USA');
+      // (With money for all of it, so that every unit is ordered at the press.)
+      const rich = JSON.parse(text()) as { nations: Record<string, { pp: number }> };
+      rich.nations.USA.pp = 60_000;
+      TC().load(JSON.stringify(rich)); TC().r2Ship(WITH);
+      expect(act(`force:build:${plan}`).ok, plan).toBe(true);
+      const list = orders('USA'), rest = game().wishes!.USA.filter((w) => w.order === undefined).length, name = game().forces![0].name.toLowerCase();
+      expect(list.length, plan).toBeGreaterThan(1);
+      const notes = list.map((b) => { const r = back(b.id); expect(r.ok, b.name).toBe(true); return r.note; });
+      expect(notes[0]).toMatch(new RegExp(`^The order is taken back and the money returned\\. Your staff no longer works toward an? [a-z ]+\\. The rest of your ${name} still comes\\.$`));
+      const g = game();
+      expect(g.nations.USA.queue, plan).toEqual([]);
+      expect(g.wishes?.USA?.length ?? 0, plan).toBe(rest);
+      if (!rest) { expect(notes[notes.length - 1]).toMatch(new RegExp(` Your staff no longer works toward your ${name}\\.$`)); expect(g.forces).toBeUndefined(); expect(board().underWay).toEqual([]); }
+      for (let m = 0; m < 3; m++) for (const a of month()) if (!rest) expect(a.unit, a.title).toBeUndefined();
+      const h = game();
+      if (!rest) expect(h.nations.USA.queue, plan).toEqual([]);
+      expect(h.headlines.some((x) => /given up your/.test(x.text)), plan).toBe(false);
+    }
+  }, 120_000);
+
+  it('a shipyard taken back is taken back for every ship that needs it', () => {
+    start('SWE');
+    act('force:build:sea');
+    expect(orders('SWE')).toHaveLength(1);
+    expect((TC().cancel(orders('SWE')[0].id) as { note: string }).note).toBe('The order is taken back and the money returned. Your staff no longer works toward your battle squadron.');
+    expect([game().wishes, game().forces]).toEqual([undefined, undefined]);
+    month();
+    expect(orders('SWE')).toEqual([]);
+  }, 60_000);
+
+  it('with MAKE IT HAPPEN switched off and on again nothing is left of it', () => {
+    start('USA');
+    act('force:build:sea');
+    expect(act('wishrule:off').ok).toBe(true);
+    expect('forces' in game()).toBe(false);
+    act('wishrule:on');
+    expect([game().forces, board().underWay]).toEqual([undefined, []]);
+    expect(force('sea').on).toBe(false);
+    month();
+    expect(game().headlines.some((x) => /given up your/.test(x.text))).toBe(false);
+  }, 60_000);
+
   it('a save halfway keeps it to the byte; with the rule taken off its units go on one by one', () => {
     start('GRE');
     act('force:build:hold');

@@ -72,6 +72,7 @@ namespace TheaterSpeed
 
 struct ACampaignMapActor
 {
+	bool bTrueFields = true; // (tc.Map.TrueFields, as the game comes)
 	FCampaignMapData Data;
 	FLandFeatures Land;
 	bool bLandLaid = true;

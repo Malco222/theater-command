@@ -10,8 +10,6 @@ namespace ShipGunMounts
 	namespace
 	{
 		constexpr double Degrees = 180.0 / 3.14159265358979323846;
-		/** The highest any of them is laid. */
-		constexpr double MostLift = 82.0;
 		/** A way round whose sill is higher is no way to point. */
 		constexpr double Barred = 60.0;
 
@@ -22,13 +20,18 @@ namespace ShipGunMounts
 		}
 
 		/** How fast a mount is swung round and lifted, degrees a second: a man's shoulders on the 20 mm, handwheels on the 25 mm
-		 * and the rest, a motor on the 40 mm. */
+		 * and the rest, a motor on the 40 mm; the second battery's slower the bigger they are, those shut in casemates by hand. */
 		struct Pace
 		{
 			double Train = 40.0, Lift = 30.0;
 		};
-		Pace PaceOf(const std::string& Kind)
+		Pace PaceOf(const Mount& Of)
 		{
+			if (!Of.Gun.empty())
+			{
+				return Of.Mm >= 180.0 ? Pace{ 4.0, 4.0 } : Of.Mm >= 140.0 ? Pace{ 9.0, 8.0 } : Of.Mm >= 125.0 ? Pace{ 18.0, 14.0 } : Pace{ 20.0, 16.0 };
+			}
+			const std::string& Kind = Of.Kind;
 			return Kind == "oerlikon" ? Pace{ 85.0, 60.0 } : Kind == "bofors" ? Pace{ 32.0, 27.0 } : Kind == "type96" ? Pace{ 40.0, 28.0 } : Pace{ 48.0, 36.0 };
 		}
 
@@ -81,25 +84,73 @@ namespace ShipGunMounts
 		}
 	}
 
-	bool Read(const std::string& Text, File& Out)
+	namespace
 	{
-		Out = File();
-		LandJson::Json Told;
-		std::string Error;
-		if (!LandJson::Parse(Text, Told, Error) || !(Told["near"].Num() > 0.0))
+		/** How many steps of ten degrees round from the way it was built (that one the first) it can point, one way round. */
+		int FreeSteps(const Mount& Of, int By, int From = 0)
 		{
-			return false;
+			const int Round = static_cast<int>(Of.Sill.size());
+			int Out = 0;
+			while (Out < Round && Of.Sill[static_cast<size_t>(((From + Out) * By % Round + Round) % Round)] <= Barred)
+			{
+				++Out;
+			}
+			return Out;
 		}
-		File Read;
-		Read.Near = static_cast<uint32_t>(Told["near"].Num());
-		for (const LandJson::Json& One : Told["mounts"].Items)
+
+		/**
+		 * A mount lies free the way it was built, whatever was measured there: some makers have laid a gun with its barrels in the
+		 * shield of the next one, or a boat's against her periscopes. One that would be shut in by that (at most three steps of
+		 * it, on the side where it has the more room beyond) swings out through them with its barrels lifted.
+		 */
+		void FreeFromRest(Mount& M)
+		{
+			M.Sill[0] = M.Sill[0] > Barred ? std::clamp(M.Lift, 0.0, Barred) : M.Sill[0];
+			if (FreeSteps(M, 1) + FreeSteps(M, -1) > 2)
+			{
+				return;
+			}
+			const int Round = static_cast<int>(M.Sill.size());
+			int Best = 0, Room = 0;
+			for (const int By : { 1, -1 })
+			{
+				int Shut = 1;
+				while (Shut < 4 && FreeSteps(M, By, Shut) == 0)
+				{
+					++Shut;
+				}
+				if (Shut < 4 && FreeSteps(M, By, Shut) > Room)
+				{
+					Room = FreeSteps(M, By, Shut);
+					Best = By * (Shut - 1);
+				}
+			}
+			for (int K = 1; Room > 1 && K <= std::abs(Best); ++K)
+			{
+				M.Sill[static_cast<size_t>(((Best < 0 ? -K : K) + Round) % Round)] = std::clamp(M.Lift, 15.0, 45.0);
+			}
+		}
+
+		/** One mount out of a file: false for one that does not add up. bSecond: of her second battery. */
+		bool ReadMount(const LandJson::Json& One, bool bSecond, uint32_t Points, Mount& Out)
 		{
 			const LandJson::Json &At = One["at"], &Axis = One["axis"], &Sill = One["sill"];
 			Mount M;
-			M.N = One["n"].Int();
-			M.Kind = One["kind"].Str();
-			if (M.N <= 0 || At.Items.size() != 3 || Axis.Items.size() != 2 || Sill.Items.size() != M.Sill.size()
-				|| !ReadRuns(One["turns"], Read.Near, M.Turns) || !ReadRuns(One["lifts"], Read.Near, M.Lifts) || M.Lifts.empty())
+			if (bSecond)
+			{
+				M.Kind = "second";
+				M.Gun = One["gun"].Str();
+				M.Mm = One["mm"].Num();
+				M.Apart = One["apart"].Num();
+				M.Most = One["most"].Num(M.Most);
+			}
+			else
+			{
+				M.N = One["n"].Int();
+				M.Kind = One["kind"].Str();
+			}
+			if ((bSecond ? M.Gun.empty() || !(M.Mm > 0.0) : M.N <= 0) || At.Items.size() != 3 || Axis.Items.size() != 2 || Sill.Items.size() != M.Sill.size()
+				|| !ReadRuns(One["turns"], Points, M.Turns) || !ReadRuns(One["lifts"], Points, M.Lifts) || M.Lifts.empty())
 			{
 				return false;
 			}
@@ -115,22 +166,40 @@ namespace ShipGunMounts
 			{
 				M.Sill[K] = Sill.Items[K].Num();
 			}
-			const int Round = static_cast<int>(M.Sill.size());
-			int Right = 0, Left = 0;
-			while (Right < Round && M.Sill[static_cast<size_t>(Right)] <= Barred)
-			{
-				++Right;
-			}
-			while (Left < Round && M.Sill[static_cast<size_t>((Round - Left) % Round)] <= Barred)
-			{
-				++Left;
-			}
+			FreeFromRest(M);
+			const int Round = static_cast<int>(M.Sill.size()), Right = FreeSteps(M, 1), Left = FreeSteps(M, -1);
 			M.bRound = Right >= Round;
 			M.Starboard = M.bRound ? 180.0 : std::max(0, Right - 1) * 10.0;
 			M.Port = M.bRound ? 180.0 : std::max(0, Left - 1) * 10.0;
-			if (M.bRound || M.Port + M.Starboard > 0.0)
+			Out = std::move(M);
+			return true;
+		}
+	}
+
+	bool Read(const std::string& Text, File& Out)
+	{
+		Out = File();
+		LandJson::Json Told;
+		std::string Error;
+		if (!LandJson::Parse(Text, Told, Error) || !(Told["near"].Num() > 0.0))
+		{
+			return false;
+		}
+		File Read;
+		Read.Near = static_cast<uint32_t>(Told["near"].Num());
+		for (const bool bSecond : { false, true })
+		{
+			for (const LandJson::Json& One : Told[bSecond ? "second" : "mounts"].Items)
 			{
-				Read.Mounts.push_back(M); // (one that is shut in on both sides stays part of her)
+				Mount M;
+				if (!ReadMount(One, bSecond, Read.Near, M))
+				{
+					return false;
+				}
+				if (M.bRound || M.Port + M.Starboard > 0.0)
+				{
+					(bSecond ? Read.Second : Read.Mounts).push_back(M); // (one that is shut in on both sides stays part of her)
+				}
 			}
 		}
 		Out = std::move(Read);
@@ -149,12 +218,18 @@ namespace ShipGunMounts
 	{
 		const double Turn = TurnFor(Of, Bearing);
 		// (round counts for less the higher it looks)
-		return std::hypot(Short(Bearing - Of.Bearing - Turn) * std::cos(std::clamp(Lift, 0.0, 90.0) / Degrees), std::max(0.0, LeastLift(Of, Turn) - Lift));
+		// (and a light gun that is asked higher than it goes is laid as high as it can be: what flies there will not stay there)
+		const double TooLow = std::max(0.0, LeastLift(Of, Turn) - Lift), Over = Of.Gun.empty() ? 0.0 : std::max(0.0, Lift - Of.Most);
+		return std::hypot(Short(Bearing - Of.Bearing - Turn) * std::cos(std::clamp(Lift, 0.0, 90.0) / Degrees), std::max(TooLow, Over));
 	}
 
 	bool Claims(Lay& It, int Whose, bool bFires, double Now)
 	{
 		constexpr double Still = 0.5;
+		if (It.bOut)
+		{
+			return false; // (it has no crew any more)
+		}
 		if (It.Whose != Whose && std::fabs(Now - It.WhoseAt) <= Still && !(bFires && std::fabs(Now - It.WhoseFiredAt) > Still))
 		{
 			return false;
@@ -192,8 +267,29 @@ namespace ShipGunMounts
 			return;
 		}
 		It.Turn = TurnFor(Of, It.WantBearing);
-		It.Raise = std::min(std::max(It.WantLift, LeastLift(Of, It.Turn)), MostLift) - Of.Lift;
+		It.Raise = std::min(std::max(It.WantLift, LeastLift(Of, It.Turn)), Of.Most) - Of.Lift;
 		It.Turning = It.Raising = 0.0;
+	}
+
+	void PutOut(Lay& It, const Mount& Of, double Chance)
+	{
+		if (It.bOut)
+		{
+			return;
+		}
+		const auto Part = [Chance](double Of1) { const double Each = Chance * Of1; return Each - std::floor(Each); };
+		const double Aside = (Part(2.0) < 0.5 ? -1.0 : 1.0) * (8.0 + 22.0 * Part(17.0));
+		It.OutTurn = Of.bRound ? Short(It.Turn + Aside) : std::clamp(It.Turn + Aside, -Of.Port, Of.Starboard);
+		double Least = LeastLift(Of, It.OutTurn);
+		if (Least >= 89.0) // (built over there: where it stood)
+		{
+			It.OutTurn = It.Turn;
+			Least = LeastLift(Of, It.OutTurn);
+		}
+		It.OutRaise = std::min(Least + (Part(5.0) < 0.33 ? 25.0 + 30.0 * Part(29.0) : 0.0), Of.Most) - Of.Lift;
+		It.Turning = It.Raising = 0.0;
+		It.bOut = It.bAway = true;
+		It.bFires = false;
 	}
 
 	void Move(Lay& It, const Mount& Of, double Dt, double Now)
@@ -202,13 +298,20 @@ namespace ShipGunMounts
 		{
 			return;
 		}
+		if (It.bOut)
+		{
+			// (thrown round at once, its barrels falling after)
+			It.Turn = Short(It.Turn + std::clamp(Short(It.OutTurn - It.Turn), -120.0 * Dt, 120.0 * Dt));
+			It.Raise += std::clamp(It.OutRaise - It.Raise, -70.0 * Dt, 70.0 * Dt);
+			return;
+		}
 		const bool bHome = Now > It.ToldAt + IdleS;
 		if (bHome)
 		{
 			It.WantBearing = Of.Bearing;
 			It.WantLift = Of.Lift;
 		}
-		Pace By = PaceOf(Of.Kind);
+		Pace By = PaceOf(Of);
 		By.Train *= bHome ? 0.35 : 1.0;
 		By.Lift *= bHome ? 0.35 : 1.0;
 		// (a battle run fast gives long steps: they are taken a twentieth of a second at a time)
@@ -219,7 +322,7 @@ namespace ShipGunMounts
 			// (over whatever it is about to pass as well as what it is over)
 			const double Ahead = It.Turn + std::clamp(Left, -12.0, 12.0);
 			const double Low = std::max({ LeastLift(Of, It.Turn), LeastLift(Of, Ahead), bHome ? -90.0 : It.WantLift });
-			const double Goal = bHome && std::fabs(Left) < 1.0 ? Of.Lift : std::min(bHome ? std::max(Low, Of.Lift) : Low, MostLift);
+			const double Goal = bHome && std::fabs(Left) < 1.0 ? Of.Lift : std::min(bHome ? std::max(Low, Of.Lift) : Low, Of.Most);
 			Swing(It.Raise, It.Raising, Goal - Of.Lift - It.Raise, By.Lift, Dt / Steps);
 			// (it waits for its barrels to come up before it swings them over a rail)
 			const double Under = std::max(LeastLift(Of, It.Turn), LeastLift(Of, Ahead)) - (Of.Lift + It.Raise);
@@ -243,7 +346,7 @@ namespace ShipGunMounts
 		{
 			return 0.0;
 		}
-		const double Goal = std::clamp(std::max(It.WantLift, LeastLift(Of, TurnFor(Of, It.WantBearing))), -90.0, MostLift);
+		const double Goal = std::clamp(std::max(It.WantLift, LeastLift(Of, TurnFor(Of, It.WantBearing))), -90.0, Of.Most);
 		const double Lift = Of.Lift + It.Raise;
 		// (round counts for less the higher they point)
 		return std::hypot(LeftToTurn(It, Of) * std::cos(std::max(Goal, Lift) / Degrees), Goal - Lift);
@@ -251,7 +354,7 @@ namespace ShipGunMounts
 
 	bool Fires(Lay& It, const Mount& Of)
 	{
-		It.bFires = Off(It, Of) <= FiresWithin * (It.bFires ? 1.5 : 1.0) && Beyond(Of, It.WantBearing, It.WantLift) <= BeyondMost;
+		It.bFires = !It.bOut && Off(It, Of) <= (Of.Gun.empty() ? FiresWithin : SecondWithin) * (It.bFires ? 1.5 : 1.0) && Beyond(Of, It.WantBearing, It.WantLift) <= (Of.Gun.empty() ? BeyondMost : SecondBeyond);
 		return It.bFires;
 	}
 

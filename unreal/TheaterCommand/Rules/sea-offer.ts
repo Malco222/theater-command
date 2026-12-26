@@ -165,6 +165,21 @@ export function seaOfferCalls(h: SeaOfferHooks) {
 
   return {
     endMonth,
+    /** For the bridge, not the table: whether the 3D game lets him command his fleets, and what he has fought by hand
+     *  that the month's end has not booked yet, which a save carries (or a war closed on the result's card forgets it). */
+    seaDesk: {
+      commands: (): boolean => mode === 'ask',
+      fought: (): SeaPlayed => {
+        const s = h.game(), st = stop && stop.g === s && stop.turn === s.turn ? stop.fought : [];
+        return new Map([...st, ...h.door.played].filter(([, p]) => p.meeting.turn === s.turn));
+      },
+      /** Another war is on the table, with what its save carried. */
+      opened: (played: SeaPlayed): void => {
+        stop = null;
+        h.door.played.clear();
+        for (const [key, p] of played) h.door.played.set(key, p);
+      },
+    },
     seaMode(to: string, again?: boolean) {
       mode = to === 'ask' ? 'ask' : 'never';
       let rest = false;

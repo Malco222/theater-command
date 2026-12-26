@@ -545,12 +545,65 @@ void AArmyPiece::SetFleet(ACampaignMapActor* Map, const FCampaignNation& Nation,
 	RegionId = INDEX_NONE;
 	NationTag = Nation.Tag;
 	Fleet = InFleet;
+	StandFor(Map, Nation, FleetStandsFor());
+}
+
+FString AArmyPiece::FleetStandsFor() const
+{
 	// (a fleet that puts to sea or comes into harbour is remade: it has a wake at sea and none in port)
 	// (release 2, a fleet under way, second part: and when tc.Map.ShipRide is turned on or off, for her ships are then meshes of their own, or one)
-	const FString NewSignature = FString::Printf(TEXT("%s|fleet|%d|%d|%d|%d|%d|%d|%s|%d|%s%s"), *Nation.Tag, InFleet.Id,
-		InFleet.Battleships, InFleet.Carriers, InFleet.Cruisers, InFleet.Destroyers, InFleet.Submarines, *InFleet.Stance, InFleet.bReport ? 1 : 0, *InFleet.SizeWord,
-		ShipRideWanted() ? TEXT("|ride") : TEXT(""));
-	StandFor(Map, Nation, NewSignature);
+	// (and when her ships become the sea battles' own: tc.Map.TrueShips, once their files are read)
+	return FString::Printf(TEXT("%s|fleet|%d|%d|%d|%d|%d|%d|%s|%d|%s%s"), *NationTag, Fleet.Id,
+		Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, *Fleet.Stance, Fleet.bReport ? 1 : 0, *Fleet.SizeWord,
+		ShipRideWanted() ? TEXT("|ride") : TEXT(""))
+		+ (Fleet.bReport ? FString() : FMiniatureMesh::TrueShipsSay(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, NationTag));
+}
+
+bool AArmyPiece::DressFleet(ACampaignMapActor* Map, bool& bOutLater)
+{
+	if (What != 1 || Fleet.bReport || bOwed) // (one that is still to be made is made as it should be)
+	{
+		return false;
+	}
+	const FString Wanted = FleetStandsFor();
+	if (Wanted == Signature)
+	{
+		return false;
+	}
+	if (bMarching || bInHand)
+	{
+		bOutLater = true; // (not in the middle of her way, nor in the hand)
+		return false;
+	}
+	if (FMiniatureMesh::MakeTrueShip(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, NationTag))
+	{
+		return true; // (one of her ships had to be made first: the next in the next frame, and then she herself)
+	}
+	Signature = Wanted;
+	bOwed = true;
+	MakeOwed(Map);
+	return true;
+}
+
+void AArmyPiece::NameShipFiles(TArray<FString>& Files) const
+{
+	if (What == 1 && !Fleet.bReport)
+	{
+		NameShipFiles(Fleet, Files);
+	}
+}
+
+void AArmyPiece::NameShipFiles(const FViewFleet& Of, TArray<FString>& Files)
+{
+	const TPair<const TCHAR*, int32> Classes[] = { { TEXT("Battleship"), Of.Battleships }, { TEXT("Carrier"), Of.Carriers }, { TEXT("Cruiser"), Of.Cruisers },
+		{ TEXT("Destroyer"), Of.Destroyers }, { TEXT("Submarine"), Of.Submarines } };
+	for (const TPair<const TCHAR*, int32>& Class : Classes)
+	{
+		if (Class.Value > 0)
+		{
+			FMiniatureMesh::TrueShipFiles(Class.Key, Of.Nation, Files);
+		}
+	}
 }
 
 void AArmyPiece::SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewAirFleet& InWing)
@@ -1440,6 +1493,8 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		WakeAtRest = Model.Wake[0].Vertices;
 		WakeInks[0] = Model.Wake[0].Colors;
 		WakeInks[1] = Model.Wake[1].Colors;
+		WakeBeams = Model.Wake[1].Beams; // (none but for torn foam)
+		WakeRead = WakeBeams.Num() == WakeLaid.Num() ? Model.Wake[1].UVs : TArray<FVector2D>();
 		WakeStiff = 9.0 * U;
 		WakeReach = WakeStiff;
 		for (const FVector& Point : WakeLaid)
@@ -1984,7 +2039,25 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 		TheaterShipWay::Trail(Astern, Head, Scale, WakeStiff, WakeLaid[K].X, WakeLaid[K].Y, X, Y);
 		WakeBent[K] = FVector(X, Y, WakeLaid[K].Z);
 	}
-	WakeBody->UpdateMeshSection(2, WakeBent, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+	WakeReadNow.Reset();
+	if (WakeRead.Num() > 0 && WakeRead.Num() == WakeLaid.Num())
+	{
+		// (Torn foam: what she has run since, in each ship's own beams, taken off how far astern of her a point reads the foam's
+		// picture. All of M_WakeTrue's reads come round in twelve beams, so it is counted within those, and never grows large.)
+		WakeReadNow.SetNumUninitialized(WakeRead.Num());
+		float BeamWas = -1.0f;
+		double Carried = 0.0;
+		for (int32 K = 0; K < WakeRead.Num(); ++K)
+		{
+			if (WakeBeams[K] != BeamWas)
+			{
+				BeamWas = WakeBeams[K];
+				Carried = FMath::Fmod(Ran / FMath::Max(BeamWas * Scale, 0.01), 12.0);
+			}
+			WakeReadNow[K] = FVector2D(WakeRead[K].X - Carried, WakeRead[K].Y);
+		}
+	}
+	WakeBody->UpdateMeshSection(2, WakeBent, TArray<FVector>(), WakeReadNow, TArray<FColor>(), TArray<FProcMeshTangent>());
 	bWakeBent = true;
 }
 
@@ -1993,7 +2066,7 @@ void AArmyPiece::StraightenWake()
 	const bool bLingered = WakeLingers >= 0.0;
 	if ((bWakeBent || bLingered) && WakeBody && WakeLaid.Num() > 0)
 	{
-		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), bLingered ? WakeInks[1] : TArray<FColor>(), TArray<FProcMeshTangent>());
+		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), WakeRead, bLingered ? WakeInks[1] : TArray<FColor>(), TArray<FProcMeshTangent>());
 		if (bLingered)
 		{
 			WakeBody->UpdateMeshSection(1, WakeAtRest, TArray<FVector>(), TArray<FVector2D>(), WakeInks[0], TArray<FProcMeshTangent>());
