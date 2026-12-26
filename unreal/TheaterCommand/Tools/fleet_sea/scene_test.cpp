@@ -570,6 +570,7 @@ int main(int Argc, char** Argv)
 	Rule Numbers{ "every number handed to the water is one" }, OnBoard{ "nothing lies further off than the sea is broad" }, Unit{ "every way is of length 1" }, Order{ "a wake's points run on in time, and on along her path" },
 		Joined{ "a ship making way has her wake up to her stern" }, WayMade{ "every ship shown making way is there, once" }, Oiled{ "the oil in the water is the net that the flat sea has, point for point" }, OilDrawn{ "drawn, the oil lies where its net has it, and as thick" }, Shares{ "every share lies from 0 to 1" }, Drawn{ "drawn, the water stands nowhere higher or deeper than eight metres, and is a number everywhere" },
 		FoamPoints{ "torn foam: every point a number, on the board, near the sea's level, its shares and its light within their bounds" }, FoamCorners{ "torn foam: every triangle's corners among this frame's points" }, FoamFlat{ "torn foam: no wake folded over itself where its foam shows (the folded part under a thousandth of all the foam)" }, FoamEach{ "torn foam: nor any one ship's, seen near (under three thousandths of hers, or of her deck where she has less foam than that)" },
+		FoamRuled{ "torn foam: the white beside a ship among waves ends nowhere abaft her bows in a line along her (in a twentieth of her rows at the most)" },
 		FoamStrip{ "torn foam: a point on the mesh for each of the sheet's, laid after what was there" },
 		OilPoints{ "oil: every point a number, on the board, its shares within 0 and 1" }, OilCornered{ "oil: every triangle's corners among this frame's points, and a point on the mesh for each of the net's" },
 		OilNone{ "oil: none where no ship is holed and none went down" }, OilBehind{ "oil: at the stern of every ship holed ten seconds ago and making way" }, OilLies{ "oil: over the middle of every slick" },
@@ -592,7 +593,7 @@ int main(int Argc, char** Argv)
 	size_t MostFoam = 0, MostCorners = 0, SumFoam = 0;
 	double FoamTook = 0.0, FoamLongest = 0.0, FoldedMost = 0.0, FoldedEach = 0.0;
 	long long FoamLaid = 0;
-	SeaFoam::Sheet Alone;
+	SeaFoam::Sheet Alone, Rows;
 	// (of all the foam a sheet shows, how much lies on triangles that are turned over; Least: square metres it is held to at the least)
 	auto FoldOf = [](const SeaFoam::Sheet& Of, double Least)
 	{
@@ -774,6 +775,23 @@ int main(int Argc, char** Argv)
 					const double Hers = FoldOf(Alone, Ship.Long * Ship.Beam);
 					FoldedEach = std::max(FoldedEach, Hers);
 					FoamEach.Ask(Hers < 3.0e-3, T, Ship.Key);
+					// (two points side by side at the same place, one white and one bare: row after row of that is a ruled line in the sea)
+					if (Ship.Wash.empty()) continue;
+					Rows.bNets = true;
+					SeaFoam::Lay(One, By, Rows);
+					int Asked = 0, Ruled = 0;
+					for (const SeaFoam::Net& Net : Rows.Nets)
+					{
+						for (int32_t K = 0; K < Net.Down * Net.Over; ++K)
+						{
+							const SeaFoam::Point &A = Rows.Points[static_cast<size_t>(Net.First + K)], &B = Rows.Points[static_cast<size_t>(Net.First + K + (K % Net.Over + 1 < Net.Over ? 1 : 0))];
+							// (by her bows all of a row lies within a few hands of her plates, under what is thrown up there)
+							if ((A.X - Ship.X) * Ship.AheadX + (A.Y - Ship.Y) * Ship.AheadY > 0.25 * Ship.Long) continue;
+							Asked += K % Net.Over == 0 ? 1 : 0;
+							Ruled += std::hypot(A.X - B.X, A.Y - B.Y) < 0.05 && (std::fabs(A.Old - B.Old) > 0.2f || std::fabs(A.Fresh - B.Fresh) > 0.2f) ? 1 : 0;
+						}
+					}
+					FoamRuled.Ask(20 * Ruled <= Asked, T, 1000 * Ship.Key + 1000 * Ruled / std::max(Asked, 1));
 				}
 			}
 		}
@@ -984,7 +1002,7 @@ int main(int Argc, char** Argv)
 		MostSteps = std::max(MostSteps, Steps);
 		MostFires = std::max(MostFires, G.RealSea->Fires.Num());
 	}
-	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &OilDrawn, &Shares, &Drawn, &Scarred, &ScarsWhole, &ScarsFew, &FoamPoints, &FoamCorners, &FoamFlat, &FoamEach, &BowBegins, &BowBroken, &BowClad, &FoamStrip,
+	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &OilDrawn, &Shares, &Drawn, &Scarred, &ScarsWhole, &ScarsFew, &FoamPoints, &FoamCorners, &FoamFlat, &FoamEach, &FoamRuled, &BowBegins, &BowBroken, &BowClad, &FoamStrip,
 			 &OilPoints, &OilCornered, &OilNone, &OilBehind, &OilLies, &OilSteady, &OilThins })
 	{
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));

@@ -113,6 +113,8 @@ puts it into one.
   or beside it is not lit (`Shade`). Astern, where her bow wave is gone (`bWave`), the outer half of a row is folded up at the wake's edge:
   spread out clear, it was up to half of all that the graphics chip painted of the foam, for nothing. Samar in the cloud: 3.2 to 1.8 ms.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
+  The hem pushes the net's columns out, and each has to have the foam of where it then lies: two that were given her side's white first
+  and pushed out after it began the sea's foam anew, in a thin hard line some metres beside every fast ship. Seen best from her quarter.
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 - A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
   Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands

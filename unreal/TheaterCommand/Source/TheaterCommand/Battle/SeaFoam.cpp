@@ -251,6 +251,12 @@ namespace SeaFoam
 				Out[2].Fresh = std::max(Out[2].Fresh, Hem * (0.12 + 0.62 * Frills));
 				Out[2].Old = std::max(Out[2].Old, 0.55 * Hem);
 				Out[3].Y = std::max(Out[3].Y, Out[2].Y + (0.5 + 1.4 * Torn) * Hem);
+				// (what lies between that and her wave lies apart as well, and has the foam of where it lies: left at her side and only then
+				// pushed out over the hem, it carried her side's white along, and that began out there in a ruled line)
+				for (int K = 4; K < 6; ++K)
+				{
+					Out[K].Y = std::max(Out[K].Y, Out[3].Y + Hem * std::max(Out[6].Y - Out[3].Y, 0.0) * (K - 3) / 3.0);
+				}
 				for (int K = 0; K < Across; ++K)
 				{
 					Place& P2 = Out[K];
