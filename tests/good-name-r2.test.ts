@@ -181,11 +181,13 @@ describe('Your word follows you: how a country sees him', () => {
   it('carrying his part of the war is said in one sentence, however long he carries it', () => {
     const g = seat(italy);
     N.note(g, 'stood');
-    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You carry your part of the war', v: 5 });
+    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You carried your part of the war', v: 5 });
     N.note(g, 'stood');
-    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You have carried your part of the war for 6 months', v: 8.5 });
+    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You carried your part of the war for 6 months', v: 8.5 });
     N.note(g, 'stood');
-    expect(N.viewOf(g, 'GER').why[1].say).toBe('You have carried your part of the war for 9 months');
+    // (Told as a thing done, like every other deed: "You have carried your part of the war for 9 months" stood on a pretend
+    // Britain's page beside the badge A LIGHT SHARE, three months after it had stopped.)
+    expect(N.viewOf(g, 'GER').why[1].say).toBe('You carried your part of the war for 9 months');
   });
   it('a country that changes sides has not changed its mind over his deeds, and the news does not say so', () => {
     // ("Argentina now counts you as a friend. You carry your part of the war, twice.": told the month Argentina joined the Allies.)
