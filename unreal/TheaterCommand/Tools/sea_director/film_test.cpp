@@ -175,6 +175,7 @@ int main(int Argc, char** Argv)
 			if (std::fabs(Gun.Pivot.Y) < 1.0) Ahead.push_back(Gun.Pivot.X);
 		return !Ahead.empty();
 	};
+	std::vector<SeaShow::Show::Leaver> Going;
 	int Bridges = 0, Abreast = 0; // (pictures from a bridge of a ship with two forward turrets, and of those he stands level with the second)
 	if (bCrew)
 	{
@@ -263,6 +264,7 @@ int main(int Argc, char** Argv)
 	std::vector<Taken> Shots;
 	double Spent = 0.0, Worst = 0.0;
 	int Frames = 0, Big = 0, BigSeen = 0, Down = 0, DownSeen = 0;
+	double RailAt = 0.0, RailStood = 0.0; // (seconds in which somebody could stand at a rail as her men go over it)
 	std::vector<std::pair<double, Vec>> Moments; // (a big blow, until it is seen or a second and a half has gone)
 	std::vector<bool> Sinks;
 	std::set<int> Gone, GoneShown; // (the ships that went down, and those of them given a shot of it)
@@ -343,6 +345,20 @@ int main(int Argc, char** Argv)
 					Dying.Sink(*Her, E.What, S.T);
 					if (E.What == "explode") { BlewUp[E.Key] = S.T; BlewAt[E.Key] = Real; }
 				}
+		// (her men go over the side that stands higher, as the game has it: ASeaBattle, AAirStage::CrewLeaves)
+		Going.clear();
+		if (bEpic) S.Show->Leavers(Going);
+		for (const SeaShow::Show::Leaver& Her : Going)
+			if (const auto Ends = Dying.All.find(Her.Ship); Ends != Dying.All.end()) S.Show->OverSide(Her.Ship, Ends->second.Is.Side);
+		const double RailLast = std::exchange(RailAt, S.T);
+		// (is there a rail to stand at beside men who leave a ship? In one that breaks in two, or has the sea at her rail, there is none)
+		if (bCrew)
+			for (const SeaShow::Show::Leaver& Her : Going)
+			{
+				SeaAboard::Her Ship;
+				SeaDirector::Aboard::Rail Rail;
+				if (S.T > Her.Start + 2.0 && S.T < Her.End && Aboard.Of(Her.Ship, Ship) && (SeaAboard::ByRail(Ship, 1, Vec(), 0u, Rail) || SeaAboard::ByRail(Ship, -1, Vec(), 0u, Rail))) RailStood += std::min(S.T - RailLast, 0.5);
+			}
 		for (const SeaShow::Fx& E : Effects)
 		{
 			if (!bCrew || E.Kind != FxKind::Gun) continue;
@@ -595,7 +611,9 @@ int main(int Argc, char** Argv)
 		// (whom it shows is in the picture; behind a torpedo or an aircraft she is only where it goes)
 		// (and from her own bridge it is her forward guns that are)
 		const bool bAboard = Now.What == SeaDirector::Kind::Bridge;
-		const double Fore = bAboard && On ? 0.27 * On->Long : 0.0, OnHead = On ? On->Heading * 3.14159265 / 180.0 : 0.0;
+		// (a boat that lies under her bow sees that go by, and then the wall of her side)
+		const bool bUnder = bGrand && Now.What == SeaDirector::Kind::Bow;
+		const double Fore = On ? (bAboard ? 0.27 : bUnder ? 0.2 : 0.0) * On->Long : 0.0, OnHead = On ? On->Heading * 3.14159265 / 180.0 : 0.0;
 		// (the sweep comes to rest beside her bridge: over her forward guns)
 		const auto There = [&](double Ahead, double Up) { return S.OnScreen(On->At.X + Ahead * std::sin(OnHead), On->At.Y + Ahead * std::cos(OnHead), Up, X, Y); };
 		// (of a ship in her last act both ends of what still stands over the sea, and then the place where her last air comes up)
@@ -799,7 +817,8 @@ int main(int Argc, char** Argv)
 			const bool bCalledOff = bGrand && T.Fired == 0 && T.Idle > 0.0;
 			++(bCalledOff ? CalledOff : Wide);
 			WideHit += T.Fired > 0;
-			Lingers += bCalledOff && T.Idle > 3.3 ? 1 : 0;
+			// (its three seconds, and one more where the next thing worth a look is that near)
+			Lingers += bCalledOff && T.Idle > 4.3 ? 1 : 0;
 		}
 		if (T.What == SeaDirector::Kind::UnderFire || T.What == SeaDirector::Kind::NearMiss || T.What == SeaDirector::Kind::Bracket) { ++Under; UnderHit += T.Splashes + T.Hits > 0; }
 		if (T.Kick > Kick) { Kick = T.Kick; KickIn = std::string(SeaDirector::NameOf(T.What)) + " (shot " + std::to_string(I + 1) + ")"; }
@@ -880,7 +899,8 @@ int main(int Argc, char** Argv)
 	else Is(MostRoll == 0.0 && NearestWater == 1e9, "nothing of the grand shots without their row");
 	if (bCrew)
 	{
-		Is(Decked + Kinds["drenched"] > 0, "her men are filmed from among them");
+		// (a battle whose light guns never fire, and whose ships leave no rail to stand at, has no such place)
+		if (!FiredAt.empty() || RailStood > 3.0) Is(Decked + Kinds["drenched"] > 0, Said("her men are filmed from among them: %.1f s at a rail to be had", RailStood));
 		// (it is left as soon as it falls silent: one such shot is no fault, also in a battle that has only two)
 		Is(Still * 3 <= std::max(GunShots, 3), Said("the gun filmed is one that fires: %.0f of %.0f stand still", Still, GunShots));
 		// (now and then no crew that fires has the sun on it)

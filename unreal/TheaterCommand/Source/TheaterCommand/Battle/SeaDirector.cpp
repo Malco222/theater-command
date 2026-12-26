@@ -528,12 +528,14 @@ namespace SeaDirector
 					++Over;
 					Right += (Man.At.X - Ship.At.X) * C - (Man.At.Y - Ship.At.Y) * S > 0.0 ? 1 : -1;
 				}
-			if (Over < 2) continue;
+			// (until it has been seen once, one man in the air will do: more stand at the rail, or ByRail finds no place)
+			if (Over < (Left.empty() ? 1 : 2)) continue;
 			Beat B;
 			B.What = Kind::OverSide;
 			B.On = Ship.Key;
 			B.SideX = Right >= 0 ? 1.0 : -1.0; // (to starboard or to port)
-			B.Worth = 56.0 + (bRolling && Now.On == Ship.Key && Now.What == Kind::Sinking ? 30.0 : 0.0);
+			// (and the first of the battle is worth waiting for: in one without aircraft it is all one sees of the men)
+			B.Worth = (Left.empty() ? 78.0 : 56.0) + (bRolling && Now.On == Ship.Key && Now.What == Kind::Sinking ? 30.0 : 0.0);
 			Out.push_back(B);
 		}
 	}
@@ -1785,7 +1787,7 @@ namespace SeaDirector
 			if (Now.Due >= 0.0 && BattleT >= Now.Due) Now.Past += Run;
 		}
 		if (bRolling && bHeld) return Last = Picture(In, 0.0);
-		bSeaComes = false;
+		const bool bCame = std::exchange(bSeaComes, false);
 		if (bPlunge)
 		{
 			Bows.Take(*In.Show, BattleT, [&In](const ShipOut& Ship) { return LongOf(In, Ship); });
@@ -1793,6 +1795,8 @@ namespace SeaDirector
 				for (const ShipOut& Ship : In.Show->Ships())
 					if (SeaPlunge::Sheet Next; !bSeaComes && Ship.bShown && Ship.Doing == Fate::Line && Ship.Speed >= 6.0 && Bows.Next(Ship.Key, Next)) bSeaComes = Next.Top >= Sheer && Next.Said >= Sure && Next.At > BattleT + 1.5 * Pace && Next.At < BattleT + 3.4 * Pace;
 		}
+		// (the sea that was waited for will not come after all: a frame more, for the quiet to be leapt over at this cut, Ends)
+		if (bCame && !bSeaComes && !bFought && Now.What != Kind::Plunge && Now.T >= Now.For && Now.T < Now.Most) return Last = Picture(In, Dt);
 		if (bGrand && Men)
 		{
 			Men->Firing(BattleT, Guns);
@@ -1825,6 +1829,8 @@ namespace SeaDirector
 		Look(In, BattleT, All);
 		double Soon = 1e9, SoonBig = 1e9;
 		std::vector<std::pair<double, size_t>> Ripe;
+		const auto Seen_ = [this](int Key) { return std::find(Ended.begin(), Ended.end(), Key) != Ended.end(); };
+		const int Missed = !bEpic ? 0 : static_cast<int>(std::count_if(EndsAt.begin(), EndsAt.end(), [&Seen_](const auto& Of) { return !Seen_(Of.first); }));
 		for (size_t I = 0; I < All.size(); ++I)
 		{
 			Beat& B = All[I];
@@ -1852,7 +1858,9 @@ namespace SeaDirector
 			if (!Ship) continue;
 			double Score = B.Worth * (Ship->Side == In.MySide ? 1.08 : 1.0);
 			// (a destroyer's going is seen once, and her last: rather another ship's then than hers from one more side)
-			if (bGrand && GoingDown(B.What) && B.What != Kind::Blast && Weight(*Ship) < 0.7 && std::find(Ended.begin(), Ended.end(), B.On) != Ended.end()) Score -= B.What == Kind::Sinking ? 34.0 : 12.0;
+			if (bGrand && GoingDown(B.What) && B.What != Kind::Blast && Weight(*Ship) < 0.7 && Seen_(B.On)) Score -= B.What == Kind::Sinking ? 34.0 : 12.0;
+			// (and the more of them have gone down unseen, the more the next is worth)
+			if (bEpic && GoingDown(B.What) && !Seen_(B.On)) Score += 9.0 * std::clamp(Missed - 1, 0, 3);
 			for (size_t K = 0; K < Shown.size(); ++K)
 			{
 				const double Fresh = static_cast<double>(K + 1) / static_cast<double>(Shown.size());

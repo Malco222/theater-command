@@ -201,7 +201,7 @@ namespace SeaDirector
 		{
 			if (!bRolling) return false;
 			if (Now.What == Kind::Plunge) return Now.Past + RealDt >= Now.After && Now.T + RealDt >= Now.Least;
-			return Now.Due < 0.0 && Now.T + RealDt >= Now.For && !(bSeaComes && Now.T < Now.Most);
+			return Now.Due < 0.0 && Now.T + RealDt >= Now.For && !(bSeaComes && Now.T + RealDt < Now.Most);
 		}
 		/** The pace it holds the battle to while it shows a ship's end or her magazine, 0 for any other picture: a pursuit runs at
 		 * twice the pace, and a cruiser that goes down in five seconds is a toy. (SeaLiveEye::Seen::Pace is the pace without it.) */
