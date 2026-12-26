@@ -54,19 +54,57 @@ export function commandsPage(g: Game, up: boolean): RoomPage | null {
     note: 'A corps with no general fights by the book. Your staff has picked a corps for each man: the fast troops for one who knows them, the big corps in the line for the others.',
     top: [
       ...(one ? [] : [{ label: 'GIVE EACH A COMMAND', act: 'command:all', ok: up, tip: up ? 'Each of them takes the corps named below at once. It costs nothing, and nobody who serves is moved.' : NOT_UP }]),
+      ...(commandsKept(g) ? [] : [{ label: 'GIVE THEM COMMANDS EVERY MONTH', act: 'command:keep:1', ok: up, tip: up ? `Gives ${one ? 'him' : 'each of them'} a corps now, and from now on every new general as each month opens, without another press. Nobody who serves is moved. You can take it back on YOUR STAFF.` : NOT_UP }]),
       { label: 'ALL YOUR GENERALS', act: 'open:generals', ok: true, tip: 'Every general of yours: his corps, his skills and his record. Another corps can be picked for him there.' },
     ],
     sections: [{ heading: one ? 'YOUR STAFF WOULD GIVE HIM' : 'YOUR STAFF WOULD GIVE THEM', text: '', rows }],
   };
 }
 
-/** 'command:all', or 'command:one:<general>:<corps>'. Says who took what; close: nobody is left to place. */
+/**
+ * The same order given once for every month (the Soviet Union by hand, 26 December 2026: the row stood on the list in 39 months
+ * of 74, and a new general comes about every third month of a great war). As each month opens the generals who wait get their
+ * corps, as GIVE EACH A COMMAND does it, until he stops it on YOUR STAFF.
+ */
+export const commandsKept = (g: Game): boolean => !!g.human && g.flags[`genk:${g.human}`] === 1;
+const GIVEN = 3;
+/** "General X takes over 6th Corps at Kiev and 2 more generals have their corps." */
+const givenWords = (g: Game, did: Seat[]): string => {
+  const more = did.length - GIVEN;
+  return listed([...did.slice(0, GIVEN).map((x) => `${nameOf(x.gen)} takes over ${x.corps.name} at ${g.regions[x.corps.reg].name}`),
+    ...(more > 0 ? [more === 1 ? 'one more general has his corps' : `${more} more generals have their corps`] : [])]);
+};
+/** What that order does as his month opens, told in one line of the month's report; null where nobody waited. */
+export function commandsMonth(g: Game): string | null {
+  if (!commandsKept(g)) return null;
+  const did = seatsFor(g).filter((x) => assignGeneral(g, x.gen, x.corps));
+  if (!did.length) return null;
+  const text = `${givenWords(g, did)}.`;
+  g.headlines.push({ turn: g.turn, week: g.week, kind: 'info', text, nat: g.human! });
+  return text;
+}
+/** Its row under EVERY MONTH. */
+export function everyMonthCommands(g: Game, me: string, up: boolean): PageRow {
+  const on = commandsKept(g);
+  return {
+    nat: me, title: on ? 'New generals get a corps by themselves' : 'New generals wait for a corps from you',
+    lines: [on ? 'As each month opens a general who waits takes the corps your staff has picked for him. Nobody who serves is moved.' : 'You can say it once: then each takes the corps your staff has picked for him as each month opens, as GIVE EACH A COMMAND does.'],
+    buttons: [on ? { label: 'STOP GIVING THEM', act: 'command:keep:0', ok: up, tip: up ? 'Takes the order back: from next month a new general waits until you give him a corps.' : NOT_UP }
+      : { label: 'GIVE THEM COMMANDS EVERY MONTH', act: 'command:keep:1', ok: up, tip: up ? 'Gives those who wait a corps now, and every new general as each month opens, without another press.' : NOT_UP }],
+  };
+}
+
+/** 'command:keep:1' and 'command:keep:0' (the order for every month), 'command:all', or 'command:one:<general>:<corps>'. Says who took what; close: nobody is left to place. */
 export function commandAct(g: Game, part: string[], up: boolean): { ok: boolean; note: string; close: boolean } {
   if (!up) return { ok: false, note: NOT_UP, close: false };
+  if (part[1] === 'keep') {
+    if (part[2] !== '1') { delete g.flags[`genk:${g.human}`]; return { ok: true, note: 'From next month new generals wait until you give them a corps.', close: false }; }
+    g.flags[`genk:${g.human}`] = 1;
+    const now = seatsFor(g).filter((x) => assignGeneral(g, x.gen, x.corps));
+    return { ok: true, note: `From now on every new general gets a corps as each month opens.${now.length ? ` ${givenWords(g, now)}.` : ''}`, close: !seatsFor(g).length };
+  }
   const wanted = seatsFor(g).filter((x) => part[1] === 'all' || (x.gen.id === Number(part[2]) && x.corps.id === Number(part[3])));
   const did = wanted.filter((x) => assignGeneral(g, x.gen, x.corps));
   if (!did.length) return { ok: false, note: 'That command is no longer open.', close: !seatsFor(g).length };
-  const said = did.slice(0, 3).map((x) => `${nameOf(x.gen)} takes over ${x.corps.name} at ${g.regions[x.corps.reg].name}`);
-  const more = did.length - said.length;
-  return { ok: true, note: `${listed([...said, ...(more ? [more === 1 ? 'one more general has his corps' : `${more} more generals have their corps`] : [])])}.`, close: !seatsFor(g).length };
+  return { ok: true, note: `${givenWords(g, did)}.`, close: !seatsFor(g).length };
 }

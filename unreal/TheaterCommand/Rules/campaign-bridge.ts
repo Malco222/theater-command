@@ -277,7 +277,7 @@ import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type
 import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
 import { askedPage, shortPage } from './short-pages';
 import { goalMarks, goalRows } from './lab-goals';
-import { commandAct, commandsPage } from './commands-page';
+import { commandAct, commandsMonth, commandsPage, everyMonthCommands } from './commands-page';
 import { NIGHT } from '../../../src/campaign/nightpresses';
 import { lookAct } from './moves-look';
 import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
@@ -6094,6 +6094,8 @@ function endMonth() {
       try { const shut = sendKept(s) ? ringMonth(s, (ids, to) => takeDone(s, ids, to, false)) : null; if (shut) out.told.push(shut); } catch { /* the page has the press */ }
       // (moves-open.ts) The armies left at the front with nothing to do hold their lines, where he has said that once for every month.
       try { if (holdOrderOn()) holdMonth(s); } catch { /* they wait for his order */ }
+      // (commands-page.ts) The generals who wait take a corps, where he has said so once for every month.
+      try { commandsMonth(s); } catch { /* they wait for his press */ }
       // (Release 2, wider.ts) And his ministers call up more of his people, where he has told them to go on with it.
       try { widerMonth(s); } catch { /* nobody is called up this month */ }
       // (every-month.ts) His towns are built up and repaired, where he has said so once for every month.
@@ -14177,7 +14179,7 @@ function everyMonth(s: Game): Page['sections'] {
   const once = (r: PageRow): PageRow => ({ ...r, lines: r.lines.map((x) => x.replace(/^You can say it once: then (\S)/, (_, c: string) => c.toUpperCase())) });
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
-    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
+    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...(NIGHT.generals ? [everyMonthCommands(s, me, up)] : []), ...goalRows(s),
       ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])].map(once),
   }];
 }
@@ -14317,7 +14319,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok: said !== null, note: said ?? 'The question is closed.', fly, flies, open: annexQuestions(s).length ? '' : 'close', view: view() };
   }
   if (part[0] === 'command') {
-    // (commands-page.ts) GENERALS WITHOUT A COMMAND: 'command:all' gives each of them a corps, 'command:one:<general>:<corps>' one of them.
+    // (commands-page.ts) GENERALS WITHOUT A COMMAND: 'command:all' gives each of them a corps, 'command:one:<general>:<corps>' one of them, 'command:keep:1' all of them as each month opens.
     const r = commandAct(s, part, humanUp(s) && !onEve(s));
     return { ok: r.ok, note: r.note, fly, flies, open: r.close ? 'close' : '', view: view() };
   }
