@@ -1643,6 +1643,10 @@ namespace TheaterFx
 			// many seconds, each of its flames small as it catches: CatchesAt. 0: all over the slick within three seconds, as
 			// before)
 			double FilmTakeS = 0.0;
+			// (wane_s, a fire with an end of its own, OilFire's Until: over its last this many seconds it burns lower and its
+			// smoke comes thinner and climbs less, to next to nothing: Battle::Wanes. 0, or put out by OilStop: all of it to
+			// the last moment, and then the whole column is cut off at its foot and hangs in the sky)
+			double WaneS = 0.0;
 			// (flame_beyond_m: its flames and the low smoke among them drawn this far off, where that is farther than the
 			// scene draws; flame_over: its flames sorted this share of its width nearer the eye, to show through the foot of
 			// their own smoke; flame_glow: a soft light this strong over the whole of it, on its own smoke and the streets
@@ -2464,6 +2468,7 @@ namespace TheaterFx
 			double Left = 1.0; // (of Low, what BurnOut has left of it: a fire that runs along a ship has its size from its own seats)
 		};
 		static double RunsBy(const Source& S, double Along); // (a ship ablaze: the moment the fire's edge is at Along, a share of SlickA)
+		static double Wanes(const Source& S, double T); // (wane_s: how much of a burning slick's fire there is at T, 1 until its last seconds)
 		static double RunShare(const Source& S, double Now, double Along); // (and how much of its size the fire has there by now: 0 before that)
 		FilmGround FilmGroundOf(const Source& S, double Now) const;
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)

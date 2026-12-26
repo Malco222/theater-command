@@ -510,6 +510,60 @@ namespace
 		}
 	}
 
+	/** Burning oil with an end of its own (OilFire's Until) burns down over its last wane_s seconds: when the last of its smoke has
+	 * left the water the column ends below in a thin wisp, and not in thick smoke cut off at a stroke, as that of the same fire put
+	 * out at that moment (OilStop) does. Until its last seconds it burns as any other. */
+	void CheckWanes(const FxLamps::JsonRecipe& Recipe)
+	{
+		constexpr double Ends = 200.0;
+		const Vec Fire(0.0, 0.0, 0.0);
+		const Battle::View Eye = Looking(Fire + Vec(0.0, 1500.0, 40.0), Fire + Vec(0.0, 0.0, 40.0));
+		Battle Dies, Stopped;
+		for (Battle* Kit : { &Dies, &Stopped })
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+			Kit->OilFire(0.0, 1, Fire, 60.0, "burning", Kit == &Dies ? Ends : 0.0, 60.0);
+		}
+		// (how much of the sky its lowest pieces of smoke hide: the five that hang the lowest, each its room times its ink)
+		auto Lowest = [&](const Battle& Kit, int Puffs)
+		{
+			std::vector<std::pair<double, double>> Hides;
+			for (const Piece& P : Pieces(Kit, Puffs))
+			{
+				if (P.Film[0] != 2.0f) continue;
+				const double Half = 0.5 * (P.Points[1 + Kit.Ring()] - P.Points[1 + Kit.Ring() + Kit.Ring() / 4]).Length();
+				Hides.push_back({ P.Points[0].Z, Half * Half * P.Colours[3] / 255.0 * (1.0 - 0.5 * P.Film[4]) });
+			}
+			std::sort(Hides.begin(), Hides.end());
+			double Sum = 0.0;
+			for (size_t I = 0; I < std::min<size_t>(5, Hides.size()); ++I) Sum += Hides[I].second;
+			return Sum;
+		};
+		bool bSame = true;
+		double Wisp = 0.0, Cut = 0.0;
+		for (int Frame = 0; Frame <= 2100; ++Frame)
+		{
+			const double Now = 0.1 * Frame;
+			if (Frame == 2000)
+			{
+				Stopped.OilStop(Now, 1);
+			}
+			const int Puffs = Dies.Draw(Now, Eye), Others = Stopped.Draw(Now, Eye);
+			if (Now < Ends - 46.0)
+			{
+				bSame = bSame && Puffs == Others && Dies.Colours() == Stopped.Colours();
+			}
+			if (Now > Ends + 7.0)
+			{
+				Wisp += Lowest(Dies, Puffs);
+				Cut += Lowest(Stopped, Others);
+			}
+		}
+		Check("burning oil with an end burns as any other until its last seconds", bSame);
+		Check("and its smoke ends below in a wisp, not in a column cut off", Cut > 0.0 && Wisp < 0.15 * Cut, std::to_string(Wisp / std::max(Cut, 1.0e-9)) + " as thick there as that of a fire put out");
+	}
+
 	void CheckOffAgain(const FxLamps::JsonRecipe& Recipe)
 	{
 		Battle Kit, Plain;
@@ -607,6 +661,7 @@ int main(int Count, char** Words)
 	CheckRides(Recipe);
 	CheckHolds(Recipe);
 	CheckLies(Recipe);
+	CheckWanes(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif
