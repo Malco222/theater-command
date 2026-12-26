@@ -21,18 +21,20 @@
  */
 namespace SeaPlunge
 {
-	/** The next sheet her bow throws: the battle's time, and how high it stands over the water (metres). */
+	/** The next sheet her bow throws: the battle's time, how high it stands over the water (metres), and how many looks running
+	 * have said so (the short seas that carry her now can call up one that never comes: such a word does not last). */
 	struct Sheet
 	{
 		double At = 0.0, Top = 0.0;
+		int Said = 0;
 	};
 
 	class Watch
 	{
 	public:
 		/** Seconds of the battle between two looks at a stem, how many are kept, how many it takes before it says anything, how many
-		 * of them give the next, and how many seconds on it looks. */
-		static constexpr double Every = 0.25, Ahead = 4.75;
+		 * of them give the next, how many seconds on it looks, and how far apart two looks may put one sheet. */
+		static constexpr double Every = 0.25, Ahead = 4.75, Same = 0.6;
 		static constexpr size_t Kept = 60, Least = 27, From = 8;
 
 		/** Every frame of the film. LongOf: each ship's length as she is drawn. */

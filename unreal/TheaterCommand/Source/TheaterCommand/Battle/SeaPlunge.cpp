@@ -32,6 +32,9 @@ namespace SeaPlunge
 			return H;
 		}
 
+		/** How far her stem stands out of the sea that is there (metres). */
+		double StemOver(const SeaShow::ShipOut& Ship, double Long) { return FleetSpray::StemZ(Long, Ship.Heave - Ship.Dived, Ship.SeaPitch) - Ship.StemSea; }
+
 		constexpr size_t N = Watch::From;
 		/** The N shares of the last N heights that give the next, by the least squares over all that were kept; a little is held back,
 		 * for a ride of few swells fits more rules than one. */
@@ -85,26 +88,28 @@ namespace SeaPlunge
 			for (const SeaShow::ShipOut& Ship : Show.Ships())
 			{
 				if (!Throws(Ship)) continue;
-				const double Long = LongOf(Ship), Height = FleetSpray::StemZ(Long, Ship.Heave - Ship.Dived, Ship.SeaPitch);
+				const double Height = StemOver(Ship, LongOf(Ship));
 				Stem& Hers = Stems[Ship.Key];
 				if (LookAt - Hers.Seen > 1.5 * Every) Hers = Stem();
 				Hers.Height.push_back(Hers.Height.empty() ? Height : Hers.Was + (Height - Hers.Was) * Share);
 				if (Hers.Height.size() > Kept) Hers.Height.erase(Hers.Height.begin());
 				Hers.Seen = LookAt;
-				Foretell(Hers, Ship, Long, Show);
+				Foretell(Hers, Ship, LongOf(Ship), Show);
 			}
 		}
 		for (const SeaShow::ShipOut& Ship : Show.Ships())
-			if (const auto Hers = Stems.find(Ship.Key); Hers != Stems.end()) Hers->second.Was = FleetSpray::StemZ(LongOf(Ship), Ship.Heave - Ship.Dived, Ship.SeaPitch);
+			if (const auto Hers = Stems.find(Ship.Key); Hers != Stems.end()) Hers->second.Was = StemOver(Ship, LongOf(Ship));
 		LastT = BattleT;
 	}
 
 	void Watch::Foretell(Stem& Hers, const SeaShow::ShipOut& Ship, double Long, const SeaShow::Show& Show) const
 	{
+		const Sheet Was = Hers.bNext ? Hers.Will : Sheet();
 		Hers.bNext = false;
 		if (Hers.Height.size() < Least) return;
 		const FleetSpray::Hull Hull = HullOf(Ship, Long, Show);
-		const double U = FleetSpray::WindFor(Show.WindSpeed(), false), Meets = FleetSpray::Encounter(U, Hull.Speed, Hull.OffBow);
+		// (by the show's own table her ride does not know how often she meets the seas; carried by the waves it does)
+		const double Meets = Show.Ridden() ? 1.0 : FleetSpray::Encounter(FleetSpray::WindFor(Show.WindSpeed(), false), Hull.Speed, Hull.OffBow);
 		const int Force = FleetSpray::BeaufortOf(Show.WindSpeed(), false);
 		if (Force < FleetSpray::BowOf(Hull.Class, Long).SheetFrom) return;
 		const std::array<double, N> Rule = RuleOf(Hers.Height);
@@ -120,7 +125,8 @@ namespace SeaPlunge
 			if (Sea.bSheet && bRises)
 			{
 				Hers.bNext = true;
-				Hers.Will = { Hers.Seen + (K - 0.3) * Every, Sea.Top };
+				Hers.Will = { Hers.Seen + (K - 0.3) * Every, Sea.Top, 1 };
+				if (Was.Said > 0 && std::fabs(Was.At - Hers.Will.At) < Same) Hers.Will.Said += Was.Said;
 				return;
 			}
 			bRises = bRises || Then > Last[0];
