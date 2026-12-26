@@ -8750,7 +8750,7 @@ export class Drill {
    */
   private killer(by: LandUnit | undefined, v: Man, at: [number, number], shellAt: boolean): { s?: Man; w: Weapon; from: Man[]; blind: boolean } {
     const t = this.b.t, tq = by ? this.squads.get(by.id) : undefined;
-    let s: Man | undefined, w: Weapon = shellAt ? (by?.kind === 'arm' || by?.team === 'atg' ? 'tank' : by?.team === 'mor' || (by && by.kind !== 'art') ? 'mortar' : 'gun') : 'rifle';
+    let s: Man | undefined, w: Weapon = shellAt ? (by?.kind === 'arm' || by?.team === 'atg' ? 'tank' : by?.team === 'mor' || (this.ownmortars && by && by.kind !== 'art') ? 'mortar' : 'gun') : 'rifle';
     let from: Man[] = [], blind = false;
     if (tq) {
       const shells = (x: Man): boolean => x.role === 'tank' || x.role === 'gun' || x.role === 'mortar';
