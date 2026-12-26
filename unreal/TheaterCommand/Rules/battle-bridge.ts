@@ -138,7 +138,8 @@
 //                                   battle in the air (row flyFullRaid).
 //   TC.airKinds([kinds])         -> { kinds }: release 2's further kinds of air battle, each behind its own switch, all
 //                                   off until switched on here (src/battle/air/ticket.ts MORE_KINDS; today 'ground', a
-//                                   raid on troops, and 'night', a night raid: its own words below). With a list, those kinds are offered from then on (an empty list
+//                                   raid on troops, 'night', a night raid (its own words below), and 'fleet' and
+//                                   'harbour', strikes on ships: a fleet's place.lat and lon say where its sea lies). With a list, those kinds are offered from then on (an empty list
 //                                   switches them all off); with none, it only answers which are on. A raid on troops
 //                                   carries its troops on the ticket (place.marks) and each view (marks: { fire, cut,
 //                                   pieces }, the pieces changed since the view before); its events 'air:mark-hit' and

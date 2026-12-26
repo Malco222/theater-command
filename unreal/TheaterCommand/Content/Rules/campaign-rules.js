@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1cb0b1549 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a3fe81848 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -152705,7 +152705,8 @@
   // ../../src/battle/air/ticket.ts
   var FOUGHT_KINDS = ["bomb", "superiority"];
   var SHIP_KINDS = ["harbour", "fleet"];
-  var MORE_KINDS = ["ground", "night"];
+  var MORE_KINDS = ["ground", "night", "fleet", "harbour"];
+  var STRIKE_MOST = 100;
   var asked3 = [];
   function flyKinds(kinds2) {
     if (kinds2) {
@@ -152728,7 +152729,8 @@
     const m = kind;
     const a = assessAir(g2, fleets, m, target);
     if (a.why) return { ticket: null, why: a.why };
-    if (more && a.D <= 0 && a.aa <= 0 && !(m === "night" && a.gunLoss > 0)) return { ticket: null, why: "No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it." };
+    const strike2 = SHIP_KINDS.includes(kind);
+    if (more && a.D <= 0 && a.aa <= 0 && !((m === "night" || strike2) && a.gunLoss > 0)) return { ticket: null, why: "No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it." };
     if (m === "superiority" && a.D <= 0) return { ticket: null, why: "No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it." };
     const fc = forecastAir(g2, a, m, target);
     const C5 = AIR.combat;
@@ -152756,6 +152758,10 @@
     const when3 = { year: turnToDate(g2.turn).year, month: turnToDate(g2.turn).month };
     const ships = SHIP_KINDS.includes(kind) ? shipPlace(g2, a, m, target, nat, when3, SKY.target, turn2) : null;
     const stage = ships?.stage ? STAGES[ships.stage.key] : null;
+    if (more && ships && !opts.ships) {
+      if (m === "harbour" && !stage) return { ticket: null, why: "Your staff flies raids on this harbor. Pearl Harbor and Midway are the harbors you can attack yourself." };
+      if (ships.pieces.length > STRIKE_MOST) return { ticket: null, why: "These ships are spread out over the whole sea guarding convoys, not one fleet to strike: your staff flies the raid." };
+    }
     let field6 = 0;
     const starts2 = {};
     const att = [], def = [];
@@ -152874,6 +152880,8 @@
       guns: Object.fromEntries(Object.entries(models).map(([n, k2]) => [n, { ftr: fighterGuns(k2.ftr, n, when3), bmr: bomberGuns(k2.bmr, n, when3) }])),
       // The country round the target, turned as the board is (b384(j)).
       // Open water has no ground to lay, but it keeps its true north (the sun, the wind and a wake's heading can use it).
+      // (And a strike of the campaign's own knows where on the earth its sea is, for the sun over it.)
+      ...quarry2 && more && !opts.ships ? seaPlace(T3.x, T3.y) : {},
       ground: quarry2 ? seaGround(turn2) : groundOf6(g2, target, (x, y) => {
         const [rx, ry] = rot([(x - T3.x) * AIR.kmPerUnit * 1e3, -(y - T3.y) * AIR.kmPerUnit * 1e3]);
         return [SKY.target.x + rx, SKY.target.y + ry];
@@ -152909,6 +152917,10 @@
   var harbourOf2 = (place4) => /\bHarbou?r\b/.test(place4) ? place4 : `the harbour of ${placeName(place4)}`;
   var OPEN_SEA = { land: [], rivers: [], borders: [], target: [], terrain: "sea", inland: false, north: [0, 1] };
   var seaGround = (turn2) => ({ ...OPEN_SEA, north: [Math.round(-Math.sin(turn2) * 1e6) / 1e6 + 0, Math.round(Math.cos(turn2) * 1e6) / 1e6 + 0] });
+  function seaPlace(x, y) {
+    const [lat, lon] = latLonOf(x, y);
+    return { lat: Math.round(lat * 100) / 100 + 0, lon: Math.round(lon * 100) / 100 + 0 };
+  }
   function fromOf3(decks) {
     return decks.length && decks.every(Boolean) ? "sea" : decks.some(Boolean) ? "both" : "land";
   }
@@ -163227,7 +163239,7 @@
     add(far_seas_default.zones, "far");
     return out;
   })();
-  var seaPlace = (key10) => SEAS[key10] ?? { key: key10, name: "open sea", lat: 50, lon: -25, basin: "atlantic" };
+  var seaPlace2 = (key10) => SEAS[key10] ?? { key: key10, name: "open sea", lat: 50, lon: -25, basin: "atlantic" };
   function hash32(s) {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) {
@@ -163338,7 +163350,7 @@
     }
     const there2 = boatsAgainst2(m, f, struck3);
     if (there2.length) return { nat: there2[0], source: "fleets" };
-    const sea = seaPlace(f.sea), at10 = monthsAt2(f.turn);
+    const sea = seaPlace2(f.sea), at10 = monthsAt2(f.turn);
     for (const n of basinNavies(sea.basin, at10)) if (atWarIn(m, n, struck3)) return { nat: n, source: "rows" };
     const foes = [.../* @__PURE__ */ new Set([...m.foes[struck3] ?? [], ...Object.keys(m.foes).filter((k) => (m.foes[k] ?? []).includes(struck3))])].sort();
     return { nat: foes.find((n) => hasRows(L2.boats, n)) ?? foes[0] ?? "_default", source: "rows" };
@@ -163347,7 +163359,7 @@
     const me = m.human;
     if (recorded) return pick5 === "rules" || pick5 === void 0 ? recorded[0] === me : pick5 === "unknown" ? false : recorded.includes(me);
     if (f.boatsAt) return (f.boatsAt[me] ?? 0) > 0;
-    return basinNavies(seaPlace(f.sea).basin, monthsAt2(f.turn)).includes(me);
+    return basinNavies(seaPlace2(f.sea).basin, monthsAt2(f.turn)).includes(me);
   }
   var factOrder = (a, b) => a.turn - b.turn || a.week - b.week || (a.sea < b.sea ? -1 : a.sea > b.sea ? 1 : 0) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) || (a.on < b.on ? -1 : a.on > b.on ? 1 : 0);
   var huntedIn = (m, sea, nat, by2) => m.facts.filter((f) => f.kind === "hunt" && f.sea === sea && f.on === nat && (by2 === void 0 || f.by === by2)).reduce((s, f) => s + (f.boats ?? 0), 0);
@@ -163566,7 +163578,7 @@
   }
   function stageWith(m, pick5, plan2, lastPlan = true) {
     const f = pick5.fact;
-    const sea = seaPlace(f.sea);
+    const sea = seaPlace2(f.sea);
     const at10 = monthsAt2(f.turn);
     const { year: year2, month: month02 } = turnToDate(f.turn);
     const week = clamp17(Math.round(f.week || 2), 1, 4);
