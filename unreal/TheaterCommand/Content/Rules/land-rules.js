@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 4d39855cb 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 30f7095 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1012,6 +1012,25 @@
       toss: 1.5,
       bombsFrom: { GER: 1941, UK: 1942, USA: 1942, SOV: 1941, ITA: 1941, JAP: 1943, FRA: 1943, POL: 9999, _: 1942 }
     },
+    /**
+     * Ships' guns on call (release 2, the shore guns; sim.ts "Ships' guns"): salvos from the side's fleets off a coastal
+     * battle, by the book of the fighters on call above: counted on the card, held back from the side's blows while it
+     * has salvos left, paid where the shells fall. Every figure is a first setting, marked M: none is fitted to a record.
+     *   first, every, wait: seconds after the armies meet until the first salvo is ready, between one call and the next
+     *     ready, and how long one left ready waits before the staff fire it. Slower than the fighters: a ship's fire is
+     *     corrected by a spotter, salvo by salvo.
+     *   eta: seconds from the call to the first shell (the order, the laying of the guns and the shells' flight).
+     *   shells, secs: the shells a salvo is drawn as, and the seconds they fall over.
+     *   long, wide: the pattern's half-length along the line of fire and its half-width, in metres: naval guns fall
+     *     long and short far more than left and right.
+     *   burst: metres within which a shell of an aimed salvo takes a block (from the edge of its ground).
+     *   close: an aimed salvo is never called nearer than this to the caller's own men (danger close), and `own` is how
+     *     near his men a single shell may still fall when it arrives: nearer, it is checked and its share is lost.
+     *   nerve: a salvo's weight on nerve, against the blows it was held from.
+     *   perW, min, most: salvos a battle, from the card's weight of fire (SeaSide.W): one each perW, never fewer than
+     *     min nor more than most.
+     */
+    sea: { first: 30, every: 40, wait: 15, eta: 20, shells: 8, secs: 6, long: 90, wide: 45, burst: 40, close: 150, own: 60, nerve: 1, perW: 25, min: 2, most: 6 },
     /**
      * Hedge cutters (release 2; Brian, 22 November 14:19Z: "bladed Shermans punch a gap through a hedgerow where the player
      * picks"; the design director's ruling 242, C1-A to C4-A; LandBattle.cutters): off unless the battle is opened with
@@ -15688,6 +15707,27 @@
       __publicField(this, "strikes", []);
       /** Strikes called so far, by side: strike n is flown by the side's group n in turn. */
       __publicField(this, "airCalls", { att: 0, def: 0 });
+      // Ships' guns on call (see "Ships' guns" below; release 2, the shore guns). Nothing here moves where neither side has any.
+      /** Each side's ships' guns on call, where it has any. */
+      __publicField(this, "seaOn", { att: null, def: null });
+      /** Salvos each side has still to call; while it has any, its blows hold back the card's share for them. */
+      __publicField(this, "seaLeft", { att: 0, def: 0 });
+      /** Battle time each side's next salvo is ready: never before the armies meet. */
+      __publicField(this, "seaNext", { att: Infinity, def: Infinity });
+      /** What each side's blows have held back for its ships, owed to the enemy block each fell on, as on open ground. */
+      __publicField(this, "seaBank", { att: /* @__PURE__ */ new Map(), def: /* @__PURE__ */ new Map() });
+      /** With it, the nerve it would have cost: paid with it. */
+      __publicField(this, "seaNerve", { att: /* @__PURE__ */ new Map(), def: /* @__PURE__ */ new Map() });
+      /** The salvos called whose shells have not all fallen. */
+      __publicField(this, "salvos", []);
+      /** Salvos called so far, by side: salvo n is fired by the side's fleet n in turn. */
+      __publicField(this, "seaCalls", { att: 0, def: 0 });
+      /**
+       * The ships' guns' ledger, as the fighters' (airLedger), in open-ground terms: what the blows held back for them,
+       * what the salvos landed on blocks, what fell on empty ground or was checked over the side's own men, and the harm
+       * dealt. withheld = landed + wasted once the day is done.
+       */
+      __publicField(this, "seaLedger", { att: { withheld: 0, landed: 0, wasted: 0, dealt: 0 }, def: { withheld: 0, landed: 0, wasted: 0, dealt: 0 } });
       /** Strikes not yet flown when the battle went to the dice: the staff fly them in the settlement, and the bill counts them. */
       __publicField(this, "airSettled", { att: 0, def: 0 });
       __publicField(this, "flightIds", 0);
@@ -15819,6 +15859,13 @@
         if (a && a.share > 0 && a.strikes > 0 && a.groups.length) {
           this.airOn[s] = a;
           this.airLeft[s] = Math.floor(a.strikes);
+        }
+      }
+      for (const s of ["att", "def"]) {
+        const a = ticket[s].sea;
+        if (a && a.share > 0 && a.salvos > 0 && a.fleets?.length) {
+          this.seaOn[s] = a;
+          this.seaLeft[s] = Math.floor(a.salvos);
         }
       }
     }
@@ -16280,7 +16327,7 @@
     }
     /** What blocks on the field are owed, were the day settled now: the fighters on call's, and every wait's (the staff's chance). */
     dueNow() {
-      let due = this.airDue();
+      let due = this.gunsDue(this.airDue());
       if (!this.relief) return due;
       const add = (id, d) => {
         due ?? (due = /* @__PURE__ */ new Map());
@@ -17096,6 +17143,7 @@
         case "withdrawAll": {
           if (c.side !== by2) return false;
           this.payAir();
+          this.payGuns();
           this.payWaits();
           this.bar[by2] = this.breaking(by2);
           for (const u of this.units) if (u.side === by2 && fighting2(u)) {
@@ -17121,6 +17169,10 @@
           return true;
         }
         default: {
+          if (c.do === "land:guns") {
+            const at = [c.x, c.y].map(Number);
+            return at.every(Number.isFinite) && this.callGuns(by2, at);
+          }
           if (c.do === "land:air") {
             const r = [c.x0, c.y0, c.x1, c.y1].map(Number);
             return r.every(Number.isFinite) && this.callAir(by2, r);
@@ -18506,6 +18558,7 @@
       if (this.costliest.size) this.costliest.clear();
       const hurt = /* @__PURE__ */ new Map();
       const kept = this.airOn.att || this.airOn.def ? /* @__PURE__ */ new Map() : null;
+      const keptSea = this.seaOn.att || this.seaOn.def ? /* @__PURE__ */ new Map() : null;
       const unseen = this.pierce ? new Set(this.units.filter((e) => e.hid).map((e) => e.id)) : null;
       for (const u of this.units) {
         if (!fighting2(u)) continue;
@@ -18555,6 +18608,7 @@
           this.airLedger[u.side].withheld += raw;
           kept.set(t.id, (kept.get(t.id) ?? 0) + raw);
         }
+        if (this.seaLeft[u.side] > 0) this.holdForGuns(u.side, t.id, blow, keptSea);
         const h = hurt.get(t.id) ?? { dmg: 0, nerve: 0, from: [], blind: true, team: 0, teamNerve: 0 };
         this.landBlow(h, u, blow);
         if (!blind) h.blind = false;
@@ -18571,7 +18625,7 @@
           t.flankedAt = this.t;
           if (t.side === "att" ? this.ticket.att.human : this.ticket.def.human) this.say({ what: "flanked", unit: t.id, side: t.side, text: `${this.named(t)} is hit from the ${blow.aspect === "rear" ? "rear" : "flank"}.`, x: t.x, y: t.y });
         }
-        if (blow.rest) this.splitFire(u, blow.rest, hurt, kept, unseen);
+        if (blow.rest) this.splitFire(u, blow.rest, hurt, kept, unseen, keptSea);
       }
       if (this.faceRule) {
         for (const [id, top] of this.costliest) if (top.front) this.unit(id).pinned = true;
@@ -18583,6 +18637,10 @@
         const h = hurt.get(id), side = other(this.unit(id).side);
         this.airNerve[side].set(id, (this.airNerve[side].get(id) ?? 0) + raw * (h.built ?? h.nerve));
       }
+      if (keptSea) for (const [id, raw] of keptSea) {
+        const h = hurt.get(id), side = other(this.unit(id).side);
+        this.seaNerve[side].set(id, (this.seaNerve[side].get(id) ?? 0) + raw * (h.built ?? h.nerve));
+      }
       if (this.led) {
         this.tickM = /* @__PURE__ */ new Map();
         for (const [id, h] of hurt) if (h.dmg > 0) this.tickM.set(id, (h.dn ?? 0) / h.dmg);
@@ -18590,6 +18648,7 @@
       for (const [id, h] of hurt) this.suffer(this.unit(id), h.dmg, h.nerve, h.from, h.blind, false, this.led && h.dmg > 0 ? (h.dm ?? 0) / h.dmg : 1, h.built ?? h.nerve, this.led && h.pw && h.dmg > 0 ? weighsOf(h.pw, h.dmg) : void 0);
       if (this.repay.length) this.repayNow();
       if (this.airOn.att || this.airOn.def) this.flyAir();
+      if (this.seaOn.att || this.seaOn.def) this.fireGuns();
       if (this.bearers) this.carry();
       for (const u of this.units) if (live2(u)) this.nerve(u);
       const at = () => new Map(this.units.map((u) => [u.id, [u.x, u.y]]));
@@ -19051,7 +19110,7 @@
      * and its hurt, its nerve and whose losses it is owed are kept, as for any blow on that block (step). The striker
      * stays engaged with the tank it faces.
      */
-    splitFire(u, rest, hurt, kept, unseen) {
+    splitFire(u, rest, hurt, kept, unseen, keptSea = null) {
       const reach = reachOf(u);
       let e = null, score = Infinity;
       for (const x of this.units) {
@@ -19074,6 +19133,7 @@
         this.airLedger[u.side].withheld += raw;
         kept.set(e.id, (kept.get(e.id) ?? 0) + raw);
       }
+      if (this.seaLeft[u.side] > 0) this.holdForGuns(u.side, e.id, blow, keptSea);
       const h = hurt.get(e.id) ?? { dmg: 0, nerve: 0, from: [], blind: true, team: 0, teamNerve: 0 };
       this.landBlow(h, u, blow);
       h.blind = false;
@@ -20486,6 +20546,7 @@
     finish(winner, how, R, why) {
       if (this.over) return;
       this.payAir();
+      this.payGuns();
       this.payWaits();
       const lost = this.lostShares();
       const men = { att: 0, def: 0 };
@@ -20673,6 +20734,7 @@
       const k = this.ticket.reckoning;
       for (const s of ["att", "def"]) if (this.airOn[s]) this.airSettled[s] = this.airLeft[s];
       this.payAir();
+      this.payGuns();
       this.payWaits();
       const R = this.staffSettles() ?? diceNow(k.odds, k.dice, this.standingShares(), this.rng.next());
       this.finish(R >= RATIO.carry ? "att" : "def", "objective", R);
@@ -21069,9 +21131,9 @@
      * What a wait's cover spares of it is kept at w, to land on the block (suffer's nerveBuilt: G). The ledger's trace reads
      * its air part at the ledger's weight, whichever way it is read.
      */
-    airHarm(id, d, w) {
+    airHarm(id, d, w, strafed = true) {
       const u = this.unit(id);
-      if (d > 0) this.drill?.airStruck(id, d);
+      if (d > 0 && strafed) this.drill?.airStruck(id, d);
       if (!this.led) {
         this.suffer(u, d, w, []);
         return;
@@ -21147,8 +21209,8 @@
      * What is owed a block that has left the field (withdrawn, or fled off it): it still pays, in open-ground terms, as
      * the day's count still counts what it took away (lostShares). Never wasted: only an aimed run's empty ground is.
      */
-    offField(s, id, raw) {
-      const e = this.unit(id), led = this.airLedger[s];
+    offField(s, id, raw, led = this.airLedger[s]) {
+      const e = this.unit(id);
       if (!e) {
         led.wasted += raw;
         return;
@@ -21157,6 +21219,323 @@
       led.dealt += raw;
       e.str = Math.max(0, e.str - raw / Math.max(1e-9, e.power0) * e.str0);
       e.figures = e.str <= 0 ? 0 : Math.max(1, Math.ceil(e.tray * e.str));
+    }
+    // ---- Ships' guns ------------------------------------------------------------------------------------------------
+    //
+    // Brian, 2026-11-26 03:49Z: "battleships should be able to bombard coastal towns and troops near them"; and
+    // 2026-12-26: "how about unified battles where land sea and air units can all work together?" The campaign counts a
+    // side's fleets at sea off a coastal battle in its strength (Assessment.sea, src/campaign/gunfire.ts, behind the
+    // shore guns' switch; SideTicket.sea.share: the part of its strength their gunfire made). On the field they are
+    // guests by the fighters' book above: while the side has salvos left to call, its blows hold that share back (after
+    // the air's, so each share is of what the other leaves, as the card multiplied them), owed to the block each fell
+    // on, and each salvo pays it out where its shells fall. So the field never adds to the card (b418). The first salvo
+    // is ready LAND.sea.first after the armies meet, each next LAND.sea.every after the last call; one left ready
+    // LAND.sea.wait the staff call themselves, for either side, on the blocks owed, paying each what is owed. The
+    // player's own falls in a pattern round the point he calls, long along the line of fire: each shell pays its part
+    // to the enemy blocks within LAND.sea.burst of it, and what falls on empty ground is lost. A salvo is never called
+    // within LAND.sea.close of the caller's own men, and a shell that would fall within LAND.sea.own of them when it
+    // arrives is checked: no gun of his own side ever harms them. Shells are pictures (a 'shell' of the heaviest classes
+    // the field draws, marked extra.naval) and their craters. The campaign books the fleets' fire and what it costs
+    // them itself (gunfire.ts bookGunfire), fought or settled, so the field hands no bill back. Nothing here draws on
+    // the battle's dice: where neither side has ships' guns on call, the battle is exactly as it was.
+    /** Whether this side has ships' guns on call over this battle. */
+    hasGuns(s) {
+      return this.seaOn[s] !== null;
+    }
+    /** This side's salvo on its way or falling, if any: one at a time. */
+    salvoOut(s) {
+      return this.salvos.find((k) => k.side === s && !k.ended);
+    }
+    /** Whether this side has a salvo ready to call now. */
+    gunsReady(s) {
+      return this.seaLeft[s] > 0 && this.t >= this.seaNext[s] && !this.salvoOut(s) && !this.over;
+    }
+    /** Whether a point is within `within` metres of this side's own men (from the edge of each block's ground). */
+    nearOwn(s, x, y, within) {
+      return this.units.some((u) => u.side === s && live2(u) && dist(u.x, u.y, x, y) - Math.max(u.w, u.d) / 2 < within);
+    }
+    /**
+     * Why this side cannot call a salvo on this point now, in plain words for the UI director to word, or null where it
+     * can: none on call; all fired; before the armies meet; one already on its way; the next not ready yet; or the point
+     * too close to its own men (danger close).
+     */
+    gunsWhyNot(s, at) {
+      if (!this.seaOn[s]) return "No ships' guns on call";
+      if (this.seaLeft[s] <= 0) return "All salvos fired";
+      if (this.contactAt === null) return "After the armies meet";
+      if (this.salvoOut(s)) return "A salvo is on its way";
+      if (this.t < this.seaNext[s]) {
+        const w = Math.ceil(this.seaNext[s] - this.t);
+        return `Ready in ${Math.floor(w / 60)}:${String(w % 60).padStart(2, "0")}`;
+      }
+      if (at && this.nearOwn(s, at[0], at[1], LAND.sea.close)) return "Too close to your own men";
+      return null;
+    }
+    /**
+     * The ships' guns' share of a blow, held back as the air's is and after it (step, splitFire): owed to the block it
+     * fell on, in what it would be on open ground, and as it would be with no smoke screen across it.
+     */
+    holdForGuns(s, on, blow, kept) {
+      const full = blow.dmg / blow.screen, held2 = full * this.seaOn[s].share, raw = held2 / blow.ground;
+      blow.dmg = (full - held2) * blow.screen;
+      this.seaBank[s].set(on, (this.seaBank[s].get(on) ?? 0) + raw);
+      this.seaLedger[s].withheld += raw;
+      kept.set(on, (kept.get(on) ?? 0) + raw);
+    }
+    /** Call a salvo on this point (the player's), or the staff's where the point is left out. False where it cannot be called. */
+    callGuns(s, at) {
+      const p = at ? [Math.round(clamp(at[0], 0, this.field.w) * 10) / 10, Math.round(clamp(at[1], 0, this.field.h) * 10) / 10] : void 0;
+      if (this.gunsWhyNot(s, p) !== null) return false;
+      const on = this.seaOn[s], bank = this.seaBank[s], G2 = LAND.sea, fleet = on.fleets[this.seaCalls[s] % on.fleets.length];
+      const owed = /* @__PURE__ */ new Map(), nerve = /* @__PURE__ */ new Map();
+      let total = 0, x = 0, y = 0;
+      if (p) {
+        for (const [id, v] of bank) {
+          owed.set(id, v);
+          nerve.set(id, this.seaNerve[s].get(id) ?? v);
+          total += v;
+        }
+        [x, y] = p;
+      } else {
+        const live1 = (id) => {
+          const u = this.unit(id);
+          return u && live2(u) ? u : void 0;
+        };
+        const due = [...bank].filter(([id, v]) => v > 0 && live1(id)).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+        if (!due.length) return false;
+        for (const [id, v] of due) {
+          owed.set(id, v);
+          nerve.set(id, this.seaNerve[s].get(id) ?? v);
+          total += v;
+        }
+        for (const [id, v] of bank) if (v > 0 && !live1(id)) this.offField(s, id, v, this.seaLedger[s]);
+        const top = this.unit(due[0][0]);
+        x = Math.round(top.x * 10) / 10;
+        y = Math.round(top.y * 10) / 10;
+      }
+      bank.clear();
+      this.seaNerve[s].clear();
+      const mine = this.units.filter((u) => u.side === s && live2(u) && u.kind !== "fort");
+      const cx = mine.length ? mine.reduce((n, u) => n + u.x, 0) / mine.length : x, cy = mine.length ? mine.reduce((n, u) => n + u.y, 0) / mine.length : y - 1;
+      const len = dist(cx, cy, x, y), from = len > 1 ? [(x - cx) / len, (y - cy) / len] : [0, 1];
+      const k = { side: s, by: p ? "you" : "staff", fleet: fleet.id, heavy: !!fleet.heavy, nth: this.seaCalls[s] + 1, called: this.t, x, y, from, owed, nerve, total, aimed: !!p, done: 0, fallen: 0, struck: /* @__PURE__ */ new Set(), ended: false };
+      this.salvos.push(k);
+      this.seaCalls[s]++;
+      this.seaLeft[s]--;
+      this.seaNext[s] = this.seaLeft[s] > 0 ? this.t + G2.every : Infinity;
+      const human = this.ticket[s].human, nobody = !this.ticket.att.human && !this.ticket.def.human;
+      if (human || nobody) this.say({ what: "land:guns-call", side: s, text: human && !p ? "The staff called in the ships' guns." : "", x, y, extra: { fleet: fleet.id, name: fleet.name, nat: fleet.nat, heavy: k.heavy, nth: k.nth, eta: G2.eta, shells: G2.shells, secs: G2.secs, line: [Math.round(from[0] * 1e3) / 1e3, Math.round(from[1] * 1e3) / 1e3], long: G2.long, wide: G2.wide, by: k.by } });
+      return true;
+    }
+    /**
+     * Each tick: the next salvo comes ready once the armies have met; one left ready the staff call; and each salvo
+     * called arrives and falls, paying what it carries where its shells land.
+     */
+    fireGuns() {
+      for (const s of ["att", "def"]) {
+        if (!this.seaOn[s]) continue;
+        if (this.contactAt !== null && this.seaNext[s] === Infinity && this.seaLeft[s] > 0 && this.seaCalls[s] === 0) this.seaNext[s] = this.contactAt + LAND.sea.first;
+        if (this.gunsReady(s) && this.t >= this.seaNext[s] + LAND.sea.wait) this.callGuns(s);
+      }
+      const hurt = /* @__PURE__ */ new Map();
+      for (const k of this.salvos) if (!k.ended) this.fallSalvo(k, hurt);
+      for (const [id, [d, n]] of hurt) this.airHarm(id, d, d > 0 ? n / d * LAND.sea.nerve : LAND.sea.nerve, false);
+      this.salvos = this.salvos.filter((k) => !k.ended);
+    }
+    /** One salvo's tick. What it lands this tick is added to 'hurt'. */
+    fallSalvo(k, hurt) {
+      const G2 = LAND.sea, led = this.seaLedger[k.side];
+      if (this.t < k.called + G2.eta) return;
+      const step = Math.min(1 - k.done, DT / G2.secs);
+      k.done = Math.min(1, k.done + step);
+      const fallen = Math.min(G2.shells, Math.floor(k.done * G2.shells + 1e-9));
+      for (let i = k.fallen; i < fallen; i++) {
+        const [x, y] = this.shellAt(k, i);
+        if (k.aimed) {
+          const part = k.total / G2.shells;
+          if (this.nearOwn(k.side, x, y, G2.own)) {
+            led.wasted += part;
+            continue;
+          }
+          const on = this.underShell(k.side, x, y);
+          if (!on.length) led.wasted += part;
+          else {
+            const w = k.total > 0 ? this.sumOf(k.nerve) / k.total : 1;
+            for (const e of on) this.landShell(k, e, part / on.length, hurt, w);
+          }
+        }
+        this.navalShell(k, x, y);
+      }
+      k.fallen = fallen;
+      if (!k.aimed) for (const [id, v] of k.owed) {
+        const e = this.unit(id);
+        if (e && live2(e)) this.landShell(k, e, v * step, hurt, v > 0 ? (k.nerve.get(id) ?? v) / v : 1);
+        else this.offField(k.side, id, v * step, led);
+      }
+      if (k.done >= 1) {
+        k.ended = true;
+        this.say({ what: "land:guns-fell", side: k.side, text: this.gunsWords(k), x: k.x, y: k.y, extra: { fleet: k.fleet, nth: k.nth, heavy: k.heavy, on: [...k.struck].filter((id) => this.known(this.unit(id))) } });
+      }
+    }
+    /**
+     * Where a salvo's shell i falls (no dice: the same salvo falls the same way). The player's: in his pattern round the
+     * point called, LAND.sea.long each way along the line of fire and LAND.sea.wide across it. The staff's: on the
+     * blocks it carries for that are still on the field, in turn, within each one's own ground.
+     */
+    shellAt(k, i) {
+      const G2 = LAND.sea, seed = Math.round(k.called * 100) * 31 + k.nth * 7919 + (k.side === "att" ? 17 : 29);
+      const a = mix2(seed + i * 131), b = mix2(seed * 3 + i * 613 + 7);
+      if (!k.aimed) {
+        const on = [...k.owed.keys()].map((id) => this.unit(id)).filter((u) => !!u && live2(u));
+        if (on.length) {
+          const u = on[i % on.length], c = Math.cos(u.face), sn = Math.sin(u.face), lx = (a - 0.5) * u.w, ly = (b - 0.5) * u.d;
+          return [u.x + lx * c + ly * sn, u.y - lx * sn + ly * c];
+        }
+      }
+      const along = (a * 2 - 1) * G2.long, across = (b * 2 - 1) * G2.wide, [dx, dy] = k.from;
+      return [k.x + dx * along - dy * across, k.y + dy * along + dx * across];
+    }
+    /** The enemy blocks a shell takes where it falls: those whose ground lies within LAND.sea.burst of it (a fort is under none, as under no run). */
+    underShell(s, x, y) {
+      const half = LAND.sea.burst;
+      return this.units.filter((e) => {
+        if (e.side === s || !live2(e) || e.kind === "fort") return false;
+        const dx = x - e.x, dy = y - e.y, c = Math.cos(e.face), sn = Math.sin(e.face);
+        return Math.abs(dx * c - dy * sn) <= e.w / 2 + half && Math.abs(dx * sn + dy * c) <= e.d / 2 + half;
+      });
+    }
+    /**
+     * A share of a salvo, in open-ground terms, landing on an enemy block: what it takes off it for its ground, and the
+     * nerve it costs as the blows it was held from would have (as a strike's share lands: land).
+     */
+    landShell(k, e, raw, hurt, nerve) {
+      const led = this.seaLedger[k.side], d = raw * this.groundTake(e);
+      led.landed += raw;
+      led.dealt += d;
+      if (this.ticket[k.side].human) e.found = true;
+      const h = hurt.get(e.id) ?? [0, 0];
+      h[0] += d;
+      h[1] += d * nerve;
+      hurt.set(e.id, h);
+      k.struck.add(e.id);
+    }
+    /**
+     * A ship's shell, pictures only: a 'shell' of the heaviest class the field draws where it lands (a battleship's as a
+     * bomb's burst, a cruiser's or destroyer's as a heavy gun's), marked extra.naval, and its crater (shells.ts).
+     */
+    navalShell(k, x, y) {
+      x = Math.round(clamp(x, 2, this.field.w - 2) * 10) / 10;
+      y = Math.round(clamp(y, 2, this.field.h - 2) * 10) / 10;
+      const cal = k.heavy ? "bomb" : "heavy";
+      const hit = this.underShell(k.side, x, y)[0], on = hit && this.known(hit) ? hit : void 0, ground = groundAt(this.field, x, y), armour = on?.kind === "arm", at = Math.round(this.t * 10) / 10;
+      const ev = { t: at, what: "shell", text: "", x, y, cal, armour: !!armour, ground, reach: REACH[cal], extra: { naval: true, fleet: k.fleet, heavy: k.heavy, side: k.side } };
+      if (on) ev.on = on.id;
+      this.events.push(ev);
+      this.drill?.shelled(x, y);
+      if (!armour && !inRiver(ground)) this.craters.push({ id: -(this.craters.length + 1), kind: "crater", x, y, r: CRATER[cal] / 2, until: this.dayEnds, at, cal });
+    }
+    /**
+     * The words a salvo leaves in the dispatches, for the player's side only and never naming a block he does not know
+     * (b464(2)): his own salvo, the blocks it struck; theirs, his blocks it struck. Plain words, for the UI director.
+     */
+    gunsWords(k) {
+      const me = this.ticket.att.human ? "att" : this.ticket.def.human ? "def" : null;
+      if (!me) return "";
+      const hit = [...k.struck].map((id) => this.unit(id)).filter((u) => !!u);
+      if (k.side === me) {
+        const seen = hit.filter((u) => this.known(u));
+        return !hit.length ? "The ships' salvo fell on empty ground." : seen.length ? `The ships' guns shelled ${seen.map((u) => this.named(u)).join(" and ")}.` : "The ships' guns shelled the enemy line.";
+      }
+      const mine = hit.filter((u) => u.side === me), adj = this.ticket[k.side].adj;
+      return mine.length ? `${adj} ships' guns shelled your ${mine.map((u) => u.name).join(" and your ")}.` : "";
+    }
+    /**
+     * Handed to the staff, or the day done: what the ships' bank still owes and what salvos on their way still carry is
+     * paid where it is owed, at once (as payAir pays the fighters').
+     */
+    payGuns() {
+      if (!this.seaOn.att && !this.seaOn.def) return;
+      const hurt = /* @__PURE__ */ new Map();
+      for (const { s, id, raw, nerve } of this.gunsDues()) {
+        const e = this.unit(id), led = this.seaLedger[s];
+        if (!e) {
+          led.wasted += raw;
+          continue;
+        }
+        if (!live2(e)) {
+          this.offField(s, id, raw, led);
+          continue;
+        }
+        const d = raw * this.groundTake(e), h = hurt.get(id) ?? [0, 0];
+        led.landed += raw;
+        led.dealt += d;
+        h[0] += d;
+        h[1] += d * nerve;
+        hurt.set(id, h);
+      }
+      for (const s of ["att", "def"]) {
+        this.seaBank[s].clear();
+        this.seaNerve[s].clear();
+        this.seaLeft[s] = 0;
+      }
+      for (const k of this.salvos) {
+        k.done = 1;
+        k.fallen = LAND.sea.shells;
+        k.ended = true;
+      }
+      for (const [id, [d, n]] of hurt) this.airHarm(id, d, d > 0 ? n / d : 1, false);
+    }
+    /**
+     * What the ships' guns still owe, each side's, block by block: the bank, and what salvos on their way or falling
+     * carry in the shells still to fall (an aimed salvo's, shared as the bank it took was). Read only.
+     */
+    gunsDues() {
+      const out = [];
+      for (const s of ["att", "def"]) {
+        if (!this.seaOn[s]) continue;
+        for (const [id, v] of this.seaBank[s]) out.push({ s, id, raw: v, nerve: v > 0 ? (this.seaNerve[s].get(id) ?? v) / v : 1 });
+        for (const k of this.salvos) if (k.side === s && !k.ended) {
+          const left = k.aimed ? (LAND.sea.shells - k.fallen) / LAND.sea.shells : 1 - k.done;
+          if (left <= 0) continue;
+          const sum = this.sumOf(k.owed);
+          for (const [id, v] of k.owed) out.push({ s, id, raw: (k.aimed ? k.total * (sum > 0 ? v / sum : 0) : v) * left, nerve: v > 0 ? (k.nerve.get(id) ?? v) / v : 1 });
+        }
+      }
+      return out;
+    }
+    /** The fighters' dues (airDue) with the ships' guns' added: the damage each block on the field would take were both paid now. */
+    gunsDue(due) {
+      if (!this.seaOn.att && !this.seaOn.def) return due;
+      for (const { id, raw } of this.gunsDues()) {
+        const e = this.unit(id);
+        if (e && live2(e)) {
+          due ?? (due = /* @__PURE__ */ new Map());
+          due.set(id, (due.get(id) ?? 0) + raw * this.groundTake(e));
+        }
+      }
+      return due;
+    }
+    /**
+     * The ships' guns' part of the view, only where a side has them on call. Of the other side's salvo ('as' given and
+     * not its own) the point called and the seconds to its fall are kept back until its first shell has fallen.
+     */
+    gunsView(as) {
+      if (!this.seaOn.att && !this.seaOn.def) return {};
+      const guns = {};
+      for (const s of ["att", "def"]) {
+        const on = this.seaOn[s];
+        if (!on) continue;
+        const k = this.salvoOut(s), own = as === void 0 || as === s, falls = k ? k.called + LAND.sea.eta : 0;
+        guns[s] = {
+          ready: this.gunsReady(s) ? 1 : 0,
+          left: this.seaLeft[s],
+          nextIn: this.seaLeft[s] > 0 && this.seaNext[s] !== Infinity && this.t < this.seaNext[s] ? Math.round((this.seaNext[s] - this.t) * 10) / 10 : null,
+          eta: k && own && this.t < falls ? Math.round((falls - this.t) * 10) / 10 : null,
+          at: k && (own || k.fallen > 0) ? [k.x, k.y] : null,
+          heavy: !!(k ? k.heavy : on.fleets[this.seaCalls[s] % on.fleets.length].heavy)
+        };
+      }
+      return { guns };
     }
     /** The flights over the field now, for the screens. */
     flightsNow() {
@@ -21180,7 +21559,7 @@
     view(as) {
       const ev = this.events;
       this.events = [];
-      return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar("att", as), def: this.shownBar("def", as) }, breakingBy: { att: this.causeAs("att", as), def: this.causeAs("def", as) }, contact: this.contactAt, ...this.setup ? { setup: this.setup } : {}, ...this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}, ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as), ...this.afterView() };
+      return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar("att", as), def: this.shownBar("def", as) }, breakingBy: { att: this.causeAs("att", as), def: this.causeAs("def", as) }, contact: this.contactAt, ...this.setup ? { setup: this.setup } : {}, ...this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}, ...this.airView(), ...this.gunsView(as), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as), ...this.afterView() };
     }
     /** After the break (pursue): who broke, who chooses or pursues, the break's second, the phase, and the second the pursuit ends at the latest. Nothing before it, nor with the switch off. */
     afterView() {
