@@ -146,6 +146,18 @@ describe('an army with no enemy near it and no front that wants it', () => {
     expect(row(FAR)).toBeUndefined();
   }, 60000);
 
+  // (The night playtest of 26 December 2026: America at war with Germany alone, January 1941. The only ground worth a guard was
+  // Hong Kong, beside a Japan that might be next, so its ten corps were told that they need ships and never where to go.)
+  it('has it too where the only border to look at is one at peace; and in peace nobody is shipped anywhere', () => {
+    const g = alone(), plan = planReserves(g)!, eve = { ...plan, goals: [], now: { ...plan.now, eve: true, fronts: plan.now.fronts.map((f) => ({ ...f, war: false })) } };
+    const p = planSea(g, eve)!;
+    expect(p.goals.length).toBeGreaterThan(0);
+    expect(p.goals.every((x) => !!x.gather)).toBe(true);
+    for (const n of [...g.nations.USA.atWar]) { g.nations[n].atWar = g.nations[n].atWar.filter((x) => x !== 'USA'); }
+    g.nations.USA.atWar = [];
+    expect(planSea(g, { ...eve, now: { ...eve.now } })).toBeNull();
+  }, 60000);
+
   it('is no such army where the enemy stands across the water: Britain, November 1940', () => {
     const g = open('feel3-uk-nov1940'), p = planSea(g, planReserves(g));
     expect(p?.goals.some((x) => x.gather) ?? false).toBe(false);

@@ -80,7 +80,10 @@ const keyOf = (g: Game, ships: number): string => `${ships}|${g.flags.neutralpor
 /** Who would go over the sea, and where, before anything is ordered; null where nobody waits for ships. `plan`: the page's plan by road, whose corps count as there. */
 export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
   const me = g.human, all = plan?.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps) ?? [];
-  if (!plan || !me || plan.now.eve || !(all.length || farOf(plan).length >= SEA_IDLE)) return null;
+  // (America at war with Germany alone, January 1941: no enemy stood beside its side's ground, so the page looked at the border of a
+  // country that may be next, Japan's at Hong Kong, and ten corps were told that they need ships, not where to. In a war of his the
+  // harbours to land from are read all the same; a border at peace is still no place to ship an army to.)
+  if (!plan || !me || (plan.now.eve && !g.nations[me].atWar.length) || !(all.length || farOf(plan).length >= SEA_IDLE)) return null;
   const ships = liftLeft(g, me), lift = g.nations[me].sealift, key = keyOf(g, ships), had = kept.get(plan.now);
   if (had && had.key === key) return had.now;
   // (Nothing moves while it reads: each sea and the air over it are reckoned once.)
