@@ -26,6 +26,7 @@ namespace TheaterMapShips
 		std::vector<std::array<double, 3>> Points, Facings;
 		std::vector<std::array<uint8_t, 4>> Paints;
 		std::vector<int32_t> Triangles;
+		std::vector<uint8_t> Moves; // (which moving part a point belongs to, where that is told: a face never has points of two)
 	};
 
 	constexpr double Cell = 5.0;   // (how long a side of a deck's piece may be)
@@ -59,6 +60,11 @@ namespace TheaterMapShips
 				S.Points.push_back(At);
 				S.Facings.push_back(Way);
 				S.Paints.push_back(Paint);
+				if (!S.Moves.empty())
+				{
+					const uint8_t Of = S.Moves[static_cast<size_t>(A)];
+					S.Moves.push_back(Of);
+				}
 			}
 			return Found.first->second;
 		};

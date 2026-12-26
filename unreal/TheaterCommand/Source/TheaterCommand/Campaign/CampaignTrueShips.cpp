@@ -94,8 +94,8 @@ namespace TrueShips
 	}
 	const FLinearColor SteelDeck(FColor(0x45, 0x4A, 0x4E));
 
-	/** Her corners shaded and her decks worn: Campaign/MapShips.h. */
-	void Shaded(FMiniatureMesh& Ship)
+	/** Her corners shaded and her decks worn: Campaign/MapShips.h. Moves goes with her points. */
+	void Shaded(FMiniatureMesh& Ship, TArray<uint8>& Moves)
 	{
 		TheaterMapShips::FShape Shape;
 		const int32 Points = Ship.Vertices.Num();
@@ -110,7 +110,10 @@ namespace TrueShips
 			Shape.Paints.push_back({ Paint.R, Paint.G, Paint.B, Paint.A });
 		}
 		Shape.Triangles.assign(Ship.Triangles.GetData(), Ship.Triangles.GetData() + Ship.Triangles.Num());
+		Shape.Moves.assign(Moves.GetData(), Moves.GetData() + Moves.Num());
 		TheaterMapShips::Shade(Shape);
+		Moves.Reset();
+		Moves.Append(Shape.Moves.data(), static_cast<int32>(Shape.Moves.size()));
 		Ship.Vertices.Reset();
 		Ship.Normals.Reset();
 		Ship.Colors.Reset();
@@ -198,13 +201,23 @@ namespace TrueShips
 			}
 			else if (Name.StartsWith(TEXT("muzzle.turret.")))
 			{
+				// ("muzzle.turret.A.2": the second gun of turret A)
 				const TArray<TSharedPtr<FJsonValue>>* Faces = nullptr;
 				TArray<FString> Said;
 				Name.ParseIntoArray(Said, TEXT("."));
+				const int32 Turret = Said.IsValidIndex(3) ? Out.Turrets.IndexOfByPredicate([&Said](const FMiniatureMesh::FTrueShip::FTurret& Each) { return Each.Name == Said[2]; }) : INDEX_NONE;
+				if (Turret == INDEX_NONE)
+				{
+					continue;
+				}
 				FMiniatureMesh::FTrueShip::FMuzzle& Muzzle = Out.Muzzles.AddDefaulted_GetRef();
 				Muzzle.At = FVector(-(*At)[0]->AsNumber(), -(*At)[1]->AsNumber(), (*At)[2]->AsNumber());
-				Muzzle.Turret = Said.IsValidIndex(2) ? Said[2] : FString();
-				Muzzle.bAft = Place->TryGetArrayField(TEXT("facing"), Faces) && Faces->Num() > 0 && (*Faces)[0]->AsNumber() < 0.0;
+				Muzzle.Turret = Turret;
+				// (at the height of its barrel's pivot and as far off her middle, wherever along the barrel that is hung)
+				Muzzle.Hung = FVector(Out.Turrets[Turret].Pivot.X, Muzzle.At.Y, Muzzle.At.Z);
+				const int32 Hung = Out.Movers.IndexOfByPredicate([&](const FMiniatureMesh::FTrueShip::FMover& Each) { return Each.bBarrel && Each.Turret == Turret && FMath::Abs(Each.Pivot.Y - Muzzle.At.Y) < 0.05; });
+				if (Hung != INDEX_NONE) { Muzzle.Hung = Out.Movers[Hung].Pivot; }
+				Out.Turrets[Turret].bAft = Place->TryGetArrayField(TEXT("facing"), Faces) && Faces->Num() > 0 && (*Faces)[0]->AsNumber() < 0.0;
 			}
 			else if (Name == TEXT("wake.bow"))
 			{
@@ -216,6 +229,47 @@ namespace TrueShips
 			}
 		}
 		Out.Long = Bow - Stern;
+	}
+
+	/** Her turrets and their barrels, by the parts her file is made of; and for each point of Whole which of those it belongs to, 0 for none. */
+	void Turrets(const FString& File, const FMiniatureMesh& Whole, FMiniatureMesh::FTrueShip& Out, TArray<uint8>& Moves)
+	{
+		TArray<uint8> Of;
+		TArray<FString> Names;
+		TArray<FVector> Pivots;
+		Moves.Init(0, Whole.Vertices.Num());
+		if (!FMiniatureMesh::ShipParts(TEXT("Ships/") + File, Of, Names, Pivots) || Of.Num() != Whole.Vertices.Num())
+		{
+			return;
+		}
+		TArray<uint8> As;
+		for (int32 K = 0; K < Names.Num(); ++K)
+		{
+			TArray<FString> Said;
+			Names[K].ParseIntoArray(Said, TEXT("."));
+			As.Add(0);
+			if (Said.Num() < 2 || Said[0] != TEXT("turret"))
+			{
+				continue;
+			}
+			int32 Turret = Out.Turrets.IndexOfByPredicate([&Said](const FMiniatureMesh::FTrueShip::FTurret& Each) { return Each.Name == Said[1]; });
+			if (Turret == INDEX_NONE)
+			{
+				// (her files name a turret before its barrels)
+				Turret = Out.Turrets.AddDefaulted();
+				Out.Turrets[Turret].Name = Said[1];
+				Out.Turrets[Turret].Pivot = Pivots[K];
+			}
+			FMiniatureMesh::FTrueShip::FMover& Mover = Out.Movers.AddDefaulted_GetRef();
+			Mover.Turret = Turret;
+			Mover.bBarrel = Said.Num() > 2;
+			Mover.Pivot = Pivots[K];
+			As.Last() = static_cast<uint8>(Out.Movers.Num());
+		}
+		for (int32 K = 0; K < Of.Num(); ++K)
+		{
+			Moves[K] = As.IsValidIndex(Of[K]) ? As[Of[K]] : 0;
+		}
 	}
 
 	/** She from her file: false where it cannot be read. */
@@ -247,6 +301,8 @@ namespace TrueShips
 		}
 		// What the sea hides left out; and her beam where it meets the water.
 		FMiniatureMesh& Ship = Out.Model;
+		TArray<uint8> MovesWhole;
+		Turrets(File, Whole, Out, MovesWhole);
 		TArray<int32> Place;
 		Place.Init(INDEX_NONE, Whole.Vertices.Num());
 		double Port = 0.0, Starboard = 0.0;
@@ -265,6 +321,7 @@ namespace TrueShips
 					const FVector& Point = Whole.Vertices[Corner[K]];
 					Now = Ship.Vertices.Add(Point);
 					Ship.Normals.Add(Whole.Normals[Corner[K]]);
+					Out.Moves.Add(MovesWhole[Corner[K]]);
 					// (What faces the sky is marked as no painted metal, as on the ships built in code: chips and blots read as
 					// scorching on a deck. Her sides are plain painted metal, wherever her file has them worn.)
 					FColor Paint = Whole.Colors[Corner[K]];
@@ -279,7 +336,7 @@ namespace TrueShips
 				Ship.Triangles.Add(Now);
 			}
 		}
-		Shaded(Ship);
+		Shaded(Ship, Out.Moves);
 		Out.Faces = Ship.Triangles.Num() / 3;
 		Places(File, Out);
 		Out.Beam = Port - Starboard;
@@ -310,8 +367,9 @@ namespace TrueShips
 				}
 			}
 		}
-		UE_LOG(LogTheater, Log, TEXT("Map ships: %s:%s from %s: %d points, %d triangles, %.0f m by %.1f m at the waterline, %d funnels"), *Kind, *Tag, *File, Ship.Vertices.Num(),
-			Ship.Triangles.Num() / 3, Out.Long, Out.Beam, Ship.FunnelTops.Num());
+		Out.Moves.SetNumZeroed(Ship.Vertices.Num()); // (her aircraft stand still)
+		UE_LOG(LogTheater, Log, TEXT("Map ships: %s:%s from %s: %d points, %d triangles, %.0f m by %.1f m at the waterline, %d funnels, %d turrets"), *Kind, *Tag, *File, Ship.Vertices.Num(),
+			Ship.Triangles.Num() / 3, Out.Long, Out.Beam, Ship.FunnelTops.Num(), Out.Turrets.Num());
 		return true;
 	}
 }
@@ -405,89 +463,98 @@ bool FMiniatureMesh::MakeTrueShip(const TArray<const TCHAR*>& Kinds, const FStri
 	return bMade;
 }
 
+void FMiniatureMesh::FTrueShip::Part(FMiniatureMesh& Hull, FMiniatureMesh& Guns, TArray<uint8>& Which) const
+{
+	Hull = FMiniatureMesh();
+	Guns = FMiniatureMesh();
+	Which.Reset();
+	TArray<int32> Place;
+	Place.Init(INDEX_NONE, Model.Vertices.Num());
+	for (int32 T = 0; T + 2 < Model.Triangles.Num(); T += 3)
+	{
+		const bool bGun = Moves[Model.Triangles[T]] > 0;
+		FMiniatureMesh& Into = bGun ? Guns : Hull;
+		for (int32 K = T; K < T + 3; ++K)
+		{
+			const int32 Was = Model.Triangles[K];
+			if (Place[Was] == INDEX_NONE)
+			{
+				Place[Was] = Into.Vertices.Add(Model.Vertices[Was]);
+				Into.Normals.Add(Model.Normals[Was]);
+				Into.Colors.Add(Model.Colors[Was]);
+				if (bGun) { Which.Add(Moves[Was]); }
+			}
+			Into.Triangles.Add(Place[Was]);
+		}
+	}
+	Hull.FunnelTops = Model.FunnelTops;
+}
+
+namespace TrueShips
+{
+	/** What a turret does to a point of its own: the barrel is raised where it is hung, then all of it goes round. Her bows are toward -X and her right hand at -Y. */
+	struct FTurn
+	{
+		FVector Pivot, Hung;
+		double Rise = 0.0, RiseC = 1.0, TurnC = 1.0, TurnS = 0.0, Out = -1.0;
+		FTurn(const FMiniatureMesh::FTrueShip::FTurret& Turret, const FVector& InHung, double Bears, double Raised) : Pivot(Turret.Pivot), Hung(InHung)
+		{
+			const double By = FMath::DegreesToRadians(FRotator::NormalizeAxis(static_cast<float>(Bears - (Turret.bAft ? 180.0 : 0.0)))), Up = FMath::DegreesToRadians(Raised);
+			Rise = FMath::Sin(Up);
+			RiseC = FMath::Cos(Up);
+			TurnC = FMath::Cos(By);
+			TurnS = FMath::Sin(By);
+			Out = Turret.bAft ? 1.0 : -1.0; // (the way its barrels point at rest)
+		}
+		FVector Way(const FVector& Of) const
+		{
+			const double X = Of.X * RiseC - Of.Z * Rise * Out, Z = Of.Z * RiseC + Of.X * Rise * Out;
+			return FVector(X * TurnC - Of.Y * TurnS, X * TurnS + Of.Y * TurnC, Z);
+		}
+		FVector Place(const FVector& At) const
+		{
+			const FVector Off = At - Hung;
+			const FVector Lifted = Hung + FVector(Off.X * RiseC - Off.Z * Rise * Out, Off.Y, Off.Z * RiseC + Off.X * Rise * Out) - Pivot;
+			return Pivot + FVector(Lifted.X * TurnC - Lifted.Y * TurnS, Lifted.X * TurnS + Lifted.Y * TurnC, Lifted.Z);
+		}
+	};
+}
+
+void FMiniatureMesh::FTrueShip::Swing(const FMiniatureMesh& Of, const TArray<uint8>& Which, const TArray<double>& Bears, const TArray<double>& Raised, TArray<FVector>& OutVertices, TArray<FVector>& OutNormals) const
+{
+	OutVertices = Of.Vertices;
+	OutNormals = Of.Normals;
+	TArray<TrueShips::FTurn, TInlineAllocator<32>> Turns;
+	for (const FMover& Mover : Movers)
+	{
+		Turns.Add(TrueShips::FTurn(Turrets[Mover.Turret], Mover.Pivot, Bears[Mover.Turret], Mover.bBarrel ? Raised[Mover.Turret] : 0.0));
+	}
+	for (int32 K = 0; K < Which.Num(); ++K)
+	{
+		if (Which[K] > 0)
+		{
+			const TrueShips::FTurn& Turn = Turns[Which[K] - 1];
+			OutVertices[K] = Turn.Place(Of.Vertices[K]);
+			OutNormals[K] = Turn.Way(Of.Normals[K]);
+		}
+	}
+}
+
+FVector FMiniatureMesh::FTrueShip::MuzzleAt(int32 Which, double Bears, double Raised, FVector* OutWay) const
+{
+	const FMuzzle& Muzzle = Muzzles[Which];
+	const TrueShips::FTurn Turn(Turrets[Muzzle.Turret], Muzzle.Hung, Bears, Raised);
+	if (OutWay) { *OutWay = Turn.Way(FVector(Turn.Out, 0.0, 0.0)); }
+	return Turn.Place(Muzzle.At);
+}
+
 void FMiniatureMesh::FTrueShip::Train(double Bears, FMiniatureMesh& Out, TArray<FVector>& OutMuzzles) const
 {
 	Out = Model;
 	OutMuzzles.Reset();
-	// What hangs together in her: every piece of a turret is whole by itself, and none of them is one with the deck.
-	TArray<int32> Of;
-	for (int32 K = 0; K < Model.Vertices.Num(); ++K) { Of.Add(K); }
-	auto Root = [&Of](int32 K)
-	{
-		while (Of[K] != K) { Of[K] = Of[Of[K]]; K = Of[K]; }
-		return K;
-	};
-	for (int32 T = 0; T + 2 < Model.Triangles.Num(); T += 3)
-	{
-		const int32 A = Root(Model.Triangles[T]);
-		for (int32 K = 1; K < 3; ++K) { Of[Root(Model.Triangles[T + K])] = A; }
-	}
-	TMap<int32, FBox> Pieces;
-	for (int32 K = 0; K < Model.Vertices.Num(); ++K)
-	{
-		const int32 Piece = Root(K);
-		FBox* Box = Pieces.Find(Piece);
-		if (!Box) { Box = &Pieces.Add(Piece, FBox(ForceInit)); }
-		*Box += Model.Vertices[K];
-	}
-	TArray<FString> Turrets;
-	for (const FMuzzle& Muzzle : Muzzles) { Turrets.AddUnique(Muzzle.Turret); }
-	// (the barrels first, by their muzzles; then the houses behind them, so that no barrel that ends over the next turret's roof is taken for a part of that)
-	constexpr double Barrel = 4.7, House = 10.6, Beside = 1.95, Under = 1.45, Over = 0.55; // metres behind the muzzle, to either side, below and above
-	TMap<int32, int32> TurretOf;
-	for (const bool bHouses : { false, true })
-	{
-		for (const TPair<int32, FBox>& Piece : Pieces)
-		{
-			if (TurretOf.Contains(Piece.Key)) { continue; }
-			for (const FMuzzle& Muzzle : Muzzles)
-			{
-				const double Far = Muzzle.bAft ? Muzzle.At.X - Piece.Value.Min.X : Piece.Value.Max.X - Muzzle.At.X; // (of its end that is farthest behind the muzzle, and of the nearest)
-				const double Near = Muzzle.bAft ? Muzzle.At.X - Piece.Value.Max.X : Piece.Value.Min.X - Muzzle.At.X;
-				const bool bHigh = Piece.Value.Min.Z > Muzzle.At.Z - Under && Piece.Value.Max.Z < Muzzle.At.Z + Over;
-				const bool bBarrel = Near > -0.2 && Far < House && Piece.Value.Min.Y > Muzzle.At.Y - 0.45 && Piece.Value.Max.Y < Muzzle.At.Y + 0.45 && (Near < Barrel || Far - Near > 2.0);
-				const bool bHouse = Near > Barrel && Far < House && Piece.Value.Min.Y > -Beside && Piece.Value.Max.Y < Beside;
-				if (bHigh && (bHouses ? bHouse : bBarrel && Near < Barrel))
-				{
-					TurretOf.Add(Piece.Key, Turrets.IndexOfByKey(Muzzle.Turret));
-					break;
-				}
-			}
-		}
-	}
-	TArray<FVector> Pivots;
-	TArray<double> Turns;
-	for (int32 K = 0; K < Turrets.Num(); ++K)
-	{
-		FBox Whole(ForceInit);
-		for (const TPair<int32, int32>& Each : TurretOf)
-		{
-			const FBox& Box = Pieces[Each.Key];
-			if (Each.Value == K && Box.Max.Y - Box.Min.Y > 2.0)
-			{
-				Whole += Box.Min;
-				Whole += Box.Max;
-			}
-		}
-		const FMuzzle* First = Muzzles.FindByPredicate([&](const FMuzzle& Muzzle) { return Muzzle.Turret == Turrets[K]; });
-		Pivots.Add(Whole.IsValid ? Whole.GetCenter() : First->At + FVector(First->bAft ? -7.0 : 7.0, 0.0, 0.0));
-		Pivots.Last().Y = 0.0;
-		Turns.Add(FMath::DegreesToRadians(FRotator::NormalizeAxis(static_cast<float>(Bears - (First->bAft ? 180.0 : 0.0)))));
-	}
-	// (her bows are toward -X and her right hand at -Y: what turns to the right goes from -X toward -Y)
-	auto Turned = [&](const FVector& At, int32 Turret, bool bWay)
-	{
-		const FVector From = bWay ? FVector::ZeroVector : FVector(Pivots[Turret].X, Pivots[Turret].Y, 0.0), Off = At - From;
-		const double C = FMath::Cos(Turns[Turret]), S = FMath::Sin(Turns[Turret]);
-		return From + FVector(Off.X * C - Off.Y * S, Off.X * S + Off.Y * C, Off.Z);
-	};
-	for (int32 K = 0; K < Out.Vertices.Num(); ++K)
-	{
-		if (const int32* Turret = TurretOf.Find(Root(K)))
-		{
-			Out.Vertices[K] = Turned(Out.Vertices[K], *Turret, false);
-			Out.Normals[K] = Turned(Out.Normals[K], *Turret, true);
-		}
-	}
-	for (const FMuzzle& Muzzle : Muzzles) { OutMuzzles.Add(Turned(Muzzle.At, Turrets.IndexOfByKey(Muzzle.Turret), false)); }
+	TArray<double> All, Level;
+	All.Init(Bears, Turrets.Num());
+	Level.Init(0.0, Turrets.Num());
+	Swing(Model, Moves, All, Level, Out.Vertices, Out.Normals);
+	for (int32 K = 0; K < Muzzles.Num(); ++K) { OutMuzzles.Add(MuzzleAt(K, Bears, 0.0)); }
 }

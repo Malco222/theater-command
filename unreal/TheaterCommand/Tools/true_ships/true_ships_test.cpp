@@ -9,8 +9,8 @@
 // 5. Her shading (Campaign/MapShips.h): it darkens and never bleaches, her decks lie in pieces of five metres and are worn, wood in
 //    her navy's tone; cutting them up opens no gap and loses no deck.
 // 6. Torn foam (bLaceWake): the same wake to the point, and every point knows whose beam it is measured in.
-// 7. A destroyer whose guns are turned (FTrueShip::Train, for a landing): each turret whole, with its barrels, about its own middle;
-//    nothing of it left where it stood, and nothing else of her moved.
+// 7. Every ship's guns turned and raised (FTrueShip::Swing, for the battles seen on the map): each turret whole, with its barrels, about
+//    the pivot its file gives it; every gun points where it is told, with its barrel behind its muzzle; nothing else of her moved.
 #include "Battle/CardShip.h"
 #include "Battle/NavyKin.h"
 #include "Campaign/CampaignMiniatures.h"
@@ -381,101 +381,118 @@ int main(int Count, char** Words)
 	// 7. Her guns turned.
 	{
 		std::map<std::string, bool> Turned;
-		for (const char* Navy : Navies)
+		for (const char* Class : { "Battleship", "Carrier", "Cruiser", "Destroyer", "Submarine" })
 		{
-			TArray<FString> Asked;
-			FMiniatureMesh::TrueShipFiles("Destroyer", Navy, Asked);
-			const FMiniatureMesh::FTrueShip* She = FMiniatureMesh::TrueShip("Destroyer", Navy);
-			if (!She || !Turned.emplace(Text(Asked[0]), true).second)
+			for (const char* Navy : Navies)
 			{
-				continue;
-			}
-			const FMiniatureMesh& M = She->Model;
-			std::map<std::string, std::vector<int32>> Turrets;
-			for (int32 K = 0; K < She->Muzzles.Num(); ++K) { Turrets[Text(She->Muzzles[K].Turret)].push_back(K); }
-			Check(Turrets.size() >= 3 && Turrets.size() <= 6, "a destroyer with fewer than three turrets, or more than six", Text(Asked[0]));
-			int32 Fewest = 1 << 30, Most = 0;
-			for (const double Bears : { -140.0, -105.0, -90.0, -60.0, 60.0, 90.0, 105.0, 140.0 })
-			{
-				const std::string Name = Text(Asked[0]) + " toward " + std::to_string(static_cast<int32>(Bears));
-				FMiniatureMesh Now;
-				TArray<FVector> Muzzles;
-				She->Train(Bears, Now, Muzzles);
-				Check(Now.Vertices.Num() == M.Vertices.Num() && Now.Triangles.Num() == M.Triangles.Num() && Now.FunnelTops.Num() == M.FunnelTops.Num() && Muzzles.Num() == She->Muzzles.Num(), "she has other points, funnels or muzzles", Name);
-				const FVector Toward(-std::cos(FMath::DegreesToRadians(Bears)), -std::sin(FMath::DegreesToRadians(Bears)), 0.0); // (her bows toward -X, her right hand at -Y)
-				std::vector<bool> Moved;
-				for (int32 V = 0; V < M.Vertices.Num(); ++V) { Moved.push_back((Now.Vertices[V] - M.Vertices[V]).Size() > 1.0e-6); }
-				// (no face is torn: its corners stay as far apart as they were)
-				double Torn = 0.0;
-				for (int32 T = 0; T < M.Triangles.Num(); ++T)
+				TArray<FString> Asked;
+				FMiniatureMesh::TrueShipFiles(Class, Navy, Asked);
+				if (Asked.Num() == 0 || !Turned.emplace(Text(Asked[0]), true).second)
 				{
-					const int32 A = M.Triangles[T], B = M.Triangles[T % 3 == 2 ? T - 2 : T + 1];
-					Torn = std::max(Torn, std::fabs((M.Vertices[A] - M.Vertices[B]).Size() - (Now.Vertices[A] - Now.Vertices[B]).Size()));
+					continue;
 				}
-				Check(Torn < 1.0e-6, "a face is torn", Name);
-				for (const auto& Turret : Turrets)
+				const FMiniatureMesh::FTrueShip* She = FMiniatureMesh::TrueShip(Class, Navy);
+				if (!She) { continue; }
+				const std::string File = Text(Asked[0]);
+				const FMiniatureMesh& M = She->Model;
+				const bool bGuns = std::string(Class) != "Carrier", bBoat = std::string(Class) == "Submarine"; // (a submarine has one gun on her deck; the French battleships have two turrets, both forward)
+				Check(She->Moves.Num() == M.Vertices.Num(), "a point that nobody knows the part of", File);
+				Check(!bGuns || (She->Turrets.Num() >= (bBoat ? 1 : 2) && She->Turrets.Num() <= 6), "fewer than two turrets, or more than six", File + " " + std::to_string(She->Turrets.Num()));
+				Check(!bGuns || She->Muzzles.Num() >= She->Turrets.Num(), "a turret without a gun", File);
+				// (no face is of two parts; and her guns by themselves and the rest of her are all of her)
+				int32 Mixed = 0;
+				for (int32 T = 0; T + 2 < M.Triangles.Num(); T += 3)
 				{
-					const FMiniatureMesh::FTrueShip::FMuzzle& First = She->Muzzles[Turret.second[0]];
-					const double Aft = First.bAft ? 1.0 : -1.0;
-					int32 Hers = 0, Left = 0, Reaches = 0;
-					FBox House(ForceInit);
+					Mixed += She->Moves[M.Triangles[T]] != She->Moves[M.Triangles[T + 1]] || She->Moves[M.Triangles[T]] != She->Moves[M.Triangles[T + 2]] ? 1 : 0;
+				}
+				Check(Mixed == 0, "a face of two parts", File + " " + std::to_string(Mixed));
+				FMiniatureMesh Hull, Guns;
+				TArray<uint8> Which;
+				She->Part(Hull, Guns, Which);
+				Check(Hull.Triangles.Num() + Guns.Triangles.Num() == M.Triangles.Num() && Which.Num() == Guns.Vertices.Num() && Hull.Colors.Num() == Hull.Vertices.Num() && Guns.Normals.Num() == Guns.Vertices.Num(), "her guns and the rest of her are not all of her", File);
+				Check(Hull.FunnelTops.Num() == M.FunnelTops.Num(), "she lost her funnels' smoke", File);
+				Check(bGuns == (Guns.Triangles.Num() > 0), "guns where there are none, or none where there are some", File);
+				if (!bGuns) { continue; }
+				// Each turret: near her middle line, its house round its pivot, its barrels out from it.
+				for (int32 K = 0; K < She->Turrets.Num(); ++K)
+				{
+					const FMiniatureMesh::FTrueShip::FTurret& Turret = She->Turrets[K];
+					FBox House(ForceInit), Barrels(ForceInit);
 					for (int32 V = 0; V < M.Vertices.Num(); ++V)
 					{
-						const FVector& P = M.Vertices[V];
-						const double Behind = Aft * (First.At.X - P.X);
-						if (Moved[V] && Behind > -0.2 && Behind < 10.6 && std::fabs(P.Z - First.At.Z) < 1.5) { ++Hers; }
-						if (Moved[V] && Behind > 4.7 && Behind < 10.6 && std::fabs(P.Z - First.At.Z) < 1.5) { House += P; }
-						for (const int32 K : Turret.second) // (capstans and the foot of a stay lie right under the muzzles)
-						{
-							const FVector& At = She->Muzzles[K].At;
-							Left += !Moved[V] && Aft * (At.X - P.X) > 1.3 && Aft * (At.X - P.X) < 3.5 && std::fabs(P.Y - At.Y) < 0.3 && std::fabs(P.Z - At.Z) < 0.3 ? 1 : 0;
-						}
+						if (She->Moves[V] > 0 && She->Movers[She->Moves[V] - 1].Turret == K) { (She->Movers[She->Moves[V] - 1].bBarrel ? Barrels : House) += M.Vertices[V]; }
 					}
-					Fewest = std::min(Fewest, Hers);
-					Most = std::max(Most, Hers);
-					Check(Hers >= 60 && House.IsValid && House.GetSize().Y > 2.0, "a turret did not turn, or only its barrels did", Name + ", turret " + Turret.first + " " + std::to_string(Hers));
-					Check(Left == 0, "a piece of a barrel stays where it was", Name + ", turret " + Turret.first + " " + std::to_string(Left));
-					int32 Stays = 0;
-					for (int32 V = 0; House.IsValid && V < M.Vertices.Num(); ++V)
+					const std::string Name = File + ", turret " + Text(Turret.Name);
+					Check(House.IsValid && Barrels.IsValid && std::fabs(Turret.Pivot.Y) < 0.1, "a turret without a house or barrels, or off her middle line", Name);
+					Check(House.IsValid && Turret.Pivot.X > House.Min.X && Turret.Pivot.X < House.Max.X && (bBoat || House.GetSize().Y > 1.8) && House.GetSize().Y < 18.0, "a turret does not stand on its pivot", Name);
+					Check(Barrels.IsValid && (Turret.bAft ? Barrels.Max.X > House.Max.X + 1.0 : Barrels.Min.X < House.Min.X - 1.0), "its barrels do not stick out where it points", Name);
+					int32 Hers = 0;
+					for (int32 J = 0; J < She->Muzzles.Num(); ++J)
 					{
-						const FVector& P = M.Vertices[V];
-						Stays += !Moved[V] && std::fabs(P.X - House.GetCenter().X) < 0.3 * House.GetSize().X && std::fabs(P.Y) < 0.3 * House.GetSize().Y && P.Z > First.At.Z - 0.3 && P.Z < House.Max.Z - 0.1 ? 1 : 0;
-					}
-					Check(Stays == 0, "a piece of a turret's house stays where it was", Name + ", turret " + Turret.first + " " + std::to_string(Stays));
-					for (const int32 K : Turret.second)
-					{
-						// (at the muzzle and for three metres behind it there is a barrel, and it points where it should)
+						const FMiniatureMesh::FTrueShip::FMuzzle& Muzzle = She->Muzzles[J];
+						if (Muzzle.Turret != K) { continue; }
+						++Hers;
+						Check(Muzzle.Hung != FVector(Turret.Pivot.X, Muzzle.At.Y, Muzzle.At.Z), "a muzzle whose barrel is not found", Name);
 						double Nearest = 1.0e9;
-						for (int32 V = 0; V < Now.Vertices.Num(); ++V)
-						{
-							const FVector Off = Now.Vertices[V] - Muzzles[K];
-							Nearest = std::min(Nearest, Moved[V] ? Off.Size() : 1.0e9);
-							const double Back = -FVector::DotProduct(Off, Toward);
-							Reaches += Moved[V] && Back > 1.5 && Back < 7.0 && (Off + Toward * Back).Size() < 0.45 ? 1 : 0;
-						}
-						Check(Nearest < 0.6, "a muzzle hangs in the air", Name + ", turret " + Turret.first + " " + std::to_string(Nearest));
+						for (int32 V = 0; V < M.Vertices.Num(); ++V) { Nearest = She->Moves[V] > 0 && She->Movers[She->Moves[V] - 1].bBarrel ? std::min(Nearest, (M.Vertices[V] - Muzzle.At).Size()) : Nearest; }
+						Check(Nearest < 0.9, "a muzzle hangs in the air", Name + " " + std::to_string(Nearest));
 					}
-					Check(Reaches > 0, "a barrel does not point where it should", Name + ", turret " + Turret.first);
+					Check(Hers >= 1 && Hers <= 4, "a turret with no gun or more than four", Name);
 				}
-				// (and nothing else: every point that moved is a turret's, none is of her hull or bridge)
-				int32 Strays = 0;
-				for (int32 V = 0; V < M.Vertices.Num(); ++V)
+				for (const double Bears : { -140.0, -105.0, -90.0, -60.0, 60.0, 90.0, 105.0, 140.0 })
 				{
-					bool bTurret = !Moved[V];
-					for (int32 K = 0; !bTurret && K < She->Muzzles.Num(); ++K)
+					for (const double Up : { 0.0, 14.0 })
 					{
-						const FMiniatureMesh::FTrueShip::FMuzzle& Muzzle = She->Muzzles[K];
-						const double Behind = (Muzzle.bAft ? 1.0 : -1.0) * (Muzzle.At.X - M.Vertices[V].X);
-						bTurret = Behind > -0.25 && Behind < 10.7 && std::fabs(M.Vertices[V].Z - Muzzle.At.Z) < 1.5 && std::fabs(M.Vertices[V].Y) < 2.0;
+						const std::string Name = File + " toward " + std::to_string(static_cast<int32>(Bears)) + ", up " + std::to_string(static_cast<int32>(Up));
+						TArray<double> All, Raised;
+						All.Init(Bears, She->Turrets.Num());
+						Raised.Init(Up, She->Turrets.Num());
+						TArray<FVector> Points, Ways;
+						She->Swing(M, She->Moves, All, Raised, Points, Ways);
+						double Torn = 0.0, Strays = 0.0, Turns = 0.0;
+						for (int32 T = 0; T < M.Triangles.Num(); ++T)
+						{
+							const int32 A = M.Triangles[T], B = M.Triangles[T % 3 == 2 ? T - 2 : T + 1];
+							Torn = std::max(Torn, std::fabs((M.Vertices[A] - M.Vertices[B]).Size() - (Points[A] - Points[B]).Size()));
+						}
+						for (int32 V = 0; V < M.Vertices.Num(); ++V)
+						{
+							Strays = She->Moves[V] == 0 ? std::max(Strays, (Points[V] - M.Vertices[V]).Size()) : Strays;
+							Turns = std::max(Turns, std::fabs(Ways[V].Size() - M.Normals[V].Size()));
+						}
+						Check(Torn < 1.0e-6 && Turns < 1.0e-6, "a face is torn, or faces no way", Name);
+						Check(Strays < 1.0e-9, "something that is no turret turns with them", Name);
+						const double Side = std::cos(FMath::DegreesToRadians(Up));
+						const FVector Toward(-std::cos(FMath::DegreesToRadians(Bears)) * Side, -std::sin(FMath::DegreesToRadians(Bears)) * Side, std::sin(FMath::DegreesToRadians(Up)));
+						for (int32 J = 0; J < She->Muzzles.Num(); ++J)
+						{
+							FVector Way;
+							const FVector At = She->MuzzleAt(J, Bears, Up, &Way);
+							Check((Way - Toward).Size() < 1.0e-6, "a gun does not point where it was told", Name);
+							// (behind the muzzle lies its barrel, along the way it points)
+							double Nearest = 1.0e9;
+							int32 Along = 0;
+							for (int32 V = 0; V < M.Vertices.Num(); ++V)
+							{
+								if (She->Moves[V] == 0) { continue; }
+								const FVector Off = Points[V] - At;
+								Nearest = std::min(Nearest, Off.Size());
+								const double Back = -FVector::DotProduct(Off, Toward);
+								Along += Back > 1.5 && Back < 24.0 && (Off + Toward * Back).Size() < 0.9 ? 1 : 0;
+							}
+							Check(Nearest < 0.9 && Along > 0, "a muzzle without its barrel", Name + " " + std::to_string(Nearest));
+						}
 					}
-					Strays += bTurret ? 0 : 1;
 				}
-				Check(Strays == 0, "something that is no turret turns with them", Name + " " + std::to_string(Strays));
+				// (as the landings have her: all of her in one, and the same muzzles)
+				FMiniatureMesh Now;
+				TArray<FVector> Muzzles;
+				She->Train(90.0, Now, Muzzles);
+				Check(Now.Vertices.Num() == M.Vertices.Num() && Now.Triangles.Num() == M.Triangles.Num() && Now.FunnelTops.Num() == M.FunnelTops.Num() && Muzzles.Num() == She->Muzzles.Num(), "she has other points, funnels or muzzles", File);
+				std::printf("%s: %d turrets, %d guns, %d points and %d faces that turn, %d faces that do not\n", File.c_str(), She->Turrets.Num(), She->Muzzles.Num(), Guns.Vertices.Num(), Guns.Triangles.Num() / 3, Hull.Triangles.Num() / 3);
 			}
-			std::printf("%s: %zu turrets turned, of %d to %d points\n", Text(Asked[0]).c_str(), Turrets.size(), Fewest, Most);
 		}
 	}
-
 	// 3. The fleets.
 	int64 New = 0, Fine = 0, Plain = 0;
 	for (const char* Navy : Navies)
