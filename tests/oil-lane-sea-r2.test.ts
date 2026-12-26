@@ -172,7 +172,7 @@ describe('the order that puts back the groups in reach of that sea', () => {
     expect([foe.lines.at(-1), foe.buttons.map((b) => b.label)]).toEqual(['Very likely to win: 4.9 to 1.', ['ATTACK']]);
     // the red row of the list tells the cure too: it is the largest gain on the page
     const red = list().find((r) => r.t === 'THE OIL HAS RUN OUT')!;
-    expect(red.tip).toContain('back on patrol they should open it.');
+    expect(red.tip).toMatch(/What you can do:\n\u00B7 The southern oil lane: up to [\d.]+ a month\n/);
     const did = TC().act(`ground:sea:${z}`) as { ok: boolean; note: string; open: string };
     expect([did.ok, did.open]).toEqual([true, 'oil']);
     expect(did.note).toBe('Three air groups are back on patrol over the Luzon Strait: 1st Air Division, 2nd Air Brigade and 4th Air Brigade. It is open to your ships again as things stand. Eight air groups still stand down.');

@@ -137,6 +137,12 @@ describe('each fleet at sea has its own order on the page', () => {
     expect(burnt).toBeGreaterThan(10); expect(row().gain).toBeLessThan(1);
     // the ones that would save stand first, the ones to leave where they are last
     expect(sea.map((x) => x.saves)).toEqual(sea.map((x) => x.saves).sort((x, y) => y - x));
+    // and the raiders' row names the fleet that would bring the most through as the lane's escort, with the door to its page
+    const raid = dryHelps(g, 'UK', stores(g, 'UK')!, 'oil').find((h) => /^Raiders sink/.test(h.text))!, guard = g.fleets.find((f) => f.id === raid.escort!.id)!;
+    expect(raid.text).toMatch(/^Raiders sink \d+% of what the Atlantic lane carries, [\d.]+ a month\. With the .* Fleet as its escort [\d.]+ more would get through: ESCORT THIS LANE, on that fleet's page\.$/);
+    expect([guard.nat, guard.stance === 'escort', raid.gain >= 0.3, raid.gain < 3]).toEqual(['UK', false, true, true]);
+    // (the chief's row is asked at every click and leaves that search out)
+    expect(dryHelps(g, 'UK', stores(g, 'UK')!, 'oil', new Map(), false).find((h) => /^Raiders sink/.test(h.text))!.text).toMatch(/ More destroyers would save part of it, and fewer enemy submarines\.$/);
     // asking changes no fleet's order
     expect(g.fleets.filter((f) => f.nat === 'UK' && f.stance === 'port')).toEqual(loadGame(gunzipSync(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/whole-far-uk-sep1940.save.json.gz', import.meta.url))).toString())!.fleets.filter((f) => f.nat === 'UK' && f.stance === 'port'));
   });

@@ -76,7 +76,7 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     // (the playtest of 25 December 2026: what the fleets would save in harbour ranks with the other gains, above it)
     // (26 December 2026: each row says what it is before its figure, and the fleets' row counts what the lanes would lose)
     const plain = (t: string): string => t.replace(/\s+/g, ' ');
-    expect(rows.map((r) => plain(r.title)).slice(0, 4)).toEqual(['Oilfields within reach \u00B7 up to 6.6 a month', 'Fleets into harbour \u00B7 up to 2.7 a month', 'Quiet air groups \u00B7 up to 2.2 a month', 'Raiders on the southern oil lane \u00B7 up to 1 a month']);
+    expect(rows.map((r) => plain(r.title)).slice(0, 4)).toEqual(['Oilfields within reach \u00B7 up to 6.6 a month', 'Fleets into harbour \u00B7 up to 2.7 a month', 'Quiet air groups \u00B7 up to 2.2 a month', 'Lost to raiders \u00B7 1 a month']);
     const ships = 'Ships at sea burn 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. A fleet on a lane\'s sea keeps raiders off its cargoes, and with your aircraft keeps that sea open. Each fleet at sea has its own order below.';
     expect([rows[1].lines.join(' '), rows[1].buttons]).toEqual([ships, []]);
     says(`The second entry is titled "Fleets into harbour \u00B7 up to 2.7 a month" and reads: "${ships}"`);

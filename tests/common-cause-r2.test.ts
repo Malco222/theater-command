@@ -1,8 +1,8 @@
 // Release 2: a common enemy (src/campaign/commoncause.ts). A small country in the player's hands chooses its own
 // path; from the month a great power of a bloc fights the same enemy, he is told that the bloc is open to him.
 import { describe, expect, it } from 'vitest';
-import { causeLine, causeRow, commonCause, commonCauseMonth } from '../src/campaign/commoncause';
-import { monthlyDiplomacy } from '../src/campaign/diplomacy';
+import { asksLine, causeLine, causeRow, commonCause, commonCauseMonth } from '../src/campaign/commoncause';
+import { DIPLOMACY, monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { bloc, createGame, declareWar } from '../src/campaign/game';
 import { takePath } from '../src/campaign/league';
 import { startOpen } from '../src/campaign/staff';
@@ -62,5 +62,32 @@ describe('a common enemy', () => {
     commonCauseMonth(g);
     expect(commonCause(g)).toBeNull();
     expect(Object.keys(g.flags).filter((k) => k.startsWith('cause:'))).toEqual([]);
+  });
+
+  // (The campaign's eighth batch, 26 December 2026: a Thailand in the player's hands stood at peace through five years of a world war, and nothing told him that Japan had asked.)
+  it('asks his small country in the month history asked it, once, and leaves the choice to him', () => {
+    const g = mine('HUN'), pact = DIPLOMACY.events.find((e) => e.id === 'tripartite')!;
+    g.turn = pact.from - 1;
+    monthlyDiplomacy(g);
+    expect(causeRow(g)).toBeNull();
+    g.turn = pact.from;
+    for (const r of g.regions) if (r.owner === 'POL' || r.owner === 'FRA') r.ctrl = 'GER'; // (the war has gone Germany's way: the pact asks for that)
+    monthlyDiplomacy(g);
+    const told = (): string[] => g.headlines.filter((h) => h.text.includes('to join.')).map((h) => h.text);
+    expect(bloc(g.nations.HUN)).toBeNull();
+    expect(told()).toEqual([expect.stringMatching(/^The Axis asks Hungary to join\. Germany.* at war with .*Britain.*\. The choice is yours: open DIPLOMACY, YOUR COUNTRY'S PATH\.$/)]);
+    const row = causeRow(g)!;
+    expect(row.t).toBe('THE AXIS ASKS YOU TO JOIN');
+    expect(row.tip).toContain('An alliance, once joined, is not left. Open DIPLOMACY to choose, or stay out of it.');
+    expect(asksLine(g)).toBe('The Axis asks you to join.');
+    g.turn++;
+    monthlyDiplomacy(g);
+    expect(told()).toHaveLength(1);
+    expect(causeRow(g)).not.toBeNull();
+    expect(takePath(g, 'HUN', 'axis')).toBe(true);
+    expect([causeRow(g), asksLine(g)]).toEqual([null, '']);
+    // (a computer's Hungary is moved as before, and nobody is asked)
+    const c = mine('SWE'); c.turn = pact.from; monthlyDiplomacy(c);
+    expect(Object.keys(c.flags).some((k) => k.startsWith('asked:'))).toBe(false);
   });
 });

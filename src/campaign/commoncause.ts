@@ -11,10 +11,15 @@
 //   - a row in the to-do list for `SHOWN` months, which opens DIPLOMACY;
 //   - a sentence at the head of YOUR COUNTRY'S PATH for as long as it holds.
 // Nothing is decided for him and no number changes. Both maps, the grand campaign only.
+//
+// The same holds for the hour history itself would have moved him (the campaign's eighth batch, 26 December 2026; the
+// Pacific thread's Thailand played by hand, at peace for five years of a world war). An event that takes a small country
+// into an alliance passes the one in his hands by: Berlin's pact for the Danube, Japan's army at the border of Thailand,
+// Brazil after its ships are sunk. That month he is asked (`askedIn`): the headline once, and the same row.
 
 import type { Game, Nation } from './types';
 import { atWar, bloc, headline, newsName, theName } from './game';
-import { pathOptions, small } from './league';
+import { ownPath, pathOptions, small } from './league';
 
 /** Months the to-do list carries the row, the month of the headline counted. */
 const SHOWN = 3;
@@ -67,11 +72,40 @@ export function commonCauseMonth(g: Game): void {
   headline(g, 'event', `${cap(sideName(c.bloc))} would take ${theName(g.nations[g.human!])} in. ${causeLine(g, c)} The choice is yours: open DIPLOMACY, YOUR COUNTRY'S PATH.`, g.human!);
 }
 
+const asked = (id: string, b: string): string => `asked:${id}:${b}`;
+const mayJoin = (g: Game, id: string, b: 'axis' | 'allies'): boolean => pathOptions(g, id).some((o) => o.id === b && o.ok);
+/** "Germany and Italy are at war with France and Britain.": the bloc's great powers and the great powers they fight; '' where they are at peace. */
+function theirWar(g: Game, b: 'axis' | 'allies'): string {
+  const great = Object.values(g.nations).filter((n) => n.alive && !n.dormant && !small(n.id)), of = great.filter((n) => bloc(n) === b && n.atWar.some((x) => great.some((y) => y.id === x)));
+  const foes = great.filter((n) => of.some((x) => x.atWar.includes(n.id)));
+  return of.length ? `${cap(listOf(of.map(say)))} ${of.length > 1 ? 'are' : 'is'} at war with ${listOf(foes.map(say))}.` : '';
+}
+/** An event of this month would have taken his own small country into this alliance, and leaves it to him (diplomacy.ts fire): he is told, once for each bloc. */
+export function askedIn(g: Game, id: string, b: 'axis' | 'allies'): void {
+  if (id !== g.human || !small(id) || !ownPath(g, id) || g.flags[asked(id, b)] !== undefined || !mayJoin(g, id, b)) return;
+  g.flags[asked(id, b)] = g.turn;
+  headline(g, 'event', `${cap(sideName(b))} ${b === 'axis' ? 'asks' : 'ask'} ${theName(g.nations[id])} to join. ${theirWar(g, b)}${theirWar(g, b) ? ' ' : ''}The choice is yours: open DIPLOMACY, YOUR COUNTRY'S PATH.`, id);
+}
+
+/** The bloc that has asked his small country in these last months, while the way to it is open to him. */
+const asksNow = (g: Game): 'axis' | 'allies' | undefined => {
+  const me = g.human;
+  return me && small(me) ? (['axis', 'allies'] as const).find((x) => { const on = g.flags[asked(me, x)]; return on !== undefined && g.turn - on < SHOWN && mayJoin(g, me, x); }) : undefined;
+};
+/** The same said over YOUR COUNTRY'S PATH, where the row's press brings him: '' where nobody asks. */
+export function asksLine(g: Game): string {
+  const b = asksNow(g);
+  return b ? `${cap(sideName(b))} ${b === 'axis' ? 'asks' : 'ask'} you to join.` : '';
+}
+
 /** The to-do list's row, while the news is fresh: its words and its hover. Null once it is old or the choice is made. */
 export function causeRow(g: Game): { t: string; tip: string } | null {
   const c = commonCause(g);
   const at = c ? g.flags[told(g, c.bloc)] : undefined;
-  if (!c || at === undefined || g.turn - at >= SHOWN) return null;
+  if (!c || at === undefined || g.turn - at >= SHOWN) {
+    const b = asksNow(g);
+    return b ? { t: `${sideName(b).toUpperCase()} ${b === 'axis' ? 'ASKS' : 'ASK'} YOU TO JOIN`, tip: `${theirWar(g, b)}${theirWar(g, b) ? ' ' : ''}In ${sideName(b)} you share supply lines, and your armies may cross each other's land. An alliance, once joined, is not left. Open DIPLOMACY to choose, or stay out of it.` } : null;
+  }
   return {
     t: `${sideName(c.bloc).toUpperCase()} WOULD TAKE YOU IN`,
     tip: `${causeLine(g, c)} In ${sideName(c.bloc)} you share supply lines, and your armies may cross each other's land. An alliance, once joined, is not left. Open DIPLOMACY to choose, or fight on alone.`,

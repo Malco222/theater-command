@@ -136,17 +136,19 @@ describe("the chief's list, the alerts and the page (TC.view, TC.page)", () => {
   it("the tip says what comes in and goes out, what it costs in the rules' own words, and what he can do", () => {
     const now = oilRow(with0(-1, 0.43))!.tip.split('\n');
     expect(now[0]).toMatch(/^The oil depots are empty, and only 43% of what the forces need came in as this month opened: [\d.]+ a month comes in and [\d.]+ goes out\.$/);
-    expect(now[1]).toMatch(/^The most comes from: .+ [\d.]+, .+ [\d.]+.* The most goes to: tanks and lorried troops [\d.]+, /);
     // (the effects are what the gauge's own book says of a month met at 43%)
     const g = loadGame(hungry)!;
     g.nations.GER.res!.oilMet = 0.43;
     const said = stores(g, 'GER')!.oil.effects;
     expect(said.length).toBeGreaterThan(2);
-    expect(now[2]).toBe(`What it costs you now: ${said.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join('; ')}.`);
-    expect(now[3]).toBe('What you can do:');
+    expect(now[1]).toBe(`What it costs you now: ${said.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join('; ')}.`);
+    expect(now[2]).toBe('What you can do:');
     const told = now.filter((l) => l.startsWith('\u00B7 '));
     expect(told.length).toBeGreaterThan(0);
     expect(told.length).toBeLessThanOrEqual(3);
+    // (each by its name on the page and its worth: the page has the rest, and the tip is no page)
+    for (const l of told) expect(l).toMatch(/^\u00B7 [^:.]+: up to [\d.]+ a month$/);
+    expect(now.join(' ').length).toBeLessThan(620);
     expect(now[now.length - 1]).toBe('Click to open OIL, with every line of the books.');
     // before it is empty the same line says what it would cost
     expect(oilRow(with0(2))!.tip).toMatch(/\nOnce they are empty: tanks and lorried troops attack \d+% weaker/);

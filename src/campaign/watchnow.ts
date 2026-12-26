@@ -303,13 +303,15 @@ export function watchRow(g: Game, nat: string, still = stillOpen(g, nat)): { k: 
   const news = still.filter((x) => !x.old), olds = still.length - news.length;
   if (!news.length) return null;
   const S = TRUEWATCH.says, shown = news.slice(0, TRUEWATCH.names);
-  const more = `${news.length > shown.length ? watchFill(S.rowMore, { n: news.length - shown.length }) : ''}${olds ? watchFill(olds === 1 ? S.rowOldOne : S.rowOld, { n: olds }) : ''}`;
+  const more = `${moreShores(news.length - shown.length)}${olds ? watchFill(olds === 1 ? S.rowOldOne : S.rowOld, { n: olds }) : ''}`;
   return {
     k: `goto:${news[0].shore.id}`, tone: 2,
     t: news.length === 1 ? watchFill(S.rowOne, { SHORE: placeName(news[0].shore.name).toUpperCase() }) : watchFill(S.rowMany, { n: news.length }),
     tip: watchFill(S.rowTip, { list: linesOf(g, shown), more, first: placeName(news[0].shore.name) }),
   };
 }
+/** The shores there was no room to name. */
+const moreShores = (n: number): string => (n <= 0 ? '' : watchFill(n === 1 ? TRUEWATCH.says.rowMoreOne : TRUEWATCH.says.rowMore, { n }));
 /** "Japanese troops at Mindoro can land on Cebu and Yap. Japanese troops at Takao can land on Jesselton.": one sentence for each harbor they wait in, the worthiest shore first. */
 const linesOf = (g: Game, list: WatchStill[]): string => {
   const from = new Map<string, WatchStill[]>();
@@ -328,7 +330,7 @@ export function standsRow(g: Game, nat: string, still = stillOpen(g, nat)): { t:
   const names = olds.map((x) => placeName(x.shore.name)), list = allOf(names);
   return {
     n: olds.length, t: olds.length > 1 ? watchFill(S.oldMany, { n: olds.length }) : one.length <= 34 ? one : S.oldLong,
-    tip: watchFill(S.oldTip, { list: linesOf(g, shown), more: olds.length > shown.length ? watchFill(S.rowMore, { n: olds.length - shown.length }) : '' }),
+    tip: watchFill(S.oldTip, { list: linesOf(g, shown), more: moreShores(olds.length - shown.length) }),
     said: watchFill(olds.length > 1 ? S.oldSaid : S.oldSaidOne, { list }),
   };
 }

@@ -80,7 +80,7 @@ import { staffSells } from '../../../src/campaign/staffsells';
 import { NO_ROOM, joinsWords, whyNoPlace } from '../../../src/campaign/billets';
 import { savesFor, savingWords, setSavesFor, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn, unitWords } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, small, type PathId } from '../../../src/campaign/league';
-import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
+import { asksLine, causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
 import { startGunsOnLoad } from '../../../src/campaign/airversion';
 import {
@@ -285,7 +285,7 @@ import { commandAct, commandsMonth, commandsPage, everyMonthCommands } from './c
 import { NIGHT } from '../../../src/campaign/nightpresses';
 import { lookAct } from './moves-look';
 import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
-import { seaWaitRow } from './moves-sea';
+import { POISED_ROW, seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -361,7 +361,7 @@ import { lateNews, wishBook, wishCard, wishHere, wishOrders, wishWaits } from '.
 import { dropForce, forceCards, forceMonth, forceNews, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceMade, forceOrders, forceSpot, setCount, swapUnit } from './force-page';
 import { leagueCards, warBefore, warComesCard } from './war-comes';
-import { ledBefore, warYoursCard } from './war-yours';
+import { ledBefore, warYoursCard, warYoursRow } from './war-yours';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -8883,7 +8883,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; /** It stands before the other rows of its tone. */ first?: true; /** A warning that has stood for more than three months (warnsOff). */ worn?: true; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** The province an aim or an open road is about: where both name one, one row speaks for both (todoRoom). */ place?: number; /** The country at peace with him whose war his campaign still asks for (goalRow, warLeftRow). */ foe?: string; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom); 'last' behind all of those. */ late?: boolean | 'last'; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; /** It stands before the other rows of its tone. */ first?: true; /** A warning that has stood for more than three months (warnsOff). */ worn?: true; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** The province an aim or an open road is about: where both name one, one row speaks for both (todoRoom). */ place?: number; /** His next aim is a landing: with OBJECTIVE: AN ARMY ASHORE on the list the two share a row (todoRoom). */ lands?: true; /** The country at peace with him whose war his campaign still asks for (goalRow, warLeftRow). */ foe?: string; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom); 'last' behind all of those. */ late?: boolean | 'last'; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -9257,7 +9257,7 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
     // (warnsOff: worse with every corps more, and with what they lose of their strength.)
     out.push(warnsOff({
       k: `siege:${groups[0].region}`, tone: 1, t: title, said: title.toLowerCase(),
-      tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} Beaten again, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. Click to select ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'}.`,
+      tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} If ${one ? 'it is' : 'they are'} beaten there, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. Click to select ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'}.`,
     }, `cornered:${groups[0].region}`, groups.reduce((sum, x) => sum + x.corps.reduce((y, c) => y + 200 - pct(c), 0), 0)));
   }
   // (The Pacific playtest by hand of 25 December 2026, mend 3: eight Japanese corps stood beside Manila for two months
@@ -9584,6 +9584,8 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, commoncause.ts) A bloc that fights his small country's enemy would take it in: three months, then it is old news.
   const cause = causeRow(s);
   if (cause) out.push({ k: 'diplomacy', t: cause.t, tip: cause.tip });
+  // (Release 2, war-yours.ts; the campaign's eighth batch, 26 December 2026) A war of the country his own would follow waits for his word: some months long, for its card is read once.
+  try { const yours = warYoursRow(s, me.id); if (yours) out.push({ k: 'diplomacy', cls: 'waryours', offer: true, ...yours }); } catch { /* the list has one row fewer */ }
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
   let road: TodoRow | null = null, win: TodoRow | null = null;
   try { road = openRoadRow(s, me); } catch { /* a campaign whose rules have no such march */ }
@@ -9618,7 +9620,7 @@ function todoRows(s: Game): TodoRow[] {
     out.push({
       // (commands-page.ts) The row opens a page with one button for all of them; the GENERALS screen is one step further.
       k: NIGHT.generals ? 'page:command' : 'generals', t: free.length === 1 ? 'A GENERAL AWAITS A COMMAND' : `${free.length} GENERALS AWAIT A COMMAND`,
-      tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. ${NIGHT.generals ? 'One button gives each of them a corps.' : 'Open GENERALS.'}`,
+      tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. ${NIGHT.generals ? (free.length === 1 ? 'One button finds a corps for that one.' : open.length === 1 ? 'One button gives it a general.' : 'One button gives each of them a corps.') : 'Open GENERALS.'}`,
       chore: 2, said: `${free.length === 1 ? 'a general awaits' : `${free.length} generals await`} a command`,
     });
   }
@@ -11457,8 +11459,8 @@ function goalRow(s: Game, me: Nation, atPeace = false): TodoRow | null {
       const home = s.corps.filter((c) => c.nat === me.id && !c.dead && c.kind !== 'fort' && (s.regions[c.reg].first ?? s.regions[c.reg].owner) === me.id && !s.regions[c.reg].overseas).length;
       // (The second night of whole campaigns, 26 December 2026: this row stood for 24 months of Canada's war and opened the
       // page of goals, where nothing can be pressed, while MOVE THE ARMY had a crossing that one press makes the plan.)
-      const way = wayOffer(s);
-      return { k: way ? 'page:moves' : 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.${way ? ` ${way}` : ''}`, chore: 1, offer: true, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
+      const way = wayOffer(s, goal.ashore?.in);
+      return { k: way ? 'page:moves' : 'page:goals', t: ASHORE_ROW, tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.${way ? ` ${way}` : ''}`, chore: 1, offer: true, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
     }
     return null; // (a war in hand, or ground to win back: the map says it)
   }
@@ -11509,13 +11511,14 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   // Where the title is too long for the row, the aim's own shorter one is tried before the row falls back.
   const full = `NEXT AIM: ${a.title.toUpperCase()}`, t = full.length <= 34 ? full : `NEXT AIM: ${a.short.toUpperCase()}`;
   return {
-    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, offer: true, ...(s.regions[a.place] && a.title.includes(placeName(s.regions[a.place].name)) ? { place: a.place } : {}), // (an aim of eleven provinces names one of them only for the map)
+    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, offer: true, ...(s.regions[a.place] && a.title.includes(placeName(s.regions[a.place].name)) ? { place: a.place } : {}), ...(a.id === 'landing' || a.id === 'foothold' ? { lands: true as const } : {}), // (an aim of eleven provinces names one of them only for the map)
     said: `your next aim is "${a.title}" (the O key)`,
     tip: `Your next aim, ${a.title}: ${a.text} ${a.line} ${aimLeft(a)} An offer, never a duty: nothing is lost by leaving it, and another follows.`,
   };
 }
 
 const TRADE_AIM = 'NEXT AIM: A NEW TRADE AGREEMENT';
+const ASHORE_ROW = 'OBJECTIVE: AN ARMY ASHORE';
 /**
  * The list with his aim's row only while the screen has room for it: an offer never sends a job of his into a shared
  * row, and never takes a row from one. So the list is folded without the aim first, and the aim joins only where the
@@ -11531,6 +11534,12 @@ function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow
   // (The newcomer's night of 26 December 2026: "NEXT AIM: A NEW TRADE AGREEMENT" over "A TRADING HOUSE STANDS IDLE" for five months.) And one step, one row.
   const road = aim?.place === undefined ? rows.find((r) => aim?.t === TRADE_AIM && r.cls === 'house') : rows.find((r) => r !== aim && r.place === aim.place);
   if (road) rows = rows.filter((r) => r !== aim).map((r) => (r === road ? { ...r, tip: `${r.tip} ${aim!.place === undefined ? 'One more agreement' : 'It'} is your next aim too (the O key).`, said: `${r.said}, your next aim` } : r));
+  // (The campaign's seventh batch of the same day: America of December 1941 read OBJECTIVE: AN ARMY ASHORE, YOUR ARMY WAITS FOR
+  // A LANDING and NEXT AIM: A FOOTHOLD IN GASCONY, the first two with the same sentence of the staff and the same page.) One landing, one row.
+  const ashore = rows.find((r) => r.t === ASHORE_ROW), joins = !!ashore && !road && !!aim?.lands;
+  if (ashore) {
+    rows = rows.filter((r) => !(joins && r === aim) && !(r.t === POISED_ROW && ashore.k === r.k)).map((r) => (r === ashore && joins ? { ...r, tip: `${r.tip} ${upFirst(aim!.said!)}.` } : r));
+  }
   let bare = fold(rows.filter((r) => !r.spare && !late(r)));
   if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
     const more = fold(rows.filter((r) => !late(r)));
@@ -11539,7 +11548,7 @@ function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow
   } else rows = rows.filter((r) => !r.spare);
   // (The sixth round of the same day.) Where the aim finds no room, the row of the ground he could take names it: the two
   // are one question, where to go next.
-  if (aim?.said && !rows.includes(aim) && rows.some((r) => r.t === GROUND_ROW)) {
+  if (aim?.said && !joins && !rows.includes(aim) && rows.some((r) => r.t === GROUND_ROW)) {
     rows = rows.map((r) => (r.t === GROUND_ROW ? { ...r, tip: `${r.tip} ${upFirst(aim.said!)}.` } : r));
     bare = fold(rows.filter((r) => !late(r)));
   }
@@ -16711,7 +16720,7 @@ function diplomacy() {
   const shared = commonCause(s); // (a bloc that fights his enemy, commoncause.ts)
   const path = {
     open: opts.length > 0,
-    lead: opts.length ? `${upFirst(theName(s, me.id))} is ${where}. ${foes.length ? `You are at war with ${listOf(foes.map((x) => theName(s, x)))}.` : 'You are at peace.'}${shared ? ` ${causeLine(s, shared)}` : ''} ${small(me.id) ? 'A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you.' : 'You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you.'}` : '',
+    lead: opts.length ? `${upFirst(theName(s, me.id))} is ${where}. ${foes.length ? `You are at war with ${listOf(foes.map((x) => theName(s, x)))}.` : 'You are at peace.'}${shared ? ` ${causeLine(s, shared)}` : asksLine(s) ? ` ${asksLine(s)}` : ''} ${small(me.id) ? 'A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you.' : 'You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you.'}` : '',
     options: opts.map((o) => {
       const T = PATH_TEXT[o.id];
       // (The line on wars to come is for whoever still weighs the step: not for a member who is at war already.)

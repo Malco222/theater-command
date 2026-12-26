@@ -264,12 +264,14 @@ describe('lesson 9, the raid', () => {
     const k = [3, 4, 5].find((m) => { month(m, upTo('raid')); return note()?.id === 'raid'; });
     expect(k).toBeTruthy();
     const n = note(), s = game();
-    expect(n.text).toContain(`Click your bombers at ${name(n.region)} on the map`);
-    const wing = s.airFleets.find((f: any) => f.nat === 'GER' && f.base === n.region && f.bmr > 0);
-    expect(wing).toBeTruthy();
+    // ("at Berlin", "in Bavaria": a town or a province, whichever they stand at that month)
+    expect(['at', 'in'].some((x) => n.text.includes(`Click your bombers ${x} ${name(n.region)} on the map`))).toBe(true);
+    const wings = s.airFleets.filter((f: any) => f.nat === 'GER' && f.base === n.region && f.bmr > 0);
+    expect(wings.length).toBeGreaterThan(0);
     const air = () => TC().view().command.desks.find((d: any) => d.id === 'air').staff;
     expect(air()).toBe(true);
-    const target = [...s.regions].find((r: any) => s.nations.GER.atWar.includes(r.ctrl) && TC().act(`raid:bomb:${r.id}:${wing.id}`).ok);
+    // (more than one group can lie there, and not each has a target)
+    const target = s.regions.find((r: any) => s.nations.GER.atWar.includes(r.ctrl) && wings.some((w: any) => TC().act(`raid:bomb:${r.id}:${w.id}`).ok));
     expect(target).toBeTruthy();
     expect(TC().lessonNow({}).stamped).toContain('raid');
     expect(air()).toBe(true);

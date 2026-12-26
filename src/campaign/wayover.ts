@@ -27,7 +27,7 @@ import { farGround, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch 
 import { NAVY, coverWaits, foeShores, hisReach, landingOpts, liftLeft, lookAcross, ownFronts, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, skyBar, skyDenied, wayWeights } from './navy';
 import { harbourShut } from './neutralports';
 import { boundBy } from './promised';
-import { planReserves, reservesOf } from './reserves';
+import { idleOf, planReserves, reservesOf } from './reserves';
 import { inWords } from './rifles';
 import { seaLook, type SeaLook } from './seamarch';
 import { fieldCtrl } from './siege';
@@ -277,7 +277,7 @@ function whoCouldGo(g: Game, me: string): Who | null {
   const fore = new Set<Corps>();
   if (far.some((x) => onSoil(g, me, x) > 0)) {
     const idle = planReserves(g, sight);
-    for (const c of idle ? [...idle.full, ...idle.far, ...idle.jam] : []) if (g.regions[c.reg].port && far.includes(g.regions[c.reg].owner) && !g.regions[c.reg].overseas && fit(c)) { fore.add(c); if (!spare.has(c)) pool.push(c); }
+    for (const c of idle ? idleOf(idle) : []) if (g.regions[c.reg].port && far.includes(g.regions[c.reg].owner) && !g.regions[c.reg].overseas && fit(c)) { fore.add(c); if (!spare.has(c)) pool.push(c); }
   }
   // (The strongest few are looked at: a landing force is WAYOVER.force corps.)
   pool.sort((a, b) => Number(fore.has(b)) - Number(fore.has(a)) || strength(b) - strength(a) || a.id - b.id);
@@ -295,7 +295,7 @@ function whoCouldGo(g: Game, me: string): Who | null {
   // (Twice that: a landing force and the second wave behind it.)
   if (new Set([...pool, ...(bound.get(plan?.from.id ?? -1) ?? []).map((w) => w.c)]).size < WAYOVER.force * 2) {
     const idle = planReserves(g, sight), had = new Set(pool);
-    const more = idle ? [...new Set([...idle.full, ...idle.far, ...idle.jam])].filter((c) => fit(c) && !had.has(c)).sort((a, b) => strength(b) - strength(a) || a.id - b.id) : [];
+    const more = idle ? [...new Set(idleOf(idle))].filter((c) => fit(c) && !had.has(c)).sort((a, b) => strength(b) - strength(a) || a.id - b.id) : [];
     const from = new Set<number>();
     for (const c of more) {
       if (pool.length >= WAYOVER.force * 3) break;

@@ -381,13 +381,17 @@ export function wayStands(s: Game): string {
   return w ? theName(s.nations[w.foe]) : '';
 }
 
-/** The crossing his staff would take and he has not made his plan yet, for the end of the row YOUR ARMY IS FAR FROM THE WAR; '' where there is none. */
-export function wayOffer(s: Game): string {
+/**
+ * The crossing his staff would take and he has not made his plan yet, for the end of the row YOUR ARMY IS FAR FROM THE WAR; '' where
+ * there is none. `land`: only one whose shore belongs to one of these countries (an objective that asks for an army there:
+ * America of August 1943, whose objective is an army ashore in France or beyond, was shown the way to Japan under it).
+ */
+export function wayOffer(s: Game, land?: readonly string[]): string {
   if (!s.human || !wayOverOn(s)) return '';
-  const ways = waysOver(s, ghostsOf(s, s.human)), w = ways.some((x) => x.planned) ? undefined : ways.find((x) => x.fair);
+  const ways = waysOver(s, ghostsOf(s, s.human)), w = ways.some((x) => x.planned) ? undefined : ways.find((x) => x.fair && (!land || land.includes(s.regions[x.beach].owner)));
   if (!w) return '';
   // (America, a month after Japan had struck: the staff read of France first, a fifth of the men lost on the way, and the safe crossing to Tokyo stood only on the page.)
-  const more = ways.find((x) => x.fair && x.foe !== w.foe && w.risk - x.risk >= DEAR / 2), also = more ? ` A safer one leads to ${theName(s.nations[more.foe])}: from ${at(s, more.quay)} to ${at(s, more.beach)}.` : '';
+  const more = land ? undefined : ways.find((x) => x.fair && x.foe !== w.foe && w.risk - x.risk >= DEAR / 2), also = more ? ` A safer one leads to ${theName(s.nations[more.foe])}: from ${at(s, more.quay)} to ${at(s, more.beach)}.` : '';
   const foe = s.nations[w.foe], on = w.past ? '' : w.kind === 'step' ? ', a step on the way' : w.hops > 0 ? `, ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : '', n = w.force.length;
   return `Your staff sees a way to ${theName(foe)} itself: from ${at(s, w.quay)} to ${at(s, w.beach)}${on}.${w.seen ? '' : ` You cannot see yet who holds ${at(s, w.beach)}.`} Open MOVE THE ARMY: MAKE THIS THE PLAN gathers ${corpsN(n)} there at one press.${also}`;
 }

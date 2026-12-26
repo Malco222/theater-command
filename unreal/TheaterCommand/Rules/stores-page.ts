@@ -26,6 +26,7 @@ function helpButtons(h: DryHelp): PageButton[] {
     ...(h.sea ? [{ label: GROUNDED.says.seaLabel, act: `ground:sea:${h.sea.z}`, ok: true, tip: fill(GROUNDED.says.seaTip, { sea: h.holder?.sea ?? 'that sea', names: h.sea.names }) }] : []),
     ...(h.holder ? [{ label: `THE ${h.holder.name.toUpperCase()}`, act: `open:fleet:${h.holder.id}`, ok: true, tip: `Opens the fleet's own page: PATROL beside ${h.holder.sea}, under SEAS IN ITS REACH, sends it there.` }] : []),
   ];
+  if (h.escort) return [{ label: `${/(Fleet|Navy)$/.test(h.escort.name) ? 'THE ' : ''}${h.escort.name.toUpperCase()}`, act: `open:fleet:${h.escort.id}`, ok: true, tip: 'Opens the fleet\'s own page: ESCORT THIS LANE, under LANES TO ESCORT, binds it to the convoys.' }];
   if (h.region >= 0) return [see(h.region)];
   if (h.research) return [{ label: 'OPEN RESEARCH', act: 'open:research', ok: true, tip: 'The design offices: put a team on it there.' }];
   if (h.ground === 'down') return [{ label: GROUNDED.says.downLabel, act: 'ground:down', ok: true, tip: GROUNDED.says.downTip }];
@@ -60,7 +61,7 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
       ...(helps.length ? [{
         heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '',
         rows: helps.map((h) => ({
-          nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `${h.head ? `${h.head}  \u00B7  up` : 'Up'} to ${tenth(h.gain)} a month` : h.head ?? 'More',
+          nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? h.head ?? 'Where it goes' : h.gain >= 0.05 ? `${h.head ? `${h.head}  \u00B7  up` : 'Up'} to ${tenth(h.gain)} a month` : h.head ?? 'More',
           lines: [h.fleets && ships.length ? `${h.text} Each fleet at sea has its own order below.` : h.text], buttons: helpButtons(h), ...(h.gone || h.peace ? { tones: ['muted'] } : {}),
         })),
       }] : []),
