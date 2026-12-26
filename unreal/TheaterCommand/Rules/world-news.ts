@@ -40,3 +40,13 @@ export function watchersMonth(s: Game, had: readonly string[], lost: string, mor
   const out = [groundLine(s, had), (s.turn - (s.nations[lost]?.fellOn?.turn ?? s.turn)) % AGAIN === 2 ? nobodyFrees(s, lost) : ''].filter(Boolean);
   return out.length || more ? out : ['A quiet month in the world: no ground changed hands.'];
 }
+
+/**
+ * A nation's month as THE MONTH'S REPORT tells it, each sentence once. (Its raids, landings and bombardments are told one
+ * after the other, and each brings its own: "Merchant shipping losses cost Italy 0.4% of a month's production" stood twice
+ * running, "They fight the weaker for it until they have rested" up to four times.) Short ones may come again.
+ */
+export function eachOnce(text: string): string {
+  const said = new Set<string>();
+  return text.split(/(?<=[.!?]) (?=[A-Z])/).filter((x) => { const again = x.length > 24 && said.has(x); said.add(x); return !again; }).join(' ');
+}

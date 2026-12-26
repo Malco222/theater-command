@@ -3,7 +3,7 @@
 // find E and its second round: a fallen Germany sat through fifty-four months told by "XX Bomber Command is no more".)
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { groundLine, nobodyFrees, watchersMonth } from '../unreal/TheaterCommand/Rules/world-news';
+import { eachOnce, groundLine, nobodyFrees, watchersMonth } from '../unreal/TheaterCommand/Rules/world-news';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { playerFell, playerLost } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
@@ -65,4 +65,13 @@ describe('the month of a player whose country has fallen', () => {
     // (What a foreign staff did at its desks is no news to a watcher.)
     expect(m.events.every((e: { kind: string }) => e.kind !== 'info')).toBe(true);
   }, 120000);
+});
+
+describe("the month's report", () => {
+  it('says a sentence once, however many raids bring it', () => {
+    const cost = "Merchant shipping losses cost Italy 0.4% of a month's production.", rest = 'They fight the weaker for it until they have rested.';
+    expect(eachOnce(`1 destroyer sunk. ${cost} ${cost} The raids wore down III Corps at Lwow by 6%. ${rest} The raids wore down V Corps at Minsk by 3%. ${rest}`))
+      .toBe(`1 destroyer sunk. ${cost} The raids wore down III Corps at Lwow by 6%. ${rest} The raids wore down V Corps at Minsk by 3%.`);
+    expect(eachOnce('Berlin holds. Berlin holds.')).toBe('Berlin holds. Berlin holds.');
+  });
 });
