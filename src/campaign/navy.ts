@@ -1378,9 +1378,14 @@ function wayTo(prev: Int16Array, end: number): number[] {
 
 /** The way a search (seaSearch) found to a coast, as the seas crossed in order, or null if there is none. */
 export function seaPathTo(s: SeaSearch, to: Region): number[] | null {
+  const end = seaEnd(s, to);
+  return end < 0 ? null : wayTo(s.prev, end);
+}
+/** The sea a search's way to a coast ends in; -1 where there is none. */
+function seaEnd(s: SeaSearch, to: Region): number {
   let end = -1;
   for (const z of to.seas) if (s.cost[z] < 1e9 && (end < 0 || s.cost[z] < s.cost[end])) end = z;
-  return end < 0 ? null : wayTo(s.prev, end);
+  return end;
 }
 
 /**
@@ -1512,30 +1517,41 @@ export function seasBetween(g: Game, nat: string, from: Region, to: Region): num
  * convoy takes the shortest; and where the shortest is longer than a month's sailing there is none.
  */
 export function sailWay(g: Game, nat: string, from: Region, to: Region): number[] | null {
-  const reach = sailReach(g, nat);
-  if (!reach) return seaPath(g, nat, from, to);
-  const safe = seaPath(g, nat, from, to, { max: reach });
-  if (safe) return safe;
-  if (!from.seas.length || !to.seas.length) return null;
-  const S = convoySteps(g, nat, from);
-  let end = -1;
-  for (const z of to.seas) if (S.steps[z] && (end < 0 || S.steps[z] < S.steps[end])) end = z;
-  return end >= 0 && S.steps[end] <= reach ? wayTo(S.prev, end) : null;
+  const w = sailings(g, nat, from)(to);
+  return w && wayTo(w.prev, w.end);
+}
+/** The same way for one port after another: the sea it ends in, and the search that found it. Ports whose ways end in one sea by one search share the voyage. */
+function sailings(g: Game, nat: string, from: Region): (to: Region) => { prev: Int16Array; end: number } | null {
+  const reach = sailReach(g, nat), o = reach ? { max: reach } : {};
+  let safe: SeaSearch | undefined, short: ConvoySteps | undefined;
+  return (to) => {
+    if (!from.seas.length || !to.seas.length) return null;
+    let end = seaEnd(safe ??= seaSearch(g, nat, from, o), to);
+    if (end >= 0) return { prev: safe.prev, end };
+    if (!reach) return null;
+    const { steps, prev } = short ??= convoySteps(g, nat, from);
+    for (const z of to.seas) if (steps[z] && (end < 0 || steps[z] < steps[end])) end = z;
+    return end >= 0 && steps[end] <= reach ? { prev, end } : null;
+  };
 }
 /**
  * The share of a force caught at sea on that way (`sailWay`, `crossingRisk`) from one harbour to each of many others; -1
  * where there is none. (Speed, 26 December 2026: each voyage is worked out once, and once for a whole sea reading. A dozen
  * armies whose roads lead to the same harbours ask it of the same voyages: seamarch.ts, for the way to an enemy
- * overseas.) Asked and answered while nothing in the war changes.
+ * overseas. Once for every port on the sea it ends in, too: four hundred ports of an alliance lie on some hundred seas.)
+ * Asked and answered while nothing in the war changes.
  */
 export function sailRisks(g: Game, nat: string, from: Region): (to: Region) => number {
   const R = readingOf(g), k = `${nat}|${from.id}`, had = R?.sails?.get(k);
   if (had) return had;
-  const risks = new Float64Array(g.regions.length).fill(NaN);
+  const sail = sailings(g, nat, from), risks = new Map<Int16Array, Float64Array>();
   const to = (p: Region): number => {
-    let v = risks[p.id];
-    if (Number.isNaN(v)) { const path = sailWay(g, nat, from, p); risks[p.id] = v = path ? crossingRisk(g, nat, path) : -1; }
-    return v;
+    const w = sail(p);
+    if (!w) return -1;
+    let at = risks.get(w.prev);
+    if (!at) risks.set(w.prev, (at = new Float64Array(g.seas.length).fill(NaN)));
+    if (Number.isNaN(at[w.end])) at[w.end] = crossingRisk(g, nat, wayTo(w.prev, w.end));
+    return at[w.end];
   };
   if (R) (R.sails ??= new Map()).set(k, to);
   return to;

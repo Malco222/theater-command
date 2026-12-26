@@ -409,8 +409,12 @@ function shared(g: Game, out: readonly GoodAttack[], goals: readonly Goal[]): Go
 /**
  * The attacks worth making as the front stands, the sure ones first and the best chance first; nothing when it is not his
  * month, and outside the grand campaign. An enemy province stands here once, a town he besieges once.
+ *
+ * `on`: only what the list says of this ground is wanted, one neighbour's (moves-around.ts asks it of each in turn) or the one
+ * place whose button was pressed. Its rows are the ones the whole list has; attacks elsewhere are read only where they would
+ * take a corps from one of them.
  */
-export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): GoodAttack[] {
+export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human), on: ((r: Region) => boolean) | null = null): GoodAttack[] {
   const me = g.human;
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length) return [];
   ensureSupply(g);
@@ -434,16 +438,27 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
     if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = attackBy(g, me, cs, r, seen); return hungryAt(g, me, r, seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe); } });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
-  let out = chosen(g, goals, new Set());
-  const few = shared(g, out, goals);
+  const near = on === null ? goals : sharing(goals, on);
+  let out = chosen(g, near, new Set());
+  const few = shared(g, out, near);
   if (few) {
     const has = new Set(few.map(keyOf));
-    out = [...few, ...chosen(g, goals.filter((x) => !has.has(x.key)), new Set(few.flatMap((x) => x.corps)))].sort((p, q) => better(g, p, q));
+    out = [...few, ...chosen(g, near.filter((x) => !has.has(x.key)), new Set(few.flatMap((x) => x.corps)))].sort((p, q) => better(g, p, q));
   }
   // What he promised an ally says so; one thrown back before its month would leave him owing it still, so it is his to call.
   for (const x of out) { const vow = vowOf(g, x.at); if (vow) { x.vow = vow; if (vow.early) x.sure = false; } }
   const rank = (x: GoodAttack): number => (x.sure ? 0 : 2) + (x.vow && !x.vow.early ? 0 : 1);
   return out.some((x) => x.vow) ? out.sort((p, q) => rank(p) - rank(q)) : out;
+}
+
+/** Of these places to attack, those on the ground `on` names and those that could take a corps from one of them, however long the chain of armies between. */
+function sharing<T extends { r: Region; with: Corps[] }>(goals: T[], on: (r: Region) => boolean): T[] {
+  const kin = new Set(goals.filter((x) => on(x.r))), corps = new Set<Corps>();
+  for (const x of kin) {
+    for (const c of x.with) corps.add(c);
+    for (const y of goals) if (!kin.has(y) && y.with.some((c) => corps.has(c))) kin.add(y);
+  }
+  return goals.filter((x) => kin.has(x));
 }
 
 /**

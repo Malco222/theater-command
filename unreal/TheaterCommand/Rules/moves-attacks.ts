@@ -8,6 +8,7 @@ import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/g
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
 import { lastBlow } from '../../../src/campaign/lastblow';
 import { vowKey } from '../../../src/campaign/promised';
+import { looking } from '../../../src/campaign/look';
 import { quietArmies } from '../../../src/campaign/radiosilence';
 import { alliesOf, meetingOn, monthName, strikesAt } from '../../../src/campaign/meeting';
 import { NIGHT } from '../../../src/campaign/nightpresses';
@@ -205,7 +206,10 @@ export interface Struck { note: string; won: boolean; siege: boolean; ours: numb
  * the front beside it, and left out where it is no longer safe.
  */
 export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | null): { ok: boolean; note: string } {
-  const all = attacksNow(s), every = which === 'all';
+  // (Speed, 26 December 2026.) One button reads its own place again and the attacks that would share a corps with it, not the
+  // whole front; and each reading is one look at the war, as the page's is.
+  const every = which === 'all', list = (at?: number): GoodAttack[] => looking(s, () => attacksNow(s, undefined, at === undefined ? null : (r) => r.id === at));
+  const all = list(every ? undefined : Number(which.slice(1)));
   const goals = every ? all.filter((x) => x.sure) : all.filter((x) => `${x.what === 'storm' ? 's' : 'a'}${x.at}` === which);
   // (The playtest of whole campaigns, 26 December 2026: "No attack is 70% or better now" stood over rows of 85 to 98% that were his to call.)
   const best = [...all].sort((a, b) => b.chance - a.chance)[0];
@@ -224,7 +228,7 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
   // are free now, and again after each that went in: what the page calls safe after it all is ordered, and only the rest is
   // left to him.)
   for (let more = every; more && again.length;) {
-    const still = again.filter((x) => !go(x, attacksNow(s).find((y) => y.at === x.at && y.what === x.what) ?? null));
+    const still = again.filter((x) => !go(x, list(x.at).find((y) => y.at === x.at && y.what === x.what) ?? null));
     more = still.length < again.length;
     again = still;
   }
