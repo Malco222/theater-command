@@ -60,7 +60,7 @@ function seaRowOf(g: Game, x: SeaGoal, up: boolean): PageRow {
     nat: r.ctrl, title: `${r.name}  \u00B7  ${corpsN(n)}`,
     lines: [
       ...(x.own ? [] : [`${theName(g.nations[r.ctrl], true)} fights here without any troops of yours.`]),
-      `${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))} by ship: ${when}.${by}`, x.gather ? `From there a landing can reach ${reach(g, x.gather)}.` : stands(g, x),
+      `${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))} by ship: ${when}.${by}`, x.gather ? `From there a landing can reach ${reach(g, x.gather)}.` : `${stands(g, x)}${x.foothold ? ' It is your foothold there: the more of your corps are ashore, the sooner they can attack from it.' : ''}`,
       risk >= 1 ? `The crossing is not quite safe: about ${risk}% of the men would be caught at sea.` : 'The crossing is safe today.',
     ],
     buttons: [

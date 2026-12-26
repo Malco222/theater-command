@@ -15,7 +15,7 @@ import { skyKept, skyReadingKept } from './air';
 import { allied, atWar, fights, placed, roomForAll } from './game';
 import { SHORE_RISK, pull } from './goodshores';
 import { SEA_SPARES, farGround, forTheFront, marchMonths, nearGround, orderSeaMarch, waitsForShips } from './marches';
-import { NAVY, foeShores, landingRisk, liftLeft, seaKept, seaPathTo, seaReadingKept, seaSearch } from './navy';
+import { NAVY, beachheads, foeShores, landingRisk, liftLeft, seaKept, seaPathTo, seaReadingKept, seaSearch } from './navy';
 import { fits } from './islands';
 import { harbourShut } from './neutralports';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
@@ -69,6 +69,8 @@ export interface SeaGoal {
   risk: number;
   /** His own fight: his ground, or a place where troops of his stand or are bound. The press for all of them sends to these; an ally's front has a press of its own. */
   own: boolean;
+  /** A small piece of ground of his across the water, which only an attack makes larger (navy.ts beachheads): it takes corps while it has room, also where the enemy beside it is weak. */
+  foothold?: true;
   /** No front: a harbour to gather at, and the enemy's shores a landing from there could reach, those worth most first. */
   gather?: number[];
 }
@@ -87,7 +89,7 @@ export interface SeaReserves {
 const weigh = (cs: readonly Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.kind === 'fort' ? c.divs * c.str : 0), 0);
 const kept = new WeakMap<Reserves, { key: string; now: SeaReserves }>();
 /** What a crossing turns on beside what the plan by road was read from: the ships left, and the switches that open or shut a harbour. */
-const keyOf = (g: Game, ships: number): string => `${ships}|${g.flags.neutralports}|${g.flags.secondwave}|${g.flags.berths}`;
+const keyOf = (g: Game, ships: number): string => `${ships}|${g.flags.neutralports}|${g.flags.secondwave}|${g.flags.berths}|${g.flags.wayover}`;
 
 /** Who would go over the sea, and where, before anything is ordered; null where nobody waits for ships. `plan`: the page's plan by road, whose corps count as there. */
 export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
@@ -106,11 +108,14 @@ export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
 
 function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: number, lift: number): SeaReserves {
   const road = new Map(plan.goals.map((x) => [x.front.region, x.send.map((w) => w.c)] as const));
+  // (The newcomer's night of 26 December 2026: three corps ashore at Kushiro, five marches from Tokyo, with room for three more and the sea
+  // open; no more enemy beside them than they could hold, so the page sent the next seven corps to Alaska and California instead.)
+  const heads = new Set(beachheads(g, me).flatMap((x) => (x.front ? x.ground : [])));
   const mine = (f: FrontPlace): boolean => g.regions[f.region].ctrl === me || [...f.held, ...f.coming].some((c) => c.nat === me && c.kind !== 'fort');
   // (Nor to a place his supplies do not reach: find 33 of the playtest of 25 December 2026, one corps shipped to Atjeh, out of
   // supply the month it landed and gone the next.)
   const fed = g.supply[me];
-  const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0 && (!fed || !!fed[f.region])).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), send: [] as SeaWay[] }));
+  const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0 && (!fed || !!fed[f.region])).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), foot: mine(f) && heads.has(f.region), send: [] as SeaWay[] }));
   const want = (x: (typeof places)[number]): number => x.f.weight / (weigh(x.f.held) + weigh(x.f.coming) + weigh(x.send.map((w) => w.c)) + 1);
   // (One look at the map for corps of one kind in one place: what the ships can do for one they can do for the next.)
   // (`by`: the places a road leads to as well, by ship from a harbour near it.)
@@ -176,7 +181,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const given = new Set<(typeof places)[number]>();
   for (let more = true; more && left.length && room > 0;) {
     more = false;
-    for (const x of places.filter((y) => y.own && !given.has(y) && y.send.length < SEA_MOST && want(y) > SEA_WANT).sort((a, b) => want(b) - want(a) || a.f.region - b.f.region)) {
+    for (const x of places.filter((y) => y.own && !given.has(y) && y.send.length < SEA_MOST && (y.foot || want(y) > SEA_WANT)).sort((a, b) => want(b) - want(a) || a.f.region - b.f.region)) {
       const best = first(x, left);
       if (!best) continue;
       x.send.push(best); left = left.filter((c) => c !== best.c); room--; more = true;
@@ -205,7 +210,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
     left = rest; room -= x.send.length; opened++;
   }
   const goals: SeaGoal[] = places.filter((x) => x.send.length).map((x) => ({
-    front: x.f, own: x.own, send: x.send.sort((a, b) => a.months - b.months || a.c.id - b.c.id),
+    front: x.f, own: x.own, ...(x.foot ? { foothold: true as const } : {}), send: x.send.sort((a, b) => a.months - b.months || a.c.id - b.c.id),
     first: Math.min(...x.send.map((w) => w.months)), last: Math.max(...x.send.map((w) => w.months)), risk: Math.max(...x.send.map((w) => w.way.risk)),
   }));
   // (Where the front takes less than half of what the ships carry, the rest of them take an idle army nearer the enemy.)
