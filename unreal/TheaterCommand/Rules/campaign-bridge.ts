@@ -63,7 +63,7 @@ import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk
 import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
-import { enemyWords, gunsAlone, helpTo, homeAlarms, landingWords, seatEnds } from '../../../src/campaign/danger';
+import { enemyWords, fallWarning, gunsAlone, helpTo, homeAlarms, landingWords, massWords, seatEnds, seatGuard, type Reading } from '../../../src/campaign/danger';
 import { ARRIVED_CHANCE, HELP_HOLDS, STORM_RED, arrivals, chanceAgainst, enemyBeside, nextBehind, noteArrivals, stormAgainst, type Arrival } from '../../../src/campaign/arrived';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { wentHome } from '../../../src/campaign/liberation';
@@ -256,7 +256,7 @@ import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign
 import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
-import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
+import { breakOutNow, breakWords, corpsAt, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { shipHelp, shipHelpRows } from './moves-ship-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
@@ -3510,8 +3510,9 @@ const HELP_TRIED = 4;
 function helpTowns(s: Game): HelpTown[] {
   const me = s.human!, sight = pictureSight(s), goals = pictureGoalWarned(s);
   const shut = pictureSieges(s).filter((v) => v.by && v.holder === me && !goals.some((x) => x.region === v.region));
-  const towns: HelpTown[] = [
-    ...goals.map((x): HelpTown => ({ region: x.region, town: x.town, words: goalThreatWords(s, me, x, sight), ...(x.road ? { via: x.road.via } : {}), shut: x.how === 'siege' })),
+  const seat = seatTown(s), towns: HelpTown[] = [
+    ...seat,
+    ...goals.filter((x) => x.region !== seat[0]?.region).map((x): HelpTown => ({ region: x.region, town: x.town, words: goalThreatWords(s, me, x, sight), ...(x.road ? { via: x.road.via } : {}), shut: x.how === 'siege' })),
     ...shut.map((v): HelpTown => {
       const { who, many } = enemyWords(s, v.region, v.by!, me, false, sight);
       return { region: v.region, town: v.town, words: `${who} ${many ? 'are' : 'is'} round ${v.town}. ${helpWords(helpTo(s, me, v.region, [v.region], sight), v.inside > 0)}`, shut: true };
@@ -9210,10 +9211,11 @@ const STANDS_FRESH = 1;
 const standsFresh = (x: Arrival): boolean => !x.stands || (todoStood[`foe:${x.region}`] ?? 0) < STANDS_FRESH;
 /** The provinces of his that a stronger enemy stands beside (arrived.ts), once a picture. */
 const pictureArrivals = (s: Game): Arrival[] => inPicture(s, 'arrivals', () => { try { return arrivals(s, pictureSight(s)); } catch { return []; } });
-/** The help that can come to such a place, and the enemy's chance once it is there. */
-function arrivalHelp(s: Game, x: Arrival): { help: ReturnType<typeof helpTo>; then: number | null } {
-  const help = helpTo(s, s.human!, x.region, [x.region], pictureSight(s));
-  return { help, then: help ? chanceAgainst(s, s.regions[x.region], pictureSight(s), help.corps.map((id) => s.corps.find((c) => c.id === id)).filter((c): c is Corps => !!c)) : null };
+/** The help that can come to such a place, and the enemy's chance once it is there. `full`: not one corps of it finds room there (Paris, August 1940: seven corps in it, and "With it there ..." of an eighth), so it changes nothing. */
+function arrivalHelp(s: Game, x: Arrival): { help: ReturnType<typeof helpTo>; then: number | null; full: boolean } {
+  const r = s.regions[x.region], help = helpTo(s, s.human!, x.region, [x.region], pictureSight(s));
+  const come = help ? help.corps.map((id) => s.corps.find((c) => c.id === id)).filter((c): c is Corps => !!c) : [], full = come.length > 0 && !come.some((c) => hasRoom(s, r, c));
+  return { help, then: help && !full ? chanceAgainst(s, r, pictureSight(s), come) : null, full };
 }
 /** What such a place's row says before the help that can come: who stands where, how strong, and the enemy's chance. */
 function arrivalWords(s: Game, x: Arrival): string {
@@ -9221,6 +9223,27 @@ function arrivalWords(s: Game, x: Arrival): string {
   // (Where nobody stands the chance says nothing new.)
   const odds = x.chance === null || x.held < 0.1 ? '' : x.chance >= 0.95 ? ', and is all but certain to take it' : `, and a chance of about ${Math.round(x.chance * 100)}% to take it`;
   return `${upFirst(adj)} troops ${x.stands ? 'stand at' : 'have come up to'} ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has ${divs(Math.round(x.weight))} beside it, against ${x.guns ? 'the men of its fortress alone' : `${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there`}${odds}.`;
+}
+
+/** What the loss of his capital next month would mean, as the month's card says it ("If Paris is taken, France is lost and your government sails for Dakar to fight on from there."), and the reading behind it; null where the country would bear it. */
+function seatFalls(s: Game): { ends: string; r: Reading } | null {
+  return inPicture(s, 'seat falls', () => { try { const w = fallWarning(s, s.human), ends = w?.level === 'fall' && w.reading.how === 'taken' ? /\bIf [^.]* is taken[^.]*\./.exec(w.sub)?.[0] : undefined; return w && ends ? { ends, r: w.reading } : null; } catch { return null; } });
+}
+/** The army beside such a capital as an arrival, where none came up this month or it has no fair chance alone: what makes it a danger is the mass behind it (danger.ts MASS_ODDS). */
+function massAtSeat(s: Game, falls: ReturnType<typeof seatFalls>): Arrival | null {
+  const r = falls?.r;
+  if (!r?.mass || !r.by || r.from === null || r.from === r.region) return null;
+  const seat = s.regions[r.region], near = enemyBeside(s, pictureSight(s));
+  return { region: r.region, from: r.from, by: r.by, weight: seat.nb.reduce((n, j) => n + (near.get(j) ?? 0), 0), held: r.mass.own, chance: null, stands: true };
+}
+/** What its row says first: who stands beside the city, and what is close behind. */
+const massAtSeatWords = (s: Game, x: Arrival, m: NonNullable<Reading['mass']>): string => `${arrivalWords(s, x)} Far more is close behind: ${massWords(m, s.nations[m.by]?.adj ?? 'enemy', s.regions[x.region].name)}.`;
+/** The corps that can be there this month, and what they would make of it; for the row and for MOVE THE ARMY's button. */
+const pictureSeatGuard = (s: Game): Corps[] => inPicture(s, 'seat guard', () => { try { const m = seatFalls(s)?.r.mass; return m ? seatGuard(s, s.human!, m, pictureSight(s)) : []; } catch { return []; } });
+/** The capital as a town for that page's help, or none. */
+function seatTown(s: Game): HelpTown[] {
+  const falls = seatFalls(s), x = massAtSeat(s, falls), go = pictureSeatGuard(s);
+  return x && go.length ? [{ region: x.region, town: s.regions[x.region].name, words: `${massAtSeatWords(s, x, falls!.r.mass!)} ${falls!.ends}`, shut: false, corps: go }] : [];
 }
 
 /**
@@ -9234,22 +9257,36 @@ function arrivalWords(s: Game, x: Arrival): string {
  * A place that another row of the list speaks of already is not said twice. A press takes the army there in hand.
  */
 function arrivedRow(s: Game, said: Set<number>, danger = said): TodoRow | null {
-  const open = pictureArrivals(s).filter((x) => !said.has(x.region)), all = [...open.filter(standsFresh), ...open.filter((x) => !standsFresh(x))], x = all[0];
+  const open = pictureArrivals(s).filter((x) => !said.has(x.region)), me = s.human!;
+  // (The newcomer's night playtest of 26 December 2026: France, August 1940. The month's card had said once that "France can fall
+  // next month"; the list he works from had "A STRONGER ENEMY BESIDE PARIS" in amber, with the advice to fall back. Paris fell, and
+  // 29 provinces and 34 corps with it.) Where the capital's fall would lose him the country the row says so, red and first, as long as it is so.
+  // (And July 1940, played again: one tank corps beside Paris, too weak to be an arrival, 37 divisions behind it, and no row at all.)
+  const cap = s.nations[me].capital, peril = said.has(cap) ? null : seatFalls(s), seat = open.find((y) => y.region === cap) ?? massAtSeat(s, peril), falls = seat ? peril?.ends ?? null : null, mass = falls ? peril?.r.mass ?? null : null;
+  const all = [...(seat && falls ? [seat] : []), ...open.filter((y) => !(falls && y === seat) && standsFresh(y)), ...open.filter((y) => !(falls && y === seat) && !standsFresh(y))], x = all[0];
   if (!x) return null;
-  const me = s.human!, r = s.regions[x.region], long = `A STRONGER ENEMY BESIDE ${placeName(r.name).toUpperCase()}`, fresh = standsFresh(x);
-  const own = x.held >= 0.1 && r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), { help, then } = arrivalHelp(s, x);
+  const r = s.regions[x.region], long = `A STRONGER ENEMY BESIDE ${placeName(r.name).toUpperCase()}`, fresh = standsFresh(x);
+  const own = x.held >= 0.1 && r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), { help, then, full } = arrivalHelp(s, x);
   const rest = all.slice(1), more = rest.length ? ` The same goes for ${listNames([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...(rest.length > 3 ? [`${rest.length - 3} more`] : [])])}.` : '';
   const late = !!help && then !== null && then >= HELP_HOLDS;
   // (Belgium led from the Congo, August 1940: nobody at Buta, no army that could come, and "dig in, or fall back".)
-  const advice = own ? (help && !late ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
+  const advice = falls ? (full ? 'Dig in there, and beat the army beside it first if an attack looks fair.' : 'Bring every corps you can there before it comes, and dig in.') : own ? (help && !late && !full ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
     : help && !late ? 'Send troops there before it comes, or be ready to lose it.' : 'Raise troops near it (BUILD), or be ready to lose it.';
-  const with_ = !help || then === null ? '' : ` With ${help.corps.length === 1 ? 'it' : 'them'} there the enemy would ${late ? 'still ' : ''}have ${then < 0.01 ? 'no chance' : then >= 0.95 ? 'it all but certain' : `a chance of about ${Math.max(1, Math.round(then * 100))}%`}.`;
+  const with_ = !help || then === null || mass ? '' : ` With ${help.corps.length === 1 ? 'it' : 'them'} there the enemy would ${late ? 'still ' : ''}have ${then < 0.01 ? 'no chance' : then >= 0.95 ? 'it all but certain' : `a chance of about ${Math.max(1, Math.round(then * 100))}%`}.`;
+  const can = full ? `${r.name} has no room for one corps more.` : helpWords(help, own);
+  if (falls) {
+    const title = `${placeName(r.name).toUpperCase()} CAN FALL NEXT MONTH`, row = { tone: 2 as const, first: true as const, t: title.length <= 34 ? title : 'YOUR CAPITAL CAN FALL NEXT MONTH' };
+    const others = rest.length ? ` A stronger enemy stands beside ${listNames([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...(rest.length > 3 ? [`${rest.length - 3} more`] : [])])} too.` : '';
+    const go = mass ? pictureSeatGuard(s) : [], n = go.length, all = Math.round(go.reduce((sum, c) => sum + c.divs * c.str, mass?.own ?? 0));
+    if (mass && n) return { ...row, k: 'page:moves', tip: `${massAtSeatWords(s, x, mass)} ${falls} ${n === 1 ? `${corpsAt(s, go[0])} can be there this month: that makes about ${all}.` : `${upFirst(inWords(n))} corps can be there this month: that makes about ${all}.`} Click to open MOVE THE ARMY, where one button sends ${n === 1 ? 'it' : 'them'}.${others}` };
+    return { ...row, k: `${own ? 'siege' : 'goto'}:${r.id}`, tip: `${mass ? massAtSeatWords(s, x, mass) : arrivalWords(s, x)} ${falls} ${can}${with_} ${advice}${others}` };
+  }
   // (Britain, September 1940: "CAIRO IS THREATENED", and "Behind it lies Cairo" on the row under it.) Nor is a town named behind it that a row of the list warns of already.
   const next = nextBehind(s, r.id, new Set([...danger, ...open.map((y) => y.region)])), behind = next ? ` Behind it lies ${next.name}, and ${next.units.some((c) => !c.dead && (c.joint ?? c.nat) === me) ? 'less than one division holds it' : 'no army of yours stands there'}.` : '';
   return {
     k: `${own ? 'siege' : 'goto'}:${r.id}`, ...(fresh ? { tone: 1 } : { sort: 'old', cls: `foe:${r.id}`, said: `a stronger enemy stands beside ${r.name}` }),
     t: long.length <= 34 ? long : `A STRONGER ENEMY ${x.stands ? 'STANDS NEXT DOOR' : 'HAS COME UP'}`,
-    tip: `${arrivalWords(s, x)} ${helpWords(help, own)}${with_} ${advice}${behind}${more}`,
+    tip: `${arrivalWords(s, x)} ${can}${with_} ${advice}${behind}${more}`,
   };
 }
 
@@ -17277,6 +17314,10 @@ function lessonNow(moment: LessonMoment = {}) {
       if (fresh !== undefined) lessonTipDue(s, 'cut', fresh);
       lessonCuts = now;
     }
+    // (The newcomer's night of 26 December 2026: "Read the month card" came back to card after card until one of its pins was
+    // clicked, for a player who reads his cards and goes on by his list.) A note that has lain on the cards of its months
+    // (STANDS_MOST) is read: it is done as the next card opens.
+    if (m.card && lessonStood('card') && !lessonBook.later.includes('card')) lessonDid(s, 'line', m);
     const l = currentLesson(s, lessonBook, m, lessonStood);
     // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. GOALS
     // goes before a lesson once the first that is due has had its months on the desk, since it names a month that ends the

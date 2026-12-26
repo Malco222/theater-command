@@ -48,12 +48,14 @@ describe('the seventh round\'s picture steps say what the rules give', () => {
     for (let i = 1; i <= 25; i++) expect(steps).toMatch(new RegExp(`^# ${String(i).padStart(3, '0')}: `, 'm'));
   });
 
-  it('Belgium, May 1940: the stronger enemy beside Antwerp', () => {
+  it('Belgium, May 1940: the enemy masses before Brussels', () => {
     load('feel7-bel-may1940');
     const [first] = todo();
     expect(orders).toContain(`press\t${first.t}`);
-    expect([first.t.length, first.tone, first.k.startsWith('siege:')]).toEqual([31, 1, true]);
-    says(`"${first.tip.slice(0, first.tip.indexOf(' Nearest'))}"`);
+    expect([first.t.length, first.tone, first.k]).toEqual([28, 2, 'page:moves']);
+    says(`"${first.tip}"`);
+    const help = moves().sections[0], town = help.rows![0];
+    says(`${help.heading} and, first in it, "${town.title}" with the button ${town.buttons[0].label}`);
   }, 120000);
 
   it('Germany, September 1940: shores, small corps, and an order given once', () => {

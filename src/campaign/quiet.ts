@@ -130,6 +130,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   // (The campaign playtest of 26 December 2026.) An army his frontier posts have warned him of: the card stopped the run the month it came.
   { id: 'frontier', k: '^(goto:|page:moves$)', t: 'ARMY ON YOUR FRONTIER$', key: null, by: 'there', why: '' },
+  // (The newcomer's playtest of 26 December 2026.) The capital, and the country with it, can fall next month: a red alarm, every month it stands.
+  { id: 'seat-falls', k: '^((goto|siege):|page:moves$)', t: ' CAN FALL NEXT MONTH$', key: 'danger', by: 'stands', why: '{t}.' },
   // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
   // by itself, and names the place; so the row adds only the months in which an army there has grown.
   // (A town away from home that he has stood beside for longer, find 42 of the campaign's playtest, stopped it when it was new.)
