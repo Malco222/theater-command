@@ -16246,6 +16246,7 @@ try {
   if (buildDoorOn()) {
     for (const pair of [
       ['Winter is for building: open the ARSENAL and place one order.', 'Winter is for building: open BUILD and place one order.'],
+      ['While it rests, open the ARSENAL and place one order.', 'While it rests, open BUILD and place one order.'],
       ['in the ARSENAL', 'in BUILD'],
     ] as [string, string][]) if (!have.some(([was]) => was === pair[0])) have.push(pair);
   }
@@ -16353,10 +16354,13 @@ function lessonNow(moment: LessonMoment = {}) {
       lessonCuts = now;
     }
     const l = currentLesson(s, lessonBook, m, lessonStood);
-    // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. It goes
-    // before a lesson once the first that is due has had its months on the desk, and then has its own.)
+    // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. GOALS
+    // goes before a lesson once the first that is due has had its months on the desk, since it names a month that ends the
+    // campaign; the other three wait until every lesson that is due has had its own. So lesson 10, on winter, comes in the
+    // winter and not after them, in September: the newcomer's second playtest, 26 December 2026.)
     const next = l?.due === 'card' ? null : currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast, lessonStood);
-    const more = next && (!l || (!lessonStood(next.id) && (lessonSince[next.id] !== undefined || lessonStood(currentLesson(s, lessonBook, m)!.id)))) ? next : null;
+    const before = (id: string): boolean => lessonSince[id] !== undefined || lessonStood((id === 'goals' ? currentLesson(s, lessonBook, m) : l)!.id);
+    const more = next && (!l || (!lessonStood(next.id) && before(next.id))) ? next : null;
     if (lessonTip && !(lessonTip.acts < 1 && lessonTip.turn === s.turn)) lessonTip = null;
     // (A lesson that comes only with the month card goes before a tip, which waits until the card is put down.)
     if (lessonTip && !(l?.due === 'card' && m.card)) {
