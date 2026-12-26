@@ -40,6 +40,7 @@ import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
 import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
+import { wantsTroopship } from './farquay';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -1322,6 +1323,8 @@ export function programmeWants(g: Game, nat: string): string[] {
   const fleets = fleetsOf(g, nat);
   const bled = (id: string): number => { const m = g.convoys[id]; return m && m.turn >= g.turn - 1 ? m.loss ?? 0 : 0; };
   if (room('ship', 'dd') && NAVY.convoys.some((c) => c.to === nat && bled(c.id) >= P.bled)) out.push('ship:dd');
+  // (Taken harbours, release 2, farquay.ts behind its switch: a troopship for a staff whose ships cannot lift the force it has named a crossing for. Never with that rule off.)
+  if (wantsTroopship(g, nat)) out.push('ship:tp');
   const A = airBought(g, nat);
   const can = (w: Wing): boolean => room('air', w) && A.over[w] + ARSENAL.air[w].count <= P.share * A.base[w];
   const raid = g.raids[nat];

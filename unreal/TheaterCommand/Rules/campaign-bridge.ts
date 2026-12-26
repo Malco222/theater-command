@@ -143,6 +143,7 @@ import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitbac
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
+import { farQuayHelp, farQuayOn, setFarQuay } from '../../../src/campaign/farquay';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -1527,6 +1528,7 @@ function drawView(step = false) {
     colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
+    farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
@@ -13849,6 +13851,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = shipsOutHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'farquayrule') {
+    // (Release 2, farquay.ts: a computer country whose war by land is done sails from the harbours it has taken and
+    // orders the troopships it needs. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFarQuay(s, on);
+    note = farQuayHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'sidewarrule') {
     // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
     // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
@@ -15476,6 +15486,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   colonyhelprule: (s) => setColonyHelp(s, true),
   // (Release 2, shipsout.ts: armies overseas set out; switched in any month.)
   shipsoutrule: (s) => setShipsOut(s, true),
+  // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
+  farquayrule: (s) => setFarQuay(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
