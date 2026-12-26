@@ -19,6 +19,7 @@
 
 import { allied, headline, roomless, theName } from './game';
 import { canRaise, specOf } from './economy';
+import { inExile } from './exile';
 import { captured } from './lines';
 import { divisionsOf, growCorps } from './armies';
 import { islandOf, roomLeft } from './islands';
@@ -101,7 +102,14 @@ export const NO_ROOM = 'No room for it';
 export function whyNoPlace(g: Game, nat: string, kind: Kind, divs: number, region = -1, alone = false): string | null {
   if (!billeted(g, nat) || placesLeft(g, nat, region) > 0 || (!alone && divs > 0 && joinsOne(g, nat, kind, divs, region))) return null;
   const smaller = !alone && ownCorpsOn(g) && divs > SIZES.least && joinsOne(g, nat, kind, SIZES.least, region);
-  return `${NO_ROOM}: every province of ${theName(g.nations[nat])} holds five corps, those on order counted. ${smaller ? `${upOne(some(SIZES.least))} would still find a place in a corps that stands.` : retrainOn(g) && RETRAIN.kinds.includes(kind) ? 'March a corps out of the country first, or retrain one that stands.' : 'March a corps out of the country first.'}`;
+  const way = smaller ? `${upOne(some(SIZES.least))} would still find a place in a corps that stands.` : '', again = !way && retrainOn(g) && RETRAIN.kinds.includes(kind) ? ', or retrain one that stands' : '';
+  // (The second night of whole campaigns, 26 December 2026: Belgium fought on from the Congo, and for nine months its force
+  // was held up because "every province of Belgium holds five corps", with Brussels German and 25 provinces of the Congo
+  // empty.) Where new corps form in one place or two, or in the few harbours of a government in exile, they are named.
+  const at = g.regions.filter((r) => canRaise(g, nat, r)).map((r) => townName(r)), one = at.length === 1;
+  if (at.length && at.length <= (inExile(g, nat) ? 3 : 2))
+    return `${NO_ROOM}: ${one ? `new corps form at ${at[0]} alone, and it holds five` : `new corps form at ${at.slice(0, -1).join(', ')} and ${at[at.length - 1]} alone, and each holds five`}, those on order counted. ${way || `March a corps away from ${one ? 'there' : 'one of them'} first${again}.`}`;
+  return `${NO_ROOM}: every province of ${theName(g.nations[nat])} holds five corps, those on order counted. ${way || `March a corps out of the country first${again}.`}`;
 }
 const upOne = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
