@@ -9,6 +9,7 @@
 import { hashString } from '../../core/rng';
 import { turnToDate, type TicketLine } from '../../core/ticket';
 import { deckWorth } from '../../campaign/carriers';
+import { fleetHulls } from '../../campaign/hulls';
 import { fleetPower, toughOf, type SeaMeeting } from '../../campaign/navy';
 import { dcOf, shipKit, techRules } from '../../campaign/tech';
 import type { Fleet, Game } from '../../campaign/types';
@@ -238,6 +239,24 @@ export function sailorsOf(g: Game, zone: number): SeaSailors | null {
   return water ? { water } : null;
 }
 
+/**
+ * Names the battleships and carriers of the fleets that fight, with the admiral's orders on (release 2): the campaign's own
+ * (hulls.ts fleetHulls), the ones its report and an air strike on the same fleet give, none twice in a navy. A fleet with
+ * more of them than the record knows has the rest numbered. A record only: no figure of the field reads a name.
+ */
+function nameShips(g: Game, fleets: FleetTicket[]): void {
+  const used = new Map<string, Set<string>>();
+  for (const f of fleets) {
+    const taken = used.get(f.nat) ?? new Set<string>();
+    used.set(f.nat, taken);
+    for (const c of ['bb', 'cv'] as const) {
+      const names = fleetHulls(g, f.nat, f.name, c, Math.floor(f.ships[c] + 1e-9), taken);
+      if (names.length) (f.hulls ??= {})[c] = names;
+      for (const h of names) taken.add(h.name);
+    }
+  }
+}
+
 /** A fleet action the rules are about to fight (navy.ts seaBattles, through seaField), written out for the field. */
 export function seaTicket(g: Game, m: SeaMeeting): SeaTicket {
   const zone = g.seas[m.zone];
@@ -246,6 +265,7 @@ export function seaTicket(g: Game, m: SeaMeeting): SeaTicket {
     ...m.mine.map((id) => fleetTicket(g, byId.get(id)!, 'att')),
     ...m.met.map((id) => fleetTicket(g, byId.get(id)!, 'def')),
   ];
+  if (seaOrdersOn(g)) nameShips(g, fleets);
   const attNat = m.nat, defNat = byId.get(m.met[0])!.nat;
   const nation = (nat: string) => g.nations[nat];
   const human = (side: Side): boolean => !!g.human && fleets.some((f) => f.side === side && f.nat === g.human);
@@ -269,7 +289,7 @@ export function seaTicket(g: Game, m: SeaMeeting): SeaTicket {
 }
 
 /** A plain fleet for tests and the browser preview, with no game behind it. */
-export interface PlainFleet { name: string; nat: string; ships: Partial<SeaShips>; mul?: number; deck?: number; bombers?: number; admiral?: number; rows?: Partial<Record<SeaClass, ShipRow[]>> }
+export interface PlainFleet { name: string; nat: string; ships: Partial<SeaShips>; mul?: number; deck?: number; bombers?: number; admiral?: number; rows?: Partial<Record<SeaClass, ShipRow[]>>; hulls?: FleetTicket['hulls'] }
 
 /**
  * A ticket with no game behind it: two sides' fleets, their coasts' air, and a seed. 'odds', if given, scales the
@@ -287,7 +307,7 @@ export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Par
       id: id++, name: p.name, nat: p.nat, side, ships,
       mul: p.mul ?? 1, deck: p.deck ?? 1, bombers: p.bombers ?? 24 * (p.ships.cv ?? 0),
       admiral: p.admiral ? { name: `Admiral ${p.name}`, level: p.admiral } : null,
-      ...(rows ? { rows } : {}),
+      ...(rows ? { rows } : {}), ...(p.hulls ? { hulls: p.hulls } : {}),
     };
   };
   const fleets = [...o.att.map((p) => make(p, 'att')), ...o.def.map((p) => make(p, 'def'))];

@@ -21,6 +21,9 @@ export const ofFleet = (name: string): string => `of ${theFleet(name)}`;
  */
 export const headCount = (n: number): string => (n >= 1 && n <= 9 ? ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n - 1] : String(n));
 
+/** Words that open a sentence, with their capital: "The battleship Rodney". */
+export const opens = (s: string): string => `${s[0].toUpperCase()}${s.slice(1)}`;
+
 /** A list as English says it: "a, b and c". */
 export const andList = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 

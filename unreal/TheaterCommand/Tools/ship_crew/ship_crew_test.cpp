@@ -1,11 +1,13 @@
 // The ships' crews without the engine (Battle/ShipCrewCore, Battle/ShipCrewMen; the row "deckcrew"): every ship's crew file
 // against her model, and her men through a battle: at work, struck, at the fires, leaving her, and blown up. Holds that
-// every man stands on a deck, that none leaps, flies, gets stuck or goes through a pose the bank has not, and what a step costs.
+// every man stands on a deck, that none leaps, flies, gets stuck or goes through a pose the bank has not, that whoever ducks has
+// room for it beside her steel, and what a step costs.
 //
 // Usage: ship_crew_test Content/Models/Ships/Fine [NAME ...]
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipGunMounts.h"
+#include "ducks.h"
 #include "steel.h"
 
 #include <zlib.h>
@@ -28,6 +30,7 @@ namespace
 {
 	int Wrong = 0, Asked = 0;
 	std::map<std::string, int> Said;
+	int DuckMen = 0, DuckWas = 0, DuckNow = 0, DuckAsides = 0, DuckHunch = 0; // over all ships (HasRoomToDuck, DucksInItsPlace)
 	void Hold(bool bTrue, const std::string& Ship, const std::string& What)
 	{
 		++Asked;
@@ -287,6 +290,89 @@ namespace
 		Hold(Barred <= 2 + Stood / 25, Ship, std::to_string(Barred) + " of " + std::to_string(Stood) + " places beside a turned gun where a man stood are in a guard rail or outside it");
 	}
 
+	/** Her crew file's words on where each man ducks keep him out of her steel, but for a few who stand in it as she was built. */
+	void HasRoomToDuck(const std::string& Ship, const Plan& P, const ShipCrewSteel::Steel& Hers, const ShipCrewSteel::Crouched& Down)
+	{
+		constexpr int Deep = 40; // lines of his body with steel through them: a shoulder, or his head
+		std::vector<ShipCrewSteel::Piece> Near, Gun;
+		int Now = 0, Without = 0;
+		for (const Post& M : P.Posts)
+		{
+			ShipCrewSteel::Crouched::Steels(P, M, Hers, Near, Gun);
+			Without += Down.Through(Near, 0.0, 0.0, 0.0, Deep) > Deep ? 1 : 0;
+			Now += (M.bDucks ? Down.Through(Near, M.DuckX, M.DuckY, M.DuckTurn, Deep) : M.Does == Move::Sit ? Down.Seated(Near, Deep) : Down.Hunched(Near, M.DuckX, M.DuckY, M.DuckTurn, Deep)) > Deep ? 1 : 0;
+			Hold(std::hypot(M.DuckX, M.DuckY) < 0.45, Ship, "a man goes too far to duck");
+			++DuckMen;
+		}
+		DuckWas += Without;
+		DuckNow += Now;
+		Hold(Now <= Without && Now <= 2 + static_cast<int>(P.Posts.size()) / 7, Ship, std::to_string(Now) + " of " + std::to_string(P.Posts.size()) + " men duck into her steel (" + std::to_string(Without) + " where they stand)");
+	}
+	/** Water comes down on all of her, her light guns turned away from where they were built pointing: each man at his post goes
+	 * down where her file has room for him, turned with his gun, in one movement, and stands as he did before once it is over. */
+	void DucksInItsPlace(const std::string& Ship, const Plan& P)
+	{
+		constexpr double Dt = 1.0 / 30.0, Deg = 3.14159265358979 / 180.0;
+		Crew C;
+		C.Begin(P, 31u, 0.0);
+		std::vector<Laid> Guns;
+		for (const Turner& Gun : P.Turning) Guns.push_back({ Gun.N, 90.0, 0.0 });
+		C.Lay(Guns);
+		struct Drawn
+		{
+			uint32_t Seed = 0;
+			Place At;
+			double Facing = 0.0, Down = 0.0;
+		};
+		std::vector<Drawn> Was;
+		int Asides = 0, Hunch = 0, Late = 0, Whole = 0;
+		for (int K = 1; K <= 18 * 30; ++K)
+		{
+			const double T = K * Dt;
+			if (K == 60) C.Water({ 0.0, 0.0, 0.0 }, 2.0 * P.Long, 5.0, 0.0);
+			C.Lay(Guns);
+			C.Step(T, false, { 0.0, 0.0, 1.0 });
+			Was.resize(std::max(Was.size(), C.Men().size()));
+			for (size_t N = 0; N < C.Men().size(); ++N)
+			{
+				const Man& M = C.Men()[N];
+				if (M.State == Man::Is::Away) continue;
+				Drawn Is { M.Seed, M.At, M.Facing, Was[N].Down };
+				Is.At = Tucked(M, M.At, Is.Facing);
+				Is.Down = M.State == Man::Is::Down && (M.Now == Move::Duck || M.Now == Move::Hunch) ? Is.Down + Dt : 0.0;
+				char Where[96];
+				std::snprintf(Where, sizeof(Where), " (%zu, post %d, %.1f s)", N, M.Post, T);
+				if (Was[N].Seed == M.Seed)
+				{
+					const double Far = std::hypot(Is.At.X - Was[N].At.X, Is.At.Y - Was[N].At.Y);
+					Hold(Far < 7.5 * Dt + 0.02, Ship, "a man who ducks leaps " + std::to_string(Far) + " m" + Where);
+					if (M.Tuck > 0.0) Hold(std::fabs(std::remainder(Is.Facing - Was[N].Facing, 360.0 * Deg)) < 0.8, Ship, "a man who ducks spins" + std::string(Where));
+				}
+				Was[N] = Is;
+				if (M.Post < 0 || M.State == Man::Is::Dead) continue;
+				const Post& Of = P.Posts[static_cast<size_t>(M.Post)];
+				if (M.State == Man::Is::AtPost && T > 14.0)
+				{
+					++Whole;
+					Late += M.Tuck > 0.0 ? 1 : 0;
+				}
+				// (down for a second: wherever he stood at his post, his place for it is told from there)
+				if (Is.Down < 1.0 || Is.Down >= 1.0 + Dt) continue;
+				const Place Stands = Of.Turns >= 0 ? StoodBy(P, Of, { Of.Gun, M.Round, 0.0 }).At : Of.At;
+				if (std::hypot(M.At.X - Stands.X, M.At.Y - Stands.Y) > 0.02) continue;
+				const double Faces = Of.Facing + M.Round * Deg, Co = std::cos(Faces), Si = std::sin(Faces);
+				const Place To { M.At.X + Of.DuckX * Co - Of.DuckY * Si, M.At.Y + Of.DuckX * Si + Of.DuckY * Co, M.At.Z };
+				Hold(M.Tuck == 1.0 && std::hypot(Is.At.X - To.X, Is.At.Y - To.Y) < 0.005 && std::fabs(std::remainder(Is.Facing - Faces - Of.DuckTurn, 360.0 * Deg)) < 0.005, Ship, "a man has not ducked where he has room" + std::string(Where));
+				Hold((M.Now == Move::Duck) == Of.bDucks, Ship, "a man without room goes down, or one with room does not" + std::string(Where));
+				Asides += Of.DuckX != 0.0 || Of.DuckY != 0.0 || Of.DuckTurn != 0.0 ? 1 : 0;
+				Hunch += M.Now == Move::Hunch ? 1 : 0;
+			}
+		}
+		Hold(Late == 0 && Whole > 0, Ship, std::to_string(Late) + " of " + std::to_string(Whole) + " men at their posts still stand where they ducked");
+		DuckAsides += Asides;
+		DuckHunch += Hunch;
+	}
+
 	std::map<Man::Is, int> Count(const Crew& C)
 	{
 		std::map<Man::Is, int> Out;
@@ -308,6 +394,12 @@ int main(int Argc, char** Argv)
 			if (File.size() > Ends.size() && File.compare(File.size() - Ends.size(), Ends.size(), Ends) == 0) Ships.push_back(File.substr(0, File.size() - Ends.size()));
 		}
 		std::sort(Ships.begin(), Ships.end());
+	}
+	ShipCrewSteel::Crouched Ducker;
+	{
+		std::string Error;
+		const std::string Men = Folder + "/../../Soldiers/";
+		Hold(Ducker.Make(Text(Men + "soldier_USA_sailor.json"), Text(Men + "sailor_helmets.json"), Error), "a sailor", "no body: " + Error);
 	}
 	double Worst = 0.0, All = 0.0;
 	long Steps = 0;
@@ -380,6 +472,8 @@ int main(int Argc, char** Argv)
 				Hold(std::any_of(Mounts.Mounts.begin(), Mounts.Mounts.end(), [&Gun](const ShipGunMounts::Mount& Of) { return Of.N == Gun.N && std::hypot(Of.AxisFore - Gun.X, Of.AxisRight - Gun.Y) < 0.01 && std::fabs(Of.Lift - Gun.Lift) < 0.6; }), Name, "a gun that turns about another place: run stations again");
 			}
 			if (!P.Turning.empty()) AtGunsThatTurn(Name, P, Hers);
+			HasRoomToDuck(Name, P, Hers, Ducker);
+			DucksInItsPlace(Name, P);
 			double Z = 0.0;
 			for (const int S : { 0, 1 })
 			{
@@ -576,6 +670,7 @@ int main(int Argc, char** Argv)
 		std::printf("%-18s %3zu posts, %2zu beats, %3zu + %3zu at the rails, %3zu doors; %s\n", Name.c_str(), P.Posts.size(), P.Beats.size(), P.Rails[0].size(), P.Rails[1].size(), P.Doors.size(), Told.c_str());
 	}
 	std::printf("%d ships whose loaders serve the gun that fires\n", Told1);
+	std::printf("%d men who duck: %d with a shoulder or a head in her steel, %d where they stand; %d go aside for it, %d stay on their feet\n", DuckMen, DuckNow, DuckWas, DuckAsides, DuckHunch);
 	std::printf("a step of a ship's crew: %.3f ms, the longest %.2f ms\n", All / std::max(1L, Steps), Worst);
 	std::printf("%d of %d held\n", Asked - Wrong, Asked);
 	return Wrong == 0 && Asked > 0 ? 0 : 1;

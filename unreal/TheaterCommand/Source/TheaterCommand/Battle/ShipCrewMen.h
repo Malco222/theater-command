@@ -69,6 +69,7 @@ namespace ShipCrew
 		Crest,    // off its head onto the deck between its grab bars (backward: out between them and onto it)
 		Board,    // off its head over the wall it stands against, by the rim (backward: out over it and onto the ladder)
 		Slip,     // down a ship's side as she rolls over: on his seat, leaning back on his hands, his feet before him
+		Hunch,    // his arms about his head and his head down, on his feet: where he has no room to Duck
 		Count
 	};
 	constexpr int Moves = static_cast<int>(Move::Count);

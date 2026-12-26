@@ -1085,10 +1085,10 @@ namespace SeaAdmiral
 				bool bBad = false;
 				const char* State = Plight(P, I, bBad);
 				const bool bWideCard = W >= 118.0;
-				// "Battleship 1"; on a narrower card "Battleship" is said by her outline, and her number stands by it.
+				// "Battleship 1", "Rodney"; on a narrower card "Battleship" is said by her outline, and her number stands by it.
 				const std::string Name = bWideCard ? P.Name : P.Name.substr(P.Name.rfind(' ') == std::string::npos ? 0 : P.Name.rfind(' ') + 1);
 				const double Nx = Cx + 47.0;
-				if (bWideCard) B.Say(OnDesk + 3, Nx, Y + 13.0, Fit(B, Name, 9, true, W - 52.0), 9, true, Cream.At(A));
+				if (bWideCard || !P.Rank.empty()) { const int Size = bWideCard ? 9 : 8; B.Say(OnDesk + 3, Nx, Y + 13.0, Fit(B, P.Name, Size, true, W - 52.0), Size, true, Cream.At(A)); }
 				else B.Say(OnDesk + 3, Nx, Y + 13.0, Name, 11, true, Cream.At(A));
 				const Told& O = P.bAsked ? P.Asked : P.Order;
 				const char* Doing = bOut ? (P.State == Being::Gone ? "lost" : "out") : O.What == Deed::Attack ? (P.What == Kind::Carrier ? "striking" : "engaging") : O.What == Deed::Move ? "steering" : O.What == Deed::Hold ? "holding" : O.What == Deed::Broadside ? "side-on" : O.What == Deed::Leave ? "leaving" : P.Foe >= 0 ? "firing" : "";
@@ -1100,11 +1100,14 @@ namespace SeaAdmiral
 			else
 			{
 				const double Sw = std::min(W - 22.0, 34.0);
-				Outline(B, OnDesk + 2, Cx + 5.0, Y + 20.0, Sw, P.What, Hull0);
+				// (one with a name has it over her outline, right across the card)
+				const bool bByName = !P.Rank.empty();
+				Outline(B, OnDesk + 2, Cx + 5.0, Y + (bByName ? 28.5 : 20.0), Sw, P.What, Hull0);
 				const size_t Cut0 = P.Name.rfind(' ');
 				bool bBad = false;
 				if (Plight(P, I, bBad) && bBad && !bOut) B.Tri(OnDesk + 3, Cx + W - 13.0, Y + 23.5, Cx + W - 5.0, Y + 23.5, Cx + W - 9.0, Y + 17.0, Alarm);
-				B.Say(OnDesk + 3, Cx + W - 5.0, Y + 10.5, Cut0 == std::string::npos ? P.Name.substr(0, 2) : P.Name.substr(Cut0 + 1), 9, true, Cream.At(A), 1.0);
+				if (bByName) B.Say(OnDesk + 3, Cx + W / 2.0, Y + 9.5, Fit(B, P.Name, 8, true, W - 6.0), 8, true, Cream.At(A), 0.5);
+				else B.Say(OnDesk + 3, Cx + W - 5.0, Y + 10.5, Cut0 == std::string::npos ? P.Name.substr(0, 2) : P.Name.substr(Cut0 + 1), 9, true, Cream.At(A), 1.0);
 			}
 			Strength(B, OnDesk + 2, Cx + 6.0, Y + H - 7.0, W - 12.0, 3.4, P, Gold.At(A));
 			// (in a crowded tray the kind's own card has its number: hers only when she is tied otherwise)
@@ -1298,7 +1301,7 @@ namespace SeaAdmiral
 			}
 			const Piece& Lead = *I.Find(I.Hand.front());
 			const int N = static_cast<int>(I.Hand.size());
-			const std::string Who = N == 1 ? "Your " + Lead.Called : std::to_string(Ships) + " ships in hand", What = N == 1 ? I.Doing(Lead) : std::string();
+			const std::string Who = N == 1 ? "Your " + Lead.Rank + Lead.Called : std::to_string(Ships) + " ships in hand", What = N == 1 ? I.Doing(Lead) : std::string();
 			struct One { const char* Words; const char* Key; const char* Name; bool bLit; };
 			One All[9];
 			int M = 0;
