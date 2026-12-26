@@ -1895,6 +1895,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// always passed and neither recipe file is laid over the kit's, below: Battle/SeaSplashRows.h)
 	bSplashRows = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSplashes=");
 	bTorpedoColumn = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTorpedoColumn=");
+	// (and the dye in the big guns' shells, -TheaterSeaDye=1, Battle/SeaDye.h: it colours those naval columns, so without them
+	// it is refused and taken as off)
+	{
+		bool bRefused = false;
+		bShellDye = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaDye=", bSplashRows, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDye=1 refused: it colours the naval columns of water, and -TheaterSeaSplashes=1 is not on. Taken as off."));
+		}
+	}
 	// (the owner's own sight of his sea battles, 23 December: the tracers of the ships' anti-aircraft guns as thin streaks,
 	// -TheaterSeaTracers=1, laid over the recipe below, and a flag on every ship, -TheaterSeaFlags=1, set on the stage
 	// before a ship is laid; each its own and both off by default)
@@ -4277,7 +4287,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				const char* Column = SeaSplashRows::Shell(E.What, E.Size, bSplashRows);
-				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
+				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"), false, FVector::ZeroVector, FVector::ZeroVector, bShellDye ? Wide(E.Text) : FString());
 				if (bFlungWater)
 				{
 					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)

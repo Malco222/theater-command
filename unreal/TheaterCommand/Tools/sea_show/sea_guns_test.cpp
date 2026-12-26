@@ -2,11 +2,14 @@
 // and cant keep shooting"): the battles recorded with the rule on, played through the show, and the show asked of every ship and
 // every salvo whether the picture keeps to it. No engine. Usage: sea_guns_test recording.json ... (run.sh hands it all of them;
 // one whose field does not have the rule is only played far enough to see that nothing of this shows in it). And the rounds of the
-// guns along the ships' sides (SideRound), which only miss.
+// guns along the ships' sides (SideRound), which only miss. And the dye in the big guns' shells (Battle/SeaDye.h).
+#include "Battle/NavyKin.h"
+#include "Battle/SeaDye.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
 #include "Battle/ShipTurrets.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -170,6 +173,78 @@ namespace
 		Check(FromNone == 0, Name + ": a ship fired with no turret that works and can point there, " + S(FromNone) + " times");
 		Check(Partly > 0, Name + ": ships fight on with some of their guns gone");
 		if (bOwnModels) Check(Lame > 0, Name + ": and fire with those that are left");
+	}
+
+	/** Which ship's shells are dyed, and that no two ships of a battle have one dye. */
+	void Dyes()
+	{
+		for (const std::string Navy : { "USA", "UK", "FRA", "JAP" })
+		{
+			const std::vector<std::string>& Has = SeaDye::Of(Navy);
+			Check(Has.size() == 6 && std::set<std::string>(Has.begin(), Has.end()).size() == 6, "dyes: six of its own, " + Navy);
+		}
+		SeaDye::Loads Loads;
+		const std::string First = Loads.For(1, "bb", "UK", 381.0), Second = Loads.For(2, "bb", "UK", 381.0), Foe = Loads.For(3, "bb", "JAP", 410.0);
+		Check(First == "red" && Second == "yellow", "dyes: each ship her own, " + First + " and " + Second);
+		Check(Foe == "pink", "dyes: the enemy one that is not taken, " + Foe);
+		Check(Loads.For(1, "bb", "UK", 381.0) == First && Loads.Has(1) == First && Loads.Has(9).empty(), "dyes: she keeps hers");
+		Check(Loads.For(4, "bb", "GER", 380.0).empty() && Loads.For(5, "ca", "ITA", 203.0).empty() && Loads.For(6, "ca", "SOV", 180.0).empty(), "dyes: none in a German, Italian or Soviet shell");
+		Check(Loads.For(7, "bb", "JAP", 460.0).empty() && Loads.For(8, "dd", "USA", 127.0).empty(), "dyes: none in a 46 cm shell or a destroyer's");
+		int White = 0;
+		for (int K = 10; K < 16; ++K) White += Loads.For(K, "ca", "USA", 203.0).empty() ? 1 : 0;
+		Check(White == 3, "dyes: six ships' and no more, " + S(White));
+	}
+
+	/** The same in a battle as it is recorded: what falls in the sea says what it was loaded with. */
+	void DyedFalls(const std::string& Path)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		std::stringstream Text;
+		Text << In.rdbuf();
+		SeaFeed::Recording Rec;
+		std::string Error;
+		if (!SeaFeed::ReadRecording(Text.str(), Rec, Error) || Rec.Views.empty()) return; // (Play has said so)
+		SeaShow::Show Show;
+		Show.SetField(Rec.Board);
+		Show.SetMine(SeaFeed::SideOf(Rec.Views.front().Head.Me));
+		const std::string Name = Path.substr(Path.find_last_of('/') + 1);
+		std::map<int, std::pair<std::string, std::string>> Who; // (each ship: her class, her navy)
+		for (const SeaFeed::Frame& F : Rec.Views)
+		{
+			for (const auto& P : F.Pieces) Who[P.Id] = { P.Class, NavyKin::ShipsOf(P.Nation) };
+		}
+		size_t Taken = 0;
+		int Frames = 0, Falls = 0, Dyed = 0, Odd = 0;
+		std::set<std::string> Seen;
+		for (double T = Rec.Views.front().Head.T; T <= Rec.Views.back().Head.T + 1e-6 && Frames < 9000; T += 0.1, ++Frames)
+		{
+			for (; Taken < Rec.Views.size() && (Taken < 2 || Rec.Views[Taken].Head.T <= T + 6.0); ++Taken)
+			{
+				const SeaFeed::Frame& F = Rec.Views[Taken];
+				Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
+			}
+			Show.Eye = SeaShow::Vec(Rec.Board.Size * 0.5, Rec.Board.Size * 0.5 - 3000.0, 900.0);
+			Show.Effects.clear();
+			Show.Advance(T);
+			for (const SeaShow::Fx& E : Show.Effects)
+			{
+				if (E.Kind != SeaShow::FxKind::Splash) continue;
+				++Falls;
+				if (E.Text.empty()) continue;
+				++Dyed;
+				Seen.insert(E.Text);
+				Odd += SeaDye::Of("USA").end() == std::find(SeaDye::Of("USA").begin(), SeaDye::Of("USA").end(), E.Text) ? 1 : 0;
+			}
+		}
+		size_t Loaded = 0;
+		for (const auto& One : Who)
+		{
+			Loaded += (One.second.first == "bb" || One.second.first == "ca") && !SeaDye::Of(One.second.second).empty() ? 1 : 0;
+		}
+		Check(Odd == 0, Name + ": dyes: one that nobody has, " + S(Odd));
+		Check(Seen.size() <= std::min<size_t>(6, Loaded), Name + ": dyes: more colours than ships that carry them, " + S(static_cast<double>(Seen.size())) + " of " + S(static_cast<double>(Loaded)));
+		Check(Loaded || Dyed == 0, Name + ": dyes: coloured water, and no ship with a dye");
+		std::printf("  %s: dyes: %zu ships that carry them, %d of %d columns, %zu colours\n", Name.c_str(), Loaded, Dyed, Falls, Seen.size());
 	}
 
 	/** The rounds of the guns along the ships' sides (Show::SideRound; row seasideguns): the battle twice, once with every ship
@@ -365,12 +440,14 @@ int main(int Argc, char** Argv)
 {
 	OnModels();
 	Stands();
+	Dyes();
 	for (int K = 1; K < Argc; ++K)
 	{
 		Play(Argv[K], false);
 		Play(Argv[K], true);
 		SideRounds(Argv[K], false);
 		SideRounds(Argv[K], true);
+		DyedFalls(Argv[K]);
 	}
 	std::printf("%d checks: %d passed, %d failed\n", Passes + Failures, Passes, Failures);
 	std::printf(Failures ? "SOME CHECKS FAILED\n" : "ALL CHECKS PASSED\n");

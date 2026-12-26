@@ -167,6 +167,9 @@ namespace SeaLookSwitches
 		// (and "Make the water missed shots dramatic", "Make the waves dynamic hitting the hull": a bow filmed as it goes into a sea,
 		// and a deck as the water of a near miss comes down on its men, Battle/SeaPlunge.h and Battle/SeaSoak.h)
 		{ "TheaterSeaDrench=", "0", "with Grand", "grand", true },
+		// (a thought of our own, 26 December: each big ship's shells throw up water of their own colour, so that he can tell whose
+		// fall beside the enemy, Battle/SeaDye.h)
+		{ "TheaterSeaDye=", "0", "with Splashes", "splashes", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

@@ -475,6 +475,9 @@ private:
 	/** The sea's dramatic splashes (Battle/SeaSplashRows.h), as the scene took them at its opening, both off by default: the
 	 * naval columns by calibre (-TheaterSeaSplashes=1) and a torpedo's own column (-TheaterSeaTorpedoColumn=1). */
 	bool bSplashRows = false, bTorpedoColumn = false;
+	/** Whether the shells of battleships and heavy cruisers throw up water of their ship's own colour (Battle/SeaDye.h,
+	 * -TheaterSeaDye=1, only with bSplashRows). */
+	bool bShellDye = false;
 	/** The ships' anti-aircraft tracers as thin streaks (-TheaterSeaTracers=1: battle-fx-sea-tracers.json over the kit's
 	 * recipe), and each ship her nation's flag, moving in the wind (-TheaterSeaFlags=1: Battle/SeaFlags.h, drawn by the
 	 * stage); both off by default, as the scene took them at its opening. */
