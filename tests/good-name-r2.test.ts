@@ -805,7 +805,13 @@ describe('Your word follows you: allies who notice', () => {
       try { M.lettersArrive(opens); } finally { none.mockRestore(); }
       expect(saveGame(opens)).toBe(book);
       const wants = vi.spyOn(M, 'wantsOfYou').mockImplementation(() => [{ ...l.asks[0] }, { kind: 'goods', good: 'pp', amt: 2, months: 3 }]);
-      try { M.lettersArrive(opens); } finally { wants.mockRestore(); }
+      // (Nor where the enemy has entered his own country since: nobody asks more of him then, and the call is taken back
+      // whatever it asks. A pretend Romania's was reworded for money on the day the Soviet army crossed its border.)
+      const invaded = clone(opens);
+      invaded.regions.find((r) => r.owner === 'ITA' && !r.overseas && r.nb.length > 0)!.ctrl = 'FRA';
+      expect(A.homeInvaded(invaded, 'ITA')).toBe(true);
+      const home = saveGame(invaded);
+      try { M.lettersArrive(invaded); expect(saveGame(invaded)).toBe(home); M.lettersArrive(opens); } finally { wants.mockRestore(); }
       expect(L).toMatchObject({ id: l.id, call: l.call, until: l.until, asks: [{ kind: 'goods', good: 'pp', amt: 2 }] });
       expect(M.askGone(opens, L)).toBeNull();
       expect(M.letterWords(opens, L)).toMatch(/If your army cannot come, send me 200 in money a month for 3 months\.$/);

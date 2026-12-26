@@ -1549,7 +1549,10 @@ export function lettersArrive(g: Game): void {
       ask = favorAsks(g, owed, l.turn).find((x) => x.kind === 'goods') ?? null;
       if (!ask && !had) delete owed.back;
     }
-    if (!ask) continue;
+    // (A call to a player whose own country the enemy has entered is taken back whatever it asks: a pretend Romania's call
+    // from Germany was reworded for money on the day the Soviet army crossed its border, and the month's news read
+    // "Germany writes to you: "The enemy stands in your own country now. Forget what I asked."")
+    if (!ask || askGone(g, { ...l, asks: [ask] })) continue;
     l.asks = [ask];
     const head = theWords(`A letter from ${The(g, l.nat)}`);
     for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn >= g.turn - 1; i--) {
