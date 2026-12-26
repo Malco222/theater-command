@@ -3232,7 +3232,9 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Ends.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 				Ends.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 			}
-			if (!Clip.Deploying() && !G.bAllBack && !HisBroke(&S))
+			// (nor while his army chases a beaten one: the rules refuse it then, and END THE CHASE stands over the field)
+			const bool bChase = S.Rec.bLive && S.Rec.After == 2 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
+			if (!Clip.Deploying() && !G.bAllBack && !bChase)
 			{
 				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
 			}
