@@ -143,6 +143,9 @@ namespace SeaDirector
 	/** How far the horizon leans in a picture made from her deck, degrees (SeaLiveEye::Shot::Roll): whoever holds the camera stands
 	 * as she does. */
 	double Leans(const Aboard::Frame& Deck, const Vec& Eye, const Vec& Look);
+	/** A man aboard leans with her, but the further she goes the more he keeps himself upright: past eight degrees the picture
+	 * follows her less and less, and never beyond eleven. */
+	double Upright(double Lean);
 
 	/** How a ship goes down as she is drawn (the stage gives it: AAirStage::GoesDown; another may stand in for it in a test). */
 	struct Doom
@@ -305,6 +308,10 @@ namespace SeaDirector
 		/** Clear water for a shot's camera and nothing between it and her as the ships go on: 2 all the way, 1 all but the end,
 		 * 0 not. */
 		int Clears(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
+		/** How bright what one sees of a ship on this heading is from that bearing off her (radians): her side and her end faces, as
+		 * much of each as shows, by how squarely the sun falls on them. A sun that only grazes her side leaves it as black as one
+		 * behind it. -1 nothing in the sun, 1 the most of it, 0 without a sun. */
+		double BrightFrom(double Heading, double From) const;
 		/** How much of her smoke hides in a shot's first seconds, 0 to 1 (1 too where a column comes down on the camera). */
 		double Smothered(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		/** Where a shot's camera stands and looks, U of the way through it, with what it shows at Ship. */

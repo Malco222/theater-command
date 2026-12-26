@@ -119,6 +119,12 @@ namespace SeaDirector
 		return std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
 	}
 
+	double Upright(double Lean)
+	{
+		const double Is = std::fabs(Lean);
+		return Is <= 8.0 ? Lean : std::copysign(8.0 + 3.0 * (1.0 - std::exp((8.0 - Is) / 3.0)), Lean);
+	}
+
 	const ShipOut* Director::Afloat(const Seen& In, int Key)
 	{
 		const ShipOut* Ship = In.Show && Key >= 0 ? In.Show->Ship(Key) : nullptr;
@@ -324,6 +330,7 @@ namespace SeaDirector
 				Best.Due = BattleT + When;
 				Best.Lead = 6.5;
 				Best.Worth = (Off < 0.45 * Ship.Long ? 64.0 : 40.0) * (0.6 + 0.4 * Weight(Ship));
+				if (bGrand) Best.Worth += 10.0 * std::min(BrightFrom(H, std::atan2(-Dx, -Dy)), 0.0);
 			}
 			if (Best.On >= 0) Out.push_back(Best);
 		}
@@ -344,6 +351,12 @@ namespace SeaDirector
 				B.Due = BattleT + D / Plane.Speed;
 				B.Lead = 7.0;
 				B.Worth = (Plane.Role == "level" ? 34.0 : 56.0) * (0.6 + 0.4 * Weight(Ship)) + (Plane.bToHit ? 22.0 : 0.0);
+				if (bGrand)
+				{
+					// (they come from every side: rather with one that has the sun on what it goes at)
+					const double Is = BrightFrom(Ship.Heading * Rad, std::atan2(-Dx, -Dy));
+					B.Worth += Is > 0.0 ? 6.0 * Is : 16.0 * Is;
+				}
 				Out.push_back(B);
 			}
 		}
@@ -718,15 +731,7 @@ namespace SeaDirector
 		// (1 where the sun is on the side of her he sees, -1 where that side is in the shade: off the sun's shoulder it still can be,
 		// where she lies across the light)
 		const auto Sunny = [this, H](double From_) { return bSun ? std::clamp(2.0 * (std::sin(From_ - H) > 0.0 ? 1.0 : -1.0) * std::sin(SunFrom * Rad - H), -1.0, 1.0) : 0.0; };
-		// (and how bright what he sees of her is: her side and her end faces, as much of each as shows, by how squarely the sun falls on
-		// them. A sun that only grazes her side leaves it as black as one behind it. -1 nothing in the sun, 1 the most of it)
-		const auto Bright = [this, H](double From_)
-		{
-			if (!bSun) return 0.0;
-			const double View = From_ - H, Sun = SunFrom * Rad - H, Side = std::fabs(std::sin(View)), End = 0.3 * std::fabs(std::cos(View));
-			const double OnSide = std::max(std::sin(View) > 0.0 ? std::sin(Sun) : -std::sin(Sun), 0.0), OnEnd = std::max(std::cos(View) > 0.0 ? std::cos(Sun) : -std::cos(Sun), 0.0);
-			return std::clamp(2.9 * (Side * OnSide + End * OnEnd) / (Side + End) - 1.0, -1.0, 1.0);
-		};
+		const auto Bright = [this, H](double From_) { return BrightFrom(H, From_); };
 		double Good = 1.0;
 		switch (From.What)
 		{
@@ -1228,6 +1233,14 @@ namespace SeaDirector
 		return Good;
 	}
 
+	double Director::BrightFrom(double Heading, double From) const
+	{
+		if (!bSun) return 0.0;
+		const double View = From - Heading, Sun = SunFrom * Rad - Heading, Side = std::fabs(std::sin(View)), End = 0.3 * std::fabs(std::cos(View));
+		const double OnSide = std::max(std::sin(View) > 0.0 ? std::sin(Sun) : -std::sin(Sun), 0.0), OnEnd = std::max(std::cos(View) > 0.0 ? std::cos(Sun) : -std::cos(Sun), 0.0);
+		return std::clamp(2.9 * (Side * OnSide + End * OnEnd) / (Side + End) - 1.0, -1.0, 1.0);
+	}
+
 	double Director::Smothered(const Seen& In, const Take& Of, const ShipOut& Ship) const
 	{
 		const double Pace = PaceOf(Of.What, In.Pace), H = Ship.Heading * Rad, Long = LongOf(In, Ship);
@@ -1557,7 +1570,7 @@ namespace SeaDirector
 		const double Up = Ship.Heave + Now.Ahead * std::sin(Pitch) - Now.Abeam * std::sin(Heel);
 		Out.Eye.Z += Up;
 		Out.Look.Z += Up + Far * (Ahead * std::sin(Pitch) - Right * std::sin(Heel));
-		Out.Roll = Ship.Heel * Ahead + Ship.Pitch * Right;
+		Out.Roll = Upright(Ship.Heel * Ahead + Ship.Pitch * Right);
 	}
 
 	void Director::Boat(const Seen& In, Shot& Out) const
@@ -1600,7 +1613,7 @@ namespace SeaDirector
 			}
 			Hers += Follows;
 			Out.Look = Deck.Point(Hers);
-			Out.Roll = Leans(Deck, Out.Eye, Out.Look);
+			Out.Roll = Upright(Leans(Deck, Out.Eye, Out.Look));
 			return Out;
 		}
 		if (Now.What == Kind::Drench)
@@ -1610,7 +1623,7 @@ namespace SeaDirector
 			const double K = SeaSoak::Turned(Now.T), After = Now.T - Now.Wets, Ducks = Soft(After / 0.22) * (1.0 - Soft((After - 0.5) / 1.3));
 			Out.Eye = Deck.Point(Now.Stand.Eye0) - Deck.Up * (0.13 * Ducks);
 			Out.Look = Deck.Point(Now.Stand.Look0 + (Now.Stand.Look1 - Now.Stand.Look0) * K) - Deck.Up * (0.25 * Ducks);
-			Out.Roll = Leans(Deck, Out.Eye, Out.Look) + 0.9 * Ducks * std::sin(9.0 * After);
+			Out.Roll = Upright(Leans(Deck, Out.Eye, Out.Look)) + 0.9 * Ducks * std::sin(9.0 * After);
 			return Out;
 		}
 		// Off her rail, in the air as from a boat's davit: level while she leans, and slow to follow as she settles.
@@ -1895,7 +1908,7 @@ namespace SeaDirector
 			const bool bHerLast = bEpic && !Ripe.empty() && Now.What == Kind::Sinking && Now.T >= Now.Least && All[Ripe.front().second].What == Kind::LastOf && All[Ripe.front().second].On == Now.On;
 			if (Ripe.empty() || All[Ripe.front().second].Due < 0.0 || (!bHerLast && Ripe.front().first < (bBusy ? 1.6 : 1.2) * Now.Worth + 8.0)) return Last = Picture(In, Dt);
 		}
-		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < 2.6 || (Soon < 2.2 && (Ripe.empty() || All[Ripe.front().second].Due < 0.0))))
+		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < 2.6 || (Soon < 2.2 && Silent <= Pause && (Ripe.empty() || All[Ripe.front().second].Due < 0.0))))
 		{
 			return Last = Picture(In, Dt); // (something is about to happen: it waits for it)
 		}
