@@ -15,7 +15,7 @@
   "fallsLight": { "takes": ["water_falls_light_01", "water_falls_light_02", "water_falls_light_03"], "db": -2, "family": "sea_falls", "within": 700, "apart": 0.7, "most": 3 },
   "deck": { "takes": ["water_aboard_01", "water_aboard_02", "water_aboard_03"], "db": 0, "family": "sea_wash", "within": 160, "apart": 0.6, "most": 3 },
   "plane": { "takes": ["plane_sea_01", "plane_sea_02"], "db": 2, "family": "sea_falls", "within": 2200, "apart": 0.3, "most": 3 },
-  "fills": { "takes": ["ship_fills_01", "ship_fills_02"], "db": 0, "family": "sea_sinking", "within": 700, "apart": 9.5, "most": 1, "from": 0.1, "_from": "of her way down, 0 to 1" },
+  "fills": { "takes": ["ship_fills_01", "ship_fills_02"], "db": 4, "family": "sea_sinking", "within": 700, "apart": 9.5, "most": 1, "from": 0.1, "_from": "of her way down, 0 to 1; louder than its take asks, or the battle round a sinking ship covers it" },
   "closes": { "takes": ["sea_closes_01", "sea_closes_02"], "db": 2, "family": "sea_sinking", "within": 900, "apart": 2, "most": 2, "at": 0.9 },
   "hatch": { "takes": ["hatch_slam_01", "hatch_slam_02", "hatch_slam_03"], "db": 0, "family": "deck_feet", "within": 90, "apart": 0.35, "most": 4 }
  }
