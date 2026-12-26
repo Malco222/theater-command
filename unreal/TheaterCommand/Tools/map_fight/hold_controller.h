@@ -114,7 +114,7 @@ public:
 	FWatchBack WatchBack;
 	static FString HeadThe(const FString& Name) { return Name; }
 	int32 WatchFightDue = INDEX_NONE, WatchIndex = 0, NearShown = 0, NearCount = 0, NearLeftOut = 0, TakeRegion = INDEX_NONE;
-	bool bWatchNear = false, bWatchEvery = false, bWatchAll = true, bEnemyMoves = true, bAlliesThisWatch = true, bArrowsGrowing = false;
+	bool bWatchNear = false, bWatchAll = true, bEnemyMoves = true, bAlliesThisWatch = true, bArrowsGrowing = false;
 	double WatchNext = 0.0, ArrowsSince = 0.0;
 	float WatchReturnZoom = 0.5f;
 	FString WatchNation;
