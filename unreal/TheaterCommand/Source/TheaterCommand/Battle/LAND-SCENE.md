@@ -598,6 +598,25 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
   hollow (a sunken lane's floor).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
+### Snow torn up into mud (release 2, the row `snowmud`, on as a repair, 25 December)
+Where a battle ran through snow its ground was a flat brown wash from one ridge to the next: every vehicle's way of the whole battle was
+painted as slush on the mesh's points, four metres apart, and a face between them has no edge. A meadow's bare patch was a smooth blob,
+and one that ran over a field's edge was cut off with a ruler, since only the field's side had rows to say where snow lies thin. Now, with
+`fieldrows` in snow:
+- **Where they went is a share, not a colour**: `Ground::SnowMap` lays the vehicles' ways (1) and the men's (0.24), blurred, into the
+  fields' map (`FieldMap::Paint`'s alpha: how much of the snow is gone; its rgb leans to mud) and the mesh's own smear is taken back by the
+  same share (`Spot::Torn`, `Over` in `LandSnow.cpp`). So the mud is drawn at the surface's own fineness and not at the lattice's.
+- **Rags and clods** (`LandRowsChip.inl`, `Laid`; asked for by `How.x` 1.25 in place of 1): the snow's edge breaks in crumbs, sharpest at
+  mud (`Torn`), softer at grass; mud has the thrown soil's clods; a meadow's blades stand out of the snow (T_LandSward's own), the
+  grass between them dark and wet. The rows fade over the last 1.6 m to a field's edge, so no patch ends on a ruled line.
+- **What lies on it asks `Ground::ShownAt`**, not `ColourAt`: the colour with the bared share in it. A track's mark that asked the mesh's
+  colour was a white stripe across mud. `LandBattle.cpp` asks it for `Ruts.Begin` and `FieldMeanPaint`.
+- It adds no triangle. Its price is the surface's: some twenty small sums a dot on snow within about 35 m of the eye (`Fine`). Off, or
+  without `fieldrows` or without snow, every dot and every point is as before.
+- Checked by `CheckSnowMud` in `Tools/land_field` (it needs a file with the vehicles' recorded ways, `normandy-1944.json` with a snow
+  depth: some half of the ground on the ways bare and a seventh beyond, a mark's colour darker there by 47 to 50 of 255).
+- New after a change here: `TC_REBUILD=M_LandFields,M_LandFieldTracks,M_LandFieldsWet,M_LandFieldTracksWet`.
+
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
 
 OFF until Brian has seen it. (Brian, 24 December 2026: "improving the graphics", "Make it look great".) What `LandField` builds
@@ -1293,6 +1312,34 @@ at 31, 14 and 6 cm, leaning the light, near the eye only and only where `Laid` s
 Normandy's beet fields** was there too: the tint that turns a beet field's leaf green to hoed soil also multiplied the soil that
 a shell threw on it. `Tint` takes `Ours` now (`Laid`'s Even) and leaves thrown soil alone, and the tint itself is softer.
 
+### A hole beside a hedge bank (inside the holes' variety, 25 December)
+
+Beside Normandy's hedge banks pale pyramids and blades stood up to 0.9 m out of the earth, at 47 of 80 test holes. They were
+holes' thrown soil: a hole knew the drawn ground (`DrawnZ`), which has no banks in it, so its outer sides, one to two metres
+apart, were laid over a bank 1.4 m high, in the colour of the field behind.
+
+- `LandCrater::Field::Bank` is the banks' rise at a place (`LandBattle.cpp` and the picture tools set it; without it every hole
+  is as it was, to the byte). A hole with a bank inside its reach keeps it (`Size::Bank`).
+- **Its soil climbs the bank's near face and ends at the top** (`Ends` in `Lay`'s Avoid). To end it at the foot was the first
+  try: the crest ring then ran up the bank as a cone, and the face that the shell tore was not to be seen.
+- **Faces that span the air are drawn in** (a pass in `Lay` after the rings, only with `Size::Bank`), its edge is sunk into the
+  bank, and what lies on the bank is torn earth, not field: the ground's own colour at a bank is the field's.
+- `CheckBankHoles` in `Tools/land_field`: 0 of 80 now, 76 with soil up on the bank, and a hole away from every bank is the same.
+
+## The hedge banks' ends (release 2, inside `bankfaces`, 25 December)
+
+A bank fell from its full height to nothing in a straight line over two metres: beside each gateway stood a ramp's side.
+`RoundBankEnds` puts two points more on the last stretch of an end that was cut (a gateway, a breach, a tank's way through), one
+where a bank simply stops: steep out of the ground, rounded off at the top, narrower as it goes, its earth broken out all the way
+up, no two alike. An end that runs into another bank stays as it was, hidden in it.
+
+- **They are paid for**: 3,269 points of ten triangles each took the near level past its 1.5 million. With `bankfaces` a straight
+  stretch may be 12 m long, not 8, under the same limits of 20 cm sideways and a few centimetres of height, which saves
+  23,700. Three points at every end looked no better than two.
+- **Trap: `BankAt` counted a stretch round its own ends too**, and took the highest of all. Where points lie a hand apart the
+  higher stretches stood over the lower ones, and men stood up to 0.56 m in the air at an end. A bank with a rounded end goes by
+  its nearest stretch alone now, as it is swept.
+
 ## Tracers as thin sparks, tank shots seen on their way (release 2, ON as a repair)
 
 Watched through the film camera in the cloud (Tools/land_film, Prokhorovka, 25 December): bright white streaks lay on the
@@ -1477,6 +1524,14 @@ past the outline, and strews hay round its foot. Paler and greener than before, 
 - The far level (130 + 30 triangles) carries thirty locks of one triangle each. Without them the change from one level to
   the other showed as a line across the meadow, ragged heaps in front and smooth ones behind.
 - Same places and sizes; 2,798 triangles close by against 2,172.
+- With `thickgrass` its hay is wisps on that row's picture (T_LandGrass.png): through a long lens the 420 locks still read
+  as strips of paper. `HayHeap` lays 8 rows of cards of a hundred blades each down the sides (`LandGrass::Lay`, a 3 by 3
+  grid bent to the heap) and the ninth over the crown, 1,380 triangles in all. `Straw` paints them paler than the heap's
+  own `Paint`, as each blade of the picture lies half in another's shade; the body under them and the far level take it too,
+  or the change at 150 m shows as a line of brighter heaps.
+- In the game they are drawn by `SlabHayInk`, M_LandGrass without the sinking and without wind: with a meadow clump's
+  numbers a haycock's hay would sink into the ground from 34 m on and leave its bare body. Their offset is off altogether
+  (`SetEvaluateWorldPositionOffset`), so their shadows stay cached.
 
 ## The hedged country follows the month (`fieldmonths`, ON as a repair)
 

@@ -127,7 +127,7 @@ namespace OptionShelves
 			{ TEXT("r2:spruce"), TEXT("fields") }, { TEXT("r2:sprucedepth"), TEXT("fields") }, { TEXT("r2:edge"), TEXT("fields") }, { TEXT("r2:plain"), TEXT("fields") }, { TEXT("r2:america"), TEXT("fields") },
 			{ TEXT("r2:leaftrees"), TEXT("fields") }, { TEXT("r2:filmtrees"), TEXT("fields") }, { TEXT("r2:gritty"), TEXT("fields") }, { TEXT("r2:rollingground"), TEXT("fields") }, { TEXT("r2:farhills"), TEXT("fields") },
 			{ TEXT("r2:bankfaces"), TEXT("fields") }, { TEXT("r2:worndown"), TEXT("fields") }, { TEXT("r2:openroads"), TEXT("fields") }, { TEXT("r2:farcrowns"), TEXT("fields") }, { TEXT("r2:climate"), TEXT("fields") },
-			{ TEXT("r2:rivers"), TEXT("fields") }, { TEXT("r2:riverwater"), TEXT("fields") }, { TEXT("r2:thickgrass"), TEXT("fields") }, { TEXT("r2:fieldrows"), TEXT("fields") }, { TEXT("r2:rice"), TEXT("fields") },
+			{ TEXT("r2:rivers"), TEXT("fields") }, { TEXT("r2:riverwater"), TEXT("fields") }, { TEXT("r2:thickgrass"), TEXT("fields") }, { TEXT("r2:snowmud"), TEXT("fields") }, { TEXT("r2:fieldrows"), TEXT("fields") }, { TEXT("r2:rice"), TEXT("fields") },
 			{ TEXT("r2:outskirts"), TEXT("fields") }, { TEXT("r2:desertland"), TEXT("fields") }, { TEXT("r2:trigh"), TEXT("fields") },
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },

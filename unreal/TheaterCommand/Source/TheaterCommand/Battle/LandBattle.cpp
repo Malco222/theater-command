@@ -1758,6 +1758,7 @@ void ALandBattle::LoadInks()
 	// takes the word off the field), said once.
 	SlabInk = nullptr;
 	SlabCornInk = nullptr;
+	SlabHayInk = nullptr;
 	if (LandParts::OnTrial("thickgrass"))
 	{
 		if (UMaterialInterface* Slabs = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandGrass.M_LandGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -1774,6 +1775,12 @@ void ALandBattle::LoadInks()
 			};
 			SlabInk = Slab();
 			SlabCornInk = Slab();
+			// (a haycock's wisps are no clump of the meadow: they stand at any distance, and shown nearer the lens, since
+			// under them is only the heap's plain body)
+			SlabHayInk = Slab();
+			SlabHayInk->SetScalarParameterValue(TEXT("MeltDeep"), 0.0f);
+			SlabHayInk->SetScalarParameterValue(TEXT("NearFrom"), 0.25f);
+			SlabHayInk->SetScalarParameterValue(TEXT("NearSpan"), 0.35f);
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the grass and the corn as slabs of the field (\"thickgrass\"), on M_LandGrass, to %.0f m, melting from %.0f"),
 				LandGrass::LaidTo, LandGrass::MeltFrom);
 		}
@@ -3050,6 +3057,8 @@ bool ALandBattle::Open()
 	S.Holes.Lit = GroundLit;
 	// (the thrown soil laid on the ground as drawn, its flat triangles, so its thin edge never sinks under them)
 	S.Holes.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
+	// (and never over a hedge bank: it ends at the bank's foot)
+	S.Holes.Bank = [FieldPtr](double X, double Y) { return FieldPtr->BankRise(X, Y); };
 	// (release 2: the trenches of a dug-in line, -TheaterLandTrial=trenches: whoever stands in one stands on its floor, and
 	// a hole torn over it is laid over its walls; off: none are dug, and nothing here asks)
 	S.Holes.Trench = nullptr;
@@ -3133,7 +3142,7 @@ bool ALandBattle::Open()
 				Trenches->StandsAt(X, Y, Z, bIn);
 			}
 			return Z;
-		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
+		}, [FieldPtr](double X, double Y) { return FieldPtr->ShownAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
 	S.Ruts.Snow = FieldPtr->SnowLying();
@@ -4253,9 +4262,11 @@ void ALandBattle::LayThings()
 			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : bOnWalls ? WallInk.Get() : ThingInk.Get();
 			// (wood on M_LandBark, whichever of its copies: its mesh carries which bark, how far round and up)
 			const bool bOnBark = Shape.bRinds && Paint && (Paint == BarkInk.Get() || Paint == LivelyBarkInk.Get() || Paint == PalmBarkInk.Get());
-			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
+			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : Base == LandField::Base::Haycock ? SlabHayInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
 			// (what the wind moves: its own paint, its leaves' cards, the stalks)
-			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
+			// (a haycock's wisps stand as still as the rest of it, and don't sink as a slab does)
+			const bool bOfHay = Shape.bGrass && Base == LandField::Base::Haycock, bSlab = Shape.bGrass && !bOfHay;
+			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty() && !bOfHay);
 			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark);
 			if (!Mesh)
 			{
@@ -4276,7 +4287,11 @@ void ALandBattle::LayThings()
 			}
 			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Copies->SetCanEverAffectNavigation(false);
-			Windblown(Copies, bSways, bClutter, Shape.bGrass);
+			Windblown(Copies, bSways, bClutter, bSlab);
+			if (bOfHay)
+			{
+				Copies->SetEvaluateWorldPositionOffset(false);
+			}
 			// (tc.Speed.KeepShade: to put one of these away no longer has the shadows of them all drawn again. Nothing but
 			// RaiseFelled changes them once they stand, and it wipes the one's own shadow, WipeShade)
 			if (bKnockDown && bKeepShade && !bClutter)
@@ -4320,7 +4335,7 @@ void ALandBattle::LayThings()
 					}
 					Shadowed->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 					Shadowed->SetCanEverAffectNavigation(false);
-					Windblown(Shadowed, bSways, true, Shape.bGrass);
+					Windblown(Shadowed, bSways, true, bSlab);
 					Shadowed->SetCastShadow(true);
 					if (Shape.Far.Empty())
 					{
@@ -4391,7 +4406,11 @@ void ALandBattle::LayThings()
 				}
 				Own->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Own->SetCanEverAffectNavigation(false);
-				Windblown(Own, bSways, false, Shape.bGrass);
+				Windblown(Own, bSways, false, bSlab);
+				if (bOfHay)
+				{
+					Own->SetEvaluateWorldPositionOffset(false);
+				}
 				Own->SetCastShadow(true);
 				if (Shape.Far.Empty())
 				{
@@ -4759,7 +4778,7 @@ namespace
 		{
 			LandField::Drawn What = LandField::Drawn::Pasture;
 			Painted.HeightAt(X, Y, &What);
-			const auto C = Painted.ColourAt(X, Y);
+			const auto C = Painted.ShownAt(X, Y);
 			return FColor(C.R, C.G, C.B, static_cast<uint8>(What == LandField::Drawn::Water ? 0 : 255)); // (alpha 0: not counted)
 		}, Plan.Cols * Plan.Cell, Plan.Rows * Plan.Cell);
 	}
@@ -8318,7 +8337,7 @@ void ALandBattle::HideTheTable()
 						LandLook::Asked(TEXT("TheaterLandCloudTone="), { &ToneR, &ToneG, &ToneB });
 						const float ToneShare = static_cast<float>(1.0 - (State->Field ? FMath::Clamp(State->Field->SnowLying(), 0.0, 1.0) : 0.0));
 						bCloudToned = false;
-						for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+						for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get(), SlabHayInk.Get() })
 						{
 							if (!Paint || Paint->K2_GetScalarParameterValue(TEXT("CloudsFullCover")) <= 0.0f)
 							{
@@ -9197,7 +9216,7 @@ void ALandBattle::DrawSky()
 		CloudShadeInk->SetVectorParameterValue(TEXT("Drift"), Carry);
 		if (bCloudToned)
 		{
-			for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+			for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get(), SlabHayInk.Get() })
 			{
 				if (Paint)
 				{

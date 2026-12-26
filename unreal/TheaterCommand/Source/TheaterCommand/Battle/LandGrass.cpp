@@ -561,4 +561,33 @@ namespace LandGrass
 		if (B == Base::Sward) M.FarFrom = 30.0f;
 		return true;
 	}
+
+	void Lay(Mesh& M, const Wisp& W, int Which, bool bFlip, bool bBoth, const Rgb8& Root, const Rgb8& End)
+	{
+		// (the thick of the tall clumps: at its edges a clump is a few lone blades)
+		constexpr Cell Thick[2] = { { 116, 876, 288, 400, 0.56 }, { 624, 876, 288, 400, 0.56 } };
+		const Cell& C = Thick[Which % 2 == 0 ? 0 : 1];
+		const auto V = [](const std::array<double, 3>& P) { return Vec{ P[0], P[1], P[2] }; };
+		const Paint From{ static_cast<double>(Root.R), static_cast<double>(Root.G), static_cast<double>(Root.B) };
+		const Paint To{ static_cast<double>(End.R), static_cast<double>(End.G), static_cast<double>(End.B) };
+		for (int Side = 0; Side < (bBoth ? 2 : 1); ++Side)
+		{
+			const uint32_t First = static_cast<uint32_t>(M.Points());
+			for (size_t K = 0; K < 9; ++K)
+			{
+				const double Down = static_cast<double>(K / 3) * 0.5, Over = static_cast<double>(K % 3) * 0.5;
+				Put(M, V(W.At[K]), Way(V(W.Out[K]), { 0, 0, 1 }), Blend(From, To, Down));
+				M.Uvs.push_back(static_cast<float>((C.Left + C.Wide * (bFlip ? 1.0 - Over : Over)) / PictureSide));
+				M.Uvs.push_back(static_cast<float>((C.Top + C.High * (1.0 - Down)) / PictureSide));
+			}
+			for (uint32_t Row = 0; Row < 2; ++Row)
+				for (uint32_t Col = 0; Col < 2; ++Col)
+				{
+					const uint32_t A = First + 3 * Row + Col;
+					const Vec Out = V(W.Out[4]) * (Side == 0 ? 1.0 : -1.0);
+					Facing(M, A, A + 1, A + 4, Out);
+					Facing(M, A, A + 4, A + 3, Out);
+				}
+		}
+	}
 }
