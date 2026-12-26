@@ -62,6 +62,9 @@ namespace LandVeil
 	/** A flame's light, times its picture's; and the share of what it shows over which it goes out at its top, where its own
 	 * picture has the smoke the sea's oil makes. */
 	constexpr double FlameGain = 5.0, FlameTips = 0.55;
+	/** The share of its width over which it goes out at either side; and the red of its picture that is still soot (oil's, thick and
+	 * dark round its flames: on straw it showed each card's own square corners) and that is all flame, and what is left of soot. */
+	constexpr double FlameSides = 0.14, FlameSoot = 0.20, FlameWhole = 0.42, SootLeft = 0.12;
 	/** The share of T_SeaFire's tall pictures its flames stand in: from so far down to their foot. */
 	constexpr double FlameTop = 0.70, FlameFoot = 0.985;
 	/** Metres over which a flame thins out before what is behind it. */

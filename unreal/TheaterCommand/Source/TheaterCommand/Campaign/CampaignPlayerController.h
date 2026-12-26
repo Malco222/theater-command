@@ -1196,6 +1196,8 @@ public:
 	/** A way of fighting picked, or put away by a second press. */
 	void PickRaisePlan(const FString& Plan);
 	void PickRaiseUnit(const FString& Key);
+	/** (Release 2, forces.ts) One more, one fewer or another unit in the force he is looking at: "force:set:break:tanks:2". */
+	void DraftForce(const FString& Action);
 	/** The city that builds what is ordered next, or none by a second press on it. */
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
@@ -2797,6 +2799,18 @@ private:
 	void EndMonthAgain();
 	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
 	void SeaAnswered();
+	/** His own ATTACK on an enemy fleet while he commands it: "fleet:target", as its card has them. */
+	FString SeaAttacking;
+	/**
+	 * COMMAND THE FLEET on the card of an attack at sea (the act "fleetcommand:fleet:target"): the battle that order comes
+	 * to, opened for him (TC.seaAttack). Where it comes to none (the enemy is not found, or makes for port), or it will not
+	 * open, the order is given as SEND THEM IN gives it.
+	 */
+	void CommandAttack(const FString& Fleets);
+	/** That battle handed back: the rules gave the order as it ended, and the map shows what came of it. */
+	void AttackHandBack(const FString& EndJson);
+	/** What came of a fleet sent straight at the enemy, on the map: where it was fought, the ships that went down and, where his staff fought it (bGuns), the guns seen and heard over the water. */
+	void ShowSeaFight(const struct FActExtras& Extras, bool bGuns);
 	// ---- (end release 2, the row seacommand)
 	int32 WatchIndex = 0;
 	double WatchNext = 0.0;

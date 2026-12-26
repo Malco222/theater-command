@@ -107,6 +107,8 @@ struct FAirBattleState
 		int Id = -1;
 		FVector2D Min = FVector2D::ZeroVector;
 		FVector2D Max = FVector2D::ZeroVector;
+		/** (Release 2, the row flyWingCards) The other squadrons of its formation under the same name: taken with it. */
+		std::vector<int> With;
 	};
 	mutable std::vector<FTagBox> TagBoxes;
 	FVector2D ViewportPixels = FVector2D(1600.0, 1000.0);
@@ -370,6 +372,12 @@ struct FAirBattleState
 	/** ShipGunsTurnOn, the row "flyShipGunsTurn": those guns turn and lift after the aircraft they fire at
 	 * (AAirStage::SetGunsTurn, Battle/ShipGunMounts), where the finer ships are on (flyFineShips). Looks only. */
 	int ShipGunsTurnOn = -1;
+	/** ShipSideGunsOn, the row "flyShipSideGuns": their heavy rounds at aircraft leave the guns along their sides, or a destroyer's
+	 * main turrets, that are laid on them (AAirStage::SetSideGuns, HeavyRound), where those above turn. Looks only. */
+	int ShipSideGunsOn = -1;
+	/** ShipGunsOutOn, the row "flyShipGunsOut": a ship's gun that a bomb or a shell reaches fires no more (AAirStage::SetGunsOut,
+	 * Battle/ShipGunReach). Looks only: what the ships' fire does to the aircraft stays the battle's own. */
+	int ShipGunsOutOn = -1;
 	/** The row "flyCrewStations" (with flyDeckCrew): the men of the ships below are off duty until the aircraft come near, then run
 	 * to their posts (AAirBattle::CrewsToStations; Battle/ShipCrewStations.h); and the ships on which the gong has rung. */
 	bool bCrewStations = false;

@@ -80,11 +80,11 @@ public:
 	 * has NearPoints of them (another file's are left alone). For a ship whose living crew is drawn (Battle/ShipCrew): said when
 	 * she is laid, before her near form is asked for. */
 	void LeaveOut(const FString& Name, const std::vector<std::pair<uint32_t, uint32_t>>& Runs, uint32_t NearPoints);
-	/** Her light guns' pieces kept apart in her near form when that is read, so that each can be drawn on its own (Battle/
-	 * ShipGunMounts, Ships/Mounts/<Name>.json): said before her near form is asked for. Null where she has none measured. */
-	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> GunsApart(const FString& Name);
 	/** Every ship read from here on with her decks as the air battles' lens can show them (ShipFineCore::Paints::ForTheAir). */
 	void PaintForTheAir() { bAir = true; }
+	/** The pieces of her light guns and of her second battery kept apart in her near form when that is read, so that each can be drawn on its own (Battle/
+	 * ShipGunMounts, Ships/Mounts/<Name>.json): said before her near form is asked for. Null where she has none measured. */
+	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> GunsApart(const FString& Name);
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);
 
@@ -132,7 +132,7 @@ public:
 
 	/** Draws groups First to Last (both in) of a mesh: her hull is 0, turret K's house 1 + 2K, its guns 2 + 2K. */
 	void Draw(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Given, int32 First, int32 Last);
-	/** Draws one of the pieces kept apart in a near form (FShipFineStore::GunsApart): mount K's shield, seats and men are 2K, its
+	/** Draws one of the pieces kept apart in a near form (FShipFineStore::GunsApart): mount K's (File::At) shield, seats and men are 2K, its
 	 * guns 2K + 1, in her hull's own frame. */
 	void DrawApart(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Given, int32 Piece);
 	/** Leaves those pieces out of a hull, which others draw now (none: she is whole). Forgotten when Draw gives another mesh. */

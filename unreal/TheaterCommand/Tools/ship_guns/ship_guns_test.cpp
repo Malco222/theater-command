@@ -242,6 +242,68 @@ namespace
 		Check(Aside == 0, "nor one that looks aside", Fmt("%.0f of %.0f bursts", Aside, Bursts));
 		Check(Far / std::max(1, Bursts) < 45.0, "the gun is about where the battle has the mount", Fmt("%.1f m off as a rule, %.0f m at most", Far / std::max(1, Bursts), Furthest) + " (" + Worst + ")");
 
+		// (rows seagunsout and flyShipGunsOut; the owner, 26 December 2026: "if a gun is hit it is then out of commission and cant
+		// keep shooting": one after another of hers is hit while the plane goes round her)
+		int Again = 0, Bad = 0, Spoke = 0, Late = 0, Same = 0, Asked = 0, Quiet = 0, Has = 0;
+		for (const Model& M : All)
+		{
+			if (M.Guns.empty())
+			{
+				continue;
+			}
+			ShipGunPlaces::Ship Ship(M.Guns), As(M.Guns);
+			const int Mounts = std::min(24, std::max(2, static_cast<int>(M.Guns.size())));
+			std::vector<bool> Out(M.Guns.size(), false), Still(static_cast<size_t>(Mounts), false);
+			size_t Next = 0;
+			for (int F = 0; F < 80 * 30; ++F)
+			{
+				const double Now = F / 30.0, Bears = 2.0 * Pi * Now / 40.0, AimFore = std::cos(Bears), AimRight = std::sin(Bears);
+				for (int Mo = 0; Mo < Mounts; ++Mo)
+				{
+					const double Fore = M.Long * (-0.42 + 0.84 * (Mo + 0.5) / Mounts), Right = (Mo % 2 == 0 ? 0.42 : -0.42) * M.Beam;
+					if (!(AimRight * (Mo % 2 == 0 ? 1.0 : -1.0) > -0.3 && std::fmod(Now + 0.62 * Mo, 4.0) < 2.9))
+					{
+						continue;
+					}
+					const int Gun = Ship.Of(Mo, Fore, Right, AimFore, AimRight, Now);
+					if (Next == 0)
+					{
+						++Asked;
+						Same += Gun == As.Of(Mo, Fore, Right, AimFore, AimRight, Now) ? 1 : 0;
+					}
+					Again += Gun >= 0 && Out[static_cast<size_t>(Gun)] ? 1 : 0;
+					Bad += Gun < 0 && Gun != ShipGunPlaces::Ship::Silent ? 1 : 0;
+					Spoke += Still[static_cast<size_t>(Mo)] && Gun != ShipGunPlaces::Ship::Silent ? 1 : 0;
+					// (the first of them hit in the middle of its burst, from the twentieth second on one more every half second)
+					if (Now > 20.0 + 0.5 * static_cast<double>(Next) && Gun >= 0 && !Out[static_cast<size_t>(Gun)])
+					{
+						Ship.PutOut(static_cast<size_t>(Gun));
+						Ship.PutOut(static_cast<size_t>(Gun));
+						Out[static_cast<size_t>(Gun)] = true;
+						Still[static_cast<size_t>(Mo)] = true;
+						Late += Ship.Of(Mo, Fore, Right, AimFore, AimRight, Now) == ShipGunPlaces::Ship::Silent ? 0 : 1;
+						++Next;
+					}
+				}
+			}
+			++Has;
+			// (and with none left, no stream at all)
+			for (size_t K = 0; K < M.Guns.size(); ++K)
+			{
+				Ship.PutOut(K);
+			}
+			bool bQuiet = true;
+			for (int Mo = 0; Mo < Mounts + 3; ++Mo)
+			{
+				bQuiet = bQuiet && Ship.Of(Mo, 0.0, 5.0, 0.0, 1.0, 100.0) == ShipGunPlaces::Ship::Silent;
+			}
+			Quiet += bQuiet && Ship.AnyOut() ? 1 : 0;
+		}
+		Check(Same == Asked && Asked > 1000, "until one of hers is hit, as ever", Fmt("%.0f of %.0f", Same, Asked));
+		Check(Again == 0 && Late == 0, "a gun that is hit fires no more, from that moment", Fmt("%.0f, %.0f", Again, Late));
+		Check(Spoke == 0, "and its own stream takes no other gun", Fmt("%.0f", Spoke));
+		Check(Bad == 0 && Quiet == Has, "a ship that has lost them all is silent", Fmt("%.0f of %.0f ships", Quiet, Has));
+
 		ShipGunPlaces::Ship Empty;
 		Check(Empty.Of(0, 0.0, 0.0, 1.0, 0.0, 0.0) == -1, "a ship without them has none", "");
 		ShipGunPlaces::Ship Two(All.front().Guns);

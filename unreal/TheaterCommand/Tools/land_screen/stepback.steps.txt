@@ -1,9 +1,9 @@
 # The screen that steps aside while he only watches, and the view that keeps up with the battle (rows stepback and keepup,
-# OFF in the ship list until Brian has said yes; 26 December 2026).
+# both ON in the ship list for the update after Saturday 26 December 2026's).
 # In the practice battle, which opens from the front door without a campaign.
 # Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
-# -TheaterLandRuleStepBack -TheaterLandRuleKeepUp (a run with pictures keeps its screen unless stepback is asked for by
-# name), in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes (neither
+# -TheaterLandRuleStepBack -TheaterLandRuleKeepUp (a run with pictures keeps its screen and its view unless each is asked
+# for by name), in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes (neither
 # -TheaterFieldNotesRun nor -TheaterKeepFieldNotes): their paper keeps the screen up.
 # About three minutes from the front door.
 #

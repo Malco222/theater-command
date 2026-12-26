@@ -1,5 +1,6 @@
 #include "Battle/SeaBattle.h"
 
+#include "Async/ParallelFor.h"
 #include "Battle/AirStage.h"
 #include "Battle/BattleMix.h" // (the mix, and the deep one over it: row "deepsound")
 #include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
@@ -23,6 +24,7 @@
 #include "Battle/ShipFineMesh.h" // (the finer ships, 22 December)
 #include "Battle/ShipGuns.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
+#include "Battle/ShipSideGuns.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTurrets.h" // (the ocean plan's step 16: the turrets trained)
 #include "Camera/CameraActor.h"
@@ -40,6 +42,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/OwnMachines.h"
+#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside, tc.Speed.LeanFoam, tc.Speed.SwimmersMoved)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -136,6 +139,8 @@ struct FSeaBattleState
 	{
 		std::vector<ShipTurrets::Mount> Mounts;
 		std::vector<FString> Names;
+		std::vector<double> Lifts; // how low each one's guns go, degrees
+		double PlaneLift = 0.0;    // how high they are laid after an aircraft (bSideGuns)
 		ShipTurrets::Battery Guns;
 		std::vector<ShipTurrets::Shot> Fired;
 		double Calibre = 0.0;
@@ -2015,6 +2020,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGunsTurn=1 refused: it turns the finer ships' own guns, and -TheaterSeaGuns=1 or -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// (and the bigger guns along their sides: -TheaterSeaSideGuns=1)
+	{
+		bool bRefused = false;
+		bSideGuns = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaSideGuns=", bGunsTurn, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaSideGuns=1 refused: those guns turn as the light guns do, and -TheaterSeaGunsTurn=1 is not on. Taken as off."));
+		}
+	}
 	const SeaLookSwitches::Number FineNear = SeaLookSwitches::TakeReviewNumber(SeaLook, "TheaterSeaFineNear=", bFineShips, 1.0f, 8.0f);
 	{
 		bool bRefused = false;
@@ -2483,6 +2497,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			Stage->SetGunsTurn(true);
 			UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' light guns near the eye turn to the aircraft they fire at (-TheaterSeaGunsTurn=1, release 2)."));
 		}
+		if (bSideGuns)
+		{
+			Stage->SetSideGuns(true);
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: the guns along the ships' sides near the eye turn and fire at what is on their own side (-TheaterSeaSideGuns=1, release 2)."));
+		}
+		Stage->SetGunsOut(S.Rec.Board.bGunsOut);
+		if (S.Rec.Board.bGunsOut)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: a gun that is hit is out for the rest of the battle, big or small (the Options row seagunsrule)."));
+		}
 		if (bDeckCrew)
 		{
 			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene, bCrewStations);
@@ -2561,7 +2585,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	Marks->bUseAsyncCooking = false;
 	Marks->SetTranslucentSortPriority(-2); // (the oil, under the foam)
 	Marks->RegisterComponent();
-	Foam = NewObject<UProceduralMeshComponent>(this, TEXT("SeaFoam"));
+	Foam = NewObject<USeaFoamMesh>(this, TEXT("SeaFoam"));
 	Foam->SetupAttachment(Root);
 	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Foam->SetCastShadow(false);
@@ -3754,6 +3778,12 @@ void ASeaBattle::LayAndSteer()
 	}
 }
 
+bool ASeaBattle::HasTurrets(int32 Key) const
+{
+	const auto Hers = State->TurretsOf.find(Key);
+	return Hers != State->TurretsOf.end() && !Hers->second.Mounts.empty();
+}
+
 void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 {
 	FSeaBattleState& S = *State;
@@ -3766,12 +3796,17 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 	{
 		FSeaBattleState::FTurretsOf Found;
 		TArray<FStageTurret> Has;
+		std::vector<SeaShow::GunMount> Stand;
 		Stage->Turrets(Ship.Key, Has);
 		for (const FStageTurret& Each : Has)
 		{
 			Found.Mounts.push_back(ShipTurrets::Mount{ Each.Rest, Each.Least, Each.Most });
 			Found.Names.push_back(Each.Mount);
+			Found.Lifts.push_back(Each.LiftLeast);
+			// (and the show lands the shell that puts one out where it stands: Field::bGunsOut)
+			Stand.push_back(SeaShow::GunMount{ Each.Fore / FMath::Max(Ship.Long, 1.0), Each.Right, Each.Up, Each.Rest, Each.Least, Each.Most });
 		}
+		S.Show.SetTurrets(Ship.Key, Stand);
 		Known = S.TurretsOf.emplace(Ship.Key, std::move(Found)).first;
 	}
 	FSeaBattleState::FTurretsOf& Hers = Known->second;
@@ -3782,11 +3817,25 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 	}
 	const bool bBattleship = Ship.Class == "bb" || Ship.Class == "bc", bDestroyer = Ship.Class == "dd" || Ship.Class == "de";
 	const SeaShow::ShipOut* On = Ship.Aim >= 0 ? S.Show.Ship(Ship.Aim) : nullptr;
+	double Elevation = Ship.Elevation;
 	ShipTurrets::Told Told;
 	Told.T = S.BattleT;
 	Told.bAim = On != nullptr;
 	Told.Bearing = On ? FMath::RadiansToDegrees(FMath::Atan2(On->At.X - Ship.At.X, On->At.Y - Ship.At.Y)) - Ship.Heading : 0.0;
 	Told.FiredAt = Ship.FiredAt;
+	Told.Out = Ship.GunsOut;
+	Told.Key = Ship.Key;
+	// (bSideGuns: while she fires at no ship, and her heavy rounds go up at aircraft, a destroyer's guns follow those: HeavyRound)
+	double PlaneLift = 0.0;
+	const bool bOnShip = On && (Ship.NextSalvo >= 0.0 || (Ship.FiredAt >= 0.0 && S.BattleT - Ship.FiredAt < 10.0));
+	const bool bOnPlane = !bOnShip && Stage->MainAimOf(Ship.Key, S.BattleT, Told.Bearing, PlaneLift);
+	Told.bAim |= bOnPlane;
+	if (bOnPlane || Hers.PlaneLift > 0.0)
+	{
+		const double Dt = Hers.Guns.T < 0.0 ? 0.0 : FMath::Clamp(S.BattleT - Hers.Guns.T, 0.0, 1.0);
+		Hers.PlaneLift = FMath::Max(0.0, Hers.PlaneLift + FMath::Clamp((bOnPlane ? PlaneLift : 0.0) - Hers.PlaneLift, -14.0 * Dt, 14.0 * Dt));
+		Elevation = FMath::Max(Elevation, Hers.PlaneLift);
+	}
 	ShipTurrets::Step(Hers.Guns, Hers.Mounts, Told, ShipTurrets::RateOf(bBattleship, bDestroyer),
 		bBroadside ? SeaBroadside::Of(Ship.Class).Between : ShipTurrets::RippleOf(bBattleship, bDestroyer), Hers.Fired);
 	for (size_t K = 0; K < Hers.Mounts.size(); ++K)
@@ -3794,7 +3843,14 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 		const ShipTurrets::Turret& Is = Hers.Guns.Turrets[K];
 		const double Back = bBroadside ? SeaBroadside::BackOf(Is.FiredAt < 0.0 ? -1.0 : S.BattleT - Is.FiredAt, SeaBroadside::Of(Ship.Class))
 			: ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer));
-		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Ship.Elevation, Back);
+		if (Is.OutAt >= 0.0)
+		{
+			// (hit: stuck where it was knocked to, its guns sunk to their stops or left in the air)
+			Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, ShipTurrets::LiftOf(Is, Ship.Key, K, S.BattleT, Elevation, Hers.Lifts[K]),
+				ShipTurrets::BackOfOut(Is, Ship.Key, K, S.BattleT));
+			continue;
+		}
+		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Elevation, Back);
 	}
 }
 
@@ -3811,6 +3867,58 @@ void ASeaBattle::LeanFrom(int32 Key, double Share, double CalibreMm, double Bear
 	if (Ship && Ship->Doing != SeaShow::Fate::Sinking)
 	{
 		State->Leans[Key].Kick(SeaBroadside::Of(Ship->Class), Share, CalibreMm, Bearing);
+	}
+}
+
+void ASeaBattle::TellSideGuns()
+{
+	const FSeaBattleState& S = *State;
+	TArray<int32> May;
+	Stage->SideGunsMayFire(May);
+	for (const int32 Key : May)
+	{
+		// Her second battery is in it while her main one is: at the ship that one fires at, and at any of the enemy's nearer than
+		// that. (A carrier has no main battery: hers are for aircraft.)
+		constexpr double StillS = 40.0;
+		TArray<FStageFoe> About;
+		const SeaShow::ShipOut* Her = S.Show.Ship(Key);
+		const SeaShow::ShipOut* Aim = Her && Her->Doing == SeaShow::Fate::Line && Her->FiredAt >= 0.0 && S.BattleT - Her->FiredAt < StillS && Her->Aim >= 0 ? S.Show.Ship(Her->Aim) : nullptr;
+		if (Aim)
+		{
+			const double Upto = FVector2D::Distance(FVector2D(Aim->At.X, Aim->At.Y), FVector2D(Her->At.X, Her->At.Y)) + 1.0;
+			for (const SeaShow::ShipOut& Foe : S.Show.Ships())
+			{
+				if (Foe.Side != Her->Side && Foe.bShown && Foe.Doing != SeaShow::Fate::Sinking && Foe.Doing != SeaShow::Fate::Gone && Foe.Dived < 1.0 && Foe.Struck < 0.0
+					&& FVector2D::Distance(FVector2D(Foe.At.X, Foe.At.Y), FVector2D(Her->At.X, Her->At.Y)) <= Upto)
+				{
+					About.Add(FStageFoe{ Foe.Key, World(Foe.At.X, Foe.At.Y, 0.0), Foe.Class == "dd" || Foe.Class == "de" });
+				}
+			}
+		}
+		Stage->SideGunsOn(Key, About);
+	}
+}
+
+void ASeaBattle::PlaySideGuns()
+{
+	FSeaBattleState& S = *State;
+	for (const FStageSideShot& Shot : Stage->TakeSideShots())
+	{
+		if (FBattleEffects* Kit = Effects.Get())
+		{
+			// (the rows of one barrel along her side, battle-fx-sea-broadside.json; without that file, a heavy anti-aircraft gun's)
+			Kit->Muzzle(Shot.Muzzle, Shot.Bore, !bBroadside ? TEXT("ship_aa") : Shot.Mm >= 140.0 ? TEXT("naval_side_big") : TEXT("naval_side"), TEXT("water"));
+		}
+		S.Show.SideRound(Shot.Ship, Shot.On, Shot.Mm, ShipSideGuns::Flight(Shot.Range));
+		// (a dozen guns fire a round or two a second between them: heard one at a time, so that they do not run together)
+		if (RealT - SideGunHeardAt >= 0.9)
+		{
+			SideGunHeardAt = RealT;
+			if (!SoundDeep(S.Deep.Of(S.Deep.Guns, "dd"), Shot.Muzzle, TEXT("big_guns")))
+			{
+				Sound(SeaParts::GunsOf("dd"), Shot.Muzzle, TEXT("big_guns"));
+			}
+		}
 	}
 }
 
@@ -3903,6 +4011,11 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// fires and steam; in a stretch a picture run skips, they play from the moment it lands, so a ship hit while
 			// the run skipped is as hurt in the next picture as she should be.
 			// (-TheaterSeaTrueSide=1: toward the side it struck, StruckSide; by default 0, the side her look rolls, as today)
+			// (Field::bGunsOut: one that puts a turret out of the model's own is drawn on it, by its GunOut just after)
+			if (E.bOnGun && HasTurrets(E.Key))
+			{
+				break;
+			}
 			Stage->Hit(E.Key, Wide(E.What), Now, E.Kind == SeaShow::FxKind::ShellHit ? Wide(SeaSplashRows::HitColumn(E.What, E.Size, bSplashRows)) : FString(), bTrueSide ? StruckSide(E) : 0.0);
 			if (bLimpLooks)
 			{
@@ -3916,6 +4029,21 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (bLimpLooks)
 			{
 				LastStrike.Add(E.Key, TEXT("torpedo"));
+			}
+			break;
+		case SeaShow::FxKind::GunOut:
+			// One of her turrets put out for good (the owner, 26 December 2026: "if a gun is hit it is then out of commission and cant
+			// keep shooting"): the shell's burst on it, and what comes out of it. TrainTurrets has how it stands from now on.
+			if (HasTurrets(E.Key) && static_cast<size_t>(E.Size) < S.TurretsOf[E.Key].Names.size())
+			{
+				const SeaShow::ShipOut* Hers = S.Show.Ship(E.Key);
+				// (put out with no shell seen as she goes down or falls out of the line: only the smoke, not one burst after another)
+				const bool bLeaves = E.What.empty() && Hers && Hers->Doing != SeaShow::Fate::Line;
+				Stage->GunOut(E.Key, S.TurretsOf[E.Key].Names[static_cast<size_t>(E.Size)], bLeaves ? FString(TEXT("burst")) : Wide(E.What), Now, bTrueSide ? StruckSide(E) : 0.0);
+				if (bLimpLooks && !E.What.empty() && E.What != "burst")
+				{
+					LastStrike.Add(E.Key, Wide(E.What));
+				}
 			}
 			break;
 		case SeaShow::FxKind::LeaveLine:
@@ -4269,10 +4397,19 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// and the boom (the mix's flak firing take, family big_guns) after its flash, no closer together than the mix's
 			// soundEvery.
 			Stage->CrewFires(E.Key, S.BattleT + 6.0); // (her crews serve her light guns with it)
-			if (Kit)
 			{
-				const FVector Bore = (World(E.Aim.X, E.Aim.Y, E.Aim.Z) - At).GetSafeNormal();
-				Kit->Muzzle(At, Bore.IsNearlyZero() ? FVector::UpVector : Bore, E.Size >= 200.0 ? TEXT("ship_main") : TEXT("ship_aa"), TEXT("water"));
+				const FVector Aim = World(E.Aim.X, E.Aim.Y, E.Aim.Z);
+				FVector Muzzle = At, Bore = (Aim - At).GetSafeNormal();
+				bool bHolds = false; // (bSideGuns: the gun it is fired from is not laid on the aircraft yet, or none of hers can point there)
+				Stage->HeavyRound(E.Key, E.Size, Aim, Now, Muzzle, Bore, bHolds);
+				if (bHolds)
+				{
+					break;
+				}
+				if (Kit)
+				{
+					Kit->Muzzle(Muzzle, Bore.IsNearlyZero() ? FVector::UpVector : Bore, E.Size >= 200.0 ? TEXT("ship_main") : TEXT("ship_aa"), TEXT("water"));
+				}
 			}
 			if (RealT - ShipGunHeardAt >= MixNumber(Mix, TEXT("air.flak.soundEvery"), 0.6))
 			{
@@ -5117,7 +5254,11 @@ void ASeaBattle::DrawMarks()
 	}
 	if (Foam && bInk)
 	{
-		if (FV.Num() == 0)
+		if (bFoamLean)
+		{
+			SendFoam(FV, FU, FC, FT);
+		}
+		else if (FV.Num() == 0)
 		{
 			Foam->ClearMeshSection(0);
 		}
@@ -5552,6 +5693,10 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	By.SunX = Sun.Y; // (the board's east is the world's Y, its north the world's X)
 	By.SunY = Sun.X;
 	By.SunZ = Sun.Z;
+	if (LayFoamLean(By))
+	{
+		return; // (tc.Speed.LeanFoam: SendFoam writes it, at DrawMarks' end)
+	}
 	SeaFoam::Lay(FoamScene, By, FoamSheet);
 	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
 	const int32 First = V.Num(), Count = static_cast<int32>(FoamSheet.Points.size());
@@ -5574,6 +5719,103 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	{
 		T.Add(First + K);
 	}
+}
+
+bool ASeaBattle::LayFoamLean(const SeaFoam::Look& By)
+{
+	const int32 Lean = TheaterSpeed::LeanFoam();
+	bFoamLean = Lean > 0 && !bMarksPool && FoamInk && Foam && Foam->Takes();
+	if (!bFoamLean)
+	{
+		return false;
+	}
+	if (Lean > 1)
+	{
+		FoamHands = [](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		};
+	}
+	else
+	{
+		FoamHands = [](int Count, const std::function<void(int)>& Job)
+		{
+			for (int K = 0; K < Count; ++K)
+			{
+				Job(K);
+			}
+		};
+	}
+	FoamPieces.Lay(FoamScene, By, FoamHands);
+	return true;
+}
+
+void ASeaBattle::SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T)
+{
+	const int32 Pieces = FoamPieces.Count(), Ships = FoamPieces.First(Pieces);
+	const FSeaFoamFrameRef Frame = Foam->Spare();
+	Frame->Open(Ships + V.Num());
+	// (the same sums as LayFoam's, and the turn into the chip's form as the procedural mesh and its proxy make it)
+	auto Lay = [&Frame](int32 K, const FVector& Place, const FVector2D& Spot, const FColor& Colour, FBox& Round)
+	{
+		Frame->Places[K] = FVector3f(Place);
+		Frame->Colours[K] = Colour;
+		FVector2DHalf* Spots = &Frame->Spots[K * FSeaFoamFrame::SpotsAPoint];
+		Spots[0] = FVector2DHalf(FVector2f(Spot));
+		for (int32 Which = 1; Which < FSeaFoamFrame::SpotsAPoint; ++Which)
+		{
+			Spots[Which] = FVector2DHalf(FVector2f::ZeroVector);
+		}
+		Round += Place;
+	};
+	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
+	const bool bOiled = bSeaOil && OilTrails.Any();
+	TArray<FBox> Rounds;
+	Rounds.Init(FBox(ForceInit), Pieces + 1);
+	FoamHands(Pieces, [&](int Job)
+	{
+		const int32 Piece = Pieces - 1 - Job; // (the nearest ship's first, the largest)
+		int32 K = FoamPieces.First(Piece);
+		for (const SeaFoam::Point& P : FoamPieces.Points(Piece))
+		{
+			const float Left = bOiled ? static_cast<float>(1.0 - 0.9 * OilTrails.ThickAt(P.X, P.Y)) : 1.0f;
+			Lay(K++, World(P.X, P.Y, P.Z), FVector2D(P.Sky, P.Lit), FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255), Rounds[Piece]);
+		}
+	});
+	for (int32 K = 0; K < V.Num(); ++K)
+	{
+		Lay(Ships + K, V[K], U[K], C[K], Rounds[Pieces]);
+	}
+	for (const FBox& Round : Rounds)
+	{
+		Frame->Round += Round;
+	}
+	// The triangles: the last picture's own list while they are the same, so that the mesh need not send them again.
+	const std::vector<SeaFoam::Net>& Nets = FoamPieces.Nets();
+	if (!FoamCorners.IsValid() || Nets != FoamNets || T != FoamRest)
+	{
+		FoamNets = Nets;
+		FoamRest = T;
+		size_t Count = 0;
+		for (const SeaFoam::Net& One : Nets)
+		{
+			Count += One.Corners();
+		}
+		FoamCorners = MakeShared<TArray<int32>, ESPMode::ThreadSafe>();
+		FoamCorners->SetNumUninitialized(static_cast<int32>(Count) + T.Num());
+		int32* To = FoamCorners->GetData();
+		for (const SeaFoam::Net& One : Nets)
+		{
+			SeaFoam::Corners(One, To);
+			To += One.Corners();
+		}
+		for (const int32 K : T)
+		{
+			*To++ = Ships + K;
+		}
+	}
+	Frame->Corners = FoamCorners;
+	Foam->Send(Frame);
 }
 
 void ASeaBattle::TakeSeaScars(bool bPaints)
@@ -7016,6 +7258,7 @@ void ASeaBattle::DrawWrecks()
 		{
 			SailorBanked.Remove(Key);
 		}
+		const bool bSwimmersMoved = TheaterSpeed::SwimmersMoved();
 		for (int32 Copy = 0; Copy < SailorCopies.Num(); ++Copy)
 		{
 			if (SailorDirty[Copy])
@@ -7027,7 +7270,16 @@ void ASeaBattle::DrawWrecks()
 				{
 					SailorCopies[Copy]->SetVisibility(bAnyIn);
 				}
-				SailorCopies[Copy]->MarkRenderStateDirty();
+				if (bSwimmersMoved)
+				{
+					// (tc.Speed.SwimmersMoved: the places alone, sent at the frame's end, and the box they are left out of the picture by)
+					static_cast<USceneComponent*>(SailorCopies[Copy].Get())->UpdateBounds();
+					SailorCopies[Copy]->MarkRenderInstancesDirty();
+				}
+				else
+				{
+					SailorCopies[Copy]->MarkRenderStateDirty();
+				}
 				SailorDirty[Copy] = 0;
 			}
 		}
@@ -9894,6 +10146,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	THEATER_SPEED_SCOPE(SeaTick); // (the speed thread, 26 December 2026: the whole scene's own frame, and its parts below by name)
 	FSeaBattleState& S = *State;
 	FreeDt = DeltaSeconds; // (the sea free eye: real seconds, unclamped; the core holds them to a quarter second itself)
 	const double Dt = FMath::Clamp(static_cast<double>(DeltaSeconds), 0.0, 0.1);
@@ -9961,7 +10214,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		return; // (he has closed it: the scene is taken down, and nothing of it is touched after)
 	}
-	StepTo(StepT, false);
+	{
+		THEATER_SPEED_SCOPE(SeaStep);
+		StepTo(StepT, false);
+	}
 	MoveKnot(Dt, bSkippedOn);
 	for (int32 K = FlakLater.Num() - 1; K >= 0; --K)
 	{
@@ -9983,14 +10239,43 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			FlakLater.RemoveAtSwap(K);
 		}
 	}
-	Stage->SeaLitBy(BattleKey.Get());
-	Stage->Advance(S.BattleT);
-	DrawPlanes();
-	RunTrails();
-	DrawMarks();
+	// (the speed thread, 26 December 2026: tc.Speed.SeaAside. The foam and the marks are laid farther down, while another core
+	// draws the kit's frame; the men who have just reached the water are still noted here, for DrawWrecks. With the real
+	// water there is nothing to lay meanwhile, and all is as it was)
+	const bool bMarksMeanwhile = TheaterSpeed::SeaAside() && Effects && Eye && !(RealSea && RealSea->IsOn());
+	{
+		THEATER_SPEED_SCOPE(SeaStage);
+		Stage->SeaLitBy(BattleKey.Get());
+		if (bSideGuns)
+		{
+			TellSideGuns();
+		}
+		Stage->Advance(S.BattleT);
+		if (bSideGuns)
+		{
+			PlaySideGuns();
+		}
+		// (Field::bGunsOut: a turret that a burst drawn on her has struck is out, though the battle has told none)
+		for (const TPair<int32, int32>& Hit : Stage->TakeTurretsStruck())
+		{
+			S.Show.TurretStruck(Hit.Key, Hit.Value);
+		}
+		DrawPlanes();
+		RunTrails();
+	}
+	if (bMarksMeanwhile)
+	{
+		SeeMenLand();
+	}
+	else
+	{
+		THEATER_SPEED_SCOPE(SeaMarks);
+		DrawMarks();
+	}
 	AimEye();
 	if (ShipsSea)
 	{
+		THEATER_SPEED_SCOPE(SeaHull);
 		ShipsSea->Draw(); // (row "hullsea": the water on their plating, now that they lie where they are)
 	}
 	PlaceTorpedoWords(); // (the torpedo words over the eye just aimed: Battle/SeaWordsCore)
@@ -10004,8 +10289,14 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			RoomCheckedAt = -10.0;
 		}
 	}
-	TickRealSea(); // (row "realsea": the water at this moment, before what floats on it is drawn)
-	DrawWrecks();
+	{
+		THEATER_SPEED_SCOPE(SeaWater);
+		TickRealSea(); // (row "realsea": the water at this moment, before what floats on it is drawn)
+	}
+	{
+		THEATER_SPEED_SCOPE(SeaWrecks);
+		DrawWrecks();
+	}
 	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt); // (step 11: night fighting's beams and star shells)
 	if (Effects && Eye)
 	{
@@ -10018,8 +10309,23 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		// today's, otherwise)
 		const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;
 		const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);
-		Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+		if (bMarksMeanwhile)
+		{
+			// (tc.Speed.SeaAside: nothing but DrawMarks stands between the two ends. It asks nothing of the kit and moves no
+			// ship, and the kit's worker asks this scene only for the deck or the sea under a point: DeckUnder, SeaUpAt)
+			Effects->TickBegin(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+			{
+				THEATER_SPEED_SCOPE(SeaMarks);
+				DrawMarks();
+			}
+			Effects->TickEnd();
+		}
+		else
+		{
+			Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+		}
 	}
+	THEATER_SPEED_SCOPE(SeaSound); // (to the end of the frame: what is heard, once a second the lamps, and a picture run's pictures)
 	for (int32 K = Later.Num() - 1; K >= 0; --K)
 	{
 		if (Later[K].At <= RealT)

@@ -151,6 +151,10 @@ public:
 	 * no row for it throws nothing). Outboard: the way out from her side where it came through that. */
 	static void Bits(const FShipLie& Lie, FBattleEffects* Effects, const FVector& WorldAt, const FString& Kind, const FVector& Outboard);
 	static FVector WayInWorld(const FShipLie& Lie, const FVector& Mine);
+	/** One of her gun turrets put out for good (AAirStage::GunOut), at Mine on its roof, its guns pointing along Way: the shell's
+	 * burst on its steel (Kind the kit's size row), what that tears off, and the smoke and fire that come out of the hole for
+	 * Seconds (none: only the burst). Across: how wide the hole is, metres. */
+	void TurretOut(int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, const FString& Kind, double Across, double Seconds, double Now, FBattleEffects* Effects);
 	/** Every finer ship's portholes, doors, shutters and lifts (Content/Data/Battle/ship-openings.json), read when it is first
 	 * asked for and kept: Advance asks as soon as the kit can draw smoke out of them, so that no hit waits for it. Empty, with a
 	 * warning, if the file cannot be read. */

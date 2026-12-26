@@ -42,7 +42,7 @@ namespace LandOpening
 
 	std::string Order(const std::string& Unit, const std::string& Target)
 	{
-		return Capitals("Send " + The(Unit) + " at " + The(Target));
+		return Capitals("Attack " + The(Target) + " with " + The(Unit));
 	}
 
 	std::string Reason(const Read& R, const std::string& By)
@@ -51,7 +51,7 @@ namespace LandOpening
 		Other.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(Other.front())));
 		switch (R.Because)
 		{
-		case Why::Wavering: return "It is wavering: one more blow may break it.";
+		case Why::Wavering: return "It is shaken: one more blow may break it.";
 		case Why::Flank: return Other + " holds it in front, and its side is open to you.";
 		case Why::Held: return Other + " already has it busy.";
 		case Why::Apart: return "It stands apart: no other enemy you have met is near it.";

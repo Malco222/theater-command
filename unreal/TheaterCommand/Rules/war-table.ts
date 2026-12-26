@@ -13,7 +13,9 @@ import * as T from '../../../src/campaign/meetingtable';
 import * as J from '../../../src/campaign/joinwar';
 import type { Game, MeetPlan, Pledge, PledgeTerm } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
+import { NAME, nameOn } from '../../../src/campaign/goodname';
 import { cap, listed } from './page-words';
+import { type NamePage, namePage, namePress } from './war-name';
 
 export interface TableButton { label: string; act: string; ok: boolean; tip: string; on?: boolean; /** ▲ how much the ally cares, 1 to 3. */ up?: number }
 export interface TableCard { nat: string; name: string; quote: string; wants: string; fears: string; kept: number; broken: number; record: string; stance: 'for' | 'against'; turn: string; act: string; on: boolean }
@@ -25,7 +27,7 @@ export interface TableTrust { nat: string; name: string; badge: string; tone: To
 export interface TableLetter { id: number; nat: string; name: string; text: string; buttons: TableButton[] }
 export interface TablePromise { id: number; nat: string; mine: boolean; head: string; badge: string; tone: Tone; text: string; why: string; buttons: TableButton[] }
 export interface TableView {
-  open: '' | 'call' | 'meeting' | 'word' | 'book';
+  open: '' | 'call' | 'meeting' | 'word' | 'book' | 'name';
   /** What came of the press, in a line; the war's own picture must be asked for anew (money, ground); a place to look at. */
   note: string; dirty: boolean; look: number;
   kicker: string; title: string; step: number; steps: TableButton[]; leave: TableButton;
@@ -38,10 +40,12 @@ export interface TableView {
   allies: TableButton[]; asks: TableButton[]; whereHead: string; where: TableButton[]; whereNote: string; much: TableButton[];
   wire: { from: string; when: string; text: string } | null; badge: string; tone: Tone; badgeWhy: string;
   letters: TableLetter[]; promises: TablePromise[];
+  /** WHERE YOU STAND (war-name.ts; release 2, row goodname): null on every other page. */
+  name: NamePage | null;
 }
 
 type Ask = M.AskKind;
-interface Draft { seed: number; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
+interface Draft { seed: number; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book' | 'name'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
 const blank = (): Draft => ({ seed: 0, turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '', seats: [] });
 let D: Draft = blank();
 
@@ -118,6 +122,9 @@ function sweetChips(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm
   }
   for (const s of rest) if (s.term.kind !== 'goods' && !added.some((x) => same(x, s.term))) out.push(btn(chipWords(g, s.term), `${act}${code(s.term)}`,
     s.term.kind === 'favor' ? 'It will ask you for something later. Turn it down, and your word is broken.' : s.term.kind === 'ground' ? 'Once you have taken it, you hand it over.' : 'You promise to attack there within a few months.', true, false, ups(s.worth)));
+  // (Where countries remember what he did, goodname.ts: a favor he has no credit for lies there greyed, with the ally's reason.)
+  const stop = M.favorStop(g, nat);
+  if (stop && !added.some((x) => x.kind === 'favor') && !M.council(g).pledges.some((v) => !v.end && v.kind === 'favor' && v.by === g.human && v.to === nat)) out.push(btn('You owe it a favor', '', `It says: "${stop}"`, false));
   return out;
 }
 
@@ -388,7 +395,9 @@ function message(g: Game, v: TableView): void {
 function letters(g: Game): TableLetter[] {
   return (g.council?.letters ?? []).map((l) => ({
     id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
-    buttons: [btn('AGREE', `table:letter:${l.id}:1`, l.due ? 'You pay back the favor.' : 'You shake hands on it.'), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
+    // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
+    buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, 'You give your word. Keep it, and the whole alliance hears of it.'), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
+      : [btn('AGREE', `table:letter:${l.id}:1`, l.due ? 'You pay back the favor.' : 'You shake hands on it.'), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
   }));
 }
 /** Before the meeting: who comes, what it costs, and when they would come again. */
@@ -443,7 +452,8 @@ export function promises(g: Game, most = 7): TablePromise[] {
     const mine = v.by === me, who = mine ? v.to : v.by, its = open.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
     // (The month is judged as it closes: a place that fell since then says so at once.)
     const troops = v.kind === 'hold' || v.kind === 'lend', there = troops ? M.standing(g, v) : 0, fell = troops && !v.end && !allied(g, me, fieldCtrl(g, g.regions[v.at!]));
-    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met && !troops && v.kind !== 'ground' ? 'DONE' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.last).toUpperCase()}`;
+    // (Troops to bring are due in the month they were promised for, the month a call's letter names; LATE after it, and judged at the last.)
+    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met && !troops && v.kind !== 'ground' ? 'DONE' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.kind === 'lend' ? v.first : v.last).toUpperCase()}`;
     const tone: Tone = v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
     const buttons: TableButton[] = [];
     if (!v.end && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
@@ -456,13 +466,13 @@ export function promises(g: Game, most = 7): TablePromise[] {
 
 // ---- The screen, and what is pressed on it ---------------------------------------------------------------------------------------
 
-export function tableView(g: Game, note = '', dirty = false, look = -1): TableView {
+export function tableView(g: Game, note = '', dirty = false, look = -1, up = true): TableView {
   const m = T.meetingNow(g);
   if (D.open === 'meeting' && !m) D.open = '';
   const v: TableView = {
     open: D.open, note, dirty, look, kicker: `WAR MEETING  \u00B7  ${year(g.turn).toUpperCase()}`, title: '', step: m && D.open === 'meeting' ? m.step : 0, steps: [], leave: btn('LEAVE THE TABLE', 'table:leave', 'You can come back to it until the month ends: press BACK TO THE MEETING under DIPLOMACY.'),
     cards: [], plans: [], caseHead: '', caseNote: '', cases: [], columns: [], when: [], sweetHead: '', sweetNote: '', sweet: [], pay: [], payNote: '', sheetHead: '', sheet: [], flags: [], trust: [], foot: '',
-    main: null, side: [], allies: [], asks: [], whereHead: '', where: [], whereNote: '', much: [], wire: null, badge: '', tone: 'dim', badgeWhy: '', letters: [], promises: [],
+    main: null, side: [], allies: [], asks: [], whereHead: '', where: [], whereNote: '', much: [], wire: null, badge: '', tone: 'dim', badgeWhy: '', letters: [], promises: [], name: null,
   };
   if (D.open === 'meeting' && m) {
     v.steps = ['WHERE WE FIGHT', 'WHO DOES WHAT', 'SHAKE HANDS'].map((t, k) => btn(`${k + 1}  ${t}`, `table:step:${k + 1}`, '', k + 1 < m.step, k + 1 === m.step));
@@ -470,6 +480,12 @@ export function tableView(g: Game, note = '', dirty = false, look = -1): TableVi
   } else if (D.open === 'call') call(g, v);
   else if (D.open === 'word') message(g, v);
   else if (D.open === 'book') book(g, v);
+  else if (D.open === 'name' && nameOn(g) && g.human) {
+    v.kicker = `WHERE YOU STAND  \u00B7  ${year(g.turn).toUpperCase()}`;
+    v.title = `How the world sees ${nm(g, g.human)}`;
+    v.leave = btn('CLOSE', 'table:leave', 'Back to the map.');
+    v.name = namePage(g, up);
+  }
   return v;
 }
 
@@ -478,7 +494,15 @@ export const tableAct = (g: Game, act: string, up: boolean): TableView => M.stea
 function pressed(g: Game, act: string, up: boolean): TableView {
   const p = act.split(':'), me = g.human;
   if (D.seed !== g.seed || D.turn !== g.turn) D = { ...blank(), seed: g.seed, turn: g.turn, open: D.seed === g.seed ? D.open : '' };
-  const say = (note: string, dirty = false, look = -1): TableView => tableView(g, note, dirty, look);
+  const say = (note: string, dirty = false, look = -1): TableView => tableView(g, note, dirty, look, up);
+  // (WHERE YOU STAND is read with or without war meetings: war-name.ts; release 2, row goodname.)
+  if (p[1] === 'name') {
+    if (!nameOn(g) || me === null) { D.open = ''; return say(''); }
+    const r = namePress(g, p, up)!;
+    D.open = 'name';
+    return say(r.note, r.dirty);
+  }
+  if (p[1] === 'see' && D.open === 'name' && nameOn(g) && me !== null) return say('');
   if (p[1] === 'leave') { const was = D.open; D.open = ''; return say(was === 'meeting' && T.meetingNow(g) ? 'Your allies wait at the table until the month ends.' : ''); }
   if (!M.meetingOn(g) || me === null) { D.open = ''; return say('War meetings are switched off.'); }
   if (p[1] === 'see') return say('');
@@ -582,6 +606,7 @@ export function tableRow(g: Game): { k: string; t: string; tip: string } | null 
   if (!M.meetingOn(g) || g.human === null) return null;
   const l = g.council?.letters?.[0], m = T.meetingNow(g);
   if (m) return { k: 'page:table:meet', t: 'YOUR ALLIES ARE AT THE TABLE', tip: 'You left the meeting before anybody shook hands. They wait until the month ends.' };
+  if (l?.call) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
   if (l) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
   return v ? { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` } : null;

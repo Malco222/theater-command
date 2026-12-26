@@ -28,7 +28,8 @@ press	War meetings and messages to allies
 press	BACK TO THE WAR
 
 # ---- The call -------------------------------------------------------------------------------------------------------------------
-# 008: DIPLOMACY. Must show among its buttons HOST A MEETING and SEND WORD TO AN ALLY, and no LETTERS AND PROMISES yet
+# 008: DIPLOMACY. Must show among its buttons HOST A MEETING, SEND WORD TO AN ALLY and WHERE YOU STAND (the row goodname, whose
+# own steps are war-name.steps.txt beside this file), and no LETTERS AND PROMISES yet
 open-page	powers
 # 009: HOST A MEETING. The page is gone, the frame is put away, the map is dimmed. Must show "Call your allies to the table?",
 # France and Belgium with their flags, five flags to choose from of which those two are framed, and "It takes 10 political
@@ -76,7 +77,7 @@ close
 # ---- The month after ----------------------------------------------------------------------------------------------------------
 # 021: END THE MONTH. The month's own screens come as ever
 end-month
-# 022: DIPLOMACY. LETTERS AND PROMISES now stands beside the other two
+# 022: DIPLOMACY. LETTERS AND PROMISES now stands beside the other three
 open-page	powers
 # 023: it is pressed. Must show how each promise stands in May
 press	LETTERS AND PROMISES

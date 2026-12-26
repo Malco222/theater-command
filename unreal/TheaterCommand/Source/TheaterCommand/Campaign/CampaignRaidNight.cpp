@@ -6,6 +6,7 @@
 #include "Components/PointLightComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 
 /*
  * (Release 2, tc.Map.TrueRaid with tc.Look.NightRaid.) What a raid lights by night. MapRaidNight.h says where every flare

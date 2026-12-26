@@ -171,7 +171,7 @@ struct FShipFineStore::FJob
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
 	std::vector<std::pair<uint32_t, uint32_t>> Figures;     // (her still figures, left out where her living crew is drawn)
 	uint32_t FiguresOf = 0;                                 // (the points of the near form they are of)
-	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> Guns; // (her light guns' pieces, kept apart; read by nobody else while this runs)
+	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> Guns; // (the pieces of her light guns and her second battery, kept apart; read by nobody else while this runs)
 	double Seconds = 0.0;
 	bool bGood = false;
 	std::atomic<bool> bDone{ false };
@@ -205,10 +205,10 @@ struct FShipFineStore::FJob
 				if (Mesh.Points == Guns->Near)
 				{
 					std::vector<ShipGunMounts::Runs> Pieces;
-					for (const ShipGunMounts::Mount& Each : Guns->Mounts)
+					for (size_t K = 0; K < Guns->Many(); ++K)
 					{
-						Pieces.push_back(Each.Turns);
-						Pieces.push_back(Each.Lifts);
+						Pieces.push_back(Guns->At(K).Turns);
+						Pieces.push_back(Guns->At(K).Lifts);
 					}
 					Shape->Apart = ShipFineCore::SetApart(Mesh, Pieces);
 				}
@@ -598,7 +598,7 @@ TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> FShipFineStore::GunsApart(c
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Stage: %s's measured guns do not read: they stand as built."), *Name);
 		}
-		else if (!Made->Mounts.empty())
+		else if (Made->Many() > 0)
 		{
 			Kept = Made;
 		}

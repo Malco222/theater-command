@@ -78,6 +78,9 @@ export interface SeaPlace {
   /** The action is fought by night (release 2; sim.ts lookOut, data/battle/sea.json night): only with the campaign's
    *  switch on (ticket.ts byNight). Absent, the field is as before to the byte. */
   night?: SeaNight;
+  /** A gun turret that is hit is out for the rest of the battle (release 2; sim.ts gunsOut, data/battle/sea.json guns): only
+   *  with the campaign's switch on (ticket.ts seaGunsOn). Absent, the field is as before to the byte. */
+  gunsOut?: true;
 }
 
 /** The night an action is fought in, the same for both sides but for their radar. */
@@ -172,6 +175,9 @@ export interface SeaExtra {
    *  with torpedoes while it makes a run (ruling 239): for the screens and the 3D game. */
   screen?: boolean;
   run?: number;
+  /** Turrets knocked out, with SeaPlace.gunsOut only: of the ship of the piece that is being hit now, how many she has and
+   *  which are out, counted from the bow; the first 'fore' of them look ahead, the rest astern. Absent while all of them fire. */
+  turrets?: { of: number; fore: number; out: number[] };
   /** By night only: the enemy has her not in sight. A screen shows its player none of the enemy's ships that carry it. */
   unseen?: true;
   /** By night only: she holds her fire on her admiral's order. */

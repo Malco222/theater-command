@@ -463,8 +463,8 @@
 // Why an army broke (b496(2)): a large army breaks worn across its whole line, 13 in 100 of its power lost attacking,
 // 18 defending, while every block's card may still read Steady, so the field gives the numbers for the words that say
 // why. The words are the UI director's, and the field speaks them already: the 'broken' event's text is the break line
-// ("Your army is spent: it has lost about 13% of its men along the whole line, as much as an attack will pay before it is
-// called off, though every part of it was still steady."; worn out, the battle ends how 'spent', half of it running,
+// ("Your army is spent: it has lost about 13% of its men along the whole line, more than it could stand, though
+// every part of it was still steady."; worn out, the battle ends how 'spent', half of it running,
 // 'rout': the land playtest's ODDS-10, billed alike), the player's own 'nearBreak' text is the warning by what
 // drives his bar, and after a rout over.lines[1] is the break line in the past, so the strength line is lines[2] and
 // pursuit goes after it. The bar's hover: "When a bar fills, that army breaks and leaves the field. It fills with the
@@ -519,9 +519,14 @@
 //                                   scene dresses it by, as a recording's field has it (SeaFeed.cpp ReadField). A
 //                                   view of a fleet action carries 'sea', what the admiral's desk reads (looks only;
 //                                   src/battle/sea/desk.ts). All of it in full: Battle/SEA-LIVE.md
+//   TC.seaAttack(id, target)     -> the same for his own ATTACK on an enemy fleet at sea (act 'fleetattack:id:target'),
+//                                   commanded by him; null where it comes to no battle the field can fight (the enemy
+//                                   is not found, makes for port or lies in harbour), and the order is then given as
+//                                   ever. The order is carried out as TC.battleEnd() is asked, with his result, and
+//                                   the act asked once more answers what came of it, for the table to show
 // then tick, speed, order, view as above (the sea's own orders: { do: 'sea:speed', units, speed: 'slow' | 'cruise' |
 // 'flank' }; the carrier strike is the core's ability command with key 'strike'), and TC.battleEnd() -> { key, R,
-// level, lines, sunk, burnt, after } once it is over (after: the after card, from his side). Nothing is booked yet: the played result waits until TC.endMonth()
+// level, lines, sunk, burnt, after } once it is over (after: the after card, from his side). A month's action is not booked yet: the played result waits until TC.endMonth()
 // reaches that action, and stands in for the dice there (navy.ts seaField). An action not fought, or one that comes
 // out of the month with other fleets in it, rolls the dice as before. Each sea unit's extra carries its class (cls),
 // its ships afloat and sunk, and its fleet; 'loop' comes from src/battle/sea/cues.ts.
@@ -561,7 +566,7 @@ import { seaField } from '../../../src/campaign/navy';
 import { attackOutlook, endEve, endHuman, humanUp, onEve, stepAI } from '../../../src/campaign/turn';
 import { seaLoop } from '../../../src/battle/sea/cues';
 import { sceneField, seaAfter, seaDesk, seaHead, type FieldLook, type SeaDesk } from '../../../src/battle/sea/desk';
-import { foughtOf, playedHook, seaAhead, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
+import { attackAhead, foughtOf, playedHook, seaAhead, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
 import { SEA } from '../../../src/battle/sea/numbers';
 import { SeaSim, type SeaLosses } from '../../../src/battle/sea/sim';
 import type { SeaTicket, SeaUnit } from '../../../src/battle/sea/types';
@@ -574,6 +579,8 @@ export interface BattleHooks {
   attack: (ids: number[], to: number, fought?: number, field?: FieldBill) => unknown;
   /** The campaign bridge's own raid order (act 'raid:kind:target:ids'); with 'fought', the air battle's losses stand in for the dice. */
   raid?: (kind: string, target: number, ids: number[], fought?: FoughtAir) => unknown;
+  /** The campaign bridge's own order to a fleet to attack an enemy fleet (act 'fleetattack:id:target'), given with his battle's result waiting for it. */
+  fleetAttack?: (id: number, target: number) => unknown;
 }
 
 interface Session {
@@ -825,7 +832,7 @@ export function battleCalls(h: BattleHooks) {
     return {
       // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before. By night the
       // desk hears of it here: the moon, whose radar finds the range, and how far star shell reaches)
-      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}), ...(look.night ? { night: look.night } : {}) },
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}), ...(ticket.place.gunsOut ? { gunsOut: true as const } : {}), ...(look.night ? { night: look.night } : {}) },
       head: seaHead(ticket, ses.me), look, view: viewOut(ses, sim.view(ses.me)),
     };
   }
@@ -1076,6 +1083,19 @@ export function battleCalls(h: BattleHooks) {
       if (!a) return null;
       return seaBegin(a.ticket, seaPlaceOf(h.game(), a.meeting.zone, a.meeting.turn), (r) => {
         seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
+        return { key: a.key, ...seaBooked(r) };
+      });
+    },
+    seaAttack(id: number, target: number) {
+      const g = h.game(), a = h.fleetAttack ? attackAhead(g, Number(id), Number(target)) : null;
+      if (!a) return null;
+      return seaBegin(a.ticket, seaPlaceOf(g, a.meeting.zone, a.meeting.turn), (r) => {
+        // The order itself is given as the battle ends, his result standing in for the dice: a war saved from the
+        // result's card on has the battle in it. (Another war opened meanwhile is left alone.)
+        if (h.game() === g) {
+          seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
+          try { h.fleetAttack!(Number(id), Number(target)); } finally { seaPlayed.delete(a.key); }
+        }
         return { key: a.key, ...seaBooked(r) };
       });
     },

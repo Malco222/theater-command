@@ -8,6 +8,7 @@ import {
   setRefill, setRush, setVetCadres, shortOf, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
 } from '../src/campaign/unitcards';
 import { cancelBuild, corpsList, deliver, orderCorps, specOf } from '../src/campaign/economy';
+import { byHand, setDesk } from '../src/campaign/depth';
 import { createGame } from '../src/campaign/game';
 import { menLeft } from '../src/campaign/manpower';
 import { ownShare } from '../src/campaign/drawn';
@@ -189,6 +190,16 @@ describe('rush orders', () => {
 });
 
 describe('refill from the card', () => {
+  it('is his to give while his staff has the recruitment desk', () => {
+    const g = opened(), c = quiet(g);
+    c.str = 0.4;
+    g.nations.GER.pp = 500;
+    setDesk(g, 'build', true);
+    expect(byHand(g, 'GER', 'build')).toBe(false);
+    expect(whyNoRefill(g, c)).toBeNull();
+    expect(orderRefill(g, c.id)).toBeNull();
+  });
+
   it('pays now at a premium; the replacements reach it whole as the month opens, and it asks the drafts for nothing more', () => {
     const g = opened();
     const c = quiet(g);
