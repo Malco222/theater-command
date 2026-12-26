@@ -155,6 +155,7 @@ import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
 import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
 import { setWayOver, wayOverHelp, wayOverOn } from '../../../src/campaign/wayoverrule';
+import { rifleWorksHelp, rifleWorksMark, rifleWorksOn, setRifleWorks } from '../../../src/campaign/rifleworks';
 import { isleKeepHelp, isleKeepOn, setIsleKeep } from '../../../src/campaign/islekeep';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -1646,6 +1647,7 @@ function drawView(step = false) {
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
     fleetfront: fleetFrontOn(s), // (release 2, fleetfront.ts: fleets go back to the front)
     wayover: wayOverOn(s), // (release 2, wayover.ts: the way to an enemy overseas)
+    rifleworks: rifleWorksOn(s), // (release 2, rifleworks.ts: a country short of rifles builds works that make them)
     islekeep: isleKeepOn(s), // (release 2, islekeep.ts: taken islands keep a guard)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
@@ -2240,7 +2242,7 @@ function offerSign(s: Game, key: string, kind?: string): string {
   if (group === 'para') return 'para';
   if (group === 'air') return item;
   if (group === 'ship') return item === 'cv' || item === 'ss' || item === 'tp' ? item : 'hull';
-  return ({ factory: 'factory', fort: 'defence', yard: 'hull', aa: 'aa', lights: 'lights', field: 'ftr', strip: 'ftr', repair: 'wrench' } as Record<string, string>)[item] ?? 'scaffold';
+  return ({ factory: 'factory', fort: 'defence', yard: 'hull', aa: 'aa', lights: 'lights', field: 'ftr', strip: 'ftr', repair: 'wrench', rifles: 'factory' } as Record<string, string>)[item] ?? 'scaffold';
 }
 
 /**
@@ -12495,7 +12497,7 @@ interface BuildBoard {
 const BOARD_DOES: Record<string, string> = {
   school: 'Research goes faster.', camp: 'New corps start better trained.', hospital: 'Wounded men return sooner.',
   yard: 'Ships are built and mended here.', aa: 'Guns against bombers.', field: 'Air groups can be based here.', strip: 'Air groups can be based here.',
-  lights: 'Searchlights over the town.', fort: 'The town holds out longer.',
+  lights: 'Searchlights over the town.', fort: 'The town holds out longer.', rifles: 'More rifles every month.',
 };
 
 /** (The BUILD board) One of the player's towns: what stands, what can go up, and what each one earns or does a month. Region -1 is the capital. */
@@ -12547,7 +12549,7 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     const back = paybackWords(cost, gain);
     const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : !here ? (o.why || `It cannot be built at ${r.name}.`) : o.why ?? '';
     cards.push({
-      key: o.key, kind: 'works', pic: what === 'strip' ? 'field' : what, name: o.label, label: o.size ? o.size.toUpperCase() : 'WORKS',
+      key: o.key, kind: 'works', pic: what === 'strip' ? 'field' : what === 'rifles' ? 'factory' : what, name: o.label, label: o.size ? o.size.toUpperCase() : 'WORKS',
       cost, months: o.months, gain, does,
       tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? moreAtWar(s, me.id, gain) : ''}.` : ''}${back ? ` It pays back in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
       ok: up && here && !o.why, poor: here && o.poor, why, when: open ? savedBy(s, money, net, cost).when : '',
@@ -12570,6 +12572,8 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     { label: 'Anti-aircraft guns', value: lv(workLevel(s, 'aa', region)) },
     { label: 'Fortifications', value: lv(r.fort?.lv ?? 0) },
     { label: 'Harbour', value: !r.port ? 'none' : slips > 0 ? `shipyard ${slips}` : 'quays' },
+    // (Release 2, rifleworks.ts: the rifle works that stand here, where the rule reads and the town has any.)
+    ...(rifleWorksOn(s) && rifleWorksMark(s, region) > 0 ? [{ label: 'Rifle works', value: lv(rifleWorksMark(s, region)) }] : []),
   ];
   const book = ordersBookOf(s);
   const going = me.queue.filter((b) => b.region === region && (b.what === 'civic' || b.what === 'work')).sort((a, b) => a.eta - b.eta)
@@ -15216,6 +15220,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = isleKeepHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'rifleworksrule') {
+    // (Release 2, rifleworks.ts: a country whose rifles bind orders rifle works from the arsenal, in its cities and beside
+    // the record's arsenals. The campaign playtest of 26 December 2026, find 5: China rich and unable to arm.) In any month.
+    ok = setRifleWorks(s, part[1] === 'on');
+    note = rifleWorksHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'wayoverrule') {
     // (Release 2, wayover.ts: his staff names the crossing to an enemy his army cannot march to, and his admirals and
     // his air staff work for the crossing he names. The Pacific thread's find of 26 December 2026.) In any month.
@@ -17010,6 +17021,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   fleetfrontrule: (s) => setFleetFront(s, true),
   // (Release 2, wayover.ts: the way to an enemy overseas; switched in any month.)
   wayoverrule: (s) => setWayOver(s, true),
+  // (Release 2, rifleworks.ts: rifle works for a country short of rifles; switched in any month.)
+  rifleworksrule: (s) => setRifleWorks(s, true),
   // (Release 2, islekeep.ts: taken islands keep a guard; switched in any month.)
   islekeeprule: (s) => setIsleKeep(s, true),
   dummyrule: (s) => setDummyRule(s, true),

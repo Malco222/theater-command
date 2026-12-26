@@ -1,0 +1,19 @@
+{
+  "_about": "Rifle works (src/campaign/rifleworks.ts the switch and its numbers, rifles.ts the reading, arsenal.ts the offer and the computer staff's order; release 2, behind g.flags.rifleworks, Options row \"Build your own rifle works\"). The find (the campaign playtest of Saturday's update, 26 December 2026, find 5): China's player held 43,000 in the treasury at the end of 1942 with 45 divisions, and every corps was refused for rifles. 4,500 come in a month from the three arsenals of the record, whatever he builds; no building, research or purchase raises it, so the money buys aircraft or nothing. With the switch on, a country whose rifles bind (rifles.json 'binds': China) orders rifle works from the arsenal like guns or an airfield: up to three levels a place, in a city of its home country or where one of the record's arsenals stands, and each level makes 'each' rifles a month for as long as the country holds the place. Price and months are arsenal.json works.rifles, quickbuild.json turns.rifles. The store, the roads and what an enemy can cut are as before: a works is lost with its ground and stands again when the ground is won back. 'ai': a computer staff ('on') orders one level at a time, above its reserve, while its store and a year's rifles would not arm 'corps' infantry corps, in the open place farthest from an enemy; 'on' false leaves the works to a player.",
+  "_marks": "each G: 1,500 rifles a month a level, half of what the record gives Chungking (3,000), so a capital built to the top makes two and a half times its record and the four places a China of 1942 can hold make 22,500 a month in all, an infantry corps in three months where the record gives one in fourteen. Its men (about 1.5 divisions' worth a month) still outrun its rifles. ai.corps G. ai.on false (26 December 2026): the computer staffs order none. In four whole wars of 64 months (seeds 5 and 9, with the line on and the rule on or off) computer China ordered one level in all, after Japan had fallen: its treasury stands near 3,000 at a month's end, a level costs 3,000 beside the staff's reserve of 1,600, and it spends on men first. So the line bought nothing for the computer and is kept off, that a war nobody leads as China is the same war with the switch on or off; the rule is the player's. Set true to try it again.",
+  "each": 1500,
+  "ai": { "on": false, "corps": 4 },
+  "says": {
+    "on": "Rifle works are on: a country that is short of rifles can build works that make them, in its cities and beside its arsenals.",
+    "off": "Rifle works are off: a country's rifles come from the arsenals and roads of the record alone.",
+    "no": "Rifle works belong to the grand campaign.",
+    "note": "{place} has {now}{building}. A level makes {each} rifles a month while you hold the place.",
+    "none": "no rifle works of your own",
+    "full": "The rifle works at {place} are as large as they can be.",
+    "home": "Rifle works are built in the home country.",
+    "site": "Rifle works are built in a city or beside an arsenal{sites}.",
+    "sites": ": at {list}",
+    "done": "The rifle works at {place} are at work at level {level}: the place now makes {rifles} rifles a month.",
+    "hint": " Rifle works make more: order them on BUILD, in a city or beside an arsenal."
+  }
+}

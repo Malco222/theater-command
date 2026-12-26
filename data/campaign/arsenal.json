@@ -87,7 +87,8 @@
     "aa": { "label": "Anti-aircraft guns", "cost": [0, 8, 12, 18], "months": 2, "upkeep": 0.05, "cut": 0.15, "flak": 0.012, "blurb": "Heavy guns round the factories and the rail yards. Each level stops part of the bombing of this province, its railway included, and brings down more of the bombers." },
     "field": { "label": "Airfields", "cost": [0, 10, 15, 22], "months": 3, "upkeep": 0.04, "holds": 500, "blurb": "Runways, hangars and control rooms. An air fleet can be founded here for fighter patrols, and each level lets more aircraft fly from the province." },
     "strip": { "label": "Field strip", "cost": [0, 3, 4, 5], "months": 1, "upkeep": 0.02, "holds": 500, "blurb": "Grass, steel mat or coral, laid in weeks: fighters can be based here, and each level lets 500 more aircraft fly from the province. Bombers need a concrete airfield. (Offered only with airfields as targets.)" },
-    "lights": { "label": "Searchlights", "cost": [0, 2, 3, 5], "months": 1, "upkeep": 0.015, "blurb": "Searchlights to hold the night bombers in their beams, by night and under a clear sky only. They help the night fighters a little, and where Fighter control's radar lays the guns, each level lights one level of anti-aircraft guns." }
+    "lights": { "label": "Searchlights", "cost": [0, 2, 3, 5], "months": 1, "upkeep": 0.015, "blurb": "Searchlights to hold the night bombers in their beams, by night and under a clear sky only. They help the night fighters a little, and where Fighter control's radar lays the guns, each level lights one level of anti-aircraft guns." },
+    "rifles": { "label": "Rifle works", "cost": [0, 30, 40, 50], "months": 6, "blurb": "Workshops that make rifles for your store, beside what your arsenals and roads bring in. Each level adds rifles every month for as long as you hold the place." }
   },
   "yards": {
     "Hamburg": 3, "Bremen": 3, "Schleswig-Holstein": 3, "Stettin": 1, "Konigsberg": 1,

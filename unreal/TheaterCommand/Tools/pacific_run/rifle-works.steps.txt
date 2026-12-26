@@ -1,0 +1,71 @@
+# Build your own rifle works (row rifleworks; OFF in the ship list until the owner answers the card of 26 December 2026,
+# and the one saved game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded).
+# ONE launch, 29 steps, about three minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/chn-1942-09-rich-without-rifles.json.gz > "<folder of the step file>/chn-1942-09-rich-without-rifles.json"
+# It is the campaign tester's own game of China (history stop 3, played by hand from September 1939), as the tester
+# saved it in September 1942 with 35,519 in the treasury and nothing to spend it on: the switch turned on by its own
+# act in the cloud, and saved by the rules' own save before anything was ordered. Every sentence quoted below is what
+# the rules gave there on the version this file came with (tests/rifle-works-steps-r2 pins them). How any of it LOOKS,
+# and whether a line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank board, no sentence cut off, and the card "Rifle works" on each board named below.
+
+# ---- China, September 1942: rich, and no rifles for a new corps ----
+# 001: the saved game opens: China, September 1942
+load	chn-1942-09-rich-without-rifles.json	does
+# 002: the BUILD door. Under "Raise corps, wings and ships" the card Infantry cannot be ordered and reads "Not enough
+# rifles: this corps takes 21,300 and 200 are in store. 4,500 come in each turn, so it can be ordered in five turns.
+# Rifle works make more: order them on BUILD, in a city or beside an arsenal."
+open-page	builddoor
+# 003: that line brought into view
+scroll-to	Not enough rifles
+# 004: Esc puts the board away
+close
+# 005: Chungking's BUILD board: the treasury 35,519. Among the works a card "Rifle works", LEVEL 1, 3,000, ready in 3
+# months, which says "More rifles every month." Held over it, its tip ends "Chungking has no rifle works of your own.
+# A level makes 1,500 rifles a month while you hold the place. Works need no plot."
+open-page	buildboard Chungking
+# 006: the card brought into view
+scroll-to	Rifle works
+# 007 to 009: the card pressed three times. Each press orders a level: "Rifle works, level 1, at Chungking", then level
+# 2 for 4,000 and level 3 for 5,000. The treasury reads 23,519, the board's list of what is going up has three lines
+# "Rifle works, ready December 1942", and the card now says "The rifle works at Chungking are as large as they can be."
+press	Rifle works	does
+press	Rifle works	does
+press	Rifle works	does
+# 010 and 011: Hankow's board, a city: the same card at LEVEL 1, pressed once: "Rifle works, level 1, at Hankow"
+open-page	buildboard Hankow
+press	Rifle works	does
+# 012: Chengtu's board, a town with no arsenal: the card is greyed and says "Rifle works are built in a city or beside
+# an arsenal: at Hankow, Kweiyang and Changteh."
+open-page	buildboard Chengtu
+# 013: Esc
+close
+# 014 to 022: three months ended, each on the second press (armies at the front still have moves left: the first press
+# shows the nudge), and Esc puts each month's card away. The third brings December 1942, and the month's news says
+# "The rifle works at Chungking are at work at level 3: the place now makes 7,500 rifles a month." and "The rifle works
+# at Hankow are at work at level 1: the place now makes 1,500 rifles a month."
+end-month
+end-month		does
+close
+end-month
+end-month		does
+close
+end-month
+end-month		does
+close
+# 023: Chungking's board again: among what stands, "Rifle works · level 3"
+open-page	buildboard Chungking
+# 024: the BUILD door again: the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 13,700 are in
+# store. 10,500 come in each turn, so it can be ordered in one turn." (4,500 a month before the works)
+open-page	builddoor
+# 025 to 028: Esc, then OPTIONS, TOWNS AND TRADE: the switch "Build your own rifle works" reads ON (this saved game
+# has it on; a new campaign has it off until the owner says yes)
+close
+press	MENU
+press	OPTIONS
+press	TOWNS AND TRADE
+# 029: back on the map
+press	BACK TO THE WAR
