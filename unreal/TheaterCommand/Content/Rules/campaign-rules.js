@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1b214b337 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c61e32840 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -87882,7 +87882,8 @@
     const w = offeredHere(g2, nat, x, asks2), out = leavingIn(g2);
     return out !== null && allied(g2, g2.human, nat) && afterHeGoes(g2, x, out) ? { ...w, v: 0, say: goneWords(out) } : w;
   }
-  var afterHeGoes = (g2, x, out) => x.kind === "goods" ? !!x.then : x.kind === "favor" || x.kind === "ground" || !!x.next || (x.by ?? g2.turn) >= out;
+  var afterHeGoes = (g2, x, out) => x.kind === "goods" ? !!x.then : x.kind === "favor" || x.kind === "ground" || !!x.next || (x.kind === "land" ? (x.by ?? g2.turn + M2.land.months) >= out : (x.by ?? g2.turn + 1) + M2.grace >= out);
+  var unbound = (x, out) => x.kind === "favor" || (x.kind === "goods" ? !!x.then : x.kind === "hold" || x.kind === "lend" ? !x.met && x.first + M2.grace >= out : x.last >= out);
   var goneWords = (out) => `You leave us in ${monthName(out)}. What you promise for later is worth nothing to me.`;
   function offeredHere(g2, nat, x, asks2 = []) {
     const f = faithIn(g2, nat), where3 = x.at !== void 0 ? at(g2, x.at) : "";
@@ -87975,7 +87976,7 @@
     if (out !== null && allied(g2, g2.human, nat)) return `You leave us in ${monthName(out)}. I take no favor owed from you now.`;
     return iouStop(g2, nat, g2.human ? openPledges(g2, g2.human).filter((v) => v.kind === "favor").map((v) => v.to) : []);
   };
-  var paysLater = (g2, nat, asks2, offers2) => !paysAhead(g2, nat) && asks2.some((x) => x.kind === "goods") && offers2.some((x) => x.kind !== "favor" && x.kind !== "goods");
+  var paysLater = (g2, nat, asks2, offers2) => (!paysAhead(g2, nat) || leavingIn(g2) !== null && allied(g2, g2.human, nat)) && asks2.some((x) => x.kind === "goods") && offers2.some((x) => x.kind !== "favor" && x.kind !== "goods");
   function sweeteners(g2, nat, asks2, offers2, every = false) {
     const me = g2.human, out = [];
     const open5 = wayOpen(g2, me, nat);
@@ -88269,13 +88270,28 @@
     read3.delete(g2);
     if (B3.meet) delete B3.meet;
     const going2 = leavingIn(g2);
-    if (going2 !== null) for (const f of B3.pledges) {
-      if (f.end || f.by !== me || f.kind !== "favor") continue;
-      const its = B3.pledges.filter((x) => x.deal === f.deal && x.by === f.to && x.to === me);
-      if (!its.length || its.some(begun2)) continue;
-      const why = `You leave in ${monthName(going2)}, and a favor from you could never be called in.`;
-      for (const x of [...its, ...B3.pledges.filter((x2) => x2.deal === f.deal && x2.by === me && !x2.end)]) close2(g2, x, "off", why);
-      headline(g2, "info", `${Name2(g2, f.to)} takes back its promise of ${its.map((x) => spoken(g2, x)).join(" and of ")}. It gave it for a favor, and you leave your allies in ${monthName(going2)}: a favor from you could never be called in. The favor falls away with it.`, f.to, its[0].at, { head: `Your deal with ${The2(g2, f.to)} is off` });
+    if (going2 !== null) {
+      const seen2 = /* @__PURE__ */ new Set(), when7 = monthName(going2);
+      for (const f of B3.pledges) {
+        if (f.end || f.by !== me || seen2.has(f.deal)) continue;
+        seen2.add(f.deal);
+        const his4 = B3.pledges.filter((x) => x.deal === f.deal && x.by === me && !x.end);
+        const its = B3.pledges.filter((x) => x.deal === f.deal && x.by === f.to && x.to === me);
+        if (!its.length || !his4.every((x) => unbound(x, going2))) continue;
+        const who2 = Name2(g2, f.to);
+        if (his4.some((x) => x.kind === "favor")) {
+          if (its.some(begun2)) continue;
+          const why = `You leave in ${when7}, and a favor from you could never be called in.`;
+          for (const x of [...its, ...his4]) close2(g2, x, "off", why);
+          headline(g2, "info", `${who2} takes back its promise of ${its.map((x) => spoken(g2, x)).join(" and of ")}. It gave it for a favor, and you leave your allies in ${when7}: a favor from you could never be called in. The favor falls away with it.`, f.to, its[0].at, { head: `Your deal with ${The2(g2, f.to)} is off` });
+          continue;
+        }
+        const held5 = its.filter((x) => !x.end && x.kind === "goods" && !x.then && x.sent < x.months);
+        if (!held5.length) continue;
+        const rest = held5.some((x) => x.sent) ? "the rest of the " : "the ";
+        for (const x of held5) x.then = 1;
+        headline(g2, "info", `${who2} holds back ${rest}${held5.map((x) => `${goodsWords(x.good, x.amt)} a month`).join(" and the ")} it promised you. It was for something you promised to do, and you leave your allies in ${when7}, before that is due. It sends ${held5.length > 1 ? "them" : "it"} once it sees you do it.`, f.to, void 0, { head: `${who2} holds back what it sends you` });
+      }
     }
     for (const v of B3.pledges) {
       if (v.end) continue;
@@ -130216,7 +130232,8 @@
       lines2.push(walk2 ? `You are gone today. ${some4(g2, F2.allies, 3, true)} wake${F2.allies.length === 1 ? "s" : ""} up to the news.` : `Your allies are told today. You stay until ${monthName(F2.due)}, and can change your mind until then.`);
       if (F2.home || F2.theirs) lines2.push(`${F2.home ? `${F2.home === 1 ? "One corps of yours" : `${F2.home} corps of yours`} on allied ground ${F2.home === 1 ? "comes" : "come"} home` : ""}${F2.home && F2.theirs ? ", and " : ""}${F2.theirs ? `${F2.theirs === 1 ? "one allied corps leaves" : `${F2.theirs} allied corps leave`} your soil` : ""}.`.replace(/^./, (c) => c.toUpperCase()));
       if (F2.back) lines2.push(`${F2.back === 1 ? "One place" : `${F2.back} places`} you hold for an ally ${F2.back === 1 ? "goes" : "go"} back to it.`);
-      if (F2.promises) lines2.push(walk2 ? `${F2.promises === 1 ? "Your open promise is" : `Your ${F2.promises} open promises are`} broken, and counted against your word.` : `${F2.promises === 1 ? "Your open promise falls" : `Your ${F2.promises} open promises fall`} away, and nobody blames you.`);
+      const owes = !walk2 && (g2.council?.pledges ?? []).some((v) => !v.end && v.kind === "favor" && v.by === g2.human);
+      if (F2.promises) lines2.push(walk2 ? `${F2.promises === 1 ? "Your open promise is" : `Your ${F2.promises} open promises are`} broken, and counted against your word.` : owes ? `An ally you owe a favor asks you to pay it before you go, or calls the deal off.${F2.promises > 1 ? " Your other open promises fall away, and nobody blames you." : ""}` : `${F2.promises === 1 ? "Your open promise falls" : `Your ${F2.promises} open promises fall`} away, and nobody blames you.`);
       if (F2.with.length) lines2.push(`${some4(g2, F2.with, 4, true)} ${F2.with.length === 1 ? "goes" : "go"} with you. Together you found ${LEAGUE.full}, and you lead it.`);
       lines2.push(F2.wars.length ? `Your ${F2.wars.length === 1 ? "war" : "wars"} with ${some4(g2, F2.wars, 3, false, "others")} ${F2.wars.length === 1 ? "goes" : "go"} on. ${F2.with.length ? `Outside ${F2.from}` : "Alone"}, you can ask an enemy to let you out.` : "You are at peace, and nobody's war is yours any more.");
       lines2.push(walk2 ? "Every ally you leave remembers it for the rest of the war, and the whole world hears that you walk out on your friends." : "Your old allies think a little less of you for about two years. Nobody else holds it against you.");
