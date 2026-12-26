@@ -8235,6 +8235,7 @@ namespace
 		Object->TryGetStringField(TEXT("does"), Note.Does);
 		Object->TryGetStringField(TEXT("due"), Note.Due);
 		if (Object->TryGetNumberField(TEXT("region"), Number) && Number >= 0.0) { Note.Region = static_cast<int32>(Number); }
+		if (Object->TryGetNumberField(TEXT("target"), Number) && Number >= 0.0) { Note.Target = static_cast<int32>(Number); }
 		return Note;
 	}
 

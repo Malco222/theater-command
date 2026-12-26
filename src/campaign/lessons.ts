@@ -50,8 +50,13 @@ export interface Lesson {
    * it asks for there, since a note never asks for what is already done (the UI director, build 1640).
    */
   there?: string;
+  /**
+   * Its sentences where the interface can say which place or day the note is about, in braces to be filled in: an attack
+   * worth making and the army for it, a goal's last month (the 3D game; the newcomer's playtest of 26 December 2026).
+   */
+  named?: string;
 }
-export interface Tip { id: string; text: string; when: string }
+export interface Tip { id: string; text: string; when: string; named?: string }
 export interface LessonGroup { from: number; label: string; plain: string }
 
 type Raw = Omit<Lesson, 'n' | 'does' | 'due'> & { does: string; due: string };
@@ -89,6 +94,8 @@ export interface Notebook {
   later: string[];
   /** Tips already shown once. */
   tips: string[];
+  /** The month in which each note first came in the campaign last played (warOf), so that a save read in goes on where it stood. */
+  came?: { war: string; at: Record<string, number> };
 }
 export const freshNotebook = (): Notebook => ({ on: true, set: false, done: [], later: [], tips: [] });
 /** A notebook read back from storage, made whole: anything missing is as a new player's. */
@@ -98,7 +105,11 @@ export function readNotebook(raw: unknown): Notebook {
   const known = new Set([...LESSONS, ...MORE].map((l) => l.id).concat(CLOSING.id)), tips = new Set(TIPS.map((t) => t.id));
   const ids = (x: unknown, of: Set<string>): string[] => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === 'string' && of.has(s)))] : []);
   // (A notebook kept before b434 with the notes off was switched off by its player: the setting stays his.)
-  return { on: o.on !== false, set: o.set === true || o.on === false, done: ids(o.done, known), later: ids(o.later, known), tips: ids(o.tips, tips) };
+  const at = o.came && typeof o.came.war === 'string' && o.came.at && typeof o.came.at === 'object' ? Object.entries(o.came.at).filter(([id, t]) => known.has(id) && Number.isFinite(t)) : [];
+  return {
+    on: o.on !== false, set: o.set === true || o.on === false, done: ids(o.done, known), later: ids(o.later, known), tips: ids(o.tips, tips),
+    ...(at.length ? { came: { war: o.came!.war, at: Object.fromEntries(at) } } : {}),
+  };
 }
 
 /** What only an interface can see: whether a month card is open, and the corps the player has in hand. */
@@ -107,6 +118,13 @@ export interface Moment {
   inHand?: number[];
   /** A deed of a month already handed over (its end, a siege standing then): the month it was, read after the turn. */
   ended?: number;
+  /**
+   * Whether an attack worth making stands before him, where the interface can tell (the 3D game's list of them). Without
+   * one lesson 4 waits: with Poland beaten its note stood over the Saar, where the attack's card gave no chance at all.
+   */
+  worth?: () => boolean;
+  /** Whether an army of the rear stands where a train could take it, for a note that can point at it with none in hand (lesson 8, the 3D game). */
+  rides?: () => boolean;
 }
 
 export const lessonById = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id) ?? MORE.find((l) => l.id === id);
@@ -126,6 +144,13 @@ export const notesWanted = (g: Game, book: Notebook): boolean => (book.set ? boo
 export const lessonsOn = (g: Game, book: Notebook): boolean => notesWanted(g, book) && isOpen(g) && !!g.human;
 /** The month the player took the campaign over, from which the lessons' months count. */
 const seat = (g: Game): number => g.flags.seat ?? 1;
+/** What tells this campaign from another in the notebook: its country and the month he took it over. */
+const warOf = (g: Game): string => `${g.human ?? ''}:${seat(g)}`;
+/** The months in which this campaign's notes first came, as the notebook has them; none of another campaign, nor of months this save has not reached. */
+export const cameIn = (g: Game, book: Notebook): Record<string, number> =>
+  (book.came?.war === warOf(g) ? Object.fromEntries(Object.entries(book.came.at).filter(([, t]) => t <= g.turn)) : {});
+/** Writes them down. */
+export function keepCame(g: Game, book: Notebook, at: Record<string, number>): void { book.came = { war: warOf(g), at: { ...at } }; }
 
 const mine = (g: Game): Corps[] => (g.human ? g.corps.filter((c) => !c.dead && canOrder(g, c)) : []);
 const held = (g: Game, m: Moment): Corps[] => {
@@ -186,6 +211,13 @@ export function trainGround(g: Game, cs: Corps[]): Set<number> {
   return trainReachFor(g, cs, goes);
 }
 
+/**
+ * The months after which lesson 8 comes for an army of the rear that nobody has in hand (Moment.rides): October, its place
+ * in the list. Until 26 December 2026 it waited for one in hand, and a player who sends the rear up by the staff's button
+ * never picks one up.
+ */
+const RAIL_SHOWN = 1;
+
 // (A raid's targets are worked out from the whole air war: asked once a month and kept.)
 let bombCache: { g: Game; turn: number; flown: number; yes: boolean } | null = null;
 /** True while the player has bombers with a target in reach: lesson 9's moment. */
@@ -195,6 +227,16 @@ export function bombersInRange(g: Game): boolean {
   const yes = myAirGroups(g).some((x) => x.bmr > 0) && raidCountFor(g, 'bomb') > 0;
   bombCache = { g, turn: g.turn, flown: g.airReports.length, yes };
   return yes;
+}
+
+let fieldCache: { g: Game; turn: number; flown: number; at: number } | null = null;
+/** The airfield of his strongest bombers with a target in reach, for a note that names it; -1 where they are aboard or none has one. */
+export function bomberField(g: Game): number {
+  if (!g.human) return -1;
+  if (fieldCache && fieldCache.g === g && fieldCache.turn === g.turn && fieldCache.flown === g.airReports.length) return fieldCache.at;
+  const at = myAirGroups(g).filter((x) => x.bmr > 0 && x.base >= 0).sort((a, b) => b.bmr - a.bmr).find((x) => raidCountFor(g, 'bomb', x.id) > 0)?.base ?? -1;
+  fieldCache = { g, turn: g.turn, flown: g.airReports.length, at };
+  return at;
 }
 
 /** Whether the lesson's turn in the order has come: the lesson before it done, or the months gone by (as of this month). */
@@ -214,10 +256,10 @@ export function lessonMoment(g: Game, l: Lesson, m: Moment): boolean {
   switch (l.due) {
     case 'army': return pickupPlace(g) >= 0;
     case 'reach': return held(g, m).some((c) => [...reach(g, c)].some(([id, x]) => id !== c.reg && !x.attack));
-    case 'foe': return mine(g).some((c) => c.ap > 0 && c.kind !== 'art' && c.kind !== 'eng' && c.kind !== 'mg' && c.kind !== 'mor' && foesBeside(g, g.regions[c.reg], me));
+    case 'foe': return mine(g).some((c) => c.ap > 0 && c.kind !== 'art' && c.kind !== 'eng' && c.kind !== 'mg' && c.kind !== 'mor' && foesBeside(g, g.regions[c.reg], me)) && m.worth?.() !== false;
     case 'month': return true;
     case 'siege': return siegeOf(g) !== null;
-    case 'train': return trainInHand(g, m);
+    case 'train': return trainInHand(g, m) || (g.turn - seat(g) >= RAIL_SHOWN && !!m.rides?.());
     case 'bombers': return bombersInRange(g);
   }
   return false;
@@ -225,11 +267,19 @@ export function lessonMoment(g: Game, l: Lesson, m: Moment): boolean {
 
 export const lessonDue = (g: Game, book: Notebook, l: Lesson, m: Moment): boolean => !isDone(book, l.id) && lessonReady(g, book, l) && lessonMoment(g, l, m);
 
-/** The one note on screen: the first lesson due, in the list's order, that is not done and not put away. Null when none is. */
-export function currentLesson(g: Game, book: Notebook, m: Moment): Lesson | null {
+/**
+ * The one note on screen: the first lesson due, in the list's order, that is not done and not put away. Null when none is.
+ * `stood`: the lessons that have had their months on the desk (STANDS_MOST); each makes way for any other that is due.
+ */
+export function currentLesson(g: Game, book: Notebook, m: Moment, stood: (id: string) => boolean = () => false): Lesson | null {
   if (!lessonsOn(g, book)) return null;
-  for (const l of LESSONS) if (!book.later.includes(l.id) && lessonDue(g, book, l, m)) return l;
-  return null;
+  let had: Lesson | null = null;
+  for (const l of LESSONS) {
+    if (book.later.includes(l.id) || (had && stood(l.id)) || !lessonDue(g, book, l, m)) continue;
+    if (!stood(l.id)) return l;
+    had = l;
+  }
+  return had;
 }
 
 /** True while the closing note is owed: all ten done and the note not yet closed. */
@@ -264,17 +314,28 @@ export const BOMBING: readonly string[] = ['bomb', 'night', 'ground', 'line', 't
 
 // ---- The four after the ten --------------------------------------------------------------------------------------
 
-/** True once the four after the ten may come: the ten done and the closing note closed, while the notes are on. */
-export const moreOpen = (g: Game, book: Notebook): boolean => lessonsOn(g, book) && allDone(book) && isDone(book, CLOSING.id);
+/** The months after which the four no longer wait for the ten: the first of theirs. */
+const MORE_FROM = Math.min(...MORE.map((l) => l.months ?? 0));
+/**
+ * True once the four after the ten may come, while the notes are on: the ten done and the closing note closed, or their
+ * months gone by with some of the ten still open. (The newcomer's playtest of 26 December 2026: one lesson whose moment
+ * never came, By rail, kept the four back for good, and with them the first word of the campaign's last month.)
+ */
+export const moreOpen = (g: Game, book: Notebook): boolean => lessonsOn(g, book) && (allDone(book) ? isDone(book, CLOSING.id) : g.turn - seat(g) >= MORE_FROM);
+
+/** The months from the day a note first came until, still undone, it makes way for another that is due. */
+export const STANDS_MOST = 2;
 
 /**
  * The note after the ten that is due: the first in the list's order whose months have gone by and whose moment, which
  * only the interface that knows those pages can tell (`stands`), is here; not one done or put away. One comes a month:
  * `last` is the month in which one was last done, put away or closed (the closing note too), and the next waits it out.
+ * `stood`: as for the ten (currentLesson).
  */
-export function currentMore(g: Game, book: Notebook, stands: (due: Due) => boolean, last = -1): Lesson | null {
+export function currentMore(g: Game, book: Notebook, stands: (due: Due) => boolean, last = -1, stood: (id: string) => boolean = () => false): Lesson | null {
   if (!moreOpen(g, book) || last >= g.turn || !humanUp(g) || onEve(g)) return null;
-  return MORE.find((l) => !isDone(book, l.id) && !book.later.includes(l.id) && g.turn - seat(g) >= (l.months ?? 0) && stands(l.due)) ?? null;
+  const due = MORE.filter((l) => !isDone(book, l.id) && !book.later.includes(l.id) && g.turn - seat(g) >= (l.months ?? 0) && stands(l.due));
+  return due.find((l) => !stood(l.id)) ?? due[0] ?? null;
 }
 
 /** A deed of one of the four, reported by name: once they may come it is done whether its note has come or not. Returns the note stamped. */
@@ -319,11 +380,15 @@ export function namedWords(s: string, game: string, under = ''): string {
   return out;
 }
 
+/** Words with braces, each filled in from `names`. */
+export const withNames = (s: string, names: Readonly<Record<string, string>>): string => s.replace(/\{(\w+)\}/g, (all, k: string) => names[k] ?? all);
+
 /**
  * A lesson's heading, sentences and deed line as one game says them, filled in from the campaign in hand. `open`: the
  * page the lesson sends the player to is open now, and a lesson with words for that ('there') says them instead.
+ * `names`: the places or days the note is about, where the interface knows them, for the words that name them ('named').
  */
-export function lessonWords(g: Game, l: Lesson, game: string, under = '', open = false): { head: string; text: string; deed: string } {
+export function lessonWords(g: Game, l: Lesson, game: string, under = '', open = false, names?: Readonly<Record<string, string>>): { head: string; text: string; deed: string } {
   const at = pickupPlace(g), s = siegeOf(g);
   const fill = (t: string): string => t
     .split('{place}').join(at >= 0 ? placeThe(g.regions[at].name) : 'the front')
@@ -331,5 +396,6 @@ export function lessonWords(g: Game, l: Lesson, game: string, under = '', open =
     // (A province named for its city is not named twice, and with no siege the note reads the design director's words of
     // 18 November, 01:34Z: "The province is not yours until its city falls." Where the town has a name of its own, it is said.)
     .split('{city}').join(s && s.city !== s.province ? placeThe(s.city) : 'its city');
-  return { head: l.head, text: fill(namedWords(open && l.there ? l.there : l.text, game, under)), deed: namedWords(l.deed, game, under) };
+  const said = open && l.there ? l.there : names && l.named ? withNames(l.named, names) : l.text;
+  return { head: l.head, text: fill(namedWords(said, game, under)), deed: namedWords(l.deed, game, under) };
 }
