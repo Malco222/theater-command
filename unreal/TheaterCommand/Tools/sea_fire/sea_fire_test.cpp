@@ -564,6 +564,49 @@ namespace
 		Check("and its smoke ends below in a wisp, not in a column cut off", Cut > 0.0 && Wisp < 0.15 * Cut, std::to_string(Wisp / std::max(Cut, 1.0e-9)) + " as thick there as that of a fire put out");
 	}
 
+	/** A deck fire the sea comes over as its ship goes down (BurnOut's "sea") leaves nothing afloat: no glow of embers on the water
+	 * and, some seconds later, no smoke out of it. As one put out by her crew ("water") it glowed on there for a quarter of a minute. */
+	void CheckDrowned(const FxLamps::JsonRecipe& Recipe)
+	{
+		const Vec Fire(0.0, 0.0, 1.0);
+		const Battle::View Eye = Looking(Fire + Vec(0.0, 160.0, 12.0), Fire + Vec(0.0, 0.0, 8.0));
+		Battle Drowned, PutOut;
+		for (Battle* Kit : { &Drowned, &PutOut })
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+			Kit->Burn(0.0, Fire, 8.0, 3600.0, 1, true);
+			Kit->BurnMove(0.0, 1, Fire, Vec());
+		}
+		int Glows[2] = { 0, 0 }, Late = 0;
+		bool bSame = true, bSteams = false;
+		for (int Frame = 0; Frame <= 400; ++Frame)
+		{
+			const double Now = 0.1 * Frame;
+			if (Frame == 120)
+			{
+				Drowned.BurnOut(Now, 1, 1.5, "sea");
+				PutOut.BurnOut(Now, 1, 1.5, "water");
+			}
+			const int Puffs[2] = { Drowned.Draw(Now, Eye), PutOut.Draw(Now, Eye) };
+			bSame = bSame && (Frame >= 120 || (Puffs[0] == Puffs[1] && Drowned.Colours() == PutOut.Colours()));
+			for (int K = 0; K < 2 && Now > 14.0; ++K)
+			{
+				for (const Piece& P : Pieces(K == 0 ? Drowned : PutOut, Puffs[K]))
+				{
+					if (P.Colours[3] < 8 || (P.Points[0] - Fire).Length() > 8.0) continue;
+					Glows[K] += P.Film[0] == 0.0f && P.Colours[0] > 2 * P.Colours[1] ? 1 : 0;
+					bSteams = bSteams || (K == 0 && Now < 17.0 && P.Colours[2] > 100);
+					Late += K == 0 && Now > 24.0 ? 1 : 0;
+				}
+			}
+		}
+		Check("a fire the sea comes over burns until then as any other", bSame);
+		Check("steam bursts from it", bSteams);
+		Check("no glow of it stays afloat, as of one her crew put out", Glows[0] == 0 && Glows[1] > 100, std::to_string(Glows[0]) + " and " + std::to_string(Glows[1]));
+		Check("and 12 s on nothing rises there any more", Late == 0, std::to_string(Late));
+	}
+
 	void CheckOffAgain(const FxLamps::JsonRecipe& Recipe)
 	{
 		Battle Kit, Plain;
@@ -662,6 +705,7 @@ int main(int Count, char** Words)
 	CheckHolds(Recipe);
 	CheckLies(Recipe);
 	CheckWanes(Recipe);
+	CheckDrowned(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif

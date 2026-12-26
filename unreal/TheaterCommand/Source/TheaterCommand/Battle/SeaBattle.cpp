@@ -2842,6 +2842,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			Effects->SetFireLampShare(NightFires);
 			Effects->SetSmokePaint(NightSmokePaint);
+			Effects->SetSmokeNight(NightSmokeLight);
 		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
@@ -4339,6 +4340,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				const char* Column = SeaSplashRows::Shell(E.What, E.Size, bSplashRows);
+				FHeavyWeather::Beside(Kit, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong);
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"), false, FVector::ZeroVector, FVector::ZeroVector, bShellDye ? Wide(E.Text) : FString());
 				if (bFlungWater)
 				{
@@ -4375,6 +4377,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				const char* Column = SeaSplashRows::NearMiss(E.What, bSplashRows);
+				FHeavyWeather::Beside(Kit, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong);
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
@@ -7657,6 +7660,24 @@ void ASeaBattle::RunTrails()
 			}
 			Fires.Add(Id);
 		}
+		else if (bFilmedFires && FireTrails.Contains(SeaParts::FireIds + Ship.Key))
+		{
+			// (she goes down, and the fires of her last minute take over (FShipLooks): this one dies out, on her deck and going
+			// with her. Let go where she was, it hung in the air astern)
+			const int32 Id = SeaParts::FireIds + Ship.Key;
+			const double* Since = FiresDying.Find(Id);
+			if (!Since || *Since > Now)
+			{
+				Kit->BurnOut(Id, 4.0f, TEXT("sea"));
+				Since = &FiresDying.Add(Id, Now);
+			}
+			FVector Spot;
+			if (Now - *Since < 8.0 && Stage && Stage->FireSeat(Ship.Key, Ship.Beam * 0.5, Spot))
+			{
+				Kit->BurnMove(Id, Spot, Velocity);
+				Fires.Add(Id);
+			}
+		}
 		// Her funnels' smoke (the kit's "funnel" kind): from each funnel's top as the stage finds it on her model, or,
 		// a ship farther off, one plume from her after funnel as wide as all of hers; every frame, also when she lies
 		// stopped (she smokes on, straight up). Power: her speed over her flank speed, as her wake has it; the kit
@@ -7742,7 +7763,8 @@ void ASeaBattle::RunTrails()
 		{
 			if (bFilmedFires)
 			{
-				Kit->BurnOut(*It, 4.0f);
+				Kit->BurnOut(*It, 4.0f, TEXT("sea")); // (nothing, on one that is dying out already)
+				FiresDying.Remove(*It);
 			}
 			else
 			{
@@ -10499,7 +10521,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		THEATER_SPEED_SCOPE(SeaWrecks);
 		DrawWrecks();
 	}
-	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt); // (step 11: night fighting's beams and star shells)
+	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt, EyeLens); // (step 11: night fighting's beams and star shells)
 	if (Effects && Eye)
 	{
 		int32 ViewW = 1600, ViewH = 1000;

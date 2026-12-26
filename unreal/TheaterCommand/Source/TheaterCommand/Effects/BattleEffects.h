@@ -290,7 +290,8 @@ public:
 	/** The crew puts that fire out over OverSeconds (0: the recipe's 6 to 12 s): its flames are eaten back from the
 	 * edges to the seat, shrinking steadily and never all gone and back; a dull glow and small flickering embers
 	 * stay 10 to 20 s; its smoke pales from black through grey to grey-white and is gone inside about a minute. How "water" (a ship's hoses: a surge of white steam at the
-	 * seat for the first seconds) or "extinguisher" (a tank's crew: a brief pale puff). A fire whose flames are
+	 * seat for the first seconds) or "extinguisher" (a tank's crew: a brief pale puff) or "sea" (the sea came over it with her deck: the
+	 * steam and no embers, its smoke cut off in some seconds). A fire whose flames are
 	 * already over, or one with no such Id, is left alone. The scorch that stays is the model's to show. */
 	void BurnOut(int32 Id, float OverSeconds = 0.0f, const FString& How = TEXT("water"));
 	/** That fire is on something under way (a ship steaming on after the hit): it is now at WorldAt, going at
@@ -405,6 +406,9 @@ public:
 	 * dye name from the recipe's sea_splash.dyes ("pink" Nagato, "red" Kongo, "yellow" Haruna, ...; empty for none,
 	 * Yamato), and a stained foam patch. Without the sea_splash row: ShellOfSize on "water" as before. */
 	void SeaSplash(const FVector& WorldAt, float CalibreMm, const FString& Dye = FString());
+	/** The column laid next at WorldAt (ShellOfSize on "water") stands beside a ship: Out, the way out from her side, and
+	 * ClearMetres from her plates to its foot. Seen along her it moves out instead of being cut by them. */
+	void StandsBeside(const FVector& WorldAt, const FVector& Out, float ClearMetres);
 	/** The battle's wind (metres a second, world axes): smoke leans and drifts with it. */
 	void SetWind(const FVector& MetresPerSecond);
 	/** The sky or haze behind the battle's smoke as the SCREEN shows it at this hour (as GroundColour's: red, green and
@@ -553,6 +557,8 @@ public:
 	void SetFireLampShare(float Share);
 	/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made; kept until End): by night it is grey. */
 	void SetSmokePaint(float Share) { Core.SetSmokePaint(Share); }
+	/** How much of the night's light the filmed smoke gives back once it has drifted off its fire, 0 to 1 (0 as made; kept until End). */
+	void SetSmokeNight(float Share) { Core.SetSmokeNight(Share); }
 	/** Everything gone: a new battle. */
 	void Clear();
 

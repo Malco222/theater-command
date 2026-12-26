@@ -231,6 +231,7 @@ void FBattleEffects::End()
 	LampShine = UsualLampShine;
 	FireLampShare = 1.0f;
 	Core.SetSmokePaint(1.0);
+	Core.SetSmokeNight(0.0);
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
@@ -508,6 +509,14 @@ void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, co
 	Do([=, this]()
 	{
 		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour, ToFxWay(Inboard), ToFx(Goes), Named(Dye).c_str());
+	});
+}
+
+void FBattleEffects::StandsBeside(const FVector& WorldAt, const FVector& Out, float ClearMetres)
+{
+	Do([=, this]()
+	{
+		Core.StandsBeside(ToFx(WorldAt), ToFxWay(Out), ClearMetres);
 	});
 }
 

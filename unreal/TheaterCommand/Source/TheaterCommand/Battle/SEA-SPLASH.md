@@ -35,9 +35,18 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   single strings, a low crown), `sheet.py` packs two films of 32 pictures, 512 by 256 each, into `T_SeaFling.png` (`make_sheet.sh fling`, a
   minute on four cores).
 - The kit: `TheaterFx::Battle::SetFilmFling`, `FilmColumn` (the pieces, film 9 of `LayColumn`), `WaterAboard`; `FBattleEffects::SetFilm` reads the switch.
+- The foot: the last water hangs as mist over the sea it fell on, and whole to the end the roots of a salvo's columns and bursts stood under it as a row
+  of bright knobs along a ruled line. `sea.column.foot_goes` (`battle-fx-sea-splashes.json`, 0.85) is how much of the foot is gone by then.
 - The material: `M_SeaFilm`'s texture `Fling` (`Tools/build_content.py`, `build_sea_film`): **made again with TC_REBUILD=M_SeaFilm**. An older one
   says in the log "no sheet of flung water in this material" and the columns stand as before.
+- Where it meets a ship: spray is as deep as it is wide, so it fades over up to 22 m before a ship's side (`TouchWaterShare`, `TouchWaterMost` in
+  `sea_touch`), less the more the eye looks down on it. Over 6 m, as smoke and fire do, a near miss seen along the deck was cut by the plates at an
+  upright line and hid the men at the rail whole. **Made again with TC_REBUILD=M_SeaFilm**; an older one cuts it as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
+- A column a few metres off a ship: its picture turns to the eye, so to an eye that looks along her half of it stood inside her, cut by her
+  plates at a ruled line. `SeaDeluge::Beside` says off which side it stands and how far; `FHeavyWeather::Beside` tells the kit right before the
+  column is laid (`StandsBeside`), and `LayColumn` moves it out as it widens, as far as its water would reach in and no further. An eye
+  square to her side sees it where it struck. No row: a repair (test: `Tools/sea_splash`, "beside a ship").
 
 ## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; ON for the update after 26 December's)
 
