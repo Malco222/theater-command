@@ -783,13 +783,17 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		// HOW NEAR TO BREAKING OFF: one bar a side, no numbers; his own amber past three quarters.
 		// (the plainer screen: its words between the two bars, in the bars' own colours, as the land battle's)
 		// (each bar as long as those words leave it)
-		const FString Breaks = bClear ? TEXT("WHO BREAKS OFF FIRST") : TEXT("HOW NEAR TO BREAKING OFF");
-		const double HY = bClear ? BY + 19.0 : BY + 22.0, HalfW = bClear ? 0.5 * (BW - WideOf(Breaks, SmallCaps())) - 8.0 : 150.0;
-		Centred(Breaks, Mid, bClear ? HY - 5.0 : HY + 8.0, SmallCaps(), Muted, 2);
-		Fill(BX, HY, HalfW, 6.0, Track, 2);
-		Fill(BX + HalfW * (1.0 - FMath::Clamp(W.MyBar, 0.0, 1.0)), HY, HalfW * FMath::Clamp(W.MyBar, 0.0, 1.0), 6.0, W.MyBar >= 0.75 ? Amber : bClear ? BarGold : Cream, 3);
-		Fill(BX + BW - HalfW, HY, HalfW, 6.0, Track, 2);
-		Fill(BX + BW - HalfW, HY, HalfW * FMath::Clamp(W.TheirBar, 0.0, 1.0), 6.0, bClear ? BarSlate : Paper, 3);
+		// (and gone with the fight: once everybody is on the way home, nobody is left to break off)
+		if (!bClear || !S.Desk.Head().bWinding)
+		{
+			const FString Breaks = bClear ? TEXT("WHO BREAKS OFF FIRST") : TEXT("HOW NEAR TO BREAKING OFF");
+			const double HY = bClear ? BY + 19.0 : BY + 22.0, HalfW = bClear ? 0.5 * (BW - WideOf(Breaks, SmallCaps())) - 8.0 : 150.0;
+			Centred(Breaks, Mid, bClear ? HY - 5.0 : HY + 8.0, SmallCaps(), Muted, 2);
+			Fill(BX, HY, HalfW, 6.0, Track, 2);
+			Fill(BX + HalfW * (1.0 - FMath::Clamp(W.MyBar, 0.0, 1.0)), HY, HalfW * FMath::Clamp(W.MyBar, 0.0, 1.0), 6.0, W.MyBar >= 0.75 ? Amber : bClear ? BarGold : Cream, 3);
+			Fill(BX + BW - HalfW, HY, HalfW, 6.0, Track, 2);
+			Fill(BX + BW - HalfW, HY, HalfW * FMath::Clamp(W.TheirBar, 0.0, 1.0), 6.0, bClear ? BarSlate : Paper, 3);
+		}
 	}
 
 	// ---- The field's top left: the clock's tag, the kicker, the aim slip, the near line; each on a plate or slip so
@@ -2289,7 +2293,10 @@ void SAirBattleScreen::PaintTop(const FGeometry& Geometry, FSlateWindowElementLi
 		{
 			Fits = Wide(AirHudWords::ChanceLine(-1.0, ChanceNow, true));
 		}
-		Pen.Write(Pen.Cut(S.bOver ? FString(TEXT("The battle is over")) : Fits, SubFace, NameRoom), 22.0, 37.0, SubFace, Muted, 2);
+		// (fighters against fighters, and the raid on its way home: there is nothing left to have a chance of. It said "about
+		// 76%" over a sky without an enemy in it)
+		const bool bFought = AirHudWords::ForTheSky(S.Board.PlaceKind) && !S.Board.bFields && S.Desk.Head().bWinding;
+		Pen.Write(Pen.Cut(S.bOver ? FString(TEXT("The battle is over")) : bFought ? FString(TEXT("The fighting is over")) : Fits, SubFace, NameRoom), 22.0, 37.0, SubFace, Muted, 2);
 	}
 	const FString Clock = Wide(S.Words.Clock);
 	const FSlateFontInfo ClockFace = Typed(16.0f, true);
@@ -2357,13 +2364,20 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	{
 		At = !bRaider && S.Words.bAllHome ? AirHudWords::Stage::Over : Home == AirDesk::RaidClock::Home::Bombed ? AirHudWords::Stage::Bombed : AirHudWords::Stage::TurnedBack;
 	}
+	const bool bBombsGone = At != AirHudWords::Stage::Coming;
+	if (AirHudWords::ForTheSky(S.Board.PlaceKind) && !S.Board.bFieldsAlone)
+	{
+		// (a fight for the sky goes on when its bombs are gone; it is over once the raid is on its way home and nobody fights)
+		const bool bWinding = S.Desk.Head().bWinding;
+		At = bWinding && S.Words.bAllHome ? AirHudWords::Stage::Over : bWinding && !bRaider ? AirHudWords::Stage::TurnedBack : AirHudWords::Stage::Coming;
+	}
 	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), bRaider ? S.Words.RunLine : S.Words.TheirLine, At);
 	const bool bToFall = Now == AirDesk::RaidClock::Part::ToTarget || Now == AirDesk::RaidClock::Part::OnRun;
 	// (over: who won, by the side the card will name, for the seconds before it)
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const double Raiders = S.Desk.Head().Chance, MyChance = S.Desk.MySideIndex() == 0 ? Raiders : S.Desk.DefendRead() ? 1.0 - Raiders : -1.0;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, At != AirHudWords::Stage::Coming);
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, bBombsGone);
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);
@@ -2404,7 +2418,7 @@ FSlateRect SAirBattleScreen::PaintMoment(const FGeometry& Geometry, FSlateWindow
 	}
 	const FAirPens Pen(Geometry, Out, LayerId);
 	const FSlateFontInfo Face = Typed(10.0f, true, 20);
-	const FString Key = TEXT("N"), Does = bQuiet ? TEXT("SKIP AHEAD") : TEXT("GO THERE");
+	const FString Key = TEXT("N"), Does = bQuiet ? Wide(S.QuietPass.Says()) : FString(TEXT("GO THERE"));
 	const double CapW = Pen.WideOf(Key, FAirPens::KeyFace()) + 11.0, DoesW = Pen.WideOf(Does, Face), Beside = 14.0 + 18.0 + DoesW + 8.0 + CapW + 10.0;
 	FString Name;
 	if (const AirDesk::Tag* Of = M ? S.TagOf(M->Group) : nullptr; Of && Of->bMine)
@@ -2646,7 +2660,8 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	}
 	else if (S.Hand.empty())
 	{
-		Lead = S.bClose ? FString() : FString(TEXT("Click a squadron, or press its number, to give it orders."));
+		// (every squadron of his going home: there is none left to order)
+		Lead = S.bClose || S.Words.bAllHome ? FString() : FString(TEXT("Click a squadron, or press its number, to give it orders."));
 		// (the row "flyAllFighters": and all his fighters at once, where there are several)
 		if (bAllFighters && !S.bClose && S.Question == 0 && AirHand::Fighters(S.Show.Groups(), S.Desk.MySideIndex(), false).size() > 1)
 		{
@@ -3371,13 +3386,17 @@ void SAirBattleScreen::OnFocusLost(const FFocusEvent& Event)
 void SAirBattleScreen::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	SLeafWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	if (const FAirBattleState* Now = Battle.IsValid() ? Battle->GetState() : nullptr)
+	{
+		Battle->Watches(InDeltaTime, !bTouched && ViewKeys == 0u && MayStepBack(*Now));
+	}
 	if (bStepBack)
 	{
 		const FAirBattleState* Now = Battle.IsValid() ? Battle->GetState() : nullptr;
 		// (his raid, or theirs, near breaking off: the plate that says so stands while the rest is away)
 		Rest.Step(InDeltaTime, bTouched || ViewKeys != 0u, Now && MayStepBack(*Now), ScreenRest::Rest::After, Now && !Now->Words.NearLine.empty());
-		bTouched = false;
 	}
+	bTouched = false;
 	if (ViewKeys == 0u || !Battle.IsValid())
 	{
 		return;

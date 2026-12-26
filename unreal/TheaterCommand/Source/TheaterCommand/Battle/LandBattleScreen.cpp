@@ -626,7 +626,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		{
 			// (his guns and theirs fire from the first seconds on: beside their noise "all quiet" was not true)
 			MomentWords = LandMoments::Book::OnlyGuns(S.Rec, S.Battle) ? TEXT("ONLY THE GUNS ARE FIRING") : TEXT("ALL QUIET");
-			MomentDoes = TEXT("SKIP AHEAD");
+			MomentDoes = Wide(S.QuietPass.Says());
 		}
 	}
 	const double MomentCapW = WideOf(TEXT("N"), TopCapFace) + 11.0, MomentDoesW = WideOf(MomentDoes, MomentFace);

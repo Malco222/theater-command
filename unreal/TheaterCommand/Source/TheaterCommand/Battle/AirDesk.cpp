@@ -585,7 +585,9 @@ namespace AirDesk
 		Out.bAllHome = His > 0 && Pressing == 0;
 		if (Mine.At >= 0.75 && !H.bOver && !Out.bAllHome)
 		{
-			Out.NearLine = MyIndex == 0 ? "Your raid is near breaking off" : "Your fighters are near breaking off";
+			// (a fight for the sky without a bomber in it is no raid to its player: his fighters, as the rules call them)
+			const bool bRaid = MyIndex == 0 && ((Sky.PlaceKind != "sky" && Sky.PlaceKind != "superiority") || Sky.bFields);
+			Out.NearLine = bRaid ? "Your raid is near breaking off" : "Your fighters are near breaking off";
 			if (Mine.Why == "ammo") Out.NearLine += ": short of ammunition";
 		}
 
