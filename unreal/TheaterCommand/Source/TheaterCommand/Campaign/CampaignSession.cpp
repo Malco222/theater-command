@@ -1689,6 +1689,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("hitback"), Out.bHitBack); // (release 2, hitback.ts: armies under attack hit back)
 	Object->TryGetBoolField(TEXT("colonyhelp"), Out.bColonyHelp); // (release 2, colonyhelp.ts: help for threatened colonies)
 	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
+	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;

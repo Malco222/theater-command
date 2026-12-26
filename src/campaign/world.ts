@@ -33,6 +33,7 @@ import { armHooks } from './armhooks';
 import { idleHome, noScript } from './noscript';
 import { armsWanted } from './ownwars';
 import { remnant, shippedOut } from './twooceans';
+import { doorstep, onTheStep, shipsOutOn, type Doorstep } from './shipsout';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 
 interface WorldMap {
@@ -510,11 +511,14 @@ export function enemyAtTheDoor(g: Game, nat: string): boolean {
   // and it is not America's side: Italy's colony on the Horn of Africa, hers since 1936, is no invader at America's
   // door, and with it counted no American, Canadian or Brazilian corps ever sailed for Europe.)
   const side = n.capital >= WORLD_FIRST ? shoreOf(n.capital) : -1;
+  const open = shipsOutOn(g);
+  let step: Doorstep | null = null;
   for (let i = WORLD_FIRST; i < g.regions.length; i++) {
     const r = g.regions[i];
     if (!n.atWar.includes(r.ctrl) || (side >= 0 && shoreOf(i) !== side)) continue;
     const cap = g.nations[r.ctrl]?.capital ?? -1;
-    if (cap >= 0 && !beyondEurope(cap)) return true;
+    // (Release 2, shipsout.ts, behind its switch: only where the army at home has a road to him, or he a short crossing to it: never on a far island.)
+    if (cap >= 0 && !beyondEurope(cap) && (!open || onTheStep(step ??= doorstep(g, nat), nat, r))) return true;
     if (r.nb.some((j) => g.regions[j].ctrl === nat && ((g.regions[j].owner === nat && !g.regions[j].overseas) || neighbour(r.ctrl)))) return true;
   }
   return false;

@@ -36,6 +36,7 @@ import { COASTHELD, coastHeldOn, coastHeldWatch } from './coastheld';
 import { SECONDFRONT, planAge, planFromKey, planKey, planOn, secondFrontOn, secondFrontWatch } from './secondfront';
 import { MIDDLE_EAST } from './middleeast';
 import { TWO, twoOceansOn } from './twooceans';
+import { roomAround, shipsOutOn } from './shipsout';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, tasteOf, type Opening } from './opening';
 import { OWN_OP, choosesOwn, friendCalls, isOwnOp, nerveDealt, ownOps, passOver } from './ownwars';
@@ -3911,7 +3912,9 @@ function oceanBase(g: Game, nat: string, ocean: string, safe: (r: Region) => boo
     && (p.ctrl === nat || !!g.nations[p.ctrl]?.atWar.some((e) => n.atWar.includes(e))) && !hostileUnits(g, p, nat).length && safe(p)
     && (!waits || based(P!, p)) && holds(p)
     // (Release 2, twooceans.ts: an army is not built up on an atoll that takes one corps more. Nothing with the switch off, nor on the Atlantic.)
-    && (ocean === 'atlantic' || !twoOceansOn(g) || roomLeft(g, p, nat) >= (islandOf(g, p) ? 2 : 1) * TWO.room);
+    && (ocean === 'atlantic' || !twoOceansOn(g) || roomLeft(g, p, nat) >= (islandOf(g, p) ? 2 : 1) * TWO.room)
+    // (Release 2, shipsout.ts: nor across the Atlantic in a harbour that is full, with those around it. Nothing with the switch off.)
+    && (ocean !== 'atlantic' || !shipsOutOn(g) || roomAround(g, nat, p));
   const kept = g.regions[flag(g, key) - 1];
   if (kept && serves(kept) && g.turn - flag(g, at) < 6) return kept;
   // (The shores history planned for it, where it has such a list and the enemy holds any of them: otherwise all his harbours.)
