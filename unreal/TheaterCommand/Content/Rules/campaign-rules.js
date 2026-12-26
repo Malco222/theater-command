@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9c3320020 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 97e650ec6 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78243,11 +78243,12 @@
     const lead2 = foes.map((e) => ({ e, h: tiedRead(g2, l.nat, e).here })).sort((a, b) => b.h - a.h)[0];
     const front = faced >= 5 ? `I have ${faced} ${foes.length === 1 || lead2 && lead2.h > faced * 0.8 ? `of ${called(g2, lead2.e)}'s divisions`.replace("s's ", "s' ") : "enemy divisions"} in front of me` : "I am hard pressed";
     let last = -1;
-    for (let i = g2.reports.length - 1; i >= 0; i--) if (g2.reports[i].attNat === me && foes.includes(g2.reports[i].defNat)) {
-      last = g2.reports[i].turn;
+    const fights3 = g2.reports.slice(-KEEP_REPORTS);
+    for (let i = fights3.length - 1; i >= 0; i--) if (fights3[i].attNat === me && foes.includes(fights3[i].defNat)) {
+      last = fights3[i].turn;
       break;
     }
-    const reach3 = g2.reports.length >= KEEP_REPORTS ? g2.reports[0].turn : -99;
+    const reach3 = fights3.length >= KEEP_REPORTS ? fights3[0].turn : -99;
     const book4 = g2.goodname?.blow ?? -1;
     if (last < 0 && book4 > 0 && book4 < reach3) last = book4;
     const began = Math.min(...foes.map((e) => Math.max(g2.flags[`war:${me}:${e}`] ?? -99, g2.flags[`war:${e}:${me}`] ?? -99)));
@@ -78266,11 +78267,11 @@
     B3.pledges.push({ ...write(g2, me, l.nat, B3.next++, x), call: 1 });
     return again ? `You give your word again. ${who} will believe it when it sees your army.` : `You give your word. ${who} counts on you.`;
   }
-  function callBack(g2) {
+  function callBack(g2, overtaken = true) {
     const B3 = nameBook(g2);
     if (B3.called !== void 0) B3.called = g2.turn - NAME2.calls.gap;
     delete B3.shrugged;
-    B3.back = 1;
+    if (overtaken) B3.back = 1;
   }
   function callLapsed(g2, l) {
     note(g2, "silent", [l.nat]);
@@ -78324,6 +78325,9 @@
     const me = g2.human;
     return me === null ? [] : g2.nations[me].atWar.filter((e) => g2.nations[e]?.alive && !g2.nations[e].dormant && atWar(g2, nat, e));
   };
+  var stillAlly = (g2, nat) => g2.human !== null && !!g2.nations[nat]?.alive && allied(g2, g2.human, nat);
+  var letterStands = (g2, l) => stillAlly(g2, l.nat) && (!l.call || foesWith(g2, l.nat).length > 0);
+  var lettersNow = (g2) => (g2.council?.letters ?? []).filter((l) => letterStands(g2, l));
   function alliesOf(g2) {
     const me = g2.human;
     if (!meetingOn(g2) || me === null || !g2.nations[me]?.alive) return [];
@@ -79396,6 +79400,10 @@
     B3.pledges = B3.pledges.filter((v) => !v.end || g2.turn - (v.ended ?? 0) < M2.memory);
     B3.letters = (B3.letters ?? []).filter((l) => {
       if (l.call && !nameOn(g2)) return false;
+      if (!letterStands(g2, l)) {
+        if (l.call) callBack(g2, false);
+        return false;
+      }
       const gone = askGone(g2, l);
       if (gone) {
         headline(g2, "info", `${Name2(g2, l.nat)} takes back its letter to you: "${gone}"`, l.nat, l.asks[0].at, { head: `${Name2(g2, l.nat)} takes back its letter` });
@@ -79563,6 +79571,12 @@
   function answerLetter(g2, id, yes) {
     const B3 = council(g2), l = B3.letters?.find((x) => x.id === id), me = g2.human;
     if (!l) return "That letter has been answered.";
+    if (!letterStands(g2, l)) {
+      B3.letters = B3.letters.filter((x) => x !== l);
+      if (!B3.letters.length) delete B3.letters;
+      if (l.call) callBack(g2, false);
+      return `The letter from ${The2(g2, l.nat)} needs no answer any more. Nothing is held against you.`;
+    }
     const gone = askGone(g2, l);
     B3.letters = B3.letters.filter((x) => x !== l);
     if (!B3.letters.length) delete B3.letters;
@@ -118984,13 +118998,13 @@
     const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : word3 ? "A PROMISE OPEN" : P2.held ? "HOLDING THE LINE" : P2.still ? "A QUIET WAR" : "A LIGHT SHARE";
     const tone = P2.excuse ? "dim" : P2.light ? "bad" : P2.full ? "good" : P2.still ? "dim" : "fair";
     const idle = B3?.idle ?? 0, steady4 = B3?.steady ?? 0;
-    const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call && !askGone(g2, l)).map((l) => bare(g2, l.nat)))];
-    const givenTo = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => v.to))], given3 = givenTo.map((x) => bare(g2, x));
+    const waits4 = [...new Set(lettersNow(g2).filter((l) => l.call && !askGone(g2, l)).map((l) => bare(g2, l.nat)))];
+    const givenTo = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end && stillAlly(g2, v.to)).map((v) => v.to))], given3 = givenTo.map((x) => bare(g2, x));
     const again = givenTo.length > 0 && givenTo.every((x) => letDown(g2, x));
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
     const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies", one2 = !a && P2.all.length === 2 ? nm(g2, P2.all[1].nat, true) : null;
     const warn = P2.soon ? ` But your army has struck no blow of its own for ${NAME2.part.quiet - P2.soon} months. After ${NAME2.part.quiet}, ${one2 ? `${mate} may call on you when it is hard pressed` : "an ally that is hard pressed may call on you"}.` : "";
-    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${again ? `${given3.length === 1 ? "waits" : "wait"} to see whether your word holds this time` : `${given3.length === 1 ? "counts" : "count"} on your word`}. Keep it, and ${a ? "the whole alliance" : "every country"} hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy ${a ? "of your alliance" : `you share with ${mate}`} for ${P2.quiet} months.` : `Your part has been light for ${idle <= 1 ? "a month" : `${idle} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? one2 ? `${one2} notices after three.` : "Allies notice after three." : shrug ? one2 ? `${one2} does not mind for now: its own war goes well. That changes when it turns.` : "Your allies do not mind for now: their own war goes well. That changes when it turns." : one2 ? `${one2} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? (steady4 && !P2.soon ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and ${one2 ? mate : "your allies"} will remember it.` : one2 ? `${one2} sees that you carry your share.` : "Your allies see that you carry your share.") + warn : word3 ? `You carry your share, though your army has struck no blow of its own for ${P2.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.` : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? a ? "Your alliance fights little these months, and nobody counts who does more." : `You and ${mate} fight little these months, and nobody counts who does more.` : (one2 ? `${one2} carries more of the war than you do, for its size. It has said nothing yet.` : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.") + warn);
+    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${again ? `${given3.length === 1 ? "waits" : "wait"} to see whether your word holds this time` : `${given3.length === 1 ? "counts" : "count"} on your word`}. Keep it, and ${a ? "the whole alliance" : "every country"} hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy ${a ? "of your alliance" : `you share with ${mate}`} for ${P2.quiet} months.` : `Your part has been light for ${idle <= 1 ? "a month" : `${idle} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? one2 ? `${one2} notices after three.` : "Allies notice after three." : shrug ? one2 ? `${one2} does not mind for now: its own war goes well. That changes when it turns.` : "Your allies do not mind for now: their own war goes well. That changes when it turns." : one2 ? `${one2} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? (steady4 && !P2.soon ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and ${one2 ? mate : "your allies"} will remember it.` : one2 ? `${one2} sees that you carry your share.` : "Your allies see that you carry your share.") + warn : word3 ? `You carry your share, though your army has struck no blow of its own for ${P2.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.` : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? a ? "Your alliance fights little these months, and nobody counts who does more." : `You and ${mate} fight little these months, and nobody counts who does more.` : (one2 ? `${one2} carries more of the war than you do, for its size. ${B3?.called === void 0 ? "It has said nothing yet." : "It is not calling on you now."}` : `Your allies carry more of the war than you do, for their size. ${B3?.called === void 0 ? "Nobody has said anything yet." : "No ally is calling on you now."}`) + warn);
     const out = a ? Object.keys(g2.nations).filter((x) => x !== g2.human && g2.nations[x].alive && !g2.nations[x].dormant && allied(g2, g2.human, x) && !foesWith(g2, x).length) : [];
     const apart3 = out.reduce((s, x) => s + fieldArmy(g2, x), 0) >= P2.all.reduce((s, x) => s + x.army, 0) * NAME2.part.apart;
     return {
@@ -119500,7 +119514,7 @@
     v.leave = btn2("CLOSE", "table:leave", "Puts the message away.");
     v.letters = letters(g2).slice(0, 1).map((l) => ({ ...l, buttons: [btn2("ANSWER", "table:book", "Opens the letter.")] }));
     {
-      const n = (g2.council?.pledges ?? []).filter((x2) => !x2.end).length;
+      const n = (g2.council?.pledges ?? []).filter((x2) => !x2.end && stillAlly(g2, x2.by === g2.human ? x2.to : x2.by)).length;
       if (n) v.side.push(btn2(`PROMISES (${n})`, "table:book", "What was promised, and how it stands."));
     }
     if (!nat) {
@@ -119576,7 +119590,7 @@
     }
   }
   function letters(g2) {
-    return (g2.council?.letters ?? []).map((l) => {
+    return lettersNow(g2).map((l) => {
       const staff = staffOn(g2, l), yes = (words3) => staff ? `${words3} ${staff}` : words3;
       if (askGone(g2, l)) return { id: l.id, nat: l.nat, name: bare2(g2, l.nat), text: letterWords(g2, l), buttons: [btn2("PUT IT AWAY", `table:letter:${l.id}:0`, "It takes the letter back. Nothing is held against you.")] };
       return {
@@ -119641,16 +119655,17 @@
     const all = g2.council?.pledges ?? [], me = g2.human, open4 = all.filter((v) => !v.end), done = all.filter((v) => v.end === "kept" || v.end === "broken" || v.end === "off" && g2.turn - (v.ended ?? 0) <= 2).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
     return [...open4, ...done].slice(0, most).map((v) => {
       const mine6 = v.by === me, who = mine6 ? v.to : v.by, its = open4.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
+      const gone = !v.end && !stillAlly(g2, who);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing5(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
       const owed = v.kind === "favor" && mine6 && !!v.end;
-      const badge = owed && v.end === "kept" ? "CALLED IN" : v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
-      const tone = owed && v.end === "kept" ? "dim" : v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
+      const badge = owed && v.end === "kept" ? "CALLED IN" : v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" || gone ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
+      const tone = owed && v.end === "kept" || gone ? "dim" : v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
       const buttons = [];
-      if (!v.end && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn2("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
-      if (!v.end && mine6 && v.kind === "goods") buttons.push(btn2(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
-      if (!v.end && mine6 && v.kind === "ground" && g2.regions[v.at].ctrl === me) buttons.push(btn2("Hand it over", `table:give:${v.id}`, `${nm2(g2, v.to, true)} takes over ${at4(g2, v.at)}.`));
+      if (!v.end && !gone && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn2("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
+      if (!v.end && !gone && mine6 && v.kind === "goods") buttons.push(btn2(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
+      if (!v.end && !gone && mine6 && v.kind === "ground" && g2.regions[v.at].ctrl === me) buttons.push(btn2("Hand it over", `table:give:${v.id}`, `${nm2(g2, v.to, true)} takes over ${at4(g2, v.at)}.`));
       if (v.at !== void 0) buttons.push(btn2("Look", `table:look:${v.at}`, "Looks at the place on the map."));
-      return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm2(g2, who).toUpperCase()}` : bare2(g2, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === "kept" ? " It asked, and you agreed." : v.end === "broken" ? " It asked, and you turned it down." : ""}` : `${pledgeWords(g2, v)}.`}${v.kind === "land" && !v.end ? ` ${landingNow(g2, v)}` : ""}${favorNote(g2, v)}`, why: v.end === "broken" && v.why ? v.why : "", buttons };
+      return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm2(g2, who).toUpperCase()}` : bare2(g2, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === "kept" ? " It asked, and you agreed." : v.end === "broken" ? " It asked, and you turned it down." : ""}` : `${pledgeWords(g2, v)}.`}${v.kind === "land" && !v.end && !gone ? ` ${landingNow(g2, v)}` : ""}${gone ? "" : favorNote(g2, v)}`, why: v.end === "broken" && v.why ? v.why : "", buttons };
     });
   }
   function tableView(g2, note5 = "", dirty = false, look = -1, up3 = true) {
@@ -119945,7 +119960,7 @@
   }
   function tableRow(g2) {
     if (!meetingOn(g2) || g2.human === null) return null;
-    const l = g2.council?.letters?.[0], m = meetingNow(g2);
+    const l = lettersNow(g2)[0], m = meetingNow(g2);
     if (m) return { k: "page:table:meet", t: "YOUR ALLIES ARE AT THE TABLE", tip: "You left the meeting before anybody shook hands. They wait until the month ends." };
     if (l?.call && !askGone(g2, l)) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter. No answer at all is the worst answer.` };
     if (l) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter.` };
@@ -165261,7 +165276,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (meetingOn(s) && humanUp(s) && (alliesOf(s).length || joinersOf(s).length)) {
       if (alliesOf(s).length) out.push({ id: "table:meet", label: meetingNow(s) ? "BACK TO THE MEETING" : "HOST A MEETING" });
       out.push({ id: "table:word", label: "SEND WORD TO AN ALLY" });
-      if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: "table:book", label: "LETTERS AND PROMISES" });
+      if (lettersNow(s).length || s.council?.pledges.length) out.push({ id: "table:book", label: "LETTERS AND PROMISES" });
     }
     if (nameOn(s) && s.nations[s.human]?.alive) out.push({ id: "table:name", label: "WHERE YOU STAND" });
     if (pictureSpies(s)) out.push({ id: "spies", label: "THE SECRET SERVICE" });
