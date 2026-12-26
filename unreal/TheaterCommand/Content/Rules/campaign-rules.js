@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2fc38e4d5 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e2b90d07f 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48424,7 +48424,9 @@
       marches: 8,
       barren: 12,
       rest: 2
-    }
+    },
+    _rail: "Conquerors bring up their armies (release 2, the third switch of src/campaign/farquay.ts, g.flags.farrail; nothing of it is read unless all three switches are thrown). While a country's war by land is done everywhere (the second rule's reading): a harbour it has taken on its landmass is named a quay also for free foot corps that the trains could carry the whole way there, from beyond the marches, and they are sent for by rail (ai.ts callToQuay); 'stay' is how many corps a place keeps when its others ride. Such a harbour is weighed only when no harbour with a force near it has a beach, and only a quay so named is filled by rail and gathers from the first month the biggest wave the test of strength allows and the ships lift (open.json 'descent.strength.wave'). And with that whole wave standing ready at a quay, a beach where even it, with all the ships could bring in after it, has less than 'hopeless' of a chance by the staff's own reckoning is left alone by every quay for the second rule's 'barren' months. A beach refused by less is waited for as before.",
+    rail: { stay: 1, hopeless: 0.3 }
   };
 
   // ../../src/campaign/farquay.ts
@@ -48455,6 +48457,17 @@
     return farSailSet(g2) === on2;
   }
   var farSailFor = (g2, nat) => g2.flags.farsail === 1 && farQuayFor(g2, nat);
+  var farRailSet = (g2) => g2.flags.open === 1 && g2.flags.farrail === 1;
+  function setFarRail(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.farrail = 1;
+    else {
+      delete g2.flags.farrail;
+      for (const k of Object.keys(g2.flags)) if (k.startsWith("st:strong:") || k.startsWith("st:quayRail:")) delete g2.flags[k];
+    }
+    return farRailSet(g2) === on2;
+  }
+  var farRailFor = (g2, nat) => g2.flags.farrail === 1 && farSailFor(g2, nat);
   var fieldCorps = (g2, nat) => {
     let n = 0;
     for (const c of g2.corps) if (c.nat === nat && !c.dead && c.kind !== "fort" && c.town === void 0) n++;
@@ -48540,6 +48553,10 @@
   function farSailHelp(g2) {
     if (!farSailSet(g2)) return "A computer country that has conquered its continent lands every few months on one enemy's shores, and stops when the nearest are taken.";
     return farQuayOn(g2) ? "Conquerors keep sailing: a computer country that has conquered its continent builds two troopships at a time, brings idle armies to its harbors and lands on a new shore each month." : 'Conquerors keep sailing is on, and does nothing until "Conquerors take to the sea" is switched on too.';
+  }
+  function farRailHelp(g2) {
+    if (!farRailSet(g2)) return "A computer country that keeps sailing gathers its landing forces from the armies near its harbors, and waits half a year at a harbor for a beach that is too strong for it.";
+    return farQuayOn(g2) && farSailSet(g2) ? "Conquerors bring up their armies: once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbors by train. It also stops waiting at a harbor for a beach that is hopeless for the biggest force its ships carry." : 'Conquerors bring up their armies is on, and does nothing until "Conquerors take to the sea" and "Conquerors keep sailing" are switched on too.';
   }
 
   // ../../src/campaign/arsenal.ts
@@ -56147,7 +56164,8 @@
       if (!slot && lod && !lod.short && neighbourAcrossTheWater(g2, nat, sea.foe)) continue;
       const more = !!STRENGTH && flag2(g2, `st:more:${nat}${SLOT[slot]}`) > 0 && g2.turn - flag2(g2, `st:more:${nat}${SLOT[slot]}`) <= 2;
       const most = Math.floor(roomLeft(g2, quay, nat, 0, placed(g2, quay, nat)));
-      const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, most)) : more ? Math.max(sea.L.force, Math.min(STRENGTH.wave, most)) : sea.L.force;
+      const whole4 = slot === 1 && !!STRENGTH && flag2(g2, `st:quayRail:${nat}`) === 1 && farRailFor(g2, nat) && sailsNow(g2, nat);
+      const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, most)) : more ? Math.max(sea.L.force, Math.min(STRENGTH.wave, most)) : whole4 ? Math.max(sea.L.force, Math.min(STRENGTH.wave, n.sealift, most)) : sea.L.force;
       phase.staging = { ...phase.staging ?? {}, [quay.name]: Math.max(phase.staging?.[quay.name] ?? 0, want) };
     }
     const muster3 = rivalMuster(g2, nat);
@@ -56652,6 +56670,10 @@
     if (R3) strengthWatch.tell?.({ nat, at: at14, force: force5, ask, R: R3 });
     return !R3 || R3.chance >= ask;
   }
+  function chanceAshore(g2, nat, at14, force5, follow3 = 0) {
+    if (strengthAsked(g2, nat) === null) return 1;
+    return reckon(g2, nat, at14, force5, follow3, void 0, void 0, void 0, staffEye(g2, nat, characterOf(g2, nat)))?.chance ?? 1;
+  }
   function mainFirst(nat, ports) {
     const F2 = STRENGTH?.first;
     if (!F2 || !F2.for.includes(nat)) return ports;
@@ -56787,6 +56809,7 @@
       delete g2.flags[kf];
       delete g2.flags[kq];
       delete g2.flags[mark4];
+      delete g2.flags[`st:quayRail:${nat}`];
       g2.flags[none4] = g2.turn;
       if (why) abroadWatch.tell?.({ turn: g2.turn, nat, why });
       return null;
@@ -56867,6 +56890,60 @@
       }
       return v;
     };
+    const railing = !!taken4 && farRailFor(g2, nat) && sailsNow(g2, nat);
+    const strong = (s) => {
+      if (!railing) return false;
+      const t = g2.flags[`st:strong:${nat}:${s.id}`];
+      return t !== void 0 && g2.turn - t < FARQUAY.sail.barren;
+    };
+    let net = null;
+    const rides = (u) => !u.dead && u.nat === nat && u.kind !== "fort" && u.kind !== "eng" && !u.hold && u.town === void 0;
+    const riders = (p, d) => {
+      if (!net) {
+        net = new Int32Array(g2.regions.length);
+        let k = 0;
+        for (const id of whole4.list) {
+          if (net[id]) continue;
+          const c = g2.regions[id].units.find((u) => rides(u) && !KIND[u.kind].mobile);
+          if (!c) continue;
+          net[id] = ++k;
+          for (const j of railReach(g2, c.ap >= 4 ? c : { ...c, ap: 4 })) if (!net[j]) net[j] = k;
+        }
+      }
+      const piece = net[p.id];
+      if (!piece) return 0;
+      let n2 = 0;
+      for (const id of whole4.list) {
+        if (net[id] !== piece || d[id] >= 0) continue;
+        const all = g2.regions[id].units.filter(rides);
+        n2 += Math.min((byMap ? all.filter(lands2) : all).filter((u) => !KIND[u.kind].mobile).length, Math.max(0, all.length - FARQUAY.rail.stay));
+      }
+      return n2;
+    };
+    const byTrain = [];
+    const weigh10 = (p, tk, stands5) => {
+      const from3 = tk ? seaSearch(g2, nat, p, { max: NAVY.landing.range }) : null;
+      const sails2 = (s) => {
+        if (strong(s)) return false;
+        const path = seaPathTo(from3, s);
+        return !!path && !sky(s) && landingRisk(g2, nat, path, s) <= D6.risk;
+      };
+      foes.forEach((e, k) => {
+        const w = quayWorth(g2, nat, p, from3 ? shores[k].filter(sails2) : railing ? shores[k].filter((s) => !strong(s)) : shores[k], shut);
+        const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
+        if (w.worth > bw + 1e-9 || even && (w.seas < bs || w.seas === bs && stands5 > bh)) {
+          best = { foe: e, quay: p };
+          bw = w.worth;
+          bs = w.seas;
+          bh = stands5;
+        }
+        const d = shores[k].length && !tk ? seaHops(g2, p.seas, shores[k]) : Infinity;
+        if (d < bd) {
+          bd = d;
+          near4 = { foe: e, quay: p };
+        }
+      });
+    };
     for (const p of won.length ? [...idle, ...won] : idle) {
       const tk = !!taken4 && whole4.on[p.id] === 1;
       if (passedOver(g2, nat, p)) continue;
@@ -56889,31 +56966,23 @@
           q.push(j);
         }
       }
+      if (spare4 < D6.force && tk && railing) {
+        const all = spare4 + riders(p, d);
+        if (all >= D6.force) {
+          byTrain.push({ p, stands: D6.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && (!byMap || lands2(u))).length + all : 0 });
+          continue;
+        }
+      }
       if (spare4 < D6.force) {
         abroadWatch.tell?.({ turn: g2.turn, nat, why: `${p.name}: ${spare4} corps within three marches` });
         continue;
       }
-      const stands5 = D6.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && (!byMap || lands2(u))).length + spare4 : 0;
-      const from3 = tk ? seaSearch(g2, nat, p, { max: NAVY.landing.range }) : null;
-      const sails2 = (s) => {
-        const path = seaPathTo(from3, s);
-        return !!path && !sky(s) && landingRisk(g2, nat, path, s) <= D6.risk;
-      };
-      foes.forEach((e, k) => {
-        const w = quayWorth(g2, nat, p, from3 ? shores[k].filter(sails2) : shores[k], shut);
-        const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
-        if (w.worth > bw + 1e-9 || even && (w.seas < bs || w.seas === bs && stands5 > bh)) {
-          best = { foe: e, quay: p };
-          bw = w.worth;
-          bs = w.seas;
-          bh = stands5;
-        }
-        const d2 = shores[k].length && !tk ? seaHops(g2, p.seas, shores[k]) : Infinity;
-        if (d2 < bd) {
-          bd = d2;
-          near4 = { foe: e, quay: p };
-        }
-      });
+      weigh10(p, tk, D6.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && (!byMap || lands2(u))).length + spare4 : 0);
+    }
+    let trained = false;
+    if (!best) {
+      for (const x of byTrain) weigh10(x.p, true, x.stands);
+      trained = !!best;
     }
     if (!best && D6.wait) {
       if (foe && quay && foes.includes(foe) && shores[foes.indexOf(foe)].length && idle.includes(quay) && room2(quay) && !passedOver(g2, nat, quay)) return { foe, quay };
@@ -56926,6 +56995,8 @@
     g2.flags[at14] = g2.turn;
     if (taken4 && whole4.on[got.quay.id]) g2.flags[mark4] = 1;
     else delete g2.flags[mark4];
+    if (trained) g2.flags[`st:quayRail:${nat}`] = 1;
+    else delete g2.flags[`st:quayRail:${nat}`];
     return got;
   }
   function quayPick(g2, nat, shores, shut, room2) {
@@ -68625,6 +68696,27 @@
         massed.add(c.id);
         have++;
       }
+      if (have < count8 && sails2 && g2.flags[`st:quayRail:${nat}`] === 1 && farRailFor(g2, nat)) {
+        const far2 = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== "fort" && c.kind !== "eng" && !KIND[c.kind].mobile && fit4(c) && c.ap >= 4 && c.town === void 0 && !massed.has(c.id) && !lentOut(g2, c) && !colonyKept?.has(c.id) && c.reg !== q.id && (d[c.reg] < 0 || d[c.reg] > reach4) && !(g2.regions[c.reg].name in ph.staging)).sort((a, b) => (d[a.reg] < 0 ? 1e9 : d[a.reg]) - (d[b.reg] < 0 ? 1e9 : d[b.reg]) || a.id - b.id);
+        const line = /* @__PURE__ */ new Map();
+        const runs = (c) => {
+          let v = line.get(c.reg);
+          if (v === void 0) {
+            const out = railReach(g2, c);
+            v = out.has(q.id);
+            line.set(c.reg, v);
+            for (const id of out) if (!line.has(id)) line.set(id, v);
+          }
+          return v;
+        };
+        const stays = (c) => g2.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.hold && u.town === void 0).length <= FARQUAY.rail.stay;
+        for (const c of far2) {
+          if (have >= count8 || !hasRoom(g2, q, c)) break;
+          if (stays(c) || faced(c) || !runs(c) || !railCorps(g2, c, q)) continue;
+          massed.add(c.id);
+          have++;
+        }
+      }
     } finally {
       scope = theatre;
     }
@@ -69821,6 +69913,12 @@
     }
     const sfx = slot ? ":o" : "";
     const sailing2 = slot === 1 && sailsNow(g2, nat);
+    const railing = sailing2 && farRailFor(g2, nat);
+    const strongAt = (r) => {
+      const t = g2.flags[`st:strong:${nat}:${r.id}`];
+      return t !== void 0 && g2.turn - t < FARQUAY.sail.barren;
+    };
+    const tooStrong = [];
     const L3 = sailing2 ? { ...sea.L, every: FARQUAY.sail.every, chance: FARQUAY.sail.sure ? 1 : sea.L.chance } : sea.L;
     const eyes = eyesKept();
     const oneEye = (f) => staffEyesKept(g2, eyes, f);
@@ -69985,6 +70083,10 @@
     for (const r of shores) {
       const part2 = forceFor2(r), men3 = part2.reduce((s, c) => s + c.divs * c.str, 0);
       if (!r.port || r.ctrl !== you && !(sailing2 && !!r.ctrl && atWar(g2, nat, r.ctrl))) continue;
+      if (railing && strongAt(r)) {
+        not("too strong", r);
+        continue;
+      }
       if (diced && !opensNow(g2, nat, r)) continue;
       const soon = sea.second && opensSoon(g2, nat, r);
       if (sea.second && (!soon && !opensOn(g2, nat, r) || !builtUp(g2, nat, r))) {
@@ -70023,6 +70125,7 @@
         weak = true;
         if (!lesser(r)) weakMain = true;
         not("strength", r);
+        tooStrong.push(r);
         continue;
       }
       if (soon) {
@@ -70051,7 +70154,18 @@
       g2.flags[`st:more:${nat}${sfx}`] = g2.turn;
       (_a = g2.flags)[since] ?? (_a[since] = g2.turn);
     }
-    if (sailing2 && !best && (!weak || g2.turn - (g2.flags[since] ?? g2.turn) >= FARQUAY.keep)) g2.flags[`st:barren:${nat}:${quay.id}`] = g2.turn;
+    let verdict = false;
+    if (railing && weak && !best && STRENGTH && ready4.length >= Math.min(STRENGTH.wave, STACK)) {
+      let open5 = 0;
+      for (const r of tooStrong) {
+        const w = mixed(r, fitWave(g2, r, nat, ready4).slice(0, Math.min(STRENGTH.wave, STACK, shoreRoom(g2, r, nat, ready4))));
+        const chance4 = w && w.length ? chanceAshore(g2, nat, r, w, followUp(g2, nat, quay, w, r) + (beside2 ? beside2(r) : 0)) : 1;
+        if (chance4 < FARQUAY.rail.hopeless) g2.flags[`st:strong:${nat}:${r.id}`] = g2.turn;
+        else open5++;
+      }
+      verdict = tooStrong.length > 0 && !open5;
+    }
+    if (sailing2 && !best && (!weak || verdict || g2.turn - (g2.flags[since] ?? g2.turn) >= FARQUAY.keep)) g2.flags[`st:barren:${nat}:${quay.id}`] = g2.turn;
     if (!best || waits4) {
       why(`${you}: ${best ? "waits for the mainland" : "no beach"} from ${quay.name}: ${told4() || "none in reach"}`);
       return;
@@ -176309,6 +176423,8 @@
       // (release 2, farquay.ts: conquerors take to the sea)
       farsail: farSailSet(s),
       // (release 2, farquay.ts, its second switch: conquerors keep sailing)
+      farrail: farRailSet(s),
+      // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
       openfront: openFrontOn(s),
       // (release 2, openfront.ts: fronts that can move)
       twooceans: twoOceansOn(s),
@@ -189191,6 +189307,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       note5 = openFrontHelp(s);
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
+    if (part2[0] === "farrailrule") {
+      const on2 = part2[1] === "on";
+      ok4 = setFarRail(s, on2);
+      note5 = farRailHelp(s);
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
     if (part2[0] === "farsailrule") {
       const on2 = part2[1] === "on";
       ok4 = setFarSail(s, on2);
@@ -191250,6 +191372,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     farquayrule: (s) => setFarQuay(s, true),
     // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
     farsailrule: (s) => setFarSail(s, true),
+    farrailrule: (s) => setFarRail(s, true),
     // (Release 2, openfront.ts: fronts that can move; switched in any month.)
     openfrontrule: (s) => setOpenFront(s, true),
     // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
