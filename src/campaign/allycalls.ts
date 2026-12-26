@@ -44,6 +44,8 @@ export interface Parts {
   quiet: number;
   /** His allies carry next to nothing themselves these months: the war stands still, and there is no measure to set him against. */
   still: boolean;
+  /** He carries his share by holding alone: the months since his own last blow, where nobody blames him for them and nobody thanks him; else 0. */
+  held: number;
 }
 
 /** What a country carries of the war against these enemies this month. */
@@ -112,7 +114,8 @@ export function partsOf(g: Game): Parts | null {
   const quiet = !still && !most && sat ? idle : 0;
   // (Nobody carries his part by doing nothing: where the whole alliance stands still, 'even' is 1 and a pretend America was told
   // every three months that it carried its part of the war, with none of the work.)
-  return { all, even, light: !excuse && (even < P.light || quiet > 0), full: !led && even >= P.full && !sat && mine.work / mine.army > P.floor, excuse, quiet, still };
+  const light = !excuse && (even < P.light || quiet > 0);
+  return { all, even, light, full: !led && even >= P.full && !sat && mine.work / mine.army > P.floor, excuse, quiet, still, held: !light && !still && sat && even >= P.full ? idle : 0 };
 }
 
 // ---- The call -----------------------------------------------------------------------------------------------------
