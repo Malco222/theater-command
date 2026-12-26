@@ -125,6 +125,37 @@ describe('what it leaves alone', () => {
   }, 60000);
 });
 
+// (The newcomer's night of 26 December 2026: two Soviet tank corps stood round Helsinki, shut in with stores for two months.
+// TAKE 1 OPEN PROVINCE sent the stronger to empty Turku, and the three divisions inside drove the other off the same month.)
+describe('an army round a town leaves only those the siege can spare', () => {
+  /** Two corps of his, of two divisions and one, stand round Orel with `inside` divisions in it, and one province behind it lies empty. */
+  const round = (inside: number): { g: Game; big: number; small: number; hole: number } => {
+    let big = -1, small = -1, hole = -1;
+    const g = open((x) => {
+      const r = at(x, 'Orel'), foe = r.ctrl;
+      hole = r.nb.filter((j) => x.regions[j].ctrl === foe).sort((a, b) => a - b)[0];
+      for (const id of new Set([r.id, ...r.nb, ...x.regions[hole].nb])) for (const c of [...x.regions[id].units, ...(x.regions[id].garr ?? [])]) if (id === r.id || id === hole || c.nat !== 'SOV' || x.regions[hole].nb.includes(id)) removeCorps(x, c);
+      const g1 = addCorps(x, foe, 'A garrison', 'inf', inside, r.id, {}); r.units = r.units.filter((u) => u !== g1); (r.garr ??= []).push(g1); g1.town = x.turn - 1;
+      big = addCorps(x, 'SOV', '25th Tank Corps', 'arm', 2, r.id, {}).id; small = addCorps(x, 'SOV', '7th Tank Corps', 'arm', 1, r.id, {}).id;
+    });
+    return { g, big, small, hole };
+  };
+  it('the one that those inside do not outweigh stays, and the other walks in', () => {
+    const { g, big, small, hole } = round(2);
+    expect(frontNow(g).goals.find((x) => x.to === hole)).toMatchObject({ from: at(g, 'Orel').id, go: [small], stay: 1 });
+    act('walkin:all');
+    expect(game().corps.find((c) => c.id === big)!.reg).toBe(at(g, 'Orel').id);
+  }, 60000);
+  it('nobody goes where it takes both to keep the enemy in, and the page says what a press all the same would do', () => {
+    const { g, hole } = round(3);
+    expect(frontNow(g).goals.find((x) => x.to === hole)).toBeUndefined();
+    expect(frontNow(g).left.find((x) => x.to === hole)).toMatchObject({ why: 'guard', from: at(g, 'Orel').id, stay: 1 });
+    const row = page().sections.flatMap((x) => x.rows).find((r) => r.title.startsWith(name(g, hole)))!;
+    expect(row.lines).toEqual(['Left alone: the army round Orel is needed there, to keep the enemy shut in.', '1 corps stays round Orel, and the enemy inside could drive it off.']);
+    expect(row.buttons[0].label).toBe('WALK IN ALL THE SAME');
+  }, 60000);
+});
+
 // (The small countries' playtest of 25 December 2026, find 7: Turkey's three corps in Sinai, beside Suez, all walked into
 // the empty desert south of it; five left Damascus, a goal, for another, and it stood open for a year.)
 // (The playtest of 25 December 2026: "THE ROAD TO KWANGJU IS OPEN" for 14 months of America's war, half a division at Pusan

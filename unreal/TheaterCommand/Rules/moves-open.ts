@@ -2,7 +2,7 @@
 // enemy ground nobody is seen in, and tell the armies that have nothing worth doing to hold. The reckoning is
 // src/campaign/openground.ts; the orders are the map's own (the bridge's `take`, handed in by its act, and HOLD THIS LINE).
 
-import { theName } from '../../../src/campaign/game';
+import { atWar, theName } from '../../../src/campaign/game';
 import { foesBeside, frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft, type RingGoal } from '../../../src/campaign/openground';
 import { sightOf } from '../../../src/campaign/intel';
 import { guardMen } from '../../../src/campaign/siege';
@@ -38,16 +38,21 @@ function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
   };
 }
 
+/** The enemy town an army of his stands round, by name; '' where it stands on his side's ground. */
+const roundTown = (s: Game, reg: number): string => (atWar(s, s.human!, s.regions[reg].ctrl) ? townSiege(s, reg)?.town ?? '' : '');
+
 /** What he leaves behind if one corps walks into ground his staff leaves alone (OpenLeft.go), in a sentence. */
 export function behindIt(s: Game, x: OpenLeft): string {
-  const from = s.regions[x.from], foes = foesBeside(s, s.human!, x.from, sightOf(s, s.human), false, x.to).n;
+  const from = s.regions[x.from], town = roundTown(s, x.from);
+  if (town) return x.stay ? `${corps(x.stay)} ${x.stay === 1 ? 'stays' : 'stay'} round ${town}, and the enemy inside could drive ${x.stay === 1 ? 'it' : 'them'} off.` : `Nobody is left round ${town} then, and the siege is raised.`;
+  const foes = foesBeside(s, s.human!, x.from, sightOf(s, s.human), false, x.to).n;
   const next = !foes ? 'an enemy' : foes === 1 ? 'the enemy corps' : `the ${foes} enemy corps`;
   return x.stay ? `${corps(x.stay)} ${x.stay === 1 ? 'stays' : 'stay'} at ${from.name}, fewer than your staff would leave against ${next} beside it.` : `${from.name} then stands empty, and ${next} beside it could walk in.`;
 }
 
 function leftRow(s: Game, up: boolean, x: OpenLeft): PageRow {
-  const from = s.regions[x.from].name, one = x.go === undefined ? undefined : s.corps.find((c) => c.id === x.go);
-  const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
+  const from = s.regions[x.from].name, town = roundTown(s, x.from), one = x.go === undefined ? undefined : s.corps.find((c) => c.id === x.go);
+  const why = x.why === 'guard' ? town ? `Left alone: the army round ${town} is needed there, to keep the enemy shut in.` : `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
     : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and the enemy could reach the city.`
       : x.why === 'seat' ? `Left alone: the army at ${from} is all that holds your capital.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'

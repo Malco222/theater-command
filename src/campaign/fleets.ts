@@ -16,7 +16,7 @@ import { allied, atWar, headline, placeName, routineNews, worksFor } from './gam
 import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
-  CLASSES, FLEETS, NAVY, atSea, boatsOut, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
+  CLASSES, FLEETS, NAVY, atSea, fleetName, boatsOut, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
   passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort,
 } from './navy';
 import { lanesTo } from './resources';
@@ -319,18 +319,18 @@ const foesAt = (g: Game, r: Region, nat: string): Corps[] => r.units.filter((u) 
  */
 export function whyNotBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, viewer: string | null = null): string | null {
   if (!seaWar(g)) return 'Fleets shell a coast only in the grand campaign.';
-  if (!shipCount(f.ships)) return `The ${f.name} has no ships.`;
+  if (!shipCount(f.ships)) return `${cap(fleetName(f))} has no ships.`;
   // (A fleet in passage to a new base does nothing on its way: release 2, the far chart.)
   if (f.stance === 'passage') return passageWhy(g, f);
-  if (!atSea(f)) return `The ${f.name} is in harbour. Send it to sea off the coast first.`;
-  if (!r.seas.includes(f.zone)) return `The ${f.name} is ${seaWhere(g.seas[f.zone].name)}, and ${r.name} is not on that sea.`;
+  if (!atSea(f)) return `${cap(fleetName(f))} is in harbour. Send it to sea off the coast first.`;
+  if (!r.seas.includes(f.zone)) return `${cap(fleetName(f))} is ${seaWhere(g.seas[f.zone].name)}, and ${r.name} is not on that sea.`;
   // (Release 2: the UI director's wording mark of 17:23Z, 25 November 2026. The place keeps its article, and no verb
   // agrees with a plural name: "The enemy does not hold the Midlands.")
   if (!atWar(g, f.nat, r.ctrl)) return `The enemy does not hold ${placeName(r.name)}.`;
-  if (gunsRaw(f.ships) < B.least) return `The ${f.name} has too few heavy guns to shell a coast: that is work for battleships and cruisers.`;
-  if (f.shelled === g.turn) return `The ${f.name} has already shelled a coast this month.`;
+  if (gunsRaw(f.ships) < B.least) return `${cap(fleetName(f))} has too few heavy guns to shell a coast: that is work for battleships and cruisers.`;
+  if (f.shelled === g.turn) return `${cap(fleetName(f))} has already shelled a coast this month.`;
   if (g.flags[`shell:${r.id}`] === g.turn) return `${r.name} has already been shelled this month.`;
-  if (f.ready < B.minReady) return `The ${f.name} is too worn for it. Bring it home to refit.`;
+  if (f.ready < B.minReady) return `${cap(fleetName(f))} is too worn for it. Bring it home to refit.`;
   const seen = viewer === null || sightOf(g, viewer)[r.id] !== SIGHT.none;
   const troops = seen && foesAt(g, r, f.nat).length > 0;
   if (what === 'troops' && !troops) return viewer === null ? `No enemy troops stand at ${r.name}.` : `No enemy troops have been seen at ${r.name}.`;
@@ -479,9 +479,9 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   const adj = g.nations[defNat].adj;
   // (Rider 3: 'its' only where the sentence just before names the fleet; after the batteries' line, "the fleet's".)
   const news = `${what === 'troops'
-    ? `The ${f.name} shells the ${adj} troops at ${r.name} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
-    : what === 'town' ? `The ${f.name} shells the defences of ${townName(r)} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
-    : `The ${f.name} shells the factories and docks of ${r.name}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`}${afloat ? ` ${keptAfloat(f, kept, shipCount(sunk) ? "fleet's" : 'its')}` : ''}`;
+    ? `${cap(fleetName(f))} shells the ${adj} troops at ${r.name} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
+    : what === 'town' ? `${cap(fleetName(f))} shells the defences of ${townName(r)} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
+    : `${cap(fleetName(f))} shells the factories and docks of ${r.name}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`}${afloat ? ` ${keptAfloat(f, kept, shipCount(sunk) ? "fleet's" : 'its')}` : ''}`;
   // The same ships shelling the same shore month after month are one line of the month's summary; a ship lost is news.
   if (shipCount(sunk)) headline(g, 'battle', news, f.nat, r.id, { arm: 'sea', won: defNat, lost: f.nat });
   else routineNews(g, `shell:${f.nat}:${what}:${r.id}`, 'battle', news, what === 'troops' ? `the ${adj} troops at ${r.name} shelled from the sea` : what === 'town' ? `the defences of ${townName(r)} shelled from the sea` : `${r.name} shelled from the sea`, f.nat, r.id, { arm: 'sea' });
@@ -519,7 +519,7 @@ export function whyNotDetach(g: Game, f: Fleet, take: Partial<Ships>): string | 
   if (f.stance === 'passage') return `${passageWhy(g, f)} It is split once it is in.`;
   const s = taken(take);
   if (!shipCount(s)) return 'Choose the ships that are to go.';
-  for (const c of CLASSES) if (s[c] > f.ships[c]) return `The ${f.name} has only ${f.ships[c]} ${f.ships[c] === 1 ? NAVY.classes[c].one : NAVY.classes[c].many}.`;
+  for (const c of CLASSES) if (s[c] > f.ships[c]) return `${cap(fleetName(f))} has only ${f.ships[c]} ${f.ships[c] === 1 ? NAVY.classes[c].one : NAVY.classes[c].many}.`;
   if (shipCount(s) >= shipCount(f.ships)) return 'Some ships have to stay: to move the whole fleet, give the fleet the order.';
   return null;
 }

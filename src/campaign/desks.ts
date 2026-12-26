@@ -24,7 +24,7 @@ import { INTEL, abroad, agentsOf, arrest, atWork, enemySends, foesFound, intelRu
 import { doublesOn, watchersOn } from './secretwar';
 import { cabinetOff, cheapestCivic, officeSecure, setCabinet, setCanFall, townAsked } from './government';
 import { airAI, airFleetsOf } from './air';
-import { atSea, crossingsOf, fleetsOf, monthsLong, navalAI, plannedCrossing } from './navy';
+import { fleetName, atSea, crossingsOf, fleetsOf, monthsLong, navalAI, plannedCrossing } from './navy';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { landingForce } from './staff';
 import { staysOut } from './history';
@@ -549,9 +549,9 @@ function navy(g: Game, nat: string): string | null {
     const w = was.get(f.id);
     if (!w || (w.zone === f.zone && w.stance === f.stance)) continue;
     // (Release 2, the far chart: one set out for a new base beyond a month's steaming.)
-    if (f.stance === 'passage') out.push(`the ${f.name} on its way to ${f.port}`);
-    else if (atSea(f)) out.push(`the ${f.name} into ${seaWhat(g.seas[f.zone].name)}${f.stance === 'escort' ? ' with the convoys' : f.stance === 'raid' ? ' to raid' : ''}`);
-    else if (w.stance !== 'port') back.push(`the ${f.name}`);
+    if (f.stance === 'passage') out.push(`${fleetName(f)} on its way to ${f.port}`);
+    else if (atSea(f)) out.push(`${fleetName(f)} into ${seaWhat(g.seas[f.zone].name)}${f.stance === 'escort' ? ' with the convoys' : f.stance === 'raid' ? ' to raid' : ''}`);
+    else if (w.stance !== 'port') back.push(fleetName(f));
   }
   if (out.length) did.push(`sent ${some(out)}`);
   if (back.length) did.push(`brought ${some(back)} into harbour`);
