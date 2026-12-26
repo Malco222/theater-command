@@ -7635,7 +7635,7 @@ namespace
 					// (release 2, tc.UI.MomentBanner: and under a big moment's banner while one stands)
 					.Padding(TAttribute<FMargin>::CreateLambda([this]() { FMargin Gap = NoticeGap(nullptr); Gap.Top += MomentRoom(); return Gap; }))
 					[
-						Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(24.0f, 10.0f))
+						Piece(SAssignNew(NoticePiece, SBorder).BorderImage(&PanelBrush).Padding(FMargin(24.0f, 10.0f))
 						.Visibility_Lambda([this]()
 						{
 							// (release 2: while the watch near him offers TAKE ME THERE, its button can be pressed; the rest stays out of the pointer's way)
@@ -7817,8 +7817,16 @@ namespace
 					]
 
 					// While the month is replayed: the flags of the nations whose moves are shown, in the order they
-					// made them, with the one on the table now standing larger.
-					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(24.0f, 164.0f, 24.0f, 0.0f)
+					// made them, with the one on the table now standing larger. (Under the news line, whatever its height: with
+					// TAKE ME THERE on it the line had grown down behind the flags.)
+					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)
+					.Padding(TAttribute<FMargin>::CreateLambda([this]()
+					{
+						FMargin Gap = NoticeGap(nullptr);
+						const FBox2D Said = InFrame(NoticePiece);
+						Gap.Top = Said.bIsValid ? static_cast<float>(Said.Max.Y) + 8.0f : 164.0f;
+						return Gap;
+					}))
 					[
 						SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(12.0f, 7.0f))
 						.Visibility_Lambda([this]() { return WatchShown.Num() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
@@ -12673,12 +12681,23 @@ namespace
 					To = FMath::Min(To, Left - Clear);
 				}
 			}
+			// (While the others' moves are shown the chips are gone and the small map stands up in their place, beside the
+			// line: "next to your land." ran under it, 26 December 2026.)
+			const FBox2D Small = InFrame(SmallMapPiece);
+			if (Small.bIsValid && Small.Min.X > Whole * 0.5 && Small.Min.Y < 260.0)
+			{
+				To = FMath::Min(To, static_cast<float>(Small.Min.X) - Clear);
+			}
 			To = FMath::Max(To, From + 292.0f); // (never narrower than a short line and its plate)
 			if (OutWidth)
 			{
 				*OutWidth = To - From;
 			}
-			return FMargin(From, 112.0f, FMath::Max(Whole - To, 0.0f), 0.0f);
+			// (Slate sets a centred child at the middle of the frame plus the whole left margin less the whole right one, not
+			// half of each: with the bare gaps as margins the line stood off the gap's middle by half their difference, and a
+			// long one ran out of the gap on the right. These two add up to the same room and put it in the middle.)
+			const float Before = From, After = FMath::Max(Whole - To, 0.0f);
+			return FMargin(Before * 0.75f + After * 0.25f, 112.0f, Before * 0.25f + After * 0.75f, 0.0f);
 		}
 
 		// ---- (release 2, tc.UI.MomentBanner)
@@ -27751,6 +27770,7 @@ namespace
 		TSharedPtr<SBorder> MomentPiece; // (release 2, tc.UI.MomentBanner) the big moment's banner: the news line stands under it
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
 		TWeakPtr<SWidget> SlimMenuPiece; // (release 2, tc.UI.SlimBar) the slim bar's MENU button: the menu hangs under it
+		TSharedPtr<SWidget> NoticePiece; // the news line's plate: the flags of the month's moves stand under it
 		TWeakPtr<SWidget> TopLeftPiece; // the calendar plate, and
 		TArray<TWeakPtr<SWidget>> TopChips; // the chips down the right: the news line keeps between them
 		/**
