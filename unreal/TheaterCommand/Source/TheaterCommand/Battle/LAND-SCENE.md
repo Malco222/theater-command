@@ -3750,6 +3750,33 @@ short, two that keep their forked twigs, one that hangs by its bark; leaves only
 ragged sprays on the twigs that are left. A stump is a trunk snapped at a man's height with its bough at its foot. Three
 levels: the twigs end at 110 m, the middle one stands in from 45 m.
 
+## The woods a kilometre off and more (release 2, the row `farcrowns`, ON as a repair; redrawn 26 December)
+
+Past the reach its crown is drawn to (`TreesTo`), every tree of the boughs' picture stands on to 3,200 m
+(`LandTree::FarCrown`, laid by `LayThings` as the last level of its mesh). Until 26 December it stood there as 25 to 50
+plain triangles: green balloons in summer, bare trees like agaves in snow, and in 25 landscapes 23 of every 100
+triangles sent for 2 of every 100 dots.
+
+- **What it is now**: a trunk (a spike of three faces) and three whole cards that cross in its middle, 9 triangles. Each
+  card is a crown of the boughs' picture, the tree's own commonest cells, as high, as wide and as light as its
+  `CrownCards` by thirds of their height; a fir's are drawn in to a tip. A palm has no such cell and keeps its eight
+  solid blades (38).
+- **Measured** (`land_field_picture`'s painter at the player's 1,081 by 659 dots, `LAND_FIELD_LAMPS=1`, against the
+  finer crown drawn to the horizon; dots off by more than 8 of 255, before and now; triangles of the whole view): a
+  hedged country under snow from 90 m up 45,497 and 37,763, 41 % fewer triangles; spruce woods under snow from 90 m
+  22,995 and 17,917, 40 %; the same in July 6,358 and 6,311, 38 %; July plains from 250 m 8,716 and 7,846, 29 %; Normandy
+  in June from 250 m 42,682 and 44,136, 27 %.
+- **What it costs**: the cards are see-through. Over a spruce wood they paint 1.3 to 1.4 pictures' worth of dots where the
+  solids painted half a one (the finer crowns would paint 2.1 to 2.3). Which weighs more on the Mac, only the Mac can say.
+- **To price it there**: `tc.Battle.FarCrowns` 1 (this), 0 (no tree past `TreesTo`), and in a launch with
+  `-TheaterLandFarSolids` also 2, the old solids; all three can be switched while a battle runs.
+- **Trap**: the picture tool's own haze is thick and hides everything past a kilometre. Judge far woods with
+  `LAND_FIELD_LAMPS=1`: in the haze a plainer solid of 12 triangles passed for today's, in clear air its round trees were
+  pointed.
+- **Tried and left out**: a fourth card lying flat (nothing gained, not even from 400 m up); a card of snowed boughs on
+  a fir (streaks, and further off in numbers).
+- **Checks**: `land_field_test`'s "farcrowns".
+
 ## Lids stay shut over nobody (release 2, a repair without a row)
 
 A tank whose commander has no figure (all but the Sherman, the Panzer IV and the Tiger of the Americans and the Germans, and

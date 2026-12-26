@@ -611,12 +611,15 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ClutterCopies;
 	/** The trees that stand on to the horizon ("farcrowns"), how far (their drawing distance, Unreal's units) with
-	 * tc.Battle.FarCrowns at 1 and at 0 (where they ended before), and which of the two they are at (TurnFarCrowns). */
+	 * tc.Battle.FarCrowns at 1 and at 0 (where they ended before), and what they are at (TurnFarCrowns). FarSolidCopies: with
+	 * "-TheaterLandFarSolids", those whose mesh ends in the old solid form as well, for 2. */
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FarCrownCopies;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FarSolidCopies;
 	int32 FarCrownsEnd = 0, NearCrownsEnd = 0;
-	bool bFarCrownsShown = true;
-	/** tc.Battle.FarCrowns, looked at every frame and acted on when it changes: the woods to the horizon, or not. */
+	int32 FarCrownsNow = 1;
+	/** tc.Battle.FarCrowns, looked at every frame and acted on when it changes: the woods to the horizon, or not, or solid. */
 	void TurnFarCrowns();
 	TArray<int32> ClutterCopyOf;
 	/** GS9: a clutter mesh's shadowed twin (by ClutterCopies' number; -1 none): the corn's bundles cast their shadow
