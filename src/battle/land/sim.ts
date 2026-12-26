@@ -2059,7 +2059,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     switch (c.do) {
       case 'move': {
         const us = mine(c.units);
-        if (!us.length) return false;
+        // (a place that is no number would stand the block nowhere, and end the battle with none)
+        if (!us.length || !Number.isFinite(c.x) || !Number.isFinite(c.y) || (c.face != null && !Number.isFinite(c.face))) return false;
         hands(us);
         // A group keeps its shape: each block goes to the point plus its place in the group. At the double (run): the
         // player's run (release 2).
@@ -2079,7 +2080,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       }
       case 'line': {
         const us = mine(c.units);
-        if (!us.length) return false;
+        if (!us.length || ![c.x0, c.y0, c.x1, c.y1].every(Number.isFinite)) return false;
         hands(us);
         for (const p of lineUp(us, by, c.x0, c.y0, c.x1, c.y1, 150)) {
           const u = this.unit(p.id)!;
@@ -2156,7 +2157,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         return true;
       }
       case 'auto': {
-        if (c.side !== by && !this.ai[c.side]) return false;
+        if (c.side !== by) return false;
         this.ai[c.side] = c.on;
         // Handed to the computer, the whole side is its staff's again (direct command, release 2).
         if (c.on) for (const u of this.units) if (u.side === c.side) { delete u.taken; delete u.cut; }

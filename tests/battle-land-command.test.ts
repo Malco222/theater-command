@@ -84,6 +84,23 @@ describe('the blocks he orders are his; his staff fights the rest', () => {
   });
 });
 
+describe('orders that make no sense are turned down', () => {
+  it('a place that is no number moves nobody, and nobody hands the other side\'s general his battle', () => {
+    const b = field(), same = field();
+    for (const x of [b, same]) run(x, 2);
+    const u = foot(b)[0], NO = Number.NaN;
+    expect(b.command({ do: 'move', units: [u.id], x: NO, y: 5 }, 'att')).toBe(false);
+    expect(b.command({ do: 'move', units: [u.id], x: 5, y: Number.POSITIVE_INFINITY }, 'att')).toBe(false);
+    expect(b.command({ do: 'move', units: [u.id], x: u.x, y: u.y + 50, face: NO }, 'att')).toBe(false);
+    expect(b.command({ do: 'line', units: foot(b).map((v) => v.id), x0: 100, y0: NO, x1: 900, y1: 300 }, 'att')).toBe(false);
+    b.ai.def = true;
+    expect(b.command({ do: 'auto', side: 'def', on: false }, 'att')).toBe(false);
+    expect(b.ai.def).toBe(true);
+    run(b, 300); run(same, 300);
+    expect(sig(b)).toBe(sig(same));
+  });
+});
+
 describe('at the double', () => {
   it('foot sent at the double get there faster, and are winded for a while after', () => {
     const walk = field(), dbl = field();
