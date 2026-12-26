@@ -1923,6 +1923,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaBroadside=1 refused: its smoke is the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
 	}
+	// (and the smoke of the ships' funnels, in nearly every picture a flat brown blur beside those: -TheaterSeaFunnelFilm=1, of the
+	// same rolling smoke; without it refused and taken as off)
+	{
+		bool bRefused = false;
+		bFilmedFunnels = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaFunnelFilm=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaFunnelFilm=1 refused: its smoke is the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
 	// (and the columns of water, which stood like white claws on the owner's Mac, 24 December: a few strips with gaps between
 	// them. -TheaterSeaSplashFilm=1: moving pictures of a simulated column, in the filmed fires' material; without those it is
 	// refused and taken as off. It shows the naval rows' columns, -TheaterSeaSplashes=1 and -TheaterSeaTorpedoColumn=1)
@@ -2372,6 +2382,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFilmedFires)
 		{
 			bFilmedFires = Effects->SetFilm(true, bFilmedColumns); // (without a sheet: a line in the log, and the fires or the columns as before)
+			if (bFilmedFires && bFilmedFunnels)
+			{
+				Effects->SetFilmFunnels(true);
+				UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' funnel smoke rolls and billows (-TheaterSeaFunnelFilm=1, release 2)."));
+			}
 			if (bFlungWater && Effects->HasFilmFling())
 			{
 				S.Show.Columns.Filmed(); // (cheap enough that nearly every shell that misses throws up its water)

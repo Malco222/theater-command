@@ -11294,6 +11294,14 @@ namespace TheaterFx
 			Pl.RollRun = SafeNum(Num(Q + "roll_run", 4.0), 1.0, 64.0, 4.0);
 			Pl.OverlapWide = SafeNum(Num(Q + "overlap_wide", Pl.Overlap), Pl.Overlap, 6.0, Pl.Overlap);
 			Pl.WideFunnel = SafeNum(Num(Q + "wide_funnel_m", 8.0), Pl.Funnel + 0.1, 30.0, std::max(8.0, Pl.Funnel + 0.1));
+			Pl.FilmBig = SafeNum(Num(Q + "film.big", 0.0), 0.0, 4.0, 0.0);
+			Pl.FilmTorn = SafeNum(Num(Q + "film.torn", 0.0), 0.0, 1.0, 0.0);
+			Pl.FilmVeil = SafeNum(Num(Q + "film.veil", 1.0), 0.1, 4.0, 1.0);
+			Pl.FilmThin = SafeNum(Num(Q + "film.thin", 1.0), 0.0, 1.0, 1.0);
+			Pl.FilmClose = SafeNum(Num(Q + "film.close", 1.0), 0.0, 1.0, 1.0);
+			Pl.FilmWide = Range(Q + "film.close_wide", 0.3, 1.0);
+			Pl.FilmWide.A = SafeNum(Pl.FilmWide.A, 0.0, 100.0, 0.3);
+			Pl.FilmWide.B = SafeNum(Pl.FilmWide.B, Pl.FilmWide.A + 0.01, 101.0, Pl.FilmWide.A + 0.7);
 			Pl.SurgeRise = SafeNum(Num(Q + "surge.rise", 0.08), 0.005, 1.0, 0.08);
 			Pl.SurgeWithin = SafeNum(Num(Q + "surge.within_s", 5.0), 0.2, 60.0, 5.0);
 			Pl.SurgeFor = Range(Q + "surge.for_s", 15.0, 25.0);
@@ -12804,6 +12812,23 @@ namespace TheaterFx
 				// (its side away from the sun: darker and a little cool)
 				B.ShadowCol = Rgb(static_cast<float>(B.Col.R * P.ShadowOfLit * 0.96), static_cast<float>(B.Col.G * P.ShadowOfLit), static_cast<float>(B.Col.B * P.ShadowOfLit * 1.05));
 				B.ShadowK = P.ShadowK;
+			}
+			if (bFilmFunnels && bFilmSmoke && P.FilmBig > 0.0)
+			{
+				// (the same puff as a piece of the rolling smoke: each from its own moment of either film, every other one
+				// mirrored, so no two neighbours are the same picture. SetFilmFunnels)
+				B.Film = 2;
+				B.FilmFlip = (N & 1u) != 0u;
+				B.FilmFrom = D.U(0.0, 0.25 * FilmFrames) + ((N >> 1 & 1u) != 0u ? static_cast<double>(FilmFrames) : 0.0);
+				B.FilmPale = 1.0;
+				B.FilmVeil = P.FilmVeil;
+				B.FilmTorn = P.FilmTorn;
+				B.FilmBig = P.FilmBig;
+				B.FilmThin = P.FilmThin;
+				B.FilmClose = P.FilmClose;
+				B.FilmWide = P.FilmWide.A;
+				B.FilmWidest = P.FilmWide.B;
+				B.FilmSeat = B.From;
 			}
 			if (B.Born + B.Life > Tr.PlumeKeeps)
 			{
@@ -19770,14 +19795,14 @@ namespace TheaterFx
 		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
 		// rag: never whole and see-through, for where such a piece hangs out of the column it is a pale flat ghost with an edge)
 		const double Old = Clamp01(Age / B.Life), Come = Clamp01(Age / std::max(B.FadeIn, 1e-3));
-		const double Solid = Clamp01(1.35 * std::min(Alpha / std::max(Come, 1e-3), B.Alpha)), Left = Clamp01(2.2 * Solid);
+		const double Solid = B.FilmVeil > 0.0 ? 1.0 : Clamp01(1.35 * std::min(Alpha / std::max(Come, 1e-3), B.Alpha)), Left = Clamp01(2.2 * Solid);
 		// (the smoke fills the middle three quarters of its picture)
 		const double Half = 1.35 * Rad * (0.3 + 0.7 * std::sqrt(Come)) * (0.4 + 0.6 * Left);
 		const bool bSlip = B.FilmWay.Dot(B.FilmWay) > 0.5; // (in an aircraft's slipstream: SlipBillow)
 		const bool bBlast = B.FilmHeat > 0.0; // (an aircraft blowing up: FilmBlast)
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
 		// it thin)
-		const double Eaten = (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
+		const double Eaten = B.FilmVeil > 0.0 ? B.FilmTorn * Clamp01(Age / 12.0) : (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
 		const double Thinned = B.FilmThins > 0.0 ? Clamp01((Old - B.FilmThins) / (1.0 - B.FilmThins)) : 0.0; // (Bit::FilmThins)
 		const double A = Veil * Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
@@ -23401,6 +23426,12 @@ namespace TheaterFx
 			const Rgb Lit = B.SunSide > 0.0 ? Rgb(LitOwn.R * Eye.SmokeLight.R, LitOwn.G * Eye.SmokeLight.G, LitOwn.B * Eye.SmokeLight.B) : Col * 1.8;
 			// (its young smoke, low over the fire, takes little of the light, as the soft puffs' did: Bit::SunBy)
 			const double Grown = B.SunBy > 0.0 ? B.SunYoung + (1.0 - B.SunYoung) * Clamp01((Age - B.SunFrom) / std::max(B.SunBy - B.SunFrom, 1e-3)) : 1.0;
+			if (B.FilmVeil > 0.0) // (a funnel's: PlumeMove)
+			{
+				const double In = Clamp01((2.0 * Rad / std::max(Dist, 1.0) - B.FilmWide) / std::max(B.FilmWidest - B.FilmWide, 1e-3));
+				A *= (1.0 - (1.0 - B.FilmClose) * In * In * (3.0 - 2.0 * In)) * (B.FilmThin + (1.0 - B.FilmThin) * Clamp01(2.0 * A));
+				return LaySmokeFilm(Slot, B, Age, P, B.FilmBig * Rad, Col, Col.Mix(Lit, static_cast<float>(Day)), B.Alpha, Eye, Clamp01(B.FilmVeil * A));
+			}
 			return LaySmokeFilm(Slot, B, Age, P, Rad, Col, Col.Mix(Lit, static_cast<float>(Day * (0.3 + 0.7 * Grown))), A, Eye);
 		}
 		double Outer = 1.0; // (how near the puff is to its cloud's edge: only a cloud's own fringe lets the sun through)

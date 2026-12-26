@@ -485,6 +485,9 @@ private:
 	/** The burning oil and the burning ships as moving pictures of a simulated oil fire (-TheaterSeaFire=1: the effects kit's
 	 * SetFilm). Off: the orange cones and the soft smoke, as before. */
 	bool bFilmedFires = false;
+	/** And the ships' funnel smoke as pieces of the same rolling smoke (-TheaterSeaFunnelFilm=1, only with them: the kit's
+	 * SetFilmFunnels; row "seafunnels"). Off: soft round puffs. */
+	bool bFilmedFunnels = false;
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;

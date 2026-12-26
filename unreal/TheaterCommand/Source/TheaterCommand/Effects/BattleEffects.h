@@ -485,6 +485,9 @@ public:
 	 * a film of a simulated blast and a few great pieces turning over (TheaterFx::Battle::SetFilmWreck), out of the material's
 	 * sheet Wreck. An M_SeaFilm made before it had that sheet: a log line, and the flat pieces as before. */
 	bool SetFilm(bool bOn, bool bWater = false);
+	/** Ships' funnel smoke of the same rolling smoke, under SetFilm (TheaterFx::Battle::SetFilmFunnels). On this thread; for the
+	 * smoke made from then on. As many pieces as without it. */
+	void SetFilmFunnels(bool bOn);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
 	/** Whether its water is filmed too (SetFilm's bWater, where the material and its sheet are there). */
