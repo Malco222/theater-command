@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 273651c18 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 124f42ff0 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -6099,7 +6099,9 @@
        * The vehicles that go with a block (its cars, its AA and its light ones together), when each shot is one gun's
        * (clearline): how many there are, how many still stand, and from when the next may fall. They fall in the block's
        * share as before, but one at a time and no quicker than a gun loads: three squads of one each all came to their half
-       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026).
+       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026). Nor
+       * in the tick in which one of the block's own tanks blows up, the loss that made them owe one: two kills at once,
+       * 150 m apart, by one gun with one round each (ODD6-1, the same day).
        */
       __publicField(this, "companies", /* @__PURE__ */ new Map());
       /** The way what goes with a block trails it (TRAIL), by the block's id. */
@@ -6381,7 +6383,7 @@
      * at half its figures), each to a round from the enemy owed most for its harm.
      */
     addEscorts(u) {
-      const C = this.clearline ? { u, first: [], left: Infinity, next: 0 } : void 0;
+      const C = this.clearline ? { u, first: [], left: Infinity, next: 0, figs: u.figures } : void 0;
       this.companies.delete(u.id);
       for (const what of ["cars", "aa", "light"]) {
         const key = -(u.id + 1) - (what === "cars" ? 1e6 : what === "aa" ? 2e6 : 3e6);
@@ -6491,6 +6493,8 @@
       const t = this.b.t;
       for (const C of this.companies.values()) {
         const u = C.u, n = C.first.length, stand = u.figures <= 0 ? 0 : Math.min(n, Math.round(n * u.figures / Math.max(1, u.figures0)));
+        if (u.kind === "arm" && u.figures < C.figs) C.next = Math.max(C.next, t + OWN_LINE.reload * (1 + roll(this.seed, u.id, u.figures, 242)));
+        C.figs = u.figures;
         if (C.left <= stand || t < C.next) continue;
         C.left--;
         C.next = t + OWN_LINE.reload * (1 + roll(this.seed, u.id, C.left, 241));
@@ -23176,6 +23180,7 @@
     const c = climateAt(f.lat, f.lon);
     if (f.tried("climate") && c === "alpine" && f.lat < 30.2 && f.lon >= 72 && f.lon < 81) return "dryplain";
     if (f.tried("climate") && c === "drysouth" && (inlandBalkans(f.lat, f.lon) || f.lat >= 42.6 && f.lon >= 41.5 && f.lon < 45.5)) return "temperate";
+    if (f.tried("climate") && c === "temperate" && f.lat >= 32.5 && f.lat < 34.5 && f.lon >= -10 && f.lon < 12) return "drysouth";
     return c;
   }
   function countryOf(f) {
