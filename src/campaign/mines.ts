@@ -18,7 +18,7 @@ import { aAn } from './articles';
 import data from '../../data/campaign/mines.json';
 import { Rng, hashString } from '../core/rng';
 import { allied, atWar, headline } from './game';
-import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount, staffLeaves, homeAt, keptOut, seaSide, staffKeepsOrdersOn, seaReckoned } from './navy';
+import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount, staffLeaves, homeAt, keptOut, seaSide, staffKeepsOrdersOn, seaReckoned, fleetPower } from './navy';
 import { seaWhere } from './sea-words';
 import { loseStars, mendStars } from './stars';
 import type { Fleet, Game, ShipClass } from './types';

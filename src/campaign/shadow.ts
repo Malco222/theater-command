@@ -28,7 +28,7 @@ import { fleetKnown } from './carriers';
 import { byHand } from './depth';
 import { atWar, headline } from './game';
 import { HEAVY, inGale } from './heavyseas';
-import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips, staffLeaves, homeAt, keptOut, seaSide, staffKeepsOrdersOn, seaReckoned } from './navy';
+import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips, staffLeaves, homeAt, keptOut, seaSide, staffKeepsOrdersOn, seaReckoned, fleetPower } from './navy';
 import { seaWhere } from './sea-words';
 import type { Fleet, Game } from './types';
 
