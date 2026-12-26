@@ -120,6 +120,8 @@ puts it into one.
   Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands
   (`Lap`), and always over the end of her black band. Its foot runs out over the sea for a few metres (`Skirts`) and thins out: her dark
   side in the water, and no line where the two meet. Seen from 7 m up that strip is a hand high, so less than 2 m of it does nothing.
+  Out at its rim there may be nothing of it, neither white nor water nor what runs off her (`Afloat`): any share left there lies beside a
+  stopped ship as flat gray patches with corners.
 - At 39 knots the wave she makes herself stood 4 m high beside her stem in the net, a smooth white wedge like folded paper, and what was
   thrown up her side ended on it in a ruled line. Where that is drawn on her plating (`FleetWake::Ship::bLow`) the net's own wave lies low
   (`LowRise` in `SeaFoam.cpp`), white right through under the thrown water (`Whole`; a gap there was a dark hole), and the sheet begins in
