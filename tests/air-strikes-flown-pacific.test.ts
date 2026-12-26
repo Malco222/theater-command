@@ -1,6 +1,6 @@
 // Strikes on ships flown by the player in the Pacific (release 2, the row flyShips), on the whole-world chart as Japan
 // has it on the first day: the American carriers in Midway's waters are fought over Midway's own stage, and a harbour
-// with no stage to moor its ships at stays with the staff (tests/air-strikes-flown.test.ts has the open sea).
+// with no stage over a bay on its own coast (tests/air-strikes-flown.test.ts has the open sea, air-harbors.test.ts the bays).
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
@@ -39,10 +39,17 @@ it("the American carriers off Midway: Midway's stage, their own ships on it", ()
   expect(t.place.lat!).toBeLessThan(35);
 });
 
-it('Manila has no stage: the staff flies it, and the card says which harbors can be flown', () => {
+it('Manila has no stage: a harbor is laid on its own coast, in its own latitude', () => {
   const g = carriersIn('Philippine Sea'), manila = raidTargets(g, 'harbour', 'JAP').find((x) => g.regions[x.id].name === 'Manila')!;
+  const ids = raidGroups(g, 'harbour', manila.id, 'JAP');
+  expect(airTicket(g, 'harbour', manila.id, ids, 'JAP').ticket).toBeNull();
   flyKinds(['fleet', 'harbour']);
-  const r = airTicket(g, 'harbour', manila.id, raidGroups(g, 'harbour', manila.id, 'JAP'), 'JAP');
-  expect(r.ticket).toBeNull();
-  expect(r.why).toBe('Your staff flies raids on this harbor. Pearl Harbor and Midway are the harbors you can attack yourself.');
+  const t = airTicket(g, 'harbour', manila.id, ids, 'JAP').ticket!;
+  expect(t.title).toBe('The raid on the harbour of Manila');
+  expect(t.place.ships!.stage).toBeNull();
+  expect(t.place.harbour!.shore.length).toBeGreaterThan(10);
+  expect(t.place.ground!.land.length).toBeGreaterThan(0);
+  expect(t.place.ships!.pieces.length).toBeGreaterThan(0);
+  expect(t.place.lat!).toBeGreaterThan(5);
+  expect(t.place.lat!).toBeLessThan(22);
 });

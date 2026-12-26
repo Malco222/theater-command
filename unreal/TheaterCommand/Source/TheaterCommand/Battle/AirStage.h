@@ -368,12 +368,20 @@ public:
 	 * engine sweeps). 0 everywhere while the stage is not raised.
 	 */
 	std::function<double(double, double)> GroundAside() const;
+	/**
+	 * (AIR-SCENE.md item 216) What the stage "harbour" is raised from, before Raise: a harbour anywhere, whose land is the
+	 * board's painted country, laid by the scene. The stage's metres are the board's. Land: the board's rings, for the
+	 * calm water behind the shore and for what lies on dry ground. Yard and Tanks: a stage file's own rows.
+	 */
+	void SetHarbour(const std::vector<std::vector<std::pair<double, double>>>& InLand, const std::vector<std::vector<double>>& InYard, const std::vector<std::vector<double>>& InTanks);
+	/** Whether the stage brings its own ground: the set pieces do; the open sea and a harbour have none to lay. */
+	bool HasGround() const { return bRaised && StageKey != TEXT("harbour"); }
 	/** The stage's runways on the board (metres; headings 0 up the board and clockwise): a squadron that takes off from one
 	 * of them runs along it (AirDesk::Flyover::SetStrips). */
 	TArray<FStageRunway> RunwaysOnBoard() const;
 	/** The stage's land as it is drawn, stage metres, never changed once made: for the painter of the take-off's field, on
 	 * any thread (AirStageLand; AIR-SCENE.md item 142). None where no land is drawn, as on the open sea (RaiseSea). */
-	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") ? nullptr : Land; }
+	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") || StageKey == TEXT("harbour") ? nullptr : Land; }
 	/** The stage's own runway by a board point, a bare strip, drawn or not: left out while the take-off's field, runway and
 	 * all, lies over it. */
 	void ShowRunwayBy(double X, double Y, bool bShown);
@@ -740,6 +748,13 @@ private:
 	static constexpr double LandReach = 25000.0;
 
 	FString StageKey;
+	struct FHarbour
+	{
+		std::vector<std::vector<std::pair<double, double>>> Land;
+		TArray<TArray<double>> Yard, Tanks;
+	};
+	FHarbour Harbour; // (SetHarbour)
+	void ReadHarbour();
 	FVector2D StageAim = FVector2D::ZeroVector;
 	double StageTurn = 0.0;
 	FVector2D BoardTarget = FVector2D::ZeroVector;

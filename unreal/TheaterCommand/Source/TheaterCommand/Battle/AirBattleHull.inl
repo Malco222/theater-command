@@ -1109,7 +1109,7 @@ void AAirBattle::HullLightSet(double UnderScale)
 		return;
 	}
 	const bool bNight = State->Board.bNight;
-	const bool bOverLand = State->Board.StageKey.empty() && !State->Board.Land.empty();
+	const bool bOverLand = State->Board.Painted();
 	AirSheen::Rgb Above, Under;
 	AirSheen::FillOf(7.0, WeatherSky, UnderScale * AirSheen::UnderOf(WeatherBounce, bNight), WeatherBounce, bNight, bOverLand, AirSheen::FillTune(), Above, Under);
 	const FLinearColor SkyNow(static_cast<float>(Above.R), static_cast<float>(Above.G), static_cast<float>(Above.B), 0.0f);

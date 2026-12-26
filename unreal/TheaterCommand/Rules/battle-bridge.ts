@@ -52,7 +52,7 @@
 //                                   in woods when the clock starts is hidden from the other side until an enemy comes close, it
 //                                   opens fire, it is struck or it leaves the woods (LAND.hide). Units carry hid: 1 while hidden
 //                                   from the enemy (his: draw the woods mark; the enemy's: draw nothing), in the setup step too
-//                                   as he places them; a land:found event (extra.how: fired, seen, heard, out, struck, searched)
+//                                   as he places them; a land:found event (extra.how: fired, shown, seen, heard, out, struck, searched)
 //                                   says when one is found. An attack or fire order at a hidden block is refused. The
 //                                   historian's check (22 November): a block on a hedge line hides too (TC.battleHedges); one
 //                                   found by its own fire carries vague: 1 till it is located (25 s, or an enemy close: draw

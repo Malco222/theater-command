@@ -443,6 +443,9 @@ public:
 	/** The way toward the sun (world axes): each puff is lightened on that side, and looking toward it smoke's thin
 	 * edges glow warm where the sun shows through (by day and dusk, as the hour's light says; none at night). */
 	void SetSun(const FVector& TowardSun);
+	/** What the day does to smoke, dust and flung earth: Light times a fair day's (linear), and the share of the sun's own light
+	 * from one side that is left. As TheaterFx::Battle::SetDayLight; call it after Begin; white and 1 as made. */
+	void SetDayLight(const FLinearColor& Light, float SunLeft);
 	/** Fire keeps its orange under the scene's colour grade (the art director, 22 November: the land battle's grade,
 	 * made for its fields, drained a burning wreck's flame to salmon and peach). The kit's mesh marks its pixels in the
 	 * custom depth, and M_FireSpread, drawn after the tonemapper, spreads the colour of only those marked pixels that

@@ -689,7 +689,8 @@ namespace LandFilm
 
 		void Hazed(const V3& P, const V3& Ray, const View& V, double (&Out)[3]) const
 		{
-			const double D = std::sqrt(Dot(P - V.Eye, P - V.Eye)), Keep = std::exp(-L.Beta * D);
+			// (thinner the higher it lies, as the game's own: a far ridge stands out of it)
+			const double D = std::sqrt(Dot(P - V.Eye, P - V.Eye)), Keep = std::exp(-L.Beta * D * AirBetween(L, V.Eye.Z, P.Z));
 			double Hz[3];
 			HazeOf(L, Ray, Hz);
 			for (int C = 0; C < 3; ++C) Out[C] = Out[C] * Keep + Hz[C] / L.Exposure * 0.82 * (1.0 - Keep);
@@ -719,7 +720,7 @@ namespace LandFilm
 		{
 			if (!bHaze) return;
 			const V3 To = Mid - V.Eye;
-			const double D = std::sqrt(Dot(To, To)), Keep = std::exp(-L.Beta * D);
+			const double D = std::sqrt(Dot(To, To)), Keep = std::exp(-L.Beta * D * AirBetween(L, V.Eye.Z, Mid.Z));
 			double Hz[3];
 			HazeOf(L, Unit(To), Hz);
 			P.Keep = static_cast<float>(Keep);

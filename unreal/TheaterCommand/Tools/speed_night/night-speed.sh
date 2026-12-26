@@ -211,6 +211,12 @@
 #                            paint, the light and the lens, each by itself; then what of each is the sea's, the land's and the models',
 #                            hidden in turns, and what grows with the picture's size. Stopped by its own .stop file once the engine's table is
 #                            written. The bill slows the game, so its frames a second are no reading. Flies on any game with the probe
+#                            In a game with the graphics thread's tc.Speed.PlainLand (84caeb780 on claude/project-thread-rwqi9j, 0 as it
+#                            comes: the land's paint, the heaviest of the game, without the parts that never show) both launches begin with
+#                            it at 1 and the bill is of today's paint (0) all the same: two turns more give the leaner one as played (plain)
+#                            and at the window's full size (bigplain), and plainland.py says what it saves, beside the land not drawn at
+#                            all; IT PAYS from 0.3 ms on. 7 minutes each then. Its three paints must have been made on the Mac
+#                            (Tools/build_content.sh does, for each that is missing), else it says NO READING and is not marked.
 #   speed-mapbill-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, where most of the picture is sea
 #   speed-mapbill-oldsea 5 min BY NAME ONLY (26 Dec) THE SAME FROM THE TOP WITHOUT THE ROW truesea (the map graphics thread's new sea, 508 sums a dot
 #                            for 307), set beside speed-mapbill-top: fly it right after that one. Leaves itself out in a game without the row
@@ -316,7 +322,12 @@
 #                            the map stands still (over 0.3 ms a frame asks for larger squares, one number). In a game with that thread's
 #                            tc.Speed.RestSpread (f1b5447a6, 0 as it comes) November and December are played too, the rest of the table
 #                            laid in one frame or in parts (2), each month twice each way: the longest frame, and the part that made it;
-#                            December with its tour, for the stops the camera makes there (28c8a40ab) (11 minutes without the two). BQMORE=<name=value,...> adds settings to the launch.
+#                            December with its tour, for the stops the camera makes there (28c8a40ab) (11 minutes without the two). In a
+#                            game with its tc.Speed.PaintPatches (ad89c53fb, 0 as it comes) September and October take turns with that,
+#                            each month twice each way, once with either kind of borders, in the same minutes: paintpatches.py says what
+#                            the map's paint takes as ground changes hands (77 ms at the median and 175 at worst on 24 December) and as
+#                            the season turns, and whether its many small boxes show on the draw thread. BQMORE=<name=value,...> adds
+#                            settings to the launch.
 #   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
 #                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
 #                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
@@ -1741,11 +1752,16 @@ mapmesh() { local n="$1" look="$2" c b r runs="" more="" rounds=8; b="$(dirname 
 # low). gputurns.py --bill reads both. "Sea" is also the start of Seats and Searchlights, small things. THE END is speed-tornbill's: the engine writes its table once its
 # 10,000 frames are reached, some four rounds, and tornstop then stops the launch. Its name first, the view, more words after
 MAPBILLTURNS="base|nosea:tc.Speed.ProbeHide=WorldSea+Sea+SheetSea|base|noland:tc.Speed.ProbeHide=Terrain+LandTile|base|nomodels:tc.Speed.ProbeHide=$MAPFIVE+Body+Hull|base|big:size=100"
-mapbill() { local n="$1" look="$2" c b r="" wp beside=() G; shift 2; mkdir -p "$O/gpu"
-  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
-  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
-  tornstop "$n" & wp=$!
-  price "$n" -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$MAPBILLTURNS" "$@"; c=$?
+# (26 Dec) the land's leaner paint (tc.Speed.PlainLand, read for every picture) takes its turns first, so that a table that ends within a round has them. The launch
+# begins with it at 1, for then the new paints are read while the map loads and no window is spoiled by their first reading; every other turn says 0 by name, so that
+# the bill and all shares are of today's paint
+landturns() { local all="tc.Speed.PlainLand=0"; echo "base:$all|plain:tc.Speed.PlainLand=1|base:$all|bigplain:size=100,tc.Speed.PlainLand=1|$(echo "$MAPBILLTURNS" | tr '|' '\n' | sed -e "/:/s/\$/,$all/" -e "/:/!s/\$/:$all/" | paste -s -d '|' -)"; }
+mapbill() { local n="$1" look="$2" c b s r="" l="" wp frames=10000 cap="${TORNCAP:-480}" turns="$MAPBILLTURNS" land=() beside=() G; shift 2; mkdir -p "$O/gpu"
+  if [ "$n" != speed-mapbill-oldsea ] && has "tc.Speed.PlainLand" Campaign/TheaterSpeed.cpp; then turns="$(landturns)"; land=(-TheaterSet=tc.Speed.PlainLand=1); frames=15000; cap="${TORNCAP:-600}"; fi
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=$frames "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"; s="$(dirname "$0")/plainland.py"; [ -e "$s" ] || s="$D/tool/plainland.py"
+  TORNCAP="$cap" tornstop "$n" & wp=$!
+  price "$n" ${land[@]+"${land[@]}"} -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$turns" "$@"; c=$?
   kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; rm -f "$O/gpu/$n.log-began"
   [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
   grep -a -E "Timing: (no such setting|[0-9]+ settings)|The campaign map's sea: " "$O/gpu/$n.log" | clean | cut -c1-160 | sort -u | head -5
@@ -1753,8 +1769,13 @@ mapbill() { local n="$1" look="$2" c b r="" wp beside=() G; shift 2; mkdir -p "$
   if [ "$n" = speed-mapbill-oldsea ]; then
     if [ -e "$O/gpu/speed-mapbill-top.csv" ] && [ -e "$O/gpu/speed-mapbill-top.log" ]; then beside=(--beside "$O/gpu/speed-mapbill-top.csv" "$O/gpu/speed-mapbill-top.log"); else echo "    $n: speed-mapbill-top has not flown in this night: the bill stands alone"; fi
     ! grep -a -q "The campaign map's sea: dark water" "$O/gpu/$n.log" || { echo "    $n: THE NEW SEA WAS DRAWN in the launch that should have the old one (-TheaterR2Without=truesea did not hold)"; c=1; }; fi
-  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --bill ${beside[@]+"${beside[@]}"} | cut -c1-150 | head -130)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its 10,000 frames were not reached): no bill"; fi
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --bill ${beside[@]+"${beside[@]}"} | cut -c1-150 | head -130)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its frames were not reached): no bill"; fi
   case "$r" in *"== THE BILL of the base windows"*"== nosea: "*) ;; *) echo "    $n: no bill of the map from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  if [ ${#land[@]} != 0 ]; then
+    if [ -e "$b" ] && [ -e "$s" ] && [ -e "$(dirname "$s")/airsky.py" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ -v > "$O/gpu/$n.turns.txt" 2>&1; l="$(python3 -I "$s" "$O/gpu/$n.log" "$O/gpu/$n.turns.txt" | cut -c1-400 | head -20)"; echo "$l"
+    else echo "    $n: no plainland.py or airsky.py beside this script or in the night's tools, or no table: the land's leaner paint is not read"; fi
+    case "$l" in *"NO READING"*|"") c=1;; esac # (the land's paint is what the flight stands early in the night for: not marked without it)
+    echo "    $n: to look at: shots/$n/time-base beside time-plain, time-big beside time-bigplain: one picture but for sea, clouds and what moves"; fi
   [ ${#beside[@]} = 0 ] || echo "    $n: the column beside is the new sea's launch; the two launches differ by the Mac's heat too: a pass that has nothing to do with the sea (the upscaler) says by how much"
   echo "    $n: $(grep -a -c 'Timing: round' "$O/gpu/$n.log") windows timed, heat at the end $("$TC/heat/heat" 2>/dev/null). The bill slows the game: its frames a second and its whole frame are no reading of the map"; return $c; }
 # what the ground torn up by shells and tracks costs the chip, PASS BY PASS, late in a fight (26 Dec; the bill the graphics thread asked for beside its far holes). The
@@ -1773,7 +1794,7 @@ tornstop() { local n="$1" f t was=""; while kill -0 $$ 2>/dev/null; do
     while [ -e "$D/logs/$n.log" ]; do kill -0 $$ 2>/dev/null || return
       f=$(find "$P/Saved/Profiling/CSV" "$HOME/Library/Application Support/Epic/UnrealEngine/5.8/Saved/Profiling/CSV" -name "Profile*.csv" -newer "$O/gpu/$n.log-began" 2>/dev/null | sort | tail -1)
       [ -n "$f" ] && [ "$f" != "$was" ] && tail -c 4000 "$f" | grep -a -q "HasHeaderRowAtEnd" && { was="$f"; touch "$W/$n.stop"; }
-      [ $(( $(date +%s) - t )) -ge "${TORNCAP:-480}" ] && [ ! -e "$W/$n.stop" ] && { touch "$W/$n.stop"; echo "    $n: no table after ${TORNCAP:-480} s (its 10,000 frames were not reached): stopped"; }
+      [ $(( $(date +%s) - t )) -ge "${TORNCAP:-480}" ] && [ ! -e "$W/$n.stop" ] && { touch "$W/$n.stop"; echo "    $n: no table after ${TORNCAP:-480} s (its frames were not reached): stopped"; }
       sleep "${TORNPOLL:-2}"; done; done; }
 tornbill() { local n="$1" eyes="$2" c b e r="" h="" wp turns="$TORNTURNS" two=() G; shift 2; mkdir -p "$O/gpu"
   G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
@@ -1990,17 +2011,25 @@ heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/he
 # the stop of a frame as a province falls (26 Dec; the whole-game thread's tc.Speed.BordersSquares: the borders laid by squares of country, only those near the
 # province): Germany's war of September 1943 opened four times in one launch, 0, 1, 1, 0, Berlin from far held still with the borders and without them, then two
 # months. bordersquares.py beside this script reads it. Its name first
-borders() { local n="$1" r c=0 m=8 b w=ger-1943-09-late-war; b="$(dirname "$0")/bordersquares.py"; [ -e "$b" ] || b="$D/tool/bordersquares.py"; [ -e "$b" ] || b="$T/speed_night/bordersquares.py"; mkdir -p "$O/months"
+borders() { local n="$1" r c=0 m=8 q=0 b p x='/^$/d' y='/^$/d' w=ger-1943-09-late-war; b="$(dirname "$0")/bordersquares.py"; [ -e "$b" ] || b="$D/tool/bordersquares.py"; [ -e "$b" ] || b="$T/speed_night/bordersquares.py"; mkdir -p "$O/months"
   [ -e "$b" ] && [ -e "$(dirname "$b")/piecesspread.py" ] || { echo "    $n: no bordersquares.py, or no piecesspread.py beside it, in this script's folder or in the night's tools"; return 1; }
-  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/borders-squares.steps.txt" "$O/months/" || return 1
-  # (November and December, the rest of the table in parts: only in a game with the whole-game thread's tc.Speed.RestSpread)
-  has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp && m=16 || { sed '/^# (the rest of the table: from here)$/,/^# (the rest of the table: to here)$/d' "$MONTHS/borders-squares.steps.txt" > "$O/months/borders-squares.steps.txt" || return 1; }
+  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1
+  # (November and December, the rest of the table in parts, only in a game with the whole-game thread's tc.Speed.RestSpread; the turns of
+  # its tc.Speed.PaintPatches, September 0, 1, 0, 1 and October 1, 0, 1, 0, only in a game with that)
+  if has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp; then m=16; else x='/^# (the rest of the table: from here)$/,/^# (the rest of the table: to here)$/d'; fi
+  if has "tc.Speed.PaintPatches" Campaign/CampaignMapActor.cpp; then q=1; else y='/tc\.Speed\.PaintPatches=/d'; fi
+  sed -e "$x" -e "$y" "$MONTHS/borders-squares.steps.txt" > "$O/months/borders-squares.steps.txt" || return 1
   fly "$D/tool/timed.sh" "$n" 1320 take "-TheaterSteps=$O/months/borders-squares.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"; r=$?
   rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
   echo "    $n: $(grep -a -c 'tc.Speed.BordersSquares set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended ($m is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
   r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  if [ $q = 1 ]; then p="$(dirname "$b")/paintpatches.py"
+    if [ -e "$p" ]; then r=$(python3 -I "$p" "$O/months/$n.log" | cut -c1-420); echo "$r"
+      case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of tc.Speed.PaintPatches: not marked, to be flown again"; c=1;; esac
+      echo "    $n: for tc.Speed.PaintPatches set the last picture of September of the first opening beside the fourth's, and the second's beside the third's, and October's the same way: the same countries' colors, wash and stripes. WRONG would be a province in its old holder's color, a square edge in the paint, or stripes as strong in the snow as in summer. Right, and the switch's own mend: ground beside a siege a shade cleaner at 1"
+    else echo "    $n: no paintpatches.py beside bordersquares.py: tc.Speed.PaintPatches took its turns, and the log in $O/months can still be read with it"; fi; fi
   echo "    $n: the pictures to set side by side are in shots/$n (Berlin from far, and after each month): WRONG would be a frontier missing, drawn twice, or left at its old place. WORTH ASKING BRIAN if the stops are gone or fewer in both twins and the draws stay under their bar; whether the switch goes on is the whole-game thread's to say with these lines. The same for tc.Speed.RestSpread: the last picture of a month must show the same table at 0 and at 1"; return $c; }
 piece() { local n="$1"; case "$n" in
   speed-size-full|speed-size-small) if [ -e "$TICKET" ]; then once "$NOW$n" size_look "${n##*-}"; else out "$n" "no ticket at $TICKET"; fi;;

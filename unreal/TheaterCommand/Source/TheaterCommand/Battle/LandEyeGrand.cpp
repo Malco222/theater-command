@@ -275,6 +275,7 @@ namespace LandEye
 		ChoiceSp = Special::None;
 		TrySp = Special::None;
 		TryHouse = -1;
+		TryThere = TakenThere = -1;
 		bTrySalvo = false;
 		Place(Kind::Wide, -1, Battle);
 		bMassNow = false;
@@ -1067,6 +1068,398 @@ namespace LandEye
 			const int Of100 = bWhole && P.Of == Grand::Rise && Real < 0.5 * P.Length ? 30 : bWhole && Real > 0.3 ? 50 : 60;
 			if (P.Of == Grand::Charge ? Clear < std::min(2, In) || In < 1 : (In < 2 || Clear * 100 < In * Of100)) return false;
 		}
+		return true;
+	}
+
+	// ---- The camera there first (Settings::bThere)
+
+	void Director::ThereGuns(double Battle, double Real)
+	{
+		// The tanks' guns that fire in a few seconds, the best of them by what they do and by who has not been seen of late.
+		// (and every tank that has fired in the last eight battle seconds or is about to: the tanks' turn goes to those first)
+		const double From = Battle + Soon(Set.ThereFrom), To = Battle + Soon(Set.ThereTo);
+		const size_t First = Theres.size();
+		auto It = std::lower_bound(Rec->Rounds.begin(), Rec->Rounds.end(), Battle - 8.0, [](const LandFeed::Round& R, double T) { return R.T < T; });
+		for (; It != Rec->Rounds.end() && It->T <= Battle + Soon(8.0); ++It)
+		{
+			const LandFeed::Round& R = *It;
+			if (R.W != "tank" && R.W != "at") continue;
+			const int Who = TrackOfShooter(R.By, R.K, R.J);
+			if (Who < 0 || KindOf(static_cast<size_t>(Who)) != KindTank) continue;
+			GunsNow.push_back(Who);
+			if (R.T < From || R.T > To) continue;
+			const LandFeed::Track& Tr = Rec->Tracks[static_cast<size_t>(Who)];
+			if (Tr.bTwin || Tr.Start() > Battle || (Tr.Fell >= 0.0 && Tr.Fell < R.L + Soon(1.0)) || (Tr.Out >= 0.0 && Tr.Out < R.L + Soon(1.0))) continue;
+			if (HiddenNow(Who) || OffRide(Who)) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, R.T);
+			const double Far = std::hypot(R.X - S.X, R.Y - S.Y);
+			const LandFeed::Block* B = BlockOfTrack(Who);
+			Moment M;
+			M.Of = Awaited::Gun;
+			M.Who = Who;
+			M.T = R.T;
+			M.Land = std::max(R.T, R.L);
+			M.Aim = Vec(R.X, R.Y, HeightAt(R.X, R.Y));
+			M.bKill = R.R == LandFeed::Result::Kill;
+			M.bAim = Far < 450.0;
+			M.Score = 10.0 + (M.bKill ? 14.0 : R.R != LandFeed::Result::Miss ? 6.0 : 0.0) + (Far < 350.0 ? 4.0 : 0.0)
+				+ (Real - ShownAt[static_cast<size_t>(Who)] > 45.0 ? 8.0 : 0.0) + (Who == Subject ? -8.0 : 0.0)
+				+ (B && B->Side != LastTankSide ? 6.0 : 0.0) + Roll() * 6.0;
+			// (one of each tank's)
+			bool bHad = false;
+			for (size_t K = First; K < Theres.size() && !bHad; ++K)
+				if (Theres[K].Who == Who)
+				{
+					bHad = true;
+					if (M.Score > Theres[K].Score) Theres[K] = M;
+				}
+			if (!bHad) Theres.push_back(M);
+		}
+		std::sort(GunsNow.begin(), GunsNow.end());
+		GunsNow.erase(std::unique(GunsNow.begin(), GunsNow.end()), GunsNow.end());
+		std::stable_sort(Theres.begin() + static_cast<std::ptrdiff_t>(First), Theres.end(), [](const Moment& A, const Moment& B) { return A.Score > B.Score; });
+		if (Theres.size() > First + 3) Theres.resize(First + 3);
+	}
+
+	void Director::ThereBursts(double Battle, double Real)
+	{
+		const double From = Battle + Soon(Set.ThereFrom), To = Battle + Soon(Set.ThereTo);
+		const size_t First = Theres.size();
+		std::vector<Moment> Found;
+		// (the men who go down in that time)
+		std::vector<Moment> Falls;
+		for (const LandFeed::Track& Tr : Rec->Tracks)
+		{
+			if (Tr.Fell < From || Tr.Fell > To || Tr.bTwin || Tr.IsVehicle()) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Tr.Fell);
+			Moment M;
+			M.T = Tr.Fell;
+			M.Aim = Vec(S.X, S.Y, 0.0);
+			Falls.push_back(M);
+			if (Falls.size() >= 60) break;
+		}
+		// (heavy shells, one of those that land together)
+		auto It = std::lower_bound(Heavy.begin(), Heavy.end(), From, [this](int I, double T) { return Rec->Rounds[static_cast<size_t>(I)].L < T; });
+		for (; It != Heavy.end(); ++It)
+		{
+			const LandFeed::Round& R = Rec->Rounds[static_cast<size_t>(*It)];
+			if (R.L > To) break;
+			if (R.W != "gun" && R.W != "mortar") continue;
+			Moment M;
+			M.Of = Awaited::Burst;
+			M.T = M.Land = R.L;
+			M.Aim = Vec(R.X, R.Y, HeightAt(R.X, R.Y));
+			M.bKill = R.R == LandFeed::Result::Kill;
+			M.bAim = true;
+			M.Score = (R.W == "gun" ? 5.0 : 2.0) + (M.bKill ? 5.0 : 0.0);
+			bool bWith = false;
+			for (Moment& Q : Found)
+				if (LevelGap(Q.Aim, M.Aim) < 14.0 && std::abs(Q.T - M.T) < 0.8)
+				{
+					Q.Score += 1.5 + (M.bKill ? 5.0 : 0.0);
+					Q.bKill = Q.bKill || M.bKill;
+					bWith = true;
+					break;
+				}
+			if (!bWith) Found.push_back(M);
+		}
+		// (best where it throws men down)
+		for (Moment& Q : Found)
+			for (const Moment& F : Falls)
+				if (F.T > Q.T - 0.3 && F.T < Q.T + 0.8 && LevelGap(F.Aim, Q.Aim) < 14.0) Q.Score += 3.0;
+		// (and men who go down close together: three or more within 15 m of one another)
+		for (const Moment& F : Falls)
+		{
+			int N = 0;
+			Vec Mid;
+			double Last = F.T;
+			for (const Moment& Q : Falls)
+				if (LevelGap(Q.Aim, F.Aim) < 15.0 && Q.T >= F.T)
+				{
+					++N;
+					Mid = Mid + Q.Aim;
+					Last = std::max(Last, Q.T);
+				}
+			if (N < 3) continue;
+			Moment M;
+			M.Of = Awaited::Mown;
+			M.T = F.T;
+			M.Land = Last;
+			M.Aim = Vec(Mid.X / N, Mid.Y / N, HeightAt(Mid.X / N, Mid.Y / N));
+			M.bKill = M.bAim = true;
+			M.Score = 4.0 * N;
+			Found.push_back(M);
+		}
+		RaySteps += static_cast<long>(Rec->Tracks.size() / 32 + Falls.size() * Falls.size() / 24);
+		std::stable_sort(Found.begin(), Found.end(), [](const Moment& A, const Moment& B) { return A.Score > B.Score; });
+		if (Found.size() > static_cast<size_t>(Set.ThereMost)) Found.resize(static_cast<size_t>(Set.ThereMost));
+		for (const Moment& M : Found) Theres.push_back(M);
+		if (Theres.size() == First) return;
+		ThereMen(Battle, First);
+		for (size_t K = First; K < Theres.size(); ++K) Theres[K].Score += Roll() * 4.0 - (Theres[K].Who == Subject || (Theres[K].Who >= 0 && Real - ShownAt[static_cast<size_t>(Theres[K].Who)] < 20.0) ? 4.0 : 0.0);
+		std::stable_sort(Theres.begin() + static_cast<std::ptrdiff_t>(First), Theres.end(), [](const Moment& A, const Moment& B) { return A.Score > B.Score; });
+		if (Theres.size() > First + 3) Theres.resize(First + 3);
+	}
+
+	void Director::ThereMen(double Battle, size_t First)
+	{
+		// (one walk over the men for all of them: who stands 8 to 40 m from each as it happens, best some 18 m)
+		const size_t N = Theres.size() - First;
+		std::vector<double> Best(N, 1e9);
+		std::vector<int> Near(N, 0);
+		const double Seen = Soon(1.5);
+		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
+		{
+			const LandFeed::Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || KindOf(I) != 0 || Tr.Start() > Battle || (Tr.Fell >= 0.0 && Tr.Fell <= Battle)) continue;
+			const LandFeed::Spot Now0 = LandFeed::SpotAt(Tr, Battle);
+			for (size_t K = 0; K < N; ++K)
+			{
+				Moment& M = Theres[First + K];
+				if (std::abs(Now0.X - M.Aim.X) > 60.0 || std::abs(Now0.Y - M.Aim.Y) > 60.0) continue;
+				const LandFeed::Spot S = LandFeed::SpotAt(Tr, M.T);
+				const double Gap = std::hypot(S.X - M.Aim.X, S.Y - M.Aim.Y);
+				if (Gap < 30.0) ++Near[K];
+				if (Gap < 8.0 || Gap > 40.0) continue;
+				if ((Tr.Fell >= 0.0 && Tr.Fell < M.Land + Seen) || (Tr.Out >= 0.0 && Tr.Out < M.Land + Soon(4.0))) continue;
+				const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
+				if (C && C->Pose == "mounted") continue;
+				const double Off = std::abs(Gap - 18.0) + (C && Reaches(C) < 1.0 ? 9.0 : 0.0);
+				if (Off >= Best[K] || HiddenNow(static_cast<int>(I)) || OffRide(static_cast<int>(I)) || LostInGrowth(I, Battle)) continue;
+				Best[K] = Off;
+				M.Who = static_cast<int>(I);
+			}
+		}
+		RaySteps += static_cast<long>(Rec->Tracks.size() / 8);
+		for (size_t K = 0; K < N; ++K) Theres[First + K].Score += 0.5 * std::min(Near[K], 16);
+		Theres.erase(std::remove_if(Theres.begin() + static_cast<std::ptrdiff_t>(First), Theres.end(), [](const Moment& M) { return M.Who < 0; }), Theres.end());
+	}
+
+	void Director::ThereOptions(double Battle, double Real, bool bTanksTurn, bool bFighting)
+	{
+		if (bTanksTurn) ThereGuns(Battle, Real);
+		if (Theres.empty() && Roll() < Set.ThereShare) ThereBursts(Battle, Real);
+		// (no shell coming among men: a gun after all, unless the last shot was a tank's)
+		if (Theres.empty() && !bTanksTurn && bFighting && !(!Recent.empty() && (Recent.back() == Kind::Tank || Recent.back() == Kind::Track)) && Roll() < 0.5) ThereGuns(Battle, Real);
+		for (size_t K = 0; K < Theres.size(); ++K)
+		{
+			const Moment& M = Theres[K];
+			Option Op;
+			Op.K = Kind::Watch;
+			Op.Who = M.Who;
+			Op.There = static_cast<int>(K);
+			if (M.Of == Awaited::Gun)
+			{
+				// Over her, toward what she fires at; or off her front, her gun flashing past the lens; or across the picture.
+				const double Throw = Roll();
+				const int Style = M.bAim && (M.bKill || Throw < 0.4) ? 0 : Throw < 0.78 ? 1 : 2;
+				Op.Style = Style;
+				if (Style == 2) Op.K = Kind::Track;
+				Options.push_back(Op);
+				if (K == 0)
+				{
+					Op.Style = Style == 1 ? 2 : 1;
+					Op.K = Op.Style == 2 ? Kind::Track : Kind::Watch;
+					Options.push_back(Op);
+				}
+			}
+			else Options.push_back(Op);
+		}
+	}
+
+	bool Director::TherePlace(int Track, double Battle, double SideSign, double Further)
+	{
+		const Moment& M = Theres[static_cast<size_t>(TryThere)];
+		const LandFeed::Track& Tr = Rec->Tracks[static_cast<size_t>(Track)];
+		Vec At;
+		double Facing = 0.0;
+		if (!WhereIs(Track, Battle, At, Facing)) return false;
+		// (by where he, or she, is as it happens: the eye stands there already, and they come into its picture)
+		const LandFeed::Spot S = LandFeed::SpotAt(Tr, M.T);
+		const Vec Him(S.X, S.Y, HeightAt(S.X, S.Y));
+		const bool bGun = M.Of == Awaited::Gun;
+		const double Way = LandFeed::FacingTo(Him.X, Him.Y, M.Aim.X, M.Aim.Y);
+		const bool bFront = bGun && TryStyle == 1;
+		double Angle = 0.0, Away = 0.0, High = 0.0;
+		if (bFront)
+		{
+			Angle = Way + SideSign * (0.5 + Roll() * 0.4 + 0.15 * Further);
+			Away = 15.0 + Roll() * 8.0 + 4.0 * Further;
+			High = 1.1 + Roll() * 0.8 + 0.5 * Further;
+		}
+		else if (bGun)
+		{
+			Angle = Way + Pi + SideSign * (0.3 + Roll() * 0.3 + 0.1 * Further);
+			Away = 15.0 + Roll() * 8.0 + 4.0 * Further;
+			High = 2.4 + Roll() * 1.6 + 0.8 * Further;
+		}
+		else
+		{
+			Angle = Way + Pi + SideSign * (0.25 + Roll() * 0.3 + 0.1 * Further);
+			Away = 6.0 + Roll() * 6.0 + 3.0 * Further;
+			High = 1.5 + Roll() * 0.8 + 0.6 * Further;
+		}
+		const Vec Base = Him + Level(Angle) * Away;
+		Stand = Vec(Base.X, Base.Y, HeightAt(Base.X, Base.Y) + High);
+		const double Crop = CropAt(Stand.X, Stand.Y);
+		if (Crop > 0.0) Stand.Z = std::max(Stand.Z, HeightAt(Stand.X, Stand.Y) + Crop + OverTheEars());
+		// (he runs, or she drives, from where they are now to where it happens and on: never past the lens on the way)
+		if (Comes(Track, Stand, Battle, M.Land + Soon(Set.ThereKill)) < (Tr.IsVehicle() ? Set.ThereClearTank : Set.ThereClear)) return false;
+		const Vec Chest = Him + Vec(0.0, 0.0, bGun ? 1.5 : 1.0);
+		const double Reach = std::max(1.0, LevelGap(Stand, Chest));
+		Vec Look;
+		if (bFront)
+		{
+			// (a little before her gun's mouth, so that the flash has room)
+			Look = Chest + Level(Way) * 2.2;
+			Now.Fov = 24.0 + Roll() * 8.0;
+		}
+		else
+		{
+			// (both in the picture, whatever stands between them: the look half way between the two edges, the lens as wide)
+			const double HimAt = LandFeed::FacingTo(Stand.X, Stand.Y, Chest.X, Chest.Y), AimAt = LandFeed::FacingTo(Stand.X, Stand.Y, M.Aim.X, M.Aim.Y);
+			const double AimFar = std::max(1.0, LevelGap(Stand, M.Aim));
+			const double Turn = LandFeed::Wrap(AimAt - HimAt), Sign = Turn < 0.0 ? -1.0 : 1.0;
+			const double HimHalf = std::atan2(bGun ? 3.6 : 1.0, Reach) + 0.04, AimHalf = std::atan2(bGun ? 5.0 : 7.0, AimFar) + 0.03;
+			const double Edge0 = std::min(-HimHalf, Sign * Turn - AimHalf), Edge1 = std::max(HimHalf, Sign * Turn + AimHalf);
+			const double Half = 0.5 * (Edge1 - Edge0);
+			const double Needed = 2.0 * std::atan(std::tan(std::min(Half, 1.3)) / Aspect) / Rad;
+			if (Needed > 44.0) return false;
+			Now.Fov = std::max(Needed, (bGun ? 20.0 : 29.0) + Roll() * 6.0);
+			const double Heading = HimAt + Sign * 0.5 * (Edge0 + Edge1);
+			const double PitchHim = std::atan2(Chest.Z - Stand.Z, Reach), PitchAim = std::atan2(M.Aim.Z + (bGun ? 2.0 : 10.0) - Stand.Z, AimFar);
+			Look = Stand + Along(Heading, 0.5 * (PitchHim + PitchAim)) * Reach;
+		}
+		Vec Body;
+		const Vec Mid = (BodyOf(Track, Battle, Body) ? Body : At + Vec(0.0, 0.0, 1.0)) + (Him - At);
+		if (bFront) ShotShift = Look - Mid;
+		else
+		{
+			// (beside him by an angle, not by metres: LandEye.h, ShotTurn)
+			const Vec To = Look - Stand, On = Mid - Stand;
+			ShotTurn = Vec(LandFeed::Wrap(std::atan2(To.X, To.Y) - std::atan2(On.X, On.Y)),
+				std::atan2(To.Z, std::hypot(To.X, To.Y)) - std::atan2(On.Z, std::hypot(On.X, On.Y)), 1.0);
+		}
+		Target = Beside(Stand, Mid);
+		return !Here.Open || Here.Open(Stand, Chest);
+	}
+
+	bool Director::ThereFits(const Vec& Eye, const Vec& Look, double Battle) const
+	{
+		if (Shot != Kind::Watch || TryThere < 0) return true;
+		const Moment& M = Theres[static_cast<size_t>(TryThere)];
+		if (!M.bAim || (M.Of == Awaited::Gun && TryStyle != 0)) return true;
+		Pose P;
+		P.Eye = Eye;
+		P.Look = Look;
+		P.Fov = Now.Fov;
+		if (M.Land > Battle) Intended(M.Land, P.Eye, P.Look);
+		// (its earth or its flash over whatever is low between: 3 m up)
+		const Vec At = M.Aim + Vec(0.0, 0.0, 3.0);
+		return InPicture(P, At, 0.95) && (!Here.Open || Here.Open(P.Eye, At)) && SeenFrom(P.Eye, At, Subject);
+	}
+
+	bool Director::ThereIn(double From, double To, double& OutWhen) const
+	{
+		OutWhen = To + 1.0;
+		auto See = [&](double T, const Vec& At, double Far, int Except)
+		{
+			if (T < OutWhen && (At - Now.Eye).Length() < Far && InPicture(Now, At, 0.9) && SeenFrom(Now.Eye, At, Except)) OutWhen = T;
+		};
+		for (auto It = std::lower_bound(Heavy.begin(), Heavy.end(), From, [this](int I, double T) { return Rec->Rounds[static_cast<size_t>(I)].L < T; }); It != Heavy.end(); ++It)
+		{
+			const LandFeed::Round& R = Rec->Rounds[static_cast<size_t>(*It)];
+			if (R.L > To) break;
+			if (R.W == "gun" || R.W == "mortar") See(R.L, Vec(R.X, R.Y, HeightAt(R.X, R.Y) + 2.0), 220.0, -1);
+		}
+		if (Subject >= 0 && KindOf(static_cast<size_t>(Subject)) == KindTank)
+			for (auto It = std::lower_bound(Rec->Rounds.begin(), Rec->Rounds.end(), From, [](const LandFeed::Round& R, double T) { return R.T < T; }); It != Rec->Rounds.end() && It->T <= To; ++It)
+				if ((It->W == "tank" || It->W == "at") && It->T < OutWhen && TrackOfShooter(It->By, It->K, It->J) == Subject) OutWhen = It->T;
+		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
+		{
+			const LandFeed::Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || Tr.Fell < From || Tr.Fell > To) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Tr.Fell);
+			See(Tr.Fell, Vec(S.X, S.Y, HeightAt(S.X, S.Y) + 0.8), Tr.IsVehicle() ? 250.0 : 100.0, static_cast<int>(I));
+		}
+		return OutWhen <= To;
+	}
+
+	bool Director::TherePlaceClose(double Battle)
+	{
+		// A picture of men in place of the view over an empty field, in the middle of the fight where nothing else fits and
+		// as the film's last: the thickest of those still up, from a low rise a stone's throw off, whichever way shows the
+		// most of them. Up to four crowds are looked at, those the last such picture was not of first.
+		std::vector<Vec> Men;
+		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
+		{
+			const LandFeed::Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || KindOf(I) != 0 || Tr.Start() > Battle || (Tr.Fell >= 0.0 && Tr.Fell <= Battle) || (Tr.Out >= 0.0 && Tr.Out < Battle + Soon(6.0))) continue;
+			const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
+			if ((C && C->Pose == "mounted") || HiddenNow(static_cast<int>(I))) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+			Men.push_back(Vec(S.X, S.Y, 0.0));
+		}
+		RaySteps += static_cast<long>(Rec->Tracks.size() / 16);
+		if (Men.size() < 6) return false;
+		// (how many stand round each man: every so many of them asked, or all of a few)
+		const size_t Step = std::max<size_t>(1, Men.size() / 160);
+		struct Crowd { Vec At; double Of = 0.0; };
+		std::vector<Crowd> Crowds;
+		for (size_t I = 0; I < Men.size(); I += Step)
+		{
+			Crowd C;
+			C.At = Men[I];
+			for (size_t J = 0; J < Men.size(); J += Step) C.Of += LevelGap(Men[I], Men[J]) < 30.0 ? 1.0 : 0.0;
+			if (bClosePlaced && LevelGap(LastClose, C.At) < 90.0) C.Of *= 0.4;
+			Crowds.push_back(C);
+		}
+		std::stable_sort(Crowds.begin(), Crowds.end(), [](const Crowd& A, const Crowd& B) { return A.Of > B.Of; });
+		std::vector<Vec> Hearts;
+		for (const Crowd& C : Crowds)
+		{
+			bool bNear = false;
+			for (const Vec& H : Hearts) bNear = bNear || LevelGap(H, C.At) < 110.0;
+			if (!bNear) Hearts.push_back(C.At);
+			if (Hearts.size() >= 4) break;
+		}
+		// (once one will do, no more than a frame's share of the choosing; four frames' at the most)
+		constexpr int Plenty = 24;
+		const long Start = RaySteps;
+		auto Dear = [&](int Seen) { return Set.ChooseSteps > 0 && RaySteps - Start > (Seen >= 3 ? 1L : 4L) * Set.ChooseSteps; };
+		int BestSeen = 0;
+		Vec BestHeart;
+		const double Turn = Roll() * 2.0 * Pi;
+		for (size_t H = 0; H < Hearts.size() && BestSeen < Plenty; ++H)
+			for (int K = 0; K < 10 && BestSeen < Plenty && !Dear(BestSeen); ++K)
+			{
+				const Vec& Heart = Hearts[H];
+				const bool bNear = K % 2 == 0;
+				const Vec Base = Heart + Level(Turn + K * (2.0 * Pi / 10.0) * 3.0) * (bNear ? 38.0 : 58.0);
+				Pose P;
+				P.Eye = Vec(Base.X, Base.Y, HeightAt(Base.X, Base.Y) + (bNear ? 4.5 : 9.0));
+				P.Look = Vec(Heart.X, Heart.Y, HeightAt(Heart.X, Heart.Y) + 2.5);
+				P.Fov = 34.0;
+				if (Here.Free && !Here.Free(P.Eye)) continue;
+				if (BlockedShare(P.Eye, P.Look, P.Fov, -1, Set.BlockedMost) > Set.BlockedMost || ScreenShare(P.Eye, P.Look, P.Fov, -1, Set.ScreenMost) > Set.ScreenMost) continue;
+				int Seen = MenInPicture(P, Battle, 130.0, 30, -1);
+				if (Seen <= BestSeen) continue;
+				// (and from where its slow move across ends)
+				Pose Q = P;
+				const Vec Way = P.Look - P.Eye;
+				Q.Eye = P.Eye + Vec(Way.Y, -Way.X, 0.0).Unit() * (CloseDrift * (Battle > Rec->End ? Set.ThereClose : Set.ShotMax * 0.7));
+				if ((Here.Free && !Here.Free(Q.Eye)) || Q.Eye.Z < HeightAt(Q.Eye.X, Q.Eye.Y) + 1.5) continue;
+				Seen = std::min(Seen, MenInPicture(Q, Battle, 130.0, 30, -1));
+				if (Seen <= BestSeen) continue;
+				BestSeen = Seen;
+				BestHeart = Heart;
+				Stand = P.Eye;
+				Target = P.Look;
+				Now.Fov = P.Fov;
+			}
+		if (BestSeen < 3) return false;
+		LastClose = BestHeart;
+		bClosePlaced = bCloseNow = true;
 		return true;
 	}
 }

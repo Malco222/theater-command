@@ -1123,6 +1123,11 @@ void FBattleEffects::SetSun(const FVector& TowardSun)
 	Sun = TowardSun.GetSafeNormal(UE_SMALL_NUMBER, FVector(-0.45, -0.35, 0.82));
 }
 
+void FBattleEffects::SetDayLight(const FLinearColor& Light, float SunLeft)
+{
+	Core.SetDayLight(TheaterFx::Rgb(Light.R, Light.G, Light.B), SunLeft);
+}
+
 bool FBattleEffects::SetFireSpread(FPostProcessSettings& Lens, float Spread, float Warm)
 {
 	// (on this thread only: the lens and the mesh's custom depth are the scene's, and the kit's worker reads neither)
@@ -1728,9 +1733,10 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 	{
 		Sight.HalfUp = Sight.HalfAcross * static_cast<double>(ViewHeight) / static_cast<double>(ViewWidth); // (a window taller than wide lost pieces at its top and bottom. The pre-check, 15:02Z)
 	}
-	Sight.SmokeLight = TheaterFx::Rgb(HourLight.R, HourLight.G, HourLight.B);
+	const TheaterFx::Rgb& Day_ = Core.DayLight(); // (SetDayLight: white unless a scene asked)
+	Sight.SmokeLight = TheaterFx::Rgb(HourLight.R * Day_.R, HourLight.G * Day_.G, HourLight.B * Day_.B);
 	Sight.Sun = ToFxWay(Sun);
-	const float SunUp = static_cast<float>(Core.DayOf(Sight.SmokeLight)); // (the sun's own light: full by day, none at night)
+	const float SunUp = static_cast<float>(Core.DayOf(Sight.SmokeLight) * Core.DaySun()); // (the sun's own light: full by day, none at night, little of it under a closed sky)
 	Sight.SunLight = TheaterFx::Rgb(SunUp, SunUp, SunUp);
 	Day = Core.DayOf(Sight.SmokeLight);
 	return true;

@@ -94,7 +94,7 @@ void AAirBattle::FilmLook(FPostProcessSettings& Lens) const
 	{
 		return;
 	}
-	const bool bOverLand = State->Board.StageKey.empty() && !State->Board.Land.empty(); // (as the grade's warmth is told)
+	const bool bOverLand = State->Board.Painted(); // (as the grade's warmth is told)
 	const AirFilmLook::Lens* Film = AirFilmLook::Of(State->Board.bNight, bOverLand);
 	if (!Film)
 	{

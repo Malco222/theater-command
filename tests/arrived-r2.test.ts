@@ -42,7 +42,7 @@ describe('an enemy army new beside his ground', () => {
     expect(Math.round(x.weight)).toBe(11);
     const r = row(g)!;
     expect([r.k, r.t, r.tone]).toEqual([`siege:${A.id}`, 'A STRONGER ENEMY BESIDE ANTWERP', 1]);
-    expect(r.tip).toMatch(/^French troops have come up to Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With them there the enemy would /);
+    expect(r.tip).toMatch(/^French troops have come up to Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and a chance of about \d\d% to take it\. (Nearest|Best) other help: .+ With them there the enemy would /);
     expect(r.tip).toContain('Bring more troops there, dig in, or fall back before it comes.');
     // (Belgium led from the Congo, August 1940: with nobody at Buta there was nothing to dig in or fall back with.)
     const bare = row(flanders(11, 0, (h, B) => { for (const u of [...B.units, ...(B.garr ?? [])]) removeCorps(h, u); }).g)!;
@@ -85,7 +85,7 @@ describe('an enemy army new beside his ground', () => {
     expect(x).toMatchObject({ region: A.id, by: 'FRA', stands: true });
     const r = row(g)!;
     expect([r.t, r.tone]).toEqual(['A STRONGER ENEMY BESIDE ANTWERP', 1]);
-    expect(r.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against two of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
+    expect(r.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against two of yours there, and a chance of about \d\d% to take it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
     expect(quietRowClass(r).id).toBe('arrived');
     // Home ground has its own alarms, and a place worth nothing no row at all.
     const own = flanders(0, 11, (h, B) => { thin(2)(h, B); quiet(h); B.owner = 'GER'; });

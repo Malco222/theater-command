@@ -29,6 +29,21 @@
 		return Red && Green && G.Dark.bBeen && Green->Off < Red->Off ? Green : Red;
 	}
 
+	/**
+	 * How many air seconds of its run a group has flown (RingT). The rules count a night's run from the flares it goes for,
+	 * not from the target's middle: flares a kilometre long let its bombs go as much later, and the doors had stood open for
+	 * half a minute by then. And one that waits for the green flares flies its circle first: until 26 December 2026 its doors
+	 * opened on that circle, inside the target's ring, with nothing to let go, the camera that watches the bomb run went to
+	 * look (AirDesk::BombEye, once a battle), and the real drop two minutes later had none (the air battle tester).
+	 */
+	double Show::NightRun(const Group& G) const
+	{
+		if (G.Dark.Round >= 0.0 || (G.Dark.bGreen && !G.Dark.bBeen)) return 0.0;
+		const Marker* M = MarkerOf(G);
+		const double InFrom = TargetR - ((M ? M->Y : TargetY) - G.Y);
+		return std::max(0.0, InFrom * Scale / std::max(30.0 * Scale, G.Speed));
+	}
+
 	void Show::DarkEased(Craft& C, const Group* G, double Dt)
 	{
 		// (in her place in the stream, none of her bombs on their way out; anyone else comes out of it)

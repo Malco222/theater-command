@@ -2,8 +2,11 @@
 // enemy ground nobody is seen in, and tell the armies that have nothing worth doing to hold. The reckoning is
 // src/campaign/openground.ts; the orders are the map's own (the bridge's `take`, handed in by its act, and HOLD THIS LINE).
 
-import { foesBeside, frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft } from '../../../src/campaign/openground';
+import { theName } from '../../../src/campaign/game';
+import { foesBeside, frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft, type RingGoal } from '../../../src/campaign/openground';
 import { sightOf } from '../../../src/campaign/intel';
+import { guardMen } from '../../../src/campaign/siege';
+import { menWord, townSiege } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { NOT_UP, cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -31,7 +34,7 @@ function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
   return {
     nat: r.ctrl, title: `${r.name}  \u00B7  nobody seen there`,
     lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(beside ? [beside] : [])], tones: ['', ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
-    buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'More than twice their weight of the enemy stands next door, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
+    buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'The enemy next door is more than twice as strong, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
   };
 }
 
@@ -46,8 +49,9 @@ function leftRow(s: Game, up: boolean, x: OpenLeft): PageRow {
   const from = s.regions[x.from].name, one = x.go === undefined ? undefined : s.corps.find((c) => c.id === x.go);
   const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
     : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and the enemy could reach the city.`
+      : x.why === 'seat' ? `Left alone: the army at ${from} is all that holds your capital.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
-        : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
+        : x.why === 'town' ? "Left alone: the town's own guard would fight, and your chances look poor or nobody can be spared. March in from the map, and the card gives them first."
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
   return { nat: s.regions[x.to].ctrl, title: `${s.regions[x.to].name}  \u00B7  nobody seen there`, lines: [why, ...(one ? [behindIt(s, x)] : [])], tones: ['muted', ...(one ? ['muted' as const] : [])], buttons: [...(one ? [{ label: 'WALK IN ALL THE SAME', act: `walkin:${x.to}`, ok: up, tip: up ? `${one.name} walks in from ${from}. ${behindIt(s, x)} The same order as a right-click on ${s.regions[x.to].name}.` : NOT_UP }] : []), see(x.to)] };
 }
@@ -59,6 +63,61 @@ const takeButton = (s: Game, up: boolean, f: Front): PageButton[] => {
   const go = all.reduce((sum, x) => sum + x.go.length, 0);
   return [{ label: `TAKE ${n} OPEN PROVINCE${n === 1 ? '' : 'S'}`, act: 'walkin:all', ok: up, tip: `${corps(go)} walk${go === 1 ? 's' : ''} into ${names(s, all.map((x) => x.to))}, where nobody is seen. Corps stay behind where an enemy could come into the ground they leave, and armies told to hold their line stay where they are.` }];
 };
+
+// ---- Towns to surround ----------------------------------------------------------------------------------------------
+// (The second night of whole campaigns, 26 December 2026: openground.ts RingGoal says what was missing, and why.)
+
+const townOf = (s: Game, x: RingGoal): string => townSiege(s, x.to)?.town ?? s.regions[x.to].name;
+const sureRings = (f: Front): RingGoal[] => f.rings.filter((x) => !x.risky);
+/** "12 corps from Lille, Reims and Orleans close round the town, and 3 stay on guard." */
+function whoRings(s: Game, x: RingGoal): string {
+  const n = x.go.length;
+  return `${corps(n)} from ${names(s, x.from)} ${n === 1 ? 'closes' : 'close'} round the town${x.stay ? `, and ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} behind on guard` : ''}.`;
+}
+/** What a ring does, in the words the town's own card uses once it stands. */
+const RING_DOES = 'No attack is made this month: nothing more gets in, its stores run down, and from next month STORM THE TOWN shows your chances.';
+const ringDoes = (x: RingGoal): string => (x.chance === undefined ? RING_DOES : `No attack is made this month. The storm can go in next month, made ready: your chances are then about ${Math.min(95, Math.round(x.chance * 100))}%, if nothing else changes.`);
+const guardOf = (s: Game, x: RingGoal): string => menWord(guardMen(s, s.regions[x.to]));
+
+function ringRow(s: Game, up: boolean, x: RingGoal): PageRow {
+  const r = s.regions[x.to], town = townOf(s, x), inside = !x.inside ? `Only its town guard holds it, about ${guardOf(s, x)} men, and nobody stands in the country round it.` : `${x.inside === 1 ? 'One enemy corps has' : `${x.inside} enemy corps have`} drawn back inside, and nobody stands in the country round it.`;
+  const beyond = x.door === undefined ? null : s.regions[x.door], foe = beyond ? theName(s.nations[beyond.ctrl]) : '';
+  const beside = beyond ? `It touches ${beyond.name}, which ${foe} holds and which joins none of your ground today. With your army here ${foe} has a way to you. Think twice.`
+    : !x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} next door${x.risky ? ', more than twice the weight of what would march. Think twice' : ''}.`;
+  return {
+    nat: r.ctrl, title: `${town}  \u00B7  ${x.inside ? 'its army is inside the town' : 'only its town guard holds it'}`,
+    lines: [inside, whoRings(s, x), ...(beside ? [beside] : [])], tones: ['', '', ...(beside ? [x.risky ? 'amber' as const : 'muted' as const] : [])],
+    buttons: [{ label: 'LAY SIEGE', act: `ring:${x.to}`, ok: up, tip: up ? `${whoRings(s, x)} ${ringDoes(x)} The same order as a right-click on ${r.name}.` : NOT_UP }, see(x.to)],
+  };
+}
+
+/** The press at the page's head: LAY SIEGE TO PARIS, or to all of them; nothing where there is none, or only risky ones. */
+const ringButton = (s: Game, up: boolean, f: Front): PageButton[] => {
+  const all = sureRings(f), n = all.length;
+  if (!n) return [];
+  return [{ label: n === 1 ? `LAY SIEGE TO ${townOf(s, all[0]).toUpperCase()}` : `LAY SIEGE TO ${n} TOWNS`, act: n === 1 ? `ring:${all[0].to}` : 'ring:all', ok: up, tip: up ? `${n === 1 ? whoRings(s, all[0]) : `Your armies close round ${listed(all.map((x) => townOf(s, x)))}.`} ${n === 1 ? ringDoes(all[0]) : RING_DOES}` : NOT_UP }];
+};
+
+/** LAY SIEGE, for one town or for every sure one: the corps march in by `take`, the order a right-click on the map gives, and the siege begins as they arrive. */
+export function layRing(s: Game, which: string, take: (ids: number[], to: number) => Walked): { ok: boolean; note: string } {
+  const f = frontNow(s, undefined, true), all = which === 'all' ? sureRings(f) : f.rings.filter((x) => x.to === Number(which));
+  if (!all.length) return { ok: false, note: which === 'all' ? 'No town beside your armies can be surrounded now.' : 'Your armies cannot surround that town now.' };
+  let any = false;
+  const notes = all.map((x) => { const town = townOf(s, x), res = take(x.go, x.to); any ||= res.marched > 0; return res.note || (res.marched ? `Your army stands round ${town}.` : `Nobody could reach ${town}.`); });
+  return { ok: any, note: notes.join(' ') };
+}
+
+/** The chief's row for a town that can be surrounded, or null: named where there is one. A press opens the page. */
+export function ringsRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string; cls: string; place?: number } | null {
+  const all = sureRings(f), n = all.length;
+  if (!n) return null;
+  const x = all[0], town = townOf(s, x), long = `${town.toUpperCase()} CAN BE SURROUNDED`;
+  return {
+    k: 'page:moves', t: n === 1 ? (long.length <= 34 ? long : 'A TOWN CAN BE SURROUNDED') : `${n} TOWNS CAN BE SURROUNDED`,
+    tip: `${n > 1 ? `At ${listed(all.map((y) => townOf(s, y)))} the enemy holds only the town` : x.inside ? `The enemy army at ${town} has drawn back inside the town` : `Only its town guard holds ${town}, about ${guardOf(s, x)} men`}, and nobody stands in the country round it. ${n === 1 ? `${whoRings(s, x)} ${ringDoes(x)}` : RING_DOES} A press opens MOVE THE ARMY, where one button lays siege.`.replace(/ {2,}/g, ' '),
+    offer: true, cls: n === 1 ? `ring:${x.to}` : 'ring', ...(n === 1 ? { place: x.to } : {}), said: `${n === 1 ? `${town} can be surrounded` : `${n} towns can be surrounded`} (MOVE THE ARMY)`,
+  };
+}
 
 /** The press that tells every waiting army at the front with nothing worth doing to hold: for this page and for YOUR FORCES. */
 export function idleButton(s: Game, up: boolean, f: Front = frontNow(s)): PageButton[] {
@@ -72,7 +131,7 @@ export function idleButton(s: Game, up: boolean, f: Front = frontNow(s)): PageBu
 
 /** The page's buttons for its head: TAKE 6 OPEN PROVINCES and HOLD 19 ARMIES WITH NOTHING TO DO, each only while it would do something. `hold`: whether the game offers HOLD THIS LINE. */
 export function openTop(s: Game, up: boolean, hold = true, f: Front = frontNow(s)): PageButton[] {
-  return [...takeButton(s, up, f), ...(hold ? idleButton(s, up, f) : [])];
+  return [...ringButton(s, up, f), ...takeButton(s, up, f), ...(hold ? idleButton(s, up, f) : [])];
 }
 
 /** The page's sections: what the last press came to, the open ground, and the armies with nothing worth doing. */
@@ -93,6 +152,13 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
       ],
     });
   }
+  if (f.rings.length) {
+    out.push({
+      heading: `TOWNS TO SURROUND  \u00B7  ${f.rings.length} TOWN${f.rings.length === 1 ? '' : 'S'}`,
+      text: 'Enemy towns beside your armies with nobody in the country round them: their army has gone inside, or only the town guard is left. March up, and the siege begins.',
+      rows: f.rings.slice(0, ROWS).map((x) => ringRow(s, up, x)),
+    });
+  }
   const held = lulled(s), back = lullsBack(s), idle = f.idle;
   if (idle.length || held.length || back.length) {
     out.push({
@@ -111,8 +177,9 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
 /** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
 export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
   if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
-  const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length;
-  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : '' };
+  const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length, rings = sureRings(f);
+  const ring = !rings.length ? '' : rings.length === 1 ? `${townOf(s, rings[0])} can be surrounded` : `${rings.length} towns can be surrounded`;
+  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: [ring, n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : ''].filter(Boolean).join('. ') };
 }
 
 /** What the bridge's `take` answers, as far as this needs it: whether the place fell, what still holds it, how many marched, and its sentence. */
@@ -183,7 +250,7 @@ function worthTelling(s: Game, f: Front): OpenGoal[] {
 }
 
 /**
- * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands
+ * The chief's row where two provinces or more lie open: click to open the page. Null otherwise, and the row for one stands
  * as it was. It counts what one press takes, and beside that only his own towns and works among the ground the press leaves
  * to him. (The campaign playtest of 25 December 2026: the row stood 19, 14 and 16 months running in three British wars, for
  * Gedaref, Tokar and Wajir, his own desert with a dozen Italian corps next door, where a press on it took nothing.) `cls`:
@@ -196,7 +263,7 @@ export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: s
   if (!n) return null;
   return {
     k: 'page:moves', t: one ? 'A PROVINCE LIES OPEN' : `${n} PROVINCES LIE OPEN`,
-    tip: `Nobody is seen at ${names(s, told.map((x) => x.to))}, beside ${one ? 'an army of yours that can still move' : 'armies of yours that can still move'}. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : `your staff would ${one ? 'not walk into it' : 'walk into none of them'} unasked, and says why`}.`,
+    tip: `Nobody is seen at ${names(s, told.map((x) => x.to))}, beside ${one ? 'an army of yours that can still move' : 'armies of yours that can still move'}. Click to open MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : `your staff would ${one ? 'not walk into it' : 'walk into none of them'} unasked, and says why`}.`,
     // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
     offer: !told.some(own), said: `${one ? 'a province lies' : `${n} provinces lie`} open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
   };

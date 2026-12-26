@@ -203,7 +203,7 @@ void AAirBattle::HomeAsk()
 	HomeMade->Site.Seed = S.Recording.Seed ? S.Recording.Seed : 238;
 	HomeMade->Model = Home.Model;
 	HomeMade->Asked = FPlatformTime::Seconds();
-	if (Stage && Stage->IsRaised())
+	if (Stage && Stage->HasGround())
 	{
 		AirStageLand::Given& Given = HomeMade->StageGiven;
 		Given.Land = Stage->LandDrawn();
@@ -478,7 +478,7 @@ void AAirBattle::HomeStep()
 		HomeGone();
 		return;
 	}
-	const bool bStage = Stage && Stage->IsRaised(); // (its ground is laid as it is raised: nothing to wait for)
+	const bool bStage = Stage && Stage->HasGround(); // (its ground is laid as it is raised: nothing to wait for)
 	if (!HomeMade.IsValid() && bStage && !Stage->LandDrawn())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off has no field built: this stage has no land."));

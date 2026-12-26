@@ -56,7 +56,7 @@ export function reasons(s: Game): Map<number, string> {
 }
 
 /** The far stronger enemy a win would put them in front of (goodattacks.ts, trap): a warning on the row, and a reason to ask him only where the ground behind them would lie open too. */
-const outweighed = (s: Game, x: GoodAttack): string => `More than twice their weight of the enemy stands next door to ${s.regions[x.at].name}, and may drive them out again`;
+const outweighed = (s: Game, x: GoodAttack): string => `The enemy next door to ${s.regions[x.at].name} is more than twice as strong, and may drive them out again`;
 
 /**
  * What the place is worth, and what he takes it for: "To win: Finland's capital, 2 factories and a harbour. Your long
@@ -97,6 +97,9 @@ function yours(s: Game, x: GoodAttack): string {
   return 'What stands there is half a guess, so it is yours to call.';
 }
 
+/** What an attack that is his to call asks of him, and what it is likely to cost: for the row of a front that stands still (moves-around.ts). */
+export const called = (s: Game, x: GoodAttack): string => [yours(s, x), price(x)].filter(Boolean).join(' ');
+
 /** Corps on both sides from which a battle is worth a word of its own, and the chances between which its end is open. */
 const BIG = 4, OPEN_FROM = 45, OPEN_TO = 85;
 /**
@@ -129,7 +132,7 @@ function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | 
 }
 
 function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null): PageRow {
-  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
+  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
     lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(next ? [next] : []), ...(why ? [why] : [])],
@@ -149,12 +152,14 @@ const leftOut = (s: Game): string => `Armies you told to hold${quietArmies(s).le
 export interface AttackHalf { top: PageButton[]; sections: RoomPage['sections']; head: string }
 
 /** This half as the bridge puts it on the page: its button, its section, and its words for the page's head. */
-export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boolean = () => false): AttackHalf {
+export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boolean = () => false, best: GoodAttack | null = null): AttackHalf {
   const all = up ? attacksNow(s) : [];
+  if (up) opened = asRead(s, all); // (what the page shows, the chief's row says: the breaking test of 26 December 2026, a march that opened an attack the row told of only after a load)
   const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   if (!all.length && !done.length) return { top: [], sections: [], head: '' };
   const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0), big = worthFighting(all.slice(0, ROWS), s.turn, field), why = n ? reasons(s) : new Map<number, string>(), along = up ? askAlong(s, all.slice(0, ROWS)) : null;
-  const top: PageButton[] = !sure.length ? [] : [{
+  // (`best`: his own best attack on a front that has stood still for months, moves-around.ts: one press for it at the page's head.)
+  const top: PageButton[] = !sure.length ? (best ? [{ label: `${best.what === 'storm' ? 'STORM' : 'ATTACK'} ${place(s, best).toUpperCase()}, ${pct(best.chance)}%`, act: `strike:${best.what === 'storm' ? 's' : 'a'}${best.at}`, ok: up, tip: `${whoGoes(s, best)} ${called(s, best)} The battle is decided at once.` }] : []) : [{
     label: sure.length === 1 ? `ATTACK ${place(s, sure[0]).toUpperCase()}` : `ATTACK AT ${sure.length} PLACES`, act: 'strike:all', ok: up,
     tip: `Orders ${sure.length === 1 ? 'the attack' : 'the attacks'} at ${listed([...sure.slice(0, 6).map((x) => place(s, x)), ...(sure.length > 6 ? [`${sure.length - 6} more`] : [])])}, ${sure.length === 1 ? '' : 'each '}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind.${bill >= 100 ? ` Likely to cost you about ${men(bill)} men${sure.length === 1 ? '' : ' in all'}.` : ''} The ${sure.length === 1 ? 'battle is' : 'battles are'} decided at once.${big?.it.sure ? ` To command the one at ${place(s, big.it)} yourself, open its card first.` : ''}`,
   }];
@@ -181,7 +186,9 @@ export interface Struck { note: string; won: boolean; siege: boolean; ours: numb
 export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | null): { ok: boolean; note: string } {
   const all = attacksNow(s), every = which === 'all';
   const goals = every ? all.filter((x) => x.sure) : all.filter((x) => `${x.what === 'storm' ? 's' : 'a'}${x.at}` === which);
-  if (!goals.length) return { ok: false, note: every ? 'No attack is 70% or better now.' : 'That attack is no longer worth making. Look at the place on the map for what stands there now.' };
+  // (The playtest of whole campaigns, 26 December 2026: "No attack is 70% or better now" stood over rows of 85 to 98% that were his to call.)
+  const best = [...all].sort((a, b) => b.chance - a.chance)[0];
+  if (!goals.length) return { ok: false, note: every ? (best && Math.round(best.chance * 100) >= SURE * 100 ? `No attack is ${Math.round(SURE * 100)}% or better and safe enough to order for you. ${all.length === 1 ? `The one at ${place(s, best)} (${chance(best)}) is yours to call: it has a button of its own.` : `The ${all.length} on the page are yours to call, the best at ${place(s, best)} (${chance(best)}): each has a button of its own.`}` : `No attack is ${Math.round(SURE * 100)}% or better now.`) : 'That attack is no longer worth making. Look at the place on the map for what stands there now.' };
   const took: string[] = [], ring: string[] = [], held: string[] = [], left: string[] = [];
   let ours = 0, theirs = 0, only = '';
   const go = (x: GoodAttack, now: GoodAttack | null): boolean => {
@@ -213,16 +220,17 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
 
 /** The title of the chief's row for them. */
 export const GROUND_ROW = 'GROUND YOU COULD TAKE THIS MONTH';
-/** The attacks worth making as his month opened (or a war began), kept for the chief's row and the staff's note: the list is drawn after every order, and the front is read once. */
+/** The attacks worth making as his month opened (or a war began, or the page last showed them), kept for the chief's row and the staff's note: the list is drawn after every order, and the front is read once. */
 let opened: { s: Game; turn: number; wars: string; list: GoodAttack[] } | null = null;
+const warsOf = (s: Game): string => `${s.nations[s.human ?? '']?.atWar.join() ?? ''}|${vowKey(s)}`;
+const asRead = (s: Game, all: GoodAttack[]): NonNullable<typeof opened> => ({ s, turn: s.turn, wars: warsOf(s), list: all });
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
 
 /** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. */
 function stillOpen(s: Game): GoodAttack[] {
   // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
-  const wars = `${s.nations[s.human!].atWar.join()}|${vowKey(s)}`;
-  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s) };
+  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== warsOf(s)) opened = asRead(s, attacksNow(s));
   if (!opened.list.length) return [];
   const all = new Map(s.corps.map((c) => [c.id, c]));
   return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
@@ -256,7 +264,7 @@ export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: str
   const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
   return {
     k: 'page:moves', t: GROUND_ROW,
-    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
+    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} Click to open MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
     offer: true, said: `there is ground you could take at ${shown} (MOVE THE ARMY)`,
   };
 }

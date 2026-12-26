@@ -112,7 +112,7 @@ tornbill speed-tornbill-pro "$TORNPRO" -TheaterLandLive=prokhorovka-1943
     expect(none.said).toContain('no bill of the torn ground from this launch');
     expect(none.code).toBe(1);
     const bare = flown('no table');
-    expect(bare.said).toContain('no table after 1 s (its 10,000 frames were not reached): stopped');
+    expect(bare.said).toContain('no table after 1 s (its frames were not reached): stopped');
     expect(bare.stopped).toBe(true);
     expect(bare.code).toBe(1);
   });

@@ -83,7 +83,7 @@ describe('The landing says why no sea lane serves it (ruling 207)', () => {
     expect(n).toBeGreaterThan(own);
     const why = whyNotLand(g, force, x.to)!;
     expect(why).toBe(closedLine(g, sea, 'GER'));
-    expect(why).toMatch(new RegExp(`^The ${g.seas[sea].name} is closed to your troopships: the enemy has [\\d,]+ there to your [\\d,]+, and ${n} would open it\\. Put a fleet to sea there, or (win the sky over the enemy's coast on it|beat the enemy's fleets in it)\\.$`));
+    expect(why).toMatch(new RegExp(`^The ${g.seas[sea].name} is closed to your troopships: the enemy's strength there is [\\d,]+ to your [\\d,]+, and you need ${n} to open it\\. Put a fleet to sea there, or (win the sky over the enemy's coast on it|beat the enemy's fleets in it)\\.$`));
     expect(why).not.toMatch(/too far/);
     expect(planLanding(g, force, x.to).bar).toEqual(bar);
     // A sea that is open has no such number.

@@ -30,7 +30,7 @@ const chance = (x: GoodShore): string => (!x.foes && x.chance >= 1 ? 'nobody see
 const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.foes ? ` against ${x.foes} there` : ''}.${x.guard ? ` ${corpsN(x.guard)} ${x.guard === 1 ? 'stays' : 'stay'} to guard ${name(s, x.from)} against the enemy beside it.` : x.bare && !open && x.thin < 0 ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
 /** What the sea takes, and what the fight for the beach is likely to cost. */
 function price(x: GoodShore): string {
-  const sea = x.risk >= SAFE ? `About ${Math.round(x.risk * 100)} in 100 of the men would be caught at sea.` : 'The crossing is safe today.';
+  const sea = x.risk >= SAFE ? `About ${Math.round(x.risk * 100)}% of the men would be caught at sea.` : 'The crossing is safe today.';
   const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null ? `${won ? '' : 'about '}${men(x.lost)}${won ? '' : ' men'} if it is thrown back` : '';
   return `${sea}${x.foes && (won || lost) ? ` The beach is likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : ''}`;
 }

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { allied, addCorps, computeSupply, removeCorps, storesEnd } from '../src/campaign/game';
+import { allied, addCorps, computeSupply, fights, removeCorps, storesEnd } from '../src/campaign/game';
 import { AIMS } from '../src/campaign/aims';
 import { holdArmy } from '../src/campaign/round';
 import { frontNow, type OpenGoal } from '../src/campaign/openground';
@@ -174,17 +174,39 @@ describe('ground his staff leaves alone, and he need not', () => {
     expect(list.some((r) => /^NEXT AIM/.test(r.t) || /next aim is/.test(r.tip))).toBe(false);
   }, 60000);
 
-  it('is named so on the list, and after three months goes to its foot with the standing jobs', () => {
+  // (The playtest of whole campaigns, 26 December 2026, find 8: 19 rows of 25 sent an army out that the page said to leave.)
+  it('has no row on the list, and his own ground in enemy hands has one that says so', () => {
     const list = (): Todo[] => (TC().view() as Did['view']).todo, road = (): number => list().findIndex((r) => r.t === 'THE ROAD TO PSKOV IS OPEN');
     alone(0);
+    expect(road()).toBe(-1);
+    expect(list().at(-1)!.tip).not.toContain('Pskov');
+    expect(rowOf('Pskov').buttons[0].label).toBe('WALK IN ALL THE SAME');
+    const g = alone(0);
+    at(g, 'Pskov').owner = 'SOV';
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
     expect(road()).toBeGreaterThanOrEqual(0);
     expect(list()[road()].tip).toMatch(/ Your staff leaves it alone: Leningrad then stands empty, .+ MOVE THE ARMY has the march at one press all the same\. /);
-    alone(3);
-    expect(road()).toBeGreaterThanOrEqual(0);
-    alone(4);
-    expect(road()).toBe(-1);
-    expect(list().at(-1)!.t).toMatch(/^\d+ (STANDING JOBS|CHORES WAIT)$/);
-    expect(list().at(-1)!.tip).toContain('the road to Pskov is open');
+  }, 60000);
+});
+
+// (The playtest of whole campaigns, 26 December 2026, find 12: "4 corps from Oslo walk in", and the capital stood empty.)
+describe('his capital', () => {
+  it('is not left by the last corps that can fight, and the page says why', () => {
+    const g = open((x) => {
+      const seat = x.regions[x.nations.SOV.capital], one = seat.units.find((u) => u.nat === 'SOV' && fights(u)) ?? x.corps.find((c) => c.nat === 'SOV' && fights(c))!;
+      if (one.reg !== seat.id) { const was = x.regions[one.reg]; was.units.splice(was.units.indexOf(one), 1); one.reg = seat.id; seat.units.push(one); }
+      for (const u of [...seat.units, ...(seat.garr ?? [])]) if (u !== one && u.nat === 'SOV') removeCorps(x, u);
+      const next = x.regions[seat.nb.find((j) => !x.regions[j].cap)!];
+      clear(x, next.name);
+      for (const j of seat.nb) if (j !== next.id) for (const u of [...x.regions[j].units]) if (u.nat !== 'SOV') removeCorps(x, u);
+      for (const j of next.nb) if (j !== seat.id) for (const u of [...x.regions[j].units]) if (u.nat === 'SOV') removeCorps(x, u);
+    });
+    const seat = g.regions[g.nations.SOV.capital], next = frontNow(g).left.filter((x) => x.from === seat.id);
+    expect(next.length).toBeGreaterThan(0);
+    expect(frontNow(g).goals.some((x) => x.from === seat.id)).toBe(false);
+    for (const x of next) expect(['seat', 'capital', 'busy']).toContain(x.why);
+    act('walkin:all');
+    expect(game().regions[seat.id].units.some((u) => u.nat === 'SOV' && fights(u))).toBe(true);
   }, 60000);
 });
 
@@ -249,7 +271,7 @@ describe("the chief's list", () => {
     expect(n).toBeGreaterThanOrEqual(2);
     const row = (TC().view() as Did['view']).todo.find((r) => r.k === 'page:moves' && !/REAR/.test(r.t))!;
     expect(row.t).toBe(`${n} PROVINCES LIE OPEN`);
-    expect(row.tip).toContain('A press opens MOVE THE ARMY');
+    expect(row.tip).toContain('Click to open MOVE THE ARMY');
     open();
     expect((TC().view() as Did['view']).todo.some((r) => / LIE OPEN$/.test(r.t))).toBe(false);
   }, 60000);
@@ -269,7 +291,7 @@ describe("the chief's list", () => {
     own.vp = 1;
     const one = openGroundRow(g, none)!;
     expect(one).toMatchObject({ t: 'A PROVINCE LIES OPEN', cls: 'open', offer: false, said: 'a province lies open (MOVE THE ARMY)' });
-    expect(one.tip).toBe(`Nobody is seen at ${own.name}, beside an army of yours that can still move. A press opens MOVE THE ARMY: your staff would not walk into it unasked, and says why.`);
+    expect(one.tip).toBe(`Nobody is seen at ${own.name}, beside an army of yours that can still move. Click to open MOVE THE ARMY: your staff would not walk into it unasked, and says why.`);
     // What the press takes counts whoever's it is, and one such makes it news again.
     const mixed = openGroundRow(g, { ...none, goals: none.goals.map((x, i) => (i === 1 ? { ...x, risky: false } : x)) })!;
     expect([mixed.t, mixed.cls]).toEqual(['2 PROVINCES LIE OPEN', undefined]);

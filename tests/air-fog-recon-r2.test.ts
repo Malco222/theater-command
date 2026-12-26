@@ -93,7 +93,7 @@ describe('fog on raids: the switch on', () => {
     // The card's figures are the high end's: the defence the side must allow for.
     expect(p.bomberLoss).toBe(p.fog!.loss[1]);
     // The list of targets and the pages say the same.
-    expect(raidTargetsFor(g, 'bomb').find((x) => x.id === t)!.what).toMatch(/built guns not known and 60 light, fighters not known/);
+    expect(raidTargetsFor(g, 'bomb').find((x) => x.id === t)!.what).toMatch(/60 light guns, heavy guns not known, fighters not known/);
     const page = JSON.stringify(airPage(g, `plan:bomb:${t}:${p.picked.join('.')}`));
     expect(page).toContain('Fighters: not known');
     expect(page).toContain('(not scouted)');
@@ -587,6 +587,8 @@ describe('one raid names its place one way under city defences (the UI director,
     setWar(g, att, def);
     const f = g.airFleets.find((x) => x.nat === att && x.bmr > 0 && x.ship === undefined)!;
     f.bmr = 300;
+    // (Enough to be felt: a raid that stops less than one percent says so instead of giving a figure.)
+    for (const x of g.airFleets) if (x.nat === att && x.bmr > 0 && x.ship === undefined) x.bmr = 3000;
     if (o.base) f.base = g.byName[o.base].id;
     const t = g.byName[place].id;
     if (o.fleet) g.fleets.find((x) => x.nat === def && !atSea(x))!.base = t;
@@ -604,8 +606,8 @@ describe('one raid names its place one way under city defences (the UI director,
   // shipped them with the article (placeOwns, placeName; the UI director's final read of 25 Nov 2026 15:42Z). So with
   // the switch off the lines are the Play line's, and with it on the rules line's, and the two read the same.)
   it('the output and railway lines: "the Rhineland\'s output", "through the Rhineland" with the switch on and off; "the Midlands\' output"; Bremen as it is', () => {
-    for (const [place, att, def, base, named] of [['Rhineland', 'UK', 'GER', undefined, true], ['Ruhr', 'UK', 'GER', undefined, true], ['Bremen', 'UK', 'GER', undefined, false], ['Midlands', 'GER', 'UK', 'Kent', true]] as const) {
-      const on = plan(true, 'bomb', place, att, def, { base }).p, off = plan(false, 'bomb', place, att, def, { base }).p;
+    for (const [place, att, def, base, named] of [['Rhineland', 'UK', 'GER', 'Kent', true], ['Ruhr', 'UK', 'GER', 'Kent', true], ['Bremen', 'UK', 'GER', 'Kent', false], ['Midlands', 'GER', 'UK', 'Kent', true]] as const) {
+      const on = plan(true, 'bomb', place, att, def, { base, ids: true }).p, off = plan(false, 'bomb', place, att, def, { base, ids: true }).p;
       expect([place, on.why, off.why]).toEqual([place, null, null]);
       const own = place === 'Midlands' ? "the Midlands' output" : named ? `the ${place}'s output` : `${place}'s output`;
       expect(off.effects[0]).toContain(` of ${own} for a month: `);
@@ -616,13 +618,12 @@ describe('one raid names its place one way under city defences (the UI director,
         expect(on.effects).toContain(rail);
       }
     }
+    // (A raid that would do nothing says so: "about 0%" of the output and of the railway is not told.)
     expect(plan(false, 'bomb', 'Rhineland', 'UK', 'GER').p.effects.slice(0, 2)).toEqual([
-      "Should stop about 0% of the Rhineland's output for a month: less than 0.1% of German production.",
-      'About a 0% chance of cutting the railway through the Rhineland, which stays cut until engineers relay it.',
+      'Too few bombers would get through to slow the factories at the Rhineland.',
     ]);
     expect(plan(true, 'bomb', 'Rhineland', 'UK', 'GER').p.effects.slice(0, 2)).toEqual([
-      "Should stop about 0% of the Rhineland's output for a month: less than 0.1% of German production.",
-      'About a 0% chance of cutting the railway through the Rhineland, which stays cut until engineers relay it.',
+      'Too few bombers would get through to slow the factories in the Rhineland.',
     ]);
   });
 
@@ -649,8 +650,8 @@ describe('one raid names its place one way under city defences (the UI director,
         f.mission = 'harbour'; f.target = t;
         return { plan: p.title, title, doing: groupRow(g, f, 'UK').doing };
       };
-      const bare = { plan: `Harbour raid: the harbour of ${place}`, title: `The raid on the harbour of ${place}`, doing: `Ordered against the harbour of ${place}: flies when the month ends` };
-      const said = named ? { plan: 'Harbour raid: the harbour of the Cotentin', title: 'The raid on the harbour of the Cotentin', doing: 'Ordered against the harbour of the Cotentin: flies when the month ends' } : bare;
+      const bare = { plan: `Harbour raid: ${place}`, title: `The raid on the harbour of ${place}`, doing: `Ordered against the harbour of ${place}: flies when the month ends` };
+      const said = named ? { plan: 'Harbour raid: the Cotentin', title: 'The raid on the harbour of the Cotentin', doing: 'Ordered against the harbour of the Cotentin: flies when the month ends' } : bare;
       expect(read(false)).toEqual(said);
       expect(read(true)).toEqual(said);
     }
@@ -667,9 +668,9 @@ describe('one raid names its place one way under city defences (the UI director,
       plan(cd, 'town', 'Valdai', 'GER', 'SOV', { base: 'Valdai', ids: true }).p.title, plan(cd, 'airfield', 'Ruhr', 'UK', 'GER').p.title,
     ];
     expect(titles(false)).toEqual(['Day bombing: Ruhr', 'Night bombing: Ruhr', 'Day bombing: Bremen', 'Raid on troops: Saar', 'Bombing the line: Vosges', 'Fight for the sky: Saar',
-      'Reconnaissance: Saar', 'Reconnaissance: Lorraine', 'Raid on a town: the defences of Essen', 'Raid on a town: the defences of the Valdai', 'Airfield raid: the airfield at the Ruhr']);
+      'Reconnaissance: Saar', 'Reconnaissance: Lorraine', 'Raid on a town: Essen', 'Raid on a town: the Valdai', 'Airfield raid: the Ruhr']);
     expect(titles(true)).toEqual(['Day bombing: the Ruhr', 'Night bombing: the Ruhr', 'Day bombing: Bremen', 'Raid on troops: the Saar', 'Bombing the line: the Vosges', 'Fight for the sky: the Saar',
-      'Reconnaissance: the Saar', 'Reconnaissance: Lorraine', 'Raid on a town: the defences of Essen', 'Raid on a town: the defences of the Valdai', 'Airfield raid: the airfield at the Ruhr']);
+      'Reconnaissance: the Saar', 'Reconnaissance: Lorraine', 'Raid on a town: Essen', 'Raid on a town: the Valdai', 'Airfield raid: the Ruhr']);
   });
 
   // (At the join of the two lines, 15 December 2026: with the switch off these lines say "at" and the place with its
@@ -686,7 +687,7 @@ describe('one raid names its place one way under city defences (the UI director,
     };
     for (const [place, att, def, where, at] of [['Saar', 'FRA', 'GER', 'in the Saar', 'at the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine', 'at Lorraine'], ['Frankfurt', 'FRA', 'GER', 'at Frankfurt', 'at Frankfurt'], ['Verdun', 'GER', 'FRA', 'at Verdun', 'at Verdun']] as const) {
       const troops = (cd: boolean) => first(cd, 'ground', place, att, def), works = (cd: boolean) => first(cd, 'line', place, att, def, { dig: true });
-      expect(troops(false)).toMatch(new RegExp(`^The troops ${at} should lose about `));
+      expect(troops(false)).toMatch(new RegExp(`^The troops ${at} should be worn down by about `));
       expect(troops(true)).toBe(troops(false).replace(`The troops ${at}`, `The troops ${where}`));
       expect(works(false)).toMatch(new RegExp(`^Should take about .* off the fieldworks ${at}, which would leave `));
       expect(works(true)).toBe(works(false).replace(`the fieldworks ${at}`, `the fieldworks ${where}`));

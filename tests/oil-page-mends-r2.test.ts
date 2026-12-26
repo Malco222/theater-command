@@ -171,7 +171,7 @@ describe('the stood-down groups that missed a fight', () => {
     // all named a second month running: a standing job, which the list lets sink
     const known = groundRow(g, 'JAP', () => 2)!;
     expect([known.t, known.tone, known.cls, known.n, known.said]).toEqual(['3 STOOD-DOWN AIR GROUPS MISSED A FIGHT', undefined, 'ground', 3, '3 stood-down air groups missed a fight']);
-    expect(known.tip.endsWith('You have left them down before. A press opens OIL.')).toBe(true);
+    expect(known.tip.endsWith('You have left them down before. Click to open OIL.')).toBe(true);
     // the list asks it of the months it has counted: in May the row is new
     const row = list().find((r) => /STOOD-DOWN/.test(r.t))!;
     expect(row.tone).toBe(1);

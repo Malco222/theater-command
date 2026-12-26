@@ -22,6 +22,7 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirShipFilm.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirSky.h"
 #include "Battle/LandJson.h"
@@ -124,6 +125,7 @@ namespace
 		bool bTouchedAgain = false, bTouchedOver = false;
 		int Together = 0;
 		bool bBombsThen = false;                      // the bomb run's eye had the moment the torpedo planes let go
+		bool bHarbour = false;                        // among a harbour's works
 	};
 
 	Played Play(const AirFeed::Recording& Rec, double Speed)
@@ -135,7 +137,7 @@ namespace
 		Show.SetBombRun(true);
 		Show.SetShipStruck(true);
 		const std::shared_ptr<const AirGround::BoardLand> Land =
-			Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
+			Rec.Board.Painted() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
 		AirSky::Placing Place = AirFeed::PlacingOf(Rec.Board, Rec.Views.front().Groups, Rec.Seed);
 		if (Land && !Land->IsEmpty())
 		{
@@ -143,6 +145,14 @@ namespace
 			Place.Ground = Show.Ground;
 			Place.GroundTop = AirGround::BoardLand::LandHigh;
 		}
+		// (a harbour's works, as the scene tells the show of them: AIR-SCENE.md item 216)
+		const AirShore::Standing Works(Rec.Board.Port.Yard, Rec.Board.Port.Tanks);
+		if (!Rec.Board.Port.Yard.empty())
+		{
+			Show.Works = [&Works](double X, double Y) { return Works.At(X, Y); };
+			Out.bHarbour = true;
+		}
+		const auto Under = [&Show](double X, double Y) { return std::max(Show.Ground ? std::max(0.0, Show.Ground(X, Y)) : 0.0, Show.Works ? Show.Works(X, Y) : 0.0); };
 		Place.bBreak = AirFeed::BreakOver(Rec.Board, Rec.Views.front().Groups);
 		const AirSky::Field Sky = AirSky::Lay(Rec.Board.Cloud, Place);
 		Show.CloudTop = Sky.DeckTop;
@@ -277,7 +287,7 @@ namespace
 					It.ShipBig = std::max(It.ShipBig, Wide);
 				}
 				It.Clouded += SeenPast(Shot.Eye, S.At) ? 0 : 1;
-				It.Low = std::min(It.Low, Shot.Eye.Z - (Show.Ground ? std::max(0.0, Show.Ground(Shot.Eye.X, Shot.Eye.Y)) : 0.0));
+				It.Low = std::min(It.Low, Shot.Eye.Z - Under(Shot.Eye.X, Shot.Eye.Y));
 				if (Shot.Eye.Z < 70.0)
 				{
 					for (const auto& One : Ships) It.Hull = std::min(It.Hull, OffHull(One.second, Shot.Eye));
@@ -310,7 +320,7 @@ namespace
 			for (int I = 0; I <= 40; ++I)
 			{
 				const Vec P = K.From + (K.To - K.From) * (I / 40.0);
-				Out.Aground = std::max(Out.Aground, Show.Ground ? Show.Ground(P.X, P.Y) : 0.0);
+				Out.Aground = std::max(Out.Aground, Under(P.X, P.Y));
 				for (const auto& One : Ships)
 				{
 					// (one that strikes ends at a hull)
@@ -390,7 +400,8 @@ namespace
 			Check(S.Pace < 0.26, "at the player's own pace, half a second of the air battle in each of his", Said("%.2f battle seconds a second", S.Pace));
 			if (S.StruckAt >= 0.0) Check(S.AfterStruck > AirShipFilm::StruckS - 0.2 && S.AfterStruck < AirShipFilm::EndedS + 0.2, "held on her after she is struck", Said("%.1f s", S.AfterStruck));
 		}
-		Check(Runs == (It.bBombsThen ? 0 : AirShipFilm::RunsMost) && Dives >= 1 && Dives <= AirShipFilm::DivesMost && Struck >= static_cast<int>(It.Takes.size()) - 1, It.bBombsThen ? "a dive or two, the torpedo planes in while the bomb run's eye is on; a ship struck in all or all but one" : "one torpedo run and a dive or two, a ship struck in all or all but one",
+		// (in over a harbour's breakwater the torpedo run is the longer one, and the dives may come down in the middle of it)
+		Check(Runs == (It.bBombsThen ? 0 : AirShipFilm::RunsMost) && Dives >= (It.bHarbour ? 0 : 1) && Dives <= AirShipFilm::DivesMost && Struck >= static_cast<int>(It.Takes.size()) - 1, It.bBombsThen ? "a dive or two, the torpedo planes in while the bomb run's eye is on; a ship struck in all or all but one" : "one torpedo run and a dive or two, a ship struck in all or all but one",
 			Said("%.0f, %.0f; %.0f struck", Runs, Dives, Struck));
 		Check(It.Together == 0, "never with the bomb run's own eye", "");
 		Check(!It.bBusy, "none while his hand was on the camera a moment ago", "");
@@ -529,7 +540,7 @@ namespace
 			Check(Count(It, "\tShipFilmRead();") == 1 && It.find("\tShipFilmRead();") > It.find("ShipStruckRead(S.Show);"), "read once as a battle opens, after the row it needs", Open);
 		}
 		const size_t Bombs = Tick.find("S.BombEye.Watch("), City = Tick.find("CityLook(Real, Clocked > 0.0);"), Look = Tick.find("ShipLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
-		Check(Bombs < City && City < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();") == 1,
+		Check(Bombs < City && City < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = (S.Show.StrikeOn() && !S.BombEye.Enough()) || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();") == 1,
 			"watched after the bomb run's eye and the look back, before the effects are cleared, the clock at the player's pace while it is on", "");
 		Check(Count(Aim, "S.ShipFilm.GiveUp();") == 1 && Count(Aim, "Shot.OverGround * U") == 1 && Count(Scene, "if ((S.bBombEye || S.bCityBurns || S.bShipFilm) && BombEyeAim(Real))") == 1, "laid as the bomb run's eye is, and given up at a hand on the camera", "");
 		Check(Count(Film, "144000 + Track.Number") == 1 && Count(Film, "TEXT(\"torpedo_track\")") == 1 && Count(Scene, "ShipStruckSide(E.Key, Strike)") == 1, "the tracks laid in the ground's own kit, and the ship struck on the side hers came from", "");
