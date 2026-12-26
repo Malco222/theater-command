@@ -2300,6 +2300,7 @@ struct FGrandNation
 	bool bSmall = false; // a small country whose path is its own to choose
 	TArray<FString> Abilities; // what the country does in its own way, and its special formation, a line each
 	int32 Corps = 0;
+	int32 Divisions = 0, Armies = 0; // counted as the war's first lines count them; no armies from rules that don't say
 	int32 Regions = 0;
 };
 
