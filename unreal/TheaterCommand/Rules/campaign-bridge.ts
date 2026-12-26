@@ -12651,14 +12651,13 @@ function staffPlan(s: Game): { leave: number; budgets: PlanBudget[]; save: strin
     const list = cut < 0 ? whole : whole.slice(0, cut);
     if (list.length > 1 && list.length > (budgets[budgets.length - 1]?.list.length ?? 0)) budgets.push({ share, list });
   }
-  const many = /s$/.test(wait?.o.label ?? '');
   if (budgets.length) return { leave, budgets, save: '' };
   if (!wait || whole.length) return null;
-  const said = `Save ${wait.months === 1 ? 'one more month' : `${inWords(wait.months)} more months`} for the ${lowFirst(wait.o.label)} at ${wait.o.town}: ${wait.o.need ? lowFirst(wait.o.need) : `${many ? 'they pay' : 'it pays'} back in ${backSpan(wait.o.back)}.`}`;
-  // (Its months are counted to the price and what the plan keeps in hand, the town's own row to the price alone: he is told
-  // which. Where he holds the price already only the keeping is in the way, and BUILD on its row is lit.)
-  const keeps = `${shown(leave).toLocaleString('en-US')} in hand, ${keptFor(s, me)}`;
-  return { leave, budgets, save: wait.o.cost <= me.pp ? `${said} The plan keeps ${keeps}; BUILD on ${many ? 'their' : 'its'} own row orders ${many ? 'them' : 'it'} today out of that.` : `${said} That leaves ${keeps}.` };
+  // (Its months are counted to the price and what the plan keeps in hand, the town's own row to the price alone: so he is
+  // told what is kept. Where he holds the price already only the keeping is in the way, and BUILD on its row is lit. Two
+  // lines, as the plan itself: the look at three late wars of 26 December 2026 found four or five here too.)
+  const why = wait.o.need ? lowFirst(wait.o.need).replace(/\.$/, '') : `price back in ${backSpan(wait.o.back)}`;
+  return { leave, budgets, save: `Save ${wait.months === 1 ? 'one more month' : `${inWords(wait.months)} more months`} for the ${lowFirst(wait.o.label)} at ${wait.o.town}: ${why}, and ${shown(leave).toLocaleString('en-US')} still in hand.` };
 }
 /** What the plan's money in hand is for. */
 const keptFor = (s: Game, me: Nation): string => `about two months of upkeep and orders${besideWords(s, me).replace(/^ beside/, ' and')}`;

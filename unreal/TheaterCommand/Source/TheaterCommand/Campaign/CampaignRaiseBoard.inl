@@ -169,12 +169,23 @@ TSharedRef<SWidget> RaisePicture(const FString& Tag, const FString& Id, float Wi
 		];
 }
 
-/** Words that must stay on one line in a narrow card: drawn smaller where they would not fit, never cut. */
-static TSharedRef<SWidget> RaiseFit(const FString& Words, const FSlateFontInfo& Face, const FLinearColor& Ink)
+/** How wide a line of words is in a face, in the page's own measure. */
+static float RaiseWide(const FString& Words, const FSlateFontInfo& Face)
 {
+	return static_cast<float>(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words, Face).X);
+}
+
+/**
+ * Words that must stay on one line in a narrow card: drawn smaller where they would not fit, never cut. Spare is the share
+ * of their width kept free behind them, where a button or the rim of the card follows: small letters are set to whole
+ * points of the screen, so a line drawn smaller comes out up to a twentieth wider than it was measured.
+ */
+static TSharedRef<SWidget> RaiseFit(const FString& Words, const FSlateFontInfo& Face, const FLinearColor& Ink, float Spare = 0.0f)
+{
+	const float Behind = Spare > 0.0f ? Spare * RaiseWide(Words, Face) : 0.0f;
 	return SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left).VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).Text(FText::FromString(Words)).Font(Face).ColorAndOpacity(Ink)
+			SNew(SBox).Padding(FMargin(0.0f, 0.0f, Behind, 0.0f))[SNew(STextBlock).Text(FText::FromString(Words)).Font(Face).ColorAndOpacity(Ink)]
 		];
 }
 
@@ -182,12 +193,6 @@ static TSharedRef<SWidget> RaiseFit(const FString& Words, const FSlateFontInfo& 
 static TSharedRef<SWidget> RaiseMark(bool bOk, float Across)
 {
 	return SNew(SLineIcon).Kind(bOk ? 7 : 44).Size(bOk ? Across : Across + 2.0f).Weight(2.2f).Ink(bOk ? Gain : Alarm);
-}
-
-/** How wide a line of words is in a face, in the page's own measure. */
-static float RaiseWide(const FString& Words, const FSlateFontInfo& Face)
-{
-	return static_cast<float>(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words, Face).X);
 }
 
 /**
@@ -938,7 +943,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 	const FTownLook& Town = TownLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608"))), Amber(FColor::FromHex(TEXT("E0A13C")));
 	const float Across = 298.0f, PicWide = 62.0f, PicHigh = 42.0f, TextWide = RaisePanelWide - PicWide - 10.0f;
-	auto Small = [&Force](const FString& Words, const FLinearColor& Ink) -> TSharedRef<SWidget> { return RaiseFit(Words, Force.bOn ? Serif(TEXT("Regular"), 10.5f) : Typed(9.0f), Ink); }; // (a price and a month as typed; what is being done for it as said)
+	auto Small = [&Force](const FString& Words, const FLinearColor& Ink) -> TSharedRef<SWidget> { return RaiseFit(Words, Force.bOn ? Serif(TEXT("Regular"), 10.5f) : Typed(9.0f), Ink, 0.06f); }; // (a price and a month as typed; what is being done for it as said)
 
 	// One more or one fewer.
 	auto Step = [this, &Town](bool bMore, const FString& Act) -> TSharedRef<SWidget>
@@ -959,7 +964,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 	{
 		const bool bNone = Row.Count == 0;
 		TSharedRef<SHorizontalBox> First = SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)[RaiseFit(Row.Name, Serif(TEXT("Bold"), 13.0f), bNone ? Muted : Cream)];
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)[RaiseFit(Row.Name, Serif(TEXT("Bold"), 13.0f), bNone ? Muted : Cream, 0.06f)];
 		if (Force.bOn)
 		{
 			First->AddSlot().AutoWidth().VAlign(VAlign_Center)
@@ -998,7 +1003,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 				.OnClicked_Lambda([this, Act = Row.SwapAct]() { if (Controller.IsValid()) { Controller->DraftForce(Act); } return FReply::Handled(); })
 				[
 					// (with the month it would be here where he cannot order it today, as every unit of the force has its month)
-					RaiseFit(Row.SwapWhen.IsEmpty() ? FString::Printf(TEXT("or take %s"), *Row.Swap) : FString::Printf(TEXT("or take %s, %s"), *Row.Swap, *Row.SwapWhen), Serif(TEXT("Regular"), 10.5f), BrightBrass)
+					RaiseFit(Row.SwapWhen.IsEmpty() ? FString::Printf(TEXT("or take %s"), *Row.Swap) : FString::Printf(TEXT("or take %s, %s"), *Row.Swap, *Row.SwapWhen), Serif(TEXT("Regular"), 10.5f), BrightBrass, 0.06f)
 				]
 			];
 		}
