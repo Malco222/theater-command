@@ -856,6 +856,8 @@ describe('War meetings: allies write too', () => {
     // (The book of promises says so, and a saved war keeps it.)
     expect(promises(all).find((r) => r.id === backOf(all)!.id)).toMatchObject({ head: 'FRANCE', badge: '0 OF 3', text: 'Sends back 500 in money a month for 3 months.' });
     expect(clone(all).council!.pledges.find((v) => v.refund)).toEqual(backOf(all));
+    // (Reminded of it, France has no second thoughts to voice: there is no bargain left to weigh it against.)
+    expect(M.remind(clone(all), backOf(all)!.id)).toBe('France answers: "You have my word. It is on its way."');
     // Month by month it comes back. France sets each payment aside before it spends on its army, and never weighs it again.
     const was = all.nations.UK.pp, word = M.wordOf(all, 'FRA');
     for (let k = 0; k < 3; k++) {

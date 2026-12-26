@@ -1110,7 +1110,8 @@ export function remind(g: Game, id: number): string {
   if (!v) return 'That is settled already.';
   if (v.nudge) return `${Name(g, v.by)} has heard you.`;
   v.nudge = 1;
-  const doubts = v.met ? null : secondThoughts(g, v);
+  // (What it sends back is a debt it never weighs again: `reweigh`.)
+  const doubts = v.met || v.refund ? null : secondThoughts(g, v);
   if (v.kind === 'land') return `${Name(g, v.by)} ${doubts ? `hesitates. ${doubts}` : 'stands by its word.'} ${landingNow(g, v)}`;
   return doubts ? `${Name(g, v.by)} hesitates. ${doubts}` : `${Name(g, v.by)} answers: "You have my word. ${v.kind === 'goods' ? 'It is on its way.' : v.met ? 'My men are there.' : `Look for it in ${monthName(Math.max(v.first, g.turn))}.`}"`;
 }
