@@ -75,7 +75,7 @@ import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
 import { airShare, noScript, worksAircraft } from './noscript';
-import { standsDown } from './grounded';
+import { restOrdered, standsDown } from './grounded';
 import { WAYOVER, wayOverOn } from './wayoverrule';
 
 type Sched = [number, number, number][];
@@ -2209,6 +2209,7 @@ export function harbourInReach(g: Game, f: AirFleet, target: number): boolean {
 
 export function setMission(g: Game, f: AirFleet, m: AirMission, target = -1): boolean {
   if (whyNotMission(g, f, m, target)) return false;
+  if (m === 'rest') restOrdered(g, f); // (release 2, grounded.ts: a player's rest counts from the month after the order)
   f.mission = m;
   f.target = isOffensive(m) || m === 'seapatrol' ? target : -1;
   return true;
