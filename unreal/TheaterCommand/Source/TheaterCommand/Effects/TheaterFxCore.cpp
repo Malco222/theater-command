@@ -16860,6 +16860,7 @@ namespace TheaterFx
 		}
 		R.TakeS = SafeNum(Num(P + "take_s", 0.0), 0.0, 3600.0, 0.0);
 		R.TakeFrom = SafeNum(Num(P + "take_from", 0.25), 0.05, 1.0, 0.25);
+		R.FilmTakeS = SafeNum(Num(P + "film_take_s", 0.0), 0.0, 3600.0, 0.0);
 		R.FlameBeyond = SafeNum(Num(P + "flame_beyond_m", 0.0), 0.0, 1.0e5, 0.0);
 		R.FlameOver = SafeNum(Num(P + "flame_over", 0.0), 0.0, 2.0, 0.0);
 		R.FlameGlow = SafeNum(Num(P + "flame_glow", 0.0), 0.0, 1.0, 0.0);
@@ -18114,7 +18115,7 @@ namespace TheaterFx
 		if (bOil)
 		{
 			On.Left = On.Low;
-			On.Low *= S.bRuns ? 0.35 + 0.65 * Clamp01((Now - S.Start) / (S.Oil.RunS + S.Oil.RunGrow)) : S.Oil.Took(Now - S.Start); // (take_s)
+			On.Low *= S.bRuns ? 0.35 + 0.65 * Clamp01((Now - S.Start) / (S.Oil.RunS + S.Oil.RunGrow)) : S.Oil.Took(Now - S.Start, bFilmFlames); // (take_s, film_take_s)
 		}
 		if (S.bLine)
 		{
@@ -18192,7 +18193,13 @@ namespace TheaterFx
 				At = House->At;
 				Size = House->Size;
 			}
-			if (bStart && S.bRuns)
+			// (burning oil on the water, film_take_s: a seat catches as the fire comes out to it, the first one at once)
+			const bool bSpreads = bOil && !S.bLine && !House && S.Oil.FilmTakeS > 0.0;
+			if (bSpreads)
+			{
+				Caught = S.Start + (I > 0 ? S.Oil.CatchesAt(Out_) : 0.0);
+			}
+			if (bStart && (S.bRuns || bSpreads))
 			{
 				S.FilmNext[I] = std::max(Caught, Now - Seat.U(0.0, 4.0));
 			}
@@ -18237,6 +18244,13 @@ namespace TheaterFx
 						W *= (0.35 + 0.65 * On.Left) / (0.35 + 0.65 * On.Low) * (0.4 + 0.6 * Grown);
 						F.Life *= 0.4 + 0.6 * Grown;
 					}
+				}
+				if (bSpreads)
+				{
+					// (small as it catches, and its first flame short, so that the next stands higher)
+					const double Grown = Clamp01((T - Caught) / 5.0);
+					W *= (0.35 + 0.65 * On.Left) / (0.35 + 0.65 * On.Low) * (0.4 + 0.6 * Grown);
+					F.Life *= 0.5 + 0.5 * Grown;
 				}
 				if (House)
 				{
@@ -19963,7 +19977,7 @@ namespace TheaterFx
 			return; // (SetFilm: the flames' own pictures have the smoke they turn into over them, all across the slick)
 		}
 		const OilRow& R = S.Oil;
-		const double Across = S.Across * R.Took(T - S.Start); // (take_s: while it takes hold, less of it)
+		const double Across = S.Across * R.Took(T - S.Start, bFilmFlames); // (take_s: while it takes hold, less of it)
 		// (every time seed goes through a signed number first: a fire lit with time already behind it is grown from
 		// before the clock's zero, and a negative number cast straight to an unsigned one is undefined; the Mac's chip
 		// gave 0, one puff copied up the whole column. The pre-check, 05:07Z)
@@ -20017,7 +20031,7 @@ namespace TheaterFx
 		// One puff of the column: born over a head of the fire, black and thick, climbing at first fast and then slower
 		// as it cools, so with the wind carrying it all the while the column stands up from the sea and bends over
 		const OilRow& R = S.Oil;
-		const double Took = S.bRuns ? 1.0 : R.Took(T - S.Start), Across = S.Across * Took; // (take_s: while it takes hold, less of it)
+		const double Took = S.bRuns ? 1.0 : R.Took(T - S.Start, bFilmFlames), Across = S.Across * Took; // (take_s: while it takes hold, less of it)
 		Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(T * 1000.0)) * 0x2545F4914F6CDD1Dull + (bPall ? 83ull : 29ull)));
 		const size_t Drawn = static_cast<size_t>(D.Whole(0, static_cast<int>(S.Heads.size()) - 1));
 		// (a ship ablaze: her heads and her short-lived puffs in turns that spread themselves evenly, never by chance, which

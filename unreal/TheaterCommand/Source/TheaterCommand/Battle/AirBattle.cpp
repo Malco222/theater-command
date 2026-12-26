@@ -2666,6 +2666,7 @@ void AAirBattle::Raise()
 				const FVector Lee = WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0).GetSafeNormal();
 				if (Stage->SetHullSea(true, FVector2D(Lee.X, Lee.Y) * 6.0))
 				{
+					Stage->SetClosing(true); // (and it closes white over one going down)
 					UE_LOG(LogTheater, Display, TEXT("Air battle: waves carry the ships near you and climb their sides (the Battle rules card's row flyHullSea, or -TheaterAirHullSea)."));
 				}
 			}

@@ -24,6 +24,7 @@ class FJsonObject;
 class FShipCrews;
 class FShipFineShape;
 class FShipFineStore;
+struct FStageClosing;
 struct FStageHull;
 struct FStageWakes;
 namespace FleetWake { struct Scene; }
@@ -277,6 +278,15 @@ public:
 	 * Breeze: the way the wind blows over the sea (the world's X and Y), as SetFlags takes it; how strong, the drawn sea says.
 	 */
 	bool SetHullSea(bool bOn, const FVector2D& Breeze = FVector2D::ZeroVector);
+	/**
+	 * Torn white water where the sea closes over a ship going down, along the line it cuts her in, whole or in two (the fleet
+	 * action's row "sinkfoam", and with SetHullSea the air battle's; Battle/SeaClosing.h): on the open sea, for the few such ships
+	 * near the eye. TellClosing: that water as it lies now, put with the ships' wakes by whoever draws them (LayWakes does); none
+	 * without SetClosing. ClosesOver: whether ship Id has it now.
+	 */
+	void SetClosing(bool bOn);
+	void TellClosing(FleetWake::Scene& Out) const;
+	bool ClosesOver(int32 Id) const;
 	/** The day's light on that water, as shares of a clear day's: the sun's and the sky's. */
 	void LightWakes(double Sun, double Sky);
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
@@ -934,6 +944,9 @@ private:
 	void DrawHull();
 	void LightHull(double Brightness, const FLinearColor& Sky);
 	TSharedPtr<FStageHull> HullWaves;
+	/** (SetClosing.) That water gone on to Now, the ships lying as MoveShip has just laid them. */
+	void StepClosing(double Now);
+	TSharedPtr<FStageClosing> Closing;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WakeMesh;
 	UPROPERTY()

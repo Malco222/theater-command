@@ -3615,7 +3615,9 @@ void AAirStage::LayWakes(double Now)
 	// (laid again once the water has gone by about a point of the picture at the nearest ship's distance; at once where the eye
 	// has jumped or turned away, for the sheet is as fine as the last eye wanted it)
 	// (and in every picture while the sea climbs a ship's side near the eye, or its foot and the foam would part: SetHullSea)
-	const double Step = HullWaves.IsValid() && HullAtSides() ? UE_DOUBLE_SMALL_NUMBER : FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
+	// (and while it closes over one that goes down: SetClosing)
+	const bool bEach = (HullWaves.IsValid() && HullAtSides()) || !W.Scene.Closings.empty();
+	const double Step = bEach ? UE_DOUBLE_SMALL_NUMBER : FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
 	if (FMath::Abs(Now - W.LaidAt) < Step && FVector::Dist(Eye, W.LaidFor) < 0.1 * Nearest && FVector::DotProduct(Way, W.LaidWay) > 0.97)
 	{
 		return;
@@ -3628,6 +3630,7 @@ void AAirStage::LayWakes(double Now)
 	{
 		TellHull(W.Scene);
 	}
+	TellClosing(W.Scene);
 	const FVector Sun = TowardSun();
 	SeaFoam::Look By;
 	By.EyeX = Eye.X;
@@ -3756,6 +3759,10 @@ void AAirStage::Advance(double Now)
 		{
 			Explosions(Pair.Value, Now);
 		}
+	}
+	if (Closing.IsValid())
+	{
+		StepClosing(Now); // (they lie where they are)
 	}
 	if (!bSeaEye)
 	{
