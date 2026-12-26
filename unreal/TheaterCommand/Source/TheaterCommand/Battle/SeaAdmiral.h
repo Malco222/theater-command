@@ -114,7 +114,7 @@ namespace SeaAdmiral
 		/** The pointer left the window, or the screen lost the mouse: drags are dropped, no hover stands. */
 		void Leave();
 		/** A button by its name, as a click on it; false where there is no such button or it cannot be pressed now.
-		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "nextmoment" (N: the quiet passed over), "pick:<piece>", "hold", "breakoff", "allbreak", "full",
+		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "nextmoment" (N: the quiet passed over; once a fleet has broken off, the rest of the battle), "pick:<piece>", "hold", "breakoff", "allbreak", "full",
 		 * "broadside" and "evade" (both only where the rules have them: the field's `admiral`), "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff", "yes", "no", "clear",
 		 * "next", "prev", "tip", "tray:more", "tray:less", "group:<kind>" (a large fleet's: 0 battleships, 1 carriers, 2 cruisers, 3 destroyers), "news:<n>", "look:<piece>", "continue". */
 		bool Press(const std::string& Button);
@@ -128,6 +128,9 @@ namespace SeaAdmiral
 		double Pace() const;
 		/** The quiet minutes before the first shot are run by faster than he set (Pace() above x4): nothing is asked of him. */
 		bool Hurries() const;
+		/** And so is what follows once a fleet has broken off, until he takes the pace in hand (CHASE THEM does it for him): the
+		 * way home of a beaten fleet, with the winner after it. Ships are still lost in it. */
+		bool Chases() const;
 		View Looking() const;
 		/** The piece he rides with, -1 none. */
 		int RideOn() const;

@@ -267,7 +267,8 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	const bool bFilmed = GrandBody && L.Film.Rolling(), bOpens = bSeaOpening && L.Action.Desk().Opening();
 	L.Action.Stroll = bFilmed || bOpens ? SeaGrand::Stroll : 0.0;
 	L.Action.Holds = bFilmed ? L.Film.Holds() : 0.0; // (-TheaterSeaEpic=1: a ship's end is never run through)
-	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
+	L.Action.Awaits = bFilmed ? L.Film.Awaits() : -1.0;
+	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt, L.Action.Desk().Chases()))
 	{
 		RunOnTo(L.Action.RunOn(Views));
 		L.Film.Leave(); // (a fresh shot from where they have come to)

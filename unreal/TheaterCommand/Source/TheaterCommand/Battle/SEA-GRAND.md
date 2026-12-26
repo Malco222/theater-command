@@ -150,6 +150,20 @@ quicker rise: nobody is to wait longer for the battle. As soon as he takes the c
 N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back
 with a fresh shot. `Tools/sea_director` presses it in the middle of a filmed quiet: 149 battle seconds in 1.4.
 
+### The chase at the ships' own weight
+
+Once a fleet has broken off, the battle hurries at eight times its pace once more, for 150 battle seconds, unless he took the pace
+in hand (CHASE THEM does it for him, at twice the pace): it is how a battle that he loses ends, every second one. Filmed so, battleships raced past
+like speedboats, and no ship was seen going down, for a battle that fast shows no end (below). Now the film strolls there too
+(`SeaAdmiral::Desk::Chases`), with the leaps at its cuts, and two things stop a leap short: a ship that is lost on the way (the
+picture goes on two battle seconds before it), and the last moments of one that is going down already (`Director::Awaits`; of small
+ships only the first one's). Its pictures are short: guns and shells their moment, a ship going down all of hers, anything else four and
+a half seconds (`Director::Enough`). In 62 of the test films this ending took 30 seconds on average and 57 at most, for the 19 it took before.
+`film_test` fails when the picture runs faster than the battle in a shot of the chase, when time leaps inside a shot, or when a leap goes past a ship that is lost.
+
+N goes straight to the end of the battle from there, under the same dark as over the quiet; the line under the bar says so and is its
+button (`Desk::Inner::Leap`, `bLeapEnd`).
+
 ### Among her men (row `seaaboard`, `-TheaterSeaAboard=1`, ON for the update after Saturday 26 December's by the owner's choice; only with `seagrand` and `deckcrew` ON)
 
 Two more shots, for the living crews in their real clothes (`Battle/DECK-CREW.md`). The camera is made fast to the ship, so it
@@ -271,7 +285,7 @@ whose oil was laid on its side after all. A ship ablaze from end to end (`burn`)
 
 **Her own pace.** The pursuit after a won fight runs at twice the pace, which put a cruiser under in five seconds. While the film
 shows a ship's end or a magazine the battle runs at its true pace, whatever the desk says (`Director::Holds`, `SeaLive::Action::Holds`),
-and goes back to the desk's at the cut; nothing of it is made good. Where the picture before was already of a great ship going
+and goes back to the desk's at the cut; nothing of it is made good, but where the film strolls. Where the picture before was already of a great ship going
 down, her end cuts in as it begins. A battle run faster than two and a half times shows neither her end nor the sweep.
 
 ### The alarm (row `seaopening`, `-TheaterSeaOpening=1`, ON for the update after Saturday 26 December's, the owner's pick of 25 December, 23:55Z; only with `seagrand`, `seaaboard` and `crewstations` ON, and only in a battle he commands)
