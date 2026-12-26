@@ -99,6 +99,10 @@ namespace SeaAboard
 		SeaDirector::Aboard::Frame Lies;
 	};
 
+	/** Her deck or the roof over it at a place of hers, as her men count it: ahead of amidships, and to starboard. (Her decks themselves,
+	 * ShipDecks::Grid, are kept as her model is built, with her bow toward -X and her right hand at -Y.) False: she has none there. */
+	bool DeckUnder(const ShipDecks::Grid& Decks, double X, double Y, double& OutZ);
+
 	/** The mount of hers that turns gun N. Null: it stands as it was built. */
 	const ShipGunMounts::Mount* MountOf(const Her& Ship, int Gun);
 
