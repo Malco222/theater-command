@@ -6249,7 +6249,11 @@ namespace TheaterFx
 			B.Born = Now + Gap * (I % Guns);
 			B.From = At + Fw * (0.05 * Long);
 			B.Drag = D.U(10.0, 14.0);
-			B.Vel = (Fw * (Long * (0.02 + 0.92 * T)) + (Across * std::cos(About) + Upward * std::sin(About)) * (Off * Ball * (0.35 + 0.45 * Swell))) * B.Drag;
+			Vec Out_ = Fw * (Long * (0.02 + 0.92 * T)) + (Across * std::cos(About) + Upward * std::sin(About)) * (Off * Ball * (0.35 + 0.45 * Swell));
+			// (a ball as big as a house from a gun nine metres over the water: what would go down into the sea spreads over it.
+			// Cut by the water it was flame on the open sea, before and below the foam that the blast tears up)
+			Out_.Z = std::max(Out_.Z, Foot + 1.15 * Size - B.From.Z);
+			B.Vel = Out_ * B.Drag;
 			B.Rise = SafeNum(Rise.Pick(D), -5.0, 20.0, 0.8);
 			B.Windage = D.U(0.75, 0.95);
 			B.Life = SafeNum(Lives.Pick(D), 0.5, 180.0, 20.0) * (0.75 + 0.25 * Swell);
@@ -19122,7 +19126,9 @@ namespace TheaterFx
 			OutFilm[Tell + 2] = static_cast<float>((Of >= 0.0) != B.FilmFlip ? Aside : -Aside);
 			OutFilm[Tell + 3] = static_cast<float>(Over);
 			OutFilm[Tell + 4] = static_cast<float>(0.25 * Going);
-			OutFilm[Tell + 5] = static_cast<float>(Eased((-In.Z - 0.1) / 0.4)); // (from high up its foot is lost in the white water it stands in)
+			// (from high up its foot is lost in the white water it stands in; and always where it breaks on a deck: that has houses,
+			// rails and an edge, and a foot cut level over them is a white shelf in the air)
+			OutFilm[Tell + 5] = B.bAboard ? 1.0f : static_cast<float>(Eased((-In.Z - 0.1) / 0.4));
 		}
 		B.bShown = true;
 		return 1;

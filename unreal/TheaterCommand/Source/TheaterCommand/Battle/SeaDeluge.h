@@ -33,6 +33,10 @@ namespace SeaDeluge
 	struct Fall
 	{
 		double X = 0.0, Y = 0.0, After = 0.0, High = 0.0;
+
+		/** How wide it stands on her, metres (the thick of its picture; its outer drops fly past her): that much of her deck
+		 * has to be under it, or its foot hangs in the air (AAirStage::DeckUnder). */
+		double Across() const { return 1.5 * High; }
 	};
 
 	/** Whether a column at (X, Y) stands beside her, or will as she steams on: Out, the way out from the side of her it stands
