@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8d40faf82 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a4105237c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -55888,8 +55888,8 @@
     groundAsk: 2,
     most: 2,
     memory: 12,
-    _letters: "Allies write too: none sooner than 'gap' months after the last letter, 'chance' a month after that, and a letter waits 'wait' months for its answer.",
-    letters: { gap: 4, chance: 0.35, wait: 1 },
+    _letters: "Allies write too: none sooner than 'gap' months after the last letter, 'chance' a month after that, and a letter waits 'wait' months for its answer. A favor he owes is called in for something worth 1 to the ally; in its last 'settle' months for anything worth 'least'.",
+    letters: { gap: 4, chance: 0.35, wait: 1, least: 0.25, settle: 3 },
     _meeting: "A war meeting costs political capital and is held once in 'every' months at the most; 'seats' allies sit at it; each can be pressed 'press' times.",
     meeting: { pc: 10, every: 6, seats: 2, press: 2 },
     _table: "At the table: how an ally judges a plan ('relief' and 'home' of what it does for it, 'rival' of the plan it came with, 'own' for its own), what an argument moves ('force': nothing, a little, a lot), and what the talk then counts for in the bargain.",
@@ -78987,6 +78987,15 @@
     }
   }
   var wants4 = (g2, x) => x.kind === "goods" ? `you send ${goodsWords(x.good, x.amt)} a month` : x.kind === "ground" ? `${at(g2, x.at)} is mine once you take it` : x.kind === "strike" ? `you give me your word that ${at(g2, x.at)} is next` : "you owe me a favor";
+  var goodsAMonth = (xs) => `${list(xs.map((x) => goodsWords(x.good, x.amt)))} a month`;
+  function priceWords(g2, price3) {
+    const goods = price3.filter((x) => x.kind === "goods"), out = [];
+    for (const x of price3) {
+      if (x.kind !== "goods") out.push(wants4(g2, x));
+      else if (x === goods[0]) out.push(`you send ${goodsAMonth(goods)}`);
+    }
+    return out.join(", and ");
+  }
   function answer(g2, nat, asks2, offers2 = [], sway = 0) {
     const w = weigh3(g2, nat, asks2, offers2, { sway });
     const trust = trustIn2(g2, nat, w), ask = asks2[0];
@@ -79007,7 +79016,7 @@
     }
     const down = heaviest(w.gives)?.say ?? "", price3 = priceOf2(g2, nat, asks2, offers2, sway);
     const paid = price3 && ask?.kind === "war" ? { trust: trustIn2(g2, nat, weigh3(g2, nat, asks2, [...offers2, ...price3], { sway })) } : {};
-    if (price3) return say3(`${w.soon ? heaviest(w.gets.filter((x) => x.say))?.say ?? down : down} ${w.soon ? "" : "But "}I will do it if ${price3.map((x) => wants4(g2, x)).join(", and ")}.`, { price: price3, ...paid });
+    if (price3) return say3(`${w.soon ? heaviest(w.gets.filter((x) => x.say))?.say ?? down : down} ${w.soon ? "" : "But "}I will do it if ${priceWords(g2, price3)}.`, { price: price3, ...paid });
     return say3(`No. ${down}`, {});
   }
   function corpsSize(g2, nat) {
@@ -79328,7 +79337,10 @@
             headline(g2, "event", `You kept ${at(g2, r.id)} for yourself. ${who} will ask for more next time.`, ally, r.id, { head: `You broke your word to ${The2(g2, ally)}` });
           } else close2(g2, v, "off");
         }
-      } else if (g2.turn >= v.last) close2(g2, v, "off");
+      } else if (g2.turn >= v.last) {
+        close2(g2, v, "off");
+        if (mine6 && v.kind === "favor") headline(g2, "info", `${who} never called in the favor you owed it, and lets the matter rest. You owe it nothing.`, ally, void 0, { head: `${who} lets your favor rest` });
+      }
     }
     const void_ = /* @__PURE__ */ new Set();
     for (const v of B3.pledges) {
@@ -79405,7 +79417,7 @@
     const turn2 = g2.turn + 1;
     for (const nat of owed ? [owed.to] : alliesOf(g2).slice(0, 3).sort((a, b) => monthly(g2, a, g2.turn, "pen") - monthly(g2, b, g2.turn, "pen"))) {
       if (!allied(g2, me, nat) || !owed && openPledges(g2, nat).length) continue;
-      const asks2 = wantsOfYou(g2, nat);
+      const asks2 = wantsOfYou(g2, nat, !!owed && owed.last - g2.turn <= L3.settle);
       for (const ask of asks2) {
         if (owed) {
           put3(g2, { id: B3.next++, nat, turn: turn2, until: turn2 + L3.wait, asks: [ask], gives: [], due: 1 });
@@ -79424,7 +79436,7 @@
     B3.wrote = g2.turn;
     headline(g2, "info", `${Name2(g2, l.nat)} writes to you: "${letterWords(g2, l)}" Answer it under DIPLOMACY.`, l.nat, l.asks[0].at, { head: `A letter from ${The2(g2, l.nat)}` });
   }
-  function wantsOfYou(g2, nat) {
+  function wantsOfYou(g2, nat, least = false) {
     const me = g2.human, out = [];
     for (const good of ["pp", "oil", "sup"]) {
       const most = canSend2(g2, me, good), amt = [10, 5, 3, 2, 1].find((a) => a <= most);
@@ -79453,7 +79465,7 @@
         out.push({ x, v: offered(g2, nat, x).v + 0.5 });
       }
     }
-    return out.filter((o) => o.v >= 1).sort((a, b) => b.v - a.v).slice(0, 4).map((o) => o.x);
+    return out.filter((o) => o.v >= (least ? M2.letters.least : 1)).sort((a, b) => b.v - a.v).slice(0, 4).map((o) => o.x);
   }
   function wouldGive(g2, nat, ask) {
     const by2 = g2.turn + 3, tries = [
@@ -79868,7 +79880,7 @@
       if (!w.ok || dice(g2, `join:${n.id}`) >= (w.friend ? LEAGUE.join.friend : LEAGUE.join.threat) * leagueMul(g2)) continue;
       enrol2(g2, n);
       members.push(n.id);
-      headline(g2, "event", `${n.name} joins ${LEAGUE.name}: ${listOf6(leagueMembers(g2).filter((m) => m.id !== n.id).map((m) => m.name))} now stand with it against any attack.`, n.id);
+      headline(g2, "event", `${n.name} joins ${LEAGUE.name}: ${stoodBy(g2, n.id)} with it against any attack.`, n.id);
     }
   }
   var chooser = (g2, nat) => (ownPath(g2, nat) || nameOn(g2) && playersOwn(g2, nat)) && g2.nations[nat]?.alive && !g2.flags.dom ? g2.nations[nat] : null;
@@ -79939,6 +79951,10 @@
     headline(g2, "event", `${T3.name} joins ${LEAGUE.name} at ${B3.name}'s invitation.`, target);
     return true;
   }
+  function stoodBy(g2, joiner) {
+    const others = leagueMembers(g2).filter((m) => m.id !== joiner).map((m) => m.name);
+    return `${listOf6(others)} now ${others.length === 1 ? "stands" : "stand"}`;
+  }
   function takePath(g2, nat, id, partner) {
     const n = chooser(g2, nat);
     const opt = pathOptions(g2, nat).find((o) => o.id === id);
@@ -79971,7 +79987,7 @@
       return true;
     }
     enrol2(g2, n);
-    headline(g2, "event", `${n.name} joins ${LEAGUE.name}: ${listOf6(leagueMembers(g2).filter((m) => m.id !== n.id).map((m) => m.name))} now stand with it against any attack.`, n.id);
+    headline(g2, "event", `${n.name} joins ${LEAGUE.name}: ${stoodBy(g2, n.id)} with it against any attack.`, n.id);
     joinedSide2(g2);
     return true;
   }
@@ -119126,6 +119142,10 @@
   }
   var same5 = (a, b) => a.kind === b.kind && a.at === b.at && a.good === b.good && !!a.next === !!b.next;
   var chipWords = (g2, x) => x.kind === "goods" ? `${cap23(goodsWords(x.good, x.amt))} a month` : x.kind === "ground" ? `It keeps ${at4(g2, x.at)}` : x.kind === "strike" ? `Your word: ${at4(g2, x.at)} is next` : "You owe it a favor";
+  function priceChips(g2, price3) {
+    const goods = price3.filter((x) => x.kind === "goods");
+    return goods.length < 2 ? price3.map((x) => chipWords(g2, x)) : [cap23(goodsAMonth(goods)), ...price3.filter((x) => x.kind !== "goods").map((x) => chipWords(g2, x))];
+  }
   function sweetChips(g2, nat, asks2, offers2, act2) {
     const added = offers2.filter((x) => x.kind === "strike" ? x.next : x.kind === "goods" || x.kind === "ground" || x.kind === "favor"), rest = sweeteners(g2, nat, asks2, offers2);
     const out = added.map((x) => btn2(chipWords(g2, x), `${act2}${code(x)}`, "Takes it off again.", true, true, ups(offerWorth(g2, nat, x, asks2))));
@@ -119295,7 +119315,7 @@
         v.pay = [btn2("Up front", `table:pay:${nat}:0`, "You send it from this month on.", true, !later), btn2("Once it has done its part", `table:pay:${nat}:1`, "You send nothing until it has kept its word.", true, later)];
         v.payNote = later ? `Safer for you, but ${nm2(g2, nat)} likes it less.` : `${nm2(g2, nat, true)} has it before it moves.`;
       }
-      if (a?.price) v.side.push(btn2("GIVE IT WHAT IT ASKS", `table:price:${nat}`, `${cap23(listed14(a.price.map((x) => chipWords(g2, x).replace(/^./, (c) => c.toLowerCase()))))}.`));
+      if (a?.price) v.side.push(btn2("GIVE IT WHAT IT ASKS", `table:price:${nat}`, `${cap23(listed14(priceChips(g2, a.price).map((x) => x.replace(/^./, (c) => c.toLowerCase()))))}.`));
       if (!a?.yes && !(plan.hold && g2.regions[plan.at].ctrl === nat)) v.side.push(btn2(`GO WITHOUT ${nm2(g2, nat).toUpperCase()}`, `table:job:${nat}:none`, "It stays out of it, and fights its own war."));
     }
     const R3 = ready2(g2), open4 = others.filter((n) => !R3.includes(n)), wait = whyNoHands(g2);
@@ -119456,7 +119476,7 @@
       v.badgeWhy = k || b ? `${nm2(g2, nat, true)} ${recordWords(k, b)}.` : "";
     }
     if (a.yes) v.main = btn2("SHAKE HANDS ON IT", "table:agree", "The promise goes into the book. It weighs it again each month, and may go back on it.");
-    else if (a.price) v.main = btn2(`AGREE: ${listed14(a.price.map((y) => chipWords(g2, y))).toUpperCase()}`, "table:agree", "You shake hands on its price.");
+    else if (a.price) v.main = btn2(`AGREE: ${listed14(priceChips(g2, a.price)).toUpperCase()}`, "table:agree", "You shake hands on its price.");
     if (!a.yes && a.by !== void 0) v.side.push(btn2(`ASK FOR ${monthName(a.by).toUpperCase()}`, `table:by:${a.by}`, "The month it named."));
     if (a.price || D4.offers.length || D4.more || x.kind === "war" && !a.yes && !a.weighed.stop) v.side.push(btn2(D4.more ? "ONLY WHAT IT ASKS" : "OFFER SOMETHING ELSE", "table:more", "Shows what you could lay on the scale."));
     if (D4.more) {
