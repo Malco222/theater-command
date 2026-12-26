@@ -5,11 +5,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DAY_RAID, GREAT, dayRaid, planGreatRaid } from '../src/campaign/dayraid';
 import { fly, raidField } from '../src/campaign/air';
-import { fleetsOf, sail, zoneOf } from '../src/campaign/navy';
+import { fleetsOf, sail, seaField, zoneOf } from '../src/campaign/navy';
+import { flyKinds, raidGroups } from '../src/battle/air/ticket';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
-import { scrambleOffers, staffOnRaid, type MonthScramble } from '../unreal/TheaterCommand/Rules/scramble-offer';
+import { scrambleOffers, staffOnRaid, strikeWords, type MonthScramble } from '../unreal/TheaterCommand/Rules/scramble-offer';
 import { raidWords } from '../unreal/TheaterCommand/Rules/scramble-demo';
+import { battleCalls } from '../unreal/TheaterCommand/Rules/battle-bridge';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -212,6 +214,105 @@ describe('a big raid by day that is no great one', () => {
     for (const f of war().airFleets) if (f.nat === 'GER') f.ftr = Math.min(f.ftr, 2);
     expect((table.endMonth() as Answer).scramble).toBeUndefined();
   }, 60_000);
+});
+
+describe('a strike on his own ships', () => {
+  /** Britain in May 1940 with the Home Fleet out in the North Sea, and a month whose raids are the German bombers in reach of it (and, asked for, a great raid on East Anglia after it). */
+  function month(o: { ships?: boolean; mode?: string; small?: boolean; great?: boolean } = {}) {
+    TC().start({ view: 'grand', human: 'UK', from: 9, seed: 1 });
+    let g = game();
+    const [home] = fleetsOf(g, 'UK').filter((f) => f.name === 'Home Fleet');
+    expect(sail(g, home, zoneOf(g, 'nsea'), 'patrol')).toBe(true);
+    if (o.small) { home.ships.dd += home.ships.cv + home.ships.bb; home.ships.cv = 0; home.ships.bb = 0; }
+    const ids = raidGroups(g, 'fleet', home.id, 'GER'), anglia = g.regions.find((r) => r.name === 'East Anglia')!.id;
+    const go = (kind: 'fleet' | 'bomb', target: number, salt: string, by = ids) => fly(g, 'GER', kind, target, by.map((i) => g.airFleets.find((f) => f.id === i)!), salt);
+    const first = o.great ? ids.slice(1) : ids; // (a group flies once a month: the great raid has one of its own)
+    const sea = seaField.fought; // (a bridge of its own takes the table's battles at sea: put back below)
+    const battles = battleCalls({ game: () => g, attack: () => null }) as unknown as Record<string, Call>;
+    seaField.fought = sea;
+    const table = scrambleOffers({
+      game: () => g,
+      endMonth: () => { go('fleet', home.id, 'fleet', first); if (o.great) go('bomb', anglia, GREAT, ids.slice(0, 1)); g.turn++; return { view: true }; },
+      seaLeave: () => null,
+      seaDesk: { fought: () => new Map(), opened: () => {} },
+      before: () => { const w = saveGame(g); return () => { g = loadGame(w)!; return true; }; },
+      after: () => { const held = g; return () => { g = held; }; },
+      airStartOn: battles.airStartOn as never,
+    });
+    const mode = table.scrambleMode(o.mode ?? 'big', o.ships === undefined ? undefined : { ships: o.ships });
+    return { table, battles, home: home.id, ids, anglia, mode, war: () => g };
+  }
+
+  it('stops no month until it is told so, and the month is the same to the byte', () => {
+    const plain = month(), off = month({ ships: false }), never = month({ mode: 'never', ships: true });
+    expect(plain.ids.length).toBeGreaterThan(0);
+    for (const m of [plain, off, never]) expect((m.table.endMonth() as Answer).scramble).toBeUndefined();
+    expect(saveGame(off.war())).toBe(saveGame(plain.war()));
+    expect(saveGame(never.war())).toBe(saveGame(plain.war()));
+    expect(plain.mode).toEqual({ mode: 'big' });
+  }, 120_000);
+
+  it('stops the month with the fleet, its place on the map and what it stands to lose, and then none does for three months', () => {
+    const { table, war, home, ids, mode } = month({ ships: true });
+    expect(mode).toEqual({ mode: 'big', ships: true });
+    const turn = war().turn, ships = JSON.stringify(war().fleets.find((f) => f.id === home)!.ships), { scramble } = table.endMonth() as Answer;
+    expect(scramble).toMatchObject({ kind: 'fleet', nat: 'GER', adj: 'German', name: 'Home Fleet', target: -1 });
+    expect(scramble!.id).toBe(`raid:${turn}:fleet:${home}:GER:${ids.join('.')}`);
+    const zone = war().seas[zoneOf(war(), 'nsea')];
+    expect(scramble!.at).toEqual([zone.x, zone.y]);
+    expect(scramble!.words).toMatch(/^German aircraft are heading for the Home Fleet in the North Sea \(7 battleships, 2 carriers, .*\): about \d+ bombers, with \d+ fighters as escort\. About \d+ of your fighters can rise to meet them \(.*\)\. .*about \d+ times in 100\.$/);
+    expect(war().turn).toBe(turn); // (the war has gone back, and no ship of it is lost)
+    expect(JSON.stringify(war().fleets.find((f) => f.id === home)!.ships)).toBe(ships);
+    expect(table.scrambleLeave(scramble!.id)).toEqual({ view: true });
+    expect(war().turn).toBe(turn + 1);
+    for (let k = 1; k < DAY_RAID.apart; k++) expect((table.endMonth() as Answer).scramble).toBeUndefined();
+  }, 120_000);
+
+  it('fought by hand, the strike is booked as he fought it, ships and aircraft', () => {
+    const { table, battles, war, home } = month({ ships: true });
+    const kinds = flyKinds(), turn = war().turn, before = { ...war().fleets.find((f) => f.id === home)!.ships };
+    const { scramble } = table.endMonth() as Answer, start = table.scrambleStart(scramble!.id) as Answer & { sky: { def: { human: boolean }; att: { human: boolean } } };
+    expect(start.sky.def.human).toBe(true);
+    expect(start.sky.att.human).toBe(false);
+    expect(flyKinds()).toEqual(kinds); // (what he may fly of his own is as he left it)
+    battles.battleSpeed(4);
+    let v = start.view as { over: unknown };
+    for (let k = 0; k < 4000 && !v.over; k++) v = battles.battleTick(4);
+    expect(v.over).toBeTruthy();
+    const end = battles.battleEnd();
+    expect(end).toMatchObject({ ok: true, again: true });
+    const out = table.endMonth() as Answer;
+    expect(out).toEqual({ view: true });
+    expect(war().turn).toBe(turn + 1);
+    const rep = war().airReports.filter((r) => r.turn === turn && r.mission === 'fleet' && r.attNat === 'GER');
+    expect(rep.length).toBe(1);
+    const sum = (rows: { lostFtr: number; lostBmr: number }[], k: 'lostFtr' | 'lostBmr') => rows.reduce((n, x) => n + x[k], 0);
+    expect({ ftr: sum(rep[0].att, 'lostFtr'), bmr: sum(rep[0].att, 'lostBmr'), his: sum(rep[0].def, 'lostFtr') })
+      .toEqual({ ftr: end.after.lost.att.ftr, bmr: end.after.lost.att.bmr, his: end.after.lost.def.ftr });
+    const after = war().fleets.find((f) => f.id === home)?.ships, sunk = rep[0].ships ?? [];
+    for (const k of ['bb', 'cv', 'ca', 'dd'] as const) {
+      expect(before[k] - (after?.[k] ?? 0)).toBe(sunk.filter((x) => x.nat === 'UK').reduce((n, x) => n + x.sunk[k], 0));
+    }
+    expect((table.endMonth() as Answer).scramble).toBeUndefined();
+  }, 120_000);
+
+  it('destroyers alone stop no month under big, and do under every', () => {
+    expect((month({ ships: true, small: true }).table.endMonth() as Answer).scramble).toBeUndefined();
+    expect((month({ ships: true, small: true, mode: 'every' }).table.endMonth() as Answer).scramble).toMatchObject({ kind: 'fleet' });
+  }, 120_000);
+
+  it('makes way for a great raid that comes after it in the same month', () => {
+    const { table, anglia } = month({ ships: true, great: true });
+    expect((table.endMonth() as Answer).scramble).toMatchObject({ kind: 'bomb', target: anglia });
+  }, 120_000);
+
+  it('says whose ships and where', () => {
+    const r = { adj: 'Japanese', sea: 'in the Philippine Sea', ships: '1 carrier', bombers: 42, escorts: 24, fighters: 30, groups: [] };
+    expect(strikeWords({ ...r, name: 'Pacific Carrier Fleet' }))
+      .toBe('Japanese aircraft are heading for the Pacific Carrier Fleet in the Philippine Sea (1 carrier): about 42 bombers, with 24 fighters as escort. About 30 of your fighters can rise to meet them.');
+    expect(strikeWords({ ...r, name: 'Force H' })).toContain('heading for Force H in the Philippine Sea');
+    expect(strikeWords({ ...r, name: 'Malta', sea: null, escorts: 0 })).toContain('heading for your ships at Malta (1 carrier): about 42 bombers, with no escort.');
+  });
 });
 
 describe('the great raid by day', () => {

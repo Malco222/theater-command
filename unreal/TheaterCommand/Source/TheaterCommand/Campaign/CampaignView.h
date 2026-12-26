@@ -2192,6 +2192,9 @@ struct FScrambleOffer
 	int32 Escorts = -1;
 	int32 Fighters = -1;
 	TArray<FString> Groups;
+	/** A strike on a fleet of his at sea (Kind "fleet"; the row flyDefendShips): where on the map it lies, Target being no province then. */
+	bool bAtSea = false;
+	FVector2D At = FVector2D::ZeroVector;
 	bool bDemo = false;
 };
 

@@ -519,8 +519,9 @@ public:
 	// contract's (air-battles/every-kind/CONTRACT.md section 7): until the warplanes thread's month stop lands, the
 	// bridge's stand-in (Rules/scramble-demo.ts) answers them, and books nothing.
 	/** TC.scrambleMode(Mode) before TC.endMonth: "every", "big" or "never". Rules without it are not asked again (logged once): harmless.
-	 * "never" over "never" is not sent: the rules start there at every load, so with the switch off nothing new is asked. */
-	bool TellScrambleMode(const FString& Mode);
+	 * "never" over "never" is not sent: the rules start there at every load, so with the switch off nothing new is asked.
+	 * bShips (the row flyDefendShips): the month may stop for a strike on his own ships too, inside the same allowance. */
+	bool TellScrambleMode(const FString& Mode, bool bShips = false);
 	/** (-TheaterAirScrambleDemo) TC.scrambleDemo(): the stand-in's offer of an enemy raid on him now, or false where there is none. Changes nothing in the war. */
 	bool ScrambleDemo(FScrambleOffer& Out);
 	/** TC.scrambleLeave(Id, { rest }): his staff meets the raid; bRest (the card's tick) settles the rest of the month's raids too. OutJson: its answer as given. */

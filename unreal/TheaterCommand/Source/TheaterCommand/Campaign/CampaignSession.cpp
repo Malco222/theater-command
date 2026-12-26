@@ -3711,6 +3711,14 @@ namespace
 		Out.Escorts = Object->TryGetNumberField(TEXT("escorts"), Number) && Number >= 0.0 ? FMath::RoundToInt32(Number) : -1;
 		Out.Fighters = Object->TryGetNumberField(TEXT("fighters"), Number) && Number >= 0.0 ? FMath::RoundToInt32(Number) : -1;
 		Object->TryGetStringArrayField(TEXT("groups"), Out.Groups);
+		const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+		double X = 0.0, Y = 0.0;
+		if (Object->TryGetArrayField(TEXT("at"), At) && At && At->Num() == 2 && (*At)[0].IsValid() && (*At)[1].IsValid()
+			&& (*At)[0]->TryGetNumber(X) && (*At)[1]->TryGetNumber(Y))
+		{
+			Out.bAtSea = true; // (a fleet of his at sea: the row flyDefendShips)
+			Out.At = FVector2D(X, Y);
+		}
 		Object->TryGetBoolField(TEXT("demo"), Out.bDemo);
 	}
 
@@ -3994,7 +4002,7 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 
 // ---- (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable") ----
 
-bool FCampaignSession::TellScrambleMode(const FString& Mode)
+bool FCampaignSession::TellScrambleMode(const FString& Mode, bool bShips)
 {
 	// (The reviewer, 25 November: with the switch off the game makes the calls it made before, and no new one. The rules
 	// start at "never" at every load, so "never" is sent only where this load of them was told something else since.)
@@ -4003,7 +4011,7 @@ bool FCampaignSession::TellScrambleMode(const FString& Mode)
 		return false;
 	}
 	FString Json, Error;
-	if (!CallBattle(TEXT("scrambleMode"), FString::Printf(TEXT("[%s]"), *JsonQuote(Mode)), Json, Error))
+	if (!CallBattle(TEXT("scrambleMode"), FString::Printf(TEXT("[%s%s]"), *JsonQuote(Mode), bShips ? TEXT(",{\"ships\":true}") : TEXT("")), Json, Error))
 	{
 		// (rules without the scramble offer: nothing is asked of them again, and the month goes on as it always has)
 		bNoScrambleMode = true;

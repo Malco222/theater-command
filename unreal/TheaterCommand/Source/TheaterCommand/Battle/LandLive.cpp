@@ -536,6 +536,11 @@ namespace
 		// stop lands, the Mac holds 45 fps, the art director and a playtest pass it (ruling 217); -TheaterAirRuleDefend turns
 		// it on for a run. The campaign reads it (AAirBattle::DefendOn), as flyLive; it is never sent to the land rules.)
 		{ TEXT("flyDefend"), TEXT("Scramble your fighters"), TEXT("Every few months at most, an enemy air force in reach gathers for a great raid on you by day. The month stops on a SCRAMBLE card: take it and you fly your fighters against the raid in the battle in the air. Off: no such raid comes, and your staff meets all others."), TEXT("TheaterAirNoRuleDefend"), false, TEXT("TheaterAirRuleDefend") },
+		// (And over his ships, release 2, 26 December 2026: until then an enemy strike on his own fleet never stopped the month,
+		// so nobody could lead his carriers' fighters over his carriers. The month stops for one inside the same allowance as the
+		// row above, and only while that row and "Fly strikes on ships yourself" are on: AAirBattle::DefendShipsOn. The rules'
+		// half is TC.scrambleMode's { ships: true }, Rules/scramble-offer.ts; it is never sent to the land rules.)
+		{ TEXT("flyDefendShips"), TEXT("Scramble over your ships"), TEXT("The SCRAMBLE card also comes when enemy bombers and torpedo planes go for your carriers or battleships: take it and you lead the fighters over your own fleet. Still one card every few months at most. Needs \"Scramble your fighters\" and \"Fly strikes on ships yourself\". Off: your staff meets every strike on your ships."), TEXT("TheaterAirNoRuleDefendShips"), false, TEXT("TheaterAirRuleDefendShips") },
 		// (The raid camera holds steady, release 2: Brian, 26 November 2026 04:11Z, watching a raid, "the bombing video
 		// camera is super choppy", "the german planes kept hopping forward like it was buffering". The strategy camera
 		// goes with the aircraft it is on (AirDesk::Overview) instead of taking its crowd's middle whole, which jumped the
@@ -1141,7 +1146,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyRoam, flyTipVapor, flyLastShot, flyTroops, flyNight, flyShips, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, flyHullSea, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyRoam, flyTipVapor, flyLastShot, flyTroops, flyNight, flyShips, flyDefend, flyDefendShips, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, flyHullSea, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

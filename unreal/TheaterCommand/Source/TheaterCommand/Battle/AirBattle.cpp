@@ -13592,6 +13592,11 @@ bool AAirBattle::DefendOn()
 	return FLandLive::RuleNow(TEXT("flyDefend"));
 }
 
+bool AAirBattle::DefendShipsOn()
+{
+	return DefendOn() && FLandLive::RuleNow(TEXT("flyDefendShips")) && CampaignLiveOn(TEXT("fleet"));
+}
+
 void AAirBattle::EndPlay(const EEndPlayReason::Type Reason)
 {
 	SkyFinish(false); // (a turn of the clouds painted aside: done before the stage and the meshes it touches go)

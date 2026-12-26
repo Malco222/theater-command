@@ -30,25 +30,37 @@
 // raid by day on his ground that 'few' of his fighters or more go up to meet. By night next to none of them do, so a
 // night raid stays with the staff.
 //
+// His ships (the row `flyDefendShips`, TC.scrambleMode(mode, { ships: true })): a strike on a fleet of his at sea, or on his
+// ships in a harbor of his own, that his fighters go up to meet, stops the month too, inside the same allowance (Brian, 24
+// November 2026: "i want every air battle playable"). His carriers' own fighters over his carriers, against dive bombers and
+// torpedo planes. Told nothing of ships, no month stops for one, and the staff meets them all as before.
+//
 // Whatever fails here, the month as the staff fought it stands.
 
 import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import { fly, forecastAir, raidField, type RaidMeeting } from '../../../src/campaign/air';
 import { GREAT, dayRaid, nextGreatRaid, noteGreatRaid } from '../../../src/campaign/dayraid';
-import { airTicket } from '../../../src/battle/air/ticket';
+import { shipList } from '../../../src/campaign/navy';
+import { seaWhere } from '../../../src/campaign/sea-words';
+import { SHIP_KINDS, airTicket, flyKinds } from '../../../src/battle/air/ticket';
 import type { SeaPlayed } from '../../../src/battle/sea/handoff';
 import { placeName } from '../../../src/campaign/game';
 import { loadGame, saveGame } from '../../../src/campaign/save';
-import type { AirFleet, AirMission, Game } from '../../../src/campaign/types';
+import type { AirFleet, AirMission, Game, ShipClass, Ships } from '../../../src/campaign/types';
 import { raidWords, scrambleCalls, type ScrambleMode, type ScrambleOffer } from './scramble-demo';
 
 /** The most a month stops for him under 'every'. */
 export const MOST = 3;
 /** The fighters of his that must go up under 'every'; and under 'big' a fight's size, each side, and how open it must be (the raider's chance): a fight for the sky, and a raid of bombers, which he may be likelier to turn back. */
 const FEW = 20, BIG = { size: 40, high: 0.8, low: { superiority: 0.2, bomb: 0.1 } };
+/** A strike on his ships under 'big': a carrier or a battleship among them; fewer aircraft make one (a carrier has 30 to 40 fighters). It may be a little less open than a raid on a city: what he stands to lose is his to fight for, and his fighters sent high turn back about one strike in four that the staff's own way loses (30 staged strikes, four throws each, 26 December 2026). */
+const STRIKE = { size: 20, high: 0.9, low: 0.1 };
 
 /** The offer as the month's answer carries it (the contract's scramble object). */
-export type MonthScramble = Omit<ScrambleOffer, 'demo'>;
+export type MonthScramble = Omit<ScrambleOffer, 'demo'> & {
+  /** A strike on a fleet at sea: where on the map it lies ('target' is no province then, and is not told). */
+  at?: [number, number];
+};
 
 export interface ScrambleHooks {
   game: () => Game;
@@ -95,22 +107,54 @@ export function staffOnRaid(raider: number): string {
     : `Your staff fears it gets through: it would turn it back only about ${n} times in 100.`;
 }
 
+const sumShips = (all: Ships[]): Ships => all.reduce((s, x) => { for (const k in x) s[k as ShipClass] = (s[k as ShipClass] ?? 0) + x[k as ShipClass]; return s; }, {} as Ships);
+/** (as raidWords says it: exact under 50, the nearest ten from there up) */
+const about = (n: number): string => (n < 50 ? n : Math.round(n / 10) * 10).toLocaleString('en');
+
+/** A strike on his ships, for the card: whose aircraft, on which ships and where, how many, and what he has to meet them. */
+export function strikeWords(r: { adj: string; name: string; sea: string | null; ships: string; bombers: number; escorts: number; fighters: number; groups: string[] }): string {
+  const where = r.sea ? `${/^(the|force|task) /i.test(r.name) ? r.name : `the ${r.name}`} ${r.sea}` : `your ships at ${r.name}`;
+  return `${r.adj} aircraft are heading for ${where} (${r.ships}): about ${about(r.bombers)} bombers, ${r.escorts > 0 ? `with ${about(r.escorts)} fighters as escort` : 'with no escort'}. `
+    + `About ${about(r.fighters)} of your fighters can rise to meet them${r.groups.length ? ` (${r.groups.slice(0, 3).join(', ')}${r.groups.length > 3 ? ' and more' : ''})` : ''}.`;
+}
+
 export function scrambleOffers(h: ScrambleHooks) {
   const demo = scrambleCalls(h.game, h.airStartOn);
   let mode: ScrambleMode = 'never';
+  /** Strikes on his ships stop a month too. */
+  let ships = false;
   let stop: Stop | null = null;
   /** A month that has stopped at sea: the raids met as it was played, which come after his action there. */
   let atSea: { g: Game; turn: number; met: Met[]; back: () => boolean; sea: SeaPlayed } | null = null;
 
+  /** A strike on ships, and whether some of them are his. */
+  const strike = (r: { m: AirMission }): boolean => r.m === 'fleet' || r.m === 'harbour';
+  /** His carriers and battleships it goes for: what makes a strike worth stopping a month for. */
+  const great = (r: RaidMeeting): number => r.a.ships.reduce((n, x) => n + (x.nat === r.g.human ? (x.ships.cv ?? 0) + (x.ships.bb ?? 0) : 0), 0);
+  const onHisShips = (r: RaidMeeting, me: string): boolean => ships && strike(r) && r.a.ships.some((x) => x.nat === me);
+  /** With the battles over ships open to him, whatever he may fly of his own: a strike is ticketed as FLY IT YOURSELF would. */
+  function openShips<T>(on: boolean, f: () => T): T {
+    if (!on) return f();
+    const was = flyKinds();
+    flyKinds([...was, ...SHIP_KINDS]);
+    try { return f(); } finally { flyKinds(was); }
+  }
+
   /** Whether a raid is worth his flying it, by the setting. */
   function worth(r: RaidMeeting, his: number): boolean {
-    if (r.m !== 'bomb' && r.m !== 'superiority') return false;
+    if (r.m !== 'bomb' && r.m !== 'superiority' && !strike(r)) return false;
     if (mode === 'every') return his >= FEW;
     if (r.g.turn < nextGreatRaid(r.g)) return false;
+    if (strike(r)) {
+      if (his < STRIKE.size || r.a.B < STRIKE.size || !great(r)) return false;
+      const open = forecastAir(r.g, r.a, r.m, r.target).success;
+      return open >= STRIKE.low && open <= STRIKE.high;
+    }
     if (r.salt === GREAT) return true;
-    if (his < BIG.size || (r.m === 'bomb' ? r.a.B : r.a.E) < BIG.size) return false;
+    const m = r.m === 'bomb' ? 'bomb' : 'superiority';
+    if (his < BIG.size || (m === 'bomb' ? r.a.B : r.a.E) < BIG.size) return false;
     const chance = forecastAir(r.g, r.a, r.m, r.target).success;
-    return chance >= BIG.low[r.m] && chance <= BIG.high;
+    return chance >= BIG.low[m] && chance <= BIG.high;
   }
 
   /** The card of a raid about to be met, or null where the battle in the air can't be fought for it. */
@@ -120,7 +164,14 @@ export function scrambleOffers(h: ScrambleHooks) {
     const sum = (rows: typeof t.att.forces, k: string): number => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
     const bombers = sum(t.att.forces, 'bmr'), escorts = sum(t.att.forces, 'ftr'), fighters = sum(t.def.forces, 'ftr');
     if (fighters <= 0) return null;
-    const adj = r.g.nations[r.nat]?.adj ?? r.nat, name = placeName(r.g.regions[r.target].name), groups = [...new Set(t.def.forces.map((f) => f.name))];
+    const adj = r.g.nations[r.nat]?.adj ?? r.nat, groups = [...new Set(t.def.forces.map((f) => f.name))];
+    if (strike(r)) {
+      const his = r.a.ships.filter((x) => x.nat === me), fleet = r.m === 'fleet' ? his[0] : null, zone = fleet ? r.g.seas[fleet.zone] : null;
+      const name = fleet ? fleet.name : placeName(r.g.regions[r.target].name);
+      const words = `${strikeWords({ adj, name, sea: zone ? seaWhere(zone.name) : null, ships: shipList(sumShips(his.map((x) => x.ships))), bombers, escorts, fighters, groups })} ${staffOnRaid(forecastAir(r.g, r.a, r.m, r.target).success)}`;
+      return { id: key, kind: r.m as 'fleet', target: fleet ? -1 : r.target, name, nat: r.nat, adj, words, ticket: true, bombers, escorts, fighters, groups, ...(zone ? { at: [zone.x, zone.y] as [number, number] } : {}) };
+    }
+    const name = placeName(r.g.regions[r.target].name);
     const words = `${raidWords({ adj, name, bombers, escorts, fighters, groups })} ${staffOnRaid(forecastAir(r.g, r.a, r.m, r.target).success)}`;
     return { id: key, kind: r.m as 'bomb', target: r.target, name, nat: r.nat, adj, words, ticket: true, bombers, escorts, fighters, groups };
   }
@@ -133,8 +184,9 @@ export function scrambleOffers(h: ScrambleHooks) {
       if (given) return given;
       try {
         const me = r.g.human;
-        // (his ground, and the war on the table: a month looked at on a copy is nobody's raid)
-        if (!me || r.g !== h.game() || r.g.regions[r.target]?.ctrl !== me || (r.m !== 'bomb' && r.m !== 'superiority')) return undefined;
+        // (his ground or his ships, and the war on the table: a month looked at on a copy is nobody's raid)
+        if (!me || r.g !== h.game()) return undefined;
+        if (!onHisShips(r, me) && (r.g.regions[r.target]?.ctrl !== me || (r.m !== 'bomb' && r.m !== 'superiority'))) return undefined;
         const ids = r.fleets.map((f) => f.id), key = keyOf(r.g, r, ids), mine = fought.get(key);
         if (mine) { noteGreatRaid(r.g); return mine; }
         // (under 'big' the month's first, whose place a great raid takes where one comes after it)
@@ -142,7 +194,7 @@ export function scrambleOffers(h: ScrambleHooks) {
         if (!notes || full || asked.has(key)) return undefined;
         const his = r.a.def.reduce((s, x) => s + (x.f.nat === me ? x.f.ftr * x.w : 0), 0);
         if (!worth(r, his)) return undefined;
-        const offer = offerFor(r, me, ids, key);
+        const offer = openShips(strike(r), () => offerFor(r, me, ids, key));
         if (offer && mode === 'big') met.length = 0;
         if (offer) met.push({ key, text: saveGame(r.g), nat: r.nat, m: r.m, target: r.target, ids, salt: r.salt, offer });
       } catch { /* (the staff settles what cannot be told) */ }
@@ -208,10 +260,11 @@ export function scrambleOffers(h: ScrambleHooks) {
       atSea = null;
       return halt(out, held.met, held.back, held.sea, null);
     },
-    scrambleMode(m: string) {
+    scrambleMode(m: string, o?: { ships?: boolean }) {
       if (m === 'every' || m === 'big' || m === 'never') mode = m;
+      ships = o?.ships === true;
       demo.scrambleMode(m);
-      return { mode };
+      return ships ? { mode, ships } : { mode };
     },
     scrambleDemo: demo.scrambleDemo,
     scrambleStart(id: string) {
@@ -230,7 +283,7 @@ export function scrambleOffers(h: ScrambleHooks) {
         st.fought.set(key, fought);
         return { ok: true, again: true, note: 'Your fighters have met the raid. The month goes on.', after: afterCard(copy, rep, fought) };
       };
-      return h.airStartOn(war, m, target, ids, nat, 'def', settle);
+      return openShips(strike(st.open), () => h.airStartOn(war, m, target, ids, nat, 'def', settle));
     },
     scrambleLeave(id: string, o?: { rest?: boolean }): object | null {
       if (String(id).startsWith('demo:')) return demo.scrambleLeave(id, o);
