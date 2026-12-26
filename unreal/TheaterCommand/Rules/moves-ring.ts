@@ -14,7 +14,7 @@
 import { allied, atWar, fights, headline, placeName, roomForAll } from '../../../src/campaign/game';
 import { aboutMonths, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
 import { boundBy } from '../../../src/campaign/promised';
-import { reservesOf } from '../../../src/campaign/reserves';
+import { monthsAway, reservesOf } from '../../../src/campaign/reserves';
 import { inWords } from '../../../src/campaign/rifles';
 import { postedByHim } from '../../../src/campaign/round';
 import { SIEGE, besiegers, fieldCtrl, garrisonOf, guardOf, siegeView, type SiegeView } from '../../../src/campaign/siege';
@@ -88,7 +88,7 @@ function read(s: Game, rear = false): OpenRing[] {
       const all: Beside[] = [];
       if (sum < need * OVER) for (const c of free) {
         if (places.some((x) => x.id === c.reg)) continue;
-        const best = places.map((x) => ({ x, p: planMarch(s, c, x.id) })).filter((y) => y.p.ok).map((y) => ({ c, to: y.x.id, months: y.p.now ? 0 : Math.max(1, y.p.months) })).sort((a, b) => a.months - b.months || a.to - b.to)[0];
+        const best = places.map((x) => ({ x, p: planMarch(s, c, x.id) })).filter((y) => y.p.ok).map((y) => ({ c, to: y.x.id, months: y.p.now ? 0 : Math.max(1, monthsAway({ c, cost: 0, months: y.p.months })) })).sort((a, b) => a.months - b.months || a.to - b.to)[0];
         if (best) all.push(best);
       }
       for (const b of all.sort((a, x) => a.months - x.months || x.c.divs * x.c.str - a.c.divs * a.c.str || a.c.id - x.c.id)) {

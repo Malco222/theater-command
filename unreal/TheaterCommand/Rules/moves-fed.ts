@@ -7,6 +7,7 @@
 
 import { allied, handsUpIn, placeName, roomForAll } from '../../../src/campaign/game';
 import { aboutMonths, farGround, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
+import { monthsAway } from '../../../src/campaign/reserves';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { inWords } from '../../../src/campaign/rifles';
 import { inOrAt } from '../../../src/campaign/towns';
@@ -25,9 +26,9 @@ export interface FedWay { c: Corps; to: number; months: number; left: number }
 export function savedAlready(s: Game, c: Corps, left: number): boolean {
   const fed = s.human ? s.supply?.[s.human] : undefined;
   if (!fed) return false;
-  if (fed[c.reg] === 1) return true;
+  if (fed[c.reg]) return true;
   const to = marchOf(s, c);
-  return to >= 0 && fed[to] === 1 && (marchState(s, c)?.months ?? 99) < left;
+  return to >= 0 && !!fed[to] && (marchState(s, c)?.months ?? 99) < left;
 }
 /** The corps of one place that go back, and those the page can name no ground for. */
 export interface FedPlace { from: number; go: FedWay[]; stuck: Corps[] }
@@ -50,15 +51,15 @@ let kept: { s: Game; mark: string; plan: FedPlace[] } | null = null;
 function planOf(s: Game): FedPlace[] {
   const me = s.human, fed = me ? s.supply?.[me] : undefined;
   if (!me || !fed || !s.nations[me]?.alive) return [];
-  // (One that stands on such ground already, or is on its way to it, has its order.)
-  const hungry = s.corps.filter((c) => !c.dead && c.nat === me && c.town === undefined && (handsUpIn(s, c) ?? 9) <= LEFT && fed[c.reg] !== 1 && fed[marchOf(s, c)] !== 1);
+  // (One that stands on such ground already, or comes to it in time by the march it is on, has its order. A supply dump itself is written 2, the ground it feeds 1.)
+  const hungry = s.corps.filter((c) => !c.dead && c.nat === me && c.town === undefined && (handsUpIn(s, c) ?? 9) <= LEFT && !savedAlready(s, c, handsUpIn(s, c)!));
   const by = new Map<number, Corps[]>();
   for (const c of hungry) by.set(c.reg, [...(by.get(c.reg) ?? []), c]);
   const bound = new Map<number, Corps[]>(), out: FedPlace[] = [];
   for (const [from, cs] of [...by].sort((a, b) => Math.min(...a[1].map((c) => handsUpIn(s, c)!)) - Math.min(...b[1].map((c) => handsUpIn(s, c)!)) || b[1].length - a[1].length || a[0] - b[0])) {
     // The nearest supplied ground of his own side by land, a ring at a time.
     const seen = new Set([from]), q = [from], near: number[] = [];
-    for (let i = 0; i < q.length && near.length < NEAREST; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && allied(s, me, s.regions[k].ctrl)) { seen.add(k); q.push(k); if (fed[k] === 1) near.push(k); }
+    for (let i = 0; i < q.length && near.length < NEAREST; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && allied(s, me, s.regions[k].ctrl)) { seen.add(k); q.push(k); if (fed[k]) near.push(k); }
     const place: FedPlace = { from, go: [], stuck: [] };
     for (const c of cs.sort((a, b) => handsUpIn(s, a)! - handsUpIn(s, b)! || a.id - b.id)) {
       const ground = farGround(s, c);
@@ -67,7 +68,8 @@ function planOf(s: Game): FedPlace[] {
         if (!roomForAll(s, s.regions[to], [...(bound.get(to) ?? []), c])) continue;
         const p = planMarch(s, c, to, { ground: () => ground });
         if (!p.ok) continue;
-        const months = p.now ? 0 : Math.max(1, p.months);
+        // (A plan counts this month too for a corps that can still move in it: the march goes on as the next one opens.)
+        const months = p.now ? 0 : Math.max(1, monthsAway({ c, cost: 0, months: p.months }));
         if (!best || months < best.months) best = { c, to, months, left: handsUpIn(s, c)! };
       }
       if (best) { place.go.push(best); bound.set(best.to, [...(bound.get(best.to) ?? []), c]); } else place.stuck.push(c);
