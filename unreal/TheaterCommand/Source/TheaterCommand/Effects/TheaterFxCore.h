@@ -482,7 +482,6 @@ namespace TheaterFx
 		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
 		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
 		double FilmThins = 0.0;
-		double FilmVeil = 1.0; // (mist, lit as a blast's water is, FilmHotS over 0: how much of it there is at its thickest, for it is seen through)
 	};
 
 	class Battle

@@ -18707,8 +18707,9 @@ namespace TheaterFx
 		// 150 m off, Spout's domes were white balls of cotton wool lying on it). Her air comes up in gusts for boil_s seconds:
 		// low rags of water torn up everywhere across the patch (rags), here and there a jet of water and air (jets), between
 		// them the sea beaten to white lace, which spreads and breaks up (lace), and off the top of it all a mist down the
-		// wind (mist). The first two are the filmed column of water, low and wide or high and narrow, the others the filmed
-		// smoke in the water's white, as a big gun's blast lays it on the sea (GunBlast)
+		// wind (mist). The lace is the filmed smoke in the water's white, as a big gun's blast lays it on the sea (GunBlast);
+		// the others are the filmed column of water, low and wide, high and narrow, or thin and slow. (The mist was that smoke
+		// too: from low on the water each piece of it was a pale plate with an edge, and three over each other a stack of them)
 		auto Many = [&](const char* Key, double A, double B)
 		{
 			const Span S = Range(P + Key, A, B);
@@ -18726,51 +18727,46 @@ namespace TheaterFx
 			return Vec(At.X + std::cos(Way) * Off, At.Y + std::sin(Way) * Off, 0.0);
 		};
 		const int NLace = Many("lace", 3.0, 5.0), NRags = Many("rags", 9.0, 13.0), NJets = Many("jets", 2.0, 4.0), NMist = Many("mist", 2.0, 4.0);
-		for (int I = 0; I < NLace + NMist; ++I)
+		for (int I = 0; I < NLace; ++I)
 		{
-			const bool bLies = I < NLace;
-			const Vec Spot = Place(0.0, bLies ? 0.8 : 0.7);
+			const Vec Spot = Place(0.0, 0.8);
 			const double Sea = Height(Spot.X, Spot.Y);
 			Bit B;
 			B.Film = 2;
 			B.FilmFlip = D.U() < 0.5;
 			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
 			B.FilmSeat = Vec(Spot.X, Spot.Y, Sea);
-			B.From = Vec(Spot.X, Spot.Y, Sea + (bLies ? 0.0 : 0.3 * High));
-			B.bAfloat = bLies; // (afloat and standing, LayBlast tears it as spray: hard white scraps against her side)
-			B.bFilmLies = bLies;
-			B.Born = bLies ? T0 + 0.6 * Boils * D.U() * D.U() : Gust() + 0.4;
-			B.Life = SafeNum((bLies ? LaceS : MistS).Pick(D), 0.2, 120.0, 8.0);
-			B.FadeIn = bLies ? 0.7 : 0.5;
-			B.RMid = Reach * (bLies ? D.U(0.38, 0.6) : D.U(0.3, 0.5));
+			B.From = Vec(Spot.X, Spot.Y, Sea);
+			B.bAfloat = B.bFilmLies = true;
+			B.Born = T0 + 0.6 * Boils * D.U() * D.U();
+			B.Life = SafeNum(LaceS.Pick(D), 0.2, 120.0, 8.0);
+			B.FadeIn = 0.7;
+			B.RMid = Reach * D.U(0.38, 0.6);
 			B.R0 = 0.35 * B.RMid;
-			B.R1 = B.RMid * (bLies ? D.U(1.3, 1.7) : D.U(1.8, 2.6));
-			B.GrowBy = std::min(bLies ? 2.2 : 1.6, 0.4 * B.Life);
+			B.R1 = B.RMid * D.U(1.3, 1.7);
+			B.GrowBy = std::min(2.2, 0.4 * B.Life);
 			B.GrowEarly = 0.6;
 			B.Grow = 0.8;
-			B.FilmFlat = bLies ? 1.0 : D.U(0.4, 0.62);
-			B.Rise = bLies ? 0.0 : D.U(0.2, 0.7);
-			B.Windage = bLies ? 0.0 : D.U(0.6, 0.85);
-			B.Col = B.Col2 = Water * (bLies ? D.U(0.86, 0.96) : D.U(0.84, 0.96));
-			B.Alpha = bLies ? LaceAlpha * D.U(0.8, 1.0) : 0.9;
-			B.FilmVeil = bLies ? 1.0 : MistAlpha * D.U(0.7, 1.0);
-			B.Hold = bLies ? 0.25 : 1.0;
-			B.FilmThins = bLies ? 0.35 : 0.02;
-			B.Turn = bLies ? D.U(-Pi, Pi) : D.U(-0.15, 0.15);
+			B.Rise = B.Windage = 0.0;
+			B.Col = B.Col2 = Water * D.U(0.86, 0.96);
+			B.Alpha = LaceAlpha * D.U(0.8, 1.0);
+			B.Hold = 0.25;
+			B.FilmThins = 0.35;
+			B.Turn = D.U(-Pi, Pi);
 			B.FilmHotS = 0.3;
 			B.FilmPaint = 1.0;
-			B.FilmRollS = bLies ? 4.0 : 1.6;
+			B.FilmRollS = 4.0;
 			Bits.push_back(B);
 		}
-		for (int I = 0; I < NRags + NJets; ++I)
+		for (int I = 0; I < NRags + NJets + NMist; ++I)
 		{
-			const bool bJet = I >= NRags;
-			const Vec Spot = Place(0.0, bJet ? 0.55 : 1.0);
-			const double Its = High * (bJet ? D.U(0.9, 1.7) : D.U(0.22, 0.6)), Tall = Its * WaterTallM / WaterHighM;
+			const bool bJet = I >= NRags && I < NRags + NJets, bMist = I >= NRags + NJets;
+			const Vec Spot = Place(0.0, bJet ? 0.55 : bMist ? 0.7 : 1.0);
+			const double Its = High * (bJet ? D.U(0.9, 1.7) : bMist ? D.U(0.8, 1.3) : D.U(0.22, 0.6)), Tall = Its * WaterTallM / WaterHighM;
 			Bit S;
 			S.Film = 5;
-			S.Born = Gust();
-			S.Life = WaterLastsS * std::sqrt(Its / WaterHighM) * D.U(1.0, 1.4);
+			S.Born = Gust() + (bMist ? 0.4 : 0.0);
+			S.Life = bMist ? SafeNum(MistS.Pick(D), 0.2, 120.0, 6.0) : WaterLastsS * std::sqrt(Its / WaterHighM) * D.U(1.0, 1.4);
 			S.R1 = 0.25 * Tall * (bJet ? D.U(0.75, 1.2) : D.U(1.8, 3.2));
 			S.R0 = S.R1 * D.U(0.9, 1.3);
 			S.FilmTall = 0.5 * Tall / S.R1;
@@ -18778,11 +18774,11 @@ namespace TheaterFx
 			S.From = Vec(Spot.X, Spot.Y, Height(Spot.X, Spot.Y) + 0.5 * Tall - Tall * WaterUnderM / WaterTallM);
 			S.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
 			S.FilmFlip = D.U() < 0.5;
-			S.FilmLean = Vec(Wind.X, Wind.Y, 0.0) * 0.12 + Vec(D.Bell(), D.Bell(), 0.0) * (0.12 * High);
+			S.FilmLean = Vec(Wind.X, Wind.Y, 0.0) * (bMist ? 0.35 : 0.12) + Vec(D.Bell(), D.Bell(), 0.0) * (0.12 * High);
 			S.bAfloat = true;
 			S.Col = Water;
 			S.Col2 = Water.Mix(Foot, bJet ? 0.6f : 0.35f);
-			S.Alpha = D.U(0.75, 1.0);
+			S.Alpha = bMist ? MistAlpha * D.U(0.7, 1.0) : D.U(0.75, 1.0);
 			Bits.push_back(S);
 		}
 	}
@@ -19817,7 +19813,7 @@ namespace TheaterFx
 		const double A = Veil * Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
 		{
-			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5) * B.FilmVeil, Come, Old, Eaten, Dark, Lit, Eye);
+			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5), Come, Old, Eaten, Dark, Lit, Eye);
 		}
 		// (it stands on the sea and is never cut by it)
 		const double Low = std::max(Height(At.X, At.Y), B.FilmFloor) + 0.8 * Half;
