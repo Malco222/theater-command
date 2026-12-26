@@ -1,6 +1,10 @@
+// @ts-ignore (node's own, not typed here)
 import { spawnSync } from 'node:child_process';
+// @ts-ignore (node's own, not typed here)
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+// @ts-ignore (node's own, not typed here)
 import { tmpdir } from 'node:os';
+// @ts-ignore (node's own, not typed here)
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
