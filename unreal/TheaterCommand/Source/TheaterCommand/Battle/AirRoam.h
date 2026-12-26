@@ -170,7 +170,7 @@ public:
 		AirShow::Vec At, Goes;
 		double Span = 12.0;
 		int Key = 0, Side = 0;
-		bool bFighter = false, bFalling = false, bFiring = false;
+		bool bFighter = false, bFalling = false, bFiring = false, bBurning = false;
 	};
 	static void Fliers(const AirShow::Show& Show, std::vector<Flier>& Out);
 
