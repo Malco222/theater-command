@@ -140,6 +140,12 @@ public:
 	 */
 	TFunction<void(const FString&)> HandBack;
 	/**
+	 * (release 2, the playtest of 26 December, find 3) As HandBack, but run once as soon as the rules have ended the
+	 * battle, before the after card is read: the campaign books it then, so a game closed on that card keeps the battle.
+	 * HandBack still comes at CONTINUE with the same result, which the rules settle once.
+	 */
+	TFunction<void(const FString&)> OnOver;
+	/**
 	 * (release 2, camera specials) The names corps have earned (nicknames.ts), by the campaign's corps id, where the map
 	 * shows them on the flags: given by the campaign before the battle opens. With -TheaterLandNickCard the film cards a
 	 * corps' name on its first kill it can show (LandEye World::Nickname, by the block's corps). Empty: no card.
