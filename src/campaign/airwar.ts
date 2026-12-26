@@ -341,8 +341,8 @@ export function airfieldCard(g: Game, region: number, viewer: string | null = g.
   const field = fieldRow(g, region, viewer, sightOf(g, viewer));
   const E = AIRWAR.fields.engineers, built = g.flags[`wk:field:${region}`] ?? 0;
   const build = built < E
-    ? `An engineer corps standing here can ${field ? 'enlarge it' : 'lay one out'} in a month, as far as ${E} levels built. Larger ones are ordered and paid for on its BUILD board.`
-    : 'It is as large as field engineers can make it. Larger ones are ordered and paid for on its BUILD board.';
+    ? field ? 'An engineer corps standing here enlarges it in a month. Larger still is ordered on BUILD.' : 'An engineer corps standing here lays one out in a month, or it is ordered on BUILD.'
+    : 'Field engineers can make it no larger. Anything larger is ordered on BUILD.';
   if (!field) return { region, name: r.name, field: null, note: `There is no airfield at ${placeName(r.name)}: no aircraft can be based here.`, build, aboard: '', hidden: false, rows: [] };
   const hidden = field.groups < 0;
   const rows = hidden ? [] : g.airFleets.filter((f) => f.base === region && !afloat(f) && flying(f)).map((f) => groupRow(g, f, viewer));
