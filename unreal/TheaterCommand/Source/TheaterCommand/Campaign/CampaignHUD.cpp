@@ -8865,7 +8865,7 @@ namespace
 									// (Ruling 87.) "No moves left this month." in brass, before what to do about it.
 									+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 									[
-										SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(BrightBrass)
+										SAssignNew(FootLead, STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(BrightBrass)
 										.Visibility_Lambda([Tray]() { const FArmyTray* Info = Tray(); return Info && !Info->HintLead.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 										.Text_Lambda([Tray]() { const FArmyTray* Info = Tray(); return Info ? Info->HintLead : FText::GetEmpty(); })
 									]
@@ -8873,6 +8873,13 @@ namespace
 									[
 										SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted)
 										.Text_Lambda([Tray]() { const FArmyTray* Info = Tray(); return Info ? Info->Hint : FText::GetEmpty(); })
+										// (26 December 2026.) BY SEA with islands too small for the hand made one line of it, past the tray and off
+										// the screen: it folds where the orders do.
+										.WrapTextAt_Lambda([this]()
+										{
+											const float Lead = FootLead.IsValid() && FootLead->GetVisibility().IsVisible() ? static_cast<float>(FootLead->GetDesiredSize().X) + 5.0f : 0.0f;
+											return FMath::Max(320.0f, OrdersRoom() - Lead);
+										})
 									]
 								]
 							])
@@ -28469,6 +28476,7 @@ namespace
 		TSharedPtr<SWrapBox> TrayOrders; // (tc.UI.UnitBoard, 9 December 2026: a wrap box, so the orders fold short of the small map)
 		TSharedPtr<SWrapBox> TraySlimLine; // (release 2, tc.UI.SlimTray: while the division cards are hidden, a plate for each corps)
 		TSharedPtr<SHorizontalBox> TrayRail;
+		TSharedPtr<STextBlock> FootLead; // (the brass words before the tray's last line: what they leave it of the width)
 		TSharedPtr<SVerticalBox> TownBarBox;
 		int32 ShownTownBar = -1;
 		// (Release 2, tc.UI.UnitBoard) The town's TROOPS board at the screen's foot, and whether it was laid out for the panel
