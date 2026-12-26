@@ -234,6 +234,7 @@ void FSeaUnder::Bind(const FRoom& InRoom, const SeaShow::Field& InBoard)
 	bRealSound = FParse::Param(FCommandLine::Get(), TEXT("TheaterUnderSound")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterOldSounds"))
 		&& SoundOf(TEXT("under_charge_near_01")) != nullptr;
 	Ears.Begin(Board.Seed);
+	Splashed.Reset();
 	ReadSun();
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: the view under the water is %s (Shift+U turns it on or off; U goes under by hand). The stage's sun stands %.0f deg up from %.0f deg: the water's day %.2f."),
 		bOn ? TEXT("on") : TEXT("off"), SunUp, SunFrom, Daylight);
@@ -1153,6 +1154,21 @@ void FSeaUnder::Hear(const SeaShow::Show& Show, double Now, bool bSkip)
 			DueNow.RemoveAtSwap(K);
 		}
 	}
+	if (bRealSound && bUnder)
+	{
+		// (the charges about the eye as they were last laid: each heard as it comes through the surface)
+		for (const SeaUnder::Drum& D : InWater.Drums)
+		{
+			if (D.At.Z > -4.0 && !Splashed.Contains(D.Key))
+			{
+				Splashed.Add(D.Key);
+				if (!bSkip)
+				{
+					Later(Ears.Splash(Now, FVector::Dist(World(D.At), EyeNow) / Room.UnitsPerMetre), Now);
+				}
+			}
+		}
+	}
 	const int32 Who = BoatNow();
 	const SeaShow::ShipOut* Boat = Who >= 0 ? Show.Ship(Who) : nullptr;
 	if (bSkip || Since < 0.0 || !Boat)
@@ -1351,6 +1367,12 @@ void FSeaUnder::HearRunning(const SeaShow::Show& Show, bool bHeard)
 		}
 	}
 	Running.Step(Best, Fish, FApp::GetDeltaTime());
+	// (a blow stuns the ear: the steady sounds step back under it and return)
+	const double Hears = Ears.Hears(HeardTo);
+	if (UAudioComponent* Roar = UnderBed.Get())
+	{
+		Roar->SetVolumeMultiplier(static_cast<float>(Hears));
+	}
 	const TPair<UAudioComponent*, double> Loops[] = { { Screws.Get(), Running.Ship.Close }, { ScrewsOff.Get(), Running.Ship.Off }, { FishRun.Get(), Running.Fish } };
 	for (const TPair<UAudioComponent*, double>& Loop : Loops)
 	{
@@ -1361,7 +1383,7 @@ void FSeaUnder::HearRunning(const SeaShow::Show& Show, bool bHeard)
 		const bool bAudible = Loop.Value > 0.003;
 		if (bAudible)
 		{
-			Loop.Key->SetVolumeMultiplier(static_cast<float>(Loop.Value));
+			Loop.Key->SetVolumeMultiplier(static_cast<float>(Loop.Value * Hears));
 			Loop.Key->SetPitchMultiplier(Loop.Key == FishRun.Get() ? 1.0f : static_cast<float>(Running.Ship.Pitch));
 			if (!Loop.Key->IsPlaying())
 			{
