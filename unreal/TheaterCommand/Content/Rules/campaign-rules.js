@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1d690919c 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4ba3f6b93 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -40313,8 +40313,8 @@
     part: { look: 3, attack: 4, defence: 2, raid: 0.6, sea: 2, pledge: 8, light: 0.4, full: 0.9, after: 3, young: 4, least: 6, floor: 0.02, quiet: 6, most: 0.5, apart: 0.25 },
     _calls: "After 'idle' months of it an ally may call on him: no sooner than 'gap' months after the last call, one that sees an enemy never (it has given up on him). The chance a month is 'base' and 'need' more for one with its back to the wall. An ally whose own war goes well shrugs instead (its need under 'calm'), and says so once: every place it took from the enemy in the months counted, less those it lost, takes 'tide' off its need. Its answer waits 'wait' months.",
     calls: { idle: 3, gap: 4, base: 0.2, need: 0.7, danger: 0.45, calm: 0.25, wait: 1, tide: 0.15 },
-    _help: "The other way round: an ally that sees a friend sends goods of its own accord once he is hard pressed himself: at a need of 'from', every 'gap' months at the soonest, for 'months'.",
-    help: { from: 0.5, gap: 8, months: 3, share: 0.1 },
+    _help: "The other way round: an ally that sees a friend sends goods of its own accord once he is hard pressed himself: at a need of 'from', every 'gap' months at the soonest, for 'months'. Not one he wronged in the last 'sore' months (a word broken to it, its call left unanswered, a favor it called in turned down: anything worse than a polite no).",
+    help: { from: 0.5, gap: 8, months: 3, share: 0.1, sore: 8 },
     _credit: "What an ally risks on his word. It sends goods ahead for something he has promised to do (an attack, a landing, troops, ground) only where his word is worth 'advance' or more with it; otherwise it sends them once it sees him do it. It takes his promise of a favor only where his word is worth 'iou' or more with it, and to all his allies together he can owe 'owe' favors at a time: one more for each promise he kept that is still remembered, 'most' at the most. (Before this an ally paid in full for an attack that never came, and one that was lied to was the only one that knew.)",
     credit: { advance: 1.05, iou: 0.97, owe: 1, most: 4 },
     _leave: "Leaving an alliance: after 'notice' months' warning, or overnight. The alliance he left does not have him back for 'back' months. (A pretend Britain gave notice, left and joined again the same day, three times in nine months.)",
@@ -46077,16 +46077,16 @@
       if (r.turn < g2.turn - 1) break;
       if (r.mission === "superiority" && r.region >= 0 && (r.attNat === nat || allied(g2, r.attNat, nat))) bombed.add(r.region);
     }
-    let all = 0, fit4 = 0;
+    let all = 0, fit5 = 0;
     for (const f of g2.airFleets) {
       if (f.ftr <= 0 || f.close || !atWar(g2, f.nat, nat) || !guardsLand(g2, f, region, holder)) continue;
       const n = f.ftr * cover(kmTo(g2, f, region), airRange(f, g2).ftr) * crowding(g2, f);
       if (n <= 0) continue;
       all += n;
       const down = wx && grounded(g2, f) || wrecked(g2, f) || f.ready <= AC.sky.knocked + 1e-9 && bombed.has(f.base);
-      if (!down) fit4 += n;
+      if (!down) fit5 += n;
     }
-    return all >= AIR.sky.least && fit4 < AIR.sky.least;
+    return all >= AIR.sky.least && fit5 < AIR.sky.least;
   }
   function numbers(g2, nat, region) {
     return { a: airOverBattle(g2, /* @__PURE__ */ new Set([nat]), foesOf(g2, nat, region), region), d: airOverBattle(g2, foesOf(g2, nat, region), /* @__PURE__ */ new Set([nat]), region) };
@@ -53108,7 +53108,7 @@
   function sector(g2, nat, f, least, beside2, only) {
     const ours2 = new Set(f.ours);
     const prize2 = objectives(g2, f).slice(0, 8);
-    const fit4 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && !c.hold && c.town === void 0 && c.leave === void 0 && c.org >= FIT_ORG;
+    const fit5 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && !c.hold && c.town === void 0 && c.leave === void 0 && c.org >= FIT_ORG;
     let best = null;
     for (const id of f.edge) {
       const t = g2.regions[id];
@@ -53122,7 +53122,7 @@
       let room2 = 0;
       for (const j of doors) {
         const r = g2.regions[j];
-        for (const c of r.units) if (fit4(c)) front.push(c);
+        for (const c of r.units) if (fit5(c)) front.push(c);
         room2 += Math.max(0, roomLeft(g2, r, nat, r.units.filter((u) => allied(g2, nat, u.nat) && !roomless(g2, u)).length));
       }
       for (const j of doors) for (const k of g2.regions[j].nb) {
@@ -53130,7 +53130,7 @@
         seen2.add(k);
         const r = g2.regions[k];
         if (allied(g2, nat, fieldCtrl(g2, r))) {
-          for (const c of r.units) if (fit4(c)) back.push(c);
+          for (const c of r.units) if (fit5(c)) back.push(c);
         }
       }
       back.sort((a, b) => atkP(g2, b) - atkP(g2, a) || a.id - b.id);
@@ -53917,7 +53917,7 @@
   }
   function planBeside(g2, nat, you) {
     if (nat === g2.human || !planOn(g2, nat, you)) return null;
-    const fit4 = SECONDFRONT.plan.fit, months6 = STRENGTH?.months ?? 3;
+    const fit5 = SECONDFRONT.plan.fit, months6 = STRENGTH?.months ?? 3;
     const forces2 = [];
     for (const b of Object.keys(g2.nations).sort()) {
       const x = g2.nations[b];
@@ -53931,7 +53931,7 @@
         seen2.add(c.reg);
         const q = g2.regions[c.reg];
         if (!q.port || !q.seas.length || !(q.ctrl === b || allied(g2, b, q.ctrl))) continue;
-        const corps2 = q.units.filter((u) => u.nat === b && !u.dead && fights(u) && !u.hold && !u.airborne && u.town === void 0 && u.joint === void 0 && u.str >= fit4);
+        const corps2 = q.units.filter((u) => u.nat === b && !u.dead && fights(u) && !u.hold && !u.airborne && u.town === void 0 && u.joint === void 0 && u.str >= fit5);
         if (!corps2.length) continue;
         shut ?? (shut = g2.seas.map((z) => closedTo(g2, z.id, b)));
         forces2.push({ b, plan, d: lanes(g2, b, q, shut), corps: corps2 });
@@ -62694,8 +62694,8 @@
     const q = g2.regions[(g2.flags[`st:quay:${nat}:o`] ?? 0) - 1];
     const count6 = q ? ph.staging?.[q.name] ?? 0 : 0;
     if (!q || !count6 || !allied(g2, nat, q.ctrl)) return;
-    const fit4 = (u) => fights(u) && u.str >= SECONDFRONT.plan.fit;
-    let have = q.units.filter((u) => u.nat === nat && !u.dead && massed.has(u.id) && fit4(u)).length;
+    const fit5 = (u) => fights(u) && u.str >= SECONDFRONT.plan.fit;
+    let have = q.units.filter((u) => u.nat === nat && !u.dead && massed.has(u.id) && fit5(u)).length;
     if (have >= count6) return;
     const theatre = scope;
     if (theatre && !theatre.has(q.id)) scope = /* @__PURE__ */ new Set([...theatre, ...quayRoad(g2, nat, q)]);
@@ -62704,7 +62704,7 @@
       const reach3 = Math.max(3, SECONDFRONT.plan.reach ?? 3);
       const lone = (c) => g2.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort").length < 2;
       const faced = (c) => g2.regions[c.reg].nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0);
-      const pool = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== "fort" && c.kind !== "eng" && !KIND[c.kind].mobile && fit4(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g2, c) && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach3 && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g2.regions[c.reg].name in ph.staging)).sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
+      const pool = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== "fort" && c.kind !== "eng" && !KIND[c.kind].mobile && fit5(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g2, c) && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach3 && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g2.regions[c.reg].name in ph.staging)).sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
       for (const c of pool) {
         if (have >= count6) break;
         walkToward(g2, c, q);
@@ -63594,10 +63594,10 @@
     }
     const waits4 = (c) => g2.flags[`st:hopUp:${c.id}`] !== void 0;
     const booked2 = farOn(g2);
-    const fit4 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && !c.town && c.joint === void 0 && (!c.hold || waits4(c)) && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !planned4.has(c) && !onFront(c) && !(booked2 && bookedAhead(g2, c));
+    const fit5 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && !c.town && c.joint === void 0 && (!c.hold || waits4(c)) && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !planned4.has(c) && !onFront(c) && !(booked2 && bookedAhead(g2, c));
     const quays = /* @__PURE__ */ new Map();
     for (const c of g2.corps) {
-      if (!fit4(c)) continue;
+      if (!fit5(c)) continue;
       const q = g2.regions[c.reg];
       if (!q.port || !q.seas.length || !pacificGround(g2, q) || !allied(g2, nat, q.ctrl) || hasFront(q)) continue;
       const at8 = quays.get(q.id);
@@ -64089,7 +64089,7 @@
     const O = overseasOf(g2, nat);
     if (!O) return;
     const n = g2.nations[nat];
-    const fit4 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && !c.town && c.joint === void 0 && c.supplied && c.str >= 0.7 && c.ap >= c.apMax && !onFront(c);
+    const fit5 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && !c.town && c.joint === void 0 && c.supplied && c.str >= 0.7 && c.ap >= c.apMax && !onFront(c);
     const byWorth2 = (a, b) => atkPower(g2, b) - atkPower(g2, a) || a.id - b.id;
     const went = (c) => {
       c.hold = false;
@@ -64124,7 +64124,7 @@
     };
     if (front) {
       const hopQuays = new Set(hopAims(g2, nat).map((a) => a.from.id));
-      for (const c of g2.corps.filter(fit4).sort(byWorth2)) {
+      for (const c of g2.corps.filter(fit5).sort(byWorth2)) {
         if (liftLeft(g2, nat) < 1) break;
         const here = g2.regions[c.reg];
         if (here.owner === nat || !here.port || front.ground[here.id] || !allied(g2, nat, here.ctrl)) continue;
@@ -64174,7 +64174,7 @@
       const lead2 = firstOnRun(run.ocean);
       const theirs = (c) => !lead2 && !!c.elite && leads.has(c.elite);
       const inOrder2 = lead2 ? (a, b) => Number(b.elite === lead2) - Number(a.elite === lead2) || byWorth2(a, b) : byWorth2;
-      for (const c of run.from.units.filter((u) => fit4(u) && !u.hold && !(door2 && massed.has(u.id)) && !theirs(u)).sort(inOrder2)) {
+      for (const c of run.from.units.filter((u) => fit5(u) && !u.hold && !(door2 && massed.has(u.id)) && !theirs(u)).sort(inOrder2)) {
         if (spare2 <= 0 || more <= 0 || (g2.flags[key10] ?? 0) < 1 || liftLeft(g2, nat) < 1) break;
         const carried3 = Math.ceil(((STRENGTH?.months ?? 3) - 1) * run.share * n.sealift);
         const put4 = (ps) => ps.find((p) => goes(c, p, run.from, carried3));
@@ -78287,8 +78287,9 @@
     const me = g2.human, H = NAME2.help, B3 = nameBook(g2);
     if (B3.helped !== void 0 && g2.turn - B3.helped < H.gap || friendNeed(g2, me) < H.from) return;
     let best = null;
+    const sore = (nat) => B3.deeds.some((d) => g2.turn - d.turn < H.sore && NAME2.deeds[d.kind].to < NAME2.deeds.declined.to && !!d.to?.includes(nat));
     for (const nat of alliesOf(g2)) {
-      if (regardOf(g2, nat) !== "friend" || needOf(g2, nat) >= H.from || !wayOpen(g2, nat, me)) continue;
+      if (regardOf(g2, nat) !== "friend" || needOf(g2, nat) >= H.from || sore(nat) || !wayOpen(g2, nat, me)) continue;
       for (const good of ["pp", "oil", "sup"]) {
         const most = canSend2(g2, nat, good), amt = Math.min(most, Math.max(2, Math.round(most * H.share * 4))), v = amt >= 1 ? goodsWorth(g2, me, good, amt, H.months) : 0;
         if (v > (best?.v ?? 0)) best = { nat, x: { kind: "goods", good, amt: Math.floor(amt), months: H.months }, v };
@@ -79133,7 +79134,10 @@
     return deal3;
   }
   var termOf = (v) => ({ kind: v.kind, ...v.enemy ? { enemy: v.enemy } : {}, ...v.at !== void 0 && (v.kind !== "land" || v.named) ? { at: v.at } : {}, ...v.n ? { n: v.n } : {}, ...v.good ? { good: v.good, amt: v.amt, months: Math.max(0, (v.months ?? 0) - (v.sent ?? 0)) } : {}, ...v.then ? { then: 1 } : {}, by: v.kind === "land" ? v.last : v.first, ...v.kind === "strike" && v.last - v.first > M2.grace ? { next: 1 } : {} });
-  var pledgeWords = (g2, v) => termWords(g2, { ...termOf(v), ...v.months ? { months: v.months } : {} }, v.by !== g2.human, v.by);
+  var pledgeWords = (g2, v) => {
+    const words3 = termWords(g2, { ...termOf(v), ...v.months ? { months: v.months } : {} }, v.by !== g2.human, v.by);
+    return v.refund ? words3.replace(/^Sends?/, "$& back") : words3;
+  };
   function close2(g2, v, end2, why = "") {
     v.end = end2;
     v.ended = g2.turn;
@@ -79143,6 +79147,7 @@
     }
     if (why) v.why = why;
     if (end2 === "off") return;
+    if (v.refund && end2 === "kept") return;
     const B3 = council(g2), book4 = v.by === g2.human ? B3.mine : B3.word, who = v.by === g2.human ? v.to : v.by;
     const w = book4[who] ?? (book4[who] = [0, 0]);
     w[end2 === "kept" ? 0 : 1]++;
@@ -79171,7 +79176,7 @@
     delete B3.letters;
     delete B3.meet;
   }
-  var spoken = (g2, v) => v.kind === "strike" ? `an attack on ${at(g2, v.at)}` : v.kind === "busy" ? `an attack on ${The2(g2, v.enemy)}` : v.kind === "land" ? v.named ? `a landing at ${at(g2, v.at)}` : `a landing by sea against ${The2(g2, v.enemy)}` : v.kind === "war" ? `war on ${The2(g2, v.enemy)}` : v.kind === "goods" ? `${goodsWords(v.good, v.amt)} a month` : `${v.n} corps at ${at(g2, v.at)}`;
+  var spoken = (g2, v) => v.kind === "strike" ? `an attack on ${at(g2, v.at)}` : v.kind === "busy" ? `an attack on ${The2(g2, v.enemy)}` : v.kind === "land" ? v.named ? `a landing at ${at(g2, v.at)}` : `a landing by sea against ${The2(g2, v.enemy)}` : v.kind === "war" ? `war on ${The2(g2, v.enemy)}` : v.kind === "goods" ? v.refund ? `to send back ${goodsWords(v.good, v.amt)}${v.months === 1 ? "" : " a month"}` : `${goodsWords(v.good, v.amt)} a month` : `${v.n} corps at ${at(g2, v.at)}`;
   function broke(g2, v, why) {
     close2(g2, v, "broken", why);
     const freed2 = council(g2).pledges.some((x) => x.deal === v.deal && !x.end && x.by === g2.human);
@@ -79221,7 +79226,7 @@
       delete v.aside;
     }
     for (const v of openPledges(g2, nat)) {
-      if (v.met || g2.turn === v.made) continue;
+      if (v.met || v.refund || g2.turn === v.made) continue;
       if (v.enemy && v.kind !== "war" && !atWar(g2, nat, v.enemy)) continue;
       if (v.kind === "war" && (!g2.nations[v.enemy]?.alive || !atWar(g2, g2.human, v.enemy) || atWar(g2, nat, v.enemy))) continue;
       const why = secondThoughts(g2, v);
@@ -79414,6 +79419,8 @@
           delete v.then;
           v.first = g2.turn;
         }
+        const other5 = B3.pledges.filter((x) => x.deal === v.deal && x.by === v.to);
+        if (other5.length && other5.every((x) => x.end === "off")) continue;
         const why = send2(g2, v), stuff = v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies";
         if (why === NO_WAY) {
           if (v.shut) {
@@ -79476,6 +79483,22 @@
       close2(g2, v, "off");
       if (!back.has(v.by)) headline(g2, "info", `Your promise to ${The2(g2, v.by)} fell away, and what it promised you in return falls away with it.`, v.by, void 0, { head: `Your deal with ${The2(g2, v.by)} is off` });
       back.add(v.by);
+    }
+    for (const deal3 of new Set(B3.pledges.filter((x) => x.end === "off" && x.ended === g2.turn && !x.refund).map((x) => x.deal))) {
+      const parts3 = B3.pledges.filter((x) => x.deal === deal3), nat = parts3[0].by === me ? parts3[0].to : parts3[0].by;
+      if (!stillAlly(g2, nat)) continue;
+      for (const [took, paid] of [[nat, me], [me, nat]]) {
+        if (!wayOpen(g2, took, paid)) continue;
+        const deeds = parts3.filter((x) => x.by === took && x.kind !== "goods" && x.kind !== "favor");
+        if (!deeds.length || !deeds.every((x) => x.end === "off" && !x.met) || !deeds.some((x) => x.ended === g2.turn)) continue;
+        for (const p of parts3) {
+          if (p.by !== paid || p.kind !== "goods" || !p.sent) continue;
+          B3.pledges.push({ ...write(g2, took, paid, B3.next++, { kind: "goods", good: p.good, amt: p.amt, months: p.sent }), refund: 1 });
+          const stuff = p.good === "pp" ? "money" : p.good === "oil" ? "oil" : "supplies", much = `${goodsWords(p.good, p.amt)} ${p.sent === 1 ? "next month" : `a month for ${p.sent} months, from next month on`}`;
+          if (took === me) headline(g2, "event", `${back.has(nat) ? `${Name2(g2, nat)} had paid you for that` : `Your promise to ${The2(g2, nat)} fell away, and it had paid you for it`}. You send back ${much}. Keep it, and your word is broken.`, nat, void 0, { head: `You owe ${The2(g2, nat)} its ${stuff} back` });
+          else headline(g2, "info", `${void_.has(nat) ? "You had paid for that" : `${Name2(g2, nat)}'s promise to you fell away, and you had paid for it`}. ${Name2(g2, nat)} sends you back ${much}.`, nat, void 0, { head: `${Name2(g2, nat)} sends your ${stuff} back` });
+        }
+      }
     }
     if (void_.size && B3.letters) B3.letters = B3.letters.filter((l) => !(l.due && void_.has(l.nat) && !B3.pledges.some((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat)));
     B3.pledges = B3.pledges.filter((v) => !v.end || g2.turn - (v.ended ?? 0) < M2.memory);
@@ -79664,9 +79687,9 @@
         out.push({ x, v: offered(g2, nat, x).v + 0.5 });
       }
     }
-    const fit4 = out.filter((o) => o.v >= (favor?.months !== void 0 ? 0.01 : least ? M2.letters.least : 1)).sort((a, b) => b.v - a.v);
-    const sure2 = favor?.sure ? fit4.filter((o) => o.x.kind === "goods") : [];
-    return (sure2.length ? sure2 : fit4).slice(0, 4).map((o) => o.x);
+    const fit5 = out.filter((o) => o.v >= (favor?.months !== void 0 ? 0.01 : least ? M2.letters.least : 1)).sort((a, b) => b.v - a.v);
+    const sure2 = favor?.sure ? fit5.filter((o) => o.x.kind === "goods") : [];
+    return (sure2.length ? sure2 : fit5).slice(0, 4).map((o) => o.x);
   }
   function wouldGive(g2, nat, ask) {
     const by2 = g2.turn + 3, tries = [
@@ -79675,7 +79698,8 @@
       ...placesFor(g2, nat, "strike", 3).map((id) => ({ kind: "strike", at: id, enemy: fieldCtrl(g2, g2.regions[id]), by: by2 })),
       ...busyFoes(g2, nat).slice(0, 2).map((enemy) => ({ kind: "busy", enemy, by: by2 }))
     ];
-    return tries.find((x) => {
+    const there2 = (x) => x.at !== void 0 && x.at === ask.at;
+    return [...tries.filter((x) => !there2(x)), ...tries.filter(there2)].find((x) => {
       const w = weigh3(g2, nat, [x], [ask]);
       return !w.stop && !w.going && w.sum >= 0;
     }) ?? null;
@@ -79736,7 +79760,8 @@
       return out !== null ? `You leave us in ${monthName(out)}, and you still owe me a favor. ${ask}.` : `You owe me a favor. ${ask}.`;
     }
     if (G5.kind === "land") return `${ask}, and I will land ${G5.at !== void 0 ? `at ${at(g2, G5.at)}` : `by sea against ${The2(g2, G5.enemy)}`}, in ${monthName(G5.by)} at the latest.`;
-    return `${ask}, and I will attack ${G5.kind === "busy" ? The2(g2, G5.enemy) : at(g2, G5.at)}${G5.by !== void 0 && a.kind !== "goods" && G5.by === a.by ? " the same month" : ` in ${monthName(G5.by)}`}.`;
+    const where2 = G5.kind === "busy" ? The2(g2, G5.enemy) : G5.at === a.at ? "there too" : at(g2, G5.at);
+    return `${ask}, and I will attack ${where2}${G5.by !== void 0 && a.kind !== "goods" && G5.by === a.by ? " the same month" : ` in ${monthName(G5.by)}`}.`;
   }
   function turnedDown(g2, l) {
     const v = l.due ? council(g2).pledges.find((x) => !x.end && x.kind === "favor" && x.by === g2.human && x.to === l.nat) : void 0;
@@ -85669,7 +85694,7 @@
     const trade = !!A3.trade;
     const hit = /* @__PURE__ */ new Set();
     let flown2 = what === "land" ? 100 : 0;
-    const fit4 = (f) => !!f && f.flew !== g2.turn && f.mission === "support" && f.ready >= A3.ready && !inCampaign(g2, f) && !not?.has(f.id);
+    const fit5 = (f) => !!f && f.flew !== g2.turn && f.mission === "support" && f.ready >= A3.ready && !inCampaign(g2, f) && !not?.has(f.id);
     const send3 = (b) => {
       const rep = fly(g2, nat, b.m, b.t, b.fleets, `:sea${flown2++}`);
       hit.add(`${b.m}:${b.t}`);
@@ -85682,8 +85707,8 @@
     for (const c of what === "land" ? [] : fleetsOf(g2, nat)) {
       if (c.ships.cv <= 0 || c.stance === "passage") continue;
       const lead2 = wingOf2(g2, c.id, "bmr"), cap25 = wingOf2(g2, c.id, "ftr");
-      if (!fit4(lead2) || lead2.bmr < 6) continue;
-      const escorts = fit4(cap25) && cap25.ftr > 0 ? [cap25] : [];
+      if (!fit5(lead2) || lead2.bmr < 6) continue;
+      const escorts = fit5(cap25) && cap25.ftr > 0 ? [cap25] : [];
       const here = bestBlow(g2, nat, lead2, escorts, hit, false, trade);
       if (here) {
         send3(here);
@@ -85712,11 +85737,11 @@
     }
     if (what === "decks") return;
     const rng = new Rng(hashString(`air:${g2.seed}:${g2.turn}:seastaff:${nat}`));
-    const leads = airFleetsOf(g2, nat).filter((f) => !afloat(f) && f.kind !== "ftr" && f.bmr >= R3.least && fit4(f)).sort((a, b) => b.bmr - a.bmr || a.id - b.id);
+    const leads = airFleetsOf(g2, nat).filter((f) => !afloat(f) && f.kind !== "ftr" && f.bmr >= R3.least && fit5(f)).sort((a, b) => b.bmr - a.bmr || a.id - b.id);
     let most = Math.floor(leads.length * A3.landShare + rng.range(0, 1));
     for (const lead2 of leads) {
       if (most <= 0) break;
-      const escorts = airFleetsOf(g2, nat).filter((x) => x.kind === "ftr" && x.ftr > 0 && fit4(x) && homeOf3(x) === homeOf3(lead2));
+      const escorts = airFleetsOf(g2, nat).filter((x) => x.kind === "ftr" && x.ftr > 0 && fit5(x) && homeOf3(x) === homeOf3(lead2));
       const b = bestBlow(g2, nat, lead2, escorts, hit, true, trade);
       if (!b) continue;
       send3(b);
@@ -86036,7 +86061,7 @@
       for (; ; ) {
         const at8 = boatsExpected(g2, nat, zs);
         const all = [...at8.values()].reduce((x, y) => x + y, 0);
-        let z = -1, most = 0, fit4 = [];
+        let z = -1, most = 0, fit5 = [];
         for (const s of zs) {
           const b = at8.get(s) ?? 0;
           if (b <= most + 1e-12) continue;
@@ -86044,12 +86069,12 @@
           if (can2.length) {
             z = s;
             most = b;
-            fit4 = can2;
+            fit5 = can2;
           }
         }
         if (z < 0) break;
-        fit4.sort((a, b) => patrolAircraft(g2, b, z) - patrolAircraft(g2, a, z) || a.id - b.id);
-        const f = fit4.find((x) => patrolWorth(g2, nat, x, z, r, most, all) > given3(x));
+        fit5.sort((a, b) => patrolAircraft(g2, b, z) - patrolAircraft(g2, a, z) || a.id - b.id);
+        const f = fit5.find((x) => patrolWorth(g2, nat, x, z, r, most, all) > given3(x));
         if (!f) break;
         setMission(g2, f, "seapatrol", z);
         sent = true;
@@ -89680,7 +89705,7 @@
     if (!battles.length) return false;
     const held5 = meetRaids(g2, nat, land2, battles);
     const ftrR = (f) => reach2(f, g2).ftrRange;
-    const fit4 = (f) => f.mission === "support" && !f.close && f.flew !== g2.turn && f.ready >= CLOSE.least && !held5.has(f.id);
+    const fit5 = (f) => f.mission === "support" && !f.close && f.flew !== g2.turn && f.ready >= CLOSE.least && !held5.has(f.id);
     const inReach2 = (f) => battles.some((b) => cover(kmTo(g2, f, b), ftrR(f)) > 0);
     const close4 = [];
     const put4 = (f) => {
@@ -89688,11 +89713,11 @@
       delete f.escorts;
       close4.push(f.id);
     };
-    for (const f of land2) if (fit4(f) && inReach2(f)) put4(f);
+    for (const f of land2) if (fit5(f) && inReach2(f)) put4(f);
     const near3 = (f) => Math.min(...battles.map((b) => kmTo(g2, f, b)));
     const far2 = [];
     for (const f of land2) {
-      if (!fit4(f) || f.moved === g2.turn || inReach2(f)) continue;
+      if (!fit5(f) || f.moved === g2.turn || inReach2(f)) continue;
       let to = null, bv = 0;
       for (const r of airBases2(g2, f)) {
         if (overOcean(g2, f, r) || !fieldRoom(g2, r.id, f)) continue;
@@ -89870,9 +89895,9 @@
     const foggy = raidFogOn(g2);
     let look = null;
     const seeing = () => foggy ? look ?? (look = staffLook(g2, nat)) : void 0;
-    const fit4 = (f) => !used.has(f.id) && f.flew !== g2.turn && f.mission === "support" && !f.close && !plan?.named.has(f.id);
-    const leads = () => mine6.filter((f) => fit4(f) && f.kind !== "ftr" && f.bmr >= rules.least && f.ready >= R3.ready);
-    const fightersAt = (base) => mine6.filter((x) => fit4(x) && x.kind === "ftr" && x.ftr > 0 && homeOf3(x) === base && x.ready >= AIRWAR.ai.escortReady);
+    const fit5 = (f) => !used.has(f.id) && f.flew !== g2.turn && f.mission === "support" && !f.close && !plan?.named.has(f.id);
+    const leads = () => mine6.filter((f) => fit5(f) && f.kind !== "ftr" && f.bmr >= rules.least && f.ready >= R3.ready);
+    const fightersAt = (base) => mine6.filter((x) => fit5(x) && x.kind === "ftr" && x.ftr > 0 && homeOf3(x) === base && x.ready >= AIRWAR.ai.escortReady);
     const front = /* @__PURE__ */ new Map();
     for (const c of g2.corps) {
       if (c.nat !== nat || c.dead || c.kind === "fort") continue;
@@ -89944,7 +89969,7 @@
     let flown2 = 0;
     for (let k = 0; k < R3.sweeps && (front.size || beaches.length); k++) {
       let best = null;
-      const bases = [...new Set(mine6.filter((f) => fit4(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= R3.ready).map(homeOf3))];
+      const bases = [...new Set(mine6.filter((f) => fit5(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= R3.ready).map(homeOf3))];
       const spots = [...beaches.filter((t) => !hit.has(t)).map((t) => [t, 6]), ...[...front.entries()].filter(([t]) => !hit.has(t) && (pushed(t) || !!FB && fought2.has(t)) && skyOver(g2, t) === null).sort((a, b) => b[1] - a[1] || a[0] - b[0])].slice(0, R3.look);
       for (const base of bases) {
         for (const [t, divs] of spots) {
@@ -89959,7 +89984,7 @@
       }
       if (BP) for (const t of beaches) {
         if (hit.has(t)) continue;
-        const fleets = mine6.filter((f) => fit4(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= R3.ready && f.ready >= AIRWAR.ai.escortReady && whyNotMission(g2, f, "superiority", t) === null);
+        const fleets = mine6.filter((f) => fit5(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= R3.ready && f.ready >= AIRWAR.ai.escortReady && whyNotMission(g2, f, "superiority", t) === null);
         if (!fleets.length) continue;
         const { a, fc } = staffWeigh(g2, nat, fleets, "superiority", t, seeing());
         if (!fc || a.E < AIR.sky.least) continue;
@@ -92071,20 +92096,20 @@
     if (!besieged(g2, r) || besiegerOf(g2, r) === null) return `${townName(r)} is not under siege.`;
     if (!r.units.some((c) => armyOf(c) === nat && atWar(g2, c.nat, r.ctrl))) return `You have no army round ${townName(r)}.`;
     if (g2.flags[`storm:${r.id}`] === g2.turn) return `${townName(r)} has been assaulted this month. The next assault can go in next month.`;
-    const fit4 = stormers(g2, r, nat);
-    if (!fit4.length) return "No corps round the town is fit to storm it.";
-    if (!fit4.some(fights)) return aloneLine(fit4);
+    const fit5 = stormers(g2, r, nat);
+    if (!fit5.length) return "No corps round the town is fit to storm it.";
+    if (!fit5.some(fights)) return aloneLine(fit5);
     return null;
   }
   function stormForce(g2, corps2, r, lead2) {
-    const fit4 = corps2.filter((c) => !c.dead && c.reg === r.id && !c.town && c.kind !== "fort" && atWar(g2, c.nat, r.ctrl));
+    const fit5 = corps2.filter((c) => !c.dead && c.reg === r.id && !c.town && c.kind !== "fort" && atWar(g2, c.nat, r.ctrl));
     const own2 = (c) => lead2 && c.nat === lead2 ? 1 : 0;
-    const line = fit4.filter((c) => c.kind !== "eng").sort((x, y) => own2(y) - own2(x) || corpsBase(g2, y) * KIND[y.kind].atk - corpsBase(g2, x) * KIND[x.kind].atk);
+    const line = fit5.filter((c) => c.kind !== "eng").sort((x, y) => own2(y) - own2(x) || corpsBase(g2, y) * KIND[y.kind].atk - corpsBase(g2, x) * KIND[x.kind].atk);
     if (!line.some(fights)) return [];
     const most = g2.nations[lead2 ?? line[0].nat].maxAttack || 99;
     const first2 = line.slice(0, most);
     if (!first2.some(fights)) first2[first2.length - 1] = line.find(fights);
-    return [...first2, ...fit4.filter((c) => c.kind === "eng")];
+    return [...first2, ...fit5.filter((c) => c.kind === "eng")];
   }
   function crewClock(g2, r) {
     if (!fortRows(g2)) return null;
@@ -103340,7 +103365,7 @@
       return { covers: covers2, moved: moved2 };
     }
     const kept8 = keptTogether(g2, nat);
-    const fit4 = (f) => surfaceShips(f) > 0 && f.duty !== "raid" && !inPassage(f) && !f.tied && f.cruised !== g2.turn && !ordered2(f) && !kept8.has(f.id) && f.ready >= 0.5 && f.base >= 0 && pacificGround(g2, g2.regions[f.base]);
+    const fit5 = (f) => surfaceShips(f) > 0 && f.duty !== "raid" && !inPassage(f) && !f.tied && f.cruised !== g2.turn && !ordered2(f) && !kept8.has(f.id) && f.ready >= 0.5 && f.base >= 0 && pacificGround(g2, g2.regions[f.base]);
     const beaches = [];
     for (const { from: from2, to } of hopAims(g2, nat)) {
       if (!pacificGround(g2, to)) continue;
@@ -103350,8 +103375,8 @@
     }
     const onWay = (f) => inPassage(f) && g2.flags[`fl:coverAt:${f.id}`] === f.base + 1 && !ordered2(f) && !kept8.has(f.id);
     for (const { z, to } of beaches) {
-      const can2 = mine6.filter(fit4);
-      const reaching2 = mine6.filter((f) => (fit4(f) || onWay(f)) && fleetReach(g2, f).includes(z));
+      const can2 = mine6.filter(fit5);
+      const reaching2 = mine6.filter((f) => (fit5(f) || onWay(f)) && fleetReach(g2, f).includes(z));
       if (reaching2.length) {
         for (const f of reaching2) covers2.add(f.id);
         continue;
@@ -105994,8 +106019,8 @@
   }
   function armyWorn(g2, nat) {
     const n = g2.nations[nat];
-    const fit4 = arsenal_default.ai.guns.fit;
-    return g2.flags.open === 1 && !!fit4 && !!n?.alive && n.atWar.length > 0 && n.armyPeak > 0 && armySize(g2, nat) < fit4 * n.armyPeak;
+    const fit5 = arsenal_default.ai.guns.fit;
+    return g2.flags.open === 1 && !!fit5 && !!n?.alive && n.atWar.length > 0 && n.armyPeak > 0 && armySize(g2, nat) < fit5 * n.armyPeak;
   }
   function gunsWanted(g2, nat) {
     const n = g2.nations[nat];
@@ -108764,12 +108789,12 @@
     const win = all.filter((x) => x.won).sort((a, b) => b.theirs - a.theirs || a.r.id - b.r.id)[0];
     const loss = all.filter((x) => !x.won).sort((a, b) => b.ours - a.ours || a.r.id - b.r.id)[0];
     const words3 = (x) => ({ place: x.r.regionName, unit: x.unit, adj: x.foe, theirs: round4(x.theirs), ours: round4(x.ours), prisoners: round4(x.prisoners) });
-    const fit4 = (x, list11) => {
+    const fit5 = (x, list11) => {
       const left2 = list11.filter((t) => ["theirs", "ours", "prisoners"].every((k) => !t.includes(`{${k}}`) || x[k] >= DIARY.round / 2));
       return left2.length ? left2 : list11;
     };
-    const winText = win ? fill17(pick2(g2, "win", fit4(win, DIARY.win)), words3(win)) : pick2(g2, "nowin", DIARY.noWin);
-    const lossText = loss ? fill17(pick2(g2, "loss", fit4(loss, win ? DIARY.loss : DIARY.loss.filter((t) => !TURNS.test(t)))).replace("{unit} was ", manyName(loss.unit) ? "{unit} were " : "{unit} was "), words3(loss)) : pick2(g2, "noloss", DIARY.noLoss);
+    const winText = win ? fill17(pick2(g2, "win", fit5(win, DIARY.win)), words3(win)) : pick2(g2, "nowin", DIARY.noWin);
+    const lossText = loss ? fill17(pick2(g2, "loss", fit5(loss, win ? DIARY.loss : DIARY.loss.filter((t) => !TURNS.test(t)))).replace("{unit} was ", manyName(loss.unit) ? "{unit} were " : "{unit} was "), words3(loss)) : pick2(g2, "noloss", DIARY.noLoss);
     return `${head} ${entered3 ? `${entered3} ` : ""}${winText} ${lossText}`;
   }
   function diaryMonth(g2, nat, tell7) {
@@ -115324,8 +115349,8 @@
       return name !== null && !!all.get(name)?.front;
     };
     const mine6 = (r) => Number(want !== null && stretchName(g2, r) === want);
-    const fit4 = found2.filter(inside2).sort((a, b) => mine6(b) - mine6(a) || dist3[a.id] - dist3[b.id] || Number(great.includes(b.owner)) - Number(great.includes(a.owner)) || b.vp - a.vp || a.id - b.id);
-    return fit4.length ? fit4[0].id : null;
+    const fit5 = found2.filter(inside2).sort((a, b) => mine6(b) - mine6(a) || dist3[a.id] - dist3[b.id] || Number(great.includes(b.owner)) - Number(great.includes(a.owner)) || b.vp - a.vp || a.id - b.id);
+    return fit5.length ? fit5[0].id : null;
   }
   function seenAt(g2, nat, to) {
     const sight2 = sightOf(g2, nat)[to.id];
@@ -115461,15 +115486,15 @@
     return { ours: ours2, theirs };
   }
   function bulgeFor(g2, nat, not, foe = null) {
-    const fit4 = [];
+    const fit5 = [];
     for (const r of g2.regions) {
       if (r.id === not || !atWar(g2, nat, r.ctrl) || foe !== null && r.ctrl !== foe) continue;
       const { ours: ours2, theirs } = roundOf(g2, nat, r);
       if (ours2 < AIMS.bulge.round || ours2 <= theirs || theirs < 1 || !r.nb.some((j) => g2.regions[j].units.some((c) => c.nat === nat && !c.dead && c.kind !== "fort"))) continue;
-      fit4.push({ r, round: ours2 - theirs });
+      fit5.push({ r, round: ours2 - theirs });
     }
-    fit4.sort((a, b) => b.round - a.round || b.r.vp - a.r.vp || a.r.id - b.r.id);
-    for (const x of fit4) if (directiveOdds(g2, nat, x.r.id) >= AIMS.bulge.odds) return x.r.id;
+    fit5.sort((a, b) => b.round - a.round || b.r.vp - a.r.vp || a.r.id - b.r.id);
+    for (const x of fit5) if (directiveOdds(g2, nat, x.r.id) >= AIMS.bulge.odds) return x.r.id;
     return null;
   }
   function friendFor(g2, nat, not) {
@@ -115753,10 +115778,10 @@
       const made2 = r && r.fits.includes(as) ? fromRow(g2, nat, r, notAt(r.id), as, lean) : null;
       return !r || !made2 || last && r === last.row && made2.at < 0 ? null : laid(r, made2.at, made2.need);
     };
-    const pick5 = (fit4, chore) => {
+    const pick5 = (fit5, chore) => {
       for (let i = 0; i < L3.length; i++) {
         const r = L3[(from2 + i) % L3.length];
-        const made2 = r.apart || !!r.chore !== chore || !r.fits.includes(fit4) ? null : fit4 === spot ? make(r, -1) : waiting3(r);
+        const made2 = r.apart || !!r.chore !== chore || !r.fits.includes(fit5) ? null : fit5 === spot ? make(r, -1) : waiting3(r);
         if (made2) return made2;
       }
       return null;
@@ -119839,11 +119864,11 @@
       const gone = !v.end && !promiseStands(g2, v);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing5(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
       const owed = v.kind === "favor" && mine6 && !!v.end;
-      const badge = owed && v.end === "kept" ? "CALLED IN" : v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" || gone ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
-      const tone = owed && v.end === "kept" || gone ? "dim" : v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
+      const badge = owed && v.end === "kept" ? "CALLED IN" : v.refund && v.end === "kept" ? "SENT BACK" : v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" || gone ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
+      const tone = owed && v.end === "kept" || v.refund && v.end === "kept" || gone ? "dim" : v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
       const buttons = [];
       if (!v.end && !gone && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn2("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
-      if (!v.end && !gone && mine6 && v.kind === "goods") buttons.push(btn2(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
+      if (!v.end && !gone && mine6 && v.kind === "goods") buttons.push(btn2(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, v.refund ? "It paid you this for a promise that fell away: keeping it breaks your word." : its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
       if (!v.end && !gone && mine6 && v.kind === "ground" && g2.regions[v.at].ctrl === me) buttons.push(btn2("Hand it over", `table:give:${v.id}`, `${nm2(g2, v.to, true)} takes over ${at4(g2, v.at)}.`));
       if (v.at !== void 0) buttons.push(btn2("Look", `table:look:${v.at}`, "Looks at the place on the map."));
       return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm2(g2, who).toUpperCase()}` : bare2(g2, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === "kept" ? " It asked, and you agreed." : v.end === "broken" ? " It asked, and you turned it down." : ""}` : `${pledgeWords(g2, v)}.`}${v.kind === "land" && !v.end && !gone ? ` ${landingNow(g2, v)}` : ""}${gone ? "" : favorNote(g2, v)}`, why: v.end === "broken" && v.why ? v.why : gone ? goneWhy(g2, who) : v.end === "off" && v.why ? v.why : "", buttons };
@@ -120139,14 +120164,19 @@
     }
     return say3("");
   }
+  var LIST_WIDE = 34;
+  var fit4 = (...forms) => (forms.find((t) => t.length <= LIST_WIDE) ?? forms[forms.length - 1]).toUpperCase();
   function tableRow(g2) {
     if (!meetingOn(g2) || g2.human === null) return null;
     const l = lettersNow(g2)[0], m = meetingNow(g2);
     if (m) return { k: "page:table:meet", t: "YOUR ALLIES ARE AT THE TABLE", tip: "You left the meeting before anybody shook hands. They wait until the month ends." };
-    if (l?.call && !askGone(g2, l)) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter. No answer at all is the worst answer.` };
-    if (l) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter.` };
+    if (l?.call && !askGone(g2, l)) return { k: "page:table:book", t: fit4(`${nm2(g2, l.nat)} calls on you`, `${bare2(g2, l.nat)} calls on you`), tip: `"${letterWords(g2, l)}" A press opens the letter. No answer at all is the worst answer.` };
+    if (l) return { k: "page:table:book", t: fit4(`${nm2(g2, l.nat)} writes to you`, `${bare2(g2, l.nat)} writes to you`), tip: `"${letterWords(g2, l)}" A press opens the letter.` };
     const v = openPledges(g2, g2.human).find((x) => x.kind === "ground" && g2.regions[x.at].ctrl === g2.human);
-    if (v) return { k: "page:table:book", t: `YOU OWE ${bare2(g2, v.to).toUpperCase()} ${at4(g2, v.at).toUpperCase()}`, tip: `You promised it. Hand it over by ${monthName(v.last)}, or your word is broken.` };
+    if (v) {
+      const place4 = at4(g2, v.at), t = fit4(`You owe ${nm2(g2, v.to)} ${place4}`, `You owe ${bare2(g2, v.to)} ${place4}`, `You owe ${nm2(g2, v.to)} ground`, `You owe ${bare2(g2, v.to)} ground`);
+      return { k: "page:table:book", t, tip: `You promised it${t.endsWith(place4.toUpperCase()) ? "" : ` ${place4}`}. Hand it over by ${monthName(v.last)}, or your word is broken.` };
+    }
     return payRow(g2);
   }
   function payRow(g2) {
@@ -120155,7 +120185,7 @@
     let left2 = had;
     for (const x of openPledges(g2, g2.human)) {
       if (x.kind !== "goods" || x.good !== "pp" || x.then || !wayOpen(g2, g2.human, x.to)) continue;
-      if (left2 < x.amt) return { k: "page:table:book", t: `YOU CANNOT PAY ${bare2(g2, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${goodsWords("pp", x.amt)} a month, and your treasury holds ${goodsWords("pp", Math.max(0, left2)).replace(" in money", "")}${left2 < had ? " after your other promises" : ""}. Nothing goes if it is still short when the month ends. ${x.late ? "You missed a month already: a second breaks your word." : "Miss it twice and your word is broken."}`, ...x.late ? { tone: 1 } : {} };
+      if (left2 < x.amt) return { k: "page:table:book", t: fit4(`You cannot pay ${nm2(g2, x.to)} this month`, `You cannot pay ${nm2(g2, x.to)}`, `You cannot pay ${bare2(g2, x.to)}`), tip: `${x.refund ? `You owe it back ${goodsWords("pp", x.amt)}${x.months === 1 ? "" : " a month"}` : `You promised it ${goodsWords("pp", x.amt)} a month`}, and your treasury holds ${goodsWords("pp", Math.max(0, left2)).replace(" in money", "")}${left2 < had ? " after your other promises" : ""}. Nothing goes if it is still short when the month ends. ${x.late ? "You missed a month already: a second breaks your word." : "Miss it twice and your word is broken."}`, ...x.late ? { tone: 1 } : {} };
       left2 -= x.amt;
     }
     return null;
@@ -133232,7 +133262,7 @@
     clearSpot(u, x, y, nx, ny, lanes2) {
       const F2 = this.field, J = LAND.join, m = Math.max(u.w, u.d), cell = F2.cell;
       const [lo, hi] = lanes2 ?? [10, F2.w - 10];
-      const fit4 = (px, py) => [clamp16(px, lo + m / 2, Math.max(lo + m / 2, hi - m / 2)), clamp16(py, 40, F2.h - 40)];
+      const fit5 = (px, py) => [clamp16(px, lo + m / 2, Math.max(lo + m / 2, hi - m / 2)), clamp16(py, 40, F2.h - 40)];
       const clear = (px, py) => {
         if (this.wet(u, px, py, false) || wetUnder(F2, { x: px, y: py, w: m, d: m })) return false;
         for (const o of this.units) if (live5(o) && Math.abs(o.x - px) < (o.w + m) / 2 + LAND.placeClear && Math.abs(o.y - py) < (o.d + m) / 2 + LAND.placeClear) return false;
@@ -133240,10 +133270,10 @@
       };
       for (let k = 0; k <= J.inward; k++) for (let j = 0; j <= 2 * J.across; j++) {
         const a = j === 0 ? 0 : (j % 2 ? 1 : -1) * Math.ceil(j / 2);
-        const [px, py] = fit4(x + nx * k * cell + ny * a * cell, y + ny * k * cell + nx * a * cell);
+        const [px, py] = fit5(x + nx * k * cell + ny * a * cell, y + ny * k * cell + nx * a * cell);
         if (clear(px, py)) return [px, py];
       }
-      return fit4(x, y);
+      return fit5(x, y);
     }
     /** Where a rider rides to and stands, and when he is there: worked out as the clock is set, and again once the setup step has placed the guns. */
     riderTo(r) {
@@ -136977,7 +137007,7 @@
         if (dry) p = dry;
       }
       const face = bearing(p[0], p[1], t.x, t.y), [sx, sy] = ahead(face + Math.PI / 2);
-      const fit4 = (q) => off3(q[0], q[1]) <= hold4 && !this.wet(u, q[0], q[1]) && !this.units.some((e) => e.side !== u.side && live5(e) && dist(e.x, e.y, q[0], q[1]) < (Math.max(e.w, e.d) + Math.max(u.w, u.d)) / 2);
+      const fit5 = (q) => off3(q[0], q[1]) <= hold4 && !this.wet(u, q[0], q[1]) && !this.units.some((e) => e.side !== u.side && live5(e) && dist(e.x, e.y, q[0], q[1]) < (Math.max(e.w, e.d) + Math.max(u.w, u.d)) / 2);
       for (let k = 0; k < 4; k++) {
         const f = this.claimed(u, p[0], p[1], face);
         if (!f) break;
@@ -136986,7 +137016,7 @@
         const by2 = (u.w + f.w) / 2 + LAND.room;
         const near3 = [p[0] + sx * side6 * (by2 - Math.abs(lat)), p[1] + sy * side6 * (by2 - Math.abs(lat))];
         const far2 = [p[0] - sx * side6 * (by2 + Math.abs(lat)), p[1] - sy * side6 * (by2 + Math.abs(lat))];
-        const q = fit4(near3) ? near3 : fit4(far2) ? far2 : null;
+        const q = fit5(near3) ? near3 : fit5(far2) ? far2 : null;
         if (!q) break;
         p = q;
       }
@@ -142684,10 +142714,10 @@
     };
     const column = drawn.filter((p) => postureOf2(p.c) === "march");
     const span2 = (p) => p.what === "men" ? 60 + p.n * 0.8 : 40 + p.n * 28;
-    const long = column.reduce((s, p) => s + span2(p) + 60, 0), fit4 = Math.min(1, 2 * R3 * 0.94 / Math.max(1, long));
+    const long = column.reduce((s, p) => s + span2(p) + 60, 0), fit5 = Math.min(1, 2 * R3 * 0.94 / Math.max(1, long));
     let at8 = -Math.min(R3 * 0.94, long / 2);
     for (const p of column) {
-      const len = (span2(p) + 60) * fit4, mid = at8 + len / 2;
+      const len = (span2(p) + 60) * fit5, mid = at8 + len / 2;
       const [x, y] = onRoad(mid), [ax, ay] = onRoad(mid + 30);
       put4(p.c, p.what, p.n, x, y, bearing3(ax - x, ay - y));
       at8 += len;
@@ -151882,14 +151912,14 @@
     const word3 = DESK_WORD[desk] ?? `${desk.charAt(0).toUpperCase()}${desk.slice(1)}`;
     const room2 = all - word3.length - 2;
     const said = first(text).replace(/^Your (advisers|staff|air staff|admirals|envoys|ministers|secret service|engineers|generals) /, "");
-    const fit4 = (...tries) => {
+    const fit5 = (...tries) => {
       const t = tries.find((x) => x.length <= room2) ?? tries[tries.length - 1];
       return `${word3}: ${t.length <= room2 ? t : wholeWords(t, room2, 1).replace(/\.$/, "")}`;
     };
     const teams2 = /^put (a|\d+) research teams? to work on (.+)$/.exec(said);
     if (teams2) {
       const n = teams2[1] === "a" ? 1 : Number(teams2[1]);
-      return n === 1 ? fit4(`1 team on ${teams2[2].replace(/ \(\d+ months?\)/g, "")}`, "1 team set to work") : fit4(`${n} teams set to work`);
+      return n === 1 ? fit5(`1 team on ${teams2[2].replace(/ \(\d+ months?\)/g, "")}`, "1 team set to work") : fit5(`${n} teams set to work`);
     }
     const ordered2 = /^ordered (.+)$/.exec(said);
     if (ordered2) {
@@ -151901,7 +151931,7 @@
       const at8 = items[0].lastIndexOf(" at ");
       const what = (at8 < 0 ? items[0] : items[0].slice(0, at8)).replace(/^the /, ""), where2 = at8 < 0 ? "" : items[0].slice(at8 + 4);
       const more = items.length - 1;
-      return more ? fit4(`${what}, ${where2} and ${more} more`, `${what} and ${more} more`, `${items.length} orders placed`) : fit4(where2 ? `${what}, ${where2}` : what, what, "1 order placed");
+      return more ? fit5(`${what}, ${where2} and ${more} more`, `${what} and ${more} more`, `${items.length} orders placed`) : fit5(where2 ? `${what}, ${where2}` : what, what, "1 order placed");
     }
     const SALE = /sold (your .+?|the .+?)(?: to ([^,]+?))? for a year(?:, half to (.+?) and half to (.+?))?, for ([\d,]+) a month(?: \([^)]*\))?/g;
     const sales = [...text.matchAll(SALE)], brings2 = sales.reduce((n, x) => n + Number(x[5].replace(/,/g, "")), 0).toLocaleString("en-US");
@@ -151911,26 +151941,26 @@
     const paid = /^spent ([\d,]+)(?:: (.+)| in your towns)$/.exec(said);
     if (paid) {
       const kept8 = /([\d,]+) kept back\./.exec(text)?.[1], on2 = paid[2] ?? "your towns";
-      return fit4(`${paid[1]} spent on ${on2}${kept8 ? `; ${kept8} kept back` : ""}${sales.length ? `; ${goods} sold for ${brings2} a month${angers2}` : ""}`, ...angers2 ? [`${paid[1]} spent; goods sold for ${brings2}; ${angry}`, `${paid[1]} spent; goods sold; ${angry}`] : [], `${paid[1]} spent on ${on2}`, `${paid[1]} spent${kept8 ? `, ${kept8} kept back` : ""}`, `${paid[1]} spent`);
+      return fit5(`${paid[1]} spent on ${on2}${kept8 ? `; ${kept8} kept back` : ""}${sales.length ? `; ${goods} sold for ${brings2} a month${angers2}` : ""}`, ...angers2 ? [`${paid[1]} spent; goods sold for ${brings2}; ${angry}`, `${paid[1]} spent; goods sold; ${angry}`] : [], `${paid[1]} spent on ${on2}`, `${paid[1]} spent${kept8 ? `, ${kept8} kept back` : ""}`, `${paid[1]} spent`);
     }
     if (sales.length) {
-      if (angers2) return fit4(`${goods} sold for ${brings2} a month${sales.length === 1 && sales[0][2] ? `, to ${sales[0][2]}` : ""}${angers2}`, `goods sold for ${brings2} a month${angers2}`, `goods sold for ${brings2}; ${angry}`, `goods sold; ${angry}`, `goods sold for ${brings2} a month`);
+      if (angers2) return fit5(`${goods} sold for ${brings2} a month${sales.length === 1 && sales[0][2] ? `, to ${sales[0][2]}` : ""}${angers2}`, `goods sold for ${brings2} a month${angers2}`, `goods sold for ${brings2}; ${angry}`, `goods sold; ${angry}`, `goods sold for ${brings2} a month`);
       const [, , one2, a, b] = sales[0], more = said.replace(SALE, "").split(/, | and /).filter((x) => x.trim()).length;
-      return fit4(`${goods} sold for ${brings2} a month${sales.length > 1 ? "" : one2 ? `, to ${one2}` : `, half to ${a} and half to ${b}`}${more ? `; and ${more} more` : ""}`, `goods sold for ${brings2} a month`, "goods sold");
+      return fit5(`${goods} sold for ${brings2} a month${sales.length > 1 ? "" : one2 ? `, to ${one2}` : `, half to ${a} and half to ${b}`}${more ? `; and ${more} more` : ""}`, `goods sold for ${brings2} a month`, "goods sold");
     }
     const raids = /^flew (a|\d+) raids?: (.+)$/.exec(said);
     if (raids) {
       const n = raids[1] === "a" ? 1 : Number(raids[1]);
       const cost = Number(/It cost (\d+) aircraft/.exec(text)?.[1] ?? 0);
-      if (n > 1) return cost ? fit4(`${n} raids, ${cost} aircraft lost`, `${n} raids flown`) : fit4(`${n} raids flown`);
+      if (n > 1) return cost ? fit5(`${n} raids, ${cost} aircraft lost`, `${n} raids flown`) : fit5(`${n} raids flown`);
       const on2 = /^the (.+?) at (.+)$/.exec(raids[2]);
       const thing = on2 ? /^ships/.test(on2[1]) ? "harbour" : on2[1] : "";
-      return on2 ? fit4(`a raid on ${of(on2[2])} ${thing}`, `a raid on ${on2[2]}`, "a raid flown") : fit4(`a raid on ${raids[2]}`, "a raid flown");
+      return on2 ? fit5(`a raid on ${of(on2[2])} ${thing}`, `a raid on ${on2[2]}`, "a raid flown") : fit5(`a raid on ${raids[2]}`, "a raid flown");
     }
     const nearer2 = /^courted (.+?), which has moved a step towards us$/.exec(said);
-    if (nearer2) return fit4(`${nearer2[1]} moves a step towards us`, `${nearer2[1]} moves a step nearer`, `courted ${nearer2[1]}`, "a country moves a step nearer");
+    if (nearer2) return fit5(`${nearer2[1]} moves a step towards us`, `${nearer2[1]} moves a step nearer`, `courted ${nearer2[1]}`, "a country moves a step nearer");
     const deeds = said.split(/ and (?=[a-z])/).map((d) => d.replace(/^sent (the .+?) into (the .+)$/, "$1 to $2"));
-    return deeds.length > 1 ? fit4(`${deeds[0]} and ${deeds.length - 1} more`, deeds[0]) : fit4(deeds[0]);
+    return deeds.length > 1 ? fit5(`${deeds[0]} and ${deeds.length - 1} more`, deeds[0]) : fit5(deeds[0]);
   }
   var ALSO_CALLED = { UK: /\bBritain\b/, USA: /\bAmerica\b/, SOV: /\bRussia\b/ };
   var BAND_ROOM = 76;
@@ -153517,15 +153547,15 @@
       const dir = /^A directive from ([^:]+): /.exec(h.text), title = dir ? N.gov?.dir?.title : void 0;
       said.push({ text: dir && title ? `A directive from ${dir[1]}: ${title}` : first(fixed2), full: h.all ?? fixed2, hs: [h] });
     }
-    const fit4 = () => fitFoot(said.map((s) => s.text), opts.whole ? Infinity : signed ? FOOT_ROOM.home : FOOT_ROOM.homeWide, slots * 2 - taken3 - dry.length, Math.min(3, slots - signed - dry.length), said.map((s) => s.short));
-    let fitted = signed + dry.length < slots ? fit4() : [];
+    const fit5 = () => fitFoot(said.map((s) => s.text), opts.whole ? Infinity : signed ? FOOT_ROOM.home : FOOT_ROOM.homeWide, slots * 2 - taken3 - dry.length, Math.min(3, slots - signed - dry.length), said.map((s) => s.short));
+    let fitted = signed + dry.length < slots ? fit5() : [];
     const forms = said.filter((s) => s.hs.length === 1 && AIR_FORMS.test(s.hs[0].text));
     let formed = null;
     if (forms.length > 1 && forms.some((s) => !fitted.some((f) => said[f.at] === s && !f.text.endsWith("…")))) {
       formed = `${forms.length} air commands formed`;
       said.splice(said.indexOf(forms[0]), 1, { text: formed, full: forms.map((s) => s.full).join(" "), hs: forms.flatMap((s) => s.hs) });
       for (const s of forms.slice(1)) said.splice(said.indexOf(s), 1);
-      fitted = fit4();
+      fitted = fit5();
     }
     for (const d of dry) {
       card.also.push(opts.whole ? d.text : d.short);
@@ -161954,11 +161984,11 @@
   }
   function roomLine(s, cs, to) {
     const going2 = cs.filter((c) => c.reg !== to);
-    const fit4 = roomAtGoal(s, to, going2);
-    if (!going2.length || fit4 >= going2.length) return "";
+    const fit5 = roomAtGoal(s, to, going2);
+    if (!going2.length || fit5 >= going2.length) return "";
     const place4 = placeName(s.regions[to].name, true);
     if (going2.length === 1) return `${place4} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`;
-    return fit4 === 0 ? `${place4} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.` : `${place4} has room for ${fit4} of these ${going2.length} corps as things stand: the others will end their march as near to it as there is room.`;
+    return fit5 === 0 ? `${place4} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.` : `${place4} has room for ${fit5} of these ${going2.length} corps as things stand: the others will end their march as near to it as there is room.`;
   }
   function seaInstead(s, c, to) {
     try {
@@ -165321,7 +165351,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const d = demandOnPlayer(s);
     if (!d || d.state === "held") return null;
     const name = s.nations[d.nat]?.name ?? d.nat, NAME3 = name.toUpperCase(), AT4 = d.ground.toUpperCase();
-    const fit4 = (long, short) => long.length <= 34 ? long : short;
+    const fit5 = (long, short) => long.length <= 34 ? long : short;
     const k = d.guard?.watch && abroadPage(s) ? "page:abroad" : d.region >= 0 ? `goto:${d.region}` : "diplomacy";
     const press = k === "page:abroad" ? " A press opens ARMS AND THE BORDER, where a watch is kept." : k.startsWith("goto:") ? ` A press shows you ${d.ground}.` : "";
     const rests = d.rests === 1 ? "a month" : `${d.rests} months`;
@@ -165329,21 +165359,21 @@ ${next.text}` : ""}` : next ? next.also : "";
       const foes = listOf11(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e));
       return {
         k: d.region >= 0 ? `goto:${d.region}` : "diplomacy",
-        t: fit4(`${NAME3} HAS ITS HANDS FULL`, "YOUR NEIGHBOUR HAS ITS HANDS FULL"),
+        t: fit5(`${NAME3} HAS ITS HANDS FULL`, "YOUR NEIGHBOUR HAS ITS HANDS FULL"),
         tip: `${name} still demands ${d.ground}, but it is at war with ${foes} now and marches on nobody else meanwhile. If that lasts ${rests} it lets the demand rest.`
       };
     }
     if (d.state === "eased" && d.guard?.more) {
       return {
         k: d.region >= 0 ? `goto:${d.region}` : "diplomacy",
-        t: fit4(`${NAME3} STILL DEMANDS ${AT4}`, fit4(`${NAME3} STILL DEMANDS`, "YOUR NEIGHBOUR STILL DEMANDS")),
+        t: fit5(`${NAME3} STILL DEMANDS ${AT4}`, fit5(`${NAME3} STILL DEMANDS`, "YOUR NEIGHBOUR STILL DEMANDS")),
         tip: `${name} still demands ${d.ground}, but does not press it this month. If that lasts ${rests} it lets the demand rest. ${demandNeeds(d)}`
       };
     }
     if (d.state === "eased") {
       return {
         k,
-        t: fit4(`${NAME3} IS HELD OFF AT ${AT4}`, fit4(`${NAME3} IS HELD OFF`, "YOUR NEIGHBOUR IS HELD OFF")),
+        t: fit5(`${NAME3} IS HELD OFF AT ${AT4}`, fit5(`${NAME3} IS HELD OFF`, "YOUR NEIGHBOUR IS HELD OFF")),
         tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`
       };
     }
@@ -165351,14 +165381,14 @@ ${next.text}` : ""}` : next ? next.also : "";
     return {
       k,
       tone: s.turn + 1 >= d.from ? 2 : 1,
-      t: fit4(`${NAME3} DEMANDS ${AT4}`, fit4(`A NEIGHBOUR DEMANDS ${AT4}`, "A NEIGHBOUR DEMANDS YOUR GROUND")),
+      t: fit5(`${NAME3} DEMANDS ${AT4}`, fit5(`A NEIGHBOUR DEMANDS ${AT4}`, "A NEIGHBOUR DEMANDS YOUR GROUND")),
       tip: `${name} demands ${d.ground} and may march for it ${when2}. ${demandNeeds(d)}${press}`
     };
   }
   function gatherRows(s) {
     const me = s.human;
     if (!me) return [];
-    const fit4 = (long, short) => long.length <= 34 ? long : short;
+    const fit5 = (long, short) => long.length <= 34 ? long : short;
     const divs = (n) => n === 1 ? "1 more division" : `${n} more divisions`;
     const or = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
     return gatheringOnPlayer(s).slice(0, 2).map((G5) => {
@@ -165367,7 +165397,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       const may = G5.from > s.turn + 1 ? `It may declare war from ${turnToDate(G5.from).label} on.` : G5.from === s.turn + 1 ? "It may declare war next month." : "It may declare war any month now.";
       const why = G5.own && G5.on === me ? `: its staff wants ${wants2(s, G5.nat, me)}` : "";
       const tone = s.turn + 1 >= G5.from ? 2 : 1;
-      const t = fit4(`${NAME3} MAY ATTACK ${when2}`, fit4(`AN ATTACK MAY COME ${when2}`, "AN ATTACK MAY COME"));
+      const t = fit5(`${NAME3} MAY ATTACK ${when2}`, fit5(`AN ATTACK MAY COME ${when2}`, "AN ATTACK MAY COME"));
       const places6 = G5.at.map((id) => s.regions[id]?.name ?? "").filter(Boolean);
       const k = G5.at.length ? `goto:${G5.at[0]}` : "diplomacy";
       const press = G5.at.length ? ` A press shows you ${places6[0]}.` : "";
@@ -165377,12 +165407,12 @@ ${next.text}` : ""}` : next ? next.also : "";
       }
       if (G5.sea) {
         const lead3 = `${Name3} is gathering ships and troops in its harbours${why}`;
-        if (!G5.at.length) return { k: "diplomacy", t: fit4(`${NAME3} IS HELD OFF FOR NOW`, "THE LANDING IS HELD OFF FOR NOW"), tip: `${lead3}, but as it reads your army today none of your harbours would take a landing. Keep them guarded and it will think again.` };
+        if (!G5.at.length) return { k: "diplomacy", t: fit5(`${NAME3} IS HELD OFF FOR NOW`, "THE LANDING IS HELD OFF FOR NOW"), tip: `${lead3}, but as it reads your army today none of your harbours would take a landing. Keep them guarded and it will think again.` };
         return { k, tone, t, tip: `${lead3}. ${may} It lands only where it reckons no more than ${G5.most === 1 ? "1 division" : `${G5.most} divisions`} within a march of a harbour: as it reads your army today, ${or(places6.slice(0, 3))} would take a landing. Raise troops, and keep them at or beside ${places6.length === 1 ? "that harbour" : "those harbours"}.${press}` };
       }
       const lead2 = `${Name3} is bringing its army up to your frontier${why}`;
       if (G5.more === null) return { k, tone, t, tip: `${lead2}. ${may} Your staff cannot yet say what would hold it off.` };
-      if (G5.more === 0) return { k, t: fit4(`${NAME3} IS HELD OFF FOR NOW`, "THE ATTACK IS HELD OFF FOR NOW"), tip: `${lead2}, but as both armies stand today your staff reckons that frontier is held strongly enough. Keep it so and ${name} will stand its army down.${press}` };
+      if (G5.more === 0) return { k, t: fit5(`${NAME3} IS HELD OFF FOR NOW`, "THE ATTACK IS HELD OFF FOR NOW"), tip: `${lead2}, but as both armies stand today your staff reckons that frontier is held strongly enough. Keep it so and ${name} will stand its army down.${press}` };
       const where2 = places6.length ? `, at ${or(places6.slice(0, 2))},` : "";
       const count6 = `As both armies stand today, your staff reckons ${divs(G5.more)} on that frontier${where2} would hold it off.`;
       if (G5.more <= G5.free) return { k, tone, t, tip: `${lead2}. ${may} ${count6} You have ${G5.free} elsewhere to bring.${press}` };
@@ -165811,7 +165841,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const roads2 = openRoads(s, me);
     if (!roads2.length) return null;
     const x = roads2[0];
-    const fit4 = (t, short) => t.length <= 34 ? t : short;
+    const fit5 = (t, short) => t.length <= 34 ? t : short;
     const army2 = `${x.army.name} at ${x.from.name}`;
     const town = townName(x.to);
     const rest = roads2.slice(1).map((y) => y.to.name);
@@ -165824,9 +165854,9 @@ ${next.text}` : ""}` : next ? next.also : "";
     } catch {
       ahead2 = "";
     }
-    if (x.kind === "open") return { k: `siege:${x.from.id}`, t: fit4(`THE ROAD TO ${x.to.name.toUpperCase()} IS OPEN`, "ENEMY GROUND LIES OPEN"), tip: `Nothing holds ${x.to.name}, beside ${army2}: no army and no town guard. It is yours as your army marches in.${ahead2}${more}${press}`, offer, said: `the road to ${x.to.name} is open` };
-    if (x.kind === "guard") return { k: `siege:${x.from.id}`, t: fit4(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, "A TOWN HAS ONLY ITS GUARD"), tip: `No army holds ${town}, beside ${army2}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${ahead2}${more}${press}`, offer, said: `only a town guard holds ${town}` };
-    return { k: `siege:${x.from.id}`, t: fit4(`NO ARMY BARS THE WAY TO ${x.to.name.toUpperCase()}`, "NO ARMY BARS THE WAY"), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army2}. Your reports do not say what holds ${town === x.to.name ? "its town" : town}: an army that marches up to it finds out.${more}${press}`, offer, said: `no army bars the way to ${x.to.name}` };
+    if (x.kind === "open") return { k: `siege:${x.from.id}`, t: fit5(`THE ROAD TO ${x.to.name.toUpperCase()} IS OPEN`, "ENEMY GROUND LIES OPEN"), tip: `Nothing holds ${x.to.name}, beside ${army2}: no army and no town guard. It is yours as your army marches in.${ahead2}${more}${press}`, offer, said: `the road to ${x.to.name} is open` };
+    if (x.kind === "guard") return { k: `siege:${x.from.id}`, t: fit5(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, "A TOWN HAS ONLY ITS GUARD"), tip: `No army holds ${town}, beside ${army2}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${ahead2}${more}${press}`, offer, said: `only a town guard holds ${town}` };
+    return { k: `siege:${x.from.id}`, t: fit5(`NO ARMY BARS THE WAY TO ${x.to.name.toUpperCase()}`, "NO ARMY BARS THE WAY"), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army2}. Your reports do not say what holds ${town === x.to.name ? "its town" : town}: an army that marches up to it finds out.${more}${press}`, offer, said: `no army bars the way to ${x.to.name}` };
   }
   function seatsRow(s) {
     const gov = pictureGov(s);
@@ -167358,10 +167388,10 @@ ${note5}`;
       const open4 = goalChecks(s, me.id, goal).filter((c) => !c.done);
       if (!open4.length) continue;
       const head = `The ${GOAL_NAME[key10]}, ${goal.title}: ${goal.text}`;
-      const fit4 = (t, short) => t.length <= 34 ? t : short;
+      const fit5 = (t, short) => t.length <= 34 ? t : short;
       const pick5 = (kind) => open4.find((c) => c.kind === kind);
       const league = pick5("league"), trade = pick5("trade"), pact = pick5("pact"), div = pick5("div");
-      if (league) return { k: "page:goals", t: fit4(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who]?.name ?? "").toUpperCase()}`, "YOUR GOAL NEEDS A LEAGUE"), tip: `${head} ${goalLine(s, me.id, league)}` };
+      if (league) return { k: "page:goals", t: fit5(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who]?.name ?? "").toUpperCase()}`, "YOUR GOAL NEEDS A LEAGUE"), tip: `${head} ${goalLine(s, me.id, league)}` };
       const bids = trade ? goalBids(s, goal.trade ?? []) : void 0;
       if (trade && bids) return { k: "page:goods", t: "YOUR GOAL: CHOOSE A BUYER", tip: `${head} ${bidsWait(bids)}${staffSells(s, bids.row) ? ` ${theirsWords(s, [bids.row])}` : ""}`, sort: bidsRow(s)?.sort };
       if (open4.every((c) => c.kind === "trade")) continue;
@@ -167379,9 +167409,9 @@ ${note5}`;
         const x = stands4.find((y) => y.c.kind !== "hold" && may.has(y.foe));
         if (x) {
           const them = theName2(s, x.foe), last = open4.length === 1 ? "last " : "";
-          if (x.c.kind === "beaten") return { k: "page:goals", t: fit4(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, "YOUR OBJECTIVE IS AT PEACE"), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${them}, and you are at peace with it (DIPLOMACY)` };
+          if (x.c.kind === "beaten") return { k: "page:goals", t: fit5(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, "YOUR OBJECTIVE IS AT PEACE"), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${them}, and you are at peace with it (DIPLOMACY)` };
           const town = s.regions[x.c.place];
-          return { k: "page:goals", t: fit4(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, "YOUR OBJECTIVE IS AT PEACE"), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${town.name}, and you are at peace with ${them} (DIPLOMACY)` };
+          return { k: "page:goals", t: fit5(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, "YOUR OBJECTIVE IS AT PEACE"), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${town.name}, and you are at peace with ${them} (DIPLOMACY)` };
         }
       }
       const ashore2 = pick5("ashore");
