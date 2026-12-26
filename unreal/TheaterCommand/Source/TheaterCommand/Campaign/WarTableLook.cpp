@@ -994,7 +994,7 @@ namespace WarTableLook
 			// (what is laid: the letters first, then as many promises as there is room for)
 			double Used = 24 + 21 + 48 + 16;
 			std::vector<double> Lh;
-			for (const FLetter& Each : View.Letters) { Lh.push_back(Letter(Pen, Each, 0, 0, Room, false) + 34); Used += Lh.back() + 14; }
+			for (const FLetter& Each : View.Letters) { Lh.push_back(Letter(Pen, Each, 0, 0, Room - 28, false) + 34); Used += Lh.back() + 14; }
 			const int Total = static_cast<int>(View.Promises.size());
 			Rolled = std::max(0, std::min(Rolled, Total - 1));
 			int Shown = 0;

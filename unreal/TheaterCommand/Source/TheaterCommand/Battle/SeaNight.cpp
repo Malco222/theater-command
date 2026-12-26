@@ -169,7 +169,7 @@ void FSeaNight::SetShare(double Share)
 	}
 }
 
-void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt)
+void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt, double EyeLens)
 {
 	if (!bOn)
 	{
@@ -209,7 +209,7 @@ void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FV
 	{
 		Part.Reset();
 	}
-	LayBeams(EyeAt);
+	LayBeams(EyeAt, EyeLens);
 	LightStars(Now);
 	UProceduralMeshComponent* M = Mesh();
 	if (!M)
@@ -285,10 +285,10 @@ void FSeaNight::End()
 // ---------------------------------------------------------------------------------------------------------------------
 // The beams
 
-void FSeaNight::LayBeams(const FVector& EyeAt)
+void FSeaNight::LayBeams(const FVector& EyeAt, double EyeLens)
 {
 	using namespace SeaNightParts;
-	const double U = Room.UnitsPerMetre, Night = Reckoned.Glow();
+	const double U = Room.UnitsPerMetre, Night = Reckoned.Glow(), HalfAcross = FMath::Tan(FMath::DegreesToRadians(0.5 * FMath::Clamp(EyeLens, 2.0, 150.0)));
 	const std::vector<SeaNight::Beam>& Beams = Reckoned.Beams();
 	int32 Lit = 0;
 	for (const SeaNight::Beam& B : Beams)
@@ -304,7 +304,7 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 			continue;
 		}
 		// The lamp: one shadowless spot light down the axis, its cone the real pencil's spread (a little wider, so the
-		// water about her hull is lit too), by the real lamp's candelas at LampShare.
+		// water about her hull is lit too), by the real lamp's candelas at LampShare, as much of it as a ship can bear.
 		if (USpotLightComponent* Lamp = BeamLamp(Lit))
 		{
 			const float Pencil = static_cast<float>(FMath::RadiansToDegrees(B.Spread));
@@ -314,7 +314,7 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 			Lamp->SetLightColor(BeamInk);
 			Lamp->SetAttenuationRadius(static_cast<float>(PastHer * B.Long * U));
 			// (candelas as the kit's lamps are said, at 100 units a metre)
-			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * LensShare * B.Light * FMath::Square(U / 100.0)));
+			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * SeaNight::LampLeft(B, Beams, LampShare) * LensShare * B.Light * FMath::Square(U / 100.0)));
 			Lamp->SetVisibility(true);
 		}
 		// The shaft: as much of it as the night's haze and smoke carry (the core's Shaft), facing the eye, narrow at the
@@ -339,7 +339,8 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 				const double Thin = FMath::Sqrt(FMath::Min(1.0, FullTo * U / FMath::Max(Wide, 1e-6)));
 				const double Fades = (Along <= B.Long ? FMath::Lerp(AtLamp, AtShip, Along / FMath::Max(B.Long, 1.0))
 													: FMath::Lerp(AtShip, 0.0, (Along - B.Long) / FMath::Max(Full - B.Long, 1.0)))
-					* Smooth(OffHer.Size(), EndsAt * B.Spread, EndsFrom * B.Spread) * Thin * LensShare;
+					* Smooth(OffHer.Size(), EndsAt * B.Spread, EndsFrom * B.Spread) * Thin * LensShare
+					* SeaNight::ShaftLeft(Wide / U, FVector::Dist(At, EyeAt) / U, HalfAcross);
 				const FVector Side = OffHer.GetSafeNormal();
 				int32 Here[7];
 				for (int32 A = 0; A < 7; ++A)

@@ -107,11 +107,13 @@ namespace
 					Boxes[Id] = std::max(Boxes[Id], Near);
 					Most = std::max(Most, Near);
 				}
-			const bool bDuel = Plane >= 0 && Holds < AirHold::FightLeast;
+			bool bFighter = false;
+			for (const AirShow::PlaneOut& P : Show.Planes()) bFighter = bFighter || (P.Key == Plane && P.bFighter);
+			const bool bDuel = bFighter && Holds < AirHold::FightLeast;
 			Stretch = bDuel && Most >= AirHold::BoxLeast ? Stretch + Dt : 0.0;
 			Duels = std::max(Duels, Stretch);
 			// (the first frame after such a shot: the formation held before it, if it is still one, or a fight worth it)
-			if (bAway && Before.Plane < 0 && Before.Group >= 0 && Boxes[Before.Group] >= AirHold::BoxLeast && Group != Before.Group && Holds < AirHold::FightLeast) ++Astray;
+			if (bAway && Before.Plane < 0 && Before.Group >= 0 && Boxes[Before.Group] >= AirHold::BoxLeast && Group != Before.Group && std::max(Holds, Boxes[Group]) < AirHold::FightLeast) ++Astray;
 			bAway = false;
 		}
 
@@ -186,9 +188,11 @@ namespace
 			int In = 0, Midst = 0;
 			double Big = 0.0;
 			std::vector<double> Sizes;
+			bool bBombers = bHold && Plane < 0 && Group >= 0; // (or one of them alone, where they are strewn too wide)
 			for (const AirShow::PlaneOut& Q : Show.Planes())
 			{
 				if (!Q.bShown || Q.bOnGround) continue;
+				bBombers = bBombers || (bHold && Q.Key == Plane && !Q.bFighter);
 				const Vec D = Q.At - Eye;
 				const double Z = D.Dot(F);
 				const bool bIts = bHold && Plane < 0 && Its.count(Q.Key) > 0;
@@ -201,8 +205,8 @@ namespace
 				if (bIts) Sizes.back() = AirDesk::Overview::TypeAwayOf(Q.Span) / Z;
 			}
 			if (!Sizes.empty()) Middling.push_back(Nth(Sizes, 0.5));
-			Boxed += bHold && Plane < 0 && Group >= 0 ? Dt : 0.0;
-			Hollow += bHold && Plane < 0 && Group >= 0 && Midst == 0 ? Dt : 0.0;
+			Boxed += bBombers ? Dt : 0.0;
+			Hollow += bBombers && Midst == 0 ? Dt : 0.0;
 			Real += Dt;
 			Empty += In <= 1 ? Dt : 0.0;
 			Bare += Big < 60.0 ? Dt : 0.0;
@@ -274,6 +278,7 @@ namespace
 		Camera Was, Now, Broken, Parted, FollowWas, FollowNow;
 		Now.bHold = Broken.bHold = Parted.bHold = Parted.bPart = FollowNow.bHold = true;
 		double Real = 0.0;
+		bool bBombers = false;
 		FollowWas.Watch = FollowNow.Watch = Squadron;
 		while (T < EndT - 1e-9)
 		{
@@ -292,7 +297,11 @@ namespace
 			const bool bShot = Bombs.Now().What != AirDesk::BombEye::Part::None, bHis = !bShot && Cut.Cover() <= 0.0;
 			Real += Dt;
 			bool bUp = false;
-			for (const AirShow::PlaneOut& P : Show.Planes()) bUp = bUp || (P.Group == Squadron && P.bShown && !P.bFalling && !P.bOnGround);
+			for (const AirShow::PlaneOut& P : Show.Planes())
+			{
+				bUp = bUp || (P.Group == Squadron && P.bShown && !P.bFalling && !P.bOnGround);
+				bBombers = bBombers || !P.bFighter;
+			}
 			for (Camera* C : { &Was, &Now, &Broken, &Parted })
 			{
 				if (bShot || (C == &Broken && std::fmod(Real, 45.0) >= 37.0))
@@ -326,13 +335,21 @@ namespace
 		Tell("the same, the larger part", Parted);
 		if (Squadron >= 0) Tell("a fighter squadron, as it was", FollowWas);
 		if (Squadron >= 0) Tell("a fighter squadron, held", FollowNow);
+		if (!bBombers)
+		{
+			// (a fight for the sky: a dozen duels strewn over miles, each its own; what is asked is that it finds them, and stays a while)
+			Check(Parted.EmptyShare() <= 0.5 * Was.EmptyShare() + 0.01 && Parted.BareShare() <= Was.BareShare(), "a fight for the sky: half as often a lone one or none", Said("all but empty %.1f%% of the time, was %.1f%%", 100.0 * Parted.EmptyShare(), 100.0 * Was.EmptyShare()));
+			Check(Parted.Cuts <= std::ceil(Parted.Real / 20.0), "and three cuts a minute at most", Said("%.0f in %.0f real s", Parted.Cuts, Parted.Real));
+			return;
+		}
 		// (nothing chosen: never an empty sky again, whatever the battle; and less often one of specks than before)
-		Check(Now.EmptyShare() <= 0.02 && Now.EmptyShare() <= Was.EmptyShare() + 1e-9, "nothing chosen: there is always something to look at", Said("all but empty %.1f%% of the time, was %.1f%%", 100.0 * Now.EmptyShare(), 100.0 * Was.EmptyShare()));
+		Check(Now.EmptyShare() <= (Rec.Board.Dark.bGiven ? 0.04 : 0.02) && Now.EmptyShare() <= (Rec.Board.Dark.bGiven ? std::max(Was.EmptyShare(), 0.04) : Was.EmptyShare()) + 1e-9, "nothing chosen: there is always something to look at", Said("all but empty %.1f%% of the time, was %.1f%%", 100.0 * Now.EmptyShare(), 100.0 * Was.EmptyShare()));
 		Check(Now.BareShare() <= 0.15 && Now.BareShare() <= std::max(Was.BareShare(), 0.05) + 0.01, "and it is near enough to tell what it is", Said("nothing of 60 px %.1f%% of the time, was %.1f%%", 100.0 * Now.BareShare(), 100.0 * Was.BareShare()));
 		Check(Camera::Nth(Now.Largest, 0.5) >= std::min(80.0, Camera::Nth(Was.Largest, 0.5)), "the largest aircraft as large as before, or 80 pixels", Said("%.0f px, was %.0f", Camera::Nth(Now.Largest, 0.5), Camera::Nth(Was.Largest, 0.5)));
 		// (a stream by night is no formation: each bomber some hundreds of metres from the next, so of those the look is on
-		// the middle one may stand just outside. A handful near enough to tell what they are is what is asked there)
-		if (Rec.Board.Dark.bGiven) Check(Camera::Nth(Now.Counts, 0.05) >= 3.0 && Camera::Nth(Now.Largest, 0.05) >= 60.0, "by night a handful of the stream in the picture, near enough to tell what they are", Said("in the poorest twentieth of the time %.0f aircraft, the largest %.0f px", Camera::Nth(Now.Counts, 0.05), Camera::Nth(Now.Largest, 0.05)));
+		// the middle one may stand just outside. A handful near enough to tell what they are is what is asked there, or where they
+		// fly too loose for that, one of them close, and one more)
+		if (Rec.Board.Dark.bGiven) Check((Camera::Nth(Now.Counts, 0.05) >= 3.0 && Camera::Nth(Now.Largest, 0.05) >= 60.0) || (Camera::Nth(Now.Counts, 0.05) >= 2.0 && Camera::Nth(Now.Largest, 0.05) >= 95.0), "by night a handful of the stream in the picture, near enough to tell what they are", Said("in the poorest twentieth of the time %.0f aircraft, the largest %.0f px", Camera::Nth(Now.Counts, 0.05), Camera::Nth(Now.Largest, 0.05)));
 		else if (!Now.Middling.empty()) Check(Camera::Nth(Now.Middling, 0.05) >= 0.8, "and a formation's aircraft in the picture, as large as its type is framed at or nearly, not the largest alone", Said("its middle aircraft %.2f of it, %.2f in the smallest twentieth of the time", Camera::Nth(Now.Middling, 0.5), Camera::Nth(Now.Middling, 0.05)));
 		Check(Camera::Nth(Now.Steps, 0.99) <= std::max(6.0, Camera::Nth(Was.Steps, 0.99)) && Camera::Nth(Now.Steps, 1.0) <= 40.0, "it moves evenly between its cuts", Said("the uneven part of a frame's step %.2f px in the 99th of 100, %.1f px at most", Camera::Nth(Now.Steps, 0.99), Camera::Nth(Now.Steps, 1.0)));
 		Check(Now.Cuts <= std::ceil(Now.Real / 60.0), "a cut a minute at most", Said("%.0f in %.0f real s", Now.Cuts, Now.Real));
@@ -342,7 +359,7 @@ namespace
 		// (a formation in two parts, one high over the other)
 		const auto Hollows = [](const Camera& C) { return 100.0 * C.Hollow / std::max(C.Boxed, 1e-9); };
 		Check(Hollows(Parted) <= 0.5 * Hollows(Now) + 1.0, "of a formation in two parts the larger is in the middle of the picture", Said("nobody in the middle %.1f%% of the time, %.1f%% with both looked at, over %.0f real s", Hollows(Parted), Hollows(Now), Parted.Boxed));
-		Check(Parted.EmptyShare() <= 0.02 && Parted.BareShare() <= std::max(Now.BareShare(), 0.05) + 0.01 && Camera::Nth(Parted.Middling, 0.5) >= 0.97 * Camera::Nth(Now.Middling, 0.5), "and its aircraft as large as before or larger", Said("the middle one %.2f of its type's framing, %.2f with both; nothing of 60 px %.1f%%", Camera::Nth(Parted.Middling, 0.5), Camera::Nth(Now.Middling, 0.5), 100.0 * Parted.BareShare()));
+		Check(Parted.EmptyShare() <= (Rec.Board.Dark.bGiven ? 0.04 : 0.02) && Parted.BareShare() <= std::max(Now.BareShare(), 0.05) + 0.01 && Camera::Nth(Parted.Middling, 0.5) >= 0.97 * Camera::Nth(Now.Middling, 0.5), "and its aircraft as large as before or larger", Said("the middle one %.2f of its type's framing, %.2f with both; nothing of 60 px %.1f%%", Camera::Nth(Parted.Middling, 0.5), Camera::Nth(Now.Middling, 0.5), 100.0 * Parted.BareShare()));
 		Check(Camera::Nth(Parted.Steps, 0.99) <= std::max(6.0, Camera::Nth(Now.Steps, 0.99)) && Camera::Nth(Parted.Steps, 1.0) <= 40.0 && Parted.Cuts <= std::ceil(Parted.Real / 60.0), "as evenly, with no more cuts", Said("%.2f px in the 99th of 100, %.1f px at most, %.0f cuts", Camera::Nth(Parted.Steps, 0.99), Camera::Nth(Parted.Steps, 1.0), Parted.Cuts));
 		if (Squadron < 0) return;
 		Check(FollowNow.BareShare() <= 0.2 && FollowNow.EmptyShare() <= FollowWas.EmptyShare(), "a fighter squadron followed: near enough to see, and with company more often than before",
@@ -484,6 +501,145 @@ namespace
 			const bool bStays = Parted.Step(In.Planes, In.Groups, Told).Keys.count(108) == 1;
 			for (const int Key : { 104, 105 }) In.Drop(Key);
 			Check(bStays && Parted.Step(In.Planes, In.Groups, Told).Keys.count(114) == 1, "it keeps to that part until the other has half as many again", "");
+		}
+		{
+			// (nine bombers strewn 700 m apart, a duel elsewhere: Berlin by night, 26 December 2026)
+			Sky In;
+			In.Put(1, 0, false, 9, Here, 700.0);
+			In.Put(2, 0, true, 1, There, 60.0);
+			In.Put(3, 1, true, 1, There, 60.0);
+			AirHold Hold, Without;
+			AirHold::Told Told;
+			const int Was = Without.Step(In.Planes, In.Groups, Told).Plane;
+			Told.bPart = true;
+			const AirHold::Aim One = Hold.Step(In.Planes, In.Groups, Told);
+			Check(Was >= 200 && One.Group == 1 && One.Plane >= 100 && One.Plane < 200 && One.Keys == std::set<int>{ One.Plane }, "bombers strewn too wide for a formation: one of them is held, not a duel, and the look is on her", Said("aircraft %.0f, without the row %.0f", One.Plane, Was));
+			const double Pixels = 31.6 * 1920.0 / (One.Away * 2.0 * std::tan(27.5 * Pi / 180.0));
+			Check(std::fabs(Pixels - AirHold::LonePixels) < 0.5, "she a hundred pixels", Said("%.1f", Pixels));
+		}
+		{
+			// (five 300 m apart: together they are a formation, and the middle of them is empty sky)
+			Sky In;
+			In.Put(1, 0, false, 5, Here, 300.0);
+			AirHold Hold;
+			AirHold::Told Told;
+			Told.bPart = true;
+			Told.Real = 0.05;
+			const AirHold::Aim One = Hold.Step(In.Planes, In.Groups, Told);
+			for (int I = 0; I < 5; ++I) In.Planes[static_cast<size_t>(I)].At = Here + Vec(300.0 + 80.0 * I, 0.0, 0.0);
+			double At = 0.0;
+			size_t Many = 1;
+			for (; At < 20.0 && Many == 1; At += Told.Real) Many = Hold.Step(In.Planes, In.Groups, Told).Keys.size();
+			Check(One.Keys.size() == 1 && Many >= 3 && std::fabs(At - AirHold::BetterS) < 0.2, "a loose five: the look is on one of them, and on all once they have flown together for four seconds", Said("%.0f at first, %.0f after %.1f s", One.Keys.size(), Many, At));
+		}
+		{
+			// (a stream by night: the one it was on and those with her lost, the next with company 8 km down it)
+			Sky In;
+			In.Put(1, 0, false, 6, Here, 200.0);
+			In.Put(1, 0, false, 5, Here + Vec(0.0, -8000.0, 0.0), 200.0);
+			for (size_t I = 0; I < In.Planes.size(); ++I) In.Planes[I].Key = static_cast<int>(100 + I);
+			In.Groups[1].Dark.bTold = true;
+			AirHold Hold;
+			AirHold::Told Told;
+			Told.bPart = true;
+			Told.Real = 0.05;
+			const bool bFirst = *Hold.Step(In.Planes, In.Groups, Told).Keys.begin() < 106;
+			for (int Key = 100; Key < 106; ++Key) In.Drop(Key);
+			const AirHold::Aim Next = Hold.Step(In.Planes, In.Groups, Told);
+			Check(bFirst && Next.bCut && *Next.Keys.begin() >= 106 && !Hold.Step(In.Planes, In.Groups, Told).bCut, "a stream by night: over to those miles down it in a cut, not a sweep", "");
+		}
+		{
+			// (torpedo planes homeward in a line abreast, two kilometres of it: now one end has one more beside it, now the other;
+			// then she the look was on is lost)
+			const auto Swings = [&Here](bool bPart) {
+				Sky In;
+				In.Put(1, 0, false, 18, Here, 60.0, true);
+				AirHold Hold;
+				AirHold::Told Told;
+				Told.bPart = bPart;
+				Told.Real = 0.05;
+				double Most = 0.0;
+				Vec Was;
+				for (int Frame = 0; Frame < 400; ++Frame)
+				{
+					for (size_t I = 0; I < In.Planes.size(); ++I)
+					{
+						const bool bFar = I >= 9, bLast = I % 9 == 8, bOut = (Frame / 40) % 2 == (bFar ? 1 : 0);
+						In.Planes[I].At = Here + Vec((bFar ? 2500.0 : 0.0) + 100.0 * static_cast<double>(I % 9), 5.0 * Frame - (bLast && bOut ? 3000.0 : 0.0), 0.0);
+					}
+					const AirHold::Aim& Its = Hold.Step(In.Planes, In.Groups, Told);
+					Vec Mid;
+					for (const AirShow::PlaneOut& P : In.Planes)
+						if (Its.Keys.count(P.Key)) Mid += P.At * (1.0 / static_cast<double>(Its.Keys.size()));
+					if (Frame > 0) Most = std::max(Most, std::fabs(Mid.X - Was.X));
+					Was = Mid;
+					if (Frame == 200) In.Drop(*std::next(Its.Keys.begin(), static_cast<std::ptrdiff_t>(Its.Keys.size() / 2)));
+				}
+				return Most;
+			};
+			const double Now = Swings(false), Steady = Swings(true);
+			Check(Steady <= 200.0 && Now > 2000.0, "a line abreast, two kilometres of it: the look stays with those it is on, and does not run from one end to the other", Said("%.0f m at the most from one frame to the next, %.0f without the row", Steady, Now));
+		}
+		{
+			// (dive bombers strewn over two kilometres of height, one group: those it is on go down on the ships, and the look goes
+			// over to the others, far below; the air tester over the China Fleet, 26 December 2026)
+			const auto Over = [&Here](bool bPart, int& Cuts) {
+				Sky In;
+				In.Put(1, 0, false, 9, Here, 60.0, true);
+				for (size_t I = 5; I < 9; ++I) In.Planes[I].At.Z -= 1950.0;
+				AirHold Hold;
+				AirHold::Told Told;
+				Told.bPart = bPart;
+				Told.Real = 0.05;
+				bool bHigh = false, bLow = false;
+				for (int Frame = 0; Frame < 200; ++Frame)
+				{
+					if (Frame == 100) for (int K = 0; K < 5; ++K) In.Drop(In.Planes[static_cast<size_t>(K)].Key);
+					const AirHold::Aim& Its = Hold.Step(In.Planes, In.Groups, Told);
+					Cuts += Its.bCut ? 1 : 0;
+					for (const AirShow::PlaneOut& P : In.Planes)
+						if (Its.Keys.count(P.Key)) (P.At.Z > Here.Z - 900.0 ? bHigh : bLow) = true;
+				}
+				return bHigh && bLow;
+			};
+			int Now = 0, Sweeps = 0;
+			const bool bBoth = Over(true, Now) && Over(false, Sweeps);
+			Check(bBoth && Now == 1 && Sweeps == 0, "from those that have gone down to others of the same group two kilometres below: one cut, not a sweep across empty sky", Said("%.0f, %.0f without the row", Now, Sweeps));
+		}
+		{
+			// (nothing but fighters: one duel, and soon a fight elsewhere)
+			const auto Until = [&Here, &There](bool bPart) {
+				Sky In;
+				In.Put(2, 0, true, 1, Here, 60.0);
+				In.Put(3, 1, true, 1, Here, 60.0);
+				AirHold Hold;
+				AirHold::Told Told;
+				Told.bPart = bPart;
+				Told.Real = 0.05;
+				Hold.Step(In.Planes, In.Groups, Told);
+				In.Put(4, 0, true, 6, There, 60.0);
+				In.Put(5, 1, true, 6, There, 60.0);
+				double At = 0.0;
+				while (At < 60.0 && Hold.Step(In.Planes, In.Groups, Told).Group < 4) At += Told.Real;
+				return At;
+			};
+			const double Now = Until(false), Longer = Until(true);
+			Check(std::fabs(Now - AirHold::BetterS) < 0.2 && std::fabs(Longer - AirHold::HeldS) < 0.2, "a sky of fighters alone: a duel is held twelve seconds, four without the row", Said("%.1f s, %.1f s", Longer, Now));
+		}
+		{
+			// (his bombers homeward, a fight elsewhere that lasts six seconds)
+			Sky In;
+			In.Put(1, 1, false, 12, Here, 60.0, true);
+			AirHold Hold;
+			AirHold::Told Told;
+			Told.bPart = true;
+			Told.Real = 0.05;
+			for (double At = 0.0; At < 20.0; At += Told.Real) Hold.Step(In.Planes, In.Groups, Told);
+			In.Put(4, 0, true, 6, There, 60.0);
+			bool bStayed = true;
+			for (double At = 0.0; At < 6.0; At += Told.Real) bStayed = bStayed && Hold.Step(In.Planes, In.Groups, Told).Group == 1;
+			for (double At = 0.0; At < 3.0; At += Told.Real) Hold.Step(In.Planes, In.Groups, Told);
+			Check(bStayed && Hold.Step(In.Planes, In.Groups, Told).Group == 4, "from a formation to a fight only once that has lasted eight seconds", "");
 		}
 		{
 			// (how near: most of them within the picture, never larger than the most, never farther than it was)

@@ -10,7 +10,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 # (the engine's headers, and the painters' threads, all in the one stand-in)
-for head in CoreMinimal.h Async/Async.h Async/Future.h Async/ParallelFor.h Battle/AirBands.h Engine/StaticMesh.h HAL/PlatformTime.h Materials/MaterialInterface.h MeshDescription.h Misc/FileHelper.h Misc/Paths.h StaticMeshAttributes.h StaticMeshResources.h UObject/UObjectGlobals.h; do
+for head in CoreMinimal.h Async/Async.h Async/Future.h Async/ParallelFor.h Battle/AirBands.h Engine/StaticMesh.h HAL/IConsoleManager.h HAL/PlatformTime.h Materials/MaterialInterface.h MeshDescription.h Misc/FileHelper.h Misc/Paths.h PhysicsEngine/BodySetup.h RenderUtils.h StaticMeshAttributes.h StaticMeshResources.h UObject/UObjectGlobals.h; do
   mkdir -p "$OUT/engine/$(dirname $head)"; printf '#pragma once\n#include "hull_stub.h"\n' > "$OUT/engine/$head"; done
 # (the tearing's lines, as they stand)
 python3 -I - "$SRC/Battle" "$OUT/engine" <<'PY'

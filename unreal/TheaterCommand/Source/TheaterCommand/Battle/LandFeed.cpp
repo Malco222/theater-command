@@ -1018,6 +1018,8 @@ namespace LandFeed
 		// reader (LandJson::ReadNumber: the same double to the bit), and only what is left is read into a tree: the men
 		// with more to tell (a change, a shot, a fall, who a new one is), each from his own text, and the root without
 		// the two lists. What is then taken is taken by the same code in the same order.
+		// (26 December: a man's changes too, "ch": [[t, pose, cover, aim x, aim y, hidden, buttoned], ...]. Two in three of
+		// the men with more to tell than their points tell only that, and their trees were a third of what a piece cost.)
 		// Nothing is taken before the whole piece is read, so a piece this reader does not know for sound and plain is
 		// read whole by the tree, as before, and says what is wrong with it in the tree's words.
 
@@ -1029,10 +1031,12 @@ namespace LandFeed
 				int Odd = -1;                             // (his tree in Odd, when he tells more than n and at; -1 plain)
 				double N = 0.0;
 				size_t PointsFrom = 0, PointCount = 0;    // (his kept points in Points, four numbers each)
+				size_t ChangesFrom = 0, ChangeCount = 0;  // (his changes in Changes)
 			};
 			std::vector<Man> Men;
 			std::vector<Json> Odd;
 			std::vector<double> Points;   // (t, x, y, f; 0 where a point is short, as the tree reads it)
+			std::vector<Change> Changes;
 			std::vector<double> Tails;    // (n, x, y, f, ...)
 			std::string Rest;             // (the root without "men" and "tails")
 			std::vector<std::pair<const char*, size_t>> Names;   // (the root's names so far: one twice is the tree's to read)
@@ -1077,6 +1081,37 @@ namespace LandFeed
 			{
 				Space();
 				return LandJson::ReadNumber(P, End, Out);
+			}
+
+			/** A text in quotes with nothing escaped in it. */
+			bool PlainText(std::string& Out)
+			{
+				Space();
+				if (P >= End || *P != '"') return false;
+				const char* From = ++P;
+				while (P < End && *P != '"')
+				{
+					if (*P == '\\') return false;
+					++P;
+				}
+				if (P >= End) return false;
+				Out.assign(From, static_cast<size_t>(P - From));
+				++P;
+				return true;
+			}
+
+			/** A number, or null (Out is then left as it was). */
+			bool NumberOrNull(double& Out, bool& bOutNumber)
+			{
+				Space();
+				if (End - P >= 4 && P[0] == 'n' && P[1] == 'u' && P[2] == 'l' && P[3] == 'l')
+				{
+					P += 4;
+					bOutNumber = false;
+					return true;
+				}
+				bOutNumber = LandJson::ReadNumber(P, End, Out);
+				return bOutNumber;
 			}
 
 			bool SkipString()
@@ -1125,14 +1160,41 @@ namespace LandFeed
 			}
 		};
 
-		/** A man who tells only his number and his kept points, { "n": 12, "at": [[t, x, y, f], ...] }: his numbers into
-		 * the piece's lists. False when he tells anything else or anything not plain (the lists are then as they were). */
+		/** A man's changes as the rules write them, each [t, "pose", "cover", aim x, aim y, hidden, buttoned] with a number
+		 * or null for an aim and a number for the last two: read to what ReadChanges makes of their tree. False when one
+		 * is written in any other way. */
+		bool ScanPlainChanges(QuickScan& S, std::vector<Change>& Out)
+		{
+			if (!S.Is('[')) return false;
+			if (S.Is(']')) return true;
+			for (;;)
+			{
+				Out.emplace_back();
+				Change& Row = Out.back();
+				double Hidden = 0.0, Buttoned = 0.0;
+				bool bX = false, bY = false;
+				if (!S.Is('[') || !S.Number(Row.T) || !S.Is(',') || !S.PlainText(Row.Pose) || !S.Is(',') || !S.PlainText(Row.Cover) || !S.Is(',')
+					|| !S.NumberOrNull(Row.AimX, bX) || !S.Is(',') || !S.NumberOrNull(Row.AimY, bY) || !S.Is(',')
+					|| !S.Number(Hidden) || !S.Is(',') || !S.Number(Buttoned) || !S.Is(']')) return false;
+				Row.bAim = bX && bY;
+				Row.bHidden = Hidden != 0.0;
+				Row.bButtoned = Buttoned != 0.0;
+				if (S.Is(',')) continue;
+				return S.Is(']');
+			}
+		}
+
+		/** A man who tells only his number, his kept points and his changes, { "n": 12, "at": [[t, x, y, f], ...], "ch":
+		 * [...] }: his numbers into the piece's lists. False when he tells anything else or anything not plain (the lists
+		 * are then as they were). */
 		bool ScanPlainMan(QuickScan& S, QuickPiece& Q, QuickPiece::Man& M)
 		{
-			const size_t PointsBefore = Q.Points.size();
+			const size_t PointsBefore = Q.Points.size(), ChangesBefore = Q.Changes.size();
 			M.PointsFrom = PointsBefore;
 			M.PointCount = 0;
-			bool bN = false, bAt = false, bOk = S.Is('{');
+			M.ChangesFrom = ChangesBefore;
+			M.ChangeCount = 0;
+			bool bN = false, bAt = false, bCh = false, bOk = S.Is('{');
 			while (bOk)
 			{
 				const char* Key = nullptr;
@@ -1175,6 +1237,12 @@ namespace LandFeed
 						if (!bOk) break;
 					}
 				}
+				else if (Length == 2 && Key[0] == 'c' && Key[1] == 'h' && !bCh)
+				{
+					bCh = true;
+					if (!ScanPlainChanges(S, Q.Changes)) { bOk = false; break; }
+					M.ChangeCount = Q.Changes.size() - ChangesBefore;
+				}
 				else { bOk = false; break; }
 				if (S.Is(',')) continue;
 				if (!S.Is('}')) bOk = false;
@@ -1182,7 +1250,9 @@ namespace LandFeed
 			}
 			if (bOk && bN) return true;
 			Q.Points.resize(PointsBefore);
+			Q.Changes.resize(ChangesBefore);
 			M.PointCount = 0;
+			M.ChangeCount = 0;
 			return false;
 		}
 
@@ -1193,6 +1263,7 @@ namespace LandFeed
 			Q.Men.clear();
 			Q.Odd.clear();
 			Q.Points.clear();
+			Q.Changes.clear();
 			Q.Tails.clear();
 			Q.Rest.clear();
 			Q.Names.clear();
@@ -1279,8 +1350,8 @@ namespace LandFeed
 			return LandJson::Parse(Q.Rest, Root, Why);
 		}
 
-		/** A man of a piece read the quick way, taken: the plain one's kept points as TakeMan takes them (he tells
-		 * nothing else), any other by TakeMan itself from his tree. */
+		/** A man of a piece read the quick way, taken: the plain one's kept points and changes as TakeMan takes them (he
+		 * tells nothing else), any other by TakeMan itself from his tree. */
 		bool TakeQuickMan(const QuickPiece& Q, const QuickPiece::Man& Mn, const std::string& Source, Recording& R, Grown& Out, std::string& OutError)
 		{
 			if (Mn.Odd >= 0) return TakeMan(Q.Odd[static_cast<size_t>(Mn.Odd)], R, Out, OutError);
@@ -1292,8 +1363,19 @@ namespace LandFeed
 				if (!LandJson::Parse(Source.substr(Mn.Begin, Mn.End - Mn.Begin), M, OutError)) return false;
 				return TakeMan(M, R, Out, OutError);
 			}
-			if (Mn.PointCount == 0) return true;
 			Track& T = R.Tracks[static_cast<size_t>(N)];
+			const auto TakeChanges = [&Q, &Mn, &T, &Out, N]()
+			{
+				if (Mn.ChangeCount == 0) return;
+				const auto From = Q.Changes.begin() + static_cast<std::ptrdiff_t>(Mn.ChangesFrom);
+				T.Ch.insert(T.Ch.end(), From, From + static_cast<std::ptrdiff_t>(Mn.ChangeCount));
+				Note(Out.Changed, N);
+			};
+			if (Mn.PointCount == 0)
+			{
+				TakeChanges();
+				return true;
+			}
 			Point Tail;
 			const bool bHadTail = T.bTail && !T.At.empty();
 			if (bHadTail) { Tail = T.At.back(); T.At.pop_back(); T.bTail = false; }
@@ -1310,6 +1392,7 @@ namespace LandFeed
 			}
 			if (bHadTail && Tail.T > T.At.back().T) { T.At.push_back(Tail); T.bTail = true; }
 			Note(Out.Moved, N);
+			TakeChanges();
 			return true;
 		}
 	}

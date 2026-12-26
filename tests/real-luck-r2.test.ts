@@ -166,7 +166,8 @@ describe('Luck like real battles, on: the field', () => {
     const spent = cases.flatMap((c) => c.out).filter((x) => x.how === 'spent');
     for (const o of spent) {
       expect(o.brokeBy!.drawn).toBe(true);
-      expect(o.brokeBy!.early).toBe(o.brokeBy!.worn < LAND.early ? true : undefined);
+      // (`worn` is kept to three places and `early` read before the rounding: an army at the bound itself may read either way.)
+      if (Math.abs(o.brokeBy!.worn - LAND.early) > 0.0005) expect(o.brokeBy!.early).toBe(o.brokeBy!.worn < LAND.early ? true : undefined);
       // (An army called off with hardly a loss lost no "more men than it could stand": the land testers, 26 December 2026.)
       expect(o.lines[0]).toMatch(o.brokeBy!.early ? /: its generals saw no way to win that day/ : /: it had lost more men than it could stand that day/);
     }

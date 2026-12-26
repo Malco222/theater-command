@@ -511,6 +511,93 @@ namespace
 			Check("ships broken in two: their searchlights go out at once, the enemy's still light them", Before > 0 && After == 0 && OnHer > 0,
 				std::to_string(Before) + " beam-frames of theirs before, " + std::to_string(After) + " after, " + std::to_string(OnHer) + " on them after");
 		}
+		// A consort that sails to and fro between a lamp and the ship it is laid on: the lamp is shut while she is in its light.
+		{
+			SeaNight::Night N;
+			N.Begin(239, NightLight());
+			SeaNight::ShipIn Ours, Hers, Consort;
+			Ours.Key = 1;
+			Ours.Class = "ca";
+			Ours.Nation = "USA";
+			Ours.Aim = 2;
+			Hers = Ours;
+			Hers.Key = 2;
+			Hers.Side = 1;
+			Hers.Nation = "JAP";
+			Hers.Aim = -1;
+			Hers.At = P3(0.0, 2500.0, 0.0);
+			Consort = Ours;
+			Consort.Key = 3;
+			Consort.Class = "dd";
+			Consort.Long = 110.0;
+			Consort.Beam = 11.0;
+			Consort.Aim = -1;
+			Consort.Heading = 90.0;
+			int Lit = 0, OnConsort = 0, Again = 0;
+			double Brightest = 0.0, Dimmest = 1e9, ShutAt = -1.0;
+			for (double T = 0.0; T < 1800.0; T += 1.0 / 30.0)
+			{
+				SeaNight::Frame F;
+				F.T = T;
+				Ours.FiredAt = std::floor(T / 20.0) * 20.0;
+				const double Run = std::fmod(15.0 * T, 1600.0);
+				Consort.At = P3(Run < 800.0 ? Run - 400.0 : 1200.0 - Run, 1000.0, 0.0);
+				F.Ships = { Ours, Hers, Consort };
+				N.Step(F);
+				const bool bInIt = std::fabs(Consort.At.X) < 0.5 * Consort.Long + 1000.0 * std::tan(0.0131);
+				if (N.Beams().empty() && bInIt)
+				{
+					ShutAt = T;
+				}
+				for (const SeaNight::Beam& B : N.Beams())
+				{
+					OnConsort += bInIt ? 1 : 0;
+					Lit += bInIt ? 0 : 1;
+					Again += ShutAt > 0.0 && T - ShutAt < 5.0 && B.What == SeaNight::Doing::Holding ? 1 : 0;
+					if (B.Light > 0.99 && B.On == 2)
+					{
+						const double OnHer = B.Candela * 0.25 / (B.First * B.First) * SeaNight::LampLeft(B, N.Beams(), 0.25);
+						Brightest = std::max(Brightest, OnHer);
+						Dimmest = std::min(Dimmest, OnHer);
+					}
+				}
+			}
+			Check("a consort between the lamp and the enemy: shut while she is in the light, open again once she is through", Lit > 300 && OnConsort == 0 && Again > 0,
+				std::to_string(Lit) + " frames lit, " + std::to_string(OnConsort) + " of them on her, " + std::to_string(Again) + " opened again; " + std::to_string(N.Counted().Masked) + " times not lit for her sake");
+			Check("a ship in the light is as bright as in the sun, never a white hole (the day's key is 7)", Dimmest > 3.5 && Brightest < 9.0, Num(Dimmest) + " to " + Num(Brightest));
+		}
+		// What is left of a lamp and of a shaft.
+		{
+			std::vector<SeaNight::Beam> Two(2);
+			for (SeaNight::Beam& B : Two)
+			{
+				B.Candela = 9.9e8;
+				B.Light = 1.0;
+				B.On = 5;
+				B.First = B.Long = 1000.0;
+			}
+			const auto Gets = [&Two]()
+			{
+				double Sum = 0.0;
+				for (const SeaNight::Beam& B : Two) Sum += B.On >= 0 ? B.Candela * 0.25 / (B.First * B.First) * SeaNight::LampLeft(B, Two, 0.25) : 0.0;
+				return Sum;
+			};
+			const double Both = Gets();
+			Two[1].Light = 0.0;
+			const double One = Two[0].Candela * 0.25 / (Two[0].First * Two[0].First) * SeaNight::LampLeft(Two[0], Two, 0.25);
+			Two[1].On = -1;
+			Check("two lamps of 990 million candelas on a ship at 1,000 m, or one: still under 9, and the same to a tenth", Both < 9.0 && One < 9.0 && Both > One && Both < 1.1 * One, Num(One) + " and " + Num(Both));
+			Check("a lamp that is on no ship keeps all of its light", SeaNight::LampLeft(Two[1], Two, 0.25) == 1.0, "1");
+			double Was = 2.0;
+			bool bFalls = true;
+			for (double Wide = 0.0; Wide < 200.0; Wide += 1.0)
+			{
+				const double Now = SeaNight::ShaftLeft(Wide, 1000.0, 0.47);
+				bFalls = bFalls && Now <= Was;
+				Was = Now;
+			}
+			Check("a shaft thin in the picture is whole, one that would wall it off is a breath, and nothing jumps", bFalls && SeaNight::ShaftLeft(10.0, 1000.0, 0.47) == 1.0 && SeaNight::ShaftLeft(20.0, 700.0, 0.07) < 0.15, Num(Was));
+		}
 		// The glare of a lamp that shines at the eye: another ship in between hides it, softly at her edge.
 		{
 			SeaNight::Beam Lamp;

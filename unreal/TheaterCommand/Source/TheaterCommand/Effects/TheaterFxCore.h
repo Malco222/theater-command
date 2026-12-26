@@ -454,6 +454,7 @@ namespace TheaterFx
 		double FilmFree = -1.0; // (how far beside its seat it still hangs over flames, metres; under 0: twice FilmReach)
 		Vec FilmSeat, FilmSeatGoes; // (and how fast that seat goes on from under it: a ship's that burns along her length, ShipFireMove)
 		Vec FilmLean;
+		double FilmClear = -1.0; // (LayColumn, a shell's column beside a ship, StandsBeside: how far its foot is from her plates, metres; FilmBeam is the way out from them. Under 0: FilmBeam's own rule)
 		Vec FilmBeam; // (LayColumn, water off a ship's side: the way out from her plates, and how far, in halves of its own width, it stands further out to an eye that looks along her: BowSpray)
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
@@ -930,6 +931,9 @@ namespace TheaterFx
 		 * foam patch stained with it. Far off its white is held over the sky. No flash. Without the sea_splash row:
 		 * Shell on "water" with the size row its calibre is nearest (bomb500, bomb250, how150), as before. */
 		void SeaSplash(double Now, const Vec& At, double CalibreMm, const char* Dye = "");
+		/** The filmed column laid next at this place on the sea stands beside a ship: Out, the way out from her side, Clear,
+		 * metres from her plates to its foot (Battle/SeaDeluge.h, Beside). It is never cut by them at a ruled line. */
+		void StandsBeside(const Vec& At, const Vec& Out, double Clear);
 
 		/** What the eye is: where it is, which way its screen's right, up and forward point, and how many pixels a
 		 * radian across the screen is (the screen's width / (2 tan(field of view / 2))). Smoke takes SmokeLight (the
@@ -993,8 +997,8 @@ namespace TheaterFx
 		 *  0 and 0 with the row off, or the view's width not given. For a scene's log, beside PuffsDrawn. */
 		double SmokeScreens() const { return SmokeLaidScreens; }
 		double SmokeThinned() const { return ThinShare; }
-		const std::vector<Vec>& Points() const { return Out; }
-		const std::vector<uint8_t>& Colours() const { return OutRgba; } // four a point: red, green, blue, alpha (linear)
+		const std::vector<Vec>& Points() const { return AllOut; }
+		const std::vector<uint8_t>& Colours() const { return AllRgba; } // four a point: red, green, blue, alpha (linear)
 		/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look
 		 * real"; burning oil was a row of orange cones). bFlames: burning oil and a burning ship's deck carry standing
 		 * flames, and the smoke they turn into, from a sheet of FilmFrames pictures of a simulated oil fire, in place of
@@ -1022,7 +1026,7 @@ namespace TheaterFx
 			bFilmAir = bAir;
 			if (!HasFilm())
 			{
-				OutFilm.clear(); // (switched off in the middle of a battle: nothing of the last Draw's is told again)
+				AllFilm.clear(); // (switched off in the middle of a battle: nothing of the last Draw's is told again)
 			}
 		}
 		/** The columns of water a sea battle's shells and bombs throw up, as moving pictures (the owner's MacBook Air, 24
@@ -1084,7 +1088,7 @@ namespace TheaterFx
 			bFilmBursts = bOn;
 			if (!HasFilm())
 			{
-				OutFilm.clear();
+				AllFilm.clear();
 			}
 		}
 		static constexpr int BurstFrames = 64;
@@ -1104,7 +1108,7 @@ namespace TheaterFx
 			bFilmShots = bOn;
 			if (!HasFilm())
 			{
-				OutFilm.clear();
+				AllFilm.clear();
 			}
 		}
 		static constexpr int ShotFrames = 16;
@@ -1133,6 +1137,14 @@ namespace TheaterFx
 		 * burning oil's standing flames ride it, each on its own bit of water. Asked in Draw, on the thread that calls it,
 		 * once a flame shown. Empty, as at the start: a still sea. */
 		void SetSeaUp(std::function<double(double X, double Y)> Up) { SeaUp = std::move(Up); }
+		/** (tc.Speed.PuffsCores) How to do Job(0) to Job(Count - 1) at the same time, each once, and come back when all are
+		 * done. With one set, a Draw of many pieces is laid in stretches, each into a sheet of its own, and the sheets are
+		 * put one behind the other: the same picture to the last bit (Tools/fx_cores). Then the ground Setup was given, and
+		 * the sea of SetSeaUp, are asked from several threads at once, so both must only read. None: one piece after
+		 * another, as before. Between two Draws. */
+		using RunFn = std::function<void(int Count, const std::function<void(int)>& Job)>;
+		void SetRun(RunFn InRun) { Cores = std::move(InRun); }
+		bool HasRun() const { return static_cast<bool>(Cores); }
 		/** Whether a gun's tracer (Shots) clears a rise in the ground on its way: where the straight line from muzzle to
 		 * strike would run under the ground drawn, it flies in a flat arc over it, still from the one to the other. Off as it
 		 * comes: every tracer straight. For a battle whose ground rises and dips where its rules do not. */
@@ -1151,7 +1163,7 @@ namespace TheaterFx
 		 * smoke, but its pictures hold the light from the left where smoke's have the light from below, and 5 is how far
 		 * its foot is lost in the white water round it, 0 to 1. Empty without SetFilm. */
 		static constexpr int FilmTold = 6;
-		const std::vector<float>& Films() const { return OutFilm; }
+		const std::vector<float>& Films() const { return AllFilm; }
 		/** Where the picture lies on a puff's points, the same for every puff: for point I of PerPuff(), U across from 0 at
 		 * the left, V down from 0 at the top. The outer ring runs round the picture's border from its foot's left corner. */
 		void FilmSpot(int I, double& U, double& V) const;
@@ -1326,7 +1338,8 @@ namespace TheaterFx
 		// ground named in ground_cases.not_on, as the sea scene's turrets on "water" (Effects (R2), -TheaterSeaNoFalseCases))
 		bool CaseRowOf(const std::string& Gun, const Vec& At, CaseRow& Out_, const char* Ground = nullptr) const;
 		void GroundCase(double T, const Vec& Breech, const Vec& Away, const CaseRow& C, Dice& D);
-		int LayCase(int Slot, const Bit& B, double Age, const Vec& P, double A, const View& Eye, int Room); // (a spent case's shadow, tube and mouth: the places it took)
+		struct Pen; // (what a piece is laid with: below)
+		int LayCase(Pen& Quill, int Slot, const Bit& B, double Age, const Vec& P, double A, const View& Eye, int Room) const; // (a spent case's shadow, tube and mouth: the places it took)
 		/** Effects (R2), -TheaterLandGunFlash (Brian, 23 November: "how does the gun fire look when they shoot? can we make
 		 *  the mussel flash realistic?"): a gun's own look, muzzle.look.<look> (laid over from battle-fx-guns.json), named
 		 *  after its row as "mg:star" in Muzzle and Shots. Every number has its row's or the old look's meaning when left
@@ -1410,6 +1423,7 @@ namespace TheaterFx
 			double LowShare = 0.5, LowFlatten = 0.35, LowWide = 1.25, LowThick = 1.2; // (the low dense skirts among the billows)
 			Span Life{ 4.0, 6.0 }, LifeFast{ 7.0, 10.0 }, R0{ 0.5, 0.9 }, R1{ 1.5, 2.5 }, R1Fast{ 3.5, 5.0 }, RiseM{ 1.0, 3.0 }, Alpha{ 0.35, 0.5 };
 			Rgb Low, High; // (its colour by the ground, where it is thrown up; and higher in the air, paler)
+			Rgb Folds, Sunny; // (as a film shows it, DustLook: its billows' shaded folds and their sunny side)
 		};
 		/** An air_trails row, read once a kind. */
 		struct TrailRow
@@ -2006,40 +2020,15 @@ namespace TheaterFx
 		BriskTable BriskWhole, BriskSix;
 		std::vector<double> WaveCos, WaveSin; // (of the 1,024 places a rough outline's waves may start at)
 		template <int Wide>
-		void LayBrisk(const BriskAsk& Ask, const BriskTable& Ring);
+		void LayBrisk(Pen& Quill, const BriskAsk& Ask, const BriskTable& Ring) const;
 		double RoundUp = 0.35;
-		RoundLight Round; // (while laying one oil column puff: each point lit as a point on a round column, by where it sits across it)
-		Rgb EdgeTo; // (while laying one bit: its rim's colour, EdgeK of the way; see Bit::Edge)
-		double EdgeIn = 0.25; // (and the share of it the heart ring takes; see Bit::EdgeIn)
-		// (while laying one bit: over 0, the heart ring sits this share of the way out along the bit's long way, and
-		// Inner only across it. A day tracer: solid to within a pixel of its edge all round, the last pixel fading out,
-		// so a thin line a frame long is one straight line and never a stair of steps. Art director 14:26Z)
-		double LayInnerAlong = 0.0;
-		// (while laying one bit: a ribbon's piece. LayLong: from its middle to its near edge's middle; AxisB is half its
-		// near edge and LayFar half its far edge; LayBendFar, LayBendNear: how the strip's line bows off the straight
-		// run to leave each edge along the path there; LayTailAlpha: its far edge's opacity as a share of its near
-		// edge's; LayLump, LayLumpFar: how far its near and far ends have drawn in to a round lump, 0 a link of the
-		// strip and 1 a round puff; LayRound: how much of it, 0 to 1, is laid as one soft round because the eye looks
-		// along it, Bit::bCalm)
 		std::vector<std::pair<uint32_t, unsigned>> RunBars; // (set by Draw: each trail run's Trailing::BarsLaid, by run, for Bit::StandBars)
-		Vec LayLong, LayFar, LayBendFar, LayBendNear; bool bLayLong = false; double LayTailAlpha = 1.0, LayLump = 0.0, LayLumpFar = 0.0, LayRound = 0.0, LayWob = 1.0, LayBillow = 0.0; uint32_t LayBillowSeed = 0; bool bLayShowEach = false; double LayShowFrom = 0.0, LayShowBy = 0.0, LayAgeNear = 0.0, LayAgeFar = 0.0; double LayShowFromBy = 0.0, LayShowByBy = 0.0, LayInnerFarBy = 0.0; // (the last three: how far those two clocks, and the share of it that is dense, are off at the strip's far end, Bit::Reach)
-		bool bLayFarCol = false; Rgb LayFarBy, LayFarFloor; bool bLayLean = false; double LayLean = 0.0, LayLeanFar = 0.0; // (Bit::bSoft: how its far edge's colour differs from its near edge's, in the hour's light)
-		// (while laying one bit: bLayGlare, its Lift is its burst's flash and not the sun, Bit::GlareK: each point lit by how
-		// far it is round toward LayGlareWay, the way to the flash; LayGlareAll: 1 the eye sees the face the flash lights and
-		// all of it is lit, a half the piece stands beside the flash, 0 it stands before it and only its edge catches)
-		bool bLayGlare = false; Vec LayGlareWay; double LayGlareAll = 0.0;
 		// (picture.lit_gain: the game's picture multiplies every colour by this (the wrapper sets the material's
 		// brightness to it), and every colour is written that much darker, so all looks as before; but a light's hottest
 		// parts (Bit::Over) are written up to that much brighter than white, so they land white-hot after the game's
 		// tone curve, which holds plain white down to about 224 of 255. 1: nothing changes)
-		double LitGain = 1.0, PutK = 1.0;
-		double LaySquare = 0.0; // (while laying one bit: 0 an ellipse; toward 1 its outline squared off, a gun case's cylinder seen side on)
-		Vec LayHub; // (while laying one bit: where its fan's middle point sits off its middle; see Bit::Hub)
-		Rgb LayShadow; // (while laying one bit: its shadow side's colour, Bit::ShadowCol in the hour's light, and how far it goes to it)
-		double LayShadowK = 0.0;
+		double LitGain = 1.0;
 		bool bSrgbBytes = false; // (SetSrgbBytes)
-		double LayFadeHead = 1.0, LayFadeTail = 1.0; bool bLayFade = false; // (fx-air r2, while laying one bit: its opacity runs evenly from its tail end to its head, a ship's tracer or hose)
-		double LayHeartRound = 0.0; // (while laying one bit: Bit::HeartRound)
 		double LumpsRoom = 0.0; // (set by Draw: 1 while every lump a big puff may carry, Bit::Lumps, has a place with a tenth of the room to spare, less as that goes, 0 with the room full: the lumps give way to everything else)
 		double LumpsMost = 0.0, LumpsHeld = 0.0, LumpsShown = 0.0, LumpsAt = -1.0e9, LumpsZoom = 0.0; // (the most places asked of late, lumps and all; how long since the count last came near it; LumpsRoom at the last Draw; when that was; and the view's pixels a radian then: see LumpsRoom in Draw)
 		// (the lumps' cost held, read at Setup: game.lumps_most, no more puffs than this carry lumps at once, the biggest
@@ -2066,7 +2055,58 @@ namespace TheaterFx
 			double R = 1.0, Shine = 8.0;
 			Rgb Shade, Lit, Spark; // (in shade; full sun; the glint's own light at its peak)
 		};
-		TubeLight Tube;
+		/** The smoke's budget (game.smoke_budget): what one piece adds to the screen's fill, in pixels. Noted piece by piece in
+		 * the order laid and summed up when all are, so the sums come out the same whoever laid them. */
+		struct SmokeFill
+		{
+			double Small = 0.0, Big = 0.0, Laid = 0.0;
+		};
+		/** What the pieces are laid with (LayBit and all it calls): where they are laid, and what one step of laying a piece
+		 * tells the next. The laying writes here and nowhere else, which is why it is const: several pens may lay pieces of
+		 * one Draw at the same time, each on its own core (SetRun). A number that a new step needs belongs here too, and
+		 * in THEATER_FX_PEN's list if it is to be called by its own name. */
+		struct Pen
+		{
+			std::vector<Vec>& Out; // (as Battle's own: PerPuff points a place, four bytes a point, FilmTold numbers a place)
+			std::vector<uint8_t>& OutRgba;
+			std::vector<float>& OutFilm;
+			std::vector<SmokeFill>& Fills;
+			double Range; // (how far off a piece is still laid: Beyond, and farther for the air's own rooms, LayOwn)
+			Pen(std::vector<Vec>& InOut, std::vector<uint8_t>& InRgba, std::vector<float>& InFilm, std::vector<SmokeFill>& InFills, double InRange) : Out(InOut), OutRgba(InRgba), OutFilm(InFilm), Fills(InFills), Range(InRange) {}
+			RoundLight Round; // (while laying one oil column puff: each point lit as a point on a round column, by where it sits across it)
+			Rgb EdgeTo; // (while laying one bit: its rim's colour, EdgeK of the way; see Bit::Edge)
+			double EdgeK = 0.0;
+			double EdgeIn = 0.25; // (and the share of it the heart ring takes; see Bit::EdgeIn)
+			// (while laying one bit: over 0, the heart ring sits this share of the way out along the bit's long way, and
+			// Inner only across it. A day tracer: solid to within a pixel of its edge all round, the last pixel fading out,
+			// so a thin line a frame long is one straight line and never a stair of steps. Art director 14:26Z)
+			double LayInnerAlong = 0.0;
+			// (while laying one bit: a ribbon's piece. LayLong: from its middle to its near edge's middle; AxisB is half its
+			// near edge and LayFar half its far edge; LayBendFar, LayBendNear: how the strip's line bows off the straight
+			// run to leave each edge along the path there; LayTailAlpha: its far edge's opacity as a share of its near
+			// edge's; LayLump, LayLumpFar: how far its near and far ends have drawn in to a round lump, 0 a link of the
+			// strip and 1 a round puff; LayRound: how much of it, 0 to 1, is laid as one soft round because the eye looks
+			// along it, Bit::bCalm)
+			Vec LayLong, LayFar, LayBendFar, LayBendNear; bool bLayLong = false; double LayTailAlpha = 1.0, LayLump = 0.0, LayLumpFar = 0.0, LayRound = 0.0, LayWob = 1.0, LayBillow = 0.0; uint32_t LayBillowSeed = 0; bool bLayShowEach = false; double LayShowFrom = 0.0, LayShowBy = 0.0, LayAgeNear = 0.0, LayAgeFar = 0.0; double LayShowFromBy = 0.0, LayShowByBy = 0.0, LayInnerFarBy = 0.0; // (the last three: how far those two clocks, and the share of it that is dense, are off at the strip's far end, Bit::Reach)
+			bool bLayFarCol = false; Rgb LayFarBy, LayFarFloor; bool bLayLean = false; double LayLean = 0.0, LayLeanFar = 0.0; // (Bit::bSoft: how its far edge's colour differs from its near edge's, in the hour's light)
+			// (while laying one bit: bLayGlare, its Lift is its burst's flash and not the sun, Bit::GlareK: each point lit by how
+			// far it is round toward LayGlareWay, the way to the flash; LayGlareAll: 1 the eye sees the face the flash lights and
+			// all of it is lit, a half the piece stands beside the flash, 0 it stands before it and only its edge catches)
+			bool bLayGlare = false; Vec LayGlareWay; double LayGlareAll = 0.0;
+			double PutK = 1.0; // (LitGain's, of the piece being laid)
+			double LaySquare = 0.0; // (while laying one bit: 0 an ellipse; toward 1 its outline squared off, a gun case's cylinder seen side on)
+			Vec LayHub; // (while laying one bit: where its fan's middle point sits off its middle; see Bit::Hub)
+			Rgb LayShadow; // (while laying one bit: its shadow side's colour, Bit::ShadowCol in the hour's light, and how far it goes to it)
+			double LayShadowK = 0.0;
+			double LayFadeHead = 1.0, LayFadeTail = 1.0; bool bLayFade = false; // (fx-air r2, while laying one bit: its opacity runs evenly from its tail end to its head, a ship's tracer or hose)
+			double LayHeartRound = 0.0; // (while laying one bit: Bit::HeartRound)
+			TubeLight Tube;
+			double LayNear = 1.0; // (while laying one bit: every point of it this share of the way from the eye to where it is, LayEye; see SetSoftContact)
+			Vec LayEye;
+			bool LaySix = false; // (while laying one bit's own fans: it is small enough, see LayBit)
+			double ShadeTwinA = 0.0; // (game.from_above: a shadow's own strength, LayShadows)
+			std::unordered_map<uint64_t, float> ShadowCells; // (this Draw's shadows, laid one after another by one pen: how much light each patch of ground has left, by the shadows' sizes)
+		};
 		Rgb CaseMouth, CaseGlint; // (ground_cases: the dark inside of an open case's mouth; the colour of its glint)
 		double CaseShadow = 0.5, CaseShine = 8.0;
 		std::vector<double> CaseUntil; // (when each long-lying case goes: past ground_cases.most_lying, new ones lie only briefly)
@@ -2081,7 +2121,6 @@ namespace TheaterFx
 		// gone under gone_px. nearer_m: laid this many metres nearer the eye, in the same place on the screen, so the
 		// game's flat-faced ground never buries it. 0: none of it, as before)
 		double CaseHoldPx = 0.0, CaseFullPx = 0.6, CaseGonePx = 0.2, CaseFarGlint = 1.0, CaseFarShade = 1.0, CaseFarShine = 0.0, CaseNearer = 0.0;
-		double EdgeK = 0.0;
 		double SkyFill = 0.25, SunThrough = 1.5, SunThroughPow = 3.0;
 		// (see-through smoke and dust thins out as it comes up to the eye, game.near_eye_fade_m: nothing of a piece whose
 		// near edge is within NearGone metres of the eye, all of it from NearWhole on. 0, 0: no such fade)
@@ -2094,6 +2133,7 @@ namespace TheaterFx
 		// rides with still trails its smoke from the engine to the tail. 0, 0: by the distance alone.
 		// game.trail_near_eye_least_m: however small, none of it within TrailLeastGone metres and no more than the
 		// distance leaves until TrailLeastWhole, so no strip is ever drawn through the eye's own plane)
+		double NearSmokeWide = 0.0, NearSmokeWidest = 0.0, NearSmokeIn = 0.0, NearSmokeOff = 0.0; // (game.film_smoke_near: filmed smoke opens as it looms before the lens; all 0: never)
 		double TrailNearGone = 0.0, TrailNearWhole = 0.0, TrailLoomsWhole = 0.0, TrailLoomsGone = 0.0, TrailLeastGone = 0.0, TrailLeastWhole = 0.0;
 		double TrailNearK(double OffEye, double HalfWide) const;
 		// (game.trail_near_eye_wide: a trail that looms wide in the picture, wherever it is: an old trail is 15 m across and
@@ -2125,8 +2165,6 @@ namespace TheaterFx
 		bool bWholeHaze = false; // (SetWholeHaze)
 		Rgb DayInk = Rgb(1.0f, 1.0f, 1.0f); // (SetDayLight's)
 		double DayInkLum = 1.0, DaySunLeft = 1.0;
-		double LayNear = 1.0; // (while laying one bit: every point of it this share of the way from the eye to where it is, LayEye; see SetSoftContact)
-		Vec LayEye;
 		// (FX9, game.smoke_budget, the production lead's battle-scale plan of 22 November: a budget for the screen's area
 		// of smoke. A piece of smoke under skip_px.0 across at its biggest takes no place and is not laid, whole by
 		// skip_px.1; past screens of fill, the big smoke near the lens, over thin_from_px across, is thinned: a share of
@@ -2136,7 +2174,7 @@ namespace TheaterFx
 		// Smoke here is a puff or a low skirt of a burst or a fire, not a light, a column kept, a trail, a thrown piece,
 		// a far form or a funnel's even plume: Smoky)
 		double SkipPxLo = 0.0, SkipPxHi = 0.0, ThinScreens = 0.0, ThinFromPx = 150.0, ThinMost = 0.5, ThinS = 1.0, ThinBand = 0.15;
-		double ThinShare = 0.0, ThinAt = -1.0e9, ScreenPx = 0.0, ScreenHalfX = 0.0, ScreenHalfY = 0.0, FillSmall = 0.0, FillBig = 0.0, FillLaid = 0.0, SmokeLaidScreens = 0.0;
+		double ThinShare = 0.0, ThinAt = -1.0e9, ScreenPx = 0.0, ScreenHalfX = 0.0, ScreenHalfY = 0.0, SmokeLaidScreens = 0.0;
 		bool Smoky(const Bit& B) const;
 		// (FX7, game.six_sided, the production lead's battle-scale plan of 22 November: a piece under under_px across on the
 		// screen, its long way, is laid as six sides, not Sides. The ring is worked out at six of its points (SixSlot:
@@ -2144,7 +2182,6 @@ namespace TheaterFx
 		// of it is a copy of the nearest of those (SixOf), so the mesh is the same and the triangles between two copies
 		// cover nothing. At under 8 px the six sides lie within half a pixel of the round. on 0 or no row: as before)
 		double SixUnderPx = 0.0;
-		bool LaySix = false; // (while laying one bit's own fans: it is small enough, see LayBit)
 		int SixSlot[6] = { 0, 0, 0, 0, 0, 0 };
 		std::vector<int> SixOf;
 		double MostRad(const Bit& B, double Now) const; // (a piece's radius at its biggest by Now, its long way: never under what LayBit lays)
@@ -2407,9 +2444,10 @@ namespace TheaterFx
 		Rgb DayLampCol;
 		int FrameNo = 0; // (frames drawn: flashes' lamps go by frames, not seconds)
 		Rgb TracerCol, TracerPale, TracerDayCore, FlameCol, FlashCoreCol, GunSmokeCol, CannonHeartCol;
-		std::vector<Vec> Out;
-		std::vector<uint8_t> OutRgba;
-		std::vector<float> OutFilm; // (Films)
+		std::vector<Vec> AllOut; // (Points)
+		std::vector<uint8_t> AllRgba; // (Colours)
+		std::vector<float> AllFilm; // (Films)
+		std::vector<SmokeFill> AllFills; // (the last Draw's)
 		bool bTightFilm = false; // (SetTightFilm)
 		std::vector<float> OutSpot; // (Spots)
 		std::vector<uint8_t> SpotsMoved; // (which pieces of OutSpot hold other places than FilmSpot's)
@@ -2423,6 +2461,8 @@ namespace TheaterFx
 		std::vector<SeaFoamLeft> FoamLeft;
 		void LeaveFoam(const SeaFoamLeft& Is);
 		bool bFilmFling = false; // (SetFilmFling)
+		Vec BesideAt, BesideOut; // (StandsBeside: the next column's place, and the way out from the ship it stands beside)
+		double BesideClear = -1.0; // (and how far it stands off her; under 0: none is waiting)
 		bool bFilmFunnels = false; // (SetFilmFunnels)
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmShots = false; // (SetFilmShots)
@@ -2435,23 +2475,23 @@ namespace TheaterFx
 		/** The sea boiling over a ship that goes under it, out of filmed pieces, for Spout (a size's spout.film_boil): High metres
 		 * its highest jets, about, and Reach how far out from At it boils; P the row's own numbers. */
 		void FilmBoil(double T0, const Vec& At, double High, double Reach, const std::string& P, const Rgb& Water, const Rgb& Foot, Dice& D);
-		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
+		int LayColumn(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const;
 		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
-		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);
-		int LayShot(int Slot, const Bit& B, double Now, const View& Eye);
-		int LayDebris(int Slot, const Bit& B, double Now, const View& Eye); // (a blast's debris: SetFilmWreck)
-		int LayWreck(int Slot, const Bit& B, double Now, const View& Eye); // (one great piece of it, turning over)
-		void LaySided(int Slot, const Bit& B, double Now, const Vec& Side, const Vec& Up_, const Vec& In, double Alpha, const View& Eye); // (the light and the telling of either)
+		int LayBurst(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const;
+		int LayShot(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const;
+		int LayDebris(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const; // (a blast's debris: SetFilmWreck)
+		int LayWreck(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const; // (one great piece of it, turning over)
+		void LaySided(Pen& Quill, int Slot, const Bit& B, double Now, const Vec& Side, const Vec& Up_, const Vec& In, double Alpha, const View& Eye) const; // (the light and the telling of either)
 		std::vector<Bit> Streams; // (the aircraft's filmed flames where the last Draw had them: they are part of the aircraft, laid for that frame alone)
 		void FilmBurn(Source& S, double Now, const LateRow& Late); // (a land fire's standing flames up to now)
-		int LayBurn(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
+		int LayBurn(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const; // (a piece of them)
 		static double BurnWide(double Across, size_t& Seats); // (how wide the fire of one of its flames is, and at how many seats it burns)
 		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
 		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
 		void RollColumn(Bit& B, const Source& S, double T, bool bFlames) const; // (and that column's own way: it sways, billows, bends over and trails off, OilRow::Roll)
 		void FilmStreams(double Now); // (every burning aircraft's flames as they are now, into Streams)
-		void TellFilm(int Slot, int Kind, double Picture, double ByDay = 1.0); // (what a piece shows, into OutFilm, and how much of the daylight in its picture is left)
-		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
+		void TellFilm(Pen& Quill, int Slot, int Kind, double Picture, double ByDay = 1.0) const; // (what a piece shows, into OutFilm, and how much of the daylight in its picture is left)
+		int LayStream(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const; // (a piece of them)
 		std::function<double(double, double)> SeaUp;
 		bool bTracersOver = false; // (SetTracersOver)
 		/** How high the middle of a flat arc from From to To must stand over the straight line to clear the ground, metres. */
@@ -2472,12 +2512,12 @@ namespace TheaterFx
 		static double RunShare(const Source& S, double Now, double Along); // (and how much of its size the fire has there by now: 0 before that)
 		FilmGround FilmGroundOf(const Source& S, double Now) const;
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
-		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
+		int LayFlames(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const; // (a piece of them)
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
 		double BendAstern(Bit& B, const Source& S, double Across, double Slim, double Drag, Dice& D) const; // (how a piece of the smoke behind a ship under way goes, and the wind over her deck)
 		double TrailAstern(const Source& S, double T, bool bFlames, double After, double Pale, const Rgb& PaleCol); // (a piece of the smoke a fire leaves behind a ship under way, and the seconds to the next)
-		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye, double Veil = 1.0);
-		int LayBlast(int Slot, const Bit& B, double Age, const Vec& At, double Half, double Left, double Come, double Old, double Eaten, const Rgb& Dark, const Rgb& Lit, const View& Eye); // (a piece of a big gun's blast, GunBlast)
+		int LaySmokeFilm(Pen& Quill, int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye, double Veil = 1.0) const;
+		int LayBlast(Pen& Quill, int Slot, const Bit& B, double Age, const Vec& At, double Half, double Left, double Come, double Old, double Eaten, const Rgb& Dark, const Rgb& Lit, const View& Eye) const; // (a piece of a big gun's blast, GunBlast)
 		struct Order
 		{
 			const Bit* B;
@@ -2521,15 +2561,14 @@ namespace TheaterFx
 		// (game.from_above, SetFromAbove: how much the eye is a high steep one this Draw, the shadows' strength, and the
 		// recipe's numbers, read at Setup)
 		bool bFromAboveAsked = false, bAboveOn = false;
-		double FromAbove = 0.0, ShadeTwinA = 0.0;
+		double FromAbove = 0.0;
 		Span AboveEye{ 100.0, 220.0 }, AboveSteep{ 0.4, 0.7 };
 		double AboveLit = 0.0, AboveShadow = 0.0, AboveWide = 1.5, AboveLeastM = 3.0, AboveLeastR = 1.5, AboveStretch = 2.5;
 		double AboveDarkLit = 0.45, AboveDarkest = 0.55, AboveSoftM = 60.0;
 		Span AboveDarkLum{ 0.015, 0.04 };
 		int AboveEvery = 2, AboveMost = 300;
 		Rgb AboveLitCol, AboveDarkCol, AboveShadowCol;
-		std::unordered_map<uint64_t, float> ShadowCells; // (this Draw's shadows: how much light each patch of ground has left, by the shadows' sizes)
-		int LayShadows(int Slot, double Now, const View& Eye); // (the shadows of the big smoke, laid with the craters: how many slots they took)
+		int LayShadows(Pen& Quill, int Slot, double Now, const View& Eye); // (the shadows of the big smoke, laid with the craters: how many slots they took)
 		// (and the room they may take: what the rest left last Draw, eased; how many were laid then; the puffs that may cast
 		// one, by Bit::Serial, so the oldest smoke keeps its shadow when the room is short)
 		int ShadowRoom = 0, ShadowsWere = 0;
@@ -2682,6 +2721,30 @@ namespace TheaterFx
 		void RollScreen(Bit& B, const Source& S, double T, double Full) const;
 		/** A soft puff of a phosphorus round's ball made a piece of the film; it goes as it went. */
 		void ScreenBillow(Bit& B) const;
+		/** The dust behind moving vehicles as a film shows it (dust.vehicles.film; release 2, the row "filmdust"): its puffs are
+		 * pieces of the filmed smoke in the dust's own colour, with a sunlit and a shaded side. Off, or without filmed fires: soft
+		 * blots of one tone, as before. */
+		struct DustLook
+		{
+			bool bOn = false;
+			double Wide = 0.75, LowWide = 0.7;     // (so many times as wide as the soft puffs', the billows and the low skirts: a filmed piece is dense to its edge)
+			double Flat = 0.7, LowFlat = 0.4;      // (and so many times as high as wide)
+			double Shade = 0.62, ShadeGrey = 0.25; // (its folds, where the ground has no "dark" of its own: this much of the dust's own brightness, and so far toward its own grey)
+			double Lit = 1.0, LitGrey = 0.1;       // (its sunny side, the same, where the ground has no "bright")
+			double Ink = 1.0, LitInk = 1.2;        // (and both of them, all grounds')
+			double SunSide = 1.0, Turn = 0.4, RollS = 3.0;
+			double FadeIn = 0.2, FadeInSlow = 1.0; // (how soon a piece has swollen out of the ground, behind a fast vehicle and a slow one)
+			double Lean = 0.25;                    // (how much of a piece there is: this and the ground's own share of dust, 1 at the most)
+			double Haze = 0.3, HazeThick = 0.45;   // (this share of the puffs stays soft, the haze between the billows, this much as dense)
+			double MostThin = 1.6;                 // (a far trail thinned further than this keeps its soft puffs, which reach back over their gaps)
+			Span Drawn{ 1.1, 1.6 }, From{ 0.14, 0.36 }, Alpha{ 0.45, 0.7 }, Sheer{ 0.6, 0.85 };
+		};
+		DustLook DustFilmed;
+		void ReadDust();
+		bool FilmsDust() const { return DustFilmed.bOn && bFilmLand && HasFilm(); }
+		/** A soft puff of a vehicle's dust made a piece of the film; it goes as it went. bLow: a skirt along the ground; Thinned:
+		 * how many puffs of a far trail it stands for; Fast: 0 a vehicle just moving to 1 at full speed. */
+		void RollDust(Bit& B, const DustRow& Row, bool bLow, double Thinned, double Fast) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);
@@ -2942,8 +3005,8 @@ namespace TheaterFx
 		bool MoveSource(Source& S, double Now, const Vec& At, const Vec& Velocity); // (that source is there now, going so: its lying pieces go with it. False: no place)
 		Vec Going(const Bit& B, double Age) const;
 		Vec GoingOwn(const Bit& B, double Age) const;
-		void Lay(int Slot, const Vec& Middle, const Vec& AxisA, const Vec& AxisB, const Rgb& Col, double Alpha, double HeartAlpha, double RimAlpha, double Inner, double Point, double Tail, double Shade, const View& Eye, double Rough = 0.0, uint32_t LumpSeed = 0, double Turn = 0.0, const Rgb& Floor = Rgb(), const Rgb& Through = Rgb(), const Vec& Outward = Vec(), const Rgb& Lift = Rgb(), const Vec& TaperB = Vec());
-		int LayBit(int Slot, const Bit& B, double Now, const View& Eye, int Room); // (how many slots it took: 0, 1, or 2 for a twin)
+		void Lay(Pen& Quill, int Slot, const Vec& Middle, const Vec& AxisA, const Vec& AxisB, const Rgb& Col, double Alpha, double HeartAlpha, double RimAlpha, double Inner, double Point, double Tail, double Shade, const View& Eye, double Rough = 0.0, uint32_t LumpSeed = 0, double Turn = 0.0, const Rgb& Floor = Rgb(), const Rgb& Through = Rgb(), const Vec& Outward = Vec(), const Rgb& Lift = Rgb(), const Vec& TaperB = Vec()) const;
+		int LayBit(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye, int Room) const; // (how many slots it took: 0, 1, or 2 for a twin)
 
 		// ---------------------------------------------------------------------------------------------------------------
 		// The air's dramatic moments (effects-r2, the owner's items 2, 3 and 4 of 26 November). Every part is OFF until its
@@ -3012,7 +3075,38 @@ namespace TheaterFx
 		void AirTenSetup();
 		void AirTenClear();
 		void AirTenOwn(double Now, const View& Eye);
-		int LayOwn(int Slot, const Bit& B, double Now, const View& Eye);
+		int LayOwn(Pen& Quill, int Slot, const Bit& B, double Now, const View& Eye) const;
+		// (a Draw's pieces in the order they are laid, far to near, the own rooms' among them; and with SetRun, a stretch of
+		// them laid on its own: its sheet, the places it took, how many of them the own rooms', and how the pieces that
+		// laying has written on were before)
+		struct Placed
+		{
+			const Bit* B;
+			bool bOwn;
+		};
+		struct AsItWas
+		{
+			const Bit* B;
+			bool bShown;
+			float FloorZ;
+		};
+		struct Sheet
+		{
+			std::vector<Vec> Out;
+			std::vector<uint8_t> OutRgba;
+			std::vector<float> OutFilm;
+			std::vector<SmokeFill> Fills;
+			std::vector<AsItWas> Were; // (its pieces that laying has written on, as they were)
+			size_t From = 0, To = 0;
+			int Slots = 0, OwnSlots = 0, At = 0;
+		};
+		static constexpr int MostPlaces = 16; // (no piece takes more: two for a twin and eight lumps are the most)
+		static constexpr size_t StretchLeast = 48, SheetsMost = 24; // (pieces in a stretch at the least, and stretches in a Draw at the most)
+		RunFn Cores;
+		std::vector<Placed> Laying;
+		std::vector<Sheet> Sheets;
+		void LayStretch(Sheet& S, double Now, const View& Eye) const;
+		size_t LayOver(int& Slot, int& OwnSlots, double Now, const View& Eye); // (how many of Laying's pieces are laid: the rest are left to Draw's own loop)
 		double OwnBeyond = 0.0; // (the farthest an own room's piece is laid: its row's beyond_m)
 		/** A strip that passes close by the eye, laid this frame as short lengths about the point nearest it (VapourCuts), so
 		 * each fades by how near the eye it is itself; false: it is far enough off, or there is no room, laid as it is. */

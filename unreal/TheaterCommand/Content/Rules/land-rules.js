@@ -15941,7 +15941,7 @@
   function warnLine(why, theirs = 0, falling = false) {
     const how = why.nearer === "running" ? "nearly half of it is running or gone" : why.early ? "its generals see little chance today" : `it has lost almost as many men as it can stand${why.drawn ? " today" : ""}`;
     if (falling) return `Your army is near breaking on its way back: ${how}.`;
-    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this worn still get away."}`;
+    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this far gone still get away."}`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -21240,7 +21240,7 @@
         if (b.holding) this.heldFor[s] += DT;
         if (b.holding && this.freshHold[s]) this.giveGround(s, left);
         const own = !!this.ticket[s].human;
-        if (!this.warned[s] && (this.ticket.att.human || this.ticket.def.human) && (!own && this.ticket.reckoning.spread ? this.shownBar(s, other(s)) : near) >= 0.75) {
+        if (!this.warned[s] && this.brokenShare(s) < LAND.breaks && (this.ticket.att.human || this.ticket.def.human) && (!own && this.ticket.reckoning.spread ? this.shownBar(s, other(s)) : near) >= 0.75) {
           this.warned[s] = true;
           const why = own ? this.breakCause(s) : void 0;
           this.say({ what: "nearBreak", side: s, text: why ? warnLine(why, this.shownBar(other(s), s), fall) : `${this.army(s)} is near breaking.`, ...why ? { brokeBy: why } : {} });

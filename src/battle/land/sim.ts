@@ -261,7 +261,7 @@ function bore(why: BreakCause, past: boolean): string {
 export function warnLine(why: BreakCause, theirs = 0, falling = false): string {
   const how = why.nearer === 'running' ? 'nearly half of it is running or gone' : why.early ? 'its generals see little chance today' : `it has lost almost as many men as it can stand${why.drawn ? ' today' : ''}`;
   if (falling) return `Your army is near breaking on its way back: ${how}.`;
-  return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? 'So is theirs: the first to break loses.' : 'Win it soon: few armies this worn still get away.'}`;
+  return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? 'So is theirs: the first to break loses.' : 'Win it soon: few armies this far gone still get away.'}`;
 }
 
 /**
@@ -5679,7 +5679,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       // comes on the bar his player is shown (the mask, choice 6 (A)): on its true bar, the moment it came would tell the
       // enemy's drawn point (worn / 0.75). Without the spread that bar is the true one.
       const own = !!this.ticket[s].human;
-      if (!this.warned[s] && (this.ticket.att.human || this.ticket.def.human) && (!own && this.ticket.reckoning.spread ? this.shownBar(s, other(s)) : near) >= 0.75) {
+      // (Not in the step it breaks in, half of it running at once in a small army: "Win it soon" and "Your army breaks"
+      // came in one breath. Maine, UK, 26 December 2026.)
+      if (!this.warned[s] && this.brokenShare(s) < LAND.breaks && (this.ticket.att.human || this.ticket.def.human) && (!own && this.ticket.reckoning.spread ? this.shownBar(s, other(s)) : near) >= 0.75) {
         this.warned[s] = true;
         // By what drives the bar (the UI director, 14:44Z); the enemy's stays one plain dispatch, with no fields.
         const why = own ? this.breakCause(s) : undefined;

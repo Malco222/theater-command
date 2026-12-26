@@ -7,6 +7,7 @@
 // And the tearing itself, the battle's own lines (Battle/AirBattleHull.inl, cut as they stand by run.sh): when a bomber whose
 // paint is still being cut may be drawn without a wing.
 //   hull_mesh_test <Content>
+#include "Battle/StraightMesh.cpp"
 #include "Battle/AirHull.cpp"
 
 #include <set>
@@ -75,7 +76,7 @@ namespace
 					P.Along = D.Along[C];
 					P.Side = D.Sign[C];
 					P.Uv = D.Uv[C];
-					P.Colour = D.Colour[C].Of;
+					P.Colour = D.Colour[C].Of.ToFColor(true);
 					std::memcpy(Three[K].data(), &P, sizeof(P));
 				}
 				if (Three[0] == Three[1] || Three[1] == Three[2] || Three[2] == Three[0])
@@ -199,7 +200,7 @@ int main(int Count, char** Words)
 	TArray<const AirHullPack::Group*> Body;
 	Body.Add(&Pack->Hull.Groups[0]);
 	const UStaticMesh* Whole = AirHull::MeshOf(&Owner, Body, Frame, Inks);
-	Check(Whole && Whole->Levels.size() == Levels, "her body");
+	Check(Whole && Whole->GetRenderData()->LODResources.Num() == Levels, "her body");
 
 	// A dead engine's soot, each engine at each stage.
 	double Soots = 0.0;

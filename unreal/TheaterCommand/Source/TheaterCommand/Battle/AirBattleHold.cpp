@@ -50,7 +50,7 @@ bool AAirBattle::HoldAim(double Real, FVector& OutFocus, double& OutSpan, double
 	Told.Pitch = Pitch;
 	Told.bCut = !bLookSet;
 	Told.bDeep = S.bFightView; // (row flyFightView: the one of his squadron with the most of the battle about it)
-	Told.bPart = S.bRoam; // (row flyRoam: of a formation in two parts, the larger)
+	Told.bPart = S.bRoam; // (row flyRoam: of a formation in two parts, the larger; of one strewn too wide, one bomber)
 	const AirHold::Aim& Held = S.Hold.Step(S.Show.Planes(), S.Show.Groups(), Told);
 	if (Held.Keys.empty())
 	{
@@ -61,7 +61,7 @@ bool AAirBattle::HoldAim(double Real, FVector& OutFocus, double& OutSpan, double
 		bLookSet = false; // (AimEye tells the camera's cut)
 		S.JumpRun = 0;
 		UE_LOG(LogTheater, Display, TEXT("Air battle: at air %.1f s the camera goes over to group %d%s, %d aircraft."), S.Show.AirNow(), Held.Group,
-			Held.Plane >= 0 ? TEXT(", a fighter and those about it") : TEXT(""), static_cast<int32>(Held.Keys.size()));
+			Held.Plane >= 0 ? TEXT(", one aircraft and those about it") : TEXT(""), static_cast<int32>(Held.Keys.size()));
 	}
 	// (Overview goes by groups: those held one group to it, the rest another, so that one that leaves fades out of the look)
 	S.HoldSeen.clear();

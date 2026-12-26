@@ -174,6 +174,23 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(M.mineTo(g, to)).toEqual([0, 1]);
     expect(told(g, 'You broke your word to France')).toBe(1);
   }, 60_000);
+  it('an attack by land he promised falls away without blame once the whole line has been driven from the place', () => {
+    // (The promise's side of the letter the war overtakes: a pretend Hungary that had said yes to "Attack Bessarabia in
+    // August" would have read "You broke your word to Germany" with the Soviet army two provinces inside its own border.
+    // tests/good-name-r2 has the mark his word gets where a front of his stands: `reach`.)
+    const g = war(true), B = M.council(g), far = g.regions[id(g, 'Schleswig-Holstein')];
+    // No ground beside Schleswig-Holstein is his or an ally's: the line is gone from it. Beside the other the French still stand.
+    const near = g.regions.find((r) => fieldCtrl(g, r) === 'GER' && r.nb.some((n) => fieldCtrl(g, g.regions[n]) === 'FRA'))!;
+    expect(far.nb.some((n) => allied(g, 'UK', fieldCtrl(g, g.regions[n])))).toBe(false);
+    for (const r of [far, near, far]) B.pledges.push({ id: B.next++, by: 'UK', to: 'FRA', kind: 'strike', deal: B.next++, made: g.turn, first: g.turn, last: g.turn, enemy: 'GER', at: r.id, reach: 1 });
+    // (The third is a landing he promised there, which has no such mark: never made, it is his word broken as before.)
+    delete B.pledges.at(-1)!.reach;
+    month(g);
+    const ends = B.pledges.filter((v) => v.by === 'UK').map((v) => v.end);
+    expect([ends[0], ends[2]]).toEqual(['off', 'broken']);
+    expect(g.headlines.map((h) => [h.text, h.head])).toContainEqual(["The war has moved on, and Schleswig-Holstein is out of your army's reach. France does not hold your promise against you, and it falls away.", 'Your promise to France falls away']);
+    if (fieldCtrl(g, near) === 'GER') { expect(ends[1]).toBe('broken'); expect(M.mineTo(g, 'FRA')).toEqual([0, 2]); }
+  }, 60_000);
   it('the amounts on offer fit what a country can send, a small one too', () => {
     const g = war(true);
     for (const nat of ['UK', ...M.alliesOf(g)]) for (const good of ['pp', 'oil', 'sup'] as M.Good[]) {
@@ -335,6 +352,29 @@ describe('War meetings: allies write too', () => {
     expect(M.answerLetter(g, 73, false)).toMatch(/broken word/);
     expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
   });
+  it('a letter the war has overtaken says so and is taken back: no word is broken, and a favor is still owed', () => {
+    // (tests/good-name-r2 has the call it was found with: a pretend Hungary's "Attack Bessarabia in August", which read "Land
+    // at Bessarabia" a month on. Here the same of a favor called in, with nothing but the war meetings switched on.)
+    const g = war(true, true), B = M.council(g), berlin = id(g, 'Berlin');
+    B.pledges.push({ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: g.turn - 3, first: g.turn - 3, last: g.turn + 9 });
+    B.letters = [{ id: 73, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'strike', at: berlin, enemy: 'GER', by: g.turn + 2 }], gives: [], due: 1 }];
+    expect(M.blowAt(g, 'UK', berlin)).toBeNull();
+    const words = 'I asked for your attack on Berlin. The war has moved on, and your army can no longer come at it. Forget what I asked. You still owe me the favor.';
+    expect(M.askGone(g, B.letters[0])).toBe(words);
+    expect(M.letterWords(g, B.letters[0])).toBe(words);
+    expect(tableAct(g, 'table:book', true).letters[0]).toMatchObject({ text: words, buttons: [{ label: 'PUT IT AWAY', act: 'table:letter:73:0' }] });
+    const left = clone(g), owed = (x: Game): string[] => openPledges(x, 'UK').map((v) => v.kind);
+    expect(tableAct(g, 'table:letter:73:0', true).note).toBe('France takes its letter back. Nothing is held against you.');
+    expect([M.mineTo(g, 'FRA'), owed(g), B.letters]).toEqual([[0, 0], ['favor'], undefined]);
+    // Left lying, it is taken back as the month closes, where turning it down or leaving it was a broken word.
+    month(left);
+    expect(left.headlines.map((h) => [h.text, h.head])).toContainEqual([`France takes back its letter to you: "${words}"`, 'France takes back its letter']);
+    expect([M.mineTo(left, 'FRA'), owed(left)]).toEqual([[0, 0], ['favor']]);
+    // (While the ask stands nothing changes: goods, and a place a front of his touches.)
+    expect(M.askGone(g, { id: 74, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 })).toBeNull();
+    const near = M.wantsOfYou(g, 'FRA').find((x) => x.kind === 'strike');
+    if (near) expect(M.askGone(g, { id: 75, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [near], gives: [] })).toBeNull();
+  }, 60_000);
   it('a favor he owes is called in for the best he can do as it runs out, and is said to rest where it never was', () => {
     const g = war(true, true), B = M.council(g), due = () => B.letters?.find((l) => l.due);
     g.nations.UK.pp = 100;

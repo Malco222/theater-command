@@ -41,7 +41,7 @@ press	OPTIONS
 press	THE SEA
 # 011: back on the map
 press	BACK TO THE WAR
-# 012: 25 armies still have moves left: the first press shows the nudge
+# 012: 24 armies still have moves left: the first press shows the nudge
 end-month
 # 013: the second ends the month. February 1941: Japanese troops hold Lingayen, and Manila is still American. From
 # here the city is fought for by land, and stands a siege

@@ -6,7 +6,7 @@
 // A message being written is kept here and not in the save: until hands are shaken nothing has happened.
 
 import { armiesSeen } from '../../../src/campaign/intel';
-import { allied, atWar, placeName, sameSide, theName, theWords } from '../../../src/campaign/game';
+import { allied, atWar, bloc, placeName, sameSide, theName, theWords } from '../../../src/campaign/game';
 import { fieldCtrl } from '../../../src/campaign/siege';
 import * as M from '../../../src/campaign/meeting';
 import * as T from '../../../src/campaign/meetingtable';
@@ -403,11 +403,14 @@ function letters(g: Game): TableLetter[] {
   return (g.council?.letters ?? []).map((l) => {
     // (What his own staff makes of the attack or landing it asks for, on the button that gives his word: meeting.ts staffOn.)
     const staff = M.staffOn(g, l), yes = (words: string): string => (staff ? `${words} ${staff}` : words);
+    // (A letter the war has overtaken, meeting.ts askGone: it says so itself, and can only be put away.)
+    if (M.askGone(g, l)) return { id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l), buttons: [btn('PUT IT AWAY', `table:letter:${l.id}:0`, 'It takes the letter back. Nothing is held against you.')] };
     return {
       id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
       // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
       // (A favor called in: the yes is a promise too, and his word is kept when he has done it. The button read "You pay back the favor.")
-      buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, yes('You give your word. Keep it, and the whole alliance hears of it.')), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
+      // (Beside one country and in no alliance, a Japan with Manchukuo: every country hears of it, as the page WHERE YOU STAND says.)
+      buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, yes(`You give your word. Keep it, and ${g.human && bloc(g.nations[g.human]) ? 'the whole alliance' : 'every country'} hears of it.`)), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
         : [btn('AGREE', `table:letter:${l.id}:1`, yes(l.due ? 'You give your word for it. The favor is paid when you have done it.' : 'You shake hands on it.')), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
     };
   });
@@ -624,7 +627,7 @@ export function tableRow(g: Game): { k: string; t: string; tip: string } | null 
   if (!M.meetingOn(g) || g.human === null) return null;
   const l = g.council?.letters?.[0], m = T.meetingNow(g);
   if (m) return { k: 'page:table:meet', t: 'YOUR ALLIES ARE AT THE TABLE', tip: 'You left the meeting before anybody shook hands. They wait until the month ends.' };
-  if (l?.call) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
+  if (l?.call && !M.askGone(g, l)) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
   if (l) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
   return v ? { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` } : null;

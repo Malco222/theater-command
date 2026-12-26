@@ -18,6 +18,7 @@
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
+#include "Battle/ScreenRestRule.h"
 #include "Campaign/CampaignSounds.h"
 #include "TheaterCommand.h"
 #include "Misc/CommandLine.h"
@@ -203,9 +204,11 @@ double AAirBattle::CalmNow() const
 bool AAirBattle::PassGoesOn()
 {
 	FAirBattleState& S = *State;
-	if (S.bPassing && CalmNow() < AirMoments::CalmLeft)
+	const AirFeed::Top& Head = S.Desk.Head();
+	if (S.bPassing && (CalmNow() < AirMoments::CalmLeft || S.ByItself.Breaks(Head.LostAtt + Head.LostDef)))
 	{
 		S.bPassing = false;
+		S.ByItself.Ends();
 		UE_LOG(LogTheater, Display, TEXT("Air battle: all quiet from battle second %.1f to %.1f, passed over on his word (N)"), S.PassFrom, S.Show.Shown());
 	}
 	return S.bPassing;
@@ -215,7 +218,28 @@ void AAirBattle::PassQuiet()
 {
 	FAirBattleState& S = *State;
 	S.bPassing = true;
+	S.ByItself.Ends();
 	S.PassFrom = S.Show.Shown();
+}
+
+void AAirBattle::Watches(double Real, bool bIdle)
+{
+	FAirBattleState& S = *State;
+	// (not while he rides with a crew or flies locked on: that is the view he chose)
+	// (nor while a shot of the game's own is on, or a crew's is about to be: the last fight over, a crew still gets out of a
+	// falling bomber, and the raid turns to look at the town it leaves burning; each comes once a battle, and would be cut off)
+	const bool bFilm = S.BailFilm.On() || S.LookBack.On() || S.ShipFilm.On() || S.ClashFilm.On() || S.CrashFilm.On() || (S.bBailFilm && S.BailFilm.Waits(S.Show));
+	const bool bQuiet = bIdle && !bFilm && ScreenRest::QuietPassOn() && S.bNextMoment && !S.bPassing && !S.bClose && S.LockKey < 0 && S.Moments.Quiet();
+	// (nor while aircraft are being shot down: AirMoments::ByItself)
+	const AirFeed::Top& Head = S.Desk.Head();
+	const bool bCounts = S.ByItself.Counts(Head.LostAtt + Head.LostDef, S.Moments.OnlyFlak(), S.Board.Dark.bGiven);
+	const double Wait = S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir;
+	if (S.QuietPass.Step(Real, bQuiet && bCounts, Wait))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: all quiet at battle second %.1f and nothing touched for %.0f s"), S.Show.Shown(), Wait);
+		PassQuiet();
+		S.ByItself.Begins();
+	}
 }
 
 void AAirBattle::NextMoment()

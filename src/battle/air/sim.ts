@@ -2970,12 +2970,27 @@ export class AirSim implements BattleSim<AirUnit> {
     return !fighting && (bombers.length ? bombers.every(done) : swept || att.every(done));
   }
 
+  /**
+   * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
+   * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
+   */
+  private sweptHome(): void {
+    if (this.place.mission !== 'superiority' || this.units.some((u) => u.side === 'att' && u.air === 'bmr')) return;
+    const us = this.units.filter((u) => u.side === 'att' && !off(u) && u.job.do !== 'home' && u.state !== 'routing');
+    if (!us.length) return;
+    for (const u of us) this.goHome(u);
+    const { att, def } = this.ticket;
+    this.say('air:swept', null, `${def.human ? 'None of your fighters' : `No ${att.human ? 'enemy' : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? 'your' : `the ${att.adj}`} fighters turn for home.`, { side: 'att' });
+  }
+
   private end(dt: number): void {
     const att = this.units.filter((u) => u.side === 'att');
     if (att.every(off)) return this.finish('rout');
     if (this.gaveUp || this.quitter() === 'att') return this.finish('withdrew');
     if (this.t >= this.ticket.limit) return this.finish('time');
-    this.quietFor = this.winding() ? this.quietFor + dt : 0;
+    const over = this.winding();
+    if (over) this.sweptHome();
+    this.quietFor = over ? this.quietFor + dt : 0;
     if (this.quietFor >= SKY.quiet) this.finish('objective');
   }
 

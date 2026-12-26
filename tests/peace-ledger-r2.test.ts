@@ -86,7 +86,7 @@ describe('the count under the ground\'s row', () => {
       'Counted for you, 0: you and your allies hold none of its own ground that counts. Of no count: Eniwetok.',
       'Counted against you, 0: it and its allies hold none of your own ground that counts.',
     ]);
-    expect(parleyCard(h, 'JAP')!.ledger[2]).toBe(`0 for you less 0 against you leaves nothing either way. It takes ${parleyLead(h, 'JAP')} for you.`);
+    expect(parleyCard(h, 'JAP')!.ledger[2]).toBe(`Nothing counts for you or against you. It takes ${parleyLead(h, 'JAP')} for you.`);
   });
 
   it('counts an ally\'s gain for him once that ally stands on his side; more places than it names are summed', () => {

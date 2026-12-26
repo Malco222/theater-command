@@ -307,9 +307,20 @@ struct FStringView_
 {
 	std::string S;
 };
+namespace ESearchCase { enum Type { CaseSensitive, IgnoreCase }; }
+namespace ESearchDir { enum Type { FromStart, FromEnd }; }
+struct FChar
+{
+	static bool IsDigit(char C) { return C >= '0' && C <= '9'; }
+};
 struct FString
 {
 	std::string S;
+	int32 Find(const char* What, ESearchCase::Type = ESearchCase::CaseSensitive, ESearchDir::Type = ESearchDir::FromStart, int32 From = 0) const
+	{
+		const size_t P = S.find(What, (size_t)std::max(0, From));
+		return P == std::string::npos ? -1 : (int32)P;
+	}
 	FString() {}
 	FString(const char* C) : S(C ? C : "") {}
 	FString(const std::string& C) : S(C) {}
