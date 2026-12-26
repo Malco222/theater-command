@@ -25,8 +25,8 @@ namespace UnderSound
 	inline constexpr double Way = 1500.0;
 	/** A charge is close by up to CloseBy metres, off to one side up to MidBy, a far thump up to HeardBy. */
 	inline constexpr double CloseBy = 80.0, MidBy = 220.0, HeardBy = 1200.0;
-	/** A ship's screws: thrashing overhead within ScrewsClose metres, a beat in the water out to ScrewsFar. */
-	inline constexpr double ScrewsClose = 500.0, ScrewsFar = 1600.0;
+	/** A ship's screws: thrashing within ScrewsClose metres, at their loudest within ScrewsOver, a beat in the water out to ScrewsFar. */
+	inline constexpr double ScrewsOver = 30.0, ScrewsClose = 500.0, ScrewsFar = 1600.0;
 	/** A running torpedo is heard within FishBy metres, and a tube that fires within TubeBy. */
 	inline constexpr double FishBy = 450.0, TubeBy = 400.0;
 
@@ -68,6 +68,21 @@ namespace UnderSound
 		{
 			Heard H = Charge(Now, Far);
 			H.Pitch *= 0.88;
+			return H;
+		}
+
+		/** A charge falls into the sea over the ear: a pattern's go in one after another, and an ahead salvo's bombs as a patter,
+		 * never closer than SplashApart seconds. */
+		static constexpr double SplashApart = 0.12;
+		Heard Splash(double Now, double Far)
+		{
+			Heard H;
+			if (Now >= LastSplash && Now - LastSplash < SplashApart) return H;
+			LastSplash = Now;
+			H.Take = "under_dip";
+			H.Gain = 0.5 * Falls(Far, 20.0);
+			H.Pitch = 0.82 + 0.2 * Chance();
+			H.Wait = Far / Way;
 			return H;
 		}
 
@@ -113,7 +128,7 @@ namespace UnderSound
 		uint64_t Seed = 1;
 		int LastClose = -1, LastMid = -1, LastOff = -1, LastPing = -1, LastHull = -1;
 		int SalvoBy = -1, SalvoNth = 0;
-		double SalvoAt = -1e9;
+		double SalvoAt = -1e9, LastSplash = -1e9;
 		std::vector<double> Blows;
 
 		double Chance()
@@ -153,8 +168,9 @@ namespace UnderSound
 	{
 		Screws S;
 		const double Runs = std::clamp(Speed / 8.0, 0.0, 1.0);
-		S.Close = Runs * (1.0 - Ease(60.0, ScrewsClose, Far));
-		S.Off = 0.8 * Runs * (1.0 - Ease(ScrewsClose, ScrewsFar, Far)) * (0.35 + 0.65 * Ease(60.0, ScrewsClose, Far));
+		// (a ship that runs right over the ear swells up, thrashes and is gone, as she does in the recording's own passes)
+		S.Close = Runs * std::min(1.0, std::pow(ScrewsOver / std::max(Far, 1.0), 1.1)) * (1.0 - Ease(0.5 * ScrewsClose, ScrewsClose, Far));
+		S.Off = 0.45 * Runs * (1.0 - Ease(ScrewsClose, ScrewsFar, Far));
 		S.Pitch = 0.82 + 0.36 * std::clamp(Speed / 14.0, 0.0, 1.0);
 		return S;
 	}

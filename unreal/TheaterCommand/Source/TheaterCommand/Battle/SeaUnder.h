@@ -225,7 +225,7 @@ private:
 	TSet<FName> SoundsMissing;
 	TWeakObjectPtr<UAudioComponent> UnderBed, Screws, BedsSeen[2];
 	/** (row "undersound", Battle/SeaUnderSound.h) Real recordings: what is on its way through the water, the last ping still
-	 * ringing, the screws far off, a torpedo's run, and when the hull last groaned and a tube last fired. */
+	 * ringing, the screws far off, a torpedo's run, and when the hull last groaned. */
 	struct FDue
 	{
 		double At = 0.0;
@@ -237,6 +237,7 @@ private:
 	TArray<FDue> DueNow;
 	TWeakObjectPtr<UAudioComponent> Ringing, ScrewsOff, FishRun;
 	double GroanAt = -1e9;
+	TSet<uint64> Splashed; // (the charges heard to fall into the sea)
 	bool bBedDulled[2] = { false, false };
 	TArray<float> FramesUnder;
 	/** The film's water (null: November's), what stirs it, a frame of it, and the shapes of a charge and a torpedo. */

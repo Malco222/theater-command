@@ -234,6 +234,7 @@ void FSeaUnder::Bind(const FRoom& InRoom, const SeaShow::Field& InBoard)
 	bRealSound = FParse::Param(FCommandLine::Get(), TEXT("TheaterUnderSound")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterOldSounds"))
 		&& SoundOf(TEXT("under_charge_near_01")) != nullptr;
 	Ears.Begin(Board.Seed);
+	Splashed.Reset();
 	ReadSun();
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: the view under the water is %s (Shift+U turns it on or off; U goes under by hand). The stage's sun stands %.0f deg up from %.0f deg: the water's day %.2f."),
 		bOn ? TEXT("on") : TEXT("off"), SunUp, SunFrom, Daylight);
@@ -1139,6 +1140,21 @@ void FSeaUnder::Hear(const SeaShow::Show& Show, double Now, bool bSkip)
 		if (bSkip || Now >= DueNow[K].At)
 		{
 			DueNow.RemoveAtSwap(K);
+		}
+	}
+	if (bRealSound && bUnder)
+	{
+		// (the charges about the eye as they were last laid: each heard as it comes through the surface)
+		for (const SeaUnder::Drum& D : InWater.Drums)
+		{
+			if (D.At.Z > -4.0 && !Splashed.Contains(D.Key))
+			{
+				Splashed.Add(D.Key);
+				if (!bSkip)
+				{
+					Later(Ears.Splash(Now, FVector::Dist(World(D.At), EyeNow) / Room.UnitsPerMetre), Now);
+				}
+			}
 		}
 	}
 	const int32 Who = BoatNow();

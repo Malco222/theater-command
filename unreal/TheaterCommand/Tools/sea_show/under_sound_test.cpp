@@ -70,8 +70,21 @@ namespace
 			for (double Far = 0.0; Far < 2000.0; Far += 5.0)
 			{
 				const UnderSound::Screws A = UnderSound::ScrewsOf(Far, Speed), B = UnderSound::ScrewsOf(Far + 5.0, Speed);
-				Hold(A.Close >= B.Close && A.Close <= 1.0 && A.Off >= 0.0 && A.Off <= 0.8 && std::abs(A.Off - B.Off) < 0.02 && A.Close - B.Close < 0.02, "the screws, metre by metre");
+				Hold(A.Close >= B.Close && A.Close <= 1.0 && A.Off >= 0.0 && A.Off <= 0.45 && std::abs(A.Off - B.Off) < 0.02 && A.Close - B.Close < 0.17, "the screws, metre by metre");
+				Hold(A.Close * A.Close + A.Off * A.Off >= B.Close * B.Close + B.Off * B.Off, "and nearer is never quieter");
 			}
+		// Charges that fall in together: a patter, never a wall, and each quieter the farther off.
+		UnderSound::Ears In;
+		In.Begin(7);
+		int Fell = 0;
+		for (int K = 0; K < 240; ++K)
+		{
+			const UnderSound::Heard H = In.Splash(100.0 + K / 24.0, 10.0 + K % 30);
+			Fell += H ? 1 : 0;
+			Hold(!H || (H.Gain <= 0.5 && H.Gain > 0.3 && H.Pitch > 0.8 && H.Pitch < 1.03), "a splash");
+		}
+		Hold(Fell >= 70 && Fell <= 85, "a splash each eighth of a second at most: " + std::to_string(Fell));
+		Hold(static_cast<bool>(In.Splash(5.0, 10.0)), "and heard when a battle is wound back");
 	}
 
 	/** bFilm: as the film lets charges and salvos go (SeaUnderTale), one after another. */
