@@ -16755,6 +16755,7 @@ void ACampaignMapActor::ShowLanes(const TArray<FViewLane>& Lanes)
 	{
 		return;
 	}
+	AskConvoys(Lanes); // (release 2, tc.Map.TrueConvoys: who sails on them, CampaignConvoys.cpp)
 	FString Key;
 	for (const FViewLane& Lane : Lanes)
 	{
@@ -19929,7 +19930,8 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	// machines' shadows, and those that burn; and the fire of the guns under it (tc.Look.FlakRing; Campaign/CampaignFlak.cpp).
 	const bool bRaidsDrawn = bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0);
 	const bool bFightsDrawn = bBillows && (Fights.Num() > 0 || SeaFight.IsValid()) && bPiecesShown; // (release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp)
-	if (bRaidsDrawn || bFightsDrawn || (bFlakRing && Flights.Num() > 0))
+	const bool bConvoysDrawn = bBillows && bPiecesShown && ConvoysSeen(); // (release 2, tc.Map.TrueConvoys; Campaign/CampaignConvoys.cpp)
+	if (bRaidsDrawn || bFightsDrawn || bConvoysDrawn || (bFlakRing && Flights.Num() > 0))
 	{
 		const FLinearColor TongueInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), GetMoonlight());
 		auto RaidLump = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha, double Worn, uint32 Own)
@@ -19979,6 +19981,10 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		if (bFightsDrawn)
 		{
 			DrawFights(Brush);
+		}
+		if (bConvoysDrawn)
+		{
+			DrawConvoys(Brush);
 		}
 		if (bFlakRing)
 		{
@@ -20986,6 +20992,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	ShowParkedPlanes(CameraDistance, CameraFocus);
 	UpdateSinkings(); // (before the smoke, which reads how far each has gone)
 	UpdateFights(); // (release 2, tc.Map.TrueFight, the same: where its figures are; nothing while none is seen)
+	UpdateConvoys(CameraFocus, CameraDistance); // (release 2, tc.Map.TrueConvoys, the same: convoys on the sea lanes, CampaignConvoys.cpp)
 	UpdateSmoke(CameraDistance, CameraFocus);
 	UpdateSeaMotion(CameraDistance, CameraFocus);
 	UpdateSkyAside(); // (speed: a changed sky, worked out on another thread; before UpdateSky, which dresses the table in it)
