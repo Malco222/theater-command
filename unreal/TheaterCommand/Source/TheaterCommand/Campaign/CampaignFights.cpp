@@ -1329,7 +1329,9 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 				Brush.Flash(From + Going * (1.15 * Age / Fight::RoundFlies), Going.GetSafeNormal(), 1.5 * By.Metre, Wide, FLinearColor(1.0f, 0.88f, 0.34f), 0.95f);
 				if (Age < 0.05)
 				{
-					Brush.Light(From, 0.7 * By.Metre, FLinearColor(1.0f, 0.72f, 0.30f), 0.55f);
+					// (a tongue of fire at the muzzle: a round light alone read as a pale ball beside the man)
+					Brush.Light(From, 0.8 * By.Metre, FLinearColor(1.0f, 0.55f, 0.16f), 0.28f);
+					Brush.Flash(From + By.Front * (0.45 * By.Metre), By.Front, 0.55 * By.Metre, FMath::Max(0.17 * By.Metre, 0.00045 * Brush.Distance), FLinearColor(1.0f, 0.80f, 0.40f), 0.9f);
 				}
 			}
 		}
