@@ -258,6 +258,30 @@ describe('War meetings: a promise and what comes of it', () => {
     M.judge(g);
     expect(B.pledges.find((x) => x.id === 90)!.end).toBe('kept');
   });
+  it('an ally does not go back on promised money for a treasury that stands a little lower: a month missed is said, a second is its broken word', () => {
+    // (A pretend Soviet Union promised Greece 200 in money a month and broke its word before the first payment: "I can
+    // spare 173 in money a month at the most.")
+    const g = war(true), B = M.council(g), x: PledgeTerm = { kind: 'goods', good: 'pp', amt: 4, months: 3 };
+    g.nations.FRA.pp = 3.5;
+    expect(M.canSend(g, 'FRA', 'pp')).toBeCloseTo(3.5);
+    // Asked anew it can spare no more than it has; of a promise that stands it says nothing yet.
+    expect(M.weigh(g, 'FRA', [x], []).stop).toBe('I can spare 350 in money a month at the most.');
+    expect(M.weigh(g, 'FRA', [x], [], { running: true }).stop).toBeNull();
+    // Less than half of it, and it goes back on its word as before.
+    g.nations.FRA.pp = 1.9;
+    expect(M.weigh(g, 'FRA', [x], [], { running: true }).stop).toBe('I can spare 190 in money a month at the most.');
+    // The month's end sends what is there: one month missed is said, and it pays the next.
+    g.nations.FRA.pp = 3.5;
+    const v: Pledge = { ...x, id: 95, deal: 85, by: 'FRA', to: 'UK', kind: 'goods', sent: 0, made: g.turn - 1, first: g.turn - 1, last: g.turn + 4 };
+    B.pledges.push(v);
+    const news = g.headlines.length, had = g.nations.UK.pp;
+    M.judge(g);
+    expect([v.sent, v.late, v.end]).toEqual([0, 1, undefined]);
+    expect(g.headlines.slice(news).map((h) => h.text)).toContain('France sent you nothing this month: the treasury did not have it.');
+    g.nations.FRA.pp = 9;
+    M.judge(g);
+    expect([v.sent, v.end, g.nations.UK.pp - had]).toEqual([1, undefined, 4]);
+  });
   it('goods no road or sea lane can carry are nobody\'s broken word: the promise falls away, and what was promised for it', () => {
     // (The pretend wars of 26 December 2026: America gave China its word on money a month, Japan stood across every way to
     // it, and the second month it counted as America's broken word, one of two that turned China cool.)

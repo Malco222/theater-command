@@ -674,8 +674,13 @@ function askedTroops(g: Game, nat: string, x: PledgeTerm, out: Weighed, running:
   if (r.ctrl === nat) out.gets.push({ t: `Keeps ${where} safe`, v: worthTo(g, nat, r) * (near ? 0.6 : 0.2), say: `I mean to keep ${where} anyway.` });
 }
 
-function askedGoods(g: Game, nat: string, x: PledgeTerm, out: Weighed): void {
-  const me = g.human!, good = x.good!, amt = x.amt ?? 0, most = canSend(g, nat, good);
+function askedGoods(g: Game, nat: string, x: PledgeTerm, out: Weighed, running = false): void {
+  const me = g.human!, good = x.good!, amt = x.amt ?? 0, can = canSend(g, nat, good);
+  // (A promise it has given is not gone back on for a treasury that stands a little lower this month: a pretend Soviet
+  // Union promised Greece 200 in money a month and broke its word before the first payment, "I can spare 173 in money a
+  // month at the most." It goes back on it where it can spare less than half; in between, the month's end sends what is
+  // there, and a month missed is said and a second one is its broken word.)
+  const most = running && can >= amt / 2 ? Math.max(can, amt) : can;
   if (!wayOpen(g, nat, me)) { out.stop = 'No road and no sea lane is open between us.'; return; }
   // (Nothing he could not use: the war table offers it no more, and whoever asks all the same is told why.)
   if (!usesGood(g, me, good)) { out.stop = `Your country keeps no stocks of ${good === 'oil' ? 'oil' : 'supplies'}, so mine would be of no use to you. Ask me for money.`; return; }
@@ -743,7 +748,7 @@ export function weigh(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTe
     else if (x.kind === 'land') askedLanding(g, nat, x, out, !!o.running);
     else if (x.kind === 'strike' || x.kind === 'busy') askedAttack(g, nat, x, out, !!o.running);
     else if (x.kind === 'hold' || x.kind === 'lend') askedTroops(g, nat, x, out, !!o.running);
-    else if (x.kind === 'goods') askedGoods(g, nat, x, out);
+    else if (x.kind === 'goods') askedGoods(g, nat, x, out, !!o.running);
     else if (x.kind === 'war') askedWar(g, nat, x, out, !!o.running);
     if (out.stop && !out.later) { out.sum = -99; return out; }
   }
