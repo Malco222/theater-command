@@ -143,6 +143,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSettleAhead(
+		TEXT("tc.Speed.SettleAhead"), 0,
+		TEXT("(for measuring first) 1 works out a settled piece of a land battle's torn ground (shell holes, vehicles' marks, dug earth) on another core and only hands it to the graphics chip on the game's own thread, a frame or two later; 0 works it out on the game's own thread, which the picture waits for, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarStraightCloth(
 		TEXT("tc.Speed.StraightCloth"), 0,
 		TEXT("(for measuring first) 1 works out the meshes of a land battle's dressed men over all the cores and hands them straight to the buffers Unreal draws from, as new kinds of men come; 0 makes them one after another through Unreal's slow editing format, as before. The same picture either way."));
@@ -969,6 +972,11 @@ namespace TheaterSpeed
 	bool StraightMesh()
 	{
 		return CVarStraightMesh.GetValueOnGameThread() != 0;
+	}
+
+	bool SettleAhead()
+	{
+		return CVarSettleAhead.GetValueOnGameThread() != 0;
 	}
 
 	bool StraightCloth()

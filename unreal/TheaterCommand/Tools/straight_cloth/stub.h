@@ -53,13 +53,15 @@ struct Stub
 };
 inline bool IsInGameThread() { return std::this_thread::get_id() == Stub::Game; }
 
-/** (Unreal's %s is a wide text) */
-template <class... A> std::wstring StubText(const TCHAR* Format, A... Args)
+/** (Unreal's %s is a wide text; UTF8_TO_TCHAR's here is one that owns its letters) */
+template <class A> A StubSaid(A Of) { return Of; }
+inline const TCHAR* StubSaid(const std::wstring& Of) { return Of.c_str(); }
+template <class... A> std::wstring StubText(const TCHAR* Format, const A&... Args)
 {
 	std::wstring Wide(Format);
 	for (size_t At = Wide.find(L"%s"); At != std::wstring::npos; At = Wide.find(L"%s", At + 3)) Wide.insert(At + 1, 1, L'l');
 	wchar_t Out[2048];
-	return std::swprintf(Out, 2048, Wide.c_str(), Args...) >= 0 ? std::wstring(Out) : Wide;
+	return std::swprintf(Out, 2048, Wide.c_str(), StubSaid(Args)...) >= 0 ? std::wstring(Out) : Wide;
 }
 template <class... A> void StubLog(const TCHAR* Format, A... Args)
 {
@@ -69,6 +71,7 @@ template <class... A> void StubLog(const TCHAR* Format, A... Args)
 template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
 template <class T> struct TNumericLimits { static constexpr T Max() { return std::numeric_limits<T>::max(); } };
 
+constexpr int32 INDEX_NONE = -1;
 template <int32 N> struct TInlineAllocator {};
 template <class T, class = void> class TArray
 {
@@ -85,6 +88,11 @@ public:
 	void AddUnique(const T& One) { if (std::find(V.begin(), V.end(), One) == V.end()) V.push_back(One); }
 	T& AddDefaulted_GetRef() { V.emplace_back(); return V.back(); }
 	void Append(std::initializer_list<T> Of) { V.insert(V.end(), Of.begin(), Of.end()); }
+	void Append(TArray&& Of) { for (T& One : Of.V) V.push_back(std::move(One)); Of.V.clear(); }
+	void RemoveAtSwap(int32 At) { check(IsValidIndex(At)); if (At + 1 < Num()) V[static_cast<size_t>(At)] = std::move(V.back()); V.pop_back(); }
+	void RemoveSingleSwap(const T& One) { const auto It = std::find(V.begin(), V.end(), One); if (It != V.end()) RemoveAtSwap(static_cast<int32>(It - V.begin())); }
+	template <class F> int32 RemoveAllSwap(const F& Goes) { const int32 Were = Num(); for (int32 K = 0; K < Num();) { if (Goes((*this)[K])) RemoveAtSwap(K); else ++K; } return Were - Num(); }
+	template <class F> int32 IndexOfByPredicate(const F& Is) const { for (int32 K = 0; K < Num(); ++K) if (Is((*this)[K])) return K; return INDEX_NONE; }
 	void Init(const T& One, int32 N) { V.assign(static_cast<size_t>(N), One); }
 	void Reset() { V.clear(); }
 	void Reserve(int32 N) { V.reserve(static_cast<size_t>(N)); }
@@ -116,6 +124,7 @@ public:
 	T& Add(const K& Key, T&& Value) { return Put(Key, std::move(Value)); }
 	T* Find(const K& Key) { const auto It = At.find(Key); return It == At.end() ? nullptr : &All[It->second].Value; }
 	const T* Find(const K& Key) const { const auto It = At.find(Key); return It == At.end() ? nullptr : &All[It->second].Value; }
+	T& FindOrAdd(const K& Key) { T* Has = Find(Key); return Has ? *Has : Put(Key, T()); }
 	void Reserve(int32 N) { All.reserve(static_cast<size_t>(N)); }
 	int32 Num() const { return static_cast<int32>(All.size()); }
 	auto begin() const { return All.begin(); }
@@ -169,6 +178,7 @@ template <class T, ESPMode = ESPMode::ThreadSafe> class TSharedPtr
 public:
 	TSharedPtr() = default;
 	TSharedPtr(std::shared_ptr<T> Of) : P(std::move(Of)) {}
+	TSharedPtr(std::nullptr_t) {}
 	T* operator->() const { return P.get(); }
 	T& operator*() const { return *P; }
 	T* Get() const { return P.get(); }
@@ -179,7 +189,7 @@ public:
 private:
 	std::shared_ptr<T> P;
 };
-template <class T> TSharedPtr<T> MakeShared() { return TSharedPtr<T>(std::make_shared<T>()); }
+template <class T, ESPMode Mode = ESPMode::ThreadSafe> TSharedPtr<T, Mode> MakeShared() { return TSharedPtr<T, Mode>(std::make_shared<T>()); }
 
 struct FMath
 {
@@ -321,7 +331,7 @@ struct FName { std::wstring S; FName() = default; FName(const TCHAR* Of) : S(Of)
 
 // --- things of the engine's that the men's meshes hang on ---
 class UObject { public: virtual ~UObject() = default; };
-template <class T> struct TObjectPtr { T* P = nullptr; TObjectPtr() = default; TObjectPtr(T* Of) : P(Of) {} operator T*() const { return P; } T* operator->() const { return P; } T* Get() const { return P; } bool operator!=(std::nullptr_t) const { return P != nullptr; } bool operator==(const TObjectPtr& O) const { return P == O.P; } };
+template <class T> struct TObjectPtr { T* P = nullptr; TObjectPtr() = default; TObjectPtr(T* Of) : P(Of) {} operator T*() const { return P; } T* operator->() const { return P; } T* Get() const { return P; } bool operator!=(std::nullptr_t) const { return P != nullptr; } bool operator==(const TObjectPtr& O) const { return P == O.P; } friend bool operator==(T* A, const TObjectPtr& B) { return A == B.P; } };
 template <class T> struct TWeakObjectPtr { T* P = nullptr; TWeakObjectPtr() = default; TWeakObjectPtr(T* Of) : P(Of) {} T* Get() const { return P; } bool IsValid() const { return P != nullptr; } void Reset() { P = nullptr; } T* operator->() const { return P; } };
 template <class T, class F> T* Cast(F* Of) { return dynamic_cast<T*>(Of); }
 struct UClass {};
@@ -469,6 +479,7 @@ public:
 	bool AreRenderingResourcesInitialized() const { return bInited; }
 	void SetRenderData(TUniquePtr<FStaticMeshRenderData>&& Of) { Drawn = std::move(Of); }
 	FStaticMeshRenderData* GetRenderData() const { return Drawn.Get(); }
+	int32 GetNumLODs() const { return Drawn.IsValid() ? Drawn->LODResources.Num() : 0; }
 	void InitResources() { check(IsInGameThread() && !bInited); bInited = true; }
 	void CalculateExtendedBounds() { bExtended = true; }
 	const FBoxSphereBounds& GetBounds() const { check(bExtended); return Drawn->Bounds; }
@@ -576,7 +587,13 @@ public:
 	EShadowCacheInvalidationBehavior ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto;
 	int32 WorldPositionOffsetDisableDistance = 0;
 	bool bBends = true;
+	int32 Forced = 0;
+	bool bGone = false;
+	static UClass* StaticClass() { static UClass One; return &One; }
 	void SetStaticMesh(UStaticMesh* To) { Mesh = To; }
+	UStaticMesh* GetStaticMesh() const { return Mesh; }
+	void SetForcedLodModel(int32 To) { Forced = To; }
+	void DestroyComponent() { check(IsInGameThread() && !bGone); bGone = true; }
 	void SetEvaluateWorldPositionOffset(bool b) { bBends = b; }
 };
 class UInstancedStaticMeshComponent : public UStaticMeshComponent

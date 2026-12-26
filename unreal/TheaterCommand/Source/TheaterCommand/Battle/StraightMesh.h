@@ -26,7 +26,8 @@ class UStaticMesh;
 namespace StraightMesh
 {
 	/** A point as the buffers take it: Normal and Along (the tangent) of length 1, the third way across them both; the
-	 * colour's bytes as they are. */
+	 * colour's bytes as they are. Side: 1 the third way as the cross of the two has it, -1 the other way round, where a
+	 * picture lies mirrored (one sheet over both halves of an aircraft). */
 	struct FPoint
 	{
 		FVector3f At = FVector3f::ZeroVector;
@@ -34,6 +35,7 @@ namespace StraightMesh
 		FVector3f Along = FVector3f::ForwardVector;
 		FVector2f Uv = FVector2f::ZeroVector;
 		FColor Colour = FColor::White;
+		float Side = 1.0f;
 	};
 
 	/** One level of detail: its points, and its triangles by section. */

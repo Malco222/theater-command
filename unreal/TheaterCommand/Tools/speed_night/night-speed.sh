@@ -721,14 +721,21 @@
 #                            both. Looks wrong: row picturesize back to false in Release2Ship.cpp, and Brian is told
 #   speed-size-tula   5 min  WHAT IT DOES where Brian's card could not say: Tula, the slowest battle, with the switch as it ships (2 = in any
 #                            run, 50 a second asked), beside the turns of the next piece. The log says each change of size and why
-#   speed-straight-nor 7 min  DOES IT CURE THE HITCHES: Normandy's live battle launched with tc.Speed.StraightMesh=1 (its ground, trees, hedges and
+#   speed-straight-nor 11 min DOES IT CURE THE HITCHES: Normandy's live battle launched with tc.Speed.StraightMesh=1 (its ground, trees, hedges and
 #                            houses handed straight to the drawing buffers, not through Unreal's editing format), then turns of 10 s through
 #                            the battle: "base" is this launch's own, so the switch ON; "old" is the switch off, as the game is built. Printed
 #                            (settle.py beside this script): the seconds the field takes to lay, against 1.54, 2.29 and 3.92 as built on the
 #                            night of 24 December, and the frames held up by a settled patch of shell holes under each setting (27 a minute
 #                            on a warm Mac, 21 ms each, as built). And three held views (straightpairs/held-<n>-base.png) at the same seconds
 #                            as speed-trim-stills' (trimpairs/held-<n>-base.png, the game as built): the ground, the holes, the trees, hedges
-#                            and houses must look the same. A game without the switch leaves this piece out, unmarked
+#                            and houses must look the same. A game without the switch leaves this piece out, unmarked. A game that has
+#                            tc.Speed.SettleAhead takes a third turn, "ahead": base, with each settled patch worked out on another core
+#                            and only laid by the game's thread. A patch settling holds up seven in ten of all the hitches in the
+#                            Mac's land battles (24 December), so the reader also says what it cost a frame in each setting, whole
+#                            and at worst: ahead against base is what the other core takes off, base against old what the straight
+#                            way does. The three stills held under "ahead" must show the same ground. A fourth, "news", is base with
+#                            the battle's news read by its three readers at once (tc.Speed.NewsCores): the next commonest hitch, 10 to
+#                            18 ms at a time (LandPumpLive, printed beside the settling)
 #   speed-hidden-nor  7 min  WHAT IS HIDDEN BEHIND OTHER THINGS IS STILL DRAWN: by the art thread's count 39 to 87 hundredths of Normandy's triangles
 #                            are copies of trees, hedges and houses wholly behind others. A land battle switches the chip's hidden-thing questions
 #                            off as it opens (r.AllowOcclusionQueries 0), so nothing is left out but what is outside the picture. Normandy's live
@@ -1387,9 +1394,9 @@ ownfilm() { local n="$1" c; mkdir -p "$O/ownpairs"
   grep -a -E "Whole look timing: (THE WHOLE BATTLE|no such setting|[0-9]+ settings read|view [0-9]+ held)|names no console variable" "$O/$n.log" | clean | cut -c1-330 | head -12
   grep -a "dressed men a frame" "$O/$n.log" | clean | sed -E 's/.*near to far: ([0-9, ]+);.*/\1/' | awk -F', ' '{ if ($1 + $2 > m) m = $1 + $2; a += $1; b += $2; n++ } END { if (n) printf "    the dressed men at the two finer sizes: %.1f and %.1f a frame over %d lines, the most in one line %d%s\n", a / n, b / n, n, m, (m > 0 ? "" : ": NONE AT ALL, so the turns say nothing of the men") }'
   echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/$n.log") windows timed, $(grep -a -c 'the film cuts' "$O/$n.log") cuts of the film, $(ls "$O/ownpairs" 2>/dev/null | grep -c '^held-.*\.png$') stills of 6 in ownpairs, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
-# tc.Speed.StraightMesh: the opening made with it, then the holes settled with it and without it in turns
-straight() { local n=speed-straight-nor c b; mkdir -p "$O/straightpairs"; b="$(dirname "$0")/settle.py"; [ -e "$b" ] || b="$D/tool/settle.py"
-  fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.StraightMesh=1 "-TheaterLookTime=base|old:tc.Speed.StraightMesh=0" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=9 -TheaterLookTimeHold=125,305,330 "-TheaterLookTimeStills=$O/straightpairs"; c=$?
+# tc.Speed.StraightMesh: the opening made with it, then the holes settled with it and without it in turns, and with it on another core (tc.Speed.SettleAhead) and the battle's news shared over the cores (tc.Speed.NewsCores) where the game has those
+straight() { local n=speed-straight-nor c b turns="base|old:tc.Speed.StraightMesh=0"; has "tc.Speed.SettleAhead" Campaign/TheaterSpeed.cpp && turns="$turns|ahead:tc.Speed.SettleAhead=1"; has "tc.Speed.NewsCores" Campaign/TheaterSpeed.cpp && turns="$turns|news:tc.Speed.NewsCores=1"; mkdir -p "$O/straightpairs"; b="$(dirname "$0")/settle.py"; [ -e "$b" ] || b="$D/tool/settle.py"
+  fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.StraightMesh=1 "-TheaterLookTime=$turns" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=9 -TheaterLookTimeHold=125,305,330 "-TheaterLookTimeStills=$O/straightpairs"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"; grep -E "names no console variable|Whole look timing: (no such setting|view [0-9]+ held)" "$D/logs/$n.log" | clean | cut -c1-230
   if [ -e "$b" ]; then python3 -I "$b" "$O/$n.log" | cut -c1-300; else echo "    no settle.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(ls "$O/straightpairs" 2>/dev/null | grep -c '^held-.*-base\.png$') stills of 3 with the switch on, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }

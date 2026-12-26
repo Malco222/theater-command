@@ -110,6 +110,9 @@ public:
 	TArray<int32> T;
 	static UClass* StaticClass() { static UClass One; return &One; }
 	void CreateMeshSection(int32, const TArray<FVector>& InP, const TArray<int32>& InT, const TArray<FVector>& InN, const TArray<FVector2D>&, const TArray<FColor>& InC, const TArray<FProcMeshTangent>&, bool) { P = InP; T = InT; N = InN; C = InC; }
+	void ClearMeshSection(int32 Section) { Cleared.push_back(Section); }
+	void ClearAllMeshSections() { Cleared.push_back(0); }
+	std::vector<int32> Cleared;
 };
 template <class T> T* NewObject(UObject* Owner, const UClass*, const FName& Name) { return NewObject<T>(Owner, Name); }
 
