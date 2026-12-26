@@ -103,6 +103,14 @@ public:
 	/** Game thread, each frame: the battle time shown and how far ahead of it the rules are to be kept (battle
 	 * seconds: the camera's lead, more at a higher speed). */
 	void Want(double Shown, double Ahead);
+	/** Game thread, each frame (tc.Speed.WideStride): the real milliseconds a battle second lasts at the speed asked, for
+	 * the drawn men to be moved on every other step only while the rules are short of time (LandLivePace::Stride); 0: every
+	 * step, as ever. bAlways: every other step whatever the rules take (to measure). */
+	void Room(double RoomMs, bool bAlways)
+	{
+		RoomT.store(RoomMs);
+		bWideAlways.store(bAlways);
+	}
 	/** The next delta fought (UTF-8 text, as LandFeed::AppendDelta reads it), in order: false when none waits. */
 	bool TakeOne(std::string& OutDelta);
 	/**
@@ -164,6 +172,9 @@ public:
 	/** Milliseconds the rules took for their last piece, and the most so far (for the log). */
 	double LastMs() const { return LastStepMs.load(); }
 	double MostMs() const { return MostStepMs.load(); }
+	/** Milliseconds the rules take over a battle second now, and how many steps at a time the drawn men are moved on (for the log). */
+	double SecondMs() const { return SecondStepMs.load(); }
+	int32 StrideNow() const { return StrideT.load(); }
 
 	/** Stops the thread (after the call under way) and lets the battle and its engine go. */
 	void Close();
@@ -222,6 +233,10 @@ private:
 
 	std::atomic<double> WantT { 0.0 }, AheadT { 2.5 }, FoughtT { 0.0 };
 	std::atomic<double> LastStepMs { 0.0 }, MostStepMs { 0.0 };
+	/** (tc.Speed.WideStride) What Room gave, and for the log what the rules take over a battle second and the stride. */
+	std::atomic<double> RoomT { 0.0 }, SecondStepMs { 0.0 };
+	std::atomic<bool> bWideAlways { false };
+	std::atomic<int32> StrideT { 1 };
 	std::atomic<bool> bStopping { false }, bOver { false };
 	/** (SCREEN-4) FPlatformTime::Seconds() when the call to the rules under way began, 0 while none is. */
 	std::atomic<double> CallFrom { 0.0 };

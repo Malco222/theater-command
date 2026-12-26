@@ -3,15 +3,15 @@
 # rest of the table after a month's end or an order, cut out of the game's sources (cut.py) and built with no engine on a
 # table that remembers what it was told and a clock moved by hand (proof.cpp).
 #
-# Proved here: the same wars, played with the switch off, on and turned, with months ended and pages pressed while the
-# table is still being laid, stand on the same table whenever nothing is owed, and that table is the war as it stands;
+# Proved here: the same wars, played with the switch at 0, 1, 2 and turned, with stops of the month's tour, months' ends and
+# pages that come while the table is still being laid, stand on the same table whenever nothing is owed, and that table is the war as it stands;
 # the parts are laid in the order they were, none twice; the war is kept only once all of it is laid; the rivers are
 # painted once and not twice; an order that changes next to nothing takes no frame more; a run that takes pictures is
 # owed nothing; and a list dropped on the way leaves nothing unpainted.
 # Not proved here: what each part takes on the Mac (the clock's figures are the Mac's of 24 December), and how the
 # fraction of a second looks in which the haze and the mud are still the month before's.
 #
-# Usage: Tools/rest_spread/run.sh [wars]     (as it comes 40, a third of a minute)
+# Usage: Tools/rest_spread/run.sh [wars]     (as it comes 24, a third of a minute)
 #        BREAK=1 Tools/rest_spread/run.sh    (the same, then with each of the breakages below in the game's text: each must be found)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,7 +25,7 @@ build() {
 rm -rf "$OUT/cut"
 python3 "$HERE/cut.py" "$SRC" "$OUT/cut"
 build "$OUT/cut"
-"$OUT/cut/proof" "${1:-40}"
+"$OUT/cut/proof" "${1:-24}"
 [ -n "${BREAK:-}" ] || exit 0
 
 Found=0 All=0
@@ -41,11 +41,13 @@ if text.count(was) != 1:
 open(name, 'w', encoding='utf-8').write(text.replace(was, now))
 PY
   build "$OUT/broken"
-  if "$OUT/broken/proof" 8 > "$OUT/broken/told.txt" 2>&1; then echo "NOT FOUND  $1"; else Found=$((Found + 1)); echo "found      $1: $(grep -m1 '^FAULT' "$OUT/broken/told.txt" | cut -c8-150)"; fi
+  if "$OUT/broken/proof" 6 > "$OUT/broken/told.txt" 2>&1; then echo "NOT FOUND  $1"; else Found=$((Found + 1)); echo "found      $1: $(grep -m1 '^FAULT' "$OUT/broken/told.txt" | cut -c8-150)"; fi
 }
-broken "what is left goes to the end of the list" rest.inc 'Afterwards.Insert(TFunction<void()>([this]() { ShowRestStep(); }), 0);' 'Afterwards.Add(TFunction<void()>([this]() { ShowRestStep(); }));'
+broken "what is left goes to the end of the list" rest.inc 'Afterwards.Insert(TFunction<void()>([this, Laying]() { ShowRestStep(Laying); }), 0);' 'Afterwards.Add(TFunction<void()>([this, Laying]() { ShowRestStep(Laying); }));'
 broken "a new picture goes on where the last one was" show_war.inc 'RestNext = 0;' ';'
-broken "a page's picture leaves the older step its parts" show_war.inc 'RestNext = RestParts;' ';'
+broken "a page's picture leaves the older step its parts" rest.inc 'if (Laying != RestLaying)' 'if (false)'
+broken "a stop lays the war as it stands now" stop.inc 'RestStop = bRestLater ? WatchIndex - 1 : INDEX_NONE;' ';'
+broken "the month's end lays the last stop" show_war.inc 'RestStop = INDEX_NONE;' ';'
 broken "one part is left out" rest.inc 'while (RestNext < RestParts)' 'while (RestNext < RestParts - 1)'
 broken "a part is told twice" rest.inc 'const int32 Part = RestNext++;' 'static bool bAgain = false; const int32 Part = RestNext; bAgain = Part == 1 && !bAgain; if (!bAgain) { ++RestNext; }'
 broken "a run of pictures is spread too" rest.inc '!bScripted && ' ''

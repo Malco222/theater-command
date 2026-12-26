@@ -2323,15 +2323,19 @@ private:
 	 * ShowWarRest lays every part at once. ShowRestStep is the step an order's answer or a month's end owes: every part, or,
 	 * with the switch on, as many as fit in RestFrame, and then itself again at the head of Afterwards, so that everything
 	 * that waits for that list (an order, the next month's end, the save, a step file, a picture) waits for the last part,
-	 * and FinishAnswer lays what is left at once. Each step reads the war as it stands when it runs, and a new picture
-	 * begins at the first part again, so an older picture's parts are never laid over a newer one's.
+	 * and FinishAnswer lays what is left at once. Each step reads the war as it stands when it runs (GetRestView: at a stop
+	 * of the month's tour, with the switch at 2, the war as it stood at that stop), and a new picture begins at the first
+	 * part again, by a step of its own, so an older picture's parts are never laid over a newer one's.
 	 */
 	static constexpr int32 RestParts = 13;
 	void ShowRestPart(const FCampaignView& View, int32 Part);
-	void ShowRestStep();
+	void ShowRestStep(uint32 Laying);
 	bool SpreadsRest() const;
+	const FCampaignView* GetRestView() const;
 	int32 RestNext = 0; // the first part not laid yet
-	/** A month's end as it is laid, for one line in the log, with the switch off as with it on: each frame's length and its longest part. */
+	uint32 RestLaying = 0; // the picture whose parts they are: each new one counts one up
+	int32 RestStop = INDEX_NONE; // the stop of the tour (Month.Steps) that picture is of, or none: the war as it stands
+	/** A month's end, or a stop of its tour, as it is laid, for one line in the log, with the switch off as with it on: each frame's length and its longest part. */
 	struct FMonthFrame
 	{
 		double Took = 0.0, PartTook = 0.0;
@@ -2340,7 +2344,7 @@ private:
 	};
 	struct FMonthLaid
 	{
-		bool bOn = false;
+		bool bOn = false, bStop = false;
 		FMonthFrame Frame;
 		TArray<FMonthFrame> Frames;
 	};

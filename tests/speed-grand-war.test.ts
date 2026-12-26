@@ -98,7 +98,7 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(list).not.toBeNull();
     expect(list![1]).not.toContain('speed-grandwar');
     expect(night).toMatch(/^#   speed-grandwar-pro  5 min  BY NAME ONLY/m);
-    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\nhas() {'));
+    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\n# a campaign battle too big for the speed it is watched at'));
     expect(body.length).toBeGreaterThan(400);
     expect(body.match(/\bfly /g)).toHaveLength(1);
     // (Prokhorovka's live battle as the graphics thread's far-paint pair flies it, nobody in command)
@@ -232,7 +232,7 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     // (the same questions of the game as the first piece, then the same launch with its own eyes and the reader's word)
     const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro|speed-grandfires-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
     expect(asks).toContain('elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst\n');
-    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\nhas() {'));
+    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\n# a campaign battle too big for the speed it is watched at'));
     expect(body).toContain('python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log"');
     // (the stills are counted against the eyes flown, not against five)
     expect(body).toContain("stills of the eyes ($(echo \"$eyes\" | tr ',' '\\n' | awk -F/ -v e=\"$every\" '{ s += int(($2 - 0.5) / e) + 1 }");

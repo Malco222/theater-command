@@ -210,7 +210,7 @@ void FHullSeaScene::Draw()
 		const int32 Many = static_cast<int32>(Laid.Points.size());
 		V.SetNumUninitialized(Many);
 		Flow.SetNumUninitialized(Many);
-		Light.SetNumUninitialized(Many);
+		Shine.SetNumUninitialized(Many);
 		Plate.SetNumUninitialized(Many);
 		C.SetNumUninitialized(Many);
 		auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
@@ -219,13 +219,13 @@ void FHullSeaScene::Draw()
 			const HullWash::Point& P = Laid.Points[static_cast<size_t>(K)];
 			V[K] = FVector(-P.Ahead, -P.Right, P.Up) * U;
 			Flow[K] = FVector2D(P.Aft, P.FlowV);
-			Light[K] = FVector2D(P.Sky, P.Lit);
+			Shine[K] = FVector2D(P.Sky, P.Lit);
 			Plate[K] = FVector2D(P.HullV, 0.0);
 			C[K] = FColor(Byte(P.White), Byte(P.Runs), Byte(P.Film), 255);
 		}
 		if (One->bMade)
 		{
-			One->Mesh->UpdateMeshSection(0, V, TArray<FVector>(), Flow, Light, Plate, TArray<FVector2D>(), C, TArray<FProcMeshTangent>());
+			One->Mesh->UpdateMeshSection(0, V, TArray<FVector>(), Flow, Shine, Plate, TArray<FVector2D>(), C, TArray<FProcMeshTangent>());
 		}
 		else
 		{
@@ -233,7 +233,7 @@ void FHullSeaScene::Draw()
 			N.Init(FVector::UpVector, Many);
 			const std::vector<int32_t>& Order = HullWash::Order();
 			TArray<int32> Index(Order.data(), static_cast<int32>(Order.size()));
-			One->Mesh->CreateMeshSection(0, V, Index, N, Flow, Light, Plate, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
+			One->Mesh->CreateMeshSection(0, V, Index, N, Flow, Shine, Plate, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 			One->Mesh->SetMaterial(0, One->Ink.Get());
 			One->bMade = true;
 		}

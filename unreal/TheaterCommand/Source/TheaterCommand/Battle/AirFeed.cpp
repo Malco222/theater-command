@@ -378,6 +378,10 @@ namespace AirFeed
 		Out.StageAimY = Stage["aim"].At(1).Num(0.0);
 		Out.StageTurn = Stage["turn"].Num(0.0);
 
+		// (AIR-SCENE.md item 215: a strike on a fleet with no stage of its own is fought over the open sea, AAirStage's
+		// "sea". The set pieces name theirs; until 26 December 2026 any other had no stage, and with none no ship is drawn)
+		if (Out.StageKey.empty() && Out.PlaceKind == "fleet" && !Place["ships"]["pieces"].Items.empty()) Out.StageKey = "sea";
+
 		const Json& Models = Place["models"];
 		for (size_t K = 0; K < Models.Keys.size(); ++K)
 		{

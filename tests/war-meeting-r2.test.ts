@@ -18,7 +18,7 @@ import { attacksOwed, openPledges, pledgesDue, troopsOwed } from '../src/campaig
 import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import type { Corps, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { brokenWords, tableAct, tableRow, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
+import { brokenWords, tableAct, tableRow, tableView, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
 const up = (g: Game): void => { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); };
 const month = (g: Game): void => { endHuman(g); up(g); };
@@ -292,6 +292,33 @@ describe('War meetings: allies write too', () => {
     expect(M.answerLetter(g, 73, false)).toMatch(/broken word/);
     expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
   });
+  it('what he owes for a promise that fell away by nobody\'s fault falls away with it, and the letter that calls it in', () => {
+    const g = war(true, true), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0];
+    const owes = (deal: number, end?: 'off' | 'kept'): void => {
+      B.pledges = [
+        { id: 80, by: 'FRA', to: 'UK', kind: 'strike', deal, made: g.turn - 2, first: g.turn - 1, last: g.turn + 2, at, enemy: 'GER', ...(end ? { end, ended: g.turn - 1 } : {}) },
+        { id: 81, by: 'UK', to: 'FRA', kind: 'favor', deal, made: g.turn - 2, first: g.turn - 2, last: g.turn + 10 },
+      ];
+      B.letters = [{ id: 82, nat: 'FRA', turn: g.turn, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 }];
+    };
+    // France's attack was called off (a friend took the place first): the favor is not owed, and nobody asks for it.
+    owes(90, 'off');
+    M.judge(g);
+    expect(B.pledges.map((v) => v.end)).toEqual(['off', 'off']);
+    expect(B.letters?.some((l) => l.id === 82) ?? false).toBe(false);
+    expect(told(g, 'Your deal with France is off')).toBe(1);
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 0]);
+    // An attack France made is another matter: he owes the favor, and the letter stands.
+    owes(91, 'kept');
+    M.judge(g);
+    expect(B.pledges.find((v) => v.id === 81)!.end).toBeUndefined();
+    expect(B.letters!.some((l) => l.id === 82)).toBe(true);
+    // And so is one it has not made yet.
+    owes(92);
+    M.judge(g);
+    expect(B.pledges.find((v) => v.id === 81)!.end).toBeUndefined();
+    expect(told(g, 'Your deal with France is off')).toBe(1);
+  });
 });
 
 describe('War meetings: a promise can be called to mind', () => {
@@ -561,6 +588,13 @@ describe('War meetings: the table as the 3D game draws it', () => {
     expect(tableRow(g)).toBeNull();
   });
 
+  it('what is said at the table reads as the news does, with a country\'s article', () => {
+    // (A pretend America that gave Moscow its word read "Soviet Union counts on you.")
+    const g = war(true, true);
+    expect(tableView(g, 'You give your word. Soviet Union counts on you.').note).toBe('You give your word. The Soviet Union counts on you.');
+    expect(tableView(g, 'You turn the United States down. It bears no grudge.').note).toBe('You turn the United States down. It bears no grudge.');
+    expect(tableView(g, 'You shake hands with France.').note).toBe('You shake hands with France.');
+  });
   it('a run of quiet months stops for a letter and for a broken word, once each, and for nothing else of the table', () => {
     const g = war(true, true), B = M.council(g), name = (w: string): boolean => w === 'france', from = g.headlines.length;
     const signs = (had: ReturnType<typeof tableRow>): string[] => { const now = tableRow(g); return now ? quietRowSigns([now], had ? [quietRowMark(had)] : [], name).map((x) => `${x.key}: ${x.why}`) : []; };

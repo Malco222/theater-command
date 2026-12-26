@@ -176,7 +176,7 @@ namespace
 	/** (Waste, 26 December 2026: see ACampaignPlayerController::ShowRestStep.) */
 	TAutoConsoleVariable<int32> CVarRestSpread(
 		TEXT("tc.Speed.RestSpread"), 0,
-		TEXT("0 (default): after a month's end or an order, everything on the table but the ground and the armies (works, ruins, the front line, supply, the haze, the mud) is laid in one frame. 1: its parts are laid in the same order, as many in a frame as fit in about 8 ms, and the rivers' paints, which a new season and a moved haze each did over, are done once. The same table either way, a fraction of a second later."),
+		TEXT("0 (default): after a month's end or an order, everything on the table but the ground and the armies (works, ruins, the front line, supply, the haze, the mud) is laid in one frame. 1: its parts are laid in the same order, as many in a frame as fit in about 8 ms, and the rivers' paints, which a new season and a moved haze each did over, are done once. 2: so are the stops of the month's tour, each of which held the map still as the eye set off. The same table either way, a fraction of a second later."),
 		ECVF_Default);
 	/** (tc.Speed.RestSpread.) How long a frame goes on taking up parts: one is always laid, and none is begun after this many seconds. */
 	constexpr double RestFrame = 0.008;
@@ -17563,11 +17563,11 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 		{
 			Later([this]()
 			{
-				const FCampaignSession* Now = GetSession();
-				if (Now && Map.IsValid())
+				const FCampaignView* Laid = GetRestView();
+				if (Laid && Map.IsValid())
 				{
 					const double Began = FPlatformTime::Seconds();
-					Map->SetSeason(Now->GetView().Turn);
+					Map->SetSeason(Laid->Turn);
 					NoteMonthPart(TEXT("the season"), Began);
 				}
 			});
@@ -17587,15 +17587,17 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 	// and the armies where they now stand are the press's own picture; the works, the scars, the front line, the haze
 	// and the rest follow a frame later.
 	NoteMonthPart(TEXT("the ground and the armies"), ShowBegan);
+	// (tc.Speed.RestSpread: what an older picture still owes is this one's to lay, from its first part)
+	++RestLaying;
+	RestNext = 0;
+	RestStop = INDEX_NONE;
 	if (bPictureFirst)
 	{
-		RestNext = 0; // (tc.Speed.RestSpread: what an older picture still owed is owed by this one now, from its first part)
-		Later([this]() { ShowRestStep(); });
+		Later([this, Laying = RestLaying]() { ShowRestStep(Laying); });
 	}
 	else
 	{
 		ShowWarRest(View);
-		RestNext = RestParts; // (tc.Speed.RestSpread: and a step still owed by an older picture finds nothing left to lay)
 	}
 }
 
@@ -17613,30 +17615,43 @@ bool ACampaignPlayerController::SpreadsRest() const
 	return CVarRestSpread.GetValueOnGameThread() != 0 && !bScripted && CVarPictureFirst.GetValueOnGameThread() != 0;
 }
 
-void ACampaignPlayerController::ShowRestStep()
+const FCampaignView* ACampaignPlayerController::GetRestView() const
 {
+	if (Month.Steps.IsValidIndex(RestStop))
+	{
+		return &Month.Steps[RestStop].View;
+	}
 	const FCampaignSession* Now = GetSession();
-	if (!Now)
+	return Now ? &Now->GetView() : nullptr;
+}
+
+void ACampaignPlayerController::ShowRestStep(uint32 Laying)
+{
+	const FCampaignView* View = GetRestView();
+	if (!View)
 	{
 		return;
 	}
 	if (!SpreadsRest())
 	{
 		// (all of it in this frame, whatever has been laid of it: as before the switch)
-		ShowWarRest(Now->GetView());
-		RestNext = RestParts;
+		ShowWarRest(*View);
 		return;
+	}
+	if (Laying != RestLaying)
+	{
+		return; // (a newer picture has been laid since: at once, or with a step of its own to come, after its season)
 	}
 	THEATER_SPEED_SCOPE(ShowWarRest);
 	const double Began = FPlatformTime::Seconds();
 	while (RestNext < RestParts)
 	{
 		const int32 Part = RestNext++;
-		ShowRestPart(Now->GetView(), Part);
+		ShowRestPart(*View, Part);
 		if (RestNext < RestParts && FPlatformTime::Seconds() - Began >= RestFrame)
 		{
 			// (what is left goes on in the next frame, before anything that was to come after it)
-			Afterwards.Insert(TFunction<void()>([this]() { ShowRestStep(); }), 0);
+			Afterwards.Insert(TFunction<void()>([this, Laying]() { ShowRestStep(Laying); }), 0);
 			return;
 		}
 	}
@@ -17787,8 +17802,8 @@ void ACampaignPlayerController::TellMonthLaid()
 				Each += FString::Printf(TEXT("%s%.0f (%s %.0f)"), Index > 0 ? TEXT(", ") : TEXT(""), Frame.Took, Frame.Part ? Frame.Part : TEXT("the save"), Frame.PartTook);
 			}
 			const FMonthFrame Worst = Longest == INDEX_NONE ? FMonthFrame() : MonthLaid.Frames[Longest];
-			UE_LOG(LogTheater, Log, TEXT("A month laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s"),
-				SpreadsRest() ? 1 : 0, Rest, Worst.Took, Worst.Part ? Worst.Part : TEXT("nothing"), Worst.PartTook, MonthLaid.Frames.Num(), All, *Each);
+			UE_LOG(LogTheater, Log, TEXT("%s laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s"),
+				MonthLaid.bStop ? TEXT("A stop of the tour") : TEXT("A month"), SpreadsRest() ? CVarRestSpread.GetValueOnGameThread() : 0, Rest, Worst.Took, Worst.Part ? Worst.Part : TEXT("nothing"), Worst.PartTook, MonthLaid.Frames.Num(), All, *Each);
 		}
 	}
 	FrameBegan = Now;
@@ -18969,11 +18984,12 @@ namespace
 	 * the Battle rules card is on (AAirBattle::CampaignLiveOn(Kind): "ground" reads "Fly raids on troops yourself", off
 	 * until it passes), and still only where TC.airLook gives the raid a ticket (CanFlyLive). With that row off a raid on
 	 * troops is never offered, as before. And a raid by night ("night": Brian, 25 December 2026, "Fly the night raid"),
-	 * behind "Fly night raids yourself".
+	 * behind "Fly night raids yourself"; and strikes on ships ("fleet", "harbour": the owner, 24 November 2026, "i want every
+	 * air battle playable"), behind "Fly strikes on ships yourself".
 	 */
 	bool IsFlownKind(const FString& Kind)
 	{
-		return (Kind == TEXT("bomb") || Kind == TEXT("superiority") || Kind == TEXT("ground") || Kind == TEXT("night")) && AAirBattle::CampaignLiveOn(Kind);
+		return (Kind == TEXT("bomb") || Kind == TEXT("superiority") || Kind == TEXT("ground") || Kind == TEXT("night") || Kind == TEXT("fleet") || Kind == TEXT("harbour")) && AAirBattle::CampaignLiveOn(Kind);
 	}
 
 	/**
@@ -18981,7 +18997,7 @@ namespace
 	 * for a raid's battle in the air (the air rules thread's switch, raid-troops-ticket.md: "TC.airKinds([...]) on the
 	 * battle bridge; default none"; the reviewer, 25 November: the row had been read on this side only, so the rules were
 	 * never told that a raid on troops is flown). Each kind whose own row is on: "ground" ("Fly raids on troops
-	 * yourself") and "night" ("Fly night raids yourself"). The pair are the rules' own FOUGHT_KINDS and are not named. Sent only while one of those rows is on,
+	 * yourself"), "night" ("Fly night raids yourself"), "fleet" and "harbour" ("Fly strikes on ships yourself"). The pair are the rules' own FOUGHT_KINDS and are not named. Sent only while one of those rows is on,
 	 * and once more, with none, after the last goes off: with every such row off (as it ships) nothing is sent, and the
 	 * calls to the rules are as before. False where the rules could not be told (this base's rules have no TC.airKinds
 	 * yet, and answer "The rules have no function called airKinds"): a raid of such a kind is then not offered.
@@ -18990,7 +19006,7 @@ namespace
 	{
 		static FString Told; // (what the rules were last told: empty, their default, none)
 		TArray<FString> Flown;
-		for (const TCHAR* Kind : { TEXT("ground"), TEXT("night") })
+		for (const TCHAR* Kind : { TEXT("ground"), TEXT("night"), TEXT("fleet"), TEXT("harbour") })
 		{
 			if (AAirBattle::CampaignLiveOn(Kind))
 			{
@@ -19021,9 +19037,9 @@ namespace
 
 bool ACampaignPlayerController::CanFlyLive() const
 {
-	// (the raid card up, a raid by day or for the sky (or, release 2, on troops or by night) that can go as picked, and no battle of his
+	// (the raid card up, a raid by day or for the sky (or, release 2, on troops, by night or on ships) that can go as picked, and no battle of his
 	// already open; each kind behind its own switch, read again in IsFlownKind)
-	if ((!AAirBattle::CampaignLiveOn() && !AAirBattle::CampaignLiveOn(TEXT("ground")) && !AAirBattle::CampaignLiveOn(TEXT("night"))) || bScripted || !bPageOpen || !Page.Card.bValid || !Page.Card.Fly.bOk || LiveRaid.IsValid() || LiveBattle.IsValid())
+	if ((!AAirBattle::CampaignLiveOn() && !AAirBattle::CampaignLiveOn(TEXT("ground")) && !AAirBattle::CampaignLiveOn(TEXT("night")) && !AAirBattle::CampaignLiveOn(TEXT("fleet"))) || bScripted || !bPageOpen || !Page.Card.bValid || !Page.Card.Fly.bOk || LiveRaid.IsValid() || LiveBattle.IsValid())
 	{
 		return false;
 	}
@@ -20266,7 +20282,16 @@ void ACampaignPlayerController::WatchNextStep()
 	{
 		WatchStood.Add(Unit.Id, Unit.Region);
 	}
-	ShowWar(Step.View, Marches);
+	// (Waste, 26 December 2026, tc.Speed.RestSpread 2.) Each stop held the map still for the whole of its war just as the
+	// eye set off, some 0.4 s on the map of the whole world, up to three times a month. As at the month's end, the ground
+	// and the armies now, the season and the rest in the frames after. A stop that comes before the last one's parts are
+	// all laid lays its own from the first.
+	const bool bRestLater = SpreadsRest() && CVarRestSpread.GetValueOnGameThread() >= 2;
+	MonthLaid = FMonthLaid();
+	MonthLaid.bOn = !bScripted;
+	MonthLaid.bStop = true;
+	ShowWar(Step.View, Marches, nullptr, bRestLater);
+	RestStop = bRestLater ? WatchIndex - 1 : INDEX_NONE;
 	// Where there was fighting, the field smokes.
 	for (int32 RegionId : Step.Battles)
 	{
