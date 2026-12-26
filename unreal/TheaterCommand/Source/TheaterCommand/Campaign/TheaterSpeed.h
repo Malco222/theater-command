@@ -287,6 +287,18 @@ class APlayerController;
  *                         as before. 1: left while it is put away, and done once with the last view asked as it is
  *                         brought back, which is what a land battle has asked for itself since November (HoldUpdates).
  *                         The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.SeaAside     0 (default): a sea battle lays its foam and marks (ASeaBattle::DrawMarks) and draws the
+ *                         effects kit's frame (FBattleEffects::Tick) one after the other on the game thread, as
+ *                         before. 1: the kit draws on another core (TickBegin, TickEnd, as an air and a land battle have
+ *                         done since November) and DrawMarks, which asks nothing of it, is done meanwhile, so the game
+ *                         thread waits for the longer of the two and not for both. Nothing else is done between the
+ *                         two ends. DrawMarks then comes after the eye is aimed: the foam is laid for this frame's
+ *                         eye, not the last one's, which shows only in the first frame of a new shot. With the real
+ *                         water (row realsea) DrawMarks has nothing to lay, and all is as at 0. Why: the graphics
+ *                         thread's reading of 26 December 2026 of the Mac's twelve sea logs. On a hot Mac the game
+ *                         thread holds a sea battle back, 15 to 18 ms in 53 windows, where the chip has room; timed in
+ *                         the cloud the foam is 2 to 4 ms of it the whole battle long and the kit 2 to 4 once the guns
+ *                         fire. Off until the Mac has timed it.
  *   tc.Speed.PictureSizes 0 (default): a land battle's men (ALandBattle::DrawMen) and an air battle's ships
  *                         (AAirStage::ShowFine) take their forms by how many of the window's pixels they stand, as
  *                         before. 1: where the window is a fine one filled from a picture of half its lines (Brian's
@@ -797,6 +809,7 @@ namespace TheaterSpeed
 	float GlideStep(float DeltaSeconds); // (tc.Speed.SteadyGlide) the seconds a frame counts for on the eye's calm travel: its own, as before, or at most SteadyGlideStep
 	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate); // (tc.Speed.SteadyGlide) the log's line when a long frame fell in a calm travel with a way still to go
 	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
+	bool SeaAside(); // (tc.Speed.SeaAside) a sea battle's effects kit drawn on another core while its foam is laid: false one after the other, as before
 	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before

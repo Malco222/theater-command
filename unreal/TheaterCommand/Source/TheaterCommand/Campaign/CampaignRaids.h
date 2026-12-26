@@ -77,6 +77,7 @@ struct FRaidBrush
 	TFunctionRef<void(const FVector&, double, const FLinearColor&, float)> Light;                      // a soft round light
 	TFunctionRef<void(const FVector&, double, float)> Shade;                                           // a soft shadow lying on the ground
 	TFunctionRef<void(const FVector&, const FVector&, double, double, const FLinearColor&, float)> Streak; // a thing drawn out along a line
+	TFunctionRef<void(const FVector&, const FVector&, double, double, const FLinearColor&, float)> Flash;  // and a light drawn out along one, as bright by night as by day
 	double Now = 0.0, Distance = 0.0;
 	FVector Focus = FVector::ZeroVector, Downwind = FVector::RightVector, Sun = FVector(0.0, 0.0, -1.0); // (Sun: the way its light goes)
 	FVector Right = FVector::RightVector, Up = FVector::UpVector, Eye = FVector::ZeroVector; // (the screen's, in the world, and the eye)

@@ -3,6 +3,7 @@
 // through the rules' own attack order. The design director's rulings 217 and 217(2)(a) of 2026-11-17.
 import { describe, expect, it } from 'vitest';
 import { diceChance, runOut, type BreakCause } from '../src/battle/core';
+import { aboutMen } from '../src/battle/core/result';
 import { BEND, buildField, CITY_PLANS, cardKnows, corpsOn, coverAt, groundAt, GROUNDS, LAND, LandBattle, MOTION, PRACTICE_GROUNDS, blocksFor, handBack, landTicket, practiceReckoning, practiceTicket, pursuitLine, sampleTicket, goingIn, planKey, streetsOf, wornWords, type LandPlace, type LandUnit, type PracticeGround } from '../src/battle/land';
 import { ENGINEERING, riverBetween } from '../src/campaign/rivers';
 import { createGame, hostileUnits, type FieldBill } from '../src/campaign/game';
@@ -1222,8 +1223,8 @@ describe('the hand-off with a real campaign', () => {
       const line = pursuitLine(t, o, rep);
       const more = lostBy(rep, s) - Math.round(field);
       if (more > Math.max(10, field * 0.01)) {
-        expect(line).toBe(`After ${t[s].human ? 'your army' : `the ${t[s].adj} army`} broke, it lost ${more.toLocaleString('en-GB')} more men in the pursuit and as prisoners.`);
-        expect(line).toMatch(/^After (your|the [A-Z][a-z]+) army broke, it lost \d{1,3}(,\d{3})* more men in the pursuit and as prisoners\.$/);
+        expect(line).toBe(`After ${t[s].human ? 'your army' : `the ${t[s].adj} army`} broke, it lost ${aboutMen(more)} more men in the chase and as prisoners.`);
+        expect(line).toMatch(/^After (your|the [A-Z][a-z]+) army broke, it lost (\d{1,3}|about \d{1,3}(,\d{3})+) more men in the chase and as prisoners\.$/);
         pursued++;
       } else expect(line).toBeNull();
       n++;
@@ -1290,7 +1291,7 @@ describe('the hand-off with a real campaign', () => {
       expect(lost(x.rep, 'def') / want).toBeLessThan(1.03);
       // Pulled out early, it pays its field loss and no more is told; late, the rearguard's line says what the rest cost.
       if (at === 0.3) expect(x.line).toBeNull();
-      else expect(x.line).toMatch(/^As your army withdrew under fire, it lost \d{1,3}(,\d{3})* more men in the rearguard and as stragglers\.$/);
+      else expect(x.line).toMatch(/^As your army withdrew under fire, it lost (\d{1,3}|about \d{1,3}(,\d{3})+) more men on the way out\.$/);
     }
   });
   it('an attack called off under fire pays its own bill for that repulse the same way (b474)', () => {

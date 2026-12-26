@@ -10,6 +10,7 @@
 #include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
+#include "Battle/SeaDeluge.h" // (how high a column goes, whose water comes down on her men)
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaGrand.h" // (the battle filmed grand: the hour, the camera's shaking; Battle/SEA-GRAND.md)
 #include "Battle/SeaLookField.h" // (the release 2 ocean, step 11: the field's hour, sun and night for the day)
@@ -39,6 +40,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/OwnMachines.h"
+#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -2081,6 +2083,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaOpening=1 refused: it films the crews run to their guns, and -TheaterSeaAboard=1 and -TheaterSeaCrewStations=1 are not both on. Taken as off."));
 		}
 	}
+	// (and the sea over her bow and down on her deck, two shots more of the film camera's: each where the water it films is drawn)
+	{
+		bool bRefused = false;
+		bSeaDrench = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaDrench=", GrandBody.IsValid(), &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDrench=1 refused: its shots are the grand film's, and -TheaterSeaGrand=1 is not on. Taken as off."));
+		}
+	}
 	CrewsLeaving.Reset();
 	OverRail.Reset();
 	CrewsToldAt = -1.0;
@@ -3594,6 +3605,23 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 	}
 }
 
+void ASeaBattle::SplashCrews(const char* Row, double X, double Y)
+{
+	const double High = bSeaDrench && bDeckCrew && Stage && State.IsValid() ? SeaDeluge::HighOf(Row) : 0.0;
+	if (!(High > 0.0))
+	{
+		return;
+	}
+	for (const SeaShow::ShipOut& Ship : State->Show.Ships())
+	{
+		const FVector2D Off(X - Ship.At.X, Y - Ship.At.Y);
+		if (Ship.bShown && Ship.Dived < 0.5 && Off.Size() < 0.6 * Ship.Long + SeaDeluge::ReachOf(High) && Stage->HasCrew(Ship.Key))
+		{
+			Stage->CrewSplashed(Ship.Key, Off, FMath::DegreesToRadians(Ship.Heading), Ship.Speed, High, State->BattleT);
+		}
+	}
+}
+
 void ASeaBattle::TellCrews()
 {
 	FSeaBattleState& S = *State;
@@ -4125,7 +4153,8 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)
+					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
 			if (E.Size >= 280.0)
@@ -4160,7 +4189,8 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, S.Close.bOn ? &S.DeckFalls : nullptr);
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr);
+					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
 			if (E.What == "bomb250")
@@ -9865,6 +9895,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	THEATER_SPEED_SCOPE(SeaTick); // (the speed thread, 26 December 2026: the whole scene's own frame, and its parts below by name)
 	FSeaBattleState& S = *State;
 	FreeDt = DeltaSeconds; // (the sea free eye: real seconds, unclamped; the core holds them to a quarter second itself)
 	const double Dt = FMath::Clamp(static_cast<double>(DeltaSeconds), 0.0, 0.1);
@@ -9932,7 +9963,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		return; // (he has closed it: the scene is taken down, and nothing of it is touched after)
 	}
-	StepTo(StepT, false);
+	{
+		THEATER_SPEED_SCOPE(SeaStep);
+		StepTo(StepT, false);
+	}
 	MoveKnot(Dt, bSkippedOn);
 	for (int32 K = FlakLater.Num() - 1; K >= 0; --K)
 	{
@@ -9954,14 +9988,30 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			FlakLater.RemoveAtSwap(K);
 		}
 	}
-	Stage->SeaLitBy(BattleKey.Get());
-	Stage->Advance(S.BattleT);
-	DrawPlanes();
-	RunTrails();
-	DrawMarks();
+	// (the speed thread, 26 December 2026: tc.Speed.SeaAside. The foam and the marks are laid farther down, while another core
+	// draws the kit's frame; the men who have just reached the water are still noted here, for DrawWrecks. With the real
+	// water there is nothing to lay meanwhile, and all is as it was)
+	const bool bMarksMeanwhile = TheaterSpeed::SeaAside() && Effects && Eye && !(RealSea && RealSea->IsOn());
+	{
+		THEATER_SPEED_SCOPE(SeaStage);
+		Stage->SeaLitBy(BattleKey.Get());
+		Stage->Advance(S.BattleT);
+		DrawPlanes();
+		RunTrails();
+	}
+	if (bMarksMeanwhile)
+	{
+		SeeMenLand();
+	}
+	else
+	{
+		THEATER_SPEED_SCOPE(SeaMarks);
+		DrawMarks();
+	}
 	AimEye();
 	if (ShipsSea)
 	{
+		THEATER_SPEED_SCOPE(SeaHull);
 		ShipsSea->Draw(); // (row "hullsea": the water on their plating, now that they lie where they are)
 	}
 	PlaceTorpedoWords(); // (the torpedo words over the eye just aimed: Battle/SeaWordsCore)
@@ -9975,8 +10025,14 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			RoomCheckedAt = -10.0;
 		}
 	}
-	TickRealSea(); // (row "realsea": the water at this moment, before what floats on it is drawn)
-	DrawWrecks();
+	{
+		THEATER_SPEED_SCOPE(SeaWater);
+		TickRealSea(); // (row "realsea": the water at this moment, before what floats on it is drawn)
+	}
+	{
+		THEATER_SPEED_SCOPE(SeaWrecks);
+		DrawWrecks();
+	}
 	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt); // (step 11: night fighting's beams and star shells)
 	if (Effects && Eye)
 	{
@@ -9989,8 +10045,23 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		// today's, otherwise)
 		const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;
 		const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);
-		Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+		if (bMarksMeanwhile)
+		{
+			// (tc.Speed.SeaAside: nothing but DrawMarks stands between the two ends. It asks nothing of the kit and moves no
+			// ship, and the kit's worker asks this scene only for the deck or the sea under a point: DeckUnder, SeaUpAt)
+			Effects->TickBegin(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+			{
+				THEATER_SPEED_SCOPE(SeaMarks);
+				DrawMarks();
+			}
+			Effects->TickEnd();
+		}
+		else
+		{
+			Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+		}
 	}
+	THEATER_SPEED_SCOPE(SeaSound); // (to the end of the frame: what is heard, once a second the lamps, and a picture run's pictures)
 	for (int32 K = Later.Num() - 1; K >= 0; --K)
 	{
 		if (Later[K].At <= RealT)

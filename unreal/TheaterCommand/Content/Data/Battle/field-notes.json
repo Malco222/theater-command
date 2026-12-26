@@ -166,7 +166,7 @@
       "when": "fight",
       "aim": "none",
       "heading": "Give an order",
-      "text": "With units in hand, click ground to send them there, or an enemy to attack. Click twice to go at the double. An order takes a moment to reach them.",
+      "text": "With units in hand, right-click ground to send them there, or an enemy to attack. Click twice to go at the double. An order takes a moment to reach them.",
       "deed": "Give one order.",
       "keys": [],
       "shows": []
@@ -211,10 +211,10 @@
       "with": [
         {
           "row": "clearhud",
-          "text": "The top of the screen says what wins and how long is left. NEAR BREAKING fills as men fall and run; the first side to fill gives way.",
+          "text": "The top of the screen says what wins and the time left. Under WHO BREAKS FIRST the bars fill as men fall and run; the first to fill gives way.",
           "keys": [],
           "shows": [
-            "NEAR BREAKING"
+            "WHO BREAKS FIRST"
           ]
         }
       ]

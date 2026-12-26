@@ -1035,6 +1035,324 @@ namespace WarTableLook
 		}
 
 		// -----------------------------------------------------------------------------------------------------------
+		// Where you stand (release 2, row goodname): the world as a ladder from friends down to enemies, one country's reasons
+		// as a bill that adds up to its needle, and the player's own part and place
+
+		/** Where a view from -100 to 100 stands along a track. */
+		double AlongTrack(double X, double W, int V) { return X + W * (std::max(-100, std::min(100, V)) + 100) / 200.0; }
+		/** The track: an enemy's third in red, a friend's in green, the knob where the country stands. */
+		void Needle(const FPen& Pen, double X, double Y, double W, int V, bool bBig)
+		{
+			const double H = bBig ? 16 : 10, Knob = bBig ? 26 : 16, Lo = AlongTrack(X, W, -25), Hi = AlongTrack(X, W, 25);
+			Pen.Box(FRect{ X, Y, W, H }, FInk{ 0x3A3128, 1 }, FInk{ 0, 0 }, 0, 3);
+			Pen.Box(FRect{ X, Y, Lo - X, H }, FInk{ 0x8A3A2B, 0.85 }, FInk{ 0, 0 }, 0, 3);
+			Pen.Box(FRect{ Hi, Y, X + W - Hi, H }, FInk{ 0x4F7A40, 0.9 }, FInk{ 0, 0 }, 0, 3);
+			Pen.Box(FRect{ X + W / 2 - 0.75, Y - 3, 1.5, H + 6 }, FInk{ Kit::Muted, 0.7 });
+			const double At = AlongTrack(X, W, V);
+			const uint32_t Ink = V <= -25 ? Kit::Bad : V >= 25 ? Kit::Good : Kit::Bright;
+			Pen.Box(FRect{ At - Knob / 2, Y + H / 2 - Knob / 2, Knob, Knob }, FInk{ Ink, 1 }, FInk{ Kit::Dark, 1 }, bBig ? 3 : 2, Knob / 2);
+		}
+		/** A small triangle: up in green where a view warmed, down in red where it cooled. */
+		void Moved(const FPen& Pen, double X, double MidY, int Way)
+		{
+			if (Way == 0) { return; }
+			const double W = 13, H = 11;
+			FDraw& D = Pen.Add(EDraw::Shape, FRect{ X, MidY - H / 2, W, H });
+			D.Fill = FInk{ Way > 0 ? Kit::Good : Kit::Bad, 1 };
+			D.Tris = Way > 0 ? std::vector<FPt>{ FPt{ X, MidY + H / 2 }, FPt{ X + W / 2, MidY - H / 2 }, FPt{ X + W, MidY + H / 2 } } : std::vector<FPt>{ FPt{ X, MidY - H / 2 }, FPt{ X + W, MidY - H / 2 }, FPt{ X + W / 2, MidY + H / 2 } };
+		}
+		/** Lines with a brass dot before each. Returns how high they stand. */
+		double Dotted(const FPen& Pen, double X, double Y, double W, const std::vector<std::string>& Lines, const FFace& Face, uint32_t Ink, bool bDraw)
+		{
+			double Down = 0;
+			for (const std::string& Each : Lines)
+			{
+				if (bDraw) { Pen.Box(FRect{ X + 2, Y + Down + Face.Size * 0.5, 7, 7 }, FInk{ Kit::Brass, 1 }, FInk{ 0, 0 }, 0, 3.5); }
+				Down += (bDraw ? Pen.Para(X + 22, Y + Down, W - 22, Each, Face, FInk{ Ink, 1 }) : Pen.ParaHigh(W - 22, Each, Face)) + 7;
+			}
+			return Lines.empty() ? 0 : Down - 7;
+		}
+
+		/** The country picked: its flag and name, the word for how it sees him, the needle, the bill of reasons, and what it changes. */
+		double PickCard(const FPen& Pen, const FNamePage& N, double X, double Y, double W, int MostWhy, bool bDraw, double High)
+		{
+			const double In = 22, Room = W - 2 * In;
+			if (bDraw)
+			{
+				Pen.CardBox(FRect{ X, Y, W, High }, false);
+				Pen.Flag(X + In, Y + 20, 76, N.PickNat);
+				Pen.Text(X + In + 94, Y + 16, 40, N.PickName, Name, FInk{ Kit::Bright, 1 });
+				Pen.Badge(X + In + 94, Y + 58, N.PickBadge, N.PickTone, true);
+			}
+			double At = Y + 20 + 76;
+			// the needle, with its three words under it
+			At += 12;
+			if (bDraw)
+			{
+				Needle(Pen, X + In, At + 6, Room, N.PickV, true);
+				const double Wy = At + 32;
+				Pen.Kicker(X + In, Wy, "ENEMY", N.PickRegard == "enemy" ? Kit::Bad : Kit::Muted);
+				const std::string Mid = "NEITHER";
+				Pen.Kicker(X + In + (Room - Pen.KickerWide(Mid)) / 2, Wy, Mid, N.PickRegard == "neutral" ? Kit::Bright : Kit::Muted);
+				const std::string Fr = "FRIEND";
+				Pen.Kicker(X + In + Room - Pen.KickerWide(Fr), Wy, Fr, N.PickRegard == "friend" ? Kit::Good : Kit::Muted);
+			}
+			At += 32 + 21 + 16;
+			// the bill: each reason and what it is worth, the heaviest first
+			if (!N.Why.empty())
+			{
+				if (bDraw) { Pen.Kicker(X + In, At, "WHY"); }
+				At += 21 + 8;
+				int Shown = 0;
+				for (const FNameWhy& Each : N.Why)
+				{
+					if (Shown >= MostWhy) { break; }
+					const std::string Sum = std::string(Each.V > 0 ? "+" : Each.V < 0 ? "-" : "") + std::to_string(Each.V < 0 ? -Each.V : Each.V);
+					if (bDraw) { Pen.Text(X + In + 50 - Pen.Wide(Sum, TypedBold), At, 28, Sum, TypedBold, FInk{ Each.V >= 0 ? Kit::Good : Kit::Bad, 1 }); }
+					At += (bDraw ? Pen.Para(X + In + 66, At, Room - 66, Each.Text, Body, FInk{ Kit::Cream, 1 }) : Pen.ParaHigh(Room - 66, Each.Text, Body)) + 6;
+					++Shown;
+				}
+				At += 8;
+			}
+			if (!N.Means.empty())
+			{
+				if (bDraw) { Pen.Box(FRect{ X + In, At, Room, 1 }, FInk{ Kit::CardEdge, 1 }); }
+				At += 14;
+				if (bDraw) { Pen.Kicker(X + In, At, N.MeansHead); }
+				At += 21 + 8;
+				At += Dotted(Pen, X + In, At, Room, N.Means, Body, Kit::Cream, bDraw);
+			}
+			return At + 20 - Y;
+		}
+
+		/** What the world remembers of him: each deed with its month, and a bar that shortens as it is forgotten. Returns its height. */
+		double RecordCard(const FPen& Pen, const FNamePage& N, double X, double Y, double W, int MostRows, bool bDraw, double High)
+		{
+			const double In = 22, Room = W - 2 * In, WhenW = 150, BarW = 118;
+			if (bDraw)
+			{
+				Pen.CardBox(FRect{ X, Y, W, High }, false);
+				Pen.Kicker(X + In, Y + 20, N.RecordHead);
+			}
+			double At = Y + 20 + 21 + 10;
+			int Shown = 0;
+			for (const FNameDeed& Each : N.Record)
+			{
+				if (Shown >= MostRows) { break; }
+				const double Tx = X + In + WhenW, Tw = Room - WhenW;
+				if (bDraw)
+				{
+					Pen.Text(X + In, At + 2, 26, Each.When, Small, FInk{ Kit::Muted, 1 });
+					// (under the month, how much of it is still told)
+					Pen.Box(FRect{ X + In, At + 34, BarW, 6 }, FInk{ 0x3A3128, 1 }, FInk{ 0, 0 }, 0, 3);
+					Pen.Box(FRect{ X + In, At + 34, std::max(4.0, BarW * std::max(0.0, std::min(1.0, Each.Left))), 6 }, FInk{ Each.bGood ? Kit::Good : Kit::Bad, 1 }, FInk{ 0, 0 }, 0, 3);
+					Pen.Para(Tx, At, Tw, Each.Text, Body, FInk{ Kit::Cream, 1 });
+				}
+				At += Pen.ParaHigh(Tw, Each.Text, Body) + 2;
+				At += (bDraw ? Pen.Para(Tx, At, Tw, Each.Fades, SmallItalic, FInk{ Kit::Muted, 1 }) : Pen.ParaHigh(Tw, Each.Fades, SmallItalic)) + 12;
+				++Shown;
+			}
+			return At + 8 - Y;
+		}
+
+		/** His part: a sentence, then each member's share of the army (brass) over its share of the fighting. */
+		double PartCard(const FPen& Pen, const FNamePage& N, double X, double Y, double W, int MostBars, bool bDraw, double High)
+		{
+			const double In = 22, Room = W - 2 * In;
+			if (bDraw)
+			{
+				Pen.CardBox(FRect{ X, Y, W, High }, false);
+				Pen.Kicker(X + In, Y + 20, N.PartHead);
+			}
+			double At = Y + 20 + 21 + 8;
+			if (bDraw) { Pen.Badge(X + In, At, N.PartBadge, N.PartTone, true); }
+			At += 28 + 10;
+			At += (bDraw ? Pen.Para(X + In, At, Room, N.PartText, Body, FInk{ Kit::Cream, 1 }) : Pen.ParaHigh(Room, N.PartText, Body)) + 12;
+			double Top = 0.01;
+			for (const FNameBar& Each : N.Bars) { Top = std::max(Top, std::max(Each.Army, Each.Work)); }
+			const double NameW = 150, BarX = X + In + 44 + NameW, BarW = Room - 44 - NameW - 56;
+			int Shown = 0;
+			for (const FNameBar& Each : N.Bars)
+			{
+				if (Shown >= MostBars) { break; }
+				if (bDraw)
+				{
+					Pen.Flag(X + In, At + 5, 34, Each.Nat);
+					Pen.Text(X + In + 44, At, 30, Each.bMe ? std::string("You") : Each.Name, Each.bMe ? BodyBold : Body, FInk{ Each.bMe ? Kit::Bright : Kit::Cream, 1 });
+					const double Aw = std::max(3.0, BarW * Each.Army / Top), Ww = std::max(3.0, BarW * Each.Work / Top);
+					Pen.Box(FRect{ BarX, At + 5, Aw, 9 }, FInk{ Kit::Brass, 1 }, FInk{ 0, 0 }, 0, 2);
+					Pen.Box(FRect{ BarX, At + 17, Ww, 9 }, FInk{ Each.bMe ? (N.PartTone == "bad" ? Kit::Bad : N.PartTone == "good" ? Kit::Good : Kit::Fair) : 0x8FA6B8u, 1 }, FInk{ 0, 0 }, 0, 2);
+					const std::string Pct = std::to_string(static_cast<int>(std::round(Each.Work * 100))) + "%";
+					Pen.Text(X + In + Room - Pen.Wide(Pct, Small), At + 2, 28, Pct, Small, FInk{ Kit::Muted, 1 });
+				}
+				At += 36;
+				++Shown;
+			}
+			if (Shown > 0)
+			{
+				if (bDraw)
+				{
+					Pen.Box(FRect{ BarX, At + 8, 18, 9 }, FInk{ Kit::Brass, 1 }, FInk{ 0, 0 }, 0, 2);
+					Pen.Text(BarX + 26, At, 24, "its army", SmallItalic, FInk{ Kit::Muted, 1 });
+					const double Next = BarX + 26 + Pen.Wide("its army", SmallItalic) + 22;
+					Pen.Box(FRect{ Next, At + 8, 18, 9 }, FInk{ 0x8FA6B8, 1 }, FInk{ 0, 0 }, 0, 2);
+					Pen.Text(Next + 26, At, 24, "its fighting", SmallItalic, FInk{ Kit::Muted, 1 });
+				}
+				At += 24 + 10;
+			}
+			if (!N.PartNote.empty()) { At += bDraw ? Pen.Para(X + In, At, Room, N.PartNote, SmallItalic, FInk{ Kit::Quote, 1 }) : Pen.ParaHigh(Room, N.PartNote, SmallItalic); }
+			return At + 18 - Y;
+		}
+
+		/** His place: where he stands and the ways out or in; or the question before a step, with what would come of it. */
+		double PlaceCard(const FPen& Pen, const FNamePage& N, double X, double Y, double W, bool bDraw, double High)
+		{
+			const double In = 22, Room = W - 2 * In;
+			if (bDraw) { Pen.CardBox(FRect{ X, Y, W, High }, N.bAsk); }
+			double At = Y + 20;
+			if (N.bAsk)
+			{
+				At += (bDraw ? Pen.Para(X + In, At, Room, N.AskTitle, NameSmall, FInk{ Kit::Bright, 1 }, 1.2) : Pen.ParaHigh(Room, N.AskTitle, NameSmall, 1.2)) + 12;
+				At += Dotted(Pen, X + In, At, Room, N.AskLines, Body, Kit::Cream, bDraw) + 18;
+				if (bDraw)
+				{
+					const double Half = (Room - 12) / 2;
+					Pen.Button(FRect{ X + In, At, Half, 48 }, N.AskYes, true);
+					Pen.Button(FRect{ X + In + Half + 12, At, Half, 48 }, N.AskNo, false);
+				}
+				return At + 48 + 20 - Y;
+			}
+			if (bDraw) { Pen.Kicker(X + In, At, N.PlaceHead); }
+			At += 21 + 8;
+			At += (bDraw ? Pen.Para(X + In, At, Room, N.PlaceText, Body, FInk{ Kit::Cream, 1 }) : Pen.ParaHigh(Room, N.PlaceText, Body)) + 14;
+			// (two to a row where there are two; one to a row where there are more, each with its whole name)
+			const bool bPair = N.PlaceButtons.size() == 2;
+			for (size_t K = 0; K < N.PlaceButtons.size(); ++K)
+			{
+				if (bPair)
+				{
+					const double Half = (Room - 12) / 2;
+					if (bDraw) { Pen.Button(FRect{ X + In + static_cast<double>(K) * (Half + 12), At, Half, 46 }, N.PlaceButtons[K], false); }
+					if (K == 1) { At += 46 + 10; }
+				}
+				else
+				{
+					const FBtn& B = N.PlaceButtons[K];
+					if (bDraw) { Pen.Button(FRect{ X + In, At, Room, 44 }, B, false); }
+					At += 44 + 8;
+					// (a way that is shut says why, where he reads it without pointing)
+					if (!B.bOk && !B.Tip.empty()) { At += (bDraw ? Pen.Para(X + In + 4, At - 2, Room - 8, B.Tip, SmallItalic, FInk{ Kit::Muted, 1 }) : Pen.ParaHigh(Room - 8, B.Tip, SmallItalic)) + 8; }
+				}
+			}
+			return At + 12 - Y;
+		}
+
+		void Standing(const FPen& Pen, const FView& View, double W, double H, int Rolled, FPicture& Out)
+		{
+			const FNamePage& N = View.Name;
+			{
+				FPen Shade{ Pen.Measure, Out.Under };
+				Shade.Box(FRect{ 0, 0, W, H }, FInk{ 0x0C0805, 0.66 });
+			}
+			const FRect At{ 48, 30, W - 96, H - 60 };
+			Pen.Panel(At);
+			Out.Solid.push_back(At);
+			Out.Free = FRect{ 0, 0, 0, 0 };
+			const double In = 34, X = At.X + In, Room = At.W - 2 * In;
+			const double Lw = Pen.ButtonWide(View.Leave);
+			Pen.Button(FRect{ At.Right() - In - Lw, At.Y + 26, Lw, 46 }, View.Leave, false, true);
+			Pen.Kicker(X, At.Y + 22, View.Kicker);
+			Pen.Text(X, At.Y + 43, 48, View.Title, HeadSmall, FInk{ Kit::Bright, 1 });
+			double Y = At.Y + 22 + 21 + 48 + 6;
+			Y += Pen.Para(X, Y, Room - Lw - 40, N.Lead, BodyItalic, FInk{ Kit::Quote, 1 }) + 16;
+
+			// the world in one bar: friends, neither, enemies
+			{
+				const int All = std::max(1, N.Friends + N.Neutrals + N.Enemies);
+				const double Fw = std::round(Room * N.Friends / All), Ew = std::round(Room * N.Enemies / All), Nw = Room - Fw - Ew;
+				auto Count = [](int K, const char* One, const char* Many) { return std::to_string(K) + " " + (K == 1 ? One : Many); };
+				Pen.Kicker(X, Y, Count(N.Friends, "COUNTRY COUNTS YOU A FRIEND", "COUNTRIES COUNT YOU A FRIEND"), Kit::Good);
+				const std::string Mid = Count(N.Neutrals, "IS NEITHER", "ARE NEITHER");
+				Pen.Kicker(X + (Room - Pen.KickerWide(Mid)) / 2, Y, Mid, Kit::Muted);
+				const std::string End = Count(N.Enemies, "SEES AN ENEMY", "SEE AN ENEMY");
+				Pen.Kicker(X + Room - Pen.KickerWide(End), Y, End, Kit::Bad);
+				Y += 21 + 6;
+				if (Fw > 0) { Pen.Box(FRect{ X, Y, Fw, 12 }, FInk{ 0x4F7A40, 1 }, FInk{ 0, 0 }, 0, 3); }
+				if (Nw > 0) { Pen.Box(FRect{ X + Fw + (Fw > 0 ? 3 : 0), Y, Nw - (Fw > 0 ? 3 : 0) - (Ew > 0 ? 3 : 0), 12 }, FInk{ 0x5A5145, 1 }, FInk{ 0, 0 }, 0, 3); }
+				if (Ew > 0) { Pen.Box(FRect{ X + Room - Ew, Y, Ew, 12 }, FInk{ 0x8A3A2B, 1 }, FInk{ 0, 0 }, 0, 3); }
+				Y += 12 + 22;
+			}
+
+			// three columns: the world, one country, and the player himself
+			const double Gap = 26, ListW = std::round(Room * 0.31), MineW = std::round(Room * 0.31), PickW = Room - ListW - MineW - 2 * Gap, Foot = At.Bottom() - 26, Most = Foot - Y;
+			// ---- the ladder
+			{
+				double Ly = Y;
+				Ly += Pen.Chips(X, Ly, ListW, N.Tabs, true) + 14;
+				Ly += Pen.Para(X, Ly, ListW, N.RowsHead, KickerFace, FInk{ Kit::Kicker, 1 }, 1.3) + 8;
+				const double RowH = 46, TrackW = std::round(ListW * 0.36), MoveW = 22;
+				const int Total = static_cast<int>(N.Rows.size());
+				int Fit = std::max(1, static_cast<int>((Foot - Ly) / RowH));
+				if (Total > Fit) { Fit = std::max(1, static_cast<int>((Foot - Ly - 30) / RowH)); }
+				Rolled = std::max(0, std::min(Rolled, std::max(0, Total - Fit)));
+				const int Shown = std::min(Fit, Total - Rolled);
+				Out.Rolled = Rolled;
+				Out.Below = Total - Rolled - Shown;
+				for (int K = 0; K < Shown; ++K)
+				{
+					const FNameRow& R = N.Rows[static_cast<size_t>(Rolled + K)];
+					const FRect Row{ X - 6, Ly, ListW + 12, RowH - 4 };
+					if (R.bOn) { Pen.CardBox(Row, true); }
+					Pen.Flag(X + 4, Ly + 8, 40, R.Nat);
+					const double NameX = X + 56, TrackX = X + ListW - MoveW - TrackW, TagW = R.Tag.empty() ? 0 : Pen.KickerWide(R.Tag) + 12;
+					FFace Face = R.bOn ? BodyBold : Body;
+					const double NameRoom = TrackX - 14 - NameX - TagW;
+					std::string Shownname = R.Name;
+					while (Pen.Wide(Shownname, Face) > NameRoom && Face.Size > 17) { Face.Size -= 0.5; }
+					if (Pen.Wide(Shownname, Face) > NameRoom) { const std::vector<std::string> Cut = Pen.Break(Shownname, Face, NameRoom, 1); Shownname = Cut.empty() ? std::string() : Cut[0]; }
+					Pen.Text(NameX, Ly + 6, 30, Shownname, Face, FInk{ R.bOn ? Kit::Bright : Kit::Cream, 1 });
+					if (!R.Tag.empty()) { Pen.Kicker(NameX + Pen.Wide(Shownname, Face) + 12, Ly + 11, R.Tag, R.Tag == "ALLY" ? Kit::Kicker : Kit::Bad); }
+					Needle(Pen, TrackX, Ly + 16, TrackW, R.V, false);
+					Moved(Pen, X + ListW - 14, Ly + 21, R.Moved);
+					FBtn B; B.Act = R.Act; B.Tip = R.Name;
+					Pen.Hit(Row, B, 5);
+					Ly += RowH;
+				}
+				if (Out.Below > 0 || Rolled > 0)
+				{
+					const std::string More = Out.Below > 0 ? std::to_string(Out.Below) + " more below. Turn the wheel to see " + (Out.Below == 1 ? "it." : "them.") : std::string("Turn the wheel to go back up.");
+					Pen.Text(X + 2, Ly + 2, 26, More, SmallItalic, FInk{ Kit::Kicker, 1 });
+				}
+			}
+			// ---- the country picked
+			if (N.bPick)
+			{
+				const double Px = X + ListW + Gap;
+				int MostWhy = 6;
+				double High = PickCard(Pen, N, Px, Y, PickW, MostWhy, false, 0);
+				while (High > Most && MostWhy > 2) { --MostWhy; High = PickCard(Pen, N, Px, Y, PickW, MostWhy, false, 0); }
+				PickCard(Pen, N, Px, Y, PickW, MostWhy, true, std::min(High, Most));
+				// (under it, as much of his record as there is room for)
+				int MostRows = static_cast<int>(N.Record.size());
+				const double Ry = Y + High + 16;
+				while (MostRows > 0 && RecordCard(Pen, N, Px, Ry, PickW, MostRows, false, 0) > Foot - Ry) { --MostRows; }
+				if (MostRows > 0) { RecordCard(Pen, N, Px, Ry, PickW, MostRows, true, RecordCard(Pen, N, Px, Ry, PickW, MostRows, false, 0)); }
+			}
+			// ---- the player himself: his part of the war, and his place (a question takes the part's room where both do not fit)
+			{
+				const double Mx = X + Room - MineW;
+				const double PlaceH = PlaceCard(Pen, N, Mx, Y, MineW, false, 0);
+				int MostBars = 5;
+				double PartH = N.bPart ? PartCard(Pen, N, Mx, Y, MineW, MostBars, false, 0) : 0;
+				while (N.bPart && PartH + 16 + PlaceH > Most && MostBars > 0) { --MostBars; PartH = PartCard(Pen, N, Mx, Y, MineW, MostBars, false, 0); }
+				const bool bBoth = N.bPart && PartH + 16 + PlaceH <= Most;
+				double My = Y;
+				if (bBoth) { PartCard(Pen, N, Mx, My, MineW, MostBars, true, PartH); My += PartH + 16; }
+				PlaceCard(Pen, N, Mx, My, MineW, true, PlaceH);
+			}
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
 		// Before the meeting
 
 		void Call(const FPen& Pen, const FView& View, double W, double H, FPicture& Out)
@@ -1144,6 +1462,51 @@ namespace WarTableLook
 		{
 			Get(One, "id", P.Id); Get(One, "nat", P.Nat); Get(One, "mine", P.bMine); Get(One, "head", P.Head); Get(One, "badge", P.Badge); Get(One, "tone", P.Tone); Get(One, "text", P.Text); Get(One, "why", P.Why); Buttons(One, "buttons", P.Buttons);
 		});
+		if (const FValue* F = V.Field("name"))
+		{
+			if (F->Kind == FValue::EKind::Object)
+			{
+				FNamePage& N = Out.Name;
+				Out.bName = true;
+				Get(*F, "lead", N.Lead); Get(*F, "rowsHead", N.RowsHead); Buttons(*F, "tabs", N.Tabs);
+				if (const FValue* C = F->Field("counts")) { Get(*C, "friend", N.Friends); Get(*C, "neutral", N.Neutrals); Get(*C, "enemy", N.Enemies); }
+				Each(*F, "rows", N.Rows, [](const FValue& One, FNameRow& R) { Get(One, "nat", R.Nat); Get(One, "name", R.Name); Get(One, "regard", R.Regard); Get(One, "tag", R.Tag); Get(One, "act", R.Act); Get(One, "v", R.V); Get(One, "moved", R.Moved); Get(One, "on", R.bOn); });
+				if (const FValue* P = F->Field("pick"))
+				{
+					if (P->Kind == FValue::EKind::Object)
+					{
+						N.bPick = true;
+						Get(*P, "nat", N.PickNat); Get(*P, "name", N.PickName); Get(*P, "regard", N.PickRegard); Get(*P, "badge", N.PickBadge); Get(*P, "tone", N.PickTone); Get(*P, "v", N.PickV); Get(*P, "meansHead", N.MeansHead); Get(*P, "means", N.Means);
+						Each(*P, "why", N.Why, [](const FValue& One, FNameWhy& W) { Get(One, "text", W.Text); Get(One, "v", W.V); });
+					}
+				}
+				Get(*F, "recordHead", N.RecordHead);
+				Each(*F, "record", N.Record, [](const FValue& One, FNameDeed& D) { Get(One, "when", D.When); Get(One, "text", D.Text); Get(One, "fades", D.Fades); Get(One, "good", D.bGood); Get(One, "left", D.Left); });
+				if (const FValue* P = F->Field("part"))
+				{
+					if (P->Kind == FValue::EKind::Object)
+					{
+						N.bPart = true;
+						Get(*P, "head", N.PartHead); Get(*P, "text", N.PartText); Get(*P, "badge", N.PartBadge); Get(*P, "tone", N.PartTone); Get(*P, "note", N.PartNote);
+						Each(*P, "bars", N.Bars, [](const FValue& One, FNameBar& B) { Get(One, "nat", B.Nat); Get(One, "name", B.Name); Get(One, "army", B.Army); Get(One, "work", B.Work); Get(One, "me", B.bMe); });
+					}
+				}
+				if (const FValue* P = F->Field("place"))
+				{
+					Get(*P, "head", N.PlaceHead); Get(*P, "text", N.PlaceText); Buttons(*P, "buttons", N.PlaceButtons);
+					if (const FValue* A = P->Field("ask"))
+					{
+						if (A->Kind == FValue::EKind::Object)
+						{
+							N.bAsk = true;
+							Get(*A, "title", N.AskTitle); Get(*A, "lines", N.AskLines);
+							if (const FValue* Y = A->Field("yes")) { Take(*Y, N.AskYes); }
+							if (const FValue* Y = A->Field("no")) { Take(*Y, N.AskNo); }
+						}
+					}
+				}
+			}
+		}
 		return true;
 	}
 
@@ -1313,6 +1676,7 @@ namespace WarTableLook
 			Message(Pen, View, Px, Top, Pw, Tight, Drop, true, High, Out);
 			Out.Free = FRect{ 40, 60, Px - 80, H - 120 };
 		}
+		else if (View.Open == "name") { if (View.bName) { Standing(Pen, View, W, H, Rolled, Out); } }
 		else { Book(Pen, View, W, H, Rolled, Out); }
 	}
 

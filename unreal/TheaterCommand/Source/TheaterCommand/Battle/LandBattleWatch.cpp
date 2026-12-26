@@ -44,7 +44,7 @@ void ALandBattle::TickWatch(double Real)
 
 bool ALandBattle::KeepUpOffered() const
 {
-	if (!State.IsValid() || !FLandLive::RuleNow(TEXT("keepup")))
+	if (!State.IsValid() || !ScreenRest::KeepUpOn())
 	{
 		return false;
 	}

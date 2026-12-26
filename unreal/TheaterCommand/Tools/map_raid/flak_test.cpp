@@ -171,6 +171,9 @@ int main(int Words, char** Word)
 	const double Tick = World->GetDeltaSeconds();
 	std::vector<double> Off;
 	double Slowest = 0.0, SlowestLaid = 0.0, All = 0.0, MostTriangles = 0.0;
+	int64 Shots = 0;
+	int32 Counted = 0, Slow = 0;
+	int32 MostPuffs = 0;
 	int32 Frames = 0, Turns = 0, Raids = static_cast<int32>(Asked("Raids=", 40.0)), Flown = 0;
 	for (int32 R = 0; R < Raids; ++R)
 	{
@@ -214,7 +217,9 @@ int main(int Words, char** Word)
 		Map->LastAskedFocus = Eye;
 		Map->FlySortie(Sortie);
 		const double Began = World->Now;
-		std::vector<double> Turned(Before.Num(), 0.0);
+		std::vector<double> Turned(Before.Num(), 0.0), Last(Before.Num(), -1.0);
+		std::vector<int32> Fired(Before.Num(), 0);
+		double Ended = 0.0;
 		for (; World->Now < Began + 18.0; ++Frames)
 		{
 			World->Now += Tick;
@@ -224,7 +229,37 @@ int main(int Words, char** Word)
 			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count();
 			Slowest = std::max(Slowest, Took);
 			if (Map->FlakStands.Find(To) && Map->FlakStands.Find(To)->Turning) { All += Took; ++Turns; }
+			// Their fire, as UpdateSmoke has it drawn: every gun fires again and again while the raid is over the town, no two as one.
+			int32 Heaps = 0, Puffs = 0, Flashes = 0;
+			auto Sound = [&](const FVector& At, double Radius, double Strength, const char* What) { Check(std::isfinite(At.X) && std::isfinite(At.Z) && Radius > 0.0 && Radius < 12.0 * U + 0.02 * Distance && Strength >= 0.0 && Strength <= 1.0 && FVector::Dist2D(At, Eye) < 60.0 * U, What, Here + ": " + std::to_string(Radius / U) + ", " + std::to_string(Strength)); };
+			auto Heap = [&](const FVector&) { ++Heaps; };
+			auto Lump = [&](const FVector& At, double Radius, const FLinearColor&, float Alpha, double Worn, uint32) { ++Puffs; Sound(At, Radius, Alpha, "a gun's smoke is nowhere"); Check(Heaps > 0 && Worn >= 0.0 && Worn <= 1.0, "a gun's smoke of no kind", Here); };
+			auto Tongue = [&](const FVector& At, double Broad, double High, double, int32 Which, float Strength) { ++Flashes; Sound(At, Broad + High, Strength, "a gun's flame is nowhere"); Check(Which >= 12 && Which < 16, "a flame that is not on the sheet", Here); };
+			auto Light = [&](const FVector& At, double Radius, const FLinearColor&, float Strength) { ++Flashes; Sound(At, Radius, Strength, "a gun's flash is nowhere"); };
+			auto Flash = [&](const FVector& At, const FVector& Along, double Half, double Wide, const FLinearColor&, float Strength) { ++Flashes; Sound(At, Half + Wide, Strength, "a gun's flash is nowhere"); Check(Along.Size() > 0.5, "a flash that points nowhere", Here); };
+			auto None = [](auto&&...) {};
+			FRaidBrush Brush{ Heap, Lump, Tongue, None, None, Light, None, None, Flash };
+			Brush.Now = World->Now;
+			Brush.Distance = Distance;
+			Brush.Focus = Eye;
+			Brush.Moon = Sortie.bNight ? 1.0f : 0.0f;
+			Map->DrawFlakFire(Brush);
+			MostPuffs = std::max(MostPuffs, Puffs);
 			const TArray<ACampaignMapActor::FFlakGun>& Guns = *Map->FlakGuns.Find(To);
+			int32 AsOne = 0;
+			for (int32 K = 0; K < Guns.Num(); ++K)
+			{
+				if (Guns[K].Shots[0].At < Began || Guns[K].Shots[0].At == Last[K]) { continue; }
+				Check(Last[K] < 0.0 || Guns[K].Shots[0].At - Last[K] > 1.0, "a gun that fires faster than it loads", Here);
+				Check(Map->Flights.Num() > 0 && Map->Flights[0].Share > 0.24 && Map->Flights[0].Share < 0.71, "a gun that fires at nobody", Here);
+				Check(Flashes > 0, "a shot without a flash", Here);
+				Check(Distance > 9000.0 || Puffs > 0 || World->Now - Guns[K].Shots[0].At <= 0.021, "a shot without smoke", Here);
+				Last[K] = Guns[K].Shots[0].At;
+				++Fired[K];
+				++AsOne;
+			}
+			Check(AsOne <= 1, "two guns fire as one", Here);
+			if (Heaps > 0) { Ended = World->Now; }
 			Stand = Map->FlakStands.Find(To);
 			if (Stand && Stand->Turning) { if (const FProcMeshSection* Laid = Stand->Turning->GetProcMeshSection(0)) { MostTriangles = std::max(MostTriangles, Laid->ProcIndexBuffer.Num() / 3.0); } }
 			Check(!Stand || !Stand->Turning || !Stand->Guns->IsVisible(), "a gun drawn twice", Here);
@@ -240,6 +275,8 @@ int main(int Words, char** Word)
 				}
 			}
 		}
+		for (int32 K = 0; K < Before.Num(); ++K) { Check(Fired[K] >= 1 && Fired[K] <= 6, "a gun that never fires, or never stops", Here + ": " + std::to_string(Fired[K])); Shots += Fired[K]; ++Counted; Slow += Fired[K] == 1; }
+		Check(Ended > Began + 6.0 && Ended < Began + 11.1, "the guns' smoke is cut off, or never goes", Here + ": " + std::to_string(Ended - Began));
 		const TArray<ACampaignMapActor::FFlakGun>& After = *Map->FlakGuns.Find(To);
 		for (int32 K = 0; K < After.Num(); ++K) { Check(FVector::DotProduct(After[K].Bore, Before[K].Bore) > 0.99999, "a gun that never goes back to its rest", Here); }
 		Stand = Map->FlakStands.Find(To);
@@ -247,6 +284,9 @@ int main(int Words, char** Word)
 		Check(!Stand || !Stand->Guns || Stand->Guns->IsVisible(), "the guns are gone after the raid", Here);
 		if (R % 5 == 4) { World->Now += 40.0; }
 	}
+	// (A gun that has far to turn holds its fire until it bears, so one here and there gets off a single round.)
+	Check(Slow * 50 <= Counted, "guns that hardly fire", std::to_string(Slow) + " of " + std::to_string(Counted));
+	std::printf("  %lld shots fired by %d guns at %d raids (%d of them fired once); at most %d puffs of the guns' own smoke and dust at once\n", static_cast<long long>(Shots), Counted, Flown, Slow, MostPuffs);
 	std::sort(Off.begin(), Off.end());
 	if (!Off.empty()) { std::printf("  %d raids: while they fire, half the guns point within %.0f degrees of the leader, nine in ten within %.0f; most triangles turning %.0f; a frame's work while they turn %.2f ms on average, %.2f ms at most, %.2f ms when a town's guns are laid\n", Flown, Off[Off.size() / 2], Off[Off.size() * 9 / 10], MostTriangles, All / std::max(Turns, 1), Slowest, SlowestLaid); }
 	Map->ShowBuildings(TArray<FIntVector4>());

@@ -189,7 +189,8 @@ namespace AirDesk
 		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
 		std::string RunLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
-		std::string NearLine;                // "Your raid is near breaking off" (amber, stays)
+		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
+		bool bAllHome = false;               // every squadron of his is out of the fight and on its way home
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
 		/** (Release 2, the plainer screen, the row flyClearHud) The same news gathered, several of a kind in one line
@@ -342,7 +343,7 @@ namespace AirDesk
 		std::string HandOver() const;
 		/** The question HAND IT TO THE STAFF asks, with the staff's chance now. */
 		std::string StaffQuestion() const;
-		static std::string BreakOffAllQuestion() { return "Break off every air group? The battle ends here."; }
+		static std::string BreakOffAllQuestion() { return "Break off with every squadron? They all turn for home, bombers let their bombs go where they are, and the battle ends here."; }
 
 		int MySideIndex() const { return MyIndex; }
 		/**
