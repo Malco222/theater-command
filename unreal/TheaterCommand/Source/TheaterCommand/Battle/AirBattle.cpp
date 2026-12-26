@@ -11428,6 +11428,7 @@ void AAirBattle::PlayEffects()
 					}
 					else if (On->Kit)
 					{
+						SmokeWhole(*On->Kit, E.Key, Now, On->KindT, At, Velocity);
 						On->Kit->TrailMove(Now, E.Key, At, Velocity);
 						if (On->From)
 						{

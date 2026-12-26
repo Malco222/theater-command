@@ -1185,7 +1185,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_hold_test.cpp" "$SRC/Battle/AirHold.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_hold_test" -pthread; then echo "FAIL: air_hold_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_hold_test" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/raid-busy.json "$HERE"/data/night-bremen.json > "$OUT/air_hold_test.txt" \
+  if "$OUT/air_hold_test" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/raid-busy.json "$HERE"/data/night-bremen.json --mixed "$HERE"/data/bremen-b17-typical.json > "$OUT/air_hold_test.txt" \
     && "$OUT/air_hold_test" --source "$SRC" >> "$OUT/air_hold_test.txt"; then
     echo "pass: the camera keeps to the fight ($C)"
   else
@@ -1219,10 +1219,10 @@ for C in "$CXX" clang++; do
 done
 # ---- The camera goes about the battle while nobody has a hand on it (AIR-SCENE.md item 212, release 2, 26 December 2026; the row
 # flyRoam; Brian's "more realistic, and dramatic battles"). air_roam_test, over every recorded raid at its real height, each played
-# three times (without the row, with it, and with his hand on the mouse now and then), and over two at the rules' height: it gives way
-# to every other film, somebody is always in its picture, the eye never turns fast nor comes near another aircraft, his own picture
-# never stands long, his hand ends it at once; the law of his own picture's beginning over a formation; and the scene's side, read from
-# its source. Four raids at a time, some four minutes with each compiler (clang++ too where it is). ----
+# three times (without the row, with it, and with his hand on the mouse now and then), over two at the rules' height and one
+# with some of its squadrons high over the others: it gives way to every other film, somebody is always in its picture and never as a
+# speck, the eye never turns fast nor comes near another aircraft, his own picture never stands long, his hand ends it at once; the law
+# of his own picture's beginning over a formation; and the scene's side, read from its source. Four raids at a time, some four minutes with each compiler (clang++ too where it is). ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
@@ -1234,6 +1234,7 @@ for C in "$CXX" clang++; do
            printf '%s\0%s\0%s\0' --high "$R" "$OUT/air_roam_test--high-$(basename "$R" .json).txt"
          done
          for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu}.json; do printf '%s\0%s\0%s\0' "" "$R" "$OUT/air_roam_test-$(basename "$R" .json).txt"; done
+         R="$HERE"/data/bremen-b17-typical.json; printf '%s\0%s\0%s\0' --mixed "$R" "$OUT/air_roam_test--mixed-$(basename "$R" .json).txt"
        } | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_roam_test"; then
     echo "pass: the camera goes about the battle ($C)"
   else
@@ -1242,7 +1243,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- The survivors fly home (AIR-SCENE.md item 213, release 2, 26 December 2026; the row flyLastShot; Brian's "i want the air
+# ---- The survivors fly home (AIR-SCENE.md item 214, release 2, 26 December 2026; the row flyLastShot; Brian's "i want the air
 # battles to be grand and epic feeling"). air_last_test, over every recorded raid played to its end and flown on for a minute and a
 # half, once for each side: nobody jumps, fires or is struck down any more, they go on at an aircraft's speed; the last shot begins
 # in the first frame, close beside one of them, who stays in the picture as it falls back until those about her are in it; no fast
@@ -1267,7 +1268,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- Vapor off the wingtips (AIR-SCENE.md item 214, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
+# ---- Vapor off the wingtips (AIR-SCENE.md item 216, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
 # realistic, and dramatic battles"). air_tips_test: the law (nothing in an ordinary turn; in a hard one two lines from the very
 # tips, gone within a second of it; sooner by the clouds; the pull read alike at every frame rate; nothing joined over a cut of the
 # clock; never more than there is room for); over every recorded raid, a sight now and then, never off a heavy bomber; and the
