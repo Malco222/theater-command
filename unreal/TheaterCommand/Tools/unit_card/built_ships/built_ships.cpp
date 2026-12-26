@@ -41,7 +41,7 @@ void FMiniatureMesh::Marking(const FVector& Where, double Radius, const FString&
 	Disc(Where, Facing, Radius, FLinearColor(FColor(176, 32, 32)), 32);
 }
 
-bool FMiniatureMesh::Vehicle(const FString&, const FVector& Where, double Metre, double)
+bool FMiniatureMesh::Vehicle(const FString&, const FVector& Where, double Metre, double, bool)
 {
 	if (!OnDeck) return false;
 	const uint32_t First = static_cast<uint32_t>(Vertices.Num());

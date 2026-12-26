@@ -1,0 +1,34 @@
+# An attack on the campaign map like a war film (release 2, row "truefight"). How to run it, what to time and what keeps the
+# row off: NOTES-truefight.md beside this. Needs the armies in the field ("truearmies") and the billowing smoke ("truesmoke").
+# Each step's picture is step-NNN.png; the attacks themselves are the film strips of steps 006 and 011
+# (-FilmCritic -FilmCriticStrip=12,8 -TheaterFightLook).
+
+# 001-002: Germany, September 1939
+start	GER 1939-09 seed 1
+close
+# 003: Poznan before it: the Polish army in the field, the German one over the border
+look-at	Poznan near
+# 004: II Corps in hand
+select-unit	II Corps
+# 005: the attack card, SEND THEM IN lit
+order-province	Poznan
+# 006: SEND THEM IN. In its strip, 8 seconds: the card goes, and the eye is down at the place within a second; for the first second shells burst round
+# the Poles; the Germans leave where they stood, tanks ahead and men behind them, and go forward over the ground, round the houses and the river;
+# rifle and machine gun rounds go both ways; men fall and lie; a tank or a lorry that is hit burns with black smoke. After about four and a half
+# seconds the result comes, on its ribbon or its card. The winners go on into the ground they have won, without a jump; the Poles who are left run;
+# the eye goes back to where it was. Nobody walks on the river, through a house, in the air or half in the ground
+press	SEND THEM IN
+# 007: the result, as ever: the ground changes hands, the flag stands on it
+snapshot
+# 008: the place after it: burnt-out tanks smoke, nobody of the fight is left standing about, both armies stand as they are now
+look-at	Poznan near
+# 009-011: a lost one: XVIII Corps against Krakow. In the strip of 011 the attackers stop before the enemy, turn, and come back to where they set out
+select-unit	XVIII Corps
+order-province	Krakow
+press	SEND THEM IN
+# 012: Krakow after it, still Polish
+look-at	Krakow near
+# 013-014: ten seconds each of moving and zooming over the first battlefield, for the frame rate. With -TheaterFightHeld=2.6 the battle of 006 stands
+# there at its thickest all the while (and 011 is then told at once, as today: one battle is seen at a time)
+pan-zoom	Poznan near
+pan-zoom	Poznan middle
