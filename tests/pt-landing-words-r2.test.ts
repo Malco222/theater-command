@@ -249,6 +249,26 @@ describe('mend 3: troops cut off overseas are told one count of months, and the 
     if (row) expect(row.tip).toBe(`${c.name} in ${far!.name} will lay down its arms when this month ends (${monthOf(g.turn)}). ${tip}`);
   });
 
+  // (The second night of whole campaigns, 26 December 2026: two Japanese corps far up the country at Kiating were told to "keep a fleet on the South China Sea".)
+  it('corps past the end of the road are told the nearest ground their supplies reach, and how far it is', () => {
+    const g = startOpen(createGame(3, null));
+    g.human = 'SOV';
+    computeSupply(g);
+    const own = (r: Region): boolean => r.ctrl === 'SOV', inland = (r: Region): boolean => own(r) && !r.port && r.nb.length > 1;
+    const start = g.regions.find((r) => inland(r) && r.nb.every((k) => inland(g.regions[k])))!;
+    // Nothing is fed but one harbour of his far off: every step of the way to it is his own ground.
+    const from = new Map([[start.id, -1]]), q = [start.id];
+    for (let i = 0; i < q.length; i++) for (const k of g.regions[q[i]].nb) if (!from.has(k) && own(g.regions[k])) { from.set(k, q[i]); q.push(k); }
+    const port = g.regions[q.find((k) => g.regions[k].port && g.regions[k].seas.length > 0)!];
+    let steps = 0;
+    for (let k = port.id; k !== start.id; k = from.get(k)!) steps++;
+    expect(steps).toBeGreaterThan(1);
+    g.supply.SOV = new Uint8Array(g.regions.length); g.supply.SOV[port.id] = 1;
+    expect(unfedAdvice(g, 'SOV', [start.id], false)).toBe(`Supplies do not reach that far from your railways and harbours. March them back to ${port.name}, the nearest ground they reach, ${steps} provinces away.`);
+    g.supply.SOV[start.nb[0]] = 1;
+    expect(unfedAdvice(g, 'SOV', [start.id], true)).toBe(`Supplies do not reach that far from your railways and harbours. March it back to ${g.regions[start.nb[0]].name}, the nearest ground they reach, next door.`);
+  });
+
   it('the landing card names the same month the list will name', () => {
     const { g, cs, to } = forMalta();
     const h = planLanding(g, cs, to).hold!;
