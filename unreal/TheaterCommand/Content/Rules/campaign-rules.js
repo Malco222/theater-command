@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0f4592411 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d8a75758c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -40525,7 +40525,7 @@
     deeds.length = had;
     if (!was) delete g2.goodname;
     const what = d.kind === "truceBroke" ? `You signed a peace with ${who}, and the world will remember that you broke it.` : d.kind === "turned" ? `${called(g2, on2, true)} was your ally. The world does not forget that.` : `You have no quarrel with ${who}, and its friends will remember it longest.`;
-    return `Your name: ${what}${turned.length ? ` ${turned.length > 3 ? `${turned.slice(0, 3).join(", ")} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ""}`;
+    return `Your name: ${what}${turned.length ? ` ${turned.length > 4 ? `${turned.slice(0, 3).join(", ")} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ""}`;
   }
   var list = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   function trucesNow(g2) {
@@ -79837,7 +79837,7 @@
   }
   var some3 = (g2, xs, cap25 = false) => {
     const ns = xs.map((x, k) => called(g2, x, cap25 && k === 0));
-    return ns.length > 3 ? `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more` : list(ns);
+    return ns.length > 4 ? `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more` : list(ns);
   };
   var broughtIn = (g2, ally, e) => g2.goodname?.brought?.[`${ally}:${e}`] !== void 0;
   function peaceName(g2, e) {
@@ -119024,8 +119024,8 @@
   var btn = (label, act2, tip = "", ok4 = true, on2 = false) => ({ label, act: act2, ok: ok4, tip, ...on2 ? { on: on2 } : {} });
   var pct14 = (x) => `${Math.round(x * 100)}%`;
   var some4 = (g2, xs, n, start2 = false, more = "more") => {
-    const by2 = [...xs].sort((a, b) => (g2.nations[b].armyPeak ?? 0) - (g2.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names4 = by2.slice(0, n).map((x, k) => nm(g2, x, start2 && k === 0));
-    return by2.length > n ? `${names4.join(", ")} and ${by2.length - n} ${more}` : listed14(names4);
+    const by2 = [...xs].sort((a, b) => (g2.nations[b].armyPeak ?? 0) - (g2.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names4 = by2.slice(0, by2.length === n + 1 ? n + 1 : n).map((x, k) => nm(g2, x, start2 && k === 0));
+    return by2.length > n + 1 ? `${names4.join(", ")} and ${by2.length - n} ${more}` : listed14(names4);
   };
   var DEEDS = "deeds";
   var TABS = [
