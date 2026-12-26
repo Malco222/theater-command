@@ -155,6 +155,9 @@ export const placedAndLed = (luck: number): string => (luck > 1
   ? '{N}, well placed by [its|their] controller and well led, [comes|come] in hard and together.'
   : '{N} [is|are] well placed by [its|their] controller but [goes|go] in piecemeal: [its|their] leader cannot hold [it|them] together.');
 
+/** How many squadrons a line of the after card names; more of them, and it counts them. */
+const NAMED = 3;
+
 /**
  * The after card's account of the day (at most four lines): the cloud, the controllers, the escort's rendezvous and the
  * leaders, each only where it moved something. A raid by night is told as the night it was.
@@ -175,18 +178,31 @@ export function dayLines(o: { place: string; month: number; cloud: DayCloud | nu
   const n = (b: Band): number => (o.bombed ?? []).reduce((s, x) => s + (x.from === b ? x.n : 0), 0), all = n(0) + n(1) + n(2);
   const wide = 2 * n(2) > all ? 'From high up, the bombs fell wider.' : 2 * n(0) > all ? 'From low down, the bombs fell closer together.' : '';
   if (wide) { if (out.length) out[0] += ` ${wide}`; else out.push(wide); }
+  // (In a great raid a dozen squadrons had a day of their own, and their names filled the card: five long lines over the
+  // Ruhr. A line with more than three of them counts them: "brought 3 squadrons in well and held 2 back too long".)
+  const teller = (all: string[]): ((xs: string[]) => string) => {
+    if (new Set(all).size <= NAMED) return list;
+    let first = true;
+    return (xs) => {
+      const n = `${xs.length === 1 ? 'one' : xs.length}${!first ? '' : xs.length === 1 ? ' squadron' : ' squadrons'}`;
+      first = false;
+      return n;
+    };
+  };
   const how = (k: string): string[] => o.control.filter(([, h]) => h === k).map(([n]) => n);
+  const ctl = teller([...how('well'), ...how('late'), ...how('astray')]);
   const parts = [
-    how('well').length ? `brought ${list(how('well'))} in well` : '',
-    how('late').length ? `held ${list(how('late'))} back too long` : '',
-    how('astray').length ? `sent ${list(how('astray'))} after a feint` : '',
+    how('well').length ? `brought ${ctl(how('well'))} in well` : '',
+    how('late').length ? `held ${ctl(how('late'))} back too long` : '',
+    how('astray').length ? `sent ${ctl(how('astray'))} after a feint` : '',
   ].filter(Boolean);
   if (parts.length) out.push(`The ${o.adj} controllers ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`);
   const late = o.meet.filter(([, h]) => h === 'late').map(([n]) => n), missed = o.meet.filter(([, h]) => h === 'missed').map(([n]) => n);
-  const m = late.length && missed.length ? `${list(late)} came late to the rendezvous and ${list(missed)} missed it`
-    : late.length ? `${list(late)} came late to the rendezvous` : missed.length ? `${list(missed)} missed the rendezvous` : '';
+  const esc = teller([...late, ...missed]);
+  const m = [late.length ? `${esc(late)} came late to the rendezvous` : '', missed.length ? `${esc(missed)} missed ${late.length ? 'it' : 'the rendezvous'}` : ''].filter(Boolean).join(' and ');
   if (m) out.push(`The escort: ${m}.`);
-  const l = [o.well.length ? `well led: ${list(o.well)}` : '', o.ragged.length ? `ragged: ${list(o.ragged)}` : ''].filter(Boolean);
+  const led = teller([...o.well, ...o.ragged]);
+  const l = [o.well.length ? `well led: ${led(o.well)}` : '', o.ragged.length ? `ragged: ${led(o.ragged)}` : ''].filter(Boolean);
   if (l.length) out.push(`On the ${o.night ? 'night' : 'day'}, ${l.join('; ')}.`);
   return out.slice(0, 4);
 }

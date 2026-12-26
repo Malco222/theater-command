@@ -71,6 +71,12 @@ namespace AirFeed
 		bool bFields = false, bFieldsAlone = false;
 		/** The fleet the raid is after (place.ships.law.fleets[0].name: "Pacific Fleet", "Mobile Force"), or empty. */
 		std::string FleetName;
+		/** The place's name as it reads in a sentence: "the Ruhr", "Bremen". The rules know which names take the article
+		 * and write the battle's title so; the title is asked. */
+		std::string PlaceSaid() const
+		{
+			return !PlaceName.empty() && Title.find(" the " + PlaceName) != std::string::npos ? "the " + PlaceName : PlaceName;
+		}
 		/** The set piece's stage, turned onto the board (place.ships.stage: its aim in stage metres, its turn). */
 		double StageAimX = 0.0, StageAimY = 0.0, StageTurn = 0.0;
 		bool bNight = false;

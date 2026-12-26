@@ -5396,6 +5396,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    The ships he sees go down are gone from the enemy's fleet, to the ship. On for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
    The log: "Air battle: a strike on a fleet at sea ("Fly strikes on ships yourself", flyShips): the open sea, latitude ..., the sun ... degrees up." and "Stage: sea raised, ...".
    Replays: -TheaterAirBattle=../../../Tools/air_show/data/strikes/atlantic (32 ships; torpedo planes and dive bombers off carriers) and .../strikes/black-sea (64 ships, 450 bombers from land: **the one to time**, Midway has 20 ships).
+   A great raid, for the cards' row flyWingCards (it needs more than nine squadrons a side): .../data/great-raid/ruhr (2,510 bombers and 544 fighters in 28 formations on the Ruhr, February 1947; 28 cards become 16).
    Tests: tests/air-strikes-flown.test.ts, air-strikes-flown-pacific.test.ts; air_ship_film_test over the Atlantic's (a torpedo run and a dive filmed). Look for: the fleet in its ring on open water, wakes, its guns opening as the raid comes in, a sea
    lit from one side. Wrong: an empty sea, a ship on dry land, aircraft standing on the water far off, a dark sea or one white with glare.
    **And as the testers' round of 26 December had it** (778 strikes from 79 saved wars through the campaign's own door, no crash; fleets won 284 for the raid card's 278, bombers lost 29,051 for 30,196). Mended, no row:

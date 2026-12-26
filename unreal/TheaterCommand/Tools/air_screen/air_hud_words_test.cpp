@@ -58,6 +58,10 @@ int main(int Count, char** Words)
 		Same(AimAt(Over("city", "Bremen"), 1, false, "").Line(), "STOP THE RAID ON BREMEN", "a city defended");
 		Same(AimAt(Over("harbour", "Pearl Harbor"), 0, false, "").Line(), "HIT THE SHIPS AT PEARL HARBOR AND GET HOME", "a raid on a harbour");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "").Line(), "HIT THE MOBILE FORCE AND GET HOME", "a raid on a fleet");
+		AirFeed::Sky Ruhr = Over("city", "Ruhr");
+		Ruhr.Title = "The air battle over the Ruhr";
+		Same(AimAt(Ruhr, 0, false, "").Line(), "HIT THE RUHR AND BRING THE BOMBERS HOME", "a place whose name takes the article, as the title has it");
+		Same(AimAt(Ruhr, 1, false, "").Line(), "STOP THE RAID ON THE RUHR", "and for its defender");
 		Same(AimAt(Over("fleet", "the Tyrrhenian Sea", "Force H"), 0, false, "").Line(), "HIT FORCE H AND GET HOME", "a force has no THE");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 1, false, "").Line(), "KEEP THE BOMBERS OFF THE SHIPS", "a fleet defended");
 		Same(AimAt(Over("ground", "Caen"), 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR TROOPS", "troops defended");
@@ -291,6 +295,8 @@ int main(int Count, char** Words)
 		Check(Within("Groupement de Chasse 3 (4 of 10)", 14) == "GC 3 (4 of 10)", "the whole of it where there is room: " + Within("Groupement de Chasse 3 (4 of 10)", 14));
 		Check(Within("Fighting Three and Fighting Six", 30) == "Fighting Three & Fighting Six", "a name without a number has its words shortened");
 		Check(Within("Akagi fighter patrol", 9) == "Akagi ...", "and tells most at its start: " + Within("Akagi fighter patrol", 9));
+		Check(Within("Home Fleet carrier fighters", 13) == "Home Fleet" && Within("Home Fleet strike wing", 13) == "Home Fleet", "a carrier wing by its fleet: " + Within("Home Fleet carrier fighters", 13));
+		Check(Within("Home Fleet strike wing", 22) == "Home Fleet strike wing", "and in full where there is room");
 		// (the divisions of one great raid, wings of the same number among them: the air tester's Berlin, 26 December 2026)
 		{
 			std::set<std::string> Cards;

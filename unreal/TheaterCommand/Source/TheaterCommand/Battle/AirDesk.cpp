@@ -493,7 +493,7 @@ namespace AirDesk
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
 		const int Lost = MyIndex == 0 ? H.LostAtt : H.LostDef, TheirLost = MyIndex == 0 ? H.LostDef : H.LostAtt;
-		const std::string Place = Sky.PlaceName.empty() ? std::string("the target") : Sky.PlaceName;
+		const std::string Place = Sky.PlaceName.empty() ? std::string("the target") : Sky.PlaceSaid();
 		if (Sky.PlaceKind == "harbour")
 		{
 			Out.AimTarget = (Sky.FleetName.empty() ? std::string("The fleet") : "The " + Sky.FleetName) + " at " + Place;
@@ -512,11 +512,12 @@ namespace AirDesk
 			// (release 2: "The British I Corps on the march near Hampshire")
 			std::string Named = ColumnName();
 			if (!Named.empty()) Named[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Named[0])));
-			Out.AimTarget = Named + PostureWords(Sky.Marks.Posture) + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceName);
+			Out.AimTarget = Named + PostureWords(Sky.Marks.Posture) + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceSaid());
 		}
 		else
 		{
-			Out.AimTarget = Place;
+			Out.AimTarget = Place; // ("The Ruhr", "Bremen")
+			if (!Out.AimTarget.empty()) Out.AimTarget[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Out.AimTarget[0])));
 		}
 		if (OnTroops())
 		{
@@ -783,7 +784,7 @@ namespace AirDesk
 
 	std::string Desk::TroopsTitle() const
 	{
-		return "The raid on " + ColumnName() + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceName);
+		return "The raid on " + ColumnName() + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceSaid());
 	}
 
 	std::string Desk::Band(const std::vector<int>& Ids, int InBand) const
