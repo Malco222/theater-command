@@ -553,6 +553,31 @@ const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
 const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN };
 /** From this many provinces gone one way on one front in a month (net of what went back), the front's own story leads the ground. */
 const FRONT_PROVINCES = 4;
+/**
+ * Ground that changed hands is one front's while this many marches or fewer lie between one province and the next.
+ * (The late wars' second night, 26 December 2026: land joins Rotterdam to Emilia and Gascony to Ethiopia, so "The front
+ * moves forward from Rotterdam to Emilia" led a month of Holland and Italy. In the saved wars measured the provinces of
+ * one front lie one to four marches from the next, and those of two fronts six and more.)
+ */
+const FRONT_MARCHES = 4;
+/** The ground of `group` (provinces of one stretch of land, `reach`) by the fronts it lies on, each with the provinces FRONT_MARCHES or fewer from it. */
+function stretches(g: Game, group: number[], reach: Set<number>): { group: number[]; reach: Set<number> }[] {
+  const out: { group: number[]; reach: Set<number> }[] = [], left = new Set(group);
+  for (const start of group) {
+    if (!left.delete(start)) continue;
+    const mine = [start], near = new Set<number>([start]);
+    for (let k = 0; k < mine.length; k++) {
+      const seen = new Set<number>([mine[k]]);
+      for (let edge = [mine[k]], step = 0; step < FRONT_MARCHES && edge.length; step++) {
+        const next: number[] = [];
+        for (const i of edge) for (const b of g.regions[i].nb) if (reach.has(b) && !seen.has(b)) { seen.add(b); near.add(b); next.push(b); if (left.delete(b)) mine.push(b); }
+        edge = next;
+      }
+    }
+    out.push({ group: group.filter((i) => mine.includes(i)), reach: near });
+  }
+  return out;
+}
 /** The ground's own first part: a whole front's story stands before the single fights it is made of. */
 const GROUND_FRONT = -1;
 /** The day his own country is free stands after a front's story and before the single fights, where it does not lead. */
@@ -1123,14 +1148,20 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   for (const nat of [...new Set([...Object.keys(tookFrom), ...Object.keys(goneTo)])]) {
     const other = g.nations[nat], won = tookFrom[nat] ?? [], gone = goneTo[nat] ?? [], both = [...won, ...gone];
     if (!other || both.length < FRONT_PROVINCES) continue;
-    const seen = new Set<number>();
+    // (A country beaten in the month gives up its ground everywhere at once: that is one story, and no front moved.)
+    const over = !other.alive && (other.fellOn?.turn ?? -1) >= mark.turn && won.length - gone.length >= FRONT_PROVINCES;
+    const seen = new Set<number>(), parts: { group: number[]; reach: Set<number> }[] = [];
     for (const start of both) {
       if (seen.has(start)) continue;
       const reach = new Set<number>([start]), walk = [start];
       for (let k = 0; k < walk.length; k++) for (const b of g.regions[walk[k]]?.nb ?? []) { const c = g.regions[b]?.ctrl; if (!reach.has(b) && (c === nat || side(c))) { reach.add(b); walk.push(b); } }
       const group = both.filter((i) => reach.has(i));
       for (const i of group) seen.add(i);
-      const up = won.filter((i) => reach.has(i)), down = gone.filter((i) => reach.has(i));
+      parts.push(...(over ? [{ group, reach }] : stretches(g, group, reach)));
+    }
+    if (over) parts.splice(0, parts.length, { group: both, reach: new Set(parts.flatMap((p) => [...p.reach])) });
+    for (const { group, reach } of parts) {
+      const up = won.filter((i) => group.includes(i)), down = gone.filter((i) => group.includes(i));
       fronts.push({ nat, reach, won: up.length, lost: down.length });
       if (Math.abs(up.length - down.length) < FRONT_PROVINCES) continue;
       const gain = up.length > down.length, ids = gain ? up : down, back = gain ? down : up, R = g.regions;
@@ -1155,7 +1186,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.ours = me; row.theirs = nat;
       row.join = { word: 'against', name: theName(other) };
       row.kind = 'THE FRONT';
-      row.head = `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}${among.length ? `, ${listOf(among)} among them` : ''}`;
+      // (Britain's card of August 1944, Japan beaten: "The front moves forward from Kushiro to Kagoshima: 19 provinces taken".)
+      const most = over ? byRank(ids.filter((i) => big(i) > 0)).slice(0, 2).map(nameOf) : among;
+      row.head = `${over ? `${cap(theName(other))} ${other.fellOn?.how === 'annexed' ? 'is no more' : 'lays down its arms'}: ${count(n).toLowerCase()} provinces pass to you` : `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}`}${most.length ? `, ${listOf(most)} among them` : ''}`;
       row.line = `${count(n)} provinces ${gain ? 'taken' : 'lost'}${walked === n ? ' without a battle' : walked ? `, ${count(walked).toLowerCase()} of them without a battle` : ''}${back.length ? `; ${count(back.length).toLowerCase()} ${gain ? 'lost' : 'taken'}` : ''}.`;
       row.follows = `${gain ? 'Taken' : 'Lost'}: ${some(ids)}.${back.length ? ` ${gain ? 'Lost' : 'Taken'} on the same front: ${some(back)}.` : ''}`;
       row.figures = [{ n: String(n), label: 'provinces' }];
