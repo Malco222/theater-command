@@ -9684,9 +9684,11 @@ function todoRows(s: Game): TodoRow[] {
     const waitWords = waits.length ? ` ${waits.slice(0, 3).map((w) => `${upFirst(w.name)} waits for ${w.short.toLocaleString('en-US')} more.`).join(' ')}${waits.length > 3 ? ` And ${waits.length - 3} more wait.` : ''}` : '';
     if (can > 0) {
       out.push({
-        k: 'page:home', t: can === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${can} TOWNS ARE WORTH BUILDING IN`,
+        // (The screens' look of 26 December 2026: this row said 2 towns, the page's tile 25 and its filter 36, all of them
+        // "worth building in" or "can build". The row counts what his money pays for, and says so now.)
+        k: 'page:home', t: `YOU CAN PAY FOR ${buys.length === 1 ? 'A BUILDING' : `${buys.length} BUILDINGS`}`,
         tip: `The treasury holds ${inHand(spare).toLocaleString('en-US')}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') && buys.some((o) => o.line !== 'factory') ? ` Your staff can see to ${buys.some((o) => o.line === 'factory') ? 'all but the factory' : 'this'} every month: say so once on YOUR STAFF.` : ''}${townsKept(s, 'plan') ? ' Your staff builds up your towns every month, but a factory is yours to decide.' : ''}`,
-        cls: 'towns', offer: true, said: `${can === 1 ? 'a town is' : `${can} towns are`} worth building in (${townsDoor()})`,
+        cls: 'towns', offer: true, said: `you can pay for ${buys.length === 1 ? 'a building' : `${buys.length} buildings`} (${townsDoor()})`,
       });
     } else if (waits.length) {
       out.push({
@@ -12660,7 +12662,21 @@ function staffPlan(s: Game): { leave: number; budgets: PlanBudget[]; save: strin
 const keptFor = (s: Game, me: Nation): string => `about two months of upkeep and orders${besideWords(s, me).replace(/^ beside/, ' and')}`;
 const planCost = (list: PlanBudget['list']): number => list.reduce((sum, o) => sum + shown(o.cost), 0);
 const planTowns = (list: PlanBudget['list']): string => { const n = new Set(list.map((o) => o.region)).size; return n === 1 ? 'one town' : `${n} towns`; };
-const planNames = (list: PlanBudget['list']): string => listNames(list.map((o) => `${lowFirst(o.label)} at ${o.town}`));
+/** What goes up and where, one kind of building named once: "market halls at Berlin and Hamburg, merchant quarter at Munich and 5 more". */
+function planNames(list: PlanBudget['list']): string {
+  const named = list.slice(0, list.length > 4 ? 3 : 4), rest = list.length - named.length, towns = new Map<string, string[]>();
+  for (const o of named) towns.set(o.label, [...(towns.get(o.label) ?? []), o.town]);
+  const many = (label: string): string => (label.endsWith('s') ? label : /[^aeiou]y$/.test(label) ? `${label.slice(0, -1)}ies` : `${label}s`);
+  const kinds = [...towns].map(([label, at]) => `${lowFirst(at.length > 1 ? many(label) : label)} at ${listNames(at)}`);
+  return rest ? `${kinds.join(', ')} and ${rest} more` : kinds.length === 2 && towns.size === named.length ? kinds.join(' and ') : kinds.join(', ');
+}
+/** When the plan's price is back: of its slowest building, and what else it brings. */
+function planBack(s: Game, list: PlanBudget['list']): string {
+  const worth = new Map(pictureWorth(s).all.map((o) => [`${o.region}:${o.line}`, o])), of = list.map((o) => worth.get(`${o.region}:${o.line}`)).filter((o): o is WorthOffer => !!o);
+  const backs = of.filter((o) => !o.need).map((o) => o.back), most = Math.max(...backs), short = backs.length < list.length;
+  if (!backs.length) return 'what you are short of';
+  return `price back ${Math.min(...backs) === most ? 'in' : 'within'} ${backSpan(most)}${short ? ', or what you are short of' : ''}`;
+}
 /**
  * The plan as the board's list of towns can carry it: a row at its head whose BUILD orders the first budget and whose
  * other budgets stand under it. The row is no town, so its number is -1: the 3D game unfolds that row of itself while
@@ -12681,10 +12697,11 @@ function planRow(s: Game): HomeTown | null {
     };
   }
   const keeps = shown(plan.leave).toLocaleString('en-US');
-  const rule = 'The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of.';
-  const cards = plan.budgets.map((b, i): HomeBuild => ({
+  // (Two lines each: the screens' look of 26 December 2026 found five of small slanted ones. How it chooses, the page's
+  // heading says: best value first.)
+  const cards = plan.budgets.map((b): HomeBuild => ({
     line: b.list[0].line, name: 'Building plan', label: `${b.list.length} buildings`, cost: planCost(b.list), months: Math.max(...b.list.map((o) => o.months)),
-    effect: `${b.share === 100 ? `All you can spare, with at least ${keeps} kept in hand, ${keptFor(s, s.nations[s.human!])}` : b.share === 50 ? 'Up to half the treasury' : 'Up to a quarter of the treasury'}, in ${planTowns(b.list)}: ${planNames(b.list)}.${i === 0 ? ` ${rule}` : ''}`,
+    effect: `${b.share === 100 ? `All you can spare, with at least ${keeps} kept in hand, ${keptFor(s, s.nations[s.human!])}` : b.share === 50 ? 'Up to half the treasury' : 'Up to a quarter of the treasury'}. ${upFirst(planNames(b.list))}: ${planBack(s, b.list)}.`,
     ok: true, why: '', act: `home:plan:${b.share}`,
   }));
   if (kept) cards[0].effect += ` ${goes}`;
@@ -12692,7 +12709,7 @@ function planRow(s: Game): HomeTown | null {
     const now = planPart(s, plan.budgets[plan.budgets.length - 1].list);
     cards.push({
       line: now[0].line, name: 'Building plan', label: `${now.length === 1 ? '1 building' : `${now.length} buildings`}, and so every month`, cost: planCost(now), months: Math.max(...now.map((o) => o.months)),
-      effect: `Up to half of what you can spare, now and as each month opens, until you stop it on YOUR STAFF. The rest is there for your armies, and what you save for is left alone. Now in ${planTowns(now)}: ${planNames(now)}.`,
+      effect: `Up to half of what you can spare, as each month opens, until you stop it on YOUR STAFF. Now: ${planNames(now)}.`,
       ok: true, why: '', act: 'home:plan:every',
     });
   }

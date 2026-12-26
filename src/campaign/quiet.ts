@@ -191,7 +191,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'army', k: '^arsenal$', t: '^YOUR ARMY COULD BE LARGER$', key: 'afford', by: 'there', why: 'The enemy beside your ground has more divisions than your whole army, and the treasury can pay for a corps.' },
   { id: 'order-else', k: '^arsenal$', t: '^NOTHING ELSE IS ON ORDER$', key: 'afford', by: 'there', why: '{tip}.' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
-  { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
+  { id: 'towns', k: '^page:home$', t: '^YOU CAN PAY FOR ', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
   { id: 'short-pays', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: 'afford', by: 'there', why: 'The treasury can now pay for a corps toward your goal.', sort: ['pays'] },
   { id: 'short', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: null, by: 'there', why: '' },

@@ -45,7 +45,7 @@ function reserve(g: Game, divs: number): void {
   g.flags[`mp:${g.human}`] = divs;
   expect(menLeft(g, g.human!)).toBe(divs);
 }
-const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|RESEARCH TEAMS?|TRADING HOUSE/;
+const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|^YOU CAN PAY FOR|RESEARCH TEAMS?|TRADING HOUSE/;
 
 describe('what only offers him something waits while the house burns', () => {
   it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
@@ -81,7 +81,7 @@ describe('what only offers him something waits while the house burns', () => {
     open('feel3-uk-nov1940');
     const calm = names();
     expect(view().alarms).toHaveLength(0);
-    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 RESEARCH TEAMS ARE IDLE', '4 TOWNS DAMAGED', '6 TOWNS ARE WORTH BUILDING IN']);
+    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 RESEARCH TEAMS ARE IDLE', '4 TOWNS DAMAGED', 'YOU CAN PAY FOR 6 BUILDINGS']);
     // A British corps in the middle of Germany that lays down its arms this month: the list has a red row.
     open('feel3-uk-nov1940', (g) => {
       const r = g.regions.find((x) => x.ctrl === 'GER' && x.owner === 'GER' && !x.cap && !x.port && !x.seas.length && x.nb.length > 1 && x.nb.every((j) => g.regions[j].ctrl === 'GER'))!;
@@ -115,15 +115,15 @@ describe('the towns he can pay for', () => {
     // staff keeps 3,000 in hand, so with 2,473 its plan says to wait, and the row does not send him there.)
     const worth = townsWorth(g, 'SOV', { farms: 0, men: false });
     expect([worth.best.length, worth.small, worth.pays, planKeeps(g, 'SOV')]).toEqual([33, 21, 3, 30]);
-    expect(row(/WORTH BUILDING IN/)).toBeUndefined();
+    expect(row(/^YOU CAN PAY FOR/)).toBeUndefined();
     open('feel3-sov-dec1941', (x) => { x.nations.SOV.pp = 60; });
     reservesUp();
     const rich = game(), plan = worthPlan(rich, 'SOV', townsWorth(rich, 'SOV', { farms: 0, men: false }).all, 30, ledger(rich, 'SOV').net).list;
-    const said = row(/WORTH BUILDING IN/)!;
+    const said = row(/^YOU CAN PAY FOR/)!;
     expect(plan).toHaveLength(4);
-    expect(said.t).toBe('4 TOWNS ARE WORTH BUILDING IN');
+    expect(said.t).toBe('YOU CAN PAY FOR 4 BUILDINGS');
     expect(said.tip).toBe('The treasury holds 6,000. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for 4 buildings worth their price. Best first: market hall at Gorky (price back in 16 months), market hall at Stalino (price back in 16 months) and market hall at Kharkov (price back in 17 months). Open BUILD: the staff\'s plan there orders them at one press. Your staff can see to this every month: say so once on YOUR STAFF.');
-    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in {2}\u00B7 {2}\d+ building/);
+    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in( {2}\u00B7 {2}\d+ building)?$/);
   }, 120000);
 
   it('with money for all of them the row counts every town but the two the enemy stands beside, and with none it is gone', () => {
@@ -132,10 +132,10 @@ describe('the towns he can pay for', () => {
     // (Two of the 33 are passed over since the playtest of the monthly orders, 25 December 2026: the enemy is too close to them.)
     const rich = game(), near = worthPlan(rich, 'SOV', townsWorth(rich, 'SOV', { farms: 0, men: false }).all, 30, ledger(rich, 'SOV').net).near;
     expect(near).toEqual(['Kursk', 'Leningrad']);
-    expect(row(/WORTH BUILDING IN/)).toMatchObject({ t: '31 TOWNS ARE WORTH BUILDING IN' });
-    expect(row(/WORTH BUILDING IN/)!.tip).toMatch(/^The treasury holds 6,000,000\. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for \d+ buildings worth their price, in 31 towns\. Best first: /);
+    expect(row(/^YOU CAN PAY FOR/)).toMatchObject({ t: 'YOU CAN PAY FOR 32 BUILDINGS' });
+    expect(row(/^YOU CAN PAY FOR/)!.tip).toMatch(/^The treasury holds 6,000,000\. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for 32 buildings worth their price, in 31 towns\. Best first: /);
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 0; });
-    expect(row(/WORTH BUILDING IN/)).toBeUndefined();
+    expect(row(/^YOU CAN PAY FOR/)).toBeUndefined();
     expect(row(/ON ORDER/)).toBeUndefined();
   }, 120000);
 });

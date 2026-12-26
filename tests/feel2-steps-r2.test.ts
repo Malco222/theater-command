@@ -45,8 +45,8 @@ describe('the second round\'s picture steps say what the rules give', () => {
   it('Greece: the list ends with the aim, and the objectives page has its entry', () => {
     start('GRE');
     // (Quick building gives a small country money on its first day: the two rows on spending it stand before the empty ministries.)
-    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 TOWNS ARE WORTH BUILDING IN', 'NEXT AIM: NEW RESEARCH']);
-    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH');
+    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', 'YOU CAN PAY FOR 2 BUILDINGS', 'NEXT AIM: NEW RESEARCH']);
+    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, YOU CAN PAY FOR 2 BUILDINGS, NEXT AIM: NEW RESEARCH');
     const entry = TC().page('goals').sections.find((s: { heading: string }) => s.heading.startsWith('NEXT AIM'));
     expect(entry.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
     expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', 'It runs to the end of August 1940 (12 months left).']);
@@ -64,7 +64,7 @@ describe('the second round\'s picture steps say what the rules give', () => {
   it('Finland: something can be paid for on the first day, and the list has five rows', () => {
     start('FIN');
     expect(todo()).toHaveLength(5);
-    expect(todo().slice(3)).toEqual(['NOTHING IS ON ORDER', '2 TOWNS ARE WORTH BUILDING IN']);
+    expect(todo().slice(3)).toEqual(['NOTHING IS ON ORDER', 'YOU CAN PAY FOR 2 BUILDINGS']);
     const p = TC().page('home');
     expect(p.title).toBe('BUILD  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939  \u00B7  A TURN IS A MONTH');
     says(p.title);
@@ -90,21 +90,22 @@ describe('the second round\'s picture steps say what the rules give', () => {
     expect(TC().view().date).toBe('May 1941');
     const p = TC().page('home');
     expect(p.headline).toBe('27,548 to spend, +4,794 a month');
-    expect(p.home.tiles.find((t: { k: string }) => t.k === 'towns').sub).toMatch(/^22 worth building in /);
+    expect(p.home.tiles.find((t: { k: string }) => t.k === 'towns').sub).toMatch(/^22 worth building in\b/);
     says(`"${p.headline}"`);
     const row = p.home.towns[0];
     expect([row.region, row.town, row.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
     expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 3], ['22 buildings', 16780, 3], ['15 buildings, and so every month', 11770, 3]]);
-    expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back ')).toBe(true);
-    says('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back');
-    expect(row.more[0].effect.startsWith('Up to half the treasury, in 17 towns: ')).toBe(true);
-    expect(row.more[1].effect.startsWith('All you can spare, with at least 3,000 kept in hand, about two months of upkeep and orders, in 22 towns: ')).toBe(true);
+    expect(row.best.effect).toBe('Up to a quarter of the treasury. Market halls at Hanover and Magdeburg, merchant quarter at Munich and 5 more: price back within 23 months.');
+    says(row.best.effect);
+    expect(row.more[0].effect.startsWith('Up to half the treasury. Market halls at Hanover')).toBe(true);
+    expect(row.more[1].effect.startsWith('All you can spare, with at least 3,000 kept in hand, about two months of upkeep and orders. Market halls at ')).toBe(true);
+    expect(row.more[2].effect.startsWith('Up to half of what you can spare, as each month opens, until you stop it on YOUR STAFF. Now: market halls at ')).toBe(true);
     expect(p.home.towns[1].town).toBe('Hanover');
     expect(p.home.towns[1].best.effect.startsWith('Pays back in 20 months')).toBe(true);
     expect(p.home.towns.filter((t: { state: string; best: unknown }) => t.state === 'ready').pop()).toMatchObject({ town: '60 more towns', best: null });
     expect(p.home.counts.going).toBe(2);
     const did = TC().act(row.best.act);
-    expect(did.note).toBe('8 buildings ordered in 8 towns for 6,280: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. 21,268 is left in the treasury. Any of them can be taken back this month.');
+    expect(did.note).toBe('8 buildings ordered in 8 towns for 6,280: market halls at Hanover and Magdeburg, merchant quarter at Munich and 5 more. 21,268 is left in the treasury. Any of them can be taken back this month.');
     says(did.note);
     const after = TC().page('home').home;
     expect([after.towns[0].region, after.towns[0].best.label, after.towns[0].best.cost, after.counts.going]).toEqual([-1, '6 buildings', 4680, 10]);
