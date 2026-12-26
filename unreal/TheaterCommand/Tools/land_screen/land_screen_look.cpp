@@ -12,7 +12,9 @@
 //   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
 //   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
 //   nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
-//   cost, at x, y; on an enemy's tag there, on its card)
+//   cost, at x, y; on an enemy's tag there, on its card), away=<0 to 1> (the battle's first shot filmed, his screen so far
+//   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
+//   of them reached)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -28,6 +30,12 @@ std::wstring FPaths::Content;
 double FPlatformTime::Now = 100.0;
 std::set<std::wstring> FLandLive::On;
 std::map<std::string, std::map<std::uint32_t, double>> FSlateFontMeasure::Advances;
+
+void ALandBattle::GeneralDo(const FString& Word)
+{
+	Done.push_back(ShimNarrow(Word.S));
+	State->bScreenTaken = State->bScreenTaken || Done.back() == "takeview"; // (as the scene does)
+}
 
 bool FSlateFontMeasure::Load(const char* File)
 {
@@ -172,6 +180,8 @@ int main(int Argc, char** Argv)
 	for (double T = std::max(0.0, At - 20.0); T < At; T += 0.25) S.Desk.Update(T, 0.25);
 	S.Words = S.Desk.Update(At, 0.1);
 	S.Note = Asked["note"];
+	S.ScreenAway = Num("away", 0.0);
+	S.bScreenTaken = Asked.count("taken") > 0;
 
 	const FVector2D Size(Num("w", 1441.0), Num("h", 893.0));
 	const double Scale = 2.0;
@@ -309,9 +319,26 @@ int main(int Argc, char** Argv)
 	for (const std::string& Key : List("press"))
 	{
 		FKeyEvent Event;
-		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash }, { "n", EKeys::N } };
-		const auto It = Keys.find(Key);
+		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash }, { "n", EKeys::N }, { "o", EKeys::O }, { "w", EKeys::W }, { "esc", EKeys::Escape }, { "shift", EKeys::LeftShift } };
+		// ("held:" before a key: its repeat, as while it is held down)
+		Event.bRepeat = Key.rfind("held:", 0) == 0;
+		const auto It = Keys.find(Event.bRepeat ? Key.substr(5) : Key);
 		if (It != Keys.end()) { Event.Key = It->second; Screen.OnKeyDown(Geometry, Event); }
+	}
+	if (Asked.count("click"))
+	{
+		FPointerEvent Event;
+		Event.Button = EKeys::LeftMouseButton;
+		std::sscanf(Asked["click"].c_str(), "%lf,%lf", &Event.At.X, &Event.At.Y);
+		Event.At = Event.At * Scale;
+		Screen.OnMouseButtonDown(Geometry, Event);
+		Screen.OnMouseButtonUp(Geometry, Event);
+	}
+	if (Asked.count("wheel"))
+	{
+		FPointerEvent Event;
+		Event.Wheel = static_cast<float>(Num("wheel", 1.0));
+		Screen.OnMouseWheel(Geometry, Event);
 	}
 	if (Asked.count("woods"))
 	{
@@ -327,6 +354,8 @@ int main(int Argc, char** Argv)
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}
 	for (const std::string& Did : Scene.Done) std::printf("does: %s\n", Did.c_str());
+	std::printf("the shot taken: %s, the wheel's notches %.0f, his pan %.0f %.0f, at the edge %.0f %.0f\n", S.bScreenTaken ? "yes" : "no", S.GeneralIn.Zoom, S.GeneralIn.PanRight, S.GeneralIn.PanAhead,
+		S.GeneralIn.EdgeRight, S.GeneralIn.EdgeAhead);
 
 	std::ofstream Out(Argv[3]);
 	Out << "size " << Size.X << ' ' << Size.Y << '\n';

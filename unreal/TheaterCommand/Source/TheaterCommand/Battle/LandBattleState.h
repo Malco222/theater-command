@@ -15,6 +15,7 @@
 #include "Battle/StaffWhisper.h"
 #include "Battle/LandGeneral.h"
 #include "Battle/LandGeneralEye.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandHands.h"
 #include "Battle/LandHulk.h"
 #include "Battle/LandKit.h"
@@ -23,6 +24,7 @@
 #include "Battle/LandPlay.h"
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
+#include "Battle/LandReveal.h"
 #include "Battle/LandSight.h"
 #include "Battle/LandSoldiers.h"
 #include "Battle/LandSound.h"
@@ -73,6 +75,9 @@ struct FLandBattleState
 	LandCrater::Field Holes;
 	/** The tanks' and lorries' track marks so far, and the corn their tracks laid flat (LandCrater), kept the whole battle. */
 	LandCrater::Ruts Ruts;
+	/** The corn and grass that burn, and the ground they leave black (release 2, the trial word "fieldfires";
+	 * LandBattleWar.cpp makes and runs them). None with the word off. */
+	std::unique_ptr<LandGrassFire::Fires> Fires;
 	/** Mud memory's old ways as LayOldRuts laid them (none where it laid none): the old wrecks keep off them. */
 	std::vector<std::vector<std::pair<double, double>>> OldRutWays;
 	/** Old wrecks (release 2, -TheaterLandOldWrecks; LandHulk): the burnt-out armour of the battles fought here before,
@@ -335,6 +340,15 @@ struct FLandBattleState
 	/** The shot the battle opens on (release 2, the trial word "openshot") has had its moment: come down, or left out
 	 * where he had a view of his own as the battle began. */
 	bool bOpenShotDone = false;
+	/** How far his screen is away while that shot is filmed, 0 (as it is) to 1 (only the top bar and one line at the foot);
+	 * the camera sets it every frame. bScreenTaken: he has pressed a key or a button, and the shot is to end; the camera
+	 * sets it too where the shot ends by itself, and clears it once ScreenAway is back at 0. */
+	double ScreenAway = 0.0;
+	bool bScreenTaken = false;
+	/** The battle's grand opening (release 2, the trial word "grandopen"; LandReveal): from beside his foremost men up and
+	 * back to where his own view stands behind his line. It is only drawn in place of his view: GeneralEye stands at its
+	 * end from its first frame, so his view is his the moment it is over. */
+	LandReveal::Runner Reveal;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;

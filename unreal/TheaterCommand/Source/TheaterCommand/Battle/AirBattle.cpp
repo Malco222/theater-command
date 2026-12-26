@@ -5662,6 +5662,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.Show.Advance(S.BattleT);
 	}
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
+	FirstWordStep(); // (the row "flyFirstOrders": his word in the opening film, carried out; off, nothing)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
@@ -6278,6 +6279,17 @@ void AAirBattle::RealPaceRead()
 	if (State->bStraightIn)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: straight into the fight: on: the long flights are cut to a blink, with no words"));
+	}
+	// The Battle rules card's "Orders before the formations meet" (rule "flyFirstOrders"; Brian, 24 December 2026 12:37Z):
+	// read with the two above and kept from the same runs, unless -TheaterAirFirstOrders asks for it by name; only a battle
+	// he fights himself, on the plainer screen (flyClearHud), whose keys and buttons it shares.
+	const bool bFirstRow = FLandLive::RuleNow(TEXT("flyFirstOrders"));
+	State->bFirstOrders = bFirstRow && ClearHudOn() && (FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFirstOrders")) || !(bTimed || FApp::IsUnattended()));
+	if (bFirstRow)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: orders before the formations meet: %s"), State->bFirstOrders
+			? TEXT("on: the opening film asks whether his fighters climb above the enemy first")
+			: TEXT("on, but not with the old screen, nor in a run that is timed or unattended (-TheaterAirFirstOrders asks for it by name)"));
 	}
 }
 
@@ -12905,7 +12917,7 @@ void AAirBattle::OrderAt(const FVector2D& Pixel)
 	}
 }
 
-bool AAirBattle::Order(const FString& Command)
+bool AAirBattle::Order(const FString& Command, bool bQuiet)
 {
 	FAirBattleState& S = *State;
 	if (Command.IsEmpty())
@@ -12924,7 +12936,12 @@ bool AAirBattle::Order(const FString& Command)
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: TC.battleOrder failed: %s"), *Error);
 		return false;
 	}
-	if (!Reply.Contains(TEXT("true")))
+	const bool bTaken = Reply.Contains(TEXT("true"));
+	if (bQuiet)
+	{
+		return bTaken;
+	}
+	if (!bTaken)
 	{
 		S.Note = "That order cannot be given now.";
 		S.NoteAge = 0.0;

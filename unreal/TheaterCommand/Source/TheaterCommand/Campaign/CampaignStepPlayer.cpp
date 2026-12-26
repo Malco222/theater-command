@@ -140,7 +140,7 @@ namespace
 		if (Low == TEXT("tab")) { return EKeys::Tab; }
 		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
 		if (Low == TEXT("faster")) { return EKeys::Equals; }
-		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmb")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmbu")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
 		return EKeys::Invalid;
 	}
 
@@ -1403,6 +1403,14 @@ void FStepPlayer::ActAir(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("air-wait takes battle seconds (212), real seconds (20s), flyover or card");
 		}
+		return;
+	}
+	if (S->bFlying && What == TEXT("u") && Battle->FirstWordOffered())
+	{
+		// (as on the keyboard, the row flyFirstOrders: the film's one button, and the film runs on)
+		Battle->GiveFirstWord();
+		bAirDid = true;
+		Note = TEXT("his word in the film: the fighters go high");
 		return;
 	}
 	if (S->bFlying)

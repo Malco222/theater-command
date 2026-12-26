@@ -55,8 +55,8 @@ namespace
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
 	}
 
-	/** Whether a battle opens on a crane's shot of his line (release 2, the trial word "openshot"). */
-	bool OpenShotOn()
+	/** Whether a trial word is on (release 2; "all" is every one of them). */
+	bool TrialOn(const TCHAR* Asked)
 	{
 		FString Trial;
 		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Trial, false))
@@ -65,7 +65,20 @@ namespace
 		}
 		TArray<FString> Words;
 		Trial.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Words, TEXT(","), true);
-		return Words.ContainsByPredicate([](const FString& Word) { return Word.Equals(TEXT("openshot"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
+		return Words.ContainsByPredicate([Asked](const FString& Word) { return Word.Equals(Asked, ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
+	}
+
+	/** Whether a battle opens on a crane's shot of his line (release 2, the trial word "openshot"). */
+	bool OpenShotOn()
+	{
+		return TrialOn(TEXT("openshot"));
+	}
+
+	/** Whether it opens beside his foremost men and rises till the whole front lies ahead (release 2, the trial word
+	 * "grandopen"; LandReveal): the crane's shot's place taken where both are on. */
+	bool GrandOpenOn()
+	{
+		return TrialOn(TEXT("grandopen"));
 	}
 
 	/** How high over the ground a block's tag hangs on its stalk, metres. */
@@ -1442,7 +1455,12 @@ void ALandBattle::GeneralView(double Real)
 	{
 		S.bOpenShotDone = true;
 		const LandEye::Pose& Own = S.GeneralEye.Current();
-		if (OpenShotOn() && !S.GeneralEye.HillView() && !S.GeneralEye.TopView() && S.GeneralEye.Following() < 0 && Own.Eye.Z - Own.Look.Z > 90.0)
+		const bool bUntouched = !S.GeneralEye.HillView() && !S.GeneralEye.TopView() && S.GeneralEye.Following() < 0 && Own.Eye.Z - Own.Look.Z > 90.0;
+		if (GrandOpenOn() && bUntouched)
+		{
+			GrandOpening();
+		}
+		if (OpenShotOn() && bUntouched && !S.Reveal.On())
 		{
 			std::vector<LandGeneralEye::OpenUnit> Mine;
 			for (const LandCommand::Tag& T : G.Clipboard.Tags())
@@ -1473,7 +1491,7 @@ void ALandBattle::GeneralView(double Real)
 	}
 	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
 	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
-	if (S.bCard || G.bFilm)
+	if (S.bCard || G.bFilm || S.ScreenAway > 0.0)
 	{
 		In.EdgeRight = In.EdgeAhead = 0.0;
 	}
@@ -1608,6 +1626,7 @@ void ALandBattle::GeneralView(double Real)
 		}
 		S.Pose = S.GeneralEye.Update(In, Real, S.Battle);
 	}
+	RunReveal(Real);
 	if (TopLogged >= 0)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle (top view check): step %d done at %.1f s of battle: tilt %.1f degrees, top view %s, own tilt %s, the eye %.0f m over what it looks at"),
@@ -1665,6 +1684,88 @@ void ALandBattle::GeneralView(double Real)
 	In.GoBlock = -1;
 	In.KeepView = In.CallView = -1;
 	In.bOpen = false;
+}
+
+// ---- The battle's grand opening (release 2, the trial word "grandopen"; LandReveal) --------------------------------
+
+void ALandBattle::GrandOpening()
+{
+	// Brian, 25 December 2026, 03:39Z to 03:40Z: "i want the air battles to be grand and epic feeling", "do the same for
+	// land battles and sea battles", "make it realistic and cinimatic feeling". BEGIN THE BATTLE pressed: beside a few of
+	// his foremost men, low, and with them a moment; then up and back over their heads till the whole front lies ahead,
+	// in ten seconds and one move. His own view is put at rest at its end at once, behind what is drawn, so that is where
+	// he commands from whenever the shot ends, and he can end it with any key (RunReveal). The battle's clock runs on
+	// meanwhile: the armies are still minutes apart, and nothing waits for the shot.
+	FLandBattleState& S = *State;
+	const int Side = S.General.Clipboard.Side() == 1 ? 1 : 0;
+	const double Facing = Side == 1 ? UE_DOUBLE_PI : 0.0, Began = FPlatformTime::Seconds();
+	const LandGeneralEye::OpenShot Shot = LandReveal::FindEnd(S.Rec, Side, S.Battle, Facing, S.EyeWorld);
+	if (!Shot.bFound)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle (the grand opening): none, no men on foot of his on the field"));
+		return;
+	}
+	LandGeneralEye::Input Press;
+	Press.bOpen = true;
+	Press.OpenAt = Shot.LookAt;
+	Press.OpenHeading = Shot.Heading;
+	Press.OpenUp = Shot.Up;
+	Press.OpenTilt = Shot.Tilt;
+	// (tried on a copy: where no way to it is clear, his own view stays where he left it)
+	LandGeneralEye::Eye Own = S.GeneralEye;
+	const LandEye::Pose End = LandReveal::Rest(Own, Press, S.Battle);
+	const LandReveal::Plan Move = LandReveal::Find(S.Rec, Side, S.Battle, S.SpeedNow / FMath::Max(0.1, S.Life), S.EyeWorld, End);
+	if (Move.bFound)
+	{
+		S.GeneralEye = Own;
+		S.Reveal.Begin(Move);
+		S.bScreenTaken = false;
+	}
+	UE_LOG(LogTheater, Display, TEXT("Land battle (the grand opening): %s, %.1f s from %.0f, %.0f, %.1f m up, to %.0f, %.0f, %.0f m up (heading %.0f degrees); %d men near it as it begins, %d ways flown, found in %.0f ms"),
+		Move.bFound ? ANSI_TO_TCHAR(LandReveal::NameOf(Move.From)) : TEXT("no clear way"), Move.Seconds, Move.Eye.X, Move.Eye.Y, Move.Eye.Z - S.EyeWorld.Height(Move.Eye.X, Move.Eye.Y), End.Eye.X, End.Eye.Y, Shot.Up,
+		FMath::RadiansToDegrees(Shot.Heading), Move.Men, Move.Tried, (FPlatformTime::Seconds() - Began) * 1000.0);
+}
+
+void ALandBattle::RunReveal(double Real)
+{
+	FLandBattleState& S = *State;
+	if (!S.Reveal.On())
+	{
+		return;
+	}
+	const LandGeneralEye::Input& In = S.GeneralIn;
+	bool bOver = false;
+	if (S.General.bFilm || S.bCard || S.Pass.IsOn() || In.GoBlock >= 0 || In.CallView >= 0 || In.bGoTo)
+	{
+		// (another picture has the screen, or his view flies off to something else: the shot is over in this very frame)
+		S.Reveal.Stop();
+		S.Pose.bCut = !S.General.bFilm || S.Pose.bCut;
+		bOver = true;
+	}
+	else
+	{
+		// (any key or button of his: the rest of the way in half a second. Once his screen is coming back by itself it is
+		// his again, and what he presses is for it)
+		const bool bClosing = S.Reveal.Closing();
+		if (S.bScreenTaken && !bClosing)
+		{
+			S.Reveal.Take();
+		}
+		S.Pose = S.Reveal.Update(Real, S.Pose, S.ScreenAway);
+		S.bScreenTaken = S.bScreenTaken || S.Reveal.Closing();
+		bOver = !S.Reveal.On();
+	}
+	if (bOver)
+	{
+		S.ScreenAway = 0.0;
+		S.bScreenTaken = false;
+		if (S.bFreeView && !S.General.bFilm && !S.bCard)
+		{
+			S.Note = "PRESS I TO GO BACK UP OVER THE WHOLE FIELD";
+			S.NoteAge = 0.0;
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle (the grand opening): over after %.1f s of it%s, at %.1f s of battle"), S.Reveal.Real(), S.Reveal.Taken() ? TEXT(", ended by him") : TEXT(""), S.Battle);
+	}
 }
 
 // ---- The film in a corner (release 2) ----------------------------------------------------------------------------
@@ -1864,6 +1965,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		S.bEyeSwitched = S.bEyeSwitched || G.bFilm;
 		G.bFilm = false;
 		S.Eye.Ride(-1);
+	}
+	else if (Word == TEXT("takeview"))
+	{
+		// (any key or button of his while the battle's first shot is filmed with his screen away: the camera ends it)
+		S.bScreenTaken = true;
 	}
 	else if (Word == TEXT("topview"))
 	{
