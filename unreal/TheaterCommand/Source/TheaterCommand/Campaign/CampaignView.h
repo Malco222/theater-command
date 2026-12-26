@@ -1879,6 +1879,8 @@ struct FCampaignView
 	bool bNextWar = false;
 	/** (Release 2, fleetfront.ts) 'Fleets go back to the front': a fleet that withdrew from a bombed harbour, or that the war has left behind, moves its base forward again. */
 	bool bFleetFront = false;
+	/** (Release 2, wayover.ts) 'The way to an enemy overseas': his staff names the crossing to an enemy his army cannot march to, and his admirals and air staff work for the crossing he names. */
+	bool bWayOver = false;
 	/** (Release 2, islekeep.ts) 'Taken islands keep a guard': a computer staff's landing force stays on an island it took until the men left there could stop the strongest landing the enemy has within reach. */
 	bool bIsleKeep = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

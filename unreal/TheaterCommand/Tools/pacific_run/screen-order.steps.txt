@@ -24,7 +24,7 @@ load	usa-1943-11-carriers-bare.json	does
 # the button SEND 13 DESTROYERS. "Asiatic Fleet" reads "3 destroyers, 2 of them needed round its own heavy ships.
 # Patrolling the Natuna Sea." and "It sails for Wake, due in January 1944, and joins it the month it is in.", with the
 # button SEND 1 DESTROYER. "Atlantic Fleet" reads "152 destroyers, 14 of them needed round its own heavy ships. In
-# harbour at Hampshire." and "They sail for Wake, due in February 1944, and join it the month they are in.", with a
+# harbour in Hampshire." and "They sail for Wake, due in February 1944, and join it the month they are in.", with a
 # second button SEND 13 DESTROYERS
 open-page	fleet:40
 # 003: the first of those buttons is brought into view if the list scrolls

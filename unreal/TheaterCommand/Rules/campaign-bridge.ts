@@ -153,6 +153,7 @@ import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
 import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
+import { setWayOver, wayOverHelp, wayOverOn } from '../../../src/campaign/wayoverrule';
 import { isleKeepHelp, isleKeepOn, setIsleKeep } from '../../../src/campaign/islekeep';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -247,6 +248,7 @@ import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroun
 import { aroundHalf, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
+import { wayAct, wayHalf } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
@@ -1641,6 +1643,7 @@ function drawView(step = false) {
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
     fleetfront: fleetFrontOn(s), // (release 2, fleetfront.ts: fleets go back to the front)
+    wayover: wayOverOn(s), // (release 2, wayover.ts: the way to an enemy overseas)
     islekeep: isleKeepOn(s), // (release 2, islekeep.ts: taken islands keep a guard)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
@@ -8781,7 +8784,11 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
   }
   // (The Pacific playtest by hand of 25 December 2026, mend 3: eight Japanese corps stood beside Manila for two months
   // and America's list said nothing. His own cities overseas that no goal names stand in the same row, after the goals'.)
-  const towns = [...pictureGoalWarned(s), ...pictureCityWarned(s)].filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
+  // (26 December 2026, the two lines joined: a further city of his with a stronger enemy beside it has the row for that,
+  // which says how strong, what help can come and what it would change. It is not said twice: this row names it only where
+  // it is the town the row is about.)
+  const stronger = new Set(pictureArrivals(s).map((a) => a.region));
+  const towns = [...pictureGoalWarned(s), ...pictureCityWarned(s)].filter((x) => !(x.how === 'siege' && x.mine)).filter((y, i) => i === 0 || y.goal || !stronger.has(y.region)), x = towns[0];
   if (x) {
     const named = `${x.town.toUpperCase()} IS ${x.how === 'siege' ? 'UNDER SIEGE' : 'THREATENED'}`;
     const goals = towns.every((y) => y.goal);
@@ -13229,10 +13236,12 @@ function warPrice(on: string): string[] {
 function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket), open = openHalf(s, up, holdOrderOn()), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to)),
     help = helpHalf(s, up, helpTowns(s), pictureSight(s), waitsInRear(s));
+  // (Release 2, wayover.ts: the crossing his staff would take to an enemy his army cannot march to, before the shores.)
+  const way = wayHalf(s, up);
   const around = aroundHalf(s, up, todoStood.still ?? 0, (on) => warWith(s, on), warPrice);
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
-    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...shores.sections, ...around], head: [help.head, hits.head, open.head, shores.head].filter(Boolean).join('. ') },
+    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...way.sections, ...shores.sections, ...around], head: [help.head, hits.head, open.head, way.head, shores.head].filter(Boolean).join('. ') },
     { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
   ];
 }
@@ -13759,7 +13768,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'moves') {
     // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
-    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
+    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
@@ -15153,6 +15162,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setIsleKeep(s, on);
     note = isleKeepHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'wayoverrule') {
+    // (Release 2, wayover.ts: his staff names the crossing to an enemy his army cannot march to, and his admirals and
+    // his air staff work for the crossing he names. The Pacific thread's find of 26 December 2026.) In any month.
+    ok = setWayOver(s, part[1] === 'on');
+    note = wayOverHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'fleetfrontrule') {
@@ -16938,6 +16954,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   nextwarrule: (s) => setNextWar(s, true),
   // (Release 2, fleetfront.ts: fleets go back to the front; switched in any month.)
   fleetfrontrule: (s) => setFleetFront(s, true),
+  // (Release 2, wayover.ts: the way to an enemy overseas; switched in any month.)
+  wayoverrule: (s) => setWayOver(s, true),
   // (Release 2, islekeep.ts: taken islands keep a guard; switched in any month.)
   islekeeprule: (s) => setIsleKeep(s, true),
   dummyrule: (s) => setDummyRule(s, true),
