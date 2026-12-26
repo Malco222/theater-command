@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d8a75758c 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a42dbb6cb 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78253,7 +78253,7 @@
     const book4 = g2.goodname?.blow ?? -1;
     if (last < 0 && book4 > 0 && book4 < reach3) last = book4;
     const began = Math.min(...foes.map((e) => Math.max(g2.flags[`war:${me}:${e}`] ?? -99, g2.flags[`war:${e}:${me}`] ?? -99)));
-    const ago = last > 0 ? g2.turn - last : began >= reach3 ? -1 : Math.max(2, g2.turn - reach3);
+    const ago = last > 0 ? g2.turn - last : began >= reach3 ? -1 : Math.max(2, g2.turn - (book4 >= reach3 ? reach3 : Math.max(1, began)));
     const quiet2 = `your army has not attacked ${ago < 0 ? "at all" : ago > 11 ? "in more than a year" : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
     const before = (g2.goodname?.deeds ?? []).some((d) => (d.kind === "silent" || d.kind === "refused") && d.to?.includes(l.nat));
     return `${letDown(g2, l.nat) ? "You have let me down before. " : before ? "I am asking again. " : ""}${front}, and ${quiet2}. ${askWords(g2, l.asks[0])}.`;
@@ -78849,8 +78849,9 @@
     const near3 = r.nb.some((j) => atWar(g2, nat, fieldCtrl(g2, g2.regions[j])));
     if (r.ctrl === nat) out.gets.push({ t: `Keeps ${where2} safe`, v: worthTo(g2, nat, r) * (near3 ? 0.6 : 0.2), say: `I mean to keep ${where2} anyway.` });
   }
-  function askedGoods(g2, nat, x, out) {
-    const me = g2.human, good = x.good, amt = x.amt ?? 0, most = canSend2(g2, nat, good);
+  function askedGoods(g2, nat, x, out, running = false) {
+    const me = g2.human, good = x.good, amt = x.amt ?? 0, can2 = canSend2(g2, nat, good);
+    const most = running && can2 >= amt / 2 ? Math.max(can2, amt) : can2;
     if (!wayOpen(g2, nat, me)) {
       out.stop = "No road and no sea lane is open between us.";
       return;
@@ -78904,7 +78905,7 @@
       else if (x.kind === "land") askedLanding(g2, nat, x, out, !!o.running);
       else if (x.kind === "strike" || x.kind === "busy") askedAttack(g2, nat, x, out, !!o.running);
       else if (x.kind === "hold" || x.kind === "lend") askedTroops(g2, nat, x, out, !!o.running);
-      else if (x.kind === "goods") askedGoods(g2, nat, x, out);
+      else if (x.kind === "goods") askedGoods(g2, nat, x, out, !!o.running);
       else if (x.kind === "war") askedWar(g2, nat, x, out, !!o.running);
       if (out.stop && !out.later) {
         out.sum = -99;
