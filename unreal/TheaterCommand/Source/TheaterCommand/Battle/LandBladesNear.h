@@ -45,6 +45,18 @@
  * changed a metre the eye moves than today's 140 to 200. Which weighs more on the MacBook Air only its flights say: the
  * switch's 1 against its 2 in one launch.
  *
+ * The corn (25 December, 23:39Z, at the land thread's asking again). A bundle of corn (Base::Wheat with the thick grass)
+ * is 24 triangles of cards and five thin solid blades, 50 triangles, drawn to 70 m: too few blades to be worth a twin,
+ * but the corn HAS its twin, the shadowed one of the squares within CornShadowTo (25 m) of the eye. So with the switch
+ * on its unshadowed meshes, the squares past that line, are made lean (34 triangles on 52 points for 74 on 116) and
+ * nothing else changes: no more draws, no more places changed, the same line. With 2 the unshadowed meshes are given
+ * the whole mesh back (taken out, changed, put in again: their places stay). Drawn both ways from four eyes in
+ * Prokhorovka's wheat (1.6 to 8 m up): 72 to 2,800 dots of 1.44 million differ by more than 8 of 255, and enlarged six
+ * times nothing is seen; in those views 40 to 44 % of the corn's triangles go, all round the eye 390,000 of 928,000
+ * and 620,000 of 1.45 million points. It does nothing for the corn's dearest part, its cards' see-through-tested dots.
+ * Not so for tufts, tall grass and flowers on open ground: there the single blades stand over the tufts as stems
+ * against the bare paint, and without them some stems are gone (tried, seen at six times, dropped).
+ *
  * Plain C++ (no engine): Tools/land_blades_near checks it in the cloud against the fields of eleven lands.
  */
 namespace LandBladesNear
@@ -78,12 +90,12 @@ namespace LandBladesNear
 		return Longest > 0.0 ? Twice / Longest : 0.0;
 	}
 
-	/** Whether a base is a slab of grass that is cards and nothing else but many thin solid blades: the paddy's rice.
-	 * (Not a bank grown over, whose solid part is its earth; not a tuft, a bundle of corn or a drill row, too few blades
-	 * to be worth a second mesh; nothing that has a far level of its own.) */
-	inline bool Bladed(const LandField::BaseMesh& M)
+	/** Whether a base is a slab of grass that is cards and nothing else but thin solid blades, however few: the
+	 * paddy's rice, a bundle of corn, a tuft. (Not a bank grown over, whose solid part is its earth; nothing that has a
+	 * far level of its own.) */
+	inline bool ThinBlades(const LandField::BaseMesh& M)
 	{
-		if (!M.bGrass || M.Cards.Empty() || !M.Far.Empty() || !M.Mid.Empty() || M.Near.Tris() < Least)
+		if (!M.bGrass || M.Cards.Empty() || !M.Far.Empty() || !M.Mid.Empty() || M.Near.Empty())
 		{
 			return false;
 		}
@@ -95,6 +107,14 @@ namespace LandBladesNear
 			}
 		}
 		return true;
+	}
+
+	/** Whether a base is worth a lean mesh and a twin of its own: cards and nothing else but MANY thin solid blades,
+	 * the paddy's rice. (Not a tuft, a bundle of corn or a drill row: too few blades to be worth nine more meshes. The
+	 * corn, which has a twin already, is taken by ThinBlades alone: "The corn" above.) */
+	inline bool Bladed(const LandField::BaseMesh& M)
+	{
+		return M.Near.Tris() >= Least && ThinBlades(M);
 	}
 
 	/** How many of a solid mesh's leading triangles hang together by their points, from triangle From on: a ribbon's one

@@ -37,7 +37,7 @@ namespace OptionShelves
 	{
 		static const FShelf List[] = {
 			{ TEXT("war"), TEXT("THIS WAR"), TEXT("Choices that belong to the war you are playing and are saved with it: the cabinet, your office, how much of the war is on your own desk.") },
-			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, the adviser, and the notes a battle gives a general.") },
+			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, its bars and boards, the adviser, and the notes a battle gives a general.") },
 			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colours, ships under way, and the map's own pieces of release 2.") },
 			{ TEXT("month"), TEXT("THE MONTH'S END"), TEXT("What you are shown and asked as a month ends: the other nations' moves, the month's report, the stops near you.") },
 			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, a battle's own sound, the narrator, the newsreels, the short flights over the map and a battle's film shots.") },
@@ -69,6 +69,9 @@ namespace OptionShelves
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
 			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") },
+			// (THE CAMPAIGN MAP had grown to 42 rows on 26 December 2026, with the sailing ships: its bars, boards and gestures stand here)
+			{ TEXT("r2:trackpad"), TEXT("screen") }, { TEXT("r2:onepanel"), TEXT("screen") }, { TEXT("r2:slimbar"), TEXT("screen") },
+			{ TEXT("r2:boards"), TEXT("screen") }, { TEXT("r2:builddoor"), TEXT("screen") },
 			// ---- THE CAMPAIGN MAP
 			{ TEXT("colour"), TEXT("map") }, { TEXT("day"), TEXT("map") }, { TEXT("lamp"), TEXT("map") }, { TEXT("sail"), TEXT("map") }, { TEXT("wakes"), TEXT("map") },
 			{ TEXT("marked"), TEXT("map") },

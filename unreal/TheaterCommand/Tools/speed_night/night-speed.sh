@@ -135,6 +135,37 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-bladesnear-cha 6 min BY NAME ONLY (26 Dec)  WHETHER RICE WITH ITS SINGLE BLADES ONLY NEAR THE EYE IS A GAIN (the graphics thread's
+#                            tc.Speed.BladesNear, 0 as it comes: cf49d1734 on claude/project-thread-5fwj7q; it leaves itself out of a game
+#                            without it), for a night after Saturday 26 December's. It trades points for draws and nobody knows which way
+#                            the Mac falls. ONE launch of the land thread's rice ticket, Changsha in June (china-june.json, which must lie
+#                            in the night's scenes: it leaves itself out without it), begun with 2 (the lean meshes made, every patch held
+#                            whole), the switch turned to 1 and back every 6 s under a placed eye 2 m up standing in the thickest rice the
+#                            cloud's fight of that ticket found (2232, 264: some 5,450 patches laid round it, 600 in the picture), then the
+#                            same eye riding 432 m east through unbroken rice at 16 km an hour. bladesnear.py beside this script (it
+#                            wants eyeturns.py and plainmen.py beside it) says standing and riding apart: A GAIN, A TRADE, A WASH or A LOSS,
+#                            the chip's saving against what the game thread and the draw thread pay
+#   speed-bladeslook-cha 6 min BY NAME ONLY (26 Dec)  THE SAME RICE TO LOOK AT, the other half of its bar: the ticket twice, the switch at 1
+#                            and at 2 from the launch, the same eye standing 12 s and then riding 108 m, a still every half second, no
+#                            timing: shots/speed-bladeslook-cha-lean against -whole, still for still. WRONG is a line or a change of
+#                            texture across the rice 25 to 30 m out, flatter or papery rice past it, a 16 m square that changes as the
+#                            eye comes on, shimmer in the far rice that -whole has not; look first at the top edge of a plot against
+#                            the water 25 to 40 m out. The graphics thread's and the land thread's to judge
+#   speed-cornnear-pro 5 min  BY NAME ONLY (26 Dec)  THE SAME SWITCH FOR WHEAT AND RYE: past 25 m of the eye a bundle keeps one of its five blades
+#                            (e807f212e on claude/project-thread-rwqi9j; it leaves itself out of a game that thins the rice alone). ONE launch of Prokhorovka's
+#                            live battle, seed 17, begun with 2, turned to 1 and back under the corn pair's two eyes in its wheat, 84 s each.
+#                            Nothing more is drawn or changed as the eye moves than today, so there is no ride. bladesnear.py reads it too
+#   speed-cornlook-pro 5 min  BY NAME ONLY (26 Dec)  THE SAME WHEAT TO LOOK AT: two launches, at 1 and at 2, the eye standing 12 s and then riding
+#                            108 m, a still every half second: shots/speed-cornlook-pro-lean against -whole
+#   speed-drops-rain   9 min  BY NAME ONLY (26 Dec)  WHAT RAIN THAT HOLDS ONLY THE DROPS THAT SHOW SAVES (the graphics thread's cut of the
+#                            falling drops' meshes, no switch, in the build as it is from cf49d1734 on): Vinnitsa's ticket twice, rain at
+#                            0.45 by -TheaterLandFall, without and with -TheaterLandFallWhole, one eye 2.2 m up before a cottage for
+#                            150 s. Two launches differ by the Mac's heat by more than this saves, so in EACH the whole fall is hidden in
+#                            turns (tc.Speed.ProbeHide=WeatherFall_) and fallpair.py beside this script (eyeturns.py and plainmen.py
+#                            beside it) takes the whole fall's cost less the cut one's. Expect little, by the graphics thread's own
+#                            word: under some 0.08 ms it shows nothing; it also tells that the cut costs nothing
+#   speed-drops-snow   9 min  BY NAME ONLY (26 Dec)  THE SAME FOR SNOW at 0.35, on the land thread's ticket of Orel in January (it leaves
+#                            itself out without the ticket), one eye 3 m up over the open ground east of the wood
 #   speed-snowmud-orel 4 min  BY NAME ONLY (25 Dec)  WHAT SNOW TORN INTO MUD COSTS (the land thread's row snowmud, on as a repair: 9ff588922 on
 #                            claude/project-thread-96pic9; it leaves itself out of a game without it), for a night after Saturday 26
 #                            December's. The row adds no part: the ground's one paint works the rags and clods out dot by dot, so nothing
@@ -1420,6 +1451,78 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(di
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
+# rice with its single blades only near the eye (26 Dec; the graphics thread's tc.Speed.BladesNear, built at the land thread's asking, 0 as it comes; 1 on: a patch
+# of rice keeps its 32 thin blades only in the carpet's 16 m squares within 25 m of the eye and is its cards and one blade past them, 74 triangles for 384; 2 made
+# and every patch held whole; live between 1 and 2, a launch begun with 0 stays 0). It saves the chip points and costs the draw thread up to 18 more draws a pass and
+# the game thread 45 to 109 more places changed in the instanced meshes a metre the eye moves, so its price is taken standing AND riding. The land thread's rice
+# ticket (Changsha in June) was fought in the cloud with nobody in command (26 Dec; it ends at second 263) and its 2.1 million patches of rice counted square by
+# square with the game's own field: the eye stands 2 m up at 2232, 264 looking east along the rice (some 5,450 patches laid round it; 598 in the picture, 177 of
+# them lean with 1), and rides from there 432 m east to 2664, 264 in 96 s, a tank's 16 km an hour, with no square on the way without rice (594 patches in the
+# picture at its middle, 602 at its end). ONE launch begun with 2, turned to 1 and back, the launch's own picture between every two (settled 2.5 s, in which the
+# carpet lays the turned squares again and the game says its count; measured 3.5 s). Its name first, rice or corn, the eyes; the battle and its rows after
+# The same switch thins the corn (wheat and rye; the graphics thread's second half of it, 26 Dec): the bundles past the carpet's shadowed squares, 25 m of the eye,
+# keep one of their five blades, 34 triangles for 74. Those squares have meshes of their own already, so no draw and no change of mesh is added and it is priced
+# standing only: Prokhorovka's live battle, seed 17, under the corn pair's own two eyes in its wheat (1500, 960 and 1530, 1010), held 84 s each. The turn takes the
+# nine meshes out and puts them in again in one long frame, which falls in the 2.5 s before each window
+BLADESEYES="20/96/2232/264/2/2950/264/1.2/60,124/96/2232/264/2/2950/264/1.2/60/2664/264/2"; BLADESLOOK="20/12/2232/264/2/2950/264/1.2/60,40/24/2232/264/2/2950/264/1.2/60/2340/264/2"
+BLADESTICKET="china-june.json"; BLADESROWS="-TheaterR2With=rice,thickgrass"
+CORNNEAREYES="4/84/1500/960/2.2/1500/1000/1.2/45,94/84/1530/1010/2.2/1480/1030/1.2/40"; CORNLOOK="4/12/1500/930/2.2/1500/1200/1.2/45,24/24/1500/930/2.2/1500/1200/1.2/45/1500/1038/2.2"
+bladesnear() { local n="$1" plant="$2" eyes="$3" c b r="" stills; shift 3; b="$(dirname "$0")/bladesnear.py"; [ -e "$b" ] || b="$D/tool/bladesnear.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eyes" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=24 -TheaterSet=tc.Speed.BladesNear=2 "-TheaterLookTime=base|lean:tc.Speed.BladesNear=1" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=$([ "$plant" = rice ] && echo 3.5 || echo 2); c=$?
+  [ -e "$D/logs/$n.log" ] || { echo "    $n: the launch left no log"; return 1; }; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|rides|done)|the ground's look)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | sed -E "s/the ground's look: ([^(]*)\(.*(month [0-9]+); snow lying [0-9.]+\)/the ground's look: \1(\2)/" | cut -c1-200 | head -9
+  grep "Land battle: single blades only near the eye (tc.Speed.BladesNear [0-9])\(: [0-9]* kinds\|, the corn: [0-9]* unshadowed\)" "$D/logs/$n.log" | clean | cut -c1-230 | tail -2
+  if [ ! -e "$b" ] || [ ! -e "$(dirname "$b")/eyeturns.py" ] || [ ! -e "$(dirname "$b")/plainmen.py" ]; then echo "    $n: no bladesnear.py with eyeturns.py and plainmen.py beside this script or in $D/tool: read the log in the speed thread"; return 1; fi
+  r="$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-420 | head -24)"; echo "$r"; [ -n "$r" ] || { echo "    $n: bladesnear.py said nothing: not marked"; c=1; }
+  case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
+  case "$r" in *"== standing: NOT TOLD"*|*"== riding: NOT TOLD"*) echo "    $n: ONE HALF OF THE PRICE IS MISSING (rice is asked standing and riding: its cost is in the squares that change as the eye moves): not marked"; c=1;; esac
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(grep -c "$([ "$plant" = rice ] && echo 'single blades only near the eye turned from' || echo 'unshadowed meshes given their')" "$D/logs/$n.log") turns of the switch in the game, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills, under whichever value was laid then), heat at the end $("$TC/heat/heat" 2>/dev/null); whether 1 becomes what it comes with is the land thread's and the speed thread's to say, with the pictures of speed-bladeslook-cha (rice) and speed-cornlook-pro (wheat): one switch thins both"; return $c; }
+# the same rice to look at, which only the Mac can show whole (it smooths the picture over time and the blades sway: the cloud's painter does neither): the ticket
+# twice, the switch at 1 from the launch and at 2 to hold it against, the same eye standing 12 s (shimmer) and then riding the first 108 m of the way in 24 s
+# (a square changing as the eye comes on), a still every half second and no timing: the stills are the reading, still for still by their numbers (the same battle
+# second in both launches). Its 144 stills want room, so it is not begun with under 1000 MB free on the disk. Its name first, rice or corn, the eyes, the battle
+# after. The corn's eye rides 108 m north through the same wheat, where a square is meant to turn whole at 21 m, as its shadow appears there today
+bladeslook() { local n="$1" plant="$2" eyes="$3" way i r c=0 f stills lean said count; shift 3; mkdir -p "$O/eyes"
+  stills=$(echo "$eyes" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 0.5) + 1 } END { print s + 0 }')
+  f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}') # (some 0.3 GB as they are written, by a guess of 2 MB a still, before jpg.sh makes them smaller)
+  [ "${f:-9999}" -ge 1000 ] || { echo "    $n: not begun: $f MB free on the disk, and its $((2 * stills)) stills want room (1000 MB and more)"; return 1; }
+  if [ "$plant" = rice ]; then said=': [1-9][0-9]* kinds'; count='patches laid whole and [0-9]* lean'; else said=', the corn: [1-9][0-9]* unshadowed meshes'; count='and [0-9]* in the unshadowed (lean)'; fi
+  for way in lean=1 whole=2; do i="$n-${way%=*}"; [ "$way" = whole=2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $i: not begun, too late"; c=1; break; }
+    fly "$D/tool/timed.sh" "$i" 300 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=0.5 "-TheaterSet=tc.Speed.BladesNear=${way#*=}"; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$i.log" ] || { echo "    $i: the launch left no log"; return 1; }; cp "$D/logs/$i.log" "$O/eyes/"; "$D/tool/jpg.sh" "$i" 2>/dev/null
+    grep -E "names no console variable|Land battle: (placed eye [0-9]+ (from|rides|done)|single blades only near the eye \(tc.Speed.BladesNear [0-9]\)(: [0-9]+ kinds|, the corn: [0-9]+ unshadowed))" "$D/logs/$i.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+    grep -q "Land battle: placed eye 01 done" "$D/logs/$i.log" || { echo "    $i: THE RIDE WAS CUT SHORT (no 'placed eye 01 done' in the log: the fight ended under it, or the launch did): its last stills are missing"; c=1; }
+    grep -q "Land battle: placed eye 01 rides to" "$D/logs/$i.log" || { echo "    $i: THE EYE DID NOT RIDE (no 'placed eye 01 rides to' in the log): its stills are of one place, no reading of a square that changes"; c=1; }
+    grep -q "single blades only near the eye (tc.Speed.BladesNear ${way#*=})$said" "$D/logs/$i.log" || { echo "    $i: NO $(echo "$plant" | tr a-z A-Z) WITH SINGLE BLADES AT ${way#*=} IN THIS LAUNCH (a game without the switch, a field without it, or the value was not taken): no reading of the change"; c=1; }
+    lean="$(grep -o "$count" "$D/logs/$i.log" | grep -o '[0-9][0-9]*' | sort -n | tail -1)"; lean="${lean:-0}"
+    echo "    $i: at the most $lean $([ "$plant" = rice ] && echo patches || echo bundles) laid lean, by the game's own count every 30 s"
+    if [ "$way" = lean=1 ]; then [ "${lean:-0}" -gt 0 ] || { echo "    $i: NOTHING WAS EVER LAID LEAN: both launches draw the same $plant, no reading of the change"; c=1; }
+    else [ "${lean:-0}" = 0 ] || { echo "    $i: THE $plant WAS LAID LEAN IN THE LAUNCH THAT SHOULD HOLD IT WHOLE: nothing to hold the other against"; c=1; }; fi
+    echo "    $i: $(ls "$D/shots/$i" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  echo "    $n: TO LOOK AT, still for still by their numbers (ls | sort -V; the same battle second in both): shots/$n-lean against shots/$n-whole. Eye 00 stands, eye 01 rides. RIGHT: the same field, and nobody can name the still in which a square of $plant changed. WRONG: a line or a change of texture across the $plant some 25 to 30 m out; $plant that is flatter, thinner or more like paper past it; a 16 m square that changes from one still to the next as the eye comes on; shimmer in the far $plant of the standing eye that -whole has not. $([ "$plant" = rice ] && echo "Look first at the top edge of a plot against the water or a bund, 25 to 40 m out: with 1 a few single tips over that edge are missing." || echo "Its squares turn whole at 21 m, where their shadows appear today; the differences the cloud found were single dots 25 to 70 m out.") The graphics thread's and the land thread's to judge; a difference that is seen is a new look, and Brian is asked with pictures first"; return $c; }
+# falling rain and snow that hold only the drops that show (26 Dec; the graphics thread's cut of the drops' meshes at the land thread's asking, no switch:
+# -TheaterLandFallWhole makes every layer whole again, 66,231 drops of rain for the 29,867 a strength of 0.45 can show, 90,938 flakes for the 31,917 of 0.35). The
+# drops that show are the same either way; what goes is the arithmetic of up to 236,000 points a frame nobody sees, perhaps a few hundredths of a millisecond, and
+# two launches differ by the Mac's heat by far more. So the pair is flown as two launches in each of which the WHOLE FALL is hidden in turns (tc.Speed.ProbeHide
+# takes the layers by their own names, WeatherFall_) under one placed eye held 150 s, and the saving is the whole fall's cost less the cut fall's, each from its own
+# launch. -TheaterLandFall sets what falls whatever the day. Its name first, the ticket, what falls and how hard, the eye. The stills (every 15 s, about half of
+# them in a turn that hides the fall) only show that drops fall in both: the same streaks in the same places want a held clock, the graphics thread's own stills
+FALLRAINEYE="20/150/1375/1487/2.2/1375/1467/2/65"; FALLSNOWEYE="20/150/1760/1000/3/1760/1200/2/55"
+fallturns() { local n="$1" ticket="$2" fall="$3" eye="$4" way i r c=0 b stills word flown=0; b="$(dirname "$0")/fallpair.py"; [ -e "$b" ] || b="$D/tool/fallpair.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eye" | awk -F/ '{ print int(($2 - 0.5) / 15) + 1 }')
+  for way in cut whole; do i="$n-$way"; word=""; [ "$way" = whole ] && word=-TheaterLandFallWhole; [ "$way" = whole ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $i: not begun, too late"; c=1; break; }
+    fly "$D/tool/timed.sh" "$i" 420 take "-TheaterLandTicket=$ticket" -TheaterLandSide=none "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=15 "-TheaterLandFall=$fall" "-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=WeatherFall_" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=2 ${word:+"$word"}; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$i.log" ] || { echo "    $i: the launch left no log"; break; }; cp "$D/logs/$i.log" "$O/eyes/"; flown=$((flown + 1)); "$D/tool/jpg.sh" "$i" 2>/dev/null
+    grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|rain and snow seen falling)" "$D/logs/$i.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -5
+    echo "    $i: $(grep -o 'the meshes hold [0-9]* of [0-9]* drops ([^)]*)' "$D/logs/$i.log" | tail -1 | grep . || echo 'no line of the meshes and their drops in the log')"
+    grep -E "Speed probe: " "$D/logs/$i.log" | clean | cut -c1-200 | tail -1
+    echo "    $i: $(grep -c 'Whole look timing: window' "$D/logs/$i.log") windows timed in the whole run, $(ls "$D/shots/$i" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  if [ ! -e "$b" ] || [ ! -e "$(dirname "$b")/eyeturns.py" ] || [ ! -e "$(dirname "$b")/plainmen.py" ]; then echo "    $n: no fallpair.py with eyeturns.py and plainmen.py beside this script or in $D/tool: read the logs in the speed thread"; return 1; fi
+  if [ "$flown" != 2 ]; then [ "$flown" = 0 ] || python3 -I "$b" "$O/eyes/$n-cut.log" | cut -c1-420 | head -8; echo "    $n: $flown of the two launches flown, and the saving is the difference between them: not marked"; return 1; fi
+  r="$(python3 -I "$b" "$O/eyes/$n-cut.log" "$O/eyes/$n-whole.log" | cut -c1-420 | head -14)"; echo "$r"
+  case "$r" in *"== SO the cut saves"*) ;; *) echo "    $n: no saving told by this pair: not marked, to be flown again once the cause is known"; c=1;; esac
+  return $c; }
 # what a look costs that the ground's own paint draws (25 Dec; the land thread's row snowmud, snow torn into mud by tanks and boots). No part is added for it, so
 # tc.Speed.ProbeHide has nothing to hide: tc.Speed.ProbePaint turns the paint's number that asks for it (the fields' FieldHow begins with 1.25 in place of snow's 1),
 # in turns with the launch's own picture under two placed eyes: the general's height over the open ground east of the wood, then 3 m up over the same ground,
@@ -1634,6 +1737,21 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-bladesnear-cha|speed-bladeslook-cha) if ! has "tc.Speed.BladesNear" Battle/LandBladesNear.cpp; then out "$n" "this game has no tc.Speed.BladesNear yet (the thread Improve graphics while cutting waste, cf49d1734 on claude/project-thread-5fwj7q, not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has "placed eye %02d rides to" Battle/LandBattle.cpp; then out "$n" "this game has not the thinned stills of a placed eye, or no riding eye, yet"
+    elif ! has '"rice"' Release2Ship.cpp || ! has '"thickgrass"' Release2Ship.cpp; then out "$n" "this game has no rows rice and thickgrass: no rice with single blades to price"
+    elif [ ! -e "$S/$BLADESTICKET" ]; then out "$n" "no ticket at $S/$BLADESTICKET (the land thread's rice ticket of Changsha in June: land-fix/mac/tickets/china-june.json in the project's shared folder)"
+    elif [ "$n" = speed-bladesnear-cha ]; then once "$NOW$n" bladesnear "$n" rice "$BLADESEYES" "-TheaterLandTicket=$S/$BLADESTICKET" "$BLADESROWS"
+    else once "$NOW$n" bladeslook "$n" rice "$BLADESLOOK" "-TheaterLandTicket=$S/$BLADESTICKET" "$BLADESROWS"; fi;;
+  speed-cornnear-pro|speed-cornlook-pro) if ! has "tc.Speed.BladesNear" Battle/LandBladesNear.cpp || ! grep -rqs "unshadowed meshes given their" "$P/Source/TheaterCommand/Battle"; then out "$n" "this game does not thin the corn with tc.Speed.BladesNear yet (the switch's second half, e807f212e on claude/project-thread-rwqi9j, not built in: cf49d1734 has the rice alone)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has "placed eye %02d rides to" Battle/LandBattle.cpp; then out "$n" "this game has not the thinned stills of a placed eye, or no riding eye, yet"
+    elif ! has '"thickgrass"' Release2Ship.cpp; then out "$n" "this game has no row thickgrass: no corn with single blades to price"
+    elif [ "$n" = speed-cornnear-pro ]; then once "$NOW$n" bladesnear "$n" corn "$CORNNEAREYES" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 "-TheaterLandScript={OUT}" -TheaterR2With=thickgrass
+    else once "$NOW$n" bladeslook "$n" corn "$CORNLOOK" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 "-TheaterLandScript={OUT}" -TheaterR2With=thickgrass; fi;;
+  speed-drops-rain|speed-drops-snow) if ! has "TheaterLandFallWhole" Battle/LandBattleWeather.cpp; then out "$n" "this game's falling drops are not cut yet (no -TheaterLandFallWhole: the thread Improve graphics while cutting waste, cf49d1734 on claude/project-thread-5fwj7q, not built in)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has no tc.Speed.ProbeHide, or not the thinned stills of a placed eye, yet"
+    elif [ "$n" = speed-drops-rain ]; then if [ -e "$TICKET" ]; then once "$NOW$n" fallturns "$n" "$TICKET" rain,0.45 "$FALLRAINEYE"; else out "$n" "no ticket at $TICKET"; fi
+    elif [ -e "$S/orel-january.json" ]; then once "$NOW$n" fallturns "$n" "$S/orel-january.json" snow,0.35 "$FALLSNOWEYE"; else out "$n" "no ticket at $S/orel-january.json"; fi;;
   speed-snowmud-orel|speed-snowthaw-orel|speed-snowbare-orel) if ! has "tc.Speed.ProbePaint" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbePaint yet (the speed thread's commit of 25 December on claude/project-thread-ui9xg3 not built in)"
     elif ! has '"snowmud"' Release2Ship.cpp; then out "$n" "this game has no row snowmud yet (the land thread's 9ff588922 on claude/project-thread-96pic9 not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
