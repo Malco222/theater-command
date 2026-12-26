@@ -23,4 +23,6 @@ export const NIGHT = NIGHT_ as {
   foothold: boolean;
   /** The chief's list says how many months a campaign has left while it waits for a war that is his to start (campaign-bridge.ts clockRow). */
   clock: boolean;
+  /** A player's Japan at war: MOVE THE ARMY has a row and a button for each landing its southern army was gathered for (Rules/moves-plan.ts). Without it the forces stand on the page's list of shores with everybody else. */
+  planned: boolean;
 };

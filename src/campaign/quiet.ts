@@ -145,6 +145,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // a run in the months its row comes: once a way round it is found, and again after half a year.
   { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
   { id: 'faraway', k: '^page:moves$', t: '^YOUR ARMY (IS FAR FROM THE WAR|HAS NO SHIPS)$', key: 'list', by: 'there', why: '{tip}.' },
+  // (The same night's Japan, the bridge's moves-plan.ts.) The landings his southern army was gathered for: the month the first of them can sail, and not again as each does.
+  { id: 'planned', k: '^page:moves$', t: ' OF YOUR PLAN (CAN SAIL|WAITS? FOR A FLEET)$', key: 'list', by: 'there', why: '{t}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (watchnow.ts) Shores a landing could sail for months ago already: the red row stopped the run when each was news.
   { id: 'shores-old', k: '^page:coast$', t: '', key: null, by: 'there', why: '' },

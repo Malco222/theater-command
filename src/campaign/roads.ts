@@ -48,7 +48,7 @@
 // computer-opponent thread's general reading with a one-line change (the call in `roadTerms`).
 
 import data from '../../data/campaign/roads.json';
-import type { Game } from './types';
+import type { Corps, Game } from './types';
 import { allied, atWar, bloc, collapseScore, datedRows, declareWar, headline, rowComes } from './game';
 import { liftHook, planHook, roadHooks, rowHooks, seatHook } from './musterhooks';
 import { leash, stopOf } from './history';
@@ -698,17 +698,52 @@ export function seatGoals(g: Game): { declare: string[]; goals: { name: string; 
  * while the order to gather stands and a place it is meant for is not his: it waits for its crossing.
  */
 const seatNames = new WeakMap<Game, { turn: number; to: Map<string, string[]> }>();
-seatHook.waits = (g, c) => {
-  if (c.nat !== g.human || !PACIFIC || c.nat !== PACIFIC.power || !preparing(g)) return false;
-  const r = g.regions[c.reg];
-  if (!r?.port || !r.seas.length) return false;
+/** The places a corps of the player's Japan is meant for while its order to gather stands: its own force's, or those of the force it sails behind. */
+export function seatTo(g: Game, c: Corps): readonly string[] {
+  if (c.nat !== g.human || !PACIFIC || c.nat !== PACIFIC.power || !preparing(g)) return [];
   let had = seatNames.get(g);
   if (had?.turn !== g.turn) {
     const to = new Map<string, string[]>();
-    for (const L of seatPlan(g)?.op.landings ?? []) for (const name of [L.corps, ...(L.with ?? [])]) to.set(name, [...(to.get(name) ?? []), ...L.to]);
+    const op = seatPlan(g)?.op;
+    for (const L of op?.landings ?? []) for (const name of [L.corps, ...(L.with ?? [])]) to.set(name, [...(to.get(name) ?? []), ...L.to]);
+    // (Those the plan keeps on their quay for a later landing: the 2nd Division, meant for Java, was marched from Sendai to Tsunyi as well.)
+    for (const F of op?.fronts ?? []) for (const name of F.held ?? []) if (!to.has(name)) to.set(name, (F.then ?? []).filter((f) => f.corps === name && !f.stage).flatMap((f) => f.to));
     seatNames.set(g, (had = { turn: g.turn, to }));
   }
-  return !!had.to.get(c.name)?.some((nm) => g.byName[nm] && !allied(g, c.nat, g.byName[nm].ctrl));
+  return had.to.get(c.name) ?? [];
+}
+/**
+ * What the plan has a player's forces do after their first landing, from its fronts: each force's next landing whose earlier places are
+ * all his side's, the first of them that is not, with those that sail along and the harbours it may sail from; by front, those that go by road to
+ * the enemy's town (Hong Kong, from Tungkun); and, by front, the forces that follow a landing ashore with the
+ * places the front lands at. (The newcomer's night playtest of 26 December 2026: once the first beaches were taken the page was empty, the
+ * tanks and guns for Luzon stood in Formosa, and nothing said that the plan goes on to Tarakan, Rabaul, Palembang and Batavia.)
+ */
+export function seatNext(g: Game): { hops: { corps: Corps; along: Corps[]; to: string[]; from: string[] }[]; behind: { rows: Corps[]; at: string[] }[]; road: { rows: Corps[]; to: string; place: string }[] } {
+  const P = seatPlan(g), out: ReturnType<typeof seatNext> = { hops: [], behind: [], road: [] };
+  if (!P || !preparing(g)) return out;
+  const own = new Map(g.corps.filter((c) => c.nat === P.nat && !c.dead).map((c) => [c.name, c])), his = (nm: string): boolean => !!g.byName[nm] && allied(g, P.nat, g.byName[nm].ctrl);
+  const first = new Map((P.op.landings ?? []).map((L) => [L.corps, L.to])), busy = new Set<string>();
+  for (const F of P.op.fronts ?? []) {
+    if (his(F.place)) continue;
+    for (const f of F.then ?? []) {
+      const corps = own.get(f.corps), to = f.to.filter((nm) => !!g.byName[nm] && !his(nm));
+      if (!corps || f.stage || busy.has(f.corps) || !to.length || (f.after ?? []).some((nm) => !his(nm)) || (first.has(f.corps) && seatHook.waits?.(g, corps))) continue;
+      busy.add(f.corps);
+      out.hops.push({ corps, along: (f.with ?? []).map((nm) => own.get(nm)).filter((c): c is Corps => !!c && c.reg === corps.reg), to, from: (f.from ?? []).filter(his) });
+    }
+    for (const m of F.land ?? []) if (his(m.to) && g.byName[m.to].nb.includes(g.byName[F.place].id)) out.road.push({ rows: [m.corps, ...(m.with ?? [])].map((nm) => own.get(nm)).filter((c): c is Corps => !!c), to: m.to, place: F.place });
+    const at = [...new Set([...F.rows.flatMap((nm) => first.get(nm) ?? []), ...(F.land ?? []).map((m) => m.to)])];
+    if (at.length) out.behind.push({ rows: F.rows.filter((nm) => !first.has(nm) && !busy.has(nm)).map((nm) => own.get(nm)).filter((c): c is Corps => !!c), at });
+  }
+  return out;
+}
+// (One that stands beside such a place by land needs no ship for it: put ashore at Singora with Thailand on his side, the 5th Division has Kota Bharu before it.)
+seatHook.waits = (g, c) => {
+  const r = g.regions[c.reg];
+  if (!r?.port || !r.seas.length) return false;
+  const left = seatTo(g, c).map((nm) => g.byName[nm]).filter((x) => x && !allied(g, c.nat, x.ctrl));
+  return left.length > 0 && !left.some((x) => r.nb.includes(x.id));
 };
 
 /** How many forces are still to gather, as the news and the to-do tip say it. */

@@ -7163,10 +7163,10 @@ const feedsKey = (nat: string): string => `st:feeds:${nat}`;
  * harbour; and for each the harbour's sea that is the cheapest to keep open. `front`: it lies beside the enemy, a beachhead.
  * Without one it counts only where his troops are out of supply (four corps gathered for a landing on Paramushiro, three
  * months later, cut off when the fleets had gone on with the army), and from then on while they are there. Beachheads first,
- * then those with most corps.
+ * then those with most corps. `every`: all of them, whether or not that rule is on (seafirst.ts asks which fleets must stay where they are).
  */
-export function beachheads(g: Game, nat: string): { at: Region; z: number; front: boolean; ground: number[] }[] {
-  if (nat !== g.human || !wayOverOn(g) || !g.nations[nat].atWar.length) return [];
+export function beachheads(g: Game, nat: string, every = false): { at: Region; z: number; front: boolean; ground: number[] }[] {
+  if (nat !== g.human || !(every || wayOverOn(g)) || !g.nations[nat].atWar.length) return [];
   const mine = (r: Region): Corps[] => r.units.filter((u) => !u.dead && u.nat === nat && fights(u) && u.kind !== 'fort');
   const seats = new Set(Object.values(g.nations).map((n) => n.capital)), done = new Set<number>(), fed = (g.flags[feedsKey(nat)] ?? 0) - 1;
   const out: { at: Region; z: number; front: boolean; n: number; ground: number[] }[] = [];
@@ -7187,7 +7187,7 @@ export function beachheads(g: Game, nat: string): { at: Region; z: number; front
     const seas = quays.flatMap((x) => x.seas.map((z) => ({ at: x, z, w: seaReckoned(g, z, nat).total }))).sort((a, b) => a.w - b.w || a.z - b.z || a.at.id - b.at.id);
     if (seas.length) out.push({ at: seas[0].at, z: seas[0].z, front, n: corps.length, ground: [...ground] });
   }
-  return out.sort((a, b) => Number(b.front) - Number(a.front) || b.n - a.n || a.at.id - b.at.id).slice(0, BEACHHEAD.most);
+  return out.sort((a, b) => Number(b.front) - Number(a.front) || b.n - a.n || a.at.id - b.at.id).slice(0, every ? undefined : BEACHHEAD.most);
 }
 /**
  * The fleets that keep the sea behind his beachheads open, each with its sea and the place it feeds: those there already, then

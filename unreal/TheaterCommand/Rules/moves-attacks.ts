@@ -3,13 +3,14 @@
 // page is drawn by C++ that knows none of this: buttons and sections are data, their acts come back to the bridge.
 
 import { aimView, roadTo } from '../../../src/campaign/aims';
-import { byLorry, theName } from '../../../src/campaign/game';
+import { atWar, byLorry, theName } from '../../../src/campaign/game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/goals';
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
 import { numberWord } from '../../../src/campaign/navy';
 import { vowKey } from '../../../src/campaign/promised';
 import { quietArmies } from '../../../src/campaign/radiosilence';
 import { alliesOf, meetingOn, monthName, strikesAt } from '../../../src/campaign/meeting';
+import { NIGHT } from '../../../src/campaign/nightpresses';
 import { openPledges } from '../../../src/campaign/pledges';
 import { prizeOf, townName, whoseIs } from '../../../src/campaign/towns';
 import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
@@ -45,8 +46,9 @@ export function reasons(s: Game): Map<number, string> {
     const goal = goalState(s, k) === 'open' ? goalOf(s, me, k) : undefined;
     for (const name of [...(goal?.hold ?? []), ...(goal?.own ?? [])]) {
       const r = s.byName[name], way = r ? roadTo(s, me, r) : null;
-      if (!r || !way) continue;
-      if (way.next.id === r.id) { if (!out.has(r.id)) out.set(r.id, `Your ${GOAL_NAME[k]} asks for it.`); }
+      // (Across the sea no road leads there: the row of its shore says it, as an attack's does. Japan's Palembang stood among the shores "to win: a harbour".)
+      if (!r || (!way && (!NIGHT.planned || !r.port || !atWar(s, me, r.ctrl)))) continue;
+      if (!way || way.next.id === r.id) { if (!out.has(r.id)) out.set(r.id, `Your ${GOAL_NAME[k]} asks for it.`); }
       else roads.push({ marches: way.marches, next: way.next.id, say: `The first of ${way.marches} marches on the road to ${townName(r)}, which your ${GOAL_NAME[k]} asks for.` });
     }
   }

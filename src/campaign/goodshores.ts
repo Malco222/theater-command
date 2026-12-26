@@ -20,6 +20,7 @@ import { YIELD_ODDS, allied, assess, atWar, fights, hostileUnits, monthsUnfed } 
 import { unbidden } from './goodattacks';
 import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
+import { seatHook } from './musterhooks';
 import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaKept, seaPathTo, seaReadingKept, seaSearch, whyNotLand, type SeaHold } from './navy';
 import { FAIR } from './openground';
 import { NIGHT } from './nightpresses';
@@ -86,8 +87,8 @@ const seaOf = (h: SeaHold | undefined): GoodShore['sea'] => {
   return !k.open ? (h.island ? 'island' : 'shut') : k.contested ? 'contested' : 'open';
 };
 
-/** The corps on a quay that could sail, the strongest first. */
-const ready = (g: Game, me: string, r: Region, sworn = boundBy(g)): Corps[] => r.units.filter((c) => !c.dead && !sworn.has(c.id) && c.nat === me && c.joint === undefined && c.town === undefined && fights(c) && !c.airborne && c.ap >= Math.min(4, c.apMax) && unbidden(g, c))
+/** The corps on a quay that could sail, the strongest first. (Not the landing forces of the southern army of a player's Japan: each has a beach of its own, Rules/moves-plan.ts.) */
+const ready = (g: Game, me: string, r: Region, sworn = boundBy(g)): Corps[] => r.units.filter((c) => !c.dead && !sworn.has(c.id) && c.nat === me && c.joint === undefined && c.town === undefined && fights(c) && !c.airborne && c.ap >= Math.min(4, c.apMax) && unbidden(g, c) && !(NIGHT.planned && seatHook.waits?.(g, c)))
   .sort((a, b) => strength(b) - strength(a) || a.id - b.id);
 
 /** As many of them as one landing there takes. */

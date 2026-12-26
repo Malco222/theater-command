@@ -8,5 +8,6 @@
   "sappersalong": true,
   "beachfleet": true,
   "foothold": true,
-  "clock": true
+  "clock": true,
+  "planned": true
 }

@@ -258,7 +258,8 @@ import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown }
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
-import { fleetFirst, landNow, shoreHalf } from './moves-shores';
+import { planHalf, planNow, planReady, planShips, planShut } from './moves-plan';
+import { baseNearer, fleetFirst, landNow, shoreHalf } from './moves-shores';
 import { sappersMonth } from '../../../src/campaign/bridgework';
 import { armourHalf, armourWords } from './moves-armour';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
@@ -8128,7 +8129,7 @@ function southLanding(s: Game): PageRow | null {
     }
   });
   if (!lines.length) return null;
-  return { nat: me, title: P.landTitle, buttons: [], lines: [foes.length ? parleyWords(P.landNote, { foes: listOf(foes.map((x) => theName(s, x))) }) : P.landNoteWar, ...lines], tones: ['muted'] };
+  return { nat: me, title: P.landTitle, buttons: [], lines: [foes.length ? parleyWords(P.landNote, { foes: listOf(foes.map((x) => theName(s, x))) }) : NIGHT.planned ? P.landNotePress : P.landNoteWar, ...lines], tones: ['muted'] };
 }
 
 /**
@@ -9356,6 +9357,11 @@ function todoRows(s: Game): TodoRow[] {
   if (aimSaid && !win && humanUp(s) && !onEve(s)) try { const row = warLeftRow(s, me); if (row) out.push(row); warLeft = !!row; } catch { /* a campaign without goals */ }
   // (The same night's Japan.) And where his campaign has a date, waits for a war he has not started, and the day is near.
   if (!warLeft && !out.some((r) => r.foe) && humanUp(s) && !onEve(s)) try { const row = clockRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
+  // (The landings of his southern army that can sail, the war once declared: moves-plan.ts.)
+  if (humanUp(s) && !onEve(s)) try {
+    const n = planReady(s) + planShips(s), m = n ? 0 : planShut(s);
+    if (n || m) out.push({ k: 'page:moves', t: `${n + m === 1 ? 'A LANDING' : `${n + m} LANDINGS`} OF YOUR PLAN ${n ? 'CAN SAIL' : m === 1 ? 'WAITS FOR A FLEET' : 'WAIT FOR A FLEET'}`, tip: n ? ROADS.seat.says.planTip : ROADS.seat.says.shutTip, cls: 'plan', stays: true, said: `${n + m === 1 ? 'a landing' : `${n + m} landings`} of your southern army ${n ? 'can sail' : m === 1 ? 'waits for a fleet' : 'wait for a fleet'} (MOVE THE ARMY)` });
+  } catch { /* the page stands without the row */ }
   // A general waiting for a command while a corps he may take has nobody.
   const open = vacant(s, me.id).filter((c) => !c.dead);
   const free = open.length ? waiting(s, me.id).filter((x) => open.some((c) => !whyNotAssign(s, x, c))) : [];
@@ -13774,7 +13780,8 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket, up ? boldNow(s) : null), open = openHalf(s, up, holdOrderOn()),
     help = helpHalf(s, up, helpTowns(s), pictureSight(s), waitsInRear(s));
   // (Release 2, wayover.ts: the crossing his staff would take to an enemy his army cannot march to, before the shores.)
-  const way = wayHalf(s, up), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to), way.beaches);
+  // (The landings his southern army was gathered for, moves-plan.ts, before both.)
+  const plan = planHalf(s, up), way = wayHalf(s, up), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to), way.beaches, plan.beaches);
   const around = aroundHalf(s, up, todoStood.still ?? 0, (on) => warWith(s, on), warPrice);
   // (The corps that hunger takes this month or next, and the way back to supplies.)
   const hungry = fedHalf(s, up);
@@ -13782,7 +13789,7 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   const armour = up && s.human ? armourHalf(s, up, !!menGone(s, s.nations[s.human])) : [];
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
-    { top: [...hungry.top, ...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hungry.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hungry.head, hits.head, open.head, way.head, shores.head].filter(Boolean).join('. ') },
+    { top: [...hungry.top, ...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hungry.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...plan.sections, ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hungry.head, hits.head, open.head, plan.head, way.head, shores.head].filter(Boolean).join('. ') },
     { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
   ];
 }
@@ -14294,7 +14301,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'strike') {
     // (Release 2, MOVE THE ARMY, moves-attacks.ts.) An attack worth making ordered from its row, or every sure one at one press.
     // (`strike:l<from>.<to>`: a landing from its row, moves-shores.ts, by the order a landing on the map gives.)
-    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : strike(s, part[1], (x) => struckAt(s, x));
+    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : part[1]?.startsWith('p') ? planNow(s, part[1], landOn, ship) : strike(s, part[1], (x) => struckAt(s, x));
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'walkin' || part[0] === 'ring' || part[0] === 'postidle') {
@@ -14311,7 +14318,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'moves') {
     // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
-    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part, (b, key, label) => noteOwnOrder(s, b, key, -1, label)) : part[1] === 'look' ? lookAct(s, part) : part[1] === 'fleet' ? fleetFirst(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
+    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part, (b, key, label) => noteOwnOrder(s, b, key, -1, label)) : part[1] === 'look' ? lookAct(s, part) : part[1] === 'base' ? baseNearer(s, part) : part[1] === 'fleet' ? fleetFirst(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
