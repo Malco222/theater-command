@@ -310,6 +310,24 @@ namespace SeaFoam
 			return static_cast<float>(Mirror * (0.17 + 0.83 * Open));
 		}
 
+		/** What the eye sees of a point of the sheet that faces (Nx, Ny, Nz: a unit vector): the sun on its foam, the sky in its water, and
+		 * how much of both. */
+		void Face(Point& P, double Nx, double Ny, double Nz, const Look& By)
+		{
+			const double Vx = By.EyeX - P.X, Vy = By.EyeY - P.Y, Vz = By.EyeZ - P.Z, Off = std::max(std::sqrt(Vx * Vx + Vy * Vy + Vz * Vz), 0.1);
+			P.Sky = SkyShare(Nx, Ny, Nz, Vx / Off, Vy / Off, Vz / Off);
+			// (foam is a cloud of bubbles: light goes round into its shaded side)
+			const double Sun = (Nx * By.SunX + Ny * By.SunY + Nz * By.SunZ + 0.35) / (std::max(By.SunZ, 0.1) + 0.35);
+			P.Lit = static_cast<float>(std::clamp(0.45 + 0.55 * Sun, 0.4, 1.35));
+			// (a slope turned from the eye stands behind the crest it falls from: it is left clear, or it would show through)
+			const float Shows = static_cast<float>(Ease(-0.22, -0.04, (Nx * Vx + Ny * Vy + Nz * Vz) / Off));
+			P.Fresh *= Shows;
+			P.Old *= Shows;
+			// (looked down into, a wave shows the sea's own colour, which lies under this sheet: only low over the water is
+			// its face a mirror of its own; laid on from above it was a dark blot beside her)
+			P.Water *= Shows * static_cast<float>(Ease(0.45, 0.10, Vz / Off));
+		}
+
 		/** The points of a net Down rows by Over columns from First on: how each faces, and with it the sun on its foam and the sky in
 		 * its water. */
 		void Shade(Sheet& Of, size_t First, int Down, int Over, const Look& By)
@@ -344,18 +362,7 @@ namespace SeaFoam
 							Nz /= Len;
 						}
 					}
-					const double Vx = By.EyeX - P.X, Vy = By.EyeY - P.Y, Vz = By.EyeZ - P.Z, Off = std::max(std::sqrt(Vx * Vx + Vy * Vy + Vz * Vz), 0.1);
-					P.Sky = SkyShare(Nx, Ny, Nz, Vx / Off, Vy / Off, Vz / Off);
-					// (foam is a cloud of bubbles: light goes round into its shaded side)
-					const double Sun = (Nx * By.SunX + Ny * By.SunY + Nz * By.SunZ + 0.35) / (std::max(By.SunZ, 0.1) + 0.35);
-					P.Lit = static_cast<float>(std::clamp(0.45 + 0.55 * Sun, 0.4, 1.35));
-					// (a slope turned from the eye stands behind the crest it falls from: it is left clear, or it would show through)
-					const float Shows = static_cast<float>(Ease(-0.22, -0.04, (Nx * Vx + Ny * Vy + Nz * Vz) / Off));
-					P.Fresh *= Shows;
-					P.Old *= Shows;
-					// (looked down into, a wave shows the sea's own colour, which lies under this sheet: only low over the water is
-					// its face a mirror of its own; laid on from above it was a dark blot beside her)
-					P.Water *= Shows * static_cast<float>(Ease(0.45, 0.10, Vz / Off));
+					Face(P, Nx, Ny, Nz, By);
 				}
 			}
 		}
@@ -562,6 +569,54 @@ namespace SeaFoam
 			Shade(Out, First, Steps, Sides, By);
 			Weave(Out, First, Steps, Sides, false, false, true);
 		}
+
+		/** The torn water where the sea closes over a ship going down (Battle/SeaClosing), in blocks of its net: only those in which any
+		 * of it lies, or its whole breadth would be painted for nothing. */
+		void LayClosing(const FleetWake::Closing& Of, const Look& By, Sheet& Out)
+		{
+			const double Off = std::max(std::hypot(Of.X + (0.5 * Of.Down * Of.WayX + 0.5 * Of.Over * Of.WayY) * Of.Cell - By.EyeX, Of.Y + (0.5 * Of.Down * Of.WayY - 0.5 * Of.Over * Of.WayX) * Of.Cell - By.EyeY, By.EyeZ), 1.0);
+			const int Side = 8, Every = Off < 700.0 ? 1 : 2; // (far off every second point of it)
+			auto At = [&Of](const std::vector<float>& Is, int R, int C) { return Is[static_cast<size_t>(std::clamp(R, 0, Of.Down - 1) * Of.Over + std::clamp(C, 0, Of.Over - 1))]; };
+			for (int R0 = 0; R0 + 1 < Of.Down; R0 += Side)
+			{
+				for (int C0 = 0; C0 + 1 < Of.Over; C0 += Side)
+				{
+					float Most = 0.0f;
+					for (int R = R0; R <= R0 + Side; ++R)
+					{
+						for (int C = C0; C <= C0 + Side; ++C)
+						{
+							Most = std::max({ Most, At(Of.Fresh, R, C), At(Of.Old, R, C) });
+						}
+					}
+					if (Most < 0.012f)
+					{
+						continue;
+					}
+					const size_t First = Out.Points.size();
+					const int Many = Side / Every + 1;
+					for (int I = 0; I < Many; ++I)
+					{
+						for (int J = 0; J < Many; ++J)
+						{
+							const int R = std::min(R0 + Side - I * Every, Of.Down - 1), C = std::min(C0 + J * Every, Of.Over - 1);
+							Point& P = Out.Points.emplace_back();
+							P.X = Of.X + (Of.WayX * R + Of.WayY * C) * Of.Cell;
+							P.Y = Of.Y + (Of.WayY * R - Of.WayX * C) * Of.Cell;
+							const float Up = At(Of.Up, R, C);
+							P.Z = static_cast<float>(Level) + Up;
+							P.Fresh = At(Of.Fresh, R, C);
+							P.Old = At(Of.Old, R, C);
+							P.Water = static_cast<float>(0.85 * Ease(0.04, 0.35, Up));
+							const double Along = (At(Of.Up, R + 1, C) - At(Of.Up, R - 1, C)) / (2.0 * Of.Cell), Beam = (At(Of.Up, R, C + 1) - At(Of.Up, R, C - 1)) / (2.0 * Of.Cell);
+							const double Len = std::sqrt(1.0 + Along * Along + Beam * Beam);
+							Face(P, -(Along * Of.WayX + Beam * Of.WayY) / Len, -(Along * Of.WayY - Beam * Of.WayX) / Len, 1.0 / Len, By);
+						}
+					}
+					Weave(Out, First, Many, Many, false, false, true);
+				}
+			}
+		}
 	}
 
 	double RunOf(double Long)
@@ -609,6 +664,10 @@ namespace SeaFoam
 		{
 			LayTrack(One, By, Out);
 		}
+		for (const FleetWake::Closing& One : Of.Closings)
+		{
+			LayClosing(One, By, Out);
+		}
 		Way Line;
 		std::vector<Row> Rows;
 		for (const auto& [Near, K] : OrderOf(Of, By))
@@ -637,6 +696,10 @@ namespace SeaFoam
 				for (const FleetWake::Track& One : Of.Tracks)
 				{
 					LayTrack(One, By, Mine);
+				}
+				for (const FleetWake::Closing& One : Of.Closings)
+				{
+					LayClosing(One, By, Mine);
 				}
 				return;
 			}

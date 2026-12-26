@@ -8,12 +8,14 @@
 #include "Battle/HullSea.h"
 #include "Battle/HullWash.h"
 #include "Battle/SeaCaps.h"
+#include "Battle/SeaClosing.h"
 #include "Battle/SeaDayCore.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFilmSky.h"
 #include "Battle/SeaFoam.h"
 #include "Battle/SeaOil.h"
 #include "Battle/ShipDecks.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipGritCore.h"
 #include "Battle/ShipGunMounts.h"
@@ -58,7 +60,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Marks, Sky, SkyIs, Men, Swimmers, Without, Flyer, Laid, Rides;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Marks, Sky, SkyIs, Men, Swimmers, Without, Flyer, Laid, Rides, Ends;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -758,6 +760,7 @@ int main(int Argc, char** Argv)
 		else if (Name == "without") { Ask.Without = Value; }
 		else if (Name == "laid") { Ask.Laid = Value; }
 		else if (Name == "rides") { Ask.Rides = Value; }
+		else if (Name == "ends") { Ask.Ends = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	const int Super = static_cast<int>(Ask.Of("super", 2)), Wide = static_cast<int>(Ask.Of("wide", 1280)) * Super, High = static_cast<int>(Ask.Of("high", 720)) * Super;
@@ -1145,6 +1148,107 @@ int main(int Argc, char** Argv)
 			Her.Index = std::move(Order);
 		}
 	}
+	// Her end as the game plays it (Battle/ShipEnd, ShipTorn): "ends=sink|capsize|explode|torn|break|settle", "endat" seconds
+	// since it began, "endfirst" 1 her bow first, -1 her stern, "endside" 1 or -1, the side she lists to (1: her port side);
+	// "sinkfoam=1": and the sea closing over her (the row "sinkfoam", Battle/SeaClosing).
+	if (bShip && !Ask.Ends.empty())
+	{
+		const double High = std::max_element(Her.Corners.begin(), Her.Corners.end(), [](const Hull::Corner& A, const Hull::Corner& B) { return A.At.z < B.At.z; })->At.z, Ago = Ask.Of("endat", 20.0);
+		ShipEnd::Hers Is;
+		Is.bTorn = Ask.Ends == "torn";
+		Is.How = Is.bTorn ? "explode" : Ask.Ends;
+		Is.Side = Ask.Of("endside", 1.0);
+		Is.Down = Ask.Of("endfirst", 1.0);
+		Is.Beam = Her.Beam;
+		Is.High = High;
+		const bool bBroken = Is.bTorn || Is.How == "break";
+		const double Cut = Is.bTorn ? Is.Down * ShipTorn::Place * Her.Long : 0.0;
+		// (how she, or a part of her, lies: x ahead, y to starboard, z up; turned about a point on her line at the water)
+		struct Part { double Ahead[3], Right[3], Up[3], At[3]; };
+		auto Laid = [](double Down, double Port, double Depth, double About)
+		{
+			const double Cp = std::cos(Down * Deg), Sp = std::sin(Down * Deg), Cr = std::cos(Port * Deg), Sr = std::sin(Port * Deg);
+			return Part{ { Cp, 0.0, -Sp }, { Sr * Sp, Cr, Sr * Cp }, { Cr * Sp, -Sr, Cr * Cp }, { About - Cp * About, 0.0, Sp * About - Depth } };
+		};
+		auto PartsAt = [&](double Then, Part& Rest, Part& Fore)
+		{
+			const ShipEnd::Pose P = ShipEnd::Lies(Is, Then);
+			if (Is.bTorn)
+			{
+				const double ForeLong = 0.5 * Her.Long - Cut, RestLong = 0.5 * Her.Long + Cut;
+				const ShipTorn::Part A = ShipTorn::Lies(Then, RestLong < ForeLong, RestLong, High), B = ShipTorn::Lies(Then, ForeLong < RestLong, ForeLong, High);
+				Rest = Laid(A.Rise, Is.Side * A.Roll, A.Depth, Cut);
+				Fore = Laid(-B.Rise, Is.Side * B.Roll, B.Depth, Cut);
+				return;
+			}
+			Rest = Laid(bBroken ? P.Break : P.Pitch, P.Roll, P.Depth, 0.0);
+			Fore = Laid(bBroken ? -P.Break : P.Pitch, P.Roll, P.Depth, 0.0);
+		};
+		if (Ask.Of("sinkfoam", 0.0) > 0.0)
+		{
+			std::vector<float> At;
+			At.reserve(3 * Her.Corners.size());
+			for (const Hull::Corner& C2 : Her.Corners) { At.insert(At.end(), { -C2.At.x, -C2.At.y, C2.At.z }); }
+			SeaClosing::Skin Skin;
+			SeaClosing::Take(ShipDecks::Of(At.data(), Her.Corners.size(), Her.Index.data(), Her.Index.size()), Skin);
+			SeaClosing::Water Round;
+			const double Fps = Ask.Of("fps", 30.0);
+			const int Steps = static_cast<int>(std::lround(Ago * Fps));
+			const auto Began = std::chrono::steady_clock::now();
+			for (int K = 0; K <= Steps; ++K)
+			{
+				const double Then = Ago - (Steps - K) / Fps;
+				Part A, B;
+				PartsAt(Then, A, B);
+				auto OnBoard = [&](const Part& Of)
+				{
+					SeaClosing::Lie Is2;
+					auto Way = [&](const double (&V)[3], double (&Out)[3], double X, double Y) { Out[0] = X + V[0] * std::cos(Head) + V[1] * std::sin(Head); Out[1] = Y + V[0] * std::sin(Head) - V[1] * std::cos(Head); Out[2] = V[2]; };
+					Way(Of.At, Is2.At, ShipX + Speed * (Then - Ago) * std::cos(Head), ShipY + Speed * (Then - Ago) * std::sin(Head));
+					Way(Of.Ahead, Is2.Ahead, 0.0, 0.0);
+					Way(Of.Right, Is2.Right, 0.0, 0.0);
+					Way(Of.Up, Is2.Up, 0.0, 0.0);
+					return Is2;
+				};
+				Round.Step(T + Then - Ago, Skin, { OnBoard(A), OnBoard(B), bBroken, Cut });
+			}
+			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+			std::printf("the sea closing over her: %zu points of her skin, a net of %d by %d, %.3f ms a step\n", Skin.Ahead.size(), Round.Net().Down, Round.Net().Over, Took / (Steps + 1));
+			if (Round.Any()) { Marks.Closings.push_back(Round.Net()); }
+		}
+		Part Rest, Fore;
+		PartsAt(Ago, Rest, Fore);
+		std::vector<Hull::Corner> Parted;
+		std::vector<uint32_t> Order;
+		std::map<std::pair<uint32_t, bool>, uint32_t> Seen;
+		for (size_t K = 0; K + 2 < Her.Index.size(); K += 3)
+		{
+			double Middle = 0.0;
+			for (size_t C = 0; C < 3; ++C) { Middle += Her.Corners[static_cast<size_t>(Her.Index[K + C])].At.x / 3.0; }
+			const bool bFore = bBroken && Middle > Cut;
+			for (size_t C = 0; C < 3; ++C)
+			{
+				const auto [It, bNew] = Seen.try_emplace({ Her.Index[K + C], bFore }, static_cast<uint32_t>(Parted.size()));
+				if (bNew)
+				{
+					Hull::Corner Of = Her.Corners[static_cast<size_t>(Her.Index[K + C])];
+					const Part& Lies = bFore ? Fore : Rest;
+					auto Way = [&Lies](const float3& V, bool bPlace)
+					{
+						double W[3];
+						for (int I = 0; I < 3; ++I) { W[I] = Lies.Ahead[I] * V.x + Lies.Right[I] * V.y + Lies.Up[I] * V.z + (bPlace ? Lies.At[I] : 0.0); }
+						return float3(static_cast<float>(W[0]), static_cast<float>(W[1]), static_cast<float>(W[2]));
+					};
+					Of.At = Way(Of.At, true);
+					Of.Facing = Way(Of.Facing, false);
+					Parted.push_back(Of);
+				}
+				Order.push_back(It->second);
+			}
+		}
+		Her.Corners = std::move(Parted);
+		Her.Index = std::move(Order);
+	}
 	// A ship going down in one piece ("list", degrees, her starboard side down; "trim", her bow down; "sunk", metres).
 	if (bShip && (Ask.Of("list", 0.0) != 0.0 || Ask.Of("trim", 0.0) != 0.0 || Ask.Of("sunk", 0.0) != 0.0))
 	{
@@ -1204,7 +1308,7 @@ int main(int Argc, char** Argv)
 		const double Far = 9000.0;
 		for (double S = 0.0; S < Far; S += 15.0)
 		{
-			Back.push_back({ X, Y, T - S / Speed, Far - S, One.Made, Speed });
+			Back.push_back({ X, Y, T - S / std::max(Speed, 0.05), Far - S, One.Made, Speed });
 			H -= Turn * 15.0 / 100.0 * std::sin(S / 420.0);
 			X -= std::cos(H) * 15.0;
 			Y -= std::sin(H) * 15.0;
