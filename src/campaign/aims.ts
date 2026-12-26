@@ -46,6 +46,7 @@ import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
 import { dealsOf, whyNoTrade } from './trade';
+import { wayNow } from './wayover';
 import { TOWN_WORTH, backIn, backSpan, townBooks, townGain } from './townworth';
 import { declarable } from './turn';
 import type { Corps, Game, Nation, Region } from './types';
@@ -740,7 +741,13 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
     case 'capital': { const t = fairTargets(g, nat, AIMS.take.odds).find((x) => !!x.capitalOf && x.r.id !== not); return t ? { at: t.r.id, need: 0 } : null; }
     case 'theatre': { const at = stretchFor(g, nat, spot, not, lean); return at === null ? null : { at, need: 0 }; }
     case 'road': { const at = capitalFor(g, nat, not, lean); return at === null ? null : { at, need: 0 }; }
-    case 'landing': { const r = shoresFor(g, nat).find((x) => x.id !== not); return r ? { at: r.id, need: 0 } : null; }
+    case 'landing': {
+      // (The second playtest of late wars, 26 December 2026: MOVE THE ARMY named the way to Tokyo by Niigata and the aim
+      // asked for Nagano.) Where his staff has a crossing that leads to a great enemy, the aim is its beach.
+      const way = nat === g.human ? wayNow(g) : null;
+      const r = (way && way.beach !== not ? g.regions[way.beach] : undefined) ?? shoresFor(g, nat).find((x) => x.id !== not);
+      return r ? { at: r.id, need: 0 } : null;
+    }
     case 'goal': { const at = campaignFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'relief': { const at = toRelieve(g, nat).find((x) => x !== not); return at === undefined ? null : { at, need: 0 }; }
     case 'home': { const at = homeSeat(g, nat); return at === null ? null : { at, need: 0 }; }

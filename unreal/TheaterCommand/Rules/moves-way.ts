@@ -276,6 +276,12 @@ export function landingRow(s: Game, up: boolean): LandingRow | null {
   };
 }
 
+/** The great enemy whose way stands on the page with a crossing to take; '' for none. */
+export function wayStands(s: Game): string {
+  const w = s.human && wayOverOn(s) ? waysOver(s, ghostsOf(s, s.human)).find((x) => x.fair || x.planned) : undefined;
+  return w ? theName(s.nations[w.foe]) : '';
+}
+
 /** The crossing his staff would take and he has not made his plan yet, for the end of the row YOUR ARMY IS FAR FROM THE WAR; '' where there is none. */
 export function wayOffer(s: Game): string {
   if (!s.human || !wayOverOn(s)) return '';
