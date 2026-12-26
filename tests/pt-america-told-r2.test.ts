@@ -411,7 +411,7 @@ describe("6. what war, and the calendar, do to America's economy is said", () =>
     const card = TC.warPlan('GER');
     expect(card.ok).toBe(true);
     const line = card.lines[card.lines.length - 1];
-    expect(line).toMatch(/^At peace: \d+ in 100 of industry on war work today\. At war it climbs to all of industry in \d+ months, and your income climbs with it\.$/);
+    expect(line).toMatch(/^At peace: \d+% of industry on war work today\. At war it climbs to all of industry in \d+ months, and your income climbs with it\.$/);
     expect(card.lines.filter((l) => /climbs to all of industry/.test(l)).length).toBe(1);
   });
 
@@ -433,7 +433,7 @@ describe("6. what war, and the calendar, do to America's economy is said", () =>
     const told = mine.headlines.filter((h) => /on war work from this month/.test(h.text));
     expect(told.length).toBe(1);
     expect([told[0].kind, told[0].nat]).toEqual(['info', 'USA']);
-    expect(told[0].text).toBe('American industry turns more of its work to arms: 20 in 100 of it is on war work from this month, where 10 was. Your income rises with it.');
+    expect(told[0].text).toBe('American industry turns more of its work to arms: 20% of it is on war work from this month, where 10% was. Your income rises with it.');
     expect(JSON.stringify(mine.flags)).toBe(flags);
     expect(income(mine, 'USA')).toBe(now);
     peaceStepNews(theirs);

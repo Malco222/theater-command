@@ -68,7 +68,7 @@ namespace OptionShelves
 			{ TEXT("cabinetalarmrule"), TEXT("war") }, { TEXT("nextaimrule"), TEXT("war") }, { TEXT("annexasksrule"), TEXT("war") }, { TEXT("staffspendsrule"), TEXT("war") }, { TEXT("labgoalsrule"), TEXT("war") },
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
-			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") },
+			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") }, { TEXT("r2:shortpages"), TEXT("screen") },
 			// (THE CAMPAIGN MAP had grown to 42 rows on 26 December 2026, with the sailing ships: its bars, boards and gestures stand here)
 			{ TEXT("r2:trackpad"), TEXT("screen") }, { TEXT("r2:onepanel"), TEXT("screen") }, { TEXT("r2:slimbar"), TEXT("screen") },
 			{ TEXT("r2:boards"), TEXT("screen") }, { TEXT("r2:builddoor"), TEXT("screen") },

@@ -1317,7 +1317,7 @@ export function townHitText(g: Game, r: Region, hit: TownHit, by: 'bombs' | 'she
   else out.push(hit.share > 0 && (g.flags[`breach:${r.id}`] ?? 0) >= breachCeiling(by === 'bombs' ? 'raid' : 'shell') - 0.5
     ? `The works of ${name} are already broken down as far as ${by} can break them.`
     : done ? `The ${by} did little to the works of ${name}.` : `Too little weight to break down the works of ${name}.`);
-  if (hit.corps && hit.org >= 0.005) out.push(done ? `The garrison lost ${Math.round(hit.org * 100)}% of its organisation.` : `The garrison should lose about ${Math.round(hit.org * 100)}% of its organisation.`);
+  if (hit.corps && hit.org >= 0.005) out.push(done ? `The garrison was worn down by ${Math.round(hit.org * 100)}%.` : `The garrison should be worn down by about ${Math.round(hit.org * 100)}%.`);
   if (hit.guard >= 1) out.push(done ? `About ${Math.round(hit.guard)}% of the town guard is out of action.` : `About ${Math.round(hit.guard)}% of the town guard should be put out of action.`);
   if (!done && !besieged(g, r)) out.push(`Left alone, the town mends ${SIEGE.breach.mend}% of its works a month: follow the raid with the army.`);
   return out.join(' ');
@@ -1392,7 +1392,7 @@ export function siegeView(g: Game, region: number, reach?: SeaReach): SiegeView 
       : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? 'those waters' : 'that water'} to them, starts its stores running down.`}`
       : byBook ? 'Food still comes in across the lake: however close the ring, the town is not starved while no player\'s troops stand in it.'
       : !closed ? `The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down.${his ? '' : ' Take the ground next door, or bring more troops up beside it.'}`
-      : left > 0 ? `Closely invested. Its stores will feed the defenders ${left === 1 ? 'one more month' : `${left} more months`}; after that they go hungry.`
+      : left > 0 ? `Surrounded. Its stores will feed the defenders ${left === 1 ? 'one more month' : `${left} more months`}; after that they go hungry.`
       : inside ? 'Its stores are gone: the garrison is starving, and loses men and heart every month.' : 'Its stores are gone: it is about to give in.');
     // The crews' own clock, read alike by both sides and by the computer's staffs (13:05Z).
     if (crew) lines.push(`Its fortress crews live on their works' own stores: ${crew.left === 1 ? 'one month' : `${crew.left} months`} of them left. When they run out the crews give in, whatever the town's own stores.`);
@@ -1403,16 +1403,16 @@ export function siegeView(g: Game, region: number, reach?: SeaReach): SiegeView 
         : `A government shut in its capital loses its hold on the country month by month. After ${months(SIEGE.capitalYear)} of siege the capital counts as lost, whether it has fallen or not.`);
     }
   } else if (!trueReach(g)) {
-    lines.push(`Closely invested, its stores would feed the defenders for ${months(stores)}${r.port ? ', and for as long as ships can reach its harbour' : ''}.`);
+    lines.push(`Surrounded, its stores would feed the defenders for ${months(stores)}${r.port ? ', and for as long as ships can reach its harbour' : ''}.`);
   } else {
     // Under true reach a fortified port overseas living on its kept stores has already eaten some of them: the card
     // promises what a siege opened now would leave (keptAtOpening), as the siege's own line then reads, and says why
     // the promise shrank (the UI director's words of 22:08Z, 25 November 2026, the numbers in words).
     const eaten = Math.min(stores, keptAtOpening(g, r)), would = stores - eaten;
-    if (would <= 0) lines.push(`Closely invested, its defenders would go hungry at once: its stores have been eaten with no ship coming in${r.port ? ', and only ships reaching its harbour could feed them' : ''}.`);
+    if (would <= 0) lines.push(`Surrounded, its defenders would go hungry at once: its stores have been eaten with no ship coming in${r.port ? ', and only ships reaching its harbour could feed them' : ''}.`);
     else {
       const ate = monthsSaid(eaten);
-      lines.push(`Closely invested, its stores would feed the defenders for ${monthsSaid(would)}${r.port ? ', and for as long as ships can reach its harbour' : ''}.`
+      lines.push(`Surrounded, its stores would feed the defenders for ${monthsSaid(would)}${r.port ? ', and for as long as ships can reach its harbour' : ''}.`
         + (eaten > 0 ? ` ${ate[0].toUpperCase()}${ate.slice(1)} of its stores ${eaten === 1 ? 'has' : 'have'} been eaten with no ship coming in.` : ''));
     }
   }

@@ -485,8 +485,8 @@ export function smallAirMonth(g: Game): void {
     if (open.length) {
       const name = g.nations[me].name;
       headline(g, 'info', open.length === 2
-        ? `${name} now builds fighters and bombers at home: both wings can be ordered on the Arsenal page.`
-        : `${name} now builds ${WING_WORD[open[0]]} at home: ${open[0] === 'ftr' ? 'Fighter' : 'Bomber'} wings can be ordered on the Arsenal page.`, me);
+        ? `${name} now builds fighters and bombers at home: both can be ordered under BUILD.`
+        : `${name} now builds ${WING_WORD[open[0]]} at home: ${open[0] === 'ftr' ? 'Fighter' : 'Bomber'} wings can be ordered under BUILD.`, me);
     }
   }
 }

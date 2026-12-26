@@ -387,7 +387,7 @@ export function keepsFrom(g: Game, s: ShoreWord): string {
     case 'lift': return 'My ships are out with other troops this month.';
     case 'sea': return sea ? `Their fleet shuts ${seaWhat(sea)}.` : 'Their fleet shuts the way there.';
     case 'air': return 'Their fighters hold the sky over the beach.';
-    case 'risk': return `The crossing is too dangerous yet${sea ? `, above all ${seaWhere(sea)}` : ''}: ${s.risk ?? 0} in 100 that my ships are caught.`;
+    case 'risk': return `The crossing is too dangerous yet${sea ? `, above all ${seaWhere(sea)}` : ''}: ${s.risk ?? 0}% that my ships are caught.`;
     case 'cut': return 'They could close the sea behind my men, and starve them out.';
     case 'guard': return 'My men there guard an island we took. They stay until others relieve them.';
     default: return 'My staff has not found its day yet.';

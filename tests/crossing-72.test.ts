@@ -88,7 +88,7 @@ describe('the reckoning of a crossing', () => {
     expect(acc.lines[0].value).toContain(g.seas[x.path[0]].name);
     const last = acc.lines[acc.lines.length - 1];
     expect(last.label).toBe('Caught at sea');
-    expect(last.value).toBe(`${Math.round(acc.risk * 100)} in 100`);
+    expect(last.value).toBe(`${Math.round(acc.risk * 100)}%`);
     expect(last.effect).toContain(`${Math.round(acc.loss * 100)}%`);
     // A share of the men that rounds to nothing is said in words, never "about 0%" (the UI director, build 1638).
     const loss = NAVY.intercept.loss;

@@ -110,7 +110,7 @@ import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waiti
 import { frontierMonth } from './frontier';
 import { watchOpens } from './watchnow';
 import { aiWaits } from './stormstaff';
-import { finishMonthEnd, finishMonthOpen } from './finish';
+import { finishMonthEnd, finishMonthOpen, ownWarOver, type OwnWarOver } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
 import { aiShadows, orderShadow, shadowOn, shadowTargets, shadowsFollow, stopShadow, whyNotShadow } from './shadow';
@@ -339,7 +339,7 @@ export function stormGoesIn(g: Game): void {
     if (!look) { dropWaits(g, [w]); headline(g, 'event', `The enemy has gone from ${name}. Your army at ${from} waits for a storm no longer.`, g.human, w.to); continue; }
     if (look.guess < STORM.hold) { headline(g, 'event', `Your staff holds the army at ${from} back: even under the storm the attack on ${name} would most likely fail. It waits for the next one.`, g.human, w.to); continue; }
     const rep = orderAttack(g, corps, target);
-    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the country is won, but the town holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
+    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the land round the town is won, but the town itself holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
   }
 }
 
@@ -1856,9 +1856,10 @@ const hisOrder = (f: Fleet, ok: boolean): boolean => {
   return ok;
 };
 
+const STANCES: ReadonlySet<string> = new Set<Stance>(['patrol', 'raid', 'port', 'escort', 'hunt']);
 /** Sends one of the player's fleets to a sea to patrol or raid, or back to port. */
 export function orderFleet(g: Game, id: number, zone: number, stance: Stance): boolean {
-  const f = myFleet(g, id);
+  const f = STANCES.has(stance) ? myFleet(g, id) : null; // (an order no button gives was taken, and that fleet's page stumbled for good)
   // (Release 2, the far chart: a fleet in passage to a new base sent back to harbour turns back, to the one it left.)
   const ok = !!f && !heldAfterAttack(g, f) && hisOrder(f, f && inPassage(f) ? stance === 'port' && turnBack(g, f) : sail(g, f, zone, stance));
   // A task force given a new job keeps that one as its standing order; sent into harbour, it is released (release 2).
@@ -3075,6 +3076,8 @@ export function rivalStaffs(g: Game): StaffView[] {
 export interface LastAct {
   /** How the war between the alliances was decided, or null while it is still being fought. */
   decided: Decided | null;
+  /** His own war, over while great powers fight on without him (finish.ts `ownWarOver`). Null once the war is decided. */
+  own: OwnWarOver | null;
   /** True while the player may still choose World Domination: the war is decided and the last act has not begun. */
   open: boolean;
   /** Why it cannot be chosen today, in words, or null. */
@@ -3097,9 +3100,9 @@ export function lastAct(g: Game): LastAct | null {
 }
 function lastActNow(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
-  const why = whyNotDomination(g, g.human);
+  const why = whyNotDomination(g, g.human), decided = warDecided(g);
   return {
-    decided: warDecided(g), open: why === null, why,
+    decided, own: decided ? null : ownWarOver(g), open: why === null, why,
     peace: g.flags['dom:peace'] ?? 0,
     on: dominating(g), since: g.flags.dom ?? 0,
     left: contenders(g).length,

@@ -25,6 +25,7 @@ import { allied, bloc, collapseScore, endVoyages, fieldArmy, headline, relocate,
 import { dropSieges } from './siege';
 import { armyKnown, fogOn, knowsBooks } from './intel';
 import { fleetsOnFall } from './navy';
+import { noScript } from './noscript';
 import { farOn, shoreOf } from './world';
 import type { Corps, Game, Nation, Region } from './types';
 
@@ -122,10 +123,38 @@ export function warGoesOn(g: Game, fallen?: string): GoesOn | null {
   };
 }
 
+/** The wars between two great powers still standing that notice has been given of and that have not begun (finish.ts `warNotices`, which keeps them in the save under 'fin:'): who will declare war, and on whom. */
+function comingWars(g: Game, live: Nation[]): [Nation, Nation][] {
+  return live.flatMap((a) => live.filter((b) => b.id !== a.id && g.flags[`fin:${a.id}:${b.id}`] !== undefined && !a.atWar.includes(b.id)).map((b): [Nation, Nation] => [a, b]));
+}
+
+/** 'Britain and America have given Japan notice of war', for the first country such a notice names; '' where none stands. */
+function noticeWords(g: Game): string {
+  const wars = comingWars(g, deciders(g).filter((n) => n.alive)), on = wars[0]?.[1];
+  if (!on) return '';
+  const who = wars.filter((w) => w[1] === on).map((w) => powerName(w[0])), said = `${listed(who)} ${who.length === 1 ? 'has' : 'have'} given ${powerName(on)} notice of war`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
+
+/**
+ * Whether what was decided was the war between the alliances. Where nothing is scripted the great powers begin in no
+ * alliance to speak of, and the fall of one leaves five others who never fought (the playtest of whole campaigns, 26
+ * December 2026, find 10: Germany beat Italy, its only war, and was told that the Allies were beaten and the war was
+ * decided). There it is a war of the world once two great powers of one alliance have fallen, or as many great powers
+ * have fallen as still stand. The last act can be opened either way: this is read by what the player is told.
+ */
+export function allianceWar(g: Game, d: Decided): boolean {
+  if (!noScript(g)) return true;
+  return d.fallen.length >= d.standing.length || d.beaten.some((s) => d.fallen.filter((id) => bloc(g.nations[id]) === s).length >= 2);
+}
+
 /**
  * Whether the war between the alliances is decided, and how. It is decided when a great power has fallen and no
  * two great powers still standing are at war with each other: the great fight is over. The alliance of the last
  * great power to fall is beaten, and so is an alliance that has lost a great power and has none left at all.
+ *
+ * (The playtest of late wars, 26 December 2026, find B: told as decided in May 1945 and taken back in August, since three
+ * allies had given Japan notice of war for that month.) Nor while a great power still standing has given another notice.
  */
 export function warDecided(g: Game): Decided | null {
   if (!domRules(g)) return null;
@@ -133,7 +162,7 @@ export function warDecided(g: Game): Decided | null {
   const fallen = majors.filter((n) => !n.alive && !!n.fellOn).sort((a, b) => a.fellOn!.turn - b.fellOn!.turn || a.fellOn!.week - b.fellOn!.week);
   if (!fallen.length) return null;
   const live = majors.filter((n) => n.alive);
-  if (live.some((a) => a.atWar.some((e) => live.some((b) => b.id === e)))) return null;
+  if (live.some((a) => a.atWar.some((e) => live.some((b) => b.id === e))) || comingWars(g, live).length) return null;
   // (Ruling 201, the whole-world chart: Japan may fall outside both alliances, and such a fall beats no alliance.
   // Where it comes after an alliance's own great power has fallen, that alliance is the one whose fight is over:
   // the last great power of an alliance to fall is read. On a narrower chart, the last to fall, as release 1 read it.)
@@ -150,7 +179,11 @@ export function whyNotDomination(g: Game, nat: string | null = g.human): string 
   if (!nat || !g.nations[nat]?.alive) return 'Your nation is out of the war.';
   if (dominating(g)) return 'The last war has already begun.';
   // (Ruling 201: on the whole-world chart, once a great power has fallen, the line names the powers still at war.)
-  if (!warDecided(g)) return warGoesOn(g)?.line ?? 'The war between the alliances is not decided yet: a great power must fall, and no two great powers may still be at war with each other.';
+  if (!warDecided(g)) {
+    const on = warGoesOn(g)?.line, notice = on ? '' : noticeWords(g);
+    return on ?? (notice ? `The war between the alliances is not decided yet: ${notice}. It is decided once no two great powers are at war with each other.`
+      : 'The war between the alliances is not decided yet: a great power must fall, and no two great powers may still be at war with each other.');
+  }
   return null;
 }
 

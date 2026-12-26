@@ -2277,7 +2277,7 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
   }
   // (A share that rounds to nothing is said in words, as the chances at the ends are: the UI director, build 1638.)
   const lost = Math.round(risk * NAVY.intercept.loss * 100);
-  lines.push({ label: 'Caught at sea', value: `${Math.round(risk * 100)} in 100`, effect: risk > 0 ? (lost > 0 ? `about ${lost}% of the men lost` : 'almost none of the men lost') : 'nothing is in a position to stop the crossing' });
+  lines.push({ label: 'Caught at sea', value: `${Math.round(risk * 100)}%`, effect: risk > 0 ? (lost > 0 ? `about ${lost}% of the men lost` : 'almost none of the men lost') : 'nothing is in a position to stop the crossing' });
   const helps: CrossingHelp[] = [];
   if (risk > 0) {
     // The invader's own fleets that could stand in the worst sea and are not there now.
@@ -2306,6 +2306,7 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
 /** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. (`account`: the crossing's own lines too, for a card that shows them; a list of many shores does without.) */
 export function planLanding(g: Game, cs: Corps[], to: Region, account = true): LandingPlan {
   const why = whyNotLand(g, cs, to);
+  if (why && !cs.length) return { why, surprise: false, path: [], risk: 0, defended: false, assess: null, sky: false, sortie: 0 };
   if (why) {
     // The lane's own refusal is the one that names a sea, a distance or a strait: say which, for the page.
     const from = g.regions[cs[0].reg], sur = surpriseOn(g, cs[0].nat, to);
@@ -3327,6 +3328,17 @@ function setOut(g: Game, f: Fleet, way: number[], from: { base: number; port: st
     : `${cap(fleetName(f))} sails for its new base at ${f.port}, ${way.length} seas off, due in ${due}.`, f.nat, f.base);
 }
 
+/** Why a fleet in passage cannot turn back to the harbour it left, or null where it can. Changes nothing: the button asks it first. */
+export function whyNoTurnBack(g: Game, f: Fleet): string | null {
+  const p = f.passage;
+  if (!inPassage(f) || !p) return 'It is on no voyage.';
+  const r = p.from < 0 ? undefined : g.regions[p.from], on = `the fleet must go on to ${f.port}.`;
+  if (!r?.port || !r.seas.length) return `There is no harbour to turn back to: ${on}`;
+  if (!allied(g, f.nat, r.ctrl)) return `${p.fromPort} is lost: ${on}`;
+  if (harbourShut(g, f.nat, r) || !voyageWay(g, f, r)) return `No way back to ${p.fromPort} is open: ${on}`;
+  return null;
+}
+
 /**
  * Turns a fleet in passage back to the harbour it left, by the same reckoning from the sea it is on: within its reach
  * it is back in harbour this month, beyond it in passage again. False where it is in no passage, or the harbour it left
@@ -3334,9 +3346,8 @@ function setOut(g: Game, f: Fleet, way: number[], from: { base: number; port: st
  */
 export function turnBack(g: Game, f: Fleet): boolean {
   const p = f.passage;
-  if (!inPassage(f) || !p || p.from < 0) return false;
+  if (whyNoTurnBack(g, f) !== null || !p) return false;
   const r = g.regions[p.from];
-  if (!r?.port || !r.seas.length || !allied(g, f.nat, r.ctrl) || harbourShut(g, f.nat, r)) return false;
   const way = voyageWay(g, f, r);
   if (!way) return false;
   const to = { base: f.base, port: f.port, home: f.home }, beat = f.station;
@@ -6859,8 +6870,8 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
   // (Release 2, voyage.ts) Each fleet's log has the action, from its own side: a record only, nothing with that switch off.
   const sankA = total(def), sankD = total(att);
   const airOurs = byAir ? ', with the aircraft from the coast' : '', airTheirs = byAir ? ' and the aircraft from its coast' : '';
-  mine.forEach((f, i) => noteFight(g, f, `${won ? 'Won' : 'Lost'} a fleet action ${where} against ${names(met)}${won ? airOurs : airTheirs}: sank ${shipList(sankA)}, lost ${shipList(att[i].sunk)}.`));
-  met.forEach((f, i) => noteFight(g, f, `${won ? 'Lost' : 'Won'} a fleet action ${where} against ${names(mine)}${won ? airTheirs : airOurs}: sank ${shipList(sankD)}, lost ${shipList(def[i].sunk)}.`));
+  mine.forEach((f, i) => noteFight(g, f, `${won ? (shipCount(sankA) ? 'Won' : 'Held') : 'Lost'} a fleet action ${where} against ${names(met)}${won ? airOurs : airTheirs}: sank ${shipList(sankA)}, lost ${shipList(att[i].sunk)}.`));
+  met.forEach((f, i) => noteFight(g, f, `${won ? 'Lost' : shipCount(sankD) ? 'Won' : 'Held'} a fleet action ${where} against ${names(mine)}${won ? airTheirs : airOurs}: sank ${shipList(sankD)}, lost ${shipList(def[i].sunk)}.`));
   return rep;
 }
 

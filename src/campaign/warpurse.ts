@@ -17,7 +17,7 @@ const WORKED = new Set(['capital', 'factories', 'occupied', 'homeland', 'land', 
 const shown = (pp: number): string => Math.round(pp * BUDGET.scale).toLocaleString('en-US');
 const listed = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** A share of industry, for the end of "goes from ... to ...". */
-const share = (x: number): string => (Math.abs(x - 0.5) < 0.005 ? 'half speed' : x >= 1 ? 'full war work' : `${Math.round(x * 100)} in 100`);
+const share = (x: number): string => (Math.abs(x - 0.5) < 0.005 ? 'half speed' : x >= 1 ? 'full war work' : `${Math.round(x * 100)}%`);
 
 const atPeaceShare = (g: Game, nat: string): number => footShare(g, nat, peaceFooting(g, nat) ?? PRODUCTION.peaceIncome);
 

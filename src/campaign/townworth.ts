@@ -30,10 +30,11 @@ import { wishMoney } from './wish';
  * `upkeep`: the months of upkeep and orders the plan keeps in hand. `grown`: the months the treasury grows with nothing
  * bought before the money is called idle. `bank`: how many infantry corps the treasury would pay for, over what the plan
  * keeps in hand, before it is idle although towns are being built; `begins`, how many before the months are counted;
- * `again`, after how many more of them he is told once more. `wounded`: the men a month a hospital must bring back
+ * `again`, after how many more of them he is told once more. `rich`: the months of income a treasury
+ * holds that lies idle whatever he buys, while it still grows. `wounded`: the men a month a hospital must bring back
  * to count while men are short.
  */
-export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, begins: 1, again: 6, wounded: 500 } as const;
+export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, begins: 1, again: 6, rich: 6, wounded: 500 } as const;
 
 const TOP = 3;
 

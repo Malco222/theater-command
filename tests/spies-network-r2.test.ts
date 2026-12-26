@@ -195,7 +195,7 @@ describe('the 3D game: the to-do column, the SPIES door and the enemy\'s agents 
     expect(v.spiesWaiting).toBe(1);
     const row = spies(v);
     expect(row.map((r) => r.t)).toEqual(['AN ENEMY WATCHER IS UNCOVERED']);
-    expect(row[0].tip).toMatch(/^A German watcher in Kent\. A watcher helps their side's attacks until arrested\. They stand on the map in their country's colours\. Open THE SECRET SERVICE to arrest them or turn them\.$/);
+    expect(row[0].tip).toMatch(/^A German watcher in Kent\. A watcher helps their side's attacks until arrested\. They stand on the map in their country's colours\. Open SPIES to arrest them or turn them\.$/);
     // Not yet found: not on the map.
     delete g.intel.foes[0].found;
     expect(TC.load(saveGame(g))!.foeAgents).toEqual([]);

@@ -156,6 +156,23 @@ namespace
 	{
 		return FString::Printf(TEXT("[%s,%d]"), *JsonQuote(Id), RegionId);
 	}
+	// ---- (release 2, tc.UI.ShortPages)
+	// (Release 2; Brian, 26 December 2026: "make it fun and easy to play and UI, make it smoother, faster, and cleaner to
+	// play". SEA CROSSINGS opened with 7,000 words that day, THE SECRET SERVICE with 1,800, YOUR STAFF with 1,500.) The
+	// rules cut a page to what matters this month and put the rest behind its own buttons (Rules/short-pages.ts): they are
+	// told so with every page asked for, so the switch counts from the next page he opens. -TheaterShortPages for a run;
+	// the ship list's row "shortpages" sets it.
+	TAutoConsoleVariable<int32> CVarShortPages(
+		TEXT("tc.UI.ShortPages"), 0,
+		TEXT("1 opens the campaign's pages short: the first lines of each row, the first rows of a long list, the texts that explain behind HOW IT WORKS, and MORE, SHOW ALL and PUT IT AWAY on the page itself; 0 every page whole, as before (as -TheaterShortPages)."),
+		ECVF_Default);
+	/** A room's page asked for: as PageArgs, and short where he has it so. (Also asked from the rules' own thread: tc.Speed.PressAside.) */
+	FString RoomArgs(const FString& Id, int32 RegionId)
+	{
+		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShortPages"));
+		return bAsked || CVarShortPages.GetValueOnAnyThread() != 0 ? FString::Printf(TEXT("[%s,%d,true]"), *JsonQuote(Id), RegionId) : PageArgs(Id, RegionId);
+	}
+	// ---- (end release 2)
 	FString RailShowArgs(const TArray<int32>& CorpsIds, const TArray<int32>& March, const FString& Army, const TArray<int32>& ArmyIds)
 	{
 		return FString::Printf(TEXT("[[%s],[%s]%s]"), *IdList(CorpsIds), *IdList(March), *ArmyArgs(Army, ArmyIds));
@@ -5170,6 +5187,7 @@ FLedger FCampaignSession::Ledger()
 			Entry->TryGetStringField(TEXT("name"), Way.Name);
 			Entry->TryGetStringField(TEXT("back"), Way.Back);
 			Entry->TryGetStringField(TEXT("when"), Way.When);
+			Entry->TryGetStringField(TEXT("more"), Way.More);
 			Entry->TryGetNumberField(TEXT("cost"), Way.Cost);
 			Entry->TryGetNumberField(TEXT("months"), Way.Months);
 			Entry->TryGetNumberField(TEXT("gain"), Way.Gain);
@@ -6125,12 +6143,13 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 	FOfficePage Out;
 	TSharedPtr<FJsonObject> Object;
 	bool bOk = false;
-	if (!CallRules(TEXT("page"), PageArgs(Id, RegionId), Object) || !Object.IsValid() || !Object->TryGetBoolField(TEXT("ok"), bOk) || !bOk)
+	if (!CallRules(TEXT("page"), RoomArgs(Id, RegionId), Object) || !Object.IsValid() || !Object->TryGetBoolField(TEXT("ok"), bOk) || !bOk)
 	{
 		return Out;
 	}
 	Out.bValid = true;
-	Out.Id = Id;
+	int32 Part = INDEX_NONE; // (release 2, tc.UI.ShortPages: "staff~row.one" is the page staff with that part of it opened or put away)
+	Out.Id = Id.FindChar(TEXT('~'), Part) ? Id.Left(Part) : Id;
 	Object->TryGetStringField(TEXT("title"), Out.Title);
 	Object->TryGetStringField(TEXT("headline"), Out.Headline);
 	Object->TryGetStringField(TEXT("note"), Out.Note);
@@ -7531,7 +7550,7 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 			bool bInTurn = Next.Fleet == INDEX_NONE || AskInTurn(TEXT("fleetInHand"), RegionArgs(Next.Fleet)).IsValid();
 			for (int32 Index = 0; bInTurn && Index < Next.Rooms.Num(); ++Index)
 			{
-				const TSharedPtr<FJsonObject> Read = AskInTurn(TEXT("page"), PageArgs(Next.Rooms[Index].Key, Next.Rooms[Index].Value));
+				const TSharedPtr<FJsonObject> Read = AskInTurn(TEXT("page"), RoomArgs(Next.Rooms[Index].Key, Next.Rooms[Index].Value));
 				bool bReads = false;
 				bInTurn = Read.IsValid() && !(Read->TryGetBoolField(TEXT("ok"), bReads) && bReads); // (a room that does not read: the next one)
 			}

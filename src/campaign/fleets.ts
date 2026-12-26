@@ -436,9 +436,10 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
       divs += c.divs;
     }
     cut = base;
-    result = cut > 0
-      ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
-      : 'The guns found little to hit.';
+    // (The words' reading of 26 December 2026, find 9: a cut that rounds to nothing says so, not "by 0%".)
+    result = Math.round(cut * 100) > 0
+      ? `The shelling wore down ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
+      : cut > 0 ? 'The shelling did the troops little harm.' : 'The guns found little to hit.';
   } else if (what === 'town') {
     const hit = hitTown(g, r, 'shell', townShare('shell', plan.guns) * rng.range(0.85, 1.15));
     works = hit.works; cut = hit.org; divs = hit.divs;

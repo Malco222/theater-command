@@ -1300,7 +1300,7 @@ export function depotsMonth(g: Game, nat: string): void {
     const say = (at: number[], text: string): void => { if (at.length) headline(g, 'battle', text, nat, at[0], { arm: 'land' }); };
     say(news.first, `No ship reaches ${names(news.first)} any more: your troops there live on what is in store, and no replacements come from home.`);
     say(news.half, `Half the stores at ${names(news.half)} are gone: no lorry goes over the border any more, and troops beyond it go hungry.`);
-    say(news.spent, `The stores at ${names(news.spent)} are spent: your troops there live off the land, and about ${Math.round(100 * CUTOFF.fade)} in 100 of them are lost each month until your ships can reach them again.`);
+    say(news.spent, `The stores at ${names(news.spent)} are spent: your troops there live off the land, and about ${Math.round(100 * CUTOFF.fade)}% of them are lost each month until your ships can reach them again.`);
     say(news.full, `The stores at ${names(news.full)} are full again.`);
   }
   if (g.supplyDirty) computeSupply(g);
@@ -4813,6 +4813,13 @@ const CAP_MARKS = capData as unknown as { overseas?: string[]; home?: string[]; 
 const OUT_FIX = new Set<string>(CAP_MARKS.overseas ?? []);
 const IN_FIX = new Set<string>(CAP_MARKS.home ?? []);
 const yieldMarks = (g: Game): boolean => g.flags.open === 1 && g.flags.yieldRule === 1;
+/**
+ * Ground the map leaves unmarked that is no part of the home country: of the list above, what borders none of its home ground
+ * (Syria, Albania, Spanish Morocco; Bohemia and Moravia lie inside Germany). A home country that falls does not take it along
+ * (exile.ts; the campaign playtest of 26 December 2026, find 3: with France's fall Germany held Syria, and Lebanon beside it fought on).
+ */
+export const landApart = (g: Game, r: Region): boolean =>
+  !r.overseas && OUT_FIX.has(r.name) && !r.nb.some((j) => { const o = g.regions[j]; return o.owner === r.owner && !o.overseas && !OUT_FIX.has(o.name); });
 /** The record's formal annexations, by province (capitulations.json 'annexed'): who annexed it, and from which month. */
 const ANNEXED = new Map<string, { by: string; from: number }>();
 for (const a of CAP_MARKS.annexed ?? []) for (const name of a.regions) ANNEXED.set(name, { by: a.by, from: a.from });

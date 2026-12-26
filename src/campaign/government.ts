@@ -531,19 +531,19 @@ export function directiveOdds(g: Game, nat: string, region: number): number {
 }
 
 /**
- * The odds an enemy could bring against a place of the nation's own, and who: the attack card as the enemy's staff
- * would read it with its corps within two provinces brought up. Null where no enemy can reach it.
+ * The odds an enemy could bring against a place of the nation's own, its chance and who: the attack card as the enemy's
+ * staff would read it with its corps within two provinces brought up. Null where no enemy can reach it.
  */
-export function threatOdds(g: Game, nat: string, region: number): { odds: number; by: string } | null {
+export function threatOdds(g: Game, nat: string, region: number): { odds: number; chance: number; by: string } | null {
   const r = g.regions[region];
   if (!r) return null;
   const foes = new Set<string>();
   for (const j of r.nb) for (const c of g.regions[j].units) if (!c.dead && atWar(g, armyOf(c), nat)) foes.add(armyOf(c));
-  let best: { odds: number; by: string } | null = null;
+  let best: { odds: number; chance: number; by: string } | null = null;
   for (const e of [...foes].sort()) {
     if (!atWar(g, e, r.ctrl) && !hostileUnits(g, r, e).length) continue;
-    const odds = cardOdds(g, e, r, GOV.directives.take.reach);
-    if (odds > 0 && (!best || odds > best.odds)) best = { odds, by: e };
+    const { odds, chance } = cardReads(g, e, r, GOV.directives.take.reach);
+    if (odds > 0 && (!best || odds > best.odds)) best = { odds, chance, by: e };
   }
   return best;
 }
@@ -681,7 +681,7 @@ function toHold(g: Game, nat: string): { r: Region; odds: number; by: string | n
 }
 
 /** Odds in words, as a staff would say them: "about 1.8 to 1", "about 3 to 1", "better than 10 to 1". */
-function oddsWords(odds: number): string {
+export function oddsWords(odds: number): string {
   if (odds >= 10) return 'better than 10 to 1';
   const x = odds >= 3 ? Math.round(odds * 2) / 2 : Math.round(odds * 10) / 10;
   return `about ${x} to 1`;
