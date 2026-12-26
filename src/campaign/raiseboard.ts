@@ -139,6 +139,12 @@ function menNeed(g: Game, nat: string, heads: number, men: number): { need: Boar
   return { need, turns: Math.min(turns, FAR), age };
 }
 
+/** (forces.ts) What a call-up of more of the player's people does for units that take so many men together: the press and its price, and the turns until the men are there. Null where they are there already, or no more can be called. */
+export function callUpFor(g: Game, nat: string, divs: number): { label: string; capital: number; why: string | null; turns: number } | null {
+  const m = menNeed(g, nat, divs * MEN_PER_DIV, menLeft(g, nat)), f = m.need.fix;
+  return f?.do === 'callup' ? { label: f.label, capital: f.capital, why: f.why, turns: m.turns } : null;
+}
+
 const people = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1000 ? (Math.round(n / 100) * 100).toLocaleString('en-US') : String(Math.max(0, Math.round(n))));
 
 /** The unit an order is, for its picture, its words and the plans it serves: 'arm', 'heavy', 'ftr', 'bb'. */

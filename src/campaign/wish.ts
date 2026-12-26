@@ -54,6 +54,8 @@ export interface Wish {
   gave?: number;
   /** The teams taken off other work for its research: which work, for which technology, and the turn it was. */
   lent?: { of: string; tech: string; turn: number }[];
+  /** The force it is a part of, by its number, and that force's name inside a sentence (forces.ts). None for a unit he asked for by itself. */
+  force?: number; group?: string;
 }
 
 export const wishOn = (g: Game): boolean => g.flags.open === 1 && g.flags['wish:on'] === 1;
@@ -77,7 +79,10 @@ const PROPER = /^(Commonwealth|Guards|Marines|Ardennes|Evzones|Legion|New Zealan
 export const saidName = (name: string): string => (PROPER.test(name) || (/ tanks$/.test(name) && !/^(Heavy|Light)/.test(name)) ? name : name.charAt(0).toLowerCase() + name.slice(1));
 /** Whether that name is spoken of as "are here" and "them". */
 export const manyOf = (name: string): boolean => /s( from .+)?$/i.test(name) && !/corps$/i.test(name);
-export const wishFor = (g: Game, nat: string | null, key: string): Wish | undefined => wishesOf(g, nat).find((w) => w.key === bare(key) && w.came === undefined);
+/** The unit he asked for by itself, by its key. (One that belongs to a force is the force's, and he may ask for another beside it.) */
+export const wishFor = (g: Game, nat: string | null, key: string): Wish | undefined => wishesOf(g, nat).find((w) => w.key === bare(key) && w.came === undefined && w.force === undefined);
+/** What a wish is called where the units he asked for are named together: a force by its own name and each once, any other unit by its name. */
+export const askedNames = (list: Wish[]): string[] => [...new Set(list.map((w) => w.group ?? saidName(w.name)))];
 
 /** Writes the list back, leaving nothing behind where it is empty. */
 function keep(g: Game, nat: string, list: Wish[]): void {
@@ -108,13 +113,13 @@ export const wishMoney = (g: Game, nat: string): number => wishesOf(g, nat).redu
 export const wishMen = (g: Game, nat: string): number => wishesOf(g, nat).reduce((t, w) => t + (w.men ?? 0), 0);
 /** The turns past the promised day from which the list tells him that a unit comes later, and the turns before it tells him of that unit again: three, or a sixth of a long road. (The second playtest: a battleship 22 turns away was told of as late for three, and was back in time a month after.) */
 export const LATE = 3;
-const lateFrom = (w: Wish): number => Math.max(LATE, Math.ceil((w.due - w.since) / 6));
+const lateFrom = (w: Pick<Wish, 'due' | 'since'>): number => Math.max(LATE, Math.ceil((w.due - w.since) / 6));
 /**
  * As a month opens: a unit that comes that much after the day promised at the press, `day` as things stand, is
  * told of on his list that month; and again only when it has moved as far once more, or was back on its day in between.
  * (In a war that goes badly the day moves every month: so not twice within LATE turns either.)
  */
-export function noteLate(g: Game, w: Wish, day: number): void {
+export function noteLate(g: Game, w: Pick<Wish, 'due' | 'since' | 'order' | 'came' | 'told' | 'late'>, day: number): void {
   if (w.order !== undefined || w.came !== undefined || day <= w.due) { delete w.told; delete w.late; return; }
   if (day - (w.told ?? w.due) < lateFrom(w) || (w.late !== undefined && g.turn - w.late < LATE)) return;
   w.told = day; w.late = g.turn;
@@ -232,18 +237,21 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
   const reserve = pool && new Store(turns.map((t) => Math.max(0, pool.have + pool.month * t - Math.min(pool.short, pool.rate * t))));
   const free = new Map<string, number>(), taken = new Map<string, [number, number][]>(); // (each place that builds: the turn it is free, and when it is spoken for)
   for (const a of aims) for (const l of a.road.lines) free.set(l.id, l.free);
+  const put = new Map<string, { n: number; end: number }>(); // (the works begun for one of them, and the turn they stand: the next that needs them pays for none twice)
   const n = aims.length, out: Laid = { roads: [], at: Array(n).fill(MOST), men: Array(n).fill(0), else: Array(n).fill(0), room: Array(n).fill(0), city: Array(n).fill(-1), money: Array(n).fill(0), heads: Array(n).fill(0), free: { money: 0, men: 0 }, lent, back };
   out.roads = aims.map(() => ({ legs: [], ready: FAR }));
   for (const i of order) {
     const a = aims[i], W = a.road.works, legs = out.roads[i].legs, first = a.first ?? 0, had = purse.free(aside), stood = reserve?.free() ?? 0;
     out.room[i] = purse.room(0);
     if (a.road.stuck || !s) continue;
-    let from = -1, end = W?.left ?? 0;
-    for (const c of W?.costs ?? []) {
+    const site = W ? `${W.what}:${W.region}` : '', went = put.get(site);
+    let from = -1, end = Math.max(W?.left ?? 0, went?.end ?? 0);
+    for (const c of W?.costs.slice(went?.n ?? 0) ?? []) {
       const t = purse.when(c, Math.max(first, from));
       if (t < MOST) purse.take(c, t);
       from = from < 0 ? t : from; end = Math.max(end, t + W!.turns);
     }
+    if (W && W.costs.length > (went?.n ?? 0)) put.set(site, { n: W.costs.length, end });
     const learned = a.road.tech.reduce((t, id) => Math.max(t, s.done.includes(id) ? 0 : seen.get(id)?.to ?? MOST), 0);
     if (a.call && reserve && a.road.called < MOST) reserve.add(Math.max(0, a.men - reserve.room(a.road.called)), a.road.called);
     const own = Math.max(first, learned, end, a.road.line, a.road.arms);
@@ -402,20 +410,23 @@ export function whyNoWish(g: Game, nat: string, u: BoardUnit): string | null {
   if (u.state === 'ready') return 'You can order it now.';
   if (wishFor(g, nat, u.key)) return 'Your staff is at work on it already.';
   if (u.road.stuck) return u.why ?? 'Nothing your staff can do brings it now.';
-  if (wishesOf(g, nat).filter((w) => w.came === undefined).length >= WISHES) return `Your staff is at work on ${WISHES} units already. Drop one, or wait until one is here.`;
+  if (wishesOf(g, nat).filter((w) => w.came === undefined && w.force === undefined).length >= WISHES) return `Your staff is at work on ${WISHES} units already. Drop one, or wait until one is here.`;
   return null;
 }
 
 /** He wants this unit: his staff goes to work on it. `due` is the turn it is to stand. */
 export function addWish(g: Game, nat: string, u: BoardUnit, due: number): Wish | null {
-  if (whyNoWish(g, nat, u) !== null) return null;
+  return whyNoWish(g, nat, u) !== null ? null : layWish(g, nat, u, due);
+}
+/** The wish itself, whatever its card says: a force (forces.ts) holds units that he could order today, and two of a kind. */
+export function layWish(g: Game, nat: string, u: BoardUnit, due: number): Wish {
   const w: Wish = { key: bare(u.key), name: wholeName(u), since: g.turn, due, steps: [], ...(u.key.startsWith('corps:') ? { ask: Math.max(1, Math.round(u.men)) } : {}) };
   keep(g, nat, [...wishesOf(g, nat), w]);
   return w;
 }
 /** He no longer wants it: the staff takes no further step. What was begun goes on. */
-export function dropWish(g: Game, nat: string, key: string): Wish | null {
-  const w = wishFor(g, nat, key);
+export function dropWish(g: Game, nat: string, which: string | Wish): Wish | null {
+  const w = typeof which === 'string' ? wishFor(g, nat, which) : wishesOf(g, nat).find((x) => x === which);
   if (!w) return null;
   keep(g, nat, wishesOf(g, nat).filter((x) => x !== w));
   // (Pressed and thought better of in one month: the team taken off its work for it is back there as if nothing had been, unless another unit may need what it began.)
@@ -439,8 +450,8 @@ export function orderLost(g: Game, nat: string, id: number): void {
   const w = wishesOf(g, nat).find((x) => x.came === undefined && x.order === id);
   if (w) { delete w.order; delete w.placed; delete w.city; delete w.label; delete w.divs; }
 }
-/** The wishes whose unit came as this month opened. */
-export const wishesCame = (g: Game, nat: string | null): Wish[] => wishesOf(g, nat).filter((w) => w.came === g.turn);
+/** The units he asked for by themselves that came as this month opened. (A force is told of once, when the last of it is here: forces.ts forcesCame.) */
+export const wishesCame = (g: Game, nat: string | null): Wish[] => wishesOf(g, nat).filter((w) => w.came === g.turn && w.force === undefined);
 /** The wish an order on the queue was placed for, if any: taking the order back ends it. */
 export const wishOfOrder = (g: Game, nat: string | null, id: number): Wish | undefined => wishesOf(g, nat).find((w) => w.came === undefined && (w.order === id || !!w.works?.includes(id)));
 
@@ -453,7 +464,9 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
   let list = wishesOf(g, nat);
   if (!n?.alive || !list.length) return out;
   // What arrived last month has been told of. What was ordered and stands no longer on the queue has come, or was lost with its city.
-  list = list.filter((w) => w.came === undefined || w.came >= g.turn);
+  // (The units of a force stay on the list until the last of them has come and been told of.)
+  const whole = (id: number): boolean => list.some((x) => x.force === id && (x.came === undefined || x.came >= g.turn));
+  list = list.filter((w) => w.came === undefined || w.came >= g.turn || (w.force !== undefined && whole(w.force)));
   for (const w of list) {
     if (w.order === undefined || w.came !== undefined) continue;
     const b = n.queue.find((x) => x.id === w.order);
@@ -572,7 +585,7 @@ function stillHad(g: Game, nat: string, hands: WishHands, list: Wish[]): Wish[] 
 
 /** "your heavy tanks, which wait for men and come 2 turns later for it": the units one goes before. */
 export function firstWords(late: { w: Wish; turns: number; men: boolean }[]): string {
-  const names = late.map(({ w }) => `your ${saidName(w.name)}`), many = late.length > 1 || manyOf(late[0].w.name), most = Math.max(...late.map((x) => x.turns));
+  const names = askedNames(late.map(({ w }) => w)).map((x) => `your ${x}`), many = names.length > 1 || manyOf(late[0].w.group ?? late[0].w.name), most = Math.max(...late.map((x) => x.turns));
   return `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}, which ${late.every((x) => x.men) ? `${many ? 'wait' : 'waits'} for men and ` : ''}${many ? 'come' : 'comes'} ${most >= MOST - LATE ? 'much' : most === 1 ? 'a turn' : `${most} turns`} later for it`;
 }
 
