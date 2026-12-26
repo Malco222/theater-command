@@ -185,6 +185,8 @@ namespace LandJson
 					if (P < End && *P == '}') { ++P; }
 					else
 					{
+						Out.Keys.reserve(4);
+						Out.Values.reserve(4);
 						for (;;)
 						{
 							Space();
@@ -213,6 +215,7 @@ namespace LandJson
 					if (P < End && *P == ']') { ++P; }
 					else
 					{
+						Out.Items.reserve(4); // (a point is three or four numbers: as much as growing one by one comes to)
 						for (;;)
 						{
 							Out.Items.emplace_back();
