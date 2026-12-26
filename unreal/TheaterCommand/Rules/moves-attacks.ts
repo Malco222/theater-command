@@ -92,6 +92,7 @@ function yours(s: Game, x: GoodAttack): string {
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;
   if (x.trap?.behind.length) return `${outweighed(s, x)} with nobody left at ${names(s, x.trap.behind)} behind them, so it is yours to call.`;
   if (x.thin.length) return `It would leave ${names(s, x.thin)} no stronger than the enemy who would then stand beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
+  if (x.post?.length) return `Your staff would keep these troops at ${names(s, x.post)} as a guard, so it is yours to call.`;
   if (Math.round(x.chance * 100) < SURE * 100) return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
   if (x.dear) return 'It is dear even if it is won, so it is yours to call.';
   return 'What stands there is half a guess, so it is yours to call.';

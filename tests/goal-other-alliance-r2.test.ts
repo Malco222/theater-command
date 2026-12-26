@@ -11,7 +11,7 @@ const line = (town: string): string => {
   const p = TC().page('goals') as { sections: { rows: { title: string; lines: string[] }[] }[] };
   return p.sections.flatMap((x) => x.rows).find((r) => r.title.endsWith(town))!.lines.join(' ');
 };
-const italy = (align: 'axis' | 'neutral'): void => {
+const italy = (align: 'axis' | 'leaning_axis'): void => {
   TC().start({ human: 'ITA', view: 'grand', seed: 4, world: true, level: 'colonel', depth: 'theatre' });
   const g = loadGame((TC().save() as { text: string }).text)! as Game;
   g.nations.ITA.align = align;
@@ -25,7 +25,7 @@ describe('a town of a goal that the other alliance holds', () => {
     expect(line('Athens')).toBe('Held by Greece, no enemy of yours: it counts the day Greece is your ally, or the day you take it in a war of your own.');
   }, 60000);
   it('is said as before of a country in no alliance', () => {
-    italy('neutral');
+    italy('leaning_axis');
     expect(line('Cairo')).toBe('Held by the United Kingdom, no enemy of yours: it counts the day the United Kingdom is your ally.');
   }, 60000);
 });

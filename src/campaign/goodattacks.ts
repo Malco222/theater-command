@@ -79,6 +79,8 @@ export interface GoodAttack {
   bare: number[];
   /** Towns of his a win would leave empty with nobody beside them but the army just beaten, which can come round into them the same month. (The attack card's own warning.) */
   round: number[];
+  /** Without a guard his staff would keep there is no attack worth making, and with those corps it is a sure one: the provinces that guard would stand in (pinnedBy). */
+  post?: number[];
   /** It takes troops from the seat of his government in exile that a landing there asks for, and without them there is no attack worth making (lastseat.ts seatShort). */
   seat?: true;
   /** Provinces where his army is the stronger today and would be no stronger than the enemy beside it with these corps gone. */
@@ -221,10 +223,37 @@ function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook,
   };
 }
 
+/**
+ * An attack that his staff's guard takes every corps from, or all but too few, and that stands at SURE or better with them.
+ * (The newcomer's playtest of 26 December 2026, night round: Italy at Salonika, its aim Athens two marches on, 79% on the
+ * province between with three corps against one. All three were the guard of Salonika, so the page of "every place your
+ * armies could take this month" did not name it, and whoever goes by the page stood there.) As few of that guard go as leave
+ * it a sure one. The row says what it leaves behind, and it is his to call: no press for all takes it. Null where it would
+ * lay his capital open, or ground beside it.
+ */
+function pinnedBy(g: Game, me: string, all: Corps[], spared: Corps[], r: Region, seen: Uint8Array): GoodAttack | null {
+  const cap = g.nations[me].capital, force = (cs: Corps[]): Corps[] => { const cut = limitAttackers(g, jointForce(g, cs, r), r); return cut.length < cs.length ? force(cut) : cut; };
+  let go = force(all.filter((c) => c.reg !== cap));
+  if (!go.some(fights) || go.every((c) => spared.includes(c))) return null;
+  const good = (x: Outlook | null): x is Outlook => !!x && Math.round(x.chance * 100) >= SURE * 100;
+  let look = attackOutlook(g, go, r);
+  if (!good(look)) return null;
+  for (const c of go.filter((x) => !spared.includes(x)).sort((a, b) => weight(g, [a]) - weight(g, [b]) || a.id - b.id)) {
+    const few = go.filter((x) => x !== c), then = few.some(fights) ? attackOutlook(g, few, r) : null;
+    if (good(then)) { go = few; look = then; }
+  }
+  const open = leftEmpty(g, me, go, r, seen, true).places.filter((p) => !p.stay.length || p.cut || p.strands);
+  if (open.some((p) => p.region === cap || g.regions[p.region].nb.includes(cap))) return null;
+  const row = rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, open.filter((p) => !p.beaten).map((p) => p.region), open.filter((p) => p.beaten).map((p) => p.region), thinned(g, me, go, r, seen).map((x) => x.region), trapAt(g, me, go, r, seen));
+  return { ...row, post: fromOf(go.filter((c) => !spared.includes(c))), sure: false };
+}
+
 /** One attack on a province by such of these corps as can be spared for it; null under FAIR. Where it would thin a front too much, the same with enough of them kept at home, if that is a sure one (`spare` false: these corps as they are). */
 function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array, spare = true): GoodAttack | null {
+  let spared: Corps[] = [];
   const ask = (cs: Corps[], beaten: boolean, strip = false): { row: GoodAttack; go: Corps[]; thin: ReturnType<typeof thinned> } | null => {
     const { go, bare, round } = sparing(g, me, cs, r, seen, beaten, strip);
+    if (!strip) spared = go;
     if (!go.length) return null;
     const look = attackOutlook(g, go, r);
     if (!look || look.chance < FAIR) return null;
@@ -238,7 +267,7 @@ function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array
     // could take" did not name it.) The row stands, says what the attack takes from the seat, and is his to call.
     const inSeat = (c: Corps): boolean => c.reg === g.nations[me].capital;
     const over = inExile(g, me) && all.some(inSeat) ? ask(all, false, true) : null;
-    if (!over) return null;
+    if (!over) return spare ? pinnedBy(g, me, all, spared, r, seen) : null;
     // (Find 24, the same town: that row took all three corps, and with Bandoeng won the campaign was over the month after. With
     // one of the three it was 75%, and Batavia stood.) So the strongest of the seat's go alone, as few as leave it a good attack.
     const from = over.go.filter(inSeat).sort((a, b) => weight(g, [b]) - weight(g, [a]) || a.id - b.id);
