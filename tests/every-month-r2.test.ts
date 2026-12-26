@@ -293,6 +293,11 @@ describe('a chore he gives month after month', () => {
     expect(says([20, 21], 'postidle', 'ITA').concat(says([22], 'home:plan:50', 'ITA'))).toEqual([]);
     expect(says([23, 24, 25, 26], 'moves:send:0', 'ITA')).toEqual([]);
     expect(says([1, 2], 'repair:all', 'JAP').concat(says([3], 'repair:all', 'USA'))).toEqual([]);
+    // Nothing is said of an order that stands: what he presses then is for those that came free since.
+    for (const [key, press] of [['sendk', 'moves:send'], ['holdk', 'postidle'], ['repk', 'repair:all'], ['plank', 'home:plan:50']]) {
+      const with_ = (on: number): number[] => [1, 2, 3].filter((turn) => sayOnce({ human: 'SWE', turn, flags: { [`${key}:SWE`]: on } } as unknown as Game, press) !== '');
+      expect([with_(1), with_(0)]).toEqual([[], [3]]);
+    }
   });
 
   it('is told of in the notice of the press itself', () => {

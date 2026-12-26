@@ -140,6 +140,8 @@ const CHORES: { what: Chore; press: RegExp; where: string }[] = [
   { what: 'hold', press: /^postidle$/, where: 'HOLD THEM EVERY MONTH, on MOVE THE ARMY,' },
 ];
 const CHORE = { told: 3, again: 6, gap: 2 };
+/** Where each of the four orders stands in the saved war (those of MOVE THE ARMY: sendKept in moves-page.ts, holdKept in moves-open.ts). */
+const STANDS: Record<Chore, string> = { ...KEY, send: 'sendk', hold: 'holdk' };
 let pressed: { nat: string; turn: number; by: Partial<Record<Chore, { turn: number; n: number }>> } = { nat: '', turn: 0, by: {} };
 /**
  * What the answer to a chore adds the third time he gives it in a row (a month between is let pass), and every six times
@@ -147,7 +149,9 @@ let pressed: { nat: string; turn: number; by: Partial<Record<Chore, { turn: numb
  */
 export function sayOnce(g: Game, act: string): string {
   const c = CHORES.find((x) => x.press.test(act)), nat = g.human;
-  if (!c || !nat) return '';
+  // (Nothing to say where the order stands already. Japan, November 1939: SEND THEM UP EVERY MONTH given in September, and the
+  // press for those an attack had freed since was answered with "You give this order nearly every month. SEND THEM UP EVERY MONTH ...".)
+  if (!c || !nat || g.flags?.[`${STANDS[c.what]}:${nat}`] === 1) return '';
   if (pressed.nat !== nat || g.turn < pressed.turn) pressed = { nat, turn: g.turn, by: {} };
   pressed.turn = g.turn;
   const was = pressed.by[c.what];
