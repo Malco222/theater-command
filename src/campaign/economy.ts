@@ -434,6 +434,11 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
 
 /** A nation's books for the month: where the money comes from, what the forces cost, and what is left. */
 export function ledger(g: Game, nat: string): Ledger {
+  // (Speed, 26 December 2026: one page closed the same books more than once, each time a walk of every province. Once a look, look.ts.)
+  const L = lookAt(g);
+  return L ? L.once(`ledger:${nat}`, () => booksNow(g, nat)) : booksNow(g, nat);
+}
+function booksNow(g: Game, nat: string): Ledger {
   const n = g.nations[nat];
   const budget = budgeted(g);
   const provinces: Ledger['provinces'] = [];

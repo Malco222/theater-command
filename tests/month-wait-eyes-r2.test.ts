@@ -9,6 +9,7 @@ import { atWar, createGame, declareWar } from '../src/campaign/game';
 import { reckon } from '../src/campaign/ashore';
 import { characterOf, holdsAshore, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { looking, whatIf } from '../src/campaign/look';
 import type { Game } from '../src/campaign/types';
 
 /** A grand campaign France leads (seed 3), her first month open, at war with Germany, the computer staffs under the fog. */
@@ -47,6 +48,17 @@ describe('a staff keeps its eye while it asks', () => {
     const other = opened();
     const first = staffEyesKept(g, outer, () => eyeOf(g));
     expect(staffEyesKept(other, outer, () => eyeOf(other))).not.toBe(first);
+  });
+
+  // (Speed, 26 December 2026: the chief's list asked for a new eye for every shore a landing can sail for, at every click.)
+  it('is one eye for a whole look at the war, and a new one where a look changes the war to ask what if', () => {
+    const g = opened();
+    const [a, b, tried, after] = looking(g, () => [eyeOf(g), eyeOf(g), whatIf(() => eyeOf(g)), eyeOf(g)]);
+    expect(b).toBe(a);
+    expect(tried).not.toBe(a);
+    expect(after).toBe(a);
+    // The next look has its own.
+    expect(looking(g, () => eyeOf(g))).not.toBe(a);
   });
 
   it('weighs every harbour the same with the kept eye as with a new eye for each', () => {
