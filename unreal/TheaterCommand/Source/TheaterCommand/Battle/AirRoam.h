@@ -21,6 +21,7 @@
 #include "Battle/AirDesk.h"
 #include "Battle/AirShow.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <vector>
@@ -40,6 +41,11 @@ public:
 	static constexpr int RoundMost = 2, TakenMost = 3;
 	/** Real seconds each lasts at the most, and none is cut from sooner than LeastS unless what it is with is gone. */
 	static constexpr double BesideS = 8.0, PastS = 9.0, WideS = 9.5, ChaseS = 7.5, PairS = 7.5, DownS = 9.0, LeastS = 3.2;
+	/** No picture is to stand for a blink between two others (real seconds): none is begun, nor a film that can wait, before the
+	 * picture has stood StandS since it was last cut (Stood); and where another shot is to have it within NearS, a shot that has
+	 * run its time stays on until then, LingerS at the most. The bomb run's eye takes it at 3,026 m, NearS after his bombers
+	 * have passed NearM (metres); one ended by what became of him it is with stays EndMoreS (air seconds). */
+	static constexpr double StandS = 2.6, NearS = 4.0, LingerS = 5.0, NearM = 3200.0, EndMoreS = 1.6;
 	/** No two of a kind last quite as long: so much more or less (a share). */
 	static constexpr double LongMore = 0.16;
 	/** At more air seconds to a real one than this it stays away: he is in a hurry. */
@@ -117,9 +123,27 @@ public:
 		double Pace = 0.5;     // the air seconds to a real one his own pace runs at
 		bool bFree = true;     // the strategy camera is his, nothing is in his hand or followed, and no other shot has it
 		bool bSoon = false;    // another shot is about to have it: none is begun
+		bool bNear = false;    // another is to have it within NearS: one that has run its time stays until then
+		bool bDarkens = false; // the picture is going black, or is not whole again yet: none is begun, one that is on stays until it is black
+		double Stood = 1e3;    // real seconds since the picture was last cut, whoever had it (Stands)
 		double Heading = 0.0, Pitch = -12.0; // the way his own camera looks: degrees clockwise from north, and up
 		AirShow::Vec Sun;      // the way to the sun (none: no side is chosen for its light)
 		double Base = 0.0;     // the cloud deck's underside (metres; its top is the show's CloudTop, 0 no deck)
+	};
+
+	/** How long the picture has stood since it was last cut, whoever has it: stepped once a frame with who that is (0 his own
+	 * camera, any other number a shot of the game's own) and whether it was cut in itself. */
+	struct Stands
+	{
+		double For = 1e3;
+		int Whose = 0;
+
+		double Step(int Who, bool bCut, double Real)
+		{
+			For = Who != Whose || bCut ? 0.0 : For + std::max(0.0, Real);
+			Whose = Who;
+			return For;
+		}
 	};
 
 	/** Each frame once the show has advanced, after every other film has been watched. */

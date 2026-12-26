@@ -186,6 +186,15 @@ void AAirBattle::CityLook(double Real, bool bRunning)
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (bWasOn || !S.Clock.bQuestion);
 	Told.bHomeward = S.Desk.Head().bWinding;
 	Told.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)
+	// (the row flyRoam: the city burns on, so where it would begin now it waits until the picture before it has stood a moment,
+	// and holds the clock meanwhile, or the run home would be cut to black under it; off, never)
+	if (!bWasOn && S.Stood.For < AirRoam::StandS)
+	{
+		AirLookBack Try = S.LookBack;
+		Try.Watch(S.Show, S.Desk.MySideIndex(), S.City, Told);
+		S.bLookWaits = Try.On();
+		return;
+	}
 	S.LookBack.Watch(S.Show, S.Desk.MySideIndex(), S.City, Told);
 	if (S.LookBack.On() != bWasOn)
 	{

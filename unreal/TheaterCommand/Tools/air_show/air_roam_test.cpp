@@ -88,6 +88,9 @@ namespace
 		bool bPressed = false, bHers = false; // (as it began: a bomber somewhere has a fighter within 600 m going in at her; she, or one within 300 m, is such a one)
 	};
 
+	/** A picture that stands no longer than this between two others is a blink (real seconds). */
+	constexpr double BlinkS = 1.0;
+
 	/** What became of a battle. */
 	struct Seen
 	{
@@ -99,6 +102,10 @@ namespace
 		int Takes = 0;                // (his hand) how often he has taken it
 		double Longest = 0.0;         // milliseconds its longest look took
 		int After = 0;                // (his hand) frames it was on after a hand had moved
+		int Kept[3] = {};             // the other films: a crew's, the attack's, a collision's
+		int Blinks = 0;               // pictures cut from within BlinkS of the cut before them, whoever had it
+		double Shortest = 1e9;        // the shortest his own picture stood before a shot of this, the attack's or a collision's film
+		std::string Blinked;
 	};
 
 	void Play(const AirFeed::Recording& Rec, Seen& Out, bool bRoams, bool bHand)
@@ -160,6 +167,9 @@ namespace
 		double Quiet = 100.0, HomeOn = 0.0, EmptyOn = 0.0, SpeckOn = 0.0, OnFor = 0.0;
 		Vec Was;
 		bool bWasOn = false;
+		AirRoam::Stands Stood; // (as AAirBattle::PictureStands has it: with the row off it is never stepped, and holds nothing back)
+		int Before = 0;
+		double Kept = 0.0;
 		while (T < End - 1e-9)
 		{
 			// (half an air second in each of his, as the player's own pace is; the way out and home flown as fast as it is)
@@ -174,6 +184,16 @@ namespace
 			const bool bBombs = Bombs.Now().What != Part::None;
 			const bool bSoon = !Bombs.Over() && Bombs.RunFrom < 0.0 && AirBailFilm::RunSoon(Show, Desk.MySideIndex(), Rec.Board.TargetX, Rec.Board.TargetY);
 			const bool bWere[3] = { Crew.On(), Clash.On(), Crash.On() };
+			const auto Whose = [&] { return Crew.On() ? 3 : Clash.On() ? 4 : Crash.On() ? 5 : bBombs ? 6 : Roam.On() ? 7 : bFast ? 8 : 0; };
+			bool bNear = false;
+			if (bRoams)
+			{
+				const int Who = Whose();
+				const bool bCutIn = Who == 3 ? Crew.Now().bCut : Who == 4 ? Clash.Now().bCut : Who == 5 ? Crash.Now().bCut : Who == 6 ? Bombs.Now().bCut : Who == 7 && Roam.Now().bCut;
+				Stood.Step(Who, bCutIn, Dt);
+				bNear = (!Bombs.Over() && Bombs.RunFrom < 0.0 && AirBailFilm::RunSoon(Show, Desk.MySideIndex(), Rec.Board.TargetX, Rec.Board.TargetY, AirRoam::NearM)) || Crew.Waits(Show, AirRoam::NearS * 0.5);
+			}
+			const bool bYoung = Stood.For < AirRoam::StandS;
 			const auto Tell = [&](auto& Now, bool bOther, bool bWaits)
 			{
 				Now.Real = Dt;
@@ -187,7 +207,8 @@ namespace
 			Tell(ForCrash, Crew.On() || Clash.On(), bSoon);
 			Crash.Watch(Show, ForCrash);
 			AirClashFilm::Told ForClash;
-			Tell(ForClash, Crew.On() || Crash.On(), bSoon || Crew.Waits(Show));
+			Tell(ForClash, Crew.On() || Crash.On(), bSoon || Crew.Waits(Show) || bYoung);
+			ForClash.bNear = bNear;
 			Clash.Watch(Show, ForClash);
 			AirBailFilm::Told ForCrew;
 			Tell(ForCrew, Clash.On() || Crash.On(), bSoon);
@@ -195,6 +216,9 @@ namespace
 			if (Crew.On() && !bWere[0]) Out.Films += Said("crew %.2f of %.0f; ", Show.AirNow(), Crew.All.back().Plane);
 			if (Clash.On() && !bWere[1]) Out.Films += Said("attack %.2f by %.0f on %.0f; ", Show.AirNow(), Clash.All.back().First, Clash.All.back().Bomber);
 			if (Crash.On() && !bWere[2]) Out.Films += Said("collision %.2f of %.0f; ", Show.AirNow(), Crash.All.back().Bomber);
+			Out.Kept[0] += Crew.On() && !bWere[0] ? 1 : 0;
+			Out.Kept[1] += Clash.On() && !bWere[1] ? 1 : 0;
+			Out.Kept[2] += Crash.On() && !bWere[2] ? 1 : 0;
 			const bool bOthers = bBombs || Crew.On() || Clash.On() || Crash.On();
 			if (!bRoams)
 			{
@@ -206,9 +230,11 @@ namespace
 			Out.Takes += bMoved ? 1 : 0;
 			Quiet = bMoved ? 0.0 : Quiet + Dt;
 			AirRoam::Told Now;
-			Tell(Now, Crew.On() || Clash.On() || Crash.On(), (!Bombs.Over() && Bombs.RunFrom < 0.0 && AirBailFilm::RunSoon(Show, Desk.MySideIndex(), Rec.Board.TargetX, Rec.Board.TargetY, AirRoam::BombsM)) || Crew.Waits(Show));
+			Tell(Now, Crew.On() || Clash.On() || Crash.On(), (!Bombs.Over() && Bombs.RunFrom < 0.0 && AirBailFilm::RunSoon(Show, Desk.MySideIndex(), Rec.Board.TargetX, Rec.Board.TargetY, AirRoam::BombsM)) || Crew.Waits(Show) || Crash.Waits(Show));
 			Now.QuietFor = Quiet;
 			Now.Heading = 200.0;
+			Now.bNear = bNear || Crash.Waits(Show);
+			Now.Stood = Stood.For;
 			if (bMoved) Roam.GiveUp();
 			else if (!Roam.Over())
 			{
@@ -217,6 +243,21 @@ namespace
 				Out.Longest = std::max(Out.Longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count());
 			}
 			const bool bOn = Roam.On(), bCut = bOn && Roam.Now().bCut;
+			// (whose picture this frame is, and how long the one before it stood)
+			const int Who = Whose();
+			if (Who != Before)
+			{
+				// (but a collision: it is known some three air seconds before, and does not wait)
+				if (Kept < BlinkS && Before != 8 && Who != 8 && Who != 5 && !bHand)
+				{
+					++Out.Blinks;
+					Out.Blinked += Said(" %.0f after %.0f for %.2f s at air %.1f;", Who, Before, Kept, Show.AirNow());
+				}
+				if (Before == 0 && (Who == 4 || Who == 7)) Out.Shortest = std::min(Out.Shortest, Kept);
+				Kept = 0.0;
+				Before = Who;
+			}
+			Kept += Dt;
 			Out.After += bMoved && bOn ? 1 : 0;
 			Out.Both += bOn && bOthers ? 1 : 0;
 			const double HomeWas = HomeOn;
@@ -360,7 +401,12 @@ namespace
 		std::printf("%s%s: %.0f real s his, %d shots (%d beside, %d past, %d wide, %d chase, %d pair, %d down), %.0f s of them, his own picture %.0f s, %.0f on end at the most; its longest look %.1f ms\n", Path.substr(Path.find_last_of('/') + 1).c_str(), bMixed ? ", some of them high over the others" : bHigh ? ", at its real height" : "",
 			On.Free, static_cast<int>(On.Shots.size()), Kinds[1], Kinds[2], Kinds[3], Kinds[4], Kinds[5], Kinds[6], Shown, On.Home, On.HomeLong, On.Longest);
 		Check(On.Both == 0, "never with another shot", Said("%.0f frames", On.Both));
-		Check(On.Films == Off.Films && Hand.Films == Off.Films, "every other film as it is without", On.Films == Off.Films ? "" : Off.Films + " / " + On.Films);
+		// (they may begin a moment later, where the picture before them has only just been cut)
+		bool bKept = true;
+		for (int K = 0; K < 3; ++K) bKept = bKept && On.Kept[K] >= Off.Kept[K] && Hand.Kept[K] >= Off.Kept[K];
+		Check(bKept, "no other film lost to it", On.Films == Off.Films && Hand.Films == Off.Films ? "" : "without: " + Off.Films + " with: " + On.Films + " his hand: " + Hand.Films);
+		Check(On.Blinks == 0, "no picture stands for a blink between two others, but before a collision", On.Blinked);
+		Check(On.Shortest >= AirRoam::StandS - 0.1, "his own picture has stood a moment before one that can wait takes it", Said("%.1f real s at the least", On.Shortest > 1e8 ? 0.0 : On.Shortest));
 		Check(Twice == 0, "never the same twice running, but for a fall, or where there was nothing else for long", "");
 		Check(Specks <= 2.0 * AirRoam::DullS + 0.7, "never a picture of specks", Said("nobody of 60 px for %.1f real s at the most", Specks));
 		Check(EmptyLong <= 1.0, "never a second without an aircraft in the picture", Said("%.1f s at the most", EmptyLong) + Worst + Said("; %.1f of %.0f s in all", Empty, Shown));
@@ -465,9 +511,10 @@ namespace
 	void Source(const std::string& Root)
 	{
 		std::printf("the scene's side, from its source (%s)\n", Root.c_str());
-		std::string Rules, Ship, Scene, Roam, View, Hold, Hand;
+		std::string Rules, Ship, Scene, Roam, View, Hold, Hand, City, Clash, Crash;
 		if (!ReadText(Root + "/Battle/LandLive.cpp", Rules) || !ReadText(Root + "/Release2Ship.cpp", Ship) || !ReadText(Root + "/Battle/AirBattle.cpp", Scene) || !ReadText(Root + "/Battle/AirBattleRoam.cpp", Roam)
-			|| !ReadText(Root + "/Battle/AirBattleView.cpp", View) || !ReadText(Root + "/Battle/AirBattleHold.cpp", Hold) || !ReadText(Root + "/Battle/AirBattleScreen.cpp", Hand))
+			|| !ReadText(Root + "/Battle/AirBattleView.cpp", View) || !ReadText(Root + "/Battle/AirBattleHold.cpp", Hold) || !ReadText(Root + "/Battle/AirBattleScreen.cpp", Hand)
+			|| !ReadText(Root + "/Battle/AirBattleCity.cpp", City) || !ReadText(Root + "/Battle/AirBattleClashFilm.cpp", Clash) || !ReadText(Root + "/Battle/AirBattleCrashFilm.cpp", Crash))
 		{
 			Check(false, "read the scene's source", Root);
 			return;
@@ -485,7 +532,17 @@ namespace
 		Check(Count(Aim, "const bool bRoams = !bLookBack && !bShips && !bCrew && !bClash && !bCrash && S.Roam.On() && S.BombEye.Now().What == AirDesk::BombEye::Part::None;") == 1 && Count(Aim, ": bRoams ? S.Roam.Now() : S.BombEye.Now()") == 1
 			&& Count(Aim, "S.Roam.GiveUp();") == 1, "laid as the bomb run's eye is, after every other", "");
 		for (const char* Of : { "SAirBattleScreen::OnMouseButtonDown(", "SAirBattleScreen::OnMouseMove(", "SAirBattleScreen::OnMouseWheel(", "SAirBattleScreen::OnKeyDown(" }) Check(Count(Body(Hand, Of), "->HandMoved();") == 1, "his hand is told of", Of);
-		Check(Count(Look, "AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, AirRoam::BombsM);") == 1 && Count(Look, "S.BailFilm.Waits(S.Show)") == 1, "none begun just before the bombs or a crew's film", "");
+		Check(Count(Look, "AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, AirRoam::BombsM);") == 1 && Count(Look, "S.BailFilm.Waits(S.Show)") == 1 && Count(Look, "Told.bSoon = Told.bSoon || bCrashSoon;") == 1, "none begun just before the bombs, a crew's film or a collision", "");
+		// (no picture for a blink)
+		const std::string Stands = Body(Roam, "void AAirBattle::PictureStands(");
+		const size_t First = Tick.find("PictureStands(Clocked > 0.0 ? Real : 0.0);"), CityAt = Tick.find("CityLook(Real, Clocked > 0.0);"), ShipAt = Tick.find("ShipLook(Real, Clocked > 0.0);"), CrashAt = Tick.find("CrashLook(Real, Clocked > 0.0);"),
+			ClashAt = Tick.find("ClashLook(Real, Clocked > 0.0);");
+		Check(First < CityAt && CityAt < ShipAt && ShipAt < CrashAt && CrashAt < ClashAt && ClashAt < Bail && Bail < At, "how long the picture has stood is known before any film is watched, and the attack's hands over to the crew's in one frame", "");
+		Check(Stands.find("if (!S.bRoam)") < Stands.find("S.Stood.Step(") && Count(Roam, "S.Stood = AirRoam::Stands();") == 1 && Count(Scene + Roam + Hold + City + Clash + Crash, "S.Stood.Step(") == 1, "with the row off never stepped: nothing waits", "");
+		Check(Count(Hold, "S.bHeldCut = true;") == 1 && Count(Stands, "Shot ? Shot->bCut : S.bHeldCut") == 1, "his own picture's cut to another formation counts", "");
+		Check(Count(Clash, "Told.bSoon = Told.bSoon || S.Stood.For < AirRoam::StandS;") == 1 && Count(Crash, "S.Stood") == 0 && Count(Look, "Told.Stood = S.Stood.For;") == 1, "those that can wait do; a collision does not", "");
+		Check(Count(Clash, "Told.bNear = S.bShotNear;") == 1 && Count(Look, "Told.bNear = S.bShotNear || bCrashSoon;") == 1 && Count(Look, "Told.bDarkens = S.bTimeCut && S.Cut.Cover() > 0.0;") == 1, "one whose time is up stays for the next, and to the black", "");
+		Check(Count(City, "if (!bWasOn && S.Stood.For < AirRoam::StandS)") == 1 && Count(City, "S.bLookWaits = Try.On();") == 1 && Count(Tick, "S.Clock.bStrike = S.Clock.bStrike || S.bLookWaits;") == 1, "the look back waits, and holds the clock as it does", "");
 		Check(Count(Hold, "Told.bPart = S.bRoam;") == 1, "of a formation in two parts the larger is held, with the row on alone", "");
 		Check(Count(View, "Told.bBox = S.bHeldBox;") == 1 && Count(View, "Told.Side = S.Desk.MySideIndex();") == 1, "a formation is begun on from the side with the fight", "");
 	}
