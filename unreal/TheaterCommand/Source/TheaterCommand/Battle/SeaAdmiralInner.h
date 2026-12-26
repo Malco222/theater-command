@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/LandTags.h"
+#include "Battle/ScreenRest.h"
 #include "Battle/SeaAdmiral.h"
 
 #include <algorithm>
@@ -239,6 +240,8 @@ namespace SeaAdmiral
 	 * moment it matters (B as the guns come into range, F at an enemy badly hurt, T as torpedoes run); and by night two more
 	 * (silent guns while the fleets close, and the moment to open fire). */
 	constexpr int TipCount = 10;
+	/** How long a new tip keeps the desk from stepping aside (the row "stepback"), real seconds: time to read it. */
+	constexpr double TipReading = 9.0;
 	constexpr const char* TipNames[TipCount] = { "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge", "silence", "openfire" };
 	constexpr int TipSide = 5, TipFocus = 6, TipDodge = 7, TipSilence = 8, TipOpen = 9;
 	/** From so many pieces of his the tray has a card for each kind of ship instead of one for each piece. */
@@ -373,6 +376,9 @@ namespace SeaAdmiral
 		double KnotAt = 0.5;
 		/** How far the film view's desk stands in the picture, 0 to 1. */
 		double Shown = 1.0;
+		/** The row "stepback": his own view's desk steps aside too while he only watches; whether he touched anything since the last frame. */
+		bool bStepsAside = false, bHandled = false;
+		ScreenRest::Rest Aside;
 		/** And the tray with his orders: over the film it comes only to a pointer at the picture's foot. */
 		double FootShown = 1.0;
 		Sheet Page;

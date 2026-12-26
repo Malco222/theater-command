@@ -177,8 +177,8 @@ int main(int Count, char** Words)
 		Look(9.0, "idle", "idle");
 		Look(13.0, "march", "idle");
 		Look(15.0, "march", "fight");
-		Tell(Rec, 10.0, "land:hidden", "att", 3, "3 has gone to ground in the woods.");
-		Tell(Rec, 11.0, "land:hidden", "att", 4, "4 has gone to ground in the woods.");
+		Tell(Rec, 10.0, "land:hidden", "att", 3, "3 is out of the enemy's sight in the woods.");
+		Tell(Rec, 11.0, "land:hidden", "att", 4, "4 is out of the enemy's sight in the woods.");
 		LandDesk::Desk Desk;
 		Desk.Begin(Rec, 0);
 		auto Up = [&](double T, const char* Plain, const char* Older)
@@ -189,8 +189,8 @@ int main(int Count, char** Words)
 			Same(One, Plain, "the plainer screen's messages");
 			Same(Two, Older, "the desk's messages");
 		};
-		Up(12.0, "2 of your units have gone to ground.|", "3 has gone to ground in the woods.|4 has gone to ground in the woods.|");
-		Up(14.0, "4 has gone to ground in the woods.|", "4 has gone to ground in the woods.|");
+		Up(12.0, "2 of your units are out of the enemy's sight.|", "3 is out of the enemy's sight in the woods.|4 is out of the enemy's sight in the woods.|");
+		Up(14.0, "4 is out of the enemy's sight in the woods.|", "4 is out of the enemy's sight in the woods.|");
 		Up(15.0, "", "");
 		Tell(Rec, 30.0, "land:cut", "att", 3, "3 cuts a gap through the hedge.");
 		Tell(Rec, 33.0, "contact", "att", 4, "4 is in action.");

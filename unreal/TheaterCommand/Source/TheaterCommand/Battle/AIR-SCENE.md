@@ -5112,6 +5112,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    searchlights and the choice between the flares passed under the black. It ends now as his foremost bombers are 13 km from the target (AirDesk::Desk::AtTheLights, LightsM: a kilometre before the rules drop the first flares, some
    20 real seconds at x1), "THE TARGET AHEAD · RUNNING ×1". The strategy camera (flyHoldFight, AirHold) looked at the thickest part of a formation, which in a loose stream is another from one frame to the next: it stays with one
    bomber's company now (Find::Lead). Both by night alone; the camera over the day's recordings is to the byte as it was.
+   **The N key by night** (flyNextMoment, AirMoments). It passed no quiet stretch over before the first fighter, so for six real minutes, the circle for the green among them, it did nothing. By night the quiet counts from the
+   target's lights on, a circling formation is quiet until it is round, and no stretch goes on over the fall of the green (AirMoments::FlaresIn). The plate says "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES", or "UNTIL THE TARGET".
+   Over the recorded raid two presses pass 68 of 93 quiet battle seconds, no fight, bomb run or fall of the flares among them. By day it is as it was. Test: Tools/air_screen/moments.sh.
    Cost, here: the lights' step 0.12 ms a frame, 2.2 ms once; their shapes 25,000 to 36,000 points in six meshes, filled on a worker; at most six lamps without shadows; up to four screens of see-through light laid over each other
    where a beam passes the eye. **Not measured on the Mac.** Off, the looks alone: -TheaterAirPlainNight. For pictures: -TheaterAirMoon=0 to 1.
    New content: none (it draws with M_Beam and M_Glow, the sea's). TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). Never yet through Unreal's own compiler; checked against stand-ins for its types.

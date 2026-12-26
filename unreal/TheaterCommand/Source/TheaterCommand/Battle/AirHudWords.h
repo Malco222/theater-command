@@ -3,6 +3,7 @@
 #include "Battle/AirFeed.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -53,8 +54,53 @@ namespace AirHudWords
 	 * rendezvous". Names: the squadrons as the battle calls them; a list is told by them, for a name may hold a comma of its
 	 * own ("10th Guards Fighter Aviation Division, 4th Regiment"). A list of up to Most + 1 stays whole. (A Soviet raid of 2,450
 	 * aircraft on Berlin wrote seventeen lines of names, and the card ran off the screen with its CONTINUE button.)
+	 * In the header, for AirDesk.cpp calls it, and the many tests that link AirDesk.cpp leave AirHudWords.cpp out.
 	 */
-	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most = 3);
+	inline std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most = 3)
+	{
+		struct Span
+		{
+			size_t From = 0, To = 0;
+		};
+		// (each squadron named in the line, "the" with it: at each place the longest name that stands there)
+		std::vector<Span> Named;
+		const auto Letter = [&Line](size_t At) { return At < Line.size() && std::isalnum(static_cast<unsigned char>(Line[At])) != 0; };
+		for (size_t At = 0; At < Line.size();)
+		{
+			size_t Long = 0;
+			if (At == 0 || !Letter(At - 1))
+			{
+				const size_t Word = Line.compare(At, 4, "the ") == 0 ? 4 : 0;
+				for (const std::string& Name : Names)
+				{
+					if (Name.size() + Word > Long && !Name.empty() && Line.compare(At + Word, Name.size(), Name) == 0 && !Letter(At + Word + Name.size())) Long = Name.size() + Word;
+				}
+			}
+			if (Long > 0) Named.push_back({ At, At + Long });
+			At += std::max<size_t>(1, Long);
+		}
+		// (and each run of them with nothing but a comma or an "and" between)
+		std::string Out;
+		size_t Told = 0;
+		for (size_t K = 0; K < Named.size();)
+		{
+			size_t End = K + 1;
+			while (End < Named.size())
+			{
+				const std::string Between = Line.substr(Named[End - 1].To, Named[End].From - Named[End - 1].To);
+				if (Between != ", " && Between != " and ") break;
+				++End;
+			}
+			const size_t Run = End - K, Kept = static_cast<size_t>(std::max(1, Most));
+			if (Run > Kept + 1)
+			{
+				Out += Line.substr(Told, Named[K + Kept - 1].To - Told) + " and " + std::to_string(Run - Kept) + " more";
+				Told = Named[End - 1].To;
+			}
+			K = End;
+		}
+		return Out + Line.substr(Told);
+	}
 
 	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
 	std::string ChanceLine(double Card, double Now);

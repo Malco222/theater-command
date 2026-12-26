@@ -745,7 +745,8 @@ namespace
 		Check(Has(Card, "\"flyNight\"") || Has(Card, "TEXT(\"flyNight\")"), "and on the Battle rules card", std::string());
 		Check(Has(Screen, "TEXT(\"CORKSCREW\")") && Has(Screen, "TEXT(\"BOMB ON THE RED\")") && Has(Screen, "TEXT(\"WAIT FOR THE GREEN\")"), "the screen has its buttons", std::string());
 		Check(InOrder("S.Clock.bLights = S.Desk.AtTheLights();", "double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);"), "the clock is told of the target's lights before its step", std::string());
-		Check(Count(Hud, "Head.Contact < 0.0 && !S.Desk.AtTheLights()") == 1 && Count(Hud, "((Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !PassGoesOn())") == 1, "and the jump past the flight in stops at them", std::string());
+		Check(Count(Hud, "Head.Contact < 0.0 && !S.Desk.AtTheLights() && !Head.bOver") == 1 && Count(Hud, "((Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !PassGoesOn())") == 1, "and the jump past the flight in stops at them", std::string());
+		Check(Count(Hud, "if (!S.bStraightIn || (Head.Contact < 0.0 && !S.Desk.AtTheLights()) || ") == 1, "and N passes quiet stretches over from them on", std::string());
 		const size_t Lead = Law.find("\"flares\": { \"lead\": ");
 		const double LeadM = Lead == std::string::npos ? -1.0 : std::atof(Law.c_str() + Lead + 20);
 		Check(LeadM > 0.0 && AirDesk::Desk::LightsM - LeadM >= 800.0 && AirDesk::Desk::LightsM - LeadM <= 1500.0, "which is a kilometre or so before the rules drop the first flares", Said("%.0f m, the rules %.0f", AirDesk::Desk::LightsM, LeadM));
