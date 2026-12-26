@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a42dbb6cb 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 22f456412 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -79616,6 +79616,8 @@
     if (blowAt(g2, me, a.at) || landingsOn(g2) && fairLanding(g2, a.at)) return null;
     const shut = landingsOn(g2) ? seaShutTo(g2, a.at) : -1;
     if (shut >= 0) return `I asked for your landing at ${at(g2, a.at)}. ${seaHead(g2.seas[shut].name)} ${seaIs(g2.seas[shut].name)} closed to your troopships now. Forget what I asked.${still}`;
+    const L3 = landingsOn(g2) ? landingRead(g2, a.at) : null;
+    if (L3) return `I asked for your landing at ${at(g2, a.at)}. Your own staff ${L3.take < M2.land.fair ? "no longer gives a landing there a fair chance" : "would no longer expect a force landed there to be still ashore three months on"}. Forget what I asked.${still}`;
     return `I asked for your attack on ${at(g2, a.at)}. The war has moved on, and your army can no longer come at it. Forget what I asked.${still}`;
   }
   function seaShutTo(g2, shore) {
