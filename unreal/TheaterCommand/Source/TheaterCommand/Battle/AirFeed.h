@@ -185,11 +185,13 @@ namespace AirFeed
 	 * view. */
 	bool BreakOver(const Sky& S, const std::vector<AirShow::Group>& First);
 
-	/** A side's bar under HOW NEAR TO BREAKING OFF, and why (ammo or nerve). */
+	/** A side's bar under HOW NEAR TO BREAKING OFF, and why (ammo or nerve). Of: whose mark it is, in a raid with both
+	 * (escort or bombers), or home once every bomber has bombed or turned back; empty where a side flies one kind, and in
+	 * older recordings. */
 	struct Near
 	{
 		double At = 0.0;
-		std::string Why;
+		std::string Why, Of;
 	};
 
 	/** (Release 2) A night raid flown by the player, as it stands (view.night): the searchlights that can reach the raid

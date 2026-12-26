@@ -45,7 +45,7 @@ namespace AirHudWords
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
 	struct Standing
 	{
-		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; how the battle ended once it is over. */
+		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; without "so far" once nobody fights; how the battle ended once it is over. */
 		std::string Word;
 		/** "Aircraft lost: yours 16, German 1 · the bombs are still to fall". */
 		std::string Why;
@@ -57,9 +57,10 @@ namespace AirHudWords
 	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
 	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
 	 * under her fires and never going down. MyChance: the rules' forecast for him as the screen shows it (under 0: none), which
-	 * the word never goes against. bGone: every bomb of the raid has fallen or been brought home (AimAt's Bombed and after). */
+	 * the word never goes against. bGone: every bomb of the raid has fallen or been brought home (AimAt's Bombed and after).
+	 * bDone: nobody is left to fight (Stage::Over): "AHEAD", "BEHIND" and "NO LOSSES", for nothing more is to come. */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0, bool bGone = false);
+		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0, bool bGone = false, bool bDone = false);
 
 	/**
 	 * A line of the after card with its long lists of squadrons cut short: "the A, the B, the C and 8 more came late to the
@@ -114,7 +115,7 @@ namespace AirHudWords
 		return Out + Line.substr(Told);
 	}
 
-	/** "Your chance now: about 27% (56% at the start)", "Your chance now: almost none"; Card under 0 where the raid had no card;
+	/** "Your chance now: about 27% (56% before takeoff)", "Your chance now: almost none"; Card under 0 where the raid had no card;
 	 * bTight, for a small window: "Chance: almost none". */
 	std::string ChanceLine(double Card, double Now, bool bTight = false);
 	/** The clock's own fast run as a notice, no button: "Running fast until the fighters meet" for its tag "×10 UNTIL THE
@@ -135,6 +136,8 @@ namespace AirHudWords
 		/** How many were said, of how many squadrons, and the parachutes counted in them. */
 		int Count = 1, Chutes = 0;
 		std::vector<int> Units;
+		/** Of ships going down, those known by name: "battleship Idaho". */
+		std::vector<std::string> Ships;
 		/** Real seconds since the first and since the latest of them. */
 		double Since = 0.0, Age = 0.0;
 	};
@@ -190,6 +193,15 @@ namespace AirHudWords
 			}
 			return false;
 		}
+		/** The ship a dispatch of one going down knows by name: "battleship Idaho" of "The battleship Idaho blows up."
+		 * (src/battle/air/ships.ts sinkLine); empty for "An American destroyer breaks in two.". */
+		static std::string ShipIn(const std::string& Text)
+		{
+			if (Text.rfind("The ", 0) != 0) return std::string();
+			size_t End = std::string::npos;
+			for (const char* Verb : { " settles ", " goes down", " rolls over", " blows up", " is ablaze ", " breaks in two" }) End = std::min(End, Text.find(Verb));
+			return End == std::string::npos ? std::string() : Text.substr(4, End - 4);
+		}
 		static int ChutesIn(const std::string& Text)
 		{
 			if (Text.find("one parachute") != std::string::npos) return 1;
@@ -206,6 +218,7 @@ namespace AirHudWords
 			// (the guns that fall silent for their own fighters, box by box: "The guns of Lorraine hold their fire as ...")
 			const std::string What = Of == "air:day" ? DayKind(Text) : Of != "air:hold" ? Of : Text.find(" hold their fire as ") != std::string::npos ? "air:hold:shut" : "air:hold:open";
 			const int Out = What == "air:lost" ? ChutesIn(Text) : 0;
+			const std::string Ship = What == "air:ship-sunk" ? ShipIn(Text) : std::string();
 			for (Told& Was : Kept)
 			{
 				if (Was.What != What || Was.Side != Side || Was.Since > Together) continue;
@@ -221,6 +234,7 @@ namespace AirHudWords
 				Was.Chutes += Out;
 				Was.Age = 0.0;
 				if (!bKnown) Was.Units.push_back(Unit);
+				if (!Ship.empty()) Was.Ships.push_back(Ship);
 				return;
 			}
 			Told T;
@@ -231,6 +245,7 @@ namespace AirHudWords
 			T.bMine = bMine;
 			T.Chutes = Out;
 			T.Units.push_back(Unit);
+			if (!Ship.empty()) T.Ships.push_back(Ship);
 			Kept.push_back(T);
 			if (Kept.size() > 24) Kept.erase(Kept.begin());
 		}
@@ -307,6 +322,14 @@ namespace AirHudWords
 	 * MacBook Air's pictures of 25 December 2026: eleven French squadrons, and every card read "GP.EME...".)
 	 */
 	std::vector<ShortName> ShorterNames(const std::string& Name);
+
+	/** A battle's place as the small map writes it at its target: "off the Bonins" for "the waters off the Bonins", which ran
+	 * out of the map as "THE WATERS OFF THE BO...", and no "the" before any other. */
+	std::string MapPlace(const std::string& Place);
+
+	/** A group's name on the result card: a carrier's "strike wing" were torpedo planes and dive bombers all battle long, so
+	 * the row that counts them all says bombers ("Home Fleet bombers: lost 5 of the 144 that flew"). */
+	std::string RowName(const std::string& Name);
 
 	/**
 	 * What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs

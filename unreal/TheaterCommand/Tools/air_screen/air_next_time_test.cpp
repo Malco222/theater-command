@@ -60,9 +60,9 @@ namespace
 		const Ledger None;
 		// Bombers alone: the raid's card, by the button where the row is on.
 		Day Alone = Raid(0);
-		Says(Tip(Alone, None), "Your bombers flew without fighters, and such raids are seldom won. On the raid's card, add the fighters listed under COULD JOIN.", "bombers alone");
+		Says(Tip(Alone, None), "Your bombers flew without fighters, and such raids are seldom won. Pick a target your fighters can reach too: its card then lists them under COULD JOIN.", "bombers alone");
 		Alone.bOffer = true;
-		Says(Tip(Alone, None), "Your bombers flew without fighters, and such raids are seldom won. On the raid's card, SEND FIGHTERS TOO adds all that can reach the target.", "bombers alone, the button on");
+		Says(Tip(Alone, None), "Your bombers flew without fighters, and such raids are seldom won. Pick a target your fighters can reach too: its card then offers SEND FIGHTERS TOO.", "bombers alone, the button on");
 		Alone.FightersFlew = 24;
 		Says(Tip(Alone, None), "", "fighters flew that the tags do not show: nothing is said of them");
 		// A day that went well has no lesson; a narrow one has.

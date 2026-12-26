@@ -554,6 +554,7 @@ import { SKY } from '../../../src/battle/air/book';
 import { latLonOf } from '../../../src/battle/air/sky';
 import { AirSim } from '../../../src/battle/air/sim';
 import { airTicket, flyKinds, foughtAir } from '../../../src/battle/air/ticket';
+import { nameShips } from '../../../src/battle/air/ships';
 import { airDrawn } from '../../../src/battle/air/drawn';
 import { airRules } from '../../../src/battle/air/rules';
 import type { AirOutcome, AirUnit } from '../../../src/battle/air/types';
@@ -693,7 +694,7 @@ function fogged(by: Record<Side, BreakCause>, me: Side): Record<Side, Partial<Br
  */
 function skyOut(a: AirSim, me: Side): Record<string, unknown> {
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
-  const near = (side: Side) => { const n = a.nearWhy(side); return { at: r3(n.at), why: n.why }; };
+  const near = (side: Side) => { const n = a.nearWhy(side); return { at: r3(n.at), why: n.why, ...(n.of ? { of: n.of } : {}) }; };
   const sc = a.score();
   return {
     chance: r3(a.staffChance()), fired: a.fired, winding: a.winding(), near: { att: near('att'), def: near('def') },
@@ -798,6 +799,8 @@ export function battleCalls(h: BattleHooks) {
   function airBegin(g: Game, kind: string, target: number, ids: number[], side: { nat: string; me: Side } | null, raid: (fought?: FoughtAir) => unknown) {
     const t = side ? airTicket(g, kind as RaidKind, target, ids, side.nat) : airTicket(g, kind as RaidKind, target, ids);
     if (!t.ticket) return null;
+    // (A strike on ships: the campaign's battleships and carriers by name, ships.ts nameShips.)
+    if (t.ticket.place.ships) nameShips(g, t.ticket.place.ships);
     const ticket = side ? { ...t.ticket, att: { ...t.ticket.att, human: side.me === 'att' }, def: { ...t.ticket.def, human: side.me === 'def' } } : t.ticket;
     // Shown, never counted (ruling 237): who shot whom, passes, stragglers, guns, escort roles for the 3D game to act out.
     const sim = new AirSim(ticket, { show: true });

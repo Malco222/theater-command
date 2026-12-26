@@ -252,12 +252,12 @@ namespace AirHudWords
 	}
 
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
-		int ShipsAblaze, double MyChance, bool bGone)
+		int ShipsAblaze, double MyChance, bool bGone, bool bDone)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
 		// (a fight for the sky with bombers in it counts what they do to the airfields: only without them is it aircraft alone)
-		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
+		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields, bShips = Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet";
 		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
 		// the raid has turned for home)
 		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding && !bGone);
@@ -268,7 +268,7 @@ namespace AirHudWords
 		}
 		else if (Mine + Their == 0 && Head.Worth <= 0.0)
 		{
-			Out.Word = "NO LOSSES YET";
+			Out.Word = bDone ? "NO LOSSES" : "NO LOSSES YET";
 		}
 		else if (!bSky && bToCome && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
 		{
@@ -286,7 +286,9 @@ namespace AirHudWords
 			// (and never against the rules' own forecast over it: Midway as the Japanese read AHEAD SO FAR in green under
 			// "Your chance now: about 0%", the screens' tester, 26 December 2026)
 			if (MyChance >= 0.0 && (Out.Way > 0 ? MyChance < 0.4 : MyChance > 0.6)) Out.Way = 0;
-			Out.Word = Out.Way > 0 ? "AHEAD SO FAR" : Out.Way < 0 ? "BEHIND SO FAR" : "SO FAR";
+			Out.Word = Out.Way > 0 ? "AHEAD" : Out.Way < 0 ? "BEHIND" : "";
+			// (nothing more to come under THE FIGHT IS OVER: the film critic, 26 December 2026)
+			if (!bDone) Out.Word += Out.Word.empty() ? "SO FAR" : " SO FAR";
 		}
 		if (Mine + Their > 0)
 		{
@@ -308,7 +310,9 @@ namespace AirHudWords
 			Add((Board.bFields ? "Airfield damage worth " : "Bomb damage worth ") + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
-		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
+		else if (bFalling) Add(bShips ? "The attack on the ships is going in" : "The bombs are falling");
+		// (the last bomb down and nothing struck: what he came for, not the aircraft lost alone. The air tester, 26 December 2026)
+		else if (bShips && (bGone || Head.bWinding || bDone)) Add("No ship hit");
 		return Out;
 	}
 
@@ -319,7 +323,7 @@ namespace AirHudWords
 			return "Chance: " + ChanceOf(Now);
 		}
 		const std::string Is = ChanceOf(Now), Was = Card >= 0.0 ? ChanceOf(Card) : Is;
-		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " at the start)");
+		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " before takeoff)");
 	}
 
 	std::string FastSays(const std::string& Tag)
@@ -347,7 +351,16 @@ namespace AirHudWords
 	std::string LineOf(const Told& T, const std::string& Name)
 	{
 		if (T.Count <= 1) return T.Text;
-		if (T.What == "air:ship-sunk") return std::to_string(T.Count) + (T.bMine ? " enemy ships are sinking or wrecked." : " of your ships are sinking or wrecked.");
+		if (T.What == "air:ship-sunk")
+		{
+			// ("The battleship Idaho, the carrier Wasp and 3 more enemy ships are sinking or wrecked.": the great ships by
+			// name, three at the most, and the rest counted)
+			const int Named = std::min(3, static_cast<int>(T.Ships.size())), Rest = T.Count - Named;
+			std::string Who;
+			for (int K = 0; K < Named; ++K) Who += (K == 0 ? "The " : K == Named - 1 && Rest == 0 ? " and the " : ", the ") + T.Ships[static_cast<size_t>(K)];
+			if (Rest > 0) Who += (Named > 0 ? " and " : "") + (Rest == 1 ? std::string("one") : std::to_string(Rest)) + (Named > 0 ? " more" : "") + (T.bMine ? " enemy ship" : " of your ship") + (T.bMine && Rest == 1 ? "" : "s");
+			return Who + " are sinking or wrecked.";
+		}
 		if (Feed::OneSquadrons(T.What))
 		{
 			// ("6 aircraft of the 303rd Bomb Group go down, 21 parachutes."; "4 of the Shokaku and Zuikaku dive bombers")
@@ -407,6 +420,23 @@ namespace AirHudWords
 		return std::clamp((Comes + Stays + Fades - Rested) / Fades, 0.0, 1.0);
 	}
 
+	std::string MapPlace(const std::string& Place)
+	{
+		for (const char* Lead : { "the waters ", "The waters ", "the ", "The " })
+		{
+			const size_t Long = std::string(Lead).size();
+			if (Place.size() > Long && Place.compare(0, Long, Lead) == 0) return Place.substr(Long);
+		}
+		return Place;
+	}
+
+	std::string RowName(const std::string& Name)
+	{
+		const std::string Wing = " strike wing";
+		const bool bWing = Name.size() > Wing.size() && Name.compare(Name.size() - Wing.size(), Wing.size(), Wing) == 0;
+		return bWing ? Name.substr(0, Name.size() - Wing.size()) + " bombers" : Name;
+	}
+
 	std::vector<ShortName> ShorterNames(const std::string& Name)
 	{
 		std::vector<ShortName> Out;
@@ -429,6 +459,17 @@ namespace AirHudWords
 		{
 			Offer(Name.substr(0, Wing), true);
 			return Out;
+		}
+		// Part of a strike on ships (src/battle/air/ships.ts PART_NAME): what it flies says more than whose it is, so of "HOME
+		// FLEET TORPEDO PLANES" the fleet goes first; the enemy's are never on a card.
+		for (const char* Kind : { "torpedo planes", "dive bombers", "level bombers" })
+		{
+			const size_t From = Name.rfind(Kind);
+			if (From != std::string::npos && From > 0 && From + std::string(Kind).size() == Name.size())
+			{
+				Offer(Name.substr(From), true);
+				return Out;
+			}
 		}
 		if (!HasDigit(Name))
 		{

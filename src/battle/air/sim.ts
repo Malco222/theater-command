@@ -37,6 +37,8 @@ import type { VictoryLevel } from '../../core/ticket';
 export { peopleOf } from '../../campaign/airfought';
 
 const C = SKY.cues;
+/** How far on a level box's bombs fly from where the battle has it let them go, metres, as the 3D game draws them. */
+const THROW = 2_150;
 
 /** One of a tick's losses, before how it goes is drawn (AirSim.fated). */
 interface Loss {
@@ -444,8 +446,6 @@ export class AirSim implements BattleSim<AirUnit> {
       this.flakNorm = sp.flakNorm;
       const boxes = this.units.filter((u) => u.side === 'att' && u.air === 'bmr');
       this.sea = new ShipBook(this.place.ships, this.rng.fork(29), this.rng.fork(31), boxes.reduce((t, u) => t + u.n, 0), this.ticket.def.human ? this.ticket.def.nat : null);
-      // Each wing's quarry, carriers first (the tactics panel's S2): where the 3D bends its run, and where its hits land.
-      this.sea.aim(boxes);
     }
     // A raid on troops: the army under it, its looks on a stream of their own that no count reads (fork 71; 67 is the
     // ticket's, which laid the pieces), and the lane the fighters' passes run down.
@@ -467,6 +467,8 @@ export class AirSim implements BattleSim<AirUnit> {
       const boxes = raid.filter((u) => u.air === 'bmr');
       boxes.forEach((u, k) => { u.lane = (k - (boxes.length - 1) / 2) * SKY.stream; u.x = entry + u.lane; u.homeX = u.x; });
       raid.filter((u) => u.air === 'ftr').forEach((u, k) => { u.x = entry + (k % 2 ? 1 : -1) * (SKY.escort.close + Math.floor(k / 2) * 600); u.homeX = u.x; });
+      // Each wing's quarry, carriers first (the tactics panel's S2): where the 3D bends its run, and where its hits land.
+      this.sea?.aim(boxes);
     }
     this.deal();
     this.arm();
@@ -1198,9 +1200,10 @@ export class AirSim implements BattleSim<AirUnit> {
    * for home ('ammo'). A group lost, routing, turned back with its bombs or fought out has broken off. Each kind is
    * weighted by the aircraft it sent up. A raid counts what turns a raid back, its losses and its escort's state
    * (the design director, b397): the further of its escort's mark and its bombers', so fresh bombers do not hold it
-   * down, and either side can fill first.
+   * down, and either side can fill first. 'of' says which of the two it is, none where a side flies one kind;
+   * 'home' once every bomber has bombed or turned back, when there is nothing left to break off.
    */
-  nearWhy(side: Side): { at: number; why: 'ammo' | 'nerve' } {
+  nearWhy(side: Side): { at: number; why: 'ammo' | 'nerve'; of?: 'escort' | 'bombers' | 'home' } {
     const sum = (us: AirUnit[]): { at: number; ammo: number; nerve: number } => {
       let all = 0, ammo = 0, nerve = 0;
       for (const u of us) {
@@ -1218,7 +1221,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const bmr = mine.filter((u) => u.air === 'bmr'), ftr = mine.filter((u) => u.air === 'ftr');
     const parts = bmr.length && ftr.length ? [sum(ftr), sum(bmr)] : [sum(mine)];
     const top = parts.reduce((a, b) => (b.at > a.at ? b : a));
-    return { at: top.at, why: top.ammo > top.nerve ? 'ammo' : 'nerve' };
+    return { at: top.at, why: top.ammo > top.nerve ? 'ammo' : 'nerve', ...(bmr.length && this.allHomeward() ? { of: 'home' as const } : parts.length > 1 ? { of: top === parts[0] ? 'escort' as const : 'bombers' as const } : {}) };
   }
 
   nearBreak(side: Side): number {
@@ -1235,9 +1238,17 @@ export class AirSim implements BattleSim<AirUnit> {
       this.warned.add(side);
       const raid = side === 'att' && this.units.some((u) => u.side === 'att' && u.air === 'bmr');
       const mine = this.ticket[side].human;
+      const { why: cause, of } = this.nearWhy(side);
+      // An enemy raid's escort, or its bombers, by name: with the escort's guns empty its bombers fly on without it, which
+      // is the defender's chance ("The German raid is near breaking off" was said of a raid that then bombed the town).
+      if (!mine && raid && (of === 'escort' || of === 'bombers')) {
+        const whose = `The ${this.ticket[side].adj} ${of === 'escort' ? 'escort is' : 'bombers are'}`;
+        this.say('air:near', null, of === 'escort' && cause === 'ammo' ? `${whose} short of ammunition.` : `${whose} near ${of === 'escort' ? 'breaking off' : 'turning back'}${cause === 'ammo' ? '' : ': shaken'}.`, { side });
+        continue;
+      }
       const who = mine ? `Your ${raid ? 'raid is' : 'fighters are'}` : `The ${this.ticket[side].adj} ${raid ? 'raid is' : 'fighters are'}`;
       // The enemy's line names the cause (the UI director, 20:53Z): short of ammunition, or shaken.
-      const why = mine ? '' : this.nearWhy(side).why === 'ammo' ? ': short of ammunition' : ': shaken';
+      const why = mine ? '' : cause === 'ammo' ? ': short of ammunition' : ': shaken';
       this.say('air:near', null, `${who} near breaking off${why}.`, { side });
     }
   }
@@ -1412,13 +1423,18 @@ export class AirSim implements BattleSim<AirUnit> {
           // Torpedo bombers attack; dive and level bombers bomb (the UI director, 19 November 14:26Z, ruling 6).
           this.say('air:bombs', u, `${told(this.called(u), u.strike === 'torpedo' ? '{N} [attacks|attack]' : '{N} [bombs|bomb]')} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target${G?.on ? `, on the ${G.on} flares` : ''}.`, { n: u.n, ...(G?.on ? { flares: G.on, aim: Math.round(G.aim * 1000) / 1000 } : {}) }, C.bombs);
           this.bombsFall();
-          if (this.sea) for (const x of this.sea.drop(this.droppedNow(), u.strike ?? 'bomb', this.t, u.corps)) this.say(x.what, u, x.text, x.extra);
+          if (this.sea) for (const x of this.sea.drop(this.droppedNow(), u.strike ?? 'bomb', this.t, u.corps, this.fallsAt(u))) this.say(x.what, u, x.text, x.extra);
           // A raid on troops: what the bombs are seen to hit, as far as the men the law now books lost allow.
           if (this.troops) this.marksHit(u, this.troops.land(this.droppedNow(), this.strafed, 'bomb', u.x, u.y));
         }
       }
     }
     if (u.job.do === 'strafe') this.pass(u);
+  }
+
+  /** Where the bombs a level box lets go now come down, as the 3D game flies them: THROW further along its way in. */
+  private fallsAt(u: AirUnit): { x: number; y: number } {
+    return { x: u.x + THROW * Math.sin(u.face), y: u.y + THROW * Math.cos(u.face) };
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -3486,6 +3502,9 @@ export class AirSim implements BattleSim<AirUnit> {
       // what the bombs had done stands (a throw of 0 cuts it) and the staff's own dice decide the rest (b368).
       // Fought to the end, the ships the field sank are the ones the campaign books; handed over, they stay sunk (ships.ts).
       ...(this.sea ? { sunk: this.sea.sunk() } : {}),
+      // (The battleships and carriers he knew by name: the campaign's card marks the ones he saw go down.)
+      ...(this.sea?.hulls() ? { hulls: this.sea.hulls()! } : {}),
+      ...(this.sea ? { struck: this.sea.struck() } : {}),
       // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
       ...(this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {}),
       ...(this.sea?.kept() ? { kept: this.sea.kept()! } : {}),

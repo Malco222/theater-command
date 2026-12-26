@@ -56,6 +56,18 @@ namespace
 		return Said;
 	}
 
+	// ---- T0: whose mark the amber line tells of (AirDesk::NearSays) ----
+	void NearWords()
+	{
+		std::printf("T0 near breaking off, and who\n");
+		const auto Says = [](const char* Of, const char* Why, bool bEscort, bool bRaid) { AirFeed::Near Mine; Mine.At = 0.9; Mine.Of = Of; Mine.Why = Why; return AirDesk::NearSays(Mine, bEscort, bRaid); };
+		Check(Says("escort", "ammo", true, true) == "Your escort is short of ammunition" && Says("escort", "nerve", true, true) == "Your escort is near breaking off", "the escort's own mark is told as the escort's", Says("escort", "ammo", true, true));
+		Check(Says("escort", "ammo", false, true).empty(), "and no more once the last of it has left: the bombers fly on", Says("escort", "ammo", false, true));
+		Check(Says("bombers", "nerve", true, true) == "Your bombers are near turning back", "the bombers' as theirs", Says("bombers", "nerve", true, true));
+		Check(Says("home", "ammo", true, true).empty(), "and none once every bomber has bombed or turned back", Says("home", "ammo", true, true));
+		Check(Says("", "ammo", true, false) == "Your fighters are near breaking off: short of ammunition" && Says("", "nerve", true, true) == "Your raid is near breaking off", "one kind alone, or an older recording: as it was", Says("", "ammo", true, false));
+	}
+
 	// ---- T1: the law, on a clock made by hand (the board's scale 2, the slower pace on, the x1 button) ----
 	void Law()
 	{
@@ -320,6 +332,7 @@ namespace
 int main(int Argc, char** Argv)
 {
 	if (Argc < 3) { std::printf("usage: air_time_cut_test <Source/TheaterCommand> <recording.json>...\n"); return 2; }
+	NearWords();
 	Law();
 	Guns();
 	Flights(Argc, Argv);

@@ -4332,7 +4332,20 @@ with what they send (nothing of it is in any recording today, so every golden st
    - The hit, and the end that goes with it, comes in the frame its bomb lands (`ShowBlow`); on a deck there is no column of water.
      One no drawn bomb is left to carry (its diver shot down, more hits than divers) comes 2 air s after the last, once the
      strike's first bomb is down; none waits past 150 air s.
-   - Torpedoes and level bombs keep their fixed waits (14 and 26 air s): they agree with what is drawn.
+   - Torpedoes keep their fixed wait (14 air s): it agrees with what is drawn.
+   - **Level bombers too** (26 December 2026). Their hits had kept a fixed wait of 26 air s, and the sticks fell where they fell: over
+     21 strikes flown from saved wars a ship blew up 12 to 19 air s before a box's first bomb was down, 3 to 5 km from the
+     nearest, and not one of 58 hits had a bomb near her. Now a box's sticks are laid as they fall, in the pattern they have,
+     across the ship it is after (`AimLevel`, `LayOnFleet`): the largest it hits within 900 m of where they would come down, else its
+     quarry, else the nearest; where it hits others, a bomber or two lay theirs on each (1,500 m at the most). The bomb nearest her
+     carries the hit, the rest fall in the sea clear of every hull. A hit that no stick of its own box can reach goes to another
+     box's that falls nearest that ship (`HandBlow`). All 58 now come in the frame of their bomb.
+   - The rules' side of it (src/battle/air/ships.ts, sim.ts; every win figure as before, to the ship): a fleet at sea steams closed up,
+     as fleets under air attack did (it lay spread over 13 km); each level box goes for the best ship in its own lane; and a hit goes to
+     the ship of the class drawn that lies nearest where that box's bombs come down.
+   - **Torpedoes one ship after another** (`SpaceTorpedoes`): a strike that struck several had them all in one frame, so
+     five ships of a carrier fleet went up at once. Now 3 air s apart, those that end first, the larger of two first, the last
+     no more than 12 after the first, so that the film (item 149) can go from each to the next; a second one on the same ship half a second after her last.
    Measured at x1, the first bomb let go and the hits, in real seconds: Midway 462, then 477, 505 and 568 (before: 449, all three); Oahu
    871, then 889 to 915 (before: 858, all); an Italian fleet of 1941 535 and 584 (449); an American one of 1944 693 and 702 (616).
    Off (-TheaterAirNoShipStruck): the show as it was, to the byte. On for a run: -TheaterAirShipStruck. The log: "Ships are struck as
@@ -4342,7 +4355,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Show::Fit: five g, 300 m, 90 degrees. British carrier dive bombers of 1941 on, Swordfish and Barracuda, kept a level
    bomber's two g and went 1,400 to 1,900 m under the sea before they came up; now they level off at about 335 m.)
    Tests: air_ship_struck_test, over the recorded sea battles as the scene plays them, the row off and on, with more hits than
-   bombers and with none.
+   bombers and with none; the level bombers' over data/strikes/level-fleet.json (a Pacific fleet of 1943, no torpedo or dive bomber).
    Look for: at Midway, bombs falling, the first a tall splash beside Kaga, then a burst on her deck as the next comes down; Tone and Haruna the
    same. Wrong: a ship that blows up with no bomb over her, or a splash through a deck.
 149. **The attacks on ships, filmed** (release 2, 24 December 2026; Brian, that day: "realistic like I'm watching a World War II
@@ -4357,6 +4370,13 @@ with what they send (nothing of it is in any recording today, so every golden st
      the ship, from 4.6 air s before she lets go to 1.4 after; then a cut to an eye low over the sea off the ship's side, on the side
      the sun lights, which looks up a little and goes slowly round her as the bomb comes down; held 5 real s after she is struck, 7.5
      where that ends her.
+   - **A ship alone, as she is struck** (26 December 2026; `TryStrike`): the takes above ride along with one torpedo plane and two dive
+     bombers a battle, and every other ship was struck, burned and sank out of the picture or 8 to 22 % of its width (the film critic:
+     "Dive bombers hit a cruiser", seven seconds with neither to be seen). Now, 0.7 to 2.2 air s before the next ship is struck,
+     a cut to the low eye off her side, which holds her for 3 real s after, 4.5 where that ends her; four a battle at the most, the
+     worthiest first (a big ship's end, an end, a hit), a second between two. She fills 38 to 51 % of the picture as she is hit. The bomb run's eye
+     lends it the picture while its bombs fall (`BombEye::Lends`, `Lend`) and has it back after, with a cut; where none are left
+     falling, that shot is over.
    - As the bomb run's eye: only for the strategy camera, never over another shot, with his hand off the camera for 6 s, no cloud
      between. A pick, a drag or the wheel ends it, and none is taken again that battle. The clock keeps the player's pace. The top
      line says "THE TORPEDO PLANES GO IN", "THE DIVE BOMBERS GO DOWN" and "THE BOMBS COME DOWN".
@@ -4656,7 +4676,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    the river; and it left as the first houses caught. Now, for a level raid on a town:
    - **the ride** (`AirDesk::BombEye`, Ride...): the eye goes down beside the lead's own stick, 12 m from the nearest bomb and a little over
      it, where each is seen from the side and up to seven hang in one picture; it draws off low over the town, never under 1,100 m, so
-     that every burst falls inside the picture, and stays while the target burns (`Stays`, `Burning`);
+     that every burst falls inside the picture, and stays while the target burns (`Stays`, `Burning`); over ships it goes down with the
+     stick that strikes the ship that matters most, not the lead's, and looks at her (26 December 2026);
    - **the clock** runs on by itself while there is only the fall to see, up to three times the player's pace, and is back at his own before
      the first bomb strikes (`Quicken`; the clock's words: THE BOMBS FALL, THE TARGET BURNS). Release to the last burst: 45 s, was 74;
    - **the lens** opens 0.9 of a stop on the way down through the hole over the target, and is as it was when the shot ends (`Iris`);
@@ -5513,6 +5534,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    - the result's card names the fleet and what of it is sunk ("One carrier, 1 cruiser and 1 destroyer of the Home Fleet are sunk."), where it named the sea zone and no ship; "Force H" has no "the" (src/campaign/airfought.ts, air.ts, airwar.ts);
    - a big raid's card listed every veteran crew lost, 79 of them in seven lines: now the four most flown and the rest as a number, and the aces who scored nothing together (src/battle/air/aces.ts).
    Tests: battle-air-ships, air-after-card-r2, air-rules-aces.
+   **Battleships and carriers by name** (26 December, no row): in a strike flown from the campaign they carry the names of the campaign's own ships in that fleet (src/campaign/hulls.ts `fleetHulls`, src/battle/air/ships.ts `nameShips`, called by
+   the bridge's airBegin; the same names every month until one goes down). "The battleship North Carolina blows up." for "An American battleship blows up."; several at once "The carrier Indomitable and 6 more enemy ships are sinking or wrecked."
+   (AirHudWords `Told::Ships`); the result card "The battleship North Carolina and 3 destroyers of the Pacific Fleet are sunk."; and the campaign's card for a great ship lost marks the very ones he saw go down (`FoughtAir.hulls`, `nameLosses`),
+   where it drew names of its own. The pointer's hint over a ship and the card of the ship he stays with (item 158) have the name too. Cruisers, destroyers, and two light carriers counted as one go without. Nothing counts by a name.
+   Tests: air-strikes-flown, hulls, Tools/air_screen/hud_words.sh.
+   Three words of the screen from the same strikes (26 December 2026). One fleet's cards say what each flies ("CARRIER
+   FIGHTERS", "TORPEDO PLANES", "DIVE BOMBERS": AirWings::OneFleet), where each was cut by itself to a different length; two
+   fleets of his keep their names. The small map drops "THE WATERS" ("OFF THE BONINS": AirHudWords::MapPlace). And the amber
+   line under the goal names whose mark it is (AirDesk::NearSays, sky.near.of): "Your escort is short of ammunition" while the
+   escort still fights, "Your bombers are near turning back", and none once every bomber has bombed or turned back. "Your raid
+   is near breaking off" stood for ten minutes over bombers that flew on without their escort, bombed and won. The enemy's
+   dispatch does the same in a raid on him: "The German escort is short of ammunition." is his chance at the bombers.
+   Bombs that hit nothing (26 December 2026): "No ship hit" waits until the last bomb and torpedo is down and the last hit seen
+   (AirDesk::StillFalling, from AirShow::Fallen::bComing, the show's own StrikeOn), and the goal turns to BRING YOUR AIRCRAFT
+   HOME with it. Bombs that sink nothing count for nothing, so nothing was held back, and it stood there while they fell, over
+   ships struck ten seconds later. The card says what he saw (FoughtAir.struck): "No ship of the Mobile Fleet was hit.", "One
+   ship ... was hit, but not sunk."; before, the average of many such raids, "did the Mobile Fleet little harm".
+   Won with nothing sunk, it says it counts for the aircraft shot down alone, stamped "Little gained". And WHO BREAKS OFF FIRST
+   comes up with the fight: over a fleet with no fighter up it stood between two empty bars from the first second to the last.
 216. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
    A fighter in the show pulls up to 6 g as he turns in at a bomber or away from one, and nothing in the picture said so: from behind he only tilts. The air that spills round a wing's tip spins, the harder she pulls the faster, and in its core damp
    air shows its water: two thin white lines from the very tips, back along the way she came. They are seen from 3.6 g in damp air by the deck of cloud to 5.2 g in dry air high above it (whole 1.7 g on), not under 60 m/s; each place of them

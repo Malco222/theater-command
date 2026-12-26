@@ -197,7 +197,7 @@ namespace AirDesk
 		 * IN 0:19", "THE BOMBS ARE FALLING"; before the first of them comes in sight, "BOMBERS NOT IN SIGHT YET". */
 		std::string TheirLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
-		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
+		std::string NearLine;                // "Your escort is short of ammunition" (amber, stays; none once it is over or all are going home)
 		bool bAllHome = false;               // every squadron of his is out of the fight and on its way home
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
@@ -297,6 +297,12 @@ namespace AirDesk
 		double Pace(const Box& B) const;
 	};
 
+	/** The amber line that a side of his is near breaking off, by whose mark it is (AirFeed::Near::Of): his escort's while
+	 * any of it still fights, his bombers', and none once every bomber has bombed or turned back. "Your raid is near breaking
+	 * off: short of ammunition" stood for ten minutes over bombers whose escort had shot its guns empty and gone: they flew
+	 * on, bombed and won (a strike off the Bonins, 26 December 2026). bEscort: some of his escort still presses on. */
+	std::string NearSays(const AirFeed::Near& Mine, bool bEscort, bool bRaid);
+
 	class Desk
 	{
 	public:
@@ -324,8 +330,10 @@ namespace AirDesk
 		 */
 		void SetLanded(bool bOn) { bLanded = bOn; }
 		void Landed(const AirShow::Show::Fallen& Shown);
-		/** Something the raid's bombs did is still to be seen (SetLanded): what they are to count for is held back. */
-		bool StillFalling() const { return bHeld; }
+		/** Something the raid's bombs do is still to be seen (SetLanded): what they are to count for is held back, or they are on
+		 * their way down whatever they will do. (Bombs that sank nothing held nothing back: "No ship hit" stood on the screen
+		 * while they fell, and the ships were struck ten seconds later.) */
+		bool StillFalling() const { return bHeld || bComing; }
 		/** A dispatch the show releases (FxKind::Dispatch): kept, at most a few, oldest out. */
 		void Say(const std::string& What, const std::string& Text, int Side, int Unit);
 		/** Ages the dispatches (real seconds) and writes the words for the groups as shown now. */
@@ -485,7 +493,7 @@ namespace AirDesk
 		std::map<int, int> ShipsNow;           // (ShipSeen)
 		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
 		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more
-		bool bLanded = false, bHeld = false;
+		bool bLanded = false, bHeld = false, bComing = false;
 		AirFeed::Top HeadRead;
 		std::vector<AirFeed::ShipRow> ShipsRead;
 		std::set<int> HitBefore, SunkBefore;
@@ -1038,6 +1046,14 @@ namespace AirDesk
 		/** How many times the player's own pace the clock runs now, at least 1, eased over Real seconds: AirS the air seconds
 		 * to a real one the player's own pace runs (AirDesk::Clock::AirPace). 1 with no ride on. */
 		double Quicken(double AirS, double Real);
+		/**
+		 * Bombs on ships (26 December 2026, AIR-SCENE.md item 149): it goes down with the stick that strikes a ship of all the
+		 * box's, the ship worth the most of them, and comes to rest over her. And while they fall it lends the picture for any
+		 * ship that is struck meanwhile (Battle/AirShipFilm): Lends says it may be cut away from, Lend, each frame after
+		 * Watch, that it is (bAway). Back again it cuts; with none left to fall by then, it is over.
+		 */
+		bool Lends() const { return bRide && Out.What == Part::Fall; }
+		void Lend(bool bAway);
 		/** The bombs are down and the eye stays for the fires: the clock is not to run the raid home meanwhile. */
 		bool Stays() const { return bRide && Out.What == Part::Fall && LastBurst >= 0.0; }
 		/** It has shown enough of a stream's bursts, and left more bombs falling: the clock need not wait for the last of them at the
@@ -1074,6 +1090,8 @@ namespace AirDesk
 		double FarFall = 1.0;                      // (SetFar)
 		double DeckBase = 0.0, DeckOver = 0.0; // (metres; over 0: no deck)
 		int Stick = -1, MostFalling = 0;           // whose stick it rides with; the most of the box's bombs seen in the air
+		int StillFall = 0;                         // the box's bombs in the air now
+		bool bLent = false;                        // (Lend)
 		double Faster = 1.0, FirstLands = 1e9;     // the clock's quickening now; the air seconds until the first strikes
 		double FirstBurst = -1.0;                  // (air seconds)
 		bool bEnough = false;                      // the bursts have been watched for BurstMostS, and more bombs fall

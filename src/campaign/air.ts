@@ -3690,7 +3690,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
       for (const y of a.att) { const c = carrierOf(g, y.f); if (c && atSea(c)) (c.seen ??= {})[x.nat] = g.turn; }
     });
     // The battleships and carriers that went down, by name, for the card that marks them (a record only).
-    struck.forEach((x, i) => nameSide(g, x, `air:${(g.flags.airBattles ?? 0) + 1}:${i}`));
+    struck.forEach((x, i) => nameSide(g, x, `air:${(g.flags.airBattles ?? 0) + 1}:${i}`, battle?.hulls?.[a.ships[i].id]));
     shipsSunk = shipCount(total);
     value += SHIPS.reduce((s, c) => s + total[c] * CARRIERS.strike.value[c], 0);
     const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;
@@ -3700,6 +3700,9 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
       // (Ruling 240, the UI director's rider 2: a ship saved and none sunk is one sentence in the past, for every fleet struck;
       // rider 3: several fleets by name, three and then "and N more".)
       : afloat.length ? `Ships of ${a.ships.length === 1 ? whom : fleetsNamed(a.ships)} were hit, but none was sunk: ${keptAfloatPast(keptAll)}.`
+      // (Fought out, what he saw: "No ship hit" on the screen stood over "The bombers did the fleet little harm.", and two
+      // ships seen hit could read the same. The law's own figure is an average of many such raids.)
+      : !staff && battle?.struck !== undefined ? (battle.struck > 1 ? `Ships of ${whom} were hit, but none was sunk.` : battle.struck ? `One ship of ${whom} was hit, but not sunk.` : `No ship of ${whom} was hit.`)
       : exp.hits >= 0.5 ? `Ships of ${whom} were hit, but none was sunk.` : `The bombers did ${whom} little harm.`;
     // (Ruling 240: beside ships sunk, the ships damage control kept afloat: after the one fleet struck, named once ("One of
     // its cruisers is ..."); with several fleets, a line for each that has any.)

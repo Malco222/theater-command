@@ -52,6 +52,12 @@ namespace AirWings
 	 * Those gone count, so that a card never changes its number as a battle goes on. */
 	std::vector<Wing> Cards(const std::vector<Squadron>& His, bool bShare);
 
+	/** The cards of a carrier fleet's aircraft where they all come from one fleet: what each flies, without saying three times
+	 * whose they are ("Carrier fighters", "Torpedo planes", "Dive bombers"). Side by side stood "PACIFIC CARRIER FLEET",
+	 * "TORPEDO PLANES" and "PACIFIC CARRIER FLEET DIVE BMRS.", each as short as its own card needed it. With two fleets of
+	 * his in the air every name stays whole. Cards() calls it. */
+	void OneFleet(std::vector<Wing>& Of);
+
 	/** The squadrons of a card still in the battle, by id. */
 	std::vector<int> Flying(const std::vector<Squadron>& His, const Wing& Card);
 	int Aircraft(const std::vector<Squadron>& His, const Wing& Card);

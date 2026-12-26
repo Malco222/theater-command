@@ -5,6 +5,8 @@
 //    her at that ship, from a few seconds before the drop, in through the flak, until the torpedo has gone home;
 //  - the dive, twice at the most: behind a dive bomber whose bomb will strike, down past her at the ship; as she pulls out a
 //    cut to an eye low over the sea, off the ship's side, for the bomb. The second only for a ship's end.
+//  - the ship alone, as she is struck by any other bomb or torpedo (26 December 2026): a cut to the same eye off her side a
+//    moment before, so that a strike of dives alone, the level bombers' sticks, and what follows a torpedo run are seen.
 // As the bomb run's eye (AirDesk::BombEye) it is only for the strategy camera, and a hand on the camera gives it up.
 // It needs "Ships are struck as the bombs land" (Show::SetShipStruck): without it no bomb is known to strike.
 // Plain C++, for Unreal and the tests alike.
@@ -32,8 +34,12 @@ public:
 	/** Real seconds: held after the ship is struck, and where that ends her; after a bomb that missed after all; between
 	 * one take and the next; since his hand was last on the camera; and the longest a take may last. */
 	static constexpr double StruckS = 5.0, EndedS = 7.5, MissedS = 3.0, RestS = 8.0, QuietS = 6.0, MostS = 75.0;
-	/** How many dives, and torpedo runs, a battle. */
-	static constexpr int DivesMost = 2, RunsMost = 1;
+	/** How many dives, and torpedo runs, a battle; and ships struck with neither before them. */
+	static constexpr int DivesMost = 2, RunsMost = 1, StrikesMost = 4;
+	/** A ship alone: air seconds before she is struck that she is cut to, at the most and the least; one more worth the
+	 * seeing due this much later is waited for; real seconds between one take and hers; and how long the ship before her is
+	 * held once struck, and once that ended her, before the picture may go over. */
+	static constexpr double StrikeLeadS = 2.2, StrikeLeastS = 0.7, StrikeWaitS = 3.0, StrikeRestS = 1.0, HeldS = 3.0, HeldEndS = 4.5;
 	/** The eye behind an aircraft, in her spans (at least LeastSpan metres): beyond her on the line from the ship, and off
 	 * that line to one side and up, so that she stands low and beside the middle and the ship by her. */
 	static constexpr double Beyond = 5.5, Aside = 0.95, Above = 0.6, LeastSpan = 12.0;
@@ -57,7 +63,9 @@ public:
 	{
 		double Real = 0.0;     // the real seconds of this frame the clock ran in (0 while it is held)
 		double QuietFor = 0.0; // real seconds since his hand was last on the camera
-		bool bFree = true;     // the strategy camera is his, and no other shot has it
+		bool bFree = true;     // the strategy camera is his, and no other shot has it (but the bomb run's eye: the next two)
+		bool bBombs = false;   // the bomb run's eye has it: none is begun, and what is on ends
+		bool bLends = false;   // that eye watches its bombs fall, and lends the picture for a ship that is struck (BombEye::Lends)
 		AirShow::Vec Sun;      // the way to the sun (none: no side of the ship is chosen for its light)
 		/** Whether one point is seen from another: no cloud between them. None: always. */
 		std::function<bool(const AirShow::Vec&, const AirShow::Vec&)> Seen;
@@ -90,7 +98,8 @@ private:
 	AirDesk::BombEye::Shot Out;
 	Take What = Take::None;
 	bool bOver = false;
-	int Plane = -1, Group = -1, Target = -1, Runs = 0, Dives = 0;
+	int Plane = -1, Group = -1, Target = -1, Runs = 0, Dives = 0, Strikes = 0;
+	std::map<int, int> Filmed; // (each ship had on, and the most that was seen done to her: WorthOf)
 	double LastAir = -1.0, Shown = 0.0, Rested = 1e9, StruckFor = -1.0, GoneAt = -1.0, MissedFor = -1.0, Span = LeastSpan, Side = 1.0, Round = 0.0;
 	bool bGlide = false, bEnded = false;
 	Vec At, Going;        // the aircraft, or where she would be had she flown on; metres an air second
@@ -100,6 +109,7 @@ private:
 
 	bool TryTorpedoes(const AirShow::Show& Show, const Told& Now, double Air);
 	bool TryDive(const AirShow::Show& Show, const Told& Now, double Air);
+	bool TryStrike(const AirShow::Show& Show, const Told& Now, double Air);
 	void Fly(const AirShow::Show& Show, double Step);
 	void ToShip(const AirShow::Show& Show, const Told& Now);
 	void Begin(Take Which, int InPlane, int InShip, double Air);

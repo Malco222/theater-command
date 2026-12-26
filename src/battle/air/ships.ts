@@ -7,6 +7,7 @@
 // bombers (ruling 59). Nothing here moves a count the campaign does not already make.
 
 import { CARRIERS, deckBred, foundShare, shipHitsBy, shipLaw, type AirAssess, type ShipHits, type ShipLaw } from '../../campaign/air';
+import { fleetHulls, type KnownHulls } from '../../campaign/hulls';
 import { evenBerths } from '../../campaign/berths';
 import { techMul } from '../../campaign/research';
 import type { AirMission, Game, ShipClass } from '../../campaign/types';
@@ -24,6 +25,11 @@ const at = (w: When): number => w.year + w.month / 12;
 /** How a carrier's strike aircraft attack: a torpedo run low over the water, a dive from height, or level from height. */
 export type Strike = 'torpedo' | 'dive' | 'level';
 
+/** Level bombers: a carrier's from height, or a land group's box. */
+const level = (strike: Strike | 'bomb'): boolean => strike === 'level' || strike === 'bomb';
+/** How far off a level box's middle a ship its bombs strike can lie, metres: the 3D game lays its sticks across her. */
+const REACH = 900;
+
 /** One ship on the field: drawn, hit and sunk one by one; the campaign counts its class in its fleet. */
 export interface ShipPiece {
   id: number;
@@ -31,8 +37,11 @@ export interface ShipPiece {
   nat: string;
   adj: string;
   cls: ShipClass;
-  /** The record's name: only at the record's own berth or station, in the record's month, of the record's class (ruling 238(4)). */
+  /** The record's name: only at the record's own berth or station, in the record's month, of the record's class (ruling
+   * 238(4)); else, in a strike the player flies in his campaign, a battleship's or a carrier's own in this war (nameShips). */
   name: string | null;
+  /** Her type where it is not her class's (Hood is no battleship). */
+  type?: 'battlecruiser';
   /** The stage's berth it lies at, if any. */
   berth: string | null;
   x: number;
@@ -113,6 +122,26 @@ export function shipPlace(g: Game, a: AirAssess, m: AirMission, target: number, 
   return { law, mul: techMul(g, nat, 'bombers') * a.aim, stage, pieces, wings, surprise: a.surprise };
 }
 
+/**
+ * The battleships and carriers of a strike flown in the campaign by name, those of the campaign's own ships that sail in
+ * the fleet (hulls.ts): "The battleship Idaho blows up.", where an unnamed one read "An American battleship blows up."
+ * and the card after it named her. The card then names the ones he saw go down (FoughtAir.hulls). Looks and words only:
+ * nothing counts by a name.
+ */
+export function nameShips(g: Game, P: ShipPlace): void {
+  const used = new Set(P.pieces.flatMap((p) => (p.name ? [p.name] : [])));
+  for (const f of P.law.fleets) {
+    for (const c of ['bb', 'cv'] as const) {
+      const bare = P.pieces.filter((p) => p.fleet === f.id && p.cls === c && !p.name);
+      fleetHulls(g, f.nat, f.name, c, bare.length, used).forEach((h, k) => {
+        bare[k].name = h.name;
+        if (h.type) bare[k].type = h.type;
+        used.add(h.name);
+      });
+    }
+  }
+}
+
 /** The ships as pieces on the board, in harbour or at sea (shipPlace's own layout, for the tests and the browser's air page). */
 export const layShips = (g: Game, law: ShipLaw, m: 'harbour' | 'fleet', stage: StagePlace | null, T: { x: number; y: number }, w: When): ShipPiece[] =>
   (m === 'harbour' ? moored(g, law, stage, T, w) : atSeaPieces(g, law, stage, T, w));
@@ -165,10 +194,30 @@ function moored(g: Game, law: ShipLaw, stage: StagePlace | null, T: { x: number;
   return out;
 }
 
+/** A fleet at sea closed up against an air attack, metres: its big ships in rows under the bombers' way in, a screen round them. */
+const CLOSED = { apart: 750, rows: [50, 850, 1_650, -750, 2_450, -1_550], along: [0, 1_500, -1_500, 750, -750, 2_250, -2_250], between: [375, -375, 1_125, -1_125, 1_875, -1_875], deeper: 800, by: 420, ring: 1_000, ringLeast: 1_500, near: 340, next: 550, stir: 70 };
+
+/** Where the k-th of a fleet's big ships steams, from its middle: row by row, the first of each in the middle. */
+function inRows(k: number): Pt {
+  let row = 0, i = k;
+  for (;; row++) {
+    const X = row % 2 ? CLOSED.between : CLOSED.along;
+    if (i < X.length) {
+      const y = CLOSED.rows[row] ?? CLOSED.rows[4] + (row - CLOSED.rows.length + 1) * CLOSED.deeper;
+      // (a few boat's lengths off her station, as ships keep it: by her own number, no draw)
+      return [X[i] + CLOSED.stir * Math.sin(k * 2.4 + 1), y + CLOSED.stir * Math.cos(k * 1.7)];
+    }
+    i -= X.length;
+  }
+}
+
 /**
- * The ships of a fleet at sea in its cruising order: the carriers in a box at the centre, the battleships and cruisers
- * in a ring round them, the destroyers in a wider screen; a second fleet some way off. On a stage in the record's
- * month, the record's names by nation and class in the record's order.
+ * The ships of a fleet at sea as a fleet closed up when aircraft came at it: the carriers in the middle, the battleships
+ * and cruisers in rows round them some 750 m apart, a destroyer close by each of the first row and the rest in a screen
+ * round them all; two fleets caught together steam as one. (Until 26 December 2026 they lay in rings 4 and 6.5 km out, a
+ * second fleet 9 km off, and the level bombers, whose bombs come down within 2.5 km of the middle, one group to each
+ * 1.5 km, sank ships 3 to 6 km from the nearest bomb.) Only what is seen reads where a ship lies. On a stage in the
+ * record's month, the record's names by nation and class in the record's order.
  */
 function atSeaPieces(g: Game, law: ShipLaw, stage: StagePlace | null, T: { x: number; y: number }, w: When): ShipPiece[] {
   const out: ShipPiece[] = [];
@@ -176,26 +225,41 @@ function atSeaPieces(g: Game, law: ShipLaw, stage: StagePlace | null, T: { x: nu
   const named = !!S && recordMonth(stage!.key, w);
   const given = new Map<string, number>();
   const course = stage ? faceOnBoard(stage, 135) : 2.3;
-  law.fleets.forEach((f, fi) => {
+  const count = (...cs: ShipClass[]): number => law.fleets.reduce((t, f) => t + cs.reduce((s, c) => s + f.ships[c], 0), 0);
+  const cv = count('cv'), big = cv + count('bb', 'ca'), small = count('dd', 'ss');
+  // (a fleet of small ships alone keeps the rows itself)
+  const rows = big > 0 ? Array.from({ length: big }, (_, k) => inRows(k)) : Array.from({ length: Math.min(small, 7) }, (_, k) => inRows(k));
+  const close = big > 0 ? Math.min(big, CLOSED.along.length, small) : rows.length;
+  const mid: Pt = [0, (Math.min(...rows.map((p) => p[1])) + Math.max(...rows.map((p) => p[1]))) / 2];
+  const wide = Math.max(CLOSED.ringLeast, CLOSED.ring + Math.max(...rows.map((p) => Math.hypot(p[0], p[1] - mid[1]))));
+  const screen = (k: number): Pt => {
+    let r = wide, i = k, left = small - close;
+    for (;; r += CLOSED.next) {
+      const n = Math.min(left, Math.max(1, Math.floor((2 * Math.PI * r) / CLOSED.near)));
+      if (i < n) { const t = 0.3 + (2 * Math.PI * i) / n; return [mid[0] + r * Math.sin(t), mid[1] + r * Math.cos(t)]; }
+      i -= n; left -= n;
+    }
+  };
+  let iCv = 0, iMid = 0, iSmall = 0;
+  for (const f of law.fleets) {
     const adj = g.nations[f.nat]?.adj ?? f.nat;
-    const cx = T.x + fi * 9_000, cy = T.y + fi * 2_000;
-    const ring = (r: number, n: number, k: number, turn = 0): Pt => { const t = turn + (2 * Math.PI * k) / Math.max(1, n); return [cx + r * Math.sin(t), cy + r * Math.cos(t)]; };
-    const cv = f.ships.cv, mid = f.ships.bb + f.ships.ca, dd = f.ships.dd + f.ships.ss;
-    let iCv = 0, iMid = 0, iDd = 0;
     for (const c of CLASSES) {
       for (let k = 0; k < f.ships[c]; k++) {
         let p: Pt;
-        if (c === 'cv') { const cols = Math.ceil(Math.sqrt(cv)); p = [cx + ((iCv % cols) - (cols - 1) / 2) * 2_500, cy + (Math.floor(iCv / cols) - (Math.ceil(cv / cols) - 1) / 2) * 2_500]; iCv++; }
-        else if (c === 'bb' || c === 'ca') p = ring(cv ? 4_000 : 1_500 * Math.min(1, iMid), mid, iMid++, 0.4);
-        else p = ring(6_500, dd, iDd++, 0.1);
+        if (c === 'cv') p = rows[iCv++];
+        else if (c === 'bb' || c === 'ca') p = rows[cv + iMid++];
+        else {
+          const i = iSmall++;
+          p = i >= close ? screen(i - close) : big > 0 ? [rows[i][0], rows[i][1] + CLOSED.by] : rows[i];
+        }
         const list = named ? S!.fleets?.[f.nat]?.[c] : undefined;
         const n = given.get(`${f.nat}:${c}`) ?? 0;
         const name = list && n < list.length ? list[n] : null;
         if (name) given.set(`${f.nat}:${c}`, n + 1);
-        out.push({ id: out.length + 1, fleet: f.id, nat: f.nat, adj, cls: c, name, berth: null, x: p[0], y: p[1], face: course, open: 1 });
+        out.push({ id: out.length + 1, fleet: f.id, nat: f.nat, adj, cls: c, name, berth: null, x: T.x + p[0], y: T.y + p[1], face: course, open: 1 });
       }
     }
-  });
+  }
   return out;
 }
 
@@ -217,11 +281,12 @@ export function splitWings(units: AirUnit[], P: ShipPlace, drawn: (n: number) =>
     let left = u.n - n.reduce((s, x) => s + x, 0);
     raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (left > 0) { n[i]++; left--; } });
     let first = true;
+    const named = u.name; // (the first part is the unit itself, renamed)
     wing.parts.forEach((p, i) => {
       if (n[i] <= 0) return;
       const v: AirUnit = first ? u : { ...u, id: nextId(), contacts: [], fire: [], strag: [], kit: { ...u.kit }, job: { ...u.job } };
       first = false;
-      Object.assign(v, drawn(n[i]), { n: n[i], n0: n[i], men0: n[i], band: p.band, to: p.band, alt: SKY.bands.alt[p.band], model: p.model, strike: p.strike });
+      Object.assign(v, drawn(n[i]), { name: named.replace(/ strike wing$/, ` ${PART_NAME[p.strike]}`), n: n[i], n0: n[i], men0: n[i], band: p.band, to: p.band, alt: SKY.bands.alt[p.band], model: p.model, strike: p.strike });
       out.push(v);
     });
   }
@@ -229,6 +294,12 @@ export function splitWings(units: AirUnit[], P: ShipPlace, drawn: (n: number) =>
   const all = raid.reduce((s, u) => s + u.n, 0), weighed = raid.reduce((s, u) => s + u.n * SKY.flak.band[u.band], 0);
   return { units: out, flakNorm: P.wings.length && weighed > 0 ? all / weighed : 1 };
 }
+
+/**
+ * What each part of a carrier's strike wing is called once it is split: 'Home Fleet torpedo planes', 'Home Fleet dive
+ * bombers', where both cards on his screen read HOME FLEET STRIKE WING and nothing said which flies low and which dives.
+ */
+const PART_NAME: Record<Strike, string> = { torpedo: 'torpedo planes', dive: 'dive bombers', level: 'level bombers' };
 
 /** How a ship goes down, as the 3D game acts it out (shown only): by its class, and whether it lies in harbour or in dock. */
 function howDown(p: ShipPiece, harbour: boolean): [string, number][] {
@@ -250,7 +321,7 @@ const VERB: Record<string, string> = { settle: 'settles on the bottom', sink: 'g
  * event's extra too, for the 3D to set in italics.
  */
 export function sinkLine(p: ShipPiece, how: string, own: string | null): string {
-  const who = p.name ? `The ${WORD[p.cls]} ${p.name}` : p.nat === own ? `One of your ${WORDS[p.cls]}` : `${/^[AEIOU]/.test(p.adj) ? 'An' : 'A'} ${p.adj} ${WORD[p.cls]}`;
+  const who = p.name ? `The ${p.type ?? WORD[p.cls]} ${p.name}` : p.nat === own ? `One of your ${WORDS[p.cls]}` : `${/^[AEIOU]/.test(p.adj) ? 'An' : 'A'} ${p.adj} ${WORD[p.cls]}`;
   return `${who} ${VERB[how]}.`;
 }
 
@@ -280,6 +351,8 @@ export class ShipBook {
   private quarries = new Map<number, number | null>();
   private leads = new Map<number, Strike | 'bomb'>();
   private parts = new Map<number, { strike: Strike | 'bomb'; n: number }[]>();
+  /** How far to the side of the target each wing of level bombers comes in, metres. */
+  private lanes = new Map<number, number>();
   private throws = new Map<string, number>();
   private down = new Map<string, number>();
   /** Ruling 240 (C3), only where the law carries `tough`: what the plain law (no one's damage control) sinks on the same throws. */
@@ -312,11 +385,13 @@ export class ShipBook {
    * equal weight, the one fewest wings have taken; then the one the wing as a whole weighs most, so that in harbour a
    * wing led by its dive bombers takes a ship its torpedo bombers can reach, outboard; then the nearest the target, then
    * the first. A wing is a carrier group's boxes together, or a land group's single box; boxes in the order the battle
-   * has them. Nothing is drawn.
+   * has them. A wing led by level bombers cannot turn on a ship as the others do: one more than REACH off its way in
+   * counts for a quarter. Nothing is drawn.
    */
-  aim(boxes: { corps: number; strike?: Strike; n: number }[]): void {
+  aim(boxes: { corps: number; strike?: Strike; n: number; lane?: number }[]): void {
     const big = new Map<number, number>();
     for (const b of boxes) {
+      if (level(b.strike ?? 'bomb')) this.lanes.set(b.corps, b.lane ?? 0);
       if (!this.leads.has(b.corps) || b.n > big.get(b.corps)!) { this.leads.set(b.corps, b.strike ?? 'bomb'); big.set(b.corps, b.n); }
       this.parts.set(b.corps, [...(this.parts.get(b.corps) ?? []), { strike: b.strike ?? 'bomb', n: b.n }]);
     }
@@ -330,9 +405,10 @@ export class ShipBook {
     const lead = this.leads.get(corps)!, T = SKY.target, eps = 1e-9;
     const taken = (p: ShipShown): number => [...this.quarries].filter(([c, q]) => c !== corps && q === p.id).length;
     const whole = (p: ShipShown): number => (this.parts.get(corps) ?? []).reduce((t, x) => t + x.n * this.weigh(p, x.strike), 0);
+    const lane = level(lead) ? this.lanes.get(corps) : undefined;
     let best: ShipShown | null = null, bw = 0;
     for (const p of this.pieces) {
-      const w = this.weigh(p, lead);
+      const w = this.weigh(p, lead) * (lane !== undefined && Math.hypot(p.x - T.x - lane, p.y - T.y) > REACH ? 0.25 : 1);
       if (w <= 0) continue;
       if (!best || w > bw + eps) { best = p; bw = w; continue; }
       if (w < bw - eps) continue;
@@ -358,11 +434,15 @@ export class ShipBook {
    * The bombers have dropped so far 'dropped' in all, the last of them 'strike' bombers of the campaign group 'corps':
    * the ships hit and sunk. A hit drawn in the class of the wing's quarry lands on the quarry while it floats (the
    * tactics panel's S3): the hits by class, the sinkings and the stream they are drawn from are as before.
+   * 'over': where a level box's bombs come down. Its hits land on, and its sinkings take, the ship of that class and
+   * fleet nearest there, for a bomb let go from height falls where the aircraft were, and nowhere else.
    */
-  drop(dropped: number, strike: Strike | 'bomb', t: number, corps?: number): ShipNews[] {
+  drop(dropped: number, strike: Strike | 'bomb', t: number, corps?: number, over?: { x: number; y: number }): ShipNews[] {
     if (dropped <= this.dropped) return [];
     this.dropped = dropped;
     const L = this.P.law, exp = shipHitsBy(L, dropped * this.mul), news: ShipNews[] = [];
+    const under = over && level(strike) ? over : null, off = (p: ShipShown): number => (under ? Math.hypot(p.x - under.x, p.y - under.y) : 0);
+    const nearest = (as: ShipShown): ShipShown => (under ? this.pieces.filter((x) => x.fleet === as.fleet && x.cls === as.cls && this.weigh(x, strike) > 0).reduce((b, x) => (off(x) < off(b) ? x : b), as) : as);
     // The hits drawn on the ships, for show: as many more as the law expects from these bombs.
     const more = this.shown.roll(Math.max(0, exp.hits - this.hitsSoFar));
     this.hitsSoFar = Math.max(this.hitsSoFar, exp.hits);
@@ -370,7 +450,7 @@ export class ShipBook {
       const drawn = this.pickHit(strike);
       if (!drawn) break;
       const q = corps === undefined ? null : this.pieces.find((x) => x.id === this.quarries.get(corps)) ?? null;
-      const p = q && q.cls === drawn.cls && this.weigh(q, strike) > 0 ? q : drawn;
+      const p = q && q.cls === drawn.cls && this.weigh(q, strike) > 0 && off(q) <= REACH ? q : nearest(drawn);
       p.hits++;
       news.push({ what: 'air:ship-hit', piece: p, text: '', extra: { ship: p.id, strike, x: p.x, y: p.y } });
     }
@@ -394,8 +474,9 @@ export class ShipBook {
           this.plainDown.set(key, Math.max(n, e0 > u ? Math.min(f.ships[c], Math.floor(e0 - u) + 1) : 0));
         }
         for (let k = this.down.get(key)!; k < n; k++) {
-          // The most hit goes down; among those as often hit, the dropping wing's quarry, then another wing's (S3).
-          const p = this.pieces.filter((x) => x.fleet === f.id && x.cls === c && !x.sunk).sort((a, b) => b.hits - a.hits || this.aimed(b, corps) - this.aimed(a, corps) || b.open - a.open || a.id - b.id)[0];
+          // The most hit goes down (of those a level box's bombs can reach, where there are any); among those as often hit,
+          // the dropping wing's quarry, then another wing's (S3).
+          const p = this.pieces.filter((x) => x.fleet === f.id && x.cls === c && !x.sunk).sort((a, b) => Number(off(a) > REACH) - Number(off(b) > REACH) || b.hits - a.hits || this.aimed(b, corps) - this.aimed(a, corps) || off(a) - off(b) || b.open - a.open || a.id - b.id)[0];
           if (!p) break;
           const how = this.pick(howDown(p, this.harbour));
           // A ship that goes down took a hit: one the draw gave none is shown taking it first, from the wing that sank it
@@ -487,6 +568,18 @@ export class ShipBook {
     const out: Record<number, Partial<Record<ShipClass, number>>> = {};
     for (const [key, n] of this.down) { const [f, c] = key.split(':'); (out[Number(f)] ??= {})[c as ShipClass] = n; }
     return out;
+  }
+
+  /** By fleet, the battleships and carriers known by name that went down and those still afloat (FoughtAir.hulls); none known, nothing. */
+  hulls(): Record<number, KnownHulls> | undefined {
+    const out: Record<number, KnownHulls> = {};
+    for (const p of this.pieces) if (p.name && (p.cls === 'bb' || p.cls === 'cv')) (out[p.fleet] ??= { gone: [], safe: [] })[p.sunk ? 'gone' : 'safe'].push(p.name);
+    return Object.keys(out).length ? out : undefined;
+  }
+
+  /** How many of the ships the battle showed hit, those that went down with them (FoughtAir.struck). */
+  struck(): number {
+    return this.pieces.filter((p) => p.hits > 0 || p.sunk).length;
   }
 
   /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */

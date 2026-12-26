@@ -729,8 +729,10 @@ namespace AirFeed
 			H.bWinding = SkyNow["winding"].Truth(false);
 			H.NearAtt.At = SkyNow["near"]["att"]["at"].Num(H.BreakingAtt);
 			H.NearAtt.Why = SkyNow["near"]["att"]["why"].Str("");
+			H.NearAtt.Of = SkyNow["near"]["att"]["of"].Str("");
 			H.NearDef.At = SkyNow["near"]["def"]["at"].Num(H.BreakingDef);
 			H.NearDef.Why = SkyNow["near"]["def"]["why"].Str("");
+			H.NearDef.Of = SkyNow["near"]["def"]["of"].Str("");
 			const Json& Score = SkyNow["score"];
 			H.LostAtt = Score["lost"]["att"].Int();
 			H.LostDef = Score["lost"]["def"].Int();

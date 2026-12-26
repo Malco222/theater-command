@@ -1343,7 +1343,7 @@ for C in "$CXX" clang++; do
 done
 # ---- Ships are struck as the bombs land (AIR-SCENE.md item 148, release 2, 24 December 2026; the row flyShipStruck,
 # AirShow::Show::SetShipStruck). air_ship_struck_test, over every recorded battle played as the scene plays it with the row
-# off and on: each hit of a dive strike in the frame its bomb comes down on that ship, the misses in the sea clear of every
+# off and on: each hit of a dive bomber or a level one in the frame its bomb comes down on that ship, the misses clear of every
 # hull, every hit and end the battle has and no other; the same with more hits than bombers and with none; off, the show as
 # it was; and the scene's side, read from its source. Built and run with clang++ too where it is. Then every check of the
 # show over the fleet battles given, with it on beside every row as shipped. ----
@@ -1352,7 +1352,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_ship_struck_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_ship_struck_test"; then echo "FAIL: air_ship_struck_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_ship_struck_test" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json > "$OUT/air_ship_struck_test.txt" \
+  if "$OUT/air_ship_struck_test" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE"/data/strikes/level-fleet.json > "$OUT/air_ship_struck_test.txt" \
     && "$OUT/air_ship_struck_test" --source "$SRC" >> "$OUT/air_ship_struck_test.txt"; then
     echo "pass: ships are struck as the bombs land ($C)"
   else
@@ -1384,7 +1384,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_ship_film_test.cpp" "$SRC/Battle/AirShipFilm.cpp" "$SRC/Battle/AirShore.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_ship_film_test"; then echo "FAIL: air_ship_film_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE"/data/strikes/{atlantic,taranto}.json > "$OUT/air_ship_film_test.txt" \
+  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE"/data/strikes/{atlantic,level-fleet,taranto}.json > "$OUT/air_ship_film_test.txt" \
     && "$OUT/air_ship_film_test" --source "$SRC" >> "$OUT/air_ship_film_test.txt"; then
     echo "pass: the attacks on ships, filmed, and the torpedoes' tracks ($C)"
   else

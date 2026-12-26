@@ -93,12 +93,16 @@ export function drawRows(table: Row[], draws: [number, number][]): DayDraw {
 
 // ---- The words. {N} is the group as told() names it (names.ts), [one|many] its verb.
 
+/** The sky as a man looking up would say it: "6/8 cloud" and "ten-tenths" were the forecaster's words. */
+const skyWords = (eighths: number): string => (eighths <= 0 ? 'a clear sky' : eighths <= 2 ? 'a few clouds' : eighths <= 4 ? 'scattered clouds' : eighths <= 7 ? 'a mostly cloudy sky' : 'solid cloud');
+/** And how that is for the month there. */
+const forMonth = (c: { cover: number; usual: number }, when: string): string => (c.cover > c.usual + 0.15 ? `cloudier than usual for ${when}` : c.cover < c.usual - 0.15 ? `clearer than usual for ${when}` : `about usual for ${when}`);
+
 /** The cloud over the target, told as the battle opens. */
 export function cloudWords(place: string, month: number, d: DayCloud, raid: boolean): string {
-  const sky = d.eighths === 0 ? 'A clear sky' : d.eighths === 8 ? 'Ten-tenths cloud' : `${d.eighths}/8 cloud`;
+  const words = skyWords(d.eighths), sky = `${words[0].toUpperCase()}${words.slice(1)}`;
   const when = MONTHS[((month % 12) + 12) % 12];
-  const more = d.cover > d.usual + 0.15, less = d.cover < d.usual - 0.15;
-  const usual = more ? `, more than usual for ${when}` : less ? `, less than usual for ${when}` : `, about usual for ${when}`;
+  const usual = `, ${forMonth(d, when)}`;
   // An easy day for this place can still be more cloud than sky, and a hard one more sky than cloud: said as the sky looks.
   const thick = d.eighths >= 5, thin = d.eighths <= 3;
   const then = d.eighths === 8 && d.find >= 1.1 ? '.'
@@ -168,11 +172,13 @@ export function dayLines(o: { place: string; month: number; cloud: DayCloud | nu
   const list = (names: string[]): string => namesInOne([...new Set(names)]);
   if (o.cloud) {
     const c = o.cloud, day = o.night ? 'night' : 'day', when = MONTHS[((o.month % 12) + 12) % 12];
-    const sky = c.eighths === 0 ? 'a clear sky' : c.eighths === 8 ? 'ten-tenths cloud' : `${c.eighths}/8 cloud`;
-    const pct = (x: number): string => `${Math.round(x * 100)}%`;
+    const line = `The ${day}: ${skyWords(c.eighths)} over ${o.place}, ${forMonth(c, when)}.`;
     if (c.find >= 1.1 || c.find <= 0.9 || (o.raid && (c.aim >= 1.1 || c.aim <= 0.9))) {
-      out.push(`The ${day}: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when}). The fighters found each other at ${pct(c.find)} of a usual ${day}${o.raid ? `, and the bombs fell at ${pct(c.aim)} of a usual ${day}'s aim` : ''}.`);
-    } else out.push(`The ${day}: ${sky} over ${o.place}, about usual for ${when}.`);
+      // (in words: "at 109% of a usual day" told a player nothing he could use)
+      const found = c.find >= 1.3 ? 'far more easily than usual' : c.find >= 1.1 ? 'more easily than usual' : c.find > 0.9 ? 'about as easily as usual' : c.find > 0.7 ? 'less easily than usual' : 'far less easily than usual';
+      const fell = c.aim >= 1.3 ? 'much closer to the target' : c.aim >= 1.1 ? 'closer to the target' : c.aim > 0.9 ? 'about as true as usual' : c.aim > 0.7 ? 'wider of the target' : 'much wider of the target';
+      out.push(`${line} The fighters found each other ${found}${o.raid ? `, and the bombs fell ${fell}` : ''}.`);
+    } else out.push(line);
   }
   // Where most of them bombed from, if not from the usual height.
   const n = (b: Band): number => (o.bombed ?? []).reduce((s, x) => s + (x.from === b ? x.n : 0), 0), all = n(0) + n(1) + n(2);

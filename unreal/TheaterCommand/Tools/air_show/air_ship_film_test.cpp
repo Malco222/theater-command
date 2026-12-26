@@ -4,8 +4,9 @@
 //
 // It plays each recorded battle as the scene does (AAirBattle::Tick: the clock at x1 with the slower pace, the show with its
 // ships struck as the bombs land, the bomb run's eye, then this row) and measures:
-// - the takes: one torpedo run and one or two dives over a fleet, none over a city; how long, how far apart, and that the
-//   ship is struck while she is watched;
+// - the takes: one torpedo run and one or two dives over a fleet, none over a city, and a ship alone as she is struck by any
+//   other bomb or torpedo; how long, how far apart, and that the ship is struck while she is watched; and, of every ship
+//   the battle ends, how many are seen to go;
 // - the picture on every frame: the aircraft big enough and inside it, the ship inside it, no other aircraft in the eye's
 //   way, the eye over the sea and clear of every hull, no jump but a cut, no fast turn, no cloud between;
 // - his hand: none begun while it was on the camera a moment ago; one ended at once by it, and no more that battle; none at
@@ -123,9 +124,11 @@ namespace
 		bool bBusy = false, bUnstruck = false, bNeither = false;
 		double TouchedReal = 0.0;
 		bool bTouchedAgain = false, bTouchedOver = false;
-		int Together = 0;
+		int Together = 0;                             // frames with the bomb run's eye on too, and not lending the picture
+		int Ended = 0, EndsSeen = 0, Moments = 0;     // ships that end; of them in the picture; moments apart they end in
 		bool bBombsThen = false;                      // the bomb run's eye had the moment the torpedo planes let go
 		bool bHarbour = false;                        // among a harbour's works
+		bool bLevelOnly = false;                      // neither torpedo planes nor dive bombers: nothing to ride along with
 	};
 
 	Played Play(const AirFeed::Recording& Rec, double Speed)
@@ -145,6 +148,8 @@ namespace
 			Place.Ground = Show.Ground;
 			Place.GroundTop = AirGround::BoardLand::LandHigh;
 		}
+		const auto Rides = [](const AirShow::Group& G) { return G.Strike == "torpedo" || G.Strike == "dive"; };
+		Out.bLevelOnly = std::none_of(Rec.Views.front().Groups.begin(), Rec.Views.front().Groups.end(), Rides);
 		// (a harbour's works, as the scene tells the show of them: AIR-SCENE.md item 219)
 		const AirShore::Standing Works(Rec.Board.Port.Yard, Rec.Board.Port.Tanks);
 		if (!Rec.Board.Port.Yard.empty())
@@ -169,6 +174,9 @@ namespace
 		Clock.SetRealPace(true);
 		AirDesk::TimeCut Cut;
 		AirDesk::BombEye Bombs;
+		Bombs.SetRide(true);
+		double EndedAt = -1e9;
+		bool bSeenThen = false;
 		// (the row itself; the same with his hand never long off the camera; the same with his hand on it a second in)
 		AirShipFilm Film, Busy, Touched;
 		AirTorpedoTracks Tracks;
@@ -186,6 +194,7 @@ namespace
 		Show.Advance(T);
 		Show.Effects.clear();
 		Take Was = Take::None;
+		size_t TakesWas = 0;
 		Vec EyeWas, WayWas, HersWas;
 		const double Stands = std::sqrt(AirShipFilm::Beyond * AirShipFilm::Beyond + AirShipFilm::Aside * AirShipFilm::Aside + AirShipFilm::Above * AirShipFilm::Above);
 		bool bWithWas = false;
@@ -206,10 +215,13 @@ namespace
 			AirShipFilm::Told Now;
 			Now.Real = Run > 0.0 ? Dt : 0.0;
 			Now.QuietFor = 100.0;
-			Now.bFree = Bombs.Now().What == AirDesk::BombEye::Part::None && Cut.Cover() <= 0.0;
+			Now.bFree = Cut.Cover() <= 0.0;
+			Now.bLends = Bombs.Lends();
+			Now.bBombs = !Now.bLends && Bombs.Now().What != AirDesk::BombEye::Part::None;
 			Now.Sun = Vec(0.5, -0.6, 0.62);
 			Now.Seen = SeenPast;
 			Film.Watch(Show, Now);
+			Bombs.Lend(Film.On());
 			AirShipFilm::Told Hand = Now;
 			Hand.QuietFor = AirShipFilm::QuietS - 1.0;
 			Busy.Watch(Show, Hand);
@@ -223,7 +235,7 @@ namespace
 			Tracks.Watch(Show);
 			for (const AirShow::Ship& S : Show.Ships()) Ships[S.Id] = S;
 			for (const AirTorpedoTracks::Track& K : Tracks.All) Out.bBombsThen = Out.bBombsThen || (K.Began <= Air && Air <= K.Ends && Bombs.Now().What != AirDesk::BombEye::Part::None);
-			Out.Together += Film.On() && Bombs.Now().What != AirDesk::BombEye::Part::None ? 1 : 0;
+			Out.Together += Film.On() && Bombs.Now().What != AirDesk::BombEye::Part::None && !Bombs.Lends() ? 1 : 0;
 			// (each torpedo that strikes: a track of its own ends at her side in that moment)
 			for (const AirShow::Fx& E : Show.Effects)
 			{
@@ -235,20 +247,21 @@ namespace
 			const AirDesk::BombEye::Shot& Shot = Film.Now();
 			if (Film.On())
 			{
-				const bool bFresh = Was == Take::None;
+				const bool bFresh = Was == Take::None || Film.All.size() != TakesWas;
 				if (bFresh)
 				{
 					Out.Takes.emplace_back();
 					Out.Takes.back().First = Film.Of();
 					Out.Takes.back().Ship = Film.Ship();
 					Out.Takes.back().From = Real;
-					Out.Takes.back().Rest = Real - Ended;
+					Out.Takes.back().Rest = Was == Take::None ? Real - Ended : 0.0;
 				}
 				Seen& It = Out.Takes.back();
 				++It.Frames;
 				It.Real += Dt;
 				It.Pace = std::max(It.Pace, Run / Dt / Speed);
 				const bool bCut = bFresh || (Film.Of() == Take::Ship && Was != Take::Ship);
+				TakesWas = Film.All.size();
 				It.Cuts += Shot.bCut ? 1 : 0;
 				It.LooseCuts += Shot.bCut != bCut ? 1 : 0;
 				for (const AirShow::Fx& E : Show.Effects)
@@ -306,6 +319,25 @@ namespace
 				bWithWas = bWith;
 			}
 			else if (Was != Take::None) Ended = Real;
+			// (the ships that end: in this picture or the bomb run's, or not seen)
+			for (const AirShow::Fx& E : Show.Effects)
+			{
+				if (E.Kind != AirShow::FxKind::ShipSunk) continue;
+				const AirDesk::BombEye::Shot& On = Film.On() ? Film.Now() : Bombs.Now();
+				const AirShow::Ship& S = Ships[E.Key];
+				double X = 0.0, Y = 0.0, Wide = 0.0;
+				const bool bSeen = On.What != AirDesk::BombEye::Part::None && InPicture(On, S.At + Vec(0.0, 0.0, 0.07 * S.Long), S.Long, X, Y, Wide) && std::fabs(X) < 0.95 && std::fabs(Y) < 0.95 && Wide > 0.05;
+				++Out.Ended;
+				// (those of one moment: the picture can only be on one of them)
+				if (Real - EndedAt > 6.0)
+				{
+					++Out.Moments;
+					EndedAt = Real;
+					bSeenThen = false;
+				}
+				Out.EndsSeen += bSeen && !bSeenThen ? 1 : 0;
+				bSeenThen = bSeenThen || bSeen;
+			}
 			Was = Film.Of();
 			Show.Effects.clear();
 		}
@@ -358,7 +390,7 @@ namespace
 
 	const char* NameOf(Take What)
 	{
-		return What == Take::Torpedoes ? "the torpedo run" : What == Take::Dive ? "a dive" : "nothing";
+		return What == Take::Torpedoes ? "the torpedo run" : What == Take::Dive ? "a dive" : What == Take::Ship ? "the ship alone" : "nothing";
 	}
 
 	void Battle(const std::string& Path, int& Fleets)
@@ -381,15 +413,28 @@ namespace
 			return;
 		}
 		++Fleets;
-		int Runs = 0, Dives = 0, Struck = 0;
-		for (const Seen& S : It.Takes)
+		int Runs = 0, Dives = 0, Alone = 0, Struck = 0;
+		for (size_t K = 0; K < It.Takes.size(); ++K)
 		{
+			const Seen& S = It.Takes[K];
+			// (over to the next ship at once, or on her to the end)
+			const bool bGoesOver = K + 1 < It.Takes.size() && It.Takes[K + 1].Rest <= 0.0;
 			Runs += S.First == Take::Torpedoes ? 1 : 0;
 			Dives += S.First == Take::Dive ? 1 : 0;
+			Alone += S.First == Take::Ship ? 1 : 0;
 			Struck += S.StruckAt >= 0.0 ? 1 : 0;
 			std::printf("  %s on ship %d: from %.0f real s, %.1f s long, struck %.1f s in\n", NameOf(S.First), S.Ship, S.From, S.Real, S.StruckAt);
 			std::printf("    the aircraft %.0f to %.0f thousandths of the picture's width, the ship off her %.0f to %.0f; the next aircraft %.0f m off, a hull %.0f m, the sea %.0f m; %.1f degrees a second and %.2f m a frame at the most\n",
 				1000.0 * S.Small, 1000.0 * S.Big, S.ShipBig > 0.0 ? 1000.0 * S.ShipSmall : 0.0, 1000.0 * S.ShipBig, S.Nearest, S.Hull, S.Low, S.Turn, S.Jump);
+			if (S.First == Take::Ship)
+			{
+				Check(S.StruckAt > 0.0 && S.StruckAt < 8.0 && S.Real - S.StruckAt > AirShipFilm::HeldS - 0.2 && S.Real < 20.0, "cut to a moment before she is struck, and held after", Said("struck %.1f s in, %.1f s long", S.StruckAt, S.Real));
+				Check(S.ShipOut == 0 && S.Clouded == 0 && S.ShipSmall > 0.25 && S.ShipBig < 0.75, "the ship in the picture on every frame, whole and large, no cloud between", Said("%.0f out, %.0f clouded; %.2f to %.2f of its width", S.ShipOut, S.Clouded, S.ShipSmall, S.ShipBig));
+				Check(S.Nearest > 12.0 && S.Hull > 12.0 && S.Low > 11.0, "nothing in the eye's way", "");
+				Check(S.LooseCuts == 0 && S.Cuts == 1 && S.Turn < 14.0 && S.Jump < 1.6, "one cut, then steady", Said("%.0f, %.1f degrees a second, %.2f m a frame", S.Cuts, S.Turn, S.Jump));
+				Check(S.Pace < 0.26, "at the player's own pace, half a second of the air battle in each of his", Said("%.2f battle seconds a second", S.Pace));
+				continue;
+			}
 			Check(S.Real > 10.0 && S.Real < 45.0 && S.Rest >= AirShipFilm::RestS - 0.1, "long enough to follow, not long enough to tire, and a rest before it", Said("%.1f s", S.Real));
 			Check(S.Behind > 90 && S.Behind * 3 > S.Frames && S.HersOut == 0 && S.Small > 0.07 && S.Big < 0.35, "the aircraft in the picture, near and never filling it", Said("%.0f frames of %.0f, %.0f out of it", S.Behind, S.Frames, S.HersOut));
 			Check(S.ShipOut == 0 && S.Clouded == 0, "the ship in the picture on every frame, no cloud between", Said("%.0f out, %.0f clouded of %.0f", S.ShipOut, S.Clouded, S.Frames));
@@ -398,20 +443,27 @@ namespace
 			Check(S.LooseCuts == 0 && S.Cuts == (S.First == Take::Dive ? 2 : 1), "a cut to begin, one more to the ship below a dive, no other", Said("%.0f", S.Cuts));
 			Check(S.Turn < 14.0 && S.Jump < 1.6, "the eye steady, and no fast turn", Said("%.1f degrees a second, %.2f m a frame", S.Turn, S.Jump));
 			Check(S.Pace < 0.26, "at the player's own pace, half a second of the air battle in each of his", Said("%.2f battle seconds a second", S.Pace));
-			if (S.StruckAt >= 0.0) Check(S.AfterStruck > AirShipFilm::StruckS - 0.2 && S.AfterStruck < AirShipFilm::EndedS + 0.2, "held on her after she is struck", Said("%.1f s", S.AfterStruck));
+			if (S.StruckAt >= 0.0) Check(S.AfterStruck > (bGoesOver ? AirShipFilm::HeldS : AirShipFilm::StruckS) - 0.2 && S.AfterStruck < AirShipFilm::EndedS + 0.2, "held on her after she is struck", Said("%.1f s", S.AfterStruck));
 		}
 		// (in over a harbour's breakwater the torpedo run is the longer one, and the dives may come down in the middle of it)
-		Check(Runs == (It.bBombsThen ? 0 : AirShipFilm::RunsMost) && Dives >= (It.bHarbour ? 0 : 1) && Dives <= AirShipFilm::DivesMost && Struck >= static_cast<int>(It.Takes.size()) - 1, It.bBombsThen ? "a dive or two, the torpedo planes in while the bomb run's eye is on; a ship struck in all or all but one" : "one torpedo run and a dive or two, a ship struck in all or all but one",
+		if (It.bLevelOnly) Check(Runs + Dives == 0 && Alone >= 1, "none to ride along with, a ship seen struck by the big bombers", Said("%.0f", Alone));
+		else Check(Runs == (It.bBombsThen ? 0 : AirShipFilm::RunsMost) && Dives >= (It.bHarbour ? 0 : 1) && Dives <= AirShipFilm::DivesMost && Struck >= static_cast<int>(It.Takes.size()) - 1, It.bBombsThen ? "a dive or two, the torpedo planes in while the bomb run's eye is on; a ship struck in all or all but one" : "one torpedo run and a dive or two, a ship struck in all or all but one",
 			Said("%.0f, %.0f; %.0f struck", Runs, Dives, Struck));
-		Check(It.Together == 0, "never with the bomb run's own eye", "");
+		Check(Alone <= AirShipFilm::StrikesMost, "and a ship alone, as she is struck", Said("%.0f", Alone));
+		Check(It.EndsSeen >= It.Moments - 1, "a ship that ends is seen to: every time but one at the most", Said("%.0f ships in %.0f moments, %.0f of those seen", It.Ended, It.Moments, It.EndsSeen));
+		Check(It.Together == 0, "never with the bomb run's own eye, but as that lends the picture while its bombs fall", "");
 		Check(!It.bBusy, "none while his hand was on the camera a moment ago", "");
 		Check(It.bTouchedOver && !It.bTouchedAgain && It.TouchedReal > 0.9 && It.TouchedReal < 1.2, "his hand on the camera ends it at once, and for the battle", Said("%.2f real s", It.TouchedReal));
 		int Strikes = 0;
 		for (const AirTorpedoTracks::Track& K : It.Tracks) Strikes += K.bStrikes ? 1 : 0;
-		Check(It.Torpedoed > 0 && It.Untracked == 0 && Strikes == It.Torpedoed, "a track to her side in the moment each torpedo strikes", Said("%.0f tracks for %.0f hits, %.0f without", Strikes, It.Torpedoed, It.Untracked));
-		Check(static_cast<int>(It.Tracks.size()) > Strikes && static_cast<int>(It.Tracks.size()) <= 3 * Strikes, "and others that miss", Said("%.0f", static_cast<double>(It.Tracks.size()) - Strikes));
-		Check(It.OffSide < 3.0 && It.MissHull > 3.0 && It.Aground < 0.6, "each to a hull's side or clear of every hull, over open sea", Said("%.1f m off her side at the most, %.0f m clear, %.1f m of land", It.OffSide, It.MissHull, It.Aground));
-		Check(It.Fastest > 20.0 && It.Fastest < 36.0 && It.Along > 0.4, "as fast as a torpedo, and never along her", Said("%.0f m/s, %.2f of its way across her at the least", It.Fastest, It.Along));
+		if (It.bLevelOnly) Check(It.Tracks.empty(), "no torpedo's track where none is let go", Said("%.0f", static_cast<double>(It.Tracks.size())));
+		else
+		{
+			Check(It.Torpedoed > 0 && It.Untracked == 0 && Strikes == It.Torpedoed, "a track to her side in the moment each torpedo strikes", Said("%.0f tracks for %.0f hits, %.0f without", Strikes, It.Torpedoed, It.Untracked));
+			Check(static_cast<int>(It.Tracks.size()) > Strikes && static_cast<int>(It.Tracks.size()) <= 3 * Strikes, "and others that miss", Said("%.0f", static_cast<double>(It.Tracks.size()) - Strikes));
+			Check(It.OffSide < 3.0 && It.MissHull > 3.0 && It.Aground < 0.6, "each to a hull's side or clear of every hull, over open sea", Said("%.1f m off her side at the most, %.0f m clear, %.1f m of land", It.OffSide, It.MissHull, It.Aground));
+			Check(It.Fastest > 20.0 && It.Fastest < 36.0 && It.Along > 0.4, "as fast as a torpedo, and never along her", Said("%.0f m/s, %.2f of its way across her at the least", It.Fastest, It.Along));
+		}
 		// (and at his faster paces)
 		for (const double Speed : { 2.0, 4.0 })
 		{
@@ -422,7 +474,7 @@ namespace
 				Turn = std::max(Turn, S.Turn / Speed);
 				Off += S.ShipOut + S.HersOut;
 			}
-			Check(!Quick.Takes.empty() && Quick.Takes.size() <= 3 && Off <= 0.0 && Turn < 14.0 && Quick.Untracked == 0, "the same at x" + std::to_string(static_cast<int>(Speed)), Said("%.0f takes, %.1f degrees a second for each times his pace", static_cast<double>(Quick.Takes.size()), Turn));
+			Check(!Quick.Takes.empty() && static_cast<int>(Quick.Takes.size()) <= 3 + AirShipFilm::StrikesMost && Off <= 0.0 && Turn < 14.0 && Quick.Untracked == 0, "the same at x" + std::to_string(static_cast<int>(Speed)), Said("%.0f takes, %.1f degrees a second for each times his pace", static_cast<double>(Quick.Takes.size()), Turn));
 		}
 	}
 

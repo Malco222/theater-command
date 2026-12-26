@@ -75,7 +75,7 @@ describe("the day's draws are the average day on average", () => {
     const lines = dayLines({ place: 'Bremen', month: 11, raid: true, adj: 'German', cloud: { cover: 1, eighths: 8, find: 0.6, aim: 0.5, usual: 0.7 },
       control: [['I./JG 1', 'well'], ['II./JG 1', 'late'], ['III./JG 1', 'astray'], ['IV./JG 1', 'fair']], meet: [['the 354th Fighter Group', 'missed']], well: ['I./JG 1'], ragged: ['the 303rd Bomb Group'] });
     expect(lines).toEqual([
-      'The day: ten-tenths cloud over Bremen (usually 6/8 in December). The fighters found each other at 60% of a usual day, and the bombs fell at 50% of a usual day\'s aim.',
+      'The day: solid cloud over Bremen, cloudier than usual for December. The fighters found each other far less easily than usual, and the bombs fell much wider of the target.',
       'The German controllers brought I./JG 1 in well, held II./JG 1 back too long and sent III./JG 1 after a feint.',
       'The escort: the 354th Fighter Group missed the rendezvous.',
       'On the day, well led: I./JG 1; ragged: the 303rd Bomb Group.',
@@ -125,16 +125,16 @@ describe("the day's draws are the average day on average", () => {
   it('a raid by night is told as the night it was', () => {
     const o = { place: 'Istanbul', month: 8, raid: true, adj: 'Turkish', control: [] as [string, string][], meet: [] as [string, string][], well: ['No. 1 Group'], ragged: [], night: true };
     expect(dayLines({ ...o, cloud: { cover: 0, eighths: 0, find: 1.11, aim: 1.12, usual: 0.25 } })).toEqual([
-      'The night: a clear sky over Istanbul (usually 2/8 in September). The fighters found each other at 111% of a usual night, and the bombs fell at 112% of a usual night\'s aim.',
+      'The night: a clear sky over Istanbul, clearer than usual for September. The fighters found each other more easily than usual, and the bombs fell closer to the target.',
       'On the night, well led: No. 1 Group.',
     ]);
-    expect(dayLines({ ...o, well: [], cloud: { cover: 0.3, eighths: 2, find: 1, aim: 1, usual: 0.3 } })).toEqual(['The night: 2/8 cloud over Istanbul, about usual for September.']);
+    expect(dayLines({ ...o, well: [], cloud: { cover: 0.3, eighths: 2, find: 1, aim: 1, usual: 0.3 } })).toEqual(['The night: a few clouds over Istanbul, about usual for September.']);
   });
 
   it('the height most of them bombed from is told beside the day, and two groups of one name once', () => {
     const o = { place: 'Bremen', month: 8, raid: true, adj: 'German', cloud: { cover: 0.3, eighths: 2, find: 1, aim: 1, usual: 0.3 }, control: [] as [string, string][], meet: [] as [string, string][], well: [] as string[], ragged: ['the strike wing', 'the strike wing'] };
     expect(dayLines({ ...o, bombed: [{ n: 20, from: 2 }, { n: 10, from: 1 }] })).toEqual([
-      'The day: 2/8 cloud over Bremen, about usual for September. From high up, the bombs fell wider.',
+      'The day: a few clouds over Bremen, about usual for September. From high up, the bombs fell wider.',
       'On the day, ragged: the strike wing.',
     ]);
     expect(dayLines({ ...o, bombed: [{ n: 20, from: 0 }] })[0]).toContain('From low down, the bombs fell closer together.');
@@ -276,6 +276,6 @@ describe("the sky's words fit the sky", () => {
       }
     }
     expect(cloudWords('the Riviera', 6, day(0.75, 0.85, 1.15), true)).toBe(
-      '6/8 cloud over the Riviera, about usual for July: gaps enough to find the bombers, and for the bombers to see the target.');
+      'A mostly cloudy sky over the Riviera, about usual for July: gaps enough to find the bombers, and for the bombers to see the target.');
   });
 });

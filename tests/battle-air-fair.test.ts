@@ -244,6 +244,19 @@ describe('the break can be seen coming, and the staff says its chance now (rulin
     expect(lines.find((l) => l.startsWith('The French'))).toMatch(/^The French fighters are near breaking off: (short of ammunition|shaken)\.$/);
   });
 
+  it("an enemy raid's escort and bombers are named apart, and the raid's own mark says whose it is until its bombs are gone", () => {
+    const g = game(3, 'FRA');
+    const s = airBattle(raid(g, 'GER', 'bomb', 'Alsace').ticket);
+    s.ai.att = true;
+    const of = new Set<string>();
+    while (!s.over) { s.step(); of.add(s.nearWhy('att').of ?? '-'); }
+    expect([...of].every((x) => ['escort', 'bombers', 'home'].includes(x))).toBe(true);
+    expect(s.nearWhy('att').of).toBe('home');
+    expect(s.nearWhy('def').of).toBeUndefined();
+    const lines = s.history().filter((e) => e.what === 'air:near').map((e) => e.text!);
+    expect(lines.find((l) => l.startsWith('The German'))).toMatch(/^The German (escort is (short of ammunition|near breaking off: shaken)|bombers are near turning back(: shaken)?)\.$/);
+  });
+
   it("the score on the field is the stamp's: the aim slip's counts give the verdict the campaign books", () => {
     for (let k = 0; k < 6; k++) {
       const g = game(k, 'FRA');

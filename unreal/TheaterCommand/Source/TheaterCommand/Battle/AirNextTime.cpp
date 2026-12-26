@@ -187,8 +187,10 @@ namespace AirNextTime
 		const int All = static_cast<int>(Of.Fighters.size());
 		if (Of.Side == 0 && Of.Bombers > 0 && All == 0 && Of.FightersFlew == 0)
 		{
-			return std::string("Your bombers flew without fighters, and such raids are seldom won. On the raid's card, ")
-				+ (Of.bOffer ? "SEND FIGHTERS TOO adds all that can reach the target." : "add the fighters listed under COULD JOIN.");
+			// (the target first: in 377 of 392 such raids out of saved wars no fighter could have gone, the air tester's find 61
+			// of 26 December 2026, and "SEND FIGHTERS TOO adds all that can reach the target" sent him to a button not there)
+			return std::string("Your bombers flew without fighters, and such raids are seldom won. Pick a target your fighters can reach too: ")
+				+ (Of.bOffer ? "its card then offers SEND FIGHTERS TOO." : "its card then lists them under COULD JOIN.");
 		}
 		if (All == 0 || Book.Left())
 		{

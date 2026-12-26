@@ -783,8 +783,9 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		// HOW NEAR TO BREAKING OFF: one bar a side, no numbers; his own amber past three quarters.
 		// (the plainer screen: its words between the two bars, in the bars' own colours, as the land battle's)
 		// (each bar as long as those words leave it)
-		// (and gone with the fight: once everybody is on the way home, nobody is left to break off)
-		if (!bClear || !S.Desk.Head().bWinding)
+		// (and gone with the fight: once everybody is on the way home, nobody is left to break off; nor there before it, or
+		// over a fleet with no fighter up, where the words stood between two empty bars from the first second to the last)
+		if (!bClear || (!S.Desk.Head().bWinding && FMath::Max(W.MyBar, W.TheirBar) > 0.02))
 		{
 			const FString Breaks = bClear ? TEXT("WHO BREAKS OFF FIRST") : TEXT("HOW NEAR TO BREAKING OFF");
 			const double HY = bClear ? BY + 19.0 : BY + 22.0, HalfW = bClear ? 0.5 * (BW - WideOf(Breaks, SmallCaps())) - 8.0 : 150.0;
@@ -1186,7 +1187,9 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const double Aircraft = FMath::Clamp(static_cast<double>(FCString::Atoi(*Wide(T.Count))), 0.0, 999.0);
 			One.Rank = One.bHand ? static_cast<double>(InHand - S.Hand.begin()) : (T.bMine ? 1000.0 : 2000.0) + (999.0 - Aircraft);
 			One.Name = Wide(T.Name);
-			One.Under = Wide(T.Count) + (T.Doing.empty() ? FString() : TEXT(", ") + Wide(T.Doing));
+			// (what it is doing comes before the ace it flies with, whose rank, name and victories beside it made a label a third
+			// of the screen wide: the film critic, 26 December 2026)
+			One.Under = T.Doing.empty() ? Wide(T.Count) : (bClear ? FString::Printf(TEXT("%d aircraft"), T.Strength) : Wide(T.Count)) + TEXT(", ") + Wide(T.Doing);
 			One.Wd = FMath::Max(WideOf(One.Name, NameFace), WideOf(One.Under, UnderFace)) + 12.0 + SignW;
 			One.Card = T.bMine ? Numbered.CardOf(&T) : -1;
 			Ones.Add(MoveTemp(One));
@@ -1226,7 +1229,10 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 					Aircraft += FCString::Atoi(*Wide(Ones[Each].Tag->Count));
 				}
 				With->Name = Wide(Numbered.At(One.Card).Name);
-				With->Under = FString::Printf(TEXT("%d squadrons, %d aircraft"), With->Of.Num(), Aircraft);
+				// (its card at the foot counts them all: where some of its squadrons fly elsewhere the label says how many are
+				// here, so that one division never has two numbers; the film critic, 26 December 2026)
+				const int32 All = static_cast<int32>(Numbered.Up(One.Card).size());
+				With->Under = All > With->Of.Num() ? FString::Printf(TEXT("%d of %d squadrons here, %d aircraft"), With->Of.Num(), All, Aircraft) : FString::Printf(TEXT("%d squadrons, %d aircraft"), With->Of.Num(), Aircraft);
 				With->Wd = FMath::Max(WideOf(With->Name, NameFace), WideOf(With->Under, UnderFace)) + 12.0 + SignW;
 			}
 		};
@@ -1628,7 +1634,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		double LongestRow = 0.0;
 		for (const AirDesk::Card::Row& R : C.Rows)
 		{
-			Rows.Add({ Wide(R.Name) + TEXT(": ") + Wide(R.Words), R.bMine, R.Lost });
+			Rows.Add({ Wide(AirHudWords::RowName(R.Name)) + TEXT(": ") + Wide(R.Words), R.bMine, R.Lost });
 			LongestRow = FMath::Max(LongestRow, WideOf(Rows.Last().Words, R.bMine ? MineFace : LineFace));
 		}
 		Longest = FMath::Max(Longest, LongestRow);
@@ -2377,7 +2383,7 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const double Raiders = S.Desk.Head().Chance, MyChance = S.Desk.MySideIndex() == 0 ? Raiders : S.Desk.DefendRead() ? 1.0 - Raiders : -1.0;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, bBombsGone);
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, bBombsGone, At == AirHudWords::Stage::Over);
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);
@@ -3059,7 +3065,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	{
 		// The target's name at the map's foot, or at its top (left of the map's own key) where a squadron's mark stands on it.
 		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
-		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 40.0);
+		const FString Place = Pen.Cut(Wide(AirHudWords::MapPlace(S.Board.PlaceName)).ToUpper(), PlaceFace, M.W - 40.0);
 		const double Wd = Pen.WideOf(Place, PlaceFace);
 		const double X = FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd), Foot = M.Y + M.H - 16.0, Top = M.Y + 4.0;
 		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
@@ -3097,7 +3103,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		// The target's name: under it, or over it where a mark stands there; off the map, at the edge it lies beyond, with an
 		// arrow that way.
 		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
-		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 60.0);
+		const FString Place = Pen.Cut(Wide(AirHudWords::MapPlace(S.Board.PlaceName)).ToUpper(), PlaceFace, M.W - 60.0);
 		const double Wd = Pen.WideOf(Place, PlaceFace);
 		const FLinearColor Ink = Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f);
 		const bool bRight = Target.X > M.X + M.W, bLeft = Target.X < M.X;
