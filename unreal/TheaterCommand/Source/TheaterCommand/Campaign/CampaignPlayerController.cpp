@@ -1030,6 +1030,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts, its third switch; the computer opponent thread's find of 26 December 2026: 98 free corps stood a train ride from harbours that faced twenty empty enemy harbours, and the staff waited half a year at one port after another for landings where five corps had a third of a chance or less.)
 			Add(TEXT("farrailrule"), TEXT("Conquerors bring up their armies"), TEXT("Once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbors by train. It also stops waiting at a harbor for a beach that is hopeless for the biggest force its ships carry. Off: it gathers its landing forces only from the armies near its harbors, and waits half a year at a harbor for a beach it cannot take. Works only with \"Conquerors keep sailing\" on."),
 				Now.bFarRail ? TEXT("ON") : TEXT("OFF"), Now.bFarRail);
+			// (Release 2, farquay.ts, its fourth switch; the computer opponent thread's find of 26 December 2026: in sixteen whole wars Japan outlasted seven, and the Soviet Union, which held all Korea by the end of 1944, owned no troopship until 1945, because a country without a ship has no landing staff to ask for one.)
+			Add(TEXT("farshipsrule"), TEXT("Conquerors build their ships in time"), TEXT("A big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet. Off: it orders troopships only when it already plans a landing, and it plans none while it owns no troopship. Works only with \"Conquerors keep sailing\" on."),
+				Now.bFarShips ? TEXT("ON") : TEXT("OFF"), Now.bFarShips);
 			// (Release 2, escorts.ts; the computer opponent thread's find of 26 December 2026: in four saved wars Germany, Britain and the Soviet Union sent every day raid out with no escort, because their fighters and bombers almost never share an airfield and the staff looked for escorts nowhere else.)
 			Add(TEXT("escortsjoinrule"), TEXT("Bombers get their escorts"), TEXT("A computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Off: only the fighters on the bombers' own airfield go along, which is almost never any. Fighters that guard a sky the enemy has attacked by day lately stay there. Never on a raid against your own ground or troops."),
 				Now.bEscortsJoin ? TEXT("ON") : TEXT("OFF"), Now.bEscortsJoin);
@@ -1808,6 +1811,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarRail;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("farshipsrule"))
+	{
+		// (Release 2, farquay.ts, its fourth switch: conquerors build their ships in time; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bFarShips;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
