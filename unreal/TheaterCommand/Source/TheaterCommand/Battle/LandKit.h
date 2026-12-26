@@ -783,7 +783,7 @@ namespace LandKit
 		void Work(size_t From, const std::vector<Round>& Rounds, bool bInBrewUp, double Given);
 		/** The pose at battle time T (Update's, without the events). */
 		void Show(double T);
-		void PlaceAt(double T, double& OutX, double& OutY, double& OutF) const;
+		void PlaceAt(double T, double& OutX, double& OutY, double& OutF, size_t* Near = nullptr) const;
 		Tick TickAt(double T) const;
 		void Pose(double T, std::vector<Xf>& OutParts, Xf* OutRoot, double* OutPitch = nullptr, double* OutRoll = nullptr) const;
 		void PosePinned(std::vector<Xf>& OutParts, Xf* OutRoot, double* OutPitch = nullptr, double* OutRoll = nullptr) const;

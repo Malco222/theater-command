@@ -1508,6 +1508,28 @@ namespace SeaDirector
 		return Turned((Lying(Of.What) ? std::atan2(Of.StillX - Ship.At.X, Of.StillY - Ship.At.Y) : Of.Bear) - Ship.Heading * Rad);
 	}
 
+	double Director::Again(const Take& Of, const ShipOut& Ship, double Long) const
+	{
+		const double Off = OffBow(Of, Ship);
+		double Most = 0.0;
+		for (const Portrait& P : Portraits)
+			if (P.Is(Of.What, Ship.Side, Ship.Class, Long)) Most = std::max(Most, Portrayed(Of.What) ? 0.8 * Near(Off, P.Bear, 0.9) : 1.2 * Near(Off, P.Bear, 0.6));
+		return Most;
+	}
+
+	double Director::Told(Kind What, const ShipOut& Ship, double Long) const
+	{
+		int Before = 0, Rest = 8;
+		for (auto P = Portraits.rbegin(); P != Portraits.rend() && Rest > 0; ++P)
+		{
+			Before += P->Is(What, Ship.Side, Ship.Class, Long) ? 1 : 0;
+			if (Portrayed(What)) Rest -= Portrayed(P->What) ? 1 : 0;
+		}
+		if (Portrayed(What)) return Before > 0 ? 9.0 : 0.0;
+		// (what happens to a ship is shown whenever it happens)
+		return What == Kind::Struck || GoingDown(What) || OnDeck(What) ? 0.0 : 5.0 * std::min(Before, 3);
+	}
+
 	bool Director::Begin(const Seen& In, const Beat& From)
 	{
 		const ShipOut* Ship = Afloat(In, From.On);
@@ -1576,9 +1598,7 @@ namespace SeaDirector
 				auto& [How, One] = Tries[static_cast<size_t>(I)];
 				How = Try(In, From, *Ship, Turned(First + 2.0 * Pi * I / Ways), One);
 				// (she or a sister of hers was seen so already: from another side then, if that is as good a place)
-				if (bGrand && How > 0.0 && Portrayed(From.What))
-					for (const Portrait& P : Portraits)
-						if (P.Is(From.What, Ship->Side, Ship->Class, LongOf(In, *Ship))) How = std::max(How - 0.8 * Near(OffBow(One, *Ship), P.Bear, 0.9), 0.01);
+				if (bGrand && How > 0.0) How = std::max(How - Again(One, *Ship, LongOf(In, *Ship)), 0.01);
 			}
 			std::stable_sort(Tries.begin(), Tries.end(), [](const auto& A, const auto& B) { return A.first > B.first; });
 			// (the best that is clear all the way; one that another ship crosses late only for want of any)
@@ -1608,11 +1628,8 @@ namespace SeaDirector
 		HiddenFor = SmokedFor = 0.0;
 		Shown.emplace_back(Now.What, Now.On);
 		if (Shown.size() > 6) Shown.erase(Shown.begin());
-		if (Portrayed(Now.What))
-		{
-			Portraits.push_back({ Now.What, Ship->Side, Ship->Class, LongOf(In, *Ship), OffBow(Now, *Ship) });
-			if (Portraits.size() > 8) Portraits.erase(Portraits.begin());
-		}
+		Portraits.push_back({ Now.What, Ship->Side, Ship->Class, LongOf(In, *Ship), OffBow(Now, *Ship) });
+		if (Portraits.size() > 40) Portraits.erase(Portraits.begin());
 		if (Now.What == Kind::Rise || Now.What == Kind::Sweep) RoseAt = Film;
 		if (Now.What == Kind::LastOf) Acted.push_back(Now.On * 2 + From.Act);
 		if (Now.What == Kind::Plunge) PlungeAt = Film;
@@ -1951,7 +1968,7 @@ namespace SeaDirector
 				if (Shown[K].second == B.On) Score -= 6.0 * Fresh;
 			}
 			// (nor her sister the same way: she looks the same)
-			if (bGrand && Portrayed(B.What) && std::any_of(Portraits.begin(), Portraits.end(), [&](const Portrait& P) { return P.Is(B.What, Ship->Side, Ship->Class, LongOf(In, *Ship)); })) Score -= 9.0;
+			if (bGrand) Score -= Told(B.What, *Ship, LongOf(In, *Ship));
 			if (bRolling)
 			{
 				// (what follows from the last picture: her shells fall, the ship they fell on is hit, the ship hit goes down)
@@ -1980,7 +1997,7 @@ namespace SeaDirector
 			const bool bHerLast = bEpic && !Ripe.empty() && Now.What == Kind::Sinking && Now.T >= Now.Least && All[Ripe.front().second].What == Kind::LastOf && All[Ripe.front().second].On == Now.On;
 			if (Ripe.empty() || All[Ripe.front().second].Due < 0.0 || (!bHerLast && Ripe.front().first < (bBusy ? 1.6 : 1.2) * Now.Worth + 8.0)) return Last = Picture(In, Dt);
 		}
-		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < 2.6 || (Soon < 2.2 && Silent <= Pause && (Ripe.empty() || All[Ripe.front().second].Due < 0.0))))
+		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < (Now.bOff && Fires(Now.What) ? 1.6 : 2.6) || (Soon < 2.2 && Silent <= Pause && (Ripe.empty() || All[Ripe.front().second].Due < 0.0))))
 		{
 			return Last = Picture(In, Dt); // (something is about to happen: it waits for it)
 		}

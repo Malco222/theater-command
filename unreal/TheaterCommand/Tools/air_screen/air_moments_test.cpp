@@ -5,6 +5,7 @@
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirMoments.h"
+#include "Battle/ScreenRest.h"
 
 #include <cmath>
 #include <cstdio>
@@ -334,8 +335,13 @@ namespace
 		Field At{ R.Board.TargetX, R.Board.TargetY, R.Board.TargetR, R.Board.FlakR, R.Board.Scale };
 		AirFeed::NightNow Dark; // (a raid by night: its flares, and from when on the raid is at the target's lights)
 		double Lit = -1.0, GreenAt = -1.0;
-		Book Skips;
-		bool bPassing = false, bDoors = false;
+		Book Skips, Sits;
+		bool bPassing = false, bDoors = false, bCut = false;
+		ScreenRest::QuietPass Hands; // (one who only watches: the row quietpass presses the key for him)
+		ByItself Alone;
+		size_t Seen = 0;
+		double Spared = 0.0;
+		int Cuts = 0, Lost = 0, Unseen = 0;
 		double Met = -1.0, Home = -1.0, Idle = 0.0, Passed = 0.0, CalmAt = -1.0e9;
 		int Skipped = 0;
 		const double Step = 0.1, End = R.Views.back().Head.T;
@@ -387,6 +393,27 @@ namespace
 				++Skipped;
 				if (bVerbose) std::printf("  %6.1f            %s: N\n", T, Skips.QuietSays());
 			}
+			const int Before = Lost;
+			for (; Seen < R.Views.size() && R.Views[Seen].Head.T <= T + 1e-9; ++Seen) Lost = R.Views[Seen].Head.LostAtt + R.Views[Seen].Head.LostDef;
+			Unseen += bCut ? Lost - Before : 0;
+			bCut = bCut && Calm >= CalmLeft && !Alone.Breaks(Lost);
+			if (!bCut) Alone.Ends();
+			const bool bCounts = Alone.Counts(Lost, Sits.OnlyFlak(), R.Board.Dark.bGiven);
+			Sits.Read(There, T, -1);
+			Sits.Rest(bCut ? 0.0 : Calm, UnderFlak(Show.Groups()), T, R.Board.Dark.bGiven, GreenNext(Show.Groups(), At.Flares), OnRun(Show.Groups(), Show.Planes(), At));
+			Spared += bCut ? Step : 0.0;
+			// (at x1 half of real time is run, AirDesk::Clock::SetRealPace: a battle second takes twice the board's scale in real
+			// ones; in frames short enough for the wait to count)
+			for (int F = 0; F < 4 && !bCut; ++F)
+			{
+				if (Hands.Step(Step * At.Scale * 2.0 / 4.0, Sits.Quiet() && bCounts, Sits.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir))
+				{
+					bCut = true;
+					Alone.Begins();
+					++Cuts;
+					Check(!(R.Board.Dark.bGiven && Sits.OnlyFlak()), Path + ": the key presses itself under the guns by night, at " + std::to_string(T));
+				}
+			}
 			Idle += bFlown && !bBusy ? Step : 0.0;
 			Passed += bPassing ? Step : 0.0;
 			std::string Is;
@@ -411,12 +438,26 @@ namespace
 			}
 		}
 		if (bVerbose && !Up.empty()) std::printf("  %6.1f to %6.1f  %s\n", UpAt, T, Up.c_str());
-		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting (by night the first flares) and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped);
+		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting (by night the first flares) and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses, %.0f in %d by themselves (%d fell in those, each one giving the battle back)\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped, Spared, Cuts, Unseen);
 	}
+}
+
+/** The key that presses itself, under fire (AirMoments::ByItself). */
+static void HoldsByItself()
+{
+	ByItself One;
+	Check(One.Counts(0, false, false) && One.Counts(0, true, false) && One.Counts(0, false, true) && !One.Counts(0, true, true), "by itself: under the guns by night never, else it may");
+	Check(!One.Counts(2, true, false) && One.Counts(2, true, false), "by itself: a new loss begins the wait anew, once");
+	Check(!One.Breaks(5), "by itself: nothing to break before it has begun");
+	One.Begins();
+	Check(!One.Breaks(2) && One.Breaks(3), "by itself: the first that falls gives the battle back");
+	One.Ends();
+	Check(!One.Breaks(9), "his own N goes on past a loss: he asked for it");
 }
 
 int main(int Argc, char** Argv)
 {
+	HoldsByItself();
 	HoldsTheKinds();
 	HoldsTheDefender();
 	HoldsTheBook();

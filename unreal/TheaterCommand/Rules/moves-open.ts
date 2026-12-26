@@ -30,10 +30,10 @@ function whoGoes(s: Game, x: OpenGoal): string {
 const besideIt = (x: OpenGoal): string => (!x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} beside it${x.risky ? `, more than twice the weight of what would walk in. The press for all of them leaves this one to you` : ''}.`);
 
 function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
-  const r = s.regions[x.to], beside = besideIt(x);
+  const r = s.regions[x.to], beside = besideIt(x), dock = x.quay ? `No supplies reach the army at ${s.regions[x.from].name}. Take this harbour first, and your ships can feed it.` : '';
   return {
     nat: r.ctrl, title: `${r.name}  \u00B7  nobody seen there`,
-    lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(beside ? [beside] : [])], tones: ['', ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
+    lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(dock ? [dock] : []), ...(beside ? [beside] : [])], tones: ['', ...(dock ? ['amber' as const] : []), ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
     buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'The enemy next door is more than twice as strong, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
   };
 }
@@ -52,6 +52,7 @@ function leftRow(s: Game, up: boolean, x: OpenLeft): PageRow {
       : x.why === 'seat' ? `Left alone: the army at ${from} is all that holds your capital.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
         : x.why === 'town' ? "Left alone: the town's own guard would fight, and your chances look poor or nobody can be spared. March in from the map, and the card gives them first."
+          : x.why === 'quay' ? `Left alone for now: no supplies reach the army at ${from}, and it takes the harbour beside it first.`
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
   return { nat: s.regions[x.to].ctrl, title: `${s.regions[x.to].name}  \u00B7  nobody seen there`, lines: [why, ...(one ? [behindIt(s, x)] : [])], tones: ['muted', ...(one ? ['muted' as const] : [])], buttons: [...(one ? [{ label: 'WALK IN ALL THE SAME', act: `walkin:${x.to}`, ok: up, tip: up ? `${one.name} walks in from ${from}. ${behindIt(s, x)} The same order as a right-click on ${s.regions[x.to].name}.` : NOT_UP }] : []), see(x.to)] };
 }
@@ -134,8 +135,8 @@ export function openTop(s: Game, up: boolean, hold = true, f: Front = frontNow(s
   return [...ringButton(s, up, f), ...takeButton(s, up, f), ...(hold ? idleButton(s, up, f) : [])];
 }
 
-/** The page's sections: what the last press came to, the open ground, and the armies with nothing worth doing. */
-export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): RoomPage['sections'] {
+/** The page's sections: what the last press came to, the open ground, and the armies with nothing worth doing. `near`: the places a stronger enemy stands beside (arrived.ts). */
+export function openSections(s: Game, up: boolean, f: Front = frontNow(s), near: ReadonlySet<number> = new Set()): RoomPage['sections'] {
   const out: RoomPage['sections'] = [];
   const line = (title: string, lines: string[]): PageRow => ({ nat: '', title, lines, buttons: [] });
   const done = walked && walked.s === s && walked.turn === s.turn ? walked.lines : [];
@@ -159,7 +160,9 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
       rows: f.rings.slice(0, ROWS).map((x) => ringRow(s, up, x)),
     });
   }
-  const held = lulled(s), back = lullsBack(s), idle = f.idle;
+  // (The second night of whole campaigns, 26 December 2026: the list had A STRONGER ENEMY BESIDE IZMIR, 92 chances in a
+  // hundred to lose it, and this section said "no danger near" of the army there.)
+  const far = (ids: number[]): number[] => ids.filter((j) => !near.has(j)), all = lulled(s), held = far(all), idle = far(f.idle), back = lullsBack(s), pressed = [...new Set([...all, ...f.idle])].filter((j) => near.has(j));
   if (idle.length || held.length || back.length) {
     out.push({
       heading: `NOTHING WORTH DOING${idle.length ? `  \u00B7  ${idle.length} ${idle.length === 1 ? 'ARMY' : 'ARMIES'}` : ''}`,
@@ -171,15 +174,22 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
       ],
     });
   }
+  if (pressed.length) {
+    const one = pressed.length === 1;
+    out.push({
+      heading: `A STRONGER ENEMY BESIDE ${one ? s.regions[pressed[0]].name.toUpperCase() : `${pressed.length} ARMIES`}`, text: '',
+      rows: [line(`${cap(armies(pressed.length))} may be driven out`, [`At ${names(s, pressed, 8)}. No attack from there is worth making. Dig in, bring up more troops, or fall back before the enemy comes.`])],
+    });
+  }
   return out;
 }
 
 /** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
-export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
+export function openHalf(s: Game, up: boolean, hold = true, near: ReadonlySet<number> = new Set()): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
   if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
   const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length, rings = sureRings(f);
   const ring = !rings.length ? '' : rings.length === 1 ? `${townOf(s, rings[0])} can be surrounded` : `${rings.length} towns can be surrounded`;
-  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: [ring, n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : ''].filter(Boolean).join('. ') };
+  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f, near), head: [ring, n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : ''].filter(Boolean).join('. ') };
 }
 
 /** What the bridge's `take` answers, as far as this needs it: whether the place fell, what still holds it, how many marched, and its sentence. */

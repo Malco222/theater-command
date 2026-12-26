@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace ShipDecks
@@ -24,6 +25,9 @@ namespace ShipDecks
  * and there the water is thrown white, the whiter the faster it comes; it spreads, tears and fades on a net that lies on the
  * sea round her. Both seas draw it (SeaFoam::Lay, FleetWake::Window).
  *
+ * Most run on for a while as they go down, and the bow wave that is drawn with a ship's wake is an upright ship's: it falls away
+ * as she leans or breaks. In its place what of her faces ahead, wherever that now meets the sea, pushes water before it.
+ *
  * Places are the board's: metres, X east, Y north. Numbers marked [EST] were chosen by eye on the cloud's pictures.
  */
 namespace SeaClosing
@@ -32,6 +36,7 @@ namespace SeaClosing
 	struct Skin
 	{
 		std::vector<float> Ahead, Right, Up;
+		std::vector<float> FacesAhead, FacesRight, FacesUp; // which way each faces (its length 1)
 		double Long = 0.0, Out = 0.0; // how long she is, and how far her sides stand out from her middle line
 		bool Good() const { return !Ahead.empty(); }
 	};
@@ -52,14 +57,18 @@ namespace SeaClosing
 		double Cut = 0.0;
 	};
 
+	/** How much of the bow wave of her wake is gone from a ship that is lost as How says, Been seconds since: SeaShow's own reckoning
+	 * (ShipOut::Wake; those that go down whole keep it as long as they have way on). */
+	double Bares(const std::string& How, double Been);
+
 	/** The water round one ship. */
 	class Water
 	{
 	public:
-		/** Goes on to Now (seconds of the battle's clock), her skin lying as Is, Been seconds since she began to go down. Seen for the
-		 * first time, or after a clock that ran back or on by more than a few seconds, it begins anew, with the foam that a while in
-		 * that pose has made; none of it before she began. */
-		void Step(double Now, const Skin& Hers, const Pose& Is, double Been = 60.0);
+		/** Goes on to Now (seconds of the battle's clock), her skin lying as Is, Been seconds since she began to go down, Bare of the
+		 * bow wave of her wake gone from her (0: none, 1: all; Bares). Seen for the first time, or after a clock that ran back or on by
+		 * more than a few seconds, it begins anew, with the foam that a while in that pose has made; none of it before she began. */
+		void Step(double Now, const Skin& Hers, const Pose& Is, double Been = 60.0, double Bare = 0.0);
 		/** The same when nothing of her is left to be seen: what lies there fades. */
 		void Fade(double Now);
 		/** Whether anything of it is to be seen. */
@@ -68,12 +77,14 @@ namespace SeaClosing
 
 	private:
 		void Begin(const Skin& Hers, const Pose& Is);
+		void Swing(const Pose& Is);
 		void Follow(const Pose& Is);
-		void Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed);
+		void Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed, double Bare);
 		void Go(double Passed);
 		void Throw(double From);
 		FleetWake::Closing Lies;
 		std::vector<float> Meets, Comes;  // where the sea meets her now, and how fast it comes up her there (metres a second)
+		std::vector<float> Rams;          // how hard she pushes the sea before her there (0 to 1)
 		std::vector<float> Spare, Before; // (room to work in)
 		/** Water thrown up at her edge: where and when, how high it gets and how wide it is (metres). */
 		struct Thrown
@@ -84,6 +95,7 @@ namespace SeaClosing
 		};
 		std::vector<Thrown> Flies;
 		int GoneOn = 0, GoneOver = 0; // how many points the net has gone with her
+		double Goes = 0.0;            // how fast she goes ahead (metres a second)
 		Pose Last;
 		double T = 0.0;
 		bool bBegun = false, bAny = false;

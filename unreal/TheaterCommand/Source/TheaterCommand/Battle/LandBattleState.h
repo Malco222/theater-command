@@ -37,6 +37,8 @@
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
 #include "Battle/ScreenRest.h"
+#include "Battle/StraightMesh.h"
+#include "Async/Future.h"
 
 #include <array>
 #include <map>
@@ -45,6 +47,25 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+/** (Speed, tc.Speed.SettleAhead; ALandBattle::TornMadeAhead) A piece of torn ground that has settled, the buffers of its
+ * static mesh being worked out on another core: a copy of what the worker reads, since the piece itself may be torn again
+ * meanwhile, and what it fills. The worker holds it too, so a battle that ends first leaves it to finish. */
+struct FLandTornAhead
+{
+	int64 PieceKey = 0;
+	/** The piece's ChangedAt when it was copied: torn again since, this is let go. */
+	double Of = 0.0;
+	LandField::Mesh Whole, Bare;
+	LandField::ThinPaint WholePaint, BarePaint;
+	std::vector<uint8_t> Loose;
+	/** Painted by its thin paint; and with a far level without its loose soil (tc.Speed.FarHolesBare). */
+	bool bThin = false, bBare = false;
+	StraightMesh::FFilled Filled;
+	/** The worker's own time on it, ms. */
+	double Took = 0.0;
+	TFuture<void> Done;
+};
 
 struct FLandBattleState
 {
@@ -101,6 +122,8 @@ struct FLandBattleState
 	/** What is torn or laid on the ground, in the colours M_LandFields takes ("fieldrows": ALandBattle::ThinOf), by its kind
 	 * and place as TornPieces has them. */
 	std::map<std::array<int32, 3>, LandField::ThinPaint> Thinned;
+	/** (Speed, tc.Speed.SettleAhead) The settled pieces of it asked of the other cores and not laid yet, two at most. */
+	TArray<TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe>> TornAhead;
 	/** The soil a shell throws out here (LandCrater::ThrownOn). */
 	LandField::Rgb8 Thrown;
 	std::unique_ptr<LandMen::Crowd> Men;
@@ -365,6 +388,8 @@ struct FLandBattleState
 	 * says so). */
 	ScreenRest::Rest Rest;
 	bool bRestTouched = false;
+	/** A quiet stretch passed over for him while he touches nothing (the rule row `quietpass`). */
+	ScreenRest::QuietPass QuietPass;
 	/** The place his view keeps up with by itself (the rule row `keepup`), that it is to begin once the opening shot is down,
 	 * and that he has been told how to have it back. */
 	LandKeepUp::Keeper KeepUp;

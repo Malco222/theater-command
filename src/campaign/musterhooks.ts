@@ -4,7 +4,7 @@
 // All are null until roads.ts loads, and answer "the date stands" wherever that rule does not read: with its switch
 // off, and at stops 1 and 2 of the history dial, nothing changes.
 
-import type { Game } from './types';
+import type { Corps, Game } from './types';
 import type { Op } from './staff';
 import type { PlanFront } from './planfronts';
 
@@ -46,3 +46,10 @@ export const roadHooks: {
  * fronts as that road has them.
  */
 export const planHook: { read: ((g: Game, nat: string, op: Op) => { op: Op; fronts: PlanFront[] } | null) | null } = { read: null };
+
+/**
+ * The southern army of a player's Japan (release 2, roads.ts, which sets it as it loads; null and unread until then):
+ * whether this corps is a landing force of the plan that waits on a quay for its crossing. No press that orders many
+ * corps at once takes such a force for the front (reserves.ts, goodattacks.ts); an order of his own to it does.
+ */
+export const seatHook: { waits: ((g: Game, c: Corps) => boolean) | null } = { waits: null };

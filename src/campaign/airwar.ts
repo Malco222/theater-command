@@ -341,8 +341,8 @@ export function airfieldCard(g: Game, region: number, viewer: string | null = g.
   const field = fieldRow(g, region, viewer, sightOf(g, viewer));
   const E = AIRWAR.fields.engineers, built = g.flags[`wk:field:${region}`] ?? 0;
   const build = built < E
-    ? `An engineer corps standing here can ${field ? 'enlarge it' : 'lay one out'} in a month, as far as ${E} levels built. Larger ones are ordered and paid for on its BUILD board.`
-    : 'It is as large as field engineers can make it. Larger ones are ordered and paid for on its BUILD board.';
+    ? field ? 'An engineer corps standing here enlarges it in a month. Larger still is ordered on BUILD.' : 'An engineer corps standing here lays one out in a month, or it is ordered on BUILD.'
+    : 'Field engineers can make it no larger. Anything larger is ordered on BUILD.';
   if (!field) return { region, name: r.name, field: null, note: `There is no airfield at ${placeName(r.name)}: no aircraft can be based here.`, build, aboard: '', hidden: false, rows: [] };
   const hidden = field.groups < 0;
   const rows = hidden ? [] : g.airFleets.filter((f) => f.base === region && !afloat(f) && flying(f)).map((f) => groupRow(g, f, viewer));
@@ -1066,7 +1066,9 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     out.push('The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.');
   } else if (kind === 'ground') {
     const dug = g.regions[target].units.some((u) => !u.dead && u.dug && atWar(g, nat, u.nat));
-    if (Math.round(fc.cut * 100) < 1) out.push(`Too few bombers would get through to do the troops ${where()} harm.`);
+    // (Too few to tell: a corps is tens of thousands of men, and a cut that rounds to nothing is no month in which to
+    // attack them. Until 26 December 2026 the card promised "about 0%" and "meets them at their weakest" all the same.)
+    if (Math.round(fc.cut * 100) < 1) out.push(`Too few bombers would get through to do the troops ${where()} harm. Send more groups along, or pick another target.`);
     else out.push(`The troops ${where()} should be worn down by about ${pct(fc.cut)}${dug ? ' (less where they are dug in)' : ''}, and lose some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
   }
   return out;

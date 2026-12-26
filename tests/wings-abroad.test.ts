@@ -52,7 +52,7 @@ describe('wings bought abroad: the player\'s own order', () => {
         // Nothing stands in the way but an airfield to land on or the money: never the want of an aircraft industry.
         expect([null, 'The treasury cannot cover it.', 'Needs airfields to fly from. Build airfields in a province first.'], `${nat} ${wing}: ${o.why}`).toContain(o.why);
         expect(o.months, `${nat} ${wing}`).toBe(A.months[wing]);
-        if (o.at >= 0) expect(o.note, `${nat} ${wing}`).toMatch(/^Bought from (the )?[A-Z][A-Za-z ]+\. (Forms a new air group on the airfield at|Joins) /);
+        if (o.at >= 0) expect(o.note, `${nat} ${wing}`).toMatch(/^Bought from (the )?[A-Z][A-Za-z ]+\. (Forms a new air group on the airfield (?:at|in|on)|Joins) /);
         // Half as much again as it would cost at home.
         A.on = false;
         const homePrice = offer(g, nat, `air:${wing}`).cost;

@@ -4,7 +4,7 @@
 	"magazine": {
 		"beyond_m": 20000,
 		"lamp": 6,
-		"jet": { "high": 0.75, "across": 0.09, "s": 0.9, "pieces": 14, "smoke_s": [9, 16] },
+		"jet": { "high": 0.75, "across": 0.09, "s": 0.9, "pieces": 20, "wander": 0.55, "head": 1.9, "smoke_s": [9, 16] },
 		"balls": 3,
 		"from_s": 0.2,
 		"after_s": [0.3, 0.8],

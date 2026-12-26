@@ -71,6 +71,11 @@ The oil beside a sinking ship burns only once her way is off her (`ShipOut::bLie
 is as good as the other: she is seen from the sunny one. And a destroyer's going has one picture and her last another; before
 that the same one could be shown three times while others went down unseen (`Ended`).
 
+**The oil on the way she came.** A struck ship leaves burning oil astern of her too, lit by the show itself (`FxKind::OilFire`,
+"burning"). The camera did not know of it, and in a night battle (0 0 att 613 SOV ITA) it filmed the last ten seconds of a cruiser
+from right astern of her through that fire: flames from edge to edge, and no ship. `Air::Note` keeps it now with the rest. In 24 battles
+by day the camera looked through such a fire for 8.0 of the 18.7 seconds there was one near a ship going down, and now for none.
+
 **When the sea has closed over her** she hides nothing, burns no more and gives no measure to a picture, though the show counts her
 end on for up to a minute yet (`Director::Above`, by `ShipOut::Under`, which the stage tells with `Show::HullUnder`). A test that does
 not tell the show so films other ends than the game does: her men leave later, and her oil is lit later.
@@ -87,8 +92,16 @@ seconds before her shells do, so by then the fight elsewhere had often taken all
 
 **Not her sister the same way.** While nothing is about to happen the film shows ships for their own sake: from under a bow, alongside,
 rising, down the line. Two destroyers of one class shown so from the same side look like the same picture twice, 18 times in twelve
-battles. It remembers the last eight of them (`Director::Portraits`: the kind of picture, the kind of ship, the side she was seen from);
-the same one again is worth less than another kind, and where it comes all the same it is from another side of her. None in twelve since.
+battles. It remembers its last forty pictures (`Director::Portraits`: the kind of picture, the kind of ship, the side she was seen from);
+the same portrait among the last eight again is worth less than another kind, and where it comes all the same it is from another side of
+her (`Again`).
+
+The same holds since 26 December for the pictures that have a moment of their own. Of 1,400 shots in twenty-five battles 230 were an
+earlier one over again (the same kind, the same sort of ship, from within 25 degrees of there and about as near), most of all the black
+cruiser on the low sun's light as she fires, up to five times in a battle. Now a place loses by how near it is to the earlier one's, and
+the third such picture in the last forty is worth ten less than the first (`Told`), so that it is her guns seen another way: 143 of
+1,380. What happens to a ship, a hit or her end, is shown however often it happens, only from elsewhere. `film_test` holds it: three in
+eleven at most. The light is behind a ship no oftener for it (259 seconds of 6,020, 235 of 5,950 before).
 
 ### The quiet minutes at the ships' own weight
 
@@ -309,6 +322,14 @@ all there is to see: a blank white picture for three seconds, and the dearest on
 the other over the whole of it. So `Judge` counts how much of the picture's width it takes while it hangs there (`Shot::White`) and what is
 over a half counts against the place: she stands on one side and the water on the other. Found by the thread "Finish the sea battles";
 `film_test` holds it.
+
+**No lifeboat in the middle.** Every place had been tried for steel right before the glass and for walls above it, but nothing asked
+what stands 4 to 16 metres off below the level of the eye: of 27 such pictures in twelve battles about eleven had a lifeboat in its
+chocks, a mast or a seaplane on its catapult for their middle, and one a sailor whose head the picture's edge took off. So `Judge`
+goes over the stand's own picture of her steel (`Stand::Far`), takes what rises more than 0.7 m off her deck or hangs over it, the
+middle counting five times the edge, what lies in her shade from farther off than what the sun is on, and a place loses for what is
+over a fifth (`Shot::Barred`). In 16 battles 16 of 55 had it before, none of 42 now; 13 near misses go by without a picture
+from her deck. Found by the thread "Playtest sea battles"; `film_test` holds it by her decks' heights, another way than `Judge` has it.
 
 **Her decks' heights are kept the other way round** (`ShipDecks::Grid`: as her model is built, bow toward -X, right hand at -Y);
 men, falls and stands count ahead and to starboard. `SeaAboard::DeckUnder` turns it. Until 26 December the falls took their

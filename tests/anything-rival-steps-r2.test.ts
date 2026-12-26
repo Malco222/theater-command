@@ -133,7 +133,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     // else while it fights him alone, parley.ts rivalShut: the watch calls no other shore open, and writes no card.
     // The long check of 25 December 2026 had it call six.)
     expect(SHIP).toContain('truewatchrule');
-    expect(todo().some((x) => /CAN SAIL FOR/.test(x.t))).toBe(false);
+    expect(todo().some((x) => /CAN LAND (AT|ON)/.test(x.t))).toBe(false);
     expect(e.month.bands.some((b) => /coast watch/i.test(b.text))).toBe(false);
     says('no row and no card of the coast watch');
     says('the row JAPAN OFFERS PEACE (second, under NEXT AIM: A FOOTHOLD IN FORMOSA)');

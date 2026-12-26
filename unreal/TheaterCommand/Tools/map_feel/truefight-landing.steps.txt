@@ -1,0 +1,35 @@
+# A landing on the campaign map like a war film (release 2, row "truefight", tc.Map.TrueFightLanding). How to run it and what
+# keeps it off: NOTES-truefight.md beside this. The landings themselves are the film strips of steps 006 and 012
+# (-FilmCritic -FilmCriticStrip=12,8 -TheaterFightLook). What the rules make of both is checked without the engine by
+# tests/landing-seen-words-r2.test.ts.
+
+# 001-002: Britain, November 1940, a saved war
+load	feel3-uk-nov1940.save.json
+close
+# 003: the coast of Schleswig-Holstein before it, with a German corps in the field
+look-at	Schleswig-Holstein near
+# 004: the corps on the Clyde in hand
+select-unit	North Western Expeditionary Force
+# 005: the landing's card, "This landing will fail", SEND THEM IN lit
+order-province	Schleswig-Holstein
+# 006: SEND THEM IN all the same. In its strip, 8 seconds: the eye goes down to the coast; four or five grey landing craft full of men, one of them
+# with a tank, come in side by side with white water behind them; shells raise white columns in the sea and dark ones on the land; the ramps
+# fall on the sand, men run out of them with the tank and forward over the beach; some fall and lie; the Germans have turned to them and
+# fire. After about six and a half seconds the result comes. Those who are left go back to the boats, which back away from the shore. Nobody
+# walks on the sea or lies in it, no boat runs onto the land, turns on its heel or stands across another
+press	SEND THEM IN
+# 007: the result: thrown back into the sea, the ground still German
+snapshot
+# 008: the coast after it: the Germans where they stood, nobody and nothing of the landing left on the sand but smoke
+look-at	Schleswig-Holstein near
+# 009: Benghazi, where nobody stands
+look-at	Benghazi near
+# 010: the two corps at Alexandria in hand
+select-unit	Alexandria garrison
+# 011: the landing's card, "The coast is undefended"
+order-province	Benghazi
+# 012: SEND THEM IN. In its strip the same boats and men, with hardly a shot; the result about five and a half seconds after the press; then the army marches
+# off the beach to the town, without a jump, and its flag with it; the empty boats lie on the sand a moment longer and are gone
+press	SEND THEM IN
+# 013: Benghazi after it: British, the army standing there once
+look-at	Benghazi near

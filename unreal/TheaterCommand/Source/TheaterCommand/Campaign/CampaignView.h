@@ -1008,7 +1008,7 @@ struct FHomeOrder
 {
 	int32 Id = INDEX_NONE, Region = INDEX_NONE;
 	FString What, Name, Where, Due, Act;
-	FString Unit; // (release 2, Quick building) which unit it is, for its picture; empty for a works and with the switch off
+	FString Unit; // (release 2, Quick building) which unit it is, for its picture, or "work:factory" for a works; empty with the switch off
 	int32 Months = 0, Cost = 0;
 	bool bCancel = false;
 	float Share = 0.0f; // how far along it is, 0 to 1
@@ -1142,6 +1142,7 @@ struct FRaiseScreen
 	bool bValid = false, bUp = false;
 	int32 Money = 0, Net = 0, Orders = 0, Picked = INDEX_NONE;
 	FString Road; // how far off the first tanks are, for a country that has none in reach
+	TArray<FString> RoadWays; // the ways of fighting that line is about; none where it belongs to them all
 	TArray<FRaiseChoice> Groups, Plans;
 	TArray<FRaiseUnit> Units;
 	TArray<FRaiseCity> Cities;
@@ -1887,6 +1888,8 @@ struct FCampaignView
 	bool bFarQuay = false;
 	/** (Release 2, farquay.ts, its second switch) 'Conquerors keep sailing': a computer country that has conquered its continent builds two troopships at a time, brings idle armies to its harbours and lands on a new shore each month. */
 	bool bFarSail = false;
+	/** (Release 2, farquay.ts, its third switch) 'Conquerors bring up their armies': once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbours by train, and it leaves alone a beach that is hopeless for the biggest force its ships carry. */
+	bool bFarRail = false;
 	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */
 	bool bOpenFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
@@ -2453,6 +2456,8 @@ struct FGeneralEntry
 	bool bRelieve = false; // he can be taken off his corps this month
 	bool bSack = false; // he can be dismissed for good
 	bool bPopular = false; // and the army would take it badly
+	bool bMay = false; // he waits, and may be given a corps this month
+	int32 Suits = INDEX_NONE; // the corps without a general that suits him best
 	TArray<FGeneralSkill> Skills;
 	TArray<FString> Traits; // "Panzer leader: ..."
 	TArray<bool> TraitGood;
@@ -2464,7 +2469,7 @@ struct FVacantCorps
 	int32 Corps = INDEX_NONE;
 	FString Name;
 	FString Line; // "Infantry, 4 divisions, at Saar"
-	int32 BestId = INDEX_NONE; // the waiting general who suits it best, if one may take it this month
+	int32 BestId = INDEX_NONE; // the waiting general whom it suits best: one corps a man, and those corps stand first
 	FString BestName;
 	bool bPromote = false; // an officer can be promoted from its ranks now
 	FString WhyPromote;
@@ -2482,6 +2487,9 @@ struct FGeneralStaff
 	int32 PromoteCost = 0;
 	int32 Commanding = 0;
 	int32 Waiting = 0;
+	int32 Fill = 0; // how many generals one press gives a command; 0 where it would be one or none
+	FString FillTip; // who takes which corps
+	FString Poor; // why no officer can be promoted: the capital is short
 	TArray<FGeneralEntry> Generals;
 	TArray<FVacantCorps> Vacant;
 	int32 Revision = 0;

@@ -17,7 +17,7 @@ import { boundBy } from '../../../src/campaign/promised';
 import { monthsAway, reservesOf } from '../../../src/campaign/reserves';
 import { inWords } from '../../../src/campaign/rifles';
 import { postedByHim } from '../../../src/campaign/round';
-import { heldNow, mustHold, placesOf, takenView } from '../../../src/campaign/takenheld';
+import { gateOf, heldNow, mustHold, placesOf, takenView } from '../../../src/campaign/takenheld';
 import { canOrder } from '../../../src/campaign/turn';
 import type { Corps, Game, Region } from '../../../src/campaign/types';
 import type { PageHalf } from './moves-page';
@@ -73,9 +73,9 @@ function planOf(s: Game): HeldWay[] {
   const frees = (c: Corps, to: number): boolean => [c.reg, ...s.regions[c.reg].nb].map((j) => s.regions[j])
     .some((r) => r.ctrl === me && mustHold(s, r) && heldNow(s, r) && !heldNow(s, r, { id: c.id, to }));
   while (bare.length) {
-    // The place that holds the first of them and the most of the others.
-    const first = bare[0], places = [first.r.id, ...first.r.nb].filter((j) => allied(s, me, s.regions[j].ctrl))
-      .map((j) => ({ j, holds: bare.filter((x) => near(x.r, j)) })).sort((a, b) => b.holds.length - a.holds.length || Number(b.j === first.r.id) - Number(a.j === first.r.id) || a.j - b.j);
+    // The place that holds the first of them and the most of the others; a town beside enemy ground is held from inside (takenheld.ts gateOf).
+    const first = bare[0], gate = gateOf(s, first.r), places = [first.r.id, ...first.r.nb].filter((j) => allied(s, me, s.regions[j].ctrl))
+      .map((j) => ({ j, holds: bare.filter((x) => near(x.r, j)) })).sort((a, b) => (gate ? Number(b.j === first.r.id) - Number(a.j === first.r.id) : 0) || b.holds.length - a.holds.length || Number(b.j === first.r.id) - Number(a.j === first.r.id) || a.j - b.j);
     let best: (HeldWay & { rear: boolean }) | null = null;
     for (const p of places) {
       const near2 = pool.filter((x) => !gone.has(x.c) && fights(x.c) && x.c.reg !== p.j).map((x) => ({ ...x, cost: roads(x.c).get(p.j)?.cost ?? Infinity })).filter((x) => x.cost < Infinity).sort((a, b) => a.cost - b.cost || a.c.id - b.c.id).slice(0, ASKED);

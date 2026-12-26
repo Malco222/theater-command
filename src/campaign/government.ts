@@ -28,7 +28,8 @@ import { KIND, MEN_PER_DIV, STACK, type Corps, type Directive, type Game, type G
 import { COMMAND, corpsOf, popular, rankOf, serving } from './commanders';
 import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
-import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
+import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, luckOf, storesEnd, theName, winChanceOn, DEFENCE, FIELD_DICE } from './game';
+import { realLuckOn } from './realluck';
 import { stationShut, whyStationBars } from './far';
 import { nothingLeftToFight } from './domination';
 import { DIPLOMACY, pcIncome } from './diplomacy';
@@ -40,6 +41,7 @@ import { prizeOf, prizesInReach, townName, townSize, type Prize, type TownSize }
 import { dealsOf, whyNoTrade } from './trade';
 import { LADDER_GONE, footTrust, replacesLadder } from './footing';
 import { redAlarm } from './danger';
+import { wishMoney } from './wish';
 
 export type FormId = 'democracy' | 'oneparty' | 'authoritarian';
 /** What a minister or a decree can change: multipliers on income, replacements, the price of new corps, research, trade and the class of men that comes of age each month. */
@@ -503,7 +505,7 @@ function broughtUp(g: Game, nat: string, r: Region, reach: number, deep?: Map<nu
  */
 const cardOdds = (g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): number => cardReads(g, nat, r, reach, deep).odds;
 /** The same with the chance the card gives beside the odds. (One to one is no even fight: the attack needs about 1.2 to 1 for that, more against a town, and at 1 to 1 the card reads 0%.) */
-function cardReads(g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): { odds: number; chance: number } {
+function cardReads(g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): { odds: number; chance: number; dice?: [number, number] } {
   const NONE = { odds: 0, chance: 0 };
   const force = broughtUp(g, nat, r, reach, deep);
   const foes = hostileUnits(g, r, nat);
@@ -521,7 +523,7 @@ function cardReads(g: Game, nat: string, r: Region, reach: number, deep?: Map<nu
   const a = assess(g, going, r, town ? { town: true } : {});
   const band = oddsBand(g, a.defenders, a.odds, r.id, nat);
   const odds = Math.min(ODDS_MOST, band.exact ? a.odds : band.mid);
-  return { odds, chance: chanceOn(odds, a.dice) };
+  return { odds, chance: chanceOn(odds, a.dice), dice: a.dice };
 }
 
 /** The player's odds against a town, as the cabinet reckons them before it asks for it: what the attack card would read with his corps within two provinces brought up. */
@@ -548,7 +550,7 @@ export function threatOdds(g: Game, nat: string, region: number): { odds: number
   return best;
 }
 
-interface Target { p: Prize; hard: boolean; again: boolean; odds: number }
+interface Target { p: Prize; hard: boolean; again: boolean; odds: number; chance: number }
 
 /**
  * (The campaign playtest of 24 December 2026, second look, find 10: seven British corps in France, and a cabinet that
@@ -612,7 +614,7 @@ function armyRanks(g: Game, nat: string, towns: Region[]): Map<number, 0 | 1 | 2
  * not been given. Of each of these the front where his army fights comes first, a hard town there before a
  * fair one on another front (armyRanks).
  */
-function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
+export function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
   const T = GOV.directives.take;
   const all: Target[] = [];
   for (const p of prizesInReach(g, nat, 200)) {
@@ -621,13 +623,16 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     // A town he has promised of his own accord is his word already: the cabinet does not order it as well.
     if (st.vow?.region === r.id) continue;
     if (besieged(g, r)) { const by = besiegerOf(g, r); if (by && (by === nat || allied(g, nat, by))) continue; }
-    const odds = directiveOdds(g, nat, r.id);
+    // (The newcomer's playtest of 26 December 2026, Italy: "The war cabinet wants Juba taken", five provinces past the last
+    // lorry, where the corps that took it would lay down its arms three months later.)
+    if (storesEnd(g, nat, r)) continue;
+    const { odds, chance } = cardReads(g, nat, r, T.reach);
     if (odds <= 0 || odds < T.least) continue;
     const asked = st.asked?.[r.id];
     const again = asked !== undefined && g.turn - asked < T.again;
     // (One it has asked for already is not named a second time while the card gives no chance at all.)
     if (again && hopeless(g, nat, r)) continue;
-    all.push({ p, hard: odds < T.odds, again, odds });
+    all.push({ p, hard: odds < T.odds, again, odds, chance });
   }
   if (!all.length) return all;
   const ranks = armyRanks(g, nat, all.map((x) => g.regions[x.p.region])), rank = (x: Target): number => ranks.get(x.p.region) ?? 2;
@@ -662,9 +667,9 @@ function onTheMove(g: Game, foe: string, nat: string): boolean {
  * An enemy who has sat still for months is not about to come. A place with nobody in it, a town under siege with
  * no garrison, or one the enemy outnumbers past all help (`hold.lost`) is a lost cause and is not asked for.
  */
-function toHold(g: Game, nat: string): { r: Region; odds: number; by: string | null } | null {
+function toHold(g: Game, nat: string): { r: Region; chance: number; by: string | null } | null {
   const H = GOV.directives.hold;
-  let best: { r: Region; odds: number; by: string | null } | null = null, score = 0;
+  let best: { r: Region; chance: number; by: string | null } | null = null, score = 0;
   const men = (r: Region): number => r.units.reduce((s, u) => s + (!u.dead && allied(g, u.nat, nat) ? u.divs * u.str : 0), 0);
   for (const r of g.regions) {
     if (r.ctrl !== nat) continue;
@@ -675,16 +680,15 @@ function toHold(g: Game, nat: string): { r: Region; odds: number; by: string | n
     const t = shut ? null : threatOdds(g, nat, r.id);
     if (!shut && !(t && t.odds >= H.threat && t.odds <= H.lost && onTheMove(g, t.by, nat))) continue;
     const s = r.vp * 10 + r.fac * 3 + (r.cap ? 40 : 0) + (r.oil ? 20 : 0) + (shut ? 15 : 0);
-    if (s > score) { score = s; best = { r, odds: t?.odds ?? 0, by: shut ? besiegerOf(g, r) : t?.by ?? null }; }
+    if (s > score) { score = s; best = { r, chance: t?.chance ?? 0, by: shut ? besiegerOf(g, r) : t?.by ?? null }; }
   }
   return best;
 }
 
-/** Odds in words, as a staff would say them: "about 1.8 to 1", "about 3 to 1", "better than 10 to 1". */
-export function oddsWords(odds: number): string {
-  if (odds >= 10) return 'better than 10 to 1';
-  const x = odds >= 3 ? Math.round(odds * 2) / 2 : Math.round(odds * 10) / 10;
-  return `about ${x} to 1`;
+/** A chance in words, as the attack card tells it: "a chance of about 40%", "next to no chance", "all but certain success". (The cabinet spoke of "0.9 to 1" where the card for the same attack said 0%.) */
+export function chanceWords(chance: number): string {
+  const p = Math.round(chance * 100);
+  return p < 1 ? 'next to no chance' : p > 99 ? 'all but certain success' : `a chance of about ${p}%`;
 }
 
 /** The buildings a nation has standing in the provinces it holds, level by level, with those its builders are at work on. */
@@ -715,7 +719,7 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
     const r = g.regions[t.p.region], more = t.hard ? D.take.hard.months : 0, mul = t.hard ? D.take.hard.reward : 1;
     const due = g.turn + months + more;
     return { ...base, kind, from, region: r.id, due, capital: Math.round(capital * mul), money: Math.round(money * mul * 10) / 10, ...(corps ? { corps } : {}), ...(t.hard ? { hard: true } : {}), ...(t.again ? { again: true } : {}),
-      title, text: `${lead}, by you or an ally, by the end of ${date(due)}. ${READS}${oddsWords(t.odds)}.${t.hard ? ' The place is strongly held: the cabinet knows it, and gives more time and a larger reward.' : ''}` };
+      title, text: `${lead}, by you or an ally, by the end of ${date(due)}. ${GIVES}${chanceWords(t.chance)}.${t.hard ? ' The place is strongly held: the cabinet knows it, and gives more time and a larger reward.' : ''}` };
   };
   if (n.atWar.length) {
     // An ally with its back to the wall asks for a blow at the enemy pressing it; one that was overrun asks to be freed.
@@ -739,7 +743,7 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
     // With the hawks on top the cabinet orders a place held only once the enemy is at its gates.
     if (h && (wing !== 'hawks' || besieged(g, h.r))) {
       const shut = besieged(g, h.r);
-      const coming = !shut && h.by ? ` ${theName(g.nations[h.by], true)} is on the move, and its corps in reach could attack the place at ${oddsWords(h.odds)}.` : '';
+      const coming = !shut && h.by ? ` ${theName(g.nations[h.by], true)} is on the move, and its corps in reach would have ${chanceWords(h.chance)} against the place.` : '';
       options.push({ ...base, kind: 'hold', from: nat, region: h.r.id, due: g.turn + D.hold.months, capital: shut ? D.hold.siegeCapital : D.hold.capital, money: 0, tested: shut, seen: lastReport(g),
         title: `Hold ${townName(h.r)}`, text: `The enemy is at ${shut ? 'the gates of' : 'the approaches to'} ${townName(h.r)}.${coming} The war cabinet wants it held to the end of ${date(g.turn + D.hold.months)}.${shut ? '' : ' If the enemy never comes, the order is withdrawn.'}` });
     }
@@ -764,7 +768,11 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
     // Nothing presses, or the doves have the table, or a balanced table has just asked for a town and no ally is calling
     // for help: the cabinet looks to the army, to trade and to the country. It asks for no more men than the treasury can pay for.
     const spec = specOf(g, 'inf'), now = armyCount(g, nat);
-    const purse = Math.max(0, n.pp) + Math.max(0, income(g, nat) - upkeepTotal(g, nat)) * (D.raise.months - 1);
+    // (The newcomer's playtest of 26 December 2026: America saved for a landing force from November 1939, and in December its
+    // cabinet asked for one more building by March, which only that money could have paid for: the directive was missed, and
+    // trust with it.) What is put by for the units he has asked for (wish.ts) is not there for a small job.
+    const free = Math.max(0, n.pp - wishMoney(g, nat));
+    const purse = free + Math.max(0, income(g, nat) - upkeepTotal(g, nat)) * (D.raise.months - 1);
     const corps = spec ? Math.min(Math.ceil(Math.max(now * (D.raise.grow - 1), D.raise.least) / spec.divs), Math.floor((purse * 0.6) / corpsCost(g, nat, 'inf')), raisable(g, nat, spec.divs)) : 0;
     if (spec && corps >= 1) {
       const target = now + corps * spec.divs;
@@ -773,7 +781,7 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
     }
     // Small jobs for a quiet time: a town built up, and eyes abroad. They are asked of a country at peace, or of one that
     // has fought no battle for `small.quiet` months, and never of a treasury that could not pay for the thing today.
-    const spare = Math.min(purse * 0.6, Math.max(0, n.pp));
+    const spare = Math.min(purse * 0.6, free);
     const quiet = !n.atWar.length || quietMonths(g, nat) >= D.small.quiet;
     const site = quiet ? cheapestCivic(g, nat) : null;
     if (site && site.cost <= spare) {
@@ -814,16 +822,20 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
 
 /** How a job to build up the army opens in a country at peace: dropped from the words once it is at war. */
 const PEACE = 'While the country is at peace, ';
-/** How a town to take gives its odds on the day it is asked for: said in the past once that month is over, beside what the card reads today. */
+/** How a town to take gives its chance on the day it is asked for: said in the past once that month is over, beside what the card reads today. */
+const GIVES = 'With your corps in reach brought up, the attack card gives you ';
+const GAVE = 'When the order was written the attack card, with your corps in reach brought up, gave you ';
+/** (An order written before 26 December 2026 has odds in it, "about 1.8 to 1", and keeps them.) */
 const READS = 'With your corps in reach brought up, the attack card reads ';
 const READ = 'When the order was written the attack card, with your corps in reach brought up, read ';
+const wasGiven = (text: string): string => text.replace(GIVES, GAVE).replace(READS, READ);
 
 /** A directive's words as the player reads them today. */
 function textShown(g: Game, n: Nation, d: Directive): string {
   if (d.kind === 'raise' && n.atWar.length && d.text.startsWith(PEACE)) return `T${d.text.slice(PEACE.length + 1)}`;
   // (Release 2) A town set aside while his country is in danger has no last month until the danger passes.
-  if (isHeld(g, d)) return d.text.replace(`, by the end of ${date(d.due)}`, '').replace(READS, READ);
-  if ((d.kind === 'take' || d.kind === 'relief') && g.turn > d.issued) return d.text.replace(READS, READ);
+  if (isHeld(g, d)) return wasGiven(d.text.replace(`, by the end of ${date(d.due)}`, ''));
+  if ((d.kind === 'take' || d.kind === 'relief') && g.turn > d.issued) return wasGiven(d.text);
   return d.text;
 }
 
@@ -1053,6 +1065,8 @@ export interface PromiseTerms {
   due: number;
   /** What the attack card reads against the town with the player's corps within the promise's reach brought up, the best of today and the last months; and how many provinces off the town lies (1 beside his ground or his troops). */
   odds: number;
+  /** The same as the chance the card gives, 0 to 1. */
+  chance: number;
   depth: number;
   /** How bold the cabinet reckons it: 'safe', 'fair', 'bold' or 'daring', and that in words. */
   band: string;
@@ -1075,18 +1089,19 @@ export interface PromiseTerms {
  */
 function promiseOdds(g: Game, nat: string, r: Region, deep = depths(g, nat)): Reading {
   const P = GOV.promise, depth = deep.get(r.id) ?? P.reach;
-  let best: Reading = { odds: cardOdds(g, nat, r, P.reach, deep), depth, then: null };
+  const today = cardReads(g, nat, r, P.reach, deep);
+  let best: Reading = { odds: today.odds, chance: today.chance, depth, then: null };
   for (const m of seen(g, nat)?.reach ?? []) {
     const was = g.turn - m.t < P.memory ? m.odds[r.id] : undefined;
     if (was === undefined) continue;
     const at = m.depth?.[r.id] ?? depth;
-    if (boldness(was, at) < boldness(best.odds, best.depth) - 1e-9) best = { odds: was, depth: at, then: m.t };
+    if (boldness(was, at) < boldness(best.odds, best.depth) - 1e-9) best = { odds: was, chance: chanceOn(was, today.dice ?? (realLuckOn(g) || winChanceOn(g) ? luckOf(0) : FIELD_DICE)), depth: at, then: m.t };
   }
   return best;
 }
 
 /** A reading of the card against a town: the odds, how deep the town lay beyond the player's ground, and the month it was taken in (null for today's). */
-interface Reading { odds: number; depth: number; then: number | null }
+interface Reading { odds: number; chance: number; depth: number; then: number | null }
 
 /**
  * How bold a promise of a town is before the time allowed is counted: more the worse the odds, and more with every
@@ -1140,13 +1155,12 @@ function termsAt(g: Game, nat: string, r: Region, months: number, read = promise
   if (capital) parts.push(`${capital} political capital`);
   if (money) parts.push(`${moneyShown(money)} for the treasury`);
   const reward = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  const oddsWord = odds >= 10 ? 'better than 10 to 1' : `${odds >= 1 ? round1(odds) : Math.round(odds * 100) / 100} to 1`;
   const where = depth <= 1 ? 'beside your ground or your troops' : `${depth === 2 ? 'two' : depth === 3 ? 'three' : 'four'} provinces from your ground and your troops`;
-  const past = read.then !== null, when = !past ? '' : read.then === g.turn ? ', as it did when the month opened' : `, as it did in ${date(read.then!)}`;
+  const past = read.then !== null, when = !past ? '' : read.then === g.turn ? ' when the month opened' : ` in ${date(read.then!)}`;
   return {
-    region: r.id, town: townName(r), holder: r.ctrl, months, due, odds: Math.round(odds * 100) / 100, depth, band: band.id, bandName: band.name,
+    region: r.id, town: townName(r), holder: r.ctrl, months, due, odds: Math.round(odds * 100) / 100, chance: read.chance, depth, band: band.id, bandName: band.name,
     trust, capital, money, price, back, reward,
-    text: `${band.name}. With your corps within ${P.reach} provinces brought up, the attack card reads ${oddsWord} against ${townName(r)}${when}. It ${past ? 'lay' : 'lies'} ${where}${past ? ' then' : ''}, and you allow yourself ${monthsWord(months)}, this one counted, to the end of ${date(due)}. Keep your word: ${reward}. Break it: trust \u2212${price}.`,
+    text: `${band.name}. With your corps within ${P.reach} provinces brought up, the attack card ${read.then !== null ? 'gave' : 'gives'} you ${chanceWords(read.chance)} against ${townName(r)}${when}. It ${past ? 'lay' : 'lies'} ${where}${past ? ' then' : ''}, and you allow yourself ${monthsWord(months)}, this one counted, to the end of ${date(due)}. Keep your word: ${reward}. Break it: trust \u2212${price}.`,
   };
 }
 
@@ -1189,7 +1203,7 @@ export function whyNotPromise(g: Game, nat: string, region?: number, months?: nu
 }
 
 /** A town the player could promise, with the terms for each length of time he may allow himself. */
-export interface PromiseTarget { region: number; town: string; size: TownSize; holder: string; odds: number; depth: number; terms: PromiseTerms[] }
+export interface PromiseTarget { region: number; town: string; size: TownSize; holder: string; odds: number; chance: number; depth: number; terms: PromiseTerms[] }
 
 /**
  * The towns the player could promise the cabinet today: enemy towns within reach of his ground or his troops, up to
@@ -1216,7 +1230,7 @@ export function promiseTargets(g: Game, nat: string | null = g.human, most = 8):
   return [...caps, ...rest].map(({ r, depth }) => {
     const read = promiseOdds(g, nat, r, deep);
     const terms = GOV.promise.months.map((m) => termsAt(g, nat, r, m, read, earns));
-    return { region: r.id, town: townName(r), size: townSize(g, r), holder: r.ctrl, odds: terms[0].odds, depth, terms };
+    return { region: r.id, town: townName(r), size: townSize(g, r), holder: r.ctrl, odds: terms[0].odds, chance: terms[0].chance, depth, terms };
   });
 }
 
@@ -1556,7 +1570,7 @@ function drawDefence(g: Game, nat: string, st: GovState): Directive | null {
   const t = shut ? null : threatOdds(g, nat, r.id);
   if (t && t.odds > H.lost) return null;
   const due = g.turn + H.months, town = townName(r);
-  const coming = t ? ` ${theName(g.nations[t.by], true)} could attack it at ${oddsWords(t.odds)} with its corps in reach.` : '';
+  const coming = t ? ` ${theName(g.nations[t.by], true)} would have ${chanceWords(t.chance)} against it with its corps in reach.` : '';
   return { id: g.turn, nat, issued: g.turn, kind: 'hold', from: nat, region: r.id, due, capital: shut ? H.siegeCapital : H.capital, money: 0, tested: shut, seen: lastReport(g),
     title: `Hold ${town}`, text: `${alarmWords(GOV.directives.alarm.lead, { COUNTRY: theName(n, true), TOWN: town, DATE: date(due) })}${coming}${shut ? '' : ' If the enemy never comes, the order is withdrawn.'}` };
 }
@@ -1674,7 +1688,7 @@ export interface DirectiveView extends Directive {
   met: boolean;
   /** True while it is set aside because his country is in danger (release 2): `left` is what it will have when the danger passes, and `progress` says so. */
   waits: boolean;
-  /** The odds as they stand today, in a sentence: for a town to take, what the attack card reads with the corps in reach brought up; for a place to hold, what the enemy's corps in reach could attack it at. Null for other jobs. */
+  /** The chance as it stands today, in a sentence: for a town to take, what the attack card gives him with the corps in reach brought up; for a place to hold, what the enemy's corps in reach would have. Null for other jobs. */
   oddsLine: string | null;
 }
 export interface GovView {
@@ -1752,19 +1766,19 @@ function wingsView(st: GovState | null): WingsView {
 }
 const LEVER_NAME: Record<Lever, string> = { income: 'Income', drafts: 'Replacements', cost: 'Price of new corps', research: 'Research', trade: 'Trade agreements', men: 'Men coming of age' };
 
-/** The odds on a directive as they stand today, in a sentence. */
+/** The chance on a directive as it stands today, in a sentence. */
 function oddsLineOf(g: Game, d: Directive): string | null {
   const r = g.regions[d.region ?? -1];
   if (!r) return null;
   if (d.kind === 'take' || d.kind === 'relief') {
     if (!atWar(g, d.nat, r.ctrl)) return null;
-    const odds = directiveOdds(g, d.nat, r.id);
-    return odds > 0 ? `With your corps in reach brought up, the attack card reads ${oddsWords(odds)} today.` : `None of your corps is within ${GOV.directives.take.reach === 2 ? 'two' : GOV.directives.take.reach} provinces of it today.`;
+    const { odds, chance } = cardReads(g, d.nat, r, GOV.directives.take.reach);
+    return odds > 0 ? `${GIVES}${chanceWords(chance)} today.` : `None of your corps is within ${GOV.directives.take.reach === 2 ? 'two' : GOV.directives.take.reach} provinces of it today.`;
   }
   if (d.kind === 'hold') {
     if (besieged(g, r)) return null;
     const t = threatOdds(g, d.nat, r.id);
-    return t ? `${theName(g.nations[t.by], true)} could attack it today at ${oddsWords(t.odds)} with its corps in reach.` : 'No enemy corps is within reach of it today.';
+    return t ? `${theName(g.nations[t.by], true)} would have ${chanceWords(t.chance)} against it today with its corps in reach.` : 'No enemy corps is within reach of it today.';
   }
   return null;
 }

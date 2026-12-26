@@ -307,9 +307,20 @@ struct FStringView_
 {
 	std::string S;
 };
+namespace ESearchCase { enum Type { CaseSensitive, IgnoreCase }; }
+namespace ESearchDir { enum Type { FromStart, FromEnd }; }
+struct FChar
+{
+	static bool IsDigit(char C) { return C >= '0' && C <= '9'; }
+};
 struct FString
 {
 	std::string S;
+	int32 Find(const char* What, ESearchCase::Type = ESearchCase::CaseSensitive, ESearchDir::Type = ESearchDir::FromStart, int32 From = 0) const
+	{
+		const size_t P = S.find(What, (size_t)std::max(0, From));
+		return P == std::string::npos ? -1 : (int32)P;
+	}
 	FString() {}
 	FString(const char* C) : S(C ? C : "") {}
 	FString(const std::string& C) : S(C) {}
@@ -806,14 +817,6 @@ struct FIntRect
 	FIntRect(int32 a, int32 b, int32 c, int32 d) : Min(a, b), Max(c, d) {}
 };
 inline const FIntPoint FIntPoint::ZeroValue;
-
-struct FIntRect
-{
-	FIntPoint Min, Max;
-	FIntRect() = default;
-	FIntRect(FIntPoint A, FIntPoint B) : Min(A), Max(B) {}
-	FIntRect(int32 X0, int32 Y0, int32 X1, int32 Y1) : Min(X0, Y0), Max(X1, Y1) {}
-};
 struct FBox2D
 {
 	FVector2D Min, Max;

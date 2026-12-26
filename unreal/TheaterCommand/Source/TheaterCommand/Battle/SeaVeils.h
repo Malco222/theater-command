@@ -37,6 +37,7 @@ namespace SeaVeils
 			Clouds.erase(std::remove_if(Clouds.begin(), Clouds.end(), [T](const Cloud& C) { return T > C.T + CloudLasts || T < C.T - 1.0; }), Clouds.end());
 			Fires.erase(std::remove_if(Fires.begin(), Fires.end(), [T](const Fire& F) { return T > F.T + FireLasts || T < F.T - 1.0; }), Fires.end());
 			Spouts.erase(std::remove_if(Spouts.begin(), Spouts.end(), [T](const Spout& S) { return T > S.T + SpoutLasts || T < S.T - 1.0; }), Spouts.end());
+			Slicks.erase(std::remove_if(Slicks.begin(), Slicks.end(), [T](const Oil& O) { return T > O.Until || T < O.T - 1.0; }), Slicks.end());
 			for (const SeaShow::Fx& E : Effects)
 			{
 				if (E.Kind == SeaShow::FxKind::Salvo && E.Size >= 90.0 && Clouds.size() < Most)
@@ -54,6 +55,12 @@ namespace SeaVeils
 				{
 					const double High = SeaDeluge::HighOf(E.Kind == SeaShow::FxKind::Splash ? SeaSplashRows::Shell(E.What, E.Size, true) : SeaSplashRows::NearMiss(E.What, true));
 					if (Spouts.size() < Most) Spouts.push_back({ T, E.At.X, E.At.Y, High });
+				}
+				else if (E.Kind == SeaShow::FxKind::OilFire && E.What != "sunk" && Slicks.size() < Most)
+				{
+					// (oil the show itself sets alight, on the way a struck ship has come: it stays where it is lit, a wall of flames
+					// for a camera astern of her. Her own, where she goes under, is Settle's)
+					Slicks.push_back({ E.Key, T - E.Since, E.At.X, E.At.Y, E.Size, E.Until });
 				}
 			}
 		}
@@ -81,7 +88,7 @@ namespace SeaVeils
 				if (!Ship.bLies || Ship.Doing != SeaShow::Fate::Sinking || Ship.Class == "ss" || Oils.size() >= MostOils) continue;
 				if (std::any_of(Oils.begin(), Oils.end(), [&Ship](const Oil& O) { return O.Key == Ship.Key; })) continue;
 				const double H = Ship.Heading * Rad, Wide = 0.6 * Ship.Long, Off = ShipEnd::OilSide(H, Show.WindFrom()) * ShipEnd::OilOff(Ship.Beam, Ship.Long, 0.2 * Wide);
-				Oils.push_back({ Ship.Key, T, Ship.At.X + std::cos(H) * Off, Ship.At.Y - std::sin(H) * Off, Wide });
+				Oils.push_back({ Ship.Key, T, Ship.At.X + std::cos(H) * Off, Ship.At.Y - std::sin(H) * Off, Wide, 0.0 });
 			}
 			for (Fire& F : Fires)
 			{
@@ -112,13 +119,14 @@ namespace SeaVeils
 					Out.push_back({ Vec{ C.X + C.WayX * Off + Wind.X * Age + I * Half * std::sin(H), C.Y + C.WayY * Off + Wind.Y * Age + I * Half * std::cos(H), 0.45 * Reach + 8.0 }, Reach, Thick });
 			}
 			// (burning oil: a fat black column that stands up off the slick and bends over down the wind)
-			for (const Oil& O : Oils)
-				for (const double Age : { 0.0, 1.5, 3.0, 5.0, 8.0, 12.0, 17.0, 24.0, 34.0 })
-				{
-					if (Age > T + Ahead - O.T) break;
-					const double Up = std::pow(Age, 0.85);
-					Out.push_back({ Vec{ O.X + Wind.X * Age, O.Y + Wind.Y * Age, 8.0 + 8.0 * Up }, 0.35 * O.Wide + 2.5 * Up, 0.95 * std::clamp((52.0 - Age) / 30.0, 0.0, 1.0) });
-				}
+			for (const std::vector<Oil>* Lit : { &Oils, &Slicks })
+				for (const Oil& O : *Lit)
+					for (const double Age : { 0.0, 1.5, 3.0, 5.0, 8.0, 12.0, 17.0, 24.0, 34.0 })
+					{
+						if (Age > T + Ahead - O.T) break;
+						const double Up = std::pow(Age, 0.85);
+						Out.push_back({ Vec{ O.X + Wind.X * Age, O.Y + Wind.Y * Age, 8.0 + 8.0 * Up }, 0.35 * O.Wide + 2.5 * Up, 0.95 * std::clamp((52.0 - Age) / 30.0, 0.0, 1.0) });
+					}
 			for (const SeaShow::ShipOut& Ship : Show.Ships())
 			{
 				if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || Ship.Class == "ss") continue;
@@ -195,11 +203,11 @@ namespace SeaVeils
 			double T = 0.0, X = 0.0, Y = 0.0, Lights = 0.0;
 			bool bAboard = false;
 		};
-		/** Burning oil on the water: whose, since when, its middle and how far it reaches. */
+		/** Burning oil on the water: whose, since when, its middle, how far it reaches and (Slicks) until when it burns. */
 		struct Oil
 		{
 			int Key = -1;
-			double T = 0.0, X = 0.0, Y = 0.0, Wide = 0.0;
+			double T = 0.0, X = 0.0, Y = 0.0, Wide = 0.0, Until = 0.0;
 		};
 		struct Spout
 		{
@@ -215,6 +223,6 @@ namespace SeaVeils
 		std::vector<Cloud> Clouds;
 		std::vector<Fire> Fires;
 		std::vector<Spout> Spouts;
-		std::vector<Oil> Oils;
+		std::vector<Oil> Oils, Slicks; // (beside a ship that goes under, as the stage lights it; and what the show lights)
 	};
 }

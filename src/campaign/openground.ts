@@ -29,7 +29,7 @@ import { SIGHT, sightOf } from './intel';
 import { guardFor } from './leftempty';
 import { boundBy, vowKey } from './promised';
 import { blocked } from './rivers';
-import { armyRound, atFront, holdArmy, holdsLine, lullKey, wantsOrder } from './round';
+import { armyRound, atFront, holdArmy, holdsLine, lullKey, waitsToSail, wantsOrder } from './round';
 import { seatLeftOpen } from './seat';
 import { ghostAt, ghostsOf } from './spyreport';
 import { fieldCtrl } from './siege';
@@ -57,12 +57,14 @@ export interface OpenGoal {
   risky: boolean;
   /** The town there has a guard of its own, which opens its gates to this force. */
   gates: boolean;
+  /** Its harbour is what the army that walks in needs: no supplies reach it where it stands (thirsty). */
+  quay?: boolean;
 }
-/** Open ground the press leaves alone: the army beside it is needed where it stands (`guard`, or in the capital), no supplies would follow, the town's own guard would fight, or every corps beside it goes elsewhere. */
+/** Open ground the press leaves alone: the army beside it is needed where it stands (`guard`, or in the capital), no supplies would follow, the town's own guard would fight, every corps beside it goes elsewhere, or that army has no supplies and a harbour to take first (`quay`). */
 export interface OpenLeft {
   to: number;
   from: number;
-  why: 'guard' | 'capital' | 'seat' | 'supplies' | 'town' | 'busy';
+  why: 'guard' | 'capital' | 'seat' | 'supplies' | 'town' | 'busy' | 'quay';
   /**
    * Of a `guard`: the one corps that could take the ground if he says so all the same, and how many of the army would stay.
    * (The playtest of 25 December 2026: Kwangju, beside Pusan, lay open for 14 months of America's war. The staff would not
@@ -206,6 +208,14 @@ function inDanger(g: Game, me: string, a: { reg: number; corps: Corps[] }, foes:
   return foes > OUTWEIGHED * weight(g, ours);
 }
 
+/**
+ * An army no supplies reach, on ground with no harbour of its side's there or next door. (America at Rome, November 1943:
+ * three corps had come ashore and were cut off. Anzio, the harbour beside them, lay empty, and TAKE 3 OPEN PROVINCES sent
+ * them to Tuscany, the Marche and the Abruzzo: "Anzio: left alone, every corps at Rome that can be spared goes elsewhere".)
+ */
+const thirsty = (g: Game, me: string, a: { reg: number; corps: Corps[] }): boolean =>
+  a.corps.some((c) => !c.supplied) && ![g.regions[a.reg], ...g.regions[a.reg].nb.map((j) => g.regions[j])].some((r) => r.port && allied(g, me, r.ctrl));
+
 /** The front as it stands for these armies of his (see the head of this file). */
 function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; untouched: boolean }[], seen: Uint8Array): Front {
   const out: Front = { goals: [], left: [], rings: [], armies: [], worth: new Set(), idle: [] };
@@ -223,7 +233,7 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   for (const a of list) for (const j of g.regions[a.reg].nb) {
     const r = g.regions[j];
     if (!atWar(g, me, r.ctrl) || seen[j] !== SIGHT.full || r.units.some((u) => !u.dead) || ghostAt(g, j, me)) continue;
-    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack && !sworn.has(c.id); });
+    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack && !sworn.has(c.id) && !waitsToSail(g, c); });
     if (!can.some(fights)) continue;
     const v = townSiege(g, j);
     const one: Beside = { a, can };
@@ -239,6 +249,11 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     }
   }
   for (const [j, by] of gates) { open.set(j, by); if (bar.get(j) === 'town') bar.delete(j); }
+
+  // A harbour beside an army that has no supplies comes before all else, and until it is taken that army goes nowhere else.
+  const dry = new Set(list.filter((a) => thirsty(g, me, a)).map((a) => a.reg));
+  const quay = (j: number): Beside | undefined => { const r = g.regions[j]; return dry.size && r.port && r.seas.length && !bar.has(j) ? open.get(j)?.find((x) => dry.has(x.a.reg)) : undefined; };
+  const bound = new Set([...open.keys()].flatMap((j) => { const x = quay(j); return x ? [x.a.reg] : []; }));
 
   // Who of each army may go: everyone but the guard its province needs (leftempty.ts guardFor), nobody where the capital
   // would lie open, and never the last troops that keep taken ground from its own people (takenheld.ts).
@@ -290,10 +305,13 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   const opened = new Map<number, number>(); // (how many of them a town was found to open its gates to)
   const order = [...open.keys()].filter((j) => !bar.has(j)).sort((p, q) => {
     const x = g.regions[p], y = g.regions[q];
-    return Number(heavy(p)) - Number(heavy(q)) || open.get(p)!.length - open.get(q)!.length || Number(y.owner === me) - Number(x.owner === me) || Number(!!y.cap) - Number(!!x.cap) || (y.fac ?? 0) - (x.fac ?? 0) || p - q;
+    return Number(!!quay(q)) - Number(!!quay(p)) || Number(heavy(p)) - Number(heavy(q)) || open.get(p)!.length - open.get(q)!.length || Number(y.owner === me) - Number(x.owner === me) || Number(!!y.cap) - Number(!!x.cap) || (y.fac ?? 0) - (x.fac ?? 0) || p - q;
   });
   for (const j of order) {
-    const hands = open.get(j)!.map((x) => ({ x, able: spareOf(x.a).filter((c) => fights(c) && x.can.includes(c)) })).filter((h) => h.able.length).sort((p, q) => q.able.length - p.able.length || p.x.a.reg - q.x.a.reg);
+    const wet = !!quay(j), hands = open.get(j)!.filter((x) => wet || !bound.has(x.a.reg)).map((x) => ({ x, able: spareOf(x.a).filter((c) => fights(c) && x.can.includes(c)) })).filter((h) => h.able.length)
+      .sort((p, q) => (wet ? Number(dry.has(q.x.a.reg)) - Number(dry.has(p.x.a.reg)) : 0) || q.able.length - p.able.length || p.x.a.reg - q.x.a.reg);
+    const held = hands.length || wet ? undefined : open.get(j)!.find((x) => bound.has(x.a.reg));
+    if (held) { out.left.push({ to: j, from: held.a.reg, why: 'quay' }); continue; }
     if (!hands.length) {
       const near = open.get(j)!.find((x) => !mayGo(x.a).go.length) ?? open.get(j)![0];
       const why = mayGo(near.a).go.length ? 'busy' : mayGo(near.a).why;
@@ -374,9 +392,9 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   for (const [to, cs] of given) {
     const from = by.get(to)!.reg, foe = beside(to), leaving = new Set([...given].filter(([j]) => by.get(j)!.reg === from).flatMap(([, x]) => x));
     const stay = g.regions[from].units.filter((u) => !u.dead && u.kind !== 'fort' && (u.nat === me || u.joint === me) && !leaving.has(u)).length;
-    out.goals.push({ to, from, go: cs.map((c) => c.id), stay, keep: !stay ? '' : waits.has(from) ? 'attack' : ends.has(from) ? 'end' : 'guard', foes: foe.n, risky: foe.weight > OUTWEIGHED * weight(g, cs) && drivenOut(to, cs), gates: gates.has(to) });
+    out.goals.push({ to, from, go: cs.map((c) => c.id), stay, keep: !stay ? '' : waits.has(from) ? 'attack' : ends.has(from) ? 'end' : 'guard', foes: foe.n, risky: foe.weight > OUTWEIGHED * weight(g, cs) && drivenOut(to, cs), gates: gates.has(to), ...(dry.has(from) && quay(to) ? { quay: true } : {}) });
   }
-  out.goals.sort((p, q) => Number(p.risky) - Number(q.risky) || Number(g.regions[q.to].owner === me) - Number(g.regions[p.to].owner === me) || (g.regions[q.to].fac ?? 0) - (g.regions[p.to].fac ?? 0) || p.to - q.to);
+  out.goals.sort((p, q) => Number(!!q.quay) - Number(!!p.quay) || Number(p.risky) - Number(q.risky) || Number(g.regions[q.to].owner === me) - Number(g.regions[p.to].owner === me) || (g.regions[q.to].fac ?? 0) - (g.regions[p.to].fac ?? 0) || p.to - q.to);
   for (const [j, why] of bar) out.left.push({ to: j, from: open.get(j)![0].a.reg, why });
 
   if (out.rings.length) out.left = out.left.filter((x) => x.why !== 'town' || !out.rings.some((y) => y.to === x.to));

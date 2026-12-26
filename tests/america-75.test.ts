@@ -625,7 +625,7 @@ describe('an American player goes to war when he chooses (rulings 31 to 33)', ()
 
   it('his goals ask for an American army ashore: Paris in Allied hands is not enough, and an army that comes after the fall wins nothing', () => {
     const short = GOALS.USA.short!, long = GOALS.USA.long!;
-    expect(short.text).toBe('An American army is ashore in France and Paris is in Allied hands when 1945 opens, with Washington still yours.');
+    expect(short.text).toBe('An American army is ashore in France or beyond and Paris is in Allied hands when 1945 opens, or when Germany is beaten if that comes first, with Washington still yours.');
     expect(long.text).toBe('Germany is beaten with an American army on the continent, and Washington still yours.');
     const g = playing('USA');
     openGoals(g, 'USA', 1);
@@ -634,17 +634,17 @@ describe('an American player goes to war when he chooses (rulings 31 to 33)', ()
     const label = (goal: typeof short, text: string): boolean => goalChecks(g, 'USA', goal).find((c) => c.label === text)!.done;
     // Paris is French and Washington American, and no American stands in France.
     expect(label(short, 'Paris')).toBe(true);
-    expect(label(short, 'An American army ashore in France')).toBe(false);
+    expect(label(short, 'An American army ashore in France or beyond')).toBe(false);
     expect(judgeGoals(g, 'USA')).toEqual([]);
     // A corps in Algiers (France overseas) or on Corsica (a lone island) is not ashore in France; one in Normandy is.
     const far = addCorps(g, 'USA', 'II Corps', 'inf', 2, g.byName.Algiers.id, {});
-    expect(label(short, 'An American army ashore in France')).toBe(false);
+    expect(label(short, 'An American army ashore in France or beyond')).toBe(false);
     removeCorps(g, far);
     const isle = addCorps(g, 'USA', 'II Corps', 'inf', 2, g.byName.Corsica.id, {});
-    expect(label(short, 'An American army ashore in France')).toBe(false);
+    expect(label(short, 'An American army ashore in France or beyond')).toBe(false);
     removeCorps(g, isle);
     const ashore = addCorps(g, 'USA', 'V Corps', 'inf', 2, g.byName.Normandy.id, {});
-    expect(label(short, 'An American army ashore in France')).toBe(true);
+    expect(label(short, 'An American army ashore in France or beyond')).toBe(true);
     expect(label(long, 'An American army on the continent')).toBe(true);
     // It is settled on its date, as January 1945 opens (Version 76, ruling 41: the Playtester won it in September
     // 1939 with one corps in Bordeaux).
@@ -666,5 +666,28 @@ describe('an American player goes to war when he chooses (rulings 31 to 33)', ()
     addCorps(w, 'USA', 'V Corps', 'inf', 2, w.byName.Normandy.id, {});
     w.nations.GER.alive = false;
     expect(judgeGoals(w, 'USA').some((x) => x.key === 'long' && x.won)).toBe(true);
+    // (And the short one the same month: nobody is left to take Paris back. The second playtest of late wars, 26 December
+    // 2026, had its card 17 months after Germany's fall.)
+    expect(goalState(w, 'short')).toBe('won');
+    // An army that freed Paris and marched on into Germany opened the second front as well: the same playtest's America took
+    // Paris in July 1943 and beat Germany in April 1944 with nobody left in France, and read "The chance is gone".
+    const on = playing('USA');
+    openGoals(on, 'USA', 1);
+    setWar(on, 'USA', 'GER');
+    on.nations.USA.align = 'allies';
+    addCorps(on, 'USA', 'V Corps', 'inf', 2, on.byName.Rhineland.id, {});
+    on.nations.GER.alive = false;
+    judgeGoals(on, 'USA');
+    expect(goalState(on, 'short')).toBe('won');
+    // Beaten by others with no American in France or beyond, the short campaign is still open until its date.
+    const l = playing('USA');
+    openGoals(l, 'USA', 1);
+    setWar(l, 'USA', 'GER');
+    l.nations.USA.align = 'allies';
+    l.nations.GER.alive = false;
+    judgeGoals(l, 'USA');
+    expect(goalState(l, 'short')).toBe('open');
+    addCorps(l, 'USA', 'V Corps', 'inf', 2, l.byName.Normandy.id, {});
+    expect(judgeGoals(l, 'USA').map((x) => [x.key, x.won])).toEqual([['short', true]]);
   });
 });

@@ -121,7 +121,7 @@ describe('the room as the UI director ruled it', () => {
     expect(row.buttons.some((b) => b.act.startsWith('spy:retire:'))).toBe(true);
     // (a great power draws its own plans, so no theft is counted; Berlin lacks only an oilfield)
     expect(row.lines).toContain('There is no oilfield at Berlin.');
-    expect(row.lines.join(' ')).not.toMatch(/plans|more need/);
+    expect(row.lines.join(' ')).not.toMatch(/plans|more orders? need/);
     // (whole divisions, as the card counts them)
     expect(row.lines.filter((l) => l.startsWith('In sight at ')).length).toBeGreaterThan(0);
     for (const l of row.lines.filter((x) => x.startsWith('In sight at '))) expect(l).toMatch(/, \d+ divisions?\.$/);
@@ -133,10 +133,10 @@ describe('the room as the UI director ruled it', () => {
     setWar(g, 'UK', 'GER');
     const line = (a: Agent): string => room(g).sections.find((x) => x.heading === 'YOUR AGENTS')!.rows.find((r) => r.title.endsWith(a.name))!.lines[2];
     const ruhr = agentAt(g, 'Ruhr');
-    expect(line(ruhr)).toMatch(/^Four more need a capital, an oilfield or enemy aircraft on the field here\.$/);
+    expect(line(ruhr)).toMatch(/^Four more orders need a capital, an oilfield or an enemy airfield in use, and there is none here\.$/);
     // A railway already cut has a railway: the line says it is cut.
     g.flags[`rail:${g.byName.Ruhr.id}`] = g.turn;
-    expect(line(ruhr)).toMatch(/^Four more need .+ here\. The railway in the Ruhr is already cut\.$/);
+    expect(line(ruhr)).toMatch(/^Four more orders need .+ here\. The railway in the Ruhr is already cut\.$/);
     // Lying low, already said on the line above, is not said again.
     ruhr.rest = g.turn + 2;
     expect(room(g).sections[0].rows[0].lines[1]).toMatch(/Lying low for two more months/);
@@ -165,7 +165,7 @@ describe('the room as the UI director ruled it', () => {
     trainee.born = trainee.ready - 1;
     const rows = room(g).sections.find((x) => x.heading === 'YOUR AGENTS')!.rows;
     const t = rows.find((r) => r.title.endsWith(trainee.name))!;
-    expect(t.lines.some((l) => / more need |no oilfield|friendly ground/.test(l) || /not yet at work/.test(l))).toBe(false);
+    expect(t.lines.some((l) => / more orders? needs? |no oilfield|friendly ground/.test(l) || /not yet at work/.test(l))).toBe(false);
   });
 
   // (The UI director's mends of 22 November, read on the room as built.)
@@ -225,7 +225,7 @@ describe('the room as the UI director ruled it', () => {
     // A province with no industry: the need is counted, not told.
     const sh = agentAt(g, 'Schleswig-Holstein');
     const line = room(g).sections[0].rows.find((r) => r.title.endsWith(sh.name))!.lines[2];
-    expect(line).toBe('Five more need a capital, a factory, an oilfield or enemy aircraft on the field here.');
+    expect(line).toBe('Five more orders need a capital, a factory, an oilfield or an enemy airfield in use, and there is none here.');
     // The card leaves out work no place can make possible, as the room's line does: Britain draws its own plans.
     expect(V().agents.find((x) => x.id === ruhr.id)!.work.some((w) => /Plans$/.test(w.id))).toBe(false);
     // Sabotage set: what the agent will do, plainly.

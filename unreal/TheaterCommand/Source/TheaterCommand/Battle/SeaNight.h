@@ -85,8 +85,9 @@ public:
 	/** How strong the night's own added light is drawn: 1 at full night, less under a moon, 0 by day. */
 	double Glow() const { return bOn ? Reckoned.Glow() : 0.0; }
 	/** Every frame, after the scene's own show steps are drawn (ASeaBattle::Tick, after DrawWrecks): the show's frame
-	 * read, stepped, and what it says drawn. bSkip: a picture run skipping ahead (every beam out, nothing carried over). */
-	void Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt);
+	 * read, stepped, and what it says drawn. bSkip: a picture run skipping ahead (every beam out, nothing carried over).
+	 * EyeLens: the camera's lens, degrees across. */
+	void Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FVector& EyeAt, double EyeLens);
 	/** The battle's end (ASeaBattle::EndPlay): every lamp out and the mesh cleared, before the room is given back. */
 	void End();
 	/** The night's own counts, for the frame-time line and the bench. */
@@ -116,7 +117,7 @@ private:
 		void Disc(const FVector& Mid, const FVector& AcrossBy, const FVector& AlongBy, const FColor& Paint);
 	};
 
-	void LayBeams(const FVector& EyeAt);
+	void LayBeams(const FVector& EyeAt, double EyeLens);
 	void LightStars(double Now);
 	void Dark();
 	UProceduralMeshComponent* Mesh();

@@ -15,6 +15,7 @@ import { agentsOf } from '../src/campaign/intel';
 import { MANPOWER, classArrives, classGapUntil, manpower, menLeft, poolAtStart } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import { setWish } from '../src/campaign/wish';
 import {
   attackOutlook, beginHuman, cabinetIsOff, callUpOf, candidates, endHuman, governmentOf, humanUp, manpowerOf, officeIsSecure, orderBuilding, orderCabinet, orderCallUp, orderEarlyClass, orderOffice, orderRecruitAgent, runTurnAI, stepAI,
   whyNotOrderEarlyClass,
@@ -104,9 +105,9 @@ describe('the cabinet reckons a town from the attack card', () => {
       const odds = directiveOdds(g, 'GER', d.region!);
       expect(odds).toBeGreaterThanOrEqual(T.least);
       expect(!!d.hard).toBe(odds < T.odds);
-      expect(d.text).toMatch(/With your corps in reach brought up, the attack card reads (about [\d.]+|better than 10) to 1\./);
+      expect(d.text).toMatch(/With your corps in reach brought up, the attack card gives you (a chance of about \d+%|next to no chance|all but certain success)\./);
       const v = governmentOf(g)!.directive!;
-      expect(v.oddsLine).toMatch(/^With your corps in reach brought up, the attack card reads (about [\d.]+|better than 10) to 1 today\.$/);
+      expect(v.oddsLine).toMatch(/^With your corps in reach brought up, the attack card gives you (a chance of about \d+%|next to no chance|all but certain success) today\.$/);
       // March everything away and the line says so.
       for (const c of field(g, 'GER')) { c.dead = true; g.regions[c.reg].units = g.regions[c.reg].units.filter((u) => u !== c); }
       expect(governmentOf(g)!.directive!.oddsLine).toBe('None of your corps is within two provinces of it today.');
@@ -141,7 +142,7 @@ describe('a promise is reckoned on the best day the cabinet remembers', () => {
     expect(after.depth).toBe(before!.depth);
     expect(after.trust).toBe(before!.trust);
     expect(after.price).toBe(before!.price);
-    expect(after.text).toContain(`against ${after.town}, as it did when the month opened. It lay beside your ground or your troops then`);
+    expect(after.text).toContain(`against ${after.town} when the month opened. It lay beside your ground or your troops then`);
     // Without its memory the cabinet would have been taken in: the same town reads a bolder promise that pays more.
     const g2 = copy(g);
     delete govOf(g2, 'GER')!.reach;
@@ -160,11 +161,11 @@ describe('a promise is reckoned on the best day the cabinet remembers', () => {
     g.turn += P.memory - 1;
     const late = promiseTerms(g, 'GER', r.id, P.months[0])!;
     expect(late.band).toBe(before!.band);
-    expect(late.text).toMatch(/, as it did in [A-Z][a-z]+ 19\d\d\. It lay /);
+    expect(late.text).toMatch(/ gave you .+ in [A-Z][a-z]+ 19\d\d\. It lay /);
     g.turn = opened + P.memory;
     const lapsed = promiseTerms(g, 'GER', r.id, P.months[0])!;
     expect(rank(lapsed.band)).toBeGreaterThan(rank(before!.band));
-    expect(lapsed.text).not.toContain('as it did');
+    expect(lapsed.text).not.toMatch(/ gave you |when the month opened/);
     expect(lapsed.text).toContain('It lies ');
     // Each month's opening is noted, and old months are dropped.
     govMonth(g, 'GER');
@@ -343,6 +344,24 @@ describe('what the cabinet asks for', () => {
     expect(as.done).toBe(1);
   });
 
+  // (The newcomer's playtest of 26 December 2026: America's cabinet asked for one more building while all its money was put
+  // by for the landing force the player had asked for. The directive was missed, and trust with it.)
+  it('money put by for the units he has asked for is not there for the cabinet\u2019s small jobs', () => {
+    const kinds = (by: number): Set<string> => {
+      const g = playing('ITA'), st = govOf(g, 'ITA')!, out = new Set<string>();
+      g.nations.ITA.pp = 400;
+      setWish(g, true);
+      if (by) g.wishes = { ITA: [{ key: 'corps:arm', name: 'Armoured', since: g.turn, due: g.turn + 9, steps: [], by }] };
+      for (let k = 0; k < 40; k++) { st.lastKind = 'raise'; const d = ask(g, st); if (d) out.add(d.kind); g.turn++; }
+      return out;
+    };
+    expect(kinds(0)).toContain('build');
+    expect(kinds(0)).toContain('agent');
+    const put = kinds(400);
+    expect(put).not.toContain('build');
+    expect(put).not.toContain('agent');
+  });
+
   it('a job to build up the army drops its peacetime opening once the country is at war', () => {
     const g = playing('ITA'), st = govOf(g, 'ITA')!;
     st.dir = { id: 1, nat: 'ITA', kind: 'raise', from: 'ITA', issued: g.turn, due: g.turn + 5, capital: 5, money: 0, target: 999, title: 'Build up the army',
@@ -397,9 +416,9 @@ describe('what the cabinet asks for', () => {
     // An enemy who has not fired a shot in months is not about to come.
     expect(draw(false)).toBe(false);
     expect(draw(true)).toBe(true);
-    expect(d!.text).toMatch(/ is on the move, and its corps in reach could attack the place at (about [\d.]+|better than 10) to 1\. The war cabinet wants it held to the end of /);
+    expect(d!.text).toMatch(/ is on the move, and its corps in reach would have (a chance of about \d+%|next to no chance|all but certain success) against the place\. The war cabinet wants it held to the end of /);
     expect(d!.text).toContain('If the enemy never comes, the order is withdrawn.');
-    expect(governmentOf(g)!.directive!.oddsLine).toMatch(/ could attack it today at (about [\d.]+|better than 10) to 1 with its corps in reach\.$/);
+    expect(governmentOf(g)!.directive!.oddsLine).toMatch(/ would have (a chance of about \d+%|next to no chance|all but certain success) against it today with its corps in reach\.$/);
   });
 
   it('the trust on the card is rounded down, so a cabinet shown at the mark has not fallen below it', () => {

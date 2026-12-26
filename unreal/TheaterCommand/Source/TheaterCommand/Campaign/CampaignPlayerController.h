@@ -265,6 +265,9 @@ struct FMomentBanner
 	FAnnouncement Told;
 	FYearCard Year; // valid for a new year
 	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
+
+	/** His own cabinet asks him something (ANNEX_CARD in Rules/campaign-bridge.ts): K opens the page with his answers. */
+	bool IsCabinetsQuestion() const { return bTold && Told.Title == TEXT("YOUR CABINET ASKS"); }
 };
 
 /**
@@ -466,6 +469,7 @@ struct FCustomState
 	int32 Works[2] = { 0, 0 };
 	bool bTheyPick = true;
 	bool bPicked = false; // his own army has been made at least once
+	bool bOwnHand = false; // he has changed that army himself since it was made: it stays as he left it when the battle around it changes
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
 
@@ -1225,6 +1229,14 @@ public:
 	void OpenGenerals();
 	void CloseGenerals();
 	void AssignGeneral(int32 GeneralId, int32 CorpsId);
+	/** One press: every general who waits gets the corps that suits him best. */
+	void FillPosts();
+	/** A waiting general in hand: the corps on the right are then offered to him alone. A second press lets him go. */
+	void PickGeneral(int32 GeneralId);
+	int32 GetPickedGeneral() const { return PickedGeneral; }
+	/** The corps without a general: the first few, or all of them. */
+	void ShowAllVacant();
+	bool IsAllVacant() const { return bAllVacant; }
 	void PromoteOfficer(int32 CorpsId);
 	void RelieveGeneral(int32 GeneralId);
 	/** Dismisses a general for good: asked twice, since it cannot be undone. Says which general is being asked about. */
@@ -1552,6 +1564,8 @@ public:
 	static bool IsBuildDoorStyle();
 	/** (tc.UI.BuildDoor) The door's press: the board, or the arsenal where the rules give no board (with a warning in the log), so there is always a way to build. */
 	void OpenBuildDoor();
+	/** (Release 2, Quick building) The board on its side ON ORDER, where the map's tile of that name leads; on its units while nothing is on order. */
+	void OpenOnOrder();
 	/** (tc.UI.BuildDoor) The door and the key 1: open what is shut, shut what the door opened. */
 	void ToggleBuildDoor();
 	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's line and its fix on the board: the arsenal's own reasoning for that key, raised where the rules raise it. */
@@ -2398,10 +2412,18 @@ private:
 	void AfterMarch(int32 RegionId, const TArray<FCorpsMove>& Marches, FString Said, const FString& MarchSays, const FString& MarchMeets, const TOptional<FVector>& Carried);
 	void AfterFarMarch(const TArray<FCorpsMove>& Marches, const FString& Said, bool bWasSpent, const TOptional<FVector>& Carried);
 	void AfterLanding(int32 RegionId, const FLandingResult& Result);
+	/** (Release 2, tc.Map.TrueFightLanding) Whether a landing he sends in may be seen as a battle is; whether this one now is, from its boats; and what it came to. */
+	bool HoldsLandings() const;
+	bool HoldLanding(int32 RegionId, const FLandingResult& Result);
+	void TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen);
+	/** The share of its men a side lost, as the answer to a landing words it: the first "N%" after these words of its price; Unsaid where it says none. */
+	static double ShareLost(const FString& Note, const TCHAR* After, double Unsaid);
 	void AfterSiege(int32 RegionId, const FAttackResult& Result);
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
 	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
 	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** The eye goes down to a battle that is held, unless he has it before him already; and never up from where he is. */
+	void EyeToFight();
 	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
 	void TickFightHeld();
 	void TellHeldFight(bool bAtOnce);
@@ -2449,7 +2471,7 @@ private:
 	bool WatchesFights() const;
 	bool HoldWatchedFight(int32 StepIndex);
 	void TickWatchedFight();
-	static bool IsSeenAttack(const FStepArrow& Arrow);
+	bool IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const;
 	static double WeightOfAttack(const FStepArrow& Arrow);
 	/** (Release 2, tc.Speed.MonthAside) The others' months are in (Month): the watch, or the month's card. bWatchAsked: END THE MONTH AND WATCH was pressed. */
 	void MonthPlayed(bool bWatchAsked);
@@ -2622,6 +2644,8 @@ private:
 		double Since = 0.0;
 		FAttackResult Result;
 		FFaceOff Card; // the attack's card, put away until then
+		bool bLanding = false; // it is a landing, which has no such card
+		FLandingResult Landing;
 	};
 	FFightHeld FightHeld;
 	// (and an attack on him that is being seen in the watch of the others' month: the step it belongs to, and where it is; and
@@ -2954,6 +2978,8 @@ private:
 	const void* HoveredButton = nullptr; // the button the pointer is on, to tick once as it crosses onto one
 	double BattleMusicUntil = 0.0; // the march plays until then
 	int32 SackAsked = INDEX_NONE; // the general whose dismissal has been asked once
+	int32 PickedGeneral = INDEX_NONE; // the waiting general in hand on the GENERALS page
+	bool bAllVacant = false; // every corps without a general is shown there
 	// (Rules 84.3.3) FIRST COMMAND. The rules' last answer; the note on screen and when it came; the stamp on it; the
 	// note just gone; lesson 1 laid on the month card now open; and what is owed to the rules once no order is being
 	// answered (the code checker's note on T1: every lesson call waits out an order in flight, so none is made then).

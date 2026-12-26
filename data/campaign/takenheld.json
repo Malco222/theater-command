@@ -16,6 +16,8 @@
     "rest": " {n} more {go} a month later.",
     "best": " One corps holds its own province and every one beside it: at {place} it would hold {n} of them.",
     "bestOne": " One corps in it or next door is enough.",
+    "gate": " {places} lies beside enemy ground, though: only a corps in the town itself keeps an army out.",
+    "gates": " {places} lie beside enemy ground, though: only a corps in the town itself keeps an army out.",
     "card": "None of your troops stands here or next door: its people take it back when {when} month ends.",
     "back": "{Adj} guerrillas take back {places}: none of your troops had stood there or next door for {months} months. {rail}",
     "yours": "Your guerrillas take back {places}: no {adj} troops had stood there or next door for {months} months. {rail}"

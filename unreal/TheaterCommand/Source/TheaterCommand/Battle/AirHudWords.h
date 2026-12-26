@@ -29,8 +29,12 @@ namespace AirHudWords
 	};
 
 	/** How far a raid is: still to bomb, its bombs gone, or every bomber turned back without bombing; Over: it is on its way
-	 * home and so are all of his own fighters who met it. */
+	 * home and so are all of his own fighters who met it. A fight for the sky has two of them: TurnedBack, the raid's fighters
+	 * are leaving and his are still up; Over, nobody is left to fight and all of his are going home. */
 	enum class Stage { Coming, Bombed, TurnedBack, Over };
+
+	/** A fight for the sky, by the kind of its place: fighters against fighters, with or without bombers for the airfields. */
+	bool ForTheSky(const std::string& PlaceKind);
 
 	/** The player's aim: MyIndex 0 flies the raid, 1 meets it. RunLine: the raid's countdown in his side's words (AirDesk::Words'
 	 * RunLine or TheirLine). bColumnTheirs: a raid on troops, and the column the enemy's. At: on its way home a raid has an

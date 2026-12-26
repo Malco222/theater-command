@@ -424,6 +424,38 @@ namespace
 		}
 	}
 
+	/** The same field laid on the dry steppe of Mongolia: its fields of corn are hay meadows there, a little greener than the
+	 * grass round them, and a fire goes on from the one into the other. */
+	void OnTheSteppe(const std::string& Path)
+	{
+		std::string Text, Error;
+		LandFeed::Recording Rec;
+		if (!LandJson::ReadFile(Path, Text) || !LandFeed::ReadRecording(Text, Rec, Error))
+		{
+			Check(false, "cannot read " + Path + " " + Error);
+			return;
+		}
+		LandField::Field Of = LandSight::FieldOf(Rec);
+		if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Of.Trial = V;
+		Check(LandField::Ground(Of).OverAll() != LandField::LiesOver::Grass, "the recording's own farmland counts as steppe");
+		Of.Steppe.bOn = false; // (the black earth's corn country, which the recording asks for)
+		Of.Look = "mongolia";
+		const LandField::Ground G(Of);
+		Check(G.OverAll() == LandField::LiesOver::Grass, "no dry steppe in Mongolia");
+		const auto Grows = LandGrassFire::GrowsOn(G, false);
+		int Hay = 0, HayDry = 0, Grass = 0, GrassDry = 0;
+		for (double Y = 10.0; Y < Of.Depth(); Y += 20.0)
+			for (double X = 10.0; X < Of.Width(); X += 20.0)
+			{
+				const LandField::Drawn What = G.At(X, Y).What;
+				const bool bDry = Grows(X, Y) != Growth::None;
+				if (What == LandField::Drawn::Crop) { ++Hay; HayDry += bDry ? 1 : 0; }
+				if (What == LandField::Drawn::Pasture || What == LandField::Drawn::Rough) { ++Grass; GrassDry += bDry ? 1 : 0; }
+			}
+		std::printf("the same field as dry steppe: %d of %d places of its meadows burn, %d of %d of the grass round them\n", HayDry, Hay, GrassDry, Grass);
+		Check(Hay > 100 && Grass > 100 && 2.0 * HayDry / std::max(1, Hay) > static_cast<double>(GrassDry) / std::max(1, Grass), "on the steppe a fire stops at a meadow's edge");
+	}
+
 	void OnARecordedField(const std::string& Path)
 	{
 		std::string Text, Error;
@@ -562,6 +594,7 @@ int main(int Many, char** Is)
 {
 	OnAMadeField();
 	for (int K = 1; K < Many; ++K) OnARecordedField(Is[K]);
+	if (Many > 1) OnTheSteppe(Is[1]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

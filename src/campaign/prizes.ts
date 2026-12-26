@@ -266,6 +266,12 @@ export function willBurn(g: Game, nat: string, r: Region): boolean {
   if (!prizeRules(g)) return false;
   const order = burnOrder(g, nat, r);
   if (order) return order > 0;
+  return burnsThere(g, nat, r);
+}
+
+/** The same by the nation's standing policy alone, which every enemy of its has seen at work: no order for this one place. */
+export function burnsThere(g: Game, nat: string, r: Region): boolean {
+  if (!prizeRules(g)) return false;
   const p = scorchPolicy(g, nat);
   return p === 'everywhere' || (p === 'conquered' && r.owner !== nat && !allied(g, nat, r.owner));
 }
@@ -400,8 +406,9 @@ export function tellSettled(g: Game, nat: string): void {
     if (!got.some((k) => k !== 'airfield')) continue;
     const words = listed(got);
     const many = got.length > 1 || got[0] === 'oil';
-    const money = Math.round(got.reduce((s, k) => s + prizeMoney(g, r, k, nat), 0) * 10) / 10;
-    headline(g, 'info', `${words[0].toUpperCase()}${words.slice(1)} outside ${townName(r)} now ${many ? 'work' : 'works'} for ${theName(g.nations[nat])}, though the town holds${money > 0 ? `: ${money} a month to its treasury` : ''}.`, nat, r.id);
+    // (Said as every other sum of money is, BUDGET.scale to the point: "0.8 a month to its treasury" stood in the news.)
+    const money = Math.round(got.reduce((s, k) => s + prizeMoney(g, r, k, nat), 0) * BUDGET.scale);
+    headline(g, 'info', `${words[0].toUpperCase()}${words.slice(1)} outside ${townName(r)} now ${many ? 'work' : 'works'} for ${theName(g.nations[nat])}, though the town holds${money > 0 ? `: ${money.toLocaleString('en-US')} a month to its treasury` : ''}.`, nat, r.id);
   }
 }
 

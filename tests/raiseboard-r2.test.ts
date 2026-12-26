@@ -292,6 +292,40 @@ describe('the BUILD screen', () => {
     for (const t of towns) expect(t.linesBusy !== undefined, String(t.region)).toBe(g.regions[t.region].ctrl === 'GER');
   });
 
+  it('offers a country without a coast no fleet and no landing, and one that may tell its tanks\' road only where tanks belong', () => {
+    const hun = screen('HUN'), swe = screen('SWE');
+    const ids = (b: { plans: { id: string }[] }): string[] => b.plans.map((p) => p.id);
+    expect(ids(hun)).toEqual(['break', 'hold', 'sky']);
+    expect(hun.units.filter((u: BoardUnit) => u.group === 'sea').every((u: BoardUnit) => u.tag === 'no coast')).toBe(true);
+    expect(hun.groups.find((x: { id: string }) => x.id === 'sea').hint).toBe('you hold no coast: take a port, and you can build ships there');
+    expect(ids(swe)).toEqual(['break', 'hold', 'sky', 'sea', 'shore']);
+    expect(swe.groups.find((x: { id: string }) => x.id === 'sea').hint).toBe('built in a port with a shipyard');
+    expect(hun.road).toMatch(/first tanks/);
+    expect(hun.roadWays).toEqual(['break']);
+    expect(hun.roadWays).toEqual(BOARD.plans.filter((p) => p.picks.includes('arm')).map((p) => p.id));
+  });
+
+  it('says of troopships that there are enough, once the ports can handle no more', () => {
+    expect(unit(war('UK'), 'UK', 'tp').tag).toBe('');
+    const g = war('UK');
+    g.flags['wk:tp:UK'] = 1000;
+    const full = unit(g, 'UK', 'tp');
+    expect([full.state, full.tag, full.size]).toEqual(['locked', 'enough', 'room for one corps']);
+    expect(full.needs.some((x) => !x.ok && x.k === 'limit' && x.tail === 'your ports can handle no more')).toBe(true);
+  });
+
+  it('counts his towns\' buildings with the units on order, as the map\'s own tile does', () => {
+    const b = screen('GER', 200);
+    expect(b).toBeTruthy();
+    const tile = (): { figure: string; sub: string } => TC().homeFront().tiles.find((t: { k: string }) => t.k === 'orders');
+    const before = Number(tile().figure);
+    expect(TC().act('home:plan:every').ok).toBe(true);
+    const h = TC().homeFront();
+    expect(h.counts.going).toBeGreaterThan(0);
+    expect(Number(tile().figure)).toBe(before + h.counts.going);
+    expect(tile().sub).toMatch(/\d+ buildings?$/);
+  });
+
   it('refuses a press it does not know, and a research no team is free for', () => {
     screen('GRE');
     expect((TC().act('raise:nothing') as { ok: boolean }).ok).toBe(false);

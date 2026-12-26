@@ -512,7 +512,7 @@ namespace
 				const auto Is = Was.find(Key);
 				if (!Her || !Her->Any()) continue;
 				++Worked;
-				Sided.Ask(Is != Was.end() && Is->second.Doing != SeaShow::Fate::Sinking && Is->second.Class != "ss", [&]() { return When() + ", ship " + std::to_string(Key); });
+				Sided.Ask(Is != Was.end() && (Is->second.Doing != SeaShow::Fate::Sinking || (Her->Now.bLost && Her->Now.Shows > 0.0)) && Is->second.Class != "ss", [&]() { return When() + ", ship " + std::to_string(Key); });
 				FleetWake::Ship Into;
 				Riders.Tell(Key, Into);
 				Sided.Ask(Into.Wash.size() == 2, When);
@@ -527,6 +527,64 @@ namespace
 		std::printf("  note  spray over the bows of the nearest ships: %.1f sheets a minute by the table's ride, %.1f on the waves\n", 1800.0 * Bows[0].Counted().Sheets / Frames, 1800.0 * Bows[1].Counted().Sheets / Frames);
 		std::printf("  note  wind %.1f m/s; ships heel %.2f degrees on the mean (by the show's table %.2f), pitch %.2f (%.2f as it was held); %.1f ships' sides a picture, %.1f waves a minute strike hard; %.3f ms a picture more than the show's own %.3f (at the most %.2f)\n",
 			Plain.WindSpeed(), std::sqrt(SumHeel[1] / N), std::sqrt(SumHeel[0] / N), std::sqrt(SumPitch[1] / N), std::sqrt(SumPitch[0] / N), static_cast<double>(SidesAll) / Frames, 1800.0 * static_cast<double>(HitsAll) / Frames, (TookRides - TookPlain) / Frames, TookPlain / Frames, Longest);
+	}
+
+	/** One that is lost: the water at her side runs on with her and goes, it does not vanish; nor does it come back. */
+	void Lost()
+	{
+		std::printf("Ships that are lost\n");
+		for (const bool bLeans : { false, true })
+		{
+			constexpr double Rate = 30.0, LostAt = 20.0;
+			HullSea::Riders Of;
+			Of.Begin(8.0, 0.7, 77, nullptr);
+			std::vector<HullSea::Hit> Hits;
+			double Was = 1.0, Jumps = 0.0, First = -1.0, Gone = -1.0, White = 0.0;
+			bool bBack = false, bLow = true, bStruck = false, bBare = true;
+			for (int K = 0; K < 60 * 30; ++K)
+			{
+				const double T = K / Rate, Since = T - LostAt;
+				SeaShow::ShipOut Her;
+				Her.Key = 9;
+				Her.Class = "dd";
+				Her.At.Y = 14.0 * T;
+				Her.Speed = Since < 0.0 ? 14.0 : 14.0 * std::exp(-Since / 25.0);
+				Her.Wake = Her.Speed / 18.0;
+				Her.Long = 112.0;
+				Her.Beam = 11.0;
+				Her.bShown = true;
+				if (Since >= 0.0)
+				{
+					Her.Doing = SeaShow::Fate::Sinking;
+					Her.How = bLeans ? "capsize" : "sink";
+					Her.DownFor = 150.0;
+					Her.Down = Since / Her.DownFor;
+					Of.More(9, { bLeans ? 5.0 * Since : 0.0, 0.0, 0.0 });
+				}
+				Of.Step(T, 60.0, Her.At.Y, -1);
+				Of.TakeHits(Hits);
+				bStruck = bStruck || (Since > 0.1 && !Hits.empty());
+				Of.Ride(T, 0.0, Her);
+				if (K < 3) continue;
+				FleetWake::Ship Into;
+				Of.Tell(9, Into);
+				const double Now = Into.Wash.empty() ? 0.0 : Into.Washes;
+				bLow = bLow && Into.bLow;
+				Jumps = std::max(Jumps, std::fabs(Now - Was));
+				bBack = bBack || (Since > 0.0 && Now > Was + 1e-12);
+				if (First < 0.0 && Since >= 0.0) First = Now;
+				if (Gone < 0.0 && Now <= 0.0) Gone = Since;
+				if (Since >= 0.0 && Now > 0.0)
+				{
+					for (const FleetWake::SideWash& Side : Into.Wash) White = std::max(White, static_cast<double>(*std::max_element(std::begin(Side.Fresh), std::end(Side.Fresh))));
+				}
+				bBare = bBare && (Now > 0.0 || Into.Wash.empty());
+				Was = Now;
+			}
+			Check(bLeans ? "one that rolls over keeps it until she lies well over" : "one that settles keeps it for some seconds", First > 0.98 && Gone > (bLeans ? 3.5 : 12.0) && Gone < (bLeans ? 4.6 : 14.2) && White > 0.2, Said("all of it at first (%.2f), gone %.1f s after, foam up to %.2f", First, Gone, White));
+			Check("it goes by little and little, and does not come back", Jumps < 0.03 && !bBack && bBare, Said("at the most %.4f a picture", Jumps));
+			Check("no wave strikes her that spray or camera would answer, and no heap rises at her bows in its place", !bStruck && bLow, "");
+		}
 	}
 
 	/** The ships under an air battle, which keep their places while the water goes past them (Battle/AirHullSea.h). */
@@ -779,6 +837,7 @@ int main(int Argc, char** Argv)
 		Plating();
 		Lying();
 		UnderAnAirBattle();
+		Lost();
 	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;

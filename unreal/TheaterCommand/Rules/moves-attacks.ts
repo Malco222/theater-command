@@ -3,12 +3,13 @@
 // page is drawn by C++ that knows none of this: buttons and sections are data, their acts come back to the bridge.
 
 import { aimView, roadTo } from '../../../src/campaign/aims';
-import { theName } from '../../../src/campaign/game';
+import { atWar, theName } from '../../../src/campaign/game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/goals';
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
 import { vowKey } from '../../../src/campaign/promised';
 import { quietArmies } from '../../../src/campaign/radiosilence';
 import { alliesOf, meetingOn, monthName, strikesAt } from '../../../src/campaign/meeting';
+import { NIGHT } from '../../../src/campaign/nightpresses';
 import { openPledges } from '../../../src/campaign/pledges';
 import { prizeOf, townName, whoseIs } from '../../../src/campaign/towns';
 import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
@@ -44,8 +45,9 @@ export function reasons(s: Game): Map<number, string> {
     const goal = goalState(s, k) === 'open' ? goalOf(s, me, k) : undefined;
     for (const name of [...(goal?.hold ?? []), ...(goal?.own ?? [])]) {
       const r = s.byName[name], way = r ? roadTo(s, me, r) : null;
-      if (!r || !way) continue;
-      if (way.next.id === r.id) { if (!out.has(r.id)) out.set(r.id, `Your ${GOAL_NAME[k]} asks for it.`); }
+      // (Across the sea no road leads there: the row of its shore says it, as an attack's does. Japan's Palembang stood among the shores "to win: a harbour".)
+      if (!r || (!way && (!NIGHT.planned || !r.port || !atWar(s, me, r.ctrl)))) continue;
+      if (!way || way.next.id === r.id) { if (!out.has(r.id)) out.set(r.id, `Your ${GOAL_NAME[k]} asks for it.`); }
       else roads.push({ marches: way.marches, next: way.next.id, say: `The first of ${way.marches} marches on the road to ${townName(r)}, which your ${GOAL_NAME[k]} asks for.` });
     }
   }
@@ -101,6 +103,7 @@ function yours(s: Game, x: GoodAttack): string {
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;
   if (x.trap?.behind.length) return `${outweighed(s, x)} with nobody left at ${names(s, x.trap.behind)} behind them, so it is yours to call.`;
   if (x.thin.length) return `It would leave ${names(s, x.thin)} no stronger than the enemy who would then stand beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
+  if (x.post?.length) return `Your staff would keep these troops at ${names(s, x.post)} as a guard, so it is yours to call.`;
   if (Math.round(x.chance * 100) < SURE * 100) return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
   if (x.dear) return 'It is dear even if it is won, so it is yours to call.';
   return 'What stands there is half a guess, so it is yours to call.';
@@ -250,6 +253,9 @@ function stillOpen(s: Game): GoodAttack[] {
   const all = new Map(s.corps.map((c) => [c.id, c]));
   return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
 }
+
+/** The besieged towns that row names, each with a safe storm to order this month: YOU BESIEGE leaves them to it (Germany in December 1941: the same three towns in both rows). */
+export const stormsNamed = (s: Game, up: boolean): Set<number> => new Set(!up || s.flags.open !== 1 || !s.human ? [] : stillOpen(s).filter((x) => x.sure && x.what === 'storm').map((x) => x.at));
 
 /** The least chance of an attack that a beginner is shown where the front has no sure one. */
 const SHOWN = 0.6;

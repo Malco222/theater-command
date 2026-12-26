@@ -62,7 +62,7 @@ namespace FieldNotesStore
 	{
 		// (the rows that change a key or a word the notes teach, or bring a note of their own: read again once one of them has been turned on or off)
 		std::vector<std::string> On;
-		for (const TCHAR* Row : { TEXT("groups"), TEXT("freeview"), TEXT("clearhud"), TEXT("nextmoment") })
+		for (const TCHAR* Row : { TEXT("groups"), TEXT("freeview"), TEXT("clearhud"), TEXT("nextmoment"), TEXT("quietpass") })
 		{
 			if (FLandLive::RuleNow(Row))
 			{

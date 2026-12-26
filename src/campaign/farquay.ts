@@ -62,6 +62,37 @@
 //     country's, which keeps the one ship at a time of the rule above.
 // Every test of a landing stands as it was here too. With this switch off none of it is read; its notes
 // ('st:sails:', 'st:barren:') go with the switch.
+//
+// Conquerors bring up their armies (the third switch, g.flags.farrail; the same thread, later the same night). The
+// find: with both rules above a giant sails on, and stands a third time. Four late wars played three years more
+// ended at 62 to 66 in a hundred of its provinces (66 to 73 of its worth, which is what the world is won by; 75
+// wins). In two of them 80 enemy harbours still lay a crossing away at the staff's own risk, twenty of them the
+// empty harbours of Japan's home islands; no free corps stood within eight marches of any harbour facing them,
+// while 98 free foot corps stood a train ride from Hamhung, Pusan and Dairen: a quay is named for corps within its
+// marches, and those quays read "0 corps within three marches" for six years. And where a quay was named, the
+// staff built up FARQUAY.keep months for beaches where its biggest wave had a third of a chance or less (South
+// America: ashore.ts sets against a landing a fifth of the enemy's corps on foreign ground of the same landmass,
+// and America keeps some fifty there): seven months at the Falkland Islands, seven at Pointe-Noire, six at Matadi,
+// one harbour after another.
+// With all three switches on, while a country's war by land is done everywhere (staff.ts sailsNow):
+//   - a harbour it has taken on its landmass is named a quay also for the free foot corps the trains could carry
+//     the whole way there from beyond the marches (staff.ts abroad, `riders`; game.ts railReach), and its force is
+//     sent for by rail when the marches do not fill it (ai.ts callToQuay): the nearest first, nobody from a place
+//     he would leave with fewer than FARQUAY.rail.stay, nobody with an enemy beside him. Such a harbour is weighed
+//     only when no harbour with a force near it has a beach: weighed with them all from the first month of a late
+//     war, the trains took the giant to Japan's islands, which America came back for, before the open shores its
+//     armies stood beside, and two wars of four ended lower;
+//   - a quay so named (its mark 'st:quayRail:') gathers from the first month the biggest wave the test of strength
+//     allows and the ships lift (staff.ts, the staging of the quay), so that the test is made once, on all the
+//     staff could send. Only such a quay: until the harbours with a force near them have no beach left, nothing
+//     in a country's play is other than with this switch off;
+//   - with that whole wave standing ready, a beach where even it, with all the ships could bring in after it, has
+//     less than FARQUAY.rail.hopeless of a chance by the staff's own reckoning (staff.ts chanceAshore) is noted
+//     ('st:strong:') and left alone by every quay for FARQUAY.sail.barren months (ai.ts crossSea, staff.ts abroad);
+//     where every beach refused for strength is such a one the quay is given up that month. A beach refused by
+//     less is waited for as before: next month's force, ships or enemy may turn it.
+// Every test of a landing stands as it was here too, the test of strength above all: this rule only stops the
+// staff asking it of a hopeless beach every month. With this switch off none of it is read; its notes go with it.
 
 import data from '../../data/campaign/farquay.json';
 import open from '../../data/campaign/open.json';
@@ -72,6 +103,7 @@ import type { Game, Region } from './types';
 export const FARQUAY = data as unknown as {
   busy: number; keep: number; leave: string[];
   sail: { beyond: boolean; few: number; every: number; sure: boolean; slips: number; lift: number; share: number; marches: number; barren: number; rest: number };
+  rail: { stay: number; hopeless: number };
 };
 
 /** The rule is in play in this campaign. */
@@ -113,6 +145,24 @@ export function setFarSail(g: Game, on: boolean): boolean {
 
 /** True for a country 'Conquerors keep sailing' serves: one the rule above serves, with both switches on. */
 export const farSailFor = (g: Game, nat: string): boolean => g.flags.farsail === 1 && farQuayFor(g, nat);
+
+/** 'Conquerors bring up their armies' is switched on in this campaign (it acts only where both rules above are on too). */
+export const farRailSet = (g: Game): boolean => g.flags.open === 1 && g.flags.farrail === 1;
+
+/** Its Options switch. */
+export function setFarRail(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  if (on) g.flags.farrail = 1;
+  else {
+    delete g.flags.farrail;
+    // (Its notes go with it: the beaches found hopeless, and the mark of a quay the trains named.)
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:strong:') || k.startsWith('st:quayRail:')) delete g.flags[k];
+  }
+  return farRailSet(g) === on;
+}
+
+/** True for a country 'Conquerors bring up their armies' serves: one 'Conquerors keep sailing' serves, with all three switches on. */
+export const farRailFor = (g: Game, nat: string): boolean => g.flags.farrail === 1 && farSailFor(g, nat);
 
 /** This country's corps in the field. */
 const fieldCorps = (g: Game, nat: string): number => {
@@ -245,4 +295,12 @@ export function farSailHelp(g: Game): string {
   return farQuayOn(g)
     ? 'Conquerors keep sailing: a computer country that has conquered its continent builds two troopships at a time, brings idle armies to its harbours and lands on a new shore each month.'
     : 'Conquerors keep sailing is on, and does nothing until "Conquerors take to the sea" is switched on too.';
+}
+
+/** The line the Options screen shows when the third switch is thrown. */
+export function farRailHelp(g: Game): string {
+  if (!farRailSet(g)) return 'A computer country that keeps sailing gathers its landing forces from the armies near its harbours, and waits half a year at a harbour for a beach that is too strong for it.';
+  return farQuayOn(g) && farSailSet(g)
+    ? 'Conquerors bring up their armies: once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbours by train. It also stops waiting at a harbour for a beach that is hopeless for the biggest force its ships carry.'
+    : 'Conquerors bring up their armies is on, and does nothing until "Conquerors take to the sea" and "Conquerors keep sailing" are switched on too.';
 }

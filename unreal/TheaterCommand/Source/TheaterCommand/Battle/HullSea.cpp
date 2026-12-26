@@ -165,11 +165,22 @@ namespace HullSea
 	void Tell(const Ship* Of, bool bDrawn, FleetWake::Ship& Out)
 	{
 		Out.Wash.clear();
+		// (what her bows throw up is drawn on her plating and not as a heap beside them; and as she is lost and that goes from her
+		// side, no heap may rise in its place)
+		Out.bLow = Of && (Of->Any() || Of->Now.bLost);
 		if (!Of || !Of->Any())
 		{
 			return;
 		}
+		if (!bDrawn)
+		{
+			// (her stem rakes forward as it goes up: plunging, she meets the level sea metres farther ahead than riding high)
+			const double Sinks = 0.5 * (Of->Sides[0].Lies[0] + Of->Sides[1].Lies[0]);
+			Out.Rake = std::max(FleetWake::StemAft(Out) - Of->Now.Shows * (Sinks > 0.0 ? 0.70 : 0.40) * std::clamp(Sinks, -3.0, 4.0), 0.0);
+		}
 		Out.Wash.resize(2);
+		Out.Washes = std::clamp(Of->Now.Shows, 0.0, 1.0);
+		const float Shows = static_cast<float>(Out.Washes);
 		for (int Hand = 0; Hand < 2; ++Hand)
 		{
 			const Side& From = Of->Sides[Hand];
@@ -178,10 +189,10 @@ namespace HullSea
 			{
 				// (over a level sea the foam beside her lifts a little and no more: lifted with the whole wave, which is not drawn,
 				// it stood over the water like an arch)
-				Into.Up[K] = bDrawn ? From.Up[K] : static_cast<float>(Soft(std::max(From.Off[K] + From.Up[K], 0.0f), 0.45));
+				Into.Up[K] = Shows * (bDrawn ? From.Up[K] : static_cast<float>(Soft(std::max(From.Off[K] + From.Up[K], 0.0f), 0.45)));
 				// (and at the foot of what is thrown up the sea is white: it comes down there)
-				Into.Fresh[K] = std::max(From.Fresh[K], 0.9f * From.White[K] * static_cast<float>(Ease(0.15, 1.2, From.Climb[K] - From.Lies[K])));
-				Into.Old[K] = From.Old[K];
+				Into.Fresh[K] = Shows * std::max(From.Fresh[K], 0.9f * From.White[K] * static_cast<float>(Ease(0.15, 1.2, From.Climb[K] - From.Lies[K])));
+				Into.Old[K] = Shows * From.Old[K];
 			}
 		}
 	}
@@ -456,11 +467,12 @@ namespace HullSea
 				One.Fresh[K] *= static_cast<float>(std::exp(-Dt / 2.4));
 				One.Rests[K] = std::max(One.Rests[K] - static_cast<float>(Dt), 0.0f);
 			}
-			// The hits: where it strikes harder than on either hand, and not where one was just now.
+			// The hits: where it strikes harder than on either hand, and not where one was just now. (None on one that is lost: they
+			// call for spray over her bows and for the film's camera.)
 			for (int K = 0; K < Places; ++K)
 			{
 				const float Mine = Hard[K];
-				if (Mine < HitLeast || One.Rests[K] > 0.0f || (K > 0 && Hard[K - 1] > Mine) || (K + 1 < Places && Hard[K + 1] >= Mine))
+				if (Her.bLost || Mine < HitLeast || One.Rests[K] > 0.0f || (K > 0 && Hard[K - 1] > Mine) || (K + 1 < Places && Hard[K + 1] >= Mine))
 				{
 					continue;
 				}

@@ -74,7 +74,9 @@ namespace HullSea
 		double RollMost = 4.0, PitchMost = 2.0;   // [SHOW] what the table gives her in this sea, either way (degrees)
 		double TurnHeel = 0.0;                    // her lean in a turn (degrees)
 		double Made = 1.0;                        // how much wake she makes, 0 to 1 (FleetWake::Ship's)
-		bool bSide = true;                        // the water at her side is wanted (none for a ship going down)
+		bool bSide = true;                        // the water at her side is wanted (none for a ship that lies lost)
+		double Shows = 1.0;                       // how much of it is told, 0 to 1 (it goes from a ship that is lost)
+		bool bLost = false;                       // she is going down
 		double MoreHeel = 0.0, MorePitch = 0.0, MoreHeave = 0.0; // what else she is drawn leaning by (a list, a hit's rocking), as Ride has them
 	};
 	/** Fills in how a ship of her length rides (the periods and the most of her roll and pitch: SeaShow's table, the art director's)

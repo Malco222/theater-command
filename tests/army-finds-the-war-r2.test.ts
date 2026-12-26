@@ -5,14 +5,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { atWar, computeSupply, removeCorps } from '../src/campaign/game';
+import { atWar, computeSupply, placeName, removeCorps } from '../src/campaign/game';
 import { RING, attacksNow, readAgain } from '../src/campaign/goodattacks';
 import { SHORE_RISK } from '../src/campaign/goodshores';
 import { quietRowClass } from '../src/campaign/quiet';
+import { advanceMarches, farGround, marchOf, orderMarch } from '../src/campaign/marches';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { SEA_CAMPS, SEA_CAMP_FAR, SEA_IDLE, planSea } from '../src/campaign/seareserves';
-import type { Game } from '../src/campaign/types';
+import { AIM_NEAR, SEA_CAMPS, SEA_CAMP_FAR, SEA_IDLE, aimFar, planSea } from '../src/campaign/seareserves';
+import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { STILL, boldest } from '../unreal/TheaterCommand/Rules/moves-around';
 
@@ -149,6 +150,47 @@ describe('an army with no enemy near it and no front that wants it', () => {
     expect(row(FAR)).toBeUndefined();
   }, 60000);
 
+  // (The night playtest of 26 December 2026: America at war with Germany alone, January 1941. The only ground worth a guard was
+  // Hong Kong, beside a Japan that might be next, so its ten corps were told that they need ships and never where to go.)
+  it('has it too where the only border to look at is one at peace; and in peace nobody is shipped anywhere', () => {
+    const g = alone(), plan = planReserves(g)!, eve = { ...plan, goals: [], now: { ...plan.now, eve: true, fronts: plan.now.fronts.map((f) => ({ ...f, war: false })) } };
+    const p = planSea(g, eve)!;
+    expect(p.goals.length).toBeGreaterThan(0);
+    expect(p.goals.every((x) => !!x.gather)).toBe(true);
+    for (const n of [...g.nations.USA.atWar]) { g.nations[n].atWar = g.nations[n].atWar.filter((x) => x !== 'USA'); }
+    g.nations.USA.atWar = [];
+    expect(planSea(g, { ...eve, now: { ...eve.now } })).toBeNull();
+  }, 60000);
+
+  it('names the shore nearest to his next aim first, and says so', () => {
+    const g = alone((x) => { const paris = x.byName.Paris; Object.assign(x.flags, { 'aim:open': 1, 'aim:at': paris.id }); if (!atWar(x, 'USA', paris.ctrl)) paris.ctrl = 'GER'; });
+    const camp = planSea(g, planReserves(g))!.goals.find((x) => x.gather && x.gather.length > 3)!, paris = g.byName.Paris;
+    const far = (id: number): number => Math.hypot(g.regions[id].x - paris.x, g.regions[id].y - paris.y), near = [...camp.gather!].sort((a, b) => far(a) - far(b))[0];
+    const lines = page().sections.find((x) => /^GATHER FOR (?:A|ANOTHER) LANDING$/.test(x.heading))!.rows.find((x) => x.title.startsWith(g.regions[camp.front.region].name))!.lines.join(' ');
+    expect(lines).toContain(`, ${placeName(g.regions[near].name)}, `);
+    expect(lines).toContain(` among them, and ${placeName(g.regions[near].name)} is the nearest to Paris.`);
+  }, 60000);
+
+  // (The night playtest of 26 December 2026: America's aim was Rome, and with Sardinia in its hands the page gathered four corps on an
+  // island off Sumatra, three months away, since most shores of all were in reach of it. "Medan is the nearest to Rome.")
+  it('gathers where a landing brings it nearer to his next aim, and calls no far shore the nearest to it', () => {
+    const aimed = (at: number) => alone((x) => { Object.assign(x.flags, { 'aim:open': 1, 'aim:at': at }); });
+    const camps = (g: Game) => planSea(g, planReserves(g))!.goals.filter((x) => x.gather), said = (): string => page().sections.find((x) => /^GATHER FOR (?:A|ANOTHER) LANDING$/.test(x.heading))!.rows.map((x) => x.lines.join(' ')).join(' ');
+    const free = alone(), aim = free.byName.Rome.id, rome = aimed(aim);
+    expect(atWar(rome, 'USA', rome.regions[aim].ctrl)).toBe(true);
+    expect(camps(rome).length).toBeGreaterThan(0);
+    for (const x of camps(rome)) expect(x.gather!.some((id) => aimFar(rome, aim, id) <= AIM_NEAR)).toBe(true);
+    expect(said()).toContain('Rome, ');
+    // Without that aim it gathers elsewhere, where more of the enemy's shores are in reach; and so it does for an aim no landing comes near.
+    expect(camps(free).map((x) => x.front.region)).not.toEqual(camps(rome).map((x) => x.front.region));
+    // An aim no landing comes near (here a harbour of America's own, given to the enemy) changes nothing, and no shore is called the nearest to it.
+    const lone = free.regions.map((r) => r.id).filter((id) => free.regions[id].seas.length && !free.regions[id].cap && camps(free).concat(camps(rome)).every((x) => x.gather!.every((s) => aimFar(free, id, s) > 3 * AIM_NEAR)))[0];
+    const far = alone((x) => { x.regions[lone].ctrl = rome.regions[aim].ctrl; Object.assign(x.flags, { 'aim:open': 1, 'aim:at': lone }); });
+    expect(atWar(far, 'USA', far.regions[lone].ctrl)).toBe(true);
+    expect(camps(far).map((x) => x.front.region)).toEqual(camps(free).map((x) => x.front.region));
+    expect(said()).not.toContain('is the nearest to');
+  }, 60000);
+
   it('is no such army where the enemy stands across the water: Britain, November 1940', () => {
     const g = open('feel3-uk-nov1940'), p = planSea(g, planReserves(g));
     expect(p?.goals.some((x) => x.gather) ?? false).toBe(false);
@@ -160,5 +202,32 @@ describe('an army with no enemy near it and no front that wants it', () => {
     alone((g) => { g.nations.USA.sealift = 0; });
     expect(row(FAR)).toBeUndefined();
     expect(row(/^YOUR ARMY HAS NO SHIPS$/)!.tip).toMatch(/^\d+ of your \d+ divisions stand where no road leads to the front, most of them at Washington, .+, and you have no troopships\. Troopships built at .+ would take them over the sea: order them under BUILD\.$/);
+  }, 60000);
+});
+
+describe('corps on their way to a front that is gone', () => {
+  // (The newcomer's night of 26 December 2026: Germany gave in in November 1944, and ten American corps marched on for up to eight months
+  // to Oslo, Stettin and Liege, with Japan the only enemy left.)
+  it('halt and wait for orders, told in one line; a march of his own goes on', () => {
+    const g = open('feel4-ger-dec1941');
+    // (Three far from a place at the front, with no moves left this month, so that each keeps the order.)
+    const far = (to: number): Corps[] => g.corps.filter((c) => !c.dead && c.nat === 'GER' && c.kind === 'inf' && c.town === undefined && !c.job && c.joint === undefined && (farGround(g, c).get(to)?.cost ?? 0) > 8).slice(0, 3);
+    const to = planReserves(g)!.now.fronts.filter((f) => f.war).map((f) => f.region).find((r) => far(r).length === 3)!, three = far(to);
+    expect(three).toHaveLength(3);
+    const [own, ...sent] = three;
+    for (const c of three) { c.ap = 0; expect(orderMarch(g, c, to, c !== own)).toMatchObject({ kept: true, why: '' }); }
+    const text = saveGame(g), go = (gone: boolean): { told: string[]; marching: number[] } => {
+      const h = loadGame(text)!;
+      if (gone) for (const r of h.regions) if (atWar(h, 'GER', r.ctrl)) r.ctrl = 'GER';
+      for (const c of h.corps) c.ap = c.apMax;
+      const told = advanceMarches(h).told.map((x) => x.note);
+      return { told, marching: [...sent, own].map((c) => h.corps.find((x) => x.id === c.id)!).filter((c) => marchOf(h, c) >= 0 || c.reg === to).map((c) => c.id) };
+    };
+    expect(go(false).told.join(' ')).not.toContain('no enemy is left near there');
+    expect(go(false).marching).toHaveLength(3);
+    const over = go(true), line = over.told.filter((x) => x.includes('no enemy is left near there'));
+    expect(line).toHaveLength(1);
+    expect(line[0]).toBe(`2 of your corps have halted on their marches to ${g.regions[to].name}: no enemy is left near there. They wait for orders.`);
+    expect(over.marching).toEqual([own.id]);
   }, 60000);
 });

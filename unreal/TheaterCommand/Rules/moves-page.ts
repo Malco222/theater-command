@@ -11,6 +11,7 @@ import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, s
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { fedAct } from './moves-fed';
+import { bridgeAct, bridgeRow, jamRow, stepAct } from './moves-jams';
 import { joinAct, joinHalf, opens } from './moves-join';
 import { everyMonthHold, holdKept, keepHolding } from './moves-open';
 import { seaAct, seaHalf } from './moves-sea';
@@ -74,6 +75,7 @@ const WHY: { why: StayWhy; says: (g: Game, n: number, where: string) => string }
   { why: 'taken', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'holds' : 'hold'} ground you have taken, at ${where}. With nobody there it goes back to its people.` },
   { why: 'border', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'watches' : 'watch'} the border of a country that is not your friend: ${where}.` },
   { why: 'plan', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} at ${where} for the crossing you have planned.` },
+  { why: 'camp', says: (_g, n, where) => `${corpsN(n)} you gathered at ${where} ${n === 1 ? 'waits' : 'wait'} for a landing of yours.` },
   { why: 'held', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'holds its line' : 'hold their line'} by your order: ${where}.` },
   { why: 'post', says: (_g, n, where) => `${n === 1 ? '1 small garrison guards' : `${n} small garrisons guard`} the place where ${n === 1 ? 'it stands' : 'they stand'}: ${where}.` },
   { why: 'worn', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'is' : 'are'} under half strength and ${n === 1 ? 'rests' : 'rest'}: ${where}.` },
@@ -82,16 +84,20 @@ const WHY: { why: StayWhy; says: (g: Game, n: number, where: string) => string }
   { why: 'sea', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'needs' : 'need'} ships, since no road leads from there to the front: ${where}.` },
   { why: 'cut', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'has' : 'have'} no friendly road to the front: ${where}.` },
 ];
-function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: { going: ReadonlySet<Corps>; none: string }): PageRow | null {
+function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: { going: ReadonlySet<Corps>; none: string; poised: ReadonlySet<Corps> }): PageRow | null {
   // (Those with a row of their own under SEND THEM BY SEA do not stay.)
   const stays = all.map((x) => ({ ...x, corps: x.corps.filter((c) => !sea.going.has(c)) }));
   const lines: string[] = [];
   const regs = (cs: Corps[]): string => places(g, cs.map((c) => c.reg));
-  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none ? ` ${sea.none}` : ''}`); }
-  if (plan.far.length) lines.push(`${corpsN(plan.far.length)} ${plan.far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${plan.far.length === 1 ? 'it' : 'them'}: ${regs(plan.far)}.`);
-  if (plan.jam.length) lines.push(`${corpsN(plan.jam.length)} cannot get through to a place with room, because every road there runs through a full province: ${regs(plan.jam)}.`);
+  // (The night playtest of 26 December 2026: eight American corps shipped to Cornwall for a landing "need ships, since no road leads from
+  // there to the front".) Those with the enemy's shore across the water wait for that.
+  const poised = stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps).filter((c) => sea.poised.has(c));
+  if (poised.length) lines.push(`${corpsN(poised.length)} ${poised.length === 1 ? 'has' : 'have'} the enemy's shore across the water, and ${poised.length === 1 ? 'waits' : 'wait'} for a landing of yours: ${regs(poised)}.${sea.none ? ` ${sea.none}` : ''}`);
+  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps).filter((c) => !sea.poised.has(c)); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none && !poised.length ? ` ${sea.none}` : ''}`); }
+  const far = plan.far.filter((c) => !sea.going.has(c));
+  if (far.length) lines.push(`${corpsN(far.length)} ${far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${far.length === 1 ? 'it' : 'them'}: ${regs(far)}.`);
   if (plan.lone.length) lines.push(`${plan.lone.length === 1 ? '1 corps would be' : `${corpsN(plan.lone.length)} would each be`} more than ${LONE_FAR} months on the road to an ally's front, and stand there without another of yours: ${regs(plan.lone)}.`);
-  const n = stays.reduce((k, x) => k + x.corps.length, 0) + plan.far.length + plan.jam.length + plan.lone.length;
+  const n = stays.reduce((k, x) => k + x.corps.length, 0) + far.length + plan.lone.length;
   return lines.length ? { nat: me, title: `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} where ${n === 1 ? 'it is' : 'they are'}`, lines, buttons: [] } : null;
 }
 
@@ -137,7 +143,7 @@ function newCorpsRow(g: Game, me: string, up: boolean, region: number): PageRow 
   const buttons: PageButton[] = [];
   if (now.to !== 'home') buttons.push({ label: 'STAY WHERE THEY FORM', act: 'moves:new:home', ok: up, tip: up ? 'Takes the order back: a new corps waits in the town where it formed until you give it one.' : NOT_UP });
   if (now.to !== 'front') buttons.push({ label: 'TO THE THINNEST FRONT', act: 'moves:new:front', ok: up, tip: up ? 'Every new corps marches by itself, in the month it is ready, to the place at the front that needs it most.' : NOT_UP });
-  if (r && allied(g, me, r.ctrl) && !(now.to === 'place' && now.region === region)) buttons.push({ label: `NEW CORPS GO TO ${r.name.toUpperCase()}`, act: `moves:new:${region}`, ok: up, tip: up ? `Every new corps marches to ${at(g, region)}, the province you have picked on the map, by itself in the month it is ready.` : NOT_UP });
+  if (r && allied(g, me, r.ctrl) && !(now.to === 'place' && now.region === region)) buttons.push({ label: `NEW CORPS GO TO ${placeName(r.name).toUpperCase()}`, act: `moves:new:${region}`, ok: up, tip: up ? `Every new corps marches to ${at(g, region)}, the province you have picked on the map, by itself in the month it is ready.` : NOT_UP });
   return {
     nat: me, title: now.to === 'home' ? 'New corps stay where they form' : now.to === 'front' ? 'New corps go to the thinnest front' : `New corps go to ${at(g, now.region)}`,
     lines: [newWords(g, now), ...(buttons.some((b) => /^moves:new:\d+$/.test(b.act)) || now.to === 'place' ? [] : ['To name a place of your own choice, pick a province of yours on the map and open this page again.'])], buttons,
@@ -190,22 +196,27 @@ const CLOSE_ROWS = 5;
 /** The towns he can least afford to lose that these places stand in front of, three at most by name; '' for none. */
 const coversOf = (g: Game, goals: ReserveGoal[]): string => listed([...new Set(goals.flatMap((x) => (x.front.covers === undefined ? [] : [x.front.covers])))].slice(0, 3).map((id) => at(g, id)));
 /** The page's head in a line. */
-function headOf(p: ReservePlan | null, sea = ''): string {
+function headOf(p: ReservePlan | null, sea = '', poised: ReadonlySet<Corps> = new Set()): string {
   if (!p) return 'No army can be ordered now';
   if (sea) return p.now.waiting.length ? `${headOf(p)}. ${sea}` : sea;
-  const n = p.now.waiting.length, send = sum(p.goals), close = sum(p.close), ready = p.ready.length;
+  const n = p.now.waiting.length, send = sum(p.goals), close = sum(p.close), behind = p.ready.length;
   // (Corps that need ships and have no place over the sea: they do wait, and the page says for what.)
-  const ships = p.now.stays.filter((x) => x.why === 'sea').reduce((k, x) => k + x.corps.length, 0);
+  const over = p.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps), ready = over.filter((c) => poised.has(c)).length, ships = over.length - ready;
+  if (!n && ready) return `${corpsN(ready)} ${ready === 1 ? 'waits' : 'wait'} for a landing of yours`;
   if (!n && ships) return `${corpsN(ships)} cannot reach the front without ships`;
   if (!n) return 'No corps waits in the rear';
   // (The campaign playtest of 25 December 2026, find 29: Belgium at peace, March 1940, read "no place at the front has room".)
   if (!p.now.fronts.length) return `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} for a front: no enemy stands beside your side's ground`;
-  if (close || ready) {
+  if (close || behind) {
     // (The front is full, or will be: who still waits farther back, and what room there is behind it.)
-    const back = send ? n : n - ready, stand = `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind it`;
+    const back = send ? n : n - behind, stand = `${corpsN(behind)} ${behind === 1 ? 'stands' : 'stand'} ready just behind it`;
     if (!back) return `The front is full, and ${stand}`;
     return `${corpsN(back)} ${back === 1 ? 'waits' : 'wait'} in the rear. The front ${send ? `has a place for ${send}` : 'is full'}, and ${close ? `there is room for ${close} just behind it` : stand}`;
   }
+  // (America with Germany beaten: 28 corps in Europe, and the only front a road led to was on the Amur, with room to spare.)
+  const far = p.far.length;
+  if (!send && far === n) return `${corpsN(n)} ${n === 1 ? 'stands' : 'stand'} more than ${RESERVE_FAR} months' march from the front`;
+  if (!send && far) return `${corpsN(n)} wait in the rear. The front is more than ${RESERVE_FAR} months' march from ${far} of them, and has no room for the ${n - far === 1 ? 'other' : 'others'}`;
   return !send ? `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} in the rear, and no place at the front has room` : `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} in the rear${send < n ? `, and there is a place for ${send}` : ''}`;
 }
 
@@ -242,6 +253,9 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)
     if (close.length) out.push({ heading: 'CLOSE UP BEHIND THE FRONT', text: `The front has no room for ${goals.length ? 'the others' : 'them'} yet. ${more.length ? `${corpsN(sum(more))} more ${sum(more) === 1 ? 'goes' : 'go'} to ${places(s, more.map((x) => x.front.region))}.` : ''}`.trim(), rows: [...close.slice(0, CLOSE_ROWS).map((x) => goalRow(s, x, up)), ...(stay ? [stay] : [])] });
   }
+  // (moves-jams.ts) Those that a full province or a river keeps from a place with room, and what opens the way.
+  const jam = p && jamRow(s, p, up);
+  if (p && (jam || p.cut.length)) out.push({ heading: 'HELD UP ON THE WAY', text: '', rows: [...(jam ? [jam] : []), ...p.cut.slice(0, ROWS).map((x) => bridgeRow(s, x, up))] });
   // (moves-join.ts) The front full of small corps: joined, they make room for those that found no place.
   out.push(...joinHalf(s, up, named).sections, ...sea.sections);
   const road = onTheRoad(s, me, up);
@@ -259,7 +273,7 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
   if (!s.human || s.flags.open !== 1 || !s.nations[s.human]?.alive) return null;
   const sea = seaHalf(s, up, named);
   return {
-    id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head), last.head].filter(Boolean).join('. '),
+    id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head, sea.poised), last.head].filter(Boolean).join('. '),
     note: `${sendKept(s) ? 'Corps in the rear go up by themselves each month. The rest moves when you press.' : 'Nothing moves until you press.'}${holdOn() && holdKept(s) ? ' Armies at the front with nothing to do hold by themselves.' : ''} Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
     top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
   };
@@ -284,6 +298,8 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
   if (!me) return { ok: false, note: 'There is no player.' };
   if (part[1] === 'sea') return seaAct(s, part, named);
   if (part[1] === 'join') return joinAct(s, part, named);
+  if (part[1] === 'bridge') return bridgeAct(s, part);
+  if (part[1] === 'step') return stepAct(s, planReserves(s, undefined, named));
   if (part[1] === 'fed') return fedAct(s, part);
   if (part[1] === 'send') return sent(s, planReserves(s, undefined, named), part[2] === undefined ? -1 : Number(part[2]));
   if (part[1] === 'keep') {

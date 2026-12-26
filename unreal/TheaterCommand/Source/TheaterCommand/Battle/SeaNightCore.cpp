@@ -23,6 +23,10 @@ namespace SeaNight
 		 * bearing (radians, 3 to 8 degrees, either way), onto her over SwingS seconds. [EST: lights were trained by their
 		 * director before the shutter opened, so the search is short.] */
 		constexpr double ShutterS = 0.4, DouseS = 0.6, SwingS = 2.5;
+		// (one of its own side in the light: how much room she is given, metres, and when a lamp that found her there is tried
+		// again; how much more room she is given before a lamp that shut for her opens, so that it never winks while she keeps
+		// along its edge; and how much wider than the pencil the scene's lamp is, FSeaNight::LayBeams)
+		constexpr double ClearBy = 8.0, ClearMore = 14.0, ClearAgain = 5.0, LampOver = 2.2;
 		constexpr double HandOver = 0.17; // (her beam goes over to her other side's lamp once it is 10 degrees past her middle line)
 		constexpr double SwingLeast = 3.0 * Deg, SwingMost = 8.0 * Deg;
 		/** Fleet: held 25 to 60 s, then doused; not lit again for 90 to 180 s (period practice: lights were unmasked
@@ -171,6 +175,31 @@ namespace SeaNight
 
 	// -------------------------------------------------------------------------------------------------------------
 	// Searchlights
+
+	double LampLeft(const Beam& B, const std::vector<Beam>& All, double Share)
+	{
+		// (in the unit of the scene's own lamps, before the lens: the day's key is 7. [EST] by eye on the cloud's pictures of
+		// ships lit by one lamp and by two, from 1,000 to 4,000 metres)
+		constexpr double Most = 9.0;
+		if (B.On < 0)
+		{
+			return 1.0;
+		}
+		double OnHer = 0.0;
+		for (const Beam& One : All)
+		{
+			OnHer += One.On == B.On && One.First > 1.0 ? One.Candela * Share * One.Light / (One.First * One.First) : 0.0;
+		}
+		return Most / (Most + OnHer);
+	}
+
+	double ShaftLeft(double Wide, double Off, double HalfAcross)
+	{
+		// [EST] (half its width as a share of half the picture's: untouched up to the first, a breath of it from the second on)
+		constexpr double Thin = 0.030, Wall = 0.095, Least = 0.10;
+		const double Takes = Wide / std::max(Off * HalfAcross, 1e-6), K = std::clamp((Takes - Thin) / (Wall - Thin), 0.0, 1.0);
+		return 1.0 - (1.0 - Least) * K * K * (3.0 - 2.0 * K);
+	}
 
 	const Lamp& LampOf(const std::string& Class, const std::string& Nation)
 	{
@@ -519,6 +548,28 @@ namespace SeaNight
 			for (const auto& Pair : Lighters) N += Pair.second.bLit ? 1 : 0;
 			return N;
 		};
+		// The first ship in a beam's way, of one side, and how far off she is; the light Wider to either side than the pencil.
+		auto FirstIn = [&F](const P3& From, const P3& To, const Lamp& Row, int By, int Side, double Wider, double& Far) -> const ShipIn*
+		{
+			const double Long = Flat(From, To), X = (To.X - From.X) / std::max(Long, 1e-6), Y = (To.Y - From.Y) / std::max(Long, 1e-6);
+			const ShipIn* First = nullptr;
+			Far = Long;
+			for (const ShipIn& S : F.Ships)
+			{
+				if (S.Key == By || S.Side != Side || !S.bShown || !S.bAfloat) continue;
+				// (her keel as a line: where it comes nearest to the light's axis)
+				const P3 Ahead = WayOf(S.Heading * Deg);
+				const double Mx = S.At.X - From.X, My = S.At.Y - From.Y, Aside = Mx * Y - My * X, Turns = Ahead.X * Y - Ahead.Y * X;
+				const double On = std::abs(Turns) > 1e-6 ? Clamp(-Aside / Turns, -0.5 * S.Long, 0.5 * S.Long) : 0.0;
+				const double Along = Mx * X + My * Y + On * (Ahead.X * X + Ahead.Y * Y);
+				if (Along > 0.0 && Along < Far + 0.5 * S.Beam && std::abs(Aside + On * Turns) < 0.5 * (S.Beam + Row.MirrorM) + Along * std::tan(LampOver * Row.Spread) + Wider)
+				{
+					First = &S;
+					Far = std::max(Along, 1.0);
+				}
+			}
+			return First;
+		};
 		// (a hold wanting a place when none is free takes a sweep's)
 		auto FreeSlot = [&](bool bForHold)
 		{
@@ -562,6 +613,14 @@ namespace SeaNight
 				if (T < Me.NextTry) continue;
 				if (Want)
 				{
+					double Far = 0.0;
+					if (FirstIn(LampAt(L, Row), AimOf(*Want), Row, L.Key, L.Side, ClearBy, Far))
+					{
+						// (one of her own is in the way: nobody lights up a consort for the enemy's guns)
+						++Count.Masked;
+						Me.NextTry = T + ClearAgain;
+						continue;
+					}
 					if (!bConvoy)
 					{
 						++Me.Episode;
@@ -782,6 +841,15 @@ namespace SeaNight
 				}
 			}
 			B.Long = Dist(B.From, B.To);
+			// (shut while a ship of her own side stands in the light, open again once she is through it)
+			double Far = 0.0;
+			const double Wants = FirstIn(B.From, B.To, Row, L.Key, L.Side, Me.Open < 1.0 ? ClearBy + ClearMore : ClearBy, Far) ? 0.0 : 1.0;
+			const double Moves = Me.OpenAt < Me.Since ? 1.0 : std::max(0.0, T - Me.OpenAt) / ShutterS;
+			Me.Open = Wants > Me.Open ? std::min(Wants, Me.Open + Moves) : std::max(Wants, Me.Open - Moves);
+			Me.OpenAt = T;
+			B.Light *= Me.Open;
+			const ShipIn* Falls = FirstIn(B.From, B.To, Row, L.Key, 1 - L.Side, 0.0, B.First);
+			B.On = Falls ? Falls->Key : -1;
 			// (its shaft: the night's haze, and a burning ship's smoke within SmokeNear of its axis)
 			double Smoke = 0.0;
 			for (const ShipIn& S : F.Ships)

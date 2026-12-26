@@ -626,7 +626,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		{
 			// (his guns and theirs fire from the first seconds on: beside their noise "all quiet" was not true)
 			MomentWords = LandMoments::Book::OnlyGuns(S.Rec, S.Battle) ? TEXT("ONLY THE GUNS ARE FIRING") : TEXT("ALL QUIET");
-			MomentDoes = TEXT("SKIP AHEAD");
+			MomentDoes = Wide(S.QuietPass.Says());
 		}
 	}
 	const double MomentCapW = WideOf(TEXT("N"), TopCapFace) + 11.0, MomentDoesW = WideOf(MomentDoes, MomentFace);
@@ -3397,13 +3397,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			// cards: each ran on over the next card's name, and the last card's under the arrow; campaign battles of
 			// Germany's and Italy's drawn in the cloud, 25 December 2026. First it takes shorter words still and loses the
 			// gaps after them ("PZ.REGT.13", "101ST ABN.", "1ST INF.RGT."); a name too long even so is cut with three dots,
-			// its end kept where the end says which it is (a number, or a gun team's MGS or MORTARS). A name over its
+			// its end kept where the end says which it is (a number, the letter of COMBAT COMMAND A, B or R, or a gun team's
+			// MGS or MORTARS). A name over its
 			// neighbour's is no name for either, and the whole of it stands on the plate that comes up under the pointer.
 			// A name that only crowds its card's margin stays as it was.)
 			const double NameRoom = CW - 8.0 - TiedW;
 			if (WideOf(Name, LineFace) > NameRoom)
 			{
-				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") } };
+				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") }, { TEXT("COMMAND"), TEXT("CMD.") } };
 				FString Tried = Name;
 				for (const auto& Pair : Shortest)
 				{
@@ -3425,7 +3426,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					{
 						--Last;
 					}
-					if (Last > 0 && (!T.Team.empty() || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
+					if (Last > 0 && (!T.Team.empty() || Last == Name.Len() - 2 || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
 					{
 						Tail = Name.Mid(Last);
 						Name = Name.Left(Last);
@@ -3489,9 +3490,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				DrawChip(StateWords, StatePaper, StateInk, -1.0, Right - StateW, LineY, ChipH, true, 14);
 				Right -= StateW + 4.0;
 			}
-			else if (T.bHidden)
+			else if (T.bHidden && !(bClear && T.OrderKind == "withdraw"))
 			{
-				// (hidden in woods from the enemy: Brian's forest mark on the tile, 22 November 04:19Z)
+				// (hidden in woods from the enemy: Brian's forest mark on the tile, 22 November 04:19Z. The plainer screen: not
+				// on one that falls back through them, which lies in wait for nobody and needs the room for its words)
 				Forest(Right - 18.0, LineY, 18.0, LeafInk, 14);
 				Right -= 22.0;
 			}
@@ -4242,6 +4244,10 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 		{
 			const LandCommand::General& Clip = S.General.Clipboard;
 			const std::vector<int> Hand = Clip.Chosen();
+			// (the one in his hand; else one that stands well inside his view, for the first tag of all was often one kept at
+			// the picture's edge for a unit out of sight, half under the paper: the hills of Calabria, drawn 26 December
+			// 2026. Of several the same one from frame to frame.)
+			int Best = -1, Of = -1;
 			for (const FTagBox& B : TagBoxes)
 			{
 				const LandCommand::Tag* T = Clip.TagOf(B.Block);
@@ -4249,15 +4255,15 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 				{
 					continue;
 				}
-				const bool bInHand = HandHas(Hand, B.Block);
-				if (!bAim || bInHand)
+				const double MidX = (B.Rect.Left + B.Rect.Right) * 0.5, MidY = (B.Rect.Top + B.Rect.Bottom) * 0.5;
+				const bool bInside = MidX > Size.X * 0.3 && MidX < Size.X * 0.88 && MidY > Size.Y * 0.15 && MidY < Size.Y * 0.85;
+				const int Rank = HandHas(Hand, B.Block) ? 2 : bInside ? 1 : 0;
+				if (Rank > Best || (Rank == Best && B.Block < Of))
 				{
+					Best = Rank;
+					Of = B.Block;
 					AimAt = B.Rect;
 					bAim = true;
-				}
-				if (bInHand)
-				{
-					break;
 				}
 			}
 		}
