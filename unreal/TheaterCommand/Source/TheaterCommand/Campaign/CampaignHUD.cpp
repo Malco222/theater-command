@@ -1283,7 +1283,7 @@ namespace
 					}
 				}
 			}
-			// (the two buttons of the head: the staff's, and the stud that closes the chart)
+			// (the two buttons of the head: the staff's, and the one that closes the chart)
 			{
 				const FViewDesk* Desk = Player->FindDesk(TEXT("research"));
 				if (Desk)
@@ -1295,10 +1295,16 @@ namespace
 					const FString Says = Desk->bStaff ? TEXT("RUN IT MYSELF") : TEXT("LET MY STAFF RUN IT");
 					Write(Says, Box.GetCenter().X - Wide(Says, Typed(Px(11.0f), true, 60)) * 0.5, Box.Min.Y + 10.0, Typed(Px(11.0f), true, 60), Desk->bStaff ? BrightBrass : Muted, 3);
 				}
-				const FBox2D Stud = CloseBox();
-				Round(Stud.GetCenter().X, Stud.GetCenter().Y, 13.0, Over == 3 ? BrightBrass : Brass, 1.5f, 2);
-				Stroke({ Stud.GetCenter() + FVector2D(-5.0, -5.0), Stud.GetCenter() + FVector2D(5.0, 5.0) }, Over == 3 ? BrightBrass : Cream, 1.8f, 3);
-				Stroke({ Stud.GetCenter() + FVector2D(-5.0, 5.0), Stud.GetCenter() + FVector2D(5.0, -5.0) }, Over == 3 ? BrightBrass : Cream, 1.8f, 3);
+				// (CLOSE and its key, as every page has them: CloseFace)
+				const FBox2D Way = CloseBox();
+				const FLinearColor WayInk = Over == 3 ? BrightBrass : Cream;
+				const FSlateFontInfo WayFont = Typed(Px(11.0f), true, 60), CapFont = Typed(Px(9.0f), true, 0);
+				const double WayWide = Wide(TEXT("CLOSE"), WayFont), CapWide = Wide(TEXT("ESC"), CapFont) + 10.0, WayX = Way.GetCenter().X - (WayWide + 8.0 + CapWide) * 0.5;
+				Fill(Way.Min.X, Way.Min.Y, Way.GetSize().X, Way.GetSize().Y, Over == 3 ? Desk700 : Desk800, 1);
+				Edge(Way.Min.X + 0.5, Way.Min.Y + 0.5, Way.GetSize().X - 1.0, Way.GetSize().Y - 1.0, Over == 3 ? BrightBrass : Brass700, 1.0f, 2);
+				Write(TEXT("CLOSE"), WayX, Way.Min.Y + 10.0, WayFont, WayInk, 3);
+				Edge(WayX + WayWide + 8.0, Way.Min.Y + 9.5, CapWide, 15.0, WayInk.CopyWithNewOpacity(0.7f), 1.0f, 3);
+				Write(TEXT("ESC"), WayX + WayWide + 13.0, Way.Min.Y + 12.0, CapFont, WayInk, 3);
 			}
 
 			// ---- The ruler of years: each era's name under a brass rule, a pointer at this month, amber dots over the years ahead.
@@ -1726,8 +1732,10 @@ namespace
 				const FViewDesk* Desk = Player->FindDesk(TEXT("research"));
 				if (Desk && Desk->bStaff && !Desk->Line.IsEmpty())
 				{
-					Write(Fitted(Desk->Line, Serif(TEXT("Italic"), Px(12.0f)), 760.0), Along, 986.0, Serif(TEXT("Italic"), Px(12.0f)), Cream, 3);
-					Along = 820.0;
+					// (Drawn at the Mac's size on 26 December 2026: the staff's whole line broke off in the middle of a sentence, and the key
+					// ran out over the chart's right edge. What the teams work on stands on their plates at the head.)
+					Write(TEXT("Your advisers run research. What you order here by hand still goes out."), Along, 986.0, Serif(TEXT("Italic"), Px(12.0f)), Cream, 3);
+					Along = 560.0;
 				}
 				static const TCHAR* States[] = { TEXT("done"), TEXT("work"), TEXT("ready"), TEXT("locked") };
 				static const TCHAR* Words[] = { TEXT("Researched"), TEXT("Being worked on"), TEXT("Ready to begin"), TEXT("Locked") };
@@ -1738,10 +1746,10 @@ namespace
 					Along += 18.0 + Wide(Words[K], Typed10) + 22.0;
 				}
 				Round(Along + 7.0, 994.0, 6.5, Dim, 1.0f, 3, 3.0, 2.5);
-				Write(TEXT("A rivet: it also needs a technology from elsewhere"), Along + 20.0, 987.0, Typed10, Muted, 3);
-				Along += 20.0 + Wide(TEXT("A rivet: it also needs a technology from elsewhere"), Typed10) + 22.0;
+				Write(TEXT("Also needs a technology from elsewhere"), Along + 20.0, 987.0, Typed10, Muted, 3);
+				Along += 20.0 + Wide(TEXT("Also needs a technology from elsewhere"), Typed10) + 22.0;
 				Sign(TEXT("clock"), Along + 6.0, 994.0, 0.9, Amber, 3);
-				Write(TEXT("Ahead of its time: it takes longer now"), Along + 18.0, 987.0, Typed10, Amber, 3);
+				Write(TEXT("Ahead of its time: slower"), Along + 18.0, 987.0, Typed10, Amber, 3);
 			}
 			return LayerId + 11;
 		}
@@ -1800,8 +1808,8 @@ namespace
 
 	private:
 		static FBox2D ActBox() { return FBox2D(FVector2D(1318.0, 921.0), FVector2D(1568.0, 961.0)); }
-		static FBox2D StaffBox() { return FBox2D(FVector2D(1300.0, 28.0), FVector2D(1500.0, 62.0)); }
-		static FBox2D CloseBox() { return FBox2D(FVector2D(1530.0, 30.0), FVector2D(1562.0, 62.0)); }
+		static FBox2D StaffBox() { return FBox2D(FVector2D(1294.0, 28.0), FVector2D(1458.0, 62.0)); }
+		static FBox2D CloseBox() { return FBox2D(FVector2D(1466.0, 28.0), FVector2D(1568.0, 62.0)); }
 
 		FString CardAt(const FVector2D& Here) const
 		{
@@ -9472,8 +9480,20 @@ namespace
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()
 									[
-										SNew(STextBlock).Font(Font(TEXT("Regular"), 24)).ColorAndOpacity(Cream).AutoWrapText(true)
-										.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetDocument().Title) : FText::GetEmpty(); })
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 24)).ColorAndOpacity(Cream).AutoWrapText(true)
+											.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetDocument().Title) : FText::GetEmpty(); })
+										]
+										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(16.0f, 0.0f, 12.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseDocument(); } return FReply::Handled(); })
+											[
+												CloseFace()
+											]
+										]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
 									[
@@ -9504,19 +9524,6 @@ namespace
 											[
 												SNew(STextBlock).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(BrightBrass)
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetDocument().DoorLabel) : FText::GetEmpty(); })
-											]
-										]
-										+ SHorizontalBox::Slot().AutoWidth()
-										[
-											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(26.0f, 10.0f)).IsFocusable(false)
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseDocument(); } return FReply::Handled(); })
-											[
-												SNew(SHorizontalBox)
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-												[
-													SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(Cream)
-												]
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), Cream)] // (item 6: the way out shows its key)
 											]
 										]
 									]
@@ -9600,7 +9607,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseArsenal(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -9752,7 +9759,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseLedger(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -9848,7 +9855,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ClosePage(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -9934,7 +9941,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseGenerals(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -10040,7 +10047,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseResearch(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -10122,7 +10129,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseDiplomacy(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -14832,7 +14839,7 @@ namespace
 				const FGlanceAir& Air = Shelves.Air;
 				ProvinceBox->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
 				[
-					ShelfHead(TEXT("aa"), TEXT("AIR DEFENSE"), Air.Level > 0 ? FString::Printf(TEXT("guns level %d"), Air.Level) : FString(TEXT("no guns built")))
+					ShelfHead(TEXT("aa"), TEXT("AIR DEFENSE"), Air.Level > 0 ? FString::Printf(TEXT("guns level %d"), Air.Level) : FString(TEXT("light guns only")))
 				];
 				TSharedRef<SVerticalBox> Inside = SNew(SVerticalBox);
 				Inside->AddSlot().AutoHeight()
@@ -17166,6 +17173,18 @@ namespace
 				[
 					SNew(STextBlock).Text(FText::FromString(Key)).Font(Typed(9.0f, true)).ColorAndOpacity(Ink)
 				];
+		}
+
+		/** What stands on the button that closes a page: the word and its key. (The check of every screen, 26 December 2026,
+		 *  find 20: three families of pages closed in three ways and places; now all of them at the top right, with this.) */
+		TSharedRef<SWidget> CloseFace()
+		{
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Cream)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), Cream)];
 		}
 
 		/**
