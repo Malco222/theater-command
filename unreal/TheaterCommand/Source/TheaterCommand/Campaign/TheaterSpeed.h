@@ -178,6 +178,13 @@ class APlayerController;
  *                         thread does it itself, as the scene asks for the frame's end at once. In the cloud a fifth less
  *                         of it on land, three tenths in the air and at sea. The same sums on the same numbers: every
  *                         place and byte is held to the old way's by Tools/fx_brisk. Read each frame. STILL FOR MEASURING.
+ *   tc.Speed.TightFilm    0 (default). 1: a near piece of a battle's filmed fire, smoke, water or shell burst (land, sea
+ *                         and air) is cut to the shape of what its picture shows at that moment, twelve corners as
+ *                         now, where it was the picture's whole square with its empty edges (Effects/TheaterFxTight.inl,
+ *                         Battle::SetTightFilm). In a ship's close smoke the chip lays eleven layers over the whole
+ *                         screen, of which seven show nothing (the cloud's drawing, 26 December 2026). The spots that show
+ *                         something are drawn as before, with the same material; the kit's Draw does a little more on its
+ *                         worker. Tools/film_cuts. Read each frame. STILL FOR MEASURING.
  *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
  *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
  *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
@@ -778,6 +785,7 @@ namespace TheaterSpeed
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
 	bool BriskPuffs(); // (tc.Speed.BriskPuffs) the effects kit's puffs worked out all points at once: false one after another, as before
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
+	bool TightFilm(); // (tc.Speed.TightFilm) the effects kit's filmed pieces cut to what their pictures show: false whole squares, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
