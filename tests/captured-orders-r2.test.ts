@@ -247,7 +247,9 @@ describe('Captured orders: the player takes a staff\'s', () => {
     const bridge = readFileSync('unreal/TheaterCommand/Rules/campaign-bridge.ts', 'utf8');
     const gives = bridge.match(/price: report \? priceLine\(s, report\) : '',[^\n]*/g) ?? [];
     expect(gives.length).toBe(4);
-    for (const g of gives) expect(g).toContain("orders: report ? ordersWonLine(s, report) : '',");
+    // (Since 26 December 2026 with what else a battle decides, a country's fall and the world's: besideCard.)
+    for (const g of gives) expect(g).toContain("orders: report ? besideCard(s, report) : '',");
+    expect(bridge.match(/^const besideCard = .*$/m)![0]).toContain('ordersWonLine(s, r)');
     const src = 'unreal/TheaterCommand/Source/TheaterCommand/Campaign/';
     expect(readFileSync(`${src}CampaignSession.cpp`, 'utf8')).toContain('TryGetStringField(TEXT("orders"), Out.OrdersWon)');
     const card = readFileSync(`${src}CampaignPlayerController.cpp`, 'utf8');
