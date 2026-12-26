@@ -13344,6 +13344,7 @@ bool AAirBattle::Order(const FString& Command, bool bQuiet)
 	{
 		return bTaken;
 	}
+	S.bOrderGiven = S.bOrderGiven || bTaken;
 	if (!bTaken)
 	{
 		S.Note = "That order cannot be given now.";

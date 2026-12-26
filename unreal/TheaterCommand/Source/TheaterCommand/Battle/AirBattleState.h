@@ -539,6 +539,8 @@ struct FAirBattleState
 	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
 	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
 	bool bOrderWords = false;
+	/** He has given an order in this battle (AAirBattle::Order). */
+	bool bOrderGiven = false;
 	FString Ordered;
 	double OrderedAt = -1.0e9;
 	/** (The same row) What he ordered and how the height went, and the one line the result's card draws from it after a
