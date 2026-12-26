@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d39bafd36 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 27ae5ef7c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32132,7 +32132,7 @@
   var flownWord = (nat) => BOMBERS.flown[nat] ?? BOMBERS.flown._default;
   var keptByName = (f) => !!(BOMBERS.names[f.nat] ?? BOMBERS.names._default) && f.ship === void 0 && f.ashore === void 0;
   var bomberMark = (g2, f, b, turn2 = g2.turn) => markOf(styleOf(f.nat), `${g2.seed}:${f.id}`, b[0], b[1], turnToDate(turn2).year);
-  var theUnit = (name4) => /^the /i.test(name4) || !takesThe(name4) || /^(?:Army|Corps|Group) (?!of )[A-Z]/.test(name4) ? name4 : `the ${name4}`;
+  var theUnit = (name4) => /^the /i.test(name4) || !takesThe(name4) || /^(?:Army|Corps|Group) (?!of )[A-Z]|^Force [A-Z]\b/.test(name4) ? name4 : `the ${name4}`;
   var THE_PLACES = /* @__PURE__ */ new Set(["Ruhr", "Rhineland", "Saar", "Palatinate", "Crimea", "Caucasus", "Ukraine", "Balkans", "Netherlands"]);
   var thePlace = (name4) => THE_PLACES.has(name4) ? `the ${name4}` : name4;
   var SMALL = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
@@ -74007,7 +74007,7 @@
     const deck = afloat(f), at11 = groupAt(g2, f);
     const fleet = deck ? carrierOf(g2, f) : f.ashore !== void 0 ? g2.fleets.find((c) => c.id === f.ashore) ?? null : null;
     const own3 = f.nat === viewer;
-    const doing3 = f.way !== void 0 ? own3 ? `${wayWords(g2, f)}: out of the fight until it gets there` : "On its way to another airfield: out of the fight" : away2 ? `Flew against ${placeName(place4)} this month: back ${deck ? "aboard" : "at its airfield"} next month` : isOffensive(f.mission) ? `Ordered against ${placeName(place4)}: flies when the month ends` : f.mission === "rest" ? "Resting and refitting" : f.mission === "seapatrol" && g2.seas[f.target] ? patrolDoing(g2, f, f.target) : kind === "bmr" ? deck ? "Ranged on deck, ready for a strike" : "Supporting the armies, and ready for a raid" : f.close && !deck ? "On ground support: on call over its own side's battles within its reach, and meets no raid" : with_ ? `On patrol, and sticking with the ${with_.name} as its escort` : deck ? fleet && !atSea(fleet) ? `In harbor at ${placeName(fleet.port)}: on patrol over its fleet` : "On patrol over its fleet: meets any raid on the ships in its sea" : "On patrol: meets any raid within its reach";
+    const doing3 = f.way !== void 0 ? own3 ? `${wayWords(g2, f)}: out of the fight until it gets there` : "On its way to another airfield: out of the fight" : away2 ? `Flew against ${placeName(place4)} this month: back ${deck ? "aboard" : "at its airfield"} next month` : isOffensive(f.mission) ? `Ordered against ${placeName(place4)}: flies when the month ends` : f.mission === "rest" ? "Resting and refitting" : f.mission === "seapatrol" && g2.seas[f.target] ? patrolDoing(g2, f, f.target) : kind === "bmr" ? deck ? "Ranged on deck, ready for a strike" : "Supporting the armies, and ready for a raid" : f.close && !deck ? "On ground support: on call over its own side's battles within its reach, and meets no raid" : with_ ? `On patrol, and sticking with ${theUnit(with_.name)} as its escort` : deck ? fleet && !atSea(fleet) ? `In harbor at ${placeName(fleet.port)}: on patrol over its fleet` : "On patrol over its fleet: meets any raid on the ships in its sea" : "On patrol: meets any raid within its reach";
     return {
       id: f.id,
       nat: f.nat,
@@ -74026,7 +74026,7 @@
       port: deck && fleet && !atSea(fleet) ? fleet.base : -1,
       ashore: f.ashore ?? -1,
       fleetName: f.ashore !== void 0 ? fleet?.name ?? "" : "",
-      where: deck ? `Aboard the ${homeName(g2, f)}` : f.ashore !== void 0 ? `Ashore at ${placeName(g2.regions[f.base].name)}` : `At ${placeName(g2.regions[f.base].name)}`,
+      where: deck ? `Aboard ${theUnit(homeName(g2, f))}` : f.ashore !== void 0 ? `Ashore at ${placeName(g2.regions[f.base].name)}` : `At ${placeName(g2.regions[f.base].name)}`,
       wingMove: !own3 ? null : deck ? { order: "ashore", price: PRICE_ASHORE, why: whyNoShore(g2, f) } : f.ashore !== void 0 ? { order: "aboard", price: PRICE_ABOARD, why: whyNoDeck(g2, f) } : null,
       ship: f.ship ?? -1,
       sea: at11.sea,
@@ -74055,6 +74055,7 @@
     return { ...role ? { role } : {}, short: shortName(f), ...called2 ? { called: called2 } : {}, ...f.colours ? { colours: { ...f.colours } } : {} };
   }
   var airGroups = (g2, nat) => airFleetsOf(g2, nat).filter((f) => flying(f) || f.est.ftr + f.est.bmr > 0).map((f) => groupRow(g2, f, nat));
+  var skyWon = () => `The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`;
   function airfieldCard(g2, region, viewer = g2.human) {
     const r = g2.regions[region];
     if (!r || !airWar(g2)) return null;
@@ -74066,7 +74067,7 @@
     const rows = hidden ? [] : g2.airFleets.filter((f) => f.base === region && !afloat(f) && flying(f)).map((f) => groupRow(g2, f, viewer));
     const used = rows.reduce((s, x) => s + x.aircraft, 0);
     const inPort = hidden ? [] : g2.fleets.filter((c) => c.base === region && !atSea(c) && c.ships.cv > 0 && viewer !== null && allied(g2, c.nat, viewer) && g2.airFleets.some((w) => w.ship === c.id && w.ftr + w.bmr > 0));
-    const aboard = inPort.length ? ` The aircraft of the ${inPort.length === 1 ? inPort[0].name : inPort.map((c) => c.name).join(" and the ")}, in harbor here, are aboard ${inPort.length === 1 ? "its" : "their"} carriers.` : "";
+    const aboard = inPort.length ? ` The aircraft of ${inPort.map((c) => theUnit(c.name)).join(" and ")}, in harbor here, are aboard ${inPort.length === 1 ? "its" : "their"} carriers.` : "";
     const note5 = `${field6.word}: it has room for ${num5(field6.holds)} aircraft${hidden ? ". What flies from here is not known: scout it from the air, or put an agent on watch" : `, and ${used > 0 ? `${num5(used)} are based here` : "none are based here"}${field6.crowded ? `. It is crowded: only ${pct6(field6.holds / used)} of each group can fly` : ""}`}.${aboard}`;
     return { region, name: r.name, field: field6, note: note5, build: build3, aboard: aboard.trim(), hidden, rows };
   }
@@ -74078,7 +74079,7 @@
     const f = mine(g2, id, nat);
     if (!f) return [];
     const R3 = airRange(f, g2), kind = kindOf2(f);
-    const deck = carrierOf(g2, f), home2 = deck ? `the ${deck.name}` : placeName(g2.regions[f.base].name);
+    const deck = carrierOf(g2, f), home2 = deck ? theUnit(deck.name) : placeName(g2.regions[f.base].name);
     const away2 = f.flew === g2.turn && isOffensive(f.mission);
     const gone = away2 ? `It has flown its raid this month, and is back ${deck ? "aboard" : "at its airfield"} next month.` : null;
     const out = [];
@@ -74109,10 +74110,10 @@
         const where3 = same7 ? deck ? " from the same fleet" : " from the same airfield" : ` (${homeName(g2, b)}, ${d > 0 ? `${num5(d)} km away` : "within its reach"})`;
         out.push({
           key: `escort:${b.id}`,
-          label: `Escort the ${b.name}`,
+          label: `Escort ${theUnit(b.name)}`,
           on: idle && with_?.id === b.id,
           why: gone,
-          forecast: `Sticks with the ${b.name}${where3}: it goes on every day raid they fly within ${num5(R3.ftr)} km of ${home2}, at full effect to ${far2}. Beyond that the bombers go alone. Until they fly it patrols.`
+          forecast: `Sticks with ${theUnit(b.name)}${where3}: it goes on every day raid they fly within ${num5(R3.ftr)} km of ${home2}, at full effect to ${far2}. Beyond that the bombers go alone. Until they fly it patrols.`
         });
       }
       if (!bombers.length) out.push({ key: "escort", label: "Escort a bomber group", on: false, why: `No bomber group is based within ${num5(R3.ftr)} km of ${home2}. Fighters can still be picked for any raid when it is planned.`, forecast: "" });
@@ -74226,6 +74227,7 @@
     return whyNotMission(g2, f, kind, target);
   }
   var able = (g2, nat) => airFleetsOf(g2, nat).filter((f) => flying(f));
+  var SEEN_TWO = "A few aircraft photograph one province and the ground beside it: it is seen whole this month and next month.";
   function targetIds(g2, kind, nat) {
     if (kind === "strike") return g2.seas.map((z) => z.id);
     if (kind === "fleet") return carrierRules(g2) ? g2.fleets.filter((x) => atSea(x) && surfaceShips(x) > 0 && atWar(g2, nat, x.nat) && fleetKnown(g2, x, nat) !== "none").map((x) => x.id) : [];
@@ -74294,7 +74296,7 @@
     const peace = !g2.nations[nat].atWar.length;
     return raidKindRows(g2, nat).filter((k) => !only || k.key === only).map((k) => {
       const n = peace ? 0 : reachable(g2, nat, k.key, -1, true).size;
-      return { key: k.key, label: k.label, short: k.short, blurb: k.blurb, targets: n, why: peace ? "The nation is at peace." : n ? null : allGrounded(g2, nat) ?? "No group that can still fly this month has a target in reach." };
+      return { key: k.key, label: k.label, short: k.short, blurb: k.key === "recon" && raidFogOn(g2) ? SEEN_TWO : k.blurb, targets: n, why: peace ? "The nation is at peace." : n ? null : allGrounded(g2, nat) ?? "No group that can still fly this month has a target in reach." };
     });
   }
   var BOMB_EITHER = "Bombers go for the factories and rail yards of one province, by day or by night: the card weighs both and asks which. Fighters in range can go with them by day.";
@@ -74402,7 +74404,7 @@
       const from2 = (flies.length ? flies : can3).reduce((a, b) => distTo(g2, b, kind, t) < distTo(g2, a, kind, t) ? b : a);
       const d = distTo(g2, from2, kind, t);
       let far2 = Math.round(d) > 0 ? `${num5(d)} km` : sea ? from2.ship !== void 0 ? "carriers in these waters" : "based on these shores" : from2.ship !== void 0 ? "carriers off this coast" : "based at the target";
-      if (weatherOn(g2) && skyOf(g2, skyZone(g2, kind, t)) === "cloud") far2 += " · cloud";
+      if (weatherOn(g2) && skyOf(g2, skyZone(g2, kind, t)) === "cloud") far2 += ", under cloud";
       const known = quarry2 && fleetKnown(g2, quarry2, nat) !== "exact" ? "report" : "exact";
       const name4 = kind === "fleet" ? placeOf2(g2, kind, t, nat).replace(/^the /, "") : p.name;
       out.push({ id: t, sea, zone, known, name: name4, holder: quarry2 ? quarry2.nat : sea ? "" : g2.regions[t].ctrl, x: p.x, y: p.y, km: d, far: far2, groups: can3.length, what: whatIsThere(g2, nat, kind, t, sight2) });
@@ -74442,7 +74444,7 @@
       if (fc.ruin) out.push(`About ${aAn(pct6(fc.ruin))} ${pct6(fc.ruin)} chance of wrecking a factory outright.`);
       if (fc.city) out.push(cityLine(g2, target, fc.city));
     } else if (kind === "superiority") {
-      out.push(`${odds2}. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
+      out.push(`${odds2}. ${skyWon()}`);
       if (fc.cut > 0) out.push(`The air groups based ${where3()} should lose about ${pct6(fc.cut)} of their readiness, and aircraft on the ground.`);
       if (fc.field) out.push(...fieldLines(fc.field, sky?.unseen));
     } else if (kind === "airfield") {
@@ -74674,9 +74676,10 @@
     if (types) plan2.fighterTypes = types;
     plan2.success = shownChance(kind, fc);
     plan2.verdict = VERDICT3.find(([least]) => plan2.success >= least)[1];
-    if (kind === "airfield" || kind === "town" || kind === "strike") {
+    const trifle = kind === "ground" && Math.round(fc.cut * 100) === 0 || kind === "line" && fc.cut < 0.05;
+    if (kind === "airfield" || kind === "town" || kind === "strike" || trifle) {
       plan2.measure = FIELD_MEASURE;
-      plan2.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)[1];
+      plan2.verdict = trifle && fc.success >= 0.4 ? "Cheap, but too small to matter" : FIELD_VERDICT.find(([least]) => fc.success >= least)[1];
     }
     plan2.bomberLoss = fc.bomberLoss;
     plan2.bomberLossN = Math.round(fc.bmrLoss);
@@ -74712,7 +74715,7 @@
       }
     }
     const off3 = going2.filter((f) => f.ftr > 0 && f.mission === "support" && kindOf2(f) !== "bmr");
-    if (off3.length) plan2.offPatrol = `${list5(off3.map((f) => `the ${f.name}`))} ${off3.length === 1 ? "leaves its patrol" : "leave their patrols"} for the rest of the month: the sky over ${list5([...new Set(off3.map((f) => afloat(f) ? `the ${homeName(g2, f)}` : placeName(g2.regions[f.base].name)))])} has that much less cover until next month.`;
+    if (off3.length) plan2.offPatrol = `${list5(off3.map((f) => theUnit(f.name)))} ${off3.length === 1 ? "leaves its patrol" : "leave their patrols"} for the rest of the month: the sky over ${list5([...new Set(off3.map((f) => afloat(f) ? theUnit(homeName(g2, f)) : placeName(g2.regions[f.base].name)))])} has that much less cover until next month.`;
     if (off3.some(afloat)) plan2.offPatrol += ` A fleet whose fighters are away is open to the enemy's strike until they are back.`;
     return plan2;
   }
@@ -74893,7 +74896,7 @@
     if (f.nat !== g2.human) staffPhotographed(g2, f.nat, target);
     const foes = r.units.filter((u) => !u.dead && atWar(g2, f.nat, u.nat));
     const seen2 = foes.length ? `${plural4(foes.length, "corps", "corps")}, ${plural4(foes.reduce((s, c) => s + c.divs, 0), "division")}${foes.some((c) => c.dug) ? ", dug in" : ""}` : "no troops there";
-    const text = `Aircraft of the ${f.name} photographed ${placeName(r.name)}: ${seen2}.${lost ? ` ${plural4(lost, "aircraft", "aircraft")} did not come back.` : ""}`;
+    const text = `Aircraft of ${theUnit(f.name)} photographed ${placeName(r.name)}: ${seen2}.${lost ? ` ${plural4(lost, "aircraft", "aircraft")} did not come back.` : ""}`;
     if (f.nat === g2.human) headline(g2, "info", text, f.nat, r.id);
     return { ok: true, text, lost };
   }
@@ -91248,7 +91251,7 @@
         flew: away2,
         range: kind === "ftr" ? R3.ftr : R3.bmr,
         lost: w.lost[kind],
-        where: `Aboard the ${c.name}`,
+        where: `Aboard ${theUnit(c.name)}`,
         whyNotAshore: whyNoShore(g2, w),
         note: short <= 0 ? "At full strength." : atSea(c) ? `${plural6(short, "aircraft", "aircraft")} short. No replacements reach a deck at sea: bring the fleet into harbor.` : `${plural6(short, "aircraft", "aircraft")} short: made up from the reserve while the fleet lies in harbor.`
       };
@@ -106942,8 +106945,8 @@
     const sky = holder !== null && allied(g2, holder, nat) ? "ours" : skyDenied(g2, nat, to.id) ? "denied" : "open";
     const worst2 = ds.reduce((a, d) => d.caught > a.caught ? d : a, ds[ds.length - 1]);
     const fly2 = sky === "ours" ? null : reach3(to.id);
-    const skyWon = fly2 ? withSky(g2, to.id, nat, () => landingRisk(g2, nat, path, to)) : null;
-    return { ds, risk, sky, worst: worst2, fly: fly2, skyWon };
+    const skyWon2 = fly2 ? withSky(g2, to.id, nat, () => landingRisk(g2, nat, path, to)) : null;
+    return { ds, risk, sky, worst: worst2, fly: fly2, skyWon: skyWon2 };
   }
   function skyDenied(g2, nat, region) {
     const R3 = readingOf2(g2);
@@ -106954,7 +106957,7 @@
     return v;
   }
   function crossingAccount(g2, nat, path, to, reach3 = skyReach(g2, nat)) {
-    const { ds, risk, sky, worst: worst2, fly: fly2, skyWon } = crossingWeighed(g2, nat, path, to, reach3);
+    const { ds, risk, sky, worst: worst2, fly: fly2, skyWon: skyWon2 } = crossingWeighed(g2, nat, path, to, reach3);
     const name4 = (z) => g2.seas[z].name;
     const lines2 = [{ label: "The way", value: path.map((z, i) => i ? `then ${seaWhat(name4(z))}` : seaWhat(name4(z))).join(", "), effect: path.length > 1 ? "every sea crossed is a chance to be found" : void 0 }];
     for (const d of ds) {
@@ -106974,7 +106977,7 @@
       const tell8 = (id, text, r) => {
         if (r < risk - 5e-3) helps.push({ id, text, risk: r });
       };
-      if (fly2 && skyWon !== null) tell8("sky", fly2.how === "now" ? `Win the sky over ${to.name} with a fight for the sky flown by your fighters` : `Bring fighters up to the airfields of ${g2.regions[fly2.base].name} and win the sky over ${to.name}`, skyWon);
+      if (fly2 && skyWon2 !== null) tell8("sky", fly2.how === "now" ? `Win the sky over ${to.name} with a fight for the sky flown by your fighters` : `Bring fighters up to the airfields of ${g2.regions[fly2.base].name} and win the sky over ${to.name}`, skyWon2);
       if (more >= 1) tell8("sea", `Send ${cover4.length === 1 ? cover4[0].name : `your ${cover4.length} fleets in reach`} to patrol ${seaWhat(name4(worst2.z))}`, caughtIn(seaDangers(g2, nat, path, to, { more, at: worst2.z })));
       if (foes) tell8("fleets", "Beat the enemy fleets within reach, or strike them in harbor, so that none comes out", caughtIn(seaDangers(g2, nat, path, to, { beaten: true })));
       if (helps.length > 1) {
@@ -106983,7 +106986,7 @@
       }
     }
     const spent = risk > 5e-3 && !helps.some((h) => h.id === "sea" || h.id === "all") && fleetsOf(g2, nat).some((f) => surfaceShips(f) > 0 && !inPassage(f) && f.zone === worst2.z && atSea(f)) && !fleetsOf(g2, nat).some((f) => surfaceShips(f) > 0 && !inPassage(f) && !(f.zone === worst2.z && atSea(f)) && fleetReach(g2, f).includes(worst2.z)) ? `Your fleets within reach already patrol ${seaWhat(name4(worst2.z))}. Waiting alone will not make this crossing safer; a way by another sea may be.` : void 0;
-    return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst2.z, skyWon, lines: lines2, helps, ...spent ? { spent } : {}, hold: seaHold2(g2, nat, path, to) };
+    return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst2.z, skyWon: skyWon2, lines: lines2, helps, ...spent ? { spent } : {}, hold: seaHold2(g2, nat, path, to) };
   }
   function planLanding(g2, cs, to, account = true) {
     const why = whyNotLand(g2, cs, to);
@@ -117685,16 +117688,16 @@
     let airEdge = (aAir - dAir) / (aAir + dAir + 1);
     const sky = skyOver(g2, target.id), S6 = skyOnLand(g2);
     const byNumbers = sky === null && S6.both ? skyByNumbers(g2, aN, dN, target.id) : null;
-    const skyWon = byNumbers === "att" || sky !== null && [...aN].some((n) => allied(g2, n, sky));
-    const skyLost = byNumbers === "def" || S6.both && sky !== null && !skyWon && [...dN].some((n) => allied(g2, n, sky));
-    if (skyWon) airEdge = Math.min(1, airEdge + S6.land);
+    const skyWon2 = byNumbers === "att" || sky !== null && [...aN].some((n) => allied(g2, n, sky));
+    const skyLost = byNumbers === "def" || S6.both && sky !== null && !skyWon2 && [...dN].some((n) => allied(g2, n, sky));
+    if (skyWon2) airEdge = Math.min(1, airEdge + S6.land);
     if (skyLost) airEdge = Math.max(-1, airEdge - S6.land);
     const wxSky = !weatherOn(g2) ? "clear" : opts.storm !== void 0 ? "closed" : skyAt(g2, target.id);
     if (wxSky !== "clear") airEdge *= pickedDay(g2, attNat, zoneOfRegion(g2, target.id), skySupport(wxSky), airEdge);
     let close4;
     const skyEdge = airEdge;
     if (closeRules(g2) && opts.storm === void 0) {
-      const att = closeOf(g2, aN, dN, target.id, skyLost), def = closeOf(g2, dN, aN, target.id, skyWon);
+      const att = closeOf(g2, aN, dN, target.id, skyLost), def = closeOf(g2, dN, aN, target.id, skyWon2);
       if (att.groups.length || def.groups.length) {
         const cA = closeEdge(att.W), cD = closeEdge(def.W);
         const e = airEdge + cA - cD;
@@ -117894,7 +117897,7 @@
     if (wxLine) lines2.push({ label: "The sky", value: wxLine, ...picked ? { effect: skyEdge > 0 ? "Your forecast picks the clearest days, for your aircraft" : "Your forecast picks the grayest days, against theirs" } : {} });
     const onCall2 = (n, who) => n ? `; ${n === 1 ? "an air strike" : `${n} air strikes`} on call for the ${who}` : "";
     const closeWords2 = close4 ? onCall2(close4.att.strikes, "attack") + onCall2(close4.def.strikes, "defense") : "";
-    if (wxSky !== "closed") lines2.push({ label: "Air", value: (byNumbers ? `The ${byNumbers === "att" ? "attacker" : "defender"}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g2.nations[sky].adj} air force has won the sky here` : skyEdge > 0.15 ? "Attacker holds the sky" : skyEdge < -0.15 ? "Defender holds the sky" : "Contested") + closeWords2, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? "Attack" : "Defense"} strengthened by about ${Math.round(Math.abs(airEdge) * S6.attack * 100)}%` : void 0 });
+    if (wxSky !== "closed") lines2.push({ label: "Air", value: (byNumbers ? `The ${byNumbers === "att" ? "attacker" : "defender"}'s air force holds the sky here by its numbers` : skyWon2 || skyLost ? `The ${g2.nations[sky].adj} air force has won the sky here` : skyEdge > 0.15 ? "Attacker holds the sky" : skyEdge < -0.15 ? "Defender holds the sky" : "Contested") + closeWords2, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? "Attack" : "Defense"} strengthened by about ${Math.round(Math.abs(airEdge) * S6.attack * 100)}%` : void 0 });
     const gens = commandersIn(g2, attackers2), dgens = commandersIn(g2, defenders);
     if (gens || dgens) {
       const up4 = rawA > 0 ? Math.round((cmdA / rawA - 1) * 100) : 0, dup = rawD > 0 ? Math.round((cmdD / rawD - 1) * 100) : 0;
@@ -124749,7 +124752,7 @@
   var KINDS4 = ["bomb", "night", "ground", "line", "town", "superiority", "strike", "fleet", "harbour", "airfield", "recon"];
   var isKind = (k) => KINDS4.includes(k);
   var ids = (s) => s ? s.split(".").map(Number).filter((n) => Number.isFinite(n)) : [];
-  var SEEN_TWO = "A few aircraft photograph one province and the ground beside it: it is seen whole this month and next month.";
+  var SEEN_NOTE = `${SEEN_TWO} Its fighters, its guns and the damage to it are seen too, and remembered after.`;
   var BACK2 = { label: "BACK TO THE AIRFIELD", act: "open:airfield", ok: true, tip: "" };
   function groupLines(x, crowd = true) {
     return [
@@ -124772,11 +124775,12 @@
     }));
     return {
       id: "airfield",
-      title: `${(c.field?.word ?? "NO AIRFIELD").toUpperCase()} AT ${c.name.toUpperCase()}`,
+      title: c.field ? `${c.field.word.toUpperCase()} AT ${c.name.toUpperCase()}` : `NO AIRFIELD ${inOrAt(g2.regions[region]).toUpperCase()}`,
       headline: !c.field ? "No aircraft can be based here" : c.hidden ? "What flies from here is not known" : rows.length ? `${rows.length} air group${rows.length === 1 ? "" : "s"} based here` : "No air group is based here",
-      note: `${c.note} ${c.build} Aircraft take off from an airfield and come back to it. A fighter group patrols its sky, sticks with a bomber group as escort, ${closeRules(g2) ? "flies ground support for the armies, " : ""}or rests; any group can fly one raid a month, planned from its target.`,
+      // (What a group can do is said where one could be: a place with no airfield says only how to lay one out.)
+      note: !c.field ? `${c.note} ${c.build}` : `${c.note} ${c.build} A fighter group patrols its sky, sticks with a bomber group as escort, ${closeRules(g2) ? "flies ground support for the armies, " : ""}or rests; any group can fly one raid a month, planned from its target.`,
       top: [{ label: "PLAN A RAID", act: "open:raids", ok: up4, tip: "Pick the kind of raid, then the target: you see the chance of success and the losses to expect, then choose which groups fly it together." }, reportsDoor(g2)],
-      sections: [{ heading: "THE AIR GROUPS", text: rows.length || c.hidden ? "" : c.field ? `Order aircraft from ${orderDoor()}, or move a group here from another airfield.` : "", rows }]
+      sections: c.field ? [{ heading: "THE AIR GROUPS", text: rows.length || c.hidden ? "" : `Order aircraft from ${orderDoor()}, or move a group here from another airfield.`, rows }] : []
     };
   }
   function groupPage(g2, id) {
@@ -124815,13 +124819,13 @@
     }
     if (mv2?.order === "aboard") {
       const to = airGroupDecks(g2, id).filter((d) => !d.why);
-      top.push({ label: "BACK ABOARD", act: to.length === 1 ? `aboard:${id}:${to[0].fleet}` : `open:aboard:${id}`, ok: up4 && !mv2.why, tip: mv2.why ?? `${to.length === 1 ? `To the ${to[0].name}, ${to[0].where}. ` : ""}${mv2.price}` });
+      top.push({ label: "BACK ABOARD", act: to.length === 1 ? `aboard:${id}:${to[0].fleet}` : `open:aboard:${id}`, ok: up4 && !mv2.why, tip: mv2.why ?? `${to.length === 1 ? `To ${theUnit(to[0].name)}, ${to[0].where}. ` : ""}${mv2.price}` });
     }
     return {
       id: `group:${id}`,
       title: x.name.toUpperCase(),
-      headline: `${craft(x)} ${deck ? "aboard the" : x.ashore >= 0 ? "ashore at" : "at"} ${deck ? x.baseName : placeName(x.baseName)}`,
-      note: `${x.schools ? `${x.schools} ` : ""}${groupLines(x).join(" ")}${x.ashore >= 0 ? ` A carrier wing${x.fleetName ? ` of the ${x.fleetName}` : ""}, ordered ashore: while it is here its carriers fight as empty carriers.` : ""}`,
+      headline: `${craft(x)} ${deck ? "aboard" : x.ashore >= 0 ? "ashore at" : "at"} ${deck ? theUnit(x.baseName) : placeName(x.baseName)}`,
+      note: `${x.schools ? `${x.schools} ` : ""}${groupLines(x).join(" ")}${x.ashore >= 0 ? ` A carrier wing${x.fleetName ? ` of ${theUnit(x.fleetName)}` : ""}, ordered ashore: while it is here its carriers fight as empty carriers.` : ""}`,
       top,
       sections: [{ heading: "STANDING ORDERS", text: "What it does between raids.", rows: jobs }, { heading: "RAIDS", text: "One raid a month. A raid is flown the moment you order it, and the group is away until next month.", rows: raids }]
     };
@@ -124885,7 +124889,8 @@
     const swap = x.kind === "bomb" ? "night" : x.kind === "night" ? "bomb" : null;
     const other5 = swap ? staffPick2(g2, swap, raidTargetsFor(g2, swap, group), group) : null;
     const one2 = x.of < 2, sure3 = sureChance(p) >= STAFFPICK.least;
-    const none4 = !gains(p) ? `${one2 ? "This raid would do too little to be worth the flight" : "None of these would do enough to be worth the flight"} this month.` : sure3 ? one2 ? `This raid should cost you more aircraft than it costs the enemy, though its chance is ${chance3}.` : `None of these is worth its losses this month. The surest, at ${t.name} (${chance3}), should cost you more aircraft than it costs the enemy.` : one2 ? `This raid is not worth its losses this month: its chance is ${chance3}.` : `None of these is worth its losses this month. The best chance is ${chance3}, at ${t.name}.`;
+    const there2 = x.kind === "fleet" ? `against ${theUnit(t.name)}` : x.kind === "strike" ? `in the ${t.name.replace(/^the /i, "")}` : g2.regions[t.id]?.name === t.name ? inOrAt(g2.regions[t.id]) : `at ${placeName(t.name)}`;
+    const none4 = !gains(p) ? `${one2 ? "This raid would do too little to be worth the flight" : "None of these would do enough to be worth the flight"} this month.` : sure3 ? one2 ? `This raid should cost you more aircraft than it costs the enemy, though its chance is ${chance3}.` : `None of these is worth its losses this month. The surest, ${there2} (${chance3}), should cost you more aircraft than it costs the enemy.` : one2 ? `This raid is not worth its losses this month: its chance is ${chance3}.` : `None of these is worth its losses this month. The best chance is ${chance3}, ${there2}.`;
     return [{
       heading: STAFF_SAYS,
       text: `${none4} ${other5?.pick ? `${swap === "night" ? "By night" : "By day"} there is a better raid:` : "Wait until more of your aircraft are ready, or pick another kind of raid."}`,
@@ -124980,8 +124985,8 @@
       const p = plans.get(t.id) ?? previewRaid(g2, kind, t.id, lead2, true);
       const lines2 = [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ""} ${t.groups} of your groups could fly it.`];
       if (p.why) lines2.push(p.why);
-      else if (kind === "recon") lines2.push(`${p.verdict}. ${p.effects[0]}`);
-      else lines2.push(`With ${staffPickOn(g2) ? whoGoes(p) : p.seats.filter((s) => s.picked).map((s) => s.name).join(", ")}: ${lossLine(p)}`, ...p.effects.slice(0, 1));
+      else if (kind === "recon") lines2.push(`${p.verdict}.`);
+      else lines2.push(`With ${staffPickOn(g2) ? whoGoes(p) : p.seats.filter((s) => s.picked).map((s) => s.name).join(", ")}: ${lossLine(p)}`, ...p.effects.slice(0, 1).map((e) => e.replace(` ${skyWon()}`, "")));
       const act2 = kind === "recon" ? `scout:${p.picked[0]}:${t.id}` : `open:plan:${kind}:${t.id}:${p.picked.join(".")}`;
       return { nat: t.holder, title: t.name, lines: lines2, buttons: [{ label: kind === "recon" ? "SEND THE FLIGHT" : "PLAN THIS RAID", act: act2, ok: up4 && !p.why, tip: p.why ?? (kind === "recon" ? "" : "Choose which groups fly it, and see what meeting up is worth, before you give the order.") }] };
     };
@@ -124993,7 +124998,7 @@
       id: group >= 0 ? `raid:${kind}:${group}` : `raid:${kind}`,
       title: k.label.toUpperCase(),
       headline: all.length ? `${all.length} target${all.length === 1 ? "" : "s"} in reach, ${sections.length > 1 ? "by country" : "nearest first"}` : lay4 ? `No target is in reach. Your aircraft could reach the enemy from ${placeName(lay4)} if it had an airfield${layBy(g2)}` : "No target is in reach",
-      note: k.blurb,
+      note: kind === "recon" && raidFogOn(g2) ? SEEN_NOTE : kind === "superiority" && all.length ? `${k.blurb} ${skyWon()}` : k.blurb,
       top: [{ label: "BACK", act: group >= 0 ? `open:group:${group}` : "open:raids", ok: true, tip: "" }],
       sections: [...head, ...sections]
     };
@@ -125006,7 +125011,7 @@
     const seat5 = (s) => ({
       nat: g2.human ?? "",
       title: s.name,
-      lines: [`${num10(s.aircraft)} ${s.kind === "ftr" ? "fighters" : s.kind === "bmr" ? "bombers" : "aircraft"} ${s.ship >= 0 ? "aboard the" : "at"} ${s.ship >= 0 ? s.baseName : placeName(s.baseName)}. ${s.why ?? `${s.note[0].toUpperCase()}${s.note.slice(1)}.`}${s.locked ? " It goes because it is ordered to stick with its bombers." : ""}`],
+      lines: [`${num10(s.aircraft)} ${s.kind === "ftr" ? "fighters" : s.kind === "bmr" ? "bombers" : "aircraft"} ${s.ship >= 0 ? "aboard" : "at"} ${s.ship >= 0 ? theUnit(s.baseName) : placeName(s.baseName)}. ${s.why ?? `${s.note[0].toUpperCase()}${s.note.slice(1)}.`}${s.locked ? " It goes because it is ordered to stick with its bombers." : ""}`],
       buttons: s.why ? [] : s.picked ? [{ label: "LEAVE IT OUT", act: link(p.picked.filter((id) => id !== s.id)), ok: !s.locked, tip: s.locked ? "Change its standing order to take it off escort." : "" }] : [{ label: "ADD IT TO THE RAID", act: link([...p.picked, s.id]), ok: true, tip: s.kind === "ftr" ? "It goes as escort, and leaves its patrol for the rest of the month." : "Bombers that meet up lose fewer of their number." }]
     });
     const going2 = p.seats.filter((s) => s.picked), could = p.seats.filter((s) => !s.picked && !s.why), cannot2 = p.seats.filter((s) => s.why);
@@ -125030,7 +125035,7 @@
         // (Fog on raids: what the side knows of the target's defences, and the forecast's band.)
         ...p.fog && !p.why ? [{ heading: "WHAT IS KNOWN OF ITS DEFENSES", text: [p.fog.fighters, p.fog.guns, p.fog.damage, p.fog.band].filter(Boolean).join("\n"), rows: [] }] : [],
         { heading: "RISING TO MEET THEM", text: p.fog && !p.fog.live ? p.meets.length ? "Only the groups whose airfields are in sight are named: more may come." : "No enemy fighter is known for sure to be in reach. Scout it to see what is there." : p.meets.length ? "" : "No enemy fighters are in reach.", rows: p.meets.map((m) => ({ nat: m.nat, title: m.name, lines: [`${num10(m.ftr)} fighters ${m.afloat ? "aboard the" : "at"} ${m.afloat ? m.baseName : placeName(m.baseName)}: about ${num10(m.able)} can meet the raid.`], buttons: [] })) },
-        { heading: "THE BATTLE TICKET", text: p.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ""}`).join("\n"), rows: [] },
+        { heading: "THE BATTLE TICKET", text: ticketText(g2, p.lines, kind === "fleet" || kind === "strike" ? -1 : target, false), rows: [] },
         { heading: "CANNOT GO", text: "", rows: cannot2.slice(0, 8).map(seat5) }
       ].filter((s) => s.rows.length || s.text)
     };
@@ -125050,7 +125055,7 @@
       id: `scout:${id}`,
       title: `A RECONNAISSANCE  ·  ${x.name.toUpperCase()}`,
       headline: all.length ? `${all.length} province${all.length === 1 ? "" : "s"} it could photograph, ${sections.length > 1 ? "by country" : "nearest first"}` : x.scouted ? "It has flown its reconnaissance this month" : "Nothing in its reach is hidden",
-      note: `${raidFogOn(g2) ? `${SEEN_TWO} Its fighters, its guns and the damage to it are seen too, and remembered after.` : "A few aircraft photograph one province and the ground beside it: every army there is seen whole until the month ends."} One flight a month for each group, beside its raid, and it keeps its patrol.`,
+      note: `${raidFogOn(g2) ? SEEN_NOTE : "A few aircraft photograph one province and the ground beside it: every army there is seen whole until the month ends."} One flight a month for each group, beside its raid, and it keeps its patrol.`,
       top: [{ label: "BACK", act: `open:group:${id}`, ok: true, tip: "" }],
       sections
     };
@@ -125070,7 +125075,7 @@
         id: `rebase:${id}`,
         title: `ASHORE  ·  ${x.name.toUpperCase()}`,
         headline: fields.length ? `${fields.length} airfield${fields.length === 1 ? "" : "s"} on the shore where its fleet is` : "No friendly airfield is in reach of its fleet",
-        note: `${x.name} is aboard the ${x.baseName}. A wing can fly ashore to the airfield of the harbor its fleet lies in, or from sea to a friendly airfield on that sea. Ashore it is an air group like any other. ${x.wingMove?.why ?? x.wingMove?.price ?? ""}`,
+        note: `${x.name} is aboard ${theUnit(x.baseName)}. A wing can fly ashore to the airfield of the harbor its fleet lies in, or from sea to a friendly airfield on that sea. Ashore it is an air group like any other. ${x.wingMove?.why ?? x.wingMove?.price ?? ""}`,
         top: [{ label: "BACK", act: `open:group:${id}`, ok: true, tip: "" }],
         sections: [{ heading: "AIRFIELDS", text: "", rows: fields }]
       };
@@ -125188,14 +125193,22 @@
     if (ours(g2, r.attNat) || r.att.some((u) => u.nat === g2.human)) return "att";
     return ours(g2, r.defNat) || r.def.some((u) => ours(g2, u.nat)) ? "def" : null;
   }
+  function littleDone(r) {
+    if (r.mission === "superiority" || r.worth === void 0 || r.worth >= 2 || fell(r.def) >= 2) return false;
+    if ((r.ships ?? []).some((x) => shipList(x.sunk) !== "no ships")) return false;
+    const sent2 = r.att.reduce((n, x) => n + x.ftr + x.bmr, 0);
+    return fell(r.att) <= Math.max(1, LITTLE.lost * sent2);
+  }
   function raidVerdict(r, side6) {
     if (r.mission === "superiority") {
+      if (!r.def.length) return r.sky ? side6 === "def" ? "Sky lost without a fight" : "Sky won without a fight" : side6 === "def" ? "No fight, and the sky held" : "No fight, and the sky not won";
       const fight2 = side6 === "def" ? FLIP[r.level] ?? r.level : r.level;
       const good = side6 === "def" ? !r.sky : r.sky;
       const agree = /victory/i.test(fight2) === good;
       const skyWord2 = side6 === "def" ? r.sky ? "lost" : "held" : r.sky ? "won" : "not won";
       return agree ? `${fight2}, sky ${skyWord2}` : `${fight2}, but the sky ${skyWord2}`;
     }
+    if (littleDone(r)) return side6 === "def" ? "Little harm done" : "Little gained";
     if (!r.def.length) return side6 === "def" ? "Not intercepted" : "Unopposed";
     return r.won ? side6 === "def" ? "Raid got through" : "Raid succeeded" : side6 === "def" ? "Raid made to pay" : "Raid cost too much";
   }
@@ -125208,7 +125221,33 @@
   var planes2 = (ftr, bmr) => [[ftr, "fighter"], [bmr, "bomber"]].filter(([n]) => n >= 1).map(([n, w]) => `${num10(n)} ${w}${Math.round(n) === 1 ? "" : "s"}`).join(", ") || "no aircraft";
   var fell = (ss) => ss.reduce((n, x) => n + x.lostFtr + x.lostBmr, 0);
   var lostWord = (n) => n >= 1 ? num10(n) : "no";
-  var raidBill = (r) => `The raid lost ${lostWord(fell(r.att))} aircraft. ${r.def.length ? `The defense lost ${lostWord(fell(r.def))}.` : "No fighters came up."}`;
+  var toGuns = (r) => r.def.length || fell(r.att) < 1 ? "" : r.lines.some((l) => l.label === "Ships' guns") ? " to the ships' guns" : r.lines.some((l) => l.label === "Flak") ? " to flak" : "";
+  var raidBill = (r) => `The raid lost ${lostWord(fell(r.att))} aircraft${toGuns(r)}. ${r.def.length ? `The defense lost ${fell(r.def) >= 1 ? num10(fell(r.def)) : "none"}.` : "No fighters came up."}`;
+  var didFirst = (r) => /^.+?[a-z%)]\.(?= |$)/.exec(r.result)?.[0] ?? r.result;
+  function ticketText(g2, lines2, region, flown2) {
+    const words3 = (l) => {
+      let value = l.value, effect = l.effect ?? "";
+      if (l.label === "Commanders" && !effect && value === "no commander named against no commander named") return "";
+      if (l.label === "Equipment") {
+        const kit = value.split("; "), by2 = effect.split(", ").map((x) => /(up|down) (\d+)%$/.exec(x));
+        if (kit.length === by2.length && by2.every(Boolean)) return `Equipment: ${kit.map((x, i) => `${x}, ${by2[i][2]}% ${by2[i][1] === "up" ? "better" : "worse"}`).join("; ")}`;
+      }
+      const r = g2.regions[region];
+      if (l.label === "Radar" && r && !homeland(r, r.ctrl)) value = value.replace(/^(Chain Home|The Kammhuber Line) gives/, `${g2.nations[r.ctrl]?.adj ?? ""} radar gives`.trim());
+      if (l.label === "Readiness") effect = effect.replace(/^A worn fleet/, "A worn group");
+      effect = effect.replace(/^About ([\d,]+) of the defending fighters can meet the raids$/, (_, n) => n === "0" ? `${flown2 ? "None" : "Next to none"} of the defending fighters ${flown2 ? "met" : "can meet"} the raid` : `About ${n} of the defending fighters ${flown2 ? "met" : "can meet"} the raid`).replace(/about ([\d,]+) fighters can meet the raid\.$/, (_, n) => n === "0" ? `${flown2 ? "none of them met" : "next to none of them can meet"} the raid.` : `about ${n} fighter${n === "1" ? "" : "s"} ${flown2 ? "met" : "can meet"} the raid.`);
+      return `${l.label}: ${value}${effect ? ` (${effect})` : ""}`;
+    };
+    return lines2.map(words3).filter(Boolean).join("\n");
+  }
+  function whoRose(r) {
+    const line = (label2) => r.lines.find((l) => l.label === label2);
+    if (!r.def.length) return { heading: "ROSE TO MEET THEM", text: "No fighters came up." };
+    if (line("In range to intercept")?.value === "No enemy fighters") return { heading: "CAUGHT ON THE GROUND", text: "No fighters came up. These groups were hit at their airfield." };
+    const n = /^About ([\d,]+) of the defending fighters/.exec(line("Forces")?.effect ?? "")?.[1];
+    const had = num10(r.def.reduce((k, x) => k + x.ftr, 0)), dark = r.lines.some((l) => l.label === "Night");
+    return { heading: "ROSE TO MEET THEM", text: n === void 0 ? "" : n === "0" ? `None of the ${had} fighters in range found the raid${dark ? " in the dark" : ""}.` : `About ${n} of the ${had} fighters in range ${dark ? "found the raid in the dark" : "met the raid"}.` };
+  }
   function raidsToRead(g2) {
     const me = g2.human;
     if (!me) return [];
@@ -125244,7 +125283,7 @@
     });
     const sky = skyWords(g2, r);
     const unready = r.surprise ? " Caught unready: war was declared this month, so the harbor had no warning, its fighters and guns were not manned, and the ships lay at their moorings." : "";
-    const where3 = r.zone >= 0 ? [{ label: `GO TO ${r.place.replace(/^the /i, "THE ").toUpperCase()}`, act: `goto:sea:${r.zone}`, ok: true, tip: "Looks at the place on the map." }] : r.region >= 0 ? [{ label: `GO TO ${r.place.toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: "Looks at the place on the map." }] : [];
+    const where3 = r.zone >= 0 ? [{ label: `GO TO ${r.place.replace(/^the /i, "THE ").toUpperCase()}`, act: `goto:sea:${r.zone}`, ok: true, tip: "Looks at the place on the map." }] : r.region >= 0 ? [{ label: `GO TO ${placeName(r.place).toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: "Looks at the place on the map." }] : [];
     return {
       id: `airreport:${id}`,
       title: `THE RAID REPORT  ·  ${r.place.replace(/^the /i, "").toUpperCase()}`,
@@ -125257,9 +125296,9 @@
       ],
       sections: [
         { heading: side6 === "att" ? "FLEW THE RAID" : "THE RAIDERS", text: "", rows: r.att.map(row2) },
-        { heading: "ROSE TO MEET THEM", text: r.def.length ? "" : "No fighters came up.", rows: r.def.map(row2) },
+        { ...whoRose(r), rows: r.def.map(row2) },
         { heading: "THE SHIPS UNDER ATTACK", text: "", rows: ships },
-        { heading: "THE BATTLE TICKET", text: r.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ""}`).join("\n"), rows: [] }
+        { heading: "THE BATTLE TICKET", text: ticketText(g2, r.lines, r.region, true), rows: [] }
       ].filter((s) => s.rows.length || s.text)
     };
   }
@@ -125268,10 +125307,11 @@
     const row2 = ({ r, side: side6 }) => ({
       nat: r.attNat,
       title: raidTitle(g2, r),
-      lines: [`${raidVerdict(r, side6)}. ${raidBill(r)}`],
+      lines: [`${raidVerdict(r, side6)}. ${raidBill(r)}`, didFirst(r)].filter(Boolean),
       buttons: [{ label: "READ THE REPORT", act: `open:airreport:${r.id}`, ok: true, tip: "Who flew, who rose to meet them, what each lost, and the battle ticket." }]
     });
-    const flown2 = all.filter((x) => x.side === "att"), met2 = all.filter((x) => x.side === "def");
+    const flownAll = all.filter((x) => x.side === "att"), met2 = all.filter((x) => x.side === "def");
+    const his2 = (x) => x.r.att.some((u) => u.nat === g2.human), flown2 = [...flownAll.filter(his2), ...flownAll.filter((x) => !his2(x))];
     const up4 = humanUp(g2);
     return {
       id: "airreports",
@@ -125302,7 +125342,7 @@
     const R3 = f.bombers, rows = bomberCard(g2, f).sort((x, y) => y.crew - x.crew || y.missions - x.missions || y.kills - x.kills || x.name.localeCompare(y.name)), shown5 = rows.slice(0, 12);
     const tour = tourOf(f.nat), word3 = flownWord(f.nat), words3 = `${word3}s`, named9 = carriesNames(f.nat);
     const shot = (k) => k === 1 ? "a fighter shot down" : `${num10(k)} fighters shot down`;
-    const called2 = (m) => m.mark && m.mark !== m.name ? `${m.mark}, ${m.name}` : m.name;
+    const called2 = (m) => m.mark && m.mark !== m.name && m.name !== `No. ${m.mark}` ? `${m.mark}, ${m.name}` : m.name;
     const bombers = shown5.map((r) => {
       const toGo = tour - r.crew;
       return {
@@ -125438,7 +125478,7 @@
       const id = Number(part2[1]), fleet = g2.fleets.find((c) => c.id === Number(part2[2]));
       const name4 = g2.airFleets.find((f) => f.id === id)?.name ?? "The wing";
       const ok4 = orderAboard(g2, id, Number(part2[2]));
-      return { ok: ok4, note: ok4 ? `The ${name4} is back aboard the ${fleet?.name ?? "fleet"}.` : "It cannot go aboard there now.", open: ok4 && !g2.airFleets.some((f) => f.id === id) ? `wings:${part2[2]}` : `group:${id}` };
+      return { ok: ok4, note: ok4 ? `${theUnit(name4).replace(/^the /, "The ")} is back aboard ${fleet ? theUnit(fleet.name) : "its fleet"}.` : "It cannot go aboard there now.", open: ok4 && !g2.airFleets.some((f) => f.id === id) ? `wings:${part2[2]}` : `group:${id}` };
     }
     return null;
   }
@@ -180546,13 +180586,27 @@ ${standing12}`,
         buttons: [{ label: "GO THERE", act: `goto:fleet:${f.id}`, ok: true, tip: "Looks at the fleet and picks it up." }]
       };
     });
-    const bases = /* @__PURE__ */ new Map();
-    for (const f of s.airFleets) if (f.nat === me && f.ftr + f.bmr >= 1) bases.set(f.base, [...bases.get(f.base) ?? [], f]);
+    const bases = /* @__PURE__ */ new Map(), decks = /* @__PURE__ */ new Map();
+    for (const f of s.airFleets) {
+      if (f.nat !== me || f.ftr + f.bmr < 1) continue;
+      const [at11, id] = f.ship === void 0 ? [bases, f.base] : [decks, f.ship];
+      at11.set(id, [...at11.get(id) ?? [], f]);
+    }
+    const flown2 = (fs, where3 = "") => [
+      `${fs.length} air group${fs.length === 1 ? "" : "s"}${where3}: ${[[fs.reduce((n, f) => n + f.ftr, 0), "fighters"], [fs.reduce((n, f) => n + f.bmr, 0), "bombers"]].filter(([n]) => n >= 1).map(([n, w]) => `${num16(n)} ${w}`).join(", ")}.`,
+      fs.map((f) => f.name).slice(0, 6).join(", ") + (fs.length > 6 ? ` and ${fs.length - 6} more` : "") + "."
+    ];
     const fields = [...bases.entries()].map(([reg, fs]) => ({
       nat: me,
       title: s.regions[reg]?.name ?? "An airfield",
-      lines: [`${fs.length} air group${fs.length === 1 ? "" : "s"}: ${num16(fs.reduce((n, f) => n + f.ftr, 0))} fighters, ${num16(fs.reduce((n, f) => n + f.bmr, 0))} bombers.`, fs.map((f) => f.name).slice(0, 6).join(", ") + (fs.length > 6 ? ` and ${fs.length - 6} more` : "") + "."],
+      lines: flown2(fs),
       buttons: [{ label: "OPEN THE AIRFIELD", act: `goto:field:${reg}`, ok: true, tip: "Looks at the airfield and opens it." }]
+    }));
+    const wings3 = [...decks.entries()].map(([id, fs]) => ({
+      nat: me,
+      title: s.fleets.find((x) => x.id === id)?.name ?? "A fleet",
+      lines: flown2(fs, " aboard its carriers"),
+      buttons: [{ label: "OPEN ITS AIRCRAFT", act: `open:wings:${id}`, ok: true, tip: "The aircraft aboard, their orders, and the strikes they can fly." }]
     }));
     return {
       id: "forces",
@@ -180564,13 +180618,14 @@ ${standing12}`,
         ...seaCalls.crossings && s.flags.open === 1 ? [{ label: "SEA CROSSINGS", act: "open:crossings", ok: true, tip: "Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan." }] : [],
         ...s.flags.open === 1 ? [{ label: "MOVE THE ARMY", act: "open:moves", ok: true, tip: "The corps that wait in the rear, where each would go, and one press that sends them all up to the front. It also says where new corps go." }] : [],
         // (Release 2, staffpick.ts, find 70 of 26 December 2026: the way to a raid led past every army and fleet of the page to its last heading.)
-        ...staffPickOn(s) && fields.length && s.nations[me].atWar.length ? [{ label: "PLAN A RAID", act: "open:raids", ok: up4, tip: "The raids your staff would fly this month, then every kind of raid and its targets." }] : [],
+        ...staffPickOn(s) && fields.length + wings3.length && s.nations[me].atWar.length ? [{ label: "PLAN A RAID", act: "open:raids", ok: up4, tip: "The raids your staff would fly this month, then every kind of raid and its targets." }] : [],
         ...holdTop(s, offer, up4)
       ],
       sections: [
         { heading: "ARMIES", text: armies2.length ? "" : "You have no army in the field.", rows: armies2 },
         { heading: "FLEETS", text: fleets.length ? "" : "You have no fleet.", rows: fleets },
-        { heading: "AIRFIELDS", text: fields.length ? "" : "You have no aircraft.", rows: fields }
+        ...wings3.length ? [{ heading: "AIRCRAFT CARRIERS", text: "", rows: wings3 }] : [],
+        { heading: "AIRFIELDS", text: fields.length ? "" : wings3.length ? "You have no aircraft ashore." : "You have no aircraft.", rows: fields }
       ]
     };
   }
