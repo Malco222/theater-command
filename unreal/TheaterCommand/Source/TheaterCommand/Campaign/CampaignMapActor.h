@@ -735,6 +735,7 @@ public:
 
 private:
 	void LoadMaterials();
+	void MakeRiversTurn(); // (tc.Speed.MapRuns)
 	void PaintGround();
 	/** One sheet of land: a grid of heights with its own paint, drawn as tiles that are finer near the eye. */
 	struct FLandSheet
