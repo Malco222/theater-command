@@ -195,6 +195,7 @@ namespace
 		P3 At;
 		double Heading = 0.0, Pitch = 0.0, Roll = 0.0;
 		float Gloss = 0.5f;
+		double Size = 1.0;
 		std::array<P3, 3> Ways() const
 		{
 			const double H = Heading * Deg, P = Pitch * Deg, R = Roll * Deg;
@@ -244,7 +245,7 @@ namespace
 				for (size_t I = M.Points.size() * static_cast<size_t>(Part) / 64; I < M.Points.size() * static_cast<size_t>(Part + 1) / 64; ++I)
 				{
 					const Point& P = M.Points[I];
-					const P3 At = One.Place(P3(P.At.x, P.At.y, P.At.z));
+					const P3 At = One.Place(P3(P.At.x * One.Size, P.At.y * One.Size, P.At.z * One.Size));
 					const double Dx = At.X - S.Eye.X, Dy = At.Y - S.Eye.Y, Dz = At.Z - S.Eye.Z;
 					Pts[I].X = Dx * Right.X + Dy * Right.Y + Dz * Right.Z;
 					Pts[I].Y = Dx * Up.X + Dy * Up.Y + Dz * Up.Z;
@@ -531,7 +532,7 @@ namespace
 		SeaUnderFilm::Stirred Stir;
 		int Shown = 0;
 		// (the game's frames, thirty a second; the pictures are taken from them)
-		for (int K = 0; Night.BeginT + K / 30.0 <= To + 1e-6; ++K)
+		for (int K = 0; Night.BeginT + K / 30.0 <= To + 1.0 / 30.0 && (Rate > 0.0 || Shown == 0); ++K)
 		{
 			const double T = Night.BeginT + K / 30.0;
 			Night.Go(T);
@@ -569,6 +570,9 @@ namespace
 				S.Things.push_back(Laid{ &Eels[F2], Eel.At, Eel.Heading, Eel.Pitch, 0.0, 0.7f });
 			}
 			for (const SeaUnder::Drum& D : Night.InWater.Drums) { S.Things.push_back(Laid{ &Drum(), D.At, D.Yaw, D.bBomb ? -90.0 : D.Tilt, 0.0, 0.5f }); }
+			static Model Torn[3];
+			for (int K2 = 0; K2 < 3 && Torn[2].Points.empty(); ++K2) { std::vector<SeaUnderFilm::Corner> Corners; SeaUnderFilm::MakeScrap(K2, Corners); Torn[K2] = OfCorners(Corners); }
+			for (const SeaUnderFilm::Scrap& P : Stir.Scraps) { S.Things.push_back(Laid{ &Torn[P.Which], P.At, P.Heading, P.Pitch, 0.0, 0.4f, P.Size }); }
 			std::string To2 = Path;
 			if (Rate > 0.0)
 			{

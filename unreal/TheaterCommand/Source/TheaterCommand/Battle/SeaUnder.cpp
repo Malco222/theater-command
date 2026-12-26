@@ -224,6 +224,7 @@ void FSeaUnder::Bind(const FRoom& InRoom, const SeaShow::Field& InBoard)
 			NightSee = SeaUnderFilm::SeeNight;
 		}
 		Stirs.Begin();
+		WentTo = -1.0e9;
 	}
 	// (clearer water sees farther: an unfound boat must be the farther off for the eye to go under near her)
 	ClearBy = SeaUnder::UnheldClearBy(DaySee, NightSee);
@@ -348,7 +349,8 @@ bool FSeaUnder::EyeFor(int32 Index, const SeaShow::Show& Show, double Now, FVect
 			HandBoat = -1;
 			return false;
 		}
-		Pose = SeaUnder::EyeByHand(SeaUnder::PoseOf(*Boat), HullsOf(Show), Now - HandSince, HandSide);
+		Pose = Film ? SeaUnderFilm::EyeRound(SeaUnder::PoseOf(*Boat), HullsOf(Show), Now - HandSince, HandSide)
+		            : SeaUnder::EyeByHand(SeaUnder::PoseOf(*Boat), HullsOf(Show), Now - HandSince, HandSide);
 	}
 	else
 	{
@@ -357,21 +359,25 @@ bool FSeaUnder::EyeFor(int32 Index, const SeaShow::Show& Show, double Now, FVect
 			return false;
 		}
 		const SeaUnder::Window& W = Plan[Index];
-		const bool bAttack = W.What == SeaUnder::Kind::Fire || W.What == SeaUnder::Kind::Strike;
-		// (an attack's window holds two pictures: from one to the other is a cut)
-		const int32 Picture = 2 * Index + (bAttack && Now >= W.When - (W.What == SeaUnder::Kind::Fire ? SeaUnderFilm::Attacks::Mouth : SeaUnderFilm::Attacks::Below) ? 1 : 0);
-		bPictureCut = bPictureCut || (Picture != PictureShown && PictureShown >= 0 && PictureShown / 2 == Index);
-		PictureShown = Picture;
-		if (bAttack)
+		if (Film)
 		{
-			if (!Film || !SeaUnderFilm::EyeOfAttack(W, Show, Stirs, HullsOf(Show), SunFrom, Now, Pose))
+			// (a window holds several pictures: from one to the next is a cut)
+			int Which = 0;
+			if (!SeaUnderFilm::EyeOfFilm(W, Show, Stirs, HullsOf(Show), SunFrom, Now, Pose, Which))
 			{
 				return false;
 			}
+			const int32 Picture = 10 * Index + Which;
+			bPictureCut = bPictureCut || (Picture != PictureShown && PictureShown >= 0 && PictureShown / 10 == Index);
+			PictureShown = Picture;
 			OutEye = World(Pose.Eye);
 			OutLook = World(Pose.Look);
 			OutLens = Pose.Lens;
 			return true;
+		}
+		if (W.What == SeaUnder::Kind::Fire || W.What == SeaUnder::Kind::Strike)
+		{
+			return false; // (the film's own windows)
 		}
 		const SeaShow::ShipOut* Boat = Show.Ship(W.Boat);
 		// (posed only while the show draws her, PoseOf, and her crew are below, CrewUp: else the eye is up over the pattern,
@@ -437,17 +443,32 @@ void FSeaUnder::PressU(bool bShift, const SeaShow::Show& Show, double Now, const
 	HandSide = SeaUnder::HandOf(Chosen);
 }
 
+void FSeaUnder::Burst(double Now, const SeaUnder::P3& At, const std::string& What, bool bSkip)
+{
+	using namespace SeaUnderParts;
+	Sea.Burst(Now, At, What);
+	// (heard through the water and her hull at once at these ranges, the louder the nearer; none past ThudHeard m)
+	const double Far = FVector::Dist(World(At), EyeNow) / Room.UnitsPerMetre;
+	if (bRealSound)
+	{
+		// (a torpedo's is heard where its hit is told, Effect)
+		if (bUnder && !bSkip && What != "torpedo")
+		{
+			Later(Ears.Charge(Now, Far), Now);
+		}
+	}
+	else if (bUnder && !bSkip && Far <= ThudHeard)
+	{
+		Play(TEXT("under_thud"), static_cast<float>(FMath::Clamp(60.0 / FMath::Max(Far, 20.0), 0.2, 1.0)), static_cast<float>(FMath::Clamp(1.1 - Far / 1000.0, 0.8, 1.1)));
+	}
+}
+
 void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double Now, bool bSkip)
 {
 	using namespace SeaUnderParts;
 	if (Film && bOn)
 	{
-		Stirs.Effect(Now, E, Show);
-		if (E.Kind == SeaShow::FxKind::TorpedoHit)
-		{
-			// (its blow in the camera, as a charge's: the kit's own column and fire are above the sea)
-			Sea.Burst(Now, SeaUnder::P3(E.At.X, E.At.Y, -SeaUnderFilm::RunsAt), "torpedo");
-		}
+		Stirs.Effect(Now, E, Show); // (its bursts are felt and heard as they go off: WentOff)
 	}
 	// A boat's end, whichever boat she is and with the view on or off: her air goes up from her alone, once it has come,
 	// whenever she is posed after it (SeaUnder::Water::Lay); her hull's last rattle heard if she is the one beside the eye.
@@ -484,28 +505,16 @@ void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double N
 		{
 			Later(Ears.Struck(Now, Off), Now);
 		}
-		else if (From && From->Class == "ss" && Now - TubeAt > 0.8)
+		else if (From && From->Class == "ss")
 		{
-			TubeAt = Now;
-			Later(UnderSound::Ears::Tube(Off), Now);
+			Later(Ears.Tube(Now, From->Key, Off, Film ? SeaUnderFilm::Apart : 0.0), Now);
 		}
 	}
 	if (E.Kind == SeaShow::FxKind::ChargeBurst)
 	{
-		const SeaUnder::P3 At(E.At.X, E.At.Y, E.At.Z);
-		Sea.Burst(Now, At, E.What);
-		// (heard through the water and her hull at once at these ranges, the louder the nearer; none past ThudHeard m)
-		const double Far = FVector::Dist(World(At), EyeNow) / Room.UnitsPerMetre;
-		if (bRealSound)
+		if (!Film)
 		{
-			if (bUnder && !bSkip)
-			{
-				Later(Ears.Charge(Now, Far), Now);
-			}
-		}
-		else if (bUnder && !bSkip && Far <= ThudHeard)
-		{
-			Play(TEXT("under_thud"), static_cast<float>(FMath::Clamp(60.0 / FMath::Max(Far, 20.0), 0.2, 1.0)), static_cast<float>(FMath::Clamp(1.1 - Far / 1000.0, 0.8, 1.1)));
+			Burst(Now, SeaUnder::P3(E.At.X, E.At.Y, E.At.Z), E.What, bSkip);
 		}
 	}
 	else if (E.Kind == SeaShow::FxKind::ChargeDrop && E.What == "ahead")
@@ -602,6 +611,13 @@ void FSeaUnder::Tick(const SeaShow::Show& Show, double Now, const FVector& EyeAt
 		if (Film)
 		{
 			Stirs.Remember(Now, Show);
+			// (each burst as it goes off: a pattern's one after another)
+			Stirs.WentOff(WentTo, Now, Going);
+			WentTo = Now;
+			for (const SeaUnderFilm::Tale::Blast& B : Going)
+			{
+				Burst(B.T, B.At, B.What, bSkip);
+			}
 		}
 	}
 	const bool bNowUnder = bOn && EyeAt.Z < -0.05 * Room.UnitsPerMetre;
@@ -1068,10 +1084,20 @@ void FSeaUnder::LayFilm(const SeaShow::Show& Show, double Now)
 			Shape(FishShape, F.At, F.Heading, F.Pitch, 1.0);
 		}
 	}
+	for (const SeaUnderFilm::Scrap& P : Stir.Scraps)
+	{
+		std::vector<SeaUnderFilm::Corner>& One = ScrapShapes[FMath::Clamp(P.Which, 0, 2)];
+		if (One.empty())
+		{
+			SeaUnderFilm::MakeScrap(P.Which, One);
+		}
+		Shape(One, P.At, P.Heading, P.Pitch, P.Size);
+	}
 	if (DrumShape.empty())
 	{
 		SeaUnderFilm::MakeDrum(DrumShape);
 	}
+	InWater.Drums.insert(InWater.Drums.end(), Stir.Late.begin(), Stir.Late.end());
 	for (const SeaUnder::Drum& D : InWater.Drums)
 	{
 		if (D.bBomb)
@@ -1437,7 +1463,7 @@ void FSeaUnder::Skipped()
 	// The battle jumped ahead: nothing of what was skipped is heard, and the hull starts creaking afresh.
 	HeardTo = -1.0;
 	PingAt = -1.0;
-	GroanAt = TubeAt = -1e9;
+	GroanAt = -1e9;
 	DueNow.Reset();
 	LastCreak = -1e9;
 	LastKeel = -1.0;

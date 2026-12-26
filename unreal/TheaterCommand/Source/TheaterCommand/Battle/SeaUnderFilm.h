@@ -26,6 +26,8 @@ namespace SeaUnderFilm
 	/** How far this water lets the eye see by day and by night (metres, five in the hundred left), and its ripples (SeaUnder's
 	 * SeeDay and SeeNight are November's): what the pictures shown to the owner on 26 December were drawn with. */
 	inline constexpr double SeeDay = 100.0, SeeNight = 78.0, Ripples = 2.0;
+	/** The light that a filmed night has under the water, against a clear day's. */
+	inline constexpr double MoonLight = 0.85;
 
 	/**
 	 * The net of light that the sun throws through a rippled face, four numbers a point (Side by Side, it repeats): red the
@@ -81,8 +83,13 @@ namespace SeaUnderFilm
 	/** The water a hull's screws beat white behind her: Hard 0 to 1. */
 	void LayScrews(const P3& Stern, double Heading, double Speed, double Hard, double Luck, std::vector<Cloud>& Out);
 	/** A charge that goes off below: the flash, the globe of gas that swells, falls in and swells again (as big and as fast as
-	 * the depth and the weight make it), and the torn cloud that climbs from it. Charge: kilograms. */
-	void LayBurst(const P3& At, double Since, double Charge, double Luck, std::vector<Cloud>& Out, std::vector<Blow>& OutBlows);
+	 * the depth and the weight make it), and the torn cloud that climbs from it. Charge: kilograms.
+	 * Heads: how many torn heads of cloud stand out of its middle (up to 7: less far off, where nobody sees them). */
+	void LayBurst(const P3& At, double Since, double Charge, double Luck, int Heads, std::vector<Cloud>& Out, std::vector<Blow>& OutBlows);
+	/** A torpedo's hit in a ship's side, seen from below: the flash, the gas thrown out from her plates in heads and fingers and up
+	 * through the face, the white that spreads there, the thrown water that comes crashing back down through it, the air and the
+	 * oil that go on coming out of her. Off: the way out from her side; Fore: along her (both level, length 1). */
+	void LayStrike(const P3& At, const P3& Off, const P3& Fore, double Since, double Charge, double Luck, std::vector<Cloud>& Out, std::vector<Blow>& OutBlows);
 	/** The largest a globe of gas gets (metres), and how long it takes to swell and fall in again (seconds). */
 	double GlobeOf(double Charge, double Depth);
 	double BeatOf(double Charge, double Depth);
@@ -95,4 +102,7 @@ namespace SeaUnderFilm
 	void MakeFish(double Turn, std::vector<Corner>& Out);
 	/** A depth charge's drum, 0.71 m long and 0.46 m across, with its rims and its pistol's cap. */
 	void MakeDrum(std::vector<Corner>& Out);
+	/** A piece torn off a ship, some 1 m across (Which 0 to 2): a bent plate with a broken frame on it, a length of pipe, a hatch
+	 * board. */
+	void MakeScrap(int Which, std::vector<Corner>& Out);
 }

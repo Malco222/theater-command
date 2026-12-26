@@ -6,6 +6,7 @@
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
 #include "Battle/SeaUnderSound.h"
+#include "Battle/SeaUnderTale.h"
 
 #include <cstdio>
 #include <fstream>
@@ -73,7 +74,8 @@ namespace
 			}
 	}
 
-	void Night(const std::string& Path)
+	/** bFilm: as the film lets charges and salvos go (SeaUnderTale), one after another. */
+	void Night(const std::string& Path, bool bFilm)
 	{
 		std::ifstream In(Path, std::ios::binary);
 		const std::string Text((std::istreambuf_iterator<char>(In)), std::istreambuf_iterator<char>());
@@ -97,10 +99,14 @@ namespace
 		E.Begin(Rec.Board.Seed);
 		const double From = Rec.Views.front().Head.T, To = Rec.Views.back().Head.T;
 		int Bursts = 0, Heard = 0, Close = 0, CloseLost = 0, Tubes = 0, Struck = 0, Most = 0, Sounds = 0;
-		double Close0 = 0.0, Off0 = 0.0, Fish0 = 0.0, LastT = -1.0, WorstStep = 0.0, Swelled = 0.0, Ran = 0.0, X = 0.0, Y = 0.0, Z = -30.0, TubeAt = -1e9;
+		double Close0 = 0.0, Off0 = 0.0, Fish0 = 0.0, LastT = -1.0, WorstStep = 0.0, Swelled = 0.0, Ran = 0.0, X = 0.0, Y = 0.0, Z = -30.0;
 		int Boat = -1;
 		std::vector<double> Ends;
 		UnderSound::Running Run;
+		SeaUnderFilm::Tale Stirs;
+		std::vector<SeaUnderFilm::Tale::Blast> Going;
+		double Went = -1e9, TubeLast = -1e9;
+		if (bFilm) Stirs.Begin();
 		double Leap = 0.0;
 		bool bEar = false;
 		for (int K = 0; From + K / 15.0 <= To; ++K)
@@ -127,6 +133,23 @@ namespace
 				Y = Her->At.Y;
 				Z = -std::max(12.0, Her->Keel);
 			}
+			if (bFilm)
+			{
+				for (const SeaShow::Fx& Fx : Live.Effects) Stirs.Effect(T, Fx, Live);
+				Stirs.Remember(T, Live);
+				Stirs.WentOff(Went, T, Going);
+				Went = T;
+				for (const SeaUnderFilm::Tale::Blast& B : Going)
+				{
+					if (!bEar || B.What == "torpedo") continue;
+					const double Far = std::sqrt((B.At.X - X) * (B.At.X - X) + (B.At.Y - Y) * (B.At.Y - Y) + (B.At.Z - Z) * (B.At.Z - Z));
+					const UnderSound::Heard H = E.Charge(T, Far);
+					++Bursts;
+					Heard += H ? 1 : 0;
+					if (Far <= UnderSound::CloseBy) (H ? Close : CloseLost) += 1;
+					if (H) { ++Sounds; Ends.push_back(T + H.Wait + 6.5 / H.Pitch); }
+				}
+			}
 			for (const SeaShow::Fx& Fx : Live.Effects)
 			{
 				if (!bEar) break;
@@ -134,6 +157,7 @@ namespace
 				UnderSound::Heard H;
 				if (Fx.Kind == SeaShow::FxKind::ChargeBurst)
 				{
+					if (bFilm) continue; // (below, as it goes off)
 					++Bursts;
 					H = E.Charge(T, Far);
 					Heard += H ? 1 : 0;
@@ -145,12 +169,14 @@ namespace
 					H = E.Struck(T, Far);
 					Struck += H ? 1 : 0;
 				}
-				else if (Fx.Kind == SeaShow::FxKind::TrackStart && T - TubeAt > 0.8)
+				else if (Fx.Kind == SeaShow::FxKind::TrackStart)
 				{
 					const SeaShow::ShipOut* By = Live.Ship(static_cast<int>(Fx.Size));
-					if (By && By->Class == "ss" && (H = UnderSound::Ears::Tube(Far)))
+					if (By && By->Class == "ss" && (H = E.Tube(T, By->Key, Far, bFilm ? SeaUnderFilm::Apart : 0.0)))
 					{
-						TubeAt = T;
+						Hold(H.Wait >= 0.0 && H.Wait < 7.0, "a tube is heard as its torpedo leaves it");
+						if (bFilm) Hold(std::abs(T + H.Wait - TubeLast) > 0.5, "no two tubes in one breath");
+						TubeLast = T + H.Wait;
 						++Tubes;
 					}
 				}
@@ -186,15 +212,19 @@ namespace
 		}
 		Hold(Most <= 2 * UnderSound::Ears::MostClose, "voices at once: " + std::to_string(Most));
 		Hold(Leap < 0.24, "a loop leaps in a frame: " + std::to_string(Leap));
-		std::printf("%s: %d charges, %d heard (%d close by, %d of those lost in a crowd), %d tubes, %d ships struck, at most %d blows sounding; screws up to %.2f, torpedoes %.2f, the largest step in a frame %.3f, heard as %.3f\n",
-			Path.substr(Path.rfind('/') + 1).c_str(), Bursts, Heard, Close, CloseLost, Tubes, Struck, Most, Swelled, Ran, WorstStep, Leap);
+		std::printf("%s%s: %d charges, %d heard (%d close by, %d of those lost in a crowd), %d tubes, %d ships struck, at most %d blows sounding; screws up to %.2f, torpedoes %.2f, the largest step in a frame %.3f, heard as %.3f\n",
+			Path.substr(Path.rfind('/') + 1).c_str(), bFilm ? " (film)" : "", Bursts, Heard, Close, CloseLost, Tubes, Struck, Most, Swelled, Ran, WorstStep, Leap);
 	}
 }
 
 int main(int Count, char** Paths)
 {
 	Laws();
-	for (int K = 1; K < Count; ++K) Night(Paths[K]);
+	for (int K = 1; K < Count; ++K)
+	{
+		Night(Paths[K], false);
+		Night(Paths[K], true);
+	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;
 }

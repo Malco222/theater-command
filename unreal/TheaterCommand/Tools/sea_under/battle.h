@@ -89,7 +89,8 @@ struct UnderNight
 	std::map<int, SeaUnder::BoatNow> Boats;
 	std::vector<SeaUnder::Hull> Others;
 	size_t Taken = 0;
-	double Now = 0.0;
+	double Now = 0.0, WentTo = -1e9;
+	std::vector<SeaUnderFilm::Tale::Blast> Going;
 
 	void Begin()
 	{
@@ -99,6 +100,7 @@ struct UnderNight
 		Sea = SeaUnder::Water();
 		Sea.Begin(Rec.Board, SeaUnderFilm::SeeDay, SeaUnderFilm::SeeNight);
 		Stirs.Begin();
+		WentTo = -1e9;
 		Taken = 0;
 		Now = BeginT;
 		Take();
@@ -118,8 +120,6 @@ struct UnderNight
 		for (const SeaShow::Fx& E : Told)
 		{
 			Stirs.Effect(T, E, Live);
-			if (E.Kind == SeaShow::FxKind::ChargeBurst) { Sea.Burst(T, SeaUnder::P3(E.At.X, E.At.Y, E.At.Z), E.What); }
-			if (E.Kind == SeaShow::FxKind::TorpedoHit) { Sea.Burst(T, SeaUnder::P3(E.At.X, E.At.Y, -SeaUnderFilm::RunsAt), "torpedo"); }
 		}
 		Live.Effects.clear();
 		Live.ChargesDown(Down);
@@ -133,16 +133,13 @@ struct UnderNight
 		}
 		Sea.Remember(T, Down, Boats);
 		Stirs.Remember(T, Live);
+		Stirs.WentOff(WentTo, T, Going);
+		WentTo = T;
+		for (const SeaUnderFilm::Tale::Blast& B : Going) { Sea.Burst(B.T, B.At, B.What); }
 		return Told;
 	}
-	bool Eye(const SeaUnder::Window& W, SeaUnder::EyePose& Out) const
-	{
-		if (W.What == SeaUnder::Kind::Fire || W.What == SeaUnder::Kind::Strike) { return SeaUnderFilm::EyeOfAttack(W, Live, Stirs, Others, SunFrom, Now, Out); }
-		const SeaShow::ShipOut* Boat = Live.Ship(W.Boat);
-		SeaUnder::BoatPose Her = Boat ? SeaUnder::PoseOf(*Boat) : SeaUnder::BoatPose();
-		Her.bThere = Her.bThere && Boat != nullptr && !SeaUnder::CrewUp(*Boat, Now);
-		return SeaUnder::EyeOf(W, Her, Others, Now, Out);
-	}
+	mutable int Picture = 0;
+	bool Eye(const SeaUnder::Window& W, SeaUnder::EyePose& Out) const { return SeaUnderFilm::EyeOfFilm(W, Live, Stirs, Others, SunFrom, Now, Out, Picture); }
 	SeaUnderFilm::Water Day() const
 	{
 		SeaUnderFilm::Water Out;
@@ -159,5 +156,6 @@ struct UnderNight
 		const SeaUnder::BoatPose Pose = Boat ? SeaUnder::PoseOf(*Boat) : SeaUnder::BoatPose();
 		Sea.Lay(Now, At, Pose.bThere ? &Pose : nullptr, Daylight, SunUp, SunFrom, InWater);
 		Stirs.Lay(Now, At, Day().See, Live, InWater.Drums, In, Out);
+		InWater.Drums.insert(InWater.Drums.end(), Out.Late.begin(), Out.Late.end());
 	}
 };

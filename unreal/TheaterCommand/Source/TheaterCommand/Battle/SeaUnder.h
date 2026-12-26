@@ -159,6 +159,8 @@ private:
 	void SetMurk(const SeaUnder::Murk& M);
 	void LayCeiling(const SeaUnder::P3& At, double Now, const SeaUnder::Murk& M);
 	void LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::P3& At, const FRotator& Facing);
+	/** One burst: its blow in the camera and in her hull, and its thud. */
+	void Burst(double Now, const SeaUnder::P3& At, const std::string& What, bool bSkip);
 	/** The film's water: the ink told, the torpedoes, the charges and the silt laid (in place of the three above). */
 	void LayFilm(const SeaShow::Show& Show, double Now);
 	/** What was laid into Laid, on the looks mesh. */
@@ -234,7 +236,7 @@ private:
 	UnderSound::Running Running;
 	TArray<FDue> DueNow;
 	TWeakObjectPtr<UAudioComponent> Ringing, ScrewsOff, FishRun;
-	double GroanAt = -1e9, TubeAt = -1e9;
+	double GroanAt = -1e9;
 	bool bBedDulled[2] = { false, false };
 	TArray<float> FramesUnder;
 	/** The film's water (null: November's), what stirs it, a frame of it, and the shapes of a charge and a torpedo. */
@@ -242,8 +244,10 @@ private:
 	SeaUnderFilm::Tale Stirs;
 	SeaUnderFilm::Stirred Stir;
 	SeaUnderFilm::Numbers InkNow;
-	std::vector<SeaUnderFilm::Corner> FishShape, DrumShape;
+	std::vector<SeaUnderFilm::Corner> FishShape, DrumShape, ScrapShapes[3];
 	/** The window and which of its two pictures EyeFor gave last (a window's own number twice, and one more for the second). */
+	std::vector<SeaUnderFilm::Tale::Blast> Going; // (kept for its room)
+	double WentTo = -1.0e9;
 	int32 PictureShown = INDEX_NONE;
 	bool bPictureCut = false;
 };
