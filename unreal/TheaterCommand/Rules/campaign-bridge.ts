@@ -253,7 +253,7 @@ import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroun
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
-import { wayAct, wayHalf } from './moves-way';
+import { landingRow, wayAct, wayHalf } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
@@ -9361,6 +9361,8 @@ function todoRows(s: Game): TodoRow[] {
   // stands only where it has none.
   // (Release 2, moves-sea.ts) Else the corps that only ships can bring there, for a country behind the sea.
   try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? (sendKept(s) ? null : rearRow(s, me)); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, moves-way.ts; the playtest of 26 December 2026) The landing he has planned: ready to sail, or what holds it up.
+  try { const row = landingRow(s, humanUp(s) && !onEve(s)); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.

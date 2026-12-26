@@ -133,7 +133,10 @@ describe('an army with no enemy near it and no front that wants it', () => {
     }
     const n = camps.reduce((q, x) => q + x.send.length, 0), r = row(FAR)!, at = camps.map((x) => g.regions[x.front.region].name);
     expect(r.k).toBe('page:moves');
-    expect(r.tip).toMatch(/^\d+ of your \d+ divisions stand where no enemy is, most of them at Washington, .+, and no front is short of them\. Your ships could bring \d+ corps to .+\. From there a landing can reach \d+ shores held by Germany, .+ among them\. Open MOVE THE ARMY and send them at one press\.$/);
+    // (With the way to an enemy overseas switched on, row wayover, it names the crossing that leads to the enemy himself.)
+    expect(r.tip).toMatch(/^\d+ of your \d+ divisions stand where no enemy is, .+, and no front is short of them\. Your staff sees a way to Germany itself: from .+ to .+ marches from Berlin\.(?: You cannot see yet who holds .+\.)? Open MOVE THE ARMY: MAKE THIS THE PLAN gathers five corps there at one press\.$/);
+    act('wayoverrule:off');
+    expect(row(FAR)!.tip).toMatch(/^\d+ of your \d+ divisions stand where no enemy is, most of them at Washington, .+, and no front is short of them\. Your ships could bring \d+ corps to .+\. From there a landing can reach \d+ shores held by Germany, .+ among them\. Open MOVE THE ARMY and send them at one press\.$/);
     expect(quietRowClass(r).id).toBe('faraway');
     const s = page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!;
     expect(s.rows.map((x) => x.title)).toEqual(camps.map((x, i) => `${at[i]}  \u00B7  ${x.send.length} corps`));
