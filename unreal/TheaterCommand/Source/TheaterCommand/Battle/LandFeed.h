@@ -203,6 +203,8 @@ namespace LandFeed
 		bool operator==(const Event&) const = default;
 		double T = 0.0;
 		std::string What, Side, Text, Cue, Cal, Ground;
+		/** Of an army that broke: "running" (half of it running or gone) or "worn" (spent, the rest of it still steady). */
+		std::string Broke;
 		int Unit = -1, On = -1, By = -1;
 		double X = 0.0, Y = 0.0, Reach = 0.0;
 		bool bArmour = false;

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/LandClothPack.h"
+#include "Templates/SharedPointer.h"
 #include "UObject/ObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -61,6 +62,9 @@ public:
 	 * cannot be drawn here.
 	 */
 	bool Place(const LandMen::Crowd& Men, int32 Man, const FTransform& Body, double Pixels, bool bShade);
+	/** (Speed, tc.Speed.PictureSizes) The share of the window's pixels the picture is drawn in, for Place's two finer
+	 * sizes (LandClothPack::LevelOf): 1, as it comes, is the window's own measure. Set each frame before the men are placed. */
+	void SetDrawnShare(double InShare) { DrawnShare = InShare > 0.0 && InShare < 1.0 ? InShare : 1.0; }
 	/** The size he is drawn at, 0 near to 3 far; -1: not drawn here. */
 	int32 LevelNow(int32 Man) const { return Drawn.IsValidIndex(Man) ? Drawn[Man].Level : -1; }
 	/** Gives man Man's instances back (none: nothing). */
@@ -102,6 +106,8 @@ private:
 		LandClothPack::Gone Gone;
 		int32 Level = -1;
 		uint32 Seen = 0;
+		/** (Speed, tc.Speed.PlainMen: of the farthest size and wearing his set's plainer body) */
+		bool bPlain = false;
 	};
 
 	/** (a set's part: its body or a face's head at a level, bShade apart at the far one; or a helmet's finish) */
@@ -109,6 +115,11 @@ private:
 	{
 		return (static_cast<int64>(Set) << 40) | (static_cast<int64>(Piece) << 32) | (static_cast<int64>(Which & 0xFFFFFF) << 8) | static_cast<int64>(Level * 2 + (bShade ? 1 : 0));
 	}
+	/** (tc.Speed.StraightCloth) What Grow is about to make, worked out and filled over the cores first: MakeSet and MakeHat
+	 * then take each mesh from Ready and only finish it; one that is not there is made the old way. */
+	void MakeReady(const LandMen::Crowd& Men);
+	struct FReady;
+	TSharedPtr<FReady> Ready;
 	bool MakeSet(const LandMen::Crowd& Men, int32 Set);
 	bool MakeHat(const LandMen::Crowd& Men, int32 Set, int32 Finish);
 	UMaterialInstanceDynamic* InkFor(const LandMen::Cloth& File, int32 Level);
@@ -144,4 +155,9 @@ private:
 	FLinearColor Soil = FLinearColor(0.165f, 0.125f, 0.075f);
 	float Rain = 0.0f, Snow = 0.0f;
 	int64 ToldFrames = 0, ToldLines = 0, ToldRuns = 0, ToldAt[LandMen::Cloth::Levels] = {};
+	double DrawnShare = 1.0; // (SetDrawnShare)
+	/** (Speed, tc.Speed.PlainMen, Battle/LandClothPlain.h: the switch as last asked, in Grow and in Send; the sets that
+	 * have a plainer far body; the men placed in one since Told) */
+	int32 PlainNow = 0, PlainSets = 0;
+	int64 ToldPlain = 0;
 };

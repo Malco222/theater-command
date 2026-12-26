@@ -21,8 +21,10 @@
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
 #include "Battle/LandPlay.h"
+#include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
 #include "Battle/LandSight.h"
+#include "Battle/LandSoldiers.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandTopple.h"
@@ -30,6 +32,7 @@
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
 
+#include <array>
 #include <map>
 #include <memory>
 #include <set>
@@ -56,6 +59,8 @@ struct FLandBattleState
 	LandWalkPan::Plan Pan;
 	LandDesk::Desk Desk;
 	std::unique_ptr<LandField::Ground> Field;
+	/** (tc.Speed.QuickField 1) The men's files as the other cores read them, from Open until MakeMen takes them. */
+	std::unique_ptr<LandSoldiers::FAhead> SoldiersAhead;
 	/** What stands where, for the camera (LandSight): the field's trees, shrubs and houses laid once, the men and the
 	 * vehicles placed again each frame before the camera asks. */
 	LandSight::Room Sight;
@@ -80,8 +85,15 @@ struct FLandBattleState
 	LandTopple::Field Topple;
 	std::vector<LandTopple::Hull> ToppleHulls;
 	std::vector<LandTopple::Thud> ToppleThuds;
+	/** (Row "deepsound", land.trees.) The trees that struck the ground this frame, for the sound (PlaySound empties it). */
+	std::vector<LandTopple::Thud> TreesDown;
 	/** The ground drawn, cut over the dug holes' bowls (a tile's near ground split into parts once dug in). */
 	LandCrater::Dug Dug;
+	/** What is torn or laid on the ground, in the colours M_LandFields takes ("fieldrows": ALandBattle::ThinOf), by its kind
+	 * and place as TornPieces has them. */
+	std::map<std::array<int32, 3>, LandField::ThinPaint> Thinned;
+	/** The soil a shell throws out here (LandCrater::ThrownOn). */
+	LandField::Rgb8 Thrown;
 	std::unique_ptr<LandMen::Crowd> Men;
 	std::unique_ptr<LandKit::Battle> Armour;
 	/** Release 2, the look bible's G10: the battle's weather (LandWeather::Pick: what falls, how hard, and the day's
@@ -280,11 +292,11 @@ struct FLandBattleState
 	 * Field notes (release 2, -TheaterFieldNotes; FieldNotes.h): a new general's first battle taught on his screen, one
 	 * note at a time (LandBattleNotes.cpp fills the desk's facts, SLandBattleScreen draws the note). Begun once his
 	 * screen first comes up; the units he has set down and the orders he has given so far, counted where they go to the
-	 * rules (PlaceLive, OrderLive); the unit under his pointer, a tag or a card (the screen's, -1 none).
+	 * rules (PlaceLive, OrderLive), and his presses of the key N (NextMoment); the unit under his pointer, a tag or a card (the screen's, -1 none).
 	 */
 	FieldNotes::Desk FieldDesk;
 	bool bFieldBegun = false;
-	int FieldPlaced = 0, FieldOrders = 0, FieldHover = -1;
+	int FieldPlaced = 0, FieldOrders = 0, FieldMoments = 0, FieldHover = -1;
 	/** The chief of staff's whisper (release 2, -TheaterStaffWhisper; StaffWhisper.h): one line about the unit in his
 	 * hand, begun with his screen as the notes are (LandBattleNotes.cpp), drawn by SLandBattleScreen. */
 	StaffWhisper::Desk WhisperDesk;
@@ -294,6 +306,19 @@ struct FLandBattleState
 	LandReplay::Map ReplayMap;
 	LandReplay::Player Replay;
 	int ReplayLaid = 0;
+	/** The battle's moments and the way past its quiet stretches (release 2, the rule row `nextmoment`; LandMoments.h,
+	 * LandBattleMoments.cpp): what has happened and is about to; the skip under way; the moment his screen offers him now
+	 * (-1 none), and for how many real seconds nothing has been happening; the map the quiet is passed on, laid at the first
+	 * skip (1 laid, -1 it could not be, 0 not yet), and how many of the rules' views it has. */
+	LandMoments::Book Moments;
+	LandMoments::Skip Pass;
+	int MomentHere = -1;
+	double QuietFor = 0.0;
+	/** His screen says ALL QUIET from this many real seconds of it on. */
+	static constexpr double QuietSaid = 1.5;
+	LandReplay::Map PassMap;
+	int PassLaid = 0;
+	size_t PassViews = 0;
 	/** The camera's world as the film has it (Open), kept for the general's view. */
 	LandEye::World EyeWorld;
 	/** The general's view (LandGeneralEye, the camera thread's): his own camera over the field while the film is not
@@ -351,6 +376,9 @@ struct FLandBattleState
 	 * battle's clock waits at its start; Dark and Black the night's light and the dip to black, over the dawn too). */
 	LandNight::Prelude Night;
 	LandNight::Frame NightNow;
+
+	/** (tc.Speed.BattleCard) The field is laid and stands behind the opening's title card: its clock and the screen's wait. */
+	bool bOpening = false;
 
 	/** The battle's end: the last line shown, then the after card a few seconds on. */
 	bool bOver = false, bCard = false;

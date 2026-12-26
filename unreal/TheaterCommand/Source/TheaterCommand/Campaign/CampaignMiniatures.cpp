@@ -214,6 +214,18 @@ namespace
 		return CVarModelFlat.GetValueOnGameThread();
 	}
 
+	/**
+	 * tc.Speed.DeckPlanes (26 December 2026). A battleship or a cruiser on the campaign map has one aircraft on her
+	 * catapult and a carrier four on her deck, and each was asked for as the cards ask for one: in its finest form, some
+	 * 28,000 to 45,000 triangles, for a thing at most 50 dots long on the Mac's whole screen from the lowest the eye goes.
+	 * They were 28,000 to 32,000 of a battleship's 36,000 to 44,000 triangles and nine in ten of a carrier's 129,000 to
+	 * 157,000, and most of what a fleet costs to make and to keep.
+	 */
+	TAutoConsoleVariable<int32> CVarDeckPlanes(
+		TEXT("tc.Speed.DeckPlanes"), 0,
+		TEXT("0 (as it comes): the aircraft on the decks of the campaign map's ships are built in the cards' fine form, as before. 1: in the form of the map's own air fleets and airfields, about a seventh of the triangles; a fleet is then about a quarter as heavy to draw, to make and to keep. The ships themselves are the same. Read as a fleet's ships are made, and as a ship is lost at sea: give it before the war is opened. Off until the Mac has timed and pictured it."),
+		ECVF_Default);
+
 	/** The lists of a form that tc.Speed.ModelFlat lifts out of the text. BuildRaw reads each of these through
 	 * NumbersOf and never from the tree itself, where with the switch on it would find them empty
 	 * (tests/waste-model-flat.test.ts holds it to that). A list not named here is read from the tree as ever. */
@@ -894,6 +906,7 @@ namespace
 	TFuture<void> WarmFuture;
 	int32 WarmSkipped = 0;
 	bool bWarmAll = false;
+	bool bWarmSea = false; // (tc.Speed.ModelWarmSea: the carrier aircraft a sea battle can show are queued, once)
 
 	/** Waits for the file in flight, if there is one, and puts what it read in the table. Game thread. */
 	void AdoptWarm()
@@ -1651,6 +1664,7 @@ bool FMiniatureMesh::bTrialTank = false;
 bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
+bool FMiniatureMesh::bDecksPlain = false;
 bool FMiniatureMesh::bMarkFit = false;
 bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
@@ -1659,6 +1673,11 @@ ShipPaintCore::Options FMiniatureMesh::ShipPaint;
 bool FMiniatureMesh::bPlaneGrit = false;
 double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
 int32 FMiniatureMesh::PlaneGritOwn = 0;
+
+bool FMiniatureMesh::DecksWanted()
+{
+	return CVarDeckPlanes.GetValueOnGameThread() != 0;
+}
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -2594,6 +2613,23 @@ void FMiniatureMesh::WarmModels(const TArray<FString>& Nations, int32 CalendarYe
 	// (what is new goes before what waits from an earlier month)
 	WarmQueue.Insert(Soon, 0);
 	WarmQueue.Append(Later);
+	// (tc.Speed.ModelWarmSea, 25 December 2026) The aircraft only a battle shows, which no table of the map names: the
+	// carrier aircraft a sea battle's strikes and covering fighters fly (Battle/SeaBattle.cpp ModelName's list, and every
+	// model Battle/SeaShow.cpp names). The first of each kind to come over a fleet was read in the frame that showed it: 92 ms
+	// of one frame for a Dauntless off Samar on the Mac, 24 December. Queued once, after the nations' own machines and
+	// before the rest; a name with no file of its own is passed over, so one that gets a file later is read with no change
+	// here. tests/speed-model-warm-sea.test.ts holds this list to the sea battle's.
+	if (!bWarmSea && TheaterSpeed::ModelWarmSea() != 0)
+	{
+		bWarmSea = true;
+		TArray<FString> Carried;
+		for (const TCHAR* Each : { TEXT("Wildcat"), TEXT("Hellcat"), TEXT("Seafire"), TEXT("Dauntless"), TEXT("Devastator"), TEXT("Avenger"), TEXT("Kate"), TEXT("Val"), TEXT("Skua"), TEXT("Swordfish") })
+		{
+			Add(Carried, Each, false);
+		}
+		WarmQueue.Append(Carried);
+		UE_LOG(LogTheater, Display, TEXT("Speed: %d carrier aircraft a sea battle can show are queued to be read ahead (tc.Speed.ModelWarmSea)"), Carried.Num());
+	}
 	// Tier D, once: every other file of the tables, the aircraft first, and the figures' files. Read last, and only while the
 	// models read hold less than tc.Speed.ModelWarmMB.
 	if (!bWarmAll && TheaterSpeed::ModelWarmMB() > 0)
@@ -2714,6 +2750,7 @@ void FMiniatureMesh::StopWarm()
 	WarmAsked.Reset();
 	WarmSkipped = 0;
 	bWarmAll = false; // (a table begun again queues the rest again; what is read is not read twice)
+	bWarmSea = false;
 	if (WarmFuture.IsValid())
 	{
 		WarmFuture.Wait(); // (the file in flight is read to its end; what it read is dropped, and read again if asked)
@@ -3319,6 +3356,7 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 	// battleship about as long as two army pieces side by side. They lie in echelon, bows to the right as the
 	// eye sees them, the biggest nearest.
 	const double Metre = 0.066 * Unit;
+	TGuardValue<bool> Decks(bDecksPlain, DecksWanted()); // (speed: the aircraft on their decks, tc.Speed.DeckPlanes)
 	for (int32 K = 0; K < Show.Num(); ++K)
 	{
 		const FVector Where((K - (Show.Num() - 1) * 0.5) * 4.2 * Unit, (K % 2 ? 2.4 : -1.8) * Unit, 0.02 * Unit);
@@ -4215,10 +4253,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		return X > -4.0 && X < 22.0 && Y > Site.PlotsNear - 4.0 && Y < Site.PlotsNear + 11.5;
 	};
 	auto NearQuay = [&](const FVector2D& M) { return Site.bQuay && FVector2D::DistSquared(M, Site.Quay) < FMath::Square(2.6 * Um); };
+	// (release 2, tc.Map.TrueSeats: whether any corner or side of so large a piece of ground lies over the sea. The floors
+	// of a capital's blocks stood out over the surf where only their middles were on land.)
+	auto OverSea = [&](double A, double B, double HalfA, double HalfB)
+	{
+		for (int32 Side = 0; Site.Sea && Side < 9; ++Side)
+		{
+			const FVector2D M = MapAt(A + (Side % 3 - 1) * HalfA, B + (Side / 3 - 1) * HalfB);
+			if (Site.Sea(M.X, M.Y))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
 	auto CanBuild = [&](double A, double B)
 	{
 		const FVector2D M = MapAt(A, B);
-		return (!Site.Dry || Site.Dry(M.X, M.Y)) && !InPlots(M) && !NearQuay(M);
+		return (!Site.Dry || Site.Dry(M.X, M.Y)) && !InPlots(M) && !NearQuay(M) && !OverSea(A, B, 0.42 * Um, 0.42 * Um);
 	};
 	TArray<FVector>* const AllWindows = Windows;
 	// (Not every house keeps a lamp in its window: a great city would be all lamps.)
@@ -4491,14 +4543,16 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 	};
 
 	// (a landmark in a packed capital is built smaller, by as much as its own breadth asks, to stand in its small square)
-	static const double FitsSmallSquare[9] = { 0.86, 0.9, 0.71, 0.84, 0.86, 0.68, 0.77, 0.6, 0.86 };
-	const double LU = U * (Site.bPacked ? FitsSmallSquare[FMath::Clamp(Site.Landmark, 0, 8)] : 1.0);
+	static const double FitsSmallSquare[10] = { 0.86, 0.9, 0.71, 0.84, 0.86, 0.68, 0.77, 0.6, 0.86, 0.6 };
+	const double LU = U * (Site.bPacked ? FitsSmallSquare[FMath::Clamp(Site.Landmark, 0, 9)] : 1.0);
 	// ---- A capital's own great building, known from the air. It stands in the great square.
-	auto Landmark = [&](int32 Kind, double StandA)
+	auto Landmark = [&](int32 Named, double StandA)
 	{
+		// (Athens' rock came with the painted towns; without them Athens has the arena, as it always had)
+		const int32 Kind = Named == 9 && !bTrim ? 7 : Named;
 		// (it stands on the far side of its square and is turned once to face the eye as a campaign begins, which
 		// looks north: its front is to the south. The long hall and the arena are stood broadside on.)
-		const double LYaw = Yaw0 + 180.0 + (Kind == 5 || Kind == 7 ? 90.0 : 0.0);
+		const double LYaw = Yaw0 + 180.0 + (Kind == 5 || Kind == 7 || Kind == 9 ? 90.0 : 0.0);
 		const FVector At = Stand(StandA, 0.0, 0.1);
 		const double R = FMath::DegreesToRadians(LYaw);
 		auto Off = [&](double Along, double Across, double Up) { return At + FVector(FMath::Cos(R) * Along - FMath::Sin(R) * Across, FMath::Sin(R) * Along + FMath::Cos(R) * Across, Up) * LU; };
@@ -4530,7 +4584,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			}
 		};
 		// (the palaces and the long hall have their rows of windows; a church, a castle, a citadel and an arena are bare stone)
-		TrimAs = Kind == 1 || Kind == 2 || Kind == 6 || Kind == 7 ? ETrim::Stone : ETrim::Own;
+		TrimAs = Kind == 1 || Kind == 2 || Kind == 6 || Kind == 7 || Kind == 9 ? ETrim::Stone : ETrim::Own;
 		bTrimStacks = false;
 		ON_SCOPE_EXIT { TrimAs = ETrim::Own; bTrimStacks = bStacks; };
 		switch (Kind)
@@ -4633,12 +4687,182 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		case 7: // an arena of the ancients, and a domed temple beside it
 		{
 			const FLinearColor Travertine = Sooted(FLinearColor(FColor::FromHex(TEXT("CDBF9F"))), 0.62f), Sand = Sooted(FLinearColor(FColor::FromHex(TEXT("B79C6C"))), 0.62f);
+			if (bTrim)
+			{
+				// (Release 2, tc.Map.TrueTowns; the Mac's picture of Rome of 25 December 2026, in which it was a lid of wood.) The
+				// arena as it has stood since the ancients: an oval ring of arches, its outer wall whole only on the far side from
+				// the eye and broken down in steps, so that the eye looks over the low near side into the bowl: ragged tiers of
+				// seats, and at the bottom the bare walls of the cellars. No dice: the rest of the town is what it was.
+				constexpr int32 Bays = 32;
+				const FColor Deep = FLinearColor(0.012f, 0.010f, 0.009f).ToFColor(true);
+				// (paler and greyer than the town's plaster: weathered stone, not boards)
+				const FLinearColor Pale = FMath::Lerp(Travertine, FLinearColor(0.34f, 0.33f, 0.30f), 0.55f) * 1.16f;
+				auto Tone = [&Pale](float Light) { return FLinearColor(Pale.R * Light, Pale.G * Light, Pale.B * Light).ToFColor(true); };
+				// a place on the oval: Rim is 0 at the edge of the arena's floor and 1 at the outer wall
+				auto Oval = [&Off](double Turned, double Rim, double Up) { return Off(0.92 + FMath::Lerp(0.72, 1.52, Rim) * FMath::Cos(Turned), FMath::Lerp(0.44, 1.30, Rim) * FMath::Sin(Turned), Up); };
+				const FVector Heart = Off(0.92, 0.0, 0.0);
+				auto Outward = [&Oval, &Heart](double Turned) { const FVector Way = Oval(Turned, 1.0, 0.0) - Heart; return FVector(Way.X, Way.Y, 0.0).GetSafeNormal(); };
+				// how high the outer wall still stands over each bay (four storeys, or what the masons left of it), and nothing where it is gone
+				auto Stands = [](int32 Bay)
+				{
+					const double Far = FMath::Sin(UE_DOUBLE_TWO_PI * (Bay + 0.5) / Bays); // 1 on the far side, -1 toward the eye
+					return Far > 0.38 ? 1.04 : Far > 0.05 ? 0.76 : Far > -0.20 ? 0.50 : 0.0;
+				};
+				for (int32 Bay = 0; Bay < Bays; ++Bay)
+				{
+					const double From = UE_DOUBLE_TWO_PI * Bay / Bays, To = UE_DOUBLE_TWO_PI * (Bay + 1) / Bays, Mid = 0.5 * (From + To);
+					const FVector Out = Outward(Mid);
+					const float Worn = 0.80f + 0.34f * TheaterMapTowns::Throw(static_cast<uint32>(Bay), 41u);
+					const double Ragged = 0.05 * TheaterMapTowns::Throw(static_cast<uint32>(Bay), 42u);
+					// a wall of arches, storey upon storey
+					auto Arches = [&](double Rim, double High, int32 Storeys, double Storey)
+					{
+						Quad(Oval(From, Rim, 0.0), Oval(To, Rim, 0.0), Oval(To, Rim, High), Oval(From, Rim, High), Out, Tone(Worn));
+						for (int32 Row = 0; Row < Storeys; ++Row)
+						{
+							const double A = FMath::Lerp(From, To, 0.24), B = FMath::Lerp(From, To, 0.76), Sill = Storey * Row + 0.03, Head = Storey * (Row + 1) - 0.055;
+							Quad(Oval(A, Rim + 0.014, Sill), Oval(B, Rim + 0.014, Sill), Oval(B, Rim + 0.014, Head), Oval(A, Rim + 0.014, Head), Out, Deep);
+						}
+					};
+					const double High = Stands(Bay), Next = Stands((Bay + 1) % Bays);
+					if (High > 0.0)
+					{
+						Arches(1.0, High, High > 0.6 ? 3 : 2, 0.24);
+						Quad(Oval(From, 0.93, High), Oval(To, 0.93, High), Oval(To, 1.0, High), Oval(From, 1.0, High), FVector::UpVector, Tone(1.12f * Worn));
+						Quad(Oval(From, 0.93, 0.44), Oval(To, 0.93, 0.44), Oval(To, 0.93, High), Oval(From, 0.93, High), -Out, Tone(0.62f * Worn));
+					}
+					if (FMath::Abs(High - Next) > 0.01)
+					{
+						// (where the wall breaks off, its end is seen)
+						const double Low = FMath::Min(High, Next), Top = FMath::Max(High, Next);
+						const FVector Along = Oval(To + 0.1, 1.0, 0.0) - Oval(To, 1.0, 0.0);
+						Quad(Oval(To, 0.86, Low), Oval(To, 1.0, Low), Oval(To, 1.0, Top), Oval(To, 0.86, Top), High > Next ? Along : -Along, Tone(0.78f));
+					}
+					// the inner ring, which stands all the way round, and the corridor's broken vaults between the two
+					const double Inner = 0.47 + Ragged;
+					if (High <= 0.0)
+					{
+						Arches(0.86, Inner, 2, 0.225);
+					}
+					Quad(Oval(From, 0.76, Inner), Oval(To, 0.76, Inner), Oval(To, High > 0.0 ? 0.93 : 0.86, Inner), Oval(From, High > 0.0 ? 0.93 : 0.86, Inner), FVector::UpVector, Tone(0.92f * Worn));
+					// the tiers, falling to the floor: each darker than the last, some broken away to the vaults under them
+					static const double Rims[5] = { 0.76, 0.55, 0.36, 0.17, 0.0 }, Ups[5] = { 0.44, 0.33, 0.22, 0.14, 0.12 };
+					for (int32 Tier = 0; Tier < 4; ++Tier)
+					{
+						const float Lot = TheaterMapTowns::Throw(static_cast<uint32>(Bay), 50u + static_cast<uint32>(Tier));
+						const float Light = Lot < 0.22f ? 0.30f : (0.74f - 0.09f * Tier) * (0.82f + 0.36f * Lot);
+						Quad(Oval(From, Rims[Tier + 1], Ups[Tier + 1]), Oval(To, Rims[Tier + 1], Ups[Tier + 1]), Oval(To, Rims[Tier], Ups[Tier]), Oval(From, Rims[Tier], Ups[Tier]), FVector(-Out.X, -Out.Y, 1.6), Tone(Light));
+					}
+					Quad(Oval(From, 0.0, 0.02), Oval(To, 0.0, 0.02), Oval(To, 0.0, 0.12), Oval(From, 0.0, 0.12), -Out, Tone(0.5f));
+				}
+				// the floor: dark cellars with their long walls, and a strip of it laid again at one end
+				Box(Off(0.92, 0.0, 0.025), FVector(1.44, 0.88, 0.01) * LU, FLinearColor(0.035f, 0.030f, 0.024f), LYaw);
+				for (int32 Wall = 0; Wall < 5; ++Wall)
+				{
+					const double Across = (Wall - 2) * 0.15;
+					Box(Off(0.86, Across, 0.065), FVector(1.18 - 2.2 * Across * Across, 0.035, 0.08) * LU, Pale * 0.55f, LYaw);
+				}
+				Box(Off(1.44, 0.0, 0.11), FVector(0.22, 0.52, 0.02) * LU, Sand * 0.8f, LYaw);
+				// the temple: its drum, two steps to a low dome with its eye open to the sky, and its porch of columns toward the eye
+				Pillar(Off(-1.6, 0.12, 0.0), 0.78 * LU, 0.78 * LU, 0.62 * LU, Pale * 0.80f, 20);
+				Pillar(Off(-1.6, 0.12, 0.62), 0.73 * LU, 0.70 * LU, 0.06 * LU, Pale * 0.6f, 20);
+				const FLinearColor Leaden = Sooted(FLinearColor(FColor::FromHex(TEXT("7E7B70"))), 0.5f);
+				Ball(Off(-1.6, 0.12, 0.66), FVector(1.32, 1.32, 0.72) * LU, Leaden, 5, 18);
+				Pillar(Off(-1.6, 0.12, 0.985), 0.15 * LU, 0.13 * LU, 0.045 * LU, FLinearColor(0.012f, 0.010f, 0.009f), 10);
+				House(Off(-1.6, -0.86, 0.44), 0.62 * LU, 1.06 * LU, 0.10 * LU, 0.22 * LU, Pale * 0.9f, Rust, LYaw + 90.0);
+				Box(Off(-1.6, -0.72, 0.22), FVector(0.92, 0.30, 0.44) * LU, Pale * 0.6f, LYaw);
+				for (int32 Column = 0; Column < 6; ++Column)
+				{
+					Pillar(Off(-1.6 + (Column - 2.5) * 0.18, -1.12, 0.0), 0.045 * LU, 0.038 * LU, 0.44 * LU, Pale, 6);
+				}
+				break;
+			}
 			Pillar(Off(0.9, 0.0, 0.0), 1.55 * LU, 1.5 * LU, 0.75 * LU, Travertine, 22);
 			Pillar(Off(0.9, 0.0, 0.752), 1.2 * LU, 1.2 * LU, 0.01 * LU, Sooted(FLinearColor(FColor::FromHex(TEXT("9A8D74"))), 0.66f), 22);
 			Pillar(Off(0.9, 0.0, 0.764), 0.7 * LU, 0.7 * LU, 0.01 * LU, Sand, 22);
 			Pillar(Off(-1.6, 0.0, 0.0), 0.8 * LU, 0.8 * LU, 0.62 * LU, Travertine, 16);
 			Ball(Off(-1.6, 0.0, 0.62), FVector(1.5, 1.5, 0.8) * LU, Sooted(FLinearColor(FColor::FromHex(TEXT("8E8A7C"))), 0.66f), 4, 14);
 			House(Off(-0.75, 0.0, 0.0), 0.5 * LU, 1.0 * LU, 0.5 * LU, 0.2 * LU, Travertine, Travertine, LYaw + 90.0);
+			break;
+		}
+		case 9: // a sacred rock over the town, and the marble temple of the ancients on it (only with bTrim)
+		{
+			constexpr int32 Crags = 26;
+			constexpr double Brow = 1.30; // how high the rock's top lies
+			const FLinearColor Marble = Sooted(FLinearColor(FColor::FromHex(TEXT("E2D9C4"))), 0.74f), Rock = Sooted(FLinearColor(FColor::FromHex(TEXT("9A917F"))), 0.66f), Dusty = Sooted(FLinearColor(FColor::FromHex(TEXT("B4A585"))), 0.52f);
+			// its outline, from the foot (0) to the brow (1): a long rock, ragged, and the way up at its western end
+			auto Edge = [&Off](int32 Crag, double Climb, double Up)
+			{
+				const int32 Which = Crag % Crags;
+				const double Turned = UE_DOUBLE_TWO_PI * Which / Crags, Jut = (TheaterMapTowns::Throw(static_cast<uint32>(Which), 61u + (Climb > 0.5 ? 1u : 0u)) - 0.5) * 0.16;
+				return Off((FMath::Lerp(2.52, 2.10, Climb) + Jut) * FMath::Cos(Turned), (FMath::Lerp(1.36, 1.08, Climb) + Jut) * FMath::Sin(Turned), Up);
+			};
+			for (int32 Crag = 0; Crag < Crags; ++Crag)
+			{
+				const FVector Out = Off(FMath::Cos(UE_DOUBLE_TWO_PI * (Crag + 0.5) / Crags), FMath::Sin(UE_DOUBLE_TWO_PI * (Crag + 0.5) / Crags), 0.35) - Off(0.0, 0.0, 0.0);
+				const float Sunned = 0.66f + 0.62f * TheaterMapTowns::Throw(static_cast<uint32>(Crag), 63u);
+				const double Ledge = 0.46 + 0.22 * TheaterMapTowns::Throw(static_cast<uint32>(Crag), 64u), NextLedge = 0.46 + 0.22 * TheaterMapTowns::Throw(static_cast<uint32>((Crag + 1) % Crags), 64u);
+				// scree and scrub, then bare cliff, then the old wall along the brow
+				Quad(Edge(Crag, 0.0, 0.0), Edge(Crag + 1, 0.0, 0.0), Edge(Crag + 1, 0.55, NextLedge), Edge(Crag, 0.55, Ledge), Out, FLinearColor(Rock.R * 0.72f * Sunned, Rock.G * 0.80f * Sunned, Rock.B * 0.62f * Sunned).ToFColor(true));
+				Quad(Edge(Crag, 0.55, Ledge), Edge(Crag + 1, 0.55, NextLedge), Edge(Crag + 1, 1.0, Brow - 0.10), Edge(Crag, 1.0, Brow - 0.10), Out, FLinearColor(Rock.R * Sunned, Rock.G * Sunned, Rock.B * Sunned).ToFColor(true));
+				Quad(Edge(Crag, 1.0, Brow - 0.10), Edge(Crag + 1, 1.0, Brow - 0.10), Edge(Crag + 1, 1.0, Brow + 0.05), Edge(Crag, 1.0, Brow + 0.05), Out, FLinearColor(Marble.R * 0.62f * Sunned, Marble.G * 0.60f * Sunned, Marble.B * 0.55f * Sunned).ToFColor(true));
+				Quad(Edge(Crag, 1.0, Brow), Edge(Crag + 1, 1.0, Brow), Off(0.0, 0.0, Brow), Off(0.0, 0.0, Brow), FVector::UpVector, FLinearColor(Dusty.R * (0.8f + 0.25f * Sunned), Dusty.G * (0.8f + 0.25f * Sunned), Dusty.B * (0.8f + 0.25f * Sunned)).ToFColor(true));
+			}
+			// the great temple: steps, a ring of columns, the beam over them, gables at its ends, and no roof, for that was blown away long ago
+			const double MiddleA = -0.42, MiddleB = -0.16, Floor = Brow + 0.08;
+			Box(Off(MiddleA, MiddleB, Brow + 0.02), FVector(2.06, 1.02, 0.08) * LU, Marble * 0.72f, LYaw);
+			Box(Off(MiddleA, MiddleB, Brow + 0.06), FVector(1.96, 0.92, 0.06) * LU, Marble * 0.86f, LYaw);
+			for (int32 Along = 0; Along < 13; ++Along)
+			{
+				for (int32 Across = 0; Across < 6; ++Across)
+				{
+					if (Along == 0 || Along == 12 || Across == 0 || Across == 5)
+					{
+						// (the shell of 1687 took three from the middle of the southern side)
+						const bool bStump = Across == 0 && Along >= 6 && Along <= 8;
+						Pillar(Off(MiddleA + (Along - 6) * 0.152, MiddleB + (Across - 2.5) * 0.158, Floor), 0.044 * LU, 0.035 * LU, (bStump ? 0.12 + 0.05 * (Along - 6) : 0.46) * LU, Marble, 6);
+					}
+				}
+			}
+			for (const double Flank : { -1.0, 1.0 })
+			{
+				if (Flank > 0.0)
+				{
+					Box(Off(MiddleA, MiddleB + 0.395, Floor + 0.51), FVector(1.92, 0.11, 0.10) * LU, Marble * 0.92f, LYaw);
+				}
+				else
+				{
+					Box(Off(MiddleA - 0.55, MiddleB - 0.395, Floor + 0.51), FVector(0.82, 0.11, 0.10) * LU, Marble * 0.92f, LYaw);
+					Box(Off(MiddleA + 0.68, MiddleB - 0.395, Floor + 0.51), FVector(0.56, 0.11, 0.10) * LU, Marble * 0.92f, LYaw);
+				}
+				// (an end: its beam, and the gable over it)
+				const double End = MiddleA + Flank * 0.912;
+				Box(Off(End, MiddleB, Floor + 0.51), FVector(0.11, 0.90, 0.10) * LU, Marble * 0.92f, LYaw);
+				for (const double Toward : { -1.0, 1.0 })
+				{
+					Quad(Off(End + Toward * 0.05, MiddleB - 0.45, Floor + 0.56), Off(End + Toward * 0.05, MiddleB + 0.45, Floor + 0.56), Off(End + Toward * 0.05, MiddleB, Floor + 0.76), Off(End + Toward * 0.05, MiddleB, Floor + 0.76), Off(Toward, 0.0, 0.0) - Off(0.0, 0.0, 0.0), (Marble * 0.84f).ToFColor(true));
+					Quad(Off(End - 0.05, MiddleB + Toward * 0.45, Floor + 0.56), Off(End + 0.05, MiddleB + Toward * 0.45, Floor + 0.56), Off(End + 0.05, MiddleB, Floor + 0.76), Off(End - 0.05, MiddleB, Floor + 0.76), Off(0.0, Toward * 0.4, 1.0) - Off(0.0, 0.0, 0.0), Marble.ToFColor(true));
+				}
+			}
+			// what is left of its hall within
+			Box(Off(MiddleA + 0.44, MiddleB, Floor + 0.17), FVector(0.05, 0.52, 0.34) * LU, Marble * 0.7f, LYaw);
+			Box(Off(MiddleA + 0.18, MiddleB + 0.24, Floor + 0.13), FVector(0.56, 0.05, 0.26) * LU, Marble * 0.7f, LYaw);
+			Box(Off(MiddleA - 0.52, MiddleB + 0.24, Floor + 0.10), FVector(0.44, 0.05, 0.20) * LU, Marble * 0.7f, LYaw);
+			// the lesser temple on the northern brow, with its porch, and the gate at the head of the way up
+			TArray<FVector>* const Lamps = Windows;
+			Windows = nullptr; // (nobody has lit a lamp in it for a long time)
+			House(Off(-0.05, 0.70, Brow), 0.72 * LU, 0.34 * LU, 0.36 * LU, 0.09 * LU, Marble * 0.88f, Marble * 0.6f, LYaw);
+			Windows = Lamps;
+			Box(Off(1.50, 0.16, Brow + 0.18), FVector(0.30, 0.74, 0.36) * LU, Marble * 0.8f, LYaw);
+			Box(Off(1.62, 0.16, Brow + 0.42), FVector(0.62, 0.80, 0.07) * LU, Marble * 0.9f, LYaw);
+			for (int32 Column = 0; Column < 5; ++Column)
+			{
+				Pillar(Off(1.86, 0.16 + (Column - 2) * 0.17, Brow), 0.040 * LU, 0.034 * LU, 0.39 * LU, Marble, 6);
+				if (Column < 4)
+				{
+					Pillar(Off(-0.47, 0.565 + Column * 0.09, Brow), 0.026 * LU, 0.022 * LU, 0.36 * LU, Marble, 5);
+				}
+			}
 			break;
 		}
 		case 8: // a triumphal gate before the palace
@@ -4690,14 +4914,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		}
 		const double Sea = FMath::DegreesToRadians(Site.SeaBearing);
 		const FVector Seaward(FMath::Cos(Sea), FMath::Sin(Sea), 0.0), Shoreline(-FMath::Sin(Sea), FMath::Cos(Sea), 0.0); // (on the table: north is +X, east +Y)
-		const FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		if (Site.bQuayLow)
+		{
+			Edge.Z = FMath::Clamp(Edge.Z, 0.15 * PerMap, 0.32 * PerMap);
+		}
 		const double ShoreYaw = Site.SeaBearing + 90.0;
 		TrimAs = ETrim::Paving;
 		Box(Edge - Seaward * (0.25 * U) + FVector(0.0, 0.0, 0.05 * U), FVector(3.4, 0.8, 0.1) * U, Cobbles, ShoreYaw);
 		TrimAs = ETrim::Works;
 		for (const double Along : { -0.9, 0.5 })
 		{
-			House(Edge - Seaward * (0.95 * U) + Shoreline * (Along * U), 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
+			FVector Shed = Edge - Seaward * (0.95 * U) + Shoreline * (Along * U);
+			if (Site.bQuayLow)
+			{
+				const FVector Behind = (Shed - Edge) / PerMap; // (on the table: north and east of the quay, in the map's units)
+				Shed.Z = FMath::Clamp(Site.Ground(Site.Quay.X + Behind.Y, Site.Quay.Y - Behind.X, -0.04).Z, FMath::Max(Edge.Z, Site.QuayBack * PerMap), 1.4 * PerMap);
+			}
+			House(Shed, 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
 		}
 		TrimAs = ETrim::Stone; // (the cranes, the lighthouse and the ships)
 		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
@@ -4731,8 +4965,12 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		// Two merchant ships lying alongside: a black hull, a white house amidships, a funnel and two masts.
 		for (const double Along : { -1.05, 1.15 })
 		{
+			if ((Site.Berths & (Along < 0.0 ? 1 : 2)) == 0)
+			{
+				continue; // (release 2, tc.Map.TrueQuays: she would lie on the beach)
+			}
 			const FVector Berth = Edge + Seaward * (0.72 * U) + Shoreline * (Along * U);
-			const FVector Afloat(Berth.X, Berth.Y, Edge.Z - 0.02 * U);
+			const FVector Afloat(Berth.X, Berth.Y, Site.bQuayLow ? 0.03 * PerMap : Edge.Z - 0.02 * U);
 			const double Long = 1.9 * U;
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.2), 0.0, 0.085, HullBlack);
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.16), 0.085, 0.092, DeckPlanks);
@@ -5063,10 +5301,13 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			// How near this block is to the town's edge on its own bearing: the town thins out there, wherever
 			// that edge lies.
 			const double Local = Far / Limit;
+			// (release 2, tc.Map.TrueSeats: a block that would reach out over the sea has no floor and no terraces, only houses
+			// standing apart on what is dry of it)
+			const bool bAshore = !OverSea(A, B, PitchA * 0.52, PitchB * 0.52);
 			// The floor of the town: cobbles that meet the next block's at the heart, and toward the edge a smaller
 			// and lower patch of trodden earth under each block, so that the town has no hard square edge.
 			const double Fade = bPacked ? 0.8 * FMath::SmoothStep(0.66, 1.0, Ring) : FMath::Max(FMath::SmoothStep(Heart * 0.85, Middle, Ring), FMath::SmoothStep(0.6, 0.94, Local));
-			if (Fade < 0.97)
+			if (Fade < 0.97 && bAshore)
 			{
 				TrimAs = ETrim::Paving;
 				Box(Stand(A, B, 0.0), FVector(FMath::Lerp(PitchA, BlockA, Fade) * PerMap * 1.02, FMath::Lerp(PitchB, BlockB, Fade) * PerMap * 1.02, FMath::Lerp(0.2, 0.06, Fade) * U),
@@ -5083,7 +5324,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			const bool bTurned = ((((I >> 1) * 73856093) ^ ((J >> 1) * 19349663) ^ (Site.Seed * 83492791)) & 4) != 0;
 			// (A town packed into a small province is built tight and tall: closed blocks round its square, half as
 			// tall again, and tall terraces to its edge, with no parks and no houses standing apart.)
-			const bool bClosed = bSquareCorner || (bPacked ? (FMath::Abs(A) < SquareHalfA + PitchA && FMath::Abs(B) < SquareHalfB + PitchB) : (Ring < Heart && Local < 0.86));
+			const bool bClosed = bAshore && (bSquareCorner || (bPacked ? (FMath::Abs(A) < SquareHalfA + PitchA && FMath::Abs(B) < SquareHalfB + PitchB) : (Ring < Heart && Local < 0.86)));
 			const double Storeys = bPacked ? 1.3 : bGrandTall ? TheaterGrandCity::Storeys(Ring, Heart, Middle) : 1.0;
 			if (bClosed)
 			{
@@ -5151,7 +5392,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 					Bright.Add(MapAt(A, B));
 				}
 			}
-			else if (bPacked || Local < (bCapital ? 0.88 : 0.8))
+			else if (bAshore && (bPacked || Local < (bCapital ? 0.88 : 0.8)))
 			{
 				if (!bPacked && Dice.FRand() < 0.08f)
 				{
@@ -5208,7 +5449,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			else
 			{
 				// The edge: houses standing apart, each its own way, with trees in their gardens.
-				const int32 Homes = Dice.RandRange(1, 3);
+				const int32 Homes = Dice.RandRange(1, 3) + (bAshore ? 0 : 1);
 				for (int32 K = 0; K < Homes; ++K)
 				{
 					const double HA = A + Dice.FRandRange(-0.55f, 0.55f) * Um, HB = B + Dice.FRandRange(-0.4f, 0.4f) * Um;

@@ -6,6 +6,7 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignUnitTable.h"
 #include "Campaign/FleetHeading.h"
+#include "Campaign/MapStandard.h" // (release 2, tc.Map.FlagsHome: a grown flag flies over its own army)
 #include "Campaign/ShipRide.h"
 #include "Campaign/ShipSmoke.h"
 #include "Campaign/ShipWay.h"
@@ -838,6 +839,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	const FVector Pole(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece
 	// (The standard is a thing of its own, standing on the foot of its pole: see the header.)
 	StandardFoot = Pole + FVector(0.0, 0.0, Top);
+	StandardHangs = 0.0;
 	Standard = NewObject<USceneComponent>(this);
 	Standard->SetupAttachment(Root);
 	Standard->SetRelativeLocation(StandardFoot);
@@ -1003,6 +1005,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	const double PlateHeight = FMath::Min(FlagHeight * 0.56, 2.7 * U); // (the same height as before the flag was made smaller)
 	const double PlateWidth = PlateHeight * (0.95 + 0.5 * Figure.Len());
 	const FVector PlateAt = Pole + FVector(0.0, Hoist + PlateWidth * 0.5, FlagAt.Z - FlagHeight * 0.5 - 0.35 * U - PlateHeight * 0.5);
+	StandardHangs = PlateAt.Z - PlateHeight * 0.5 - StandardFoot.Z;
 	Staff.Box(PlateAt - StandardFoot, FVector(0.2 * U, PlateWidth, PlateHeight), FLinearColor(FColor::FromHex(TEXT("15130F"))));
 	Staff.Box(PlateAt - StandardFoot + FVector(0.0, 0.0, PlateHeight * 0.5), FVector(0.26 * U, PlateWidth + 0.1 * U, 0.14 * U), BrassPaint);
 	Staff.Box(PlateAt - StandardFoot - FVector(0.0, 0.0, PlateHeight * 0.5), FVector(0.26 * U, PlateWidth + 0.1 * U, 0.14 * U), BrassPaint);
@@ -1143,6 +1146,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 				continue;
 			}
 			const double TopZ = PlateAt.Z - PlateHeight * 0.5 - 0.45 * U - Index * (PennantHigh + 0.3 * U);
+			StandardHangs = TopZ - PennantHigh - StandardFoot.Z;
 			const double Near = Pole.Y + Hoist, Far = Near + PennantWide;
 			const TArray<FVector> Corners = { FVector(Pole.X, Near, TopZ), FVector(Pole.X, Far, TopZ), FVector(Pole.X, Near, TopZ - PennantHigh), FVector(Pole.X, Far, TopZ - PennantHigh) };
 			TArray<FVector> Facing;
@@ -1158,6 +1162,10 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	if (Cloth && What == 0 && !bGlimpsed)
 	{
 		BargainLayer::HangPennant(Map, Cloth, Corps, Pole.X, Pole.Y + Hoist, PlateAt.Z - PlateHeight * 0.5 - 0.45 * U, FlagWidth, U);
+		if (Corps.ContainsByPredicate([](const FViewCorps& Unit) { return !Unit.Vol.IsEmpty(); }))
+		{
+			StandardHangs -= FlagWidth * 0.46 / 1.5 + 0.3 * U; // (it hangs in the first slot under the allies')
+		}
 	}
 
 	// The mesh is done: hand it over.
@@ -1474,17 +1482,27 @@ void AArmyPiece::TurnStandard()
 	const float Turned = StandardTurnNow();
 	if (bHeaded || bStandardTurned)
 	{
-		Standard->SetRelativeLocationAndRotation(FRotator(0.0f, Turned, 0.0f).RotateVector(StandardFoot), FRotator(-StandardTilt, Turned, 0.0f));
+		Standard->SetRelativeLocationAndRotation(FRotator(0.0f, Turned, 0.0f).RotateVector(StandardStands()), FRotator(-StandardTilt, Turned, 0.0f));
 		bStandardTurned = bHeaded;
 		return;
 	}
-	Standard->SetRelativeRotation(FRotator(-StandardTilt, 0.0f, 0.0f));
+	Standard->SetRelativeLocationAndRotation(StandardStands(), FRotator(-StandardTilt, 0.0f, 0.0f));
+}
+
+FVector AArmyPiece::StandardStands() const
+{
+	if (StandardScale <= 1.0f || !ACampaignMapActor::FlagsHomeWanted())
+	{
+		return StandardFoot;
+	}
+	const double Own = FMath::Max(GetActorScale3D().X, 0.1);
+	return StandardFoot - FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector(FVector(0.0, 0.0, TheaterMapStandard::LetDown(StandardHangs, StandardScale) / Own));
 }
 
 FVector AArmyPiece::OnStandard(const FVector& Point) const
 {
 	const double Own = FMath::Max(GetActorScale3D().X, 0.1);
-	const FVector Stood = StandardFoot + FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector((Point - StandardFoot) * (StandardScale / Own));
+	const FVector Stood = StandardStands() + FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector((Point - StandardFoot) * (StandardScale / Own));
 	return bHeaded ? FRotator(0.0f, StandardTurnNow(), 0.0f).RotateVector(Stood) : Stood; // (turned to the eye with the standard)
 }
 

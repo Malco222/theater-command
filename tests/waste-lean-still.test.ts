@@ -116,7 +116,8 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     expect(still).toMatch(/TAutoConsoleVariable<int32> CVarLeanStillResend\(\s*TEXT\("tc\.Speed\.LeanStillResend"\), 100,/);
     expect(still).toMatch(/const bool bOffChip = Still && Still->Keeps && Still->SceneProxy == nullptr;/);
     // (a lean model is drawn as a still mesh also with tc.Speed.StillMeshes 0: the old way would find nothing to draw)
-    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
+    // (and so is one whose sections turn: tests/waste-map-runs.test.ts)
+    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps && !bTurns\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
   });
 
   it('each lean kind is made where it is known to be, without collision, and laid without collision', () => {
@@ -186,6 +187,7 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     // mesh: tests/speed-lean-still-count.test.ts.)
     const known: Record<string, Record<string, number>> = {
       'Campaign/ArmyPiece.cpp': { Body: 3 }, // (an army's own body, of the kind "Body")
+      'Campaign/CampaignCardGround.cpp': { Ground: 1 }, // (a card's painted ground: a plain procedural mesh of its own, never a lean kind)
       'Campaign/CampaignMapActor.cpp': {
         Of: 2, // (the seam's keeper and its copier: the list above)
         LightsMesh: 1,

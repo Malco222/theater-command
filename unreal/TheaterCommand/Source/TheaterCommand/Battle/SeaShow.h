@@ -282,6 +282,11 @@ namespace SeaShow
 		Vec At;              // her waterline amidships (Z 0 afloat)
 		/** Degrees: heading clockwise from north; heel (plus: starboard side down), pitch (plus: bow up). */
 		double Heading = 0.0, Heel = 0.0, Pitch = 0.0;
+		/** Degrees, plus bow up: her pitch as the sea would have it. The sea is drawn level about her, so Pitch is held to what
+		 * shows no red bottom; the spray her bow throws goes by this. */
+		double SeaPitch = 0.0;
+		/** Metres over the still sea: the wave at her stem, where the waves carry her (Rider; else 0). For the spray as well. */
+		double StemSea = 0.0;
 		/** Degrees, plus bow up: a boat's angle diving or surfacing, her pitch less the sea's (0 for a ship). */
 		double DiveAngle = 0.0;
 		double Heave = 0.0;  // metres: how far the swell lifts her (plus) or lets her fall from her waterline
@@ -326,6 +331,20 @@ namespace SeaShow
 		 * boat's as she goes); a prize, taken (she stays afloat as she was, her Down held). The convoy looks draw the flag. */
 		double Struck = -1.0, Lowered = -1.0;
 		bool bPrize = false;
+	};
+
+	/**
+	 * Who carries the ships on the sea as it is drawn, in place of the show's own table of swings (the row "hullsea":
+	 * Battle/HullSeaRide). Asked for every ship but a submarine as each frame is told, and only what is told of her changes: how
+	 * she heels, pitches and lifts. Nothing the show decides, counts or checks reads any of it.
+	 */
+	class Rider
+	{
+	public:
+		virtual ~Rider() = default;
+		/** At battle time T: Her as told so far, with her place, way and class; to be set, her Heel, Pitch, SeaPitch, Heave
+		 * and StemSea. TurnHeel: her lean in the turn she is in (degrees, as Heel). */
+		virtual void Ride(double T, double TurnHeel, ShipOut& Her) = 0;
 	};
 
 	/** One aircraft of a carrier's strike or a raid from the coast, as it is to be drawn. */
@@ -542,9 +561,8 @@ namespace SeaShow
 	 * heavy shell (300 mm and up) that strikes her and each bomb that bursts close aboard her (within CloseAboard of her side).
 	 * Its rate falls to nothing over 10 to 30 minutes, and stops where she goes down (her oil on the sea is then her slick).
 	 * Its numbers are hashed from the battle's seed, her key and the hole's number on her (Hashed): the show draws nothing for
-	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). This
-	 * round records it only, read only (Show::OilLeaks): the lane that lays it on the sea is the effects thread's sea_leak and
-	 * the scene's DrawMarks, the next round, behind a switch of its own that nothing reads yet.
+	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). It is
+	 * read only (Show::OilLeaks): Battle/SeaOil lays it on the sea, under -TheaterSeaOil=1 (row "seaoil").
 	 */
 	struct OilLeak
 	{
@@ -558,8 +576,14 @@ namespace SeaShow
 		double Life = 600.0; // seconds it runs, falling to nothing: 600 to 1,800
 		double Until = -1.0; // battle time it stopped short: she went down (below 0: it runs its life out)
 		/** Its rate at battle time T: 0 before she is holed, Rate0 as she is, falling smoothly (as the square of the share of
-		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. */
-		double RateAt(double T) const;
+		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. (Here whole: Battle/SeaOil needs no more of the show) */
+		double RateAt(double T) const
+		{
+			// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
+			if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
+			const double Left = 1.0 - (T - From) / Life;
+			return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
+		}
 		/** Its Rate0 and Life from the hash of Seed, Ship, Hole and What (the rest left as it is): a torpedo's hole 0.6 to 1,
 		 * a heavy shell's 0.2 to 0.45, a bomb's close aboard 0.1 to 0.3; each 600 to 1,800 s. */
 		static void Hashed(uint64_t Seed, OilLeak& Leak);
@@ -720,15 +744,44 @@ namespace SeaShow
 	{
 		int Most = 14, FarMost = 6;
 		double Life = 9.0, Far = 3500.0;
+		/** So many of the Most are kept for what falls within KeptWithin of the eye (0: none, as made): the film camera's, while
+		 * it waits beside a ship for the salvo on its way to her, which found no room left by the destroyers' fire elsewhere. */
+		int Kept = 0;
+		double KeptWithin = 900.0;
+		/**
+		 * The room while a column is one moving picture with the water it flings out (the row seafling and its film there:
+		 * FBattleEffects::HasFilmFling): 34 pieces of the kit's 3,000, not 300 to 450. In the room as made, near half of the
+		 * shells that fell found it full and threw up nothing, some of them 160 m from the film camera
+		 * (Tools/sea_director: a battle of 21 ships had up to 65 to stand at once).
+		 */
+		void Filmed()
+		{
+			Most = 48;
+			FarMost = 36;
+			CloseMost = 7;
+		}
+		/** So many at once within Close of the eye, and the Kept besides (0: as many as there is room for): each of them fills
+		 * much of the picture, and a dozen would paint it ten times over. */
+		int CloseMost = 0;
+		static constexpr double Close = 400.0;
+		/** Whether a shell's fall is heard as well as seen: every one near the eye, and of those farther off as many as when
+		 * no more than 14 stood, so that the sea far away does not take the sounds of the guns. */
+		bool Heard(double T, double FromEye) const { return FromEye <= Near || Standing(T) <= 14; }
 		int Peak = 0, Given = 0, Refused = 0;
 		bool Take(double T, double FromEye);
 		int Standing(double T) const;
+		/** So many of the Most a destroyer's light shells leave free where they fall more than Near from the eye: where every
+		 * ship fires at once they took the whole room, and a cruiser's or a battleship's salvo fell beside the ship being
+		 * watched with no water thrown up. */
+		static constexpr int BigKept = 6;
+		static constexpr double Near = 900.0;
+		bool RoomForLight(double T, double FromEye) const { return FromEye <= Near || Standing(T) < Most - BigKept; }
 
 	private:
 		struct Lot
 		{
 			double Until = 0.0;
-			bool bFar = false;
+			bool bFar = false, bClose = false;
 		};
 		std::vector<Lot> Lots;
 	};
@@ -889,6 +942,11 @@ namespace SeaShow
 		 * her bow than that. */
 		static constexpr double DeckGunArc = 145.0, MerchantGunArc = 150.0;
 
+		/** Who carries the ships on the sea (none: the show's own table); kept by the caller for as long as the show has it. */
+		void SetRider(Rider* To) { Carrier = To; }
+		/** Whether the waves carry them: how often she meets one is then in her ride already. */
+		bool Ridden() const { return Carrier != nullptr; }
+
 		/** Where the camera is (board metres): columns and screens near it come first when the room is short. */
 		Vec Eye;
 
@@ -910,7 +968,7 @@ namespace SeaShow
 		/** Where ships went down: her wreckage, boats and rafts; her oil; her men in the water. */
 		const std::vector<FloatOut>& Floats() const { return OutFloats; }
 		const std::vector<SlickOut>& Slicks() const { return OutSlicks; }
-		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only, nothing draws them yet. */
+		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only (Battle/SeaOil lays it). */
 		const std::vector<OilLeak>& OilLeaks() const { return Leaks; }
 		/** Whether the show keeps its OilLeaks (true, as made). The cloud test plays a battle without them too and holds the
 		 * two to one show, ship for ship and effect for effect: the record moves nothing and draws nothing. */
@@ -920,6 +978,20 @@ namespace SeaShow
 		 * whose counts are the men in the water. A captor's whaler and its oarsmen (Swim::Boat, On its key) are here too. */
 		const std::vector<ManOut>& Hands() const { return OutHands; }
 		const std::vector<FloatOut>& Whalers() const { return OutWhalers; }
+		/** A ship still afloat whose men leave her, or are about to: for her crew on her deck (Battle/ShipCrew), who gather
+		 * at her rail before these go over it. */
+		struct Leaver
+		{
+			int Ship = 0;
+			double Start = 0.0, End = 0.0; // they go over between these (battle time)
+			int Men = 0, Out = 0;          // the show's own: in all, and over by now
+			bool bLeft = false;            // in good order (sea:abandon)
+			bool bStruck = false;          // a boat that struck: Hands are her crew now
+		};
+		void Leavers(std::vector<Leaver>& Out) const;
+		/** Most of ship Ship's men, and her rafts, go over that side of her from now (+1 her starboard, -1 her port): the high
+		 * one as the scene draws her, where her crew gather. Unsaid, her windward side. */
+		void OverSide(int Ship, double Side);
 		/** The share of the men in the water the show keeps (1: every man; less where there were more than the room). */
 		double MenShare() const { return Check.MenReal > 0 ? static_cast<double>(Check.MenKept) / Check.MenReal : 1.0; }
 		/** What has happened since it was last emptied: the caller plays it and clears it. */
@@ -993,6 +1065,7 @@ namespace SeaShow
 			double Hdg = 0.0, Spd = 0.0, Rate = 0.0; // radians, m/s, radians a second
 			double Heel = 0.0, Pitch = 0.0, Heave = 0.0;
 			double DiveAngle = 0.0; // a boat's angle diving or surfacing (degrees, plus bow up), in her Pitch
+			double SeaPitch = 0.0; // her pitch before it was held to the level sea that is drawn (ShipOut's)
 			double Back = 0.0;      // a follower: metres of track behind her leader, as she has closed up so far
 			double SOn = 0.0;       // a follower: where she is along his track (how far he had steamed when he passed there)
 			double Roll0 = 0.0, RollT = 10.0, PitchT = 7.0; // her own phase on the swell, and her roll and pitch periods
@@ -1329,6 +1402,7 @@ namespace SeaShow
 		};
 		std::map<int, Hunted> Hunts; // by hull key: only boats of the other side, once anything has touched them
 		int MySide = -1;
+		Rider* Carrier = nullptr;
 		std::vector<ShipOut> OutShips;
 		std::vector<PlaneOut> OutPlanes;
 		std::vector<TorpOut> OutTorps;

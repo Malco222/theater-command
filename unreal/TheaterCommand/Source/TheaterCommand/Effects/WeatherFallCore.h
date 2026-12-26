@@ -56,7 +56,8 @@ namespace WeatherFall
 	 * most), StrengthAlpha (at no strength the drops show this share of their alpha; at full, all of it), rising with the
 	 * strength to the power StrengthAlphaCurve (over 1, a light rain fainter still: a downpour's drops are bigger, and a
 	 * light rain's streaks lift a third less off the ground than a downpour's, the art director's round 2 C); snow's
-	 * flakes SnowStrengthAlpha (a light snow's flakes each as plain to see, only fewer), StrengthLength
+	 * flakes SnowStrengthAlpha (a light snow's flakes each as plain to see, only fewer) and SnowShutter (seconds the lens
+	 * stands open on them: a flake is drawn out by as far as it drifts meanwhile, as on film), StrengthLength
 	 * (at no strength a streak is this share of its length: a light rain's drops smaller and slower, its streaks shorter).
 	 */
 	struct Recipe
@@ -68,6 +69,7 @@ namespace WeatherFall
 		double StrengthAlpha = 0.0;
 		double StrengthAlphaCurve = 1.5;
 		double SnowStrengthAlpha = 0.7;
+		double SnowShutter = 1.0 / 60.0;
 		double StrengthLength = 0.3;
 
 		/** The recipe's own numbers (the art director's first round). */
@@ -82,7 +84,8 @@ namespace WeatherFall
 	/** A layer's mesh, made once: each drop four points about its home (all at the home: the chip spreads them), in the
 	 * mesh's own metres about its middle, with its corner (Corners, two a point) and its own numbers (Drops, four a point:
 	 * its fall in steps, its phase, its size, its turn to show); two triangles a drop. Two points more, unreferenced, at
-	 * the box's far corners either way, give the mesh its bounds. */
+	 * the box's far corners either way, give the mesh its bounds. DropCount: the drops it holds; Whole: the drops the
+	 * layer's box holds (DropsIn), of which a mesh made for a strength under 1 holds only the first (Make's UpTo). */
 	struct Mesh
 	{
 		std::vector<float> Points;
@@ -90,6 +93,7 @@ namespace WeatherFall
 		std::vector<float> Drops;
 		std::vector<int> Triangles;
 		int DropCount = 0;
+		int Whole = 0;
 	};
 
 	/** How many drops a layer's box holds (Density times its volume, at most MostDrops). */
@@ -101,7 +105,23 @@ namespace WeatherFall
 	/** A wind's carry made a whole number of steps (metres a second). */
 	double Stepped(double Wind, double Step);
 
-	Mesh Make(const Layer& L, double Step, int MostDrops, uint64_t Seed);
+	/**
+	 * How far past a strength a mesh made for it still holds drops, in a drop's turn (0 to 1). The chip shows a drop while
+	 * its turn is under the strength, and the turn reaches the chip as one of the mesh's texture coordinates, which Unreal
+	 * may pack to a half float (a procedural mesh's are, where the chip takes them): that rounds a turn under 1 by up to
+	 * 0.00025 either way. Four times that, so the mesh holds every drop the chip could show however the turn is rounded.
+	 */
+	constexpr double TurnSlack = 1.0 / 1024.0;
+
+	/**
+	 * A layer's mesh. UpTo (waste, 25 December 2026): only the drops a strength up to it can show are made, those whose
+	 * turn is under UpTo plus TurnSlack; from 1 on, all of them. The turns rise through the mesh (drop I's lies between
+	 * I and I + 1 of the layer's count), so these are the mesh's first drops, each the same to the bit as in the whole
+	 * mesh, in the same order, with the same two bounds points after them: what the chip draws at a strength of UpTo or
+	 * less is the same. The rest of a whole mesh are drops the chip folds to a point every frame without ever showing
+	 * one (rain falls at 0.45 to 1, drizzle at 0.25 to 0.40, snow from 0.35: LandWeather).
+	 */
+	Mesh Make(const Layer& L, double Step, int MostDrops, uint64_t Seed, double UpTo = 1.0);
 
 	/** The numbers a layer's material takes this frame: Box, Move, Look and Lens, four floats each, as the chip reads
 	 * them (WeatherFallChip.inl); Ink's share for this layer (its Tone, times its alpha's strength). */

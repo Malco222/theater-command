@@ -134,12 +134,15 @@ def main():
         take("run", "sea", "double Hour = 8.0 + static_cast<double>((Seed * 2654435761ull) % 7000ull) / 1000.0;",
              "SunElevation = FMath::Clamp(SunElevation, 12.0, 70.0);")
         out.own("\tOutHour = Hour;\n\tOutFrom = SunAzimuth;\n\tOutUp = SunElevation;\n}")
+        # (the filmed skies, row "seaclouds": never up here, so its shares of the lamps and the haze are one)
+        out.own("static const bool bFilmDay = false;\nstatic const FFilmDayStandIn FilmDay;")
         # TakeTheRoom's fog
         out.own("inline void RoomFog(UExponentialHeightFogComponent* Fog, double UnitsPerMetre)\n{")
         take("run", "sea", "Fog->SetStartDistance(2000.0f * static_cast<float>(UnitsPerMetre));", "BattleLook::AirHaze(*Fog, UnitsPerMetre);")
         out.own("}")
         # LightTheBattle's lamps
         out.own("inline float WantOf(bool bMain, const FUnderStandIn* Under)\n{")
+        take("single", "sea", "const float Left = bFilmDay ? static_cast<float>(bMain ? ")
         take("single", "sea", "const float Want = (bMain ? 7.0f : 0.75f)")
         out.own("\treturn Want;\n}\ninline float SkyWantOf(const FUnderStandIn* Under)\n{")
         take("single", "sea", "const float SkyWant = 0.72f")

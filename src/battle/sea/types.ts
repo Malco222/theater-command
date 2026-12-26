@@ -72,6 +72,9 @@ export interface SeaPlace {
   /** Captains mind their own side's torpedoes (release 2's own water: sim.ts ownWater): only with the campaign's switch
    *  on (ticket.ts ownWaterOn). Absent, the field is as before to the byte. */
   ownWater?: true;
+  /** The admiral's orders count (release 2; sim.ts admiral, data/battle/sea.json orders): only with the campaign's switch
+   *  on (ticket.ts seaOrdersOn). Absent, the field is as before to the byte. */
+  admiral?: true;
 }
 
 /** The band of the water men go into (data/battle/sailors.json water): cold, temperate or warm. */
@@ -98,14 +101,22 @@ export type SeaTicket = FieldTicket<SeaPlace>;
 
 export type SeaSpeed = 'slow' | 'cruise' | 'flank';
 
+/** The ships turned side-on by one order, and the one course they steer (sim.ts sideOn): 'hand' is the side of the bearing
+ *  to the enemy they steam to, + to starboard, and 'turned' the second they last went about. */
+export interface SideOn { hand: number; course: number; speed: number; turned: number; t: number }
+
 /** What a piece has been told to do. */
 export type SeaOrder =
   | { kind: 'free' }
-  | { kind: 'move'; x: number; y: number; face?: number }
+  /** 'there': she has reached the point, and lies on it broadside on, with way on (with the admiral's orders only). */
+  | { kind: 'move'; x: number; y: number; face?: number; there?: boolean }
   /** 'fleet': given to two or more pieces at once, the order sets the fleet's main effort and each piece does its job
    *  around it; given to one piece, it is that piece's own target (ruling 239). */
   | { kind: 'attack'; target: number; fleet?: boolean }
-  | { kind: 'hold' }
+  /** The point she holds, where the admiral's orders count (else none: she stops where she is). */
+  | { kind: 'hold'; x?: number; y?: number }
+  /** Turn side-on to the enemy with the ships named with her, and fight him at arm's length (the admiral's orders). */
+  | { kind: 'broadside'; with: SideOn }
   | { kind: 'leave' }
   /** Pick up survivors (form B1, with men in the water only): lie stopped beside the wreck {unit, ship} and take her men
    *  aboard, guns still firing at anything in reach, until told otherwise or she is empty. */
@@ -140,10 +151,12 @@ export interface SeaUnit extends UnitBase {
   extra: SeaExtra;
 }
 
-/** The sea's orders on top of the core's: the speed to make; with men in the water (SeaSailors), a ship's abandon-ship
+/** The sea's orders on top of the core's: the speed to make; with the admiral's orders on, the turn side-on to the enemy and
+ *  the turn away from the torpedoes running at a ship; with men in the water (SeaSailors), a ship's abandon-ship
  *  call, changed as she is hit (form C1), and the order to pick up survivors at a wreck (form B1). */
 export type SeaCommand = Command | { do: 'sea:speed'; units: number[]; speed: SeaSpeed } | { do: 'sea:abandon'; units: number[]; early: boolean }
-  | { do: 'sea:rescue'; units: number[]; wreck: { unit: number; ship: number } };
+  | { do: 'sea:rescue'; units: number[]; wreck: { unit: number; ship: number } }
+  | { do: 'sea:broadside'; units: number[] } | { do: 'sea:evade'; units: number[] };
 
 /** The fleet actions of the first slice are all of one kind (ruling 217): two fleets meeting at the month's end. */
 export const SEA_KIND: BattleKind = 'field';

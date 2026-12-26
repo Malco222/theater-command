@@ -358,6 +358,15 @@ bool FCampaignSession::PrepareWith(TUniquePtr<FRulesHost>&& Begun, const FChartC
 			return false;
 		}
 		// ---- (end release 2)
+		// ---- (release 2, tc.UI.WorldMoves) The rules are handed the host's __moved, to say between two countries of a month
+		// how many have moved: END THE MONTH counts them while he waits. Rules that know nothing of it tell nothing.
+		const IConsoleVariable* WorldMoves = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.WorldMoves"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterWorldMoves")) || (WorldMoves && WorldMoves->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOST_MONTH_PROGRESS = typeof __moved === 'function' ? __moved : undefined;"), TEXT("release 2 the world's month counted"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
@@ -833,6 +842,8 @@ namespace
 			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
 			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
 			TEXT("airRules"),
+			// (and how many aircraft it draws, the row flyFullRaid, told the same way)
+			TEXT("airDrawn"),
 		};
 		return Own.Contains(Function);
 	}
@@ -1657,6 +1668,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("voyageLog"), Out.bVoyageLog); // (release 2, voyage.ts)
 	Object->TryGetBoolField(TEXT("sailors"), Out.bSailors); // (release 2, the sea field's sailor rules: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("ownWater"), Out.bOwnWater); // (release 2, the sea field's own water: battle/sea/ticket.ts)
+	Object->TryGetBoolField(TEXT("seaOrders"), Out.bSeaOrders); // (release 2, the sea field's admiral: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaMines"), Out.bSeaMines); // (release 2, mines.ts)
 	Object->TryGetBoolField(TEXT("heavySeas"), Out.bHeavySeas); // (release 2, heavyseas.ts)
 	Object->TryGetBoolField(TEXT("shadowRelay"), Out.bShadowRelay); // (release 2, shadow.ts)
@@ -1817,6 +1829,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
 	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
+	Object->TryGetBoolField(TEXT("secondfront"), Out.bSecondFront); // (release 2, secondfront.ts: the second front comes when the map says so)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
@@ -3591,6 +3604,20 @@ FMonthResult FCampaignSession::EndMonth()
 	}
 	FMonthResult Out = ReadMonth(Object, true);
 	TakeView(Object);
+	// (Speed, tc.Speed.BargainsAhead: see Order.) The month played at once is a pause of a second or more in the
+	// press's own frame; the look the next frames ask for (37.9 ms at worst on the Mac, the first after a month's end)
+	// is asked inside that pause and kept, where the map has read the one before.
+	if (bLookSeen && bRunning && TheaterSpeed::BargainsAhead() && TheaterSpeed::RulesMemo())
+	{
+		const double LookBegan = FPlatformTime::Seconds();
+		FString Look;
+		const bool bLooked = BargainsLook(Look);
+		bLookSeen = false; // (asked ahead, not by the map: it is asked ahead again once the map has read this one)
+		if (bLooked)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed: the bargains' look was asked ahead with endMonth, in %.1f ms of the press's own frame (tc.Speed.BargainsAhead)"), (FPlatformTime::Seconds() - LookBegan) * 1000.0);
+		}
+	}
 	return Out;
 }
 
@@ -3601,6 +3628,7 @@ void FCampaignSession::EndMonthAside(bool bAside, TFunction<void(FMonthResult&&)
 		InThen(EndMonth()); // (at once, as before)
 		return;
 	}
+	FRulesHost::ForgetMonthProgress(); // (tc.UI.WorldMoves: last month's count is not this one's)
 	// (the month played and its answer read on the rules' thread; the picture of the war is taken by Settle, then Then runs)
 	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
 	Order(TEXT("endMonth"), TEXT("[]"), true,
@@ -5553,6 +5581,7 @@ namespace
 				Entry->TryGetStringField(TEXT("where"), Unit.Where);
 				Entry->TryGetStringField(TEXT("note"), Unit.Note);
 				Entry->TryGetStringField(TEXT("ready"), Unit.Ready);
+				Entry->TryGetStringField(TEXT("tag"), Unit.Tag);
 				Entry->TryGetStringField(TEXT("pays"), Unit.Pays);
 				Entry->TryGetNumberField(TEXT("cost"), Unit.Cost);
 				Entry->TryGetNumberField(TEXT("turns"), Unit.Turns);
@@ -5579,6 +5608,7 @@ namespace
 							(*NeedEntry)->TryGetStringField(TEXT("terms"), Need.Terms);
 							(*NeedEntry)->TryGetStringField(TEXT("act"), Need.Act);
 							(*NeedEntry)->TryGetStringField(TEXT("whyNot"), Need.WhyNot);
+							(*NeedEntry)->TryGetStringField(TEXT("under"), Need.Under);
 							(*NeedEntry)->TryGetNumberField(TEXT("n"), Need.Count);
 							(*NeedEntry)->TryGetBoolField(TEXT("ok"), Need.bOk);
 							(*NeedEntry)->TryGetBoolField(TEXT("can"), Need.bCan);
@@ -7066,6 +7096,8 @@ struct FCampaignSession::FAside
 	TArray<FKept> Kept;
 	/** (tc.Speed.PressAside) The fleet in hand and the page, asked last: see PressAhead. */
 	TArray<FAskedAhead> Ahead;
+	/** (tc.Speed.BargainsAhead) Set on the game thread as the order is given: the map's look at the bargains is asked after it, and kept. */
+	bool bLook = false;
 	std::atomic<bool> bDone{ false };
 };
 
@@ -7130,6 +7162,17 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 	Job->Arguments = ArgumentsJson;
 	Job->Guess = MoveTemp(InGuess);
 	Job->Then = MoveTemp(InThen);
+	// (Speed, tc.Speed.BargainsAhead; 25 December 2026, a lead of the thread "Make the whole game run faster".) The frame
+	// that shows the war again after an order asks the rules for the map's look at the bargains (BargainLayer::ShowOnMap,
+	// by BargainsLook: 4.3 ms of that frame on average in the Mac's logs of 23 and 24 December, 37.9 at worst). With an
+	// order that changes the war it is asked on this thread instead, after the hand's questions, and kept with them,
+	// so that frame finds it answered. Only where the map has read the look since it was last asked ahead (bLookSeen):
+	// the rules keep each bargain's last sea way from one look to the next, so they are asked once an order, as before.
+	if (!IsQuestion(Function) && !IsWrittenOut(Function) && !IsBeforeAnyWar(Function) && bRunning && bLookSeen && TheaterSpeed::BargainsAhead() && TheaterSpeed::RulesMemo())
+	{
+		Job->bLook = true;
+		bLookSeen = false;
+	}
 	Aside = Job;
 	FRulesHost* Rules = Host.Get();
 	// (A thread of its own, not the pool, where the world's fine sheets are modelled: the answer never waits behind them.
@@ -7248,6 +7291,10 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 			{
 				Ask(TEXT("province"), RegionArgs(Next.Selected));
 			}
+			if (Job->bLook)
+			{
+				Ask(TEXT("bargainsLook"), TEXT("[]")); // (tc.Speed.BargainsAhead: kept by SettleOrder, found by BargainsLook)
+			}
 			// (tc.Speed.PressAside.) What a page's button asks last: the fleet in hand, then the page. One that cannot be
 			// answered ends it, and the game thread asks that one and the rest itself.
 			auto AskInTurn = [Rules, &Job](const TCHAR* Question, const FString& Asked) -> TSharedPtr<FJsonObject>
@@ -7317,6 +7364,10 @@ void FCampaignSession::SettleOrder()
 	for (FAside::FKept& Kept : Job->Kept)
 	{
 		TheaterSpeed::NoteRulesCall(Kept.Function, Kept.Seconds, false);
+		if (Job->bLook && Kept.Function == TEXT("bargainsLook"))
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed: the bargains' look was asked ahead with %s, in %.1f ms on the rules' own thread (tc.Speed.BargainsAhead)"), *Job->Function, Kept.Seconds * 1000.0);
+		}
 		if (TheaterSpeed::RulesMemo() && IsQuestion(Kept.Function))
 		{
 			RulesMemo.Add(Kept.Function + TEXT("|") + Kept.Arguments, MoveTemp(Kept.Json));

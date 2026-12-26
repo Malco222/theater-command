@@ -88,6 +88,9 @@ namespace
 		double CutSaid = -1.0;        // and the first frame the desk has the line cut
 		int BombsAll = 0;
 		int HitEnd = 0, SunkEnd = 0, HitTrue = 0, SunkTrue = 0;
+		// (those lost to fire: the words count them ablaze and not sunk, AirDesk::Desk::ShipsAblaze)
+		int AblazeEnd = 0, AblazeTrue = 0;
+		bool bAblazeOver = false;
 		bool bHeadTrue = false;       // at the end the desk has the battle's own count
 		bool bWorthFell = false;      // what the bombs count for went down again
 	};
@@ -217,6 +220,7 @@ namespace
 				HitSo.insert(HitDrawn.begin(), HitDrawn.end());
 				SunkSo.insert(SunkDrawn.begin(), SunkDrawn.end());
 				if (Desk.ShipsHit() > static_cast<int>(HitSo.size()) || Desk.ShipsSunk() > static_cast<int>(SunkSo.size())) Out.Early += Dt;
+				Out.bAblazeOver = Out.bAblazeOver || Desk.ShipsAblaze() < 0 || Desk.ShipsAblaze() > Desk.ShipsSunk();
 				if (Head.Worth > 0.5 && (Rec.Views.front().ShipRows.empty() ? BombTimes.empty() : SunkDrawn.empty())) Out.WorthEarly += Dt;
 			}
 			if (Head.bCut && Out.CutSaid < 0.0) Out.CutSaid = Real;
@@ -234,6 +238,7 @@ namespace
 		}
 		Out.HitEnd = Desk.ShipsHit();
 		Out.SunkEnd = Desk.ShipsSunk();
+		Out.AblazeEnd = Desk.ShipsAblaze();
 		for (size_t K = Rec.Views.size(); K-- > 0;)
 		{
 			if (Rec.Views[K].ShipRows.empty()) continue;
@@ -241,6 +246,7 @@ namespace
 			{
 				Out.HitTrue += S.Hits > 0 || S.bSunk ? 1 : 0;
 				Out.SunkTrue += S.bSunk ? 1 : 0;
+				Out.AblazeTrue += S.bSunk && S.SunkHow == "burn" ? 1 : 0;
 			}
 			break;
 		}
@@ -257,6 +263,8 @@ namespace
 		Check(Now.Early == 0.0 && Now.WorthEarly == 0.0, "the words never tell of a hit before it is seen", Said("%.2f and %.2f real s", Now.Early, Now.WorthEarly) + Said("; off, %.0f real s of ships said hit or sunk too soon, %.0f of what the bombs count for", Was.Early, Was.WorthEarly));
 		Check(!Now.bWorthFell, "what the bombs count for only goes up", "");
 		Check(Now.bHeadTrue && Now.HitEnd == Now.HitTrue && Now.SunkEnd == Now.SunkTrue, "and at the end they have it all", Said("%.0f ships hit, %.0f sunk", Now.HitEnd, Now.SunkEnd));
+		// (the film critic's A7, 25 December 2026: "sunk: 1" over a carrier that floats upright under her fires)
+		Check(!Now.bAblazeOver && Now.AblazeEnd == Now.AblazeTrue, "a ship lost to fire is counted ablaze, never more of them than are lost", Said("%.0f of the %.0f lost burn out afloat", Now.AblazeEnd, Now.SunkEnd));
 		// (a fleet: with the first ship seen to go down or a later one; a town: with the bombs)
 		const bool bShips = Now.LastSunk >= 0.0;
 		const double From = bShips ? Now.FirstSunk : Now.HalfDown, Till = bShips ? Now.LastSunk : Now.FirstDown + 60.0;

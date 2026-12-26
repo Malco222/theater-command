@@ -1,20 +1,26 @@
 #include "Campaign/TheaterStillMesh.h"
 
+#include "Campaign/MapRuns.h"
 #include "Campaign/TheaterSpeed.h"
 #include "DynamicMeshBuilder.h"
+#include "Engine/Engine.h"
 #include "HAL/IConsoleManager.h"
 #include "LocalVertexFactory.h"
 #include "MaterialShared.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialRenderProxy.h"
 #include "PrimitiveSceneProxy.h"
+#include "PrimitiveUniformShaderParametersBuilder.h"
 #include "PrimitiveViewRelevance.h"
 #include "RenderingThread.h"
 #include "SceneInterface.h"
 #include "SceneManagement.h"
 #include "StaticMeshResources.h"
+#include "TheaterCommand.h"
 #include "UObject/UObjectIterator.h"
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -70,6 +76,64 @@ namespace
 			}
 		}
 		return false;
+	}
+
+	// (Waste, 26 December 2026; Campaign/MapRuns.h tells it whole.) Read as a model's proxy is made, and between 1 and 2
+	// again in every frame, so that one launch can hold the two against each other.
+	TAutoConsoleVariable<int32> CVarMapRuns(
+		TEXT("tc.Speed.MapRuns"), 0,
+		TEXT("0 (as it comes): the campaign map's rivers, frontiers, railways, field works and buildings are sent to the graphics chip whole in every frame, wherever the eye looks, as before. 1: only the stretches of them that may be in the picture. 2: made ready for that and sent whole, to hold against 1 in a running game (turn between 1 and 2 at any time; to and from 0 before the map is laid, so at the start)."),
+		ECVF_RenderThreadSafe);
+
+	/** The kinds of still mesh that tc.Speed.MapRuns is for: one model each over the whole world, laid flat on the table,
+	 * throwing no shadow. Not the squares (LeanKinds), which Unreal leaves out one by one. */
+	const TCHAR* const RunKinds[] = { TEXT("Borders"), TEXT("Rivers"), TEXT("RiverDamp"), TEXT("Railways"), TEXT("Works"), TEXT("Buildings"), TEXT("OverSeam") };
+
+	bool ByRuns(const FString& Kind)
+	{
+		for (const TCHAR* Each : RunKinds)
+		{
+			if (FCString::Strcmp(*Kind, Each) == 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** What tc.Speed.MapRuns has saved since it was last told (the drawing thread's own; told every half minute). */
+	struct FRunsTold
+	{
+		std::atomic<int64> Whole{ 0 }, Sent{ 0 }, Draws{ 0 }, Models{ 0 };
+		std::atomic<uint64> Took{ 0 };
+		std::atomic<double> Since{ 0.0 };
+	};
+	FRunsTold RunsTold;
+
+	void TellRuns(int64 Whole, int64 Sent, int64 Draws, uint64 Took)
+	{
+		RunsTold.Whole += Whole;
+		RunsTold.Sent += Sent;
+		RunsTold.Draws += Draws;
+		RunsTold.Took += Took;
+		++RunsTold.Models;
+		const double Now = FPlatformTime::Seconds();
+		double Since = RunsTold.Since.load();
+		// (a first line a second after the first picture, then one every half minute)
+		if (Since == 0.0)
+		{
+			RunsTold.Since.compare_exchange_strong(Since, Now - 29.0);
+			return;
+		}
+		if (Now - Since < 30.0 || !RunsTold.Since.compare_exchange_strong(Since, Now))
+		{
+			return;
+		}
+		const int64 Models = RunsTold.Models.exchange(0), Of = RunsTold.Whole.exchange(0), Were = RunsTold.Sent.exchange(0), In = RunsTold.Draws.exchange(0);
+		const uint64 Cycles = RunsTold.Took.exchange(0);
+		UE_LOG(LogTheater, Display, TEXT("Campaign map: only what is in the picture (tc.Speed.MapRuns 1): %.1f in a hundred of the whole-map models' triangles were sent, %.0f of %.0f a model, in %.1f draws a model, for %.3f ms a model on the drawing thread, over %lld times a model was drawn"),
+			Of > 0 ? 100.0 * static_cast<double>(Were) / static_cast<double>(Of) : 0.0, static_cast<double>(Were) / static_cast<double>(Models), static_cast<double>(Of) / static_cast<double>(Models),
+			static_cast<double>(In) / static_cast<double>(Models), 1000.0 * static_cast<double>(Cycles) * FPlatformTime::GetSecondsPerCycle64() / static_cast<double>(Models), Models);
 	}
 
 	/** A point of the editing copy in the chip's form, as the procedural mesh's own proxy converts it
@@ -308,7 +372,13 @@ namespace
 		FTheaterStillProxy(UTheaterStillMesh* Component, bool bKeptShade)
 			: FPrimitiveSceneProxy(Component)
 			, MaterialRelevance(Component->GetMaterialRelevance(GetScene().GetShaderPlatform()))
+			, bTurns(Component->bTurns)
 		{
+			// (tc.Speed.MapRuns.) Not a model that throws a shadow, whose stretches out of the picture may still throw one
+			// into it, nor one whose material moves its points out of their boxes.
+			bByRuns = CVarMapRuns.GetValueOnAnyThread() != 0 && !Component->CastShadow && !MaterialRelevance.bUsesWorldPositionOffset
+				&& !MaterialRelevance.bUsesDisplacement && ByRuns(Component->GetFName().GetPlainNameString());
+
 			// (as the procedural mesh's own proxy: the sections' drawing orders use this proxy's own uniform buffer, so a
 			// move only updates that buffer and the kept orders stand)
 			bStaticElementsAlwaysUseProxyPrimitiveUniformBuffer = true;
@@ -321,10 +391,11 @@ namespace
 			// UpdateMeshSection, no SetMeshSectionVisible: the header), so it says no, as a stored model's proxy does.
 			// Its shadow is then let go only when it is made, moved, shown, hidden or thrown away, which Unreal hears
 			// of by itself, and kept between. Not where a material moves the points or cuts the shape out: that may
-			// change with time or with a parameter and nobody hears of it, so such a mesh says yes, as before.
+			// change with time or with a parameter and nobody hears of it, so such a mesh says yes, as before; nor where the
+			// model's sections turn under its proxy (MakeTurning).
 			if (bKeptShade)
 			{
-				bHasDeformableMesh = MaterialRelevance.bUsesWorldPositionOffset || MaterialRelevance.bUsesDisplacement
+				bHasDeformableMesh = bTurns || MaterialRelevance.bUsesWorldPositionOffset || MaterialRelevance.bUsesDisplacement
 					|| MaterialRelevance.bUsesPixelDepthOffset || MaterialRelevance.bMasked;
 			}
 
@@ -397,6 +468,10 @@ namespace
 					BeginInitResource(&Made->IndexBuffer);
 					BeginInitResource(&Made->VertexFactory);
 					Drawn.Section = Made;
+					if (bByRuns)
+					{
+						Drawn.Runs = MapRuns::Cut(Made->IndexBuffer.Indices.GetData(), static_cast<uint32>(Made->IndexBuffer.Indices.Num() / 3), &Vertices.GetData()->Position, sizeof(FDynamicMeshVertex));
+					}
 
 					// (tc.Speed.LeanStill.) The buffers hold all of it now, so the editing copy goes back, and the
 					// buffers are the model's to keep for its next proxy. Not a section that something may be stood on
@@ -445,9 +520,37 @@ namespace
 			}
 		}
 
+		/** (UTheaterStillMesh::ShowSection.) On the drawing thread. */
+		void Show(int32 Index, bool bShown)
+		{
+			if (static_cast<size_t>(Index) < Sections.size())
+			{
+				Sections[static_cast<size_t>(Index)].bVisible = bShown;
+			}
+		}
+
+		/** (UTheaterStillMesh::PaintAgain.) On the drawing thread: a section's inks from now on, its points as they are. */
+		void Paint(FRHICommandListBase& RHICmdList, int32 Index, const TArray<FColor>& Inks)
+		{
+			FTheaterStillSection* Section = static_cast<size_t>(Index) < Sections.size() ? Sections[static_cast<size_t>(Index)].Section : nullptr;
+			if (!Section || static_cast<uint32>(Inks.Num()) != Section->VertexBuffers.PositionVertexBuffer.GetNumVertices())
+			{
+				return; // (the section has been laid again since: its new proxy has the new inks)
+			}
+			const uint32 Bytes = static_cast<uint32>(Inks.Num()) * sizeof(FColor);
+			FRHIBuffer* Buffer = Section->VertexBuffers.ColorVertexBuffer.VertexBufferRHI;
+			void* To = RHICmdList.LockBuffer(Buffer, 0, Bytes, RLM_WriteOnly);
+			FMemory::Memcpy(To, Inks.GetData(), Bytes);
+			RHICmdList.UnlockBuffer(Buffer);
+		}
+
 		/** Each shown section, handed over once: Unreal keeps its drawing orders for every pass until the proxy goes. */
 		virtual void DrawStaticElements(FStaticPrimitiveDrawInterface* PDI) override
 		{
+			if (bTurns)
+			{
+				return; // (its sections come and go under its proxy: it is drawn afresh every frame, as a procedural mesh is)
+			}
 			int32 Shown = 0;
 			for (const FDrawn& Each : Sections)
 			{
@@ -481,14 +584,109 @@ namespace
 			}
 		}
 
+		/**
+		 * (tc.Speed.MapRuns 1, and a model whose sections turn.) The sections drawn for this frame alone, as the procedural
+		 * mesh's own proxy draws them; with the switch at 1 only the stretches that may be in each view's picture.
+		 */
+		virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& ViewFamily, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
+		{
+			// (the boxes are in the model's own measure: a model that is turned or grown is drawn whole)
+			const FMatrix& Stands = GetLocalToWorld();
+			const FVector Offset = Stands.GetOrigin();
+			const bool bPicked = bByRuns && CVarMapRuns.GetValueOnAnyThread() == 1 && Stands.Equals(FTranslationMatrix(Offset), 1.0e-4);
+			const bool bWireframe = AllowDebugViewmodes() && ViewFamily.EngineShowFlags.Wireframe;
+			FColoredMaterialRenderProxy* Lines = nullptr;
+			if (bWireframe)
+			{
+				Lines = new FColoredMaterialRenderProxy(GEngine->WireframeMaterial ? GEngine->WireframeMaterial->GetRenderProxy() : nullptr, FLinearColor(0.0f, 0.5f, 1.0f));
+				Collector.RegisterOneFrameMaterialProxy(Lines);
+			}
+			std::vector<MapRuns::FStretch> Stretches;
+			for (int32 Index = 0; Index < Views.Num(); ++Index)
+			{
+				if (!(VisibilityMap & (1u << Index)))
+				{
+					continue;
+				}
+				const uint64 Began = FPlatformTime::Cycles64();
+				int64 Whole = 0, Sent = 0, Draws = 0;
+				const FConvexVolume& Edges = Views[Index]->ViewFrustum;
+				const FVector Eye = Views[Index]->ViewMatrices.GetViewOrigin();
+				// (each box a little larger, by two thousandths of its distance: some four pixels. The picture is shaken by
+				// half a pixel from frame to frame, for smooth edges, and its edges here are those of the still one.)
+				auto Seen = [&Edges, &Eye, &Offset](const MapRuns::FBounds& Box)
+				{
+					const FVector Middle(0.5 * (Box.Min[0] + Box.Max[0]) + Offset.X, 0.5 * (Box.Min[1] + Box.Max[1]) + Offset.Y, 0.5 * (Box.Min[2] + Box.Max[2]) + Offset.Z);
+					const double Room = 0.1 + 0.002 * FVector::Dist(Middle, Eye);
+					return Edges.IntersectBox(Middle, FVector(0.5 * (Box.Max[0] - Box.Min[0]) + Room, 0.5 * (Box.Max[1] - Box.Min[1]) + Room, 0.5 * (Box.Max[2] - Box.Min[2]) + Room));
+				};
+				const FDynamicPrimitiveUniformBuffer* Uniforms = nullptr;
+				for (const FDrawn& Each : Sections)
+				{
+					if (!Each.Section || !Each.bVisible)
+					{
+						continue;
+					}
+					const uint32 Triangles = static_cast<uint32>(Each.Section->IndexBuffer.Indices.Num() / 3);
+					if (bPicked && Each.Runs.Is())
+					{
+						Sent += MapRuns::Pick(Each.Runs, Seen, Stretches);
+					}
+					else
+					{
+						Stretches.assign(1, MapRuns::FStretch{ 0, Triangles });
+						Sent += Triangles;
+					}
+					Whole += Triangles;
+					Draws += static_cast<int64>(Stretches.size());
+					for (const MapRuns::FStretch& Its : Stretches)
+					{
+						if (!Uniforms)
+						{
+							FDynamicPrimitiveUniformBuffer& Made = Collector.AllocateOneFrameResource<FDynamicPrimitiveUniformBuffer>();
+							FPrimitiveUniformShaderParametersBuilder Builder;
+							BuildUniformShaderParameters(Builder);
+							Made.Set(Collector.GetRHICommandList(), Builder);
+							Uniforms = &Made;
+						}
+						// (the batch the procedural mesh's proxy makes for a section, of these triangles of it; Unreal draws the
+						// batches of a see-through model in the order they are handed over)
+						FMeshBatch& Mesh = Collector.AllocateMesh();
+						FMeshBatchElement& Element = Mesh.Elements[0];
+						Element.PrimitiveUniformBufferResource = &Uniforms->UniformBuffer;
+						Element.IndexBuffer = &Each.Section->IndexBuffer;
+						Element.FirstIndex = Its.First * 3u;
+						Element.NumPrimitives = Its.Count;
+						Element.MinVertexIndex = 0;
+						Element.MaxVertexIndex = Each.Section->VertexBuffers.PositionVertexBuffer.GetNumVertices() - 1;
+						Mesh.bWireframe = bWireframe;
+						Mesh.VertexFactory = &Each.Section->VertexFactory;
+						Mesh.MaterialRenderProxy = Lines ? Lines : Each.Material->GetRenderProxy();
+						Mesh.ReverseCulling = IsLocalToWorldDeterminantNegative();
+						Mesh.Type = PT_TriangleList;
+						Mesh.DepthPriorityGroup = SDPG_World;
+						Mesh.bCanApplyViewModeOverrides = false;
+						Collector.AddMesh(Index, Mesh);
+					}
+				}
+				if (bPicked)
+				{
+					TellRuns(Whole, Sent, Draws, FPlatformTime::Cycles64() - Began);
+				}
+			}
+		}
+
 		virtual FPrimitiveViewRelevance GetViewRelevance(const FSceneView* View) const override
 		{
+			// (tc.Speed.MapRuns 1: this frame's own drawing in place of the kept one, as Unreal's stored models change
+			// between the two from frame to frame. A model whose sections turn is never drawn the kept way.)
+			const bool bAfresh = bTurns || (bByRuns && CVarMapRuns.GetValueOnAnyThread() == 1);
 			// (the procedural mesh's own relevance, with static drawing in place of dynamic)
 			FPrimitiveViewRelevance Result;
 			Result.bDrawRelevance = IsShown(View);
 			Result.bShadowRelevance = IsShadowCast(View);
-			Result.bStaticRelevance = true;
-			Result.bDynamicRelevance = false;
+			Result.bStaticRelevance = !bAfresh;
+			Result.bDynamicRelevance = bAfresh;
 			Result.bRenderInMainPass = ShouldRenderInMainPass();
 			Result.bUsesLightingChannels = GetLightingChannelMask() != GetDefaultLightingChannelMask();
 			Result.bRenderCustomDepth = ShouldRenderCustomDepth();
@@ -515,10 +713,13 @@ namespace
 			FTheaterStillSection* Section = nullptr; // (nullptr: an empty section, nothing drawn)
 			std::shared_ptr<FTheaterStillSection> Kept; // (tc.Speed.LeanStill: set where the model keeps these buffers too; then they are not this proxy's alone to let go)
 			UMaterialInterface* Material = nullptr;
-			bool bVisible = true;
+			bool bVisible = true; // (the drawing thread's, once the proxy is made: Show)
+			MapRuns::FRuns Runs; // (tc.Speed.MapRuns: its list cut into runs; empty where it is always drawn whole)
 		};
 		std::vector<FDrawn> Sections;
 		FMaterialRelevance MaterialRelevance;
+		const bool bTurns; // (UTheaterStillMesh::MakeTurning)
+		bool bByRuns = false; // (tc.Speed.MapRuns was not 0 as this was made, and the model is one it is for)
 	};
 }
 
@@ -531,7 +732,8 @@ FPrimitiveSceneProxy* UTheaterStillMesh::CreateSceneProxy()
 {
 	// (tc.Speed.LeanStill.) A model that gives its editing copy back is drawn as a still mesh whatever
 	// tc.Speed.StillMeshes says: the old way would find nothing to draw.
-	if (!TheaterSpeed::StillMeshes() && !Keeps)
+	// (Nor may one whose sections turn be handed to the engine's own proxy: ShowSection and PaintAgain speak to ours.)
+	if (!TheaterSpeed::StillMeshes() && !Keeps && !bTurns)
 	{
 		return Super::CreateSceneProxy();
 	}
@@ -567,6 +769,71 @@ UTheaterStillMesh* UTheaterStillMesh::Make(UObject* Outer, const TCHAR* Kind)
 		Made->Keeps = new FTheaterStillKeeps();
 	}
 	return Made;
+}
+
+UTheaterStillMesh* UTheaterStillMesh::MakeTurning(UObject* Outer, const TCHAR* Kind)
+{
+	if (CVarMapRuns.GetValueOnGameThread() == 0)
+	{
+		return nullptr;
+	}
+	UTheaterStillMesh* Made = Make(Outer, Kind);
+	Made->bTurns = true;
+	return Made;
+}
+
+bool UTheaterStillMesh::Turns(const UProceduralMeshComponent* Mesh)
+{
+	const UTheaterStillMesh* Still = Cast<UTheaterStillMesh>(Mesh);
+	return Still && Still->bTurns;
+}
+
+void UTheaterStillMesh::ShowSection(UProceduralMeshComponent* Mesh, int32 Section, bool bShown)
+{
+	if (!Turns(Mesh))
+	{
+		Mesh->SetMeshSectionVisible(Section, bShown);
+		return;
+	}
+	if (Section < 0 || Section >= Mesh->GetNumSections())
+	{
+		return;
+	}
+	Mesh->GetProcMeshSection(Section)->bSectionVisible = bShown; // (what its next proxy goes by)
+	if (Mesh->SceneProxy)
+	{
+		FTheaterStillProxy* Proxy = static_cast<FTheaterStillProxy*>(Mesh->SceneProxy); // (a model that turns has no other)
+		ENQUEUE_RENDER_COMMAND(TheaterStillShowSection)([Proxy, Section, bShown](FRHICommandListImmediate&)
+		{
+			Proxy->Show(Section, bShown);
+		});
+	}
+}
+
+bool UTheaterStillMesh::PaintAgain(UProceduralMeshComponent* Mesh, int32 Section, const TArray<FColor>& Inks)
+{
+	if (!Turns(Mesh))
+	{
+		return false;
+	}
+	FProcMeshSection* Its = Section >= 0 && Section < Mesh->GetNumSections() ? Mesh->GetProcMeshSection(Section) : nullptr;
+	if (!Its || Its->ProcVertexBuffer.Num() != Inks.Num())
+	{
+		return true; // (as UpdateMeshSection: nothing is changed by a list of another length)
+	}
+	for (int32 Point = 0; Point < Inks.Num(); ++Point)
+	{
+		Its->ProcVertexBuffer[Point].Color = Inks[Point];
+	}
+	if (Mesh->SceneProxy)
+	{
+		FTheaterStillProxy* Proxy = static_cast<FTheaterStillProxy*>(Mesh->SceneProxy);
+		ENQUEUE_RENDER_COMMAND(TheaterStillPaintAgain)([Proxy, Section, Inks](FRHICommandListImmediate& RHICmdList)
+		{
+			Proxy->Paint(RHICmdList, Section, Inks);
+		});
+	}
+	return true;
 }
 
 void UTheaterStillMesh::CreateRenderState_Concurrent(FRegisterComponentContext* Context)

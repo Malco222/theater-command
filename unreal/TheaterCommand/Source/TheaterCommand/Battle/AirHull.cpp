@@ -20,17 +20,22 @@ namespace
 	using AirHullPack::Levels;
 	using AirHullPack::V3;
 
+	/** A mesh's slots by their names: her parts', and those of one past 300 m (AirFar::Part). */
+	constexpr int32 MostSlots = 4;
+	static_assert(Kinds <= MostSlots && AirFar::Parts <= MostSlots, "a slot a kind");
 	const TCHAR* const HullSlots[Kinds] = { TEXT("SheetA"), TEXT("SheetB"), TEXT("Glass") };
+	const TCHAR* const FarSlots[AirFar::Parts] = { TEXT("SheetA"), TEXT("SheetB"), TEXT("InkA"), TEXT("InkB") };
 
 	/** A mesh's one level as it is filled: a section a kind of her skin, made as the first triangle of it comes. */
 	struct FHullLevel
 	{
 		FMeshDescription D;
-		FPolygonGroupID Section[Kinds];
-		bool bSection[Kinds] = { false, false, false };
+		FPolygonGroupID Section[MostSlots];
+		bool bSection[MostSlots] = {};
+		const TCHAR* const* Slots = HullSlots;
 		int32 Triangles = 0;
 
-		FHullLevel()
+		FHullLevel(const TCHAR* const* InSlots = HullSlots) : Slots(InSlots)
 		{
 			FStaticMeshAttributes Attributes(D);
 			Attributes.Register();
@@ -58,7 +63,7 @@ namespace
 			{
 				bSection[Kind] = true;
 				Section[Kind] = D.CreatePolygonGroup();
-				Attributes.GetPolygonGroupMaterialSlotNames()[Section[Kind]] = FName(HullSlots[Kind]);
+				Attributes.GetPolygonGroupMaterialSlotNames()[Section[Kind]] = FName(Slots[Kind]);
 			}
 			D.ReserveNewVertices(Count);
 			D.ReserveNewVertexInstances(Count);
@@ -114,9 +119,9 @@ namespace
 			return nullptr;
 		}
 		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(Name)));
-		for (int32 K = 0; K < Inks.Num() && K < Kinds; ++K)
+		for (int32 K = 0; K < Inks.Num() && K < MostSlots; ++K)
 		{
-			Made->GetStaticMaterials().Add(FStaticMaterial(Inks[K], FName(HullSlots[K])));
+			Made->GetStaticMaterials().Add(FStaticMaterial(Inks[K], FName(From[0].Slots[K])));
 		}
 		// (a sheet is 4,096 across, and half a number is not fine enough to say where on it: whole ones, and whole tangents)
 		TArray<UStaticMesh::FBuildMeshDescriptionsLODParams> Fine;
@@ -165,8 +170,36 @@ namespace AirHull
 		double U = 100.0;
 	};
 
+	struct FFarFilled
+	{
+		TArray<FHullLevel> Of; // a mesh of its own each
+		double U = 100.0;
+	};
+
 	namespace
 	{
+		/** One corner of paint in her file's own frame. */
+		AirHullPack::Painted PaintedOf(const FPaint& Paint, int32 I, const FFrame& Frame)
+		{
+			AirHullPack::Painted Each;
+			Each.At = Frame.PlaceBack(Paint.Points[I]);
+			Each.Out = Frame.WayBack(Paint.Facings[I]);
+			Each.Rgb[0] = Paint.Colours[I].R;
+			Each.Rgb[1] = Paint.Colours[I].G;
+			Each.Rgb[2] = Paint.Colours[I].B;
+			return Each;
+		}
+		std::vector<AirHullPack::Painted> PaintedOf(const FPaint& Paint, const FFrame& Frame)
+		{
+			std::vector<AirHullPack::Painted> Corners;
+			Corners.reserve(static_cast<size_t>(Paint.Points.Num()));
+			for (int32 I = 0; I < Paint.Points.Num(); ++I)
+			{
+				Corners.push_back(PaintedOf(Paint, I, Frame));
+			}
+			return Corners;
+		}
+
 		/** Content/Models/Hull/<Kind>.hull read, and her skin sorted; null, and why, where it cannot be. */
 		FPackRef ReadHull(const FString& Kind, FString& Why)
 		{
@@ -277,22 +310,7 @@ namespace AirHull
 		Laying->Done = AirBands::Aside([Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), bCut, Over]()
 		{
 			const double Began = FPlatformTime::Seconds();
-			const auto Painted = [&Where](const FPaint& Paint, int32 I)
-			{
-				AirHullPack::Painted Each;
-				Each.At = Where.PlaceBack(Paint.Points[I]);
-				Each.Out = Where.WayBack(Paint.Facings[I]);
-				Each.Rgb[0] = Paint.Colours[I].R;
-				Each.Rgb[1] = Paint.Colours[I].G;
-				Each.Rgb[2] = Paint.Colours[I].B;
-				return Each;
-			};
-			std::vector<AirHullPack::Painted> Corners;
-			Corners.reserve(static_cast<size_t>(Stars.Points.Num()));
-			for (int32 I = 0; I < Stars.Points.Num(); ++I)
-			{
-				Corners.push_back(Painted(Stars, I));
-			}
+			std::vector<AirHullPack::Painted> Corners = PaintedOf(Stars, Where);
 			AirHullPack::WaysOf(Corners);
 			// (over a group's colours: a tail in them carries her number)
 			const int32 Under = Over + (Coat.Points.Num() > 0 ? 1 : 0);
@@ -301,7 +319,7 @@ namespace AirHull
 			{
 				for (int32 T = 0; T + 2 < Coat.Points.Num(); T += 3)
 				{
-					Brush.Lay(Painted(Coat, T), Painted(Coat, T + 1), Painted(Coat, T + 2));
+					Brush.Lay(PaintedOf(Coat, T, Where), PaintedOf(Coat, T + 1, Where), PaintedOf(Coat, T + 2, Where));
 				}
 				for (size_t T = 0; T < Coats.size(); ++T)
 				{
@@ -424,6 +442,57 @@ namespace AirHull
 			}
 		}
 		return Filled;
+	}
+
+	TSharedPtr<FFarLaying, ESPMode::ThreadSafe> LayFar(const FPackRef& Far, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, double Half, bool bTwoSheets)
+	{
+		TSharedPtr<FFarLaying, ESPMode::ThreadSafe> Laying = MakeShared<FFarLaying, ESPMode::ThreadSafe>();
+		Laying->Done = AirBands::Aside([Into = Laying, From = Far, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), Half, bTwoSheets]()
+		{
+			const double Began = FPlatformTime::Seconds();
+			const std::vector<AirHullPack::Painted> Colours = PaintedOf(Coat, Where);
+			std::vector<AirHullPack::Painted> Corners = PaintedOf(Stars, Where);
+			AirHullPack::WaysOf(Corners);
+			const std::vector<uint8_t> Coats = AirHullPack::CoatsUnder(Corners);
+			TSharedPtr<FFarFilled, ESPMode::ThreadSafe> Filled = MakeShared<FFarFilled, ESPMode::ThreadSafe>();
+			Filled->U = Where.U;
+			for (int32 L = 0; L < AirFar::Levels; ++L)
+			{
+				AirFar::Surface Laid[AirFar::Parts];
+				AirFar::Make(From->Hull, L, Half, bTwoSheets, Colours, Corners, Coats, Laid);
+				FHullLevel& Level = Filled->Of.Emplace_GetRef(FarSlots);
+				for (int32 Part = 0; Part < AirFar::Parts; ++Part)
+				{
+					const AirFar::Surface& Each = Laid[Part];
+					Level.Add(Part, static_cast<int32>(Each.At.size()), Each.Corners, [&Each, &Where](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
+					{
+						const size_t K = static_cast<size_t>(I);
+						At = FVector3f(Where.Place(Each.At[K]));
+						Out = FVector3f(Where.Way(Each.Out[K]));
+						// (her rivets are not read at these distances: any way across the facing will do)
+						Along = FVector3f::CrossProduct(FMath::Abs(Out.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector, Out);
+						Side = 1.0f;
+						Uv = FVector2f(Each.Uv[K * 2], Each.Uv[K * 2 + 1]);
+						Colour = FColor(Each.Colour[K * 4], Each.Colour[K * 4 + 1], Each.Colour[K * 4 + 2], Each.Colour[K * 4 + 3]);
+					});
+				}
+				Into->Triangles[L] = Level.Triangles;
+			}
+			Into->Filled = Filled;
+			Into->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
+		});
+		return Laying;
+	}
+
+	UStaticMesh* FarMeshOf(UObject* Owner, const FFarLaying& Laid, int32 Level, const TArray<UMaterialInterface*>& Inks)
+	{
+		if (!Laid.Filled.IsValid() || !Laid.Filled->Of.IsValidIndex(Level))
+		{
+			return nullptr;
+		}
+		TArray<FHullLevel> One;
+		One.Add(MoveTemp(Laid.Filled->Of[Level]));
+		return HullMesh(Owner, TEXT("AirFarMesh"), One, Inks, Laid.Filled->U, FBox(ForceInit));
 	}
 
 	UStaticMesh* InkMeshOf(UObject* Owner, const FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)

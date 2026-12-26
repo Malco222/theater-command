@@ -1,0 +1,28 @@
+# month-wait.steps.txt (speed thread, 25 December 2026): how long a month's end keeps the player waiting LATE in a war on
+# the whole world, and whether the map keeps moving meanwhile. Flown by the piece speed-monthwait of night-speed.sh, which
+# unpacks the two saved wars beside a copy of this file. Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped.
+# The wars come from the thread "Shorten the wait between months" (saved by the rules' own save in the cloud, 2,067 regions):
+#   sui-1944-03-late-war: Switzerland, idle, the slowest month known; ger-1943-09-late-war: Germany, a war the playtester played.
+# A month ends on the first end-month where no army waits for orders, else on the second (the first shows the nudge). So each
+# month has two: where the first was enough, the second only puts the month's card away. Neither can end a month unseen.
+# Read with monthends.py beside night-speed.sh: four month ends. Nothing is judged by eye.
+# 001: the Swiss war opens
+load	sui-1944-03-late-war.json	does
+# 002, 003: March 1944 ends
+end-month
+end-month
+close
+# 005, 006: April 1944 ends
+end-month
+end-month
+close
+# 008: the German war opens
+load	ger-1943-09-late-war.json	does
+# 009, 010: September 1943 ends
+end-month
+end-month
+close
+# 012, 013: October 1943 ends
+end-month
+end-month
+close

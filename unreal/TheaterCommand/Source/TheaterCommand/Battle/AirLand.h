@@ -65,6 +65,15 @@ namespace AirLand
 		std::vector<std::vector<Pt>> Land;
 		/** The board's great rivers (place.ground.rivers), lines. */
 		std::vector<std::vector<Pt>> Rivers;
+		/** The town on streets of its own, every block of it another (Battle/AirTownPlan; AIR-SCENE.md item 172). Off: as
+		 * before, patterns of like houses that run on across each quarter. */
+		bool bStreets = false;
+		/** The country as it lies (Battle/AirLandCountry.inl; AIR-SCENE.md item 174): woods in stands, one soil under the fields,
+		 * farms round their yards. Off: as before, each field and each wood one flat colour. */
+		bool bCountry = false;
+		/** Craters as they are torn, no two alike (Painter::Scar; AIR-SCENE.md item 195). Off: as before, every bomb one round
+		 * dark spot in a ring. */
+		bool bCraters = false;
 	};
 
 	/** One picture: W by H texels Step metres apart over x from X0 and y from Y0. Row 0 is the north edge (y = Y0 + H * Step). */
@@ -118,6 +127,9 @@ namespace AirLand
 		int Segments = 0;      // pieces of the lines (rivers, roads, railways)
 		bool bCoast = false;   // the board has sea
 		std::string Climate;   // the country it is painted as (AirLandClimate::Line)
+		bool bCountry = false; // the country is painted as it lies (Place::bCountry)
+		int Blocks = 0;        // of the town on its own streets (Place::bStreets), without the country's; 0: the older town
+		int Squares = 0, Schools = 0, Factories = 0; // of those
 	};
 
 	/**
@@ -181,6 +193,11 @@ namespace AirLand
 		 * when nothing was).
 		 */
 		void Scar(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const;
+
+	private:
+		void Crater(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const;
+
+	public:
 
 		const Tally& Laid() const;
 

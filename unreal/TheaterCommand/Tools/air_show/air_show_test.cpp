@@ -1278,6 +1278,8 @@ int main(int Argc, char** Argv)
 					const int First = AirDesk::RideStep(PlanesNow, Id, -1, 0);
 					if (First != Line.front()) ChaseWrong("a squadron's ride not from its leader");
 					if (AirDesk::RideCount(PlanesNow, Id, First) != "Aircraft 1 of " + std::to_string(Line.size())) ChaseWrong("the count on the plate");
+					if (AirDesk::RideCount(PlanesNow, Id, First, static_cast<int>(Line.size()) + 13) != "One of " + std::to_string(Line.size() + 13) + " aircraft") ChaseWrong("the drawn aircraft told for all the squadron has");
+					if (AirDesk::RideCount(PlanesNow, Id, First, static_cast<int>(Line.size())) != "Aircraft 1 of " + std::to_string(Line.size())) ChaseWrong("the count of a squadron drawn whole");
 					std::set<int> Seen;
 					int Key = First;
 					for (size_t K = 0; K < Line.size(); ++K)

@@ -120,8 +120,8 @@ namespace SeaSky
 			const std::string Want = Trimmed(Draw->Value);
 			// (puffs mode is the plan's step 13(e), which has not landed: asked for, the dome is drawn, and the line says
 			// so, since it is what was applied)
-			Out.Draw = Want == "dome" || Want == "puffs" ? Clouds::Dome : Clouds::Off;
-			Draw->Value = Out.Draw == Clouds::Dome ? "dome" : "0";
+			Out.Draw = Want == "dome" || Want == "puffs" ? Clouds::Dome : Want == "film" ? Clouds::Film : Clouds::Off;
+			Draw->Value = Out.Draw == Clouds::Dome ? "dome" : Out.Draw == Clouds::Film ? "film" : "0";
 		}
 		Out.bShade = SeaLookSwitches::TakeOnOff(InForce, "TheaterSeaCloudShade=");
 		Out.bRain = SeaLookSwitches::TakeOnOff(InForce, "TheaterSeaRain=");

@@ -20,6 +20,37 @@ namespace
 	}
 }
 
+void ALandBattle::GroundOnMap(LandReplay::Map& Out) const
+{
+	const LandField::Ground* Laid = State.IsValid() ? State->Field.get() : nullptr;
+	if (!Laid)
+	{
+		return;
+	}
+	// (the hedgerows, walls and lanes the scene laid: a lane's bank and a garden's hedge drawn as hedgerows; a wood's edge
+	// is its patch's, and the far strips lie beyond the field)
+	for (const LandField::HedgeLine& H : Laid->Hedges())
+	{
+		if (H.Kind == 0 || H.Kind == 1 || H.Kind == 3)
+		{
+			LandReplay::AddLine(Out, H.Points, LandReplay::Edge::Hedge);
+		}
+		else if (H.Kind == 4)
+		{
+			LandReplay::AddLine(Out, H.Points, LandReplay::Edge::Wall);
+		}
+	}
+	for (const std::vector<std::pair<double, double>>& Lane : Laid->Lanes())
+	{
+		LandReplay::AddLine(Out, Lane, LandReplay::Edge::Lane);
+	}
+	// (the houses, the church and the farms' buildings the scene stood up, so a farmyard's wall reads round its farm)
+	for (const LandField::HouseFoot& H : Laid->HouseFeet())
+	{
+		LandReplay::AddBuilding(Out, H.X, H.Y, H.Yaw, H.Long, H.Deep);
+	}
+}
+
 void ALandBattle::TickReplay(double Real)
 {
 	if (!State.IsValid())
@@ -35,34 +66,9 @@ void ALandBattle::TickReplay(double Real)
 	{
 		std::string Why;
 		S.ReplayLaid = LandReplay::Build(S.Rec, S.ReplayMap, Why) ? 1 : -1;
-		if (S.ReplayLaid > 0 && S.Field)
-		{
-			// (the hedgerows, walls and lanes the scene laid: a lane's bank and a garden's hedge drawn as hedgerows; a
-			// wood's edge is its patch's, and the far strips lie beyond the field)
-			for (const LandField::HedgeLine& H : S.Field->Hedges())
-			{
-				if (H.Kind == 0 || H.Kind == 1 || H.Kind == 3)
-				{
-					LandReplay::AddLine(S.ReplayMap, H.Points, LandReplay::Edge::Hedge);
-				}
-				else if (H.Kind == 4)
-				{
-					LandReplay::AddLine(S.ReplayMap, H.Points, LandReplay::Edge::Wall);
-				}
-			}
-			for (const std::vector<std::pair<double, double>>& Lane : S.Field->Lanes())
-			{
-				LandReplay::AddLine(S.ReplayMap, Lane, LandReplay::Edge::Lane);
-			}
-			// (the houses, the church and the farms' buildings the scene stood up, so a farmyard's wall reads round its
-			// farm)
-			for (const LandField::HouseFoot& H : S.Field->HouseFeet())
-			{
-				LandReplay::AddBuilding(S.ReplayMap, H.X, H.Y, H.Yaw, H.Long, H.Deep);
-			}
-		}
 		if (S.ReplayLaid > 0)
 		{
+			GroundOnMap(S.ReplayMap);
 			// (each end as the last frame shows it; and for his own battle under fog, what his side had found at the last
 			// second of play, which the last frame shows)
 			size_t Ends[5] = { 0, 0, 0, 0, 0 }, Traced = 0;

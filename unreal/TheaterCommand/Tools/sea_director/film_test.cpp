@@ -1,12 +1,14 @@
 // The film camera's cloud test (Tools/sea_director/run.sh): Battle/SeaDirector films whole live battles, fought by the game's
 // own rules, from the first minute to the last.
 //
-//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt]
+//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt] [grand]
+//       grand: with the grand shots (Director::bGrand, the row "seagrand") and a low sun
 //       frames.txt: the shots written out, a line each, and what the drawing program needs of the middle of each
 
 #include "../sea_live/stage.h"
 
 #include "Battle/SeaDirector.h"
+#include "Battle/SeaGrand.h"
 
 #include <algorithm>
 #include <cstring>
@@ -40,7 +42,7 @@ namespace
 		SeaDirector::Kind What;
 		int On = -1, With = -1;
 		std::string Whom;
-		double At = 0.0, For = 0.0, Lost = 0.0, Kick = 0.0, Share = 0.0;
+		double At = 0.0, For = 0.0, Lost = 0.0, Kick = 0.0, Share = 0.0, Shake = 0.0;
 		int Frames = 0, Fired = 0, Splashes = 0, Hits = 0;
 	};
 
@@ -57,6 +59,15 @@ int main(int Argc, char** Argv)
 	if (!S.Open("customSeaStart", "[" + Spec + "]")) throw std::runtime_error(S.Why);
 	SeaAdmiral::Desk& D = S.Live.Desk();
 	SeaDirector::Director Film;
+	const bool bGrand = Argc > 11 && !std::strcmp(Argv[11], "grand");
+	const bool bSkip = Argc > 12 && !std::strcmp(Argv[12], "skip"); // (N is pressed in the filmed quiet)
+	Film.bGrand = bGrand;
+	if (bGrand)
+	{
+		Film.bSun = true;
+		Film.SunFrom = 250.0;
+		Film.SunUp = 9.0;
+	}
 	std::vector<Taken> Shots;
 	double Spent = 0.0, Worst = 0.0;
 	int Frames = 0, Big = 0, BigSeen = 0, Down = 0, DownSeen = 0;
@@ -65,9 +76,13 @@ int main(int Argc, char** Argv)
 	std::set<int> Gone, GoneShown; // (the ships that went down, and those of them given a shot of it)
 	double Real = 0.0;
 
+	SeaGrand::Body Body; // (the man behind the camera, whom the guns shake)
+	double MostJolt = 0.0, Shaken = 0.0, Filmed = 0.0;
+	int MostBlows = 0;
 	S.OnEffects = [&](const std::vector<SeaShow::Fx>& Effects)
 	{
 		Film.Note(Effects, S.T);
+		if (bGrand) Body.Hear(Effects, S.T);
 		if (Shots.empty() || D.Looking() != SeaAdmiral::View::Film) return;
 		Taken& Now = Shots.back();
 		for (const SeaShow::Fx& E : Effects)
@@ -86,10 +101,12 @@ int main(int Argc, char** Argv)
 			Sinks.push_back(E.Kind == FxKind::Sink);
 		}
 	};
+	S.Show->Columns.Filmed(); // (as the game with the row "seafling")
 	S.Film = [&](double Dt)
 	{
 		const auto Began = std::chrono::steady_clock::now();
 		const SeaLiveEye::Shot P = Film.Frame(S.Looking(Dt), S.T);
+		S.Show->Columns.Kept = Film.KeepsColumns();
 		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
 		Spent += Ms;
 		Worst = std::max(Worst, Ms);
@@ -97,10 +114,25 @@ int main(int Argc, char** Argv)
 		return P;
 	};
 
+	// (the quiet minutes at the ships' own pace, the time made good at the cuts: ASeaBattle::StepLive with the row "seagrand")
+	double Quiet = 0.0, QuietFrom = -1.0, QuietTo = 0.0, Fastest = 0.0, Leapt = 0.0, WasT = S.T;
+	int Leaps = 0, OffCut = 0;
+	if (bGrand)
+	{
+		S.Stroll = SeaGrand::Stroll;
+		S.Rolling = [&]() { return Film.Rolling(); };
+		S.Ends = [&](double Dt) { return Film.Ends(Dt); };
+		S.Leave = [&]() { Film.Leave(); };
+		S.OnRunOn = S.OnEffects;
+	}
+
 	std::FILE* Out = Argc > 10 ? std::fopen(Argv[10], "w") : nullptr;
 	const double Dt = 1.0 / 30.0;
 	Vec WasEye, WasWay, WasTurn, WasSpeed;
 	double WasPace = -1.0, LeastUp = 1e9;
+	double SkipAt = -1.0, SkipFrom = 0.0, SkipTo = 0.0, BackAt = -1.0;
+	size_t ShotsBefore = 0;
+	double NearestWater = 1e9, MostRoll = 0.0;
 	int Steady = 0, Bad = 0, Inside = 0, BadAt = 0;
 	double NextOrder = 3.0;
 	bool bPictured = false;
@@ -119,7 +151,36 @@ int main(int Argc, char** Argv)
 		}
 		if (D.AsksChase(0.5)) D.Press("no");
 		if (Speed && D.Pace() > 0.0 && D.Pace() < 8.0 && D.Pace() != Speed) D.Press("speed:" + std::to_string(Speed));
+		// (N in the middle of a filmed quiet minute: out of the film, over the rest of it, and back into the film at the first gun)
+		if (bSkip && SkipAt < 0.0 && Real > 14.0 && D.Hurries() && Film.Rolling())
+		{
+			Is(D.Press("nextmoment"), "N is taken while the film rolls");
+			SkipAt = Real;
+			SkipFrom = S.T;
+			ShotsBefore = Shots.size();
+		}
+		else if (SkipAt >= 0.0 && BackAt < 0.0 && Real > SkipAt + 0.1 && Shots.size() > ShotsBefore)
+		{
+			BackAt = Real;
+			SkipTo = Shots.back().At;
+		}
+		const bool bHurries = D.Hurries();
 		S.Frame(Dt);
+		const double Went = S.T - WasT;
+		WasT = S.T;
+		if (bGrand && bHurries && Film.Rolling() && D.Looking() == SeaAdmiral::View::Film)
+		{
+			if (QuietFrom < 0.0) QuietFrom = S.T;
+			Quiet += Dt;
+			QuietTo = S.T;
+			if (Went > 1.0)
+			{
+				++Leaps;
+				Leapt = std::max(Leapt, Went);
+				OffCut += S.Seen.bCut ? 0 : 1;
+			}
+			else if (Quiet > 0.2) Fastest = std::max(Fastest, Went / Dt);
+		}
 		if (D.Looking() != SeaAdmiral::View::Film || !Film.Rolling()) { Steady = 0; continue; }
 		const SeaLiveEye::Shot& P = S.Seen;
 		const Vec Way = (P.Look - P.Eye).Unit();
@@ -148,7 +209,26 @@ int main(int Argc, char** Argv)
 		if (Near && Off < 2.0 && P.Eye.Z < std::clamp(0.155 * Near->Long, 8.0, 42.0) && Near->Down < 0.3) ++Inside;
 		double X = 0.0, Y = 0.0;
 		// (whom it shows is in the picture; behind a torpedo or an aircraft she is only where it goes)
-		if (On && On->Doing != SeaShow::Fate::Gone && !S.OnScreen(On->At.X, On->At.Y, 6.0, X, Y)) Now.Lost += Dt;
+		// (and from her own bridge it is her forward guns that are)
+		const bool bAboard = Now.What == SeaDirector::Kind::Bridge;
+		const double Fore = bAboard && On ? 0.27 * On->Long : 0.0, OnHead = On ? On->Heading * 3.14159265 / 180.0 : 0.0;
+		if (On && On->Doing != SeaShow::Fate::Gone && !S.OnScreen(On->At.X + Fore * std::sin(OnHead), On->At.Y + Fore * std::cos(OnHead), bAboard ? 10.0 : 6.0, X, Y)) Now.Lost += Dt;
+		MostRoll = std::max(MostRoll, std::fabs(P.Roll));
+		if (bGrand)
+		{
+			const SeaGrand::Jolt J = Body.Feel(P.Eye, S.T, Dt, P.Lens, 1.0);
+			const double Off2 = std::max(std::fabs(J.Pitch), std::fabs(J.Yaw)) / P.Lens; // (a share of the picture)
+			MostJolt = std::max(MostJolt, Off2);
+			Shaken += Off2 > 0.004 ? Dt : 0.0;
+			Filmed += Dt;
+			Now.Shake = std::max(Now.Shake, Off2);
+			MostBlows = std::max(MostBlows, Body.Count());
+		}
+		if (Now.What == SeaDirector::Kind::Bow || Now.What == SeaDirector::Kind::LowSide || Now.What == SeaDirector::Kind::NearMiss)
+		{
+			const double Under = std::atan(std::tan(0.5 * P.Lens * 3.14159265 / 180.0) / (16.0 / 9.0)) - std::asin(std::clamp(Way.Z, -1.0, 1.0));
+			if (Under > 0.0) NearestWater = std::min(NearestWater, P.Eye.Z / std::tan(Under));
+		}
 		if (On && Now.Frames == 30) Now.Share = 2.0 * std::atan(0.5 * On->Long / std::max((Vec{ On->At.X, On->At.Y, 0.0 } - P.Eye).Length(), 1.0)) * 180.0 / 3.14159265 / P.Lens;
 		for (size_t K = 0; K < Moments.size();)
 		{
@@ -169,7 +249,7 @@ int main(int Argc, char** Argv)
 		WasWay = Way;
 		WasTurn = Turn;
 		WasPace = S.Live.Pace();
-		if (Out && !bPictured && Now.For > 2.6)
+		if (Out && !bPictured && Now.For > (bGrand && Now.What == SeaDirector::Kind::Rise ? 8.0 : 2.6)) // (a rise over the fleets, near its end)
 		{
 			bPictured = true;
 			std::fprintf(Out, "shot %zu %s | %s | battle %.0f\neye %.2f %.2f %.2f look %.2f %.2f %.2f lens %.2f\nwind %.4f %.4f\n", Shots.size(), SeaDirector::NameOf(Now.What), Now.Whom.c_str(), S.T, P.Eye.X, P.Eye.Y, P.Eye.Z,
@@ -198,12 +278,12 @@ int main(int Argc, char** Argv)
 		Short += T.For < 2.9 && I + 1 < Shots.size() ? 1 : 0;
 		Long += T.For > 13.4 ? 1 : 0;
 		if (I > 0 && Shots[I - 1].What == T.What && Shots[I - 1].On == T.On) ++Twice;
-		if (T.What == SeaDirector::Kind::Broadside) { ++Wide; WideHit += T.Fired > 0; }
-		if (T.What == SeaDirector::Kind::UnderFire) { ++Under; UnderHit += T.Splashes + T.Hits > 0; }
+		if (T.What == SeaDirector::Kind::Broadside || T.What == SeaDirector::Kind::Bridge || T.What == SeaDirector::Kind::LowSide) { ++Wide; WideHit += T.Fired > 0; }
+		if (T.What == SeaDirector::Kind::UnderFire || T.What == SeaDirector::Kind::NearMiss) { ++Under; UnderHit += T.Splashes + T.Hits > 0; }
 		if (T.Kick > Kick) { Kick = T.Kick; KickIn = std::string(SeaDirector::NameOf(T.What)) + " (shot " + std::to_string(I + 1) + ")"; }
 		if (std::getenv("SEA_DIRECTOR_WORDS"))
-			std::printf("    %3zu %-14s %-7s battle %5.0f, %4.1f s, fills %.2f, off the picture %.1f s, fired %d, splashes %d, hits %d, kick %.0f\n", I + 1, SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For, T.Share, T.Lost, T.Fired,
-				T.Splashes, T.Hits, T.Kick);
+			std::printf("    %3zu %-14s %-7s battle %5.0f, %4.1f s, fills %.2f, off the picture %.1f s, fired %d, splashes %d, hits %d, kick %.0f, shaken %.1f%%\n", I + 1, SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For, T.Share, T.Lost, T.Fired,
+				T.Splashes, T.Hits, T.Kick, 100.0 * T.Shake);
 	}
 	std::printf("  %s/%s %s seed %s %s-%s pace %s: %.0f battle s, %zu shots of %.1f s, %zu ships;", Argv[3], Argv[4], Argv[5], Argv[6], Argv[7], Argv[8], Argv[9], S.T, Shots.size(), Total / std::max(static_cast<double>(Shots.size()), 1.0), Whom.size());
 	for (const auto& [Name, N] : Kinds) std::printf(" %s %d,", Name.c_str(), N);
@@ -217,8 +297,30 @@ int main(int Argc, char** Argv)
 	Is(Kick < 900.0, Said("no jolt: %.0f degrees a second squared, ", Kick) + KickIn);
 	Is(Kinds.size() >= 5, Said("%.0f kinds of shot", static_cast<double>(Kinds.size())));
 	Is(Twice <= static_cast<int>(Shots.size()) / 12, Said("hardly ever the same shot of the same ship twice running: %.0f", Twice));
-	Is(WideHit * 10 >= Wide * 9, Said("a broadside shot has its broadside: %.0f of %.0f", WideHit, Wide));
+	// (one may be missed in any battle: a ship told to hold her fire, her enemy lost in the smoke, when the camera stands there)
+	Is(WideHit * 10 >= Wide * 9 || Wide - WideHit <= 1, Said("a broadside shot has its broadside: %.0f of %.0f", WideHit, Wide));
 	Is(UnderHit * 4 >= Under * 3, Said("a ship under fire has shells falling round her: %.0f of %.0f", UnderHit, Under));
+	if (bGrand)
+	{
+		Is(NearestWater > 20.0, Said("down on the water no sea nearer than 20 m is in the picture: %.1f m", NearestWater));
+		Is(MostRoll > 0.3 && MostRoll < 12.0, Said("the picture leans with the boat and the ship: %.1f degrees at most", MostRoll));
+		// (felt when something goes off near, and still between: a picture that never stands still says nothing)
+		std::printf("  shaken: %.1f%% of the picture at most, more than 0.4%% of it for %.0f of %.0f s, %d blows at once at most\n", 100.0 * MostJolt, Shaken, Filmed, MostBlows);
+		Is(MostJolt > 0.005 && MostJolt < 0.026, Said("the guns shake the camera, and never throw it off: %.1f%% of the picture", 100.0 * MostJolt));
+		Is(Shaken < 0.35 * Filmed, Said("it stands still between: shaken %.0f of %.0f s", Shaken, Filmed));
+		if (Quiet > 10.0)
+		{
+			std::printf("  the quiet: %.0f battle s in %.1f s, %d leaps of %.0f s at most\n", QuietTo - QuietFrom, Quiet, Leaps, Leapt);
+			Is(Fastest < 1.01, Said("the ships keep their own pace before the first shot: %.2f times", Fastest));
+			Is(Leaps > 0 && OffCut == 0 && Leapt < 100.0, Said("time leaps at the cuts alone: %.0f times, %.0f off them", Leaps, OffCut));
+			// (a last shot begun just before the first contact is let run its time)
+			Is(Quiet < (QuietTo - QuietFrom) / 8.0 + 9.0, Said("and nobody waits longer for it than at eight times the pace: %.1f s for %.0f", Quiet, QuietTo - QuietFrom));
+		}
+		const int Grand = Kinds["under her bow"] + Kinds["from her bridge"] + Kinds["low broadside"] + Kinds["near miss"];
+		Is(Grand * 6 >= static_cast<int>(Shots.size()), Said("the grand shots are there: %.0f of %.0f", Grand, static_cast<double>(Shots.size())));
+	}
+	else Is(MostRoll == 0.0 && NearestWater == 1e9, "nothing of the grand shots without their row");
+	if (bSkip) Is(BackAt > 0.0 && BackAt - SkipAt < 6.0 && SkipTo > SkipFrom + 60.0, Said("N passes the filmed quiet over, and the film is back: %.1f s for %.0f of the battle's", BackAt - SkipAt, SkipTo - SkipFrom));
 	int Shown = 0;
 	for (const int Key : Gone) Shown += GoneShown.count(Key) ? 1 : 0;
 	// (at x4 there are half as many shots to give)

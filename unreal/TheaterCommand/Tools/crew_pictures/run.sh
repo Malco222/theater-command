@@ -2,7 +2,7 @@
 # The crews on the campaign's cards (release 2, Quick building): builds the game's own code for them (Battle/LandCrewPicture
 # with LandHands, LandMen and LandKit; no engine), sets up every army's machine guns, mortars and anti-tank guns with their
 # crews, checks them, and paints each as the studio's small picture frames it.
-# Usage: Tools/crew_pictures/run.sh
+# Usage: Tools/crew_pictures/run.sh [army:weapon file:turn | man:soldier file:army:clip:seconds ...]   (default: every crew)
 # CREW_PICTURES_CONTENT=<folder> takes the soldier and battle model files from there (a cloud copy without them);
 # CREW_PICTURES_OUT=<folder> keeps the pictures (<army>-<weapon>.ppm) there.
 set -euo pipefail
@@ -14,7 +14,7 @@ CONTENT="${CREW_PICTURES_CONTENT:-$ROOT/Content}"
 mkdir -p "$OUT/obj"
 CC="${CXX:-clang++}"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
-SOURCES="LandCrewPicture LandHands LandCrewEye LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun LandField LandHouse LandTree LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
+SOURCES="LandCrewPicture LandHands LandCrewEye LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun LandField LandRiver LandTrench LandGrass LandDay LandDome LandHouse LandTree LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
 NEWEST="$(ls -t "$SRC"/Battle/*.h)"; NEWEST="${NEWEST%%$'\n'*}"
 { for S in $SOURCES; do echo "$SRC/Battle/$S.cpp"; done; echo "$HERE/crew_pictures_test.cpp"; } | while read -r S; do
   O="$OUT/obj/$(basename "$S" .cpp).o"
@@ -24,6 +24,7 @@ done | xargs -r -P 4 -I{} sh -c '{}'
 OBJECTS=""
 for S in $SOURCES crew_pictures_test; do OBJECTS="$OBJECTS $OUT/obj/$S.o"; done
 $CC $OBJECTS -pthread -o "$OUT/crew_pictures_test"
+if [ $# -gt 0 ]; then exec "$OUT/crew_pictures_test" "$CONTENT" "$OUT" "$@"; fi
 # (army : weapon : how far she is turned in her picture, as BattleStudio::TurnOf has it)
 "$OUT/crew_pictures_test" "$CONTENT" "$OUT" \
   GER:HmgMG34:52 GER:HmgMG42:52 GER:MortarGER:45 GER:AntiTankGun:22 GER:Pak40:22 \

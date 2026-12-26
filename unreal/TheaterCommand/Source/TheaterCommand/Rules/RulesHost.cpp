@@ -5,6 +5,28 @@
 #include "Misc/FileHelper.h"
 #include "Misc/ScopeLock.h"
 
+#include <atomic>
+
+namespace
+{
+	/** (tc.UI.WorldMoves) The month's progress as one number, so that no reader meets half of it: from the top those that have moved, of how many, and the wait's share in thousandths. */
+	std::atomic<uint64> MonthMoved{ 0 };
+}
+
+bool FRulesHost::GetMonthProgress(int32& OutMoved, int32& OutOf, float& OutShare)
+{
+	const uint64 Told = MonthMoved.load(std::memory_order_relaxed);
+	OutMoved = static_cast<int32>(Told >> 40);
+	OutOf = static_cast<int32>((Told >> 16) & 0xFFFFFFu);
+	OutShare = static_cast<float>(Told & 0xFFFFu) / 1000.0f;
+	return OutOf > 0;
+}
+
+void FRulesHost::ForgetMonthProgress()
+{
+	MonthMoved.store(0, std::memory_order_relaxed);
+}
+
 #if PLATFORM_MAC
 
 // Apple's own headers have a type called FVector, as Unreal does. Unreal's usual remedy is to rename
@@ -89,6 +111,27 @@ namespace
 		return Text;
 	}
 
+	/** (tc.UI.WorldMoves) The rules' word between two countries of a month: how many have moved, of how many, and the wait's share in thousandths. */
+	void NoteMonthMoved(int32 Moved, int32 Of, int32 Share)
+	{
+		const int32 All = FMath::Clamp(Of, 0, 9999);
+		MonthMoved.store((static_cast<uint64>(FMath::Clamp(Moved, 0, All)) << 40) | (static_cast<uint64>(All) << 16) | static_cast<uint64>(FMath::Clamp(Share, 0, 1000)), std::memory_order_relaxed);
+	}
+
+	/** __moved(moved, of, share) for the rules inside the game; the helper's own prints a line, which Ask reads. */
+	JSValueRef MovedCallback(JSContextRef Context, JSObjectRef, JSObjectRef, size_t ArgumentCount, const JSValueRef Arguments[], JSValueRef*)
+	{
+		if (ArgumentCount >= 3)
+		{
+			const double Moved = JSValueToNumber(Context, Arguments[0], nullptr), Of = JSValueToNumber(Context, Arguments[1], nullptr), Share = JSValueToNumber(Context, Arguments[2], nullptr);
+			if (FMath::IsFinite(Moved) && FMath::IsFinite(Of) && FMath::IsFinite(Share))
+			{
+				NoteMonthMoved(static_cast<int32>(FMath::Clamp(Moved, 0.0, 9999.0)), static_cast<int32>(FMath::Clamp(Of, 0.0, 9999.0)), static_cast<int32>(FMath::Clamp(Share, 0.0, 1000.0)));
+			}
+		}
+		return JSValueMakeUndefined(Context);
+	}
+
 	/** console.log and friends, sent to Unreal's log. */
 	JSValueRef LogCallback(JSContextRef Context, JSObjectRef, JSObjectRef, size_t ArgumentCount, const JSValueRef Arguments[], JSValueRef*)
 	{
@@ -124,6 +167,7 @@ namespace
 		"var __ascii = function (s) { return s.replace(/[\\u007f-\\uffff]/g, function (c) { return '\\\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); }); };\n"
 		"var __say = function () { print('#' + __ascii(Array.prototype.slice.call(arguments).join(' ').split('\\n').join(' | '))); };\n"
 		"globalThis.console = { log: __say, info: __say, warn: __say, error: __say, debug: __say };\n"
+		"var __moved = function (a, b, c) { print('%' + (a | 0) + '/' + (b | 0) + '/' + (c | 0)); };\n" // (tc.UI.WorldMoves; called only where the session hands it to the rules)
 		"for (;;) {\n"
 		"  var __line = readline();\n"
 		"  if (__line === undefined || __line === null || __line === '') break;\n"
@@ -399,6 +443,16 @@ struct FRulesHost::FImpl
 					UE_LOG(LogTheater, Display, TEXT("Rules: %s"), *Got.Mid(1));
 					continue;
 				}
+				if (Got.StartsWith(TEXT("%")))
+				{
+					// (tc.UI.WorldMoves: "%<moved>/<of>/<share>", between two countries of a month being played)
+					FString Moved, Rest, Of, Share;
+					if (Got.Mid(1).Split(TEXT("/"), &Moved, &Rest) && Rest.Split(TEXT("/"), &Of, &Share))
+					{
+						NoteMonthMoved(FCString::Atoi(*Moved), FCString::Atoi(*Of), FCString::Atoi(*Share));
+					}
+					continue;
+				}
 				if (Got.StartsWith(TEXT("=")))
 				{
 					OutAnswer = Got.Mid(1);
@@ -512,6 +566,13 @@ FRulesHost::FRulesHost()
 		JSStringRef LogName = JSStringCreateWithUTF8CString("__log");
 		JSObjectSetProperty(Impl->Context, Global, LogName, JSObjectMakeFunctionWithCallback(Impl->Context, LogName, &LogCallback), kJSPropertyAttributeNone, nullptr);
 		JSStringRelease(LogName);
+	}
+
+	// (tc.UI.WorldMoves) The rules' word between two countries of a month, as the helper's __moved is.
+	{
+		JSStringRef MovedName = JSStringCreateWithUTF8CString("__moved");
+		JSObjectSetProperty(Impl->Context, Global, MovedName, JSObjectMakeFunctionWithCallback(Impl->Context, MovedName, &MovedCallback), kJSPropertyAttributeNone, nullptr);
+		JSStringRelease(MovedName);
 	}
 
 	// The one doorway in: call a rule by name with JSON arguments, get JSON back.

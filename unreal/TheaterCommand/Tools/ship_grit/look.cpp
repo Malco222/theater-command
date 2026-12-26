@@ -4,11 +4,13 @@
 //   look <Content/Models/Ships/Fine> <ship> <out.ppm> <strength, 0 to 1> <wide> <high> <samples a side> <eye x y z> <to x y z>
 //        <lens, degrees across> [sun: bearing off the bow, height, degrees]          (metres: x to her bow, y to starboard, z up)
 //        [burst x hand size] [side x z hand size] [fire x hand across] ...   (what hits left on her: Battle/ShipScarCore.h, put
+//        [plates much] first of these: her plating (Battle/ShipPlateInk.inl) laid too, as much as said (0 to 1)
 //        where Battle/ShipDecks finds her deck and her side, as the game puts them; hand 1 starboard, -1 port; size a row's name)
 #include "chip.h"
 #include "ship_file.h"
 
 #include "Battle/ShipDecks.h"
+#include "Battle/ShipPlateCore.h"
 #include "Battle/ShipScarCore.h"
 
 #include <array>
@@ -89,6 +91,12 @@ int main(int Count, char** Said)
 			Hits.assign(Said + K, Said + Count);
 			Count = K;
 		}
+	}
+	float Plates = 0.0f;
+	if (Hits.size() > 1 && Hits[0] == "plates")
+	{
+		Plates = static_cast<float>(std::atof(Hits[1].c_str()));
+		Hits.erase(Hits.begin(), Hits.begin() + 2);
 	}
 	if (Count < 15)
 	{
@@ -243,11 +251,14 @@ int main(int Count, char** Said)
 		}
 	}
 
+	const ShipPlateCore::Laid& Hers = ShipPlateCore::Of(Said[2]);
+	const ShipPlateCore::Four Hull = ShipPlateCore::PlatesOf(Hers, Plates, Mesh.Most[0] - Mesh.Least[0]), Strakes = ShipPlateCore::StrakesOf(Hers);
 	std::vector<float3> Light(Front.size());
 	const float3 SunLight(3.1f, 2.85f, 2.5f);
 	Shared(High, [&](int First, int Past)
 	{
 		Chip::ShipGritFns Ink;
+		Chip::ShipPlateFns Plating;
 		for (int Y = First; Y < Past; ++Y)
 		{
 			for (int X = 0; X < Wide; ++X)
@@ -286,7 +297,18 @@ int main(int Count, char** Said)
 				const float3 Paint(Stored(&ShipPaintCore::Linear::R), Stored(&ShipPaintCore::Linear::G), Stored(&ShipPaintCore::Linear::B));
 				const float Slant = std::max(std::fabs(Dot(N, Ray)), 0.08f), Pixel = Away * static_cast<float>(Samples) / Scale / Slant;
 				float3 Worn, Finish, Lean;
-				const float3 Clean = Ink.Steel(P, N, Paint, static_cast<float>(Ship.KindAt(I[0])), Pixel, 0.37f, Strong, Worn, Lean);
+				float3 Clean = Ink.Steel(P, N, Paint, static_cast<float>(Ship.KindAt(I[0])), Pixel, 0.37f, Strong, Worn, Lean);
+				if (Plates > 0.0f)
+				{
+					// (how much of her a point covers along each of her three ways: where the next points' rays meet her plate)
+					const float3 Raw = Look * Scale + Right * (static_cast<float>(X) + 0.5f - 0.5f * static_cast<float>(Wide)) + Upward * (0.5f * static_cast<float>(High) - static_cast<float>(Y) - 0.5f);
+					const float3 Flat = Cross(At[I[1]] - At[I[0]], At[I[2]] - At[I[0]]);
+					const float3 Here3 = Eye + Raw * (Dot(Flat, At[I[0]] - Eye) / Dot(Flat, Raw));
+					auto Step = [&](float3 By) { const float3 Next = Raw + By * static_cast<float>(Samples); return Eye + Next * (Dot(Flat, At[I[0]] - Eye) / Dot(Flat, Next)) - Here3; };
+					const float3 Dx = Step(Right), Dy = Step(Upward * -1.0f);
+					auto Size = [Pixel](float A, float B) { return std::max(std::sqrt(A * A + B * B), 0.1f * std::min(Pixel, 1e3f)); };
+					Clean = Plating.Plated(P + float3(static_cast<float>(Whose[I[0]]) * 5.3f, 0.0f, 0.0f), N, float3(Size(Dx.x, Dy.x), Size(Dx.y, Dy.y), Size(Dx.z, Dy.z)), Clean, static_cast<float>(Ship.KindAt(I[0])), static_cast<float>(Whose[I[0]]), 0.37f, Hull.X, Hull.Y, Hull.Z, Hull.W, Strakes.X, Strakes.Y, Strakes.Z, Strakes.W, Worn, Lean);
+				}
 				float3 Met(0.0f, 0.0f, 1000.0f);
 				for (const ShipScarCore::Four& Scar : Scars)
 				{

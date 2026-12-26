@@ -907,7 +907,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * And only as far as the attack's tanks and lorries had to cross with it (armourWet): an attack on foot crosses at no
    * cost the field must make up, so a river never makes an attack better than none (b494).
    */
-  private holdTake(u: LandUnit, t: LandUnit): number {
+  holdTake(u: LandUnit, t: LandUnit): number {
     const p = this.ticket.place, H = LAND.hold;
     const streets = streetsOf(p);
     // (A corps come up from next door holds no works: the card prices it with none.)
@@ -3914,7 +3914,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   }
 
   /** The field's lines of sight: made the first time they are asked for, once the clock has started (hedges are in). */
-  private lines(): Sightlines {
+  lines(): Sightlines {
     return (this.sightlines ??= new Sightlines(this.field, this.hedges));
   }
 
@@ -4008,7 +4008,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       u.hid = true;
       u.lostAt = [u.x, u.y];
       const where = this.inWoods(u) ? 'the woods' : 'the hedges';
-      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : '', x: u.x, y: u.y });
+      // (one on the march through cover is out of sight, not on the ground: its card says ADVANCING beside the news)
+      const how = u.speed > 0.5 ? "is out of the enemy's sight" : 'has gone to ground';
+      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} ${how} in ${where}.` : '', x: u.x, y: u.y });
     }
   }
 
@@ -4315,7 +4317,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * What a block takes of a blow for the ground it stands on (its cover, the shelter of wrecks beside men on foot, tanks
    * blind in the streets): the part of what it takes that is where it stands, not whose ground it is.
    */
-  private groundTake(t: LandUnit, at: [number, number] = [t.x, t.y]): number {
+  groundTake(t: LandUnit, at: [number, number] = [t.x, t.y]): number {
     const gt = coverAt(this.field, at[0], at[1]);
     let take = LAND.cover[gt];
     // Men on foot beside a wreck take light cover, either army's (b477).

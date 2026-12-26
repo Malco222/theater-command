@@ -21,6 +21,7 @@ import data from '../../data/campaign/aims.json';
 import { turnToDate } from '../core/ticket';
 import { liftView, offers } from './arsenal';
 import { CIVIC, civicLevel, civicOffers } from './buildings';
+import { redAlarm } from './danger';
 import { staffRuns } from './depth';
 import { majorsOf } from './diplomacy';
 import { orderDoor, townsDoor } from './doorwords';
@@ -301,7 +302,7 @@ const atFront = (x: Region, nat: string): boolean => x.ctrl === nat || x.units.s
  * marches off it lies (1: it is beside his front) and the province to take next on the way, the one of the nearest
  * with most of his divisions beside it. Null where no such road leads there today.
  */
-function roadTo(g: Game, nat: string, to: Region): { marches: number; next: Region } | null {
+export function roadTo(g: Game, nat: string, to: Region): { marches: number; next: Region } | null {
   if (!atWar(g, nat, to.ctrl)) return null;
   const seen = new Uint8Array(g.regions.length);
   let ring = [to.id];
@@ -713,6 +714,9 @@ function standing(g: Game, nat: string, a: AimKept): 'done' | 'open' | 'void' {
   return haveOf(g, nat, a.row.id) >= a.need - 1e-9 ? 'done' : 'open';
 }
 
+/** Whether no road and no ship of his side's leads to a place any more. */
+const cutFrom = (g: Game, nat: string, r: Region): boolean => !r.nb.some((j) => allied(g, nat, g.regions[j].ctrl)) && !wayTo(g, nat, r, seasInReach(g, nat));
+
 /** The nation whose seat of government a province is, or null. */
 const seatOf = (g: Game, r: Region): Nation | null => { const n = g.nations[r.owner]; return r.cap && n && n.capital === r.id ? n : null; };
 
@@ -746,6 +750,7 @@ function weekOf(g: Game): number {
 // no s after the mark, so its runs of quiet months took every one of them for news of a campaign, and stopped.)
 export const AIM_NEWS = ' next aim ';
 const SET_ASIDE = 'is set aside: ', WAR_CAME = `${SET_ASIDE}the war has come`, COMES_FIRST = ' comes first.', TOO_STRONG = `${SET_ASIDE}the enemy there is too strong for now`;
+const IN_PERIL = `${SET_ASIDE}your own country is in danger`, NO_WAY = `${SET_ASIDE}no road or ship of yours reaches it now`;
 /** (The campaign playtest of 24 December 2026, third round, find 8.) The same for a new front with a great power. */
 const frontFirst = (g: Game, foe: string): string => `${SET_ASIDE}the war with ${theName(g.nations[foe])}${COMES_FIRST.slice(0, -1)}`;
 /** What the news says of an aim whose month went by with nothing done for it: an offer he let pass, which asks nothing of him. */
@@ -772,6 +777,13 @@ const THREADED: AimId[] = ['theatre', 'road', 'landing', 'foothold', 'goal'];
 const NOT_TAKEN: AimId[] = ['theatre', 'hold', 'relief'];
 /** The rows that name one enemy town to take. */
 const TO_TAKE: AimId[] = ['retake', 'take', 'capital', 'bulge'];
+/** The rows that send him out: none of them is his aim while the red alarm for his own country stands. */
+const OUTWARD: AimId[] = ['take', 'capital', 'bulge', 'road', 'landing', 'foothold', 'goal'];
+/**
+ * Whether the red alarm for his country stands: "Finland can fall next month" (danger.ts). (Seen on the Mac, 25 December
+ * 2026: under that alarm, beside the cabinet's directive to hold Helsinki, the next aim was set: "Take Belomorsk".)
+ */
+const inPeril = (g: Game, nat: string): boolean => nat === g.human && redAlarm(g, nat);
 
 /** An aim that has just been decided, for the card that tells of one won. */
 export interface AimEnd { won: boolean; title: string; text: string; place: number }
@@ -821,6 +833,14 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
     tell(g, nat, TOO_STRONG, wordsOf(g, nat, a).title, a.at);
     return null;
   }
+  // (The same for one that sends him out while his own country can fall next month, and for a town to take that nothing of
+  // his can reach any more: Belgium, led from the Congo, was asked for eleven months to take back Liege.)
+  const lost = st === 'done' ? '' : OUTWARD.includes(a.row.id) && inPeril(g, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g, nat, g.regions[a.at]) ? NO_WAY : '';
+  if (lost) {
+    close(4);
+    tell(g, nat, lost, wordsOf(g, nat, a).title, a.at);
+    return null;
+  }
   if (st !== 'done' && g.turn <= a.by) return null;
   const won = st === 'done';
   close(won ? 1 : 2);
@@ -853,14 +873,15 @@ function frontAim(g: Game, nat: string, front: { foe: string; step: number }, pr
 
 /** The aim to lay for him today, as layAim says, or null where nothing on the ladder fits. */
 function nextOf(g: Game, nat: string): AimKept | null {
-  const { spot, pressed } = standsAt(g, nat), L = AIMS.ladder;
+  // (While his country can fall next month he is on the defence, whatever fair attack the front offers, and no row sends him out.)
+  const peril = inPeril(g, nat), { spot, pressed } = peril ? { spot: 'defence' as AimSpot, pressed: true } : standsAt(g, nat), L = AIMS.ladder;
   const last = kept(g), end = g.flags['aim:end'], from = last && end !== 4 ? L.indexOf(last.row) + 1 : 0;
   const row = (id: AimId): AimRow | undefined => L.find((x) => x.id === id);
   const laid = (r: AimRow, at: number, need: number): AimKept => ({ row: r, at, need, laid: g.turn, by: g.turn + clockOf(g, r) - 1 });
   // (The same find: "not the same aim twice running". A place just named to be taken is not named to be taken again by a row of another kind either.)
   const notAt = (id: AimId): number => (last && (last.row.id === id || !NOT_TAKEN.includes(id)) ? last.at : -1);
   const make = (r: AimRow | undefined, lean: number, as: AimSpot = spot): AimKept | null => {
-    const made = r && r.fits.includes(as) ? fromRow(g, nat, r, notAt(r.id), as, lean) : null;
+    const made = r && r.fits.includes(as) && !(peril && OUTWARD.includes(r.id)) ? fromRow(g, nat, r, notAt(r.id), as, lean) : null;
     return !r || !made || (last && r === last.row && made.at < 0) ? null : laid(r, made.at, made.need);
   };
   const pick = (fit: AimSpot, chore: boolean): AimKept | null => {
@@ -874,9 +895,10 @@ function nextOf(g: Game, nat: string): AimKept | null {
   /** A quiet row for a country beside the enemy that has none of its own left to offer. */
   const waiting = (r: AimRow): AimKept | null => { const made = fromRow(g, nat, r, notAt(r.id), spot, -1); return !made || (last && r === last.row && made.at < 0) ? null : laid(r, made.at, made.need); };
   const beside = spot === 'attack' || spot === 'defence';
-  let a: AimKept | null = null;
+  // The capital, or a home city the enemy is near, comes before everything while the country can fall.
+  let a: AimKept | null = peril ? make(row('hold'), -1) : null;
   // The war that set the last aim aside comes first: an aim on that front, where one can be named there.
-  const front = last && end === 4 ? newFront(g, nat) : undefined;
+  const front = last && end === 4 && !peril ? newFront(g, nat) : undefined;
   if (front) a = frontAim(g, nat, front, pressed, notAt, laid);
   // A force of his cut off does not wait its turn.
   a = a ?? make(row('relief'), -1);

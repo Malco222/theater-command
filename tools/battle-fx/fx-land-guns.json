@@ -1,0 +1,23 @@
+{
+  "what": "A big gun's shot on land as a film shows it (release 2, on trial 'gunfilm', 25 December 2026; Battle::GunShot in TheaterFxCore.cpp; how and why: Source/TheaterCommand/Battle/LAND-SCENE.md). Laid over battle-fx.json for a land battle (FBattleEffects::LayOver). It needs the filmed fires (landfire); without them each row fires as before. muzzle.shot has a 75 mm gun's figures and everything goes by the calibre; shot_k in a gun's own row: that row's share of it (a howitzer's charge is small for its bore), 0: as before.",
+  "muzzle": {
+    "tank_gun": { "shot_k": 1.0 },
+    "at_gun": { "shot_k": 1.0 },
+    "howitzer": { "shot_k": 0.85 },
+    "shot": {
+      "on": 1,
+      "full_px": 90,
+      "most_a_second": 160,
+      "long_m": 3.4,
+      "ball_m": 0.6,
+      "puffs": 9,
+      "puffs_far": 3,
+      "hot_s": [0.045, 0.12],
+      "drawn": 2.1,
+      "smoke": { "large": 1.0, "s": [12.0, 17.0], "colour": [186, 178, 164], "alpha": 0.95 },
+      "lamp_s": 0.12,
+      "brake": { "long": 0.7, "jet_m": 1.9, "jet_puffs": 3, "jet_back": 0.3 },
+      "dust": { "puffs": 7, "reach_m": 4.5, "wide_m": 2.1, "high": 0.42, "s": [4.0, 7.0], "alpha": 0.5, "under_m": 2.6 }
+    }
+  }
+}

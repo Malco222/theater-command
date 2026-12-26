@@ -40,16 +40,16 @@ namespace OptionShelves
 			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, the adviser, and the notes a battle gives a general.") },
 			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colours, ships under way, and the map's own pieces of release 2.") },
 			{ TEXT("month"), TEXT("THE MONTH'S END"), TEXT("What you are shown and asked as a month ends: the other nations' moves, the month's report, the stops near you.") },
-			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, the narrator, the newsreels, the short flights over the map and a battle's film shots.") },
-			{ TEXT("armies"), TEXT("ARMIES"), TEXT("The rules of the armies in a grand war: corps and their names, ribbons and traits, tanks and guns, the line and its rearguards.") },
-			{ TEXT("supply"), TEXT("SUPPLY"), TEXT("How armies are fed: supply columns, lorries and wagons, dumps, and the ships that must get through.") },
+			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, a battle's own sound, the narrator, the newsreels, the short flights over the map and a battle's film shots.") },
+			{ TEXT("armies"), TEXT("ARMIES AND SUPPLY"), TEXT("The rules of the armies in a grand war: corps and their names, tanks and guns, the line and its rearguards; and how they are fed, by columns, lorries, dumps and ships.") },
 			{ TEXT("towns"), TEXT("TOWNS AND TRADE"), TEXT("Towns and what they build, occupied land, and trade between countries at war and at peace.") },
 			{ TEXT("sea"), TEXT("THE SEA"), TEXT("The rules of fleets in a grand war, and how a battle at sea looks.") },
 			{ TEXT("air"), TEXT("THE AIR"), TEXT("Air units and their crews, raids and what meets them over a town, and the weather they fly in.") },
 			{ TEXT("spies"), TEXT("THE SECRET WAR"), TEXT("Your secret service and what it can do: agents, dummy armies, prisoners, patrols and intercepts.") },
 			{ TEXT("rivals"), TEXT("COMPUTER COUNTRIES"), TEXT("How the countries the computer plays think and what they may know: their preparations, their spies, their fog, their chances taken.") },
-			{ TEXT("battle"), TEXT("BATTLE LOOKS"), TEXT("How a battle on land looks: its country, hills and hedges, trees and villages, the soldiers and the tanks.") },
-			{ TEXT("effects"), TEXT("BATTLE EFFECTS"), TEXT("Wind, sun and cloud, smoke, fire and wreckage in a battle, and the sound of it.") },
+			{ TEXT("battle"), TEXT("BATTLE LOOKS"), TEXT("How a battle on land looks: the soldiers, the tanks and trucks, the villages and the cities.") },
+			{ TEXT("fields"), TEXT("FIELDS AND TREES"), TEXT("The country a battle on land is fought in: fields, crops and grass, woods and hedges, hills, rivers and roads.") },
+			{ TEXT("effects"), TEXT("BATTLE EFFECTS"), TEXT("Wind, sun and cloud, rain and snow, smoke, fire and wreckage in a battle.") },
 			{ TEXT("speed"), TEXT("SPEED"), TEXT("Choices that trade a little of the picture for a smoother game.") },
 			{ TEXT("other"), TEXT("OTHER RULES"), TEXT("Rows that stand on no other shelf yet.") },
 		};
@@ -79,6 +79,7 @@ namespace OptionShelves
 			// ---- SOUND AND FILM
 			{ TEXT("music"), TEXT("sound") }, { TEXT("loud"), TEXT("sound") }, { TEXT("sounds"), TEXT("sound") }, { TEXT("newsreels"), TEXT("sound") },
 			{ TEXT("narrator"), TEXT("sound") }, { TEXT("briefing"), TEXT("sound") }, { TEXT("moments"), TEXT("sound") },
+			{ TEXT("r2:shipanswers"), TEXT("sound") },
 			// ---- ARMIES
 			{ TEXT("nicknames"), TEXT("armies") }, { TEXT("breakuprule"), TEXT("armies") }, { TEXT("teamsrule"), TEXT("armies") }, { TEXT("quickbuildrule"), TEXT("armies") }, { TEXT("rearguardrule"), TEXT("armies") },
 			{ TEXT("rearbridgesrule"), TEXT("armies") }, { TEXT("heldlinerule"), TEXT("armies") }, { TEXT("armisticearmyrule"), TEXT("armies") }, { TEXT("wornoutrule"), TEXT("armies") },
@@ -87,9 +88,9 @@ namespace OptionShelves
 			{ TEXT("handdownrule"), TEXT("armies") }, { TEXT("groupsrule"), TEXT("armies") }, { TEXT("gunsbyresearchrule"), TEXT("armies") }, { TEXT("realluckrule"), TEXT("armies") },
 			{ TEXT("tankstandrule"), TEXT("armies") }, { TEXT("tankworthrule"), TEXT("armies") }, { TEXT("pressedtanksrule"), TEXT("armies") },
 			{ TEXT("fromwaitrule"), TEXT("armies") }, { TEXT("takenheldrule"), TEXT("armies") }, { TEXT("postroomrule"), TEXT("armies") }, { TEXT("widerrule"), TEXT("armies") },
-			// ---- SUPPLY
-			{ TEXT("columns"), TEXT("supply") }, { TEXT("logistics:lorryShift"), TEXT("supply") }, { TEXT("logistics:wagons"), TEXT("supply") }, { TEXT("logistics:dumps"), TEXT("supply") },
-			{ TEXT("dumpfiresrule"), TEXT("supply") }, { TEXT("truereachrule"), TEXT("supply") },
+			// (and their supply, a heading of its own until 25 December 2026)
+			{ TEXT("columns"), TEXT("armies") }, { TEXT("logistics:lorryShift"), TEXT("armies") }, { TEXT("logistics:wagons"), TEXT("armies") }, { TEXT("logistics:dumps"), TEXT("armies") },
+			{ TEXT("dumpfiresrule"), TEXT("armies") }, { TEXT("truereachrule"), TEXT("armies") },
 			// ---- TOWNS AND TRADE
 			{ TEXT("settledtownsrule"), TEXT("towns") }, { TEXT("secondyardrule"), TEXT("towns") }, { TEXT("towntitlesrule"), TEXT("towns") }, { TEXT("townsgrowrule"), TEXT("towns") },
 			{ TEXT("governorsrule"), TEXT("towns") }, { TEXT("railtownsrule"), TEXT("towns") }, { TEXT("evacworksrule"), TEXT("towns") }, { TEXT("builderssoldiersrule"), TEXT("towns") },
@@ -97,7 +98,7 @@ namespace OptionShelves
 			{ TEXT("splitsalerule"), TEXT("towns") }, { TEXT("borderwatchrule"), TEXT("towns") }, { TEXT("surplusrule"), TEXT("towns") },
 			// ---- THE SEA
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
-			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
+			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
 			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
 			{ TEXT("secondwaverule"), TEXT("sea") },
@@ -113,11 +114,29 @@ namespace OptionShelves
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
-			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") },
-			// ---- THE ARMIES (how the units look, on their cards and in battle; THE CAMPAIGN MAP and BATTLE LOOKS are full)
+			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") },
+			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
+			// ---- THE SEA (how the ships themselves look)
+			{ TEXT("r2:shipplates"), TEXT("sea") },
+			// ---- SOUND AND FILM (a battle's own sounds, which stood with its effects until that heading had 28 rows, 25 December 2026)
+			{ TEXT("r2:soundtravel"), TEXT("sound") }, { TEXT("r2:soundtails"), TEXT("sound") }, { TEXT("r2:soundecho"), TEXT("sound") }, { TEXT("r2:soundsnow"), TEXT("sound") },
+			{ TEXT("r2:battleair"), TEXT("sound") }, { TEXT("r2:deepsound"), TEXT("sound") }, { TEXT("r2:shipalarm"), TEXT("sound") },
+			// ---- FIELDS AND TREES (the country of BATTLE LOOKS, which had grown to 42 rows, and to 58 with the looks that still wait for
+			// their yes, 25 December 2026; "Battle fields:" rows stand here by their subject)
+			{ TEXT("r2:spruce"), TEXT("fields") }, { TEXT("r2:sprucedepth"), TEXT("fields") }, { TEXT("r2:edge"), TEXT("fields") }, { TEXT("r2:plain"), TEXT("fields") }, { TEXT("r2:america"), TEXT("fields") },
+			{ TEXT("r2:leaftrees"), TEXT("fields") }, { TEXT("r2:filmtrees"), TEXT("fields") }, { TEXT("r2:gritty"), TEXT("fields") }, { TEXT("r2:rollingground"), TEXT("fields") }, { TEXT("r2:farhills"), TEXT("fields") },
+			{ TEXT("r2:bankfaces"), TEXT("fields") }, { TEXT("r2:worndown"), TEXT("fields") }, { TEXT("r2:openroads"), TEXT("fields") }, { TEXT("r2:farcrowns"), TEXT("fields") }, { TEXT("r2:climate"), TEXT("fields") },
+			{ TEXT("r2:rivers"), TEXT("fields") }, { TEXT("r2:riverwater"), TEXT("fields") }, { TEXT("r2:thickgrass"), TEXT("fields") }, { TEXT("r2:snowmud"), TEXT("fields") }, { TEXT("r2:fieldrows"), TEXT("fields") }, { TEXT("r2:rice"), TEXT("fields") },
+			{ TEXT("r2:outskirts"), TEXT("fields") }, { TEXT("r2:yards"), TEXT("fields") }, { TEXT("r2:desertland"), TEXT("fields") }, { TEXT("r2:trigh"), TEXT("fields") },
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
+			{ TEXT("r2:lowsunshade"), TEXT("effects") }, { TEXT("r2:ruinash"), TEXT("effects") }, { TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
+			{ TEXT("r2:openhatches"), TEXT("effects") }, // (a tank's own, close up; BATTLE LOOKS is full)
+			{ TEXT("r2:loosesoil"), TEXT("effects") }, { TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
+			{ TEXT("r2:filmsky"), TEXT("effects") }, { TEXT("r2:hours"), TEXT("effects") }, { TEXT("r2:falling"), TEXT("effects") }, { TEXT("r2:fallingsnow"), TEXT("effects") }, { TEXT("r2:longshadows"), TEXT("effects") }, // (the sky's)
+			// (and the smoke, fire and wreckage of a battle at sea: THE SEA had grown to 41 with the living crews, 25 December 2026)
+			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;
@@ -213,7 +232,7 @@ namespace OptionShelves
 			{ TEXT("Map:"), TEXT("map") }, { TEXT("Front door:"), TEXT("screen") }, { TEXT("Speed:"), TEXT("speed") },
 			{ TEXT("Sea looks:"), TEXT("sea") }, { TEXT("Sea battle"), TEXT("sea") }, { TEXT("Air looks:"), TEXT("air") }, { TEXT("Air battle"), TEXT("air") },
 			{ TEXT("Battle sound:"), TEXT("effects") }, { TEXT("Battle effects:"), TEXT("effects") }, { TEXT("Battle camera:"), TEXT("sound") },
-			{ TEXT("Battle screen:"), TEXT("screen") }, { TEXT("Battle:"), TEXT("screen") }, { TEXT("Battle"), TEXT("battle") },
+			{ TEXT("Battle screen:"), TEXT("screen") }, { TEXT("Battle:"), TEXT("screen") }, { TEXT("Battle fields:"), TEXT("fields") }, { TEXT("Battle"), TEXT("battle") },
 		};
 		for (const auto& Subject : Subjects)
 		{
@@ -224,7 +243,7 @@ namespace OptionShelves
 		}
 		static const TCHAR* const Hints[][2] = {
 			{ TEXT("spy"), TEXT("spies") }, { TEXT("fleet"), TEXT("sea") }, { TEXT("sea"), TEXT("sea") }, { TEXT("ship"), TEXT("sea") },
-			{ TEXT("air"), TEXT("air") }, { TEXT("raid"), TEXT("air") }, { TEXT("town"), TEXT("towns") }, { TEXT("supply"), TEXT("supply") },
+			{ TEXT("air"), TEXT("air") }, { TEXT("raid"), TEXT("air") }, { TEXT("town"), TEXT("towns") }, { TEXT("supply"), TEXT("armies") },
 			{ TEXT("staff"), TEXT("rivals") }, { TEXT("enemy"), TEXT("rivals") }, { TEXT("corps"), TEXT("armies") }, { TEXT("tank"), TEXT("armies") },
 		};
 		for (const auto& Hint : Hints)

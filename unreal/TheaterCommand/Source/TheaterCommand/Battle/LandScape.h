@@ -4,6 +4,7 @@
 #include "Battle/LandGrass.h"
 #include "Battle/LandHouse.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -78,6 +79,8 @@ namespace LandScape
 
 	/** The look of a field: its own word where the recording names one, the steppe where it lays one, else the place's. */
 	Look Pick(const LandField::Field& F);
+	/** The country's look at a field's place from its climate alone, whatever a recording says or the rules built there. */
+	Look CountryOf(const LandField::Field& F);
 	/** Snow lying, 0 (none) to 1 (deep and everywhere): the field's own where it gives one (0 or more), else by the place,
 	 * the look and the month (the Ardennes and the Eifel in December and January, Russia from November to March, ...). */
 	double SnowOf(const LandField::Field& F, Look L);
@@ -162,19 +165,24 @@ namespace LandScape
 		}
 	};
 
-	/** A colour while it is mixed: sRGB 0 to 255, as the art director measures. */
+	/** A colour while it is mixed: sRGB 0 to 255, as the art director measures; and what wears it (LandField::Stuff, release 2,
+	 * "wallwork"; the city's kit alone says so), which it keeps however it is shaded or sooted: what it is mixed with gives its
+	 * own only where it is the greater part. */
 	struct Tone
 	{
 		double R = 0.0, G = 0.0, B = 0.0;
+		uint8_t Made = LandField::OfNone;
 	};
 	inline Tone Rgb(double R, double G, double B) { return Tone{ R, G, B }; }
 	inline Tone Mixed(const Tone& A, const Tone& B, double T)
 	{
 		T = Clamp01(T);
-		return Tone{ A.R + (B.R - A.R) * T, A.G + (B.G - A.G) * T, A.B + (B.B - A.B) * T };
+		return Tone{ A.R + (B.R - A.R) * T, A.G + (B.G - A.G) * T, A.B + (B.B - A.B) * T, T > 0.5 && B.Made != LandField::OfNone ? B.Made : A.Made };
 	}
 	/** Lighter or darker by L, warmer (+) or cooler by W. */
-	inline Tone Varied(const Tone& A, double L, double W) { return Tone{ A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W) }; }
+	inline Tone Varied(const Tone& A, double L, double W) { return Tone{ A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W), A.Made }; }
+	/** The same colour on something else. */
+	inline Tone Wearing(const Tone& A, uint8_t Made) { return Tone{ A.R, A.G, A.B, Made }; }
 	inline LandField::Rgb8 Byte(const Tone& C)
 	{
 		auto B = [](double V) { return static_cast<uint8_t>(V < 0.0 ? 0.0 : V > 255.0 ? 255.0 : std::lround(V)); };
@@ -227,6 +235,16 @@ namespace LandScape
 		bool bNear = false, bGate = false, bMan = false, bVehicle = false;
 		/** Inside the laid field and its band (else beyond, in the ring). */
 		bool bLaid = true;
+		/** Only the crop's own tone is asked for, none of a region's own patches at the place (Ground::MapFields' Paint). */
+		bool bPlain = false;
+		/** With bPlain: asked for the fields' own picture, whose points lie 2 m apart, so what is a stride wide counts too
+		 * (a garden's trodden paths). */
+		bool bFine = false;
+		/** How much of what lies over the land the ground's own surface draws there, 0 to 1 (Ground::MapFields: none beyond the
+		 * map's rim, none without "fieldrows"): a region or the snow leaves so much of it out of its colours. */
+		double Ours = 0.0;
+		/** And how much of the mud that vehicles and boots tear out of snow, 0 to 1 ("snowmud"). */
+		double Torn = 0.0;
 	};
 
 	/** One clutter thing's choice: its kind (a LandField::Base from Tuft on; Count for nothing) and the things a square
@@ -284,6 +302,8 @@ namespace LandScape
 		virtual size_t Lanes() const = 0;
 		virtual const std::vector<std::pair<double, double>>& LaneLine(size_t K) const = 0;
 		virtual double LaneHalf(size_t K) const = 0;
+		/** Whether a lane is the high road into a city: trees along it whatever the country's dice say. */
+		virtual bool HighRoad(size_t K) const { (void)K; return false; }
 		/** The field's own seed for the region (the same ground every time for the same field). */
 		virtual uint64_t Seed() const = 0;
 		/** Count a house (with Damaged when it is hurt) and a farmstead for the tally. */
@@ -303,6 +323,9 @@ namespace LandScape
 		Region(const LandField::Field& F, uint64_t InSeed) : Fd(F), Seed(InSeed) {}
 		virtual ~Region() = default;
 		virtual Look Which() const = 0;
+		/** The look of its open land: its own; for a city on trial ("outskirts") that of the country it stands in, whose fields
+		 * and woods lie round it (its clutter then fills Clut0 to Clut5 and the city's own comes after). */
+		virtual Look Country() const { return Which(); }
 
 		// ---- the land
 		/** The land inside the field and round it, after the rules' heights and the small undulation (Z): dunes, wadis,
@@ -320,8 +343,12 @@ namespace LandScape
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
 		virtual double LaneDepth(double /*X*/, double /*Y*/) const { return 0.12; }
 		virtual double LaneHalf(bool bVillage, double U) const { return (bVillage ? 3.2 : 2.6) + 0.8 * U; }
+		/** Whether its roads cut the corners of the rules' squares, outside the town (LandField's MakeLanes). */
+		virtual bool RoadsRunStraight() const { return false; }
 		/** Whether wheels leave their tracks on its lanes: earth and gravel do, a paved street does not. */
 		virtual bool LaneRutted() const { return true; }
+		/** The same at a place, where some of its lanes are paved and some are earth. */
+		virtual bool RutsAt(double /*X*/, double /*Y*/) const { return true; }
 		/** How green the rank strip beside a lane and down its middle grows, 1 to 0 (dry stones and dust). */
 		virtual double LaneGreen() const { return 1.0; }
 
@@ -344,16 +371,99 @@ namespace LandScape
 		virtual bool Surveyed() const { return false; }
 		/** A parcel's crop (the region's own number, 0 to 63) for its kind (KOpen, KField, KRough) and a number U. */
 		virtual int CropOf(int Kind, double U) const = 0;
+		/** The same crop, or another in its place because of where the parcel lies (its middle; Key its own number): the
+		 * gardens at a city's edge. Asked of the field's own parcels and its band's, not of the ring's. */
+		virtual int CropBy(int Crop, int /*Kind*/, double /*X*/, double /*Y*/, uint64_t /*Key*/) const { return Crop; }
 		/** Its word for sheets and tests. */
 		virtual const char* CropWord(int Crop) const = 0;
 		/** Whether a crop is standing corn (a tank lays it flat between its tracks). */
 		virtual bool IsCorn(int Crop) const { return Crop < 0; }
 		/** What lies in rows on a parcel of this crop in this month (LandField::Lies), for the ground seen from above. */
 		virtual LandField::Lies LiesOf(int Crop) const { return LiesOfWord(CropWord(Crop)); }
+		/** Whether beet stands in leaf in its rows somewhere in a parcel of this crop, and whether it does at a place: with
+		 * the trial "beetrows" LandField stands it there itself. */
+		virtual bool IsBeet(int /*Crop*/) const { return false; }
+		virtual bool BeetAt(const Spot& S) const { return IsBeet(S.Crop); }
+		/** What a metre of such a row is there, if not beet: a clutter of the region's own (a garden's potatoes, its cabbages). */
+		virtual LandField::Base RowOf(const Spot& /*S*/) const { return LandField::Base::Beet; }
+		/** Whether a crop is townsfolk's gardens: their rows run the plots' length, square to the parcel's grain, and stand on
+		 * the rules' open ground as in its fields. */
+		virtual bool IsGarden(int /*Crop*/) const { return false; }
+		/**
+		 * The yards between a suburb's houses (on trial, "yards"; else its village ground is one green): what lies in rows in
+		 * their beds, the way it runs (radians from east) and the metres to the bed's edge; where nothing does, how much rank
+		 * grass covers the ground and how much of that is pale awns (0 to 1); and in a dirt street the metres from its middle,
+		 * less than nothing on one side, and half the width of its cart way (0: none is drawn). False: none of its yards.
+		 */
+		struct Yarded
+		{
+			LandField::Lies Lie = LandField::Lies::None;
+			double Angle = 0.0, Edge = 99.0;
+			double Cover = 0.0, Awns = 0.0;
+			double Cart = 99.0, CartHalf = 0.0;
+		};
+		virtual bool SuburbAt(const Spot& /*S*/, Yarded& /*Out*/) const { return false; }
+		/** Whether it has any (SuburbAt is not asked else). */
+		virtual bool Yards() const { return false; }
 		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
 		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */
 		virtual LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const { return LiesOf(S.Crop); }
+		/** Metres from a place in a strip field to its strip's edge. */
+		/**
+		 * A city's street (LandField's Lies::Paved), for the ground's own surface to draw its setts and flags: how far in from
+		 * its kerb a place lies (metres, less than nothing outside), which way its rows of setts run (radians from east; across
+		 * the street) and how much dust and grit lies on it (0 to 1). LaneHalf: 0 for the region's own streets, else asked of
+		 * one of the rules' lanes, that many metres to its edge: whether that is paved there (its In and Rows are LandField's).
+		 */
+		struct Paving
+		{
+			double In = -99.0, Rows = 0.0, Dust = 0.0;
+			/** A yard behind the houses: trodden earth with the war's grit on it, however far from the street. */
+			bool bYard = false;
+		};
+		virtual bool PavedAt(double /*X*/, double /*Y*/, double /*LaneHalf*/, Paving& /*Out*/) const { return false; }
+		/** Whether it has any (PavedAt is not asked else). */
+		virtual bool Paves() const { return false; }
+		virtual double StripEdge(const Spot& S) const { return S.Edge; }
+		/** A plot of a rice field that stands under water between its banks: its own number, its middle, the way its rows run
+		 * (radians from east), its length along them and its width, metres of water; and how it looks: Leaf, how much leaf the
+		 * young rice carries over a square metre of it (0 none yet, 1.5 before the water is lost under it), Shade its own
+		 * light and dark round 1. */
+		struct Basin
+		{
+			uint64_t Key = 0;
+			double X = 0.0, Y = 0.0, Way = 0.0, Long = 0.0, Wide = 0.0;
+			double Leaf = 0.0, Shade = 1.0;
+		};
+		/** Whether a place lies in such a plot this month, and which. */
+		virtual bool BasinAt(const Spot& /*S*/, Basin& /*Out*/) const { return false; }
+		/** What lies over the whole of this land (snow aside), how much of the second ground shows at a place, 0 to 1, and its
+		 * colour and picture (Ground::MapFields). */
+		virtual LandField::LiesOver Over() const { return LandField::LiesOver::Tussocks; }
+		virtual double OverAt(const Spot& S) const
+		{
+			if (S.Kind != KOpen && S.Kind != KField && S.Kind != KRough) return 0.0;
+			if (S.Crop >= 0 && LiesInStrips(S.Crop)) return 0.0;
+			return S.Kind == KRough || S.Crop < 0 || LiesOf(S.Crop) == LandField::Lies::None ? TussocksAt(S, S.Kind == KRough ? 0.42 : 0.28) : 0.0;
+		}
+		/** Much of a meadow's tussocks here, Mean on the whole: in companies, with grazed places between. */
+		static double TussocksAt(const Spot& S, double Mean) { return std::max(0.04, std::min(0.75, Mean + 0.45 * S.N1 + 0.2 * S.N2)); }
+		virtual Tone OverTone() const { return Tone{}; }
+		/** Whether its parcels run into one another with no straight edge between them, villages and woods too: then the
+		 * plain tone (Spot::bPlain) is asked at every place and not once for each parcel. */
+		virtual bool RunsOn() const { return false; }
+		/** How thick the stones of T_LandScrub lie between its bushes, 0 to 1. */
+		virtual double OverStones() const { return 0.0; }
+		/** The bushes that picture shows (LandSandBushes.inl), which round the eye stand there in the round:
+		 * how many, and the clutter kind they are (a base of a metre's radius). */
+		struct Bushes
+		{
+			const uint16_t (*At)[4] = nullptr;
+			size_t Many = 0;
+			LandField::Base Kind = LandField::Base::Count;
+		};
+		virtual Bushes OverBushes() const { return Bushes{}; }
 
 		// ---- what stands on it
 		/** The village or the farms round the rules' town (houses from the kit, walls, yards, wells). */
@@ -377,6 +487,18 @@ namespace LandScape
 
 		// ---- the clutter round the eye
 		virtual Grown Grow(const Spot& S, double Pick) const = 0;
+		/** What is laid by the line and not by chance (a rice field's banks, end to end, and its plants, hill by hill): each a
+		 * clutter kind, its place, the way it lies and a number of its own. */
+		struct Lined
+		{
+			LandField::Base Kind = LandField::Base::Count;
+			double X = 0.0, Y = 0.0, Yaw = 0.0;
+			uint64_t Key = 0;
+		};
+		/** Those of S's own parcel whose middles lie within Half metres of (MX, MY) both ways (a few more may be told: the
+		 * field keeps what lies in its square and in the parcel). */
+		virtual void InLines(const Spot& /*S*/, double /*MX*/, double /*MY*/, double /*Half*/, std::vector<Lined>& /*Out*/) const {}
+		virtual bool LaysLines() const { return false; }
 		/** One clutter thing's size and tint (as built: Scale 0.8 to 1.2, Tint 128); U4..U7 its own numbers 0..1. Return
 		 * false to keep LandField's own dressing for the kind (the bocage's grasses and stones). */
 		virtual bool Dress(LandField::Placed& P, const Spot& S, double U4, double U5, double U6, double U7) const
@@ -385,9 +507,16 @@ namespace LandScape
 			return false;
 		}
 
+		/** Whether this clutter is lumps of the ground's own earth (Writer::Clods): LandField tints it as the ground is
+		 * painted where it lies, field, strip and all. A tone of its own, however near, reads from a few metres up as holes
+		 * or prints in the field. Under snow the region's own tint stays: what shows is the earth, not the snow. */
+		virtual bool EarthLumps(LandField::Base B) const { (void)B; return false; }
+
 		// ---- the kit: Kit0..Kit19 (LandField::KitSlots) from a region's battle models, Clut0..Clut5 its clutter
 		/** The kit's folder: Content/Models/<Folder> in the game, battle-models/<folder> in the shared folder. */
 		virtual const char* Folder() const { return ""; }
+		/** The folder of one slot's model, where a region takes some from another's (a city with its country round it). */
+		virtual const char* KitFolder(int Slot) const { (void)Slot; return Folder(); }
 		/** The model file (without .json) drawn for a kit slot (0..19), or null where the slot is unused. */
 		virtual const char* KitName(int Slot) const { (void)Slot; return nullptr; }
 		/** A kit slot after it is read (or plainly drawn where its file is missing): its far level's distance, its shape for
@@ -405,11 +534,27 @@ namespace LandScape
 		 * model (Out its kind and roof; LandField gives each house's footprint and look): false where the slot keeps its
 		 * model. */
 		virtual bool KitHouse(int Slot, LandHouse::Spec& Out) const { (void)Slot; (void)Out; return false; }
+		/** A house the region lays as the frame's own plain building (Host::Building), Long by Deep, its hurt and its key as
+		 * laid: false where that stays; else Out the house LandHouse builds in its place (its kind, size, storeys, roof, hurt and
+		 * look; few of them, for each unlike the others takes a kit slot and a model of its own). It stands on the same plot and
+		 * hides no more than the plain one. */
+		virtual bool OwnHouse(double Long, double Deep, int Storeys, int Hurt, uint64_t Key, LandHouse::Spec& Out) const
+		{
+			(void)Long;
+			(void)Deep;
+			(void)Storeys;
+			(void)Hurt;
+			(void)Key;
+			(void)Out;
+			return false;
+		}
 		/** How many steps down the frame budget's ladder of nearer far-draw distances the game takes for this ground (0,
 		 * GS9's own, to 4; production/theatre-budgets-1122/budgets.md section B): its dense woods' trees and shrubs turn
 		 * plain, to crowns and out sooner. By its look unless the region says. */
 		virtual int DrawStep() const;
-		/** A clutter slot's mesh (Clut0..Clut5), built here. */
+		/** How many clutter slots it fills, from Clut0 on: six, a city with its country round it more. */
+		virtual int Clutters() const { return 6; }
+		/** A clutter slot's mesh (Clut0 on, Clutters of them), built here. */
 		virtual void ClutterMesh(int Slot, LandField::BaseMesh& M) const { (void)Slot; (void)M; }
 		/** What a clutter slot grows, on trial ("thickgrass"): where it is grass or corn, LandGrass grows its mesh anew as
 		 * slabs of the field, as tall and of the same colours. None keeps the mesh above. */
@@ -431,6 +576,18 @@ namespace LandScape
 		uint64_t Seed = 1;
 	};
 
+	/** Whether a bush of a land's picture stands where so much of the second ground shows (Region::OverAt), First its place in
+	 * their order (0 to 1): fewest where the ground is barest. Battle/LandRowsChip.inl's Laid has the same. */
+	inline double BushAt(double First, double Share) { return Clamp01(6.0 * (1.05 - First - Share)); }
+
+	/** A kit model without what is painted Of (within a step or two): the pale sand some were built on, which lies as a plate
+	 * on ground of any other colour. All three of its levels. */
+	void Without(LandField::BaseMesh& M, const Tone& Of);
+
+	/** A low thorn bush of dry country a metre in radius, for the clutter: a dome of stiff twigs with small grey-green leaves
+	 * on them, its sand hummock left to the ground's own paint. */
+	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf);
+
 	/**
 	 * Snow lying over any ground (the bocage's included: the Ardennes in December). LandField asks it after the ground's
 	 * own colour, of each clutter thing, of each base as built and of the houses' built mesh.
@@ -444,6 +601,11 @@ namespace LandScape
 		virtual Tone Over(const Tone& C, const Spot& S) const;
 		/** The same far off, out in the ring. */
 		virtual Tone OverFar(const Tone& C, const Spot& S, bool bWoods) const;
+		/** How much of the open ground shows through it there, 0 to 1: where the ground's own surface draws that, and the
+		 * wind's drifts (Spot::Ours), the colours above leave both to it. */
+		virtual double Shows(const Spot& /*S*/) const { return 0.0; }
+		/** What it is that shows there (C the ground without snow): in a village not its grass but what feet have made of both. */
+		virtual Tone Through(const Tone& C, const Spot& /*S*/) const { return C; }
 		/** A clutter thing under the snow: false where it is buried; else its tint and size as the snow leaves it. */
 		virtual bool Clutter(LandField::Placed& P, const Spot& S) const;
 		/** A base as built (a tree, a shrub, a kit model): bare the broadleaf trees' crowns, snow on what faces up. */
@@ -463,8 +625,10 @@ namespace LandScape
 
 	/** The battle models a field's region draws (its kit folder: Content/Models/<Folder> in the game, battle-models/
 	 * <folder lower case>/models in the shared folder; each name the file without .json), for the caller to read into
-	 * Field::Kit before the ground is laid. False (nothing) for the bocage and the steppe. */
-	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames);
+	 * Field::Kit before the ground is laid. False (nothing) for the bocage and the steppe. A region that takes models out of
+	 * several folders (Region::KitFolder: a city its wrecks, and its country's things) has one Part for each: ask with 0, 1
+	 * and on until it says false. */
+	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames, int Part = 0);
 
 	/** The region for a look (null for the bocage and the steppe), and the snow over it (null where none lies). */
 	std::unique_ptr<Region> Make(Look L, const LandField::Field& F, uint64_t Seed);
@@ -504,5 +668,13 @@ namespace LandScape
 		void Bead(double X, double Y, double Z, double Rad, double Tall, const Tone& Top, const Tone& Foot);
 		/** A lumpy rock: a squashed icosphere-like ball of Radius, Height high, its points pushed by a noise of Seed. */
 		void Rock(double CX, double CY, double Radius, double Height, uint64_t RockSeed, const Tone& Lit, const Tone& Under);
+		/** A broken field stone, Radius round and Height high, a share Sunk of its height in the earth: flat faces with
+		 * crisp edges, none of one tone, soil at its foot, a little lichen on what looks up. Rings by Round: how finely. */
+		void Stone(double CX, double CY, double Radius, double Height, double Sunk, uint64_t StoneSeed, const Tone& Lit, const Tone& Under, int Rings = 5, int Round = 9);
+		/** Turned earth as the plough and the harrow leave it, over about a metre: a few broken lumps up to a hand's length
+		 * among their crumbs, no two alike, nothing regular. Every face flat, a dry crust on what looks up and the damp
+		 * earth on what is broken off. Earth is mid grey (128) where the tint is the ground's own colour
+		 * (Region::EarthLumps); under snow the soil itself, Lying (0 to 1) the snow on what looks up. */
+		void Clods(uint64_t ClodSeed, const Tone& Earth = Rgb(128, 122, 118), double Lying = 0.0);
 	};
 }

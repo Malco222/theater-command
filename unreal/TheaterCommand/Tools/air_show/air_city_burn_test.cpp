@@ -622,6 +622,28 @@ namespace
 		Same.Catch(Sheet.Picture(), 100.0, 0.0, 0.0, Wide);
 		Burn(Same, 100.0, 130.0);
 		Check(Once == Sheet.Now, "the same fire burns the same", "");
+		// (no even stripes across the glow: every third texel no darker than the rest; "-TheaterAirOldBlocks" has them, and
+		// from the bombers they read as rows of orange brick)
+		auto Striped = [&](const std::vector<uint8_t>& Seen) {
+			double Sum[2] = { 0.0, 0.0 }, Many[2] = { 0.0, 0.0 };
+			for (size_t At = 0; At * 4 < Seen.size(); ++At)
+			{
+				const double Glow = 1.0 - Seen[At * 4 + 3] / 255.0;
+				if (Glow <= 0.0) continue;
+				const size_t Of = (At + (At >> 9)) % 3u == 0u ? 0 : 1;
+				Sum[Of] += Glow;
+				Many[Of] += 1.0;
+			}
+			return (Sum[0] / std::max(1.0, Many[0])) / std::max(1e-9, Sum[1] / std::max(1.0, Many[1]));
+		};
+		Houses Beamed;
+		Sheet.Now = Sheet.Clean;
+		Beamed.Begin(8.0, 0.0, 0.6, -0.8, 5u, AirCityFire::HouseTune::Before());
+		const size_t SeatsWere = Beamed.Catch(Sheet.Picture(), 100.0, 0.0, 0.0, Wide).size();
+		Burn(Beamed, 100.0, 130.0);
+		const double Rows_ = Striped(Once), RowsWere = Striped(Sheet.Now);
+		Check(std::abs(Rows_ - 1.0) < 0.12 && RowsWere < 0.8, "the glow has no rows in it", Said("every third texel %.2f of the rest, %.2f as before", Rows_, RowsWere));
+		Check(Seats.size() > SeatsWere, "more flames stand over it than before", Said("%.0f, %.0f before", static_cast<double>(Seats.size()), static_cast<double>(SeatsWere)));
 		// (its flames: in the order they catch, on or beside a house, a few great and many small)
 		int Great = 0, Small = 0;
 		bool bOrder = true, bOn = true;
@@ -652,9 +674,10 @@ namespace
 			&& Never.Catch(Sheet.Picture(), 1.0, 460.0, 0.0, Wide).empty() && Never.Catch(None, 1.0, 0.0, 0.0, Wide).empty() && Never.Catch(Sheet.Picture(), std::nan(""), 0.0, 0.0, Wide).empty()
 			&& Never.Count() == 0 && !Never.Paint(Sheet.Picture(), 0, 5.0, Box) && Kept == Sheet.Now, "a fire that could reach past the picture's edge is not its own, nor one at no place or time", "");
 		// (the kit's flames on them, from the side and from straight above: filmed from the side, they are all but gone there)
-		auto Strongest = [&](const TheaterFx::Vec& Eye, bool bRule) {
+		auto Strongest = [&](const TheaterFx::Vec& Eye, bool bRule, bool bEarly = false) {
 			Recipe Asked = Fx;
 			if (!bRule) Asked.Numbers.erase("oil_fires.block.house_above");
+			if (bEarly) Asked.Numbers.erase("oil_fires.block.house_above_from");
 			TheaterFx::Battle Kit;
 			Kit.Setup(&Asked, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
 			Kit.SetWind(TheaterFx::Vec(0.0, 0.0, 0.0));
@@ -674,6 +697,10 @@ namespace
 		const TheaterFx::Vec Above(0.0, -60.0, 4400.0), Aside(0.0, -4400.0, 1800.0);
 		const double Down = Strongest(Above, true), Across_ = Strongest(Aside, true), Was = Strongest(Above, false);
 		Check(Across_ > 100.0 && Down < 0.35 * Across_ && Was > 2.0 * Down, "flames filmed from the side are all but gone to an eye straight above them", Said("%.0f of 255 from there, %.0f from the side, %.0f without the rule", Down, Across_, Was));
+		// (the camera that rides down with the bombs looks some 45 degrees down at the end)
+		const TheaterFx::Vec Ridden(0.0, -1050.0, 1050.0);
+		const double Stands = Strongest(Ridden, true), StoodThere = Strongest(Ridden, true, true);
+		Check(Stands > 0.85 * Across_ && Stands > 1.1 * StoodThere, "and stand whole to a camera that looks down at them aslant", Said("%.0f of 255, %.0f as before", Stands, StoodThere));
 	}
 
 	// Ships Many, each Long by Beam metres with her deck Deck over the sea, bows to the east, alight from end to end: what is
@@ -811,6 +838,7 @@ namespace
 			P.Rivers = Rec.Board.Rivers;
 			P.Latitude = Rec.Board.Latitude;
 			P.Longitude = Rec.Board.Longitude;
+			P.bStreets = true; // (as AAirBattle::PaintLand asks: AIR-SCENE.md item 172)
 			AirLand::SunAt(Rec.Board.Latitude, P.Month, 12.5, P.NorthX, P.NorthY, P.SunX, P.SunY, P.SunZ);
 			Sunny = Vec(P.SunX, P.SunY, P.SunZ);
 			Painter = std::make_unique<AirLand::Painter>(P, Towns);
@@ -1036,6 +1064,19 @@ namespace
 		}
 		std::printf("  the look back: air %.0f to %.0f s, %.1f real s; %s; %d bombers in the picture\n", Back.From, Back.Till, ShotReal, Where.c_str(), Company);
 		Check(City.Fires().size() >= std::min<size_t>(static_cast<size_t>(Built) / 25, 8), "the city burns", Said("%.0f fires for %.0f bombs on houses", static_cast<double>(City.Fires().size()), Built));
+		// (What says river of a bridge too, and soot may lie on a bridge's end: water is what is bluer than it is red)
+		const auto Watery = [&](double AtX, double AtY)
+		{
+			AirLand::Frame One;
+			One.W = One.H = 1;
+			One.Step = 2.0;
+			One.X0 = AtX - 1.0;
+			One.Y0 = AtY - 1.0;
+			uint8_t Ink[4] = { 0, 0, 0, 0 };
+			float High = 0.0f;
+			Painter->PaintRows(One, 0, 1, Ink, &High);
+			return Ink[2] > Ink[0] + 4;
+		};
 		int Black = 0, Wet = 0;
 		for (size_t I = 0; I < Picture.size(); I += 4)
 		{
@@ -1050,7 +1091,7 @@ namespace
 				bRiver = bRiver && (On == 0 || On == 3);
 			}
 			++Black;
-			Wet += bRiver ? 1 : 0;
+			Wet += bRiver && Watery(Ground.X0 + (K + 0.5) * Ground.Step, Ground.Y1() - (J + 0.5) * Ground.Step) ? 1 : 0;
 		}
 		Check(Black > 100 * Alight && Wet == 0 && Alight * 10 >= static_cast<int>(City.Fires().size()) * 8, "whole blocks of it, and none of the river", Said("%.1f hectares by the end, %.0f fires, %.0f texels of %.0f on water", Black * Ground.Step * Ground.Step / 10000.0, Alight, Wet, Black));
 		if (OnQuarter > 0)
@@ -1068,7 +1109,7 @@ namespace
 					const int On = Painter->What(Quarter.Frame.X0 + (K + 2 * By[0] + 0.5) * Quarter.Frame.Step, Quarter.Frame.Y1() - (J + 2 * By[1] + 0.5) * Quarter.Frame.Step);
 					bRiver = bRiver && (On == 0 || On == 3);
 				}
-				InWater += bRiver ? 1 : 0;
+				InWater += bRiver && Watery(Quarter.Frame.X0 + (K + 0.5) * Quarter.Frame.Step, Quarter.Frame.Y1() - (J + 0.5) * Quarter.Frame.Step) ? 1 : 0;
 			}
 			Check(OnQuarter * 10 >= Alight * 7 && Burnt > 1500 * OnQuarter && InWater == 0, "seen close, most fires are on the target's own picture, whole streets of it burnt and none of the river", Said("%.0f fires of %.0f, %.1f hectares by the end, %.0f texels on water", OnQuarter, Alight, Burnt * 4.0 / 10000.0, InWater));
 			Check(Glowed > 60 * OnQuarter, "its houses glow while the camera looks back", Said("%.0f texels brightly, %.0f a fire", Glowed, static_cast<double>(Glowed) / OnQuarter));
@@ -1116,14 +1157,15 @@ namespace
 			&& Count(Ship, "{ TEXT(\"flyGroundFire\"), EKind::LandRule") == 1 && Count(Scene, "S.GroundFireOn = FLandLive::RuleNow(TEXT(\"flyGroundFire\")) ? 1 : 0;") == 1, "the row flyGroundFire on the card and in the ship list, read by the air battle", "");
 		const size_t Begun = Scene.find("if (GroundFx->Begin(Root,"), Asked = Scene.find("GroundFx->SetFilm(true, S.bFilmWater);"), Raised = Scene.find("\tRaise();", Begun);
 		Check(Begun < Asked && Asked < Raised && Raised != std::string::npos && Count(Scene, "if (S.GroundFireOn == 1)") == 2 && Count(Scene, "GroundFx->SetFilm(") == 1 && Count(Scene, "Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);") == 1, "the ground's kit alone takes the sea's film, after it begins and before anything is lit in it", "");
-		// (item 152: a ship burnt whole and the finer ships, both asked for before the ships are laid; the fleet action asks for no whole fires)
+		// (item 152: a ship burnt whole and the finer ships, both asked for before the ships are laid)
 		std::string Stage, Sea;
 		ReadText(Root + "/Battle/AirStage.cpp", Stage);
 		ReadText(Root + "/Battle/SeaBattle.cpp", Sea);
 		const std::string Lay = Body(Scene, "void AAirBattle::Raise()");
-		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
+		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
 		Check(WholeAt < FineAt && FineAt < LaidAt && LaidAt != std::string::npos && Count(Lay, "if (FLandLive::RuleNow(TEXT(\"flyFineShips\")))") == 1, "ships burnt whole and the finer ships are asked for before the ships are laid", "");
-		Check(!Sea.empty() && Count(Sea, "SetWholeFires") == 0 && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn as they did", "");
+		// (the fleet action asks for it by its own row alone, seastruck: SEA-STRUCK.md)
+		Check(Count(Sea, "SetWholeFires") == 1 && Count(Sea, "Stage->SetWholeFires(bStruck, bStruck);") == 1 && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn as its own row seastruck says", "");
 		Check(Count(Rules, "{ TEXT(\"flyFineShips\"), TEXT(\"Detailed ships under the bombers\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoFineShips\"), false, TEXT(\"TheaterAirFineShips\") }") == 1
 			&& Count(Ship, "{ TEXT(\"flyFineShips\"), EKind::LandRule") == 1, "the row flyFineShips on the card and in the ship list", "");
 		const std::string Tick = Body(Scene, "void AAirBattle::Tick("), Aim = Body(Scene, "bool AAirBattle::BombEyeAim("), Play_ = Body(Scene, "void AAirBattle::PlayEffects()");

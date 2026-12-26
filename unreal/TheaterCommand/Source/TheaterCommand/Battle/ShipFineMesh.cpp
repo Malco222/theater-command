@@ -161,10 +161,12 @@ struct FShipFineStore::FJob
 	double UnitsPerMetre = 100.0, Face = 0.0, Clock = 0.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
-	bool bMarks = false;
+	bool bMarks = false, bEvenShade = false;
 	TSharedPtr<FShipFineHead, ESPMode::ThreadSafe> Head;
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape;
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
+	std::vector<std::pair<uint32_t, uint32_t>> Figures;     // (her still figures, left out where her living crew is drawn)
+	uint32_t FiguresOf = 0;                                 // (the points of the near form they are of)
 	double Seconds = 0.0;
 	bool bGood = false;
 	std::atomic<bool> bDone{ false };
@@ -178,6 +180,21 @@ struct FShipFineStore::FJob
 		bGood = ShipFineParts::ReadMesh(Name, Which, Mesh);
 		if (bGood)
 		{
+			if (Which == ShipFineCore::Form::Near && !Figures.empty())
+			{
+				if (Mesh.Points == FiguresOf)
+				{
+					ShipFineCore::LeaveOut(Mesh, Figures);
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Stage: %s's crew file is of another near form (%u points, hers has %u): her still figures stay."), *Name, FiguresOf, Mesh.Points);
+				}
+			}
+			if (bEvenShade && Which == ShipFineCore::Form::Near)
+			{
+				ShipFineCore::EvenShade(Mesh);
+			}
 			std::vector<ShipFineCore::Coat> Coats;
 			ShipFineCore::PaintAll(Mesh, Head->Paints, Paint, Coats);
 			Fill(Mesh, Coats);
@@ -271,11 +288,12 @@ private:
 	}
 };
 
-FShipFineStore::FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks)
+FShipFineStore::FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks, bool bInEvenShade)
 	: UnitsPerMetre(InUnitsPerMetre)
 	, Paint(InPaint)
 	, Frost(InFrost)
 	, bMarks(bInMarks)
+	, bEvenShade(bInEvenShade)
 {
 	Paint.bShade = true;
 }
@@ -342,6 +360,10 @@ const FShipFineHead* FShipFineStore::Head(const FString& Name)
 		Made->Kinds.Add(ShipGritCore::KindOf(PaintNames.back()));
 	}
 	Paints.Names(PaintNames);
+	if (bAir)
+	{
+		Paints.ForTheAir(PaintNames);
+	}
 	// (her rust, the dried salt and her black for soot, as the older models' reader has them: Campaign/CampaignMiniatures)
 	FString Rust = TEXT("8A4E28");
 	File->TryGetStringField(TEXT("rust"), Rust);
@@ -455,7 +477,13 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 		Job->Paint = Paint;
 		Job->Frost = Frost;
 		Job->bMarks = bMarks;
+		Job->bEvenShade = bEvenShade;
 		Job->Head = Heads.FindRef(Name);
+		if (const FLeft* Left = Which == ShipFineCore::Form::Near ? Figures.Find(Name) : nullptr)
+		{
+			Job->Figures = Left->Runs;
+			Job->FiguresOf = Left->NearPoints;
+		}
 		Job->Shape = FShipFineShape::Make();
 		if (Which == ShipFineCore::Form::Mid && !DeckGrids.Contains(Name))
 		{
@@ -512,6 +540,13 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 	return Held.Made;
 }
 
+void FShipFineStore::LeaveOut(const FString& Name, const std::vector<std::pair<uint32_t, uint32_t>>& Runs, uint32_t NearPoints)
+{
+	FLeft& Left = Figures.FindOrAdd(Name);
+	Left.Runs = Runs;
+	Left.NearPoints = NearPoints;
+}
+
 TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> FShipFineStore::Decks(const FString& Name) const
 {
 	return DeckGrids.FindRef(Name);
@@ -525,6 +560,10 @@ bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMinia
 	if (!Hers || !ShipFineParts::ReadMesh(Name, Which, Mesh))
 	{
 		return false;
+	}
+	if (bEvenShade && Which == ShipFineCore::Form::Near)
+	{
+		ShipFineCore::EvenShade(Mesh);
 	}
 	std::vector<ShipFineCore::Coat> Coats;
 	ShipFineCore::PaintAll(Mesh, Hers->Paints, Paint, Coats);

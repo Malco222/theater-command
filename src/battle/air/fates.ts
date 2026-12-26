@@ -158,11 +158,14 @@ export function weightsOf(sc: Scene, mem: FateMemory): number[] {
 
 const range = (rng: Rng, [a, b]: readonly [number, number] | [number, number]): number => a + rng.next() * (b - a);
 
-/** One fate. 'pair' forces a collision with the loss it names (the sim pairs a fighter with the bomber it attacked). */
-export function fateOf(rng: Rng, sc: Scene, mem: FateMemory, pair?: { fid: number; cause: 'ram' }): Fate {
+/**
+ * One fate. 'pair' forces a collision with the loss it names (the sim pairs a fighter with the bomber it attacked), or,
+ * by the switch 'crash', a bomber struck by the loss it names (crash.ts).
+ */
+export function fateOf(rng: Rng, sc: Scene, mem: FateMemory, pair?: { fid: number; cause: 'ram' | 'falling' | 'debris' }): Fate {
   const F = SKY.fate;
   let how: FallHow, cause: Fall['cause'], wth: number | undefined;
-  if (pair) { how = 'collide'; cause = pair.cause; wth = pair.fid; }
+  if (pair) { how = pair.cause === 'ram' ? 'collide' : 'struck'; cause = pair.cause; wth = pair.fid; }
   else {
     const n = sc.near;
     const struck = n && !sc.back && sc.air === 'bmr'

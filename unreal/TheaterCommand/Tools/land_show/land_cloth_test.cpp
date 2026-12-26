@@ -79,8 +79,8 @@ namespace
 		for (const auto& F : std::filesystem::directory_iterator(Folder, None))
 		{
 			const std::string Name = F.path().filename().string();
-			// (a gore twin's is its army's, read with it)
-			if (Name.find("_gore.") != std::string::npos) continue;
+			// (a gore twin's is its army's, read with it; a sailor's has no far level: Tools/ship_crew/ship_crew_cloth_test.cpp)
+			if (Name.find("_gore.") != std::string::npos || Name.find("_sailor.") != std::string::npos) continue;
 			if (Name.rfind("soldier_", 0) == 0 && F.path().extension() == ".json") Out.push_back(Name.substr(8, Name.size() - 13));
 		}
 		std::sort(Out.begin(), Out.end());

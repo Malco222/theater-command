@@ -71,6 +71,15 @@ namespace LandArmour
 	/** The same for what is strapped on her (LandGear): it lies nowhere on her sheet, and its stuff is given a point. */
 	void PointsOf(const LandKit::Body& B, const LandKit::Mesh& Added, const std::vector<uint8_t>& StuffAt, Points& Out);
 
+	/** The same for a far piece of hers (LandKit::SplitFar; its lid-up copy's points are in the same order) that wears her own
+	 * small sheet (release 2, the row "farworn"; LandKit::Model::Flat): the four pairs, pair 0 on that sheet; and each
+	 * point's colour, r, g, b, a: a 255 where the sheet's paint is read, else the paint is the point's own (her marks, a
+	 * body that stands in at its near level) and a is how open it lies to the light, 0 to 127. */
+	void PointsOf(const LandKit::Model& M, const LandKit::FarSplit& Split, const LandKit::FarPiece& Piece, Points& Out, std::vector<uint8_t>& OutColours);
+	/** A far sheet's three pictures as the chip is given them, each with its smaller copies, the biggest first: her paint and
+	 * soot; the near sheet's four numbers; how her near shape leans, and in the last number what stuff it is (Stuff). */
+	void FarPictures(const LandKit::Model& M, std::vector<std::vector<uint8_t>> (&Out)[3]);
+
 	/** Her far meshes (past 140 m, drawn with no sheet: Battle/LandCrowd) dirtied point by point by the same chip's text,
 	 * each point the mean of what its spot would be over the pictures, and the wear of a middling one of her kind: so she
 	 * does not change colour where the near mesh takes over. Once a model, as she is loaded with her skin. */

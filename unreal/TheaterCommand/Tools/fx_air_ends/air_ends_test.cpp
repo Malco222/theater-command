@@ -10,6 +10,8 @@
 //      is also drawn with the recipe's key out (game.trail_fray), where it does end in a step: the measure sees it. (The
 //      kit before these mends fails 10 of the 12 checks of parts 1 to 3.)
 //   2. What must not fray: a trail handed from one kit to another, and one stopped and started again.
+//      And smoke that passes from one kit to the other joined, TrailTake (item 203): no gap and no step where it passed,
+//      at any speed, and nothing left standing in the kit it left.
 //   3. No strip folds over itself (the dark ruled lines).
 //   4. The bombs: no two alike, their colour by their ground, and with the keys out one like the next.
 
@@ -83,8 +85,10 @@ namespace
 		double Folded = 0.0;
 	};
 
-	Seen Look(const Battle& Fx, int N, const Battle::View& V)
+	/** What one or two kits drew this moment, the second's over the first's: each kit and how many pieces it laid. */
+	Seen Look(const std::vector<std::pair<const Battle*, int>>& Kits, const Battle::View& V)
 	{
+		const Battle& Fx = *Kits.front().first;
 		std::vector<float> P(static_cast<size_t>(Wide * High) * 3);
 		for (size_t I = 0; I < P.size(); ++I)
 		{
@@ -125,12 +129,20 @@ namespace
 			}
 			return Area;
 		};
-		for (size_t E = 0; E < static_cast<size_t>(N); ++E)
+		std::vector<std::pair<const Battle*, size_t>> Pieces;
+		for (const auto& Kit : Kits)
+		{
+			for (size_t E = 0; E < static_cast<size_t>(Kit.second); ++E)
+			{
+				Pieces.emplace_back(Kit.first, E);
+			}
+		}
+		for (const auto& [Of, E] : Pieces)
 		{
 			bool bAhead = true;
 			for (size_t K = 0; K < Per; ++K)
 			{
-				const Vec D = Fx.Points()[E * Per + K] - V.Eye;
+				const Vec D = Of->Points()[E * Per + K] - V.Eye;
 				const double Deep = D.Dot(V.Forward);
 				if (!(Deep > 1.0))
 				{
@@ -140,7 +152,7 @@ namespace
 				S[K] = { 0.5 * Wide + V.PixelsPerRadian * D.Dot(V.Right) / Deep, 0.5 * High - V.PixelsPerRadian * D.Dot(V.Up) / Deep };
 				for (size_t C = 0; C < 4; ++C)
 				{
-					Q[K][C] = Fx.Colours()[(E * Per + K) * 4 + C] / 255.0 * (C < 3 ? Gain : 1.0);
+					Q[K][C] = Of->Colours()[(E * Per + K) * 4 + C] / 255.0 * (C < 3 ? Gain : 1.0);
 				}
 			}
 			if (!bAhead)
@@ -229,7 +241,7 @@ namespace
 			const int N = Fx.Draw(T, V);
 			if (T + 1e-6 >= Looks[Out.size()])
 			{
-				Out.push_back(Look(Fx, N, V));
+				Out.push_back(Look({ { &Fx, N } }, V));
 			}
 		}
 		return Out;
@@ -296,6 +308,41 @@ namespace
 		}
 	}
 
+	/** (AIR-SCENE.md item 175) A dead engine that burns off the last of its oil: the smoke right behind it goes down to nothing
+	 * by the time the scene stops the trail, and the trail shows no step where it changed. */
+	void Spent(const JsonRecipe& R)
+	{
+		std::printf("a dead engine's oil runs out\n");
+		for (const char* First : { "oil", "glycol", "streak" })
+		{
+			const double Lens = 45.0, Off = 500.0, Behind = 200.0, Px = 0.5 * Wide / (Off * std::tan(0.5 * Lens * 3.14159265358979323846 / 180.0));
+			const int Plane = static_cast<int>(0.5 * Wide + Behind * Px);
+			const std::vector<double> Looks = { 9.5, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 23.9, 24.1 };
+			const std::vector<Seen> S = Play(R, { { 0.0, First }, { 10.0, "spent" }, { 24.0, "stop" } }, Looks, Off, Behind, Lens);
+			auto Close = [&](size_t I)
+			{
+				double Sum = 0.0;
+				int N = 0;
+				for (int X = Plane - static_cast<int>(90.0 * Px); X < Plane - static_cast<int>(20.0 * Px); ++X, ++N)
+				{
+					Sum += S[I].Took[static_cast<size_t>(std::max(X, 0))];
+				}
+				return Sum / std::max(N, 1);
+			};
+			// (coolant is white: against this sky it takes no light away, and what is left of it is held to 2 px of black)
+			const bool bWhite = Close(0) < 0.0;
+			const double Full = bWhite ? 2.0 : Close(0), Late = Close(8);
+			bool bNever = true; // (in puffs, but never thicker than it was)
+			for (size_t I = 2; I < S.size() && !bWhite; ++I)
+			{
+				bNever = bNever && Close(I) < 1.05 * Full;
+			}
+			Check(Full > 0.5 && Late < 0.06 * Full && Close(6) < 0.45 * Full && bNever, (std::string(First) + ", then spent: thinner and thinner behind the engine, and nothing at the end").c_str(),
+				Fmt("%.2f px of black in a column, %.2f after 11 s, %.3f after 14", Full, Close(6), Late));
+			Check(MostStep(S, 0, Plane - 40) < 1.3, (std::string(First) + ", then spent: no step in the trail at any of ten moments").c_str(), Fmt("the most %.2f px", MostStep(S, 0, Plane - 40)));
+		}
+	}
+
 	void Kept(const JsonRecipe& R)
 	{
 		std::printf("what does not fray\n");
@@ -320,6 +367,147 @@ namespace
 			Least = std::min(Least, Again.Took[static_cast<size_t>(std::max(X, 0))]);
 		}
 		Check(Least > 2.0, "a trail stopped and started again lays its smoke in full", Fmt("the least %.1f px of black in a column", Least));
+	}
+
+	enum class Pass { Never, Anew, Joined };
+
+	/** An aircraft that smokes as Kind passes from one kit to the other 12 s on (never; stopped there and started here; or
+	 * joined, TrailTake), going Faster metres a second each second from then on, and gone EndsAt. The eye stands still
+	 * abeam of the place it passed. */
+	std::vector<Seen> Passes(const JsonRecipe& R, const char* Kind, Pass How, double Faster, double EndsAt, const std::vector<double>& Looks)
+	{
+		std::array<Battle, 2> Fx;
+		for (Battle& Kit : Fx)
+		{
+			Kit.Setup(&R, +[](void*, double, double) { return -6000.0; }, nullptr, 7);
+			Kit.SetWind(Vec());
+			Kit.SetDrawBeyond(1.0e6);
+			Kit.SetSky(0.75f, 0.78f, 0.82f);
+		}
+		const double PassAt = 12.0;
+		const Battle::View V = Abeam(Vec(Speed * PassAt, 0.0, 0.0), 500.0, 0.0, 45.0);
+		std::vector<Seen> Out;
+		size_t In = 0;
+		bool bOn = true;
+		double X = 0.0, Goes = Speed, Last = 0.0;
+		for (int F = 0; Out.size() < Looks.size(); ++F)
+		{
+			const double T = F / 30.0;
+			Goes = Speed + Faster * std::max(0.0, T - PassAt);
+			X += Goes * (T - Last);
+			Last = T;
+			const Vec At(X, 0.0, 0.0), Vel(Goes, 0.0, 0.0);
+			if (F == 0)
+			{
+				Fx[0].TrailStart(T, 1, At, Vel, Kind, 31.6);
+			}
+			if (In == 0 && T >= PassAt && How != Pass::Never)
+			{
+				if (How == Pass::Anew)
+				{
+					In = 1;
+					Fx[0].TrailStop(1, true);
+					Fx[1].TrailStart(0.0, 1, At, Vel, Kind, 31.6);
+				}
+				else if (Fx[1].TrailTake(Fx[0], T, 1, At, Vel) == Battle::Handover::Yes)
+				{
+					In = 1;
+				}
+				else if (T > PassAt + 1.0)
+				{
+					Check(false, "a trail is taken over from the other kit within a second", Kind);
+					return {};
+				}
+			}
+			if (bOn && T >= EndsAt)
+			{
+				bOn = false;
+				Fx[In].TrailStop(1);
+			}
+			if (bOn)
+			{
+				Fx[In].TrailMove(T, 1, At, Vel);
+			}
+			if (How == Pass::Joined && In == 1)
+			{
+				Fx[1].TrailTell(Fx[0], 1);
+			}
+			const int First = Fx[0].Draw(T, V), Second = Fx[1].Draw(T, V);
+			if (T + 1e-6 >= Looks[Out.size()])
+			{
+				Out.push_back(Look({ { &Fx[0], First }, { &Fx[1], Second } }, V));
+			}
+		}
+		return Out;
+	}
+
+	/** (AIR-SCENE.md item 203) Smoke that passes the clouds' base: one line of smoke though two kits draw it. */
+	void Joined(const JsonRecipe& R)
+	{
+		std::printf("smoke that passes from one kit to the other\n");
+		// (from when the aircraft's own fresh smoke, thickening as it leaves the engine, is past the place)
+		const std::vector<double> Looks = { 15.0, 17.0, 19.0, 21.0, 23.0 };
+		// (the least smoke in a column within 60 m of the place it passed, as a share of what a trail of one kit has there)
+		auto Least = [](const std::vector<Seen>& S, const std::vector<Seen>& One, size_t From)
+		{
+			double Share = 1.0e9;
+			const int Mid = Wide / 2, Reach = static_cast<int>(60.0 * 0.5 * Wide / (500.0 * std::tan(22.5 * 3.14159265358979323846 / 180.0)));
+			for (size_t I = From; I < S.size(); ++I)
+			{
+				double Is = 1.0e9, Ought = 0.0;
+				for (int X = Mid - Reach; X < Mid + Reach; X += 4)
+				{
+					double Here = 0.0, There = 0.0; // (over four columns: a knot in the one is not in the other)
+					for (int K = 0; K < 4; ++K)
+					{
+						Here += S[I].Took[static_cast<size_t>(X + K)];
+						There += One[I].Took[static_cast<size_t>(X + K)];
+					}
+					Is = std::min(Is, Here);
+					Ought += There * 4.0 / (2.0 * Reach);
+				}
+				Share = std::min(Share, Is / std::max(Ought, 1e-9));
+			}
+			return Share;
+		};
+		for (const char* Kind : { "fire", "smoke", "streak" })
+		{
+			const std::vector<Seen> One = Passes(R, Kind, Pass::Never, 0.0, 1.0e9, Looks), Now = Passes(R, Kind, Pass::Joined, 0.0, 1.0e9, Looks), Was = Passes(R, Kind, Pass::Anew, 0.0, 1.0e9, Looks);
+			const double Is = Least(Now, One, 0), Old = Least(Was, One, 2);
+			Check(Is > 0.35 && Old < 0.1, (std::string(Kind) + ": no gap where it passed, at five moments").c_str(), Fmt("the least there %.2f of a whole trail's (started anew: %.2f)", Is, Old));
+			// (60 m either side of the join: nearer the aircraft the young smoke has steep sides of its own)
+			const int Mid = Wide / 2, Reach = 130;
+			const double Steep = MostStep(Now, Mid - Reach, Mid + Reach);
+			Check(Steep < 0.6, (std::string(Kind) + ": no step where it passed").c_str(), Fmt("the most %.2f px", Steep));
+		}
+		{
+			// (a fall that gathers speed: the row's life is squeezed shorter for the smoke laid since, and what was left in the
+			// other kit has to go with it, not hang on behind it with a square end)
+			const std::vector<double> Late = { 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0 };
+			const std::vector<Seen> S = Passes(R, "fire", Pass::Joined, 12.0, 20.0, Late);
+			Check(MostStep(S, 0, Wide) < 1.3, "a fall that gathers speed: its smoke thins and goes with no end standing", Fmt("the most %.2f px", MostStep(S, 0, Wide)));
+		}
+		{
+			const std::vector<Seen> S = Passes(R, "fire", Pass::Joined, 0.0, 13.0, { 14.6, 16.0, 18.0, 20.0, 24.0 });
+			Check(MostStep(S, 0, Wide) < 1.3, "gone a second after it passed: both kits' smoke thins to its end", Fmt("the most %.2f px", MostStep(S, 0, Wide)));
+		}
+		{
+			// (the scene stops an aircraft's trail and starts it again in one moment as it begins to fall)
+			const std::vector<Change> Plan = { { 0.0, "smoke" }, { 12.0, "stop" }, { 12.0, "fire" } };
+			const std::vector<double> Then = { 13.0, 15.0, 17.0, 19.0 };
+			const std::vector<Seen> S = Play(R, Plan, Then, 500.0, 200.0, 60.0);
+			const double Px = 0.5 * Wide / (500.0 * std::tan(30.0 * 3.14159265358979323846 / 180.0));
+			double None = 1.0e9;
+			for (size_t I = 0; I < S.size(); ++I)
+			{
+				const int Mid = static_cast<int>(0.5 * Wide + (200.0 - Speed * (Then[I] - 12.0)) * Px);
+				for (int X = std::max(Mid - 40, 0); X < std::min(Mid + 40, Wide); ++X)
+				{
+					None = std::min(None, S[I].Took[static_cast<size_t>(X)]);
+				}
+			}
+			Check(None > 0.5, "stopped and lit again in one moment: it goes on, no gap", Fmt("the least %.2f px of black in a column", None));
+		}
 	}
 
 	void Folds(const JsonRecipe& R)
@@ -470,7 +658,9 @@ int main(int Argc, char** Argv)
 		return 2;
 	}
 	Ends(R);
+	Spent(R);
 	Kept(R);
+	Joined(R);
 	Folds(R);
 	Bombs(R);
 	std::printf("%d checks, %d failed\n", Checks, Failed);

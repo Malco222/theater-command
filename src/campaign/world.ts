@@ -22,7 +22,7 @@ import './far-rows'; // the far side's rows are laid over the data before anythi
 import data from '../../data/campaign/world.json';
 import { addCorps, allied, armySize, bloc, capitalDistances, computeSupply, headline, nationOf, regionOf, setWar, standsBy, theName } from './game';
 import { addFleet, chartSeas, type FleetRow } from './navy';
-import { clientMonth, farCountries, farGround, farSettle } from './far';
+import { clientMonth, clientsInto, farCountries, farGround, farSettle } from './far';
 import { keepersOf, onRun, pacificFreed, pacificRuns } from './pacific';
 import { fieldClass, seedClass, seedFields } from './air';
 import { newLab, researches } from './research';
@@ -33,6 +33,7 @@ import { armHooks } from './armhooks';
 import { idleHome, noScript } from './noscript';
 import { armsWanted } from './ownwars';
 import { remnant, shippedOut } from './twooceans';
+import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -359,6 +360,26 @@ function settleFallen(g: Game, from: number): void {
 }
 
 /**
+ * Who else is at war with `nat` by the month's end, once those in `into` are: the dominions that follow their mother
+ * country and the clients that follow their patron (worldMonth, on its own terms). Nothing is changed. (The small
+ * countries' playtest of 25 December 2026, find 8: Turkey declared war on Britain, and five dominions the question had
+ * not named came in with the month's end.)
+ */
+export function followersInto(g: Game, nat: string, into: string[]): { nat: string; of: string }[] {
+  const all = new Set(into), out: { nat: string; of: string }[] = [];
+  if (!worldOn(g) || (g.flags.dom ?? 0) > 0) return out;
+  for (let moved = true; moved;) {
+    moved = false;
+    const next = Object.entries(WORLD.follow).filter(([id, of]) => {
+      const n = g.nations[id];
+      return all.has(of) && !!n?.alive && id !== g.human && !!g.nations[of]?.alive && allied(g, id, of) && !n.atWar.includes(nat) && !allied(g, id, nat) && !truceBars(g, id, nat);
+    }).map(([id, of]) => ({ nat: id, of }));
+    for (const x of [...next, ...clientsInto(g, nat, all)]) if (!all.has(x.nat)) { all.add(x.nat); out.push(x); moved = true; }
+  }
+  return out;
+}
+
+/**
  * The wider world's month: a dominion follows its mother country into every war she is in, while the two stand in
  * the same alliance. One in the player's hands goes to war only when its player says so.
  */
@@ -627,15 +648,35 @@ export function standWithAllies(g: Game, nat: string, was: string | null = null)
 export function oceanShares(g: Game, nat: string, O: OverseasRules): [string, number][] {
   const table = Object.entries(O.oceans);
   const far = pacificRuns(g, nat), freed = far.length ? 0 : pacificFreed(g, nat);
-  if (!far.length && !freed) return table;
+  if (!far.length && !freed) return planned(g, nat, table);
   const sum = (xs: [string, number][]): number => xs.reduce((s, x) => s + x[1], 0);
   const n = g.nations[nat];
   // (An enemy across the Atlantic: one whose capital stands on the old chart.)
   const east = n.atWar.some((e) => { const x = g.nations[e]; return !!x?.alive && x.capital >= 0 && !beyondEurope(x.capital); });
-  if (freed) { const k = east ? (sum(table) + freed) / sum(table) : 1; return table.map(([o, x]) => [o, x * k]); }
-  if (east) return [...table, ...far];
+  if (freed) { const k = east ? (sum(table) + freed) / sum(table) : 1; return planned(g, nat, table.map(([o, x]) => [o, x * k])); }
+  if (east) return [...planned(g, nat, table), ...far];
   const k = (sum(table) + sum(far)) / sum(far);
   return far.map(([o, x]) => [o, x * k]);
+}
+/**
+ * The second front by the map (release 2, secondfront.ts behind its switch, the second half; the Pacific thread's
+ * terms of 25 December 2026): while a staff holds a plan for a second front against an enemy whose capital stands
+ * on the old chart, its Atlantic run takes the plan's share of its sea lift where the table's is smaller. America's
+ * table carries 0.15 of four corps a month, one corps in two months: nine stood across in May 1944. Only the
+ * Atlantic's row, and only while such an enemy lives: where the table's sum has moved to the Pacific's runs it
+ * moved as the table has it. The Pacific's runs and every bank stand as they were. The table itself with the rule off.
+ */
+function planned(g: Game, nat: string, table: [string, number][]): [string, number][] {
+  if (!secondFrontOn(g) || nat === g.human) return table;
+  const to = SECONDFRONT.plan?.atlantic ?? 0;
+  if (!table.some(([o, x]) => o === 'atlantic' && x > 0 && x < to)) return table;
+  if (!g.nations[nat].atWar.some((e) => { const x = g.nations[e]; return !!x?.alive && x.capital >= 0 && !beyondEurope(x.capital) && planOn(g, nat, e); })) return table;
+  // (Until its invasion army stands across: 'plan.army' field corps on the old chart's side of the ocean. After
+  // that the table's own share feeds it, and the ships it took are the Pacific's again.)
+  let across = 0;
+  for (const c of g.corps) if (c.nat === nat && !c.dead && c.kind !== 'fort' && c.kind !== 'eng' && shoreOf(c.reg) === 0) across++;
+  if (across >= (SECONDFRONT.plan.army ?? Infinity)) return table;
+  return table.map(([o, x]) => (o === 'atlantic' && x > 0 && x < to ? [o, to] : [o, x]));
 }
 
 /** How many corps a month the country's shipping carries across its oceans, all runs together. */

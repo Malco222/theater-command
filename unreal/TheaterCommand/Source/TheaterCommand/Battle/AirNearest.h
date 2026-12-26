@@ -22,6 +22,13 @@ namespace AirNearest
 	/** Whether she is to be drawn close to, were there room for all. Open: her bay is (her far shape has none, so she stays). */
 	constexpr bool Wanted(bool bNear, bool bOpen, double Away) { return Away < (bNear ? UntilM : FromM) || (bNear && bOpen); }
 
+	/** How far off she looks through the eye's lens, metres. Enlarged is 1 through the battle's own 55 degrees and grows as
+	 * the lens narrows. A film shot through a long lens shows a bomber 320 m off as large as one at 180 m, but she was still
+	 * on her far shape, which has her group's triangle and not the letter on it (the Mac's test flight of 25 December 2026,
+	 * the look back at Bremen). LensMost bounds it: past 600 m none is worth her parts' draws. A wider lens changes nothing. */
+	constexpr double LensMost = 2.0;
+	constexpr double Seen(double Away, double Enlarged) { return Away / std::clamp(Enlarged, 1.0, LensMost); }
+
 	struct Ask
 	{
 		int Key = 0;

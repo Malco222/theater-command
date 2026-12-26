@@ -52,7 +52,9 @@ struct FKey;
  *   are pressed by their letters.
  * - "land-click WHAT": a button by its words (ALL FALL BACK: the question's own where it is up, else the bar's; KEEP
  *   FIGHTING; FILM; PURSUE; END THE BATTLE; CONTINUE; or action:<what it does> for any other), "field" (the left button mid-screen),
- *   "field-right" (the right button there) or "drag" (a box dragged across the middle with the left button).
+ *   "field-right" (the right button there), "drag" (a box dragged across the middle with the left button) or "enemy" (no
+ *   press: the pointer rests on the name of the enemy unit nearest the middle, through any land-wait after it, for its card
+ *   and, with a unit in hand and the rule `odds`, what an attack would cost, which the expect word "odds" asks for).
  * - "land-wait WHEN": battle seconds (150), real seconds from the line (20s), "begun" (the night and the placing over),
  *   "contact" (the armies met), "broken" (an army has broken; where he won, the question PURSUE or END is up, release 2's
  *   rule `pursue`) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
@@ -62,7 +64,7 @@ struct FKey;
  * BACK's question is up, whether the army is falling back, and what the step changed: an order sent, the hand, the
  * view moved, the pace. Expect words for them: does, nothing (no order, hand, question, film or pace changed), asks (the
  * question up), closed (no question and not falling back), falls-back, view, paused, running, order (an order went),
- * card (the after card).
+ * odds (the enemy unit pointed at says what an attack would cost), card (the after card).
  *
  * (Release 2, tc.Map.Trackpad; Brian, 16 December 2026: "not easy to move around the map".) Three verbs play the map
  * under the hand, each through the controller's own door for it (the trackpad's TakeTrackpad, the wheel's WheelAt, the
@@ -77,6 +79,14 @@ struct FKey;
  * Each logs the eye before and after (where it looks, its zoom, heading and tilt) and how far the place pointed at
  * (wheel) or double-clicked (the screen's middle) lies from where it should. Expect words: "view" (the eye moved) and
  * "stays" (it moved, and the place pointed at is still under the pointer, within 6 points).
+ *
+ * (Release 2, row shipanswers; Brian, 25 December 2026: "Like planes I want ships to have real sounds when I click on
+ * them".) "click-fleet NAME": a left click on that fleet's figure. "select-unit" picks up one of his own fleets and no
+ * other; this looks at another country's, or at one known only from a report ("German ships reported": the first of that
+ * name), and attacks an enemy's with the fleet in hand. MISSING where no such fleet has a figure, or a card lies over
+ * the table.
+ * "press-option TITLE": the button on a row of the OPTIONS page, which must be open, found by words of the row's title:
+ * the button itself reads only ON or OFF, as its neighbours do. The note says what it read and what it reads now.
  */
 class FStepPlayer
 {
@@ -124,10 +134,14 @@ private:
 		int32 Hand = 0;
 		double Eye[3] = { 0.0, 0.0, 0.0 }, LookAt[3] = { 0.0, 0.0, 0.0 };
 		FString Armed, Said, Held; // Held: the units in hand, by number (Tab moves the hand without changing its size)
+		bool bOdds = false;
+		FString Pointed; // the enemy unit pointed at (land-click enemy), and what an attack on it would cost
 	};
 	void ActLand(ACampaignPlayerController& Player, const FStep& Step);
 	void LandKey(SLandBattleScreen& Screen, const FString& Low);
 	void LandClick(SLandBattleScreen& Screen, const FString& Low);
+	/** The pointer laid on an enemy unit's name, no button pressed: false where there is none to point at. */
+	bool LandPoint(SLandBattleScreen& Screen);
 	/** One press of a mouse button on the battle screen, from one point to another (the same point for a click). */
 	void LandMouse(SLandBattleScreen& Screen, const FKey& Button, const FVector2D& FromLocal, const FVector2D& ToLocal);
 	FLandSeen LandLook() const;
@@ -156,6 +170,8 @@ private:
 	FSeen Before;
 	int32 TargetRegion = INDEX_NONE; // the province the step names, for its holder in the digest
 	bool bMissing = false, bMute = false, bError = false, bSaidWhy = false, bStaged = false, bMonth = false;
+	bool bWaitSeen = false; // (tc.UI.WorldMoves: the wait of this month's end has its picture)
+	bool bMonthWatched = false; // ("end-month	watched": the month's tour is left to play, not skipped a second in)
 	FString Note;
 	TMap<FString, FString> Saves; // the snapshots, by name
 	TArray<FString> FrameButtons; // the buttons that stand on the bare table: a sweep leaves them alone
@@ -194,6 +210,9 @@ private:
 	TWeakObjectPtr<ALandBattle> LandOpen;
 	FString LandWait, LandPass;
 	FName LandHeld;
+	// (land-click enemy) the pointer is held on an enemy unit's name, and whose
+	bool bLandPoints = false;
+	int32 LandPointed = INDEX_NONE;
 	FLandSeen LandBefore;
 	// (tc.Map.Trackpad) the pointer's spot, set by point-at, and the place there; a step of the hand's, what it watches and
 	// what it found
@@ -201,6 +220,7 @@ private:
 	bool bPointerSpot = false;
 	int32 PointerRegion = INDEX_NONE;
 	bool bFingers = false, bFingersDid = false, bFingersStayed = false;
+	bool bOptionDid = false; // (press-option: the row's button reads otherwise than before the step)
 	FVector EyeFocusBefore = FVector::ZeroVector;
 	float EyeZoomBefore = 0.0f, EyeYawBefore = 0.0f, EyeTiltBefore = 0.0f;
 	int32 FingersRegion = INDEX_NONE; // the place that should stand at FingersSpot once the eye has settled

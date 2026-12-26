@@ -561,7 +561,18 @@ namespace AirRadio
 		{
 			if (T.Kind == ThingKind::Bomb && T.Key > 0 && !FirstBombAt.count(T.Key)) FirstBombAt[T.Key] = AirNow;
 			// (a chute out this frame: the show ages each thing by the frame's air seconds as it is made)
-			if (T.Kind != ThingKind::Chute || DAir <= 0.0 || T.Age > DAir + 1e-6) continue;
+			if (T.Kind != ThingKind::Chute || DAir <= 0.0) continue;
+			if (T.Man.bOn)
+			{
+				// (Show::SetBail: he says himself whose he is, and is counted as his canopy fills, wherever he is by then)
+				if (T.bOpen && T.Age - DAir < T.Man.Opens - 1e-9)
+				{
+					ChutesOf[T.Man.From]++;
+					ChuteLast[T.Man.From] = AirNow;
+				}
+				continue;
+			}
+			if (T.Age > DAir + 1e-6) continue;
 			int Best = -1;
 			double BestD = 80.0;
 			for (int K : Falling)
@@ -867,7 +878,7 @@ namespace AirRadio
 			M.Engines.insert(E);
 			Ask(Make("enghit." + EngineName(P.Model, false, E), "", 7.0, 4.0), M);
 		}
-		if (P.bFeathered && !M.bFeathered && !P.DeadEngines.empty())
+		if (P.bFeathered && !P.bSeized && !M.bFeathered && !P.DeadEngines.empty()) // (one that seized was never feathered)
 			Ask(Make("feather." + EngineName(P.Model, false, P.DeadEngines.back()), "pilot", 6.5, 6.0), M);
 		M.bFeathered = P.bFeathered;
 		bool bFlakHit = false;

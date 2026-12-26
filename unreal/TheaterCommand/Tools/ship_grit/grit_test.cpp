@@ -482,9 +482,9 @@ int main(int Count, char** Given)
 		auto Has = [](const std::string& In, const char* What) { return In.find(What) != std::string::npos; };
 		Check(Has(Sea, "bShipGrit = SeaLookSwitches::TakeOnOffWhere(SeaLook, \"TheaterSeaShipGrit=\", bFineShips, &bRefused);") && Has(Switches, "{ \"TheaterSeaShipGrit=\", \"0\", \"with FineShips\","),
 			"the sea battle takes its switch only with the finer ships");
-		Check(Has(Sea, "Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars);") && Has(Air, "Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);"), "and hands it to its stage; the air scene has the scars but never the wear");
-		Check(Has(Stage, "if (bOn && (bWorn || bScarred))") && Has(Stage, "/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel") && Has(Stage, "\tif (!WornInk)\n\t{\n\t\treturn SteelInk;\n\t}"), "without its material the ships keep their plain steel");
-		Check(Has(Stage, "FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);") && Has(Mesh, "bMarks ? ShipFineParts::MarkOf(Mesh, *Head, K, Group, Pivots[Group].Z) : ShipGritCore::Mark()"),
+		Check(Has(Sea, "Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars, bShipPlates);") && Has(Air, "Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);"), "and hands it to its stage; the air scene has the scars but never the wear");
+		Check(Has(Stage, "if (bOn && (bWorn || bScarred || bPlated || bSeaLitSteel))") && Has(Stage, "/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel") && Has(Stage, "\tif (!WornInk)\n\t{\n\t\treturn SteelInk;\n\t}"), "without its material the ships keep their plain steel");
+		Check(Has(Stage, "FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr, SeaLitSteel());") && Has(Mesh, "bMarks ? ShipFineParts::MarkOf(Mesh, *Head, K, Group, Pivots[Group].Z) : ShipGritCore::Mark()"),
 			"and their points carry nothing");
 		Check(Has(Rows, "TEXT(\"shipgrit\"), EKind::Launch,") && Has(Rows, "TEXT(\"-TheaterSeaShipGrit=1\"),"), "its row is on the release 2 list");
 		const std::string Looks = ShipFile::Text(Source + "/Battle/ShipLooks.cpp"), LooksHead = ShipFile::Text(Source + "/Battle/ShipLooks.h");

@@ -4,19 +4,27 @@
 // with one of her own marks laid on her skin and her airscrews found. Asked of each: every surface whole (a facing, a colour and
 // its places on the sheet for every point, no corner past the points, nothing that is no number), its triangles facing out, few
 // enough points for a card, the mark on her skin and as large as it was painted, blades wherever she has engines with screws,
-// and the few points that a picture is framed on reaching as far as all of them do.
+// and the few points that a picture is framed on reaching as far as all of them do. Then what she stands before on her card
+// (Battle/CardGround: a field, a sky, a sea), through every camera of the studio: nothing seen past it, light enough round her
+// outline to tell a dark machine by, and no ship or aircraft cut off at the picture's edge. The warships are the sea battles'
+// (Battle/CardShip), each file that one of ten navies sails, a carrier with her aircraft on her deck; and the ones that the game
+// builds in code (built_ships), which stand on a card until a file is read.
 // Usage: unit_card_test <Content folder> [name ...]
 
 #include "Battle/AirHullKinds.h"
+#include "Battle/CardShip.h"
 #include "Battle/LandKit.h"
 #include "Battle/NationKit.h"
 #include "Battle/UnitCard.h"
+#include "built_ships/built_ships.h"
+#include "card_ground_check.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -145,10 +153,38 @@ namespace
 		L.Said = Said + L.Said;
 	}
 
-	/** An aircraft or a plain vehicle's near shape out of her own file: the file's colours, no country's. */
-	bool FlatFrom(const Value& Root, UnitCard::Flat& Out, std::vector<bool>* Metal)
+	/** Her card's field or sky behind her, through every camera (UNIT_CARD_PICTURES: a folder for the pictures). */
+	void CheckGround(const Picture& P, Line& L, bool bAircraft)
 	{
-		const Value Near = Root["near"];
+		const UnitCard::Frame Framed = UnitCard::FrameOf(P, bAircraft);
+		CardGroundCheck::Shape S;
+		S.Name = L.Name;
+		S.Of = bAircraft ? CardGround::Place::Sky : CardGround::Place::Field;
+		S.Radius = Framed.Radius * 100.0;
+		S.Ground = Framed.Middle[2] * -100.0; // (a vehicle's file has her on the ground at 0)
+		for (int X = 0; X < 3; ++X) S.Half[X] = Framed.Half[X] * 100.0;
+		const double Way[3] = { -100.0, -100.0, 100.0 };
+		for (size_t K = 0; K < Framed.Outermost.size(); ++K) S.Outermost.push_back(static_cast<float>(Framed.Outermost[K] * Way[K % 3]));
+		double Low = 1e9;
+		for (const Surface& Each : P.Of)
+		{
+			const uint32_t First = static_cast<uint32_t>(S.At.size() / 3);
+			for (size_t K = 0; K < Each.At.size(); ++K) S.At.push_back(static_cast<float>((Each.At[K] - Framed.Middle[K % 3]) * Way[K % 3]));
+			for (size_t K = 2; K < Each.At.size(); K += 3) Low = std::min(Low, static_cast<double>(Each.At[K]));
+			S.Colour.insert(S.Colour.end(), Each.Colour.begin(), Each.Colour.end());
+			for (const uint32_t C : Each.Corners) S.Corners.push_back(First + C);
+		}
+		const char* const Pictures = std::getenv("UNIT_CARD_PICTURES");
+		const std::string Wrong = CardGroundCheck::Look(S, Pictures ? Pictures : "", L.Said);
+		if (!Wrong.empty()) L.Fault(Wrong);
+		// (a gun's spade is dug in)
+		if (!bAircraft && (Low < -0.30 || Low > 0.10)) L.Fault("she stands " + std::to_string(Low) + " m off her ground");
+	}
+
+	/** An aircraft or a plain vehicle's near shape (or another: Form) out of her own file: the file's colours, no country's. */
+	bool FlatFrom(const Value& Root, UnitCard::Flat& Out, std::vector<bool>* Metal, const char* Form = "near")
+	{
+		const Value Near = Root[Form];
 		const Value Points = Near["points"], Facings = Near["facings"], Paints = Near["paints"], Triangles = Near["triangles"], Colours = Root["colours"];
 		std::vector<int> Paint, Corner;
 		if (!Points.Numbers(Out.At) || !Facings.Numbers(Out.Out) || !Paints.Numbers(Paint) || !Triangles.Numbers(Corner) || Out.Out.size() != Out.At.size() || Paint.size() * 3 != Out.At.size()) return false;
@@ -199,10 +235,51 @@ namespace
 		if (L.Why.empty() && !UnitCard::Vehicle(Text, Skin, D, 7u, true, P, Why)) L.Fault(Why);
 		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
 		if (L.Why.empty()) CheckWhole(P, L, false);
+		if (L.Why.empty()) CheckGround(P, L, false);
 		if (L.Why.empty() && (P.Of.size() != 1 || P.Of[0].Of != Paint::Armour || P.Kind.empty())) L.Fault("not one surface of the vehicles' ink");
 		if (L.Why.empty() && P.Points() > 140000) L.Fault("too many points for a card");
 		L.Said += "  " + std::to_string(static_cast<int>(Ms)) + " ms";
 		L.Tell();
+	}
+
+	/** Every country's heavy tank (NationKit::HeavyTankOf) is another picture than its tanks' card shows beside it, with a file of
+	 * its own, in any year its designers can have reached; or none, where no heavier one of its make is modelled yet. */
+	void HeavyTanks(const std::string& Content)
+	{
+		// (FMiniatureMesh::MainTankOf's own lines, for those it does not leave to the tables)
+		const auto Line = [](const std::string& Of, int Reached) -> std::string
+		{
+			if (Of == "GER") return Reached >= 1944 ? "Panther" : "PanzerIV";
+			if (Of == "SOV") return Reached >= 1944 ? "T34-85" : Reached >= 1941 ? "T34" : NationKit::LightTankOf(Of, Reached);
+			if (Of == "USA") return Reached >= 1942 ? "Sherman" : NationKit::LightTankOf(Of, Reached);
+			if (Of == "FRA" || Of == "VIC" || Of == "FFR") return "CharB1";
+			if (Of == "ITA") return "M13";
+			if (Of == "JAP") return "Type97";
+			if (Of == "POL") return "7TP";
+			if (Of == "AUS") return "Matilda";
+			if (Of == "UK" || Of == "CAN" || Of == "NZL" || Of == "SAF" || Of == "IND") return Reached >= 1943 ? "Sherman" : "Matilda";
+			return Reached >= 1942 ? NationKit::MediumTankOf(Of, Reached) : NationKit::LightTankOf(Of, Reached);
+		};
+		std::string Without, Same;
+		int Many = 0;
+		for (const char* Of : { "GER", "SOV", "USA", "UK", "CAN", "AUS", "NZL", "SAF", "IND", "FRA", "VIC", "FFR", "ITA", "JAP", "POL", "HUN", "SVK", "CZE", "BUL", "AUT", "SWE", "SUI", "IRN", "PER", "LIT", "LAT", "EST",
+			"IRL", "ROM", "YUG", "TUR", "BEL", "LUX", "NED", "DEN", "NOR", "FIN", "ESP", "POR", "GRE", "THA", "MAN", "MGL", "CHN", "BRA", "MEX", "ARG", "CHL", "COL", "VEN", "BOL", "PAR", "CUB", "NEP", "AFG", "IRQ", "SAU" })
+		{
+			for (int Reached = 1939; Reached <= 1945; ++Reached)
+			{
+				const std::string Heavy = NationKit::HeavyTankOf(Of, Reached);
+				++Many;
+				if (Heavy.empty())
+				{
+					Without += std::string(" ") + Of + " " + std::to_string(Reached);
+					continue;
+				}
+				if (Heavy == Line(Of, Reached)) Same += std::string(" ") + Of + " " + std::to_string(Reached);
+				if (!std::filesystem::exists(Content + "/Models/" + Heavy + ".json")) Same += " (no file of " + Heavy + ")";
+			}
+		}
+		std::printf("  heavy tanks: %d looked at; none of its own yet:%s\n", Many, Without.c_str());
+		if (!Same.empty()) { std::printf("  FAIL: the heavy tank is the line tank again:%s\n", Same.c_str()); ++Faults; }
 	}
 
 	void Plain(const std::string& Content, const std::string& Kind)
@@ -217,6 +294,104 @@ namespace
 		if (!ReadFile(Content + "/Models/" + Kind + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, &Metal)) L.Fault("her file cannot be read " + Why);
 		if (L.Why.empty() && !UnitCard::Plain(std::move(Shape.At), std::move(Shape.Out), std::move(Shape.Colour), Metal, std::move(Shape.Corners), P, Why)) L.Fault(Why);
 		if (L.Why.empty()) CheckWhole(P, L, false);
+		if (L.Why.empty()) CheckGround(P, L, false);
+		L.Tell();
+	}
+
+	/** A ship in the studio's axes, centimetres: laid on the stage as StageModel lays her, and her sea looked at. */
+	void AtSea(Line& L, std::vector<float> Points, std::vector<uint8_t> Colour, std::vector<uint32_t> Corners)
+	{
+		CardGroundCheck::Shape S;
+		S.Name = L.Name;
+		S.Of = CardGround::Place::Sea;
+		double Slant = 0.0, Middle[3] = { 0.0, 0.0, 0.0 };
+		for (size_t X = 0; X < 3; ++X)
+		{
+			std::vector<float> Along;
+			for (size_t K = X; K < Points.size(); K += 3) Along.push_back(Points[K]);
+			std::sort(Along.begin(), Along.end());
+			Middle[X] = 0.5 * (static_cast<double>(Along.front()) + Along.back());
+			Slant += std::pow(Along.back() - Middle[X], 2.0);
+			// (StagedExtent: without the outermost hundredth of her points each way)
+			const size_t Skip = Along.size() / 100;
+			S.Half[X] = std::max(std::fabs(Along[Skip] - Middle[X]), std::fabs(Along[Along.size() - 1 - Skip] - Middle[X]));
+		}
+		S.Radius = std::sqrt(Slant);
+		S.Ground = -Middle[2];
+		for (size_t K = 0; K < Points.size(); ++K) S.At.push_back(static_cast<float>(Points[K] - Middle[K % 3]));
+		S.Colour = std::move(Colour);
+		S.Corners = std::move(Corners);
+		S.Outermost = S.At;
+		const char* const Pictures = std::getenv("UNIT_CARD_PICTURES");
+		const std::string Wrong = CardGroundCheck::Look(S, Pictures ? Pictures : "", L.Said);
+		if (!Wrong.empty()) L.Fault(Wrong);
+	}
+
+	/** A ship of the sea battles as Campaign/CampaignCardShips.cpp builds her: Plane, if any, is ranged on her deck. */
+	void Ship(const std::string& Content, const std::string& File, const std::string& Plane)
+	{
+		Line L;
+		L.Name = File + (Plane.empty() ? "" : "+" + Plane);
+		std::string Text, Why;
+		LandKit::Json Doc;
+		UnitCard::Flat Shape;
+		if (!ReadFile(Content + "/Models/Ships/" + File + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("her file cannot be read " + Why);
+		std::vector<float> Points;
+		for (size_t K = 0; K < Shape.At.size(); ++K) Points.push_back(Shape.At[K] * (K % 3 == 2 ? 100.0f : -100.0f));
+		if (L.Why.empty() && !Plane.empty())
+		{
+			LandKit::Json PlaneDoc;
+			UnitCard::Flat Machine;
+			if (!ReadFile(Content + "/Models/" + Plane + ".json", Text) || !PlaneDoc.Parse(Text, Why) || !FlatFrom(PlaneDoc.Root(), Machine, nullptr, "far")) L.Fault("the plane on her deck cannot be read " + Why);
+			const std::vector<CardShip::Spot> Spots = CardShip::Park(Points, Shape.Corners, 100.0);
+			L.Said += "  " + std::to_string(Spots.size()) + " aircraft on her deck";
+			if (Spots.size() != 10) L.Fault("not ten aircraft on her deck");
+			double Low = 0.0;
+			for (size_t K = 2; K < Machine.At.size(); K += 3) Low = std::min(Low, static_cast<double>(Machine.At[K]));
+			if (Low + CardShip::Stands < 0.05 || Low + CardShip::Stands > 0.8) L.Fault("her aircraft stand in the deck or hang over it");
+			for (const CardShip::Spot& Spot : Spots)
+			{
+				const uint32_t First = static_cast<uint32_t>(Points.size() / 3);
+				const double Where[3] = { Spot.X, Spot.Y, Spot.Deck + CardShip::Stands * 100.0 };
+				for (size_t K = 0; K < Machine.At.size(); ++K) Points.push_back(static_cast<float>(Where[K % 3] + static_cast<double>(Machine.At[K]) * (K % 3 == 2 ? 100.0 : -100.0)));
+				Shape.Colour.insert(Shape.Colour.end(), Machine.Colour.begin(), Machine.Colour.end());
+				for (const uint32_t Corner : Machine.Corners) Shape.Corners.push_back(First + Corner);
+			}
+		}
+		if (L.Why.empty()) AtSea(L, std::move(Points), std::move(Shape.Colour), std::move(Shape.Corners));
+		L.Tell();
+	}
+
+	/** A warship as the game builds her in code, which stands on her card until her file is read (her aircraft the plain fighter, whole: a third of a battleship's points and
+	 * nearly all of a carrier's). */
+	void Built(const std::string& Content, const std::string& Kind, const std::string& Nation)
+	{
+		Line L;
+		L.Name = Kind + ":" + Nation;
+		BuiltShips::Shape Ship;
+		{
+			static std::mutex Yard;
+			static BuiltShips::Shape Plane;
+			const std::lock_guard<std::mutex> Lock(Yard);
+			if (Plane.At.empty())
+			{
+				std::string Text, Why;
+				LandKit::Json Doc;
+				UnitCard::Flat Shape;
+				if (!ReadFile(Content + "/Models/Fighter.json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("the plane on her deck cannot be read " + Why);
+				Plane.At.assign(Shape.At.begin(), Shape.At.end());
+				Plane.Out.assign(Shape.Out.begin(), Shape.Out.end());
+				Plane.Colour = Shape.Colour;
+				Plane.Corners = Shape.Corners;
+			}
+			if (L.Why.empty() && !BuiltShips::Make(Kind, Nation, Plane, Ship)) L.Fault("she is not built");
+		}
+		if (L.Why.empty())
+		{
+			std::vector<float> Points;
+			for (const double V : Ship.At) Points.push_back(static_cast<float>(V * 100.0));
+			AtSea(L, std::move(Points), std::move(Ship.Colour), std::move(Ship.Corners));
+		}
 		L.Tell();
 	}
 
@@ -281,6 +456,7 @@ namespace
 			L.Said = "  " + std::to_string(static_cast<int>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count())) + " ms";
 		}
 		if (L.Why.empty()) CheckWhole(P, L, true);
+		if (L.Why.empty()) CheckGround(P, L, true);
 		if (L.Why.empty())
 		{
 			double Laid = 0.0;
@@ -314,6 +490,7 @@ int main(int argc, char** argv)
 	const std::string Content = argv[1];
 	const std::vector<std::string> Only(argv + 2, argv + argc);
 	const auto Wanted = [&Only](const std::string& Name) { return Only.empty() || std::find(Only.begin(), Only.end(), Name) != Only.end(); };
+	HeavyTanks(Content);
 	const auto Named = [](const std::string& Folder, const std::string& Ending)
 	{
 		std::vector<std::string> Out;
@@ -336,6 +513,12 @@ int main(int argc, char** argv)
 		Jobs.push_back({ 0, Kind, "" });
 		Jobs.push_back({ 0, Kind, "GRE" });
 	}
+	// ("Tiger:HUN": a vehicle in one country's service, where that is asked for by name)
+	for (const std::string& Each : Only)
+	{
+		const size_t Colon = Each.find(':');
+		if (Colon != std::string::npos) Jobs.push_back({ 0, Each.substr(0, Colon), Each.substr(Colon + 1) });
+	}
 	for (const char* Kind : { "25pdr", "KV1", "KV1Cast", "T34-85", "MediumTank" })
 	{
 		if (Wanted(Kind)) Jobs.push_back({ 1, Kind, "" });
@@ -345,6 +528,36 @@ int main(int argc, char** argv)
 	{
 		if (Wanted(Kind)) Jobs.push_back({ 2, Kind, "" });
 	}
+	const auto Afloat = [&](const std::string& File, const std::string& Plane)
+	{
+		const bool bHad = std::any_of(Jobs.begin(), Jobs.end(), [&](const Job& Each) { return Each.Sort == 3 && Each.Name == File && Each.Nation == Plane; });
+		if (!bHad && Wanted(File)) Jobs.push_back({ 3, File, Plane });
+	};
+	const auto Sails = [&](const std::string& File) { return std::filesystem::exists(Content + "/Models/Ships/" + File + ".json"); };
+	if (!Sails("Battleship")) std::printf("  (the sea battles' ships are not in this checkout: they are not looked at)\n");
+	else
+	{
+		Afloat("Troopship", "");
+		for (const std::string& Kind : BuiltShips::Names())
+		{
+			if (!CardShip::OnCards(Kind)) { std::printf("  %s has no card of the sea battles' own\n", Kind.c_str()); ++Faults; }
+			for (const char* Nation : { "UK", "USA", "GER", "JAP", "ITA", "FRA", "SOV", "HUN", "CAN", "VIC" })
+			{
+				const std::vector<std::string> Files = CardShip::FilesOf(Kind, Nation);
+				const auto Hers = std::find_if(Files.begin(), Files.end(), Sails);
+				if (Hers == Files.end()) { std::printf("  %s:%s has no file\n", Kind.c_str(), Nation); ++Faults; continue; }
+				for (const int Year : { 1939, 1944 }) Afloat(*Hers, Kind == "Carrier" ? CardShip::DeckPlane(Nation, Year) : std::string());
+			}
+		}
+	}
+	for (const std::string& Kind : BuiltShips::Names())
+	{
+		// (each navy with layouts of her own, and one with the plain ones)
+		for (const char* Nation : { "UK", "USA", "GER", "JAP", "ITA", "FRA", "HUN" })
+		{
+			if (Wanted(Kind)) Jobs.push_back({ 4, Kind, Nation });
+		}
+	}
 	std::printf("THE CARDS' MACHINES IN THE BATTLES' PAINT: %zu to put together\n", Jobs.size());
 	std::atomic<size_t> Next{ 0 };
 	const auto Work = [&]()
@@ -352,7 +565,7 @@ int main(int argc, char** argv)
 		for (size_t K = Next++; K < Jobs.size(); K = Next++)
 		{
 			const Job& J = Jobs[K];
-			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : Aircraft(Content, J.Name);
+			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : J.Sort == 2 ? Aircraft(Content, J.Name) : J.Sort == 3 ? Ship(Content, J.Name, J.Nation) : Built(Content, J.Name, J.Nation);
 		}
 	};
 	std::vector<std::thread> Hands;

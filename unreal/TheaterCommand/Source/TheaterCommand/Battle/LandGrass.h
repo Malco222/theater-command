@@ -2,6 +2,7 @@
 
 #include "Battle/LandField.h"
 
+#include <array>
 #include <cstdint>
 
 /**
@@ -41,13 +42,25 @@ namespace LandGrass
 		Weeds,   // a headland's weeds with their seed heads
 		Corn,    // a bundle of wheat, oats or millet
 		Row,     // young corn: a drill row of it along x
-		Rows     // four rows 0.3 m apart along x: the paddy's rice
+		Rows,    // four rows 0.3 m apart along x: the paddy's rice
+		Bank     // a length of earth bank along x keeps its own mesh, and is grown over: its crown and its sides
 	};
 
 	/** A region's clutter M grown anew as slabs of the kind What: as tall as its own mesh was, and in its colours, so that
 	 * the region's dressing (its months' tints and heights) goes on holding; bSnow: with snow lying a tuft is a lone bunch
 	 * of dead blades, no slabs. False, and M untouched, for None. */
 	bool Retuft(Slab What, LandField::BaseMesh& M, uint64_t Seed, bool bSnow);
+
+	/** A wisp of cut hay lying on a heap (LandField's HayHeap): three rows of three places from its root down to its loose
+	 * end, and the heap's own way out at each. */
+	struct Wisp
+	{
+		std::array<std::array<double, 3>, 9> At{}, Out{};
+	};
+	/** Lays it into M, a heap's Cards: the middle of the picture's tall grass, its roots at the first row, painted Root
+	 * there and End at the last; Which and bFlip which of four it is; bBoth: seen from behind too (one that stands off the
+	 * heap's outline). The heap's bGrass says whose picture it is. */
+	void Lay(LandField::Mesh& M, const Wisp& W, int Which, bool bFlip, bool bBoth, const LandField::Rgb8& Root, const LandField::Rgb8& End);
 
 	/** How far round the eye the slabs are laid, metres each way (LandCarpet's EyeHalf is the old clumps', 45), and where
 	 * they melt into the field, so that the ripe corn does not end in a wall: past MeltFrom each clump sinks into the

@@ -18,7 +18,8 @@ STRICT="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion 
 CORE_FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
 CORES="LandJson LandFeed LandPlay LandSight LandCrater LandKit Fates LandField LandTree LandGrass LandTrench LandRiver LandDay LandDome LandHouse LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity"
 # (a core is compiled again only when it or a header is newer than its object)
-NEWEST="$(ls -t "$SRC"/Battle/Land*.h "$SRC"/Battle/Fates.h | head -1)"
+# (sed reads the whole list: head would close the pipe early, and with pipefail that ends the script now and then)
+NEWEST="$(ls -t "$SRC"/Battle/Land*.h "$SRC"/Battle/Fates.h | sed -n 1p)"
 build() {
   local CXX="$1" TAG="$2" EXTRA="$3" OBJS=() JOBS=()
   for C in $CORES; do

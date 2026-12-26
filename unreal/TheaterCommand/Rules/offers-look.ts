@@ -27,7 +27,7 @@
 import { formationOffers, orderDeclineFormation, orderTakeFormation, whyNotAnswerOffers, type RowOffer } from '../../../src/campaign/turn';
 import { loansEnding, onOrAt, placeName, rowsAwaitingWar, theName } from '../../../src/campaign/game';
 import { heldLoanAside } from '../../../src/campaign/arrivalwaits';
-import { menWords } from '../../../src/campaign/manpower';
+import { menWords, round } from '../../../src/campaign/manpower';
 import { turnToDate } from '../../../src/core/ticket';
 import { KIND, type Game } from '../../../src/campaign/types';
 
@@ -132,8 +132,10 @@ export function offerLines(s: Game, o: RowOffer): OfferLine[] {
     if (o.moved && o.moved.by === 'sea') out.push({ text: `${placeName(s.regions[o.moved.from].name, true)} has no room for it. ${s.regions[o.moved.to].name} is your nearest harbour with room.`, tone: '' });
     for (const t of o.takes) out.push({ text: `Takes your ${t.name} at ${place(t.region)}, ${menWords(t.men)} men.`, tone: '' });
     // (Every figure is menWords'. Where the corps taken and the formation read the same in round figures, 14,142 and
-    // 13,500 both "14,000", no line is added: the player sees no gap to read as men thrown away.)
-    const took = o.takes.reduce((n, t) => n + t.men, 0), over = menWords(took) === menWords(o.men) ? 0 : took - o.men;
+    // 13,500 both "14,000", no line is added: the player sees no gap to read as men thrown away.
+    // The rest is counted from the figures as shown, so that the lines add up: 15,000 less 9,800 is 5,200, not the
+    // 5,300 that 5,250 rounds to.)
+    const over = o.takes.reduce((n, t) => n + round(t.men), 0) - round(o.men);
     // (The rule's own: a dated row strikes the corps it takes off whole and forms at its own size, so the rest are lost
     // with them; nothing goes back to the depots. A row of the formations list takes only its own strength, and the
     // rest stay in the last corps it draws on. Both sentences stand by the UI director's second marks, section 7.)

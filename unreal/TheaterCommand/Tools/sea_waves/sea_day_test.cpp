@@ -456,10 +456,10 @@ namespace
 				FLampStandIn Lamp;
 				Lamp.Temperature = 6500.0f;
 				const float Warm = Today::KelvinAfter(true, &Lamp);
-				FLampStandIn Kept5800;
-				Kept5800.Temperature = 5800.0f;
-				Today::KelvinAfter(true, &Kept5800);
-				Must("the key's warmth, 5,800 K", SameFloat(L.Kelvin, Warm) && Kept5800.Sets == 0 && !L.bPerPixelTransmittance, Name);
+				FLampStandIn Kept6500;
+				Kept6500.Temperature = 6500.0f;
+				Today::KelvinAfter(true, &Kept6500);
+				Must("the key's warmth, 6,500 K", SameFloat(L.Kelvin, Warm) && Kept6500.Sets == 0 && !L.bPerPixelTransmittance, Name);
 				Must("no exposure, grade or smoke hour of its own", L.Bias == 0.0 && L.Saturation == 1.0 && L.BlueGain == 1.0 &&
 					SameColour(L.HourLight, FLinearColor::White), Name);
 				Must("the unlit and the self-lit pieces at 1, no stars", L.UnlitShare == 1.0 && L.SelfLitShare == 1.0 && L.StarShare == 0.0 && L.Stars.Visible == 0.0, Name);
@@ -484,7 +484,7 @@ namespace
 			}
 		}
 		DayShim::Line.clear();
-		const char* Order[] = { "mode", "the hour", "the stage's sun, untouched", "the key, Want's 7.0", "the fills, Want's 0.75", "the sky light, SkyWant's 0.72", "the key's warmth, 5,800 K",
+		const char* Order[] = { "mode", "the hour", "the stage's sun, untouched", "the key, Want's 7.0", "the fills, Want's 0.75", "the sky light, SkyWant's 0.72", "the key's warmth, 6,500 K",
 			"no exposure, grade or smoke hour of its own", "the unlit and the self-lit pieces at 1, no stars", "SkyOnScreen as SkyColour (221/221/223 bare, -TheaterSeaSky=)", "SeaSkyLight as SeaParts' (229/230/231 under the fit's grade bare; the grade's switches)",
 			"the sea material's sky, MovingSea's SkyColour and SkyHigh", "the sea material's own haze, MovingSea's HazeTop and HazeReach (0.6 and 5 km bare, -TheaterSeaHaze=)",
 			"the haze, TakeTheRoom's then AirHaze's (bare: from 15 km, twice the room's 0.00045, falloff 0.006, wholly opaque at most; -TheaterAirHaze=), in HazeInk", "the day under the water, ReadSun's",
@@ -547,9 +547,11 @@ namespace
 		// (step 11: the one Tick line takes HourShade, which is white unless field mode is on, and the day's HourLight in
 		// field mode; seed mode's smoke is today's white, as before the wiring)
 		const std::string ShadeLine = "const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), "
-			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor::White;";
-		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: FLinearColor::White in seed mode, Day.HourLight in field mode)",
-			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, "HourShade") == 2,
+			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);";
+		// (and under a film sky, row "seaclouds", what its clouds leave: one without it)
+		const std::string CloudedLine = "const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;";
+		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: white in seed mode without a film sky, Day.HourLight in field mode)",
+			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, CloudedLine) == 1 && CountOf(Sea, "HourShade") == 2,
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;
@@ -621,7 +623,10 @@ namespace
 		// and no other game file's code does. As strict as the check before the wiring, which held every file to none: a
 		// comment wires nothing, so the code is read with its comments blanked, and the namespace's own name, SeaDay::, is
 		// caught as well as the header's; the comments that name it are said)
-		const std::set<std::string> Wiring = { "SeaBattle.cpp", "SeaBattle.h" };
+		// (and SeaGrand.cpp, the grand battle's hour, asks it where the sun stands, SeaDay::SunAt, and nothing else)
+		const std::set<std::string> Wiring = { "SeaBattle.cpp", "SeaBattle.h", "SeaGrand.cpp" };
+		const std::string Grand = CodeOf(ReadAll(Src + "/Battle/SeaGrand.cpp"));
+		const bool bSunOnly = CountOf(Grand, "SeaDay::") == CountOf(Grand, "SeaDay::SunAt(");
 		std::set<std::string> Readers;
 		std::string Told;
 		const std::regex Wired("SeaDayCore|\\bSeaDay::");
@@ -638,8 +643,8 @@ namespace
 		}
 		std::string ReaderNames;
 		for (const std::string& R : Readers) ReaderNames += R + " ";
-		Check("pins: the core is wired only where step 11 wires it (SeaBattle.cpp and SeaBattle.h name SeaDayCore or SeaDay:: in their code, no other game file does)",
-			Readers == Wiring, (ReaderNames.empty() ? std::string("none") : ReaderNames) + (Told.empty() ? "" : "; named in comments only: " + Told));
+		Check("pins: the core is wired only where step 11 wires it (SeaBattle.cpp and SeaBattle.h name SeaDayCore or SeaDay:: in their code, SeaGrand.cpp for the sun's place alone, no other game file does)",
+			Readers == Wiring && bSunOnly, (ReaderNames.empty() ? std::string("none") : ReaderNames) + (Told.empty() ? "" : "; named in comments only: " + Told));
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------
@@ -1144,7 +1149,7 @@ namespace
 				Last = K;
 			}
 			const Look Six = LookOf(Lit(6.0), StageSun{}, A), Five = LookOf(Lit(2.0), StageSun{}, A);
-			Check("field: the key exactly 5,800 K above 12 degrees, easing to 6,500 K by 6, with the atmosphere's per-pixel transmittance on",
+			Check("field: the key 6,500 K at every height of the sun, with the atmosphere's per-pixel transmittance on",
 				bExact && bDown && Six.Kelvin == TwilightKelvin && Five.Kelvin == TwilightKelvin && Six.bPerPixelTransmittance, "6 deg " + Num(Six.Kelvin, 0) + " K");
 		}
 		// Overcast and rain.

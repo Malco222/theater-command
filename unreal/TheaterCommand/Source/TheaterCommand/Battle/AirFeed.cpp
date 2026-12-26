@@ -588,9 +588,11 @@ namespace AirFeed
 		double Band = 0.0, Low = 0.0;
 		for (const AirShow::Group& G : First)
 		{
-			if (G.Side != 0 || G.bFighter || G.Alt <= 0.0) continue;
-			if (G.Alt > 2000.0) Band = Band > 0.0 ? std::min(Band, G.Alt) : G.Alt;
-			else Low = std::max(Low, G.Alt);
+			// (the clouds lie as the rules' heights have them, whatever height the raid is drawn at: AirHeights)
+			const double Alt = S.High.Is() ? G.CountAlt : G.Alt;
+			if (G.Side != 0 || G.bFighter || Alt <= 0.0) continue;
+			if (Alt > 2000.0) Band = Band > 0.0 ? std::min(Band, Alt) : Alt;
+			else Low = std::max(Low, Alt);
 		}
 		if (Band <= 0.0 && Low <= 0.0)
 		{
@@ -616,7 +618,8 @@ namespace AirFeed
 		Show.TargetR = S.TargetR;
 		Show.Year = S.Year;
 		Show.Month = S.Month + 1; // (the place's month counts from 0, as the rules' calendar does)
-		Show.TrailM = S.TrailM;
+		Show.TrailM = S.High.TrailFrom(S.TrailM);
+		Show.TrailWholeM = S.High.TrailWhole();
 		Show.bNight = S.bNight; // (a bomber stream by night flies no tight box: Show::SetTightBox)
 		for (const auto& Pair : S.Guns)
 		{
@@ -628,6 +631,34 @@ namespace AirFeed
 		// on troops, as the desk's OnTroops asks: a raid of another kind that someday carries marks is not laid by them,
 		// the reviewer, 25 November)
 		if (S.PlaceKind == "ground" && S.Marks.Has()) Show.SetMarks(S.Marks);
+	}
+
+	void RaiseTo(Sky& S, bool bOn, AirHeights::Level Asked)
+	{
+		S.High = AirHeights::Raise();
+		if (!bOn) return;
+		const auto Bomber = S.Models.find(S.AttNat + ":bmr");
+		S.High = AirHeights::For(S.PlaceKind, S.bNight, Bomber != S.Models.end() ? Bomber->second : std::string(), S.TrailM,
+			AirHeights::NumberOf(S.Title + "|" + S.Date + "|" + S.PlaceName), Asked);
+	}
+
+	/** A group's height drawn, of the battle's own, and its high squadrons' (a mixed raid's level bombers). */
+	static void Lift(const Sky& S, AirShow::Group& G)
+	{
+		G.Alt = S.High.Of(G.Alt);
+		if (G.Side == 0 && !G.bFighter && G.Strike != "dive" && G.Strike != "torpedo") G.StepUp = S.High.StepUp;
+	}
+
+	void RaiseViews(const Sky& S, std::vector<Frame>& Views)
+	{
+		if (!S.High.Is()) return;
+		for (Frame& F : Views)
+		{
+			// (a group with a height of its own to be drawn at keeps it, as ReadView does)
+			for (AirShow::Group& G : F.Groups)
+				if (G.Alt == G.CountAlt) Lift(S, G);
+			for (AirShow::Event& E : F.Events) E.Alt = S.High.Of(E.Alt);
+		}
 	}
 
 	bool ReadView(const Json& J, const Sky& S, Frame& Out)
@@ -732,6 +763,7 @@ namespace AirFeed
 			// (the height drawn: the battle's drawAlt where it gives one, else its own band; the band kept as CountAlt)
 			G.CountAlt = X["alt"].Num(X["drawAlt"].Num(0.0));
 			G.Alt = X["drawAlt"].Num(G.CountAlt);
+			if (S.High.Is() && !X["drawAlt"].IsNumber()) Lift(S, G);
 			G.Face = U["face"].Num();
 			G.W = U["w"].Num(400.0);
 			G.D = U["d"].Num(300.0);
@@ -826,7 +858,7 @@ namespace AirFeed
 			Ev.Y = E["y"].Num(X["y"].Num(0.0));
 			Ev.Kind = X["kind"].Str("");
 			Ev.Chutes = X["chutes"].Int(0);
-			Ev.Alt = X["alt"].Num(-1.0);
+			Ev.Alt = S.High.Of(X["alt"].Num(-1.0));
 			const Json& By = X["by"];
 			Ev.bByFlak = By.IsString() && By.Text == "flak";
 			Ev.By = By.IsNumber() ? By.Int() : -1;
@@ -868,6 +900,13 @@ namespace AirFeed
 			Ev.BomberArt = X["bomber"].IsObject() ? std::max(0, X["bomber"]["art"].Int(0)) : -1;
 			// (release 2, the rules' aces, row flyAces: the ace of its group this loss is, by name; AirShow PickToFall)
 			Ev.AceDown = Ev.What == "air:lost" ? X["aceDown"].Str("") : std::string();
+			// (release 2, the rules' crashes, row flyCrashes: the box one of whose bombers it runs into, and when; AirShowCrash.inl)
+			if (Ev.What == "air:lost" && X["strikes"].IsObject())
+			{
+				Ev.StrikesBox = X["strikes"]["box"].Int(-1);
+				Ev.StrikesAt = X["strikes"]["at"].Num(0.0);
+			}
+			Ev.bFoe = X["foe"].Truth(false);
 			// Where the battle has it hit (engine, wing, tail, cockpit, fuselage): the gunnery lays its strikes there.
 			Ev.Part = X["hit"].Str("");
 			// The models it moves (AR1): a loss's models, a straggler's model (1 where the recording does not say).
