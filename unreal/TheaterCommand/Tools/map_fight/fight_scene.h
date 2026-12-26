@@ -65,6 +65,25 @@ namespace
 			Map.Pieces.Add(Army);
 		}
 	}
+	/** Whether there is any sea beside a province at all. */
+	[[maybe_unused]] bool IsCoast(ACampaignMapActor& Map, const FCampaignRegion& Of)
+	{
+		for (const TArray<FVector2D>& Ring : Of.Polygons)
+		{
+			for (int32 K = 0; K < Ring.Num(); ++K)
+			{
+				for (int32 J = 0; J < 8; ++J)
+				{
+					const FVector2D At = Ring[K] + FVector2D(std::cos(J * 0.785398), std::sin(J * 0.785398)) * 6.0;
+					if (Map.Data.bWorld ? Map.ChartSeaAt(FVector2D(Map.WrapX(At.X), At.Y)) : Map.GroundAt(At.X, At.Y) <= 0.0f && Map.Data.FindRegionAt(At.X, At.Y) == INDEX_NONE)
+					{
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
 	TArray<FBattleUnit> UnitsOf(const TArray<FViewCorps>& Corps)
 	{
 		TArray<FBattleUnit> Out;
