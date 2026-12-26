@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { damageKey } from '../src/campaign/citydamage';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { addCorps } from '../src/campaign/game';
+import { addCorps, capture, removeCorps } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
 import { besieged } from '../src/campaign/siege';
 import { setSavesFor, spendOnTowns, spentOf } from '../src/campaign/staffspends';
@@ -152,6 +152,39 @@ describe('the building plan, said once', () => {
     expect(said()).toContain('Your towns wait: your money is put by for the units you asked for. Building goes on by itself once they are ordered.');
     expect(said().join(' ')).not.toMatch(/every building/);
     expect(nothingNow(plan(4000), worth)).toBe('There is nothing to spare for it this month.');
+  }, 120000);
+});
+
+// (A war as Poland, November 1939: Warsaw held out alone in a ring of ten corps, the list said that its money "would pay for
+// ... a market hall at Warsaw", and BUILD that "There is no home ground left to raise troops on".)
+describe('Warsaw alone, under siege', () => {
+  const nothing = (): string => row(/^NOTHING IS ON ORDER$/)?.tip ?? '';
+  const refusal = (): string => (TC().homeFront() as { raise: { key: string; why: string }[] }).raise.find((x) => x.key === 'corps:inf')!.why;
+  /** The first month of the war over: all of Poland lost but Warsaw, its army gone, and a German one round the town if so asked. */
+  function warsaw(ring: boolean): void {
+    TC().start({ human: 'POL', seed: 21, view: 'grand' }); TC().r2Ship(SHIP); TC().endMonth();
+    const g = game(), seat = g.regions[g.nations.POL.capital];
+    for (const r of g.regions) if (r.ctrl === 'POL' && r !== seat) capture(g, r, 'GER');
+    for (const u of [...seat.units]) removeCorps(g, u);
+    addCorps(g, 'GER', 'Ring', 'inf', 12, ring ? seat.id : seat.nb.find((j) => g.regions[j].ctrl === 'GER')!, {});
+    g.nations.POL.pp = 60; g.nations.POL.queue = [];
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+  }
+
+  it('the list names no building there, and BUILD says why no troops can be raised', () => {
+    warsaw(true);
+    const g = game();
+    expect(besieged(g, g.regions[g.nations.POL.capital])).toBe(true);
+    expect(nothing()).toMatch(/^Nothing is being raised or built/);
+    expect(nothing()).not.toMatch(/ at Warsaw/);
+    expect(refusal()).toBe('Warsaw is under siege: no troops can be raised there until the ring is broken.');
+  }, 120000);
+
+  it('with a stronger enemy a march away it names no building either, and troops can be raised', () => {
+    warsaw(false);
+    expect(nothing()).toMatch(/^Nothing is being raised or built/);
+    expect(nothing()).not.toMatch(/ at Warsaw/);
+    expect(refusal()).not.toMatch(/siege|no home ground/);
   }, 120000);
 });
 

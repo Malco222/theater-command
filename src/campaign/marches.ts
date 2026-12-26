@@ -67,7 +67,7 @@
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
 import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, moveCost, placeName, roomForAll } from './game';
-import { blocked } from './rivers';
+import { blocked, blockedStill, crossingOf, noCrossing, riverName, type Crossing } from './rivers';
 import { SEA_DANGER, SEA_WAIT, countMonths, seaMarchTo, seaMarchWords, seaShut, type SeaMarch } from './seamarch';
 import { liftLeft } from './navy';
 import { canOrder, humanUp, onEve, orderMove, orderShip, reach, sight, type Reach } from './turn';
@@ -95,9 +95,9 @@ const standing = (c: Corps): number => hashString([c.reg, c.ap, c.fought, c.digs
 /**
  * Every province a corps could march to over friendly ground, however many months it took, by the rules' own cost
  * of each step (what a move pays, and what it cannot cross): the weeks it is off, and the province before it on the
- * cheapest way.
+ * cheapest way. `mended`: as it would be with every bridge standing.
  */
-export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean): Map<number, { cost: number; prev: number }> {
+export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean, mended = false): Map<number, { cost: number; prev: number }> {
   // (`shut`: provinces the road may not use, for a march that looks for a way round the ones that are full.)
   const out = new Map<number, { cost: number; prev: number }>();
   out.set(c.reg, { cost: 0, prev: -1 });
@@ -112,7 +112,7 @@ export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean): Ma
     for (const j of g.regions[a].nb) {
       if (done.has(j) || !friendlyTo(g, c, j) || shut?.(j)) continue;
       const r = g.regions[j];
-      if (blocked(g, c, r, a)) continue;
+      if (mended ? blockedStill(g, c, r, a) : blocked(g, c, r, a)) continue;
       const step = Math.max(1, moveCost(g, c, r, a));
       const old = out.get(j);
       if (old && old.cost <= ca + step) continue;
@@ -237,6 +237,22 @@ function sweepHot(g: Game): void {
   for (const k of keys) if (k.startsWith('hot:') && !live.has(Number(k.split(':')[1]))) delete g.flags[k];
 }
 
+/**
+ * The bridges that are down on the shortest road a corps on wheels or tracks would have to a friendly place with every
+ * bridge standing, the first of them on its way; null where none is. (The playtest of 26 December 2026: Germany, February
+ * 1942, fourteen corps of tanks and guns idle since May 1941 for the bridges over the Meuse, and the army page said that
+ * they were "more than 6 months' march" from Sedan.) `ground`: that corps' own farGround with `mended`.
+ */
+export function bridgeInTheWay(g: Game, c: Corps, to: number, ground = farGround(g, c, undefined, true)): Crossing | null {
+  let from = c.reg;
+  for (const id of roadOver(g, c, to, () => ground)?.road ?? []) { if (noCrossing(g, c.kind, from, id)) return crossingOf(from, id); from = id; }
+  return null;
+}
+const bridgesDown = (g: Game, c: Corps, to: number): string => {
+  const x = bridgeInTheWay(g, c, to);
+  return x ? `The bridges over the ${riverName(x)} between ${placeName(g.regions[x.a].name)} and ${placeName(g.regions[x.b].name)} are down, and no other road takes ${c.name} there. Engineers can rebuild them from either bank.` : '';
+};
+
 /** Why a march to a place cannot be kept for this corps, in one line; '' when it can. */
 export function whyNotMarch(g: Game, c: Corps, to: number, groundOf: GroundOf = () => farGround(g, c)): string {
   const r = g.regions[to];
@@ -248,7 +264,7 @@ export function whyNotMarch(g: Game, c: Corps, to: number, groundOf: GroundOf = 
   if (to === c.reg) return `${c.name} is there already.`;
   if (atWar(g, c.nat, r.ctrl)) return c.ap > 0 ? 'A march is never kept onto enemy ground: an attack is planned in the month it is made, with the odds in front of you.' : 'No moves left this month. An attack is planned in the month it is made.';
   if (!allied(g, c.nat, r.ctrl)) return 'A kept march goes through friendly ground only.';
-  if (!roadOver(g, c, to, groundOf)) return `A kept march goes through friendly ground only, and there is no such road to ${r.name}.`;
+  if (!roadOver(g, c, to, groundOf)) return bridgesDown(g, c, to) || `A kept march goes through friendly ground only, and there is no such road to ${r.name}.`;
   return '';
 }
 

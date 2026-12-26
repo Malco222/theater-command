@@ -9,6 +9,7 @@ import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLin
 import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
+import { bridgeAct, bridgeRow, jamRow, stepAct } from './moves-held';
 import { joinAct, joinHalf, opens } from './moves-join';
 import { everyMonthHold, holdKept, keepHolding } from './moves-open';
 import { seaAct, seaHalf } from './moves-sea';
@@ -86,9 +87,8 @@ function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: {
   const regs = (cs: Corps[]): string => places(g, cs.map((c) => c.reg));
   for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none ? ` ${sea.none}` : ''}`); }
   if (plan.far.length) lines.push(`${corpsN(plan.far.length)} ${plan.far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${plan.far.length === 1 ? 'it' : 'them'}: ${regs(plan.far)}.`);
-  if (plan.jam.length) lines.push(`${corpsN(plan.jam.length)} cannot get through to a place with room, because every road there runs through a full province: ${regs(plan.jam)}.`);
   if (plan.lone.length) lines.push(`${plan.lone.length === 1 ? '1 corps would be' : `${corpsN(plan.lone.length)} would each be`} more than ${LONE_FAR} months on the road to an ally's front, and stand there without another of yours: ${regs(plan.lone)}.`);
-  const n = stays.reduce((k, x) => k + x.corps.length, 0) + plan.far.length + plan.jam.length + plan.lone.length;
+  const n = stays.reduce((k, x) => k + x.corps.length, 0) + plan.far.length + plan.lone.length;
   return lines.length ? { nat: me, title: `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} where ${n === 1 ? 'it is' : 'they are'}`, lines, buttons: [] } : null;
 }
 
@@ -239,6 +239,9 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)
     if (close.length) out.push({ heading: 'CLOSE UP BEHIND THE FRONT', text: `The front has no room for ${goals.length ? 'the others' : 'them'} yet. ${more.length ? `${corpsN(sum(more))} more ${sum(more) === 1 ? 'goes' : 'go'} to ${places(s, more.map((x) => x.front.region))}.` : ''}`.trim(), rows: [...close.slice(0, CLOSE_ROWS).map((x) => goalRow(s, x, up)), ...(stay ? [stay] : [])] });
   }
+  // (moves-held.ts) Those that a full province or a river keeps from a place with room, and what opens the way.
+  const jam = p && jamRow(s, p, up);
+  if (p && (jam || p.cut.length)) out.push({ heading: 'HELD UP ON THE WAY', text: '', rows: [...(jam ? [jam] : []), ...p.cut.slice(0, ROWS).map((x) => bridgeRow(s, x, up))] });
   // (moves-join.ts) The front full of small corps: joined, they make room for those that found no place.
   out.push(...joinHalf(s, up, named).sections, ...sea.sections);
   const road = onTheRoad(s, me, up);
@@ -281,6 +284,8 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
   if (!me) return { ok: false, note: 'There is no player.' };
   if (part[1] === 'sea') return seaAct(s, part, named);
   if (part[1] === 'join') return joinAct(s, part, named);
+  if (part[1] === 'bridge') return bridgeAct(s, part);
+  if (part[1] === 'step') return stepAct(s, planReserves(s, undefined, named));
   if (part[1] === 'send') return sent(s, planReserves(s, undefined, named), part[2] === undefined ? -1 : Number(part[2]));
   if (part[1] === 'keep') {
     const on = part[2] === '1';
