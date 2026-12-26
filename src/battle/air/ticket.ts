@@ -12,6 +12,7 @@ import { armedAt } from '../../campaign/atom';
 import { cityDefences, lightsAt } from '../../campaign/citydefences';
 import { placeName } from '../../campaign/game';
 import { seatsOf } from '../../campaign/bombers';
+import { fleetName } from '../../campaign/navy';
 import { orderRaid } from '../../campaign/turn';
 import { weatherOn } from '../../campaign/weather';
 import type { FoughtAir } from '../../campaign/airfought';
@@ -315,7 +316,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on ${fleetName(quarry)}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),

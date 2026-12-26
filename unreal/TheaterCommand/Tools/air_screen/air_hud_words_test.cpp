@@ -207,6 +207,10 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+		Check(AirHudWords::HintOf("high", true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("high").find("bombs") == std::string::npos && AirHudWords::HintOf("middle", true) == AirHudWords::HintOf("middle"), "by night a height says what it does to the bombs");
+		Check(AirHudWords::HintOf("high", false, true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", false, true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("middle", false, true) == AirHudWords::HintOf("middle") && AirHudWords::HintOf("hold", false, true) == AirHudWords::HintOf("hold"), "with bombers in hand by day as well");
 		// (what an order does, the row flyOrderWords: only orders of the screen's own, short enough for the line over them, and
 		// a defender, who has no bombers of his own, is told of none)
 		for (const char* One : { "close", "ahead", "hunt", "hold", "low" })

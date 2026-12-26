@@ -3151,7 +3151,7 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	}
 	else if (Over)
 	{
-		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
+		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action)), S.Desk.ByNight(), S.HandHas(false) && S.Desk.Board().Ships.empty()));
 		const FString Order = S.HandHas(true) ? OrderSays(S, Over->Action) : FString();
 		Says = Order.IsEmpty() ? Says : Order;
 	}

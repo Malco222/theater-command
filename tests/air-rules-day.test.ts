@@ -86,6 +86,16 @@ describe("the day's draws are the average day on average", () => {
     ]);
     expect(dayLines({ ...o, well: [], cloud: { cover: 0.3, eighths: 2, find: 1, aim: 1, usual: 0.3 } })).toEqual(['The night: 2/8 cloud over Istanbul, about usual for September.']);
   });
+
+  it('the height most of them bombed from is told beside the day, and two groups of one name once', () => {
+    const o = { place: 'Bremen', month: 8, raid: true, adj: 'German', cloud: { cover: 0.3, eighths: 2, find: 1, aim: 1, usual: 0.3 }, control: [] as [string, string][], meet: [] as [string, string][], well: [] as string[], ragged: ['the strike wing', 'the strike wing'] };
+    expect(dayLines({ ...o, bombed: [{ n: 20, from: 2 }, { n: 10, from: 1 }] })).toEqual([
+      'The day: 2/8 cloud over Bremen, about usual for September. From high up, the bombs fell wider.',
+      'On the day, ragged: the strike wing.',
+    ]);
+    expect(dayLines({ ...o, bombed: [{ n: 20, from: 0 }] })[0]).toContain('From low down, the bombs fell closer together.');
+    expect(dayLines({ ...o, bombed: [{ n: 20, from: 1 }, { n: 10, from: 2 }] })[0]).not.toContain('From');
+  });
 });
 
 describe('the Bremen raid with the switch', () => {
@@ -122,6 +132,31 @@ describe('the Bremen raid with the switch', () => {
     expect(JSON.stringify(gGood.raids)).toEqual(JSON.stringify(gSame.raids));
     const card = afterCard(mine(), good, foughtAir({ ...o, day: { aim: 1.5, told: o.day!.told } }));
     expect(card.lines.slice(-o.day!.told.length)).toEqual(o.day!.told);
+  });
+
+  it("on: the height is a choice: high up the bombs fall wider and fewer bombers are lost, low down the other way round", async () => {
+    const { bremen } = await spread();
+    const { t, at } = bremen(true);
+    airRules({ day: true });
+    const at24 = (band: 0 | 1 | 2 | null): { aim: number; lost: number } => {
+      const rs = Array.from({ length: 24 }, (_, k) => {
+        const seed = (t.seed + k * 7919) >>> 0;
+        const s = new AirSim({ ...t, seed, place: { ...t.place, cloud: cloudOf(at.x, at.y, t.place.when!, seed) } }, { show: false });
+        s.ai.att = true; s.ai.def = true;
+        if (band !== null) s.command({ do: 'air:band', units: s.units.filter((u) => u.side === 'att' && u.air === 'bmr').map((u) => u.id), band }, 'att');
+        for (let n = 0; !s.over && n < 200_000; n++) s.step();
+        return { aim: s.outcome().day!.aim / cloudDay(cloudOf(at.x, at.y, t.place.when!, seed)).aim, lost: s.units.filter((u) => u.side === 'att' && u.air === 'bmr').reduce((n, u) => n + u.n0 - u.n, 0) };
+      });
+      return { aim: mean(rs.map((r) => r.aim)), lost: mean(rs.map((r) => r.lost)) };
+    };
+    const [low, middle, high, none] = ([0, 1, 2, null] as const).map(at24);
+    expect(DAY.height.aim[1]).toBe(1); // (the raid card reckons on the middle height, and a raid without orders flies there)
+    expect(none.aim).toBeCloseTo(1, 6);
+    expect(middle.aim).toBeCloseTo(1, 6);
+    expect(high.aim).toBeCloseTo(DAY.height.aim[2], 1);
+    expect(low.aim).toBeCloseTo(DAY.height.aim[0], 1);
+    expect(high.lost).toBeLessThan(middle.lost);
+    expect(low.lost).toBeGreaterThan(middle.lost);
   });
 
   it("on: a late escort is told late, goes after the bombers, and is told when it catches them up", async () => {
