@@ -18,5 +18,7 @@
     "marches": 8,
     "barren": 12,
     "rest": 2
-  }
+  },
+  "_rail": "Conquerors bring up their armies (release 2, the third switch of src/campaign/farquay.ts, g.flags.farrail; nothing of it is read unless all three switches are thrown). While a country's war by land is done everywhere (the second rule's reading): a harbour it has taken on its landmass is named a quay also for free foot corps that the trains could carry the whole way there, from beyond the marches, and they are sent for by rail (ai.ts callToQuay); 'stay' is how many corps a place keeps when its others ride. Such a harbour is weighed only when no harbour with a force near it has a beach, and only a quay so named is filled by rail and gathers from the first month the biggest wave the test of strength allows and the ships lift (open.json 'descent.strength.wave'). And with that whole wave standing ready at a quay, a beach where even it, with all the ships could bring in after it, has less than 'hopeless' of a chance by the staff's own reckoning is left alone by every quay for the second rule's 'barren' months. A beach refused by less is waited for as before.",
+  "rail": { "stay": 1, "hopeless": 0.3 }
 }
