@@ -153,11 +153,16 @@ export function goalEndsIn(g: Game, nat: string, goal: Goal): number {
   return since === undefined ? Infinity : goal.until + Math.max(0, since - goal.war.from);
 }
 
-/** Weeks of war a nation has come through: every nation that moves before it has had its month when its own comes round. */
+/**
+ * Weeks of war a nation has come through: every nation that moves before it has had its month when its own comes round.
+ * The month it is giving orders for is not over, though: three weeks of it count, and the fourth when the next one opens.
+ * (Breaking the game on purpose, 26 December 2026: Poland's first press of END THE MONTH brought "VICTORY: THROUGH
+ * SEPTEMBER ... still in the war when October 1939 opens", with September's orders still to give.)
+ */
 function weeksThrough(g: Game, nat: string): number {
   // On the eve of war nobody has moved yet, whatever the order of play says.
   const moved = g.flags.eve !== 1 && g.phase >= g.order.indexOf(nat);
-  return (g.turn - 1) * 4 + (moved ? 4 : 0);
+  return (g.turn - 1) * 4 + (moved ? 3 : 0);
 }
 
 /** The week of the war in which a beaten nation fell, counting four to a month. */
@@ -368,8 +373,8 @@ export function judgeGoals(g: Game, nat: string, early = false): { key: GoalKey;
     // A goal settled by a nation's fall is dated to the week it fell.
     const fell = g.nations[nat].fellOn;
     if (fell && !g.nations[nat].alive) Object.assign(g.headlines[g.headlines.length - 1], { turn: fell.turn, week: fell.week });
-    // A goal won by lasting is dated to the last week the nation came through.
-    else if (goal.outlast !== undefined) Object.assign(g.headlines[g.headlines.length - 1], { turn: Math.max(1, weeksThrough(g, nat) / 4), week: 4 });
+    // A goal won by lasting is dated to the end of the month it had to last through.
+    else if (goal.outlast !== undefined) Object.assign(g.headlines[g.headlines.length - 1], { turn: Math.max(1, goalEnds(goal)), week: 4 });
     out.push({ key, goal, won });
   }
   return out;

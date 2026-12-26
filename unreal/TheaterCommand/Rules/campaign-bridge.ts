@@ -111,7 +111,7 @@ import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { FULL_RESERVE, MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles, riflesStand } from '../../../src/campaign/rifles';
-import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -6261,6 +6261,7 @@ function endMonth() {
   // A campaign of the player's own decided this month: won, or lost.
   // (not when the country itself has fallen: that is told in its own way, and there is no playing on)
   if (me0 && s.nations[me0] && !fallen) {
+    const wonOn = (goal: Goal): number => (goal.outlast !== undefined ? Math.max(month0, goalEnds(goal)) : month0);
     GOAL_KEYS.forEach((key, i) => {
       const now = goalState(s, key), goal = goalOf(s, me0, key);
       if (!goal || goals0[i] !== 'open' || (now !== 'won' && now !== 'lost')) return;
@@ -6279,11 +6280,14 @@ function endMonth() {
       const checks = goalChecks(s, me0, goal);
       const shown = now === 'won' ? checks : [...checks.filter((c) => !c.done), ...checks.filter((c) => c.done)];
       const lacks = (c: (typeof checks)[number]): string => ((c.kind === 'div' || c.kind === 'land') && c.have !== undefined && c.need !== undefined ? `only ${Math.floor(c.have)}` : 'not done');
-      announce.unshift({
+      // (Breaking the game on purpose, 26 December 2026, find 60.) A campaign of lasting is won in the last month it asks for, and
+      // where the short one and the long one come true together, as Poland's do when October 1939 opens, the short one is told first.
+      const shortFirst = key === 'long' && now === 'won' && goal.outlast !== undefined && goals0[GOAL_KEYS.indexOf('short')] === 'open' && goalState(s, 'short') === 'won' ? 1 : 0;
+      announce.splice(shortFirst, 0, {
         nat: me0, title: now === 'won' ? `VICTORY: ${goal.title.toUpperCase()}` : `${goal.title.toUpperCase()}: THE CHANCE IS GONE`,
         text: now === 'won' ? `${goal.text} It is done.${gone.length ? ` ${goneSince(gone)}` : ''} The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
         more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
-        kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
+        kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(wonOn(goal)).label}`,
         // (What was missing first: a campaign with four things to do was lost over "done, done, done".)
         facts: shown.slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : lacks(c) })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
@@ -6292,10 +6296,10 @@ function endMonth() {
     // (The campaign playtest of 24 December 2026, second look, find 5: "After victory, nothing.") The close of his war. A
     // long campaign won says on its own card how long it took him. The month the war between the alliances is decided is
     // told once ('close:told'): on that card where both come together, else on one of its own.
-    GOAL_KEYS.forEach((key, i) => { if (goals0[i] === 'open' && goalState(s, key) === 'won') s.flags[`close:${key}`] = month0; });
+    GOAL_KEYS.forEach((key, i) => { const goal = goalOf(s, me0, key); if (goal && goals0[i] === 'open' && goalState(s, key) === 'won') s.flags[`close:${key}`] = wonOn(goal); });
     const long = goalOf(s, me0, 'long');
     const card = long && goals0[GOAL_KEYS.indexOf('long')] === 'open' && goalState(s, 'long') === 'won' ? announce.find((a) => a.nat === me0 && a.title === `VICTORY: ${long.title.toUpperCase()}`) : undefined;
-    if (card) card.text += ` It is ${turnToDate(month0).label}, and it took you ${warMonths(s, month0)}.`;
+    if (card) card.text += ` It is ${turnToDate(wonOn(long!)).label}, and it took you ${warMonths(s, wonOn(long!))}.`;
     try {
       if (s.human && warJustDecided(s, month0)) {
         const w = closeWords(s, me0);
