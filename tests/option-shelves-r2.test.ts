@@ -128,7 +128,7 @@ describe('where a row stands', () => {
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
     // (and to 41 the next morning, with the real warships: how a raid looks on the map stands with the raids, in THE AIR.)
-    for (const [id, shelf] of [['r2:trueraid', 'air'], ['r2:nightraid', 'air'], ['r2:flakring', 'air'], ['r2:trueships', 'map']]) {
+    for (const [id, shelf] of [['r2:trueraid', 'air'], ['r2:nightraid', 'air'], ['r2:flakring', 'air'], ['r2:trueships', 'map'], ['r2:truefight', 'map']]) {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }

@@ -2310,6 +2310,13 @@ private:
 	void AfterLanding(int32 RegionId, const FLandingResult& Result);
 	void AfterSiege(int32 RegionId, const FAttackResult& Result);
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
+	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
+	void TickFightHeld();
+	void TellHeldFight(bool bAtOnce);
+	/** What the fight came to, on the card (or its ribbon) and on the table. bSeen: he has just watched it. */
+	void TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen);
 	/** His own battle handed back (FightLive): its result booked by the campaign, then shown on the attack card. */
 	void LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
 	/** The field of his own battle while it is open (FightLive). */
@@ -2503,6 +2510,20 @@ private:
 	bool bFleetWasInHand = false;
 
 	FFaceOff FaceOff;
+	// (Release 2, tc.Map.TrueFight; Campaign/CampaignFights.h) A battle whose result the rules have given while the map still
+	// shows it being fought. The table takes no order meanwhile (IsAnswering), as while any order is being answered.
+	struct FFightHeld
+	{
+		bool bOn = false;
+		int32 Region = INDEX_NONE;
+		bool bMarch = false, bStorm = false, bSally = false;
+		double Since = 0.0;
+		FAttackResult Result;
+		FFaceOff Card; // the attack's card, put away until then
+	};
+	FFightHeld FightHeld;
+	TArray<int32> SentIn; // the corps the attack being answered went in with
+	bool bNoHolding = false; // (everything that is owed is being finished now)
 	/** Works out FaceOff.FieldOffer, once a card and pick (CanFightLive). */
 	void WeighFieldOffer();
 	FWarPrompt WarPrompt;
@@ -2682,11 +2703,15 @@ private:
 	// down to the town before the first bombs strike. It is let go at once when he moves the map himself.
 	struct FRaidLook
 	{
-		int32 Stage = 0; // 1 the whole way is looked at, 2 on the way down, 0 none of it
+		int32 Stage = 0; // 1 the whole way is looked at, 2 on the way down, 3 (a battle) back to where it was, 0 none of it
 		double Since = 0.0; // when the eye sets out for the town
 		FVector Place = FVector::ZeroVector;
 		float Zoom = 0.33f;
 		uint32 Moves = 0; // the camera's own count when this last sent it
+		// (release 2, tc.Map.TrueFight) a battle on the ground: there quickly, and back again when its result has been told
+		bool bFight = false;
+		FVector Home = FVector::ZeroVector;
+		float HomeZoom = 0.33f;
 	};
 	FRaidLook RaidLook;
 	void EyeOnRaid();
