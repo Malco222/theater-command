@@ -1902,6 +1902,7 @@ void ACampaignMapActor::AddSinking(int32 Zone, const FString& Nation, const FStr
 	FMiniatureMesh Model;
 	{
 		TGuardValue<uint8> Painted(Model.Finish, 128); // (ships are painted metal)
+		TGuardValue<bool> Decks(FMiniatureMesh::bDecksPlain, FMiniatureMesh::DecksWanted()); // (as the fleets' own ships)
 		if (!Model.Vehicle(FString(Kind) + Nation, FVector::ZeroVector, Metre, 0.0) || Model.Vertices.Num() == 0)
 		{
 			return;
