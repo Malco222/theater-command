@@ -130,10 +130,14 @@ function listNow(s: Game, why: Map<number, string>, behind: Behind): Listed {
   return now;
 }
 
-/** What the sea puts on MOVE THE ARMY: nothing for a country at peace or without ships, and for one that has a front on land only the shores worth a landing. */
-export function shoreHalf(s: Game, up: boolean, behind: Behind = () => ''): ShoreHalf {
+/**
+ * What the sea puts on MOVE THE ARMY: nothing for a country at peace or without ships, and for one that has a front on land only the
+ * shores worth a landing. `ways`: the beaches of THE WAY TO an enemy, above it on the page. That plan brings the fleet up by itself, so
+ * no fleet is asked for them here (America's July 1945 had Kushiro twice, at 88% there and at 73% here once its fleet held the sea).
+ */
+export function shoreHalf(s: Game, up: boolean, behind: Behind = () => '', ways: readonly number[] = []): ShoreHalf {
   if (!up || !s.human) return NONE;
-  const why = reasons(s), { list: p, first, open } = listNow(s, why, behind);
+  const why = reasons(s), { list: p, first: all, open } = listNow(s, why, behind), first = all.filter((o) => !ways.includes(o.shore.to));
   if (!p || !p.quays.length) return NONE;
   // (A front is where the war is: America of April 1941, with eight corps in Cornwall and no enemy beside its side's ground, was told
   // nothing here, since the page had an eye on Japan's border at Hong Kong, at peace.)
