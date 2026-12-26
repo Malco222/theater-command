@@ -416,12 +416,16 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   };
   // (The late wars of 26 December 2026: Germany in July 1944, ten divisions in Berlin before an enemy of four hundred,
   // and 28 from Lille to Savoy "watch the border" of Belgium, Spain and Switzerland, at peace with it all war long.)
-  // With a front near his capital hard pressed, one corps watches each such border, and the others are wanted at home. Not
-  // that of a country in an alliance with one of his enemies: Italy may come in any month.
+  // With the enemy near his capital, in the strength that makes a front hard pressed against all his side has there, one
+  // corps watches each such border, and the others are wanted at home: Germany of July 1944, not Germany of September 1939,
+  // nor Moscow of December 1941, whose own troops near it were three times the enemy's. Not the border of a country in an
+  // alliance with one of his enemies: Italy may come in any month.
   const homePressed = cap >= 0 && fronts.some(hardPressed) && ((): boolean => {
     let ring = new Set([cap]);
     for (let k = 0; k < RESERVE_HOME; k++) ring = new Set([...ring].flatMap((j) => [j, ...g.regions[j].nb]));
-    return [...ring].some((j) => !!seen[j] && g.regions[j].units.some(threat));
+    let his = 0, foe = 0;
+    for (const j of ring) for (const u of g.regions[j].units) if (threat(u)) foe += seen[j] ? weigh([u]) : 0; else if (!u.dead && allied(g, u.nat, me)) his += weigh([u]);
+    return foe > RESERVE_PRESSED * his;
   })();
   const spared = (o: string): boolean => homePressed && !Object.values(g.nations).some((e) => e.alive && atWar(g, me, e.id) && allied(g, e.id, o));
   const watched = (o: string): boolean => {
