@@ -98,6 +98,16 @@ namespace TheaterMapFight
 		double Long() const { return bBig ? 14.0 : 10.2; }
 		double Beam() const { return bBig ? 4.8 : 3.5; }
 	};
+	/** (Over the sea.) The destroyer that lies off the beach and fires over the boats: her place counted as theirs is, in metres of the army's. */
+	struct FEscort
+	{
+		bool bThere = false;
+		double X = 0.0, Y = 0.0; // her middle as the boats are first seen
+		double Heads = 90.0;     // the way her bows point, in degrees to the right of the way inland
+		double Bears = 90.0;     // and her guns, in degrees to the right of her bows
+		double Until = 1e9;      // when she is lost to sight, as the boats are
+		std::vector<double> Fires; // when she fires: the turrets before her bridge and those behind it by turns
+	};
 	/** One gun fired: by whom, when, and where its shell strikes (in the frame of those it is fired at). */
 	struct FShot
 	{
@@ -135,6 +145,7 @@ namespace TheaterMapFight
 		// how far along the way the water ends, and when the result is told.
 		std::vector<FBoat> Boats;
 		double Lead = 0.0, Shore = 0.0, HandsAt = Hands;
+		FEscort Escort;
 		bool HasTroops() const { return Attackers > 0; }
 	};
 
@@ -196,6 +207,16 @@ namespace TheaterMapFight
 		Now.Small = 1.0 - Smooth(B.Leaves + BoatGoes - 1.8, B.Leaves + BoatGoes, Time); // (smaller out there, until they are lost to sight)
 		Now.bShown = Time < B.Leaves + BoatGoes;
 		return Now;
+	}
+
+	constexpr double EscortPace = 0.9; // metres a second along the coast
+	/** The destroyer at one moment: her middle, and how large she still is (nothing where there is none, and once she is out of sight). */
+	inline double EscortAt(const FEscort& Of, double Time, double& OutX, double& OutY)
+	{
+		const double Way = EscortPace * Time, A = Of.Heads / 57.29578;
+		OutX = Of.X + Way * std::cos(A);
+		OutY = Of.Y + Way * std::sin(A);
+		return Of.bThere ? 1.0 - Smooth(Of.Until - 1.8, Of.Until, Time) : 0.0;
 	}
 
 	/** How far along its way the middle of a column is. */
