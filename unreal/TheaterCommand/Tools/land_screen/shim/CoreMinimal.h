@@ -103,6 +103,7 @@ public:
 	T Pop() { T Out = V.back(); V.pop_back(); return Out; }
 	bool Contains(const T& One) const { return std::find(V.begin(), V.end(), One) != V.end(); }
 	template <class F> bool ContainsByPredicate(F Is) const { return std::any_of(V.begin(), V.end(), Is); }
+	template <class F> auto FindByPredicate(F Is) { const auto At = std::find_if(V.begin(), V.end(), Is); return At == V.end() ? nullptr : &*At; }
 	template <class F> void Sort(F Less) { std::sort(V.begin(), V.end(), Less); }
 	template <class F> void StableSort(F Less) { std::stable_sort(V.begin(), V.end(), Less); }
 	const T* GetData() const { return V.data(); }

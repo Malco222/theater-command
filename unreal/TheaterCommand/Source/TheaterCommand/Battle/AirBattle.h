@@ -210,6 +210,12 @@ public:
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);
+	/** (Release 2, the row flyWingCards) The squadrons of one card taken together (Battle/AirWings), the eye with the first.
+	 * With just those in hand already, the eye goes on to the next of them: a formation fights spread over the sky. */
+	void TakeSquadrons(const std::vector<int>& Ids, bool bAdd);
+	/** The others whose name stood with this one's under a click (FTagBox::With), added to the hand. */
+	void TakeWithIt(const FVector2D& Pixel, int32 Id);
+	static bool WingCardsOn();
 	/** (Release 2, the row flyAllFighters) All his fighter squadrons taken with the key 0; pressed again, those not in a
 	 * fight (Battle/AirHand). A squadron followed stays followed. */
 	void TakeFighters();

@@ -33,6 +33,8 @@ public:
 	static bool ClearHudOn() { return ShimClearHud; }
 	bool FirstWordOffered() const; // (air_screen_look.cpp, as the game's)
 	void GiveFirstWord();
+	void TakeSquadrons(const std::vector<int>& Ids, bool bAdd);
+	static bool WingCardsOn();
 	void TakeSquadron(int32 Id, bool bAdd) { Done.push_back((bAdd ? "take and add " : "take ") + std::to_string(Id)); }
 	static bool AllFightersOn();
 	void TakeFighters(); // (air_screen_look.cpp, as the game's)

@@ -105,6 +105,8 @@ struct FAirBattleState
 		int Id = -1;
 		FVector2D Min = FVector2D::ZeroVector;
 		FVector2D Max = FVector2D::ZeroVector;
+		/** (Release 2, the row flyWingCards) The other squadrons of its formation under the same name: taken with it. */
+		std::vector<int> With;
 	};
 	mutable std::vector<FTagBox> TagBoxes;
 	FVector2D ViewportPixels = FVector2D(1600.0, 1000.0);

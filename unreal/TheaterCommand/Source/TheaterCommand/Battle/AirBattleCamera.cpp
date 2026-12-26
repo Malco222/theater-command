@@ -329,6 +329,10 @@ bool AAirBattle::PickCamera(const FVector2D& Pixel, bool bAdd)
 	{
 		S.Hand.push_back(Id);
 	}
+	if (Tag->bMine)
+	{
+		TakeWithIt(Pixel, Id); // (release 2, the row flyWingCards: one name for a formation's squadrons)
+	}
 	S.Watch = Id;
 	if (S.bClose && Id != S.RideGroup)
 	{

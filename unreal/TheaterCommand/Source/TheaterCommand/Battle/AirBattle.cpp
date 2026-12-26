@@ -12974,6 +12974,10 @@ void AAirBattle::PickAt(const FVector2D& Pixel, bool bAdd)
 	{
 		S.Hand.push_back(Id);
 	}
+	if (Tag && Tag->bMine)
+	{
+		TakeWithIt(Pixel, Id); // (release 2, the row flyWingCards: one name for a formation's squadrons)
+	}
 	// (in the close view a click on a tag rides that squadron, his or the enemy's: the chase view's switch)
 	if (Tag && S.bClose && !S.bFlying && Id != S.RideGroup)
 	{
