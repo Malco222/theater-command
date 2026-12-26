@@ -5931,8 +5931,9 @@ int main(int Argc, char** Argv)
 					for (size_t A = 0; Told == 0 && A + 2 * Across <= M.Points(); A += 2 * Across)
 					{
 						const size_t B = A + Across;
-						const bool bSand = M.Marks[A] >= 8 * 24 && M.Marks[A] != 255; // (24 + the print: on sand, gravel or bare stone)
-						const int Code = M.Marks[A], Ground = bSand ? 2 : (Code / 8) % 4, What = bSand ? Code / 8 - 24 : Code / 32;
+						// (24 + the print: on sand, gravel or bare stone; 28 + it: on a street's setts under snow)
+						const bool bSetts = M.Marks[A] >= 8 * 28 && M.Marks[A] != 255, bSand = !bSetts && M.Marks[A] >= 8 * 24 && M.Marks[A] != 255;
+						const int Code = M.Marks[A], Ground = bSetts ? 3 : bSand ? 2 : (Code / 8) % 4, What = bSetts ? Code / 8 - 28 : bSand ? Code / 8 - 24 : Code / 32;
 						if (Code == 255) continue;
 						if (What == LandCrater::Ruts::Churned) // (none turns on the spot here: the dirt carried onto a city's street)
 						{

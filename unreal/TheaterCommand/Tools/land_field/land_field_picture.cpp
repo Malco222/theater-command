@@ -672,7 +672,7 @@ namespace LandFieldPicture
 			std::vector<float> Depth, Albedo, Normal;
 			std::vector<uint8_t> Mat;
 			std::vector<uint8_t> Whole; // (255 where Albedo is the ground's own colour: LandField::Ground::Unpaint)
-			std::vector<uint8_t> Lit;   // (two a pixel: Ground::ThinPaint's, 0 on what is no shell's hole)
+			std::vector<uint8_t> Lit;   // (two a pixel: Ground::ThinPaint's, 0 on what is no shell's hole; 0 and 255: a vehicle's mark)
 			std::vector<uint8_t> Bough; // a card of boughs: OfBough, which side of it is seen, and whether it is a bare twig or snow
 			static constexpr uint8_t OfBough = 1, FromBehind = 2, Twig = 4, Snowy = 8, Leaning = 16;
 			void Init(int InW, int InH, bool bOnlyDepth)
@@ -877,6 +877,8 @@ namespace LandFieldPicture
 						OnMark(PX, PY + 1.0, UvY, AtY);
 						float Own[3];
 						for (int Q = 0; Q < 3; ++Q) Own[Q] = static_cast<float>(std::pow(std::max(0.0, W0 * A.C[Q] + W1 * B.C[Q] + W2 * C.C[Q]), 1.0 / 2.2));
+						// (on the ground as it lies there: snow torn into rags, a street's setts)
+						GroundSurface().UnderMark(At.x, At.y, static_cast<double>(AtX.x) - At.x, static_cast<double>(AtX.y) - At.y, static_cast<double>(AtY.x) - At.x, static_cast<double>(AtY.y) - At.y, Own);
 						Marked = TrackInk::LandTrackFns().Look(Uv, UvX - Uv, UvY - Uv, At, AtX - At, AtY - At, static_cast<float>(A.Mark) / 255.0f, { Own[0], Own[1], Own[2] }, TrackHow, TracksOf().Prints, TracksOf().Torn);
 						if (Marked.Keep < 0.12f) continue; // (as M_LandTracks' mask: the ground under it shows)
 					}
@@ -894,6 +896,8 @@ namespace LandFieldPicture
 					{
 						const float Paint[3] = { Marked.Paint.x, Marked.Paint.y, Marked.Paint.z };
 						for (int Q = 0; Q < 3; ++Q) T.Albedo[K * 3 + Q] = std::pow(std::max(0.0f, Paint[Q]), 2.2f);
+						T.Lit[K * 2] = 0;
+						T.Lit[K * 2 + 1] = 255;
 						T.Normal[K * 3] += Marked.Lean.x;
 						T.Normal[K * 3 + 1] += Marked.Lean.y;
 					}

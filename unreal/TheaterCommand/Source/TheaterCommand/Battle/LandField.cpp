@@ -13759,8 +13759,9 @@ namespace LandField
 		const LandScape::Region* Rg = In->Rg.get();
 		LandScape::Region::Paving P;
 		if (!Rg || !Rg->Paves() || !Rg->PavedAt(X, Y, 0.0, P)) return Town::None;
-		// (a ruined block's street lies so deep in brick dust that no sett shows: it takes a mark as its yards do)
-		return P.In > 0.0 && P.Dust < 0.5 ? Town::Setts : P.In > 0.0 || P.bYard ? Town::Grit : Town::None;
+		// (a ruined block's street lies so deep in brick dust that no sett shows: it takes a mark as its yards do. Under snow it
+		// is a street like the others, its stones bare where the wind has swept them)
+		return P.In > 0.0 && (P.Dust < 0.5 || In->SnowLay) ? Town::Setts : P.In > 0.0 || P.bYard ? Town::Grit : Town::None;
 	}
 
 	bool Ground::CornAt(double X, double Y) const
