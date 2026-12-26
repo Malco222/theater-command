@@ -3319,9 +3319,11 @@ float LrWay = Lr.Way(LrNear);
 float LrSharp = exp2(View.MaterialTextureMipBias);
 float2 LrStepX = ddx(LrWhere);
 float2 LrStepY = ddy(LrWhere);
+// (a picture only where something is read of it: the long grass its blades, a worked field its rows)
+LgRead = float4(0.5f, 0.5f, 0.5f, 0.5f);
 if (Lr.Grown(LrNear) > 0.5f)
 	LgRead = LrSward.SampleGrad(LrSwardSampler, LrWhere.yx / 32.0f, LrStepX.yx * (LrSharp / 32.0f), LrStepY.yx * (LrSharp / 32.0f));
-else
+else if (Lr.Rowed(LrNear) > 0.5f)
 	LgRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
 		Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
 // (the fields' plain tones there; and how far inside the map it is, metres: LandField::Ground's RimFrom and RimOver)
@@ -4335,14 +4337,14 @@ float3 RvLeaf = float3(0.0f, 0.0f, 0.0f);
 float RvMirrors = River.Mirrors(RvRay, RvLean) * High.w * (1.0f - (0.35f + 0.6f * RvCrust.w) * RvIce);
 float3 RvTurn = River.Turned(RvRay, RvLean);
 float3 RvSky = River.Sky(RvTurn, Low, High);
-[branch] if (Clouds.x > 0.0f)
+[branch] if (Clouds.x > 0.0f && RvRice < 1.0f)
 {
 	RvSky = River.Clouded(RvTurn, RvSky, Sun, Low, Clouds, CloudSun, CloudSky, Dome, DomeSampler);
 }
 float4 RvStands = float4(0.0f, 0.0f, 0.0f, 0.0f);
 [branch] if (RvIn > 0.5f && RvMirrors * (1.0f - RvRice) > 0.012f)
 {
-	RvStands = River.Stands(RvAt, RvTurn, River.Grain(RvAt), Place, Sun, Key, Shade, Lies, LiesSampler, Looks, LooksSampler);
+	RvStands = River.Stands(RvAt, RvTurn, River.Grain(RvAt), River.Clear(RvHere), Place, Sun, Key, Shade, Lies, LiesSampler, Looks, LooksSampler);
 }
 float3 RvBody = lerp(River.Body(RvDepth, Deep, Mud, RvLean) * lerp(1.0f, 2.4f * RvSheet.z, RvField), float3(RvCrust.x, RvCrust.y, RvCrust.z), RvIce);
 float3 RvShown = float3(RvStands.x, RvStands.y, RvStands.z) + RvSky * (1.0f - RvStands.w);
