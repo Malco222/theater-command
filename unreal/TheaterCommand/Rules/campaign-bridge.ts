@@ -259,6 +259,7 @@ import { DRY, dryAlert, dryFull, dryRow, dryState, fleetsAtSea, fleetsLaidUp, la
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, corpsAt, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
+import { reliefMonth, reliefRowOf } from './moves-relief';
 import { shipHelp, shipHelpRows } from './moves-ship-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, lastBlowRow, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
@@ -6101,6 +6102,8 @@ function endMonth() {
       try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
       // (moves-page.ts) The corps that wait in the rear go up, where he has said so once for every month.
       try { const up = sendMonth(s, goalTownsNear(s), came); if (up) out.told.push(up); } catch { /* they wait for his press */ }
+      // (moves-relief.ts) Where the front is full, fresh corps change places with those worn under half their strength.
+      try { const change = sendKept(s) ? reliefMonth(s, goalTownsNear(s), came) : null; if (change) out.told.push(change); } catch { /* the page has the press */ }
       // (moves-held.ts) One goes to ground he took that nobody holds, before its people take it back.
       try { const hold = sendKept(s) ? heldMonth(s) : null; if (hold) out.told.push(hold); } catch { /* the page has the press */ }
       // (moves-ring.ts) And those the front has no place for close the ring round a town his army is too weak to shut in.
@@ -9762,7 +9765,7 @@ function todoRows(s: Game): TodoRow[] {
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
   // stands only where it has none.
   // (Release 2, moves-sea.ts) Else the corps that only ships can bring there, for a country behind the sea.
-  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? (sendKept(s) ? null : rearRow(s, me)); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) ?? (sendKept(s) ? null : reliefRowOf(s, goalTownsNear(s))) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? (sendKept(s) ? null : rearRow(s, me)); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (moves-jams.ts; the playtest of 26 December 2026) Corps that wait for a bridge while his engineers have nothing to do, or behind a full province others could go on from.
   try { const row = humanUp(s) && !onEve(s) ? heldTodo(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) : null; if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, moves-way.ts; the playtest of 26 December 2026) The landing he has planned: ready to sail, or what holds it up.

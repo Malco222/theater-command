@@ -337,6 +337,9 @@ export function reservesOf(g: Game, seen?: Uint8Array, named: readonly number[] 
   return now;
 }
 
+/** A corps in the field that can be ordered and has no order of any kind. */
+export const freeToGo = (g: Game, c: Corps): boolean => c.joint === undefined && c.kind !== 'eng' && !isTeam(c) && c.town === undefined && canOrder(g, c) && !c.job && !standsThisMonth(g, c) && !waitsForStorm(g, c) && c.stay !== true && c.garr !== 1;
+
 function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly number[]): Reserves {
   const bound = new Map<number, Corps[]>(), mine = new Map<number, Corps[]>();
   for (const c of g.corps) {
@@ -352,7 +355,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     if (had) had.corps.push(...cs); else stays.push({ why, region, corps: [...cs] });
   };
   // The corps that could go, before anybody is asked to stay: his own that fight, and guns, in the field, with no order of any kind.
-  const free = (c: Corps): boolean => c.joint === undefined && c.kind !== 'eng' && !isTeam(c) && c.town === undefined && canOrder(g, c) && !c.job && !standsThisMonth(g, c) && !waitsForStorm(g, c) && c.stay !== true && c.garr !== 1;
+  const free = (c: Corps): boolean => freeToGo(g, c);
   // The harbour of the crossing he has planned, while the beach is still the enemy's. (The second night of whole campaigns, 26 December
   // 2026: Japan landed at Foochow in December 1939, and for two years the four strongest corps it had stood in Sapporo "for the
   // crossing you have planned", with Foochow its own and no button anywhere to drop that plan.)

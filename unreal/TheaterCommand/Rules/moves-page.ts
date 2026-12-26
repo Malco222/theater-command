@@ -15,6 +15,7 @@ import { fedAct } from './moves-fed';
 import { bridgeAct, bridgeRow, jamRow, stepAct } from './moves-jams';
 import { joinAct, joinHalf, opens } from './moves-join';
 import { everyMonthHold, holdKept, keepHolding } from './moves-open';
+import { reliefAct, reliefHalf } from './moves-relief';
 import { seaAct, seaHalf } from './moves-sea';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -199,7 +200,7 @@ export function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
   const on = sendKept(g), waits = on ? eveWaits(g) : '';
   return {
     nat: me, title: on ? 'Corps that wait in the rear go up by themselves' : 'Corps that wait in the rear stay until you send them',
-    lines: [on ? 'As each month opens they march to the places this page would show, by road and never by ship.' : 'You can say it once: then they go up as each month opens, as SEND THEM UP does.', ...(waits ? [waits] : []), ...(holdOn() ? ['To keep an army back, tell it HOLD THIS LINE.'] : [])],
+    lines: [on ? 'As each month opens they march to the places this page would show, by road and never by ship. Where the front is full, they change places with corps under half their strength.' : 'You can say it once: then they go up as each month opens, as SEND THEM UP does, and fresh corps change places with tired ones.', ...(waits ? [waits] : []), ...(holdOn() ? ['To keep an army back, tell it HOLD THIS LINE.'] : [])],
     buttons: [on ? { label: 'STOP SENDING THEM UP', act: 'moves:keep:0', ok: up, tip: up ? 'Takes the order back: corps in the rear wait until you send them. Those on the road go on.' : NOT_UP }
       : { label: 'SEND THEM UP EVERY MONTH', act: 'moves:keep:1', ok: up, tip: up ? 'Sends up those that wait now, and from now on the ones that wait as each month opens, without another press.' : NOT_UP }],
   };
@@ -268,6 +269,8 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)
     if (close.length) out.push({ heading: 'CLOSE UP BEHIND THE FRONT', text: `The front has no room for ${goals.length ? 'the others' : 'them'} yet. ${more.length ? `${corpsN(sum(more))} more ${sum(more) === 1 ? 'goes' : 'go'} to ${places(s, more.map((x) => x.front.region))}.` : ''}`.trim(), rows: [...close.slice(0, CLOSE_ROWS).map((x) => goalRow(s, x, up)), ...(stay ? [stay] : [])] });
   }
+  // (moves-relief.ts) The front full of worn-out corps, with fresh ones behind it: they change places.
+  out.push(...reliefHalf(s, up, named).sections);
   // (moves-jams.ts) Those that a full province or a river keeps from a place with room, and what opens the way.
   const jam = p && jamRow(s, p, up);
   if (p && (jam || p.cut.length)) out.push({ heading: 'HELD UP ON THE WAY', text: '', rows: [...(jam ? [jam] : []), ...p.cut.slice(0, ROWS).map((x) => bridgeRow(s, x, up))] });
@@ -290,7 +293,7 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
   return {
     id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head, sea.poised), last.head].filter(Boolean).join('. '),
     note: `${sendKept(s) ? 'Corps in the rear go up by themselves each month. The rest moves when you press.' : 'Nothing moves until you press.'}${holdOn() && holdKept(s) ? ' Armies at the front with nothing to do hold by themselves.' : ''} Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
-    top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
+    top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...reliefHalf(s, up, named).top, ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
   };
 }
 
@@ -313,6 +316,7 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
   if (!me) return { ok: false, note: 'There is no player.' };
   if (part[1] === 'sea') return seaAct(s, part, named);
   if (part[1] === 'join') return joinAct(s, part, named);
+  if (part[1] === 'relief') return reliefAct(s, part, named);
   if (part[1] === 'bridge') return bridgeAct(s, part);
   if (part[1] === 'step') return stepAct(s, planReserves(s, undefined, named));
   if (part[1] === 'fed') return fedAct(s, part);
