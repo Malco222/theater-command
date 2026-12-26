@@ -1112,7 +1112,7 @@ bool AirRoam::Film(const AirShow::Show& Show, const Told& Now, double Air, doubl
 	double Largest = 0.0;
 	DullFor = Worth(Lot, EyeAt, Vec(), Way, Out.Lens, 0.0, nullptr, &Largest) < DullWorth && EndsAt < 0.0 ? DullFor + Step : 0.0;
 	SpeckFor = Largest < SpeckPx && What != Take::Down ? SpeckFor + Step : 0.0; // (one that falls has a law of her own)
-	if (Shown >= Lasts || (EndsAt >= 0.0 && Air >= EndsAt && (Shown >= LeastS || bStruck)) || DullFor > DullS || SpeckFor > DullS)
+	if (Shown >= Lasts + (Now.bNear ? LingerS : 0.0) || (EndsAt >= 0.0 && Air >= EndsAt + (Now.bNear ? EndMoreS : 0.0) && (Shown >= LeastS || bStruck)) || DullFor > DullS || SpeckFor > DullS)
 	{
 		return false;
 	}
@@ -1162,7 +1162,7 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 		bNext = Shots < RoundMost || bStruck;
 		Shots = Shots < RoundMost ? Shots : 0;
 	}
-	if (!Now.bFree)
+	if (!Now.bFree || Now.bDarkens)
 	{
 		HomeFor = 0.0;
 		Shots = 0;
@@ -1170,7 +1170,8 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 	}
 	if (!bNext)
 	{
-		HomeFor += std::max(0.0, Now.Real);
+		// (his own picture cut to another formation: that one is looked at as long as if it had come back to it)
+		HomeFor = std::min(HomeFor + std::max(0.0, Now.Real), Now.Stood);
 		Wait -= std::max(0.0, Now.Real);
 	}
 	if (Now.bSoon || Now.Pace > PaceMost || Now.QuietFor < QuietS * std::pow(2.0, Took))

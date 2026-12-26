@@ -5774,6 +5774,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	S.Clock.bStrike = S.Clock.bStrike || S.BailFilm.On(); // (and while a crew that bails out is filmed, the row "flyBailFilm")
 	S.Clock.bStrike = S.Clock.bStrike || S.ClashFilm.On(); // (and while the first attack is, the row "flyClashFilm")
 	S.Clock.bStrike = S.Clock.bStrike || S.CrashFilm.On(); // (and while a collision is, the row "flyCrashFilm")
+	S.Clock.bStrike = S.Clock.bStrike || S.bLookWaits; // (and while the last look back waits a moment, the row "flyRoam")
 	S.Clock.bPass = PassGoesOn(); // (the row "flyNextMoment": N where all is quiet; off, never)
 	S.Clock.bLights = S.Desk.AtTheLights(); // (the run-up ends at the target's lights, by day at its guns, where no fighter has met the raid)
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
@@ -5957,6 +5958,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the guns round the target have laid %d bursts, %d of them hanging at once at most."), S.Show.FlakFieldLaid(), S.Show.FlakFieldHung());
 		}
 	}
+	PictureStands(Clocked > 0.0 ? Real : 0.0); // (release 2, row flyRoam: how long the picture has stood, for the films below; off, nothing)
 	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
 	ShipLook(Real, Clocked > 0.0); // (release 2, row flyShipFilm: the attacks on ships, and the torpedoes' tracks; off, nothing)
 	CrashLook(Real, Clocked > 0.0); // (release 2, row flyCrashFilm: a collision, filmed; off, nothing)
