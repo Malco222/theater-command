@@ -3745,7 +3745,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					{
 						const FVector Point = On + Thick * (Fat * (Row - 1));
 						Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, FVector::DotProduct(Point - Sea, Abeam) / Beam),
-							0.92, bWindSea ? 0.34 + 0.22 * Chance2 : 1.0, Row == 1 ? (bWindSea ? 2.4 - 0.9 * Chance : 1.0) * Strength * Fade * Peak[Column] : 0.0);
+							0.92, bWindSea ? 0.22 + 0.16 * Chance2 : 1.0, Row == 1 ? (bWindSea ? 3.8 - 1.2 * Chance : 1.0) * Strength * Fade * Peak[Column] : 0.0);
 					}
 					if (Column > 0)
 					{
