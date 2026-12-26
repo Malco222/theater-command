@@ -73,8 +73,12 @@ puts it into one.
 - On the level sea the sheet's foot has to end before the drawn sea (`Level`): it shows through the foam that lies there, which hides
   nothing, and would end in a straight line. On the new sea the waves hide the foot, and it has to go on down behind them.
 - By her stem the foam on the level sea (`SeaFoam.cpp`, `AcrossHer`: `Leaps`, `AtStem`, `Bits`) must not be heaped to one height: it had a
-  top like a ruler, and across her bow it stood as a stiff white triangle. No two metres of it are alike now, its face is round, its
-  foot goes a little under the sea, and it begins a metre ahead of her stem, where bare water showed her dark forefoot.
+  top like a ruler. No two metres of it are alike now, its face is round, its foot goes a little under the sea, and it begins a metre
+  ahead of her stem, where bare water showed her dark forefoot.
+- What falls back out beside her (`Falls`, the same place) opens from her stem on as a furrow does. Thrown out to its full 4 to 8 m at
+  once, it stood across her bow as a stiff, pointed white flap. The net's rim lies on the sea; lifted with the rest it showed as a dark
+  edge. And only the places outside her own wave's crest are drawn out for it: pushed out with their height they stood beside her in
+  rough water as pointed humps of dark glass (found and mended by the thread "Make sea battles grand and epic").
 - What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
   gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
   run shows the bend.
