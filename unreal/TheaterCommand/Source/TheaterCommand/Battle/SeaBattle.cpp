@@ -10,6 +10,7 @@
 #include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
+#include "Battle/SeaDeluge.h" // (how high a column goes, whose water comes down on her men)
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaGrand.h" // (the battle filmed grand: the hour, the camera's shaking; Battle/SEA-GRAND.md)
 #include "Battle/SeaLookField.h" // (the release 2 ocean, step 11: the field's hour, sun and night for the day)
@@ -2081,6 +2082,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaOpening=1 refused: it films the crews run to their guns, and -TheaterSeaAboard=1 and -TheaterSeaCrewStations=1 are not both on. Taken as off."));
 		}
 	}
+	// (and the sea over her bow and down on her deck, two shots more of the film camera's: each where the water it films is drawn)
+	{
+		bool bRefused = false;
+		bSeaDrench = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaDrench=", GrandBody.IsValid(), &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDrench=1 refused: its shots are the grand film's, and -TheaterSeaGrand=1 is not on. Taken as off."));
+		}
+	}
 	CrewsLeaving.Reset();
 	OverRail.Reset();
 	CrewsToldAt = -1.0;
@@ -3594,6 +3604,23 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 	}
 }
 
+void ASeaBattle::SplashCrews(const char* Row, double X, double Y)
+{
+	const double High = bSeaDrench && bDeckCrew && Stage && State.IsValid() ? SeaDeluge::HighOf(Row) : 0.0;
+	if (!(High > 0.0))
+	{
+		return;
+	}
+	for (const SeaShow::ShipOut& Ship : State->Show.Ships())
+	{
+		const FVector2D Off(X - Ship.At.X, Y - Ship.At.Y);
+		if (Ship.bShown && Ship.Dived < 0.5 && Off.Size() < 0.6 * Ship.Long + SeaDeluge::ReachOf(High) && Stage->HasCrew(Ship.Key))
+		{
+			Stage->CrewSplashed(Ship.Key, Off, FMath::DegreesToRadians(Ship.Heading), Ship.Speed, High, State->BattleT);
+		}
+	}
+}
+
 void ASeaBattle::TellCrews()
 {
 	FSeaBattleState& S = *State;
@@ -4125,7 +4152,8 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)
+					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
 			if (E.Size >= 280.0)
@@ -4160,7 +4188,8 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, S.Close.bOn ? &S.DeckFalls : nullptr);
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr);
+					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
 			if (E.What == "bomb250")
