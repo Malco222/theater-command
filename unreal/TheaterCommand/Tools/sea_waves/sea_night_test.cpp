@@ -19,6 +19,7 @@
 #include "Battle/ConvoyLooksCore.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaNightCore.h"
+#include "Battle/SeaNightVeil.h"
 #include "Battle/SeaShow.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -1166,6 +1167,113 @@ namespace
 	}
 }
 
+// ---- the smoke before a light (Battle/SeaNightVeil.h) ----
+
+namespace
+{
+	/** Pieces as the kit lays them (its middle, then two rings of sixteen points from the lower left corner on), across the way
+	 * from an eye at 0, 0, 20 to the north. */
+	struct Pieces
+	{
+		static constexpr int Per = 33;
+		std::vector<TheaterFx::Vec> Points;
+		std::vector<uint8_t> Rgba;
+		int Many = 0;
+		void Lay(const TheaterFx::Vec& Middle, const TheaterFx::Vec& Across, const TheaterFx::Vec& Up, double Hides)
+		{
+			Points.push_back(Middle);
+			for (const double Share : { 0.5, 1.0 })
+			{
+				for (int I = 0; I < 16; ++I)
+				{
+					const double At = (I % 4) / 2.0 - 1.0; // (along this side, -1 to 1)
+					const double X[4] = { At, 1.0, -At, -1.0 }, Y[4] = { -1.0, At, 1.0, -At };
+					Points.push_back(Middle + Across * (Share * X[I / 4]) + Up * (Share * Y[I / 4]));
+				}
+			}
+			for (int I = 0; I < Per; ++I)
+			{
+				Rgba.insert(Rgba.end(), { 0, 0, 0, static_cast<uint8_t>(I == 0 ? 255.0 * Hides + 0.5 : 0.0) });
+			}
+			++Many;
+		}
+		SeaNight::Veil Told() const
+		{
+			SeaNight::Veil Out;
+			Out.Take(Points, Rgba, Many, Per, TheaterFx::Vec(0.0, 0.0, 20.0));
+			return Out;
+		}
+	};
+
+	double Comes(SeaNight::Veil Smoke, const TheaterFx::Vec& Light)
+	{
+		Smoke.Between(Light, Light);
+		return Smoke.Left(Light);
+	}
+}
+
+static void SmokeBefore()
+{
+	std::printf("== the smoke between the eye and a light\n");
+	using TheaterFx::Vec;
+	const Vec Lamp(3000.0, 0.0, 30.0), East(0.0, 20.0, 0.0), High(0.0, 0.0, 20.0);
+	Pieces None, Black, Behind, Beside, Half, Two, Thin, Edge;
+	Black.Lay(Vec(300.0, 0.0, 21.0), East, High, 1.0);
+	Behind.Lay(Vec(3100.0, 0.0, 30.0), East * 10.0, High * 10.0, 1.0);
+	Beside.Lay(Vec(300.0, 45.0, 21.0), East, High, 1.0);
+	Half.Lay(Vec(300.0, 0.0, 21.0), East, High, 0.5);
+	Two.Lay(Vec(300.0, 0.0, 21.0), East, High, 0.5);
+	Two.Lay(Vec(500.0, 0.0, 22.0), East, High, 0.5);
+	Thin.Lay(Vec(300.0, 0.0, 21.0), East, High, 0.04);
+	Edge.Lay(Vec(300.0, 0.0, 21.0), Vec(20.0, 0.0, 0.0), High, 1.0);
+	Check("no smoke, or smoke behind the light, beside its way or thinner than one sees: all of it comes through",
+		Comes(None.Told(), Lamp) == 1.0 && Comes(Behind.Told(), Lamp) == 1.0 && Comes(Beside.Told(), Lamp) == 1.0 && Comes(Thin.Told(), Lamp) == 1.0, "1 each");
+	Check("black smoke before a searchlight hides it (a ship burning beside the camera, 26 December)", Comes(Black.Told(), Lamp) == 0.0, Num(Comes(Black.Told(), Lamp)));
+	Check("half black smoke leaves half, two pieces of it a quarter", std::fabs(Comes(Half.Told(), Lamp) - 0.5) < 0.01 && std::fabs(Comes(Two.Told(), Lamp) - 0.25) < 0.01,
+		Num(Comes(Half.Told(), Lamp)) + ", " + Num(Comes(Two.Told(), Lamp)));
+	Check("a piece of smoke seen along its edge hides nothing", Comes(Edge.Told(), Vec(3000.0, 1.0, 30.0)) == 1.0, Num(Comes(Edge.Told(), Vec(3000.0, 1.0, 30.0))));
+	// (a shaft that runs into the smoke and out of it: no jump along it, and the same whichever way Between narrowed them)
+	SeaNight::Veil Along = Black.Told();
+	const Vec From(3000.0, -900.0, 30.0), To(3000.0, 900.0, 5.0);
+	Along.Between(From, To);
+	double Was = Along.Left(From), Jump = 0.0, Off = 0.0, Least = 1.0;
+	const double Ends[2] = { Was, Along.Left(To) };
+	for (int I = 1; I <= 900; ++I)
+	{
+		const Vec At = From + (To - From) * (I / 900.0);
+		const double Now = Along.Left(At);
+		Jump = std::max(Jump, std::fabs(Now - Was));
+		Off = std::max(Off, std::fabs(Now - Comes(Black.Told(), At)));
+		Least = std::min(Least, Now);
+		Was = Now;
+	}
+	Check("a shaft that runs behind it goes out and comes back with no jump, and asking for the whole shaft at once says the same as place by place",
+		Ends[0] == 1.0 && Ends[1] == 1.0 && Least == 0.0 && Jump < 0.05 && Off == 0.0, "jump " + Num(Jump, 3) + ", off " + Num(Off, 6));
+	// (what it costs: as many pieces as the kit has room for, and four shafts)
+	Pieces Full;
+	for (int K = 0; K < 3000; ++K)
+	{
+		Full.Lay(Vec(200.0 + 0.3 * K, 700.0 * std::sin(1.7 * K), 60.0 + 50.0 * std::sin(0.9 * K)), East, High, 0.3);
+	}
+	double Sum = 0.0, Best = 1e9;
+	for (int Try = 0; Try < 20; ++Try)
+	{
+		const auto T0 = std::chrono::steady_clock::now();
+		SeaNight::Veil All = Full.Told();
+		for (int B = 0; B < 4; ++B)
+		{
+			const Vec A(3000.0, -900.0 + 400.0 * B, 30.0), Z(2500.0, 900.0 - 300.0 * B, 5.0);
+			All.Between(A, Z);
+			for (int I = 0; I < 18; ++I)
+			{
+				Sum += All.Left(A + (Z - A) * (I / 17.0));
+			}
+		}
+		Best = std::min(Best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count());
+	}
+	Check("four shafts behind 3,000 pieces of smoke are asked for in under half a millisecond", Best < 0.5 && Sum > 0.0, Num(Best, 3) + " ms");
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 3)
@@ -1181,6 +1289,7 @@ int main(int Argc, char** Argv)
 	Fleets();
 	Convoys();
 	Cost();
+	SmokeBefore();
 	GunLamps(Content);
 	Recordings(Paths);
 	std::printf("sea_night_test: %d checks, %d failed\n", Checks, Failed);
