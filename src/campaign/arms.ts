@@ -176,9 +176,38 @@ function ramp(g: Game, nat: string, row: ShelfRow): number {
   return turn > 0 ? Math.min(1, Math.max(0, g.turn - since) / turn) : 1;
 }
 
-/** A shelf's works, each with its gain and whether the nation holds its place now (a place this chart lacks gives nothing). */
-function worksOf(g: Game, nat: string, row: ShelfRow | undefined): { place: string; gain: number; held: boolean }[] {
-  return (Array.isArray(row?.works) ? row!.works : []).map((w) => ({ place: w.place, gain: amount(w.gain), held: g.byName[w.place]?.ctrl === nat }));
+type BuiltSource = (g: Game, nat: string, shelf: Shelf) => Works[];
+let BUILT: BuiltSource | null = null;
+
+/**
+ * Registers the works a nation has built for itself in this campaign, beside the works of its row (release 2,
+ * rifleworks.ts through rifles.ts): fn(g, nat, shelf) gives each place it holds now with the gain built there, in
+ * divisions' worth a month, or nothing. One source stands at a time (null for none); it must not throw and must give
+ * nothing where its own switch is off. Returns the call that puts back the one before.
+ */
+export function builtFrom(fn: BuiltSource | null): () => void {
+  const before = BUILT;
+  BUILT = fn;
+  return () => { BUILT = before; };
+}
+
+/** The places a shelf's row names as works, whoever holds them (the record's arsenals, not what was built since). */
+export const rowWorks = (g: Game, nat: string, shelf: Shelf): string[] => { const row = rowOf(g, nat, shelf); return Array.isArray(row?.works) ? row!.works.map((w) => w.place) : []; };
+
+/**
+ * A shelf's works, each with its gain and whether the nation holds its place now (a place this chart lacks gives
+ * nothing): the works of its row, and what it has built since (builtFrom), added to the row's works of the same place.
+ */
+function worksOf(g: Game, nat: string, row: ShelfRow | undefined, shelf?: Shelf): { place: string; gain: number; held: boolean }[] {
+  const out = (Array.isArray(row?.works) ? row!.works : []).map((w) => ({ place: w.place, gain: amount(w.gain), held: g.byName[w.place]?.ctrl === nat }));
+  if (!BUILT || !shelf || !row) return out;
+  for (const b of BUILT(g, nat, shelf)) {
+    const gain = amount(b.gain);
+    if (gain <= 0) continue;
+    const at = out.find((w) => w.place === b.place && w.held);
+    if (at) at.gain += gain; else out.push({ place: b.place, gain, held: true });
+  }
+  return out;
 }
 
 /**
@@ -192,7 +221,7 @@ export function gainOf(g: Game, nat: string, shelf: Shelf, held = 1): number {
   const peace = num(row.peace), war = typeof row.war === 'number' ? num(row.war) : peace;
   const share = Number.isFinite(held) ? Math.min(1, Math.max(0, held)) : 1;
   let gain = peace !== 0 || war !== 0 ? amount(share * (peace + (war - peace) * ramp(g, nat, row))) : 0;
-  for (const w of worksOf(g, nat, row)) if (w.held) gain += w.gain;
+  for (const w of worksOf(g, nat, row, shelf)) if (w.held) gain += w.gain;
   return gain;
 }
 
@@ -216,7 +245,7 @@ export function armsView(g: Game, nat: string, held = 1): Record<Shelf, ShelfVie
   const out = {} as Record<Shelf, ShelfView>;
   for (const s of SHELVES) {
     const row = rowOf(g, nat, s);
-    out[s] = { has: !!row, stock: stockOf(g, nat, s), first: firstOf(g, nat, s), gain: gainOf(g, nat, s, held), works: worksOf(g, nat, row) };
+    out[s] = { has: !!row, stock: stockOf(g, nat, s), first: firstOf(g, nat, s), gain: gainOf(g, nat, s, held), works: worksOf(g, nat, row, s) };
   }
   return out;
 }

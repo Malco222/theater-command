@@ -17,7 +17,9 @@ import { fieldRules, fieldTier, setConcrete } from './fieldstate';
 import { syncWings } from './carriers';
 import { MANPOWER, classNow, drawMen, menLeft, menRules, menSpare, menWords, noMenWords, raisable } from './manpower';
 import { widerHint } from './wider';
-import { carved, noRifles as riflesShort, orderNoun, riflesFor as riflesOf, riflesTakes } from './rifles';
+import { binds as riflesBind, carved, noRifles as riflesShort, orderNoun, riflesFor as riflesOf, riflesStand, riflesTakes, riflesView } from './rifles';
+import { RIFLEWORKS, fill as fillWords, rifleWorksMark, rifleWorksOn } from './rifleworks';
+import { rowWorks } from './arms';
 import { govMul } from './government';
 import { settledFor, settledTownsOn, whyNotWorksHere } from './buildings';
 import { cityDefences, lightsAt, nightRaided } from './citydefences';
@@ -51,7 +53,7 @@ import { wantsTroopship } from './farquay';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
-export type Work = 'factory' | 'yard' | 'aa' | 'field' | 'lights';
+export type Work = 'factory' | 'yard' | 'aa' | 'field' | 'lights' | 'rifles';
 
 interface WingSpec { label: string; count: number; cost: number; months: number; factories: number; blurb: string }
 interface HullSpec { label: string; count: number; cost: number; months: number; yard: number; blurb: string }
@@ -71,6 +73,8 @@ export const ARSENAL = data as unknown as {
     strip: LevelSpec & { upkeep: number; holds: number };
     /** City defences (release 2): searchlights, offered, built and billed only with that switch (citydefences.ts). */
     lights: LevelSpec & { upkeep: number };
+    /** Rifle works (release 2): offered, built and read only with that switch, for a country whose rifles bind (rifleworks.ts). */
+    rifles?: LevelSpec;
   };
   yards: Record<string, number>;
   guns: { soften: number; softenMost: number; thicken: number; thickenMost: number };
@@ -96,7 +100,7 @@ const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
 /** The level of anti-aircraft guns, airfields or searchlights built in a province. (Searchlights are read for a rule
  * through citydefences.ts lightsAt, which asks the switch first: this is the bare mark.) */
-export const workLevel = (g: Game, what: 'aa' | 'field' | 'lights', region: number): number => g.flags[`wk:${what}:${region}`] ?? 0;
+export const workLevel = (g: Game, what: 'aa' | 'field' | 'lights' | 'rifles', region: number): number => g.flags[`wk:${what}:${region}`] ?? 0;
 
 /** How many factories have been added to a province since the game began. */
 export const factoriesBuilt = (g: Game, region: number): number => g.flags[`wk:fac:${region}`] ?? 0;
@@ -137,6 +141,34 @@ export function stepsCost(g: Game, nat: string, what: 'factory' | 'yard', r: Reg
 export const isCity = (r: Region): boolean => r.terrain === 'urban' || r.cap || r.fac > 0 || r.vp >= 2;
 
 const queued = (g: Game, nat: string, item: string, region: number): number => g.nations[nat].queue.filter((b) => b.what === 'work' && b.item === item && b.region === region).length;
+
+// ---- Rifle works (release 2, rifleworks.ts, behind its switch) -------------------------------------------------------
+
+/**
+ * True where a country builds rifle works: home ground it holds that is a city or where one of the record's arsenals
+ * stands (its rifles row's works, arms.ts). Asked only for a country whose rifles bind.
+ */
+export const rifleSite = (g: Game, nat: string, r: Region): boolean => isHome(g, nat, r) && (isCity(r) || rowWorks(g, nat, 'rifles').includes(r.name));
+
+/** The places a country could order a level of rifle works at now, the capital first, then the most factories: built, building and the top counted. */
+export function rifleSitesOpen(g: Game, nat: string): Region[] {
+  if (!rifleWorksOn(g) || !riflesBind(g, nat) || !ARSENAL.works.rifles) return [];
+  return g.regions.filter((r) => r.ctrl === nat && rifleSite(g, nat, r) && rifleWorksMark(g, r.id) + queued(g, nat, 'rifles', r.id) < TOP)
+    .sort((a, b) => Number(b.cap) - Number(a.cap) || b.fac - a.fac || a.id - b.id);
+}
+
+/** "Chungking", "Chungking and Hankow", "Chungking, Hankow and Changteh". */
+const listed = (names: string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** Why a level of rifle works cannot be ordered in this province, or null where the ground takes one. */
+function whyNoRifleWorks(g: Game, nat: string, r: Region): string | null {
+  const S = RIFLEWORKS.says;
+  if (r.ctrl !== nat) return 'That ground is not in your hands.';
+  if (r.owner !== nat) return S.home;
+  if (rifleSite(g, nat, r)) return null;
+  const open = rifleSitesOpen(g, nat).slice(0, 4).map((x) => x.name);
+  return fillWords(S.site, { sites: open.length ? fillWords(S.sites, { list: listed(open) }) : '' });
+}
 
 /** True for an order of a field strip (airfields as targets): a 'field' work marked kind 'strip'. */
 export const isStripBuild = (b: Build): boolean => b.what === 'work' && b.item === 'field' && (b as { kind?: string }).kind === 'strip';
@@ -895,14 +927,16 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   // (airfog.ts skyLive). On an ally's ground, in sight, or with no fog set, it tells the level; the why stands either way.)
   const gunsNote = (x: Region, now: number, building: string): string => (!skyLive(g, nat, x.id) ? ''
     : now ? `${x.name} has level ${now}${building}.` : `${x.name} has no guns built${building}: only the ${standingGuns().toLocaleString('en-US')} light guns every province has.`);
-  const level = (what: 'yard' | 'aa' | 'field' | 'lights', spec: LevelSpec, now: number, upkeep: number, why: string | null): void => {
+  const level = (what: 'yard' | 'aa' | 'field' | 'lights' | 'rifles', spec: LevelSpec, now: number, upkeep: number, why: string | null): void => {
     const next = now + (r ? queued(g, nat, what, r.id) : 0) + 1;
     const cost = priceOf(g, nat, `work:${what}`, spec.cost[Math.min(TOP, next)]);
     const building = next - 1 > now ? `, level ${next - 1} building` : '';
     out.push({
       key: `work:${what}`, group: 'works', label: spec.label, blurb: spec.blurb, size: `level ${Math.min(TOP, next)}`, cost, months: quickTurns(g, what, spec.months), upkeep, at: r ? r.id : -1,
-      note: !r ? '' : what === 'aa' ? gunsNote(r, now, building) : what === 'yard' && harbourSite(g, nat, r) ? `${r.name} has no harbour yet: its first shipyard is built with one${building}.` : `${r.name} has ${now ? `level ${now}` : NONE[what]}${building}.`,
-      why: why ?? (next > TOP ? FULL[what].replace('%', r!.name) : poor(cost)),
+      note: !r ? '' : what === 'aa' ? gunsNote(r, now, building) : what === 'yard' && harbourSite(g, nat, r) ? `${r.name} has no harbour yet: its first shipyard is built with one${building}.`
+        : what === 'rifles' ? fillWords(RIFLEWORKS.says.note, { place: r.name, now: now ? `level ${now}` : RIFLEWORKS.says.none, building, each: RIFLEWORKS.each.toLocaleString('en-US') })
+          : `${r.name} has ${now ? `level ${now}` : NONE[what]}${building}.`,
+      why: why ?? (next > TOP ? (what === 'rifles' ? fillWords(RIFLEWORKS.says.full, { place: r!.name }) : FULL[what].replace('%', r!.name)) : poor(cost)),
     });
   };
   const dry = r && !r.port && !harbourSite(g, nat, r) ? `${r.name} has no harbour.` : null;
@@ -911,6 +945,9 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   // City defences (release 2; the design director's ruling of 25 Nov 2026 02:23Z): searchlights straight after the
   // guns, by the guns' own rule (any ground the nation holds). Offered only with the switch on.
   if (cityDefences(g)) level('lights', W.lights, r ? lightsAt(g, r.id) : 0, W.lights.upkeep, !r ? pick : r.ctrl !== nat ? 'That ground is not in your hands.' : null);
+  // Rifle works (release 2, rifleworks.ts, behind its switch): for a country whose rifles bind, in a city of its home
+  // country or where one of the record's arsenals stands. No upkeep: the men who work there are not soldiers.
+  if (rifleWorksOn(g) && W.rifles && riflesBind(g, nat)) level('rifles', W.rifles, r ? rifleWorksMark(g, r.id) : 0, 0, !r ? pick : whyNoRifleWorks(g, nat, r));
   if (!fieldRules(g)) level('field', W.field, r ? workLevel(g, 'field', r.id) : 0, W.field.upkeep, !r ? pick : r.ctrl !== nat ? 'That ground is not in your hands.' : null);
   else {
     // Airfields as targets: two offers on the one counter of built levels. A field strip in a month, for fighters, on
@@ -1162,6 +1199,19 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
   // City defences: searchlights go up only with the switch on. An order the switch was turned off under waits in
   // the book, paid for, and is delivered in the first month it is on again; off, no mark is written.
   if (what === 'lights' && !cityDefences(g)) { n.queue.push(b); return; }
+  // Rifle works (release 2): as the searchlights, an order the switch was turned off under waits in the book.
+  if (what === 'rifles') {
+    if (!rifleWorksOn(g)) { n.queue.push(b); return; }
+    g.flags[`wk:rifles:${r.id}`] = Math.min(TOP, rifleWorksMark(g, r.id) + 1);
+    if (nat !== g.human) return;
+    // (Levels of one place that come in the same month are one line of news: the last says where the place stands.)
+    const said = fillWords(RIFLEWORKS.says.done, { place: r.name, level: rifleWorksMark(g, r.id), rifles: Math.round((riflesView(g, nat)?.inflow.works.find((w) => w.place === r.name)?.rifles ?? 0) / 100) * 100 }).replace(/\d{4,}/, (x) => Number(x).toLocaleString('en-US'));
+    const head = said.slice(0, said.indexOf(' at level '));
+    const before = g.headlines.findIndex((h) => h.turn === g.turn && h.region === r.id && h.nat === nat && h.text.startsWith(head));
+    if (before >= 0) g.headlines.splice(before, 1);
+    tell(said);
+    return;
+  }
   // Airfields as targets: a strip level adds to the field's built levels (and is counted as a strip's); a concrete level marks the field concrete.
   if (what === 'field' && isStripBuild(b) && fieldRules(g)) {
     if (workLevel(g, 'field', r.id) >= TOP) return;
@@ -1191,6 +1241,30 @@ export function aiArsenal(g: Game, nat: string, guns = true, fields = true): voi
   if (!budgeted(g) || !n.alive) return;
   if (guns && !byHand(g, nat, 'towns')) aiGuns(g, nat);
   if (fields && !byHand(g, nat, 'build')) aiAirfields(g, nat);
+  if (fields && !byHand(g, nat, 'build')) aiRifleWorks(g, nat);
+}
+
+/**
+ * A computer staff builds rifle works (release 2, rifleworks.ts, behind its switch and its 'ai.on'): while its store
+ * and a year's rifles would not arm so many infantry corps (ai.corps), it orders one level, one at a time and above
+ * its reserve, in the open place that no enemy stands beside: the capital first, then the place with least built.
+ * A player's own country orders none: that is his to decide.
+ */
+function aiRifleWorks(g: Game, nat: string): void {
+  const n = g.nations[nat], A = RIFLEWORKS.ai;
+  if (!rifleWorksOn(g) || !A?.on || nat === g.human || !riflesBind(g, nat)) return;
+  if (n.queue.some((b) => b.what === 'work' && b.item === 'rifles')) return;
+  const st = riflesStand(g, nat, PRODUCTION.builds.inf.divs);
+  if (!st || st.stock + 12 * st.inflow >= A.corps * st.need) return;
+  let best: Region | null = null, bv = -Infinity;
+  for (const r of rifleSitesOpen(g, nat)) {
+    if (r.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) continue; // (the first thing an enemy advance takes)
+    const v = (r.cap ? 10 : 0) - 3 * rifleWorksMark(g, r.id) + Math.min(3, r.fac);
+    if (v > bv) { best = r; bv = v; }
+  }
+  if (!best) return;
+  const o = offers(g, nat, best.id).find((x) => x.key === 'work:rifles');
+  if (o && o.why === null && n.pp >= o.cost + PRODUCTION.aiReserve) orderOffer(g, nat, 'work:rifles', best.id);
 }
 
 /**
