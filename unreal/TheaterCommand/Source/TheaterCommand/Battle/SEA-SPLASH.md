@@ -39,6 +39,24 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   says in the log "no sheet of flung water in this material" and the columns stand as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
 
+## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; OFF, 26 December)
+
+The big guns' shells of the American, British, French and Japanese navies carried a little dye, another for each ship, so that a gunner could
+tell his own columns from those of the ship beside him. `SeaDye.h` gives every battleship and heavy cruiser of those four navies (200 mm and
+over, but not the 46 cm) a colour that no other ship of the battle has, in the order in which they open fire: six at the most, the rest white, and
+white for German, Italian and Soviet ships. The show writes it on the splash (`SeaShow`, `E.Text`), the scene hands it to
+`FBattleEffects::ShellOfSize`, and the kit colours the column with it (`TheaterFx::Battle::DyeOf`, shared with `SeaSplash`; the colours stand in
+`battle-fx.json`, `sea_splash.dyes`, and `dye_film` is their share where the column is a film).
+
+- The body takes the colour, the crown and the falling mist are paler, the white water it leaves is stained. What comes down on a deck, and
+  the water beside a hit, stay white.
+- At full strength a filmed column looks like paint, at less than half red reads as dirty pink. Green and yellow run together unless the
+  yellow is golden.
+- It costs nothing: the same pieces, other colours. No new material.
+- Still to do if it goes on: say on a ship's card which colour is hers, or nobody knows whose shells fall short.
+- Tests: `Tools/sea_show/sea_guns_test.cpp` (who has which colour, and that a recorded battle keeps to it). Pictures:
+  `Tools/fleet_sea/look shells=ROW:AWAY:ASIDE:AGE::DYE`.
+
 ## Traps
 
 - A string of drops that flies at the eye is seen end on and hangs there as white balls: the more a jet comes at the eye, the wider the

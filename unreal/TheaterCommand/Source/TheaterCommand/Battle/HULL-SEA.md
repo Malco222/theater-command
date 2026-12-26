@@ -95,6 +95,13 @@ puts it into one.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 
+## Ships under an air battle
+
+The row "flyHullSea" gives the same to the ships at sea in the air battles (AIR-SCENE.md item 213). They keep their places while the
+water goes past them, so `Riders::Came` tells how far each would have come, and the waves are read there; `AirHullSea.h` fades them in
+for the table those ships sway by, from 3.5 km off. `FHullSeaScene` is the same one: a change of the sheet, the ride or the foam shows
+in both kinds of battle.
+
 ## Checks
 
 `Tools/hull_sea/run.sh` (the waves, the rides, the plating, and each recorded battle played with and without it);

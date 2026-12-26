@@ -375,7 +375,9 @@ export class ShipBook {
         const key = `${f.id}:${c}`, u = this.throws.get(key);
         if (u === undefined || L.have[c] <= 0) continue;
         const e = exp.by ? exp.by[i][c] : exp.sunk[c] * (f.ships[c] / L.have[c]);
-        const n = e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0;
+        // (Never fewer than have gone down: with more bombs on the bigger ships the law can expect a little less of a class,
+        // and a carrier seen to burn out was then not booked, one strike in some two hundred; the air tester, 26 December.)
+        const n = Math.max(this.down.get(key)!, e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0);
         // Ruling 240: the plain law's sinkings on the same throw (no new draw), for the ships damage control kept afloat
         // (kept()). A larger expectation never gives the smaller count, so these are never fewer than n.
         if (this.plainDown) {

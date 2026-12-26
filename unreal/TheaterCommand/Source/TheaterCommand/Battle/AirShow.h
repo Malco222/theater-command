@@ -432,6 +432,8 @@ namespace AirShow
 		std::vector<int> DeadEngines;
 		bool bFeathered = false;
 		double Soot = 0.0;
+		/** She flies on with an engine burning. For the battle's last picture (Battle/AirLastShot): the show never reads it. */
+		bool bBurning = false;
 		/** (SetEngineOut) Each dead engine's airscrew as it runs down to its stop, one for each of DeadEngines in its
 		 * order: under 0 while it still turns too fast for its blades to be seen (the scene draws its disc as a live
 		 * one's); from 0 up, the degrees its blades have turned since they first showed, slowing, and the same number
@@ -1616,6 +1618,12 @@ namespace AirShow
 		void Take(double T, const std::vector<Group>& InGroups, const std::vector<Event>& InEvents, const std::vector<Ship>& InShips,
 			const AirMarks::View* InMarks = nullptr);
 		/**
+		 * (The row "flyLastShot", AIR-SCENE.md item 214) The battle is over and no view comes any more: views of its own up to this
+		 * battle time, a battle second apart, in which every formation still up flies straight on as it last flew, and nobody fights
+		 * or fires. Drawn only: what the rules booked is booked. Never called with the row off: nothing is flown past the last view.
+		 */
+		void FlyOn(double Till);
+		/**
 		 * (Release 2) A raid on troops: what stands on the ground (place.marks; AirFeed::Apply hands it over). With it, a
 		 * stick's bombs come down by AirMarks (each counted hit on its piece as its bomb arrives, every other bomb clear of
 		 * every piece), a fighter group's air:strafe flies a strafing pass down its lane, the column's light flak fires
@@ -2354,6 +2362,7 @@ namespace AirShow
 		void NightDrop(const Group& G, const std::vector<int>& Keys);
 		bool NightHome(Craft& C, const Group& G, Band& B, double Dt);
 		void DriftToFlares(Thing& Bomb, const Craft& C) const;
+		double NightRun(const Group& G) const;
 		std::vector<Marker> FlaresDown;
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */

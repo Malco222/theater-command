@@ -1779,7 +1779,8 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				{
 					if (Of[Side].Flew <= 0)
 					{
-						Write(TEXT("none here"), Cols[Side], CY2, LineFace, InkSoft, 22);
+						// (aircraft burned on their field by a raid on it never flew: 51 bombers of Lorraine's stood as "none here")
+						Write(Of[Side].Lost > 0 ? FString::Printf(TEXT("%d on the ground"), Of[Side].Lost) : FString(TEXT("none here")), Cols[Side], CY2, LineFace, InkSoft, 22);
 						continue;
 					}
 					const FString Figure = FString::FromInt(Of[Side].Lost);
@@ -2919,7 +2920,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	{
 		Pen.Line({ FVector2D(M.X + 2.0, Target.Y), FVector2D(WayTo, Target.Y) }, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.25f), 1.0f, 10);
 	}
-	if (!bSky)
+	if (!bSky || S.Board.bFields)
 	{
 		Ring(S.Board.FlakR * M.Scale, Alarm * FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), 1.0f);
 	}
@@ -3151,7 +3152,10 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	}
 	else if (Over)
 	{
-		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
+		// (bombs spread with the height only over a place on land: AirDesk's place, not on ships and not on troops)
+		const std::string& Kind = S.Desk.Board().PlaceKind;
+		const bool bLandAim = Kind != "fleet" && Kind != "harbour" && Kind != "ground";
+		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action)), S.Desk.ByNight(), bLandAim && S.HandHas(false)));
 		const FString Order = S.HandHas(true) ? OrderSays(S, Over->Action) : FString();
 		Says = Order.IsEmpty() ? Says : Order;
 	}

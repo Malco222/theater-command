@@ -7,14 +7,15 @@
 
 import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, forecastAir, foundShare, fxpOf, groupAt, levelOf, shipLaw } from '../../campaign/air';
 import { unitsDecide } from '../../campaign/units';
-import { planRaid, type RaidKind } from '../../campaign/airwar';
+import { planRaid, shownChance, type RaidKind } from '../../campaign/airwar';
 import { armedAt } from '../../campaign/atom';
 import { cityDefences, lightsAt } from '../../campaign/citydefences';
 import { placeName } from '../../campaign/game';
 import { seatsOf } from '../../campaign/bombers';
+import { fleetName } from '../../campaign/navy';
 import { orderRaid } from '../../campaign/turn';
 import { weatherOn } from '../../campaign/weather';
-import type { FoughtAir } from '../../campaign/airfought';
+import { airfieldsOf, type FoughtAir } from '../../campaign/airfought';
 import { groundFlown } from '../../campaign/strafers';
 import type { AirFleet, AirMission, AirReport, BomberSeats, Game } from '../../campaign/types';
 import { hashString } from '../../core/rng';
@@ -266,6 +267,8 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
   // (The picture is the guns' own ring where guns are built, else the light guns every target has, never both: the art
   // director's flak brief, 2c. So the scene stands the same guns as before the count named the standing ones apart.)
   const lightGuns = marks ? marks.pieces.reduce((t, p) => t + (p.what === 'aa' ? p.n : 0), 0) : 0;
+  // (Bombers in a fight for the sky go for the airfields, and alone that is all they do: place.fields.)
+  const fields = m !== 'superiority' || !att.some((f) => f.kind === 'bmr') ? undefined : att.some((f) => f.kind !== 'bmr') ? 'both' : 'alone';
   const place: AirPlace = {
     kind, mission: m, target, name: a.place, night, nat, radar: !!a.radar,
     I: C.intensity[m as 'bomb' | 'night' | 'superiority'] ?? 1,
@@ -275,9 +278,10 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     gunLoss: a.gunLoss, flakGuns: { light: a.guns.light || a.standing || lightGuns, heavy: a.guns.heavy },
     worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? (a.Dpow / a.D) * hx : 1 },
     forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...(marks ? { fire } : {}) },
-    chance: fc.success,
+    ...(fields ? { fields } : {}),
+    chance: shownChance(kind, fc),
     // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
-    ...(Math.abs(plan.success - fc.success) > 0.005 ? { told: plan.success } : {}),
+    ...(Math.abs(plan.success - shownChance(kind, fc)) > 0.005 ? { told: plan.success } : {}),
     reckon: { k: AIRWAR.success.k, value: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)), rail: fc.rail ?? 0, ruin: fc.ruin ?? 0 },
     bombs: bombLaw(g, a, m, target),
     starts,
@@ -318,7 +322,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: more && night ? `The night raid on ${placeName(a.place)}` : fields === 'alone' ? `The raid on ${airfieldsOf(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on ${fleetName(quarry)}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),

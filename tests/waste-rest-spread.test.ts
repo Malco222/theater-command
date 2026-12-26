@@ -27,7 +27,9 @@ const laid = (name: string): string => body(map, 'ACampaignMapActor', name);
 describe('after END MONTH the table is laid a few parts a frame', () => {
   it('the switch is off as it comes, and is read at every step', () => {
     expect(table).toMatch(/TAutoConsoleVariable<int32> CVarRestSpread\(\s*TEXT\("tc\.Speed\.RestSpread"\), 0,/);
-    expect(table.match(/CVarRestSpread\./g)).toHaveLength(1);
+    // (whether it is on, which value the log names, and whether the tour's stops are in it)
+    expect(table.match(/CVarRestSpread\.GetValueOnGameThread\(\)/g)).toHaveLength(3);
+    expect(table.match(/CVarRestSpread\./g)).toHaveLength(3);
     // (never where pictures are taken by themselves, nor where an order's answer is one frame)
     expect(steps('SpreadsRest')).toContain('return CVarRestSpread.GetValueOnGameThread() != 0 && !bScripted && CVarPictureFirst.GetValueOnGameThread() != 0;');
     expect(at('Release2Ship.cpp')).not.toContain('RestSpread');
@@ -35,7 +37,7 @@ describe('after END MONTH the table is laid a few parts a frame', () => {
 
   it('with it off, all of the parts in the one step; and each part has its place', () => {
     expect(steps('ShowWarRest')).toMatch(/for \(int32 Part = 0; Part < RestParts; \+\+Part\)\s*\{\s*ShowRestPart\(View, Part\);\s*\}/);
-    expect(steps('ShowRestStep')).toMatch(/if \(!SpreadsRest\(\)\)\s*\{[^}]*ShowWarRest\(Now->GetView\(\)\);\s*RestNext = RestParts;\s*return;/);
+    expect(steps('ShowRestStep')).toMatch(/if \(!SpreadsRest\(\)\)\s*\{[^}]*ShowWarRest\(\*View\);\s*return;/);
     const parts = Number(header.match(/static constexpr int32 RestParts = (\d+);/)?.[1]);
     const cases = [...steps('ShowRestPart').matchAll(/^\tcase (\d+):/gm)].map((found) => Number(found[1]));
     expect(cases).toEqual(Array.from({ length: parts }, (_, part) => part));
@@ -43,10 +45,37 @@ describe('after END MONTH the table is laid a few parts a frame', () => {
   });
 
   it('what is left goes to the head of the list, before the save and whatever else waits', () => {
-    expect(steps('ShowRestStep')).toContain('Afterwards.Insert(TFunction<void()>([this]() { ShowRestStep(); }), 0);');
+    expect(steps('ShowRestStep')).toContain('Afterwards.Insert(TFunction<void()>([this, Laying]() { ShowRestStep(Laying); }), 0);');
     // (the step is taken off the list before it runs, or it would take off its own next one)
     expect(table).toMatch(/const TFunction<void\(\)> Step = MoveTemp\(Afterwards\[0\]\);\s*Afterwards\.RemoveAt\(0\);\s*Step\(\);/);
     expect(steps('IsAnswering')).toContain('Afterwards.Num() > 0');
+  });
+
+  it('the frame in which the borders are drawn is left to them, once', () => {
+    const step = steps('ShowRestStep');
+    expect(step).toMatch(/if \(RestNext < RestParts && Map\.IsValid\(\) && Map->DrawsBordersNow\(\) && RestWaited != GFrameCounter\)\s*\{[^}]*RestWaited = GFrameCounter;\s*GoOn\(\);\s*return;/);
+    // (the step runs before the map is seen to in the same tick, and the map draws them under the same words)
+    const tick = steps('PlayerTick');
+    expect(tick.indexOf('THEATER_SPEED_SCOPE(AnswerStep);')).toBeGreaterThan(-1);
+    expect(tick.indexOf('Map->UpdateForCamera(')).toBeGreaterThan(tick.indexOf('THEATER_SPEED_SCOPE(AnswerStep);'));
+    expect(laid('DrawsBordersNow')).toContain('return BordersDue != 0 && GFrameCounter >= BordersDue;');
+    expect(laid('UpdateForCamera')).toMatch(/if \(BordersDue != 0 && GFrameCounter >= BordersDue\)\s*\{\s*BordersDue = 0;\s*BuildBorders\(\);/);
+  });
+
+  it('a new picture begins at the first part, and an older one\'s step has nothing left to lay', () => {
+    expect(steps('ShowWar')).toMatch(/\+\+RestLaying;\s*RestNext = 0;\s*RestStop = INDEX_NONE;\s*if \(bPictureFirst\)\s*\{\s*Later\(\[this, Laying = RestLaying\]\(\) \{ ShowRestStep\(Laying\); \}\);/);
+    expect(steps('ShowRestStep')).toMatch(/if \(Laying != RestLaying\)\s*\{\s*return;/);
+  });
+
+  it('a stop of the month\'s tour is laid so only with the switch at 2, and lays the war as it stood at that stop', () => {
+    const watch = steps('WatchNextStep');
+    expect(watch).toContain('const bool bRestLater = SpreadsRest() && CVarRestSpread.GetValueOnGameThread() >= 2;');
+    expect(watch).toMatch(/ShowWar\(Step\.View, Marches, nullptr, bRestLater\);\s*RestStop = bRestLater \? WatchIndex - 1 : INDEX_NONE;/);
+    // (WatchIndex has gone on to the next stop by then)
+    expect(watch.indexOf('Month.Steps[WatchIndex++]')).toBeLessThan(watch.indexOf('RestStop ='));
+    expect(steps('GetRestView')).toMatch(/if \(Month\.Steps\.IsValidIndex\(RestStop\)\)\s*\{\s*return &Month\.Steps\[RestStop\]\.View;/);
+    // (the season's own step reads the same war)
+    expect(steps('ShowWar')).toContain('Map->SetSeason(Laid->Turn);');
   });
 
   it('what belongs together is laid together', () => {
@@ -70,6 +99,6 @@ describe('after END MONTH the table is laid a few parts a frame', () => {
   it('a month\'s end is told in the log with the switch off as with it on', () => {
     expect(steps('FinishMonth')).toMatch(/MonthLaid = FMonthLaid\(\);\s*MonthLaid\.bOn = !bScripted;\s*ShowWar\(/);
     expect(steps('PlayerTick')).toContain('TellMonthLaid();');
-    expect(steps('TellMonthLaid')).toContain('A month laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s');
+    expect(steps('TellMonthLaid')).toContain('%s laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s');
   });
 });

@@ -365,6 +365,8 @@ namespace AirFeed
 
 		Out.PlaceKind = Place["kind"].Str("");
 		Out.PlaceName = Place["name"].Str("");
+		Out.bFieldsAlone = Place["fields"].Str("") == "alone";
+		Out.bFields = Out.bFieldsAlone || Place["fields"].Str("") == "both";
 		Out.From = Place["from"].Str("land");
 		Out.bNight = Place["night"].Truth(false);
 		Out.CardChance = Place["chance"].Num(0.0);

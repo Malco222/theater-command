@@ -336,7 +336,7 @@ namespace
 		Check(Count(Battle, "State->bStraightIn = State->bTimeCut && FLandLive::RuleNow(TEXT(\"flyStraightIn\"));") == 1 && Count(Battle, "State->Cut.SetStraight(State->bStraightIn);") == 1, "read once with the cut it goes with, and never without it");
 		Check(Count(State, "bool bStraightIn = false;") == 1 && Count(State, "bool bFilmCut = false;") == 1, "its state starts off");
 		const size_t Film = Battle.find("S.Clock.bFlyover = S.bFlying;\n\tif (FilmCuts())\n"), Clock = Battle.find("double Clocked = S.Clock.Step("), Cut = Battle.find("S.Cut.Step(Clocked"), Away = Battle.find("\tFilmStep();"),
-			Run = Battle.find("const double Run = S.bPaceEase"), Show = Battle.find("S.Show.Advance(S.BattleT);"), On = Battle.find("\tStraightOn();"), Play = Battle.find("\tPlayEffects();");
+			Run = Battle.find("const double Run = S.bPaceEase"), Show = Battle.find("S.Show.Advance(LastFlown(Real, S.BattleT));"), On = Battle.find("\tStraightOn();"), Play = Battle.find("\tPlayEffects();");
 		Check(Film < Clock && Clock < Cut && Cut < Away && Away < Run && Run < Show && Show < On && On < Play && Play != std::string::npos, "in the tick's order: the film's end told to the clock, the cut, the film put away, the show's own step, the hidden rest, then the effects");
 		Check(Count(Hud, "if (!S.bStraightIn || !S.bFlying || S.GlideT >= 0.0)") == 1 && Count(Hud, "if (!S.bStraightIn || !S.Cut.Hurries())") == 1 && Count(Hud, "return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !S.Desk.AtTheLights() && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);") == 1,
 			"with the row off none of the three does anything");

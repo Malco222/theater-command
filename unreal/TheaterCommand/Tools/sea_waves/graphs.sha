@@ -3,7 +3,7 @@
 # materials after M_UnderSea, but leaves every hash here as it is; a change here lands only with the change it pins.
 # (The graphs as fake_unreal.py stands in for the engine, its pictures included: a change to that model re-pins
 # here, in the same commit.)
-# (pinned from build_content.py bd7fc45f2ab35130...)
+# (pinned from build_content.py e24452b6cc6cdc9c...)
 8b433f8eb9518cb97b0d787edfe1563d3edc5c12c9c9826d352bd06ef8f4a8a0  M_MapSurface
 8ed9058add55531fa691e636ee80e1176d864f2cae63f29b46490278c2389fd2  M_Solid
 ccdae1791cd80d869beaa28f8e06a6f2b2de80b007de3a4093738a6935b1b7f6  M_Highlight

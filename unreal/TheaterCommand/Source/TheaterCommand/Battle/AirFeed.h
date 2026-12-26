@@ -66,6 +66,9 @@ namespace AirFeed
 		bool bAttHuman = true, bDefHuman = false;
 		/** place: its kind (harbour, fleet, city, sky), its name, where the raiders fly from, the month, the night. */
 		std::string PlaceKind, PlaceName, From, Terrain, StageKey;
+		/** (place.fields) A fight for the sky with bombers in it, which go for the airfields; alone: no fighter of the raid flies
+		 * with them, so there is no sky to win. */
+		bool bFields = false, bFieldsAlone = false;
 		/** The fleet the raid is after (place.ships.law.fleets[0].name: "Pacific Fleet", "Mobile Force"), or empty. */
 		std::string FleetName;
 		/** The set piece's stage, turned onto the board (place.ships.stage: its aim in stage metres, its turn). */

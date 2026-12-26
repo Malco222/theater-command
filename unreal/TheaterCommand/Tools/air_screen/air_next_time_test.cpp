@@ -185,6 +185,37 @@ namespace
 		Check(!DayOf(Card, {}, 0, true, false, true).bLittle, "no stamp, no such day");
 	}
 
+	/** The one choice a night raid leaves him: red flares that fell wide, bombed on or not (the air battle tester, 26 December 2026). */
+	void Flares()
+	{
+		AirFeed::NightNow Night;
+		Night.bGiven = true;
+		Night.Fallen.push_back({ false, 0.0, 0.0, 1780.0, 300.0, "poor" });
+		Night.Fallen.push_back({ true, 0.0, 0.0, 300.0, 360.0, "good" });
+		AirDesk::Card Card;
+		Card.Level = "CLOSE DEFEAT";
+		Card.Stamp = "LITTLE GAINED";
+		Card.Bombers[0].Flew = 900;
+		const std::string Wait = "The red flares fell 1.8 km wide, and your bombers aimed at them. On such a night WAIT FOR THE GREEN: the bombs do about twice as much, though more bombers are lost.";
+		const std::string Little = "Your raid got through, but there was little there to hit. A target with more factories gives the same bombs more to do.";
+		Ledger Red;
+		Red.Took("{\"do\":\"air:flares\",\"units\":[1,2],\"wait\":false}", true);
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Ledger()), Wait, "bombed on wide red flares without a word");
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Red), Wait, "told to bomb on them");
+		Ledger Green;
+		Green.Took("{\"do\":\"air:flares\",\"units\":[1,2],\"wait\":true}", true);
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Green), Little, "he waited: that is no lesson for him");
+		Ledger Gave;
+		Gave.Took("{\"do\":\"dice\"}", true);
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Gave), Little, "the staff's raid");
+		Night.Fallen[0].How = "fair";
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Ledger()), Little, "red flares near enough");
+		Night.Fallen[0].How = "poor";
+		Says(Tip(DayOf(Card, {}, 1, true, true, true, Night), Ledger()), "", "the defender");
+		Card.Level = "VICTORY";
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Ledger()), "", "a raid that went well");
+	}
+
 	std::string Flat(const std::string& Path)
 	{
 		std::ifstream In(Path);
@@ -207,7 +238,7 @@ namespace
 		Check(Has(Scene, "S.Desk.Say(E.What, E.Text, E.Side, E.Key); S.Ledger.Told(E.What, E.Side, E.Key);"), "every dispatch told is entered");
 		Check(Has(Scene, "S.Card = S.Desk.CardOf(After); TipFor();"), "the line is made with the card");
 		Check(Has(Hud, "if (!S.Ledger.Asked() && FirstWordOffered()) { S.Ledger.FilmAsked(); }"), "the film's button is noted when it is shown");
-		Check(Has(Hud, "S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0)"), "the night and the meeting are the battle's own");
+		Check(Has(Hud, "S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night)"), "the night and the meeting are the battle's own");
 		Check(Has(Hud, "S.NextTime = S.bOrderWords && !S.bReplay ? "), "only with the row flyOrderWords, and never in a recording");
 	}
 }
@@ -219,6 +250,7 @@ int main(int Argc, char** Argv)
 	{
 		Lessons();
 		Unmet();
+	Flares();
 	}
 	std::printf("%s\n", Failures == 0 ? "ALL CHECKS PASSED" : "FAILED");
 	return Failures == 0 ? 0 : 1;

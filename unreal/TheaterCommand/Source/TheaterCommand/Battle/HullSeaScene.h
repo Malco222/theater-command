@@ -43,6 +43,7 @@ public:
 		FVector ToSun = FVector::UpVector;      // in the world's axes
 		double Brightness = 1.0;                // the unlit inks' share of the day's light
 		FLinearColor White = FLinearColor(0.60f, 0.66f, 0.68f, 1.0f); // and the foam's own white in that light
+		int32 Order = -1;                       // where the sheets lie among what is seen through (over the foam on the sea, under the spray and the smoke)
 	};
 
 	FHullSeaScene() = default;
@@ -55,9 +56,13 @@ public:
 
 	/** Who carries the show's ships (SeaShow::Show::SetRider). */
 	SeaShow::Rider* Rider() { return &Riders; }
+	/** Or whoever has no show, but ships that keep their places (Battle/AirHullSea). */
+	HullSea::Riders& Carrier() { return Riders; }
 	/** A ship as she is laid: her model's length, and how far behind the tip of her deck her stem meets the water (metres; below
 	 * 0: her model does not tell). */
 	void Shape(int32 Key, double Long, double Rake);
+	/** The light has changed (Room's Brightness, Sky and ToSun). */
+	void Light(double Brightness, const FLinearColor& Sky, const FVector& ToSun);
 	/** Each frame before the show's step: the time it goes to, where the eye is on the board and the ship it looks at (-1 none). */
 	void Step(double Now, const FVector2D& EyeBoard, int32 LookAt);
 	/** Her sides' water, for the wakes (FleetWake::Ship::Wash). */
@@ -98,7 +103,7 @@ private:
 	FSheet Sheets[SheetsMost];
 	HullWash::Sheet Laid;
 	TArray<FVector> V;
-	TArray<FVector2D> Flow, Light, Plate;
+	TArray<FVector2D> Flow, Shine, Plate;
 	TArray<FColor> C;
 	FVector2D Eye = FVector2D::ZeroVector;
 	bool bOn = false;
@@ -106,5 +111,6 @@ private:
 	int32 Frames = 0, Drawn = 0;
 
 	bool MakeSheet(FSheet& One);
+	void Dress(FSheet& One);
 	void Hide(FSheet& One);
 };

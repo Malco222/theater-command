@@ -5,6 +5,7 @@
 //   - the water at their sides and on their plating: within its bounds, on the plating, never over her deck's edge;
 //   - a recorded battle played twice, with and without: nothing the show tells differs but how the ships lie.
 // Usage: hull_sea_test recording.json...        (hull_sea_test --source SRC: the game's own lines that it hangs on)
+#include "Battle/AirHullSea.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/FleetSpray.h"
 #include "Battle/HullSeaRide.h"
@@ -455,6 +456,73 @@ namespace
 			Plain.WindSpeed(), std::sqrt(SumHeel[1] / N), std::sqrt(SumHeel[0] / N), std::sqrt(SumPitch[1] / N), std::sqrt(SumPitch[0] / N), static_cast<double>(SidesAll) / Frames, 1800.0 * static_cast<double>(HitsAll) / Frames, (TookRides - TookPlain) / Frames, TookPlain / Frames, Longest);
 	}
 
+	/** The ships under an air battle, which keep their places while the water goes past them (Battle/AirHullSea.h). */
+	void UnderAnAirBattle()
+	{
+		std::printf("Ships that keep their places (the air battles')\n");
+		constexpr double Speed = 14.0, Face = 0.6, Rate = 30.0;
+		HullSea::Riders Steams, Stays;
+		Steams.Begin(6.0, 0.7, 212, nullptr);
+		Stays.Begin(6.0, 0.7, 212, nullptr);
+		AirHullSea::Berth Her;
+		Her.Key = 5;
+		Her.Class = "ca";
+		Her.X = 1200.0;
+		Her.Y = -800.0;
+		Her.Face = Face;
+		Her.Long = 203.0;
+		Her.Beam = 21.0;
+		Her.Speed = Speed;
+		double Apart = 0.0, Sides = 0.0, Most = 0.0;
+		bool bSided = true, bSigns = true;
+		for (int K = 0; K < 1800; ++K)
+		{
+			const double T = K / Rate, Gone = Speed * T;
+			SeaShow::ShipOut Moves;
+			Moves.Key = Her.Key;
+			Moves.Class = Her.Class;
+			Moves.At.X = Her.X + std::sin(Face) * Gone;
+			Moves.At.Y = Her.Y + std::cos(Face) * Gone;
+			Moves.Heading = Face * 180.0 / Pi;
+			Moves.Speed = Speed;
+			Moves.Wake = Speed / Her.Flank;
+			Moves.Long = Her.Long;
+			Moves.Beam = Her.Beam;
+			Moves.bShown = true;
+			Steams.Step(T, Moves.At.X + 90.0, Moves.At.Y, -1);
+			Steams.Ride(T, 0.0, Moves);
+			Her.Came = Gone;
+			Stays.Step(T, Her.X + 90.0, Her.Y, -1);
+			const ShipRock::Lean Lies = AirHullSea::Carry(Stays, T, Her);
+			Apart = std::max({ Apart, std::fabs(Lies.List + Moves.Heel), std::fabs(Lies.Trim + Moves.Pitch), std::fabs(Lies.Heave - Moves.Heave) });
+			Most = std::max(Most, std::fabs(Lies.List));
+			const HullSea::Ride Told = Stays.Told(Her.Key);
+			bSigns = bSigns && Lies.List == -Told.Heel && Lies.Trim == -Told.Pitch && Lies.Heave == Told.Heave;
+			if (K < 3) continue; // (the eye's nearest ships are chosen before she is first moved)
+			FleetWake::Ship One, Two;
+			Steams.Tell(Her.Key, One);
+			Stays.Tell(Her.Key, Two);
+			bSided = bSided && One.Wash.size() == 2 && Two.Wash.size() == 2;
+			const HullSea::Ship *A = Steams.Of(Her.Key), *B = Stays.Of(Her.Key);
+			for (int Hand = 0; Hand < 2; ++Hand)
+			{
+				for (int P = 0; P < HullSea::Places; ++P) Sides = std::max(Sides, static_cast<double>(std::fabs(A->Sides[Hand].Climb[P] - B->Sides[Hand].Climb[P])));
+			}
+		}
+		Check("she rides as one that steams through the same sea, and the same water climbs her sides", Apart < 1e-6 && Sides < 1e-3 && Most > 0.1 && bSided, Said("%.1e degrees and metres apart, %.1e m at her sides, most list %.2f", Apart, Sides, Most));
+		Check("a heel to starboard is a list to starboard, a bow that lifts a trim by the stern", bSigns, "ShipRock's list lowers her port side, its trim her bow");
+		Stays.Leave(Her.Key);
+		FleetWake::Ship After;
+		Stays.Tell(Her.Key, After);
+		Check("let go of, she has no water at her sides", !Stays.Of(Her.Key) && After.Wash.empty(), "");
+		ShipRock::Lean Table, Blows, Waves;
+		Table.List = 3.0; Table.Trim = -1.0; Table.Heave = 0.2;
+		Blows.List = 2.0; Blows.Trim = 0.5; Blows.Heave = -0.1;
+		Waves.List = 1.0; Waves.Trim = 0.4; Waves.Heave = 0.3;
+		const ShipRock::Lean Far = AirHullSea::Mixed(Table, Blows, Waves, AirHullSea::ShareAt(3600.0), 1.0), Near = AirHullSea::Mixed(Table, Blows, Waves, AirHullSea::ShareAt(800.0), 0.5);
+		Check("far off she lies as she did; near, the waves carry her, a blow on top, and the less the more she has filled", Far.List == Table.List && Far.Trim == Table.Trim && Far.Heave == Table.Heave && std::fabs(Near.List - 2.5) < 1e-12 && std::fabs(Near.Trim - 0.7) < 1e-12 && std::fabs(Near.Heave - 0.05) < 1e-12, "");
+	}
+
 	void Source(const std::string& Src)
 	{
 		auto Read = [&Src](const char* Name)
@@ -464,6 +532,7 @@ namespace
 			All << File.rdbuf();
 			return All.str();
 		};
+		const std::string Stage = Read("Battle/AirStage.cpp"), Air = Read("Battle/AirBattle.cpp"), Rules = Read("Battle/LandLive.cpp");
 		const std::string Sea = Read("Battle/SeaBattle.cpp"), Ship = Read("Release2Ship.cpp"), Scene = Read("Battle/HullSeaScene.cpp"), Content = Read("../../Tools/build_content.py");
 		auto At = [](const std::string& In, const char* What) { return In.find(What); };
 		const size_t Step = At(Sea, "ShipsSea->Step(T, "), Advance = At(Sea, "S.Show.Advance(T);");
@@ -480,6 +549,15 @@ namespace
 		const std::string Text = Made == std::string::npos ? std::string() : Content.substr(Made, After - Made);
 		for (const char* Pin : { "\"Brightness\"", "\"SkyLight\"", "\"Deep\"", "\"Ran\"", "lace_picture(m" }) bPins = bPins && At(Text, Pin) != std::string::npos;
 		Check("the numbers the scene sets are the ones its material has", bPins, "HullSeaScene.cpp, build_content.py");
+		// (the air battles')
+		const size_t Rock = At(Stage, "void AAirStage::RockShips("), Goes = Stage.find("StepHull(Now, Eye);", Rock), Rides = Stage.find("RideWaves(Ship, Now, Off, SeaShare, ", Rock), Skips = Stage.find("if (ShipRock::Apart(", Rock);
+		Check("under an air battle the waves go on before a ship is asked how she lies, and she lies so", Rock != std::string::npos && Goes < Rides && Rides < Skips && Skips != std::string::npos, "AirStage.cpp, RockShips");
+		const size_t Lays = At(Stage, "W.Fleet.Lay(W.At, W.Scene);"), Tells = At(Stage, "TellHull(W.Scene);"), Foams = Stage.find("SeaFoam::Look By;", Lays);
+		Check("the foam is told of them before it is laid", Lays != std::string::npos && Lays < Tells && Tells < Foams && Foams != std::string::npos, "AirStage.cpp, LayWakes");
+		const size_t Ticks = At(Stage, "void AAirStage::Advance("), Moves = Stage.find("MoveShip(Pair.Value, Now);", Ticks), Fine = Stage.find("ShowFine();", Ticks), Draws = Stage.find("DrawHull();", Ticks);
+		Check("the water on her plating is laid once she is", Ticks != std::string::npos && Moves < Fine && Fine < Draws && Draws != std::string::npos, "AirStage.cpp, Advance");
+		const size_t Swims = At(Air, "Stage->SetRocking(bRocks);"), Wakes = At(Air, "Stage->SetWakes(true)"), Hulls = At(Air, "Stage->SetHullSea(true, ");
+		Check("it is switched on after what it stands on, by its own row", Swims < Wakes && Wakes < Hulls && Hulls != std::string::npos && At(Air, "RuleNow(TEXT(\"flyHullSea\"))") < Hulls && At(Rules, "TEXT(\"flyHullSea\")") != std::string::npos && At(Ship, "TEXT(\"flyHullSea\")") != std::string::npos, "AirBattle.cpp, LandLive.cpp, Release2Ship.cpp");
 	}
 }
 
@@ -618,6 +696,7 @@ int main(int Argc, char** Argv)
 		}
 		for (const Rule* R : { &Held.Numbers, &Held.Limits, &Held.Smooth, &Held.Bounds, &Held.Thrown, &Held.Struck, &Held.Rests }) R->Tell();
 		Plating();
+		UnderAnAirBattle();
 	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;

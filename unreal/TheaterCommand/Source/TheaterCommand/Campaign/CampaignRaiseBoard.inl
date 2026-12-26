@@ -1218,7 +1218,7 @@ void RaiseTabs(const FHomeBoard& Board)
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
 	const int32 Shown = Controller->GetRaiseDesk().Tab, Under = Board.Orders.Num() + RaiseOnTheWay(Board.Raising);
 	const FString Names[] = { FString(TEXT("UNITS")), FString(TEXT("CITIES")), Under > 0 ? FString::Printf(TEXT("ON ORDER  \u00B7  %d"), Under) : FString(TEXT("ON ORDER")) };
-	const TCHAR* const Tips[] = { TEXT("Every unit you can build, and what each one needs."), TEXT("Your towns: markets, barracks, harbours and the rest."), TEXT("What is being built now, and when it is ready.") };
+	const TCHAR* const Tips[] = { TEXT("Every unit you can build, and what each one needs."), TEXT("Your towns: markets, barracks, harbors and the rest."), TEXT("What is being built now, and when it is ready.") };
 	for (int32 Side = 0; Side < 3; ++Side)
 	{
 		TSharedRef<SWidget> Press = SNew(SButton).ButtonStyle(Side == Shown ? &Town.SegOn : &Town.Quiet).ContentPadding(FMargin(16.0f, 9.0f)).IsFocusable(false)

@@ -4220,7 +4220,7 @@ FDocumentPage FCampaignSession::Record(int32 CorpsId)
 			Honours.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Title, *Kind, *Date, *Citation));
 		}
 	}
-	Page.Sections.Add({ TEXT("Honours"), Honours.Num() > 0 ? FString::Join(Honours, TEXT("\n\n")) : FString(TEXT("None yet.")) });
+	Page.Sections.Add({ TEXT("Honors"), Honours.Num() > 0 ? FString::Join(Honours, TEXT("\n\n")) : FString(TEXT("None yet.")) });
 
 	TArray<FString> Diary;
 	if (Object->TryGetArrayField(TEXT("diary"), List))
@@ -4247,7 +4247,7 @@ FDocumentPage FCampaignSession::Roll()
 		return Page;
 	}
 	Page.bValid = true;
-	Page.Title = TEXT("The roll of honour");
+	Page.Title = TEXT("The roll of honor");
 
 	TArray<FString> Awards;
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
@@ -4264,8 +4264,8 @@ FDocumentPage FCampaignSession::Roll()
 			Awards.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Unit, *Title, *Date, *Citation));
 		}
 	}
-	Page.Subtitle = FString::Printf(TEXT("%d honour%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
-	Page.Sections.Add({ TEXT("Honours"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honoured yet. Take a capital, break a line, hold out under siege.")) });
+	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
+	Page.Sections.Add({ TEXT("Honors"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honored yet. Take a capital, break a line, hold out under siege.")) });
 
 	TArray<FString> Fallen;
 	if (Object->TryGetArrayField(TEXT("fallen"), List))
@@ -4650,7 +4650,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	TArray<FString> Holdings;
 	Holdings.Add(Industry > 0 ? FString::Printf(TEXT("Industry %d"), Industry) : FString(TEXT("No industry")));
 	Holdings.Add(Works > 0 ? FString::Printf(TEXT("Fortified, level %d"), Works) : FString(TEXT("No works")));
-	Holdings.Add(bHarbour ? TEXT("Harbour") : TEXT("No harbour"));
+	Holdings.Add(bHarbour ? TEXT("Harbor") : TEXT("No harbor"));
 	Info.Holdings = FString::Join(Holdings, TEXT("   \u00B7   "));
 	// What kind of country it is for an army, its rivers and bridges, its railway.
 	TArray<FString> Country;
@@ -4681,7 +4681,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 		};
 		Part(TEXT("factories"), Factories);
 		Part(TEXT("land"), Land);
-		Part(TEXT("harbour"), Port);
+		Part(TEXT("harbor"), Port);
 		Part(TEXT("oil"), Oil);
 		Part(TEXT("seat of government"), Capital);
 		Info.Yield = Total > 0

@@ -202,8 +202,9 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
     return live ? live.tick(seconds, maxSteps ?? 50) : none;
   },
 
-  landTo(t: number, maxSteps?: number) {
-    return live ? live.to(t, maxSteps ?? 50) : none;
+  // (stride 2: the drawn men moved on every other step, for a fast speed the rules could not keep up with; LandLivePace.h)
+  landTo(t: number, maxSteps?: number, stride?: number) {
+    return live ? live.to(t, maxSteps ?? 50, stride ?? 1) : none;
   },
 
   landScout(t: number, maxSteps?: number) {

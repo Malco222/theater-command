@@ -196,6 +196,12 @@ export interface AirPlace {
    * rest fall to the defending fighters. Absent for any other raid: none.
    */
   forecast: { foe: number; foeGuns?: number; ftr: number; bmr: number; through: number; bomberLoss: number; fire?: number };
+  /**
+   * A fight for the sky with bombers in it, which go for the airfields: 'alone' where no fighter of the raid flies with
+   * them (there is no sky to win then, and the battle is named and told as the raid it is), else 'both'. Absent without
+   * bombers, and for any other raid.
+   */
+  fields?: 'alone' | 'both';
   /** The raid card's chance of success (forecastAir's 'success'), for the after card's reckoning line. */
   chance: number;
   /** What the raid card said, where that was another figure: the staff's guess at a defence out of its sight (fog on raids). */

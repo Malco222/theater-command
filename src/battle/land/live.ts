@@ -1080,14 +1080,19 @@ export class LiveBattle {
 
   /**
    * Fights on for up to `seconds` of battle time (none while the setup step is open) and says what happened since the
-   * last delta. At most maxSteps steps a call, so the game hears back often.
+   * last delta. At most maxSteps steps a call, so the game hears back often. stride 2: the drawn men are moved on and
+   * looked at every other step only (Drill.wide); the fight is the same.
    */
-  tick(seconds: number, maxSteps = 50): LiveDelta {
+  tick(seconds: number, maxSteps = 50, stride = 1): LiveDelta {
     const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
     if (this.unwatched) this.back();
     if (steps) this.scouting = null;
+    this.drill.wide(stride);
     // (after the break, pursue: no step while the player who won has not chosen)
-    for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== 'ask'; i++) { this.sim.step(); this.look(); }
+    for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== 'ask'; i++) {
+      this.sim.step();
+      if (this.drill.upToDate) this.look();
+    }
     return this.delta();
   }
 
@@ -1149,8 +1154,8 @@ export class LiveBattle {
   }
 
   /** Fights on until battle time `t` (or the end), at most maxSteps steps. */
-  to(t: number, maxSteps = 50): LiveDelta {
-    return this.tick(Math.max(0, t - this.sim.t + 1e-6), maxSteps);
+  to(t: number, maxSteps = 50, stride = 1): LiveDelta {
+    return this.tick(Math.max(0, t - this.sim.t + 1e-6), maxSteps, stride);
   }
 
   private delta(): LiveDelta {
