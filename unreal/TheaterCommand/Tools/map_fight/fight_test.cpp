@@ -301,13 +301,13 @@ int main(int Words, char** Word)
 				for (const FBillow& One : Billows) { bStill = bStill || (One.Which == Old.Which && One.Alpha > Old.Alpha - 0.15f && FVector::Dist(One.At, Old.At) < 0.5 * Old.Radius); }
 				Check(bStill, "a billow is gone from one frame to the next", Here + " at " + std::to_string(Time) + ": " + std::to_string(Old.Alpha) + " worn " + std::to_string(Old.Worn) + ", the result told at " + std::to_string(ToldLast - Now.Began));
 			}
-			// (and the smoke of a fire drifts off when the fire is put out: half a second takes at most half of it)
+			// (and the smoke of a fire drifts off when the fire is put out: half a second takes at most half of it; a young puff climbs by one and a half times its size in that)
 			if (World->Now >= RisenAt + 0.5)
 			{
 				for (const FBillow& Old : World->Now < RisenAt + 0.6 ? Risen : std::vector<FBillow>())
 				{
 					float Left = 0.0f;
-					for (const FBillow& One : Billows) { if (One.Which == Old.Which && FVector::Dist(One.At, Old.At) < 1.5 * Old.Radius) { Left = std::max(Left, One.Alpha); } }
+					for (const FBillow& One : Billows) { if (One.Which == Old.Which && FVector::Dist(One.At, Old.At) < 2.5 * Old.Radius) { Left = std::max(Left, One.Alpha); } }
 					Check(Left > 0.5f * Old.Alpha, "a fire's smoke is gone in half a second", Here + " at " + std::to_string(Time) + ": " + std::to_string(Old.Alpha) + " to " + std::to_string(Left));
 				}
 				Risen.clear();
