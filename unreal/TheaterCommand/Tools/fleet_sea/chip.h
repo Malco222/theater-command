@@ -139,4 +139,5 @@ namespace Chip
 #define FS_BRANCH
 #include "Battle/FleetSeaInk.inl"
 #include "Battle/SeaFoamInk.inl"
+#include "Battle/HullWashInk.inl"
 }

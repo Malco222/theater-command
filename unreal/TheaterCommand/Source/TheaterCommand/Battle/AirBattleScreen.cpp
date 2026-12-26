@@ -1533,6 +1533,12 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 
 void SAirBattleScreen::Do(const FString& Action)
 {
+	if (Action == TEXT("cards"))
+	{
+		// (the squadron cards' next page, where three rows cannot hold them all; the painting brings it round to the first)
+		++CardPage;
+		return;
+	}
 	if (!Battle.IsValid())
 	{
 		return;
@@ -1987,7 +1993,8 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 
 	// ---- A card for each of his squadrons: its number, its name, how many still fly and what it is doing. Where there are
 	// so many that a card is too narrow for a count and a task side by side, the task has a line of its own; more than one
-	// row holds stand in two. ----
+	// row holds stand in two, and in three where two rows cannot hold them (a late-war raid of 25 groups had cards for 22
+	// of them and none for the rest). More than three rows hold: the last place turns the page. ----
 	const double Right = CX - 16.0;
 	const TArray<const AirDesk::Tag*> Mine = OwnSquadrons(S);
 	double Top = Size.Y - FootUnder;
@@ -1996,16 +2003,29 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		constexpr double Gap = 6.0, Least = 96.0, Narrow = 132.0;
 		const double Room = Right - FootIn;
 		const int32 Fit = FMath::Max(1, static_cast<int32>((Room + Gap) / (Least + Gap)));
-		const int32 Rows = Mine.Num() > Fit ? 2 : 1, Across = FMath::Min(Fit, (Mine.Num() + Rows - 1) / Rows);
+		const int32 Rows = FMath::Clamp((Mine.Num() + Fit - 1) / Fit, 1, 3), Across = FMath::Min(Fit, (Mine.Num() + Rows - 1) / Rows);
 		const double CW = FMath::Clamp((Room - Gap * (Across - 1)) / Across, Least, 260.0);
 		const bool bTall = CW < Narrow;
 		const double High = CardH + (bTall ? 13.0 : 0.0);
 		Top -= Rows * High + (Rows - 1) * Gap;
-		for (int32 K = 0; K < FMath::Min(Rows * Across, Mine.Num()); ++K)
+		// (the pages: every place a card where all of them fit, else the last place is the button that turns the page)
+		const int32 Places = Rows * Across, APage = Mine.Num() > Places ? FMath::Max(1, Places - 1) : Places;
+		const int32 Pages = FMath::Max(1, (Mine.Num() + APage - 1) / APage);
+		CardPage = CardPage % Pages;
+		const int32 First = CardPage * APage;
+		if (Pages > 1)
+		{
+			const double X = FootIn + ((Places - 1) % Across) * (CW + Gap), Y = Top + ((Places - 1) / Across) * (High + Gap);
+			Pen.Fill(X, Y, CW, High, Leather, 7);
+			Pen.Write(TEXT("MORE"), X + 7.0, Y + 4.0, Typed(9.5f, true), BrightBrass, 8);
+			Pen.Write(FString::Printf(TEXT("%d TO %d OF %d"), First + 1, FMath::Min(First + APage, Mine.Num()), Mine.Num()), X + 7.0, Y + (bTall ? 21.0 : 23.0), Typed(8.7f), Cream, 8);
+			Press(X, Y, CW, High, TEXT("cards"));
+		}
+		for (int32 K = First; K < FMath::Min(First + APage, Mine.Num()); ++K)
 		{
 			const AirDesk::Tag& T = *Mine[K];
 			const AirShow::Group* G = GroupOf(S, T.Id);
-			const double X = FootIn + (K % Across) * (CW + Gap), Y = Top + (K / Across) * (High + Gap);
+			const double X = FootIn + ((K - First) % Across) * (CW + Gap), Y = Top + ((K - First) / Across) * (High + Gap);
 			const bool bHeld = InHand(S, T.Id);
 			if (bHeld)
 			{

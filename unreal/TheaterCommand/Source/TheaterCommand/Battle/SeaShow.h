@@ -282,6 +282,11 @@ namespace SeaShow
 		Vec At;              // her waterline amidships (Z 0 afloat)
 		/** Degrees: heading clockwise from north; heel (plus: starboard side down), pitch (plus: bow up). */
 		double Heading = 0.0, Heel = 0.0, Pitch = 0.0;
+		/** Degrees, plus bow up: her pitch as the sea would have it. The sea is drawn level about her, so Pitch is held to what
+		 * shows no red bottom; the spray her bow throws goes by this. */
+		double SeaPitch = 0.0;
+		/** Metres over the still sea: the wave at her stem, where the waves carry her (Rider; else 0). For the spray as well. */
+		double StemSea = 0.0;
 		/** Degrees, plus bow up: a boat's angle diving or surfacing, her pitch less the sea's (0 for a ship). */
 		double DiveAngle = 0.0;
 		double Heave = 0.0;  // metres: how far the swell lifts her (plus) or lets her fall from her waterline
@@ -326,6 +331,20 @@ namespace SeaShow
 		 * boat's as she goes); a prize, taken (she stays afloat as she was, her Down held). The convoy looks draw the flag. */
 		double Struck = -1.0, Lowered = -1.0;
 		bool bPrize = false;
+	};
+
+	/**
+	 * Who carries the ships on the sea as it is drawn, in place of the show's own table of swings (the row "hullsea":
+	 * Battle/HullSeaRide). Asked for every ship but a submarine as each frame is told, and only what is told of her changes: how
+	 * she heels, pitches and lifts. Nothing the show decides, counts or checks reads any of it.
+	 */
+	class Rider
+	{
+	public:
+		virtual ~Rider() = default;
+		/** At battle time T: Her as told so far, with her place, way and class; to be set, her Heel, Pitch, SeaPitch, Heave
+		 * and StemSea. TurnHeel: her lean in the turn she is in (degrees, as Heel). */
+		virtual void Ride(double T, double TurnHeel, ShipOut& Her) = 0;
 	};
 
 	/** One aircraft of a carrier's strike or a raid from the coast, as it is to be drawn. */
@@ -729,6 +748,25 @@ namespace SeaShow
 		 * it waits beside a ship for the salvo on its way to her, which found no room left by the destroyers' fire elsewhere. */
 		int Kept = 0;
 		double KeptWithin = 900.0;
+		/**
+		 * The room while a column is one moving picture with the water it flings out (the row seafling and its film there:
+		 * FBattleEffects::HasFilmFling): 34 pieces of the kit's 3,000, not 300 to 450. In the room as made, near half of the
+		 * shells that fell found it full and threw up nothing, some of them 160 m from the film camera
+		 * (Tools/sea_director: a battle of 21 ships had up to 65 to stand at once).
+		 */
+		void Filmed()
+		{
+			Most = 48;
+			FarMost = 36;
+			CloseMost = 7;
+		}
+		/** So many at once within Close of the eye, and the Kept besides (0: as many as there is room for): each of them fills
+		 * much of the picture, and a dozen would paint it ten times over. */
+		int CloseMost = 0;
+		static constexpr double Close = 400.0;
+		/** Whether a shell's fall is heard as well as seen: every one near the eye, and of those farther off as many as when
+		 * no more than 14 stood, so that the sea far away does not take the sounds of the guns. */
+		bool Heard(double T, double FromEye) const { return FromEye <= Near || Standing(T) <= 14; }
 		int Peak = 0, Given = 0, Refused = 0;
 		bool Take(double T, double FromEye);
 		int Standing(double T) const;
@@ -743,7 +781,7 @@ namespace SeaShow
 		struct Lot
 		{
 			double Until = 0.0;
-			bool bFar = false;
+			bool bFar = false, bClose = false;
 		};
 		std::vector<Lot> Lots;
 	};
@@ -904,6 +942,11 @@ namespace SeaShow
 		 * her bow than that. */
 		static constexpr double DeckGunArc = 145.0, MerchantGunArc = 150.0;
 
+		/** Who carries the ships on the sea (none: the show's own table); kept by the caller for as long as the show has it. */
+		void SetRider(Rider* To) { Carrier = To; }
+		/** Whether the waves carry them: how often she meets one is then in her ride already. */
+		bool Ridden() const { return Carrier != nullptr; }
+
 		/** Where the camera is (board metres): columns and screens near it come first when the room is short. */
 		Vec Eye;
 
@@ -1022,6 +1065,7 @@ namespace SeaShow
 			double Hdg = 0.0, Spd = 0.0, Rate = 0.0; // radians, m/s, radians a second
 			double Heel = 0.0, Pitch = 0.0, Heave = 0.0;
 			double DiveAngle = 0.0; // a boat's angle diving or surfacing (degrees, plus bow up), in her Pitch
+			double SeaPitch = 0.0; // her pitch before it was held to the level sea that is drawn (ShipOut's)
 			double Back = 0.0;      // a follower: metres of track behind her leader, as she has closed up so far
 			double SOn = 0.0;       // a follower: where she is along his track (how far he had steamed when he passed there)
 			double Roll0 = 0.0, RollT = 10.0, PitchT = 7.0; // her own phase on the swell, and her roll and pitch periods
@@ -1358,6 +1402,7 @@ namespace SeaShow
 		};
 		std::map<int, Hunted> Hunts; // by hull key: only boats of the other side, once anything has touched them
 		int MySide = -1;
+		Rider* Carrier = nullptr;
 		std::vector<ShipOut> OutShips;
 		std::vector<PlaneOut> OutPlanes;
 		std::vector<TorpOut> OutTorps;

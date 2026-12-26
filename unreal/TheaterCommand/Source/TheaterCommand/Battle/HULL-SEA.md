@@ -1,0 +1,76 @@
+# The sea against the ships (row `hullsea`)
+
+The owner, 25 December 2026, of ships in the sea battles: "Make the waves dynamic hitting the hull", "So it just isn't gliding".
+
+Row `hullsea`, launch word `-TheaterSeaHull=1`, material `M_HullWash`. Looks only: nothing the show decides, counts or checks reads
+any of it. A submarine keeps the show's own ride (her men on the casing stand by it).
+
+## What is seen
+
+1. **She rides the waves.** Each ship heels, pitches and lifts by the water that stands down both her sides, on a damped spring of her
+   own period. A destroyer is lively, a battleship slow and small. Her lean in a turn, a list and a sinking are as before.
+2. **The waves strike her side.** Water heaps against the side it comes to, is thrown up white where it comes fast (highest at her
+   bows, going into the sea), falls back, runs off in streaks and leaves foam that drifts aft along her.
+3. **On either sea.** On the new sea (row `realsea`) she rides the very waves that are drawn, and the water at her side is raised and
+   lowered in the wakes' picture. On today's level sea she rides waves made for her alone, which are not drawn: the thrown water
+   starts at the level sea, and the foam beside her is the torn foam's (row `seafoam`).
+
+## Where
+
+| File | What it does |
+| --- | --- |
+| `Battle/HullSea.h/.cpp` | Plain C++. `Swells`: the waves under the level sea. `Fleet::Move`: one ship's ride and the water at 41 places down each side. `Hit`: a wave that struck hard |
+| `Battle/HullSeaRide.h/.cpp` | Plain C++. `Riders`: the ships of a battle, as `SeaShow::Rider`; what the scene and the tests both use |
+| `Battle/HullWash.h/.cpp` | Plain C++. The sheet of water on her plating: where her plates are (`Take`), what lies on them this frame (`Lay`) |
+| `Battle/HullWashInk.inl` | The sheet's look, one text for the chip and the cloud (`M_HullWash`, `Tools/build_content.py`) |
+| `Battle/HullSeaScene.h/.cpp` | Unreal's side: up to five sheets on the ships nearest the eye |
+| `Battle/FleetWake`: `SideWash`, `Window::LayWash` | The new sea's water and foam beside her |
+| `Battle/SeaFoam.cpp`: `Ship::Wash` | The same beside her on the level sea |
+| `Battle/SeaBattle.cpp`: `OpenHullSea`, `CloseHullSea` | Where it joins the battle |
+
+A frame: `ShipsSea->Step` (the waves set to now), `Show.Advance` (each ship asks `Riders::Ride`), `GatherWakes` (`Riders::Tell`),
+`Stage->Advance` (where each hull lies), `ShipsSea->Draw`.
+
+## For the spray
+
+`FHullSeaScene::TakeHits` gives each wave that struck hard since it was last asked: place, way out, strength 0 to 1, how fast the water
+went up. `FHeavyWeather::Step` takes them, and nothing else may, for one reader empties the list: each throws a sheet of water off her
+side there (`SEA-SPLASH.md`, "A wave on a ship's side"). `Show.Ridden()` says that the waves carry the ships, so how often a ship meets them is already in her pitch
+(`FleetSpray::Hull::bTableRide` false), and `ShipOut::StemSea` is the wave at her stem, so that a sheet is thrown over her bow as she
+puts it into one.
+
+## On the Mac
+
+- `M_HullWash` is made when it is missing. After a change to it or to `HullWashInk.inl`: `TC_REBUILD=M_HullWash`.
+- The log says `Sea battle: the ships ride the waves ...` once, and at the end `Hull sea: ... ms each for the water on the ships'
+  plating`. The ride itself is in the show's own time.
+- In the cloud, one thread: the ride and the sides 0.1 ms a picture in a small battle, 0.3 to 0.5 ms with 36 ships; 0.04 ms a sheet.
+- Right: at any moment some ships are heeled and some are not; white water jumps up a destroyer's bow and falls back; behind it the
+  plating is wet. Wrong: every ship swinging together; a white band that stays the same height all along her; water hanging clear of
+  the sea; a ship's red bottom bare for more than a moment.
+
+## Traps
+
+- A mesh's texture places are held in half floats: a pattern that runs along her for minutes has to be moved by a number of the
+  material (`Ran`, which comes round every 1,000 m), or it turns to steps.
+- Rags finer than two of the sheet's columns flicker as they go by them.
+- White laid evenly all along her reads as a painted slab. It has to lie in patches, and be thinner the higher it stands.
+- White duller than the foam on the sea beside it reads as gray smoke on her paint: the two have to be one white (`Lit`, and `Heaps` in
+  the ink).
+- A sheet of water with bare sea at its foot looks pasted on her: what is thrown up comes down as torn foam 3 to 8 m beside her
+  (`Tell`'s `Fresh`, and the net's reach in `SeaFoam::Lay`).
+- Thrown up at one place and not at the next, it ends in an upright line on her plates, as if cut off. It needs shoulders (`Shoulder`,
+  `Fades`) and has to lean aft the higher it hangs (`Trails` in `HullWash.cpp`).
+- `look`'s single pictures all begin anew, so the patches lie at the same places along her in each of them, whatever `t` says: a gap
+  that seems to belong to a part of the ship is the noise's. Another `speed=` moves it.
+- Her side may rise about half a metre on the level sea and no more (`BandDeep` in `HullSea.cpp`): the black band at her waterline
+  reaches no deeper, on a battleship as on a destroyer, and under it she is red.
+- Her own bow wave must not end in a clean line on her plates (`Leaps` in `HullWash::Lay`).
+- On the level sea the sheet starts at the sea that is drawn, not at the wave she rides, or it hangs in the air.
+- A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
+
+## Checks
+
+`Tools/hull_sea/run.sh` (the waves, the rides, the plating, and each recorded battle played with and without it);
+`Tools/fleet_sea/scene_test ... hull=1` (the new sea's wakes with it); `Tools/fleet_sea/look ... hullsea=1` (pictures; `stage=2` for
+today's sea; `rides=` and `frame=` for a film); `Tools/fleet_sea/chip_check.py` (the ink through a real shader compiler).

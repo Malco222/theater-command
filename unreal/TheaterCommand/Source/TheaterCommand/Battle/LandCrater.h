@@ -91,6 +91,10 @@ namespace LandCrater
 		/** The soil lying loose (Field::bLoose): how many lumps of it lie on the rim and down the bowl's sides, over what is
 		 * laid without them; 0 none of it, the hole as before to the byte. Under a hand high, and not read by TopAt. */
 		int Lumps = 0;
+		/** Beside a hedge bank, the banks' rise (Field::Bank; none: no bank within its reach): its thrown soil lies up the bank's
+		 * face and ends at the top (Avoid), and a side whose faces would stand clear of the ground, spanning from the bank down
+		 * to the field, is drawn in till they lie on it. Read only with Vary. */
+		const std::function<double(double X, double Y)>* Bank = nullptr;
 	};
 
 	/** A flooded hole's water (Size::Puddle): murky brown-grey, darker than the mud round it, as water shows from
@@ -153,8 +157,8 @@ namespace LandCrater
 	 * normal toward its edge (by the slope of Height across the drawn ground's spacing where none is given), so it is
 	 * lit as the ground round it. The thrown soil runs a metre and a half or so past its reach, feathered into the
 	 * ground with a broken edge, laid on Thin where given (the ground as drawn, its flat triangles), on Height where not,
-	 * its thin edge 2 mm over it. Avoid (read only with Size::Vary): where an older hole's bowl is (Field::InCut); the
-	 * thrown soil is drawn back to stop at its rim, never laid across it.
+	 * its thin edge 2 mm over it. Avoid (read only with Size::Vary): where an older hole's bowl is (Field::InCut) or a
+	 * hedge bank falls away behind its top (Field::Bank); the thrown soil is drawn back to stop there, never laid across.
 	 */
 	void Lay(double X, double Y, const Size& S, const Soil& Paint, uint64_t Seed, const HeightFn& Height, double Lift, LandField::Mesh& Out,
 		const ColourFn& Under = ColourFn(), std::vector<double>* OutCut = nullptr, const UpFn& Lit = UpFn(), const HeightFn& Thin = HeightFn(),
@@ -276,6 +280,11 @@ namespace LandCrater
 		/** The ground's height as drawn (LandField::Ground::DrawnZ), for the thrown soil to lie on, over Height where
 		 * that is higher and not in an older hole's cut (Lay's Thin; set before the first Add; none: Height). */
 		HeightFn Drawn;
+		/** The hedge banks' rise over the land (LandField::Ground::BankRise; none: the land as it was). A hole's thrown soil
+		 * lies up the near face of a bank and ends at its top (Size::Bank, so only with bVariety): its outer rings are one to
+		 * two metres apart, and laid right over a bank their triangles stood out of it as pale pyramids and blades. Set
+		 * before the first Add. */
+		RiseFn Bank;
 		/**
 		 * The trenches dug before the battle (release 2, on trial "trenches": LandTrench::Works::StandsAt; none: no such
 		 * thing): whether anything of theirs stands at X, Y, Z the field's height in and theirs out, bIn in a trench, where

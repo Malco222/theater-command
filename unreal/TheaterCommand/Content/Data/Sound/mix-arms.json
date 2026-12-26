@@ -1,5 +1,5 @@
 {
-	"_what": "Rifles, machine guns, submachine guns, aircraft's guns, rounds striking an aircraft and two aircraft running into each other, deeper and each with several takes (the ship list's row \"armsound\", -TheaterArmsSound). Laid over mix.json and, where it is on, mix-deep.json (Battle/BattleMix.cpp); mix-alarm.json lies over it. Every take is real recordings laid over each other: most of the guns were recorded at two metres on the Australian War Memorial's range (Lee-Enfield, Bren, Lewis, Thompson, MP 38), the .50 and the rest are the pack's own with the low thump and the echo they lacked. How each is cut: sound/arms-1225/recipes in the shared folder; credits: Sounds/Real/CREDITS.md.",
+	"_what": "Rifles, machine guns, aircraft's guns, rounds striking an aircraft and two aircraft running into each other, deeper and each with several takes (the ship list's row \"armsound\", -TheaterArmsSound). Submachine guns keep mix.json's: the player liked the old ones better (his mark of 26 December). Laid over mix.json and, where it is on, mix-deep.json (Battle/BattleMix.cpp); mix-alarm.json lies over it. Every take is real recordings laid over each other: most of the guns were recorded at two metres on the Australian War Memorial's range (Lee-Enfield, Bren, Lewis, Thompson, MP 38), the .50 and the rest are the pack's own with the low thump and the echo they lacked. How each is cut: sound/arms-1225/recipes in the shared folder; credits: Sounds/Real/CREDITS.md.",
 	"_licence": "The takes hold Australian War Memorial recordings (CC BY-NC 3.0 AU, non-commercial): their files stay out of the public repository and reach the Mac in a bundle. Where one is missing the game is silent for it, so the row needs its recordings.",
 	"byNation": {
 		"rifle": {
@@ -27,12 +27,6 @@
 			"USA": ["arms_bar_01", "arms_bar_02", "arms_bar_03", "arms_browning_01", "arms_browning_02", "arms_browning_03"],
 			"*": ["arms_bren_01", "arms_bren_02", "arms_bren_03", "arms_bren_04"],
 			"_note": "The Bren by itself; the Lewis stands in for the DP-27 (both about 550 a minute); the BAR is the Garand's report at the BAR's slow rate (the same .30-06 round), the Browning a real one fired from a tank under those reports. The MG 34 (tanks and mounts) is the Mauser's report, the same 7.92 mm round, at the MG 34's rate"
-		},
-		"smg": {
-			"GER": ["arms_mp38_01", "arms_mp38_02", "arms_mp38_03"],
-			"ITA": ["arms_mp38_01", "arms_mp38_02", "arms_mp38_03"],
-			"SOV": ["arms_ppsh_01", "arms_ppsh_02", "arms_ppsh_03"],
-			"*": ["arms_thompson_01", "arms_thompson_02", "arms_thompson_03", "arms_thompson_04"]
 		}
 	},
 	"land": {
@@ -87,17 +81,6 @@
 			"HmgType92": ["arms_slowmg_01", "arms_slowmg_02"],
 			"HmgHotchkiss": ["arms_slowmg_01", "arms_slowmg_02"],
 			"HmgBreda37": ["arms_slowmg_01", "arms_slowmg_02"]
-		},
-		"smgCue": {
-			"onsets": {
-				"arms_thompson_01": [0.0, 0.089, 0.174, 0.254],
-				"arms_thompson_02": [0.0, 0.083, 0.16, 0.239],
-				"arms_thompson_03": [0.0, 0.075, 0.154, 0.23, 0.317],
-				"arms_thompson_04": [0.0, 0.075, 0.151, 0.222, 0.296],
-				"arms_mp38_01": [0.0, 0.118, 0.234, 0.351],
-				"arms_mp38_02": [0.0, 0.116, 0.232, 0.347],
-				"arms_mp38_03": [0.0, 0.118, 0.229, 0.344, 0.458]
-			}
 		},
 		"cracks": {"single": ["bullet_crack", "crack_woods_01", "arms_crack_01", "arms_crack_02", "arms_crack_03", "arms_crack_04", "arms_crack_05"]},
 		"acoustics": {

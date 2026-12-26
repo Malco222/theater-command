@@ -2,11 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <set>
+#include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -94,7 +98,9 @@ namespace LandScape
 			CTimber = 3, // a splintered beam's end, a lath
 			CGrass = 4,  // a worn grass tuft
 			CWeed = 5,   // a dry weed
-			CLeaf = 6    // (on trial, "outskirts") a leafy plant of the gardens in its row: a cabbage, a potato
+			CLeaf = 6,   // (on trial, "outskirts") a leafy plant of the gardens by itself
+			CSpuds = 7,  // (the same, with "beetrows") a metre of a row of potatoes, three plants
+			CHeads = 8   // a metre of a row of cabbages, two
 		};
 		/** With its country round it (on trial, "outskirts") that fills the first clutter slots and the city's own come after. */
 		constexpr int CountryClut = 6;
@@ -3650,6 +3656,7 @@ namespace LandScape
 				const double Pick = Unit(Hash(S, 0xA417));
 				Mark = Sty == South ? (Pick < 0.55 ? KDome : Pick < 0.8 ? KSpire : KStation) : Sty == East ? (Pick < 0.45 ? KSpire : Pick < 0.8 ? KDome : KStation) : (Pick < 0.65 ? KSpire : KStation);
 				if (F.Tried("outskirts")) MakeLand(F, S);
+				bYards = Land && F.Tried("yards");
 			}
 			Look Which() const override { return Look::City; }
 			Look Country() const override { return Land ? Land->Which() : Look::City; }
@@ -3750,6 +3757,198 @@ namespace LandScape
 				double Edge = 0.0;
 				int Grows = 0; // 0 grass, 1 dug over, 2 potatoes, 3 cabbages, 4 roots and onions, 5 corn or beans
 			};
+			/**
+			 * The yards of the suburbs' houses (on trial, "yards"): each house stands on its own plot, from a board fence along the
+			 * dirt street to the middle of the block, where the plot of the house behind it begins. In front and round the
+			 * house a trodden yard with grass at its edges; behind it the kitchen garden, in beds that run away from the street,
+			 * grown as the gardens outside the city are; one in five left when its people fled, and gone to weeds. In the frame
+			 * of its block (metres from the middles of the two streets at its low corner).
+			 */
+			struct Home
+			{
+				uint64_t Key = 0;
+				double U0 = 0.0, U1 = 0.0, V0 = 0.0, V1 = 0.0;
+				/** The side its street runs on, as the blocks are walked: 0 the low V, 1 the high U, 2 the high V, 3 the low U. */
+				int Faces = 0;
+				/** Along its street, from the plot's corner: the house's two ends and the gate's middle; and how far in from the
+				 * fence its back wall stands. */
+				double House0 = 0.0, House1 = 0.0, Gate = 0.0, Back = 0.0;
+				bool bLeft = false;
+				double Wide() const { return Faces % 2 == 0 ? U1 - U0 : V1 - V0; }
+				double Long() const { return Faces % 2 == 0 ? V1 - V0 : U1 - U0; }
+				bool Holds(double U, double V) const { return U >= U0 && U < U1 && V >= V0 && V < V1; }
+				/** A place of the block as metres along the street's fence and in from it, and back. */
+				void Into(double U, double V, double& Along, double& Up) const
+				{
+					Along = Faces == 0 ? U - U0 : Faces == 1 ? V - V0 : Faces == 2 ? U1 - U : V1 - V;
+					Up = Faces == 0 ? V - V0 : Faces == 1 ? U1 - U : Faces == 2 ? V1 - V : U - U0;
+				}
+				void From(double Along, double Up, double& U, double& V) const
+				{
+					U = Faces == 0 ? U0 + Along : Faces == 1 ? U1 - Up : Faces == 2 ? U1 - Along : U0 + Up;
+					V = Faces == 0 ? V0 + Up : Faces == 1 ? V0 + Along : Faces == 2 ? V1 - Up : V1 - Along;
+				}
+			};
+			/** A house as it was set down beside a suburb's street: its block, the side, its middle along that side (metres from the
+			 * low corner's street), its length and how far in from the fence its back wall stands. */
+			struct Sited
+			{
+				int I = 0, J = 0, Side = 0;
+				double Mid = 0.0, Long = 0.0, Back = 0.0;
+			};
+			/** Where the fences stand, from the middle of the street. */
+			double FenceAt() const { return 0.5 * Suburb.Street + 0.9; }
+			static uint64_t BlockKey(int I, int J) { return static_cast<uint64_t>(static_cast<uint32_t>(I)) << 32 | static_cast<uint32_t>(J); }
+			void LayYards(const std::vector<Sited>& Houses)
+			{
+				std::map<std::pair<int, int>, std::vector<Sited>> Blocks;
+				for (const Sited& H : Houses) Blocks[{ H.J, H.I }].push_back(H);
+				const double PU = Suburb.PU, PV = Suburb.PV, Edge = FenceAt();
+				for (std::pair<const std::pair<int, int>, std::vector<Sited>>& Block : Blocks)
+				{
+					std::vector<Sited>& All = Block.second;
+					std::sort(All.begin(), All.end(), [](const Sited& A, const Sited& B) { return A.Side != B.Side ? A.Side < B.Side : A.Mid < B.Mid; });
+					const uint64_t Of = Hash(Seed ^ 0x7A2D, BlockKey(Block.first.second, Block.first.first));
+					const size_t First = Steads.size();
+					// (the houses on the block's short sides first: their plots cut into the corner ones')
+					for (const int Side : { 1, 3, 0, 2 })
+						for (size_t K = 0; K < All.size(); ++K)
+						{
+							const Sited& H = All[K];
+							if (H.Side != Side) continue;
+							Home One;
+							One.Key = Hash(Of, static_cast<uint64_t>(K));
+							One.Faces = Side;
+							const bool bAlongU = Side % 2 == 0;
+							const double End = (bAlongU ? PU : PV) - Edge;
+							double A0 = std::max(Edge, H.Mid - 13.0), A1 = std::min(End, H.Mid + 13.0);
+							if (A0 - Edge < 5.0) A0 = Edge;
+							if (End - A1 < 5.0) A1 = End;
+							const Sited* const Low = K > 0 && All[K - 1].Side == Side ? &All[K - 1] : nullptr;
+							const Sited* const High = K + 1 < All.size() && All[K + 1].Side == Side ? &All[K + 1] : nullptr;
+							if (Low && H.Mid - Low->Mid < 34.0) A0 = 0.5 * (H.Mid - 0.5 * H.Long + Low->Mid + 0.5 * Low->Long);
+							if (High && High->Mid - H.Mid < 34.0) A1 = 0.5 * (H.Mid + 0.5 * H.Long + High->Mid - 0.5 * High->Long);
+							if (bAlongU)
+							{
+								One.U0 = A0;
+								One.U1 = A1;
+								One.V0 = Side == 0 ? Edge : 0.5 * PV;
+								One.V1 = Side == 0 ? 0.5 * PV : PV - Edge;
+							}
+							else
+							{
+								constexpr double Deep = 25.0;
+								One.U0 = Side == 3 ? Edge : PU - Edge - Deep;
+								One.U1 = Side == 3 ? Edge + Deep : PU - Edge;
+								// (never over a long side's house, nor its back step)
+								for (const Sited& Long : All)
+								{
+									if (Long.Side % 2 != 0 || Long.Mid + 0.5 * Long.Long < One.U0 - 1.0 || Long.Mid - 0.5 * Long.Long > One.U1 + 1.0) continue;
+									if (Long.Side == 0) A0 = std::max(A0, Edge + Long.Back + 1.6);
+									else A1 = std::min(A1, PV - Edge - Long.Back - 1.6);
+								}
+								if (A1 - A0 < H.Long + 1.0) continue;
+								One.V0 = A0;
+								One.V1 = A1;
+							}
+							const bool bTurned = Side == 2 || Side == 3; // (metres along run from the high corner there)
+							const double Mid = bTurned ? A1 - H.Mid : H.Mid - A0;
+							One.House0 = Mid - 0.5 * H.Long;
+							One.House1 = Mid + 0.5 * H.Long;
+							One.Back = H.Back;
+							// (the gate on the wider side of the house, for a cart)
+							One.Gate = One.House0 > One.Wide() - One.House1 ? std::max(2.2, One.House0 - 2.6) : std::min(One.Wide() - 2.2, One.House1 + 2.6);
+							One.bLeft = Unit(Hash(One.Key, 5)) < 0.2;
+							Steads.push_back(One);
+						}
+					SteadsOf[BlockKey(Block.first.second, Block.first.first)] = { static_cast<uint32_t>(First), static_cast<uint32_t>(Steads.size()) };
+				}
+			}
+			/** The yard a place lies in, and where in it; null in the street, on waste ground and outside the suburbs. */
+			const Home* HomeAt(double X, double Y, double& Along, double& Up) const
+			{
+				if (!bYards || SteadsOf.empty()) return nullptr;
+				double U, V;
+				Suburb.ToGrid(X, Y, U, V);
+				const double Fu = std::floor(U / Suburb.PU), Fv = std::floor(V / Suburb.PV);
+				const auto Of = SteadsOf.find(BlockKey(static_cast<int>(Fu), static_cast<int>(Fv)));
+				if (Of == SteadsOf.end()) return nullptr;
+				U -= Fu * Suburb.PU;
+				V -= Fv * Suburb.PV;
+				for (uint32_t K = Of->second.first; K < Of->second.second; ++K)
+					if (Steads[K].Holds(U, V))
+					{
+						Steads[K].Into(U, V, Along, Up);
+						return Quarter(X, Y) == 1 ? &Steads[K] : nullptr;
+					}
+				return nullptr;
+			}
+			const Home* HomeAt(const Spot& S, double& Along, double& Up) const { return S.Kind == KVillage && S.bLaid ? HomeAt(S.X, S.Y, Along, Up) : nullptr; }
+			/** Whether a suburb's dirt street runs here: metres from its middle (less than nothing on its low side), and whether
+			 * another meets it. */
+			bool CartWay(double X, double Y, double& Off, bool& bMeets) const
+			{
+				double U, V;
+				Suburb.ToGrid(X, Y, U, V);
+				const double Du = U - Suburb.PU * std::round(U / Suburb.PU), Dv = V - Suburb.PV * std::round(V / Suburb.PV);
+				Off = std::fabs(Du) < std::fabs(Dv) ? Du : Dv;
+				bMeets = std::max(std::fabs(Du), std::fabs(Dv)) < 0.5 * Suburb.Street + 0.4;
+				return std::fabs(Off) < FenceAt();
+			}
+			/**
+			 * The carts' ruts for the fields' map: metres from the middle of the street (well past its verge: the map's points
+			 * are two metres apart, and beside one that knows nothing of the street a second middle would be read), and
+			 * half its cart way's width, nothing where no rut nor verge shows. Where two streets meet, the one along the
+			 * blocks runs on through and the other's ruts end in the dust before it.
+			 */
+			void Ruts(double X, double Y, double& Cart, double& Half) const
+			{
+				double U, V;
+				Suburb.ToGrid(X, Y, U, V);
+				const double Du = U - Suburb.PU * std::round(U / Suburb.PU), Dv = V - Suburb.PV * std::round(V / Suburb.PV);
+				// (no rut within a point of where the one street's metres give way to the other's: between two points that tell of
+				// two streets a middle lies that is neither's)
+				const bool bAlong = std::fabs(Dv) < 5.0 || std::fabs(Du) >= 7.9;
+				Cart = bAlong ? Dv : Du;
+				Half = 0.0;
+				if (bAlong ? std::fabs(Dv) < (std::fabs(Du) < 3.4 ? 1.8 : std::fabs(Du) < 10.0 ? 3.0 : 5.2) : std::fabs(Du) < 5.2 && std::fabs(Dv) > 7.0) Half = 2.4;
+			}
+			/** The kitchen garden behind a suburb's house: its bed at a place, its Edge less than nothing where none is. */
+			Plot YardBed(const Home& H, double Along, double Up) const
+			{
+				constexpr double Path = 0.6;
+				Plot B;
+				const double From = H.Back + 2.4, Deep = H.Long() - From;
+				if (Deep < 5.0)
+				{
+					B.Edge = -9.0;
+					return B;
+				}
+				// (up to four beds side by side, no two of a width)
+				const int Beds = std::clamp(static_cast<int>(std::lround(H.Wide() / (5.6 + 3.2 * Unit(Hash(H.Key, 11))))), 1, 4);
+				double At = 0.0, Next = 0.0;
+				int Which = 0;
+				for (; Which < Beds; ++Which)
+				{
+					At = Next;
+					Next = Which + 1 == Beds ? H.Wide() : H.Wide() * (Which + 1.0 + 0.36 * (Unit(Hash(H.Key, 12u + static_cast<uint64_t>(Which))) - 0.5)) / Beds;
+					if (Along < Next) break;
+				}
+				B.Key = Hash(H.Key, 20, static_cast<uint64_t>(std::min(Which, Beds - 1)));
+				B.Edge = std::min({ Along - At - Path, Next - Along - Path, Up - From, H.Long() - Up - Path });
+				B.Grows = H.bLeft ? 0 : GrowsIn(B.Key);
+				if (B.Grows == 5) B.Grows = 2; // (corn is for the fields: behind a house potatoes, the winter's food)
+				return B;
+			}
+			/** Metres of yard that feet have worn: from the gate to the house and round it, 0 (grass) to 1 (bare earth). */
+			double Trod(const Home& H, double Along, double Up) const
+			{
+				const double DA = std::max({ H.House0 - Along, Along - H.House1, 0.0 }), DU = std::max({ H.Back - 9.0 - Up, Up - H.Back, 0.0 });
+				const double Round = Smooth(3.4, 0.9, std::hypot(DA, DU));
+				// (the way in: from the gate along the house to its back)
+				const double Way = Up < H.Back + 2.0 ? Smooth(2.1, 0.9, std::fabs(Along - H.Gate)) : 0.0;
+				return (H.bLeft ? 0.45 : 1.0) * std::max(Round, Way);
+			}
 			/** One family's plot: its key and size, and how far along its width and up its length a place lies. */
 			struct Lot
 			{
@@ -3767,8 +3966,22 @@ namespace LandScape
 				L.Up = (V - Iv) * L.Long;
 				return L;
 			}
+			/** What a garden's bed grows this month, by its own number. */
+			int GrowsIn(uint64_t Key) const
+			{
+				const double P = Unit(Hash(Key, 3));
+				const int M = std::clamp(Fd.Month, 1, 12);
+				// (dug over in autumn and in spring, planted by May, lifted from September on; one plot in six let go to grass)
+				if (P < 0.16) return 0;
+				if (M >= 11 || M <= 3) return P < 0.3 ? 3 : 1;
+				if (M == 4) return P < 0.75 ? 1 : 4;
+				if (M == 9 || M == 10) return P < 0.55 ? 1 : P < 0.8 ? 3 : 4;
+				return P < 0.26 ? 1 : P < 0.56 ? 2 : P < 0.76 ? 3 : P < 0.9 ? 4 : 5;
+			}
 			Plot BedAt(const Spot& S) const
 			{
+				double Along, Up;
+				if (const Home* const H = HomeAt(S, Along, Up)) return YardBed(*H, Along, Up);
 				constexpr double Path = 0.7;
 				const Lot L = LotAt(S);
 				const int Beds = 2 + static_cast<int>(2.0 * Unit(Hash(L.Key, 1)));
@@ -3777,14 +3990,7 @@ namespace LandScape
 				Plot B;
 				B.Key = Hash(L.Key, 2, static_cast<uint64_t>(Which));
 				B.Edge = std::min({ L.Along - Path, L.Wide - L.Along - Path, L.Up - Which * Deep - Path, (Which + 1.0) * Deep - L.Up - Path });
-				const double P = Unit(Hash(B.Key, 3));
-				const int M = std::clamp(Fd.Month, 1, 12);
-				// (dug over in autumn and in spring, planted by May, lifted from September on; one plot in six let go to grass)
-				if (P < 0.16) B.Grows = 0;
-				else if (M >= 11 || M <= 3) B.Grows = P < 0.3 ? 3 : 1;
-				else if (M == 4) B.Grows = P < 0.75 ? 1 : 4;
-				else if (M == 9 || M == 10) B.Grows = P < 0.55 ? 1 : P < 0.8 ? 3 : 4;
-				else B.Grows = P < 0.26 ? 1 : P < 0.56 ? 2 : P < 0.76 ? 3 : P < 0.9 ? 4 : 5;
+				B.Grows = GrowsIn(B.Key);
 				return B;
 			}
 			static LandField::Lies LiesOfBed(int Grows)
@@ -3798,6 +4004,13 @@ namespace LandScape
 				const double Own = 0.92 + 0.16 * Unit(Hash(B.Key, 4));
 				const Tone Soil = Mixed(Rgb(96, 80, 62), Grass, 0.08), Trodden = Mixed(Rgb(122, 108, 86), Grass, 0.3);
 				Tone T = Grass;
+				// (what stands in rows is painted as leaf and soil together, as a field of beet is: near the camera the ground's
+				// surface makes hoed soil of it, and out of a bed painted too brown that came out wine red)
+				if (B.Grows >= 2 && B.Grows <= 4 && RowsStand())
+				{
+					T = Varied(Mixed(Soil, B.Grows == 2 ? Rgb(90, 112, 56) : B.Grows == 3 ? Rgb(98, 120, 76) : Rgb(98, 118, 60), 0.74), Own, 0.0);
+					return S.bFine ? Mixed(T, Trodden, Smooth(0.35, -0.25, B.Edge)) : T;
+				}
 				switch (B.Grows)
 				{
 				case 1: T = Soil; break;
@@ -3920,13 +4133,68 @@ namespace LandScape
 			bool FarRows() const override { return Land && Land->FarRows(); }
 			bool IsCorn(int C) const override { return Land && C != Gardens ? Land->IsCorn(C) : Region::IsCorn(C); }
 			LandField::Lies LiesOf(int C) const override { return !Land ? Region::LiesOf(C) : C == Gardens ? LandField::Lies::Planted : Land->LiesOf(C); }
-			bool IsBeet(int C) const override { return Land && C != Gardens && Land->IsBeet(C); }
-			bool BeetAt(const Spot& S) const override { return Land && S.Crop != Gardens && Land->BeetAt(S); }
+			/** Whether the gardens' plants stand in the rows the ground draws, as beet does in its field ("beetrows", June to
+			 * October there and here): else each bed's lie strewn over it. */
+			bool RowsStand() const
+			{
+				const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
+				return Land && Fd.Tried("beetrows") && Season >= 6 && Season <= 10;
+			}
+			bool IsBeet(int C) const override { return Land && (C == Gardens ? RowsStand() : Land->IsBeet(C)); }
+			bool BeetAt(const Spot& S) const override
+			{
+				double Along, Up;
+				if (!Land || (S.Crop != Gardens && !HomeAt(S, Along, Up))) return Land && S.Kind != KVillage && Land->BeetAt(S);
+				if (!RowsStand() || (S.Kind == KVillage && S.bNear)) return false;
+				const Plot B = BedAt(S);
+				return B.Grows >= 2 && B.Grows <= 4 && B.Edge > 0.3;
+			}
+			LandField::Base RowOf(const Spot& S) const override
+			{
+				if (!Land || (S.Crop != Gardens && S.Kind != KVillage)) return Land ? Land->RowOf(S) : LandField::Base::Beet;
+				const int Grows = BedAt(S).Grows;
+				return Grows == 2 ? ClutOf(CSpuds) : Grows == 3 ? ClutOf(CHeads) : LandField::Base::Beet;
+			}
+			bool Yards() const override { return bYards; }
+			bool SuburbAt(const Spot& S, Yarded& Out) const override
+			{
+				if (!bYards || S.Kind != KVillage || !S.bLaid || Quarter(S.X, S.Y) != 1) return false;
+				double Along, Up, Off = 0.0;
+				bool bMeets = false;
+				Ruts(S.X, S.Y, Out.Cart, Out.CartHalf);
+				if (const Home* const H = HomeAt(S, Along, Up))
+				{
+					const Plot B = YardBed(*H, Along, Up);
+					Out.Edge = 99.0;
+					if (B.Edge > 0.0 && B.Grows > 0 && !S.bNear)
+					{
+						Out.Lie = LiesOfBed(B.Grows);
+						Out.Angle = Suburb.Axis + (H->Faces % 2 == 0 ? 0.5 * Pi : 0.0);
+						Out.Edge = B.Edge + 0.7; // (as a strip's: a stride of trodden ground between bed and bed)
+						return true;
+					}
+					const double Bare = S.bNear ? 1.0 : Trod(*H, Along, Up);
+					Out.Cover = (H->bLeft ? 0.8 : 0.42) * (1.0 - Bare);
+					Out.Awns = H->bLeft ? 0.4 : 0.1;
+					return true;
+				}
+				if (CartWay(S.X, S.Y, Off, bMeets))
+				{
+					Out.Cover = bMeets ? 0.0 : 0.2;
+					return true;
+				}
+				// (waste ground between the plots: nobody mows it)
+				Out.Cover = 0.75;
+				Out.Awns = 0.5;
+				return true;
+			}
+			bool IsGarden(int C) const override { return Land && (C == Gardens || Land->IsGarden(C)); }
 			bool LiesInStrips(int C) const override { return Land && (C == Gardens || Land->LiesInStrips(C)); }
 			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
 			{
 				if (!Land) return Region::LiesAt(S, Angle);
 				if (S.Crop != Gardens) return Land->LiesAt(S, Angle);
+				if (BedAt(S).Edge < 0.3) return LandField::Lies::None; // (a path between two beds is trodden, not planted: BeetAt's bar)
 				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length)
 				return LiesOfBed(BedAt(S).Grows);
 			}
@@ -4013,6 +4281,30 @@ namespace LandScape
 				return Mixed(T, Rgb(52, 48, 44), 0.45 * Burn);
 			}
 
+			/** A suburb on trial ("yards"): its dirt streets between grassy verges, the yards, their beds, and what lies waste. */
+			Tone YardTone(const Spot& S) const
+			{
+				const Tone Earth = Varied(Rgb(118, 103, 83), 1.0 + 0.05 * S.N2, 0.0), Green = Varied(Grass, 0.95 + 0.08 * S.N1, 0.0);
+				const double Patch = Noise(S.X / 3.1, S.Y / 3.1, Seed ^ 0x6AA), Broad = Noise(S.X / 14.0, S.Y / 14.0, Seed ^ 0x6A9), Dusty = 0.05 + 0.16 * Ruin(S.X, S.Y);
+				double Along, Up, Off = 0.0;
+				bool bMeets = false;
+				Tone T;
+				if (const Home* const H = HomeAt(S, Along, Up))
+				{
+					const Plot B = YardBed(*H, Along, Up);
+					if (B.Edge > (S.bFine ? -0.3 : 0.0) && !S.bNear) return Mixed(H->bLeft ? Varied(Mixed(Green, Rgb(138, 128, 82), 0.35 + 0.2 * Patch), 0.92, 0.0) : Varied(GardenTone(S), B.Grows == 2 ? 0.8 : B.Grows == 4 ? 0.88 : 0.96, 0.0), Pt.Dust, 0.4 * Dusty); // (a bed in full leaf is darker than the grass)
+					const double Bare = S.bNear ? 1.0 : std::max(Trod(*H, Along, Up), (H->bLeft ? 0.2 : 0.42) * Smooth(0.0, 0.5, Patch + 0.5 * Broad));
+					T = Mixed(H->bLeft ? Varied(Green, 0.93, 0.02) : Green, Earth, 0.9 * Bare);
+				}
+				else if (CartWay(S.X, S.Y, Off, bMeets))
+				{
+					const double Out = std::fabs(Off);
+					T = Mixed(Varied(Earth, 1.1, 0.0), Mixed(Green, Earth, 0.25 + 0.3 * Smooth(0.0, 0.5, Patch)), bMeets ? 0.35 * Smooth(0.0, 0.5, Patch) : Smooth(2.3, 3.0, Out + 0.5 * Patch));
+				}
+				else T = Mixed(Varied(Green, 0.94, 0.0), Earth, 0.5 * Smooth(0.1, 0.55, Broad + 0.4 * Patch));
+				return Mixed(T, Pt.Dust, Dusty);
+			}
+
 			Tone Colour(const Spot& S) const override
 			{
 				if (Afield(S))
@@ -4038,6 +4330,7 @@ namespace LandScape
 					if (S.Drawn == 9) return Mixed(Pt.Dust, Pt.Char, 0.4); // (a building's floor)
 					const Grid& G = GridAt(S.X, S.Y);
 					const double In = G.StreetAt(S.X, S.Y);
+					if (bYards && Q == 1) return YardTone(S);
 					if (In > -1.0) return StreetTone(S, Q == 1);
 					// (the dust of the ruins lies over everything in the city, thicker where it is most broken)
 					const double Lies = 0.1 + 0.3 * Ruin(S.X, S.Y);
@@ -4100,24 +4393,57 @@ namespace LandScape
 				return Slot == CGrass ? Slab::Tuft : Slot == CWeed ? Slab::Weeds : Slab::None;
 			}
 
+			Grown GrowBed(const Plot& B, double Pick) const
+			{
+				if (B.Edge < 0.05) return Pick < 0.8 ? Grown{ ClutOf(CGrass), 0.9 } : Grown{ ClutOf(CWeed), 0.35 };
+				switch (B.Grows)
+				{
+				case 0: return Pick < 0.75 ? Grown{ ClutOf(CGrass), 2.0 } : Grown{ ClutOf(CWeed), 0.6 };
+				case 1: return Pick < 0.93 ? Grown{} : Grown{ ClutOf(CWeed), 0.3 };
+				case 5: return Pick < 0.7 ? Grown{ ClutOf(CWeed), 2.0 } : Grown{ ClutOf(CGrass), 0.7 };
+				default:
+					if (RowsStand()) return Grown{ ClutOf(CWeed), 0.3 }; // (what grows there stands in its rows: RowOf)
+					return Pick < 0.92 ? Grown{ ClutOf(CLeaf), 2.0 } : Grown{ ClutOf(CWeed), 0.3 };
+				}
+			}
+			/** What grows in a suburb's yards, along its dirt streets and on its waste ground (on trial, "yards"); the war's
+			 * bricks and tiles lie about the houses. */
+			Grown GrowYard(const Spot& S, double Pick, double Ru) const
+			{
+				double Along, Up, Off = 0.0;
+				bool bMeets = false;
+				const Home* const H = HomeAt(S, Along, Up);
+				if (Pick > 0.9) return Grown{ ClutOf(Pick < 0.96 ? CBrick : CTiles), 0.18 * Ru * (S.bNear ? 2.0 : H ? 0.5 : 0.25) };
+				Pick /= 0.9;
+				if (H)
+				{
+					const Plot B = YardBed(*H, Along, Up);
+					if (B.Edge > 0.05 && !S.bNear) return GrowBed(B, Pick);
+					const double Green = 1.0 - (S.bNear ? 0.9 : Trod(*H, Along, Up));
+					if (B.Edge > -0.7 && !H->bLeft) return Pick < 0.8 ? Grown{ ClutOf(CGrass), 0.7 * Green } : Grown{ ClutOf(CWeed), 0.3 };
+					return Pick < 0.75 ? Grown{ ClutOf(CGrass), (H->bLeft ? 2.0 : 1.5) * Green } : Grown{ ClutOf(CWeed), (H->bLeft ? 1.2 : 0.35) * Green };
+				}
+				if (CartWay(S.X, S.Y, Off, bMeets))
+				{
+					const double Out = std::fabs(Off), Verge = bMeets ? 0.15 : Smooth(2.1, 3.1, Out);
+					if (Pick < 0.7) return Grown{ ClutOf(CGrass), 1.5 * Verge + (Out < 0.4 && !bMeets ? 0.5 : 0.0) };
+					return Grown{ ClutOf(CWeed), 0.5 * Verge };
+				}
+				const double Clump = Wild(S.X, S.Y, S.N2);
+				return Pick < 0.72 ? Grown{ ClutOf(CGrass), 0.7 + 1.3 * Clump } : Grown{ ClutOf(CWeed), 0.3 + 0.8 * Clump };
+			}
+
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				if (S.Kind == KWater || S.Drawn == 9 || S.Drawn == 10) return Grown{};
 				if (Afield(S))
 				{
 					if (S.Crop != Gardens || (S.Kind != KOpen && S.Kind != KField)) return Land->Grow(S, Pick);
-					const Plot B = BedAt(S);
-					if (B.Edge < 0.05) return Pick < 0.8 ? Grown{ ClutOf(CGrass), 0.9 } : Grown{ ClutOf(CWeed), 0.35 };
-					switch (B.Grows)
-					{
-					case 0: return Pick < 0.75 ? Grown{ ClutOf(CGrass), 2.0 } : Grown{ ClutOf(CWeed), 0.6 };
-					case 1: return Pick < 0.93 ? Grown{} : Grown{ ClutOf(CWeed), 0.3 };
-					case 5: return Pick < 0.7 ? Grown{ ClutOf(CWeed), 2.0 } : Grown{ ClutOf(CGrass), 0.7 };
-					default: return Pick < 0.92 ? Grown{ ClutOf(CLeaf), 2.0 } : Grown{ ClutOf(CWeed), 0.3 };
-					}
+					return GrowBed(BedAt(S), Pick);
 				}
 				const int Q = Quarter(S.X, S.Y);
 				const double Ru = Ruin(S.X, S.Y);
+				if (bYards && Q == 1 && S.Kind == KVillage) return GrowYard(S, Pick, Ru);
 				if (S.Kind == KLane)
 				{
 					// (the avenues swept by the traffic of the war: bricks and shards at their edges)
@@ -4204,15 +4530,159 @@ namespace LandScape
 					Pl.Scale = static_cast<float>(0.6 + 0.95 * U4 * U4);
 					Pl.ScaleZ = static_cast<float>(0.65 + 0.8 * U5 * U5);
 					const double Dry = Smooth(-0.1, 0.6, Noise(S.X / 9.0, S.Y / 9.0, Seed ^ 0x6A8) + 0.3 * (U6 - 0.5));
-					Pl.Tint = Tint(Lerp(0.95 + 0.1 * U6, 1.1, Dry), Lerp(0.95 + 0.1 * U7, 1.02, Dry), Lerp(0.93, 0.78, Dry));
+					double TR = Lerp(0.95 + 0.1 * U6, 1.1, Dry), TG = Lerp(0.95 + 0.1 * U7, 1.02, Dry), TB = Lerp(0.93, 0.78, Dry);
+					if (bYards && S.Kind == KVillage && Fd.Month >= 4 && Fd.Month <= 10)
+					{
+						// (in the yards and along the dirt streets it is green till the summer has dried it)
+						const double Fresh = (Fd.Month <= 7 ? 1.0 : 0.5) * (1.0 - 0.7 * Dry);
+						TR *= 1.0 - 0.26 * Fresh;
+						TB *= 1.0 - 0.3 * Fresh;
+					}
+					Pl.Tint = Tint(TR, TG, TB);
 					return true;
 				}
 				default: return false;
 				}
 			}
 
-			int Clutters() const override { return Land ? CountryClut + CLeaf + 1 : 6; }
+			int Clutters() const override { return Land ? CountryClut + CHeads + 1 : 6; }
 			bool OwnClutter(LandField::Base B, LandField::BaseMesh& M) const override { return Land && Land->OwnClutter(B, M); }
+			/**
+			 * A leaf along its spine (Many points, X, Y, Z three by three), folded up its rib: Half its half width at each,
+			 * Lift how far its edges stand over the rib. Its upper face in two halves, each lit by its own lean; its underside
+			 * lit from above, as light comes through it (LandField's Folded says why).
+			 */
+			static void Leaf(Writer& W, const double (*At)[3], const double* Half, int Many, double Lift, const Tone& Foot, const Tone& Tip, const Tone& Rib, const Tone& Under)
+			{
+				double SX = -(At[Many - 1][1] - At[0][1]), SY = At[Many - 1][0] - At[0][0];
+				const double Long = std::max(1e-6, std::hypot(SX, SY));
+				SX /= Long;
+				SY /= Long;
+				for (int Side = -1; Side <= 1; ++Side)
+				{
+					uint32_t Was[2] = { 0, 0 };
+					for (int K = 0; K < Many; ++K)
+					{
+						const int Next = std::min(K + 1, Many - 1), Last = std::max(K - 1, 0);
+						const double AX = At[Next][0] - At[Last][0], AY = At[Next][1] - At[Last][1], AZ = At[Next][2] - At[Last][2];
+						// (up off the leaf: its side crossed with its run)
+						double UX = -SY * AZ, UY = SX * AZ, UZ = SY * AX - SX * AY;
+						const double Turn = (UZ < 0.0 ? -1.0 : 1.0) / std::max(1e-6, std::sqrt(UX * UX + UY * UY + UZ * UZ));
+						UX *= Turn;
+						UY *= Turn;
+						UZ *= Turn;
+						const Tone Here = Mixed(Foot, Tip, static_cast<double>(K) / (Many - 1));
+						const auto Edge = [&](double Way, const Tone& C, double NX, double NY, double NZ) {
+							return W.Vert(At[K][0] + (SX * Way + UX * Lift) * Half[K], At[K][1] + (SY * Way + UY * Lift) * Half[K], At[K][2] + UZ * Lift * Half[K], NX, NY, NZ, C);
+						};
+						uint32_t Now[2];
+						if (Side == 0)
+						{
+							const double NZ = 1.0 - 0.6 * UZ, NL = std::sqrt(0.36 * (UX * UX + UY * UY) + NZ * NZ);
+							for (int E = 0; E < 2; ++E) Now[E] = Edge(E == 0 ? -1.0 : 1.0, Under, -0.6 * UX / NL, -0.6 * UY / NL, NZ / NL);
+						}
+						else
+						{
+							const double NX = UX - SX * Side * Lift, NY = UY - SY * Side * Lift, NZ = UZ + 0.35, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+							Now[0] = W.Vert(At[K][0], At[K][1], At[K][2], NX / NL, NY / NL, NZ / NL, Mixed(Here, Rib, 0.6));
+							Now[1] = Edge(Side, Here, NX / NL, NY / NL, NZ / NL);
+						}
+						if (K > 0)
+						{
+							// (seen from above the upper halves turn to the left, the underside to the right)
+							const bool bFlip = Side != 1;
+							const auto Three = [&](uint32_t A, uint32_t B, uint32_t C) { bFlip ? W.Tri(A, C, B) : W.Tri(A, B, C); };
+							Three(Was[0], Now[0], Was[1]);
+							if (Half[K] > 1e-4) Three(Was[1], Now[0], Now[1]);
+						}
+						Was[0] = Now[0];
+						Was[1] = Now[1];
+					}
+				}
+			}
+
+			/** A potato plant in leaf, a foot and a half high and wide: a bush of leafy stems leaning out of its middle, each a
+			 * card of the leaves' picture (T_LandLeaves' oval leaves), and a few low leaves of its own over the ridge, dark
+			 * under them. */
+			static void Potato(LandField::BaseMesh& M, double X, double Y, double Big, uint64_t Key)
+			{
+				Writer W(M.Near), Cards(M.Cards);
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
+				for (int K = 0; K < 4; ++K)
+				{
+					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
+					const double A = Turn + 0.5 * Pi * K + 0.6 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A), Long = Big * (0.1 + 0.03 * Unit(Hash(H, 1))), Wide = 0.36 * Long;
+					const double P[3][3] = { { X + 0.07 * C, Y + 0.07 * S, 0.06 }, { X + (0.07 + 0.55 * Long) * C, Y + (0.07 + 0.55 * Long) * S, 0.09 }, { X + (0.07 + Long) * C, Y + (0.07 + Long) * S, 0.05 } };
+					const double Half[3] = { 0.4 * Wide, Wide, 0.35 * Wide };
+					Leaf(W, P, Half, 3, 0.3, Rgb(48, 62, 32), Rgb(66, 82, 42), Rgb(84, 98, 56), Rgb(60, 74, 42));
+				}
+				constexpr int Many = 8;
+				for (int K = 0; K < Many; ++K)
+				{
+					// (five leaning out all round, three nearly upright in the middle; no two of a size)
+					const uint64_t H = Hash(Key, 3, static_cast<uint64_t>(K));
+					const bool bHeart = K >= 5;
+					const double A = Turn + 2.0 * Pi * (bHeart ? (K - 5) / 3.0 + 0.13 : K / 5.0) + 0.7 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double Out = bHeart ? 0.3 + 0.25 * Unit(Hash(H, 1)) : 0.75 + 0.35 * Unit(Hash(H, 1)); // (how far off the upright, radians)
+					const double High = Big * (bHeart ? 0.42 : 0.37) * (0.88 + 0.24 * Unit(Hash(H, 2))), HalfWide = 0.47 * High, Foot = bHeart ? 0.0 : 0.03;
+					const double UX = std::sin(Out) * C, UY = std::sin(Out) * S, UZ = std::cos(Out); // (up the stem)
+					// (its face: up and out, turned a little about the stem)
+					const double Roll = 0.7 * (Unit(Hash(H, 3)) - 0.5), RX = -S * std::cos(Roll), RY = C * std::cos(Roll), RZ = std::sin(Roll);
+					const double L = 0.88 + 0.22 * Unit(Hash(H, 4));
+					const Tone Low = Varied(Rgb(62, 78, 40), L, 0.0), Top = Varied(bHeart ? Rgb(112, 132, 68) : Rgb(98, 118, 58), L, 0.0);
+					const double E = 0.004;
+					uint32_t At[4];
+					for (int Q = 0; Q < 4; ++Q)
+					{
+						const double Side = Q == 0 || Q == 3 ? -1.0 : 1.0, Rise = Q < 2 ? 0.0 : 1.0;
+						const double PX = X + Foot * C + UX * High * Rise + RX * HalfWide * Side, PY = Y + Foot * S + UY * High * Rise + RY * HalfWide * Side, PZ = 0.01 + UZ * High * Rise + RZ * HalfWide * Side * Rise;
+						// (lit as one soft bush: outward from its heart, and up)
+						const double NX = (PX - X) * 1.6, NY = (PY - Y) * 1.6, NZ = 0.55 + 1.2 * PZ, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+						At[Q] = Cards.Vert(PX, PY, std::max(0.0, PZ), NX / NL, NY / NL, NZ / NL, Rise > 0.5 ? Top : Low);
+						M.Cards.Uvs.push_back(static_cast<float>(Side < 0.0 ? 0.5 + E : 1.0 - E));
+						M.Cards.Uvs.push_back(static_cast<float>(Rise > 0.5 ? 0.5 + E : 1.0 - E));
+					}
+					Cards.Tri(At[0], At[1], At[2]);
+					Cards.Tri(At[0], At[2], At[3]);
+				}
+			}
+
+			/** A cabbage: its head of leaves closed over each other, a hand and more across, and round it the great outer ones
+			 * lying open, blue green and pale at their ribs. */
+			static void Cabbage(Writer& W, double X, double Y, double Big, uint64_t Key)
+			{
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
+				for (int K = 0; K < 10; ++K)
+				{
+					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
+					const bool bHead = K >= 6;
+					const double A = Turn + 2.0 * Pi * (bHead ? (K - 6) / 4.0 + 0.09 : K / 6.0) + 0.35 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double L = 0.9 + 0.18 * Unit(Hash(H, 1)), Wide = Big * (bHead ? 0.105 : 0.115 + 0.025 * Unit(Hash(H, 2)));
+					if (bHead)
+					{
+						// (up the ball's side and over its crown)
+						const double R = 0.115 * Big, Z = 0.13 * Big;
+						const double P[4][3] = { { X + 0.55 * R * C, Y + 0.55 * R * S, 0.03 }, { X + R * C, Y + R * S, Z }, { X + 0.6 * R * C, Y + 0.6 * R * S, Z + 0.09 * Big }, { X - 0.35 * R * C, Y - 0.35 * R * S, Z + 0.115 * Big } };
+						const double Half[4] = { 0.6 * Wide, Wide, 0.8 * Wide, 0.0 };
+						Leaf(W, P, Half, 4, -0.35, Varied(Rgb(98, 118, 78), L, 0.0), Varied(Rgb(118, 137, 90), L, 0.0), Rgb(142, 154, 112), Varied(Rgb(100, 117, 80), L, 0.0));
+						continue;
+					}
+					const double Long = Big * (0.24 + 0.06 * Unit(Hash(H, 3)));
+					double Up = 0.75 + 0.35 * Unit(Hash(H, 4));
+					double P[4][3] = { { X + 0.04 * C, Y + 0.04 * S, 0.02 }, {}, {}, {} };
+					const double Step[4] = { 0.0, 0.36, 0.4, 0.24 };
+					for (int J = 1; J < 4; ++J, Up -= 0.5)
+					{
+						P[J][0] = P[J - 1][0] + Step[J] * Long * std::cos(Up) * C;
+						P[J][1] = P[J - 1][1] + Step[J] * Long * std::cos(Up) * S;
+						P[J][2] = std::max(0.015, P[J - 1][2] + Step[J] * Long * std::sin(Up));
+					}
+					// (the tip is blunt: a cabbage leaf is as broad as it is long)
+					const double Half[4] = { 0.4 * Wide, Wide, 0.98 * Wide, 0.42 * Wide };
+					Leaf(W, P, Half, 4, 0.26, Varied(Rgb(68, 90, 64), L, 0.0), Varied(Rgb(86, 107, 82), L, 0.0), Rgb(130, 146, 110), Varied(Rgb(96, 114, 90), L, 0.0));
+				}
+			}
+
 			void ClutterMesh(int K, LandField::BaseMesh& M) const override
 			{
 				if (Land && K < CountryClut) return Land->ClutterMesh(K, M);
@@ -4316,17 +4786,34 @@ namespace LandScape
 				}
 				case CLeaf:
 				{
-					// a leafy plant a foot high: two whorls of broad leaves bent outward, the inner standing
-					const Tone Foot = Rgb(52, 68, 36), Tip = Rgb(98, 122, 62);
-					for (int B = 0; B < 11; ++B)
+					// (a potato from May to August, a cabbage the rest of the year: LandCity's beds are asked by the month)
+					const bool bSpud = Fd.Month >= 5 && Fd.Month <= 8;
+					if (bSpud) Potato(M, 0.0, 0.0, 1.0, 0x1EAF);
+					else Cabbage(W, 0.0, 0.0, 1.0, 0x1EB0);
+					M.Paint = bSpud ? 2 : 0; // (a cabbage doesn't lean in the wind as grass does)
+					M.FarFrom = 26.0f;
+					break;
+				}
+				case CSpuds:
+				{
+					for (int B = 0; B < 3; ++B)
 					{
-						const bool bIn = B >= 7;
-						const double A = 2.0 * Pi * (bIn ? (B - 7) / 4.0 : B / 7.0) + 0.5 * Unit(Hash(0x1EAF, static_cast<uint64_t>(B)));
-						const double Reach = (bIn ? 0.08 : 0.2) + 0.05 * Unit(Hash(0x1EB0, static_cast<uint64_t>(B))), Hgt = (bIn ? 0.3 : 0.17) + 0.07 * Unit(Hash(0x1EB1, static_cast<uint64_t>(B)));
-						W.Blade(0.02 * std::cos(A), 0.02 * std::sin(A), 0.0, Reach * std::cos(A), Reach * std::sin(A), Hgt, 0.13, Foot, Varied(Tip, 0.9 + 0.2 * Unit(Hash(0x1EB2, static_cast<uint64_t>(B))), 0.0));
+						const uint64_t H = Hash(0x59D5, static_cast<uint64_t>(B));
+						Potato(M, (B - 1) / 3.0 + 0.08 * (Unit(H) - 0.5), 0.07 * (Unit(Hash(H, 1)) - 0.5), 0.86 + 0.26 * Unit(Hash(H, 2)), H);
 					}
 					M.Paint = 2;
-					M.FarFrom = 26.0f;
+					M.FarFrom = 38.0f;
+					break;
+				}
+				case CHeads:
+				{
+					for (int B = 0; B < 2; ++B)
+					{
+						const uint64_t H = Hash(0xCAB6, static_cast<uint64_t>(B));
+						Cabbage(W, (B - 0.5) * 0.5 + 0.06 * (Unit(H) - 0.5), 0.06 * (Unit(Hash(H, 1)) - 0.5), 0.9 + 0.22 * Unit(Hash(H, 2)), H);
+					}
+					M.Paint = 0; // (they don't lean in the wind as grass does)
+					M.FarFrom = 38.0f;
 					break;
 				}
 				case CGrass:
@@ -4695,6 +5182,7 @@ namespace LandScape
 				const double Reach = std::max(Fd.Width(), Fd.Depth()) + 2.0 * H.Band();
 				const Grid* Grids[3] = { &Old, &Main, &Suburb };
 				int LastSlot = -1, LastVilla = -1;
+				std::vector<Sited> Yarders; // (the suburbs' houses, on trial "yards")
 				for (int Gi = 0; Gi < 3; ++Gi)
 				{
 					const Grid& G = *Grids[Gi];
@@ -4752,6 +5240,12 @@ namespace LandScape
 										const double Yaw = std::atan2(TY, TX) + (U3 - 0.5) * 0.08;
 										if (H.House(KitOf(VillaK), CXh, CYh, Yaw, Long, Deep))
 										{
+											if (bYards)
+											{
+												// (along its side from the low corner's street, as its yard is measured)
+												const double On = 0.5 * G.Street + 1.6 + S + 0.5 * Long;
+												Yarders.push_back({ I, J, Sd, Sd < 2 ? On : (Sd == 2 ? G.PU : G.PV) - On, Long, 0.5 * G.Street + 1.6 + Back + Deep - FenceAt() });
+											}
 											++Built;
 											LastVilla = VillaK;
 											if (St != 3) ++Damaged;
@@ -4823,6 +5317,7 @@ namespace LandScape
 							}
 						}
 				}
+				LayYards(Yarders);
 				// Facades standing alone in the core, their buildings gone behind them: a few.
 				for (int K = 0; K < 300; ++K)
 				{
@@ -4858,6 +5353,8 @@ namespace LandScape
 					const double X = R.Range(-B, W - B), Y = R.Range(-B, D - B);
 					const double Kind = R.Next(), Yaw = R.Range(0.0, 2.0 * Pi), Size = R.Range(0.7, 1.1);
 					if (Quarter(X, Y) != 1 || GridAt(X, Y).StreetAt(X, Y) > -2.0 || !H.Free(X, Y, 2.0)) continue;
+					double Along, Up;
+					if (const Home* const In = HomeAt(X, Y, Along, Up); In && (YardBed(*In, Along, Up).Edge > -0.5 ? !In->bLeft : Trod(*In, Along, Up) > 0.2)) continue; // (not in a bed, nor in the way)
 					if (Kind < 0.35) H.Plant(LandField::Base::Apple, X, Y, Yaw, Size * 0.5, Size, Tint(1.0, 1.0, 1.0));
 					else if (Kind < 0.75) H.Plant(Kind < 0.55 ? LandField::Base::ShrubB : LandField::Base::ShrubA, X, Y, Yaw, Size * 0.6, Size * 0.8, Tint(0.95, 1.0, 0.95));
 					else H.Plant(KitOf(Kind < 0.9 ? KShellTree : KStump), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
@@ -5054,6 +5551,7 @@ namespace LandScape
 				RoundIt Round = Outside(H);
 				Land->Plants(Round);
 				Fences(H);
+				if (bYards) YardThings(H);
 				// The gardens: a young fruit tree at a plot's end here and there, currants along its path.
 				for (double Y = -B + 3.0; Y < D - B; Y += 6.0)
 					for (double X = -B + 3.0; X < W - B; X += 6.0)
@@ -5124,6 +5622,105 @@ namespace LandScape
 						H.Clear(P.first, P.second, 1.7);
 					}
 			}
+			/** The suburbs' yards (on trial, "yards"): their board fences along the street, between neighbour and neighbour and at
+			 * the plot's end, with a gate's gap, lengths gone, and more gone where nobody lives; fruit trees down one side of
+			 * the garden, a lilac by the gate, a hut at the back. */
+			void YardThings(Host& H)
+			{
+				if (PlotThing(static_cast<int>(PlotBase(0)) - static_cast<int>(LandField::Base::Kit0)) != 0) return;
+				constexpr double Panel = 4.1;
+				std::vector<std::pair<uint64_t, std::pair<uint32_t, uint32_t>>> Blocks(SteadsOf.begin(), SteadsOf.end());
+				std::sort(Blocks.begin(), Blocks.end());
+				for (const std::pair<uint64_t, std::pair<uint32_t, uint32_t>>& Block : Blocks)
+				{
+					const double BU = static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(Block.first >> 32))) * Suburb.PU;
+					const double BV = static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(Block.first))) * Suburb.PV;
+					for (uint32_t K = Block.second.first; K < Block.second.second; ++K)
+					{
+						const Home& One = Steads[K];
+						// (a place so far along the fence and in from it, on the field)
+						auto Place = [&](double Along, double Up) {
+							double U, V, X, Y;
+							One.From(Along, Up, U, V);
+							Suburb.ToWorld(BU + U, BV + V, X, Y);
+							return std::pair<double, double>(X, Y);
+						};
+						auto Mine = [&](const std::pair<double, double>& P) {
+							double Along, Up;
+							return HomeAt(P.first, P.second, Along, Up) == &One;
+						};
+						auto Next = [&](const std::pair<double, double>& P) {
+							double Along, Up;
+							return HomeAt(P.first, P.second, Along, Up);
+						};
+						const double Wide = One.Wide(), Long = One.Long(), Lost = One.bLeft ? 0.5 : 0.16;
+						// the fences: the street's, the plot's two sides (one a neighbour's shares is his of the lower number), its end
+						struct Run
+						{
+							double A0, U0, A1, U1, OutA, OutU, Stands;
+						};
+						const Run Runs[4] = { { 0.0, 0.0, Wide, 0.0, 0.0, -1.0, 0.86 }, { 0.0, 0.0, 0.0, Long, -1.0, 0.0, 0.66 }, { Wide, 0.0, Wide, Long, 1.0, 0.0, 0.66 }, { 0.0, Long, Wide, Long, 0.0, 1.0, 0.6 } };
+						for (int Side = 0; Side < 4; ++Side)
+						{
+							const Run& L = Runs[Side];
+							const double Metres = std::hypot(L.A1 - L.A0, L.U1 - L.U0);
+							const int N = std::max(1, static_cast<int>(std::lround(Metres / Panel)));
+							double AX, AY, BX, BY;
+							std::tie(AX, AY) = Place(L.A0, L.U0);
+							std::tie(BX, BY) = Place(L.A1, L.U1);
+							const double Way = std::atan2(BY - AY, BX - AX);
+							for (int P = 0; P < N; ++P)
+							{
+								const double F = (P + 0.5) / N, Along = L.A0 + F * (L.A1 - L.A0), Up = L.U0 + F * (L.U1 - L.U0);
+								const std::pair<double, double> At = Place(Along, Up);
+								// (its own place still where a corner plot cuts in; and one fence between two neighbours)
+								if (!Mine(Place(Along - 0.5 * L.OutA, Up - 0.5 * L.OutU))) continue;
+								const Home* const Beside = Side == 0 ? nullptr : Next(Place(Along + 0.5 * L.OutA, Up + 0.5 * L.OutU));
+								if (Beside && Beside < &One) continue;
+								const uint64_t Key = Hash(One.Key, 60u + static_cast<uint64_t>(Side), static_cast<uint64_t>(P));
+								if (Unit(Hash(One.Key, 50u + static_cast<uint64_t>(Side))) > L.Stands || Unit(Hash(Key, 1)) < Lost) continue;
+								if (Side == 0 && std::fabs(Along - One.Gate) < 0.5 * Metres / N + 0.9) continue;
+								if (!H.Free(At.first, At.second, 0.8)) continue;
+								const double Pale = 0.9 + 0.16 * Unit(Hash(Key, 4));
+								H.Plant(PlotBase(0), At.first, At.second, Way + (Unit(Hash(Key, 2)) < 0.5 ? Pi : 0.0) + 0.05 * (Unit(Hash(Key, 3)) - 0.5), Metres / N / Panel, (Side == 0 ? 0.98 : 0.86) + 0.2 * Unit(Hash(Key, 5)), Tint(Pale, Pale, Pale));
+							}
+						}
+						// the hut at the back, in the corner away from the gate
+						const double Far = One.Gate > 0.5 * Wide ? 2.1 : Wide - 2.1;
+						if (Unit(Hash(One.Key, 31)) < 0.42 && Long > One.Back + 6.0)
+						{
+							const std::pair<double, double> P = Place(Far, Long - 2.2);
+							if (Mine(P) && H.Free(P.first, P.second, 1.7))
+							{
+								const double Pale = 0.9 + 0.16 * Unit(Hash(One.Key, 32));
+								H.Plant(PlotBase(1), P.first, P.second, Suburb.Axis + 0.5 * Pi * std::floor(4.0 * Unit(Hash(One.Key, 33))), 0.95 + 0.15 * Unit(Hash(One.Key, 34)), 1.0, Tint(Pale, Pale, Pale));
+								H.Clear(P.first, P.second, 1.7);
+							}
+						}
+						// its fruit trees, on the gate's side of the garden, and the lilacs in front
+						const int Trees = static_cast<int>(3.4 * Unit(Hash(One.Key, 70)));
+						for (int T = 0; T < Trees; ++T)
+						{
+							const uint64_t Key = Hash(One.Key, 71u + static_cast<uint64_t>(T));
+							const double Up = One.Back + 3.5 + 4.6 * T + 1.2 * Unit(Hash(Key, 1));
+							const std::pair<double, double> P = Place((One.Gate > 0.5 * Wide ? Wide - 1.7 : 1.7) + 0.8 * (Unit(Hash(Key, 2)) - 0.5), Up);
+							if (Up > Long - 1.0 || !Mine(P) || !H.Free(P.first, P.second, 1.4)) continue;
+							const double High = (3.0 + 1.8 * Unit(Hash(Key, 3))) / 5.5;
+							H.Plant(LandField::Base::Apple, P.first, P.second, 2.0 * Pi * Unit(Hash(Key, 4)), High, High, Tint(1.0, 1.0, 1.0));
+						}
+						for (int T = 0; T < 2; ++T)
+						{
+							const uint64_t Key = Hash(One.Key, 81u + static_cast<uint64_t>(T));
+							if (Unit(Hash(Key, 1)) > 0.5) continue;
+							const std::pair<double, double> P = Place(1.4 + (Wide - 2.8) * Unit(Hash(Key, 2)), 1.5 + 0.8 * Unit(Hash(Key, 3)));
+							double Along, Up;
+							if (HomeAt(P.first, P.second, Along, Up) != &One || Trod(One, Along, Up) > 0.2 || !H.Free(P.first, P.second, 1.0)) continue;
+							const double Size = Unit(Hash(Key, 4));
+							H.Plant(T == 0 ? LandField::Base::ShrubB : LandField::Base::ShrubA, P.first, P.second, 2.0 * Pi * Unit(Hash(Key, 5)), 0.42 + 0.2 * Size, (1.3 + 0.8 * Size) / 2.8, Tint(0.96, 1.0, 0.94));
+						}
+					}
+				}
+			}
 			/** The ground as its country may plant it: outside the city, in the slots kept for it. */
 			RoundIt Outside(Host& H) const
 			{
@@ -5155,6 +5752,9 @@ namespace LandScape
 			Tone Grass;
 			double CX = 0.0, CY = 0.0;
 			Grid Main, Old, Suburb;
+			bool bYards = false;     // (the row "yards")
+			std::vector<Home> Steads; // the yards, block by block
+			std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> SteadsOf; // which are a block's: the first, and past the last
 			int Mark = KSpire;
 			double MarkX = 0.0, MarkY = 0.0;
 			bool bRings = false;

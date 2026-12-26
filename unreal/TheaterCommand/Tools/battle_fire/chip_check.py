@@ -36,12 +36,12 @@ pins = re.search(look + r",\s*(?:own \| )?\{(.*?)\},\s*" + (r"\(\)," if touch el
 names = re.findall(r'"(\w+)": (?:\(|\w)', pins)
 if burst:
     names = re.findall(r'"(\w+)": (?:\(|\w)', re.search(r"own = \{(\"Burst.*?)\}\n", glue, re.S).group(1)) + names
-kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Fire": "Texture2D", "Water": "Texture2D", "Burst": "Texture2D", "Wreck": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
+kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Fire": "Texture2D", "Water": "Texture2D", "Burst": "Texture2D", "Wreck": "Texture2D", "Shot": "Texture2D", "Fling": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
          "World": "float3", "Paint": "float3", "Tint": "float3", "UnderGlow": "float3", "WaterShade": "float3", "BurstShade": "float3"}
 kind = {n: kinds.get(n, "float") for n in names}
 images = [n for n in names if kind[n] == "Texture2D"]
 numbers = [n for n in names if n not in images]
-assert len(images) == (0 if touch else 3 if burst or sea else 2) and len(set(names)) == len(names), names
+assert len(images) == (0 if touch else 4 if burst or sea else 2) and len(set(names)) == len(names), names
 
 body = "#define Texture2DSampleGrad(Tex, How, UV, DDX, DDY) Tex.SampleGrad(How, UV, DDX, DDY)\n"
 body += "".join(f"Texture2D T{n} : register(t{k}); SamplerState S{n} : register(s{k});\n" for k, n in enumerate(images))

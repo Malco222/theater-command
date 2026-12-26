@@ -243,6 +243,8 @@ namespace LandScape
 		/** How much of what lies over the land the ground's own surface draws there, 0 to 1 (Ground::MapFields: none beyond the
 		 * map's rim, none without "fieldrows"): a region or the snow leaves so much of it out of its colours. */
 		double Ours = 0.0;
+		/** And how much of the mud that vehicles and boots tear out of snow, 0 to 1 ("snowmud"). */
+		double Torn = 0.0;
 	};
 
 	/** One clutter thing's choice: its kind (a LandField::Base from Tuft on; Count for nothing) and the things a square
@@ -382,6 +384,27 @@ namespace LandScape
 		 * the trial "beetrows" LandField stands it there itself. */
 		virtual bool IsBeet(int /*Crop*/) const { return false; }
 		virtual bool BeetAt(const Spot& S) const { return IsBeet(S.Crop); }
+		/** What a metre of such a row is there, if not beet: a clutter of the region's own (a garden's potatoes, its cabbages). */
+		virtual LandField::Base RowOf(const Spot& /*S*/) const { return LandField::Base::Beet; }
+		/** Whether a crop is townsfolk's gardens: their rows run the plots' length, square to the parcel's grain, and stand on
+		 * the rules' open ground as in its fields. */
+		virtual bool IsGarden(int /*Crop*/) const { return false; }
+		/**
+		 * The yards between a suburb's houses (on trial, "yards"; else its village ground is one green): what lies in rows in
+		 * their beds, the way it runs (radians from east) and the metres to the bed's edge; where nothing does, how much rank
+		 * grass covers the ground and how much of that is pale awns (0 to 1); and in a dirt street the metres from its middle,
+		 * less than nothing on one side, and half the width of its cart way (0: none is drawn). False: none of its yards.
+		 */
+		struct Yarded
+		{
+			LandField::Lies Lie = LandField::Lies::None;
+			double Angle = 0.0, Edge = 99.0;
+			double Cover = 0.0, Awns = 0.0;
+			double Cart = 99.0, CartHalf = 0.0;
+		};
+		virtual bool SuburbAt(const Spot& /*S*/, Yarded& /*Out*/) const { return false; }
+		/** Whether it has any (SuburbAt is not asked else). */
+		virtual bool Yards() const { return false; }
 		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
 		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */

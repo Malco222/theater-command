@@ -105,10 +105,21 @@ public:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
 	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation = FString());
+	/** A sheet of spray off one side of a ship's bow, thrown toward Out from the sea beside her stem at WorldAt, TopMetres high
+	 * at the most (TheaterFx::Battle::BowSpray). Goes: her velocity, world units a second. Filmed water, so nothing is drawn
+	 * where HasFilmWater is false. */
+	void BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
+	/** The smaller sheet where a wave strikes a ship's side at WorldAt, thrown off her plates toward Out, TopMetres high
+	 * (TheaterFx::Battle::SideSpray). Goes: her velocity, world units a second. Nothing where HasFilmWater is false. */
+	void SideSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
+	/** Water flung up by a shell that missed, coming down on a ship's deck at WorldAt AfterSeconds from now and splashing up
+	 * TopMetres there (TheaterFx::Battle::WaterAboard; Battle/SeaDeluge). Goes: her velocity, world units a second. Nothing
+	 * is drawn without the fling's film (-TheaterSeaFling=1). */
+	void WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres);
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
-	void Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground = TEXT("earth"));
+	void Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground = TEXT("earth"), float CalibreMm = 0.0f);
 	/** Dust behind a moving vehicle: every frame, for each of its dust sockets ("dust.left", "dust.right"), where the
 	 * socket is and the vehicle's velocity (world units a second). Id: any number that stays the same for that socket
 	 * (the vehicle's number times two, plus one for the right). Ground is the ground it drives on ("sand" throws the
@@ -468,6 +479,10 @@ public:
 	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
+	/** Whether its water is filmed too (SetFilm's bWater, where the material and its sheet are there). */
+	bool HasFilmWater() const { return bFilmInk && bFilmedWater; }
+	/** Whether those columns fling water out on every side too (-TheaterSeaFling=1, with the film's sheet imported). */
+	bool HasFilmFling() const { return HasFilmWater() && bFilmedFling; }
 	/** The land and air battles' fires as moving pictures (the owner, 24 December 2026, of the sea's: "Can we have that same
 	 * fire in air and land battles?"). Land: a burning vehicle, wreck or house carries flames that roll over into their own
 	 * black smoke, out of a sheet of 64 pictures of a simulated fuel fire (M_LandFire). Air: an aircraft's fire is one torn
@@ -483,6 +498,12 @@ public:
 	 * and the bursts as before. */
 	enum class EFilmFires : uint8 { None, Land, Air };
 	void OfferFilmFires(EFilmFires Which);
+	/** Whether a land battle's tanks, anti-tank guns and howitzers fire as a film shows it (release 2, "gunfilm"; the recipe's
+	 * muzzle.shot, battle-fx-land-guns.json; TheaterFx::Battle::SetFilmShots): the fire out of filmed pieces, the smoke a film
+	 * of a simulated shot (Tools/land_muzzle), which M_LandFilm shows. Call it after OfferFilmFires, before the first Tick, on
+	 * this thread. Without the material, or with one built before its sheet was in it, a log line, once, and they fire as
+	 * before. Off as it comes. */
+	void SetGunFilm(bool bOn) { bGunFilm = bOn; }
 	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
 	 * whose sea is flat never calls it). The flames SetFilm draws ride it; asked inside Tick, once a flame shown. */
 	void SetSeaUp(TFunction<double(const FVector& World)> MetresUp);
@@ -569,13 +590,16 @@ private:
 	float InkBrightness = 1.0f; // (the Brightness Begin gave Ink: picture.lit_gain)
 	bool bSoftInk = false; // (Ink is M_BattlePuffsSoft's: SetSoftContact)
 	bool bFilmInk = false; // (Ink is M_SeaFire's or M_SeaFilm's: SetFilm)
+	bool bFilmedWater = false; // (and its columns of water are films: SetFilm's bWater)
+	bool bFilmedFling = false; // (and fling water out on every side: SetFilm, -TheaterSeaFling=1)
 	float SoftMetres = 0.0f; // (SetSoftContact's, while it is on)
 	EFilmFires FilmFires = EFilmFires::None; // (OfferFilmFires: which this scene has)
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)
 	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
 	bool bFilmBursts = false, bNoFilmBursts = false; // (the same for a land battle's shell bursts: Ink is M_LandFilm's)
+	bool bGunFilm = false, bFilmShots = false, bNoFilmShots = false; // (SetGunFilm; and for its big guns' smoke, M_LandFilm's too)
 	bool bCloseInk = false; // (tc.Battle.CloseSmoke as Ink has it, a land battle's alone)
-	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts; } // (Ink reads pictures, so the mesh must have their places)
+	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts || bFilmShots; } // (Ink reads pictures, so the mesh must have their places)
 	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, tc.Battle.ShellFilm, before each frame the kit draws)
 	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)
 	UMaterialInterface* PlainInk() const; // (what the mesh wears without pictures)

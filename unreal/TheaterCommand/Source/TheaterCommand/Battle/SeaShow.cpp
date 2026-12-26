@@ -205,15 +205,19 @@ namespace SeaShow
 	bool ColumnRoom::Take(double T, double FromEye)
 	{
 		Lots.erase(std::remove_if(Lots.begin(), Lots.end(), [T](const Lot& L) { return L.Until <= T; }), Lots.end());
-		const bool bFar = FromEye > Far;
-		int FarNow = 0;
-		for (const Lot& L : Lots) if (L.bFar) ++FarNow;
-		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost))
+		const bool bFar = FromEye > Far, bClose = FromEye < Close;
+		int FarNow = 0, CloseNow = 0;
+		for (const Lot& L : Lots)
+		{
+			FarNow += L.bFar ? 1 : 0;
+			CloseNow += L.bClose ? 1 : 0;
+		}
+		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost) || (bClose && CloseMost > 0 && CloseNow >= CloseMost + Kept))
 		{
 			++Refused;
 			return false;
 		}
-		Lots.push_back({ T + Life, bFar });
+		Lots.push_back({ T + Life, bFar, bClose });
 		++Given;
 		Peak = std::max(Peak, static_cast<int>(Lots.size()));
 		return true;
@@ -3519,6 +3523,7 @@ namespace SeaShow
 			H.Pitch = AtForce(R.Pitch, Force) * (0.35 + 0.65 * std::sqrt(std::max(0.0, 1.0 - Beam * Beam))) * Swells(ShownT, H.PitchT, H.Roll0 * 1.7 + 0.5) * Calm;
 			H.Heave = R.Heave * High * Swells(ShownT, H.PitchT * 1.05, H.Roll0 * 2.3 + 1.3) * Calm;
 			H.DiveAngle = Sinking != 0.0 ? Clamp(-std::atan(Sinking / std::max(1.5, std::fabs(H.Spd))) / Deg, -12.0, 12.0) : 0.0;
+			H.SeaPitch = H.Pitch;
 			H.Pitch = InTheWater(H.Pitch, SizeOf(H.Class).Long, H.Class == "ss") + H.DiveAngle;
 			if (H.Doing != Fate::Sinking && std::fabs(H.Heel) > Check.MostHeel)
 			{
@@ -6951,6 +6956,7 @@ namespace SeaShow
 			S.Heading = Wrap(H.Hdg + H.Rate * On) / Deg;
 			S.Heel = H.Heel;
 			S.Pitch = H.Pitch;
+			S.SeaPitch = H.SeaPitch;
 			S.DiveAngle = H.DiveAngle;
 			S.Heave = H.Heave;
 			S.Speed = H.Spd;
@@ -7016,6 +7022,12 @@ namespace SeaShow
 			{
 				S.Wake = 0.0;
 				S.Funnel = 0.0;
+			}
+			// (carried by the waves that are drawn, where the scene has someone for it; a boat keeps the show's own ride, which her
+			// men on her casing stand by: HandAt)
+			if (Carrier && H.Class != "ss")
+			{
+				Carrier->Ride(DrawT, -std::atan(H.Spd * H.Rate / Gee) / Deg * MotionOf(H.Class).TurnHeel, S);
 			}
 			OutShips.push_back(S);
 		}

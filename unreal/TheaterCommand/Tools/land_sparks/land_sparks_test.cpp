@@ -301,7 +301,7 @@ namespace
 				{
 					++Hands;
 					const bool bTube = E.Name == "at_gun:rocket60" || E.Name == "at_gun:rocket88" || E.Name == "at_gun:spring" || E.Name == "at_gun:atrifle";
-					bKnown = bKnown && std::fabs(E.Way.Length() - 1.0) < 1e-6 && (bTubes ? bTube : E.Name == "at_gun:grenade");
+					bKnown = bKnown && E.GunMm == 0.0 && std::fabs(E.Way.Length() - 1.0) < 1e-6 && (bTubes ? bTube : E.Name == "at_gun:grenade");
 					E.Name = "at_gun";
 					E.Way = Off[K].Way;
 				}
