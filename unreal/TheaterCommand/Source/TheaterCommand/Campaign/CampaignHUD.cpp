@@ -20548,7 +20548,7 @@ namespace
 			// the screen while he chooses.)
 			// (A raid that has no chance as picked is not lit: the card gave 0% and the button shone as if it were the thing to do.
 			// It still takes a click, for the price is his to pay.)
-			const bUnlitFly = Card.bBomb || FMath::Max(Card.Success, Card.ChanceTop) < 0.005f;
+			const bool bUnlitFly = Card.bBomb || FMath::Max(Card.Success, Card.ChanceTop) < 0.005f;
 			(PageFoot.IsValid() ? PageFoot : PageBody)->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 8.0f, 12.0f, 0.0f)
 			[
 				SNew(SHorizontalBox)
