@@ -3,10 +3,15 @@ import { vi } from 'vitest';
 
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { spawnSync } from 'node:child_process';
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { tmpdir } from 'node:os';
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { join } from 'node:path';
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import campaignMap from '../src/generated/campaign-map.json';
