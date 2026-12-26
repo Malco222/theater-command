@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { aside } from '../src/campaign/ai';
-import { corpsBase, createGame, setWar } from '../src/campaign/game';
+import { corpsBase, createGame, newsName, setWar } from '../src/campaign/game';
 import { gatheringOnPlayer } from '../src/campaign/gathering';
 import { ANYTHING } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
@@ -276,7 +276,7 @@ describe('the row on the chief\'s list', () => {
     });
     const op = opOf(g, 'UK'), name = g.nations.UK.name;
     expect(op.sea && op.ratio === undefined).toBe(true);
-    expect(news(g)).toContain(`${name} is gathering ships and troops in its harbours`);
+    expect(news(g)).toContain(`${newsName(g.nations.UK)} is gathering ships and troops in its harbours`);
     const G = gatheringOnPlayer(g)[0];
     expect(G).toMatchObject({ nat: 'UK', on: 'FRA', sea: true, more: null, from: g.turn + op.prep! });
     expect(G.most).toBe(Math.floor(beachMost(g, 'UK')!));
