@@ -155,6 +155,12 @@ namespace
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanFoam(
+		TEXT("tc.Speed.LeanFoam"), 0,
+		TEXT("(for measuring first) 2 works out the foam of a sea battle's ships over the spare cores, a ship to each, and writes it straight into the graphics chip's buffers; 1 writes it so, worked out by the game thread, one ship after another; 0 works it out so and sends it through Unreal's procedural mesh, made anew for every picture, as before. The same picture each way."));
+	TAutoConsoleVariable<int32> CVarSwimmersMoved(
+		TEXT("tc.Speed.SwimmersMoved"), 0,
+		TEXT("(for measuring first) 1 sends of the men in the water at sea only where they are now; 0 makes all the copies of a pose again for every picture in which one of them moved, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarNewsCores(
 		TEXT("tc.Speed.NewsCores"), 0,
 		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
@@ -918,6 +924,16 @@ namespace TheaterSpeed
 	bool LeanTracks()
 	{
 		return CVarLeanTracks.GetValueOnGameThread() != 0;
+	}
+
+	int32 LeanFoam()
+	{
+		return CVarLeanFoam.GetValueOnGameThread();
+	}
+
+	bool SwimmersMoved()
+	{
+		return CVarSwimmersMoved.GetValueOnGameThread() != 0;
 	}
 
 	bool StraightMesh()

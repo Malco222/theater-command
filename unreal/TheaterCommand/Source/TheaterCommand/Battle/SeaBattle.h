@@ -6,6 +6,7 @@
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
 #include "Battle/HullSeaScene.h" // (the sea against the ships, row "hullsea")
 #include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
+#include "Battle/SeaFoamMesh.h" // (its mesh, and the lean way to it: tc.Speed.LeanFoam)
 #include "Battle/SeaOil.h" // (oil on the stage's sea, row "seaoil")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
 #include "Battle/SeaWeather.h" // the clouds and the weather (step 13)
@@ -266,7 +267,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Marks;
 	UPROPERTY()
-	TObjectPtr<UProceduralMeshComponent> Foam;
+	TObjectPtr<USeaFoamMesh> Foam;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> MarkInk;
 	UPROPERTY()
@@ -640,6 +641,18 @@ private:
 	/** DrawMarks: the ships' foam put into its lists, in the ink's own words (red fresh foam, green old, blue the wave's own
 	 * water; the texture place the sky in that water and the sun on the foam). */
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+	/** (tc.Speed.LeanFoam.) The ships' foam the lean way: LayFoam puts nothing into DrawMarks' lists, for it is laid in pieces
+	 * (LayFoamLean: false where this picture's goes the old way), and SendFoam writes them in the graphics chip's own form, the
+	 * rest of the frame's foam (V, U, C and T, as DrawMarks laid it) after them, and hands them to the mesh. What is kept from
+	 * one picture to the next is the triangles, with what they were made for: the pieces' nets and the rest's own. */
+	bool LayFoamLean(const SeaFoam::Look& By);
+	void SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T);
+	bool bFoamLean = false;
+	SeaFoam::Pieces FoamPieces;
+	SeaFoam::Pieces::Hands FoamHands;
+	FSeaFoamCorners FoamCorners;
+	std::vector<SeaFoam::Net> FoamNets;
+	TArray<int32> FoamRest;
 	/** -TheaterSeaOil=1 (row "seaoil"; the owner, 25 December 2026, of ships going down: "Or oil slicks"), where the stage's own sea
 	 * is drawn: the trails out of ships' holed sides (SeaShow's OilLeaks) and the slicks where they went down, as Battle/SeaOil
 	 * lays them, with their own ink (M_SeaOil, Battle/SeaOilInk.inl). By default, or where that ink is missing, DrawMarks' brown
