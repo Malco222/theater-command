@@ -18798,7 +18798,7 @@ namespace
 					]
 				];
 			}
-			Line->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f, 8.0f, 0.0f)
+			Line->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 5.0f, 8.0f, 6.0f)
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Top]
@@ -18838,7 +18838,8 @@ namespace
 					]
 				];
 			}
-			const TSharedRef<SBox> Row = SNew(SBox).HeightOverride(71.0f)
+			// (At least its picture's height; three lines of news make it taller. With the height fixed the third stood on the row's edge.)
+			const TSharedRef<SBox> Row = SNew(SBox).MinDesiredHeight(71.0f)
 				[
 					SNew(SBorder).BorderImage(Ground).Padding(FMargin(0.0f))[Line] // (news at the map's edge: merge by hand)
 				];
@@ -19400,7 +19401,7 @@ namespace
 							.ToolTipText(FText::FromString(Each.bOk ? TEXT("What your staff ordered this month stands. From next month the desk is yours to run.") : TEXT("The desk is yours again.")))
 							.OnClicked_Lambda(Go(Each.Act))
 							[
-								SNew(STextBlock).Text(FText::FromString(Each.bOk ? TEXT("TAKE THE DESK BACK") : TEXT("THE DESK IS YOURS"))).Font(SmallCaps()).ColorAndOpacity(Each.bOk ? Cream : Faint)
+								SNew(STextBlock).Text(FText::FromString(Each.bOk ? TEXT("RUN IT MYSELF") : TEXT("THE DESK IS YOURS"))).Font(SmallCaps()).ColorAndOpacity(Each.bOk ? Cream : Faint)
 							]
 						];
 					}

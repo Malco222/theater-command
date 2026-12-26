@@ -5535,7 +5535,9 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
     } : null,
     // (A province has a place on the map and a sea has one on the chart: either way the row carries the pin.)
     // (Rules 84.2.6.) The word that goes with the tag and the other side's name: "WON from", "LOST to", "HELD against", "BESIEGED by".
-    rows: c.rows.map((x) => ({ picture: x.picture ?? '', sign: x.sign, place: x.place, tag: x.tag, tone: tone(x.tone), a: x.ours ?? '', b: x.theirs ?? '', join: x.join?.word ?? '', joinName: x.join?.name ?? '', text: x.line, figures: figures(x.figures), region: x.region ?? -1, sea: x.sea ?? -1 })),
+    // (A province's row takes its article as a raid's row does: "Cotentin WON" stood over "The Cotentin HIT" on one card.)
+    // (The other side's name stands without "the", as the lead story's do: "against the United States" ran into the row's figures.)
+    rows: c.rows.map((x) => ({ picture: x.picture ?? '', sign: x.sign, place: x.region !== undefined && s.regions[x.region]?.name === x.place ? placeName(x.place, true) : x.place, tag: x.tag, tone: tone(x.tone), a: x.ours ?? '', b: x.theirs ?? '', join: x.join?.word ?? '', joinName: (x.join?.name ?? '').replace(/^the /, ''), text: x.line, figures: figures(x.figures), region: x.region ?? -1, sea: x.sea ?? -1 })),
     none: c.quiet, foot: c.foot, count: c.count,
     home: home.map((x) => ({ sign: x.sign, count: x.count, text: x.text, where: x.where, grey: x.grey, tip: x.tip })),
     // (Release 2, the desk split: recruitment's line that told towns and trade's month too, as the one desk did, takes both back.)
