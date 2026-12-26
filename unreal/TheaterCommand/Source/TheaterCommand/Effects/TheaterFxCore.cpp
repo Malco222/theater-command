@@ -8695,6 +8695,7 @@ namespace TheaterFx
 		}
 		W.Wide = SafeNum(Num(P + "wide", W.Wide), 0.1, 3.0, W.Wide);
 		W.LowWide = SafeNum(Num(P + "low_wide", W.LowWide), 0.1, 3.0, W.LowWide);
+		W.WideFast = SafeNum(Num(P + "wide_fast", W.WideFast), 0.5, 2.0, W.WideFast);
 		W.Flat = SafeNum(Num(P + "flat", W.Flat), 0.1, 2.0, W.Flat);
 		W.LowFlat = SafeNum(Num(P + "low_flat", W.LowFlat), 0.1, 2.0, W.LowFlat);
 		W.Shade = SafeNum(Num(P + "shade", W.Shade), 0.05, 2.0, W.Shade);
@@ -8733,6 +8734,9 @@ namespace TheaterFx
 		const DustLook& W = DustFilmed;
 		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x94D049BB133111EBull ^ 0xD0575ull);
 		const double Tone = S.U(0.94, 1.05);
+		// (it swells out of the ground: at once behind a fast tank, gently behind a slow one, whose few puffs are each seen come.
+		// The haze too: whole at once, it stood as a flat sheet between a slow tank's wheels, cut off where it met her side)
+		B.FadeIn = std::max(B.FadeIn, W.FadeIn * Fast + W.FadeInSlow * (1.0 - Fast));
 		if (S.U() < W.Haze)
 		{
 			B.Col = B.Col2 = Row.Folds.Mix(Row.Sunny, 0.5) * (W.Ink * Tone);
@@ -8760,11 +8764,9 @@ namespace TheaterFx
 		B.Rough = B.TwinPx = 0.0;
 		B.Lumps = 0;
 		B.ShadowK = 0.0;
-		const double Wide = (bLow ? W.LowWide : W.Wide) * (1.0 + 0.5 * (std::max(Thinned, 1.0) - 1.0));
+		const double Wide = (bLow ? W.LowWide : W.Wide) * (1.0 + 0.5 * (std::max(Thinned, 1.0) - 1.0)) * (1.0 + (W.WideFast - 1.0) * Fast);
 		B.R0 *= Wide;
 		B.R1 *= Wide;
-		// (it swells out of the ground: at once behind a fast tank, gently behind a slow one, whose few puffs are each seen come)
-		B.FadeIn = std::max(B.FadeIn, W.FadeIn * Fast + W.FadeInSlow * (1.0 - Fast));
 		B.Alpha = std::clamp(W.Alpha.Pick(S), 0.05, 1.0) * Dusty; // (how whole a piece is, not how thick)
 		B.HazeBy = 0.0;
 		B.Col = B.Col2 = Row.Folds * (W.Ink * Tone);
