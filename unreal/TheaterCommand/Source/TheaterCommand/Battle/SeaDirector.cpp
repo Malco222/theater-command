@@ -579,7 +579,8 @@ namespace SeaDirector
 			SoughtAt = Film;
 			Wets.erase(Told);
 			const ShipOut* Ship = Afloat(In, From.On);
-			const Aboard::Water Is = Ship ? WaterOn(In, *Ship, From.WetX, From.WetY, From.WetHigh) : Aboard::Water();
+			Aboard::Water Is = Ship ? WaterOn(In, *Ship, From.WetX, From.WetY, From.WetHigh) : Aboard::Water();
+			Is.Before = DrenchedFrom;
 			if (Is.Falls.empty() || !Men->ByWater(From.On, Is, Sun, Turn, Out.Stand)) return false;
 			Out.Wets = 1.0e9;
 			for (const Aboard::Water::Fall& F : Is.Falls) Out.Wets = std::min(Out.Wets, F.After / std::max(In.Pace, 0.25));
@@ -1359,7 +1360,12 @@ namespace SeaDirector
 			if (!Among(In, From, Best)) return false;
 			Good = 1.0;
 			if (From.What == Kind::GunCrew) CrewAt = Film;
-			else if (From.What == Kind::Drench) DrenchAt = Film;
+			else if (From.What == Kind::Drench)
+			{
+				DrenchAt = Film;
+				DrenchedFrom.push_back(Best.Stand.Eye0);
+				if (DrenchedFrom.size() > 3) DrenchedFrom.erase(DrenchedFrom.begin());
+			}
 			else Left.push_back(From.On);
 		}
 		else if (From.What == Kind::Torpedo || From.What == Kind::Strike)
