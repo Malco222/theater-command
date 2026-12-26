@@ -4242,6 +4242,10 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 		{
 			const LandCommand::General& Clip = S.General.Clipboard;
 			const std::vector<int> Hand = Clip.Chosen();
+			// (the one in his hand; else one that stands well inside his view, for the first tag of all was often one kept at
+			// the picture's edge for a unit out of sight, half under the paper: the hills of Calabria, drawn 26 December
+			// 2026. Of several the same one from frame to frame.)
+			int Best = -1, Of = -1;
 			for (const FTagBox& B : TagBoxes)
 			{
 				const LandCommand::Tag* T = Clip.TagOf(B.Block);
@@ -4249,15 +4253,15 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 				{
 					continue;
 				}
-				const bool bInHand = HandHas(Hand, B.Block);
-				if (!bAim || bInHand)
+				const double MidX = (B.Rect.Left + B.Rect.Right) * 0.5, MidY = (B.Rect.Top + B.Rect.Bottom) * 0.5;
+				const bool bInside = MidX > Size.X * 0.3 && MidX < Size.X * 0.88 && MidY > Size.Y * 0.15 && MidY < Size.Y * 0.85;
+				const int Rank = HandHas(Hand, B.Block) ? 2 : bInside ? 1 : 0;
+				if (Rank > Best || (Rank == Best && B.Block < Of))
 				{
+					Best = Rank;
+					Of = B.Block;
 					AimAt = B.Rect;
 					bAim = true;
-				}
-				if (bInHand)
-				{
-					break;
 				}
 			}
 		}

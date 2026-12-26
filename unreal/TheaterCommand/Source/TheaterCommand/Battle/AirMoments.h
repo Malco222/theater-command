@@ -185,4 +185,33 @@ namespace AirMoments
 
 		bool IsNews(const Moment& M, double Battle) const;
 	};
+
+	/**
+	 * The key N that presses itself while he only watches (the row `quietpass`, ScreenRest::QuietPass), where the target's
+	 * guns are at the bombers. "Quiet but for the flak" is quiet only to one with orders to give: to one who watches, a
+	 * bomber caught in the searchlights and shot out of the sky is what he came for. The air tester flew 186 battles as one
+	 * who touches nothing (26 December 2026): by night 70 aircraft fell unseen in the stretches passed over, over the fleets
+	 * 77. So by night it never presses itself under fire; a new loss begins the wait anew; and one that falls while it
+	 * passes the quiet over gives him the battle back to see it. (N pressed by his own hand goes on: he asked for it.)
+	 */
+	class ByItself
+	{
+	public:
+		/** Every frame, with what both sides have lost so far: whether this one counts towards pressing it. */
+		bool Counts(int LostNow, bool bGuns, bool bNight)
+		{
+			const bool bNew = LostNow > Lost;
+			Lost = LostNow;
+			return !bNew && !(bGuns && bNight);
+		}
+		/** It has pressed itself. */
+		void Begins() { From = Lost; }
+		/** It is over, or he pressed the key himself. */
+		void Ends() { From = -1; }
+		/** One has fallen since it pressed itself. */
+		bool Breaks(int LostNow) const { return From >= 0 && LostNow > From; }
+
+	private:
+		int Lost = 0, From = -1;
+	};
 }

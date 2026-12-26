@@ -215,7 +215,7 @@ void ALandBattle::NextMoment(bool bHis)
 	{
 		return; // (the battle is decided: its card comes in a moment)
 	}
-	S.FieldMoments += bHis ? 1 : 0; // (field notes: the key used)
+	S.FieldMoments += bHis || ScreenRest::QuietPassOn() ? 1 : 0; // (field notes: the key used, or the quiet skipped before his eyes while he only watched)
 	auto Say = [&S](const std::string& Words)
 	{
 		S.Note = Words;

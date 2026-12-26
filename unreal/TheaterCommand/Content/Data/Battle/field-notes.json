@@ -1,5 +1,5 @@
 {
-  "_about": "Field notes (release 2), headed STAFF NOTE: a new general's first battle on the field, taught as he plays it. The staff note of FIRST COMMAND (ruling 129, look ruling 147) carried onto the general's screen: one note at a time, 30 words at most, one deed, stamped DONE when he does it, never taking the controls. Kept with the player (Saved/Campaign/field-notes.json), not the save. Words for the design director and the UI director to rule; the notes run in this order, each when its moment comes. when: setup (only while he sets out his army), fight (once the clock runs), quiet (while the plate under the top band says ALL QUIET), any. row: the note is there only while that row of the ship list is on, and is counted only then. off: said once in the middle line when NOTES OFF is pressed (the staff notes are one switch with the Guide's). aim: what the brass corners frame (begin: BEGIN THE BATTLE; pause: PAUSE; tag: one of his units' tags; bar: the tug of war; moment: the plate that says what is happening, with its key N; none). with: the note's words, deed and aim where a row of the ship list is on that changes a key or a word on the screen (the last that applies; FieldNotesStore reads groups, freeview, clearhud and nextmoment). keys: each key a note names and what it must do on his screen (view:N the view key's bit, pace:N, pause, slower, faster, do:word his GeneralDo word, free:word the free view's, moment the key N of the row nextmoment), and shows: the words on his screen a note names; Tools/field_notes checks both against LandBattleScreen.cpp's OnKeyDown and its buttons, and every claim's file and line is in joins/guided-start/NOTES.md (the design director 28 November 2026 23:58Z: a claim with no line comes out).",
+  "_about": "Field notes (release 2), headed STAFF NOTE: a new general's first battle on the field, taught as he plays it. The staff note of FIRST COMMAND (ruling 129, look ruling 147) carried onto the general's screen: one note at a time, 30 words at most, one deed, stamped DONE when he does it, never taking the controls. Kept with the player (Saved/Campaign/field-notes.json), not the save. Words for the design director and the UI director to rule; the notes run in this order, each when its moment comes. when: setup (only while he sets out his army), fight (once the clock runs), quiet (while the plate under the top band says ALL QUIET), any. row: the note is there only while that row of the ship list is on, and is counted only then. off: said once in the middle line when NOTES OFF is pressed (the staff notes are one switch with the Guide's). aim: what the brass corners frame (begin: BEGIN THE BATTLE; pause: PAUSE; tag: one of his units' tags; bar: the tug of war; moment: the plate that says what is happening, with its key N; none). with: the note's words, deed and aim where a row of the ship list is on that changes a key or a word on the screen (the last that applies; FieldNotesStore reads groups, freeview, clearhud, nextmoment and quietpass). keys: each key a note names and what it must do on his screen (view:N the view key's bit, pace:N, pause, slower, faster, do:word his GeneralDo word, free:word the free view's, moment the key N of the row nextmoment), and shows: the words on his screen a note names; Tools/field_notes checks both against LandBattleScreen.cpp's OnKeyDown and its buttons, and every claim's file and line is in joins/guided-start/NOTES.md (the design director 28 November 2026 23:58Z: a claim with no line comes out).",
   "label": "STAFF NOTE",
   "notes": [
     {
@@ -202,7 +202,20 @@
           "moment"
         ]
       ],
-      "shows": []
+      "shows": [],
+      "with": [
+        {
+          "row": "quietpass",
+          "text": "Armies take time to meet. While you only watch, quiet stretches skip themselves, never past a fight of yours. N skips now, or takes you to a unit in trouble.",
+          "deed": "Press N, or only watch.",
+          "keys": [
+            [
+              "N",
+              "moment"
+            ]
+          ]
+        }
+      ]
     },
     {
       "id": "decides",

@@ -187,7 +187,7 @@ namespace
 			Why = "not the key to what is happening";
 			for (size_t K = 0; K < G.size(); ++K)
 			{
-				if (Row == "nextmoment" && G[K].find("if (Key == EKeys::" + Key + " && Scene->MomentsShown())") != std::string::npos)
+				if ((Row == "nextmoment" || Row == "quietpass") && G[K].find("if (Key == EKeys::" + Key + " && Scene->MomentsShown())") != std::string::npos)
 				{
 					for (size_t Under = K; Under < G.size() && Under < K + 6; ++Under)
 					{
@@ -759,6 +759,18 @@ int main(int Argc, char** Argv)
 		}
 		Check(Ids == "ground look clock pick order quiet decides break", "the skip's note after the order's, only with its row on (" + Ids + ")");
 	}
+	// (with quiet stretches that skip themselves, 26 December 2026: the note says so, and watching one is its deed too)
+	{
+		std::string Text, Why;
+		FieldNotes::Words Itself;
+		Check(LandJson::ReadFile(Path, Text) && FieldNotes::ReadWords(Text, Itself, Why, { "nextmoment", "quietpass" }) && Itself.Notes.size() == WithKey.Notes.size(), "the words read with the quiet skipping itself (" + Why + ")");
+		for (size_t K = 0; K < Itself.Notes.size() && K < WithKey.Notes.size(); ++K)
+		{
+			const FieldNotes::Note& N = Itself.Notes[K];
+			Check(N.Id == WithKey.Notes[K].Id && ((N.Id == "quiet") == (N.Text != WithKey.Notes[K].Text)), N.Id + ": only the skip's note has new words");
+			Check(FieldNotes::CountWords(N.Text) <= 30 && FieldNotes::CountWords(N.Deed) <= 7, N.Id + ": 30 words at most with the quiet skipping itself (" + std::to_string(FieldNotes::CountWords(N.Text)) + ")");
+		}
+	}
 	for (const FieldNotes::Note& N : WithKey.Notes)
 	{
 		Check(FieldNotes::CountWords(N.Text) <= 30, N.Id + ": 30 words at most (" + std::to_string(FieldNotes::CountWords(N.Text)) + ")");
@@ -1078,6 +1090,29 @@ int main(int Argc, char** Argv)
 		Down.F.bTopView = true;
 		Down.Frames(0.1);
 		Check(Down.Desk.Now().bStamped, "his own top view after it is");
+
+		// (keepup: the view goes along with the fighting by itself, for minutes; the wheel is his)
+		Play Along;
+		Along.Desk.Begin(W, FieldNotes::Book(), true);
+		Along.F.bGeneral = true;
+		Along.Frames(0.5);
+		Along.F.bCarried = true;
+		for (int K = 0; K < 300; ++K)
+		{
+			Along.F.LookX += 3.0;
+			Along.Frames(0.1);
+		}
+		Check(Along.Up() == "look" && !Along.Desk.Now().bStamped && !Along.Saved.IsDone("look"), "carried 900 m along with the fighting: no looking round of his");
+		Play Turned = Along;
+		Along.F.Zoom *= 0.5;
+		Along.Frames(0.1);
+		Check(Along.Desk.Now().bStamped, "the wheel while it carries him is");
+		Turned.F.bCarried = false;
+		Turned.Frames(1.0);
+		Check(!Turned.Desk.Now().bStamped, "let go of, and standing still: not yet");
+		Turned.F.LookX += 30.0;
+		Turned.Frames(0.1);
+		Check(Turned.Desk.Now().bStamped, "moved by his own hand: DONE");
 	}
 
 	// ---- A battle with no setup step: the ground's note waits for one; the closing note waits for all ----

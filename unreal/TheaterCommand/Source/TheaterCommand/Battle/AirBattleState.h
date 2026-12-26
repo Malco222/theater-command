@@ -535,6 +535,7 @@ struct FAirBattleState
 	double PassFrom = 0.0;
 	/** One passed over for him while he touches nothing (the row quietpass; AAirBattle::Watches). */
 	ScreenRest::QuietPass QuietPass;
+	AirMoments::ByItself ByItself;
 	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
 	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
 	bool bOrderWords = false;
