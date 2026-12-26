@@ -3707,6 +3707,13 @@ the film maker's own thick haze had hidden (judge the skyline with `--haze 0.43`
 over itself where it is turned at each of its own bends, and two coats of it show as thin dark lines (`veil_test.cpp` holds that none does); the far
 haze must be reckoned from the eye's height, not the card's.
 
+- **How tall a house is, for the cameras (`LandField::Ground::HouseTopAt`).** Every camera took every house for 7 m, which is right
+  for a village. A city's street houses stand 7 to 22 m, and the opening of a defender in a ruined city ended with a gable over
+  half the picture. Now a lens is kept out of a house up to its model's own height (`LandSight::Room::At`), and nobody is
+  counted as seen through one (`World::Open` in `LandBattle.cpp`, `grand_ground.h`, `land_play_test.cpp` and
+  `land_live_setup_test.cpp`). A church's tower counts 20 m. Village films are the same to the digit. In a whole city battle the
+  share of the film with nobody in sight went from 2.3 to 1.2 % for the attacker and stayed at 0 for the defender. A new kind
+  of tall building has to be told there; `land_grand_test.cpp` asks at the corners of a city's houses (`CheckHouses`).
 - Checks: `Tools/land_grand/run.sh <battle.json>...` (every opening flown over the men, the ends, the keys, the film's
   grand shots, the film without them against its digest; with `LAND_GRAND_LOOKS=1` on the field with all its looks on, for
   corn and grass change where a shot can be; a shot chosen on the bare field and drawn on the grown one looks empty and is

@@ -689,7 +689,7 @@ namespace LandSight
 		{
 			LandField::Drawn What = LandField::Drawn::Pasture;
 			const double Z = Ground->HeightAt(P.X, P.Y, &What);
-			if (What == LandField::Drawn::Floor && P.Z < Z + HouseHigh)
+			if (What == LandField::Drawn::Floor && (P.Z < Z + HouseHigh || P.Z < Z + Ground->HouseTopAt(P.X, P.Y)))
 			{
 				return Hit::Thing;
 			}

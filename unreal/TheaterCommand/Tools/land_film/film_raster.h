@@ -285,7 +285,8 @@ namespace LandFilm
 								Nm = Leant(D, Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ }));
 							}
 							const LandField::Rgb8 Cl = D.Thin ? D.Thin->Colours[K] : M.Colours[K];
-							O.Whole = D.Thin ? static_cast<float>(D.Thin->Whole[K]) / 255.0f : 1.0f;
+							// (a sheet of water's own mark says what lies under it: a river 255, a flooded rice plot 125 times its leaf)
+							O.Whole = D.Mat == MatWater && O.Wall >= 0 ? static_cast<float>(O.Wall) / 255.0f : D.Thin ? static_cast<float>(D.Thin->Whole[K]) / 255.0f : 1.0f;
 							for (size_t Pin = 0; Pin < 2 && D.Thin && !D.Thin->Lit.empty(); ++Pin) O.Lit[Pin] = D.Thin->Lit[2 * K + Pin];
 							O.C[0] = LinearOf[Cl.R] * D.Tint[0];
 							O.C[1] = LinearOf[Cl.G] * D.Tint[1];

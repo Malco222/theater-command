@@ -748,6 +748,11 @@ namespace LandField
 		 * the place is in): for what is laid flat on it, a shell hole's thrown soil, a track's strip, to be lit alike.
 		 * Under a bank or a house the ground's own, not theirs. Any thread. */
 		void DrawnUp(double X, double Y, double& OutX, double& OutY, double& OutZ) const;
+		/** How high the building at a place stands over its floor, metres: a city's street house as tall as its model, 7 to 22,
+		 * a church's tower 20, any other house 7 (a cottage is less, and nothing looks over its roof from beside it); 0 where
+		 * no house stands. For the cameras (LandSight, LandEye's World::Open): asked only where HeightAt says Floor. Any
+		 * thread. */
+		double HouseTopAt(double X, double Y) const;
 		/** The near ground's height at a place as its mesh is drawn: the flat triangle the place is in, its corners some
 		 * 4 m apart, not HeightAt's smooth height between them (they differ by a centimetre or two on a slope's bend).
 		 * For what lies thin on the ground, a shell hole's thrown soil's edge, not to sink under it. The ground's own

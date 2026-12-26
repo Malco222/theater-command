@@ -2614,7 +2614,7 @@ int main(int argc, char** argv)
 			{
 			case LandField::Drawn::Bank: Top += 3.0; break;
 			case LandField::Drawn::Wall: Top += 2.0; break;
-			case LandField::Drawn::Floor: Top += 7.0; break;
+			case LandField::Drawn::Floor: Top += Field.HouseTopAt(At.X, At.Y); break;
 			case LandField::Drawn::Woods: Top += 14.0; break;
 			default: break;
 			}

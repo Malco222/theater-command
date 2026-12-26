@@ -2921,7 +2921,8 @@ bool ALandBattle::Open()
 		};
 		EyeWorld.Open = [FieldPtr](const LandPlay::Vec& From, const LandPlay::Vec& To)
 		{
-			// Every 2 m along the line, what stands there: a bank and its hedge 3 m, a wall 2, a house 7, a wood 14.
+			// Every 2 m along the line, what stands there: a bank and its hedge 3 m, a wall 2, a house 7 or as tall as it is
+			// in a city's street, a wood 14.
 			const LandPlay::Vec Way = To - From;
 			const double Long = Way.Length();
 			const int Steps = FMath::Clamp(static_cast<int>(Long / 2.0), 2, 200);
@@ -2940,7 +2941,7 @@ bool ALandBattle::Open()
 				{
 				case LandField::Drawn::Bank: Top += 3.0; break;
 				case LandField::Drawn::Wall: Top += 2.0; break;
-				case LandField::Drawn::Floor: Top += 7.0; break;
+				case LandField::Drawn::Floor: Top += FieldPtr->HouseTopAt(At.X, At.Y); break;
 				case LandField::Drawn::Woods: Top += 14.0; break;
 				default: break;
 				}

@@ -180,6 +180,52 @@ namespace
 		return A.Eye.X == B.Eye.X && A.Eye.Y == B.Eye.Y && A.Eye.Z == B.Eye.Z && A.Look.X == B.Look.X && A.Look.Y == B.Look.Y && A.Look.Z == B.Look.Z && A.Fov == B.Fov && A.Roll == B.Roll;
 	}
 
+	/** Whether the cameras take every building of a city for as tall as its model stands: a lens beside a roof has a wall
+	 * before it (Solid), and nobody behind the house is seen through it (Open). They took all for 7 m, and an opening in a
+	 * ruined city ended with a gable over half the picture. */
+	void CheckHouses(const std::string& Path)
+	{
+		Ground G;
+		if (!G.Read(Path)) return;
+		int Tall = 0, Low = 0, Asked = 0, Through = 0, Seen = 0;
+		double Highest = 0.0;
+		for (int K = 0; K < static_cast<int>(LandField::Base::Count); ++K)
+		{
+			const LandField::BaseMesh& Model = G.Field->BaseOf(static_cast<LandField::Base>(K));
+			if (Model.Name.rfind("CityRow", 0) != 0) continue;
+			for (const LandField::Placed& One : G.Field->Instances(static_cast<LandField::Base>(K)))
+			{
+				const double High = static_cast<double>(Model.Height) * static_cast<double>(One.ScaleZ);
+				if (High < 9.0) continue;
+				++Tall;
+				Highest = std::max(Highest, High);
+				if (G.Field->HouseTopAt(One.X, One.Y) < High - 0.1) ++Low;
+			}
+		}
+		// (under the eaves at all four corners, where the round shape that stood for a house let the lens in)
+		for (const LandField::HouseFoot& Foot : G.Field->HouseFeet())
+		{
+			if (G.Field->HouseTopAt(Foot.X, Foot.Y) < 9.0) continue;
+			const double Along = 0.42 * Foot.Long, Across = 0.42 * Foot.Deep, C = std::cos(Foot.Yaw), S = std::sin(Foot.Yaw);
+			for (int Corner = 0; Corner < 4; ++Corner)
+			{
+				const double U = (Corner & 1) != 0 ? Along : -Along, V = (Corner & 2) != 0 ? Across : -Across;
+				const Vec At(Foot.X + U * C - V * S, Foot.Y + U * S + V * C, 0.0);
+				const double Top = G.Field->HouseTopAt(At.X, At.Y);
+				if (Top < 9.0) continue;
+				++Asked;
+				const Vec Under(At.X, At.Y, G.World.Height(At.X, At.Y) + 0.9 * Top);
+				if (G.World.Solid(Under, -1) != static_cast<int>(LandSight::Hit::Thing)) ++Through;
+				if (G.World.Open(Under + Vec(-12.0, 0.0, 0.0), Under + Vec(12.0, 0.0, 0.0))) ++Seen;
+			}
+		}
+		if (Tall == 0) return;
+		std::printf("Houses of %s: %d of a city's, up to %.1f m tall\n", Path.c_str(), Tall, Highest);
+		Check(Low == 0, Say("%d of %d houses stand higher than the cameras are told", Low, Tall));
+		Check(Asked >= 3 * Tall && Through == 0, Say("a lens goes through the upper floors at %d of %d houses' corners", Through, Asked));
+		Check(Seen == 0, Say("the cameras see through the upper floors at %d of %d houses' corners", Seen, Asked));
+	}
+
 	void CheckOpening(const std::string& Path)
 	{
 		Ground G;
@@ -617,6 +663,7 @@ int main(int Count, char** Args)
 	{
 		const std::string Path = Args[A];
 		const bool bLive = Path.size() < 5 || Path.compare(Path.size() - 5, 5, ".json") != 0;
+		CheckHouses(Path);
 		CheckOpening(Path);
 		if (bLive)
 		{
