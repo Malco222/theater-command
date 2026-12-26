@@ -834,6 +834,30 @@ const OUTWARD: AimId[] = ['take', 'capital', 'bulge', 'road', 'landing', 'footho
  */
 const inPeril = (g: Game, nat: string): boolean => nat === g.human && redAlarm(g, nat);
 
+/** A field corps of his. */
+const his = (c: Corps, nat: string): boolean => c.nat === nat && !c.dead && c.kind !== 'fort';
+/**
+ * (The newcomer's playtest of 26 December 2026, find 1: "an aim is taken back just as the player carries it out", seven
+ * aims of seven. Germany's "March on Warsaw" was set aside for the war with France, in five wars of five, while his army
+ * lay round Warsaw; and "The road to Paris was not taken up" with Paris under siege for two months.) Whether an army of
+ * his is carrying the aim out: it stands in the enemy province it names, round the town or in it, or in any enemy
+ * province of the stretch it asks him to clear. Such an aim stays his aim, whatever else comes.
+ */
+function underWay(g: Game, nat: string, a: AimKept): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id) || a.row.id === 'theatre')) return false;
+  const in_ = (r: Region): boolean => atWar(g, nat, r.ctrl) && r.units.some((c) => his(c, nat));
+  if (a.row.id !== 'theatre') return in_(g.regions[a.at]);
+  const name = stretchName(g, g.regions[a.at]);
+  return name !== null && g.regions.some((r) => in_(r) && stretchName(g, r) === name);
+}
+/** And whether his main effort lies there: `front.share` of his field army or more stands in the province it names or beside it. */
+function mainEffort(g: Game, nat: string, a: AimKept): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id) || a.row.id === 'theatre') || !atWar(g, nat, g.regions[a.at].ctrl)) return false;
+  let divs = 0;
+  for (const id of [a.at, ...g.regions[a.at].nb]) for (const c of g.regions[id].units) if (his(c, nat)) divs += c.divs;
+  return divs > 0 && divs >= AIMS.front.share * fieldDivisions(g, nat);
+}
+
 /** An aim that has just been decided, for the card that tells of one won. */
 export interface AimEnd { won: boolean; title: string; text: string; place: number }
 
@@ -847,6 +871,9 @@ export interface AimEnd { won: boolean; title: string; text: string; place: numb
  * attack on his country.) An aim laid at peace and not yet won is set aside once he is at war with a living country:
  * closed without blame in one line of news of its own, counted neither as won nor as left ('aim:end' 4), and the aim
  * that fits the war is laid as his month opens, the ladder tried from its head.
+ *
+ * (The newcomer's playtest of 26 December 2026, find 1.) One that an army of his is carrying out is not taken back, and
+ * its clock waits for him: it is in its last month for as long as his army stands there (underWay).
  */
 export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (!nextAimOn(g) || g.flags['aim:open'] !== 1) return null;
@@ -865,7 +892,8 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   // (Third round, find 8: "an aim laid in a lull gives way when a great war opens".) A front with a great power that
   // was not there when the aim was laid sets it aside without blame, unless the aim is about that very front, or is
   // a few months' stand for a place of his own.
-  const front = st === 'done' ? undefined : newFront(g, nat);
+  const busy = st !== 'done' && underWay(g, nat, a);
+  const front = st === 'done' || busy || mainEffort(g, nat, a) ? undefined : newFront(g, nat);
   if (front) {
     const about = a.row.id === 'hold' || a.row.id === 'relief' || (a.at >= 0 && (g.regions[a.at].ctrl === front.foe || (a.row.id === 'theatre' && stretchName(g, g.regions[a.at]) === stretchName(g, g.regions[front.step]))));
     if (about) g.flags[`aim:vs:${front.foe}`] = 1;
@@ -877,20 +905,21 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   }
   // (The playtester's last look: "Next aim: take back Tarija" beside the news that the cabinet had given Tarija up.) A
   // place to take that his cabinet gives up this month as beyond his army is no aim of his either: set aside without blame.
-  if (st !== 'done' && TO_TAKE.includes(a.row.id) && gaveUp(g, nat, a.at) === g.turn) {
+  if (st !== 'done' && !busy && TO_TAKE.includes(a.row.id) && gaveUp(g, nat, a.at) === g.turn) {
     close(4);
     tell(g, nat, TOO_STRONG, wordsOf(g, nat, a).title, a.at);
     return null;
   }
   // (The same for one that sends him out while his own country can fall next month, and for a town to take that nothing of
   // his can reach any more: Belgium, led from the Congo, was asked for eleven months to take back Liege.)
-  const lost = st === 'done' ? '' : OUTWARD.includes(a.row.id) && inPeril(g, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g, nat, g.regions[a.at]) ? NO_WAY : '';
+  const lost = st === 'done' || busy ? '' : OUTWARD.includes(a.row.id) && inPeril(g, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g, nat, g.regions[a.at]) ? NO_WAY : '';
   if (lost) {
     close(4);
     tell(g, nat, lost, wordsOf(g, nat, a).title, a.at);
     return null;
   }
-  if (st !== 'done' && g.turn <= a.by) return null;
+  if (busy && g.turn > a.by) g.flags['aim:by'] = g.turn;
+  if (st !== 'done' && (busy || g.turn <= a.by)) return null;
   const won = st === 'done';
   close(won ? 1 : 2);
   // (An offer let pass is not made again: a place of his campaign, the whole of the bold one, a league.)
@@ -946,8 +975,9 @@ function nextOf(g: Game, nat: string): AimKept | null {
   const beside = spot === 'attack' || spot === 'defence';
   // The capital, or a home city the enemy is near, comes before everything while the country can fall.
   let a: AimKept | null = peril ? make(row('hold'), -1) : null;
-  // The war that set the last aim aside comes first: an aim on that front, where one can be named there.
-  const front = last && end === 4 && !peril ? newFront(g, nat) : undefined;
+  // The war that set the last aim aside comes first: an aim on that front, where one can be named there. So does one that
+  // opened while he carried the last aim out and won it: what was left of that campaign comes after it.
+  const front = last && (end === 4 || end === 1) && !peril ? newFront(g, nat) : undefined;
   if (front) a = frontAim(g, nat, front, pressed, notAt, laid);
   // A force of his cut off does not wait its turn.
   a = a ?? make(row('relief'), -1);
