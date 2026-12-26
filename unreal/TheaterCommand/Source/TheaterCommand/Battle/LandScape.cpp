@@ -110,6 +110,9 @@ namespace LandScape
 		// so is the north foot of the Caucasus. The Adriatic's shore and Mostar, Macedonia's and Thrace's south keep theirs)
 		if (Is(C, "drysouth") && InlandBalkans(F.Lat, F.Lon)) return "temperate";
 		if (Is(C, "drysouth") && F.Lat >= 42.6 && F.Lon >= 41.5 && F.Lon < 45.5) return "temperate";
+		// (Casablanca and the strip of the Maghreb between the coast's box and the Sahara's: it fell through to the middle
+		// latitudes, a green northern farm south of Fez's olives: the land testers' LOOKS6-5)
+		if (Is(C, "temperate") && F.Lat >= 32.5 && F.Lat < 34.5 && F.Lon >= -10.0 && F.Lon < 12.0) return "drysouth";
 		return C;
 	}
 
@@ -345,6 +348,12 @@ namespace LandScape
 			A.HazeDensity = 0.0051; // (a clear day's, some 4,700 m, as the desert's: the art director's first read of 22 November; a hazy or sirocco day's 2,400 m is 0.0101)
 			A.SkyDust = 0.85;
 			Grade(0.50, 0.58, 1.35, -0.5, 0.55, 1.02, 0.97);
+			// (the summer sky of the south: as the farmland's, and a little bluer, since the warm grade takes some of it. Without it
+			// the gaps between Algiers' clouds were near black under a noon sun)
+			A.SkyLift = 3.2;
+			A.SkyTint[0] = 0.86;
+			A.SkyTint[1] = 0.98;
+			A.SkyTint[2] = 1.18;
 			break;
 		case Look::Jungle:
 			// (jungle.json: a grey-green steam, 8E9A8C at 2,500 m; its wet season's 1,400 m is the weather's to thicken)
@@ -354,6 +363,7 @@ namespace LandScape
 			A.HazeDensity = 0.0097;
 			A.SkyDust = 0.5;
 			Grade(0.60, 0.66, 1.15, -0.2, 0.45, 1.0, 1.0);
+			A.SkyLift = 3.2; // (as the farmland's: no night sky between the clouds at noon)
 			break;
 		case Look::Island:
 			A.bSet = true;
@@ -362,6 +372,7 @@ namespace LandScape
 			A.HazeDensity = 0.0062;
 			A.SkyDust = 0.5;
 			Grade(0.60, 0.66, 1.15, -0.2, 0.45, 1.0, 1.0); // (the Pacific islands take the jungle's)
+			A.SkyLift = 3.2; // (as the farmland's: no night sky between the clouds at noon)
 			break;
 		case Look::Farmland:
 			A.bSet = true;
@@ -393,6 +404,7 @@ namespace LandScape
 			A.HazeDensity = 0.0072;
 			A.SkyDust = 0.55;
 			Grade(0.55, 0.62, 1.25, -0.35, 0.5, 1.0, 1.0);
+			A.SkyLift = 3.2; // (as the farmland's: no night sky between the clouds at noon)
 			break;
 		case Look::America:
 			// (the farm belt's summer: a clear blue-grey continental haze over the corn, the sight long; more contrast
@@ -403,6 +415,7 @@ namespace LandScape
 			A.HazeDensity = 0.0045;
 			A.SkyDust = 0.7;
 			Grade(0.52, 0.60, 1.3, -0.45, 0.55, 1.01, 0.98);
+			A.SkyLift = 3.2; // (as the farmland's: no night sky between the clouds at noon)
 			break;
 		case Look::Plain:
 			// (dryplain.json's C4B898 at 4,000 m: the loess's dust in the air, a warm yellow haze over the plain; a grade
@@ -413,6 +426,7 @@ namespace LandScape
 			A.HazeDensity = 0.006;
 			A.SkyDust = 1.0;
 			Grade(0.53, 0.62, 1.28, -0.5, 0.55, 1.02, 0.97);
+			A.SkyLift = 3.2; // (as the farmland's: no night sky between the clouds at noon)
 			break;
 		case Look::City:
 			// (a city fought over: smoke from its fires and brick dust hanging in the streets, a grey-brown haze that
@@ -424,6 +438,7 @@ namespace LandScape
 			A.HazeDensity = 0.0072; // (some 3,300 m: the smoke and the brick dust take the far blocks down to shapes, the landmark still read)
 			A.SkyDust = 0.9;
 			Grade(0.50, 0.55, 1.35, -0.55, 0.55, 1.02, 0.97);
+			A.SkyLift = 2.6; // (as the farmland's and a little less: the smoke of a city's fires; Malta's and Panama's noon stood under a night sky)
 			break;
 		case Look::Dry:
 			// (the high continental air of Mongolia in summer: clear and dry, a pale blue-grey haze and a little dust, the

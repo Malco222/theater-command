@@ -190,6 +190,8 @@ function climateOf(f: Read): string {
   if (f.tried('climate') && c === 'alpine' && f.lat < 30.2 && f.lon >= 72 && f.lon < 81) return 'dryplain';
   // (the inland Balkans and the Caucasus' north foot, out of the Mediterranean's box: LandScape::ClimateOf)
   if (f.tried('climate') && c === 'drysouth' && (inlandBalkans(f.lat, f.lon) || (f.lat >= 42.6 && f.lon >= 41.5 && f.lon < 45.5))) return 'temperate';
+  // (Casablanca and the Maghreb between the coast's box and the Sahara's)
+  if (f.tried('climate') && c === 'temperate' && f.lat >= 32.5 && f.lat < 34.5 && f.lon >= -10 && f.lon < 12) return 'drysouth';
   return c;
 }
 

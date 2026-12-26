@@ -3890,6 +3890,50 @@ Stuart and the self-propelled guns stood there in dark olive. `LandKit.cpp` now 
 (`NationCoat`) on every vehicle of the UK, Canada, Australia, New Zealand, South Africa and India on a desert field,
 captured ones excepted.
 
+## Hot cities: Cairo, Alexandria, Malta (inside `outskirts` and `deserthouses`, 26 December)
+
+The city was built three ways (north, south, east) and Cairo came out as an Italian town: red tile roofs, lawns, garden
+fences, apple trees, a church, under a northern gray sky. `LandCity.cpp` now asks what country lies round the city.
+
+* **On sand** (the country's look is Desert; row `deserthouses`): `Flatten(P, true)`. Ochre plaster over pale blocks,
+  flat roofs with a parapet, a stair head, reed shades, pigeon lofts, water jars and brushwood; on low houses the ends of
+  the roof's logs; wooden lattice bays on their brackets. No ridge, no chimney stacks, no tiles. The dry lands east of the
+  Caucasus and in Mexico take the same houses (their ground stays the steppe's).
+* **On the Mediterranean south of 36.5 N**, on Crete, Malta and at the Strait (row `southhouses`): the same flat roofs
+  under limewash, with the Italian town's streets and gardens.
+* **Landmarks:** the domed hall's place (`KDome`) is the great mosque, its dome holed by a shell, one minaret whole, one
+  shot off; the church's place (`KSpire`) a quarter's small mosque, and up to four of them stand about the city, 170 m
+  apart. West of 11.8 E the minarets are the square towers of the Maghreb. None in Mexico, Spain, Malta or Greece.
+* **Ground:** sand to the last wall (`CropBy` gives the country's crop, no garden belt), beaten earth in the yards, paler
+  streets, an eighth of the grass tufts. `MudWall` stands where the garden fence did (the kit's name stays
+  "GardenFence", so a tank still flattens it), a reed shade where the garden hut did, `TornPalm` where the torn trees did,
+  the country's date palm where apple and elm did.
+* **Sky, air and dust:** `Ground::AirWord()` is the look the light, the haze, the film sky and the dust go by: the look
+  laid, but for a city on sand or in the dry steppe its country's. `LookWord()` still says "city" and still decides houses
+  and ground.
+* **The sky overhead at noon:** every land's Air has a `SkyLift` now (3.2, a city's 2.6), as the farmland, the steppe and the
+  desert had: under a sun past 25 degrees the gaps between the clouds were near black over Algiers, Malta and Panama.
+* **The coats:** `WorldClimate::Sand()` is the one question "does this battle stand on sand?". `Fleet::Load` asks it, so
+  tanks and lorries wear sand paint in Cairo, Tripoli, Alexandria, Benghazi and Baghdad, where the campaign's terrain word
+  is "urban" or "plains". `FrontAt` gives the desert dress as far east as 46 E (60 E south of 31 N).
+
+## Dust that is not fire, snow in the folds, seams without pink (repairs without rows, 26 December)
+
+* **Dust in a low sun.** M_FireSpread deepens any effects pixel of fire's hue past a saturation of 0.30 to 0.45, and a
+  warm low sun lifted tan dust over that line: egg yellow. The line can't go up (a deep flame lands at 0.41 before the
+  step). `LandDay::SmokeOf` takes the evening's gold off smoke and dust by how tan the land's own dust is (`Tan`, from
+  `LandScape::GoldAlready`): sand is gold by itself.
+* **Snow on coats** lay as one gray satin sheet. `LandClothChip.inl` tears it by the cloth's own mottle: flakes and patches
+  on shoulders and backs, wool between them. M_LandCloth and M_LandClothFar are to be made again.
+* **Pink ground** where gray rubble met red clay: `Ground::Unpaint` stores a place's color as a share of its own field's
+  tone, and a gray share of a green field is pink on the next one. Where the share is itself a strong color, the color is
+  kept whole.
+* **Casablanca** and the coast from 32.5 N are the Mediterranean (`ClimateOf`, and `climateOf` in snow.ts).
+* **A company's own vehicles** no longer fall in the same tenth of a second as the unit's tank: the next of them waits a
+  reload and more after a tank of the unit is lost (`Drill.company`).
+* **Dry stone walls** (row `medwall`, now on): from 45 m the wall was six brown boxes. The far shape is three courses of
+  single stones, no two of one length or color, under the pale cap.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

@@ -2,6 +2,7 @@
 
 #include "Battle/Fates.h"
 #include "Battle/LandDay.h"
+#include "Battle/WorldClimate.h"
 
 #include <algorithm>
 #include <array>
@@ -9710,6 +9711,13 @@ namespace LandKit
 			return false;
 		}
 		Terrain = Doc.Root()["field"]["place"]["terrain"].Str("plains");
+		{
+			// (the coat goes by the ground she stands on, not by the campaign's word for the province: Cairo is "urban",
+			// Tripoli "plains" and Derna "hills", and all three are sand)
+			const Json::Value Place = Doc.Root()["sky"]["latLon"];
+			if (Place.IsArray() && Place.Count() >= 2 && WorldClimate::Sand(Place.At(0).Num(), Place.At(1).Num(), Terrain == "desert", Terrain == "mountain" || Terrain == "hills"))
+				Terrain = "desert";
+		}
 		bLive = Doc.Root()["live"].Truth(false);
 		Limit = Doc.Root()["limit"].Num(0.0);
 		// (captured kit's off/on line on the Mac: every other tank block of the attacker drawn as the defender's first
