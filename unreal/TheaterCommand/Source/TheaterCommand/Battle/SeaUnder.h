@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/SeaUnderCore.h"
+#include "Battle/SeaUnderLive.h"
 #include "Battle/SeaUnderLook.h"
 #include "Battle/SeaUnderSound.h"
 #include "Battle/SeaUnderTale.h"
@@ -84,6 +85,16 @@ public:
 	 * whom the eye may go under beside is the show's own ShipOut::bShown, read live). */
 	void TakeWindows(std::vector<SeaUnder::Window>&& InWindows, const SeaUnder::Sight& InSight);
 	const std::vector<SeaUnder::Window>& Windows() const { return Plan; }
+	/** A battle he commands (the row "seaunder"): nothing is planned, the windows are made as things happen (Battle/SeaUnderLive).
+	 * TookView: each view as the show takes it. */
+	void GoLive();
+	void TookView(double T);
+	/** What is shown from under the water now in a battle he commands: the window that the film goes under for (bRolls: the film
+	 * camera has the picture), or, once he has gone down himself (U), the boat's own moments and between them his slow way round
+	 * her (ByHandWindow); INDEX_NONE: the picture is the surface's. */
+	int32 LiveNow(double Now, bool bRolls) const;
+	/** His hand is on the camera: up, and the window that was shown is let go. */
+	void LetGo();
 	/** The window standing in for the shots now, watched or in the month's scene (ByHandWindow the player's own dive,
 	 * INDEX_NONE none): under from its start to its end, then on the surface over it while no later shot has cut in
 	 * (WantCut: the cut moment of the shot AimEye would show). A picture run takes the windows as its shots instead. */
@@ -194,6 +205,8 @@ private:
 	double DaySee = SeaUnder::SeeDay, NightSee = SeaUnder::SeeNight, LightAtBoat = 0.6;
 	double ClearBy = SeaUnder::UnheldClearBy();
 	std::vector<SeaUnder::Window> Plan;
+	SeaUnderFilm::Living Living;
+	bool bLive = false;
 	SeaUnder::Sight Pings;
 	SeaUnder::Water Sea;
 	std::vector<SeaShow::Show::ChargeDown> Down;

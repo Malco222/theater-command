@@ -284,11 +284,45 @@ void FSeaUnder::TakeWindows(std::vector<SeaUnder::Window>&& InWindows, const Sea
 	}
 }
 
+void FSeaUnder::GoLive()
+{
+	bLive = Film.IsValid();
+	Living.Begin(ClearBy);
+}
+
+void FSeaUnder::TookView(double T)
+{
+	Living.View(T);
+}
+
+int32 FSeaUnder::LiveNow(double Now, bool bRolls) const
+{
+	if (!bLive || !bOn)
+	{
+		return INDEX_NONE;
+	}
+	const int32 Last = static_cast<int32>(Plan.size()) - 1;
+	if (Last >= 0 && !Waived.Contains(Last) && Now >= Plan[Last].From && Now <= Plan[Last].Until && (bRolls || (HandBoat >= 0 && (Plan[Last].Boat == HandBoat || Plan[Last].By == HandBoat))))
+	{
+		return Last;
+	}
+	return HandBoat >= 0 ? ByHandWindow : INDEX_NONE;
+}
+
+void FSeaUnder::LetGo()
+{
+	HandBoat = -1;
+	if (ShownWindow >= 0 && bUnder)
+	{
+		Waived.Add(ShownWindow);
+	}
+}
+
 int32 FSeaUnder::StandsIn(double Now, double WantCut, bool bPictures) const
 {
 	// The player's own dive stands in for any shot. A picture run plays the windows as its own shots instead, so the
 	// director's windows never stand in there.
-	if (!bOn)
+	if (!bOn || bLive) // (a battle he commands asks LiveNow)
 	{
 		return INDEX_NONE;
 	}
@@ -481,6 +515,10 @@ void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double N
 	if (Film && bOn)
 	{
 		Stirs.Effect(Now, E, Show); // (its bursts are felt and heard as they go off: WentOff)
+		if (bLive)
+		{
+			Living.Effect(Now, E, Show);
+		}
 	}
 	// A boat's end, whichever boat she is and with the view on or off: her air goes up from her alone, once it has come,
 	// whenever she is posed after it (SeaUnder::Water::Lay); her hull's last rattle heard if she is the one beside the eye.
@@ -630,6 +668,16 @@ void FSeaUnder::Tick(const SeaShow::Show& Show, double Now, const FVector& EyeAt
 			for (const SeaUnderFilm::Tale::Blast& B : Going)
 			{
 				Burst(B.T, B.At, B.What, bSkip);
+			}
+			if (bLive)
+			{
+				// (the last: what has just happened, and what is about to, may be gone under for from the next frame on)
+				const int32 Had = static_cast<int32>(Plan.size());
+				Living.Step(Now, Show, HandBoat, Plan);
+				if (static_cast<int32>(Plan.size()) > Had)
+				{
+					UE_LOG(LogTheater, Display, TEXT("Sea battle (live): under the water for %s from %.1f s to %.1f s, by boat %d."), UTF8_TO_TCHAR(Plan.back().Name.c_str()), Plan.back().From, Plan.back().Until, Plan.back().Boat);
+				}
 			}
 		}
 	}

@@ -859,6 +859,11 @@ private:
 	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
 	void LiveNote(const SeaShow::Show& Show, double BattleT);
 	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
+	/** (The row "seaunder", U1 hook.) The picture from under the water in a battle he commands: the film's own (an attack, a depth
+	 * charging), or his own dive (U) until his hand is on the camera again; its window told (UnderWindow). False: the surface's.
+	 * And from where a dive looks for the nearest boat: the piece he follows or has in hand, else the water he looks at. */
+	bool LiveBelow(const SeaShow::Show& Show, double BattleT, bool bRolls, SeaLiveEye::Shot& Out);
+	FVector LiveDiveFrom() const;
 	/** (bSeaOpening.) The film of his men running to their guns, while the desk leaves it the picture: this frame's. False: his own
 	 * view's, or the ordinary film's. */
 	bool OpensOn(const SeaShow::Show& Show, double Dt, SeaLiveEye::Shot& Out);

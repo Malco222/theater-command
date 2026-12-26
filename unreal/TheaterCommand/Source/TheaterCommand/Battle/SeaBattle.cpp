@@ -2825,6 +2825,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			Under->SetSky(Day.SunUp, Day.SunFrom); // (step 11(d): field mode's sun, unclamped, so night under the water is night)
 		}
 		Under->Bind(Below, S.Rec.Board);
+		if (bLiveBattle)
+		{
+			Under->GoLive();
+		}
 	}
 	OpenRealSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "realsea")
 	OpenHullSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "hullsea")
@@ -3670,6 +3674,10 @@ void ASeaBattle::Feed(double T)
 	{
 		const SeaFeed::Frame& F = S.Rec.Views[S.Taken++];
 		S.Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
+		if (bLiveBattle && Under)
+		{
+			Under->TookView(F.Head.T); // (U1 hook: how far apart the rules' views come, by which a torpedo's hit is foreseen)
+		}
 	};
 	// (one view in hand ahead of what is shown, so the picture between views has somewhere to go: the cloud test's way)
 	if (S.Taken == 0 && !S.Rec.Views.empty())
@@ -9290,11 +9298,11 @@ void ASeaBattle::AimEye()
 	{
 		// (the battle he commands: his own camera, and the desk's sight of the same picture; there are no shots planned, so
 		// what stands above is only the whole battle's)
-		LiveAim(S.Show, S.BattleT, From, To, Lens, bFreeCut);
+		UnderWindow = INDEX_NONE;
+		LiveAim(S.Show, S.BattleT, From, To, Lens, bFreeCut); // (it says UnderWindow, where the picture is one from under the water)
 		S.Show.Columns.Kept = GrandKept;
 		S.Show.Columns.KeptWithin = GrandKeptWithin;
 		bFreeNow = true;
-		UnderWindow = INDEX_NONE;
 		EyeSubject = FreeHero;
 	}
 	// A cut: a new shot whose eye is not where the last left it, the first, or after a skip. (The ride strip's pictures
@@ -10729,7 +10737,7 @@ void ASeaBattle::UnderKey(bool bShift)
 	{
 		// (the sea free eye: a U that gave the free camera back dives from the director's eye of the frame shown, never
 		// from where the free eye was flown, so the free eye never aims a dive (Q9); off, bFreeNow is false: EyeAt)
-		Under->PressU(bShift, State->Show, State->BattleT, bFreeNow ? FreeDirAt : EyeAt);
+		Under->PressU(bShift, State->Show, State->BattleT, bLiveBattle ? LiveDiveFrom() : bFreeNow ? FreeDirAt : EyeAt);
 	}
 }
 

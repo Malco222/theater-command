@@ -59,6 +59,9 @@ struct FSeaLivePart
 	/** (for the check's drive) Whose each of Stands is: 0 the attacker's, 1 the defender's. */
 	std::vector<int> Sides;
 	SeaLiveEye::Shot Seen;
+	/** What was shown from under the water last frame (FSeaUnder's window; INDEX_NONE: the surface), and for how long. */
+	int32 Below = INDEX_NONE;
+	double BelowFor = 0.0;
 	/** The picture's width to its height, as last aimed. */
 	double Aspect = 1.6;
 	/** The Mac's check (-TheaterSeaLiveDrive=), and its clocks: real seconds since the battle opened, and since it was over. */
@@ -193,7 +196,15 @@ bool ASeaBattle::LiveKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool 
 	{
 		return false;
 	}
-	return SeaFreeEye::KeyEvent(LivePart->Hands, Key, bDown, bShift, bRepeat) == SeaFreeEye::KeyTaken::Mine;
+	const SeaFreeEye::KeyTaken Taken = SeaFreeEye::KeyEvent(LivePart->Hands, Key, bDown, bShift, bRepeat);
+	if (Taken == SeaFreeEye::KeyTaken::Under && Under && Under->IsFilm())
+	{
+		// (U: down beside the nearest of his boats, or of those found, and up again; Shift+U: never go down in these battles)
+		UnderKey(bShift);
+		SeaFreeEye::LetGoKeys(LivePart->Hands); // (a key still down from flying over the water does not bring him up again)
+		return true;
+	}
+	return Taken == SeaFreeEye::KeyTaken::Mine;
 }
 
 SeaFreeEye::Hands* ASeaBattle::LiveHands()
@@ -267,6 +278,10 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	const bool bFilmed = GrandBody && L.Film.Rolling(), bOpens = bSeaOpening && L.Action.Desk().Opening();
 	L.Action.Stroll = bFilmed || bOpens ? SeaGrand::Stroll : 0.0;
 	L.Action.Holds = bFilmed ? L.Film.Holds() : 0.0; // (-TheaterSeaEpic=1: a ship's end is never run through)
+	if (L.Below != INDEX_NONE)
+	{
+		L.Action.Holds = 1.0; // (what is seen under the water takes as long as it takes: a charge sinks, a torpedo runs)
+	}
 	L.Action.Awaits = bFilmed ? L.Film.Awaits() : -1.0;
 	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt, L.Action.Desk().Chases()))
 	{
@@ -552,18 +567,24 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	{
 		// (the row `stepback`: a hand on the camera is a hand on the screen)
 		Desk.Touched();
+		if (L.Below != INDEX_NONE && L.BelowFor > 0.5)
+		{
+			Under->LetGo(); // (up, and it is his from there; a key still down from before is no word against it)
+		}
 	}
-	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
+	const bool bBelow = !bOpens && LiveBelow(Show, BattleT, bFilm, Filmed);
+	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm || bBelow ? &Filmed : nullptr);
 	if (GrandBody)
 	{
 		// (his own view is a commander's, from high up: it trembles, where the man with the film camera is thrown about; and a
-		// camera waiting beside a ship for the shells keeps some of the columns of water for them, SeaShow::ColumnRoom)
-		GrandFelt = bFilm ? 1.0 : 0.35;
+		// camera waiting beside a ship for the shells keeps some of the columns of water for them, SeaShow::ColumnRoom. Under the
+		// water the blows are FSeaUnder's own, ShakeAt)
+		GrandFelt = bBelow ? 0.0 : bFilm ? 1.0 : 0.35;
 		GrandRoll = L.Seen.Roll;
 		GrandKept = bFilm && !bOpens ? L.Film.KeepsColumns() : 0;
 		GrandKeptWithin = L.Film.KeepsWithin();
 	}
-	FreeHero = bOpens ? L.Opening.On() : bFilm ? L.Film.On() : L.Camera.Following();
+	FreeHero = bBelow ? INDEX_NONE : bOpens ? L.Opening.On() : bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;
 	From = World(L.Seen.Eye.X, L.Seen.Eye.Y, L.Seen.Eye.Z);
 	To = World(L.Seen.Look.X, L.Seen.Look.Y, L.Seen.Look.Z);
@@ -603,6 +624,53 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	}
 	L.RealFor += Dt;
 	L.OverFor = L.Action.Over() ? FMath::Max(L.OverFor, 0.0) + Dt : -1.0;
+}
+
+bool ASeaBattle::LiveBelow(const SeaShow::Show& Show, double BattleT, bool bRolls, SeaLiveEye::Shot& Out)
+{
+	FSeaLivePart& L = *LivePart;
+	const int32 Was = L.Below;
+	L.Below = Under ? Under->LiveNow(BattleT, bRolls) : INDEX_NONE;
+	FVector At = FVector::ZeroVector, Toward = FVector::ForwardVector;
+	double Lens = 50.0;
+	if (L.Below != INDEX_NONE && !Under->EyeFor(L.Below, Show, BattleT, At, Toward, Lens))
+	{
+		L.Below = INDEX_NONE;
+	}
+	L.BelowFor = L.Below != INDEX_NONE && L.Below == Was ? L.BelowFor + FMath::Max(0.0, FreeDt) : 0.0;
+	UnderWindow = L.Below;
+	if (L.Below == INDEX_NONE)
+	{
+		Out.bCut = Out.bCut || Was != INDEX_NONE; // (the film goes on over the water: a clean cut)
+		return false;
+	}
+	const FVector Eye = BoardOf(At), Look = BoardOf(Toward);
+	Out = SeaLiveEye::Shot();
+	Out.Eye = SeaLiveEye::Vec{ Eye.X, Eye.Y, Eye.Z };
+	Out.Look = SeaLiveEye::Vec{ Look.X, Look.Y, Look.Z };
+	Out.Lens = Lens;
+	const bool bPicture = Under->TookCut(); // (a window holds several pictures)
+	Out.bCut = L.Below != Was || bPicture;
+	return true;
+}
+
+FVector ASeaBattle::LiveDiveFrom() const
+{
+	if (!LivePart.IsValid())
+	{
+		return EyeAt;
+	}
+	const SeaAdmiral::Desk& Desk = LivePart->Action.Desk();
+	const std::vector<int> InHand = Desk.InHand();
+	const int Piece = Desk.Locked() >= 0 ? Desk.Locked() : InHand.empty() ? -1 : InHand.front();
+	for (const SeaAdmiral::Stand& Each : LivePart->Stands)
+	{
+		if (Piece >= 0 && Each.Piece == Piece && Each.bShown)
+		{
+			return World(Each.X, Each.Y, 0.0);
+		}
+	}
+	return World(LivePart->Seen.Look.X, LivePart->Seen.Look.Y, 0.0);
 }
 
 void ASeaBattle::LiveCut(double BattleT)
