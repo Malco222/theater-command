@@ -511,6 +511,7 @@ export class AirSim implements BattleSim<AirUnit> {
       this.day = this.layDay();
       const aim = this.day.cloud?.aim ?? 1;
       if (this.place.bombs && aim !== 1) this.place = { ...this.place, bombs: { ...this.place.bombs, hit: this.place.bombs.hit * aim } };
+      this.sea?.sky(aim);
     }
     this.start = this.expect();
     for (const u of this.units) this.mor0.set(u.id, u.mor);
@@ -3372,13 +3373,15 @@ export class AirSim implements BattleSim<AirUnit> {
     } else {
       const share = this.through0 > 0 ? Math.min(1.5, this.throughNow(bmrToCome) / this.through0) : 1;
       pr = Math.min(1, R.rail * share); pf = Math.min(1, R.ruin * share); value = R.value * share;
-      // A strike on ships: what has gone down already, and the card's worth for the bombers still to drop.
-      if (this.sea) value = this.sea.value() + (this.through0 > 0 ? R.value * Math.min(1.5, Math.max(0, this.throughNow(bmrToCome) - this.droppedNow()) / this.through0) : 0);
       // A raid on troops, by the campaign's own law: the bombers that have dropped and are still expected to, and the
       // fighters that have strafed and are still expected to.
       if (this.troops) value = this.troops.value(Math.max(this.droppedNow(), this.throughNow(bmrToCome)), this.strafedExpected());
     }
     const beats = (worth: number): number => { const x = Math.pow((foe + worth + 10) / (ftr + bmr + 10), R.k); return x / (1 + x); };
+    // A strike on ships is weighed over every way the throws can still fall, ship by ship, as the raid card weighs it. (It
+    // took what the bombs sink on average for certain: the raid card said 35%, and the battle "almost certain" until the
+    // last bomb had missed. 23 of 66 strikes of the air battle tester, 26 December 2026, by more than 10 points.)
+    if (this.sea) return this.sea.prospects(this.throughNow(bmrToCome)).reduce((t, [worth, p]) => t + p * beats(worth), 0);
     const all = (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
     // (Over a place with nothing but a railway to win, the raid card's own word, campaign/airwar.ts shownChance: no more
     // than the chance that the line is cut or an enemy aircraft shot down. It said 6% and the battle opened at 37%.)
