@@ -211,7 +211,7 @@ const FLAK_COST = flakCost(1);
  * door the attack comes from.
  */
 export const LAND_PLACES = [
-  { id: 'maine', region: 'Maine', from: 'Orleans', month: 6, name: 'The hedgerows of Maine', blurb: 'Small fields boxed in by tall hedges and sunken lanes: short sight lines and close fighting.' },
+  { id: 'maine', region: 'Maine', from: 'Orleans', month: 6, name: 'The hedgerows of western France', blurb: 'Small fields boxed in by tall hedges and sunken lanes: short sight lines and close fighting.' },
   { id: 'pomorze', region: 'Pomorze', from: 'Poznan', month: 9, name: 'The Pomeranian plain', blurb: 'Open farmland and villages at harvest time: room for tanks to move and guns to see.' },
   { id: 'voronezh', region: 'Voronezh', from: 'Kursk', month: 7, name: 'The fields before Voronezh', blurb: 'High summer on the open farmland of the Don: long views and little cover.' },
   { id: 'orel', region: 'Orel', from: 'Kursk', month: 1, name: 'Orel in deep winter', blurb: 'Snow on open farmland. The cold slows any army without winter kit.' },
@@ -282,7 +282,7 @@ const SEA_KINDS = [
 ];
 
 /** Why the sea is shown and locked at a table that cannot command it. */
-const SEA_SHUT = 'Sea battles of your own come once the 3D sea battle can be commanded and has passed the Mac\'s speed check and the art director.';
+const SEA_SHUT = 'Sea battles of your own are not ready yet.';
 
 /** 'can.sea': the table can command a fleet (the 3D game's row `seacommand`), and the sea is offered with the rest.
  *  'can.night': it can fight a fleet action by night too (its row `seanights`), and the sea is offered by day or by night. */

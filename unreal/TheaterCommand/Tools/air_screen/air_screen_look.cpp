@@ -251,7 +251,7 @@ int main(int Argc, char** Argv)
 		std::stringstream Gave(Asked["gave"]);
 		for (std::string One; std::getline(Gave, One, ';');) S.Ledger.Took(One, true);
 	}
-	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night), S.Ledger);
+	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night, S.Desk.Head().Ratio), S.Ledger);
 	S.Note = Asked["note"];
 	if (Asked["hand"].rfind("ids:", 0) == 0)
 	{

@@ -193,7 +193,7 @@ namespace LandScape
 			}
 			if (X0 > X1) return;
 			const float CX = static_cast<float>(0.5 * (X0 + X1)), CY = static_cast<float>(0.5 * (Y0 + Y1));
-			for (LandField::Mesh* Each : { &M.Near, &M.Far, &M.Cards, &M.Sprigs })
+			for (LandField::Mesh* Each : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs })
 				for (size_t K = 0; K + 2 < Each->Positions.size(); K += 3)
 				{
 					Each->Positions[K] -= CX;
@@ -202,10 +202,11 @@ namespace LandScape
 		}
 
 		/** A kit model's paint changed: every point of From's colour (within a step or two) takes To's, its own
-		 * shading kept (the near level and the far). */
+		 * shading kept, at every level (the middle one was left out until 26 December: a white town stood ochre from 60 m
+		 * to 320, each house beside its own footing). */
 		void Repaint(LandField::BaseMesh& M, const Tone& From, const Tone& To)
 		{
-			for (LandField::Mesh* Each : { &M.Near, &M.Far })
+			for (LandField::Mesh* Each : { &M.Near, &M.Mid, &M.Far })
 				for (LandField::Rgb8& C : Each->Colours)
 				{
 					if (std::fabs(C.R - From.R) > 5.0 || std::fabs(C.G - From.G) > 5.0 || std::fabs(C.B - From.B) > 5.0) continue;
@@ -431,6 +432,8 @@ namespace LandScape
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a track worn into the crust, no sunken lane)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.5 : 3.2) + 2.0 * U; } // (a desert track braids wide)
+			bool RoadsRunStraight() const override { return true; }
+			double Trodden() const override { return 0.86; }
 			double LaneGreen() const override { return 0.0; }
 			double PlotMin() const override { return 90000.0; }
 			double PlotMax() const override { return 220000.0; }
@@ -662,6 +665,9 @@ namespace LandScape
 					P.Yaw = static_cast<float>(Lee + 0.5 * (U6 - 0.5));
 					const double Pale = 0.94 + 0.12 * U7;
 					P.Tint = U6 < 0.9 ? Tint(0.5 + 0.1 * U7, 0.42 + 0.08 * U7, 0.36 + 0.06 * U7) : Tint(Pale * 1.02, Pale, Pale * 0.95);
+					// (on trial, "fieldrows": one in two pale, the others' varnish a greyer brown; nine red-brown ones in ten lay
+					// about the pale sand as leather cushions)
+					if (Fd.FieldRows()) P.Tint = U6 < 0.5 ? Tint(0.60 + 0.12 * U7, 0.55 + 0.10 * U7, 0.49 + 0.09 * U7) : Tint(Pale * 0.92, Pale * 0.90, Pale * 0.86);
 					return true;
 				}
 				case CGrass:
@@ -715,7 +721,9 @@ namespace LandScape
 						const double A = 2.0 * Pi * Unit(Hash(0x9EB, B)), D = 0.24 * Unit(Hash(0x9EC, B));
 						const double R = 0.035 + 0.05 * Unit(Hash(0x9ED, B));
 						const Tone Top = Weathered(B == 0 ? Limestone : B == 1 ? GravelRed : GravelDark);
-						Chip(W, D * std::cos(A), D * std::sin(A), R, 0.42 * R, Hash(0x9EE, B), Top, Weathered(B == 0 ? LimeUnder : VarnishUnder));
+						// (on trial, "fieldrows": broken stones, two of the five pale: a smooth lens reads as a cushion)
+						if (Fd.FieldRows()) W.Stone(D * std::cos(A), D * std::sin(A), 0.85 * R, 0.62 * R, 0.3, Hash(0x9EE, B), B == 2 ? Mixed(Limestone, GravelDark, 0.35) : Top, B == 0 ? LimeUnder : Mixed(VarnishUnder, Limestone, 0.25), 3, 6);
+						else Chip(W, D * std::cos(A), D * std::sin(A), R, 0.42 * R, Hash(0x9EE, B), Top, Weathered(B == 0 ? LimeUnder : VarnishUnder));
 					}
 					M.FarFrom = 30.0f;
 					break;
@@ -738,8 +746,18 @@ namespace LandScape
 				case CSlab:
 				{
 					// a flat stone a forearm across and a chip beside it (tinted dark or pale), its low tail to the lee
-					Chip(W, 0.0, 0.0, 0.16, 0.06, 0x51AB, Limestone, LimeUnder);
-					Chip(W, -0.15, 0.08, 0.05, 0.035, 0x51AC, Limestone, LimeUnder);
+					if (Fd.FieldRows())
+					{
+						// (on trial: broken stone, flat above and sharp round its edge, not a smooth lens)
+						W.Stone(0.0, 0.0, 0.165, 0.085, 0.28, 0x51AB, Limestone, LimeUnder, 5, 9);
+						W.Stone(-0.19, 0.10, 0.055, 0.05, 0.3, 0x51AC, Limestone, LimeUnder, 3, 6);
+						W.Stone(0.09, -0.19, 0.038, 0.036, 0.3, 0x51AD, Limestone, LimeUnder, 3, 6);
+					}
+					else
+					{
+						Chip(W, 0.0, 0.0, 0.16, 0.06, 0x51AB, Limestone, LimeUnder);
+						Chip(W, -0.15, 0.08, 0.05, 0.035, 0x51AC, Limestone, LimeUnder);
+					}
 					Tail(W, 0.12, 0.3, 0.3, 0.04, TailRidge, TailFlank);
 					M.FarFrom = 45.0f;
 					break;
@@ -866,6 +884,11 @@ namespace LandScape
 				case KBoulder: Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f); break;
 				case KSangar:
 					Stands(0.45f, 0.45f, 0.6f, 0.0f, 220.0f); // (a man kneels behind it)
+					if (Fd.Tried("wallwork"))
+					{
+						DryStoneRing(M, 0x5A26, Rgb(212, 196, 162), Rgb(168, 148, 116)); // (the plain's own limestone)
+						break;
+					}
 					if (Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
 					break;
 				case KPalm:

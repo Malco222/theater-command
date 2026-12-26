@@ -2194,6 +2194,12 @@ export const monthsUnfed = (org = 1): number => Math.max(1, Math.ceil(org / UNFE
  */
 export const handsUpIn = (g: Game, c: Corps): number | null =>
   (c.supplied || fortRow(g, c) || (farOn(g) && witherAt(g, c, enemyAshore(g, c))) ? null : monthsUnfed(c.org));
+/**
+ * (The second night of whole campaigns, 26 December 2026.) A corps that ended its last month hungry and has marched back to
+ * ground its supplies reach: it is fed as this month ends (startPhase draws supply before it counts the hungry), so its card
+ * tells it to march no more. It fights as a hungry one until then.
+ */
+export const backInReach = (g: Game, c: Corps): boolean => !c.supplied && !!g.supply[c.nat]?.[c.reg];
 
 function airOf(g: Game, nats: Set<string>, enemies: Set<string>): number {
   const us = [...nats], them = [...enemies];

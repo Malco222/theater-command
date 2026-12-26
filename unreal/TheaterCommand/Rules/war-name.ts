@@ -42,6 +42,8 @@ export interface NamePage {
   pick: NamePick | null;
   recordHead: string;
   record: NameDeed[];
+  /** Under the chip "What you did": every deed still remembered, the newest first, in the ladder's place. Empty under the other chips. */
+  all: NameDeed[];
   part: NamePart | null;
   place: NamePlace;
 }
@@ -60,11 +62,15 @@ const some = (g: Game, xs: string[], n: number, start = false, more = 'more'): s
   const by = [...xs].sort((a, b) => (g.nations[b].armyPeak ?? 0) - (g.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names = by.slice(0, n).map((x, k) => nm(g, x, start && k === 0));
   return by.length > n ? `${names.join(', ')} and ${by.length - n} ${more}` : listed(names);
 };
+const DEEDS = 'deeds';
 const TABS: { id: string; label: string; head: string }[] = [
   { id: 'main', label: 'Who matters', head: 'THE GREAT POWERS, THE LARGEST OF YOUR ALLIES AND ENEMIES, AND WHOEVER CHANGED ITS MIND' },
   { id: 'allies', label: 'Your allies', head: 'THE COUNTRIES OF YOUR ALLIANCE' },
   { id: 'aside', label: 'Standing aside', head: 'COUNTRIES AT PEACE WITH YOU, OUTSIDE YOUR ALLIANCE' },
   { id: 'foes', label: 'At war with you', head: 'THE COUNTRIES YOU ARE AT WAR WITH' },
+  // (His own record at full length: under a country with much to say of him the page had room for the newest deed only, and a
+  // pretend Britain's two broken promises to the Soviet Union were out of sight on the page that judged it for them.)
+  { id: DEEDS, label: 'What you did', head: 'ALL THAT THE WORLD STILL REMEMBERS OF YOU, THE NEWEST FIRST' },
 ];
 
 /** Whether a country's view warmed or cooled in the last two months, by what he did. */
@@ -145,6 +151,7 @@ function partOf(g: Game): NamePart | null {
 
 /** What he did, the newest first: each as the world tells it, with how long it will be told. */
 function recordOf(g: Game, most = 6): NameDeed[] {
+  if (most <= 0) return [];
   const out: NameDeed[] = [], list = g.goodname?.deeds ?? [];
   for (let i = list.length - 1; i >= 0 && out.length < most; i--) {
     const d = list[i], row = N.NAME.deeds[d.kind], to = (d.to ?? []).filter((x) => g.nations[x]);
@@ -244,20 +251,21 @@ export function namePage(g: Game, up: boolean): NamePage {
   const views = N.viewers(g).map((n) => N.viewOf(g, n.id));
   const counts = { friend: 0, neutral: 0, enemy: 0 };
   for (const V of views) counts[V.regard]++;
+  const tab = TABS.find((t) => t.id === D.tab) ?? TABS[0], all = tab.id === DEEDS;
   const shown = rowsOf(g, views);
-  if (!shown.some((V) => V.nat === D.pick)) D.pick = firstPick(g, shown);
+  if (!(all ? views : shown).some((V) => V.nat === D.pick)) D.pick = firstPick(g, shown);
   const pick = views.find((V) => V.nat === D.pick), word = N.wordAbroad(g), deeds = g.goodname?.deeds.length ?? 0;
   const lead = !deeds ? 'Nobody has a reason yet to think better or worse of you than of anybody else. What you promise, and whether you keep it, is remembered.'
     : word >= 1.04 ? 'Your word is good. You have kept what you promised, and countries far away have heard of it.'
       : word <= 0.96 ? 'Your word is doubted. You have broken what you promised, and countries far away have heard of it.' : 'Countries remember what you did to them, and their friends hear of it. Small things fade in a year or two. A betrayal stays for the whole war.';
-  const tab = TABS.find((t) => t.id === D.tab) ?? TABS[0];
   return {
     lead, counts,
     tabs: TABS.map((t) => btn(t.label, `table:name:tab:${t.id}`, t.head[0] + t.head.slice(1).toLowerCase() + '.', true, t.id === tab.id)),
-    rowsHead: tab.head,
-    rows: shown.map((V) => ({ nat: V.nat, name: bare(g, V.nat), v: V.v, regard: V.regard, tag: V.war ? 'AT WAR' : V.ally ? 'ALLY' : '', moved: moved(g, V), act: `table:name:pick:${V.nat}`, on: V.nat === D.pick })),
+    rowsHead: all && !deeds ? 'NOTHING YET. WHAT YOU PROMISE, AND WHETHER YOU KEEP IT, IS WRITTEN DOWN HERE' : tab.head,
+    rows: all ? [] : shown.map((V) => ({ nat: V.nat, name: bare(g, V.nat), v: V.v, regard: V.regard, tag: V.war ? 'AT WAR' : V.ally ? 'ALLY' : '', moved: moved(g, V), act: `table:name:pick:${V.nat}`, on: V.nat === D.pick })),
     pick: pick ? pickOf(g, pick) : null,
-    recordHead: 'WHAT THE WORLD REMEMBERS OF YOU', record: recordOf(g),
+    // (Under "What you did" the record stands once, at full length, and not a second time under the country.)
+    recordHead: 'WHAT THE WORLD REMEMBERS OF YOU', record: recordOf(g, all ? 0 : 6), all: all ? recordOf(g, deeds) : [],
     part: partOf(g),
     place: placeOf(g, up),
   };
@@ -270,7 +278,8 @@ export function namePress(g: Game, p: string[], up: boolean): { note: string; di
   const done = (note = '', dirty = false): { note: string; dirty: boolean } => ({ note, dirty });
   switch (p[2]) {
     case undefined: return done();
-    case 'tab': if (TABS.some((t) => t.id === p[3])) { D.tab = p[3]; D.pick = ''; } return done();
+    // (His record has no ladder of its own: the country he was reading stays beside it.)
+    case 'tab': if (TABS.some((t) => t.id === p[3])) { D.tab = p[3]; if (p[3] !== DEEDS) D.pick = ''; } return done();
     case 'pick': if (g.nations[p[3]]) D.pick = p[3]; return done();
     case 'ask': D.ask = p[3] ?? ''; return done();
     case 'no': D.ask = ''; return done();

@@ -1151,6 +1151,10 @@ public:
 	bool IsPageOpen() const { return bPageOpen; }
 	void OpenPage(const FString& Id);
 	void ClosePage();
+	/** Whether the room that lies open may be left without an answer: not a question asked on a page's head, not the bomb's card. True as well while none is open. */
+	bool CanLeaveRoom() const;
+	/** The room that lies open over the map (a page, the board, the books, the offices, the Guide) is put away whole: a press beside it, or MENU. A raid's or an attack's plan, the month's report and a question stay for their own buttons. */
+	void PutRoomAway();
 	void PressPage(const FString& Action);
 	/** The rooms open to the player now, for the buttons that lead to them: ids and labels, in step. */
 	void GetPageLinks(TArray<FString>& OutIds, TArray<FString>& OutLabels) const;
@@ -2432,6 +2436,16 @@ private:
 	void SetPending(int32 RegionId);
 	void DropArmy(int32 RegionId, bool bOnTable);
 	void WatchNextStep();
+	/** Lays what a step of the watch did on the table, sends the eye there and says it. bFought: the worst of its attacks on him has just been seen (tc.Map.TrueFight). */
+	void LayWatchedStep(const FMonthStep& Step, bool bFought);
+	/** The coasts it shelled, its fights at sea with the ships that went down in them, and its raids. */
+	void PlayWatchedAirAndSea(const FMonthStep& Step);
+	/** (Release 2, tc.Map.TrueFight) Whether the watch shows the worst attack on him being fought; and whether it does so now, for this step, which is laid once it is decided. */
+	bool WatchesFights() const;
+	bool HoldWatchedFight(int32 StepIndex);
+	void TickWatchedFight();
+	static bool IsSeenAttack(const FStepArrow& Arrow);
+	static double WeightOfAttack(const FStepArrow& Arrow);
 	/** (Release 2, tc.Speed.MonthAside) The others' months are in (Month): the watch, or the month's card. bWatchAsked: END THE MONTH AND WATCH was pressed. */
 	void MonthPlayed(bool bWatchAsked);
 	void FinishMonth();
@@ -2605,6 +2619,26 @@ private:
 		FFaceOff Card; // the attack's card, put away until then
 	};
 	FFightHeld FightHeld;
+	// (and an attack on him that is being seen in the watch of the others' month: the step it belongs to, and where it is; and
+	// the step of this month's calm tour whose worst attack is to be seen so)
+	struct FWatchFight
+	{
+		bool bOn = false;
+		int32 Step = INDEX_NONE;
+		int32 Region = INDEX_NONE;
+	};
+	FWatchFight WatchFight;
+	// (and where the eye draws back to once its outcome is laid, a moment after it)
+	struct FWatchBack
+	{
+		bool bOn = false;
+		double At = 0.0;
+		FVector To = FVector::ZeroVector;
+		float Zoom = 0.5f;
+		uint32 Moves = 0;
+	};
+	FWatchBack WatchBack;
+	int32 WatchFightDue = INDEX_NONE;
 	TArray<int32> SentIn; // the corps the attack being answered went in with
 	bool bNoHolding = false; // (everything that is owed is being finished now)
 	/** Works out FaceOff.FieldOffer, once a card and pick (CanFightLive). */

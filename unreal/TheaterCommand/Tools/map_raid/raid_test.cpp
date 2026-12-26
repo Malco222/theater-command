@@ -174,6 +174,8 @@ int main(int Words, char** Word)
 		std::vector<int32> Met(4, 0);
 		int32 Models = Parts();
 		// (thirty pictures a second, in step with nothing)
+		struct FBillow { FVector At; double Radius; float Alpha; double Worn; uint32 Which; };
+		std::vector<FBillow> Billows, BillowsWere;
 		for (int32 Frame = 0; World->Now < Began + 11.3; ++Frame)
 		{
 			World->Now += 1.0 / 30.0 + 0.001 * Luck.GetFraction();
@@ -253,7 +255,7 @@ int main(int Words, char** Word)
 				Check(Whole(At) && std::isfinite(Radius) && Radius > 0.0 && Radius < 60.0 * U && Alpha >= 0.0 && Alpha <= 1.5, What, Here + ": " + std::to_string(Radius / U) + " units, " + std::to_string(Alpha));
 			};
 			auto NewHeap = [&](const FVector& At) { ++Drawn.Heaps; Heap = At; Check(Whole(At), "a heap is nowhere", Here); };
-			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32) { ++Drawn.Lumps; Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Ink.R >= 0.0f && Ink.G >= 0.0f && Ink.B >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour", Here + " worn " + std::to_string(Worn)); Check(Drawn.Heaps > 0, "a billow before its heap", Here); };
+			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32 Which) { ++Drawn.Lumps; Billows.push_back({ At, Radius, Alpha, Worn, Which }); Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Ink.R >= 0.0f && Ink.G >= 0.0f && Ink.B >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour", Here + " worn " + std::to_string(Worn)); Check(Drawn.Heaps > 0, "a billow before its heap", Here); };
 			auto Tongue = [&](const FVector& At, double Broad, double High, double, int32 Which, float Strength) { ++Drawn.Tongues; Sound(At, Broad + High, Strength, "a flame is nowhere"); Check(Which >= 0 && Which < 16, "a flame that is not on the sheet", Here); };
 			auto Blaze = [&](const FVector& At, int32, double Size, float Strength) { ++Drawn.Blazes; Sound(At, Size, Strength, "a fire is nowhere"); };
 			auto Fume = [&](const FVector& At, int32, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float Under) { Check(Under >= 0.0f && Under < 0.8f && (Sortie.bNight || Under == 0.0f), "a smoke lit too strongly, or by day", Here); ++Drawn.Fumes; Drawn.Lumps += Plume.Count; Sound(At, Size, Strength, "a smoke is nowhere"); Check(Reached >= 0.0, "a smoke that sinks", Here); };
@@ -316,6 +318,16 @@ int main(int Words, char** Word)
 				Check(Whole(Beam.Lamp) && Beam.Way.Z > 0.2 && Beam.Long > 0.0 && Beam.Long < 140.0 * U, "a searchlight that lies down", Here + ": " + std::to_string(Beam.Way.Z) + ", " + std::to_string(Beam.Long / U));
 				Check(Map->GroundAt(Map->WrapX(On.X), On.Y) > 0.0f, "a searchlight in the sea", Here);
 			}
+			// (smoke stays where it stands and thins: none of it is gone, or elsewhere, from one frame to the next)
+			for (const FBillow& Old : BillowsWere)
+			{
+				if (Old.Alpha < 0.25f || Old.Worn < 0.47) { continue; } // (the flash and the fire are gone in no time, as they should be)
+				bool bStill = false;
+				for (const FBillow& One : Billows) { bStill = bStill || (One.Which == Old.Which && One.Alpha > Old.Alpha - 0.15f && FVector::Dist(One.At, Old.At) < 0.5 * Old.Radius); }
+				Check(bStill, "a billow is gone from one frame to the next", Here + ": " + std::to_string(Old.Alpha) + " worn " + std::to_string(Old.Worn) + ", in frame " + std::to_string(Frame));
+			}
+			BillowsWere.swap(Billows);
+			Billows.clear();
 			MostLumps = std::max(MostLumps, double(Drawn.Lumps));
 			SumLumps += Drawn.Lumps;
 			Frames += 1.0;

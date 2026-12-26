@@ -15,8 +15,8 @@
 # SHORT SWITCH CARDS (release 2, tc.UI.OptionBrief, the ship list's row "optionbrief"; since 23 December): with it on,
 # every card under a heading is its switch's name and ONE line of its words ending in three full stops, about a third
 # as tall as before, and the page's opening line ends "Rest the pointer on a switch to read all that it does." So
-# 006 must show ALL TWELVE switches of THE SECRET WAR at once, six lines of two; the plate under them then reads MORE
-# with no number (THE CONTROLS stand below) or counts two at most; no card's line may fold to a second line. The words
+# 006 must show ALL TWELVE switches of THE SECRET WAR at once, six lines of two; no plate stands under them,
+# or one that counts two at most (since 26 December THE CONTROLS stand under the first heading alone, not below every one); no card's line may fold to a second line. The words
 # in full are the card's tip, which no step can show:
 # BY HAND, rest the pointer on a card and read them. Before pictures of the cards alone: the same file with
 # -TheaterR2Without=optionbrief (four cards in sight in 006, each ten to thirteen lines of small type).

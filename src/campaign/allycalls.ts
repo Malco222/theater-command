@@ -66,7 +66,9 @@ function workOf(g: Game, nat: string, foes: string[]): number {
     const r = g.seaReports[i];
     if ((r.attNat === nat && foes.includes(r.defNat)) || (r.defNat === nat && foes.includes(r.attNat))) w += P.sea;
   }
-  if (nat === g.human) for (const v of g.council?.pledges ?? []) if (v.by === nat && (!v.end || (v.end === 'kept' && (v.ended ?? 0) >= from))) w += P.pledge;
+  // (A favor he owes, to be named later, is no part of the war yet: the promise he gives when it is called in is. A player who
+  // owed one favor counted as carrying two attacks' worth of the war for up to a year, and was never "fading" meanwhile.)
+  if (nat === g.human) for (const v of g.council?.pledges ?? []) if (v.by === nat && v.kind !== 'favor' && (!v.end || (v.end === 'kept' && (v.ended ?? 0) >= from))) w += P.pledge;
   return w;
 }
 
@@ -81,7 +83,7 @@ function lastBlow(g: Game, me: string, foes: string[]): number {
   const air = g.airReports ?? [], sea = g.seaReports ?? [];
   for (let i = air.length - 1; i >= 0 && air[i].turn > t; i--) if (air[i].attNat === me && foes.includes(air[i].defNat)) { t = air[i].turn; break; }
   for (let i = sea.length - 1; i >= 0 && sea[i].turn > t; i--) if (sea[i].attNat === me && foes.includes(sea[i].defNat)) { t = sea[i].turn; break; }
-  for (const v of g.council?.pledges ?? []) if (v.by === me && v.end === 'kept' && (v.ended ?? -99) > t) t = v.ended!;
+  for (const v of g.council?.pledges ?? []) if (v.by === me && v.kind !== 'favor' && v.end === 'kept' && (v.ended ?? -99) > t) t = v.ended!;
   // (And the one the book remembers, where the fights that are kept no longer reach it: `callMonth` writes it down.)
   return Math.max(t, g.goodname?.blow ?? -99);
 }
@@ -110,7 +112,7 @@ export function partsOf(g: Game): Parts | null {
   const excuse = home ? 'The enemy stands in your own country, and nobody asks more of you.' : g.turn - Math.max(1, since) < P.young ? 'This war is young, and nobody counts yet.' : mine.army < P.least ? 'Your army is small, and nobody asks more of you.' : led ? 'Your allies follow where you lead, and nobody counts your part.' : null;
   // (Holding still is fading too, however much the enemy does to him: no blow of his own for 'quiet' months, and no word given to an ally that is still open.)
   const blow = foes.length ? lastBlow(g, me, foes) : -99;
-  const idle = foes.length && !excuse && !(g.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g.turn - Math.max(blow, since) : 0;
+  const idle = foes.length && !excuse && !(g.council?.pledges ?? []).some((v) => v.by === me && !v.end && v.kind !== 'favor') ? g.turn - Math.max(blow, since) : 0;
   // (Nobody fades in a war his allies have stopped fighting too: a pretend America that had beaten Germany and Japan was "fading"
   // for the last eight months of its war, against one small enemy nobody marched on.)
   // (Nor one who carries most of the alliance's fighting, whether he attacks or holds: a pretend Germany that gave no order was

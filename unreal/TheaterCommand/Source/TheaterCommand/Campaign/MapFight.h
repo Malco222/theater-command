@@ -149,6 +149,7 @@ namespace TheaterMapFight
 		double Fallen = 0.0;     // a man: 0 on his feet, 1 on the ground
 		double Pace = 0.0;       // metres a second, for the dust
 		bool bShown = true, bHit = false;
+		double Moves = 0.0;      // the time by which it moves: the battle's, and what is hit moves no more
 	};
 
 	inline FPose Pose(const FPlan& Plan, int Which, double Time)
@@ -159,6 +160,7 @@ namespace TheaterMapFight
 		// (what is hit stays where it was: a tank runs on for a little, a man goes down in his stride)
 		const double Runs = IsVehicle(F.What) ? 0.5 : 0.15;
 		const double Moves = Now.bHit ? F.HitAt + Runs * (1.0 - std::exp(-(Time - F.HitAt) / Runs)) : Time;
+		Now.Moves = Moves;
 		const double Phase = 6.2832 * Throw(F.Own, 11u), Rate = 1.5 + 0.9 * Throw(F.Own, 12u);
 		if (F.Column >= 0)
 		{

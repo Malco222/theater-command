@@ -176,7 +176,8 @@ describe('what the player is told', () => {
     takenMonth(g);
     TC().load(saveGame(g));
     const row = (TC().view().todo as { k: string; t: string; tip: string }[]).find((x) => /NO TROOPS NEAR/.test(x.t))!;
-    expect(row.k).toMatch(/^goto:\d+$/);
+    // (Where a corps can be there in time the row opens the page whose press sends it: moves-held.ts, hold-what-you-took-r2.)
+    expect([row.k, /MOVE THE ARMY has a press that sends .+\.$/.test(row.tip)]).toEqual(['page:moves', true]);
     expect(row.t.length).toBeLessThanOrEqual(34);
     expect((TC().province(at(g, 'Tsinan').id).country as string[]).join(' ')).toContain('its people take it back when next month ends.');
   });

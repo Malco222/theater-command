@@ -11,7 +11,13 @@ It needs `truearmies` (the armies as real men and tanks) and `truesmoke` (the bi
 What it does: after SEND THEM IN the armies that were sent go forward from where they stand, at the enemy army that stands there, or at the town, or at those whom the attack finds there. Shells burst, rounds go both ways, men fall, tanks and lorries that
 are hit burn, in proportion to what the rules say was lost. After 4.4 seconds it is decided and the result comes, on its ribbon or its card. Those who won march on into the ground, those who lost come back; a beaten army marches off to where the rules have it, from where it fought. The eye goes down to it in half a second and back
 to where it was after the result; it does not move if the battle is in sight already, and lets go at once if the player touches the map. Any key but those that move the eye, or a click, brings the result at once: 0.25 seconds after the press at the
-earliest. An attack nobody can be seen to make (over the sea, out of a fort, with the map put away), a battle the player fights himself, and those of the computer's countries are shown as before; but where shells fall on an army the smoke is of bursts now.
+earliest. An attack nobody can be seen to make (over the sea, out of a fort, with the map put away), a battle the player fights himself, and those of the computer's countries among themselves are shown as before; but where shells fall on an army the smoke is
+of bursts now.
+
+After END MONTH the worst attack on the player in the others' month is seen the same way (`tc.Map.TrueFightMonth`, 1 as it comes; 0 leaves only the attacks he orders): the calm tour (`NOTES-month.md`) comes to the place, a line says who attacks what, the attackers go in, and only when
+it is decided, 3.8 seconds later, is the war laid as that step left it. Those who won go on into the ground, and 0.8 seconds later the eye draws back to the arrows. Such a month has at most one other stop, and not one that is a raid on his own sky (that takes six seconds): over whole
+wars its tour takes 6.0 to 8.7 seconds, where the same months take 14.6 in the middle and up to 18 without it. What is left out is on the month's card, as ever. SKIP, or the space bar, ends it at once. Attackers he has never seen come out of the ground they come from, without a flag
+over them. Only with the calm tour and the enemy's moves on, and not in "watch every move".
 
 It is not in runs of pictures or steps unless `-TheaterFightLook` stands beside it, so every other step file and its timing stay as they were.
 
@@ -24,6 +30,16 @@ Both with `-TheaterSteps=Tools/map_feel/truefight.steps.txt -FilmCritic -FilmCri
 |---|---|---|
 | 1 | `-TheaterTrueFight` | the attack, new |
 | 2 | `-TheaterTrueFight=0` | the attack, as it is |
+
+## Pictures of the enemy's attack: two launches, about 4 minutes
+Both with `-TheaterSteps=Tools/map_feel/truefight-month.steps.txt -FilmCritic -FilmCriticStrip=12,8 -TheaterFightLook` (it needs the step `end-month<TAB>watched`, which came with the speed thread's work):
+
+| | Words beside it | Looks |
+|---|---|---|
+| 6 | `-TheaterTrueFight` | Germany's attack on Poland's coast, new |
+| 7 | `-TheaterTrueFight=0` | the same month, as it is |
+
+If this part alone does not look right, set `tc.Map.TrueFightMonth` to 0 where it is made (CampaignPlayerController.cpp) and leave the row on.
 
 ## Speed: three launches, about 7 minutes, straight after each other, without the strips
 A battle held still at its thickest, which is the dearest it gets, while the map is moved and zoomed over it. All with `-TheaterSteps=Tools/map_feel/truefight.steps.txt -TheaterFightLook`:
@@ -44,10 +60,13 @@ The log says `True fight: ... armies, ... men and vehicles against ...` once a b
 3. The result comes later than 5 seconds after SEND THEM IN, or a key does not bring it.
 4. The mean of 013 and 014 of launches 3 and 5 is more than 2 frames a second under launch 4, or any falls under 45. (It is seen for five to nine seconds after an attack, and one at a time.)
 5. The log shows a frame over 100 ms within a second of SEND THEM IN that launch 2 has not.
+6. (This turns only `tc.Map.TrueFightMonth` to 0.) In the strip of step 003 of launch 6 the ground changes hands before the battle is over; the army that won stands in the new ground all at once instead of marching in; the eye jumps from the battle to the arrows; or the month's look back
+   takes longer than in launch 7.
 
 ## Send back
-The strips of 006 and 011 of launch 1, pictures 003, 007, 008 and 012 of launches 1 and 2 (JPEG, 90), the `True fight:` lines, and the frame rates of 013 and 014 of launches 3 to 5 with the heat word at each start.
+The strips of 006 and 011 of launch 1, pictures 003, 007, 008 and 012 of launches 1 and 2 (JPEG, 90), the `True fight:` lines, and the frame rates of 013 and 014 of launches 3 to 5 with the heat word at each start. The strips of 003 of launches 6 and 7, and their `Smooth month:` and `Tour near him:` lines.
 
 ## Without the engine
 `Tools/map_fight/run.sh` fights the battle by itself (600 times), sends attacks from provinces all over both maps into their neighbours through the game's own code (in every frame everybody stands on dry ground, on its top, out of the houses, and nobody
-jumps; nothing is left behind), and runs the player's side of it: the result waits, comes at a key or a click, not at a key or a drag that moves the eye, and the eye goes there and back. Under a minute once built.
+jumps; nothing is left behind), and runs the player's side of it: the result waits, comes at a key or a click, not at a key or a drag that moves the eye, and the eye goes there and back. Then six whole wars are played by the game's own rules with the player idle, and their months watched as he would: every month in which he was attacked over land has its worst attack seen, also by those he has not seen coming
+(`-Blind`) and by a flag seen from afar (`-Dim`), no army stands in new ground all at once, and the look back is never longer than it was. Under a minute once built, and most of another where the rules have changed.

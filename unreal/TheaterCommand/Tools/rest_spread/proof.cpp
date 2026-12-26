@@ -373,6 +373,9 @@ struct ACampaignPlayerController
 	TArray<TFunction<void()>> Afterwards;
 	void Later(TFunction<void()>&& Step);
 	void FinishAnswer();
+	// (a battle still seen being fought on the map, tc.Map.TrueFight: told at once here, and Tools/map_fight's to prove)
+	bool bNoHolding = false;
+	void TellHeldFight(bool) {}
 	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr, bool bPictureFirst = false);
 	void ShowWarRest(const FCampaignView& View);
 #include "declared.inc"
@@ -394,7 +397,7 @@ struct ACampaignPlayerController
 			TornSaves += IsWhole(War.View) ? 0 : 1;
 		});
 	}
-	void WatchNextStep()
+	void WatchNextStep() // (with LayWatchedStep in it, which lays the stop)
 	{
 		if (!Month.Steps.IsValidIndex(WatchIndex))
 		{

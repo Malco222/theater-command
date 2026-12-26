@@ -503,6 +503,7 @@ namespace LandEye
 		}
 		std::sort(Burnt.begin(), Burnt.end(), [this](int A, int B) { return Rec->Tracks[static_cast<size_t>(A)].Fell < Rec->Tracks[static_cast<size_t>(B)].Fell; });
 		ByLanding.clear();
+		Smokes.clear();
 		ByLandingRounds = 0;
 		IndexLandings();
 		BlockIx.clear();
@@ -1128,6 +1129,7 @@ namespace LandEye
 			const double L = Rec->Rounds[I].L;
 			auto It = std::upper_bound(ByLanding.begin(), ByLanding.end(), L, [this](double V, int K) { return V < Rec->Rounds[static_cast<size_t>(K)].L; });
 			ByLanding.insert(It, static_cast<int>(I));
+			if (Rec->Rounds[I].W == "smoke") Smokes.push_back(static_cast<int>(I));
 		}
 		ByLandingRounds = Rec->Rounds.size();
 	}
@@ -1437,6 +1439,50 @@ namespace LandEye
 		return false;
 	}
 
+	bool Director::SmokeBetween(const Vec& Eye, const Vec& At, double T) const
+	{
+		if (!Rec || Smokes.empty() || !Set.bFindMen) return false;
+		// (as the effects kit's smoke drifts: LandBattle's SetWind)
+		const double Wx = Rec->Weather.bWind ? Rec->Weather.WindX : 2.6, Wy = Rec->Weather.bWind ? Rec->Weather.WindY : 1.2;
+		const double Dx = At.X - Eye.X, Dy = At.Y - Eye.Y;
+		for (size_t N = Smokes.size(); N > 0; --N)
+		{
+			const LandFeed::Round& R = Rec->Rounds[static_cast<size_t>(Smokes[N - 1])];
+			const double Age = OnScreen(T - R.L), Gushes = R.Hang > 0.0 ? OnScreen(R.Hang) : 60.0;
+			// (they come in firing order: past the oldest that can still hang there are no more)
+			if (Age > 220.0) break;
+			if (Age < 2.0 || Age > Gushes + 0.6 * Set.SmokeHangs) continue;
+			// Its canister, or where the last of it has gone to, and as far down the wind as the first of it has.
+			const double From = 0.9 * std::max(0.0, Age - Gushes), Till = 0.9 * std::min(Age, Set.SmokeHangs);
+			const double X0 = R.X + Wx * From, Y0 = R.Y + Wy * From, Sx = Wx * (Till - From), Sy = Wy * (Till - From);
+			// (the two lines on the map: where along the look they are nearest)
+			const double Aa = Dx * Dx + Dy * Dy, Bb = Sx * Sx + Sy * Sy, Ab = Dx * Sx + Dy * Sy, Rx = X0 - Eye.X, Ry = Y0 - Eye.Y;
+			const double Ra = Rx * Dx + Ry * Dy, Rb = Rx * Sx + Ry * Sy, Den = Aa * Bb - Ab * Ab;
+			if (Aa < 1e-6) return false;
+			double On = Den > 1e-6 * Aa * std::max(Bb, 1e-6) ? std::clamp((Ra * Bb - Rb * Ab) / Den, 0.0, 1.0) : std::clamp(Ra / Aa, 0.0, 1.0);
+			double Along = Bb > 1e-6 ? std::clamp((On * Ab - Rb) / Bb, 0.0, 1.0) : 0.0;
+			On = std::clamp((Ra + Along * Ab) / Aa, 0.0, 1.0);
+			const double Ex = Eye.X + On * Dx - (X0 + Along * Sx), Ey = Eye.Y + On * Dy - (Y0 + Along * Sy);
+			if (Ex * Ex + Ey * Ey > Set.SmokeHalf * Set.SmokeHalf) continue;
+			if (Eye.Z + On * (At.Z - Eye.Z) < HeightAt(X0 + Along * Sx, Y0 + Along * Sy) + Set.SmokeHigh) return true;
+		}
+		return false;
+	}
+
+	bool Director::SmokeWall(const Vec& Eye, const Vec& Look, double Fov, double T) const
+	{
+		if (!Rec || Smokes.empty() || !Set.bFindMen) return false;
+		const Vec Way = Look - Eye;
+		const double Heading = std::atan2(Way.X, Way.Y), Half = std::atan(std::tan(0.5 * Fov * Pi / 180.0) * 16.0 / 9.0);
+		int Behind = 0;
+		for (const double Off : { 0.0, -0.4, 0.4, -0.8, 0.8 })
+		{
+			const double To = Heading + Off * Half;
+			Behind += SmokeBetween(Eye, Eye + Vec(std::sin(To), std::cos(To), 0.0) * Set.SmokeNear, T) ? 1 : 0;
+		}
+		return Behind >= 3;
+	}
+
 	bool Director::LensBurst(const Vec& Eye, const Vec& Look, double Fov, double From, double To, int Own, double* OutWhen) const
 	{
 		// (a tank or a lorry going up near the lens, its own shot's tank too: cut on the flash, as for a shell)
@@ -1659,7 +1705,7 @@ namespace LandEye
 					const Vec Chest(S.X, S.Y, HeightAt(S.X, S.Y) + (C && (IsDown(C->Pose) || InTrench(C)) ? 0.35 : 1.0));
 					if (Flat(Chest, P.Eye) > Within || !InPicture(P, Chest, 0.95)) continue;
 					// (over the ground's own rise as well: from a low lens a fold of the steppe hides a man 30 m off)
-					if ((Here.Open && !Here.Open(P.Eye, Chest)) || !SeenFrom(P.Eye, Chest, Ma.Track)) continue;
+					if ((Here.Open && !Here.Open(P.Eye, Chest)) || SmokeBetween(P.Eye, Chest, Battle) || !SeenFrom(P.Eye, Chest, Ma.Track)) continue;
 					if (++Seen >= Enough) return Seen;
 				}
 		return Seen;
@@ -1785,7 +1831,7 @@ namespace LandEye
 		const double Foot = HeightAt(S.X, S.Y);
 		const Vec Mid(S.X, S.Y, Foot + 0.65 * High);
 		if (!InPicture(P, Mid, 0.95)) return 0.0;
-		if ((Here.Open && !Here.Open(P.Eye, Mid)) || !SeenFrom(P.Eye, Mid, Who)) return 0.0;
+		if ((Here.Open && !Here.Open(P.Eye, Mid)) || SmokeBetween(P.Eye, Mid, Battle) || !SeenFrom(P.Eye, Mid, Who)) return 0.0;
 		// Three heights of him, and the line from each to the lens: behind the ground once, or in the growth at two places,
 		// it is hid. Past where the lowest line runs over a man's height nothing grows into it, but round the lens again.
 		constexpr double From[] = { 0.7, 1.4, 2.1, 2.8, 3.8, 5.0, 6.5, 8.5, 11.0, 14.0, 18.0, 23.0, 30.0 };
@@ -2346,7 +2392,7 @@ namespace LandEye
 				if (15.0 / (2.0 * std::max(1.0, (ShotAim - E).Length()) * std::tan(0.5 * Now.Fov * Pi / 180.0)) < 0.05) return false;
 			}
 			if (TryThere >= 0 && !ThereFits(E, L, Battle)) return false;
-			return !BadPicture(E, L, Now.Fov, bScreenLoose ? Set.ScreenLeave : Set.ScreenMost);
+			return !SmokeWall(E, L, Now.Fov, Battle) && !BadPicture(E, L, Now.Fov, bScreenLoose ? Set.ScreenLeave : Set.ScreenMost);
 		}
 		// (and a shot that follows its subject still a fit picture where the eye will be in a moment: not about to drive
 		// into a hedge)
@@ -4331,7 +4377,7 @@ namespace LandEye
 			// (a following eye run into a burst's cloud still hanging is left too)
 			bBad = !RoomAt(Now.Eye, Subject) || BlockedShare(Now.Eye, Now.Look, Now.Fov, Subject, Set.BlockedMost) > Set.BlockedMost;
 			const double Screened = bBad ? 1.0 : ScreenShare(Now.Eye, Now.Look, Now.Fov, Subject, Set.ScreenLeave);
-			bBad = bBad || Screened > Set.ScreenLeave || InCloud(Now.Eye, Battle);
+			bBad = bBad || Screened > Set.ScreenLeave || InCloud(Now.Eye, Battle) || SmokeWall(Now.Eye, Now.Look, Now.Fov, Battle);
 			// (screened over a quarter for ScreenStrain once it has held its least: left, not ridden on into the trees)
 			if (Screened <= Set.ScreenMost) ScreenedSince = -1.0;
 			else if (ScreenedSince < 0.0) ScreenedSince = Real;

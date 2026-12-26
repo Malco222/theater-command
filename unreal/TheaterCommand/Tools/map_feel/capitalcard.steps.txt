@@ -27,7 +27,7 @@ select-unit	4th Army
 # beside the city." Both buttons under it: ONLY THE CORPS I PICKED lit
 order-province	Aube
 # 005: ONLY THE CORPS I PICKED. Must show his five corps alone: "The front" with "4 of 5 corps go in", the same "Your
-# capital" line, and the offer "2 more corps stand within reach. Send everyone the roads will carry, 6 corps in all,
+# capital" line, and the offer "2 more corps stand within reach. Send everyone the roads will carry, 6 corps in all
 # ..." which must NOT end with "That would take your army out of Paris" (that army is on the card already)
 press	ONLY THE CORPS I PICKED
 # 006: Esc: the attack called off, the table clear
@@ -36,7 +36,7 @@ close
 select-unit	9th Army
 # 008: a right-click on Aube. Must show the two corps alone (the staff brings nobody in: the only others in reach hold
 # Paris), no "Your capital" line on the ticket, and the offer "4 more corps stand within reach. Send everyone the
-# roads will carry, 6 corps in all, ..." ending "That would take your army out of Paris, your capital, while an enemy
+# roads will carry, 6 corps in all ..." ending "That would take your army out of Paris, your capital, while an enemy
 # army stands in Champagne, beside the city."
 order-province	Aube
 # 009: SEND EVERYONE WHO CAN REACH: his own order. Must show the card with them all (seven corps, of which the front
