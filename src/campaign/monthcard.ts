@@ -576,6 +576,20 @@ const GROUND_HOME = -0.5;
 const STORY_MEN = { great: 12 * CORPS_MEN, small: 4 * CORPS_MEN };
 /** The share of a country's production, in percent, that a month's raids must stop to head the card again when raids have fallen in the months before. */
 const RAID_LEADS = 1;
+/**
+ * What a raid on works came to, as the card's story tells it. (A month was headed "Hong Kong is bombed", and under it stood
+ * "The bombing stopped less than 1% of Hong Kong's output for a month: less than 0.1% of British production. Hong Kong took
+ * 1% more damage and is now 4% in ruins: its factories and its pay are down by as much until it is repaired.") A raid that
+ * stopped less than RAID_LEADS of a country's production, wrecked nothing and cut no line is told in one plain sentence; the
+ * report keeps its figures. Any other keeps the report's own words.
+ */
+const RAID_SMALL = /^The bombing (?:did not stop any of .+? output|stopped (?:less than )?([\d.]+)% of .+? output for a month: (?:less than 0\.1|0\.\d)% of .+? production)\.(?: .+? took .+? more damage and is now (?:less than 1|(\d+))% in ruins: its factories and its pay are down by as much until it is repaired\.)?$/;
+export function raidStory(result: string): string {
+  const m = RAID_SMALL.exec(result.trim());
+  if (!m) return result;
+  const lost = Number(m[1] ?? 0), ruins = Number(m[2] ?? 0);
+  return `${lost < 10 ? 'Little harm was done: its factories work on almost as before.' : `Its factories lose ${Math.round(lost)}% of their output for a month.`}${ruins >= 10 ? ` ${ruins}% of the city lies in ruins.` : ''}`;
+}
 /** The rules' news of a campaign goal decided (goals.ts judgeGoals): not an aim's, and not a bold campaign never taken up. */
 const CAMPAIGN_DECIDED = /'s? (short|long|bold) campaign is (won|lost): (.+)\.$/, PEACE_HEAD = /^Peace between .+ and .+$/;
 /** How many honours have a row each; the rest are one row that counts them. */
@@ -1427,7 +1441,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       // (The Pacific playtest, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
       if (!r.won && shipsHit && shipCount(shipsHit)) row.head = att ? row.head.replace(/ fails$/, ' falls short') : row.head.replace(/ is beaten off$/, ' is beaten off at a price');
     }
-    row.follows = r.result;
+    row.follows = raidStory(r.result);
     const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
     row.figures = sunkHere ? [{ n: String(sunkHere), label: `${classWord(shipsHit!)} ${att ? 'sunk' : 'lost'}` }]
       : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? (ourLost === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])

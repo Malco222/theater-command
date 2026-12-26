@@ -530,7 +530,7 @@ function air(g: Game, nat: string): string | null {
   const flown = g.airReports.slice(from).filter((r) => r.attNat === nat);
   if (!flown.length) return null;
   const L = lossesOf(flown);
-  return `flew ${plural(flown.length, 'raid')}: ${some(flown.map((r) => raidWords(g, r)), 4)}. It cost ${plural(Math.round(L.ours), 'aircraft', 'aircraft')}${L.theirs >= 0.5 ? ` and shot down ${Math.round(L.theirs)}` : ''}.`;
+  return `flew ${plural(flown.length, 'raid')}: ${some(flown.map((r) => raidWords(g, r)), 4)}. ${Math.round(L.ours) ? `It cost ${plural(Math.round(L.ours), 'aircraft', 'aircraft')}` : 'Every aircraft came home'}${L.theirs >= 0.5 ? `${Math.round(L.ours) ? '' : ','} and ${Math.round(L.ours) ? 'shot down' : 'they shot down'} ${Math.round(L.theirs)}` : ''}.`;
 }
 
 // ---- The navy -----------------------------------------------------------------------------------------

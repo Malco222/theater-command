@@ -20546,6 +20546,9 @@ namespace
 
 			// One brass button flies the raid. (Pinned to the card's foot: it names what he is about to do, and stays on
 			// the screen while he chooses.)
+			// (A raid that has no chance as picked is not lit: the card gave 0% and the button shone as if it were the thing to do.
+			// It still takes a click, for the price is his to pay.)
+			const bUnlitFly = Card.bBomb || FMath::Max(Card.Success, Card.ChanceTop) < 0.005f;
 			(PageFoot.IsValid() ? PageFoot : PageBody)->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 8.0f, 12.0f, 0.0f)
 			[
 				SNew(SHorizontalBox)
@@ -20587,11 +20590,11 @@ namespace
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
-					Aimed(TEXT("fly"), SNew(SButton).ButtonStyle(Card.bBomb ? &PlainButton : &BrassStyle).ContentPadding(FMargin(Card.bBomb ? 20.0f : 38.0f, Card.bBomb ? 10.0f : 11.0f)).IsFocusable(false).IsEnabled(Card.Fly.bOk)
+					Aimed(TEXT("fly"), SNew(SButton).ButtonStyle(bUnlitFly ? &PlainButton : &BrassStyle).ContentPadding(FMargin(bUnlitFly ? 20.0f : 38.0f, bUnlitFly ? 10.0f : 11.0f)).IsFocusable(false).IsEnabled(Card.Fly.bOk)
 					.ToolTipText(FText::FromString(Card.Fly.Tip))
 					.OnClicked_Lambda(Go(Card.Fly.Act))
 					[
-						SNew(STextBlock).Text(FText::FromString(Card.Fly.Label.IsEmpty() ? FString(TEXT("FLY THE RAID")) : Card.Fly.Label)).Font(Font(TEXT("Bold"), Card.bBomb ? 11 : 12, Card.bBomb ? 200 : 240)).ColorAndOpacity(!Card.Fly.bOk ? Faint : Card.bBomb ? Cream : Ink)
+						SNew(STextBlock).Text(FText::FromString(Card.Fly.Label.IsEmpty() ? FString(TEXT("FLY THE RAID")) : Card.Fly.Label)).Font(Font(TEXT("Bold"), bUnlitFly ? 11 : 12, bUnlitFly ? 200 : 240)).ColorAndOpacity(!Card.Fly.bOk ? Faint : bUnlitFly ? Cream : Ink)
 					])
 				]
 			];
