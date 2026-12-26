@@ -26,6 +26,9 @@ struct FMapFightAsk
 	bool bYielded = false;                 // the defenders fell back without a fight
 	bool bTown = false;                    // it is the town that is gone at, not an army in the field
 	double Loss = 0.0, TheirLoss = 0.0;    // the share of its men each side lost
+	// ---- (another country's attack on the player, in the watch of the others' month: StageAttackOn)
+	int32 From = INDEX_NONE;               // they set out from this province even where no army of theirs was seen in it
+	double Skips = 0.0;                    // so many seconds of it are over as it is first seen, the eye on its way to it
 };
 
 /** The troops of an army as they stand round their flag, lent by CampaignTrueArmies.cpp. */
@@ -47,6 +50,7 @@ struct FTheaterFight
 	uint32 Seed = 1;
 	double Asked = 0.0;    // the world's seconds as it was staged
 	double Began = 0.0;    // and as its first gun fires
+	double Skips = 0.0;    // so far on it is as it is first seen
 	double Heard = -1.0, LastBang = -9.0, LastShot = -9.0; // how far it has been heard, and when the last shell and the last gun were
 	double Joint = 1.0;    // how much larger than life both sides are ever drawn while they fight
 	bool bReady = false;   // every figure is made, and the clock runs
@@ -70,6 +74,7 @@ struct FTheaterFight
 		FVector Foot = FVector::ZeroVector;
 	};
 	TArray<FColumn> Columns;
+	TArray<int32> Fresh;       // corps of theirs nobody had seen before they came at him, until the map has been asked where they went
 	// Those who are attacked: where they stand, the way they look, and the piece they belong to where one is seen.
 	TWeakObjectPtr<AArmyPiece> Theirs;
 	TArray<int32> TheirCorps;   // the corps of that piece, once they are beaten and until the map has been asked where they went

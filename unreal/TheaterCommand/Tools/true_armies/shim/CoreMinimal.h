@@ -243,6 +243,14 @@ template <class T_, class A = FDefaultAllocator> struct TArray
 	}
 	template <class P> void Sort(P Pred) { std::stable_sort(D.begin(), D.end(), Pred); }
 	void Sort() { std::stable_sort(D.begin(), D.end()); }
+	template <class P> void StableSort(P Pred) { std::stable_sort(D.begin(), D.end(), Pred); }
+	template <class P> TArray FilterByPredicate(P Pred) const
+	{
+		TArray Out;
+		for (const T& V : D)
+			if (Pred(V)) Out.D.push_back(V);
+		return Out;
+	}
 	template <class P> void HeapPush(const T& V, P Pred)
 	{
 		D.push_back(V);
@@ -627,6 +635,12 @@ template <class R> struct TVec2
 		Y -= O.Y;
 		return *this;
 	}
+	TVec2& operator/=(R S)
+	{
+		X /= S;
+		Y /= S;
+		return *this;
+	}
 	TVec2& operator*=(R S)
 	{
 		X *= S;
@@ -785,6 +799,14 @@ struct FIntPoint
 	static const FIntPoint ZeroValue;
 };
 inline const FIntPoint FIntPoint::ZeroValue;
+
+struct FIntRect
+{
+	FIntPoint Min, Max;
+	FIntRect() = default;
+	FIntRect(FIntPoint A, FIntPoint B) : Min(A), Max(B) {}
+	FIntRect(int32 X0, int32 Y0, int32 X1, int32 Y1) : Min(X0, Y0), Max(X1, Y1) {}
+};
 struct FBox2D
 {
 	FVector2D Min, Max;
