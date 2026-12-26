@@ -2309,6 +2309,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProceduralMeshComponent>> TownFarSquares;
 	int32 TownsCut = -1; // 1 while the towns stand in squares, 0 in one piece, -1 not built yet
+	/**
+	 * (Smoother play, 25 December 2026; "tc.Speed.TownsChanged".) The sum of the lists each square's mesh above was last laid
+	 * from, and the two materials those layings wore: a square built again to the same sum is left standing (BuildTowns).
+	 * Shorter than the lists of meshes wherever no sum is to be believed.
+	 */
+	TArray<uint64> TownSquareSums, TownFarSquareSums;
+	TWeakObjectPtr<UMaterialInstanceDynamic> TownSumsTrim, TownSumsPlain;
 	int32 TownsGrand = -1; // (release 2, "tc.Map.GrandCities" and "tc.Map.GrandCitiesFar") 1 while the great cities stand in their grander form, plus 2 while the far side's do, 0 as they were, -1 not built yet
 	int32 TownShadowsCast = -1; // ("tc.Speed.TownShadows", for measuring only) 1 while the near towns throw shadows
 	/** Shows the near towns (and their windows' panes) or the far ones, in whichever pieces they stand. */

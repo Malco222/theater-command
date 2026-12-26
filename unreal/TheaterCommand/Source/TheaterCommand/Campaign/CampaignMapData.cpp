@@ -186,6 +186,19 @@ const FChartChoice& FCampaignMapData::ChartChoice()
 	return TheChart();
 }
 
+FChartChoice FCampaignMapData::ChartForeseen()
+{
+	FChartChoice Seen = TheChart();
+	if (!Seen.bLaid)
+	{
+		// (As Load has it: the whole world brings the wider chart with it, and is laid only where its chart is there.)
+		Seen.bWholeLaid = Seen.bWholeWished && HasWholeChart();
+		Seen.bWideLaid = Seen.bWideAsked || Seen.bWholeWished;
+		Seen.bLaid = true;
+	}
+	return Seen;
+}
+
 bool FCampaignMapData::ChartKept()
 {
 	TheChart(); // (the wish is made first: making it reads what is kept)

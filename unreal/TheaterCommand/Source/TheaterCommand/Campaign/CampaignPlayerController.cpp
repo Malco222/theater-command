@@ -11228,6 +11228,16 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	// (tc.Speed.ContinueAhead, 0 as it comes.) While the opening screen stands with a saved campaign on offer, its own
+	// questions answered and no war being begun, the rules are told what CONTINUE will tell them.
+	if (Opening.bVisible && !Opening.bWorking && !Opening.SavedLine.IsEmpty() && !WarDue && !bEnterWhenLaid)
+	{
+		if (ACampaignGameMode* AheadMode = GetMode())
+		{
+			AheadMode->ContinueAhead(bScripted || TheaterSpeed::PictureRun());
+		}
+	}
+
 	// (tc.Speed.WarSpread) A war being begun under the opening's plate: begun, laid a step a frame, then entered.
 	StepWar();
 

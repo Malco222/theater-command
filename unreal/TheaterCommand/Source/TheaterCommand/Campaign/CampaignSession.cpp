@@ -3,6 +3,7 @@
 #include "Battle/LandLive.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/TheaterSpeed.h"
+#include "LaunchAhead.h"
 #include "Release2Ship.h"
 #include "Rules/RulesHost.h"
 #include "TheaterCommand.h"
@@ -57,6 +58,25 @@ namespace
 		TEXT("tc.Speed.RulesAside"), 1,
 		TEXT("1 (default): a march, a landing and an attack are answered by the rules on a thread of their own, with the questions the army in hand asks next, and the press waits for nothing. 0: answered in the frame of the press, as before."),
 		ECVF_Default);
+
+	/** (Loading, 25 December 2026: see FCampaignSession::BeginSaveAhead.) */
+	TAutoConsoleVariable<int32> CVarContinueAhead(
+		TEXT("tc.Speed.ContinueAhead"), 0,
+		TEXT("1: while the opening screen stands with a saved campaign on offer, the rules are told on their own thread what CONTINUE will tell them (which map the war was saved on, then the war itself), and CONTINUE takes those answers where the saved war is letter for letter the same and the rules have been told nothing else since: a quarter to half a second of the wait on the whole world. Once a start of the game, never while a war runs. 2: in a run of steps or of pictures too, so that a night can price it. 0 (as it comes): CONTINUE asks the rules itself, as before."),
+		ECVF_Default);
+
+	/** (Loading, 25 December 2026: see FCampaignSession::BeginRulesAhead.) */
+	TAutoConsoleVariable<int32> CVarRulesAhead(
+		TEXT("tc.Speed.RulesAhead"), 0,
+		TEXT("1: the rules' helper is started before the campaign table is built and told everything the start tells it, its 14 MB book among it, without being waited for; once the table stands the same is told again, and where it is letter for letter the same those answers are taken (a quarter of a second of the start on the Mac), and where it is not the rules are begun again as before. 0 (default): begun once the table stands and waited for, as before. Read as the game mode starts: -TheaterSet= gives it too."),
+		ECVF_Default);
+
+	/**
+	 * (tc.Speed.RulesAhead) The rules' host begun before the table and told ahead, until Prepare takes it, and when it
+	 * was begun. Prepare or DropRulesAhead ends it, never the program's own end: a host says its last to the speed log.
+	 */
+	FRulesHost* RulesBegunAhead = nullptr;
+	double RulesBegunAt = 0.0;
 }
 
 FCampaignSession::FCampaignSession() = default;
@@ -75,6 +95,10 @@ FCampaignSession::~FCampaignSession()
 	if (HandAskRun.IsValid())
 	{
 		HandAskRun.Wait();
+	}
+	if (SaveAheadRun.IsValid())
+	{
+		SaveAheadRun.Wait(); // (tc.Speed.ContinueAhead)
 	}
 }
 
@@ -138,7 +162,86 @@ namespace
 	}
 }
 
+void FCampaignSession::BeginRulesAhead()
+{
+	DropRulesAhead(); // (one begun for an earlier table that never stood)
+	if (LaunchAhead::WishAtStart(TEXT("tc.Speed.RulesAhead"), CVarRulesAhead.GetValueOnGameThread()) == 0
+		|| FParse::Param(FCommandLine::Get(), TEXT("TheaterRulesInside"))) // (the rules inside the game answer as they are told: nothing can go ahead)
+	{
+		return;
+	}
+	const double Began = FPlatformTime::Seconds();
+	TUniquePtr<FRulesHost> Fresh = MakeUnique<FRulesHost>();
+	if (!Fresh->TellAhead())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: the rules have no helper here, and nothing can be told ahead. They are begun once the table stands, as before."));
+		return;
+	}
+	// Prepare itself, gone through on a session nobody keeps: whatever it tells the rules goes down the pipe and is
+	// answered "null" at once. (The map is the one the table is about to lay; Prepare sets it against the one it laid.)
+	FString Error;
+	TUniquePtr<FRulesHost> Told;
+	bool bTold = false;
+	{
+		FCampaignSession Rehearsal;
+		bTold = Rehearsal.PrepareWith(MoveTemp(Fresh), FCampaignMapData::ChartForeseen(), Error);
+		Told = MoveTemp(Rehearsal.Host);
+	}
+	if (!bTold || !Told.IsValid() || !Told->IsAvailable() || Told->ToldAheadCount() == 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: nothing is begun before the table (%s). The rules are begun once it stands, as before."),
+			bTold ? TEXT("nothing could be told without waiting") : *Error);
+		return; // (the helper goes with Told)
+	}
+	RulesBegunAt = Began;
+	UE_LOG(LogTheater, Display, TEXT("Rules ahead: the rules are begun before the table is built and not waited for (tc.Speed.RulesAhead): lines told %d; starting their helper and telling them took %.0f ms"),
+		Told->ToldAheadCount(), (FPlatformTime::Seconds() - Began) * 1000.0);
+	RulesBegunAhead = Told.Release();
+}
+
+void FCampaignSession::DropRulesAhead()
+{
+	if (RulesBegunAhead)
+	{
+		delete RulesBegunAhead;
+		RulesBegunAhead = nullptr;
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: what was begun was not wanted (no table stood for it), and its helper is ended."));
+	}
+}
+
 bool FCampaignSession::Prepare(FString& OutError)
+{
+	// (Loading, 25 December 2026: tc.Speed.RulesAhead.) Where the rules were begun before the table (BeginRulesAhead),
+	// Prepare is gone through on that host now that they are wanted: each thing it tells is set against what was told
+	// then and takes that answer. The host is kept only where everything told then was told again now, letter for
+	// letter and in its order, and every answer was a good one. Anything else, and it goes: the rules are begun from
+	// nothing, as they always were.
+	if (RulesBegunAhead)
+	{
+		TUniquePtr<FRulesHost> Begun(RulesBegunAhead);
+		RulesBegunAhead = nullptr;
+		const double Came = FPlatformTime::Seconds();
+		const int32 Told = Begun->ToldAheadCount();
+		Begun->AskAgain();
+		FString Why;
+		if (PrepareWith(MoveTemp(Begun), FCampaignMapData::ChartChoice(), Why) && Host.IsValid() && Host->AllTaken())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Rules ahead: taken %.2f s after they were begun; what was told then was told again letter for letter (lines %d), and %.0f ms were left to wait for the answers"),
+				Came - RulesBegunAt, Told, Host->WaitedForAhead() * 1000.0);
+			return true;
+		}
+		if (Why.IsEmpty() && Host.IsValid())
+		{
+			Why = Host->AheadFault(); // (where Prepare itself went on past what went wrong, as it does with the player's notes)
+		}
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: what was begun before the table is not used (%s). The rules are begun again from nothing, as before."), *Why);
+		bReady = false;
+		Host.Reset();
+	}
+	return PrepareWith(nullptr, FCampaignMapData::ChartChoice(), OutError);
+}
+
+bool FCampaignSession::PrepareWith(TUniquePtr<FRulesHost>&& Begun, const FChartChoice& Chart, FString& OutError)
 {
 	DropAside(); // (before the engine it was asked of goes)
 	bReady = false;
@@ -147,7 +250,7 @@ bool FCampaignSession::Prepare(FString& OutError)
 	ScrambleModeSent = TEXT("never"); // (and start at "never", as the contract has it, until told otherwise)
 	bNoSeaMode = false; // (release 2, the row seacommand: the same of TC.seaMode)
 	bSeaModeAsks = false;
-	Host = MakeUnique<FRulesHost>();
+	Host = Begun.IsValid() ? MoveTemp(Begun) : MakeUnique<FRulesHost>(); // (tc.Speed.RulesAhead: the one told ahead, where there is one)
 	if (!Host->IsAvailable())
 	{
 		OutError = TEXT("This build has no engine to run the rules on");
@@ -214,7 +317,7 @@ bool FCampaignSession::Prepare(FString& OutError)
 	// has switched it OFF under OPTIONS, or this build has no chart of it), they are told it is off. Otherwise they are
 	// told nothing, and the run is the run it always was. (It was -TheaterFar beside -TheaterWorld, in development
 	// builds only: the table now makes that wish with the others, FCampaignMapData::ChartChoice.)
-	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	const FChartChoice& Laid = Chart; // (FCampaignMapData::ChartChoice; told before the table, tc.Speed.RulesAhead, the map it is about to lay)
 	if (bReal && (Laid.bWholeLaid || Laid.bStageFar)
 		&& !Host->Evaluate(Laid.bWholeLaid ? TEXT("globalThis.TC_FAR = 1;") : TEXT("globalThis.TC_FAR = 0;"), TEXT("release 2 the far side"), OutError))
 	{
@@ -544,6 +647,7 @@ bool FCampaignSession::Begin(const FString& Human, int32 From, const FString& Vi
 		bFirstCommand ? TEXT(",\"first\":true") : TEXT(""));
 	FString ViewJson;
 	DropAside();
+	DropSaveAhead(TEXT("a new war is begun instead")); // (tc.Speed.ContinueAhead)
 	RulesMemo.Reset(); // (a new war, or one read in: nothing asked of the old one holds)
 	TellSubScene(); // (D1: before the start, which already plays the opening month's war at sea)
 	const double Began = FPlatformTime::Seconds();
@@ -608,27 +712,38 @@ FString FCampaignSession::DescribeSave(const FString& SaveText)
 	return FString::Printf(TEXT("%s, %s%s"), *Who, *Date, !Name.IsEmpty() && bFreePlay ? TEXT(", free play") : TEXT(""));
 }
 
+namespace
+{
+	/** What TC.peekChart answered, read: PeekChart's, and the one kept ahead (tc.Speed.ContinueAhead, SaveAheadPeeked). */
+	FSaveChart ReadSaveChart(const FString& Json)
+	{
+		FSaveChart Out;
+		TSharedPtr<FJsonObject> Object;
+		Out.bAsked = true;
+		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
+		{
+			return Out; // (no saved war of this game's)
+		}
+		Out.bValid = true;
+		Object->TryGetStringField(TEXT("chart"), Out.Chart);
+		Object->TryGetStringField(TEXT("now"), Out.Now);
+		Object->TryGetBoolField(TEXT("fits"), Out.bFits);
+		Object->TryGetStringField(TEXT("why"), Out.Why);
+		return Out;
+	}
+}
+
 FSaveChart FCampaignSession::PeekChart(const FString& SaveText)
 {
-	FSaveChart Out;
 	FString Json, Error;
-	TSharedPtr<FJsonObject> Object;
 	Settle(); // (an order still being answered on the rules' thread comes first, as for every other call)
-	if (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error))
+	// (tc.Speed.ContinueAhead: asked while the opening screen was looked at, where it was and that answer still holds)
+	if (!TakeSaveAhead(TEXT("peekChart"), SaveText, Json)
+		&& (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error)))
 	{
-		return Out; // (rules that have no such reading: the caller judges as it did before the door)
+		return FSaveChart(); // (rules that have no such reading: the caller judges as it did before the door)
 	}
-	Out.bAsked = true;
-	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
-	{
-		return Out; // (no saved war of this game's)
-	}
-	Out.bValid = true;
-	Object->TryGetStringField(TEXT("chart"), Out.Chart);
-	Object->TryGetStringField(TEXT("now"), Out.Now);
-	Object->TryGetBoolField(TEXT("fits"), Out.bFits);
-	Object->TryGetStringField(TEXT("why"), Out.Why);
-	return Out;
+	return ReadSaveChart(Json);
 }
 
 bool FCampaignSession::Load(const FString& SaveText)
@@ -637,7 +752,9 @@ bool FCampaignSession::Load(const FString& SaveText)
 	TSharedPtr<FJsonObject> Object;
 	DropAside();
 	RulesMemo.Reset(); // (a new war, or one read in: nothing asked of the old one holds)
-	const bool bRead = bReady && !SaveText.IsEmpty() && Host->Call(TEXT("load"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error);
+	// (tc.Speed.ContinueAhead: read by the rules while the opening screen was looked at, where it was and that still holds)
+	const bool bRead = TakeSaveAhead(TEXT("load"), SaveText, Json)
+		|| (bReady && !SaveText.IsEmpty() && Host->Call(TEXT("load"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error));
 	if (bRead)
 	{
 		ShipWarSwitches(*Host, Json);
@@ -7319,6 +7436,7 @@ void FCampaignSession::Settle()
 void FCampaignSession::SettleOrder()
 {
 	WaitSceneAsk(); // (the month's scene being asked for comes first: the rules answer one thing at a time)
+	WaitSaveAhead(); // (tc.Speed.ContinueAhead: and so does the saved war being told to them from the opening screen)
 	if (!Aside.IsValid())
 	{
 		return;
@@ -7548,6 +7666,205 @@ void FCampaignSession::TakeHandAsk(bool bWait)
 			RulesMemo.Add(Kept.Function + TEXT("|") + Kept.Arguments, MoveTemp(Kept.Json));
 		}
 	}
+}
+
+// ---- (Loading, 25 December 2026: tc.Speed.ContinueAhead) The saved war told to the rules from the opening screen ----
+
+struct FCampaignSession::FSaveAhead
+{
+	/** The saved war as the opening screen read it from the disk; and as the rules are handed it, "[...]", made on the rules' thread and kept from the first telling for the second. */
+	FString Text, Arguments;
+	/**
+	 * One thing told: what came of it, how many things the host had been told once it was (FRulesHost::Told), and
+	 * whether it was told alone: nothing else told between the thing before it and it, nor while it was being told.
+	 */
+	struct FTold
+	{
+		bool bOk = false, bAlone = false;
+		FString Json, Error;
+		int64 After = 0;
+		double Seconds = 0.0;
+	};
+	FTold Peek, Read;
+	// The game thread's: how many of the two were told (1: which map; 2: the war read too) and how many taken, when it
+	// was begun, and how long the game has waited for it.
+	int32 Told = 0, Taken = 0;
+	double BegunAt = 0.0, Waited = 0.0;
+	/** Set on the rules' thread once what it was given to tell is told and answered; the rest of this is the game thread's again from then. */
+	std::atomic<bool> bDone{ false };
+};
+
+int32 FCampaignSession::ContinueAheadWish()
+{
+	return CVarContinueAhead.GetValueOnGameThread();
+}
+
+bool FCampaignSession::BeginSaveAhead(const FString& SaveText)
+{
+	// (Once in a session's life: a war read ahead and not taken stays the war the rules hold, and a second reading
+	// would be a second war read before the one that is played. Never while a war runs: the rules hold that war. And
+	// not while the rules answer something else: this is told after it, as CONTINUE's own asking would be.)
+	if (bSaveAheadSpent || SaveAhead.IsValid() || !bReady || bRunning || !Host.IsValid() || SaveText.IsEmpty()
+		|| IsAnswering() || SceneAsk.IsValid() || HandAsk.IsValid())
+	{
+		return false;
+	}
+	bSaveAheadSpent = true;
+	const TSharedRef<FSaveAhead, ESPMode::ThreadSafe> Job = MakeShared<FSaveAhead, ESPMode::ThreadSafe>();
+	Job->Text = SaveText;
+	Job->Told = 1;
+	Job->BegunAt = FPlatformTime::Seconds();
+	SaveAhead = Job;
+	FRulesHost* Rules = Host.Get();
+	// (a thread of its own, as an order's: see Order)
+	SaveAheadRun = AsyncThread([Rules, Job]()
+	{
+		const double Began = FPlatformTime::Seconds();
+		Job->Arguments = FString::Printf(TEXT("[%s]"), *JsonQuote(Job->Text));
+		const int64 Before = Rules->Told();
+		Job->Peek.bOk = Rules->Call(TEXT("peekChart"), Job->Arguments, Job->Peek.Json, Job->Peek.Error);
+		Job->Peek.After = Rules->Told();
+		Job->Peek.bAlone = Job->Peek.After == Before + 1;
+		Job->Peek.Seconds = FPlatformTime::Seconds() - Began;
+		Job->bDone.store(true, std::memory_order_release);
+	}, 8 * 1024 * 1024);
+	UE_LOG(LogTheater, Display, TEXT("Continue ahead: the saved war on the opening screen is told to the rules while the screen is looked at (tc.Speed.ContinueAhead): %d characters; first they are asked which map it was saved on"), SaveText.Len());
+	return true;
+}
+
+bool FCampaignSession::SaveAheadPeeked(FSaveChart& Out)
+{
+	if (!SaveAhead.IsValid() || SaveAhead->Told != 1 || SaveAhead->Taken != 0 || !SaveAhead->bDone.load(std::memory_order_acquire))
+	{
+		return false; // (nothing kept, or not in yet, or past this)
+	}
+	if (!SaveAhead->Peek.bAlone || !Host.IsValid() || Host->Told() != SaveAhead->Peek.After)
+	{
+		DropSaveAhead(TEXT("the rules were told something else meanwhile"));
+		return false;
+	}
+	if (!SaveAhead->Peek.bOk)
+	{
+		DropSaveAhead(TEXT("the rules could not be asked then")); // (only an answer is kept: CONTINUE asks them itself)
+		return false;
+	}
+	Out = ReadSaveChart(SaveAhead->Peek.Json); // (as PeekChart reads it; nothing is taken)
+	return true;
+}
+
+bool FCampaignSession::LoadSaveAhead()
+{
+	FSaveChart Peeked;
+	if (!SaveAheadPeeked(Peeked) || bRunning || IsAnswering() || SceneAsk.IsValid() || HandAsk.IsValid())
+	{
+		return false;
+	}
+	const TSharedRef<FSaveAhead, ESPMode::ThreadSafe> Job = SaveAhead.ToSharedRef();
+	Job->Told = 2;
+	Job->bDone.store(false, std::memory_order_release);
+	FRulesHost* Rules = Host.Get();
+	SaveAheadRun = AsyncThread([Rules, Job]()
+	{
+		const double Began = FPlatformTime::Seconds();
+		const int64 Before = Rules->Told();
+		Job->Read.bOk = Rules->Call(TEXT("load"), Job->Arguments, Job->Read.Json, Job->Read.Error);
+		Job->Read.After = Rules->Told();
+		Job->Read.bAlone = Before == Job->Peek.After && Job->Read.After == Before + 1;
+		Job->Read.Seconds = FPlatformTime::Seconds() - Began;
+		Job->Arguments.Empty(); // (some megabytes, wanted no more)
+		Job->bDone.store(true, std::memory_order_release);
+	}, 8 * 1024 * 1024);
+	UE_LOG(LogTheater, Display, TEXT("Continue ahead: the saved war can be laid on this table (the rules said which map in %.0f ms), and they read the war itself now"), Job->Peek.Seconds * 1000.0);
+	return true;
+}
+
+const FString& FCampaignSession::SaveAheadText() const
+{
+	static const FString None;
+	return SaveAhead.IsValid() ? SaveAhead->Text : None;
+}
+
+void FCampaignSession::WaitSaveAhead()
+{
+	if (SaveAhead.IsValid() && !SaveAhead->bDone.load(std::memory_order_acquire))
+	{
+		THEATER_SPEED_SCOPE(RulesWait); // (something asked the rules while the saved war was still being told to them)
+		const double Began = FPlatformTime::Seconds();
+		SaveAheadRun.Wait();
+		SaveAhead->Waited += FPlatformTime::Seconds() - Began;
+	}
+}
+
+bool FCampaignSession::TakeSaveAhead(const TCHAR* Function, const FString& SaveText, FString& OutJson)
+{
+	if (!SaveAhead.IsValid())
+	{
+		return false;
+	}
+	WaitSaveAhead();
+	FSaveAhead& Job = *SaveAhead;
+	// The next one kept: which map first, then the war itself where that was told too. (Nothing stays kept once all
+	// that was told has been taken, so there always is a next one here.)
+	FSaveAhead::FTold* const Next = Job.Taken == 0 ? &Job.Peek : Job.Taken == 1 && Job.Told == 2 ? &Job.Read : nullptr;
+	const FSaveAhead::FTold& Last = Job.Told == 2 ? Job.Read : Job.Peek;
+	const bool bWantsMap = FCString::Strcmp(Function, TEXT("peekChart")) == 0;
+	const TCHAR* Why = nullptr;
+	if (!Next || (Next == &Job.Peek) != bWantsMap)
+	{
+		Why = TEXT("the game asked for something else than the next thing told ahead");
+	}
+	else if (!Job.Peek.bAlone || (Job.Told == 2 && !Job.Read.bAlone) || !Host.IsValid() || Host->Told() != Last.After)
+	{
+		Why = TEXT("the rules were told something else meanwhile");
+	}
+	else if (!Job.Peek.bOk || (Job.Told == 2 && !Job.Read.bOk))
+	{
+		Why = TEXT("the rules could not answer then"); // (only an answer is kept: what failed is asked again, as before)
+	}
+	else if (Host->HelperGone())
+	{
+		Why = TEXT("the rules' helper has ended since"); // (the war it read went with it: CONTINUE finds that out as it did before)
+	}
+	else if (!Job.Text.Equals(SaveText, ESearchCase::CaseSensitive))
+	{
+		Why = TEXT("it is not, letter for letter, the saved war that was told ahead");
+	}
+	if (Why)
+	{
+		DropSaveAhead(Why);
+		return false;
+	}
+	OutJson = MoveTemp(Next->Json);
+	if (++Job.Taken == Job.Told)
+	{
+		// All that was told ahead is taken: the rules have been told what a CONTINUE without this tells them, in that order.
+		if (Job.Told == 2)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Continue ahead: taken %.2f s after it was begun; the rules had said which map in %.0f ms and read the war in %.0f ms while the opening screen was looked at, and %.0f ms were left to wait for them"),
+				FPlatformTime::Seconds() - Job.BegunAt, Job.Peek.Seconds * 1000.0, Job.Read.Seconds * 1000.0, Job.Waited * 1000.0);
+		}
+		else
+		{
+			UE_LOG(LogTheater, Display, TEXT("Continue ahead: which map the saved war was saved on is taken (asked in %.0f ms, %.0f ms left to wait); the war itself was not read ahead and is read now, as before"),
+				Job.Peek.Seconds * 1000.0, Job.Waited * 1000.0);
+		}
+		SaveAhead.Reset();
+		SaveAheadRun = TFuture<void>();
+	}
+	return true;
+}
+
+void FCampaignSession::DropSaveAhead(const TCHAR* Why)
+{
+	if (!SaveAhead.IsValid())
+	{
+		return;
+	}
+	WaitSaveAhead();
+	UE_LOG(LogTheater, Display, TEXT("Continue ahead: what the rules were told ahead is not used (%s; %s). A saved war is read when it is continued, as before."),
+		Why, SaveAhead->Told == 2 ? TEXT("they had read the war") : TEXT("they had only been asked which map"));
+	SaveAhead.Reset();
+	SaveAheadRun = TFuture<void>();
 }
 
 void FCampaignSession::WaitSceneAsk()

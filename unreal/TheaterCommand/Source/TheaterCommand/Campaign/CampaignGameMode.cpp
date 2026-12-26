@@ -135,6 +135,9 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 	{
 		return;
 	}
+	// (Loading, 25 December 2026: tc.Speed.RulesAhead, 0 as it comes.) The rules read their book beside the table's
+	// building, where the game waited for it after the table before: FCampaignSession::BeginRulesAhead.
+	FCampaignSession::BeginRulesAhead();
 	World->SpawnActor<ACampaignEnvironment>(FVector::ZeroVector, FRotator::ZeroRotator);
 	Table = World->SpawnActor<ACampaignMapActor>(FVector::ZeroVector, FRotator::ZeroRotator);
 	if (Table && Table->BuildMap())
@@ -159,6 +162,7 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 			StartCampaign(Human, 1, TEXT("grand"));
 		}
 	}
+	FCampaignSession::DropRulesAhead(); // (tc.Speed.RulesAhead: begun, and no table stood to want it)
 
 	// "-TheaterFlags=<file.png>" on the command line saves every flag on one sheet, for checking them.
 	FString FlagSheet;
@@ -560,8 +564,14 @@ bool ACampaignGameMode::FitsTable(const FString& Text, FString& Why, FString* Ou
 	// know is a table laid with Europe alone, which has not the provinces and seas of a war saved on a wider map
 	// (rules version 74): that is judged here, as it always was. A war saved on Europe alone plays on any table, with
 	// the world beyond as its backdrop.
+	return FitsPeeked(Session.IsValid() ? Session->PeekChart(Text) : FSaveChart(), Text, Why, OutChart);
+}
+
+bool ACampaignGameMode::FitsPeeked(const FSaveChart& Peeked, const FString& Text, FString& Why, FString* OutChart) const
+{
+	// (FitsTable's judging, of what the rules answered: its own function since tc.Speed.ContinueAhead, which has that
+	// answer before CONTINUE is pressed and judges it here, as CONTINUE will, before the rules are told to read the war.)
 	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
-	const FSaveChart Peeked = Session.IsValid() ? Session->PeekChart(Text) : FSaveChart();
 	if (!Peeked.bAsked)
 	{
 		// (Rules that cannot be asked, the stand-in's: judged as before the door, by the save's own mark. That mark
@@ -935,6 +945,19 @@ bool ACampaignGameMode::IsFileKeptAsWar(const FString& Path) const
 
 bool ACampaignGameMode::ContinueCampaign(FString& Why)
 {
+	if (!ReadSavedCampaign(Why))
+	{
+		return false;
+	}
+	LayOutWar();
+	return true;
+}
+
+bool ACampaignGameMode::ReadSavedCampaign(FString& Why)
+{
+	// (ContinueCampaign's reading, before the war is laid: a function and a job of its own since tc.Speed.ContinueAhead,
+	// which is priced by it. The file, the rules asked which map and then given the war, their picture of it read.)
+	THEATER_SPEED_SCOPE(ReadSavedWar);
 	FString Text;
 	WaitForSave(); // (tc.Speed.SaveAside: the save is read once it is wholly written)
 	if (!Session.IsValid() || !FFileHelper::LoadFileToString(Text, *SaveFile()))
@@ -957,8 +980,48 @@ bool ACampaignGameMode::ContinueCampaign(FString& Why)
 		Why = TEXT("That saved war could not be read.");
 		return false;
 	}
-	LayOutWar();
 	return true;
+}
+
+void ACampaignGameMode::ContinueAhead(bool bRunOfSteps)
+{
+	// (Loading, 25 December 2026: tc.Speed.ContinueAhead; FCampaignSession::BeginSaveAhead.) Called each frame the
+	// opening screen stands with a saved campaign on offer and nothing being begun. Once a start of the game, and never
+	// over a war that runs: first the rules are asked which map the saved war was saved on; when that is in, it is
+	// judged as CONTINUE judges it (FitsPeeked), and only a war CONTINUE would lay is given to the rules to read.
+	const int32 Wish = FCampaignSession::ContinueAheadWish();
+	if (ContinueAheadStep >= 2 || Wish <= 0 || (bRunOfSteps && Wish < 2) || !Session.IsValid() || Session->IsRunning())
+	{
+		return;
+	}
+	if (ContinueAheadStep == 0)
+	{
+		if (Session->IsAnswering())
+		{
+			return; // (the opening screen's own questions first, the countries that can be led among them: next frame)
+		}
+		FString Text;
+		WaitForSave();
+		ContinueAheadStep = FFileHelper::LoadFileToString(Text, *SaveFile()) && Session->BeginSaveAhead(Text) ? 1 : 2;
+		return;
+	}
+	FSaveChart Peeked;
+	if (!Session->SaveAheadPeeked(Peeked))
+	{
+		if (!Session->HasSaveAhead())
+		{
+			ContinueAheadStep = 2; // (it was thrown away, or taken already)
+		}
+		return; // (not answered yet: next frame)
+	}
+	FString Why;
+	ContinueAheadStep = 2;
+	if (!FitsPeeked(Peeked, Session->SaveAheadText(), Why))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Continue ahead: the saved war is not read ahead, since CONTINUE would not lay it (%s)"), *Why);
+		return;
+	}
+	Session->LoadSaveAhead();
 }
 
 void ACampaignGameMode::FitSavedWars(TArray<FSavedWar>& Wars)
