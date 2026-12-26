@@ -11,6 +11,7 @@ import { allied, createGame, atWar, placeName } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { fieldCtrl } from '../src/campaign/siege';
+import * as Navy from '../src/campaign/navy';
 import * as Trade from '../src/campaign/trade';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import * as M from '../src/campaign/meeting';
@@ -363,6 +364,19 @@ describe('War meetings: allies write too', () => {
     expect(M.askGone(g, B.letters[0])).toBe(words);
     expect(M.letterWords(g, B.letters[0])).toBe(words);
     expect(tableAct(g, 'table:book', true).letters[0]).toMatchObject({ text: words, buttons: [{ label: 'PUT IT AWAY', act: 'table:letter:73:0' }] });
+    // (Asked for as a landing, and a sea on the way has closed since: it says which. A pretend Britain read "the war has
+    // moved on" of a landing in Gascony the day the letter came: the enemy's fleet had sailed into the English Channel.)
+    {
+      const sea = clone(g), london = sea.regions[id(sea, 'London')];
+      sea.flags.secondfront = 1;
+      sea.nations.UK.sealift = Math.max(1, sea.nations.UK.sealift);
+      expect(london.units.filter((c) => c.nat === 'UK' && c.kind !== 'fort').length).toBeGreaterThanOrEqual(2);
+      const lane = vi.spyOn(Navy, 'laneBar').mockReturnValue({ kind: 'sea', sea: london.seas[0] });
+      try { expect(M.askGone(sea, M.council(sea).letters![0])).toBe('I asked for your landing at Berlin. The English Channel is closed to your troopships now. Forget what I asked. You still owe me the favor.'); }
+      finally { lane.mockRestore(); }
+      // (No sea shut on the way, the old words stand.)
+      expect(M.askGone(sea, M.council(sea).letters![0])).toBe(words);
+    }
     const left = clone(g), owed = (x: Game): string[] => openPledges(x, 'UK').map((v) => v.kind);
     expect(tableAct(g, 'table:letter:73:0', true).note).toBe('France takes its letter back. Nothing is held against you.');
     expect([M.mineTo(g, 'FRA'), owed(g), B.letters]).toEqual([[0, 0], ['favor'], undefined]);
@@ -578,6 +592,35 @@ describe('War meetings: allies write too', () => {
     M.judge(g);
     expect(B.pledges.find((v) => v.id === 81)!.end).toBeUndefined();
     expect(told(g, 'Your deal with France is off')).toBe(1);
+  });
+  it('an attack on a place a friend took first falls away, and he is told who took it', () => {
+    // (A pretend Germany read "Your deal with Japan is off: Japan's promise to you fell away" twice in half a year, and
+    // never why: Thailand, and then Germany's own ally Italy, had taken the place Japan was to attack.)
+    const g = war(true, true), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0], name = 'the Saar';
+    expect(g.regions[at].name).toBe('Saar');
+    const empty = (x: Game): void => { for (const c of x.regions[at].units) c.dead = true; x.regions[at].units = []; };
+    // France's attack, on a place Britain takes first.
+    const its = clone(g), I = M.council(its);
+    I.pledges = [{ id: 80, by: 'FRA', to: 'UK', kind: 'strike', deal: 90, made: its.turn - 1, first: its.turn, last: its.turn + 2, at, enemy: 'GER' }];
+    empty(its); its.regions[at].ctrl = 'UK';
+    M.judge(its);
+    expect(I.pledges[0]).toMatchObject({ end: 'off', why: `You took ${name} first.` });
+    expect(its.headlines[its.headlines.length - 1].text).toBe(`You took ${name} first. France need not attack there any more, and its promise falls away.`);
+    expect(M.wordOf(its, 'FRA')).toEqual(M.wordOf(g, 'FRA'));
+    // His own attack, on a place France takes first: nothing is held against him, and nothing counts for him.
+    const his = clone(g), H = M.council(his);
+    H.pledges = [{ id: 80, by: 'UK', to: 'FRA', kind: 'strike', deal: 90, made: his.turn - 1, first: his.turn, last: his.turn + 2, at, enemy: 'GER' }];
+    empty(his); his.regions[at].ctrl = 'FRA';
+    M.judge(his);
+    expect(H.pledges[0]).toMatchObject({ end: 'off', why: `France took ${name} first.` });
+    expect(his.headlines[his.headlines.length - 1]).toMatchObject({ head: 'Your promise to France falls away', text: `France took ${name} first. France does not hold your promise of an attack there against you, and it falls away.` });
+    expect(M.mineTo(his, 'FRA')).toEqual([0, 0]);
+    // (Where he took it himself, that is the attack he promised: his word is kept.)
+    const kept = clone(g), K = M.council(kept);
+    K.pledges = [{ id: 80, by: 'UK', to: 'FRA', kind: 'strike', deal: 90, made: kept.turn - 1, first: kept.turn, last: kept.turn + 2, at, enemy: 'GER' }];
+    empty(kept); kept.regions[at].ctrl = 'UK';
+    M.judge(kept);
+    expect(K.pledges[0].end).toBe('kept');
   });
 });
 
