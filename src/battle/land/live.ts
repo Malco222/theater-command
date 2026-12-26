@@ -29,6 +29,7 @@ import { drawnUp, type Formation } from './formation';
 import { outlook, type Outlook } from './outlook';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor, MODEL_CAL } from './shells';
+import { kitVehicleOf } from './armour';
 import { farther } from './nearer';
 import type { LandUnit } from './units';
 import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
@@ -454,6 +455,25 @@ export interface LiveOpts {
    */
   tankmind?: boolean;
   /**
+   * Men and tanks fire at what they see (release 2, looks only; the land testers' FILMS2-1, 26 December 2026; Drill.clearline):
+   * whoever fires picks an enemy his own line is open to, past the hills, the 3D field's houses and the closed hedges; one
+   * who sees nobody holds his fire or strikes what hides them; a tank shifts to where she sees. Off unless true.
+   */
+  clearline?: boolean;
+  /**
+   * The infantry's own mortars (release 2, looks only; the land testers' REALISM2-1, 26 December 2026; Drill.ownmortars): of
+   * the men a block of foot takes from another beyond close range, a share fall to the bombs of its own mortars, two or three
+   * together, with a miss or two about them. Who is lost, and when, is the rules'. Needs `blast`. Off unless true.
+   */
+  ownmortars?: boolean;
+  /**
+   * The tank you see is the tank that fights (release 2, looks only, a campaign battle's; the land testers' REALISM2-3
+   * and FILMS2-6, 26 December 2026): each tank and gun block is drawn as what the rules weigh it as (drawnAs), a
+   * heavy tank corps in its heavy tanks, and at most one tank block in four as a captured one. Off unless true: the
+   * stand-ins by nation and year (standInModel).
+   */
+  asfought?: boolean;
+  /**
    * A tank's machine guns, seen firing (release 2, looks only; Brian, 25 November 15:55Z: "i never see the machine
    * guns on the tanks firing", 15:56Z: "i dont want it to be all the time as thats unrealistic with ammo";
    * Drill.tankmg): each tank fires short bursts at targets worth the rounds, at her own pace and moment, with pauses,
@@ -497,6 +517,19 @@ export interface LiveOpts {
    * does something only with Only anti-tank weapons stop tanks (pierce) on. Off unless turned on.
    */
   tankwise?: boolean;
+  /**
+   * Cracks first (release 2, a real rule; the land testers' round of 26 December 2026; the rules' sim.cracks,
+   * LAND.cracks): an army near its breaking point has blocks that waver, and at the point it comes apart block by block
+   * before it is beaten. Where it breaks, and so who wins, is as it was drawn. Off unless turned on.
+   */
+  cracks?: boolean;
+  /**
+   * Only a unit that lies in wait springs an ambush (release 2, a real rule; the land testers' SCREENS2-4; sim.trueambush).
+   * Absent: as before. Read only with hiding and line of sight on.
+   */
+  trueambush?: boolean;
+  /** A unit that can't get past a friend waits its turn (release 2, a real rule; sim.patient, LAND.stall). Absent: as before. */
+  patient?: boolean;
   /**
    * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
    * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
@@ -757,6 +790,27 @@ export function standInModel(kind: string, nat: string, year: number, n: number,
   return year >= 1942 ? ['Sherman', 'Sherman', 'LightTank'][n % 3] : 'LightTank';
 }
 
+/** What a nation's plain medium tank of 1942 (shells.ts GENERIC) is drawn as: its own tank where it has one, which weighs the same on the armour sheet; a light tank for the rest. */
+const PLAIN_MEDIUM: Record<string, string> = { ITA: 'M13', FRA: 'CharB1', VIC: 'CharB1', POL: '7TP' };
+
+/**
+ * A campaign battle's tank or gun block as the rules weigh it (LandBattle.vehicle), by a name the 3D game has a model for
+ * (release 2, looks only; LiveOpts.asfought; the land testers' REALISM2-3 and FILMS2-6, 26 December 2026: the tank on the
+ * screen was often not the tank that fights). A name with a gun of its own (PanzerIV:short, Type97:47) is that tank; the
+ * T-34-85 is drawn as the T-34, the British field gun as the American howitzer until they have models; the plain light
+ * tank as the 3D game's own-machines row draws that nation's. `heavy`: a heavy tank corps, drawn in its nation's heavy tanks
+ * ("HeavyTank", NationKit.h). Null where the rules weigh none.
+ */
+export function drawnAs(weighed: string | null, nat: string, heavy = false): string | null {
+  if (!weighed) return null;
+  const m = weighed.split(':')[0];
+  if (heavy && HEAVIES.includes(nat)) return 'Tiger';
+  if (m === 'MediumTank') return PLAIN_MEDIUM[nat] ?? 'LightTank';
+  return m === 'T34-85' ? 'T34' : m === '25pdr' ? 'Howitzer105' : m;
+}
+/** The nations whose heavy tank the 3D game's land battles have a model for (NationKit.h HeavyTankOf): the others' heavies are drawn as their line tank until theirs are made. */
+const HEAVIES = ['GER', 'HUN', 'ROM', 'BUL', 'SVK', 'FIN', 'ESP', 'AUT', 'ITA', 'JAP', 'MAN', 'THA'];
+
 /** The sky the header carries (the set piece's own shape): cloud cover 0..1 and its base, the place on the earth, the hour. */
 export interface LiveSky {
   cover: number;
@@ -880,7 +934,7 @@ export class LiveBattle {
     if (opts.cars === true && !piece) sim.cars = true;
     if (opts.aa === true && !piece) sim.aa = true;
     if (opts.light === true && !piece) sim.light = true;
-    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
+    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.clearline === true ? { clearline: true } : {}), ...(opts.ownmortars === true ? { ownmortars: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
     // Every block of his side placeable (the rules' setupOn all), not only his guns and teams.
     if (opts.setup && this.me) sim.setupOn(this.me, true);
     if (opts.hide !== false) sim.hideOn();
@@ -910,6 +964,10 @@ export class LiveBattle {
     if (opts.gunwise === true) sim.gunwise = true;
     // (the general plans around tanks: staff orders only, read each time a staff thinks)
     if (opts.tankwise === true) sim.tankwise = true;
+    // (cracks first: an army comes apart before it is beaten; read only as the battle is judged)
+    if (opts.cracks === true) sim.cracks = true;
+    if (opts.trueambush === true) sim.trueambush = true;
+    if (opts.patient === true) sim.patient = true;
     // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
     sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
@@ -928,6 +986,9 @@ export class LiveBattle {
     // are drawn as the loser's model, marked with whose they were, in their captor's paint; looks only)
     const caught = !piece && opts.captured !== false && ticket.captured ? ticket.captured : null;
     const caughtLeft: Record<string, number> = { att: caught?.att?.n ?? 0, def: caught?.def?.n ?? 0 };
+    // (asfought: a few of an army's tanks are captured ones, never most of them: one tank block in four at the most)
+    if (opts.asfought === true) for (const s of ['att', 'def'] as const) caughtLeft[s] = Math.min(caughtLeft[s], Math.floor(armour.filter((u) => u.side === s).length / 4));
+    const heavies = new Set([ticket.att, ticket.def].flatMap((s) => [...s.forces, ...(s.joiners ?? [])]).filter((f) => f.heavy).map((f) => f.corps));
     // (a corps coming up from next door is in the header from the start, its words and model known, and walks on later:
     // 'joins' says so; the views carry it once it is on the field and, till then, in 'coming')
     this.blocks = sim.allBlocks().map((u) => {
@@ -941,11 +1002,13 @@ export class LiveBattle {
       if (model && !u.team) sim.vehicleIs(u.id, model);
       // A campaign battle (no piece): the nearest model the 3D game has for the nation and year, looks only, so the
       // battle stays the one the campaign priced (the fight never reads it).
-      else if (!piece && !u.team && (u.kind === 'arm' || u.kind === 'art')) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
+      else if (!piece && !u.team && (u.kind === 'arm' || u.kind === 'art')) model = (opts.asfought === true ? drawnAs(sim.vehicle(u), u.nat, heavies.has(u.corps)) : null) ?? standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
       const took = caught && u.kind === 'arm' && caughtLeft[u.side] > 0 ? caught[u.side as 'att' | 'def'] : undefined;
       if (took) {
         caughtLeft[u.side]--;
-        model = standInModel('arm', took.from, opts.designYears?.[took.from] ?? yearOf(ticket), 0, opts.japan === true);
+        // (asfought: the tank its last owner had by then, never a Sherman out of Britain in April 1942)
+        const year = opts.kitYears?.[took.from] ?? opts.designYears?.[took.from] ?? yearOf(ticket);
+        model = (opts.asfought === true ? drawnAs(kitVehicleOf('arm', took.from, year), took.from) : null) ?? standInModel('arm', took.from, opts.designYears?.[took.from] ?? yearOf(ticket), 0, opts.japan === true);
       }
       return {
         id: u.id, side: u.side, nat: u.nat, kind: u.kind, name: u.name, short: u.short, parent: u.parent, corps: u.corps,

@@ -423,6 +423,40 @@ describe('in the battle, with it on', () => {
     expect(news(false)).toMatch(/has gone to ground in the woods\.$/);
   });
 
+  // (The land testers' SCREENS2-4, 26 December 2026: marching divisions "sprang their ambush" on nobody, again and again,
+  // and for 25 seconds the fire back at each counted half.)
+  it('only a block that lies in wait springs an ambush (trueambush): on the march through the woods it is never hidden, and shooting at empty cover is no ambush', () => {
+    const run = (rule: boolean, marching: boolean): { hid: number; sprung: number; soft: number } => {
+      const { b, a, d } = duel(120, true, []);
+      b.hideOn();
+      b.trueambush = rule;
+      b.ticket = { ...b.ticket, def: { ...b.ticket.def, human: true } };
+      for (const u of b.units as LandUnit[]) if (u.side === 'att') { u.y = 40; u.home = [u.x, u.y]; }
+      a.y = 40;
+      b.step();
+      const f = b.field as LandField;
+      for (let i = 0; i < f.ground.length; i++) if (Math.abs((Math.floor(i / f.cols) + 0.5) * f.cell - d.y) < 150) f.ground[i] = G('woods');
+      if (marching) b.send(d, { kind: 'move', x: 100, y: d.y });
+      const end = b.t + LAND.los.calm + 5;
+      let soft = 0;
+      while (!b.over && b.t < end - 1e-9) {
+        // (fire laid on the cover ahead of it, whoever is there)
+        if (d.hid) d.search = [d.x, d.y - 200] as never;
+        b.step();
+        if (d.unloc !== undefined) soft++;
+      }
+      const told = (what: string, is: string): number => b.log.filter((e: { what: string; unit?: number; text?: string }) => e.what === what && e.unit === d.id && (e.text ?? '').includes(is)).length;
+      return { hid: told('land:hidden', ''), sprung: told('land:found', 'springs its ambush'), soft };
+    };
+    const was = run(false, true), now = run(true, true), lying = run(true, false);
+    expect(was.sprung).toBeGreaterThan(0);
+    expect(was.soft).toBeGreaterThan(0);
+    expect(now).toEqual({ hid: 0, sprung: 0, soft: 0 });
+    // (standing still it hides as before, and shooting at nobody it is found, with no ambush told and no soft fire back)
+    expect(lying.hid).toBeGreaterThan(0);
+    expect([lying.sprung, lying.soft]).toEqual([0, 0]);
+  });
+
   it('a set piece with the game\'s hedges and every row he plays with runs to its end; the drill, watching, changes nothing', () => {
     const lb = livePiece('normandy-1944', 4, { ...ON, sight: true } as never);
     const { hedges, gates } = bocage(lb.sim.field.w, lb.sim.field.h);

@@ -20,7 +20,7 @@ const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<st
 const side = (nat: string, kit: number, buys: Record<string, number>) => ({ nat, kit, train: 1, buys });
 type Side = ReturnType<typeof side>;
 const A2 = { arm: 2 }, I2 = { inf: 2 }, MIX = { arm: 1, inf: 2 };
-const STAND = ['tankstandrule'], WORTH = ['tankworthrule'], BOTH = [...STAND, ...WORTH];
+const STAND = ['tankstandrule'], WORTH = ['tankworthrule'], GUNS = ['gunsbyresearchrule'], BOTH = [...STAND, ...WORTH], ALL = [...BOTH, ...GUNS];
 const spec = (me: Side, them: Side, rules?: string[], role = 'att', seed = 1): CustomSpec => ({ domain: 'land', place: 'pomorze', size: 'great', role, seed, me, them, ...(rules ? { rules } : {}) }) as CustomSpec;
 type Ticket = Parameters<typeof liveTicket>[0];
 const look = (me: Side, them: Side, rules?: string[], role = 'att', seed = 1) => customLook(spec(me, them, rules, role, seed)) as unknown as { ticket: Ticket; live: Partial<LiveOpts> };
@@ -211,17 +211,26 @@ describe('the switches', () => {
     expect([tankStandOn(g), tankWorthOn(g)]).toEqual([false, true]);
     // (a battle of his own follows the war he has open)
     const own = TC().customLook(spec(side('GER', 4, A2), side('USA', 4, A2))) as { ticket: Ticket };
-    expect(Math.round(own.ticket.reckoning.odds * 1000) / 1000).toBe(odds(side('GER', 4, A2), side('USA', 4, A2), WORTH));
+    expect(Math.round(own.ticket.reckoning.odds * 1000) / 1000).toBe(odds(side('GER', 4, A2), side('USA', 4, A2), [...WORTH, ...GUNS]));
     expect(act('tankstandrule:on').ok).toBe(true);
     expect(tankWorthOn(loadGame(saveGame(g))!)).toBe(true);
     const both = TC().customLook(spec(side('GER', 4, A2), side('USA', 4, A2))) as { ticket: Ticket };
-    expect(Math.round(both.ticket.reckoning.odds * 1000) / 1000).toBe(odds(side('GER', 4, A2), side('USA', 4, A2), BOTH));
+    expect(Math.round(both.ticket.reckoning.odds * 1000) / 1000).toBe(odds(side('GER', 4, A2), side('USA', 4, A2), ALL));
   });
-  it('a battle of his own follows both where no war says otherwise', () => {
-    expect(customRules(null)).toEqual(BOTH);
+  it('a battle of his own follows them all where no war says otherwise', () => {
+    expect(customRules(null)).toEqual(ALL);
     const box = customSandbox(spec(side('GER', 4, A2), side('USA', 4, A2)))!;
-    expect(customRules(box.g)).toEqual(BOTH);
+    expect(customRules(box.g)).toEqual(ALL);
     box.g.flags['r2:tankworthrule'] = 1;
-    expect(customRules(box.g)).toEqual(STAND);
+    expect(customRules(box.g)).toEqual([...STAND, ...GUNS]);
+  });
+  // (The land testers' RECHECK2-1 of 26 December 2026: 1.50, 1.54, 1.23, 1.29 for the four kits, the defenders' guns read by
+  // the year of the attackers' new tanks.)
+  it('better tanks make his attack better, kit by kit', () => {
+    const by = (rules: string[]): number[] => [1, 2, 3, 4].map((kit) => odds(side('GER', kit, A2), side('FRA', 1, I2), rules));
+    const was = by(BOTH), now = by(ALL);
+    expect(was[2]).toBeLessThan(was[0]);
+    for (let i = 1; i < 4; i++) expect(now[i], `kit ${i + 1}`).toBeGreaterThan(now[i - 1]);
+    expect(now[0]).toBeCloseTo(was[0], 2);
   });
 });

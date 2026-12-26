@@ -1009,6 +1009,8 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 		else
 		{
 			SeatLight(FMath::Max(0, VehiclesFrom));
+			// (tanks that come up later have no commander of their own yet)
+			ShutEmptyLids();
 		}
 	}
 }

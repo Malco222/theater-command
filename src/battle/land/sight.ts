@@ -18,6 +18,8 @@ const BUILT = [GROUNDS.indexOf('buildings'), GROUNDS.indexOf('industry')], HALF 
 const WET = [GROUNDS.indexOf('water'), GROUNDS.indexOf('blown'), GROUNDS.indexOf('bridge')];
 /** The hedge kinds the 3D game names (LandBattleLive.cpp's KindWord), in the order kept here; any other is a hedgerow. */
 const KINDS = ['hedgerow', 'bank', 'garden', 'wall'];
+/** How far the ground must rise over a man's own line to stand in it (Sightlines.stopped), metres: less is a fold he looks over. */
+const CREST = 0.3;
 /** Metres a square of the hedge index. */
 const SQ = 25;
 
@@ -167,6 +169,34 @@ export class Sightlines {
       if (this.groundAt(x, y) > zAt(s)) return false;
     }
     return true;
+  }
+
+  /**
+   * How far a straight line from one man or tank to another gets before the ground, a closed hedge or a wood stands in it,
+   * metres; Infinity where nothing does. za, zb: their eyes above their own ground. For one shooter's own line (the drill's
+   * `clearline`), where `open` asks for two blocks' fronts: a crest, the hedgerows and banks beyond LAND.hide.hedge.near of
+   * either end, and woods over LAND.hide.forest. The houses are the 3D field's own (round.ts between), not the ground's.
+   */
+  stopped(ax: number, ay: number, za: number, bx: number, by: number, zb: number): number {
+    const L = Math.hypot(bx - ax, by - ay), O = LAND.los, near = LAND.hide.hedge.near;
+    if (L < 1) return Infinity;
+    const ux = (bx - ax) / L, uy = (by - ay) / L, z0 = this.groundAt(ax, ay) + za, z1 = this.groundAt(bx, by) + zb;
+    const zAt = (s: number): number => z0 + ((z1 - z0) * s) / L;
+    let at = Infinity;
+    if (L > 2 * near) this.crossings(ax, ay, bx, by, (k, kind) => {
+      const s = k * L;
+      if (kind <= 1 && s < at && s > near && L - s > near && zAt(s) < this.groundAt(ax + ux * s, ay + uy * s) + O.hedge[KINDS[kind]]) at = s;
+      return false;
+    });
+    // (the field's cells are 25 m and the ground runs evenly between them: every half cell finds each crest)
+    let woods = 0;
+    const st = Math.min(O.step, L / 2);
+    for (let s = st / 2; s < L && s < at; s += st) {
+      const x = ax + ux * s, y = ay + uy * s;
+      if (this.groundAt(x, y) > zAt(s) + CREST) return s;
+      if (this.veil(x, y) === 1 && (woods += st) > LAND.hide.forest) return s;
+    }
+    return at;
   }
 
   /**

@@ -15,6 +15,7 @@ import { techRules } from '../../campaign/tech';
 import { isFoot, lentDiv } from '../../campaign/ground';
 import { lentShare } from '../../campaign/unitcards';
 import { SUPPORT } from '../../campaign/support';
+import { HEAVY, eliteIn } from '../../campaign/traits';
 import { canOrder, jointForce, orderAttack, previewAttack } from '../../campaign/turn';
 import { corpsKnown, oddsBand } from '../../campaign/intel';
 import { KIND, MEN_PER_DIV, type BattleReport, type Corps, type Game, type Kind, type Region } from '../../campaign/types';
@@ -94,6 +95,8 @@ function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, 
     // How worn its uniforms and kit look (release 2, looks only): absent while it is fresh.
     ...(c.wear !== undefined ? { wear: c.wear } : {}),
     ...(c.fresh ? { fresh: c.fresh } : {}),
+    // (a heavy tank corps is drawn in heavy tanks: looks only, its worth is in its share)
+    ...(eliteIn(c)?.id === HEAVY.id ? { heavy: true } : {}),
     ...pierceKit(g, c),
     ...adjOf(g, c.nat, nat),
   }));
