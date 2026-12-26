@@ -66,6 +66,21 @@ namespace HullWash
 				}
 			}
 			Out.Fore[L] = static_cast<float>(L > 0 ? std::max(Found, static_cast<double>(Out.Fore[L - 1]) - 0.1) : Found);
+			// (and the first cell of the model itself that has plating at this height, and how thick her stem is there)
+			Out.Tip[L] = Out.Fore[L];
+			Out.Blunt[L] = 0.4f;
+			const int Row = static_cast<int>(std::floor((Up - Of.Z0) / Of.Cell)), First = std::max(static_cast<int>(std::floor((-Found - 1.0 - Of.X0) / Of.Cell)), 0);
+			for (int K = First; Row >= 0 && Row < Of.Tall && K < std::min(First + static_cast<int>(4.0 / Of.Cell), Of.Cols); ++K)
+			{
+				const size_t Is = static_cast<size_t>(Row) * static_cast<size_t>(Of.Cols) + static_cast<size_t>(K);
+				const float Out0 = std::max(Of.Side[0][Is], Of.Side[1][Is]);
+				if (Out0 > ShipDecks::Grid::Nothing)
+				{
+					Out.Tip[L] = static_cast<float>(-(Of.X0 + (K + 0.5) * Of.Cell));
+					Out.Blunt[L] = std::clamp(Out0, 0.1f, 1.2f);
+					break;
+				}
+			}
 		}
 		for (int Hand = 0; Hand < 2; ++Hand)
 		{
@@ -165,7 +180,7 @@ namespace HullWash
 		Out.Ran = static_cast<float>(Ran - std::floor(Ran / RanRound) * RanRound);
 		// (no rag finer than the columns can hold: it would flicker as it goes by them)
 		const float Column = static_cast<float>(Of.Waterline) / (Columns - 1), Rags = std::max(3.1f, 2.6f * Column), Finer = std::max(1.1f, 2.2f * Column), Patch = std::max(8.5f, 3.2f * Column);
-		const float Level = Of.bLevel ? 1.0f : 0.0f, Calm = Level * Ease(5.5f, 2.0f, static_cast<float>(std::fabs(Of.Now.Speed)));
+		const float Level = Of.bLevel ? 1.0f : 0.0f, Calm = Level * Ease(5.5f, 2.0f, static_cast<float>(std::fabs(Of.Now.Speed))), Cuts = Level * (1.0f - Calm);
 		constexpr double Deg = 3.14159265358979323846 / 180.0;
 		const float Heels = static_cast<float>(std::sin((Of.Lies.Heel + Of.Now.MoreHeel) * Deg)), Pitches = static_cast<float>(std::sin((Of.Lies.Pitch + Of.Now.MorePitch) * Deg)), Heaves = static_cast<float>(Of.Lies.Heave + Of.Now.MoreHeave);
 		for (int Hand = 0; Hand < 2; ++Hand)
@@ -211,7 +226,10 @@ namespace HullWash
 				// stands at her side there is drawn on her plates as water, as high as it stands, its top wandering along her)
 				const float Swell = std::max(Read(From.Sea) - Read(From.Lies), 0.0f), Ripple = Stray(Along / (0.9f * Rags) + 0.55f * Aged, static_cast<uint32_t>(67 + Hand)) * (0.5f + Stray(Along / (2.3f * Rags) - 0.31f * Aged, static_cast<uint32_t>(77 + Hand)));
 				const float Lap = Calm * (0.06f + 0.16f * Ripple + 0.55f * (1.0f - std::exp(-0.9f * Swell)) * (0.45f + 0.75f * Ripple) + std::max(-0.26f - Low, 0.0f)); // (and over what shows of her red bottom)
-				const float Sea = std::min(Low + Own * (0.45f + 0.65f * Rag) + Lap, Edge), Threw = (std::max(Read(Climbs) - Lap, 0.0f) + 0.55f * Line) * Rag + 1.1f * Leaps, Top = std::min(Sea + Threw, Edge), Wet = std::min(std::max(Read(From.Wet) - 0.3f * Rag, Top), Edge);
+				// (where her stem cuts the level sea the water is heaped a little before it and parts white. Her own wave only begins to rise
+				// there, so from low down off her bow a corner of her black band and her red bottom stood bare under the foam)
+				const float Parts = Cuts * Ease(0.05f, 0.0f, Share), Heaped = Parts * ((0.25f + 0.30f * Rag) * static_cast<float>(std::min(std::fabs(Of.Now.Speed) / 9.0, 1.0)) + std::max(-0.35f - Low, 0.0f));
+				const float Sea = std::min(Low + std::max(Own * (0.45f + 0.65f * Rag) + Lap, Heaped), Edge), Threw = ((std::max(Read(Climbs) - Lap, 0.0f) + 0.55f * Line) * Rag + 1.1f * Leaps) * (1.0f - 0.7f * Parts * Parts), Top = std::min(Sea + Threw, Edge), Wet = std::min(std::max(Read(From.Wet) - 0.3f * Rag, Top), Edge);
 				const float Tall = Top - Sea, Thrown = Ease(0.04f, 0.45f, Tall) * std::min(std::max({ White * 1.15f, 1.05f * Line, Ease(0.02f, 0.35f, Leaps) }), 1.0f);
 				const float Drips = std::clamp((Wet - Sea) * 0.55f, 0.0f, 1.0f);
 				// (by the level sea its foot is torn too, and falls into the foam that lies there: drawn on down through that, it ended in
@@ -223,7 +241,7 @@ namespace HullWash
 				const float Tosses = 0.7f * Ease(0.8f, 1.9f, Own) * Ease(0.30f, 0.14f, Share);
 				const float High[Rows] = { Low - 0.8f + 0.45f * Level * (1.0f + Tosses), 0.5f * (Low + Sea) - 0.05f + 0.10f * Level + Calm * (0.5f * (Low - Sea) - 0.01f) - 0.06f * (Calm - Foot), Sea + 0.12f + 0.30f * Tall, Sea + 0.22f + 0.62f * Tall + Calm * (0.06f - 0.28f * Tall), Sea + 0.30f + 0.92f * Tall, Sea + 0.42f + 1.16f * Tall, std::max(Wet, Sea + 0.6f + 1.2f * Tall), std::max(Wet, Sea + 0.6f + 1.2f * Tall) + 0.5f };
 				// (and where nothing is thrown there is lace all along her as she goes, never clear water like a pane of glass before her plates)
-				const float Frets = std::min(10.0f * Laps * (0.30f + 0.55f * Rag) * (0.40f + 0.95f * Stray(Flow / (1.6f * Rags) + 0.10f * Aged, static_cast<uint32_t>(57 + Hand))) + 0.55f * Ease(0.05f, 0.7f, Own) * (0.55f + 0.6f * Rag), 1.0f);
+				const float Frets = std::min(10.0f * Laps * (0.30f + 0.55f * Rag) * (0.40f + 0.95f * Stray(Flow / (1.6f * Rags) + 0.10f * Aged, static_cast<uint32_t>(57 + Hand))) + 0.55f * Ease(0.05f, 0.7f, Own) * (0.55f + 0.6f * Rag) + 0.6f * Parts, 1.0f);
 				// (the higher it is thrown the thinner it is up there: a veil with holes in it, not a white wall)
 				const float Thins = 1.0f - 0.42f * Ease(0.8f, 4.5f, Tall);
 				const float Whitest = std::max({ std::min(Line, 1.0f), Thrown, 0.9f * Frets }); // (whitest where it leaves the sea: bare there, it hung over a dark strip of her side)
@@ -245,18 +263,25 @@ namespace HullWash
 					const float G = At - static_cast<float>(L);
 					const float Fore = On.Fore[L] + (On.Fore[L + 1] - On.Fore[L]) * G;
 					// (the wave at a still ship's side goes to her stem and thins out there. Her plating is read there a metre about, so too wide)
-					const float Plate = On.Out[Hand][C][L] + (On.Out[Hand][C][L + 1] - On.Out[Hand][C][L]) * G, Side = C == 0 ? Plate + (std::min(Plate, 0.25f) - Plate) * Calm : Plate;
+					// (and where a ship under way parts the level sea the water begins at her stem to a hand's breadth: the second column stands
+					// there and the first a step before it, so far out that her bows don't come through before the third. Only by the sea:
+					// what is thrown up high begins farther aft and in rags, and brought forward too it ended on her plates in a clean curve)
+					const float Cut = Cuts * Ease(1.7f, 0.8f, Up - Low) * (R < 3 ? 1.0f : R == 3 ? 0.4f : 0.0f);
+					auto Reads = [G, L](const float (&V)[Levels]) { return V[L] + (V[L + 1] - V[L]) * G; };
+					const float Comes = Fore - Share * (Fore + static_cast<float>(On.Aft)), Moves = C < 2 ? (Reads(On.Tip) + (C == 0 ? 0.6f : 0.0f) - Comes) * Cut : 0.0f;
+					const float Plate = Reads(On.Out[Hand][C]), Thin = std::min(Plate, 0.25f), Wedge = C == 1 ? (Reads(On.Out[Hand][2]) - Plate) * (Columns - 1) / (Fore + static_cast<float>(On.Aft)) : 0.0f;
+					const float Side = C == 0 ? Plate + (Thin - Plate) * std::max(Calm, Cut) : C == 1 ? std::max(Plate - Moves * Wedge, Plate + (Reads(On.Blunt) + 0.15f - Plate) * Cut) : Plate;
 					// (thrown hard, it stands off her as it goes up and curls outward)
 					const float Skirt = R == 0 ? Skirts : 0.0f;
 					const float Off = Skirt + 0.10f * Whites[R] + (R >= 2 && R <= 5 ? 0.16f * Thrown * (High[R] - Sea) * Ease(0.4f, 3.0f, Tall) : 0.0f);
-					P.Ahead = Fore - Share * (Fore + static_cast<float>(On.Aft));
+					P.Ahead = Comes + Moves;
 					P.Right = (Hand ? 1.0f : -1.0f) * (Side + Off);
 					P.Up = Skirt > 0.0f ? Up + (0.07f - (Heaves + P.Ahead * Pitches - P.Right * Heels) - Up) * Afloat : Up; // (she heels, the sea does not)
-					P.Aft = Along;
+					P.Aft = Along - Moves;
 					P.FlowV = Streams(Up - Low) * (R == 0 ? 1.0f - Afloat : 1.0f) - Skirt;
 					P.HullV = Up;
 					// (nothing of it over her deck's edge)
-					const float Holds = Ease(Edge + 0.25f, Edge - 0.35f, Up) * Ease(0.0f, 1.8f, Along) * static_cast<float>(std::clamp(Of.Now.Shows, 0.0, 1.0)); // (nor ahead of her stem)
+					const float Holds = Ease(Edge + 0.25f, Edge - 0.35f, Up) * std::max(Ease(0.0f, 1.8f, Along), R <= 2 ? 0.5f * Cut * Ease(0.05f, 0.0f, Share) : 0.0f) * static_cast<float>(std::clamp(Of.Now.Shows, 0.0, 1.0)); // (nor ahead of her stem, but for the foot of it)
 					P.White = Whites[R] * Holds;
 					Hangs[C][R] = std::max(High[R] - Sea, 0.0f);
 					Veil[C][R] = Whites[R];

@@ -219,7 +219,8 @@ namespace
 	void Plating()
 	{
 		std::printf("The water on her plating\n");
-		Rule Shares{ "its shares, light and places are numbers within their bounds" }, On{ "it lies on her side, port on the port side, a hand clear of her plates" }, Under{ "none stands over her deck's edge" }, Still{ "it goes smoothly from one picture to the next" };
+		Rule Shares{ "its shares, light and places are numbers within their bounds" }, On{ "it lies on her side, port on the port side, a hand clear of her plates" }, Under{ "none stands over her deck's edge" }, Still{ "it goes smoothly from one picture to the next" },
+			Parts{ "where her stem cuts the level sea the water parts white right at it, and covers what shows of her red bottom" };
 		long long Shown = 0, Pictures = 0;
 		double Took = 0.0, CalmShown = 0.0, RoughShown = 0.0;
 		for (const double Wind : { 3.0, 12.0 })
@@ -268,7 +269,7 @@ namespace
 						const bool bPort = I < Sheet.Points.size() / 2;
 						bool bFine = true;
 						for (const float V : { P.Ahead, P.Right, P.Up, P.Aft, P.FlowV, P.HullV, P.White, P.Runs, P.Film, P.Lit, P.Sky }) bFine = bFine && std::isfinite(V);
-						Shares.Ask(bFine && P.White >= 0.0f && P.White <= 1.0f && P.Runs >= 0.0f && P.Runs <= 1.0f && P.Film >= 0.0f && P.Film <= 1.0f && P.Lit > 0.3f && P.Lit < 1.4f && P.Sky >= 0.0f && P.Sky <= 1.05f && P.Aft >= -0.01f && P.Aft < 1.02f * Of.Long, [&]() { return Where() + Said(": point %zu, white %.4f, runs %.2f, film %.2f, lit %.2f, sky %.2f, aft %.1f", I, P.White, P.Runs, P.Film, P.Lit, P.Sky, P.Aft); });
+						Shares.Ask(bFine && P.White >= 0.0f && P.White <= 1.0f && P.Runs >= 0.0f && P.Runs <= 1.0f && P.Film >= 0.0f && P.Film <= 1.0f && P.Lit > 0.3f && P.Lit < 1.4f && P.Sky >= 0.0f && P.Sky <= 1.05f && P.Aft >= -3.6f && P.Aft < 1.02f * Of.Long, [&]() { return Where() + Said(": point %zu, white %.4f, runs %.2f, film %.2f, lit %.2f, sky %.2f, aft %.1f", I, P.White, P.Runs, P.Film, P.Lit, P.Sky, P.Aft); });
 						// (her side at that place, as the plain hull has it)
 						const double Along = (0.5 * Of.Long - P.Ahead) / Of.Long, Wide = 0.5 * Of.Beam * std::min(1.0, 0.04 + std::pow(std::max(Along, 0.0) / 0.28, 0.8)) * (1.0 + 0.2 * (P.Up - Freeboard) / (Freeboard + 4.0));
 						On.Ask((bPort ? P.Right < 0.0f : P.Right > 0.0f) && std::fabs(P.Right) < Wide + 1.6 && std::fabs(P.Right) > Wide - 1.6 && std::fabs(P.Ahead) < 0.56 * Of.Long, [&]() { return Where() + Said(": point %zu, %.2f m ahead, %.2f m to starboard, her side at %.2f", I, P.Ahead, P.Right, Wide); });
@@ -277,13 +278,21 @@ namespace
 						const size_t At = std::min<size_t>((I / HullWash::Rows) % HullWash::Columns / 2, HullSea::Places - 1);
 						const HullSea::Side& There = Is.Sides[bPort ? 0 : 1];
 						if (I % HullWash::Rows > 0 && Sheet.Points[I - 1].Up > There.Lies[At] + There.Own[At] + 1.0f) (Wind < 5.0 ? CalmShown : RoughShown) += 0.5 * (P.White + Sheet.Points[I - 1].White) * std::max(P.Up - Sheet.Points[I - 1].Up, 0.0f) * Of.Long / HullWash::Columns / 720.0;
-						if (Was.bAny && K > 8) Still.Ask(std::fabs(P.Up - Was.Points[I].Up) < 0.9f && std::fabs(P.White - Was.Points[I].White) < 0.75f && std::fabs(P.Aft - Was.Points[I].Aft) < 1e-4f, [&]() { return Where() + Said(": point %zu, up %.2f to %.2f, white %.2f to %.2f", I, Was.Points[I].Up, P.Up, Was.Points[I].White, P.White); });
+						if (Was.bAny && K > 8) Still.Ask(std::fabs(P.Up - Was.Points[I].Up) < 0.9f && std::fabs(P.White - Was.Points[I].White) < 0.75f && (I / HullWash::Rows % HullWash::Columns > 1 || I % HullWash::Rows > 3 ? std::fabs(P.Aft - Was.Points[I].Aft) < 1e-4f : std::fabs(P.Aft + P.Ahead - Was.Points[I].Aft - Was.Points[I].Ahead) < 1e-3f && std::fabs(P.Ahead - Was.Points[I].Ahead) < 0.5f), [&]() { return Where() + Said(": point %zu, up %.2f to %.2f, white %.2f to %.2f", I, Was.Points[I].Up, P.Up, Was.Points[I].White, P.White); });
+					}
+					for (int Hand = 0; Hand < 2; ++Hand)
+					{
+						// (the second column; the plain hull's stem stands upright. Where a wave or her own is thrown up high it begins farther aft)
+						const HullWash::Point* Rows = &Sheet.Points[static_cast<size_t>((Hand * HullWash::Columns + 1) * HullWash::Rows)];
+						const float Low = Is.Sides[Hand].Lies[0];
+						if (Rows[2].Up - Low < 0.8f) Parts.Ask(std::fabs(Rows[1].Ahead - 0.5 * Of.Long) < 0.6 && std::fabs(Rows[2].Ahead - 0.5 * Of.Long) < 0.6 && Rows[2].Up > std::max(Low + 0.25f, -0.30f) && Rows[1].White > 0.5f && Rows[1].Film > 0.6f && Rows[1 - HullWash::Rows].White > 0.2f,
+							[&]() { return Where() + Said(": the sea at %.2f, water from %.2f to %.2f, %.2f and %.2f m ahead, white %.2f, film %.2f", Low, Rows[1].Up, Rows[2].Up, Rows[1].Ahead, Rows[2].Ahead, Rows[1].White, Rows[1].Film); });
 					}
 					Was = Sheet;
 				}
 			}
 		}
-		for (const Rule* R : { &Shares, &On, &Under, &Still }) R->Tell();
+		for (const Rule* R : { &Shares, &On, &Under, &Still, &Parts }) R->Tell();
 		Check("more of it high up her side in a rough sea than in a light air", RoughShown > 1.5 * CalmShown, Said("%.0f against %.0f square metres", RoughShown, CalmShown));
 		// (its triangles: every corner a point, none without a face, the outside turned the same way on both sides)
 		const std::vector<int32_t>& Order = HullWash::Order();

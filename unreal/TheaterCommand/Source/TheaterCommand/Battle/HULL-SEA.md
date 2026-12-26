@@ -129,6 +129,10 @@ puts it into one.
   blows up, and sooner as she leans over (`Shows` in `Riders::Ride`), and no heap comes back (`bLost`).
 - That foot must not lie over the foam beside her (`Foot`): the sheet is drawn after the foam, and turned white water to gray.
 - Her plating is read a metre about, so at her stem it is a metre too wide: drawn whole there, the water stood off her as a flag.
+- So on a ship under way the water began some metres behind her stem, and from low down off her bow, as the film opens a battle, a corner
+  of her black band and her red bottom stood bare. Where her stem cuts the level sea it is heaped a little now and parts white (`Parts`,
+  `Heaped`), from the model's own first cell there (`Tip`, `Blunt` in `Take`), and only by the sea (`Cut`): brought forward too, what is
+  thrown up high ended on her plates in a clean curve. Look at eight ships from under the bow, and at a destroyer at full speed.
 - On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
 
 ## Ships that go down (row `sinkfoam`)
