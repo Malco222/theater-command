@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ada74d2f8 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 819a04cf0 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -161804,6 +161804,7 @@
         id: "build",
         head: "Build and rest",
         text: "An army that stands a whole month rests and mends. Winter is for building: open the ARSENAL and place one order. Guns round a rail junction guard it against bombers.",
+        warm: "An army that stands a whole month rests and mends. While it rests, open the ARSENAL and place one order. Guns round a rail junction guard it against bombers.",
         deed: "Place one order in the ARSENAL.",
         does: "order",
         due: "month",
@@ -161877,6 +161878,7 @@
         ["Click a line to go to its place", "Click a line's pin to go to its place"],
         ["Click one line of the card.", "Click the pin on one line of the card."],
         ["Winter is for building: open the ARSENAL and place one order.", "Winter is for building: place one order in BUILD{under}."],
+        ["While it rests, open the ARSENAL and place one order.", "While it rests, place one order in BUILD{under}."],
         ["in the ARSENAL", "under BUILD"],
         ["GOALS shows what you are playing for", "REGION shows what you are playing for"],
         ["in the Guide", "in the GUIDE"]
@@ -162076,10 +162078,14 @@
     return out;
   }
   var withNames = (s, names8) => s.replace(/\{(\w+)\}/g, (all, k) => names8[k] ?? all);
+  function winterHere(g2) {
+    const month3 = turnToDate(g2.turn).month, home2 = g2.human ? g2.regions[g2.nations[g2.human]?.capital] : void 0;
+    return (month3 >= 10 || month3 <= 2) && (!home2 || latOf(home2.y) > 24);
+  }
   function lessonWords(g2, l, game2, under = "", open4 = false, names8) {
     const at10 = pickupPlace(g2), s = siegeOf(g2);
     const fill18 = (t) => t.split("{place}").join(at10 >= 0 ? placeThe(g2.regions[at10].name) : "the front").split("{province}").join(s ? capital2(placeThe(s.province)) : "The province").split("{city}").join(s && s.city !== s.province ? placeThe(s.city) : "its city");
-    const said = open4 && l.there ? l.there : names8 && l.named ? withNames(l.named, names8) : l.text;
+    const said = open4 && l.there ? l.there : names8 && l.named ? withNames(l.named, names8) : l.warm && !winterHere(g2) ? l.warm : l.text;
     return { head: l.head, text: fill18(namedWords(said, game2, under)), deed: namedWords(l.deed, game2, under) };
   }
 
@@ -177411,6 +177417,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
     if (buildDoorOn()) {
       for (const pair2 of [
         ["Winter is for building: open the ARSENAL and place one order.", "Winter is for building: open BUILD and place one order."],
+        ["While it rests, open the ARSENAL and place one order.", "While it rests, open BUILD and place one order."],
         ["in the ARSENAL", "in BUILD"]
       ]) if (!have.some(([was]) => was === pair2[0])) have.push(pair2);
     }
@@ -177492,7 +177499,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
       }
       const l = currentLesson(s, lessonBook, m, lessonStood);
       const next = l?.due === "card" ? null : currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast, lessonStood);
-      const more = next && (!l || !lessonStood(next.id) && (lessonSince[next.id] !== void 0 || lessonStood(currentLesson(s, lessonBook, m).id))) ? next : null;
+      const before = (id) => lessonSince[id] !== void 0 || lessonStood((id === "goals" ? currentLesson(s, lessonBook, m) : l).id);
+      const more = next && (!l || !lessonStood(next.id) && before(next.id)) ? next : null;
       if (lessonTip && !(lessonTip.acts < 1 && lessonTip.turn === s.turn)) lessonTip = null;
       if (lessonTip && !(l?.due === "card" && m.card)) {
         const t = TIPS.find((x) => x.id === lessonTip.id);
