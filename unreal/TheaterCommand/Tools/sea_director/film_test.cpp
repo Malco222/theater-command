@@ -946,7 +946,7 @@ int main(int Argc, char** Argv)
 			Fouled += T.Bore < 1.0 ? 1 : 0;
 			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that; the water %.2f of its width; a boat or a mast %.2f and then %.2f of its middle\n",
 				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1], T.White / std::max(T.Hung, 0.01), T.Bars[0], T.Bars[1]);
-			Blank += T.White > 0.8 * T.Hung ? 1 : 0;
+			Blank += T.White > 0.65 * T.Hung ? 1 : 0;
 			Barred += T.Bars[0] + T.Bars[1] > 0.5 ? 1 : 0;
 			Dim += T.Steel[0] * T.Lit[0] + T.Steel[1] * T.Lit[1] < 0.15 * (T.Steel[0] + T.Steel[1]) ? 1 : 0;
 		}
