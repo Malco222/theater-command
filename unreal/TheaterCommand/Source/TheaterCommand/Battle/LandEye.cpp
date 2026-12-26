@@ -358,6 +358,9 @@ namespace LandEye
 		LastBattle = -1.0;
 		RoundFrom = 0;
 		NextLook = 0.0;
+		NextFind = 0.0;
+		FoundWho = -1;
+		FindAt = 0;
 		bLookAhead = false;
 		bShoveCut = false;
 		ScreenedSince = -1.0;
@@ -431,6 +434,8 @@ namespace LandEye
 		AskLeft.clear();
 		BurstCutAt = -1.0;
 		LostSince = -1.0;
+		NobodySince = -1.0;
+		FindLeft = 0;
 		LookSwing = Vec();
 		UpJitter = 0.0;
 		Pace = 1.0;
@@ -1820,6 +1825,41 @@ namespace LandEye
 		return Size * static_cast<double>(Clear) / 3.0;
 	}
 
+	void Director::LookForMen(double Battle, double Real)
+	{
+		const size_t Many = Rec->Tracks.size();
+		auto Seen = [&](size_t I)
+		{
+			const Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || Tr.Start() > Battle || (Tr.Out >= 0.0 && Tr.Out < Battle) || HiddenNow(static_cast<int>(I))) return false;
+			return ShownIn(Now, Battle, static_cast<int>(I), Set.FindFew) >= Set.FindFew;
+		};
+		if (FindLeft == 0)
+		{
+			if (Real < NextFind) return;
+			NextFind = Real + 0.25;
+			if (FoundWho >= 0 && static_cast<size_t>(FoundWho) < Many && Seen(static_cast<size_t>(FoundWho)))
+			{
+				NobodySince = -1.0;
+				return;
+			}
+			FoundWho = -1;
+			FindLeft = Many;
+		}
+		// (all of them within some ten frames)
+		for (size_t K = std::min(FindLeft, Many / 10 + 1); K > 0; --K)
+		{
+			--FindLeft;
+			if (++FindAt >= Many) FindAt = 0;
+			if (!Seen(FindAt)) continue;
+			FoundWho = static_cast<int>(FindAt);
+			FindLeft = 0;
+			NobodySince = -1.0;
+			return;
+		}
+		if (FindLeft == 0 && NobodySince < 0.0) NobodySince = Real;
+	}
+
 	double Director::MostShown(const Pose& P, double Battle, double Enough) const
 	{
 		if (!Rec) return 0.0;
@@ -3180,6 +3220,8 @@ namespace LandEye
 		BadSince = -1.0;
 		BurstCutAt = -1.0;
 		LostSince = -1.0;
+		NobodySince = -1.0;
+		FindLeft = 0;
 		DarkSince = LightSince = -1.0;
 		ShotLength = Set.ShotMin + Roll() * (Set.ShotMax - Set.ShotMin);
 		if (Shot == Kind::Wide) ShotLength *= 0.7;
@@ -4270,6 +4312,17 @@ namespace LandEye
 			{
 				bCut = true;
 				Reason = Why::Rescue;
+			}
+		}
+		// Nobody to be seen in it any more (Settings::bFindMen): the men have walked out of a wide, or the one it was of lies
+		// in the corn. (the whole mass, a grand shot, a held moment and an asked still run as they were taken)
+		if (Set.bFindMen && !bChoosing && !bCut && !bHeld && !bFirm && !bWaiting && !bMassNow && !bGrandNow && !bShotAsked && !bBailHold && Shot != Kind::Open)
+		{
+			LookForMen(Battle, Real);
+			if (NobodySince >= 0.0 && Real - NobodySince >= Set.FindGone && Held >= Set.ShotLeast && (FellAt < 0.0 || Real > FellAt + Set.FallSeen))
+			{
+				bCut = true;
+				Reason = Why::Lost;
 			}
 		}
 		// The picture drawn too dark (the art director's rule, cut 4 fix 6): over DarkLeave under L 25 for DarkHold seconds

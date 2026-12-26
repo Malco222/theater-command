@@ -881,8 +881,9 @@ namespace LandEye
 
 	int Director::GrandParts(const GrandPlan& P) const
 	{
-		// (the start and the cheap asks, then a part for each second and a half of its way, then what it is of in sight)
-		return 2 + static_cast<int>(std::ceil((P.Length + Tail) / 1.5)) + 1;
+		// (the start and the cheap asks, then a part for each second and a half of its way, then what it is of in sight: with
+		// Settings::bFindMen over its whole length, in two parts)
+		return 2 + static_cast<int>(std::ceil((P.Length + Tail) / 1.5)) + (Set.bFindMen && P.Of != Grand::Barrage ? 2 : 1);
 	}
 
 	bool Director::GrandFits(GrandPlan& P, int Part, double Battle) const
@@ -983,7 +984,8 @@ namespace LandEye
 			}
 			return true;
 		}
-		if (Part < Parts - 1)
+		const bool bWhole = Set.bFindMen && P.Of != Grand::Barrage;
+		if (Part < Parts - (bWhole ? 2 : 1))
 		{
 			// Its way, a second and a half apart: the lens clear, the picture open.
 			const double Real = std::min(Whole, (Part - 2) * 1.5);
@@ -1005,7 +1007,10 @@ namespace LandEye
 					}
 			return ScreenShare(E, L, P.Lens, -1, Set.ScreenMost) <= Set.ScreenMost;
 		}
-		// What it is of in sight, as it begins and halfway on.
+		// What it is of in sight, as it begins and halfway on; with Settings::bFindMen a quarter on and near its end too, and
+		// clear of hedges, houses and woods, no smaller than FindGrand (four tanks driving behind a wood were seen at the two
+		// moments asked, between its trunks, and the rest of the nine seconds was trees; a rise looked after a company 340 m
+		// off, seven lines of 1,080 tall). The rise may begin with a hedge before most of them.
 		if (P.Of == Grand::Barrage)
 		{
 			Vec E, L;
@@ -1037,7 +1042,8 @@ namespace LandEye
 			}
 			return true;
 		}
-		for (const double Real : { 0.3, 0.55 * P.Length })
+		const bool bLater = bWhole && Part == Parts - 1;
+		for (const double Real : { bLater ? 0.25 * P.Length : 0.3, (bLater ? 0.9 : 0.55) * P.Length })
 		{
 			Pose Seen;
 			GrandPose(P, Real, T + Soon(Real), Seen.Eye, Seen.Look);
@@ -1051,9 +1057,15 @@ namespace LandEye
 				const Vec At(Spot.X, Spot.Y, HeightAt(Spot.X, Spot.Y) + (IsVehicleAt(static_cast<size_t>(Who)) ? 2.0 : 1.3));
 				if (!InPicture(Seen, At, 1.0)) continue;
 				++In;
+				if (bWhole)
+				{
+					const double High = IsVehicleAt(static_cast<size_t>(Who)) ? 2.4 : 1.75;
+					if (High < Set.FindGrand * 2.0 * LevelGap(Seen.Eye, At) * TanOf(P.Lens) || (Here.Open && !Here.Open(Seen.Eye, At))) continue;
+				}
 				Clear += GrandSees(Seen.Eye, At, Who) ? 1 : 0;
 			}
-			if (P.Of == Grand::Charge ? Clear < std::min(2, In) || In < 1 : (In < 2 || Clear * 100 < In * 60)) return false;
+			const int Of100 = bWhole && P.Of == Grand::Rise && Real < 0.5 * P.Length ? 30 : bWhole && Real > 0.3 ? 50 : 60;
+			if (P.Of == Grand::Charge ? Clear < std::min(2, In) || In < 1 : (In < 2 || Clear * 100 < In * Of100)) return false;
 		}
 		return true;
 	}

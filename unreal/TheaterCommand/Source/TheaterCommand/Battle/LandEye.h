@@ -411,6 +411,12 @@ namespace LandEye
 		/** And the whole mass (MassFrom) is shot only where a man stands at least this share of the picture's height in it:
 		 * over Prokhorovka and Normandy its lens hung 470 m up, seven seconds of fields with every man two pixels tall. */
 		double FindMass = 0.005;
+		/** And a shot in which nobody has stood at FindFew of the picture's height for FindGone real seconds is left, once it
+		 * has run its least (a fall once it has been seen): a wide whose men had walked out of it ran on over the bare field
+		 * for six seconds, and a man hit in the corn was held for four and a half more, only stalks to be seen. */
+		double FindFew = 0.02, FindGone = 1.5;
+		/** The men or tanks a grand shot is of (bGrand) stand at least this share of its picture's height. */
+		double FindGrand = 0.014;
 		/** The village still (Ask's Building): a man within HouseNear metres of a house first, else within HouseFar; the
 		 * look turned HouseLook of the way from him toward the house; the house at least HouseLeast of the picture's height
 		 * across (half its width over the distance) and seen at HouseSeen of its points in the picture at the least. */
@@ -1051,6 +1057,13 @@ namespace LandEye
 		Vec LookSwing;
 		/** The real time its own man was first found out of the picture or hidden, -1 not. */
 		double LostSince = -1.0;
+		/** Whether anybody is to be seen in the picture (Settings::FindGone), a share of the men asked each frame: the one seen
+		 * last first, and once he is not, all of them in turn from FindAt on, FindLeft of them still to be asked. */
+		void LookForMen(double Battle, double Real);
+		/** Real seconds since when nobody has been seen in this shot (-1: somebody is), and when the next look is due. */
+		double NobodySince = -1.0, NextFind = 0.0;
+		int FoundWho = -1;
+		size_t FindAt = 0, FindLeft = 0;
 		/** A round that bursts landing at a lens (eye, look, lens) between two battle times, not one striking its own man
 		 * or tank (Own): whether one does, and when the first lands. */
 		bool LensBurst(const Vec& Eye, const Vec& Look, double Fov, double From, double To, int Own, double* OutWhen) const;

@@ -56,7 +56,7 @@ namespace LandGrassFire
 		constexpr double FlameHalf = 2.1;       // half a flame's width in corn, metres
 		constexpr double GrassFlame = 0.62;     // in grass, times it
 		constexpr double FlameEvery = 1.0 / 18.0; // seconds from one of its pictures to the next
-		constexpr double FlameFar = 160.0;      // metres past which every second one is drawn, twice as wide
+		constexpr double FlameNear = 170.0;     // metres to which every flame is drawn; past it ever fewer, and wider
 
 		// ---- the smoke
 		constexpr double FootSmokes = 7.0;     // so many burning squares make a foot smoke its most
@@ -66,12 +66,12 @@ namespace LandGrassFire
 		constexpr double PuffAgain = 5.5;
 		constexpr double BillowCoats = 1.15;    // pictures that all of them may cover
 		constexpr double PuffNear = 70.0;       // metres to which all of them are drawn; farther off fewer and wider
-		constexpr double PuffFirst = 18.0, PuffLast = 62.0; // the pictures of T_SeaFire's smoke it runs through as it goes
+		constexpr double PuffFirst = 20.0, PuffLast = 61.0; // the pictures of a shell's film (T_LandBurst) it runs through: its smoke, once the earth is down
 		constexpr double PuffWhole = 0.08, PuffGone = 0.26; // it thins out as it comes to cover these shares of the picture
 
 		// ---- the burnt ground
 		constexpr int Fine = static_cast<int>(Fires::PatchSide); // a point a metre
-		constexpr LandField::Rgb8 Coal{ 44, 39, 34 }, Ash{ 124, 118, 109 }, Singed{ 82, 62, 40 };
+		constexpr LandField::Rgb8 Coal{ 62, 56, 50 }, Ash{ 136, 129, 119 }, Singed{ 82, 62, 40 };
 	}
 
 	std::function<Growth(double X, double Y)> GrowsOn(const LandField::Ground& G, bool bWet)
@@ -510,7 +510,7 @@ namespace LandGrassFire
 		const int I = static_cast<int>(std::floor(U)), J = static_cast<int>(std::floor(V));
 		const double Fu = U - I, Fv = V - J;
 		const double Is = Mix(Mix(GoneAt(I, J), GoneAt(I + 1, J), Fu), Mix(GoneAt(I, J + 1), GoneAt(I + 1, J + 1), Fu), Fv);
-		return Is <= 0.0 ? 0.0 : Smooth(0.22, 0.80, Is + 0.34 * (Ragged - 0.5));
+		return Is <= 0.0 ? 0.0 : Smooth(0.34, 0.66, Is + 0.46 * (Ragged - 0.5));
 	}
 
 	/** Singed straw at the edge, then coal, with ash lying on it where it burnt hottest. */
@@ -604,24 +604,33 @@ namespace LandGrassFire
 		};
 		std::vector<One> Laid;
 		Laid.reserve(static_cast<size_t>(MostCards));
-		const double Share = std::min(1.0, static_cast<double>(MostFlames) * 0.92 / std::max(1.0, static_cast<double>(Hot.size())));
+		// (more of them than the mesh holds: the far ones stand down first, for wider ones; shared evenly over five fires, every
+		// one of them was a string of beads from the air)
+		auto Weighs = [&](double Far) { return std::clamp(std::pow(FlameNear / std::max(1.0, Far), 1.5), 0.05, 1.0); };
+		double Asked = 0.0;
+		for (const Flame& F : Hot)
+		{
+			const auto [X, Y] = FootOf(F.Cell);
+			Asked += Weighs(std::hypot(X - V.X, Y - V.Y));
+		}
+		const double Share = static_cast<double>(MostFlames) * 0.92 / std::max(1.0, Asked);
 		int Many = 0;
 		for (const Flame& F : Hot)
 		{
 			if (Many >= MostFlames) break;
 			const double Rank = Dice(F.Cell, 9);
-			if (Rank >= Share) continue;
 			double Heat = HeatOf(F);
 			if (Heat < 0.03) continue;
 			const auto [X, Y] = FootOf(F.Cell);
 			const double Far = std::hypot(X - V.X, Y - V.Y);
-			// (more of them than the mesh holds, or far off: some stand down for wider ones)
-			const double Off = Smooth(FlameFar, 1.6 * FlameFar, Far);
-			const double Counts = std::min(Share, 1.0 - 0.5 * Off);
+			const double Counts = std::min(1.0, Weighs(Far) * std::min(1.0, Share));
 			if (Rank >= Counts) continue;
 			Heat *= Counts >= 1.0 ? 1.0 : std::min(1.0, (Counts - Rank) / 0.08);
 			const double Of = Grown[static_cast<size_t>(F.Cell)] == static_cast<uint8_t>(Growth::Corn) ? 1.0 : GrassFlame;
-			const double Tall = (0.35 + 0.65 * Heat) * (0.75 + 0.6 * Dice(F.Cell, 10)) * Of, Half = FlameHalf * Of * (1.0 + 0.6 * Off) * (0.85 + 0.3 * Dice(F.Cell, 11));
+			// (the line is no hedge: it stands high where the corn is thick and dry, and creeps knee-high between)
+			const double High = 0.42 + 1.05 * Smooth(0.30, 0.72, Lies(X / 10.0, Y / 10.0, 51));
+			const double Tall = (0.35 + 0.65 * Heat) * (0.75 + 0.6 * Dice(F.Cell, 10)) * Of * High;
+			const double Half = FlameHalf * Of * std::min(1.8, 1.0 / std::sqrt(Counts)) * (0.85 + 0.3 * Dice(F.Cell, 11)) * (0.55 + 0.45 * High);
 			One L;
 			LandVeil::Card& C = L.Is;
 			C.Of = LandVeil::Show::Flame;
@@ -666,7 +675,7 @@ namespace LandGrassFire
 			const double Off = std::hypot(G.X - V.X, G.Y - V.Y);
 			// (far off fewer of them, and those wider: the fire smokes no less)
 			G.Counts = std::clamp(std::pow(PuffNear / std::max(1.0, Off), 1.5), 0.04, 1.0);
-			G.Half = (1.5 + 0.52 * Age) * (0.55 + 0.45 * B.Strong) * (0.8 + 0.45 * Dice(B.Own, 34)) * std::min(1.7, 1.0 / std::sqrt(G.Counts));
+			G.Half = 1.5 * (1.5 + 0.52 * Age) * (0.55 + 0.45 * B.Strong) * (0.8 + 0.45 * Dice(B.Own, 34)) * std::min(1.7, 1.0 / std::sqrt(G.Counts));
 			G.Z = B.Z + 0.9 + (1.0 + 0.6 * Dice(B.Own, 35)) * Age * (0.6 + 0.4 * B.Strong) + 0.25 * G.Half;
 			const double Away = std::hypot(Off, G.Z - V.Z), Covers = 4.0 * G.Half * G.Half / (Away * Away * Picture);
 			G.Alpha = (0.45 + 0.55 * B.Strong) * Smooth(0.0, 0.9, Age) * Smooth(1.0, 0.40, Of) * Smooth(6.0, 20.0, Away) * Smooth(PuffGone, PuffWhole, Covers);
@@ -675,6 +684,9 @@ namespace LandGrassFire
 			Covered += G.Counts * Covers;
 			Go.push_back(G);
 		}
+		// (where they would cover more than that, smaller ones first, and only then fewer: three great balls are no smoke)
+		const double Less = std::clamp(std::pow(BillowCoats / std::max(0.01, Covered), 0.25), 0.62, 1.0);
+		Covered *= Less * Less;
 		const double Room = std::min({ 1.0, static_cast<double>(MostBillows) * 0.9 / std::max(1.0, Wanted), BillowCoats / std::max(0.01, Covered) });
 		int Billows = 0;
 		for (const Goes& G : Go)
@@ -686,15 +698,16 @@ namespace LandGrassFire
 			const double Age = Now - B.Born, Of = Age / PuffLasts;
 			One L;
 			LandVeil::Card& C = L.Is;
-			C.Of = LandVeil::Show::Smoke;
+			C.Of = LandVeil::Show::Burst;
+			C.bUpright = true;
 			C.bFlip = Dice(B.Own, 32) < 0.5;
-			C.Roll = 0.7 * (Dice(B.Own, 33) - 0.5);
 			C.X = G.X;
 			C.Y = G.Y;
 			C.Z = G.Z;
-			C.HalfWide = C.HalfHigh = G.Half;
-			C.Picture = (Dice(B.Own, 36) < 0.5 ? 0.0 : 64.0) + Mix(PuffFirst, PuffLast, Of);
-			C.Worn = 0.12 + 0.35 * Of * Of;
+			C.HalfWide = G.Half * Less * (1.0 + 0.3 * Dice(B.Own, 37));
+			C.HalfHigh = G.Half * Less * (1.0 - 0.2 * Dice(B.Own, 37));
+			C.Picture = (Dice(B.Own, 36) < 0.5 ? 0.0 : 64.0) + Mix(PuffFirst + 14.0 * Dice(B.Own, 38), PuffLast, Of);
+			C.Worn = 0.20 + 0.40 * Of;
 			C.Alpha = Mix(0.60, 0.42, Room) * (G.Alpha - 0.05) / 0.95 * std::min(1.0, (Counts - Rank) / (0.25 * Counts));
 			if (C.Alpha < 0.01) continue;
 			const double Dx = C.X - V.X, Dy = C.Y - V.Y, Off = std::max(1.0, std::hypot(Dx, Dy));
