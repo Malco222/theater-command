@@ -130,3 +130,29 @@ describe('the landing card says under its headline what keeps a force ashore fed
     expect(bridge.match(/\$\{fed\}/g)).toHaveLength(2);
   });
 });
+
+// The replay of the mended peace, 26 December 2026, find 3: "The landing at Seoul has succeeded: the troops are ashore"
+// while its town still held; the province stayed the enemy's and the corps was gone a month later.
+describe('the notice once the troops are ashore', () => {
+  const land = (to: string): { g: Game; r: { ok: boolean; taken: boolean; note: string } } => {
+    const g = load('usa-1943-06-carriers-wait');
+    const r = TC().landOn(atWake(g).map((c) => c.id), g.byName[to].id) as { ok: boolean; taken: boolean; note: string };
+    return { g: loadGame(TC().save().text)!, r };
+  };
+
+  it('beside a town that still holds: under siege, and the harbour not his until it falls', () => {
+    const { g, r } = land('Yokohama');
+    expect(r.ok).toBe(true);
+    expect(g.byName.Yokohama.ctrl).toBe('JAP');
+    expect(g.corps.some((c) => c.nat === 'USA' && !c.dead && c.reg === g.byName.Yokohama.id)).toBe(true);
+    expect(r.note).toMatch(/^The troops are ashore at Yokohama, but the town still holds: it is under siege, and its harbour is not yours until it falls\. [\d,]+ men were lost on the crossing\.$/);
+    expect(r.note).not.toContain('succeeded');
+  }, 300000);
+
+  it('on ground that is his from the day he lands: it has succeeded, as before', () => {
+    const { g, r } = land('Aomori');
+    expect(r.ok).toBe(true);
+    expect(g.byName.Aomori.ctrl).toBe('USA');
+    expect(r.note).toMatch(/^The landing at Aomori has succeeded: the troops are ashore\. [\d,]+ men were lost on the crossing\.$/);
+  }, 300000);
+});
