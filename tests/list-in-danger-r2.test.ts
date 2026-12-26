@@ -123,7 +123,7 @@ describe('the towns he can pay for', () => {
     expect(plan).toHaveLength(4);
     expect(said.t).toBe('4 TOWNS ARE WORTH BUILDING IN');
     expect(said.tip).toBe('The treasury holds 6,000. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for 4 buildings worth their price. Best first: market hall at Gorky (price back in 16 months), market hall at Stalino (price back in 16 months) and market hall at Kharkov (price back in 17 months). Open BUILD: the staff\'s plan there orders them at one press. Your staff can see to this every month: say so once on YOUR STAFF.');
-    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in {2}\u00B7 {2}\d+ building/);
+    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in( {2}\u00B7 {2}[1-9]\d* building)?$/); // ("0 building" is left out)
   }, 120000);
 
   it('with money for all of them the row counts every town but the two the enemy stands beside, and with none it is gone', () => {
