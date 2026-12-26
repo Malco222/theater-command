@@ -886,8 +886,14 @@ int32 ACampaignMapActor::StandSeats(const TArray<FIntVector4>& Works, bool bOn)
 			{
 				Turf = FMath::Lerp(Turf, FLinearColor(Holder->Color) * 0.9f, 0.22f);
 			}
+			if (bTrueFields)
+			{
+				// (on the darker farmland of tc.Map.TrueFields that turf shone like a lawn: worn grass, as brown and as dark as the pastures round it)
+				Turf = FMath::Lerp(Turf, FLinearColor(FColor::FromHex(TEXT("5E5A3C"))), 0.45f) * 0.58f;
+			}
 			Turf.A = 1.0f;
-			FWorksBuilder Set{ Model, Unit, 1.0f }, Flat{ Lying, Unit, 1.0f };
+			const float Worn = bTrueFields ? 0.66f : 1.0f; // (and its concrete and its sheds as weathered)
+			FWorksBuilder Set{ Model, Unit, Worn }, Flat{ Lying, Unit, Worn };
 			LayAirfield(Flat, Set, FSeatFrame(MapToWorld(Seats->Field.X, Seats->Field.Y, Level), Seats->FieldTurn, Field), Size, Turf.ToFColor(true), Id, [this](const FVector& At)
 			{
 				const FVector2D Spot = WorldToMap(At);

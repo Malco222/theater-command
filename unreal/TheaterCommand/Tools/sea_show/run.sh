@@ -66,5 +66,13 @@ $CXX ${SEA_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/sea_words_test"
 "$OUT/sea_words_test" "$@" || STATUS=1
+# Guns that are hit stay silent (Field::bGunsOut; 26 December): the battles recorded with the rule on (recordings/two-lines-guns),
+# every turret the battle puts out put out in the picture by a shell seen to land there, and no ship firing with none left
+# that can point at the enemy; and how one that is out stands (Battle/ShipTurrets.h).
+$CXX ${SEA_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/sea_guns_test.cpp" "$SRC/Battle/SeaShow.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/SeaFeed.cpp" \
+  "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/sea_guns_test"
+"$OUT/sea_guns_test" "$@" || STATUS=1
 echo "tracks in $OUT"
 exit $STATUS

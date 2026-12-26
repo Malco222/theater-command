@@ -44,23 +44,29 @@ namespace FlakPits
 		return FMath::Lerp(Vehicles, FLinearColor(Grey, Grey, Grey) + FLinearColor(0.055f, 0.050f, 0.040f), 0.45f) * 1.45f;
 	}
 
+	/** From when to when the guns fire at a raid, as shares of its flight: they open while it comes in, and send the last after it. */
+	constexpr double FiresFrom = 0.25, FiresTo = 0.69;
 	/** How a round is loaded and fired: the seconds since this gun last fired. A town's guns load to one time, the town's own, and each fires at its turn round the ring and a little late of it, so that no two ever fire as one. */
+	inline double Reload(int32 Town) { return FRandomStream(Town * 613 + 11).FRandRange(1.15f, 1.55f); }
 	inline double SinceShot(int32 Town, int32 GunNo, int32 Guns, double Now)
 	{
-		const double Reload = FRandomStream(Town * 613 + 11).FRandRange(1.7f, 2.4f);
+		const double Loads = Reload(Town);
 		FRandomStream Own(Town * 613 + GunNo * 97 + 11);
-		return FMath::Fmod(Now + Reload * ((GunNo + Own.FRandRange(0.0f, 0.4f)) / FMath::Max(Guns, 1)), Reload);
+		return FMath::Fmod(Now + Loads * ((GunNo + Own.FRandRange(0.0f, 0.4f)) / FMath::Max(Guns, 1)), Loads);
 	}
-	/** How far its barrel is thrown back so long after a shot, in metres. */
-	inline double Kick(double Since) { return 1.1 * FMath::Exp(-7.0 * Since) * FMath::SmoothStep(0.0, 0.03, Since); }
+	/** How far its barrel is thrown back so long after a shot, in metres: hard, and slowly run out again. */
+	inline double Kick(double Since) { return Since < 0.0 ? 0.0 : 1.9 * FMath::Exp(-5.0 * Since) * FMath::SmoothStep(0.0, 0.03, Since); }
+	/** (Brian, 26 December 2026: "during the day raid why aren't the flak guns not doing shooting animations".) How long, in seconds, a shot's flash is seen, its smoke hangs, the dust it throws up lies round the pit, and its shell is seen to climb. */
+	constexpr double FlashLasts = 0.20, SmokeLasts = 3.0, DustLasts = 1.6, ShellLasts = 0.34;
 
 	/** The height its floor has to have, for no ground to stand up inside its bags. */
 	inline double Level(const FVector& Foot, double S, TFunctionRef<double(const FVector&)> Ground)
 	{
 		double Floor = Foot.Z;
-		for (int32 K = 0; K < 22; ++K)
+		// (every 11 degrees round its edge: with half as many a ridge ran in between two of them, 40 cm up through the floor)
+		for (int32 K = 0; K < 38; ++K)
 		{
-			Floor = FMath::Max(Floor, Ground(Foot + Out(K < 16 ? K * 22.5 : K * 60.0, K < 16 ? 3.2 : 1.6) * S));
+			Floor = FMath::Max(Floor, Ground(Foot + Out(K < 32 ? K * 11.25 : K * 60.0, K < 32 ? 3.1 : 1.6) * S));
 		}
 		return Floor;
 	}

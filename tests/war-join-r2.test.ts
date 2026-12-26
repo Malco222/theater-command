@@ -231,7 +231,7 @@ describe('Join my war: the 3D game', () => {
     expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("joinwar"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("joinwarrule"\), (true|false),/);
     const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
     expect(pc).toContain('Add(TEXT("joinwarrule"), TEXT("Ask an ally to join your war")');
-    expect(pc).toContain('else if (Id == TEXT("warmeetingrule") || Id == TEXT("joinwarrule"))');
+    expect(pc).toMatch(/else if \(Id == TEXT\("warmeetingrule"\) \|\| Id == TEXT\("joinwarrule"\)( \|\| Id == TEXT\("goodnamerule"\))?\)/);
     expect(readFileSync(`${root}Campaign/CampaignView.h`, 'utf8')).toContain('bool bJoinWar = false;');
     expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("joinwar"), Out.bJoinWar)');
     expect(readFileSync(`${root}Campaign/CampaignOptionShelves.h`, 'utf8')).toContain('{ TEXT("joinwarrule"), TEXT("war") }');

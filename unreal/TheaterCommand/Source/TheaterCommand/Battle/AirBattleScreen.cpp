@@ -1950,11 +1950,11 @@ FCursorReply SAirBattleScreen::OnCursorQuery(const FGeometry& Geometry, const FP
 
 FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
-	bTouched = true;
 	if (Battle.IsValid())
 	{
 		Battle->HandMoved();
 	}
+	bTouched = true;
 	if (Stays() <= 0.5f)
 	{
 		return FReply::Handled(); // (his screen has stepped aside: a click brings it back and does nothing he could not see)

@@ -1196,6 +1196,8 @@ public:
 	/** A way of fighting picked, or put away by a second press. */
 	void PickRaisePlan(const FString& Plan);
 	void PickRaiseUnit(const FString& Key);
+	/** (Release 2, forces.ts) One more, one fewer or another unit in the force he is looking at: "force:set:break:tanks:2". */
+	void DraftForce(const FString& Action);
 	/** The city that builds what is ordered next, or none by a second press on it. */
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
@@ -2314,6 +2316,39 @@ private:
 	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr, bool bPictureFirst = false);
 	void ShowWarRest(const FCampaignView& View);
 	/**
+	 * (Waste, 26 December 2026: tc.Speed.RestSpread, 0 as it comes.) On the map of the whole world the rest of the table
+	 * was one frame of 153 ms at the middle after a month's end and 721 at worst (the Mac's 143 logs of 24 December), and
+	 * its largest single part about 46. It is now laid in parts, in the order it always was, and what belongs together
+	 * stays in one part (what is being built, the airfields in use, the works themselves and the aircraft parked on them).
+	 * ShowWarRest lays every part at once. ShowRestStep is the step an order's answer or a month's end owes: every part, or,
+	 * with the switch on, as many as fit in RestFrame, and then itself again at the head of Afterwards, so that everything
+	 * that waits for that list (an order, the next month's end, the save, a step file, a picture) waits for the last part,
+	 * and FinishAnswer lays what is left at once. Each step reads the war as it stands when it runs, and a new picture
+	 * begins at the first part again, so an older picture's parts are never laid over a newer one's.
+	 */
+	static constexpr int32 RestParts = 13;
+	void ShowRestPart(const FCampaignView& View, int32 Part);
+	void ShowRestStep();
+	bool SpreadsRest() const;
+	int32 RestNext = 0; // the first part not laid yet
+	/** A month's end as it is laid, for one line in the log, with the switch off as with it on: each frame's length and its longest part. */
+	struct FMonthFrame
+	{
+		double Took = 0.0, PartTook = 0.0;
+		const TCHAR* Part = nullptr;
+		bool bRest = false;
+	};
+	struct FMonthLaid
+	{
+		bool bOn = false;
+		FMonthFrame Frame;
+		TArray<FMonthFrame> Frames;
+	};
+	FMonthLaid MonthLaid;
+	double FrameBegan = 0.0;
+	void NoteMonthPart(const TCHAR* Name, double Began, bool bRest = false);
+	void TellMonthLaid();
+	/**
 	 * (Speed, b414 mark 1.) What follows an order's answer, a step a frame (tc.Speed.PictureFirst): the ground and the
 	 * armies, then the rest of the table, then the army in hand's orders and the province's card. At once where pictures
 	 * are being taken, or with the switch off.
@@ -2797,6 +2832,18 @@ private:
 	void EndMonthAgain();
 	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
 	void SeaAnswered();
+	/** His own ATTACK on an enemy fleet while he commands it: "fleet:target", as its card has them. */
+	FString SeaAttacking;
+	/**
+	 * COMMAND THE FLEET on the card of an attack at sea (the act "fleetcommand:fleet:target"): the battle that order comes
+	 * to, opened for him (TC.seaAttack). Where it comes to none (the enemy is not found, or makes for port), or it will not
+	 * open, the order is given as SEND THEM IN gives it.
+	 */
+	void CommandAttack(const FString& Fleets);
+	/** That battle handed back: the rules gave the order as it ended, and the map shows what came of it. */
+	void AttackHandBack(const FString& EndJson);
+	/** What came of a fleet sent straight at the enemy, on the map: where it was fought, the ships that went down and, where his staff fought it (bGuns), the guns seen and heard over the water. */
+	void ShowSeaFight(const struct FActExtras& Extras, bool bGuns);
 	// ---- (end release 2, the row seacommand)
 	int32 WatchIndex = 0;
 	double WatchNext = 0.0;

@@ -118,9 +118,15 @@ namespace SeaFoam
 			Out[6] = { Crest - 0.6 * In, 0.70 * Swell, Mix(0.48, 0.10, AtStem) * Froth, std::max(0.6 * Left, 0.55 * Streaks * Over), 0.0 };
 			Out[7] = { Crest, Swell, Froth * Over, std::max(Left, Streaks * Over), 0.0 }; // (by her stem its top goes over in rags)
 			Out[8] = { Crest + 0.9 * Wide, Mix(0.62, 0.72 + 0.34 * Bits, AtStem) * Swell, Spills, std::max(0.6 * Left, Streaks), 0.0 };
-			Out[9] = { Crest + 1.9 * Wide, Mix(0.22, 0.10 + 0.55 * Bits, AtStem) * Swell, Mix(0.62, 0.55 + 0.55 * Bits, AtStem) * Spills, std::max(0.3 * Left, 0.85 * Streaks), 0.0 };
-			Out[10] = { Crest + (2.7 + 0.8 * Torn) * Wide + 0.8 * Bits * Cuts, Mix(0.03, 0.16 * Bits - 0.05, AtStem) * Swell, Foot * Mix(1.0, 0.15 + 0.95 * Bits, AtStem), 0.55 * Streaks, 0.0 };
-			Out[11] = { Crest + (3.6 + 1.8 * Torn) * Wide + (0.2 + 2.0 * Bits) * Cuts, -0.10 * AtStem * Swell, 0.0, 0.0, 0.0 }; // (white down to the sea by her stem, where bare it showed her dark forefoot)
+			// (along her bows its foot stands on the sea, for this sheet lies a little over that: under a foot that hung there, or was
+			// clear, her black forefoot showed in a ruled strip and, as they lift, her red bottom. White comes down to it in rags, with
+			// the wave's own dark water between them)
+			const double Bows = Finest * Ease(0.24 * L, 0.12 * L, X), Down = -0.85 * Level * Bows, Lace = 0.5 + (Stray(R.Along / 1.1, Hand + 211) - 0.5) * Finest;
+			const double FootY = Crest + (2.7 + 0.8 * Torn) * Wide + 0.8 * Bits * Cuts, FootZ = Mix(0.03, 0.16 * Bits - 0.05, AtStem) * Swell, FootF = Foot * Mix(1.0, 0.15 + 0.95 * Bits, AtStem);
+			const double Rim = Crest + (3.6 + 1.8 * Torn) * Wide + (0.2 + 2.0 * Bits) * Cuts, Tongue = FootY + 0.30 * Lace * Comes + (0.3 + 2.9 * Lace * Lace + 1.2 * Torn) * Opens * Opens, Frays = Froth * (0.22 + 0.45 * Bits + 0.50 * Lace + 0.12 * AtStem);
+			Out[9] = { Mix(Crest + 1.9 * Wide, FootY, Bows), Mix(Mix(0.22, 0.10 + 0.55 * Bits, AtStem) * Swell, 0.02 * Swell + Down, Bows), Mix(Mix(0.62, 0.55 + 0.55 * Bits, AtStem) * Spills, Frays, Bows), std::max(0.3 * Left, 0.85 * Streaks), 0.92 * Bows };
+			Out[10] = { Mix(FootY, Tongue, Bows), Mix(FootZ, Down, Bows), Mix(FootF, Mix(0.75, 0.20 + 0.60 * Bits, AtStem) * Frays, Bows), Mix(0.55, 0.95, Bows) * Streaks, 0.0 };
+			Out[11] = { Mix(Rim, Tongue + 0.25 + (0.35 + 0.8 * Lace) * Comes + (0.6 + 2.4 * Bits) * Opens * Opens, Bows), Down, 0.0, 0.0, 0.0 };
 			// The sea against her side (Battle/HullSea): a wave that runs along her heaped up on her plating, and what it leaves white.
 			// Round about, this sea is drawn level, so only what stands over that is seen.
 			if (Against && Behind < 1.0)
@@ -129,6 +135,7 @@ namespace SeaFoam
 				const int I = std::min(static_cast<int>(P), FleetWake::SidePlaces - 2);
 				auto Read = [I, F = P - I](const float (&Of)[FleetWake::SidePlaces]) { return Of[I] + (Of[I + 1] - Of[I]) * F; };
 				const double Up = std::max(Read(Against->Up), 0.0) * Mine, New = Read(Against->Fresh) * Mine, Stays = Read(Against->Old) * Mine;
+				const double Heaped = Ease(-0.3, 0.05 * L, X); // (by her stem it only begins to heap: at its full height there it stood beyond her bow as a dark fin)
 				// (the net reaches as far out as the foam does: at her stem and her quarters her own wave leaves it a hand wide)
 				// (and it opens from her stem as a furrow does: thrown full out at once, it stood across her bow as a pointed flap)
 				const double Falls = std::max((1.4 + 3.6 * Torn) * (1.0 + 0.6 * New) * Ease(0.03, 0.25, New), (4.0 + 6.0 * Longer) * Ease(0.03, 0.25, Stays)) * Ease(-1.0, 0.065 * L, X);
@@ -136,9 +143,11 @@ namespace SeaFoam
 				// there. Pushed out with its height it stood beside her as peaks of bare glass)
 				Place Hers[Across];
 				std::copy(std::begin(Out), std::end(Out), std::begin(Hers));
+				// (along her bows they hold that wave's face, its foot and what is torn off that: drawn out with the rest they let her red bottom show under it)
+				const double Stands[3] = { Out[8].Y, Out[9].Y, Out[10].Y };
 				for (int K = 8, From = 7; K < Across; ++K)
 				{
-					const double Wants = std::max(Out[K].Y, Hull + Falls * (K - 7) / static_cast<double>(Across - 8));
+					const double Drawn = Hull + Falls * (K - 7) / static_cast<double>(Across - 8), Wants = K < Across - 1 ? Mix(std::max(Out[K].Y, Drawn), Stands[K - 8], Bows) : std::max(Out[K].Y, Drawn);
 					while (From < Across - 1 && Hers[From + 1].Y < Wants)
 					{
 						++From;
@@ -147,17 +156,27 @@ namespace SeaFoam
 					const double T = std::clamp((Wants - Q.Y) / std::max(Q2.Y - Q.Y, 1.0e-3), 0.0, 1.0);
 					Out[K] = { Wants, Mix(Q.Z, Q2.Z, T), Mix(Q.Fresh, Q2.Fresh, T), Mix(Q.Old, Q2.Old, T), Mix(Q.Water, Q2.Water, T) };
 				}
+				// (the water her plating drags along with it is white too: a hem of torn lace on the sea, a hand wide by her bows and a few
+				// metres by her quarters. Without it what is thrown up her side ended on bare water in a ruled line)
+				const double Frills = 0.5 + (Stray(R.Along / 2.7, Hand + 231) - 0.5) * Finest, Hem = std::min(1.1 * Quick, 1.0) * Ease(0.05 * L, 0.22 * L, X) * Mine;
+				const double Trims = (0.40 + 2.4 * Frills * (0.4 + 1.2 * Torn)) * (0.7 + 1.3 * Aft / L);
+				Out[2].Y = Mix(Out[2].Y, Hull + std::max(Trims, 0.2), Hem);
+				Out[1].Fresh = std::max(Out[1].Fresh, Hem * (0.60 + 0.40 * Frills));
+				Out[2].Fresh = std::max(Out[2].Fresh, Hem * (0.12 + 0.62 * Frills));
+				Out[2].Old = std::max(Out[2].Old, 0.55 * Hem);
+				Out[3].Y = std::max(Out[3].Y, Out[2].Y + (0.5 + 1.4 * Torn) * Hem);
 				for (int K = 0; K < Across; ++K)
 				{
 					Place& P2 = Out[K];
 					const double Off = std::max(P2.Y - Hull, 0.0), Far = Off / Reach;
-					P2.Z += Up * std::exp(-Far * Far) * std::min(0.5 * (Across - 1 - K), 1.0); // (its rim lies on the sea: lifted with the rest it showed as a dark edge)
+					P2.Z += Up * std::exp(-Far * Far) * std::min(0.5 * (Across - 1 - K), 1.0) * Heaped * (K > 8 ? 1.0 - Bows : 1.0); // (its rim lies on the sea: lifted with the rest it showed as a dark edge)
 					P2.Fresh = std::max(P2.Fresh, 0.95 * New * Ease((1.4 + 3.6 * Torn) * (1.0 + 0.6 * New), 0.4, Off) * (0.60 + 0.6 * Ragged)); // (thrown up, it falls back out here)
 					P2.Old = std::max(P2.Old, 0.85 * Stays * Ease(4.0 + 6.0 * Longer, 0.5, Off) * (0.5 + 0.7 * Broader));
 				}
 			}
 			// (in order outward, none over the one before it, and none past where the lines across a bend meet)
 			const double Most = (Hand & 1 ? 1.0 : -1.0) * R.Bend > 0.0 ? R.Least : 1.0e9;
+			const double Glass = Ease(0.0, 0.015 * L, X); // (but not where her stem parts it: from ahead that stood beside her bow as a fin of dark glass)
 			double Held = 0.0;
 			for (int K = 0; K < Across; ++K)
 			{
@@ -166,6 +185,7 @@ namespace SeaFoam
 				Held = P.Y;
 				// (what stands up out of the sea is water under its foam)
 				P.Water = std::max(P.Water, K > 6 ? Mix(0.62 * Ease(0.06, 0.60, P.Z), 0.95 * Ease(0.01, 0.22, P.Z), std::min(1.0, 1.8 * Froth)) : 0.62 * Ease(0.06, 0.60, P.Z));
+				P.Water *= Glass;
 				P.Fresh = std::clamp(P.Fresh, 0.0, 1.0);
 				P.Old = std::clamp(P.Old, 0.0, 1.0);
 			}
@@ -340,20 +360,19 @@ namespace SeaFoam
 			}
 		}
 
-		/** The triangles of such a net, the further ones first: rows from the last on where bDown, columns where bOver; row after
-		 * row where bRows (the eye looks along it), else column after column (it looks across). */
+		/** Such a net told: its triangles, the further ones first, or itself where the sheet is a piece's. (Rows are laid row after
+		 * row where the eye looks along them, column after column where it looks across.) */
 		void Weave(Sheet& Of, size_t First, int Down, int Over, bool bDown, bool bOver, bool bRows)
 		{
-			const int Outer = bRows ? Down - 1 : Over - 1, Inner = bRows ? Over - 1 : Down - 1;
-			for (int I = 0; I < Outer; ++I)
+			const Net Made{ static_cast<int32_t>(First), Down, Over, bDown, bOver, bRows };
+			if (Of.bNets)
 			{
-				for (int J = 0; J < Inner; ++J)
-				{
-					const int R0 = bRows ? I : J, C0 = bRows ? J : I, R = bDown ? Down - 2 - R0 : R0, C = bOver ? Over - 2 - C0 : C0;
-					const int32_t A = static_cast<int32_t>(First) + R * Over + C, B = A + 1, D = A + Over, E = D + 1;
-					Of.Index.insert(Of.Index.end(), { A, D, E, A, E, B });
-				}
+				Of.Nets.push_back(Made);
+				return;
 			}
+			const size_t Had = Of.Index.size();
+			Of.Index.resize(Had + Made.Corners());
+			Corners(Made, Of.Index.data() + Had);
 		}
 
 		void LayShip(const FleetWake::Ship& Of, double Now, const Look& By, double Near, Way& Line, std::vector<Row>& Rows, Sheet& Out)
@@ -550,6 +569,39 @@ namespace SeaFoam
 		return std::clamp(5.0 * Long, 420.0, 1100.0);
 	}
 
+	void Corners(const Net& Of, int32_t* To)
+	{
+		const int Outer = Of.bRows ? Of.Down - 1 : Of.Over - 1, Inner = Of.bRows ? Of.Over - 1 : Of.Down - 1;
+		for (int I = 0; I < Outer; ++I)
+		{
+			for (int J = 0; J < Inner; ++J)
+			{
+				const int R0 = Of.bRows ? I : J, C0 = Of.bRows ? J : I, R = Of.bDown ? Of.Down - 2 - R0 : R0, C = Of.bOver ? Of.Over - 2 - C0 : C0;
+				const int32_t A = Of.First + R * Of.Over + C, B = A + 1, D = A + Of.Over, E = D + 1;
+				for (const int32_t Corner : { A, D, E, A, E, B })
+				{
+					*To++ = Corner;
+				}
+			}
+		}
+	}
+
+	namespace
+	{
+		/** The scene's ships, each with how near the eye she comes, in the order they are laid: the furthest first, for the sheets
+		 * are laid over one another as they come. */
+		std::vector<std::pair<double, size_t>> OrderOf(const FleetWake::Scene& Of, const Look& By)
+		{
+			std::vector<std::pair<double, size_t>> Order;
+			for (size_t K = 0; K < Of.Ships.size(); ++K)
+			{
+				Order.push_back({ NearOf(Of.Ships[K], By), K });
+			}
+			std::sort(Order.begin(), Order.end(), [](const auto& A, const auto& B) { return A.first > B.first || (A.first == B.first && A.second < B.second); });
+			return Order;
+		}
+	}
+
 	void Lay(const FleetWake::Scene& Of, const Look& By, Sheet& Out)
 	{
 		Out.Clear();
@@ -557,18 +609,51 @@ namespace SeaFoam
 		{
 			LayTrack(One, By, Out);
 		}
-		// (the furthest first: the sheets are laid over one another as they come)
-		std::vector<std::pair<double, size_t>> Order;
-		for (size_t K = 0; K < Of.Ships.size(); ++K)
-		{
-			Order.push_back({ NearOf(Of.Ships[K], By), K });
-		}
-		std::sort(Order.begin(), Order.end(), [](const auto& A, const auto& B) { return A.first > B.first || (A.first == B.first && A.second < B.second); });
 		Way Line;
 		std::vector<Row> Rows;
-		for (const auto& [Near, K] : Order)
+		for (const auto& [Near, K] : OrderOf(Of, By))
 		{
 			LayShip(Of.Ships[K], Of.Now, By, Near, Line, Rows, Out);
+		}
+	}
+
+	void Pieces::Lay(const FleetWake::Scene& Of, const Look& By, const Hands& Run)
+	{
+		const std::vector<std::pair<double, size_t>> Order = OrderOf(Of, By);
+		Used = static_cast<int>(Order.size()) + 1;
+		if (Laid.size() < Order.size() + 1)
+		{
+			Laid.resize(Order.size() + 1);
+		}
+		Run(Used, [&](int Job)
+		{
+			// (the last piece first: the nearest ships have the most points, and none is left over to wait for at the end)
+			const size_t Piece = Order.size() - static_cast<size_t>(Job);
+			Sheet& Mine = Laid[Piece];
+			Mine.bNets = true;
+			Mine.Clear();
+			if (Piece == 0)
+			{
+				for (const FleetWake::Track& One : Of.Tracks)
+				{
+					LayTrack(One, By, Mine);
+				}
+				return;
+			}
+			Way Line;
+			std::vector<Row> Rows;
+			LayShip(Of.Ships[Order[Piece - 1].second], Of.Now, By, Order[Piece - 1].first, Line, Rows, Mine);
+		});
+		Firsts.assign(1, 0);
+		All.clear();
+		for (size_t Piece = 0; Piece <= Order.size(); ++Piece)
+		{
+			for (Net One : Laid[Piece].Nets)
+			{
+				One.First += Firsts.back();
+				All.push_back(One);
+			}
+			Firsts.push_back(Firsts.back() + static_cast<int32_t>(Laid[Piece].Points.size()));
 		}
 	}
 }

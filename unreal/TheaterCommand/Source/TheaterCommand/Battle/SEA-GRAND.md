@@ -27,6 +27,14 @@ A battleship's first broadside of the battle is worth more to the camera than an
 Limits: no water nearer than about 25 m in the picture's lower edge (nearer, today's flat sea looks like paint: the water's
 thread), never under 2 m; no jolt over 900 degrees a second squared; nothing seen from inside a ship.
 
+The camera goes behind a torpedo or an aircraft only while there is a run left to go with and no ship lies in its way: begun all
+but there, or as the torpedo left its own ship's side, the picture was given up in the frame it opened, four times in a tenth of a
+second in one battle. A ship is seen from her sunlit side wherever her picture allows it (`Sunny`, beside `Lit`, which
+only keeps the camera out of the sun's own quarter: with that alone her dark side filled 45 seconds of 100 of the shots at one ship,
+and under fire it is under 10 now). A ship that blows up is not given up for another that steams between: her fire stands high over
+any. And where a sinking ship swings across the
+wind, so that her oil burns on the camera's side of her, the picture ends.
+
 Six of the scene's fourteen columns of water are kept for what falls within 900 m of a camera that waits beside a ship under
 fire (`SeaShow::ColumnRoom::Kept`); otherwise far destroyers' small shells used them all up and the great ones fell unseen.
 In every other shot three are kept, room for one salvo: a column stands nine seconds, and the cut to such a ship comes only three
@@ -50,7 +58,7 @@ rolls with her and the men stand still in the picture while the sea tilts.
 
 | Shot | Where the camera is | When |
 |---|---|---|
-| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first, and away again as soon as it falls silent |
+| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first. It stays through the crew's rests between bursts, up to two seconds, and goes when the gun has been silent for longer (left after 0.6 seconds, two shots in five went just before the next burst) |
 | Over her side | 9 to 13 m off the high rail where her men come together, looking along it at them, the sea beyond where it can be | While men go over that rail from a ship going down |
 
 `SeaDirector` chooses the moment, `Battle/SeaAboard` the place. A gun's shield stands half a metre from the faces behind it, too
@@ -199,6 +207,58 @@ it is as before: the gong a second after the scene opens.
 **Run `bake.sh` again** when a ship's finest model, her crew's file or her men's ways (`Content/Models/Ships/Stations`) have
 changed: first `Ships/Crew`, then `Ships/Stations`, then this. It says when it is old.
 
+### Water over the bow (row `seadrench`, `-TheaterSeaDrench=1`, ON for the update after Saturday 26 December's, the owner's pick of 26 December, 02:29Z; only with `seagrand` ON)
+
+The sea itself as what is filmed: the owner, 25 December 2026, "Make the waves dynamic hitting the hull", "So it just isn't
+gliding", "Make the water missed shots dramatic", "With water splashing out everywhere". Two shots:
+
+- **Into a sea** (`Plunge`; needs `seaspray`). From a boat that goes along low off her bow: 22 m and a fifth of her length from
+  her stem, 26 to 44 degrees off it, the eye 3.4 m up, the lens drawing in from 46 to 43 degrees. Her stem lifts, comes down and
+  throws its sheet. The cut comes 2.1 seconds before she strikes and the picture stands until 3.4 after it.
+- **Drenched** (`Drench`; needs `seafling`, `seaaboard` and `crewstations`). A shell goes in close beside her and the cut is to
+  her deck in that moment, among her men: 62 degrees wide, 7 seconds. It looks at the column for 0.7 seconds, then turns for 3 to
+  where the water comes down on her.
+
+**Nobody says beforehand that a bow will strike**: `FleetSpray` throws the sheet in the moment she does. So `SeaPlunge::Watch`
+watches every ship's stem, four times a second for the last quarter of a minute, fits a rule that gives the next height from the
+last eight, runs it on 4.75 seconds, and asks `FleetSpray::BowSea` when she would throw. Two seconds ahead it is right 97 times in
+100. It knows only the stem's height over the water, not what lifts her, so it holds for any swell. With the waves that carry the
+ships (`hullsea`) short seas pass her stem too, and they can call up a sheet that never comes; such a word does not last. So the
+camera goes only where three looks running have said the same moment, and for nothing under 6.5 m.
+
+**Where the water comes down is known** in the frame the shell goes in (`SeaDeluge::Over`, the same call and the same seed that
+draw it). `SeaSoak::Judge` picks among the places on her weather deck that were baked for the men's run (`SeaRush.json`): the
+column in the open, the falls in the picture and none nearer than 4 m, men between. Her great guns are trained by then, so a place
+beside a barrel or before a muzzle is none (`Aboard`'s `Barrels`, from the stage's turrets). With no such place there is no shot.
+Of the places left it takes the one with the column clear of her steel, its water coming down on somebody, men in the picture from
+the first moment, no wall or drum close before the lens, and the sun not straight ahead (against it her men and steel are black
+before white water). The first pictures showed blank walls and black shapes where every number was right.
+
+**The sun is on what it shows.** The evening's sun stands 9 degrees up, so half of a ship lies in the shade of her own houses, and
+a camera with the sun behind it still saw black decks: of 53 such pictures in twelve battles 18 had next to nothing in the sun.
+So `SeaSoak::SunAt` goes from a place aboard toward the sun, step by step over her deck's and roofs' heights, and the picture
+wants her steel lit (four tenths of what is seen of her, and that a fifth of the picture), men who stand in the light, and no man in
+the shade right before the glass (a black shape as tall as the picture); now it is 2 of 43. For a gun's crew it is asked too, of the six crews that began to fire last (`SeaAboard::ByGun`): 1 of 15 in the shade,
+and 5 before. And not the same place again: ships of one class have the same ones, so the last three are remembered.
+
+**Her decks' heights are kept the other way round** (`ShipDecks::Grid`: as her model is built, bow toward -X, right hand at -Y);
+men, falls and stands count ahead and to starboard. `SeaAboard::DeckUnder` turns it. Until 26 December the falls took their
+height from the far end of the ship, and the test made the same mistake, so it saw nothing; `Tools/sea_aboard` holds it now by
+where her men stand.
+
+**The men beside it duck** (`Crew::Water`, `DECK-CREW.md`, "Water from a shell"): with the row on every miss is told to the crews near it.
+
+**The eye is still elsewhere** in the frame the shell goes in: the cut comes in that frame, often from a mile or more away. The
+game lays no falling water on a deck more than 4 km from the eye, and so left out the water of this very shot; with the row on
+`FHeavyWeather::Deluge` lays it at any distance (`bFilmed`).
+
+**With `hullsea` on** the ships ride the waves by themselves. The stem's height is then read less what the sea lifts under it
+(`ShipOut::StemSea`), and the seas meet her at the wave's own pace (`SeaPlunge::Watch`, `Show.Ridden()`).
+
+One bow at most every 28 seconds of film and one deck every 42; one bow in the quiet before the first gun and only in its first 22
+seconds (after 26 the rise over the fleets takes 7 seconds, not 10: the battle is what everyone waits for), none above one and a
+half times the pace. Off, neither is looked for.
+
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
 It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of
@@ -225,7 +285,10 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 - `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
   pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact. Word `epic` in a
   line films it with `seaepic` too: that what still shows of a sinking ship, and the place of her last air, are in the
-  picture, and that she goes at her own pace; word `all`, with the sailors' shots too.
+  picture, and that she goes at her own pace; word `all`, with the sailors' shots too; word `every`, with the water's as well
+  (`wet`: with the water's alone): that the sheet foretold is thrown in the picture, that the water of the shell comes down in it
+  and not on the glass, and that no great gun swings to within a metre of the camera; word `rides`, all of that with ships that
+  the waves carry (`hullsea`).
   `end_test` holds `ShipEnd` to the poses the stage laid ships by before, and its acts, sides and last air to every kind of end.
 - `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
   gun that turns at six turns between those it was baked at, a living crew about it (`ShipCrew::Crew`) against where the camera
@@ -247,7 +310,10 @@ twice), and that no gun swings round in the first moments of a shot.
 `Tools/sea_live/mac/aboard` is a battle for it, with a picture wherever such a shot came in the cloud.
 For `seaepic`: frames a second while a great ship goes under close by (filmed steam, boil and smoke at once, 90 to 350 m off),
 the light on a hull seen from the water against a low sun, and whether the last breath meets the sea without a seam.
-`Tools/sea_live/mac/end` is a battle for it (add `-TheaterSeaEpic=1` while the row is off).
+`Tools/sea_live/mac/end` is a battle for it.
+For `seadrench`: the sheet and the water from the shell seen from this near (do they look like water, or like cloth?), whether the
+men and the ship's finest form are there in the picture of the cut itself, whether the men crouch before the water is down, and
+frames a second while it comes down. `Tools/sea_live/mac/water` is a battle for it; its pictures wait for the shots by their names (`shot:`, `Battle/SeaLiveDrive.h`).
 For `seaopening`: the cut at BEGIN from the view over the fleet to three metres from a face (is the finest form there, are the
 men dressed, does the picture stand still?), and whether gong and men start together. `Tools/sea_live/mac/opening` is a battle
 for it.

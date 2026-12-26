@@ -231,6 +231,10 @@ namespace ShipCrew
 		/** Something struck her Along (a share of her length, plus ahead of amidships) on Side (+1 starboard, -1 port, 0
 		 * neither), as hard as Hard (1 a destroyer's shell, 2 a cruiser's, 3 a battleship's or a bomb, 4 a torpedo). */
 		void Strike(double Along, int Side, double Hard);
+		/** A shell that missed: its column of water, High metres high, went up from the sea at Foot beside her (metres, her own frame)
+		 * and is down again Falls seconds from now, while she leaves its foot astern at Speed metres a second. Those it comes down
+		 * on hunch until it is over, and those it goes up beside for a moment; nobody is hurt, and nobody goes anywhere for it. */
+		void Water(const Place& Foot, double High, double Falls, double Speed);
 		/** The fire her men fight is out. */
 		void FiresOut();
 		/** She is lost: her men leave her over Side. bQuick: she goes in under a minute; they go over where they are. */

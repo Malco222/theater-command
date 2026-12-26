@@ -1,0 +1,9 @@
+{
+  "_about": "Taken harbours (release 2, src/campaign/farquay.ts; off unless the switch is thrown). For a computer country whose war by land is done (no enemy field corps stands on or beside the ground in one piece with its capital) the ground it has conquered there is read as a far shore: its army abroad's staff may name a harbour there for its quay (staff.ts abroad), for corps that stand free within three marches. A quay so named where the force stands ready is kept 'keep' months, not three. While such a quay is named the country's programme orders a troopship from the arsenal, at the player's price and under the arsenal's own limit, one at a time: while its ships cannot lift the landing force (open.json 'descent.force'), and after that whenever every troopship it has carried a corps in each of the last 'busy' months. 'leave' names the countries whose crossings are the Pacific's own business and are not touched. Never the player's country.",
+  "busy": 3,
+  "keep": 6,
+  "leave": [
+    "USA",
+    "JAP"
+  ]
+}

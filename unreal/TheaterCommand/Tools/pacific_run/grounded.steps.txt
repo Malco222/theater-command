@@ -1,5 +1,6 @@
-# Grounded aircraft burn less (row grounded; OFF in the ship list until the owner answers its card, so the one saved
-# game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch,
+# Grounded aircraft burn less (row grounded; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch,
 # 14 steps, about two minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
@@ -40,24 +41,24 @@ press	STAND DOWN THE QUIET GROUPS	does
 close
 # 005: 22 armies at the front still have moves left: the first press shows the nudge
 end-month
-# 006: the second ends the month. May 1943, and the month's card, which leads "The Pacific Fleet is struck from the
-# air"
+# 006: the second ends the month. May 1943, and the month's card, which leads "Hankow is lost"
 end-month		does
-# 007: Esc. In the chief's list, both in amber: OIL RUNS OUT IN 1 MONTH, and under it 2 STOOD-DOWN AIR GROUPS MISSED A
-# FIGHT. Held over that row, its tip begins "1st Air Brigade and 2nd Air Division stand down to save oil, and since
-# last month there was fighting within their reach: a raid on Batavia."
+# 007: Esc. In the chief's list, both in amber: OIL RUNS OUT IN 1 MONTH, and under it 3 STOOD-DOWN AIR GROUPS MISSED A
+# FIGHT. Held over that row, its tip begins "1st Air Brigade, 2nd Air Division and 15th Air Brigade stand down to save
+# oil, and since last month there was fighting within their reach: a battle at Hankow and a raid on Batavia."
 close
 # 008: that row pressed. The page OIL again, headed "Enough for 1.3 months at this rate: empty in July". The entry of
-# the groups that stand down now ends "Since last month there was fighting within reach of 1st Air Brigade and 2nd Air
-# Division.", with two buttons beside it: BACK ON PATROL NEAR THE FIGHTING and ALL BACK ON PATROL
-press	2 STOOD-DOWN AIR GROUPS MISSED A FIGHT
-# 009: the order for those two alone. The note says "Two air groups are back on patrol: 1st Air Brigade and 2nd Air
-# Division. Three air groups still stand down.", and the entry keeps the one button ALL BACK ON PATROL
+# the groups that stand down now ends "Since last month there was fighting within reach of 1st Air Brigade, 2nd Air
+# Division and 15th Air Brigade.", with two buttons beside it: BACK ON PATROL NEAR THE FIGHTING and ALL BACK ON PATROL
+press	3 STOOD-DOWN AIR GROUPS MISSED A FIGHT
+# 009: the order for those three alone. The note says "Three air groups are back on patrol: 1st Air Brigade, 2nd Air
+# Division and 15th Air Brigade. Two air groups still stand down.", and the entry keeps the one button ALL BACK ON
+# PATROL
 press	BACK ON PATROL NEAR THE FIGHTING	does
 # 010: Esc. The amber row of the stood-down groups is gone from the chief's list
 close
-# 011 to 013: OPTIONS, THE AIR: the switch "Grounded aircraft burn less" reads ON (this saved game has it on; a new
-# campaign has it OFF until the owner has chosen)
+# 011 to 013: OPTIONS, THE AIR: the switch "Grounded aircraft burn less" reads ON (this saved game has it on,
+# and so has a new campaign)
 press	MENU
 press	OPTIONS
 press	THE AIR

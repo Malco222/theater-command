@@ -1,6 +1,7 @@
 // The cloud test of tc.Speed.LeanStill (Campaign/TheaterStillMesh.cpp; Waste, 25 December 2026): the game's own file,
-// built on the stand-ins of shim/, plays the same life of the map's models three times over (the switch off, on, and
-// flipped while it plays) and must draw the same picture in every frame of each.
+// built on the stand-ins of shim/, plays the same life of the map's models four times over (the switch off, at 1, at 2,
+// where the pieces' models give their editing copy back too, and flipped among them while it plays) and must draw the
+// same picture in every frame of each.
 //
 // A life is thousands of frames in which models of the map's kinds are made, laid, laid again, cleared, shown, hidden,
 // given other inks, put away as the map puts a tile of ground away, filled as it fills a square of a town, taken out of
@@ -41,10 +42,11 @@ namespace
 		double Unit() { return static_cast<double>(Next() >> 11) / 9007199254740992.0; }
 	};
 
-	const char* const Kinds[] = { "LandTile", "TownSquare", "TownSquareFar", "TreeSquare", "Works", "Border", "Body", "River" };
-	const int32 LeanKinds = 4; // (the first four are the kinds that give their editing copy back)
-	const int32 StillKinds = 8;
-	const int32 PlainKind = 8; // (a procedural mesh that is no still mesh)
+	const char* const Kinds[] = { "LandTile", "TownSquare", "TownSquareFar", "TreeSquare", "Body", "Troops", "ParkedPlanes", "Works", "Border", "River" };
+	const int32 LeanKinds = 4; // (the first four are the kinds that give their editing copy back with the switch at 1 and at 2)
+	const int32 LeanPieceKinds = 7; // (and the three after them with the switch at 2)
+	const int32 PlainKind = 10; // (a procedural mesh that is no still mesh)
+	enum EPlay { Off, One, Two, Flipped }; // (how the switch stands while a life is played)
 
 	struct FLive
 	{
@@ -62,7 +64,7 @@ namespace
 		std::vector<uint64> Sides, Copies; // by the frame, on the game's side
 		std::vector<int64> Owed; // by the frame: the points still to be turned over or filled when all is next shown
 		int64 Fills = 0, PointsSent = 0, PointsDrawn = 0, Uploads = 0, PointsUploaded = 0;
-		int64 CopyBytes = 0, CopyPeak = 0; // the lean kinds' editing copy held, summed over the frames, and at its most
+		int64 CopyBytes = 0, CopyPeak = 0; // the lean kinds' editing copy held, the pieces' too, summed over the frames, and at its most
 		int64 ChipBytes = 0, ChipPeak = 0;
 		int64 Frames = 0;
 	};
@@ -111,7 +113,7 @@ namespace
 			Corners.Add(static_cast<int32>(Dice.Roll(static_cast<uint32>(Points))));
 		}
 		// (the map lays its ground, towns and woods with nothing to stand on; the file must be right also when it does not)
-		const bool bCollision = Dice.Roll(One.Kind < LeanKinds ? 12 : 4) == 0;
+		const bool bCollision = Dice.Roll(One.Kind < LeanPieceKinds ? 12 : 4) == 0;
 		One.Mesh->CreateMeshSection(Section, Places, Corners, Normals, Spots, Inks, Tangents, bCollision);
 		if (static_cast<size_t>(Section) >= One.Laid.size())
 		{
@@ -250,8 +252,8 @@ namespace
 		Expect(Stand::ChipBytes == 0, "chip memory left over", Stand::ChipBytes);
 	}
 
-	/** One life of the map's models. Lean: 0 the switch off, 1 on, 2 flipped while it plays. */
-	FTold Play(uint64 Seed, int32 Lean, int32 Frames)
+	/** One life of the map's models. */
+	FTold Play(uint64 Seed, EPlay Lean, int32 Frames)
 	{
 		FTold Told;
 		FDice Dice{ Seed * 0x9e3779b97f4a7c15ull + 1 };
@@ -259,7 +261,7 @@ namespace
 		Stand::Fills = Stand::PointsSent = Stand::Uploads = Stand::PointsUploaded = 0;
 		TheaterSpeed::bStillMeshes = TheaterSpeed::bStillShade = true;
 		TheaterSpeed::bLogging = false;
-		Stand::Set("tc.Speed.LeanStill", Lean == 1 ? 1 : 0);
+		Stand::Set("tc.Speed.LeanStill", Lean == EPlay::One ? 1 : Lean == EPlay::Two ? 2 : 0);
 
 		UObject World;
 		std::vector<UMaterialInterface*> Inks;
@@ -291,7 +293,7 @@ namespace
 					if (Live.size() < 48)
 					{
 						FLive One;
-						One.Kind = static_cast<int32>(More % 9);
+						One.Kind = static_cast<int32>(More % 11);
 						One.Mesh = One.Kind == PlainKind ? NewObject<UProceduralMeshComponent>(&World, FName("Plain")) : UTheaterStillMesh::Make(&World, Kinds[One.Kind]);
 						One.Mesh->bUseAsyncCooking = true;
 						// (laid and then put into the world, or put into the world empty and laid later: the map does both)
@@ -394,9 +396,9 @@ namespace
 				{
 					TheaterSpeed::bLogging = !TheaterSpeed::bLogging;
 				}
-				else if (Lean == 2)
+				else if (Lean == EPlay::Flipped)
 				{
-					Stand::Set("tc.Speed.LeanStill", static_cast<int32>(More % 2));
+					Stand::Set("tc.Speed.LeanStill", static_cast<int32>(More % 3));
 				}
 				if (Dice.Roll(3) == 0)
 				{
@@ -422,15 +424,17 @@ namespace
 				// (a lean model in the scene owes nothing for buffers on the chip; out of the scene it counts every point,
 				// as with the switch off, so that the map shows squares at the same pace: tc.Speed.LeanStillResend 100)
 				Expect(Still && Still->Keeps && Still->SceneProxy ? Its <= Laid : Its == Laid, "OwedOf is not what the next showing costs", Its, Laid);
-				if (One.Kind >= LeanKinds)
+				if (One.Kind >= LeanPieceKinds)
 				{
 					Copy = Stand::Mix(Copy, CopyOf(One.Mesh));
 					Expect(!Still || !Still->Keeps, "a model of another kind gives its editing copy back");
 					continue;
 				}
+				const bool bPiece = One.Kind >= LeanKinds;
 				Bytes += CopyBytesOf(One.Mesh);
-				Expect(Lean != 0 || !Still->Keeps, "a model keeps something with the switch off");
-				Expect(Lean != 1 || Still->Keeps, "a model of a lean kind keeps nothing with the switch on");
+				Expect(Lean != EPlay::Off || !Still->Keeps, "a model keeps something with the switch off");
+				Expect(Lean != EPlay::One || !bPiece == (Still->Keeps != nullptr), "with the switch at 1 the ground, towns and woods are lean and a piece is not");
+				Expect(Lean != EPlay::Two || Still->Keeps, "a model of a lean kind keeps nothing with the switch at 2");
 				// (what the switch is for: from the end of the frame it is laid in, a model of a lean kind that is in
 				// the world holds no editing copy of any section that can be drawn and that nothing stands on, shown
 				// or not; and one that is not shown owes all of that to its next showing or none of it)
@@ -672,6 +676,57 @@ namespace
 		Expect(Told.Pictures.back() != Hidden && Told.Pictures.back() != Before && UTheaterStillMesh::PointsOf(Tile.Mesh, 0) == 17 * 17, "a square laid out of sight and then shown draws its new shape");
 		SideOf(Tile);
 
+		// A piece on the map, an army's body: laid and shown, then shaded and bared again as the eye goes down and up past
+		// it, moved, its ink changed, hidden and shown by the eye's height. The switch at 1 leaves it as it was.
+		const bool bLeanPiece = Switch >= 2;
+		FLive Piece;
+		Piece.Mesh = UTheaterStillMesh::Make(&World, "Body");
+		Piece.Mesh->RegisterComponent();
+		Piece.Kind = 4;
+		Square(Piece, 40);
+		const int64 PieceFills = Stand::Fills, PieceUploads = Stand::Uploads;
+		Frame();
+		Expect(bLeanPiece ? CopyBytesOf(Piece.Mesh) == 0 : CopyBytesOf(Piece.Mesh) >= 40 * 40 * 152, "a piece's editing copy after the frame it is laid in", CopyBytesOf(Piece.Mesh));
+		const uint64 Standing = Told.Pictures.back();
+		for (int32 Time = 0; Time < 6; ++Time)
+		{
+			Piece.Mesh->SetCastShadow(Time % 2 != 0);
+			Frame();
+		}
+		Expect(Told.Pictures.back() == Standing, "a piece shaded as it was is the same picture");
+		Expect(Stand::Fills - PieceFills == (bLeanPiece ? 1 : 7), "a piece shaded and bared is turned over again only while it keeps its editing copy", Stand::Fills - PieceFills);
+		Expect(Stand::Uploads - PieceUploads == (bLeanPiece ? 1 : 7), "and is sent to the chip again only then", Stand::Uploads - PieceUploads);
+		for (int32 Time = 0; Time < 3; ++Time)
+		{
+			Piece.Mesh->SetVisibility(false);
+			Frame();
+			Piece.Mesh->SetVisibility(true);
+			Frame();
+		}
+		Expect(Told.Pictures.back() == Standing && Stand::Fills - PieceFills == (bLeanPiece ? 1 : 10), "a piece hidden and shown is the same picture, turned over again only while it keeps its editing copy", Stand::Fills - PieceFills);
+		// (another nation's streamer is hung beside a flag that is up already: a section more, a gap before it)
+		{
+			TArray<FVector> Places, Normals;
+			TArray<int32> Corners;
+			TArray<FVector2D> Spots;
+			TArray<FColor> StreamerInks;
+			TArray<FProcMeshTangent> Tangents;
+			for (int32 Corner = 0; Corner < 3; ++Corner)
+			{
+				Places.Add(FVector{ Corner * 10.0, Corner * Corner * 5.0, 400.0 });
+				Corners.Add(Corner);
+			}
+			Piece.Mesh->CreateMeshSection(4, Places, Corners, Normals, Spots, StreamerInks, Tangents, false);
+			Piece.Laid.resize(5, { 0, 0 });
+			Piece.Laid[4] = { 3, 3 };
+		}
+		Frame();
+		Expect(Told.Pictures.back() != Standing && Stand::Fills - PieceFills == (bLeanPiece ? 2 : 12), "a section laid beside one that has given its editing copy back is filled alone", Stand::Fills - PieceFills);
+		Expect((bLeanPiece ? 0 : 40 * 40 + 3) == Piece.Mesh->GetProcMeshSection(0)->ProcVertexBuffer.Num() + Piece.Mesh->GetProcMeshSection(4)->ProcVertexBuffer.Num(), "both sections' editing copies");
+		SideOf(Piece);
+		Piece.Mesh->DestroyComponent();
+		Frame();
+
 		// thrown away: everything goes at once, before any clear-out
 		Tile.Mesh->DestroyComponent();
 		Frame();
@@ -687,9 +742,10 @@ int main(int ArgC, char** ArgV)
 	const int32 Lives = ArgC > 1 ? std::atoi(ArgV[1]) : 120, Frames = ArgC > 2 ? std::atoi(ArgV[2]) : 400;
 	Habits(0);
 	Habits(1);
-	std::printf("the map's habits (a square laid out of sight, shown, hidden, shown, put away, laid anew, thrown away): %s\n", Wrong == 0 && Stand::Faults == 0 ? "as they must be, switch off and on" : "WRONG");
+	Habits(2);
+	std::printf("the map's habits (a square laid out of sight, shown, hidden, shown, put away, laid anew, thrown away; a piece shaded, bared, hidden and shown): %s\n", Wrong == 0 && Stand::Faults == 0 ? "as they must be, switch at 0, 1 and 2" : "WRONG");
 
-	FTold SumOff, SumOn, SumFlip;
+	FTold SumOff, SumOn, SumTwo, SumFlip;
 	const auto Add = [](FTold& To, const FTold& One)
 	{
 		To.Frames += One.Frames;
@@ -706,23 +762,25 @@ int main(int ArgC, char** ArgV)
 	for (int32 Life = 1; Life <= Lives; ++Life)
 	{
 		const uint64 Seed = static_cast<uint64>(Life);
-		const FTold Off = Play(Seed, 0, Frames), On = Play(Seed, 1, Frames), Flip = Play(Seed, 2, Frames);
-		Compare(Off, On, "the switch ON draws or tells something else than the switch off", Seed);
-		Compare(Off, Flip, "the switch FLIPPED while playing draws or tells something else than the switch off", Seed);
-		Add(SumOff, Off);
+		const FTold Was = Play(Seed, EPlay::Off, Frames), On = Play(Seed, EPlay::One, Frames), Both = Play(Seed, EPlay::Two, Frames), Flip = Play(Seed, EPlay::Flipped, Frames);
+		Compare(Was, On, "the switch at 1 draws or tells something else than the switch off", Seed);
+		Compare(Was, Both, "the switch at 2 draws or tells something else than the switch off", Seed);
+		Compare(Was, Flip, "the switch FLIPPED while playing draws or tells something else than the switch off", Seed);
+		Add(SumOff, Was);
 		Add(SumOn, On);
+		Add(SumTwo, Both);
 		Add(SumFlip, Flip);
 	}
-	std::printf("%d lives of %d frames, each played three times (switch off, on, flipped): %lld frames drawn and compared\n", Lives, Frames, static_cast<long long>(SumOff.Frames) * 3);
-	std::printf("  points filled into buffers on the game's side: %lld off, %lld on (in %lld sections off, %lld on)\n", static_cast<long long>(SumOff.PointsSent), static_cast<long long>(SumOn.PointsSent),
-		static_cast<long long>(SumOff.Fills), static_cast<long long>(SumOn.Fills));
-	std::printf("  points sent to the chip on the drawing thread: %lld off, %lld on\n", static_cast<long long>(SumOff.PointsUploaded), static_cast<long long>(SumOn.PointsUploaded));
-	std::printf("  editing copy held by the lean kinds, a frame's average: %lld bytes off, %lld on\n", static_cast<long long>(SumOff.CopyBytes / std::max<int64>(1, SumOff.Frames)),
-		static_cast<long long>(SumOn.CopyBytes / std::max<int64>(1, SumOn.Frames)));
-	std::printf("  the chip's memory, a frame's average (the same in every frame): %lld bytes off, %lld on\n", static_cast<long long>(SumOff.ChipBytes / std::max<int64>(1, SumOff.Frames)),
-		static_cast<long long>(SumOn.ChipBytes / std::max<int64>(1, SumOn.Frames)));
+	std::printf("%d lives of %d frames, each played four times (the switch off, at 1, at 2, flipped): %lld frames drawn and compared\n", Lives, Frames, static_cast<long long>(SumOff.Frames) * 4);
+	const auto Average = [](int64 Sum, const FTold& Of) { return static_cast<long long>(Sum / std::max<int64>(1, Of.Frames)); };
+	std::printf("  points filled into buffers on the game's side: %lld off, %lld at 1, %lld at 2 (in %lld sections, %lld, %lld)\n", static_cast<long long>(SumOff.PointsSent), static_cast<long long>(SumOn.PointsSent),
+		static_cast<long long>(SumTwo.PointsSent), static_cast<long long>(SumOff.Fills), static_cast<long long>(SumOn.Fills), static_cast<long long>(SumTwo.Fills));
+	std::printf("  points sent to the chip on the drawing thread: %lld off, %lld at 1, %lld at 2\n", static_cast<long long>(SumOff.PointsUploaded), static_cast<long long>(SumOn.PointsUploaded), static_cast<long long>(SumTwo.PointsUploaded));
+	std::printf("  editing copy held by the lean kinds and the pieces, a frame's average: %lld bytes off, %lld at 1, %lld at 2\n", Average(SumOff.CopyBytes, SumOff), Average(SumOn.CopyBytes, SumOn), Average(SumTwo.CopyBytes, SumTwo));
+	std::printf("  the chip's memory, a frame's average (the same in every frame): %lld bytes off, %lld at 1, %lld at 2\n", Average(SumOff.ChipBytes, SumOff), Average(SumOn.ChipBytes, SumOn), Average(SumTwo.ChipBytes, SumTwo));
 	// (the test must have had something to find: models did keep buffers and were shown again from them)
-	Expect(SumOn.Fills < SumOff.Fills && SumOn.CopyBytes < SumOff.CopyBytes && SumFlip.Fills < SumOff.Fills && SumFlip.Fills > SumOn.Fills, "the switch saved nothing in these lives, so nothing was tried");
+	Expect(SumOn.Fills < SumOff.Fills && SumOn.CopyBytes < SumOff.CopyBytes && SumFlip.Fills < SumOff.Fills && SumFlip.Fills > SumTwo.Fills, "the switch saved nothing in these lives, so nothing was tried");
+	Expect(SumTwo.Fills < SumOn.Fills && SumTwo.CopyBytes < SumOn.CopyBytes, "the switch at 2 saved no more than at 1, so the pieces were not tried");
 	if (Wrong != 0 || Stand::Faults != 0)
 	{
 		std::printf("FAILED: %lld wrong, %lld faults\n", static_cast<long long>(Wrong), static_cast<long long>(Stand::Faults));

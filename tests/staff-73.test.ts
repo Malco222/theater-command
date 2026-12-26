@@ -104,7 +104,15 @@ describe('holding the sea behind the beach', () => {
     if (plan.why === null) {
       expect(plan.hold).toBeTruthy();
       expect(plan.hold!.sea).toBe(plan.path[plan.path.length - 1]);
-      if (plan.account) expect(plan.hold).toEqual(plan.account.hold);
+      if (plan.account) {
+        // (holdFor, 22 December 2026: the plan counts the months its own force would last, worn by the crossing and
+        // the fight for the beach, where the crossing's account counts a fresh force's. The sea behind the beach is
+        // the same reading in both. 26 December 2026: in the war the joined rules play, this force lasts two months.)
+        const sea = (h: typeof plan.account.hold) => { const { months: _m, rested: _r, lines: _l, ...rest } = h as typeof h & { rested?: number }; return rest; };
+        expect(sea(plan.hold!)).toEqual(sea(plan.account.hold));
+        expect(plan.hold!.months).toBeLessThanOrEqual(plan.account.hold.months);
+        expect(plan.hold!.lines.map((l) => l.label)).toEqual(plan.account.hold.lines.map((l) => l.label));
+      }
     } else {
       // The way is barred as things stand (a closed sea, or the sky): the list of crossings still carries the forecast.
       expect(x.account.hold.lines.length).toBeGreaterThan(0);

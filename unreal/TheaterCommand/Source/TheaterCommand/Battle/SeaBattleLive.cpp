@@ -366,6 +366,34 @@ void ASeaBattle::BoardShips()
 		Out.Lies.Ahead = Way(Hers.Ahead);
 		Out.Lies.Starboard = Way(Hers.Starboard);
 		Out.Lies.Up = Way(Hers.Up);
+		if (bSeaDrench)
+		{
+			// (a camera on her weather deck keeps clear of her great guns, wherever they are trained)
+			Out.Barrels = [this, Key, Lies = Out.Lies](std::vector<SeaSoak::Barrel>& Great)
+			{
+				TArray<FStageTurret> Turrets;
+				const double* Long = DrawnLong.Find(Key);
+				if (!Stage || !Stage->Turrets(Key, Turrets)) return;
+				for (const FStageTurret& Each : Turrets)
+				{
+					TArray<FVector> Muzzles;
+					FVector Bore = FVector::ForwardVector;
+					bool bNear = false;
+					if (!Stage->TurretMuzzles(Key, Each.Mount, Muzzles, Bore, bNear)) continue;
+					const auto Hers = [&Lies](const FVector& Off)
+					{
+						const SeaAboard::Vec V{ Off.X, Off.Y, Off.Z };
+						return SeaAboard::Vec{ V.X * Lies.Ahead.X + V.Y * Lies.Ahead.Y + V.Z * Lies.Ahead.Z, V.X * Lies.Starboard.X + V.Y * Lies.Starboard.Y + V.Z * Lies.Starboard.Z, V.X * Lies.Up.X + V.Y * Lies.Up.Y + V.Z * Lies.Up.Z };
+					};
+					const FVector Middle(Lies.At.X, Lies.At.Y, Lies.At.Z);
+					for (const FVector& Muzzle : Muzzles)
+					{
+						const FVector Is = BoardOf(Muzzle);
+						Great.push_back({ Hers(Is - Middle), Hers((BoardOf(Muzzle + Bore * UnitsPerMetre) - Is).GetSafeNormal()), FMath::Clamp(0.055 * (Long ? *Long : 200.0), 4.0, 16.0) });
+					}
+				}
+			};
+		}
 		return true;
 	};
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: the film camera goes among the men of the finer ships (%d models with a place at their guns)."), static_cast<int32>(Faces->size()));
@@ -490,6 +518,10 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 			L.Film.bEpic = FilmDoom.IsValid();
 			L.Film.Dying = FilmDoom.Get();
 			L.Film.SunUp = SunUp;
+			// (a bow that goes into a sea, where the bows throw their filmed sheets; a deck under the water of a near miss, where the
+			// misses fling theirs over the ships)
+			L.Film.bPlunge = bSeaDrench && Weather.IsValid() && Effects.IsValid() && Effects->HasFilmWater();
+			L.Film.bDrench = bSeaDrench && bFlungWater && FilmMen.IsValid() && Effects.IsValid() && Effects->HasFilmFling();
 		}
 		Filmed = L.Film.Frame(In, BattleT);
 	}
@@ -586,7 +618,7 @@ void ASeaBattle::DriveLive(double BattleT)
 	Hand.Wide = Room.X;
 	Hand.High = Room.Y;
 	// (one step a frame: the desk paints between a question and its answer, and the engine keeps only the last picture asked)
-	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor);
+	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor, L.Film.Rolling() ? SeaDirector::NameOf(L.Film.Showing()) : nullptr, L.Film.Age());
 	if (!Step)
 	{
 		return;
@@ -611,8 +643,9 @@ void ASeaBattle::DriveLive(double BattleT)
 
 void ASeaBattle::CloseLive()
 {
-	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
-		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""));
+	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
+		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""),
+		LivePart->Action.LastError.empty() ? TEXT("") : *(TEXT("; the last trouble: ") + SeaLiveParts::Broad(LivePart->Action.LastError)));
 	if (LivePart->Drive.On())
 	{
 		Quit(TEXT("the live battle's drive closed it")); // (its own "quit" would go down with the scene, and the campaign stand open behind it)

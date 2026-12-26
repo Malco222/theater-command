@@ -2,7 +2,9 @@
 
 #include "Battle/FleetWake.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 /**
@@ -44,14 +46,27 @@ namespace SeaFoam
 		double SunX = 0.5, SunY = 0.5, SunZ = 0.7;
 		double Life = 75.0;
 	};
+	/** A net of points in a sheet, Down rows by Over columns from the point First on, and the order its triangles are laid in:
+	 * rows from the last on where bDown, columns where bOver; row after row where bRows, else column after column. */
+	struct Net
+	{
+		int32_t First = 0;
+		int Down = 0, Over = 0;
+		bool bDown = false, bOver = false, bRows = false;
+		bool operator==(const Net&) const = default;
+		size_t Corners() const { return static_cast<size_t>(Down - 1) * static_cast<size_t>(Over - 1) * 6; }
+	};
 	struct Sheet
 	{
 		std::vector<Point> Points;
 		std::vector<int32_t> Index; // three to a triangle, those further from the eye first, ship by ship
+		bool bNets = false;         // (Pieces) its nets are told in place of their triangles, as Nets
+		std::vector<Net> Nets;
 		void Clear()
 		{
 			Points.clear();
 			Index.clear();
+			Nets.clear();
 		}
 	};
 	/** How far behind her stern her foam is laid at the most (metres). */
@@ -60,4 +75,33 @@ namespace SeaFoam
 	 * she stands in the picture, and coarsely, not left out, where the eye does not look: the eye it is told is the last picture's,
 	 * and the first after a cut must not find her without a wake. Seen from above every triangle turns the same way. */
 	void Lay(const FleetWake::Scene& Of, const Look& By, Sheet& Out);
+
+	/** The corners of a net's triangles, Of.Corners() of them, in the order they are laid. */
+	void Corners(const Net& Of, int32_t* To);
+
+	/**
+	 * (tc.Speed.LeanFoam, 26 December 2026.) What Lay lays, in pieces: the torpedoes' tracks, then a ship each, the furthest
+	 * first. No ship's foam asks for another's, so several cores can lay them side by side. One after another the pieces'
+	 * points are Lay's to the last bit, and their nets' triangles are its triangles (Tools/lean_foam). The nets are told, not
+	 * their triangles: while they are the last picture's, so are those.
+	 */
+	class Pieces
+	{
+	public:
+		/** Does the jobs 0 to Count - 1, each once, in any order and on any core, and comes back when all are done. */
+		using Hands = std::function<void(int Count, const std::function<void(int Job)>& Do)>;
+		void Lay(const FleetWake::Scene& Of, const Look& By, const Hands& Run);
+		int Count() const { return Used; }
+		const std::vector<Point>& Points(int Piece) const { return Laid[static_cast<size_t>(Piece)].Points; }
+		/** Which of all the points a piece's first is; for Count(), how many there are. */
+		int32_t First(int Piece) const { return Firsts[static_cast<size_t>(Piece)]; }
+		/** Every piece's nets in order, as nets of all the points. */
+		const std::vector<Net>& Nets() const { return All; }
+
+	private:
+		std::vector<Sheet> Laid; // (as many as were ever wanted, so that their memory is kept)
+		std::vector<int32_t> Firsts = std::vector<int32_t>(1, 0);
+		std::vector<Net> All;
+		int Used = 0;
+	};
 }

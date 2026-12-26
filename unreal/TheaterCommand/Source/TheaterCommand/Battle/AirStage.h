@@ -48,6 +48,10 @@ namespace SeaDeckEye
 {
 	struct Shape;
 }
+namespace ShipTurrets
+{
+	struct Battery;
+}
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
 struct FStageShip
@@ -61,12 +65,31 @@ struct FStageShip
 	bool bDock = false; // in a dry dock, on the stage's land
 };
 
+/** A ship that another's side guns may fire at (AAirStage::SideGunsOn): the show's number, and her waterline amidships (world). */
+struct FStageFoe
+{
+	int32 Key = 0;
+	FVector At = FVector::ZeroVector;
+	bool bSmall = false; // a destroyer
+};
+
+/** A round one of a ship's side guns has just fired (AAirStage::TakeSideShots): whose, at whom, its calibre and how far she is
+ * (metres), and the gun's muzzle and the way it points (world, of length 1). */
+struct FStageSideShot
+{
+	int32 Ship = 0, On = 0;
+	double Mm = 0.0, Range = 0.0;
+	FVector Muzzle = FVector::ZeroVector, Bore = FVector::ForwardVector;
+};
+
 /** One of a ship's turrets as her finer model has it (AAirStage::SetFineShips): the name TrainGun knows it by, where it lies
  * stowed (degrees off her bow, clockwise from above) and how far it turns either way from there. */
 struct FStageTurret
 {
 	FString Mount;
 	double Rest = 0.0, Least = -140.0, Most = 140.0;
+	double LiftLeast = -5.0; // how low its guns go, degrees
+	double Fore = 0.0, Right = 0.0, Up = 0.0; // where it stands, metres: toward her bow and her starboard from amidships, its roof over the water
 };
 
 /** One of a stage's runways, as its file gives it. */
@@ -367,6 +390,26 @@ public:
 	 * (SetGunsTurn) follows Aim from here on: while its barrels are only coming onto it InOutAim becomes where they point, so
 	 * that the stream walks onto the plane, and OutHolds says true while they are too far off to fire at all. */
 	int32 LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds);
+
+	/**
+	 * Guns that are hit are out for the rest of the battle (rows seagunsout and flyShipGunsOut; the owner, 26 December 2026: "if a
+	 * gun is hit it is then out of commission and cant keep shooting"; Battle/AirStageGunsOut.cpp). On: a shell or a bomb that
+	 * bursts on a finer ship's deck puts out the light guns it reaches, whose streams end (LightGunAt: OutHolds) and which stand
+	 * knocked aside from then on, and one that strikes a main turret is told to the scene (TakeTurretsStruck). Off, as made:
+	 * nothing of it. Ask after SetFineShips.
+	 */
+	void SetGunsOut(bool bOn);
+	/** Ship Id's main turret Mount ("turret.A": FStageTurret) is put out now by a shell of Strike ("shell_heavy"; "burst": a burst the
+	 * stage has already drawn on her; empty: by nothing seen). Its burst, what that tears off, a hole's soot, and the smoke and
+	 * fire that come out of it; Side as Hit's. She has taken a hit by it, as by Hit. False: she has no such turret as she is
+	 * drawn, and nothing is done. The scene trains it no more. */
+	bool GunOut(int32 Id, const FString& Mount, const FString& Strike, double Now, double Side = 0.0);
+	/** Whether a gun of ship Id is out: "turret.A", "aa.7" for one of her light guns, or "sec.P1" for
+	 * one along her side. */
+	bool IsGunOut(int32 Id, const FString& Gun) const;
+	/** The main turrets the stage's own bursts have struck since this was last asked: the ship's id and the turret's place in
+	 * Turrets' list. Empty without SetGunsOut. */
+	TArray<TPair<int32, int32>> TakeTurretsStruck() { return MoveTemp(TurretsStruck); }
 	/** Its crew follows Aim without firing (the shows' GunLay; Muzzle where ShipGuns' rows have it): it is swung round and
 	 * lifted, where it is one of those that turn. */
 	void LightGunFollows(int32 Id, int32 Stream, double Now, const FVector& Aim, const FVector& Muzzle);
@@ -379,6 +422,30 @@ public:
 	void SetGunsTurn(bool bOn);
 	/** The ships whose guns may turn this frame (their numbers), for the show to tell whom those follow (SetGunLays). */
 	void GunsMayTurnOn(std::vector<int>& Out) const;
+	/**
+	 * "Make sure all cannons can move around and shoot in a realistic range of motion" (the owner, 26 December 2026; Battle/
+	 * AirStageSideGuns.cpp, Battle/ShipSideGuns): the 4- to 8-inch guns along the finer ships' sides turn, as far as each can on
+	 * her own model, and fire at the ships on their own side of her; and a heavy gun's round at an aircraft leaves a gun that is
+	 * laid on it. Said after SetGunsTurn, which it needs, and before the ships are laid; off, they stand as built.
+	 */
+	void SetSideGuns(bool bOn);
+	/** The ships near enough now for their side guns to be served (their numbers), for the scene to say at whom (SideGunsOn). */
+	void SideGunsMayFire(TArray<int32>& Out) const;
+	/** The enemy ships in reach of ship Id's side guns, said each frame before Advance; none: they are swung home. */
+	void SideGunsOn(int32 Id, const TArray<FStageFoe>& About);
+	/** The rounds they have fired since this was last asked. */
+	TArray<FStageSideShot> TakeSideShots() { return MoveTemp(SideShots); }
+	/**
+	 * A heavy gun of ship Id's, Mm its calibre, fires a round at an aircraft at Aim (world; the shows' ShipGun): the gun that
+	 * can be laid on it follows it from here on, InOutMuzzle becomes its muzzle and OutBore the way it points; one of her side
+	 * guns, or, a destroyer's or a battleship's main battery, a main turret. OutHolds: it is not laid on it yet, or none of
+	 * hers can point there: nothing leaves it. False (and nothing changed) where her guns are not told apart.
+	 */
+	bool HeavyRound(int32 Id, double Mm, const FVector& Aim, double Now, FVector& InOutMuzzle, FVector& OutBore, bool& OutHolds);
+	/** While ship Id's main guns fire at an aircraft (HeavyRound): where they should point, degrees off her bow and up. */
+	bool MainAimOf(int32 Id, double Now, double& OutBearing, double& OutLift) const;
+	/** Trains the main turrets that fire at aircraft, for a scene that trains none itself; each frame before Advance. */
+	void TrainOnPlanes(double Now);
 	/** What turns of ship Id's light guns, while they can (she is whole, in sight, and her nearest form is drawn or in hand); null:
 	 * they stand as built. Hers as long as she is laid. */
 	const ShipGunMounts::File* GunMountsOf(int32 Id) const;
@@ -451,6 +518,10 @@ public:
 	/** The gong rings on ship Id: her men run to their posts. INDEX_NONE: on all of them, those laid later too. Said as often as
 	 * one likes, heard once. Without bStations nothing. */
 	void CrewStations(int32 Id, double Now);
+	/** A shell that missed went into the sea off ship Id, Off metres (east, north) from her middle as she lies, heading Heading
+	 * (radians clockwise from north) at Speed metres a second, and threw up a column High metres high: her men near it hunch until
+	 * its water is down (ShipCrew::Crew::Water). */
+	void CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now);
 	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
 	 * them. False: not known. */
 	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
@@ -592,6 +663,11 @@ private:
 		bool bNearShown = true;
 		// Which of her model's light guns each of her mounts fires (LightGunAt), from her first round on.
 		TSharedPtr<ShipGunPlaces::Ship> LightGuns;
+		// (HeavyRound) What her main turrets fire at in the air (world) and since when; how they are laid (TrainOnPlanes).
+		FVector MainAim = FVector::ZeroVector;
+		double MainAimAt = -1.0, MainLift = 0.0;
+		int32 MainRounds = 0;
+		TSharedPtr<ShipTurrets::Battery> MainLay;
 		TSharedPtr<FGunsTurn> GunsTurn; // (SetGunsTurn) and those of them that turn; null: none is measured, or none may
 		bool bHidden = false; // out of the player's sight (SetShown)
 		// Her guns that train (TrainGun): each mount of her model (its "turret.A", a merchant's "turret.Y" too) and its
@@ -609,6 +685,7 @@ private:
 			FVector Muzzle = FVector::ZeroVector, Bore = FVector::ForwardVector; // on the barrel (units), and the way it points
 			bool bMuzzle = false, bFar = false;
 			TArray<FVector> Muzzles; // a finer ship's: every barrel's (on the barrels, units; Muzzle the first of them)
+			double OutAt = -1.0;     // (GunOut) when it was hit and put out for good; under 0: it works
 		};
 		TArray<FGun> Guns;
 		// The finer model she is drawn with (SetFineShips; empty: none), the form shown, and her hull in it: Hull is then an
@@ -754,6 +831,18 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UShipFineComponent>> GunPieces;
 	TArray<UShipFineComponent*> GunPiecesFree;
+	/** (SetSideGuns; Battle/AirStageSideGuns.cpp.) */
+	bool bSideGuns = false;
+	TArray<FStageSideShot> SideShots;
+	/** (TurnGuns.) Gun K of hers, one along her side, looks for a ship to fire at and follows her. True: it fires now. */
+	bool ServeSideGun(FShip& Ship, int32 K, double Now);
+	/** (TurnGuns.) And has fired: told to the scene. */
+	void SideGunFires(FShip& Ship, int32 K);
+	void SideMuzzle(const FShip& Ship, int32 K, FVector& OutMuzzle, FVector& OutBore) const;
+	/** (HeavyRound.) The same of one of her main turrets. */
+	bool MainGunRound(FShip& Ship, const FVector& Aim, double Now, FVector& InOutMuzzle, FVector& OutBore, bool& OutHolds);
+	/** (GunsStruckBy.) Those along her side that a burst at Mine reaches are out: Reach, as far as it puts out a light gun. */
+	void SideGunsStruckBy(FShip& Ship, const FVector& Mine, double Reach);
 	/** (LayFine.) A ship just laid: her measured guns, before her near form is asked for. */
 	void LayTurningGuns(FShip& Ship);
 	/** Her light guns' places on her model, read once. */
@@ -787,6 +876,14 @@ private:
 	/** (Advance.) The marks the hits' looks have left since the last frame laid on the ships they struck, and each ship's own
 	 * ink told of what is new on her, or of a fire's soot that has spread. */
 	void LayScars(double Now);
+	/** (LayScars, SetGunsOut.) What a burst of that size row at Mine on her (her own frame, metres) does to her guns: Turret, the
+	 * main one it fell on, or none. */
+	void GunsStruckBy(FShip& Ship, const FString& Row, const FVector& Mine, int32 Turret);
+	/** (GunsStruckBy.) Her light gun of that place (ShipGunPlaces) is out. */
+	void LightGunOut(FShip& Ship, int32 Place);
+	void LightGunStands(FShip& Ship, int32 Place);
+	bool bGunsOut = false;
+	TArray<TPair<int32, int32>> TurretsStruck;
 	/** (SetFineShips.) The ink a finer ship is drawn with: her own of the worn steel, or the stage's one steel. Name and Long:
 	 * her finer model's name and its length in metres, by which her plates are laid. */
 	UMaterialInterface* FineInk(int32 Id, const FString& Name, double Long);
@@ -810,6 +907,8 @@ private:
 	/** (SetWakes.) The ships' ways through the water, and the one sheet all of their foam is laid in, afresh as often as the
 	 * nearest of them wants it. */
 	void LayWakes(double Now);
+	/** A shell has struck ship Id: she loses some of her way, as her wake tells. */
+	void WakeStruck(int32 Id, const FString& Strike);
 	TSharedPtr<FStageWakes> Wakes;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WakeMesh;

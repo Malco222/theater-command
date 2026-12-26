@@ -17,6 +17,7 @@ spread() { # <folder of Source/TheaterCommand> <out folder> <flags>
   python3 "$HERE/cut.py" "$1" "$2/cut/spread_actor.cpp"
   SOURCES=("$HERE/spread_test.cpp" "$2/cut/spread_actor.cpp")
   if [ -f "$1/Campaign/CampaignPiecesSpread.cpp" ]; then SOURCES+=("$1/Campaign/CampaignPiecesSpread.cpp"); fi
+  if [ -f "$1/Campaign/CampaignTrueShipsMap.cpp" ]; then SOURCES+=("$1/Campaign/CampaignTrueShipsMap.cpp"); fi
   build spread_test "$@"
 }
 

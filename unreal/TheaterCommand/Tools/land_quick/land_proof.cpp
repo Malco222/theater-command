@@ -84,7 +84,13 @@ struct UProceduralMeshComponent
 	void RegisterComponent() {}
 	AActor* GetOwner() const { return Owner; }
 };
-struct UTheaterStillMesh { static UProceduralMeshComponent* Make(AActor* For, const char*) { UProceduralMeshComponent* One = new UProceduralMeshComponent; One->Owner = For; return One; } };
+struct UTheaterStillMesh
+{
+	static UProceduralMeshComponent* Make(AActor* For, const char*) { UProceduralMeshComponent* One = new UProceduralMeshComponent; One->Owner = For; return One; }
+	// (tc.Speed.MapRuns, 0 as it comes: the rivers are the plain mesh and go by the engine's own two calls)
+	static void ShowSection(UProceduralMeshComponent* Mesh, int32 K, bool bSeen) { Mesh->SetMeshSectionVisible(K, bSeen); }
+	static bool PaintAgain(UProceduralMeshComponent*, int32, const TArray<FColor>&) { return false; }
+};
 
 #include "land_structs.inc"
 

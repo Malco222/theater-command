@@ -18,17 +18,19 @@ end-month
 # decided", whole. (A banner MANCHUKUO HAS FALLEN may stand over the map: leave it)
 end-month
 # 004: Esc. September 1945, and second in the list 7 COUNTRIES WILL SIGN A PEACE. Its card: "The great war is decided. Britain,
-# France, Australia, Canada, South Africa and 2 more will sign a peace with you. PEACE TALKS says what each side would keep."
+# France, Nepal, Australia, Canada and 2 more will sign a peace with you. PEACE TALKS says what each side would keep."
 close
 # 005: that row pressed. Must show PEACE TALKS, "7 of your enemies will sign if you ask.", at its head one red button MAKE PEACE
 # WITH ALL 7 (its hover ends "It would end your last war: your industry goes back to half speed, about 649 a month less."),
-# and a row for each country. Britain's says "Britain has offered you peace. The offer stands.", "You would hand
+# and three rows: Britain, France and Nepal. (With Peace at a price on, Britain's dominions sign when Britain does and
+# stand in Britain's row; the counts are of countries, so they read seven.) Britain's says "Britain has offered you
+# peace. The offer stands.", "Australia, Canada, South Africa and New Zealand sign when Britain does.", "You would hand
 # back Palestine, Kuwait, Sinai and Transjordan." and "Hold on for 5 more months without losing ground to its side, and
 # each side keeps what it holds instead.", with a button ACCEPT
 press	7 COUNTRIES WILL SIGN A PEACE
-# 006: MAKE PEACE WITH ALL 7, one press. Must say "Turkey makes peace with Britain, France, Australia, Canada, South Africa and 2
-# more. It hands back Damascus, Palestine, Deir ez-Zor and 5 more." The page now reads "You are at peace under a truce." and lists
-# seven truces, the first "Truce with Australia: 24 of 24 months left."
+# 006: MAKE PEACE WITH ALL 7, one press. Must say "Turkey makes peace with Britain, Australia, Canada, South Africa, New Zealand
+# and 2 more. It hands back Damascus, Palestine, Deir ez-Zor and 5 more." The page now reads "You are at peace under a truce." and
+# lists three truces (Britain's holds for its dominions too), the first "Truce with France: 24 of 24 months left."
 press	MAKE PEACE WITH ALL 7
 # 007: Esc. The map: Sinai is British again and Damascus French, and no front is drawn in the south. The list has no
 # row about a peace and no road to Tor any more

@@ -302,6 +302,16 @@ namespace
 		TEXT("0 (as it comes): the rivers, their bridges and the railways are laid afresh for each war opened on the table, as before. 1: where a war's rivers, crossings and tracks are those the table already has, they stay as they were first laid. One thing only is not the same: near a shore beyond Europe a river laid again took the height of a fine sheet that stood there by then; now it keeps the height a freshly started game gives it. The log tells it: \"The land is the one on the table\"."),
 		ECVF_Default);
 
+	// (Waste, 26 December 2026: tc.Speed.BordersSquares.) tc.Speed.BordersKept hands over only the kinds of line that
+	// changed, but a kind is one section over the whole world, and a province that changes hands changes two or three of
+	// the three kinds. So nearly all of the 469,082 points were laid again and turned over again for the graphics chip: four
+	// frames of 89 to 105 ms in the MacBook Air's log of 24 December, 47 to 91 of them the borders'. Read each time the lines
+	// are laid, so that it may be turned in a running game.
+	TAutoConsoleVariable<int32> CVarBordersSquares(
+		TEXT("tc.Speed.BordersSquares"), 0,
+		TEXT("0 (as it comes): the frontiers and the province lines are laid in three sections, one a kind of line over the whole world, and a kind with one edge changed is laid and handed over whole, as before. 1: they are laid in a section for each kind and square of country (some 30,000 points of lines a square: 16 squares on the whole world, 2 on Europe alone), and when a province changes hands only the sections its edges are in are laid and handed over again; the others stay in the buffers the graphics chip has. The same lines, in the same inks. It costs a draw for each section. It needs tc.Speed.BordersKept and tc.Speed.KeptHeights. Turn it at any time: it is followed the next time a line changes. The log tells it: \"Borders in squares\"."),
+		ECVF_Default);
+
 	// (Loading, 25 December 2026: tc.Speed.LandQuick.) The first laying of that land is one thread's work: on the whole world some
 	// 285 ms for the rivers, 253 for seating the bridges, 175 for the railways. The same sums, shared out.
 	TAutoConsoleVariable<int32> CVarLandQuick(
@@ -833,6 +843,8 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 		SeamCounts.Add(0);
 	}
 	UProceduralMeshComponent* Twin = SeamTwins[Slot].Get();
+	// (tc.Speed.BordersSquares: of the borders in squares only the sections that were laid since are laid here again)
+	const bool bInSquares = Of == BorderMesh.Get() && bBordersInSquares;
 	// (Only a model that lies on the table as it was built: one that has been turned or grown is a thing that moves,
 	// and is not laid twice.)
 	const FTransform& Stands = Of->GetComponentTransform();
@@ -841,6 +853,10 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 		if (Twin)
 		{
 			Twin->ClearAllMeshSections();
+		}
+		if (bInSquares)
+		{
+			BorderSeamLaid.Reset();
 		}
 		return;
 	}
@@ -855,8 +871,20 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 	TArray<FVector2D> UV0, UV1, UV2, UV3;
 	TArray<FColor> Inks;
 	TArray<FProcMeshTangent> Tangents;
+	if (bInSquares)
+	{
+		BorderSeamLaid.SetNumZeroed(Sections);
+	}
 	for (int32 Section = 0; Section < Sections; ++Section)
 	{
+		if (bInSquares)
+		{
+			if (BorderSeamLaid[Section])
+			{
+				continue;
+			}
+			BorderSeamLaid[Section] = true;
+		}
 		const FProcMeshSection* Laid = Of->GetProcMeshSection(Section);
 		Points.Reset();
 		Normals.Reset();
@@ -915,9 +943,9 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 		}
 		if (Corners.Num() == 0)
 		{
-			if (Twin && Section < Twin->GetNumSections())
+			if (Twin && Section < Twin->GetNumSections() && (!bInSquares || UTheaterStillMesh::PointsOf(Twin, Section) > 0))
 			{
-				Twin->ClearMeshSection(Section);
+				Twin->ClearMeshSection(Section); // (of the borders in squares not one that is empty: that would have the twin handed over again for nothing)
 			}
 			continue;
 		}
@@ -938,6 +966,7 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 			Twin->RegisterComponent();
 			Twin->SetVisibility(Of->IsVisible());
 			SeamTwins[Slot] = Twin;
+			UTheaterStillMesh::KeepBeside(Twin, bInSquares);
 		}
 		Twin->CreateMeshSection(Section, Points, Corners, Normals, UV0, UV1, UV2, UV3, Inks, Tangents, false);
 		Twin->SetMaterial(Section, Of->GetMaterial(Section));
@@ -989,7 +1018,10 @@ void ACampaignMapActor::KeepSeamTwins()
 		// What it looks like now: how many points and corners each section has, its ink, and a few of its points.
 		uint32 Stamp = bOverSeam ? 2u : 1u;
 		const int32 Sections = Of->GetNumSections();
-		for (int32 Section = 0; Section < Sections; ++Section)
+		// (tc.Speed.BordersSquares: not the borders in squares, whose builder says of every section that it lays or clears
+		// that it did: the count below. A few points of each of some fifty sections would be looked up in every frame.)
+		const int32 LookedAt = Of == BorderMesh.Get() && bBordersInSquares ? 0 : Sections;
+		for (int32 Section = 0; Section < LookedAt; ++Section)
 		{
 			const FProcMeshSection* Laid = Of->GetProcMeshSection(Section);
 			const int32 Count = Laid ? Laid->ProcVertexBuffer.Num() : 0;
@@ -1995,14 +2027,27 @@ void ACampaignMapActor::AddSinking(int32 Zone, const FString& Nation, const FStr
 	{
 		return;
 	}
-	const TCHAR* Kind = Class == TEXT("bb") ? TEXT("Battleship:") : Class == TEXT("cv") ? TEXT("Carrier:") : Class == TEXT("ca") ? TEXT("Cruiser:") : Class == TEXT("dd") ? TEXT("Destroyer:") : TEXT("Submarine:");
+	const FString Kind = Class == TEXT("bb") ? TEXT("Battleship") : Class == TEXT("cv") ? TEXT("Carrier") : Class == TEXT("ca") ? TEXT("Cruiser") : Class == TEXT("dd") ? TEXT("Destroyer") : TEXT("Submarine");
 	// (to the scale of the fleets' own ships, a little over it so that she reads as the thing to look at)
 	const double Metre = 0.066 * UnitScale * 1.4 * 1.5;
 	FMiniatureMesh Model;
 	{
 		TGuardValue<uint8> Painted(Model.Finish, 128); // (ships are painted metal)
 		TGuardValue<bool> Decks(FMiniatureMesh::bDecksPlain, FMiniatureMesh::DecksWanted()); // (as the fleets' own ships)
-		if (!Model.Vehicle(FString(Kind) + Nation, FVector::ZeroVector, Metre, 0.0) || Model.Vertices.Num() == 0)
+		// (release 2, tc.Map.TrueShips: and so here; the plain ship if her file is not read yet)
+		TArray<FString> Files;
+		FMiniatureMesh::TrueShipFiles(Kind, Nation, Files);
+		const FMiniatureMesh::FTrueShip* Hers = FMiniatureMesh::TrueShipsWanted() && FMiniatureMesh::TrueShipsRead(Files) ? FMiniatureMesh::TrueShip(Kind, Nation) : nullptr;
+		if (Hers)
+		{
+			Model.Finish = 255; // (she says of each point what its paint lies on)
+			Model.Stamp(Hers->Model, FVector::ZeroVector, Metre, 0.0);
+		}
+		else if (!Model.Vehicle(Kind + TEXT(":") + Nation, FVector::ZeroVector, Metre, 0.0))
+		{
+			return;
+		}
+		if (Model.Vertices.Num() == 0)
 		{
 			return;
 		}
@@ -3428,6 +3473,8 @@ void ACampaignMapActor::LoadMaterials()
 		}
 	}
 	FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide(); // (and the wakes of the fleets made from here on are laid for it)
+	LaceWakeInk = nullptr;
+	ChooseWakes();
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of
@@ -5289,7 +5336,14 @@ void ACampaignMapActor::BuildBorders()
 	// again for the few edges whose kind had changed. tc.Speed.BordersKept keeps the lines' points and hands over only
 	// the kinds of line that changed: BuildBordersKept. The same lines either way. It reads the points SurfacePointKept
 	// keeps, so with tc.Speed.KeptHeights off the lines are laid here, as before.)
-	if (TheaterSpeed::BordersKept() && TheaterSpeed::KeptHeights())
+	const bool bKeepLines = TheaterSpeed::BordersKept() && TheaterSpeed::KeptHeights();
+	SetBordersInSquares(bKeepLines && CVarBordersSquares.GetValueOnGameThread() != 0);
+	if (bBordersInSquares)
+	{
+		BuildBordersInSquares();
+		return;
+	}
+	if (bKeepLines)
 	{
 		BuildBordersKept();
 		return;
@@ -5449,6 +5503,7 @@ void ACampaignMapActor::LearnBorderEdges()
 	// (The edges BuildBorders draws, found the way it finds them, in the order it draws them: the same outlines, the same
 	// teeth left out, the same province across each edge. Only the edges a line is drawn along are kept.)
 	BorderEdges.Reset();
+	BorderSquareEdges.Reset(); // (tc.Speed.BordersSquares: their squares are found again)
 	for (int32 RegionIndex = 0; RegionIndex < Data.Regions.Num(); ++RegionIndex)
 	{
 		const FCampaignRegion& Region = Data.Regions[RegionIndex];
@@ -5537,27 +5592,12 @@ void ACampaignMapActor::BuildBordersKept()
 	const FColor NationalInk = FromHex(TEXT("1E1612")).ToFColor(true);
 	const FColor RegionInk = FromHex(TEXT("1E1814")).ToFColor(false);
 	const FColor RegionInkPale = FromHex(TEXT("F4E8CC")).ToFColor(false);
-	const double Lift = 0.13;
 
 	if (BorderEdgesFor != Data.Regions.Num())
 	{
 		LearnBorderEdges();
 	}
-	const float GroundScale = VerticalScale * UnitScale;
-	if (BorderEdgesScale != GroundScale)
-	{
-		// (the ground is laid at another height: SurfacePointKept forgets every point it kept, and every ribbon goes too)
-		for (FBorderEdge& Edge : BorderEdges)
-		{
-			Edge.Laid[0].Empty();
-			Edge.Laid[1].Empty();
-		}
-		for (bool& bStale : bBorderLineStale)
-		{
-			bStale = true;
-		}
-		BorderEdgesScale = GroundScale;
-	}
+	KeepBorderScale();
 
 	// Which line each edge is now. An edge that has become another kind of line takes both its old section and its new
 	// one to be handed over again.
@@ -5599,7 +5639,6 @@ void ACampaignMapActor::BuildBordersKept()
 		}
 		bBorderLineStale[Line] = false;
 		const bool bNational = Line == 0;
-		const double HalfWidth = bNational ? 0.2 : 0.12;
 		const FColor Ink = bNational ? NationalInk : Line == 2 ? RegionInkPale : RegionInk;
 		FCampaignMeshBuffers Into;
 		{
@@ -5621,37 +5660,9 @@ void ACampaignMapActor::BuildBordersKept()
 		}
 		for (FBorderEdge& Edge : BorderEdges)
 		{
-			if (Edge.Line != Line)
+			if (Edge.Line == Line)
 			{
-				continue;
-			}
-			TArray<FVector>& Laid = Edge.Laid[bNational ? 1 : 0];
-			if (Laid.Num() != 2 * (Edge.Steps + 1))
-			{
-				// Lay the line over the relief as a ribbon, a short step at a time (as BuildBorders does, point for point).
-				Laid.SetNumUninitialized(2 * (Edge.Steps + 1));
-				for (int32 k = 0; k <= Edge.Steps; ++k)
-				{
-					const double T = k == 0 ? -HalfWidth * 0.6 : (k == Edge.Steps ? Edge.Length + HalfWidth * 0.6 : Edge.Length * k / Edge.Steps);
-					const FVector2D P = Edge.A + Edge.Dir * T;
-					const FVector2D L = P + Edge.Side * HalfWidth;
-					const FVector2D R = P - Edge.Side * HalfWidth;
-					Laid[2 * k] = SurfacePointKept(L.X, L.Y, Lift);
-					Laid[2 * k + 1] = SurfacePointKept(R.X, R.Y, Lift);
-				}
-			}
-			int32 PrevLeft = INDEX_NONE, PrevRight = INDEX_NONE;
-			for (int32 k = 0; k <= Edge.Steps; ++k)
-			{
-				const int32 Left = Into.AddVertex(Laid[2 * k], FVector::UpVector, Ink);
-				const int32 Right = Into.AddVertex(Laid[2 * k + 1], FVector::UpVector, Ink);
-				if (PrevLeft != INDEX_NONE)
-				{
-					Into.AddTriangleFacingUp(PrevLeft, PrevRight, Left);
-					Into.AddTriangleFacingUp(PrevRight, Left, Right);
-				}
-				PrevLeft = Left;
-				PrevRight = Right;
+				AddBorderEdge(Edge, bNational, Ink, Into);
 			}
 		}
 		THEATER_SPEED_SCOPE(BordersCommit);
@@ -5661,6 +5672,298 @@ void ACampaignMapActor::BuildBordersKept()
 		}
 	}
 	UE_LOG(LogTheater, Log, TEXT("Borders: %d frontier edges, %d region edges"), NationalCount, RegionCount);
+}
+
+void ACampaignMapActor::KeepBorderScale()
+{
+	const float GroundScale = VerticalScale * UnitScale;
+	if (BorderEdgesScale == GroundScale)
+	{
+		return;
+	}
+	// (the ground is laid at another height: SurfacePointKept forgets every point it kept, and every ribbon goes too)
+	for (FBorderEdge& Edge : BorderEdges)
+	{
+		Edge.Laid[0].Empty();
+		Edge.Laid[1].Empty();
+	}
+	for (bool& bStale : bBorderLineStale)
+	{
+		bStale = true;
+	}
+	for (bool& bStale : BorderSquareStale)
+	{
+		bStale = true;
+	}
+	BorderEdgesScale = GroundScale;
+}
+
+void ACampaignMapActor::AddBorderEdge(FBorderEdge& Edge, bool bNational, const FColor& Ink, FCampaignMeshBuffers& Into)
+{
+	const double HalfWidth = bNational ? 0.2 : 0.12, Lift = 0.13;
+	TArray<FVector>& Laid = Edge.Laid[bNational ? 1 : 0];
+	if (Laid.Num() != 2 * (Edge.Steps + 1))
+	{
+		// Lay the line over the relief as a ribbon, a short step at a time (as BuildBorders does, point for point).
+		Laid.SetNumUninitialized(2 * (Edge.Steps + 1));
+		for (int32 k = 0; k <= Edge.Steps; ++k)
+		{
+			const double T = k == 0 ? -HalfWidth * 0.6 : (k == Edge.Steps ? Edge.Length + HalfWidth * 0.6 : Edge.Length * k / Edge.Steps);
+			const FVector2D P = Edge.A + Edge.Dir * T;
+			const FVector2D L = P + Edge.Side * HalfWidth;
+			const FVector2D R = P - Edge.Side * HalfWidth;
+			Laid[2 * k] = SurfacePointKept(L.X, L.Y, Lift);
+			Laid[2 * k + 1] = SurfacePointKept(R.X, R.Y, Lift);
+		}
+	}
+	int32 PrevLeft = INDEX_NONE, PrevRight = INDEX_NONE;
+	for (int32 k = 0; k <= Edge.Steps; ++k)
+	{
+		const int32 Left = Into.AddVertex(Laid[2 * k], FVector::UpVector, Ink);
+		const int32 Right = Into.AddVertex(Laid[2 * k + 1], FVector::UpVector, Ink);
+		if (PrevLeft != INDEX_NONE)
+		{
+			Into.AddTriangleFacingUp(PrevLeft, PrevRight, Left);
+			Into.AddTriangleFacingUp(PrevRight, Left, Right);
+		}
+		PrevLeft = Left;
+		PrevRight = Right;
+	}
+}
+
+void ACampaignMapActor::SetBordersInSquares(bool bSquares)
+{
+	if (bBordersInSquares == bSquares)
+	{
+		return;
+	}
+	// (tc.Speed.BordersSquares was turned: the lines go from three sections to one a kind and square, or back, all of them
+	// laid again by whoever asked. Their twin over the seam shows what it has until its keeper comes by, in this frame or
+	// the next, and then has every section laid again and those too many cleared.)
+	bBordersInSquares = bSquares;
+	BorderMesh->ClearAllMeshSections();
+	UTheaterStillMesh::KeepBeside(BorderMesh, bSquares);
+	const int32 Slot = SeamLaid.IndexOfByPredicate([this](const TObjectPtr<UProceduralMeshComponent>& Each) { return Each.Get() == BorderMesh.Get(); });
+	if (UProceduralMeshComponent* Twin = SeamTwins.IsValidIndex(Slot) ? SeamTwins[Slot].Get() : nullptr)
+	{
+		UTheaterStillMesh::KeepBeside(Twin, bSquares);
+	}
+	SeamLaidAgain(BorderMesh);
+	BorderSeamLaid.Reset();
+	BorderHolders.Reset(); // (every edge is looked at again)
+	for (bool& bStale : BorderSquareStale)
+	{
+		bStale = true;
+	}
+	for (bool& bStale : bBorderLineStale)
+	{
+		bStale = true;
+	}
+}
+
+namespace
+{
+	/** (tc.Speed.BordersSquares.) The most points of lines, of all kinds together, that a square of country holds: on the
+	 * whole world 16 squares of 29,300. In the cloud, over 300 provinces changing hands, one took 28,800 points laid again
+	 * in 2.7 sections, where it had been 374,000; half the square would save another 13,000 points and double the draws. */
+	const int32 BorderSquareMost = 32768;
+}
+
+void ACampaignMapActor::SquareBorderEdges()
+{
+	THEATER_SPEED_SCOPE(SquareBorderEdges);
+	// The country is halved across its longer side, where half of the lines' points lie on either hand, and each half
+	// halved again until no square holds too many. An edge lies whole in one square, by where it begins.
+	auto PointsIn = [this](const TArray<int32>& Edges)
+	{
+		int32 Points = 0;
+		for (const int32 Index : Edges)
+		{
+			Points += 2 * (BorderEdges[Index].Steps + 1);
+		}
+		return Points;
+	};
+	BorderSquareEdges.Reset();
+	TArray<int32>& All = BorderSquareEdges.AddDefaulted_GetRef();
+	All.Reserve(BorderEdges.Num());
+	for (int32 Index = 0; Index < BorderEdges.Num(); ++Index)
+	{
+		All.Add(Index);
+	}
+	for (int32 Square = 0; Square < BorderSquareEdges.Num();)
+	{
+		const int32 Points = PointsIn(BorderSquareEdges[Square]);
+		if (Points <= BorderSquareMost || BorderSquareEdges[Square].Num() < 2)
+		{
+			++Square;
+			continue;
+		}
+		TArray<int32> Order = BorderSquareEdges[Square];
+		FBox2D Over(ForceInit);
+		for (const int32 Index : Order)
+		{
+			Over += BorderEdges[Index].A;
+		}
+		const bool bAcross = Over.Max.X - Over.Min.X > Over.Max.Y - Over.Min.Y;
+		Order.Sort([this, bAcross](const int32 One, const int32 Two)
+		{
+			const double AtOne = bAcross ? BorderEdges[One].A.X : BorderEdges[One].A.Y, AtTwo = bAcross ? BorderEdges[Two].A.X : BorderEdges[Two].A.Y;
+			return AtOne != AtTwo ? AtOne < AtTwo : One < Two;
+		});
+		int32 Half = 0;
+		for (int32 Before = 0; Half < Order.Num() - 1 && (Half == 0 || Before * 2 < Points); ++Half)
+		{
+			Before += 2 * (BorderEdges[Order[Half]].Steps + 1);
+		}
+		TArray<int32> Far(Order.GetData() + Half, Order.Num() - Half);
+		Order.SetNum(Half);
+		// (each in the order the edges were learned, which goes round one province after another: what follows one another lies together)
+		Order.Sort();
+		Far.Sort();
+		BorderSquareEdges[Square] = MoveTemp(Order);
+		BorderSquareEdges.Add(MoveTemp(Far));
+	}
+	BorderRegionEdges.Reset();
+	BorderRegionEdges.SetNum(Data.Regions.Num());
+	for (int32 Square = 0; Square < BorderSquareEdges.Num(); ++Square)
+	{
+		for (const int32 Index : BorderSquareEdges[Square])
+		{
+			FBorderEdge& Edge = BorderEdges[Index];
+			Edge.Square = Square;
+			BorderRegionEdges[Edge.Region].Add(Index);
+			BorderRegionEdges[Edge.Other].Add(Index);
+		}
+	}
+	// (the sections are other ones than any that were laid before)
+	BorderMesh->ClearAllMeshSections();
+	SeamLaidAgain(BorderMesh);
+	BorderSeamLaid.Reset();
+	BorderHolders.Reset();
+	BorderSquareStale.Init(true, 3 * BorderSquareEdges.Num());
+	UE_LOG(LogTheater, Log, TEXT("Borders in squares: %d edges in %d squares of country (tc.Speed.BordersSquares)"), BorderEdges.Num(), BorderSquareEdges.Num());
+}
+
+void ACampaignMapActor::BuildBordersInSquares()
+{
+	// (The same edges, inks, widths and steps as BuildBordersKept, and which line an edge is by the same rule; see there.)
+	const FColor NationalInk = FromHex(TEXT("1E1612")).ToFColor(true);
+	const FColor RegionInk = FromHex(TEXT("1E1814")).ToFColor(false);
+	const FColor RegionInkPale = FromHex(TEXT("F4E8CC")).ToFColor(false);
+
+	if (BorderEdgesFor != Data.Regions.Num())
+	{
+		LearnBorderEdges();
+	}
+	if (BorderSquareEdges.Num() == 0)
+	{
+		SquareBorderEdges();
+	}
+	KeepBorderScale();
+	const int32 Squares = BorderSquareEdges.Num();
+
+	// The provinces that have another holder than when the lines were last laid, or whose holder's country has gone from
+	// dark to light: only their edges can have become another kind of line. An edge that has takes both the section it
+	// was in and the one it is in now to be laid again.
+	const bool bFirst = BorderHolders.Num() != Data.Regions.Num();
+	if (bFirst)
+	{
+		BorderHolders.Reset();
+		BorderHolders.SetNum(Data.Regions.Num());
+		BorderDark.Init(-1, Data.Regions.Num());
+		BorderFrontiers = 0;
+		for (FBorderEdge& Edge : BorderEdges)
+		{
+			Edge.Line = INDEX_NONE;
+		}
+	}
+	TArray<int32> Changed;
+	for (int32 RegionIndex = 0; RegionIndex < Data.Regions.Num(); ++RegionIndex)
+	{
+		const FString& Holder = Data.Regions[RegionIndex].Owner;
+		const FCampaignNation* Whose = Data.FindNation(Holder);
+		const int8 Dark = Whose && (0.30f * Whose->Color.R + 0.59f * Whose->Color.G + 0.11f * Whose->Color.B) / 255.0f < 0.42f ? 1 : 0;
+		if (BorderDark[RegionIndex] != Dark || BorderHolders[RegionIndex] != Holder)
+		{
+			BorderDark[RegionIndex] = Dark;
+			BorderHolders[RegionIndex] = Holder;
+			Changed.Add(RegionIndex);
+		}
+	}
+	for (const int32 RegionIndex : Changed)
+	{
+		for (const int32 Index : BorderRegionEdges[RegionIndex])
+		{
+			FBorderEdge& Edge = BorderEdges[Index];
+			const int32 Line = BorderHolders[Edge.Other] != BorderHolders[Edge.Region] ? 0 : BorderDark[Edge.Region] ? 2 : 1;
+			if (Edge.Line == Line)
+			{
+				continue;
+			}
+			if (Edge.Line != INDEX_NONE)
+			{
+				BorderSquareStale[Edge.Line * Squares + Edge.Square] = true;
+				BorderFrontiers -= Edge.Line == 0 ? 1 : 0;
+			}
+			BorderSquareStale[Line * Squares + Edge.Square] = true;
+			BorderFrontiers += Line == 0 ? 1 : 0;
+			Edge.Line = Line;
+		}
+	}
+
+	int32 SectionsLaid = 0, PointsLaid = 0;
+	for (int32 Section = 0; Section < BorderSquareStale.Num(); ++Section)
+	{
+		if (!BorderSquareStale[Section])
+		{
+			continue; // (no edge in it has changed, nor the ground under one: it stands as it was handed over)
+		}
+		BorderSquareStale[Section] = false;
+		const int32 Line = Section / Squares;
+		const TArray<int32>& Edges = BorderSquareEdges[Section % Squares];
+		const bool bNational = Line == 0;
+		const FColor Ink = bNational ? NationalInk : Line == 2 ? RegionInkPale : RegionInk;
+		int32 Points = 0, Faces = 0;
+		for (const int32 Index : Edges)
+		{
+			if (BorderEdges[Index].Line == Line)
+			{
+				Points += 2 * (BorderEdges[Index].Steps + 1);
+				Faces += 2 * BorderEdges[Index].Steps;
+			}
+		}
+		FCampaignMeshBuffers Into;
+		Into.Vertices.Reserve(Points);
+		Into.Normals.Reserve(Points);
+		Into.Colors.Reserve(Points);
+		Into.UVs.Reserve(Points);
+		Into.Tangents.Reserve(Points);
+		Into.Triangles.Reserve(Faces * 3);
+		for (const int32 Index : Edges)
+		{
+			if (BorderEdges[Index].Line == Line)
+			{
+				AddBorderEdge(BorderEdges[Index], bNational, Ink, Into);
+			}
+		}
+		THEATER_SPEED_SCOPE(BordersCommit);
+		if (Into.Commit(BorderMesh, Section, bNational ? InkMaterial : Line == 2 ? ProvincePaleInk : ProvinceInk))
+		{
+			++SectionsLaid;
+			PointsLaid += Points;
+		}
+		else if (UTheaterStillMesh::PointsOf(BorderMesh, Section) > 0)
+		{
+			BorderMesh->ClearMeshSection(Section); // (no edge of this kind is left in this square)
+			SeamLaidAgain(BorderMesh);
+		}
+		if (BorderSeamLaid.IsValidIndex(Section))
+		{
+			BorderSeamLaid[Section] = false;
+		}
+	}
+	UE_LOG(LogTheater, Log, TEXT("Borders: %d frontier edges, %d region edges"), BorderFrontiers, BorderEdges.Num() - BorderFrontiers);
+	UE_LOG(LogTheater, Log, TEXT("Borders in squares: %d provinces changed hands or shade, %d of %d sections laid again, %d points"), Changed.Num(), SectionsLaid, BorderSquareStale.Num(), PointsLaid);
 }
 
 void ACampaignMapActor::ForgetBorderEdges(const FBox2D& Box)
@@ -5692,6 +5995,10 @@ void ACampaignMapActor::ForgetBorderEdges(const FBox2D& Box)
 			if (Edge.Line != INDEX_NONE)
 			{
 				bBorderLineStale[Edge.Line] = true;
+				if (const int32 Section = Edge.Line * BorderSquareEdges.Num() + Edge.Square; BorderSquareStale.IsValidIndex(Section))
+				{
+					BorderSquareStale[Section] = true; // (tc.Speed.BordersSquares)
+				}
 			}
 		}
 	}
@@ -7547,12 +7854,39 @@ bool ACampaignMapActor::TurnRivers()
 	});
 	// (laid again whole, they took the hour's haze too: SetNight and ShowShroud keep that, so only the night is looked at)
 	const bool bHour = HazeSet.Num() > 0 && (NightNow > 0.5f) != bRiversNightFor;
-	if ((bTurned.load() || bHour) && !RecolourRivers())
+	if ((bTurned.load() || bHour) && !RecolourRiversOrOwe())
 	{
 		return false;
 	}
 	RiversDrawnFor = WinterHard;
 	return true;
+}
+
+bool ACampaignMapActor::RecolourRiversOrOwe()
+{
+	if (GFrameCounter <= InPartsUntil)
+	{
+		bRiverInksOwed = true;
+		return true;
+	}
+	return RecolourRivers();
+}
+
+void ACampaignMapActor::LayInParts(bool bParts)
+{
+	// (The parts take some ten to fifteen frames. Were they dropped on the way, for the door or another war, what waits
+	// for them is done two seconds after all the same: UpdateForCamera.)
+	InPartsUntil = bParts ? GFrameCounter + 120 : 0;
+}
+
+void ACampaignMapActor::LayRiverInksOwed()
+{
+	InPartsUntil = 0;
+	if (bRiverInksOwed && !RecolourRivers())
+	{
+		BuildWaterways();
+	}
+	bRiverInksOwed = false;
 }
 
 bool ACampaignMapActor::KeepRivers()
@@ -7607,6 +7941,7 @@ void ACampaignMapActor::BuildWaterways()
 	// (48, 74, 96), by night to about (40, 58, 84).)
 	RiversHazedFor = HazeSet;
 	bRiversNightFor = NightNow > 0.5f;
+	bRiverInksOwed = false;
 	const FVector RiverHaze = HazeOnRivers(bRiversNightFor);
 	const double Lift = 0.1;
 	// The course of each river as it is laid, before any is drawn: so that one that runs into another can be ended
@@ -8384,6 +8719,7 @@ bool ACampaignMapActor::RecolourRivers()
 		RiverMesh->UpdateMeshSection(Section, Positions, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
 	}
 	RiversHazedFor = HazeSet;
+	bRiverInksOwed = false;
 	if (OverSeam())
 	{
 		LayOverSeam(RiverMesh); // (seam-2: the rivers' twin over the seam takes the new inks; its keeper looks at a few points only)
@@ -11454,7 +11790,12 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			// (a wake dims with the sea: the ribbon about 0.25 at its whitest by night)
 			// (and it goes to the moon's side: left grey, foam a tenth as bright as by day was a brown smear on blue water)
 			const float Dim = static_cast<float>(WakeLook.Y);
-			WakeInk->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon));
+			const FLinearColor ByNight = FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon);
+			WakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			if (LaceWakeInk)
+			{
+				LaceWakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			}
 		}
 		if (SeaReachInk)
 		{
@@ -13137,6 +13478,7 @@ void ACampaignMapActor::WarmModels(const FCampaignView& View)
 	}
 	// (the year as ShowArmies counts it)
 	FMiniatureMesh::WarmModels(Nations, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12, View.DesignYears);
+	AskTrueShips(View); // (tc.Map.TrueShips)
 }
 
 void ACampaignMapActor::ReadPieces(const FCampaignView& View)
@@ -16573,12 +16915,12 @@ void ACampaignMapActor::ShowShroud(const TArray<int32>& Unseen, const TArray<int
 		// (a river is darker under the haze: where the haze has moved, the rivers are drawn again. Speed, 18 November
 		// 2026, tc.Speed.RiverInks: their inks are changed in place, the same inks, 0.12 s on the wider chart before.)
 		const double Began = FPlatformTime::Seconds();
-		const bool bInPlace = TheaterSpeed::RiverInks() && RecolourRivers();
+		const bool bInPlace = TheaterSpeed::RiverInks() && RecolourRiversOrOwe();
 		if (!bInPlace)
 		{
 			BuildWaterways();
 		}
-		UE_LOG(LogTheater, Log, TEXT("The rivers %s under the haze in %.3f s"), bInPlace ? TEXT("inked again") : TEXT("drawn again"), FPlatformTime::Seconds() - Began);
+		UE_LOG(LogTheater, Log, TEXT("The rivers %s under the haze in %.3f s"), bRiverInksOwed ? TEXT("to be inked again") : bInPlace ? TEXT("inked again") : TEXT("drawn again"), FPlatformTime::Seconds() - Began);
 	}
 	OrdersMesh->ClearMeshSection(6);
 	// Ground nobody of the player's can see is the staff's own paper map (art fix 11): the land's material draws
@@ -18082,15 +18424,14 @@ void ACampaignMapActor::UpdateSorties()
 		if (Flight.Rivals)
 		{
 			// (a longer climb when they come from an airfield of their own, some way off)
-			const double Meets = Out - 0.16, Parts = Out + TurnShare + 0.1, Climb = Data.Regions.IsValidIndex(Flight.Sortie.MeetFrom) ? 0.24 : 0.1;
-			// They rise from their own airfield where that is known, and from under the raid where it is not.
+			FVector2D Theirs;
+			const bool bTheirs = MeetersField(Flight.Sortie, Aimed, Theirs);
+			const double Meets = Out - 0.16, Parts = Out + TurnShare + 0.1, Climb = bTheirs ? 0.24 : 0.1;
+			// They rise from an airfield and go home to it (MeetersField), and from under the raid only over the open sea.
 			FVector Ground = Aim + FVector(0.0, 0.0, 1.0 * U);
-			if (Data.Regions.IsValidIndex(Flight.Sortie.MeetFrom))
+			if (bTheirs)
 			{
-				// (seam-4: their own field in the turn of the world the target is flown to, or they would climb to the
-				// raid from a whole world away)
-				const FVector2D Theirs = AirfieldSpot(Flight.Sortie.MeetFrom);
-				Ground = SurfacePoint(OverSeam() ? NearX(Theirs.X, Aimed.X) : Theirs.X, Theirs.Y, 0.3) + FVector(0.0, 0.0, 1.0 * U);
+				Ground = SurfacePoint(Theirs.X, Theirs.Y, 0.3) + FVector(0.0, 0.0, 1.0 * U);
 			}
 			const double Round = FMath::Clamp((Share - Meets) / (Parts - Meets), 0.0, 1.0) * PI * 3.0;
 			const FVector Among = Flight.At + (Course * FMath::Cos(Round) + Abeam * FMath::Sin(Round)) * (6.5 * U) + FVector(0.0, 0.0, 2.2 * U * FMath::Sin(Round * 2.0));
@@ -20192,20 +20533,26 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	const double Table = UnitScale;
 	// (release 2, the art director's flak brief of 24 November 2026; tc.Look.FlakRing, off as it comes)
 	const bool bFlakRing = FlakRingAsked();
-	// (a town's guns are drawn firing once, however many raids are over it; with the far side's seam, once in each
-	// turn of the world that has a raid over it: the town's number, and the turn)
-	TArray<FIntPoint, TInlineAllocator<8>> TownsFiring;
 	// (The mend of 25 November 2026. A raid is up to four flights, and each was puffing for itself: three times the
 	// puffs, and pale puffs over a gunned town beside its heavy bursts, since the rules name the guns on the first
 	// flight alone. Light flak is fired by one flight a town at a time, over a province of the map, and never over
 	// a town with guns built or with a flight under its heavy guns.)
 	TArray<int32, TInlineAllocator<8>> TownsPuffing;
 	// (Release 2, tc.Map.TrueRaid; Campaign/CampaignRaids.cpp.) What the bombs of a raid do where they strike, its
-	// machines' shadows, and those that burn.
-	if (bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0))
+	// machines' shadows, and those that burn; and the fire of the guns under it (tc.Look.FlakRing; Campaign/CampaignFlak.cpp).
+	const bool bRaidsDrawn = bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0);
+	if (bRaidsDrawn || (bFlakRing && Flights.Num() > 0))
 	{
 		const FLinearColor TongueInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), GetMoonlight());
-		auto RaidLump = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha, double Worn, uint32 Own) { Lump(At, Radius, Colour, Alpha, Worn, Own); };
+		auto RaidLump = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha, double Worn, uint32 Own)
+		{
+			if (bBillows)
+			{
+				Lump(At, Radius, Colour, Alpha, Worn, Own);
+				return;
+			}
+			Draw(At, Radius, Colour, Alpha); // (without the map's true smoke: a soft disc, as its other smoke then is)
+		};
 		auto RaidTongue = [&](const FVector& At, double HalfBroad, double HalfHigh, double Turn, int32 Which, float Strong)
 		{
 			bDrawingLight = true;
@@ -20221,7 +20568,13 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		};
 		auto RaidShade = [&](const FVector& At, double Radius, float Alpha) { DrawPuff(At, FVector(Radius, 0.0, 0.0), FVector(0.0, Radius, 0.0), FLinearColor(0.0f, 0.0f, 0.0f), Alpha, 0.5, 0.5f * Alpha, 0.0f); };
 		auto RaidStreak = [&](const FVector& At, const FVector& Along, double HalfLong, double HalfWide, const FLinearColor& Colour, float Alpha) { DrawSmear(At, Along, HalfLong, HalfWide, Colour, Alpha, 0.75, 0.95f * Alpha); };
-		FRaidBrush Brush{ NewHeap, RaidLump, RaidTongue, Blaze, RaidFume, RaidLight, RaidShade, RaidStreak };
+		auto RaidFlash = [&](const FVector& At, const FVector& Along, double HalfLong, double HalfWide, const FLinearColor& Colour, float Alpha)
+		{
+			bDrawingLight = true;
+			DrawSmear(At, Along, HalfLong, HalfWide, Colour, Alpha, 0.6);
+			bDrawingLight = false;
+		};
+		FRaidBrush Brush{ NewHeap, RaidLump, RaidTongue, Blaze, RaidFume, RaidLight, RaidShade, RaidStreak, RaidFlash };
 		Brush.Now = Now;
 		Brush.Distance = CameraDistance;
 		Brush.Focus = CameraFocus;
@@ -20231,10 +20584,20 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		Brush.Right = Right;
 		Brush.Up = Up;
 		Brush.Eye = EyeAt;
-		DrawTrueRaids(Brush);
-		LightTrueRaids(Brush);
+		if (bRaidsDrawn)
+		{
+			DrawTrueRaids(Brush);
+		}
+		if (bFlakRing)
+		{
+			DrawFlakFire(Brush);
+		}
+		if (bRaidsDrawn)
+		{
+			LightTrueRaids(Brush);
+		}
 	}
-	else
+	if (!bRaidsDrawn)
 	{
 		PutOutRaidLamps();
 	}
@@ -20338,80 +20701,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				FireOne(0.0);
 				Flight.NextFlak = Now + Every * FMath::FRandRange(0.6, 1.4);
 			}
-			// (Release 2, the flak brief, section 2b; tc.Look.FlakRing.) THE GUNS FIRE. While the raid is in its firing
-			// window each pit of the town shows a muzzle flash and a short grey puff at its barrel's mouth, each gun in
-			// its own time, so that the ring ripples and never fires as one. They are drawn at the barrels' known
-			// mouths: the barrels are in the merged mesh and do not turn. From the top, the flash alone.
-			const TArray<FFlakGun>* TownGuns = bFlakRing ? FlakGuns.Find(Flight.Sortie.Region) : nullptr;
-			// (The far side, seam-2, where it meets the flak ring.) A raid over the chart's seam is flown to its
-			// target's place a world on (UpdateSorties: the turn nearest its airfield), where the buildings' twin
-			// stands the town's pits. The guns' fire is drawn there with the raid, in the turn of the world nearest
-			// the flight, and not a world away under an empty sky; and two raids on one town flown in two turns each
-			// have the guns under them. With the far side off, or tc.Far.OverSeam off, the span is nothing, the turn
-			// is 0 and the fire is drawn at the pits as it always was.
-			const double SeamSpan = (TownGuns && TownGuns->Num() > 0 && OverSeam()) ? Data.WorldWidth * UnitScale : 0.0;
-			const int32 RaidTurn = SeamSpan > 0.0 ? FMath::RoundToInt32((Flight.At.Y - (*TownGuns)[0].Muzzle.Y) / SeamSpan) : 0;
-			const FIntPoint FiringKey(Flight.Sortie.Region, RaidTurn);
-			if (TownGuns && TownGuns->Num() > 0 && !TownsFiring.Contains(FiringKey))
-			{
-				TownsFiring.Add(FiringKey);
-				const double GunUnit = UnitScale * 2.1; // (the size the pits are built to)
-				static const bool bMuzzleHeld = FParse::Param(FCommandLine::Get(), TEXT("TheaterFlakFlashHeld")); // (for a still: every flash held)
-				const bool bFromTop = CameraDistance > 9000.0f;
-				const float NightDim = FMath::Lerp(1.0f, 0.6f, GetMoonlight()); // (let down by night, when the eye is wide open)
-				// (never under about eight points across, so that it is seen from the working height)
-				const double FlashOut = FMath::Max(0.2 * GunUnit, 0.0015 * CameraDistance);
-				const FLinearColor MuzzleBody(FColor(214, 128, 52)), MuzzleHeart(FColor(238, 176, 96)), GunSmoke(0.46f, 0.46f, 0.47f);
-				const FVector DownTheWind = Wind.GetSafeNormal();
-				const FVector ToRaid(0.0, RaidTurn * SeamSpan, 0.0); // (whole worlds along the chart, to the raid's turn)
-				// (The mend of 25 November 2026. Each gun had a reload of its own, 1.7 to 2.4 seconds: guns on different
-				// clocks drift through one another, and every so often several fired within a frame or two, as one. A
-				// town's guns now load to ONE time, the town's own, and each fires at its turn round the ring and a
-				// little late of it, by up to four tenths of the gap to the next: so the fire runs round the ring and
-				// no two guns ever fire together: FlakPits::SinceShot, which the guns' own recoil asks too.)
-				// (And the smoke at the barrels came and went at a step as the raid crossed into and out of its firing
-				// window. It comes in over the window's first tenth and goes out over its last, with the raid that is
-				// deepest in its window over this town.)
-				float InWindow = 0.0f;
-				for (const FFlight& RaidOver : Flights)
-				{
-					if (RaidOver.Sortie.Region == Flight.Sortie.Region && RaidOver.Sortie.Flak > 0 && !RaidOver.At.IsZero())
-					{
-						InWindow = FMath::Max(InWindow, static_cast<float>(FMath::SmoothStep(0.30, 0.33, RaidOver.Share) * (1.0 - FMath::SmoothStep(0.60, 0.64, RaidOver.Share))));
-					}
-				}
-				for (int32 GunNo = 0; GunNo < TownGuns->Num(); ++GunNo)
-				{
-					const FFlakGun& Barrel = (*TownGuns)[GunNo];
-					const FVector Mouth = Barrel.Muzzle + ToRaid; // (the barrel's mouth, in the raid's turn of the world)
-					// (a round every two seconds or so: its turn in the ring, and a little late of it)
-					const double SinceShot = FlakPits::SinceShot(Flight.Sortie.Region, GunNo, TownGuns->Num(), Now);
-					if (SinceShot < (bMuzzleHeld ? 0.6 : 0.11))
-					{
-						bDrawingLight = true;
-						DrawSmear(Mouth + Barrel.Bore * (0.9 * FlashOut), Barrel.Bore, 1.5 * FlashOut, 0.7 * FlashOut, MuzzleBody, 0.9f * NightDim, 0.6);
-						Draw(Mouth + Barrel.Bore * (0.3 * FlashOut), 0.55 * FlashOut, MuzzleHeart, 0.95f * NightDim);
-						bDrawingLight = false;
-					}
-					if (!bFromTop && SinceShot > 0.04 && SinceShot < 1.65)
-					{
-						// (its smoke: thrown up the barrel's line and slowing, then taken by the wind; thin within a second and a half)
-						const double SmokeAged = SinceShot / 1.65;
-						const FVector SmokeAt = Mouth + Barrel.Bore * ((0.25 + 0.7 * FMath::Sqrt(SmokeAged)) * GunUnit) + DownTheWind * (0.3 * SmokeAged * GunUnit);
-						const double SmokeWide = FMath::Max((0.18 + 0.5 * SmokeAged) * GunUnit, 0.6 * FlashOut);
-						const float SmokeThick = InWindow * static_cast<float>(0.75 * (1.0 - SmokeAged) * FMath::SmoothStep(0.04, 0.12, SinceShot));
-						if (bBillows)
-						{
-							NewHeap(SmokeAt); // (torn at its edge, as the map's other smoke)
-							Lump(SmokeAt, SmokeWide, GunSmoke, SmokeThick, 0.3 + 0.5 * SmokeAged, static_cast<uint32>(GunNo * 31 + FMath::RoundToInt32((Now - SinceShot) * 3.0)));
-						}
-						else
-						{
-							Draw(SmokeAt, SmokeWide, GunSmoke, SmokeThick);
-						}
-					}
-				}
-			}
+			// (Release 2, the flak brief, section 2b; tc.Look.FlakRing: the guns' own fire is drawn by DrawFlakFire, CampaignFlak.cpp.)
 		}
 		else if (bFlakRing && Flight.Sortie.bLightFlak && Flight.Sortie.bBombers && Flight.Share > 0.3 && Flight.Share < 0.64
 			&& Data.Regions.IsValidIndex(Flight.Sortie.Region) && !TownsPuffing.Contains(Flight.Sortie.Region) && !TownGunned(Flight.Sortie.Region))
@@ -21205,6 +21495,10 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		BordersDue = 0;
 		BuildBorders();
 	}
+	if (bRiverInksOwed && GFrameCounter > InPartsUntil)
+	{
+		LayRiverInksOwed(); // (tc.Speed.RestSpread: the part that was to lay them never came)
+	}
 	if (bVictorsMoving)
 	{
 		DrawVictorFlags(); // (a flag on its way up or down a captured capital's pole)
@@ -21310,6 +21604,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateFogFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f);
 	UpdateFogAside(); // (speed: the haze beyond the map, laid on another thread)
 	FMiniatureMesh::PumpWarm(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (speed: model files read on another thread, put in one a frame)
+	DressFleets(); // (release 2, tc.Map.TrueShips: nothing while it is off and nothing was turned; CampaignTrueShipsMap.cpp)
 	SortieSeenFrom = CameraDistance;
 	UpdateSorties();
 	TendFlakGuns(CameraDistance, CameraFocus); // (release 2, tc.Look.FlakRing: nothing while it is off; CampaignFlak.cpp)
@@ -21665,8 +21960,8 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			SetNight(NightNow, bLamplightNow);
 		}
 		// ---- (release 2, tc.Map.BigWorks turned, or a raid, a sabotage or an evacuation told: the yards are tended once,
-		// after the province's works were first shown)
-		if (LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
+		// after the province's works were first shown; tc.Speed.RestSpread: not between two parts of the table, the works' among them)
+		if (GFrameCounter > InPartsUntil && LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
 		{
 			const TArray<FIntVector4> Again = LastWorks;
 			ShownBuildings.Reset();

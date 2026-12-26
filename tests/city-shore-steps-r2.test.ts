@@ -50,9 +50,9 @@ describe('the picture steps of Cities are not stormed from the sea say what the 
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(14);
     says('ONE launch, 14 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('cityshorerule');
-    says('OFF in the ship list until the owner answers its card');
+    // (the row is on by the coordinator's choice of 26 December 2026, and the saved game carries the switch itself)
+    expect(SHIP).toContain('cityshorerule');
+    says('ON in the ship list since 26 December 2026 by the coordinator\'s choice while the owner\'s card stood unanswered');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), g.nations.JAP.atWar.includes('USA'), cityShoreOn(g), TC().view().cityShore]).toEqual(['JAP', 'January 1941', 3, true, true, true]);

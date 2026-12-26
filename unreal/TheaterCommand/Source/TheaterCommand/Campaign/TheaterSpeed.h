@@ -178,6 +178,13 @@ class APlayerController;
  *                         thread does it itself, as the scene asks for the frame's end at once. In the cloud a fifth less
  *                         of it on land, three tenths in the air and at sea. The same sums on the same numbers: every
  *                         place and byte is held to the old way's by Tools/fx_brisk. Read each frame. STILL FOR MEASURING.
+ *   tc.Speed.TightFilm    0 (default). 1: a near piece of a battle's filmed fire, smoke, water or shell burst (land, sea
+ *                         and air) is cut to the shape of what its picture shows at that moment, twelve corners as
+ *                         now, where it was the picture's whole square with its empty edges (Effects/TheaterFxTight.inl,
+ *                         Battle::SetTightFilm). In a ship's close smoke the chip lays eleven layers over the whole
+ *                         screen, of which seven show nothing (the cloud's drawing, 26 December 2026). The spots that show
+ *                         something are drawn as before, with the same material; the kit's Draw does a little more on its
+ *                         worker. Tools/film_cuts. Read each frame. STILL FOR MEASURING.
  *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
  *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
  *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
@@ -186,6 +193,22 @@ class APlayerController;
  *                         the vehicles take 3.4 ms of the game thread against 0.7 in the general's view (the Mac, 24
  *                         December 2026). A tank that burns is sent whole. Read each frame, so it may be turned while a
  *                         battle stands. The same points, colours and bounds, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.LeanFoam     0 (default). The torn foam round a sea battle's ships (Battle/SeaFoam) is worked out anew for each
+ *                         picture, 6,000 to 20,000 points of it, 40,000 in the largest fights. 1: they are written once in the
+ *                         form the graphics chip holds them and copied into buffers that stay (Battle/SeaFoamMesh.h). Before,
+ *                         each went through Unreal's procedural mesh, some 150 bytes a point, and the mesh left the scene and
+ *                         came into it again for every picture. 2: the same, and the ships' foam is worked out over the spare
+ *                         cores, for no ship's asks for another's. In 7 of the Mac's 12 sea flights of 24 December 2026 the
+ *                         slow moments, 47 to 53 pictures a second, waited for the game thread; there the foam's sums are 1 to
+ *                         4 ms of a cloud core a picture all battle long, before anything is sent. Read each frame, so it may
+ *                         be turned while a battle stands. The same points to the last bit, the same triangles in the same
+ *                         order and the same bounds (Tools/lean_foam: 11 battles whole, 14,600 pictures), so the same picture.
+ *                         STILL FOR MEASURING.
+ *   tc.Speed.SwimmersMoved 0 (default). 1: of the men in the water at sea who are drawn as copies of a pose, only their
+ *                         places are sent when they move, as for every other crowd in the game. Before, one man who had
+ *                         moved a centimetre had all the copies of his pose leave the scene and come into it again: every
+ *                         pose, every picture, while the eye was within 350 m of them, as in the films of sinking ships.
+ *                         Read each frame. The same men in the same places, so the same picture. STILL FOR MEASURING.
  *   tc.Speed.NewsCores    0 (default). 1: a live land battle's news is shared over the Mac's cores. The rules send it in
  *                         pieces, up to half a battle second of every man and vehicle at a time, and the game thread read
  *                         each three times over, one after another: for the recording, for the men (LandMen) and for the
@@ -287,6 +310,18 @@ class APlayerController;
  *                         as before. 1: left while it is put away, and done once with the last view asked as it is
  *                         brought back, which is what a land battle has asked for itself since November (HoldUpdates).
  *                         The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.SeaAside     0 (default): a sea battle lays its foam and marks (ASeaBattle::DrawMarks) and draws the
+ *                         effects kit's frame (FBattleEffects::Tick) one after the other on the game thread, as
+ *                         before. 1: the kit draws on another core (TickBegin, TickEnd, as an air and a land battle have
+ *                         done since November) and DrawMarks, which asks nothing of it, is done meanwhile, so the game
+ *                         thread waits for the longer of the two and not for both. Nothing else is done between the
+ *                         two ends. DrawMarks then comes after the eye is aimed: the foam is laid for this frame's
+ *                         eye, not the last one's, which shows only in the first frame of a new shot. With the real
+ *                         water (row realsea) DrawMarks has nothing to lay, and all is as at 0. Why: the graphics
+ *                         thread's reading of 26 December 2026 of the Mac's twelve sea logs. On a hot Mac the game
+ *                         thread holds a sea battle back, 15 to 18 ms in 53 windows, where the chip has room; timed in
+ *                         the cloud the foam is 2 to 4 ms of it the whole battle long and the kit 2 to 4 once the guns
+ *                         fire. Off until the Mac has timed it.
  *   tc.Speed.PictureSizes 0 (default): a land battle's men (ALandBattle::DrawMen) and an air battle's ships
  *                         (AAirStage::ShowFine) take their forms by how many of the window's pixels they stand, as
  *                         before. 1: where the window is a fine one filled from a picture of half its lines (Brian's
@@ -314,6 +349,16 @@ class APlayerController;
  *                         and not two or three times (ShowBuildings). The mud's wash is made over the cores (ShowMud, 42
  *                         to 110 ms). And the season has a frame of its own after the armies'. 0: as before. The same
  *                         picture either way, but for a river near a shore beyond Europe (see SetSeason).
+ *   tc.Speed.RestSpread   0 (default, 26 December 2026, from the Mac's 143 logs of 24 December, where the rest of the table
+ *                         after a month's end was one frame of 153 ms at the middle on the map of the whole world and 721
+ *                         at worst, its largest single part about 46). 1: the rest of the table (tc.Speed.MonthSpread's
+ *                         second frame, and an order's: tc.Speed.PictureFirst) is laid in thirteen parts in the same order,
+ *                         as many a frame as fit in about 8 ms, one at least. The rivers, painted once for the season's ice
+ *                         and once more where the haze moved, are painted once. Orders, the next END MONTH, the save, a
+ *                         step file and a picture wait for the last part, as they waited for the one frame. An order that
+ *                         changes little takes no frame more. The same table either way, about a sixth of a second later.
+ *                         Read each time, so it can be turned within a launch. With either value the log has one line a
+ *                         month's end, "A month laid on the table": its frames, the longest and the part that made it.
  *   tc.Speed.SkyAside     1 (default, 23 December 2026, from the campaign logs of the Mac's run of that day, where a
  *                         month's end on the map of the whole world stood 70 to 163 ms in ACampaignMapActor::ShowSky,
  *                         a job the speed log did not name): when a sky changes, the weather's picture of the whole
@@ -778,7 +823,10 @@ namespace TheaterSpeed
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
 	bool BriskPuffs(); // (tc.Speed.BriskPuffs) the effects kit's puffs worked out all points at once: false one after another, as before
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
+	bool TightFilm(); // (tc.Speed.TightFilm) the effects kit's filmed pieces cut to what their pictures show: false whole squares, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
+	int32 LeanFoam(); // (tc.Speed.LeanFoam) a sea battle's foam: 0 through the procedural mesh, as before; 1 straight to the chip's buffers; 2 and worked out over the cores
+	bool SwimmersMoved(); // (tc.Speed.SwimmersMoved) of the men in the water only their places sent: false every copy of a pose made again, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
@@ -797,6 +845,7 @@ namespace TheaterSpeed
 	float GlideStep(float DeltaSeconds); // (tc.Speed.SteadyGlide) the seconds a frame counts for on the eye's calm travel: its own, as before, or at most SteadyGlideStep
 	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate); // (tc.Speed.SteadyGlide) the log's line when a long frame fell in a calm travel with a way still to go
 	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
+	bool SeaAside(); // (tc.Speed.SeaAside) a sea battle's effects kit drawn on another core while its foam is laid: false one after the other, as before
 	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before

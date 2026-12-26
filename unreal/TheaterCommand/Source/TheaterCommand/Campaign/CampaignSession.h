@@ -287,7 +287,7 @@ public:
 	bool OrderInProvince(const FString& Action, int32 RegionId, FString& OutNote, TArray<FSortie>* OutSorties = nullptr);
 
 	/** Takes back an order placed this month. */
-	bool CancelOrder(int32 OrderId);
+	bool CancelOrder(int32 OrderId, FString* Said = nullptr);
 
 	/** Everything the player can order, with a province in mind (INDEX_NONE for none). */
 	FArsenal Arsenal(int32 RegionId);
