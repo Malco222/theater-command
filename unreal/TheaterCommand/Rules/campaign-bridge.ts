@@ -13716,6 +13716,9 @@ function menPage(s: Game): Page | null {
     sections: [
       { heading: 'THE COUNT', text: [`At the start: ${count(start)}`, (x.came ?? 0) >= 1 ? `Come of age since: +${count(x.came ?? 0)}` : '', x.drawn >= 1 ? `Called up so far: \u2212${count(x.drawn)}` : '', `In reserve today: ${count(x.men)}`, m.full ? FULL_RESERVE : x.classMen >= 1 ? `Come of age each month: +${count(x.classMen)}` : 'None come of age.'].filter(Boolean).join('\n'), rows: [] },
       ...(rows.length ? [{ heading: 'YOUR SAY OVER THE CALL-UP', text: '', rows }] : []),
+      // (The late wars of 26 December 2026.) The list's row on the spent reserve opens this page and says that infantry can
+      // become tanks without new men; the corps that can stand here too, not only in the long page MOVE THE ARMY.
+      ...armourHalf(s, up, !!menGone(s, s.nations[s.human])),
     ],
   };
 }

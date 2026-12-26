@@ -8,6 +8,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { atWar, capitulate, capture, removeCorps, setWar } from '../src/campaign/game';
 import { liberate, standsFreed, wentHome } from '../src/campaign/liberation';
 import { cededNotLost, parleyAskAll, setAfterWar } from '../src/campaign/parley';
+import { poolAtStart } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game, Region } from '../src/campaign/types';
 import { orderRetrain } from '../src/campaign/unitcards';
@@ -101,5 +102,18 @@ describe('no men left, and money', () => {
     expect(orderRetrain(s, all[0].c.id, 'arm')).toBeNull();
     s.flags.retrain = 0;
     expect(armourHalf(s, true, true)).toEqual([]);
+  }, 60000);
+
+  it('names them on the page of the reserve too, which the list\'s row opens', () => {
+    const s = war();
+    s.flags.retrain = 1;
+    s.nations.UK.pp = 1000;
+    s.flags['mps:UK'] = poolAtStart(s, 'UK'); s.flags['mp:UK'] = 0; // (the reserve is spent)
+    for (const c of s.corps) if (c.nat === 'UK') { c.ap = c.apMax; c.fought = undefined as never; c.hold = undefined as never; }
+    const heads = (): string[] => { TC().load(saveGame(s)); return (TC().page('men') as { sections: { heading: string }[] }).sections.map((x) => x.heading); };
+    expect(armourPicks(s, true).length).toBeGreaterThan(0);
+    expect(heads()).toContain('TANKS WITHOUT NEW MEN');
+    s.flags.retrain = 0;
+    expect(heads()).not.toContain('TANKS WITHOUT NEW MEN');
   }, 60000);
 });
