@@ -192,6 +192,12 @@
 #                            switch that has not written "Bringing up level for play" 60 s after "Campaign table built" is stopped, no
 #                            further launch flies with it, and the switch stays 0: the whole-game thread is told. No word of the piece
 #                            changes tc.UI.HomeFront, BuildDoor, HoldOrder or WorldMoves (such a launch throws the head start away)
+#   speed-beet-nor    4 min  BY NAME ONLY (26 Dec)  WHAT A FIELD OF BEET COSTS (the land thread's row beetrows, in Saturday 26 December's update:
+#                            off if it costs more than 2 frames a second; asked by the graphics thread, which counted it the heaviest clutter
+#                            of all, 4.6 million triangles round an eye). Normandy's live battle, seed 11, one launch, the beet hidden in turns
+#                            under two placed eyes of 76 s in the thickest of it, at man height and 8 m up; eyeturns.py reads it. The dearest
+#                            place there is, not a battle's usual view: from the general's height no beet is drawn
+#   speed-beet-vin    4 min  BY NAME ONLY (26 Dec)  THE SAME IN VINNITSA'S STRIPS of beet (its ticket, June): two thirds as much round the eye
 #   speed-continueahead 7 min BY NAME ONLY (26 Dec)  THE SAVED WAR READ WHILE THE OPENING SCREEN IS LOOKED AT, for a night after Saturday 26
 #                            December's (the whole-game thread's tc.Speed.ContinueAhead, 0 as it comes: 4e1a3c39d on
 #                            claude/project-thread-an58ml; it leaves itself out of a game without it). Four launches on the whole world,
@@ -1547,6 +1553,22 @@ paintturns() { local n="$1" ticket="$2" c b stills r; shift 2; b="$(dirname "$0"
   if [ -n "${SNOWBARE:-}" ]; then case "$r" in *"$n.log"*"== SO the look's paint work"*) echo "    $n: THE ROW WAS LAID in the launch that should have none (-TheaterR2Without=snowmud did not hold): no launch without it, not marked"; c=1;; esac
   else case "$r" in *"== SO the look's paint work"*) ;; *) echo "    $n: no price of the row from this launch: not marked, to be flown again once the cause is known"; c=1;; esac; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null); whether the row stays is the land thread's and the update manager's to say (this script judges no row)"; return $c; }
+# what a field of beet costs (26 Dec, asked by the graphics thread; the land thread's row beetrows, ON since Saturday 26 December's update as a repair, to go off if it
+# costs more than 2 frames a second): a metre of a beet row is 471 triangles with no simpler form until it stops at 46 m, 4.6 million of them all round an eye in the
+# middle of a field, the heaviest clutter counted. It has a name of its own, LandThing_Beet, so it is hidden in turns inside ONE launch, the launch's own picture
+# between every two (settled 1 s: the probe walks twice a second). Two eyes a launch, both where the cloud's count of the finished field finds the beet thickest near
+# the middle: at man height among the plants and from 8 m up over the same spot, the film camera's; from the general's height none is drawn. Normandy at 1616, 1168
+# (9,800 pieces within 46 m, 1,670 of them in the view) and Vinnitsa's strips at 1936, 1296 (6,570 and 1,660). Its name first, the eyes, the battle after
+BEETNOR="4/76/1616/1168/1.7/1576/1168/1/60,84/76/1616/1168/8/1576/1168/0.5/60"; BEETVIN="4/76/1936/1296/1.7/1916/1331/1/60,84/76/1936/1296/8/1916/1331/0.5/60"
+beetturns() { local n="$1" eyes="$2" c b r=""; shift 2; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 360 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=24 -TheaterR2With=beetrows "-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=LandThing_Beet" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1.5; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -6
+  grep "Speed probe: .*hid [0-9]* parts" "$D/logs/$n.log" | clean | cut -c1-160 | tail -1
+  if [ -e "$b" ]; then r=$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-300 | head -20); echo "$r"; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  case "$r" in *"SO what tc.Speed.ProbeHide"*) ;; *) echo "    $n: no price of the beet from this launch (no beet found under the eyes, or the launch was cut short): not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: this is the most the row can cost, in its dearest place: without it tufts of grass stand there, which are not free either. The bar of 2 frames a second is about 1.3 ms a frame where the game runs at 40, 0.6 where it holds 60. The row is the land thread's and the Mac update manager's to judge; a simpler far leaf (a third of the triangles less, tried in the cloud by the graphics thread) is worth building only if this is dear"
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # the saved war read while the opening screen is looked at (26 Dec; the whole-game thread's tc.Speed.ContinueAhead, 0 as it comes; 2 for runs of steps, 1 is for the
 # player's hand only): all it can give is the job ReadSavedWar in the frame CONTINUE stands in, 122 to 540 ms of an opening of 1 to 3 s in the Mac's logs of 24 December,
 # so it is priced by that job and by launches, "- C C -": CONTINUE pressed at the FIRST opening screen of a launch (a war opened by its file is not the one read
@@ -1769,6 +1791,10 @@ piece() { local n="$1"; case "$n" in
   speed-townschanged) if ! has "tc.Speed.TownsChanged" Campaign/CampaignMapActor.cpp; then out "$n" "this game has no tc.Speed.TownsChanged yet (the whole-game thread's 3ed21c434 on claude/project-thread-9ilk9l, not built in)"
     elif [ ! -e "$OPENWAR/towns-changed.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war whose first month wrecks a works"; else once "$NOW$n" townschanged "$n"; fi;;
+  speed-beet-nor|speed-beet-vin) if ! has '"beetrows"' Release2Ship.cpp; then out "$n" "this game has no row beetrows yet (the land thread's, in the update of Saturday 26 December)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
+    elif [ "$n" = speed-beet-nor ]; then once "$NOW$n" beetturns "$n" "$BEETNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
+    elif [ -e "$TICKET" ]; then once "$NOW$n" beetturns "$n" "$BEETVIN" "-TheaterLandTicket=$TICKET"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-continueahead) if ! has "tc.Speed.ContinueAhead" Campaign/CampaignSession.cpp; then out "$n" "this game has no tc.Speed.ContinueAhead yet (the whole-game thread's 4e1a3c39d on claude/project-thread-an58ml, not built in)"
     elif [ ! -e "$CONTAHEAD/continue-ahead.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no continue_ahead or month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" continueahead "$n"; fi;;
   speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
