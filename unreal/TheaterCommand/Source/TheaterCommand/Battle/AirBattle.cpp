@@ -2323,6 +2323,12 @@ bool AAirBattle::Open(const FString& Why)
 				Kit.LayOver(TEXT("battle-fx-crew.json")); // (and a man's, who jumps off a ship: Battle/DECK-CREW.md)
 			}
 		}
+		// (AIR-SCENE.md item 220: far bullets as streaks and not dots, a hit engine's smoke in one torn trail and not a string of
+		// beads, a holed radiator's vapour from nothing at the engine and not from a square end. Last, over the rows it refines)
+		if (S.Show.PassFire())
+		{
+			Kit.LayOver(TEXT("battle-fx-air-fine.json"));
+		}
 	};
 	LayRows(*Effects);
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the smoke of hit engines and old smoke %s (-TheaterAirOldEngineSmoke: soft strips, as before)."),
@@ -12862,8 +12868,9 @@ void AAirBattle::AimEye(double Real)
 	{
 		// (flying smooth: carried with the aircraft it is on and eased on to the rest, AirDesk::Overview::Look; in the
 		// show's metres, Wanted being World(Focus) here)
-		const AirShow::Vec LookWas(LookAt.Y / U, LookAt.X / U, LookAt.Z / U);
-		const AirShow::Vec LookNow = S.Over.Look(LookWas, Focus, Real);
+		// (row flyFightView: less what it was moved by for the fighter held, and moved for her anew; off, as it was)
+		const AirShow::Vec LookWas = AirShow::Vec(LookAt.Y / U, LookAt.X / U, LookAt.Z / U) - S.View.Kept();
+		const AirShow::Vec LookNow = FightViewKeep(Real, S.Over.Look(LookWas, Focus, Real), Away, Heading, Down);
 		LookAt = World(LookNow.X, LookNow.Y, LookNow.Z);
 	}
 	else if (bLookSet && !bOnShip && !bOnGuns && !bOnChutes)
@@ -12878,6 +12885,12 @@ void AAirBattle::AimEye(double Real)
 	else
 	{
 		LookAt = Wanted;
+		S.View.KeepNone(); // (a ship's, the guns' or the parachutes' picture, or a cut)
+		if (S.bFightView && !bOnShip && !bOnGuns && !bOnChutes && S.Show.Smooth() && S.bSteadyEye)
+		{
+			const AirShow::Vec LookNow = FightViewKeep(Real, Focus, Away, Heading, Down);
+			LookAt = World(LookNow.X, LookNow.Y, LookNow.Z);
+		}
 	}
 	LookWanted = Wanted;
 	bLookSet = true;

@@ -842,6 +842,11 @@ bool AirRoam::Begin(const AirShow::Show& Show, const Told& Now, double Air, bool
 		// (a new fall first; else those longest not seen, and never the last again)
 		Order = { Take::Beside, Take::Chase, Take::Past, Take::Pair, Take::Wide };
 		std::stable_sort(Order.begin(), Order.end(), [this](Take A, Take B) { return Used[static_cast<int>(A)] < Used[static_cast<int>(B)]; });
+		// (nobody is at the bombers, nor about to be: with a fighter who is after another before with them, where not a gun would fire)
+		if (std::none_of(Pressed.begin(), Pressed.end(), [](const std::pair<const int, double>& One) { return One.second >= PressSome; }))
+		{
+			std::stable_partition(Order.begin(), Order.end(), [](Take Of) { return Of == Take::Chase || Of == Take::Pair; });
+		}
 		Order.insert(Order.begin(), Take::Down);
 	}
 	const Take Last = All.empty() ? Take::None : All.back().Of;

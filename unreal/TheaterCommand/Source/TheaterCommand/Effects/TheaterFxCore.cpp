@@ -358,6 +358,7 @@ namespace TheaterFx
 			TrailLoomsGone = SafeNum(Num("game.trail_near_eye_looms.1", 0.2), TrailLoomsWhole + 0.001, 4.0, TrailLoomsWhole + 0.14);
 		}
 		SmokeForm = SafeNum(Num("game.smoke_form", 0.0), 0.0, 3.0, 0.0);
+		SmokeHeave = SafeNum(Num("game.smoke_heave", 0.0), 0.0, 1.0, 0.0);
 		TrailWideWhole = TrailWideGone = 0.0;
 		if (TrailNearWhole > 0.0 && Has("game.trail_near_eye_wide.0"))
 		{
@@ -11353,6 +11354,7 @@ namespace TheaterFx
 				Each->B = SafeNum(Each->B, 0.0, 60.0, 0.0);
 			}
 			R.bSoft = Num(P + "soft", 0.0) > 0.0;
+			R.YoungS = SafeNum(Num(P + "young_s", 0.0), 0.0, 5.0, 0.0);
 			R.Blend = SafeNum(Num(P + "blend_s", 0.0), 0.0, 30.0, 0.0);
 			R.ShadowK = Has(P + "shadow.0") ? SafeNum(Num(P + "shadow_k", 0.8), 0.0, 1.0, 0.8) : 0.0;
 			R.Shadow = Picture(P + "shadow", Rgb::FromPicture(186, 194, 208));
@@ -11795,6 +11797,7 @@ namespace TheaterFx
 			// (soft: no piece darker or paler than the next by its own dice; its density follows its width's slow wander, below)
 			B.Alpha = Row.Alpha * (0.45 + 0.55 * Ramp);
 			B.bSoft = true;
+			B.YoungS = Row.YoungS;
 			if (Row.Fold > 0.0)
 			{
 				// (art director 19:52Z: lighter folds inside it. Denser on one side and thinner on the other, the lean
@@ -19631,6 +19634,18 @@ namespace TheaterFx
 		F.Alpha = std::min(0.97, 1.05 * Laid.Alpha);
 		F.FadeIn = Every;
 		F.Hold = 0.4;
+		if (SmokeHeave > 0.0)
+		{
+			// (game.smoke_heave: what comes out together is big together and swings the same way, by slow waves of the moment it
+			// was laid at. Laid at angles of their own as well, the young billows stood off the trail like loose tufts)
+			auto Wave = [&Laid](uint32_t Salt, double Lo, double Hi) { return Flickering(Laid.TrailRun | 1u, Salt, Laid.Born, Lo, Hi); };
+			const double Swell = std::exp(0.75 * SmokeHeave * Wave(21u, 0.7, 2.6));
+			F.RMid *= Swell;
+			F.R1 *= Swell;
+			F.WakeR *= Swell;
+			F.FilmTall *= std::max(1.0, Swell);
+			F.Vel = F.Vel + (Side * Wave(22u, 0.4, 1.3) + Over * Wave(23u, 0.4, 1.3)) * (0.8 * SmokeHeave * Half * Laid.Drag);
+		}
 		Bits.push_back(F);
 	}
 
@@ -23302,6 +23317,10 @@ namespace TheaterFx
 		{
 			A *= Paled(Age);
 		}
+		if (B.YoungS > 0.0)
+		{
+			A *= Clamp01(Age / B.YoungS); // (young_s: vapour thickens as it leaves the engine. At its full density from the first inch, the strip began in a blunt end square across the cowling)
+		}
 		// (Bit::StandA: a far trail's short piece standing in for the bar to be laid over it, until it is)
 		auto Stands = [this](uint32_t Run_, unsigned Bars_)
 		{
@@ -23482,6 +23501,10 @@ namespace TheaterFx
 				const double Pales = PaleByT > 0.0 && B.Back.PaleTo >= 0.0 ? Clamp01((AgeT - PaleFromT) / std::max(PaleByT - PaleFromT, 1e-6)) : 0.0;
 				const double Bar = B.Back.StandA * S * S * (3.0 - 2.0 * S) * (1.0 - (1.0 - std::min(1.0, B.Back.PaleTo)) * Pales * Pales * (3.0 - 2.0 * Pales));
 				TailA = 1.0 - (1.0 - Clamp01(TailA)) * (1.0 - Clamp01(Bar * FrayFar));
+			}
+			if (B.YoungS > 0.0)
+			{
+				TailA *= Clamp01(AgeT / B.YoungS);
 			}
 			if (B.Back.LumpsFrom >= 0.0 && FT > B.Back.LumpsFrom)
 			{
@@ -25308,6 +25331,7 @@ namespace TheaterFx
 				B.Alpha *= 0.02;
 			}
 			B.bSoft = Row.bSoft && B.Ribbon > 0.0;
+			B.YoungS = B.bSoft ? Row.YoungS : 0.0;
 			B.FadeIn = 0.0005;
 			B.Hold = 1.0;
 			B.Heart = 0.7;
