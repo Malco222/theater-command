@@ -10,6 +10,7 @@ import { planSea } from '../../../src/campaign/seareserves';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import type { Game } from '../../../src/campaign/types';
 import { reasons, worth } from './moves-attacks';
+import { lookRow } from './moves-look';
 import { NOT_UP, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** The shores the page shows one by one; the rest are named in one line. */
@@ -100,6 +101,8 @@ export function shoreHalf(s: Game, up: boolean, behind: Behind = () => ''): Shor
   // (Nor nothing where a large army stands with the enemy's shore across the water, whatever front there is elsewhere: it waits for this list.)
   const waits = !n && front && (planSea(s, planReserves(s))?.poised.length ?? 0) > 0;
   if (!n && (front && !waits || !(p.strong.length + p.wild.length + p.dark.length))) return NONE;
+  // (Where shores stand on the list already, the line that names the dark ones is enough.)
+  const look = n ? null : lookRow(s, up, p.dark);
   const carry = p.ships >= p.lift ? `Your ships carry ${corpsN(p.lift)} a month.` : p.ships > 0 ? `Your ships can carry ${p.ships} more corps this month.` : 'Your ships are all at sea this month.';
   return {
     top: [], head: n ? `${n === 1 ? 'One shore' : `${n} shores`} you could land on` : '',
@@ -108,6 +111,7 @@ export function shoreHalf(s: Game, up: boolean, behind: Behind = () => ''): Shor
       text: [`${n ? 'Each landing is your own call, so no button orders them all. The chance is your staff\'s estimate, not a promise.' : 'Your staff names no shore it would land on this month.'} ${carry}`, ...unlisted(s, p)].join('\n'),
       rows: [
         ...p.shores.slice(0, ROWS).map((x, i) => shoreRow(s, up, x, worth(s, x.to, why), open[i])),
+        ...(look ? [look] : []),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${name(s, x.to)} (${chance(x)})`))}.`], buttons: [] }] : []),
       ],
     }],
