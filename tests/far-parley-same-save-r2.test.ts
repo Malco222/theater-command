@@ -71,6 +71,11 @@
 // plainer words (f03629e10: "Attackers with some battles behind them, defenders new to battle"). Both wars were played on
 // a84a3cd39 (on which this test passed whole) and on the joined tree 3c90ef917, every month's save laid beside its fellow,
 // field by field: they differ in the reports' lines alone (the first save of the war nobody plays, which has none, is the same).
+// Retaken on the campaign's fourth batch of mends (26 December 2026, 7af51dd03). Two changes in it have no switch and change
+// sentences a save keeps, and nothing else in it: a battle's report says "2 divisions' worth", not "2.0", and an order of
+// the war cabinet speaks of a chance ("gives you all but certain success"), not of odds. Both wars were played on 467be9a94
+// (on which this test passed whole) and on that head, the one nobody plays to month thirty-four, every month's save laid
+// beside its fellow, field by field: they differ in the reports' lines, seated Japan's order and the headlines that carry it.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
