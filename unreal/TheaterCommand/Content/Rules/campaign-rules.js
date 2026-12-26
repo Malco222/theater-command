@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f74d8411d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 37197f2e8 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -110222,11 +110222,11 @@
     if (!W3 || !seaWar(g2) || !n?.alive || n.sealift <= 0 || !n.atWar.length) return;
     const truly = trueWatchOn(g2) && att !== g2.human && hopShores(g2, att) !== null;
     const idle = (r) => r.units.reduce((s, u) => s + (u.nat === att && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.airborne && !u.town ? 1 : 0), 0);
-    const quaysOf2 = (least) => g2.regions.filter((r) => r.port && r.seas.length > 0 && allied(g2, att, r.ctrl) && idle(r) >= least && !harbourShut(g2, att, r)).sort((a, b) => idle(b) - idle(a) || a.id - b.id);
-    const quays = quaysOf2(W3.corps);
+    const quaysOf3 = (least) => g2.regions.filter((r) => r.port && r.seas.length > 0 && allied(g2, att, r.ctrl) && idle(r) >= least && !harbourShut(g2, att, r)).sort((a, b) => idle(b) - idle(a) || a.id - b.id);
+    const quays = quaysOf3(W3.corps);
     const lost = att === g2.human ? [] : g2.regions.filter((r) => r.owner === att && r.ctrl !== att && r.seas.length > 0 && lostOverSea(g2, att, r));
     if (!quays.length && !lost.length) return;
-    const lone = lost.length ? quaysOf2(1) : quays;
+    const lone = lost.length ? quaysOf3(1) : quays;
     const byLand = armyReach(g2, att);
     const kept16 = seaKept();
     for (const d of [...n.atWar].sort()) {
@@ -124430,9 +124430,13 @@
   function markOf4(g2, me, told4) {
     let n = 0;
     for (const c of g2.corps) if (!c.dead && c.nat === me) n++;
-    let held5 = 7;
-    for (const r of g2.regions) held5 = Math.imul(held5, 31) + r.ctrl.charCodeAt(0) + (r.ctrl.charCodeAt(1) || 0) * 7 | 0;
-    return [g2.turn, n, held5, g2.reports.length, g2.nations[me].atWar.join(), g2.nations[me].sealift, Object.keys(g2.flags).length, g2.flags[`st:aim:${me}`] ?? 0, g2.flags[`st:quay:${me}`] ?? 0, told4.length].join("|");
+    let held5 = 7, works3 = 0;
+    for (const r of g2.regions) {
+      held5 = Math.imul(held5, 31) + r.ctrl.charCodeAt(0) + (r.ctrl.charCodeAt(1) || 0) * 7 | 0;
+      if (g2.flags[flagName("fwn:", r.id)] !== void 0) works3++;
+    }
+    const mark4 = [g2.turn, n, held5, g2.reports.length, g2.nations[me].atWar.join(), g2.nations[me].sealift, Object.keys(g2.flags).length - 3 * works3, g2.flags[`st:aim:${me}`] ?? 0, g2.flags[`st:quay:${me}`] ?? 0, told4.length].join("|");
+    return { mark: mark4, works: works3 };
   }
   function landRound(g2, me, at14) {
     const out = /* @__PURE__ */ new Set([at14]);
@@ -124498,18 +124502,32 @@
   function waysOver(g2, told4 = []) {
     const me = g2.human;
     if (!me || !wayOverOn(g2) || g2.flags.open !== 1 || !g2.nations[me]?.alive || !g2.nations[me].atWar.length || !humanUp(g2) || onEve(g2)) return [];
-    const mark4 = markOf4(g2, me, told4), had = kept9.get(g2);
-    if (had?.mark === mark4) return had.ways;
-    const ways2 = seaReadingKept(g2, seaKept(), () => skyReadingKept(g2, skyKept(), () => read4(g2, me, told4)));
-    kept9.set(g2, { mark: mark4, ways: ways2 });
+    const { mark: mark4, works: works3 } = markOf4(g2, me, told4), had = kept9.get(g2);
+    if (had?.mark === mark4 && had.works === works3) return had.ways;
+    const who2 = whoCouldGo(g2, me), names8 = who2 ? whoNames(g2, me, who2) : "";
+    if (had?.mark === mark4 && had.who === names8 && (!who2 || had.from === quayNames(quaysOf2(g2, me, who2, had.seen)))) {
+      had.works = works3;
+      return had.ways;
+    }
+    const seen2 = { looks: /* @__PURE__ */ new Map(), sails: /* @__PURE__ */ new Map() };
+    let from3 = "", ways2 = [];
+    if (who2) seaReadingKept(g2, seaKept(), () => skyReadingKept(g2, skyKept(), () => {
+      const at14 = quaysOf2(g2, me, who2, seen2);
+      from3 = quayNames(at14);
+      ways2 = read4(g2, me, told4, who2, at14);
+    }));
+    kept9.set(g2, { mark: mark4, works: works3, who: names8, from: from3, seen: seen2, ways: ways2 });
     return ways2;
   }
-  function read4(g2, me, told4) {
+  var forceNames = (l) => l.map((x) => `${x.c.id}@${x.c.reg}${x.by}${x.months}`).join();
+  var whoNames = (g2, me, w) => [w.foes.map((x) => `${x}${ashoreIn(g2, me, x, w.own)}.${onSoil(g2, me, x)}`).join(), w.pool.map((c) => `${c.id}@${c.reg}`).join(), ...[...w.bound].map(([to, l]) => `${to}:${forceNames(l)}`)].join("|");
+  var quayNames = (w) => w.quays.map((q) => `${q.q.id}:${forceNames(q.force)}`).join("|");
+  function whoCouldGo(g2, me) {
     const plan2 = plannedCrossing(g2, me), his3 = plan2 ? foeBehind(g2, me, plan2.to) : null;
     const own4 = ownFronts(g2, me), far2 = farFoes(g2, me, own4), foes = his3 && !far2.includes(his3) ? [...far2, his3] : far2;
-    if (!foes.length) return [];
+    if (!foes.length) return null;
     ensureSupply(g2);
-    const sight2 = sightOf(g2, me), shores = foeShores(g2, me), lift2 = g2.nations[me].sealift;
+    const sight2 = sightOf(g2, me);
     const sworn = boundBy(g2), spare4 = /* @__PURE__ */ new Set(), res = reservesOf(g2, sight2);
     for (const s of res?.stays ?? []) if (s.why === "sea" || s.why === "cut" || s.why === "plan" || s.why === "camp") for (const c of s.corps) spare4.add(c);
     if (res?.eve) for (const c of res.waiting) spare4.add(c);
@@ -124553,8 +124571,10 @@
         pool.push(c);
       }
     }
-    if (!pool.length && !bound3.size && !plan2) return [];
-    const looks = /* @__PURE__ */ new Map(), sails2 = /* @__PURE__ */ new Map();
+    return pool.length || bound3.size || plan2 ? { plan: plan2, his: his3, own: own4, far: far2, foes, sight: sight2, pool, bound: bound3 } : null;
+  }
+  function quaysOf2(g2, me, { plan: plan2, pool, bound: bound3 }, { looks, sails: sails2 }) {
+    const lift2 = g2.nations[me].sealift;
     const reachOf7 = (c) => {
       const key11 = `${c.reg}|${c.kind}|${c.ap}|${c.apMax}`;
       let l = looks.get(key11);
@@ -124586,14 +124606,14 @@
       const order3 = all.map((w, i) => ({ w, k: rank2(w, i) })).sort((a, b) => a.k - b.k || a.w.months - b.w.months || strength4(b.w.c) - strength4(a.w.c) || a.w.c.id - b.w.c.id);
       all.length = 0;
       for (const x of order3) all.push(x.w);
-      const out2 = [], others2 = q.units.filter((u) => !u.dead && !pool.includes(u));
+      const out = [], others2 = q.units.filter((u) => !u.dead && !pool.includes(u));
       let bySea2 = 0;
       for (const w of all) {
-        if (out2.length >= WAYOVER.force) break;
-        if (w.by !== "there" && !roomForAll(g2, q, [...others2.filter((u) => allied(g2, u.nat, me)), ...out2.map((x) => x.c), w.c])) continue;
-        out2.push(w.by === "sea" ? { ...w, months: Math.max(w.months, Math.ceil(++bySea2 / Math.max(1, lift2))) } : w);
+        if (out.length >= WAYOVER.force) break;
+        if (w.by !== "there" && !roomForAll(g2, q, [...others2.filter((u) => allied(g2, u.nat, me)), ...out.map((x) => x.c), w.c])) continue;
+        out.push(w.by === "sea" ? { ...w, months: Math.max(w.months, Math.ceil(++bySea2 / Math.max(1, lift2))) } : w);
       }
-      return out2;
+      return out;
     };
     const quays = /* @__PURE__ */ new Map();
     for (const r of g2.regions) {
@@ -124604,7 +124624,11 @@
       const k = r.seas.join(), had = quays.get(k);
       if (!had || r.id === plan2?.from.id || had.q.id !== plan2?.from.id && (months10 < had.months || months10 === had.months && Number(r.ctrl === me) > Number(had.q.ctrl === me))) quays.set(k, { q: r, force: force5, months: months10 });
     }
-    if (!quays.size) return [];
+    return { quays: [...quays.values()], forceAt };
+  }
+  function read4(g2, me, told4, { plan: plan2, his: his3, own: own4, far: far2, foes, sight: sight2 }, { quays, forceAt }) {
+    if (!quays.length) return [];
+    const shores = foeShores(g2, me), lift2 = g2.nations[me].sealift;
     const decks = g2.airFleets.some((f) => f.nat === me && f.ship !== void 0 && f.ftr > 0), skies = /* @__PURE__ */ new Map();
     let ours2 = null;
     const skyOf2 = (b) => {
@@ -124627,7 +124651,7 @@
       const near4 = ashore2 ? g2.regions.filter((r) => r.seas.length > 0 && land2.has(r.id) && atWar(g2, me, r.ctrl) && (beside3(r) || r.nb.some((j) => beside3(g2.regions[j])))) : [];
       const rowsFor2 = (kind, beaches) => {
         const rows2 = [];
-        for (const q of quays.values()) for (const { b, hops: hops2 } of beaches) {
+        for (const q of quays) for (const { b, hops: hops2 } of beaches) {
           if (beside3(b) && byLand(b) && !(plan2?.from.id === q.q.id && plan2.to.id === b.id)) continue;
           const heavy2 = Math.min(1, q.force.reduce((n, w) => n + strength4(w.c), 0) / (2 * WAYOVER.force));
           const look = lookAcross(g2, me, q.q, b, null);
@@ -124672,11 +124696,11 @@
       rows.sort((a, b) => b.s - a.s || a.b.id - b.b.id || a.q.q.id - b.q.q.id);
       let best = null, next = null;
       const each3 = rows.filter((r, i) => rows.findIndex((x) => x.b === r.b) === i);
-      const looks2 = each3.slice(0, 4), more = each3.slice(4).filter((r) => r !== named10 && sight2[r.b.id] > 0).slice(0, WAYOVER.again);
-      if (named10 && !looks2.includes(named10)) looks2.push(named10);
-      for (let i = 0; i < looks2.length || more.length && !best?.w.fair && !next?.w.fair; i++) {
-        if (i >= looks2.length) looks2.push(more.shift());
-        const r = looks2[i];
+      const looks = each3.slice(0, 4), more = each3.slice(4).filter((r) => r !== named10 && sight2[r.b.id] > 0).slice(0, WAYOVER.again);
+      if (named10 && !looks.includes(named10)) looks.push(named10);
+      for (let i = 0; i < looks.length || more.length && !best?.w.fair && !next?.w.fair; i++) {
+        if (i >= looks.length) looks.push(more.shift());
+        const r = looks[i];
         const waits4 = r === named10 && r.look.barred !== "lift" && coverWaits(g2, me);
         const w = weigh7(g2, me, foe, r.kind, r.q.q, r.b, r.hops, r.look, r.q.force, sight2, lift2, told4, eyeAt, waits4);
         w.ashore = ashore2;
