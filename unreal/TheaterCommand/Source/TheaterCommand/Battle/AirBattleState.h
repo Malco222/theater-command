@@ -7,6 +7,7 @@
 #include "Battle/AirCityHouses.h"
 #include "Battle/AirClashFilm.h"
 #include "Battle/AirCrashFilm.h"
+#include "Battle/AirLastShot.h"
 #include "Battle/AirRoam.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
@@ -207,6 +208,12 @@ struct FAirBattleState
 	FVector RoamAsked = FVector::ZeroVector;
 	std::vector<int> RoamHeld;
 	bool bRoamHand = false, bRoamSaid = false;
+	/** (Release 2) The Battle rules card's "The survivors fly home" (FLandLive's rule "flyLastShot"), read once as the battle opens: the
+	 * last shot, the battle time the aircraft are drawn at once the battle is over (-1 before), and for how many real seconds
+	 * they have been flown on (AirBattleLast.cpp). Off, nothing of it runs, and the picture stands as the battle ends. */
+	bool bLastShot = false;
+	AirLastShot LastShot;
+	double FlownT = -1.0, FlownFor = 0.0;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const

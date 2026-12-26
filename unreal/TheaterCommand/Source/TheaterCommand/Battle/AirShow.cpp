@@ -608,6 +608,52 @@ namespace AirShow
 		}
 	}
 
+	void Show::FlyOn(double Till)
+	{
+		for (int Made = 0; Made < 240 && !Views.empty() && Views.back().T < Till - 1e-9; ++Made)
+		{
+			// (the way each flew: from the view that is most of a battle second older, its places being told to the decimetre)
+			const View Last = Views.back();
+			const View* Was = nullptr;
+			for (size_t K = Views.size() - 1; K-- > 0;)
+			{
+				Was = &Views[K];
+				if (Last.T - Was->T > 0.9) break;
+			}
+			std::vector<Group> On;
+			for (const auto& Pair : Last.Groups)
+			{
+				Group G = Pair.second;
+				G.Engaged = G.Quarry = -1;
+				G.Firing.clear();
+				G.Flak.clear();
+				if (G.Doing != Act::Down && G.Doing != Act::Idle)
+				{
+					Vec Went;
+					if (Was && Last.T - Was->T > 0.05)
+					{
+						const auto Before = Was->Groups.find(Pair.first);
+						if (Before != Was->Groups.end())
+						{
+							const double Per = 1.0 / (Last.T - Was->T);
+							Went = Vec(G.X - Before->second.X, G.Y - Before->second.Y, G.Alt - Before->second.Alt) * Per;
+						}
+					}
+					// (one that circled in a fight, or hung on a view's edge: the way it faces, at a cruise)
+					const double Cruise = (G.bFighter ? 95.0 : 75.0) * Scale;
+					if (Flat(Went) < 0.4 * Cruise) Went = Vec(std::sin(G.Face), std::cos(G.Face), 0.0) * Cruise;
+					G.Doing = Act::March;
+					G.Face = std::atan2(Went.X, Went.Y);
+					G.X += Went.X;
+					G.Y += Went.Y;
+					// (level from here on: one still climbing or letting down would do so for as long as he looks)
+				}
+				On.push_back(G);
+			}
+			Take(Last.T + 1.0, On, {}, {});
+		}
+	}
+
 	void Show::Interpolate()
 	{
 		Now.clear();
@@ -11362,6 +11408,7 @@ namespace AirShow
 			P.bShown = C.bShown;
 			P.bOnGround = C.Doing == Role::Ground;
 			P.bFalling = C.Doing == Role::Fall;
+			P.bBurning = C.TrailKey != 0 && C.TrailKind == "fire";
 			P.bFiring = C.bFiring || (C.bLaneGuns && C.bLaneRun && C.Doing == Role::Dive);
 			P.Target = C.bFighter && C.Doing == Role::Fight ? C.Target : -1;
 			P.Task = C.bFighter ? C.Task : "";

@@ -1242,6 +1242,31 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The survivors fly home (AIR-SCENE.md item 213, release 2, 26 December 2026; the row flyLastShot; Brian's "i want the air
+# battles to be grand and epic feeling"). air_last_test, over every recorded raid played to its end and flown on for a minute and a
+# half, once for each side: nobody jumps, fires or is struck down any more, they go on at an aircraft's speed; the last shot begins
+# in the first frame, close beside one of them, who stays in the picture as it falls back until those about her are in it; no fast
+# turn, nobody near the eye, never in the ground or the cloud; his hand ends it; and the scene's side, read from its source. Four
+# raids at a time, under a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_last_test.cpp" "$SRC/Battle/AirLastShot.cpp" "$SRC/Battle/AirRoam.cpp" "$SRC/Battle/AirView.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirClashFilm.cpp" "$SRC/Battle/AirCrashFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_last_test" -pthread; then echo "FAIL: air_last_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_last_test*.txt
+  if "$OUT/air_last_test" --source "$SRC" > "$OUT/air_last_test-source.txt" \
+    && { for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+           printf '%s\0%s\0%s\0' --high "$R" "$OUT/air_last_test--high-$(basename "$R" .json).txt"
+         done
+         for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu}.json; do printf '%s\0%s\0%s\0' "" "$R" "$OUT/air_last_test-$(basename "$R" .json).txt"; done
+       } | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_last_test"; then
+    echo "pass: the survivors fly home ($C)"
+  else
+    echo "FAIL: the survivors fly home ($C; $OUT/air_last_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_last_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Rough air (AIR-SCENE.md item 211, release 2, 26 December 2026; the row flyRoughAir; Brian's "make it more realistic, and
 # dramatic battles"). air_rough_test: the law (the gusts stand in the air, a burst brings up the wing over it, she is fought back
 # level, never more of it than there is room for, what is hers stays on her); over every recorded raid, the bombers ride by what

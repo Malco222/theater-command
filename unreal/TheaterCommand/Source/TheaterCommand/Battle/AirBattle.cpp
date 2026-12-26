@@ -1501,6 +1501,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
 	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
 	RoamRead(); // (the row "flyRoam", read once as the battle opens; off, nothing of it runs)
+	LastRead(); // (the row "flyLastShot", read once as the battle opens; off, nothing of it runs)
 	BailFilmRead(); // (the row "flyBailFilm", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
@@ -1629,6 +1630,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
 	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
 	RoamRead(); // (the row "flyRoam", read once as the battle opens; off, nothing of it runs)
+	LastRead(); // (the row "flyLastShot", read once as the battle opens; off, nothing of it runs)
 	BailFilmRead(); // (the row "flyBailFilm", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, First.Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
@@ -5679,7 +5681,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
-		S.Show.Advance(S.BattleT);
+		S.Show.Advance(LastFlown(Real, S.BattleT)); // (the row "flyLastShot": the battle over, they fly on home; off, S.BattleT)
 	}
 	RoughStep(); // (the row "flyRoughAir": what the gusts and this frame's bursts lay over each aircraft; off, nothing)
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
@@ -5762,6 +5764,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	ClashLook(Real, Clocked > 0.0); // (release 2, row flyClashFilm: the first attack, filmed; off, nothing)
 	BailLook(Real, Clocked > 0.0); // (release 2, row flyBailFilm: a crew that bails out, filmed; off, nothing)
 	RoamLook(Real, Clocked > 0.0); // (release 2, row flyRoam: about the battle while his hands are off, after all of those; off, nothing)
+	LastLook(Real); // (release 2, row flyLastShot: the battle over, those who are left on their way home; off, nothing)
 	// (release 2, row flyCrewRadio: the crew radio steps on the show just advanced and on its effects, before they are
 	// played and cleared; off, S.Radio is null and nothing here runs)
 	if (S.Radio)
@@ -10266,6 +10269,7 @@ void AAirBattle::Draw(double Real)
 			|| (bBombEyeOn && S.ClashFilm.On() && S.ClashFilm.Now().Plane == P.Key) // (row flyClashFilm: the one gone in behind, or beside)
 			|| (bBombEyeOn && S.CrashFilm.On() && S.CrashFilm.Now().Plane == P.Key) // (row flyCrashFilm: the one about to be struck)
 			|| (bBombEyeOn && S.Roam.On() && S.Roam.Now().Plane == P.Key) // (row flyRoam: the one it is with)
+			|| (bBombEyeOn && S.LastShot.On() && S.LastShot.Now().Plane == P.Key) // (row flyLastShot: the one it begins beside)
 			|| (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
@@ -11624,7 +11628,9 @@ bool AAirBattle::BombEyeAim(double Real)
 	const bool bCrash = !bLookBack && !bShips && !bCrew && !bClash && S.CrashFilm.On();
 	// (the row flyRoam: about the battle while his hands are off, the same way again; it gives way to all of them, and to the bombs)
 	const bool bRoams = !bLookBack && !bShips && !bCrew && !bClash && !bCrash && S.Roam.On() && S.BombEye.Now().What == AirDesk::BombEye::Part::None;
-	const AirDesk::BombEye::Shot& Shot = bLookBack ? S.LookBack.Now() : bShips ? S.ShipFilm.Now() : bCrew ? S.BailFilm.Now() : bClash ? S.ClashFilm.Now() : bCrash ? S.CrashFilm.Now() : bRoams ? S.Roam.Now() : S.BombEye.Now();
+	// (the row flyLastShot: the battle over, the last of them all the same way: LastLook ends every other as it begins)
+	const bool bLast = S.LastShot.On();
+	const AirDesk::BombEye::Shot& Shot = bLast ? S.LastShot.Now() : bLookBack ? S.LookBack.Now() : bShips ? S.ShipFilm.Now() : bCrew ? S.BailFilm.Now() : bClash ? S.ClashFilm.Now() : bCrash ? S.CrashFilm.Now() : bRoams ? S.Roam.Now() : S.BombEye.Now();
 	const FVector Asked(Distance, Yaw, Pitch);
 	const bool bHis = S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0
 		|| (bBombEyeOn && (S.Hand != S.BombEyeHand || S.ZoomWant >= 0.0 || !Asked.Equals(BombEyeAsked, 1e-3)));
@@ -11634,7 +11640,12 @@ bool AAirBattle::BombEyeAim(double Real)
 	}
 	if (Shot.What == AirDesk::BombEye::Part::None || bHis)
 	{
-		if (bHis && bLookBack)
+		if (bHis && bLast)
+		{
+			S.LastShot.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the last shot given up after %.1f real s: the camera is his."), S.LastShot.Shown);
+		}
+		else if (bHis && bLookBack)
 		{
 			S.LookBack.GiveUp();
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the last look back given up: the camera is his."));
@@ -11678,7 +11689,7 @@ bool AAirBattle::BombEyeAim(double Real)
 		}
 		return false;
 	}
-	if (!bBombEyeOn && !bLookBack && !bShips && !bCrew && !bClash && !bCrash && !bRoams)
+	if (!bBombEyeOn && !bLast && !bLookBack && !bShips && !bCrew && !bClash && !bCrash && !bRoams)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye on group %d, bomber %d."), S.BombEye.Box(), Shot.Plane);
 	}
@@ -12040,6 +12051,11 @@ void AAirBattle::AimEye(double Real)
 	}
 	// (and the row flyRoam: about the battle while his hands are off, AirRoam, where none of those six is on)
 	if (S.bRoam && !S.bBombEye && !S.bCityBurns && !S.bShipFilm && !S.bBailFilm && !S.bClashFilm && !S.bCrashFilm && BombEyeAim(Real))
+	{
+		return;
+	}
+	// (and the row flyLastShot: the battle over, AirLastShot, where none of those seven is on)
+	if (S.bLastShot && !S.bRoam && !S.bBombEye && !S.bCityBurns && !S.bShipFilm && !S.bBailFilm && !S.bClashFilm && !S.bCrashFilm && BombEyeAim(Real))
 	{
 		return;
 	}

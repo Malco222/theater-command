@@ -149,7 +149,7 @@ double AirRoam::Worth(const AirShow::Show& Show, const Vec& Eye, const Vec& Goes
 		{
 			continue;
 		}
-		const Vec D = P.At + GoesOf(P) * After - From;
+		const Vec D = (After > 0.0 ? P.At + GoesOf(P) * After : P.At) - From;
 		const double Z = D.Dot(F);
 		if (Z < 15.0)
 		{
