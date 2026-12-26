@@ -21,7 +21,8 @@ struct HullWashFns
 	{
 		float Most = max(max(sqrt(FlowX.x * FlowX.x + FlowX.y * FlowX.y), sqrt(FlowY.x * FlowY.x + FlowY.y * FlowY.y)), 1e-4f);
 		// (thrown up, it is drawn out upward: tongues and holes taller than they are wide)
-		float4 Broad = FS_READ(Lace, Two(Flow.x * 0.071f, Flow.y * 0.031f + 0.13f), Two(FlowX.x * 0.071f, FlowX.y * 0.031f), Two(FlowY.x * 0.071f, FlowY.y * 0.031f));
+		// (read a little aslant along her: straight along, a hole in it came back every 14 metres of her side)
+		float4 Broad = FS_READ(Lace, Two(Flow.x * 0.071f, Flow.y * 0.031f + Flow.x * 0.017f + 0.13f), Two(FlowX.x * 0.071f, FlowX.y * 0.031f + FlowX.x * 0.017f), Two(FlowY.x * 0.071f, FlowY.y * 0.031f + FlowY.x * 0.017f));
 		// (strands, not cells: cells lay on dark plates like cracked ice. And they lean aft, for she goes on under them)
 		float2 Near = Two((Flow.x - 0.55f * Flow.y) * 0.31f + 0.22f * Broad.w, Flow.y * 0.080f), NearX = Two((FlowX.x - 0.55f * FlowX.y) * 0.31f, FlowX.y * 0.080f), NearY = Two((FlowY.x - 0.55f * FlowY.y) * 0.31f, FlowY.y * 0.080f);
 		float4 Raft = FS_READ(Lace, Near, NearX, NearY);
@@ -30,10 +31,11 @@ struct HullWashFns
 		float Far = saturate(Most * 2.6f - 0.35f);
 		float Net = lerp(0.34f * Raft.x + 0.66f * (1.0f - Fine.z), Broad.x, 0.26f + 0.44f * Far);
 		// (its top is no line drawn along her: here a tongue leaps, there it has fallen back already, the more so the higher)
-		float2 Tall = Two((Flow.x - 1.1f * Flow.y) * 0.117f + 0.41f, Flow.y * 0.013f + 0.37f);
-		float4 Leaps = FS_READ(Lace, Tall, Two((FlowX.x - 1.1f * FlowX.y) * 0.117f, FlowX.y * 0.013f), Two((FlowY.x - 1.1f * FlowY.y) * 0.117f, FlowY.y * 0.013f));
+		float2 Tall = Two((Flow.x - 1.1f * Flow.y) * 0.117f + 0.41f, Flow.y * 0.013f + Flow.x * 0.023f + 0.37f);
+		float4 Leaps = FS_READ(Lace, Tall, Two((FlowX.x - 1.1f * FlowX.y) * 0.117f, FlowX.y * 0.013f + FlowX.x * 0.023f), Two((FlowY.x - 1.1f * FlowY.y) * 0.117f, FlowY.y * 0.013f + FlowY.x * 0.023f));
 		float Tongue = saturate(0.5f + 1.35f * (0.60f * Leaps.w + 0.40f * (1.0f - Leaps.x) - 0.5f));
-		float Thick = saturate(Mark.x * lerp(0.34f + 1.10f * Tongue, 0.28f + 1.30f * Tongue, Ease(-2.4f, 0.1f, Flow.y)));
+		// (by the sea it is whole; the tongues are for what is thrown above that)
+		float Thick = saturate(Mark.x * lerp(0.86f + 0.30f * Tongue, 0.28f + 1.30f * Tongue, Ease(0.5f, 6.0f, Flow.y)));
 		float New = lerp(Ease(0.0f, 0.40f, Thick * 1.36f - 0.98f * Net - 0.12f * Fine.y - 0.10f), Ease(0.0f, 0.50f, Thick * 1.40f - 0.80f * Broad.x - 0.06f) * (0.40f + 0.50f * Thick), Far);
 		// (what runs off her: a sheen of thin broad runs, some of them white, where it runs together; never a comb of them. The
 		// picture's long streaks, turned upright: its cells lay on dark steel as curls of paint)

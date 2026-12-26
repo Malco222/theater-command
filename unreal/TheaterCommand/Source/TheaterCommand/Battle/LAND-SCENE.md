@@ -3408,11 +3408,12 @@ the whole battle plays again in 20 real seconds on a map seen from straight abov
   card still and takes `12-replay-start`, `13-replay-half-way` and `14-replay-end`, then CLOSE.
 - Switch: the ship list's row `replaymap` (`-TheaterReplayMap`). Off: nothing laid, nothing drawn.
 
-## Grand land battles (release 2, off until Brian has picked them)
+## Grand land battles (release 2, on for the update after 26 December 2026)
 
 Brian, 25 December 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
 battles", "make it realistic and cinimatic feeling"; 26 December: "make it more realistic, and dramatic battles" (the
-last of them). Five rows, each a trial word of its own; with all of them off the scene
+last of them). On since 26 December by the coordinator's choice, not his pick, and only where the Mac shows them right and smooth.
+Five rows, each a trial word of its own; with all of them off the scene
 and the film are the ones they were (the film to the bit: `Tools/land_grand/digest-*.txt`). None adds a man, a gun or a
 tank: what they show is what the battle has.
 
@@ -3459,7 +3460,9 @@ tank: what they show is what the battle has.
   second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
   three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
   comes near; no rule of the battle knows of it.
-  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200. Beyond 170 m each fire's share grows smaller
+  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200. That film is of burning oil: the thick dark soot
+    round its flames is taken off here (`FlameSoot`, `FlameWhole`, `SootLeft`), and a card goes out toward its sides (`FlameSides`),
+    or each shows its square corners in dull red. Beyond 170 m each fire's share grows smaller
     with its distance and its cards wider, so the line stays a line and not a string of beads; along it the fire stands high in
     places and creeps in others (`High`), which moves with it. Every burning square gives off two billows of smoke that roll off with
     the wind: the late pictures of the shell burst's film (`T_LandBurst`, 20 to 61; round puffs read as balls however they were

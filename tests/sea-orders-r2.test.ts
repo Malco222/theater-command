@@ -5,7 +5,7 @@
 // is as it was, and the two new ones are refused. Positions are set by hand between steps, as the field's own tests do.
 import { describe, expect, it } from 'vitest';
 import { DT, type Side } from '../src/battle/core/types';
-import { seaDesk } from '../src/battle/sea/desk';
+import { minutesToRange, seaDesk } from '../src/battle/sea/desk';
 import { SEA } from '../src/battle/sea/numbers';
 import { SeaSim } from '../src/battle/sea/sim';
 import { plainTicket, seaOrdersOn, type PlainFleet } from '../src/battle/sea/ticket';
@@ -102,6 +102,43 @@ describe("the admiral's orders", () => {
     expect(answer(false).said).toHaveLength(0);
     expect(answer(true, false).said).toHaveLength(0);
   });
+
+  it('ships without an order of their own keep company with the heavier ones that turned side-on, and lose it with them', () => {
+    const { sim, of } = field(true), big = of('att', 'bb');
+    // (their torpedo runs are another matter: none here)
+    const near = (u: SeaUnit): number => Math.min(...big.map((b) => Math.hypot(b.x - u.x, b.y - u.y)));
+    const small = [...of('att', 'ca'), ...of('att', 'dd')];
+    expect(order(sim, { do: 'sea:broadside', units: big.map((u) => u.id) })).toBe(true);
+    steps(sim, 90);
+    for (const u of small) expect(Math.abs(Math.sin((u.face - big[0].face) / 2)), u.name).toBeLessThan(0.1);
+    // They go no nearer the enemy than the ships they keep with, and are still by them when the guns meet.
+    const start = small.map(near);
+    while ((sim as any).contactAt === null) sim.step();
+    small.forEach((u, i) => expect(near(u), u.name).toBeLessThan(start[i] + 300));
+    // The desk shows them as they are: with no order of their own.
+    for (const u of small) expect(seaDesk(sim, 'att').orders[u.id], u.name).toBeUndefined();
+    // Told to go in, they go; the heavier ships sent elsewhere, the rest fight on by themselves.
+    const [dd] = of('att', 'dd'), [foe] = of('def', 'bb');
+    order(sim, { do: 'attack', units: [dd.id], target: foe.id });
+    steps(sim, 20);
+    expect(Math.abs(Math.sin((dd.face - big[0].face) / 2)), 'an order of her own').toBeGreaterThan(0.3);
+  });
+
+  it('between equal fleets the side that turns its battleships side-on wins at least as often as one that gives no order', () => {
+    const won = (orders: boolean): number => {
+      let n = 0;
+      for (let seed = 0; seed < 10; seed++) for (const me of ['att', 'def'] as const) {
+        const sim = new SeaSim(plainTicket({ att: [LINE], def: [FOES], seed: seed * 7919 + 11, human: me, admiral: true }));
+        while (!sim.over && minutesToRange(sim, me) > 2) sim.step();
+        if (orders) sim.command({ do: 'sea:broadside', units: sim.units.filter((u) => u.side === me && u.extra.cls === 'bb').map((u) => u.id) }, me);
+        while (!sim.over) sim.step();
+        if (sim.over.winner === me) n++;
+      }
+      return n;
+    };
+    // (left to their captains the cruisers and destroyers steamed on alone, and the side that turned won 4 or 5 of 20)
+    expect(won(true)).toBeGreaterThanOrEqual(won(false));
+  }, 60_000);
 
   it('carriers have no broadside, and with the rule off neither new order is taken', () => {
     const off = field(false), ids = off.of('att', 'bb').map((u) => u.id);

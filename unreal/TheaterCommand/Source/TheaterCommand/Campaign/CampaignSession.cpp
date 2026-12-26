@@ -1671,6 +1671,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("ownWater"), Out.bOwnWater); // (release 2, the sea field's own water: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaOrders"), Out.bSeaOrders); // (release 2, the sea field's admiral: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaNights"), Out.bSeaNights); // (release 2, the sea field by night: battle/sea/ticket.ts)
+	Object->TryGetBoolField(TEXT("seaGuns"), Out.bSeaGuns); // (release 2, the sea field's guns: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaMines"), Out.bSeaMines); // (release 2, mines.ts)
 	Object->TryGetBoolField(TEXT("heavySeas"), Out.bHeavySeas); // (release 2, heavyseas.ts)
 	Object->TryGetBoolField(TEXT("shadowRelay"), Out.bShadowRelay); // (release 2, shadow.ts)
@@ -1736,6 +1737,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("nextAim"), Out.bNextAim); // (release 2, aims.ts)
 	Object->TryGetBoolField(TEXT("annexAsks"), Out.bAnnexAsks); // (release 2, annexasks.ts)
 	Object->TryGetBoolField(TEXT("staffSpends"), Out.bStaffSpends); // (release 2, staffspends.ts)
+	Object->TryGetBoolField(TEXT("forces"), Out.bForces); // (release 2, forces.ts)
 	Object->TryGetBoolField(TEXT("wish"), Out.bWish); // (release 2, wish.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
@@ -1842,16 +1844,19 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
 	Object->TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting); // (release 2, meeting.ts: war meetings and messages to allies)
 	Object->TryGetBoolField(TEXT("joinwar"), Out.bJoinWar); // (release 2, joinwar.ts: asking an ally to join a war)
+	Object->TryGetBoolField(TEXT("goodname"), Out.bGoodName); // (release 2, goodname.ts: countries remember what the player did)
 	Object->TryGetBoolField(TEXT("secondfront"), Out.bSecondFront); // (release 2, secondfront.ts: the second front comes when the map says so)
 	Object->TryGetBoolField(TEXT("ownarmy"), Out.bOwnArmy); // (release 2, ownarmy.ts: an offensive needs an army of its own)
 	Object->TryGetBoolField(TEXT("hitback"), Out.bHitBack); // (release 2, hitback.ts: armies under attack hit back)
 	Object->TryGetBoolField(TEXT("colonyhelp"), Out.bColonyHelp); // (release 2, colonyhelp.ts: help for threatened colonies)
 	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
 	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
+	Object->TryGetBoolField(TEXT("farquay"), Out.bFarQuay); // (release 2, farquay.ts: conquerors take to the sea)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
 	Object->TryGetBoolField(TEXT("nextwar"), Out.bNextWar); // (release 2, nextwar.ts: armies sail on to the next war)
 	Object->TryGetBoolField(TEXT("fleetfront"), Out.bFleetFront); // (release 2, fleetfront.ts: fleets go back to the front)
+	Object->TryGetBoolField(TEXT("wayover"), Out.bWayOver); // (release 2, wayover.ts: the way to an enemy overseas)
 	Object->TryGetBoolField(TEXT("islekeep"), Out.bIsleKeep); // (release 2, islekeep.ts: taken islands keep a guard)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
@@ -5630,6 +5635,95 @@ namespace
 		}
 	}
 
+	/** (Release 2, forces.ts.) The whole forces of the BUILD screen: the bridge's forceCard and forceOrders, field for field. */
+	void ReadRaiseForces(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field, TArray<FRaiseForce>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Told->TryGetArrayField(Field, Values))
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+			if (!Value->TryGetObject(EntryPtr))
+			{
+				continue;
+			}
+			const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+			FRaiseForce& Force = Out.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("plan"), Force.Plan);
+			Entry->TryGetStringField(TEXT("name"), Force.Name);
+			Entry->TryGetStringField(TEXT("say"), Force.Say);
+			Entry->TryGetStringField(TEXT("label"), Force.Label);
+			Entry->TryGetStringField(TEXT("act"), Force.Act);
+			Entry->TryGetStringField(TEXT("why"), Force.WhyNot);
+			Entry->TryGetStringField(TEXT("under"), Force.Under);
+			Entry->TryGetStringField(TEXT("ready"), Force.Ready);
+			Entry->TryGetStringField(TEXT("reset"), Force.Reset);
+			Entry->TryGetNumberField(TEXT("n"), Force.Count);
+			Entry->TryGetNumberField(TEXT("total"), Force.Total);
+			Entry->TryGetNumberField(TEXT("turns"), Force.Turns);
+			Entry->TryGetNumberField(TEXT("here"), Force.Here);
+			Entry->TryGetNumberField(TEXT("open"), Force.Open);
+			Entry->TryGetBoolField(TEXT("on"), Force.bOn);
+			Entry->TryGetBoolField(TEXT("can"), Force.bCan);
+			Force.Share = ReadShare(Entry, TEXT("share"));
+			const TSharedPtr<FJsonObject>* Call = nullptr;
+			if (Entry->TryGetObjectField(TEXT("call"), Call) && Call && Call->IsValid())
+			{
+				(*Call)->TryGetStringField(TEXT("label"), Force.CallLabel);
+				(*Call)->TryGetStringField(TEXT("terms"), Force.CallTerms);
+				(*Call)->TryGetStringField(TEXT("act"), Force.CallAct);
+				(*Call)->TryGetStringField(TEXT("why"), Force.CallWhy);
+				(*Call)->TryGetBoolField(TEXT("can"), Force.bCall);
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Works = nullptr;
+			if (Entry->TryGetArrayField(TEXT("works"), Works))
+			{
+				for (const TSharedPtr<FJsonValue>& WorkValue : *Works)
+				{
+					const TSharedPtr<FJsonObject>* Work = nullptr;
+					if (WorkValue->TryGetObject(Work))
+					{
+						TPair<FString, int32>& Each = Force.Works.Emplace_GetRef(FString(), 0);
+						(*Work)->TryGetStringField(TEXT("name"), Each.Key);
+						(*Work)->TryGetNumberField(TEXT("cost"), Each.Value);
+					}
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+			if (Entry->TryGetArrayField(TEXT("rows"), Rows))
+			{
+				for (const TSharedPtr<FJsonValue>& RowValue : *Rows)
+				{
+					const TSharedPtr<FJsonObject>* RowEntry = nullptr;
+					if (!RowValue->TryGetObject(RowEntry))
+					{
+						continue;
+					}
+					FRaiseForceRow& Row = Force.Rows.AddDefaulted_GetRef();
+					(*RowEntry)->TryGetStringField(TEXT("key"), Row.Key);
+					(*RowEntry)->TryGetStringField(TEXT("id"), Row.Id);
+					(*RowEntry)->TryGetStringField(TEXT("name"), Row.Name);
+					(*RowEntry)->TryGetStringField(TEXT("why"), Row.Why);
+					(*RowEntry)->TryGetStringField(TEXT("ready"), Row.Ready);
+					(*RowEntry)->TryGetStringField(TEXT("state"), Row.State);
+					(*RowEntry)->TryGetStringField(TEXT("step"), Row.Step);
+					(*RowEntry)->TryGetStringField(TEXT("less"), Row.Less);
+					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
+					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
+					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
+					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
+					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);
+					(*RowEntry)->TryGetNumberField(TEXT("here"), Row.Here);
+					(*RowEntry)->TryGetBoolField(TEXT("own"), Row.bOwn);
+				}
+			}
+		}
+	}
+
 	/** (Release 2, Quick building.) The BUILD screen: the bridge's raiseScreen, field for field. */
 	void ReadRaiseScreen(const TSharedPtr<FJsonObject>& Told, FRaiseScreen& Out)
 	{
@@ -5641,6 +5735,8 @@ namespace
 		Told->TryGetStringField(TEXT("road"), Out.Road);
 		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
 		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
+		ReadRaiseForces(Told, TEXT("forces"), Out.Forces);
+		ReadRaiseForces(Told, TEXT("underWay"), Out.UnderWay);
 		const TArray<TSharedPtr<FJsonValue>>* Units = nullptr;
 		if (Told->TryGetArrayField(TEXT("units"), Units))
 		{
@@ -7181,7 +7277,7 @@ bool FCampaignSession::Declare(const FString& Nation, FString* Said)
 	return bOk;
 }
 
-bool FCampaignSession::CancelOrder(int32 OrderId)
+bool FCampaignSession::CancelOrder(int32 OrderId, FString* Said)
 {
 	TSharedPtr<FJsonObject> Object;
 	if (!CallRules(TEXT("cancel"), FString::Printf(TEXT("[%d]"), OrderId), Object))
@@ -7190,6 +7286,10 @@ bool FCampaignSession::CancelOrder(int32 OrderId)
 	}
 	bool bOk = false;
 	Object->TryGetBoolField(TEXT("ok"), bOk);
+	if (Said)
+	{
+		Object->TryGetStringField(TEXT("note"), *Said); // (release 2, wish.ts) what comes off with it, and what his staff no longer works toward
+	}
 	TakeView(Object);
 	return bOk;
 }

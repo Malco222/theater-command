@@ -152,9 +152,18 @@ namespace
 	TAutoConsoleVariable<int32> CVarBriskPuffs(
 		TEXT("tc.Speed.BriskPuffs"), 0,
 		TEXT("(for measuring first) 1 works out all the points of a puff of a battle's smoke, fire, dust and tracers together, a step at a time, and reads once the lines of the effects' recipe that every frame asks for; 0 works out one point after another and looks the lines up again each frame, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarTightFilm(
+		TEXT("tc.Speed.TightFilm"), 0,
+		TEXT("(for measuring first) 1 cuts each near piece of a battle's filmed fire, smoke, water and shell bursts to the shape of what its picture shows, so the graphics chip does not work out its empty edges; 0 draws the picture's whole square, as before. The same picture either way. Read each frame."));
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanFoam(
+		TEXT("tc.Speed.LeanFoam"), 0,
+		TEXT("(for measuring first) 2 works out the foam of a sea battle's ships over the spare cores, a ship to each, and writes it straight into the graphics chip's buffers; 1 writes it so, worked out by the game thread, one ship after another; 0 works it out so and sends it through Unreal's procedural mesh, made anew for every picture, as before. The same picture each way."));
+	TAutoConsoleVariable<int32> CVarSwimmersMoved(
+		TEXT("tc.Speed.SwimmersMoved"), 0,
+		TEXT("(for measuring first) 1 sends of the men in the water at sea only where they are now; 0 makes all the copies of a pose again for every picture in which one of them moved, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarNewsCores(
 		TEXT("tc.Speed.NewsCores"), 0,
 		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
@@ -257,6 +266,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarHoldAway(
 		TEXT("tc.Speed.HoldAway"), 0,
 		TEXT("(for measuring first) 0 (as it comes): under an air or a sea battle the table that is put away has its lettering, standards and smoke worked out every frame all the same, 1.0 to 1.9 ms of the game thread, as before. 1: while it is put away that work is left, and done once with the last view asked as it is brought back, as under a land battle since November. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSeaAside(
+		TEXT("tc.Speed.SeaAside"), 0,
+		TEXT("(for measuring first) 1 has another core draw a sea battle's smoke, fire and splashes while the game thread lays the ships' foam, as air and land battles do; 0 does the one after the other on the game thread, as before. The same picture either way, but for the first frame of a new shot, whose foam 0 still lays for the last one's eye."));
 	TAutoConsoleVariable<int32> CVarPictureSizes(
 		TEXT("tc.Speed.PictureSizes"), 0,
 		TEXT("(for measuring first) 0 (as it comes): a land battle's men and an air battle's ships take their finer forms by how many of the WINDOW's pixels they stand, as before. 1: by how many of the pixels the picture is drawn in, where the window is a fine one filled from a picture of half its lines (r.SecondaryScreenPercentage.GameViewport under 100): the men's two finer sizes and a ship's middle form begin where they would in a plain window of the picture's size. A man's farthest size and a ship's nearest form keep the window's measure. Nothing changes in a window drawn pixel for pixel. Read every frame."));
@@ -912,9 +924,24 @@ namespace TheaterSpeed
 		return CVarNewsCores.GetValueOnGameThread() != 0;
 	}
 
+	bool TightFilm()
+	{
+		return CVarTightFilm.GetValueOnGameThread() != 0;
+	}
+
 	bool LeanTracks()
 	{
 		return CVarLeanTracks.GetValueOnGameThread() != 0;
+	}
+
+	int32 LeanFoam()
+	{
+		return CVarLeanFoam.GetValueOnGameThread();
+	}
+
+	bool SwimmersMoved()
+	{
+		return CVarSwimmersMoved.GetValueOnGameThread() != 0;
 	}
 
 	bool StraightMesh()
@@ -1008,6 +1035,11 @@ namespace TheaterSpeed
 	bool HoldAway()
 	{
 		return CVarHoldAway.GetValueOnGameThread() != 0;
+	}
+
+	bool SeaAside()
+	{
+		return CVarSeaAside.GetValueOnGameThread() != 0;
 	}
 
 	double PictureShare()

@@ -267,7 +267,7 @@ describe('the BUILD screen', () => {
     const ruhr = g.regions.find((r) => r.name === 'Ruhr')!.id;
     const p = TC().page('home', ruhr);
     expect(p.title).toMatch(/^BUILD {2}·/);
-    expect(p.headline).toMatch(/ to spend, [+−][\d,]+ a turn$/);
+    expect(p.headline).toMatch(/ to spend, [+−][\d,]+ a month$/);
     expect(p.home.raising.picked).toBe(ruhr);
     expect(p.home.raising.units.length).toBeGreaterThan(18);
     expect(p.home.towns.length).toBeGreaterThan(0);

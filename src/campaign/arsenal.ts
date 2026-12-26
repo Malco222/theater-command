@@ -47,6 +47,7 @@ import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
 import { homeIsles } from './homeisles';
 import { armyIdle } from './world';
 import { orderLost } from './wish';
+import { wantsTroopship } from './farquay';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -232,7 +233,7 @@ export function hasAircraftWorks(g: Game, nat: string, wing: Wing): boolean {
 }
 
 /** The month a shut works opens for this kind, or null where it never builds it (the same reckoning as whyNoWorks). */
-function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
+export function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
   const w = SMALL().works[nat];
   const from = w?.[wing] ?? null;
   if (!w || from === null) return null;
@@ -695,7 +696,7 @@ export function offers(g: Game, nat: string, sel = -1): Offer[] {
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
-export const NO_MEN = 'The reserve has not the men';
+export const NO_MEN = 'The reserve is short of men';
 
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
@@ -776,7 +777,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     // (Why not in the town he picked: its line is taken, it lacks the factories, or it raises no troops at all.)
-    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has not the ${plural(need, 'factory', 'factories')} this needs` : elsewhere(at);
+    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has too few factories, for this takes ${need}` : elsewhere(at);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
@@ -1351,6 +1352,8 @@ export function programmeWants(g: Game, nat: string): string[] {
   const fleets = fleetsOf(g, nat);
   const bled = (id: string): number => { const m = g.convoys[id]; return m && m.turn >= g.turn - 1 ? m.loss ?? 0 : 0; };
   if (room('ship', 'dd') && NAVY.convoys.some((c) => c.to === nat && bled(c.id) >= P.bled)) out.push('ship:dd');
+  // (Taken harbours, release 2, farquay.ts behind its switch: a troopship for a staff whose ships cannot lift the force it has named a crossing for. Never with that rule off.)
+  if (wantsTroopship(g, nat)) out.push('ship:tp');
   const A = airBought(g, nat);
   const can = (w: Wing): boolean => room('air', w) && A.over[w] + ARSENAL.air[w].count <= P.share * A.base[w];
   const raid = g.raids[nat];

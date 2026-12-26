@@ -64,6 +64,7 @@ import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName,
 import { yieldMonth } from './yield';
 import { acrossTheWater, farOn, standWithAllies } from './world';
 import { founders, invite, invites, pathOptions, takePath, whyNotInvite, type Invite, type PathId, type PathOption } from './league';
+import { note, warDeed } from './goodname';
 import { awardOf, cashHonour, whyNoSchool } from './stories';
 import { takeWinterPeace, whyNotWinterPeace, winterMonth } from './winter';
 import { setCrewOrder } from './bombers';
@@ -1107,7 +1108,7 @@ export function callUpOf(g: Game): CallUpView | null {
   return {
     early: { men, months, gap, why, text: men < 1000
       ? 'Calling the next class up early would bring nobody now: the reserve has no room for them.'
-      : `Call up the next class early: about ${menWords(men)} men join the reserve at once, ${mo(months)} of classes together. No class then comes of age for ${mo(gap)}, because those boys are with the colours already: the same men, sooner.` },
+      : `Call up the next class early: about ${menWords(men)} men join the reserve at once, ${mo(months)} of classes together. No class then comes of age for ${mo(gap)}, because those boys are in uniform already: the same men, sooner.` },
     callUp: wave ? { ...wave, drafts, text: wave.held
       ? `The standing call-up is held: ${notRaised}, and the waves wait until you let it run. Their men go to the corps in the field instead: up to ${menWords(drafts)} a month over and above what the depots send, at no cost to the treasury. Once the corps are full the men wait in the reserve, and the army is no bigger for it.`
       : `The standing call-up is running: next month it raises up to ${wave.corps} new corps of ${wave.divs} divisions from the reserve, if the men are there. Hold it, and ${notRaised}: their men go as drafts to the corps in the field instead, over and above what the depots send. An army kept small that way can be outnumbered.` } : null,
@@ -3455,7 +3456,10 @@ export function whyNotDeclare(g: Game, on: string): string | null {
 export function orderDeclare(g: Game, on: string): boolean {
   if (!g.human || current(g) !== g.human || !declarable(g).includes(on)) return false;
   const was = bloc(g.nations[g.human]) ?? 'none';
+  // What this war is to the world, read before it is made (release 2, goodname.ts; null with that switch off).
+  const deed = warDeed(g, on);
   declareWar(g, g.human, on);
+  if (deed && atWar(g, g.human, on)) note(g, deed.kind, deed.to);
   // At war with an Axis power, a country across the ocean stands with the Allies (ruling 32).
   standWithAllies(g, g.human, was);
   // The plan's strike falls in the month of the declaration (the far side, ruling 200(c)). A computer's staff flies

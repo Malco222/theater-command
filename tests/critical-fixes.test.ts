@@ -785,7 +785,7 @@ describe('fix 10: a class called up early brings six months of men for six month
     const v = callUpOf(g)!.early;
     expect(v).toMatchObject({ months: 6, gap: 6, why: null });
     expect(v.men).toBeCloseTo(Math.round(classNow(g, 'GER') * 6 * MEN_PER_DIV), -2);
-    expect(v.text).toMatch(/^Call up the next class early: about .+ men join the reserve at once, 6 months of classes together\. No class then comes of age for 6 months, because those boys are with the colours already: the same men, sooner\.$/);
+    expect(v.text).toMatch(/^Call up the next class early: about .+ men join the reserve at once, 6 months of classes together\. No class then comes of age for 6 months, because those boys are in uniform already: the same men, sooner\.$/);
     expect(orderEarlyClass(g)).toBe(true);
     expect(classGapUntil(g, 'GER')).toBe(g.turn + 6);
   });

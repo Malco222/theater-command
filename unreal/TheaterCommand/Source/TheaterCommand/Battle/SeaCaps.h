@@ -15,6 +15,9 @@ namespace SeaCaps
 	/** How much the ships' foam still tears them near the eye ("CapLace"; 1 for the smooth ovals): the picture is torn already,
 	 * and torn twice over hardly any are left. */
 	constexpr double Lace = 0.5;
+	/** And close by, where the picture's points are far wider than the screen's, this much of them is made anew out of that foam
+	 * ("CapCrisp"; 0 as made): enlarged, and half torn, they were smooth gray smears with lace on them. */
+	constexpr double Crisp = 1.0;
 	/** They turn from crests with foam behind them into specks from this far from the eye over this much more (metres; 400 and
 	 * 1,100 as made, by which every one was a chip of one size half a kilometre up). */
 	constexpr double Near = 500.0, Span = 2800.0;

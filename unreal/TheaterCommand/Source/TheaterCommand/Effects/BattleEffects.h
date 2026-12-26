@@ -642,6 +642,11 @@ private:
 	TArray<bool> FilmedSections; // (which sections last held a puff that shows a picture: only they are sent the longer way)
 	bool FillFilm(int32 FirstPuff, int32 Puffs); // (those of a section's first Puffs puffs, none for the rest; true if any shows a picture)
 	void SendSection(int32 Section, bool bFilmed); // (Points and Colours, and the pictures where it has or had any)
+	// (tc.Speed.TightFilm, the kit's SetTightFilm: its pieces are cut to what their pictures show, so each point's place in
+	// the picture is told anew each frame; and which sections last held such places, to be given FilmSpots' again after)
+	TArray<FVector2D> CutSpots;
+	TArray<bool> CutSections;
+	bool FillSpots(int32 Section); // (true: CutSpots holds this section's places, to be sent. After Points are filled)
 	// (-TheaterFxRoomLog: the most drawn in the 10 s of the kit's clock, when, and the room asked then)
 	int32 LogMost = -1, LogAsked = 0;
 	double LogMostAt = 0.0, LogFrom = -1.0;

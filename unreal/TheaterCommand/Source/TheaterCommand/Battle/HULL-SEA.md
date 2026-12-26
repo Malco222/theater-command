@@ -79,9 +79,20 @@ puts it into one.
   once, it stood across her bow as a stiff, pointed white flap. The net's rim lies on the sea; lifted with the rest it showed as a dark
   edge. And only the places outside her own wave's crest are drawn out for it: pushed out with their height they stood beside her in
   rough water as pointed humps of dark glass (found and mended by the thread "Make sea battles grand and epic").
+- The foam on today's sea is a net that lies 0.2 m over the drawn sea (`Level`). Far off nobody sees it; from three metres up beside
+  a bow, that is a strip of bare hull, red where she lifts, under the white. So by the bows its foot goes down to the sea and a
+  little under it (`Down`), and `Falls` must not draw the face, foot and tongues there outward again (`Stands`).
+- Clear dark water where the stem parts it stands up as a dark fin ahead of her from low down. There all of it is white (`Glass`).
+- From a low eye any line on a level sea looks straight, however far it wanders in and out. What makes the foot of the white water
+  ragged is the white itself: dips in it (`Frays`) with the wave's dark face showing through, not the shape of the net.
 - What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
   gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
   run shows the bend.
+- From 70 to 200 m the thrown water stood along a ship in upright tufts, like a fringe of fur or bales of straw, though it looked right
+  from close by. Its pattern was drawn out upward at every height; now it is read by `Streams` (`HullWash.cpp`): by the sea it lies along
+  her, dragged aft, and slants upward only where it is thrown high. The height over the sea alone may tell it. Told by how high the water
+  is thrown at a place, the strands folded in zigzags. Judge a change from that far off, abeam, on a pale ship and on a dark one.
+- White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 
 ## Checks

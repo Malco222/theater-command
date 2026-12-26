@@ -27,6 +27,7 @@ import { putBy, savesFor, unitWords } from '../src/campaign/staffspends';
 import { quietRowClass, quietRowSigns } from '../src/campaign/quiet';
 import { planKeeps } from '../src/campaign/townworth';
 import { LATE, manyOf, menPool, noteLate, orderLost, plan, saidName, setWish, wholeName, wishFor, wishMen, wishMoney, wishStep, wishesOf, type Aim, type Plan, type Pool, type Wish, type WishHands } from '../src/campaign/wish';
+import { surplusDue } from '../src/campaign/surplus';
 import type { BoardUnit } from '../src/campaign/raiseboard';
 import type { Build, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -229,6 +230,11 @@ describe('what can happen on the way', () => {
     expect(works).toHaveLength(1);
     expect(act(`home:cancel:${works[0]}`).note).toMatch(/ Your staff no longer works toward a cruiser\.$/);
     expect(game().wishes).toBeUndefined();
+    // (The same by a town's panel, which has a doorway of its own, TC.cancel; and works two units wait for are taken back for both.)
+    start('SWE'); press('ship:ca'); press('ship:dd');
+    expect(TC().cancel(wishesOf(game(), 'SWE')[0].works![0])).toMatchObject({ ok: true, note: 'The order is taken back and the money returned. Your staff no longer works toward a cruiser and a destroyer flotilla.' });
+    expect(game().wishes).toBeUndefined();
+    expect(TC().cancel(9999)).toMatchObject({ ok: false, note: 'An order can only be taken back in the month it was placed.' });
   }, 120_000);
 
   it('a save halfway keeps it to the day', () => {
@@ -271,6 +277,14 @@ describe('what can happen on the way', () => {
     expect(act(`raise:order:1:-1:${unit('corps:art').key}`).ok).toBe(true);
     expect([savesFor(game()), told()]).toEqual([null, false]);
   }, 120_000);
+
+  it('tanks whose seller went to war on the day they were due are not here: they are begun again', () => {
+    const w = placed('YUG', 'corps:arm'), g = game(), b = g.nations.YUG.queue.find((q) => q.id === w.order)!;
+    b.surplus = 'ITA'; b.eta = g.turn; g.nations.ITA.atWar.push('FRA');
+    surplusDue(g, 'YUG');
+    expect(g.nations.YUG.queue.includes(b)).toBe(false);
+    expect(wishFor(g, 'YUG', 'corps:arm')!.order).toBeUndefined();
+  }, 60_000);
 
   it('an order that was due and could not be handed over begins again', () => {
     const w = placed('YUG', 'corps:arm'), g = game();
@@ -491,6 +505,17 @@ describe('who goes first (the second playtest of 25 December 2026)', () => {
     // Never by more than half of what that one still waits.
     expect(p.at[0] - alone).toBeLessThanOrEqual(alone / 2);
     expect(reckon([heavy, { ...tanks, men: 1.6 }], 200, 10, { have: 1.7, month: 0.093, short: 0, rate: 0 }).order).toEqual([0, 1]);
+  });
+
+  it('counts what the armies\' replacements take of the treasury, and a store of rifles once for all of them', () => {
+    // Japan, September 1939: 29 a month come in, five of them go to the divisions in China.
+    const guns = aim('Artillery', 33, 1), pool: Pool = { have: 9, month: 1, short: 20, rate: 1.25 };
+    expect(reckon([guns, guns], 17, 29, pool).at).toEqual([1, 2]);
+    expect(reckon([guns, guns], 17, 29, { ...pool, paid: 4 }).at).toEqual([1, 3]);
+    // China: a division's rifles come in every two and a half months.
+    const foot = aim('Infantry', 0, 1, {}, { rifles: 1 }), planes = aim('Fighters', 12, 0), store: Pool = { have: 9, month: 1, short: 0, rate: 0, rifles: { have: 0.4, month: 0.4 } };
+    expect(reckon([foot, foot, planes], 20, 19, store).at).toEqual([2, 4, 0]);
+    expect(reckon([foot], 20, 19, { ...store, rifles: { have: 0.4, month: 0 } }).roads[0].ready).toBe(100);
   });
 
   it('it does not where that one comes soon, nor where the later one could not go out today', () => {
