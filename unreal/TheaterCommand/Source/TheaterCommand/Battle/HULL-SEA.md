@@ -103,6 +103,11 @@ puts it into one.
   over the foam there and ended on it in a dark line.
 - From dead ahead a bow wave of one height all along stood on her bows as two stiff wings. It is higher at one place than at the next
   (`Humps` in `AcrossHer`) and rounder on top; and the net is shaded over two rows, for over one each hump showed as a snowy spur.
+- From high up (the commander's view, 300 to 1,300 m) two things of the torn foam looked drawn. The arms of a bow wave were laid out
+  straight behind the ship as she heads now, and in a turn they stood out from her wake as thin white needles: they lie along the way she
+  came now (`LayShip` in `SeaFoam.cpp`), break here and there, and are gone past 620 m. And a wake was one even painted band, since the ink's
+  far form knew only how much foam there is: it is patchy (`Patchy` in `SeaFoamInk.inl`) until a picture point covers some three metres,
+  where the picture's 41 m tile would show along a wake as the rungs of a ladder. Look at a turning column from 700 m and from 900 m up.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 - A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
