@@ -1859,6 +1859,8 @@ struct FCampaignView
 	bool bWarMeeting = false;
 	/** (Release 2, joinwar.ts) 'Ask an ally to join your war': an ally at peace with an enemy of the player's can be asked to declare war on it. */
 	bool bJoinWar = false;
+	/** (Release 2, goodname.ts) 'Your word follows you': countries remember what the player did, allies call on a partner who fades, and he can leave his alliance. */
+	bool bGoodName = false;
 	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
 	bool bSecondFront = false;
 	/** (Release 2, ownarmy.ts) 'An offensive needs an army of its own': an offensive on a front where a computer staff has no troops of its own does not hold its army. */

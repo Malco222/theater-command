@@ -1005,6 +1005,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, joinwar.ts; Brian, 25 December 2026: "so it has to be mutually benificial".)
 			Add(TEXT("joinwarrule"), TEXT("Ask an ally to join your war"), TEXT("Ask an ally that is at peace with one of your enemies to declare war on it: SEND WORD under DIPLOMACY, then Join my war. Its staff counts its own troops against his and what it could win, and names what it wants from you. It refuses a war it would lose, and it may go back on its word before the month it named. Works only with war meetings and messages to allies. Off: an ally at peace with your enemy decides alone when to come in."),
 				Now.bJoinWar ? TEXT("ON") : TEXT("OFF"), Now.bJoinWar);
+			// (Release 2, goodname.ts; Brian, 26 December 2026: "how your actions inpacts how others treat you if you keep your word".)
+			Add(TEXT("goodnamerule"), TEXT("Your word follows you"), TEXT("Every country remembers what you do, and sees you as a friend, an enemy or neither: WHERE YOU STAND under DIPLOMACY shows each one and why. Keep your word and allies ask less of you and stand by you; break it and they ask more, and neutrals shut their doors. An ally that is hard pressed calls on you when your army does little; one whose war goes well does not mind. You can leave your alliance with fair warning or overnight, go your own way, and ask an enemy to let you out of the war. Off: only the ally you let down remembers it, and nobody leaves an alliance."),
+				Now.bGoodName ? TEXT("ON") : TEXT("OFF"), Now.bGoodName);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1569,12 +1572,12 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("warmeetingrule") || Id == TEXT("joinwarrule"))
+	else if (Id == TEXT("warmeetingrule") || Id == TEXT("joinwarrule") || Id == TEXT("goodnamerule"))
 	{
-		// (Release 2, meeting.ts: war meetings and messages to allies; joinwar.ts: asking an ally into a war) In any month.
+		// (Release 2, meeting.ts: war meetings and messages to allies; joinwar.ts: asking an ally into a war; goodname.ts: countries remember) In any month.
 		if (FCampaignSession* Session = GetSession())
 		{
-			const bool bOn = Id == TEXT("joinwarrule") ? Session->GetView().bJoinWar : Session->GetView().bWarMeeting;
+			const bool bOn = Id == TEXT("goodnamerule") ? Session->GetView().bGoodName : Id == TEXT("joinwarrule") ? Session->GetView().bJoinWar : Session->GetView().bWarMeeting;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
