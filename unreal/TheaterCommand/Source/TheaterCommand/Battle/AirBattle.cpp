@@ -2321,6 +2321,12 @@ bool AAirBattle::Open(const FString& Why)
 				Kit.LayOver(TEXT("battle-fx-crew.json")); // (and a man's, who jumps off a ship: Battle/DECK-CREW.md)
 			}
 		}
+		// (AIR-SCENE.md item 220: far bullets as streaks and not dots, a hit engine's smoke in one torn trail and not a string of
+		// beads, a holed radiator's vapour from nothing at the engine and not from a square end. Last, over the rows it refines)
+		if (S.Show.PassFire())
+		{
+			Kit.LayOver(TEXT("battle-fx-air-fine.json"));
+		}
 	};
 	LayRows(*Effects);
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the smoke of hit engines and old smoke %s (-TheaterAirOldEngineSmoke: soft strips, as before)."),

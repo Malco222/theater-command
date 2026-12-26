@@ -226,6 +226,7 @@ bool AirCrashFilm::Begin(const AirShow::Show& Show, const Told& Now, double Air)
 		Going = Went = Hers;
 		Wide = She->Span;
 		With = WithGoing = Turning = Vec();
+		Open = 1.0;
 		Out.bCut = true;
 		return true;
 	}
@@ -262,15 +263,21 @@ bool AirCrashFilm::Film(const AirShow::Show& Show, double Air, double Step)
 	const double Since = bStruck ? Air - It.MetAt : 0.0;
 	// (with her a part of the way as she drops back and down, where that brings it near nobody else)
 	const Vec Hers = At + With + Stand;
-	const bool bClear = ClearOf(Show, Her, Him, Hers, Going + WithGoing, 1.2) >= 1.0;
+	const bool bSmall = Wide < SmallM;
+	const double Room = ClearOf(Show, Her, Him, Hers, Going + WithGoing, 1.2);
+	// (from beside a small one the next in the formation may be near already: going down with her is no worse than staying)
+	const bool bClear = Room >= 1.0 || (bSmall && Room >= RoomSmall && Room >= ClearOf(Show, Her, Him, Hers, Going, 1.2) - 0.02);
+	// (a small one's fall is followed fast: where the way is no longer clear the eye slows to a stop, it does not brake at once)
+	Open = bSmall ? Open + ((bClear ? 1.0 : 0.0) - Open) * (1.0 - std::exp(-Step / OpenS)) : bClear ? 1.0 : 0.0;
 	const Vec Off = Hers - Rest;
 	const double Short = std::max(0.0, OffHer * Wide - Off.Length());
+	const double Much = bSmall ? GoWithSmall : GoWith, Stiff = bSmall ? WithStiffSmall : WithStiff;
 	const int Steps = std::clamp(static_cast<int>(std::ceil(Step / 0.02)), 1, 400);
 	const double H = Step / Steps;
 	for (int K = 0; K < Steps; ++K)
 	{
-		const Vec Want = bClear ? (Rest - At) * GoWith + Off.Unit() * (1.5 * Short) : With;
-		WithGoing += ((Want - With) * (WithStiff * WithStiff) - WithGoing * (2.0 * WithStiff)) * H;
+		const Vec Want = bSmall ? With + ((Rest - At) * Much + Off.Unit() * (1.5 * Short) - With) * Open : bClear ? (Rest - At) * Much + Off.Unit() * (1.5 * Short) : With;
+		WithGoing += ((Want - With) * (Stiff * Stiff) - WithGoing * (2.0 * Stiff)) * H;
 		With += WithGoing * H;
 	}
 	const double S = RoundDeg * Deg * Step, C = std::cos(S), N = std::sin(S);
@@ -284,8 +291,8 @@ bool AirCrashFilm::Film(const AirShow::Show& Show, double Air, double Step)
 	{
 		const Vec ToHim = (He->At - EyeAt).Unit(ToHer);
 		const double Apart = std::max(0.1, Across(ToHim, ToHer));
-		const double Much = std::min(std::max(0.35, 1.0 - HimOff / Apart), HerOff / Apart) * (1.0 - Smooth((Apart - 1.8) / 1.2));
-		Look = ToHer + (ToHim - ToHer) * (Much * (1.0 - Smooth((Since - 0.1) / 0.7)));
+		const double Toward = std::min(std::max(0.35, 1.0 - HimOff / Apart), HerOff / Apart) * (1.0 - Smooth((Apart - 1.8) / 1.2));
+		Look = ToHer + (ToHim - ToHer) * (Toward * (1.0 - Smooth((Since - 0.1) / 0.7)));
 	}
 	if (Out.bCut)
 	{
@@ -304,6 +311,10 @@ bool AirCrashFilm::Film(const AirShow::Show& Show, double Air, double Step)
 	if (!bStruck)
 	{
 		return true;
+	}
+	if (bSmall && Since >= ThenS && Across((Rest - EyeAt).Unit(Way), Way) > OutAt)
+	{
+		return false; // (she has fallen out of the picture: no empty sky)
 	}
 	const bool bLeft = Since >= ThenS && std::any_of(Show.Things().begin(), Show.Things().end(), [this](const AirShow::Thing& T) { return T.Kind == AirShow::ThingKind::Chute && T.Man.bOn && T.Man.From == Her && T.Age >= LeftS; });
 	return Since < AfterS && !bLeft && (Since < 1.0 || ClearOf(Show, Her, Him, EyeAt, Going + WithGoing, 0.25) >= 0.8);

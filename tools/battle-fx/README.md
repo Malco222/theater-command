@@ -773,7 +773,12 @@ and every older one draw as they did.
   nacelle, paling to 0.6 of that by 60 m (0.15 on the picture) and no further.
 - **Glycol shows on a pale sky.** A cool grey underside 10 below the sky (`shadow`), the top 10 above it; and
   `spurt_m`: a denser, wider spurt that long behind the radiator, `spurt_wide` times the source's width and
-  `spurt_alpha` as dense, riding with the aircraft and thinning as the coolant runs out.
+  `spurt_alpha` as dense, riding with the aircraft and thinning as the coolant runs out. `young_s` (a soft ribbon's;
+  battle-fx-air-fine.json): from nothing at the engine to its own density that many seconds on, or the strip begins in
+  a blunt end square across the cowling. 0: at its density from the first inch, as it was.
+- **A burning aircraft's filmed smoke comes in heaves** (`game.smoke_heave`, 0 to 1; battle-fx-air-fine.json). Its
+  billows swell and shrink by a slow wave of the moment each was laid at, and swing a little to one side and the other;
+  all of a size, the trail was a plait from half a kilometre off. The dice and the count of pieces stay. 0: as it was.
 - **Nacelle flames are thin rooted tongues** (`flame_tongues`, `flame_over`). The one wide tongue a step read as
   flat orange shards lying on the skin. With the key, that many thin tongues a step, each rooted on the nacelle's
   skin at its own place round it, `flame_over` times past white at its root, orange along it and dark red at its

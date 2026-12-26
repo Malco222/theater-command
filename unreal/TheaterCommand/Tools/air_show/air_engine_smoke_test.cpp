@@ -12,7 +12,10 @@
 //      soft strip that ended square under the flame's lower side is gone; and a burning tank's long flame widens on its way
 //      back, where it had been a pipe with square shoulders a few metres behind the engine;
 //   E. about as many pieces as today; nothing that is not a number; and without filmed fires no filmed piece at all;
-//   F. a holed radiator's white vapour and an aircraft that is not hit: to the byte as today.
+//   F. a holed radiator's white vapour and an aircraft that is not hit: to the byte as today;
+//   I. battle-fx-air-fine.json over them (item 220, the row flyPassFire): the billows of a thin smoke reach well into one
+//      another, where from below they hung as a string of beads; they come thick and thin by turns; a radiator's vapour
+//      begins from nothing at the engine; of as many pieces; and with its numbers at their rest, to the byte as without it.
 //
 // Usage: air_engine_smoke_test <Content/Effects>
 //        air_engine_smoke_test --source <Source/TheaterCommand>: the scene's side, read from its source.
@@ -127,6 +130,9 @@ namespace
 		double Wide5 = 0.0, Wide20 = 0.0; // how wide the widest flame's body is 5 m and 20 m behind the engine
 		// how bright the filmed smoke's points are above and below their pieces' middles, and all together (0 to 255)
 		double FilmTop = 0.0, FilmFoot = 0.0, FilmAll = 0.0;
+		double VapourAt = 0.0, VapourOn = 0.0; // how strong the soft pieces are within a metre of the engine, and 10 to 20 m behind it
+		std::vector<std::pair<double, double>> Billows; // (the filmed smoke's pieces: how far behind the engine, and half their length along the trail)
+		std::vector<std::pair<double, double>> Widths;  // (and half their width across it)
 		int Slabs = 0;     // soft pieces as solid at their outer edge as anywhere, over a tenth of the picture long
 		bool bNumbers = true;
 		uint64_t Told = 1469598103934665603ull;
@@ -139,6 +145,17 @@ namespace
 	}
 
 	struct Place { Vec At, Look; double Lens; };
+
+	/** How strong a soft piece is at the engine, and some way behind it. */
+	void Soft(Seen& S, const Vec* At, const uint8_t* Col, size_t Per, const Vec& Engine)
+	{
+		for (size_t I = 0; I < Per; ++I)
+		{
+			const double Behind = Engine.X - At[I].X, A = Col[I * 4 + 3];
+			if (std::fabs(Behind) < 1.0) S.VapourAt = std::max(S.VapourAt, A);
+			if (Behind > 10.0 && Behind < 20.0) S.VapourOn = std::max(S.VapourOn, A);
+		}
+	}
 
 	/** Flies her for ForS seconds with Kind behind her (Then from ThenAt on, if named) and looks from each place at the end. */
 	std::vector<Seen> Fly(const JsonRecipe& R, const char* Kind, double ForS, const std::vector<Place>& Places, bool bFilm = true, const char* Then = nullptr, double ThenAt = 0.0)
@@ -205,6 +222,12 @@ namespace
 					Ahead = std::max(Ahead, At[I].X - Engine.X);
 				}
 				Middle = At[0].X - Engine.X;
+				double LongBy = 0.0, WideBy = 0.0;
+				for (size_t I = 0; I < Per; ++I)
+				{
+					LongBy = std::max(LongBy, std::fabs(At[I].X - At[0].X));
+					WideBy = std::max(WideBy, std::fabs(At[I].Y - At[0].Y));
+				}
 				const float Kind_ = Fx.HasFilm() ? Fx.Films()[E * TheaterFx::Battle::FilmTold] : 0.0f;
 				if (Fx.HasFilm()) Mix(S.Told, &Fx.Films()[E * TheaterFx::Battle::FilmTold], sizeof(float) * TheaterFx::Battle::FilmTold);
 				// (its outer ring on the screen, in pixels: how long and how wide)
@@ -260,6 +283,8 @@ namespace
 				else if (Kind_ > 0.5f)
 				{
 					++S.Film;
+					S.Billows.push_back({ -Middle, LongBy });
+					S.Widths.push_back({ -Middle, WideBy });
 					if (Thick >= 40) S.FilmFrom = std::max(S.FilmFrom, Ahead);
 					const double Half_ = std::fabs((At[Per - 1] - At[0]).Dot(V.Up)) + std::fabs((At[Per - 1] - At[0]).Dot(V.Right));
 					for (size_t I = 0; I < Per; ++I)
@@ -271,7 +296,7 @@ namespace
 						Points += Share;
 					}
 				}
-				else if (Thick >= 200 && LongPx > 128.0 && *std::min_element(Edges.begin(), Edges.end()) >= 200) ++S.Slabs;
+				else if (Soft(S, At, Col, Per, Engine), Thick >= 200 && LongPx > 128.0 && *std::min_element(Edges.begin(), Edges.end()) >= 200) ++S.Slabs;
 				else if (bSeen)
 				{
 					S.Spikes += LongPx > 4.0 * WidePx ? 1 : 0;
@@ -381,6 +406,75 @@ namespace
 		}
 	}
 
+	/** How far a billow From to To metres behind her reaches along the trail, each way, by the way from one billow to the next. */
+	double Reach(const Seen& S, double From, double To)
+	{
+		double Sum = 0.0, N = 0.0;
+		for (const auto& B : S.Billows)
+		{
+			if (B.first >= From && B.first < To) { Sum += B.second; N += 1.0; }
+		}
+		return N < 5.0 ? 0.0 : Sum / N / ((To - From) / N);
+	}
+
+	/** By how much the row swells the smoke at its thickest and at its thinnest: its mean width over every 25 m, by that of the
+	 * same billows without it (their dice are the same). The widest tenth of them by the narrowest. */
+	double Heaves(const Seen& Was, const Seen& Is, double From, double To)
+	{
+		const auto Mean = [](const Seen& S, double X)
+		{
+			double Sum = 0.0, N = 0.0;
+			for (const auto& W : S.Widths)
+			{
+				if (W.first >= X && W.first < X + 25.0) { Sum += W.second; N += 1.0; }
+			}
+			return N > 0.0 ? Sum / N : 0.0;
+		};
+		std::vector<double> By;
+		for (double X = From; X < To; X += 25.0)
+		{
+			const double A = Mean(Was, X), B = Mean(Is, X);
+			if (A > 0.0 && B > 0.0) By.push_back(B / A);
+		}
+		std::sort(By.begin(), By.end());
+		return By.size() < 8 ? 0.0 : By[By.size() * 9 / 10] / std::max(0.01, By[By.size() / 10]);
+	}
+
+	void PartFine(const JsonRecipe& Now, const JsonRecipe& Fine)
+	{
+		std::printf("I. finer: no beads, thick and thin by turns, vapour from nothing\n");
+		const std::vector<Place> From = { { Vec(-150.0, 0.0, -260.0), Vec(-150.0, 1.0, 0.0), 70.0 }, { Vec(-10.0, -60.0, 10.0), Vec(-20.0, 0.0, 0.0), 50.0 } };
+		struct Flight { const char* What; const char* Kind; const char* Then; double Longer; };
+		const Flight Flights[] = { { "a dead engine's last smoke", "oil", "spent", 1.3 }, { "a dead engine's streak", "oil", "streak", 1.3 }, { "a smoking engine", "smoke", nullptr, 1.2 }, { "a burning engine", "fire", nullptr, 0.0 } };
+		for (const Flight& F : Flights)
+		{
+			const std::vector<Seen> A = Fly(Now, F.Kind, 14.0, From, true, F.Then, 9.0), B = Fly(Fine, F.Kind, 14.0, From, true, F.Then, 9.0);
+			const double Was = Reach(A[0], 30.0, 230.0), Is = Reach(B[0], 30.0, 230.0), Turns = Heaves(A[0], B[0], 30.0, 330.0);
+			if (F.Longer > 0.0) Check(Is > F.Longer * Was && Was > 0.0, Said("%s: each billow well into the next", F.What), Said("%.2f times the way to it, before %.2f", Is, Was));
+			else Check(Is < 1.15 * Was, Said("%s: its billows no longer than they were, but for the thick ones", F.What), Said("%.2f times the way to the next, before %.2f", Is, Was));
+			Check(Turns > 1.2 && Turns < 2.5, Said("%s: thick and thin by turns", F.What), Said("swollen %.2f times as much where it is thickest", Turns));
+			Check(std::abs(A[0].Drawn - B[0].Drawn) <= 2 && std::abs(A[1].Drawn - B[1].Drawn) <= 2 && B[0].bNumbers && B[1].bNumbers, "of as many pieces", Said("%d and %d, before %d and %d", B[0].Drawn, B[1].Drawn, A[0].Drawn, A[1].Drawn));
+		}
+		// (the strip alone: the spurt at the leak, a soft round of its own, is laid as it was)
+		JsonRecipe Bare = Now, BareFine = Fine;
+		for (JsonRecipe* R : { &Bare, &BareFine })
+		{
+			R->Set("air_trails.glycol.spurt_m.0", 0.0);
+			R->Set("air_trails.glycol.spurt_m.1", 0.0);
+		}
+		const std::vector<Seen> A = Fly(Bare, "glycol", 12.0, From), B = Fly(BareFine, "glycol", 12.0, From);
+		Check(B[1].VapourAt < 0.35 * B[1].VapourOn && A[1].VapourAt > 0.9 * A[1].VapourOn && B[1].VapourOn > 0.9 * A[1].VapourOn, "a radiator's vapour from next to nothing at the engine, and as thick as ever behind her",
+			Said("%.0f at the engine and %.0f behind; before %.0f and %.0f", B[1].VapourAt, B[1].VapourOn, A[1].VapourAt, A[1].VapourOn));
+		JsonRecipe Rest = Now;
+		Rest.Set("game.smoke_heave", 0.0);
+		Rest.Set("air_trails.glycol.young_s", 0.0);
+		for (const char* Kind : { "glycol", "smoke", "fire" })
+		{
+			const std::vector<Seen> R0 = Fly(Now, Kind, 12.0, From), R1 = Fly(Rest, Kind, 12.0, From);
+			Check(R0[0].Told == R1[0].Told && R0[1].Told == R1[1].Told, Said("%s: at rest to the byte as without them", Kind), Said("%d pieces", R1[0].Drawn));
+		}
+	}
+
 	int Source(const std::string& Src)
 	{
 		std::printf("The scene's side, from its source\n");
@@ -389,6 +483,8 @@ namespace
 		const size_t Film = Air.find("battle-fx-air-flakfilm.json"), Lay = Air.find("Kit.LayOver(TEXT(\"battle-fx-air-enginesmoke.json\"))"), Switch = Air.find("TEXT(\"TheaterAirOldEngineSmoke\")"), Laid = Air.find("LayRows(*Effects);");
 		Check(Lay != std::string::npos && Film != std::string::npos && Film < Lay && Laid != std::string::npos && Lay < Laid, "its recipe is laid over the others, after the bursts'", Said("%d", static_cast<int>(Lay)));
 		Check(Switch != std::string::npos && Switch < Lay && Lay - Switch < 200, "and not with -TheaterAirOldEngineSmoke", Said("%d", static_cast<int>(Switch)));
+		const size_t Fine = Air.find("Kit.LayOver(TEXT(\"battle-fx-air-fine.json\"))"), Row = Air.find("if (S.Show.PassFire())\n\t\t{\n\t\t\tKit.LayOver"), Read = Air.find("PassFireRead(S.Show);");
+		Check(Fine != std::string::npos && Lay < Fine && Fine < Laid && Row != std::string::npos && Row < Fine && Fine - Row < 80 && Read != std::string::npos && Read < Row, "the finer one last, and only with the row flyPassFire", Said("%d", static_cast<int>(Fine)));
 		Check(Air.find("the smoke of hit engines and old smoke %s") != std::string::npos, "and the log says which", "UE_LOG");
 		return Failures > 0 ? 1 : 0;
 	}
@@ -417,6 +513,11 @@ int main(int ArgC, char** ArgV)
 	PartLooks(Was, Now);
 	PartLight(Now);
 	PartOff(Was, Now);
+	JsonRecipe Tracers = Now, Fine = Now;
+	const bool bFine = Tracers.Lay(Effects + "/battle-fx-air-tracers.json") && Fine.Lay(Effects + "/battle-fx-air-tracers.json") && Fine.Lay(Effects + "/battle-fx-air-fine.json");
+	double Px = 0.0, WasPx = 0.0;
+	Check(bFine && Fine.Find("air_guns.tracers.one_fan_px", Px) && Tracers.Find("air_guns.tracers.one_fan_px", WasPx) && Px < 0.7 * WasPx, "a far bullet is thinner", Said("%.1f pixels, before %.1f", Px, WasPx));
+	if (bFine) PartFine(Now, Fine);
 	std::printf("%s\n", Failures > 0 ? "FAILED" : "passed");
 	return Failures > 0 ? 1 : 0;
 }

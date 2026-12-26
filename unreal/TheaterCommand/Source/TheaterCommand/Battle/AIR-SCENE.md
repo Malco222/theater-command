@@ -5358,6 +5358,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    it flies off the side of the bomber about to be struck, she large in the picture and the one who comes down at her in it too, from 1.3 to 2.9 air seconds before they meet; and stays with what is left of her for 3.4 more, or until the first of
    her crew has left her: a crew that bails out, filmed (item 185), may begin there. The eye tries three distances, eight heights and eighteen ways round her, and takes the one that has them both with the sun on her, no cloud between, nobody
    near and nothing across his way down.
+   One less than 28 m across, a medium bomber or a fighter (SmallM; 26 December 2026), is filmed from 50 m where a Fortress is from 80, and her wreck was out of the picture before the eye had turned after it, a second or two of it nothing but sky
+   (a Heinkel over London, a Wellington over Berlin; the row had only ever been tested with Fortresses). The eye goes down with a small one's wreck nearly all the way, also past the next in the formation as long as that brings it no nearer to her
+   than staying would, slowing to a stop where it would; and the shot is over as her wreck nears the edge of the picture. The wreck is in it on every frame, and the eye turns 9 to 12 degrees a second for 25 (20 where it had to stop). Fortresses and Lancasters are filmed as before, to the byte.
    Who strikes whom is the show's own (Show::CrashesToCome only tells it), and nothing of the show is changed by being watched. It needs the row "flyCrashes". Never while another shot has the camera, nor with a box 4.6 km or less from the
    target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("ONE OF THEM IS OUT OF CONTROL", then "A COLLISION").
    Off: -TheaterAirNoCrashFilm; for a run: -TheaterAirCrashFilm -TheaterAirCrashes -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen. TC_REBUILD: nothing.
@@ -5544,6 +5547,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    three times as many bursts over a long raid (London 2,602 for 930), inside the most tracers drawn at once.
    Looks only. Off: -TheaterAirNoPassFire; for a run: -TheaterAirPassFire. Off, the show is as before to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "Fighters fire on every pass" (flyPassFire) on: ...".
+   With the row, what all that fire looks like is finer too (Content/Effects/battle-fx-air-fine.json, laid last on both kits; the film critic's sheet of 26 December, A8, A10, A15): a far bullet is a thin streak and not a pale dot (one_fan_px 2.4 for 4, half as
+   long again); a hit or dead engine's smoke streams off in one torn trail, where seen from below its billows did not meet and it hung as a string of beads (film_long); a burning one's is thick and thin by turns, where it was a plait (smoke_heave); a holed
+   radiator's white vapour begins from nothing at the engine, where it began in a square end across the cowling (young_s). As many pieces are drawn as before. Off, the file is not laid and the kits draw to the byte as before (a raid of 436 pictures compared).
+   Tests: air_engine_smoke_test, part I. Look for: a bomber with a dead engine seen from below or abeam. Wrong: a burning engine's billows smeared into long streaks close up.
    Tests: air_pass_fire_test (raids flown with it on and off: silent passes, falls, hits seen, nobody through a bomber, off to the byte), and the scene's side from its source. Look for, on the Mac: a long raid's second half, riding with a bomber: fighters that come
    in firing and gunners that answer. Wrong: tracers through a bomber that take no effect, a fighter flown through one, a slower picture than a run with -TheaterAirNoPassFire.
 
