@@ -63,6 +63,10 @@ namespace LandFilm
 				// (its own light; the film maker's fires are three times their picture already)
 				C.Contact = LandVeil::FlameContact;
 				C.Tips = LandVeil::FlameTips;
+				C.Rims = LandVeil::FlameSides;
+				C.SootFrom = LandVeil::FlameSoot;
+				C.SootTo = LandVeil::FlameWhole;
+				C.SootLeft = LandVeil::SootLeft;
 				C.Paint = { Is.Ink[0] * LandVeil::FlameGain / 3.0, Is.Ink[1] * LandVeil::FlameGain / 3.0, Is.Ink[2] * LandVeil::FlameGain / 3.0 };
 				return C;
 			}
