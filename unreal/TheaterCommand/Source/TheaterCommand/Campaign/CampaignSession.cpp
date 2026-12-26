@@ -586,6 +586,8 @@ namespace
 			Entry->TryGetBoolField(TEXT("small"), Nation.bSmall);
 			Entry->TryGetStringArrayField(TEXT("abilities"), Nation.Abilities);
 			Entry->TryGetNumberField(TEXT("corps"), Nation.Corps);
+			Entry->TryGetNumberField(TEXT("divs"), Nation.Divisions);
+			Entry->TryGetNumberField(TEXT("armies"), Nation.Armies);
 			Entry->TryGetNumberField(TEXT("regions"), Nation.Regions);
 		}
 		return Out;

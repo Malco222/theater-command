@@ -3014,6 +3014,8 @@ function grand(from = 1, seed = 1939, world = false) {
         door: doorWords3D(FAR_PATHS[nat] ?? ''),
         standing: foes.length ? theWords(`At war with ${listNames(foes.map((f) => h.nations[f].name))}`) : 'At peace',
         corps: h.corps.filter((c) => c.nat === nat).length,
+        // (26 December 2026) The same army as the war's first lines count it (armyCount): "75 divisions in 20 armies".
+        ...armyCount(h, nat),
         regions: h.regions.filter((r) => r.ctrl === nat).length,
       };
     })
@@ -11367,6 +11369,12 @@ function forcesPage(s: Game): Page | null {
 const moneyWords = (pp: number): string => shown(pp).toLocaleString('en-US');
 const monthsWords = (n: number): string => `${n} month${n === 1 ? '' : 's'}`;
 
+/** A country's army as the war's first lines and the start page count it. (Its armies as YOUR FORCES counts them, every province where its corps stand: the playtest's finding 13.) */
+function armyCount(g: Game, nat: string): { divs: number; armies: number } {
+  const own = g.corps.filter((c) => !c.dead && c.nat === nat);
+  return { divs: Math.round(own.reduce((n, c) => n + c.divs, 0)), armies: new Set(own.map((c) => c.reg)).size };
+}
+
 /**
  * The situation as a campaign opens, told as a flight over the map: the player's capital, each enemy's frontier,
  * his friends, what he is short of, and his first objective. Each stop has a place to look at, how close, which way
@@ -11382,10 +11390,7 @@ function briefing() {
   const num = (n: number): string => Math.round(n).toLocaleString('en-US');
   const count = (n: number, one: string, many: string): string => `${num(n)} ${Math.round(n) === 1 ? one : many}`;
   // What answers to him.
-  const mine = s.corps.filter((c) => !c.dead && c.nat === me.id);
-  // (Counted as YOUR FORCES counts its armies, every province where his corps stand: the playtest's finding 13.)
-  const places = new Set(mine.map((c) => c.reg)).size;
-  const divs = mine.reduce((n, c) => n + c.divs, 0);
+  const { divs, armies: places } = armyCount(s, me.id);
   const ships = s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0);
   const planes = s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0);
   const forces = [count(divs, 'division', 'divisions') + ` in ${count(places, 'army', 'armies')}`, ships ? count(ships, 'warship', 'warships') : '', planes >= 1 ? `${num(planes)} aircraft` : ''].filter(Boolean);
