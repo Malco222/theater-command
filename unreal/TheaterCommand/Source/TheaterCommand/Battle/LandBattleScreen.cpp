@@ -3395,13 +3395,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			// cards: each ran on over the next card's name, and the last card's under the arrow; campaign battles of
 			// Germany's and Italy's drawn in the cloud, 25 December 2026. First it takes shorter words still and loses the
 			// gaps after them ("PZ.REGT.13", "101ST ABN.", "1ST INF.RGT."); a name too long even so is cut with three dots,
-			// its end kept where the end says which it is (a number, or a gun team's MGS or MORTARS). A name over its
+			// its end kept where the end says which it is (a number, the letter of COMBAT COMMAND A, B or R, or a gun team's
+			// MGS or MORTARS). A name over its
 			// neighbour's is no name for either, and the whole of it stands on the plate that comes up under the pointer.
 			// A name that only crowds its card's margin stays as it was.)
 			const double NameRoom = CW - 8.0 - TiedW;
 			if (WideOf(Name, LineFace) > NameRoom)
 			{
-				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") } };
+				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") }, { TEXT("COMMAND"), TEXT("CMD.") } };
 				FString Tried = Name;
 				for (const auto& Pair : Shortest)
 				{
@@ -3423,7 +3424,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					{
 						--Last;
 					}
-					if (Last > 0 && (!T.Team.empty() || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
+					if (Last > 0 && (!T.Team.empty() || Last == Name.Len() - 2 || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
 					{
 						Tail = Name.Mid(Last);
 						Name = Name.Left(Last);
