@@ -245,6 +245,7 @@ namespace AirDesk
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
+		ShownNow = 0.0;
 	}
 
 	void Desk::Take(const AirFeed::Frame& View)
@@ -261,6 +262,7 @@ namespace AirDesk
 	void Desk::Reach(double ShownT)
 	{
 		size_t K = 0;
+		ShownNow = ShownT;
 		while (K < Ahead.size() && Ahead[K].Head.T <= ShownT + 1e-6) Read(Ahead[K++]);
 		if (K) Ahead.erase(Ahead.begin(), Ahead.begin() + static_cast<std::ptrdiff_t>(K));
 	}
@@ -483,8 +485,10 @@ namespace AirDesk
 		Out.MyBar = Mine.At;
 		Out.TheirBar = Theirs.At;
 		Out.ClockTag = ClockTag;
-		Out.Clock = Elapsed(H.T);
-		if (bRaidClock) Out.RunLine = Raid.Line();
+		// (told in real seconds at x1 and running between two views, SetSecond; unset, battle seconds, one a view)
+		const double Since = SecondS == 1.0 || H.bOver ? 0.0 : std::clamp(ShownNow - H.T, 0.0, 1.0);
+		Out.Clock = Elapsed((H.T + Since) * SecondS);
+		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
@@ -496,7 +500,8 @@ namespace AirDesk
 		}
 		else if (Sky.PlaceKind == "fleet")
 		{
-			Out.AimTarget = Sky.FleetName.empty() ? "The fleet off " + Place : "The " + Sky.FleetName;
+			// ("Force H", as the service said it, and never "The Force H")
+			Out.AimTarget = Sky.FleetName.empty() ? "The fleet off " + Place : Sky.FleetName.rfind("Force ", 0) == 0 ? Sky.FleetName : "The " + Sky.FleetName;
 		}
 		else if (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority")
 		{
@@ -2038,9 +2043,9 @@ namespace AirDesk
 		}
 	}
 
-	std::string RaidClock::Line() const
+	std::string RaidClock::Line(double Second, double Since) const
 	{
-		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS) - 1e-9));
+		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));
 		char Clock[32];
 		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
 		switch (What)
@@ -2278,8 +2283,8 @@ namespace AirDesk
 		if (bRide && Out.What == Part::Fall)
 		{
 			const bool bFalls = Bursts.empty() && LastAir - FallFrom > 0.8 && FirstLands > 3.2 && FirstLands < 1e8;
-			const bool bBurns = BurnFrom >= 0.0 && LastAir - LastBurst > 1.2;
-			Want = bFalls ? FallAirS * FarFall : bBurns ? BurnAirS : 0.0;
+			const bool bBurns = BurnFrom >= 0.0 && LastAir - (bEnough ? BurnFrom : LastBurst) > 1.2;
+			Want = bFalls ? FallAirS * FarFall : bBurns ? (bEnough ? LateAirS : BurnAirS) : 0.0;
 		}
 		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0 * (Bursts.empty() ? FarFall : 1.0)) : 1.0;
 		// (eased as the ear and the eye take a change of pace, by its ratio)
@@ -2488,8 +2493,11 @@ namespace AirDesk
 			if (E.Kind != AirShow::FxKind::BombHit || !bFallEye || std::hypot(E.At.X - Struck.X, E.At.Y - Struck.Y) > BurstNearM) continue;
 			Bursts.push_back(E.At);
 			LastBurst = Air;
+			if (FirstBurst < 0.0) FirstBurst = Air;
 			++BurstsSeen;
 		}
+		// (a stream that bombs one by one: enough of its bursts seen)
+		bEnough = bEnough || (Falling > 0 && FirstBurst >= 0.0 && Air - FirstBurst > BurstMostS);
 		// (the fires that burn where it looks)
 		AirShow::Vec Fires;
 		double Wide = 0.0;
@@ -2502,10 +2510,11 @@ namespace AirDesk
 			for (const AirShow::Vec& F : Alight)
 				if (std::hypot(F.X - Struck.X, F.Y - Struck.Y) < BurnNearM) Wide = std::max(Wide, std::hypot(F.X - Fires.X, F.Y - Fires.Y));
 		}
-		if (Falling == 0 && LastBurst >= 0.0 && Near >= 2 && BurnFrom < 0.0) BurnFrom = Air;
-		if (Falling > 0 && BurnFrom >= 0.0 && Air - BurnFrom < 0.5) BurnFrom = -1.0;
+		if ((Falling == 0 || bEnough) && LastBurst >= 0.0 && Near >= 2 && BurnFrom < 0.0) BurnFrom = Air;
+		if (Falling > 0 && !bEnough && BurnFrom >= 0.0 && Air - BurnFrom < 0.5) BurnFrom = -1.0;
 		const double Hold = BurnFrom >= 0.0 ? BurnHoldS : FallHoldS;
 		const bool bDone = (Falling == 0 && LastBurst >= 0.0 && Air - LastBurst > Hold) || Air - FallFrom > FallMostS
+			|| (bEnough && Air - (BurnFrom >= 0.0 ? BurnFrom : FirstBurst + BurstMostS) > Hold)
 			|| (Falling == 0 && Bursts.empty() && Air - FallFrom > 5.0) || !bFallEye;
 		if (bDone)
 		{
@@ -2537,9 +2546,10 @@ namespace AirDesk
 		{
 			AirShow::Vec Eye = DrawnTo(Air - OffFrom);
 			// 3. and slowly round the fires, once they are all down
-			if (Air - OffFrom >= OffFor && Falling == 0 && LastBurst >= 0.0)
+			const double Settled = bEnough ? BurnFrom : Falling == 0 ? LastBurst : -1.0;
+			if (Air - OffFrom >= OffFor && Settled >= 0.0)
 			{
-				Turned += BurnTurn * Rad * Dt * Smooth((Air - LastBurst) / 3.0);
+				Turned += BurnTurn * Rad * Dt * Smooth((Air - Settled) / 3.0);
 				const AirShow::Vec From = End - Struck;
 				const double C = std::cos(Turned), S = std::sin(Turned);
 				Eye = Struck + AirShow::Vec(From.X * C - From.Y * S, From.X * S + From.Y * C, From.Z);

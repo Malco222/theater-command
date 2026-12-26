@@ -1,5 +1,5 @@
 // The last picture of a battle in the air: those who are left fly on home (Battle/AirLastShot, AirShow::Show::FlyOn;
-// AIR-SCENE.md item 213, release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "more
+// AIR-SCENE.md item 214, release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "more
 // realistic, and dramatic battles"; the Battle rules card's row "flyLastShot").
 //
 // It plays recorded battles to their end as the scene does, then flies them on for a minute and a half, once for each side, and

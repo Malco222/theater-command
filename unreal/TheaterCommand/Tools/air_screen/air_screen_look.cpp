@@ -172,6 +172,8 @@ int main(int Argc, char** Argv)
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(true);
 	S.Desk.SetRaidClock(FLandLive::RuleNow(TEXT("flyRaidClock")));
+	S.Clock.SetRealPace(FLandLive::RuleNow(TEXT("airRealPace")));
+	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));
 	S.Desk.SetHomeWords(true);
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");
@@ -218,14 +220,15 @@ int main(int Argc, char** Argv)
 		S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
 		if (S.bNextMoment)
 		{
-			S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.Watch);
 			// (AAirBattle::CalmNow, for a battle that runs)
 			const AirFeed::Top& Head = S.Desk.Head();
 			const bool bFlown = FLandLive::RuleNow(TEXT("flyStraightIn")) && (Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !Head.bOver && !S.Show.StrikeOn();
 			const AirFeed::NightNow::Flares *Red = Head.Night.Of(false), *Green = Head.Night.Of(true);
 			const double Flares = AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
-			const AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale, Flares };
-			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), Flares));
+			AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale, Flares };
+			Over.Mark(S.Show.Markers());
+			S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex(), &Over), S.Show.Shown(), S.Watch);
+			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), Flares), AirMoments::OnRun(S.Show.Groups(), S.Show.Planes(), Over));
 		}
 	}
 	S.bOver = S.Desk.Head().bOver && S.Show.Shown() >= S.Desk.Head().T - 1e-6; // (AAirBattle::Tick; its card four seconds on)
@@ -247,7 +250,7 @@ int main(int Argc, char** Argv)
 		std::stringstream Gave(Asked["gave"]);
 		for (std::string One; std::getline(Gave, One, ';');) S.Ledger.Took(One, true);
 	}
-	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0), S.Ledger);
+	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night), S.Ledger);
 	S.Note = Asked["note"];
 	if (Asked["hand"].rfind("ids:", 0) == 0)
 	{

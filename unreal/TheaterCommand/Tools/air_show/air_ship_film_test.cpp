@@ -529,7 +529,7 @@ namespace
 			Check(Count(It, "\tShipFilmRead();") == 1 && It.find("\tShipFilmRead();") > It.find("ShipStruckRead(S.Show);"), "read once as a battle opens, after the row it needs", Open);
 		}
 		const size_t Bombs = Tick.find("S.BombEye.Watch("), City = Tick.find("CityLook(Real, Clocked > 0.0);"), Look = Tick.find("ShipLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
-		Check(Bombs < City && City < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();") == 1,
+		Check(Bombs < City && City < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = (S.Show.StrikeOn() && !S.BombEye.Enough()) || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();") == 1,
 			"watched after the bomb run's eye and the look back, before the effects are cleared, the clock at the player's pace while it is on", "");
 		Check(Count(Aim, "S.ShipFilm.GiveUp();") == 1 && Count(Aim, "Shot.OverGround * U") == 1 && Count(Scene, "if ((S.bBombEye || S.bCityBurns || S.bShipFilm) && BombEyeAim(Real))") == 1, "laid as the bomb run's eye is, and given up at a hand on the camera", "");
 		Check(Count(Film, "144000 + Track.Number") == 1 && Count(Film, "TEXT(\"torpedo_track\")") == 1 && Count(Scene, "ShipStruckSide(E.Key, Strike)") == 1, "the tracks laid in the ground's own kit, and the ship struck on the side hers came from", "");

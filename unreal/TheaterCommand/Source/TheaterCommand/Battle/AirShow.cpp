@@ -7608,7 +7608,7 @@ namespace AirShow
 		{
 			if (G.bFighter || G.Side != 0) continue;
 			double& In = RingT[Id];
-			In = std::hypot(G.X - TargetX, G.Y - TargetY) <= TargetR ? In + Dt : 0.0;
+			In = G.Dark.bTold ? NightRun(G) : std::hypot(G.X - TargetX, G.Y - TargetY) <= TargetR ? In + Dt : 0.0;
 		}
 		for (auto& Pair : Crafts)
 		{

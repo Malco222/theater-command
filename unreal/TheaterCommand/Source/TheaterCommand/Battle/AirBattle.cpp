@@ -1493,6 +1493,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
+	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale)); // (the clock and the countdown told in real seconds at x1)
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
@@ -1623,6 +1624,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
+	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale)); // (the clock and the countdown told in real seconds at x1)
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
@@ -5698,7 +5700,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and while the last look back at the burning city is on, the row "flyCityBurns")
 	// (and while the attacks on ships are filmed, the row "flyShipFilm")
 	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
-	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
+	// (a stream by night bombs one by one for a minute: once the eye has shown enough of it, the last sticks hold nothing up)
+	S.Clock.bStrike = (S.Show.StrikeOn() && !S.BombEye.Enough()) || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
 	S.Clock.bStrike = S.Clock.bStrike || S.BailFilm.On(); // (and while a crew that bails out is filmed, the row "flyBailFilm")
 	S.Clock.bStrike = S.Clock.bStrike || S.ClashFilm.On(); // (and while the first attack is, the row "flyClashFilm")
 	S.Clock.bStrike = S.Clock.bStrike || S.CrashFilm.On(); // (and while a collision is, the row "flyCrashFilm")

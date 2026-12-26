@@ -3152,7 +3152,10 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	}
 	else if (Over)
 	{
-		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
+		// (bombs spread with the height only over a place on land: AirDesk's place, not on ships and not on troops)
+		const std::string& Kind = S.Desk.Board().PlaceKind;
+		const bool bLandAim = Kind != "fleet" && Kind != "harbour" && Kind != "ground";
+		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action)), S.Desk.ByNight(), bLandAim && S.HandHas(false)));
 		const FString Order = S.HandHas(true) ? OrderSays(S, Over->Action) : FString();
 		Says = Order.IsEmpty() ? Says : Order;
 	}

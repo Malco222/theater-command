@@ -425,7 +425,7 @@ struct FAirBattleState
 	std::vector<int> RibbonKeys;
 	std::set<int> RibbonSeen;
 	double RibbonAt = -1.0;
-	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 216) The wisps off the wingtips, laid after those
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 219) The wisps off the wingtips, laid after those
 	 * ribbons in the same mesh, and where the wings of each shape drawn end (port, starboard; metres in its own frame). */
 	bool bTipVapor = false;
 	AirTips::Wisps Wisps;

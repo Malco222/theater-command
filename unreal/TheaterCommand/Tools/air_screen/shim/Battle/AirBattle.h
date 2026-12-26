@@ -23,6 +23,7 @@ public:
 		Cloth.Name = "flag:" + ShimNarrow(Tag.S);
 		return &Cloth;
 	}
+	void HandMoved() {} // (the row flyRoam: his hand is on it; nothing roams in a still picture)
 	void Orbit(const FVector2D& By) { Done.push_back("orbit " + std::to_string(By.X) + " " + std::to_string(By.Y)); }
 	void Zoom(float Steps) { Done.push_back("zoom " + std::to_string(Steps)); }
 	void PickAt(const FVector2D&, bool bAdd) { Done.push_back(bAdd ? "pick and add" : "pick"); }
@@ -41,7 +42,6 @@ public:
 	static bool NextMomentOn();
 	void NextMoment();
 	void LetGoOfHand() { Done.push_back("let go of the hand"); }
-	void HandMoved() {} // (the row flyRoam: a hand on the view, which this tool has no camera for)
 	void RideSquadron(int32 Id) { Done.push_back("ride " + std::to_string(Id)); }
 	void LockSquadron() { Done.push_back("lock"); }
 	void OrderOnBoard(double X, double Y, int32 Target) { Done.push_back("order on the board " + std::to_string(static_cast<int>(X)) + " " + std::to_string(static_cast<int>(Y)) + " " + std::to_string(Target)); }

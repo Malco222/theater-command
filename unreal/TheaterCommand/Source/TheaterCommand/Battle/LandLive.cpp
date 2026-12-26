@@ -497,14 +497,14 @@ namespace
 		// rules count reads them. The camera: once a battle, from the first box's doors opening, the eye beside and under
 		// its lead, then held in the sky where the bombs left as they fall and burst (AirDesk::BombEye). The break: a deck
 		// keeps the ships' hole over a level raid's target on land by day (AirSky::Placing::bBreak). The countdown: a line
-		// under the clock's tag (AirDesk::RaidClock), in the clock's own battle seconds. Off on the card as before; the
+		// under the clock's tag (AirDesk::RaidClock), told as the clock is, in real seconds at x1 (Desk::SetSecond). Off on the card as before; the
 		// release 2 ship list starts all three on (Release2Ship.cpp); -TheaterAirBombEye, -TheaterAirBombBreak and -TheaterAirRaidClock
 		// turn each on for a run, -TheaterAirNoBombEye, -TheaterAirNoBombBreak and -TheaterAirNoRaidClock off. Their keys
 		// begin "fly" so that FLandLive::Start passes them over; the air battle reads them once a battle, never the land
 		// rules. AIR-SCENE.md item 88.)
 		{ TEXT("flyBombEye"), TEXT("The camera watches the bomb run"), TEXT("In the battle in the air, the camera goes to your first bomber box as it reaches the target: beside its lead plane as her bomb bay doors open and her bombs go first and the rest of the box follows, then held in the sky where the bombs left, watching them fall away and burst across the ground, then back. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays where you left it."), TEXT("TheaterAirNoBombEye"), false, TEXT("TheaterAirBombEye") },
 		{ TEXT("flyBombBreak"), TEXT("A break in the clouds over the target"), TEXT("In the battle in the air, on a day raid on a target on land, a solid layer of cloud below the bombers opens over the target, as it does over ships, so the bombardiers and you can see the ground and the bombs bursting. Off: the cloud can hide the target."), TEXT("TheaterAirNoBombBreak"), false, TEXT("TheaterAirBombBreak") },
-		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It runs in the battle's own time, as the clock does, at every speed. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
+		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It counts real seconds at \u00D71, as the clock does, and runs faster or slower with the battle. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
 		// (The city burns, release 2: Brian, 24 December 2026 12:37Z, "realistic like I'm watching a World War II movie"; the
 		// Mac's pictures of Bremen that day: the bombs burst, the dust drifted off, and nothing had burned. AIR-SCENE.md
 		// item 145: AirBattleCity.cpp, AirCityFire, AirLookBack.)
@@ -690,7 +690,7 @@ namespace
 		// off = the picture stands as the battle ends, as it did)
 		{ TEXT("flyLastShot"), TEXT("The survivors fly home"), TEXT("When the battle in the air is over, the planes that are left fly on home, and the camera starts close beside one of the last of your bombers, or of your fighters, and slowly falls back until you see them all, before the result comes up and behind it. The result comes as soon as ever. Drag or zoom and you have your own camera back. Off: the planes hang still in the air once the battle is over."), TEXT("TheaterAirNoLastShot"), false, TEXT("TheaterAirLastShot") },
 		// (How hard he turns, to be seen, release 2: Brian, 26 December 2026, "make it more realistic, and dramatic battles":
-		// AIR-SCENE.md item 216, AirTips, AirBattleTips.cpp, looks only; laid in flyGrandTrails' mesh, nothing without it)
+		// AIR-SCENE.md item 219, AirTips, AirBattleTips.cpp, looks only; laid in flyGrandTrails' mesh, nothing without it)
 		{ TEXT("flyTipVapor"), TEXT("Vapor off the wingtips"), TEXT("In the battle in the air, a plane that pulls a very hard turn close to the camera draws two thin white lines of vapor off its wingtips, as real fighters do in damp air. They are gone within a second, and easier to get near the clouds than high above them. Nothing shows in an ordinary turn. Needs \"Vapor trails from every engine\" on. Off: hard turns leave no mark."), TEXT("TheaterAirNoTipVapor"), false, TEXT("TheaterAirTipVapor") },
 		{ TEXT("flyRealWreck"), TEXT("Wreckage cut from the aircraft"), TEXT("When an aircraft breaks up, what falls is its own wing, tail, body and nose, in its own paint, torn ragged and scorched with broken ribs showing, and one that has lost a wing falls without it. Off: every piece is a flat gray board."), TEXT("TheaterAirNoRealWreck"), false, TEXT("TheaterAirRealWreck") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off

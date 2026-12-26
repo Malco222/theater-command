@@ -206,10 +206,12 @@ describe('ruling 240 on the field: ships kept afloat in a fought strike (the des
         // The news, as the dice's path says it (present beside ships sunk; rider 2's past sentence where none was).
         if (sunk) for (const row of rep.ships!.filter((x) => x.kept)) expect(rep.result).toContain(keptAfloat({ name: row.fleet }, row.kept!, rep.ships!.length === 1 ? 'its' : 'fleet'));
         else expect(rep.result).toMatch(/were hit, but none was sunk: the repair parties kept .* afloat\.$/);
-        // The after card, once, in the past, after the bombers line.
+        // The after card, once, in the past, after the bombers line and the ships sunk.
         const lines = keptLines(rep.ships!, null);
         expect(lines.length).toBeGreaterThan(0);
-        expect(card.lines.slice(1, 1 + lines.length)).toEqual(lines);
+        const at = sunk ? 2 : 1;
+        if (sunk) expect(card.lines[1]).toMatch(/ sunk( at anchor)?\.$/);
+        expect(card.lines.slice(at, at + lines.length)).toEqual(lines);
         for (const l of lines) expect(l).toMatch(sunk ? / (was|were) badly hit, but the repair parties kept the (ship|ships) afloat\.$/ : /^Ships of .* were hit, but none was sunk: the repair parties kept .* afloat\.$/);
       } else {
         saw.none++;
@@ -360,7 +362,7 @@ describe("the after card's words for ships kept afloat (the UI director's rider 
     expect(keptLines([row('Battle Fleet', 'GER', {}, { dd: 1 }), row('2nd Fleet', 'ITA', {}, {})], 'GER')).toEqual(['Ships of your Battle Fleet and the 2nd Fleet were hit, but none was sunk: the repair parties kept a badly hit destroyer afloat.']);
   });
 
-  it("a played strike's after card, read by the fleet's owner: his own form, after the bombers line", () => {
+  it("a played strike's after card, read by the fleet's owner: his own form, after the bombers line and the ships sunk", () => {
     set(false, false, true);
     let saw = 0;
     for (let k = 0; k < 12 && saw < 2; k++) {
@@ -377,9 +379,9 @@ describe("the after card's words for ships kept afloat (the UI director's rider 
       saw++;
       expect(rep.defNat).toBe('GER');
       g.human = 'GER';
-      const lines = afterCard(g, rep, fa).lines;
-      expect(lines[1]).toMatch(/^(One of your .+ (was|were) badly hit, but the repair parties kept the (ship|ships) afloat\.|Your ships were hit, but none was sunk: the repair parties kept .* afloat\.)$/);
-      expect(lines.slice(1, 2)).toEqual(keptLines(rep.ships!, 'GER'));
+      const at = rep.ships!.some((x) => total(x.sunk) > 0) ? 2 : 1, lines = afterCard(g, rep, fa).lines;
+      expect(lines[at]).toMatch(/^(One of your .+ (was|were) badly hit, but the repair parties kept the (ship|ships) afloat\.|Your ships were hit, but none was sunk: the repair parties kept .* afloat\.)$/);
+      expect(lines.slice(at, at + 1)).toEqual(keptLines(rep.ships!, 'GER'));
     }
     expect(saw).toBeGreaterThan(0);
   });

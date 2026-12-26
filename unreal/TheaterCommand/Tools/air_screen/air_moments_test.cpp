@@ -108,8 +108,19 @@ namespace
 			P.bBombsGone = true;
 		}
 		Check(Now(S, Light, 1).empty(), "their bombs gone, there is nothing left to save");
-		S.erase(11);
+		// (level bombers: the views tell of no run, so the target's ring says it, one telling for all of them)
 		S[1].Run = 0.0;
+		const Field At{ 0.0, 0.0, 6000.0, 12000.0, 2.0 };
+		S[1].X = 5000.0;
+		S[1].Face = -1.5707963;
+		S[3] = One(3, 0, false, 4000.0);
+		S[3].Face = -1.5707963;
+		There = Now(S, Nobody, 1, &At);
+		Check(There.size() == 1 && There[0].What == Kind::TheirRun && There[0].Count == 2 && There[0].Group == 3, "level bombers inside the target's ring are on their bomb run, told once for two, the eye to the one that nobody is on: " + Line(There));
+		Check(Now(S, Nobody, 1).size() == 1 && Now(S, Nobody, 1)[0].What == Kind::Loose, "without the target known, as it was: " + Line(Now(S, Nobody, 1)));
+		S.erase(3);
+		S.erase(11);
+		S[1].X = 0.0;
 		Check(Now(S, Nobody, 1).empty(), "with no fighters left there is nobody to send");
 	}
 
@@ -194,8 +205,19 @@ namespace
 		S[1].Flak = { "heavy" };
 		Check(UnderFlak(S) && Near(CalmFor(S, Nobody, At), 5000.0 / 170.0), "under the guns: as far as the target's ring: " + std::to_string(CalmFor(S, Nobody, At)));
 		S[1].Run = 0.1;
-		Check(CalmFor(S, Nobody, At) == 0.0, "the bomb run: none");
+		Check(CalmFor(S, Nobody, At) == 0.0, "a strike's bomb run: none");
 		S[1].Run = 0.0;
+		// (a level formation flies in to the west: on its run from the ring on, its doors open 17.5 battle seconds later)
+		S[1].Face = -1.5707963;
+		S[1].X = 5150.0;
+		Check(OnRun(S, Nobody, At) && Near(InRing(S[1], At), 5.0) && Near(CalmFor(S, Nobody, At), 12.5), "in the ring: until its bomb doors open: " + std::to_string(CalmFor(S, Nobody, At)));
+		S[3] = One(3, 0, false, 13000.0);
+		S[3].Face = -1.5707963;
+		Check(Near(CalmFor(S, Nobody, At), 12.5), "a formation still outside the guns stops nothing once another is on its run: " + std::to_string(CalmFor(S, Nobody, At)));
+		S.erase(3);
+		S[1].X = 2500.0;
+		Check(CalmFor(S, Nobody, At) == 0.0, "its doors open: none");
+		S[1].X = 11000.0;
 		S[1].Job = "home";
 		Check(CalmFor(S, Nobody, At) == CalmMost, "all on their way home: nothing to come");
 
@@ -215,7 +237,20 @@ namespace
 		S[1].Dark.bGreen = true;
 		S[1].X = 5000.0;
 		S[1].Dark.bBeen = true;
-		Check(CalmFor(S, Nobody, At) == 0.0, "it has been round, within the target's ring: none");
+		Check(Near(CalmFor(S, Nobody, At), 17.5 - 1000.0 / 170.0), "it has been round, within the target's ring: to its bomb doors: " + std::to_string(CalmFor(S, Nobody, At)));
+		// (by night the run is counted from the flares a formation goes for, up the board)
+		Field Marked{ 0.0, 70000.0, 6000.0, 12000.0, 2.0 };
+		Sky D = { { 1, One(1, 0, false, 0.0) } };
+		D[1].Y = 65700.0;
+		D[1].Dark.bTold = true;
+		D[1].Flak = { "heavy" };
+		Check(Near(CalmFor(D, Nobody, Marked), 7.5), "by night in the ring, no flares down: to its doors: " + std::to_string(CalmFor(D, Nobody, Marked)));
+		Marked.Mark({ { 0.0, 70850.0, 850.0, 0.0, false, "fair" }, { 0.0, 69830.0, 170.0, 0.0, true, "good" } });
+		Check(Marked.bGreenBetter && Near(CalmFor(D, Nobody, Marked), 12.5), "on red flares that lie long: so much later: " + std::to_string(CalmFor(D, Nobody, Marked)));
+		D[1].Dark.bGreen = D[1].Dark.bBeen = true;
+		Check(Near(CalmFor(D, Nobody, Marked), 6.5), "come round for the green, a little short: so much sooner: " + std::to_string(CalmFor(D, Nobody, Marked)));
+		D[1].Dark.bBeen = false;
+		Check(!OnRun(D, Nobody, Marked) && Near(CalmFor(D, Nobody, Marked), CircleM / 170.0), "still to go round for them: its circle first: " + std::to_string(CalmFor(D, Nobody, Marked)));
 		S[1].X = 40000.0;
 		Check(FlaresIn(-1.0, -1.0, 340.0, 2.0) < 0.0 && FlaresIn(336.0, 396.0, 400.0, 2.0) < 0.0, "no green flares to come before the red fell, nor after the green did");
 		Field Dark = At;
@@ -252,6 +287,10 @@ namespace
 		Check(std::string(N.QuietSays()) == "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES", "and the green flares, where they come first");
 		N.Rest(53.0, false, 343.0, true, true);
 		Check(std::string(N.QuietSays()) == "ALL QUIET UNTIL THE GREEN FLARES", "with no guns at them as well");
+		N.Rest(15.0, true, 344.0, true, false, true);
+		Check(N.Quiet() && std::string(N.QuietSays()) == "SEARCHLIGHTS AND FLAK UNTIL THE BOMB DOORS OPEN", "on the bomb run, what comes next is its doors");
+		N.Rest(15.0, true, 345.0, false, false, true);
+		Check(std::string(N.QuietSays()) == "ONLY FLAK UNTIL THE BOMB DOORS OPEN", "by day too");
 	}
 
 	/** One recording flown; what the plate would say to one who never presses N, and to one who always does. */
@@ -288,7 +327,7 @@ namespace
 		AirFeed::NightNow Dark; // (a raid by night: its flares, and from when on the raid is at the target's lights)
 		double Lit = -1.0, GreenAt = -1.0;
 		Book Skips;
-		bool bPassing = false;
+		bool bPassing = false, bDoors = false;
 		double Met = -1.0, Home = -1.0, Idle = 0.0, Passed = 0.0, CalmAt = -1.0e9;
 		int Skipped = 0;
 		const double Step = 0.1, End = R.Views.back().Head.T;
@@ -307,7 +346,7 @@ namespace
 			}
 			Show.Advance(T);
 			Show.Effects.clear();
-			const std::vector<Moment> There = Now(Show.Groups(), Show.Planes(), Mine);
+			const std::vector<Moment> There = Now(Show.Groups(), Show.Planes(), Mine, &At);
 			for (const Moment& M : There) Check(Show.Groups().count(M.Group) && Show.Groups().at(M.Group).Figures > 0, Path + ": a moment with nobody in it");
 			Never.Read(There, T, -1);
 			Always.Read(There, T, Watch);
@@ -321,15 +360,19 @@ namespace
 			// (by night from the target's lights on: AirDesk::Desk::AtTheLights)
 			const bool bFlown = ((Met >= 0.0 && T >= Met) || (Lit >= 0.0 && T >= Lit)) && (Home < 0.0 || T < Home) && !Show.StrikeOn();
 			At.Flares = FlaresIn(Dark.Of(false) ? Dark.Of(false)->At : -1.0, GreenAt, T, At.Scale);
+			At.Mark(Show.Markers());
 			const double Calm = bFlown ? CalmFor(Show.Groups(), Show.Planes(), At) : 0.0;
 			bool bBusy = false;
 			for (const auto& [Id, G] : Show.Groups()) bBusy = bBusy || G.Doing == AirShow::Act::Fight || G.Run > 0.0;
 			if (bBusy) Check(T - CalmAt > 0.8, Path + ": a fight begins where a quiet stretch would be passed over, at " + std::to_string(T));
+			const bool bOpen = std::any_of(Show.Planes().begin(), Show.Planes().end(), [](const AirShow::PlaneOut& P) { return P.Side == 0 && P.bShown && !P.bFalling && P.Bay > 0.0; });
+			if (bOpen && !bDoors) Check(T - CalmAt > 0.8, Path + ": the bomb doors open where a quiet stretch would be passed over, at " + std::to_string(T));
+			bDoors = bOpen;
 			if (GreenAt >= 0.0 && T >= GreenAt && T < GreenAt + Step) Check(T - CalmAt > 0.8, Path + ": the green flares fall where a quiet stretch would be passed over, at " + std::to_string(T));
 			if (Calm >= CalmLeft) CalmAt = T;
 			bPassing = bPassing && Calm >= CalmLeft;
 			Skips.Read(There, T, -1);
-			Skips.Rest(bPassing ? 0.0 : Calm, UnderFlak(Show.Groups()), T, R.Board.Dark.bGiven, GreenNext(Show.Groups(), At.Flares));
+			Skips.Rest(bPassing ? 0.0 : Calm, UnderFlak(Show.Groups()), T, R.Board.Dark.bGiven, GreenNext(Show.Groups(), At.Flares), OnRun(Show.Groups(), Show.Planes(), At));
 			if (Skips.Quiet())
 			{
 				bPassing = true;

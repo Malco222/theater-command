@@ -217,7 +217,7 @@ namespace AirHudWords
 		std::string What = Place.empty() ? "THE TARGET" : Place;
 		if (Board.PlaceKind == "ground") What = "THE TROOPS";
 		else if (Board.PlaceKind == "harbour") What = Place.empty() ? "THE SHIPS" : "THE SHIPS AT " + Place;
-		else if (Board.PlaceKind == "fleet") What = Board.FleetName.empty() ? "THE ENEMY FLEET" : "THE " + Capitals(Board.FleetName);
+		else if (Board.PlaceKind == "fleet") What = Board.FleetName.empty() ? "THE ENEMY FLEET" : (Board.FleetName.rfind("Force ", 0) == 0 ? "" : "THE ") + Capitals(Board.FleetName);
 		Out.Task = "HIT " + What + (bShips ? " AND GET HOME" : " AND BRING THE BOMBERS HOME");
 		return Out;
 	}
@@ -438,8 +438,14 @@ namespace AirHudWords
 		return Out;
 	}
 
-	std::string HintOf(const std::string& Action)
+	std::string HintOf(const std::string& Action, bool bNight, bool bBombs)
 	{
+		// (a night raid's bombers: what the height does to their bombs, as src/battle/air/night.ts has it)
+		if (bNight && Action == "high") return "Fly high. Guns hit you about half as often and fewer searchlights find you, but your bombs fall wider.";
+		if (bNight && Action == "low") return "Fly low. Your bombs fall closer together, but guns hit you 50% more often and more searchlights find you.";
+		// (by day the same choice, as src/battle/air/day.ts has it)
+		if (bBombs && Action == "high") return "Fly high. Guns hit you about half as often and you are harder to dive on, but your bombs fall wider. The climb is slow.";
+		if (bBombs && Action == "low") return "Fly low. Your bombs fall closer together, but guns hit you 50% more often and fighters above can dive on you.";
 		struct Hint
 		{
 			const char* Action;

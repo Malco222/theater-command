@@ -58,6 +58,7 @@ int main(int Count, char** Words)
 		Same(AimAt(Over("city", "Bremen"), 1, false, "").Line(), "STOP THE RAID ON BREMEN", "a city defended");
 		Same(AimAt(Over("harbour", "Pearl Harbor"), 0, false, "").Line(), "HIT THE SHIPS AT PEARL HARBOR AND GET HOME", "a raid on a harbour");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "").Line(), "HIT THE MOBILE FORCE AND GET HOME", "a raid on a fleet");
+		Same(AimAt(Over("fleet", "the Tyrrhenian Sea", "Force H"), 0, false, "").Line(), "HIT FORCE H AND GET HOME", "a force has no THE");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 1, false, "").Line(), "KEEP THE BOMBERS OFF THE SHIPS", "a fleet defended");
 		Same(AimAt(Over("ground", "Caen"), 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR TROOPS", "troops defended");
 		Same(AimAt(Over("superiority", "Kent"), 0, false, "").Line(), "WIN THE SKY OVER KENT", "a fight for the sky");
@@ -222,6 +223,10 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+		Check(AirHudWords::HintOf("high", true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("high").find("bombs") == std::string::npos && AirHudWords::HintOf("middle", true) == AirHudWords::HintOf("middle"), "by night a height says what it does to the bombs");
+		Check(AirHudWords::HintOf("high", false, true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", false, true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("middle", false, true) == AirHudWords::HintOf("middle") && AirHudWords::HintOf("hold", false, true) == AirHudWords::HintOf("hold"), "with bombers in hand by day as well");
 		// (what an order does, the row flyOrderWords: only orders of the screen's own, short enough for the line over them, and
 		// a defender, who has no bombers of his own, is told of none)
 		for (const char* One : { "close", "ahead", "hunt", "hold", "low" })
