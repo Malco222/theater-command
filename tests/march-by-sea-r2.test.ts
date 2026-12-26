@@ -158,11 +158,11 @@ describe('one order over the sea', () => {
     const out = nextMonth(g, gather);
     expect(words, 'the case is there to be judged').not.toBe('');
     expect(out.ended).toMatchObject([{ why: 'enemy', corps: c.id }]);
-    expect(out.ended[0].note).toBe(`${c.name} has halted at ${where(g, c)} on its march to Tripoli: the crossing to Tripoli has become dangerous, about ${words} in 100 of the men would be caught at sea. It waits for orders.`);
+    expect(out.ended[0].note).toBe(`${c.name} has halted at ${where(g, c)} on its march to Tripoli: the crossing to Tripoli has become dangerous, about ${words}% of the men would be caught at sea. It waits for orders.`);
     expect(c.reg).toBe(quay);
     // Ordered now, he is told of the danger first, and it goes.
     const p = planSeaMarch(g, c, to);
-    expect(p.line).toContain(`The crossing is dangerous: about ${words} in 100 of the men would be caught at sea by enemy ships and aircraft.`);
+    expect(p.line).toContain(`The crossing is dangerous: about ${words}% of the men would be caught at sea by enemy ships and aircraft.`);
     expect(orderSeaMarch(g, c, to).moved).toBe(1);
     expect(where(g, c)).toBe('Tripoli');
   }, 120000);

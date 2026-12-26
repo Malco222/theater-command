@@ -127,7 +127,7 @@ describe('Promised shores: what the staff does', () => {
     expect(sails(g).filter((x) => x.startsWith('Guam'))).toEqual([]);
     expect(v.met).toBeUndefined();
     expect(M.shoreNow(g, 'USA', v.at!)).toMatchObject({ no: 'risk', quay: id(g, 'Guam') });
-    expect(M.landingNow(g, v)).toMatch(/1 corps stands ready at Guam\. It says: "The crossing is too dangerous yet, above all off the Marianas: \d+ in 100/);
+    expect(M.landingNow(g, v)).toMatch(/1 corps stands ready at Guam\. It says: "The crossing is too dangerous yet, above all off the Marianas: \d+%/);
     // (And with no troops there at all, it says that.)
     for (const c of g.corps) if (c.nat === 'USA') c.hold = true;
     sails(g);
@@ -153,7 +153,7 @@ describe('Promised shores: what an ally says', () => {
     expect(M.shake(g, 'USA', [M.shoreAsk(g, id(g, 'Saipan'))], [])).toBeNull();
   });
   it('it names what stands in the way, and the player reads what has to change', () => {
-    const words: Record<string, [RegExp, RegExp]> = { lift: [/ships are out/, /ships are out with other troops/], risk: [/above all in the Philippine Sea: 37 in 100/, /above all in the Philippine Sea\. It sails once it is safer/], cut: [/close the sea behind my men/, /cut its men off/] };
+    const words: Record<string, [RegExp, RegExp]> = { lift: [/ships are out/, /ships are out with other troops/], risk: [/above all in the Philippine Sea: 37%/, /above all in the Philippine Sea\. It sails once it is safer/], cut: [/close the sea behind my men/, /cut its men off/] };
     for (const [no, [its, his]] of Object.entries(words)) {
       const g = war();
       note(g, { Truk: { no: no as ShoreWord['no'], risk: undefined, ...(no === 'risk' ? { risk: 37, zone: g.seas.findIndex((s) => s.name === 'Philippine Sea') } : {}) } });

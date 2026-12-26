@@ -70,7 +70,7 @@ import { takeWinterPeace, whyNotWinterPeace, winterMonth } from './winter';
 import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
-import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
+import { fallenNations, liberationMonth, passingCard, passingCards, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
 import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
@@ -111,7 +111,7 @@ import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waiti
 import { frontierMonth } from './frontier';
 import { watchOpens } from './watchnow';
 import { aiWaits } from './stormstaff';
-import { finishMonthEnd, finishMonthOpen } from './finish';
+import { finishMonthEnd, finishMonthOpen, ownWarOver, type OwnWarOver } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
 import { aiShadows, orderShadow, shadowOn, shadowTargets, shadowsFollow, stopShadow, whyNotShadow } from './shadow';
@@ -340,7 +340,7 @@ export function stormGoesIn(g: Game): void {
     if (!look) { dropWaits(g, [w]); headline(g, 'event', `The enemy has gone from ${name}. Your army at ${from} waits for a storm no longer.`, g.human, w.to); continue; }
     if (look.guess < STORM.hold) { headline(g, 'event', `Your staff holds the army at ${from} back: even under the storm the attack on ${name} would most likely fail. It waits for the next one.`, g.human, w.to); continue; }
     const rep = orderAttack(g, corps, target);
-    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the country is won, but the town holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
+    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the land round the town is won, but the town itself holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
   }
 }
 
@@ -1584,6 +1584,26 @@ export function marchOutlook(g: Game, corps: Corps[], to: number): MarchOutlook 
     line: `Only ${guardWords}, holds ${v.town}, and it will fight: your army goes at the town as it arrives.` };
 }
 
+/**
+ * How many of these corps, marched into a province in this order, a town that only its guard holds opens its gates to
+ * (marchOutlook's 'gates', asked of one copy of the campaign for all of them, where a copy for each number would do the
+ * whole load of a campaign over and over). 0 where it opens them to none, or where the march is no such thing.
+ */
+export function gatesAfter(g: Game, corps: Corps[], to: number): number {
+  const r = g.regions[to], me = g.human;
+  if (!r || me === null || !siegeRules(g) || current(g) !== me || onEve(g) || !atWar(g, me, r.ctrl)) return 0;
+  const v = townSiege(g, to), order = corps.map((c) => c.id);
+  if (!v || v.inside !== 0 || !order.length) return 0;
+  return offCopy(g, `gates ${to} ${order.join(',')}`, (h) => {
+    for (let n = 0; n < order.length; n++) {
+      const hc = h.corps.find((x) => x.id === order[n]);
+      if (hc) orderMove(h, hc, to);
+      if (allied(h, me, h.regions[to].ctrl)) return n + 1;
+    }
+    return 0;
+  }) ?? 0;
+}
+
 /** What an order to take a place came to. */
 /**
  * The storm of a town an army already stands round, as the choice its card puts (ruling 182): the storm now with
@@ -1857,9 +1877,10 @@ const hisOrder = (f: Fleet, ok: boolean): boolean => {
   return ok;
 };
 
+const STANCES: ReadonlySet<string> = new Set<Stance>(['patrol', 'raid', 'port', 'escort', 'hunt']);
 /** Sends one of the player's fleets to a sea to patrol or raid, or back to port. */
 export function orderFleet(g: Game, id: number, zone: number, stance: Stance): boolean {
-  const f = myFleet(g, id);
+  const f = STANCES.has(stance) ? myFleet(g, id) : null; // (an order no button gives was taken, and that fleet's page stumbled for good)
   // (Release 2, the far chart: a fleet in passage to a new base sent back to harbour turns back, to the one it left.)
   const ok = !!f && !heldAfterAttack(g, f) && hisOrder(f, f && inPassage(f) ? stance === 'port' && turnBack(g, f) : sail(g, f, zone, stance));
   // A task force given a new job keeps that one as its standing order; sent into harbour, it is released (release 2).
@@ -3076,6 +3097,8 @@ export function rivalStaffs(g: Game): StaffView[] {
 export interface LastAct {
   /** How the war between the alliances was decided, or null while it is still being fought. */
   decided: Decided | null;
+  /** His own war, over while great powers fight on without him (finish.ts `ownWarOver`). Null once the war is decided. */
+  own: OwnWarOver | null;
   /** True while the player may still choose World Domination: the war is decided and the last act has not begun. */
   open: boolean;
   /** Why it cannot be chosen today, in words, or null. */
@@ -3098,9 +3121,9 @@ export function lastAct(g: Game): LastAct | null {
 }
 function lastActNow(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
-  const why = whyNotDomination(g, g.human);
+  const why = whyNotDomination(g, g.human), decided = warDecided(g);
   return {
-    decided: warDecided(g), open: why === null, why,
+    decided, own: decided ? null : ownWarOver(g), open: why === null, why,
     peace: g.flags['dom:peace'] ?? 0,
     on: dominating(g), since: g.flags.dom ?? 0,
     left: contenders(g).length,
@@ -3196,7 +3219,7 @@ export function orderEvacuate(g: Game, c: Corps): boolean {
  * capital to show on the map.
  */
 export function announcements(g: Game, turn?: number): PassingCard[] {
-  return passingsIn(g, turn).map((p) => passingCard(g, p));
+  return passingCards(g, passingsIn(g, turn));
 }
 
 /** One announcement by its number on the roll, or null. */

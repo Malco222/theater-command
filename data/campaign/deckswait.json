@@ -7,7 +7,7 @@
     "rowCarriers": "ENEMY CARRIERS IN REACH",
     "rowHarbour": "YOUR CARRIERS CAN STRIKE A HARBOUR",
     "rowMany": "{n} CARRIER FLEETS CAN STRIKE",
-    "rowTip": "{what} You keep {that} under your own orders, so {its} aircraft wait for you: a press opens the strike's card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.",
+    "rowTip": "{what} You keep {that} under your own orders, so {its} aircraft wait for you: click to open the strike's card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.",
     "whatFleet": "{Target} {is} {where}, in reach of {fleet}.",
     "whatCarriers": "{Target}, with {carriers}, is {where}, in reach of {fleet}.",
     "whatHarbour": "Enemy ships lie in harbour at {place}, in reach of {fleet}.",

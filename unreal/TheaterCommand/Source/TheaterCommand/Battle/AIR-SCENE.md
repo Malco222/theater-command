@@ -2016,6 +2016,11 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    RUN: TORPEDOES AWAY IN", "TORPEDOES AWAY". A box's time in the ring is the rules' own: first seen inside, the time
    since it crossed the ring back along its course; then each view's step; a box held at its lane's end beside the
    ring (a stream of ten) on its run there. Nothing for a raid without bombers of his on their way.
+   Told in real seconds since 26 December 2026 (the air playtest's find 28; Desk::SetSecond, Clock::SecondS): with the
+   slower pace on, a battle second lasts four real ones at x1, so "BOMBS AWAY IN 0:22" stood before a minute and a
+   half, and the count, like the clock above it, moved once in four seconds. Both now tell the real time at x1 ("BOMBS
+   AWAY IN 1:28") and run second by second between the views; at x2 and x4 they run as much faster as the battle, so
+   neither ever jumps when he changes the speed. air_bomb_eye_test holds it over the three recordings. Words only.
    Each row is read once as a battle opens, never sent to the land rules, said in the log only when on, and the
    release 2 ship list ships all four on, with item 84's airRealPace. Off, each is as before, to the byte: the show,
    smooth flying and sky tests in run.sh hold it (nothing of the three runs off; RunLead and the band's LeadKey are
@@ -5115,6 +5120,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    **The N key by night** (flyNextMoment, AirMoments). It passed no quiet stretch over before the first fighter, so for six real minutes, the circle for the green among them, it did nothing. By night the quiet counts from the
    target's lights on, a circling formation is quiet until it is round, and no stretch goes on over the fall of the green (AirMoments::FlaresIn). The plate says "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES", or "UNTIL THE TARGET".
    Over the recorded raid two presses pass 68 of 93 quiet battle seconds, no fight, bomb run or fall of the flares among them. By day it is as it was. Test: Tools/air_screen/moments.sh.
+   **The bombs filmed, and N up to their doors** (26 December 2026, found by the air battle tester in 18 recorded night raids). A formation that waited for the green opened its bomb doors on the circle, 1 to 13 battle seconds before
+   anything fell or a whole circle too soon: the battle's one shot of the bombs (item 163) was spent on empty bays and the real ones fell unseen. The run is counted from the flares the formation goes for now, and stands still
+   while it circles (AirShow::NightRun): the doors open some 5 battle seconds before the call. Every bomber of a stream drops for herself, and the shot stayed on one town until the last stick was down, 76 to 84 real seconds at x1:
+   it goes on to the fires 10 air seconds after the first burst whatever still falls (BombEye::BurstMostS, Enough), 90 to 93 seconds in all where it was 116 to 169, and the clock hurries home without waiting for the last sticks.
+   By day a box is down in three air seconds and nothing changes: 18 recorded raids to the second. N passes the run from the target's ring to the bomb doors too, by day and by night ("... UNTIL THE BOMB DOORS OPEN"), and the
+   defender is told of "THE ENEMY'S BOMBERS ... ON THEIR BOMB RUN", which only dive bombers and torpedo planes had set off. NEXT TIME has one lesson of the night: red flares 1.5 km wide or more, bombed on without waiting.
+   Tests: air_night_test (the bomb run filmed), Tools/air_screen/moments.sh, next_time.sh.
    Cost, here: the lights' step 0.12 ms a frame, 2.2 ms once; their shapes 25,000 to 36,000 points in six meshes, filled on a worker; at most six lamps without shadows; up to four screens of see-through light laid over each other
    where a beam passes the eye. **Not measured on the Mac.** Off, the looks alone: -TheaterAirPlainNight. For pictures: -TheaterAirMoon=0 to 1.
    New content: none (it draws with M_Beam and M_Glow, the sea's). TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). Never yet through Unreal's own compiler; checked against stand-ins for its types.
@@ -5352,7 +5364,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    - for the nearest within 1.4 km the water at her sides is worked out: the wakes' sheet stands higher and foams there (TellHull), and is then laid again in every picture instead of every few (LayWakes);
    - and on the nearest five within 900 m a thin sheet on her plating shows the water that climbs and runs off (M_HullWash, translucent order -45, over the wakes' -46).
    A raid seen from high up works out none of it. The waves are as strong as the stage's sea is drawn (7.5 m/s where no battle gives it a wind) and run the smoke's way (AirSky::Wind). Its light is the wakes' (LightWakes). Not for ships in harbour, in dock or
-   steered, nor for submarines; one that is going down keeps riding, without water on her plating. The code: Battle/AirStageHull.cpp, StageHull.h.
+   steered, nor for submarines; one that is going down keeps riding, without water on her plating, but the sea closes over her in torn white water (AAirStage::SetClosing; HULL-SEA.md, "Ships that go down"). The code: Battle/AirStageHull.cpp, StageHull.h.
    How she moves against the table, five minutes at 12 m/s: a destroyer rolls 3.0 degrees in the middle for 0.95 and pitches 0.63 for 0.38; a cruiser rolls as before and pitches 0.30 for 0.14; a carrier the same, 0.17 for 0.08.
    Off: -TheaterAirNoHullSea; for a run: -TheaterAirHullSea -TheaterAirBattle=midway-fleet. TC_REBUILD=M_HullWash (the sea battles' own, no other). With M_HullWash missing, a warning and all as before.
    The log: "Air battle: waves carry the ships near you and climb their sides ...".
@@ -5378,15 +5390,48 @@ with what they send (nothing of it is in any recording today, so every golden st
    drawn at all). With the row on, FLY IT YOURSELF stands on the raid card of a strike on a fleet:
    - **the open sea** (AAirStage, key "sea"): the board's reader names it where a fleet's strike has ships and no stage (AirFeed). It is Midway's sea as the strike on the carriers has it, with no island and no file (ReadStage), so the ships, their
      crews, guns, wakes, fires and flags are all as there. The sun stands where it does at that latitude in that month at half past noon (place.lat, SetOpenSun), kept between 18 and 68 degrees up, the two suns this water was painted under;
-   - **harbors** only where there is a stage to moor the ships at, Pearl Harbor and Midway; over any other the card says that the staff flies it;
+   - **harbors**: Pearl Harbor and Midway on their own stages, every other one on a bay laid on its province's coast (item 216);
    - a "fleet" of over a hundred escorts strung out over an ocean (the Western Approaches: 255 to 344) stays with the staff, and the card says why (ticket.ts STRIKE_MOST);
    - land fighters that wait on a far shore's fields are not drawn until they are up, and there is no take-off shot: no land is drawn there.
    The ships he sees go down are gone from the enemy's fleet, to the ship. On for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
    The log: "Air battle: a strike on a fleet at sea ("Fly strikes on ships yourself", flyShips): the open sea, latitude ..., the sun ... degrees up." and "Stage: sea raised, ...".
    Replays: -TheaterAirBattle=../../../Tools/air_show/data/strikes/atlantic (32 ships; torpedo planes and dive bombers off carriers) and .../strikes/black-sea (64 ships, 450 bombers from land: **the one to time**, Midway has 20 ships).
+   A great raid, for the cards' row flyWingCards (it needs more than nine squadrons a side): .../data/great-raid/ruhr (2,510 bombers and 544 fighters in 28 formations on the Ruhr, February 1947; 28 cards become 16).
    Tests: tests/air-strikes-flown.test.ts, air-strikes-flown-pacific.test.ts; air_ship_film_test over the Atlantic's (a torpedo run and a dive filmed). Look for: the fleet in its ring on open water, wakes, its guns opening as the raid comes in, a sea
    lit from one side. Wrong: an empty sea, a ship on dry land, aircraft standing on the water far off, a dark sea or one white with glare.
-216. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
+   **And as the testers' round of 26 December had it** (778 strikes from 79 saved wars through the campaign's own door, no crash; fleets won 284 for the raid card's 278, bombers lost 29,051 for 30,196). Mended, no row:
+   - a ship seen to go down stays gone: two strikes in 389 told of a carrier or a cruiser sunk that the campaign still had afloat, because the law's count for a class can fall again as more bombs come down (src/battle/air/ships.ts drop);
+   - the result's card names the fleet and what of it is sunk ("One carrier, 1 cruiser and 1 destroyer of the Home Fleet are sunk."), where it named the sea zone and no ship; "Force H" has no "the" (src/campaign/airfought.ts, air.ts, airwar.ts);
+   - a big raid's card listed every veteran crew lost, 79 of them in seven lines: now the four most flown and the rest as a number, and the aces who scored nothing together (src/battle/air/aces.ts).
+   Tests: battle-air-ships, air-after-card-r2, air-rules-aces.
+216. **Strikes on harbors, flown by the player anywhere in the world** (release 2, 26 December 2026; the owner, 24 November: "i want every air battle playable"; on item 215's row "flyShips", off until the owner's card). A raid on ships in port could be flown over
+   Pearl Harbor and Midway alone. Now each of the campaign's ports has a harbor:
+   - **the bay** (the rules, src/battle/air/harbours.ts; the real naval ports by name and place, data/battle/air-harbours.json: Taranto for Apulia, Wilhelmshaven for Bremen): on the province's own coast as the map draws it, at the point nearest the real port, as big as
+     the ships that lie there need. A headland either side, rock breakwaters across the mouth, a quay with sheds and cranes along the back, piers, oil tanks; the big ships at anchor in the middle, the destroyers nested, the rest along the piers. It is made up, the same each time; no real harbor's
+     plan is claimed. 601 of 609 ports have one (the rest lie up narrow rivers: the staff flies it, and the card says why);
+   - **the land** is a raid on land's own painted country (Board.Painted(), stage key "harbour"), cut along the shore (Battle/AirShore, AAirBattle::CutToCoast) over the sea battle's moving water, with a wall at the quay and a beach elsewhere. The town, a goods yard and works stand behind the quay (AirLand, Place::Bay and Quay);
+   - **the works** (AAirStage::BuildWorks, kinds 5 to 7): breakwaters of tipped rock, no two stones alike and dark where the sea wets them (AirShore::Tipped, some 13,000 flat faces in Taranto's), dock cranes, lighthouses, gabled warehouses, and on the quays rails, strings of wagons and stacked goods (AirShore::OnTheQuay);
+   - **the torpedo planes** come in low over the breakwater and let go inside. The rules call every drop at 2,200 m from the target, which in a harbor lies outside the breakwater. The show knows what stands there (Show::Works), flies them on until open water lies ahead of them, 850 m from the ships' middle or less, and
+     has the torpedoes strike as much later (Show::RunOnOf). Without Works nothing is changed: 18 recorded battles are the same to the bit;
+   - the camera, the guns, the bombs' bursts, the fires in the town and the wrecks know land from water there by the board's own land.
+   **The raid card where nobody has scouted the target** (its own mend, no row; src/campaign/airwar.ts chanceRange): it printed the worst that could wait there as if it were the chance: "0%" on strikes that were then won (58 of the tester's 98 under 10%: 1.3 wins promised, 20 won). It now gives the range, "0 to 96%, not scouted". The
+   staff still decides by the worst end.
+   **Raids in Asia and the Pacific had no coast** (its own mend, no row; src/battle/air/ground.ts): the board read an older chart, of the Americas, so every raid there was flown over endless inland country. It reads the campaign's own chart now.
+   TC_REBUILD: nothing; a new rules bundle. New files: Battle/AirShore, Battle/AirBattleHarbour. The log: "Air battle: a strike on a fleet in harbor: Taranto, on the coast as the map has it (...)" and "Air battle: Taranto: ... breakwaters, piers, sheds and cranes, ... oil tanks, ... stretches of shore round the bay."
+   Replay: -TheaterAirBattle=../../../Tools/air_show/data/strikes/taranto (30 ships; torpedo planes and dive bombers off carriers). **The one to time against Bremen by day**: it is that raid's country, with a sea and ships besides.
+   Tests: air_harbor_test, air_ship_film_test over Taranto's (the torpedo run filmed in over the breakwater), tests/air-harbors.test.ts (every port: nobody aground, on a pier or in another), air-strikes-flown and air-strikes-flown-pacific. Look for: ships inside the breakwaters, a shore that meets the water with no gap or
+   floating edge, the town behind the quay. Wrong: a white or empty quay, water painted on dry land, a square edge of country on the sea, a torpedo plane that drops outside the breakwater, a crane hanging or in the water off the quay.
+217. **Bombers alone against the airfields** (release 2, 26 December 2026; the air battle tester's find 12). A fight for the sky may be flown by bombers with no fighter along, and the staff proposes just that where no fighter reaches (six in ten).
+   Their bombs on the airfields counted for nothing until the campaign booked them: the screen read BEHIND SO FAR to the last second and YOU LOST, and the card then DECISIVE VICTORY without a reason (92 of 371). Now the rules' score counts them as
+   they fall (sim.ts score, as staffChance weighs them), and the place says so (place.fields: "alone", or "both" with fighters along; AirFeed::Sky bFields, bFieldsAlone). Alone it is "The raid on the airfields of ...": HIT THE AIRFIELDS OF ... AND GET
+   HOME, "Airfield damage worth N aircraft", the guns' ring on the small map, and the card tells what burned on the ground. No row: a repair. TC_REBUILD: nothing; a new rules bundle. Tests: tests/air-fields-raid.test.ts, Tools/air_screen/hud_words.sh.
+218. **How high the bombers fly is a choice** (release 2, 26 December 2026; a repair of the rules, no row). The orders HIGH and LOW for the bombers moved what the guns, the searchlights and the fighters did to them and nothing of their bombs, so HIGH
+   was right every time and LOW never. Bombs from high up now count 0.8 of the middle height's and from low down 1.15, by day over a target on land (data/battle/air-day.json "height") and by night (air-night.json "height", where the figures
+   measured stand). A raid that gets no such order flies at the middle, as the raid card reckons, and is the same to the byte. Not on ships or on troops. The button's sentence says it with bombers in hand (AirHudWords::HintOf), and the result's card
+   where most of them bombed from ("From high up, the bombs fell wider."). Tests: air-night, air-rules-day, air_hud_words_test. Look for: HIGH where the guns are many, LOW over a place nobody defends.
+   Mended with it, the night's own camera (item 146's hold): when the shot of the bombs ends, the picture begins again where most of the stream is. It went back to the one bomber it had been on, with two about her of 47 in the air (AirHold::Best,
+   Told::bCut); air_hold_test over the night raid on Bremen.
+219. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
    A fighter in the show pulls up to 6 g as he turns in at a bomber or away from one, and nothing in the picture said so: from behind he only tilts. The air that spills round a wing's tip spins, the harder she pulls the faster, and in its core damp
    air shows its water: two thin white lines from the very tips, back along the way she came. They are seen from 3.6 g in damp air by the deck of cloud to 5.2 g in dry air high above it (whole 1.7 g on), not under 60 m/s; each place of them
    lives 0.7 air seconds, going from a rope 10 cm thick to 80 cm and to nothing; past 420 m from the eye they fade, past 800 there are none, nor against the lens. A pull is read from how her way changes from frame to frame, over 0.08 s, the same at
@@ -5397,7 +5442,3 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: "Vapor off the wingtips" (flyTipVapor) on: from ... g at the deck of cloud (... m), ... g at 8,000 m."
    Tests: air_tips_test (the law on made-up turns; every recorded raid), and the scene's side from its source. Look for, on the Mac: Bremen, riding with a fighter as he turns in at the bombers and rolls away: two thin lines from his wingtips in the
    hardest of the turn alone. Wrong: a line that hangs on after he has levelled out, stands off the tip, crosses the sky at a cut, flickers, or lies over the picture as a sheet.
-217. **Bombers alone against the airfields** (release 2, 26 December 2026; the air battle tester's find 12). A fight for the sky may be flown by bombers with no fighter along, and the staff proposes just that where no fighter reaches (six in ten).
-   Their bombs on the airfields counted for nothing until the campaign booked them: the screen read BEHIND SO FAR to the last second and YOU LOST, and the card then DECISIVE VICTORY without a reason (92 of 371). Now the rules' score counts them as
-   they fall (sim.ts score, as staffChance weighs them), and the place says so (place.fields: "alone", or "both" with fighters along; AirFeed::Sky bFields, bFieldsAlone). Alone it is "The raid on the airfields of ...": HIT THE AIRFIELDS OF ... AND GET
-   HOME, "Airfield damage worth N aircraft", the guns' ring on the small map, and the card tells what burned on the ground. No row: a repair. TC_REBUILD: nothing; a new rules bundle. Tests: tests/air-fields-raid.test.ts, Tools/air_screen/hud_words.sh.

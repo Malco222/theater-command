@@ -29,7 +29,7 @@ describe('the supply line in words', () => {
     fresh(g);
     expect(lineStrength(g, c).mul).toBeLessThan(1);
     const line = supplyLine(g, c, 'Volhynia')!;
-    expect(line.value).toMatch(/^Stretched over \d+ regions of poor roads and broken railway in Poland$/);
+    expect(line.value).toMatch(/^Stretched over \d+ provinces of poor roads and broken railway in Poland$/);
     expect(line.effect).toMatch(/until the roads and railways behind are mended$/);
     expect(`${line.value} ${line.effect}`).not.toMatch(/Soviet|relaid/);
   });
@@ -49,7 +49,7 @@ describe('the supply line in words', () => {
     expect(lineStrength(g, c).mul).toBeLessThan(1);
     const target = g.regions[deep.nb.find((j) => g.regions[j].ctrl === 'SOV')!];
     const line = supplyLine(g, c, target.name)!;
-    expect(line.value).toMatch(/regions of Soviet railway$/);
+    expect(line.value).toMatch(/provinces of Soviet railway$/);
     expect(line.effect).toMatch(/until the track behind is relaid$/);
   });
 });

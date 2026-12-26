@@ -179,7 +179,7 @@ describe('a prepared line', () => {
     const half = assess(g, att, target);
     expect(half.prepared).toBeGreaterThan(0.5);
     expect(half.prepared).toBeLessThan(0.62);
-    expect(half.lines.find((l) => l.label === 'Dug in')!.value).toBe('1 of the 2 defending corps are dug in: their works are finished');
+    expect(half.lines.find((l) => l.label === 'Dug in')!.value).toBe('1 of the 2 defending corps is dug in: their works are finished');
   });
 
   it('is broken up by massed guns, caught off balance by a new offensive, and broken into by tanks it has no armour to meet', () => {

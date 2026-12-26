@@ -60,6 +60,8 @@ public:
 
 	/** Repaints the nations' colours over a box of grid points, after ground has changed hands. */
 	void PaintTint(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, int32 I0, int32 J0, int32 I1, int32 J1);
+	/** (Speed, tc.Speed.PaintPatches.) The same over several boxes, their edges counted in: the nations' colours are looked up once for all of them. */
+	void PaintTint(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, const TArray<FIntRect>& Boxes);
 
 	/**
 	 * The ownership paint (the art director's brief of 15 November 2026). Three things, all of them in the stain:

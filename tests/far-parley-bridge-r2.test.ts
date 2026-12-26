@@ -161,7 +161,7 @@ describe('the foreign office and the room', () => {
     expect(row.lines).toEqual([
       'China signs a peace when all three have held for 6 months running:',
       'It cannot come at you by sea: Yes.',
-      'It cannot come at you by land: Not yet. Where your armies meet it has about as many men as you. It must have no more than three men for every five of yours.',
+      'It cannot come at you by land: Not yet. Where your armies meet, it has about as many men as you. It must have no more than three men for every five of yours.',
       'It has lost more ground to you since this campaign began than it has taken from you, by 5 or more: Not yet. You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).',
       // (the count laid open, the Pacific playtest of December 2026: what counts for him, what against him, and the sum against the lead)
       'Counted for you, 20, its own ground that you or your allies hold: Nanking (3), Shanghai (3), Canton (2), Hankow (2), Peiping (2) and 7 more worth 8. Of no count: Amoy, Anking, Anyang and 24 more.',

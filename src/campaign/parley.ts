@@ -925,6 +925,23 @@ export function parleyPrices(g: Game, of?: string[]): ParleyNames[] {
   });
 }
 
+/** The prices a losing player could still pay, for the chief's list: whose, how much will to fight his country has left (0 to 1), and how near the end of it is (0 plain, 1 the prices are closing, 2 nearly gone). */
+export interface WayOut { cards: ParleyCard[]; will: number; tone: 0 | 1 | 2 }
+/**
+ * (Peace at a price.) The late wars' playtest of 26 December 2026: Japan lost Tokyo in January 1944 with America and
+ * Britain both naming a price on PEACE TALKS. The list never said so, a player who read only the list fell in March
+ * 1945, and one who paid stood to the end of 1945. Null while his country bears the war well, and where the only
+ * enemies with a price are too small to matter (a great war is not ended by a peace with Nepal). `cards`: parleyView's.
+ */
+export function wayOut(g: Game, cards: ParleyCard[]): WayOut | null {
+  const me = player(g);
+  if (!me || !cedeOn(g)) return null;
+  const will = 1 - collapseScore(g, me.id) / me.resilience;
+  if (will > CEDE.losing) return null;
+  const least = CEDE.counts * fieldArmy(g, me.id), open = cards.filter((c) => c.cede?.deal && fieldArmy(g, c.nat) >= least);
+  return open.length ? { cards: open, will, tone: will <= CEDE.closed ? 2 : will <= CEDE.closing ? 1 : 0 } : null;
+}
+
 /** The player pays y's price of today (`up`: it is his own month): peace is made at once, and the answer is its news. (`moves` false: in a copy that is only read for its books and its prices, drypeace.ts, nobody is sent to guard the ground given up, and no aircraft or cut-off corps flies or marches home.) */
 export function parleyPay(g: Game, y: string, up = true, moves = true): ParleyAnswer {
   const S = PARLEY.says, me = player(g);
@@ -961,17 +978,17 @@ function flyHome(g: Game): void {
 /** (Peace at a price.) Who gave up a place for peace is kept as `cede:by:<province>`: the country's number, read while its truce with the holder runs or the two are at war again. */
 const byKey = (id: number): string => `cede:by:${id}`;
 
-/** (Peace at a price.) The month a province changed hands by a peace paid for: `cede:at:<province>`, kept until the month after (truceMonth). */
+/** The month a province changed hands by a peace, paid for or handed back by its signing: `cede:at:<province>`, kept until the month after (truceMonth). */
 const atKey = (id: number): string => `cede:at:${id}`;
 
 /**
- * True where a province last changed hands by a peace paid for, and not by arms: the month's card tells it with the
+ * True where a province last changed hands by a peace, paid for or handed back by its signing, and not by arms: the month's card tells it with the
  * treaty and counts it in no front that gave way (monthcard.ts). (Japan gave the Soviet Union Korea for its peace, five
  * provinces, and the month's card led "The front gives way from Pyongyang to Pusan: five provinces lost".) False with
- * the switch off, and once the province has changed hands again.
+ * both switches off (Peace at a price, Peace after the great war), and once the province has changed hands again.
  */
 export function cededNotLost(g: Game, r: Region): boolean {
-  return cedeSet(g) && g.flags[atKey(r.id)] !== undefined && g.flags[atKey(r.id)] === r.since;
+  return (cedeSet(g) || afterSet(g)) && g.flags[atKey(r.id)] !== undefined && g.flags[atKey(r.id)] === r.since;
 }
 
 /**
@@ -1115,6 +1132,10 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
   for (const m of moved) transfer(g, m.r, m.to);
   // (And whose the ground was that this peace settles on y's side: what it keeps, what it is given, what is handed back to it. cededBy.)
   if (paid) for (const r of [...moved.map((m) => m.r), ...paid.back]) { g.flags[byKey(r.id)] = natIndex(g, x); g.flags[atKey(r.id)] = g.turn; }
+  // (Ground the signing itself hands back, either way, was not lost at a front: cededNotLost. The second playtest of late
+  // wars, 26 December 2026: Turkey signed with its last three enemies, and its month was led by "The front gives way from
+  // Sinai to Kuwait: four provinces lost".)
+  const held = cedeSet(g) || afterSet(g) ? g.regions.map((r) => r.ctrl) : null;
   const signed: [string, string][] = [];
   for (const [a, b] of pairs) {
     if (!signPeace(g, a, b)) continue;
@@ -1123,6 +1144,7 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
     // (A client's war its tie made, or one its patron answered for, is over with the peace: far.ts keeps no note of it.)
     for (const k of ['tie', 'duty']) { delete g.flags[`${k}:${a}:${b}`]; delete g.flags[`${k}:${b}:${a}`]; }
   }
+  if (held) for (const r of g.regions) if (r.ctrl !== held[r.id]) g.flags[atKey(r.id)] = g.turn;
   // A siege one of them laid to the other's town is over, with no news of its being raised (as siege.ts dropSieges).
   for (const r of g.regions) {
     if (g.flags[`siege:${r.id}`] === undefined || besiegers(g, r).length) continue;
@@ -1474,6 +1496,8 @@ export interface ParleyCard {
   offered: string;
   /** Where it would sign for a claim's settling (a war it began for a province, where nothing is scripted): the words of the buttons and the chip, which say those terms. Absent for a peace in which each side keeps what it holds. */
   tips?: { ask: string; accept: string; chip: string };
+  /** While its offer stands: his own provinces it holds that the peace would bring back, the dearest first (the campaign playtest of 26 December 2026, find 7). Absent where none comes back. */
+  back?: number[];
   /** True for such an offer in the last month its army stands still for his answer, and from then on: his list shows it in red. */
   urgent?: boolean;
   /** Once the great war is over: of those lines the ones that name ground, for the button that signs with several. */
@@ -1674,7 +1698,11 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
     ...(signs || offer ? terms : []),
     ...(price ? [price] : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, price, ...(cede ? { cede } : {}), ...(hold ? { hold } : {}), ...(with_ ? { with: with_, beside: beside.map((n) => nameOf(g, n, true)) } : {}), lines };
+  // (Anything goes, Romania, March 1941: Poland stood in seven of nine provinces, and its offer to give back six was a white
+  // row under NEXT AIM.) A seat of government goes home by any peace; the rest only where the claim's settling says so.
+  const back = offer ? changes(g, me.id, y, true).filter((m) => m.from === me.id && (settle ? !settle.ground.includes(m.r) : m.r.id === me.capital)).map((m) => m.r)
+    .sort((a, b) => Number(b.id === me.capital) - Number(a.id === me.capital) || b.vp - a.vp || (a.name < b.name ? -1 : 1)).map((r) => r.id) : [];
+  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), ...(back.length ? { back } : {}), terms, price, ...(cede ? { cede } : {}), ...(hold ? { hold } : {}), ...(with_ ? { with: with_, beside: beside.map((n) => nameOf(g, n, true)) } : {}), lines };
 }
 
 /** The talks with y once the great war is over, as the player reads them: the terms today, and what holding on would win him. */

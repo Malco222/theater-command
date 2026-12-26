@@ -5,6 +5,7 @@
 #include "Battle/AirShine.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirWakes.h"
 #include "Battle/FieldPaint.h"
 #include "Battle/FleetSwell.h"
@@ -630,6 +631,16 @@ namespace StageParts
 	static const FLinearColor ConcretePaint = FLinearColor(FColor::FromHex(TEXT("8A8D90")));
 	static const FLinearColor DockFloorPaint = FLinearColor(FColor::FromHex(TEXT("4A4844")));
 	static const FLinearColor DockSteelPaint = FLinearColor(FColor::FromHex(TEXT("5C6062")));
+	// (item 216: what a harbour's yard has beside a stage file's five kinds; src/battle/air/harbours.ts KIND)
+	constexpr int32 Mole = 5, Crane = 6, Light = 7;
+	static const FLinearColor CranePaint = FLinearColor(FColor::FromHex(TEXT("4A5350")));
+	static const FLinearColor LightPaint = FLinearColor(FColor::FromHex(TEXT("C9C5B8")));
+	// (its concrete old and stained: the set pieces' grey read white beside a painted town's roofs)
+	static const FLinearColor QuayPaint = FLinearColor(FColor::FromHex(TEXT("6C6B66")));
+	// (its oil tanks painted dull in wartime: pale ones read as white blocks from the air)
+	static const FLinearColor DullTankPaint = FLinearColor(FColor::FromHex(TEXT("77745F")));
+	static const FLinearColor ShedWalls[] = { FLinearColor(FColor::FromHex(TEXT("6B5347"))), FLinearColor(FColor::FromHex(TEXT("75726A"))), FLinearColor(FColor::FromHex(TEXT("5F5A50"))), FLinearColor(FColor::FromHex(TEXT("7A6F5E"))) };
+	static const FLinearColor ShedRoofs[] = { FLinearColor(FColor::FromHex(TEXT("55534F"))), FLinearColor(FColor::FromHex(TEXT("64483A"))), FLinearColor(FColor::FromHex(TEXT("4C4F50"))), FLinearColor(FColor::FromHex(TEXT("5A4A40"))) };
 	static constexpr double YardSkirt = -4.5; // metres under a yard block's ground its sides reach down to
 	static const FLinearColor TrunkPaint = FLinearColor(FColor::FromHex(TEXT("7A6A55")));
 	static const FLinearColor FrondPaint = FLinearColor(FColor::FromHex(TEXT("3F6A2E")));
@@ -1204,6 +1215,82 @@ void AAirStage::SetOpenSun(double Bearing, double Height)
 	SunElevation = FMath::Clamp(Height, 2.0, 89.0);
 }
 
+void AAirStage::SetHarbour(const std::vector<std::vector<std::pair<double, double>>>& InLand, const std::vector<std::vector<double>>& InYard, const std::vector<std::vector<double>>& InTanks)
+{
+	auto Rows = [](const std::vector<std::vector<double>>& From, TArray<TArray<double>>& To)
+	{
+		To.Reset();
+		for (const std::vector<double>& Row : From)
+		{
+			To.Emplace(Row.data(), static_cast<int32>(Row.size()));
+		}
+	};
+	Harbour.Land = InLand;
+	Rows(InYard, Harbour.Yard);
+	Rows(InTanks, Harbour.Tanks);
+}
+
+void AAirStage::ReadHarbour()
+{
+	// (item 216: no file. The land is there for what is read of a stage's: the picture of the shore, which stills the water
+	// behind it (MovingSea), and the heights, by which a bomb falls on land or in the water and a ship settles on the
+	// bottom. The scene lays the ground itself, so BuildGround has nothing to do here)
+	constexpr double Round = 14000.0, Fields = 6500.0, Square = 25.0, High = AirGround::BoardLand::LandHigh;
+	Palette.Reset();
+	PaletteNames.Reset();
+	Parts.Reset();
+	const AirShore::Land Coast(Harbour.Land);
+	const AirShore::Sheet Near = Coast.Lay({ StageAim.X - Round, StageAim.Y - Round, StageAim.X + Round, StageAim.Y + Round }, nullptr, 2000.0);
+	FMeshPart& Dry = Parts.AddDefaulted_GetRef();
+	Dry.Name = TEXT("land");
+	for (const AirShore::Pt& Point : Near.At)
+	{
+		Dry.Points.Add(FVector(Point.first, Point.second, High));
+		Dry.Paints.Add(0);
+	}
+	Dry.Triangles.Append(Near.Tris.data(), static_cast<int32>(Near.Tris.size()));
+	// (the breakwaters hold the sea off as the land does)
+	FMeshPart& Works = Parts.AddDefaulted_GetRef();
+	Works.Name = TEXT("works");
+	for (const TArray<double>& Row : Harbour.Yard)
+	{
+		if (Row.Num() < 8 || static_cast<int32>(Row[7]) != StageParts::Mole)
+		{
+			continue;
+		}
+		const double Compass = FMath::DegreesToRadians(Row[6]);
+		const FVector2D Middle(Row[0], Row[1]), Along(FMath::Sin(Compass) * Row[3] * 0.5, FMath::Cos(Compass) * Row[3] * 0.5), Across(FMath::Cos(Compass) * Row[4], -FMath::Sin(Compass) * Row[4]);
+		const int32 First = Works.Points.Num();
+		for (const FVector2D& Corner : { Middle - Along - Across, Middle + Along - Across, Middle + Along + Across, Middle - Along + Across })
+		{
+			Works.Points.Add(FVector(Corner, High));
+			Works.Paints.Add(0);
+		}
+		Works.Triangles.Append({ First, First + 1, First + 2, First, First + 2, First + 3 });
+	}
+	if (Works.Points.Num() == 0)
+	{
+		Parts.Pop();
+	}
+	Tanks = Harbour.Tanks;
+	Yard = Harbour.Yard;
+	Hangars.Reset();
+	Palms.Reset();
+	Land.reset();
+	Runways.Reset();
+	TestBook.Reset();
+	GridE0 = StageAim.X - Fields;
+	GridN0 = StageAim.Y - Fields;
+	GridCell = Square;
+	GridCols = GridRows = FMath::RoundToInt(2.0 * Fields / Square);
+	const std::vector<uint8_t> Dries = Coast.Squares(GridE0, GridN0, GridCell, GridCols, GridRows);
+	GridZ.SetNumUninitialized(GridCols * GridRows);
+	for (int32 K = 0; K < GridZ.Num(); ++K)
+	{
+		GridZ[K] = Dries[static_cast<size_t>(K)] ? static_cast<int16>(High) : 0;
+	}
+}
+
 bool AAirStage::ReadStage(const FString& Key)
 {
 	if (Key == TEXT("sea"))
@@ -1227,6 +1314,11 @@ bool AAirStage::ReadStage(const FString& Key)
 		GridZ.Reset();
 		TestBook.Reset();
 		return true;
+	}
+	if (Key == TEXT("harbour"))
+	{
+		ReadHarbour();
+		return Parts.Num() > 0;
 	}
 	const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / TEXT("Stages") / (Key + TEXT(".json"));
 	FString Text;
@@ -1969,6 +2061,10 @@ void AAirStage::DressSea()
 
 void AAirStage::BuildGround()
 {
+	if (StageKey == TEXT("harbour"))
+	{
+		return; // (the board's own country, painted and laid by the scene: AAirBattle::LayLand)
+	}
 	// The ground as painted (AirGround, the same code the cloud test runs): the grass varied and here and there turned
 	// toward red earth, the sand kept to the water's edge, the shallows darkening into the sea's own paint, the runways
 	// lifted clear of the land. (The file's names are plain letters: copied across one by one.)
@@ -2168,6 +2264,8 @@ void AAirStage::BuildWorks()
 	// The oil tanks, the hangars, the yard's blocks and the palms: built with the miniature kit, in one mesh.
 	const double U = UnitsPerMetre;
 	FMiniatureMesh Model;
+	const FLinearColor Concrete = StageKey == TEXT("harbour") ? StageParts::QuayPaint : StageParts::ConcretePaint;
+	const FLinearColor Oil = StageKey == TEXT("harbour") ? StageParts::DullTankPaint : StageParts::TankPaint;
 	for (const TArray<double>& Tank : Tanks)
 	{
 		if (Tank.Num() < 5)
@@ -2175,8 +2273,8 @@ void AAirStage::BuildWorks()
 			continue;
 		}
 		const FVector Foot = StageToLocal(FVector(Tank[0], Tank[1], Tank[2]));
-		Model.Pillar(Foot, Tank[3] * U, Tank[3] * U, Tank[4] * U, StageParts::TankPaint, 20);
-		Model.Disc(Foot + FVector(0.0, 0.0, Tank[4] * U), FVector::UpVector, Tank[3] * U, StageParts::TankPaint, 20);
+		Model.Pillar(Foot, Tank[3] * U, Tank[3] * U, Tank[4] * U, Oil, 20);
+		Model.Disc(Foot + FVector(0.0, 0.0, Tank[4] * U), FVector::UpVector, Tank[3] * U, Oil, 20);
 	}
 	for (const TArray<double>& Hangar : Hangars)
 	{
@@ -2211,10 +2309,10 @@ void AAirStage::BuildWorks()
 		};
 		// (a paved top 0.3 m up as slabs some 10 m square, each its own shade of worn concrete, over a box 5 cm lower:
 		// the art director's fourth note of 17:45Z; AirGround::Paving, which the cloud test draws too)
-		auto Paved = [this, &Model, &Block, &Slab](double PadLong, double PadWide)
+		auto Paved = [this, &Model, &Block, &Slab, &Concrete](double PadLong, double PadWide)
 		{
-			Slab(0.0, 0.0, PadLong, PadWide, StageParts::YardSkirt, 0.25, StageParts::ConcretePaint);
-			const FColor Grey = StageParts::ConcretePaint.ToFColor(true);
+			Slab(0.0, 0.0, PadLong, PadWide, StageParts::YardSkirt, 0.25, Concrete);
+			const FColor Grey = Concrete.ToFColor(true);
 			const double Compass = FMath::DegreesToRadians(Block[6]);
 			const FVector2D LengthWay(FMath::Sin(Compass), FMath::Cos(Compass)), WidthWay(FMath::Cos(Compass), -FMath::Sin(Compass));
 			const double PavedAt = Block[2] + 0.3;
@@ -2230,15 +2328,38 @@ void AAirStage::BuildWorks()
 		{
 		case 0: // a shop or a hangar on its pad
 			Paved(Long + 24.0, Wide + 24.0);
+			if (StageKey == TEXT("harbour"))
+			{
+				// (a harbour's warehouse: brick or board, a roof of two slopes, a row of loading doors down either side)
+				FRandomStream Own(FMath::RoundToInt32(Block[0] * 5.0 + Block[1] * 3.0));
+				const int32 Look = Own.RandRange(0, 3);
+				const FColor Wall = StageParts::ShedWalls[Look].ToFColor(true), Roof = StageParts::ShedRoofs[Look].ToFColor(true), Door(0x2B, 0x29, 0x26);
+				auto At = [&Foot, &Along, &Across, U](double Ahead, double Aside, double Up) { return Foot + (Along * Ahead + Across * Aside + FVector(0.0, 0.0, Up)) * U; };
+				const double Eaves = High * 0.62, HalfLong = Long * 0.5, HalfWide = Wide * 0.5;
+				Slab(0.0, 0.0, Long, Wide, -1.0, Eaves, StageParts::ShedWalls[Look]);
+				for (const double Side : { -1.0, 1.0 })
+				{
+					Model.Quad(At(-HalfLong - 0.6, Side * (HalfWide + 0.8), Eaves - 0.2), At(HalfLong + 0.6, Side * (HalfWide + 0.8), Eaves - 0.2), At(HalfLong + 0.6, 0.0, High), At(-HalfLong - 0.6, 0.0, High),
+						Across * Side * (High - Eaves) + FVector(0.0, 0.0, HalfWide), Roof);
+					Model.Quad(At(Side * HalfLong, -HalfWide, Eaves), At(Side * HalfLong, HalfWide, Eaves), At(Side * HalfLong, 0.0, High), At(Side * HalfLong, 0.0, High), Along * Side, Wall);
+					const int32 Doors = FMath::Max(2, FMath::FloorToInt32(Long / 13.0));
+					for (int32 K = 0; K < Doors; ++K)
+					{
+						const double Middle = Long * ((K + 0.5) / Doors - 0.5), Tall = FMath::Min(4.6, Eaves * 0.75), Out = Side * (HalfWide + 0.08);
+						Model.Quad(At(Middle - 2.4, Out, 0.3), At(Middle + 2.4, Out, 0.3), At(Middle + 2.4, Out, Tall), At(Middle - 2.4, Out, Tall), Across * Side, Door);
+					}
+				}
+				break;
+			}
 			Slab(0.0, 0.0, Long, Wide, -1.0, High * 0.8, StageParts::HangarPaint);
 			Slab(0.0, 0.0, Long, Wide * 0.8, High * 0.8, High, StageParts::RoofPaint);
 			break;
 		case 1: // a dry dock, drained: its floor dark inside the coping, the caisson the end on the heading's side
 			Slab(0.0, 0.0, Long - 20.0, Wide - 15.0, StageParts::YardSkirt, 0.2, StageParts::DockFloorPaint);
-			Slab(-(Long * 0.5 - 5.0), 0.0, 10.0, Wide, StageParts::YardSkirt, 0.6, StageParts::ConcretePaint);
+			Slab(-(Long * 0.5 - 5.0), 0.0, 10.0, Wide, StageParts::YardSkirt, 0.6, Concrete);
 			Slab(Long * 0.5 - 5.0, 0.0, 10.0, Wide, StageParts::YardSkirt, 0.8, StageParts::DockSteelPaint);
-			Slab(0.0, -(Wide * 0.5 - 3.75), Long - 20.0, 7.5, StageParts::YardSkirt, 0.6, StageParts::ConcretePaint);
-			Slab(0.0, Wide * 0.5 - 3.75, Long - 20.0, 7.5, StageParts::YardSkirt, 0.6, StageParts::ConcretePaint);
+			Slab(0.0, -(Wide * 0.5 - 3.75), Long - 20.0, 7.5, StageParts::YardSkirt, 0.6, Concrete);
+			Slab(0.0, Wide * 0.5 - 3.75, Long - 20.0, 7.5, StageParts::YardSkirt, 0.6, Concrete);
 			break;
 		case 2: // a paved apron
 			Paved(Long, Wide);
@@ -2249,10 +2370,63 @@ void AAirStage::BuildWorks()
 			Slab(0.0, Wide * 0.5 - 1.5, Long, 3.0, 1.5, FMath::Max(High, 2.0), StageParts::DockSteelPaint);
 			break;
 		case 4: // a mooring quay standing in the water, its top the height above the sea
-			Slab(0.0, 0.0, Long, Wide, -0.5, FMath::Max(High, 0.5), StageParts::ConcretePaint);
+			Slab(0.0, 0.0, Long, Wide, -0.5, FMath::Max(High, 0.5), Concrete);
+			break;
+		case StageParts::Mole: // (5 to 7, item 216: a harbour's own.) A breakwater: tipped rock down both sides and round its ends, a paved way along the top
+			// (its stones are AirShore's, so the cloud's test and pictures lay the same)
+			for (const AirShore::Stone& Stone : AirShore::Tipped(std::vector<double>(Block.GetData(), Block.GetData() + Block.Num())))
+			{
+				const FVector A = StageToLocal(FVector(Stone.At[0][0], Stone.At[0][1], Stone.At[0][2])), B = StageToLocal(FVector(Stone.At[1][0], Stone.At[1][1], Stone.At[1][2]));
+				const FVector C = StageToLocal(FVector(Stone.At[2][0], Stone.At[2][1], Stone.At[2][2]));
+				FVector Out = ((B - A) ^ (C - A)).GetSafeNormal();
+				Out = Out.Z < 0.0 ? -Out : Out;
+				const FColor Rock(static_cast<uint8>(Stone.Paint >> 16), static_cast<uint8>(Stone.Paint >> 8), static_cast<uint8>(Stone.Paint));
+				const int32 IA = Model.Add(A, Out, Rock), IB = Model.Add(B, Out, Rock), IC = Model.Add(C, Out, Rock);
+				Model.Face(IA, IB, IC, Out);
+			}
+			break;
+		case StageParts::Crane: // a crane on its four legs astride the quay's rails, its jib over the water
+		{
+			auto At = [&Foot, &Along, &Across, U](double Ahead, double Aside, double Up) { return Foot + (Along * Ahead + Across * Aside + FVector(0.0, 0.0, Up)) * U; };
+			const double Half = Long * 0.5, Waist = High * 0.42;
+			for (const double Ahead : { -Half, Half })
+			{
+				for (const double Aside : { -Wide * 0.5, Wide * 0.5 })
+				{
+					Model.Limb(At(Ahead, Aside, 0.0), At(Ahead * 0.55, Aside * 0.55, Waist), 0.55 * U, 0.45 * U, StageParts::CranePaint, 4);
+				}
+			}
+			Slab(0.0, 0.0, Long * 0.7, Wide * 0.7, Waist - 0.4, Waist + 0.6, StageParts::CranePaint);
+			Slab(0.0, 0.0, Long * 0.45, Wide * 0.4, Waist + 0.6, Waist + 4.6, StageParts::ShedWalls[2]);
+			// (each stands turned its own way, its jib up and out)
+			FRandomStream Turns(FMath::RoundToInt32(Block[0] + Block[1] * 5.0));
+			const double Swing = FMath::DegreesToRadians(Turns.FRandRange(-60.0f, 60.0f)), Reach = High * 0.75;
+			Model.Limb(At(0.0, 0.0, Waist + 2.0), At(FMath::Sin(Swing) * Reach, -FMath::Cos(Swing) * Reach, High), 0.8 * U, 0.3 * U, StageParts::CranePaint, 4);
+			Model.Limb(At(0.0, 0.0, Waist + 8.0), At(FMath::Sin(Swing) * Reach, -FMath::Cos(Swing) * Reach, High), 0.12 * U, 0.12 * U, StageParts::CranePaint, 3);
+			break;
+		}
+		case StageParts::Light: // a harbour light on a breakwater's head
+			Model.Pillar(Foot, Wide * 0.42 * U, Wide * 0.28 * U, High * 0.78 * U, StageParts::LightPaint, 10);
+			Model.Pillar(Foot + FVector(0.0, 0.0, High * 0.78 * U), Wide * 0.4 * U, Wide * 0.4 * U, High * 0.03 * U, StageParts::CranePaint, 10);
+			Model.Pillar(Foot + FVector(0.0, 0.0, High * 0.81 * U), Wide * 0.22 * U, Wide * 0.04 * U, High * 0.19 * U, StageParts::CranePaint, 8);
 			break;
 		default:
 			break;
+		}
+	}
+	if (StageKey == TEXT("harbour"))
+	{
+		// (what a working quay is covered with: rails, wagons and goods; AirShore::OnTheQuay, which the cloud test draws too)
+		std::vector<std::vector<double>> Rows;
+		for (const TArray<double>& Block : Yard)
+		{
+			Rows.emplace_back(Block.GetData(), Block.GetData() + Block.Num());
+		}
+		for (const AirShore::Load& Load : AirShore::OnTheQuay(Rows))
+		{
+			const double Yaw = HeadingToYaw(FMath::DegreesToRadians(Load.Heading) - StageTurn);
+			const FLinearColor Paint(FColor(static_cast<uint8>(Load.Paint >> 16), static_cast<uint8>(Load.Paint >> 8), static_cast<uint8>(Load.Paint)));
+			Model.Box(StageToLocal(FVector(Load.X, Load.Y, (Load.Low + Load.Top) * 0.5)), FVector(Load.Long, Load.Wide, Load.Top - Load.Low) * U, Paint, Yaw);
 		}
 	}
 	FRandomStream Lean(Palms.Num());
@@ -3615,7 +3789,9 @@ void AAirStage::LayWakes(double Now)
 	// (laid again once the water has gone by about a point of the picture at the nearest ship's distance; at once where the eye
 	// has jumped or turned away, for the sheet is as fine as the last eye wanted it)
 	// (and in every picture while the sea climbs a ship's side near the eye, or its foot and the foam would part: SetHullSea)
-	const double Step = HullWaves.IsValid() && HullAtSides() ? UE_DOUBLE_SMALL_NUMBER : FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
+	// (and while it closes over one that goes down: SetClosing)
+	const bool bEach = (HullWaves.IsValid() && HullAtSides()) || !W.Scene.Closings.empty();
+	const double Step = bEach ? UE_DOUBLE_SMALL_NUMBER : FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
 	if (FMath::Abs(Now - W.LaidAt) < Step && FVector::Dist(Eye, W.LaidFor) < 0.1 * Nearest && FVector::DotProduct(Way, W.LaidWay) > 0.97)
 	{
 		return;
@@ -3628,6 +3804,7 @@ void AAirStage::LayWakes(double Now)
 	{
 		TellHull(W.Scene);
 	}
+	TellClosing(W.Scene);
 	const FVector Sun = TowardSun();
 	SeaFoam::Look By;
 	By.EyeX = Eye.X;
@@ -3756,6 +3933,10 @@ void AAirStage::Advance(double Now)
 		{
 			Explosions(Pair.Value, Now);
 		}
+	}
+	if (Closing.IsValid())
+	{
+		StepClosing(Now); // (they lie where they are)
 	}
 	if (!bSeaEye)
 	{

@@ -243,7 +243,7 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
       // (The odds are the town's own card's: stormOutlook.)
       const o = stormOutlook(w, laid)!;
       expect(offer).not.toBeNull();
-      expect(offer![1]).toContain(`${w.regions[laid].name}, at about ${Math.round(o.chance * 100)} chances in a hundred`);
+      expect(offer![1]).toContain(`${w.regions[laid].name}, with a chance of about ${Math.round(o.chance * 100)}%`);
     } else expect(offer).toBeNull();
     // eslint-disable-next-line no-console
     console.log(tip, '|', whyNotStormTown(w, laid));

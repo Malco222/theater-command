@@ -332,14 +332,14 @@ export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | nu
   if (R.theirs <= 0) return { head, line: `No enemy army can reach ${to.name} by land within ${months} months${reports}.`, tone: 'holds', chance: 1, divs: { ours: count(R.divs.ours), theirs: 0 } };
   const calls = (chance: number): 'holds' | 'even' | 'lost' => (chance >= S.sure ? 'holds' : chance >= S.even ? 'even' : 'lost');
   const call = calls(R.chance);
-  const says = call === 'holds' ? 'Your staff would expect to hold it.' : call === 'even' ? 'Your staff calls it an even thing.' : 'Your staff would not expect this force to be still ashore by then.';
+  const says = call === 'holds' ? 'Your staff would expect to hold it.' : call === 'even' ? 'Your staff calls it even odds.' : 'Your staff would not expect this force to be still ashore by then.';
   const tone = call === 'holds' && blind ? 'even' : call;
   // The corps of his side that the map shows him near the beach and that cannot come: said where they are half as many as the force, or more.
   const apart = R.apart ?? 0;
   const between = Math.round(apart) >= 1 && apart * 2 >= R.divs.ours ? ` Another ${count(apart) === 1 ? 'division of your side is' : `${n(apart)} of your side are`} near, but with enemy ground between.` : '';
   // Where the call would be a better one without the reports he has not checked, it says so, as his attack card does.
   const bare = call !== 'holds' && eye?.told.length ? calls(on({ ...eye, told: [] })?.chance ?? 0) : call;
-  const turns = bare === call ? '' : ` It turns on a report not yet checked: if that is false, your staff would ${bare === 'holds' ? 'expect to hold it' : 'call it an even thing'}.`;
+  const turns = bare === call ? '' : ` It turns on a report not yet checked: if that is false, your staff would ${bare === 'holds' ? 'expect to hold it' : 'call it even odds'}.`;
   const guess = sees ? ` That is ${land?.seen ? 'partly ' : ''}a guess: ${sees}.${blind ? look : ''}` : '';
   const said: AshoreSaid = { head, line: `Within ${months} months the enemy can bring about ${n(R.divs.theirs)} against ${to.name}${dark > 0 ? '' : reports}; you would have about ${n(R.divs.ours)} there.${between} ${says}${turns}${guess}`, tone, chance: R.chance, divs: { ours: count(R.divs.ours), theirs: count(R.divs.theirs) } };
   if (tone === 'lost') {

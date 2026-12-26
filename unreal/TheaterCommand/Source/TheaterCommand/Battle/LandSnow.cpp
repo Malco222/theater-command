@@ -257,6 +257,9 @@ namespace LandScape
 
 		Tone Through(const Tone& C, const Spot& S) const override
 		{
+			// (a wood's floor between the snow is last year's leaves, soaked, matted and grey: as warm as in autumn it stood in the
+			// white like brick dust, Kharkov, 26 December)
+			if (S.Kind == KWoods) return Mixed(C, Rgb(62, 60, 54), 0.65 * Smooth(0.05, 0.35, Cover));
 			if (S.Kind != KVillage && S.Kind != KYard) return C;
 			return Mixed(C, Mixed(Trodden, Mud, S.Kind == KYard ? 0.6 : 0.4), Smooth(0.05, 0.35, Cover));
 		}

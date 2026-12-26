@@ -69,7 +69,7 @@ namespace OptionShelves
 			{ TEXT("cabinetalarmrule"), TEXT("war") }, { TEXT("nextaimrule"), TEXT("war") }, { TEXT("annexasksrule"), TEXT("war") }, { TEXT("staffspendsrule"), TEXT("war") }, { TEXT("labgoalsrule"), TEXT("war") },
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
-			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") },
+			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") }, { TEXT("r2:shortpages"), TEXT("screen") },
 			// (THE CAMPAIGN MAP had grown to 42 rows on 26 December 2026, with the sailing ships: its bars, boards and gestures stand here)
 			{ TEXT("r2:trackpad"), TEXT("screen") }, { TEXT("r2:onepanel"), TEXT("screen") }, { TEXT("r2:slimbar"), TEXT("screen") },
 			{ TEXT("r2:boards"), TEXT("screen") }, { TEXT("r2:builddoor"), TEXT("screen") },
@@ -107,7 +107,7 @@ namespace OptionShelves
 			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seanightsrule"), TEXT("sea") }, { TEXT("seagunsrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
 			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("month") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
-			{ TEXT("secondwaverule"), TEXT("armies") }, { TEXT("cityshorerule"), TEXT("armies") }, { TEXT("wayoverrule"), TEXT("armies") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("month") },
+			{ TEXT("secondwaverule"), TEXT("armies") }, { TEXT("cityshorerule"), TEXT("armies") }, { TEXT("wayoverrule"), TEXT("armies") }, { TEXT("rifleworksrule"), TEXT("towns") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("month") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
 			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") }, { TEXT("cratedairrule"), TEXT("air") }, { TEXT("groundedrule"), TEXT("air") },
@@ -138,14 +138,16 @@ namespace OptionShelves
 			{ TEXT("r2:bankfaces"), TEXT("fields") }, { TEXT("r2:worndown"), TEXT("fields") }, { TEXT("r2:openroads"), TEXT("fields") }, { TEXT("r2:farcrowns"), TEXT("fields") }, { TEXT("r2:climate"), TEXT("fields") },
 			{ TEXT("r2:rivers"), TEXT("fields") }, { TEXT("r2:riverwater"), TEXT("fields") }, { TEXT("r2:thickgrass"), TEXT("fields") }, { TEXT("r2:snowmud"), TEXT("fields") }, { TEXT("r2:fieldrows"), TEXT("fields") }, { TEXT("r2:rice"), TEXT("fields") },
 			{ TEXT("r2:outskirts"), TEXT("fields") }, { TEXT("r2:yards"), TEXT("fields") }, { TEXT("r2:desertland"), TEXT("fields") }, { TEXT("r2:trigh"), TEXT("fields") },
+			{ TEXT("r2:daysmoke"), TEXT("battle") }, // (smoke in the day's own light; BATTLE EFFECTS is full since the update after 26 December's)
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
-			{ TEXT("r2:lowsunshade"), TEXT("effects") }, { TEXT("r2:ruinash"), TEXT("effects") }, { TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
-			{ TEXT("r2:openhatches"), TEXT("effects") }, // (a tank's own, close up; BATTLE LOOKS is full)
-			{ TEXT("r2:loosesoil"), TEXT("effects") }, { TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
+			{ TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
+			{ TEXT("r2:openhatches"), TEXT("battle") }, { TEXT("r2:whitewash"), TEXT("battle") }, // (a tank's own, close up; back on BATTLE LOOKS, which has room again, 26 December 2026)
+			{ TEXT("r2:loosesoil"), TEXT("battle") }, { TEXT("r2:lowsunshade"), TEXT("battle") }, { TEXT("r2:ruinash"), TEXT("battle") }, // (the ground itself: they made room on BATTLE EFFECTS for the filmed shots and the tanks' smoke)
+			{ TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
 			{ TEXT("r2:filmsky"), TEXT("effects") }, { TEXT("r2:hours"), TEXT("effects") }, { TEXT("r2:falling"), TEXT("effects") }, { TEXT("r2:fallingsnow"), TEXT("effects") }, { TEXT("r2:longshadows"), TEXT("effects") }, // (the sky's)
 			// (and the smoke, fire and wreckage of a battle at sea: THE SEA had grown to 41 with the living crews, 25 December 2026)
-			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
+			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:sinkfoam"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;

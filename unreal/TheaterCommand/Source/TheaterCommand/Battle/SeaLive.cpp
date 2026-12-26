@@ -329,6 +329,11 @@ namespace SeaLive
 			S.Long = Long.DrawnLong(Ship);
 			S.bShown = Ship.bShown;
 			S.bAfire = Ship.bBurning;
+			for (const SeaShow::ShipOut& Each : Show.Ships())
+			{
+				const std::string Dye = Each.Piece == Piece && Each.Doing != SeaShow::Fate::Gone && Each.Doing != SeaShow::Fate::Sinking ? Show.DyeOf(Each.Key) : std::string();
+				if (!Dye.empty()) S.Dyes.push_back(Dye);
+			}
 			for (const SeaShow::PlaneOut& Plane : Show.Planes())
 			{
 				if (Plane.Side == Ship.Side || !Plane.bShown || Plane.bFalling || S.bRaided) continue;

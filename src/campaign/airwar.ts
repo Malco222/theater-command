@@ -33,7 +33,7 @@ import { PRICE_ASHORE, decksFor, fleetKnown, shoresOf, whyNoDeck, whyNoShore, wh
 import { DEFENCE, allied, atWar, headline, placeName, placeOwns, theWords, worksOf } from './game';
 import { raidCardLines } from './fighters';
 import { SIGHT, corpsKnown, sightOf } from './intel';
-import { CLASSES, NAVY, aswKit, atSea, shipList, surfaceShips } from './navy';
+import { CLASSES, NAVY, aswKit, atSea, fleetName, shipList, surfaceShips } from './navy';
 import { patrolSeas, watchWith } from './seapatrol';
 import { airKnown, airMetWords, seaSeenWords } from './seasight';
 import { airfieldOpenTo } from './prizes';
@@ -89,7 +89,7 @@ function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null 
   if (kind === 'fleet') {
     const t = g.fleets.find((x) => x.id === target);
     if (!t) return 'a fleet';
-    return fleetKnown(g, t, viewer) === 'exact' ? `the ${t.name}` : `${g.nations[t.nat].adj} ships ${seaWhere(g.seas[t.zone].name)}`;
+    return fleetKnown(g, t, viewer) === 'exact' ? fleetName(t) : `${g.nations[t.nat].adj} ships ${seaWhere(g.seas[t.zone].name)}`;
   }
   // (The place with its article: "the harbour of the Highlands", the UI director, 25 November 2026, 15:04Z.)
   if (kind === 'harbour') { const p = g.regions[target]?.name ?? ''; return /\bHarbou?r$/.test(p) ? p : `the harbour of ${bare ? p : placeName(p)}`; }
@@ -341,8 +341,8 @@ export function airfieldCard(g: Game, region: number, viewer: string | null = g.
   const field = fieldRow(g, region, viewer, sightOf(g, viewer));
   const E = AIRWAR.fields.engineers, built = g.flags[`wk:field:${region}`] ?? 0;
   const build = built < E
-    ? `An engineer corps standing here can ${field ? 'enlarge it' : 'lay one out'} in a month, as far as ${E} levels built. The treasury builds larger ones from the arsenal.`
-    : 'It is as large as field engineers can make it. The treasury builds larger ones from the arsenal.';
+    ? `An engineer corps standing here can ${field ? 'enlarge it' : 'lay one out'} in a month, as far as ${E} levels built. Larger ones are ordered and paid for on its BUILD board.`
+    : 'It is as large as field engineers can make it. Larger ones are ordered and paid for on its BUILD board.';
   if (!field) return { region, name: r.name, field: null, note: `There is no airfield at ${placeName(r.name)}: no aircraft can be based here.`, build, aboard: '', hidden: false, rows: [] };
   const hidden = field.groups < 0;
   const rows = hidden ? [] : g.airFleets.filter((f) => f.base === region && !afloat(f) && flying(f)).map((f) => groupRow(g, f, viewer));
@@ -698,7 +698,7 @@ function whatIsThere(g: Game, nat: string, kind: RaidKind, t: number, sight: Uin
     const S = num(standingGuns()), built = flakGuns(gunsAt(g, t));
     // (Out of sight, her 20:08Z marks, item 6: the built guns as last seen, counted as the card counts them.)
     if (hide && k) {
-      if (k.guns < 0) return `built guns not known and ${S} light`;
+      if (k.guns < 0) return `${S} light guns, heavy guns not known`;
       const was = flakGuns(k.guns), when = seenAgo(k.ago);
       return was.all ? `about ${num(was.all)} guns built (${num(was.heavy)} heavy) when ${when}, and ${S} light` : `${S} light guns, none built when ${when}`;
     }
@@ -1006,7 +1006,7 @@ const cityLine = (g: Game, target: number, pts: number): string =>
  * more than the number expected to be). The staffs' rule goes on reading the forecast's figure (air.ts forecastAir,
  * untouched).
  */
-function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
+export function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
   if ((kind !== 'bomb' && kind !== 'night') || fc.rail === undefined || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
   const cut = Math.max(0, fc.rail); // (guns that stop all of the bombing leave less than none)
   return Math.min(fc.success, cut + (1 - cut) * Math.min(1, fc.foeLoss));
@@ -1029,9 +1029,9 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
   const where = (): string => (named ? inOrAt(g.regions[target]) : `at ${placeName(place)}`);
   if (kind === 'bomb' || kind === 'night') {
     const r = g.regions[target];
-    out.push(r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
-    if (fc.rail) out.push(`About ${aAn(pct(fc.rail))} ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
-    if (fc.ruin) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
+    out.push(r.fac > 0 && Math.round(fc.cut * 100) < 1 ? `Too few bombers would get through to slow the factories ${where()}.` : r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
+    if (fc.rail && Math.round(fc.rail * 100) >= 1) out.push(`About ${aAn(pct(fc.rail))} ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
+    if (fc.ruin && Math.round(fc.ruin * 100) >= 1) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
   } else if (kind === 'superiority') {
     out.push(`Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
@@ -1066,7 +1066,8 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     out.push('The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.');
   } else if (kind === 'ground') {
     const dug = g.regions[target].units.some((u) => !u.dead && u.dug && atWar(g, nat, u.nat));
-    out.push(`The troops ${where()} should lose about ${pct(fc.cut)} of their organisation${dug ? ' (less where they are dug in)' : ''}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
+    if (Math.round(fc.cut * 100) < 1) out.push(`Too few bombers would get through to do the troops ${where()} harm.`);
+    else out.push(`The troops ${where()} should be worn down by about ${pct(fc.cut)}${dug ? ' (less where they are dug in)' : ''}, and lose some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
   }
   return out;
 }
@@ -1125,7 +1126,10 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   // (City defences, the switch on: the title names the place as the news does, "Night bombing: the Ruhr", "Harbour raid:
   // the harbour of the Cotentin", by the news's own rule (theWords), as the card's sky line does; off, as shipped. A sea
   // or a fleet is named as before. The UI director, 26 Nov 2026 06:14Z.)
-  const titled = cityDefences(g) && kind !== 'strike' && kind !== 'fleet' ? theWords(place, `${row.short}: `) : place;
+  // (The kind already says that it is a harbour, an airfield or a town's guns: "Harbour raid: Bremen", never "Harbour
+  // raid: the harbour of Bremen". The words tester, 26 December 2026, find 84.)
+  const spot = place.replace(/^the (?:harbour of|airfield at|defences of) /, '');
+  const titled = cityDefences(g) && kind !== 'strike' && kind !== 'fleet' ? theWords(spot, `${row.short}: `) : spot;
   const plan: RaidPlan = {
     kind, target, place, title: `${row.short}: ${titled}`, why: null, seats: [], picked: [], bombers: 0, fighters: 0, meets: [], lines: [],
     success: 0, verdict: '', bomberLoss: 0, bomberLossN: 0, fighterLossN: 0, foeLossN: 0, effects: [], figures: {}, guns: { level: 0, loss: 0, lossN: 0, stop: 0 }, massed: '', offPatrol: '',
@@ -1328,6 +1332,8 @@ export interface RaidWay {
   /** The chance of success and its verdict, as the raid card gives them. */
   success: number;
   verdict: string;
+  /** The chance as a range where the target is out of sight, and its upper end: chanceRange(). Absent otherwise. */
+  chance?: { says: string; top: number; verdict: string };
   /** The share and the count of the bombers likely lost, and of the fighters where fighters fly. */
   bomberLoss: number;
   bomberLossN: number;
@@ -1359,6 +1365,20 @@ export interface RaidWay {
   prose: string;
   /** Fog on raids (airfog.ts, its switch on): "Losses forecast: 3 to 9% (not scouted)". Out of sight `lost` and `fightersLost` give the band too. */
   band?: string;
+}
+
+/**
+ * The chance of success under the fog on raids, as a range (the air battle tester, 26 December 2026: Japan's strike on
+ * the harbor of Guadalcanal, the card "0%: very likely to fail", 96 in 100 against what truly stood there, and won). Out of sight
+ * the plan's own figure is the worst of what might be there: every fighter that could be in reach, and guns at their
+ * highest level. That is the right one for a staff that must decide, and one figure alone was all the card printed,
+ * beside losses that it has always given low to high. Null in sight, and where both ends print the same.
+ */
+export function chanceRange(p: RaidPlan): { says: string; top: number; verdict: string } | null {
+  const fog = !p.why && p.fog && !p.fog.live ? p.fog : null;
+  if (!fog || pct(fog.success[0]) === pct(fog.success[1])) return null;
+  // (A raid on an airfield weighs an exchange, FIELD_VERDICT, and says so here too.)
+  return { says: band(fog.success[0], fog.success[1]), top: fog.success[1], verdict: p.measure ? 'Chance to be worth its losses, not scouted' : 'Not scouted: nobody knows what waits there' };
 }
 
 /** A bombing raid weighed by day and by night, side by side: the same groups against the same target. */
@@ -1444,6 +1464,8 @@ export function dayOrNight(g: Game, kind: RaidKind, target: number, ids?: number
       prose: flown ? p.effects[0] ?? '' : '',
     };
     if (flown && p.fog) out.band = p.fog.band;
+    const range = chanceRange(p);
+    if (range) out.chance = { ...range, verdict: 'Not scouted' };
     if (fb) {
       out.lost = `${band(fb.loss[0], fb.loss[1])} · about ${about(fb.bomberLossN)}`;
       if (p.fighters > 0) out.fightersLost = `${band(fb.fighterLossN[0] / p.fighters, fb.fighterLossN[1] / p.fighters)} · about ${about(fb.fighterLossN)}`;

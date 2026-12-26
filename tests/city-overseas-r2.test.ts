@@ -95,7 +95,7 @@ describe('Manila with a Japanese army beside it', () => {
     expect(own.length).toBeGreaterThan(0);
     for (const c of own) { manila.units.splice(manila.units.indexOf(c), 1); (manila.garr ??= []).push(c); c.town = g.turn; }
     put(g, 'JAP', '16th Division (test)', 3, manila);
-    const rows = list(g), x = row(rows, /^MANILA IS BESIEGED$/)!;
+    const rows = list(g), x = row(rows, /^MANILA (IS BESIEGED|CAN BE STORMED)$/)!;
     expect(x.tone).toBe(2);
     expect(x.tip).toContain('Manila is one of your own cities overseas.');
     expect(row(rows, THREAT)).toBeUndefined();

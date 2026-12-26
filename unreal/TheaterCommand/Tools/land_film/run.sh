@@ -17,8 +17,11 @@
 #     key N T ex ey ez lx ly lz fov [roll [haze]]
 # and "cut" between two shots. T is the battle's time: real speed is 1/48 of it a frame at 24 a second.
 #
+# LAND_FILM_FIELD=<header.json>: the field as laid before the battle (found by itself beside a live battle's whole.json; empty: off).
 # CLOSE=0: smoke and bursts close to the lens without the row nearsmoke's fine wisps (the game has it on).
 # HOOKS=my.cpp: one's own see-through cards and haze (film_cards.h). LAND_FIELD_HOUR=19 another hour of the day.
+# LAND_FILM_ROOT: another project folder to read Content and Tools from (a checkout without the pictures).
+# LAND_FILM_NO_WAYS=1: the field without the ways its men took, so that a town keeps every house, as in a live fight.
 # WORDS="..." other looks on trial (LAND_FIELD_TRIAL). LAND_FILM_OUT: where it builds and unpacks (/tmp/land_film; 200 MB).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -51,10 +54,12 @@ if [ ! -f "$EXE" ] || [ $NEW = 1 ]; then g++ $OBJS -pthread -o "$EXE.new"; mv "$
 [ "$#" -eq 0 ] && { "$EXE" || true; exit 0; }
 
 # ---- the looks: the game's own lamps, sky, haze, grade and ground, and the words of the updates of 24 and 26 December
-export LAND_FILM_ROOT="$ROOT" LAND_FILM_UNPACK="$REPO/tools/battle-fx/preview/unpack.py"
+export LAND_FILM_ROOT="${LAND_FILM_ROOT:-$ROOT}" LAND_FILM_UNPACK="$REPO/tools/battle-fx/preview/unpack.py"
 export LAND_FIELD_LAMPS=1 LAND_FIELD_SURFACE=1 LAND_FIELD_GAME=1 LAND_FIELD_HOLES="" LAND_FIELD_CLOUD_SHADE="${LAND_FIELD_CLOUD_SHADE:-0.2}"
 . "$HERE/words.sh"
 export LAND_FIELD_TRIAL="${WORDS:-$LAND_FILM_WORDS}"
 REC="$1"; shift
 [ -f "$REC" ] || REC="$ROOT/Content/Data/LandBattles/$REC.json"
+# (a live battle's folder, as Tools/land_live writes it: its field is laid from its header, as the game lays it)
+if [ -z "${LAND_FILM_FIELD+set}" ] && [ "$(basename "$REC")" = whole.json ] && [ -f "$(dirname "$REC")/header.json" ]; then export LAND_FILM_FIELD="$(dirname "$REC")/header.json"; fi
 exec "$EXE" "$REC" "$@"

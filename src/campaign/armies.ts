@@ -375,6 +375,7 @@ export function namedDivisions(name: string, nat: string, kind: Kind): [string, 
     const words = BARE.test(it) && next ? /^\d+(?:st|nd|rd|th)\s+(.+)$/.exec(next)?.[1] : undefined;
     if (words && (items.length === 2 || words === arm || words.endsWith(` ${arm}`))) full = `${it} ${words}`;
     // The short name drops "Division" where what is left still reads as a division: "7th Armoured", never "78th" or "3rd Army".
+    if (/\b(?:Regiment|Brigade)$/.test(full)) return [full, full];
     return [`${full} Division`, BARE.test(full) || /\bArmy$/.test(full) ? `${full} Division` : full];
   });
 }

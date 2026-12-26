@@ -47,6 +47,23 @@ export const noscriptSet = (g: Game): boolean => g.flags[K] === 1;
 export const noScript = (g: Game): boolean => g.flags[K] === 1 && g.flags.open === 1 && g.flags.hist === ANYTHING;
 
 /**
+ * The month a war under way left history's script: the dial turned to Anything goes in the middle of it, or this switch
+ * put on in a war that stood there already. Undefined in a campaign that had none from its first day, whose strengths
+ * were dealt (sandbox.ts). The thread that tries to break the game, 26 December 2026: a player who turned the dial in
+ * December 1944 found his American air force at its size of 1939 a month later, 5,768 aircraft where there had been
+ * 10,548, without a word, and so did every other country.
+ */
+export const scriptEnded = (g: Game): number | undefined => g.flags['ns:from'];
+/** Notes that month as the dial or this switch is turned; `was`: whether the war had no script before. Turned away and back within one month, nothing has changed. */
+export function noteScript(g: Game, was: boolean): void {
+  const now = noScript(g);
+  if (was === now) return;
+  if (!now) { g.flags['ns:left'] = g.turn; return; }
+  if (g.turn > 1 && g.flags['ns:left'] !== g.turn) g.flags['ns:from'] = g.turn;
+  delete g.flags['ns:left'];
+}
+
+/**
  * A rival's demand (sandbox.json 'rival', its own switch, the flag 'rival'): where nothing is scripted, a great power in
  * the player's hands that no neighbour is a match for is sent another great power, which demands a far province or an
  * island of his (sandclaims.ts claimOnPlayer). Read nowhere else, and never with its switch off.

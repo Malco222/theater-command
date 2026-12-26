@@ -37,7 +37,7 @@ describe('the picture steps (Tools/map_feel/labgoals.steps.txt) say what the rul
   it('Belgium, August 1940', () => {
     order(1, 'load', 'feel7-far-bel-aug1940.save.json');
     TC().load(read('Tools/map_feel/feel7-far-bel-aug1940.save.json')); TC().r2Ship(SHIP);
-    expect(idle()).toBe('A DESIGN TEAM IS IDLE');
+    expect(idle()).toBe('A RESEARCH TEAM IS IDLE');
     says(`In the chief's list ${idle()}`);
     expect((TC().view() as { labGoals: boolean }).labGoals).toBe(true);
     expect(read('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp')).toContain(`TEXT("${orders[4][1]}")`);

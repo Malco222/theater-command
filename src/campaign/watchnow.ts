@@ -278,7 +278,7 @@ export function stillOpen(g: Game, nat: string): WatchStill[] {
 /**
  * The chief's red row while a landing can sail for a shore the player holds (release 2, truewatch.ts), for as long as
  * that is news to him (countTold): the shores that have lain open for longer are the standing row's (standsRow), and
- * its tip counts them. A press goes to the first shore, the worthiest. Null with none, and with the switch off.
+ * its tip counts them. Click to go to the first shore, the worthiest. Null with none, and with the switch off.
  */
 export function watchRow(g: Game, nat: string, still = stillOpen(g, nat)): { k: string; t: string; tip: string; tone: number } | null {
   const news = still.filter((x) => !x.old), olds = still.length - news.length;

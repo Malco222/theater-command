@@ -36,7 +36,7 @@ export const QUIET_REASONS: QuietReason[] = [
   { key: 'offer', mode: 'new', says: 'an offer or a question waits for your answer' },
   { key: 'goal', mode: 'new', says: 'a goal of yours is won or lost, or its next step has changed; or your next aim is won, left or newly set' },
   { key: 'ready', mode: 'new', says: 'something you ordered is ready' },
-  { key: 'research', mode: 'new', says: 'a research is done and a design team is idle' },
+  { key: 'research', mode: 'new', says: 'a research is done and a research team is idle' },
   { key: 'afford', mode: 'new', says: 'the treasury can now pay for something it could not last month' },
   { key: 'cabinet', mode: 'new', says: 'the cabinet asks something of you' },
   { key: 'list', mode: 'new', says: "something new stands on the chief of staff's list" },
@@ -98,7 +98,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
   { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },
   { id: 'goal-town', k: '^goto:', t: '((IS|ARE) THREATENED|IS UNDER SIEGE)$', key: 'enemy', by: 'title', why: '{t}.' },
-  { id: 'besieged', k: '^goto:', t: 'BESIEGED$', key: 'siege', by: 'stands', why: '{t}.' },
+  { id: 'besieged', k: '^goto:', t: '(BESIEGED|CAN BE STORMED)$', key: 'siege', by: 'stands', why: '{t}.' },
   { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
   // (The Pacific playtest of 24 December 2026, finds A37, J34 and J64; forgotten.ts.) Corps cut off where only a ship can
   // reach them stop a run the month the row comes and again the month their stores give out; garrisons that have
@@ -127,6 +127,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
   // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
+  // (The campaign playtest of 26 December 2026.) An army his frontier posts have warned him of: the card stopped the run the month it came.
+  { id: 'frontier', k: '^(goto:|page:moves$)', t: 'ARMY ON YOUR FRONTIER$', key: null, by: 'there', why: '' },
   // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
   // by itself, and names the place; so the row adds only the months in which an army there has grown.
   // (A town away from home that he has stood beside for longer, find 42 of the campaign's playtest, stopped it when it was new.)
@@ -142,6 +144,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops
   // a run in the months its row comes: once a way round it is found, and again after half a year.
   { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
+  { id: 'faraway', k: '^page:moves$', t: '^YOUR ARMY (IS FAR FROM THE WAR|HAS NO SHIPS)$', key: 'list', by: 'there', why: '{tip}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (watchnow.ts) Shores a landing could sail for months ago already: the red row stopped the run when each was news.
   { id: 'shores-old', k: '^page:coast$', t: '', key: null, by: 'there', why: '' },

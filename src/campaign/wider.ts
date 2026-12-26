@@ -148,7 +148,7 @@ const part = (x: number): string => (x >= 1 ? String(Math.round(x)) : Math.max(0
 export function widerWords(v: WiderView): { brings: string; costs: string; gone: string | null } {
   return {
     brings: `Call up more of your people than the yearly classes bring: ${menWords(v.men)} men join the reserve at once.`,
-    costs: `It takes ${v.cost} political capital, and their work is missed: about ${part(v.loses)} in 100 of your income at first, less each month as others take their jobs.`,
+    costs: `It takes ${v.cost} political capital, and their work is missed: about ${part(v.loses)}% of your income at first, less each month as others take their jobs.`,
     gone: v.called > 0 ? `Called up this way so far: ${menWords(v.called)} men. The country can spare ${menWords(v.all)} in all.` : null,
   };
 }
@@ -158,5 +158,5 @@ export function widerHint(g: Game, nat: string, why: string | null): string | nu
   if (!why || nat !== g.human || !widerOn(g) || !/^The reserve (is short of men|of men cannot fill|is \S+ m[ae]n short)/.test(why)) return why;
   const v = widerView(g);
   if (!v || (v.why && !v.wants)) return why;
-  return `${why} You can call up more of your people: press MEN IN RESERVE.${v.why ? ` ${v.why}` : ''}`;
+  return `${why} To call up more of your people, click MEN at the top of the screen.${v.why ? ` ${v.why}` : ''}`;
 }
