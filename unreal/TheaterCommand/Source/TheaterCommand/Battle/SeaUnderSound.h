@@ -25,6 +25,8 @@ namespace UnderSound
 	inline constexpr double Way = 1500.0;
 	/** A charge is close by up to CloseBy metres, off to one side up to MidBy, a far thump up to HeardBy. */
 	inline constexpr double CloseBy = 80.0, MidBy = 220.0, HeardBy = 1200.0;
+	/** A torpedo that strikes a ship this near is one great blow; farther off it is heard as a charge is. */
+	inline constexpr double StruckBy = 300.0;
 	/** A ship's screws: thrashing within ScrewsClose metres, at their loudest within ScrewsOver, a beat in the water out to ScrewsFar. */
 	inline constexpr double ScrewsOver = 30.0, ScrewsClose = 500.0, ScrewsFar = 1600.0;
 	/** A running torpedo is heard within FishBy metres, and a tube that fires within TubeBy. */
@@ -50,39 +52,50 @@ namespace UnderSound
 		/** A charge bursts Far metres from the ear, at Now seconds of the battle. */
 		Heard Charge(double Now, double Far)
 		{
-			static const char* const Close[] = { "under_charge_near_01", "under_charge_near_02", "under_charge_near_03", "under_charge_near_04" };
 			static const char* const Mid[] = { "under_charge_mid_01", "under_charge_mid_02", "under_charge_mid_03", "under_charge_mid_04" };
 			static const char* const Off[] = { "under_charge_far_01", "under_charge_far_02", "under_charge_far_03" };
 			Heard H;
 			if (Far > HeardBy || !Room(Now, Far <= CloseBy ? MostClose : MostBlows)) return H;
-			if (Far <= CloseBy) { H.Take = Close[Another(4, LastClose)]; H.Gain = Falls(Far, 30.0); }
+			if (Far <= CloseBy) { H.Take = Near(); H.Gain = Falls(Far, 30.0); }
 			else if (Far <= MidBy) { H.Take = Mid[Another(4, LastMid)]; H.Gain = Falls(Far, CloseBy); }
 			else { H.Take = Off[Another(3, LastOff)]; H.Gain = Falls(Far, MidBy); }
 			H.Pitch = 0.94 + 0.12 * Chance();
 			H.Wait = Far / Way;
+			Deafen(Now + H.Wait, (Far <= CloseBy ? 12.0 : Far <= MidBy ? 6.0 : 2.0) * H.Gain);
 			return H;
 		}
 
-		/** A torpedo strikes a ship: a heavier blow than a charge, so deeper. */
+		/** A torpedo strikes a ship: a heavier blow than a charge, so deeper, and at its full weight three times as far off. */
 		Heard Struck(double Now, double Far)
 		{
-			Heard H = Charge(Now, Far);
-			H.Pitch *= 0.88;
+			if (Far > StruckBy) return Charge(Now, Far);
+			Heard H;
+			if (!Room(Now, MostClose)) return H;
+			H.Take = Near();
+			H.Gain = Falls(Far, 90.0);
+			H.Pitch = 0.79 + 0.1 * Chance();
+			H.Wait = Far / Way;
+			Deafen(Now + H.Wait, 12.0 * H.Gain);
 			return H;
 		}
 
-		/** A charge falls into the sea over the ear: a pattern's go in one after another, and an ahead salvo's bombs as a patter,
-		 * never closer than SplashApart seconds. */
-		static constexpr double SplashApart = 0.12;
+		/** What the blows leave of the steady sounds: the ear is stunned for a moment, and they come back within three seconds. */
+		double Hears(double Now) const { return std::pow(10.0, -Stunned(Now) / 20.0); }
+
+		/** A charge falls into the sea over the ear. The show lets a whole pattern go in at once: its splashes are heard as a
+		 * patter, one after another, for as long as SplashLong seconds; what comes after that is lost in it. */
+		static constexpr double SplashApart = 0.13, SplashLong = 1.6;
 		Heard Splash(double Now, double Far)
 		{
 			Heard H;
-			if (Now >= LastSplash && Now - LastSplash < SplashApart) return H;
-			LastSplash = Now;
+			if (NextSplash > Now + SplashLong + 1.0) NextSplash = Now; // (a battle wound back)
+			const double At = std::max(Now, NextSplash);
+			if (At > Now + SplashLong) return H;
+			NextSplash = At + SplashApart * (0.7 + 0.8 * Chance());
 			H.Take = "under_dip";
 			H.Gain = 0.5 * Falls(Far, 20.0);
 			H.Pitch = 0.82 + 0.2 * Chance();
-			H.Wait = Far / Way;
+			H.Wait = Far / Way + At - Now;
 			return H;
 		}
 
@@ -128,7 +141,7 @@ namespace UnderSound
 		uint64_t Seed = 1;
 		int LastClose = -1, LastMid = -1, LastOff = -1, LastPing = -1, LastHull = -1;
 		int SalvoBy = -1, SalvoNth = 0;
-		double SalvoAt = -1e9, LastSplash = -1e9;
+		double SalvoAt = -1e9, NextSplash = -1e9, DeafAt = -1e9, DeafBy = 0.0;
 		std::vector<double> Blows;
 
 		double Chance()
@@ -144,6 +157,24 @@ namespace UnderSound
 			int Pick = std::min(Many - 1, static_cast<int>(Chance() * Many));
 			if (Pick == Last) Pick = (Pick + 1) % Many;
 			return Last = Pick;
+		}
+		const char* Near()
+		{
+			static const char* const Close[] = { "under_charge_near_01", "under_charge_near_02", "under_charge_near_03", "under_charge_near_04" };
+			return Close[Another(4, LastClose)];
+		}
+		/** By how many dB the steady sounds are down at Now, after the blow that stuns the most. */
+		double Stunned(double Now) const
+		{
+			const double Age = Now - DeafAt;
+			if (Age < 0.0 || Age > 3.0) return 0.0;
+			return DeafBy * (Age < 0.9 ? 1.0 - 0.3 * Age / 0.9 : 0.7 * (3.0 - Age) / 2.1);
+		}
+		void Deafen(double At, double By)
+		{
+			if (By < Stunned(At)) return;
+			DeafAt = At;
+			DeafBy = By;
 		}
 		bool Room(double Now, int Most)
 		{
@@ -174,8 +205,8 @@ namespace UnderSound
 		S.Pitch = 0.82 + 0.36 * std::clamp(Speed / 14.0, 0.0, 1.0);
 		return S;
 	}
-	/** How loud a running torpedo is. */
-	inline double FishAt(double Far) { return 1.0 - Ease(20.0, FishBy, Far); }
+	/** How loud a running torpedo is: never so loud that its hit has nothing left to say. */
+	inline double FishAt(double Far) { return 0.65 * (1.0 - Ease(20.0, FishBy, Far)); }
 
 	/** What runs through the water now, as it is heard: it follows what is there within Follows seconds, so a ship that comes
 	 * out of nothing, or a torpedo that leaves its tube beside the eye, swells and never clicks. */

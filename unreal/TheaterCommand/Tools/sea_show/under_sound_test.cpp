@@ -73,17 +73,42 @@ namespace
 				Hold(A.Close >= B.Close && A.Close <= 1.0 && A.Off >= 0.0 && A.Off <= 0.45 && std::abs(A.Off - B.Off) < 0.02 && A.Close - B.Close < 0.17, "the screws, metre by metre");
 				Hold(A.Close * A.Close + A.Off * A.Off >= B.Close * B.Close + B.Off * B.Off, "and nearer is never quieter");
 			}
+		// The ear after a blow: the steady sounds step back by 12 dB at most and are whole again within three seconds.
+		UnderSound::Ears Stun;
+		Stun.Begin(3);
+		Hold(Stun.Hears(0.0) == 1.0, "nothing takes the steady sounds back before a blow");
+		Hold(static_cast<bool>(Stun.Charge(10.0, 20.0)), "a blow");
+		double Least = 1.0, Prior = 0.0;
+		for (double T = 10.1; T < 14.0; T += 0.05)
+		{
+			const double At = Stun.Hears(T);
+			Least = std::min(Least, At);
+			Hold(At >= 0.25 && At <= 1.0 && (Prior == 0.0 || (At >= Prior && At - Prior < 0.05)), "they come back smoothly");
+			Prior = At;
+		}
+		Hold(Least < 0.28 && Prior == 1.0, "they step back, and are whole again: " + std::to_string(Least));
+		for (double Far = 5.0; Far < 1300.0; Far += 5.0)
+		{
+			UnderSound::Ears Blow;
+			Blow.Begin(static_cast<uint64_t>(Far));
+			const UnderSound::Heard H = Blow.Struck(1.0, Far);
+			Hold(static_cast<bool>(H) == (Far <= UnderSound::HeardBy) && H.Gain <= 1.0 && (Far > UnderSound::StruckBy || (H.Pitch < 0.9 && H.Gain > 0.48)), "a torpedo's hit " + std::to_string(Far) + " m off");
+		}
 		// Charges that fall in together: a patter, never a wall, and each quieter the farther off.
 		UnderSound::Ears In;
 		In.Begin(7);
 		int Fell = 0;
-		for (int K = 0; K < 240; ++K)
+		double Last = -1.0;
+		for (int K = 0; K < 24; ++K)
 		{
-			const UnderSound::Heard H = In.Splash(100.0 + K / 24.0, 10.0 + K % 30);
-			Fell += H ? 1 : 0;
-			Hold(!H || (H.Gain <= 0.5 && H.Gain > 0.3 && H.Pitch > 0.8 && H.Pitch < 1.03), "a splash");
+			const UnderSound::Heard H = In.Splash(100.0, 10.0 + K);
+			if (!H) continue;
+			++Fell;
+			Hold(H.Gain <= 0.5 && H.Gain > 0.3 && H.Pitch > 0.8 && H.Pitch < 1.03, "a splash");
+			Hold(H.Wait > Last + 0.08 && H.Wait < 1.7, "each after the one before");
+			Last = H.Wait;
 		}
-		Hold(Fell >= 70 && Fell <= 85, "a splash each eighth of a second at most: " + std::to_string(Fell));
+		Hold(Fell >= 10 && Fell <= 18, "a pattern of ten is all heard, a salvo of two dozen as a patter: " + std::to_string(Fell));
 		Hold(static_cast<bool>(In.Splash(5.0, 10.0)), "and heard when a battle is wound back");
 	}
 

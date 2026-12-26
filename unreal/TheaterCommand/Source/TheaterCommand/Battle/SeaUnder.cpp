@@ -1355,6 +1355,12 @@ void FSeaUnder::HearRunning(const SeaShow::Show& Show, bool bHeard)
 		}
 	}
 	Running.Step(Best, Fish, FApp::GetDeltaTime());
+	// (a blow stuns the ear: the steady sounds step back under it and return)
+	const double Hears = Ears.Hears(HeardTo);
+	if (UAudioComponent* Roar = UnderBed.Get())
+	{
+		Roar->SetVolumeMultiplier(static_cast<float>(Hears));
+	}
 	const TPair<UAudioComponent*, double> Loops[] = { { Screws.Get(), Running.Ship.Close }, { ScrewsOff.Get(), Running.Ship.Off }, { FishRun.Get(), Running.Fish } };
 	for (const TPair<UAudioComponent*, double>& Loop : Loops)
 	{
@@ -1365,7 +1371,7 @@ void FSeaUnder::HearRunning(const SeaShow::Show& Show, bool bHeard)
 		const bool bAudible = Loop.Value > 0.003;
 		if (bAudible)
 		{
-			Loop.Key->SetVolumeMultiplier(static_cast<float>(Loop.Value));
+			Loop.Key->SetVolumeMultiplier(static_cast<float>(Loop.Value * Hears));
 			Loop.Key->SetPitchMultiplier(Loop.Key == FishRun.Get() ? 1.0f : static_cast<float>(Running.Ship.Pitch));
 			if (!Loop.Key->IsPlaying())
 			{
