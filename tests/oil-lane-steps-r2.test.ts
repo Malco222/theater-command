@@ -76,8 +76,8 @@ describe('the picture steps of the oil lane that a closed sea stops say what the
     expect(page().headline).toBe('Run out: only 53% of the need was met as this month opened');
     says('headed "Run out: only 53% of the need was met as this month opened"');
     const rows = can();
-    expect([rows[0].title, rows[0].lines.join(' '), rows[0].buttons.map((b) => [b.label, b.act.replace(/\d+$/, '')])]).toEqual(['Up to 11.4 a month', STOPPED, [['BACK ON PATROL OVER THAT SEA', 'ground:sea:'], ['THE MOBILE FLEET', 'open:fleet:']]]);
-    says(`the first entry is titled "Up to 11.4 a month" and reads: "${STOPPED}"`);
+    expect([plain(rows[0].title), rows[0].lines.join(' '), rows[0].buttons.map((b) => [b.label, b.act.replace(/\d+$/, '')])]).toEqual(['The southern oil lane \u00B7 up to 11.4 a month', STOPPED, [['BACK ON PATROL OVER THAT SEA', 'ground:sea:'], ['THE MOBILE FLEET', 'open:fleet:']]]);
+    says(`the first entry is titled "The southern oil lane \u00B7 up to 11.4 a month" and reads: "${STOPPED}"`);
     says('Beside it the buttons BACK ON PATROL OVER THAT SEA and THE MOBILE FLEET');
     expect((TC().page('oil') as unknown as { note: string }).note.split('\n')[1]).toBe('Full, they would hold 760.7 at this month\'s rate of use.');
     says('Under the headline, its second line: "Full, they would hold 760.7 at this month\'s rate of use."');
@@ -101,8 +101,8 @@ describe('the picture steps of the oil lane that a closed sea stops say what the
     expect(rows.some((r) => r.lines.join(' ').startsWith('Stopped: the southern oil lane'))).toBe(false);
     says('the stopped lane\'s entry is gone');
     const raid = rows.find((r) => r.lines.join(' ').startsWith('Raiders sink'))!;
-    expect([raid.title, raid.lines.join(' ').trim()]).toEqual(['Up to 2.4 a month', 'Raiders sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a fleet\'s page.']);
-    says('an entry titled "Up to 2.4 a month" reads "Raiders sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a fleet\'s page."');
+    expect([plain(raid.title), raid.lines.join(' ').trim()]).toEqual(['Raiders on the southern oil lane \u00B7 up to 2.4 a month', 'Raiders sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a fleet\'s page.']);
+    says('an entry titled "Raiders on the southern oil lane \u00B7 up to 2.4 a month" reads "Raiders sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a fleet\'s page."');
     expect(comes()).toEqual({ heading: 'COMES IN EACH MONTH · 11.9', lane: ['The southern oil lane · 9', '79% getting through'] });
     says('under COMES IN EACH MONTH · 11.9 the line "The southern oil lane · 9" reads "79% getting through"');
   });

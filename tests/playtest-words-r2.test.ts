@@ -141,12 +141,13 @@ describe('the tips behind the one BUILD door', () => {
 });
 
 describe('damaged towns', () => {
-  const withDamage = (pct: number): { todo: Todo | undefined; page: Page } => {
+  const withDamage = (pct: number, light = 0): { todo: Todo | undefined; page: Page } => {
     TC().start({ view: 'grand', human: 'GER', seed: 3 });
     const g = loadGame(text())! as Game;
     const berlin = g.nations.GER.capital;
     g.flags['dmg:any'] = 1;
     g.flags[`dmg:${berlin}`] = pct;
+    for (const r of g.regions.filter((x) => x.ctrl === 'GER' && x.id !== berlin).slice(0, light)) g.flags[`dmg:${r.id}`] = 0.01;
     expect(TC().load(saveGame(g))).toBeTruthy();
     // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month; with
     // research at the staff there is room beside it for the damaged town's own.)
@@ -177,6 +178,16 @@ describe('damaged towns', () => {
     expect(some.page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  6% DAMAGED');
     expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/It pays for itself in \d+ months\.$/);
     expect(withDamage(45).page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  45% IN RUINS');
+  }, 120000);
+
+  it('several whose damage costs nothing share one line by name, not a row each (pages read on 26 December 2026)', () => {
+    const { page } = withDamage(6, 14), [cost, free] = page.sections as unknown as { heading: string; text: string; rows: unknown[] }[];
+    expect(page.headline).toMatch(/^15 towns damaged, costing /);
+    expect(page.sections.length).toBe(2);
+    expect([cost.rows.length, free.rows.length]).toEqual([1, 0]);
+    expect(free.text).toMatch(/^[^,]+, [^,]+, [^,]+ and 11 more: the damage there costs you nothing a month, so a repair can wait\. Click a town on the map to repair it all the same\.$/);
+    // (with nothing dearer beside them they are the page's one section; one alone keeps its row)
+    expect((withDamage(0.01, 2).page.sections as unknown as { heading: string }[]).map((x) => x.heading)).toEqual(['HIT A LITTLE']);
   }, 120000);
 });
 

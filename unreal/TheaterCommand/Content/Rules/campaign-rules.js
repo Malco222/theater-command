@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 62b6c43a81 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1d7d9ad4d6 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -83607,7 +83607,14 @@
       tip: watchFill(S6.rowTip, { list: linesOf(g2, shown5), more, first: placeName(news3[0].shore.name) })
     };
   }
-  var linesOf = (g2, list11) => list11.map((x) => watchFill(TRUEWATCH.says.rowLine, { Adj: g2.nations[x.by].adj, quay: harbourName(x.quay), shore: placeName(x.shore.name) })).join(" ");
+  var linesOf = (g2, list11) => {
+    const from3 = /* @__PURE__ */ new Map();
+    for (const x of list11) {
+      const k = `${x.by}:${harbourName(x.quay)}`;
+      from3.set(k, [...from3.get(k) ?? [], x]);
+    }
+    return [...from3.values()].map((xs) => watchFill(TRUEWATCH.says.rowLine, { Adj: g2.nations[xs[0].by].adj, quay: harbourName(xs[0].quay), shore: allOf(xs.map((x) => placeName(x.shore.name))) })).join(" ");
+  };
   function standsRow(g2, nat, still = stillOpen(g2, nat)) {
     const olds = still.filter((x) => x.old), S6 = TRUEWATCH.says;
     if (!olds.length) return null;
@@ -167918,10 +167925,10 @@
       const row5 = RES.lanes.find((x) => x.id === l.id), foes = [row5?.source, ...row5?.shutBy ?? [], RES.deals.find((x) => x.id === l.id)?.seller].filter((x) => !!x && !!g2.nations[x] && atWar(g2, x, nat));
       const peace = !gone && region < 0 && foes.length > 0, back = peace ? ` Only peace with ${list9(foes.map((x) => theName(g2.nations[x])))} opens it again.` : l.kind === "land" && region >= 0 ? ` It comes again once ${placeName(g2.regions[region].name)} is out of enemy hands.` : "";
       const shut = gone || peace ? null : seaShut2(g2, nat, l.id, oilShort);
-      return { text: `Stopped: ${l.name}, ${num14(full4)} a month. ${why}${back}${shut ? ` ${shut.text}` : ""}`, gain: full4, region, ...gone ? { gone } : {}, ...peace ? { peace } : {}, ...shut?.sea ? { sea: shut.sea } : {}, ...shut?.holder ? { holder: shut.holder } : {} };
+      return { head: up3(l.name), text: `Stopped: ${l.name}, ${num14(full4)} a month. ${why}${back}${shut ? ` ${shut.text}` : ""}`, gain: full4, region, ...gone ? { gone } : {}, ...peace ? { peace } : {}, ...shut?.sea ? { sea: shut.sea } : {}, ...shut?.holder ? { holder: shut.holder } : {} };
     }
-    if (l.kind !== "sea") return { text: `${up3(l.name)} is losing ${num14(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
-    return { text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num14(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
+    if (l.kind !== "sea") return { head: up3(l.name), text: `${up3(l.name)} is losing ${num14(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
+    return { head: `Raiders on ${l.name}`, text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num14(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
   }
   function saleHelp(g2, nat, good, ways2) {
     if (!bargainRules(g2)) return [];
@@ -167935,7 +167942,7 @@
     }
     if (!out.length) return [];
     const best = out.sort((a, b) => b.gives - a.gives).slice(0, 3);
-    return [{ text: `For sale this month, for ${inMonths4(BARGAINS.term)}: ${list9(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
+    return [{ head: "For sale", text: `For sale this month, for ${inMonths4(BARGAINS.term)}: ${list9(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
   }
   function oilHelps(g2, nat, v, ways2) {
     const out = [], b = v.oil;
@@ -167946,12 +167953,12 @@
       if (r.owner === nat && r.ctrl !== nat && !allied(g2, nat, r.ctrl) && !fieldOverseas(r)) {
         mine7.add(r.id);
         const gives3 = fieldYield(g2, r, nat);
-        if (gives3 >= 0.05) out.push({ text: `Your own oilfield at ${at14} is in the hands of ${theName(g2.nations[r.ctrl])}: taken back, it gives ${num14(gives3)} a month.`, gain: gives3, region: r.id });
+        if (gives3 >= 0.05) out.push({ head: `Your oilfield at ${at14}`, text: `Your own oilfield at ${at14} is in the hands of ${theName(g2.nations[r.ctrl])}: taken back, it gives ${num14(gives3)} a month.`, gain: gives3, region: r.id });
       } else if (r.ctrl === nat) {
         const burnt = fieldOut(g2, r), held5 = oilHeld(g2, r), whole4 = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : RES.oil.occupied);
         const left2 = (g2.flags[`oilout:${r.id}`] ?? 0) - g2.turn;
-        if (burnt > 0 && left2 > 0) out.push({ text: `The wells at ${at14} were set on fire and give ${pc(burnt)} less for ${inMonths4(left2)} more. Guard them from sabotage.`, gain: whole4 * burnt, region: r.id });
-        if (held5 >= 0.05) out.push({ text: `Enemy bombers keep ${pc(held5)} of the oil works at ${at14} shut: fighters based near them can stop the raids.`, gain: whole4 * held5, region: r.id });
+        if (burnt > 0 && left2 > 0) out.push({ head: `Wells on fire at ${at14}`, text: `The wells at ${at14} were set on fire and give ${pc(burnt)} less for ${inMonths4(left2)} more. Guard them from sabotage.`, gain: whole4 * burnt, region: r.id });
+        if (held5 >= 0.05) out.push({ head: `Bombers over ${at14}`, text: `Enemy bombers keep ${pc(held5)} of the oil works at ${at14} shut: fighters based near them can stop the raids.`, gain: whole4 * held5, region: r.id });
       }
     }
     for (const l of v.lanes) {
@@ -167963,6 +167970,7 @@
     if (near4.length) {
       const one2 = near4.length === 1;
       out.push({
+        head: one2 ? "An oilfield within reach" : "Oilfields within reach",
         text: `${one2 ? "An oilfield" : "Oilfields"} within your reach and not in your hands: ${list9(near4.map((x) => `${placeName(x.r.name)} (${theName(g2.nations[x.r.ctrl])}${atWar(g2, nat, x.r.ctrl) ? "" : ", at peace with you"}; ${num14(x.gives)} a month for you)`))}.`,
         gain: near4.reduce((n, x) => n + x.gives, 0),
         region: near4[0].r.id
@@ -167976,7 +167984,7 @@
       for (const id of T3.done) had += TECH.techs.find((t) => t.id === id)?.oil ?? 0;
       for (const r of g2.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) works3 += workingFactories(g2, r) * (1 - oilHeld(g2, r));
       const gives3 = (plantRate(g2, nat, had + next.oil) - (had ? plantRate(g2, nat, had) : 0)) * works3;
-      if (gives3 >= 0.3) out.push({ text: T3.work.some((w) => w.id === next.id) ? `Your research team is at work on ${next.name}: it will make about ${num14(gives3)} a month in your factories.` : `Research ${next.name}: it would make about ${num14(gives3)} a month in your factories.`, gain: gives3, region: -1, research: true });
+      if (gives3 >= 0.3) out.push({ head: next.name, text: T3.work.some((w) => w.id === next.id) ? `Your research team is at work on ${next.name}: it will make about ${num14(gives3)} a month in your factories.` : `Research ${next.name}: it would make about ${num14(gives3)} a month in your factories.`, gain: gives3, region: -1, research: true });
     }
     const need = Math.max(b.need, 1e-9), burns = (key11) => b.spend.find((l) => l.key === key11)?.amount ?? 0;
     const air2 = burns("air"), sea = burns("sea"), fast = burns("fast"), least = need / 4;
@@ -167984,12 +167992,21 @@
     const grounds2 = [];
     const ground = groundHelps(g2, nat, air2);
     if (ground.length) {
-      for (const x of ground) if (x.order === "up" || air2 >= least || x.gain >= 0.05) grounds2.push({ text: x.text, gain: x.gain, region: -1, ...x.gain >= 0.05 ? {} : { drain: true }, ...x.order === "up" || x.gain > 0 ? { ground: x.order } : {}, ...x.near ? { near: x.near } : {} });
+      for (const x of ground) if (x.order === "up" || air2 >= least || x.gain >= 0.05) grounds2.push({ head: "Quiet air groups", text: x.text, gain: x.gain, region: -1, ...x.gain >= 0.05 ? {} : { drain: true }, ...x.order === "up" || x.gain > 0 ? { ground: x.order } : {}, ...x.near ? { near: x.near } : {} });
     } else if (air2 >= least) drains.push({ a: air2, gain: 0, text: `Aircraft burn ${num14(air2)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
     const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num14(sea)} a month, and in harbor they would burn ${num14(sea * RES.oil.need.port)}: bring home the fleets that guard nothing. A fleet on a lane's sea keeps raiders off its cargoes, and with your aircraft keeps that sea open.`;
     if ((sea >= least || b.net < 0 && inPort >= 0.5) && navyAllowance(g2, nat) <= 0) {
-      if (inPort >= 0.05 && fleetsAtSea(g2, nat).length) out.push({ text: shipsText, gain: inPort, region: -1, fleets: true });
-      else drains.push({ a: sea, gain: inPort, text: shipsText });
+      const all = inPort >= 0.05 ? fleetsAtSea(g2, nat) : [], idle = all.filter((x) => x.can && x.saves >= 0.05), earn3 = all.filter((x) => x.can && x.saves < 0.05);
+      const gain = idle.length ? savedInPort(g2, nat, idle) : 0;
+      if (!all.length) drains.push({ a: sea, gain: inPort, text: shipsText });
+      else if (gain < (earn3.length ? 0.3 : 0.05)) drains.push({ a: sea, gain: 0, text: `Ships at sea burn ${num14(sea)} a month${earn3.length ? ", and earn it back: without them raiders would sink more oil on your lanes than they burn" : ""}.` });
+      else out.push({
+        head: "Fleets into harbor",
+        gain,
+        region: -1,
+        fleets: true,
+        text: !earn3.length ? shipsText : `Ships at sea burn ${num14(sea)} a month. ${earn3.length === 1 ? `${up3(fleetName(earn3[0]))} earns its oil` : `${up3(numberWord2(earn3.length))} of your fleets earn their oil`} by keeping raiders off your lanes. In harbor ${idle.length > 4 ? `the other ${numberWord2(idle.length)}` : list9(idle.map(fleetName))} would save ${num14(gain)} a month${idle.length > 1 ? " together" : ""}.`
+      });
     }
     if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and motorized troops burn ${num14(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
     out.push(...grounds2);
@@ -168020,7 +168037,7 @@
       if (now2 - harbour3 < 0.05) continue;
       const sea = g2.seas[f.zone], where3 = sea ? seaWhere(sea.name) : "at sea";
       if (inPassage(f)) {
-        out.push({ id: f.id, name: f.name, port: f.port, now: now2, harbour: harbour3, can: false, text: `On passage to ${f.port}: it comes into harbor there by itself, and burns ${num14(harbour3)} a month once it lies there.` });
+        out.push({ id: f.id, name: f.name, port: f.port, now: now2, harbour: harbour3, saves: 0, can: false, text: `On passage to ${f.port}: it comes into harbor there by itself, and burns ${num14(harbour3)} a month once it lies there.` });
         continue;
       }
       const lane = f.stance === "escort" ? seaRoutes(g2).find((r) => r.id === f.lane)?.name ?? "a shipping lane" : "";
@@ -168035,11 +168052,26 @@
         port: f.port,
         now: now2,
         harbour: harbour3,
+        saves: Math.max(0, saved - less),
         can: true,
         text: `${doing3}, from ${f.port}. In harbor it would burn ${num14(harbour3)} a month, ${num14(now2 - harbour3)} less. ${gives3}${f.task ? " It is a task force: sent into harbor it is released from its standing job." : ""}`
       });
     }
-    return out.sort((a, b) => b.now - b.harbour - (a.now - a.harbour) || a.id - b.id);
+    return out.sort((a, b) => b.saves - a.saves || b.now - b.harbour - (a.now - a.harbour) || a.id - b.id);
+  }
+  function savedInPort(g2, nat, them) {
+    const lanesOil = () => lanesTo(g2, nat).reduce((sum5, l) => sum5 + l.oil, 0), brings3 = lanesOil();
+    const fleets = them.map((x) => g2.fleets.find((f) => f.id === x.id)), was = fleets.map((f) => f.stance);
+    let less = 0;
+    try {
+      for (const f of fleets) f.stance = "port";
+      less = Math.max(0, brings3 - whatIf(lanesOil));
+    } finally {
+      fleets.forEach((f, i) => {
+        f.stance = was[i];
+      });
+    }
+    return Math.max(0, them.reduce((n, x) => n + x.now - x.harbour, 0) - less);
   }
   function fleetsLaidUp(g2, nat, v) {
     const n = g2.nations[nat], out = [];
@@ -168100,17 +168132,18 @@
     if (farm?.sup && towns2) {
       const each3 = farm.sup, all = towns2 * each3, asked5 = Math.ceil(-b.net / each3 - 1e-9);
       out.push({
+        head: "Farms in your towns",
         text: `Build farms: each level sends ${num14(each3)} more a month, and ${towns2 === 1 ? "one town of yours has" : `${towns2} towns of yours have`} the builders free for it.${b.net < 0 && asked5 <= towns2 ? ` ${asked5 === 1 ? "One" : up3(String(asked5))} would cover what is missing.` : ""} Open ${townsDoor()}${buildDoorOn() ? " and look at the towns" : ""}.`,
         gain: all,
         region: -1
       });
     }
     const back = wrecked3 * RES.sup.factory;
-    if (back >= 0.5) out.push({ text: `Wrecked factories at home cost ${num14(back)} a month, the most of it at ${townName(g2.regions[worst2])}: repair them (DAMAGED TOWNS).`, gain: back, region: worst2 });
+    if (back >= 0.5) out.push({ head: "Wrecked factories", text: `Wrecked factories at home cost ${num14(back)} a month, the most of it at ${townName(g2.regions[worst2])}: repair them (DAMAGED TOWNS).`, gain: back, region: worst2 });
     out.push(...saleHelp(g2, nat, "sup", ways2));
     if (runsOf(g2, nat).length) {
       const bill2 = breadBill(g2, nat);
-      if (bill2 >= 0.05) out.push({ text: `Your BREAD TRAINS take ${num14(bill2)} a month more out of these depots.`, gain: bill2, region: -1 });
+      if (bill2 >= 0.05) out.push({ head: "Bread trains", text: `Your BREAD TRAINS take ${num14(bill2)} a month more out of these depots.`, gain: bill2, region: -1 });
     }
     const army2 = b.spend.find((l) => l.key === "army")?.amount ?? 0;
     if (army2 >= b.need / 4) out.push({ text: `The army in the field uses ${num14(army2)} a month: ten more divisions would use ${num14(RES.sup.perDiv * 10)} more.`, gain: 0, region: -1, drain: true });
@@ -168190,7 +168223,7 @@
           text: "",
           rows: helps.map((h) => ({
             nat: "",
-            title: h.gone ? "Lost for good" : h.peace ? "Stopped by the war" : h.drain ? "Where it goes" : h.gain >= 0.05 ? `Up to ${tenth4(h.gain)} a month` : "More",
+            title: h.gone ? "Lost for good" : h.peace ? "Stopped by the war" : h.drain ? "Where it goes" : h.gain >= 0.05 ? `${h.head ? `${h.head}  ·  up` : "Up"} to ${tenth4(h.gain)} a month` : h.head ?? "More",
             lines: [h.fleets && ships.length ? `${h.text} Each fleet at sea has its own order below.` : h.text],
             buttons: helpButtons(h),
             ...h.gone || h.peace ? { tones: ["muted"] } : {}
@@ -175035,7 +175068,7 @@
         const lines2 = [SKY_MEANS[sky], forecastTold(s, nat, z)], tones = [sky === "closed" ? "red" : sky === "cloud" ? "amber" : "green", ""];
         if (on2) {
           const n = stationsFor(s, nat, z).length;
-          lines2.push(q >= 1 ? "Forecast: GOOD. Your raids, landings and attacks here pick the best days." : q > 0 ? `Forecast: FAIR, from ${n === 1 ? "one station" : `${n} stations`}. One more makes it good.` : comesFrom(z).length ? `Forecast: A GUESS. Its weather comes from ${listed19(comesFrom(z).map(zoneName))}, and nobody of yours watches there.` : "Forecast: A GUESS.");
+          lines2.push(q >= 1 ? "Forecast: GOOD." : q > 0 ? `Forecast: FAIR, from ${n === 1 ? "one station" : `${n} stations`}. One more makes it good.` : comesFrom(z).length ? `Forecast: A GUESS. Its weather comes from ${listed19(comesFrom(z).map(zoneName))}, and nobody of yours watches there.` : "Forecast: A GUESS.");
           tones.push(q >= 1 ? "green" : q > 0 ? "" : "muted");
         }
         return { nat: "", title: `${zoneName(z).toUpperCase()}  ·  ${SKY_WORD[sky]}`, lines: lines2, tones, buttons: [], ...on2 ? { meter: q } : {} };
@@ -175090,7 +175123,7 @@
             return {
               nat: x.nat,
               title: `${s.nations[x.nat].adj.toUpperCase()} WEATHER ${x.kind === "ship" ? "SHIP" : "POST"}  ·  ${(x.kind === "ship" ? s.seas[x.at].name : placeName(s.regions[x.at].name)).toUpperCase()}`,
-              lines: [`A chance of about ${odds2}%${x.kind === "post" ? ", fewer if troops guard it" : ""}.`],
+              lines: [`A chance of about ${odds2}%${x.kind === "post" ? ", less if troops guard it" : ""}.`],
               buttons: [{ label: "SEND A RAIDING PARTY", act: `wx:raid:${x.kind}:${x.at}:${x.nat}`, ok: why === null, tip: why ?? `${money8(WXS.raid.cost)}. You hear at once whether it got through.` }, ...x.kind === "post" ? [see(x.at)] : []]
             };
           })
@@ -181262,7 +181295,7 @@
       const ruin = quietHurt(s, true).find((t) => raids.includes(t.region) && !mark4.ruined.includes(t.region));
       const hurt2 = quietHurt(s, false).find((t) => raids.includes(t.region) && !mark4.hurt.includes(t.region));
       if (ruin) why.push(`Enemy aircraft have left ${ruin.town} in ruins.`);
-      else if (hurt2) why.push(`Enemy aircraft have damaged ${hurt2.town}: it pays less until it is repaired.`);
+      else if (hurt2 && !townsKept(s, "repairs")) why.push(`Enemy aircraft have damaged ${hurt2.town}: it pays less until it is repaired.`);
     }
     for (const r of s.seaReports.slice(mark4.s)) {
       const att = r.attNat === me || r.att.some((u) => u.nat === me);
@@ -186876,7 +186909,8 @@ ${standing12}`,
     const up4 = humanUp(s) && !onEve(s);
     const lost = plan2.towns.reduce((t, x) => t + x.lost, 0);
     const idle = plan2.idle?.n ? ` It leaves ${plan2.idle.n === 1 ? "one town" : `${plan2.idle.n} towns`} whose damage costs next to nothing: ${plan2.idle.n === 1 ? "that repair" : "those repairs"} would cost ${moneyWords(plan2.idle.cost)}.` : "";
-    const rows = plan2.towns.map((t) => ({
+    const free3 = plan2.towns.filter((t) => shown4(t.lost) <= 0 && !inRuins(t)), light = free3.length > 1 ? free3 : [];
+    const rows = plan2.towns.filter((t) => !light.includes(t)).map((t) => ({
       nat: "",
       title: `${t.town}  ·  ${t.pct < 1 ? "UNDER 1" : t.pct}% ${inRuins(t) ? "IN RUINS" : "DAMAGED"}${t.hit ? "  ·  HIT THIS MONTH" : ""}`,
       // (The same playtest: "Pays for itself in 3197.1 months" for a town losing 0 a month.) Damage that costs nothing
@@ -186892,8 +186926,11 @@ ${standing12}`,
       title: "DAMAGED TOWNS",
       headline: plan2.towns.length ? `${plan2.towns.length} town${plan2.towns.length === 1 ? "" : "s"} ${plan2.towns.some(inRuins) ? "in ruins" : "damaged"}, costing ${moneyWords(lost)} a month` : "Every one of your towns stands whole",
       note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbor and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered." + (townsKept(s, "repairs") && !staffRunsDesk(s, "towns") ? " As each month opens your staff repairs every town whose damage is worth it, as you told it." : ""),
-      top: [{ label: !plan2.pick.length ? !rows.length ? "NOTHING TO REPAIR" : plan2.short ? "NO MONEY FOR REPAIRS NOW" : "NOTHING WORTH REPAIRING NOW" : `${plan2.idle?.n ? "REPAIR ALL WORTH ITS PRICE" : "REPAIR ALL YOU CAN AFFORD"} · ${moneyWords(plan2.cost)}`, act: "repair:all", ok: up4 && plan2.pick.length > 0, tip: plan2.pick.length ? `Repairs ${plan2.pick.length} town${plan2.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan2.gain)} a month more.${plan2.short ? ` ${plan2.short} more must wait for money.` : ""}${idle}` : plan2.short ? "The treasury cannot cover a repair now." : `Nothing here is worth its price now.${idle}` }, ...staffRunsDesk(s, "towns") ? [] : [repairButton(s, up4)]],
-      sections: [{ heading: "THE TOWNS, THE ONES THAT COST YOU MOST FIRST", text: rows.length ? "" : "Nothing to repair.", rows }]
+      top: [{ label: !plan2.pick.length ? !plan2.towns.length ? "NOTHING TO REPAIR" : plan2.short ? "NO MONEY FOR REPAIRS NOW" : "NOTHING WORTH REPAIRING NOW" : `${plan2.idle?.n ? "REPAIR ALL WORTH ITS PRICE" : "REPAIR ALL YOU CAN AFFORD"} · ${moneyWords(plan2.cost)}`, act: "repair:all", ok: up4 && plan2.pick.length > 0, tip: plan2.pick.length ? `Repairs ${plan2.pick.length} town${plan2.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan2.gain)} a month more.${plan2.short ? ` ${plan2.short} more must wait for money.` : ""}${idle}` : plan2.short ? "The treasury cannot cover a repair now." : `Nothing here is worth its price now.${idle}` }, ...staffRunsDesk(s, "towns") ? [] : [repairButton(s, up4)]],
+      sections: [
+        ...rows.length || !light.length ? [{ heading: "THE TOWNS, THE ONES THAT COST YOU MOST FIRST", text: rows.length ? "" : "Nothing to repair.", rows }] : [],
+        ...light.length ? [{ heading: "HIT A LITTLE", rows: [], text: `${listNames2(light.map((t) => t.town))}: the damage there costs you nothing a month, so a repair can wait.${townsKept(s, "repairs") || staffRunsDesk(s, "towns") ? " Your staff sees to it once it costs you something." : ""} Click a town on the map to repair it all the same.` }] : []
+      ]
     };
   }
   var PACE_WORD = { steady: "STEADY", full: "FULL", crash: "CRASH" };
@@ -188544,13 +188581,14 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       agent: { label: "OPEN SPIES", act: "open:spies", tip: "Your agents, and recruiting more." },
       trade: { label: "OPEN TRADE AGREEMENTS", act: "open:trade", tip: "Your trade agreements, and who would sign another." }
     };
+    const said = !!d && d.text.toLowerCase().startsWith(d.by.toLowerCase()) && d.text.includes(`by the end of ${turnToDate(d.due).label}`);
     const directive = d ? [{
       nat: s.nations[d.from] ? d.from : v.nat,
       title: `${d.title}  ·  ${d.waits ? "set aside" : d.left <= 1 ? "due this month" : `${months10(d.left)} left`}`,
       lines: [
         d.text,
         // (Release 2: set aside while his country is in danger, it has no last month until the danger has passed; `progress` says why.)
-        d.waits ? `Set by ${d.by.replace(/^The /, "the ")}. Once the danger has passed you have ${months10(d.left)} to do it.` : `Set by ${d.by.replace(/^The /, "the ")}, to be done by the end of ${turnToDate(d.due).label}.`,
+        d.waits ? `Set by ${d.by.replace(/^The /, "the ")}. Once the danger has passed you have ${months10(d.left)} to do it.` : said ? "" : `Set by ${d.by.replace(/^The /, "the ")}, to be done by the end of ${turnToDate(d.due).label}.`,
         d.progress,
         d.waits ? "" : d.oddsLine ?? "",
         `Reward: ${d.reward}.`.replace(/\.\.$/, "."),

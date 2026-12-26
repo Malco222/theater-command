@@ -45,7 +45,7 @@ describe('the fourth round\'s picture steps say what the rules give', () => {
     says('the block YOUR FLEETS AT SEA');
     says('COMES IN EACH MONTH \u00B7 14 and GOES OUT EACH MONTH \u00B7 39.1');
     const first = oil.sections[0].rows[0];
-    says(`"${first.title}", "${first.lines[0]}", with a button ${first.buttons[0].label}`);
+    says(`"${first.title.replace(/\s+/g, ' ')}", "${first.lines[0]}", with a button ${first.buttons[0].label}`);
     expect(first.buttons.map((b: { act: string; ok: boolean }) => [b.act, b.ok])).toEqual([['open:research', true]]);
     const supplies = TC().page('supplies');
     expect([supplies.title, supplies.headline, supplies.top[0].label]).toEqual(['SUPPLIES', 'The stock is growing', 'OIL']);

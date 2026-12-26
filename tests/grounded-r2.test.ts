@@ -526,7 +526,7 @@ describe('the OIL page and the bridge', () => {
     expect(said()).toContain('Aircraft burn 10 a month. 13 air groups on patrol (2,500 aircraft) have had nothing to fly at since last month: no battle and no raid within their reach, and no raid of their own. Stood down they would fly nothing until you put them back on patrol, and from next month burn a quarter, 7.5 a month less.');
     expect(buttons()).toContainEqual({ label: 'STAND DOWN THE QUIET GROUPS', act: 'ground:down' });
     // it ranks with the page's other gains, by what it would save
-    expect(can().find((r) => r.buttons.some((x) => x.act === 'ground:down'))!.title).toBe('Up to 7.5 a month');
+    expect(can().find((r) => r.buttons.some((x) => x.act === 'ground:down'))!.title).toBe('Quiet air groups  \u00B7  up to 7.5 a month');
     expect(out().some((t) => t.startsWith('Aircraft stood down'))).toBe(false);
   });
 

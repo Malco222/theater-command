@@ -60,7 +60,7 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
       ...(helps.length ? [{
         heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '',
         rows: helps.map((h) => ({
-          nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `Up to ${tenth(h.gain)} a month` : 'More',
+          nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `${h.head ? `${h.head}  \u00B7  up` : 'Up'} to ${tenth(h.gain)} a month` : h.head ?? 'More',
           lines: [h.fleets && ships.length ? `${h.text} Each fleet at sea has its own order below.` : h.text], buttons: helpButtons(h), ...(h.gone || h.peace ? { tones: ['muted'] } : {}),
         })),
       }] : []),
