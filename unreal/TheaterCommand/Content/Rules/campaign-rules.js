@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c729a9635 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 346129a62 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32077,7 +32077,7 @@
     if (subjectOf(name5).craft) return `two${oneOf(name5, said).slice(3)}`;
     return `two ${[said, noun === "aircraft" ? noun : `${noun}s`].filter(Boolean).join(" ")} of ${subjectOf(name5).whom}`;
   }
-  var adjFor = (name5, adj) => !adj || /^US /.test(name5) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |'|$)`).test(name5) ? "" : adj;
+  var adjFor = (name5, adj) => !adj || /^US /.test(name5) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |'|-|$)`).test(name5) ? "" : adj;
   var upFirst = (s) => s[0].toUpperCase() + s.slice(1);
   var an = (word3) => /^[AEIOU]/i.test(word3) && !/^(Eu|Uk|Uni|Uru|Uga|One)/i.test(word3) ? "an" : "a";
   function told(name5, text) {
@@ -37971,6 +37971,8 @@
     think: 6,
     /** Once every bomber has dropped or turned back and nobody has been in contact for this many air seconds, it is over. */
     quiet: 120,
+    /** How far from the raid's own edge of the map, in meters, a defender behind a homeward box still has to reach it for the battle to wait (AirSim.closing). */
+    catch: 5e3,
     /**
      * The wear. The campaign settles a raid in one throw (fly() in campaign/air.ts): the raid card's forecast says how
      * many defending fighters, escorts and bombers fall. The board hands each fighter group its share of what its side
@@ -156806,7 +156808,8 @@
             if (this.mayStrafe(u)) {
               if (this.troops.law.reach && u.contacts.length) continue;
               this.goDown(u, null);
-            } else u.job = { do: "home" };
+            } else if (this.sweepers() && !this.strafing.has(u.id) && !this.gone?.has(u.id)) u.job = { do: "hunt" };
+            else u.job = { do: "home" };
             continue;
           }
           const load2 = (b2) => this.units.filter((f) => f.job.do === "escort" && f.job.on === b2.id).reduce((s, f) => s + f.n, 0) / b2.n;
@@ -157410,6 +157413,24 @@
         let by2 = 0;
         for (const f of this.units) if (f.side === "att" && f.air === "ftr" && this.metBy.get(f.id)?.has(d)) by2 += this.weight(f, f.n0);
         if (by2 > 0) took += this.weight(v, v.n0) / by2;
+      }
+      return Math.max(0, 1 - took);
+    }
+    /**
+     * The fight a group should still carry on the passes it has yet to begin, for the chance the screen gives: what it
+     * carries now, less the defenders still to meet it, each shared by weight among the raid's fighters still in the
+     * fight. Before anybody has met it is the raid card's own share, 1 - D / E (strafeCarry, campaign/air.ts). (It read
+     * what the group carries now, and before the first contact that is all of it: 50 fighters sent alone against troops
+     * under 1,500 opened at "almost certain" where the raid card says 1 in 100, and fell to nothing as they met. 23 of
+     * 1,234 raids of the air battle tester by 30 points and more, 26 December 2026; the card was right, 6 of them won.)
+     */
+    carriesThen(u) {
+      const met2 = this.metBy.get(u.id), mine7 = this.units.filter((f) => f.side === "att" && f.air === "ftr" && (f === u || !off2(f) && !away(f)));
+      let took = 1 - this.carries(u);
+      for (const d of this.units) {
+        if (d.side !== "def" || d.air !== "ftr" || off2(d) || away(d) || met2?.has(d.id)) continue;
+        const by2 = mine7.reduce((t, f) => t + this.weight(f, f.n0), 0);
+        if (by2 > 0) took += this.weight(d, d.n0) / by2;
       }
       return Math.max(0, 1 - took);
     }
@@ -158751,20 +158772,37 @@
       const done = (u) => off2(u) || u.job.do === "home" || u.state === "routing" || u.air === "bmr" && (u.dropped > 0 || u.jettisoned);
       const bombers = att.filter((u) => u.air === "bmr");
       if (this.troops && att.some((u) => !off2(u) && u.job.do === "strafe")) return false;
-      const swept = !bombers.length && this.place.mission === "superiority" && this.units.every((u) => u.side !== "def" || done(u));
+      const swept = this.sweepers() && this.units.every((u) => u.side !== "def" || done(u));
       return !fighting3 && (bombers.length ? bombers.every(done) : swept || att.every(done));
+    }
+    /** The raid's fighters fight for the sky themselves: a fight for the sky, or a raid on troops, flown without bombers. */
+    sweepers() {
+      return (this.place.mission === "superiority" || !!this.troops) && !this.units.some((u) => u.side === "att" && u.air === "bmr");
     }
     /**
      * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
      * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
      */
     sweptHome() {
-      if (this.place.mission !== "superiority" || this.units.some((u) => u.side === "att" && u.air === "bmr")) return;
+      if (!this.sweepers()) return;
       const us = this.units.filter((u) => u.side === "att" && !off2(u) && u.job.do !== "home" && u.state !== "routing");
       if (!us.length) return;
       for (const u of us) this.goHome(u);
       const { att, def } = this.ticket;
       this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
+    }
+    /**
+     * A raid that has bombed is ahead or behind as it stands, the chance says the other side will have it, and a defender
+     * with fight left for bombers comes on behind it, near enough to have a box before that is SKY.catch short of the raid's
+     * edge of the map: the battle waits for it. Until 26 December 2026 a minute on the rules' clock without contact ended
+     * the battle with such a group a few kilometers behind the raid: 50 fighters over Zhitomir that had taken off as the
+     * bombs fell never fired, and a raid at 1 in 20 was a decisive victory (the air battle tester; 6 of 2,300 raids). Where
+     * they could change nothing, one raid in twenty, nobody waits minutes for them: the raid's losses are 1 in 100 lower.
+     */
+    closing() {
+      const boxes = this.units.filter((b) => b.side === "att" && b.air === "bmr" && flying2(b) && b.y > SKY.catch && this.place.law.most * b.n0 > b.n0 - b.n);
+      if (!boxes.length || !this.onBoxes) return false;
+      return this.units.some((u) => u.side === "def" && u.air === "ftr" && flying2(u) && !away(u) && u.job.do === "intercept" && u.kit.bmr > SKY.spent * u.kit0 * this.onBoxes && boxes.some((b) => dist(u.x, u.y, b.x, SKY.catch) / SKY.speed.ftr <= (b.y - SKY.catch) / SKY.speed.bmr)) && this.score().ratio >= 1 !== this.staffChance() >= 0.5;
     }
     end(dt) {
       const att = this.units.filter((u) => u.side === "att");
@@ -158773,7 +158811,7 @@
       if (this.t >= this.ticket.limit) return this.finish("time");
       const over = this.winding();
       if (over) this.sweptHome();
-      this.quietFor = over ? this.quietFor + dt : 0;
+      this.quietFor = over && !this.closing() ? this.quietFor + dt : 0;
       if (this.quietFor >= SKY.quiet) this.finish("objective");
     }
     // ---------------------------------------------------------------------------------------------------------------
@@ -159027,13 +159065,13 @@
      * fighters now, as the campaign weighs them, times the passes left over the passes a group flies): those of a group on
      * its passes, or of an escort that will go down once its bombers have bombed; none for one held up, gone home or done.
      * With the strafers' rule, each in proportion to the fight it carries (carries): the pass under way at the share it
-     * began with, the passes not yet begun at what it carries now.
+     * began with, the passes not yet begun at what it should carry by then (carriesThen).
      */
     passesAhead(u) {
       if (!this.willStrafe(u)) return 0;
       const s = this.strafing.get(u.id), S6 = TROOPS.strafe;
       if (this.troops.law.reach && !(this.carries(u) > 0)) return 0;
-      if (this.troops.law.reach) return u.n * reachOf5(u) * (this.carries(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0)) / S6.passes;
+      if (this.troops.law.reach) return u.n * reachOf5(u) * (this.carriesThen(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0)) / S6.passes;
       return u.n * reachOf5(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? s.p : 0)) / S6.passes;
     }
     /**
