@@ -577,7 +577,9 @@ function betweenWords(g: Game, nat: string, r: Region, w: Wanted | null, most = 
   const divs = (id: string): number => Math.round(fieldDivisions(g, id));
   const comes = [...new Set([...guarantorsOf(g, nat, foe.id).filter((x) => x.comes).map((x) => x.nat), ...standsWith(g, nat, foe.id)])].map((id) => theName(g.nations[id]));
   const peace = ` You are at peace with ${them}: ${comes.length ? `a war there brings ${listed(comes)} in.` : 'whether it comes to a war is for you to choose.'}`;
-  const league = w && !w.own && small(nat) && small(foe.id) ? ' An alliance with it would do as well: open DIPLOMACY.' : '';
+  // (The newcomer's night of 26 December 2026: Sweden was sent to DIPLOMACY for an alliance with Finland, at war with Russia, and the League takes in no country that fights.)
+  const fights = bloc(foe) ? [] : foe.atWar.filter((x) => g.nations[x]?.alive);
+  const league = !w || w.own || !small(nat) || !small(foe.id) ? '' : fights.length ? ` An alliance with it would do as well, once its war with ${listed(fights.map((x) => theName(g.nations[x])))} is over: the League takes in no country that is fighting.` : ' An alliance with it would do as well: open DIPLOMACY.';
   return `In the hands of ${them}, with ${divs(foe.id)} divisions to your ${divs(nat)}.${peace}${league}${road}`;
 }
 

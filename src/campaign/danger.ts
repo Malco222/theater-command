@@ -27,7 +27,7 @@ import { clamp } from '../core/math';
 import { turnToDate } from '../core/ticket';
 import { armyCard } from './armies';
 import { specOf } from './economy';
-import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, homeLost, homeTaken, limitAttackers, railReachFor, termsOf, theName, victorOf } from './game';
+import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, hasRoom, homeLost, homeTaken, limitAttackers, railReachFor, termsOf, theName, victorOf } from './game';
 import { armyOf } from './joint';
 import { sightOf } from './intel';
 import { openRoad, type OpenRoad } from './seat';
@@ -578,7 +578,10 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   for (const h of bares ? near.filter((x, i) => i < 3 || (i < 12 && !lays(x))).slice(0, 5) : near.slice(0, 3)) {
     if (h.hops >= 99 || best?.months === 0) break;
     let months = Infinity, to = -1, steps = Infinity;
-    for (const goal of goals) {
+    // (The newcomer's night of 26 December 2026: "Nearest help: the army at Lublin ... Right-click Warsaw to send it", and Warsaw was full.
+    // Where the town has no room for one more it goes to the ground beside it, as long as that has some.)
+    const roomy = goals.filter((id) => id === h.region || hasRoom(g, g.regions[id], h.corps[0]));
+    for (const goal of roomy.length ? roomy : goals) {
       if (h.region === goal) { months = 1; to = goal; break; }
       let worst = 0, road = 0;
       for (const c of h.corps) {

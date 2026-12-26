@@ -4048,7 +4048,8 @@ export function keptAfloat(f: { name: string }, saved: Ships, how: KeptForm | bo
  * elsewhere is left as it is.)
  */
 export function fleetsNamed(fs: { name: string }[]): string {
-  const names = fs.map((f) => fleetName(f));
+  // (The newcomer's night of 26 December 2026: "The Home Fleet, the Mediterranean Fleet and the Mediterranean Fleet". One hit twice is named once.)
+  const names = [...new Set(fs.map((f) => fleetName(f)))];
   return names.length <= 3 ? andList(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
 
