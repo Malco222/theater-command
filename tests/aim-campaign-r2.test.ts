@@ -89,12 +89,12 @@ describe('the campaign first', () => {
     setWar(g, 'ITA', 'GRE');
     through(g);
     g = game(); a = aimView(g, 'ITA');
-    expect([a.state, a.title]).toEqual(['open', 'Athens']);
+    expect([a.state, a.title]).toEqual(['open', 'Take Athens']);
     expect(a.line).toMatch(/^In the hands of Greece, and you are at war\. /);
     expect(aimNews(g)).toEqual(["Italy's next aim is set: Athens."]);
     hand(g, 'ITA', g.byName.Athens);
     through(g);
-    expect(aimNews(game()).slice(0, 2)).toEqual(["Italy's next aim is set: Athens.", "Italy's next aim is won: Athens."]);
+    expect(aimNews(game()).slice(0, 2)).toEqual(["Italy's next aim is set: Athens.", "Italy's next aim is won: Take Athens."]);
   }, 120000);
 
   it('a place he let pass is not offered again; the next one of his campaign is, and never one aim twice running', () => {
@@ -122,7 +122,7 @@ describe('the campaign first', () => {
       }
       g.turn = g.flags['aim:laid'] + 30;
       judgeAims(g, 'ITA');
-      expect(aimNews(g), String(beside)).toContain(`Italy's next aim ${AIM_LEFT}: Athens.`);
+      expect(aimNews(g), String(beside)).toContain(`Italy's next aim ${AIM_LEFT}: Take Athens.`);
       expect(g.flags[`aim:no:${A.id}`], String(beside)).toBe(beside ? undefined : 1);
     }
   }, 120000);
@@ -145,7 +145,7 @@ describe('the campaign first', () => {
     for (let i = 0; i < 10; i++) { lapse(g, 'ROM'); seen.push(aimView(g, 'ROM').id); }
     expect(g.flags['aim:no:bold']).toBe(1);
     expect(seen).not.toContain('goal');
-    expect(AIMS.goal).toEqual({ marches: 4, most: 2 });
+    expect(AIMS.goal).toEqual({ marches: 4, most: 2, first: true, last: 12 });
   }, 180000);
 });
 
