@@ -1,4 +1,4 @@
-// Taken harbours (release 2, behind g.flags.farquay, off as shipped).
+// Taken harbours (release 2, behind g.flags.farquay; on in the ship list since 26 December 2026 by the coordinator's choice on Brian's word that night, his to drop).
 //
 // The find (the computer opponent thread, 26 December 2026, from late wars played to 1947 and beyond): a computer
 // staff's home army gathers its landing force only at a home port of its own country (staff.ts seaFoe, quayPick),

@@ -61,9 +61,9 @@ describe('Conquerors take to the sea: the switch', () => {
     if (old.flags.open !== 1) expect(setFarQuay(old, true)).toBe(false);
   });
 
-  it('is in the ship list switched off until Brian says yes, on the Options shelf of the rivals, and answers its act', () => {
+  it('is in the ship list switched on by the coordinator\'s choice of 26 December (Brian\'s to drop), on the Options shelf of the rivals, and answers its act', () => {
     const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8') as string;
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("farquay"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("farquayrule"\), false,/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("farquay"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("farquayrule"\), true,/);
     expect(src('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("farquayrule"), TEXT("rivals") }');
     expect(src('Campaign/CampaignPlayerController.cpp').split('farquayrule').length - 1).toBe(2);
     expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("farquay"), Out.bFarQuay)');
