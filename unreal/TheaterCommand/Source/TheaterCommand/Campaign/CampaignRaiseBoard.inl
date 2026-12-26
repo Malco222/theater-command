@@ -610,6 +610,12 @@ static bool RaiseIsOffer(const FRaiseNeed& Need)
 	return Need.bOk && !Need.Fix.IsEmpty() && (Need.Act.StartsWith(TEXT("raise:vet:")) || Need.Act.StartsWith(TEXT("raise:rush:")));
 }
 
+/** The one offer that comes before the needs: corps he has that turn into the unit he looks at, while the men for new ones are missing (campaign-bridge.ts, tanksFrom). */
+static bool RaiseIsSooner(const FRaiseNeed& Need)
+{
+	return Need.bOk && !Need.Fix.IsEmpty() && Need.Act.StartsWith(TEXT("retrain:"));
+}
+
 /** Such an offer: its sign, what it is, what it changes, and its press. No tick, since nothing is asked of him. */
 TSharedRef<SWidget> RaiseOfferLine(const FRaiseNeed& Offer)
 {
@@ -778,7 +784,7 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 			for (const FRaiseNeed& Need : Unit.Needs)
 			{
 				// (on the road's side only what no one but the player can give: a wider call-up of his people)
-				if (Need.bOk == bOk && !RaiseIsOffer(Need) && (!bRoad || (Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())) && !(bOk && bFold && Need.Fix.IsEmpty()))
+				if (Need.bOk == bOk && !RaiseIsOffer(Need) && !RaiseIsSooner(Need) && (!bRoad || (Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())) && !(bOk && bFold && Need.Fix.IsEmpty()))
 				{
 					Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step && !bRoad)];
 				}
@@ -881,14 +887,26 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 		After += (After.IsEmpty() ? FString() : FString(TEXT(" "))) + Unit.Note;
 	}
 
+	// (What the corps he has can become stands before the road to a new one: in the Soviet war of January 1945 it lay under a
+	// road of eleven turns, out of sight, and the tanks were one turn away.)
+	const FRaiseNeed* Sooner = Unit.Needs.FindByPredicate([](const FRaiseNeed& Each) { return RaiseIsSooner(Each); });
 	auto List = [&](bool bFold) -> TSharedRef<SWidget>
 	{
-		return SNew(SVerticalBox)
+		TSharedRef<SVerticalBox> Whole = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[Told(TEXT("Best for"), BrightBrass, Unit.Best)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Told(TEXT("Beware"), Alarm, Unit.Beware)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[bRoad ? RoadHead() : Heading(TEXT("WHAT IT NEEDS"))]
-			+ SVerticalBox::Slot().AutoHeight()[bRoad ? RaiseRoad(Unit) : SNullWidget::NullWidget]
-			+ SVerticalBox::Slot().AutoHeight()[ListNeeds(bFold)];
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Told(TEXT("Beware"), Alarm, Unit.Beware)];
+		if (Sooner)
+		{
+			Whole->AddSlot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[Heading(TEXT("SOONER, WITH MEN YOU HAVE"))];
+			Whole->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)[RaiseOfferLine(*Sooner)];
+		}
+		Whole->AddSlot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[bRoad ? RoadHead() : Heading(TEXT("WHAT IT NEEDS"))];
+		if (bRoad)
+		{
+			Whole->AddSlot().AutoHeight()[RaiseRoad(Unit)];
+		}
+		Whole->AddSlot().AutoHeight()[ListNeeds(bFold)];
+		return Whole;
 	};
 	TSharedRef<SVerticalBox> Foot = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)[SNew(SBox).HeightOverride(1.0f)[SNew(SImage).Image(&Look.Hair)]]

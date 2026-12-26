@@ -12853,7 +12853,7 @@ function raiseScreen(s: Game, sel: number) {
     // (The late wars of 26 December 2026, round three: with no men in the reserve the Tanks card promised its division in 13 turns, and 53 infantry corps could have been tanks in one or two.)
     if (key === 'corps:arm' && u.needs.some((x) => x.k === 'men' && !x.ok)) {
       const set = tanksFrom(s, me), t = set.length ? setMonths(set) : 0;
-      if (set.length) out.push({ text: `${inWords(set.length).replace(/^./, (x) => x.toUpperCase())} of your infantry corps can become tanks`, tail: `no new men, and they keep most of what they learned. They stand far from the front`, fix: `Turn ${set.length === 1 ? 'it' : 'them'} into tanks`, terms: `${n(shown(setPrice(set)))}, ${turnsWord(t)}`, act: setAct(set) });
+      if (set.length) out.push({ text: `${inWords(set.length).replace(/^./, (x) => x.toUpperCase())} of your infantry corps can become tanks`, tail: set.length === 1 ? 'it stands far from the front' : 'they stand far from the front', fix: `Turn ${set.length === 1 ? 'it' : 'them'} into tanks`, terms: `${n(shown(setPrice(set)))}, ${turnsWord(t)}`, act: setAct(set) });
     }
     const forming = rushOn(s) && u.group !== 'air' && u.group !== 'sea' ? me.queue.filter((q) => q.what === 'corps' && unitOfBuild(q) === u.id && whyNoRush(s, me.id, q) === null).sort((x, y) => x.eta - y.eta)[0] : undefined;
     if (forming) {
