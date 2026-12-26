@@ -700,7 +700,14 @@ export const NO_MEN = 'The reserve is short of men';
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
   busyWords(g, nat, kindSlot(g, kind), (x) => canRaiseKind(g, nat, x, kind, need))
+  ?? shutIn(g, nat)
   ?? (need ? `Needs a home province with ${plural(need, 'factory', 'factories')}. Build factories in a city first.` : 'There is no home ground left to raise troops on.');
+/** (A war as Poland, November 1939: Warsaw held out alone, and BUILD said "There is no home ground left".) All the home ground he holds lies under siege: which town, or how many. Null where any other is left, or none at all. */
+function shutIn(g: Game, nat: string): string | null {
+  const home = g.regions.filter((r) => isHome(g, nat, r) && !r.overseas);
+  if (!home.length || !home.every((r) => besieged(g, r))) return null;
+  return home.length === 1 ? `${townName(home[0])} is under siege: no troops can be raised there until the ring is broken.` : 'Every town you hold at home is under siege: no troops can be raised until a ring is broken.';
+}
 
 function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   const n = g.nations[nat];

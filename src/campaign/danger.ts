@@ -745,7 +745,11 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   // Holland and Rotterdam every month of the war, and not one quiet month could be skipped. Its first province freed
   // brings them back.
   // (Its seat keeps its row: an army with an open road to it, or a landing that could take it.)
-  const homeless = inExile(g, nat) && !g.regions.some((r) => r.owner === nat && !r.overseas && allied(g, nat, r.ctrl));
+  const exiled = inExile(g, nat), homeless = exiled && !g.regions.some((r) => r.owner === nat && !r.overseas && allied(g, nat, r.ctrl));
+  // (A war as France, August 1940 to September 1941: Corsica never fell, so Paris, Lyon, Lille and "33 more places" stood
+  // red for the whole of the exile, and no quiet month could be skipped.) Lost ground of an exile's is an alarm again only
+  // where his side holds ground beside it: there an army can go in, or the enemy come out.
+  const farGone = (r: Region): boolean => exiled && !allied(g, nat, r.ctrl) && !r.nb.some((j) => allied(g, nat, g.regions[j].ctrl));
   const raise = specOf(g, 'inf')?.months ?? 5;
   const myIndex = g.order.indexOf(nat);
   const cap = n.capital;
@@ -760,7 +764,7 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   let roadKnown: boolean | null = null;
   const roadOpen = (): boolean => { if (roadKnown === null) { try { roadKnown = !!openRoad(g, nat, kept.sight(nat)); } catch { roadKnown = false; } } return roadKnown; };
   for (const r of g.regions) {
-    if (homeless || r.owner !== nat || r.overseas) continue;
+    if (homeless || r.owner !== nat || r.overseas || farGone(r)) continue;
     const held = allied(g, nat, r.ctrl);
     let foes = r.units.filter(foe), inTown = false;
     if (!foes.length && !held) { foes = (r.garr ?? []).filter(foe); inTown = foes.length > 0; }
