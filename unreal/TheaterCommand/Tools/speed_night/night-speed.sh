@@ -300,6 +300,17 @@
 #                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
 #                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
 #                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
+#   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
+#                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
+#                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
+#                            At 7,000 units the shadows of all pieces near are switched in one frame and every point of their models is
+#                            turned over: 33 ms of a frame of 39 to 48 on 24 December, down and up again. ONE launch of at most 13
+#                            minutes on the whole world: Germany's war of September 1943 opened FOUR times, the switch 1, 2, 2, 1 by a
+#                            step before each opening (at 1 the pieces are as at 0, and the ground, towns and woods lean in all four),
+#                            Switzerland's war for a moment between two of them, so that every piece is made again. Each time the wheel
+#                            is turned from 19,990 units to the ground and back, twice, over Vienna. zoomride.py: the frames over 33 ms
+#                            of a ride and the longest, the hand-over's ms and points, whether the switch reached the pieces, each turn
+#                            by itself. The memory needs two launches (speed-leanstill-nor's way). LPMORE=<name=value,...> adds settings.
 #   speed-piecesspread 12 min BY NAME ONLY (25 Dec)  THE MAP'S ARMIES AND FLEETS MADE ONLY WHERE THEY ARE SEEN, for a night after Saturday 26
 #                            December's (the map graphics thread's tc.Speed.PiecesSpread, 0 as it comes, 3 the value to try: cb2666cd7 on
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, or whose step player has no "set").
@@ -784,6 +795,15 @@
 #                            The same picture either way (Tools/fx_brisk holds every place and byte), so no stills. How far to trust it:
 #                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
 #                            to 0.05 ms saved. Only in a game that has the switch
+#   speed-seaturns      8 min BY NAME ONLY (26 Dec)  WHAT FOUR SWITCHES TAKE OFF THE GAME THREAD IN A SEA BATTLE'S FIGHT, unbilled (asked for by the
+#                            graphics thread: in the Mac's sea logs of 24 Dec the game thread held the picture back, 15 to 18 ms, in 53 windows
+#                            of 7 of 12 launches): the two battle lines from ten seconds before the first salvo to the end (about six and a
+#                            half minutes, played as watched), settings in turns of ten seconds each with today's way between every two:
+#                              aside  tc.Speed.SeaAside (the smoke and fire drawn on another core while the foam is laid, as in the air)
+#                              puffs  tc.Speed.LeanPuffs and BriskPuffs     all  these three and tc.Speed.HoldAway
+#                              foam   tc.Speed.LeanFoam, where the game has it (the graphics thread's), and then in all too
+#                            Read by jobturns.py from the speed log's named jobs (SeaTick is the whole scene). It leaves itself out in a game
+#                            without tc.Speed.SeaAside. The same picture under every one, so no stills are taken
 #   speed-brisk-vin   7 min  BY NAME ONLY (25 Dec)  the same through Vinnitsa's step run, where another core lays the smoke while the
 #                            game thread goes on: look at EffectsWait (what the game thread still stands and waits) beside
 #                            EffectsKitOnWorker. A fifth less is expected of the second, 0.4 to 0.8 ms of a core; a fight's smoke comes
@@ -1021,8 +1041,21 @@ airskywhole() { local n="$1" c s r=""; s="$(dirname "$0")/airsky.py"; [ -e "$s" 
 jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/jobturns.py"; [ -e "$b" ] || b="$D/tool/jobturns.py"; mkdir -p "$O/jobs"
   fly "$D/tool/timed.sh" "$n" "$limit" take "$@" -TheaterFightEveryLook -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/jobs/"
   grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
-  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
+  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" ${JOBSOF:-} | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (26 Dec, asked for by the graphics thread) the same through a sea battle's guns, where a hot Mac's game thread holds the picture back: the two battle lines
+# from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
+# speed switches of the sea in turns; its name, then any words more for the launch. "all" is every one of them with the put-away table left alone
+seaturns() { local n="$1" t r c foam="" JOBSOF="--with=SeaTick SeaTick SeaMarks EffectsKitHere EffectsKitOnWorker EffectsWait EffectsSend SeaStep SeaStage SeaHull SeaWater SeaWrecks SeaSound MapUpdate"; shift
+  local puffs="tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1"; if has "tc.Speed.LeanFoam" Campaign/TheaterSpeed.cpp; then foam="tc.Speed.LeanFoam=1"; fi
+  t="$(jobturns "$n" 620 "aside:tc.Speed.SeaAside=1|puffs:$puffs${foam:+|foam:$foam}|all:tc.Speed.SeaAside=1,$puffs,tc.Speed.HoldAway=1${foam:+,$foam}" -TheaterSeaBattle=two-lines -TheaterSeaBattleFrom=245 -TheaterSeaBench=15,end -TheaterLookTimeFrom=25 "$@")"; c=$?; echo "$t"
+  [ -e "$O/jobs/$n.log" ] || return 1
+  grep -a -E "Sea battle: (frame times over|threads over|.*; quitting)" "$O/jobs/$n.log" | clean | cut -c1-260 | head -5
+  # (SeaAside took only where the game thread waited for the other core: with the row realsea on there is no foam to lay meanwhile, and it stands aside)
+  r="$(printf '%s\n' "$t" | awk '/^ *aside: /{on=1; next} /^ *[a-z]+: [0-9]+ reports/{on=0} on && $1=="EffectsKitOnWorker"{print $2=="never" ? "no" : "yes"}')"
+  case "$r" in yes) ;; no) echo "    $n: THE KIT NEVER WENT TO THE OTHER CORE under aside (the real water on, or the switch did not reach the scene): its figures say nothing of tc.Speed.SeaAside"; c=1;;
+    *) echo "    $n: no reading of aside in this flight: not marked, to be flown again"; c=1;; esac
+  echo "    $n: how to read it: the game line says whether a battle gets smoother, the named jobs why: aside is worth SeaTick's saving; puffs EffectsKitHere's and EffectsSend's; foam (where flown) SeaMarks's; the put-away table MapUpdate's under all. WORTH ASKING BRIAN if all takes 2 ms or more off the game line"; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # (25 Dec, the freeze asked back on purpose) what two launches of one piece made at first use, side by side: the launch's own first frames, the field's
@@ -1849,6 +1882,19 @@ deckplanes() { local n="$1" r c=0 b w=usa-1942-03-landings-on v=sui-1944-03-late
   r=$(python3 -I "$b" --switch=tc.Speed.DeckPlanes "$O/months/$n.log" | cut -c1-420); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
   echo "    $n: the pictures to set side by side are in shots/$n (the Peloponnese of each block, with the pieces and without). THE BAR IS THE GRAPHICS THREAD'S: if the models cost under some 0.3 ms at 0, nothing more is asked of them; over it, what the switch spares is for that thread to weigh, with part 13 of its MAC-FLIGHTS.md for what is right and wrong in the pictures"; return $c; }
+# the hitch as the eye goes down over the armies and up again (26 Dec; the whole-game thread's tc.Speed.LeanStill 2: the pieces' models keep their points in the
+# chip's form, so a shadow switched turns none of them over): Germany's war of September 1943 opened four times in one launch, 1, 2, 2, 1, Switzerland's between two of
+# them, the wheel turned from 19,990 units to the ground and back twice each time. zoomride.py beside this script reads it. Its name first
+leanpieces() { local n="$1" r c=0 b w=ger-1943-09-late-war v=sui-1944-03-late-war; b="$(dirname "$0")/zoomride.py"; [ -e "$b" ] || b="$D/tool/zoomride.py"; [ -e "$b" ] || b="$T/speed_night/zoomride.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no zoomride.py beside this script or in the night's tools"; return 1; }
+  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1; cp "$MONTHS/lean-pieces.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 780 take "-TheaterSteps=$O/months/lean-pieces.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.LeanStill=1,tc.Speed.SteadyGlide=0${LPMORE:+,$LPMORE}"; r=$?
+  rm -f "$O/months/$w.json" "$O/months/$v.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'tc.Speed.LeanStill set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'Steps: .* wheel ' "$O/months/$n.log") turns of the wheel (60 is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n. WORTH ASKING BRIAN if the longest frame of a ride falls from over 33 ms to under it in both twins; whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
@@ -1991,6 +2037,11 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$MONTHS/deck-planes.steps.txt" ]; then out "$n" "no deck-planes.steps.txt in the month_wait folder beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
     elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" deckplanes "$n"; fi;;
+  speed-leanpieces) if ! has "LeanPieceKinds" Campaign/TheaterStillMesh.cpp; then out "$n" "this game's tc.Speed.LeanStill has no value 2 (the whole-game thread's 0c9abdac7 on claude/project-thread-an58ml)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has 'TEXT("wheel")' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no wheel (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/lean-pieces.steps.txt" ]; then out "$n" "no lean-pieces.steps.txt in the month_wait folder beside this script or in $T/speed_night"
+    elif [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ] || [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no ger-1943-09-late-war.json.gz or no sui-1944-03-late-war.json.gz in the month_wait folder: the war, and the one opened between two blocks"
+    else once "$NOW$n" leanpieces "$n"; fi;;
   speed-piecesspread) if ! has "tc.Speed.PiecesSpread" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PiecesSpread (the map graphics thread's cb2666cd7 on claude/project-thread-e1kzau)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
     elif [ ! -e "$MONTHS/pieces-spread.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no pieces-spread.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" piecesspread "$n"; fi;;
@@ -2044,6 +2095,10 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-airsky-bremen ]; then once "$NOW$n" airsky "$n" 60,180 -TheaterAirBattle=bremen-b17
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" airsky "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;
+  speed-seaturns) if ! has "tc.Speed.SeaAside" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.SeaAside yet (65202d7a5 on claude/project-thread-1nb7sz)"
+    elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif [ ! -e "$P/Content/Data/SeaBattles/two-lines.json" ]; then out "$n" "this game has no Content/Data/SeaBattles/two-lines.json"
+    else once "$NOW$n" seaturns "$n"; fi;;
   speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.BriskPuffs yet"
     elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
