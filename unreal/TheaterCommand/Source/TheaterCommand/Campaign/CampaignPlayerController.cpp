@@ -2600,11 +2600,22 @@ void ACampaignPlayerController::AskToBegin(int32 Kind, int32 GroupIndex, int32 S
 		AnswerBegin(true);
 		return;
 	}
+	QuestionSince = FPlatformTime::Seconds();
 	++Opening.Revision;
+}
+
+bool ACampaignPlayerController::IsAnswerTooSoon(double Since) const
+{
+	return !bScripted && FPlatformTime::Seconds() - Since < 0.5;
 }
 
 void ACampaignPlayerController::AnswerBegin(bool bBegin)
 {
+	if (bBegin && IsAnswerTooSoon(QuestionSince))
+	{
+		return;
+	}
+	QuestionSince = 0.0;
 	const int32 Kind = Opening.AskKind, GroupIndex = Opening.AskGroup, SideIndex = Opening.AskSide;
 	Opening.AskKind = 0;
 	++Opening.Revision;
@@ -2713,6 +2724,7 @@ void ACampaignPlayerController::AskToLoadWar(const FString& Id)
 		return;
 	}
 	Opening.AskKind = 5;
+	QuestionSince = FPlatformTime::Seconds();
 	++Opening.Revision;
 }
 
@@ -2720,7 +2732,7 @@ void ACampaignPlayerController::AnswerLoadKeeping()
 {
 	// (the question's third answer: the campaign kept by itself is kept as a saved war, and then the other is loaded)
 	ACampaignGameMode* Mode = GetMode();
-	if (Opening.AskKind != 5 || !Mode)
+	if (Opening.AskKind != 5 || !Mode || IsAnswerTooSoon(QuestionSince))
 	{
 		return;
 	}
@@ -2757,11 +2769,18 @@ void ACampaignPlayerController::LoadWar(const FString& Id)
 void ACampaignPlayerController::AskToDeleteWar(const FString& Id)
 {
 	Opening.AskDelete = Id;
+	QuestionSince = FPlatformTime::Seconds();
 	++Opening.Revision;
 }
 
 void ACampaignPlayerController::AnswerDeleteWar(bool bDelete)
 {
+	// (26 December 2026, the tester who breaks things on purpose.) The question's DELETE lies where the row's own DELETE lay: a
+	// doubled click threw a saved war away for good, and nobody had read "Throw this saved war away for good?".
+	if (bDelete && IsAnswerTooSoon(QuestionSince))
+	{
+		return;
+	}
 	ACampaignGameMode* Mode = GetMode();
 	if (bDelete && Mode && !Opening.AskDelete.IsEmpty())
 	{
@@ -16815,6 +16834,7 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 			}
 			WarPrompt = FWarPrompt();
 			WarPrompt.bVisible = true;
+			WarPromptSince = FPlatformTime::Seconds();
 			WarPrompt.bLanding = true;
 			WarPrompt.Region = RegionId;
 			WarPrompt.Tag = Session->GetView().Human;
@@ -17610,6 +17630,7 @@ bool ACampaignPlayerController::OfferWarOn(const FString& Tag, int32 Region, int
 	const FString Name = Nation ? WithThe(Nation->Name) : Tag; // (84.2.6: "Declare war on the United States?")
 	WarPrompt = FWarPrompt();
 	WarPrompt.bVisible = true;
+	WarPromptSince = FPlatformTime::Seconds();
 	WarPrompt.Tag = Tag;
 	WarPrompt.Region = Region;
 	WarPrompt.Fleet = Fleet;
@@ -17647,7 +17668,7 @@ bool ACampaignPlayerController::OfferWarOn(const FString& Tag, int32 Region, int
 void ACampaignPlayerController::ConfirmWar()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || !WarPrompt.bVisible)
+	if (!Session || !WarPrompt.bVisible || IsAnswerTooSoon(WarPromptSince))
 	{
 		return;
 	}
@@ -18543,6 +18564,7 @@ void ACampaignPlayerController::OpenGateBox(int32 GateId)
 	}
 	WarPrompt = FWarPrompt();
 	WarPrompt.bVisible = true;
+	WarPromptSince = FPlatformTime::Seconds();
 	WarPrompt.bGate = true;
 	WarPrompt.Gate = GateId;
 	WarPrompt.bGateShut = Ask.Order == TEXT("shut");

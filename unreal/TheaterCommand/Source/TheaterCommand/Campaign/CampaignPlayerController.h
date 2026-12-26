@@ -2609,7 +2609,10 @@ private:
 	bool OpenApproach(int32 RegionId, bool bSayNone);
 	void DressApproach();
 	void CarryOutApproach(const FWarPrompt& Asked);
-	double WarPromptSince = 0.0; // (an order's card takes no key in its first half second)
+	double WarPromptSince = 0.0; // (an order's card takes no key in its first half second, and no click on its yes)
+	double QuestionSince = 0.0; // when the front door's question came up: begin, load, or throw a saved war away
+	/** The second half of a doubled click on a question that has only just come up: its yes takes none, for half a second. */
+	bool IsAnswerTooSoon(double Since) const;
 	bool bSortieAsked = false; // (the sortie's question has been answered yes: the order goes through)
 	/** Where a garrison's own order stands, said after the rules' sentence so that no hint sends him to a press that does nothing. */
 	FString GarrisonWhere() const;
