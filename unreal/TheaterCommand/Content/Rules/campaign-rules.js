@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f52f6c9a7 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d581c8e18 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -153752,10 +153752,14 @@
      */
     tire(u) {
       u.vig = u.kit0 > 0 ? (u.kit.ftr + u.kit.bmr) / u.kit0 : 1;
-      if ((u.vig < SKY.spent || this.follows(u)) && u.job.do !== "home") {
-        u.job = { do: "home" };
-        this.say("air:spent", u, told(this.called(u), "{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home."));
-      }
+      if (u.job.do === "home") return;
+      if (u.vig < SKY.spent) this.spent(u, "{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home.");
+      else if (this.follows(u)) this.spent(u, "{N} can do no more against the bombers and [heads|head] for home.");
+    }
+    /** Its fight is over: a group turns for home, and says why. */
+    spent(u, why) {
+      u.job = { do: "home" };
+      this.say("air:spent", u, told(this.called(u), why));
     }
     /**
      * Once the last bombers have bombed or turned back: a defender in contact with nobody but them, which can bring no more
@@ -155671,6 +155675,10 @@
         const r = Math.hypot(p.x - ex, p.y - ey);
         if (r > 0 && r < far2) [p.x, p.y] = clampBoard(ex + (p.x - ex) * far2 / r, ey + (p.y - ey) * far2 / r);
       }
+    }
+    for (const forces2 of [att, def]) {
+      const same7 = forces2.filter((f) => forces2.some((x) => x.name === f.name && x.nat !== f.nat));
+      for (const f of same7) f.name = [adjFor(f.name, g2.nations[f.nat]?.adj ?? ""), f.name].filter(Boolean).join(" ");
     }
     const side6 = (n, forces2, human) => ({
       nat: n,
