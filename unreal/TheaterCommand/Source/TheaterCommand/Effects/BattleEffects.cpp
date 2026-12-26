@@ -232,6 +232,7 @@ void FBattleEffects::End()
 	LampShine = UsualLampShine;
 	FireLampShare = 1.0f;
 	Core.SetSmokePaint(1.0);
+	Core.SetSmokeNight(0.0);
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;

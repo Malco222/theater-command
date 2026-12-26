@@ -598,6 +598,31 @@ namespace
 			}
 			Check("a shaft thin in the picture is whole, one that would wall it off is a breath, and nothing jumps", bFalls && SeaNight::ShaftLeft(10.0, 1000.0, 0.47) == 1.0 && SeaNight::ShaftLeft(20.0, 700.0, 0.07) < 0.15, Num(Was));
 		}
+		// The haze a shaft shines through: patches that keep their middle, go with the air and never jump.
+		{
+			double Least = 9.0, Most = 0.0, Middle = 0.0, Jump = 0.0, Goes = 0.0, Coarse = 0.0;
+			constexpr int Many = 4000;
+			for (int I = 0; I < Many; ++I)
+			{
+				const P3 At(0.8 * 5.0 * I, 0.6 * 5.0 * I, 20.0), Next(At.X + 0.8, At.Y + 0.6, 20.0);
+				const double Here = SeaNight::HazeAt(At, 300.0, 10.0);
+				Least = std::min(Least, Here);
+				Most = std::max(Most, Here);
+				Middle += Here / Many;
+				Jump = std::max(Jump, std::fabs(SeaNight::HazeAt(Next, 300.0, 10.0) - Here));
+				Goes = std::max(Goes, std::fabs(SeaNight::HazeAt(At, 300.0 + 1.0 / 30.0, 10.0) - Here));
+				Coarse = std::max(Coarse, std::fabs(SeaNight::HazeAt(At, 300.0, 300.0) - 1.0));
+			}
+			Check("a searchlight's shaft stands in patches of haze, thin ones and thick ones, about their middle", Least < 0.4 && Least >= 0.15 && Most > 1.6 && Most <= 1.9 && std::fabs(Middle - 1.0) < 0.1, Num(Least) + " to " + Num(Most) + ", " + Num(Middle) + " on the whole");
+			Check("nothing in it jumps: from one metre to the next, from one picture to the next", Jump < 0.12 && Goes < 0.02, Num(Jump) + ", " + Num(Goes));
+			Check("a shaft drawn too coarsely for its patches has none", Coarse == 0.0, Num(Coarse));
+			bool bOn = SeaNight::RingAt(0) == 0.0 && SeaNight::RingAt(SeaNight::ShaftRings) == 1.0;
+			for (int I = 0; I < SeaNight::ShaftRings; ++I)
+			{
+				bOn = bOn && SeaNight::RingAt(I + 1) > SeaNight::RingAt(I);
+			}
+			Check("the shaft's rings run from the lamp to its end, the first 5 m out at most on a beam of 5 km", bOn && 5000.0 * SeaNight::RingAt(1) < 5.0, Num(5000.0 * SeaNight::RingAt(1)));
+		}
 		// The glare of a lamp that shines at the eye: another ship in between hides it, softly at her edge.
 		{
 			SeaNight::Beam Lamp;

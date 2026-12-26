@@ -805,6 +805,8 @@ private:
 	static constexpr float NightFires = 0.2f;
 	// (how much brown a night's gun smoke keeps: the rest is moonlight on grey, FBattleEffects::SetSmokePaint)
 	static constexpr float NightSmokePaint = 0.25f;
+	// (how much of the moonlight a burning ship's old smoke gives back, FBattleEffects::SetSmokeNight)
+	static constexpr float NightSmokeLight = 0.10f;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;

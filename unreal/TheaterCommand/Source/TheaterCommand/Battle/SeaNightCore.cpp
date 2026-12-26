@@ -201,6 +201,58 @@ namespace SeaNight
 		return 1.0 - (1.0 - Least) * K * K * (3.0 - 2.0 * K);
 	}
 
+	namespace
+	{
+		/** A smooth, uneven field, 0 to 1, one hill or hollow to a unit. */
+		double Uneven(double X, double Y, double Z, uint32_t Seed)
+		{
+			const auto Corner = [Seed](int64_t I, int64_t J, int64_t K)
+			{
+				uint64_t H = static_cast<uint64_t>(I) * 0x9E3779B97F4A7C15ull ^ static_cast<uint64_t>(J) * 0xC2B2AE3D27D4EB4Full ^ static_cast<uint64_t>(K) * 0x165667B19E3779F9ull ^ Seed;
+				H = (H ^ (H >> 30)) * 0xBF58476D1CE4E5B9ull;
+				H = (H ^ (H >> 27)) * 0x94D049BB133111EBull;
+				return static_cast<double>((H ^ (H >> 31)) >> 11) / 9007199254740992.0;
+			};
+			const auto Ease = [](double T) { return T * T * (3.0 - 2.0 * T); };
+			const double Fx = std::floor(X), Fy = std::floor(Y), Fz = std::floor(Z);
+			const double Tx = Ease(X - Fx), Ty = Ease(Y - Fy), Tz = Ease(Z - Fz);
+			double Whole = 0.0;
+			for (int C = 0; C < 8; ++C)
+			{
+				const int I = C & 1, J = (C >> 1) & 1, K = C >> 2;
+				Whole += (I ? Tx : 1.0 - Tx) * (J ? Ty : 1.0 - Ty) * (K ? Tz : 1.0 - Tz)
+					* Corner(static_cast<int64_t>(Fx) + I, static_cast<int64_t>(Fy) + J, static_cast<int64_t>(Fz) + K);
+			}
+			return Whole;
+		}
+	}
+
+	double HazeAt(const P3& At, double Time, double Step)
+	{
+		if (!std::isfinite(At.X + At.Y + At.Z + Time))
+		{
+			return 1.0;
+		}
+		// [EST] (the patches' lengths, metres, and their shares; they lie flat, and go with a light air. A field so made keeps
+		// near its middle, so it is drawn out)
+		constexpr double Long[3] = { 300.0, 115.0, 45.0 }, Part[3] = { 0.6, 0.5, 0.3 }, Flat = 0.35, DriftX = 3.6, DriftY = 1.7, Drawn = 2.1;
+		double Whole = 0.0;
+		for (int I = 0; I < 3; ++I)
+		{
+			const double Fits = std::clamp(Long[I] / std::max(Step, 1.0) - 1.0, 0.0, 1.0), By = 1.0 / Long[I];
+			if (Fits > 0.0)
+			{
+				Whole += Fits * Part[I] * (2.0 * Uneven((At.X - DriftX * Time) * By, (At.Y - DriftY * Time) * By, At.Z * By / Flat, 0x51AF0000u + static_cast<uint32_t>(I)) - 1.0);
+			}
+		}
+		return std::clamp(1.0 + Drawn * Whole, 0.15, 1.9);
+	}
+
+	double RingAt(int Which)
+	{
+		return std::pow(std::clamp(static_cast<double>(Which) / ShaftRings, 0.0, 1.0), 1.6);
+	}
+
 	const Lamp& LampOf(const std::string& Class, const std::string& Nation)
 	{
 		// (a destroyer's own; any other warship a cruiser's, a battleship her own where her navy gave her a bigger one)
