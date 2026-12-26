@@ -365,8 +365,9 @@ namespace SeaDirector
 		SeaPlunge::Watch Bows;
 		bool bSeaComes = false, bFought = false; // (bFought: somebody has fired)
 		double PlungeAt = -1.0e9, DrenchAt = -1.0e9;
-		/** Where on their ships the last three of those were made from (Aboard::Water::Before). */
+		/** Where on their ships the last six of those were made from (Aboard::Water::Before). */
 		std::vector<Vec> DrenchedFrom;
+		int DrenchOn = -1; // (the ship it was on last)
 		/** The shells that went into the sea in this moment and whose water falls on whatever is close by. */
 		struct Wet
 		{

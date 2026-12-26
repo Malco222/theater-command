@@ -69,6 +69,7 @@ namespace
 		double Took = 0.0, Rose = 0.0, Lay = 0.0, Sank = 0.0; // (a ship's last: her end's own seconds as the picture opens and as it closes; the most she stands up or lies over in it, degrees; how deep she is at its end, metres)
 		std::string How;
 		int Sheets = 0, SheetsIn = 0, Water = 0, WaterIn = 0; // (water: the sheets her bow throws while she is shown, and those whose foot and top are in the picture; the falls on her deck of the shell it opens on, and those in the picture)
+		double White = 0.0, Hung = 0.0; // (how much of the picture's width the water of the miss it opens on takes, while that hangs beside her; seconds of that)
 		double Sheet1 = -1.0, Top = 0.0, Column = 0.0, Risen = 0.0, Crowd = 0.0, Wet = 1e9, Bore = 1e9; // (when the first of the sheets goes up in it, and the highest; seconds the column is in the picture, and how long it has risen as that opens; men in the picture, for each frame; the nearest a fall, and one of her great guns, comes to the camera, metres)
 		double Rounds = 0.0, Heads = 0.0, High = 0.0; // (among her men: seconds the gun beside it fires; men on their way over her side near the camera, for each frame; the least over the sea)
 		double Steel[2] = {}, Lit[2] = {}; // (on deck under the water: how much of the picture is she, and how much of that the sun is on, a second into it and as the water falls)
@@ -735,6 +736,7 @@ int main(int Argc, char** Argv)
 				{
 					// (the shells of one salvo go in together: the one filmed is one of them)
 					Now.Water = 0;
+					double White = 0.0;
 					for (Comes& One : Misses)
 					{
 						if (One.Key != Now.On || One.T < Now.At - 0.6 || One.T > Now.At + 0.02) continue;
@@ -744,6 +746,12 @@ int main(int Argc, char** Argv)
 						if (Now.Frames == 1 || One.In > Now.Column) Now.Risen = Now.At - One.T;
 						Now.Column = std::max(Now.Column, One.In);
 						Now.Water += static_cast<int>(One.Falls.size());
+						if (S.T - One.T > 1.4 && S.T - One.T < 3.4)
+						{
+							const double Dx = One.X - P.Eye.X, Dy = One.Y - P.Eye.Y, Half = 0.5 * P.Lens * 3.14159265 / 180.0, Wide = std::atan(0.45 * One.High / std::max(std::hypot(Dx, Dy), 1.0));
+							const double Aside = std::fabs(std::remainder(std::atan2(Dx, Dy) - std::atan2(P.Look.X - P.Eye.X, P.Look.Y - P.Eye.Y), 2.0 * 3.14159265));
+							White = std::max(White, std::max(0.0, std::min(Aside + Wide, Half) - std::max(Aside - Wide, -Half)) / (2.0 * Half));
+						}
 						for (const SeaDirector::Aboard::Water::Fall& F : One.Falls)
 						{
 							if (S.T - One.T < F.After || S.T - Went - One.T >= F.After) continue;
@@ -752,6 +760,8 @@ int main(int Argc, char** Argv)
 							Now.WaterIn += S.OnScreen(At.X, At.Y, At.Z, X, Y) ? 1 : 0;
 						}
 					}
+					Now.White += White * Dt;
+					Now.Hung += White > 0.0 ? Dt : 0.0;
 					std::vector<SeaSoak::Barrel> Great;
 					if (Ship.Barrels) Ship.Barrels(Great);
 					for (const SeaSoak::Barrel& G : Great)
@@ -794,7 +804,7 @@ int main(int Argc, char** Argv)
 	std::set<int> Whom;
 	double Total = 0.0, Kick = 0.0, Lost = 0.0;
 	int Plunges = 0, Threw = 0, Drenches = 0, Drenched = 0, Fouled = 0;
-	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0;
+	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0, Blank = 0;
 	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0, CalledOff = 0, Lingers = 0;
 	std::string KickIn;
 	for (size_t I = 0; I < Shots.size(); ++I)
@@ -839,8 +849,9 @@ int main(int Argc, char** Argv)
 			Drenches += bCutOff ? 0 : 1;
 			Drenched += !bCutOff && T.WaterIn > 0 && T.Column > 1.0 ? 1 : 0;
 			Fouled += T.Bore < 1.0 ? 1 : 0;
-			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that\n",
-				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1]);
+			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that; the water %.2f of its width\n",
+				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1], T.White / std::max(T.Hung, 0.01));
+			Blank += T.White > 0.8 * T.Hung ? 1 : 0;
 			Dim += T.Steel[0] * T.Lit[0] + T.Steel[1] * T.Lit[1] < 0.15 * (T.Steel[0] + T.Steel[1]) ? 1 : 0;
 		}
 		else if (OnDeck(T.What))
@@ -922,6 +933,8 @@ int main(int Argc, char** Argv)
 		Is(Drenched * 8 >= Drenches * 7 || Drenches - Drenched <= 1, Said("a deck is filmed as the water comes down on it: %.0f of %.0f", Drenched, Drenches));
 		// (now and then every place that shows the water lies in her shade)
 		Is(Dim * 4 <= std::max(Drenches, 4), Said("a deck is filmed where the sun is on her: %.0f of %.0f are dark", Dim, Drenches));
+		// (a salvo may stand all round her)
+		Is(Blank * 3 <= std::max(Drenches, 3), Said("the water stands beside something, and is not the whole picture: %.0f of %.0f are white", Blank, Drenches));
 		Is(Fouled == 0, Said("none of her great guns swings against the camera: %.0f times", Fouled));
 	}
 	else Is(Plunges + Drenches == 0, "nothing of the row \"seadrench\" without it");

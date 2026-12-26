@@ -437,7 +437,7 @@ namespace SeaDirector
 				B.On = Ship.Key;
 				B.Due = W.T;
 				B.Late = Rising;
-				B.Worth = 58.0 + 0.3 * W.High + 3.0 * static_cast<double>(Is.Falls.size()) + (DrenchAt < -1.0e8 ? 15.0 : 0.0);
+				B.Worth = 58.0 + 0.3 * W.High + 3.0 * static_cast<double>(Is.Falls.size()) + (DrenchAt < -1.0e8 ? 15.0 : 0.0) - (Ship.Key == DrenchOn ? 12.0 : 0.0);
 				B.WetX = W.X;
 				B.WetY = W.Y;
 				B.WetHigh = W.High;
@@ -1497,8 +1497,9 @@ namespace SeaDirector
 			else if (From.What == Kind::Drench)
 			{
 				DrenchAt = Film;
+				DrenchOn = From.On;
 				DrenchedFrom.push_back(Best.Stand.Eye0);
-				if (DrenchedFrom.size() > 3) DrenchedFrom.erase(DrenchedFrom.begin());
+				if (DrenchedFrom.size() > 6) DrenchedFrom.erase(DrenchedFrom.begin());
 			}
 			else Left.push_back(From.On);
 		}

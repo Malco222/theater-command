@@ -437,8 +437,9 @@ namespace SeaAboard
 			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
 			if (One.Worth < SeaSoak::Least) continue;
 			// (ships of one class have the same places: not the same picture again)
-			const bool bAgain = std::any_of(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
-			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (bAgain ? 0.0 : 0.3);
+			const std::ptrdiff_t Again = std::count_if(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
+			if (Again > 1) continue;
+			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (Again > 0 ? 0.0 : 0.3);
 			if (Good <= Best) continue;
 			Best = Good;
 			Out.Eye0 = Out.Eye1 = One.Eye;
