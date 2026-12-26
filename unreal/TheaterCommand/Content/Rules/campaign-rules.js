@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17aa3a950 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f52f6c9a7 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -74508,7 +74508,7 @@
     if (fc.field) f.field = { ...fc.field };
     return f;
   }
-  function planRaid(g2, kind, target, ids2, nat = g2.human, truth = false) {
+  function planRaid(g2, kind, target, ids2, nat = g2.human, truth = false, brief2 = false) {
     const row2 = kindRow(kind);
     const place4 = placeOf2(g2, kind, target, nat);
     const quarry2 = kind === "fleet" ? g2.fleets.find((x) => x.id === target) ?? null : null;
@@ -74664,7 +74664,7 @@
     if (types) plan2.fighterTypes = types;
     plan2.success = shownChance(kind, fc);
     plan2.verdict = VERDICT3.find(([least]) => plan2.success >= least)[1];
-    if (kind === "airfield") {
+    if (kind === "airfield" || kind === "town" || kind === "strike") {
       plan2.measure = FIELD_MEASURE;
       plan2.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)[1];
     }
@@ -74672,6 +74672,7 @@
     plan2.bomberLossN = Math.round(fc.bmrLoss);
     plan2.fighterLossN = Math.round(fc.ftrLoss);
     plan2.foeLossN = Math.round(fc.foeLoss);
+    plan2.worth = fc.worth;
     plan2.effects = effectsOf(g2, kind, target, fc, nat, { escort: a.E, up: a.D });
     if (kind === "superiority" && smallOn(g2) && a.E < AIR.sky.least && Math.round(plan2.fighters) > 0) {
       const over = Math.floor(a.E), sent2 = Math.round(plan2.fighters);
@@ -74691,7 +74692,7 @@
     if (a.flak > 0) plan2.guns.ships = kind === "harbour" ? "harbour" : "sea";
     if (kind === "line") plan2.wear = fc.cut;
     const bombers = going2.filter((f) => f.bmr > 0);
-    if (bombers.length >= 2) {
+    if (bombers.length >= 2 && !brief2) {
       const alone2 = bombers.map((b) => assessAir(g2, [b, ...going2.filter((x) => x.bmr <= 0 && homeOf3(x) === homeOf3(b))], m, target, known)).filter((x) => !x.why).map((x) => x.bomberLoss);
       if (alone2.length) {
         const lo = Math.min(...alone2), hi = Math.max(...alone2);
@@ -82959,8 +82960,8 @@
   var raidMenuOne = (g2) => eveMenu(g2, raidKindsOne(g2, g2.human));
   var raidTargetsFor = (g2, kind, lead2 = -1) => eveRaid(g2, kind) ? [] : raidTargets(g2, kind, g2.human, lead2);
   var raidCountFor = (g2, kind, lead2 = -1) => eveRaid(g2, kind) ? 0 : raidCount(g2, kind, g2.human, lead2);
-  var previewRaid = (g2, kind, target, ids2) => {
-    const p = planRaid(g2, kind, target, ids2, g2.human);
+  var previewRaid = (g2, kind, target, ids2, brief2 = false) => {
+    const p = planRaid(g2, kind, target, ids2, g2.human, false, brief2);
     return eveRaid(g2, kind) ? { ...p, why: EVE_NO_RAID } : p;
   };
   var previewDayNight = (g2, kind, target, ids2) => dayOrNight(g2, kind, target, ids2, g2.human);
@@ -92406,11 +92407,12 @@
       bill: { att: { ftr: sum5(rep.att, "lostFtr"), bmr: sum5(rep.att, "lostBmr") }, def: { ftr: sum5(rep.def, "lostFtr"), bmr: sum5(rep.def, "lostBmr") } },
       before: fought2.staff ? { att: { ftr: had(rep.att, "ftr"), bmr: had(rep.att, "bmr") }, def: { ftr: had(rep.def, "ftr"), bmr: had(rep.def, "bmr") } } : null
     });
+    const nameOf6 = (x, rows) => rows.some((y) => y.fleet === x.fleet && y.nat !== x.nat) ? `${adj(x.nat)} ${x.fleet}` : x.fleet;
     const card = (side6) => (x) => {
       const up4 = x.id !== void 0 ? fought2.flew?.[x.id] : void 0;
       const flew = up4 ? up4.ftr + up4.bmr : void 0;
       return {
-        name: x.fleet,
+        name: nameOf6(x, side6 === "att" ? rep.att : rep.def),
         side: side6,
         ftr: x.ftr,
         bmr: x.bmr,
@@ -111161,14 +111163,14 @@
     if (capitalOf2 && capitalOf2 !== nat && !allied(g2, nat, capitalOf2)) items.push({ key: "capital", label: "Capital", text: `The capital of ${theName(owner)}. Its fall may knock ${owner.name} out of the war, and shakes the morale of every corps it has` });
     if (frees) items.push({ key: "frees", label: "Liberation", text: `The capital of ${theName(g2.nations[frees])}, which has fallen. Take it and hold it to ${monthsEnd(g2, g2.nations[frees])}, with no enemy corps in or next to it, and ${g2.nations[frees].name} returns to the war on your side` });
     if (fort > 0 && !mine6 && !friendly3) items.push({ key: "fort", label: "Fortress", text: `Works of level ${fort} stand in the way` });
-    const gains = [
+    const gains2 = [
       // (A count of one is "a", and the harbour reads as its own row does, so the list has one "and": the UI director.)
       factories ? factories === 1 ? "a factory" : plural8(factories, "factory", "factories") : "",
       r.oil ? "an oilfield" : "",
       r.port ? yard > 0 ? "a harbor with a shipyard" : "a harbor" : "",
       r.vp > 0 && !r.overseas ? vpShare(r.vp, vpAll, owner) : ""
     ].filter(Boolean);
-    const tail = gains.length ? `: ${listed13(gains)}` : "";
+    const tail = gains2.length ? `: ${listed13(gains2)}` : "";
     const line = kind === "yours" ? `${town} pays ${income2 ? `${income2} a month` : "nothing"} into your treasury${tail}.` : kind === "ally" ? `${town} is held by ${theName(holder)}, your ally, and pays ${incomeNow2 ? `${incomeNow2} a month` : "nothing"} into its treasury${tail}.` : frees ? `Taking ${town} frees ${g2.nations[frees].name} if you hold it at ${monthsEnd(g2, g2.nations[frees])} with no enemy corps in or next to it: ${g2.nations[frees].name} returns to the war on your side and takes its capital back. ${theName(holder, true)} loses ${incomeNow2} a month${tail}.` : kind === "restored" ? `Taking ${town} gives it back to ${theName(owner)}, your ally, and takes ${incomeNow2} a month from ${theName(holder)}${tail}.` : `Taking ${town} is worth ${income2} a month to you and costs ${theName(holder)} ${incomeNow2}${tail}.${capitalOf2 && atWar(g2, nat, capitalOf2) ? ` It is ${theName(owner)}'s capital.` : ""}`;
     return { region, town, nat, kind, to, income: income2, incomeNow: incomeNow2, factories, oil, oilNow, harbour: r.port, yard, airfield, fort, vp: r.vp, capitalOf: capitalOf2, frees, rails, items, line };
   }
@@ -124609,12 +124611,125 @@
     return `The staff settles every battle ${said}: the field cannot fight one at the card's odds.`;
   }
 
+  // ../../data/campaign/staffpick.json
+  var staffpick_default = {
+    _about: {
+      what: "Your staff suggests a raid (release 2, src/campaign/staffpick.ts; the air battle tester, 26 December 2026). At the head of the page PLAN A RAID and of each list of targets, the raid worth flying, with the groups it needs. Behind the flag 'staffpick' (act 'staffpickrule:on'), for the player's own pages in the grand campaign. It changes nothing in the war: with the switch off the pages are what they were, and with it on no figure, save or computer order moves.",
+      why: "A list of targets is in order of distance (up to 169 of them) and says nothing of which one pays. In 60 saved wars the nearest target of a bombing raid by day had a 10 % chance and by night 11 %; the best one, with fighters along by day, 44 % and 40 %.",
+      least: "The staff puts its name to a raid only from this chance up, at the low end where the target is out of sight and the card gives a band. Held against the truth behind the fog in those wars: of 195 such raids none had less than a 40 % chance, and they were 88 to 99 % on average, as their cards said.",
+      more: "Fighters from other airfields go along only where they make the raid worth this much more, as every one of them leaves its patrol.",
+      idle: "A raid on troops or on their fieldworks readies them for an attack in the same month. Where no army of his side stands beside them it counts for this much of itself. So does a bombing raid on a place without industry whose chance of cutting the railway is under 'rail'.",
+      look: "So many targets of a list, those with most to win, are also weighed with every fighter in reach going along. 'glance' is the page PLAN A RAID, which weighs every kind at once: the 'near' nearest targets of each, and 'look' of them with fighters. In those 60 wars 12 found every raid that 30 did but one of 194, and the page's three best were worth 98 % of the three best there are, for a tenth of a second at most."
+    },
+    least: 0.6,
+    more: 1.1,
+    look: 12,
+    glance: { near: 25, look: 5 },
+    idle: 0.25,
+    rail: 0.25,
+    kinds: 3,
+    says: {
+      on: "Your staff suggests a raid: the page PLAN A RAID and every list of targets start with the raid worth flying, and with the groups it needs.",
+      off: "The lists of targets are in order of distance, and which raid is worth flying is yours to find."
+    }
+  };
+
+  // ../../src/campaign/staffpick.ts
+  var STAFFPICK = staffpick_default;
+  var staffPickSet = (g2) => g2.flags.staffpick === 1;
+  function setStaffPick(g2, on2) {
+    if (on2) g2.flags.staffpick = 1;
+    else delete g2.flags.staffpick;
+    return staffPickSet(g2);
+  }
+  var staffPickOn = (g2) => g2.flags.staffpick === 1 && g2.flags.open === 1;
+  var KINDS3 = ["bomb", "night", "ground", "line", "town", "superiority", "strike", "fleet", "harbour", "airfield"];
+  var sureChance = (p) => p.fog && !p.fog.live ? p.fog.success[0] : p.success;
+  var topChance = (p) => p.fog && !p.fog.live ? p.fog.success[1] : p.success;
+  var netOf = (p) => (p.worth ?? 0) + p.foeLossN - p.bomberLossN - p.fighterLossN;
+  var toWin = (p) => (p.worth ?? 0) + p.foeLossN;
+  function doesIt(p) {
+    const f = p.figures;
+    if (p.kind === "ground") return Math.round((f.organisation ?? 0) * 100) > 0;
+    if (p.kind === "line") return (f.works ?? 0) >= 0.05;
+    if (p.kind === "airfield") return !!f.field && (f.field.shut || f.field.levels > 0 || f.field.ground > 0);
+    if (p.kind === "fleet" || p.kind === "harbour") return !!f.sunk && Object.values(f.sunk).some((n) => n >= 0.15);
+    return true;
+  }
+  var gains = (p) => doesIt(p) && toWin(p) >= 1;
+  function useOf(g2, p) {
+    const r = g2.regions[p.target];
+    if (p.kind === "ground" || p.kind === "line") return r.nb.some((j) => g2.regions[j].units.some((u) => !u.dead && allied(g2, u.nat, g2.human))) ? 1 : STAFFPICK.idle;
+    if (p.kind === "bomb" || p.kind === "night") return r.fac > 0 || (p.figures.rail ?? 0) >= STAFFPICK.rail ? 1 : STAFFPICK.idle;
+    return 1;
+  }
+  function fewestFighters(p, more, weigh9) {
+    const all = weigh9(more);
+    if (all.why) return null;
+    const points = (x) => Math.round(x.success * 100), few2 = Math.max(2, Math.ceil(p.bombers * 0.02));
+    const does = (x) => !x.why && points(all) - points(x) <= 2 && Math.round(x.bomberLossN) - Math.round(all.bomberLossN) < few2 && (!!all.tooFew || !x.tooFew);
+    let plan2 = all, send3 = more;
+    for (let lo = 1; lo < send3; ) {
+      const mid = lo + send3 >> 1, x = weigh9(mid);
+      if (does(x)) {
+        plan2 = x;
+        send3 = mid;
+      } else lo = mid + 1;
+    }
+    return { plan: plan2, send: send3, few: few2 };
+  }
+  function staffPick2(g2, kind, all, group = -1, plans = /* @__PURE__ */ new Map(), look = STAFFPICK.look) {
+    const lead2 = group >= 0 ? [group] : void 0;
+    const cards = all.map((target) => {
+      let plan2 = plans.get(target.id);
+      if (!plan2) plans.set(target.id, plan2 = previewRaid(g2, kind, target.id, lead2, true));
+      return { target, plan: plan2 };
+    }).filter((x) => !x.plan.why);
+    const out = { kind, of: all.length, pick: null, best: null };
+    const good = (p) => sureChance(p) >= STAFFPICK.least && netOf(p) > 0 && gains(p);
+    let joined5 = 0;
+    const take3 = (target, plan2, more) => {
+      const was = out.best?.plan;
+      if (!was || (gains(plan2) !== gains(was) ? gains(plan2) : topChance(plan2) > topChance(was))) out.best = { target, plan: plan2 };
+      if (!good(plan2)) return;
+      const gain = netOf(plan2) * useOf(g2, plan2);
+      if (out.pick && gain <= out.pick.gain * (more > joined5 ? STAFFPICK.more : 1)) return;
+      out.pick = { target, plan: plan2, gain };
+      joined5 = more;
+    };
+    for (const x of cards) take3(x.target, x.plan, 0);
+    if (kind !== "night") {
+      const joins = (p) => p.seats.filter((x) => x.kind === "ftr" && !x.why && !x.picked && x.aircraft >= 1).map((x) => x.id);
+      let from2 = null;
+      for (const x of [...cards].sort((a, b) => toWin(b.plan) - toWin(a.plan)).slice(0, look)) {
+        const more = joins(x.plan);
+        if (!more.length) continue;
+        const q = previewRaid(g2, kind, x.target.id, [...x.plan.picked, ...more], true);
+        if (q.why) continue;
+        take3(x.target, q, more.length);
+        if (out.pick?.plan === q) from2 = x;
+      }
+      if (from2 && joined5 > 0) {
+        const base = from2.plan, more = joins(base);
+        const few2 = fewestFighters(base, more.length, (n) => previewRaid(g2, kind, from2.target.id, [...base.picked, ...more.slice(0, n)], true));
+        if (few2 && good(few2.plan)) out.pick = { target: from2.target, plan: few2.plan, gain: out.pick.gain };
+      }
+    }
+    return out;
+  }
+  function staffPicks(g2) {
+    const { near: near4, look } = STAFFPICK.glance;
+    const all = KINDS3.map((k) => staffPick2(g2, k, raidTargetsFor(g2, k).slice(0, near4), -1, void 0, look)).filter((x) => x.pick).sort((a, b) => b.pick.gain - a.pick.gain);
+    const bombing = all.find((x) => x.kind === "bomb" || x.kind === "night");
+    return all.filter((x) => x === bombing || x.kind !== "bomb" && x.kind !== "night").slice(0, STAFFPICK.kinds);
+  }
+
   // ../../src/campaign/airpages.ts
   var num10 = (n) => Math.round(n).toLocaleString("en-US");
   var pct13 = (x) => `${Math.round(x * 100)}%`;
   var craft = (x) => [x.ftr >= 1 ? `${num10(x.ftr)} fighters` : "", x.bmr >= 1 ? `${num10(x.bmr)} bombers` : ""].filter(Boolean).join(", ") || "no aircraft fit to fly";
-  var KINDS3 = ["bomb", "night", "ground", "line", "town", "superiority", "strike", "fleet", "harbour", "airfield", "recon"];
-  var isKind = (k) => KINDS3.includes(k);
+  var KINDS4 = ["bomb", "night", "ground", "line", "town", "superiority", "strike", "fleet", "harbour", "airfield", "recon"];
+  var isKind = (k) => KINDS4.includes(k);
   var ids = (s) => s ? s.split(".").map(Number).filter((n) => Number.isFinite(n)) : [];
   var SEEN_TWO = "A few aircraft photograph one province and the ground beside it: it is seen whole this month and next month.";
   var BACK2 = { label: "BACK TO THE AIRFIELD", act: "open:airfield", ok: true, tip: "" };
@@ -124703,11 +124818,61 @@
       headline: "Pick the kind of raid, then its target",
       note: "You pick the target and see the chance of success and the losses to expect. Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number, and fighters in range go with them.",
       top: [BACK2, reportsDoor(g2)],
-      sections: [{ heading: "KINDS OF RAID", text: "", rows: menu.map((k) => ({ nat: "", title: k.label, lines: [k.blurb, k.why ?? `${k.targets} target${k.targets === 1 ? "" : "s"} in reach this month.`], buttons: [{ label: "PICK A TARGET", act: `open:raid:${k.key}`, ok: up4 && !k.why, tip: k.why ?? "" }] })) }]
+      sections: [...staffPickOn(g2) && menu.some((k) => k.targets > 0 && k.key !== "recon") ? [staffSection(g2, staffPicks(g2), up4)] : [], { heading: "KINDS OF RAID", text: "", rows: menu.map((k) => ({ nat: "", title: k.label, lines: [k.blurb, k.why ?? `${k.targets} target${k.targets === 1 ? "" : "s"} in reach this month.`], buttons: [{ label: "PICK A TARGET", act: `open:raid:${k.key}`, ok: up4 && !k.why, tip: k.why ?? "" }] })) }]
     };
   }
   var lossLine = (p) => p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct13(p.success)}` : `Chance of success ${pct13(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num10(p.bomberLossN)} of ${num10(p.bombers)} bombers (${pct13(p.bomberLoss)})` : "", p.fighters ? `${num10(p.fighterLossN)} of ${num10(p.fighters)} fighters` : ""].filter(Boolean).join(", ") || "none"}${p.foeLossN ? `, for about ${num10(p.foeLossN)} enemy fighters` : ""}.`;
   var fogLossLine = (p, f) => `${p.measure ?? "Chance of success"} ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${num10(p.bombers)} bombers (${band(f.loss[0], f.loss[1])})` : "", p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${num10(p.fighters)} fighters` : ""].filter(Boolean).join(", ") || "none"}.`;
+  var STAFF_SAYS = "YOUR STAFF SUGGESTS";
+  var whoGoes = (p) => {
+    const names8 = p.seats.filter((s) => s.picked).map((s) => s.name), more = names8.length - 3;
+    const said = more > 1 ? [...names8.slice(0, 3), `${more} more groups`] : names8;
+    return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
+  };
+  function staffRow(g2, x, up4, title) {
+    const { target: t, plan: p } = x;
+    return {
+      nat: t.holder,
+      title,
+      lines: [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ""}`, `With ${whoGoes(p)}: ${lossLine(p)}`, ...p.effects.slice(0, 1)],
+      buttons: [{ label: "PLAN THIS RAID", act: `open:plan:${p.kind}:${t.id}:${p.picked.join(".")}`, ok: up4, tip: "Opens the raid's card with these groups picked. Nothing flies until you give the order there." }]
+    };
+  }
+  function staffSection(g2, picks, up4) {
+    return {
+      heading: STAFF_SAYS,
+      text: picks.length ? "" : "No raid in reach is worth its losses this month. Wait until more of your aircraft are ready, or move them nearer the enemy.",
+      rows: picks.map((x) => staffRow(g2, x.pick, up4, x.pick.plan.title))
+    };
+  }
+  function staffHead(g2, x, group, up4) {
+    if (!x.best) return [];
+    if (x.pick) {
+      const few2 = x.of < 2;
+      return [{ heading: STAFF_SAYS, text: few2 ? "" : `Of the ${x.of} targets in reach, this one wins the most for what it should cost.`, rows: [staffRow(g2, x.pick, up4, x.pick.target.name)] }];
+    }
+    const p = x.best.plan, t = x.best.target, hidden = !!p.fog && !p.fog.live, chance3 = hidden ? band(p.fog.success[0], p.fog.success[1]) : pct13(p.success);
+    const look = hidden && gains(p) && sureChance(p) < STAFFPICK.least && topChance(p) >= STAFFPICK.least && raidTargetsFor(g2, "recon").some((r) => r.id === t.id) ? previewRaid(g2, "recon", t.id) : null;
+    if (look && !look.why) return [{
+      heading: STAFF_SAYS,
+      text: `None of these is a safe choice yet. The best may be ${t.name}, and nobody has scouted it.`,
+      rows: [{
+        nat: t.holder,
+        title: `Scout ${t.name} first`,
+        lines: [`From what is known the raid's chance is ${chance3}. A few aircraft photograph it: its fighters and guns are seen at once, and the raid can fly this month.`],
+        buttons: [{ label: "SEND THE FLIGHT", act: `scout:${look.picked[0]}:${t.id}`, ok: up4, tip: "" }]
+      }]
+    }];
+    const swap = x.kind === "bomb" ? "night" : x.kind === "night" ? "bomb" : null;
+    const other5 = swap ? staffPick2(g2, swap, raidTargetsFor(g2, swap, group), group) : null;
+    const one2 = x.of < 2, sure3 = sureChance(p) >= STAFFPICK.least;
+    const none4 = !gains(p) ? `${one2 ? "This raid would do too little to be worth the flight" : "None of these would do enough to be worth the flight"} this month.` : sure3 ? one2 ? `This raid should cost you more aircraft than it costs the enemy, though its chance is ${chance3}.` : `None of these is worth its losses this month. The surest, at ${t.name} (${chance3}), should cost you more aircraft than it costs the enemy.` : one2 ? `This raid is not worth its losses this month: its chance is ${chance3}.` : `None of these is worth its losses this month. The best chance is ${chance3}, at ${t.name}.`;
+    return [{
+      heading: STAFF_SAYS,
+      text: `${none4} ${other5?.pick ? `${swap === "night" ? "By night" : "By day"} there is a better raid:` : "Wait until more of your aircraft are ready, or pick another kind of raid."}`,
+      rows: other5?.pick ? [staffRow(g2, other5.pick, up4, other5.pick.plan.title)] : []
+    }];
+  }
   function targetSections(g2, kind, all, row2, none4, word3 = "TARGET") {
     if (!all.length) return [{ heading: "TARGETS", text: none4, rows: [] }];
     const by2 = all.every((t) => !t.sea && g2.regions[t.id]) ? countrySections(g2, all, (t) => t.id, (t) => t.holder, row2, word3, kind === "bomb" || kind === "night") : null;
@@ -124790,8 +124955,10 @@
     const up4 = humanUp(g2);
     const lead2 = group >= 0 ? [group] : void 0;
     const all = raidTargetsFor(g2, kind, group);
+    const plans = /* @__PURE__ */ new Map();
+    const head = all.length && kind !== "recon" && staffPickOn(g2) ? staffHead(g2, staffPick2(g2, kind, all, group, plans), group, up4) : [];
     const row2 = (t) => {
-      const p = previewRaid(g2, kind, t.id, lead2);
+      const p = plans.get(t.id) ?? previewRaid(g2, kind, t.id, lead2, true);
       const lines2 = [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ""} ${t.groups} of your groups could fly it.`];
       if (p.why) lines2.push(p.why);
       else if (kind === "recon") lines2.push(`${p.verdict}. ${p.effects[0]}`);
@@ -124809,7 +124976,7 @@
       headline: all.length ? `${all.length} target${all.length === 1 ? "" : "s"} in reach, ${sections.length > 1 ? "by country" : "nearest first"}` : lay4 ? `No target is in reach. Your aircraft could reach the enemy from ${placeName(lay4)} if it had an airfield${layBy(g2)}` : "No target is in reach",
       note: k.blurb,
       top: [{ label: "BACK", act: group >= 0 ? `open:group:${group}` : "open:raids", ok: true, tip: "" }],
-      sections
+      sections: [...head, ...sections]
     };
   }
   function planPage(g2, kind, target, picked) {
@@ -126741,27 +126908,27 @@
   var JOBS2 = [{ job: "main", label: "Main attack" }, { job: "help", label: "Help it" }, { job: "pin", label: "Pin them down" }, { job: "hold", label: "Hold its line" }, { job: "none", label: "Stay out" }];
   var HOLDS2 = [{ job: "main", label: "Stand there" }, { job: "help", label: "Send help" }, { job: "pin", label: "Attack elsewhere" }, { job: "hold", label: "Hold its line" }, { job: "none", label: "Stay out" }];
   var blocks = (v) => Math.max(0, Math.min(9, Math.round(v)));
-  var tilt = (gains, costs) => Math.max(-1, Math.min(1, (gains - costs) / 3));
+  var tilt = (gains2, costs) => Math.max(-1, Math.min(1, (gains2 - costs) / 3));
   function mineOn(g2) {
     const m = meetingNow(g2), me = g2.human, part2 = partOfMine(g2);
     const paid2 = m.who.flatMap((n) => m.jobs[n] !== "none" ? m.offers[n] ?? [] : []);
     const got = m.who.map((n) => standsAt2(g2, n)?.yes ? askOf2(g2, n, m.jobs[n]) : null).filter((x) => !!x);
     const plan2 = m.plans[m.on], kept13 = plan2.hold && g2.regions[plan2.at].ctrl === me && got.length ? worthTo(g2, me, g2.regions[plan2.at]) * 0.6 : 0;
-    let gains = kept13 + got.reduce((s, x) => s + Math.max(0, offerWorth(g2, me, x)), 0), costs = 0, stop = null;
+    let gains2 = kept13 + got.reduce((s, x) => s + Math.max(0, offerWorth(g2, me, x)), 0), costs = 0, stop = null;
     for (const x of paid2) costs += x.kind === "goods" ? goodsWorth(g2, me, x.good, x.amt, x.months ?? 3) : x.kind === "ground" ? worthTo(g2, me, g2.regions[x.at]) * 0.6 : 0.8;
     if (part2) {
       const r = part2.at !== void 0 ? g2.regions[part2.at] : null, b = r ? blowAt(g2, me, r.id) : null;
       if (r && part2.kind === "lend") {
-        gains += worthTo(g2, me, r) * 0.5;
+        gains2 += worthTo(g2, me, r) * 0.5;
         costs += (part2.n ?? 1) * 0.4;
       } else if (r) {
         const c = b ? chanceOf2(g2, me, b) : 0.5;
-        gains += worthTo(g2, me, r) * c;
+        gains2 += worthTo(g2, me, r) * c;
         if (b && b.odds < 1) stop = `Your staff gives ${at4(g2, r.id)} only ${b.odds.toFixed(1)} to 1.`;
       }
       costs += 1.2;
     }
-    return { gains, costs, stop };
+    return { gains: gains2, costs, stop };
   }
   function parts2(g2, v) {
     const m = meetingNow(g2), plan2 = m.plans[m.on], me = g2.human, P2 = at4(g2, plan2.at);
@@ -139525,7 +139692,7 @@
   var BUILT2 = [GROUNDS.indexOf("buildings"), GROUNDS.indexOf("industry")];
   var HALF = GROUNDS.indexOf("suburb");
   var WET = [GROUNDS.indexOf("water"), GROUNDS.indexOf("blown"), GROUNDS.indexOf("bridge")];
-  var KINDS4 = ["hedgerow", "bank", "garden", "wall"];
+  var KINDS5 = ["hedgerow", "bank", "garden", "wall"];
   var SQ = 25;
   function edgeAlong(b, dx, dy) {
     const [fx, fy] = ahead(b.face), [rx, ry] = ahead(b.face + Math.PI / 2);
@@ -139552,7 +139719,7 @@
       this.drawn = riverBeds(f);
       const segs = [], kinds2 = [];
       for (const h of hedges) {
-        const k = Math.max(0, KINDS4.indexOf(h.kind));
+        const k = Math.max(0, KINDS5.indexOf(h.kind));
         for (let i = 1; i < h.points.length; i++) {
           const [ax, ay] = h.points[i - 1], [bx, by2] = h.points[i];
           segs.push(ax, ay, bx, by2);
@@ -139669,7 +139836,7 @@
       if (gap > 2 * near4) this.crossings(ax, ay, bx, by2, (k, kind) => {
         const s = k * L3;
         if (s <= ea + near4 || L3 - s <= eb + near4) return false;
-        const x = ax + ux * s, y = ay + uy * s, top = this.groundAt(x, y) + O.hedge[KINDS4[kind]];
+        const x = ax + ux * s, y = ay + uy * s, top = this.groundAt(x, y) + O.hedge[KINDS5[kind]];
         if (zAt(s) < top) shut = true;
         return shut;
       });
@@ -139711,7 +139878,7 @@
       let best = null;
       this.crossings(sx, sy, t.x, t.y, (k, kind) => {
         if ((1 - k) * L3 > lim) return false;
-        const g2 = LAND.los.bank[KINDS4[kind]];
+        const g2 = LAND.los.bank[KINDS5[kind]];
         if (best === null || LAND.cover[g2] < LAND.cover[best]) best = g2;
         return false;
       });
@@ -161393,7 +161560,7 @@
   // ../../src/campaign/newsfold.ts
   var FLOOD = 3;
   var NAMED3 = 3;
-  var KINDS5 = [
+  var KINDS6 = [
     {
       re: /^(?<who>.+) is selling (?<goods>.+) for a year\. Click the brass letter .+ to make your offer this month\.$/,
       say: (n, names8) => `${n} neutral countries are selling their goods for a year: ${names8}. Click the brass letter over a capital on the map to make an offer there this month.`
@@ -161436,8 +161603,8 @@
     let byName2 = null;
     for (const h of lines2) {
       if (h.warn || h.head || h.desk || h.kind !== "info" && h.kind !== "event") continue;
-      for (let i = 0; i < KINDS5.length; i++) {
-        const m = KINDS5[i].re.exec(h.text);
+      for (let i = 0; i < KINDS6.length; i++) {
+        const m = KINDS6[i].re.exec(h.text);
         if (!m) continue;
         byName2 ?? (byName2 = new Map(Object.values(g2.nations).map((n2) => [bare4(n2.name), n2])));
         const { who, power: power2 = "", goods = "" } = m.groups;
@@ -161445,7 +161612,7 @@
         if (!n) break;
         const key10 = `${h.turn}:${i}:${power2}`;
         let heap = heaps.get(key10);
-        if (!heap) heaps.set(key10, heap = { kind: KINDS5[i], power: power2, at: [], who: /* @__PURE__ */ new Map() });
+        if (!heap) heaps.set(key10, heap = { kind: KINDS6[i], power: power2, at: [], who: /* @__PURE__ */ new Map() });
         heap.at.push(h);
         heap.who.set(n, heap.who.get(n) || goods !== "" && !/ exports$/.test(goods));
         break;
@@ -164152,7 +164319,7 @@
   var names3 = (s, ids2, most = 4) => listed17([...ids2.slice(0, most).map((id) => s.regions[id].name), ...ids2.length > most ? [`${ids2.length - most} more`] : []]);
   var sure2 = (f) => f.goals.filter((x) => !x.risky);
   var walked = null;
-  function whoGoes(s, x) {
+  function whoGoes2(s, x) {
     const n = x.go.length;
     const stay = !x.stay ? "" : x.keep === "attack" ? `; ${x.stay} ${x.stay === 1 ? "stays" : "stay"} there, where an attack looks fair` : x.keep === "end" ? `; ${x.stay} ${x.stay === 1 ? "stays" : "stay"} there, since ${s.regions[x.to].name} leads no further` : `, ${x.stay} ${x.stay === 1 ? "stays" : "stay"} on guard there`;
     return `${corps(n)} from ${s.regions[x.from].name} ${n === 1 ? "walks" : "walk"} in${stay}.`;
@@ -164163,9 +164330,9 @@
     return {
       nat: r.ctrl,
       title: `${r.name}  ·  nobody seen there`,
-      lines: [`${x.gates ? "Its town has only its own guard, which opens the gates. " : ""}${whoGoes(s, x)}`, ...beside2 ? [beside2] : []],
+      lines: [`${x.gates ? "Its town has only its own guard, which opens the gates. " : ""}${whoGoes2(s, x)}`, ...beside2 ? [beside2] : []],
       tones: ["", ...beside2 ? [x.risky ? "amber" : "muted"] : []],
-      buttons: [{ label: "WALK IN", act: `walkin:${x.to}`, ok: up4, tip: `${whoGoes(s, x)} ${x.risky ? "More than twice their weight of the enemy stands next door, and may drive them out again. " : ""}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)]
+      buttons: [{ label: "WALK IN", act: `walkin:${x.to}`, ok: up4, tip: `${whoGoes2(s, x)} ${x.risky ? "More than twice their weight of the enemy stands next door, and may drive them out again. " : ""}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)]
     };
   }
   function behindIt(s, x) {
@@ -164386,7 +164553,7 @@
   var NO_PROMISE = "The chance is your staff's estimate, not a promise: every attack is a battle of its own, and some will be thrown back.";
   var place3 = (s, x) => x.what === "storm" ? townSiege(s, x.at)?.town ?? s.regions[x.at].name : s.regions[x.at].name;
   var struck2 = null;
-  function whoGoes2(s, x) {
+  function whoGoes3(s, x) {
     const n = x.corps.length, against = x.foes ? ` against ${x.foes} ${x.what === "storm" ? "inside" : "there"}` : x.what === "storm" ? " against the town's own guard" : "";
     const go2 = x.what === "storm" ? `${corpsN2(n)} round the town${n === 1 ? " goes" : " go"} in` : `${corpsN2(n)} from ${names5(s, x.from)}`;
     return `${go2}${against}.${x.guard ? ` ${x.guard === 1 ? "One stays" : `${x.guard} stay`} behind.` : ""}`;
@@ -164463,10 +164630,10 @@
     return {
       nat: s.regions[x.at].ctrl,
       title: `${storm3 ? "Storm " : ""}${place3(s, x)}  ·  ${chance(x)}`,
-      lines: [...word3 ? [word3] : [], ...gain ? [gain] : [], whoGoes2(s, x), ...cost ? [cost] : [], ...big ? [`${big === "first" ? "The biggest" : "A big"} battle here that could go either way. To command it yourself, open its card${x.sure ? " before you order them all" : ""}.`] : [], ...next ? [next] : [], ...why ? [why] : []],
+      lines: [...word3 ? [word3] : [], ...gain ? [gain] : [], whoGoes3(s, x), ...cost ? [cost] : [], ...big ? [`${big === "first" ? "The biggest" : "A big"} battle here that could go either way. To command it yourself, open its card${x.sure ? " before you order them all" : ""}.`] : [], ...next ? [next] : [], ...why ? [why] : []],
       tones: [...word3 ? ["amber"] : [], ...gain ? [""] : [], "", ...cost ? ["muted"] : [], ...big ? [""] : [], ...next ? ["amber"] : [], ...why ? ["amber"] : []],
       buttons: [
-        { label: storm3 ? "STORM IT" : "ATTACK", act: `strike:${storm3 ? "s" : "a"}${x.at}`, ok: up4, tip: up4 ? `${whoGoes2(s, x)} The battle is decided at once, as when you leave it to your generals. ${storm3 ? "To see to it on the map, press PICK UP THE ARMY and choose STORM on its card." : "To command it yourself, press OPEN ITS CARD."}` : NOT_UP },
+        { label: storm3 ? "STORM IT" : "ATTACK", act: `strike:${storm3 ? "s" : "a"}${x.at}`, ok: up4, tip: up4 ? `${whoGoes3(s, x)} The battle is decided at once, as when you leave it to your generals. ${storm3 ? "To see to it on the map, press PICK UP THE ARMY and choose STORM on its card." : "To command it yourself, press OPEN ITS CARD."}` : NOT_UP },
         storm3 ? { label: "PICK UP THE ARMY", act: `goto:army:${from2}`, ok: true, tip: `Takes the army at ${s.regions[from2].name} in hand on the map.` } : { label: "OPEN ITS CARD", act: `goto:attack:${from2}:${x.at}:${x.corps.join(".")}`, ok: up4, tip: up4 ? `Opens the card of the attack on ${place3(s, x)} with ${one2 ? "this corps" : `these ${x.corps.length} corps`} on it and nobody else. There you send ${one2 ? "it" : "them"} in, fight it yourself, or call up everyone in reach.` : NOT_UP },
         ...ally ? [{ label: `ASK ${whoseName(s, ally).toUpperCase()} TO JOIN`, act: `table:with:${ally}:${x.at}`, ok: up4, tip: up4 ? `Opens a message to ${whoseName(s, ally)}, with ${place3(s, x)} filled in. It joins only if there is something in it for its own side too.` : NOT_UP }] : []
       ]
@@ -170953,7 +171120,7 @@
   var pictureWorth = (s) => inPicture(s, "worth", () => worthNow3(s, true));
   var pictureSpare = (s) => inPicture(s, "spare", () => {
     const me = s.human, leave3 = planKeeps(s, me, pictureLedger(s, me));
-    return { leave: leave3, ...worthPlan(s, me, pictureWorth(s).all, leave3, netOf(s, me)) };
+    return { leave: leave3, ...worthPlan(s, me, pictureWorth(s).all, leave3, netOf2(s, me)) };
   });
   function spareBuildings(s) {
     const { list: list11, leave: leave3 } = pictureSpare(s), left2 = s.nations[s.human].pp - leave3 - list11.reduce((sum5, o) => sum5 + o.cost, 0);
@@ -171750,6 +171917,8 @@
       berths: berthsSet(s),
       everyhit: everyHitSet(s),
       // (release 2, everyhit.ts: every bomber counts against ships; the switch as set)
+      staffpick: staffPickSet(s),
+      // (release 2, staffpick.ts: your staff suggests a raid; the switch as set)
       // (Release 2, neutralports.ts) Whether a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set: it reads in free play on the whole-world map).
       neutralports: neutralSet(s),
       // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
@@ -172012,7 +172181,7 @@
   }
   var shown4 = (pp) => Math.round(pp * BUDGET.scale);
   var inHand4 = (pp) => pp >= 0 ? Math.floor(pp * BUDGET.scale + 1e-6) : shown4(pp);
-  var netOf = (s, nat) => {
+  var netOf2 = (s, nat) => {
     try {
       return pictureLedger(s, nat).net;
     } catch {
@@ -172027,7 +172196,7 @@
   }
   var netOnce = (s, nat) => {
     let v = null;
-    return () => v ?? (v = netOf(s, nat));
+    return () => v ?? (v = netOf2(s, nat));
   };
   function treasuryOf(s, nat) {
     const L3 = pictureLedger(s, nat);
@@ -172507,7 +172676,7 @@
       const sky = skyOver(s, id);
       const going2 = s.nations[r.ctrl]?.queue.filter((b) => b.what === "work" && b.item === "aa" && b.region === id).length ?? 0;
       const o = see2.own ? arsenalOffers(s, id).find((x) => x.key === "work:aa" && x.at === id) : void 0;
-      const short = o && up4 && o.poor && shown4(o.cost) > inHand4(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, () => netOf(s, me)) : "";
+      const short = o && up4 && o.poor && shown4(o.cost) > inHand4(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, () => netOf2(s, me)) : "";
       const base = standingGuns(), n = (x) => x.toLocaleString("en-US");
       const words3 = guns2.all ? `About ${n(guns2.all)} guns built round ${placeName(townName(r))}, ${n(guns2.heavy)} of them heavy, and the ${n(base)} light guns every town has.` : `Only the ${n(base)} light guns every town has.`;
       return {
@@ -174471,18 +174640,18 @@
       return x === 1 ? "a month" : `${x} months`;
     };
     const num16 = (n) => Math.round(n).toLocaleString("en");
-    const gains = [v.probe.fresh ? `name the ${v.probe.fresh === 1 ? "corps" : `${v.probe.fresh} corps`} the staff cannot see` : "", told4 ? `show whether the ${told4} reported there ${told4 === "1 corps" ? "is" : "are"} real` : "", v.probe.wear > 0 ? `take ${mo(v.probe.wear)} off their fieldworks` : ""].filter(Boolean).join(" and ");
+    const gains2 = [v.probe.fresh ? `name the ${v.probe.fresh === 1 ? "corps" : `${v.probe.fresh} corps`} the staff cannot see` : "", told4 ? `show whether the ${told4} reported there ${told4 === "1 corps" ? "is" : "are"} real` : "", v.probe.wear > 0 ? `take ${mo(v.probe.wear)} off their fieldworks` : ""].filter(Boolean).join(" and ");
     const pw = v.probe;
     const thin = pw.weight !== void 0 && pw.weight < 0.995 ? ` It has the men for ${Math.max(1, Math.round(pw.weight * 100))}% of a full probe${pw.full ? `, which takes ${num16(pw.full)} men` : ""}.` : "";
     const who = told4 && !v.probe.why ? s.corps.find((c) => c.id === v.probe.corps) : void 0;
     const now2 = who ? attackOutlook(s, corps2, s.regions[to]) : null, later = who && now2?.unreported ? chanceAfterProbe(s, corps2, s.regions[to], who) : null;
     const then = later && !anyonesGuess(later) && Math.abs(later.lo + later.hi - now2.unreported.chanceLo - now2.unreported.chanceHi) / 2 >= LIES.card.apart ? ` If the report is false, your staff would then ${bandWords(later) === "certain" ? "be sure of it" : `give you ${bandWords(later)}`}.` : "";
     const trap = ` A corps that probes may not have the moves left to attack this month${v.probe.wear > 0 ? ", and the defenders dig their works back within a month" : ""}: probe with a corps you will not send in, in the month you attack.`;
-    const probeText = v.probe.why ?? (gains ? `It would ${gains}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${trap}${thin}${then}` : "There is nothing more a probe could find here.");
+    const probeText = v.probe.why ?? (gains2 ? `It would ${gains2}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${trap}${thin}${then}` : "There is nothing more a probe could find here.");
     return {
       head: v.works > 0 ? `The defenders stand in fieldworks of ${mo(v.works)}${v.works >= DEFENCE.entrench.months ? ", finished" : ""}.` : "The defenders are not dug in.",
       done: done ? `${done.name} has probed this line: it found ${listOf14(done.found)}${done.none ? `, and no sign of the ${done.none} reported there` : ""}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ""}. It cost ${num16(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords2(done.now, true) || `it reads ${done.now}`}.` : ""}` : "",
-      probe: { label: `PROBE${v.probe.name ? ` WITH ${v.probe.name.toUpperCase()}` : " THE LINE"}`, text: probeText, ok: !v.probe.why && !!gains, corps: v.probe.corps },
+      probe: { label: `PROBE${v.probe.name ? ` WITH ${v.probe.name.toUpperCase()}` : " THE LINE"}`, text: probeText, ok: !v.probe.why && !!gains2, corps: v.probe.corps },
       bomb: v.bomb ? {
         label: "BOMB THE LINE",
         ok: !v.bomb.why,
@@ -175839,7 +176008,7 @@
         try {
           if (!staffRunsDesk(s, "towns")) townsMonth(s, (keep7) => {
             const leave3 = planKeeps(s, me) + keep7 - wishMoney(s, me);
-            return worthPlan(s, me, worthNow3(s, true).all, leave3, netOf(s, me));
+            return worthPlan(s, me, worthNow3(s, true).all, leave3, netOf2(s, me));
           }, (region, line) => orderBuilding(s, region, line), () => townQueueOn(s) && queueHeads(s, me).some((h) => !h.after && h.short > 0));
         } catch {
         }
@@ -181373,7 +181542,7 @@ ${standing12}`,
     const me = s.nations[s.human];
     return {
       board: () => raiseBooks(s, me).board(-1),
-      gain: () => netOf(s, me.id),
+      gain: () => netOf2(s, me.id),
       research: (id) => orderResearch(s, id),
       works: (what, region) => orderArsenal(s, `work:${what}`, region),
       order: (u, within5, ask) => {
@@ -181698,13 +181867,13 @@ ${standing12}`,
     const units2 = h.raise.filter((o) => poor(o.why)).map((o) => ({ cost: o.cost, words: thing(o.label), region: -1, act: o.act }));
     const least = (all) => all.reduce((a, b) => a && a.cost <= b.cost ? a : b, void 0);
     const worth11 = w.all.filter((o) => h.towns.some((t) => t.region === o.region && [t.best, ...t.more].some((b) => b?.line === o.line && poor(b.why))));
-    const saves = netOf(s, me.id), pick5 = worth11.find((o) => savedFor(o.cost, saves)) ?? worth11.slice().sort((a, b) => a.cost - b.cost)[0];
+    const saves = netOf2(s, me.id), pick5 = worth11.find((o) => savedFor(o.cost, saves)) ?? worth11.slice().sort((a, b) => a.cost - b.cost)[0];
     const builds = h.towns.flatMap((t) => [t.best, ...t.more].filter((b) => !!b && poor(b.why) && (!pick5 || t.region === pick5.region && b.line === pick5.line)).map((b) => ({ cost: b.cost, words: `${thing(b.label)} at ${t.town}`, region: t.region, act: b.act, back: pick5 && !pick5.need ? backSpan(pick5.back) : "" })));
     const first2 = least([...builds, ...units2]);
     if (!first2) return null;
     const soonest2 = Math.min(first2.cost, ...h.towns.flatMap((t) => [t.best, ...t.more].filter((b) => b && poor(b.why)).map((b) => b.cost)));
     const cash2 = (n2) => n2.toLocaleString("en-US");
-    const gain = shown4(netOf(s, me.id)), away2 = (cost) => Math.max(1, Math.ceil((cost - h.money) / gain - 1e-9));
+    const gain = shown4(netOf2(s, me.id)), away2 = (cost) => Math.max(1, Math.ceil((cost - h.money) / gain - 1e-9));
     const corps2 = least(units2.filter((o) => /^home:(order:corps|raise):/.test(o.act)));
     let nearer2 = "";
     try {
@@ -182474,19 +182643,9 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === "night" || k === "recon") return null;
     const more = p.seats.filter((x) => x.kind === "ftr" && !x.why && !x.picked && x.aircraft >= 1);
     if (!more.length) return null;
-    const weigh9 = (n) => previewRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]);
-    const all = weigh9(more.length);
-    if (all.why) return null;
-    const points = (x) => Math.round(x.success * 100), few2 = Math.max(2, Math.ceil(p.bombers * 0.02));
-    const does = (x) => !x.why && points(all) - points(x) <= 2 && Math.round(x.bomberLossN) - Math.round(all.bomberLossN) < few2 && (!!all.tooFew || !x.tooFew);
-    let q = all, send3 = more.length;
-    for (let lo = 1; lo < send3; ) {
-      const mid = lo + send3 >> 1, x = weigh9(mid);
-      if (does(x)) {
-        q = x;
-        send3 = mid;
-      } else lo = mid + 1;
-    }
+    const least = fewestFighters(p, more.length, (n) => previewRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]));
+    if (!least) return null;
+    const { plan: q, send: send3, few: few2 } = least;
     const share2 = (n) => `${Math.round(n * 100)}%`, count8 = (n) => Math.round(n).toLocaleString("en-US");
     const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better2 = Math.round(q.success * 100) - Math.round(p.success * 100);
     const holds6 = sky && !!p.tooFew && !q.tooFew;
@@ -183397,6 +183556,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       setBerths(s, part2[1] === "on");
       ok4 = true;
       note5 = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
+    if (part2[0] === "staffpickrule") {
+      setStaffPick(s, part2[1] === "on");
+      ok4 = true;
+      note5 = staffPickSet(s) ? STAFFPICK.says.on : STAFFPICK.says.off;
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "everyhitrule") {
@@ -186458,6 +186623,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     berthsrule: (s) => setBerths(s, true),
     // (Release 2, everyhit.ts: every bomber counts against ships; switched in any month.)
     everyhitrule: (s) => setEveryHit(s, true),
+    // (Release 2, staffpick.ts: your staff suggests a raid; switched in any month.)
+    staffpickrule: (s) => setStaffPick(s, true),
     // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
     // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
     // day; the rules themselves are off until these or the options rows turn them on.)
