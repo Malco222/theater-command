@@ -111,7 +111,7 @@ import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { FULL_RESERVE, MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles, riflesStand } from '../../../src/campaign/rifles';
-import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, weeksLasted, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -11406,6 +11406,16 @@ function nextAimRule(s: Game, on: boolean): { ok: boolean; note: string } {
   };
 }
 
+/** How a campaign was lost. (Germany, February 1942: "Lost: its time ran out, or the country fell", with the country standing.) */
+function lostHow(s: Game, me: string, key: GoalKey, goal: Goal): string {
+  const alive = !!s.nations[me]?.alive;
+  if (alive && key === 'bold') return 'Not taken up: its time ran out.';
+  if (!alive || weeksLasted(s, me) !== null) return 'Lost: its time ran out, or the country fell.';
+  // (goals.ts judgeGoals: an army that lands after the enemy has fallen comes too late.)
+  const over = !!goal.ashore && !!goal.beaten?.length && goal.beaten.every((id) => !!s.nations[id] && !s.nations[id].alive && !s.nations[id].dormant);
+  return over && s.turn <= goalEnds(goal) + 1 ? 'Lost: the enemy fell before your army was ashore.' : 'Lost: its time ran out.';
+}
+
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
   // (The playtest of 22 December 2026: after the fall the page answered nothing, so what had been won could not be read.)
@@ -11427,7 +11437,7 @@ function goalsPage(s: Game): Page | null {
     const left = goalEnds(goal) - s.turn + 1;
     if (state === 'open') open++;
     if (state === 'won') wonAny++;
-    const standing = state === 'won' ? 'Won.' : state === 'lost' ? (key === 'bold' && s.nations[me]?.alive ? 'Not taken up: its time ran out.' : 'Lost: its time ran out, or the country fell.')
+    const standing = state === 'won' ? 'Won.' : state === 'lost' ? lostHow(s, me, key, goal)
       : state === 'out' ? (barred && goal.trade?.length ? 'Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS.' : 'Not in play in this campaign.')
       : `${done} of ${checks.length} done, ${goalWhen(goal, date)}${goal.outlast === undefined && left > 0 ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
     sections.push({

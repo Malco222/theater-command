@@ -400,6 +400,8 @@ describe('what the player is shown', () => {
       expect(goalNews(g)).toContain('Sweden\'s bold campaign was not taken up: A Nordic house.');
       const bold = page().sections[2];
       expect(bold.text).toContain('Not taken up: its time ran out.');
+      // (Sweden stands: what was lost was lost to the calendar alone.)
+      expect(page().sections[0].text.split('\n').at(-1)).toBe('Lost: its time ran out.');
       expect(bold.text).not.toContain('An offer, never a duty');
     }
     finally { swe.short!.until = kept.short; swe.bold!.until = kept.bold; }
