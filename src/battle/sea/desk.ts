@@ -5,7 +5,7 @@
 
 import { diceChance } from '../core/parity';
 import type { FieldResult, Side } from '../core/types';
-import { SEA } from './numbers';
+import { RULES_CLASSES, SEA } from './numbers';
 import type { SeaLosses, SeaSim } from './sim';
 import { SEA_CLASSES, type SeaClass, type SeaNight, type SeaNightState, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
 import { andList, kindsOf, repairLines } from './words';
@@ -111,6 +111,21 @@ export function lostOn(t: SeaTicket, x: SeaLosses, side: Side, what: 'sunk' | 'b
   return n;
 }
 
+/** The ships of a side that went down on the field, in a line, its battleships and carriers by name where the campaign knows
+ *  them: "the battlecruiser Hood and 1 cruiser", "2 battleships (Rodney and Nelson)"; "3 carriers (Akagi among them)" where it
+ *  knows only some. */
+function sunkSaid(t: SeaTicket, x: SeaLosses, side: Side): string {
+  const n = lostOn(t, x, side, 'sunk');
+  const kinds = SEA_CLASSES.filter((c) => n[c] > 0).map((c) => {
+    const known = c !== 'bb' && c !== 'cv' ? [] : t.place.fleets.filter((f) => f.side === side).flatMap((f) => (f.hulls?.[c] ?? []).filter((h) => x.hulls?.[f.id]?.gone.includes(h.name)));
+    const { one, many } = RULES_CLASSES[c], count = `${n[c]} ${n[c] === 1 ? one : many}`;
+    // (more names than ships: one was abandoned, and has a line of her own)
+    if (!known.length || known.length > n[c]) return count;
+    return n[c] === 1 ? `the ${known[0].type ?? one} ${known[0].name}` : `${count} (${andList(known.map((h) => h.name))}${known.length < n[c] ? ' among them' : ''})`;
+  });
+  return andList(kinds) || 'no ship';
+}
+
 /**
  * The after card's list, in the land and air cards' shape (the UI director's review, 2): the staff's line if it was
  * handed over, who holds the sea, what went down in sight, and the ships that came home for repair. 'headline': the
@@ -120,15 +135,15 @@ export function afterLines(t: SeaTicket, r: FieldResult, me: Side, headline = fa
   const x = r.extra as unknown as SeaLosses, them = other(me);
   const count = (n: SeaShips): number => n.bb + n.cv + n.ca + n.dd;
   const mine = lostOn(t, x, me, 'sunk'), theirs = lostOn(t, x, them, 'sunk');
-  const said = (n: SeaShips): string => andList(kindsOf(n)) || 'no ship';
+  const lost = (s: Side): string => sunkSaid(t, x, s);
   const staffLine = r.lines.find((l) => l.startsWith('The staff settled'));
   const noShot = !!staffLine && staffLine.endsWith('no shot had been fired.');
   const noneSunk = count(mine) + count(theirs) === 0;
   // Fought to the end, the campaign's headline is the one bill of losses (the UI director, round 2): the line says them
   // only where there is no headline, as in practice. Handed to the staff, it says what went down before, which differs.
   const lossLine = x.toDice
-    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${said(mine)}, ${people(t[them].adj)} ${said(theirs)}.`
-    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${said(mine)}, ${people(t[them].adj)} ${said(theirs)}.`;
+    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${lost(me)}, ${people(t[them].adj)} ${lost(them)}.`
+    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${lost(me)}, ${people(t[them].adj)} ${lost(them)}.`;
   // The ships each side took home badly hurt, every one named by its kind (b458, 3): out of the fight burning, or
   // afloat at half its hull or less, so a close victory reads as one. Handed to the staff, only those burning: the
   // staff's settlement may yet sink a ship that was afloat when it took over.

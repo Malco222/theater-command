@@ -113,14 +113,19 @@ namespace
 		return All;
 	}
 
-	/** Whether the word at his pointer, held here, names a ship of his. */
+	/** Whether the word at his pointer, held here, names a ship of his: "Your Cruiser 2", "Your battlecruiser Hood". */
 	bool Names(SeaAdmiral::Desk& D, const std::string& Called, double X, double Y)
 	{
 		D.Move(X, Y);
 		const Sheet& P = D.Paint();
 		if (P.Pointer != 1) return false;
 		for (const Item& I : P.Items)
-			if (I.What == Shape::Words && I.Layer >= 34 && P.WordOf(I).compare(0, Called.size() + 7, "Your " + Called + "  ") == 0) return true;
+		{
+			if (I.What != Shape::Words || I.Layer < 34) continue;
+			const std::string W = P.WordOf(I);
+			const size_t At = W.find(Called + "  ");
+			if (W.compare(0, 5, "Your ") == 0 && At != std::string::npos && (At == 5 || W.find(' ', 5) == At - 1)) return true;
+		}
 		return false;
 	}
 
@@ -154,6 +159,8 @@ namespace
 		bool bUnseen = false, bSilent = false;
 		/** (guns that stay out once hit: how many turrets she has, and how many are out; 0 not said) */
 		int Turrets = 0, Out = 0;
+		/** (his campaign knows her by name: "battleship", "battlecruiser" or "carrier", and Name is hers) */
+		std::string Named = std::string();
 	};
 
 	struct Made
@@ -189,7 +196,7 @@ namespace
 				std::snprintf(B, sizeof B,
 					"%s{\"id\":%d,\"side\":\"%s\",\"kind\":\"%s\",\"name\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"face\":%.3f,\"str\":%.3f,\"mor\":1,\"state\":\"%s\",\"figures0\":%d,\"figures\":%d,\"speed\":11,\"engaged\":%d,"
 					"\"extra\":{\"cls\":\"%s\",\"ships0\":%d,\"ships\":%d,\"speed\":\"%s\"%s%s%s}}",
-					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Foe, S.Cls, S.Ships0, S.Ships, S.Gait.c_str(), S.bUnseen ? ",\"unseen\":true" : "", S.bSilent ? ",\"holdsFire\":true" : "", Silenced(S).c_str());
+					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Foe, S.Cls, S.Ships0, S.Ships, S.Gait.c_str(), S.bUnseen ? ",\"unseen\":true" : "", S.bSilent ? ",\"holdsFire\":true" : "", (Silenced(S) + (S.Named.empty() ? std::string() : ",\"named\":\"" + S.Named + "\"")).c_str());
 				U += B;
 				Add(C, "\"" + S.Name + (S.Ships < S.Ships0 ? " \xC2\xB7 " + std::to_string(S.Ships) + " of " + std::to_string(S.Ships0) : std::string()) + "\"");
 				if (!S.Order.empty()) Add(O, S.Order);
@@ -1698,6 +1705,49 @@ namespace
 		Check(Says(A.Frame(), "Enemy Battleship 1  \xC2\xB7  hull"), "and an enemy under the pointer");
 	}
 
+	/** Ships his campaign knows by name: whose and what she is stand before it in the news, the name alone on her card, her tag
+	 * and the short lines; and it is cut to no card's edge at any size of tray. */
+	void ShipsByName()
+	{
+		std::printf("Ships by name\n");
+		Table A;
+		for (Ship& S : A.M.Ships)
+			if (S.Id == 1) { S.Name = "Rodney"; S.Named = "battleship"; }
+			else if (S.Id == 2) { S.Name = "Hood"; S.Named = "battlecruiser"; }
+			else if (S.Id == 4) { S.Name = "Ark Royal"; S.Named = "carrier"; }
+			else if (S.Id == 11) { S.Name = "Oktyabrskaya Revolyutsiya"; S.Named = "battleship"; }
+		A.S.Open(Read(A.M.Opened()));
+		A.Rest(0.6);
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.Give();
+		const auto Told = [&A](const std::string& What, int Unit, const char* Side, const std::string& Extra, const std::string& Words)
+		{
+			char E[400];
+			std::snprintf(E, sizeof E, "[{\"t\":%.1f,\"what\":\"%s\",\"unit\":%d,\"side\":\"%s\",\"x\":9000,\"y\":9000,\"extra\":{%s}}]", A.M.T + 1.0, What.c_str(), Unit, Side, Extra.c_str());
+			A.M.Events = E;
+			A.Give();
+			A.M.Events = "[]";
+			bool bSaid = false;
+			for (int I = 0; I < 160 && !bSaid; ++I) bSaid = Says(A.Frame(0.1), Words);
+			Check(bSaid, Words);
+			A.Rest(12.0);
+		};
+		Told("sea:torpedoHit", 11, "def", "", "Your torpedoes hit enemy battleship Oktyabrskaya Revolyutsiya!");
+		Told("sea:torpedoHit", 2, "att", "", "Torpedo hit on your battlecruiser Hood!");
+		Told("ability", 4, "att", "\"key\":\"strike\",\"target\":11,\"count\":40", "40 bombers fly off to strike enemy battleship Oktyabrskaya Revolyutsiya.");
+		double X = 0.0, Y = 0.0;
+		A.ClickCard(1);
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		Check(Says(A.Frame(), "Your battleship Rodney") && !Says(A.Frame(), "engaging enemy"), "the ship in hand is his by name, and the enemy she engages needs no more than hers");
+		A.Key("Esc");
+		A.S.D.Move(X, Y);
+		Check(Says(A.Frame(), "Enemy battleship Oktyabrskaya Revolyutsiya  \xC2\xB7  hull"), "an enemy under the pointer, by name and what she is");
+		Told("sea:sunk", 11, "def", "\"cls\":\"bb\"", "Your battleship Rodney sank enemy battleship Oktyabrskaya Revolyutsiya!");
+		Told("sea:sunk", 2, "att", "\"cls\":\"bb\"", "Your battlecruiser Hood is sunk.");
+	}
+
 	/** The page as one line of numbers and words, to hold two of them against each other. */
 	std::string Written(const Sheet& P)
 	{
@@ -2980,6 +3030,7 @@ int main(int N, char** V)
 			News();
 			FirstMinute();
 			WhoseShip();
+		ShipsByName();
 			AdmiralsOrders();
 	ColoredMisses();
 			SilencedTurrets();

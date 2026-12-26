@@ -94,7 +94,10 @@ namespace SeaAdmiral
 		}
 	}
 
-	std::string Hers(const Piece& P, bool bHead) { return (P.bMine ? (bHead ? "Your " : "your ") : (bHead ? "Enemy " : "enemy ")) + P.Name; }
+	std::string Hers(const Piece& P, bool bHead) { return (P.bMine ? (bHead ? "Your " : "your ") : (bHead ? "Enemy " : "enemy ")) + P.Rank + P.Name; }
+
+	/** An enemy after what is done to her, on the short lines: "engaging Bismarck", "engaging enemy Battleship 1". */
+	static std::string Quarry(const Piece& P) { return P.Rank.empty() ? Hers(P, false) : P.Name; }
 
 	std::string Far(double M)
 	{
@@ -177,6 +180,7 @@ namespace SeaAdmiral
 		if (X["cls"].IsString()) P->What = KindOf(X["cls"].Text);
 		else if (bNew && U["kind"].IsString()) P->What = KindOf(U["kind"].Text);
 		if (U["name"].IsString() && P->Name.empty()) P->Name = P->Called = U["name"].Text;
+		if (X["named"].IsString()) P->Rank = X["named"].Text + " ";
 		P->X = Sane(U["x"].Num(P->X), P->X);
 		P->Y = Sane(U["y"].Num(P->Y), P->Y);
 		P->Face = Sane(U["face"].Num(P->Face * Circle / 360.0), 0.0) * 360.0 / Circle;
@@ -1870,14 +1874,14 @@ namespace SeaAdmiral
 		{
 		case Deed::Broadside: return bQuiet ? "closing in, then side-on" : "side-on to the enemy";
 		case Deed::Move: return "steering";
-		case Deed::Attack: return !E ? "engaging" : P.What == Kind::Carrier ? "striking " + Hers(*E, false) : (O.bFleet ? (bAdmiral ? "firing on " : "main effort: ") : "engaging ") + Hers(*E, false);
+		case Deed::Attack: return !E ? "engaging" : P.What == Kind::Carrier ? "striking " + Quarry(*E) : (O.bFleet ? (bAdmiral ? "firing on " : "main effort: ") : "engaging ") + Quarry(*E);
 		case Deed::Hold: return bAdmiral ? "holding her place" : "holding";
 		case Deed::Leave: return "breaking off";
 		case Deed::Rescue: return "picking up survivors";
 		default: break;
 		}
 		const Piece* F = P.bSilent ? nullptr : Find(P.Foe);
-		return F ? "firing on " + Hers(*F, false) : P.bSilent ? "closing in, guns silent" : "with the fleet";
+		return F ? "firing on " + Quarry(*F) : P.bSilent ? "closing in, guns silent" : "with the fleet";
 	}
 
 	std::string Desk::Inner::HoverWords(const Found& F) const
@@ -1935,7 +1939,7 @@ namespace SeaAdmiral
 		const char* const Dot = "  \xC2\xB7  ";
 		if (P->bMine)
 		{
-			std::string S = "Your " + P->Called + Dot + Doing(*P);
+			std::string S = "Your " + P->Rank + P->Called + Dot + Doing(*P);
 			if (!Hull0.empty()) S += Dot + Hull0;
 			if (P->SaysTurrets()) S += Dot + (P->TurretsOut < P->Turrets ? std::to_string(P->Turrets - P->TurretsOut) + " of " + std::to_string(P->Turrets) + " gun turrets left" : std::string("no gun turret left"));
 			if (const int Guns = GunsOf(*P); Guns > 0 && !(P->SaysTurrets() && P->TurretsOut == P->Turrets)) S += Dot + std::string(Guns == 3 ? "all guns can fire" : Guns == 2 ? "most guns can fire" : "few guns can fire");
@@ -1946,8 +1950,8 @@ namespace SeaAdmiral
 			}
 			return S;
 		}
-		const std::string Her = "enemy " + P->Called;
-		if (!P->Live()) return "Enemy " + P->Called + Dot + "out of the fight";
+		const std::string Her = "enemy " + P->Rank + P->Called;
+		if (!P->Live()) return "Enemy " + P->Rank + P->Called + Dot + "out of the fight";
 		const std::vector<int> Us = Heeding(Hand);
 		const Piece* Lead = nullptr;
 		double Metres0 = 0.0;
@@ -1973,7 +1977,7 @@ namespace SeaAdmiral
 			}
 			return S;
 		}
-		if (!Lead) return "Enemy " + P->Called + Dot + Hull0 + (P->State == Being::Routing ? std::string(Dot) + "breaking off" : std::string());
+		if (!Lead) return "Enemy " + P->Rank + P->Called + Dot + Hull0 + (P->State == Being::Routing ? std::string(Dot) + "breaking off" : std::string());
 		std::string S = "ENGAGE: " + Her + ", " + Far(Metres0);
 		if (Mins == 0) S += ", in range";
 		else if (Mins < 0) S += ", out of range and drawing away";

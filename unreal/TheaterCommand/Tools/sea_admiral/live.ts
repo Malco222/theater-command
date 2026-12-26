@@ -15,6 +15,7 @@ import { PRACTICE, practiceTicket, type Practice } from '../../../../src/battle/
 import { SeaSim } from '../../../../src/battle/sea/sim';
 import type { SeaClass, SeaTicket, SeaUnit } from '../../../../src/battle/sea/types';
 import { live, shownName } from '../../../../src/battle/ui/sea-draw';
+import hulls from '../../../../data/campaign/hulls.json';
 
 const ADJ: Record<string, string> = { UK: 'British', GER: 'German', ITA: 'Italian', JAP: 'Japanese', USA: 'American' };
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
@@ -32,14 +33,25 @@ const BIG: Practice[] = [
 ];
 const ALL = [...PRACTICE, ...BIG];
 
-/** 'admiral': with the admiral's orders on (the ticket's place.admiral, sea.json orders) and guns that stay out once hit (place.gunsOut), as his war has them. 'night': in the dark
+/** Names for the battleships and carriers of a navy, as many as its record has: the first of them, without the light carriers
+ *  counted two as one. */
+function namesOf(nat: string, c: 'bb' | 'cv', n: number): { name: string; type?: 'battlecruiser' }[] {
+  const rows = (hulls.navies as unknown as Record<string, Partial<Record<'bb' | 'cv', { name: string; pair?: boolean; type?: 'battlecruiser' }[]>>>)[nat]?.[c] ?? [];
+  return rows.filter((r) => !r.pair).slice(0, n).map(({ name, type }) => ({ name, ...(type ? { type } : {}) }));
+}
+
+/** 'admiral': with the admiral's orders on (the ticket's place.admiral, sea.json orders) guns that stay out once hit (place.gunsOut) and ships by name (hulls), as his war has them. 'night': in the dark
  *  (place.night) besides: an odd seed has no moon and radar for the attacker, an even one half a moon and none. */
 export function open(which: number, seed: number, me: Side, admiral = false, night = false): { sim: SeaSim; t: SeaTicket } {
   const p = ALL[which];
   if (!p) throw new Error(`no practice ${which}`);
   const t = practiceTicket(p, seed, me);
   for (const s of ['att', 'def'] as Side[]) t[s].adj = ADJ[t[s].nat] ?? t[s].nat;
-  if (admiral || night) { t.place.admiral = true; t.place.gunsOut = true; }
+  if (admiral || night) {
+    t.place.admiral = true;
+    t.place.gunsOut = true;
+    for (const f of t.place.fleets) f.hulls = { bb: namesOf(f.nat, 'bb', f.ships.bb), cv: namesOf(f.nat, 'cv', f.ships.cv) };
+  }
   if (night) t.place.night = seed % 2 ? { moon: { lit: 0.5, up: -10, from: 90 }, radar: { att: true } } : { moon: { lit: 0.5, up: 35, from: 90 } };
   return { sim: new SeaSim(t), t };
 }

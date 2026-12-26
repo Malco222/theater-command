@@ -29,7 +29,7 @@ import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
 import { timesGale } from './wxstations';
 import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, seaPicture, syncWings, wingShare, wingStep } from './carriers';
 import { COMMAND } from './commanders';
-import { nameLosses, nameSide } from './hulls';
+import { nameLosses, nameSide, type KnownHulls } from './hulls';
 import { storyConvoy, storyEdge, storySea } from './stories';
 import { bookSeaAction, loseStars, mendStars } from './stars';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
@@ -6733,7 +6733,7 @@ export interface SeaMeeting { turn: number; zone: number; nat: string; mine: num
  * would at R, and never fewer than had already gone down on the field. 'kept' (ruling 240): the ships each fleet's
  * damage control kept afloat on the field, by fleet id (the field caps its sinkings by each fleet's own toughness).
  */
-export interface SeaFought { R: number; sunk: Record<number, Partial<Ships>>; toDice?: boolean; kept?: Record<number, Partial<Ships>> }
+export interface SeaFought { R: number; sunk: Record<number, Partial<Ships>>; toDice?: boolean; kept?: Record<number, Partial<Ships>>; hulls?: Record<number, KnownHulls> }
 
 /**
  * The seam to the played fleet action (src/battle/sea/handoff.ts). Unset, as it is everywhere but on a screen that
@@ -6884,8 +6884,8 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
   const level: VictoryLevel = won ? (edge >= 2 ? 'Decisive victory' : 'Close victory') : edge >= 2 ? 'Decisive defeat' : 'Close defeat';
   g.flags.seaBattles = (g.flags.seaBattles ?? 0) + 1;
   // The battleships and carriers that went down, by name, for the card that marks them (a record only).
-  att.forEach((s, i) => nameSide(g, s, `sea:${g.flags.seaBattles}:a${i}`));
-  def.forEach((s, i) => nameSide(g, s, `sea:${g.flags.seaBattles}:d${i}`));
+  att.forEach((s, i) => nameSide(g, s, `sea:${g.flags.seaBattles}:a${i}`, played?.hulls?.[mine[i].id]));
+  def.forEach((s, i) => nameSide(g, s, `sea:${g.flags.seaBattles}:d${i}`, played?.hulls?.[met[i].id]));
   const rep: SeaReport = {
     id: g.flags.seaBattles, turn: g.turn, zone: z, zoneName: zone.name, attNat: nat, defNat: met[0].nat,
     att, def, lines, aPower: A, dPower: D, odds: R, level, won,

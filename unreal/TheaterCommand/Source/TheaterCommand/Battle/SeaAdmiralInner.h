@@ -56,6 +56,9 @@ namespace SeaAdmiral
 		Being State = Being::Steady;
 		/** "Destroyers 4 · 3 of 4", and the same without what she lost. */
 		std::string Called, Name;
+		/** "battleship ", "battlecruiser " or "carrier " where the campaign knows her by name and hers it is (src/battle/sea/types.ts
+		 * SeaExtra.named): said before it in a sentence. Empty where the name says what she is, "Battleship 2". */
+		std::string Rank;
 		double X = 0.0, Y = 0.0, Face = 0.0, Str = 1.0;
 		int Ships0 = 1, Ships = 1, Burnt = 0;
 		/** The gun turrets of the ship that takes the blows, and how many of them are out for good (sim.ts gunsOut); 0 while all fire. */

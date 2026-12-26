@@ -236,11 +236,11 @@ int main(int N, char** V)
 	}
 	else if (Moment.compare(0, 5, "group") == 0)
 	{
-		// (a large fleet's tray, the destroyers taken up)
+		// (a large fleet's tray, the destroyers taken up; "-big": the battleships, whose small cards have names)
 		Fight(390.0);
 		Behind(S, 900.0, 520.0, 13.0, 0.0, 24.0);
 		Rest(S, R, 0.6);
-		S.D.Press("group:3");
+		S.D.Press(Moment.find("-big") != std::string::npos ? "group:0" : "group:3");
 		S.D.Leave();
 		Rest(S, R, 0.4);
 	}

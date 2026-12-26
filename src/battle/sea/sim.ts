@@ -23,10 +23,11 @@ import { aliveAfter, CAP, DICE, FLAK, RULES_CLASSES, SAILORS, SEA, STRIKE_AIM } 
 import { drawUp, type PieceInfo } from './pieces';
 import { SEA_CUES } from './cues';
 import { none, seaLevel, seaRatio, shipsIn, shipWords, sunkCaps } from './result';
-import { headCount, hurtAfloat, ofFleet, theFleet } from './words';
+import { headCount, hurtAfloat, ofFleet, opens, theFleet } from './words';
 import type { SeaClass, SeaCommand, SeaNight, SeaNightState, SeaOrder, SeaSailors, SeaShips, SeaSpeed, SeaStyle, SeaTicket, SeaUnit, SideOn } from './types';
 import type { CarrierWay, StyleNumbers } from './numbers';
 import { seaWhat, seaWhere } from '../../campaign/sea-words';
+import type { KnownHulls } from '../../campaign/hulls';
 
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
 const live = (u: SeaUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn';
@@ -126,6 +127,8 @@ export interface SeaLosses {
   /** Ships by class (plan 5.1, c3): for each fleet and kind the ticket gave by row, the rows of the ships it lost to the
    *  campaign (sunk, and abandoned early), in the order they went: as many as it lost of the kind. */
   rows?: Record<number, Partial<Record<SeaClass, (string | null)[]>>>;
+  /** For each fleet whose battleships or carriers fought by name (FleetTicket.hulls), those the campaign has lost and the others. */
+  hulls?: Record<number, KnownHulls>;
 }
 
 /**
@@ -2664,7 +2667,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     u.extra.turrets = { of: n, fore, out: now };
     const c = u.extra.cls as SeaClass, left = n - now.length, lost = now.length - had.length;
     // (in words for the big ships only: a destroyer's guns are told to the 3D game, not to the player)
-    const text = c === 'dd' ? '' : `A ${RULES_CLASSES[c].one} ${ofFleet(u.extra.fleet)} has ${lost > 1 ? `${lost} gun turrets` : 'a gun turret'} knocked out: ${left > 1 ? `${left} of her ${n} still fire` : left === 1 ? 'only one still fires' : 'none is left'}.`;
+    const text = c === 'dd' ? '' : `${opens(this.ofHer(u))} has ${lost > 1 ? `${lost} gun turrets` : 'a gun turret'} knocked out: ${left > 1 ? `${left} of her ${n} still fire` : left === 1 ? 'only one still fires' : 'none is left'}.`;
     this.say({ what: 'sea:turret', unit: u.id, side: u.side, text, extra: { cls: c, of: n, fore, out: now, now: now.filter((k) => !had.includes(k)) } });
   }
 
@@ -2746,7 +2749,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     // Ships by class (plan 4.7): which of the piece's hulls she is, by a fixed rotation over those still with it (the
     // piece's losses so far, modulo the hulls left; no draw): one row only, unless rows were merged past the limit.
     const hs = this.hullsLeft.get(u.id), row = hs?.length ? hs.splice((this.info.get(u.id)!.rows!.length - hs.length) % hs.length, 1)[0] : undefined;
-    const one = RULES_CLASSES[c].one, left = Math.round(clamp(hull, 0, 1) * 1000) / 1000;
+    const her = this.ofHer(u), left = Math.round(clamp(hull, 0, 1) * 1000) / 1000;
     // (Ruling 240: whether she would have gone down at navy.json's toughness. The fleet's damage control lowers only the
     // limit, so one that goes out burning where she would have is a ship it kept afloat.)
     const plain = this.plainLost[side][c] < this.plainCaps[side][c];
@@ -2760,9 +2763,9 @@ export class SeaSim implements BattleSim<SeaUnit> {
       // (form C3), unless she went too fast for any call to matter (sudden); told before her sinking, so her boats are
       // in the water first. Her men otherwise, and her oil, are told after it, in the same second, at her wreck.
       const z = this.smoke(u, 'sunk'), early = !!this.sail && this.abandons(u) && !this.sudden(u);
-      if (early) this.say({ what: 'sea:abandon', unit: u.id, side, x: z.x, y: z.y, text: `The crew of a ${one} ${ofFleet(u.extra.fleet)} leave her early, in good order.`, extra: { ship: (this.wreckOf.get(u.id) ?? 0) + 1, cls: c, fleet, early: true } });
-      if (early) this.sinkLater(this.inWater(u, z, true), `A ${one} ${ofFleet(u.extra.fleet)} goes down.`, { cls: c, fleet, hull: left });
-      else this.say({ what: 'sea:sunk', unit: u.id, side, text: `A ${one} ${ofFleet(u.extra.fleet)} goes down.`, extra: { cls: c, fleet, hull: left } });
+      if (early) this.say({ what: 'sea:abandon', unit: u.id, side, x: z.x, y: z.y, text: `The crew of ${her} leave her early, in good order.`, extra: { ship: (this.wreckOf.get(u.id) ?? 0) + 1, cls: c, fleet, early: true } });
+      if (early) this.sinkLater(this.inWater(u, z, true), `${opens(her)} goes down.`, { cls: c, fleet, hull: left });
+      else this.say({ what: 'sea:sunk', unit: u.id, side, text: `${opens(her)} goes down.`, extra: { cls: c, fleet, hull: left } });
       if (this.sail && !early) this.oil(this.inWater(u, z, false));
       // A ship going down shakes the pieces near it by the weight it carried, measured against its side's: a destroyer
       // lost shakes less than a battleship, and a fleet of many light ships no more for the same weight lost (b438).
@@ -2777,8 +2780,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
       this.fleetLoss.abandoned[fleet][c]++;
       if (row !== undefined) this.lostRows[fleet][c]!.push(row);
       const z = this.smoke(u, 'sunk'), ship = (this.wreckOf.get(u.id) ?? 0) + 1;
-      this.say({ what: 'sea:abandon', unit: u.id, side, x: z.x, y: z.y, text: `A ${one} ${ofFleet(u.extra.fleet)} is abandoned: her men leave her before she can take them with her.`, extra: { ship, cls: c, fleet, early: true } });
-      this.sinkLater(this.inWater(u, z, true), `The abandoned ${one} ${ofFleet(u.extra.fleet)} goes down.`, { cls: c, fleet, hull: left, abandoned: true });
+      this.say({ what: 'sea:abandon', unit: u.id, side, x: z.x, y: z.y, text: `${opens(her)} is abandoned: her men leave her before she can take them with her.`, extra: { ship, cls: c, fleet, early: true } });
+      this.sinkLater(this.inWater(u, z, true), `The abandoned ${her.replace(/^\w+ /, '')} goes down.`, { cls: c, fleet, hull: left, abandoned: true });
     } else {
       this.fleetLoss.burnt[fleet][c]++;
       if (plain) (this.kept[fleet] ??= none())[c]++;
@@ -2787,7 +2790,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       // side's own edge, give or take a hash of the piece and how many it has lost so (no dice), at a fraction of cruising.
       const L = SEA.look, n = u.extra.burnt as number;
       const limp = { course: Math.round(norm((side === 'att' ? Math.PI : 0) + (mix(u.id * 733 + n) - 0.5) * L.limpSpread) * 100) / 100, speed: Math.round(SEA.classes[c].speed * SEA.speeds.cruise * L.limpSpeed * 10) / 10 };
-      this.say({ what: 'sea:burning', unit: u.id, side, text: `A ${one} ${ofFleet(u.extra.fleet)} is out of the fight, burning, and makes for port.`, extra: { cls: c, fleet, limp, hull: left } });
+      this.say({ what: 'sea:burning', unit: u.id, side, text: `${opens(her)} is out of the fight, burning, and makes for port.`, extra: { cls: c, fleet, limp, hull: left } });
       this.smoke(u, 'burning');
     }
     if (u.extra.ships <= 0) {
@@ -2875,9 +2878,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
    */
   private oil(w: Wreck, lit = w.cls === 'cv' && this.blow !== 'gun'): void {
     const r = SAILORS.oil.r[w.cls];
-    const one = RULES_CLASSES[w.cls].one, fleet = this.byId.get(w.unit)!.extra.fleet;
     this.say({
-      what: 'sea:oil', unit: w.unit, side: w.side, x: w.x, y: w.y, text: lit ? `Oil burns on the water where a ${one} ${ofFleet(fleet)} went down.` : '',
+      what: 'sea:oil', unit: w.unit, side: w.side, x: w.x, y: w.y, text: lit ? `Oil burns on the water where ${this.ofHer(this.byId.get(w.unit)!)} went down.` : '',
       extra: { ship: w.ship, r, litR: lit ? r : 0, until: lit ? Math.round((this.t + SAILORS.oil.burn) * 10) / 10 : null },
     });
   }
@@ -3800,6 +3802,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
     for (const f of this.ticket.place.fleets) hurt[f.id] = { ...this.fleetLoss.burnt[f.id] };
     for (const u of this.units) if (u.state !== 'gone') hurt[this.info.get(u.id)!.fleet.id][u.extra.cls as SeaClass] += hurtAfloat(u.str, u.extra.ships0, u.extra.ships);
     const extra: SeaLosses = { sunk: this.fleetLoss.sunk, burnt: this.fleetLoss.burnt, hurt, ...(Object.keys(this.kept).length ? { kept: this.kept } : {}), ...(toDice ? { toDice } : {}) };
+    // The battleships and carriers that fought by name, for the campaign to name the same ones: those lost, and those afloat.
+    for (const u of this.units) if (u.extra.named) ((extra.hulls ??= {})[this.info.get(u.id)!.fleet.id] ??= { gone: [], safe: [] })[u.state === 'gone' ? 'gone' : 'safe'].push(u.name);
     // Ships by class (c3): the rows of the ships lost, only where the ticket gave rows.
     if (this.hullsLeft.size) extra.rows = this.lostRows;
     // Men in the water (SeaSailors): the ships each fleet's own call abandoned, and who was picked up after the fight,
@@ -3859,8 +3863,14 @@ export class SeaSim implements BattleSim<SeaUnit> {
     // own water's look fields ('words') one to ten are words wherever they stand, as the news writes them, figures from
     // 11 up; the log keeps its figures (the UI director, 25 November 17:48Z): "four destroyers of Force H".
     const count = start ? headCount(n) : words ? (n <= 10 ? headCount(n).toLowerCase().replace(/^10$/, 'ten') : String(n)) : String(n);
-    const s = n === 1 ? `a ${c.one} ${ofFleet(u.extra.fleet)}` : `${count} ${c.many} ${ofFleet(u.extra.fleet)}`;
-    return start ? s[0].toUpperCase() + s.slice(1) : s;
+    const s = n === 1 ? this.ofHer(u) : `${count} ${c.many} ${ofFleet(u.extra.fleet)}`;
+    return start ? opens(s) : s;
+  }
+
+  /** One ship of a piece in a sentence: "a battleship of the Home Fleet"; "the battleship Rodney of the Home Fleet" where the
+   *  campaign knows her by name (FleetTicket.hulls). */
+  private ofHer(u: SeaUnit): string {
+    return `${u.extra.named ? `the ${u.extra.named} ${u.name}` : `a ${RULES_CLASSES[u.extra.cls as SeaClass].one}`} ${ofFleet(u.extra.fleet)}`;
   }
 
   /**
@@ -3879,7 +3889,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const of = all ? (/^\d/.test(what) ? `all ${what}` : `all the ${what}`) : `${word} of the ${what}`;
     if (all) return `${who} ${of}, and none reach its ships.`;
     const c2 = RULES_CLASSES[at.extra.cls as SeaClass], n = Math.max(1, at.extra.ships);
-    return `${who} ${of}, and the rest ${verb} ${n === 1 ? `a ${c2.one}` : `${n} ${c2.many}`}.`;
+    return `${who} ${of}, and the rest ${verb} ${n > 1 ? `${n} ${c2.many}` : at.extra.named ? `the ${at.extra.named} ${at.name}` : `a ${c2.one}`}.`;
   }
 
   /** More than one ship still afloat in the piece: the sentence takes a plural verb. */

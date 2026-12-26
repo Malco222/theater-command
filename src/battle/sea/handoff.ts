@@ -88,7 +88,7 @@ export function seaMaybe(g: Game): boolean {
 /** A played battle's result as the rules take it: the ratio, the ships each fleet lost by class, and whether the dice finished it. */
 export function foughtOf(r: FieldResult): SeaFought {
   const x = r.extra as SeaLosses | undefined;
-  return { R: r.R, sunk: x?.abandoned ? lostOf(x) : x?.sunk ?? {}, toDice: x?.toDice, ...(x?.kept ? { kept: x.kept } : {}) };
+  return { R: r.R, sunk: x?.abandoned ? lostOf(x) : x?.sunk ?? {}, toDice: x?.toDice, ...(x?.kept ? { kept: x.kept } : {}), ...(x?.hulls ? { hulls: x.hulls } : {}) };
 }
 
 /** The ships each fleet lost with men in the water (release 2's sailor rules): sunk, and those its own call to abandon

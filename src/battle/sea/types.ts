@@ -54,6 +54,9 @@ export interface FleetTicket {
   tough?: SeaShips;
   /** Ruling 240: what the fleet's ships are fitted with (tech.ts shipKit), for the 3D scenes to read and nothing else. Absent where nothing is. */
   kit?: { stage: 'early' | 'mid' | 'late' | null; vt: boolean; dc: boolean };
+  /** Its battleships and carriers by the campaign's own names (campaign/hulls.ts fleetHulls), as many as it knows: only where
+   *  the admiral's orders count (SeaPlace.admiral). Words only, nothing is reckoned by a name. Absent, they are numbered. */
+  hulls?: Partial<Record<'bb' | 'cv', { name: string; type?: 'battlecruiser' }[]>>;
   /** Its ships by row, for the kinds the campaign plays by class (ships by class, with the campaign's switch on): hulls
    *  past the rows' count have no row and the kind's weight. Absent, every ship of a kind weighs alike, as ever. */
   rows?: Partial<Record<SeaClass, ShipRow[]>>;
@@ -170,6 +173,9 @@ export interface SeaExtra {
   target: number;
   /** The campaign fleet it came from, by name, for the card ("Home Fleet"). */
   fleet: string;
+  /** What she is ("battleship", "battlecruiser", "carrier") where the campaign knows her by name: the piece's name is then
+   *  hers ("Rodney"), as FleetTicket.hulls gave it. Absent, the name is a number in kind ("Battleship 2"). */
+  named?: string;
   /** A carrier's aircraft still in the fight, from 1 at the start: they are worn as the fleet is (b415). */
   planes?: number;
   /** A destroyer piece of its fleet's screen (data/battle/sea.json torp), and the enemy piece it is running in on

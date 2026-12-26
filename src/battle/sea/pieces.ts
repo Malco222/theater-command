@@ -156,22 +156,26 @@ export function drawUp(fleets: FleetTicket[]): { units: SeaUnit[]; info: Map<num
       // as wide as a battle line of the same weight, its wings out of reach, and won 31 in 100 against a card of 50.
       const rowW = list.reduce((m, p) => m + p.n * p.w, 0);
       const slot = (SEA.pieces.front * rowW) / (Math.max(1e-6, sideW) * Math.max(1, list.length));
+      const named = new Map<FleetTicket, number>(); // a fleet's ships of this kind that have their names already
       list.forEach((p, i) => {
         // The defender's line is the attacker's turned half round, not its mirror: each side's first ship is on its
         // own left, so a ship turning to starboard does for one side what it does for the other (b402: drawn as a
         // mirror, the same helm put one side across the other's bows).
         const x = F.size / 2 + (side === 'def' ? -1 : 1) * (i - (list.length - 1) / 2) * slot;
         const w = p.w;
+        // A battleship or a carrier the campaign knows by name fights under it, where she is a piece of her own.
+        const nth = named.get(p.f) ?? 0, hull = p.n === 1 && (c === 'bb' || c === 'cv') ? p.f.hulls?.[c]?.[nth] : undefined;
+        named.set(p.f, nth + p.n);
         const u: SeaUnit = {
           id, side, corps: p.f.id, nat: p.f.nat, kind: c,
-          // Numbered in kind on its side, as the campaign counts ships by kind and the field never names what the
+          // Else numbered in kind on its side, as the campaign counts ships by kind and the field never names what the
           // campaign does not know (the design director): "Cruiser 2", "Destroyers 4". Its fleet is extra.fleet.
-          name: `${cap(p.n === 1 ? RULES_CLASSES[c].one : RULES_CLASSES[c].many)} ${i + 1}`,
+          name: hull?.name ?? `${cap(p.n === 1 ? RULES_CLASSES[c].one : RULES_CLASSES[c].many)} ${i + 1}`,
           x, y, face: side === 'att' ? 0 : Math.PI, str: 1, mor: 1, state: 'steady',
           men0: p.n * SEA.classes[c].crew,
           // For the models: one figure a ship, the piece's ships in line ahead three lengths apart (the sim keeps these up to date).
           figures0: p.n, figures: p.n, w: SEA.classes[c].beam, d: SEA.classes[c].len * (1 + 3 * (p.n - 1)), act: 'march', speed: SEA.classes[c].speed * SEA.speeds.cruise,
-          extra: { cls: c, ships0: p.n, ships: p.n, sunk: 0, way: SEA.classes[c].speed * SEA.speeds.cruise, speed: 'cruise', target: -1, fleet: p.f.name },
+          extra: { cls: c, ships0: p.n, ships: p.n, sunk: 0, way: SEA.classes[c].speed * SEA.speeds.cruise, speed: 'cruise', target: -1, fleet: p.f.name, ...(hull ? { named: hull.type ?? RULES_CLASSES[c].one } : {}) },
         };
         if (c === 'cv') u.abilities = [{ key: 'strike', label: 'Carrier strike', ready: 0, windup: SEA.strike.windup, winding: false }];
         units.push(u);

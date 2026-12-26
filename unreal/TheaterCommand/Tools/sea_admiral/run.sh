@@ -71,6 +71,7 @@ if [ -n "${SEA_ADMIRAL_PICTURES:-}" ]; then
 38-watching-torpedo torpedo-few-rest+ 1440 900 day
 39-watching-closing closing-rest 1440 900 day
 40-after-next after-next-few+ 1440 900 day
+41-group-named group-18-big+ 1920 1080 day
 MOMENTS
   exit 0
 fi
