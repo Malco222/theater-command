@@ -56,6 +56,7 @@ import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fiel
 import { sightOf } from './intel';
 import { linesReady, pilotsDown } from './escapelines';
 import { raidFogOn, rememberSkies, skiesReckoned, staffLook, staffScouts, staffWeigh, type StaffLook } from './airfog';
+import { GREAT, dayRaid, greatRaid } from './dayraid';
 import { reckonSeen, staffEye, underFog } from './staffknows';
 import { characterOf } from './staff';
 import { RESEARCH } from './research';
@@ -265,7 +266,7 @@ const spec = (nat: string): NatSpec => {
   return q ? { ...s, quality: q.quality } : s;
 };
 /** The air war has its own dice, so that it never changes how a land or sea battle falls out. */
-const airRng = (g: Game, key: string): Rng => new Rng(hashString(`air:${g.seed}:${g.turn}:${key}`));
+export const airRng = (g: Game, key: string): Rng => new Rng(hashString(`air:${g.seed}:${g.turn}:${key}`));
 const row = <T extends number[]>(rows: T[] | undefined, turn: number): T | null => {
   let out: T | null = null;
   for (const r of rows ?? []) if (r[0] <= turn) out = r;
@@ -3526,11 +3527,21 @@ export function strafeCarry(a: AirAssess): number {
   return E > 0 ? Math.max(0, 1 - D / E) : 0;
 }
 
+/** A raid as a country's staff sends it, before a shot is fired: who flies what, against which place, and the word that marks its dice. */
+export interface RaidMeeting { g: Game; nat: string; m: AirMission; target: number; fleets: AirFleet[]; salt: string; a: AirAssess }
+/**
+ * (Release 2, the row flyDefend.) Where an enemy raid meets the player's fighters he may fly them himself: the month that
+ * stops for it (Rules/scramble-offer.ts) is told here of every raid another country's staff flies, and answers with what
+ * was fought out, or with nothing, and the dice settle the raid as ever. Nobody listens unless that month is played.
+ */
+export const raidField: { fought?: (r: RaidMeeting) => FoughtAir | undefined } = {};
+
 // (`transit`: release 2's group caught on a ferry leg, ferry.ts. `own`, release 1.5.2: a fight for the sky the player
 // ordered himself, which is told to him even where no enemy fighter came up; it comes after the ferry leg.)
 export function fly(g: Game, nat: string, m: AirMission, target: number, fleets: AirFleet[], salt = '', battle?: FoughtAir, transit?: Transit, own = false): AirReport | null {
   const a = assessAir(g, fleets, m, target, undefined, transit);
   if (a.why) return null;
+  if (!battle && !transit && raidField.fought && nat !== g.human) battle = raidField.fought({ g, nat, m, target, fleets, salt, a });
   // A fought battle that knew the bombers by name: each such group's roster is made up now, before any loss is booked,
   // exactly as the battle's ticket made it up on a copy (bombers.ts seatsOf), so the bombers the battle names are found
   // on it. After the assessment, which the ticket made on the roster as it stood. A draw of the group's own stream only.
@@ -4989,6 +5000,19 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   // too while more than 'home' groups still guard it.)
   const BP = nat === g.human ? R.beach : undefined;
   for (const t of beaches) callUp(g, nat, mine, t, BP, plan?.named);
+  // (The great raid by day on the player's ground, dayraid.ts: only while his months may stop for it. It is weighed
+  // before the staff's other raids, and the fighters it gathers for one stay in reach of the place, as a beach's do.)
+  const great = dayRaid.on ? greatRaid(g, nat, mine, {
+    fit,
+    send: ({ t, fleets }) => {
+      const rep = fly(g, nat, 'bomb', t, fleets, GREAT);
+      look = null;
+      hit.add(t);
+      for (const f of fleets) { used.add(f.id); if (rep) { f.mission = 'bomb'; f.target = t; f.flew = g.turn; } }
+    },
+    forward: (t, by) => callUp(g, nat, mine, t, { ...by, sky: 1 }, plan?.named),
+  }) : -1;
+  const kept = great >= 0 ? [...beaches, great] : beaches;
   // The rest of the fighters are based by the threat to the nation's troops and cities (ruling 227, b428): the beaches
   // have first call on them, and a group in reach of a beach stays. The battles of the staff's main effort ask for
   // the sky, and its bombers go in reach of them (b447).
@@ -4999,7 +5023,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   const fights = [...new Set([...battles, ...held])];
   // (The groups a landing plan has named for its sky are not moved, and are not put on ground support: planSky.)
   const free = plan ? mine.filter((f) => !plan.named.has(f.id)) : mine;
-  baseByThreat(g, nat, mine, beaches, fights, plan?.named);
+  baseByThreat(g, nat, mine, kept, fights, plan?.named);
   baseBombers(g, nat, free, fights);
   if (ph?.posture === 'attack' || held.length) closeStaff(g, free, [...new Set([...(ph?.posture === 'attack' ? battles : []), ...held])], !!FB, nat);
   let flown = 0;

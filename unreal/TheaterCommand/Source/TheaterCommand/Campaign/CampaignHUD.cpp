@@ -10427,8 +10427,9 @@ namespace
 					// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable".) The
 					// month stopped where an enemy raid on his ground meets his fighters, and the eye has gone to the place: the
 					// card stands low on the screen so the place is seen above it, over a clear veil that takes every click (no
-					// order behind it). SCRAMBLE is the brass one; LEAVE IT TO THE STAFF is his staff meeting it, as before; the
-					// tick settles the rest of the month's raids. Neither takes a key: a held Enter never answers it.
+					// order behind it). SCRAMBLE is the brass one; LEAVE IT TO THE STAFF (Esc too) is his staff meeting it, as
+					// before; the tick, shown where the month can stop on another, settles the rest of the month's raids. Enter
+					// is neither: held down, it never answers the card.
 					+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 					[
 						SNew(SBorder).BorderImage(&ClearBrush).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0.0f, 0.0f, 0.0f, 120.0f))
@@ -10479,6 +10480,7 @@ namespace
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)
 									[
 										SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+										.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->HasScrambleRest() ? EVisibility::Visible : EVisibility::Collapsed; })
 										.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ToggleScrambleRest(); } return FReply::Handled(); })
 										[
 											SNew(SHorizontalBox)
