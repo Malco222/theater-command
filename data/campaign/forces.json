@@ -1,0 +1,98 @@
+{
+  "_about": "A whole force at one press (release 2; Brian, 24 December 2026: 'I want the player to be able to build what they want based on how they want to attack or defend'). The rules' side is src/campaign/forces.ts; it reads with the switch 'A whole force at one press' and MAKE IT HAPPEN on. 'forces': for each way to fight on the BUILD screen (raiseboard.json plans) the force that goes with it. 'parts': its units in the order the page shows them; 'any' the units that may stand for a part, the first the country has (by the BUILD screen's own ids, or a special formation by its own, traits.json), and the others it has are his to swap in; 'own' the kind of special formation that may stand for it as well; 'why' what the part does for the others. 'counts': how many of each it opens with, by the land ahead ('open' plains and desert, 'mountain', 'close' all other ground), 'foot' where no tanks are to be had soon, and 'great' or 'small' for the fleet of a great power or of any other country; a part with 0 stands on the page for him to add. 'say': one line on that choice. The land forces were measured in the game's own battles, the same money each (26 December 2026, Germany of 1939 against two infantry corps, tests/forces-r2.test.ts holds the figures): in woods and hills against troops dug in the mix has 1.4 times the odds of the best single arm, and gun crews alone are the worst buy there is.",
+  "_far": "A part whose research and works take more than so many turns opens at 0: a force is not to wait years for one unit.",
+  "far": 12,
+  "_long": "The force opens smaller where the treasury and so many turns' gain do not pay for it: the largest counts come down first, none under one.",
+  "long": 8,
+  "_most": "No more of one unit, and no more units in all, than this.",
+  "most": 3,
+  "_own": "Of a special formation there are few: no more of one than this in a force.",
+  "own": 1,
+  "all": 6,
+  "forces": {
+    "break": {
+      "name": "Breakthrough force",
+      "parts": [
+        { "id": "tanks", "any": ["arm", "heavy"], "why": "punch the hole and race on" },
+        { "id": "men", "any": ["inf"], "own": "inf", "why": "take the ground and hold it" },
+        { "id": "peaks", "any": ["evzones", "alpine", "mtn"], "why": "climb where tanks can't go" },
+        { "id": "guns", "any": ["art"], "why": "smash the trenches first" },
+        { "id": "trucks", "any": ["mot", "rapid", "lancers", "gauchos"], "why": "keep up with the tanks" },
+        { "id": "bmr", "any": ["bmr"], "why": "open the hole from the air" }
+      ],
+      "counts": {
+        "open": { "tanks": 2, "men": 1, "guns": 1, "trucks": 0, "bmr": 0 },
+        "close": { "men": 2, "tanks": 1, "guns": 1, "trucks": 0, "bmr": 0 },
+        "mountain": { "peaks": 1, "men": 1, "guns": 2, "tanks": 0 },
+        "foot": { "men": 2, "guns": 2, "tanks": 0, "bmr": 0 }
+      },
+      "say": {
+        "open": "Open country lies ahead, so tanks lead.",
+        "close": "Woods, hills and towns lie ahead, so infantry leads.",
+        "mountain": "Mountains lie ahead. Tanks are no use up there.",
+        "foot": "Your first tanks are a long way off, so guns do their work."
+      }
+    },
+    "hold": {
+      "name": "Defense force",
+      "parts": [
+        { "id": "peaks", "any": ["evzones", "alpine", "mtn"], "why": "hardest to drive off a mountain" },
+        { "id": "men", "any": ["inf"], "own": "inf", "why": "dig in and hold the line" },
+        { "id": "at", "any": ["at"], "why": "stop tanks at close range" },
+        { "id": "mg", "any": ["mg"], "why": "stop attacking infantry" },
+        { "id": "tanks", "any": ["arm", "heavy"], "why": "drive back what gets through" }
+      ],
+      "counts": {
+        "open": { "men": 2, "at": 1, "tanks": 1, "mg": 0 },
+        "close": { "men": 2, "at": 1, "mg": 1, "tanks": 0 },
+        "mountain": { "peaks": 2, "mg": 1, "at": 0, "men": 0 },
+        "foot": { "men": 2, "at": 1, "mg": 1 }
+      },
+      "say": {
+        "open": "Open country lies ahead, where tanks will come.",
+        "close": "Woods, hills and towns lie ahead: good ground to hold.",
+        "mountain": "Mountains lie ahead: a few good men hold them.",
+        "foot": "Your first tanks are a long way off. These hold without them."
+      }
+    },
+    "sky": {
+      "name": "Air strike force",
+      "parts": [
+        { "id": "ftr", "any": ["ftr"], "why": "clear the sky and guard the bombers" },
+        { "id": "bmr", "any": ["bmr"], "why": "hit armies, factories and ships" }
+      ],
+      "counts": { "any": { "ftr": 2, "bmr": 1 } },
+      "say": { "any": "Two fighter groups for every bomber group." }
+    },
+    "sea": {
+      "name": "Battle squadron",
+      "parts": [
+        { "id": "bb", "any": ["bb"], "why": "wins the gun fight" },
+        { "id": "ca", "any": ["ca"], "why": "backs up the destroyers" },
+        { "id": "dd", "any": ["dd"], "why": "guard the big ships" },
+        { "id": "ss", "any": ["ss"], "why": "sink the enemy's cargo ships" },
+        { "id": "cv", "any": ["cv"], "why": "strikes from far off" }
+      ],
+      "counts": {
+        "great": { "bb": 1, "ca": 1, "dd": 2, "cv": 0 },
+        "small": { "ca": 1, "dd": 2, "ss": 1 }
+      },
+      "say": {
+        "great": "Big guns win the battle, and destroyers keep them alive.",
+        "small": "Small, quick to build, and dangerous to any convoy."
+      }
+    },
+    "shore": {
+      "name": "Landing force",
+      "parts": [
+        { "id": "tp", "any": ["tp"], "why": "carry the men across" },
+        { "id": "men", "any": ["marines", "snlf", "inf"], "own": "inf", "why": "take the beach" },
+        { "id": "para", "any": ["para"], "why": "drop in behind it first" },
+        { "id": "dd", "any": ["dd"], "why": "guard the troopships" },
+        { "id": "ftr", "any": ["ftr"], "why": "cover them from the air" }
+      ],
+      "counts": { "any": { "tp": 1, "men": 1, "para": 1, "dd": 1, "ftr": 0 } },
+      "say": { "any": "Ships to cross in, men to land, and an escort." }
+    }
+  }
+}
