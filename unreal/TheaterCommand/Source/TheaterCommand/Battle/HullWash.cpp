@@ -85,6 +85,17 @@ namespace HullWash
 					Out.Out[Hand][C][L] = std::max(Last, 0.0f);
 				}
 			}
+			// (her deck's edge runs level for many metres: where a rail, a boat or a house close by it stands out as more of her side, for
+			// fewer than seven columns, it is not her side, and no water may hang there over the deck)
+			float Least[Columns];
+			for (int C = 0; C < Columns; ++C)
+			{
+				Least[C] = *std::min_element(Out.Edge[Hand] + std::max(C - 3, 0), Out.Edge[Hand] + std::min(C + 4, Columns));
+			}
+			for (int C = 0; C < Columns; ++C)
+			{
+				Out.Edge[Hand][C] = *std::max_element(Least + std::max(C - 3, 0), Least + std::min(C + 4, Columns));
+			}
 			// (a hand's breadth clear of her plates, and of any that stand out further beside it)
 			for (int L = 0; L < Levels; ++L)
 			{
