@@ -56,6 +56,7 @@ int main(int Count, char** Words)
 		using AirHudWords::AimAt;
 		Same(AimAt(Over("city", "Bremen"), 0, false, "OVER THE TARGET IN 4:12").Line(), "HIT BREMEN AND BRING THE BOMBERS HOME" + Dot + "OVER THE TARGET IN 4:12", "a raid on a city");
 		Same(AimAt(Over("city", "Bremen"), 1, false, "").Line(), "STOP THE RAID ON BREMEN", "a city defended");
+		Same(AimAt(Over("city", "Bremen"), 1, false, "BOMBERS ARRIVE IN 4:12").Line(), "STOP THE RAID ON BREMEN" + Dot + "BOMBERS ARRIVE IN 4:12", "with the raiders' countdown");
 		Same(AimAt(Over("harbour", "Pearl Harbor"), 0, false, "").Line(), "HIT THE SHIPS AT PEARL HARBOR AND GET HOME", "a raid on a harbour");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "").Line(), "HIT THE MOBILE FORCE AND GET HOME", "a raid on a fleet");
 		AirFeed::Sky Ruhr = Over("city", "Ruhr");
@@ -125,6 +126,7 @@ int main(int Count, char** Words)
 		Check(At.Word == "YOU WON" && At.Way == 1, "the defence won");
 		Same(AirHudWords::ChanceLine(0.56, 0.274), "Your chance now: about 27% (56% at the start)", "the chance");
 		Same(AirHudWords::ChanceLine(-1.0, 0.274), "Your chance now: about 27%", "the chance without a card");
+		Same(AirHudWords::ChanceLine(0.56, 0.997, true), "Chance: almost certain", "the chance in a small window");
 		// (a figure never claims to be sure, and the start is left out where nothing has changed: the screens' tester, 26 December 2026)
 		Same(AirHudWords::ChanceLine(0.0, 0.0), "Your chance now: almost none", "no chance, then as now");
 		Same(AirHudWords::ChanceLine(0.56, 0.004), "Your chance now: almost none (56% at the start)", "a chance gone");
@@ -193,6 +195,34 @@ int main(int Count, char** Words)
 			Back.Say("air:back", "Dusk Flight goes back to the bombers.", 0, 2, true);
 			const std::string Both = AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dusk Flight");
 			Check(Both == "2 of your squadrons go back to the bombers.", "two in one line: " + Both);
+		}
+		{
+			// (over the Ruhr five fighter wings were late at the rendezvous within a second, four lines of three rows each)
+			AirHudWords::Feed Day;
+			const std::string Late = " is late at the rendezvous: the bombers fly on alone for now.";
+			Day.Say("air:day", "7/8 cloud over the Ruhr, more than usual for February.", -1, -1, false);
+			Day.Say("air:day", "No. 11 Group, 1st Wing" + Late, 0, 1, true);
+			Day.Say("air:day", "No. 11 Group, 2nd Wing has missed the rendezvous: the bombers go on without it.", 0, 2, true);
+			Same(AirHudWords::LineOf(Day.Lines()[1], ""), "No. 11 Group, 1st Wing" + Late, "one late in its own words");
+			Day.Say("air:day", "No. 9 Group, 1st Wing" + Late, 0, 3, true);
+			Day.Say("air:day", "The Home Fleet's carrier fighters are late at the rendezvous: the bombers fly on alone for now.", 0, 4, true);
+			Check(Day.Lines().size() == 3, "the weather, the late and the lost: three lines");
+			if (Day.Lines().size() == 3) Same(AirHudWords::LineOf(Day.Lines()[1], ""), "3 of your squadrons are late at the rendezvous: the bombers fly on alone for now.", "three late told as one");
+			Day.Say("air:engage", "No. 12 Group, 1st Wing has broken away from No. 97 Group to take on the attackers.", 0, 5, true);
+			Day.Say("air:engage", "No. 9 Group, 4th Wing has broken away from No. 95 Group to take on the attackers.", 0, 6, true);
+			Same(AirHudWords::LineOf(Day.Lines().back(), ""), "2 of your squadrons have broken away from the bombers to take on the attackers.", "two that break away");
+			Day.Say("air:hold", "The guns of Lorraine hold their fire as the French Groupement de Chasse 3 (1 of 7) goes in on Kampfgeschwader 2.", 0, 2, true);
+			Day.Say("air:hold", "The guns of Lorraine hold their fire as the French Groupement de Chasse 3 (7 of 7) goes in on Kampfgeschwader 1.", 0, 1, true);
+			Same(AirHudWords::LineOf(Day.Lines().back(), ""), "2 of your squadrons are left to the fighters while the guns below hold their fire.", "guns silent for two");
+			Check(AirHudWords::Small(Day.Lines().back().What), "small news");
+			// (a dive says of both that they are in a fight)
+			AirHudWords::Feed Dive;
+			Dive.Say("air:bounce", "The German I. Gruppe, 8. Jagddivision dives on the Home Fleet's carrier fighters from above.", 1, 7, false);
+			Dive.Say("contact", "The Home Fleet's carrier fighters are in a fight.", 0, 4, true);
+			Dive.Say("contact", "The German I. Gruppe, 8. Jagddivision is in a fight.", 1, 7, false);
+			Check(Dive.Lines().size() == 1, "a dive and no two lines more of the same fight");
+			Dive.Say("contact", "No. 9 Group, 5th Wing is in a fight.", 0, 8, true);
+			Check(Dive.Lines().size() == 2, "a fight no dive told of is told");
 		}
 		Check(Heard.Lines().size() == 4, "a kind of news is a line for each side");
 		if (Heard.Lines().size() == 4)

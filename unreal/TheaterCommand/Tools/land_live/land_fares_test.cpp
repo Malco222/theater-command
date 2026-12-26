@@ -206,6 +206,7 @@ namespace
 		Check(std::isfinite(LandFares::Lead(0.0, 0.5, 1.0, 0.0)) && std::isfinite(LandFares::Lead(1.0, -0.1, 0.1, 0.0)), "no heart left, none lost, some come back: still a number");
 		Check(std::string(LandFares::Name(Word::Losing)) == "LOSING" && std::string(LandFares::Name(Word::Winning)) == "WINNING" && std::string(LandFares::Name(Word::Even)).empty(), "the words");
 		Check(LandFares::Sentence({ 1, Word::Losing, 11, 3, 0 }, "12th Rifle") == "Losing its fight with the 12th Rifle. Two more enemy units fire on it.", "the sentence of a fight against odds");
+		Check(LandFares::Sentence({ 1, Word::Winning, 11, 1, 0 }, "12th Rifle", true) == "Its fight is with the 12th Rifle, who are giving way too.", "a shaken unit is never told that it is winning");
 		Check(LandFares::Sentence({ 1, Word::Winning, 11, 1, 1 }, "12th Rifle") == "Winning its fight with the 12th Rifle. One of your other units helps.", "of one going well");
 		Check(LandFares::Sentence({ 1, Word::Even, 11, 2, 2 }, "") == "In an even fight with the enemy. One more enemy unit fires on it. Two of your other units help.", "and of an even one, the enemy's name not known");
 	}

@@ -106,8 +106,16 @@ describe('the opening his chief of staff points out', () => {
     twin.unit(o.target)!.hid = true;
     beside.work(twin, 0);
     expect(beside.opening).toBeNull();
-    while (!b.over && b.t < o.until - 0.05 && live(b.unit(o.unit)!) && live(b.unit(o.target)!)) { b.step(); staff.work(b, 0); }
-    if (!b.over && live(b.unit(o.unit)!) && live(b.unit(o.target)!)) expect(staff.opening).toBe(o);
+    // (his pointer is asked once a second: where it would warn him by now, the staff takes the word back)
+    const good = (): boolean => COUNSEL.words.includes(outlook(b, [o.unit], o.target, 'att')?.word as never);
+    let taken = false;
+    while (!b.over && b.t < o.until - 0.05 && live(b.unit(o.unit)!) && live(b.unit(o.target)!) && !taken) {
+      b.step();
+      const was = good();
+      staff.work(b, 0);
+      if (!staff.opening) { expect(was).toBe(false); taken = true; }
+    }
+    if (!taken && !b.over && live(b.unit(o.unit)!) && live(b.unit(o.target)!)) expect(staff.opening).toBe(o);
     for (let k = 0; k < 3 && !b.over; k++) { b.step(); staff.work(b, 0); }
     expect(staff.opening).toBeNull();
   }, LONG);
