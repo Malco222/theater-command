@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d8d8b2036 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 00eca684d 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -148998,7 +148998,8 @@
     const when3 = MONTHS2[(month3 % 12 + 12) % 12];
     const more = d.cover > d.usual + 0.15, less = d.cover < d.usual - 0.15;
     const usual2 = more ? `, more than usual for ${when3}` : less ? `, less than usual for ${when3}` : `, about usual for ${when3}`;
-    const then = d.find >= 1.1 ? raid2 ? ": the defence will find the bombers easily, and the bomb aimers will see their aiming point." : ": the fighters will find each other easily." : d.find <= 0.9 ? raid2 ? ": the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target." : ": the fighters will struggle to find each other." : ".";
+    const thick = d.eighths >= 5, thin = d.eighths <= 3;
+    const then = d.eighths === 8 && d.find >= 1.1 ? "." : d.find >= 1.1 ? raid2 ? thick ? ": there are gaps enough for the defence to find the bombers, and for the bomb aimers to see their aiming point." : ": the defence will find the bombers easily, and the bomb aimers will see their aiming point." : thick ? ": there are gaps enough for the fighters to find each other." : ": the fighters will find each other easily." : d.find <= 0.9 ? raid2 ? thin ? ": enough of it to hide bombers from some of the fighters, and the target from some of the bomb aimers." : ": the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target." : thin ? ": enough of it for fighters to lose each other." : ": the fighters will struggle to find each other." : ".";
     return `${sky} over ${place4}${usual2}${then}`;
   }
   function controlWords(how, onGround2, at10) {
@@ -150534,7 +150535,7 @@
           this.say(
             "air:flares",
             null,
-            mine6 ? `The ${f.colour} flares are down, ${metres(f.off)} from the aiming point: ${word3 === "good" ? "well placed" : word3 === "poor" ? "badly placed" : "fairly placed"}.` : `${f.colour === "red" ? "Red" : "Green"} flares are falling over ${placeName(this.place.name)}.`,
+            mine6 ? `The ${f.colour} flares are down, ${metres(f.off)} from the aiming point: ${word3 === "good" ? "well placed" : word3 === "poor" ? "badly placed" : "a little wide"}.` : `${f.colour === "red" ? "Red" : "Green"} flares are falling over ${placeName(this.place.name)}.`,
             { colour: f.colour, off: Math.round(f.off), aim: Math.round(f.aim * 1e3) / 1e3, how: word3, x: f.x, y: f.y }
           );
         }
