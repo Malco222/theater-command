@@ -574,6 +574,9 @@ private:
 		double At = 0.0, In = -1.0, Holds = -1.0; // (when he went over, into the water, and first held on to something there)
 		bool bIn = false;     // (he is in the water, and has thrown up his splash)
 		bool bUnseen = false; // (nobody stood anywhere near, and it would show: he is first seen in the water)
+		bool bSlides = false; // (she has rolled over: he slides down her side, drawn with her crew, and goes on from where he went in)
+		uint32 Whose = 0;     // (which of her crew he is: AAirStage::CrewSlides)
+		FVector Last = FVector::ZeroVector; // (where he was on her side last, the board's metres)
 	};
 	TMap<int32, FOverRail> OverRail;
 	/** How far from where the show has him such a man is drawn (metres; Z above nought while he is still in the air), so that

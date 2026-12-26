@@ -6221,7 +6221,7 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 	// (one who stood at her rail falls from there in his own time, whatever the show's man does; anyone else as the show says)
 	auto InAir = [Now](const FOverRail& From, const SeaShow::ManOut& Man)
 	{
-		return From.High > 0.0 ? SeaSailors::JumpHeight(From.High, Now - From.At) > 0.0 : Man.Doing == SeaShow::Swim::Jump;
+		return From.bSlides ? From.In < 0.0 : From.High > 0.0 ? SeaSailors::JumpHeight(From.High, Now - From.At) > 0.0 : Man.Doing == SeaShow::Swim::Jump;
 	};
 	MenAside.Reset();
 	bool bAnyOnTheWay = false;
@@ -6230,12 +6230,25 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		FOverRail* Known = OverRail.Find(Man.Key);
 		if (Known)
 		{
-			if (!Known->bIn && !InAir(*Known, Man))
+			bool bGoesIn = !Known->bIn && !InAir(*Known, Man);
+			if (Known->bSlides && !Known->bIn)
+			{
+				FVector Is = World(Known->Last.X, Known->Last.Y, Known->Last.Z);
+				const bool bStill = Stage->CrewSlides(Man.Ship, Known->Whose, Is);
+				Known->Last = BoardOf(Is);
+				// (from there he swims to where the show has him. No slide lasts longer than that: her men are not being drawn)
+				bGoesIn = !bStill || Now > Known->At + 14.0;
+				if (bGoesIn)
+				{
+					Known->Along = FVector(Known->Last.X - Man.At.X, Known->Last.Y - Man.At.Y, 0.0);
+				}
+			}
+			if (bGoesIn)
 			{
 				Known->bIn = true;
 				Known->In = Now;
 				const FVector WentIn = World(Man.At.X + Known->Along.X, Man.At.Y + Known->Along.Y, 0.0);
-				if (!Known->bUnseen && bFilmedColumns && Effects.IsValid() && Now < Known->At + 6.0 && Stage->ShowsCrewSplash(WentIn))
+				if (!Known->bUnseen && bFilmedColumns && Effects.IsValid() && Now < Known->At + (Known->bSlides ? 14.0 : 6.0) && Stage->ShowsCrewSplash(WentIn))
 				{
 					Effects->ShellOfSize(WentIn, TEXT("man_over"), TEXT("water"));
 				}
@@ -6262,13 +6275,14 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 			continue;
 		}
 		const FVector Goes = World(Man.At.X, Man.At.Y, Man.At.Z);
-		if (Stage->CrewGoesOver(Man.Ship, Goes, Stood))
+		if (Stage->CrewGoesOver(Man.Ship, Goes, Stood, From.bSlides, From.Whose))
 		{
 			const FVector Rail = BoardOf(Stood);
+			From.Last = Rail;
 			From.Off = FVector(Rail.X - Man.At.X, Rail.Y - Man.At.Y, 0.0);
 			From.High = FMath::Max(0.3, Rail.Z);
 			From.Faces = Man.Heading;
-			if (const SeaShow::ShipOut* Hers = State->Show.Ship(Man.Ship))
+			if (const SeaShow::ShipOut* Hers = From.bSlides ? nullptr : State->Show.Ship(Man.Ship))
 			{
 				const double Heads = FMath::DegreesToRadians(Hers->Heading);
 				const FVector Ahead(FMath::Sin(Heads), FMath::Cos(Heads), 0.0);
@@ -6292,7 +6306,7 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 			It.RemoveCurrent();
 			continue;
 		}
-		bAnyOnTheWay = bAnyOnTheWay || bSwims || From.bUnseen || (From.High > 0.0 && Now < From.At + SeaSailors::JumpLasts(From.High) + 2.5);
+		bAnyOnTheWay = bAnyOnTheWay || bSwims || From.bUnseen || From.bSlides || (From.High > 0.0 && Now < From.At + SeaSailors::JumpLasts(From.High) + 2.5);
 	}
 	if (!bAnyOnTheWay)
 	{
@@ -6316,9 +6330,10 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		double Kept = bFalls || From->In < 0.0 ? 1.0 : 1.0 - FMath::Clamp((Now - From->In) / Swims(*From), 0.0, 1.0);
 		if (From->Holds >= 0.0)
 		{
-			Kept *= 1.0 - FMath::Clamp((Now - From->Holds) / 1.5, 0.0, 1.0);
+			// (whoever slid down her side may have held on to it, for the show, before he was in the water)
+			Kept *= 1.0 - FMath::Clamp((Now - FMath::Max(From->Holds, From->In)) / (From->bSlides ? FMath::Max(1.5, 0.7 * From->Along.Size()) : 1.5), 0.0, 1.0);
 		}
-		const FVector Aside = From->Off * Left + From->Along * Kept;
+		const FVector Aside = (From->bSlides ? FVector::ZeroVector : From->Off * Left) + From->Along * Kept;
 		Man.At.X += Aside.X;
 		Man.At.Y += Aside.Y;
 		if (From->High > 0.0 && bFalls)
@@ -6339,7 +6354,7 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		{
 			MenAside.Add(Man.Key, FVector(Aside.X, Aside.Y, bFalls ? 1.0 : 0.0));
 		}
-		if (From->bUnseen)
+		if (From->bUnseen || From->bSlides)
 		{
 			// (under the sea until he would have been in it, and up out of it in a second)
 			Man.At.Z = bFalls ? -8.0 : FMath::Min(Man.At.Z, -1.6 * (1.0 - FMath::Clamp(Now - From->In, 0.0, 1.0)));

@@ -603,7 +603,11 @@ public:
 	int32 CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over);
 	/** The scene shows a man of hers going over the side at WorldAt: the one of her crew who stands nearest at that rail is his,
 	 * and goes from it. Where he stood (world); false where none stood within some twelve metres, or her men are not shown. */
-	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld);
+	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld, bool& bOutSlides, uint32& OutWhose);
+	/** (bOutSlides) His ship has rolled so far that he does not leap but climbs over the rail and slides down her side, and her crew
+	 * draws him until he is in the sea: true while he is on his way, OutWorld where he is; false once he is in it, OutWorld where he went
+	 * in (untouched where nobody knows, her men not having been shown). */
+	bool CrewSlides(int32 Id, uint32 Whose, FVector& OutWorld) const;
 	/** Whether a man who goes into the sea at WorldAt is near enough to the eye, as of the last frame, for his splash to show. */
 	bool ShowsCrewSplash(const FVector& WorldAt) const;
 	/** (An air battle's.) Where men have gone into the sea since this was last asked, those near enough to show: the scene's
