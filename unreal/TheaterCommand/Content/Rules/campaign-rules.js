@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b312020e0 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 54a7fb8a1 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -51970,6 +51970,7 @@
   };
   var moraleWord = (m) => named2(MORALE.words, m);
   var restWord = (org) => named2(MORALE.restWords, org);
+  var RESTED = MORALE.restWords.find(([, word3]) => word3 === "Rested")?.[0] ?? 0.75;
   function openMorale(g2) {
     if (!moraleRules(g2)) return;
     for (const c of g2.corps) if (c.mor === void 0) c.mor = fresh(c);
@@ -82024,12 +82025,13 @@
         const ours2 = l.value.split(", defenders")[0];
         return { ...l, value: /^Attackers/.test(ours2) ? `${ours2}; the defenders' spirit is not known` : "The defenders' spirit is not known", effect: l.effect ? l.effect.split(", defense")[0].replace(/^(?:Defence|Defense).*$/, "") || void 0 : void 0 };
       }
-      if (l.label === "Troops") return { label: l.label, value: "How good the defenders are is not known", effect: "Training and experience count for as much as numbers: identify them first" };
+      if (l.label === "Rest") return { ...l, value: l.value.split(", defenders")[0], effect: l.effect?.replace(/, defen[cs]e down \d+%/, "") };
+      if (l.label === "Troops") return { label: l.label, value: `${l.value.split(", defenders")[0]}; how good the defenders are is not known`, effect: "Training and experience count for as much as numbers: identify them first" };
       if (l.label === "Armor" && /without armor/.test(l.value) && k.none.length) return { ...l, value: "No tanks have been seen among the defenders", effect: "Tank attack up 25% if there are none" };
       if (l.label === "Armor" && /^Tank attack up/.test(l.value) && k.none.length) return { label: l.label, value: "Tank attack up by as much as 25%: their guns are not known" };
       if (isFlakLine(l) && k.none.length) return flakFog();
       return l;
-    }).filter((l) => !k.none.length || !(l.label === "Machine guns" || l.label === "Tanks alone" || l.label === "Guns alone" || l.label === "Who pays" || l.label === TANKS_LINE || l.label === STAND_LINE || l.label === "Minefields" && !minesKnown(g2, target, g2.human)));
+    }).filter((l) => !(l.label === "Rest" && !/^Attackers/.test(l.value)) && (!k.none.length || !(l.label === "Machine guns" || l.label === "Tanks alone" || l.label === "Guns alone" || l.label === "Who pays" || l.label === TANKS_LINE || l.label === STAND_LINE || l.label === "Minefields" && !minesKnown(g2, target, g2.human))));
     const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
     if (loneMost >= 5e-3) {
       const at11 = lines2.findIndex((l) => l.label === "Armor");
@@ -117063,9 +117065,10 @@
     return clamp(Math.ceil((c.apMax - c.ap + cost) / Math.max(1, c.apMax) * 4), 1, 4);
   }
   var armyQuality = (g2, c) => raisedQuality(g2, c) ?? g2.nations[c.nat].quality;
+  var restMul = (c) => Math.sqrt(0.15 + 0.85 * c.org);
   function corpsBase(g2, c) {
     const kit = techMul(g2, c.nat, c.kind === "arm" || c.kind === "mot" ? "armour" : "infantry");
-    return c.divs * c.str * Math.sqrt(0.15 + 0.85 * c.org) * armyQuality(g2, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g2, c) ? 1 : cmdCutOff(g2, c)) * kit;
+    return c.divs * c.str * restMul(c) * armyQuality(g2, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g2, c) ? 1 : cmdCutOff(g2, c)) * kit;
   }
   var HELD_LOSS = 0.6;
   var attackLoss = (R3) => clamp(0.14 / R3, 0.02, 0.2);
@@ -117928,6 +117931,24 @@
       const value = [say3(heartA, "Attackers"), say3(heartD, heartA === null ? "Defenders" : "defenders")].filter(Boolean).join(", ");
       const effect = [fx(heartA, "Attack"), fx(heartD, "defense")].filter(Boolean).join(", ");
       lines2.push({ label: "Morale", value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : void 0 });
+    }
+    if (wide3) {
+      const rest = (cs) => {
+        let w = 0, org = 0, left2 = 0;
+        for (const c of cs) {
+          const k = c.divs * c.str;
+          w += k;
+          org += k * c.org;
+          left2 += k * restMul(c);
+        }
+        return w > 0 && org / w < RESTED ? { word: restWord(org / w).toLowerCase(), cut: Math.round((1 - left2 / w) * 100) } : null;
+      };
+      const ra = rest(attackers2), rd = rest(defenders);
+      if (ra || rd) lines2.push({
+        label: "Rest",
+        value: [ra ? `Attackers ${ra.word}` : "", rd ? `${ra ? "defenders" : "Defenders"} ${rd.word}` : ""].filter(Boolean).join(", "),
+        effect: `${[ra ? `Attack down ${ra.cut}%` : "", rd ? `${ra ? "defense" : "Defense"} down ${rd.cut}%` : ""].filter(Boolean).join(", ")}${ra ? ". A month without fighting rests an army" : ""}`
+      });
     }
     if (spentA > 0 || spentD > 0) {
       const pct21 = (x) => Math.round(x * 100);

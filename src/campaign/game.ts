@@ -33,7 +33,7 @@ import { crown, warGoesOn } from './domination';
 import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
-import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
+import { MORALE, RESTED, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restWord, restedDrafts, restedMonth, restedOrg } from './morale';
 import { railTownsMonth } from './railtowns';
 import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
@@ -2093,10 +2093,13 @@ export function weekOf(c: Corps, cost: number): number {
  */
 const armyQuality = (g: Game, c: Corps): number => raisedQuality(g, c) ?? g.nations[c.nat].quality;
 
+/** What its rest leaves a corps of its strength: 1 for a fresh one, about two thirds for a worn one. */
+const restMul = (c: Corps): number => Math.sqrt(0.15 + 0.85 * c.org);
+
 export function corpsBase(g: Game, c: Corps): number {
   // Tanks and lorries, or rifles and guns: a corps is as good as the designs it has been issued.
   const kit = techMul(g, c.nat, c.kind === 'arm' || c.kind === 'mot' ? 'armour' : 'infantry');
-  return c.divs * c.str * Math.sqrt(0.15 + 0.85 * c.org) * armyQuality(g, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g, c) ? 1 : cmdCutOff(g, c)) * kit;
+  return c.divs * c.str * restMul(c) * armyQuality(g, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g, c) ? 1 : cmdCutOff(g, c)) * kit;
 }
 
 /** Share of the usual losses a defender takes when the attack is beaten off. */
@@ -3088,6 +3091,20 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     const value = [say(heartA, 'Attackers'), say(heartD, heartA === null ? 'Defenders' : 'defenders')].filter(Boolean).join(', ');
     const effect = [fx(heartA, 'Attack'), fx(heartD, 'defence')].filter(Boolean).join(', ');
     lines.push({ label: 'Morale', value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : undefined });
+  }
+  // Rest: said only where a side is tired, for tired troops cost him as many battles as a river does, and the card named
+  // every other reason but this one (the land battle testers, SCREENS8-1, 26 December 2026).
+  if (wide) {
+    const rest = (cs: Corps[]): { word: string; cut: number } | null => {
+      let w = 0, org = 0, left = 0;
+      for (const c of cs) { const k = c.divs * c.str; w += k; org += k * c.org; left += k * restMul(c); }
+      return w > 0 && org / w < RESTED ? { word: restWord(org / w).toLowerCase(), cut: Math.round((1 - left / w) * 100) } : null;
+    };
+    const ra = rest(attackers), rd = rest(defenders);
+    if (ra || rd) lines.push({
+      label: 'Rest', value: [ra ? `Attackers ${ra.word}` : '', rd ? `${ra ? 'defenders' : 'Defenders'} ${rd.word}` : ''].filter(Boolean).join(', '),
+      effect: `${[ra ? `Attack down ${ra.cut}%` : '', rd ? `${ra ? 'defence' : 'Defence'} down ${rd.cut}%` : ''].filter(Boolean).join(', ')}${ra ? '. A month without fighting rests an army' : ''}`,
+    });
   }
   // (Release 2, wornout.ts) Worn out in the line: said only where a corps of either side has lost some of its edge.
   if (spentA > 0 || spentD > 0) {

@@ -481,8 +481,31 @@ describe('the card that plans an attack', () => {
     for (const l of look.lines) if (!['Forces', 'Morale', 'Armor', 'Troops'].includes(l.label)) expect(l).toEqual(truth.lines.find((x) => x.label === l.label));
     // How good the defenders are is not known either (Version 61): the line is there, and says so.
     const troops = look.lines.find((l) => l.label === 'Troops');
-    if (troops) { expect(troops.value).toBe('How good the defenders are is not known'); expect(troops.effect).toMatch(/identify them first/); }
+    if (troops) { expect(troops.value).toMatch(/^Attackers [a-z ]+; how good the defenders are is not known$/); expect(troops.effect).toMatch(/identify them first/); }
     expect(look.lines).toHaveLength(truth.lines.length);
+  });
+
+  // (The land battle testers, SCREENS8-1, 26 December 2026: tired men took a card's chance from 44 to 20, and no line said why.)
+  it('says that his troops are tired, and of the defenders only what he has seen', () => {
+    const g = playing();
+    const poz = g.byName.Poznan;
+    const mine = beside(g, poz);
+    const theirs = previewAttack(g, mine, poz)!.defenders;
+    const rest = (lines: { label: string; value: string; effect?: string }[]) => lines.find((l) => l.label === 'Rest');
+    for (const c of [...mine, ...theirs]) c.org = 0.8;
+    expect(rest(previewAttack(g, mine, poz)!.lines)).toBeUndefined();
+    for (const c of mine) c.org = 0.35;
+    const alone = { label: 'Rest', value: 'Attackers worn', effect: 'Attack down 33%. A month without fighting rests an army' };
+    expect(rest(previewAttack(g, mine, poz)!.lines)).toEqual(alone);
+    for (const c of theirs) c.org = 0.6;
+    const known = rest(previewAttack(g, mine, poz)!.lines)!;
+    expect(known.value).toBe('Attackers worn, defenders tired');
+    expect(known.effect).toMatch(/^Attack down 33%, defen[cs]e down 19%\. A month without fighting rests an army$/);
+    // Not identified: his own men only, and no word of theirs, nor a line that gives them away.
+    expect(rest(attackOutlook(g, mine, poz)!.lines)).toEqual(alone);
+    for (const c of mine) c.org = 1;
+    expect(rest(previewAttack(g, mine, poz)!.lines)!.value).toBe('Defenders tired');
+    expect(rest(attackOutlook(g, mine, poz)!.lines)).toBeUndefined();
   });
 
   it('is exact once the defenders are identified, and a band again when the report is old', () => {
