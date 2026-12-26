@@ -159572,7 +159572,7 @@
 
   // Rules/scramble-demo.ts
   var DEMO_NOTE = "That was a demonstration of the scramble: nothing was booked, and the month goes on as it was.";
-  var scrambleCount = (n) => n.toLocaleString("en");
+  var scrambleCount = (n) => (n < 100 ? n : Math.round(n / 10) * 10).toLocaleString("en");
   var scrambleAn = (word3) => /^[AEIOU]/i.test(word3) ? "An" : "A";
   function raidWords2(r) {
     const { adj, name: name4, bombers, escorts, fighters, groups } = r;
@@ -159601,7 +159601,7 @@
       const sum5 = (rows, k) => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
       const bombers = sum5(t.ticket.att.forces, "bmr"), escorts = sum5(t.ticket.att.forces, "ftr"), fighters = sum5(t.ticket.def.forces, "ftr");
       const adj = g2.nations[c.nat]?.adj ?? c.nat;
-      const name4 = g2.regions[c.target].name;
+      const name4 = placeName(g2.regions[c.target].name);
       const groups = [...new Set(t.ticket.def.forces.map((f) => f.name))];
       const words3 = raidWords2({ adj, name: name4, bombers, escorts, fighters, groups });
       return {
@@ -159690,7 +159690,7 @@
       const sum5 = (rows, k) => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
       const bombers = sum5(t.att.forces, "bmr"), escorts = sum5(t.att.forces, "ftr"), fighters = sum5(t.def.forces, "ftr");
       if (fighters <= 0) return null;
-      const adj = r.g.nations[r.nat]?.adj ?? r.nat, name4 = r.g.regions[r.target].name, groups = [...new Set(t.def.forces.map((f) => f.name))];
+      const adj = r.g.nations[r.nat]?.adj ?? r.nat, name4 = placeName(r.g.regions[r.target].name), groups = [...new Set(t.def.forces.map((f) => f.name))];
       const words3 = `${raidWords2({ adj, name: name4, bombers, escorts, fighters, groups })} ${staffOnRaid(forecastAir(r.g, r.a, r.m, r.target).success)}`;
       return { id: key10, kind: r.m, target: r.target, name: name4, nat: r.nat, adj, words: words3, ticket: true, bombers, escorts, fighters, groups };
     }
