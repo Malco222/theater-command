@@ -1344,6 +1344,15 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      battle, and the clock's hurry on the way home, waited for it. At x1, SCRAMBLE to the end: Kent July 1940 34 minutes,
      now 15; Alsace April 1940 31, now 20; Leningrad June 1943 28, now 19; the other six of nine at most 3 minutes less.
      263 raids of the player's from saved wars, same dice: the same winner in 262, bombers lost 20,681 and 20,659.
+   - **Nobody left to fight** (26 December 2026, the air testers' sixth round; two rules in `src/battle/air/sim.ts`, no
+     row, tests/air-swept-r2.test.ts). 905 battles from saved wars were searched for stretches with nobody shot down.
+     (1) `winding()`: a fight for the sky is over once every defender is down, gone or on its way home and none is still
+     to take off. Before, the sweep circled an empty sky until its fuel ran out: Loyang, January 1941, 48 minutes at x1,
+     now 2; 320 fights with the same dice: the same losses and winner in every one. (2) `lastPass()`: with the last
+     bombers homeward and less than half an aircraft's worth of fight left in the whole defense, it is dealt in one last
+     pass (`SKY.last` of it) and the fighters go home. Before, one lone night fighter held a raid open for two minutes on
+     the rules' clock, over eight at x1. 420 night raids: the same winner in 417, bombers lost 4,982 before and 4,977
+     now; 263 raids by day 261, 239 strikes on fleets 239.
    - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
      contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
      with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
