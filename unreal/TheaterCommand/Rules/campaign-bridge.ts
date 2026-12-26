@@ -201,7 +201,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -8340,6 +8340,25 @@ function truceRows(s: Game): TodoRow[] {
   });
 }
 
+/**
+ * (Release 2, Peace at a price; parley.ts wayOut) The row of a player who is losing while enemies name a price they would
+ * sign for: a standing job at first, amber once his country's will is running out, red in the last months before they
+ * name none. A press opens PEACE TALKS. Null while he is not losing, or nobody that matters names a price.
+ */
+function wayOutRow(s: Game, cards: ParleyCard[]): TodoRow | null {
+  const o = wayOut(s, cards);
+  if (!o) return null;
+  const T = CEDE.says, who = signers(o.cards), one = parleyWords(T.outChip, { NAME: who[0].toUpperCase() });
+  return {
+    k: 'page:peace', cls: 'wayout', said: T.outSaid,
+    // (A row of its own for its first three months, and again from amber on: between them it waits with the standing jobs.)
+    ...(o.tone || (todoStood.wayout ?? 0) <= TODO_STALE ? { stays: true } : {}),
+    t: who.length > 1 ? parleyWords(T.outChipMany, { n: who.length }) : one.length <= 34 ? one : T.outChipShort,
+    tip: parleyWords(T.outTip, { will: Math.round(o.will * 100), finish: Math.round(CEDE.finish * 100), Names: upFirst(listOf(who.length > 6 ? [...who.slice(0, 5), `${who.length - 5} more`] : who)) }),
+    ...(o.tone ? { tone: o.tone } : {}),
+  };
+}
+
 // ---- AN ARMY GATHERING AGAINST HIM (release 2, gathering.ts; the Pacific thread's Bolivia of 24 December 2026, a player
 // who answers: Brazil's card in November 1940, war in February, and in December and January nothing on the list; "man the
 // frontier and it will think again", and Brazil had 27 divisions to his 11) ----
@@ -9279,6 +9298,10 @@ function todoRows(s: Game): TodoRow[] {
         // (An offer for ground it claimed, in the last month its army stands still for his answer and after: red.)
         ...(offers.some((c) => c.urgent) || saves ? { tone: 2 } : {}), ...(saves ? { first: true } : {}),
       });
+    } else {
+      // (The late wars' playtest of 26 December 2026.) Nobody offers him peace, and he is losing: who would sign for a price.
+      const row = wayOutRow(s, parleyView(s)?.cards ?? []);
+      if (row) out.push(row);
     }
     // (The playtest by hand of 25 December 2026: nothing on the list in the month before Japan gave up.) An enemy
     // about to give up with no treaty: one row, which opens the room that says why. Rare: the fall's own check must
