@@ -270,12 +270,12 @@ function coastAsks(g: Game, me: string, reg: number, go: Corps[], seen: Uint8Arr
   kept.by.set(key, out);
   return out;
 }
-/** The coasts of his country that the coast watch has named in the last `months` months (navy.ts, its warning's place), still his own. */
+/** The coasts of his country that the coast watch has named in the last `months` months (navy.ts, the place of its warning or of its line), still his own. */
 export function coastsNamed(g: Game, me: string, months = RESERVE_COAST): number[] {
   const out = new Set<number>();
   for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn > g.turn - months; i--) {
     const h = g.headlines[i];
-    if (h.warn === 'Coast watch' && h.nat === me && h.region !== undefined && g.regions[h.region]?.ctrl === me) out.add(h.region);
+    if ((h.warn === 'Coast watch' || h.head?.startsWith('Coast watch')) && h.nat === me && h.region !== undefined && g.regions[h.region]?.ctrl === me) out.add(h.region);
   }
   return [...out];
 }

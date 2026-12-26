@@ -2658,6 +2658,8 @@ function landedOn(g: Game, att: string, d: string): boolean {
     && (r.ctrl === att || r.units.some((u) => u.nat === att && !u.dead)));
 }
 
+/** Months before the coast watch puts the same enemy's landing force on a card again though it has not grown. */
+const CARD_AGAIN = 12;
 export function coastReport(g: Game, att: string): void {
   const W = NAVY.watch;
   const n = g.nations[att];
@@ -2726,7 +2728,16 @@ export function coastReport(g: Game, att: string): void {
       const what = ours.length ? `${seen.coast.name} is within their reach, and a landing could come as soon as next month.`
         : sky === 'denied' ? `${seen.coast.name} is within their reach, but no landing force can cross while your fighters hold the sky over it, as they do now.`
         : `${seen.coast.name} is within their reach, and they could try a landing as soon as next month. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere.`;
-      warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${what}`, d, seen.coast.id, att);
+      // (The playtest of whole campaigns, 26 December 2026: this card filled the screen 142 times in 1,110 months, thirteen
+      // times in one German war, all for Hamburg; two in three said that no landing could cross, and Canada's one corps at
+      // Newcastle came back every few months.) A card stops the war, so it is kept for what is new: a landing that could
+      // come, by more corps than this enemy's last card counted, or once a year. The rest is a line in the month's news.
+      const text = `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${what}`;
+      const most = `coastMost:${att}`, told = `coastCard:${att}`, stale = g.turn - (g.flags[told] ?? -99) >= CARD_AGAIN;
+      if (ours.length || (sky !== 'denied' && (stale || seen.corps > (g.flags[most] ?? 0)))) {
+        if (!ours.length) { g.flags[most] = seen.corps; g.flags[told] = g.turn; }
+        warning(g, 'Coast watch', text, d, seen.coast.id, att);
+      } else headline(g, 'info', text, d, seen.coast.id, { head: `Coast watch: ${n.adj} ships gather at ${harbourName(seen.quay)}` });
     }
     else if (att === g.human) headline(g, 'info', `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen.quay.id);
   }

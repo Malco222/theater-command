@@ -271,7 +271,7 @@ describe('the coast watch', () => {
     // (The watch names the fullest quay in reach: more corps here than on any quay America has at the start.)
     for (let k = 0; k < NAVY.watch!.corps + 8; k++) quay(g, 'Sovetskaya Gavan', `Quay Corps ${k}`);
     coastReport(g, 'USA');
-    return g.headlines.filter((h) => h.warn === 'Coast watch' && h.nat === 'JAP').map((h) => h.text);
+    return g.headlines.filter((h) => (h.warn === 'Coast watch' || h.head?.startsWith('Coast watch')) && h.nat === 'JAP').map((h) => h.text);
   };
 
   it('names the quay with the switch off, and is silent about it with the switch on', () => {
