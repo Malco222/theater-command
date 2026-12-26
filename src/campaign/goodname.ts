@@ -273,10 +273,13 @@ export function warName(g: Game, on: string): string | null {
   const who = called(g, on);
   if (d.kind === 'came') { const xs = d.to.map((x) => called(g, x)); return `Your name: ${xs.length > 3 ? `${xs.slice(0, 2).join(', ')} and ${xs.length - 2} others` : list(xs)} will count you a friend for joining ${xs.length === 1 ? 'its' : 'their'} war.`; }
   const lost = viewers(g).filter((n) => n.id !== on && !atWar(g, g.human!, n.id) && viewOf(g, n.id).regard !== 'enemy');
-  const deeds = nameBook(g).deeds, had = deeds.length;
+  // (A question only reads: the deed is laid in the book for the count and taken out again, and a book that was not
+  // there before is not left behind, so that looking at the card leaves the save as it was.)
+  const was = g.goodname, deeds = nameBook(g).deeds, had = deeds.length;
   deeds.push({ kind: d.kind, to: d.to, turn: g.turn });
   const turned = lost.filter((n) => viewOf(g, n.id).regard === 'enemy').map((n) => called(g, n.id));
   deeds.length = had;
+  if (!was) delete g.goodname;
   const what = d.kind === 'truceBroke' ? `You signed a peace with ${who}, and the world will remember that you broke it.` : d.kind === 'turned' ? `${called(g, on, true)} was your ally. The world does not forget that.` : `You have no quarrel with ${who}, and its friends will remember it longest.`;
   return `Your name: ${what}${turned.length ? ` ${turned.length > 3 ? `${turned.slice(0, 3).join(', ')} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ''}`;
 }

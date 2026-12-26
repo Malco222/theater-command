@@ -159,6 +159,11 @@ describe('Your word follows you: how a country sees him', () => {
   it('going to war beside an ally is remembered, and the question says so first', () => {
     const g = seat(italy);
     expect(N.warName(g, 'FRA')).toBe('Your name: Germany will count you a friend for joining its war.');
+    // (The question only reads: looking at a war that would cost him his name leaves no book behind, and the save as it was.)
+    const was = saveGame(g);
+    expect(N.warName(g, 'YUG')).toMatch(/^Your name: You have no quarrel with Yugoslavia, and its friends will remember it longest\./);
+    expect(g.goodname).toBeUndefined();
+    expect(saveGame(g)).toBe(was);
     expect(orderDeclare(g, 'FRA')).toBe(true);
     expect(g.goodname!.deeds).toEqual([{ kind: 'came', turn: g.turn, to: ['GER'] }]);
     expect(v(g, 'GER')).toBe(65);
@@ -319,9 +324,17 @@ describe('Your word follows you: allies who notice', () => {
     expect(book.letters).toHaveLength(1);
     expect(book.letters[0].buttons.map((b) => b.label)).toEqual(['COUNT ON ME', 'NOT NOW']);
     expect(book.letters[0].buttons[1].tip).toBe('It is in danger, and will remember that you said no. Saying nothing at all is worse.');
+    // (The page under his part says where the letter lies, not that nobody minds; and after his yes, whose word he has given.)
+    g.goodname!.shrugged = g.turn - 3;
+    expect(press(g, 'table:name').name!.part!.note).toBe('Germany has called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.');
+    press(g, 'table:leave');
     const no = clone(g);
     expect(press(no, book.letters[0].buttons[1].act).note).toBe('You say not now. Germany is in danger, and it will remember.');
     expect(no.goodname!.deeds.at(-1)!.kind).toBe('refused');
+    expect(press(no, 'table:name').name!.part!.note).not.toMatch(/do not mind/);
+    const yes = clone(g);
+    expect(press(yes, book.letters[0].buttons[0].act).note).toBe('You give your word. Germany counts on you.');
+    expect(press(yes, 'table:name').name!.part!.note).toBe('Germany counts on your word. Keep it, and the whole alliance hears of it.');
     month(g); month(g);
     expect(g.goodname!.deeds.map((d) => d.kind)).toContain('silent');
     expect(M.council(g).letters ?? []).toEqual([]);

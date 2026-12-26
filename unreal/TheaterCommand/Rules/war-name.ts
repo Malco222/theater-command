@@ -123,7 +123,14 @@ function partOf(g: Game): NamePart | null {
   const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : 'A LIGHT SHARE';
   const tone: NameTone = P.excuse ? 'dim' : P.light ? 'bad' : P.full ? 'good' : 'fair';
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
-  const note = P.excuse ?? (P.light ? `Your part has been light for ${idle === 1 ? 'a month' : `${Math.max(idle, 1)} months`}. ${idle < N.NAME.calls.idle ? 'Allies notice after three.' : B?.shrugged !== undefined ? 'Your allies do not mind for now: their own war goes well. That changes when it turns.' : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
+  // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
+  // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
+  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call).map((l) => bare(g, l.nat)))];
+  const given = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => bare(g, v.to)))];
+  const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
+  const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
+    : given.length ? `${listed(given)} ${given.length === 1 ? 'counts' : 'count'} on your word. Keep it, and the whole alliance hears of it.`
+    : P.excuse ?? (P.light ? `Your part has been light for ${idle === 1 ? 'a month' : `${Math.max(idle, 1)} months`}. ${idle < N.NAME.calls.idle ? 'Allies notice after three.' : shrug ? 'Your allies do not mind for now: their own war goes well. That changes when it turns.' : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
     : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and your allies will remember it.` : 'Your allies see that you carry your share.') : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
   return {
     head: `YOUR PART IN THE WAR OF ${(a?.name ?? 'the alliance').toUpperCase()}`, badge, tone, note,
