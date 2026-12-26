@@ -1069,7 +1069,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (front && !cameWith(g, nat, a, front.foe)) {
     const about = a.row.id === 'hold' || a.row.id === 'relief' || (a.at >= 0 && (g.regions[a.at].ctrl === front.foe || (a.row.id === 'theatre' && stretchName(g, g.regions[a.at]) === stretchName(g, g.regions[front.step]))));
     if (about) g.flags[`aim:vs:${front.foe}`] = 1;
-    else {
+    else if (a.at >= 0 || placeToName(g, nat)) {
       close(4);
       tell(g, nat, frontFirst(g, front.foe), wordsOf(g, nat, a).title, a.at);
       return null;
@@ -1195,6 +1195,28 @@ function nextOf(g: Game, nat: string): AimKept | null {
   return a;
 }
 
+/** nextOf, with its shores and fair targets looked up once. */
+function nextNow(g: Game, nat: string): AimKept | null {
+  shoresMemo = null;
+  fairMemo = { g: null, nat: '', least: 0, out: [] };
+  try { return nextOf(g, nat); } finally { shoresMemo = null; fairMemo = null; }
+}
+
+/**
+ * (The newcomer's playtest of 26 December 2026: France's first card said that "New research" was set, was set aside for the
+ * war with Germany, and that "A bigger army" was set, all in one month, because the player had sent the corps up that his list
+ * told him to send.) Whether an aim with a place of its own could be laid today if the open one, which has none, were set aside
+ * for a front that has just opened. If not, the front has nothing better to offer yet, and the open aim stands.
+ */
+function placeToName(g: Game, nat: string): boolean {
+  const open = g.flags['aim:open'], end = g.flags['aim:end'];
+  delete g.flags['aim:open']; g.flags['aim:end'] = 4;
+  try { return (nextNow(g, nat)?.at ?? -1) >= 0; } finally {
+    g.flags['aim:open'] = open;
+    if (end === undefined) delete g.flags['aim:end']; else g.flags['aim:end'] = end;
+  }
+}
+
 /**
  * Lays an aim if the player has none open: the first row of the ladder, tried from the one after the last aim laid and
  * going round, that fits his position today, can be done, is not already true and is not the last aim over again (a
@@ -1219,10 +1241,7 @@ function nextOf(g: Game, nat: string): AimKept | null {
 export function layAim(g: Game, nat: string): string | null {
   const me = g.nations[nat];
   if (!nextAimOn(g) || g.flags['aim:open'] === 1 || !me || !me.alive) return null;
-  shoresMemo = null;
-  fairMemo = { g: null, nat: '', least: 0, out: [] };
-  let a: AimKept | null = null;
-  try { a = nextOf(g, nat); } finally { shoresMemo = null; fairMemo = null; }
+  const a = nextNow(g, nat);
   if (!a) return null;
   for (const k of ['aim:at', 'aim:need', 'aim:end', 'aim:peace']) delete g.flags[k];
   // (The great fronts as they stand on the day: only one that opens later sets this aim aside.)
