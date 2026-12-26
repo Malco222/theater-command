@@ -46,7 +46,7 @@ function aimHere(s: Game, u: BoardUnit, w?: Wish): Aim {
 
 /** The roads to every unit he wished for that is not ordered yet, each with the first call of those pressed before it. `home` is the board of the whole country, `money` and `gain` as the screen shows them. */
 export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: number) {
-  const nat = s.human!, on = wishesOf(s, nat).filter((w) => w.came === undefined), pool = menPool(s, nat);
+  const nat = s.human!, on = wishesOf(s, nat).filter((w) => w.came === undefined), stood = menPool(s, nat), pool = stood && { ...stood, paid: shown(stood.paid ?? 0) }; // (in the money the screen shows, as all of this)
   const card = (w: Wish): BoardUnit | undefined => home?.units.find((u) => bare(u.key) === w.key);
   const going = on.flatMap((w) => { const u = w.order === undefined ? card(w) : undefined; return u ? [{ w, aim: aimHere(s, u, w) }] : []; });
   const lay = (aims: Aim[]): Plan => plan(s, nat, aims, money, gain, pool), begun: Aim[] = going.map((x) => ({ ...x.aim, first: 1 }));

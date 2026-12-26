@@ -27,6 +27,7 @@ import { FAR, type BoardRoad, type BoardUnit, type RaiseBoard } from './raiseboa
 import { harbourSite, yardLevel } from './arsenal';
 import { armySize, draftsPace, headline, theName } from './game';
 import { classNow, menLeft, menRules, menSpare } from './manpower';
+import { riflesStand } from './rifles';
 import { asideOf, monthsFor, putAside, stopResearch, takeUp, teamsOf, techById, techOf, workOf } from './tech';
 import { townName } from './towns';
 import type { Build, Game } from './types';
@@ -104,6 +105,7 @@ export function aimOf(g: Game, u: BoardUnit, w?: Wish): Aim {
   const at = u.city >= 0 ? u.city : u.road.works?.what === 'factory' ? u.road.works.region : -1, part = w?.ask !== undefined && u.men > w.ask ? w.ask / u.men : 1;
   return {
     name: u.name, cost: u.cost * part, men: u.men * part, turns: u.turns, city: u.city, where: g.regions[at] ? townName(g.regions[at]) : '', road: u.road,
+    ...(u.rifles > 0 ? { rifles: u.men * part } : {}),
     ...(w ? { day: w.due - g.turn, gives: yieldOf(w) } : {}),
   };
 }
@@ -140,6 +142,8 @@ export interface Aim {
   name: string; cost: number; turns: number; where: string; road: BoardRoad;
   /** The men it takes, in divisions' worth, and the city its card names. */
   men: number; city?: number;
+  /** What it takes of the store of rifles, in divisions' worth: of a country that arms its new corps from one. */
+  rifles?: number;
   /** The turns until his staff can take a step for it: 1 once it has done this month's. */
   first?: number;
   /** The turns until the day it was promised for, and how many turns it may still be put off while it waits for men (yieldOf): of a wish alone. */
@@ -158,12 +162,19 @@ export const worksText = (g: Game, w: NonNullable<BoardRoad['works']>): string =
   return w.what === 'factory' ? (w.costs.length > 1 ? `${w.costs.length} factories in ${at}` : `Factory in ${at}`) : harbourSite(g, g.human ?? '', r) && yardLevel(g, r) < 1 ? `Harbour at ${at}` : `Shipyard at ${at}`;
 };
 
-/** The reserve of men as a road reckons with it, in divisions' worth: what is there today, what a turn brings, and what the armies in the field are `short` of and draw first, at most `rate` a turn. */
-export interface Pool { have: number; month: number; short: number; rate: number }
+/**
+ * The reserve of men as a road reckons with it, in divisions' worth: what is there today, what a turn brings, and what
+ * the armies in the field are `short` of and draw first, at most `rate` a turn, each division of it `paid` for from the
+ * treasury. (The sweep of 26 December 2026: Japan, whose war in China takes 500 a month in replacements, was promised
+ * every force a month early.) And the store of `rifles` of a country that arms its new corps from one: four corps at
+ * once were each promised the same rifles in China, and came four turns late.
+ */
+export interface Pool { have: number; month: number; short: number; rate: number; paid?: number; rifles?: { have: number; month: number } | null }
 export function menPool(g: Game, nat: string): Pool | null {
   if (!menRules(g)) return null;
-  const have = Math.max(0, menLeft(g, nat));
-  return { have, month: classNow(g, nat), short: Math.max(0, have - menSpare(g, nat)), rate: PRODUCTION.manpower * draftsPace(g, nat) * Math.max(g.nations[nat].armyPeak, armySize(g, nat)) };
+  const have = Math.max(0, menLeft(g, nat)), store = riflesStand(g, nat, 1);
+  return { have, month: classNow(g, nat), short: Math.max(0, have - menSpare(g, nat)), rate: PRODUCTION.manpower * draftsPace(g, nat) * Math.max(g.nations[nat].armyPeak, armySize(g, nat)),
+    paid: PRODUCTION.replacementCost, rifles: store && store.need > 0 ? { have: store.stock / store.need, month: store.inflow / store.need } : null };
 }
 
 const MOST = 100, eps = 1e-6;
@@ -234,8 +245,10 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
   }
   // The money and the men are spoken for in the order of the units, each at the first turn that puts off none before it.
   // (What his staff's other desks and he himself are told is free leaves a whole turn's income over.)
-  const aside = Math.max(0, gain), spare = SPARE * aside, purse = new Store(turns.map((t) => money + gain * t), spare);
-  const reserve = pool && new Store(turns.map((t) => Math.max(0, pool.have + pool.month * t - Math.min(pool.short, pool.rate * t))));
+  const aside = Math.max(0, gain), spare = SPARE * aside, drawn = (t: number): number => (pool ? Math.min(pool.short, pool.rate * t) : 0);
+  const purse = new Store(turns.map((t) => money + gain * t - (pool?.paid ?? 0) * drawn(t)), spare);
+  const reserve = pool && new Store(turns.map((t) => Math.max(0, pool.have + pool.month * t - drawn(t))));
+  const arms = pool?.rifles && new Store(turns.map((t) => pool.rifles!.have + pool.rifles!.month * t));
   const free = new Map<string, number>(), taken = new Map<string, [number, number][]>(); // (each place that builds: the turn it is free, and when it is spoken for)
   for (const a of aims) for (const l of a.road.lines) free.set(l.id, l.free);
   const put = new Map<string, { n: number; end: number }>(); // (the works begun for one of them, and the turn they stand: the next that needs them pays for none twice)
@@ -255,13 +268,13 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
     if (W && W.costs.length > (went?.n ?? 0)) put.set(site, { n: W.costs.length, end });
     const learned = a.road.tech.reduce((t, id) => Math.max(t, s.done.includes(id) ? 0 : seen.get(id)?.to ?? MOST), 0);
     if (a.call && reserve && a.road.called < MOST) reserve.add(Math.max(0, a.men - reserve.room(a.road.called)), a.road.called);
-    const own = Math.max(first, learned, end, a.road.line, a.road.arms);
+    const rifles = arms && a.rifles ? arms.when(a.rifles, 0) : a.road.arms, own = Math.max(first, learned, end, a.road.line, rifles);
     /** A line that is free in this turn, and for as long as the unit is built there: in the card's own city before others. */
     const lineAt = (t: number): string | null => {
       const l = a.road.lines.filter((x) => (free.get(x.id) ?? 0) <= t && !(taken.get(x.id) ?? []).some(([p, q]) => p < t + a.turns && q > t));
       return (l.find((x) => x.id.startsWith(`${a.city ?? -1}:`)) ?? l[0])?.id ?? null;
     };
-    const lined = (t: number): boolean => !a.road.lines.length || lineAt(t) !== null, manned = (t: number): boolean => (reserve ? reserve.room(t) >= a.men - eps : t >= a.road.men);
+    const lined = (t: number): boolean => (!a.road.lines.length || lineAt(t) !== null) && !(arms && a.rifles && arms.room(t) < a.rifles - eps), manned = (t: number): boolean => (reserve ? reserve.room(t) >= a.men - eps : t >= a.road.men);
     let line = own; while (line < MOST && !lined(line)) line++;
     // (Men who are there today and drawn by the armies before all else is ready are men it waits for: Finland's heavy tanks came ten turns later in May 1940, and "its research takes longer" was the reason given.)
     let men = reserve ? reserve.when(a.men, 0) : a.road.men;
@@ -277,14 +290,14 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
     out.at[i] = at;
     const id = lineAt(at);
     if (id !== null) { taken.set(id, [...(taken.get(id) ?? []), [at, at + a.turns]]); out.city[i] = Number(id.split(':')[0]); }
-    purse.take(a.cost, at); reserve?.take(a.men, at);
+    purse.take(a.cost, at); reserve?.take(a.men, at); if (a.rifles) arms?.take(a.rifles, at);
     out.money[i] = had - purse.free(aside); out.heads[i] = stood - (reserve?.free() ?? 0);
     for (const x of a.road.tech) { const t = seen.get(x); if (t) legs.push({ k: 'tech', text: techById(x)!.name, from: t.from, to: t.to }); }
     if (W) legs.push({ k: W.what, text: worksText(g, W), from: Math.max(0, from), to: end });
     const freed = Math.max(a.road.line, line > own ? line : 0);
     if (freed > 0) legs.push({ k: 'line', text: FREED[a.road.lines[0]?.id.split(':')[1] ?? ''] ?? (a.road.lines.length ? 'A place comes free' : 'The works open'), from: a.road.line > 0 ? 0 : own, to: freed });
     if (men > 0) legs.push({ k: 'men', text: 'Men come of age', from: 0, to: men });
-    if (a.road.arms > 0) legs.push({ k: 'arms', text: 'Rifles come in', from: 0, to: a.road.arms });
+    if (rifles > 0) legs.push({ k: 'arms', text: 'Rifles come in', from: 0, to: rifles });
     if (at > there) legs.push({ k: 'money', text: 'Saving up', from: there, to: at });
     legs.push({ k: 'build', text: a.where ? `Built in ${a.where}` : a.road.lines[0]?.id.includes(':abroad:') ? 'Shipped to you' : 'Built', from: at, to: at + a.turns });
     out.roads[i].ready = at + a.turns;
