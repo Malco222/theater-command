@@ -127,7 +127,7 @@ namespace
 			}
 		}
 		Check(Unread == 0, "every file reads", Fmt("%.0f do not", Unread));
-		Check(All.size() == 22 && Guns == 178, "ships and guns", Fmt("%.0f and %.0f", static_cast<double>(All.size()), Guns));
+		Check(All.size() == 23 && Guns == 194, "ships and guns", Fmt("%.0f and %.0f", static_cast<double>(All.size()), Guns));
 		Check(OddMm == 0 && NoneOf == 0, "all of 88 to 205 mm, each with barrels of its own", Fmt("%.0f", OddMm + NoneOf));
 		Check(Narrow == 0, "each turns 60 degrees at least", Fmt("%.0f to %.0f, ", Least, Widest) + Worst);
 		Check(Wrong == 0, "each can point straight out from its own side", Fmt("%.0f cannot", Wrong));
