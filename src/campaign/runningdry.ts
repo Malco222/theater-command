@@ -17,7 +17,7 @@ import { burnOf, groundHelps, lately, restingOver } from './groundstaff';
 import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
 import { lookAt, whatIf } from './look';
 import { oddsWord } from './seaplan';
-import { NAVY, atSea, fleetName, inPassage, seaRoutes, shipCount } from './navy';
+import { NAVY, atSea, fleetName, inPassage, numberWord, seaRoutes, shipCount } from './navy';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
 import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, laneShutSea, lanesTo, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
@@ -159,6 +159,8 @@ export const slightShort = (b: Book): boolean => shortNow(b) && felt(b.effects.l
 export interface DryHelp {
   text: string;
   gain: number;
+  /** What it is, in a word or three: the page puts it before the figure, so that its rows can be told apart at a glance ("Up to 43.2 a month" stood over five rows in a row). */
+  head?: string;
   region: number;
   /** A loss that nothing he can do brings back: said on the page, where the books show it, and never as advice. */
   gone?: boolean;
@@ -285,10 +287,10 @@ function laneHelp(g: Game, nat: string, l: Lane, good: Good, oilShort = false): 
     const row = RES.lanes.find((x) => x.id === l.id), foes = [row?.source, ...(row?.shutBy ?? []), RES.deals.find((x) => x.id === l.id)?.seller].filter((x): x is string => !!x && !!g.nations[x] && atWar(g, x, nat));
     const peace = !gone && region < 0 && foes.length > 0, back = peace ? ` Only peace with ${list(foes.map((x) => theName(g.nations[x])))} opens it again.` : l.kind === 'land' && region >= 0 ? ` It comes again once ${placeName(g.regions[region].name)} is out of enemy hands.` : '';
     const shut = gone || peace ? null : seaShut(g, nat, l.id, oilShort);
-    return { text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}${shut ? ` ${shut.text}` : ''}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}), ...(shut?.sea ? { sea: shut.sea } : {}), ...(shut?.holder ? { holder: shut.holder } : {}) };
+    return { head: up(l.name), text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}${shut ? ` ${shut.text}` : ''}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}), ...(shut?.sea ? { sea: shut.sea } : {}), ...(shut?.holder ? { holder: shut.holder } : {}) };
   }
-  if (l.kind !== 'sea') return { text: `${up(l.name)} is losing ${num(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
-  return { text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
+  if (l.kind !== 'sea') return { head: up(l.name), text: `${up(l.name)} is losing ${num(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
+  return { head: `Raiders on ${l.name}`, text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
 }
 
 /** What a neutral sells this month that he could still bid for. `ways`: the open sea lanes, looked up once for all of them. */
@@ -304,7 +306,7 @@ function saleHelp(g: Game, nat: string, good: Good, ways: TradeCtx): DryHelp[] {
   }
   if (!out.length) return [];
   const best = out.sort((a, b) => b.gives - a.gives).slice(0, 3);
-  return [{ text: `For sale this month, for ${inMonths(BARGAINS.term)}: ${list(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
+  return [{ head: 'For sale', text: `For sale this month, for ${inMonths(BARGAINS.term)}: ${list(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
 }
 
 function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
@@ -317,12 +319,12 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
     if (r.owner === nat && r.ctrl !== nat && !allied(g, nat, r.ctrl) && !fieldOverseas(r)) {
       mine.add(r.id);
       const gives = fieldYield(g, r, nat);
-      if (gives >= 0.05) out.push({ text: `Your own oilfield at ${at} is in the hands of ${theName(g.nations[r.ctrl])}: taken back, it gives ${num(gives)} a month.`, gain: gives, region: r.id });
+      if (gives >= 0.05) out.push({ head: `Your oilfield at ${at}`, text: `Your own oilfield at ${at} is in the hands of ${theName(g.nations[r.ctrl])}: taken back, it gives ${num(gives)} a month.`, gain: gives, region: r.id });
     } else if (r.ctrl === nat) {
       const burnt = fieldOut(g, r), held = oilHeld(g, r), whole = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : RES.oil.occupied);
       const left = (g.flags[`oilout:${r.id}`] ?? 0) - g.turn;
-      if (burnt > 0 && left > 0) out.push({ text: `The wells at ${at} were set on fire and give ${pc(burnt)} less for ${inMonths(left)} more. Guard them from sabotage.`, gain: whole * burnt, region: r.id });
-      if (held >= 0.05) out.push({ text: `Enemy bombers keep ${pc(held)} of the oil works at ${at} shut: fighters based near them can stop the raids.`, gain: whole * held, region: r.id });
+      if (burnt > 0 && left > 0) out.push({ head: `Wells on fire at ${at}`, text: `The wells at ${at} were set on fire and give ${pc(burnt)} less for ${inMonths(left)} more. Guard them from sabotage.`, gain: whole * burnt, region: r.id });
+      if (held >= 0.05) out.push({ head: `Bombers over ${at}`, text: `Enemy bombers keep ${pc(held)} of the oil works at ${at} shut: fighters based near them can stop the raids.`, gain: whole * held, region: r.id });
     }
   }
   for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'oil', shortNow(v.oil)); if (h) out.push(h); }
@@ -332,6 +334,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   if (near.length) {
     const one = near.length === 1;
     out.push({
+      head: one ? 'An oilfield within reach' : 'Oilfields within reach',
       text: `${one ? 'An oilfield' : 'Oilfields'} within your reach and not in your hands: ${list(near.map((x) => `${placeName(x.r.name)} (${theName(g.nations[x.r.ctrl])}${atWar(g, nat, x.r.ctrl) ? '' : ', at peace with you'}; ${num(x.gives)} a month for you)`))}.`,
       gain: near.reduce((n, x) => n + x.gives, 0), region: near[0].r.id,
     });
@@ -345,7 +348,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
     for (const id of T.done) had += TECH.techs.find((t) => t.id === id)?.oil ?? 0;
     for (const r of g.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) works += workingFactories(g, r) * (1 - oilHeld(g, r));
     const gives = (plantRate(g, nat, had + next.oil!) - (had ? plantRate(g, nat, had) : 0)) * works;
-    if (gives >= 0.3) out.push({ text: T.work.some((w) => w.id === next.id) ? `Your research team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1, research: true });
+    if (gives >= 0.3) out.push({ head: next.name, text: T.work.some((w) => w.id === next.id) ? `Your research team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1, research: true });
   }
   // Where the most of it goes, for what can be told to burn less. (The same playtest, J52: he flew no raid for a month to
   // save oil, and it saved none. An air group burns the same flying or idle, resources.ts oilUse, so that is said.)
@@ -357,17 +360,25 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   // the order that pulls it: groundstaff.ts. What standing the quiet groups down would save ranks with the other gains,
   // by its size; the groups that already stand down are said under "where it goes", however little the rest burn.)
   const ground = groundHelps(g, nat, air);
-  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? {} : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}), ...(x.near ? { near: x.near } : {}) }); }
+  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ head: 'Quiet air groups', text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? {} : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}), ...(x.near ? { near: x.near } : {}) }); }
   else if (air >= least) drains.push({ a: air, gain: 0, text: `Aircraft burn ${num(air)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
   // (The playtest of 25 December 2026: "the bigger saving on the page has no button". Where he has fleets at sea that he
   // can order in from the page, what that would save ranks with the other gains by its size, and is said also where
   // the ships are not the largest burner, while the stock runs down and it is half a point a month or more.)
   // (The same playtest, on the mended page: "the savings are said without their price". With the fleets in, raiders
   // took more of what the lanes carried, and a sea of the oil lane was closed. One sentence says what guarding is for.)
+  // (26 December 2026, Britain of May 1942: "Up to 15 a month" stood over this row, while the fleet that burns the most
+  // keeps 16 a month of oil from the raiders. What it promises is what is left once the lanes have lost theirs.)
   const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing. A fleet on a lane's sea keeps raiders off its cargoes, and with your aircraft keeps that sea open.`;
   if ((sea >= least || (b.net < 0 && inPort >= 0.5)) && navyAllowance(g, nat) <= 0) {
-    if (inPort >= 0.05 && fleetsAtSea(g, nat).length) out.push({ text: shipsText, gain: inPort, region: -1, fleets: true });
-    else drains.push({ a: sea, gain: inPort, text: shipsText });
+    const all = inPort >= 0.05 ? fleetsAtSea(g, nat) : [], idle = all.filter((x) => x.can && x.saves >= 0.05), earn = all.filter((x) => x.can && x.saves < 0.05);
+    const gain = idle.length ? savedInPort(g, nat, idle) : 0;
+    if (!all.length) drains.push({ a: sea, gain: inPort, text: shipsText });
+    else if (gain < (earn.length ? 0.3 : 0.05)) drains.push({ a: sea, gain: 0, text: `Ships at sea burn ${num(sea)} a month${earn.length ? ', and earn it back: without them raiders would sink more oil on your lanes than they burn' : ''}.` });
+    else out.push({
+      head: 'Fleets into harbour', gain, region: -1, fleets: true,
+      text: !earn.length ? shipsText : `Ships at sea burn ${num(sea)} a month. ${earn.length === 1 ? `${up(fleetName(earn[0]))} earns its oil` : `${up(numberWord(earn.length))} of your fleets earn their oil`} by keeping raiders off your lanes. In harbour ${idle.length > 4 ? `the other ${numberWord(idle.length)}` : list(idle.map(fleetName))} would save ${num(gain)} a month${idle.length > 1 ? ' together' : ''}.`,
+    });
   }
   if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and lorried troops burn ${num(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
   out.push(...grounds);
@@ -375,8 +386,8 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   return out;
 }
 
-/** One of his fleets at sea, for the OIL page: what it burns a month where it is and what it would burn in harbour, what it is doing there, and whether it can be ordered in from the page. */
-export interface FleetAtSea { id: number; name: string; port: string; now: number; harbour: number; text: string; can: boolean }
+/** One of his fleets at sea, for the OIL page: what it burns a month where it is and what it would burn in harbour, what that would save once his lanes have lost what it guards (`saves`, 0 where it earns its oil at sea), what it is doing there, and whether it can be ordered in from the page. */
+export interface FleetAtSea { id: number; name: string; port: string; now: number; harbour: number; saves: number; text: string; can: boolean }
 
 /**
  * His fleets at sea, the one that would save the most first (the Pacific playtest of 25 December 2026: "Ships at sea
@@ -406,7 +417,7 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
     const b = fleetBurn(g, f), now = b.now * k, harbour = b.harbour * k;
     if (now - harbour < 0.05) continue;
     const sea = g.seas[f.zone], where = sea ? seaWhere(sea.name) : 'at sea';
-    if (inPassage(f)) { out.push({ id: f.id, name: f.name, port: f.port, now, harbour, can: false, text: `On passage to ${f.port}: it comes into harbour there by itself, and burns ${num(harbour)} a month once it lies there.` }); continue; }
+    if (inPassage(f)) { out.push({ id: f.id, name: f.name, port: f.port, now, harbour, saves: 0, can: false, text: `On passage to ${f.port}: it comes into harbour there by itself, and burns ${num(harbour)} a month once it lies there.` }); continue; }
     const lane = f.stance === 'escort' ? seaRoutes(g).find((r) => r.id === f.lane)?.name ?? 'a shipping lane' : '';
     const doing = lane ? `Escorting ${lane} ${where}` : f.stance === 'raid' ? `Raiding ${where}` : f.stance === 'hunt' ? `Hunting submarines ${where}` : `On patrol ${where}`;
     const saved = now - harbour, less = without(f);
@@ -414,11 +425,20 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
     const fought = lane ? (lanes ? '' : 'As things stand that lane would lose next to nothing without it.') : L.seas.includes(f.zone) ? 'Your side has fought there since last month.' : struck(f) ? 'Its aircraft have struck from there since last month.' : 'Your side has fought no sea fight there since last month.';
     const gives = [fought, lanes].filter(Boolean).join(' ');
     out.push({
-      id: f.id, name: f.name, port: f.port, now, harbour, can: true,
+      id: f.id, name: f.name, port: f.port, now, harbour, saves: Math.max(0, saved - less), can: true,
       text: `${doing}, from ${f.port}. In harbour it would burn ${num(harbour)} a month, ${num(now - harbour)} less. ${gives}${f.task ? ' It is a task force: sent into harbour it is released from its standing job.' : ''}`,
     });
   }
-  return out.sort((a, b) => (b.now - b.harbour) - (a.now - a.harbour) || a.id - b.id);
+  return out.sort((a, b) => b.saves - a.saves || (b.now - b.harbour) - (a.now - a.harbour) || a.id - b.id);
+}
+
+/** What these fleets of his would save a month if all of them lay in harbour, once his lanes have lost what they guard together. */
+function savedInPort(g: Game, nat: string, them: FleetAtSea[]): number {
+  const lanesOil = (): number => lanesTo(g, nat).reduce((sum, l) => sum + l.oil, 0), brings = lanesOil();
+  const fleets = them.map((x) => g.fleets.find((f) => f.id === x.id)!), was = fleets.map((f) => f.stance);
+  let less = 0;
+  try { for (const f of fleets) f.stance = 'port'; less = Math.max(0, brings - whatIf(lanesOil)); } finally { fleets.forEach((f, i) => { f.stance = was[i]; }); }
+  return Math.max(0, them.reduce((n, x) => n + x.now - x.harbour, 0) - less);
 }
 
 function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
@@ -436,15 +456,16 @@ function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHe
   if (farm?.sup && towns) {
     const each = farm.sup, all = towns * each, asked = Math.ceil(-b.net / each - 1e-9);
     out.push({
+      head: 'Farms in your towns',
       text: `Build farms: each level sends ${num(each)} more a month, and ${towns === 1 ? 'one town of yours has' : `${towns} towns of yours have`} the builders free for it.${b.net < 0 && asked <= towns ? ` ${asked === 1 ? 'One' : up(String(asked))} would cover what is missing.` : ''} Open ${townsDoor()}${buildDoorOn() ? ' and look at the towns' : ''}.`,
       gain: all, region: -1,
     });
   }
   const back = wrecked * RES.sup.factory;
-  if (back >= 0.5) out.push({ text: `Wrecked factories at home cost ${num(back)} a month, the most of it at ${townName(g.regions[worst])}: repair them (DAMAGED TOWNS).`, gain: back, region: worst });
+  if (back >= 0.5) out.push({ head: 'Wrecked factories', text: `Wrecked factories at home cost ${num(back)} a month, the most of it at ${townName(g.regions[worst])}: repair them (DAMAGED TOWNS).`, gain: back, region: worst });
   out.push(...saleHelp(g, nat, 'sup', ways));
   // (What his bread trains take leaves the depots beside the month's books, bread.ts: the figure above does not have it.)
-  if (runsOf(g, nat).length) { const bill = breadBill(g, nat); if (bill >= 0.05) out.push({ text: `Your BREAD TRAINS take ${num(bill)} a month more out of these depots.`, gain: bill, region: -1 }); }
+  if (runsOf(g, nat).length) { const bill = breadBill(g, nat); if (bill >= 0.05) out.push({ head: 'Bread trains', text: `Your BREAD TRAINS take ${num(bill)} a month more out of these depots.`, gain: bill, region: -1 }); }
   const army = b.spend.find((l) => l.key === 'army')?.amount ?? 0;
   if (army >= b.need / 4) out.push({ text: `The army in the field uses ${num(army)} a month: ten more divisions would use ${num(RES.sup.perDiv * 10)} more.`, gain: 0, region: -1, drain: true });
   return out;

@@ -23,7 +23,7 @@ load	feel4-ger-dec1941.save.json
 # "At this rate the oil depots last 1 more month: 42.4 is left, 14 a month comes in and 39.1 goes out." / "The depots
 # hold 312.4 at this month's rate of use." / "Once they are empty: tanks and lorried troops attack 32% weaker and defend 16%
 # weaker; they lose one move a month; aircraft are worth 32% less in every fight; the fleet is 26% less fit for sea."
-# Then the block WHAT YOU CAN DO, the entry that brings most first: "Up to 9.3 a month", "Research Synthetic fuel and
+# Then the block WHAT YOU CAN DO, the entry that brings most first: "Synthetic fuel and rubber · up to 9.3 a month", "Research Synthetic fuel and
 # rubber: it would make about 9.3 a month in your factories.", with a button OPEN RESEARCH. Where a place is meant, its entry
 # has a button SHOW ON THE MAP. Below it the block YOUR FLEETS AT SEA, each fleet with a button INTO HARBOUR, then
 # COMES IN EACH MONTH · 14 and GOES OUT EACH MONTH · 39.1, perhaps under the fold: the page must scroll there

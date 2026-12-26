@@ -160,7 +160,7 @@ describe('the order that puts back the groups in reach of that sea', () => {
     TC().load(scene); TC().r2Ship(SHIP);
     const z = strait(game());
     const row = can()[0];
-    expect(row.title).toBe('Up to 11.4 a month');
+    expect(row.title).toBe('The southern oil lane  \u00B7  up to 11.4 a month');
     expect(row.lines[0].startsWith(LANE)).toBe(true);
     const mobile = game().fleets.find((x) => x.name === 'Mobile Fleet')!.id;
     expect(row.buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['BACK ON PATROL OVER THAT SEA', `ground:sea:${z}`, true], ['THE MOBILE FLEET', `open:fleet:${mobile}`, true]]);
