@@ -9,12 +9,15 @@
 #include "laid_stub.h"
 
 #include "Battle/LandBattle.h"
+#include "Battle/LandBladesNear.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandCrater.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandField.h"
 #include "Battle/LandGrass.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandHulk.h"
+#include "Battle/LandLeavesNear.h"
 #include "Battle/LandScape.h"
 #include "Battle/LandSight.h"
 #include "Battle/LandTopple.h"
@@ -32,7 +35,12 @@ struct FLandBattleState
 	LandCrater::Field Holes;
 	LandCrater::Ruts Ruts;
 	LandHulk::Yard OldWrecks;
+	std::unique_ptr<LandGrassFire::Fires> Fires; // (burning fields: none while a field is laid)
 };
+
+// The two switches whose own files read the game's settings: 0, as they come.
+namespace LandBladesNear { int Asked() { return 0; } }
+namespace LandLeavesNear { int Asked() { return 0; } }
 
 namespace
 {
@@ -44,6 +52,8 @@ namespace
 namespace LandParts
 {
 #include "cut_parts.inl"
+	// (the shell holes' own way to a mesh with a plain far level: cut along with the others, asked by nothing here)
+	[[maybe_unused]] static const auto HolesMeshes = &GroundMeshFar;
 
 	static bool OnTrial(const char* Word)
 	{
