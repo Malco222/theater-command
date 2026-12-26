@@ -9,6 +9,7 @@ import { fleetsOf, sail, zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import { staffOnRaid, type MonthScramble } from '../unreal/TheaterCommand/Rules/scramble-offer';
+import { raidWords } from '../unreal/TheaterCommand/Rules/scramble-demo';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -181,5 +182,12 @@ describe('the great raid by day', () => {
     expect(staffOnRaid(0.35)).toBe('Your staff expects to turn it back: about 65 times in 100.');
     expect(staffOnRaid(0.5)).toBe('It could go either way: your staff would turn it back about 50 times in 100.');
     expect(staffOnRaid(0.8)).toBe('Your staff fears it gets through: it would turn it back only about 20 times in 100.');
+  });
+
+  it('says about how many, not to the last aircraft', () => {
+    const words = raidWords({ adj: 'German', name: 'Kent', bombers: 500, escorts: 422, fighters: 1599, groups: ['No. 11 Group'] });
+    expect(words).toBe('A German raid is heading for Kent: about 500 bombers, with 420 fighters as escort. About 1,600 of your fighters can rise to meet it (No. 11 Group).');
+    expect(raidWords({ adj: 'Italian', name: 'the Somme', bombers: 44, escorts: 0, fighters: 91, groups: [] }))
+      .toBe('An Italian raid is heading for the Somme: about 44 bombers, with no escort. About 91 of your fighters can rise to meet it.');
   });
 });

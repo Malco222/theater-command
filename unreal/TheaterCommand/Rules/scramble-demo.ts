@@ -31,6 +31,7 @@
 import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import { launchRaid, planRaid, raidTargets, type RaidKind } from '../../../src/campaign/airwar';
 import { airTicket } from '../../../src/battle/air/ticket';
+import { placeName } from '../../../src/campaign/game';
 import { loadGame, saveGame } from '../../../src/campaign/save';
 import type { Game } from '../../../src/campaign/types';
 
@@ -67,7 +68,8 @@ export const DEMO_NOTE = 'That was a demonstration of the scramble: nothing was 
 /** One raid offered, as TC.scrambleStart flies it. */
 interface Offered { kind: RaidKind; target: number; nat: string; ids: number[] }
 
-const scrambleCount = (n: number): string => n.toLocaleString('en');
+/** ("about 422 fighters" is no way to talk: over 100 the words give the nearest ten; the offer's own figures stay exact) */
+const scrambleCount = (n: number): string => (n < 100 ? n : Math.round(n / 10) * 10).toLocaleString('en');
 /** "A" or "An" before a word ("An Italian raid"). */
 const scrambleAn = (word: string): string => (/^[AEIOU]/i.test(word) ? 'An' : 'A');
 
@@ -109,7 +111,7 @@ export function findScramble(g: Game): (ScrambleOffer & { ids: number[] }) | nul
     const sum = (rows: typeof t.ticket.att.forces, k: string): number => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
     const bombers = sum(t.ticket.att.forces, 'bmr'), escorts = sum(t.ticket.att.forces, 'ftr'), fighters = sum(t.ticket.def.forces, 'ftr');
     const adj = g.nations[c.nat]?.adj ?? c.nat;
-    const name = g.regions[c.target].name;
+    const name = placeName(g.regions[c.target].name);
     const groups = [...new Set(t.ticket.def.forces.map((f) => f.name))];
     const words = raidWords({ adj, name, bombers, escorts, fighters, groups });
     return {

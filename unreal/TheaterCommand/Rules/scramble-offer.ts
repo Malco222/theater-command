@@ -34,6 +34,7 @@ import { fly, forecastAir, raidField, type RaidMeeting } from '../../../src/camp
 import { GREAT, dayRaid, nextGreatRaid, noteGreatRaid } from '../../../src/campaign/dayraid';
 import { airTicket } from '../../../src/battle/air/ticket';
 import type { SeaPlayed } from '../../../src/battle/sea/handoff';
+import { placeName } from '../../../src/campaign/game';
 import { loadGame, saveGame } from '../../../src/campaign/save';
 import type { AirFleet, AirMission, Game } from '../../../src/campaign/types';
 import { raidWords, scrambleCalls, type ScrambleMode, type ScrambleOffer } from './scramble-demo';
@@ -116,7 +117,7 @@ export function scrambleOffers(h: ScrambleHooks) {
     const sum = (rows: typeof t.att.forces, k: string): number => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
     const bombers = sum(t.att.forces, 'bmr'), escorts = sum(t.att.forces, 'ftr'), fighters = sum(t.def.forces, 'ftr');
     if (fighters <= 0) return null;
-    const adj = r.g.nations[r.nat]?.adj ?? r.nat, name = r.g.regions[r.target].name, groups = [...new Set(t.def.forces.map((f) => f.name))];
+    const adj = r.g.nations[r.nat]?.adj ?? r.nat, name = placeName(r.g.regions[r.target].name), groups = [...new Set(t.def.forces.map((f) => f.name))];
     const words = `${raidWords({ adj, name, bombers, escorts, fighters, groups })} ${staffOnRaid(forecastAir(r.g, r.a, r.m, r.target).success)}`;
     return { id: key, kind: r.m as 'bomb', target: r.target, name, nat: r.nat, adj, words, ticket: true, bombers, escorts, fighters, groups };
   }
