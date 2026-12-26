@@ -154,6 +154,7 @@ export interface AttackHalf { top: PageButton[]; sections: RoomPage['sections'];
 /** This half as the bridge puts it on the page: its button, its section, and its words for the page's head. */
 export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boolean = () => false, best: GoodAttack | null = null): AttackHalf {
   const all = up ? attacksNow(s) : [];
+  if (up) opened = asRead(s, all); // (what the page shows, the chief's row says: the breaking test of 26 December 2026, a march that opened an attack the row told of only after a load)
   const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   if (!all.length && !done.length) return { top: [], sections: [], head: '' };
   const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0), big = worthFighting(all.slice(0, ROWS), s.turn, field), why = n ? reasons(s) : new Map<number, string>(), along = up ? askAlong(s, all.slice(0, ROWS)) : null;
@@ -219,8 +220,10 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
 
 /** The title of the chief's row for them. */
 export const GROUND_ROW = 'GROUND YOU COULD TAKE THIS MONTH';
-/** The sure attacks as his month opened (or a war began), kept for the chief's row: the list is drawn after every order, and the front is read once. */
+/** The sure attacks as his month opened (or a war began, or the page last showed them), kept for the chief's row: the list is drawn after every order, and the front is read once. */
 let opened: { s: Game; turn: number; wars: string; list: GoodAttack[] } | null = null;
+const warsOf = (s: Game): string => `${s.nations[s.human ?? '']?.atWar.join() ?? ''}|${vowKey(s)}`;
+const asRead = (s: Game, all: GoodAttack[]): NonNullable<typeof opened> => ({ s, turn: s.turn, wars: warsOf(s), list: all.filter((x) => x.sure) });
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
 
@@ -233,8 +236,7 @@ export const forgetOpened = (): void => { opened = null; };
 export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
   if (!up || s.flags.open !== 1 || !s.human) return null;
   // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
-  const wars = `${s.nations[s.human].atWar.join()}|${vowKey(s)}`;
-  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s).filter((x) => x.sure) };
+  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== warsOf(s)) opened = asRead(s, attacksNow(s));
   if (!opened.list.length) return null;
   const all = new Map(s.corps.map((c) => [c.id, c]));
   const still = opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));

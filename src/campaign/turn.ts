@@ -68,7 +68,7 @@ import { takeWinterPeace, whyNotWinterPeace, winterMonth } from './winter';
 import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
-import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
+import { fallenNations, liberationMonth, passingCard, passingCards, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
 import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
@@ -3190,7 +3190,7 @@ export function orderEvacuate(g: Game, c: Corps): boolean {
  * capital to show on the map.
  */
 export function announcements(g: Game, turn?: number): PassingCard[] {
-  return passingsIn(g, turn).map((p) => passingCard(g, p));
+  return passingCards(g, passingsIn(g, turn));
 }
 
 /** One announcement by its number on the roll, or null. */

@@ -3158,7 +3158,7 @@ function stoodOfSave(s: Game): Record<string, number> {
   const kept = flags.todoStood as Record<string, unknown> | undefined;
   delete flags.todoStood;
   const out: Record<string, number> = {};
-  if (kept && typeof kept === 'object' && !Array.isArray(kept)) for (const [k, v] of Object.entries(kept)) if (typeof v === 'number' && Number.isInteger(v) && v > 0 && (v < 2000 || k === 'idle:at')) out[k] = v; // ('idle:at' is a sum of money, noteIdle)
+  if (kept && typeof kept === 'object' && !Array.isArray(kept)) for (const [k, v] of Object.entries(kept)) if (typeof v === 'number' && Number.isInteger(v) && v > 0 && (v < 2000 || k === 'idle:at' || k === 'idle:open')) out[k] = v; // ('idle:at' is a sum of money, noteIdle)
   return out;
 }
 
@@ -3235,7 +3235,7 @@ function layLoaded(loaded: Game) {
   const bookKept = bookOfSave(g);
   const kept = reportOfSave(g);
   todoStood = stoodOfSave(g);
-  idleOpen = g.human && g.nations[g.human] ? { turn: g.turn, pp: g.nations[g.human].pp } : null; planMonth = null; // (what a loaded month opened with is not kept: what it holds now)
+  idleOpen = g.human && g.nations[g.human] ? { turn: g.turn, pp: Math.max(freeMoney(g, g.nations[g.human]), todoStood['idle:open'] ?? 0) } : null; planMonth = null; // (what he has bought since it opened stays bought)
   lastMonth = kept.report;
   lastReel = -9;
   // (24 December 2026: a save without its mark had one made only as the month ended, when who held what before was
@@ -8587,6 +8587,7 @@ function noteIdle(s: Game, next: Record<string, number>): void {
   if (rich) next['idle:rich'] = rich;
   if (full && i.months < rich) i = { ...i, months: rich, at: i.at || (todoStood['idle:at'] ?? 0), told: i.told ?? todoStood['idle:told'] ?? 0 };
   idleOpen = { turn: s.turn, pp: has };
+  if (has >= 1) next['idle:open'] = Math.floor(has); // (so that a load in the middle of the month knows what it opened with)
   if (i.months >= TOWN_WORTH.grown) { try { if ((full || !idleSpent(s, me)) && idleBuys(s, me)) i = idleTold(i, has, ordered && !full); } catch { /* told in a month that can be read */ } }
   if (i.months) next.idle = i.months;
   if (i.at) next['idle:at'] = i.at;
@@ -9296,7 +9297,9 @@ function todoRows(s: Game): TodoRow[] {
   // (The campaign playtest of 22 December 2026: "LONDON IS IN RUINS" stood here at 6 per cent for a whole war.) A town
   // is IN RUINS from two fifths, DAMAGED below that; and one whose damage costs nothing a month is no chore, so it
   // stays on the page and off this list.
-  const ruins = pictureDamaged(s).filter((t) => t.why === null && shown(t.lost) > 0 && t.cost <= t.lost * REPAIR_BACK);
+  // (The newcomer's playtest, 26 December 2026: "BUDAPEST IS DAMAGED", 0%, twelve months on end for 7 a month.) Under one
+  // percent is the page's business too.
+  const ruins = pictureDamaged(s).filter((t) => t.why === null && t.pct >= 1 && shown(t.lost) > 0 && t.cost <= t.lost * REPAIR_BACK);
   // (every-month.ts: none where he has said once that they are repaired every month.)
   if (ruins.length && !townsKept(s, 'repairs')) {
     const word = ruins.every(inRuins) ? 'IN RUINS' : 'DAMAGED';
@@ -11691,6 +11694,8 @@ function forgetOwnOrders(): void { ordersNow = null; ordersBefore = null; }
 function noteOwnOrder(s: Game, b: Build, key: string, region: number, label: string): void {
   savedBought(s, key, b);
   if (key.startsWith('work:')) return;
+  // (After a load the queue's own record of last month stands in for them, and the first order must not lose it.)
+  if (!ordersNow && !ordersBefore) { const was = ownOrdersBefore(s); if (was) ordersBefore = { turn: was.turn, list: was.list.map((o) => ({ id: -1, ...o })) }; }
   if (!ordersNow || ordersNow.turn !== s.turn) {
     if (ordersNow && ordersNow.list.length) ordersBefore = ordersNow;
     ordersNow = { turn: s.turn, list: [] };

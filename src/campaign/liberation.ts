@@ -412,6 +412,32 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n ==
 /** The same after "its": "its one home province", "its 17 home provinces". */
 const own = (n: number, one: string): string => (n === 1 ? `one ${one}` : count(n, one));
 
+/**
+ * The month's entries in words, one card each; but the countries one power annexes in one month share a card, since
+ * three banners one after another told one thing (Estonia, Latvia and Lithuania; the newcomer's playtest, 26 December
+ * 2026). The player's own country keeps its own.
+ */
+export function passingCards(g: Game, ps: readonly Passing[]): PassingCard[] {
+  const out: PassingCard[] = [], done = new Set<number>();
+  for (const p of ps) {
+    if (done.has(p.id)) continue;
+    const like = p.kind === 'fell' && p.how === 'annexed' && p.nat !== 'VIC' && !p.player
+      ? ps.filter((q) => q.kind === 'fell' && q.how === 'annexed' && q.nat !== 'VIC' && !q.player && q.by === p.by && q.turn === p.turn && !g.nations[q.nat].alive) : [];
+    const card = passingCard(g, p);
+    if (like.length < 2 || !like.includes(p)) { out.push(card); continue; }
+    for (const q of like) done.add(q.id);
+    const names = like.map((q, i) => theName(g.nations[q.nat], i === 0)), all = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const homes = like.reduce((n, q) => n + q.provinces, 0), taker = theName(g.nations[p.by]);
+    out.push({
+      ...card, title: `${all} are annexed`,
+      text: `${all} were annexed by ${taker} in ${turnToDate(p.turn).label}. Their ${count(homes, 'province')} are part of ${taker} now.`,
+      more: g.flags.open === 1 ? 'They will not return: they were annexed outright, and there is no country left to restore.' : '',
+      facts: card.facts.map((f) => (f.label === 'Home provinces' ? { ...f, value: String(homes) } : f)),
+    });
+  }
+  return out;
+}
+
 /** An entry on the roll in words, the same for both interfaces. */
 export function passingCard(g: Game, p: Passing): PassingCard {
   const X = g.nations[p.nat], B = g.nations[p.by];

@@ -69,6 +69,7 @@ export interface SeaHalf { top: PageButton[]; sections: RoomPage['sections']; he
 /** The section, its button at the page's head, and its words for the head. */
 export function seaHalf(s: Game, up: boolean, named: readonly number[] = []): SeaHalf {
   const p = planOf(s, named), going = new Set(p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? []);
+  opened = null; // (the chief's row takes up what the page shows, whose plan is kept: a fleet's order can free a corps from its coast)
   if (!p || !p.goals.length) return { top: [], sections: [], head: '', going, none: !p ? '' : p.lift <= 0 ? `You have no ships to carry them. ${shipsWayWords(s, s.human ?? '')}`.trim() : 'No front that is short of troops can be reached safely by sea today.' };
   const own = p.goals.filter((x) => x.own), n = sum(own), order = [...own, ...p.goals.filter((x) => !x.own)].filter((x) => !x.gather), gather = p.goals.filter((x) => x.gather);
   const fight = own.filter((x) => !x.gather), whither = [fight.length ? `to the places where your own troops fight: ${listed(fight.slice(0, 4).map((x) => at(s, x.front.region)))}` : '', gather.length ? `to ${listed(gather.map((x) => at(s, x.front.region)))}, the ${gather.length === 1 ? 'harbour' : 'harbours'} to land from` : ''].filter(Boolean).join(', and ');

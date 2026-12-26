@@ -159,7 +159,7 @@ export function covered(g: Game, me: string): Map<number, number> {
 type Beside = Pick<FrontPlace, 'region' | 'foes' | 'weight' | 'dark'>;
 const keptBeside = new WeakMap<Game, Map<string, Beside[]>>();
 /** Whom he is at war with and who stands with him, as one word: every reading kept below rests on it. (The playtest of 24 December 2026, on the campaign's sixth round: Italy read the page at peace, went to war with Yugoslavia, and SEND still marched its reserves to the Bulgarian border that month.) */
-const sidesOf = (g: Game, me: string): string => { let w = '', a = ''; for (const n in g.nations) if (n !== me) { if (atWar(g, me, n)) w += `${n}.`; else if (allied(g, me, n)) a += `${n}.`; } return `${w}/${a}`; };
+const sidesOf = (g: Game, me: string): string => { let w = '', a = ''; for (const n in g.nations) if (n !== me) { if (atWar(g, me, n)) w += `${n}.`; else if (allied(g, me, n)) a += `${n}${g.nations[n].atWar.length}.`; } return `${w}/${a}`; };
 
 /** The places of his side's that have the enemy beside them (`eve` null), or the border of these countries (`eve`). */
 function frontsOf(g: Game, me: string, seen: Uint8Array, bound: Map<number, Corps[]>, eve: Set<string> | null): FrontPlace[] {
@@ -183,15 +183,20 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
   for (const r of g.regions) {
     if (!r.ctrl || !(r.ctrl === me || allied(g, me, r.ctrl)) || !r.nb.length) continue;
     let front = false, foes = 0, weight = 0, dark = false;
+    // (The newcomer's playtest, 26 December 2026, D9: four to nine German corps marched to Piedmont and Liguria while Italy
+    // was at peace, and the front with France grew longer by it.) A friend's border with a country that friend is at
+    // peace with is no front, unless troops of his own stand there already.
+    const host = !eve && r.ctrl !== me && !r.units.some((u) => !u.dead && u.nat === me) ? r.ctrl : null;
+    const war = (nat: string): boolean => theirs(nat) && (!host || nat === host || atWar(g, host, nat));
     for (const j of r.nb) {
       const x = g.regions[j];
       if (x.ctrl === r.ctrl && !x.units.length) continue;
-      const hostile = theirs(fieldCtrl(g, x));
+      const hostile = war(fieldCtrl(g, x));
       if (hostile) { front = true; if (!seen[j]) dark = true; }
       if (!seen[j]) continue;
-      for (const u of x.units) if (foe(u)) { front = true; foes++; weight += u.divs * u.str; }
+      for (const u of x.units) if (foe(u) && (!host || atWar(g, host, u.nat))) { front = true; foes++; weight += u.divs * u.str; }
       // (What his map reports there counts as his map shows it, true or false, as on the attack card.)
-      if (hostile) for (const s of ghostAt(g, j, me)?.list ?? []) if (theirs(s.nat)) { foes += s.corps; weight += s.divs; }
+      if (hostile) for (const s of ghostAt(g, j, me)?.list ?? []) if (war(s.nat)) { foes += s.corps; weight += s.divs; }
     }
     // (Ground with an enemy army on it is no place to march to: that is an attack.)
     if (!front || !allied(g, me, fieldCtrl(g, r)) || hostileUnits(g, r, me).length) continue;
@@ -239,8 +244,10 @@ const stuck = (g: Game, c: Corps): boolean => (g.flags[`marchWait:${c.id}`] ?? 0
 const keptNow = new WeakMap<Game, { mark: string; now: Reserves }>();
 /** Whether a coast would lie open to a landing with these corps gone and nobody next door to come to its help (leftempty.ts leftBehind, a walk over the seas for every enemy with ships): asked once a month of the same corps, and again when a war begins or ends. */
 const keptCoast = new WeakMap<Game, { when: string; by: Map<string, 'one' | 'all' | ''> }>();
+/** Where his fleets lie and what they are told to do: who may leave a coast hangs on them (the breaking test, 26 December 2026: a fleet sent to lay mines, and the page counted 6 corps to ship until a load made it 7). */
+const fleetsAt = (g: Game, me: string): string => { let h = 0; for (const f of g.fleets) if (f.nat === me) for (const ch of `${f.id}.${f.base}.${f.zone}.${f.stance}`) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0; return `${h}`; };
 function coastAsks(g: Game, me: string, reg: number, go: Corps[], seen: Uint8Array): 'one' | 'all' | '' {
-  const when = `${g.turn}|${sidesOf(g, me)}`;
+  const when = `${g.turn}|${sidesOf(g, me)}|${fleetsAt(g, me)}`;
   let kept = keptCoast.get(g);
   if (!kept || kept.when !== when) keptCoast.set(g, (kept = { when, by: new Map() }));
   const key = `${reg}|${go.map((c) => c.id).join('.')}|${g.regions[reg].units.length}`, had = kept.by.get(key);
@@ -267,7 +274,7 @@ function markOf(g: Game, me: string): string {
     h = (Math.imul(h, 31) + c.id * 7 + c.reg * 1009 + (c.town !== undefined ? 3 : 0) + (c.job ? 5 : 0) + (c.joint ? 11 : 0) + Math.round(c.str * 20)
       + (g.flags[`march:${c.id}`] ?? 0) * 17 + (g.flags[`held:${c.id}`] ?? 0) * 19 + (g.flags[`stood:${c.id}`] ?? 0) * 23) | 0;
   }
-  return `${g.turn}|${g.reports.length}|${sidesOf(g, me)}|${g.waits?.length ?? 0}|${g.flags[`st:quay:${me}`] ?? 0}|${h}|${vowKey(g)}`;
+  return `${g.turn}|${g.reports.length}|${sidesOf(g, me)}|${g.waits?.length ?? 0}|${g.flags[`st:quay:${me}`] ?? 0}|${h}|${fleetsAt(g, me)}|${vowKey(g)}`;
 }
 
 /**

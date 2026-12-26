@@ -59,7 +59,6 @@ import { berthsNews } from './berthsea';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
-import { ordinal } from './armies';
 import { foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
 import { cededNotLost } from './parley';
@@ -1475,7 +1474,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     last.great = xs.some((x) => x.great);
     for (const x of xs) if (x !== last) ranked.splice(ranked.indexOf(x), 1);
   });
-  const shelled = new Set<number>();
+  const shelled = new Set<number>(), shelledBy = new Map<string, { x: Ranked; times: number; lost: number }>();
   for (const r of shores) {
     shelled.add(r.region);
     const att = mine(r.nat), def = !att && (mine(r.defNat) || g.regions[r.region]?.ctrl === me);
@@ -1491,7 +1490,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.ours = me; row.theirs = att ? r.defNat || null : r.nat;
     row.tag = 'HIT'; row.tone = att ? 'good' : 'bad';
     const target = r.what === 'troops' ? 'the troops ashore' : r.what === 'city' ? 'the city' : 'the defences of the town';
-    row.line = `${cap(the(r.fleet))} shelled ${target}.`;
+    const did = `${cap(the(r.fleet))} shelled ${target}`;
+    row.line = `${did}.`;
     row.figures = lost ? [{ n: String(lost), label: `${classWord(r.sunk)} ${att ? 'lost' : 'sunk'}` }]
       : r.what === 'troops' ? [{ n: String(r.divs), label: r.divs === 1 ? 'division hit' : 'divisions hit' }]
       : r.what === 'city' ? [{ n: `${Math.round(r.output * 100)}%`, label: 'output stopped' }]
@@ -1501,7 +1501,16 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.follows = r.result;
     row.facts = [{ n: String(shipCount(r.ships)), label: 'ships stood in' }, ...row.figures];
     Object.assign(row, dated(r.turn));
-    ranked.push({ row, sub: 0, weight: SHELLED_MEN + shipsWeight(r.sunk), great: greatShips(r.sunk) });
+    const x: Ranked = { row, sub: 0, weight: SHELLED_MEN + shipsWeight(r.sunk), great: greatShips(r.sunk) };
+    // (The same fleet at the same place twice in a month is one row: "The Battle Fleet shelled the troops ashore." stood on
+    // two rows of one card. The newcomer's playtest, 26 December 2026. The day that cost ships keeps its figures.)
+    const key = `${r.region}|${r.nat}|${did}`, had = shelledBy.get(key);
+    if (!had) { shelledBy.set(key, { x, times: 1, lost }); ranked.push(x); continue; }
+    if (lost > had.lost) { Object.assign(had.x.row, row); had.lost = lost; }
+    had.x.weight = Math.max(had.x.weight, x.weight);
+    had.x.great ||= x.great;
+    had.times++;
+    had.x.row.line = `${did} ${had.times === 2 ? 'twice' : `${count(had.times).toLowerCase()} times`}.`;
   }
 
   // News of fighting that no battle report tells: bridges blown, a landing, a ship torpedoed, an army cut off.
@@ -2032,7 +2041,12 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // weighs what the month came to; before, the first battle led however small, and a count or a landing never could.
   // An attack thrown back never leads where that front took FRONT_PROVINCES provinces or more in the month, nor a siege
   // lifted where it lost as many: the row stays, and the next heaviest leads.)
+  // (Nor where he won two of his month's battles for every one that went against him, and a win of half that weight can
+  // lead instead: "The attack on Polish Silesia is thrown back" headed a month in which he had won three of four. The
+  // newcomer's playtest, 26 December 2026.)
+  const fightsNow = ranked.filter((x) => x.fight), wonNow = fightsNow.filter((x) => x.row.tone === 'good').length, goodMonth = wonNow >= 2 && wonNow >= 2 * (fightsNow.length - wonNow);
   const offLead = (x: Ranked): boolean => {
+    if (x.failed !== undefined && goodMonth && ground.some((y) => y.row.tone === 'good' && y.weight * 2 >= x.weight)) return true;
     const nat = x.failed ?? x.lifted;
     return nat !== undefined && x.row.region !== undefined && fronts.some((f) => f.nat === nat && f.reach.has(x.row.region!) && (x.failed !== undefined ? f.won : f.lost) >= FRONT_PROVINCES);
   };
@@ -2068,7 +2082,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (Raids on factories are judged by what they stop, above.)
   const old = (x: Ranked): boolean => smallRaid(x) || (x.row.picture !== 'factories' && !x.great && x.weight < MEN_PER_DIV && before(x)[0] <= 3);
   const air = ranked.filter((x) => x.row.cls === 4 && x.row.picture !== null);
-  const topS = air.find((x) => !old(x)) ?? air[0];
+  // (Where every raid is an old one, the place told of least leads: "Lyon is bombed again" headed 5 cards of 18. The
+  // newcomer's playtest, 26 December 2026.)
+  const topS = air.find((x) => !old(x)) ?? air.reduce<Ranked | undefined>((least, x) => (!least || before(x).length < before(least).length ? x : least), undefined);
   // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
   const best = topG && topS ? (!old(topS) && ((topS.great && light(topG)) || order(topS) > order(topG)) ? topS : topG) : topG ?? topS;
@@ -2078,7 +2094,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   if (best && ago[0] <= 3) {
     const gap = ago.findIndex((n, i) => n !== i + 1), running = 1 + (gap < 0 ? ago.length : gap);
     // (A head keeps to one line of 64 letters: a long name says "again" for either.)
-    const more = [...(running > 2 ? [`, the ${NTH[running - 1] ?? ordinal(running)} month running`] : []), ' again'];
+    const more = [...(running > 2 && running <= NTH.length ? [`, the ${NTH[running - 1]} month running`] : []), ' again'];
     best.row.head += more.find((words) => best.row.head.length + words.length <= 64) ?? '';
   }
   // News that is no battle leads where it weighs more (STORY_MEN), and is then said there and in no band and no row.

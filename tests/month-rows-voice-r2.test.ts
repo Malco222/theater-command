@@ -283,6 +283,43 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(lead([1, 2], true).head).toBe('X is shelled from the sea, the third month running');
     expect(lead([1, 2, 3, 4, 6], true).head).toBe('X is shelled from the sea, the fifth month running');
   });
+  // (The newcomer's playtest of 26 December 2026, finds D4 and D7.)
+  it('from the ninth month on a day like it says only "again"', () => {
+    const g = game(), city = works(g), none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0, tp: 0 };
+    g.turn = 20;
+    const shell = (turn: number, sunk = {}): void => { g.shoreReports.push({ id: nextId++, turn, nat: 'UK', fleet: 'the Home Fleet', admiral: null, ships: { ...none, bb: 2 }, sunk: { ...none, ...sunk }, region: city.id, place: city.name, zone: 0, defNat: ME, what: 'troops', divs: 2, output: 0, result: 'They lost men.' } as unknown as Game['shoreReports'][number]); };
+    for (let n = 1; n <= 8; n++) shell(g.turn - n);
+    const mark = monthMark(g, ME);
+    shell(g.turn);
+    expect(card(g, mark).lead!.head.replace(city.name, 'X')).toBe('X is shelled from the sea again');
+    // And the same fleet there twice in the month is one row, which keeps the day that cost ships.
+    expect(at(card(g, mark), city).map((r) => r.line)).toEqual(['The Home Fleet shelled the troops ashore.']);
+    shell(g.turn, { ca: 1 });
+    const [row, ...more] = at(card(g, mark), city);
+    expect([more.length, row.line, row.figures]).toEqual([0, 'The Home Fleet shelled the troops ashore twice.', [{ n: '1', label: expect.stringMatching(/ sunk$/) }]]);
+    shell(g.turn);
+    expect(at(card(g, mark), city).map((r) => r.line)).toEqual(['The Home Fleet shelled the troops ashore three times.']);
+  });
+  it('where every raid of the month is an old one, the place told of least leads', () => {
+    const g = game(), [a, b] = fields(g), raid = (r: Region, turn: number): void => { air(g, r, { attNat: ME, defNat: 'POL', mission: 'airfield', attLost: 1, result: 'The airfield is out of use.' }); g.airReports[g.airReports.length - 1].turn = turn; };
+    g.turn = 12;
+    for (const n of [1, 2, 3]) raid(a, g.turn - n);
+    raid(b, g.turn - 1);
+    const mark = monthMark(g, ME);
+    raid(a, g.turn); raid(b, g.turn);
+    expect(card(g, mark).lead!.region).toBe(b.id);
+  });
+  it('an attack thrown back does not head a month he has mostly won, where a win of half its weight can', () => {
+    const lead = (wins: number, men = 9000, price = 40000): string => {
+      const g = game(), mark = monthMark(g, ME), all = fields(g), far = all[all.length - 1];
+      land(g, far, { taken: false, attLost: price, defLost: 3000 });
+      for (const r of all.slice(0, wins)) { land(g, r, { attLost: 1000, defLost: men }); hold(ME, r); }
+      return card(g, mark).lead!.tag;
+    };
+    expect([lead(0), lead(1), lead(3)]).toEqual(['LOST', 'LOST', 'WON']);
+    // Three small wins do not hide a bloody defeat.
+    expect(lead(3, 200, 150000)).toBe('LOST');
+  });
   it('a heavy ship sunk by his own submarines is told as their work (25 December 2026)', () => {
     const sunk = (won?: string): CardRow | undefined => {
       const g = game(), mark = monthMark(g, ME);
