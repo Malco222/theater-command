@@ -392,6 +392,8 @@ export interface Pledge {
   met?: 1;
   lost?: 1;
   late?: 1;
+  /** Goods: the way was shut last month, so nothing went, by nobody's fault. Shut a second month running, the promise falls away. */
+  shut?: 1;
   /** The player made the attack too early for it to count, and has been told. */
   early?: 1;
   /** The player has reminded the ally of it: it thinks twice before it goes back on it. */

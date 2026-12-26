@@ -21,8 +21,8 @@
 // this file gives a staff troops, goods or knowledge it does not have. With the switch off nothing is read or written.
 
 import data from '../../data/campaign/meeting.json';
-import { KIND, type AllyLetter, type Corps, type CouncilBook, type Game, type Pledge, type PledgeTerm, type Region, type SeaWord, type ShoreWord } from './types';
-import { allied, atWar, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
+import { KIND, STACK, type AllyLetter, type Corps, type CouncilBook, type Game, type Pledge, type PledgeTerm, type Region, type SeaWord, type ShoreWord } from './types';
+import { allied, assess, atWar, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
 import { fits } from './islands';
 import { fieldCtrl } from './siege';
 import { blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
@@ -34,7 +34,9 @@ import { keepsStores, needOf, stores, storesOf, type StoresView } from './resour
 import { tradeRoute } from './trade';
 import { transfer } from './diplomacy';
 import { lendLimit } from './joint';
-import { whyNotLand } from './navy';
+import { afterCrossing, landingOpts, planLanding, whyNotLand } from './navy';
+import { ashoreSays } from './ashore';
+import { ghostsOf } from './spyreport';
 import { turnToDate } from '../core/ticket';
 import { countsFrom, keepsPlan, landingsOn, meetingOn, openPledges } from './pledges';
 import { planAge } from './secondfront';
@@ -307,11 +309,13 @@ export function placesOfMine(g: Game): number[] {
   for (const id of shoresOfMine(g)) if (!out.has(id)) out.set(id, 1);
   return [...out].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map((x) => x[0]);
 }
-const shoresOf = new WeakMap<Reading, number[]>();
-function shoresOfMine(g: Game): number[] {
+const shoresOf = new WeakMap<Reading, Map<number, number>>();
+function shoresOfMine(g: Game): number[] { return [...quaysOfMine(g).keys()]; }
+/** The shores his armies could sail for from where they stand, lowest number first, each with the quay a force of his would sail from. */
+function quaysOfMine(g: Game): Map<number, number> {
   const me = g.human!, R = readingOf(g, me), had = shoresOf.get(R);
   if (had) return had;
-  const out = new Set<number>();
+  const out = new Map<number, number>();
   let left = g.nations[me].sealift > 0 ? g.regions.filter((r) => r.seas.length > 0 && atWar(g, me, fieldCtrl(g, r))) : [];
   // (From the few quays with the most troops, one army a sea.)
   const seen = new Set<string>(), foot = (r: Region): Corps[] => r.units.filter((c) => c.nat === me && !c.dead && c.kind !== 'fort');
@@ -322,12 +326,52 @@ function shoresOfMine(g: Game): number[] {
     if (seen.has(sea)) continue;
     seen.add(sea);
     const cs = foot(q).slice(0, 2);
-    left = left.filter((t) => { if (whyNotLand(g, cs, t) !== null) return true; out.add(t.id); return false; });
+    left = left.filter((t) => { if (whyNotLand(g, cs, t) !== null) return true; out.set(t.id, q.id); return false; });
   }
-  const ids = [...out].sort((a, b) => a - b);
-  shoresOf.set(R, ids);
-  return ids;
+  const sorted = new Map([...out].sort((a, b) => a[0] - b[0]));
+  shoresOf.set(R, sorted);
+  return sorted;
 }
+
+/** His own staff's reading of a landing: the chance to take the beach, and how it would call the three months after ('lost': it would not expect the force to be still ashore). */
+export interface LandingRead { take: number; after: 'holds' | 'even' | 'lost' | null; corps: number }
+const landReads = new WeakMap<Reading, Map<number, LandingRead | null>>();
+/**
+ * What the player's own staff makes of a landing at a shore by the force he has on its quay: the two figures of his
+ * landing card (the bridge's landingCard), on what his side knows. The force is the strongest corps on that quay that
+ * have not moved, as many as may sail. Null where no force of his could sail for it today.
+ *
+ * (The newcomer's playtest, 26 December 2026.) An ally asked America to "land on the Riviera in February" while the
+ * card for that landing said "This landing will fail", odds of 0.3 to 1, and "within three months the enemy can bring
+ * about 37 divisions ... you would have about 4". The letter said nothing of it, and a yes cost him three corps or
+ * his word. Now an ally asks for no landing his staff would not give a fair chance (`fairLanding`), as it asks for no
+ * attack by land his staff calls hopeless, and the letter's AGREE says the staff's figure (`staffOn`).
+ */
+export function landingRead(g: Game, shore: number): LandingRead | null {
+  const me = g.human!, R = readingOf(g, me), q = quaysOfMine(g).get(shore);
+  if (q === undefined) return null;
+  let reads = landReads.get(R);
+  if (!reads) landReads.set(R, reads = new Map());
+  const had = reads.get(shore);
+  if (had !== undefined) return had;
+  const t = g.regions[shore], foot = g.regions[q].units.filter((c) => c.nat === me && !c.dead && c.kind !== 'fort');
+  const fresh = foot.filter((c) => c.town === undefined && c.ap >= Math.min(4, c.apMax)).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id);
+  let cs: Corps[] | null = null;
+  for (let k = Math.min(fresh.length, STACK); k >= 2 && !cs; k--) if (whyNotLand(g, fresh.slice(0, k), t) === null) cs = fresh.slice(0, k);
+  cs ??= foot.slice(0, 2);
+  const p = planLanding(g, cs, t);
+  let read: LandingRead | null = null;
+  if (!p.why) {
+    // (The fight for the beach is fought by the corps as the crossing leaves them: the card's own count.)
+    const worn = p.defended && !!p.assess && !p.air && !p.surprise && p.risk > 0;
+    const fought = !p.defended || !p.assess ? null : worn ? assess(g, afterCrossing(cs, p.risk), t, landingOpts(g, cs, t)) : p.assess;
+    read = { take: fought ? chanceOn(fought.odds, fought.dice) : 1, after: ashoreSays(g, cs, t, me, ghostsOf(g, me))?.tone ?? null, corps: cs.length };
+  }
+  reads.set(shore, read);
+  return read;
+}
+/** A landing his own staff would give a fair chance: the beach more likely taken than not by 'fair', and the force not expected to be gone three months on. */
+export const fairLanding = (g: Game, shore: number): boolean => { const L = landingRead(g, shore); return !!L && L.take >= M.land.fair && L.after !== 'lost'; };
 
 // ---- Landings from the sea ----------------------------------------------------------------------------------------------
 //
@@ -980,10 +1024,12 @@ const struck = (g: Game, v: Pledge): boolean => {
   return blowsMade(g, v, from) > (from === v.made ? v.was ?? 0 : 0);
 };
 
+/** Why nothing went where the way is shut: nobody's fault (judge). */
+const NO_WAY = 'no road or sea lane is open';
 /** Sends a month's goods. Returns why none went, or null. */
 function send(g: Game, v: Pledge): string | null {
   const a = g.nations[v.by], good = v.good!, amt = v.amt!, way = tradeRoute(g, v.by, v.to);
-  if (way.way === 'none') return 'no road or sea lane is open';
+  if (way.way === 'none') return NO_WAY;
   if (good === 'pp') {
     if (a.pp < amt) return 'the treasury did not have it';
     a.pp -= amt; g.nations[v.to].pp += amt;
@@ -1117,13 +1163,26 @@ export function judge(g: Game): void {
         if (!its.length || !its.every((x) => x.end === 'kept' || x.met)) continue;
         delete v.then; v.first = g.turn;
       }
-      const why = send(g, v);
-      if (why) {
-        if (v.late) { if (mine) { close(g, v, 'broken'); headline(g, 'event', `${who} did not get the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'} you promised for a second month: ${why}. It will ask for more next time.`, ally, undefined, { head: `You broke your word to ${The(g, ally)}` }); } else broke(g, v, `For a second month ${why}.`); } else {
+      const why = send(g, v), stuff = v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies';
+      if (why === NO_WAY) {
+        // A way that is shut is nobody's broken word. (The pretend wars of 26 December 2026: America gave China its word on
+        // money a month, Japan stood across every road and sea lane, and it counted as America's broken word, the second
+        // of two that turned China cool.) Shut for a second month running, the promise falls away, and so does what was
+        // promised in return for it (below).
+        if (v.shut) {
+          close(g, v, 'off');
+          headline(g, 'info', mine ? `The ${stuff} you promised ${The(g, ally)} cannot reach it: for a second month ${why}. Your promise falls away, and nobody is blamed.` : `${who} cannot send you the ${stuff} it promised: for a second month ${why}. Its promise falls away.`, ally, undefined, { head: mine ? `Your promise to ${The(g, ally)} falls away` : `${who}'s promise to you falls away` });
+        } else {
+          v.shut = 1;
+          headline(g, 'info', mine ? `Nothing went to ${The(g, ally)} this month: ${why}. If the way is still shut next month, your promise falls away.` : `${who} sent you nothing this month: ${why}.`, ally);
+        }
+      } else if (why) {
+        delete v.shut;
+        if (v.late) { if (mine) { close(g, v, 'broken'); headline(g, 'event', `${who} did not get the ${stuff} you promised for a second month: ${why}. It will ask for more next time.`, ally, undefined, { head: `You broke your word to ${The(g, ally)}` }); } else broke(g, v, `For a second month ${why}.`); } else {
           v.late = 1;
           headline(g, 'info', mine ? `Nothing went to ${The(g, ally)} this month: ${why}. Miss it twice and your word is broken.` : `${who} sent you nothing this month: ${why}.`, ally);
         }
-      } else if (v.sent! >= v.months!) close(g, v, 'kept');
+      } else { delete v.shut; if (v.sent! >= v.months!) close(g, v, 'kept'); }
     } else if (v.kind === 'ground' && mine) {
       const r: Region = g.regions[v.at!];
       if (r.ctrl === ally) { close(g, v, 'kept'); continue; }
@@ -1144,6 +1203,17 @@ export function judge(g: Game): void {
     close(g, v, 'off');
     if (!void_.has(v.to)) headline(g, 'info', `${Name(g, v.to)}'s promise to you fell away, and what you promised it in return falls away with it.`, v.to, undefined, { head: `Your deal with ${The(g, v.to)} is off` });
     void_.add(v.to);
+  }
+  // And the other way round: what an ally promised him for a promise of his that fell away by nobody's fault (goods no road
+  // or sea lane could carry) falls away with it. A bargain binds both or neither.
+  const back = new Set<string>();
+  for (const v of B.pledges) {
+    if (v.end || v.to !== me) continue;
+    const his = B.pledges.filter((x) => x.deal === v.deal && x.by === me && x.to === v.by);
+    if (!his.length || his.some((x) => x.end !== 'off')) continue;
+    close(g, v, 'off');
+    if (!back.has(v.by)) headline(g, 'info', `Your promise to ${The(g, v.by)} fell away, and what it promised you in return falls away with it.`, v.by, undefined, { head: `Your deal with ${The(g, v.by)} is off` });
+    back.add(v.by);
   }
   // (And a letter that calls in a favor he no longer owes.)
   if (void_.size && B.letters) B.letters = B.letters.filter((l) => !(l.due && void_.has(l.nat) && !B.pledges.some((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat)));
@@ -1245,14 +1315,16 @@ export function wantsOfYou(g: Game, nat: string): PledgeTerm[] {
   }
   // (A second front of his own: a mainland shore a force of his on a quay could sail for, where he sees no large army.)
   if (landingsOn(g)) {
-    let best: { r: Region; w: number } | null = null;
+    const could: { r: Region; w: number }[] = [];
     const seen = armiesSeen(g, me);
     for (const id of shoresOfMine(g)) {
       const r = g.regions[id], foe = fieldCtrl(g, r), w = worthTo(g, me, r);
       if (r.overseas || !r.nb.length || !foesWith(g, nat).includes(foe) || facing(g, nat, foe) < M.table.face || blowAt(g, me, id)) continue;
       if (seen.reduce((s, a) => (a.reg === id && !a.mine ? s + a.corps : s), 0) >= M.land.force) continue;
-      if (!best || w > best.w) best = { r, w };
+      could.push({ r, w });
     }
+    // (And of those the one worth most that his own staff would give a fair chance: he is asked for no landing it calls hopeless either.)
+    const best = could.sort((a, b) => b.w - a.w || a.r.id - b.r.id).find((c) => fairLanding(g, c.r.id)) ?? null;
     if (best) { const x: PledgeTerm = { kind: 'strike', at: best.r.id, enemy: fieldCtrl(g, best.r), by: g.turn + 3 }; out.push({ x, v: offered(g, nat, x).v + 0.5 }); }
   }
   return out.filter((o) => o.v >= 1).sort((a, b) => b.v - a.v).slice(0, 4).map((o) => o.x);
@@ -1265,6 +1337,25 @@ function wouldGive(g: Game, nat: string, ask: PledgeTerm): PledgeTerm | null {
     ...busyFoes(g, nat).slice(0, 2).map((enemy): PledgeTerm => ({ kind: 'busy', enemy, by })),
   ];
   return tries.find((x) => { const w = weigh(g, nat, [x], [ask]); return !w.stop && !w.going && w.sum >= 0; }) ?? null;
+}
+
+/**
+ * What the player's own staff makes of the attack or the landing a letter asks him for, said on the button that gives
+ * his word: one sentence, in his landing card's and his attack card's own figures. Nothing where it asks for goods.
+ */
+export function staffOn(g: Game, l: AllyLetter): string {
+  const a = l.asks[0], me = g.human!;
+  if (a.kind !== 'strike' || a.at === undefined) return '';
+  const where = at(g, a.at), b = blowAt(g, me, a.at);
+  if (b) return `Your staff gives an attack on ${where} odds of ${b.odds.toFixed(1)} to 1 today.`;
+  if (!landingsOn(g)) return '';
+  const L = landingRead(g, a.at);
+  if (!L) return `Your staff sees no force of yours on a quay that could sail for ${where} today.`;
+  const force = `the ${['no', 'one', 'two', 'three', 'four', 'five'][L.corps] ?? L.corps} corps on your quay`, pct = Math.min(99, Math.max(1, Math.round(L.take * 100)));
+  const take = L.take >= 0.9995 ? `is sure ${force} could take ${where} today` : L.take <= 0.0005 ? `gives ${force} no chance to take ${where} today` : `gives ${force} about ${pct} in 100 to take ${where} today`;
+  // (What comes after is said of a beach it could take.)
+  const after = L.take <= 0.0005 ? '' : L.after === 'holds' ? ', and would expect to hold it' : L.after === 'even' ? ', and calls holding it an even thing' : L.after === 'lost' ? ', and would not expect them to be still ashore three months on' : '';
+  return `Your staff ${take}${after}.`;
 }
 
 /** A letter in the ally's words. */

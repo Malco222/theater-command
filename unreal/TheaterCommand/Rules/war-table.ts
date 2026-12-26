@@ -393,12 +393,16 @@ function message(g: Game, v: TableView): void {
 }
 
 function letters(g: Game): TableLetter[] {
-  return (g.council?.letters ?? []).map((l) => ({
-    id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
-    // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
-    buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, 'You give your word. Keep it, and the whole alliance hears of it.'), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
-      : [btn('AGREE', `table:letter:${l.id}:1`, l.due ? 'You pay back the favor.' : 'You shake hands on it.'), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
-  }));
+  return (g.council?.letters ?? []).map((l) => {
+    // (What his own staff makes of the attack or landing it asks for, on the button that gives his word: meeting.ts staffOn.)
+    const staff = M.staffOn(g, l), yes = (words: string): string => (staff ? `${words} ${staff}` : words);
+    return {
+      id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
+      // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
+      buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, yes('You give your word. Keep it, and the whole alliance hears of it.')), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
+        : [btn('AGREE', `table:letter:${l.id}:1`, yes(l.due ? 'You pay back the favor.' : 'You shake hands on it.')), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
+    };
+  });
 }
 /** Before the meeting: who comes, what it costs, and when they would come again. */
 /** What an ally could do now, for the player to read before he calls it. */
