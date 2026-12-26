@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 28d3c6e92 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 30af8e21c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -187555,6 +187555,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     ];
     const secure = !!x.secure;
     const standing12 = secure && falling ? `The cabinet has no trust left in you. Your office is secure, so it cannot bring you down, but it still withholds. ${v.withheld ?? ""}` : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.` : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months10(v.crisisMonths)} running the cabinet falls (it has been there for ${months10(v.low)}).` : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months10(v.crisisMonths)} running, the cabinet falls.`;
+    const office = `${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. `;
+    const purse2 = `Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? "−" : "+"}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. `;
     const pressing3 = `${falling ? `${standing12} ` : ""}${v.doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${v.withheld ?? ""} ` : ""}`;
     return {
       id: "cabinet",
@@ -187563,7 +187565,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       headline: `Trust ${Math.floor(v.trust)} of 100  ·  ${v.trustWord}`,
       // (What presses comes first: a short page shows the first words of this, and it put away that the cabinet is about to fall, and what
       // its doubts cost him. The screens' check, 26 December 2026.)
-      note: `${pressing3}${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? "−" : "+"}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${cabinetTab === "now" ? `${v.form.blurb} ` : ""}${falling ? "" : `${standing12} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+      note: `${pressing3}${pressing3 ? `${purse2}${office}` : `${office}${purse2}`}${cabinetTab === "now" ? `${v.form.blurb} ` : ""}${falling ? "" : `${standing12} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
       top: [
         ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? "This page is open." : t.tip })),
         secure ? { label: "LET IT BRING ME DOWN", act: "cabinet:office:fall", ok: true, danger: true, tip: "Your office is secure now. The cabinet never falls and you are never turned out of office, though a cabinet that doubts you still holds back money and political capital. Press to let it bring you down: a cabinet left with no trust in you for months running then falls." } : { label: "MAKE MY OFFICE SECURE", act: "cabinet:office:secure", ok: true, tip: `A cabinet left with no trust in you for ${months10(v.crisisMonths)} running falls. Press to make your office secure: the cabinet, its ministers, directives and trust all work as they do, and it still withholds when it doubts you, but it never falls.` },

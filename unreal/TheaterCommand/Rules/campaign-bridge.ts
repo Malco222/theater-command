@@ -13643,6 +13643,8 @@ function cabinetPage(s: Game): Page | null {
     : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.`
       : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months(v.crisisMonths)} running the cabinet falls (it has been there for ${months(v.low)}).`
         : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months(v.crisisMonths)} running, the cabinet falls.`;
+  const office = `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. `;
+  const purse = `Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. `;
   const pressing = `${falling ? `${standing} ` : ''}${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}`;
   return {
     id: 'cabinet', title: 'THE CABINET',
@@ -13650,7 +13652,7 @@ function cabinetPage(s: Game): Page | null {
     headline: `Trust ${Math.floor(v.trust)} of 100  \u00B7  ${v.trustWord}`,
     // (What presses comes first: a short page shows the first words of this, and it put away that the cabinet is about to fall, and what
     // its doubts cost him. The screens' check, 26 December 2026.)
-    note: `${pressing}${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${falling ? '' : `${standing} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+    note: `${pressing}${pressing ? `${purse}${office}` : `${office}${purse}`}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${falling ? '' : `${standing} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
     top: [
       ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? 'This page is open.' : t.tip })),
       secure
