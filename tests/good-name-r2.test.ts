@@ -478,6 +478,18 @@ describe('Your word follows you: allies who notice', () => {
       expect(n.part!.text).toMatch(/^You field \d+% of the army you and Germany have between you, and carry \d+% of the fighting in the last three months\.$/);
       expect(n.place.text).toBe('You go your own way, with Germany beside you. No great power drags you into a war, and you can deal with both sides. None comes when you are in trouble, either.');
       expect(N.viewOf(g, 'GER').why[0].say).toBe('It is your ally');
+      // (The notes under the bars name that one country too, and no alliance: "Your allies carry more of the war than you
+      // do" and "an enemy of your alliance" stood there.)
+      const note = (x: Game): string => press(x, 'table:name').name!.part!.note;
+      expect(note(g)).toBe('Germany carries more of the war than you do, for its size. It has said nothing yet.');
+      const f = idle(true);
+      f.nations.ITA.align = 'independent';
+      f.goodname!.idle = 1;
+      expect(note(f)).toBe('Your part has been light for a month. Germany notices after three.');
+      f.goodname!.idle = 5;
+      expect(note(f)).toBe('Your part has been light for 5 months. Germany may call on you when it is hard pressed. While its own war goes well, it will not mind.');
+      f.goodname!.shrugged = f.turn;
+      expect(note(f)).toBe('Your part has been light for 5 months. Germany does not mind for now: its own war goes well. That changes when it turns.');
     } finally { tie.mockRestore(); }
   });
   it('where large members of his alliance are at war with none of his enemies, the page says they are not counted', () => {
@@ -896,6 +908,17 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     expect(press(g, 'table:name:tab:deeds').name!.pick!.nat).toBe('SVK');
     const back = press(g, 'table:name:tab:main').name!;
     expect([back.all.length, back.record.length, back.rows.length > 0]).toEqual([0, 6, true]);
+    // (A deed done again and again with nothing between stands once, with the newest's date and fading: a steady player's
+    // rows read "You carried your part of the war." four times over, and the six under a country showed nothing else.)
+    const s = seat(italy), one = seat(italy);
+    for (let k = 0; k < 3; k++) { N.note(s, 'stood'); s.turn += 3; }
+    N.note(s, 'kept', ['GER']); s.turn++;
+    N.note(s, 'stood'); s.turn++;
+    const rows = press(s, 'table:name:tab:deeds').name!.all;
+    expect(rows.map((d) => d.text)).toEqual(['You carried your part of the war.', 'You kept your word to Germany.', 'You carried your part of the war for 9 months.']);
+    one.turn += 6; N.note(one, 'stood'); one.turn = s.turn;
+    expect(rows[2]).toEqual({ ...press(one, 'table:name:tab:deeds').name!.all[0], text: 'You carried your part of the war for 9 months.' });
+    expect(press(s, 'table:name:tab:main').name!.record.map((d) => d.text)).toEqual(rows.map((d) => d.text));
     // (Nothing done yet: the page says so in the list's head, and draws no list.)
     const fresh = seat(britain), none = press(fresh, 'table:name:tab:deeds').name!;
     expect([none.rowsHead, none.all, none.rows, none.pick !== null]).toEqual(['NOTHING YET. WHAT YOU PROMISE, AND WHETHER YOU KEEP IT, IS WRITTEN DOWN HERE', [], [], true]);
