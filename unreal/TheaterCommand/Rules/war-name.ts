@@ -13,7 +13,7 @@ import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
 import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { askGone, faithIn, foesWith, lettersNow, monthName, stillAlly } from '../../../src/campaign/meeting';
+import { askGone, faithIn, foesWith, lettersNow, monthName, promiseStands } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -146,7 +146,7 @@ function partOf(g: Game): NamePart | null {
   // (Only from allies that are still there, meeting.ts stillAlly: a pretend Japan's page read "Germany counts on your word" in
   // the month Germany was beaten.)
   const waits = [...new Set(lettersNow(g).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
-  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end && stillAlly(g, v.to)).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
+  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && promiseStands(g, v)).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
   // (An ally he let down before, allycalls.ts letDown, does not "count on" a second word: it waits to see.)
   const again = givenTo.length > 0 && givenTo.every((x) => letDown(g, x));
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
