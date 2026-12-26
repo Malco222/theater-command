@@ -221,6 +221,12 @@ namespace
 		}
 		Slams = Many(Out, "hatch");
 		Check(Slams == 2, "a steel door: flung open once, shut once (" + std::to_string(Slams) + ")");
+		// (a kind the file has switched off)
+		Check(LandJson::Parse(R"({"bootsFew":{"on":false,"takes":["few_01","few_02"],"family":"deck_feet"},"hatch":{"on":true,"takes":["hatch_01","hatch_02"],"family":"deck_feet"}})", Block, Error), "a block with a kind switched off reads");
+		E.Read(Block);
+		Out.clear();
+		E.Boots(1.0, { Men[0] }, {}, Out);
+		Check(Out.empty() && E.Names().size() == 2 && E.HearsFeet(), "a kind that is off is silent, asks for no take and leaves the others be");
 	}
 
 	/** The file itself: every take named in a family that is there, each level within bounds, no kind left without a take. */
@@ -239,10 +245,10 @@ namespace
 			Check(One.Db >= -6.0 && One.Db <= 4.0, Block.Keys[K] + ": its level");
 			const double Within = Block.Values[K]["within"].Num(0.0), Silent = Mix["distance"][One.Family.c_str()]["silent"].Num(0.0);
 			Check(Within > 0.0 && Within <= Silent, Block.Keys[K] + ": not begun where it could not be heard");
-			Named.insert(One.Takes.begin(), One.Takes.end());
+			if (Block.Values[K]["on"].Truth(true)) Named.insert(One.Takes.begin(), One.Takes.end());
 		}
 		const std::vector<std::string> Asked = Ears().Names();
-		Check(Kinds >= 9 && std::set<std::string>(Asked.begin(), Asked.end()) == Named, "the game asks for every take of the file and no other");
+		Check(Kinds >= 9 && std::set<std::string>(Asked.begin(), Asked.end()) == Named, "the game asks for every take of the kinds that are on and no other");
 		// (laid over the game's mix it must take nothing from it: its families are its own)
 		LandJson::Json Base;
 		std::string Error, Both;
