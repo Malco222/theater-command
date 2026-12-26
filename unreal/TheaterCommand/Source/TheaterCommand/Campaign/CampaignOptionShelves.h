@@ -170,8 +170,8 @@ namespace OptionShelves
 	/**
 	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: under a heading the page showed four switch
 	 * cards, each a wall of ten to thirteen lines of small type, and a plate "8 MORE" for a shelf of twelve.) What a
-	 * switch's card says of it at a glance: the beginning of its words, kept to one line of the card's typewriter face,
-	 * Room letters at most. Its first sentence whole where that has the room; else the words that fit, and three full
+	 * switch's card says of it at a glance: the beginning of its words, kept to the lines the page gives it (Room letters
+	 * at most). Its first sentence whole where that has the room; else the words that fit, and three full
 	 * stops. The words in full are the card's tip, read by resting the pointer on it.
 	 */
 	inline FString Brief(const FString& Blurb, int32 Room)
@@ -190,7 +190,7 @@ namespace OptionShelves
 		{
 			return Blurb.Left(Ends);
 		}
-		// Too long for the line: cut after the last whole word that leaves room for the three full stops.
+		// Too long: cut after the last whole word that leaves room for the three full stops.
 		int32 Cut = Room - 3;
 		for (int32 Spot = Cut; Spot > 0; --Spot)
 		{

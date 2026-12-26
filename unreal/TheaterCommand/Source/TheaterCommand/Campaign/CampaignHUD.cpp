@@ -25340,8 +25340,9 @@ namespace
 				for (const FGameOption& Option : OnShelf)
 				{
 					const FString Id = Option.Id;
-					// (release 2, tc.UI.OptionBrief: one line of the switch's words on the card, all of them as its tip)
-					const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 45)) : Option.Blurb;
+					// (release 2, tc.UI.OptionBrief: two lines of the switch's words on the card, all of them as its tip. One line cut
+					// nearly every switch off before it had said what it does, "Once the war between the alliances is...".)
+					const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 92)) : Option.Blurb;
 					Cells.Add(
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 10.0f, 10.0f))
 						.ToolTipText(bBriefCards ? Option.Blurb : FText::GetEmpty())
