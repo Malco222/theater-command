@@ -15,6 +15,7 @@ import { agentsOf } from '../src/campaign/intel';
 import { MANPOWER, classArrives, classGapUntil, manpower, menLeft, poolAtStart } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import { setWish } from '../src/campaign/wish';
 import {
   attackOutlook, beginHuman, cabinetIsOff, callUpOf, candidates, endHuman, governmentOf, humanUp, manpowerOf, officeIsSecure, orderBuilding, orderCabinet, orderCallUp, orderEarlyClass, orderOffice, orderRecruitAgent, runTurnAI, stepAI,
   whyNotOrderEarlyClass,
@@ -341,6 +342,24 @@ describe('what the cabinet asks for', () => {
     judgeDirective(a, 'ITA');
     expect(as.dir).toBeUndefined();
     expect(as.done).toBe(1);
+  });
+
+  // (The newcomer's playtest of 26 December 2026: America's cabinet asked for one more building while all its money was put
+  // by for the landing force the player had asked for. The directive was missed, and trust with it.)
+  it('money put by for the units he has asked for is not there for the cabinet\u2019s small jobs', () => {
+    const kinds = (by: number): Set<string> => {
+      const g = playing('ITA'), st = govOf(g, 'ITA')!, out = new Set<string>();
+      g.nations.ITA.pp = 400;
+      setWish(g, true);
+      if (by) g.wishes = { ITA: [{ key: 'corps:arm', name: 'Armoured', since: g.turn, due: g.turn + 9, steps: [], by }] };
+      for (let k = 0; k < 40; k++) { st.lastKind = 'raise'; const d = ask(g, st); if (d) out.add(d.kind); g.turn++; }
+      return out;
+    };
+    expect(kinds(0)).toContain('build');
+    expect(kinds(0)).toContain('agent');
+    const put = kinds(400);
+    expect(put).not.toContain('build');
+    expect(put).not.toContain('agent');
   });
 
   it('a job to build up the army drops its peacetime opening once the country is at war', () => {
