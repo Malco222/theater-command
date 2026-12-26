@@ -386,12 +386,14 @@ namespace AirDesk
 			Raid.Read(View);
 			if (MyIndex == 1) Against.Read(View);
 		}
-		if (Sky.Dark.bGiven && !bLightsNear)
+		if (!bLightsNear)
 		{
+			// (by day the reach of the target's guns: AtTheLights)
+			const double Near = Sky.Dark.bGiven ? LightsM : Sky.FlakR + GunsM;
 			bLightsNear = !View.Head.Night.Fallen.empty();
 			for (const AirShow::Group& G : View.Groups)
 			{
-				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= LightsM);
+				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= Near);
 			}
 		}
 	}
