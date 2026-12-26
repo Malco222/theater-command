@@ -7503,6 +7503,10 @@ void ACampaignPlayerController::PressToDo(int32 Index)
 	if (Screen.StartsWith(TEXT("page:")))
 	{
 		OpenPage(Screen.Mid(5));
+		if (Screen == TEXT("page:home") && bPageOpen && IsRaiseScreen())
+		{
+			RaiseDesk.Tab = 1; // (the rows that lead here speak of towns: "2 TOWNS ARE WORTH BUILDING IN" opened the board on its UNITS)
+		}
 	}
 	else if (Screen.StartsWith(TEXT("goto:")) && Map.IsValid())
 	{
