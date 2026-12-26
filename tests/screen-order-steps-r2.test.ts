@@ -75,7 +75,7 @@ describe('the picture steps of the destroyers sent to screen another fleet say w
     expect(rows.map((r) => [r.title, r.lines, r.buttons.map((b) => [b.label, b.act, b.ok])])).toEqual([
       ['Pacific Fleet', ['149 destroyers, 59 of them needed round its own heavy ships. Patrolling the waters off the Aleutians.', 'They sail for Wake, due in December 1943, and join it the month they are in.'], [['SEND 13 DESTROYERS', 'fleetscreen:40:39', true]]],
       ['Asiatic Fleet', ['3 destroyers, 2 of them needed round its own heavy ships. Patrolling the Natuna Sea.', 'It sails for Wake, due in January 1944, and joins it the month it is in.'], [['SEND 1 DESTROYER', 'fleetscreen:40:42', true]]],
-      ['Atlantic Fleet', ['152 destroyers, 14 of them needed round its own heavy ships. In harbour at Hampshire.', 'They sail for Wake, due in February 1944, and join it the month they are in.'], [['SEND 13 DESTROYERS', 'fleetscreen:40:18', true]]],
+      ['Atlantic Fleet', ['152 destroyers, 14 of them needed round its own heavy ships. In harbour in Hampshire.', 'They sail for Wake, due in February 1944, and join it the month they are in.'], [['SEND 13 DESTROYERS', 'fleetscreen:40:18', true]]],
     ]);
     for (const r of rows) { says(`"${r.title}" reads "${r.lines[0]}" and "${r.lines[1]}"`); }
     says('with the button SEND 13 DESTROYERS. "Asiatic Fleet"');
