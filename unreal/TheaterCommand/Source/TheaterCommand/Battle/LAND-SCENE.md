@@ -4090,10 +4090,62 @@ and not a point of a European, African or American city moves.
   brick stood there at first and read as cotton mills, blood red in a low sun.
 - Slots, plots, states (holed, gutted, half, stump) and heights are `LandCity`'s own, so the rules, the rubble and the
   falls know nothing new. The plainest level (from 700 m, `cityfar`) is built apart (`EasternFar`) and holds the same
-  limits as Europe's: at most 200 triangles, the same outline and the same brightness within 15 %.
+  limits as Europe's: at most 200 triangles, the same outline and the same brightness within 15 %. Its colours are not
+  guessed: `LightAs` looks at the plainest house and at the finer one from four sides, walls and roof apart, and scales
+  the plainest one's paint till each side is as bright (a hung roof's rows of tiles are darker than their own tone).
 
 Judge it with `LAND_FIELD_LATLON="37.5 127"` (Seoul), `"25 121.5"` (Taihoku), `"43.9 125.3"` (Hsinking, with snow),
 `"35.7 139.7"` (Tokyo) on `city-jap`, and `"31.2 121.4"` (Shanghai) on `city-ric`.
+
+## Fall colors, one year for the whole world, brick towns in America (26 December)
+
+Three finds of the land playtest in the Americas (LOOKS11-1 to 11-3).
+
+- **Fall colors** (inside `filmtrees`). `LandScape::TurnedOf(Field, Look)` says how far the broad leaves have turned, 0 to
+  1, from the month and the latitude: September only in the far north, October from about 39 to 50 degrees, November
+  further south; America's side of the ocean turns as if it lay 8 degrees nearer the pole, East Asia 10, inland Russia 5.
+  Below 28 degrees nothing turns, and where `LeaflessOf` says the trees are bare there is nothing left to turn.
+  `TurnLeaves` repaints the leaves in the finished tree models by their species (oak brown, beech copper, ash and elm
+  straw, birch yellow, brambles wine), so nothing more is drawn; `TintTurned` then gives every single tree one of three
+  tints, olive, russet and gold. They must differ in brightness, because the game paints a kind's trees in three lots by
+  thirds of brightness. `TurnedLeaves` is the same mix for woods seen from afar, and the woods' floor gets its litter.
+  What stays green: spruce, pine, cypress, olive, palm, macchia. A kit's trees go by `KitName`, never by `bTree`, or the
+  firs of the Ardennes turn orange.
+- **One year for the whole world.** South of the line the seasons are half a year apart. `LandField::Field::SeasonMonth()`
+  gives the month as the north's year has it, and every region asks it where crops, leaves, snow or grass are meant.
+  Before that the field had July's leaves over December's plowed clods in Argentina. `LandTropic` keeps the calendar:
+  its dry season goes by the hemisphere already. Farms south of the line have no spruce woods either.
+- **Brick towns.** `LandCity` drew every town below 44.5 degrees north as one of Italy or France, with pale stone and red
+  tiles. That line was drawn for Europe: towns of eastern North America (31 degrees and up, east of 100 west) and of
+  Australia's south and New Zealand are now of red brick and slate, the style `North`.
+
+- **Roofs by country** (LOOKS12-4, inside `wallwork`). `RoofsBy` gives a town three roofs by where it lies, and `RoofOwn`
+  every house one of them: pantiles, old tile and slate in Holland, north Germany and Denmark; plain tiles from Alsace to
+  Hungary; slate in Britain; slate, zinc and tile in France; painted iron in Russia; iron and tile in the north. Slate
+  itself is a shade lighter than it was: from the general's height the old one made a town a field of black lids. The
+  station, the sheds and the works keep gray roofs, a dome wears lead or green copper, and the rooms of a burnt house are
+  sooty, not black.
+- **Walls by country** (inside `wallwork`). Red brick (`North`) stood from Brittany to the Oder. It is Britain's and
+  Ireland's, the Low Countries' and the North Sea coast's; everywhere else in the west a town is plastered (`East`), brick
+  showing where the plaster has come off and on one house in three. Its houses each wear one of five old washes, all gone
+  gray (`RowPaints`).
+- **America's harvest.** A corn shock is a leaning bundle of dry stalks tied at the waist, a grain shock the stook Sicily
+  has (`LandSheaves.inl`, shared by `LandMed` and `LandAmerica`; the kit's slot `KGrain`), a haystack a closed loaf with
+  matted runs of hay from the foot up, each course hanging over the one below. Before, the shocks read as chess rooks and
+  the stacks were open at both ends (LOOKS11-4, 11-6). (The film maker draws both sides of a face and the game one: a loaf
+  wound inside out looked right in the cloud and would have been hollow on the Mac.)
+- **No purple strips beside a road** (LOOKS11-5). A point's color is kept as a share of its field's tone, and whole where
+  hues differ across a seam. A neighbor without any tone, a road's floor, was passed over in that test, so the grass there
+  was kept as a share of the corn's green and came out purple. Such a neighbor now counts as another tone (`Unpaint`).
+- **No square of corn in the general's picture** (LOOKS12-1). `LandCarpet` lays the clutter round the eye and, for a long
+  lens, round what it looks at. The second box now stands only where the lens brings that place as near as the eye's own
+  box lies through a wide one (`LensNear`).
+- **Men easier to find on a gray day** (LOOKS12-3, inside `longshadows`). With no sun a man's place is shown by the shade
+  under him alone, and that was made for the near view. In the general's picture a far man gets it 1.4 times as wide and
+  1.5 times as dark (`LandShade::StandingFar`), a man lying 1.25 and 1.4 (`ProneFar`), more would be a halo.
+
+Judge them with `LAND_FIELD_LATLON="42.4 -71"` month 10 on a city, `"50 5.8"` month 10 and `"-34 -61"` month 12 on
+`farmland`. `land_field_test` holds the rest: nothing moves without `filmtrees`, or north of the line in summer.
 
 ## Packaging
 

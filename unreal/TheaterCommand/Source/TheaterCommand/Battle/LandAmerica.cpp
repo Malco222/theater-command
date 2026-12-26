@@ -57,10 +57,11 @@ namespace LandScape
 			KPole = 9,      // a telephone pole, its crossarm and two wires to the next
 			KPost = 10,     // a fence post, three strands of barbed wire to the next
 			KRail = 11,     // a worm fence's zig and zag of split rails
-			KShock = 12,    // a corn shock (a grain shock by its size and tint)
+			KShock = 12,    // a corn shock
 			KStack = 13,    // a haystack
 			KHouse2 = 14,   // a gable-front house, a storey and a half
-			KFront = 15     // a frame store behind its false front
+			KFront = 15,    // a frame store behind its false front
+			KGrain = 16     // a shock of grain: nine sheaves stood together
 		};
 		constexpr double PostStep = 5.0, PoleStep = 40.0, RailStep = 6.4;
 		// (the survey's quarter of a half-mile block: the lines its fields' fences may run on)
@@ -272,6 +273,121 @@ namespace LandScape
 			}
 		}
 
+#include "LandSheaves.inl"
+
+		/** A corn shock: Bundles of stalks from a ragged foot in to the twine at 1.5 m and a little out again above it; near the
+		 * eye (bNear) their leaves, dry and curled, and the tassels. */
+		void Shock(Writer& W, Rng& R, int Bundles, bool bNear)
+		{
+			const Tone Shade = Rgb(84, 70, 48), Foot = Rgb(134, 114, 80), Stalk = Rgb(172, 152, 108), Leaf = Rgb(186, 168, 126), Tassel = Rgb(142, 116, 78);
+			constexpr double Tie = 1.5;
+			Tube(W, 0.0, 0.0, 0.0, 0.66, 0.0, 0.0, Tie, 0.24, bNear ? 9 : 6, Shade, Shade);
+			Tube(W, 0.0, 0.0, Tie, 0.24, 0.0, 0.0, 2.2, 0.2, bNear ? 9 : 6, Shade, Mixed(Shade, Stalk, 0.5));
+			// (its head closed, the stalks' tops leaning in: from a rise one looks down on it)
+			{
+				const uint32_t Peak = W.Vert(0.03, -0.02, 2.3, 0.0, 0.0, 1.0, Mixed(Shade, Tassel, 0.7));
+				const int Round = bNear ? 9 : 6;
+				for (int K = 0; K < Round; ++K) W.Vert(0.22 * std::cos(2.0 * Pi * K / Round), 0.22 * std::sin(2.0 * Pi * K / Round), 2.18, 0.4 * std::cos(2.0 * Pi * K / Round), 0.4 * std::sin(2.0 * Pi * K / Round), 0.82, Mixed(Shade, Stalk, 0.5));
+				for (int K = 0; K < Round; ++K) W.Tri(Peak, Peak + 1 + K, Peak + 1 + (K + 1) % Round);
+			}
+			const double Wide = 2.0 * Pi * 0.78 / Bundles;
+			for (int K = 0; K < Bundles; ++K)
+			{
+				const double A = 2.0 * Pi * (K + R.Range(-0.35, 0.35)) / Bundles, B = A + R.Range(-0.12, 0.12), C = A + R.Range(-0.35, 0.35), Lit = R.Range(0.74, 1.14);
+				const double Rf = R.Range(0.7, 0.98), Rh = R.Range(0.22, 0.44), Up = R.Range(2.0, 2.5);
+				const double At[3][3] = { { Rf * std::cos(A), Rf * std::sin(A), 0.0 }, { 0.3 * std::cos(B), 0.3 * std::sin(B), Tie + R.Range(-0.05, 0.05) }, { Rh * std::cos(C), Rh * std::sin(C), Up } };
+				Straws(W, At[0], At[1], Wide * R.Range(0.75, 1.2), 0.5 * Wide, std::cos(A), std::sin(A), 0.4, Varied(Foot, Lit, 0.0), Varied(Stalk, 0.86 * Lit, 0.0));
+				Straws(W, At[1], At[2], 0.5 * Wide, Wide * R.Range(0.35, 0.6), std::cos(C), std::sin(C), 0.1, Varied(Stalk, 0.8 * Lit, 0.0), Varied(Stalk, 1.04 * Lit, 0.0));
+				if (!bNear) continue;
+				for (int E = 0; E < 3; ++E)
+				{
+					const double T = R.Range(0.12, 0.98), D = A + R.Range(-0.7, 0.7), Out = R.Range(0.12, 0.34), Drop = R.Range(0.18, 0.5), Lt = Lit * R.Range(0.8, 1.15);
+					const double X = Lerp(At[0][0], At[1][0], T), Y = Lerp(At[0][1], At[1][1], T), Z = Lerp(0.0, At[1][2], T);
+					const double P[4][3] = { { X, Y, Z }, { X + 0.45 * Out * std::cos(D), Y + 0.45 * Out * std::sin(D), Z + 0.05 }, { X + 0.85 * Out * std::cos(D), Y + 0.85 * Out * std::sin(D), std::max(0.03, Z - 0.35 * Drop) }, { X + Out * std::cos(D), Y + Out * std::sin(D), std::max(0.02, Z - Drop) } };
+					const double Wd[3] = { 0.03, 0.055, 0.035 };
+					Ribbon(W, P, Wd, Varied(Foot, 1.1 * Lt, 0.0), Varied(Leaf, Lt, 0.0));
+				}
+				for (int E = 0; E < 2; ++E)
+				{
+					const double D = C + R.Range(-0.9, 0.9);
+					W.Blade(At[2][0], At[2][1], Up - 0.08, At[2][0] + 0.1 * std::cos(D), At[2][1] + 0.1 * std::sin(D), Up + R.Range(0.05, 0.2), 0.018, Tassel, Varied(Tassel, 1.25, 0.0));
+				}
+			}
+			if (bNear) Tube(W, 0.0, 0.0, Tie - 0.025, 0.325, 0.0, 0.0, Tie + 0.025, 0.325, 10, Rgb(116, 98, 66), Rgb(150, 130, 90));
+		}
+
+		/** A haystack, a loaf with its ends rounded down to the ground (KStack). */
+		void Haystack(Writer& W, uint64_t Key, bool bNear)
+		{
+			const Tone Hayc = Rgb(168, 150, 104), Top = Rgb(148, 137, 106), Wet = Rgb(112, 96, 64);
+			constexpr double HalfLong = 3.3, HalfDeep = 2.0, High = 3.9;
+			const int Along = bNear ? 16 : 8, Ar = bNear ? 12 : 6;
+			Rng R(Key);
+			// (a place on it: U -1 to 1 end to end, V 0 to 1 over it from the one foot to the other)
+			auto At = [&](double U, double V, double P[3], double N[3]) {
+				const double S = std::sin(0.5 * Pi * U), Taper = std::sqrt(std::max(0.0, 1.0 - std::pow(std::fabs(S), 3.2))), A = Pi * V, Ca = std::cos(A), Sa = std::sin(A);
+				// (it bulges a little over its foot, and settles unevenly along its back)
+				const double Bulge = 1.0 + 0.07 * std::sin(2.0 * A) * (Ca > 0.0 ? 1.0 : -1.0), Sag = 1.0 - 0.06 * std::sin(2.3 * U + 0.7) - 0.03 * std::sin(6.1 * U);
+				P[0] = HalfLong * S;
+				P[1] = HalfDeep * Ca * Taper * Bulge;
+				P[2] = High * Sa * Taper * Sag;
+				const double End = std::pow(std::fabs(S), 2.2) * (S < 0.0 ? -1.0 : 1.0), L = std::sqrt(End * End * 1.6 + Ca * Ca + 0.7 * Sa * Sa);
+				N[0] = 1.265 * End / L;
+				N[1] = Ca / L;
+				N[2] = 0.837 * Sa / L;
+			};
+			std::vector<uint32_t> Ring, Last;
+			for (int I = 0; I <= Along; ++I)
+			{
+				Ring.clear();
+				for (int J = 0; J <= Ar; ++J)
+				{
+					double P[3], N[3];
+					At(-1.0 + 2.0 * I / Along, static_cast<double>(J) / Ar, P, N);
+					const double Sa = P[2] / High, Lit = R.Range(0.88, 1.1);
+					Ring.push_back(W.Vert(P[0], P[1], P[2], N[0], N[1], N[2], Varied(Mixed(Mixed(Hayc, Top, Smooth(0.35, 0.95, Sa)), Wet, 0.65 * Smooth(0.22, 0.0, Sa)), Lit, 0.0)));
+				}
+				for (int J = 0; I > 0 && J < Ar; ++J)
+				{
+					W.Tri(Last[J], Ring[J + 1], Ring[J]);
+					W.Tri(Last[J], Last[J + 1], Ring[J + 1]);
+				}
+				std::swap(Ring, Last);
+			}
+			if (!bNear) return;
+			// (the hay itself: matted runs of it from the foot up, each course hanging over the one below, no two of one tone)
+			for (int Course = 0; Course < 13; ++Course)
+			{
+				const double V0 = 0.5 * (Course + 0.4) / 13.0;
+				for (int Side = 0; Side < 2; ++Side)
+					for (double U = -0.985; U < 0.985; U += R.Range(0.045, 0.085))
+					{
+						double P[3], N[3], Q[3], Nq[3];
+						const double V = V0 + R.Range(-0.02, 0.02), Long = R.Range(0.05, 0.115), Lean = R.Range(-0.05, 0.05), Lit = R.Range(0.7, 1.2), Out = R.Range(0.015, 0.075);
+						At(U, Side ? 1.0 - std::min(0.5, V + Long) : std::min(0.5, V + Long), P, N);
+						At(std::clamp(U + Lean, -1.0, 1.0), Side ? 1.0 - std::max(0.0, V) : std::max(0.0, V), Q, Nq);
+						const double A[3] = { P[0] + 0.02 * N[0], P[1] + 0.02 * N[1], P[2] + 0.02 };
+						const double B[3] = { Q[0] + Out * Nq[0], Q[1] + Out * Nq[1], std::max(0.01, Q[2] + 0.4 * Out) };
+						const double Flat = std::max(1e-6, std::hypot(Nq[0], Nq[1])), Wide = R.Range(0.13, 0.34);
+						const Tone C = Mixed(Mixed(Hayc, Top, Smooth(0.35, 0.95, Q[2] / High)), Wet, 0.65 * Smooth(0.22, 0.0, Q[2] / High));
+						Straws(W, B, A, Wide * R.Range(0.7, 1.1), Wide, Nq[0] / Flat, Nq[1] / Flat, std::clamp(Nq[2] / Flat, 0.0, 6.0), Varied(C, 0.78 * Lit, 0.01), Varied(C, 1.05 * Lit, 0.0));
+					}
+			}
+			for (int K = 0; K < 210; ++K)
+			{
+				double P[3], N[3];
+				const double U = R.Range(-0.9, 0.9), V = R.Next() < 0.5 ? R.Range(0.02, 0.42) : R.Range(0.58, 0.98), Len = R.Range(0.16, 0.42), Lit = R.Range(0.72, 1.2), Side = R.Range(-0.5, 0.5);
+				At(U, V, P, N);
+				// (it hangs down the slope, its end standing off a hand)
+				W.Blade(P[0] + 0.01 * N[0], P[1] + 0.01 * N[1], P[2] + 0.01, P[0] + 0.1 * N[0] + Side * Len, P[1] + 0.1 * N[1] + 0.25 * Len * N[1], std::max(0.03, P[2] - Len * (1.0 - 0.6 * N[2])), R.Range(0.03, 0.07), Varied(Hayc, 0.86 * Lit, 0.0), Varied(Rgb(192, 174, 126), Lit, 0.0));
+			}
+			for (int K = 0; K < 46; ++K)
+			{
+				const double A = R.Range(0.0, 2.0 * Pi), D = R.Range(1.0, 1.28), X = HalfLong * D * std::cos(A), Y = HalfDeep * D * std::sin(A), B = R.Range(0.0, 2.0 * Pi), Len = R.Range(0.2, 0.5);
+				W.Blade(X, Y, 0.02, X + Len * std::cos(B), Y + Len * std::sin(B), R.Range(0.03, 0.09), 0.03, Rgb(140, 122, 82), Rgb(182, 162, 114));
+			}
+		}
+
 		/** A round wall (a silo, a tank): Sides faces from Z0 to Z1, radius R, its normals out. */
 		void Drum(Writer& W, double CX, double CY, double R0, double Z0, double R1, double Z1, int Sides, const Tone& C)
 		{
@@ -334,7 +450,7 @@ namespace LandScape
 		public:
 			America(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
-				Month = F.Month >= 1 && F.Month <= 12 ? F.Month : 7;
+				Month = F.Month >= 1 && F.Month <= 12 ? F.SeasonMonth() : 7;
 				// (the plains' wheat west of the 97th meridian and on the prairies of Canada; the east's and the Great Lakes'
 				// dairy country; the upper South; the corn belt between)
 				bPlains = F.Lon < -96.5;
@@ -1042,13 +1158,14 @@ namespace LandScape
 				case KPost: return "WirePost";
 				case KRail: return "WormFence";
 				case KShock: return "CornShock";
+				case KGrain: return "GrainShock";
 				case KStack: return "HayStack";
 				case KHouse2: return "GableHouse";
 				case KFront: return "FalseFront";
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return K >= 0 && K < 16; }
+			bool KitBuilt(int K) const override { return K >= 0 && K <= KGrain; }
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{
 				auto Sight = [&M](float Mid, float Half, float Across) {
@@ -1080,7 +1197,8 @@ namespace LandScape
 				case KPost: M.FarFrom = 45.0f; break;
 				case KRail: M.FarFrom = 60.0f; break;
 				case KShock:
-					M.FarFrom = 120.0f;
+				case KGrain:
+					M.FarFrom = 110.0f;
 					Sight(0.5f, 0.5f, 0.85f);
 					break;
 				case KStack:
@@ -1423,47 +1541,43 @@ namespace LandScape
 				}
 				case KShock:
 				{
-					// a corn shock: the stalks stood up round a core, tied a little over halfway, their tops flaring over the
-					// tie; 1.9 m across its foot, 2.4 high (a grain shock of sheaves by its size and tint)
-					const Tone Stalk = Rgb(166, 146, 104), Low = Rgb(132, 114, 82);
-					Drum(W, 0.0, 0.0, 0.95, 0.0, 0.38, 1.55, 10, Low);
-					Drum(W, 0.0, 0.0, 0.38, 1.55, 0.3, 1.7, 10, Rgb(120, 104, 74));
-					Drum(W, 0.0, 0.0, 0.3, 1.7, 0.55, 2.4, 10, Stalk);
-					for (int B = 0; B < 10; ++B)
-					{
-						const double A = 2.0 * Pi * B / 10.0 + 0.2;
-						W.Blade(0.5 * std::cos(A), 0.5 * std::sin(A), 2.3, 0.75 * std::cos(A), 0.75 * std::sin(A), 2.55, 0.12, Stalk, Rgb(184, 166, 120));
-					}
+					// a corn shock: some two hundred stalks cut with the leaves on and stood up round a core, tied a little over
+					// halfway, 1.9 m across the foot, 2.4 high; drawn as bundles of them, no two of one tone, their dry leaves
+					// hanging out and the tassels on top (further off fewer and broader bundles, far off its shape)
+					Rng R(0x5C0C5ull);
+					M.Mid = LandField::Mesh();
+					Writer Middle(M.Mid);
+					Shock(W, R, 46, true);
+					Shock(Middle, R, 11, false);
+					M.MidFrom = 32.0f;
 					bFar = true;
 					Writer F(M.Far);
-					Drum(F, 0.0, 0.0, 0.95, 0.0, 0.3, 1.7, 5, Low);
-					Drum(F, 0.0, 0.0, 0.3, 1.7, 0.55, 2.4, 5, Stalk);
+					Tube(F, 0.0, 0.0, 0.0, 0.86, 0.0, 0.0, 1.5, 0.33, 6, Rgb(118, 100, 70), Rgb(148, 128, 90));
+					Tube(F, 0.0, 0.0, 1.5, 0.33, 0.0, 0.0, 2.35, 0.24, 6, Rgb(148, 128, 90), Rgb(170, 150, 108));
+					break;
+				}
+				case KGrain:
+				{
+					// a shock of grain (LandSheaves.inl): the sheaves leaning together, heads up
+					Rng R(0x5C0C6ull), Same = R;
+					Stook(W, R, 40, true);
+					M.Mid = LandField::Mesh();
+					Writer Middle(M.Mid);
+					Stook(Middle, Same, 9, false);
+					M.MidFrom = 24.0f;
+					bFar = true;
+					Writer F(M.Far);
+					Tube(F, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 1.25, 0.2, 6, Rgb(132, 110, 70), Rgb(186, 160, 106));
 					break;
 				}
 				case KStack:
 				{
-					// a haystack: a long loaf of hay 6 m by 4 and 4 high, rounded over, weathered a little greyer on top
-					const Tone Hayc = Rgb(166, 150, 104), Top = Rgb(150, 138, 104);
-					constexpr int Ar = 8;
-					std::vector<std::vector<uint32_t>> Ring;
-					for (int I = 0; I <= 6; ++I)
-					{
-						const double X = -3.0 + 1.0 * I, Taper = std::sqrt(std::max(0.0, 1.0 - std::pow(X / 3.3, 4.0)));
-						std::vector<uint32_t> Rw;
-						for (int J = 0; J <= Ar; ++J)
-						{
-							const double A = Pi * J / Ar, Ca = std::cos(A), Sa = std::sin(A);
-							const double Y = 2.0 * Ca * Taper, Z = 4.0 * Sa * Taper;
-							Rw.push_back(W.Vert(X, Y, Z, 0.25 * X / 3.0, Ca, Sa, Mixed(Hayc, Top, Sa)));
-						}
-						Ring.push_back(Rw);
-					}
-					for (size_t I = 0; I + 1 < Ring.size(); ++I)
-						for (size_t J = 0; J + 1 < Ring[I].size(); ++J)
-						{
-							W.Tri(Ring[I][J], Ring[I + 1][J], Ring[I + 1][J + 1]);
-							W.Tri(Ring[I][J], Ring[I + 1][J + 1], Ring[I][J + 1]);
-						}
+					// a haystack: a long loaf of hay 6.6 m by 4 and 3.9 high, its ends rounded down to the ground, weathered grey
+					// on top and rained dark at the foot; close by the hay hangs off it in wisps and lies about it
+					Haystack(W, 0x4A7Cull, true);
+					bFar = true;
+					Writer F(M.Far);
+					Haystack(F, 0x4A7Cull, false);
 					break;
 				}
 				default: W.Box(0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, Rgb(150, 146, 136)); break;
@@ -1966,7 +2080,7 @@ namespace LandScape
 							for (int K = 0; K < 2; ++K)
 							{
 								const double GX = X + (K ? 3.0 : -3.0), GY = Y;
-								if (H.Free(GX, GY, 0.8)) H.Plant(KitOf(KShock), GX, GY, Yaw, 0.55 * Sc, 0.5 * Sc, Tint(1.18, 1.12, 0.95));
+								if (H.Free(GX, GY, 0.8)) H.Plant(KitOf(KGrain), GX, GY, Yaw, Sc, Sc, Tint(1.0, 1.0, 1.0));
 							}
 						}
 						else if (S.Crop == Hay && ((M >= 6.4 && M < 7.6) || (M >= 8.6 && M < 11.0)) && Keep < 0.012)

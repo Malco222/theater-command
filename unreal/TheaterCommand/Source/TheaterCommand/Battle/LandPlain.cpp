@@ -368,7 +368,7 @@ namespace LandScape
 		public:
 			Plain(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
-				const int M = F.Month >= 1 && F.Month <= 12 ? F.Month : 7;
+				const int M = F.Month >= 1 && F.Month <= 12 ? F.SeasonMonth() : 7;
 				Month = M;
 				// (India west of the Burma hills; Manchuria north of the Great Wall's end at Shanhaikwan; between them the
 				// North China plain)

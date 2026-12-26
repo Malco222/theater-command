@@ -150,6 +150,20 @@ struct HungRoof
 	V3d Skirt(int Side, double Along, double V) const { return { Side * Half(V), Along * Reach() * V, At(V) + Drawn(Along, V) }; }
 };
 
+/** What was written from point From on and faces the sky faces it only so far (Up, of 1): the snow lies on a face by how level it
+ * is, and a plain face that stands for a heap of rubble or a hole took all of it. */
+void LeanFrom(Writer& W, size_t From, double Up)
+{
+	for (size_t K = From; K < W.M.Points(); ++K)
+	{
+		if (static_cast<double>(W.M.Normals[3 * K + 2]) <= Up) continue;
+		const double X = W.M.Normals[3 * K], Y = W.M.Normals[3 * K + 1], Flat = std::hypot(X, Y), Side = std::sqrt(1.0 - Up * Up);
+		W.M.Normals[3 * K] = static_cast<float>(Flat > 0.05 ? X / Flat * Side : 0.0);
+		W.M.Normals[3 * K + 1] = static_cast<float>(Flat > 0.05 ? Y / Flat * Side : Side);
+		W.M.Normals[3 * K + 2] = static_cast<float>(Up);
+	}
+}
+
 /** Four corners turned to face the way their normals do. */
 void Faced(Writer& W, const V3d (&Q)[4], const V3d (&N)[4], const Tone (&C)[4])
 {
@@ -239,7 +253,9 @@ void LayHungRoof(Writer& W, const Paints& P, const HungRoof& F, uint64_t Key, in
 		if (F.HoleR > 0.0 && Side == F.HoleSide && Lod >= 2)
 		{
 			const V3d Mid = F.Slope(Side, F.HoleX / F.Half(0.5), 0.5), Down = Norm3(F.Slope(Side, 0.0, 0.7) - F.Slope(Side, 0.0, 0.3)), N = Norm3(Cross3(V3d{ static_cast<double>(-Side), 0.0, 0.0 }, Down));
+			const size_t From = W.M.Points();
 			TornPatch(W, Mid + N * 0.12, V3d{ 0.95 * F.HoleR, 0.0, 0.0 }, Down * (0.32 * Rise), N.Z < 0.0 ? N * -1.0 : N, Mixed(Varied(P.Timber, 0.6, 0.0), P.Soot, 0.55), Key ^ 0x7003);
+			LeanFrom(W, From, 0.45); // (a hole stays dark when snow lies on the roof round it)
 		}
 		// (the rafters across the hole, some of them broken off)
 		if (bHoled)
@@ -475,16 +491,31 @@ void EasternFar(Writer& W, const Paints& P, const HungRoof& F, int St, uint64_t 
 		return;
 	}
 	constexpr double Thick = 0.4;
-	const auto Mean = [](const std::vector<std::pair<double, double>>& Line) {
+	// (from the street the higher of a wall and the one behind it stands against the sky, metre by metre: the wall in front
+	// is as high as that comes to, the one behind as its own ragged top)
+	const auto Mean = [&Tops](int Which, bool bWithBehind) {
+		const auto High = [](const std::vector<std::pair<double, double>>& Line, double Share) {
+			if (Line.empty()) return 0.0;
+			const double At = Lerp(Line.front().first, Line.back().first, Share);
+			for (size_t K = 1; K < Line.size(); ++K)
+				if (At <= Line[K].first) return Lerp(Line[K - 1].second, Line[K].second, (At - Line[K - 1].first) / std::max(1e-6, Line[K].first - Line[K - 1].first));
+			return Line.back().second;
+		};
 		double Sum = 0.0;
-		for (const auto& [At, Z] : Line) Sum += Z;
-		return Sum / static_cast<double>(std::max<size_t>(1, Line.size()));
+		for (int K = 0; K < 32; ++K)
+		{
+			const double Share = (K + 0.5) / 32.0, Own = High(Tops[Which], Share);
+			Sum += bWithBehind ? std::max(Own, High(Tops[(Which + 2) % 4], Share)) : Own;
+		}
+		return Sum / 32.0;
 	};
-	Plain(W, -F.HL, F.HL, -F.HD, -F.HD + Thick, -WallsDown, Mean(Tops[0]), Face, Top);
-	Plain(W, -F.HL, F.HL, F.HD - Thick, F.HD, -WallsDown, Mean(Tops[2]), Face, Top);
-	Plain(W, F.HL - Thick, F.HL, -F.HD, F.HD, -WallsDown, Mean(Tops[1]), Face, Top);
-	Plain(W, -F.HL, -F.HL + Thick, -F.HD, F.HD, -WallsDown, Mean(Tops[3]), Face, Top);
+	const size_t From = W.M.Points();
+	Plain(W, -F.HL, F.HL, -F.HD, -F.HD + Thick, -WallsDown, Mean(0, true), Face, Top);
+	Plain(W, -F.HL, F.HL, F.HD - Thick, F.HD, -WallsDown, Mean(2, false), Face, Top);
+	Plain(W, F.HL - Thick, F.HL, -F.HD, F.HD, -WallsDown, Mean(1, true), Face, Top);
+	Plain(W, -F.HL, -F.HL + Thick, -F.HD, F.HD, -WallsDown, Mean(3, false), Face, Top);
 	Plain(W, -F.HL + Thick, F.HL - Thick, -F.HD + Thick, F.HD - Thick, 0.0, 0.7, Top, Mixed(P.Dust, P.Char, 0.4));
+	LeanFrom(W, From, 0.67);
 }
 
 /** The four walls of a house there about its middle, their tops by its state, and what lies inside them. Returns the roof it
@@ -506,7 +537,7 @@ void EasternHouse(Writer& W, const Paints& P, Eastern Land, int Storeys, int Bay
 	};
 	std::vector<std::pair<double, double>> Front, Back, Left, Right;
 	std::vector<Hole> Holes;
-	std::vector<uint8_t> Burnt(static_cast<size_t>(Storeys), 0);
+	std::vector<uint8_t> Burnt(static_cast<size_t>(std::max(1, Storeys)), 0);
 	const bool bPediment = Land == Eastern::Formosa && bShop;
 	switch (St)
 	{
@@ -639,11 +670,11 @@ void EasternHouse(Writer& W, const Paints& P, Eastern Land, int Storeys, int Bay
 	if (bShop) EasternFront(W, P, Land, Key ^ 0xF0E7, Lod, Bays, Storeys, Long, HD, St == SHoled, Holes);
 	else if (Lod == 0 && (Land == Eastern::Korea || Land == Eastern::Japan))
 	{
-		// (a house's posts, and the step of boards along its front)
+		// (a house's posts, and the step of boards along its front, on legs that reach the ground where the plot falls away)
 		for (int B = 0; B <= Bays * 2; ++B)
 			Block(W, V3d{ std::clamp(-HL + Long * B / (Bays * 2.0), -HL + 0.09, HL - 0.09), -HD, 0.0 }, V3d{ 1, 0, 0 }, V3d{ 0, 1, 0 }, V3d{ 0, 0, 1 }, -0.075, 0.075, -0.045, 0.0, 0.0, F.Eaves - 0.1, false, [&](const V3d&, const V3d&) { return P.Timber; });
 		Block(W, V3d{ 0, -HD, 0 }, V3d{ 1, 0, 0 }, V3d{ 0, 1, 0 }, V3d{ 0, 0, 1 }, -HL + 0.3, HL - 0.3, -0.75, -0.05, 0.36, 0.42, true, [&](const V3d&, const V3d& Nn) { return Nn.Z > 0.5 ? Varied(P.Timber, 1.15, 0.0) : Varied(P.Timber, 0.7, 0.0); });
-		for (double X = -HL + 0.4; X <= HL - 0.3; X += 1.6) Block(W, V3d{ X, -HD - 0.68, 0.0 }, V3d{ 1, 0, 0 }, V3d{ 0, 1, 0 }, V3d{ 0, 0, 1 }, -0.05, 0.05, -0.05, 0.05, -0.25, 0.36, false, [&](const V3d&, const V3d&) { return Varied(P.Timber, 0.8, 0.0); });
+		for (double X = -HL + 0.4; X <= HL - 0.3; X += 1.6) Block(W, V3d{ X, -HD - 0.68, 0.0 }, V3d{ 1, 0, 0 }, V3d{ 0, 1, 0 }, V3d{ 0, 0, 1 }, -0.05, 0.05, -0.05, 0.05, -WallsDown, 0.36, false, [&](const V3d&, const V3d&) { return Varied(P.Timber, 0.8, 0.0); });
 	}
 }
 
@@ -833,5 +864,101 @@ void EasternGate(Writer& W, const Paints& Base, Eastern Land, uint64_t Key, int 
 		}
 		LayHungRoof(W, P, F, Key ^ (0xEC50ull + static_cast<uint64_t>(T)), Lod);
 		Z = F.Ridge() - (bGate && T == 0 ? 0.35 : 0.0);
+	}
+}
+
+/**
+ * A house's plainest level given the light of the level before it. That one shows dark shops, open windows and burnt timber the
+ * plainest has no triangles for, more on one side than on another, and no one tone of the plaster stands for them all: each
+ * side of both is looked at, a ray every half metre, its walls and its roof apart, and the plainest's paint brought to the
+ * other's light. The hues, and what one house of a row has over the next, stay. A ruin (bRuin) is first made as high as it
+ * must be to hide as much as the other, whose posts, heap and torn walls stand behind one another.
+ */
+void LightAs(LandField::Mesh& Plainest, const LandField::Mesh& Plain, bool bRuin)
+{
+	constexpr int Wide = 80, Views = 4, Parts = 2; // (the walls, the roof)
+	struct Seen
+	{
+		double Light[Views][Parts] = {}, Number[Views][Parts] = {};
+		double Hides() const
+		{
+			double Sum = 0.0;
+			for (const auto& View : Number) Sum += View[0] + View[1];
+			return Sum;
+		}
+	};
+	const auto Look = [](const LandField::Mesh& M) {
+		Seen Of;
+		for (int View = 0; View < Views; ++View)
+		{
+			std::vector<double> Near(static_cast<size_t>(Wide) * Wide, 1e9);
+			std::vector<uint32_t> Which(Near.size(), 0);
+			const double C = View % 2 == 0 ? 0.0 : 1.0, S = 1.0 - C, Way = View < 2 ? 1.0 : -1.0;
+			for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
+			{
+				double Px[3], Py[3], Pd[3];
+				for (size_t K = 0; K < 3; ++K)
+				{
+					const size_t I = 3 * static_cast<size_t>(M.Triangles[T + K]);
+					const double X = M.Positions[I], Y = M.Positions[I + 1];
+					Px[K] = (X * S + Y * C) * 2.0 + 0.5 * Wide;
+					Py[K] = M.Positions[I + 2] * 2.0;
+					Pd[K] = Way * (X * C + Y * S);
+				}
+				const double Area = (Px[1] - Px[0]) * (Py[2] - Py[0]) - (Px[2] - Px[0]) * (Py[1] - Py[0]);
+				if (std::fabs(Area) < 1e-9) continue;
+				const int X0 = std::max(0, static_cast<int>(std::floor(std::min({ Px[0], Px[1], Px[2] })))), X1 = std::min(Wide - 1, static_cast<int>(std::ceil(std::max({ Px[0], Px[1], Px[2] }))));
+				const int Y0 = std::max(0, static_cast<int>(std::floor(std::min({ Py[0], Py[1], Py[2] })))), Y1 = std::min(Wide - 1, static_cast<int>(std::ceil(std::max({ Py[0], Py[1], Py[2] }))));
+				for (int Y = Y0; Y <= Y1; ++Y)
+					for (int X = X0; X <= X1; ++X)
+					{
+						const double Qx = X + 0.5, Qy = Y + 0.5;
+						const double B = ((Qx - Px[0]) * (Py[2] - Py[0]) - (Px[2] - Px[0]) * (Qy - Py[0])) / Area, D = ((Px[1] - Px[0]) * (Qy - Py[0]) - (Qx - Px[0]) * (Py[1] - Py[0])) / Area, A = 1.0 - B - D;
+						if (A < 0.0 || B < 0.0 || D < 0.0) continue;
+						const size_t Cell = static_cast<size_t>(Y * Wide + X);
+						const double Deep = A * Pd[0] + B * Pd[1] + D * Pd[2];
+						if (Deep >= Near[Cell]) continue;
+						Near[Cell] = Deep;
+						Which[Cell] = static_cast<uint32_t>(T);
+					}
+			}
+			for (size_t Cell = 0; Cell < Near.size(); ++Cell)
+			{
+				if (Near[Cell] >= 1e9) continue;
+				double Light = 0.0, Up = 0.0;
+				for (size_t K = 0; K < 3; ++K)
+				{
+					const uint32_t I = M.Triangles[Which[Cell] + K];
+					Light += (0.3 * M.Colours[I].R + 0.59 * M.Colours[I].G + 0.11 * M.Colours[I].B) / 3.0;
+					Up += static_cast<double>(M.Normals[3 * static_cast<size_t>(I) + 2]) / 3.0;
+				}
+				const int Part = Up > 0.4 ? 1 : 0;
+				Of.Light[View][Part] += Light;
+				Of.Number[View][Part] += 1.0;
+			}
+		}
+		return Of;
+	};
+	const Seen Is = Look(Plain);
+	Seen Was = Look(Plainest);
+	for (int Go = 0; bRuin && Go < 3 && std::fabs(Is.Hides() / std::max(1.0, Was.Hides()) - 1.0) > 0.03; ++Go)
+	{
+		const float By = static_cast<float>(std::clamp(Is.Hides() / std::max(1.0, Was.Hides()), 0.5, 2.0));
+		for (size_t K = 2; K < Plainest.Positions.size(); K += 3)
+			if (Plainest.Positions[K] > 0.72f) Plainest.Positions[K] = std::max(0.72f, Plainest.Positions[K] * By);
+		Was = Look(Plainest);
+	}
+	for (size_t I = 0; I < Plainest.Colours.size(); ++I)
+	{
+		const double Nx = Plainest.Normals[3 * I], Ny = Plainest.Normals[3 * I + 1], Nz = Plainest.Normals[3 * I + 2];
+		if (Nz > 0.97 || Nz < -0.5) continue;
+		// (a view looks along +x or +y, or back: it sees what faces the other way)
+		const bool bAlong = std::fabs(Nx) > std::fabs(Ny);
+		const int View = bAlong ? (Nx < 0.0 ? 1 : 3) : (Ny < 0.0 ? 0 : 2), Part = Nz > 0.4 ? 1 : 0;
+		if (Was.Number[View][Part] < 8.0 || Is.Number[View][Part] < 8.0) continue;
+		const double By = std::clamp((Is.Light[View][Part] / Is.Number[View][Part]) / std::max(1.0, Was.Light[View][Part] / Was.Number[View][Part]), 0.4, 1.6);
+		LandField::Rgb8& C = Plainest.Colours[I];
+		const auto Lit = [By](uint8_t Of) { return static_cast<uint8_t>(std::clamp(std::lround(By * Of), 0L, 255L)); };
+		C = LandField::Rgb8{ Lit(C.R), Lit(C.G), Lit(C.B) };
 	}
 }

@@ -165,7 +165,7 @@ namespace LandScape
 			{
 				// (the steppe's year: green from late May into August, the rains' month; buff from September; grey and
 				// bleached in the long winter)
-				const int M = F.Month;
+				const int M = F.SeasonMonth();
 				Green = (M >= 6 && M <= 8) ? 1.0 : (M == 5 || M == 9) ? 0.45 : 0.0;
 				bWinter = M <= 3 || M >= 11;
 				// (south of 40 north and west of the Tien Shan, Iraq, Iran and the Horn: the rains come in winter and spring,

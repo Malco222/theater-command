@@ -93,6 +93,9 @@ namespace LandScape
 	 * February wherever they grow, November and March from 44 degrees, April from 52; the south half a year on). Never
 	 * for a region that plants its own trees by the season (the Mediterranean's holm oaks keep their leaves) or grows none. */
 	bool LeaflessOf(const LandField::Field& F, Look L);
+	/** How far those trees' leaves have turned, 0 (green) to 1 (all russet and gold), by the season's month and how early the
+	 * frost comes there: October in New England and the Ardennes, September in Karelia, November about Nashville and Seoul. */
+	double TurnedOf(const LandField::Field& F, Look L);
 
 	/** The day's air over a look: the haze's colour and thickness, the sky's dust, the camera's grade (LandBattle's four
 	 * numbers: darks' and middles' colour kept, red, blue), used where the recording gives none. */

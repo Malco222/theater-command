@@ -217,17 +217,43 @@ namespace LandScape
 		return W;
 	}
 
+	namespace
+	{
+		/** Whether a field's broadleaf trees drop their leaves (a city's as the country's woods round it). */
+		bool Sheds(const LandField::Field& F, Look L)
+		{
+			if (L == Look::City) L = CountryOf(F);
+			return L == Look::Bocage || L == Look::Steppe || L == Look::Farmland || L == Look::Rice || L == Look::America || L == Look::Plain;
+		}
+	}
+
 	bool LeaflessOf(const LandField::Field& F, Look L)
 	{
-		if (L == Look::City) L = CountryOf(F); // (a city's parks and gardens bare as the country's woods round it)
-		if (L != Look::Bocage && L != Look::Steppe && L != Look::Farmland && L != Look::Rice && L != Look::America && L != Look::Plain) return false;
+		if (!Sheds(F, L)) return false;
 		if (F.Month < 1 || F.Month > 12) return false;
 		const double Lat = std::fabs(F.Lat);
 		if (Lat < 28.0) return false;
-		const int M = F.Lat < 0.0 ? (F.Month + 5) % 12 + 1 : F.Month;
+		const int M = F.SeasonMonth();
 		if (M == 12 || M == 1 || M == 2) return true;
 		if (M == 11 || M == 3) return Lat >= 44.0;
 		return M == 4 && Lat >= 52.0;
+	}
+
+	double TurnedOf(const LandField::Field& F, Look L)
+	{
+		if (F.Month < 1 || F.Month > 12 || !Sheds(F, L) || LeaflessOf(F, L)) return 0.0;
+		// How early the frost comes, as a latitude of western Europe's: Boston and the Ardennes turn in the same weeks,
+		// eight degrees apart; Seoul, Hokkaido and Manchuria earlier still for where they lie, Russia by its hard autumn.
+		const double Lat = std::fabs(F.Lat);
+		const double As = Lat + (F.Lat < 0.0 ? 0.0 : F.Lon < -52.0 ? 8.0 : F.Lon > 100.0 ? 10.0 : F.Lon > 20.0 && Lat > 47.0 ? 5.0 : 0.0);
+		if (Lat < 28.0) return 0.0;
+		switch (F.SeasonMonth())
+		{
+		case 9: return 0.7 * Smooth(56.0, 65.0, As);
+		case 10: return 0.92 * Smooth(39.0, 50.0, As);
+		case 11: return 0.92 * Smooth(33.0, 42.0, As); // (where they still hang: south of 44 degrees)
+		default: return 0.0;
+		}
 	}
 
 	double SnowOf(const LandField::Field& F, Look L)
@@ -263,7 +289,7 @@ namespace LandScape
 		// (on trial "climate": north of the equator the winter by latitude and height, WinterOf, for the looks whose winter
 		// this reads; rice country's, America's and the dry plains' keep their own above; the south's is the front door's)
 		else if (bMended && L != Look::Rice && L != Look::America && L != Look::Plain) W = WinterOf(F, L);
-		const int M = Lat < 0.0 && F.Month >= 1 && F.Month <= 12 ? (F.Month + 5) % 12 + 1 : F.Month;
+		const int M = F.SeasonMonth();
 		const double ByMonth = (M == 12 || M == 1 || M == 2) ? 1.0 : (M == 11 || M == 3) ? (W > 0.85 ? 0.9 : 0.5) : (M == 10 || M == 4) ? (W > 0.95 ? 0.4 : 0.0) : 0.0;
 		double Cold = W * ByMonth;
 		if (bMended)

@@ -707,6 +707,8 @@ namespace LandField
 		/** Whether corn stands at a place ("fieldrows": Lies::Standing in its parcel). */
 		bool CornStands(double X, double Y) const;
 		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
+		double LeavesTurned = 0.0; // how far the broadleaf trees' leaves have turned (LandScape::TurnedOf; the trial "filmtrees")
+		std::vector<uint8_t> Turns; // by base: whether its leaves did
 		bool bGritty = false;
 		/** The steppe's burnt-out cottages on burnt ground laid for each, not on the kit's flat black oval (on trial, "ruinash"). */
 		bool bRuinAsh = false;
@@ -961,7 +963,8 @@ namespace LandField
 		int TilesY() const { return static_cast<int>(std::ceil((FH + 2.0 * Band) / TileSize - 1e-6)); }
 		double Canopy(double X, double Y) const;
 		double FilmLid(double X, double Y, double Apart) const;
-		Col FarWoodSide(double X, double Y) const;
+		Col FarWoodSide(double X, double Y, bool bFir = false) const;
+		Col TurnedLeaves(double X, double Y) const;
 		Col FarHedgeSide(const Col& C, bool bTop) const;
 		void LineFarWoods(const std::function<Mesh*(double, double)>& RingOf, double IX0, double IY0, double IX1, double IY1);
 		void StandRangeWoods();
@@ -1150,6 +1153,8 @@ namespace LandField
 		void LayPaths();
 		void MakeRing();
 		void MakeBases();
+		void TurnLeaves();
+		void TintTurned();
 		void GritBase(Base B, BaseMesh& M) const;
 	};
 
@@ -1947,7 +1952,7 @@ namespace LandField
 		bSlabs = Fd.ThickGrass();
 		bFullCorn = !Fd.Trial.empty() && Fd.Tried("fullcorn");
 		// (in leaf from June to October, south of the line half a year on; the rest of the year the field lies as it did)
-		const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
+		const int Season = Fd.SeasonMonth();
 		bBeetRows = !Fd.Trial.empty() && Fd.Tried("beetrows") && !SnowLay && Season >= 6 && Season <= 10;
 		if (!Rg && !Sp && !Fd.Trial.empty() && Fd.Tried("fieldmonths") && Season != 7) FieldMonth = std::clamp(Season, 0, 12);
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
@@ -6689,6 +6694,7 @@ namespace LandField
 		{
 		case RgWoods:
 			C = Mixed(Litter, WoodGreen, 0.35 + 0.5 * N1 + 0.4 * Smooth(7.0, 1.0, Edge));
+			if (LeavesTurned > 0.0) C = Mixed(C, Rgb(126, 92, 54), 0.72 * LeavesTurned); // (the year's leaves on it)
 			C = Varied(C, 1.0 + 0.1 * N2, 0.03 * N1);
 			return C;
 		case RgWater:
@@ -6785,6 +6791,7 @@ namespace LandField
 		{
 		case RgWoods:
 			C = Mixed(Litter, WoodGreen, 0.35 + 0.5 * N1 + 0.4 * Smooth(7.0, 1.0, Edge));
+			if (LeavesTurned > 0.0) C = Mixed(C, Rgb(126, 92, 54), 0.72 * LeavesTurned); // (the year's leaves on it)
 			C = Varied(C, 1.0 + 0.1 * N2, 0.03 * N1);
 			break;
 		case RgWater:
@@ -10075,19 +10082,37 @@ namespace LandField
 	/** The colour of the woods beyond the tiles seen from the side: as from above, but greener than the dust makes the ground
 	 * ("gritty" browns a wood's top as if feet had been over it), and with the leaves down a haze of brown twigs, for the
 	 * snow lies under them and not on them (firs stay green). */
-	Col Ground::Impl::FarWoodSide(double X, double Y) const
+	Col Ground::Impl::FarWoodSide(double X, double Y, bool bFir) const
 	{
 		const Col C = FarColour(X, Y);
-		if (!SnowLay && !LandScape::LeaflessOf(Fd, LookIs)) return bGritty ? Mixed(C, Scaled(FarBare(X, Y), 0.76), 0.7) : C;
+		if (!SnowLay && !LandScape::LeaflessOf(Fd, LookIs))
+		{
+			const Col Green = bGritty ? Mixed(C, Scaled(FarBare(X, Y), 0.76), 0.7) : C;
+			if (LeavesTurned <= 0.0) return Green;
+			// (the leaves turned, crown by crown; a fir wood as green as in summer, also where its ground's paint took the fall's)
+			if (bFir || (Rg && Rg->FirsBeyond(X, Y) > 0.5)) return Mixed(Green, Rgb(50, 62, 44), 0.6);
+			const Col Of = TurnedLeaves(X, Y);
+			const double Bright = (0.3 * Green.R + 0.59 * Green.G + 0.11 * Green.B) / (0.3 * Of.R + 0.59 * Of.G + 0.11 * Of.B);
+			return Mixed(Green, Scaled(Of, 1.12 * Bright), 0.95 * LeavesTurned);
+		}
 		if (C.G > C.R + 3.0) return C;
 		return Mixed(C, Rgb(72, 62, 54), 0.68);
+	}
+
+	/** A turned wood's leaves at a place, from oaks still half green over russet to a birch's gold, by crowns some 15 m apart
+	 * and by the stands they stand in. */
+	Col Ground::Impl::TurnedLeaves(double X, double Y) const
+	{
+		const double Of = 0.5 + 0.55 * Noise(X / 13.0, Y / 13.0, Seed ^ 0xFA12) + 0.35 * Noise(X / 95.0, Y / 95.0, Seed ^ 0xFA13);
+		const Col Olive = Rgb(99, 98, 58), Russet = Fd.Lon < -52.0 ? Rgb(134, 92, 56) : Rgb(123, 98, 61), Gold = Rgb(150, 132, 78);
+		return Of < 0.5 ? Mixed(Olive, Russet, Smooth(0.1, 0.5, Of)) : Mixed(Russet, Gold, Smooth(0.5, 0.95, Of));
 	}
 
 	/** A hedgerow beyond the tiles in the colours of the hedges and trees on them (the trial "filmtrees"): it kept its
 	 * bright summer green under the dust, in winter and in snow. */
 	Col Ground::Impl::FarHedgeSide(const Col& C, bool bTop) const
 	{
-		if (!SnowLay && !LandScape::LeaflessOf(Fd, LookIs)) return Scaled(Mixed(C, Rgb(70, 70, 44), bGritty ? 0.25 : 0.0), bGritty ? 0.74 : 0.9);
+		if (!SnowLay && !LandScape::LeaflessOf(Fd, LookIs)) return Scaled(Mixed(Mixed(C, Rgb(70, 70, 44), bGritty ? 0.25 : 0.0), Rgb(104, 90, 56), 0.6 * LeavesTurned), bGritty ? 0.74 : 0.9);
 		const Col Bare = Mixed(C, Rgb(72, 62, 54), 0.85);
 		return SnowLay && bTop ? Mixed(Bare, Rgb(206, 212, 220), 0.3 * std::clamp(SnowIs, 0.0, 1.0)) : Bare;
 	}
@@ -10315,7 +10340,7 @@ namespace LandField
 					if (East * Away.X + North * Away.Y < -0.04) continue;
 					const bool bFir = R.Range(0.0, 1.0) < Rg->FirsBeyond(X, Y);
 					const double High = bFir ? R.Range(17.0, 27.0) : R.Range(12.0, 18.0), Wide = bFir ? R.Range(4.0, 6.0) : R.Range(5.5, 8.5);
-					Stand(B, R, X, Y, Z, East, North, High, Wide, !bFir && Near < 1400.0, 1.5, Varied(FarWoodSide(X, Y), R.Range(0.68, 0.98) * (bFir ? 0.88 : 1.0), 0.0));
+					Stand(B, R, X, Y, Z, East, North, High, Wide, !bFir && Near < 1400.0, 1.5, Varied(FarWoodSide(X, Y, bFir), R.Range(0.68, 0.98) * (bFir ? 0.88 : 1.0), 0.0));
 				}
 			if (Near > FarBush) return;
 			// (and on its open slopes what the country has there of scrub and scattered trees, HillGrowth: the ground's colour
@@ -11446,6 +11471,81 @@ namespace LandField
 		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain, SnowLay != nullptr);
 	}
 
+	/**
+	 * The fall (the trial "filmtrees"; the land playtest's LOOKS11-1: October in New England and in the Ardennes was June): the
+	 * leaves of the broadleaf trees and the hedges as far turned as the month and the place have them (LandScape::TurnedOf),
+	 * each kind to its own colour, each cluster by as much of it as its neighbours leave it. What is painted is every point
+	 * that was a leaf's green, at every level; the bark, the firs, the pines and the hot lands' trees stay. TintTurned then
+	 * tells one tree from the next.
+	 */
+	void Ground::Impl::TurnLeaves()
+	{
+		Turns.assign(Bases.size(), 0);
+		// (muted tones: the light through a leaf and a low sun make them warmer by half; the red ones are America's maples)
+		const bool bMaples = Fd.Lon < -52.0;
+		const auto LeavesOf = [this, bMaples](Base B, Col& To) {
+			switch (B)
+			{
+			case Base::ShrubA: To = Rgb(108, 97, 58); return true;
+			case Base::ShrubB: To = bMaples ? Rgb(134, 92, 59) : Rgb(128, 103, 60); return true;
+			case Base::ShrubC: To = Rgb(97, 90, 55); return true;
+			case Base::Bramble: To = Rgb(104, 78, 54); return true;
+			case Base::Oak:
+			case Base::Pollard: To = Rgb(126, 103, 63); return true;
+			case Base::Elm: To = Rgb(148, 131, 76); return true;
+			case Base::Ash: To = Rgb(153, 139, 82); return true;
+			case Base::Beech: To = bMaples ? Rgb(139, 93, 60) : Rgb(133, 98, 61); return true;
+			case Base::Apple: To = Rgb(116, 108, 61); return true;
+			case Base::Birch: To = Rgb(163, 145, 81); return true;
+			default: break;
+			}
+			// (of a region's own trees the birch and the willow)
+			const int Slot = static_cast<int>(B) - static_cast<int>(Base::Kit0);
+			const char* const Kit = Rg && Slot >= 0 && Slot < KitSlots ? Rg->KitName(Slot) : nullptr;
+			if (!Kit) return false;
+			if (std::strncmp(Kit, "Birch", 5) == 0) To = Rgb(163, 145, 81);
+			else if (std::strncmp(Kit, "Willow", 6) == 0) To = Rgb(145, 135, 77);
+			else return false;
+			return true;
+		};
+		Shared(static_cast<int>(Bases.size()), [&](int K) {
+			Col To;
+			if (!LeavesOf(static_cast<Base>(K), To)) return;
+			BaseMesh& M = Bases[static_cast<size_t>(K)];
+			Turns[static_cast<size_t>(K)] = 1;
+			const double Own = 0.3 * To.R + 0.59 * To.G + 0.11 * To.B;
+			for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards })
+				for (size_t I = 0; I < Part->Colours.size(); ++I)
+				{
+					Rgb8& C = Part->Colours[I];
+					if (C.G <= 1.03 * C.R || C.G <= 1.12 * C.B) continue;
+					const double X = Part->Positions[3 * I], Y = Part->Positions[3 * I + 1], Z = Part->Positions[3 * I + 2];
+					const double Share = std::clamp(LeavesTurned * (0.88 + 0.5 * Noise(X / 2.4 + 7.0 * K, (Y + 0.8 * Z) / 2.4, Seed ^ 0xFA11)), 0.0, 1.0);
+					// (a turned leaf is lighter than a green one: it lets more of the light through)
+					const double Light = 1.16 * (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / Own;
+					const Col Is = Mixed(Col{ static_cast<double>(C.R), static_cast<double>(C.G), static_cast<double>(C.B) }, Scaled(To, Light), Share);
+					C = Byte(Is);
+				}
+		});
+	}
+
+	/** One turned tree from the next: a third of them still half green, a third at their kind's own russet, a third lighter and
+	 * golden, in stands more than one by one. (The battle draws a kind in three paints, the thirds of its trees by how light
+	 * their tints are, so the three are three lights too.) */
+	void Ground::Impl::TintTurned()
+	{
+		for (size_t K = 0; K < Turns.size() && K < Inst.size(); ++K)
+			if (Turns[K])
+				for (Placed& P : Inst[K])
+				{
+					const uint64_t Key = Hash(Seed ^ 0xFA14, static_cast<uint64_t>(std::llround(P.X * 10.0) + 1000000), static_cast<uint64_t>(std::llround(P.Y * 10.0) + 1000000));
+					const double Of = 0.72 * Unit(Key) + 0.28 * (0.5 + 0.7 * Noise(P.X / 60.0, P.Y / 60.0, Seed ^ 0xFA15));
+					const Col By = Of < 0.34 ? Rgb(94, 122, 104) : Of < 0.67 ? Rgb(128, 122, 122) : Rgb(150, 150, 128);
+					const auto Under = [this](uint8_t Tint, double To) { return static_cast<uint8_t>(std::clamp(Tint * Lerp(1.0, To / 128.0, LeavesTurned), 0.0, 255.0)); };
+					P.Tint = Rgb8{ Under(P.Tint.R, By.R), Under(P.Tint.G, By.G), Under(P.Tint.B, By.B) };
+				}
+	}
+
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
@@ -12541,6 +12641,7 @@ namespace LandField
 			for (size_t K = 0; K < Bases.size(); ++K)
 				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
+		else if (LeavesTurned > 0.0) TurnLeaves();
 		if (bSlabs)
 			for (int K = 0; K < 3 + ClutSlots; ++K)
 			{
@@ -12631,6 +12732,7 @@ namespace LandField
 		if (!Sp && !Rg) LookIs = LandScape::Look::Bocage;
 		SnowIs = LandScape::SnowOf(Fd, LookIs);
 		SnowLay = LandScape::MakeSnow(SnowIs, Rg ? Rg->Country() : LookIs, Seed ^ 0x5D0Bull, Fd);
+		LeavesTurned = !SnowLay && Fd.FilmTrees() ? LandScape::TurnedOf(Fd, LookIs) : 0.0;
 		if (!SnowLay) SnowIs = 0.0;
 		ReadCells();
 		MakeLanes();
@@ -12656,6 +12758,7 @@ namespace LandField
 		FileHouses();
 		const auto T1 = Clock::now();
 		MakeBases();
+		TintTurned();
 		SeatKitHouses();
 		TakeUpTallLowKit();
 		MakeFeet();
@@ -12942,7 +13045,7 @@ namespace LandField
 					Paint(K, C);
 				}
 		};
-		const bool bBare = G.SnowIs >= 0.3 || G.Fd.Month >= 11 || G.Fd.Month <= 3;
+		const bool bBare = G.SnowIs >= 0.3 || G.Fd.SeasonMonth() >= 11 || G.Fd.SeasonMonth() <= 3;
 		for (size_t K = 0; K < G.Inst.size(); ++K)
 		{
 			const Base B = static_cast<Base>(K);
@@ -13163,6 +13266,8 @@ namespace LandField
 						Col There;
 						if (G.PlainTone(X + Dx[D] * Next, Y + Dy[D] * Next, There))
 							Seam = std::max(Seam, Strong(std::max(4.0, There.R) / Of1(Sum.R), std::max(4.0, There.G) / Of1(Sum.G), std::max(4.0, There.B) / Of1(Sum.B)));
+						else // (no field there, a road's floor: the surface lays nothing on it, and the pink would stand bare)
+							Seam = std::max(Seam, Strong(PaintOne / Of1(Sum.R), PaintOne / Of1(Sum.G), PaintOne / Of1(Sum.B)));
 					}
 					Share *= 1.0 - Smooth(1.12, 1.35, Hue) * Smooth(1.05, 1.2, Seam);
 				}
@@ -13578,7 +13683,7 @@ namespace LandField
 		if (Out.Over == LiesOver::Tussocks)
 		{
 			// (how the meadow's own colour turns in them: a deeper green while it grows, straw from the autumn on)
-			const bool bGreen = G.Fd.Lat < 0.0 ? G.Fd.Month >= 11 || G.Fd.Month <= 3 : G.Fd.Month >= 4 && G.Fd.Month <= 9;
+			const bool bGreen = G.Fd.SeasonMonth() >= (G.Fd.Lat < 0.0 ? 5 : 4) && G.Fd.SeasonMonth() <= 9;
 			const float Turns[3] = { bGreen ? 0.74f : 1.08f, bGreen ? 0.83f : 1.04f, bGreen ? 0.64f : 0.95f };
 			std::copy_n(Turns, 3, Out.Under);
 			Out.Under[3] = 1.0f;
@@ -14383,7 +14488,7 @@ namespace LandField
 		constexpr double Wide = ClutterSquare / Cells, Step = 0.8, Steepest = 0.75;
 		double Fx[Cells * Cells], Fy[Cells * Cells];
 		bool bAsked[Cells * Cells] = {};
-		const bool bLowSun = In->bSlabs && (In->Fd.Month >= 10 || (In->Fd.Month >= 1 && In->Fd.Month <= 3)); // (Clutter's own word for the sward)
+		const bool bLowSun = In->bSlabs && (In->Fd.SeasonMonth() >= 10 || (In->Fd.SeasonMonth() >= 1 && In->Fd.SeasonMonth() <= 3)); // (Clutter's own word for the sward)
 		for (size_t K = From; K < Out.size(); ++K)
 		{
 			Placed& P = Out[K];
@@ -14727,7 +14832,7 @@ namespace LandField
 						TR = Here.R / 118.0;
 						TG = Here.G / 118.0;
 						TB = Here.B / 118.0;
-						if (G.bSlabs && (G.Fd.Month >= 10 || (G.Fd.Month >= 1 && G.Fd.Month <= 3)))
+						if (G.bSlabs && (G.Fd.SeasonMonth() >= 10 || (G.Fd.SeasonMonth() >= 1 && G.Fd.SeasonMonth() <= 3)))
 						{
 							// (a low winter sun lights what stands up far more than the ground it stands on)
 							TR *= 0.78;
@@ -14754,7 +14859,7 @@ namespace LandField
 						// part of a field than in the next)
 						const double Well = Noise(X / 17.0, Y / 17.0, G.Seed ^ 0xBEE2), Warm = Unit(Hash(H, 7));
 						P.Yaw = static_cast<float>(Beet->Way + (U6 < 0.5 ? 0.0 : Pi) + 0.05 * (U4 - 0.5));
-						Scale = (G.Fd.Month == (G.Fd.Lat < 0.0 ? 12 : 6) ? 0.88 : 1.02) * (1.0 + 0.12 * Well) * (0.94 + 0.12 * U4);
+						Scale = (G.Fd.SeasonMonth() == 6 ? 0.88 : 1.02) * (1.0 + 0.12 * Well) * (0.94 + 0.12 * U4);
 						// (a kitchen garden's plants are no field of one sowing: some stayed small)
 						if (Gr.Kind != Base::Beet) Scale *= 0.84 + 0.3 * Warm;
 						ScaleZ = Scale * (0.92 + 0.16 * U5);
@@ -14781,7 +14886,7 @@ namespace LandField
 					{
 						// (grey green in summer, last year's straw from the autumn till May; turned as the wind turns them, shorter
 						// where the water deepens)
-						const bool bStraw = G.SnowLay || G.Fd.Month >= 10 || (G.Fd.Month >= 1 && G.Fd.Month <= 4);
+						const bool bStraw = G.SnowLay || G.Fd.SeasonMonth() >= 10 || (G.Fd.SeasonMonth() >= 1 && G.Fd.SeasonMonth() <= 4);
 						P.Yaw = static_cast<float>(0.6 + 1.1 * (U4 - 0.5));
 						P.Scale = static_cast<float>(0.85 + 0.4 * U4);
 						P.ScaleZ = static_cast<float>((0.78 + 0.4 * U5) * (1.0 - 0.2 * Smooth(-0.6, -2.4, Shore)));

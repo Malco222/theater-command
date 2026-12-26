@@ -221,7 +221,7 @@ namespace LandScape
 			Desert(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
 				// (spring after the winter rains: a thin green flush in the hollows, February to April; else straw and grey)
-				bSpring = F.Month >= 2 && F.Month <= 4;
+				bSpring = F.SeasonMonth() >= 2 && F.SeasonMonth() <= 4;
 				// (southern Tunisia's oases have their date palms: Gabès, Mareth, El Hamma)
 				bPalms = F.Lat < 34.6 && F.Lon < 12.0 && F.Lon > 7.0;
 				// (the braided tracks, on trial: laid in Sites, once the lanes are)

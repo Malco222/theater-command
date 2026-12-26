@@ -46,7 +46,7 @@ namespace LandScape
 			Kind K;
 			if (F.Terrain != "mountain") return K;
 			const double Lat = F.Lat, Lon = F.Lon;
-			const int M = std::clamp(F.Month, 1, 12) - 1;
+			const int M = std::clamp(F.SeasonMonth(), 1, 12) - 1;
 			constexpr double No = 9999.0;
 			static constexpr double AlpSnow[12] = { 150, 150, 200, 380, 600, 820, 1000, 1080, 940, 640, 330, 180 };
 			static constexpr double FellSnow[12] = { 80, 80, 90, 160, 300, 430, 560, 700, 560, 330, 170, 100 };

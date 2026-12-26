@@ -101,7 +101,8 @@ namespace LandScape
 		public:
 			Farm(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
-				Month = std::clamp(F.Month, 1, 12);
+				Month = std::clamp(F.SeasonMonth(), 1, 12);
+				Turned = F.FilmTrees() ? TurnedOf(F, Look::Farmland) : 0.0;
 				// (on trial "climate": Norway, Sweden and Finland, west of Karelia and north of Estonia, are neither the west's
 				// farms nor Russia's: red and grey log farms, spruce and birch; and past some 56 N every wood is the north's)
 				const bool bClimate = !F.Trial.empty() && F.Tried("climate");
@@ -126,7 +127,7 @@ namespace LandScape
 				bBeetTrial = !F.Trial.empty() && F.Tried("beetrows");
 				bGrassTrial = F.Tried("farmgrass") || F.ThickGrass(); // (the slabs of grass, on trial "thickgrass", want a meadow to stand in)
 				bRows = F.FieldRows();
-				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, F.Month, F.Trial);
+				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, Month, F.Trial);
 				bBare = Month >= 11 || Month <= 3;
 				// (on trial "climate", the land playtest's GROUND-8: the east's south, the Danube's plain, the Black Sea's
 				// steppe and the Caucasus' foothills, has no spruce forest but on its mountains and no log izba: its woods
@@ -134,7 +135,8 @@ namespace LandScape
 				bSouthEast = bClimate && bEast && F.Lat < 47.5;
 				bLogs = bNorden || (bRussia && !(bClimate && F.Lat < 50.5));
 				// the share of the woods' blocks that are conifer: the Ardennes' spruce plantations most
-				Conifers = bArdennes ? 0.72 : bNorth ? 0.78 : bBalkan ? (bSlate ? 0.3 : 0.08) : bSouthEast ? (F.Terrain == "mountain" ? 0.3 : 0.0) : bEast ? 0.45 : 0.28;
+				// (none in the south of the world, whose farmland is the Plate's, the Cape's and Australia's)
+				Conifers = F.Lat < 0.0 ? 0.0 : bArdennes ? 0.72 : bNorth ? 0.78 : bBalkan ? (bSlate ? 0.3 : 0.08) : bSouthEast ? (F.Terrain == "mountain" ? 0.3 : 0.0) : bEast ? 0.45 : 0.28;
 				// (the compartments' grid, turned its own way)
 				const double A = 0.35 + 0.5 * Unit(Hash(Seed, 0xC0F));
 				Ca = std::cos(A);
@@ -467,7 +469,7 @@ namespace LandScape
 				{
 					// the floor: the spruce's needles dark; the beech's and the oak's leaves rust-brown
 					const bool bCon = Conifer(S.X, S.Y);
-					const Tone Floor = bCon ? Rgb(70, 60, 48) : bBare ? Rgb(128, 96, 66) : Rgb(96, 88, 56);
+					const Tone Floor = bCon ? Rgb(70, 60, 48) : bBare ? Rgb(128, 96, 66) : Mixed(Rgb(96, 88, 56), Rgb(134, 98, 58), 0.85 * Turned);
 					return Varied(Mixed(Floor, GrassT, 0.25 * Smooth(5.0, 1.0, S.Edge)), 1.0 + 0.08 * S.N2 + 0.05 * S.N1, 0.02 * S.N1);
 				}
 				case KWater: return Rgb(62, 76, 78);
@@ -508,7 +510,7 @@ namespace LandScape
 				{
 					// the woods far off: spruce near black-green; the broadleaf green in summer, a grey-brown haze of bare
 					// twigs from November to April
-					const Tone Broad = bBare ? Rgb(116, 102, 92) : Month == 4 ? Rgb(108, 112, 80) : Rgb(68, 94, 48);
+					const Tone Broad = bBare ? Rgb(116, 102, 92) : Month == 4 ? Rgb(108, 112, 80) : Mixed(Rgb(68, 94, 48), Rgb(126, 96, 54), 0.85 * Turned);
 					const Tone T = Conifer(S.X, S.Y) || Peaks.Firs(S.X, S.Y) ? Rgb(44, 62, 46) : Broad;
 					return Varied(T, 1.0 + 0.1 * S.N1, 0.02 * S.Broad);
 				}
@@ -2057,6 +2059,7 @@ namespace LandScape
 			bool bDepthTrial = false;
 			Range Peaks; // (the ranges round a mountain province's field, on trial "farhills": LandRange.h)
 			double SnowLying = 0.0, Conifers = 0.3, Ca = 1.0, Sa = 0.0;
+			double Turned = 0.0; // how far the broadleaf woods have turned (TurnedOf)
 			Tone Soil = Rgb(126, 102, 78), GrassT = Rgb(92, 134, 54);
 			/** The breakup's grid (2 a point: Lt, Wm), 10 m. */
 			static constexpr double GStep = 10.0;

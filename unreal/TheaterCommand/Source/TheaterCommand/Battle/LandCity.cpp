@@ -143,6 +143,7 @@ namespace LandScape
 			Tone Trim;     // sills, cornices, quoins
 			Tone Inner;    // the walls' inner faces, rooms' plaster
 			Tone Roof;     // slate, tile or iron
+			Tone Roofs[3]; // (with bRoofs) three of the town's houses' own
 			Tone Timber;   // rafters, joists, floors
 			Tone Char;     // burnt timber
 			Tone Soot;     // the soot over a burnt room's window
@@ -155,6 +156,7 @@ namespace LandScape
 			bool bFlat = false; // (a hot dry land's town) its houses' roofs are flat behind a parapet, with what a household keeps up there
 			bool bOffice = false; // (with it) a town block of poured concrete: a water tank on its roof, no lattice bays and no household's things
 			bool bMud = false;  // (with it, on the sand) of mud brick: roof logs' ends through the walls, no cornice on a low house
+			bool bRoofs = false; // (the trial "wallwork") its houses' roofs by what its country covers them with (RoofsBy)
 			bool bPlainest = false; // (with it) the level beyond LandField::BaseMesh::BlocksFrom: a wall one face to its broken top, a bay's windows one dark stripe
 		};
 
@@ -261,6 +263,46 @@ namespace LandScape
 			P.Char.Made = LandField::OfChar;
 			P.Dust.Made = LandField::OfLoose;
 			for (Tone& C : P.Rubble) C.Made = LandField::OfRubble;
+		}
+
+		/**
+		 * What a town's houses are roofed with, by its country, three of a street's own; Roof is the commonest (the trial
+		 * "wallwork"). A town seen from the general's height is mostly roofs, and every one north of the Alps was near-black
+		 * slate, sheet iron a shade lighter (the land tester's LOOKS12-4, Rotterdam). Red pantiles along the North Sea and the
+		 * Baltic, plain brown-red tiles from Alsace to Hungary, slate and zinc in France, Welsh slate with tiles among them in
+		 * Britain, and in the Soviet west sheet iron: bare, or painted with red lead or green. All of it old and sooty.
+		 */
+		void RoofsBy(Paints& P, Style S, double Lat, double Lon)
+		{
+			if (S == South || P.bFlat) return;
+			auto Of = [](int R, int G, int B, uint8_t Made) { Tone C = Rgb(R, G, B); C.Made = Made; return C; };
+			auto In = [Lat, Lon](double South0, double North0, double West0, double East0) { return Lat > South0 && Lat < North0 && Lon > West0 && Lon < East0; };
+			const Tone Slate = Of(99, 101, 105, LandField::OfSlate), Dark = Of(84, 86, 90, LandField::OfSlate), Iron = Of(112, 112, 108, LandField::OfNone);
+			const Tone Pantile = Of(146, 90, 68, LandField::OfTile), Old = Of(122, 81, 65, LandField::OfTile), Plain0 = Of(130, 86, 68, LandField::OfTile);
+			const Tone RedLead = Of(120, 77, 64, LandField::OfNone), Green = Of(89, 100, 85, LandField::OfNone), Zinc = Of(122, 125, 128, LandField::OfNone);
+			auto Set = [&P](const Tone& A, const Tone& B, const Tone& C) { P.Roofs[0] = A; P.Roofs[1] = B; P.Roofs[2] = C; };
+			if (In(58.5, 72.0, 4.0, 31.0)) Set(Old, Iron, Green);
+			else if (In(50.8, 58.5, 3.2, 15.0) || In(53.0, 60.0, 11.0, 20.0) || In(53.0, 56.0, 14.9, 23.0)) Set(Pantile, Old, Slate);
+			else if (In(56.0, 60.0, 19.9, 28.0)) Set(Old, Iron, Pantile);
+			else if (In(46.0, 50.9, 6.5, 18.6) || In(44.4, 49.6, 14.9, 26.0)) Set(Plain0, Old, Slate);
+			else if (In(49.0, 53.1, 14.9, 23.0)) Set(Old, Iron, Plain0);
+			else if (In(49.7, 61.0, -11.0, 1.95)) Set(Slate, Dark, Old);
+			else if (In(49.5, 51.6, 1.9, 6.6)) Set(Old, Slate, Dark);
+			else if (In(44.0, 51.0, -6.0, 6.6)) Set(Slate, Zinc, Old);
+			else if (S == East) Set(Iron, RedLead, Green);
+			else Set(Slate, Dark, Of(104, 94, 88, LandField::OfSlate));
+			P.Roof = P.Roofs[0];
+			P.bRoofs = true;
+			// (broken tiles among a tiled town's bricks)
+			if (P.Roof.Made == LandField::OfTile) P.Rubble[2] = Wearing(Mixed(P.Rubble[2], P.Roof, 0.5), LandField::OfRubble);
+		}
+
+		/** A house's own roof out of its town's three. */
+		void RoofOwn(Paints& P, uint64_t Key)
+		{
+			if (!P.bRoofs) return;
+			const double U = Unit(Hash(Key, 0x4007));
+			P.Roof = Wearing(Varied(P.Roofs[U < 0.46 ? 0 : U < 0.78 ? 1 : 2], 0.94 + 0.12 * Unit(Hash(Key, 0x4008)), 0.0), P.Roofs[U < 0.46 ? 0 : U < 0.78 ? 1 : 2].Made);
 		}
 
 		// ------------------------------------------------------------------ a small kit of shapes
@@ -1145,7 +1187,7 @@ namespace LandScape
 				const Tone Broken = Mixed(P.Core, P.Dust, 0.35);
 				auto Inside = [&](double S) {
 					const bool bBurnt = std::any_of(L.Burnt.begin(), L.Burnt.end(), [](uint8_t B) { return B != 0; });
-					return Mixed(Varied(P.Inner, 0.7 + 0.12 * Noise(S / 3.0, 0.5, L.Key ^ 0x1A), 0.0), P.Soot, bBurnt ? 0.6 : 0.15);
+					return Mixed(Varied(P.Inner, 0.7 + 0.12 * Noise(S / 3.0, 0.5, L.Key ^ 0x1A), 0.0), P.Soot, !bBurnt ? 0.15 : P.bRoofs ? 0.4 : 0.6);
 				};
 				for (size_t K = 0; K + 1 < Ss.size(); ++K)
 				{
@@ -1370,7 +1412,7 @@ namespace LandScape
 						// (a line of dirt where each floor was, and the dark of the skirting under it)
 						const double Floor = Q.Z - FloorZ(std::max(0, Storey));
 						In = Mixed(In, Varied(P.Char, 1.3, 0.0), 0.35 * Smooth(0.45, 0.0, std::fabs(Floor)) + 0.25 * Smooth(1.4, 0.2, Q.Z));
-						return bBurnt ? Mixed(In, P.Soot, 0.6 + 0.25 * Noise(S / 1.1, Q.Z / 0.9, L.Key ^ 0x1B)) : In;
+						return bBurnt ? Mixed(In, P.Soot, (P.bRoofs ? 0.4 : 0.6) + 0.25 * Noise(S / 1.1, Q.Z / 0.9, L.Key ^ 0x1B)) : In;
 					}
 					if (N.Z > 0.5) return bCut ? Varied(Raw, 1.06, 0.0) : Mixed(FaceAt(L, S, Q.Z), P.Dust, 0.35);
 					if (N.Z < -0.5) return Varied(P.Trim, 0.6, 0.0);
@@ -4461,11 +4503,24 @@ namespace LandScape
 				                  std::strcmp(C, "monsoon") == 0 || std::strcmp(C, "savanna") == 0;
 				// (the style: brick and slate in the north and west, plaster and plank east of the Oder, stone and plaster and
 				// tile in the south and wherever the climate is hot)
-				Sty = bHot || F.Lat < 44.5 ? South : (F.Lon >= 15.0 && F.Lat < 62.0) ? East : North;
+				// (that line is Europe's: America's towns from the prairies east, down to Dallas and Charleston, and Australia's and
+				// New Zealand's are red brick with slate)
+				const bool bBrick = (F.Lon > -100.0 && F.Lon < -52.0 && F.Lat > 31.0) || (F.Lon > 112.0 && F.Lat < -26.0);
+				Sty = bBrick ? North : bHot || F.Lat < 44.5 ? South : (F.Lon >= 15.0 && F.Lat < 62.0) ? East : North;
 				// (in East Asia its streets are LandCityAsia.inl's; what is brick and stone at their heart, the works and the station are
 				// the north's, as they were built there: inside "wallwork")
 				Whose = F.Tried("wallwork") ? EasternAt(F.Lat, F.Lon) : Eastern::No;
 				if (Whose != Eastern::No) Sty = North;
+				// (nor is all the west of brick: what stands bare is Britain's and Ireland's, the Low Countries' with French Flanders
+				// and the Rhine's mouth, the coast's from Bremen to Holstein, and Denmark's. France and the Alps, Germany from the
+				// Rhine to the Oder, Norway and Sweden wear plaster or pale stone in front and show their brick at the party walls)
+				else if (Sty == North && !bBrick && F.Tried("wallwork"))
+				{
+					const bool bIsles = F.Lat > 49.7 && F.Lat < 61.0 && F.Lon > -11.0 && F.Lon < 1.95;
+					const bool bLow = F.Lat > 50.3 && F.Lat < 53.0 && F.Lon >= 1.95 && F.Lon < 7.4;
+					const bool bCoast = F.Lat >= 52.9 && F.Lat < 57.9 && F.Lon >= 4.0 && F.Lon < 12.8;
+					if (!bIsles && !bLow && !bCoast) Sty = East;
+				}
 				Pt = PaintsOf(Sty);
 				// (flat roofs, by the country round it: mud brick and palms on the sand, and in the dry lands east of the Caucasus and
 				// in Mexico; limewash about the Mediterranean's south and east, on Crete and Malta and at the Strait)
@@ -4479,6 +4534,7 @@ namespace LandScape
 				Pt.bCoursed = F.Tried("citywalls");
 				Pt.bWindowsFar = F.Tried("cityfar");
 				if (F.Tried("wallwork")) Work(Pt, Sty);
+				if (F.Tried("wallwork") && Whose == Eastern::No) RoofsBy(Pt, Sty, F.Lat, F.Lon);
 				bWrecks = F.Tried("citywrecks");
 				// (the open ground's grass by the climate: a worn green in the temperate north, straw by the Mediterranean, the
 				// east's steppe grass, the tropics' lush)
@@ -4488,8 +4544,9 @@ namespace LandScape
 				else if (std::strcmp(C, "steppe") == 0 || std::strcmp(C, "prairie") == 0) Grass = Rgb(132, 124, 82);
 				else Grass = Rgb(98, 106, 68);
 				if (bSand) Grass = Rgb(168, 147, 108);
-				else if (F.Month >= 7 && F.Month <= 9) Grass = Mixed(Grass, Rgb(150, 138, 96), 0.25);
-				if (!bSand && (F.Month == 11 || F.Month <= 3)) Grass = Mixed(Grass, Rgb(112, 104, 82), 0.35);
+				else if (F.SeasonMonth() >= 7 && F.SeasonMonth() <= 9) Grass = Mixed(Grass, Rgb(150, 138, 96), 0.25);
+				if (!bSand && (F.SeasonMonth() == 11 || F.SeasonMonth() <= 3)) Grass = Mixed(Grass, Rgb(112, 104, 82), 0.35);
+				if (F.FilmTrees()) LeavesTurned = TurnedOf(F, Look::City);
 				// the town's middle, its grid's turn, and the landmark's kind
 				CX = F.bTown ? F.TownX : 0.5 * F.Width();
 				CY = F.bTown ? F.TownY : 0.66 * F.Depth();
@@ -4854,7 +4911,7 @@ namespace LandScape
 			int GrowsIn(uint64_t Key) const
 			{
 				const double P = Unit(Hash(Key, 3));
-				const int M = std::clamp(Fd.Month, 1, 12);
+				const int M = std::clamp(Fd.SeasonMonth(), 1, 12);
 				// (dug over in autumn and in spring, planted by May, lifted from September on; one plot in six let go to grass)
 				if (P < 0.16) return 0;
 				if (M >= 11 || M <= 3) return P < 0.3 ? 3 : 1;
@@ -4899,9 +4956,9 @@ namespace LandScape
 				{
 				case 1: T = Soil; break;
 				case 2: T = Mixed(Soil, Rgb(66, 88, 44), 0.72); break;
-				case 3: T = Mixed(Soil, Rgb(96, 116, 88), Fd.Month >= 11 || Fd.Month <= 3 ? 0.35 : 0.62); break;
+				case 3: T = Mixed(Soil, Rgb(96, 116, 88), Fd.SeasonMonth() >= 11 || Fd.SeasonMonth() <= 3 ? 0.35 : 0.62); break;
 				case 4: T = Mixed(Soil, Rgb(92, 116, 56), 0.5); break;
-				case 5: T = Fd.Month >= 7 ? Rgb(158, 140, 82) : Rgb(96, 116, 54); break;
+				case 5: T = Fd.SeasonMonth() >= 7 ? Rgb(158, 140, 82) : Rgb(96, 116, 54); break;
 				default: T = Varied(Grass, 0.94, 0.02); break;
 				}
 				T = Varied(T, Own, 0.0);
@@ -5029,7 +5086,7 @@ namespace LandScape
 			 * October there and here): else each bed's lie strewn over it. */
 			bool RowsStand() const
 			{
-				const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
+				const int Season = Fd.SeasonMonth();
 				return Land && Fd.Tried("beetrows") && Season >= 6 && Season <= 10;
 			}
 			bool IsBeet(int C) const override { return Land && (C == Gardens ? RowsStand() : Land->IsBeet(C)); }
@@ -5248,7 +5305,7 @@ namespace LandScape
 				switch (S.Kind)
 				{
 				case KField: return S.Crop == 1 ? Mixed(Varied(Grass, 0.95, 0.03), Rgb(108, 92, 70), 0.45 + 0.15 * S.N2) : Mixed(Grass, Rgb(170, 152, 106), 0.55);
-				case KWoods: return Mixed(Varied(Grass, 0.72, 0.0), Rgb(70, 62, 50), 0.35);
+				case KWoods: return Mixed(Mixed(Varied(Grass, 0.72, 0.0), Rgb(70, 62, 50), 0.35), Rgb(126, 92, 54), 0.6 * LeavesTurned);
 				case KRough: return Mixed(Varied(Grass, 0.9, 0.02), Rgb(122, 110, 92), 0.35 + 0.2 * S.N1);
 				case KWorks: return Mixed(Rgb(116, 102, 84), Grass, 0.25);
 				default: break;
@@ -5270,7 +5327,7 @@ namespace LandScape
 					const double Reach = 900.0 + 700.0 * (0.5 + 0.5 * Noise(S.X / 700.0, S.Y / 700.0, Seed ^ 0xF4));
 					Built = Smooth(Reach, 0.3 * Reach, Out);
 				}
-				const Tone Roofs = Mixed(Mixed(Pt.Roof, Pt.Face[0], 0.45), Rgb(64, 60, 56), (Pt.bFlat ? 0.6 : 1.0) * (0.25 + 0.25 * (0.5 + 0.5 * S.N1)));
+				const Tone Roofs = Mixed(Mixed(Pt.bRoofs ? Mixed(Mixed(Pt.Roofs[0], Pt.Roofs[1], 0.4), Pt.Roofs[2], 0.2) : Pt.Roof, Pt.Face[0], 0.45), Rgb(64, 60, 56), (Pt.bFlat ? 0.6 : 1.0) * (0.25 + 0.25 * (0.5 + 0.5 * S.N1)));
 				const Tone Fields = Land ? Land->Far(S, bWoods, InGap) : bWoods ? Mixed(Varied(Grass, 0.65, 0.0), Rgb(58, 62, 44), 0.5) : Varied(Grass, 0.96 + 0.06 * S.Broad, 0.0);
 				return Mixed(Fields, Roofs, Built);
 			}
@@ -5431,10 +5488,10 @@ namespace LandScape
 					Pl.ScaleZ = static_cast<float>(0.65 + 0.8 * U5 * U5);
 					const double Dry = Smooth(-0.1, 0.6, Noise(S.X / 9.0, S.Y / 9.0, Seed ^ 0x6A8) + 0.3 * (U6 - 0.5));
 					double TR = Lerp(0.95 + 0.1 * U6, 1.1, Dry), TG = Lerp(0.95 + 0.1 * U7, 1.02, Dry), TB = Lerp(0.93, 0.78, Dry);
-					if (bYards && !bSand && S.Kind == KVillage && Fd.Month >= 4 && Fd.Month <= 10)
+					if (bYards && !bSand && S.Kind == KVillage && Fd.SeasonMonth() >= 4 && Fd.SeasonMonth() <= 10)
 					{
 						// (in the yards and along the dirt streets it is green till the summer has dried it)
-						const double Fresh = (Fd.Month <= 7 ? 1.0 : 0.5) * (1.0 - 0.7 * Dry);
+						const double Fresh = (Fd.SeasonMonth() <= 7 ? 1.0 : 0.5) * (1.0 - 0.7 * Dry);
 						TR *= 1.0 - 0.26 * Fresh;
 						TB *= 1.0 - 0.3 * Fresh;
 					}
@@ -5751,7 +5808,7 @@ namespace LandScape
 				case CLeaf:
 				{
 					// (a potato from May to August, a cabbage the rest of the year: LandCity's beds are asked by the month)
-					const bool bSpud = Fd.Month >= 5 && Fd.Month <= 8;
+					const bool bSpud = Fd.SeasonMonth() >= 5 && Fd.SeasonMonth() <= 8;
 					if (bSpud) Potato(M, 0.0, 0.0, 1.0, 0x1EAF);
 					else Cabbage(W, 0.0, 0.0, 1.0, 0.2, 0x1EB0);
 					M.Paint = bSpud ? 2 : 0; // (a cabbage doesn't lean in the wind as grass does)
@@ -5909,6 +5966,14 @@ namespace LandScape
 				Paints Q = Whose != Eastern::No ? EasternBlock(Pt, Key) : Pt;
 				Q.bPlainest = bPlainest;
 				if (Whose != Eastern::No) return Q;
+				RoofOwn(Q, Key);
+				// (a plastered town's houses each their own old wash, all of them gone gray: stone gray, ochre, umber, a faded rose, cream)
+				if (Q.bRoofs && Q.bPlaster)
+				{
+					const Tone Washes[5] = { Rgb(148, 146, 138), Rgb(158, 140, 112), Rgb(140, 128, 113), Rgb(150, 128, 113), Rgb(166, 158, 140) };
+					const Tone& Wash = Washes[std::min(4, static_cast<int>(5.0 * Unit(Hash(Key, 0x3A5E))))];
+					for (Tone& C : Q.Face) C = Wearing(Mixed(C, Wash, 0.7), C.Made);
+				}
 				const double U = Unit(Hash(Key, 0xB21C));
 				if (U < 0.33)
 				{
@@ -5917,7 +5982,7 @@ namespace LandScape
 				}
 				else if (U < 0.53)
 				{
-					for (int I = 0; I < 3; ++I) Q.Face[I] = Varied(Mixed(Pt.Face[I], Rgb(96, 88, 78), 0.4), 1.0, 0.0);
+					for (int I = 0; I < 3; ++I) Q.Face[I] = Varied(Mixed(Q.bRoofs ? Q.Face[I] : Pt.Face[I], Rgb(96, 88, 78), 0.4), 1.0, 0.0);
 				}
 				return Q;
 			}
@@ -5925,14 +5990,14 @@ namespace LandScape
 			/** How many of its leaves a torn tree still carries (0 to 1), and their colour: by the month and how far north. */
 			double TornLeaves() const
 			{
-				const int Month = Fd.Lat < 0.0 ? (std::clamp(Fd.Month, 1, 12) + 5) % 12 + 1 : std::clamp(Fd.Month, 1, 12);
+				const int Month = std::clamp(Fd.SeasonMonth(), 1, 12);
 				if (Fd.Snow > 0.0) return 0.0;
 				if (std::fabs(Fd.Lat) < 30.0) return 1.0;
 				return Month >= 5 && Month <= 9 ? 1.0 : Month == 10 ? 0.55 : Month == 4 ? 0.35 : 0.0;
 			}
 			Tone TornLeaf() const
 			{
-				const int Month = Fd.Lat < 0.0 ? (std::clamp(Fd.Month, 1, 12) + 5) % 12 + 1 : std::clamp(Fd.Month, 1, 12);
+				const int Month = std::clamp(Fd.SeasonMonth(), 1, 12);
 				return Month == 10 && std::fabs(Fd.Lat) >= 30.0 ? Rgb(134, 104, 52) : Rgb(80, 94, 54);
 			}
 
@@ -5976,13 +6041,21 @@ namespace LandScape
 				if (K >= KVilla0 && K < KVilla0 + 4)
 				{
 					if (Whose != Eastern::No) EasternVilla(W, Ours, Whose, K - KVilla0, Key, Lod, 10.4, 8.8);
-					else Villa(W, Ours, K - KVilla0, Key, Lod, 10.4, 8.8);
+					else
+					{
+						RoofOwn(Ours, Key);
+						Villa(W, Ours, K - KVilla0, Key, Lod, 10.4, 8.8);
+					}
 					return;
 				}
 				if (K >= KVillaB0 && K < KVillaB0 + 4)
 				{
 					if (Whose != Eastern::No) EasternVilla(W, Ours, Whose, K - KVillaB0, Key, Lod, 9.0, 9.0);
-					else Villa(W, Ours, K - KVillaB0, Key, Lod, 9.0, 9.0);
+					else
+					{
+						RoofOwn(Ours, Key);
+						Villa(W, Ours, K - KVillaB0, Key, Lod, 9.0, 9.0);
+					}
 					return;
 				}
 				if (K >= KRowWhole0 && K < KRowWhole0 + 4)
@@ -6001,6 +6074,9 @@ namespace LandScape
 				}
 				// (works and stations have iron over them everywhere)
 				if (Ours.bFlat && (K == KShed || K == KStation)) Ours.Roof = Rgb(128, 108, 88);
+				// (and a great hall's dome is copper gone green or lead, whatever its town's houses wear)
+				if (Ours.bRoofs && (K == KShed || K == KStation || K == KWarehouse)) Ours.Roof = Wearing(Rgb(98, 100, 102), Sty == East ? LandField::OfNone : LandField::OfSlate);
+				if (Ours.bRoofs && K == KDome) Ours.Roof = Wearing(Sty == East ? Rgb(94, 110, 98) : Rgb(108, 114, 112), LandField::OfNone);
 				switch (K)
 				{
 				case KShed: Shed(W, Ours, Key, Lod, 30.0, 18.0); break;
@@ -6058,6 +6134,11 @@ namespace LandScape
 					Make(K, 2, M.Far);
 					M.Crown = LandField::Mesh();
 					if (Pt.bWindowsFar) Make(K, 3, M.Crown);
+					// (East Asia's houses, all shops and dark timber, by the light of their own plain level)
+					const int Row = K >= KRowWhole0 && K < KRowWhole0 + 4 ? K - KRowWhole0 : K >= KRow0 && K < KRow0 + 16 ? (K - KRow0) / 4 : -1;
+					const bool bVilla = (K >= KVilla0 && K < KVilla0 + 4) || (K >= KVillaB0 && K < KVillaB0 + 4);
+					if (Whose != Eastern::No && Pt.bWindowsFar && (bVilla || (Row >= 0 && Row < 3)))
+						LightAs(M.Crown, M.Far, bVilla ? K != KVilla0 && K != KVilla0 + 3 && K != KVillaB0 && K != KVillaB0 + 3 : K < KVilla0 && (K - KRow0) % 4 != SHoled);
 					M.MidFrom = 90.0f;
 					// (the battle takes a house's plain level at 2.14 times this at its usual lens, from 300 m at most: with
 					// its windows on it, it can stand in from 240 m)
@@ -6801,6 +6882,7 @@ namespace LandScape
 			std::vector<float> GapOf;     // the metres from the city, a square of the rules' each
 			Style Sty = North;
 			Eastern Whose = Eastern::No; // (whose streets, in East Asia)
+			double LeavesTurned = 0.0; // how far the parks' trees have turned (TurnedOf)
 			Paints Pt;
 			bool bWrecks = false; // (the row "citywrecks")
 			bool bSand = false;     // (it stands on the desert's sand: mud walls, palms, bare yards)

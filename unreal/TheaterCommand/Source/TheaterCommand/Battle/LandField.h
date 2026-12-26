@@ -182,6 +182,9 @@ namespace LandField
 		bool FieldRows() const { return !Trial.empty() && Tried("fieldrows") && !bNoRows; }
 		/** Whether a tree past the reach of its crown stands there still, as LandTree::FarCrown (the trial "farcrowns"). */
 		bool FarCrowns() const { return !Trial.empty() && Tried("farcrowns"); }
+		/** The month by which its trees, crops and grass live: the field's own north of the line, half a year on south of it
+		 * (December in Argentina is June in Kansas). A month out of the year as given. */
+		int SeasonMonth() const { return Lat < 0.0 && Month >= 1 && Month <= 12 ? (Month + 5) % 12 + 1 : Month; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
 		/** The game has no material for the barks (M_LandBark not built): the trees' wood in plain paint, as before the trial

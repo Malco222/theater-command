@@ -195,7 +195,7 @@ namespace LandScape
 		public:
 			Asia(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
-				const int M = F.Month >= 1 && F.Month <= 12 ? F.Month : 7;
+				const int M = F.Month >= 1 && F.Month <= 12 ? F.SeasonMonth() : 7;
 				Month = M;
 				bWinter = M <= 2 || M == 12;
 				// (the grass's year: green from April to October, straw in the winter)
