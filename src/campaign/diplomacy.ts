@@ -28,7 +28,7 @@ import { weatherMonth } from './weather';
 import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
-import { commonCauseMonth } from './commoncause';
+import { askedIn, commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 import { armMonth } from './armclock';
 import { parleyMonth, truceBars, truceMonth } from './parley';
@@ -824,6 +824,8 @@ function fire(g: Game, e0: DiploEvent): boolean {
     for (const id of e.enter.nations) {
       const n = g.nations[id];
       const b = n ? bloc(n) : null;
+      // (His own small country is not moved: he is asked, commoncause.ts.)
+      if (side && id === g.human) askedIn(g, id, side);
       if (!n?.alive || n.dormant || ownPath(g, id) || (b !== null && b !== side)) { barred.add(id); continue; }
       // Already a member on that side (an early declaration brought it in): it has nothing to join, but the war
       // the entry brings may still be its to fight. No declaration switches a country off (ruling 58).
@@ -981,6 +983,7 @@ function fire(g: Game, e0: DiploEvent): boolean {
     for (const id of e.join.nations) {
       const n = g.nations[id];
       if (n && courtable(n) && !ownPath(g, id) && n.opinion * s >= e.join.minOpinion) joinBloc(g, n, e.join.bloc);
+      else if (id === g.human) askedIn(g, id, e.join.bloc);
     }
   }
   return true;
