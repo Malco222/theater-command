@@ -685,7 +685,11 @@ function closeUp(g: Game, pool: Corps[], behind: FrontPlace[], pressed: readonly
   });
   const rest = pool.filter((c) => !ready.includes(c)), road = joined(g, g.human!, behind.map((b) => b.region));
   const out = shareOut(g, rest.filter((c) => road[c.reg]), places, pressed);
-  return { goals: out.goals, ready, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far, jam: out.jam };
+  // (The second night of whole campaigns, 26 December 2026: SEND ONE CORPS UP, and "Nobody could be sent. LXXXV Artillery
+  // Corps is there already", in 5 of 54 German months.) Guns given a place beside the corps they stand with stay there: no order sends them.
+  const goals = out.goals.map((x) => ({ ...x, send: x.send.filter((w) => w.c.reg !== x.front.region) })).filter((x) => x.send.length);
+  ready.push(...out.goals.flatMap((x) => x.send.filter((w) => w.c.reg === x.front.region).map((w) => w.c)));
+  return { goals, ready, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far, jam: out.jam };
 }
 
 /** Orders the plan, or the part of it for one place: each corps a march by the order a click on the map gives. What came of it: who set out or arrived, and who could not. */

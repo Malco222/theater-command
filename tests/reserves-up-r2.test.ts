@@ -113,6 +113,23 @@ describe('who would go where, before anything is ordered', () => {
     expect(none.full.map((c) => c.id)).toEqual([near.id]);
   });
 
+  // (The second night of whole campaigns, 26 December 2026: SEND ONE CORPS UP, and "Nobody could be sent. LXXXV Artillery Corps is there already": 5 of 54 German months.)
+  it('nobody is sent to where he stands: guns beside a corps behind the front stay there', () => {
+    // The front full, and behind it two corps that fight with two of guns in each province; nobody else waits.
+    const { g } = tired(), first = planReserves(g)!, places = first.now.behind.map((f) => f.region), guns = new Set<number>();
+    for (const x of first.goals) for (const w of x.send) w.c.reg = x.front.region;
+    for (const c of first.now.waiting) if (!first.goals.some((x) => x.send.some((w) => w.c === c))) removeCorps(g, c);
+    for (const to of places) for (const [k, kind] of (['inf', 'inf', 'art', 'art'] as const).entries()) {
+      const c = addCorps(g, ME, `Behind ${to}.${k}`, kind, kind === 'inf' ? 3 : 1, to, {});
+      if (kind === 'art') guns.add(c.id);
+    }
+    const plan = planReserves(loadGame(saveGame(g))!)!, sent = [...plan.goals, ...plan.close];
+    expect(sent.flatMap((x) => x.send.filter((w) => w.c.reg === x.front.region))).toEqual([]);
+    for (const x of sent) expect(x.send.length).toBeGreaterThan(0);
+    // (One place keeps more of them than its first count, and says so: they are there, and wait for no order.)
+    expect(plan.ready.filter((c) => guns.has(c.id)).length).toBeGreaterThan(places.length);
+  });
+
   it('asking changes nothing in the war', () => {
     const { g } = rear();
     TC.load(saveGame(g));
