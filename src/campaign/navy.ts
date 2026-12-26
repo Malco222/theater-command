@@ -44,7 +44,7 @@ import { unitsDecide } from './units';
 import { patrolLoss, patrolOn, watchAgainst, watchFor } from './seapatrol';
 import { noteSeaSight, seaMonth, seenAir, type SeaMonth } from './seasight';
 import causeData from '../../data/campaign/convoycause.json';
-import { whyBarred } from './ground';
+import { barred, whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
@@ -746,7 +746,9 @@ interface SeaReading { g: Game; closed: Map<string, Int8Array>; risk: Map<string
   /** The enemy fleets that could come out against a nation's landings (sortieAgainst), by nation. */
   comeOut?: Map<string, ComesOut[]>;
   /** The danger of the voyages from a harbour (sailRisks), by nation and harbour. */
-  sails?: Map<string, (to: Region) => number>; }
+  sails?: Map<string, (to: Region) => number>;
+  /** The harbours of a side by the seas they stand on (sideHarbours), and what stands on each quay (quayTakes), by nation. */
+  harbours?: Map<string, SideHarbours>; quays?: Map<string, Int16Array>; }
 let reading: SeaReading | null = null;
 const newReading = (g: Game): SeaReading => ({ g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
 export function seaReading<T>(g: Game, f: () => T): T {
@@ -1717,6 +1719,52 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
   // (A row that goes with a corps already shipped there this month sails in that corps' lift: `rides`, rider b604 to ruling 234.)
   if (!rides && ownShips !== c.nat && liftLeft(g, c.nat) < 1) return 'All the shipping is in use this month.';
   return null;
+}
+
+/**
+ * Whether a corps as it stands in a harbour, its whole month before it, could be shipped to each of many friendly ports
+ * with no enemy before them: `whyNotQuay` of one that rides, without its words. (Speed, 26 December 2026: one search by
+ * sea asks it of four hundred ports, and an army's plan makes a hundred such searches. What hangs on the port alone, and
+ * how many corps stand on its quay, is looked up once for a whole sea reading.) A reason added to `whyNotQuay` belongs
+ * here too: tests/quay-takes-r2.test.ts asks both. Asked and answered while nothing in the war changes.
+ */
+export function quayTakes(g: Game, c: Corps): (to: Region) => boolean {
+  const from = g.regions[c.reg], nat = c.nat;
+  if (g.nations[nat].sealift <= 0 || c.town !== undefined || c.kind === 'fort' || withered(g, c) || c.ap < Math.min(4, c.apMax) || !from.port || prizeOut(g, from, 'harbour') > 0) return () => false;
+  const R = readingOf(g);
+  // (Of each port: 0 not looked at yet, -1 shut to all of them, or one more than the corps on its quay.)
+  let quays = R?.quays?.get(nat);
+  if (!quays) { quays = new Int16Array(g.regions.length); if (R) (R.quays ??= new Map()).set(nat, quays); }
+  const at = quays;
+  return (to) => {
+    const n = at[to.id] || (at[to.id] = quayShut(g, nat, to) ? -1 : placed(g, to, nat).length + 1);
+    return n > 0 && to.id !== from.id && !barred(g, c, to) && fits(g, to, nat, [c], { rows: n - 1 });
+  };
+}
+const quayShut = (g: Game, nat: string, p: Region): boolean => !p.port || !allied(g, nat, p.ctrl) || !!harbourShut(g, nat, p) || thornGround(g, p, nat) || lineShut(g, nat, p) || prizeOut(g, p, 'harbour') > 0 || hostileUnits(g, p, nat).length > 0;
+
+/** The harbours of a side, in the map's order, and those on the same seas together: what the sea says of one of them it says of all. */
+export interface SideHarbours {
+  all: Region[]; seas: Region[][];
+  /** For each of `all`, which of `seas` it is of. */
+  of: Int32Array;
+  /** Whether a province is held by the side, looked at once. */
+  holds: (id: number) => boolean;
+}
+export function sideHarbours(g: Game, nat: string): SideHarbours {
+  const kept = readingOf(g), had = kept?.harbours?.get(nat);
+  if (had) return had;
+  const all = g.regions.filter((p) => p.port && p.seas.length && allied(g, nat, p.ctrl)), at = new Map<string, number>(), seas: Region[][] = [], of = new Int32Array(all.length);
+  all.forEach((p, i) => {
+    const k = p.seas.join();
+    let n = at.get(k);
+    if (n === undefined) { at.set(k, (n = seas.length)); seas.push([]); }
+    seas[n].push(p); of[i] = n;
+  });
+  const held = new Int8Array(g.regions.length);
+  const now: SideHarbours = { all, seas, of, holds: (id) => (held[id] || (held[id] = allied(g, nat, g.regions[id].ctrl) ? 1 : -1)) > 0 };
+  if (kept) (kept.harbours ??= new Map()).set(nat, now);
+  return now;
 }
 
 /** Whether a corps can be shipped to a port this month: `whyNotShip` without its words (the list of ports a corps can sail to asks this of every port). */
