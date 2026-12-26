@@ -84,6 +84,7 @@ namespace
 		double At = 0.0, Real = 0.0, Empty = 0.0, EmptyLong = 0.0, Out = 0.0, Large = 0.0, Small = 1e9, Turned = 0.0, Near = 1e9, Many = 0.0, Off = 0.0;
 		double Speck = 0.0, SpeckLong = 0.0, Biggest = 0.0; // (real seconds with nobody in it as large as SpeckPx, the longest on end; how large the largest in it was on the average)
 		double Home = 0.0;   // (how long his own picture had stood before it, real seconds)
+		bool bFighters = true; // (as it began: no bomber in the air)
 		bool bTaken = false; // (another shot, or the end, took the camera from it)
 		bool bPressed = false, bHers = false; // (as it began: a bomber somewhere has a fighter within 600 m going in at her; she, or one within 300 m, is such a one)
 	};
@@ -284,6 +285,7 @@ namespace
 				for (const AirShow::PlaneOut& P : Show.Planes())
 				{
 					if (P.Key == New.Plane) Her = P.At;
+					New.bFighters = New.bFighters && (P.bFighter || P.bFalling || !P.bShown || P.bOnGround);
 					if (!P.bShown || !P.bFighter || P.bFalling || P.Target < 0 || P.Task != "attacking") continue;
 					for (const AirShow::PlaneOut& Q : Show.Planes())
 					{
@@ -371,7 +373,7 @@ namespace
 		Play(Rec, Off, false, false);
 		Play(Rec, On, true, false);
 		Play(Rec, Hand, true, true);
-		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Short = 0, Called = 0, Came = 0;
+		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Alone = 0, Short = 0, Called = 0, Came = 0;
 		double Specks = 0.0, Shown = 0.0, Empty = 0.0, EmptyLong = 0.0, Lost = 0.0, Turned = 0.0, Near = 1e9;
 		std::string Worst;
 		for (size_t K = 0; K < On.Shots.size(); ++K)
@@ -379,7 +381,8 @@ namespace
 			const Looked& It = On.Shots[K];
 			++Kinds[static_cast<int>(It.Of)];
 			// (but where his own picture has stood long, with nothing else to go to)
-			Twice += K > 0 && It.Of == On.Shots[K - 1].Of && It.Of != AirRoam::Take::Down && It.Home < 2.0 * AirRoam::HomeS - 0.1 ? 1 : 0;
+			Twice += K > 0 && It.Of == On.Shots[K - 1].Of && It.Of != AirRoam::Take::Down && It.Home < (It.bFighters ? AirRoam::SpecksAnyS : 2.0 * AirRoam::HomeS) - 0.1 ? 1 : 0;
+			Alone += It.bFighters ? 1 : 0;
 			Short += It.Real < 1.0 && !It.bTaken ? 1 : 0;
 			const bool bBox = It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Past || It.Of == AirRoam::Take::Wide;
 			Called += bBox && It.bPressed ? 1 : 0;
@@ -416,6 +419,8 @@ namespace
 		Check(On.Deck == 0 && On.Low == 0, "never in the deck or the ground", Said("%.0f and %.0f frames", On.Deck, On.Low));
 		Check(Short == 0, "none gone in a second", Said("%.0f", Short));
 		Check(On.HomeLong <= 32.0 || On.Free < 60.0 || Kinds[1] < 2, "his own picture never stands long with formations about", Said("%.0f s at the most", On.HomeLong));
+		// (his own picture of a squadron has the whole of a fight between fighters in it, as specks: it is a glance between two others)
+		Check(Alone * 2 <= static_cast<int>(On.Shots.size()) || On.Free < 60.0 || (On.HomeLong <= 20.0 && On.Home <= 0.45 * On.Free), "in a battle of fighters alone his own picture is a glance between others", Said("%.0f s at the most, %.0f of %.0f s", On.HomeLong, On.Home, On.Free));
 		Check(Called < 5 || Came * 10 >= Called * 6, "with bombers under attack it goes to them, not to a formation nobody is at", Said("%.0f of %.0f", Came, Called));
 		bool bQuiet = Hand.Takes <= AirRoam::TakenMost && Hand.Hands.size() < static_cast<size_t>(AirRoam::TakenMost) && Hand.After == 0;
 		std::string Waited;

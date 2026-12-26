@@ -846,7 +846,7 @@ bool AirRoam::Begin(const AirShow::Show& Show, const Told& Now, double Air, bool
 	}
 	const Take Last = All.empty() ? Take::None : All.back().Of;
 	// (his own picture has stood twice as long as it should: the kind it was last will do, and one bomber by herself)
-	const bool bAny = !bFallOnly && Shots == 0 && HomeFor > 2.0 * HomeS;
+	const bool bAny = !bFallOnly && Shots == 0 && HomeFor > (bFighters ? SpecksAnyS : 2.0 * HomeS);
 	if (bAny)
 	{
 		Order.push_back(Last == Take::None || Last == Take::Down ? Take::Beside : Last);
@@ -1128,8 +1128,10 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 	const double Step = bNew ? 0.0 : std::max(0.0, Air - LastAir);
 	LastAir = Air;
 	Out.bCut = false;
+	bFighters = true;
 	for (const AirShow::PlaneOut& P : Show.Planes())
 	{
+		bFighters = bFighters && (P.bFighter || P.bFalling || !Flies(P));
 		if (P.bFalling && Flies(P))
 		{
 			Fell.emplace(P.Key, bNew ? LongAgo : Air);
@@ -1179,7 +1181,7 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 		Shots = 0;
 		return;
 	}
-	const bool bHome = !bNext && HomeFor < HomeS && !Calls(Show, Now);
+	const bool bHome = !bNext && HomeFor < (bFighters ? SpecksHomeS : HomeS) && !Calls(Show, Now);
 	if ((bHome && HomeFor < FallHomeS) || (!bNext && Wait > 0.0))
 	{
 		return;
