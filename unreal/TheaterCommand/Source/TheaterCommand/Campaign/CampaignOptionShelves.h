@@ -124,6 +124,8 @@ namespace OptionShelves
 			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") },
 			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
+			// ---- THE AIR (THE CAMPAIGN MAP would have grown to 41 rows on 26 December 2026, with the real warships: how a raid looks on the map stands with the raids)
+			{ TEXT("r2:trueraid"), TEXT("air") }, { TEXT("r2:nightraid"), TEXT("air") }, { TEXT("r2:flakring"), TEXT("air") },
 			// ---- THE SEA (how the ships themselves look)
 			{ TEXT("r2:shipplates"), TEXT("sea") },
 			// ---- SOUND AND FILM (a battle's own sounds, which stood with its effects until that heading had 28 rows, 25 December 2026)

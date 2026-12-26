@@ -2027,14 +2027,27 @@ void ACampaignMapActor::AddSinking(int32 Zone, const FString& Nation, const FStr
 	{
 		return;
 	}
-	const TCHAR* Kind = Class == TEXT("bb") ? TEXT("Battleship:") : Class == TEXT("cv") ? TEXT("Carrier:") : Class == TEXT("ca") ? TEXT("Cruiser:") : Class == TEXT("dd") ? TEXT("Destroyer:") : TEXT("Submarine:");
+	const FString Kind = Class == TEXT("bb") ? TEXT("Battleship") : Class == TEXT("cv") ? TEXT("Carrier") : Class == TEXT("ca") ? TEXT("Cruiser") : Class == TEXT("dd") ? TEXT("Destroyer") : TEXT("Submarine");
 	// (to the scale of the fleets' own ships, a little over it so that she reads as the thing to look at)
 	const double Metre = 0.066 * UnitScale * 1.4 * 1.5;
 	FMiniatureMesh Model;
 	{
 		TGuardValue<uint8> Painted(Model.Finish, 128); // (ships are painted metal)
 		TGuardValue<bool> Decks(FMiniatureMesh::bDecksPlain, FMiniatureMesh::DecksWanted()); // (as the fleets' own ships)
-		if (!Model.Vehicle(FString(Kind) + Nation, FVector::ZeroVector, Metre, 0.0) || Model.Vertices.Num() == 0)
+		// (release 2, tc.Map.TrueShips: and so here; the plain ship if her file is not read yet)
+		TArray<FString> Files;
+		FMiniatureMesh::TrueShipFiles(Kind, Nation, Files);
+		const FMiniatureMesh::FTrueShip* Hers = FMiniatureMesh::TrueShipsWanted() && FMiniatureMesh::TrueShipsRead(Files) ? FMiniatureMesh::TrueShip(Kind, Nation) : nullptr;
+		if (Hers)
+		{
+			Model.Finish = 255; // (she says of each point what its paint lies on)
+			Model.Stamp(Hers->Model, FVector::ZeroVector, Metre, 0.0);
+		}
+		else if (!Model.Vehicle(Kind + TEXT(":") + Nation, FVector::ZeroVector, Metre, 0.0))
+		{
+			return;
+		}
+		if (Model.Vertices.Num() == 0)
 		{
 			return;
 		}
@@ -3460,6 +3473,8 @@ void ACampaignMapActor::LoadMaterials()
 		}
 	}
 	FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide(); // (and the wakes of the fleets made from here on are laid for it)
+	LaceWakeInk = nullptr;
+	ChooseWakes();
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of
@@ -11746,7 +11761,12 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			// (a wake dims with the sea: the ribbon about 0.25 at its whitest by night)
 			// (and it goes to the moon's side: left grey, foam a tenth as bright as by day was a brown smear on blue water)
 			const float Dim = static_cast<float>(WakeLook.Y);
-			WakeInk->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon));
+			const FLinearColor ByNight = FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon);
+			WakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			if (LaceWakeInk)
+			{
+				LaceWakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			}
 		}
 		if (SeaReachInk)
 		{
@@ -13429,6 +13449,7 @@ void ACampaignMapActor::WarmModels(const FCampaignView& View)
 	}
 	// (the year as ShowArmies counts it)
 	FMiniatureMesh::WarmModels(Nations, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12, View.DesignYears);
+	AskTrueShips(View); // (tc.Map.TrueShips)
 }
 
 void ACampaignMapActor::ReadPieces(const FCampaignView& View)
@@ -21550,6 +21571,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateFogFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f);
 	UpdateFogAside(); // (speed: the haze beyond the map, laid on another thread)
 	FMiniatureMesh::PumpWarm(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (speed: model files read on another thread, put in one a frame)
+	DressFleets(); // (release 2, tc.Map.TrueShips: nothing while it is off and nothing was turned; CampaignTrueShipsMap.cpp)
 	SortieSeenFrom = CameraDistance;
 	UpdateSorties();
 	TendFlakGuns(CameraDistance, CameraFocus); // (release 2, tc.Look.FlakRing: nothing while it is off; CampaignFlak.cpp)
