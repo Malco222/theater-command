@@ -7,6 +7,7 @@
 #include "Battle/AirCityHouses.h"
 #include "Battle/AirClashFilm.h"
 #include "Battle/AirCrashFilm.h"
+#include "Battle/AirRoam.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
@@ -203,6 +204,16 @@ struct FAirBattleState
 	double CrashQuiet = 0.0;
 	FVector CrashAsked = FVector::ZeroVector;
 	std::vector<int> CrashHand;
+	/** (Release 2) The Battle rules card's "The camera goes about the battle" (FLandLive's rule "flyRoam"), read once as the
+	 * battle opens: the shots it goes to while his hands are off, how long they have been off everything, whether one has
+	 * moved since the last frame (HandMoved), and whether he has been told of it in this battle (AirBattleRoam.cpp). Off,
+	 * nothing of it runs. */
+	bool bRoam = false;
+	AirRoam Roam;
+	double RoamQuiet = 0.0;
+	FVector RoamAsked = FVector::ZeroVector;
+	std::vector<int> RoamHeld;
+	bool bRoamHand = false, bRoamSaid = false;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -231,6 +242,9 @@ struct FAirBattleState
 	AirView View;
 	AirView::Turn ViewTurn;
 	int HeldPlane = -1;
+	/** (The row "flyRoam", item 212) What the camera holds of its own choice is a formation, nothing followed: it may be begun
+	 * on from the side with the most of the fight about it (AirView::Told::bBox). */
+	bool bHeldBox = false;
 	bool bViewHand = false;
 	/** (Release 2) The Battle rules card's "Rough air and close bursts rock the planes" (FLandLive's rule "flyRoughAir"), read
 	 * once as the battle opens: what is laid over each aircraft as she is drawn (AirBattleRough.cpp). Off, nothing of it runs. */

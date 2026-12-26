@@ -1951,6 +1951,10 @@ FCursorReply SAirBattleScreen::OnCursorQuery(const FGeometry& Geometry, const FP
 FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
 	bTouched = true;
+	if (Battle.IsValid())
+	{
+		Battle->HandMoved();
+	}
 	if (Stays() <= 0.5f)
 	{
 		return FReply::Handled(); // (his screen has stepped aside: a click brings it back and does nothing he could not see)
@@ -2025,6 +2029,10 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 
 FReply SAirBattleScreen::OnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	if (Battle.IsValid())
+	{
+		Battle->HandMoved();
+	}
 	// (the second press of a double click comes here in place of OnMouseButtonDown)
 	bTouched = true;
 	if (!Battle.IsValid() || Event.GetEffectingButton() != EKeys::LeftMouseButton)
@@ -2087,6 +2095,13 @@ FReply SAirBattleScreen::OnMouseButtonUp(const FGeometry& Geometry, const FPoint
 
 FReply SAirBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	// (the row "flyRoam": a hand on the mouse, not one that lies still or trembles: the engine calls this for that too)
+	const FVector2D Pointer = Event.GetScreenSpacePosition();
+	if (Battle.IsValid() && FVector2D::Distance(Pointer, HandAt) > 3.0)
+	{
+		HandAt = Pointer;
+		Battle->HandMoved();
+	}
 	if (bClear)
 	{
 		HoverAt = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
@@ -2119,6 +2134,7 @@ FReply SAirBattleScreen::OnMouseWheel(const FGeometry& Geometry, const FPointerE
 	bTouched = true;
 	if (Battle.IsValid())
 	{
+		Battle->HandMoved();
 		Battle->Zoom(Event.GetWheelDelta());
 	}
 	return FReply::Handled();
@@ -2131,6 +2147,7 @@ FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& E
 	{
 		return FReply::Unhandled();
 	}
+	Battle->HandMoved();
 	const FAirBattleState* S = Battle->GetState();
 	const FKey Key = Event.GetKey();
 	if (S && S->bFlying)
