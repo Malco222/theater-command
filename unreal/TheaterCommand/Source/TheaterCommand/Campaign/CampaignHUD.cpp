@@ -16661,40 +16661,71 @@ namespace
 			}
 		}
 
+		/** One button of a page of the rules' own. */
+		TSharedRef<SWidget> MakePageButton(const FPageButton& Button)
+		{
+			if (Button.bSafe)
+			{
+				// (Release 2, formations offered; the UI director's marks of 25 November 2026 under ruling 134(f).) The safe
+				// answer to a question asked in place on the page's head, GO BACK: the lit button, in brass, and it shows
+				// its key. Enter and Esc press it (the controller's SafeAnswerOnPage).
+				const FLinearColor LitInk(FColor::FromHex(TEXT("1F1808")));
+				return Aimed(FName(*(TEXT("act:") + Button.Act)), SNew(SButton).ButtonStyle(&BrassStyle).ContentPadding(FMargin(14.0f, 5.0f)).IsFocusable(false).IsEnabled(Button.bOk)
+					.ToolTipText(FText::FromString(Button.Tip))
+					.OnClicked_Lambda([this, Act = Button.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } return FReply::Handled(); })
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Text(FText::FromString(Button.Label)).Font(Font(TEXT("Bold"), 10, 160)).ColorAndOpacity(LitInk)
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ENTER"), LitInk)]
+					]);
+			}
+			return Aimed(FName(*(TEXT("act:") + Button.Act)), OfficeButton(*Button.Label, Button.bDanger ? Alarm : BrightBrass, Button.bOk, Button.Tip, [this, Act = Button.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } }));
+		}
+
 		/** A row of buttons that wraps onto the next line when there are many. */
-		TSharedRef<SWidget> PageButtons(const TArray<FPageButton>& Buttons)
+		TSharedRef<SWrapBox> PageButtons(const TArray<FPageButton>& Buttons)
 		{
 			TSharedRef<SWrapBox> Box = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 5.0f));
 			for (const FPageButton& Button : Buttons)
 			{
-				if (Button.bSafe)
-				{
-					// (Release 2, formations offered; the UI director's marks of 25 November 2026 under ruling 134(f).) The safe
-					// answer to a question asked in place on the page's head, GO BACK: the lit button, in brass, and it shows
-					// its key. Enter and Esc press it (the controller's SafeAnswerOnPage).
-					const FLinearColor LitInk(FColor::FromHex(TEXT("1F1808")));
-					Box->AddSlot()
-					[
-						Aimed(FName(*(TEXT("act:") + Button.Act)), SNew(SButton).ButtonStyle(&BrassStyle).ContentPadding(FMargin(14.0f, 5.0f)).IsFocusable(false).IsEnabled(Button.bOk)
-						.ToolTipText(FText::FromString(Button.Tip))
-						.OnClicked_Lambda([this, Act = Button.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } return FReply::Handled(); })
-						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-							[
-								SNew(STextBlock).Text(FText::FromString(Button.Label)).Font(Font(TEXT("Bold"), 10, 160)).ColorAndOpacity(LitInk)
-							]
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ENTER"), LitInk)]
-						])
-					];
-					continue;
-				}
-				Box->AddSlot()
-				[
-					Aimed(FName(*(TEXT("act:") + Button.Act)), OfficeButton(*Button.Label, Button.bDanger ? Alarm : BrightBrass, Button.bOk, Button.Tip, [this, Act = Button.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } }))
-				];
+				Box->AddSlot()[MakePageButton(Button)];
 			}
 			return Box;
+		}
+
+		/**
+		 * Whether a section's rows have the room to carry their buttons at their right end, beside their words, and not on a
+		 * line of their own under them: so the list of the forces shows half as many armies again without a turn of the wheel.
+		 * All of a section's rows or none, so that the buttons stand in one column. The type is a typewriter's: every letter
+		 * is as wide as the next, and the widths are counted, with a little to spare.
+		 */
+		static bool ButtonsBeside(const FPageSection& Section)
+		{
+			const float RowRoom = 960.0f; // (what a page of 1100 leaves inside its margins, the row's own and the flag)
+			for (const FPageRow& Entry : Section.Rows)
+			{
+				if (Entry.Buttons.Num() > 3 || !Entry.Picture.IsEmpty())
+				{
+					return false;
+				}
+				float Across = 0.0f, Wide = Entry.Title.Len() * 9.5f;
+				for (const FPageButton& Button : Entry.Buttons)
+				{
+					Across += Button.Label.Len() * 7.2f + 30.0f;
+				}
+				for (const FString& Line : Entry.Lines)
+				{
+					Wide = FMath::Max(Wide, Line.Len() * 7.8f);
+				}
+				if (Across > 330.0f || Wide + Across + 20.0f > RowRoom)
+				{
+					return false;
+				}
+			}
+			return true;
 		}
 
 		/** A room of the rules' own: its buttons, then each section with its words and its rows. */
@@ -21391,17 +21422,19 @@ namespace
 					return;
 				}
 			}
-			if (Page.Top.Num() > 0)
+			// (Release 2, tc.UI.SlimBar) The slim bar has one door for the forces and the men who lead them.
+			const bool bGeneralsToo = Page.Id == TEXT("forces") && ACampaignPlayerController::IsSlimBarStyle();
+			if (Page.Top.Num() > 0 || bGeneralsToo)
 			{
-				PageBody->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)[PageButtons(Page.Top)];
-			}
-			if (Page.Id == TEXT("forces") && ACampaignPlayerController::IsSlimBarStyle())
-			{
-				// (Release 2, tc.UI.SlimBar) The slim bar has one door for the forces and the men who lead them.
-				PageBody->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 0.0f, 0.0f, 14.0f)
-				[
-					OfficeButton(TEXT("YOUR GENERALS"), BrightBrass, true, TEXT("Who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { if (Controller.IsValid()) { Controller->OpenGenerals(); } })
-				];
+				const TSharedRef<SWrapBox> Doors = PageButtons(Page.Top);
+				if (bGeneralsToo)
+				{
+					Doors->AddSlot()
+					[
+						OfficeButton(TEXT("YOUR GENERALS"), BrightBrass, true, TEXT("Who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { if (Controller.IsValid()) { Controller->OpenGenerals(); } })
+					];
+				}
+				PageBody->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)[Doors];
 			}
 			if (Page.Month.bValid)
 			{
@@ -21426,6 +21459,7 @@ namespace
 						SNew(STextBlock).Text(FText::FromString(Section.Text)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.15f)
 					];
 				}
+				const bool bBeside = ButtonsBeside(Section);
 				for (const FPageRow& Entry : Section.Rows)
 				{
 					TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
@@ -21467,7 +21501,7 @@ namespace
 							SNew(SBox).WidthOverride(360.0f)[Meter(Entry.Meter, Entry.Meter >= 1.0f ? Gain : BrightBrass, TEXT("Met"))]
 						];
 					}
-					if (Entry.Buttons.Num() > 0)
+					if (Entry.Buttons.Num() > 0 && !bBeside)
 					{
 						Words->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)[PageButtons(Entry.Buttons)];
 					}
@@ -21480,6 +21514,13 @@ namespace
 						];
 					}
 					Row->AddSlot().FillWidth(1.0f)[Words];
+					if (bBeside)
+					{
+						for (const FPageButton& Button : Entry.Buttons)
+						{
+							Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[MakePageButton(Button)];
+						}
+					}
 					if (!Entry.Picture.IsEmpty())
 					{
 						// (The art director's ruling of round 21: the fine model of an aircraft earns its keep where the
