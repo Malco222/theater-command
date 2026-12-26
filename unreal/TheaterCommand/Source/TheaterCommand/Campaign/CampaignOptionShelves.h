@@ -65,7 +65,7 @@ namespace OptionShelves
 			{ TEXT("r2:seadrench"), TEXT("sound") },
 			// ---- THIS WAR
 			{ TEXT("cabinet"), TEXT("war") }, { TEXT("office"), TEXT("war") }, { TEXT("depth"), TEXT("war") }, { TEXT("wholeworld"), TEXT("war") },
-			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("cederule"), TEXT("war") }, { TEXT("afterwarrule"), TEXT("war") }, { TEXT("warmeetingrule"), TEXT("war") }, { TEXT("joinwarrule"), TEXT("war") }, { TEXT("goodnamerule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
+			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("cederule"), TEXT("war") }, { TEXT("afterwarrule"), TEXT("war") }, { TEXT("anywarrule"), TEXT("war") }, { TEXT("warmeetingrule"), TEXT("war") }, { TEXT("joinwarrule"), TEXT("war") }, { TEXT("goodnamerule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
 			{ TEXT("cabinetalarmrule"), TEXT("war") }, { TEXT("nextaimrule"), TEXT("war") }, { TEXT("annexasksrule"), TEXT("war") }, { TEXT("staffspendsrule"), TEXT("war") }, { TEXT("labgoalsrule"), TEXT("war") },
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
