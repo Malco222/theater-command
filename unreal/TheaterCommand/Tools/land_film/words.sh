@@ -5,7 +5,7 @@ ON=houses,church,walltop,spruce,edge,plain,america,leaftrees,filmtrees,gritty,ro
 CARD=fieldrows,longshadows,thickgrass,openshot,filmsky,trenches,riverwater,hours,trackprints,wallwork,shellfilm
 # (the land thread's repairs of 25 December; gunfilm, a big gun's shot as a film shows it, and tanksmoke, the black smoke over a
 # burnt-out tank, are off in the game: add them by WORDS)
-MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,launchers,screenfilm,openhatches,crewhands,snowmud
+MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,launchers,screenfilm,openhatches,crewhands,snowmud,daysmoke
 # (the looks a place of its own needs, on in the ship list since then: a desert, a city, rice country, the south, deep spruce
 # woods and a low sun. Without them a film of such a place shows it as it was before 26 December)
 PLACES=desertland,trigh,deserthouses,rice,southhouses,sprucedepth,lowsunshade,cityfar,outskirts,citywrecks

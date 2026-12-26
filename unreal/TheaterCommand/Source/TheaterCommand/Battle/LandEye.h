@@ -453,6 +453,9 @@ namespace LandEye
 		/** A shot whose length has run is held up to ThereStay real seconds more, twice at most, where its own tank fires, a
 		 * heavy shell bursts or a man falls in it within that. */
 		double ThereStay = 1.8;
+		/** Its own man (its own tank) never comes nearer the standing lens than this (m) while such a shot runs, nor is one
+		 * held for him to do so; one who does all the same is left before he is within a man's length of it. */
+		double ThereClear = 3.0, ThereClearTank = 8.0;
 		/** The view over the field, where nothing else fits and at the film's end, is of the thickest of the men still up; once
 		 * the fight is over one such picture follows another, ThereClose real seconds each. */
 		double ThereClose = 9.0;
@@ -692,6 +695,15 @@ namespace LandEye
 		double HoldUntil = -1.0;
 		bool bBailHold = false, bBailDone = false;
 		Vec ShotShift;
+		/** The look beside its subject by an ANGLE from the eye, in place of ShotShift's step over the ground: X turned, Y
+		 * lifted (radians), Z 1 while it is so (the camera there first, LandEyeGrand.cpp). A step of metres that points
+		 * past the eye runs over it as its man walks: the point looked at came within 0.6 m of the lens, 1.9 m from him,
+		 * and the picture whirled round once in a quarter of a second. */
+		Vec ShotTurn;
+		/** Where the look rests with its subject's body there: ShotShift from him, or ShotTurn as seen from Eye. */
+		Vec Beside(const Vec& Eye, const Vec& Body) const;
+		/** How near (m, on the level) a track comes to a standing eye between two battle times. */
+		double Comes(int TrackIndex, const Vec& Eye, double From, double To) const;
 		int BailWatchCount = 0;
 		std::vector<BailBeat> BailLog;
 		bool BailWanted(int Track) const;
@@ -1054,7 +1066,7 @@ namespace LandEye
 			Special Sp = Special::None;
 			bool bBailHold = false;
 			double Hold = 4.0, HoldUntil = -1.0;
-			Vec Shift;
+			Vec Shift, Turn;
 			bool bGrand = false;
 			Awaited Of = Awaited::None;
 		};

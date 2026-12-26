@@ -280,6 +280,10 @@ namespace LandFilm
 			L.HalfAcross = V.Tan;
 			L.HalfUp = V.Tan * V.H / V.W;
 			L.Sun = Fv(Lamp.Sun);
+			// (as FBattleEffects::Ahead does)
+			L.SmokeLight = Core.DayLight();
+			const float SunUp = static_cast<float>(Core.DayOf(L.SmokeLight) * Core.DaySun());
+			L.SunLight = TheaterFx::Rgb(SunUp, SunUp, SunUp);
 			return L;
 		}
 
@@ -323,6 +327,7 @@ namespace LandFilm
 			LandFieldPicture::Sky Sk;
 			Sk.Hour = Rec.Weather.Hour;
 			Sk.Cover = Rec.Weather.Cover;
+			Sk.bDeck = Rec.Weather.Kind == "deck";
 			Sk.Base = Rec.Weather.Base;
 			Sk.Lat = Rec.Weather.Lat;
 			Sk.Lon = Rec.Weather.Lon;
@@ -1400,6 +1405,12 @@ namespace LandFilm
 			Core.SetFilmFires(true, false);
 			Core.SetFilmBursts(true);
 			Core.SetFilmShots(bGunFilm);
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL"); V && ("," + std::string(V) + ",").find(",daysmoke,") != std::string::npos)
+			{
+				const LandDay::Drift& Day = Lamp.Smoke;
+				Core.SetDayLight(TheaterFx::Rgb(static_cast<float>(Day.Light[0]), static_cast<float>(Day.Light[1]), static_cast<float>(Day.Light[2])), Day.Sun);
+				std::printf("  smoke in the day's own light (daysmoke): %.2f %.2f %.2f, %.2f of the sun's own\n", Day.Light[0], Day.Light[1], Day.Light[2], Day.Sun);
+			}
 			// (old smoke pales into the air behind it: the horizon's haze as the screen shows it, the evening's under a low sun)
 			const LandDay::Air Evening = LandDay::AirOf(HazeInk, Lamp.Sun.Z, 0.0);
 			const auto Screen = [](double L) { return 255.0 * (L <= 0.0031308 ? 12.92 * L : 1.055 * std::pow(L, 1.0 / 2.4) - 0.055); };

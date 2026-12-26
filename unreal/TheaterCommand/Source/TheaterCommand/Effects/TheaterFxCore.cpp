@@ -284,6 +284,7 @@ namespace TheaterFx
 		bScars = true;
 		bLandGrade = false;
 		LieNearer = 0.0;
+		SetDayLight(Rgb(1.0f, 1.0f, 1.0f), 1.0);
 		bWholeHaze = false;
 		bFromAboveAsked = false;
 		LayNear = 1.0;
@@ -632,6 +633,18 @@ namespace TheaterFx
 	void Battle::SetSoftContact(double Metres)
 	{
 		LieNearer = Metres > 0.0 && Metres < 100.0 ? Metres * LieNearerK : 0.0;
+	}
+
+	void Battle::SetDayLight(const Rgb& Light, double Sun)
+	{
+		const auto Held = [](double Is) { return Is == Is ? std::clamp(Is, 0.05, 2.0) : 1.0; };
+		DayInk = Rgb(static_cast<float>(Held(Light.R)), static_cast<float>(Held(Light.G)), static_cast<float>(Held(Light.B)));
+		DayInkLum = 0.2126 * DayInk.R + 0.7152 * DayInk.G + 0.0722 * DayInk.B;
+		if (DayInk.R == 1.0f && DayInk.G == 1.0f && DayInk.B == 1.0f)
+		{
+			DayInkLum = 1.0;
+		}
+		DaySunLeft = Sun == Sun ? Clamp01(Sun) : 1.0;
 	}
 
 	void Battle::SetFromAbove(bool bOn)
@@ -25163,7 +25176,7 @@ namespace TheaterFx
 	double Battle::DayOf(const Rgb& HourLight) const
 	{
 		const double Lum = 0.2126 * HourLight.R + 0.7152 * HourLight.G + 0.0722 * HourLight.B;
-		return Clamp01((Lum - DayFrom) / (DayFull - DayFrom));
+		return Clamp01((Lum / DayInkLum - DayFrom) / (DayFull - DayFrom)); // (without SetDayLight's share: a dull day is a day)
 	}
 
 	void Battle::SetLampRule(const LampRule& Rule)

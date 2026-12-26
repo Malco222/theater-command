@@ -378,7 +378,7 @@ namespace LandEye
 		ShotHold = Set.FallHold;
 		TrySp = ShotSp = Special::None;
 		bBailHold = bBailDone = false;
-		ShotShift = Vec();
+		ShotShift = ShotTurn = Vec();
 		BailWatchCount = 0;
 		BailLog.clear();
 		ChoiceSp = HeldSp = Special::None;
@@ -1982,7 +1982,7 @@ namespace LandEye
 		ShotHold = Set.FallHold;
 		ShotSp = K == Kind::Watch && ShotHouse < 0 && !bShotSalvo ? TrySp : Special::None;
 		bBailHold = false;
-		ShotShift = Vec();
+		ShotShift = ShotTurn = Vec();
 		HoldUntil = -1.0;
 		bFallEye = false;
 		bMassNow = false;
@@ -2211,6 +2211,39 @@ namespace LandEye
 		return true;
 	}
 
+	Vec Director::Beside(const Vec& Eye, const Vec& Body) const
+	{
+		if (ShotTurn.Z < 0.5) return Body + ShotShift;
+		const double Flat = std::max(0.1, std::hypot(Body.X - Eye.X, Body.Y - Eye.Y));
+		const double Heading = std::atan2(Body.X - Eye.X, Body.Y - Eye.Y) + ShotTurn.X;
+		const double Pitch = std::clamp(std::atan2(Body.Z - Eye.Z, Flat) + ShotTurn.Y, -1.3, 1.3);
+		return Eye + Vec(std::sin(Heading) * std::cos(Pitch), std::cos(Heading) * std::cos(Pitch), std::sin(Pitch)) * std::max(2.0, Flat);
+	}
+
+	double Director::Comes(int TrackIndex, const Vec& Eye, double From, double To) const
+	{
+		const Track& Tr = Rec->Tracks[static_cast<size_t>(TrackIndex)];
+		double Nearest = 1e9, Wx = 0.0, Wy = 0.0;
+		const int Many = std::clamp(static_cast<int>(std::ceil((To - From) / 0.25)), 1, 80);
+		for (int K = 0; K <= Many; ++K)
+		{
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, From + (To - From) * K / Many);
+			const double X = S.X - Eye.X, Y = S.Y - Eye.Y;
+			// (the nearest of the way from the last spot to this one, not of the spots alone)
+			double U = 1.0;
+			if (K > 0)
+			{
+				const double Dx = X - Wx, Dy = Y - Wy, L = Dx * Dx + Dy * Dy;
+				if (L > 1e-9) U = std::clamp(-(Wx * Dx + Wy * Dy) / L, 0.0, 1.0);
+				Nearest = std::min(Nearest, std::hypot(Wx + Dx * U, Wy + Dy * U));
+			}
+			else Nearest = std::hypot(X, Y);
+			Wx = X;
+			Wy = Y;
+		}
+		return Nearest;
+	}
+
 	void Director::Intended(double Battle, Vec& OutEye, Vec& OutLook) const
 	{
 		OutEye = Stand;
@@ -2226,7 +2259,7 @@ namespace LandEye
 			Vec B;
 			OutLook = BodyOf(Subject, Battle, B) ? B : At + Vec(0.0, 0.0, 1.0);
 			if (ShotHouse >= 0 || bShotSalvo) OutLook = OutLook + (ShotAim - OutLook) * AimLook();
-			OutLook = OutLook + ShotShift;
+			OutLook = Beside(Stand, OutLook);
 		}
 		else if (Shot == Kind::Track)
 		{
@@ -2435,6 +2468,7 @@ namespace LandEye
 		K.bBailHold = bBailHold;
 		K.Hold = ShotHold;
 		K.Shift = ShotShift;
+		K.Turn = ShotTurn;
 		K.HoldUntil = HoldUntil;
 		K.bGrand = bGrandNow;
 		K.Of = ShotThere;
@@ -2468,6 +2502,7 @@ namespace LandEye
 		bBailHold = K.bBailHold;
 		ShotHold = K.Hold;
 		ShotShift = K.Shift;
+		ShotTurn = K.Turn;
 		HoldUntil = K.HoldUntil;
 		bGrandNow = K.bGrand;
 		ShotThere = K.Of;
@@ -4128,7 +4163,10 @@ namespace LandEye
 		if (Set.bThere && bCut && (Reason == Why::Length || Reason == Why::Dead) && ThereStays < 2 && Shot != Kind::Wide && !bGrandNow && !bMassNow)
 		{
 			double When = 0.0;
-			if (ThereIn(Battle + Soon(0.1), Battle + Soon(Set.ThereStay), When))
+			// (not for a man who would run up to the lens meanwhile)
+			const bool bComes = Shot == Kind::Watch && Subject >= 0 && FellAt < 0.0 &&
+				Comes(Subject, Stand, Battle, Battle + Soon(Set.ThereStay + 1.2)) < (Rec->Tracks[static_cast<size_t>(Subject)].IsVehicle() ? Set.ThereClearTank : Set.ThereClear);
+			if (!bComes && ThereIn(Battle + Soon(0.1), Battle + Soon(Set.ThereStay), When))
 			{
 				++ThereStays;
 				bCut = false;
@@ -4337,6 +4375,9 @@ namespace LandEye
 				}
 				bBad = Crossing(Eyes, Times, 3, Subject);
 			}
+			// (a standing lens whose own man runs up to it: left before he fills it, and before the look whips round after him)
+			if (Set.bThere && !bBad && Shot == Kind::Watch && Subject >= 0 && FellAt < 0.0 && !Rec->Tracks[static_cast<size_t>(Subject)].IsVehicle())
+				bBad = Comes(Subject, Now.Eye, Battle, Battle + Soon(0.6)) < 1.7;
 			// Its own man out of the picture, or down in the corn out of sight, for a second: left once it has run its least.
 			// (a last stand's held shot is of all of them: its man lost, it goes on with another of them seen, the look kept
 			// where it was)
@@ -4559,7 +4600,7 @@ namespace LandEye
 				if (ShotHouse >= 0 || bShotSalvo) WantLook = WantLook + (ShotAim - WantLook) * AimLook();
 				// (the first bail-out: the look a few metres behind her middle, where her crew runs; the whistle's a step
 				// ahead of the officer; a last stand's on the men's middle, toward the enemy)
-				WantLook = WantLook + ShotShift;
+				WantLook = Beside(Stand, WantLook);
 			}
 			else if (Shot == Kind::Track)
 			{

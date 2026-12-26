@@ -1272,6 +1272,8 @@ namespace LandFieldPicture
 			// (the game's own lamps, haze, clouds and grade: GameDay)
 			bool bGame = false;
 			LandDome::Kind Dome = LandDome::Kind::Fair;
+			/** What the day does to smoke, dust and flung earth (the row "daysmoke"). */
+			LandDay::Drift Smoke;
 			bool bDomeTurned = false;
 			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
 		};
@@ -1361,7 +1363,7 @@ namespace LandFieldPicture
 		{
 			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
 			if (!Asked || std::atoi(Asked) == 0) return false;
-			const bool bDeck = Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
+			const bool bDeck = Sk.bDeck || Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
 			double Hour = F.Tried("hours") ? LandDay::HourOf(F.Seed, Sk.Lat, F.Month, Sk.Cover, bDeck, Sk.Hour) : Sk.Hour;
 			if (const char* H = std::getenv("LAND_FIELD_HOUR")) Hour = std::atof(H);
 			const LandDay::Way Way = LandDay::SunWay(Sk.Lat, F.Month, Hour);
@@ -1408,6 +1410,8 @@ namespace LandFieldPicture
 				L.Sky[C] *= Sk.LightTimes;
 				L.Bounce[C] *= Sk.LightTimes;
 			}
+			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast);
+			for (double& One : L.Smoke.Light) One *= Sk.LightTimes;
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);

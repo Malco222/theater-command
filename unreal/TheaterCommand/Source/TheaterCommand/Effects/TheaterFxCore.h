@@ -555,6 +555,14 @@ namespace TheaterFx
 		 * nearer the eye along its own line of sight and smaller to match: the same picture, every point of it that far
 		 * in front of what it lies on, so it stays whole. 0: off, as made and at every Setup. */
 		void SetSoftContact(double Metres);
+		/** What the day itself does to smoke, dust and flung earth (the land battle's row "daysmoke", LandDay::SmokeOf): Light,
+		 * times a fair day's, and Sun, the share of the sun's own light from one side that is left. The scene hands Draw its
+		 * View::SmokeLight times DayLight and its View::SunLight times DaySun; how much the hour is day (DayOf) is asked of the
+		 * light without it, so a dull day is no dusk to the lamps, the flashes and the tracers. White and 1: as made, at every
+		 * Setup, and to the byte what it was. */
+		void SetDayLight(const Rgb& Light, double Sun);
+		const Rgb& DayLight() const { return DayInk; }
+		double DaySun() const { return DaySunLeft; }
 		/** With SetSoftContact, for a scene that is looked down on (the land battle's general; a shell on a house in Kharkov,
 		 * 26 December: the dust round its walls ended on straight lines across the picture). A piece of smoke or dust faces
 		 * the eye, so the lower half of one near the ground stood in the ground. Seen from above it is laid as much nearer the
@@ -2062,6 +2070,8 @@ namespace TheaterFx
 		bool bLandGrade = false; // (SetLandGrade)
 		double LieNearer = 0.0, LieNearerK = 1.5; // (SetSoftContact: how much nearer the eye a lying piece is drawn; game.soft_contact.lie_nearer)
 		bool bWholeHaze = false; // (SetWholeHaze)
+		Rgb DayInk = Rgb(1.0f, 1.0f, 1.0f); // (SetDayLight's)
+		double DayInkLum = 1.0, DaySunLeft = 1.0;
 		double LayNear = 1.0; // (while laying one bit: every point of it this share of the way from the eye to where it is, LayEye; see SetSoftContact)
 		Vec LayEye;
 		// (FX9, game.smoke_budget, the production lead's battle-scale plan of 22 November: a budget for the screen's area

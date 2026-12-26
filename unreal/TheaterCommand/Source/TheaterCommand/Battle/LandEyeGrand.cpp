@@ -1303,6 +1303,8 @@ namespace LandEye
 		Stand = Vec(Base.X, Base.Y, HeightAt(Base.X, Base.Y) + High);
 		const double Crop = CropAt(Stand.X, Stand.Y);
 		if (Crop > 0.0) Stand.Z = std::max(Stand.Z, HeightAt(Stand.X, Stand.Y) + Crop + OverTheEars());
+		// (he runs, or she drives, from where they are now to where it happens and on: never past the lens on the way)
+		if (Comes(Track, Stand, Battle, M.Land + Soon(Set.ThereKill)) < (Tr.IsVehicle() ? Set.ThereClearTank : Set.ThereClear)) return false;
 		const Vec Chest = Him + Vec(0.0, 0.0, bGun ? 1.5 : 1.0);
 		const double Reach = std::max(1.0, LevelGap(Stand, Chest));
 		Vec Look;
@@ -1330,8 +1332,15 @@ namespace LandEye
 		}
 		Vec Body;
 		const Vec Mid = (BodyOf(Track, Battle, Body) ? Body : At + Vec(0.0, 0.0, 1.0)) + (Him - At);
-		ShotShift = Look - Mid;
-		Target = Mid + ShotShift;
+		if (bFront) ShotShift = Look - Mid;
+		else
+		{
+			// (beside him by an angle, not by metres: LandEye.h, ShotTurn)
+			const Vec To = Look - Stand, On = Mid - Stand;
+			ShotTurn = Vec(LandFeed::Wrap(std::atan2(To.X, To.Y) - std::atan2(On.X, On.Y)),
+				std::atan2(To.Z, std::hypot(To.X, To.Y)) - std::atan2(On.Z, std::hypot(On.X, On.Y)), 1.0);
+		}
+		Target = Beside(Stand, Mid);
 		return !Here.Open || Here.Open(Stand, Chest);
 	}
 
