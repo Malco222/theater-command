@@ -107,4 +107,21 @@ describe('an aim he is carrying out', () => {
       } else expect(aimNews(g)).toContain('Germany\'s next aim was not taken up: March on Warsaw.');
     }
   }, 120000);
+
+  // (The same Italy again: the last month of "Athens" ran out with its army a march from the town.)
+  it('nor on his army next door to the town, for three months more', () => {
+    const g0 = war(0), last = g0.flags['aim:by'], beside = warsaw(g0).nb.map((j) => g0.regions[j]).find((r) => r.owner === 'POL')!;
+    const at = (turn: number): Game => {
+      const g = war(0);
+      for (const c of field(g)) move(g, c, g.regions[g.nations[ME].capital]);
+      hand(g, ME, g.regions[beside.id]);
+      move(g, field(g)[0], g.regions[beside.id]);
+      for (const id of g.nations[ME].atWar) if (id !== 'POL') g.flags[`aim:vs:${id}`] = 1;
+      g.turn = turn;
+      return through(g);
+    };
+    expect(aimView(at(last + 1), ME)).toMatchObject({ title: 'March on Warsaw', state: 'open', left: 1 });
+    expect(aimView(at(last + 3), ME)).toMatchObject({ title: 'March on Warsaw', state: 'open', left: 1 });
+    expect(aimNews(at(last + 4))).toContain('Germany\'s next aim was not taken up: March on Warsaw.');
+  }, 120000);
 });

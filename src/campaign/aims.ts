@@ -940,6 +940,15 @@ function cameWith(g: Game, nat: string, a: AimKept, foe: string): boolean {
   return g.regions.some((r) => (r.owner === holder || r.ctrl === holder) && r.units.some((c) => his(c, nat)));
 }
 
+/** So many months more an aim's clock waits for an army that stands next door to the place. */
+const NEXT_DOOR = 3;
+/** (The same Italy: the clock ran out on "Athens" with its army a march away.) Whether an army of his stands beside the place, on ground of the country that holds it, no longer than NEXT_DOOR months past the aim's last one. */
+function nextDoor(g: Game, nat: string, a: AimKept): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id)) || g.turn > a.laid + clockOf(g, a.row) - 1 + NEXT_DOOR) return false;
+  const holder = g.regions[a.at].ctrl;
+  return atWar(g, nat, holder) && g.regions[a.at].nb.some((j) => (g.regions[j].owner === holder || g.regions[j].ctrl === holder) && g.regions[j].units.some((c) => his(c, nat)));
+}
+
 /** An aim that has just been decided, for the card that tells of one won. */
 export interface AimEnd { won: boolean; title: string; text: string; place: number }
 
@@ -1000,8 +1009,9 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
     tell(g, nat, lost, wordsOf(g, nat, a).title, a.at);
     return null;
   }
-  if (busy && g.turn > a.by) g.flags['aim:by'] = g.turn;
-  if (st !== 'done' && (busy || g.turn <= a.by)) return null;
+  const stays = busy || (st !== 'done' && g.turn > a.by && nextDoor(g, nat, a));
+  if (stays && g.turn > a.by) g.flags['aim:by'] = g.turn;
+  if (st !== 'done' && (stays || g.turn <= a.by)) return null;
   const won = st === 'done';
   close(won ? 1 : 2);
   // (An offer let pass is not made again: a place of his campaign, the whole of the bold one, a league.)
