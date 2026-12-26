@@ -61,6 +61,7 @@
     {
       "id": "build", "head": "Build and rest",
       "text": "An army that stands a whole month rests and mends. Winter is for building: open the ARSENAL and place one order. Guns round a rail junction guard it against bombers.",
+      "warm": "An army that stands a whole month rests and mends. While it rests, open the ARSENAL and place one order. Guns round a rail junction guard it against bombers.",
       "deed": "Place one order in the ARSENAL.", "does": "order", "due": "month", "after": "raid", "months": 3,
       "there": "Order an artillery corps. Guns round a rail junction guard it against bombers. An army that stands a whole month rests and mends."
     }
@@ -109,6 +110,7 @@
       ["Click a line to go to its place", "Click a line's pin to go to its place"],
       ["Click one line of the card.", "Click the pin on one line of the card."],
       ["Winter is for building: open the ARSENAL and place one order.", "Winter is for building: place one order in BUILD{under}."],
+      ["While it rests, open the ARSENAL and place one order.", "While it rests, place one order in BUILD{under}."],
       ["in the ARSENAL", "under BUILD"],
       ["GOALS shows what you are playing for", "REGION shows what you are playing for"],
       ["in the Guide", "in the GUIDE"]

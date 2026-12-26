@@ -2352,6 +2352,8 @@ private:
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
 	/** His own battle handed back (FightLive): its result booked by the campaign, then shown on the attack card. */
 	void LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
+	/** The same battle told to the rules as it ends, before its after card is read, so a game closed on that card keeps it. */
+	void LiveBook(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
 	/** The field of his own battle while it is open (FightLive). */
 	TWeakObjectPtr<class ALandBattle> LiveBattle;
 	/** (Release 1.6) His own raid handed back (FlyLive): TC.battleEnd's answer taken as the raid's act, the map brought up to date. */
@@ -2720,6 +2722,19 @@ private:
 	FString RaidCardDue;
 	double RaidCardAt = 0.0;
 	int32 RaidCardTurn = 0;
+	// (Release 2, tc.Map.TrueRaid.) The eye on the raid his crews have just been sent on: first the whole way, then, slowly,
+	// down to the town before the first bombs strike. It is let go at once when he moves the map himself.
+	struct FRaidLook
+	{
+		int32 Stage = 0; // 1 the whole way is looked at, 2 on the way down, 0 none of it
+		double Since = 0.0; // when the eye sets out for the town
+		FVector Place = FVector::ZeroVector;
+		float Zoom = 0.33f;
+		uint32 Moves = 0; // the camera's own count when this last sent it
+	};
+	FRaidLook RaidLook;
+	void EyeOnRaid();
+	void EndRaidLook();
 	bool bRewatching = false; // the month is being watched again from its card
 	bool bHandStands = false; // (ruling 88) the army in hand has been told to stand this month: the rules keep the order, with the saved game
 	bool bHandHolds = false; // (release 2, tc.UI.HoldOrder) the army in hand has been told to hold its line: the rules keep that order too

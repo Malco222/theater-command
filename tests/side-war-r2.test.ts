@@ -291,6 +291,29 @@ describe('Every front has a commander: home when its war is won', () => {
     expect(month(g, 'GER').told.filter((e) => e.posture === 'home')).toEqual([]);
   });
 
+  it('nor for a front across the sea: America\'s army in Cornwall is not shipped home because Japan is the stronger in Luzon', () => {
+    // (26 December 2026: one whole war sent six American tank corps from Cornwall to Norfolk within four months while
+    // others sailed from Philadelphia to Cornwall. Nobody's ground touches America's own.)
+    const g = startOpen(createGame(3, null));
+    made = 0;
+    for (const e of ['GER', 'JAP']) for (const a of ['USA', 'UK']) war(g, e, a);
+    g.nations.USA.align = 'allies';
+    // (Shipped there by the ocean run, as its mark says: ai.ts ferry.)
+    for (const c of put(g, 'USA', 'Cornwall', 4)) g.flags[`sf:${c.id}`] = 1;
+    give(g, 'JAP', ['Aparri']);
+    put(g, 'JAP', 'Aparri', 4);
+    setSideWar(g, true);
+    const mine = armies(g, 'USA').find((a) => a.ground.has(at(g, 'Cornwall').id))!;
+    expect(mine.done).toBe(true);
+    expect(homeFaces(g, 'USA').size).toBe(0);
+    expect(fronts(g, 'USA', { skip: (r) => aside(g, r, 'USA') }).some((f) => f.ratio < SIDEWAR.need && f.enemies.includes('JAP'))).toBe(true);
+    const { told } = month(g, 'USA');
+    expect(told.filter((e) => e.posture === 'home')).toEqual([]);
+    const sent = g.corps.filter((c) => c.name.startsWith('side war') && c.nat === 'USA' && !c.dead).map((c) => g.regions[c.reg]);
+    expect(sent).toHaveLength(4);
+    expect(sent.filter((r) => r.owner === 'USA' && !r.overseas).map((r) => r.name)).toEqual([]);
+  });
+
   it('what it can spare is what stands above the enemy it knows of beside it, and above the least it keeps', () => {
     const g = beaten(true, 1), [a] = armies(g, 'GER');
     const free = spareIn(g, 'GER', null, a.ground);

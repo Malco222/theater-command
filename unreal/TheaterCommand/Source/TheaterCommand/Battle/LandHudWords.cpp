@@ -408,6 +408,7 @@ namespace LandHudWords
 			{ "general:opening", "Give the order your chief of staff points out. Or let it pass: he takes it back by himself." },
 			{ "general:opening:show", "Go to the unit he means and take it in hand, before you give the order." },
 			{ "general:lockon", "Follow the unit in hand as it moves. Press again to let go." },
+			{ "general:lockon:keepup", "Follow the unit in hand as it moves. With none in hand, the view keeps up with the fighting by itself. Press again to let go." },
 			{ "general:ride", "Watch the unit in hand from close by, as a film. C or Esc brings you back." },
 			{ "general:double", "Then click the ground: they go there at a run, faster but easier to hit, and short of breath on arrival." },
 			{ "general:hold", "Stand where they are and fight whatever comes." },

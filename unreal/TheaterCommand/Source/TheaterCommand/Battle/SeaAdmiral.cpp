@@ -2109,6 +2109,7 @@ namespace SeaAdmiral
 
 	bool Desk::Inner::Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat)
 	{
+		bHandled = bHandled || bDown;
 		struct Bind { const char* Key; const char* Button; };
 		static const Bind Binds[] = { { "Space", "pause" }, { "Minus", "slower" }, { "Plus", "faster" }, { "H", "hold" }, { "R", "breakoff" }, { "L", "allbreak" }, { "G", "full" },
 			{ "N", "nextmoment" }, { "F", "main" }, { "K", "strike" }, { "J", "lock" }, { "V", "ride" }, { "I", "low" }, { "O", "plot" }, { "M", "fold" }, { "C", "film" }, { "Tab", "next" } };
@@ -2202,6 +2203,13 @@ namespace SeaAdmiral
 		My = Y = std::clamp(Y, -H, 2.0 * H);
 		bPointer = true;
 		MovedAt = Now;
+		bHandled = true;
+		if (Aside.Away() > 0.5)
+		{
+			// (the row "stepback": nothing he could have meant is to be seen, so the click only brings his desk back)
+			Left = Right = Grip();
+			return true;
+		}
 		Grip& G = Button == 0 ? Left : Right;
 		G = Grip();
 		G.bDown = true;
@@ -2223,7 +2231,7 @@ namespace SeaAdmiral
 		// (a drag may leave the window: no farther than its own size)
 		X = std::clamp(X, -W, 2.0 * W);
 		Y = std::clamp(Y, -H, 2.0 * H);
-		if (std::hypot(X - Mx, Y - My) > 1.5) MovedAt = Now;
+		if (std::hypot(X - Mx, Y - My) > 1.5) { MovedAt = Now; bHandled = true; }
 		Mx = X;
 		My = Y;
 		bPointer = true;
@@ -2354,6 +2362,13 @@ namespace SeaAdmiral
 		if (bOpening && (!Calm() || bRaided || Broken >= 0 || bOver || bEnded || Asking != Question::None || Now - OpenedAt > OpeningMost)) EndOpening();
 		const bool bStill = bOpening || (Eye != View::Fleet && !bEnded && Asking == Question::None && Now - MovedAt > 2.6 && !bWaiting);
 		Shown = std::clamp(Shown + (bOpening ? -Dt * 5.0 : bStill ? -Dt * 2.0 : Dt * 5.0), 0.0, 1.0);
+		// (the row "stepback": over his own fleet he may sit back too. The desk stays while something waits for him: a question, a
+		// pause, the plot, a drag, a tip not yet read, and an enemy made out in the dark while his own guns are silent)
+		const bool bRead = Tip >= 0 && Now - TipAt < TipReading, bWaits = Stealing() && Night.bSighted;
+		const bool bMayGo = bStepsAside && bBegun && Eye == View::Fleet && !bWaiting && !bOver && !bEnded && Asking == Question::None && PaceNow() > 0.0 && !bLarge && !bLeap && Veil <= 0.0
+			&& Armed == Wanted::None && !Left.bDown && !Right.bDown && !bRead && !bWaits;
+		Aside.Step(Dt, bHandled, bMayGo);
+		bHandled = false;
 		// (over the film the tray stays away till he goes for it: the picture's foot, or the whole desk of it once it is out)
 		const bool bFoot = Eye == View::Fleet || bLarge || (bPointer && !bOpening && My > H - (FootShown > 0.5 ? 118.0 : 58.0) && Mx < Small.At.X);
 		FootShown = std::clamp(FootShown + (bFoot ? Dt * 6.0 : -Dt * 4.0), 0.0, 1.0);
@@ -2485,7 +2500,7 @@ namespace SeaAdmiral
 		Inner& I = *In;
 		X /= I.Grow;
 		Y /= I.Grow;
-		if (Button != 0 || I.bOpening) return I.Down(Button, X, Y, false, false, false);
+		if (Button != 0 || I.bOpening || I.Aside.Away() > 0.5) return I.Down(Button, X, Y, false, false, false);
 		const Found F = I.At(X, Y);
 		const bool bWork = F.What == Under::Button || F.What == Under::Plate || I.bEnded || I.Asking != Question::None;
 		I.Down(0, X, Y, false, false, !bWork);
@@ -2592,6 +2607,10 @@ namespace SeaAdmiral
 
 	void Desk::OpensOnFilm(bool bDoes) { In->bOpensOnFilm = bDoes; }
 	bool Desk::Opening() const { return In->bOpening; }
+
+	void Desk::StepsAside(bool bDoes) { In->bStepsAside = bDoes; }
+	void Desk::Touched() { In->bHandled = true; }
+	double Desk::Away() const { return In->Aside.Away(); }
 
 	void Desk::OpeningDone()
 	{

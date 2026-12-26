@@ -107,6 +107,8 @@ namespace LandPlay
 		int Rounds = 1;
 		double PerSecond = 1.0;
 		double CalibreMm = 75.0;
+		/** For Muzzle: the gun's own calibre, where a tank or a gun fired; 0 a man's own weapon (a bazooka too). */
+		double GunMm = 0.0;
 		/** The round's number in the recording (0 for a blast with no round). */
 		int Round = 0;
 		/** For Screen: how long the rules hold its screen, battle seconds (the round's Hang); -1 the calibre's own. For

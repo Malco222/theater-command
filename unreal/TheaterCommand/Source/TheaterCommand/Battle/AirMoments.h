@@ -14,6 +14,10 @@
 // (AirDesk::TimeCut). CalmFor says how long nothing can happen, at the least, so that no fight is ever passed over. It ends
 // where the target's guns open too, for that is a thing to see; N again passes the flak over, as far as the bomb run.
 //
+// By night (the row flyNight) the first fighter comes late, often only over the target: from the red target flares to him
+// there were six and a half real minutes at x1, the circle for the green among them. So there the quiet counts from the
+// target's lights on (AirDesk::Desk::AtTheLights), and it ends before the green flares fall (FlaresIn), for he is to see that.
+//
 // It tells only what his side sees (the show holds nothing else), gives no order and leaves the hand as it is. No engine
 // code: Tools/air_screen/moments.sh builds and tries it anywhere.
 
@@ -74,17 +78,31 @@ namespace AirMoments
 	struct Field
 	{
 		double X = 50000.0, Y = 70000.0, Ring = 6000.0, Guns = 12000.0, Scale = 2.0;
+		/** (A raid by night) Battle seconds until the next target flares fall (FlaresIn); -1: none to come that is known. */
+		double Flares = -1.0;
 	};
 
 	/** The rules' fastest (book.ts SKY, metres an air second) and the distance at which two groups are at each other. */
 	constexpr double FighterMs = 120.0, BomberMs = 85.0, MeetM = 3000.0;
 
+	/** The rules' night (data/battle/air-night.json): the green target flares fall this long after the red (air seconds), and
+	 * the circle a formation flies that waits for them (metres round). */
+	constexpr double GreenAfter = 120.0, CircleM = 2.0 * 3.14159265358979 * 1200.0;
+
+	/** A raid by night: battle seconds until the green target flares fall. RedAt: when the red fell (-1 not yet: they fall as
+	 * the first bombers come under the guns, where a quiet stretch ends anyway); GreenAt: when the green do, where it is known
+	 * (the views run a second ahead of the picture), -1 where not. -1: not known, or none to come. */
+	double FlaresIn(double RedAt, double GreenAt, double Battle, double Scale);
+	/** They are to come (Flares, by FlaresIn), and every bomber formation still on its way in waits for them: they come before the target. */
+	bool GreenNext(const std::map<int, AirShow::Group>& Groups, double Flares);
+
 	/**
 	 * For how many battle seconds nothing can happen, at the least. None while anybody fights or a bomb run is on; else the
 	 * soonest that a fighter which presses could be at an enemy, both flying straight at each other as fast as they can, or
 	 * that a bomber with its bombs aboard could be under the target's guns, and once it is, at the target's ring. CalmMost
-	 * where none of it can be. (Whether a target has guns at all the board does not say: where it has none, the stretch ends
-	 * at their ring all the same, and N passes the rest from a kilometre inside it.)
+	 * where none of it can be. One that circles for the green flares (Group::Dark) cannot bomb until it has been round; and
+	 * no stretch goes on over the fall of the next flares (Field::Flares). (Whether a target has guns at all the board does
+	 * not say: where it has none, the stretch ends at their ring all the same, and N passes the rest from a kilometre inside it.)
 	 */
 	double CalmFor(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At);
 
@@ -106,12 +124,12 @@ namespace AirMoments
 		/** N: the squadron to go to; where nothing is offered, the next of all there is, round and round. -1 none. */
 		int Take(double Battle);
 		/** Every frame, after Read: for how long nothing can happen (CalmFor; 0 where the clock may not be moved), and whether
-		 * the guns are at the bombers (UnderFlak). */
-		void Rest(double Calm, bool bFlak, double Battle);
+		 * the guns are at the bombers (UnderFlak). By night too: bNight, and whether the green flares come next (GreenNext). */
+		void Rest(double Calm, bool bFlak, double Battle, bool bNight = false, bool bGreen = false);
 		/** All is quiet, and has been long enough to say so: N passes it over, where nothing is offered to go to. */
 		bool Quiet() const { return bQuiet && Offer < 0; }
 		/** The plate's words then. */
-		const char* QuietSays() const { return bGuns ? "ONLY FLAK UNTIL THE TARGET" : "ALL QUIET"; }
+		const char* QuietSays() const;
 		void Clear() { *this = Book(); }
 
 		/** One he has been to is told again after this many battle seconds, if it still stands; one told of stays told for at
@@ -133,7 +151,7 @@ namespace AirMoments
 		std::map<std::pair<int, int>, Been> Seen;
 		std::pair<int, int> Went{ -1, -1 };
 		double QuietFrom = -1.0;
-		bool bQuiet = false, bGuns = false;
+		bool bQuiet = false, bGuns = false, bDark = false, bToGreen = false;
 
 		bool IsNews(const Moment& M, double Battle) const;
 	};

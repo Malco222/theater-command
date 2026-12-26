@@ -18,6 +18,10 @@ import { describe, expect, it } from 'vitest';
  * eight looks at one place in a row, for the draw thread's ms a frame: without the switch a fleet at sea is handed to
  * the draw thread every frame. The reader takes the five seconds' lines that lie wholly inside that stretch.
  *
+ * Mended on 26 December: a fleet whose ships are the same as before is not made again when a war is opened, and half of
+ * them are the same after two months, so blocks 2 to 4 would have shown ships of the way before. Another war is opened
+ * between two blocks (that its fleets clear the table is held in tests/speed-deck-planes-flight.test.ts).
+ *
  * Nothing here runs Unreal: the reader is tried on made-up logs written in the game's own words.
  */
 
@@ -65,6 +69,9 @@ function flown(how: How = {}): string {
       const was = way;
       way = Number(target.split('=')[1]);
       say(`Speed: ${target.split('=')[0]} set to ${way}, was ${was} (a step of the step player)`, 1000);
+    } else if (verb === 'load' && target.startsWith('sui-')) {
+      // (the war between two blocks: laid too, and dearer here than the block's own, so that a reader that took it would show)
+      long(2900, { LayOutWar: 2900, ShowArmies: 480, ShowFleets: 12, BuildPiece: 700 }, [290, 11.9]);
     } else if (verb === 'load') {
       loads += 1;
       month = 0;
@@ -112,17 +119,20 @@ describe('a fleet made again keeps the ships that stand there: the Mac flight (s
     const verbs = steps.map((l) => l.split('\t')[0]);
     const known = new Set([...stepper.matchAll(/Verb == TEXT\("([a-z-]+)"\)/g)].map((m) => m[1]));
     for (const v of verbs) expect(known.has(v), v).toBe(true);
-    expect(steps.filter((l) => l.startsWith('load\t'))).toEqual(Array(4).fill('load\tusa-1942-03-landings-on.json\tdoes'));
+    const war = 'load\tusa-1942-03-landings-on.json\tdoes', between = 'load\tsui-1944-03-late-war.json\tdoes';
+    expect(steps.filter((l) => l.startsWith('load\t'))).toEqual([war, between, war, between, war, between, war]);
     expect(steps.filter((l) => l.startsWith('set\t'))).toEqual(['set\ttc.Speed.KeepShips=1', 'set\ttc.Speed.KeepShips=1', 'set\ttc.Speed.KeepShips=0']);
     // (a piece takes the switch up when it is next made: it is set first and the war opened next, never in the middle of one)
-    steps.forEach((l, k) => { if (l.startsWith('set\t')) expect(steps[k + 1]).toBe('load\tusa-1942-03-landings-on.json\tdoes'); });
+    // (...and the war between stands before it, so that no fleet of the block before is left on the table)
+    steps.forEach((l, k) => { if (l.startsWith('set\t')) expect([steps[k - 1], steps[k + 1]]).toEqual([between, war]); });
     const month = ['end-month\twatched', 'end-month\twatched', 'close'];
-    const block = ['load\tusa-1942-03-landings-on.json\tdoes', ...Array(8).fill('look-at\tLondon far'), ...month, ...month];
+    const block = [war, ...Array(8).fill('look-at\tLondon far'), ...month, ...month];
     const blocks = steps.join('\n').split(/\nset\t[^\n]*\n/).map((b) => b.split('\n'));
     expect(blocks).toHaveLength(4);
-    for (const b of blocks) expect(b).toEqual(block);
+    blocks.forEach((b, k) => expect(b).toEqual(k < 3 ? [...block, between] : block));
     // (the war is the Pacific run's, in the game's tree; a look stays at its place: "look-at" goes there and stays)
     expect(existsSync(`${root}/Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz`)).toBe(true);
+    expect(existsSync(`${tools}/month_wait/sui-1944-03-late-war.json.gz`)).toBe(true);
     expect(stepper).toContain('bLook = !bPan;');
     expect(stepper).toContain('if (bLook && Clock < 15.0f)');
   });
@@ -152,19 +162,22 @@ describe('a fleet made again keeps the ships that stand there: the Mac flight (s
     const dflt = night.split('\n').find((l) => l.startsWith('[ $# -gt 0 ] || set -- ')) ?? '';
     expect(dflt.length).toBeGreaterThan(100);
     expect(dflt).not.toContain('keepships');
-    const fn = night.slice(night.indexOf('keepships() {'), night.indexOf('\n# a held view beside the same view moving'));
+    const fn = night.slice(night.indexOf('keepships() {'), night.indexOf('\n# what the map\'s army and fleet pieces cost'));
     expect(fn.length).toBeGreaterThan(600);
     expect(fn.match(/\bfly /g)).toHaveLength(1);
     expect(fn).toContain('fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/keep-ships.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.KeepShips=0,tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0${KSMORE:+,$KSMORE}"');
     // (the war is unpacked from the game's tree and taken away again; a launch that told nothing is not marked as flown)
     expect(fn).toContain('gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1');
-    expect(fn).toContain('rm -f "$O/months/$w.json"');
+    expect(fn).toContain('gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1');
+    expect(fn).toContain('w=usa-1942-03-landings-on v=sui-1944-03-late-war');
+    expect(fn).toContain('rm -f "$O/months/$w.json" "$O/months/$v.json"');
     expect(fn).toContain('python3 -I "$b" --switch=tc.Speed.KeepShips "$O/months/$n.log"');
     expect(fn).toMatch(/NO READING"\*\) echo "[^"]*not marked[^"]*"; c=1;; esac/);
-    const piece = night.slice(night.indexOf('  speed-keepships) if'), night.indexOf('  speed-piecesspread) if'));
+    const piece = night.slice(night.indexOf('  speed-keepships) if'), night.indexOf('  speed-deckplanes) if'));
     expect(piece).toContain('if ! has "tc.Speed.KeepShips" Campaign/TheaterSpeed.cpp; then out "$n"');
     expect(piece).toContain('elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has \'"watched"\' Campaign/CampaignStepPlayer.cpp; then out "$n"');
     expect(piece).toContain('elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n"');
+    expect(piece).toContain('elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n"');
     expect(piece).toContain('else once "$NOW$n" keepships "$n"; fi;;');
   });
 
@@ -185,6 +198,9 @@ describe('a fleet made again keeps the ships that stand there: the Mac flight (s
     expect(out).not.toContain('KeepPieces');
     expect(out).not.toContain('ShowFleets is no timed job');
     expect(out).not.toContain('NO READING');
+    // (the war between two blocks is no block's opening, and nothing was hidden in this flight)
+    expect(out).not.toContain('2900');
+    expect(out).not.toContain("the pieces' models");
   });
 
   it('claims nothing where the switch changes nothing, or where the view was not held', () => {

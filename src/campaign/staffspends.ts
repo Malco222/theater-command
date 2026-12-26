@@ -33,6 +33,7 @@ import { armySize, atWar } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, raiseSite, specOf, upkeepTotal } from './economy';
 import { sightOf } from './intel';
+import { whatIf } from './look';
 import { menLeft, menSpare, menWords } from './manpower';
 import { SIZES, ownCorpsOn, sizeTerms } from './unitcards';
 import { CIVIC, civicPlan, governorsOf, orderCivic, type CivicOrder } from './buildings';
@@ -208,7 +209,7 @@ function paysBack(g: Game, nat: string, o: CivicOrder, now: number): number {
   const k = `cv:${o.line}:${o.region}`, had = g.flags[k], any = g.flags['cv:any'];
   g.flags[k] = (had ?? 0) + 1; g.flags['cv:any'] = 1;
   let gain = 0;
-  try { gain = incomeBook(g, nat).now - now; } finally {
+  try { gain = whatIf(() => incomeBook(g, nat)).now - now; } finally {
     if (had === undefined) delete g.flags[k]; else g.flags[k] = had;
     if (any === undefined) delete g.flags['cv:any']; else g.flags['cv:any'] = any;
   }

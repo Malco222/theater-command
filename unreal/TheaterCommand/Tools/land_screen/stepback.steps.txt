@@ -1,0 +1,58 @@
+# The screen that steps aside while he only watches, and the view that keeps up with the battle (rows stepback and keepup,
+# OFF in the ship list until Brian has said yes; 26 December 2026).
+# In the practice battle, which opens from the front door without a campaign.
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
+# -TheaterLandRuleStepBack -TheaterLandRuleKeepUp (a run with pictures keeps its screen unless stepback is asked for by
+# name), in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes (neither
+# -TheaterFieldNotesRun nor -TheaterKeepFieldNotes): their paper keeps the screen up.
+# About three minutes from the front door.
+#
+# To judge:
+# - 007, a few seconds after the battle began: the screen as ever, bars, cards, map and name plates. LOCK ON is lit.
+# - 008, fifteen seconds in which nothing was touched: the battle alone, and only the line of the key N under the top edge
+#   and MOVE THE MOUSE TO BRING YOUR SCREEN BACK at the foot (that line goes after five seconds, so it may be gone).
+# - 009, a key pressed: all of it back, in the same places as in 007.
+# - 011 to 014, the fight as it goes with nothing touched: a fight of his own in the middle of each picture. The view has
+#   moved between them, slowly, from the same height and at the same angle; no hill or wood stands before the camera.
+# - 016, paused: the whole screen, however long it stands.
+# - 018, an army has broken: the whole screen and its question.
+# The frame rate over 011 to 014 beside a run with -TheaterLandNoStepBack -TheaterLandNoKeepUp: it must not be lower (the
+# screen draws less while it is away).
+#
+# WRONG in any picture: half of the screen gone and half there while nothing changes, a grey card or a line left standing
+# with no words on it, the pointer missing while the screen is there, the view swinging round or jumping.
+#
+# By hand, half a minute more, in any battle on land and in the air: leave the mouse alone for ten seconds; then click on a
+# unit: the screen comes back and nothing else happens; click again: the unit is in hand.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: the screen as ever
+land-wait	4s
+# 008: he sits back
+land-wait	15s
+# 009: x4 up to the first shots: a key brings it all back
+land-key	3	running
+# 010: the first shots
+land-wait	contact
+# 011 to 014: KEY, FRAME RATE: x1, nothing touched
+land-key	1	running
+land-wait	15s
+land-wait	20s
+land-wait	20s
+# 015: paused
+land-key	space	paused
+# 016: it stays paused, the screen with it
+land-wait	12s
+# 017: on again
+land-key	space	running
+# 018: an army breaks
+land-wait	broken

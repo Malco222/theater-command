@@ -21,6 +21,7 @@
 // this file gives a staff troops, goods or knowledge it does not have. With the switch off nothing is read or written.
 
 import data from '../../data/campaign/meeting.json';
+import { lookAt } from './look';
 import { KIND, type AllyLetter, type Corps, type CouncilBook, type Game, type Pledge, type PledgeTerm, type Region, type SeaWord, type ShoreWord } from './types';
 import { allied, atWar, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
 import { fits } from './islands';
@@ -82,6 +83,10 @@ export const foesWith = (g: Game, nat: string): string[] => {
 
 /** The allies the player can write to: in the field with an army of their own, at war with an enemy of his; the largest army first. */
 export function alliesOf(g: Game): string[] {
+  const L = lookAt(g);
+  return L ? L.once('allies', () => alliesNow(g)).slice() : alliesNow(g);
+}
+function alliesNow(g: Game): string[] {
   const me = g.human;
   if (!meetingOn(g) || me === null || !g.nations[me]?.alive) return [];
   return Object.keys(g.nations)

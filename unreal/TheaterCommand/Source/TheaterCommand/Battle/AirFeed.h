@@ -285,7 +285,9 @@ namespace AirFeed
 	struct After
 	{
 		std::vector<std::string> Lines;
-		std::string Level, Reckoning;
+		/** Stamp: what stands in the level's place where the level would say something else than what happened (a raid that
+		 * came through and gained little, airfought.ts LITTLE); empty, the level. */
+		std::string Level, Stamp, Reckoning;
 		std::vector<AfterRow> Groups;
 		int LostAttFtr = 0, LostAttBmr = 0, LostDefFtr = 0, LostDefBmr = 0;
 	};
