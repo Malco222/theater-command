@@ -5420,6 +5420,12 @@ function pageSaid<T>(s: Game, x: T): T {
 }
 
 /** The rules' card in the shape the screen reads. */
+/** What the lead story says under its head: never the head's own words again ("Japanese troops land at Zamboanga from the sea :: Japanese troops land at Zamboanga from the sea. Its harbour is closed to your ships."). */
+function underHead(lead: { head: string; line: string; follows: string }): string {
+  const said = lead.follows || lead.line;
+  return said.startsWith(`${lead.head}.`) ? said.slice(lead.head.length + 1).trim() : said;
+}
+
 function shownCard(s: Game, c: RuleCard): MonthCard {
   const tone = (x: CardTone): number => (x === 'good' ? 1 : x === 'bad' ? -1 : x === 'warn' ? 2 : 0);
   const figures = (fs: RuleFigure[]): CardFigure[] => fs.map((f) => ({ value: f.n, label: f.label }));
@@ -5477,7 +5483,7 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
     lead: lead ? {
       tag: lead.when ? `${lead.kind.toUpperCase()}  ·  ${lead.when.toUpperCase()}` : lead.kind.toUpperCase(), stamp: lead.tag, tone: tone(lead.tone), headline: lead.head,
       a: lead.ours ?? '', aName: name(lead.ours), b: lead.theirs ?? '', bName: name(lead.theirs), picture: lead.picture ?? '',
-      line: lead.follows || lead.line, figures: figures(lead.facts), region: lead.region ?? -1, report: lead.report?.type === 'land' ? lead.report.id : -1,
+      line: underHead(lead), figures: figures(lead.facts), region: lead.region ?? -1, report: lead.report?.type === 'land' ? lead.report.id : -1,
     } : null,
     // (A province has a place on the map and a sea has one on the chart: either way the row carries the pin.)
     // (Rules 84.2.6.) The word that goes with the tag and the other side's name: "WON from", "LOST to", "HELD against", "BESIEGED by".

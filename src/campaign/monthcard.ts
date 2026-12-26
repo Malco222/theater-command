@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
+import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
@@ -1602,6 +1602,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = named && h.region !== undefined ? `The ring closes ${inOrAt(g.regions[h.region])}` : `The ring closes at ${land ? theIn(bare) : row.place}`;
       row.follows = `${cap(ring[1])} ${/^(1|one|a|an) /i.test(ring[1]) ? 'is' : 'are'} cut off from all supply.`;
       row.facts = row.figures;
+      // (The newcomer's night of 26 December 2026: America landed in Gascony with nobody there, as her staff advised, and the card led
+      // with "The ring closes in Gascony". Nobody had closed one: the shore has no harbour, and Bordeaux next door has.)
+      const r = h.region !== undefined ? g.regions[h.region] : undefined, came = r ? landings.get(r.id) : undefined;
+      if (r && mine(h.lost) && !r.port && came?.ashore && mine(came.nat)) {
+        const docks = r.nb.map((j) => g.regions[j]).filter((x) => x.port && atWar(g, me, x.ctrl)).slice(0, 3).map((x) => x.name), one = /^(1|one|a|an) /i.test(ring[1]);
+        const till = turnToDate(g.turn + monthsUnfed(Math.min(1, ...r.units.filter((c) => mine(c.nat) && !c.dead && !c.supplied && c.kind !== 'fort').map((c) => c.org))) - 1).label.split(' ')[0];
+        row.tag = 'ASHORE'; row.tone = 'warn';
+        row.line = `${cap(who)} ${one ? 'stands' : 'stand'} ashore with no harbour: no supplies come in.`;
+        row.figures = row.facts = [{ n: ring[2], label: 'men ashore' }];
+        row.head = `Ashore ${named ? inOrAt(r) : `at ${row.place}`}, with no harbour`;
+        row.follows = `What the men carry lasts until about the end of ${till}.${docks.length ? ` ${docks.length > 1 ? `${docks.slice(0, -1).join(', ')} or ${docks[docks.length - 1]}` : docks[0]} beside them has the harbour they need.` : ''}`;
+      }
     }
     // (And in its sentence, what came before: the siege it ended, the landing that began it, the siege a landing laid.)
     // (The Pacific playtest, J45: one unopposed landing at Davao was four rows, the last step first. The rules write its

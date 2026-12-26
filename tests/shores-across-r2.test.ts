@@ -137,4 +137,27 @@ describe('an army with the enemy\'s shore across the water', () => {
     expect(quayWords(h, 'UK', h.regions[x.to], h.corps.filter((c) => x.corps.includes(c.id)))).toBe('German troops wreck the harbours they are driven from. The engineers among your men can put this one right in half the time.');
     expect(quayWords(h, 'UK', h.regions[x.to], h.corps.filter((c) => x.corps.includes(c.id) && c !== crew))).toContain('Take 1st Engineers along: engineers put it right in half the time.');
   }, 60000);
+
+  // (The same night, America in October 1943: "American troops land in Albania from the sea :: American troops land in Albania from the sea. Its harbour is open...".)
+  it('and where it has one, the lead story does not say its headline twice', () => {
+    const empty = (x: Game): void => { for (const c of [...x.corps]) if (!c.dead && atWar(x, 'UK', c.nat)) removeCorps(x, c); for (let n = 0; n < 5; n++) addCorps(x, 'UK', `Assault ${n}`, 'inf', 4, x.byName.Cornwall.id, {}); };
+    const g = britain(empty), x = shoresNow(g)!.shores.find((y) => g.regions[y.to].name === 'Nantes')!;
+    expect(act(`strike:l${x.from}.${x.to}`).ok).toBe(true);
+    const lead = (TC().endMonth() as { month: { lead: { headline: string; line: string } } }).month.lead;
+    expect([lead.headline, lead.line]).toEqual(['British troops land at Nantes from the sea', 'Your troops took the Loire bridges intact. Its factory now works for you.']);
+  }, 60000);
+
+  // (The same night, America in August 1944: she had landed in Gascony with nobody there, and the month's card led with "The ring closes in Gascony".)
+  it('reads the month after that it stands ashore with no harbour, and which one it needs; nobody closed a ring', () => {
+    const g = britain((x) => {
+      for (const c of [...x.corps]) if (!c.dead && atWar(x, 'UK', c.nat)) removeCorps(x, c);
+      for (let n = 0; n < 5; n++) addCorps(x, 'UK', `Assault ${n}`, 'inf', 4, x.byName.Cornwall.id, {});
+    });
+    const x = shoresNow(g)!.shores.find((y) => y.dockless?.length && y.corps.length >= 3)!, name = g.regions[x.to].name, docks = x.dockless!.map((j) => g.regions[j].name).join(' or ');
+    expect(act(`strike:l${x.from}.${x.to}`).ok).toBe(true);
+    const c = (TC().endMonth() as { month: { lead: { headline: string; line: string; stamp: string } | null; rows: { place: string; tag: string; text: string }[] } }).month;
+    const told = [...(c.lead ? [`${c.lead.stamp}: ${c.lead.headline}. ${c.lead.line}`] : []), ...c.rows.map((r) => `${r.tag}: ${r.place}. ${r.text}`)].join('\n');
+    expect(told).not.toContain('The ring closes');
+    expect(told).toMatch(new RegExp(`^ASHORE: (Ashore in ${name}, with no harbour\\. What the men carry lasts until about the end of January\\. ${docks} beside them has the harbour they need\\.|${name}\\. \\d corps stand ashore with no harbour: no supplies come in\\.)`, 'm'));
+  }, 60000);
 });
