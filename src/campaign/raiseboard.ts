@@ -12,7 +12,7 @@
 // Money is in production points here, as in the rest of the rules: the bridge shows it times BUDGET.scale.
 
 import data from '../../data/campaign/raiseboard.json';
-import { ARSENAL, greatPower, harbourSite, homePort, isCity, offers, stepsCost, whyNoWorks, worksOpensAt, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
+import { ARSENAL, greatPower, harbourSite, homePort, isCity, liftFull, offers, stepsCost, whyNoWorks, worksOpensAt, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
 import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
 import { abroad as overThere, inExile } from './exile';
 import { barredKind } from './ground';
@@ -70,7 +70,7 @@ export interface BoardUnit {
   /** 'ready' can be ordered now, 'poor' waits on money alone, 'busy' on a factory, a slip or a town coming free, 'locked' on something the country lacks. */
   state: 'ready' | 'poor' | 'busy' | 'locked';
   why: string | null;
-  /** Why no number of turns brings a locked one, in two words for its picture: 'no coast', 'no plans', or ''. */
+  /** Why no number of turns brings a locked one, in two words for its picture: 'no coast', 'no plans', 'enough', or ''. */
   tag: string;
   /** The city that builds it (-1 where none can now), and whether its many factories make it a turn quicker there. */
   city: number; faster: boolean;
@@ -402,6 +402,9 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     // (A hull's plans in few words, the list's own way: the sentence of the arsenal took seven of the panel's narrow lines.)
     const plans = group === 'ship' && whyNoPlans(g, nat, item) !== null;
     if (plans) needs.push({ k: 'limit', ok: false, text: `plans for ${PLAN_WORDS[item as keyof typeof PLAN_WORDS].many}`, tail: 'only great powers draw them: take ground from one in a war, or send an agent to steal them', n: 0, fix: null });
+    // (Said beside a short treasury too: "SAVE 2 TURNS" had him save up for troopships that no port would take.)
+    const enough = o.key === 'ship:tp' && o.at >= 0 && liftFull(g, nat);
+    if (enough) needs.push({ k: 'limit', ok: false, text: 'room for more troopships', tail: 'your ports can handle no more', n: 0, fix: null });
     const bar = group === 'ship' ? null : needs.some((x) => x.k === 'tech' && !x.ok) ? null : group === 'para' ? whyNoPara(g, nat) : elite ? whyNoElite(g, nat, elite.id) : null;
     if (bar) needs.push({ k: 'limit', ok: false, text: bar.replace(/\.$/, ''), tail: '', n: 0, fix: null });
     // Whatever else holds it (a date at the strictest stops, a limit on how many, plans, rifles): in the rules' own sentence.
@@ -423,9 +426,9 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       // drew the long one so small that nobody could read it. The list of needs names the country that sells them.)
       name: elite && id !== 'heavy' ? BOARD.short[elite.id] ?? elite.label.replace(/ corps$/i, '') : group === 'abroad' ? `${o.from ? g.nations[o.from].adj : 'Foreign'} tanks` : group === 'cadre' ? o.label.replace(/, a cadre$/, '') : words.name,
       best: words.best, beware: words.beware, own: group === 'elite' && (id !== 'heavy' || o.key === 'elite'),
-      size: small ? plural(small.divs, 'division') : o.size, cost, turns, men: each, rifles: arms ? arms.takes : 0, state, why,
+      size: small ? plural(small.divs, 'division') : o.key === 'ship:tp' ? 'room for one corps' : o.size, cost, turns, men: each, rifles: arms ? arms.takes : 0, state, why,
       // (Why no number of turns brings it, on the card's picture: of a landlocked country's ships "NOT YET" was no answer.)
-      tag: state !== 'locked' || Math.max(wait, saved) + turns < FAR ? '' : inland && missing.includes('yard') ? 'no coast' : plans ? 'no plans' : '',
+      tag: state !== 'locked' || Math.max(wait, saved) + turns < FAR ? '' : inland && missing.includes('yard') ? 'no coast' : plans ? 'no plans' : enough ? 'enough' : '',
       city, faster: slot === 'works' && !abroad && city >= 0 && g.regions[city].fac >= QUICK.big.factories && cityTurns(g.regions[city], turns + QUICK.big.faster) < turns + QUICK.big.faster,
       note: small ? small.note : o.note, away: Math.max(wait, saved) + turns, wait, most, needs, road,
       plans: BOARD.plans.filter((p) => p.picks.includes(id)).map((p) => p.id),

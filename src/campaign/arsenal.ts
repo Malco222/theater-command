@@ -666,6 +666,8 @@ export function airJoinsPlan(g: Game, nat: string): Map<number, { name: string; 
 }
 
 const liftBought = (g: Game, nat: string): number => (g.flags[`wk:tp:${nat}`] ?? 0) + g.nations[nat].queue.filter((b) => b.what === 'ship' && b.item === 'tp').length;
+/** Has the nation all the troopships its ports can handle? */
+export const liftFull = (g: Game, nat: string): boolean => liftBought(g, nat) >= ARSENAL.lift.most;
 
 /**
  * A nation's shipping for armies: how many corps it carries across the sea in a month, how many more this month,
@@ -884,7 +886,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const spec = ARSENAL.ships[hull];
     const at = slipSite(g, nat, spec.yard, sel);
     const fleet = at >= 0 && hull !== 'tp' ? joinsFleet(g, nat, hull, at) : null;
-    const full = hull === 'tp' && liftBought(g, nat) >= ARSENAL.lift.most;
+    const full = hull === 'tp' && liftFull(g, nat);
     const cost = priceOf(g, nat, `ship:${hull}`, spec.cost);
     const one = hull === 'tp' ? '' : NAVY.classes[hull].one, many = hull === 'tp' ? '' : NAVY.classes[hull].many;
     // (Brian, 18 November: the smaller nations lay down battleships and carriers only on a great power's plans, plans.ts.)

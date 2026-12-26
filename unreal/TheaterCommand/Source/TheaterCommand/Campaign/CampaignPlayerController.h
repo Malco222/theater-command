@@ -1553,6 +1553,8 @@ public:
 	static bool IsBuildDoorStyle();
 	/** (tc.UI.BuildDoor) The door's press: the board, or the arsenal where the rules give no board (with a warning in the log), so there is always a way to build. */
 	void OpenBuildDoor();
+	/** (Release 2, Quick building) The board on its side ON ORDER, where the map's tile of that name leads; on its units while nothing is on order. */
+	void OpenOnOrder();
 	/** (tc.UI.BuildDoor) The door and the key 1: open what is shut, shut what the door opened. */
 	void ToggleBuildDoor();
 	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's line and its fix on the board: the arsenal's own reasoning for that key, raised where the rules raise it. */
