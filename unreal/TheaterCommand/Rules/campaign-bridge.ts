@@ -13870,10 +13870,12 @@ function everyMonth(s: Game): Page['sections'] {
   const me = s.human, up = humanUp(s) && !onEve(s);
   if (!me || !s.nations[me]?.alive) return [];
   const towns = homeFrontOn() && !!townBuildings(s, s.nations[me].capital) && !staffRunsDesk(s, 'towns');
+  // (Each row's "You can say it once: then they go up..." is for the page of its subject; here the heading says it once for all of them.)
+  const once = (r: PageRow): PageRow => ({ ...r, lines: r.lines.map((x) => x.replace(/^You can say it once: then (\S)/, (_, c: string) => c.toUpperCase())) });
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
     rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
-      ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])],
+      ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])].map(once),
   }];
 }
 function staffPage(s: Game): Page | null {
@@ -13883,7 +13885,7 @@ function staffPage(s: Game): Page | null {
   const list = (names: string[]): string => (names.length ? names.join(', ') : 'nothing');
   return {
     id: 'staff', title: 'YOUR STAFF',
-    headline: v.depth ? `You are playing at ${v.name} (${v.under}).` : 'You are playing a mix of your own.',
+    headline: v.depth ? `${v.name}  \u00B7  ${v.under}` : 'A mix of your own',
     note: 'The armies and their battles are always yours, and so are declaring war and landings. Any desk below can be handed to your staff or taken back in any month. How deep you play is separate from how hard the war is: the rival staffs fight the same at every depth.',
     top: [],
     sections: [

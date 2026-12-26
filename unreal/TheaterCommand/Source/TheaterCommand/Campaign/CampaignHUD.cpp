@@ -20603,7 +20603,9 @@ namespace
 			auto Go = [this](const FString& Act) -> TFunction<void()> { return [this, Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } }; };
 			auto Build = [this, Region](const FHomeBuild& Offer, const FString& Where, bool bSmall) -> TSharedRef<SWidget>
 			{
-				return HomeOrderButton(TEXT("BUILD"), Offer.bOk, Offer.bOk ? FString::Printf(TEXT("%s at %s. %s"), *Offer.Label, *Where, *Offer.Effect) : Offer.Why,
+				// (The staff's plan stands in no town; its last offer is an order for every month, and says so on its button.)
+				return HomeOrderButton(Offer.Act == TEXT("home:plan:every") ? TEXT("EVERY MONTH") : TEXT("BUILD"), Offer.bOk,
+					!Offer.bOk ? Offer.Why : Region < 0 ? FString::Printf(TEXT("%s. %s"), *Offer.Label, *Offer.Effect) : FString::Printf(TEXT("%s at %s. %s"), *Offer.Label, *Where, *Offer.Effect),
 					[this, Region, Act = Offer.Act]() { if (Controller.IsValid()) { Controller->BuildFromHome(Region, Act); } }, bSmall);
 			};
 
