@@ -143,6 +143,15 @@ puts it into one.
   `Boils`), and the two sides run together on her middle line (`Mixes`). Their pattern is read by the metres along her plates (`Girth`) and
   leans (`Slants`), or it stood there mirrored, like a kaleidoscope. Only on today's sea, and only under way. Look from right astern at
   a destroyer at full speed, and from low on a battleship's quarter.
+- That sheet hung straight down round her quarters with dark water along its foot (`Foots`): a clear rim like a glass bowl round her stern,
+  and a dark ruled line between the white on her plates and the foam beside her. By her quarters, where foam lies at her side, the foot
+  steps out up to a metre now and is torn white with no dark water in it (`Flares`). Farther forward the sea beside her is mostly bare:
+  there the dark water has to stay, or the black end of her band shows as a line under the white.
+- By her bows the sheet stands in the foam of her own wave, so its foot has nothing on it there (`Beds`): at half speed, by night most of
+  all, it ended on that foam in a ruled gray line. Only as far aft as that wave lies at her side; beyond it her red bottom came through.
+- Close behind her stem nothing may stand high (`Climbed`): what is thrown up climbs as she runs on past it. Else it stood there as a
+  lone spire with a straight crease for its forward edge. Its top is white and torn, with hardly any dark water in it, or it hangs over
+  her bow as smoke; and the dark water leans aft with the white, or a wet patch ends on her plates in a straight upright edge.
 - On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
 
 ## Ships that go down (row `sinkfoam`)
