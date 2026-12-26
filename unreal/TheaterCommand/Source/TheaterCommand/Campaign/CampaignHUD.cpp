@@ -9473,7 +9473,7 @@ namespace
 					[
 						SAssignNew(EaseWidget[EaseArsenal][0], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
 						.Visibility_Lambda([this]() { return EaseVisibility(EaseArsenal, Controller.IsValid() && Controller->IsArsenalOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							SNew(SBox).WidthOverride(1320.0f).HeightOverride(800.0f)
 							[
@@ -9725,7 +9725,7 @@ namespace
 					[
 						SAssignNew(EaseWidget[EasePage][0], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f, 10.0f))
 						.Visibility_Lambda([this]() { return EaseVisibility(EasePage, Controller.IsValid() && Controller->IsPageOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							// (the raid card is laid out to the art director's sheet, about 1176 by 932: the room is larger for it,
 							// and keeps only its title and CLOSE at its head)
@@ -9824,7 +9824,7 @@ namespace
 					[
 						SAssignNew(EaseWidget[EaseGenerals][0], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
 						.Visibility_Lambda([this]() { return EaseVisibility(EaseGenerals, Controller.IsValid() && Controller->IsGeneralsOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							SNew(SBox).WidthOverride(1220.0f).HeightOverride(800.0f)
 							[
@@ -9903,7 +9903,7 @@ namespace
 					[
 						SAssignNew(EaseWidget[EaseResearch][0], SBorder).BorderImage(&DeepScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
 						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetResearch().bTree && ChartLayout().bGood ? EaseVisibility(EaseResearch, Controller->IsResearchOpen()) : EVisibility::Collapsed; }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							// (fitted to the screen whatever its size: the chart is never cut and never scrolls)
 							SNew(SFitBox)
@@ -9921,7 +9921,7 @@ namespace
 					[
 						SAssignNew(EaseWidget[EaseResearch][1], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
 						.Visibility_Lambda([this]() { return Controller.IsValid() && !(Controller->GetResearch().bTree && ChartLayout().bGood) ? EaseVisibility(EaseResearch, Controller->IsResearchOpen()) : EVisibility::Collapsed; }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							SNew(SBox).WidthOverride(1220.0f).HeightOverride(800.0f)
 							[
@@ -10016,7 +10016,7 @@ namespace
 					[
 						SAssignNew(EaseWidget[EaseDiplomacy][0], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
 						.Visibility_Lambda([this]() { return EaseVisibility(EaseDiplomacy, Controller.IsValid() && Controller->IsDiplomacyOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							SNew(SBox).WidthOverride(1180.0f).HeightOverride(780.0f)
 							[
@@ -10103,10 +10103,22 @@ namespace
 					[
 						SAssignNew(EaseWidget[EaseGuide][0], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
 						.Visibility_Lambda([this]() { return EaseVisibility(EaseGuide, Controller.IsValid() && Controller->IsLessonGuideOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event) { return PressBesideRoom(Event); })
 						[
 							SNew(SLessonGuide).Controller(Controller)
 						]
+					]
+
+					// (Release 2, tc.UI.SlimBar; 26 December 2026) The top bar's doors, over the veil of the room that lies open:
+					// they had been dead under it, and every way from one room to another led over CLOSE.
+					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+					.Padding(TAttribute<FMargin>::CreateLambda([this]()
+					{
+						const FBox2D Bar = InFrame(SlimBarPiece);
+						return Bar.bIsValid ? FMargin(static_cast<float>(Bar.Min.X), static_cast<float>(Bar.Min.Y), 0.0f, 0.0f) : FMargin(0.0f);
+					}))
+					[
+						SlimDoors(true)
 					]
 
 					// (Rules 84.3.3, FIRST COMMAND; the art director's look brief, ruling 147.) The staff's note: at its home
@@ -15977,8 +15989,8 @@ namespace
 				];
 		}
 
-		/** (tc.UI.SlimBar) One door of the slim bar: a low button, its sign and its word side by side, and its tally. */
-		TSharedRef<SWidget> SlimDoor(int32 Sign, const TCHAR* Label, const TCHAR* Tip, TFunction<void()> Do, TFunction<int32()> Waiting = nullptr)
+		/** (tc.UI.SlimBar) One door of the slim bar: a low button, its sign and its word side by side, and its tally. Its word is lit while Here says that its room is open. */
+		TSharedRef<SWidget> SlimDoor(int32 Sign, const TCHAR* Label, const TCHAR* Tip, TFunction<void()> Do, TFunction<int32()> Waiting = nullptr, TFunction<bool()> Here = nullptr)
 		{
 			return SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(10.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				.ToolTipText(FText::FromString(Tip))
@@ -15991,7 +16003,8 @@ namespace
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(Cream.CopyWithNewOpacity(0.92f))
+						SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps())
+						.ColorAndOpacity_Lambda([this, Here]() { return FSlateColor(Here && Controller.IsValid() && Here() ? BrightBrass : Cream.CopyWithNewOpacity(0.92f)); })
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
 					[
@@ -16000,54 +16013,115 @@ namespace
 				];
 		}
 
-		/** (tc.UI.SlimBar) The slim bar: BUILD, FORCES, MONEY, RESEARCH and DIPLOMACY in one low row, and MENU for the rest. */
-		TSharedRef<SWidget> SlimDoors()
+		/** Where the card of the room that lies open over the map stands; none while no room is open. (The low MONEY board veils nothing, and sees to its own clicks.) */
+		FBox2D RoomCard() const
 		{
-			const TSharedRef<SWidget> MenuDoor = SlimDoor(35, TEXT("MENU"), TEXT("Generals, spies, honors, the Guide, the options, and saving, loading or a new war. The number is what is waiting there."),
-				[this]() { Controller->ToggleSlimMenu(); }, [this]() { return SlimSpies() + SlimLessons(); });
-			SlimMenuPiece = MenuDoor;
-			return SNew(SBorder).BorderImage(&ClearBrush).Padding(FMargin(0.0f))
-				.Visibility_Lambda([]() { return ACampaignPlayerController::IsSlimBarStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+			for (const int32 Room : { EaseArsenal, EasePage, EaseGenerals, EaseResearch, EaseDiplomacy, EaseGuide })
+			{
+				for (const TSharedPtr<SWidget>& Veil : EaseWidget[Room])
+				{
+					if (Veil.IsValid() && Veil->GetVisibility() == EVisibility::Visible && Veil->GetChildren()->Num() > 0)
+					{
+						return InFrame(Veil->GetChildren()->GetChildAt(0));
+					}
+				}
+			}
+			return FBox2D(ForceInit);
+		}
+
+		/** A press on the veil round an open room puts the room away, as a press beside the low MONEY board does; one on the card itself, or a hair beside it, stops here. */
+		FReply PressBesideRoom(const FPointerEvent& Event)
+		{
+			const FBox2D Card = RoomCard();
+			if (Controller.IsValid() && ScreenRoot.IsValid() && Card.bIsValid && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+			{
+				const FVector2D At(PlaceOf(*ScreenRoot).AbsoluteToLocal(Event.GetScreenSpacePosition()));
+				if (!Card.ExpandBy(12.0).IsInside(At))
+				{
+					Controller->PutRoomAway();
+				}
+			}
+			return FReply::Handled();
+		}
+
+		/**
+		 * (tc.UI.SlimBar) The slim bar: BUILD, FORCES, MONEY, RESEARCH and DIPLOMACY in one low row, and MENU for the rest.
+		 * bOver: the row once more, over the veil of an open room, at the bar's own place: from one room straight to the next,
+		 * without CLOSE between, the open room's own door lit, and a press on that puts the room away.
+		 */
+		TSharedRef<SWidget> SlimDoors(bool bOver = false)
+		{
+			const TSharedRef<SWidget> Build = SlimDoor(31, TEXT("BUILD"), TEXT("Build anything: buildings in your towns, and every corps, wing and ship you can raise. (1)"),
+				[this]()
+				{
+					// (BUILD opens what the first door opens today: THE HOME FRONT, or the arsenal where the BUILD door is switched off)
+					if (ACampaignPlayerController::IsBuildDoorStyle())
+					{
+						Controller->ToggleBuildDoor();
+					}
+					else if (Controller->IsArsenalOpen())
+					{
+						Controller->CloseArsenal();
+					}
+					else
+					{
+						Controller->OpenArsenal();
+					}
+				},
+				nullptr, [this]() { return Controller->IsArsenalOpen() || (Controller->IsPageOpen() && Controller->GetPage().Id == TEXT("home")); });
+			const TSharedRef<SWidget> Menu = SlimDoor(35, TEXT("MENU"), TEXT("Generals, spies, honors, the Guide, the options, and saving, loading or a new war. The number is what is waiting there."),
+				[this, bOver]()
+				{
+					if (bOver)
+					{
+						Controller->PutRoomAway(); // (the menu hangs over the map)
+					}
+					Controller->ToggleSlimMenu();
+				},
+				[this]() { return SlimSpies() + SlimLessons(); });
+			const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+			auto Lay = [&Row](const TSharedRef<SWidget>& Door)
+			{
+				Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Row->NumSlots() > 0 ? 4.0f : 0.0f, 0.0f, 0.0f, 0.0f)[Door];
+			};
+			// (lesson 10's pointer finds the first door by the arsenal's name, as it finds the tall one)
+			Lay(bOver ? Build : Aimed(TEXT("arsenal"), Build));
+			Lay(SlimDoor(18, TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it, and the door to your generals. (L)"),
+				[this]() { Controller->OpenForces(); },
+				nullptr, [this]() { return Controller->IsPageOpen() && Controller->GetPage().Id == TEXT("forces"); }));
+			Lay(SlimDoor(12, TEXT("MONEY"), TEXT("Where the money comes from and where it goes, what your savings buy month by month, and the quickest ways to earn more. (5)"),
+				[this]() { Controller->IsLedgerOpen() ? Controller->CloseLedger() : Controller->OpenLedger(); },
+				nullptr, [this]() { return Controller->IsLedgerOpen(); }));
+			Lay(SlimDoor(2, TEXT("RESEARCH"), TEXT("Your research teams: choose what they work on. The number is the teams standing idle. (3)"),
+				[this]() { Controller->IsResearchOpen() ? Controller->CloseResearch() : Controller->OpenResearch(); },
+				[this]() { return Controller->GetIdleTeams(); }, [this]() { return Controller->IsResearchOpen(); }));
+			Lay(SlimDoor(3, TEXT("DIPLOMACY"), TEXT("The foreign office: who is at war, where every neutral stands, courting them, and declaring war. (4)"),
+				[this]() { Controller->IsDiplomacyOpen() ? Controller->CloseDiplomacy() : Controller->OpenDiplomacy(); },
+				nullptr, [this]() { return Controller->IsDiplomacyOpen(); }));
+			Lay(bOver ? Menu : Aimed(TEXT("slimmenu"), Menu));
+			const TSharedRef<SWidget> Bar = SNew(SBorder).BorderImage(&ClearBrush).Padding(FMargin(0.0f))
+				.Visibility_Lambda([this, bOver]() { return ACampaignPlayerController::IsSlimBarStyle() && (!bOver || BarOverRoom()) ? EVisibility::Visible : EVisibility::Collapsed; })
 				.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the row is not the map
 				[
-					SNew(SHorizontalBox)
-					// (BUILD opens what the first door opens today: THE HOME FRONT, or the arsenal where the BUILD door is switched off.
-					// Lesson 10's pointer finds it by the arsenal's name, as it finds the tall one.)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-					[
-						Aimed(TEXT("arsenal"), SlimDoor(31, TEXT("BUILD"), TEXT("Build anything: buildings in your towns, and every corps, wing and ship you can raise. (1)"), [this]()
-						{
-							if (ACampaignPlayerController::IsBuildDoorStyle())
-							{
-								Controller->ToggleBuildDoor();
-							}
-							else
-							{
-								Controller->OpenArsenal();
-							}
-						}))
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						SlimDoor(18, TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it, and the door to your generals. (L)"), [this]() { Controller->OpenForces(); })
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						SlimDoor(12, TEXT("MONEY"), TEXT("Where the money comes from and where it goes, what your savings buy month by month, and the quickest ways to earn more. (5)"), [this]() { Controller->OpenLedger(); })
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						SlimDoor(2, TEXT("RESEARCH"), TEXT("Your research teams: choose what they work on. The number is the teams standing idle. (3)"), [this]() { Controller->OpenResearch(); }, [this]() { return Controller->GetIdleTeams(); })
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						SlimDoor(3, TEXT("DIPLOMACY"), TEXT("The foreign office: who is at war, where every neutral stands, courting them, and declaring war. (4)"), [this]() { Controller->OpenDiplomacy(); })
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						Aimed(TEXT("slimmenu"), MenuDoor)
-					]
+					Row
 				];
+			if (!bOver)
+			{
+				SlimBarPiece = Bar;
+				SlimMenuPiece = Menu;
+			}
+			return Bar;
+		}
+
+		/** Whether the slim bar's doors stand over an open room: not over a question that must be answered, and not where the frame is so low that the room's card reaches up to them. */
+		bool BarOverRoom() const
+		{
+			if (!Controller.IsValid() || !Controller->CanLeaveRoom())
+			{
+				return false;
+			}
+			const FBox2D Bar = InFrame(SlimBarPiece), Card = RoomCard();
+			return Bar.bIsValid && (Controller->IsLedgerOpen() || (Card.bIsValid && Card.Min.Y > Bar.Max.Y));
 		}
 
 		/** (tc.UI.SlimBar) One row of the slim bar's MENU: its sign, its name, its tally, and its key. A press folds the menu and opens the room. Kind below 0: no sign. */
@@ -27769,6 +27843,7 @@ namespace
 		FString NewsUnitShown, MomentUnitShown;
 		TSharedPtr<SBorder> MomentPiece; // (release 2, tc.UI.MomentBanner) the big moment's banner: the news line stands under it
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
+		TWeakPtr<SWidget> SlimBarPiece; // (release 2, tc.UI.SlimBar) the slim bar's row of doors: it stands once more, at this place, over an open room
 		TWeakPtr<SWidget> SlimMenuPiece; // (release 2, tc.UI.SlimBar) the slim bar's MENU button: the menu hangs under it
 		TSharedPtr<SWidget> NoticePiece; // the news line's plate: the flags of the month's moves stand under it
 		TWeakPtr<SWidget> TopLeftPiece; // the calendar plate, and

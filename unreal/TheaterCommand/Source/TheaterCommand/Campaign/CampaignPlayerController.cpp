@@ -5647,6 +5647,26 @@ void ACampaignPlayerController::ClosePage()
 	LessonPageChanged();
 }
 
+bool ACampaignPlayerController::CanLeaveRoom() const
+{
+	return !IsAnswering() && !(bPageOpen && ((Page.Card.bValid && Page.Card.bBomb) || !SafeAnswerOnPage().IsEmpty()));
+}
+
+void ACampaignPlayerController::PutRoomAway()
+{
+	if (!CanLeaveRoom() || (bPageOpen && (Page.Card.bValid || Page.Month.bValid)))
+	{
+		return; // (a stray press answers nothing, and throws away no plan he has made)
+	}
+	CloseLessonGuide();
+	CloseArsenal();
+	CloseLedger();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	ClosePage();
+}
+
 bool ACampaignPlayerController::StepBackPage()
 {
 	FinishPress(); // (tc.Speed.PressAside)
