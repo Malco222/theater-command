@@ -110,8 +110,6 @@ private:
 	mutable TArray<FVector> MapLand;
 	mutable const void* MapLandOf = nullptr;
 	mutable AirSkyMap::Frame MapLandAt;
-	/** (The plainer screen) Which page of his squadrons' cards the foot shows, where three rows cannot hold them all. */
-	mutable int32 CardPage = 0;
 	/** Where the foot of the screen begins, and the column at its right: no tag, line or note goes there. */
 	struct FFoot
 	{
