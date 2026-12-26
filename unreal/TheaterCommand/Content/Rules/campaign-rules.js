@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 01395281e 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9cbcc3878 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92193,20 +92193,29 @@
     return { name: name4, fleet };
   }
   var draw14 = (g2, key10) => new Rng(hashString(`hull:${g2.seed}:${key10}`)).next();
-  function nameLosses(g2, nat, fleet, sunk, key10) {
+  function afloatOf(g2, nat, fleet, cls) {
+    const rows = HULLS.navies[nat]?.[cls] ?? [];
+    const all = rows.map((r, i) => ({ r, i })).filter(({ r, i }) => (r.from ?? 1) <= g2.turn && g2.flags[`hull:${nat}:${cls}:${i}`] === void 0);
+    const far2 = farOn(g2) ? HULLS.far?.[nat]?.[cls] : void 0;
+    return { all, near: all.filter(({ r }) => {
+      const at11 = hullAt(r, g2.turn).fleet;
+      return (at11 !== void 0 && far2?.[at11] !== void 0 ? far2[at11] : at11) === fleet;
+    }) };
+  }
+  function fleetHulls(g2, nat, fleet, cls, n, used) {
+    const { all, near: near4 } = afloatOf(g2, nat, fleet, cls), of2 = new Set(near4);
+    const rank2 = (x) => of2.has(x) ? 0 : hullAt(x.r, g2.turn).fleet === void 0 ? 1 : 2;
+    return all.filter(({ r }) => !r.pair && !used.has(hullAt(r, g2.turn).name)).map((x) => ({ r: x.r, i: x.i, rank: rank2(x), at: draw14(g2, `sails:${nat}:${cls}:${x.i}`) })).sort((a, b) => a.rank - b.rank || a.at - b.at || a.i - b.i).slice(0, n).map(({ r }) => ({ name: hullAt(r, g2.turn).name, ...r.type ? { type: r.type } : {} }));
+  }
+  function nameLosses(g2, nat, fleet, sunk, key10, known) {
     const out = [];
     for (const cls of ["bb", "cv"]) {
-      const rows = HULLS.navies[nat]?.[cls] ?? [];
       const shares3 = HULLS.share[cls];
       for (let k = 0; k < (sunk[cls] ?? 0); k++) {
         const share2 = shares3[Math.floor(draw14(g2, `${key10}:${cls}:${k}:men`) * shares3.length)];
-        const afloat2 = rows.map((r4, i2) => ({ r: r4, i: i2 })).filter(({ r: r4, i: i2 }) => (r4.from ?? 1) <= g2.turn && g2.flags[`hull:${nat}:${cls}:${i2}`] === void 0);
-        const far2 = farOn(g2) ? HULLS.far?.[nat]?.[cls] : void 0;
-        const near4 = afloat2.filter(({ r: r4 }) => {
-          const at11 = hullAt(r4, g2.turn).fleet;
-          return (at11 !== void 0 && far2?.[at11] !== void 0 ? far2[at11] : at11) === fleet;
-        });
-        const pool = near4.length ? near4 : afloat2;
+        const { all, near: near4 } = afloatOf(g2, nat, fleet, cls);
+        const seen2 = (names8) => names8 ? all.filter(({ r: r4 }) => names8.includes(hullAt(r4, g2.turn).name)) : [];
+        const pool = [seen2(known?.gone), seen2(known?.safe), near4].find((x) => x.length) ?? all;
         if (!pool.length) {
           out.push({ name: null, cls, crew: HULLS.crew[cls], lost: Math.round(HULLS.crew[cls] * share2) });
           continue;
@@ -92218,8 +92227,8 @@
     }
     return out;
   }
-  function nameSide(g2, side6, key10) {
-    const hulls = nameLosses(g2, side6.nat, side6.fleet, side6.sunk, key10);
+  function nameSide(g2, side6, key10, known) {
+    const hulls = nameLosses(g2, side6.nat, side6.fleet, side6.sunk, key10, known);
     if (hulls.length) side6.hulls = hulls;
   }
 
@@ -92343,10 +92352,22 @@
   var andNames = (xs) => xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var LITTLE = { stamp: "Little gained", bombed: 0.75, lost: 0.05, hurt: 3 };
   var sweptSky = (att, def) => att > 0 && att >= 2 * def;
+  function byName(rep, line) {
+    const named9 = rep.ships.flatMap((x) => (x.hulls ?? []).filter((h) => h.name && !h.pair)), at11 = line.indexOf(" of ");
+    if (!named9.length || named9.length > 3 || at11 < 0) return line;
+    const rest = rep.ships.reduce((n, x) => {
+      for (const c of Object.keys(n)) n[c] += x.sunk[c];
+      return n;
+    }, { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 });
+    for (const h of named9) rest[h.cls]--;
+    const parts3 = [...named9.map((h) => `the ${h.type ?? (h.cls === "cv" ? "carrier" : "battleship")} ${h.name}`), ...shipCount(rest) ? shipList(rest).split(/, | and /) : []];
+    const list11 = parts3.length === 1 ? parts3[0] : `${parts3.slice(0, -1).join(", ")} and ${parts3[parts3.length - 1]}`;
+    return `${list11[0].toUpperCase()}${list11.slice(1)}${line.slice(at11)}`;
+  }
   function bombsDid(rep, me, w) {
     if ((rep.mission === "fleet" || rep.mission === "harbour") && w.dropped > 0 && rep.ships?.length) {
       const sunk = rep.ships.some((x) => shipCount(x.sunk)), kept13 = rep.ships.some((x) => x.kept && shipCount(x.kept));
-      return { lines: sunk ? [/^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result] : kept13 ? [] : [rep.result] };
+      return { lines: sunk ? [byName(rep, /^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result)] : kept13 ? [] : [rep.result] };
     }
     if (rep.mission !== "bomb" && rep.mission !== "night" && rep.mission !== "superiority" || w.dropped <= 0) return { lines: [] };
     const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.").replace(/^The airfields of .+? were bombed: readiness cut by (\d+%)/, "The bombs hit the airfields: the squadrons there are $1 less ready to fly")] : [];
@@ -95169,7 +95190,7 @@
           if (c && atSea(c)) (c.seen ?? (c.seen = {}))[x.nat] = g2.turn;
         }
       });
-      struck3.forEach((x, i) => nameSide(g2, x, `air:${(g2.flags.airBattles ?? 0) + 1}:${i}`));
+      struck3.forEach((x, i) => nameSide(g2, x, `air:${(g2.flags.airBattles ?? 0) + 1}:${i}`, battle?.hulls?.[a.ships[i].id]));
       shipsSunk = shipCount(total2);
       value += SHIPS.reduce((s, c) => s + total2[c] * CARRIERS.strike.value[c], 0);
       const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;
@@ -115673,8 +115694,8 @@
   function createGame(seed, human) {
     const md = campaign_map_default;
     const regions = md.regions.map(regionOf);
-    const byName = {};
-    for (const r of regions) byName[r.name] = r;
+    const byName2 = {};
+    for (const r of regions) byName2[r.name] = r;
     const nations = {};
     for (const [id, d] of Object.entries(nations_default)) {
       if (id.startsWith("_")) continue;
@@ -115690,7 +115711,7 @@
       order: order2,
       nations,
       regions,
-      byName,
+      byName: byName2,
       corps: [],
       generals: [],
       nextCorps: 1,
@@ -150154,6 +150175,19 @@
     }
     return { law, mul: techMul(g2, nat, "bombers") * a.aim, stage, pieces: pieces2, wings: wings3, surprise: a.surprise };
   }
+  function nameShips(g2, P2) {
+    const used = new Set(P2.pieces.flatMap((p) => p.name ? [p.name] : []));
+    for (const f of P2.law.fleets) {
+      for (const c of ["bb", "cv"]) {
+        const bare6 = P2.pieces.filter((p) => p.fleet === f.id && p.cls === c && !p.name);
+        fleetHulls(g2, f.nat, f.name, c, bare6.length, used).forEach((h, k) => {
+          bare6[k].name = h.name;
+          if (h.type) bare6[k].type = h.type;
+          used.add(h.name);
+        });
+      }
+    }
+  }
   function inHaven(g2, law, haven2) {
     const list11 = law.fleets.flatMap((f) => CLASSES4.flatMap((cls) => Array.from({ length: f.ships[cls] }, () => ({ fleet: f.id, nat: f.nat, adj: g2.nations[f.nat]?.adj ?? f.nat, cls }))));
     const at11 = moorAll(haven2, list11.map((s) => s.cls));
@@ -150309,7 +150343,7 @@
   var WORDS3 = { bb: "battleships", cv: "carriers", ca: "cruisers", dd: "destroyers", ss: "submarines" };
   var VERB = { settle: "settles on the bottom", sink: "goes down", capsize: "rolls over", explode: "blows up", burn: "is ablaze from end to end and cannot be saved", break: "breaks in two" };
   function sinkLine(p, how, own3) {
-    const who = p.name ? `The ${WORD3[p.cls]} ${p.name}` : p.nat === own3 ? `One of your ${WORDS3[p.cls]}` : `${/^[AEIOU]/.test(p.adj) ? "An" : "A"} ${p.adj} ${WORD3[p.cls]}`;
+    const who = p.name ? `The ${p.type ?? WORD3[p.cls]} ${p.name}` : p.nat === own3 ? `One of your ${WORDS3[p.cls]}` : `${/^[AEIOU]/.test(p.adj) ? "An" : "A"} ${p.adj} ${WORD3[p.cls]}`;
     return `${who} ${VERB[how]}.`;
   }
   var ShipBook = class {
@@ -150527,6 +150561,13 @@
         (out[_a = Number(f)] ?? (out[_a] = {}))[c] = n;
       }
       return out;
+    }
+    /** By fleet, the battleships and carriers known by name that went down and those still afloat (FoughtAir.hulls); none known, nothing. */
+    hulls() {
+      var _a;
+      const out = {};
+      for (const p of this.pieces) if (p.name && (p.cls === "bb" || p.cls === "cv")) (out[_a = p.fleet] ?? (out[_a] = { gone: [], safe: [] }))[p.sunk ? "gone" : "safe"].push(p.name);
+      return Object.keys(out).length ? out : void 0;
     }
     /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */
     thrown() {
@@ -155005,6 +155046,8 @@
         // what the bombs had done stands (a throw of 0 cuts it) and the staff's own dice decide the rest (b368).
         // Fought to the end, the ships the field sank are the ones the campaign books; handed over, they stay sunk (ships.ts).
         ...this.sea ? { sunk: this.sea.sunk() } : {},
+        // (The battleships and carriers he knew by name: the campaign's card marks the ones he saw go down.)
+        ...this.sea?.hulls() ? { hulls: this.sea.hulls() } : {},
         // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
         ...this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {},
         ...this.sea?.kept() ? { kept: this.sea.kept() } : {},
@@ -155544,6 +155587,7 @@
       ...o.strafers ? { strafers: [...o.strafers], strafeFire: o.strafeFire ?? 0, ...o.strafedBy ? { strafedBy: { ...o.strafedBy } } : {}, ...o.strafeEnd ? { strafeEnd: { ...o.strafeEnd } } : {} } : {},
       ...o.gaveUp ? { gaveUp: o.gaveUp } : {},
       ...o.sunk ? { sunk: o.sunk } : {},
+      ...o.hulls ? { hulls: o.hulls } : {},
       ...o.kept ? { kept: o.kept } : {},
       ...o.throws ? { throws: o.throws } : {},
       ...o.staff ? { staff: o.staff } : {},
@@ -159666,6 +159710,7 @@
     function airBegin(g2, kind, target, ids2, side6, raid2) {
       const t = side6 ? airTicket(g2, kind, target, ids2, side6.nat) : airTicket(g2, kind, target, ids2);
       if (!t.ticket) return null;
+      if (t.ticket.place.ships) nameShips(g2, t.ticket.place.ships);
       const ticket = side6 ? { ...t.ticket, att: { ...t.ticket.att, human: side6.me === "att" }, def: { ...t.ticket.def, human: side6.me === "def" } } : t.ticket;
       const sim = new AirSim(ticket, { show: true });
       const withLost = (out) => {
@@ -161268,15 +161313,15 @@
   var bare4 = (name4) => name4.replace(/^the /i, "");
   function foldFloods(g2, lines2) {
     const heaps = /* @__PURE__ */ new Map();
-    let byName = null;
+    let byName2 = null;
     for (const h of lines2) {
       if (h.warn || h.head || h.desk || h.kind !== "info" && h.kind !== "event") continue;
       for (let i = 0; i < KINDS5.length; i++) {
         const m = KINDS5[i].re.exec(h.text);
         if (!m) continue;
-        byName ?? (byName = new Map(Object.values(g2.nations).map((n2) => [bare4(n2.name), n2])));
+        byName2 ?? (byName2 = new Map(Object.values(g2.nations).map((n2) => [bare4(n2.name), n2])));
         const { who, power: power2 = "", goods = "" } = m.groups;
-        const n = byName.get(bare4(who));
+        const n = byName2.get(bare4(who));
         if (!n) break;
         const key10 = `${h.turn}:${i}:${power2}`;
         let heap = heaps.get(key10);

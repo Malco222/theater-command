@@ -7,6 +7,7 @@
 // bombers (ruling 59). Nothing here moves a count the campaign does not already make.
 
 import { CARRIERS, deckBred, foundShare, shipHitsBy, shipLaw, type AirAssess, type ShipHits, type ShipLaw } from '../../campaign/air';
+import { fleetHulls, type KnownHulls } from '../../campaign/hulls';
 import { techMul } from '../../campaign/research';
 import type { AirMission, Game, ShipClass } from '../../campaign/types';
 import type { Rng } from '../../core/rng';
@@ -35,8 +36,11 @@ export interface ShipPiece {
   nat: string;
   adj: string;
   cls: ShipClass;
-  /** The record's name: only at the record's own berth or station, in the record's month, of the record's class (ruling 238(4)). */
+  /** The record's name: only at the record's own berth or station, in the record's month, of the record's class (ruling
+   * 238(4)); else, in a strike the player flies in his campaign, a battleship's or a carrier's own in this war (nameShips). */
   name: string | null;
+  /** Her type where it is not her class's (Hood is no battleship). */
+  type?: 'battlecruiser';
   /** The stage's berth it lies at, if any. */
   berth: string | null;
   x: number;
@@ -115,6 +119,26 @@ export function shipPlace(g: Game, a: AirAssess, m: AirMission, target: number, 
   // (Without the month's cloud, a strike flown in a cloudy month sank two thirds more than the raid card and the staff
   // reckon with: over 754 strikes 322 won, the card 297; the air battle tester, 26 December 2026.)
   return { law, mul: techMul(g, nat, 'bombers') * a.aim, stage, pieces, wings, surprise: a.surprise };
+}
+
+/**
+ * The battleships and carriers of a strike flown in the campaign by name, those of the campaign's own ships that sail in
+ * the fleet (hulls.ts): "The battleship Idaho blows up.", where an unnamed one read "An American battleship blows up."
+ * and the card after it named her. The card then names the ones he saw go down (FoughtAir.hulls). Looks and words only:
+ * nothing counts by a name.
+ */
+export function nameShips(g: Game, P: ShipPlace): void {
+  const used = new Set(P.pieces.flatMap((p) => (p.name ? [p.name] : [])));
+  for (const f of P.law.fleets) {
+    for (const c of ['bb', 'cv'] as const) {
+      const bare = P.pieces.filter((p) => p.fleet === f.id && p.cls === c && !p.name);
+      fleetHulls(g, f.nat, f.name, c, bare.length, used).forEach((h, k) => {
+        bare[k].name = h.name;
+        if (h.type) bare[k].type = h.type;
+        used.add(h.name);
+      });
+    }
+  }
 }
 
 /** The ships as pieces on the board, in harbour or at sea (shipPlace's own layout, for the tests and the browser's air page). */
@@ -296,7 +320,7 @@ const VERB: Record<string, string> = { settle: 'settles on the bottom', sink: 'g
  * event's extra too, for the 3D to set in italics.
  */
 export function sinkLine(p: ShipPiece, how: string, own: string | null): string {
-  const who = p.name ? `The ${WORD[p.cls]} ${p.name}` : p.nat === own ? `One of your ${WORDS[p.cls]}` : `${/^[AEIOU]/.test(p.adj) ? 'An' : 'A'} ${p.adj} ${WORD[p.cls]}`;
+  const who = p.name ? `The ${p.type ?? WORD[p.cls]} ${p.name}` : p.nat === own ? `One of your ${WORDS[p.cls]}` : `${/^[AEIOU]/.test(p.adj) ? 'An' : 'A'} ${p.adj} ${WORD[p.cls]}`;
   return `${who} ${VERB[how]}.`;
 }
 
@@ -539,6 +563,13 @@ export class ShipBook {
     const out: Record<number, Partial<Record<ShipClass, number>>> = {};
     for (const [key, n] of this.down) { const [f, c] = key.split(':'); (out[Number(f)] ??= {})[c as ShipClass] = n; }
     return out;
+  }
+
+  /** By fleet, the battleships and carriers known by name that went down and those still afloat (FoughtAir.hulls); none known, nothing. */
+  hulls(): Record<number, KnownHulls> | undefined {
+    const out: Record<number, KnownHulls> = {};
+    for (const p of this.pieces) if (p.name && (p.cls === 'bb' || p.cls === 'cv')) (out[p.fleet] ??= { gone: [], safe: [] })[p.sunk ? 'gone' : 'safe'].push(p.name);
+    return Object.keys(out).length ? out : undefined;
   }
 
   /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */

@@ -3680,7 +3680,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
       for (const y of a.att) { const c = carrierOf(g, y.f); if (c && atSea(c)) (c.seen ??= {})[x.nat] = g.turn; }
     });
     // The battleships and carriers that went down, by name, for the card that marks them (a record only).
-    struck.forEach((x, i) => nameSide(g, x, `air:${(g.flags.airBattles ?? 0) + 1}:${i}`));
+    struck.forEach((x, i) => nameSide(g, x, `air:${(g.flags.airBattles ?? 0) + 1}:${i}`, battle?.hulls?.[a.ships[i].id]));
     shipsSunk = shipCount(total);
     value += SHIPS.reduce((s, c) => s + total[c] * CARRIERS.strike.value[c], 0);
     const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;

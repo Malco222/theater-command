@@ -12,7 +12,8 @@
 // field reports cut is the line the campaign cuts. Absent, fly() rolls its dice exactly as before.
 
 import type { VictoryLevel } from '../core/ticket';
-import { fleetsNamed, keptAfloat, keptAfloatPast, shipCount } from './navy';
+import type { KnownHulls } from './hulls';
+import { fleetsNamed, keptAfloat, keptAfloatPast, shipCount, shipList } from './navy';
 import { strafedLine } from './strafers';
 import type { AirFleet, AirReport, BomberRow, BomberShot, Game, SeaSide, ShipClass, Ships } from './types';
 import { placeName } from './game';
@@ -64,6 +65,8 @@ export interface FoughtAir {
    */
   sunk?: Record<number, Partial<Record<ShipClass, number>>>;
   throws?: Record<number, Partial<Record<ShipClass, number>>>;
+  /** By fleet id, the battleships and carriers the battle knew by name (ships.ts nameShips): those it sank and those it left afloat, for the names on the campaign's cards. */
+  hulls?: Record<number, KnownHulls>;
   /**
    * Ruling 240 (C3; the design director, 13:38Z on step 9): where damage control is in play, by fleet id, the ships of
    * each class it kept afloat on the field: on the same throws, the plain law's sinkings less the eased law's (ShipBook
@@ -391,6 +394,21 @@ export const LITTLE = { stamp: 'Little gained', bombed: 0.75, lost: 0.05, hurt: 
 export const sweptSky = (att: number, def: number): boolean => att > 0 && att >= 2 * def;
 
 /**
+ * The ships a strike sank with the great ones by name, as the battle and the card that marks them have it: "The
+ * battleship North Carolina and 3 destroyers of the Pacific Fleet are sunk." for "One battleship and 3 destroyers of the
+ * Pacific Fleet are sunk." More than three of them, or none known, and the sentence stays as it is.
+ */
+function byName(rep: AirReport, line: string): string {
+  const named = rep.ships!.flatMap((x) => (x.hulls ?? []).filter((h) => h.name && !h.pair)), at = line.indexOf(' of ');
+  if (!named.length || named.length > 3 || at < 0) return line;
+  const rest = rep.ships!.reduce((n, x) => { for (const c of Object.keys(n) as ShipClass[]) n[c] += x.sunk[c]; return n; }, { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 } as Ships);
+  for (const h of named) rest[h.cls]--;
+  const parts = [...named.map((h) => `the ${h.type ?? (h.cls === 'cv' ? 'carrier' : 'battleship')} ${h.name}`), ...(shipCount(rest) ? shipList(rest).split(/, | and /) : [])];
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return `${list[0].toUpperCase()}${list.slice(1)}${line.slice(at)}`;
+}
+
+/**
  * What the bombs of a raid on a province did, for the after card, in the campaign's own words (AirReport.result), and,
  * for the raider whose raid came through well and is booked as a loss all the same, why: the verdict weighs the aircraft
  * it cost against what the bombs were worth. The card counted only aircraft, so a good raid on a place with little in it
@@ -403,7 +421,7 @@ export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number
   // control kept afloat have lines of their own there (keptLines), one of which already says that none was sunk.
   if ((rep.mission === 'fleet' || rep.mission === 'harbour') && w.dropped > 0 && rep.ships?.length) {
     const sunk = rep.ships.some((x) => shipCount(x.sunk)), kept = rep.ships.some((x) => x.kept && shipCount(x.kept));
-    return { lines: sunk ? [/^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result] : kept ? [] : [rep.result] };
+    return { lines: sunk ? [byName(rep, /^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result)] : kept ? [] : [rep.result] };
   }
   if ((rep.mission !== 'bomb' && rep.mission !== 'night' && rep.mission !== 'superiority') || w.dropped <= 0) return { lines: [] };
   // (The town's sentence without its tail, "its factories and its pay are down by as much until it is repaired", which the

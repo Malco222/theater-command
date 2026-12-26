@@ -349,7 +349,16 @@ namespace AirHudWords
 	std::string LineOf(const Told& T, const std::string& Name)
 	{
 		if (T.Count <= 1) return T.Text;
-		if (T.What == "air:ship-sunk") return std::to_string(T.Count) + (T.bMine ? " enemy ships are sinking or wrecked." : " of your ships are sinking or wrecked.");
+		if (T.What == "air:ship-sunk")
+		{
+			// ("The battleship Idaho, the carrier Wasp and 3 more enemy ships are sinking or wrecked.": the great ships by
+			// name, three at the most, and the rest counted)
+			const int Named = std::min(3, static_cast<int>(T.Ships.size())), Rest = T.Count - Named;
+			std::string Who;
+			for (int K = 0; K < Named; ++K) Who += (K == 0 ? "The " : K == Named - 1 && Rest == 0 ? " and the " : ", the ") + T.Ships[static_cast<size_t>(K)];
+			if (Rest > 0) Who += (Named > 0 ? " and " : "") + (Rest == 1 ? std::string("one") : std::to_string(Rest)) + (Named > 0 ? " more" : "") + (T.bMine ? " enemy ship" : " of your ship") + (T.bMine && Rest == 1 ? "" : "s");
+			return Who + " are sinking or wrecked.";
+		}
 		if (Feed::OneSquadrons(T.What))
 		{
 			// ("6 aircraft of the 303rd Bomb Group go down, 21 parachutes."; "4 of the Shokaku and Zuikaku dive bombers")

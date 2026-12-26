@@ -136,6 +136,8 @@ namespace AirHudWords
 		/** How many were said, of how many squadrons, and the parachutes counted in them. */
 		int Count = 1, Chutes = 0;
 		std::vector<int> Units;
+		/** Of ships going down, those known by name: "battleship Idaho". */
+		std::vector<std::string> Ships;
 		/** Real seconds since the first and since the latest of them. */
 		double Since = 0.0, Age = 0.0;
 	};
@@ -191,6 +193,15 @@ namespace AirHudWords
 			}
 			return false;
 		}
+		/** The ship a dispatch of one going down knows by name: "battleship Idaho" of "The battleship Idaho blows up."
+		 * (src/battle/air/ships.ts sinkLine); empty for "An American destroyer breaks in two.". */
+		static std::string ShipIn(const std::string& Text)
+		{
+			if (Text.rfind("The ", 0) != 0) return std::string();
+			size_t End = std::string::npos;
+			for (const char* Verb : { " settles ", " goes down", " rolls over", " blows up", " is ablaze ", " breaks in two" }) End = std::min(End, Text.find(Verb));
+			return End == std::string::npos ? std::string() : Text.substr(4, End - 4);
+		}
 		static int ChutesIn(const std::string& Text)
 		{
 			if (Text.find("one parachute") != std::string::npos) return 1;
@@ -207,6 +218,7 @@ namespace AirHudWords
 			// (the guns that fall silent for their own fighters, box by box: "The guns of Lorraine hold their fire as ...")
 			const std::string What = Of == "air:day" ? DayKind(Text) : Of != "air:hold" ? Of : Text.find(" hold their fire as ") != std::string::npos ? "air:hold:shut" : "air:hold:open";
 			const int Out = What == "air:lost" ? ChutesIn(Text) : 0;
+			const std::string Ship = What == "air:ship-sunk" ? ShipIn(Text) : std::string();
 			for (Told& Was : Kept)
 			{
 				if (Was.What != What || Was.Side != Side || Was.Since > Together) continue;
@@ -222,6 +234,7 @@ namespace AirHudWords
 				Was.Chutes += Out;
 				Was.Age = 0.0;
 				if (!bKnown) Was.Units.push_back(Unit);
+				if (!Ship.empty()) Was.Ships.push_back(Ship);
 				return;
 			}
 			Told T;
@@ -232,6 +245,7 @@ namespace AirHudWords
 			T.bMine = bMine;
 			T.Chutes = Out;
 			T.Units.push_back(Unit);
+			if (!Ship.empty()) T.Ships.push_back(Ship);
 			Kept.push_back(T);
 			if (Kept.size() > 24) Kept.erase(Kept.begin());
 		}

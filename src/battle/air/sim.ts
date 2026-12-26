@@ -3474,6 +3474,8 @@ export class AirSim implements BattleSim<AirUnit> {
       // what the bombs had done stands (a throw of 0 cuts it) and the staff's own dice decide the rest (b368).
       // Fought to the end, the ships the field sank are the ones the campaign books; handed over, they stay sunk (ships.ts).
       ...(this.sea ? { sunk: this.sea.sunk() } : {}),
+      // (The battleships and carriers he knew by name: the campaign's card marks the ones he saw go down.)
+      ...(this.sea?.hulls() ? { hulls: this.sea.hulls()! } : {}),
       // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
       ...(this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {}),
       ...(this.sea?.kept() ? { kept: this.sea.kept()! } : {}),

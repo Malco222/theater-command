@@ -6,6 +6,7 @@
 
 import type { AirMission, BomberRow, BomberSeats, BomberShot, ShipClass } from '../../campaign/types';
 import type { BombLaw } from '../../campaign/airfought';
+import type { KnownHulls } from '../../campaign/hulls';
 import type { Side, UnitBase } from '../core/types';
 import type { Band } from './book';
 import type { AirGround } from './ground';
@@ -401,6 +402,8 @@ export interface AirOutcome {
   ruined?: boolean;
   /** A strike on ships: the ships of each class sunk in each fleet, by fleet id (ShipBook.sunk), every class it has. */
   sunk?: Record<number, Partial<Record<ShipClass, number>>>;
+  /** The battleships and carriers known by name, by fleet id: sunk, and still afloat (ShipBook.hulls). */
+  hulls?: Record<number, KnownHulls>;
   /**
    * (Switch 'day', day.ts) The battle's day: how well the bombs fell for the cloud (each bomber that dropped counts
    * x aim in the campaign, as on the field; 1 but on a raid on a province), and the after card's account of the day.

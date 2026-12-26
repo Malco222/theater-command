@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { airAct } from '../src/campaign/airpages';
 import { syncWings } from '../src/campaign/carriers';
 import { createGame } from '../src/campaign/game';
+import { fleetHulls } from '../src/campaign/hulls';
 import { zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -148,6 +149,38 @@ describe('a strike on a fleet at sea, flown by the player', () => {
     expect(down).toBeGreaterThan(0);
     expect(was - afloat(foe)).toBe(down);
     expect(out.after.lost.att.bmr).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('its battleships and carriers go by name, and the card after the battle marks the very ones he saw go down', () => {
+    const { g, TC, foe, ids } = rig();
+    TC.airKinds(['fleet']);
+    foe.ships = { ...foe.ships, cv: 0, bb: 2, ca: 1, dd: 2, ss: 0 };
+    const before = saveGame(g), st: any = TC.airStart('fleet', foe.id, ids)!;
+    expect(saveGame(g)).toBe(before);
+    type Piece = { name: string | null; cls: ShipClass; sunk?: unknown };
+    const big = (P: Piece[]): Piece[] => P.filter((p) => p.cls === 'bb' || p.cls === 'cv');
+    const names = big(st.view.ships.pieces).map((p) => p.name);
+    expect(names.length).toBe(2);
+    expect(names.every(Boolean)).toBe(true);
+    expect(new Set(names).size).toBe(2);
+    expect((st.view.ships.pieces as Piece[]).filter((p) => p.cls === 'ca' || p.cls === 'dd').every((p) => p.name === null)).toBe(true);
+    TC.battleSpeed(4);
+    let v: any = null;
+    const said: string[] = [];
+    for (let k = 0; k < 3000 && !(v && v.over); k++) {
+      v = TC.battleTick(1);
+      for (const e of v.events ?? []) if (e.what === 'air:ship-sunk') said.push(e.text);
+    }
+    const down = big(v.ships.pieces).filter((p) => p.sunk).map((p) => p.name!).sort();
+    expect(down.length).toBeGreaterThan(0);
+    for (const n of down) expect(said.some((x) => x.startsWith('The ') && x.includes(` ${n} `)), n).toBe(true);
+    const card = (TC.battleEnd() as any).after.lines.join(' ');
+    for (const n of down) expect(card).toMatch(new RegExp(`(battleship|battlecruiser|carrier) ${n}\\b.* sunk\\.`));
+    const row = g.airReports[g.airReports.length - 1].ships!.find((x) => x.fleet === foe.name)!;
+    expect(row.hulls!.map((h) => h.name).sort()).toEqual(down);
+    // The ships he left afloat keep their names the next month.
+    const left = names.filter((n) => !down.includes(n!));
+    expect(fleetHulls(g, foe.nat, foe.name, 'bb', 9, new Set()).concat(fleetHulls(g, foe.nat, foe.name, 'cv', 9, new Set())).map((h) => h.name)).toEqual(expect.arrayContaining(left));
   }, 120_000);
 
   it('a hundred escorts strung out over an ocean are no fleet to strike: the staff flies it', () => {

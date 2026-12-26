@@ -245,6 +245,27 @@ int main(int Count, char** Words)
 			Dive.Say("contact", "No. 9 Group, 5th Wing is in a fight.", 0, 8, true);
 			Check(Dive.Lines().size() == 2, "a fight no dive told of is told");
 		}
+		{
+			// (ships going down: the great ones by name, which "4 enemy ships are sinking or wrecked." had left out)
+			AirHudWords::Feed Sea;
+			Sea.Say("air:ship-sunk", "The battleship Idaho blows up.", 0, 2, true);
+			Same(AirHudWords::LineOf(Sea.Lines()[0], ""), "The battleship Idaho blows up.", "one ship in the battle's own words");
+			Sea.Say("air:ship-sunk", "An American destroyer breaks in two.", 0, 2, true);
+			Same(AirHudWords::LineOf(Sea.Lines()[0], ""), "The battleship Idaho and one more enemy ship are sinking or wrecked.", "a named ship and one more");
+			Sea.Say("air:ship-sunk", "An American cruiser goes down.", 0, 3, true);
+			Sea.Say("air:ship-sunk", "The carrier Wasp is ablaze from end to end and cannot be saved.", 0, 3, true);
+			Same(AirHudWords::LineOf(Sea.Lines()[0], ""), "The battleship Idaho, the carrier Wasp and 2 more enemy ships are sinking or wrecked.", "two named and two more");
+			AirHudWords::Feed Two;
+			Two.Say("air:ship-sunk", "The battlecruiser Hood rolls over.", 1, 9, false);
+			Two.Say("air:ship-sunk", "The battleship West Virginia settles on the bottom.", 1, 9, false);
+			Same(AirHudWords::LineOf(Two.Lines()[0], ""), "The battlecruiser Hood and the battleship West Virginia are sinking or wrecked.", "two named alone");
+			Two.Say("air:ship-sunk", "One of your cruisers goes down.", 1, 9, false);
+			Same(AirHudWords::LineOf(Two.Lines()[0], ""), "The battlecruiser Hood, the battleship West Virginia and one more of your ships are sinking or wrecked.", "his own");
+			AirHudWords::Feed Plain;
+			Plain.Say("air:ship-sunk", "An American destroyer breaks in two.", 0, 2, true);
+			Plain.Say("air:ship-sunk", "An American destroyer breaks in two.", 0, 2, true);
+			Same(AirHudWords::LineOf(Plain.Lines()[0], ""), "2 enemy ships are sinking or wrecked.", "none known by name");
+		}
 		Check(Heard.Lines().size() == 4, "a kind of news is a line for each side");
 		if (Heard.Lines().size() == 4)
 		{
