@@ -178,7 +178,7 @@ import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct,
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip, surfaceShips } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
-import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
+import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, unheld, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, AirSide, SeaSide, Ships, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
@@ -258,6 +258,7 @@ import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign
 import { DRY, dryAlert, dryFull, dryRow, dryState, fleetsAtSea, fleetsLaidUp, laidUpRow, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
+import { attacksNow } from '../../../src/campaign/goodattacks';
 import { breakOutNow, breakWords, corpsAt, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { shipHelp, shipHelpRows } from './moves-ship-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, lastBlowRow, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
@@ -7905,10 +7906,30 @@ function knownHolders(s: Game, id: number, seen: Uint8Array): Corps[] | null {
 }
 
 /**
+ * (The newcomer's playtest of 26 December 2026: Romania declared war on Hungary with its army on the Danube and three
+ * divisions at the border. The month of surprise was over before the rest had come up.) What the question adds to its line
+ * on surprise: what his armies could take at once from where they stand, read as MOVE THE ARMY reads it, in the war as it would stand; and
+ * where that is nothing, that they go up first. '' where only the sea lies between, for a landing has a page of its own.
+ */
+function atOnce(s: Game, on: string): string {
+  const me = s.human!;
+  if (!s.regions.some((r) => r.ctrl === on && r.nb.some((j) => allied(s, me, s.regions[j].ctrl)))) return '';
+  const war = dryWar(s, [on])?.war;
+  if (!war) return '';
+  const free = unheld(war), its = (id: number): boolean => s.regions[id].ctrl === on;
+  const open = frontNow(free).goals.filter((x) => its(x.to)).map((x) => s.regions[x.to].name);
+  const good = attacksNow(free).filter((x) => x.what === 'attack' && its(x.at)).map((x) => `${s.regions[x.at].name}, about ${Math.min(99, Math.max(1, Math.round(x.chance * 100)))}%`);
+  const some = (xs: string[]): string => listOf(xs.length > 3 ? [...xs.slice(0, 2), `${inWords(xs.length - 2)} more`] : xs);
+  if (!open.length && !good.length) return ' From where your armies stand today no attack on it looks fair: send them up to its border first, and declare war once they are there.';
+  return `${good.length ? ` Your armies could attack at once at ${some(good)}.` : ''}${open.length ? ` ${some(open)} ${open.length === 1 ? 'lies' : 'lie'} open to your armies.` : ''}`;
+}
+
+/**
  * What declaring war on a country would mean, in the words the question is asked in: where it stands, who its
  * friends are, and what follows from saying yes. Nothing is changed. With a region, the army in hand is on its way there.
+ * `brief`: for its price alone, without what his armies could take at once (atOnce, which reads the whole front).
  */
-function warPlan(on: string, target = -1) {
+function warPlan(on: string, target = -1, brief = false) {
   const s = game();
   const f = previewDeclare(s, on);
   const n = s.nations[on];
@@ -7962,10 +7983,12 @@ function warPlan(on: string, target = -1) {
   if (f.trade) lines.push(`Its trade ends. ${The} trades with you today, worth ${trade} a month to your treasury.`);
   // (The same find: silent on the oil sales a first war ends, and on the industry it sets to work.)
   if (s.human) try { lines.push(...warPurse(s, s.human, on)); } catch { /* the rest of the question stands */ }
-  if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.`);
-  else if (f.ready === 'war') lines.push('No surprise: it is already at war with your side and its army is ready.');
-  else if (f.ready === 'alert') lines.push(`No surprise: ${traitsOf(on).find((t) => t.alert)?.name.toLowerCase() ?? 'its intelligence service'} has read the signs, and its army is ready.`);
-  else lines.push('No surprise: its army is watching the frontier and is ready for you.');
+  let ready = '';
+  if (!brief && s.human) try { ready = atOnce(s, on); } catch { /* the line stands without it */ }
+  if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.${ready}`);
+  else if (f.ready === 'war') lines.push(`No surprise: it is already at war with your side and its army is ready.${ready}`);
+  else if (f.ready === 'alert') lines.push(`No surprise: ${traitsOf(on).find((t) => t.alert)?.name.toLowerCase() ?? 'its intelligence service'} has read the signs, and its army is ready.${ready}`);
+  else lines.push(`No surprise: its army is watching the frontier and is ready for you.${ready}`);
   const moved = f.alarm.filter((a) => a.from !== a.to);
   const friends = f.alarm.filter((a) => a.friend);
   const other = mine === 'axis' ? 'the Allies' : 'the Axis', own = mine === 'axis' ? 'the Axis' : 'the Allies';
@@ -14123,7 +14146,7 @@ function boldNow(s: Game): ReturnType<typeof boldest> {
 const warWith = (s: Game, on: string): Game | null => { const f = previewDeclare(s, on); return f ? ifAtWar(s, s.human!, on, f) : null; };
 /** What the question of that war says first of its price: who comes to the country's help, whose side it joins and with how many, and how the neutral world takes it. */
 function warPrice(on: string): string[] {
-  const lines = warPlan(on).lines, joins = lines.findIndex((x) => / (joins|are at war with you from today)/.test(x));
+  const lines = warPlan(on, -1, true).lines, joins = lines.findIndex((x) => / (joins|are at war with you from today)/.test(x));
   return [lines.slice(0, joins + 1).join(' '), lines.find((x) => x.startsWith('Its friends turn')) ?? ''].filter(Boolean);
 }
 
