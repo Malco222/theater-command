@@ -74,6 +74,21 @@ describe('a war that comes to him', () => {
     g.corps.filter((c) => c.nat === 'NEP').forEach((c) => { c.divs = 0.1; });
     expect(warComesCard(g, 'NOR', was, [], g.turn)).toBeNull();
   });
+  // (The late wars' third round, 26 December 2026: Germany read POLAND IS AT WAR WITH YOU, and then POLAND IS FREE.)
+  it('is silent about a country that was gone and is free again: its own card says that it returns to the war', () => {
+    const g = war(NOR);
+    g.nations.DEN.alive = false;
+    const was = warBefore(g, 'NOR');
+    g.nations.DEN.alive = true;
+    setWar(g, 'DEN', 'NOR');
+    expect(g.nations.NOR.atWar).toContain('DEN');
+    expect(warComesCard(g, 'NOR', was, [], g.turn)).toBeNull();
+    // and names it beside no other
+    declareWar(g, 'GER', 'NOR');
+    const card = warComesCard(g, 'NOR', was, g.headlines, g.turn)!;
+    expect(card.nat).toBe('GER');
+    expect(card.text).not.toMatch(/Denmark[^.]* at war with you/);
+  });
   it('writes nothing in the save', () => {
     const g = war(NOR), was = warBefore(g, 'NOR');
     declareWar(g, 'GER', 'NOR');

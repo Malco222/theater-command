@@ -188,6 +188,25 @@ function countTold(g: Game, open: WatchOpen[]): void {
 /** Whether a shore is news to him this month: it has been told for the table's `news` months at most. */
 const isNews = (g: Game, r: Region): boolean => (g.flags[`twc:n:${r.id}`] ?? 1) <= TRUEWATCH.news;
 
+/**
+ * Whether an enemy's landings are worth a card of their own this month (the late wars' third round, 26 December 2026: one
+ * Japanese corps on Mindoro stopped America's months seven times in twelve, for Zamboanga, then Leyte, then Palawan, and one
+ * on Biak Britain's five times in ten, for Ponape and Sandakan). A card is, when none of that enemy's was written in the last
+ * `again` months; when more corps could sail than those cards told of; and when a shore of weight lies open that none of
+ * them named: ground of his own country, a capital, or one worth `cardVp` or more. Every other shore stands in the red row,
+ * which is news to him all the same, and waits there for the next card. Kept in the save as marks `twc:c:<country>`, the
+ * month of the last card, and `twc:m:<country>`, the most corps told of since the first of them.
+ */
+function cardWorth(g: Game, d: string, list: WatchOpen[]): boolean {
+  const by = list[0].by, last = g.flags[`twc:c:${by}`], free = [...new Map(list.map((o) => [o.quay.id, o.free])).values()].reduce((n, x) => n + x, 0);
+  const fresh = last === undefined || g.turn - last >= TRUEWATCH.again, most = fresh ? 0 : g.flags[`twc:m:${by}`] ?? 0;
+  const weight = (r: Region): boolean => r.cap || r.vp >= TRUEWATCH.cardVp || (!r.overseas && r.owner === d);
+  if (!fresh && free <= most && !list.some((o) => weight(o.shore))) return false;
+  g.flags[`twc:c:${by}`] = g.turn;
+  g.flags[`twc:m:${by}`] = Math.max(most, free);
+  return true;
+}
+
 /** The open shores kept in the save from the month's opening, in order: flags `tw:s:<i>` the shore, `tw:q:<i>` the harbour, `tw:b:<i>` whose (its place in the order of play), each plus one. */
 function kept(g: Game): { by: string; quay: Region; shore: Region }[] {
   const out: { by: string; quay: Region; shore: Region }[] = [];
@@ -211,7 +230,7 @@ const COUNT: Record<number, string> = { 2: 'two', 3: 'three', 4: 'four', 5: 'fiv
  * worthiest, `keep` of them.
  * Each enemy gets one 'Coast watch' card a month, which names the harbours its forces stand in and their shores, the
  * worthiest first, leaving out any shore a card named within the last `again` months: the row carries a shore whose
- * way opens and shuts month by month, a card names it twice a year. (One card for each harbour until the long check
+ * way opens and shuts month by month, a card names it twice a year. Not every month with such shores has a card: cardWorth. (One card for each harbour until the long check
  * of 25 December 2026: in the month Japan went to war three harbours wrote three cards, which took both bands of the
  * month's card and left "Japan offers peace" under them.) The save keeps the month each shore was last named (flags
  * `twc:<shore>`).
@@ -238,6 +257,7 @@ export function watchOpens(g: Game): void {
     if (at) at.push(o); else foes.set(o.by, [o]);
   }
   for (const list of foes.values()) {
+    if (!cardWorth(g, d, list)) continue;
     for (const o of list) g.flags[`twc:${o.shore.id}`] = g.turn;
     const first = list[0], shore = placeName(first.shore.name);
     const named = list.slice(0, TRUEWATCH.cardNames).map((o) => placeName(o.shore.name));

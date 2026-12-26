@@ -26,10 +26,12 @@ export interface ComesCard { nat: string; title: string; text: string; more: str
 type News = Headline & { head?: string };
 
 /** What is kept as he hands the month over, to tell afterwards what changed. */
-export interface Before { foes: ReadonlySet<string>; league: ReadonlySet<string> | null }
+export interface Before { foes: ReadonlySet<string>; league: ReadonlySet<string> | null; gone: ReadonlySet<string> }
 export function warBefore(s: Game, me: string | null): Before {
   const n = me ? s.nations[me] : undefined;
-  return { foes: new Set(n?.atWar ?? []), league: n?.league ? new Set(leagueMembers(s).map((m) => m.id)) : null };
+  // (The late wars' third round, 26 December 2026.) A country that was gone and is free again this month has a card of its own.
+  const gone = new Set(Object.values(s.nations).filter((x) => !x.alive).map((x) => x.id));
+  return { foes: new Set(n?.atWar ?? []), league: n?.league ? new Set(leagueMembers(s).map((m) => m.id)) : null, gone };
 }
 
 /** An army under this part of his own that is far from every border of his is no card: Nepal stands by Britain. */
@@ -89,10 +91,12 @@ const taken = (s: Game, me: string, foe: string, abroad: boolean): Region[] => s
  * The card of a war that came to him this month, or null. One of the new enemies leads it and the others are named: a
  * great power before a small one, and among those the one that began it. (America, February 1942: Japan declared war and
  * took Davao, Guam and Wake, America declared war on Germany and Italy the same month, and the card was Germany's.)
+ * (The late wars' third round: Germany read POLAND IS AT WAR WITH YOU and only then POLAND IS FREE, Japan the same of China. One that
+ * was gone and is free again has its own card, which says that it returns to the war beside his enemies.)
  */
 export function warComesCard(s: Game, me: string, was: Before, news: readonly News[], month: number): ComesCard | null {
   const mine = fieldArmy(s, me), great = majorsOf(s);
-  const come = s.nations[me].atWar.filter((x) => !was.foes.has(x) && s.nations[x]?.alive)
+  const come = s.nations[me].atWar.filter((x) => !was.foes.has(x) && !was.gone.has(x) && s.nations[x]?.alive)
     .map((id) => ({ id, army: fieldArmy(s, id), at: border(s, me, id), began: news.some((h) => h.kind === 'war' && h.text.startsWith(`${theName(s.nations[id], true)} declares war on ${named(s, me)}.`)) || taken(s, me, id, true).length + taken(s, me, id, false).length > 0 }))
     .filter((x) => great.includes(x.id) || !!x.at || x.army >= mine * TELL_FROM)
     .sort((a, b) => Number(great.includes(b.id)) - Number(great.includes(a.id)) || Number(b.began) - Number(a.began) || b.army - a.army);

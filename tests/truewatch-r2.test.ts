@@ -273,7 +273,7 @@ describe('the card and the red row', () => {
     expect(got[0].text.split(': ')[0]).toBe('The coast watch reports Japanese shipping gathering at two harbours');
   });
 
-  it('the same shore is named by no second card for half a year, open all the while or barred in between; a new shore of the same harbour is', () => {
+  it('the same shore is named by no second card for half a year, open all the while or barred in between', () => {
     const g = war();
     const c = guamOnly(g);
     watchOpens(g);
@@ -295,16 +295,40 @@ describe('the card and the red row', () => {
     g.turn = WAR + TRUEWATCH.again;
     watchOpens(g);
     expect(cards(g).length).toBe(n + 1);
-    // (A force kept for Attu, then free for any shore: the second card names the others and not Attu.)
+  });
+
+  // (The late wars' third round, 26 December 2026: one Japanese corps on Mindoro gave a player's America seven full-screen
+  // cards in twelve months, each for another shore worth nothing.)
+  it('within that half year a new shore has a card only where it weighs, or where more corps could sail than he was told of; the red row names it all the same', () => {
+    // (A force kept for Attu, then free for any shore of the north.)
     const h = war();
     const north = only(h, 'Paramushiro', 'Attu');
     watchOpens(h);
     const m = cards(h).length;
+    expect([h.flags['twc:c:JAP'], h.flags['twc:m:JAP']]).toEqual([h.turn, 1]);
     h.turn++;
     delete h.flags[`st:hopFor:${north.id}`];
+    const fresh = openShores(h, 'USA').filter((o) => h.flags[`twc:${o.shore.id}`] === undefined);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every((o) => o.shore.vp < TRUEWATCH.cardVp && !o.shore.cap)).toBe(true);
+    const kept = saveGame(h);
     watchOpens(h);
-    expect(cards(h).length).toBe(m + 1);
-    expect(cards(h)[m].text).not.toContain('Attu');
+    expect(cards(h).length).toBe(m);
+    expect(watchRow(h, 'USA')).not.toBeNull();
+    // the shore no card has named is named by the next one, half a year after the first
+    expect(h.flags[`twc:${fresh[0].shore.id}`]).toBeUndefined();
+    // a shore of weight is worth a card at once
+    const w = loadGame(kept)!;
+    w.regions[fresh[0].shore.id].vp = TRUEWATCH.cardVp;
+    watchOpens(w);
+    expect(cards(w).length).toBe(m + 1);
+    expect(cards(w)[m].text).toContain(placeName(fresh[0].shore.name));
+    expect(cards(w)[m].text).not.toContain('Attu');
+    // and so is a bigger force than the cards told of
+    const b = loadGame(kept)!;
+    b.flags['twc:m:JAP'] = 0;
+    watchOpens(b);
+    expect(cards(b).length).toBe(m + 1);
   });
 
   it('the row is red, names the shores and goes to the worthiest; with more than it names it says how many more', () => {
