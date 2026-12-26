@@ -465,9 +465,11 @@ namespace TheaterFx
 		// so the fire inside shows in its folds after its skin has gone black)
 		double FilmHeat = 0.0, FilmBorn = 1.0;
 		// (smoke gone off down the wind: FilmDrawn times as long as wide along the way it goes by StretchBy seconds;
-		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
+		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her; bFilmTrail: that way as it
+		// climbs and bends, not the wind's alone)
 		double FilmDrawn = 1.0;
 		Vec FilmAstern;
+		bool bFilmTrail = false;
 		// (how pale a smoke it is: 0 burning oil's, black at its seat and mostly its own grey; 1 a smoke round's, white from its
 		// first second, which keeps the colour it was given and takes light into its shaded folds)
 		double FilmPale = 0.0;

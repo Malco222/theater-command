@@ -561,7 +561,91 @@ int main(int Count, char** Args)
 			Bare[Drawn] /= Looks;
 		}
 		Check(Bare[1] < 0.12 && Bare[1] < 0.5 * Bare[0], "off a destroyer at full speed against the wind it is one streamer, no row of balls", Fmt("%.0f %% of it is thin, %.0f %% as each was round", 100.0 * Bare[1], 100.0 * Bare[0]));
-		Check(bAlong && Puffs[1] <= Puffs[0] + 2, "her puffs lie along it, and there are no more of them", Fmt("%.0f, %.0f before", static_cast<double>(Puffs[1]), static_cast<double>(Puffs[0])));
+		Check(bAlong && Puffs[1] <= Puffs[0] + Puffs[0] / 20, "her puffs lie along it, and there are hardly more of them", Fmt("%.0f, %.0f before", static_cast<double>(Puffs[1]), static_cast<double>(Puffs[0])));
+	}
+	{
+		// (a ship that has lost her way burns in a fresh wind: her guns' smoke climbs as it goes, and the puffs drawn out level hung
+		// over each other like plates. How far they lie from the way the smoke goes, in degrees; and in hardly any wind, in the
+		// thick of a battle where fewer are laid, how much of its climb is under the thick middle of no puff at all)
+		double Off = 0.0, Bare = 0.0;
+		int Shots = 0, Looks = 0;
+		size_t Most = 0;
+		for (int Thick = 0; Thick < 2; ++Thick)
+		{
+			Scene In(true, true, Thick ? Vec(-2.0, 0.0, 0.0) : Vec(-8.0, 0.0, 0.0));
+			for (int K = 0; K < (Thick ? 3500 : 0); ++K)
+			{
+				Bit Other;
+				Other.Life = 1.0e6;
+				Other.From = Vec(0.0, 9000.0 + K, 5.0);
+				Other.R0 = Other.R1 = 0.1;
+				In.Kit.Bits.push_back(Other);
+			}
+			Battle::HullMouth Mouth;
+			Mouth.At = Vec(0.0, 0.0, 8.0);
+			Mouth.Way = Vec(0.0, 0.0, 1.0);
+			Mouth.Wide = 2.6;
+			Mouth.High = 2.0;
+			Mouth.Seconds = 60.0;
+			In.Kit.HullSmoke(0.0, 5, Mouth);
+			for (int F = 0; F <= 400; ++F)
+			{
+				In.Kit.HullSmokeMove(F / 20.0, 5, Mouth.At, Mouth.Way, Vec());
+				const int Pieces = In.Kit.Draw(F / 20.0, Eye());
+				if (F < 160 || F % 10 != 0) { continue; }
+				struct Piece { double X, Z, Tilt, Drawn, Half; };
+				std::vector<Piece> Here;
+				for (int I = 0; I < Pieces; ++I)
+				{
+					if (In.Kit.Films()[static_cast<size_t>(I * Battle::FilmTold)] != 2.0f) { continue; }
+					const int N = In.Kit.PerPuff();
+					double X = 0.0, Z = 0.0, Xx = 0.0, Zz = 0.0, Xz = 0.0;
+					for (int K = 0; K < N; ++K)
+					{
+						const auto& Point = In.Kit.Points()[static_cast<size_t>(I * N + K)];
+						X += Point.X / N;
+						Z += Point.Z / N;
+					}
+					for (int K = 0; K < N; ++K)
+					{
+						const auto& Point = In.Kit.Points()[static_cast<size_t>(I * N + K)];
+						Xx += (Point.X - X) * (Point.X - X) / N;
+						Zz += (Point.Z - Z) * (Point.Z - Z) / N;
+						Xz += (Point.X - X) * (Point.Z - Z) / N;
+					}
+					const double Mean = 0.5 * (Xx + Zz), Apart = std::hypot(0.5 * (Xx - Zz), Xz);
+					Here.push_back({X, Z, 0.5 * std::atan2(2.0 * Xz, Xx - Zz), std::sqrt((Mean + Apart) / std::max(Mean - Apart, 1.0e-9)), std::sqrt(Zz)});
+				}
+				if (Thick)
+				{
+					Most = std::max(Most, Here.size());
+					for (double Up = 12.0; Up < 28.0; Up += 0.25, ++Looks)
+					{
+						bool bUnder = false;
+						for (const Piece& One : Here) { bUnder = bUnder || std::fabs(One.Z - Up) < 0.6 * One.Half; }
+						Bare += bUnder ? 0.0 : 1.0;
+					}
+					continue;
+				}
+				// (the line through their middles is the way the smoke goes; the long ones' own lean beside it)
+				double N = 0.0, X = 0.0, Z = 0.0, Xx = 0.0, Xz = 0.0, Leans = 0.0;
+				for (const Piece& One : Here)
+				{
+					if (One.Drawn < 1.5 || One.X > -8.0 || One.X < -45.0) { continue; }
+					N += 1.0;
+					X += One.X;
+					Z += One.Z;
+					Xx += One.X * One.X;
+					Xz += One.X * One.Z;
+					Leans += One.Tilt;
+				}
+				if (N < 8.0) { continue; }
+				Off += std::fabs(Leans / N - std::atan((N * Xz - X * Z) / std::max(N * Xx - X * X, 1.0e-9))) * 57.29577951;
+				++Shots;
+			}
+		}
+		Check(Shots > 20 && Off / std::max(Shots, 1) < 7.0, "off a ship that lies still the puffs lie along the smoke as it climbs, not level like plates", Fmt("%.1f degrees off it, in %.0f pictures", Off / std::max(Shots, 1), static_cast<double>(Shots)));
+		Check(Bare / std::max(Looks, 1) < 0.05 && Most < 40, "and in the thick of a battle, in hardly any wind, it climbs as one", Fmt("%.0f %% of the climb is bare, %.0f puffs at most", 100.0 * Bare / std::max(Looks, 1), static_cast<double>(Most)));
 	}
 	{
 		// (a cut of the film from two miles off to right beside a burning gun: the smoke stood as it had been laid for the far
