@@ -452,6 +452,12 @@ public:
 	 */
 	static bool TrueFightAsked();
 	bool StageFight(const FMapFightAsk& Ask);
+	/**
+	 * Another country's attack on the player's troops, as the watch of the others' month comes to it: the table still shows
+	 * the war before it, After is the war as that country left it. CallOffFight takes the one not yet told off the table.
+	 */
+	bool StageAttackOn(const FString& Human, const FStepArrow& Attack, const FCampaignView& After, double Skips);
+	void CallOffFight();
 	bool IsFightDecided() const;
 	bool IsFightBegun() const; // its figures are there and it is being fought
 	static bool AreFightsStopped(); // ("-TheaterFightHeld=2.6": for a picture or a timing every fight stands still at that second, and is never decided)
