@@ -41,7 +41,7 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
       if (fed !== undefined) back.add(s.regions[fed].name);
       continue;
     }
-    const last = q.find((k) => k !== id && eaten?.[k] === 1);
+    const last = q.find((k) => k !== id && !!eaten?.[k]);
     if (last !== undefined) {
       let n = 0;
       for (let k = last; k !== id; k = from.get(k)!) n++;

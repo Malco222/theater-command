@@ -69,7 +69,7 @@ export interface SeaGoal {
   risk: number;
   /** His own fight: his ground, or a place where troops of his stand or are bound. The press for all of them sends to these; an ally's front has a press of its own. */
   own: boolean;
-  /** A small piece of ground of his across the water, which only an attack makes larger (navy.ts beachheads): it takes corps while it has room, also where the enemy beside it is weak. */
+  /** A small piece of ground of his across the water (navy.ts beachheads) from which a road leads to the enemy's capital, and which only an attack makes larger: it takes corps while it has room, also where the enemy beside it is weak. */
   foothold?: true;
   /** No front: a harbour to gather at, and the enemy's shores a landing from there could reach, those worth most first. */
   gather?: number[];
@@ -106,11 +106,23 @@ export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
   return now;
 }
 
+/**
+ * Whether a road leads on from there to an enemy's seat of government, over his side's ground and the enemy's alone: from Kushiro to
+ * Tokyo, not from Mindanao, where America's garrison of March 1942 holds what it has always held.
+ */
+function onward(g: Game, me: string, from: readonly number[]): boolean {
+  const seats = new Set(g.nations[me].atWar.map((n) => g.nations[n].capital).filter((id) => id >= 0 && atWar(g, me, g.regions[id].ctrl))), seen = new Set(from);
+  if (seats.size) for (const id of seen) for (const j of g.regions[id].nb) {
+    if (seats.has(j)) return true;
+    if (allied(g, me, g.regions[j].ctrl) || atWar(g, me, g.regions[j].ctrl)) seen.add(j);
+  }
+  return false;
+}
 function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: number, lift: number): SeaReserves {
   const road = new Map(plan.goals.map((x) => [x.front.region, x.send.map((w) => w.c)] as const));
   // (The newcomer's night of 26 December 2026: three corps ashore at Kushiro, five marches from Tokyo, with room for three more and the sea
   // open; no more enemy beside them than they could hold, so the page sent the next seven corps to Alaska and California instead.)
-  const heads = new Set(beachheads(g, me).flatMap((x) => (x.front ? x.ground : [])));
+  const heads = new Set(beachheads(g, me).flatMap((x) => (x.front && onward(g, me, x.ground) ? x.ground : [])));
   const mine = (f: FrontPlace): boolean => g.regions[f.region].ctrl === me || [...f.held, ...f.coming].some((c) => c.nat === me && c.kind !== 'fort');
   // (Nor to a place his supplies do not reach: find 33 of the playtest of 25 December 2026, one corps shipped to Atjeh, out of
   // supply the month it landed and gone the next.)

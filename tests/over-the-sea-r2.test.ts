@@ -165,7 +165,7 @@ describe('corps that only ships can bring to the front', () => {
       told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);
       if (/ at one press\.$/.test(row.tip)) expect(press!.label).toBe(`SHIP ${row.t.split(' ')[0]} CORPS OUT`);
       else expect(row.tip).toMatch(/ each place there has a button of its own\.$/);
-      expect(/ no fight of your own is short of them\. .+ to the front of /.test(row.tip)).toBe(!press);
+      expect(/ to the front of /.test(row.tip)).toBe(!press);
     }
     expect(told).toEqual(['feel7-usa-sep1943: 7 CORPS WAIT FOR SHIPS, SHIP 2 CORPS OUT', 'feel2-ger-may1941: 3 CORPS WAIT FOR SHIPS, no press for all']);
   }, 60000);
