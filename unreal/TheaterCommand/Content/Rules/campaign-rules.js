@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e21cd4bf0 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17aa3a950 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -29351,7 +29351,7 @@
       wing: "The aircraft one carrier brings, by navy: fighters and strike aircraft (bombers). A fleet's two wings are kept at that many for each carrier it has. names gives the wings their names: {fleet} is the fleet they sail with.",
       range: "How far carrier aircraft reach, in kilometres. A fleet at sea reaches every coast of the sea it is in at no distance, and ground inland as far from that coast as the range allows. 'next' is what a neighbouring sea counts as: bombers reach it, fighters cover it at part effect. A fleet in harbour flies from its port like any airfield. quality is what carrier aircraft are worth beside the same navy's land fighters.",
       naval: "What one bomber is worth against ships. Carrier crews are trained for it ('carrier'); land bombers mostly are not ('land', by nation).",
-      strike: "A strike on one fleet at sea, which stands for a month of sorties. Hits = bombers that get through x their worth against ships x hit, less what the fighter cover spoils (spoil x the square root of the defending fighters' share of the fight, so even a few fighters break up a good deal of an unescorted strike). The hits fall on the classes by 'aim' x how many there are, and a ship of a class takes 'takes' hits to sink. No strike sinks more than 'most' of a fleet's surface ships; a second strike on the same fleet in a month finds it scattered and warned ('again' for each strike before it). A fleet at sea known only from a report is harder to find: 'report' of the strike arrives (a harbour does not move, and is struck in full). 'ready' is the fitness for sea the fleet loses when every ship is hit, and 'value' is what a ship of each class counts for when the raid is judged, in aircraft. 'dc' is ruling 240's Damage control (behind the switch research.dc, off as shipped): a fleet whose nation holds it takes 'dc' times the hits to sink, its surface warships only. The class totals and the cap ('most') are worked first, on the count without anyone's damage control, and only then is each fleet's own share divided by its own 'dc': so a navy's losses never hang on the research of another lying beside it, and the hits are not changed. Wherever else a surface warship is sunk the same 'dc' divides the chance: navy.json's 'tough' for its class in a fleet action, under the land bombers' monthly toll, from shore batteries answering a bombardment and in the older air strike, and the chance that a submarine's torpedo sinks the ship it has hit. Submarines, the destroyers lost hunting them, convoy escorts and merchant tonnage are never touched.",
+      strike: "A strike on one fleet at sea, which stands for a month of sorties. Hits = bombers that get through x their worth against ships x hit, less what the fighter cover spoils (spoil x the square root of the defending fighters' share of the fight, so even a few fighters break up a good deal of an unescorted strike). The hits fall on the classes by 'aim' x how many there are, and a ship of a class takes 'takes' hits to sink. No strike sinks more than 'most' of a fleet's surface ships (with the switch 'Every bomber counts against ships' on, data/campaign/everyhit.json, each class has a limit of its own and this one is not read); a second strike on the same fleet in a month finds it scattered and warned ('again' for each strike before it). A fleet at sea known only from a report is harder to find: 'report' of the strike arrives (a harbour does not move, and is struck in full). 'ready' is the fitness for sea the fleet loses when every ship is hit, and 'value' is what a ship of each class counts for when the raid is judged, in aircraft. 'dc' is ruling 240's Damage control (behind the switch research.dc, off as shipped): a fleet whose nation holds it takes 'dc' times the hits to sink, its surface warships only. The class totals and the cap ('most') are worked first, on the count without anyone's damage control, and only then is each fleet's own share divided by its own 'dc': so a navy's losses never hang on the research of another lying beside it, and the hits are not changed. Wherever else a surface warship is sunk the same 'dc' divides the chance: navy.json's 'tough' for its class in a fleet action, under the land bombers' monthly toll, from shore batteries answering a bombardment and in the older air strike, and the chance that a submarine's torpedo sinks the ship it has hit. Submarines, the destroyers lost hunting them, convoy escorts and merchant tonnage are never touched.",
       harbour: "A raid on ships lying in harbour. They cannot manoeuvre: hits are multiplied by 'hit', and up to 'most' can be sunk. In the month war is declared the harbour is caught unready: its fighters and guns count 'unready' and the hits are multiplied by 'surprise'. With the switch 'Ships in harbour' on (data/campaign/berths.json, the flag 'berths', built switched off on 22 December 2026) the count of hits stands, but a harbour has its own share of them by class, its own limit by class and each raid its own luck, and 'most' here is not read.",
       flak: "Ships' anti-aircraft guns. The share of the bombers they bring down is per x the guns of the ships under attack (by class), never more than 'most'. Ruling 240, behind the switches in 'research' (off as shipped; with them off the two numbers that follow are never read): each fleet's guns count 'stage' times their weight by its nation's research (early, mid or late; mid is the weight the guns always had), and 'vt' times that again where it has proximity shells. The cap goes by weight of guns: what the plain weight would bring down, never more than 'most', in the share the staged weight is of the plain weight. So a fleet at 1.5 can reach 1.5 x 'most', and in a harbour no navy lifts the cap for another lying beside it. Guns on land are not changed.",
       cap: "Fighter cover. 'spoil' is how much of a strike a strong fighter cover breaks up. Carrier fighters with a fleet also keep the enemy's coastal bombers off it: the monthly toll those take is cut by fighters / (fighters + scale), by no more than 'most'.",
@@ -92519,6 +92519,42 @@
   var evenBerths = (b) => ({ ...b, luck: { bb: 1, cv: 1, ca: 1, dd: 1, ss: 1 } });
   var berthsSay = (line, words3) => line.replace(/\{(\w+)\}/g, (m, k) => words3[k] ?? m);
 
+  // ../../data/campaign/everyhit.json
+  var everyhit_default = {
+    _about: {
+      what: "Every bomber counts against ships (release 2, src/campaign/everyhit.ts; the air battle tester, 26 December 2026). One rule behind one switch (the flag 'everyhit', act 'everyhitrule:on'), the grand campaign only, for every navy, every year and the player on either end. With the switch off nothing here is read and every war is what it was.",
+      why: "A strike on a fleet at sea could sink no more than 35 % of the ships it found (carriers.json strike.most), all classes cut down together. So a ship alone at sea got away two times in three, whatever was sent: 190 Japanese bombers over one American carrier off the Ryukyus, August 1945, and she sailed on. And past a point more bombers sank less: over a carrier with four destroyers 60 carrier bombers sank her 78 times in 100, 190 of them 43 times and 380 of them 35 times, because the destroyers' share went on growing and the cut took it from her.",
+      sea: "A strike on a fleet at sea, with the switch on. The count of hits, how they are shared out ('aim') and what a ship takes are carriers.json's, unchanged. Each class has its own limit instead of one for the whole fleet: room = the greater of 'most' x the ships there and 'alone' (never more than are there), and sunk = room x (1 - exp(-(asked / room) ^ 'sharp')) ^ (1 / 'sharp'), where 'asked' is hits / takes as ever. So a small strike does what it did, a great one comes up to the limit and never past it, and one bomber more never sinks less. Crews go for the big ships, and those can all be lost; destroyers scatter and turn, and most get away.",
+      harbour: "A raid on a harbour whose own law is on (berths.json): the first ship of a class has no share taken off for the others that hide her: room is at least 'alone'. A destroyer alone at a quay lived through 300 bombers six times in ten.",
+      fit: "Held against the record, at the hits carriers.json gives: Prince of Wales and Repulse with 4 destroyers (88 bombers, 10 December 1941: both, no destroyer), Cornwall and Dorsetshire alone (53 dive bombers, 5 April 1942: both), Hermes and a destroyer (about 80, 9 April 1942: both), Shoho with 4 cruisers and a destroyer (75 bombers, 7 May 1942: Shoho alone), Tanikaze alone (about 55, 5 June 1942: not hit; a destroyer alone keeps two chances in five), Musashi's fleet (24 October 1944: one battleship of 5), the four carriers off Cape Engano (25 October 1944: all four, a destroyer), Yamato with a cruiser and 8 destroyers (about 280 bombers, 7 April 1945: Yamato, the cruiser and 4)."
+    },
+    sea: {
+      most: { bb: 1, cv: 1, ca: 0.8, dd: 0.35, ss: 0 },
+      alone: { bb: 1, cv: 1, ca: 1, dd: 0.6, ss: 0 },
+      sharp: 3
+    },
+    harbour: { alone: { bb: 0.9, cv: 0.95, ca: 0.85, dd: 0.75, ss: 0 } },
+    says: {
+      on: "Every bomber counts against ships: a ship alone at sea can be sunk like any other, and sending more bombers never sinks fewer ships.",
+      off: "A strike on a fleet at sea sinks at most about a third of the ships it finds, so a ship alone gets away two times in three."
+    }
+  };
+
+  // ../../src/campaign/everyhit.ts
+  var EVERYHIT = everyhit_default;
+  var everyHitSet = (g2) => g2.flags.everyhit === 1;
+  function setEveryHit(g2, on2) {
+    if (on2) g2.flags.everyhit = 1;
+    else delete g2.flags.everyhit;
+    return everyHitSet(g2);
+  }
+  var everyHitOn = (g2) => g2.flags.everyhit === 1 && g2.flags.open === 1;
+  var hitRoom = (have, most, alone2) => Math.min(have, Math.max(have * most, alone2));
+  function sunkAtSea(L3, c, have, asked5) {
+    const room2 = hitRoom(have, L3.most[c], L3.alone[c]);
+    return room2 > 0 && asked5 > 0 ? room2 * Math.pow(1 - Math.exp(-Math.pow(asked5 / room2, L3.sharp)), 1 / L3.sharp) : 0;
+  }
+
   // ../../src/campaign/dayraid.ts
   var DAY_RAID = {
     /** Months from one great raid on him to the next, at the least, and as many again by the luck of the draw. */
@@ -94597,7 +94633,8 @@
       have,
       fleets: a.ships.map((x) => ({ id: x.id, nat: x.nat, name: x.name, ships: { ...x.ships } })),
       ...a.tough ? { tough: [...a.tough] } : {},
-      ...a.berths && m === "harbour" ? { berths: a.berths } : {}
+      ...a.berths && m === "harbour" ? { berths: a.berths } : {},
+      ...a.atSea && m !== "harbour" ? { atSea: a.atSea } : {}
     };
   }
   function shipHitsBy(L3, through3) {
@@ -94612,8 +94649,13 @@
     let count8 = 0;
     if (B3) {
       for (const c of SHIPS) {
-        const room2 = have[c] * B3.most[c], h = hits * have[c] * aim[c] / weight10 * B3.luck[c];
+        const room2 = B3.alone ? hitRoom(have[c], B3.most[c], B3.alone[c]) : have[c] * B3.most[c], h = hits * have[c] * aim[c] / weight10 * B3.luck[c];
         sunk[c] = room2 > 0 && h > 0 ? Math.min(have[c], room2 * (1 - Math.exp(-Math.pow(h / (B3.takes[c] * room2), B3.pile)))) : 0;
+        count8 += sunk[c];
+      }
+    } else if (L3.atSea && !L3.harbour) {
+      for (const c of SHIPS) {
+        sunk[c] = sunkAtSea(L3.atSea, c, have[c], hits * have[c] * S6.aim[c] / weight10 / S6.takes[c]);
         count8 += sunk[c];
       }
     } else {
@@ -94701,8 +94743,9 @@
     out.surprise = m === "harbour" && out.ships.some((x) => g2.flags[`war:${nat}:${x.nat}`] === g2.turn);
     if (m === "harbour") {
       const b = berthsLaw(g2, nat, target, fleets.map((f) => f.id));
-      if (b) out.berths = b;
+      if (b) out.berths = everyHitOn(g2) ? { ...b, alone: { ...EVERYHIT.harbour.alone } } : b;
     }
+    if (m === "fleet" && everyHitOn(g2)) out.atSea = EVERYHIT.sea;
     if (m === "airfield" && g2.regions[target]) out.surprise = warOpens(g2, nat, g2.regions[target].ctrl);
     const unready = out.surprise ? CARRIERS.harbour.unready : 1;
     for (const f of fleets) {
@@ -171666,6 +171709,8 @@
       takenHeld: takenSet(s),
       // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
       berths: berthsSet(s),
+      everyhit: everyHitSet(s),
+      // (release 2, everyhit.ts: every bomber counts against ships; the switch as set)
       // (Release 2, neutralports.ts) Whether a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set: it reads in free play on the whole-world map).
       neutralports: neutralSet(s),
       // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
@@ -183315,6 +183360,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       note5 = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
+    if (part2[0] === "everyhitrule") {
+      setEveryHit(s, part2[1] === "on");
+      ok4 = true;
+      note5 = everyHitSet(s) ? EVERYHIT.says.on : EVERYHIT.says.off;
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
     if (part2[0] === "neutralportsrule") {
       setNeutral(s, part2[1] === "on");
       ok4 = true;
@@ -186366,6 +186417,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
     // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     berthsrule: (s) => setBerths(s, true),
+    // (Release 2, everyhit.ts: every bomber counts against ships; switched in any month.)
+    everyhitrule: (s) => setEveryHit(s, true),
     // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
     // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
     // day; the rules themselves are off until these or the options rows turn them on.)
