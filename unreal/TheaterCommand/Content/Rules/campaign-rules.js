@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cce2ae6d3 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3891c9894 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -76688,7 +76688,7 @@
       out.push("The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.");
     } else if (kind === "ground") {
       const dug = g2.regions[target].units.some((u) => !u.dead && u.dug && atWar(g2, nat, u.nat));
-      if (Math.round(fc.cut * 100) < 1) out.push(`Too few bombers would get through to do the troops ${where3()} harm.`);
+      if (Math.round(fc.cut * 100) < 1) out.push(`Too few bombers would get through to do the troops ${where3()} harm. Send more groups along, or pick another target.`);
       else out.push(`The troops ${where3()} should be worn down by about ${pct6(fc.cut)}${dug ? " (less where they are dug in)" : ""}, and lose some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
     }
     return out;
@@ -98128,7 +98128,7 @@
       }
       value += cut3 * divs4 * G5.value;
       const whom = foes.length === 1 ? foes[0].name : `the ${foes.length} corps`;
-      result = (rule ? Math.round(cut3 * 100) > 0 : cut3 > 0) ? `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut3)}${foes.some((c) => c.dug) ? ", less where they are dug in" : ""}. They fight the weaker for it until they have rested.` : rule ? cut3 > 0 ? "The raids did the troops little harm." : "The raids did the troops no harm." : foes.length && through3 + low3 > 0 ? `The raids did not wear down ${whom} at ${placeName(r.name)}.` : "The aircraft found little to hit.";
+      result = (rule ? Math.round(cut3 * 100) > 0 : cut3 > 0) ? Math.round(cut3 * 100) === 0 ? `The raids wore down ${whom} at ${placeName(r.name)} by less than 1%: too few aircraft got through to trouble so many men.` : `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut3)}${foes.some((c) => c.dug) ? ", less where they are dug in" : ""}. They fight the weaker for it until they have rested.` : rule ? cut3 > 0 ? "The raids did the troops little harm." : "The raids did the troops no harm." : foes.length && through3 + low3 > 0 ? `The raids did not wear down ${whom} at ${placeName(r.name)}.` : "The aircraft found little to hit.";
     } else {
       const S6 = AIR.damage.shipping;
       const frac = Math.min(S6.maxSink, S6.sink * (through3 / (through3 + S6.scale)));
@@ -187859,6 +187859,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
           take3(/(\d+)% chance of cutting the railway/, (m) => `${m[1]}%`, "chance the railway is cut");
           take3(/(\d+)% chance of wrecking a factory/, (m) => `${m[1]}%`, "chance a factory is wrecked");
           take3(/worn down by about (\d+)%/, (m) => `−${m[1]}%`, "of the troops' rest");
+          take3(/Too few bombers would get through to do the troops/, () => "under 1%", "of the troops' rest");
           take3(/break down about (\d+)% of the works/, (m) => `−${m[1]}%`, "of the town's works");
           take3(/(\d+)% of the town guard/, (m) => `−${m[1]}%`, "of the town guard");
           take3(/Fighter odds (\d+(?:\.\d+)?) to 1/, (m) => `${m[1]} to 1`, "fighter odds going in");
