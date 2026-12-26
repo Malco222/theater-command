@@ -2629,7 +2629,7 @@ struct FDiplomacy
 	FString ClaimsLead; // what the Powers view says above them: empty where there is nothing to say
 	FString Help; // what courting does
 	int32 Capital = 0;
-	int32 Income = 0;
+	double Income = 0.0; // political capital a month, to a tenth
 	int32 Cap = 0;
 	int32 Partners = 0;
 	int32 Cost = 0;

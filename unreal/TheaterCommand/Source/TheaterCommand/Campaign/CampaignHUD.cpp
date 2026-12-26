@@ -20216,7 +20216,7 @@ namespace
 							SNew(SBox).WidthOverride(27.0f).HeightOverride(18.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("fighters in reach") : TEXT("fighters rise"))];
+					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("enemy fighters in reach") : TEXT("fighters rise"))];
 					Forecast->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 14.0f, 9.0f))
@@ -22232,7 +22232,9 @@ namespace
 
 		static FText DiplomacySummary(const FDiplomacy& Office)
 		{
-			FString Line = FString::Printf(TEXT("%d more each month, up to %d.  "), Office.Income, Office.Cap);
+			const FString More = FString::Printf(TEXT("%s%g"), Office.Income < 0.0 ? TEXT("\u2212") : TEXT(""), FMath::Abs(Office.Income));
+			FString Line = Office.Capital >= Office.Cap && Office.Income > 0.0 ? FString::Printf(TEXT("As much as you can hold: spend some, and %s more comes each month.  "), *More)
+				: FString::Printf(TEXT("%s more each month, up to %d.  "), *More, Office.Cap);
 			if (Office.Bloc.Contains(TEXT("Axis")) || Office.Bloc.Contains(TEXT("Allies")))
 			{
 				Line += FString::Printf(TEXT("%d trade partner%s.  "), Office.Partners, Office.Partners == 1 ? TEXT("") : TEXT("s"));
@@ -22801,7 +22803,7 @@ namespace
 			DiplomacyHead->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 12.0f, 8.0f)
 			[
 				SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("Every country stands somewhere between the two blocs. The dot is its public opinion: past the inner marks it leans and trades with that side, past the outer marks it joins. ") + Office.Help))
+				.Text(FText::FromString(TEXT("Every country stands somewhere between the two blocs. The dot is its public opinion: past the inner marks it leans to that side, past the outer marks it joins. ") + Office.Help))
 			];
 			DiplomacyHead->AddSlot().AutoHeight().Padding(250.0f, 0.0f, 186.0f, 6.0f)
 			[
