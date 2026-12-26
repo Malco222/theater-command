@@ -295,6 +295,19 @@ namespace ShipCrew
 		return true;
 	}
 
+	bool Fleet::DoorsOf(int Id, std::vector<DoorNow>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		const std::vector<Doorway>& Hers = It->second.Her->Gong.Doors;
+		for (size_t K = 0; K < Hers.size(); ++K)
+		{
+			if (Hers[K].bShut) Out.push_back({ static_cast<int>(K), Hers[K].Sill, It->second.Men.Open(K) });
+		}
+		return !Out.empty();
+	}
+
 	bool Fleet::Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out)
 	{
 		Out.clear();

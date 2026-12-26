@@ -911,6 +911,9 @@ private:
 	/** (Row "shipalarm", Battle/ShipAlarm.h.) Each frame: the alarms and shouts due now begun on their ships, those that
 	 * sound moved with them, and one cut short whose ship is lost. */
 	void ShipAlarms();
+	/** (Row "seaclose", Battle/SeaClose.h.) Each frame: the waves on the ships' sides, the water of the misses coming down, the
+	 * ships that fill and go under and the men who run, heard from where the eye is. */
+	void SeaFromClose();
 	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40, its rounds'
 	 * metres a second), heard as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
 	void GunFired(int32 Key, int32 Slot, const FVector& At, double Mv);

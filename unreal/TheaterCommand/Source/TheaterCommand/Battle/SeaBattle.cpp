@@ -6,6 +6,7 @@
 #include "Battle/DeckCrewCore.h"
 #include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
 #include "Battle/SeaAlarm.h" // (row "shipalarm")
+#include "Battle/SeaCloseHeard.h" // (row "seaclose")
 #include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
@@ -149,6 +150,11 @@ struct FSeaBattleState
 	double DeepDipDb = 0.0, FarBedShare = 1.0;
 	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
 	ShipAlarm::Watch Alarm;
+	/** (Row "seaclose".) The sea and the ships from close by; bOn false, and nothing in it, with the row off. DeckFalls: the
+	 * water this step's misses throw on decks; FeetAt: when the men who run are next looked at (RealT). */
+	SeaClose::Ears Close;
+	std::vector<SeaDeluge::Fall> DeckFalls;
+	double FeetAt = 0.0;
 	/** (Row "deepsound", shipLightGuns.) The ships' light guns, each size with takes of its own; bOn false with either off. */
 	ShipGunSound::Guns LightGuns;
 };
@@ -2219,6 +2225,19 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 				SoundOf(FName(UTF8_TO_TCHAR(Name.c_str())));
 			}
 		}
+		BattleMix::ReadSeaClose(MixText, Seed, S.Close); // (row "seaclose")
+		if (S.Close.bOn)
+		{
+			TWeakObjectPtr<ASeaBattle> Weak(this);
+			S.Close.Dice.Has = [Weak](const std::string& Name) { return Weak.IsValid() && Weak->SoundOf(FName(UTF8_TO_TCHAR(Name.c_str()))) != nullptr; };
+			int32 There = 0;
+			const std::vector<std::string> Takes = S.Close.Names();
+			for (const std::string& Name : Takes)
+			{
+				There += SoundOf(FName(UTF8_TO_TCHAR(Name.c_str()))) != nullptr;
+			}
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: the sea from close by has %d of its %d recordings (-TheaterSeaClose)."), There, static_cast<int32>(Takes.size()));
+		}
 		if (!Mix.IsValid())
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/Sound/mix.json is missing: the battle is silent."));
@@ -3865,6 +3884,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			Under->Effect(E, S.Show, Now, bSkip); // U1 hook (under water): the bursts, an ahead salvo's bombs, her end
 		}
 		SeaAlarm::Hear(E, S.Show, RealT, bSkip, S.Alarm); // (row "shipalarm": the blows, the ends and the sonar's finds)
+		if (S.Close.bOn && !bSkip && Eye)
+		{
+			// (row "seaclose": the water of a miss coming down again, an aircraft into the sea)
+			const FVector Ear = Eye->GetActorLocation();
+			SeaClose::Hear(E, RealT, bSplashRows, Speed, [this, &Ear](const SeaClose::Place& Is) { return FVector::Dist(World(Is.X, Is.Y, Is.Z), Ear) / UnitsPerMetre; }, S.Close);
+		}
 		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
 		const FVector OnSea = World(E.At.X, E.At.Y, 0.0);
 		// What lasts, played even while a picture run skips ahead: every hit on the ship it struck, a ship's end, the
@@ -4127,7 +4152,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench); // (its water coming down on a ship beside it)
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)
 					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
@@ -4163,7 +4188,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench);
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr);
 					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
@@ -8924,6 +8949,10 @@ void ASeaBattle::SayThreadsAndLook() const
 	const FString Look(UTF8_TO_TCHAR(SeaLookSwitches::Line(SeaLook).c_str()));
 	UE_LOG(LogTheater, Display, TEXT("%s"), *Look);
 	FHeavyWeather::Say(Weather); // S6 hook (bow spray): its sheets and the most puffs alive, once a battle
+	if (State.IsValid() && State->Close.bOn)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: heard from close by: %s."), *SeaParts::Wide(State->Close.Line())); // (row "seaclose")
+	}
 	if (bMarksPool) // (the release 2 ocean plan, step 1(a): DrawMarks' meshes, what each was sent, once a battle)
 	{
 		const FString Pools(UTF8_TO_TCHAR(SeaMarksPool::Line(FoamShape, MarksShape).c_str()));
@@ -9662,6 +9691,68 @@ void ASeaBattle::LightGunsHeard()
 	}
 }
 
+void ASeaBattle::SeaFromClose()
+{
+	FSeaBattleState& S = *State;
+	if (!S.Close.bOn || !Eye)
+	{
+		return;
+	}
+	const FVector Ear = Eye->GetActorLocation();
+	const SeaClose::Metres Off = [this, &Ear](const SeaClose::Place& At) { return FVector::Dist(World(At.X, At.Y, At.Z), Ear) / UnitsPerMetre; };
+	std::vector<HullSea::Hit> Hits;
+	if (Weather)
+	{
+		FHeavyWeather::HitsOf(Weather, S.BattleT, Hits);
+	}
+	else if (ShipsSea)
+	{
+		ShipsSea->TakeHits(Hits); // (no spray made: nobody else takes them)
+	}
+	std::vector<SeaClose::Cue> Play;
+	if (bSkipping)
+	{
+		S.Close.Drop();
+	}
+	else
+	{
+		for (const SeaDeluge::Fall& Fall : S.DeckFalls)
+		{
+			const SeaClose::Place At{ Fall.X, Fall.Y, 6.0 };
+			S.Close.Aboard(RealT, Fall.After, At, Off(At), Speed);
+		}
+		S.Close.Waves(RealT, SeaClose::Blows(Hits, Off), Play);
+		S.Close.Sinks(RealT, SeaClose::Sinkings(S.Show, Off), Play);
+		if (Stage && S.Close.HearsFeet() && (RealT >= S.FeetAt || RealT < S.FeetAt - 1.0))
+		{
+			S.FeetAt = RealT + 0.1;
+			std::vector<SeaClose::Runner> Men;
+			std::vector<SeaClose::Door> Doors;
+			std::vector<ShipCrew::Runner> Running;
+			std::vector<ShipCrew::DoorNow> Hers;
+			for (const SeaShow::ShipOut& Ship : S.Show.Ships())
+			{
+				// (only aboard a ship the ear is beside: nobody's feet carry further)
+				if (Ship.bShown && Off({ Ship.At.X, Ship.At.Y, 8.0 }) < 0.5 * Ship.Long + 120.0)
+				{
+					Running.clear();
+					Hers.clear();
+					Stage->CrewRuns(Ship.Key, Running);
+					Stage->CrewDoors(Ship.Key, Hers);
+					SeaClose::Feet(Ship, Running, Hers, Off, Men, Doors);
+				}
+			}
+			S.Close.Boots(RealT, Men, Doors, Play);
+		}
+		S.Close.Due(RealT, Play);
+	}
+	S.DeckFalls.clear();
+	for (const SeaClose::Cue& Cue : Play)
+	{
+		SoundNow(FName(*SeaParts::Wide(Cue.Take)), World(Cue.At.X, Cue.At.Y, Cue.At.Z), FName(*SeaParts::Wide(Cue.Family)), SeaParts::FromDb(Cue.Db), 0.0);
+	}
+}
+
 void ASeaBattle::ShipAlarms()
 {
 	if (bSeaOpening && BeganAt < 0.0)
@@ -9925,6 +10016,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		}
 	}
 	ShipAlarms(); // (row "shipalarm")
+	SeaFromClose(); // (row "seaclose")
 	LightGunsHeard();
 	RefilterSounds();
 	Beds();

@@ -24,7 +24,7 @@ UNITS=(Battle/SeaDirector Battle/SeaGrand Battle/SeaDayCore Battle/SeaLive Battl
 # (what the ships' models and their crews are read with, built with fewer questions asked: their own tests ask them)
 SHIPS=(Battle/ShipDecks Battle/ShipGunMounts Battle/ShipFineCore Battle/ShipPaintCore Battle/LandJson Battle/ShipCrewCore Battle/ShipCrewStations Battle/ShipCrewMen Battle/SeaSailors Battle/LandMen Battle/LandHands
   Battle/LandTeamGun Battle/LandKit Battle/LandFeed Battle/ShipCrewFleet Battle/FleetSpray
-  Battle/HullSea Battle/HullSeaRide Battle/HullWash)
+  Battle/HullSea Battle/HullSeaRide Battle/HullWash Battle/FleetWake)
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
 printf '%s\n' "${UNITS[@]}" | xargs -P4 -I{} sh -c "nice -n 10 ${CXX:-g++} $FLAGS -ffunction-sections -I'$SRC' -c '$SRC/{}.cpp' -o '$OUT/obj/'\$(basename {}).o"
 printf '%s\n' "${SHIPS[@]}" | xargs -P4 -I{} sh -c "nice -n 10 ${CXX:-g++} -std=c++20 -O2 -ffunction-sections -I'$SRC' -c '$SRC/{}.cpp' -o '$OUT/obj/'\$(basename {}).o"
