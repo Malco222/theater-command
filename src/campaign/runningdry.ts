@@ -115,6 +115,13 @@ function lineSaid(l: ResLine, lanes: Lane[]): string {
 /** The largest lines of one side of the books, three at most. */
 const largest = (ls: ResLine[], lanes: Lane[]): string => ls.filter((l) => l.amount >= 0.05).sort((a, b) => b.amount - a.amount).slice(0, 3).map((l) => lineSaid(l, lanes)).join(', ');
 
+/**
+ * Depots that hold all they can while more comes in than goes out: the rest is not kept (resources.ts, the stock is cut to
+ * its cap). (The screens' check, 26 December 2026: "346.4 lies in the supply depots, and the stock is growing", and one
+ * line on "The depots hold 346.4".)
+ */
+export const dryFull = (b: Book): boolean => b.net > 0.05 && b.cap > 0 && b.stock + 0.05 >= b.cap;
+
 /** How the stock stands, in a sentence. */
 export function dryStands(b: Book, state: DryState): string {
   const oil = b.good === 'oil', who = oil ? 'the forces need' : 'the country needs', word = oil ? 'oil' : 'supply';
@@ -122,6 +129,7 @@ export function dryStands(b: Book, state: DryState): string {
   if (state === 3 && shortNow(b)) return `The ${word} depots are empty, and ${onlyPc(b.met)} of what ${who} came in as this month opened: ${flow}.${b.net >= 0 ? ' At that rate the need is met again next month.' : ''}`;
   if (state === 3) return `The need is met again, but only ${num(b.stock)} lies in the depots, less than a month's use: ${flow}. One lane lost, or one more fleet at sea, and it is short again.`;
   const left = monthsLeft(b);
+  if (dryFull(b)) return `The ${word} depots are full, with ${num(b.stock)} in them. ${flow}, and what is over cannot be kept.`;
   if (!Number.isFinite(left)) return `${num(b.stock)} lies in the ${word} depots, and the stock is ${b.net > 0.05 ? 'growing' : 'steady'}: ${flow}.`;
   // (The playtest of 25 December 2026: the headline names the month the depots are empty, dryLasts, and "empty in 1
   // month" under "empty in February" in December read as two answers. The whole months they still last are said.)
