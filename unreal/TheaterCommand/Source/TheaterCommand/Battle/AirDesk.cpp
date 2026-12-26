@@ -172,7 +172,7 @@ namespace AirDesk
 		if (Head.bOver) return 0.0;
 		if (bQuestion)
 		{
-			Tag = "HELD WHILE THE QUESTION STANDS";
+			Tag = "PAUSED WHILE YOU DECIDE";
 			return 0.0;
 		}
 		if (bFlyover)
@@ -183,7 +183,7 @@ namespace AirDesk
 		}
 		if (Speed <= 0.0)
 		{
-			Tag = "HELD";
+			Tag = "PAUSED";
 			return 0.0;
 		}
 		// (the player's pace: his button's, the share of it SetRealPace runs, 1 unless the slower pace is on; multiplied
@@ -555,7 +555,18 @@ namespace AirDesk
 			Out.AimState = H.Ratio >= 1.0 ? "So far its bombs have done more than the raid has cost" : "So far the raid has cost more than its bombs have done";
 		}
 		Out.AimLost = "Aircraft lost: yours " + std::to_string(Lost) + ", " + Out.TheirSide + " " + std::to_string(TheirLost);
-		if (Mine.At >= 0.75)
+		// (every squadron of his out of the fight: nothing is left to break off, and no warning of it either. It stood for
+		// minutes over a raid that had bombed and was flying home, and under YOU WON)
+		int Pressing = 0, His = 0;
+		for (const auto& Pair : Shown)
+		{
+			const AirShow::Group& G = Pair.second;
+			if (G.Side != MyIndex) continue;
+			++His;
+			Pressing += G.Doing != AirShow::Act::Down && G.State != "withdrawn" && G.State != "routing" && G.Job != "home" ? 1 : 0;
+		}
+		Out.bAllHome = His > 0 && Pressing == 0;
+		if (Mine.At >= 0.75 && !H.bOver && !Out.bAllHome)
 		{
 			Out.NearLine = MyIndex == 0 ? "Your raid is near breaking off" : "Your fighters are near breaking off";
 			if (Mine.Why == "ammo") Out.NearLine += ": short of ammunition";
@@ -792,12 +803,14 @@ namespace AirDesk
 		// (release 2, the scramble offer: read for the defender, the raid is the enemy's to hand over, the fight his, and
 		// the chance the staff give him his own, not the raider's)
 		const bool bDefending = DefendRead();
-		std::string Q = bSky || bDefending ? "Hand the fight to the staff?" : "Hand the raid to the staff?";
+		std::string Q = bSky || bDefending ? "Hand the fight to your staff?" : "Hand the raid to your staff?";
 		// (SetLanded: the battle's own chance, not the one the bar shows while the bombs fall: he decides by it)
 		const double Raiders = bLanded ? HeadRead.Chance : HeadNow.Chance;
 		const double Yours = bDefending ? 1.0 - Raiders : Raiders;
-		if (!HeadNow.bFired) return Q + " No shot has been fired: they settle the whole raid at once. They give you about " + Percent(Yours) + " to win it.";
-		return Q + " They settle the rest at once, from where it stands now. They give you about " + Percent(Yours) + " to win it.";
+		const long Of = std::lround(100.0 * std::clamp(Yours, 0.0, 1.0));
+		const std::string Gives = Of <= 1 ? " Your staff sees almost no chance of winning it." : Of >= 99 ? " Your staff is almost certain to win it." : " Your staff gives you about " + Percent(Yours) + " to win it.";
+		if (!HeadNow.bFired) return Q + " No shot has been fired: the whole raid is settled at once." + Gives;
+		return Q + " The rest is settled at once, from where it stands now." + Gives;
 	}
 
 	Subject Choose(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Firing, const AirShow::Vec& Near, int Avoid)

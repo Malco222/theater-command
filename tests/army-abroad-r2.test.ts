@@ -144,11 +144,13 @@ describe('a goal town under threat', () => {
   });
 
   it('beside the town it is told as beside it, where the enemy has a real chance of taking it', () => {
-    const g = egypt(16, 'El Alamein'), x = row(list(g), GOAL)!; // (cut off from its supplies there)
-    // (Alexandria stands beside El Alamein too, and shares the row as above.)
-    expect(x.t).toBe('2 TOWNS OF YOURS ARE THREATENED');
+    const g = egypt(16, 'El Alamein'), rows = list(g), x = row(rows, GOAL)!; // (cut off from its supplies there)
+    // (Alexandria stands beside El Alamein too. 26 December 2026, the two lines joined: a stronger enemy beside it has
+    // its own row, with how strong and what help can come, so this row leaves it out: each town is said once.)
+    expect(x.t).toBe('CAIRO IS THREATENED');
     expect(x.tip).toContain('stands at El Alamein, beside Cairo, and can attack it next month.');
-    expect(x.tip).toMatch(/ The enemy threatens Alexandria too\.$/);
+    expect(x.tip).not.toContain('Alexandria');
+    expect(rows.filter((r) => /ALEXANDRIA/.test(r.t)).map((r) => r.t)).toEqual(['A STRONGER ENEMY BESIDE ALEXANDRIA']);
     // (The playtest of 25 December 2026, its fourth round: red for sixteen months in a row, at 0 to 3 chances in a hundred.)
     const weak = egypt(1, 'El Alamein');
     expect(goalThreats(weak, 'UK')).toMatchObject([{ how: 'beside', by: 'ITA' }]);

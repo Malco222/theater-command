@@ -45,9 +45,10 @@ namespace AirHudWords
 	 * attack, as the battle shown has them. Won: the side the end names (0 the raid's, 1 the defence's, -1 not over).
 	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
 	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
-	 * under her fires and never going down. */
+	 * under her fires and never going down. MyChance: the rules' forecast for him as the screen shows it (under 0: none), which
+	 * the word never goes against. */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false, int ShipsAblaze = 0);
+		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0);
 
 	/**
 	 * A line of the after card with its long lists of squadrons cut short: "the A, the B, the C and 8 more came late to the
@@ -102,8 +103,14 @@ namespace AirHudWords
 		return Out + Line.substr(Told);
 	}
 
-	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
+	/** "Your chance now: about 27% (56% at the start)", "Your chance now: almost none"; Card under 0 where the raid had no card. */
 	std::string ChanceLine(double Card, double Now);
+	/** The clock's own fast run as a notice, no button: "Running fast until the fighters meet" for its tag "×10 UNTIL THE
+	 * FORMATIONS MEET"; any other tag as it is. */
+	std::string FastSays(const std::string& Tag);
+	/** The result card's verdict in the land battle's words: "A NARROW VICTORY", "A VICTORY", "A DECISIVE DEFEAT". Level in
+	 * capitals ("CLOSE VICTORY"); Ratio, the rules' own measure at the end (AirFeed::Top::Ratio). */
+	std::string Verdict(const std::string& Level, double Ratio);
 
 	/** One dispatch, or several of a kind gathered into one line. */
 	struct Told

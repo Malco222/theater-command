@@ -55,12 +55,12 @@ describe('ODDS-10: an army worn out is spent, one half running is routed', () =>
     expect(o.how).toBe('spent');
     expect(o.broke).toBe('def');
     expect(o.brokeBy?.by).toBe('worn');
-    expect(o.lines[0]).toMatch(/^The French defence gave up the ground after .+ of fighting: it had lost about \d+% of its men along the whole line, as much as a defence will pay/);
+    expect(o.lines[0]).toMatch(/^The French defence gave up the ground after .+ of fighting: it had lost about \d+% of its men along the whole line, more than it could stand/);
     expect(o.lines.join(' ')).not.toMatch(/rout|broke/);
     // (an attack called off)
     const d = fight(FOUR(19));
     expect([d.winner, d.how, d.broke, d.brokeBy?.by]).toEqual(['def', 'spent', 'att', 'worn']);
-    expect(d.lines[0]).toMatch(/^The German attack was called off after .+ of fighting: it had lost about \d+% /);
+    expect(d.lines[0]).toMatch(/^Your attack was called off after .+ of fighting: it had lost about \d+% /);
   }, 300_000);
   it('half of it running or gone: a rout, as before', () => {
     const o = fight(FOUR(20));

@@ -341,7 +341,7 @@ namespace
 		Check(Count(Hud, "if (!S.bStraightIn || !S.bFlying || S.GlideT >= 0.0)") == 1 && Count(Hud, "if (!S.bStraightIn || !S.Cut.Hurries())") == 1 && Count(Hud, "return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !S.Desk.AtTheLights() && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);") == 1,
 			"with the row off none of the three does anything");
 		Check(Count(Battle, "if (S.FlyT < S.Fly.Length() || FilmCuts())") == 1 && Count(Battle, "S.bFilmCut = true;") == 1 && Count(Battle, "if (!FilmCuts())") == 1, "the film keeps its last pose while it goes dark; a key ends it into the blink, or into the short glide where they have met");
-		Check(Count(Battle, "S.Clock.bPass = PassGoesOn();") == 1 && Battle.find("S.Clock.bPass = PassGoesOn();") < Clock && Count(Hud, "(Head.Contact >= 0.0 && !Head.bWinding && !PassGoesOn())") == 1 && Count(Hud, "if (S.bPassing && CalmNow() < AirMoments::CalmLeft)") == 1 && Count(Hud, "S.bPassing = true;") == 1 && Count(State, "bool bPassing = false;") == 1,
+		Check(Count(Battle, "S.Clock.bPass = PassGoesOn();") == 1 && Battle.find("S.Clock.bPass = PassGoesOn();") < Clock && Count(Hud, "((Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !PassGoesOn())") == 1 && Count(Hud, "if (S.bPassing && CalmNow() < AirMoments::CalmLeft)") == 1 && Count(Hud, "S.bPassing = true;") == 1 && Count(State, "bool bPassing = false;") == 1,
 			"a quiet stretch is passed over only after N, and asked about before every step of it");
 		Check(Count(Screen, "if (!S.Cut.Straight())") == 1 && Count(Screen, "if (S.bStraightIn && S.Cut.Cover() > 0.0)") == 1, "the screen draws the black alone, over the film's frame too");
 	}

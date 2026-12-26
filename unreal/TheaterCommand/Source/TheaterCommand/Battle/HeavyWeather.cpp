@@ -155,11 +155,11 @@ void FHeavyWeather::HitsOf(TUniquePtr<FHeavyWeather>& Held, double Now, std::vec
 }
 
 void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
-                           const TMap<int32, double>& DrawnLong, std::vector<SeaDeluge::Fall>* Told)
+                           const TMap<int32, double>& DrawnLong, bool bFilmed, std::vector<SeaDeluge::Fall>* Told)
 {
 	using namespace HeavyWeatherParts;
 	const double High = Kit && Stage && Kit->HasFilmFling() ? SeaDeluge::HighOf(Row) : 0.0;
-	if (!(High > 0.0) || FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM))
+	if (!(High > 0.0) || (!bFilmed && FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM)))
 	{
 		return;
 	}

@@ -13,6 +13,7 @@
 //   - the pursuit ends by the field, by either player's word, or by a clock of its own, a day's length from the break.
 // What is tested here is that, and that the game hears of it (the live recording's views and its last delta).
 import { describe, expect, it } from 'vitest';
+import { aboutMen } from '../src/battle/core/result';
 import { livePiece, type LiveDelta } from '../src/battle/land/live';
 import { PIECES, ticketOf } from '../src/battle/land/pieces';
 import { LAND } from '../src/battle/land/rules';
@@ -106,10 +107,10 @@ describe('fighting on after the break (pursue)', () => {
       expect(after.broke).not.toBe(after.by);
       expect(sim.log.some((e) => e.what === 'land:ask')).toBe(false);
       // An order refused while he chooses says he must choose first; the other side's refusal is not the aftermath's to explain.
-      expect(sim.afterWhy(c.winner)).toBe(`Choose first: pursue ${after.broke[0].toLowerCase()}${after.broke.slice(1)}, or end the battle.`);
+      expect(sim.afterWhy(c.winner)).toBe(`Choose first: chase ${after.broke[0].toLowerCase()}${after.broke.slice(1)}, or end the battle.`);
       expect(sim.afterWhy(other(c.winner))).toBeNull();
       // (and ALL FALL BACK's greyed button says it in the UI director's words, 21:27Z)
-      expect(sim.fallBackWhy(c.winner)).toBe(`${after.broke} has broken: pursue it, or end the battle.`);
+      expect(sim.fallBackWhy(c.winner)).toBe(`${after.broke} has broken: chase it, or end the battle.`);
       expect(sim.fallBackWhy(other(c.winner))).toBe('Your army has broken and is already falling back.');
       expect(after.until).toBeUndefined();
     }
@@ -143,8 +144,8 @@ describe('fighting on after the break (pursue)', () => {
       expect(sim.aftermath!.phase).toBe('pursue');
       const until = c.t + sim.ticket.limit;
       expect(sim.view().after).toMatchObject({ phase: 'pursue', until: Math.round(until * 100) / 100 });
-      expect(sim.fallBackWhy(c.winner)).toBe('Your army is pursuing: to stop, call off the pursuit.');
-      expect(sim.log[sim.log.length - 1]).toMatchObject({ what: 'land:pursuit', text: 'Your army takes up the pursuit.' });
+      expect(sim.fallBackWhy(c.winner)).toBe('Your army is chasing them: to stop, end the chase.');
+      expect(sim.log[sim.log.length - 1]).toMatchObject({ what: 'land:pursuit', text: 'Your army goes after them.' });
       // (his own orders in a pursuit are refused for their own reasons, never the aftermath's)
       expect(sim.afterWhy(c.winner)).toBeNull();
       // He cannot hand a decided day to the staff, nor pull his whole army out of it.
@@ -194,15 +195,15 @@ describe('fighting on after the break (pursue)', () => {
       expect(o.pursued!.took).toBeCloseTo(took / P, 3);
       expect(['left', 'off', 'time', 'spent']).toContain(o.pursued!.ended);
       // The after card: how long he pursued and what it cost them, under the break's line; the strength line counts both.
-      expect(o.lines[1]).toMatch(/^Your army pursued (the|their) .*army for (half a minute|a minute( and a half)?|\w+( and a half)? minutes) (but did it no more harm|and cost it [\d,]+ more men, (about \d+%|less than 1%) of its strength|and cost it (about \d+%|less than 1%) more of its strength)\.$/);
-      if (o.pursued!.took >= 1e-4 && o.pursued!.men >= 1) expect(o.lines[1]).toContain(` ${o.pursued!.men.toLocaleString('en-GB')} more men, `);
-      expect(o.lines.some((l) => l.includes(c.off.how === 'rout' ? 'counting the rout and the pursuit' : 'counting the pursuit'))).toBe(c.off.lines.some((l) => l.includes("By the day's end")));
+      expect(o.lines[1]).toMatch(/^Your army chased (the|their) .*army for (half a minute|a minute( and a half)?|\w+( and a half)? minutes) (but did it no more harm|and cost it (about )?[\d,]+ more men, (about \d+%|less than 1%) of its strength|and cost it (about \d+%|less than 1%) more of its strength)\.$/);
+      if (o.pursued!.took >= 1e-4 && o.pursued!.men >= 1) expect(o.lines[1]).toContain(` ${aboutMen(o.pursued!.men)} more men, `);
+      expect(o.lines.some((l) => l.includes(c.off.how === 'rout' ? 'counting the rout and the chase' : 'counting the chase'))).toBe(c.off.lines.some((l) => l.includes("By the day's end")));
       // And its last dispatch, by how it ended.
       const said = sim.log.filter((e) => e.what === 'land:pursuit').map((e) => e.text);
       ends.push(o.pursued!.ended);
-      if (o.pursued!.ended === 'time') { expect(said[said.length - 1]).toBe('The pursuit has run its course.'); expect(sim.t).toBeGreaterThanOrEqual(until - 1); }
+      if (o.pursued!.ended === 'time') { expect(said[said.length - 1]).toBe('The chase has run its course.'); expect(sim.t).toBeGreaterThanOrEqual(until - 1); }
       if (o.pursued!.ended === 'left') expect(said[said.length - 1]).toMatch(/^The last of (the|their) .*army has left the field\.$/);
-      if (o.pursued!.ended === 'spent') expect(said[said.length - 1]).toBe('Your army can pursue no further, and the pursuit ends.');
+      if (o.pursued!.ended === 'spent') expect(said[said.length - 1]).toBe('Your army can go no further, and the chase ends.');
       // (a block that had fled before the break was not on the field at it)
       for (const u of goneBefore) expect(['gone', 'withdrawn']).toContain(u.state);
     }
@@ -247,7 +248,7 @@ describe('fighting on after the break (pursue)', () => {
     // Called off after two seconds, it lets the broken army off no lighter than ending at the break would have.
     expect(sim.over!.lost[other(c.winner)]).toBeGreaterThanOrEqual(c.off.lost[other(c.winner)] - 1e-9);
     const said = sim.log.filter((e) => e.what === 'land:pursuit').map((e) => e.text);
-    expect(said[said.length - 1]).toBe('Your army calls off the pursuit.');
+    expect(said[said.length - 1]).toBe('Your army ends the chase.');
   });
 
   it('a player whose army broke may pick the way back and hurry, and no more', () => {
@@ -268,7 +269,7 @@ describe('fighting on after the break (pursue)', () => {
     // Why, in the general's note; and the dispatch that told him who pursues and where to go.
     expect(sim.afterWhy(me)).toBe('Your army has broken: it can only fall back. Choose its way back, or hurry it.');
     expect(sim.afterWhy(them)).toBeNull();
-    expect(sim.log.filter((e) => e.what === 'land:pursuit')[0].text).toMatch(/^(The|Their) .*army takes up the pursuit\. Get your men back to your own edge of the field\.$/);
+    expect(sim.log.filter((e) => e.what === 'land:pursuit')[0].text).toMatch(/^(The|Their) .*army goes after yours\. Get your men back to your own edge of the field\.$/);
     // A point FORWARD of it and to one side: it goes back all the same, by that side, at the double.
     const forward = me === 'att' ? Math.min(sim.field.h - 20, u.y + 400) : Math.max(20, u.y - 400);
     const aside = Math.max(100, Math.min(sim.field.w - 100, u.x + (u.x < sim.field.w / 2 ? 300 : -300)));
@@ -284,7 +285,7 @@ describe('fighting on after the break (pursue)', () => {
     run(sim);
     expect(sim.over!.pursued).toBeDefined();
     expect(sim.over!.broke).toBe(me);
-    expect(sim.over!.lines.some((l) => /^(The|Their) .*army pursued yours for /.test(l))).toBe(true);
+    expect(sim.over!.lines.some((l) => /^(The|Their) .*army chased yours for /.test(l))).toBe(true);
   });
 
   it('a player whose army broke may end the battle at any moment, and it costs him what staying would have', () => {
@@ -362,7 +363,7 @@ describe('the live battle after the break (pursue)', () => {
     expect(deltas.some((d) => d.events.some((e) => e.what === 'land:ask'))).toBe(false);
     // An order given before he has chosen is refused, and says he must choose first.
     expect(L.order({ do: 'hold', units: [] } as Command)).toBe(false);
-    expect(L.afterWhy()).toMatch(/^Choose first: pursue .*army, or end the battle\.$/);
+    expect(L.afterWhy()).toMatch(/^Choose first: chase .*army, or end the battle\.$/);
     // Asked again and again, the rules fight nothing more.
     const t0 = L.sim.t;
     const idle = L.tick(5, 100000);
@@ -401,7 +402,7 @@ describe('the live battle after the break (pursue)', () => {
     expect(third.L.order({ do: 'land:end' } as Command)).toBe(true);
     const bye = third.L.tick(5, 100000);
     expect(bye.end).toBe(bye.t);
-    expect(bye.events.map((e) => e.text)).toContain('Your army calls off the pursuit.');
+    expect(bye.events.map((e) => e.text)).toContain('Your army ends the chase.');
     expect((bye.views[bye.views.length - 1].over as FieldResult).pursued).toMatchObject({ ended: 'off' });
   }, 240000);
 });

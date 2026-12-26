@@ -1860,6 +1860,8 @@ struct FCampaignView
 	bool bWarMeeting = false;
 	/** (Release 2, joinwar.ts) 'Ask an ally to join your war': an ally at peace with an enemy of the player's can be asked to declare war on it. */
 	bool bJoinWar = false;
+	/** (Release 2, goodname.ts) 'Your word follows you': countries remember what the player did, allies call on a partner who fades, and he can leave his alliance. */
+	bool bGoodName = false;
 	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
 	bool bSecondFront = false;
 	/** (Release 2, ownarmy.ts) 'An offensive needs an army of its own': an offensive on a front where a computer staff has no troops of its own does not hold its army. */
@@ -1880,6 +1882,8 @@ struct FCampaignView
 	bool bNextWar = false;
 	/** (Release 2, fleetfront.ts) 'Fleets go back to the front': a fleet that withdrew from a bombed harbour, or that the war has left behind, moves its base forward again. */
 	bool bFleetFront = false;
+	/** (Release 2, wayover.ts) 'The way to an enemy overseas': his staff names the crossing to an enemy his army cannot march to, and his admirals and air staff work for the crossing he names. */
+	bool bWayOver = false;
 	/** (Release 2, islekeep.ts) 'Taken islands keep a guard': a computer staff's landing force stays on an island it took until the men left there could stop the strongest landing the enemy has within reach. */
 	bool bIsleKeep = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

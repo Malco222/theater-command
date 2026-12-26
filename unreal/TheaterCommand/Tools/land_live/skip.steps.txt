@@ -68,12 +68,12 @@ land-wait	2s
 land-key	n	does
 # 021: x4, to the end of the enemy's army
 land-key	3	running
-# 022: KEY: the question: that the enemy's army has broken, with PURSUE and END THE BATTLE, whole, and nothing of the reports or the
+# 022: KEY: the question: that the enemy's army has broken, with CHASE THEM and END THE BATTLE, whole, and nothing of the reports or the
 # names over it. No plate of the key N beside it. (Unanswered it ends the battle after ten seconds, so nothing may stand
 # between this step and the next)
 land-wait	broken
-# 023: PURSUE
-land-click	PURSUE	does
+# 023: CHASE THEM
+land-click	CHASE THEM	does
 # 024: KEY: the pursuit's one line in the middle at the top, with the minutes it lasts at the most and its button under it; the
 # reports keep to the left of it. Wrong: any word over another (the fault of 25 December)
 land-wait	5s

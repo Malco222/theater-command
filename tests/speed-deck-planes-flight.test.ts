@@ -3,10 +3,15 @@ import { vi } from 'vitest';
 
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
+// @ts-ignore (node's own, not typed here)
 import { spawnSync } from 'node:child_process';
+// @ts-ignore (node's own, not typed here)
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+// @ts-ignore (node's own, not typed here)
 import { tmpdir } from 'node:os';
+// @ts-ignore (node's own, not typed here)
 import { join } from 'node:path';
+// @ts-ignore (node's own, not typed here)
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import campaignMap from '../src/generated/campaign-map.json';
@@ -185,7 +190,7 @@ describe("the fighters on the map's decks in a plain form: the Mac flight (speed
     const dflt = night.split('\n').find((l) => l.startsWith('[ $# -gt 0 ] || set -- ')) ?? '';
     expect(dflt.length).toBeGreaterThan(100);
     expect(dflt).not.toContain('deckplanes');
-    const fn = night.slice(night.indexOf('deckplanes() {'), night.indexOf('\n# a held view beside the same view moving'));
+    const fn = night.slice(night.indexOf('deckplanes() {'), night.indexOf('\n# the hitch as the eye goes down over the armies'));
     expect(fn.match(/\bfly /g)).toHaveLength(1);
     expect(fn).toContain('fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/deck-planes.steps.txt" -TheaterScreenSize=medium -TheaterMapSize=100 -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.DeckPlanes=0,tc.Speed.SteadyGlide=0${DPMORE:+,$DPMORE}"');
     expect(fn).toContain('gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1');

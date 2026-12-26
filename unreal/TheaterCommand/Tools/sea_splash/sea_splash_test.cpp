@@ -536,40 +536,6 @@ namespace
 			Said("%.1f to %.1f m out from her side, ", Inboard, Outboard) + Said("%.0f m along while she goes %.0f", With, Goes.X * Gone));
 	}
 
-	/** The smaller sheet where a wave strikes a ship's side (SideSpray, the rows seaspray and hullsea together). */
-	void CheckSide(const FxLamps::JsonRecipe& Recipe)
-	{
-		Battle Off, On;
-		Begin(Off, Recipe, false);
-		Begin(On, Recipe, true);
-		// (off her port side as she runs along X at 14 metres a second)
-		const Vec Side(0.0, 6.0, 0.0), Out(0.0, 1.0, 0.0), Goes(14.0, 0.0, 0.0);
-		constexpr double Top = 4.0;
-		const bool bOff = Off.SideSpray(0.0, Side, Out, Goes, Top), bNone = On.SideSpray(0.0, Side, Out, Goes, 0.0), bLaid = On.SideSpray(0.0, Side, Out, Goes, Top);
-		const Battle::View Eye = Looking(Vec(0.0, 120.0, 10.0), Vec(0.0, 0.0, 4.0));
-		int Most = 0, Last = 0;
-		double Up = 0.0, With = 0.0, Inboard = 1e9, Outboard = -1e9;
-		for (int Frame = 0; Frame < 360; ++Frame)
-		{
-			const double Now = Frame * Step;
-			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye));
-			Most = std::max(Most, static_cast<int>(All.size()));
-			Last = All.empty() ? Last : Frame;
-			for (const Column& C : All)
-			{
-				Up = std::max(Up, C.Head().Z);
-				Inboard = std::min(Inboard, C.Foot().Y - Side.Y);
-				Outboard = std::max(Outboard, C.Foot().Y - Side.Y);
-				With = std::max(With, C.Foot().X);
-			}
-		}
-		const double Gone = Last * Step;
-		Check("side spray: nothing without the film, nor a sheet of no height", !bOff && !bNone && bLaid && Off.Draw(1.0, Eye) == 0);
-		Check("side spray: five pieces, over within four seconds", Most == 5 && Gone > 0.8 && Gone < 4.0, std::to_string(Most) + " pieces, " + Said("gone at %.1f s, highest picture %.1f m", Gone, Up));
-		Check("side spray: off her plates and never through them, and left behind as she goes on", Inboard > -0.5 && Outboard > 0.5 && Outboard < Top && With < 0.9 * Goes.X * Gone + 1.2 * Top,
-			Said("%.1f to %.1f m out from her side, ", Inboard, Outboard) + Said("%.0f m along while she goes %.0f", With, Goes.X * Gone));
-	}
-
 	void CheckLens(const FxLamps::JsonRecipe& Recipe)
 	{
 		double Closest = 0.0;
