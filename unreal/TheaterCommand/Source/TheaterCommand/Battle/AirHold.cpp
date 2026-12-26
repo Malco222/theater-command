@@ -44,12 +44,23 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 		if (G == Groups.end() || G->second.Doing == AirShow::Act::Down) continue;
 		const AirShow::PlaneOut* Middle = nullptr;
 		int Most = 0;
-		for (const AirShow::PlaneOut* A : In)
+		std::vector<int> Beside(In.size(), 0);
+		for (size_t I = 0; I < In.size(); ++I)
 		{
-			int Near = 0;
-			const double Box = BoxOf(*A);
-			for (const AirShow::PlaneOut* B : In) Near += Far2(*A, *B) <= Box * Box ? 1 : 0;
-			if (Near > Most) { Most = Near; Middle = A; }
+			const double Box = BoxOf(*In[I]);
+			for (const AirShow::PlaneOut* B : In) Beside[I] += Far2(*In[I], *B) <= Box * Box ? 1 : 0;
+			if (Beside[I] > Most) { Most = Beside[I]; Middle = In[I]; }
+		}
+		if (Now.bPart && !Now.bCut && Held.Group == Id && Held.Mid >= 0 && Most >= BoxLeast)
+		{
+			// (she it was found about, or she lost, the nearest to where she was)
+			double Least = 1e18;
+			for (size_t I = 0; I < In.size(); ++I)
+			{
+				const Vec Off = In[I]->At - Held.At;
+				const double Far = In[I]->Key == Held.Mid ? -1.0 : Off.Dot(Off);
+				if (Beside[I] >= std::max(1.0 * BoxLeast, MidKeep * Most) && Far < Least) { Least = Far; Middle = In[I]; }
+			}
 		}
 		const bool bStream = G->second.Dark.bTold;
 		if (bStream && Held.Group == Id && Held.Lead >= 0 && !Now.bCut)
@@ -97,6 +108,7 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 		F.At = Middle->At;
 		F.Reach = BoxOf(*Middle);
 		F.Lead = bStream ? Middle->Key : -1;
+		F.Mid = Middle->Key;
 		// (with their bombs still to drop they are what the battle is about; homeward and left alone, less than a good fight)
 		const bool bLaden = Laden * 2 > static_cast<int>(In.size());
 		F.Worth = (bLaden || AtIt > 0 ? 0.5 : 0.3) * std::min(Most, 12) + 2.0 * std::min(AtIt, 8) + (bLaden ? 6.0 : 0.0) + (Middle->Side == Now.MySide ? 2.0 : 0.0);

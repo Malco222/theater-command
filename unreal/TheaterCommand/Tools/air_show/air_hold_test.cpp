@@ -549,6 +549,38 @@ namespace
 			Check(bFirst && Next.bCut && *Next.Keys.begin() >= 106 && !Hold.Step(In.Planes, In.Groups, Told).bCut, "a stream by night: over to those miles down it in a cut, not a sweep", "");
 		}
 		{
+			// (torpedo planes homeward in a line abreast, two kilometres of it: now one end has one more beside it, now the other;
+			// then she the look was on is lost)
+			const auto Swings = [&Here](bool bPart) {
+				Sky In;
+				In.Put(1, 0, false, 18, Here, 60.0, true);
+				AirHold Hold;
+				AirHold::Told Told;
+				Told.bPart = bPart;
+				Told.Real = 0.05;
+				double Most = 0.0;
+				Vec Was;
+				for (int Frame = 0; Frame < 400; ++Frame)
+				{
+					for (size_t I = 0; I < In.Planes.size(); ++I)
+					{
+						const bool bFar = I >= 9, bLast = I % 9 == 8, bOut = (Frame / 40) % 2 == (bFar ? 1 : 0);
+						In.Planes[I].At = Here + Vec((bFar ? 2500.0 : 0.0) + 100.0 * static_cast<double>(I % 9), 5.0 * Frame - (bLast && bOut ? 3000.0 : 0.0), 0.0);
+					}
+					const AirHold::Aim& Its = Hold.Step(In.Planes, In.Groups, Told);
+					Vec Mid;
+					for (const AirShow::PlaneOut& P : In.Planes)
+						if (Its.Keys.count(P.Key)) Mid += P.At * (1.0 / static_cast<double>(Its.Keys.size()));
+					if (Frame > 0) Most = std::max(Most, std::fabs(Mid.X - Was.X));
+					Was = Mid;
+					if (Frame == 200) In.Drop(*std::next(Its.Keys.begin(), static_cast<std::ptrdiff_t>(Its.Keys.size() / 2)));
+				}
+				return Most;
+			};
+			const double Now = Swings(false), Steady = Swings(true);
+			Check(Steady <= 200.0 && Now > 2000.0, "a line abreast, two kilometres of it: the look stays with those it is on, and does not run from one end to the other", Said("%.0f m at the most from one frame to the next, %.0f without the row", Steady, Now));
+		}
+		{
 			// (nothing but fighters: one duel, and soon a fight elsewhere)
 			const auto Until = [&Here, &There](bool bPart) {
 				Sky In;

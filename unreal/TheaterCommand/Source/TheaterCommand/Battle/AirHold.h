@@ -77,6 +77,9 @@ public:
 	/** Where they are that loose the middle of them is empty sky, so the look is on one of them, with the others about her: she
 	 * so many pixels of 1920, until three have flown near one another for BetterS; one of the others counts whole from AboutPixels. */
 	static constexpr double LonePixels = 100.0, AboutPixels = 45.0;
+	/** (bPart) A formation's middle stays with the one it was found about until fewer than so much of the most are about her: of
+	 * fifteen torpedo planes in a line abreast every one had as many beside it as the next, and the look ran up and down it. */
+	static constexpr double MidKeep = 0.75;
 
 	struct Told
 	{
@@ -119,6 +122,9 @@ private:
 		/** (A stream by night, Group::Dark: each bomber flies her own way, so its thickest part is another from one frame to
 		 * the next) The bomber the look stays with while she is up and has company, else -1. */
 		int Lead = -1;
+		/** (bPart) The one its thickest part was found about: kept for as long as nearly as many are about her as about any
+		 * other, and she lost, the nearest to where she was. */
+		int Mid = -1;
 		AirShow::Vec At;
 	};
 	Aim Out;
