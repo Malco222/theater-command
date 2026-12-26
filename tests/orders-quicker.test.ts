@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { chartDist } from '../src/campaign/wrap';
 import { looking } from '../src/campaign/look';
 import { farGround } from '../src/campaign/marches';
-import { parleyDue, parleyOffered, parleyView } from '../src/campaign/parley';
+import { parleyDue, parleyOffered, parleyView, setAnyWar } from '../src/campaign/parley';
 import { ARMIES_RENAMED, FLEETS_RENAMED, copyGame, loadGame, saveGame } from '../src/campaign/save';
 import { reach } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
@@ -33,9 +33,14 @@ describe.each(WARS)('%s', (_name, load) => {
   }, 300000);
 
   it('tells its offers and its falling enemies as the cards of the talks do', () => {
-    const g = load(), v = parleyView(g);
-    expect(parleyOffered(g)).toBe((v?.cards ?? []).some((c) => c.offer));
-    expect(parleyDue(g)).toEqual([...(v?.cards ?? []).filter((c) => c.fallDue).map((c) => ({ name: c.name, line: c.fall })), ...(v?.falls ?? []).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))]);
+    // (With Peace talks in every war, row anywar, and without it.)
+    const g = load();
+    for (const on of [false, true]) {
+      setAnyWar(g, on);
+      const v = parleyView(g);
+      expect(parleyOffered(g)).toBe((v?.cards ?? []).some((c) => c.offer));
+      expect(parleyDue(g)).toEqual([...(v?.cards ?? []).filter((c) => c.fallDue).map((c) => ({ name: c.name, line: c.fall })), ...(v?.falls ?? []).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))]);
+    }
   }, 300000);
 
   it('finds the same ground for every corps inside a look as outside one, asked twice', () => {
