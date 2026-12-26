@@ -37,6 +37,11 @@ public:
 	static constexpr double HimOff = 0.8, HerOff = 0.58;
 	/** Once she is struck: how much of her way down and back the eye goes with her, and how stiff the spring is that takes it there. */
 	static constexpr double GoWith = 0.5, WithStiff = 1.6;
+	/** One less than SmallM across, a medium bomber or a fighter, is filmed from so near that her wreck is out of the picture before
+	 * the eye has turned after it: it goes with her nearly all the way, and past others as near as this (of what is kept clear). */
+	static constexpr double SmallM = 28.0, GoWithSmall = 0.92, WithStiffSmall = 3.0, RoomSmall = 0.85;
+	/** Air seconds it takes to slow where that way is not clear; and how far off the middle her wreck ends the shot (1: the edge). */
+	static constexpr double OpenS = 0.5, OutAt = 0.85;
 	/** And no nearer to her than so many of her spans, where she comes round toward it. */
 	static constexpr double OffHer = 1.9;
 	/** How stiff the springs are that turn the eye (an air second), and the most it turns (degrees an air second). */
@@ -86,6 +91,7 @@ private:
 	Vec Went;                // her way as she really flew it, the last frame before she was struck
 	Vec Rest;                // and what is left of her
 	Vec With, WithGoing;     // how far the eye has gone with that
+	double Open = 1.0;       // and how clear the way on with it is (0 to 1)
 	Vec Stand;               // from her to the eye
 	Vec Way, Turning;        // the way the eye looks, and how that turns
 
