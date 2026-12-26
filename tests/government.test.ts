@@ -517,7 +517,7 @@ describe('the cabinet\'s trust', () => {
       expect(st.seats.staff).toBe('organiser');
       st.trust = 0;
       govMonth(g, 'UK');
-      if (k < GOV.trust.crisisMonths - 1) { expect(st.low).toBe(k + 1); expect(government(g)!.trustWord).toBe('None left'); }
+      if (k < GOV.trust.crisisMonths - 1) { expect(st.low).toBe(k + 1); expect(government(g)!.trustWord).toBe('Too low'); }
     }
     expect(st.seats).toEqual({});
     expect(st.steps).toEqual({ economy: 1, service: 0 });

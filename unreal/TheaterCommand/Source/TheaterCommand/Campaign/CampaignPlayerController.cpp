@@ -5268,9 +5268,17 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 	{
 		return;
 	}
+	// (26 December 2026, the tester who breaks things on purpose.) The card he orders leaves the board and the next one slides
+	// under his hand: a doubled click on TOWN HALL paid for a field strip as well, and the note named only the strip.
+	if (IsDoubledPress(Act, true))
+	{
+		return;
+	}
+	PressedLast = Act;
 	if (!Act.StartsWith(TEXT("civic:")))
 	{
 		OrderHere(Act); // (the arsenal's works, in the town picked: the arsenal's own press)
+		PressedAt = FPlatformTime::Seconds();
 		return;
 	}
 	FString Note;
@@ -5284,6 +5292,12 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 	}
 	RefreshRegionPanel(Where);
 	Notify(Note.IsEmpty() ? FString(TEXT("That cannot be built now.")) : Note, 5.0);
+	PressedAt = FPlatformTime::Seconds();
+}
+
+bool ACampaignPlayerController::IsDoubledPress(const FString& Act, bool bRed) const
+{
+	return !bScripted && Act != PressedLast && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
 }
 
 namespace
@@ -5738,6 +5752,8 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	Page.Revision = Revision;
 	Page.Place = EPagePlace::Top; // (the same page opened again in the same month stands where it was: KeepPagePlace)
 	bPageOpen = Page.bValid;
+	PressedLast = Id;
+	PressedAt = FPlatformTime::Seconds(); // (IsDoubledPress: a doubled click on a row of the list or a door on the map presses nothing on the page it opens)
 	PageTrail.Reset(); // (release 2, tc.UI.Ease: a page opened from outside its rooms begins a new way back)
 	TownFromHomeRegion = INDEX_NONE;
 	if (Id == TEXT("home"))
@@ -5912,6 +5928,8 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	{
 		return;
 	}
+	PressedLast = Action;
+	PressedAt = FPlatformTime::Seconds();
 	if (Action.StartsWith(TEXT("table:")))
 	{
 		OpenPage(Action); // (war table hook: ASK AN ALLY TO JOIN on a row of the attacks worth making)
@@ -6124,6 +6142,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 
 void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras)
 {
+	PressedAt = FPlatformTime::Seconds(); // (counted from the answer: a slow one holds the second click back until it is in)
 	FCampaignSession* Session = GetSession();
 	if (!Session)
 	{
@@ -9532,6 +9551,7 @@ void ACampaignPlayerController::EndNewsreel()
 		PlayNewsreel(WaitingReelDate, Reel);
 		return;
 	}
+	AnnouncedAt = Announcements.Num() > 0 ? FPlatformTime::Seconds() : 0.0;
 	if (Announcements.Num() > 0)
 	{
 		CampaignSounds::Play(this, Announcements[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.55f);
@@ -10829,6 +10849,13 @@ void ACampaignPlayerController::ShowCorpsModel(int32 CorpsId)
 
 void ACampaignPlayerController::DismissAnnouncement()
 {
+	// (Found by breaking the game on purpose, 26 December 2026.) A press meant for the month, ENTER twice or SPACE once more
+	// to hurry the moves, reached the first great moment as it came up and put it away unread: his own country's fall was gone
+	// and Poland's stood there. For half a second and a little the first of them takes no press, as the battle's card does.
+	if (!bScripted && FPlatformTime::Seconds() - AnnouncedAt < 0.7)
+	{
+		return;
+	}
 	if (Announcements.Num() > 0)
 	{
 		// The view goes to the country's capital, so the player sees where it happened.
@@ -21767,6 +21794,7 @@ void ACampaignPlayerController::FinishMonth()
 	}
 	// (not while pictures are being taken: the newsreel has a picture of its own)
 	const bool bReel = bNewsreels && bShowsNow && !bScripted && Month.Reel.Num() > 0 && Month.Fallen.IsEmpty();
+	AnnouncedAt = Announcements.Num() > 0 ? FPlatformTime::Seconds() : 0.0; // (and anew as a newsreel before them ends)
 	if (Announcements.Num() > 0 && !bReel)
 	{
 		CampaignSounds::PlayLater(this, Announcements[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.4f, 0.55f);
@@ -21803,7 +21831,14 @@ void ACampaignPlayerController::FinishMonth()
 		if (Line.Len() > 150)
 		{
 			const int32 Stop = Line.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromStart, 70);
-			Line = Stop != INDEX_NONE && Stop < 170 ? Line.Left(Stop + 1) : Line.Left(150) + TEXT("...");
+			// (A list of places has no sentence to end with: it stops after one of them, never inside a word, as
+			// "the Soviet Union took Petsamo fro..." did.)
+			const FString Head = Line.Left(150);
+			const int32 Item = Head.Find(TEXT("; "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			const int32 Gap = Head.Find(TEXT(" "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			Line = Stop != INDEX_NONE && Stop < 170 ? Line.Left(Stop + 1)
+				: Item >= 40 ? Head.Left(Item) + TEXT("; and more.")
+				: Head.Left(Gap >= 40 ? Gap : 150) + TEXT("...");
 		}
 		Lines.Add(Line);
 	}

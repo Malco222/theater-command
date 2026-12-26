@@ -284,7 +284,7 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
   if (there.length) buttons.push({ label: 'PICK UP THE ARMY', act: `goto:army:${w.quay}`, ok: true, tip: `Takes the army at ${q} in hand. Hold the pointer over ${at(s, w.beach)} for the landing's own card, and choose who goes.` });
   buttons.push({ label: 'GO THERE', act: `goto:region:${w.beach}`, ok: true, tip: 'Looks at the beach on the map.' });
   return {
-    nat: foe.id, title: `${q} to ${at(s, w.beach)}${w.kind === 'home' && w.hops > 0 ? `  \u00B7  ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : w.kind === 'step' && !w.past ? '  \u00B7  a step on the way' : ''}`,
+    nat: foe.id, title: `${s.regions[w.quay].name} to ${s.regions[w.beach].name}${w.kind === 'home' && w.hops > 0 ? `  \u00B7  ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : w.kind === 'step' && !w.past ? '  \u00B7  a step on the way' : ''}`,
     lines: [where(s, w), ...(near ? [near] : []), b.text, ...(dry ? [dry] : []), ...(w.second ? [wave(s, w)] : []), force(s, w), sea.text, ...(sky ? [sky] : []), ...(plan ? [plan] : [])],
     tones: ['', ...(near ? ['good'] : []), b.tone, ...(dry ? [starves(w.dry) ? 'amber' : ''] : []), ...(w.second ? [''] : []), '', sea.tone, ...(sky ? [''] : []), ...(plan ? [w.planned ? 'good' : 'muted'] : [])],
     buttons,

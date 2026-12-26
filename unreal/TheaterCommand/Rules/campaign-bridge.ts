@@ -13671,7 +13671,9 @@ function cabinetPage(s: Game): Page | null {
         ],
       }] };
     } else if (x.promiseWhy !== undefined) {
-      const targets = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [];
+      // (Those with a chance first, in their own order: Japan of January 1944 read four towns with no chance yet before Bhamo at 99%.)
+      const near = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [], hopeless = (t: { chance: number }): boolean => t.chance < 0.005;
+      const targets = [...near.filter((t) => !hopeless(t)), ...near.filter(hopeless)];
       word = { heading: 'PROMISE A TOWN', text: x.promiseWhy ?? (targets.length ? `Give the cabinet your word that a town will be in your side's hands by a day you name. Keep it and its trust rises; break it and it remembers. Promises kept: ${x.kept ?? 0}. Broken: ${x.broken ?? 0}. Any other enemy town within reach can be promised from its own province panel.` : 'No enemy town is within reach of your ground or your troops to promise.'),
         rows: targets.map((t) => ({
           nat: t.holder, title: `${t.town}  \u00B7  ${s.nations[t.holder]?.name ?? t.holder}  \u00B7  ${t.chance < 0.005 ? 'no chance yet' : `chance ${Math.min(99, Math.round(t.chance * 100))}%`}`,
