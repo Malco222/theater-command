@@ -2348,6 +2348,7 @@ void ACampaignPlayerController::ContinueCampaign()
 		{
 			return true;
 		}
+		Opening.SavedLine = FText::FromString(Laid.DescribeSavedCampaign()); // (SaveKeeping.h: an older save may be on offer now)
 		Opening.ContinueNote = FText::FromString(Why);
 		Opening.bContinueRefused = true; // (kept on the screen through every refresh until CONTINUE is pressed again or a war is begun)
 		++Opening.Revision;
@@ -10846,6 +10847,15 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		if (bInFront && !bUnderWay && IsMapShown() && !IsCardUp() && GetNotice().IsEmpty() && SlowedMac::TakeNews(Slowed))
 		{
 			Notify(Slowed, 12.0);
+		}
+	}
+	if (IsMapShown() && !IsCardUp())
+	{
+		// (SaveKeeping.h) A war that could not be saved is said on the map, once for each save that failed.
+		FString Unsaved;
+		if (ACampaignGameMode* const Keeper = GetMode(); Keeper && Keeper->TakeSaveTrouble(Unsaved))
+		{
+			Notify(Unsaved, 20.0);
 		}
 	}
 	if (FilmCritic::On()) { FilmCritic::Frame(*this, DeltaTime); } // film critic: the map's camera and fleets, the strips, the facts file
