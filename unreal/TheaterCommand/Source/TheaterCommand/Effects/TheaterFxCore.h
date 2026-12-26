@@ -1956,6 +1956,7 @@ namespace TheaterFx
 			double Born = 0.0, Ends = 0.0, Next = 0.0, NextFlame = 0.0, Last = 0.0;
 			double FlamesTill = -1.0e18; // when the last flame that has licked out of it so far is gone
 			uint32_t Ride = 0;           // its flames' own number (Bit::Ride): they stay in it, however she slows or turns
+			double Thin = 1.0;           // how many times sparser than close by its smoke was laid at Last
 			Dice D = Dice(1);
 		};
 		std::vector<SmokeMouth> Mouths;

@@ -564,6 +564,57 @@ int main(int Count, char** Args)
 		Check(bAlong && Puffs[1] <= Puffs[0] + 2, "her puffs lie along it, and there are no more of them", Fmt("%.0f, %.0f before", static_cast<double>(Puffs[1]), static_cast<double>(Puffs[0])));
 	}
 	{
+		// (a cut of the film from two miles off to right beside a burning gun: the smoke stood as it had been laid for the far
+		// eye, a few big puffs with clear air between, until new smoke had taken its place. One is watched from close by all
+		// along, the other from afar until the twelfth second; a tenth of a second later, how much of 40 metres is thin)
+		double Bare[2] = {};
+		int Puffs[2] = {}, After[2] = {};
+		for (int Cut = 0; Cut < 2; ++Cut)
+		{
+			Scene In(true, true, Vec(-6.0, 0.0, 0.0));
+			const Vec Goes(10.0, 0.0, 0.0);
+			Battle::HullMouth Mouth;
+			Mouth.At = Vec(-120.0, 0.0, 8.0);
+			Mouth.Way = Vec(0.0, 0.0, 1.0);
+			Mouth.Wide = 2.6;
+			Mouth.High = 2.0;
+			Mouth.Seconds = 60.0;
+			In.Kit.HullSmoke(0.0, 5, Mouth);
+			for (int F = 0; F <= 280; ++F)
+			{
+				const Vec Gun = Mouth.At + Goes * (F / 20.0);
+				Battle::View V = Eye();
+				if (Cut && F < 240) { V.Eye = Vec(0.0, -3200.0, 24.0); }
+				In.Kit.HullSmokeMove(F / 20.0, 5, Gun, Mouth.Way, Goes);
+				const int Pieces = In.Kit.Draw(F / 20.0, V);
+				if (F == 280) { After[Cut] = Pieces; }
+				if (F != 242) { continue; }
+				Puffs[Cut] = Pieces;
+				int Looks = 0;
+				for (double Back = 4.0; Back < 44.0; Back += 0.5, ++Looks)
+				{
+					int Over = 0;
+					for (int I = 0; I < Pieces; ++I)
+					{
+						if (In.Kit.Films()[static_cast<size_t>(I * Battle::FilmTold)] != 2.0f) { continue; }
+						double From = 1.0e9, To = -1.0e9;
+						for (int K = 0; K < In.Kit.PerPuff(); ++K)
+						{
+							const double X = In.Kit.Points()[static_cast<size_t>(I * In.Kit.PerPuff() + K)].X;
+							From = std::min(From, X);
+							To = std::max(To, X);
+						}
+						Over += std::fabs(Gun.X - Back - 0.5 * (From + To)) < 0.25 * (To - From) ? 1 : 0;
+					}
+					Bare[Cut] += Over < 2 ? 1.0 : 0.0;
+				}
+				Bare[Cut] /= Looks;
+			}
+		}
+		Check(Bare[1] < Bare[0] + 0.05, "a cut from two miles off to beside her finds her smoke whole", Fmt("%.0f %% of it is thin, %.0f %% watched from close by all along", 100.0 * Bare[1], 100.0 * Bare[0]));
+		Check(Puffs[1] < 1.6 * Puffs[0] && After[1] < 1.4 * After[0], "with no heap of puffs, and fewer two seconds on", Fmt("%.0f %% of what it has watched from close by, then %.0f %%", 100.0 * Puffs[1] / Puffs[0], 100.0 * After[1] / After[0]));
+	}
+	{
 		// (SetSmokePaint: how much of its own colour filmed smoke keeps in the hour's light)
 		double Brown[3] = {};
 		uint64_t Sums[3] = {};
