@@ -18558,7 +18558,35 @@ void ACampaignPlayerController::FightLive()
 			Me->LiveHandBack(RegionId, CorpsIds, TicketSeed, ResultJson);
 		}
 	};
+	Field->OnOver = [Self, RegionId, CorpsIds, TicketSeed](const FString& ResultJson)
+	{
+		if (ACampaignPlayerController* Me = Self.Get())
+		{
+			Me->LiveBook(RegionId, CorpsIds, TicketSeed, ResultJson);
+		}
+	};
 	Field->LiveTicketWhenReady(LookText, TEXT("att"), true);
+}
+
+void ACampaignPlayerController::LiveBook(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson)
+{
+	// (Asked of the rules alone: what the map shows is not brought up to date before CONTINUE, when LiveHandBack asks for
+	// the same battle again and the rules give this same answer, nothing booked twice.)
+	FCampaignSession* Session = GetSession();
+	if (!Session || ResultJson.IsEmpty())
+	{
+		return;
+	}
+	const FString Ids = FString::JoinBy(CorpsIds, TEXT(","), [](int32 Id) { return FString::FromInt(Id); });
+	FString Answer, Error;
+	if (Session->CallBattle(TEXT("battleSettleLand"), FString::Printf(TEXT("[[%s],%d,%s,%.0f]"), *Ids, RegionId, *ResultJson, TicketSeed), Answer, Error))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Campaign: the battle for %d told to the rules as it ended (%d bytes answered)"), RegionId, Answer.Len());
+	}
+	else
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Campaign: the battle for %d not told to the rules as it ended (%s): CONTINUE asks again"), RegionId, *Error);
+	}
 }
 
 void ACampaignPlayerController::LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson)

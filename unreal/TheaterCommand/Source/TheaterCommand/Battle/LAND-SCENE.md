@@ -1018,6 +1018,14 @@ are **one piece that shows a film of a simulated burst**, as the sea's columns o
   smoke, so only what is half thick changes; each wave's lattice must be turned, or its squares show in place of the dots;
   the eddies move round a circle in the film's 128 pictures, or they jump where it starts again. The film maker in the cloud
   (`Tools/land_film`) shows it, the effects' preview does not.
+- **From the general's height** (a repair, 26 December): a burst stood in the ground and ended there on one crisp line, as the
+  ground hides what is under it and the soft contact is a hand deep. Seen from above (from 12 degrees on, wholly from 33) its
+  film is worn away toward its foot (`Wear.y` of film 6: how much of the picture's height, `FootWornShare` more of it half
+  worn); from a man's height it stands thick on the ground as it did. The round pieces of smoke and dust, a house's plaster
+  dust above all, were cut the same way: with `Battle::SetWholeHaze` (the land battle's, off in the kit as made;
+  "-TheaterLandWholeHaze=0" as before) each is laid as much nearer the eye, and smaller to match, as brings it clear of the
+  ground, so the picture is the same and whole. A low flat skirt (`Shape::Upright`) is a piece turned to the eye too, not a
+  wall: it is the one that showed the worst lines.
 - **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
   eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
 - In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a
@@ -1032,6 +1040,44 @@ dice between the two nearest slices. The preview (`tools/battle-fx/preview`, `FX
 **On the Mac, look at**: the foot (on the crater, no straight cut across the grass); the first tenth of a second under the
 flash; the smoke at 5 and at 20 seconds, which thins from its edges and never pops; a barrage from the general's view; one
 burst close beside a man; snow, sand and a town. A before and after in one fight: `-TheaterSet=tc.Battle.ShellFilm=0`.
+
+## A big gun's shot as a film shows it (release 2, the row `gunfilm`, off until passed)
+
+A tank's, an anti-tank gun's or a howitzer's shot was an orange star and a few round puffs. The owner, 23 November: "how does
+the gun fire look when they shoot? can we make the mussel flash realistic?" With the row it is burning gas, a cloud of powder
+smoke that shoots out, tears, rolls over and hangs, and the dust that the blast beats off the ground.
+
+- **The smoke is one piece that shows a film of a simulated shot.** `Tools/land_muzzle/shot.cpp` lets five million grains out of
+  a 75 mm bore into the air of `Tools/land_burst/smoke_box.h` (the shell burst's own air, now shared by both), once
+  ahead and once out of a muzzle brake, most of it to both sides. It is filmed from the side and from 20 degrees off the
+  bore, 16 pictures each over 6 seconds. `sheet.py` packs the four films into `T_LandShot.png` (4096 by 2048);
+  `make_sheet.sh` runs all, some ten minutes.
+- **A young cloud is a metre wide and an old one sixteen**, so each picture shows only as much as its cloud needs
+  (`ShotWide` in `shot_shape.h`), and `Battle::ShotWide` shows it as wide: the first instants are as sharp as the last.
+  `land_muzzle_test` holds the two to each other.
+- `Battle::GunShot` (`TheaterFxCore.cpp`) lays the shot, by the calibre (`LandPlay::Effect::GunMm`, from the tank's or the
+  gun's model): the smoke's one piece (kind 7, `LayShot`), some ten pieces of the filmed fire drawn out along the bore,
+  white, yellow and orange and gone in a tenth of a second, and up to seven low, thin pieces of dust in the ground's own colour, none off
+  water or marsh or under a gun that stands high. Lamp and brass case are as before. The figures are a 75's in
+  `Content/Effects/battle-fx-land-guns.json` (`muzzle.shot`; `shot_k` in a gun's own row is its share, a howitzer's 0.85).
+- `M_LandFilm` draws it (`LAND_FILM_BURST_HLSL`, texture `Shot`). `FBattleEffects::SetGunFilm` switches it on where the
+  material has that texture and `landfire` is on; without them a log line and the old flash.
+- Rifles, machine guns, mortars, infantry's rockets and the ships' guns are as before. **Off, every frame is the same to the
+  byte** (`Tools/land_muzzle/run.sh`, against `golden-film-off.txt`; it also fires eight guns on eight grounds from six
+  sides).
+- **The price**: 300 shots in 50 seconds lay 6% of the pieces and take 8% of the processor's time that they did. The sheet
+  is 8 MB of the chip's memory.
+
+**Traps.** Jets of grains on air without whirls smaller than its cells roll up into smooth round heads, like ink in water: `shot.cpp`
+adds a curl field of a hand's, an arm's and a man's length. Smoke that reaches the wall of the box of air heaps up there as an
+upright column: it has to thin out before. Cooling fire laid over pale smoke turns pink: a piece of the fire has to be gone where it no
+longer burns. Dust as solid as smoke reads as cotton on snow and as stones on grass (`FilmSheer`). The close smoke's
+own dots (`CloseBy`) are 256 a picture each way; this one's pictures are twice as wide as high and need 512 across, or near
+the lens the smoke is smeared sideways. Two film makers started at once after a new sheet read it half unpacked: whole grey boards.
+
+**On the Mac, look at**: a tank from the side as she fires (fire at the muzzle, not beside it; no pink); a Panzer's three clouds; the
+smoke at 2 and at 6 seconds; from behind the turret (no edge of a picture in the sky); a gun in snow and one on sand; a howitzer
+battery from the general's view; dusk. It needs `TC_REBUILD=M_LandFilm`, which brings the sheet in.
 
 ## A burning tank as a film shows it (release 2, off until passed)
 
@@ -1412,6 +1458,31 @@ pieces and `Battle::ReadScreens` reads the numbers.
 - `Tools/land_smoke_screen/run.sh` checks it with both compilers: still air, a breeze and a strong wind, screens of 18 and 30 m,
   and that without the file, or without the filmed fires, every frame is the same to the byte.
 
+## The black smoke over a burnt-out tank (release 2, the row `tanksmoke`, off until passed)
+
+From the far side of a field a burning tank's smoke is the battle's landmark, and it was a straight ribbed cone with a flat
+top: every piece of it went one way at one pace, lived as long as the next and was drawn in close to the middle, so each turn
+of the filmed smoke stood exactly over the last one; and beyond 1,500 m it was not drawn at all. The recipe is
+`Content/Effects/battle-fx-land-column.json` (its twin: `tools/battle-fx/fx-land-column.json`), laid over `battle-fx.json` for
+this battle alone; `Battle::RollColumn` lays the pieces and `Battle::OilRowAt` reads the numbers.
+
+- **It winds.** What leaves the fire together goes together: how far the column swings to its sides, how the wind hurries it
+  and how the fire heaves it up are three slow waves of the time the smoke left the fire, the same for every piece of that
+  moment. What a gust gave a piece dies away with its age: held for good, it tore the old smoke apart.
+- **It billows.** Each piece has a size of its own and rolls out from the middle by as much as the column has widened.
+- **It bends over and trails away.** The wind is stronger aloft (`shear`). Half the pieces live 55 to 95 s and are drawn out
+  along the wind, each fades from its own moment on, so there is no top where all of it ends. A piece that is drawn out lies
+  the way it goes and is hardly turned, and in still air none is drawn out: upright, such a piece looks like a feather.
+- Which piece lives long goes by turns and not by dice: a run of short lives was a hole far down the wind.
+- When the flames die the smoke rises ever slower over half a minute, not all at once: at once, the smoke before it went off
+  and left a gap over the wreck.
+- It is seen from 5 km (`beyond_m`). About 133 pieces a column, at most 143; before 122 to 126 within 1,500 m and none beyond.
+- Only a wreck's column (`fire.land_column`, `S.bLandColumn`), and not that of a vehicle that still drives. It is made of the
+  filmed column, so LandBattle lays the file on only where `landfire` is on.
+- `Tools/land_column/run.sh` checks it with both compilers: still air, a breeze and a strong wind over fires 1.6 and 3.2 m
+  across, and that without the file every frame is the same to the byte. In a strong wind it asks that the first 200 m hang
+  together; farther off the wind may tear it, as it does.
+
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 
 The MacBook Air's picture of Vinnitsa of 25 December (June 1944, at 0:32): yellow clumps leaning on a bare green field.
@@ -1485,6 +1556,34 @@ and haycocks under bare trees. Every other country's fields knew the month alrea
 - July is unchanged, to the bit, and so is every other country (`FieldMonth` stays 0 there). The far fields beyond the
   tiles follow, since they ask `CropOf` too.
 - Corn hides men from the film camera only where it stands (`IsCorn`), so in winter the open fields are open.
+
+## Real holes under open hatches (release 2, the row `openhatches`, ON as a repair)
+
+The Mac's close film shots of the night of 24 December 2026 showed a T-34's lids, and a German tank's in the snow, standing
+open over closed armour. The model files (tools/battle-models/land/fittings.py, `well`) show the inside of a hatch as a
+black disc or a 4 mm plate laid two millimetres over the solid roof. That passed while the paint was plain; the worn paint
+(`armourskin`) lays dust on whatever looks up, and the disc turned the colour of the ground.
+
+- **LandKit cuts the plate as it reads the file** (`Dress::bOpenHatches`, `Battle::bOpenHatches`, `OpenHoles` in LandKit.cpp;
+  no model file, sheet or material changes). Under each lid it finds the disc, takes its outline, takes the disc away and
+  clips every face of hers inside the outline, down to the well's floor. A side or back door (the M13's, the Char B1's, the
+  R35's) has no disc: there the outline is the door's own, 0.88 of its size. A door in a spaced plate (the Panzer IV's skirts)
+  and a mesh screen (the Sd.Kfz. 222) get none.
+- **The well**: the armour's thickness in worn steel (3.5 cm), then the inside's pale paint, a third as bright at the lip and
+  black within a forearm, a leather seat where the way in is from above, and a black floor 55 cm down, or less where her own
+  underside is nearer. Its points carry colours of their own (`RawMesh::Own`): no coat, camouflage, dust, mud or snow reaches
+  them, and a burnt-out tank's go to soot. The floor's facing looks down so nothing settles on it.
+- **The inner side of a lid** wears plain paint: her sheet was baked with the lids shut, so there it held the crack's dark and
+  wear, drawn out over the lid like wooden planks.
+- `Model::Holes` says what was cut (depth, middle, way out, size), one for each of `Hatches`.
+- Near the camera only. The far copies (past 140 m) keep closed armour.
+- 64 openings on 28 vehicles. About 2 ms a kind of vehicle at the load, at most 1,700 small triangles a vehicle.
+- Check: `Tools/land_kit/run.sh` (`LAND_KIT_ONLY_HATCHES=1` runs this part alone, 45 s): 54,000 lines dropped on the plates
+  round the openings meet what they met before or go down the well; none slips through a crack. With the row off all models
+  come out the same to the byte. Pictures: `Tools/land_armour/armour_picture.cpp`, the scene's words `holes 1` and the last
+  number of a `car` line (how far her lids stand open).
+- Trap: the wells poke through nothing the camera can see, since M_LandArmour is one-sided. If it is ever made two-sided, look at the
+  turrets from below.
 
 ## Each gun its own flash (release 2, off until passed)
 
@@ -3054,12 +3153,30 @@ the climate's look exactly as it did, byte for byte.
     stands still in the wind (`Paint` 0). The paths between the beds have no rows (`Lies::None`), or they were striped from above.
     Nearly all ground round a city is the rules' open ground: gardens, and the country's strips of beet, stand on it too. Before,
     the strips' rows were drawn there and no beet stood on them.
+    A bed's points in the fields' map begin a metre inside its edge (`MakeMap`'s `BedInset`): the surface makes hoed soil of a
+    bed's painted leaves, and of the trodden path beside it wine-red strips and teeth.
   - *The high road* (`Host::HighRoad`: a lane that reaches the first houses and has 150 m or more outside them) runs straight
     and between its trees, a quarter of them felled.
   - *The hills* rise from the last street, one in eleven at most: a town that reaches the field's end has its streets run on
     250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
   - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
     the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
+- **The suburbs' yards** (the row `yards`, OFF, 25 December; needs `outskirts` and `fieldrows`, and `beetrows` for its plants):
+  the villas of Quarter 1 stood on one worn lawn, streets and all, a tan plain from the general's height.
+  - Each villa has a plot (`Home`, laid by `LayYards` out of the houses as they were set down): from a fence 3.9 m from the
+    middle of its street to the middle of the block, as wide as halfway to its neighbours, at most 26 m. Trodden round the
+    house and from the gate; behind it one to four beds that run away from the street (`YardBed`), grown by the month as the
+    gardens outside are, no corn; one yard in five left to weeds. What no house claims is waste ground, long grass.
+  - Things (`YardThings`): board fences with lengths gone and a gap at the gate, up to three apple trees down the gate's side,
+    lilacs in front, a hut at the back in four of ten. All through `Host::Free`, and they fall as any fence does.
+  - The ground: the region answers `SuburbAt` for any place, `YardOf` keeps which points of the raster have one. There the plain
+    tone is the region's own at every place (`PlainTone`), and `MakeMap` writes the beds' rows, the grass's rank and the dirt
+    street's ruts (`Ruts`) as a lane's. The points lie 2 m apart, and the surface reads how far a street's middle is between
+    them: two neighbours that tell of two streets, or one that tells of none, make a second middle, drawn as a thin looped
+    rut. So a street is told well past its verge, one of two crossing streets runs through and the other's ruts end
+    before it, and a rut ends a point before a paved street or a house. The ground test counts such second middles.
+  - A film made from a whole recording shows far fewer houses than a battle about to be fought: the field keeps the men's
+    ways clear (`Field::Ways`), and a recording knows them all. `LAND_FIELD_NO_WAYS=1` in the ground test lays it as the game does.
 - **A city's ruins in their own stuff** (the row `wallwork`, OFF, 25 December): its walls were smooth paint, its rubble some 200
   big flat facets a heap, which read as crumpled paper, its lamps square posts.
   - `LandScape`'s `Tone` carries what it stands for (`Made`, `Wearing`); City's paints say it (`Work`) and `Writer::Vert` puts it

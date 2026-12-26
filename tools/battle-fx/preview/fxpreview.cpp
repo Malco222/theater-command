@@ -507,7 +507,7 @@ namespace
 		bool bBurst = false; // (and of a shell burst, Battle::SetFilmBursts: lit as M_LandFilm's branch for it does)
 	};
 	constexpr double FlameGain = 3.0, UnderGlow[3] = { 0.55, 0.15, 0.022 }; // (the material's, BATTLE_FIRE_LOOK_HLSL)
-	constexpr double BurstShade[3] = { 0.14, 0.15, 0.17 }, BurstLit[2] = { 1.5, 1.2 }; // (and LAND_FILM_BURST_HLSL's)
+	constexpr double BurstShade[3] = { 0.14, 0.15, 0.17 }, BurstLit[2] = { 1.5, 1.2 }, BurstFoot = 0.2; // (and LAND_FILM_BURST_HLSL's)
 
 	long FilledPlain = 0, FilledFilm = 0; // (FX_COUNT: dots the pieces of a frame cover, each piece by itself, and those that show a picture)
 
@@ -574,7 +574,8 @@ namespace
 					{
 						const double Side = std::fabs(Is[0]), Lights = Side * (Is[0] >= 0.0f ? Shows[0] : Shows[2]) + Is[1] * Shows[1] + (1.0 - Side - Is[1]) * 0.5 * (Shows[0] + Shows[2]);
 						const double Lit = std::clamp(BurstLit[0] * std::pow(std::max(Lights, 0.0), BurstLit[1]), 0.0, 1.0);
-						const double Thin = 1.0 - std::clamp((Shows[3] - Is[2]) / std::max(1.0 - Is[2], 0.02), 0.0, 1.0);
+						const double Worn = std::max(static_cast<double>(Is[2]), std::clamp((Is[3] - (1.0 - V)) / BurstFoot, 0.0, 1.0));
+						const double Thin = 1.0 - std::clamp((Shows[3] - Worn) / std::max(1.0 - Worn, 0.02), 0.0, 1.0);
 						for (int K = 0; K < 3; ++K)
 						{
 							Shows[K] = BurstShade[K] + (1.0 - BurstShade[K]) * Lit;
