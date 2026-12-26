@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1a08b1127 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a567f420b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -62866,19 +62866,20 @@
       months: 2
     },
     says: {
-      on: "Grounded aircraft burn less is on. An air group ordered to rest and refit burns a quarter of its oil, and flies nothing at all: no raid, no escort, no defense against raids, and it is not counted over a battle. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country that is short of oil stands its quiet groups down too.",
+      on: "Grounded aircraft burn less is on. An air group ordered to rest and refit flies nothing at all: no raid, no escort, no defense against raids, and it is not counted over a battle. From the month after the order it burns a quarter of its oil. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country that is short of oil stands its quiet groups down too.",
       off: "Grounded aircraft burn less is off. An air group burns the same oil whether it flies or rests.",
-      rest: " Stood down it burns a quarter of its oil, and it is not counted over a battle.",
-      idle: "Aircraft burn {air} a month. {groups} on patrol ({planes} aircraft) {have} had nothing to fly at since last month: no battle and no raid within {their} reach, and no raid of {their} own. Stood down {they} would burn a quarter, {gain} a month less, and fly nothing until you put {them} back on patrol.",
-      busy: "Aircraft burn {air} a month, and every group on patrol has flown, moved or had fighting within its reach since last month. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.",
+      rest: " Stood down it is not counted over a battle, and from the month after the order it burns a quarter of its oil.",
+      idle: "Aircraft burn {air} a month. {groups} on patrol ({planes} aircraft) {have} had nothing to fly at since last month: no battle and no raid within {their} reach, and no raid of {their} own. Stood down {they} would fly nothing until you put {them} back on patrol, and from next month burn a quarter, {gain} a month less.",
+      busy: "Aircraft burn {air} a month, and every group on patrol has flown, moved or had fighting within its reach since last month. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter of its oil.",
       down: "{groups} ({planes} aircraft) {stand} down and {burn} {now} a month in place of {full}.",
+      downNew: "{groups} ({planes} aircraft) {stand} down by this month's order: {full} a month until next month, then {now}.",
       near: " Since last month there was fighting within reach of {names}.",
-      did: "{groups} {stand} down: {names}. {They} {burn} {gain} a month less, and {fly} nothing until {theyAre} put back on patrol.",
+      did: "{groups} {stand} down: {names}. {They} {fly} nothing until {theyAre} put back on patrol, and from next month {burn} {gain} a month less.",
       didNone: "Every air group on patrol has flown, moved or had fighting within its reach since last month: nothing was stood down.",
       up: "{groups} {are} back on patrol.",
       upNone: "No air group was standing down.",
       downLabel: "STAND DOWN THE QUIET GROUPS",
-      downTip: "Every land air group on plain patrol that has had nothing to fly at since last month rests and refits from now on: it burns a quarter of its oil and flies nothing, and it meets no raid. Groups on a raid, an escort, ground support or a sea patrol are left alone.",
+      downTip: "Every land air group on plain patrol that has had nothing to fly at since last month rests and refits from now on: it flies nothing and meets no raid, and from next month it burns a quarter of its oil. Groups on a raid, an escort, ground support or a sea patrol are left alone.",
       upLabel: "ALL BACK ON PATROL",
       upTip: "Every air group that rests and refits goes back on patrol, at its full burn.",
       nearLabel: "BACK ON PATROL NEAR THE FIGHTING",
@@ -62888,7 +62889,7 @@
       nearAll: "No group stands down now.",
       nearNone: "No group that stands down has had fighting within its reach since last month.",
       holds: " {groups} {have} had nothing to fly at either, but {their} patrol covers {seas}, which your shipping lanes cross and the enemy contests: {they} {are} left up.",
-      busyHolds: "Aircraft burn {air} a month. {groups} on patrol {have} had nothing to fly at since last month, but {their} patrol covers {seas}, which your shipping lanes cross and the enemy contests: {they} {are} left up. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.",
+      busyHolds: "Aircraft burn {air} a month. {groups} on patrol {have} had nothing to fly at since last month, but {their} patrol covers {seas}, which your shipping lanes cross and the enemy contests: {they} {are} left up. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter of its oil.",
       didHeld: "Nothing was stood down: the groups with nothing to fly at cover {seas}, which your shipping lanes cross and the enemy contests.",
       seaLabel: "BACK ON PATROL OVER THAT SEA",
       seaTip: "Only the air groups that stand down within reach of {sea} go back on patrol, at their full burn: {names}. The others stay down.",
@@ -62923,7 +62924,16 @@
   }
   var groundedOn = (g2) => groundedSet(g2) && g2.flags.open === 1;
   var standsDown = (g2, f) => f.mission === "rest" && groundedOn(g2);
-  var restBurn = (g2, f) => standsDown(g2, f) ? GROUNDED.burn : 1;
+  var kNew = (id) => `grounded:new:${id}`;
+  function restOrdered(g2, f) {
+    if (groundedOn(g2) && f.nat === g2.human && f.mission !== "rest") g2.flags[kNew(f.id)] = g2.turn;
+  }
+  var restIsNew = (g2, f) => standsDown(g2, f) && g2.flags[kNew(f.id)] !== void 0;
+  function restRipens(g2, nat) {
+    if (nat !== g2.human || !groundedSet(g2)) return;
+    for (const k of Object.keys(g2.flags)) if (k.startsWith("grounded:new:")) delete g2.flags[k];
+  }
+  var restBurn = (g2, f) => standsDown(g2, f) && g2.flags[kNew(f.id)] === void 0 ? GROUNDED.burn : 1;
   var groundedSays = (on2) => on2 ? GROUNDED.says.on : GROUNDED.says.off;
 
   // ../../data/campaign/fleetattack.json
@@ -64535,6 +64545,7 @@
   function standDownQuiet(g2, nat) {
     const P2 = parted(g2, nat), groups = P2.quiet;
     for (const f of groups) {
+      restOrdered(g2, f);
       f.mission = "rest";
       f.target = -1;
     }
@@ -64613,9 +64624,14 @@
     const out = [];
     const L3 = lately(g2, nat), down = restingGroups(g2, nat);
     if (down.length) {
-      const b = burnOf(g2, nat, down), near4 = restingMissed(g2, nat, L3).map((x) => x.f), one2 = down.length === 1;
+      const fresh6 = down.filter((f) => restIsNew(g2, f)), old = down.filter((f) => !restIsNew(g2, f));
+      const near4 = restingMissed(g2, nat, L3).map((x) => x.f);
+      const said = (fs, words3) => {
+        const b = burnOf(g2, nat, fs), one2 = fs.length === 1;
+        return fill11(words3, { groups: up(groupsSaid(fs.length)), planes: Math.round(aircraft(fs)).toLocaleString("en-US"), stand: one2 ? "stands" : "stand", burn: one2 ? "burns" : "burn", now: num3(b.full - b.saved), full: num3(b.full) });
+      };
       out.push({
-        text: fill11(S3.down, { groups: up(groupsSaid(down.length)), planes: Math.round(aircraft(down)).toLocaleString("en-US"), stand: one2 ? "stands" : "stand", burn: one2 ? "burns" : "burn", now: num3(b.full - b.saved), full: num3(b.full) }) + (near4.length ? fill11(S3.near, { names: named3(near4) }) : ""),
+        text: [old.length ? said(old, S3.down) : "", fresh6.length ? said(fresh6, S3.downNew) : ""].filter(Boolean).join(" ") + (near4.length ? fill11(S3.near, { names: named3(near4) }) : ""),
         gain: 0,
         order: "up",
         // (some of them, not all: where every resting group missed a fight, ALL BACK ON PATROL is that order)
@@ -93838,6 +93854,7 @@
   }
   function setMission(g2, f, m, target = -1) {
     if (whyNotMission(g2, f, m, target)) return false;
+    if (m === "rest") restOrdered(g2, f);
     f.mission = m;
     f.target = isOffensive(m) || m === "seapatrol" ? target : -1;
     return true;
@@ -120796,6 +120813,7 @@
     researchTick(g2, nat);
     techTick(g2, nat);
     resourcesTick(g2, nat);
+    restRipens(g2, nat);
     riflesMonth(g2, nat);
     intelTick(g2, nat);
     if (nat === g2.human) seeCuts(g2);
