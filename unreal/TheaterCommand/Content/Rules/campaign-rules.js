@@ -120147,14 +120147,22 @@
     if (l) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter.` };
     const v = openPledges(g2, g2.human).find((x) => x.kind === "ground" && g2.regions[x.at].ctrl === g2.human);
     if (v) return { k: "page:table:book", t: `YOU OWE ${bare2(g2, v.to).toUpperCase()} ${at4(g2, v.at).toUpperCase()}`, tip: `You promised it. Hand it over by ${monthName(v.last)}, or your word is broken.` };
+    return payRow(g2);
+  }
+  function payRow(g2) {
+    if (!meetingOn(g2) || g2.human === null) return null;
     const had = g2.nations[g2.human].pp;
     let left2 = had;
     for (const x of openPledges(g2, g2.human)) {
       if (x.kind !== "goods" || x.good !== "pp" || x.then || !wayOpen(g2, g2.human, x.to)) continue;
-      if (left2 < x.amt) return { k: "page:table:book", t: `YOU CANNOT PAY ${bare2(g2, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${goodsWords("pp", x.amt)} a month, and your treasury holds ${goodsWords("pp", Math.max(0, left2)).replace(" in money", "")}${left2 < had ? " after your other promises" : ""}. Nothing goes if it is still short when the month ends. ${x.late ? "You missed a month already: a second breaks your word." : "Miss it twice and your word is broken."}` };
+      if (left2 < x.amt) return { k: "page:table:book", t: `YOU CANNOT PAY ${bare2(g2, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${goodsWords("pp", x.amt)} a month, and your treasury holds ${goodsWords("pp", Math.max(0, left2)).replace(" in money", "")}${left2 < had ? " after your other promises" : ""}. Nothing goes if it is still short when the month ends. ${x.late ? "You missed a month already: a second breaks your word." : "Miss it twice and your word is broken."}`, ...x.late ? { tone: 1 } : {} };
       left2 -= x.amt;
     }
     return null;
+  }
+  function tableRows(g2) {
+    const first2 = tableRow(g2), pay3 = first2 ? payRow(g2) : null;
+    return first2 ? pay3 && pay3.t !== first2.t ? [first2, pay3] : [first2] : [];
   }
   function brokenWords(g2, from2) {
     if (!meetingOn(g2)) return [];
@@ -166048,8 +166056,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const thin = takenRow(s);
     if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
     try {
-      const row2 = tableRow(s);
-      if (row2) out.push(row2);
+      out.push(...tableRows(s));
     } catch {
     }
     try {
