@@ -150,8 +150,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (63 since a town away from home beside a stronger enemy: told once, and then it stops no run.)
     // (64 since a front that has stood still for months names a way round it: moves-around.ts.)
     // (67 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
-    expect(QUIET_ROWS.length).toBe(67);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(67);
+    expect(QUIET_ROWS.length).toBe(69);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(69);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -192,6 +192,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect([quietRowClass({ k: 'arsenal', t: 'MONEY LIES IDLE', tip: '', sort: 'new' }).id, quietRowClass({ k: 'page:home', t: 'MONEY LIES IDLE', tip: '', sort: 'old' }).id]).toEqual(['money', 'money-old']);
     expect(cls('page:home', 'A TOWN HAS NOTHING QUEUED')).toBe('queue');
     expect(cls('page:goals', '2 DIVISIONS SHORT OF YOUR GOAL')).toBe('short');
+    // (the playtest of the monthly orders, 25 December 2026: the money for a corps his goal or his border asks for)
+    expect(quietRowClass({ k: 'page:goals', t: '2 DIVISIONS SHORT OF YOUR GOAL', tip: '', sort: 'pays' }).id).toBe('short-pays');
+    expect(cls('arsenal', 'YOUR ARMY COULD BE LARGER')).toBe('army');
     // (The goal's row of the bids opens YOUR GOODS FOR SALE since the fifth round of the same day, and is counted with them.)
     expect([quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'waits' }).id, quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'unsold' }).id]).toEqual(['bids-wait', 'bids']);
     expect(quietRowCount('3 CORPS HAVE NO SUPPLIES')).toBe(3);

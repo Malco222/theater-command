@@ -37,7 +37,8 @@ import { blocked, blowBridges, crossingOf, whyNotBlow } from './rivers';
 import { cancelJob, jobsFor, orderJob, type JobKind, type JobOffer } from './engineers';
 import { tearUp, whyNotCutRail } from './rails';
 import { foundBureau, setTeams } from './research';
-import { startResearch, stopResearch, techView, whyNotResearch, type TechView } from './tech';
+import { labGoalsMonth, stopStep } from './labgoals';
+import { startResearch, techView, whyNotResearch, type TechView } from './tech';
 import { keepsStores, seaLanes, stores, type Lane, type StoresView } from './resources';
 import {
   bombard, bombardTargets, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, planBombard, planEscort, seaOptions, whyNotDetach, whyNotMerge,
@@ -273,6 +274,8 @@ export function beginHuman(g: Game): void {
   taskForcesMonth(g, current(g));
   // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
   wishMonth(g);
+  // His free research teams take the next step toward the goals he set them (release 2, labgoals.ts; nothing with that switch off): before his staff's desk, which chooses for the rest.
+  labGoalsMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
   staffMonth(g);
   // And then, as his own presses would, the buildings he queued for his towns (release 2, townqueue.ts; nothing with that switch off).
@@ -3099,7 +3102,7 @@ export function orderResearch(g: Game, id: string): boolean {
 
 /** Takes the player's team off a technology. The work done on it is lost. */
 export function orderStopResearch(g: Game, id: string): boolean {
-  return humanUp(g) && stopResearch(g, g.human!, id);
+  return humanUp(g) && stopStep(g, id);
 }
 
 /** Puts this many of the player's design teams on a branch of research. */

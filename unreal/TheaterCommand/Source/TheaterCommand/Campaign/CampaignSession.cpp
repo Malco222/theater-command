@@ -1679,6 +1679,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("parley"), Out.bParley); // (release 2, parley.ts)
+	Object->TryGetBoolField(TEXT("labGoals"), Out.bLabGoals); // (release 2, labgoals.ts: a goal for the research teams)
 	Object->TryGetBoolField(TEXT("afterWar"), Out.bAfterWar); // (release 2: peace after the great war)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
@@ -6964,6 +6965,7 @@ FResearch FCampaignSession::Research()
 				Entry->TryGetNumberField(TEXT("year"), Node.Year);
 				Entry->TryGetNumberField(TEXT("base"), Node.Base);
 				Entry->TryGetStringField(TEXT("tag"), Node.Tag);
+				Entry->TryGetStringField(TEXT("go"), Node.Go); // (release 2, labgoals.ts; no such field with its switch off)
 				const TArray<TSharedPtr<FJsonValue>>* All = nullptr;
 				if (Entry->TryGetArrayField(TEXT("all"), All))
 				{

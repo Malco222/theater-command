@@ -1192,6 +1192,29 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("region")) { Note = TEXT("the province's card is the table's own panel here: it opens with a click on the province"); }
 		else { Player.OpenPage(Page); }
 	}
+	else if (Verb == TEXT("research"))
+	{
+		// (release 2, labgoals.ts: the brass button of one card of the research chart, by the technology's name. The chart is
+		// drawn, not built of buttons, so press cannot find it. "look Tank arm" only chooses the card, for its picture.)
+		const bool bOnly = Step.Target.StartsWith(TEXT("look "));
+		const FString Name = bOnly ? Step.Target.Mid(5).TrimStartAndEnd() : Step.Target;
+		const FTechNode* Card = Player.GetResearch().Nodes.FindByPredicate([&Name](const FTechNode& Node) { return Node.Name.Equals(Name, ESearchCase::IgnoreCase); });
+		if (!Card)
+		{
+			bMissing = true;
+			Note = TEXT("the research chart is not open, or has no card of that name");
+		}
+		else
+		{
+			const FString Id = Card->Id;
+			const bool bStop = Card->State == TEXT("work") && Card->bStop, bCan = Card->bCan;
+			Note = bStop ? FString(TEXT("STOP")) : !Card->Go.IsEmpty() ? Card->Go : FString::Printf(TEXT("RESEARCH, %d MONTHS"), Card->Months);
+			Player.StagedChartChoice = Id;
+			if (!bOnly && bStop) { Player.StopTech(Id); }
+			else if (!bOnly && bCan) { Player.StartTech(Id); }
+			else if (!bOnly) { bMissing = true; Note = TEXT("its button cannot be pressed: ") + Card->Why; }
+		}
+	}
 	else if (Verb == TEXT("agent-card"))
 	{
 		// (release 2, spycraft.ts: a chip on the card of the agent in hand, by its words: ROAD, NIGHT DROP, a cover such as
