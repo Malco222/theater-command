@@ -75,7 +75,9 @@ namespace LandDay
 	 * from one side that is left (a cloud's light comes from everywhere, so smoke under it is flatter and duller).
 	 * Tan: how sandy the ground is (LandScape::GoldAlready). Sand's dust and smoke are gold by themselves and the evening's
 	 * grade brings that out; with the light's gold laid on top they crossed the line past which M_FireSpread takes a colour for
-	 * fire, and a shell's dust at Baghdad in the morning was egg yellow (the land testers' LOOKS6-9, 26 December 2026).
+	 * fire, and a shell's dust at Baghdad in the morning was egg yellow (the land testers' LOOKS6-9, 26 December 2026). But with
+	 * none of the light on it the same dust read as gray smoke before the glowing sand (their LOOKS8-3): it takes a rosy third,
+	 * redder and hardly less blue, which stays under that line.
 	 */
 	struct Drift
 	{

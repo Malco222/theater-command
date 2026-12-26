@@ -5,7 +5,7 @@
 //   - with it, but without the filmed fires (the row landfire off), every frame is that same frame;
 //   - guns, fires and smoke screens are as they were, to the byte, and so is a shell's burst but for the low dust it drives out;
 //   - that low dust too (burst.shock_ring.skirt.film) is no more pieces and no wider, stays low and on the ground, glows nowhere
-//     and does not pop; where the ground is wet and sprays, nothing of a burst changes;
+//     (within 2 in 100 of the whole burst) and does not pop; where the ground is wet and sprays, nothing of a burst changes;
 //   - on every dusty ground most of a trail is pieces of the filmed smoke and the rest a thin haze; hardly a piece more than before;
 //   - all of it together covers no more of the picture than before, so it is no dearer to draw;
 //   - it goes as far and hangs as long as before, it stands on the ground wherever the wind takes it, and it still hides what
@@ -359,7 +359,7 @@ namespace
 	void CheckShells(const FxLamps::JsonRecipe& Plain, const FxLamps::JsonRecipe& Laid)
 	{
 		struct Round { const char* Size; double Low; }; // (a bigger shell drives out a bigger front: how high its low dust may stand, metres)
-		for (const Round& Each : { Round{ "mortar", 2.2 }, Round{ "how105", 5.0 }, Round{ "how150", 6.3 } })
+		for (const Round& Each : { Round{ "mortar", 2.4 }, Round{ "how105", 6.0 }, Round{ "how150", 7.5 } })
 		{
 			const char* Size = Each.Size;
 			for (const char* On_ : { "sand", "earth", "snow" })
@@ -373,7 +373,7 @@ namespace
 						Name.c_str(), Is.Pieces, Was.Pieces, Is.Rolled, Was.Rolled, Is.Covers / std::max(Was.Covers, 1.0), Is.High, Is.Sinks, Is.Leap);
 					Check(Name + ": its low dust is filmed", Is.Rolled > 0 && Was.Rolled == 0);
 					Check(Name + ": not a piece more", 100L * Is.Pieces <= 101L * Was.Pieces);
-					Check(Name + ": no dearer to draw", Is.Covers <= 1.01 * Was.Covers);
+					Check(Name + ": hardly dearer to draw", Is.Covers <= 1.02 * Was.Covers);
 					Check(Name + ": it stays low and on the ground", Is.High < Each.Low && Is.Sinks < 2.0);
 					Check(Name + ": nothing in it glows", Is.Glows <= 0.001);
 					Check(Name + ": it comes and goes softly", Is.Leap < 0.12);

@@ -1949,6 +1949,9 @@ namespace TheaterFx
 		// column. What hangs on with the cloud stays the soft haze it is. A wet skirt is spray, and no dust)
 		const bool bRolled = SkirtFilmed.bOn && bFilmLand && HasFilm() && !bWetSkirt;
 		const Rgb Folds = bRolled ? Picture(Sk + "film.dark." + CrownGround, SkirtFilmed.Shaded(Col)) : Col, Sunny = bRolled ? Picture(Sk + "film.bright." + CrownGround, SkirtFilmed.Sunlit(Col)) : Col;
+		// (and where the ground has two such colours of its own, what hangs on takes them too: bright sand dust as it was painted
+		// lay as a yellow line along the foot of a barrage in a low sun, taken for fire by the pass that keeps fire orange)
+		const Rgb Lies = bRolled && Has(Sk + "film.dark." + CrownGround + ".0") ? Folds.Mix(Sunny, 0.5) * SkirtFilmed.Ink : WetSkirtCol;
 		for (int I = 0; I < NOut + NIn; ++I)
 		{
 			const bool bFront = I < NOut;
@@ -1989,7 +1992,7 @@ namespace TheaterFx
 				B.Rough = SkirtRough;
 				B.LumpSeed = static_cast<uint32_t>(DS.U() * 4294967295.0);
 			}
-			B.Col = WetSkirtCol * D.U(0.9, 1.08);
+			B.Col = Lies * D.U(0.9, 1.08);
 			B.Col2 = B.Col;
 			// (its outer part feathers away: full strength out to FeatherFrom of the reach, a sixth of it at the rim)
 			const double Feather = Out_ > FeatherFrom ? 1.0 - 0.85 * Clamp01((Out_ - FeatherFrom) / std::max(1.0 - FeatherFrom, 1e-3)) : 1.0;
