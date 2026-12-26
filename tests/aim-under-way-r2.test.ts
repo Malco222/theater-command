@@ -74,6 +74,25 @@ describe('an aim he is carrying out', () => {
     expect(aimView(g, ME).title).not.toBe('March on Warsaw');
   }, 120000);
 
+  // (The same playtest's night round: Italy in Salonika, two marches from Athens, lost the aim "Athens" to the war with
+  // Britain, of which the aim itself had said that it comes with the war on Greece.)
+  it('stands while his army is on the road there, where the great power came in because of that war', () => {
+    const on = (since: number): Game => {
+      const g = war(0), taken = g.regions.find((r) => r.ctrl === ME && r.owner === 'POL')!;
+      for (const c of field(g).slice(0, 2)) move(g, c, taken);
+      if (!atWar(g, ME, 'FRA')) setWar(g, ME, 'FRA');
+      // (The war with Poland stood when the game opened: it has no month of its own.)
+      for (const k of ['war:GER:FRA', 'war:FRA:GER']) delete g.flags[k];
+      g.flags['war:FRA:GER'] = since;
+      return through(g);
+    };
+    const g = on(1);
+    expect(aimView(g, ME)).toMatchObject({ title: 'March on Warsaw', state: 'open' });
+    expect(aimNews(g).filter((t) => /set aside/.test(t))).toEqual([]);
+    // A great power that comes in later, for reasons of its own, still comes first.
+    expect(aimNews(on(4))).toContain('Germany\'s next aim "March on Warsaw" is set aside: the war with France comes first.');
+  }, 120000);
+
   it('its months do not run out on his army in the field; with nobody there they do', () => {
     for (const inside of [2, 0]) {
       let g = war(inside);

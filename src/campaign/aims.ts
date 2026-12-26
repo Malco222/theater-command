@@ -924,6 +924,22 @@ function mainEffort(g: Game, nat: string, a: AimKept): boolean {
   return divs > 0 && divs >= AIMS.front.share * fieldDivisions(g, nat);
 }
 
+/** The month a war that still goes on began, as declared by either (0: it stood when the game opened); -1 where they are at peace. */
+const warSince = (g: Game, a: string, b: string): number => (!atWar(g, a, b) ? -1 : g.flags[`war:${a}:${b}`] ?? g.flags[`war:${b}:${a}`] ?? 0);
+/**
+ * (The same playtest's night round: Italy's "Athens" said "a war there brings the United Kingdom and France in", and was
+ * set aside for the war with the United Kingdom the month its army stood in Salonika, two marches from the town.) Whether
+ * this great enemy came in because of the war the aim is about: at war with him from the same month as the country that
+ * holds the place, or the next, with an army of his in that country. He knew the price when he paid it, so the aim
+ * stands until its own clock has run.
+ */
+function cameWith(g: Game, nat: string, a: AimKept, foe: string): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id))) return false;
+  const holder = g.regions[a.at].ctrl, mine = warSince(g, nat, holder), late = warSince(g, nat, foe) - mine;
+  if (foe === holder || mine < 0 || late < 0 || late > 1) return false;
+  return g.regions.some((r) => (r.owner === holder || r.ctrl === holder) && r.units.some((c) => his(c, nat)));
+}
+
 /** An aim that has just been decided, for the card that tells of one won. */
 export interface AimEnd { won: boolean; title: string; text: string; place: number }
 
@@ -960,7 +976,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   // a few months' stand for a place of his own.
   const busy = st !== 'done' && underWay(g, nat, a);
   const front = st === 'done' || busy || mainEffort(g, nat, a) ? undefined : newFront(g, nat);
-  if (front) {
+  if (front && !cameWith(g, nat, a, front.foe)) {
     const about = a.row.id === 'hold' || a.row.id === 'relief' || (a.at >= 0 && (g.regions[a.at].ctrl === front.foe || (a.row.id === 'theatre' && stretchName(g, g.regions[a.at]) === stretchName(g, g.regions[front.step]))));
     if (about) g.flags[`aim:vs:${front.foe}`] = 1;
     else {
