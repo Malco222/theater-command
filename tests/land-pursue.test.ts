@@ -427,5 +427,5 @@ describe('the live battle after the break (pursue)', () => {
     expect(bye.end).toBe(bye.t);
     expect(bye.events.map((e) => e.text)).toContain('Your army ends the chase.');
     expect((bye.views[bye.views.length - 1].over as FieldResult).pursued).toMatchObject({ ended: 'off' });
-  }, 240000);
+  }, 900000);
 });

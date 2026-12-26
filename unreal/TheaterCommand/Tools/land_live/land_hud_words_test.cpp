@@ -185,6 +185,12 @@ int main(int Count, char** Words)
 			Check(Apart.bNear && Apart.IsUrgent(), "in amber, and it must be seen");
 			Check(LandHudWords::ComingApart(Told, 95.0) && !LandHudWords::ComingApart(Told, 94.9), "ALL FALL BACK is taken from then on no more");
 			Same(LandHudWords::AimAt(Told, 94.0, false, 0.99, 0.2).Line(), "YOUR ARMY IS NEAR BREAKING" + (Dot + "4:26 LEFT"), "not before it does");
+			// (the rules know of the break before his picture shows it: the button must not come back in between)
+			Told.After = 1;
+			Told.AfterAt = 100.0;
+			Check(LandHudWords::ComingApart(Told, 99.0) && !LandHudWords::ComingApart(Told, 100.0), "it is coming apart until his picture shows the break");
+			Told.After = 0;
+			Told.AfterAt = 0.0;
 			Told.Events.back().Side = "def";
 			const LandHudWords::Aim Foe = LandHudWords::AimAt(Told, 96.0, false, 0.8, 0.95);
 			Same(Foe.Line(), "THEIR ARMY IS COMING APART" + (Dot + "4:24 LEFT"), "theirs does");

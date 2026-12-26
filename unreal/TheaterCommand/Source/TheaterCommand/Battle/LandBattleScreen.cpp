@@ -205,6 +205,14 @@ namespace
 		return S && S->Rec.bLive && S->Rec.After == 2 && S->Rec.Me >= 0 && S->Rec.AfterWinner == S->Rec.Me && S->Battle >= S->Rec.AfterAt - 1e-6;
 	}
 
+	/** ALL FALL BACK may stand on his screen: not once it is given, not once a battle is decided (his own army broken goes
+	 * back already, a chase of his own has END THE CHASE), nor once his army is coming apart, when the rules take no such
+	 * order any more (the land testers, SCREENS7-2). */
+	bool MayAllBack(const FLandBattleState& S)
+	{
+		return !S.General.bAllBack && !(S.Rec.After > 0 && S.Battle >= S.Rec.AfterAt - 1e-6) && !LandHudWords::ComingApart(S.Rec, S.Battle);
+	}
+
 	/** The way past that chase, or past that way out, is offered him (SKIP TO THE RESULT, the plainer screen's): Enter
 	 * presses it. (Of a chase of his own too: it takes four to twelve minutes at x1, about as long as the battle, and END
 	 * THE CHASE gives up what it would still catch, 9,000 men on average; the land testers, SCREENS7-1.) */
@@ -584,9 +592,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			Tops.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 		}
 		// (ALL FALL BACK, release 1.5: his whole army back behind the ground it started from, once the battle has begun)
-		// (not once his army has broken: it is going back already, and the button only said so; nor in a chase of his own,
-		// which END THE CHASE calls off; nor once it is coming apart, when the rules take no such order any more, SCREENS7-2)
-		if (!bDeploying && !S.General.bAllBack && !HisBroke(&S) && !HisChase(&S) && !LandHudWords::ComingApart(S.Rec, S.Battle))
+		if (!bDeploying && MayAllBack(S))
 		{
 			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), !bClear && S.General.bAllBackAsk });
 		}
@@ -3254,7 +3260,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Ends.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 				Ends.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 			}
-			if (!Clip.Deploying() && !G.bAllBack && !HisBroke(&S) && !HisChase(&S) && !LandHudWords::ComingApart(S.Rec, S.Battle))
+			if (!Clip.Deploying() && MayAllBack(S))
 			{
 				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
 			}

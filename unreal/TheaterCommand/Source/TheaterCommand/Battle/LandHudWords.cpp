@@ -73,7 +73,8 @@ namespace LandHudWords
 
 	bool ComingApart(const LandFeed::Recording& Rec, double Battle)
 	{
-		if (Rec.Me < 0 || Rec.After != 0)
+		// (the rules may know of the break some seconds before his picture shows it: until then his army is still coming apart)
+		if (Rec.Me < 0 || (Rec.After != 0 && Battle >= Rec.AfterAt - 1e-6))
 		{
 			return false;
 		}
