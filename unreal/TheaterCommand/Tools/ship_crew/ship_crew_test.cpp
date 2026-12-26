@@ -403,7 +403,7 @@ namespace
 				for (int I = 0; I < Of.Points; ++I)
 				{
 					if (Of.Of[I] != Part::Held || Of.Paint[I] != HeldPaint) continue;
-					Least = std::min(Least, static_cast<double>(At[I * 3]));
+					if (At[I * 3] > 0.4f) Least = std::min(Least, static_cast<double>(At[I * 3])); // (what brass he has not in his hands lies folded behind them)
 					Most = std::max(Most, static_cast<double>(At[I * 3]));
 				}
 				// (the middle of its points within three centimetres of an end)
