@@ -590,13 +590,6 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, FMath::Max(CurtainA, static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)))), 2);
 			return LayerId + 3;
 		}
-		if (S.bStraightIn && S.Cut.Cover() > 0.0)
-		{
-			// (the row "flyStraightIn": the film's last quarter second, going dark; ended in its first half second, never
-			// lighter than the opening's own black still is)
-			Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, FMath::Max(CurtainA, static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)))), 2);
-			return LayerId + 3;
-		}
 		if (CurtainA > 0.0f)
 		{
 			Curtain(2);
