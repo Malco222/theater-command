@@ -257,7 +257,7 @@ import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { shipHelp, shipHelpRows } from './moves-ship-help';
-import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
+import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, lastBlowRow, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, stormsNamed, strike, type Struck } from './moves-attacks';
 import { planHalf, planNow, planReady, planShips, planShut } from './moves-plan';
@@ -9251,6 +9251,8 @@ function arrivedRow(s: Game, said: Set<number>, danger = said): TodoRow | null {
 
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
+  // (The second night of whole campaigns, 26 December 2026.) One march that ends a war comes before all of it; also where the army beside it was told to hold its line.
+  try { const last = lastBlowRow(s, pictureFront(s), () => openRoads(s, me).map((y) => ({ to: y.to.id, from: y.from.id }))); if (last) return last; } catch { /* the other rows stand */ }
   // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
   try { const f = pictureFront(s), many = openGroundRow(s, f); if (many || f.goals.length > 1) return many; } catch { /* the row for one stands */ }
   // (The playtest of whole campaigns, 26 December 2026, find 8: in 19 months of 25 the row said "It is yours as your army

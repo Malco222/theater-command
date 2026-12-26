@@ -153,9 +153,10 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (70: research goals and the money kept back for a corps, and the coast watch's old shores among the standing jobs.)
     // (71: an army far from every war, over the sea. 72: an army on his frontier in peacetime.
     // 73: a town the bombers come back to, a chore that stops no run. 74: a siege that does not shut its town in, once.
-    // 75: the landings of the southern army of a player's Japan that can sail.)
-    expect(QUIET_ROWS.length).toBe(75);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(75);
+    // 75: the landings of the southern army of a player's Japan that can sail.
+    // 76 since the second night of whole campaigns: one march that ends a war stops a run the month it can be made.)
+    expect(QUIET_ROWS.length).toBe(76);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(76);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
