@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 83d1cba54 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6f1bddde7 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -114484,6 +114484,7 @@
     if (chance2 >= 0.995) return carried3 ? "As the staff expected: they were sure of it." : "Worse than the staff expected: they were sure of it.";
     if (chance2 <= 5e-3) return carried3 ? "Better than the staff expected: they gave it no chance." : "As the staff expected: they gave it no chance.";
     const p = `they gave you about ${Math.round(chance2 * 100)}% to win it.`;
+    if (chance2 >= 0.4 && chance2 <= 0.6) return `It could have gone either way: the staff gave you about ${Math.round(chance2 * 100)}%.`;
     if (carried3) return chance2 < 0.5 ? `You did better than the staff expected: ${p}` : `As the staff expected: ${p}`;
     return chance2 >= 0.5 ? `You did worse than the staff expected: ${p}` : `As the staff feared: ${p}`;
   }
@@ -114497,11 +114498,11 @@
     const x = r.extra, them = other2(me);
     const count6 = (n) => n.bb + n.cv + n.ca + n.dd;
     const mine6 = lostOn(t, x, me, "sunk"), theirs = lostOn(t, x, them, "sunk");
-    const said = (n) => andList4(kindsOf(n)) || "none";
+    const said = (n) => andList4(kindsOf(n)) || "no ship";
     const staffLine2 = r.lines.find((l) => l.startsWith("The staff settled"));
     const noShot = !!staffLine2 && staffLine2.endsWith("no shot had been fired.");
     const noneSunk = count6(mine6) + count6(theirs) === 0;
-    const lossLine2 = x.toDice ? noShot ? "" : noneSunk ? "Before you handed it to the staff, no ship had gone down on either side." : `Before you handed it to the staff, you had lost ${said(mine6)} and ${people(t[them].adj)} ${said(theirs)}.` : headline2 ? "" : noneSunk ? "No ship went down on either side." : `You lost ${said(mine6)} and ${people(t[them].adj)} ${said(theirs)}.`;
+    const lossLine2 = x.toDice ? noShot ? "" : noneSunk ? "Before you handed it to the staff, no ship had gone down on either side." : `Before you handed it to the staff, you had lost ${said(mine6)}, ${people(t[them].adj)} ${said(theirs)}.` : headline2 ? "" : noneSunk ? "No ship went down on either side." : `You lost ${said(mine6)}, ${people(t[them].adj)} ${said(theirs)}.`;
     const what = x.toDice ? "burnt" : "hurt";
     const repair = repairLines({ att: lostOn(t, x, "att", what), def: lostOn(t, x, "def", what) }, me, t[them].adj);
     return (x.toDice ? [staffLine2, r.lines[0], ...repair, lossLine2] : [staffLine2, r.lines[0], lossLine2, ...repair]).filter((l) => !!l);
@@ -114591,8 +114592,8 @@
     const x = r.extra, them = other2(me), won = r.winner === me;
     const lines2 = afterLines(t, r, me);
     if (o.told && x.toDice) {
-      const said = (n) => andList4(kindsOf(n)) || "none";
-      lines2.push(`In all you lost ${said(o.told[me])} and ${people(t[them].adj)} ${said(o.told[them])}.`);
+      const said = (n) => andList4(kindsOf(n)) || "no ship";
+      lines2.push(`In all you lost ${said(o.told[me])}, ${people(t[them].adj)} ${said(o.told[them])}.`);
     }
     return {
       won,
@@ -114983,6 +114984,25 @@
     };
     try {
       close3(copy2);
+    } finally {
+      seaField.fought = before;
+    }
+    return out;
+  }
+  function attackAhead(g2, id, target) {
+    const foe = g2.fleets.find((f) => f.id === target);
+    if (!foe || !atSea(foe)) return null;
+    const copy2 = loadGame(saveGame(g2));
+    if (!copy2) return null;
+    let out = null;
+    const before = seaField.fought;
+    seaField.fought = (m) => {
+      const ticket = seaTicket(copy2, m);
+      if (fieldFights(ticket)) out = { key: meetingKey(m), meeting: m, ticket };
+      return void 0;
+    };
+    try {
+      orderFleetAttack(copy2, id, target);
     } finally {
       seaField.fought = before;
     }
@@ -144195,11 +144215,12 @@
     }
     /** Whether a gun ship keeps with its fleet until the guns meet: at cruising speed, fighting at will or under an
      *  order to attack (a ship the player has sent at a speed of its own, or on a course, goes as told, a destroyer
-     *  piece whose torpedo run has opened goes in: R4, and a piece of the AA ring keeps its place round its carrier: R3). */
+     *  piece whose torpedo run has opened goes in: R4, a piece of the AA ring keeps its place round its carrier: R3, and one
+     *  that keeps company with ships side-on goes their way: company). */
     keepsStation(e) {
       if (!live6(e) || e.state === "routing" || e.extra.cls === "cv" || e.extra.speed !== "cruise" || this.runs.has(e.id) || this.rings[e.side].has(e.id)) return false;
       const o = this.orders.get(e.id);
-      return !o || o.kind === "attack";
+      return o ? o.kind === "attack" : !this.company(e);
     }
     /** Whether a side has no gun ship left in the fight: only carriers, or ships breaking off. */
     gunless(side6) {
@@ -144266,7 +144287,8 @@
         else speed = 0;
       } else {
         const run = u.extra.cls === "dd" ? this.runCourse(u, o) : null;
-        const post2 = run ?? this.ringHelm(u) ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
+        const with_ = run || o.kind !== "free" ? null : this.company(u), kept8 = with_ && this.sideOn(u, with_);
+        const post2 = run ?? this.ringHelm(u) ?? kept8 ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
         const away2 = this.groupEvasion(u, false);
         comb = away2 ? null : this.combing(u);
         if (post2) {
@@ -144435,6 +144457,29 @@
         }
       }
       return { want: G5.course, speed: G5.speed };
+    }
+    /**
+     * The side-on order a cruiser or destroyer with none of her own keeps to: that of the nearest heavier ship of her side,
+     * or of the ship that one keeps company with herself. She holds their course and speed until she has a torpedo run to
+     * make. Left to her captain she steamed on for the enemy alone, a mile ahead of the turned ships, and took the fire of
+     * his whole line: between equal fleets the side that turned its battleships and cruisers won no battle in 40, and wins
+     * 22 to 25 of 40 since. Null where the ship she would keep with is not side-on.
+     */
+    company(u) {
+      const own2 = WEIGHT[u.extra.cls];
+      if (!this.admiral || !own2 || ![...this.orders.values()].some((o2) => o2.kind === "broadside")) return null;
+      let best = null, near2 = Infinity;
+      for (const f of this.units) {
+        if (f.side !== u.side || WEIGHT[f.extra.cls] <= own2 || !live6(f) || f.state === "routing") continue;
+        const d = dist(u.x, u.y, f.x, f.y);
+        if (d < near2) {
+          near2 = d;
+          best = f;
+        }
+      }
+      if (!best) return null;
+      const o = this.orders.get(best.id) ?? FREE2;
+      return o.kind === "broadside" ? o.with : o.kind === "free" ? this.company(best) : null;
     }
     /**
      * The chance a salvo misses the ship it was fired at (orders.fish). A big ship left to her captain turns from it as well
@@ -147144,6 +147189,7 @@
     return Math.round((4 + 7 * mix3((seed ^ 1374496523) >>> 0)) * 10) / 10;
   }
   var FREE2 = { kind: "free" };
+  var WEIGHT = { bb: 3, ca: 2, dd: 1, cv: 0 };
 
   // Rules/battle-bridge.ts
   function airLoop(a) {
@@ -147594,6 +147640,21 @@
           return { key: a.key, ...seaBooked(r) };
         });
       },
+      seaAttack(id, target) {
+        const g2 = h.game(), a = h.fleetAttack ? attackAhead(g2, Number(id), Number(target)) : null;
+        if (!a) return null;
+        return seaBegin(a.ticket, seaPlaceOf(g2, a.meeting.zone, a.meeting.turn), (r) => {
+          if (h.game() === g2) {
+            seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
+            try {
+              h.fleetAttack(Number(id), Number(target));
+            } finally {
+              seaPlayed.delete(a.key);
+            }
+          }
+          return { key: a.key, ...seaBooked(r) };
+        });
+      },
       seaMaybe: () => seaMaybe(h.game()),
       // (For the month that stops at sea, Rules/sea-offer.ts, which finds the actions as the month itself is played: the
       // actions seaStart opens, and the results kept for the month's end.)
@@ -147925,6 +147986,21 @@
     }
     return {
       endMonth: endMonth2,
+      /** For the bridge, not the table: whether the 3D game lets him command his fleets, and what he has fought by hand
+       *  that the month's end has not booked yet, which a save carries (or a war closed on the result's card forgets it). */
+      seaDesk: {
+        commands: () => mode === "ask",
+        fought: () => {
+          const s = h.game(), st = stop && stop.g === s && stop.turn === s.turn ? stop.fought : [];
+          return new Map([...st, ...h.door.played].filter(([, p]) => p.meeting.turn === s.turn));
+        },
+        /** Another war is on the table, with what its save carried. */
+        opened: (played) => {
+          stop = null;
+          h.door.played.clear();
+          for (const [key10, p] of played) h.door.played.set(key10, p);
+        }
+      },
       seaMode(to, again) {
         mode = to === "ask" ? "ask" : "never";
         let rest = false;
@@ -158157,6 +158233,7 @@
     quietRun = null;
     quietMark = null;
     quietCard = null;
+    seaDesk2.opened(/* @__PURE__ */ new Map());
     if (options?.view === "grand") {
       g = grandGame(from2, seed, human);
       openAirCampaigns(g);
@@ -158233,8 +158310,10 @@
   function save() {
     const s = game();
     const stood = Object.keys(todoStood).length > 0;
-    if (!lastMonth && !lastCard && !stood) return { text: saveGame(s) };
+    const atSea2 = seaDesk2.fought();
+    if (!lastMonth && !lastCard && !stood && !atSea2.size) return { text: saveGame(s) };
     const flags = s.flags;
+    if (atSea2.size) flags.seaFought = [...atSea2];
     if (lastMonth) flags.monthReport = lastMonth;
     if (lastCard) flags.monthCard = lastCard.quiet ? { ...lastCard, quiet: void 0 } : lastCard;
     if (stood) flags.todoStood = todoStood;
@@ -158255,7 +158334,21 @@
       delete flags.monthCard;
       delete flags.monthBook;
       delete flags.todoStood;
+      delete flags.seaFought;
     }
+  }
+  function foughtOfSave(s) {
+    const flags = s.flags;
+    const kept8 = flags.seaFought;
+    delete flags.seaFought;
+    const out = /* @__PURE__ */ new Map();
+    if (!Array.isArray(kept8)) return out;
+    for (const one2 of kept8) {
+      const [key10, p] = Array.isArray(one2) ? one2 : [];
+      const m = p?.meeting, f = p?.fought;
+      if (m && f && key10 === meetingKey(m) && m.turn === s.turn && Array.isArray(m.mine) && Array.isArray(m.met) && typeof f.R === "number" && Number.isFinite(f.R) && f.R >= 0 && !!f.sunk && typeof f.sunk === "object") out.set(meetingKey(m), { meeting: m, fought: f });
+    }
+    return out;
   }
   function bookOfSave(s) {
     const flags = s.flags;
@@ -158319,6 +158412,7 @@
     const bookKept2 = bookOfSave(g);
     const kept8 = reportOfSave(g);
     todoStood = stoodOfSave(g);
+    seaDesk2.opened(foughtOfSave(g));
     idleOpen = null;
     lastMonth = kept8.report;
     lastReel = -9;
@@ -164291,6 +164385,8 @@ ${note4}`;
         ].filter((x) => x.rows.length || x.text)
       };
     }
+    const guns2 = p.ours.fleets.some((x) => x.ships && x.ships.bb + x.ships.ca + x.ships.dd > 0);
+    const command2 = !p.why && p.where === "sea" && guns2 && seaDesk2.commands();
     const ticket = p.lines.map((l) => ({ nat: "", title: l.label, lines: [l.value, l.effect ?? ""].filter(Boolean), buttons: [] }));
     const losses = p.odds ? [
       { nat: card.nat, title: "You are likely to lose", lines: [likely(p.likely.ours, p.risk.ours), range2(p.range.ours, true)], buttons: [] },
@@ -164303,7 +164399,8 @@ ${note4}`;
       headline: p.why ? p.why : p.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1, about ${share2(p.win)} to win` : "Its strength is not known",
       note: `${card.name} against ${name}, ${where2}. ${p.where === "harbour" ? "Ships at anchor cannot manoeuvre, and the harbour's guns fire on the attackers." : "Fought at once, on the ships, guns, air cover, training and readiness of both sides."}`,
       top: [
-        { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? "The fleet sails at once and the battle is fought now. The side that loses makes for its home port.", danger: !p.why && p.win < 0.4 },
+        ...command2 ? [{ label: "COMMAND THE FLEET", act: `fleetcommand:${id}:${target}`, ok: true, tip: "You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.", danger: p.win < 0.4 }] : [],
+        { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command2 ? "Your staff commands, and the battle is over at once. The side that loses makes for its home port." : "The fleet sails at once and the battle is fought now. The side that loses makes for its home port."), danger: !p.why && p.win < 0.4 },
         { label: "CALL IT OFF", act: `goto:fleet:${id}`, ok: true, tip: "The fleet stays where it is, in your hand." }
       ],
       sections: [
@@ -167018,6 +167115,7 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
       ]
     };
   }
+  var attackSaid = null;
   function act(action, region = -1, fought2) {
     const s = game();
     const h0 = s.headlines.length;
@@ -168415,10 +168513,13 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
       note4 = rep2 ? rep2.result : previewBombard(s, Number(part2[1]), Number(part2[2]), part2[3])?.why ?? "The coast cannot be shelled now.";
       return { ok: ok4, note: note4, fly: fly2, flies: [], open: "", shell: ok4 ? Number(part2[2]) : -1, view: view2() };
     } else if (part2[0] === "fleetattack") {
+      const by2 = attackSaid;
+      attackSaid = null;
+      if (by2 && by2.g === s && by2.turn === s.turn && by2.order === `fleetattack:${part2[1]}:${part2[2]}`) return { ...by2.said, view: view2() };
       const sea0 = lastSeaReport(s);
       const out = orderFleetAttackNow(s, Number(part2[1]), Number(part2[2]));
       ok4 = !!out;
-      note4 = out ? out.text : previewFleetAttack(s, Number(part2[1]), Number(part2[2]))?.why ?? "That fleet cannot be attacked now.";
+      note4 = out ? `${part2[3] === "staff" && out.outcome === "fought" ? "This battle could not be fought by hand, so your staff commanded the fleet. " : ""}${out.text}` : previewFleetAttack(s, Number(part2[1]), Number(part2[2]))?.why ?? "That fleet cannot be attacked now.";
       const fought3 = ok4 ? seaFightsSince(s, sea0) : null;
       const zone = out?.report?.zone ?? (out ? s.fleets.find((f) => f.id === Number(part2[1]))?.zone ?? -1 : -1);
       return { ok: ok4, note: note4, fly: fly2, flies: [], open: "", seaFight: ok4 ? zone : -1, outcome: out?.outcome ?? "", sunk: fought3?.sunk ?? [], view: view2() };
@@ -169540,12 +169641,21 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
       groupBase: group ? group.base : -1
     };
   }
-  var { seaDoor, ...battleTable } = battleCalls({ game, attack: playerOrder(attack), raid: (k, t, ids2, f) => playerOrder(act)(`raid:${k}:${t}:${ids2.join(".")}`, -1, f) });
+  var { seaDoor, ...battleTable } = battleCalls({
+    game,
+    attack: playerOrder(attack),
+    raid: (k, t, ids2, f) => playerOrder(act)(`raid:${k}:${t}:${ids2.join(".")}`, -1, f),
+    fleetAttack: (id, target) => {
+      attackSaid = null;
+      const s = game(), order2 = `fleetattack:${id}:${target}`, { view: _, ...said } = playerOrder(act)(order2);
+      if (said.ok) attackSaid = { g: s, turn: s.turn, order: order2, said };
+    }
+  });
   var tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, moreShown, moreLast });
   var tableTo = (x) => {
     ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, moreShown, moreLast } = x);
   };
-  var seaTable = seaOfferCalls({
+  var { seaDesk: seaDesk2, ...seaTable } = seaOfferCalls({
     game,
     endMonth: endMonthWithLessons,
     door: seaDoor,
@@ -169557,6 +169667,7 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
         const book3 = bookOfSave(back);
         reportOfSave(back);
         stoodOfSave(back);
+        foughtOfSave(back);
         g = back;
         tableTo({ ...was, monthBook: was.monthBook ? book3 ?? was.monthBook : null });
         return true;
