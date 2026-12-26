@@ -44,3 +44,15 @@ describe('a stronger enemy beside Izmir, September 1941', () => {
     expect(page.sections.some((s) => s.heading.startsWith('NOTHING WORTH DOING'))).toBe(false);
   });
 });
+
+// Britain, September 1940, on its own saved game (the same night): "CAIRO IS THREATENED" stood on the list, and the row of the
+// army at El Alamein under it said "Behind it lies Cairo" as if nobody had.
+describe('a town behind that has a warning of its own', () => {
+  it('is not named a second time', () => {
+    const g = load(text('whole-far-uk-sep1940')), cairo = g.byName['Cairo'];
+    expect(row(/^CAIRO IS THREATENED$/)).toBeDefined();
+    const [x] = arrivals(g).filter((a) => a.region !== cairo.id);
+    expect(nextBehind(g, x.region, new Set([x.region]))?.name, 'the town behind is Cairo').toBe('Cairo');
+    expect(row(/^A STRONGER ENEMY BESIDE /)!.tip).not.toContain('Behind it lies Cairo');
+  });
+});
