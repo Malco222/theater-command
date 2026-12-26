@@ -673,6 +673,9 @@ struct FRaidWay
 	FString Act; // what to pass back to choose it; empty for the one chosen
 	FString Tip;
 	float Success = 0.0f, LostShare = 0.0f, FighterShare = 0.0f;
+	/** The chance as a range where nobody has seen the target ("4 to 96%"), its words and its upper end; empty in sight. */
+	FString Chance, ChanceSays;
+	float ChanceTop = 0.0f;
 	bool bNight = false;
 	bool bChosen = false;
 	TArray<TPair<FString, FString>> Hits; // a number, and a few words
@@ -700,6 +703,9 @@ struct FRaidCard
 	// change, in the card's own figures, and the press that adds them all. EscortAct is empty where the rules offer none.
 	FString EscortLabel, EscortHead, EscortWords, EscortTip, EscortAct;
 	TArray<FRaidMeet> Meets;
+	/** As a way's: the chance as a range, its words and its upper end. */
+	FString Chance, ChanceSays;
+	float ChanceTop = 0.0f;
 	float Success = 0.0f;
 	FString Verdict;
 	int32 Bombers = 0, BomberLoss = 0, Fighters = 0, FighterLoss = 0, FoeLoss = 0;

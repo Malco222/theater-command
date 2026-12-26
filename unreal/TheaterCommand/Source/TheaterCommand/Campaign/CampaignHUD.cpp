@@ -19319,6 +19319,19 @@ namespace
 				];
 		}
 
+		/** The same for a chance that is a range: its low end bright, and dim from there to its high end. */
+		TSharedRef<SWidget> RaidRangeMeter(float Low, float Top, const FLinearColor& Ink, float High)
+		{
+			const FLinearColor Dim(Ink.R, Ink.G, Ink.B, 0.42f);
+			return SNew(SBox).HeightOverride(High)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Low, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Ink)]
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Top - Low, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Dim)]
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(1.0f - Top, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))]
+				];
+		}
+
 		/** (The defences brief.) A place's anti-aircraft guns as three pips: brass up to the level, a hollow ring after it. */
 		TSharedRef<SWidget> GunPips(int32 Level, float Size, float Gap)
 		{
@@ -19768,14 +19781,14 @@ namespace
 							SNew(SHorizontalBox).ToolTipText(FText::FromString(Way.bChosen ? Card.Ticket : FString()))
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 							[
-								SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Way.Success * 100.0f)))).Font(Serif(TEXT("Bold"), 25)).ColorAndOpacity(BrightBrass)
+								SNew(STextBlock).Text(FText::FromString(Way.Chance.IsEmpty() ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Way.Success * 100.0f)) : Way.Chance)).Font(Serif(TEXT("Bold"), Way.Chance.IsEmpty() ? 25 : 19)).ColorAndOpacity(BrightBrass)
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(9.0f, 0.0f, 0.0f, 5.0f)
 							[
-								SNew(SPhraseText).Text(FText::FromString(Way.Verdict)).Face(Serif(TEXT("Bold"), 11)).Ink(Cream).Guess(130.0f) // (on to a second line where it must be, never cut)
+								SNew(SPhraseText).Text(FText::FromString(Way.Chance.IsEmpty() ? Way.Verdict : Way.ChanceSays)).Face(Serif(TEXT("Bold"), 11)).Ink(Cream).Guess(130.0f) // (on to a second line where it must be, never cut)
 							]
 						];
-						Inside->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaidMeter(Way.Success, BrightBrass, 4.0f)];
+						Inside->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Way.Chance.IsEmpty() ? RaidMeter(Way.Success, BrightBrass, 4.0f) : RaidRangeMeter(Way.Success, Way.ChanceTop, BrightBrass, 4.0f)];
 						auto Lost = [&](const TCHAR* Name, const FString& Says, float Share) -> TSharedRef<SWidget>
 						{
 							return SNew(SVerticalBox)
@@ -19877,14 +19890,14 @@ namespace
 					SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.Ticket))
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 					[
-						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Card.Success * 100.0f)))).Font(Serif(TEXT("Bold"), 44)).ColorAndOpacity(BrightBrass)
+						SNew(STextBlock).Text(FText::FromString(Card.Chance.IsEmpty() ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Card.Success * 100.0f)) : Card.Chance)).Font(Serif(TEXT("Bold"), Card.Chance.IsEmpty() ? 44 : 32)).ColorAndOpacity(BrightBrass)
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(16.0f, 0.0f, 0.0f, 9.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Card.Verdict)).Font(Serif(TEXT("Bold"), 20)).ColorAndOpacity(Cream)
+						SNew(STextBlock).Text(FText::FromString(Card.Chance.IsEmpty() ? Card.Verdict : Card.ChanceSays)).Font(Serif(TEXT("Bold"), Card.Chance.IsEmpty() ? 20 : 17)).ColorAndOpacity(Cream).AutoWrapText(true)
 					]
 				];
-				Forecast->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaidMeter(Card.Success, BrightBrass, 9.0f)];
+				Forecast->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Card.Chance.IsEmpty() ? RaidMeter(Card.Success, BrightBrass, 9.0f) : RaidRangeMeter(Card.Success, Card.ChanceTop, BrightBrass, 9.0f)];
 				// (who goes, and who rises to meet them)
 				{
 					int32 Able = 0;

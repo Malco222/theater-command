@@ -6331,6 +6331,18 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 		Told->TryGetStringField(TEXT("offPatrol"), Card.OffPatrol);
 		Told->TryGetStringField(TEXT("ticket"), Card.Ticket);
 		Told->TryGetNumberField(TEXT("success"), Card.Success);
+		// (Fog on raids: the chance low to high, where nobody has seen what stands there: airwar.ts chanceRange.)
+		auto ReadChance = [](const TSharedPtr<FJsonObject>& From, FString& Chance, FString& Says, float& Top)
+		{
+			const TSharedPtr<FJsonObject>* Range = nullptr;
+			if (From->TryGetObjectField(TEXT("chance"), Range) && Range && Range->IsValid())
+			{
+				(*Range)->TryGetStringField(TEXT("says"), Chance);
+				(*Range)->TryGetStringField(TEXT("verdict"), Says);
+				(*Range)->TryGetNumberField(TEXT("top"), Top);
+			}
+		};
+		ReadChance(Told, Card.Chance, Card.ChanceSays, Card.ChanceTop);
 		Told->TryGetNumberField(TEXT("bombers"), Card.Bombers);
 		Told->TryGetNumberField(TEXT("bomberLoss"), Card.BomberLoss);
 		Told->TryGetNumberField(TEXT("bomberShare"), Card.BomberShare);
@@ -6386,6 +6398,7 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 				(*WayObject)->TryGetStringField(TEXT("act"), Way.Act);
 				(*WayObject)->TryGetStringField(TEXT("tip"), Way.Tip);
 				(*WayObject)->TryGetNumberField(TEXT("success"), Way.Success);
+				ReadChance(*WayObject, Way.Chance, Way.ChanceSays, Way.ChanceTop);
 				(*WayObject)->TryGetNumberField(TEXT("lostShare"), Way.LostShare);
 				(*WayObject)->TryGetNumberField(TEXT("fighterShare"), Way.FighterShare);
 				(*WayObject)->TryGetBoolField(TEXT("night"), Way.bNight);

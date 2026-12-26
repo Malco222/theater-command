@@ -5,7 +5,7 @@
 // Nothing in the campaign is changed here; the raid is flown, and paid for, only when the battle hands its result
 // back through launchRaid (see campaign/airfought.ts).
 
-import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, forecastAir, fxpOf, groupAt, levelOf } from '../../campaign/air';
+import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, forecastAir, foundShare, fxpOf, groupAt, levelOf, shipLaw } from '../../campaign/air';
 import { unitsDecide } from '../../campaign/units';
 import { planRaid, type RaidKind } from '../../campaign/airwar';
 import { armedAt } from '../../campaign/atom';
@@ -24,13 +24,14 @@ import { SKY, type Band } from './book';
 import { bomberOf, designYear, fighterOf, type Role } from './doctrine';
 import { bomberGuns, fighterGuns } from './guns';
 import { groundOf, type AirGround } from './ground';
+import { harbourFor, NEAR, withBay } from './harbours';
 import { shipPlace } from './ships';
 import { lampsAt } from './night';
 import { cloudOf, latLonOf } from './sky';
 import { troopPlace } from './troops';
 import { acesOf, type AirAce } from './aces';
 import { airRules } from './rules';
-import { onBoard, STAGES } from './stages';
+import { onBoard, stageOf, STAGES } from './stages';
 import { airStyles, STYLES } from './styles';
 import type { AirOutcome, AirPlace } from './types';
 
@@ -142,13 +143,14 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
 
   const when = { year: turnToDate(g.turn).year, month: turnToDate(g.turn).month };
   // A strike on ships: the campaign's law, the ships as pieces, and the stage by place (ships.ts, stages.ts).
-  const ships = SHIP_KINDS.includes(kind) ? shipPlace(g, a, m, target, nat, when, SKY.target, turn) : null;
+  // (A harbour that is no stage is laid on the province's own coast, big enough for the ships that lie there: harbours.ts.)
+  const haven = m === 'harbour' && !stageOf(m, g.regions[target]?.name ?? null, null) ? harbourFor(g, target, shipLaw(a, m, foundShare(g, a, nat)).have, turn) : null;
+  const ships = SHIP_KINDS.includes(kind) ? shipPlace(g, a, m, target, nat, when, SKY.target, turn, haven) : null;
   const stage = ships?.stage ? STAGES[ships.stage.key] : null;
-  // (The campaign's own strikes, their switch on. A harbour is fought over where there is a stage to moor its ships at:
-  // elsewhere they would lie on a drawn coast of no harbour's shape.)
+  // (The campaign's own strikes, their switch on.)
   if (more && ships && !opts.ships) {
-    if (m === 'harbour' && !stage) return { ticket: null, why: 'Your staff flies raids on this harbor. Pearl Harbor and Midway are the harbors you can attack yourself.' };
-    if (ships.pieces.length > STRIKE_MOST) return { ticket: null, why: 'These ships are spread out over the whole sea guarding convoys, not one fleet to strike: your staff flies the raid.' };
+    if (m === 'harbour' && !stage && !haven) return { ticket: null, why: 'These ships lie up a narrow river, where bombers have no room to attack them: your staff flies the raid.' };
+    if (ships.pieces.length > STRIKE_MOST) return { ticket: null, why: m === 'harbour' ? 'More ships lie in this harbor than one raid can go for: your staff flies the raid.' : 'These ships are spread out over the whole sea guarding convoys, not one fleet to strike: your staff flies the raid.' };
   }
   let field = 0;
   const starts: AirPlace['starts'] = {};
@@ -294,8 +296,9 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     // The country round the target, turned as the board is (b384(j)).
     // Open water has no ground to lay, but it keeps its true north (the sun, the wind and a wake's heading can use it).
     // (And a strike of the campaign's own knows where on the earth its sea is, for the sun over it.)
-    ...(quarry && more && !opts.ships ? seaPlace(T.x, T.y) : {}),
-    ground: quarry ? seaGround(turn) : groundOf(g, target, (x, y) => { const [rx, ry] = rot([(x - T.x) * AIR.kmPerUnit * 1000, -(y - T.y) * AIR.kmPerUnit * 1000]); return [SKY.target.x + rx, SKY.target.y + ry]; }),
+    ...(quarry && more && !opts.ships ? seaPlace(T.x, T.y) : haven ? seaPlace(...haven.map) : {}),
+    ...(haven ? { harbour: haven.place } : {}),
+    ground: quarry ? seaGround(turn) : haven ? withBay(groundOf(g, target, haven.at, NEAR), haven) : groundOf(g, target, (x, y) => { const [rx, ry] = rot([(x - T.x) * AIR.kmPerUnit * 1000, -(y - T.y) * AIR.kmPerUnit * 1000]); return [SKY.target.x + rx, SKY.target.y + ry]; }),
     // The sky that day over the target (sky.ts): drawn from the battle's own seed, so the same battle has the same sky;
     // where the campaign keeps weather, under the sky its card priced (a.sky, ruling 127).
     cloud: cloudOf(T.x, T.y, when, seed, weatherOn(g) ? a.sky : undefined),
