@@ -34,7 +34,7 @@ import { allied, atWar, headline, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { stopOf } from './history';
 import { turnToDate } from '../core/ticket';
-import { NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
+import { fleetName, NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
 import { onPlans, whyNoPlans } from './plans';
 import { chartDist } from './wrap';
 import { mendStars } from './stars';
@@ -155,6 +155,20 @@ export function rifleSitesOpen(g: Game, nat: string): Region[] {
   if (!rifleWorksOn(g) || !riflesBind(g, nat) || !ARSENAL.works.rifles) return [];
   return g.regions.filter((r) => r.ctrl === nat && rifleSite(g, nat, r) && rifleWorksMark(g, r.id) + queued(g, nat, 'rifles', r.id) < TOP)
     .sort((a, b) => Number(b.cap) - Number(a.cap) || b.fac - a.fac || a.id - b.id);
+}
+
+/**
+ * The next level of rifle works a country would order, the cheapest first: where, which level, its price and its months;
+ * null where it has rifles enough by its record, or no place left for one. (The second night of whole campaigns,
+ * 26 December 2026: China with 12,019 in the treasury and rifles for a corps in nine turns was told that its idle money
+ * would pay for a bomber wing.)
+ */
+export function rifleWorksNext(g: Game, nat: string): { region: number; level: number; cost: number; months: number; why: string | null } | null {
+  const spec = ARSENAL.works.rifles, level = (r: Region): number => rifleWorksMark(g, r.id) + queued(g, nat, 'rifles', r.id) + 1;
+  const r = rifleSitesOpen(g, nat).reduce<Region | null>((x, y) => (x && level(x) <= level(y) ? x : y), null);
+  if (!r || !spec) return null;
+  const cost = priceOf(g, nat, 'work:rifles', spec.cost[Math.min(TOP, level(r))]);
+  return { region: r.id, level: level(r), cost, months: quickTurns(g, 'rifles', spec.months), why: g.nations[nat].pp < cost ? POOR : null };
 }
 
 /** "Chungking", "Chungking and Hankow", "Chungking, Hankow and Changteh". */
@@ -1182,7 +1196,7 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
     // A new carrier joins with its aircraft aboard (the grand campaign).
     const decks = hull === 'cv' && carrierRules(g);
     if (decks) syncWings(g);
-    tell(`${cap(plural(count, `new ${NAVY.classes[hull].one}`, `new ${NAVY.classes[hull].many}`))} ${count === 1 ? 'joins' : 'join'} the ${f.name}${decks ? ', with fighters and strike aircraft aboard' : ''}.`, 'ship');
+    tell(`${cap(plural(count, `new ${NAVY.classes[hull].one}`, `new ${NAVY.classes[hull].many}`))} ${count === 1 ? 'joins' : 'join'} ${fleetName(f)}${decks ? ', with fighters and strike aircraft aboard' : ''}.`, 'ship');
     return;
   }
   const what = b.item as Work;

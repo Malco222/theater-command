@@ -97,10 +97,10 @@ press	HOLD THEM EVERY MONTH
 # 022: Esc
 close
 # 023: the page YOUR STAFF, opened from the map. Must show as its first part EVERY MONTH, "Say a thing once here and it is done as
-# each month opens, until you stop it.", with four rows, each with its button: "Towns build only what you order" with BUILD THEM UP
+# each month opens, until you stop it.", with five rows, each with its button: "Towns build only what you order" with BUILD THEM UP
 # EVERY MONTH, "Damaged towns wait until you repair them" with REPAIR THEM EVERY MONTH, "Corps that wait in the rear stay until you
-# send them" with SEND THEM UP EVERY MONTH, and "Armies at the front with nothing to do hold their lines by themselves" with STOP
-# HOLDING THEM. Under it HOW DEEP YOU PLAY, as before
+# send them" with SEND THEM UP EVERY MONTH, "Armies at the front with nothing to do hold their lines by themselves" with STOP
+# HOLDING THEM, and "New generals wait for a corps from you" with GIVE THEM COMMANDS EVERY MONTH. Under it HOW DEEP YOU PLAY, as before
 open-page	staff
 # 024: REPAIR THEM EVERY MONTH. Must show the notice "From now on damaged towns are repaired as each month opens. Repaired: Moscow and
 # Kharkov." and the row now "Damaged towns are repaired by themselves" with STOP REPAIRING THEM

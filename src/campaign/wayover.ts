@@ -33,6 +33,7 @@ import { seaLook, type SeaLook } from './seamarch';
 import { fieldCtrl } from './siege';
 import { humanUp, onEve, outlookOf } from './turn';
 import type { Corps, Game, Region } from './types';
+import { setShipsNext } from './shipsnext';
 import { WAYOVER, wayOverOn } from './wayoverrule';
 
 /**
@@ -228,6 +229,8 @@ interface Who {
   plan: ReturnType<typeof plannedCrossing>; his: string | null; own: Uint8Array; far: string[]; foes: string[]; sight: Uint8Array;
   /** The corps that could go, the strongest first, and by its harbour each force that is on its way to one. */
   pool: Corps[]; bound: Map<number, WayCorps[]>;
+  /** Whether a corps of his is one that could be sent over the water at all. */
+  fit: (c: Corps) => boolean;
 }
 /** Where a corps can be, and in how many months, by its place and kind; and the ways over the water from each place. */
 type Reach = (id: number) => { by: 'road' | 'sea'; months: number } | null;
@@ -300,7 +303,7 @@ function whoCouldGo(g: Game, me: string): Who | null {
       from.add(c.reg); pool.push(c);
     }
   }
-  return pool.length || bound.size || plan ? { plan, his, own, far, foes, sight, pool, bound } : null;
+  return pool.length || bound.size || plan ? { plan, his, own, far, foes, sight, pool, bound, fit } : null;
 }
 
 function quaysOf(g: Game, me: string, { plan, pool, bound }: Who, { looks, sails }: Seen): Quays {
@@ -364,7 +367,7 @@ function quaysOf(g: Game, me: string, { plan, pool, bound }: Who, { looks, sails
 }
 
 /** The ways themselves, from those harbours. */
-function read(g: Game, me: string, told: Told[], { plan, his, own, far, foes, sight }: Who, { quays, forceAt }: Quays): WayOver[] {
+function read(g: Game, me: string, told: Told[], { plan, his, own, far, foes, sight, fit }: Who, { quays, forceAt }: Quays): WayOver[] {
   if (!quays.length) return [];
   const shores = foeShores(g, me), lift = g.nations[me].sealift;
   const decks = g.airFleets.some((f) => f.nat === me && f.ship !== undefined && f.ftr > 0), skies = new Map<number, BeachSky | null>();
@@ -377,6 +380,12 @@ function read(g: Game, me: string, told: Told[], { plan, his, own, far, foes, si
   // (What his staff knows of the enemy is one picture for every beach he can see, so it is drawn once for all that are weighed.)
   let picture: PlayersEye | null | undefined;
   const eyeAt = (b: Region): PlayersEye | null => (sight[b.id] > 0 ? (picture === undefined ? (picture = playersEye(g, me, b, told)) : picture) : playersEye(g, me, b, told));
+  // (The second night of whole campaigns, 26 December 2026: Japan, at war with Britain in Burma, was told to gather five corps
+  // at Stettin for a landing in the Highlands, and its carriers went down in the North Sea.) An ally's harbour that his men
+  // reach only by a voyage of months is no way to an enemy whose ground his army already stands beside.
+  const roundTheWorld = (q: { q: Region; force: WayCorps[] }): boolean => q.q.ctrl !== me && q.q.id !== plan?.from.id && q.force.length > 0 && q.force.every((w) => w.by === 'sea' && w.months >= WAYOVER.voyage);
+  const met = new Map<string, boolean>();
+  const meets = (foe: string): boolean => { let v = met.get(foe); if (v === undefined) met.set(foe, v = g.corps.some((c) => fit(c) && g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === foe))); return v; };
   // (The places his armies can take this month by land with an attack his staff calls sure, goodattacks.ts: read once,
   // and only where a shore lies beside his own troops. The newcomer's playtest of 26 December 2026: America of February
   // 1946 was shown "Aomori to Sendai" with five corps to bring up, while four of its corps at Akita, next door to Sendai,
@@ -396,7 +405,7 @@ function read(g: Game, me: string, told: Told[], { plan, his, own, far, foes, si
     type Row = { kind: 'home' | 'step'; q: Quay; b: Region; hops: number; look: NonNullable<ReturnType<typeof lookAcross>>; s: number };
     const rowsFor = (kind: 'home' | 'step', beaches: { b: Region; hops: number }[]): Row[] => {
       const rows: Row[] = [];
-      for (const q of quays) for (const { b, hops } of beaches) {
+      for (const q of quays) if (!(roundTheWorld(q) && meets(foe))) for (const { b, hops } of beaches) {
         // (A shore his army next door can take by land this month is no beach to wait for ships at; his own named plan stays.)
         if (beside(b) && byLand(b) && !(plan?.from.id === q.q.id && plan.to.id === b.id)) continue;
         // (Of two harbours the one with the stronger force: seven divisions at Kuskokwim had no fair chance at Sendai in January 1944, twelve at Adak had.)
@@ -682,6 +691,7 @@ export function dropWay(g: Game): { ok: boolean; note: string } {
   const me = g.human;
   if (!me || !plannedCrossing(g, me)) return { ok: false, note: 'No crossing is named as your plan.' };
   planCrossing(g, me, null, null);
+  setShipsNext(g, 0);
   kept.delete(g);
   return { ok: true, note: 'The plan is dropped. Your admirals and your air staff go back to their own work; the corps on their way to the quay march on.' };
 }

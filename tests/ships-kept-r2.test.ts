@@ -14,7 +14,9 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { marchOf } from '../src/campaign/marches';
 import { liftLeft, planCrossing } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { shipsHold, shipsNext } from '../src/campaign/shipsnext';
 import { ghostsOf } from '../src/campaign/spyreport';
+import { putBy } from '../src/campaign/staffspends';
 import type { Corps, Game } from '../src/campaign/types';
 import { secondStands, shipsKept, wayReady, waysOver } from '../src/campaign/wayover';
 import { landingRow } from '../unreal/TheaterCommand/Rules/moves-way';
@@ -129,15 +131,46 @@ describe('a landing his staff would not take', () => {
     expect(landingRow(g, true)!.tip).toContain('What would change that: more corps at Wales or stronger ones, or an enemy busy elsewhere. ');
   }, 60000);
 
-  it('keeps the press for troopships on the page while his purse holds less than one costs', () => {
-    const buy = (pp: number): Btn | undefined => {
-      const g = loadGame(TEXT)!;
-      g.nations.USA.pp = pp;
-      TC.load(saveGame(g));
-      return way().buttons.find((b) => b.label.startsWith('ORDER TROOPSHIPS'));
-    };
-    expect(buy(40)).toMatchObject({ label: 'ORDER TROOPSHIPS FOR 2 MORE CORPS', ok: true });
-    expect(buy(5)).toMatchObject({ label: 'ORDER TROOPSHIPS FOR 1 MORE CORPS', ok: false });
-    expect(buy(5)!.tip).toMatch(/^Troopships for one more corps a month cost [\d,]+, and your treasury holds [\d,]+ today\. Your ships carry three corps a month\.$/);
+  // (The next night's America, September 1942 to October 1943: 110 in the treasury as each month opened, for all of an income of
+  // 6,000 went to the units it had asked its staff for, and ships for three corps for fourteen months with five on the quay.)
+  const poor = (pp: number): Btn[] => {
+    const g = loadGame(TEXT)!;
+    g.nations.USA.pp = pp;
+    TC.load(saveGame(g));
+    return way().buttons.filter((b) => /TROOPSHIPS/.test(b.label));
+  };
+  const slips = (): number => game().nations.USA.queue.filter((b) => b.what === 'ship' && b.item === 'tp').length;
+
+  it('offers the ships as the money comes in while his purse holds less than one costs', () => {
+    expect(poor(40)).toMatchObject([{ label: 'ORDER TROOPSHIPS FOR 2 MORE CORPS', ok: true }]);
+    const [b, ...more] = poor(5);
+    expect(more).toEqual([]);
+    expect(b).toMatchObject({ label: 'TROOPSHIPS AS THE MONEY COMES IN', act: 'moves:way:ships:next:4', ok: true });
+    expect(b.tip).toMatch(/^Troopships for one more corps a month cost [\d,]+, and your treasury holds [\d,]+ today\. Your ships carry three corps a month\. The press has your staff order them as each month's money comes in, the four your landing force is short of, before anything else you have asked it for\.$/);
+  }, 60000);
+
+  it('orders them as the month opens, and says so', () => {
+    const [b] = poor(5), had = slips();
+    expect(TC.act(b.act)).toMatchObject({ ok: true, note: 'Your staff orders troopships for four corps more as the money comes in, before anything else you have asked it for.' });
+    expect(way().lines.join(' ')).toContain('Troopships for four corps more are ordered as the money comes in.');
+    expect(way().buttons.filter((x) => /TROOPSHIPS/.test(x.label))).toMatchObject([{ label: 'NO MORE TROOPSHIPS', act: 'moves:way:noships', ok: true }]);
+    // (Its price lies ready for it, whatever else his staff would buy.)
+    const g = game(), one = shipsHold(g, 'USA');
+    expect([shipsNext(g), one > 5, putBy(g, 'USA') >= one, shipsHold(g, 'UK')]).toEqual([4, true, true, 0]);
+    TC.endMonth();
+    const after = game();
+    expect([slips() - had, shipsNext(after), shipsHold(after, 'USA')]).toEqual([4, 0, 0]);
+    expect(after.headlines.some((h) => /^Your staff has ordered troopships for four more corps a month, for your landing at .+: ready [A-Z][a-z]+ 1943\.$/.test(h.text))).toBe(true);
+  }, 120000);
+
+  it('is called off by its own press, and with the plan', () => {
+    const [b] = poor(5);
+    TC.act(b.act);
+    expect(TC.act('moves:way:noships')).toMatchObject({ ok: true });
+    expect([shipsNext(game()), poor(5)[0].label]).toEqual([0, 'TROOPSHIPS AS THE MONEY COMES IN']);
+    TC.act(b.act);
+    expect(TC.act('moves:way:drop')).toMatchObject({ ok: true });
+    expect(Object.keys(game().flags).filter((k) => k.startsWith('way:'))).toEqual([]);
+    expect(TC.act(b.act)).toMatchObject({ ok: false, note: 'No crossing is named as your plan.' });
   }, 60000);
 });

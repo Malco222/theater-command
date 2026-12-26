@@ -249,6 +249,23 @@ describe('the row on the chief\'s list', () => {
     expect(row(alone)!.tip).not.toContain('DIPLOMACY');
   });
 
+  // (The Soviet Union by hand, 26 December 2026: "SPAIN MAY ATTACK NEXT MONTH" was red and first on its list, and Spain was after Britain.)
+  it('names an ally\'s danger for what it is, and is red only beside a frontier of his own', () => {
+    const ally = (me: string): Row => {
+      const h = clone(fresh());
+      h.human = me; h.nations[ME].align = h.nations[me].align = 'allies';
+      for (const n of Object.values(h.nations)) n.atWar = [];
+      h.turn = gatheringOnPlayer(h)[0].from;
+      h.phase = h.order.indexOf(me); // (his month: nobody moves before it)
+      return row(h)!;
+    };
+    const far = ally('UK'), near = ally('FRA');
+    expect(far).toMatchObject({ k: 'diplomacy', t: 'GERMANY MAY ATTACK YOUR ALLY', tone: 1 });
+    expect(far.tip).toBe('Germany is bringing its army up against Belgium, and war on Belgium would be war on you. It may declare war any month now. It has no frontier with you.');
+    expect(near).toMatchObject({ t: 'GERMANY MAY ATTACK YOUR ALLY', tone: 2 });
+    expect(near.tip).toMatch(/It may declare war any month now\.$/);
+  });
+
   it('for ships gathering against him names the harbours that staff reckons open, by its own count', () => {
     const g = once('ships', () => {
       const h = seedWhere((x) => { if (willOf(x, 'UK').content) return false; x.turn = 40; for (const c of x.corps) if (c.nat === 'UK') c.hold = false; army(x, 'UK', 120); return markOf(x, 'UK') === 'FRA' && acrossSea(x, 'UK', 'FRA'); }, 'FRA');

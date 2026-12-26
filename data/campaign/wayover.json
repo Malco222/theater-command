@@ -15,6 +15,12 @@
     "marches": 8,
     "near": 4
   },
+  "penned": {
+    "months": 3,
+    "odds": 2,
+    "ground": 12,
+    "marches": 2
+  },
   "corps": 1,
   "again": 8,
   "harbour": {
@@ -25,6 +31,9 @@
   },
   "places": 6,
   "gather": 5,
+  "voyage": 2,
+  "spare": 2,
+  "stood": 4,
   "win": 0.6,
   "risk": 0.35,
   "sky": {

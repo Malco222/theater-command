@@ -13,6 +13,7 @@ import { shoreAt } from './moves-shores';
 import { marchOf } from '../../../src/campaign/marches';
 import { liftLeft, plannedCrossing } from '../../../src/campaign/navy';
 import { inWords } from '../../../src/campaign/rifles';
+import { setShipsNext, shipsNext } from '../../../src/campaign/shipsnext';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import { arsenalOffers, orderArsenal, orderFieldRepair } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
@@ -20,6 +21,7 @@ import { forecastLine, weatherOn, zoneOfRegion } from '../../../src/campaign/wea
 import { turnToDate } from '../../../src/core/ticket';
 import { ENOUGH, dropWay, sendSecond, shipsKept, standing, starves, takeWay, wayReady, waysOver, type SecondWave, type WayOver } from '../../../src/campaign/wayover';
 import { WAYOVER, wayOverOn } from '../../../src/campaign/wayoverrule';
+import { freedFrom, sendFreed, type Freed } from '../../../src/campaign/waywaits';
 import { NOT_UP, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 export interface WayHalf { top: PageButton[]; sections: RoomPage['sections']; head: string; /** The beaches off which his admirals will keep a fleet for its crossings; none where he runs the navy himself. */ beaches: number[] }
@@ -199,13 +201,16 @@ function wants(s: Game, w: WayOver): { key: string; act: string; label: string; 
   return out;
 }
 
+/** How many troopships more would carry his landing force, both waves of it, in one month. */
+const shortOf = (s: Game, w: WayOver): number => { const v = liftView(s, s.human!); return Math.min(v.room, WAYOVER.force * (w.second ? 2 : 1) - v.lift - v.building.length); };
+
 /**
  * The troopships his plan is short of where his purse holds less than one costs: the press stands on the page and says
  * so. (The second night of whole campaigns, 26 December 2026: America, June 1943, 40 corps at home, ships for three a
  * month, all its money in new corps, and not a word on troopships on the page of its landing.)
  */
 function tooDear(s: Game, w: WayOver): string {
-  const v = liftView(s, s.human!), short = Math.min(v.room, WAYOVER.force * (w.second ? 2 : 1) - v.lift - v.building.length), pp = s.nations[s.human!].pp;
+  const v = liftView(s, s.human!), short = shortOf(s, w), pp = s.nations[s.human!].pp;
   const o = short > 0 ? arsenalOffers(s, -1).find((x) => x.key === 'ship:tp') : undefined;
   return o?.poor ? `Troopships for one more corps a month cost ${money(o.cost)}, and your treasury holds ${money(Math.max(0, pp))} today. Your ships carry ${v.lift > 0 ? `${corpsN(v.lift)} a month` : 'nobody'}.` : '';
 }
@@ -225,7 +230,8 @@ function instead(s: Game, w: WayOver): string {
   const b = w.better, q = at(s, w.quay);
   if (b) return `Your staff would rather land at ${at(s, b.beach)}${b.quay === w.quay ? '' : `, from ${at(s, b.quay)}`}.`;
   const all = w.lift < w.force.length ? `ships enough to carry all ${inWords(w.force.length)} at once, ` : '';
-  return `Your staff sees no better shore this month. What would change that: ${all}more corps at ${q} or stronger ones, or an enemy busy elsewhere.`;
+  const next = !all ? '' : shipsNext(s) ? ' Your staff orders the ships as the money comes in.' : tooDear(s, w) ? ' Your treasury is empty as each month opens: MOVE THE ARMY has a button that puts the ships first.' : '';
+  return `Your staff sees no better shore this month. What would change that: ${all}more corps at ${q} or stronger ones, or an enemy busy elsewhere.${next}`;
 }
 
 /** For the list's row on idle money: what his own plan for an enemy overseas could use of it; '' without one. */
@@ -235,10 +241,16 @@ export function wayMoney(s: Game): string {
   return w ? couldUse(s, w) : '';
 }
 
+/** "Languedoc, Poitou and one place more": where the corps of a landing that cannot sail are wanted, the most of them first. */
+function wantedAt(s: Game, f: Freed): string {
+  const all = [...f.land, ...f.sea].sort((a, b) => b.send.length - a.send.length), more = all.length - 3;
+  return listed([...all.slice(0, more === 1 ? 4 : 3).map((x) => at(s, x.front.region)), ...(more > 1 ? [`${inWords(more)} places more`] : [])]);
+}
+
 function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
   const foe = s.nations[w.foe], b = beach(s, w), sea = crossing(s, w), sky = skyWords(s, w), { there, rest } = standing(s, w), q = at(s, w.quay), n = rest.length;
   const dry = harbour(s, w);
-  const plan = w.planned ? `This crossing is your plan. ${desks(s, true)}` : desks(s, false);
+  const plan = w.planned ? `This crossing is your plan. ${desks(s, true)}${shipsNext(s) ? ` Troopships for ${corpsN(shipsNext(s))} more are ordered as the money comes in.` : ''}` : desks(s, false);
   // (America of July 1945: five corps were to come from Alaska in a month or two for the beach that four from Hokkaido could take this month, three rows below.)
   const now = shoreAt(s, w.beach), near = now && now.from !== w.quay && there.length < now.corps.length ? `Sooner than that: ${corpsN(now.corps.length)} could land there this month from ${at(s, now.from)}. Their row stands under SHORES YOU COULD LAND ON.` : '';
   const buttons: PageButton[] = [];
@@ -260,7 +272,13 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
     if (w.second && more) buttons.push({ label: 'GATHER A SECOND WAVE', act: 'moves:way:second', ok: up, tip: up ? `Orders ${corpsN(more)} to ${at(s, w.second.quay)}, to land at ${at(s, w.second.beach)} the month after the first wave.` : NOT_UP });
     for (const x of wants(s, w)) buttons.push({ label: x.label, act: x.act, ok: up, tip: up ? x.tip : NOT_UP });
     const dear = tooDear(s, w);
-    if (dear) buttons.push({ label: 'ORDER TROOPSHIPS FOR 1 MORE CORPS', act: 'moves:way:ships:1', ok: false, tip: up ? dear : NOT_UP });
+    const next = shipsNext(s);
+    // (The same night, the next war: the press stood dark for fourteen months, for the money went to new corps as each month opened.)
+    if (dear && !next) buttons.push({ label: 'TROOPSHIPS AS THE MONEY COMES IN', act: `moves:way:ships:next:${shortOf(s, w)}`, ok: up, tip: up ? `${dear} The press has your staff order them as each month's money comes in, ${shortOf(s, w) === 1 ? 'the one' : `the ${inWords(shortOf(s, w))}`} your landing force is short of, before anything else you have asked it for.` : NOT_UP });
+    if (next) buttons.push({ label: 'NO MORE TROOPSHIPS', act: 'moves:way:noships', ok: up, tip: up ? `Your staff orders troopships for ${corpsN(next)} more as the money comes in, before anything else. The press calls that off; ships on order already are still built.` : NOT_UP });
+    // (Britain, December 1939 to June 1941: five corps in Kent for a landing at Bremen that never could sail, and its army in France asking for help.)
+    const free = freedFrom(s, w);
+    if (free) buttons.push({ label: `SEND ${free.n} CORPS TO FIGHT INSTEAD`, act: 'moves:way:free', ok: up, tip: up ? `Drops this plan and orders ${corpsN(free.n)} from ${q} to where the front wants them now: ${listed([...free.land, ...free.sea].map((x) => `${corpsN(x.send.length)} to ${at(s, x.front.region)}`))}${free.sea.length ? (free.land.length ? ', some of them by ship' : ', by ship') : ''}. You can plan the crossing again in any month.` : NOT_UP });
     buttons.push({ label: 'DROP THE PLAN', act: 'moves:way:drop', ok: up, tip: up ? 'Nothing more is prepared for this crossing. Corps on their way to the quay march on.' : NOT_UP });
   }
   if (there.length) buttons.push({ label: 'PICK UP THE ARMY', act: `goto:army:${w.quay}`, ok: true, tip: `Takes the army at ${q} in hand. Hold the pointer over ${at(s, w.beach)} for the landing's own card, and choose who goes.` });
@@ -315,9 +333,10 @@ const TITLE = 34;
  * sail: it leads the rows with nothing due, and a press takes the army on the quay in hand. Held up by the sky or the
  * sea, short of a second wave or too weak for what stands there: which of them, and who works on it. While fewer than ENOUGH corps stand on the
  * quay and others are still on their way, or the second wave is, there is nothing for him to do and no row, and without a plan nothing is worked
- * out for it.
+ * out for it. `stood`: the months the list has had a row for it, this one among them. A landing that has waited for WAYOVER.stood of them while
+ * a front wants its corps is said to keep them idle: news of its own (`landidle`), that folds like any other after three months.
  */
-export function landingRow(s: Game, up: boolean): LandingRow | null {
+export function landingRow(s: Game, up: boolean, stood = 0): LandingRow | null {
   if (!up || !s.human || !wayOverOn(s) || !plannedCrossing(s, s.human)) return null;
   const w = waysOver(s, ghostsOf(s, s.human)).find((x) => x.planned);
   if (!w || w.lift <= 0) return null;
@@ -327,6 +346,11 @@ export function landingRow(s: Game, up: boolean): LandingRow | null {
   const more = rest.length ? ` ${upFirst(corpsN(rest.length))} of the force ${rest.length === 1 ? 'has' : 'have'} no order yet: MOVE THE ARMY sends ${rest.length === 1 ? 'it' : 'them'} at one press.` : '';
   const page = { k: 'page:moves', cls: 'landing' }, open = 'Open MOVE THE ARMY to see the plan or drop it.';
   const waits = w.barred === 'sky' ? 'SKY' : w.barred || (w.risk >= WAYOVER.risk && !w.clear) ? 'SEA' : '';
+  const free = stood >= WAYOVER.stood ? freedFrom(s, w) : null;
+  if (free) return {
+    ...page, cls: 'landidle', t: `YOUR LANDING KEEPS ${there.length} CORPS IDLE`, said: `your landing at ${to} keeps ${corpsN(there.length)} idle (MOVE THE ARMY)`,
+    tip: `Your landing at ${to} has waited for ${inWords(stood)} months with ${corpsN(there.length)} at ${q}, and it still cannot sail. ${waits ? sea : look} Meanwhile ${wantedAt(s, free)} could use ${free.n === there.length ? 'them' : `${inWords(free.n)} of them`}: MOVE THE ARMY drops the plan and sends them there at one press.`,
+  };
   const sky = skyWords(s, w), alone = w.second ? unsent(s, w.second).length : 0;
   if (waits) return { ...page, t: `YOUR LANDING WAITS FOR THE ${waits}`, said: `your landing at ${to} waits for the ${waits.toLowerCase()} (MOVE THE ARMY)`, tip: `${stand} ${sea}${sky ? ` ${sky}` : ''}${couldUse(s, w)} ${desks(s, true)}${more} ${open}` };
   // (Thrown back if it lands alone, and there is a second wave to be had: the press that gathers it is on the page.)
@@ -368,10 +392,16 @@ export function wayOffer(s: Game): string {
   return `Your staff sees a way to ${theName(foe)} itself: from ${at(s, w.quay)} to ${at(s, w.beach)}${on}.${w.seen ? '' : ` You cannot see yet who holds ${at(s, w.beach)}.`} Open MOVE THE ARMY: MAKE THIS THE PLAN gathers ${corpsN(n)} there at one press.${also}`;
 }
 
-/** `moves:way:<quay>.<beach>` (the plan named, the corps sent), `moves:way:second` (the second wave to its quay), `moves:way:ships:<n>`, `moves:way:wings:<n>` and `moves:way:field:<region>` (what money can do for it) and `moves:way:drop`. `placed`: told of each order as it is placed. */
+/** `moves:way:<quay>.<beach>` (the plan named, the corps sent), `moves:way:second` (the second wave to its quay), `moves:way:ships:<n>` (`next:<n>`: as the money comes in, `moves:way:noships` calls it off), `moves:way:wings:<n>` and `moves:way:field:<region>` (what money can do for it), `moves:way:free` (the plan dropped and its corps sent to a front) and `moves:way:drop`. `placed`: told of each order as it is placed. */
 export function wayAct(s: Game, part: string[], placed?: (b: NonNullable<ReturnType<typeof orderArsenal>>, key: string, label: string) => void): { ok: boolean; note: string } {
   if (!wayOverOn(s)) return { ok: false, note: WAYOVER.says.off };
   if (part[2] === 'drop') return dropWay(s);
+  if (part[2] === 'free') {
+    const w = waysOver(s, ghostsOf(s, s.human)).find((x) => x.planned), q = w ? at(s, w.quay) : '', did = w ? sendFreed(s, w) : null;
+    if (!did?.ok) return { ok: false, note: 'No front wants them now.' };
+    if (!did.n) return { ok: true, note: `The plan is dropped. Nobody could be sent: ${did.why}` };
+    return { ok: true, note: `The plan is dropped. ${upFirst(corpsN(did.n))} ${did.n === 1 ? 'goes' : 'go'} from ${q} to ${listed(did.to.slice(0, 4).map((id) => at(s, id)))}${did.months > 0 ? `, ${did.n === 1 ? 'there' : 'the last there'} in ${aboutMonths(did.months)}` : ''}.` };
+  }
   if (part[2] === 'second') return sendSecond(s, ghostsOf(s, s.human));
   if (part[2] === 'field') {
     const r = s.regions[Number(part[3])];
@@ -382,6 +412,14 @@ export function wayAct(s: Game, part: string[], placed?: (b: NonNullable<ReturnT
     placed?.(b, o.key, o.label);
     return { ok: true, note: `An airfield at ${placeName(r.name)} ordered. Due ${turnToDate(b.eta).label}.` };
   }
+  if (part[2] === 'noships') { setShipsNext(s, 0); return { ok: true, note: 'No more troopships are ordered by themselves.' }; }
+  if (part[2] === 'ships' && part[3] === 'next') {
+    if (!plannedCrossing(s, s.human!)) return { ok: false, note: 'No crossing is named as your plan.' };
+    const n = Math.min(2 * WAYOVER.force, liftView(s, s.human!).room, Math.round(Number(part[4])) || 0);
+    if (n < 1) return { ok: false, note: 'Your ships carry the whole force already.' };
+    setShipsNext(s, n);
+    return { ok: true, note: `Your staff orders troopships for ${corpsN(n)} more as the money comes in, before anything else you have asked it for.` };
+  }
   if (part[2] === 'ships' || part[2] === 'wings') {
     const key = part[2] === 'ships' ? 'ship:tp' : 'air:ftr', label = part[2] === 'ships' ? 'Troopships' : 'Fighter wing';
     let n = 0, last = 0;
@@ -391,6 +429,7 @@ export function wayAct(s: Game, part: string[], placed?: (b: NonNullable<ReturnT
       n++; last = Math.max(last, b.eta); placed?.(b, key, label);
     }
     if (!n) return { ok: false, note: arsenalOffers(s, -1).find((o) => o.key === key)?.why ?? 'That cannot be ordered now.' };
+    if (part[2] === 'ships') setShipsNext(s, shipsNext(s) - n);
     const when = `Due ${turnToDate(last).label}`;
     return { ok: true, note: part[2] === 'ships' ? `Troopships for ${n === 1 ? 'one more corps' : `${inWords(n)} more corps`} ordered. ${when}.` : `${upFirst(count(n, 'fighter wing'))} ordered. ${when}.` };
   }

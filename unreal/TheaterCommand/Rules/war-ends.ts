@@ -187,7 +187,7 @@ export function endRow(s: Game): { k: string; t: string; tone: number; tip: stri
 function lostWords(s: Game, w: LostWar): string {
   const me = s.nations[s.human!], seat = s.regions[me.capital]?.name ?? 'its colonies', name = theName(me);
   const home = w.home ? `${w.homeAll - w.home} of the ${w.homeAll} provinces of your home ground are` : 'all of your home ground is';
-  return `You lead ${name} from ${seat}, ${home} in enemy hands, and ${w.held === 1 ? 'one province is' : `${w.held} provinces are`} left under your flag. ${cap(listed(w.foes.map((id) => theName(s.nations[id]))))} ${w.foes.length === 1 ? 'fights' : 'fight'} against you, and no great power fights beside you.`;
+  return `You lead ${name} from ${seat}, ${home} in enemy hands, and ${w.held === 1 ? 'one province is' : `${w.held} provinces are`} left under your flag. ${cap(listed(w.foes.map((id) => theName(s.nations[id]))))} ${w.foes.length === 1 ? 'fights' : 'fight'} against you, and no great power fights beside you.${w.still >= 6 ? ` No ground has been won or lost for ${months(w.still)}.` : ''}`;
 }
 /** The list's row for it: gone for a year once he has said that he fights on. */
 function lostRow(s: Game, k: string): { k: string; t: string; tone: number; tip: string } | null {

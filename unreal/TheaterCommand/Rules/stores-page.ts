@@ -11,8 +11,9 @@ import { byHand } from '../../../src/campaign/depth';
 import { GROUNDED } from '../../../src/campaign/grounded';
 import { GOOD_NAME, laneNotCounted, type Good, type StoresView } from '../../../src/campaign/resources';
 import { RES } from '../../../src/campaign/resources';
-import { DRY_DOOR, dryCosts, dryFull, dryHelps, dryLasts, dryPage, dryStands, fleetsAtSea, onlyPc, type DryHelp, type DryState } from '../../../src/campaign/runningdry';
+import { DRY_DOOR, dryCosts, dryFull, dryHelps, dryLasts, dryPage, dryStands, fleetsAtSea, fleetsLaidUp, onlyPc, type DryHelp, type DryState } from '../../../src/campaign/runningdry';
 import type { Game } from '../../../src/campaign/types';
+import { turnToDate } from '../../../src/core/ticket';
 import { NOT_UP, cap, see, tenth, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 const fill = (t: string, v: Record<string, string>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? '');
@@ -44,6 +45,8 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
   const helps = dryHelps(s, s.human, v, good);
   // (His fleets at sea, each with what it burns and its own order, under the line that says what they burn together.)
   const ships = good === 'oil' && helps.some((h) => h.fleets) ? fleetsAtSea(s, s.human) : [];
+  // (Whole campaigns, the second night: the fleets he sent in from here, each with the way out again.)
+  const laid = good === 'oil' ? fleetsLaidUp(s, s.human, v).fleets : [], staff = !byHand(s, s.human, 'navy');
   const share = `${Math.round(RES.oil.need.port * 100)}%`;
   const costs = dryCosts(b);
   const will = v.hungerLost >= 0.01 ? `Going short has worn away ${Math.round(v.hungerLost * 100)}% of the nation's will to fight, and a country worn down far enough asks for terms.` : '';
@@ -69,6 +72,15 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
         rows: ships.map((x): PageRow => ({
           nat: '', title: `${x.name}  \u00B7  ${tenth(x.now)}`, lines: [x.text],
           buttons: x.can ? [{ label: 'INTO HARBOUR', act: `oilport:${x.id}`, ok: up, tip: up ? `The fleet makes for ${x.port} now and lies there, burning ${tenth(x.harbour)} a month, until you give it another order on its own page.` : NOT_UP }] : [],
+        })),
+      }] : []),
+      ...(laid.length ? [{
+        heading: 'YOUR FLEETS LAID UP TO SAVE OIL', text: `You sent them into harbour from this page, and they lie there until you send them out.${staff ? ' SAIL AGAIN hands a fleet back to your admirals, who sail it from next month.' : ' SAIL AGAIN sends a fleet back to the sea it kept.'}`,
+        rows: laid.map((x): PageRow => ({
+          nat: '', title: `${x.name}  \u00B7  ${tenth(x.more)} more at sea`,
+          lines: [`At ${x.port} since ${turnToDate(x.since).label}. ${x.can ? 'The depots can bear it at sea again.' : state ? 'The oil is short: it saves the most where it is.' : 'At sea it would bring the shortage back within a year.'}`],
+          buttons: [{ label: 'SAIL AGAIN', act: `oilsail:${x.id}`, ok: up, tip: up ? (staff ? 'Your admirals sail it again from next month, with the rest of the navy.' : 'It puts to sea now, to the sea it kept before.') : NOT_UP }],
+          ...(x.can ? {} : { tones: ['muted'] }),
         })),
       }] : []),
       { heading: `COMES IN EACH MONTH  \u00B7  ${tenth(b.made)}`, text: '', rows: comes },

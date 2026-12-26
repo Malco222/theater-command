@@ -25,6 +25,7 @@ import { marchesOff, seatGuard } from './lastseat';
 import { leftBehind, realUnit } from './leftempty';
 import { SEA_SPARES, aboutMonths, bridgeInTheWay, farGround, forTheFront, marchMonths, marchOf, orderMarch, orderSeaMarch, planSeaMarch, staffMarch, type MarchLine } from './marches';
 import { seatHook } from './musterhooks';
+import { plannedCrossing } from './navy';
 import { boundBy, vowKey } from './promised';
 import { onWheels, riverName, type Crossing } from './rivers';
 import { atFront, gathers, holdsLine, standsThisMonth } from './round';
@@ -352,7 +353,10 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   };
   // The corps that could go, before anybody is asked to stay: his own that fight, and guns, in the field, with no order of any kind.
   const free = (c: Corps): boolean => c.joint === undefined && c.kind !== 'eng' && !isTeam(c) && c.town === undefined && canOrder(g, c) && !c.job && !standsThisMonth(g, c) && !waitsForStorm(g, c) && c.stay !== true && c.garr !== 1;
-  const quay = (g.flags[`st:quay:${me}`] ?? 0) - 1;
+  // The harbour of the crossing he has planned, while the beach is still the enemy's. (The second night of whole campaigns, 26 December
+  // 2026: Japan landed at Foochow in December 1939, and for two years the four strongest corps it had stood in Sapporo "for the
+  // crossing you have planned", with Foochow its own and no button anywhere to drop that plan.)
+  const quay = plannedCrossing(g, me)?.from.id ?? -1;
   const pools = (fronts: Set<number>): Map<number, Corps[]> => {
     const out = new Map<number, Corps[]>();
     for (const [reg, cs] of mine) {

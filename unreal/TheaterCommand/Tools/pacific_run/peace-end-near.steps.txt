@@ -25,8 +25,8 @@ press	JAPAN IS ABOUT TO GIVE UP
 close
 # 004: 11 armies still have moves left: the first press shows the nudge
 end-month
-# 005: the second ends the month. September 1943, and the month's card says what the line promised: "Japan capitulates
-# to the United States"
+# 005: the second ends the month. September 1943, and the month's card says what the line promised: "Japan lays down
+# its arms: 69 provinces pass to you, Osaka and Manila among them"
 end-month		does
 # 006: Esc: the map, with no war left against a great power
 close
