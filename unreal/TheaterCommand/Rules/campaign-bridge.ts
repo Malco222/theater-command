@@ -326,7 +326,7 @@ import { sailFirst } from '../../../src/campaign/navy';
 // (the island playtest of 25 December 2026: what a fleet weighs in the sea behind a beach, for the landing card's cure)
 import { fleetPower, whyNoTurnBack } from '../../../src/campaign/navy';
 import { standsRow, stillOpen, truceShores, watchOpens, watchRow } from '../../../src/campaign/watchnow';
-import { YIELD_ODDS, fights } from '../../../src/campaign/game';
+import { YIELD_ODDS, fights, manyName } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
@@ -12341,6 +12341,8 @@ function raiseScreen(s: Game, sel: number) {
   // (Release 2, wish.ts) The units his staff is bringing about, and the road to every one it could.
   const book = wishOn(s) ? wishBook(s, sel < 0 || !wishesOf(s, me.id).length ? b : board(-1), money, gain) : null;
   const wishes = new Map(book ? b.units.map((u) => [u.key, wishCard(s, u, book, gain, up, notYet)] as const) : []);
+  // What the corps that lends them loses: a tenth of a whole corps, and near a third of a brigade that is whole at 0.35.
+  const weaker = (str: number): string => { const x = Math.round((100 * Math.min(CADRE.str, str)) / str); return x <= 12 ? 'a tenth' : `${x}%`; };
   /**
    * (The testers of 26 December 2026: VETERANS and RUSH stood on a town's TROOPS tab alone, so a player who orders his units
    * here never met them.) A unit he can order now that a seasoned corps would lend men to, and one that is forming and can be
@@ -12357,7 +12359,7 @@ function raiseScreen(s: Game, sel: number) {
     }
     if (u.state === 'ready' && u.city >= 0 && LENT_TO.has(key) && whyNoVet(s, me.id, key.slice(6) as Kind) === null) {
       const kind = key.slice(6) as Kind, t = vetTerms(s, me.id, kind, u.city), plain = grade(raisedXp(s, me.id) + campXp(s, u.city));
-      if (t && grade(t.xp) !== plain) out.push({ text: `${t.donor.name} can lend it veterans`, tail: `it starts ${grade(t.xp).toLowerCase()}, not ${plain.toLowerCase()}, and ${t.donor.name} is a tenth weaker`, fix: 'Build it round them', terms: `the same price, ${turnsWord(u.turns)}`, act: `raise:vet:${u.city}:${u.key}` });
+      if (t && grade(t.xp) !== plain) out.push({ text: `${t.donor.name} can lend it veterans`, tail: `it starts ${grade(t.xp).toLowerCase()}, not ${plain.toLowerCase()}, and ${t.donor.name} ${manyName(t.donor.name) ? 'are' : 'is'} ${weaker(t.donor.str)} weaker`, fix: 'Build it round them', terms: `the same price, ${turnsWord(u.turns)}`, act: `raise:vet:${u.city}:${u.key}` });
     }
     return out;
   };
