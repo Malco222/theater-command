@@ -20,6 +20,8 @@ import * as J from '../src/campaign/joinwar';
 import * as R from '../src/campaign/ownroad';
 import * as A from '../src/campaign/allycalls';
 import * as Far from '../src/campaign/far';
+import * as Opening from '../src/campaign/opening';
+import * as Trade from '../src/campaign/trade';
 import type { AllyLetter, BattleReport, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { tableAct, tableRow, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
@@ -507,6 +509,29 @@ describe('Your word follows you: allies who notice', () => {
       expect(note(f)).toBe('Your part has been light for 5 months. Germany does not mind for now: its own war goes well. That changes when it turns.');
     } finally { tie.mockRestore(); }
   });
+  it('an ally that stands by a hard-pressed player sends only what a road or a sea lane can carry to him', () => {
+    // (A pretend Norway, 26 December 2026: "The Soviet Union stands by you: it sends you 1,500 in money a month for 3
+    // months, and asks nothing for it." Nothing came, and two months later "no road or sea lane is open. Its promise falls
+    // away", while America, with an open sea to Norway, would have sent as much.)
+    const g = idle(true), real = Trade.tradeRoute;
+    const spies = [
+      vi.spyOn(Opening, 'friendNeed').mockImplementation((_h, nat) => (nat === 'ITA' ? 0.9 : 0)),
+      vi.spyOn(M, 'threatsTo').mockImplementation(() => []),
+      vi.spyOn(N, 'regardOf').mockImplementation(() => 'friend'),
+    ];
+    try {
+      const stood = (h: Game): string[] => h.headlines.filter((x) => x.head === 'Germany stands by you').map((x) => x.text);
+      const shut = clone(g), way = vi.spyOn(Trade, 'tradeRoute').mockImplementation((h, a, b, ctx) => (a === 'GER' && b === 'ITA' ? { way: 'none', seas: [], lost: 0, keeps: 0 } : real(h, a, b, ctx)));
+      try { A.callMonth(shut); } finally { way.mockRestore(); }
+      expect([stood(shut), shut.goodname!.helped, M.openPledges(shut, 'GER')]).toEqual([[], undefined, []]);
+      const open = clone(g);
+      A.callMonth(open);
+      expect(stood(open)).toHaveLength(1);
+      expect(stood(open)[0]).toMatch(/^Germany sends you .* a month for 3 months, and asks nothing for it\./);
+      expect(open.goodname!.helped).toBe(open.turn);
+      expect(M.openPledges(open, 'GER')).toMatchObject([{ kind: 'goods', to: 'ITA', met: 1 }]);
+    } finally { for (const x of spies) x.mockRestore(); }
+  });
   it('where large members of his alliance are at war with none of his enemies, the page says they are not counted', () => {
     // (The same Japan, having joined the Axis at war with China alone, read "You field 94% of your alliance's army" over two
     // bars, its own and Manchukuo's, with Germany nowhere. Here Hungary joins the Axis at peace with France.)
@@ -799,19 +824,31 @@ describe('Your word follows you: allies who notice', () => {
       const opens = clone(g), L = opens.council!.letters![0];
       expect(L.turn).toBe(opens.turn + 1);
       opens.turn++;
-      const book = saveGame(opens);
-      // (Nothing of his that is of use to it: the letter stays as it is, to be put away.)
+      // (Nothing of his that is of use to it: Germany takes the letter back on the day it comes, as it would as the month
+      // closes, and the news says so in the letter's place. It lay on his table for a month with one button, and his list
+      // of things to do said "GERMANY WRITES TO YOU".)
+      const taken = `Germany wrote to you, and the war overtook its letter before it reached you: "${words}"`;
+      const bare = clone(opens);
       const none = vi.spyOn(M, 'wantsOfYou').mockImplementation(() => [{ ...l.asks[0] }]);
-      try { M.lettersArrive(opens); } finally { none.mockRestore(); }
-      expect(saveGame(opens)).toBe(book);
+      try { M.lettersArrive(bare); } finally { none.mockRestore(); }
+      expect(bare.council!.letters).toBeUndefined();
+      expect(bare.headlines.filter((x) => x.nat === 'GER').at(-1)).toMatchObject({ head: 'Germany takes back its letter', text: taken });
+      expect(bare.headlines.some((x) => x.head === 'A letter from Germany')).toBe(false);
+      // (No call made: Germany may write again at once, and then asks for what no moving front overtakes.)
+      expect(bare.goodname).toMatchObject({ back: 1, called: bare.turn - N.NAME.calls.gap });
+      expect([tableRow(bare), bare.council!.pledges.filter((x) => x.by === 'ITA'), bare.goodname!.deeds.length]).toEqual([null, [], g.goodname!.deeds.length]);
+      const once = saveGame(bare);
+      M.lettersArrive(bare);
+      expect(saveGame(bare)).toBe(once);
       const wants = vi.spyOn(M, 'wantsOfYou').mockImplementation(() => [{ ...l.asks[0] }, { kind: 'goods', good: 'pp', amt: 2, months: 3 }]);
       // (Nor where the enemy has entered his own country since: nobody asks more of him then, and the call is taken back
       // whatever it asks. A pretend Romania's was reworded for money on the day the Soviet army crossed its border.)
       const invaded = clone(opens);
       invaded.regions.find((r) => r.owner === 'ITA' && !r.overseas && r.nb.length > 0)!.ctrl = 'FRA';
       expect(A.homeInvaded(invaded, 'ITA')).toBe(true);
-      const home = saveGame(invaded);
-      try { M.lettersArrive(invaded); expect(saveGame(invaded)).toBe(home); M.lettersArrive(opens); } finally { wants.mockRestore(); }
+      try { M.lettersArrive(invaded); M.lettersArrive(opens); } finally { wants.mockRestore(); }
+      expect(invaded.council!.letters).toBeUndefined();
+      expect(invaded.headlines.filter((x) => x.nat === 'GER').at(-1)).toMatchObject({ head: 'Germany takes back its letter', text: taken });
       expect(L).toMatchObject({ id: l.id, call: l.call, until: l.until, asks: [{ kind: 'goods', good: 'pp', amt: 2 }] });
       expect(M.askGone(opens, L)).toBeNull();
       expect(M.letterWords(opens, L)).toMatch(/If your army cannot come, send me 200 in money a month for 3 months\.$/);
@@ -1056,6 +1093,17 @@ describe('Your word follows you: allies who notice', () => {
     expect(M.council(unread).letters ?? []).toEqual([]);
     expect(unread.goodname!.deeds).toHaveLength(deeds);
     expect(unread.goodname!.back).toBeUndefined();
+    // (Fallen before its letter reached him, as his month opens: the letter never lies on his table, and the news that
+    // announced it says so. A pretend Mexico read "France writes to you: "I am hard pressed, and your army has not attacked
+    // at all." Answer it under DIPLOMACY" in the month Germany fell, and found nothing under DIPLOMACY to answer.)
+    const told = (h: Game): string[] => h.headlines.filter((x) => x.head === 'A letter from Germany').map((x) => x.text);
+    expect(told(g)).toHaveLength(1);
+    expect(told(g)[0]).toMatch(/^Germany writes to you: ".*" Answer it under DIPLOMACY\.$/);
+    expect(M.council(g).letters![0].turn).toBe(g.turn);
+    const came = clone(g);
+    came.nations.GER.alive = false;
+    M.lettersArrive(came);
+    expect([came.council!.letters, told(came), came.goodname!.back, came.goodname!.deeds.length]).toEqual([undefined, ['Germany wrote to you before it fell. Its letter needs no answer.'], undefined, deeds]);
     // (And a call from an ally that shares no enemy with him any longer: its war is over, and so is what it asked.)
     const peace = clone(g);
     expect(M.letterStands(peace, M.council(peace).letters![0])).toBe(true);
@@ -1063,6 +1111,8 @@ describe('Your word follows you: allies who notice', () => {
     expect(M.stillAlly(peace, 'GER')).toBe(true);
     expect(M.letterStands(peace, M.council(peace).letters![0])).toBe(false);
     expect(press(peace, 'table:book').letters).toEqual([]);
+    M.lettersArrive(peace);
+    expect([peace.council!.letters, told(peace), peace.goodname!.back, peace.goodname!.deeds.length]).toEqual([undefined, ['Germany wrote to you for help. You have no enemy in common any more. Its letter needs no answer.'], undefined, deeds]);
     // (And a call is taken back once the enemy stands in his own country: nobody asks more of him then, as his page says. A
     // pretend Germany that gave no orders read "NOBODY ASKS MORE" beside Italy's call, written the month before the Soviet
     // army crossed its border, and the news a month later said that it had never answered.)

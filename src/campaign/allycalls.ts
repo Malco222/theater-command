@@ -24,7 +24,7 @@ import { atOnce, friendNeed, tiedRead } from './opening';
 import { KEEP_REPORTS } from './save';
 import { monthly } from './staff';
 import { farRoad, marchMonths } from './marches';
-import { alliesOf, at, blowAt, canSend, council, foesWith, goodsWords, goodsWorth, landingsOn, meetingOn, monthName, offerWorth, put, threatsTo, wantsOfYou, write } from './meeting';
+import { alliesOf, at, blowAt, canSend, council, foesWith, goodsWords, goodsWorth, landingsOn, meetingOn, monthName, offerWorth, put, threatsTo, wantsOfYou, wayOpen, write } from './meeting';
 import { NAME, called, nameBook, nameOn, note, regardOf, viewOf } from './goodname';
 
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
@@ -335,7 +335,10 @@ function helpMonth(g: Game): void {
   if ((B.helped !== undefined && g.turn - B.helped < H.gap) || friendNeed(g, me) < H.from) return;
   let best: { nat: string; x: PledgeTerm; v: number } | null = null;
   for (const nat of alliesOf(g)) {
-    if (regardOf(g, nat) !== 'friend' || needOf(g, nat) >= H.from) continue;
+    // (Nor one whose goods could not reach him: a pretend Norway read "The Soviet Union stands by you: it sends you 1,500
+    // in money a month", nothing came, and two months later "no road or sea lane is open. Its promise falls away", while
+    // America, with an open sea to it, would have sent as much.)
+    if (regardOf(g, nat) !== 'friend' || needOf(g, nat) >= H.from || !wayOpen(g, nat, me)) continue;
     for (const good of ['pp', 'oil', 'sup'] as const) {
       const most = canSend(g, nat, good), amt = Math.min(most, Math.max(2, Math.round(most * H.share * 4))), v = amt >= 1 ? goodsWorth(g, me, good, amt, H.months) : 0;
       if (v > (best?.v ?? 0)) best = { nat, x: { kind: 'goods', good, amt: Math.floor(amt), months: H.months }, v };

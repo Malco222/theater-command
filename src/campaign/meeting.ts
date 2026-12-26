@@ -180,7 +180,7 @@ function storesNow(g: Game, nat: string): StoresView {
   if (v === undefined) goods.set(k, (v = stores(g, nat)));
   return v!;
 }
-function wayOpen(g: Game, from: string, to: string): boolean {
+export function wayOpen(g: Game, from: string, to: string): boolean {
   const { ways } = bookOf(g), k = `${from}>${to}`;
   let v = ways.get(k);
   if (v === undefined) ways.set(k, (v = tradeRoute(g, from, to).way !== 'none'));
@@ -1553,37 +1553,63 @@ function favorAsks(g: Game, owed: Pledge, turn: number): PledgeTerm[] {
  * landings that allies asked great powers for in one night's wars, four were out of date on the day they came: the news
  * read "You owe me a favor. Open a second front: land at Narvik in March. Answer it under DIPLOMACY", the letter itself
  * "Forget what I asked. You still owe me the favor", and a month later the ally wrote again, for money. Where he has
- * nothing to send, the letter stays as it was and is taken back (`askGone`).
+ * nothing to send, and for any other letter the war overtook before he could read it, the ally takes it back that day
+ * (`askGone`): nothing lies on his table, and the news line says why.
  */
 export function lettersArrive(g: Game): void {
   const B = g.council, me = g.human;
   if (!meetingOn(g) || !me || !B?.letters?.length) return;
+  // (The month's news says what the letter says now.)
+  const news = (l: AllyLetter, text: string, head?: string): void => {
+    const was = theWords(`A letter from ${The(g, l.nat)}`);
+    for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn >= g.turn - 1; i--) {
+      const h = g.headlines[i];
+      if (h.nat !== l.nat || h.head !== was) continue;
+      h.text = theWords(text);
+      if (head) h.head = theWords(head);
+      delete h.region;
+      break;
+    }
+  };
+  const back = new Set<AllyLetter>();
   for (const l of B.letters) {
-    if (l.turn !== g.turn || !(l.call || l.due) || !letterStands(g, l) || !placeGone(g, l)) continue;
+    if (l.turn !== g.turn) continue;
+    // (Its writer fell or left him between the month's close and his turn, or the last enemy the two shared did: the letter
+    // never reaches his table, `lettersNow`, and the news that announced it says so. A pretend Mexico read "France writes
+    // to you: "I am hard pressed, and your army has not attacked at all." Answer it under DIPLOMACY" in the month Germany
+    // fell, and found nothing under DIPLOMACY to answer.)
+    if (!letterStands(g, l)) {
+      back.add(l);
+      const who = Name(g, l.nat);
+      news(l, !g.nations[l.nat]?.alive ? `${who} wrote to you before it fell. Its letter needs no answer.` : !stillAlly(g, l.nat) ? `${who} wrote to you while it was your ally. Its letter needs no answer.` : `${who} wrote to you for help. ${NO_FOE} Its letter needs no answer.`);
+      if (l.call) callBack(g, false);
+      continue;
+    }
+    const gone = askGone(g, l);
+    if (!gone) continue;
     let ask: PledgeTerm | null = null;
-    if (l.call) ask = callAnew(g, l);
-    else {
+    if (l.call && placeGone(g, l)) ask = callAnew(g, l);
+    else if (l.due && placeGone(g, l)) {
       const owed = B.pledges.find((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat);
-      if (!owed) continue;
-      const had = owed.back;
-      owed.back = 1;
-      ask = favorAsks(g, owed, l.turn).find((x) => x.kind === 'goods') ?? null;
-      if (!ask && !had) delete owed.back;
+      if (owed) { owed.back = 1; ask = favorAsks(g, owed, l.turn).find((x) => x.kind === 'goods') ?? null; }
     }
     // (A call to a player whose own country the enemy has entered is taken back whatever it asks: a pretend Romania's call
     // from Germany was reworded for money on the day the Soviet army crossed its border, and the month's news read
     // "Germany writes to you: "The enemy stands in your own country now. Forget what I asked."")
-    if (!ask || askGone(g, { ...l, asks: [ask] })) continue;
-    l.asks = [ask];
-    const head = theWords(`A letter from ${The(g, l.nat)}`);
-    for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn >= g.turn - 1; i--) {
-      const h = g.headlines[i];
-      if (h.nat !== l.nat || h.head !== head) continue;
-      h.text = theWords(`${Name(g, l.nat)} writes to you: "${letterWords(g, l)}" Answer it under DIPLOMACY.`);
-      delete h.region;
-      break;
+    if (ask && !askGone(g, { ...l, asks: [ask] })) {
+      l.asks = [ask];
+      news(l, `${Name(g, l.nat)} writes to you: "${letterWords(g, l)}" Answer it under DIPLOMACY.`);
+      continue;
     }
+    // (Nothing else to ask of him: the ally takes the letter back on the day it comes, as it would as the month closes, and
+    // the news says so in the letter's place. It lay on his table for a month with one button, PUT IT AWAY, his list of
+    // things to do said "ITALY WRITES TO YOU", and the news told him twice, a month apart, to forget what it had asked.)
+    back.add(l);
+    news(l, `${Name(g, l.nat)} wrote to you, and the war overtook its letter before it reached you: "${gone}"`, `${Name(g, l.nat)} takes back its letter`);
+    if (l.call) callBack(g);
+    else if (l.due) favorBack(g, l.nat);
   }
+  if (back.size) { B.letters = B.letters.filter((l) => !back.has(l)); if (!B.letters.length) delete B.letters; }
 }
 export function put(g: Game, l: AllyLetter): void {
   const B = council(g);
@@ -1663,7 +1689,21 @@ export function askGone(g: Game, l: AllyLetter): string | null {
   // (And a call for help is taken back once the enemy stands in his own country: nobody asks more of him then, as his page
   // says. A pretend Germany that gave no orders read "NOBODY ASKS MORE" beside Italy's call for money, written the month
   // before the Soviet army crossed its border, and a month later the news said that it had never answered.)
-  return placeGone(g, l) ?? (l.call && nameOn(g) && homeInvaded(g, g.human!) ? 'The enemy stands in your own country now. Forget what I asked.' : null);
+  return placeGone(g, l) ?? wayGone(g, l) ?? (l.call && nameOn(g) && homeInvaded(g, g.human!) ? 'The enemy stands in your own country now. Forget what I asked.' : null);
+}
+/**
+ * Money or stores it asked for, and no road or sea lane between the two is open any more: nothing he sent could arrive
+ * (`send`), and a promise of it would fall away in its second month.
+ *
+ * (A pretend Thailand, 26 December 2026.) Italy called: "If your army cannot come, send me 500 in money a month for 3
+ * months." Germany had fallen between the month's close, when Italy wrote, and Thailand's turn, and the lanes to Italy
+ * with it. Thailand gave its word, the news said "Nothing went to Italy this month: no road or sea lane is open", and a
+ * month later the promise fell away: a call that no answer could have met.
+ */
+function wayGone(g: Game, l: AllyLetter): string | null {
+  const a = l.asks[0];
+  if (a.kind !== 'goods' || wayOpen(g, g.human!, l.nat)) return null;
+  return `I asked for your ${a.good === 'pp' ? 'money' : a.good === 'oil' ? 'oil' : 'supplies'}. No road and no sea lane is open between us now. Forget what I asked.${l.due ? ' You still owe me the favor.' : ''}`;
 }
 function placeGone(g: Game, l: AllyLetter): string | null {
   const a = l.asks[0], me = g.human!;

@@ -459,6 +459,45 @@ describe('War meetings: allies write too', () => {
     expect(M.answerLetter(g, 73, false)).toMatch(/broken word/);
     expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
   });
+  it('a letter that asks for goods no road or sea lane can carry any more says so and is taken back, on the day it comes where the way shut before he could read it', () => {
+    // (A pretend Thailand, 26 December 2026.) Italy called: "If your army cannot come, send me 500 in money a month for 3
+    // months." Germany had fallen between the month's close, when Italy wrote, and Thailand's turn, and the lanes to Italy
+    // with it. Thailand gave its word, "Nothing went to Italy this month: no road or sea lane is open", and a month later
+    // the promise fell away: a letter that no answer could have met.
+    const g = war(true, true), B = M.council(g);
+    g.nations.UK.pp = 100;
+    B.pledges.push({ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: g.turn - 3, first: g.turn - 3, last: g.turn + 9 });
+    M.put(g, { id: 73, nat: 'FRA', turn: g.turn + 1, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 });
+    M.put(g, { id: 74, nat: 'FRA', turn: g.turn + 1, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(g)] });
+    const [owed, offer] = B.letters!;
+    expect([M.askGone(g, owed), M.askGone(g, offer)]).toEqual([null, null]);
+    g.turn++;
+    const real = Trade.tradeRoute;
+    const spy = vi.spyOn(Trade, 'tradeRoute').mockImplementation((h, a, b, ctx) => (a === 'UK' && b === 'FRA' ? { way: 'none', seas: [], lost: 0, keeps: 0 } : real(h, a, b, ctx)));
+    try {
+      const words = 'I asked for your money. No road and no sea lane is open between us now. Forget what I asked.';
+      expect([M.askGone(g, owed), M.askGone(g, offer)]).toEqual([`${words} You still owe me the favor.`, words]);
+      expect(M.askGone(g, { ...offer, asks: [{ kind: 'goods', good: 'oil', amt: 5, months: 3 }] })).toMatch(/^I asked for your oil\./);
+      // (A letter that has lain a month, and the way shut since: it says so, and can only be put away.)
+      const late = clone(g);
+      for (const l of late.council!.letters!) l.turn--;
+      M.lettersArrive(late);
+      expect(tableAct(late, 'table:book', true).letters.map((x) => [x.text, x.buttons.map((b) => b.label)])).toEqual([[`${words} You still owe me the favor.`, ['PUT IT AWAY']], [words, ['PUT IT AWAY']]]);
+      expect(M.answerLetter(late, 74, true)).toBe('France takes its letter back. Nothing is held against you.');
+      expect(M.answerLetter(late, 73, true)).toBe('France takes its letter back. Nothing is held against you.');
+      expect([late.council!.letters, openPledges(late, 'UK').map((v) => [v.kind, v.back])]).toEqual([undefined, [['favor', 1]]]);
+      // (Shut before he could read it: France takes both back on the day they come, and the news says so in their place.)
+      M.lettersArrive(g);
+      expect(B.letters).toBeUndefined();
+      // (Two letters of one month from one writer, as only a test has them: each line is one of the two, in either order.)
+      expect(g.headlines.filter((h) => h.nat === 'FRA').slice(-2).map((h) => [h.head, h.text, h.region]).sort((a, b) => String(b[1]).length - String(a[1]).length)).toEqual([
+        ['France takes back its letter', `France wrote to you, and the war overtook its letter before it reached you: "${words} You still owe me the favor."`, undefined],
+        ['France takes back its letter', `France wrote to you, and the war overtook its letter before it reached you: "${words}"`, undefined],
+      ]);
+      expect(g.headlines.some((h) => h.head === 'A letter from France')).toBe(false);
+      expect([openPledges(g, 'UK').map((v) => [v.kind, v.back]), openPledges(g, 'FRA').length, tableRow(g)]).toEqual([[['favor', 1]], 0, null]);
+    } finally { spy.mockRestore(); }
+  });
   it('a favor called in for an attack the war overtook before he could read the letter is called in at once for goods, and the news says so', () => {
     // (A pretend Britain, 26 December 2026: "You owe me a favor. Open a second front: land at Narvik in March. Answer it
     // under DIPLOMACY" in the month's news, "Forget what I asked. You still owe me the favor" in the letter the same day,
@@ -1048,6 +1087,50 @@ describe('War meetings: the table as the 3D game draws it', () => {
     press(g, 'table:book');
     expect(press(g, 'table:letter:70:0').letters).toEqual([]);
     expect(tableRow(g)).toBeNull();
+  });
+
+  it('money he promised an ally and cannot pay this month stands on the to-do list before the month ends', () => {
+    // (Until now the first he heard of it was the news a month on: "Nothing went to France this month: the treasury did
+    // not have it. Miss it twice and your word is broken.")
+    const g = war(true, true), B = M.council(g), name = (w: string): boolean => w === 'france';
+    const base = { by: 'UK', kind: 'goods' as const, good: 'pp' as const, months: 3, sent: 0, made: g.turn, first: g.turn, last: g.turn + 4 };
+    B.pledges.push({ ...base, id: 95, deal: 96, to: 'FRA', amt: 5 });
+    g.nations.UK.pp = 5;
+    expect(tableRow(g)).toBeNull();
+    g.nations.UK.pp = 3;
+    const row = tableRow(g)!;
+    expect(row).toEqual({ k: 'page:table:book', t: 'YOU CANNOT PAY FRANCE THIS MONTH', tip: 'You promised it 500 in money a month, and your treasury holds 300. Nothing goes if it is still short when the month ends. Miss it twice and your word is broken.' });
+    // (A run of quiet months stops for it, the month it comes.)
+    expect(quietRowSigns([row], [], name).map((x) => `${x.key}: ${x.why}`)).toEqual(['offer: You cannot pay France this month.']);
+    expect(quietRowSigns([row], [quietRowMark(row)], name)).toEqual([]);
+    // (As the month closes it is as the row said, and the row says what a second month costs.)
+    const closed = clone(g);
+    M.judge(closed);
+    expect(closed.headlines.map((h) => h.text)).toContain('Nothing went to France this month: the treasury did not have it. Miss it twice and your word is broken.');
+    const missed = clone(g);
+    missed.council!.pledges.find((x) => x.id === 95)!.late = 1;
+    expect(tableRow(missed)!.tip).toBe('You promised it 500 in money a month, and your treasury holds 300. Nothing goes if it is still short when the month ends. You missed a month already: a second breaks your word.');
+    // (His promises are paid in the order he gave them: the one that goes short is named, with what the others leave it.)
+    B.pledges.push({ ...base, id: 97, deal: 98, to: 'CAN', amt: 2 });
+    g.nations.UK.pp = 6;
+    expect(tableRow(g)).toEqual({ k: 'page:table:book', t: 'YOU CANNOT PAY CANADA THIS MONTH', tip: 'You promised it 200 in money a month, and your treasury holds 100 after your other promises. Nothing goes if it is still short when the month ends. Miss it twice and your word is broken.' });
+    g.nations.UK.pp = 7;
+    expect(tableRow(g)).toBeNull();
+    g.nations.UK.pp = 6;
+    // (Money that waits for the ally's part takes nothing this month, nor money no road or sea lane can carry.)
+    const waits = clone(g);
+    waits.council!.pledges.find((x) => x.id === 97)!.then = 1;
+    expect(tableRow(waits)).toBeNull();
+    const shut = clone(g), real = Trade.tradeRoute;
+    const spy = vi.spyOn(Trade, 'tradeRoute').mockImplementation((h, a, b, ctx) => (a === 'UK' && b === 'CAN' ? { way: 'none', seas: [], lost: 0, keeps: 0 } : real(h, a, b, ctx)));
+    try { expect(tableRow(shut)).toBeNull(); } finally { spy.mockRestore(); }
+    // (A letter comes before it on the list, and with the war meetings off there is no row.)
+    const letter = clone(g);
+    letter.council!.letters = [{ id: 70, nat: 'FRA', turn: letter.turn, until: letter.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(letter)] }];
+    expect(tableRow(letter)!.t).toBe('FRANCE WRITES TO YOU');
+    const off = clone(g);
+    off.flags.warmeeting = 0;
+    expect(tableRow(off)).toBeNull();
   });
 
   it('what is said at the table reads as the news does, with a country\'s article', () => {
