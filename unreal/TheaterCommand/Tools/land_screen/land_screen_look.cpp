@@ -386,9 +386,11 @@ int main(int Argc, char** Argv)
 	Geometry.Scale = static_cast<float>(Scale);
 	FSlateWindowElementList Drawn;
 	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	// (what must not go with the rest, as the battle's own TickWatch asks it)
+	const bool bUrgent = LandHudWords::AimAt(S.Rec, At, S.General.bAllBack, S.Words.BreakOwn, S.Words.BreakEnemy).IsUrgent();
 	if (bRests)
 	{
-		for (double T = 0.0; T < Num("rest", 0.0); T += 0.02) S.Rest.Step(0.02, false, true);
+		for (double T = 0.0; T < Num("rest", 0.0); T += 0.02) S.Rest.Step(0.02, false, true, ScreenRest::Rest::After, bUrgent);
 		Drawn.All.clear();
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}
@@ -434,7 +436,7 @@ int main(int Argc, char** Argv)
 	{
 		FPlatformTime::Now += 0.05;
 		S.Real += 0.05;
-		if (bRests) { S.Rest.Step(0.05, S.bRestTouched, true); S.bRestTouched = false; }
+		if (bRests) { S.Rest.Step(0.05, S.bRestTouched, true, ScreenRest::Rest::After, bUrgent); S.bRestTouched = false; }
 		Drawn.All.clear();
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}

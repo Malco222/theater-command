@@ -205,6 +205,8 @@ namespace LandFeed
 		std::string What, Side, Text, Cue, Cal, Ground;
 		/** Of an army that broke: "running" (half of it running or gone) or "worn" (spent, the rest of it still steady). */
 		std::string Broke;
+		/** Of an army near breaking: which of the two it is nearer to, "running" or "worn" (told of his own alone). */
+		std::string Nearer;
 		int Unit = -1, On = -1, By = -1;
 		double X = 0.0, Y = 0.0, Reach = 0.0;
 		bool bArmour = false;
@@ -612,6 +614,10 @@ namespace LandFeed
 		std::set<int> CraterIds;
 
 		const Block* BlockOf(int Id) const;
+		/** A unit's short name for a sentence, an enemy's with its nation before it where one of his own is called the same:
+		 * "Romanian 1st Infantry Regiment" (both armies had such a name in 37 of 67 first wars of small countries, and the
+		 * staff said ATTACK THE 1ST INFANTRY REGIMENT WITH THE 1ST INFANTRY REGIMENT; the land testers, 26 December 2026). */
+		std::string CallOf(int Id) const;
 		/** The track of model K of block B (follower J of his section, 0 the key man), or null. */
 		const Track* TrackOf(int B, int K, int J = 0) const;
 		int TrackIndexOf(int B, int K, int J = 0) const;

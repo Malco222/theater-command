@@ -2402,7 +2402,7 @@ export class AirSim implements BattleSim<AirUnit> {
       if (this.held.has(box) || this.heldTold.has(box)) continue;
       this.heldTold.add(box);
       const b = this.unit(box)!, d = this.unit(by)!;
-      this.shownSay('air:hold', b, `The guns of ${placeName(this.place.name)} hold their fire as ${told(this.called(d), '{n} [goes|go] in on')} ${subjectOf(this.called(b)).whom}.`, { box, by, hold: true });
+      this.shownSay('air:hold', b, `The guns of ${this.quarry() ?? placeName(this.place.name)} hold their fire as ${told(this.called(d), '{n} [goes|go] in on')} ${subjectOf(this.called(b)).whom}.`, { box, by, hold: true });
     }
     for (const [box, by] of this.held) {
       if (now.has(box) || this.openTold.has(box)) continue;
@@ -2412,7 +2412,7 @@ export class AirSim implements BattleSim<AirUnit> {
       this.openTold.add(box);
       const d = this.unit(by);
       const how = this.beats.has(box) ? '{N} [pulls|pull] away, and the' : '{N} [breaks|break] off, and the';
-      this.shownSay('air:hold', b, `${d ? told(this.called(d), how) : 'The'} guns of ${placeName(this.place.name)} open up again on ${subjectOf(this.called(b)).whom}.`, { box, by, hold: false, ...(this.beats.has(box) ? { between: true } : {}) });
+      this.shownSay('air:hold', b, `${d ? told(this.called(d), how) : 'The'} guns of ${this.quarry() ?? placeName(this.place.name)} open up again on ${subjectOf(this.called(b)).whom}.`, { box, by, hold: false, ...(this.beats.has(box) ? { between: true } : {}) });
     }
     this.held = now;
   }

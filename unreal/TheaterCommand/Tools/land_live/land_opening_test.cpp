@@ -67,8 +67,10 @@ int main(int Argc, char** Argv)
 		Check(!Parse(Bad, R) && R.N == Kept.N && R.Unit == Kept.Unit && R.Because == Kept.Because, std::string("not a note, and nothing taken of it: ") + Bad);
 	}
 	// The words: numbered units with an article, others as they are called; each reason its own sentence, and a full one.
-	Check(Order("4th Armored", "102nd Panzer") == "ATTACK THE 102ND PANZER WITH THE 4TH ARMORED", Order("4th Armored", "102nd Panzer"));
-	Check(Order("Guards Tank", "1st Mortar") == "ATTACK THE 1ST MORTAR WITH GUARDS TANK", Order("Guards Tank", "1st Mortar"));
+	Check(Order("4th Armored", "102nd Panzer") == "ATTACK THE 102ND PANZER WITH YOUR 4TH ARMORED", Order("4th Armored", "102nd Panzer"));
+	Check(Order("Guards Tank", "1st Mortar") == "ATTACK THE 1ST MORTAR WITH YOUR GUARDS TANK", Order("Guards Tank", "1st Mortar"));
+	Check(Order("1st Infantry Regiment", "Romanian 1st Infantry Regiment") == "ATTACK THE ROMANIAN 1ST INFANTRY REGIMENT WITH YOUR 1ST INFANTRY REGIMENT", "an enemy called the same");
+	Check(Parse("3 181.2 196.2 12 7 5 flank even", R) && R.Odds == "ABOUT EVEN" && Parse("3 181.2 196.2 12 7 5 flank good", R) && R.Odds == "IN YOUR FAVOR" && Parse("1 20.0 35.0 2 7 -1 near", R) && R.Odds.empty(), "what the pointer says of it, in the pointer's words");
 	std::set<std::string> Reasons;
 	for (const char* Which : { "wavering", "flank", "held", "apart", "near" })
 	{

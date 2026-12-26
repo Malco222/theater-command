@@ -43,6 +43,8 @@ namespace LandFares
 		Word Says = Word::Even;
 		/** The enemy it fights; how many enemies fight it, that one counted; how many other units of his fight that one. */
 		int Foe = -1, On = 0, With = 0;
+		/** Since when the word has stood (battle seconds). */
+		double Since = 0.0;
 	};
 
 	/** A fight of his that began to go badly. */
@@ -66,6 +68,10 @@ namespace LandFares
 		static constexpr double Span = 12.0, Least = 4.0;
 		/** The lead at which a fight is won or lost, and how far back it must come to be even again (no word flickers). */
 		static constexpr double Won = 1.5, Lost = -1.0, Back = 0.5;
+		/** A word once said stands so long, with its enemy, unless one of the two runs or is lost from sight: a unit that fires
+		 * now at one enemy and now at another had a word thrown away with each (a third of 2,167 words stood under 4 seconds,
+		 * LOSING ten times in thirty; the land testers, 26 December 2026). Twelve real seconds at x1. */
+		static constexpr double Holds = 6.0;
 
 		/** Reads what is new in the recording (every frame; nothing where nothing is new). A battle whose men were placed
 		 * again is read afresh. */
@@ -96,6 +102,7 @@ namespace LandFares
 	/** The card's and the plate's word: WINNING, LOSING; empty where even. */
 	const char* Name(Word Says);
 	/** The pointer's sentence on one of his units: "Losing its fight with the 12th Rifle. Two more enemy units fire on it." Foe
-	 * the enemy's short name. */
-	std::string Sentence(const Fare& Of, const std::string& Foe);
+	 * the enemy's name as Recording::CallOf has it. A unit that is shaken itself is said to be so, whatever its enemy suffers:
+	 * "Its fight is with the 12th Rifle, who are giving way too." (after "Now shaken.") */
+	std::string Sentence(const Fare& Of, const std::string& Foe, bool bShaken = false);
 }

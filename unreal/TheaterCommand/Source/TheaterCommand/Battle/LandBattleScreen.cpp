@@ -623,7 +623,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	const bool bDecided = S.Rec.bLive && S.Rec.bOver && S.Battle >= S.Rec.End - 1e-6;
 	const LandOpening::Read* const Opening = bGeneral && !bAway && !bDecided && Scene->OpeningsShown() ? S.Opening.Up(S.Battle) : nullptr;
 	const FSlateFontInfo OpeningWhyFace = Serif(TEXT("Regular"), 13.0f), OpeningTagFace = Typed(9.0f, true, 120);
-	const FString OpeningTag = TEXT("CHIEF OF STAFF"), OpeningDoes = TEXT("DO IT");
+	const FString OpeningDoes = TEXT("DO IT");
+	FString OpeningTag = TEXT("CHIEF OF STAFF");
 	FString OpeningWords, OpeningWhy;
 	if (Opening)
 	{
@@ -632,7 +633,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const LandFeed::Block* const By = S.Rec.BlockOf(Opening->By);
 		if (Unit && Target)
 		{
-			OpeningWords = Wide(LandOpening::Order(Unit->Short, Target->Short));
+			OpeningWords = Wide(LandOpening::Order(Unit->Short, S.Rec.CallOf(Target->Id)));
+			OpeningTag += Opening->Odds.empty() ? FString() : TEXT("  \u00B7  ") + Wide(Opening->Odds);
 			OpeningWhy = Wide(LandOpening::Reason(*Opening, By ? By->Short : std::string()));
 		}
 	}
@@ -882,6 +884,17 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// desk's knot and bars are read from his side: SCREEN-2).
 		const double Mid = Size.X * 0.5, BW = 380.0, BX = Mid - BW * 0.5, BY = bClear ? 9.0 : 12.0, BH = 10.0;
 		const double FlagW = 27.0, FlagH = 18.0;
+		// (while he only watches and an army is near breaking, or the last minute runs, this middle of the bar stands by itself
+		// on a plate of its own: the rest of his screen is away)
+		if (const float Keeps = bClear && bGeneral && !S.bCard ? static_cast<float>(S.Rest.Keeps()) : Stays; Keeps > Stays)
+		{
+			Shade = Keeps * (1.0f - Stays);
+			const LandHudWords::Aim Stands = LandHudWords::AimAt(S.Rec, S.Battle, S.General.bAllBack, W.BreakOwn, W.BreakEnemy);
+			const double PlateW = FMath::Max(BW + 2.0 * (FlagW + 10.0), WideOf(Wide(Stands.Line()), Typed(11.5f, true, 20))) + 32.0;
+			Fill(Mid - PlateW * 0.5, 0.0, PlateW, BarH, Leather, 0);
+			Fill(Mid - PlateW * 0.5, BarH, PlateW, 1.0, Brass, 1);
+			Shade = Keeps;
+		}
 		Flag(W.Own, BX - FlagW - 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
 		Flag(1 - W.Own, BX + BW + 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
 		const double Knot = BW * FMath::Clamp(W.Knot, 0.0, 1.0);
@@ -1293,7 +1306,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		if (bClear && !bDayRead)
 		{
 			const bool bAttacks = FLandLive::RuleNow(TEXT("nexttime"));
-			Today = LandHudWords::DayOf(S.Rec, bAttacks ? S.General.Attacks.Sent() : 0, bAttacks ? S.General.Attacks.Bad() : 0);
+			const LandOdds::Ledger::Went Met = [&S](const std::vector<int>& Hand, int Foe, double Since) { return LandHudWords::Met(S.Rec, Hand, Foe, Since); };
+			Today = LandHudWords::DayOf(S.Rec, bAttacks ? S.General.Attacks.Sent(Met) : 0, bAttacks ? S.General.Attacks.Bad(Met) : 0);
 			bDayRead = true;
 		}
 		const bool bDay = bClear && Today.bShow;
@@ -1776,7 +1790,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// What it is doing now, in plain words, once the battle runs (the production lead, 22 November 23:10Z: plain feedback
 	// on what each unit is doing): the longer words first and a shorter where the card has no room; empty where a chip
 	// already says how it stands, or nothing is worth saying. Busy words in the desk's ink, a quiet one in the soft ink.
-	auto DoingWords = [](const LandCommand::Tag& T, const TCHAR*& OutShort, bool& bOutBusy) -> const TCHAR*
+	auto DoingWords = [bSearches = S.Rec.After == 0](const LandCommand::Tag& T, const TCHAR*& OutShort, bool& bOutBusy) -> const TCHAR*
 	{
 		OutShort = nullptr;
 		bOutBusy = true;
@@ -1786,7 +1800,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			return nullptr;
 		}
-		if (Order == "withdraw" && (Act == "march" || Act == "run" || Act == "turn"))
+		if (Order == "withdraw" && Act != "fight")
 		{
 			return TEXT("FALLING BACK");
 		}
@@ -1824,8 +1838,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			return TEXT("TURNING");
 		}
 		bOutBusy = false;
-		if (T.bSearch)
+		if (T.bSearch && bSearches)
 		{
+			// (once an army has broken nobody searches for the enemy any more: the others' cards say RETREAT; the land
+			// tester, 26 December 2026, SCREENS3-9)
 			// (told to fire into cover, and nobody found there yet: FIRING stood 316 seconds on a battalion that the result
 			// said "never fired a shot"; the land testers, 26 December 2026)
 			OutShort = TEXT("SEARCHING");
@@ -3950,8 +3966,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				}
 				if (Fare)
 				{
-					const LandFeed::Block* Foe = S.Rec.BlockOf(Fare->Foe);
-					Said.Add(Wide(LandFares::Sentence(*Fare, Foe ? (Foe->Short.empty() ? Foe->Name : Foe->Short) : std::string())));
+					Said.Add(Wide(LandFares::Sentence(*Fare, S.Rec.CallOf(Fare->Foe), Over->State == "wavering")));
 				}
 			}
 		}

@@ -310,11 +310,10 @@ export interface AshoreSaid {
  * "about 14 divisions there", 12 of them Hungary's, Germany's and Bulgaria's beyond Yugoslavia's army, and the two that
  * landed were gone in a month.
  */
-export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | null = g.human, told: Told[] = []): AshoreSaid | null {
+export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | null = g.human, told: Told[] = [], eye: PlayersEye | null = playersEye(g, viewer, to, told)): AshoreSaid | null {
   const S = STRENGTH;
   if (!S || !cs.length) return null;
   const fog = fogOn(g, viewer);
-  const eye = playersEye(g, viewer, to, told);
   const on = (e: PlayersEye | null): Reckoning | null => reckon(g, cs[0].nat, to, cs, 0, fog && !eye ? knownTo(g, viewer) : undefined, undefined, undefined, e);
   const R = on(eye);
   if (!R) return null;

@@ -39,7 +39,9 @@ struct SeaFoamFns
 		float Cover = 1.0f - (1.0f - Thin) * (1.0f - New);
 		// (how white: bubbles in heaps, the heaps' own shade, broad patches lighter and duller; old foam greyer than new)
 		float Heaps = lerp(0.20f + 0.26f * Fine.y + 0.56f * Raft.y * (1.0f - 0.45f * Raft.x) + 0.40f * Raft.w, 0.78f, 0.8f * Far);
-		float White = Heaps * (0.62f + 0.28f * Wide.y + 0.34f * Wide.w) * lerp(0.62f, 1.0f, saturate(New * 1.15f));
+		// (thick and new it is no net of threads yet but one tumbled heap: its bubbles too small to see, its humps in light and its hollows in shade)
+		Heaps = lerp(Heaps, 0.36f + 0.06f * Raft.y + 0.10f * (1.0f - Fine.x) + 0.24f * Fine.w + 0.42f * Raft.w, 0.75f * Thick * Thick * (1.0f - Far));
+		float White = Heaps * (0.62f + 0.28f * lerp(Wide.y, Raft.w, 0.75f * Thick * Thick * (1.0f - Far)) + 0.34f * Wide.w) * lerp(0.62f, 1.0f, saturate(New * 1.15f));
 		return Two(saturate(Cover), White);
 	}
 

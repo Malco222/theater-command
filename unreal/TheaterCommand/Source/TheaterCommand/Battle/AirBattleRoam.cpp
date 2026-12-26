@@ -70,8 +70,9 @@ void AAirBattle::RoamLook(double Real, bool bRunning)
 	Told.Pace = S.Clock.AirPace();
 	Told.bFree = S.Hand.empty() && S.Watch < 0 && !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.ShipFilm.On() && !S.BailFilm.On()
 		&& !S.ClashFilm.On() && !S.CrashFilm.On() && !(S.bTimeCut && S.Cut.Cover() > 0.0) && !S.Desk.Head().bOver && !S.Clock.bQuestion && ShotFolder.IsEmpty() && TimeEyeKey < 0;
-	// (a crew about to bail out, where theirs is still to be filmed: that one is once a battle)
-	Told.bSoon = S.bBailFilm && S.BailFilm.Waits(S.Show);
+	// (his bombs in a few seconds, or a crew about to bail out, where theirs is still to be filmed: each of them is once a battle)
+	Told.bSoon = S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, AirRoam::BombsM);
+	Told.bSoon = Told.bSoon || (S.bBailFilm && S.BailFilm.Waits(S.Show));
 	Told.Heading = Yaw; // (the scene's turn is the compass's: its X is north, its Y east, World)
 	Told.Pitch = Pitch;
 	const FVector Sun = TowardSun(); // (the scene's X is the board's Y, its Y the board's X: World)

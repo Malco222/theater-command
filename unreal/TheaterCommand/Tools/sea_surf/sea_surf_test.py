@@ -451,6 +451,7 @@ def near(a, b, by=1.0e-9):
 
 
 def main():
+    os.environ["TC_SKY_NODES"] = "1"  # (the weather as nodes, which can be worked out here; that its text gives the same is Tools/map_sky's to say)
     names = functions_of(CONTENT)
     if "--fingerprint" in sys.argv:
         m = built(names)

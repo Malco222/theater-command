@@ -165,6 +165,20 @@ int main(int Argc, char** Argv)
 		Check(A.S->Rest.Away() == 0.0, "and where the battle has broken off");
 	}
 
+	{
+		// (a man who only watched never saw YOUR ARMY IS NEAR BREAKING: 26 December 2026)
+		Scene A(Folder, From, Back);
+		A.S->Words.BreakOwn = 0.4;
+		A.Run(9.0);
+		Check(A.S->Rest.Away() == 1.0 && A.S->Rest.Keeps() == 0.0, "a quiet battle: nothing of the top bar stays");
+		A.S->Words.BreakOwn = 0.8;
+		A.Run(1.0);
+		Check(A.S->Rest.Away() == 1.0 && A.S->Rest.Keeps() == 1.0, "his army near breaking: the words that say so come back by themselves, the rest stays away");
+		A.S->Words.BreakOwn = 0.6;
+		A.Run(1.0);
+		Check(A.S->Rest.Keeps() == 0.0, "and go again once it stands better");
+	}
+
 	std::printf("his view keeps up\n");
 	{
 		Scene A(Folder, From, Keep);

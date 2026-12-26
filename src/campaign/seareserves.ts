@@ -18,7 +18,7 @@ import { farGround, orderSeaMarch, waitsForShips } from './marches';
 import { NAVY, foeShores, landingRisk, liftLeft, seaKept, seaPathTo, seaReadingKept, seaSearch } from './navy';
 import { harbourShut } from './neutralports';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
-import { seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
+import { seaLook, seaMarchTo, type SeaLook, type SeaMarch } from './seamarch';
 import type { Corps, Game, Region } from './types';
 
 /** A crossing on which more than this share of a force would be caught at sea is not offered here: he can still order it on the map. */
@@ -98,18 +98,18 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0 && (!fed || !!fed[f.region])).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), send: [] as SeaWay[] }));
   const want = (x: (typeof places)[number]): number => x.f.weight / (weigh(x.f.held) + weigh(x.f.coming) + weigh(x.send.map((w) => w.c)) + 1);
   // (One look at the map for corps of one kind in one place: what the ships can do for one they can do for the next.)
-  const looks = new Map<string, { ground: ReturnType<typeof farGround>; months: Map<number, number>; ways: Map<number, SeaMarch | null> }>();
+  const looks = new Map<string, { c: Corps; ground: ReturnType<typeof farGround>; sea: SeaLook; ways: Map<number, SeaMarch | null> }>();
   const look = (c: Corps): NonNullable<ReturnType<typeof looks.get>> => {
     const key = `${c.reg}|${c.kind}|${c.ap}`;
     let l = looks.get(key);
-    if (!l) { const ground = farGround(g, c); looks.set(key, (l = { ground, months: seaMarches(g, c, ground), ways: new Map() })); }
+    if (!l) { const ground = farGround(g, c); looks.set(key, (l = { c, ground, sea: seaLook(g, c, ground), ways: new Map() })); }
     return l;
   };
   const wayTo = (c: Corps, to: number): SeaWay | null => {
-    const l = look(c), n = l.months.get(to);
+    const l = look(c), n = l.sea.months(to);
     if (n === undefined || n > SEA_FAR) return null;
     let way = l.ways.get(to);
-    if (way === undefined) l.ways.set(to, (way = seaMarchTo(g, c, to, l.ground)));
+    if (way === undefined) l.ways.set(to, (way = c === l.c ? l.sea.to(to) : seaMarchTo(g, c, to, l.ground)));
     return way && way.risk < SEA_SAFE ? { c, way, months: way.arrives } : null;
   };
   /** Whether the place would fall before a corps that takes longer than a month could stand in it (SEA_LOST). */
@@ -163,7 +163,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   if (gone.size * 2 < lift) {
     // (Those that wait on a quay for their ship already have the places of the month to come.)
     const free = room - g.corps.filter((c) => !c.dead && c.nat === me && waitsForShips(g, c)).length;
-    for (const x of gatherAt(g, me, idle.filter((c) => !gone.has(c)), free, wayTo, (c, to) => look(c).months.get(to))) { goals.push(x); for (const w of x.send) gone.add(w.c); }
+    for (const x of gatherAt(g, me, idle.filter((c) => !gone.has(c)), free, wayTo, (c, to) => look(c).sea.months(to))) { goals.push(x); for (const w of x.send) gone.add(w.c); }
   }
   return { goals, all, left: all.filter((c) => !gone.has(c)), idle, ships, lift };
 }

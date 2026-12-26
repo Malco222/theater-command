@@ -194,6 +194,7 @@ def text(name):
 
 
 def main():
+    os.environ["TC_SKY_NODES"] = "1"  # (the weather as nodes, which can be worked out here; that its text gives the same is Tools/map_sky's to say)
     names = editor.functions_of(CONTENT)
     names["sea_film_sheet"] = lambda name, *_: editor.Texture(name, editor.Token("TextureCompressionSettings.TC_BC7"), False)
     names["build_sea"]()

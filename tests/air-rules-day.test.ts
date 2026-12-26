@@ -3,6 +3,8 @@
 // in a realistic manner"). Off, nothing of it: no line, no change. On, the cloud over the target counts and is told,
 // each defending group's controller and each escort's rendezvous are drawn and told, and the after card says what the
 // day did; each is mean one over the days a place sees, so the raid card stays the average day and the forces decide.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AirSim } from '../src/battle/air/sim';
 import { airRules, airRulesOff } from '../src/battle/air/rules';
@@ -78,6 +80,15 @@ describe("the day's draws are the average day on average", () => {
       'The escort: the 354th Fighter Group missed the rendezvous.',
       'On the day, well led: I./JG 1; ragged: the 303rd Bomb Group.',
     ]);
+  });
+
+  it("the battle's screen knows the day's lines by their words, to tell the same of several squadrons once (AirHudWords.h DayKind)", () => {
+    const at = (p: string): string => readFileSync(new URL(p, import.meta.url), 'utf8');
+    const kinds = /Says\[\]\[2\] = \{([\s\S]*?)\};/.exec(at('../unreal/TheaterCommand/Source/TheaterCommand/Battle/AirHudWords.h'))![1];
+    const says = [...kinds.matchAll(/\{ "([^"]+)", "\w+" \}/g)].map((m) => m[1]);
+    expect(says.length).toBeGreaterThan(12);
+    const words = at('../src/battle/air/day.ts');
+    for (const w of says) expect(words, w).toContain(w);
   });
 
   it('a great raid counts its squadrons instead of naming a dozen', () => {
@@ -265,6 +276,6 @@ describe("the sky's words fit the sky", () => {
       }
     }
     expect(cloudWords('the Riviera', 6, day(0.75, 0.85, 1.15), true)).toBe(
-      '6/8 cloud over the Riviera, about usual for July: there are gaps enough for the defense to find the bombers, and for the bomb aimers to see their aiming point.');
+      '6/8 cloud over the Riviera, about usual for July: gaps enough to find the bombers, and for the bombers to see the target.');
   });
 });

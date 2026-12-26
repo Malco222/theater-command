@@ -337,6 +337,53 @@ namespace
 		return From == std::string::npos ? std::string() : Text.substr(From, Text.find("\n}", From) - From);
 	}
 
+	/** The smoke of one that burns, over a hurried stretch: laid once, all that she flew unseen, and never where she was watched. */
+	void Smoke()
+	{
+		std::printf("the smoke behind one that burns, over a hurried stretch\n");
+		using Laid = AirLastShot::Smoke;
+		const double Frame = 1.0 / 48.0;
+		{
+			Laid S;
+			double Any = 0.0;
+			for (double T = 100.0; T < 160.0; T += Frame) Any += S.Moved(T, 100.0);
+			Check(Any == 0.0, "nothing laid where every move was seen", Said("%.2f s", Any));
+		}
+		{
+			Laid S;
+			double T = 100.0, Leapt = 0.0, First = 0.0, More = 0.0;
+			int Moves = 0;
+			for (; T < 110.0; T += Frame) Leapt += S.Moved(T, 100.0);
+			const double From = T - Frame;
+			for (int K = 0; K < 2; ++K) Leapt += S.Moved(T += 10.0, 100.0);
+			for (; First <= 0.0 && Moves < 100; ++Moves) First = S.Moved(T += Frame, 100.0);
+			for (int K = 0; K < 500; ++K) More += S.Moved(T += Frame, 100.0);
+			Check(Leapt == 0.0 && Moves == Laid::SettleMoves && std::fabs(First - (20.0 + (Laid::SettleMoves + 1) * Frame)) < 1e-6 && More == 0.0, "leapt over: laid once, as soon as the eye has settled, from where it was last seen", Said("from %.2f, %.2f s at move %.0f", From, First, Moves));
+		}
+		{
+			Laid S;
+			double T = 100.0, First = 0.0;
+			S.Moved(T, 100.0);
+			for (int K = 0; K < 9; ++K) S.Moved(T += 10.0, 100.0);
+			for (int K = 0; First <= 0.0 && K < 100; ++K) First = S.Moved(T += Frame, 100.0);
+			Check(First == Laid::WholeS, "no more than a trail lives", Said("%.1f s", First));
+		}
+		{
+			Laid S;
+			double T = 100.0, First = 0.0;
+			S.Moved(T, 100.0);
+			S.Moved(T += 10.0, 100.0);
+			for (int K = 0; First <= 0.0 && K < 100; ++K) First = S.Moved(T += Frame, 107.0);
+			Laid Lit;
+			double New = 0.0;
+			Lit.Moved(T = 100.0, 95.0);
+			for (int K = 0; New <= 0.0 && K < 100; ++K) New = Lit.Moved(T += Frame, 95.0);
+			Check(std::fabs(New - (5.0 + Laid::SettleMoves * Frame)) < 1e-6, "lit in the leap: from where it was lit", Said("%.2f s", New));
+			S.Moved(50.0, 40.0);
+			Check(S.Moved(50.0 + Frame, 40.0) == 0.0, "time gone back: nothing", "");
+		}
+	}
+
 	void Source(const std::string& Root)
 	{
 		std::printf("the scene's side, from its source (%s)\n", Root.c_str());
@@ -362,6 +409,13 @@ namespace
 		for (const char* Of : { "S.BombEye.GiveUp();", "S.LookBack.GiveUp();", "S.ShipFilm.GiveUp();", "S.BailFilm.GiveUp();", "S.ClashFilm.GiveUp();", "S.CrashFilm.GiveUp();", "S.Roam.GiveUp();" }) bEnds = bEnds && Count(Look, Of) == 1;
 		Check(bEnds, "whatever else was on is ended", "");
 		Check(Count(Look, "if (S.bClose || S.bFlying || S.bWarming || S.LockKey >= 0 || !ShotFolder.IsEmpty() || TimeEyeKey >= 0)") == 1, "never while he rides one of them himself, nor in a picture run", "");
+		const std::string Smoke = Body(Last, "void AAirBattle::SmokeWhole(");
+		std::string Kit;
+		Check(ReadText(Root + "/Effects/TheaterFxCore.cpp", Kit) && Count(Body(Kit, "void Battle::TrailMove("), "if (Now < Tr->Last || Now - Tr->Last > 0.5)") == 1 && AirLastShot::Smoke::SilentS == 0.5 && AirLastShot::Smoke::StepS < 0.5,
+			"the kit begins a trail anew after half an air second of silence, as the smoke's reckoning has it", "");
+		Check(Count(Smoke, "if (!S.bLastShot)\n\t{\n\t\treturn;\n\t}") == 1 && Count(Smoke, "Kit.TrailMove(Now - Back, Key, At - Velocity * Back, Velocity);") == 1 && Count(Scene, "SmokeWhole(") == 1
+			&& Count(Scene, "SmokeWhole(*On->Kit, E.Key, Now, On->KindT, At, Velocity);\n\t\t\t\t\t\tOn->Kit->TrailMove(Now, E.Key, At, Velocity);") == 1 && Count(Last, "S.Smokes.clear();") == 1,
+			"the smoke of one that burns laid whole after a hurried stretch, before her trail's own move, and only with the row on", "");
 	}
 }
 
@@ -373,6 +427,7 @@ int main(int Argc, char** Argv)
 		std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 		return Failed ? 1 : 0;
 	}
+	Smoke();
 	bool bHigh = false;
 	for (int A = 1; A < Argc; ++A)
 	{
