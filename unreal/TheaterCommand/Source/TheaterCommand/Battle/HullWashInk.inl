@@ -35,10 +35,11 @@ struct HullWashFns
 		float Tongue = saturate(0.5f + 1.35f * (0.60f * Leaps.w + 0.40f * (1.0f - Leaps.x) - 0.5f));
 		float Thick = saturate(Mark.x * lerp(0.34f + 1.10f * Tongue, 0.28f + 1.30f * Tongue, Ease(-2.4f, 0.1f, Flow.y)));
 		float New = lerp(Ease(0.0f, 0.40f, Thick * 1.36f - 0.98f * Net - 0.12f * Fine.y - 0.10f), Ease(0.0f, 0.50f, Thick * 1.40f - 0.80f * Broad.x - 0.06f) * (0.40f + 0.50f * Thick), Far);
-		// (what runs off her: a sheen of thin broad runs, some of them white, where it runs together; never a comb of them)
-		float4 Runs = FS_READ(Lace, Two(Hull.x * 0.193f + 0.11f * Broad.y, Hull.y * 0.041f - 0.05f * Raft.w), Two(HullX.x * 0.193f, HullX.y * 0.041f), Two(HullY.x * 0.193f, HullY.y * 0.041f));
+		// (what runs off her: a sheen of thin broad runs, some of them white, where it runs together; never a comb of them. The
+		// picture's long streaks, turned upright: its cells lay on dark steel as curls of paint)
+		float4 Runs = FS_READ(Lace, Two(Hull.y * 0.052f, Hull.x * 0.151f + 0.09f * Broad.w), Two(HullX.y * 0.052f, HullX.x * 0.151f), Two(HullY.y * 0.052f, HullY.x * 0.151f));
 		float Wets = saturate(Mark.y) * saturate(1.9f * Broad.w - 0.35f);
-		float Threads = lerp(Ease(0.30f + 0.62f * Runs.x, 0.85f + 0.62f * Runs.x, Wets) * (0.18f + 0.40f * Fine.y), 0.10f * Wets, Far);
+		float Threads = lerp(Ease(1.15f - 0.62f * Wets, 1.55f - 0.62f * Wets, Runs.z + 0.30f * Raft.w) * Wets * (0.08f + 0.26f * Broad.w), 0.10f * Wets, Far);
 		// (between the tongues it is mist: the holes are never clear. It ends in rags as they do: on dark plates in the shade a
 		// smooth edge of it stands out as a pane of frosted glass)
 		float Rag = 0.55f * Raft.x + 0.45f * Broad.x;
