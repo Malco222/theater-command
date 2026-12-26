@@ -3151,6 +3151,22 @@ bool ALandBattle::Open()
 			UE_LOG(LogTheater, Log, TEXT("Land battle: the film cards earned names (-TheaterLandNickCard): %d blocks carry one"), S.NickOfBlock.Num());
 		}
 		// (the dark rule's reading of the drawn frame, when the game has its viewport to read)
+		// (the corn and the grass that burn now, for the film's look over his men toward them: "fieldfires" with "grandshots")
+		EyeWorld.Blazes = [Weak](std::vector<LandEye::World::Blaze>& Out)
+		{
+			Out.clear();
+			const TSharedPtr<FLandBattleState> Pinned = Weak.Pin();
+			if (!Pinned.IsValid() || !Pinned->Fires)
+			{
+				return;
+			}
+			std::vector<LandGrassFire::Fires::Foot> Feet;
+			Pinned->Fires->Smokes(Feet);
+			for (const LandGrassFire::Fires::Foot& At : Feet)
+			{
+				Out.push_back({ At.X, At.Y, At.Wide, FMath::Min(At.Strong, At.Flames) });
+			}
+		};
 		StartDarkRead();
 		if (DarkGrab.IsValid())
 		{

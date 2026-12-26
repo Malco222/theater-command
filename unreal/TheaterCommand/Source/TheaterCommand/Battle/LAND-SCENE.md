@@ -3507,21 +3507,32 @@ tank: what they show is what the battle has.
 
 - **`grandopen`, the opening (`LandReveal`, `ALandBattle::GrandOpening` and `RunReveal`).** BEGIN THE BATTLE opens beside a
   few of his foremost men, walks with them 2.8 s, then a crane goes up and back over their heads to the hill view; ten
-  seconds in one move. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
+  seconds in one move. It ends 15 to 27 m up behind his line, higher only where nothing lower is clear (it had ended 35 to 48 m
+  up, over specks; men sunk in corn count a quarter, `FindEnd`'s `Worth`). Where no way from among the men to that end is clear,
+  up to three ends 90 m apart on his line are tried before it starts over their heads (`FindWhole`). In eleven battles, both
+  sides, 14 to 91 of his men stand 25 lines tall or taller at the end, 0 to 30 before. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
   another, so nothing jumps at the end. The battle runs on at its own pace. Any key, click or wheel ends it in 0.6 s along
   the same way (`bScreenTaken`; the screens thread's `ScreenAway` clears the screen meanwhile, 0.45 s to go and 1.2 s to
   come). A question, the film view, a place he jumps to or the after card cut it at once. It is laid only for a view he
   has not moved, and takes the place of `openshot` where both are on. Finding the way costs some 0.1 s once, under the cut
   at BEGIN.
 - **`grandshots`, the film (`LandEyeGrand.cpp`, `LandEye::Settings::bGrand`).** About one shot in ten: a crane from a few men
-  to the line, a long lens along an advancing line, a drive behind tanks, a barrage walking over the field. Each is flown
+  to the line, a long lens along an advancing line, tanks coming at the camera, a barrage walking over the field, a field on
+  fire behind his men (`Grand::Blaze`, `World::Blazes`: only with `fieldfires`). Each is flown
   beforehand against the field, the men and the vehicles as they will stand, and is taken only where all of it is clear.
   With `findmen` on, reeds and a country's own maize and rice count as corn does: no wave sunk in them, no lens among them
   (the opening keeps over them either way), and the shot's own men or tanks must stay in sight to its end: at least
-  `FindGrand` (0.014) of the picture's height and clear of hedges, houses and woods for half of the times it is asked
+  `FindGrand` (0.021) of the picture's height and clear of hedges, houses and woods for half of the times it is asked
   (`GrandParts`' last two; a rise from a few men asks a third in its first half). It had flown at men inside a wood. A man close under the lens counts as one before it. A barrage over his men's
   helmets goes to men on open ground before men in corn or a trench, and is flown only where two of them are seen as it
-  begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side.
+  begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side. What it looks
+  at (shells of the last six seconds and the next, or flames) is asked for before all else (`GrandSeesPlace`): among hedges such
+  shots failed at the last question and used up every look, and a film of the defenders in Normandy had 4 big shots for 8. Corn
+  before the men or the flames counts as a wall (`OverCrop`). A charge looks at the height of the tanks and leads them by a share
+  of their gap, so they stay in the picture to its end. After 20 s more than the shortest wait without a big shot, two thirds of
+  `FindGrand` and two men in five will do (`bGrandLong`).
+  **Smoke screens.** A smoke round's screen hangs some 80 m down the wind for a minute and a half; the camera reckons where
+  (`SmokeBetween`, `SmokeWall`) and takes no shot through one, nor counts men behind one as seen.
   **The camera is there first (`Settings::bThere`, part of the same row).** A live battle is known some 2.5 battle seconds ahead
   and the film took nothing from it: of 208 shots that followed a tank she fired in 15 (the testers' round two). At each cut
   the director now also asks for moments 1.1 to 4.4 s ahead (`TryThere`): a big gun about to fire, a heavy shell about to land
@@ -3539,7 +3550,10 @@ tank: what they show is what the battle has.
   picture follows another: a film ends on the men still standing.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
-  and size: 92 pieces for a skirmish, about 375 for two corps. Scenery: no unit stands there, nothing of it is counted.
+  and size: 96 pieces for a skirmish, about 385 for two corps. A barrage's shells fall on another of six places each turn, strewn
+  over 170 m, half to one and a half times the size, a little late, and in three turns of ten not at all (`Falls`, `Throw`,
+  `BurstEmpty`); low dust lies under them, and they go under in the haze as the land there does (`BurstLow`): alike and always on
+  one spot they stood in the haze like bushes on a string. Scenery: no unit stands there, nothing of it is counted.
   A column is one band of 14 stretches that bends over with the wind, winds a little and turns its broad side to the eye
   (`LandFront::Band`, `LandVeil`'s `OfPlume`), one coat of smoke where the billows it was made of at first lay six deep; it
   widens toward its foot, and low smoke lies about that (`Kind::Lies`), for what burns is wider than one flame. Its foot comes
@@ -3558,7 +3572,9 @@ tank: what they show is what the battle has.
 - **`fieldfires`, fields that burn (`LandGrassFire`, `LandBattleWar.cpp`'s `MakeFields` and `DrawFields`).** Ripe corn and
   dry grass catch round a burning vehicle 5 to 16 battle seconds after she began to burn (asked for a minute, for a man may
   lie there), and where one shell in some eighty of 75 mm and more falls in them, or one phosphorus round in five. What is
-  ripe or dry is read from the field's own colour there: green corn, snow, rain, lanes, hedges and houses do not burn. A grid
+  ripe or dry is read from the field's own colour there: green corn, snow, rain, lanes, hedges and houses do not burn, nor by what
+  lies there (`Ground::LiesAt`) turned soil, a planted or beet field or a yard, whose brown the colour took for straw, nor anything
+  in the thaw's mud. A grid
   of 2 m squares knows when each caught; from a square the fire goes on to sixteen round it, fast with the wind (some 0.4 m a
   second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
   three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
@@ -3572,8 +3588,9 @@ tank: what they show is what the battle has.
     turned or worn), up to 160 drawn, and what they cover held to 1.15 pictures: from close by they are laid smaller first, then
     fewer, and thicker. Over them three of the skyline's bending columns a fire, paler and lower. Such a band is flat along its way: with
     the smoke drifting at the lens it narrowed to a pale beam with straight edges and tore into upright streaks. It fades out where
-    the look goes along it (`SideOn`: gone at 0.42, whole at 0.80), and seven rolling billows a foot (`BandPuffs`) stand there in its
-    place. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
+    the look goes along it (`SideOn`: gone at 0.42, whole at 0.80), and up to seven rolling billows a foot (`BandPuffs`) stand there in
+    its place, all of them held to 0.34 of a picture near by and less from afar (`BandCoats`): fewer of them, evenly along the way, and
+    thicker, for they stand one before another. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
     the battle loads and laid every second frame of sixty while something burns or smokes.
   - *The black ground* is a skin 1 to 6 cm over the field, a mesh a patch of 32 m (`LandBurnt`), on `M_LandFields` with the
     share of each point that is its own (`ThinOf`, kind 4), baked once it stands still as a hole's is. Its points keep their
