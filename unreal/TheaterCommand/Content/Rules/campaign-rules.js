@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b5bb7bcf3 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e6251c512 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -75420,7 +75420,7 @@
     if (kind === "superiority" && smallOn(g2) && a.E < AIR.sky.least && Math.round(plan2.fighters) > 0) {
       const over = Math.floor(a.E), sent2 = Math.round(plan2.fighters);
       plan2.tooFew = `Too few fighters to hold this sky: it takes at least ${AIR.sky.least} fighters still over the target at the end, and you are sending ${sent2 > over ? `${sent2}, of which only ${over} can be over it` : over}.`;
-      plan2.verdict = a.D <= 0 ? "No fighters will come up" : FIGHT_VERDICT.find(([least]) => fc.success >= least)[1];
+      plan2.verdict = a.D <= 0 && !(plan2.fog && !plan2.fog.live) ? "No fighters will come up" : a.D <= 0 ? "No fighters known there, but some may still come up" : FIGHT_VERDICT.find(([least]) => fc.success >= least)[1];
     }
     if (kind === "superiority" && a.D <= 0 && !plan2.tooFew && a.E - fc.ftrLoss >= AIR.sky.least && !(plan2.fog && !plan2.fog.live)) {
       plan2.success = 1;
@@ -91171,12 +91171,22 @@
     return kept12.map((x) => keptAfloat({ name: x.fleet }, x.kept, x.nat !== owner ? "fleet" : mine6 > 1 ? "your fleet" : "yours", true));
   }
   var andNames = (xs) => xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var LITTLE = { stamp: "Little gained", bombed: 0.75, lost: 0.05 };
+  function bombsDid(rep, me, w) {
+    if (rep.mission !== "bomb" && rep.mission !== "night" || w.dropped <= 0) return { lines: [] };
+    const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.")] : [];
+    const well = me === "att" && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
+    if (!well) return { lines: lines2 };
+    if (w.lost > 0) lines2.push(`There was little there to hit: the staff counts the damage as worth less than the ${w.lost === 1 ? "one aircraft" : `${w.lost} aircraft`} it cost you.`);
+    return { lines: lines2, stamp: LITTLE.stamp };
+  }
   function afterCard2(g2, rep, fought2) {
     const me = g2.human !== null && g2.human === rep.defNat && g2.human !== rep.attNat ? "def" : "att";
     const adj = (n) => g2.nations[n]?.adj ?? n;
     const sum5 = (rows, k) => rows.reduce((t, x) => t + x[k], 0);
     const had = (rows, k) => rows.reduce((t, x) => t + (x.id !== void 0 ? fought2.lost[x.id]?.[k] ?? 0 : 0), 0);
-    const B3 = sum5(rep.att, "bmr"), dropped = rep.dropped ?? fought2.dropped, lostB = sum5(rep.att, "lostBmr");
+    const flewB = fought2.flew ? rep.att.reduce((t, x) => t + (x.id !== void 0 ? fought2.flew[x.id]?.bmr ?? 0 : x.bmr), 0) : 0;
+    const B3 = flewB || sum5(rep.att, "bmr"), dropped = rep.dropped ?? fought2.dropped, lostB = sum5(rep.att, "lostBmr");
     const lostBefore = fought2.staff ? Math.max(0, lostB - (fought2.lostAfter ?? 0)) : Math.min(lostB, fought2.lostBefore ?? lostB);
     const lines2 = afterWords({
       place: rep.place,
@@ -91199,8 +91209,16 @@
       return { name: x.fleet, side: side6, ftr: x.ftr, bmr: x.bmr, lostFtr: x.lostFtr, lostBmr: x.lostBmr, flew, words: rosterWords(x.lostFtr + x.lostBmr, flew ?? x.ftr + x.bmr) };
     };
     const won = me === "att" ? rep.won : !rep.won;
-    const reckoning = fought2.chance !== void 0 ? reckoned(won, me === "att" ? fought2.chance : 1 - fought2.chance) : void 0;
+    const said = fought2.told ?? fought2.chance;
+    const reckoning = said !== void 0 ? reckoned(won, me === "att" ? said : 1 - said) : void 0;
     const strafe = strafedLine(rep, g2.human);
+    const lostA = sum5(rep.att, "lostFtr") + lostB;
+    const flewA = rep.att.reduce((t, x) => {
+      const up4 = x.id !== void 0 ? fought2.flew?.[x.id] : void 0;
+      return t + (up4 ? up4.ftr + up4.bmr : x.ftr + x.bmr);
+    }, 0);
+    const did = bombsDid(rep, me, { bombers: B3, dropped, flew: flewA, lost: lostA });
+    if (did.lines.length) lines2.splice((fought2.staff ? 1 : 0) + (B3 > 0 ? 1 : 0), 0, ...did.lines);
     if (strafe) lines2.splice((fought2.staff ? 1 : 0) + (B3 > 0 ? 1 : 0), 0, strafe);
     if (fought2.day?.told.length) lines2.push(...fought2.day.told);
     if (fought2.night?.told.length) lines2.push(...fought2.night.told);
@@ -91208,6 +91226,7 @@
     return {
       lines: lines2,
       level: me === "att" ? rep.level : FLIP[rep.level],
+      ...did.stamp ? { stamp: did.stamp } : {},
       ...reckoning ? { reckoning } : {},
       groups: [...rep.att.map(card("att")), ...rep.def.map(card("def"))]
     };
@@ -149373,6 +149392,8 @@
        * battle is the one it always was.
        */
       __publicField(this, "rules");
+      /** The groups that are not their side's lead nation's, by campaign id: their own country's word (ForceTicket.adj). */
+      __publicField(this, "allies", /* @__PURE__ */ new Map());
       /**
        * (Switch 'day', day.ts) The day the battle drew, null off: the cloud as counted, each defending group's controller
        * and each escort's rendezvous (by group id), and the groups told as well led or ragged at their first fight.
@@ -149451,6 +149472,7 @@
       let id = 1;
       for (const side6 of ["att", "def"]) {
         for (const f of ticket[side6].forces) {
+          if (f.adj) this.allies.set(f.corps, f.adj);
           const s = this.place.starts[f.corps];
           if (!s) continue;
           const kind = f.kind === "bmr" ? "bmr" : "ftr";
@@ -149674,7 +149696,7 @@
         const u = this.unit(id);
         const box = u.job.do === "escort" && u.job.on !== void 0 ? this.unit(u.job.on) : void 0;
         const words3 = h.kind === "meet" ? meetWords(h.how, "held", box ? subjectOf(this.called(box)).whom : "the bombers") : controlWords(h.how, false, "held");
-        this.say("air:day", u, told(this.called(u), words3), { day: h.kind, how: h.how, hold: h.delay });
+        if (this.knows(u)) this.say("air:day", u, told(this.called(u), words3), { day: h.kind, how: h.how, hold: h.delay });
       }
       return { cloud, raid: raid2, control, meet, well: [], ragged: [], met: /* @__PURE__ */ new Set() };
     }
@@ -149700,7 +149722,7 @@
           up4 = true;
         }
         const words3 = h.kind === "meet" ? meetWords(h.how, "go", "") : controlWords(h.how, h.ground, "go");
-        this.say("air:day", u, told(this.called(u), words3), { day: h.kind, how: h.how }, h.ground ? C4.scramble : void 0);
+        if (this.knows(u)) this.say("air:day", u, told(this.called(u), words3), { day: h.kind, how: h.how }, h.ground ? C4.scramble : void 0);
         if (h.kind === "meet") this.catching.add(id);
       }
       if (up4) this.think("def");
@@ -149712,7 +149734,7 @@
         }
         if (dist(u.x, u.y, box.x, box.y) > SKY.escort.near) continue;
         this.catching.delete(id);
-        this.say("air:day", u, told(this.called(u), meetWords("late", "met", subjectOf(this.called(box)).whom)), { day: "meet", with: box.id });
+        if (this.knows(u)) this.say("air:day", u, told(this.called(u), meetWords("late", "met", subjectOf(this.called(box)).whom)), { day: "meet", with: box.id });
       }
     }
     /** (Switch 'day') A group's first fight: its leaders that day (its luck, told when well off even) and a defender its controller brought in well. Once each. */
@@ -149960,7 +149982,16 @@
      */
     adjOf(u) {
       const t = this.ticket;
-      return t[u.side].human || !(t.att.human || t.def.human) ? "" : t[u.side].adj;
+      return t[u.side].human || !(t.att.human || t.def.human) ? "" : this.allies.get(u.corps) ?? t[u.side].adj;
+    }
+    /**
+     * (Switch 'day'; the air battle tester, 26 December 2026: a raider was told at second 0 which enemy squadrons orbited
+     * their beacon and which chased a feint.) Whether a side is told how a group's own control or rendezvous goes: its own
+     * side only; with nobody's hand on either side, everybody.
+     */
+    knows(u) {
+      const t = this.ticket;
+      return t[u.side].human || !(t.att.human || t.def.human);
     }
     say(what, u, text, extra, cue) {
       const at10 = extra && typeof extra.x === "number" ? { x: extra.x, y: extra.y } : u ? { x: u.x, y: u.y } : {};
@@ -150300,7 +150331,7 @@
         const h = this.holds.get(u.id);
         if (h && h.at === null) {
           h.at = this.t + h.delay;
-          this.say("air:day", u, told(this.called(u), controlWords(h.how, true, "held")), { day: "control", how: h.how });
+          if (this.knows(u)) this.say("air:day", u, told(this.called(u), controlWords(h.how, true, "held")), { day: "control", how: h.how });
           continue;
         }
         u.job = { do: "patrol", x: SKY.target.x, y: SKY.target.y };
@@ -152329,6 +152360,7 @@
       return {
         groups: [...groups.values()],
         chance: this.place.chance,
+        ...this.place.told !== void 0 ? { told: this.place.told } : {},
         dropped: att.reduce((s, u) => s + u.dropped, 0),
         jettisoned: att.reduce((s, u) => s + (u.jettisoned ? u.n : 0), 0),
         lostBefore: att.reduce((s, u) => s + u.n0 - u.n, 0) - after2,
@@ -152632,6 +152664,7 @@
     const a = assessAir(g2, fleets, m, target);
     if (a.why) return { ticket: null, why: a.why };
     if (more && a.D <= 0 && a.aa <= 0 && !(m === "night" && a.gunLoss > 0)) return { ticket: null, why: "No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it." };
+    if (m === "superiority" && a.D <= 0) return { ticket: null, why: "No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it." };
     const fc = forecastAir(g2, a, m, target);
     const C5 = AIR.combat;
     const night = m === "night";
@@ -152676,11 +152709,11 @@
       if (x.esc > 0 && ftr > 0) {
         const top = !!H && !sweep && udRole(k++) === "top" && bmr <= 0;
         starts2[x.f.id] = { x: sx, y: 1e3, band: top ? 2 : attBand, fuel: SKY.fuel.full * x.esc, wait: false };
-        att.push(force2(g2, x.f, "ftr", ftr, share2(x.f.ftr * x.esc * x.crowd * (a.E > 0 ? a.Epow / a.E : 1), Atot)));
+        att.push(force2(g2, x.f, "ftr", ftr, share2(x.f.ftr * x.esc * x.crowd * (a.E > 0 ? a.Epow / a.E : 1), Atot), nat));
       }
       if (bmr > 0) {
         starts2[x.f.id] = starts2[x.f.id] ?? { x: sx, y: 1e3, band: 1, fuel: SKY.fuel.home, wait: false };
-        att.push(force2(g2, x.f, "bmr", bmr, share2(bmr * C5.bomberDefence, Atot)));
+        att.push(force2(g2, x.f, "bmr", bmr, share2(bmr * C5.bomberDefence, Atot), nat));
       }
     });
     const raidAt = Object.values(starts2), rax = raidAt.reduce((s, p) => s + p.x, 0) / Math.max(1, raidAt.length) - SKY.target.x;
@@ -152691,7 +152724,7 @@
       if (kind === "fleet" && x.f.ship !== void 0 && x.d <= 0 && raidAt.length) {
         const ahead2 = STYLES2.cap.ahead;
         starts2[x.f.id] = { x: SKY.target.x + rax / rad * ahead2, y: SKY.target.y + ray / rad * ahead2, band: 1, fuel: SKY.fuel.home, wait: false, over: true };
-        def.push(force2(g2, x.f, "ftr", n, share2(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot)));
+        def.push(force2(g2, x.f, "ftr", n, share2(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot), defNat));
         continue;
       }
       const home2 = stage && x.f.ship === void 0 && stage.places.includes(g2.regions[x.f.base]?.name ?? "") ? stage.fields.filter((f) => f.kind === "fighters") : [];
@@ -152700,7 +152733,7 @@
       const ux = real > 0 ? rx / real : 0, uy = real > 0 ? ry / real : 1;
       const [bx, by2] = clampBoard(SKY.target.x + ux * d, SKY.target.y + uy * d);
       starts2[x.f.id] = H ? { x: bx, y: by2, band: defBand, fuel: SKY.fuel.home, wait: false } : { x: bx, y: by2, band: a.radar ? 1 : 0, fuel: SKY.fuel.home, wait: !a.radar };
-      def.push(force2(g2, x.f, "ftr", n, share2(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot)));
+      def.push(force2(g2, x.f, "ftr", n, share2(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot), defNat));
     }
     if (sweep && H.W >= 0.5 && raidAt.length) {
       const ex = SKY.target.x + rax, ey = SKY.target.y + ray;
@@ -152756,6 +152789,8 @@
       worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? a.Dpow / a.D * hx : 1 },
       forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...marks ? { fire: fire2 } : {} },
       chance: fc.success,
+      // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
+      ...Math.abs(plan2.success - fc.success) > 5e-3 ? { told: plan2.success } : {},
       reckon: { k: AIRWAR.success.k, value: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)), rail: fc.rail ?? 0, ruin: fc.ruin ?? 0 },
       bombs: bombLaw(g2, a, m, target),
       starts: starts2,
@@ -152811,7 +152846,7 @@
   function fromOf3(decks) {
     return decks.length && decks.every(Boolean) ? "sea" : decks.some(Boolean) ? "both" : "land";
   }
-  function force2(g2, f, kind, n, share2) {
+  function force2(g2, f, kind, n, share2, lead2) {
     const level = unitsDecide(g2) ? levelOf4(fxpOf(g2, f)) : f.leader ? f.leader.level : 0;
     return {
       corps: f.id,
@@ -152823,7 +152858,9 @@
       str: 1,
       org: f.ready,
       xp: level / 3,
-      share: share2
+      share: share2,
+      // (An ally's group, for the words alone: its own country's, not its side's.)
+      ...f.nat !== lead2 && g2.nations[f.nat]?.adj ? { adj: g2.nations[f.nat].adj } : {}
     };
   }
   function foughtAir(o) {
@@ -152853,6 +152890,7 @@
       lostAfter: o.lostAfter,
       flew,
       chance: o.chance,
+      ...o.told !== void 0 ? { told: o.told } : {},
       ...o.strafed !== void 0 ? { strafed: o.strafed } : {},
       ...o.strafers ? { strafers: [...o.strafers], strafeFire: o.strafeFire ?? 0, ...o.strafedBy ? { strafedBy: { ...o.strafedBy } } : {}, ...o.strafeEnd ? { strafeEnd: { ...o.strafeEnd } } : {} } : {},
       ...o.gaveUp ? { gaveUp: o.gaveUp } : {},
@@ -158368,7 +158406,7 @@
     }
     return n;
   };
-  var LITTLE = /^(a|an|the|of|at|in|on|to|with|for|from|by|and|or|but|its|their|his|is|are|was|were|be|been|has|have|had|can|could|will|would|may|must|not|no|it|they|he|we|that|which|as|if|so|than|then|when|while|before|after|until|because|about|out|up|off|into|over|under|near|round|against|between|who|whose)$/i;
+  var LITTLE2 = /^(a|an|the|of|at|in|on|to|with|for|from|by|and|or|but|its|their|his|is|are|was|were|be|been|has|have|had|can|could|will|would|may|must|not|no|it|they|he|we|that|which|as|if|so|than|then|when|while|before|after|until|because|about|out|up|off|into|over|under|near|round|against|between|who|whose)$/i;
   var wholeWords = (text, per, lines2 = 2) => {
     const t = text.replace(/\s+/g, " ").trim().replace(/[.]$/, "");
     const fits4 = (s) => linesAt2(s, per) <= lines2;
@@ -158378,7 +158416,7 @@
     const capital3 = (w) => !!w && /^[A-Z0-9]/.test(w);
     const said = () => `${kept12.join(" ").replace(/[,;:]$/, "")}…`;
     const back = () => {
-      while (kept12.length > 1 && (!fits4(said()) || LITTLE.test(kept12[kept12.length - 1]) || capital3(kept12[kept12.length - 1]) && capital3(all[kept12.length]))) kept12.pop();
+      while (kept12.length > 1 && (!fits4(said()) || LITTLE2.test(kept12[kept12.length - 1]) || capital3(kept12[kept12.length - 1]) && capital3(all[kept12.length]))) kept12.pop();
     };
     back();
     const pair2 = kept12.lastIndexOf("between");
@@ -177925,22 +177963,24 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
     return (s.regions[target]?.fac ?? 0) > 0 ? "factories" : "rail";
   }
   function raidEscortOf(s, k, target, p, carry, link) {
-    if (p.why || p.bombers < 1 || k === "night" || k === "recon" || k === "superiority") return null;
+    const sky = k === "superiority";
+    if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === "night" || k === "recon") return null;
     const more = p.seats.filter((x) => x.kind === "ftr" && !x.why && !x.picked && x.aircraft >= 1);
     if (!more.length) return null;
     const q = previewRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
     if (q.why) return null;
     const share2 = (n) => `${Math.round(n * 100)}%`, count7 = (n) => Math.round(n).toLocaleString("en-US");
     const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better2 = Math.round(q.success * 100) - Math.round(p.success * 100);
-    if (better2 < 0 || better2 < 1 && saved < 1) return null;
+    const holds6 = sky && !!p.tooFew && !q.tooFew;
+    if (better2 < 0 || better2 < 1 && saved < 1 && !holds6) return null;
     const ftr = count7(q.fighters - p.fighters), alone = p.fighters < 1;
     const chance3 = better2 >= 1 ? `the chance goes from ${share2(p.success)} to ${share2(q.success)}` : "";
     const lost = saved >= 1 ? `about ${count7(q.bomberLossN)} bombers are lost, not ${count7(p.bomberLossN)}` : "";
     return {
       label: alone ? "SEND FIGHTERS TOO" : "SEND MORE FIGHTERS",
-      head: alone ? "Your bombers fly without fighters." : `${ftr} more fighters could go with your bombers.`,
-      words: `${alone ? `With your ${ftr} fighters in reach` : "With them"} ${[chance3, lost].filter(Boolean).join(", and ")}.`,
-      tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the bombers and ${more.length === 1 ? "leaves its patrol" : "leave their patrols"} at home for the rest of the month.`,
+      head: alone ? "Your bombers fly without fighters." : `${ftr} more fighters could go with your ${sky ? "fighters" : "bombers"}.`,
+      words: `${alone ? `With your ${ftr} fighters in reach` : "With them"} ${[holds6 ? "there are enough to hold this sky" : "", chance3, lost].filter(Boolean).join(", and ")}.`,
+      tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the ${sky ? "others" : "bombers"} and ${more.length === 1 ? "leaves its patrol" : "leave their patrols"} at home for the rest of the month.`,
       act: link(target, [...carry, ...more.map((x) => x.id)])
     };
   }
