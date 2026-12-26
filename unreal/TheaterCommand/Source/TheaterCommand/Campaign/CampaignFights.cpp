@@ -7,6 +7,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignRaids.h"
+#include "Campaign/CampaignSeaFights.h"
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/MapRaidNight.h"
 #include "Campaign/TheaterSpeed.h"
@@ -541,6 +542,10 @@ bool ACampaignMapActor::StageAttackOn(const FString& Human, const FStepArrow& At
 
 void ACampaignMapActor::CallOffFight()
 {
+	if (SeaFight.IsValid() && !SeaFight->bTold)
+	{
+		DropSeaFight();
+	}
 	for (int32 Index = Fights.Num() - 1; Index >= 0; --Index)
 	{
 		if (Fights[Index]->Plan.HasTroops() && !Fights[Index]->bTold)
@@ -624,6 +629,7 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 
 void ACampaignMapActor::EndFights()
 {
+	DropSeaFight();
 	for (const TSharedPtr<FTheaterFight>& Kept : Fights)
 	{
 		DropFight(*Kept);
@@ -635,13 +641,22 @@ bool ACampaignMapActor::IsFightDecided() const
 {
 	const FTheaterFight* Held = HeldFight();
 	const double Clock = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	if (!Held && SeaFight.IsValid() && !SeaFight->bTold)
+	{
+		return SeaFight->bReady ? Clock - SeaFight->Began >= TheaterMapSeaFight::ToldAt(SeaFight->Plan) && !AreFightsStopped() : Clock - SeaFight->Asked > 3.0;
+	}
 	return !Held || (Held->bReady ? Clock - Held->Began >= Held->Plan.HandsAt && !AreFightsStopped() : Clock - Held->Asked > 3.0);
 }
 
 bool ACampaignMapActor::IsFightBegun() const
 {
 	const FTheaterFight* Held = HeldFight();
-	return Held && Held->bReady;
+	return Held ? Held->bReady : SeaFight.IsValid() && !SeaFight->bTold && SeaFight->bReady;
+}
+
+double ACampaignMapActor::FightStopsAt()
+{
+	return StoppedAt();
 }
 
 bool ACampaignMapActor::AreFightsStopped()
@@ -652,6 +667,12 @@ bool ACampaignMapActor::AreFightsStopped()
 bool ACampaignMapActor::FightSeen(FVector& OutMiddle, double& OutWide) const
 {
 	const FTheaterFight* Held = HeldFight();
+	if (!Held && SeaFight.IsValid() && !SeaFight->bTold)
+	{
+		OutMiddle = BesideEye(SeaFight->Middle);
+		OutWide = SeaFight->Wide;
+		return true;
+	}
 	if (!Held)
 	{
 		return false;
@@ -1240,6 +1261,7 @@ void ACampaignMapActor::CharFigure(FTheaterFight& Now, int32 Which)
 
 void ACampaignMapActor::UpdateFights()
 {
+	UpdateSeaFight();
 	if (Fights.Num() == 0)
 	{
 		return;
@@ -1281,6 +1303,7 @@ void ACampaignMapActor::UpdateFights()
 
 void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 {
+	DrawSeaFight(Brush);
 	THEATER_SPEED_SCOPE(DrawFights);
 	const double U = UnitScale;
 	const bool bClose = Brush.Distance < 5200.0, bTop = Brush.Distance > 9000.0;

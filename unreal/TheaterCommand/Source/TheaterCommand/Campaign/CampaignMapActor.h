@@ -36,6 +36,8 @@ struct FTrueRaid; // (release 2, raids as a war film shows them: Campaign/Campai
 struct FRaidBrush;
 struct FTheaterFight; // (release 2, attacks seen on the map: Campaign/CampaignFights.h)
 struct FMapFightAsk;
+struct FTheaterSeaFight; // (and those at sea: Campaign/CampaignSeaFights.h)
+struct FMapSeaAsk;
 struct FTroopsLent;
 namespace TheaterMapArmies { enum class EWhat : uint8_t; struct FRoad; } // (Campaign/MapArmies.h)
 struct FMiniatureMesh;
@@ -454,6 +456,15 @@ public:
 	static bool TrueLandingsAsked(); // (and those from over the sea with it: tc.Map.TrueFightLanding, CampaignLandings.cpp)
 	bool StageFight(const FMapFightAsk& Ask);
 	/**
+	 * (tc.Map.TrueFightSea; Campaign/MapSeaFight.h, CampaignSeaFights.h, CampaignSeaFights.cpp.) The same of a fleet's attack on
+	 * another at sea or in harbour. One at a time; IsFightDecided and FightSeen answer for it too, and TellSeaFight says that its
+	 * result has been laid on the table: it is seen to its end beside it.
+	 */
+	static bool TrueSeaFightsAsked();
+	bool StageSeaFight(const FMapSeaAsk& Ask);
+	void TellSeaFight();
+	bool IsInSeaFight(int32 FleetId) const;
+	/**
 	 * Another country's attack on the player's troops, as the watch of the others' month comes to it: the table still shows
 	 * the war before it, After is the war as that country left it. CallOffFight takes the one not yet told off the table.
 	 */
@@ -467,6 +478,7 @@ public:
 	void CallOffFight();
 	bool IsFightDecided() const;
 	bool IsFightBegun() const; // its figures are there and it is being fought
+	static double FightStopsAt();
 	static bool AreFightsStopped(); // ("-TheaterFightHeld=2.6": for a picture or a timing every fight stands still at that second, and is never decided)
 	bool FightSeen(FVector& OutMiddle, double& OutWide) const;
 	/** Every fight and barrage is off the table at once: another war is laid out. */
@@ -1401,6 +1413,16 @@ private:
 	void DropFight(FTheaterFight& Gone);
 	void FollowShots(FTheaterFight& Now, double Time);
 	void SoundFight(FTheaterFight& Now, double Time);
+	// (a battle at sea: CampaignSeaFights.cpp) Its ships are made one a frame, moved, heard, and drawn with the rest of the smoke.
+	TSharedPtr<FTheaterSeaFight> SeaFight;
+	int32 SeaFightFrames = 0;
+	void MakeSeaFight(FTheaterSeaFight& Now);
+	void MoveSeaFight(FTheaterSeaFight& Now, double Time);
+	void KeepSeaFleets();
+	void SoundSeaFight(FTheaterSeaFight& Now, double Time);
+	void UpdateSeaFight();
+	void DrawSeaFight(const FRaidBrush& Brush) const;
+	void DropSeaFight();
 	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
 	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
 	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)

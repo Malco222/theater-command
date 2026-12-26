@@ -13941,7 +13941,8 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		const FIntPoint* WasPlace = FleetPlaces.Find(Fleet.Id);
 		const FVector2D* WasSpot = FleetSpots.Find(Fleet.Id);
 		const bool bSail = bShipsSail && bWasLaid && WasPlace && WasSpot && *WasPlace != Place && !Fleet.bReport
-			&& FVector2D::DistSquared(*WasSpot, At) > 4.0;
+			&& FVector2D::DistSquared(*WasSpot, At) > 4.0
+			&& !IsInSeaFight(Fleet.Id); // (release 2, tc.Map.TrueFightSea: it is seen fighting still, and is found where it is now when that is over)
 		// (Release 2: fading wakes.) An enemy fleet seen to change its sea or harbour leaves its wake behind it, the
 		// way it went by water, whether or not ships sail on the map. Not the player's own fleets, nor his allies'.
 		const bool bFriend = Fleet.Nation == View.Human || (View.RegionStanding.IsValidIndex(Fleet.Base)
@@ -14057,6 +14058,10 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 			FleetSpots.Remove(It.Key());
 			It.RemoveCurrent();
 		}
+	}
+	if (SeaFight.IsValid())
+	{
+		KeepSeaFleets(); // (release 2, tc.Map.TrueFightSea: those who fight stay off the table)
 	}
 	// (Release 2: fading wakes) laid again only when one is added or a month has passed.
 	if (bWakesDirty || WakesLaidFor != View.Turn)
@@ -19911,7 +19916,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	// (Release 2, tc.Map.TrueRaid; Campaign/CampaignRaids.cpp.) What the bombs of a raid do where they strike, its
 	// machines' shadows, and those that burn; and the fire of the guns under it (tc.Look.FlakRing; Campaign/CampaignFlak.cpp).
 	const bool bRaidsDrawn = bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0);
-	const bool bFightsDrawn = bBillows && Fights.Num() > 0 && bPiecesShown; // (release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp)
+	const bool bFightsDrawn = bBillows && (Fights.Num() > 0 || SeaFight.IsValid()) && bPiecesShown; // (release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp)
 	if (bRaidsDrawn || bFightsDrawn || (bFlakRing && Flights.Num() > 0))
 	{
 		const FLinearColor TongueInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), GetMoonlight());

@@ -545,21 +545,26 @@ namespace TheaterMapSeaFight
 	struct FRoom
 	{
 		bool bFound = false;
-		double X = 0.0, Y = 0.0;   // the middle of it, map units
+		double X = 0.0, Y = 0.0;   // where the plan's nought lies, map units
 		double Heads = 0.0;        // the way both lines steer, degrees from north toward the east
 		double Hand = 1.0;         // the enemy lies to the right of that, or (-1) to the left
 		double Metre = 0.0;        // map units to a metre of the ships
 	};
-	constexpr double MetreMost = 0.095, MetreLeast = 0.045;
 
 	/**
 	 * Open water for it, as near the asked place as there is some, the ships as large as it has room for. ShoreOff(X, Y): how far the
 	 * nearest shore is from a place on the map (map units; nought and less on land); IsOurs(X, Y): it is in the sea that is asked for.
-	 * The lines lie across the picture, the enemy's on its far side, wherever that can be had.
+	 * The lines lie across the picture, the enemy's on its far side, wherever that can be had. bTheyLie: the enemy lies at anchor,
+	 * with the shore behind him.
 	 */
 	template <class TShore, class TOurs>
-	FRoom FindRoom(const FPlan& Plan, double AskedX, double AskedY, double Reach, uint32_t Seed, TShore&& ShoreOff, TOurs&& IsOurs)
+	FRoom FindRoom(const FPlan& Plan, double AskedX, double AskedY, double Reach, uint32_t Seed, bool bTheyLie, TShore&& ShoreOff, TOurs&& IsOurs)
 	{
+		// (A picture is wider than it is high: two lines that steer up it are seen from twice as far away. So they go nearly east or
+		// west where that finds room at a fair size, and only then more steeply.)
+		struct FTry { double Metre, From, To; };
+		static const FTry Tries[] = { { 0.095, 0.0, 30.0 }, { 0.080, 0.0, 30.0 }, { 0.067, 0.0, 30.0 }, { 0.095, 30.0, 50.0 }, { 0.080, 30.0, 50.0 }, { 0.067, 30.0, 50.0 }, { 0.056, 0.0, 30.0 }, { 0.045, 0.0, 30.0 },
+			{ 0.056, 30.0, 50.0 }, { 0.045, 30.0, 50.0 }, { 0.080, 50.0, 90.0 }, { 0.067, 50.0, 90.0 }, { 0.056, 50.0, 90.0 }, { 0.045, 50.0, 90.0 } };
 		static const double Turns[] = { 0.0, 14.0, -14.0, 28.0, -28.0, 44.0, -44.0, 62.0, -62.0, 90.0 };
 		const double Long = Plan.High - Plan.Low, Off = 0.5 * (Plan.High + Plan.Low), Wide = Plan.Wide();
 		const bool bEast = Throw(Seed, 41u) < 0.5;
@@ -582,32 +587,37 @@ namespace TheaterMapSeaFight
 			return true;
 		};
 		FRoom Out;
-		for (const double Within : { 0.35 * Reach, 0.7 * Reach, Reach })
+		// (off a harbour first as near to it as it goes)
+		const int Tried = static_cast<int>(sizeof(Tries) / sizeof(Tries[0])), Rounds = bTheyLie ? 3 : 1;
+		for (int N = 0; N < Rounds * Tried; ++N)
 		{
-			for (const double Metre : { 0.095, 0.080, 0.067, 0.056, 0.045 })
+			const FTry& Try = Tries[N % Tried];
+			const double Metre = Try.Metre, HalfWide = 0.5 * Wide * Metre, Within = Reach * (N / Tried + 1) / Rounds;
+			for (double Ring = 0.0; Ring <= Within; Ring += 6.0)
 			{
-				const double HalfWide = 0.5 * Wide * Metre;
-				for (double Ring = 0.0; Ring <= Within; Ring += 6.0)
+				const int Ways = Ring > 0.0 ? std::max(8, static_cast<int>(Ring * 0.8)) : 1;
+				for (int W = 0; W < Ways; ++W)
 				{
-					const int Ways = Ring > 0.0 ? std::max(8, static_cast<int>(Ring * 0.8)) : 1;
-					for (int W = 0; W < Ways; ++W)
+					const double Way = 6.283185 * (W + Throw(Seed, 42u)) / Ways, X = AskedX + Ring * std::cos(Way), Y = AskedY + Ring * std::sin(Way);
+					if (ShoreOff(X, Y) < HalfWide || !IsOurs(X, Y)) { continue; }
+					for (const double Turn : Turns)
 					{
-						const double Way = 6.283185 * (W + Throw(Seed, 42u)) / Ways, X = AskedX + Ring * std::cos(Way), Y = AskedY + Ring * std::sin(Way);
-						if (ShoreOff(X, Y) < HalfWide || !IsOurs(X, Y)) { continue; }
-						for (const double Turn : Turns)
+						const double Heads = (bEast ? 90.0 : 270.0) + Turn, Steep = std::fabs(Turn);
+						if (Steep < Try.From || Steep >= Try.To + 0.5 || !Fits(X, Y, Heads, Metre)) { continue; }
+						Out.bFound = true;
+						Out.Heads = Heads;
+						Out.Metre = Metre;
+						// (to the right of the course is north of it when it goes west)
+						const double A = Heads / 57.29578;
+						Out.Hand = -std::sin(A) >= 0.0 ? 1.0 : -1.0;
+						if (bTheyLie)
 						{
-							const double Heads = (bEast ? 90.0 : 270.0) + Turn;
-							if (!Fits(X, Y, Heads, Metre)) { continue; }
-							Out.bFound = true;
-							Out.Heads = Heads;
-							Out.Metre = Metre;
-							// (to the right of the course is north of it when it goes west)
-							const double A = Heads / 57.29578;
-							Out.Hand = -std::sin(A) >= 0.0 ? 1.0 : -1.0;
-							Out.X = X - std::sin(A) * Off * Metre;
-							Out.Y = Y + std::cos(A) * Off * Metre;
-							return Out;
+							const double Right = ShoreOff(X + std::cos(A) * HalfWide, Y + std::sin(A) * HalfWide), Left = ShoreOff(X - std::cos(A) * HalfWide, Y - std::sin(A) * HalfWide);
+							Out.Hand = Right <= Left ? 1.0 : -1.0;
 						}
+						Out.X = X - std::sin(A) * Off * Metre;
+						Out.Y = Y + std::cos(A) * Off * Metre;
+						return Out;
 					}
 				}
 			}

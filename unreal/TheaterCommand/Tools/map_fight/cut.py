@@ -13,7 +13,7 @@ import sys
 source, out = sys.argv[1], pathlib.Path(sys.argv[2])
 
 HEADERS = ("Campaign/CampaignMapActor.h", "Campaign/ArmyPiece.h", "Campaign/TheaterSpeed.h", "HAL/IConsoleManager.h", "Misc/CommandLine.h", "Misc/Parse.h")
-MEMBERS = ("FindPieceOfCorps", "OverSeam", "NearX", "BesideEye")
+MEMBERS = ("FindPieceOfCorps", "FindFleetPiece", "LaidX", "OverSeam", "NearX", "BesideEye")
 
 
 def body(text, pattern):
