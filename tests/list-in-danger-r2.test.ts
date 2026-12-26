@@ -146,11 +146,15 @@ describe('a full treasury and no men', () => {
   it('one plain row says that money buys no men and what brings them back, and asks for no orders', () => {
     open('feel3-sov-dec1941', broke);
     expect(manpower(game(), 'SOV')!.word).toBe('Spent');
-    const list = view().todo, said = list.find((r) => /NO MEN LEFT/.test(r.t)) ?? list.find((r) => / CHORES WAIT$/.test(r.t));
+    const list = view().todo, said = list.find((r) => r.t === 'NO MEN LEFT FOR A NEW CORPS' || r.t === 'NO NEW MEN, BUT MONEY FOR TANKS') ?? list.find((r) => / CHORES WAIT$/.test(r.t));
     expect(list.some((r) => /NOTHING IS ON ORDER/.test(r.t) || /nothing is on order/.test(r.tip))).toBe(false);
     expect(said, names().join(' | ')).toBeDefined();
     expect(said!.tone).toBeUndefined();
-    if (said!.t === 'NO MEN LEFT FOR A NEW CORPS') {
+    if (said!.t === 'NO NEW MEN, BUT MONEY FOR TANKS') {
+      // (Since 26 December 2026 the row's title says what the money can still do, where a press does it: tanks-without-men-r2.)
+      expect(said!.k).toBe('page:men');
+      expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. Money can still turn infantry into tanks, which takes no new men: (?:one|two|three) infantry corps far from the front could begin this month, for [\d,]+\. .+ Aircraft, ships, works and town buildings take none\. Click to open THE RESERVE OF MEN, where one press does it\.$/);
+    } else if (said!.t === 'NO MEN LEFT FOR A NEW CORPS') {
       expect(said!.k).toBe('page:men');
       expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\.(?: Money can still turn infantry into tanks, which takes no men: \d+ corps could begin this month, from [\d,]+ \(MOVE THE ARMY\)\.)? Click to open THE RESERVE OF MEN\.$/);
     } else expect(said!.tip).toContain('the reserve has no men left for a new corps (THE RESERVE OF MEN)');

@@ -2478,6 +2478,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 		(*Treasury)->TryGetNumberField(TEXT("income"), Out.Treasury.Income);
 		(*Treasury)->TryGetNumberField(TEXT("pc"), Out.Treasury.Political);
 		Out.Treasury.Orders = ReadOrders(*Treasury, TEXT("orders"));
+		(*Treasury)->TryGetNumberField(TEXT("retraining"), Out.Treasury.Retraining);
 		(*Treasury)->TryGetBoolField(TEXT("budget"), Out.Treasury.bBudget);
 		(*Treasury)->TryGetNumberField(TEXT("money"), Out.Treasury.Money);
 		(*Treasury)->TryGetNumberField(TEXT("gross"), Out.Treasury.Gross);

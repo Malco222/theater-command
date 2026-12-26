@@ -17961,7 +17961,7 @@ namespace
 				// window the strip still keeps to one line.)
 				Fold.TipsText = FText::FromString(Tips == 1 ? FString(TEXT("CHIEF OF STAFF: 1 TIP")) : FString::Printf(TEXT("CHIEF OF STAFF: %d TIPS"), Tips));
 			}
-			const int32 Counts[3] = { Controller->IsWatching() ? 0 : Controller->ArmiesInRear(), Controller->GetIdleTeams(), View.Treasury.bValid ? View.Treasury.Orders.Num() : 0 };
+			const int32 Counts[3] = { Controller->IsWatching() ? 0 : Controller->ArmiesInRear(), Controller->GetIdleTeams(), View.Treasury.bValid ? View.Treasury.OnOrder() : 0 };
 			for (int32 Which = 0; Which < 3; ++Which)
 			{
 				if (Counts[Which] != Fold.Count[Which])

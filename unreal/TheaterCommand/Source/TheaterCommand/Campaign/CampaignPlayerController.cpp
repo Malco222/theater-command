@@ -3972,7 +3972,7 @@ FString ACampaignPlayerController::CardWhyStamp() const
 		return FString();
 	}
 	const FCampaignView& View = Session->GetView();
-	return FString::Printf(TEXT("%s|%d|%d|%d|%d|%d"), *View.Human, View.Turn, View.Treasury.Money, View.Going.Num(), View.Treasury.Orders.Num(), View.bHumanUp ? 1 : 0);
+	return FString::Printf(TEXT("%s|%d|%d|%d|%d|%d"), *View.Human, View.Turn, View.Treasury.Money, View.Going.Num(), View.Treasury.OnOrder(), View.bHumanUp ? 1 : 0);
 }
 
 const FArsenal& ACampaignPlayerController::CardWhyArsenal(int32 Here)
@@ -5730,9 +5730,9 @@ FText ACampaignPlayerController::GetTreasuryText() const
 	{
 		Line += FString::Printf(TEXT("   %s a month"), *Money(Treasury.Gross, true));
 	}
-	if (Treasury.Orders.Num() > 0)
+	if (Treasury.OnOrder() > 0)
 	{
-		Line += FString::Printf(TEXT("  \u00B7  %d on order"), Treasury.Orders.Num());
+		Line += FString::Printf(TEXT("  \u00B7  %d on order"), Treasury.OnOrder());
 	}
 	return FText::FromString(Line);
 }

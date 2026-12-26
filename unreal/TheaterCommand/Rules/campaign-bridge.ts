@@ -268,7 +268,7 @@ import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, reliefO
 import { planHalf, planNow, planReady, planShips, planShut } from './moves-plan';
 import { baseNearer, fleetFirst, landNow, shoreHalf } from './moves-shores';
 import { sappersMonth } from '../../../src/campaign/bridgework';
-import { armourHalf, armourWords } from './moves-armour';
+import { armourHalf, armourSet, armourWords, setAct, setMonths, setPrice, type ArmourPick } from './moves-armour';
 import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
@@ -1763,6 +1763,7 @@ function treasuryOf(s: Game, nat: string) {
     income: Math.round(income(s, nat)),
     pc: Math.floor(s.nations[nat].pc),
     orders: ((book) => s.nations[nat].queue.map((b) => orderLine(s, b, book)))(ordersBookOf(s)),
+    ...((n) => (n ? { retraining: n } : {}))(quick(s) && nat === s.human ? s.corps.filter((c) => c.nat === nat && !c.dead && c.retrain).length : 0), // (the map's tile counts them with the orders, as BUILD's side ON ORDER does)
     scale: BUDGET.scale,
     budget: L.budget,
     money: inHand(L.treasury),
@@ -8974,6 +8975,8 @@ function noteTodoOpened(s: Game): void {
 // six divisions, 4,400 of it for that unit, and the list said nothing.) So here the treasury is what is free of such
 // units, and what his staff has ordered for one is no order of his.
 const freeMoney = (s: Game, me: Nation): number => me.pp - wishMoney(s, me.id);
+/** The page a row for idle money opens, by its name on the screen. */
+const spendDoor = (k: string): string => (k === 'arsenal' ? orderDoor() : k === 'page:men' ? 'THE RESERVE OF MEN' : townsDoor());
 /** The men no unit he has asked for needs today, in divisions' worth. */
 const freeMen = (s: Game, me: Nation): number => Math.max(0, menLeft(s, me.id) - wishMen(s, me.id));
 const elseOrdered = (s: Game, me: Nation): boolean => me.queue.some((b) => !wishWork(s, me.id, b.id));
@@ -8988,8 +8991,12 @@ const idleOrdered = (s: Game, me: Nation): boolean => elseOrdered(s, me) || idle
 function idleUnit(s: Game, me: Nation, best = false, purse = freeMoney(s, me)): ReturnType<typeof arsenalOffers>[number] | undefined {
   const pick = (all: ReturnType<typeof arsenalOffers>) => all.reduce<(typeof all)[number] | undefined>((x, y) => (x && (best ? x.cost >= y.cost : x.cost <= y.cost) ? x : y), undefined);
   const men = freeMen(s, me) * MEN_PER_DIV, open = staffRunsDesk(s, 'build') ? [] : pictureOffers(s).filter((o) => (!o.why || o.poor) && o.cost <= purse && (o.men ?? 0) <= men + 1e-6);
-  return pick(open.filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng')) ?? pick(open.filter((o) => /^(air|ship):/.test(o.key)));
+  // (The late wars of 26 December 2026, round three: a Soviet Union with the enemy across the line was offered a battleship, month after month.) With no corps to be had, aircraft come before ships where an enemy stands beside his ground.
+  const planes = best && me.atWar.length ? pick(open.filter((o) => o.key.startsWith('air:'))) : undefined;
+  return pick(open.filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng')) ?? (planes && enemyBeside(s, pictureSight(s)).size ? planes : pick(open.filter((o) => /^(air|ship):/.test(o.key))));
 }
+/** With the reserve spent: the infantry that one press turns into tanks for the money that is free, moves-armour.ts; [] while there are men, and where none can. */
+const tanksFrom = (s: Game, me: Nation, gone = !!menGone(s, me), purse = freeMoney(s, me)): ArmourPick[] => (gone ? armourSet(s, true, purse) : []);
 /**
  * How full a treasury is told of, and counted from, while something is on order, in infantry corps. Half as much where his
  * staff builds up his towns every month (every-month.ts): it leaves half of what he can spare for his armies, so the
@@ -9076,6 +9083,9 @@ function idleBuys(s: Game, me: Nation, purse = freeMoney(s, me)): { words: strin
   // (China: the corps it could raise wait for rifles, so what makes rifles comes before a bomber wing. rifleworks.ts)
   const short = pictureOffers(s).find((o) => o.key === 'corps:inf')?.why?.startsWith(NO_RIFLES) ? rifleWorksNext(s, me.id) : null, works = short && short.cost <= purse ? short : null;
   if (works) return { words: `rifle works at ${townName(s.regions[works.region])}, and rifles are what your next corps waits for`, k: 'arsenal' };
+  // (The late wars of 26 December 2026, round three: that Soviet Union won twice to four times the ground with its quiet infantry turned into tanks.) No men for a corps, and infantry far from the front that could be tanks: that comes first.
+  const tanks = unit?.key.startsWith('corps:') ? [] : tanksFrom(s, me, undefined, purse);
+  if (tanks.length) return { words: `tanks for ${tanks.length === 1 ? 'one of your infantry corps' : `${inWords(tanks.length)} of your infantry corps`} far from the front, which takes no new men${unit ? `, or for ${a(unit.label)}` : ''}`, k: 'page:men' };
   if (!unit && !place) return null;
   return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
 }
@@ -9122,14 +9132,14 @@ function idleRow(s: Game, me: Nation): TodoRow | null {
     // (What holds every corps back is said with it: Iraq had 13,511 and no men, China 43,296 and rifles for one brigade in five months.)
     const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng'), held = corps.every((o) => o.why && !o.poor) ? corps.reduce<(typeof corps)[number] | undefined>((x, y) => (x && (x.men ?? 0) <= (y.men ?? 0) ? x : y), undefined) : undefined;
     return {
-      k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old', chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
-      tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}, the income of ${inWords(Math.round(freeMoney(s, me) / Math.max(1e-6, income(s, me.id))))} months, and the treasury still grows: it would pay for ${buys.words}.${held ? ` No corps can be raised with it today. ${held.why}` : ''} Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+      k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old', chore: 3, said: `money lies idle (${spendDoor(buys.k)})`,
+      tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}, the income of ${inWords(Math.round(freeMoney(s, me) / Math.max(1e-6, income(s, me.id))))} months, and the treasury still grows: it would pay for ${buys.words}.${held ? ` No corps can be raised with it today. ${held.why}` : ''} Open ${spendDoor(buys.k)} to spend it.`,
     };
   }
   return {
     k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
-    tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}.${wayMoney(s)} ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
-    chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
+    tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}.${wayMoney(s)} ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${spendDoor(buys.k)} to spend it.`,
+    chore: 3, said: `money lies idle (${spendDoor(buys.k)})`,
   };
 }
 
@@ -9499,15 +9509,18 @@ function menRow(s: Game, me: Nation): TodoRow | null {
   const gone = menGone(s, me);
   if (!gone) return null;
   const { m, early, wide } = gone, theirs = staffRunsDesk(s, 'build');
-  if (theirs && !early && !wide) return null;
+  // (The late wars of 26 December 2026, round three.) What money can still do for the army is the row's own title, not one sentence near the end of its hover.
+  let tanks: ArmourPick[] = [];
+  try { tanks = tanksFrom(s, me, true); } catch { /* the row says the rest */ }
+  if (theirs && !early && !wide && !tanks.length) return null;
   const men = menWords;
   const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more`
     : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${inExile(s, me.id) ? ' in the lands overseas still under your flag' : m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
   return {
-    k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', sort: todoStood['men:new'] ? 'new' : 'old',
+    k: 'page:men', t: tanks.length ? 'NO NEW MEN, BUT MONEY FOR TANKS' : 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', sort: todoStood['men:new'] ? 'new' : 'old',
     // (The third look of the same playtest: the treasury went from 2,982 to 49,310 with the row folded into "2 STANDING JOBS".)
-    stays: (early || !!wide) && gone.piles, said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
-    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent${theirs ? ', so your staff can raise no new corps' : ''}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''}${wide ? ` You can call up more of your people: ${men(wide.men)} men for ${wide.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : widerKept(s) ? ' Your ministers go on calling up more of your people by themselves.' : ''} Aircraft, ships, works and town buildings take none.${theirs ? '' : armourWords(s)} Click to open THE RESERVE OF MEN.`,
+    stays: ((early || !!wide) && gone.piles) || tanks.length > 0, said: tanks.length ? 'infantry far from the front could become tanks, which takes no new men (THE RESERVE OF MEN)' : 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
+    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent${theirs ? ', so your staff can raise no new corps' : ''}.${tanks.length ? armourWords(s, tanks) : ''} ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''}${wide ? ` You can call up more of your people: ${men(wide.men)} men for ${wide.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : widerKept(s) ? ' Your ministers go on calling up more of your people by themselves.' : ''} Aircraft, ships, works and town buildings take none.${theirs || tanks.length ? '' : armourWords(s)} Click to open THE RESERVE OF MEN${tanks.length ? ', where one press does it' : ''}.`,
   };
 }
 
@@ -12672,6 +12685,12 @@ function homeBoard(s: Game): HomeBoard | null {
     const l = orderLine(s, b, book);
     return { id: l.id, what: l.what, name: l.words, where: l.where, due: l.due, months: l.months, cost: shown(b.cost), cancel: l.canCancel && up, act: `home:cancel:${l.id}`, share: l.share, region: l.region, ...(quick(s) ? { unit: b.what === 'work' || b.what === 'fort' ? `work:${b.what === 'fort' ? 'fort' : b.item === 'strip' ? 'field' : b.item === 'rifles' ? 'factory' : b.item ?? 'factory'}` : unitOfBuild(b) } : {}) };
   });
+  // (Corps of his that are becoming another arm are being built as well, though no order of the queue: the soonest ready first with the rest.)
+  if (quick(s)) for (const c of s.corps) if (c.nat === me.id && !c.dead && c.retrain) {
+    const { to, eta, from, paid } = c.retrain, whole = Math.max(1, eta - from);
+    orders.push({ id: -c.id - 2, what: 'corps', name: `${c.name}, as ${ARM_WORDS[to] ?? to}`, where: s.regions[c.reg]?.name ?? '', due: turnToDate(eta).label, months: Math.max(0, eta - s.turn), cost: shown(paid), cancel: from === s.turn && up, act: `retrain:back:${c.id}`, share: Math.min(1, Math.max(0, (s.turn - from) / whole)), region: c.reg, unit: to });
+  }
+  orders.sort((a, b) => a.months - b.months);
   const money = inHand(me.pp);
   const raise: HomeRaise[] = arsenalOffers(s, -1).filter((o) => o.group !== 'works').map((o) => {
     const whole: HomeRaise = {
@@ -12831,6 +12850,11 @@ function raiseScreen(s: Game, sel: number) {
   const extra = (u: RaiseBoard['units'][number]): { text: string; tail: string; fix: string; terms: string; act: string }[] => {
     const out: { text: string; tail: string; fix: string; terms: string; act: string }[] = [], [key] = u.key.split('@');
     if (!up) return out;
+    // (The late wars of 26 December 2026, round three: with no men in the reserve the Tanks card promised its division in 13 turns, and 53 infantry corps could have been tanks in one or two.)
+    if (key === 'corps:arm' && u.needs.some((x) => x.k === 'men' && !x.ok)) {
+      const set = tanksFrom(s, me), t = set.length ? setMonths(set) : 0;
+      if (set.length) out.push({ text: `${inWords(set.length).replace(/^./, (x) => x.toUpperCase())} of your infantry corps can become tanks`, tail: `no new men, and they keep most of what they learned. They stand far from the front`, fix: `Turn ${set.length === 1 ? 'it' : 'them'} into tanks`, terms: `${n(shown(setPrice(set)))}, ${turnsWord(t)}`, act: setAct(set) });
+    }
     const forming = rushOn(s) && u.group !== 'air' && u.group !== 'sea' ? me.queue.filter((q) => q.what === 'corps' && unitOfBuild(q) === u.id && whyNoRush(s, me.id, q) === null).sort((x, y) => x.eta - y.eta)[0] : undefined;
     if (forming) {
       const left = forming.eta - s.turn, price = shown(rushPrice(s, me.id, forming));
@@ -12863,7 +12887,7 @@ function raiseScreen(s: Game, sel: number) {
       };
     }), ...extra(u).map((x) => ({ k: 'men' as const, ok: true, n: 0, ...x, can: true, whyNot: '', under: '' }))],
   }));
-  const forces = me.queue.filter((q) => q.what !== 'civic' && q.what !== 'work').length;
+  const forces = me.queue.filter((q) => q.what !== 'civic' && q.what !== 'work').length + s.corps.filter((c) => c.nat === me.id && !c.dead && c.retrain).length;
   // (The screens' second look of 26 December 2026.) A country without a coast rules no sea and lands on no shore: those two
   // ways of fighting stand only where a ship can be built, and its row of ships is one line that says what would change it.
   const ships = b.units.filter((u) => u.group === 'sea'), inland = ships.length > 0 && ships.every((u) => u.tag === 'no coast');
@@ -13922,17 +13946,19 @@ function menPage(s: Game): Page | null {
         // (One order in place of the same press every three months.) While the country has nobody more to call there is nothing to go on with.
         ...(kept || could || w.wants ? [{ label: kept ? 'STOP CALLING THEM UP' : 'KEEP CALLING THEM UP', act: `men:keep:${kept ? 0 : 1}`, ok: up, tip: !up ? 'It is not your month.' : kept ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : keepWords(w) }] : [])] });
   }
+  // (The late wars of 26 December 2026.) The list's row on the spent reserve opens this page and says that infantry can
+  // become tanks without new men; the corps that can stand here too, not only in the long page MOVE THE ARMY: first, where one press sends them.
+  const nation = s.nations[s.human], tanks = armourHalf(s, up, !!menGone(s, nation), freeMoney(s, nation)), first = tanks.some((x) => x.rows.some((r) => r.buttons.some((b) => /^(TURN|CALL) /.test(b.label)))) || tanksFrom(s, nation).length > 0;
   return {
     id: 'men', title: 'THE RESERVE OF MEN',
     headline: `${menScale(s.human) !== null ? count(x.men) : menWords(x.men)} men in reserve  \u00B7  ${x.word}`,
     note: `${x.line}${(x.gap ?? 0) > 0 ? ` A class was called up early: none comes of age for ${x.gap} more month${x.gap === 1 ? '' : 's'}.` : ''}`,
     top: [],
     sections: [
+      ...(first ? tanks : []),
       { heading: 'THE COUNT', text: [`At the start: ${count(start)}`, (x.came ?? 0) >= 1 ? `Come of age since: +${count(x.came ?? 0)}` : '', x.drawn >= 1 ? `Called up so far: \u2212${count(x.drawn)}` : '', `In reserve today: ${count(x.men)}`, m.full ? FULL_RESERVE : x.classMen >= 1 ? `Come of age each month: +${count(x.classMen)}` : 'None come of age.'].filter(Boolean).join('\n'), rows: [] },
       ...(rows.length ? [{ heading: 'YOUR SAY OVER THE CALL-UP', text: '', rows }] : []),
-      // (The late wars of 26 December 2026.) The list's row on the spent reserve opens this page and says that infantry can
-      // become tanks without new men; the corps that can stand here too, not only in the long page MOVE THE ARMY.
-      ...armourHalf(s, up, !!menGone(s, s.nations[s.human])),
+      ...(first ? [] : tanks),
     ],
   };
 }
@@ -14259,7 +14285,7 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   // (Ground he took that goes back to its people for want of one corps.)
   const held = heldHalf(s, up);
   // (With the reserve spent: what money can still do for the army.)
-  const armour = up && s.human ? armourHalf(s, up, !!menGone(s, s.nations[s.human])) : [];
+  const armour = up && s.human ? armourHalf(s, up, !!menGone(s, s.nations[s.human]), freeMoney(s, s.nations[s.human])) : [];
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
     { top: [...hungry.top, ...held.top, ...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hungry.sections, ...held.sections, ...ring.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...plan.sections, ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hungry.head, held.head, ring.head, hits.head, open.head, plan.head, way.head, shores.head].filter(Boolean).join('. ') },
@@ -15759,13 +15785,21 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'retrain' || part[0] === 'trait') {
-    // (Release 2, unitcards.ts) 'retrain:<corps id>:<arm>', 'retrain:back:<corps id>' and 'trait:<corps id>:<specialty>'.
+    // (Release 2, unitcards.ts) 'retrain:<corps id>:<arm>', 'retrain:back:<corps id>' and 'trait:<corps id>:<specialty>'. Several corps at one press: their ids with + between (moves-armour.ts).
     const nat = s.human;
     let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
     const back = part[1] === 'back';
     const id = Number(back ? part[2] : part[1]);
     const c = s.corps.find((x) => x.id === id);
-    if (!why && part[0] === 'retrain') {
+    if (!why && part[0] === 'retrain' && (back ? part[2] : part[1]).includes('+')) {
+      // (As many of them as can: what the page named a moment ago may have been moved by hand since.)
+      const did: Corps[] = [];
+      for (const each of (back ? part[2] : part[1]).split('+').map(Number)) {
+        const no = back ? cancelRetrain(s, each) : orderRetrain(s, each, part[2] as Kind), x = s.corps.find((y) => y.id === each);
+        if (no === null && x) did.push(x); else why ??= no;
+      }
+      if (did.length) { why = null; note = `${listNames(did.map((x) => x.name))} ${back ? `${did.length === 1 ? 'is' : 'are'} back from retraining; the money is returned.` : `${did.length === 1 ? 'retrains' : 'retrain'} as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(Math.max(...did.map((x) => x.retrain!.eta))).label}.`}`; }
+    } else if (!why && part[0] === 'retrain') {
       why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2] as Kind);
       if (!why && c) note = back ? `${c.name} is back from retraining; the money is returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}.`;
     } else if (!why) {

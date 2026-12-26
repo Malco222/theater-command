@@ -404,6 +404,8 @@ struct FTreasury
 	int32 Income = 0; // earned each month
 	int32 Political = 0; // political capital
 	TArray<FOrderLine> Orders;
+	int32 Retraining = 0; // (release 2) corps of his that turn into tanks or motorized infantry: they stand under ON ORDER with the orders
+	int32 OnOrder() const { return Orders.Num() + Retraining; }
 
 	// Money as the player sees it (a production point is shown as a hundred).
 	bool bBudget = false; // the grand campaign: forces cost money to keep, and the treasury can run into debt
