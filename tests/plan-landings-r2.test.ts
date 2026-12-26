@@ -91,8 +91,10 @@ describe('the landings of the southern army', () => {
     expect(rows().some((r) => r.title.startsWith('Hong Kong'))).toBe(false);
     expect(attack()).toBeDefined();
     // A town of his campaign across the sea says that it is one.
-    const oil = TC.page('moves').sections.find((x: any) => x.heading.startsWith('SHORES YOU COULD')).rows.find((r: any) => r.title.startsWith('Palembang'));
+    const shores = TC.page('moves').sections.find((x: any) => x.heading.startsWith('SHORES YOU COULD')), oil = shores.rows.find((r: any) => r.title.startsWith('Palembang'));
     expect(oil.lines.join(' ')).toContain('Your short campaign asks for it.');
+    // And one he cannot see is the first of those the page names.
+    expect(shores.text).toMatch(/You cannot see what stands at \d+ more shores in reach: (Saipan|Batavia)/);
   }, 120000);
 
   it('its line in nightpresses.json takes it all away', () => {

@@ -148,7 +148,8 @@ export function shoreHalf(s: Game, up: boolean, behind: Behind = () => '', ways:
   if (!up || !s.human) return NONE;
   const why = reasons(s), { list, first: all, open: opens } = listNow(s, why, behind), first = all.filter((o) => ![...ways, ...planned].includes(o.shore.to));
   if (!list || !list.quays.length) return NONE;
-  const rest = (x: GoodShore): boolean => !planned.includes(x.to), p = { ...list, shores: list.shores.filter(rest) }, open = opens.filter((_, i) => rest(list.shores[i]));
+  const rest = (x: GoodShore): boolean => !planned.includes(x.to), dark = list.dark.slice().sort((a, b) => Number(why.has(b)) - Number(why.has(a))), p = { ...list, shores: list.shores.filter(rest), dark: NIGHT.planned ? dark : list.dark }, open = opens.filter((_, i) => rest(list.shores[i]));
+  // (Those he plays for first: Japan of May 1942 lacked only Batavia, and it stood among "65 more" behind the Kuskokwim and Bristol Bay.)
   // (A front is where the war is: America of April 1941, with eight corps in Cornwall and no enemy beside its side's ground, was told
   // nothing here, since the page had an eye on Japan's border at Hong Kong, at peace.)
   const land = reservesOf(s), front = !!land && !land.eve && land.fronts.length > 0, n = p.shores.length, more = p.shores.slice(ROWS);
