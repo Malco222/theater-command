@@ -69,6 +69,14 @@ public:
 	/** Makes the piece a fleet lying on the sea, or an air fleet over its airfield, instead of an army. */
 	void SetFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewFleet& InFleet);
 	void SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewAirFleet& InWing);
+	/**
+	 * (Release 2, tc.Map.TrueShips.) The files that a fleet's ships are built from, every class she has, added to Files. And a fleet
+	 * whose ships should look otherwise than they do, for their files have come in or the switch was turned, made again as she lies:
+	 * true if she was. One that is on her way or in the hand is left, and bOutLater says so.
+	 */
+	void NameShipFiles(TArray<FString>& Files) const;
+	static void NameShipFiles(const FViewFleet& Of, TArray<FString>& Files);
+	bool DressFleet(ACampaignMapActor* Map, bool& bOutLater);
 	bool IsArmy() const { return What == 0; }
 	bool IsFleet() const { return What == 1; }
 
@@ -344,6 +352,7 @@ private:
 	void Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation);
 	/** What the piece is to be built from now: it is built again if that is not what it was built from, at once or, where it may wait, when the map says. */
 	void StandFor(ACampaignMapActor* Map, const FCampaignNation& Nation, const FString& Wanted);
+	FString FleetStandsFor() const; // (the same for a fleet: whose, how many of each, at sea or in port, and in which ships)
 	/** Half the width of its base, by what it is, and where the fire of a camp burns beside that base: known before it is built. */
 	static double HalfAcross(int32 Sort, double Unit);
 	static FVector FireBeside(double HalfWide, double Unit);
@@ -511,6 +520,10 @@ private:
 	float SailLaidYaw = 0.0f; // the table's yaw her course was laid to end on
 	TArray<FVector> WakeLaid; // her passage wake as it was built, straight astern
 	TArray<FVector> WakeBent; // and as it lies now, along the water her sterns have crossed
+	// (Torn foam, tc.Map.TrueShips.) How her passage wake reads the foam's picture as it was built, whose beam each point's
+	// reading is measured in, and how it reads it now: carried astern as she sails, so that the foam lies on the water.
+	TArray<FVector2D> WakeRead, WakeReadNow;
+	TArray<float> WakeBeams;
 	double WakeReach = 0.0; // how far astern of her middle the wake reaches, in her own units
 	double WakeStiff = 0.0; // and how far astern of her middle she is still herself (her ships, to their sterns)
 	bool bWakeBent = false;

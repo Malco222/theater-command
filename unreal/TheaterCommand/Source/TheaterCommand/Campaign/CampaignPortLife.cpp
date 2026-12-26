@@ -116,13 +116,13 @@ namespace
 	/** Her wake as LayWake lays one for a ship at the middle heading +X, in the map's units: laid along her course each frame. */
 	const FMiniatureMesh::FWakeMesh& PortWakePattern()
 	{
-		static const FMiniatureMesh::FWakeMesh Pattern = []()
+		static FMiniatureMesh::FWakeMesh Pattern[2]; // (and the one of torn foam, tc.Map.TrueShips: the same points)
+		FMiniatureMesh::FWakeMesh& Laid = Pattern[FMiniatureMesh::bLaceWake ? 1 : 0];
+		if (Laid.Vertices.Num() == 0)
 		{
-			FMiniatureMesh::FWakeMesh Laid;
 			FMiniatureMesh::LayWake(Laid, FVector::ZeroVector, FVector(1.0, 0.0, 0.0), FVector(0.0, 1.0, 0.0), PortShipLong, PortShipBeam, 0.6, -1.0, -1.0);
-			return Laid;
-		}();
-		return Pattern;
+		}
+		return Laid;
 	}
 }
 
@@ -327,7 +327,7 @@ void ACampaignMapActor::UpdatePortLife(const FVector& CameraFocus, float CameraD
 				Craft.Hull->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
 				Craft.Hull->SetMaterial(0, SceneryMaterial);
 				Craft.Hull->SetVisibility(false); // (until her first place is set, below)
-				if (WakeInk)
+				if (GetWakeMaterial())
 				{
 					Craft.Foam = NewObject<UProceduralMeshComponent>(this);
 					Craft.Foam->SetupAttachment(Root);
@@ -335,7 +335,7 @@ void ACampaignMapActor::UpdatePortLife(const FVector& CameraFocus, float CameraD
 					Craft.Foam->SetCastShadow(false);
 					Craft.Foam->RegisterComponent();
 					Craft.Foam->CreateMeshSection(0, Pattern.Vertices, Pattern.Triangles, Pattern.Normals, Pattern.UVs, Pattern.Colors, TArray<FProcMeshTangent>(), false);
-					Craft.Foam->SetMaterial(0, WakeInk);
+					Craft.Foam->SetMaterial(0, GetWakeMaterial());
 					Craft.Foam->SetVisibility(false); // (until it is laid on her course)
 				}
 			}
@@ -369,6 +369,7 @@ void ACampaignMapActor::UpdatePortLife(const FVector& CameraFocus, float CameraD
 	float FrameMade[Frames + 1];
 	TArray<FVector> WakeLaidNow;
 	TArray<FColor> WakeInks;
+	TArray<FVector2D> WakeReads; // (torn foam only: carried astern as she sails, as AArmyPiece::BendWake has it)
 	for (FPortCraft& Craft : PortCraft)
 	{
 		if (!Craft.Hull || !PortRoads.IsValidIndex(Craft.Roads))
@@ -411,6 +412,9 @@ void ACampaignMapActor::UpdatePortLife(const FVector& CameraFocus, float CameraD
 		const int32 Points = Pattern.Vertices.Num();
 		WakeLaidNow.SetNumUninitialized(Points);
 		WakeInks.SetNumUninitialized(Points);
+		const bool bTorn = Pattern.Beams.Num() == Points;
+		const double Carried = bTorn ? FMath::Fmod(Her.Along / PortShipBeam, 12.0) : 0.0;
+		WakeReads.SetNumUninitialized(bTorn ? Points : 0);
 		for (int32 K = 0; K < Points; ++K)
 		{
 			const FVector& Point = Pattern.Vertices[K];
@@ -421,8 +425,12 @@ void ACampaignMapActor::UpdatePortLife(const FVector& CameraFocus, float CameraD
 			FColor Ink = Pattern.Colors[K];
 			Ink.A = static_cast<uint8>(FMath::RoundToInt32(Ink.A * Strong * FMath::Lerp(FrameMade[First], FrameMade[First + 1], static_cast<float>(Share))));
 			WakeInks[K] = Ink;
+			if (bTorn)
+			{
+				WakeReads[K] = FVector2D(Pattern.UVs[K].X - Carried, Pattern.UVs[K].Y);
+			}
 		}
-		Craft.Foam->UpdateMeshSection(0, WakeLaidNow, TArray<FVector>(), TArray<FVector2D>(), WakeInks, TArray<FProcMeshTangent>());
+		Craft.Foam->UpdateMeshSection(0, WakeLaidNow, TArray<FVector>(), WakeReads, WakeInks, TArray<FProcMeshTangent>());
 		if (!Craft.bWakeShown)
 		{
 			Craft.bWakeShown = true;

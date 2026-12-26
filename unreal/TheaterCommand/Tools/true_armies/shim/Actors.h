@@ -290,6 +290,7 @@ public:
 	void SetScalarParameterValue(FName, float) {}
 	void SetVectorParameterValue(FName, const FLinearColor&) {}
 	void SetTextureParameterValue(FName, UTexture*) {}
+	void CopyParameterOverrides(UMaterialInterface*) {}
 };
 struct FPrimitiveSceneProxy;
 struct FRegisterComponentContext;
@@ -455,7 +456,7 @@ public:
 		CreateMeshSection(K, V, T, N, U, D, G, b);
 	}
 	int32 Changes = 0; // (how often a section's points were moved in place)
-	void UpdateMeshSection(int32 K, const TArray<FVector>& V, const TArray<FVector>&, const TArray<FVector2D>&, const TArray<FColor>& C,
+	void UpdateMeshSection(int32 K, const TArray<FVector>& V, const TArray<FVector>&, const TArray<FVector2D>& U, const TArray<FColor>& C,
 						   const TArray<FProcMeshTangent>&)
 	{
 		if (!Sec.IsValidIndex(K) || V.Num() != Sec[K].ProcVertexBuffer.Num()) return; // (as the engine: it changes no count)
@@ -465,6 +466,7 @@ public:
 		{
 			Sec[K].ProcVertexBuffer[I].Position = V[I];
 			if (C.Num() == V.Num()) Sec[K].ProcVertexBuffer[I].Color = C[I];
+			if (U.Num() == V.Num()) Sec[K].ProcVertexBuffer[I].UV0 = U[I];
 			Sec[K].SectionLocalBox += V[I];
 		}
 	}
@@ -640,7 +642,8 @@ template <class T> T* NewObject(UObject* Outer, FName N = FName())
 template <class T, class U> T* Cast(U* P) { return dynamic_cast<T*>(P); }
 template <class T, class U> T* Cast(const TObjectPtr<U>& P) { return dynamic_cast<T*>(P.P); }
 inline FName MakeUniqueObjectName(UObject*, void*, FName N) { return N; }
-template <class T> T* LoadObject(UObject*, const TCHAR* N)
+enum { LOAD_NoWarn = 1, LOAD_Quiet = 2 };
+template <class T> T* LoadObject(UObject*, const TCHAR* N, const TCHAR* = nullptr, uint32 = 0)
 {
 	T* O = new T;
 	O->Named = FName(N);
