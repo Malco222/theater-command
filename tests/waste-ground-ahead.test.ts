@@ -130,7 +130,7 @@ describe('the campaign map\'s ground is begun as the game starts (tc.Speed.Groun
       const source = readFileSync(`${root}/Campaign/${name}.cpp`, 'utf8');
       expect(source, name).not.toMatch(/static bool b(Looked|Read)\b/);
 // (every other thing it keeps is a constant; a line that ends in "(...)" or opens a body is a function)
-      const kept = source.split('\n').filter((line) => /^\s*static /.test(line) && !/^\s*static const(expr)? /.test(line) && !/\)( \{.*\})?$/.test(line));
+      const kept = source.split('\n').filter((line: string) => /^\s*static /.test(line) && !/^\s*static const(expr)? /.test(line) && !/\)( \{.*\})?$/.test(line));
       expect(kept, name).toEqual([]);
     }
   });
