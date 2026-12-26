@@ -304,6 +304,17 @@
 #                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
 #                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
 #                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
+#   speed-borders     11 min BY NAME ONLY (26 Dec)  THE STOP AS A PROVINCE FALLS, for a night after Saturday 26 December's (the whole-game
+#                            thread's tc.Speed.BordersSquares, 0 as it comes, 1 to try: 32c3c4103 on claude/project-thread-an58ml; it leaves
+#                            itself out in a game without it, or whose step player has no "set" or no watched month). One province that
+#                            falls had every border line of the world turned over: frames of 89 to 105 ms on 24 December. ONE launch of
+#                            at most 15 minutes on the whole world: Germany's war of September 1943 opened FOUR times, the switch 0, 1, 1,
+#                            0 by a step before each opening. Each time Berlin from far is held still, with the borders and without them
+#                            (tc.Speed.ProbeHide=Borders), at tc.Speed.MapRuns 0 and 1, then September is played with its tour and October
+#                            hurried: 35 provinces change hands. bordersquares.py: how many layings of the borders were a stop of 50 ms or
+#                            more each way, their own ms, the points handed over, and what the squares' draws cost the draw thread while
+#                            the map stands still (over 0.3 ms a frame asks for larger squares, one number). BQMORE=<name=value,...> adds
+#                            settings to the launch.
 #   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
 #                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
 #                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
@@ -816,7 +827,7 @@
 #                            half minutes, played as watched), settings in turns of ten seconds each with today's way between every two:
 #                              aside  tc.Speed.SeaAside (the smoke and fire drawn on another core while the foam is laid, as in the air)
 #                              puffs  tc.Speed.LeanPuffs and BriskPuffs     all  these three and tc.Speed.HoldAway
-#                              foam   tc.Speed.LeanFoam, where the game has it (the graphics thread's), and then in all too
+#                              foam   tc.Speed.LeanFoam 2, where the game has it (the graphics thread's: the ships' foam worked out on the spare cores), and then in all too
 #                            Read by jobturns.py from the speed log's named jobs (SeaTick is the whole scene). It leaves itself out in a game
 #                            without tc.Speed.SeaAside. The same picture under every one, so no stills are taken
 #   speed-brisk-vin   7 min  BY NAME ONLY (25 Dec)  the same through Vinnitsa's step run, where another core lays the smoke while the
@@ -1062,7 +1073,7 @@ jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/j
 # from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
 # speed switches of the sea in turns; its name, then any words more for the launch. "all" is every one of them with the put-away table left alone
 seaturns() { local n="$1" t r c foam="" JOBSOF="--with=SeaTick SeaTick SeaMarks EffectsKitHere EffectsKitOnWorker EffectsWait EffectsSend SeaStep SeaStage SeaHull SeaWater SeaWrecks SeaSound MapUpdate"; shift
-  local puffs="tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1"; if has "tc.Speed.LeanFoam" Campaign/TheaterSpeed.cpp; then foam="tc.Speed.LeanFoam=1"; fi
+  local puffs="tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1"; if has "tc.Speed.LeanFoam" Campaign/TheaterSpeed.cpp; then foam="tc.Speed.LeanFoam=2"; fi
   t="$(jobturns "$n" 620 "aside:tc.Speed.SeaAside=1|puffs:$puffs${foam:+|foam:$foam}|all:tc.Speed.SeaAside=1,$puffs,tc.Speed.HoldAway=1${foam:+,$foam}" -TheaterSeaBattle=two-lines -TheaterSeaBattleFrom=245 -TheaterSeaBench=15,end -TheaterLookTimeFrom=25 "$@")"; c=$?; echo "$t"
   [ -e "$O/jobs/$n.log" ] || return 1
   grep -a -E "Sea battle: (frame times over|threads over|.*; quitting)" "$O/jobs/$n.log" | clean | cut -c1-260 | head -5
@@ -1941,6 +1952,19 @@ leanpieces() { local n="$1" r c=0 b w=ger-1943-09-late-war v=sui-1944-03-late-wa
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
+# the stop of a frame as a province falls (26 Dec; the whole-game thread's tc.Speed.BordersSquares: the borders laid by squares of country, only those near the
+# province): Germany's war of September 1943 opened four times in one launch, 0, 1, 1, 0, Berlin from far held still with the borders and without them, then two
+# months. bordersquares.py beside this script reads it. Its name first
+borders() { local n="$1" r c=0 b w=ger-1943-09-late-war; b="$(dirname "$0")/bordersquares.py"; [ -e "$b" ] || b="$D/tool/bordersquares.py"; [ -e "$b" ] || b="$T/speed_night/bordersquares.py"; mkdir -p "$O/months"
+  [ -e "$b" ] && [ -e "$(dirname "$b")/piecesspread.py" ] || { echo "    $n: no bordersquares.py, or no piecesspread.py beside it, in this script's folder or in the night's tools"; return 1; }
+  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/borders-squares.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/borders-squares.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"; r=$?
+  rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'tc.Speed.BordersSquares set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended (8 is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n (Berlin from far, and after each month): WRONG would be a frontier missing, drawn twice, or left at its old place. WORTH ASKING BRIAN if the stops are gone or fewer in both twins and the draws stay under their bar; whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 piece() { local n="$1"; case "$n" in
   speed-size-full|speed-size-small) if [ -e "$TICKET" ]; then once "$NOW$n" size_look "${n##*-}"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-size-tula) once "$NOW$n" size_ships;;
@@ -2080,6 +2104,11 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$MONTHS/deck-planes.steps.txt" ]; then out "$n" "no deck-planes.steps.txt in the month_wait folder beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
     elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" deckplanes "$n"; fi;;
+  speed-borders) if ! has "tc.Speed.BordersSquares" Campaign/CampaignMapActor.cpp; then out "$n" "this game has no tc.Speed.BordersSquares (the whole-game thread's 32c3c4103 on claude/project-thread-an58ml)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/borders-squares.steps.txt" ]; then out "$n" "no borders-squares.steps.txt in the month_wait folder beside this script or in $T/speed_night"
+    elif [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no ger-1943-09-late-war.json.gz in the month_wait folder: the war in which the provinces fall"
+    else once "$NOW$n" borders "$n"; fi;;
   speed-leanpieces) if ! has "LeanPieceKinds" Campaign/TheaterStillMesh.cpp; then out "$n" "this game's tc.Speed.LeanStill has no value 2 (the whole-game thread's 0c9abdac7 on claude/project-thread-an58ml)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has 'TEXT("wheel")' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no wheel (the speed thread's branch)"
     elif [ ! -e "$MONTHS/lean-pieces.steps.txt" ]; then out "$n" "no lean-pieces.steps.txt in the month_wait folder beside this script or in $T/speed_night"
