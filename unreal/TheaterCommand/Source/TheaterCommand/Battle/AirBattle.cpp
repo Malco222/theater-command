@@ -13348,7 +13348,7 @@ bool AAirBattle::Order(const FString& Command, bool bQuiet)
 	S.bOrderGiven = S.bOrderGiven || bTaken;
 	if (!bTaken)
 	{
-		const std::string Spent = AirHand::SpentSays(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, false);
+		const std::string Spent = S.Desk.CanStrafe() ? std::string() : AirHand::SpentSays(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, false);
 		S.Note = Spent.empty() ? std::string("That order cannot be given now.") : Spent;
 		S.NoteAge = 0.0;
 		return false;

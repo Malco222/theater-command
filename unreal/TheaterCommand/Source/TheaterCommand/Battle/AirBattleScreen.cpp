@@ -2653,8 +2653,9 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	};
 	TArray<FOrder> Orders;
 	const bool bBombers = S.HandHas(false), bFighters = S.HandHas(true);
-	// (nothing in his hand but squadrons out of ammunition: no order would turn them back, so the screen offers none)
-	const FString Spent = bLive ? Wide(AirHand::SpentSays(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, bAllFighters)) : FString();
+	// (nothing in his hand but squadrons out of ammunition: no order would turn them back, so the screen offers none; not
+	// where he may strafe a column, for there they still take their orders)
+	const FString Spent = bLive && !S.Desk.CanStrafe() ? Wide(AirHand::SpentSays(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, bAllFighters)) : FString();
 	FString Lead;
 	if (!bLive)
 	{

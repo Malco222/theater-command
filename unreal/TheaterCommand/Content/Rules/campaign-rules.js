@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0cac33384 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of eeb197e0e 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -154410,7 +154410,7 @@
       if (this.over) return false;
       const mine6 = (ids2) => (ids2 ?? []).map((i) => this.unit(i)).filter((u) => u && u.side === by2 && !off2(u) && u.state !== "routing");
       const fighters = (ids2) => mine6(ids2).filter((u) => u.air === "ftr" && u.job.do !== "wait");
-      const armed = (us) => us.filter((u) => u.job.do !== "home" || u.air !== "ftr" || u.vig >= SKY.spent);
+      const armed = (us) => this.troops && by2 === "att" ? us : us.filter((u) => u.job.do !== "home" || u.air !== "ftr" || u.vig >= SKY.spent);
       switch (c.do) {
         case "auto":
           this.ai[c.side] = c.on;

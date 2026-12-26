@@ -3001,8 +3001,9 @@ export class AirSim implements BattleSim<AirUnit> {
     const mine = (ids?: number[]): AirUnit[] => (ids ?? []).map((i) => this.unit(i)!).filter((u) => u && u.side === by && !off(u) && u.state !== 'routing');
     const fighters = (ids?: number[]): AirUnit[] => mine(ids).filter((u) => u.air === 'ftr' && u.job.do !== 'wait');
     // One that has fought itself out is on its way home to rearm, and an order that sends it back is refused: it would only
-    // fly into the fight with empty guns and turn for home again within the second (tire).
-    const armed = (us: AirUnit[]): AirUnit[] => us.filter((u) => u.job.do !== 'home' || u.air !== 'ftr' || u.vig >= SKY.spent);
+    // fly into the fight with empty guns and turn for home again within the second (tire). Not in a raid on troops: its
+    // raider's groups may still go down to strafe with what they carry after the fight (goDown), and take their orders.
+    const armed = (us: AirUnit[]): AirUnit[] => (this.troops && by === 'att' ? us : us.filter((u) => u.job.do !== 'home' || u.air !== 'ftr' || u.vig >= SKY.spent));
     switch (c.do) {
       case 'auto': this.ai[c.side] = c.on; if (c.on) this.think(c.side, true); return true;
       // Hand it to the staff (ruling 217(4), the design director 18:27Z): the rest is settled at once from where each
