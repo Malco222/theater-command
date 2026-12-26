@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bcf62146d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ca280b23b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -175273,6 +175273,8 @@
         door: doorWords3D(FAR_PATHS[nat] ?? ""),
         standing: foes.length ? theWords(`At war with ${listNames2(foes.map((f) => h.nations[f].name))}`) : "At peace",
         corps: h.corps.filter((c) => c.nat === nat).length,
+        // (26 December 2026) The same army as the war's first lines count it (armyCount): "75 divisions in 20 armies".
+        ...armyCount2(h, nat),
         regions: h.regions.filter((r) => r.ctrl === nat).length
       };
     }).filter((n) => n.corps > 0 || n.regions > 0).sort((a, b) => a.major === b.major ? a.major ? order2.indexOf(a.nat) - order2.indexOf(b.nat) : a.small === b.small ? a.name.localeCompare(b.name) : a.small ? -1 : 1 : a.major ? -1 : 1);
@@ -182736,6 +182738,10 @@ ${standing12}`,
   }
   var moneyWords = (pp) => shown4(pp).toLocaleString("en-US");
   var monthsWords = (n) => `${n} month${n === 1 ? "" : "s"}`;
+  function armyCount2(g2, nat) {
+    const own4 = g2.corps.filter((c) => !c.dead && c.nat === nat);
+    return { divs: Math.round(own4.reduce((n, c) => n + c.divs, 0)), armies: new Set(own4.map((c) => c.reg)).size };
+  }
   function briefing() {
     const s = game();
     const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
@@ -182745,9 +182751,7 @@ ${standing12}`,
     const cap27 = me.capital >= 0 ? me.capital : s.regions.find((r) => r.ctrl === me.id)?.id ?? -1;
     const num16 = (n) => Math.round(n).toLocaleString("en-US");
     const count8 = (n, one2, many3) => `${num16(n)} ${Math.round(n) === 1 ? one2 : many3}`;
-    const mine6 = s.corps.filter((c) => !c.dead && c.nat === me.id);
-    const places7 = new Set(mine6.map((c) => c.reg)).size;
-    const divs4 = mine6.reduce((n, c) => n + c.divs, 0);
+    const { divs: divs4, armies: places7 } = armyCount2(s, me.id);
     const ships = s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0);
     const planes3 = s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0);
     const forces2 = [count8(divs4, "division", "divisions") + ` in ${count8(places7, "army", "armies")}`, ships ? count8(ships, "warship", "warships") : "", planes3 >= 1 ? `${num16(planes3)} aircraft` : ""].filter(Boolean);
