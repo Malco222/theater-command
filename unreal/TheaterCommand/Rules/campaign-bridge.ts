@@ -364,7 +364,7 @@ import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
 import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
 import { shownLevel } from '../../../src/campaign/shownlevel';
 import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
-import { cabinetAlarmOn, setCabinetAlarm, peaceOvertakes } from '../../../src/campaign/government';
+import { cabinetAlarmOn, govCapital, setCabinetAlarm, peaceOvertakes } from '../../../src/campaign/government';
 import { shareLastRow } from '../../../src/campaign/morewarnings';
 import { ARMISTICE, armisticeArmyOn, setArmisticeArmy } from '../../../src/campaign/armistice';
 import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
@@ -13377,7 +13377,8 @@ function cabinetPage(s: Game): Page | null {
   } else if (x.stoodBy) {
     head = { heading: 'THE CABINET WANTS A HEAD', text: `You stood by ${x.stoodBy.name}. His next battle settles it${x.stoodBy.left > 0 ? `, within ${months(x.stoodBy.left)}` : ''}.`, rows: [] };
   }
-  const wings = x.wings ? { heading: 'HAWKS AND DOVES', text: [`${x.wings.hawks} hawk${x.wings.hawks === 1 ? '' : 's'} and ${x.wings.doves} dove${x.wings.doves === 1 ? '' : 's'} at the table: ${x.wings.word.toLowerCase()}. ${x.wings.text}`, ...x.wings.effects].join('\n'), rows: [] as PageRow[] } : null;
+  // (with nobody but caretakers at the table there are no wings to weigh)
+  const wings = x.wings && x.wings.hawks + x.wings.doves > 0 ? { heading: 'HAWKS AND DOVES', text: [`${x.wings.hawks} hawk${x.wings.hawks === 1 ? '' : 's'} and ${x.wings.doves} dove${x.wings.doves === 1 ? '' : 's'} at the table: ${x.wings.word.toLowerCase()}. ${x.wings.text}`, ...x.wings.effects].join('\n'), rows: [] as PageRow[] } : null;
   // (Version 62) Four pages, so that the cabinet's business is all on the first: the directive, a question about a
   // general, and the player's own promise; then the ministers, the decrees, and the minutes.
   const filled = v.seats.filter((seat) => seat.minister.id !== 'caretaker').length, inForce = v.tracks.filter((t) => t.at > 0).length;
@@ -13411,12 +13412,14 @@ function cabinetPage(s: Game): Page | null {
     id: 'cabinet', title: 'THE CABINET',
     // (the headline is one short line: the screen cuts a long one off. Trust is shown rounded down, as the cabinet reckons it.)
     headline: `Trust ${Math.floor(v.trust)} of 100  \u00B7  ${v.trustWord}`,
-    note: `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, +${v.capitalMonth.toFixed(1)} a month. ${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${standing} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+    note: `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${standing} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
     top: [
       ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? 'This page is open.' : t.tip })),
       secure
-        ? { label: 'YOUR OFFICE IS SECURE', act: 'cabinet:office:fall', ok: true, tip: 'The cabinet never falls and you are never turned out of office, though a cabinet that doubts you still holds back money and political capital. Press to let it bring you down again: a cabinet left with no trust in you for months running then falls.' }
-        : { label: 'YOU CAN BE BROUGHT DOWN', act: 'cabinet:office:secure', ok: true, tip: `A cabinet left with no trust in you for ${months(v.crisisMonths)} running falls. Press to make your office secure: the cabinet, its ministers, directives and trust all work as they do, and it still withholds when it doubts you, but it never falls.` },
+        // (Each names what a press does, not how things stand, which the note says: among the page's tabs YOUR OFFICE IS
+        // SECURE read as one more page, and a press to look at it took the safety off.)
+        ? { label: 'LET IT BRING ME DOWN', act: 'cabinet:office:fall', ok: true, danger: true, tip: 'Your office is secure now. The cabinet never falls and you are never turned out of office, though a cabinet that doubts you still holds back money and political capital. Press to let it bring you down: a cabinet left with no trust in you for months running then falls.' }
+        : { label: 'MAKE MY OFFICE SECURE', act: 'cabinet:office:secure', ok: true, tip: `A cabinet left with no trust in you for ${months(v.crisisMonths)} running falls. Press to make your office secure: the cabinet, its ministers, directives and trust all work as they do, and it still withholds when it doubts you, but it never falls.` },
       { label: 'PLAY WITHOUT THE CABINET', act: 'cabinet:switch:off', ok: true, danger: true, tip: 'Switches the war cabinet off: no ministers, decrees, trust or directives, and nothing they moved is moved. What stands open is settled first, each at its usual price, and you are shown the bill before it is done. You can switch it on again in any month, from MENU, OPTIONS.' },
     ],
     sections: shown,
@@ -13698,7 +13701,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
           : dn.gunsCount === dn.gunsLabel ? `${dn.gunsLabel} ${each}` : `${dn.gunsCount} ${dn.gunsLabel}. ${each}`;
         return {
           label: 'THE FORECAST  \u00B7  BY DAY OR BY NIGHT', bombers: Math.round(dn.bombers),
-          foes: hid && foes <= 0 ? 'Unknown' : foes > 0 ? `${foes.toLocaleString('en-US')}` : 'No', foesWords: hid ? (foes > 0 ? 'enemy fighters known in reach, more may come' : 'fighters in reach: not scouted') : foes > 0 ? 'enemy fighters in reach' : 'fighters in reach',
+          foes: hid && foes <= 0 ? 'Unknown' : foes > 0 ? `${foes.toLocaleString('en-US')}` : 'No', foesWords: hid ? (foes > 0 ? 'enemy fighters known in reach, more may come' : 'fighters in reach: not scouted') : 'enemy fighters in reach',
           // (the guns round the target, common to both ways: the level for the pips, and Brian's own words for them; the
           // tail short, the built guns' count in the tip with the light guns every target has named apart)
           guns: dn.guns, gunsFigure: unknown ? 'Unknown' : dn.guns > 0 ? `Level ${dn.guns}` : 'No', gunsNoun: unknown || dn.guns > 0 ? 'AA guns' : 'AA guns built',
@@ -16140,7 +16143,10 @@ function diplomacy() {
   const mine = bloc(me);
   const up = humanUp(s) && !onEve(s);
   const can = new Set(up ? declarable(s) : []);
-  const partners = new Set(tradePartners(s, me.id).map((n) => n.id));
+  // (Where trade is by agreement a leaning country trades with nobody of itself: those he has signed with, as MONEY counts
+  // them. The page said "0 trade partners" over a ledger with three, and promised money for a country that leans his way.)
+  const agreed = tradeIsOn(s);
+  const partners = new Set(agreed ? tradeDealsOf(s, me.id).map((d) => (d.a === me.id ? d.b : d.a)) : tradePartners(s, me.id).map((n) => n.id));
   const m = momentum(s);
   const wind = Math.abs(m) < 0.15 ? 'Neither side has the upper hand, so neutrals are sitting tight.'
     : `${m > 0 ? 'The Axis is' : 'The Allies are'} winning, and neutrals ${Math.abs(m) > 0.6 ? 'are bending' : 'are starting to bend'} that way.`;
@@ -16248,11 +16254,13 @@ function diplomacy() {
   const patience = rousedView(s);
   return {
     nation: me.name, date: turnToDate(s.turn).label, bloc: side, up,
-    capital: Math.floor(me.pc), income: pcIncome(me.id), cap: DIPLOMACY.pcCap, partners: partners.size, cost: DIPLOMACY.court.cost,
+    // (all that comes in, his towns' and his cabinet's share too, as THE CABINET counts it: the two pages said 3 and 4)
+    capital: Math.floor(me.pc), income: Math.round((pcIncome(me.id, s) + civicSumOf(s, me.id).pc + govCapital(s, me.id)) * 10) / 10, cap: DIPLOMACY.pcCap, partners: partners.size, cost: DIPLOMACY.court.cost,
     // (Ruling 201, point 4: at the head of the Powers tab, while a great power has fallen and the war is not decided,
     // the line that names the powers still at war. Only on the whole-world chart; `undecided` carries it alone.)
-    wind: ((on) => (on ? `${on.line} ${wind}` : wind))(warGoesOn(s)) + (patience ? ` ${patience.short}` : '')
-      // (Release 2, parley.ts: an enemy that will sign, or has offered, is said at the head of the page too.)
+    wind: ((on) => (on ? `${on.line} ${wind}` : wind))(warGoesOn(s)) + (patience && !patience.over ? ` ${patience.short}` : '')
+      // (Release 2, parley.ts: an enemy that will sign, or has offered, is said at the head of the page too. America's patience
+      // only while it counts: once she is in the war its page, YOUR PEOPLE'S PATIENCE, says the rest.)
       + (talks ? talks.cards.filter((c) => c.signs || c.offer).map((c) => ` ${parleyWords(c.offer ? PARLEY.says.powerOffer : PARLEY.says.powerSign, { Name: c.name })}`).join('') : ''),
     // (Release 2, parley.ts) Peace by asking, whole: `cards` (each enemy the rule reads) and `truces`. Null where it does not read.
     parley: talks,
@@ -16262,7 +16270,7 @@ function diplomacy() {
     roused: patience,
     undecided: warGoesOn(s)?.line ?? '',
     help: mine === 'league' ? 'The League courts nobody: it wins members by invitation, and only those who feel the danger say yes.' : mine
-      ? `Courting a neutral costs ${DIPLOMACY.court.cost} political capital and pulls it toward ${side}. A country that leans your way trades with you${DIPLOMACY.majors.includes(me.id) ? `, worth ${worth} a month to your treasury` : ''}; one that is fully won over joins your side.`
+      ? `Courting a neutral costs ${DIPLOMACY.court.cost} political capital and pulls it toward ${side}; one that is fully won over joins your side. ${agreed ? 'Trade is a matter of its own: TRADE AGREEMENTS.' : `A country that leans your way trades with you${DIPLOMACY.majors.includes(me.id) ? `, worth ${worth} a month to your treasury` : ''}.`}`
       : 'Your country belongs to neither bloc, so it has nobody to win the neutrals over to.',
     powers, rows, league, path,
     // (Version 70) What one country claims of another's ground, at the dial's two loosest stops: those on the player first.

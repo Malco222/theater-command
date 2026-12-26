@@ -16752,28 +16752,39 @@ namespace
 		/**
 		 * Whether a section's rows have the room to carry their buttons at their right end, beside their words, and not on a
 		 * line of their own under them: so the list of the forces shows half as many armies again without a turn of the wheel.
-		 * All of a section's rows or none, so that the buttons stand in one column. The type is a typewriter's: every letter
-		 * is as wide as the next, and the widths are counted, with a little to spare.
+		 * All of a section's rows or none, so that the buttons stand in one column. A row may run on by one line for it (an
+		 * airfield that names six air groups), which is still shorter than a line of buttons. The type is a typewriter's:
+		 * every letter is as wide as the next, and the widths are counted, with a little to spare.
 		 */
 		static bool ButtonsBeside(const FPageSection& Section)
 		{
 			const float RowRoom = 960.0f; // (what a page of 1100 leaves inside its margins, the row's own and the flag)
+			const float LongWord = 70.0f; // (what a line that runs on leaves empty at its end, at most)
 			for (const FPageRow& Entry : Section.Rows)
 			{
 				if (Entry.Buttons.Num() > 3 || !Entry.Picture.IsEmpty())
 				{
 					return false;
 				}
-				float Across = 0.0f, Wide = Entry.Title.Len() * 9.5f;
+				float Across = 0.0f;
 				for (const FPageButton& Button : Entry.Buttons)
 				{
 					Across += Button.Label.Len() * 7.2f + 30.0f;
 				}
+				const float Room = RowRoom - Across - 20.0f;
+				if (Across > 330.0f || Entry.Title.Len() * 9.5f > Room)
+				{
+					return false;
+				}
+				int32 LinesMore = 0;
 				for (const FString& Line : Entry.Lines)
 				{
-					Wide = FMath::Max(Wide, Line.Len() * 7.8f);
+					const float Wide = Line.Len() * 7.8f;
+					const int32 Beside = Wide <= Room ? 1 : FMath::CeilToInt(Wide / (Room - LongWord));
+					const int32 Under = Wide <= RowRoom ? 1 : FMath::CeilToInt(Wide / (RowRoom - LongWord));
+					LinesMore += FMath::Max(0, Beside - Under);
 				}
-				if (Across > 330.0f || Wide + Across + 20.0f > RowRoom)
+				if (LinesMore > 1)
 				{
 					return false;
 				}
@@ -19929,14 +19940,16 @@ namespace
 						return SNew(SBox).WidthOverride(1.0f).HeightOverride(20.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Faint.CopyWithNewOpacity(0.5f))];
 					};
 					TSharedRef<SHorizontalBox> Fighters = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.Meets.Num() == 0 ? FString(TEXT("No enemy fighters are in reach of the target.")) : Who));
-					if (Card.Meets.Num() > 0 && !Card.Meets[0].Tag.IsEmpty())
+					const bool bTheirFlag = Card.Meets.Num() > 0 && !Card.Meets[0].Tag.IsEmpty();
+					if (bTheirFlag)
 					{
 						Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
 						[
 							SNew(SBox).WidthOverride(21.0f).HeightOverride(14.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")))];
+					// (Beside their flag "fighters" is enough; without it "No fighters in reach" read as if his bombers had no escort.)
+					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, bTheirFlag ? Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")) : Card.WaysFoesWords)];
 					TSharedRef<SHorizontalBox> Guns = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.WaysGunsTip));
 					if (const FSlateBrush* Sign = OrderSignBrush(TEXT("aa")))
 					{
@@ -20241,7 +20254,7 @@ namespace
 							SNew(SBox).WidthOverride(27.0f).HeightOverride(18.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("fighters in reach") : TEXT("fighters rise"))];
+					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("enemy fighters in reach") : TEXT("fighters rise"))];
 					Forecast->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 14.0f, 9.0f))
@@ -22259,7 +22272,9 @@ namespace
 
 		static FText DiplomacySummary(const FDiplomacy& Office)
 		{
-			FString Line = FString::Printf(TEXT("%d more each month, up to %d.  "), Office.Income, Office.Cap);
+			const FString More = FString::Printf(TEXT("%s%g"), Office.Income < 0.0 ? TEXT("\u2212") : TEXT(""), FMath::Abs(Office.Income));
+			FString Line = Office.Capital >= Office.Cap && Office.Income > 0.0 ? FString::Printf(TEXT("As much as you can hold: spend some, and %s more comes each month.  "), *More)
+				: FString::Printf(TEXT("%s more each month, up to %d.  "), *More, Office.Cap);
 			if (Office.Bloc.Contains(TEXT("Axis")) || Office.Bloc.Contains(TEXT("Allies")))
 			{
 				Line += FString::Printf(TEXT("%d trade partner%s.  "), Office.Partners, Office.Partners == 1 ? TEXT("") : TEXT("s"));
@@ -22828,7 +22843,7 @@ namespace
 			DiplomacyHead->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 12.0f, 8.0f)
 			[
 				SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("Every country stands somewhere between the two blocs. The dot is its public opinion: past the inner marks it leans and trades with that side, past the outer marks it joins. ") + Office.Help))
+				.Text(FText::FromString(TEXT("Every country stands somewhere between the two blocs. The dot is its public opinion: past the inner marks it leans to that side, past the outer marks it joins. ") + Office.Help))
 			];
 			DiplomacyHead->AddSlot().AutoHeight().Padding(250.0f, 0.0f, 186.0f, 6.0f)
 			[
