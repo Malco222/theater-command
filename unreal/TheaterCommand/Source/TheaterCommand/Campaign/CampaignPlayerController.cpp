@@ -4776,7 +4776,8 @@ FString ACampaignPlayerController::ArmsLesson(bool bWhole)
 			const int32 Stop = Offer->Note.StartsWith(Bought) ? Offer->Note.Find(TEXT(".")) : INDEX_NONE;
 			FString Said = Stop != INDEX_NONE
 				? FString::Printf(TEXT("%s: %s will sell them %s, and they reach %s in %s."), Names[Index], *HeadThe(Offer->Note.Mid(Bought.Len(), Stop - Bought.Len())), *When, *Offer->Where, *Months)
-				: FString::Printf(TEXT("%s: %s can build them %s, ready in %s."), Names[Index], *Offer->Where, *When, *Months);
+				// (a price with what it buys: BUILD offers one division of tanks at half of it)
+				: FString::Printf(TEXT("%s: %s can build %s %s, ready in %s."), Names[Index], *Offer->Where, Offer->bPoor && !Offer->Size.IsEmpty() ? *Offer->Size : TEXT("them"), *When, *Months);
 			if (bWhole && Offer->bPoor)
 			{
 				Said += TEXT(" ") + CardWhySaving(Treasury, Offer->Cost, FString());
