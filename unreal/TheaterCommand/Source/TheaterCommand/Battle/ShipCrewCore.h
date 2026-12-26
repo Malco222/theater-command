@@ -254,6 +254,9 @@ namespace ShipCrew
 		/** Something struck her Along (a share of her length, plus ahead of amidships) on Side (+1 starboard, -1 port, 0
 		 * neither), as hard as Hard (1 a destroyer's shell, 2 a cruiser's, 3 a battleship's or a bomb, 4 a torpedo). */
 		void Strike(double Along, int Side, double Hard);
+		/** The same on the roof of main turret House: On is where it burst on her as she lies, Own the same place with that turret at rest,
+		 * where its own men's places are told from. */
+		void StrikeRoof(int House, const Place& On, const Place& Own, double Hard);
 		/** A shell that missed: its column of water, High metres high, went up from the sea at Foot beside her (metres, her own frame)
 		 * and is down again Falls seconds from now, while she leaves its foot astern at Speed metres a second. Those it comes down
 		 * on hunch until it is over, and those it goes up beside for a moment; nobody is hurt, and nobody goes anywhere for it. */
@@ -340,6 +343,10 @@ namespace ShipCrew
 		bool PlatesAt(int Side, double X, double Z, double& OutY, Place& OutFaces) const;
 		/** On his way over the rail and down her side. */
 		void Slides(Man& M, double Dt, double (*SeaAt)(const void*, const Place&), const void* With);
+		/** (Strike.) What a burst at At does to her men, to those on the main turret House (-1: none) from Own; and Deck, where it burns for a fire party. */
+		void Bursts(const Place& At, const Place& Own, int House, const Place& Deck, double Hard);
+		/** The middle of the floor nearest to a place on her, whatever its height; that place itself where she has none. */
+		Place FloorBy(const Place& At) const;
 		/** He stands behind the others at her side, or found no place there: on to one that has come free nearer the rail. */
 		void MoveUp(Man& M);
 		bool Walk(Man& M, double Dt, double Speed, Move Gait);
