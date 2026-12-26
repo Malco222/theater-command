@@ -360,6 +360,46 @@ describe('War meetings: allies write too', () => {
     expect(g.headlines[g.headlines.length - 1].text).toBe('France never called in the favor you owed it, and lets the matter rest. You owe it nothing.');
     expect(M.mineTo(g, 'FRA')).toEqual([0, 0]);
   });
+  it('a favor called in asks for no more of a good than a favor is worth to the ally', () => {
+    const g = war(true, true), B = M.council(g), due = () => B.letters?.find((l) => l.due), fair = M.MEETING.letters.fair;
+    g.nations.UK.pp = 100;
+    g.nations.FRA.pp = 0;
+    const worth = (amt: number): number => M.goodsWorth(g, 'FRA', 'pp', amt, 3);
+    const money = (fair?: number, amt?: number): number | undefined => M.wantsOfYou(g, 'FRA', true, fair === undefined ? undefined : { fair, amt }).find((x) => x.good === 'pp')?.amt;
+    // A France with an empty treasury. 500 a month is the most Britain could send, and unbounded that is what it asks for.
+    expect(worth(5)).toBeGreaterThan(worth(3));
+    expect(money()).toBe(5);
+    // Bounded, it asks for the largest amount that is worth no more to it, and for the smallest where even that is worth more.
+    expect(money(worth(5))).toBe(5);
+    expect(money((worth(5) + worth(3)) / 2)).toBe(3);
+    expect(money((worth(3) + worth(2)) / 2)).toBe(2);
+    expect(money(worth(1) / 2)).toBe(1);
+    // And no more a month than it sent him for the favor, where it sent goods: 300 a month for 300 a month.
+    expect(money(99, 3)).toBe(3);
+    expect(money(99, 4)).toBe(3);
+    expect(money(99, 40)).toBe(5);
+    expect(money((worth(3) + worth(2)) / 2, 3)).toBe(2);
+    // (The rules' own bound: an amount one step smaller than one worth more than 2 is still worth 1, a letter's worth.)
+    expect(fair).toBe(2);
+    // The letter that calls a favor in keeps to the bound.
+    B.pledges = [{ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: g.turn - 9, first: g.turn - 9, last: g.turn + 3 }];
+    B.letters = [];
+    try {
+      M.MEETING.letters.fair = (worth(3) + worth(2)) / 2;
+      M.judge(g);
+    } finally { M.MEETING.letters.fair = fair; }
+    expect(due()).toMatchObject({ nat: 'FRA', asks: [{ kind: 'goods', good: 'pp', amt: 2, months: 3 }], gives: [], due: 1 });
+    expect(M.letterWords(g, due()!)).toBe('You owe me a favor. Send me 200 in money a month for 3 months.');
+    // A favor it was owed for 300 in money a month, all sent: it asks for 300 a month, where it could have had 500.
+    B.pledges = [
+      { id: 73, by: 'FRA', to: 'UK', kind: 'goods', good: 'pp', amt: 3, months: 3, deal: 75, made: g.turn - 9, first: g.turn - 8, last: g.turn - 6, end: 'kept', ended: g.turn - 6 },
+      { id: 74, by: 'UK', to: 'FRA', kind: 'favor', deal: 75, made: g.turn - 9, first: g.turn - 9, last: g.turn + 3 },
+    ];
+    B.letters = [];
+    M.judge(g);
+    expect(due()).toMatchObject({ nat: 'FRA', asks: [{ kind: 'goods', good: 'pp', amt: 3, months: 3 }], gives: [], due: 1 });
+    expect(M.letterWords(g, due()!)).toBe('You owe me a favor. Send me 300 in money a month for 3 months.');
+  });
   it('a favor is called in only once the ally has done what it promised for it', () => {
     const g = war(true, true), B = M.council(g), due = () => B.letters?.find((l) => l.due), at = M.placesFor(g, 'FRA', 'strike')[0];
     g.nations.UK.pp = 100;
@@ -428,6 +468,9 @@ describe('War meetings: allies write too', () => {
     g.nations.UK.pp = 100;
     B.pledges = [{ id: 96, by: 'UK', to: 'FRA', kind: 'favor', deal: 97, made: g.turn - 5, first: g.turn - 5, last: g.turn + 7 }];
     B.letters = [{ id: 98, nat: 'FRA', turn: g.turn, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 }];
+    // (The two buttons say what each press means before it is made.)
+    expect(tableAct(g, 'table:book', true).letters[0].buttons.map((b) => [b.label, b.tip])).toEqual([
+      ['AGREE', 'You give your word for it. The favor is paid when you have done it.'], ['TURN DOWN', 'You owe it this. Turning it down breaks your word.']]);
     expect(M.answerLetter(g, 98, true)).toMatch(/^You agree\./);
     // The favor is settled and a promise of money stands in its place; nothing is counted as kept yet.
     expect(B.pledges.map((v) => [v.kind, v.end])).toEqual([['favor', 'kept'], ['goods', undefined]]);

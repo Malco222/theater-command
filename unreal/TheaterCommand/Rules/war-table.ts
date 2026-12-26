@@ -404,8 +404,9 @@ function letters(g: Game): TableLetter[] {
     return {
       id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
       // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
+      // (A favor called in: the yes is a promise too, and his word is kept when he has done it. The button read "You pay back the favor.")
       buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, yes('You give your word. Keep it, and the whole alliance hears of it.')), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
-        : [btn('AGREE', `table:letter:${l.id}:1`, yes(l.due ? 'You pay back the favor.' : 'You shake hands on it.')), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
+        : [btn('AGREE', `table:letter:${l.id}:1`, yes(l.due ? 'You give your word for it. The favor is paid when you have done it.' : 'You shake hands on it.')), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
     };
   });
 }
