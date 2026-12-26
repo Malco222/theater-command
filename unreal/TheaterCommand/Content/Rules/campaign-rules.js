@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d34e46fbb 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c034d1723 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -66846,7 +66846,7 @@
           continue;
         }
         const way = havens.filter((p) => fits(g2, p, nat, [c], { rows: placed(g2, p, nat).length })).map((p) => {
-          const path = seaPath(g2, nat, here, p);
+          const path = sailWay(g2, nat, here, p);
           return { p, far: path && crossingRisk(g2, nat, path) <= S5.risk ? path.length : Infinity };
         }).filter((x) => x.far < Infinity).sort((x, y) => x.far - y.far || x.p.id - y.p.id);
         if (!way.length) continue;
