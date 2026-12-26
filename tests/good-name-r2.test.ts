@@ -8,7 +8,7 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { atWar, bloc, createGame, relocate } from '../src/campaign/game';
+import { atWar, bloc, createGame, fieldArmy, relocate } from '../src/campaign/game';
 import { signPeace } from '../src/campaign/diplomacy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -479,6 +479,20 @@ describe('Your word follows you: allies who notice', () => {
       expect(n.place.text).toBe('You go your own way, with Germany beside you. No great power drags you into a war, and you can deal with both sides. None comes when you are in trouble, either.');
       expect(N.viewOf(g, 'GER').why[0].say).toBe('It is your ally');
     } finally { tie.mockRestore(); }
+  });
+  it('where large members of his alliance are at war with none of his enemies, the page says they are not counted', () => {
+    // (The same Japan, having joined the Axis at war with China alone, read "You field 94% of your alliance's army" over two
+    // bars, its own and Manchukuo's, with Germany nowhere. Here Hungary joins the Axis at peace with France.)
+    const g = clone(fading), plain = /^You field \d+% of your alliance's army and carry \d+% of its fighting in the last three months\.$/;
+    expect(press(g, 'table:name').name!.part!.text).toMatch(plain);
+    g.nations.HUN.align = 'axis';
+    const counted = fieldArmy(g, 'ITA') + fieldArmy(g, 'GER'), own = fieldArmy(g, 'HUN');
+    expect([M.alliesOf(g), M.foesWith(g, 'HUN'), own > 0, own < counted * N.NAME.part.apart]).toEqual([['GER'], [], true, true]);
+    expect(press(g, 'table:name').name!.part!.text).toMatch(plain); // (a small one changes nothing)
+    for (const c of g.corps) if (c.nat === 'HUN') c.divs *= Math.ceil(counted / own);
+    const part = press(g, 'table:name').name!.part!;
+    expect(part.text).toMatch(/^Among the allies at war with your enemies, you field \d+% of the army and carry \d+% of the fighting in the last three months\. Hungary and Slovakia are at war with none of them, and are not counted\.$/); // (Slovakia, Germany's client, was at peace with France all along)
+    expect(part.bars.map((b) => b.nat)).toEqual(['ITA', 'GER']);
   });
   it('holding still is fading, whatever the enemy does to him, and one blow of his own ends it', () => {
     // (A pretend Britain gave no order for thirty months and was never called out: the enemy's attacks on it, and its sea

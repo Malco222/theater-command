@@ -10,10 +10,10 @@
 
 import { partsOf } from '../../../src/campaign/allycalls';
 import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
-import { allied, atWar, bloc } from '../../../src/campaign/game';
+import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { faithIn, monthName } from '../../../src/campaign/meeting';
+import { faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -145,10 +145,16 @@ function partOf(g: Game): NamePart | null {
   // (Outside both great alliances, beside a country allied to him alone: a pretend Japan of 1942 with Manchukuo read "YOUR
   // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named.)
   const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies';
+  // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
+  // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
+  // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
+  const out = a ? Object.keys(g.nations).filter((x) => x !== g.human && g.nations[x].alive && !g.nations[x].dormant && allied(g, g.human!, x) && !foesWith(g, x).length) : [];
+  const apart = out.reduce((s, x) => s + fieldArmy(g, x), 0) >= P.all.reduce((s, x) => s + x.army, 0) * N.NAME.part.apart;
   return {
     head: (a ? `YOUR PART IN THE WAR OF ${a.name}` : `YOUR PART BESIDE ${mate}`).toUpperCase(), badge, tone, note,
-    text: a ? `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`
-      : `You field ${pct(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct(me.ofWork)} of the fighting in the last three months.`,
+    text: !a ? `You field ${pct(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct(me.ofWork)} of the fighting in the last three months.`
+      : apart ? `Among the allies at war with your enemies, you field ${pct(me.ofArmy)} of the army and carry ${pct(me.ofWork)} of the fighting in the last three months. ${some(g, out, out.length === 3 ? 3 : 2, true, 'others')} ${out.length === 1 ? 'is' : 'are'} at war with none of them, and ${out.length === 1 ? 'is' : 'are'} not counted.`
+      : `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`,
     bars: P.all.slice(0, 5).map((x, k) => ({ nat: x.nat, name: bare(g, x.nat), army: x.ofArmy, work: x.ofWork, me: k === 0 })),
   };
 }
