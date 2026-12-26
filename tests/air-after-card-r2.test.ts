@@ -36,6 +36,15 @@ describe('what the bombs did, on the after card', () => {
     expect(c.level).toBe('Decisive defeat'); // (what was booked)
   });
 
+  it("two allies' groups of one name are told with their country; one nation's own, and names that stand alone, as they are", () => {
+    const nations = { ...game.nations, UK: { adj: 'British' }, NOR: { adj: 'Norwegian' } };
+    const g = { ...game, nations } as unknown as Game;
+    const row = (id: number, nat: string, fleet: string): AirReport['att'][number] => ({ id, nat, fleet, ftr: 20, bmr: 0, lostFtr: 1, lostBmr: 0 }) as AirReport['att'][number];
+    const names = (def: AirReport['att']): string[] => afterCard(g, rep({ defNat: 'UK', def }), fought()).groups.map((x) => x.name);
+    expect(names([row(1, 'UK', '1st Fighter Group'), row(2, 'NOR', '1st Fighter Group'), row(3, 'UK', 'No. 11 Group')])).toEqual(['KG 4', 'British 1st Fighter Group', 'Norwegian 1st Fighter Group', 'No. 11 Group']);
+    expect(names([row(3, 'UK', 'No. 11 Group'), row(4, 'UK', 'No. 11 Group')])).toEqual(['KG 4', 'No. 11 Group', 'No. 11 Group']);
+  });
+
   it('a raid that lost its bombers, or turned back, or won keeps its stamp; and only a raid on a province or its airfields has the line', () => {
     const did = (over: Partial<AirReport>, w: Partial<{ bombers: number; dropped: number; flew: number; lost: number }> = {}, me: 'att' | 'def' = 'att') =>
       bombsDid(rep(over), me, { bombers: 700, dropped: 688, flew: 700, lost: 12, ...w });

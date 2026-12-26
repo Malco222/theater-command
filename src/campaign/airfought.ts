@@ -474,10 +474,12 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
     bill: { att: { ftr: sum(rep.att, 'lostFtr'), bmr: sum(rep.att, 'lostBmr') }, def: { ftr: sum(rep.def, 'lostFtr'), bmr: sum(rep.def, 'lostBmr') } },
     before: fought.staff ? { att: { ftr: had(rep.att, 'ftr'), bmr: had(rep.att, 'bmr') }, def: { ftr: had(rep.def, 'ftr'), bmr: had(rep.def, 'bmr') } } : null,
   });
+  // (Two allies' groups of one name, "1st Fighter Group" of Britain's and of Norway's: each is told with its country.)
+  const nameOf = (x: AirReport['att'][number], rows: AirReport['att']): string => (rows.some((y) => y.fleet === x.fleet && y.nat !== x.nat) ? `${adj(x.nat)} ${x.fleet}` : x.fleet);
   const card = (side: 'att' | 'def') => (x: AirReport['att'][number]) => {
     const up = x.id !== undefined ? fought.flew?.[x.id] : undefined;
     const flew = up ? up.ftr + up.bmr : undefined;
-    return { name: x.fleet, side, ftr: x.ftr, bmr: x.bmr, lostFtr: x.lostFtr, lostBmr: x.lostBmr, flew,
+    return { name: nameOf(x, side === 'att' ? rep.att : rep.def), side, ftr: x.ftr, bmr: x.bmr, lostFtr: x.lostFtr, lostBmr: x.lostBmr, flew,
       // (A group whose field was hit and that never took off lost its aircraft on the ground.)
       words: fought.flew && x.id !== undefined && !up && x.lostFtr + x.lostBmr > 0 ? `lost ${x.lostFtr + x.lostBmr} of its ${x.ftr + x.bmr} on the ground` : rosterWords(x.lostFtr + x.lostBmr, flew ?? x.ftr + x.bmr) };
   };
