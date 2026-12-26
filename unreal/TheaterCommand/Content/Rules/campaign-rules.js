@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d891dd2e2 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7175b0a1b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -148287,7 +148287,7 @@
         if (b.holding) this.heldFor[s] += DT;
         if (b.holding && this.freshHold[s]) this.giveGround(s, left2);
         const own4 = !!this.ticket[s].human;
-        if (!this.warned[s] && (this.ticket.att.human || this.ticket.def.human) && (!own4 && this.ticket.reckoning.spread ? this.shownBar(s, other3(s)) : near4) >= 0.75) {
+        if (!this.warned[s] && this.brokenShare(s) < LAND.breaks && (this.ticket.att.human || this.ticket.def.human) && (!own4 && this.ticket.reckoning.spread ? this.shownBar(s, other3(s)) : near4) >= 0.75) {
           this.warned[s] = true;
           const why = own4 ? this.breakCause(s) : void 0;
           this.say({ what: "nearBreak", side: s, text: why ? warnLine(why, this.shownBar(other3(s), s), fall2) : `${this.army(s)} is near breaking.`, ...why ? { brokeBy: why } : {} });
