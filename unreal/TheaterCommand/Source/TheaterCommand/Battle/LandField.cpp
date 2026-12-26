@@ -13030,7 +13030,30 @@ namespace LandField
 				}
 			if (Of == 0) continue;
 			// (what the surface makes of it: these colours times the tone's own share, 1 where nothing is painted)
-			const double Share = static_cast<double>(Of) / All;
+			double Share = static_cast<double>(Of) / All;
+			if (!G.SnowLay)
+			{
+				// (a place of another hue than its field, gray rubble on a green one: its colour over the field's is itself a
+				// strong colour, pink or violet. Between two points of one field that comes out right again, but where the
+				// next point's field has another tone, red clay, the pink is laid on that. There the colour is kept whole:
+				// the land testers' LOOKS6-7, 26 December.)
+				auto Of1 = [&Of](double V) { return std::max(4.0, V / Of); };
+				auto Strong = [](double R, double Gr, double B) { return std::max({ R, Gr, B }) / std::min({ R, Gr, B }); };
+				const double Hue = Strong(std::max(4.0, static_cast<double>(Colours[K].R)) / Of1(Sum.R), std::max(4.0, static_cast<double>(Colours[K].G)) / Of1(Sum.G), std::max(4.0, static_cast<double>(Colours[K].B)) / Of1(Sum.B));
+				if (Hue > 1.12)
+				{
+					const double Next = Apart > 0.0 ? 3.0 * Apart : TileSize / NearQuads; // (the mesh's next point)
+					double Seam = 1.0;
+					for (int D = 0; D < 8; ++D)
+					{
+						constexpr int Dx[8] = { 1, 1, 0, -1, -1, -1, 0, 1 }, Dy[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+						Col There;
+						if (G.PlainTone(X + Dx[D] * Next, Y + Dy[D] * Next, There))
+							Seam = std::max(Seam, Strong(std::max(4.0, There.R) / Of1(Sum.R), std::max(4.0, There.G) / Of1(Sum.G), std::max(4.0, There.B) / Of1(Sum.B)));
+					}
+					Share *= 1.0 - Smooth(1.12, 1.35, Hue) * Smooth(1.05, 1.2, Seam);
+				}
+			}
 			Whole[K] = static_cast<uint8_t>(std::lround(255.0 * (1.0 - Share)));
 			if (G.SnowLay) continue; // (the colour is the snow's, not its field's: whole, and open land all the same)
 			auto Over = [&](uint8_t C, double Tones) { return C / ((1.0 - Share) + Share * std::max(4.0, Tones / Of) / PaintOne); };
@@ -13945,6 +13968,12 @@ namespace LandField
 	const LandTrench::Works* Ground::Trenches() const { return In->Trench.Empty() ? nullptr : &In->Trench; }
 	const Tally& Ground::Laid() const { return In->Count; }
 	const char* Ground::LookWord() const { return LandScape::NameOf(In->LookIs); }
+	const char* Ground::AirWord() const
+	{
+		using LandScape::Look;
+		const Look Round = In->LookIs == Look::City && In->Rg ? In->Rg->Country() : In->LookIs;
+		return LandScape::NameOf(Round == Look::Desert || Round == Look::Dry ? Round : In->LookIs);
+	}
 	double Ground::SnowLying() const { return In->SnowIs; }
 	const char* Ground::EarthWord() const
 	{
@@ -14258,6 +14287,44 @@ namespace LandField
 		return Top;
 	}
 
+	void Ground::LeanWithGround(double X0, double Y0, size_t From, std::vector<Placed>& Out) const
+	{
+		// The square's fall, asked once for every 2 m of it that has growth.
+		constexpr int Cells = 4;
+		constexpr double Wide = ClutterSquare / Cells, Step = 0.8, Steepest = 0.75;
+		double Fx[Cells * Cells], Fy[Cells * Cells];
+		bool bAsked[Cells * Cells] = {};
+		const bool bLowSun = In->bSlabs && (In->Fd.Month >= 10 || (In->Fd.Month >= 1 && In->Fd.Month <= 3)); // (Clutter's own word for the sward)
+		for (size_t K = From; K < Out.size(); ++K)
+		{
+			Placed& P = Out[K];
+			if (P.Kind == Base::Stone) continue;
+			const int A = std::clamp(static_cast<int>((P.X - X0) / Wide), 0, Cells - 1), B = std::clamp(static_cast<int>((P.Y - Y0) / Wide), 0, Cells - 1);
+			const size_t Cell = static_cast<size_t>(B * Cells + A);
+			if (!bAsked[Cell])
+			{
+				bAsked[Cell] = true;
+				const double X = X0 + (A + 0.5) * Wide, Y = Y0 + (B + 0.5) * Wide;
+				Fx[Cell] = (DrawnZ(X + Step, Y) - DrawnZ(X - Step, Y)) / (2.0 * Step);
+				Fy[Cell] = (DrawnZ(X, Y + Step) - DrawnZ(X, Y - Step)) / (2.0 * Step);
+			}
+			const double Fall = std::hypot(Fx[Cell], Fy[Cell]);
+			if (Fall < 0.1) continue;
+			// (what is taller than the knee stands the straighter: corn grows to the sky on a hillside too)
+			const double High = static_cast<double>(BaseOf(P.Kind).Height) * static_cast<double>(P.ScaleZ);
+			const double Take = std::clamp(1.2 - 0.5 * High, 0.25, 1.0) * std::min(1.0, Steepest / Fall) * std::min(1.0, (Fall - 0.1) / 0.1);
+			P.LeanX = static_cast<float>(Fx[Cell] * Take);
+			P.LeanY = static_cast<float>(Fy[Cell] * Take);
+			// The sward is painted under the ground's own tone, since what stands up takes more of the light than level ground
+			// does. A slope takes as much of it as the blades, and is looked at from straight on: there it keeps to the ground's.
+			if (P.Kind == Base::Sward)
+			{
+				const double Up = 1.0 + (bLowSun ? 0.7 : 0.3) * std::clamp((Fall - 0.1) / 0.3, 0.0, 1.0);
+				P.Tint = Tint8(P.Tint.R / 128.0 * Up, P.Tint.G / 128.0 * Up, P.Tint.B / 128.0 * Up);
+			}
+		}
+	}
+
 	void Ground::Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const
 	{
 		const Impl& G = *In;
@@ -14271,6 +14338,7 @@ namespace LandField
 			for (int I = I0; I <= I1; ++I)
 			{
 				const uint64_t Key = Hash(G.Seed ^ 0xC107E5ull, static_cast<uint64_t>(static_cast<int64_t>(I)), static_cast<uint64_t>(static_cast<int64_t>(J)));
+				const size_t Mine = Out.size();
 				// (on trial, "feet": the bushes' bodies, the trunks and the stacks that reach into this square)
 				const Impl::GrassFoot* Foot0 = nullptr;
 				const Impl::GrassFoot* Foot1 = nullptr;
@@ -14805,6 +14873,7 @@ namespace LandField
 						const Placed& B = G.CowBits[K];
 						if (B.X >= X0 && B.X < X1 && B.Y >= Y0 && B.Y < Y1) Out.push_back(B);
 					}
+				LeanWithGround(I * Square, J * Square, Mine, Out);
 			}
 		// (rain: the corn standing and the stubble soaked darker, Soaked; where the wet ground has a paint of its own, a region's
 		// straw, stones, litter and tufts with them)

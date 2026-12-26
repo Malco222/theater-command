@@ -1387,9 +1387,27 @@ namespace LandScape
 						}
 						if (bLid) Face({ { X0, -Top, Z1 }, { X1, -Top, Z1 }, { X1, Top, Z1 }, { X0, Top, Z1 } }, 0.0, 0.0, 1.0, { High, High, High, High });
 					};
-					const Tone Lower = Rgb(118, 107, 86), Upper = Rgb(152, 139, 114);
-					Course(-3.03, 3.03, 0.0, 0.4, 0.46, 0.411, Varied(Lower, 0.9, 0.0), Lower, false);
-					Course(-3.03, 3.03, 0.4, 0.98, 0.411, 0.34, Varied(Upper, 0.94, 0.0), Upper, false);
+					// (each course laid stone beside stone, no two of one color or one length, the gaps' dark in what they say: one
+					// smooth face there read as a band of orange paint for the twenty metres behind the last real stones)
+					const Tone Lower = Rgb(110, 100, 82), Upper = Rgb(138, 127, 106);
+					static const double Heads[4] = { 0.0, 0.4, 0.7, 0.98 }, Half[4] = { 0.46, 0.411, 0.375, 0.34 };
+					for (int C = 0; C < 3; ++C)
+					{
+						const uint64_t Row = Hash(0x3D11, static_cast<uint64_t>(C));
+						double X = -3.03;
+						for (int P = 0; X < 3.02; ++P)
+						{
+							const uint64_t H = Hash(Row, static_cast<uint64_t>(P));
+							double To = X + (C == 0 ? 0.62 : 0.46) * (0.7 + 0.7 * Unit(H));
+							if (To > 2.75) To = 3.03;
+							const Tone Own = Wearing(Varied(C == 0 ? Lower : Upper, 0.74 + 0.5 * Unit(Hash(H, 1)), 0.1 * (Unit(Hash(H, 2)) - 0.62)), Fd.Tried("wallwork") ? LandField::OfFieldstone : LandField::OfNone);
+							const double Out = 0.022 * (Unit(Hash(H, 3)) - 0.5);
+							for (int S = -1; S <= 1; S += 2)
+								Face({ { X, S * (Half[C] + Out), Heads[C] }, { To, S * (Half[C] + Out), Heads[C] }, { To, S * (Half[C + 1] + Out), Heads[C + 1] }, { X, S * (Half[C + 1] + Out), Heads[C + 1] } }, 0.0, S * 0.993, 0.118, { Varied(Own, 0.72, 0.0), Varied(Own, 0.72, 0.0), Own, Own });
+							X = To;
+						}
+						for (int E = -1; E <= 1; E += 2) Face({ { E * 3.03, -Half[C], Heads[C] }, { E * 3.03, Half[C], Heads[C] }, { E * 3.03, Half[C + 1], Heads[C + 1] }, { E * 3.03, -Half[C + 1], Heads[C + 1] } }, E, 0.0, 0.0, { Lower, Lower, Upper, Upper });
+					}
 					static const double Ends[5] = { -3.03, -1.58, -0.12, 1.41, 3.03 }, Caps[4] = { 1.12, 1.21, 1.06, 1.17 }, Lits[4] = { 1.0, 0.93, 1.04, 0.96 };
 					for (int P = 0; P < 4; ++P) Course(Ends[P], Ends[P + 1], 0.98, Caps[P], 0.34, 0.29, Varied(Cap, 0.9 * Lits[P], 0.0), Varied(Cap, Lits[P], 0.0), true);
 					// (near, each stone's faces that look up lifted toward the cap's pale, the more the more they look up, so

@@ -688,7 +688,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** A block that can't get past waits its turn (release 2; LAND.stall): it stands a while and tries again, and no longer sways to and fro behind a friend. */
   patient = false;
   /** (cracks) The army that came to its breaking point first: from when it comes apart, whether that has begun, and the blocks that have started to go. Null before. */
-  private crack: { side: Side; from: number; begun: boolean; every: number; next: number; going: { id: number; at: number }[] } | null = null;
+  private crack: { side: Side; from: number; begun: boolean; every: number; next: number; going: { id: number; at: number }[]; other?: number } | null = null;
   /** (cracks) How many of LAND.cracks.fray each army has passed. */
   private frayed: Record<Side, number> = { att: 0, def: 0 };
   /** (gunwise) What each of a staff's blocks was last told by these habits, and when: so an order is given once, not every second. */
@@ -5715,7 +5715,10 @@ export class LandBattle implements BattleSim<LandUnit> {
     const why = this.breaksWhy(s);
     // The blocks that broke are already running; the rest fall back in order with their army.
     for (const u of left) { u.fellBack = true; u.order = { kind: 'withdraw', x: u.x, y: s === 'att' ? 0 : this.field.h }; u.path = []; u.keepFace = null; u.engaged = undefined; }
-    this.say({ what: 'broken', side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
+    // (Kept here and never in the event: how near the winner's own bar stood is told with the result, not in the battle.)
+    if (this.crack?.side === s) this.crack.other = this.brink(other(s)).bar;
+    const ran = this.cameApart(s, why);
+    this.say({ what: 'broken', side: s, text: ran ? `${this.whose(s)} has come apart: ${ran} of its ${why.blocks} units have run.` : breakLine(why, this.whose(s)), brokeBy: { ...why } });
     // (Half of it running or gone, it is routed; worn out along the line with the rest standing, it is spent: an
     // attack called off, a defence giving up the ground (the land playtest's ODDS-10). Billed alike: it broke.)
     const how = why.by === 'running' ? 'rout' : 'spent';
@@ -5731,6 +5734,23 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.crack?.side === s && this.brokenShare(s) >= LAND.breaks) why.by = why.nearer = 'running';
     else if (this.crack?.side === s && why.by === 'none') why.by = why.nearer;
     return why;
+  }
+
+  /**
+   * (cracks) How many of its units ran, where an army came apart before the player's eyes but broke short of half of it
+   * running; 0 otherwise. Twenty-three units of 38 had run, and the result said no more than that it had lost more men
+   * than it could stand (the screens' tester, SCREENS7-3, 26 December 2026).
+   */
+  private cameApart(s: Side, why?: BreakCause): number {
+    if (!why || why.by === 'running' || !this.comingApart(s)) return 0;
+    const ran = why.routing + why.fled;
+    return ran >= LAND.cracks.told ? ran : 0;
+  }
+
+  /** (cracks) How near the winner's own army was, said once the battle is over; '' where it was not, or nobody plays. */
+  private nearly(loser: Side): string {
+    if (this.mine === null || (this.crack?.other ?? 0) < LAND.cracks.near) return '';
+    return this.mine === loser ? `Nobody knew how close ${lower(this.army(other(loser)))} was to breaking.` : 'Your own army was close to breaking too.';
   }
 
   /** (cracks) Whether this army is coming apart. */
@@ -5922,6 +5942,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     }
     if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the chase' : ''}, ` : A ? 'counting the chase, ' : ''}${this.sideOf('att', 'attack')} had lost ${bill('att', true)} in all, ${this.sideOf('def', 'defense')} ${bill('def')}.` : `${cap(this.sideOf('att', 'attack'))} lost ${bill('att', true)}, ${this.sideOf('def', 'defense')} ${bill('def')}.`));
     else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${bill('att', true)} on the field, and ${this.sideOf('def', 'defense')} ${bill('def')}.`);
+    const near = how === 'rout' || how === 'spent' ? this.nearly(loser) : '';
+    if (near) lines.push(near);
     // The battle is over: nothing marches on (the blocks' cards and the 3D models alike), and none is left standing in the
     // river: one still wading it is set on the nearer bank (b464(5)). The figures above are already counted.
     for (const u of this.units) if (live(u) && u.state !== 'routing') { u.act = 'idle'; u.speed = 0; u.engaged = undefined; }
@@ -6000,6 +6022,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     const span = halves === 0 ? 'within half a minute' : `after ${m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`}`;
     // ("The German attack was called off after three minutes of fighting", "Your defence gave up the ground ...")
     const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === 'att' ? 'was called off' : 'gave up the ground'} ${span} of fighting`;
+    const ran = this.cameApart(s, why);
+    if (ran) return `${this.mine === s ? this.whose(s) : this.army(s)} came apart ${span} of fighting: ${ran} of its ${why!.blocks} units ran, and ${s === 'att' ? 'the attack was called off' : 'it gave up the ground'}.`;
     if (!why || why.by === 'none') return `${ended}.`;
     return `${ended}: ${bore(why, true)}.`;
   }

@@ -6910,6 +6910,21 @@ namespace LandHouse
 				P.Sky = Rgb(150, 160, 170);
 				P.Door = Rgb(96, 78, 60);
 				P.Dark = Rgb(30, 26, 22);
+				if (S.Paint > 0)
+				{
+					// The north's farms (Norway, Sweden, Finland): walls red with the copper mines' earth, years old and gone dull,
+					// the frames white; or logs never painted, gone silver, and turf on the roof, grass and moss on birch bark. No
+					// carving in a second color there, and shutters of the walls' own.
+					P.Log = S.Paint == 1 ? Mixed(Rgb(134, 48, 35), Rgb(112, 86, 72), 0.08 + 0.3 * UWood) : UWood < 0.5 ? Rgb(120, 114, 102) : Rgb(106, 98, 86);
+					P.LogEnd = S.Paint == 1 ? Scaled(P.Log, 0.92) : Mixed(P.Log, Rgb(160, 150, 130), 0.4);
+					P.Paint = S.Paint == 1 ? White : Mixed(P.Log, White, 0.35);
+					P.Carve = P.Paint;
+					P.Shutter = Scaled(P.Log, 0.94);
+					P.Mark = P.Shutter;
+					P.bBareShut = S.Paint == 2;
+					P.Plank = Rgb(98, 95, 88);
+					P.Thatch = UThatch < 0.5 ? Rgb(82, 88, 52) : UThatch < 0.8 ? Rgb(92, 92, 56) : Rgb(74, 82, 48);
+				}
 				// (what each is made of, for the surfaces that show it: LandWallInk)
 				P.Log.Made = LandField::OfWood;
 				P.LogEnd.Made = LandField::OfWood;

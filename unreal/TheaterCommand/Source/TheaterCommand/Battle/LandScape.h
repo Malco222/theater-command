@@ -76,6 +76,11 @@ namespace LandScape
 	 * "desert", "drysouth", "jungle", "monsoon", "steppe", "prairie", "savanna", "dryplain", "taiga", "tundra", "alpine",
 	 * "ice". */
 	const char* ClimateAt(double Lat, double Lon);
+	/** The same as a field has it: on trial "climate" with the table's gaps mended (Delhi, the inland Balkans, the
+	 * Caucasus' north foot). */
+	const char* ClimateOf(const LandField::Field& F);
+	/** Bosnia, Serbia, Skopje, Bulgaria: the Balkans behind the Dinaric Alps, from the Sava to Thrace. */
+	bool InlandBalkans(double Lat, double Lon);
 
 	/** The look of a field: its own word where the recording names one, the steppe where it lays one, else the place's. */
 	Look Pick(const LandField::Field& F);
@@ -137,6 +142,8 @@ namespace LandScape
 	 * pale, ground to dust): the south's summer, the dry steppe's, the loess plains' outside their rains. A desert's sand, a
 	 * city's grit and stone are told by the ground itself (LandCrater, Ruts::KindOn). For the vehicles' marks (LandTrackInk.inl). */
 	double DryEarth(Look L, double Snow, int Month);
+	/** How far a look's dust is gold by itself: sand all of it, dry earth as far as it is dry (LandDay::SmokeOf's Tan). */
+	inline double GoldAlready(Look L, double Snow, int Month) { return L == Look::Desert ? 1.0 : DryEarth(L, Snow, Month); }
 
 	// ------------------------------------------------------------------ numbers (a region's own noise; LandField keeps its own)
 

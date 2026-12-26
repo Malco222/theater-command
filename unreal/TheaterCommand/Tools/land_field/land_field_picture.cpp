@@ -662,10 +662,20 @@ namespace LandFieldPicture
 			const Leaves* Cards = nullptr; // a leaf card mesh: cut out by the picture's alpha, both faces drawn
 			bool bPlaced = false;
 			double X = 0.0, Y = 0.0, Z = 0.0, C = 1.0, S = 0.0, Scale = 1.0, ScaleZ = 1.0;
+			double LeanX = 0.0, LeanY = 0.0; // (LandField::Placed's)
 			float Tint[3] = { 1.0f, 1.0f, 1.0f };
 			uint8_t Mat = MatGround;
 			const Unpainted* Thin = nullptr; // a tile's colours for the painted surface ("fieldrows"), in place of its own
 		};
+
+		/** A placed thing's own offset or normal, leant with the ground it stands on. */
+		V3 Leant(const Draw& D, const V3& V)
+		{
+			if (D.LeanX == 0.0 && D.LeanY == 0.0) return V;
+			double R[9];
+			LandField::LeanTurn(D.LeanX, D.LeanY, R);
+			return { R[0] * V.X + R[1] * V.Y + R[2] * V.Z, R[3] * V.X + R[4] * V.Y + R[5] * V.Z, R[6] * V.X + R[7] * V.Y + R[8] * V.Z };
+		}
 
 		struct Target
 		{
@@ -983,9 +993,10 @@ namespace LandFieldPicture
 						if (D.bPlaced)
 						{
 							const double LX = W.X * D.Scale, LY = W.Y * D.Scale;
-							W = { D.X + LX * D.C - LY * D.S, D.Y + LX * D.S + LY * D.C, D.Z + W.Z * D.ScaleZ };
+							const V3 Off = Leant(D, { LX * D.C - LY * D.S, LX * D.S + LY * D.C, W.Z * D.ScaleZ });
+							W = { D.X + Off.X, D.Y + Off.Y, D.Z + Off.Z };
 							const double NX = Nm.X / D.Scale, NY = Nm.Y / D.Scale;
-							Nm = Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ });
+							Nm = Leant(D, Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ }));
 						}
 						const V3 Q = V.ToView(W);
 						Vtx& O = P[K];
@@ -1287,6 +1298,8 @@ namespace LandFieldPicture
 					L.S = std::sin(P.Yaw);
 					L.Scale = P.Scale;
 					L.ScaleZ = P.ScaleZ;
+					L.LeanX = P.LeanX;
+					L.LeanY = P.LeanY;
 					L.Tint[0] = P.Tint.R / 128.0f;
 					L.Tint[1] = P.Tint.G / 128.0f;
 					L.Tint[2] = P.Tint.B / 128.0f;
@@ -1315,6 +1328,8 @@ namespace LandFieldPicture
 				D.S = std::sin(P.Yaw);
 				D.Scale = P.Scale;
 				D.ScaleZ = P.ScaleZ;
+				D.LeanX = P.LeanX;
+				D.LeanY = P.LeanY;
 				D.Tint[0] = P.Tint.R / 128.0f;
 				D.Tint[1] = P.Tint.G / 128.0f;
 				D.Tint[2] = P.Tint.B / 128.0f;
@@ -1449,7 +1464,7 @@ namespace LandFieldPicture
 		 * of sun time; LAND_FIELD_LOWSUN=open,shade,kelvin,colour: other numbers for the low sun. */
 		bool GameDay(Light& L, const LandField::Ground& G, const LandField::Field& F, const Sky& Sk)
 		{
-			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
+			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
 			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
 			if (!Asked || std::atoi(Asked) == 0) return false;
 			const bool bDeck = Sk.bDeck || Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
@@ -1472,7 +1487,7 @@ namespace LandFieldPicture
 			WarmthOf(Lit.FillKelvin, Cool);
 			const double Haze[3] = { 0.62 * Sk.HazeTint[0], 0.66 * Sk.HazeTint[1], 0.70 * Sk.HazeTint[2] };
 			double Dull[3] = { 0.50, 0.52, 0.54 };
-			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 			if (Own.bSet) std::copy_n(Own.HazeOvercast, 3, Dull);
 			double Ink[3];
 			for (int C = 0; C < 3; ++C)
@@ -1483,7 +1498,7 @@ namespace LandFieldPicture
 			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
 			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
 			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
-			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up, LandScape::DrySky(LandScape::LookOf(G.LookWord()), G.SnowLying()));
+			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up, LandScape::DrySky(LandScape::LookOf(G.AirWord()), G.SnowLying()));
 			L.bDomeTurned = (F.Seed & 1) != 0;
 			const LandDome::Ink Clouds = LandDome::InksOf(L.Dome, Up, Day.Overcast);
 			for (int C = 0; C < 3; ++C)
@@ -1499,7 +1514,7 @@ namespace LandFieldPicture
 				L.Sky[C] *= Sk.LightTimes;
 				L.Bounce[C] *= Sk.LightTimes;
 			}
-			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast);
+			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast, LandScape::GoldAlready(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month));
 			for (double& One : L.Smoke.Light) One *= Sk.LightTimes;
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;
