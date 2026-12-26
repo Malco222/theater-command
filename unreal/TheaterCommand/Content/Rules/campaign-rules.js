@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a457b65aa 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d34e46fbb 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -84740,7 +84740,8 @@
     _about: "Fighters join the bombers from other airfields (src/campaign/escorts.ts, the switch 'escortsjoin'): what a computer country's air staff may add to a day raid's escort.",
     _most: "Fighter groups from other airfields that may join one raid. A player who lacked escorts needed few: over 102 of his raids, 169 groups brought the chance as far as every group in reach did (the air battle tester's count of 26 December 2026).",
     _share: "The share of a country's fighter groups that may be away with the bombers by day in one month, the raids' own fields' fighters among them. A group that flew with the bombers does not rise over its own cities until its country's next month, so the rest stay to guard them.",
-    join: { most: 3, share: 0.34 }
+    _calm: "Months a sky must have been quiet before the fighters that guard it may leave with the bombers: a group that would rise over a place the enemy attacked by day (a raid or a fight for the sky, on its own side's ground) this month or in so many months before stays where it is. What its absence would cost is no part of a raid's forecast.",
+    join: { most: 3, share: 0.34, calm: 2 }
   };
 
   // ../../src/campaign/escorts.ts
@@ -84752,7 +84753,7 @@
     else delete g2.flags.escortsjoin;
     return true;
   }
-  var escortsJoinHelp = (g2) => escortsJoinSet(g2) ? "Fighters join the bombers from other airfields: a computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Never on a raid against your own ground or troops." : "A computer country's day raids take as their escort only the fighters on the bombers' own airfield.";
+  var escortsJoinHelp = (g2) => escortsJoinSet(g2) ? "Fighters join the bombers from other airfields: a computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Fighters that guard a sky the enemy has attacked by day lately stay there. Never on a raid against your own ground or troops." : "A computer country's day raids take as their escort only the fighters on the bombers' own airfield.";
   var escortsJoinFor = (g2, nat) => escortsJoinSet(g2) && nat !== g2.human && !!g2.nations[nat]?.alive;
   var BY_DAY = ["bomb", "airfield", "ground", "line", "town"];
   var his = (g2, t) => {
@@ -84761,6 +84762,17 @@
     const r = g2.regions[t];
     return r.ctrl === me || r.units.some((u) => !u.dead && u.nat === me) || g2.airFleets.some((f) => f.nat === me && f.ship === void 0 && f.base === t && f.ftr + f.bmr > 0);
   };
+  function struckLately2(g2, nat) {
+    const since = g2.turn - ESCORTS.join.calm;
+    const out = /* @__PURE__ */ new Set();
+    for (let i = g2.airReports.length - 1; i >= 0 && g2.airReports[i].turn >= since; i--) {
+      const r = g2.airReports[i];
+      if (r.region < 0 || r.mission === "night" || !atWar(g2, nat, r.attNat) || !(r.defNat === nat || allied(g2, nat, r.defNat))) continue;
+      out.add(r.region);
+    }
+    return [...out];
+  }
+  var guardsStruck = (g2, f, struck) => struck.some((t) => guardsLand(g2, f, t, g2.regions[t].ctrl) && cover(kmTo(g2, f, t), airRange(f, g2).ftr) > 0);
   function joinedEscorts(g2, nat, mine6, fit4, fleets, m, t) {
     if (!escortsJoinFor(g2, nat) || !BY_DAY.includes(m) || !fleets.length || his(g2, t)) return [];
     const J = ESCORTS.join;
@@ -84770,7 +84782,8 @@
     if (room2 <= 0) return [];
     const fields = new Set(fleets.map(homeOf3));
     const weight8 = (f) => f.ftr * cover(kmTo(g2, f, t), airRange(f, g2, m).ftr);
-    const more = fighters.filter((f) => fit4(f) && !fleets.includes(f) && !fields.has(homeOf3(f)) && f.ready >= AIRWAR.ai.escortReady && whyNotMission(g2, f, m, t) === null).map((f) => ({ f, w: weight8(f) })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w || a.f.id - b.f.id).slice(0, room2).map((x) => x.f);
+    const struck = struckLately2(g2, nat);
+    const more = fighters.filter((f) => fit4(f) && !fleets.includes(f) && !fields.has(homeOf3(f)) && f.ready >= AIRWAR.ai.escortReady && whyNotMission(g2, f, m, t) === null).map((f) => ({ f, w: weight8(f) })).filter((x) => x.w > 0 && !guardsStruck(g2, x.f, struck)).sort((a, b) => b.w - a.w || a.f.id - b.f.id).slice(0, room2).map((x) => x.f);
     return more.map((_, k) => [...fleets, ...more.slice(0, k + 1)]);
   }
 
