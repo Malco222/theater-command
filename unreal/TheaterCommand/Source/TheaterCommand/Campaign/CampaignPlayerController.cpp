@@ -939,6 +939,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union that had won its whole continent stood still for years with one troopship.)
 			Add(TEXT("farquayrule"), TEXT("Conquerors take to the sea"), TEXT("A computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs, so it can land on other continents. Off: it sails only from its own country's harbours and builds no troopships."),
 				Now.bFarQuay ? TEXT("ON") : TEXT("OFF"), Now.bFarQuay);
+			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
+			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
+				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1569,6 +1572,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarQuay;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("openfrontrule"))
+	{
+		// (Release 2, openfront.ts: fronts that can move; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bOpenFront;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
