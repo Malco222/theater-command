@@ -21163,6 +21163,17 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		// (the tree-tops' own bumps are for close to: from working height they are let down, so that the lie of
 		// the land still shades the canopy and a wood does not sit on the hills like a sticker)
 		LandScalar(TEXT("TreeBump"), FMath::Lerp(0.55f, 0.16f, FMath::SmoothStep(3200.0f, 6500.0f, CameraDistance)));
+		TreeTopsShown = -1.0f; // (what follows has a word of its own on the bumps)
+	}
+	// (Release 2, tc.Map.TrueWoods: where the woods have trees with leaves, these are their crowns. The ones painted on the ground,
+	// and their bumps, are let go as the trees come (they stand from 7,200 down): in every place kept clear of trees they
+	// lay there as flat balls. On this sheet alone: beyond Europe a jungle's roof is painted and has few trees of its own.)
+	const float Tops = FMath::SmoothStep(3600.0f, 6800.0f, CameraDistance);
+	if (LandMaterial && bTrueWoods && (FMath::Abs(Tops - TreeTopsShown) > 0.02f || (Tops != TreeTopsShown && (Tops == 0.0f || Tops == 1.0f))))
+	{
+		TreeTopsShown = Tops;
+		LandMaterial->SetScalarParameterValue(TEXT("TreeTops"), Tops);
+		LandMaterial->SetScalarParameterValue(TEXT("TreeBump"), 0.16f * Tops);
 	}
 	// The quilt of fields: plain to see close to, quieter at working height (where it must not fight the province
 	// lines), and fading out toward the top of the zoom. Its hedges are seen only close to.

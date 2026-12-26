@@ -2512,8 +2512,13 @@ def build_land():
     connect(fine, "G", crowns, "A")
     connect(turned, "G", crowns, "B")
 
+    # (Release 2, tc.Map.TrueWoods: close to, the woods' own trees are the crowns, and the painted ones are let go
+    # ("TreeTops" from 1 to 0). Wherever a wood is kept clear, for an army's place or round a town, they lay on the ground as
+    # flat balls; what stays is the dark floor of the forest, with the grain the grass has.)
+    tree_tops = scalar(m, "TreeTops", 1.0, -2250, 620)
+
     def kind_of_ground(sample, x, y, trees=None):
-        v = lerp(m, (sample, "R"), trees if trees is not None else (sample, "G"), wooded, x, y)
+        v = lerp(m, (sample, "R"), lerp(m, (sample, "R"), trees if trees is not None else (sample, "G"), tree_tops, x - 100, y - 60), wooded, x, y)
         v = lerp(m, v, (sample, "B"), (masks, "R"), x + 200, y)
         v = lerp(m, v, (sample, "A"), sandy, x + 400, y)
         return lerp(m, v, 0.5, (masks, "G"), x + 600, y)
