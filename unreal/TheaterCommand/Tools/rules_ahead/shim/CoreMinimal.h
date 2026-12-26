@@ -78,6 +78,7 @@ struct FString
 	bool IsEmpty() const { return S.empty(); }
 	void Reserve(int32) {}
 	void Reset(int32 = 0) { S.clear(); }
+	void Empty() { S.clear(); }
 	void AppendChar(TCHAR C) { S.push_back(C); }
 	FString& operator+=(const FString& Other) { S += Other.S; return *this; }
 	FString& operator+=(const char* Other) { S += Other; return *this; }
@@ -142,7 +143,7 @@ inline FString operator+(const FString& A, const FString& B) { return FString(A.
 inline FString operator+(const FString& A, const char* B) { return FString(A.S + B); }
 inline FString operator+(const char* A, const FString& B) { return FString(std::string(A) + B.S); }
 
-struct FCString { static int32 Atoi(const TCHAR* C) { return std::atoi(C); } };
+struct FCString { static int32 Atoi(const TCHAR* C) { return std::atoi(C); } static int32 Strcmp(const TCHAR* A, const TCHAR* B) { return std::strcmp(A, B); } };
 struct FMath
 {
 	template <class T> static T Clamp(T X, T Low, T High) { return X < Low ? Low : (High < X ? High : X); }

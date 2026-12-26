@@ -611,9 +611,15 @@ double FRulesHost::WaitedForAhead() const
 	return Impl->WaitedAhead;
 }
 
+bool FRulesHost::HelperGone() const
+{
+	return Impl->HelperEnded(); // (tc.Speed.ContinueAhead: asked without waiting, and of the system, not of the helper)
+}
+
 bool FRulesHost::Evaluate(const FString& Source, const FString& SourceName, FString& OutError)
 {
 	FScopeLock Hold(&Gate);
+	ToldCount.fetch_add(1, std::memory_order_acq_rel); // (tc.Speed.ContinueAhead: counted in the order told, FRulesHost::Told)
 	if (Impl->HasHelper())
 	{
 		FString Answer, Error;
@@ -647,6 +653,7 @@ bool FRulesHost::Evaluate(const FString& Source, const FString& SourceName, FStr
 bool FRulesHost::LoadScript(const FString& Path, FString& OutError)
 {
 	FScopeLock Hold(&Gate);
+	ToldCount.fetch_add(1, std::memory_order_acq_rel); // (tc.Speed.ContinueAhead: counted in the order told, FRulesHost::Told)
 	if (Impl->HasHelper())
 	{
 		// (the helper reads the file itself)
@@ -671,6 +678,7 @@ bool FRulesHost::LoadScript(const FString& Path, FString& OutError)
 bool FRulesHost::Call(const FString& Function, const FString& ArgumentsJson, FString& OutResultJson, FString& OutError)
 {
 	FScopeLock Hold(&Gate);
+	ToldCount.fetch_add(1, std::memory_order_acq_rel); // (tc.Speed.ContinueAhead: counted in the order told, FRulesHost::Told)
 	if (!IsAvailable())
 	{
 		OutError = TEXT("The rules engine did not start");
@@ -718,6 +726,7 @@ bool FRulesHost::AllTaken() const { return true; }
 int32 FRulesHost::ToldAheadCount() const { return 0; }
 FString FRulesHost::AheadFault() const { return FString(); }
 double FRulesHost::WaitedForAhead() const { return 0.0; }
+bool FRulesHost::HelperGone() const { return false; }
 bool FRulesHost::Evaluate(const FString&, const FString&, FString& OutError) { OutError = TEXT("No JavaScript engine on this platform yet"); return false; }
 bool FRulesHost::LoadScript(const FString&, FString& OutError) { OutError = TEXT("No JavaScript engine on this platform yet"); return false; }
 bool FRulesHost::Call(const FString&, const FString&, FString&, FString& OutError) { OutError = TEXT("No JavaScript engine on this platform yet"); return false; }

@@ -87,6 +87,13 @@ public:
 	 * sentence that says why, for the opening screen: it is another map's war, or it could not be read.)
 	 */
 	bool ContinueCampaign(FString& Why);
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.ContinueAhead, 0 as it comes.) What CONTINUE will ask of the rules, asked
+	 * while the opening screen is looked at: the controller calls this each frame that screen stands with a saved
+	 * campaign on offer and no war being begun. bRunOfSteps: a run of steps or of pictures, where it is done only with
+	 * the switch at 2. See FCampaignSession::BeginSaveAhead for what is kept and when it is taken.
+	 */
+	void ContinueAhead(bool bRunOfSteps);
 	/** (The playtester's click-through.) The campaign as it stood when this text was saved, laid on the table again. */
 	bool RestoreCampaign(const FString& SaveText);
 
@@ -162,6 +169,12 @@ private:
 	void SettleAutosaves();
 	/** Whether a saved war's text can be laid on this table. Where it cannot, Why says why. OutChart, where asked for, is given the map it was saved on. */
 	bool FitsTable(const FString& Text, FString& Why, FString* OutChart = nullptr);
+	/** FitsTable's judging of what the rules answered about the war's map (FCampaignSession::PeekChart): FitsTable asks and hands it here. */
+	bool FitsPeeked(const FSaveChart& Peeked, const FString& Text, FString& Why, FString* OutChart = nullptr) const;
+	/** ContinueCampaign's first half: the saved campaign read from its file and by the rules, before it is laid on the table. */
+	bool ReadSavedCampaign(FString& Why);
+	/** (tc.Speed.ContinueAhead) 0: nothing asked ahead yet; 1: the rules are asked which map; 2: done with, for this start of the game. */
+	int32 ContinueAheadStep = 0;
 	/** Whether the war in this file is kept as a saved war too, word for word. */
 	bool IsFileKeptAsWar(const FString& Path) const;
 	/** (OtherMapNote) What war the other map has kept, in one sentence; empty where it has none. */

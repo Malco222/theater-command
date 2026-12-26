@@ -110,6 +110,35 @@ public:
 	/** Picks a saved campaign up where it was left. */
 	bool Load(const FString& SaveText);
 
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.ContinueAhead, 0 as it comes.) CONTINUE stands still while the rules read
+	 * the saved war: its map asked (PeekChart), then the war itself (Load), a quarter to half a second on the whole
+	 * world in the Mac's logs of 24 December. The opening screen has that war in hand from the moment it shows, and
+	 * the rules have nothing to do while it is looked at. So they are told the same two things then, on their own
+	 * thread, and CONTINUE takes the answers.
+	 *
+	 * What is kept is kept strictly. PeekChart and Load take a kept answer only where it is the next one kept, the
+	 * saved war's text is letter for letter the text told then, the rules have been told nothing else since
+	 * (FRulesHost::Told) and their helper still runs: then the rules were told what a CONTINUE without this tells
+	 * them, in the same order, and no more. (What follows the reading, the ship list's switches set in the war among
+	 * it, follows OPTIONS as they stand at the press, and is told then as it always was.) Anything else, and what was
+	 * kept is thrown away and the question is asked as it always was. Each answer is taken once, and only an answer is
+	 * kept: where the rules could not be asked, CONTINUE asks them itself.
+	 * Nothing is begun while a war runs (the rules hold that war), while the rules answer something else, or a second
+	 * time in a session's life (Prepare, which begins the rules, is gone through once and before any of this).
+	 *
+	 * BeginSaveAhead tells the rules to say which map the war was saved on, and keeps the war's text. SaveAheadPeeked
+	 * gives that answer once it is in and still good, without taking it, so that the game mode can judge as CONTINUE
+	 * will whether the war may be laid on this table; only where it may, LoadSaveAhead tells the rules to read it.
+	 * SaveAheadText is the text kept, for that judging. HasSaveAhead: something is kept or being asked.
+	 */
+	static int32 ContinueAheadWish();
+	bool BeginSaveAhead(const FString& SaveText);
+	bool SaveAheadPeeked(FSaveChart& Out);
+	bool LoadSaveAhead();
+	const FString& SaveAheadText() const;
+	bool HasSaveAhead() const { return SaveAhead.IsValid(); }
+
 	bool IsRunning() const { return bRunning; }
 	const FCampaignView& GetView() const { return View; }
 
@@ -640,6 +669,19 @@ private:
 	TFuture<void> SceneAskRun;
 	/** Waits for the month's scene being asked for, where it is (the rules answer one thing at a time). */
 	void WaitSceneAsk();
+	/**
+	 * (tc.Speed.ContinueAhead) The saved war told to the rules while the opening screen is looked at (BeginSaveAhead),
+	 * and that thread's work. WaitSaveAhead waits for what is being asked, as WaitSceneAsk does; TakeSaveAhead gives
+	 * PeekChart or Load the answer kept for it, true where it did (only an answer is ever kept: an asking that failed
+	 * is thrown away and asked again); DropSaveAhead throws away what is kept, saying why.
+	 */
+	struct FSaveAhead;
+	TSharedPtr<FSaveAhead, ESPMode::ThreadSafe> SaveAhead;
+	TFuture<void> SaveAheadRun;
+	bool bSaveAheadSpent = false;
+	void WaitSaveAhead();
+	bool TakeSaveAhead(const TCHAR* Function, const FString& SaveText, FString& OutJson);
+	void DropSaveAhead(const TCHAR* Why);
 	/** (tc.Speed.HandAhead) A hand's questions being asked ahead on the rules' thread (HandAhead), and that thread's work. */
 	struct FHandAsk;
 	TSharedPtr<FHandAsk, ESPMode::ThreadSafe> HandAsk;

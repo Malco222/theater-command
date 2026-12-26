@@ -33,7 +33,10 @@ CXX="${CXX:-g++}"
 BEFORE="${BEFORE:-self}"
 mkdir -p "${OUT:?}/cut" "${OUT:?}/runs"
 rm -rf "${OUT:?}/runs"/* "${OUT:?}/host"
-export RULES_PROOF_JSC="$HERE/jsc_stand_in.cjs"
+# (a copy of its own: the helpers this run leaves are counted at the end by its name, and Tools/continue_ahead runs the
+# same stand-in, at the same time where both tests run)
+cp "$HERE/jsc_stand_in.cjs" "${OUT:?}/jsc_stand_in.cjs"
+export RULES_PROOF_JSC="${OUT:?}/jsc_stand_in.cjs"
 
 # ---- the pieces of the game, today's and as they were
 python3 "$HERE/cut.py" "$S" "${OUT:?}/cut" || { echo "BROKEN: the game's sources could not be cut"; exit 2; }
@@ -198,7 +201,7 @@ echo "  with no table at all between the two halves: $RushMs ms with it on, $Rus
 [ "$OnMs" -lt $((WasMs / 5)) ] && good "real-book-wait-gone ($OnMs ms for $WasMs)" || bad "real-book-wait: $OnMs ms with the switch on, $WasMs before"
 [ "$RushMs" -lt $((RushWas * 3 + 500)) ] && good "real-book-never-longer ($RushMs ms for $RushWas with no table between)" || bad "real-book-never-longer: $RushMs ms with the switch on and no table between, $RushWas before"
 
-Left="$(pgrep -f "$HERE/jsc_stand_in.cjs" | wc -l)"
+Left="$(pgrep -f "${OUT:?}/jsc_stand_in.cjs" | wc -l)"
 [ "$Left" = 0 ] && good "no-helper-left-running" || bad "no-helper-left: $Left of the proof's helpers still run"
 echo "$Checks checks, $Faults faults"
 [ "$Faults" = 0 ] && echo PASS || { echo FAIL; exit 1; }
