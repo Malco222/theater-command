@@ -163,6 +163,17 @@ namespace SeaVeils
 			return std::any_of(Spouts.begin(), Spouts.end(), [&](const Spout& S) { return T + Ahead - S.T < SpoutLasts && Eye.Z < S.High && std::hypot(Eye.X - S.X, Eye.Y - S.Y) < 0.32 * S.High + 10.0; });
 		}
 
+		/** Whether oil the show has set alight burns at T on the water between Eye and To. */
+		bool Flames(double T, const Vec& Eye, const Vec& To) const
+		{
+			const double X = To.X - Eye.X, Y = To.Y - Eye.Y, Long2 = std::max(X * X + Y * Y, 1.0);
+			return std::any_of(Slicks.begin(), Slicks.end(), [&](const Oil& O)
+			{
+				const double K = std::clamp(((O.X - Eye.X) * X + (O.Y - Eye.Y) * Y) / Long2, 0.0, 1.0);
+				return T >= O.T && T < O.Until && std::hypot(Eye.X + K * X - O.X, Eye.Y + K * Y - O.Y) < 0.42 * O.Wide;
+			});
+		}
+
 	private:
 		static constexpr double Rad = 3.14159265358979323846 / 180.0;
 		/** Seconds a battleship's cloud is more than a haze (naval_heavy: thick 3 s, gone after 45), a fire set by a hit burns (a
