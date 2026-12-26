@@ -17,7 +17,7 @@ import { burnOf, groundHelps, lately, restingOver } from './groundstaff';
 import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
 import { lookAt, whatIf } from './look';
 import { oddsWord } from './seaplan';
-import { NAVY, atSea, fleetName, inPassage, numberWord, seaRoutes, shipCount } from './navy';
+import { NAVY, atSea, fleetName, inPassage, numberWord, seaRoutes, shipCount, whyNotEscort } from './navy';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
 import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, laneShutSea, lanesTo, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
@@ -168,6 +168,8 @@ export interface DryHelp {
   peace?: boolean;
   /** Where the most of it goes: said after what would bring more in. */
   drain?: boolean;
+  /** The fleet that would save the most of what raiders sink on a lane: the page gives it the door to that fleet's page. */
+  escort?: { id: number; name: string };
   /** Something to order on the RESEARCH screen: the page gives it a button that opens it. */
   research?: boolean;
   /** An order to the air groups (release 2, groundstaff.ts): the page gives it the button that stands the quiet ones down, or puts those that rest back on patrol. */
@@ -275,8 +277,8 @@ function seaShutNow(g: Game, nat: string, z: number, oilShort: boolean): SeaShut
   };
 }
 
-/** A lane or a purchase that brings less than it could, or null. */
-function laneHelp(g: Game, nat: string, l: Lane, good: Good, oilShort = false): DryHelp | null {
+/** A lane or a purchase that brings less than it could, or null. `whole`: for the page, which also names the fleet that would guard it best; the chief's row, asked at every click, leaves that search out. */
+function laneHelp(g: Game, nat: string, l: Lane, good: Good, oilShort: boolean, whole: boolean): DryHelp | null {
   const full = l.full[good], lost = full * (1 - l.flow);
   if (full < 0.05 || lost < 0.3) return null;
   if (l.state === 'cut' || l.state === 'idle') {
@@ -290,7 +292,33 @@ function laneHelp(g: Game, nat: string, l: Lane, good: Good, oilShort = false): 
     return { head: up(l.name), text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}${shut ? ` ${shut.text}` : ''}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}), ...(shut?.sea ? { sea: shut.sea } : {}), ...(shut?.holder ? { holder: shut.holder } : {}) };
   }
   if (l.kind !== 'sea') return { head: up(l.name), text: `${up(l.name)} is losing ${num(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
-  return { head: `Raiders on ${l.name}`, text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
+  // (26 December 2026, Britain of May 1942: "Up to 11.7 a month ... ESCORT THIS LANE", and the best of its fleets would
+  // have saved 0.4. What the row promises is what that fleet brings through; where none does, it is said as a loss.)
+  const sunk = `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month.`, best = whole ? bestEscort(g, nat, l.id, good) : null;
+  if (!best) return { head: `Lost to raiders  \u00B7  ${num(lost)} a month`, text: `${sunk} ${whole ? 'No fleet of yours can save much of it: more' : 'More'} destroyers would${whole ? '' : ' save part of it'}, and fewer enemy submarines.`, gain: 0, region: -1, drain: true };
+  return { head: `Raiders on ${l.name}`, text: `${sunk} With ${fleetName(best.fleet)} as its escort ${num(best.saves)} more would get through: ESCORT THIS LANE, on that fleet's page.`, gain: best.saves, region: -1, escort: { id: best.fleet.id, name: best.fleet.name } };
+}
+
+/** Less than this a month is not worth a fleet's while. */
+const WORTH = 0.3;
+
+/**
+ * The fleet of his that would bring the most of one good through as this lane's escort, with what it gives up elsewhere
+ * and the oil it would burn at sea taken off; null where none is worth it. One that is some lane's escort already, or
+ * sails for a standing job, is left where it is. Counted as the fleet's own page counts it (fleets.ts planEscort): the
+ * order is changed for the asking and put back.
+ */
+function bestEscort(g: Game, nat: string, lane: string, good: Good): { fleet: Fleet; saves: number } | null {
+  const comes = (): number => lanesTo(g, nat).reduce((sum, l) => sum + l[good], 0), now = comes();
+  let best: { fleet: Fleet; saves: number } | null = null;
+  for (const f of g.fleets) {
+    if (f.nat !== nat || f.stance === 'escort' || f.task || whyNotEscort(g, f, lane) !== null) continue;
+    const was = f.stance, had = f.lane, burnt = good === 'oil' ? fleetBurn(g, f).now : 0;
+    let saves = 0;
+    try { f.stance = 'escort'; f.lane = lane; saves = whatIf(() => comes() - now - (good === 'oil' ? fleetBurn(g, f).now - burnt : 0)); } finally { f.stance = was; if (had === undefined) delete f.lane; else f.lane = had; }
+    if (saves >= WORTH && saves > (best?.saves ?? 0)) best = { fleet: f, saves };
+  }
+  return best;
 }
 
 /** What a neutral sells this month that he could still bid for. `ways`: the open sea lanes, looked up once for all of them. */
@@ -309,7 +337,7 @@ function saleHelp(g: Game, nat: string, good: Good, ways: TradeCtx): DryHelp[] {
   return [{ head: 'For sale', text: `For sale this month, for ${inMonths(BARGAINS.term)}: ${list(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
 }
 
-function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
+function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx, whole: boolean): DryHelp[] {
   const out: DryHelp[] = [], b = v.oil;
   // His own fields: in other hands, set alight, or kept shut from the air.
   const mine = new Set<number>();
@@ -327,7 +355,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
       if (held >= 0.05) out.push({ head: `Bombers over ${at}`, text: `Enemy bombers keep ${pc(held)} of the oil works at ${at} shut: fighters based near them can stop the raids.`, gain: whole * held, region: r.id });
     }
   }
-  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'oil', shortNow(v.oil)); if (h) out.push(h); }
+  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'oil', shortNow(v.oil), whole); if (h) out.push(h); }
   // (A field that a stopped lane has just been said to turn on is not named twice.)
   const said = new Set(out.filter((h) => h.region >= 0).map((h) => h.region));
   const near = fieldsInReach(g, nat).filter((x) => !mine.has(x.r.id) && !said.has(x.r.id)).slice(0, 3);
@@ -360,7 +388,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   // the order that pulls it: groundstaff.ts. What standing the quiet groups down would save ranks with the other gains,
   // by its size; the groups that already stand down are said under "where it goes", however little the rest burn.)
   const ground = groundHelps(g, nat, air);
-  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ head: 'Quiet air groups', text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? {} : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}), ...(x.near ? { near: x.near } : {}) }); }
+  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? { head: 'Quiet air groups' } : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}), ...(x.near ? { near: x.near } : {}) }); }
   else if (air >= least) drains.push({ a: air, gain: 0, text: `Aircraft burn ${num(air)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
   // (The playtest of 25 December 2026: "the bigger saving on the page has no button". Where he has fleets at sea that he
   // can order in from the page, what that would save ranks with the other gains by its size, and is said also where
@@ -441,9 +469,9 @@ function savedInPort(g: Game, nat: string, them: FleetAtSea[]): number {
   return Math.max(0, them.reduce((n, x) => n + x.now - x.harbour, 0) - less);
 }
 
-function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
+function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx, whole: boolean): DryHelp[] {
   const out: DryHelp[] = [], b = v.sup;
-  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'sup', shortNow(v.oil)); if (h) out.push(h); }
+  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'sup', shortNow(v.oil), whole); if (h) out.push(h); }
   // Farms in his own towns (buildings.ts), counted where the builders could start on them today, and factories in ruins.
   const farm = CIVIC.lines.find((l) => !!l.sup);
   let towns = 0, wrecked = 0, worst = -1, most = 0;
@@ -472,8 +500,8 @@ function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHe
 }
 
 /** What he can do about it, what would bring the most first; then where the most of it goes; then what only a peace would bring, and what is lost for good (the page alone shows these two). */
-export function dryHelps(g: Game, nat: string, v: StoresView, good: Good, ways: TradeCtx = new Map()): DryHelp[] {
-  const all = (good === 'oil' ? oilHelps : supplyHelps)(g, nat, v, ways), rank = (h: DryHelp): number => (h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0);
+export function dryHelps(g: Game, nat: string, v: StoresView, good: Good, ways: TradeCtx = new Map(), whole = true): DryHelp[] {
+  const all = (good === 'oil' ? oilHelps : supplyHelps)(g, nat, v, ways, whole), rank = (h: DryHelp): number => (h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0);
   return all.map((h, i) => ({ h, i })).sort((a, b) => rank(a.h) - rank(b.h) || (a.h.drain ? 0 : b.h.gain - a.h.gain) || a.i - b.i).map((x) => x.h);
 }
 
@@ -483,7 +511,7 @@ const TOLD = 3;
 /** The row of the chief's list for one stock, or null while there is nothing to say. `tone` as every row's: 2 red, 1 amber, none plain. */
 export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: DryState, ways?: TradeCtx): { k: string; t: string; tip: string; tone?: number } | null {
   if (!state) return null;
-  const b = v[good], helps = dryHelps(g, nat, v, good, ways).filter((h) => !h.gone && !h.peace);
+  const b = v[good], helps = dryHelps(g, nat, v, good, ways, false).filter((h) => !h.gone && !h.peace);
   const drain = helps.find((h) => h.drain), first = helps.filter((h) => !h.drain).slice(0, drain ? TOLD - 1 : TOLD);
   const told = [...first, ...(drain ? [drain] : [])].map((h) => h.text);
   const into = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);

@@ -101,8 +101,8 @@ describe('the picture steps of the oil lane that a closed sea stops say what the
     expect(rows.some((r) => r.lines.join(' ').startsWith('Stopped: the southern oil lane'))).toBe(false);
     says('the stopped lane\'s entry is gone');
     const raid = rows.find((r) => r.lines.join(' ').startsWith('Raiders sink'))!;
-    expect([plain(raid.title), raid.lines.join(' ').trim()]).toEqual(['Raiders on the southern oil lane \u00B7 up to 2.4 a month', 'Raiders sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a fleet\'s page.']);
-    says('an entry titled "Raiders on the southern oil lane \u00B7 up to 2.4 a month" reads "Raiders sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a fleet\'s page."');
+    expect([plain(raid.title), raid.lines.join(' ').trim()]).toEqual(['Lost to raiders \u00B7 2.4 a month', 'Raiders sink 21% of what the southern oil lane carries, 2.4 a month. No fleet of yours can save much of it: more destroyers would, and fewer enemy submarines.']);
+    says('an entry titled "Lost to raiders \u00B7 2.4 a month" reads "Raiders sink 21% of what the southern oil lane carries, 2.4 a month. No fleet of yours can save much of it: more destroyers would, and fewer enemy submarines."');
     expect(comes()).toEqual({ heading: 'COMES IN EACH MONTH · 11.9', lane: ['The southern oil lane · 9', '79% getting through'] });
     says('under COMES IN EACH MONTH · 11.9 the line "The southern oil lane · 9" reads "79% getting through"');
   });
