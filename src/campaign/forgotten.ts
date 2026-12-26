@@ -115,7 +115,7 @@ export function fleetRow(g: Game, nat: string, staff: boolean, counted: (id: num
     k: `page:fleet:${x.fleet.id}`, t: one ? fit(`THE ${name} AWAITS YOUR ORDER`, `${name} AWAITS YOUR ORDER`, 'A FLEET AWAITS YOUR ORDER') : `${all.length} FLEETS AWAIT YOUR ORDER`,
     ...(hot ? { tone: 1, sort: 'near' } : { cls: 'fleets', n: all.length, said: `${one ? 'a fleet awaits' : `${all.length} fleets await`} your order` }),
     tip: `Under your own orders and with none to carry out, ${one ? 'this fleet lies' : 'these fleets lie'} in harbour: ${listed(rest ? [...told, `${numberWord(rest)} more`] : told)}.${why ? ` ${why}` : ''}`
-      + `${staff ? ` Your admirals leave ${one ? 'it' : 'them'} to you.` : ''} Give ${one ? 'it an order' : 'each an order'}${staff ? `, or press HAND BACK TO YOUR ADMIRALS on its page and they sail it again from next month` : ''}. A press opens ${one ? 'its page' : `the page of the ${x.fleet.name}`}.`,
+      + `${staff ? ` Your admirals leave ${one ? 'it' : 'them'} to you.` : ''} Give ${one ? 'it an order' : 'each an order'}${staff ? `, or press HAND BACK TO YOUR ADMIRALS on its page and they sail it again from next month` : ''}. Click to open ${one ? 'its page' : `the page of the ${x.fleet.name}`}.`,
   };
 }
 
@@ -263,7 +263,7 @@ export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] 
       // (A detachment named for its island says where it is in its own name: "299th Infantry, on Maui", not "on Maui on Maui".)
       tip: `${upFirst(names(x.corps))}${names(x.corps).endsWith(where(r)) ? '' : ` ${where(r)}`} ${one ? 'is' : 'are'} cut off from supply. ${whose} stores run out ${x.left === 1 ? 'this month' : 'next month'}, and then ${then}.`
         + `${way ? ` ${way}` : ` The way by sea is open again: your supply ships reach ${them} as next month opens.`}`
-        + ` ${off.ships ? `Or your ships can take ${off.ships < x.corps.length ? `${numberWord(off.ships)} of them` : them} off to ${placeName(g.regions[off.port].name)} this month: BY SEA on the army's tray.` : `No ship of yours can take ${them} off this month.`} A press takes ${them} in hand.`,
+        + ` ${off.ships ? `Or your ships can take ${off.ships < x.corps.length ? `${numberWord(off.ships)} of them` : them} off to ${placeName(g.regions[off.port].name)} this month: BY SEA on the army's tray.` : `No ship of yours can take ${them} off this month.`} Click to select ${them}.`,
     };
   });
   const more = live.slice(PLACES_TOLD);
@@ -271,7 +271,7 @@ export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] 
     const red = more[0].left <= 1, one = more.length === 1;
     out.push({
       k: `siege:${more[0].region}`, tone: red ? 2 : 1, ...(red ? { sort: 'last' } : {}), t: fit(`${count(more)} MORE CUT OFF ${one ? where(g.regions[more[0].region]).toUpperCase() : `AT ${more.length} PLACES`}`, 'MORE CORPS ARE CUT OFF OVERSEAS'),
-      tip: `Cut off from supply where only a ship can reach them, beside the places named above: ${listed(more.map((x) => `${x.corps.length} corps ${where(g.regions[x.region])}, with stores until ${x.left === 1 ? 'this month' : 'next month'} ends`))}. A press takes ${one ? 'them' : 'the first'} in hand.`,
+      tip: `Cut off from supply where only a ship can reach them, beside the places named above: ${listed(more.map((x) => `${x.corps.length} corps ${where(g.regions[x.region])}, with stores until ${x.left === 1 ? 'this month' : 'next month'} ends`))}. Click to select ${one ? 'them' : 'the first'}.`,
     });
   }
   if (gone.length) {
@@ -281,7 +281,7 @@ export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] 
     out.push({
       k: `siege:${gone[0].region}`, cls: 'withered', n, said: `${one ? 'a corps holds' : `${n} corps hold`} out with no stores ${place || 'overseas'}`,
       t: fit(`${corps(n)} HOLD${one ? 'S' : ''} OUT UNFED ${place.toUpperCase()}`.trimEnd(), `${corps(n)} HOLD${one ? 'S' : ''} OUT UNFED`),
-      tip: `Cut off and out of stores, ${one ? 'a corps of yours holds' : `${n} of your corps hold`} out${place ? ` ${place}` : `: ${listed(rest ? [...at, `the rest at ${numberWord(rest)} more ${rest === 1 ? 'place' : 'places'}`] : at)}`}. ${one ? 'It has' : 'They have'} withered as far as ${one ? 'it' : 'they'} will, cannot attack and ${one ? 'gets' : 'get'} no drafts until stores reach ${one ? 'it' : 'them'} by sea.${way ? ` ${way}` : ''} A press takes ${gone.length === 1 ? (one ? 'it' : 'them') : 'the first'} in hand.`,
+      tip: `Cut off and out of stores, ${one ? 'a corps of yours holds' : `${n} of your corps hold`} out${place ? ` ${place}` : `: ${listed(rest ? [...at, `the rest at ${numberWord(rest)} more ${rest === 1 ? 'place' : 'places'}`] : at)}`}. ${one ? 'It has' : 'They have'} withered as far as ${one ? 'it' : 'they'} will, cannot attack and ${one ? 'gets' : 'get'} no drafts until stores reach ${one ? 'it' : 'them'} by sea.${way ? ` ${way}` : ''} Click to select ${gone.length === 1 ? (one ? 'it' : 'them') : 'the first'}.`,
     });
   }
   return out;

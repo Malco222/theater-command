@@ -50,13 +50,13 @@ const kept = () => game().fleets.find((f) => f.nat === 'USA' && f.name === 'Paci
 const late = 'Navy: flew the Pacific Carrier Fleet\'s aircraft at ships off Wake Island, as you had planned no strike for them this month';
 
 describe('the picture steps of Your own carriers wait for you say what the rules give', () => {
-  it('loads its one saved game as written, with the switch on in the save and off in the ship list', () => {
+  it('loads its one saved game as written, with the switch on in the save and in the ship list', () => {
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(30);
     says('ONE launch, 30 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('deckswaitrule');
-    says('OFF in the ship list until the owner answers');
+    // (the row is on by the coordinator's choice of 26 December 2026, and the saved game carries the switch itself)
+    expect(SHIP).toContain('deckswaitrule');
+    says('ON in the ship list since 26 December 2026 by the coordinator\'s choice while the owner\'s card stood unanswered');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), decksWaitOn(g), TC().view().deckswait]).toEqual(['USA', 'June 1943', 3, true, true]);
@@ -77,7 +77,7 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     const row = mine()!;
     expect([row.t, row.tone, row.k]).toEqual(['YOUR CARRIERS CAN STRIKE A FLEET', 1, `page:${plan}`]);
     says('in amber: YOUR CARRIERS CAN STRIKE A FLEET');
-    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press opens the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
+    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: click to open the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
     says(`Its tip: "${row.tip}"`);
     expect(orders).toContain('press\tYOUR CARRIERS CAN STRIKE A FLEET');
     const p = TC().page(row.k.slice(5)) as Page, c = p.card!;
@@ -98,8 +98,8 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(orders.filter((l) => l === 'scroll-to\tSTRIKE FROM THE AIR')).toHaveLength(2);
     expect(orders).toContain('press\tATTACK');
     const attack = TC().page(`fleetattack:${f.id}:${foe.id}`) as unknown as { title: string; headline: string; top: { label: string }[]; sections: { heading: string; text?: string }[] };
-    expect([attack.title, attack.headline, attack.top.map((b) => b.label)]).toEqual(['ATTACK 4TH FLEET?', 'Very likely to win: 3.0 to 1, about 100% to win', ['SEND THEM IN', 'CALL IT OFF']]);
-    says('the card ATTACK 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win"');
+    expect([attack.title, attack.headline, attack.top.map((b) => b.label)]).toEqual(['ATTACK THE 4TH FLEET?', 'Very likely to win: 3.0 to 1, about 100% to win', ['SEND THEM IN', 'CALL IT OFF']]);
+    says('the card ATTACK THE 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win"');
     const fast = 'The 4th Fleet is a fast scouting force: left to your admiral at the month\'s end, it would most likely keep its distance. This order brings it to battle now.';
     expect(attack.sections.find((s) => s.heading === 'WORTH KNOWING')!.text!.startsWith(fast)).toBe(true);
     says(`Under WORTH KNOWING it begins: "${fast}" Its button SEND THEM IN is left alone`);
@@ -114,13 +114,16 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(TC().view().date).toBe('July 1943');
     expect(e.month.staff.map((x) => x.text)).toContain(late);
     says(`July 1943, and the month's card says who flew it: among your staff's lines "${late}"`);
-    // (Until 25 December 2026 a British landing at Zamboanga led this card and the strike was an entry among its rows;
-    // with the island rows on in the ship list the landing weighs less, and the strike is the card's lead story.)
+    // (Which story leads this card has moved with the ship list: a British landing at Zamboanga until 25 December 2026,
+    // the strike itself while only the island rows were on, and the landing again since "Grounded aircraft burn less"
+    // is on with them, 26 December 2026. The strike is then an entry among the card's rows.)
     const lead = e.month.lead!;
-    expect([lead.stamp, lead.headline, lead.line, lead.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', 'The 4th Fleet is struck from the air again', 'One cruiser and 2 destroyers of the 4th Fleet are sunk.', ['235 aircraft flew', '6 lost', '0 of theirs shot down']]);
-    expect(e.month.rows.some((r) => r.place === 'The 4th Fleet')).toBe(false);
-    says('the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air again", with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost" and "0 of theirs shot down"');
-    says('with the island rows on in the ship list the strike leads');
+    expect([lead.stamp, lead.headline]).toEqual(['WON', 'British troops land at Zamboanga from the sea']);
+    const hit = e.month.rows.find((r) => r.place === 'The 4th Fleet')!;
+    expect([hit.tag, hit.text, hit.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', '235 bombers struck the fleet at sea.', ['3 ships sunk']]);
+    says('in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea." with "3 ships sunk"');
+    says('The card leads with a British landing at Zamboanga, stamped WON');
+    says('the landing again since "Grounded aircraft burn less" is on with them');
     // July: the enemy fleet is still there, and the row is back.
     expect([mine()?.t, mine()?.tone]).toEqual(['YOUR CARRIERS CAN STRIKE A FLEET', 1]);
     says('the list again shows, in amber, YOUR CARRIERS CAN STRIKE A FLEET');
@@ -152,11 +155,13 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(TC().view().date).toBe('August 1943');
     expect(n.month.staff.some((x) => /Pacific Carrier Fleet/.test(x.text))).toBe(false);
     says('August 1943, and no line of your staff says the admirals flew the Pacific Carrier Fleet\'s aircraft: the strike was his own');
-    // August: only shipping is in reach. His admirals would fly it as the month ends, and no row asks him about it.
-    expect(decksWaiting(game(), 'USA').map((w) => [w.fleet.name, w.m])).toEqual([['Pacific Carrier Fleet', 'strike']]);
+    // August: no enemy fleet is in reach, and no row asks him about shipping. (Until 26 December 2026 his admirals
+    // would have flown at the shipping in the Marshalls here. With "Grounded aircraft burn less" on, Japan's fighters
+    // there are stood down, and a strike that meets none weighs under the admirals' bar, carriers.json ai.worth.)
+    expect(decksWaiting(game(), 'USA')).toEqual([]);
     expect(mine()).toBeUndefined();
     expect(list().some((r) => /CARRIER/.test(r.t))).toBe(false);
-    says('No row of the list speaks of the carriers now: only the enemy\'s shipping is in their reach, and that has no row');
+    says('No row of the list speaks of the carriers now: no enemy fleet is in their reach, and shipping has no row');
     // He holds them back: the strike wing's own page, and its order to rest and refit.
     expect(orders).toContain(`open-page\tgroup:${wing.id}`);
     const group = (): Page => TC().page(`group:${wing.id}`) as Page;
@@ -164,8 +169,8 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect([group().title, group().headline]).toEqual(['PACIFIC CARRIER FLEET STRIKE WING', '368 bombers aboard the Pacific Carrier Fleet']);
     says('the strike wing\'s own page, PACIFIC CARRIER FLEET STRIKE WING, headed "368 bombers aboard the Pacific Carrier Fleet"');
     const rest = orders0.find((r) => r.title === 'Rest and refit')!;
-    expect([rest.lines.join(' '), rest.buttons.map((b) => [b.label, b.act])]).toEqual(['Stands down: it regains 35% readiness a month in place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour.', [['GIVE THIS ORDER', `job:${wing.id}:rest`]]]);
-    says('Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour." with the button GIVE THIS ORDER');
+    expect([rest.lines.join(' '), rest.buttons.map((b) => [b.label, b.act])]).toEqual(['Stands down: it regains 35% readiness a month in place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour. Stood down it is not counted over a battle, and from the month after the order it burns a quarter of its oil.', [['GIVE THIS ORDER', `job:${wing.id}:rest`]]]);
+    says('Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour. Stood down it is not counted over a battle, and from the month after the order it burns a quarter of its oil." with the button GIVE THIS ORDER');
     // (the one button of that page with those words: the step's press finds it)
     expect(group().sections.flatMap((s) => s.rows).flatMap((r) => r.buttons).filter((b) => b.label === 'GIVE THIS ORDER')).toHaveLength(1);
     expect(orders).toContain('press\tGIVE THIS ORDER\tdoes');

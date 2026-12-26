@@ -102,6 +102,8 @@ namespace SeaLookSwitches
 		// ships went down, drawn out in streaks down the wind)
 		{ "TheaterSeaOil=", "0", "own", "oil", true },
 		{ "TheaterSeaHull=", "0", "own", "hull sea", true },
+		// (and the water that closes over one of them going down, Battle/SeaClosing.h: torn white along the line it cuts her in)
+		{ "TheaterSeaSinkFoam=", "0", "own", "sinking", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
@@ -148,6 +150,9 @@ namespace SeaLookSwitches
 		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },
 		// (and those guns turn to the aircraft they fire at, Battle/ShipGunMounts.h)
 		{ "TheaterSeaGunsTurn=", "0", "with Guns", "light guns", true },
+		// (and "make sure all cannons can move around and shoot in a realistic range of motion": the bigger guns along her sides turn
+		// and fire at the ships and the aircraft on their own side, Battle/ShipSideGuns.h)
+		{ "TheaterSeaSideGuns=", "0", "with GunsTurn", "light guns", true },
 		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
 		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
 		// (and those men run to their posts when the gong rings, Battle/ShipCrewStations.h)
@@ -164,6 +169,9 @@ namespace SeaLookSwitches
 		// (and "Make the water missed shots dramatic", "Make the waves dynamic hitting the hull": a bow filmed as it goes into a sea,
 		// and a deck as the water of a near miss comes down on its men, Battle/SeaPlunge.h and Battle/SeaSoak.h)
 		{ "TheaterSeaDrench=", "0", "with Grand", "grand", true },
+		// (a thought of our own, 26 December: each big ship's shells throw up water of their own colour, so that he can tell whose
+		// fall beside the enemy, Battle/SeaDye.h)
+		{ "TheaterSeaDye=", "0", "with Splashes", "splashes", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

@@ -359,10 +359,11 @@ namespace LandTree
 					{
 						const bool bGround = C == 0 || C == Across - 1;
 						const Vec P = On + Over * (W * At[C]) + Vec{ 0, 0, bGround ? std::min(-0.35, Crest - 0.3) * std::min(1.0, 0.4 + 2.0 * (1.0 - F)) : Crest - 0.9 * W * Falls[C] };
-						// (where it leaves the trunk it takes the light as the trunk there does)
-						const Vec N = Way(Way(Over * At[C] + Vec{ 0, 0, 0.9 - 0.65 * Falls[C] } + Side * 0.4) * std::min(1.0, 0.35 + 1.6 * F) + Side * std::max(0.0, 0.65 - 1.6 * F));
+						// (where it leaves the trunk it takes the light as the trunk there does, and it is as dark as the trunk's own foot:
+						// paler and turned to the sky, a winter wood's roots stood round black trunks as grey fins)
+						const Vec N = Way(Way(Over * At[C] + Vec{ 0, 0, 0.6 - 0.4 * Falls[C] } + Side * 0.4) * std::min(1.0, 0.35 + 1.6 * F) + Side * std::max(0.0, 0.65 - 1.6 * F));
 						const double Low = bGround ? 0.5 : 1.0 - 0.8 * Falls[C];
-						Now[C] = Put(M, P, N, Times(Blend(Bark, Moss, 0.4 + 0.45 * F), Low * (0.84 + 0.16 * Rough(P.X * 5.0, P.Y * 5.0, P.Z * 2.0, 0xBA4C)) * (Of == Rind::Birch ? 0.6 : 0.9)));
+						Now[C] = Put(M, P, N, Times(Blend(Bark, Moss, 0.25 + 0.45 * F), Low * (0.84 + 0.16 * Rough(P.X * 5.0, P.Y * 5.0, P.Z * 2.0, 0xBA4C)) * (Of == Rind::Birch ? 0.5 : 0.72)));
 						OnRind(M, Of, Shift + 0.2 * C, Off / Wide);
 					}
 					if (B > 0)

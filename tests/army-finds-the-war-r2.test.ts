@@ -134,7 +134,10 @@ describe('an army with no enemy near it and no front that wants it', () => {
     }
     const n = camps.reduce((q, x) => q + x.send.length, 0), r = row(FAR)!, at = camps.map((x) => g.regions[x.front.region].name);
     expect(r.k).toBe('page:moves');
-    expect(r.tip).toMatch(/^\d+ of your \d+ divisions stand where no enemy is, most of them at Washington, .+, and no front is short of them\. Your ships could bring \d+ corps to .+\. From there a landing can reach \d+ shores held by Germany, .+ among them\. Open MOVE THE ARMY and send them at one press\.$/);
+    // (With the way to an enemy overseas switched on, row wayover, it names the crossing that leads to the enemy himself.)
+    expect(r.tip).toMatch(/^\d+ of your \d+ divisions stand where no enemy is, .+, and no front is short of them\. Your staff sees a way to Germany itself: from .+ to .+ marches from Berlin\.(?: You cannot see yet who holds .+\.)? Open MOVE THE ARMY: MAKE THIS THE PLAN gathers five corps there at one press\.$/);
+    act('wayoverrule:off');
+    expect(row(FAR)!.tip).toMatch(/^\d+ of your \d+ divisions stand where no enemy is, most of them at Washington, .+, and no front is short of them\. Your ships could bring \d+ corps to .+\. From there a landing can reach \d+ shores held by Germany, .+ among them\. Open MOVE THE ARMY and send them at one press\.$/);
     expect(quietRowClass(r).id).toBe('faraway');
     const s = page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!;
     expect(s.rows.map((x) => x.title)).toEqual(camps.map((x, i) => `${at[i]}  \u00B7  ${x.send.length} corps`));
@@ -163,7 +166,7 @@ describe('an army with no enemy near it and no front that wants it', () => {
     const g = alone((x) => { const paris = x.byName.Paris; Object.assign(x.flags, { 'aim:open': 1, 'aim:at': paris.id }); if (!atWar(x, 'USA', paris.ctrl)) paris.ctrl = 'GER'; });
     const camp = planSea(g, planReserves(g))!.goals.find((x) => x.gather && x.gather.length > 3)!, paris = g.byName.Paris;
     const far = (id: number): number => Math.hypot(g.regions[id].x - paris.x, g.regions[id].y - paris.y), near = [...camp.gather!].sort((a, b) => far(a) - far(b))[0];
-    const lines = page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!.rows.find((x) => x.title.startsWith(g.regions[camp.front.region].name))!.lines.join(' ');
+    const lines = page().sections.find((x) => /^GATHER FOR (?:A|ANOTHER) LANDING$/.test(x.heading))!.rows.find((x) => x.title.startsWith(g.regions[camp.front.region].name))!.lines.join(' ');
     expect(lines).toContain(`, ${placeName(g.regions[near].name)}, `);
     expect(lines).toContain(` among them, and ${placeName(g.regions[near].name)} is the nearest to Paris.`);
   }, 60000);
@@ -172,7 +175,7 @@ describe('an army with no enemy near it and no front that wants it', () => {
   // island off Sumatra, three months away, since most shores of all were in reach of it. "Medan is the nearest to Rome.")
   it('gathers where a landing brings it nearer to his next aim, and calls no far shore the nearest to it', () => {
     const aimed = (at: number) => alone((x) => { Object.assign(x.flags, { 'aim:open': 1, 'aim:at': at }); });
-    const camps = (g: Game) => planSea(g, planReserves(g))!.goals.filter((x) => x.gather), said = (): string => page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!.rows.map((x) => x.lines.join(' ')).join(' ');
+    const camps = (g: Game) => planSea(g, planReserves(g))!.goals.filter((x) => x.gather), said = (): string => page().sections.find((x) => /^GATHER FOR (?:A|ANOTHER) LANDING$/.test(x.heading))!.rows.map((x) => x.lines.join(' ')).join(' ');
     const free = alone(), aim = free.byName.Rome.id, rome = aimed(aim);
     expect(atWar(rome, 'USA', rome.regions[aim].ctrl)).toBe(true);
     expect(camps(rome).length).toBeGreaterThan(0);

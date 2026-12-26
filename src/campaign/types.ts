@@ -392,6 +392,8 @@ export interface Pledge {
   met?: 1;
   lost?: 1;
   late?: 1;
+  /** Goods: the way was shut last month, so nothing went, by nobody's fault. Shut a second month running, the promise falls away. */
+  shut?: 1;
   /** The player made the attack too early for it to count, and has been told. */
   early?: 1;
   /** The player has reminded the ally of it: it thinks twice before it goes back on it. */
@@ -419,7 +421,7 @@ export interface AllyLetter {
 }
 
 /** What the player can do that other countries remember (goodname.ts; the weights are goodname.json's). */
-export type DeedKind = 'kept' | 'broke' | 'came' | 'stood' | 'answered' | 'silent' | 'refused' | 'declined' | 'struck' | 'truceKept' | 'truceBroke' | 'left' | 'walked' | 'ownPeace' | 'turned' | 'freed';
+export type DeedKind = 'kept' | 'broke' | 'came' | 'stood' | 'answered' | 'silent' | 'refused' | 'declined' | 'struck' | 'truceKept' | 'truceBroke' | 'left' | 'walked' | 'ownPeace' | 'sidePeace' | 'leftIn' | 'turned' | 'freed';
 export interface Deed { kind: DeedKind; turn: number; /** The countries it was done to. */ to?: string[] }
 
 /** What the world remembers of the player, and how he stands in his alliance or outside it (goodname.ts, allycalls.ts, ownroad.ts; release 2, with its switch on). */
@@ -428,6 +430,12 @@ export interface NameBook {
   /** How each country saw him as last told: 1 a friend, 0 neither, -1 an enemy; and the month that changed, for a month or two. */
   seen: Record<string, number>;
   moved?: Record<string, number>;
+  /** The enemies he was at war with as the book was last gone over: a war that ended while his allies fight on is his own peace (ownroad.ts). */
+  foes?: string[];
+  /** The allies that went to war because he asked ("Join my war"), as `ally:enemy`, with the month each declared: one of them left to fight that war alone remembers it longest. */
+  brought?: Record<string, number>;
+  /** Where each country would stand without his deeds, as last gone over (1, 0, -1): one that changed sides there did not change its mind over what he did. */
+  based?: Record<string, number>;
   /** The month it was last gone over; the truces he stood in then, by the month they were signed. */
   at?: number;
   truces?: Record<string, number>;
@@ -437,6 +445,8 @@ export interface NameBook {
   called?: number;
   shrugged?: number;
   helped?: number;
+  /** The month of his own last blow at an enemy of his alliance, as the months' closes saw it: a saved war keeps only its last fights, about a year of a busy one. */
+  blow?: number;
   /** Notice given to his alliance: the month he goes, and which it is. */
   notice?: { due: number; from: string };
   /** The allies he had, by the month he left them. */

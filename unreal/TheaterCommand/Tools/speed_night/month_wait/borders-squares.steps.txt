@@ -1,0 +1,236 @@
+# borders-squares.steps.txt (speed thread, 26 December 2026; asked by the whole-game thread): the stop of a frame as a province falls, with
+# the campaign map's borders laid whole each time (tc.Speed.BordersSquares 0, as it comes) and by squares of country (1), and what the
+# squares cost the draw thread while the map only stands there. One war opened FOUR times in one launch, 0, 1, 1, 0. Flown by the piece
+# speed-borders of night-speed.sh, which unpacks the saved war beside a copy of this file. The switch is the whole-game thread's
+# (32c3c4103 on claude/project-thread-an58ml); it is read each time the borders are laid.
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0.
+# The war: Germany's of September 1943. Played by the game's rules in the cloud, 17 provinces change hands in its September and 18 in
+# its October, in Russia, the Pacific, China and Africa. September's tour is left to play, where the ink runs over a province
+# and its border follows late in the second; October is hurried, where the borders are laid once, three frames after the month's picture.
+# The view held still: Berlin from far. The borders are one model over the whole world, so all of its draws are asked for wherever
+# the eye stands, unless tc.Speed.MapRuns is at 1 (the graphics thread's; 0 as it comes): so the view is held both ways, each with the
+# borders and without them (tc.Speed.ProbeHide), and each block prices them by itself, the Mac's heat left out.
+# And the stop a frame after a month's end, in the same launch: everything on the table but the ground and the armies is laid in one frame
+# (tc.Speed.RestSpread 0, as it comes: 153 ms at the middle and 721 at worst on 24 December) or in thirteen parts, a few a frame (1; the
+# whole-game thread's f1b5447a6), and so is each stop of the tour (2; its 28c8a40ab; 0.4 s in one frame today). 2 holds 1, and in a game
+# that has only 1 it is that. November 1943 ends hurried and December with its tour, one each way in each opening, the other way round in
+# every second one, so that each month is laid twice each way, once with either kind of borders (14 and 8 provinces change hands). In a
+# game without that switch the piece leaves the lines between "from here" and "to here" out.
+# And the paint of the provinces that changed hands, in the same months (the whole-game thread's tc.Speed.PaintPatches, ad89c53fb; 0 as it
+# comes: one box round all of them, 77 ms at the middle and 175 at worst on 24 December; 1: only the provinces themselves). It takes turns
+# from month to month, September 0, 1, 0, 1 over the four openings and October 1, 0, 1, 0: so each month is laid twice each way, once with
+# either kind of borders, and each opening has one month each way, so that the borders' own figures bear the same share of it. In November
+# and December it is at 0. Read with paintpatches.py. In a game without that switch the piece leaves its steps out.
+# Read with bordersquares.py beside night-speed.sh. To look at: the pictures of Berlin, and those after each month, the switch at 1
+# beside 0: the same frontiers, not one line missing, doubled or left behind at its old place.
+# block 1: the switch at 0 from the launch. The German war opens
+load	ger-1943-09-late-war.json	does
+# the view held still, the borders drawn, then the same without them
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=Borders
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+# the same with only what is in the picture sent: without the borders, then with them
+set	tc.Speed.MapRuns=1
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.MapRuns=0
+# September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=0
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, hurried
+set	tc.Speed.PaintPatches=1
+end-month
+end-month
+close
+set	tc.Speed.PaintPatches=0
+# (the rest of the table: from here)
+# November 1943 ends, hurried, the rest of the table in one frame
+set	tc.Speed.RestSpread=0
+end-month
+end-month
+close
+# December 1943 ends, its tour watched, the rest of the table in parts, at each stop too
+set	tc.Speed.RestSpread=2
+end-month	watched
+end-month	watched
+close
+set	tc.Speed.RestSpread=0
+# (the rest of the table: to here)
+# block 2: the switch at 1, then the same war again
+set	tc.Speed.BordersSquares=1
+load	ger-1943-09-late-war.json	does
+# the view held still, the borders drawn, then the same without them
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=Borders
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+# the same with only what is in the picture sent: without the borders, then with them
+set	tc.Speed.MapRuns=1
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.MapRuns=0
+# September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=1
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, hurried
+set	tc.Speed.PaintPatches=0
+end-month
+end-month
+close
+set	tc.Speed.PaintPatches=0
+# (the rest of the table: from here)
+# November 1943 ends, hurried, the rest of the table in parts
+set	tc.Speed.RestSpread=2
+end-month
+end-month
+close
+# December 1943 ends, its tour watched, the rest of the table in one frame, at each stop too
+set	tc.Speed.RestSpread=0
+end-month	watched
+end-month	watched
+close
+set	tc.Speed.RestSpread=0
+# (the rest of the table: to here)
+# block 3: the switch at 1, then the same war again
+set	tc.Speed.BordersSquares=1
+load	ger-1943-09-late-war.json	does
+# the view held still, the borders drawn, then the same without them
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=Borders
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+# the same with only what is in the picture sent: without the borders, then with them
+set	tc.Speed.MapRuns=1
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.MapRuns=0
+# September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=0
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, hurried
+set	tc.Speed.PaintPatches=1
+end-month
+end-month
+close
+set	tc.Speed.PaintPatches=0
+# (the rest of the table: from here)
+# November 1943 ends, hurried, the rest of the table in one frame
+set	tc.Speed.RestSpread=0
+end-month
+end-month
+close
+# December 1943 ends, its tour watched, the rest of the table in parts, at each stop too
+set	tc.Speed.RestSpread=2
+end-month	watched
+end-month	watched
+close
+set	tc.Speed.RestSpread=0
+# (the rest of the table: to here)
+# block 4: the switch at 0, then the same war again
+set	tc.Speed.BordersSquares=0
+load	ger-1943-09-late-war.json	does
+# the view held still, the borders drawn, then the same without them
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=Borders
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+# the same with only what is in the picture sent: without the borders, then with them
+set	tc.Speed.MapRuns=1
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.ProbeHide=
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+look-at	Berlin far
+set	tc.Speed.MapRuns=0
+# September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=1
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, hurried
+set	tc.Speed.PaintPatches=0
+end-month
+end-month
+close
+set	tc.Speed.PaintPatches=0
+# (the rest of the table: from here)
+# November 1943 ends, hurried, the rest of the table in parts
+set	tc.Speed.RestSpread=2
+end-month
+end-month
+close
+# December 1943 ends, its tour watched, the rest of the table in one frame, at each stop too
+set	tc.Speed.RestSpread=0
+end-month	watched
+end-month	watched
+close
+set	tc.Speed.RestSpread=0
+# (the rest of the table: to here)

@@ -171,14 +171,14 @@ describe('1. the patience card', () => {
     expect(atWar(g, 'USA', 'GER')).toBe(true);
     const v = rousedView(g)!;
     expect(v.over).toBe(true);
-    expect(v.lines[0]).toMatch(/^Your people's patience counts for nothing more: you stand with the Allies, at war with .*Germany/);
+    expect(v.lines[0]).toMatch(/^Your people's patience no longer counts: you stand with the Allies, at war with .*Germany/);
     // (the page's headline is one line of about 55 letters: the short form there, the whole sentence below it)
-    expect(v.head).toBe("Your people's patience counts for nothing more.");
+    expect(v.head).toBe("Your people's patience no longer counts.");
     for (const s of [ROUSED.card.you.overHead, ROUSED.card.them.overHead]) expect(s.length).toBeLessThanOrEqual(52);
     // Japan stands outside the Axis and has not been fought: that war is named as his to declare
     if (!atWar(g, 'USA', 'JAP') && g.nations.JAP.alive) {
       expect(v.lines.length).toBe(2);
-      expect(v.lines[1]).toMatch(/^You are at peace with Japan(: that war is yours to declare, or Japan's to bring\.|[^.:]*: those wars are yours to declare, or theirs to bring\.)$/);
+      expect(v.lines[1]).toMatch(/^You are at peace with Japan(: that war is yours to declare, or theirs to bring\.|[^.:]*: those wars are yours to declare, or theirs to bring\.)$/);
       expect(v.short).toMatch(/You are at peace with Japan/);
     }
     expect(v.lines.join(' ')).not.toMatch(/undefined|NaN|\{/);
@@ -304,12 +304,12 @@ describe('3. a power at war with his allies and at peace with him', () => {
     const jap = d.powers.find((p) => p.nat === 'JAP')!;
     expect(jap.atWar).toBe(false);
     expect(jap.note).toMatch(/^At war with .*United Kingdom/);
-    expect(jap.note).toMatch(/\. At peace with you: that war is (yours to declare, or )?Japan's to bring/);
+    expect(jap.note).toMatch(/\. At peace with you: that war is (yours to declare, or )?theirs to bring/);
     // a power he is at war with, and one of his own side, say no such thing
     for (const p of d.powers.filter((x) => x.nat === 'GER' || x.nat === 'UK')) expect(p.note, p.nat).not.toMatch(/At peace with you/);
     const card = TC.warPlan('JAP');
     expect(card.ok).toBe(true);
-    expect(card.lead).toMatch(/It is at war with .*United Kingdom.*, your all(y|ies): that war is yours to declare, or Japan's to bring\.$/);
+    expect(card.lead).toMatch(/It is at war with .*United Kingdom.*, your all(y|ies): that war is yours to declare, or theirs to bring\.$/);
     expect(JSON.stringify([jap, card])).not.toMatch(/undefined|NaN/);
     // the patience card, closed: one sentence for all he is still at peace with, Japan first, three by name at most
     const many = apart();

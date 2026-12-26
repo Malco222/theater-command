@@ -23,7 +23,7 @@
 import { airFleetsOf, airRange, kmTo, kmToSea } from './air';
 import { inCampaign } from './aircampaigns';
 import { allied, atWar } from './game';
-import { GROUNDED, groundedOn, standsDown } from './grounded';
+import { GROUNDED, groundedOn, restIsNew, restOrdered, standsDown } from './grounded';
 import { groupHolds, seaHold, seasContested } from './lanesea';
 import { RES, stores } from './resources';
 import { KEEP_REPORTS, KEEP_SEA } from './save';
@@ -170,7 +170,7 @@ export function burnOf(g: Game, nat: string, fs: AirFleet[]): { full: number; sa
 /** The player's first order: every quiet group rests and refits from now on. The groups it stood down, and what he is told. */
 export function standDownQuiet(g: Game, nat: string): { groups: AirFleet[]; note: string } {
   const P = parted(g, nat), groups = P.quiet;
-  for (const f of groups) { f.mission = 'rest'; f.target = -1; }
+  for (const f of groups) { restOrdered(g, f); f.mission = 'rest'; f.target = -1; }
   // (Nothing to stand down, and some are left up for the sea they cover: said, where "every group has flown" would not be true.)
   if (!groups.length) return { groups, note: P.held.length ? fill(S.didHeld, { seas: listed(P.seas.map((z) => seaWhat(g.seas[z].name))) }) : S.didNone };
   const one = groups.length === 1;
@@ -250,9 +250,15 @@ export function groundHelps(g: Game, nat: string, air: number): { text: string; 
   const out: { text: string; gain: number; order: 'down' | 'up'; near?: string }[] = [];
   const L = lately(g, nat), down = restingGroups(g, nat);
   if (down.length) {
-    const b = burnOf(g, nat, down), near = restingMissed(g, nat, L).map((x) => x.f), one = down.length === 1;
+    // (The groups stood down by an order of this month burn in full until the next has opened, grounded.ts: said apart.)
+    const fresh = down.filter((f) => restIsNew(g, f)), old = down.filter((f) => !restIsNew(g, f));
+    const near = restingMissed(g, nat, L).map((x) => x.f);
+    const said = (fs: AirFleet[], words: string): string => {
+      const b = burnOf(g, nat, fs), one = fs.length === 1;
+      return fill(words, { groups: up(groupsSaid(fs.length)), planes: Math.round(aircraft(fs)).toLocaleString('en-US'), stand: one ? 'stands' : 'stand', burn: one ? 'burns' : 'burn', now: num(b.full - b.saved), full: num(b.full) });
+    };
     out.push({
-      text: fill(S.down, { groups: up(groupsSaid(down.length)), planes: Math.round(aircraft(down)).toLocaleString('en-US'), stand: one ? 'stands' : 'stand', burn: one ? 'burns' : 'burn', now: num(b.full - b.saved), full: num(b.full) })
+      text: [old.length ? said(old, S.down) : '', fresh.length ? said(fresh, S.downNew) : ''].filter(Boolean).join(' ')
         + (near.length ? fill(S.near, { names: named(near) }) : ''),
       gain: 0, order: 'up',
       // (some of them, not all: where every resting group missed a fight, ALL BACK ON PATROL is that order)

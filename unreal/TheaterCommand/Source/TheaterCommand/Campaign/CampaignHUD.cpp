@@ -7934,7 +7934,7 @@ namespace
 											MakeDoor(4, TEXT("LEDGER"), TEXT("The ledger: where the money comes from, what the forces cost, and what every province gives. (5)"), [this]() { Controller->OpenLedger(); })
 										]
 									]
-									+ SHorizontalBox::Slot().AutoWidth()[MakeDoor(5, TEXT("HONOURS"), TEXT("The roll of honour: the formations that have made a name, and the men who have fallen."), [this]() { Controller->OpenRoll(); })]
+									+ SHorizontalBox::Slot().AutoWidth()[MakeDoor(5, TEXT("HONORS"), TEXT("The roll of honor: the formations that have made a name, and the men who have fallen."), [this]() { Controller->OpenRoll(); })]
 								]
 							]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
@@ -8121,7 +8121,7 @@ namespace
 										SNew(SHorizontalBox)
 										+ SHorizontalBox::Slot().FillWidth(1.0f)
 										[
-										MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat colour; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })
+										MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat color; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })
 										]
 										// (release 2, screen pieces: folds the small map and its buttons to the tab)
 										+ SHorizontalBox::Slot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)[SmallMapFoldButton()]
@@ -8142,7 +8142,7 @@ namespace
 									[
 										SNew(SHorizontalBox)
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { Controller->GoToCapital(); })]
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat colour; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat color; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })]
 										// (release 2, screen pieces: folds the small map and its buttons to the tab)
 										+ SHorizontalBox::Slot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)[SmallMapFoldButton()]
 									]
@@ -12151,7 +12151,7 @@ namespace
 					}
 					TrayOrders->AddSlot()
 					[
-						FleetButton(TEXT("RETURN TO HARBOUR"), Army.FleetStance == TEXT("port"), Army.FleetHomeWhy, !Army.FleetHomeTip.IsEmpty() ? Army.FleetHomeTip : FString(TEXT("Safe from the enemy fleet, and takes no part at sea.")),
+						FleetButton(TEXT("RETURN TO HARBOR"), Army.FleetStance == TEXT("port"), Army.FleetHomeWhy, !Army.FleetHomeTip.IsEmpty() ? Army.FleetHomeTip : FString(TEXT("Safe from the enemy fleet, and takes no part at sea.")),
 							[this]() { if (Controller.IsValid()) { Controller->FleetToHarbour(); } })
 					];
 					if (Army.bFleetGrand)
@@ -12172,7 +12172,7 @@ namespace
 						TrayOrders->AddSlot().Padding(6.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
-							.ToolTipText(FText::FromString(TEXT("The fighters and strike aircraft its carriers bring. Send them to search a sea for the enemy, to strike a fleet your side has found, or to raid ships in a harbour.")))
+							.ToolTipText(FText::FromString(TEXT("The fighters and strike aircraft its carriers bring. Send them to search a sea for the enemy, to strike a fleet your side has found, or to raid ships in a harbor.")))
 							.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenFleetWings(); } return FReply::Handled(); })
 							[
 								SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
@@ -14733,7 +14733,7 @@ namespace
 				const FGlanceAir& Air = Shelves.Air;
 				ProvinceBox->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
 				[
-					ShelfHead(TEXT("aa"), TEXT("AIR DEFENCE"), Air.Level > 0 ? FString::Printf(TEXT("guns level %d"), Air.Level) : FString(TEXT("no guns built")))
+					ShelfHead(TEXT("aa"), TEXT("AIR DEFENSE"), Air.Level > 0 ? FString::Printf(TEXT("guns level %d"), Air.Level) : FString(TEXT("no guns built")))
 				];
 				TSharedRef<SVerticalBox> Inside = SNew(SVerticalBox);
 				Inside->AddSlot().AutoHeight()
@@ -15982,7 +15982,7 @@ namespace
 		/** (tc.UI.SlimBar) The slim bar: BUILD, FORCES, MONEY, RESEARCH and DIPLOMACY in one low row, and MENU for the rest. */
 		TSharedRef<SWidget> SlimDoors()
 		{
-			const TSharedRef<SWidget> MenuDoor = SlimDoor(35, TEXT("MENU"), TEXT("Generals, spies, honours, the Guide, the options, and saving, loading or a new war. The number is what is waiting there."),
+			const TSharedRef<SWidget> MenuDoor = SlimDoor(35, TEXT("MENU"), TEXT("Generals, spies, honors, the Guide, the options, and saving, loading or a new war. The number is what is waiting there."),
 				[this]() { Controller->ToggleSlimMenu(); }, [this]() { return SlimSpies() + SlimLessons(); });
 			SlimMenuPiece = MenuDoor;
 			return SNew(SBorder).BorderImage(&ClearBrush).Padding(FMargin(0.0f))
@@ -16107,7 +16107,7 @@ namespace
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
-							SlimRow(5, TEXT("HONOURS"), TEXT(""), TEXT("The roll of honour: the formations that have made a name, and the men who have fallen."), [this]() { Controller->OpenRoll(); })
+							SlimRow(5, TEXT("HONORS"), TEXT(""), TEXT("The roll of honor: the formations that have made a name, and the men who have fallen."), [this]() { Controller->OpenRoll(); })
 						]
 						// ---- (release 2, tc.UI.DispatchLog: what the notice line has said lately, to read again)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
@@ -19334,6 +19334,19 @@ namespace
 				];
 		}
 
+		/** The same for a chance that is a range: its low end bright, and dim from there to its high end. */
+		TSharedRef<SWidget> RaidRangeMeter(float Low, float Top, const FLinearColor& Ink, float High)
+		{
+			const FLinearColor Dim(Ink.R, Ink.G, Ink.B, 0.42f);
+			return SNew(SBox).HeightOverride(High)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Low, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Ink)]
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Top - Low, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Dim)]
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(1.0f - Top, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))]
+				];
+		}
+
 		/** (The defences brief.) A place's anti-aircraft guns as three pips: brass up to the level, a hollow ring after it. */
 		TSharedRef<SWidget> GunPips(int32 Level, float Size, float Gap)
 		{
@@ -19492,7 +19505,7 @@ namespace
 			// The target, as the print a crew is briefed from.
 			const TSharedPtr<FSlateBrush> Painted = TargetPictureOf(Card.Target.Sort, false);
 			const TSharedPtr<FSlateBrush> Scene = Painted.IsValid() ? Painted : Card.Target.Picture.IsEmpty() ? nullptr : PortraitOf(Card.Target.Picture, true);
-			const FString KindWord = Card.Target.Sort == TEXT("factories") ? TEXT("FACTORIES") : Card.Target.Sort == TEXT("rail") ? TEXT("RAIL YARD") : Card.Target.Sort == TEXT("harbour") ? TEXT("HARBOUR")
+			const FString KindWord = Card.Target.Sort == TEXT("factories") ? TEXT("FACTORIES") : Card.Target.Sort == TEXT("rail") ? TEXT("RAIL YARD") : Card.Target.Sort == TEXT("harbour") ? TEXT("HARBOR")
 				: Card.Target.Sort == TEXT("airfield") ? TEXT("AIRFIELD") : Card.Target.Sort == TEXT("works") ? TEXT("FIELDWORKS") : Card.Target.Sort == TEXT("troops") ? TEXT("TROOPS")
 				: Card.Target.Sort == TEXT("fleet") ? TEXT("A FLEET") : TEXT("A TOWN");
 			// (a fleet is titled by its sea, with whose ships they are on the line below: the art director's round 32)
@@ -19783,14 +19796,14 @@ namespace
 							SNew(SHorizontalBox).ToolTipText(FText::FromString(Way.bChosen ? Card.Ticket : FString()))
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 							[
-								SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Way.Success * 100.0f)))).Font(Serif(TEXT("Bold"), 25)).ColorAndOpacity(BrightBrass)
+								SNew(STextBlock).Text(FText::FromString(Way.Chance.IsEmpty() ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Way.Success * 100.0f)) : Way.Chance)).Font(Serif(TEXT("Bold"), Way.Chance.IsEmpty() ? 25 : 19)).ColorAndOpacity(BrightBrass)
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(9.0f, 0.0f, 0.0f, 5.0f)
 							[
-								SNew(SPhraseText).Text(FText::FromString(Way.Verdict)).Face(Serif(TEXT("Bold"), 11)).Ink(Cream).Guess(130.0f) // (on to a second line where it must be, never cut)
+								SNew(SPhraseText).Text(FText::FromString(Way.Chance.IsEmpty() ? Way.Verdict : Way.ChanceSays)).Face(Serif(TEXT("Bold"), 11)).Ink(Cream).Guess(130.0f) // (on to a second line where it must be, never cut)
 							]
 						];
-						Inside->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaidMeter(Way.Success, BrightBrass, 4.0f)];
+						Inside->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Way.Chance.IsEmpty() ? RaidMeter(Way.Success, BrightBrass, 4.0f) : RaidRangeMeter(Way.Success, Way.ChanceTop, BrightBrass, 4.0f)];
 						auto Lost = [&](const TCHAR* Name, const FString& Says, float Share) -> TSharedRef<SWidget>
 						{
 							return SNew(SVerticalBox)
@@ -19892,14 +19905,14 @@ namespace
 					SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.Ticket))
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 					[
-						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Card.Success * 100.0f)))).Font(Serif(TEXT("Bold"), 44)).ColorAndOpacity(BrightBrass)
+						SNew(STextBlock).Text(FText::FromString(Card.Chance.IsEmpty() ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Card.Success * 100.0f)) : Card.Chance)).Font(Serif(TEXT("Bold"), Card.Chance.IsEmpty() ? 44 : 32)).ColorAndOpacity(BrightBrass)
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(16.0f, 0.0f, 0.0f, 9.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Card.Verdict)).Font(Serif(TEXT("Bold"), 20)).ColorAndOpacity(Cream)
+						SNew(STextBlock).Text(FText::FromString(Card.Chance.IsEmpty() ? Card.Verdict : Card.ChanceSays)).Font(Serif(TEXT("Bold"), Card.Chance.IsEmpty() ? 20 : 17)).ColorAndOpacity(Cream).AutoWrapText(true)
 					]
 				];
-				Forecast->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaidMeter(Card.Success, BrightBrass, 9.0f)];
+				Forecast->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Card.Chance.IsEmpty() ? RaidMeter(Card.Success, BrightBrass, 9.0f) : RaidRangeMeter(Card.Success, Card.ChanceTop, BrightBrass, 9.0f)];
 				// (who goes, and who rises to meet them)
 				{
 					int32 Able = 0;
@@ -22888,7 +22901,7 @@ namespace
 				};
 				Part(TEXT("factories"), Province.Factories);
 				Part(TEXT("land"), Province.Land);
-				Part(TEXT("harbour"), Province.Port);
+				Part(TEXT("harbor"), Province.Port);
 				Part(TEXT("oil"), Province.Oil);
 				Part(TEXT("capital"), Province.Capital);
 				LedgerProvinces->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
@@ -25130,14 +25143,14 @@ namespace
 				];
 				const TCHAR* Controls[][2] =
 				{
-					{ TEXT("Move the view"), TEXT("drag the table, or W A S D or the arrow keys; double-click a place to centre on it") },
+					{ TEXT("Move the view"), TEXT("drag the table, or W A S D or the arrow keys; double-click a place to center on it") },
 					{ TEXT("Zoom, turn and tilt"), TEXT("scroll, or + and -; drag with the right button, or Q and E") },
 					{ TEXT("Views"), TEXT("Shift with 6, 7, 8 or 9 keeps the view you are looking at; the key alone comes back to it") },
 					{ TEXT("The bare ground"), TEXT("hold B to lift every piece off the table; hold P to ink every province line") },
 					{ TEXT("Armies and fleets"), TEXT("click a flag or a fleet to take it in hand; right-click where it should go; Esc puts it down; Tab goes to the next army yet to move") },
 					{ TEXT("The month"), TEXT("Enter ends it; Space skips what is being shown") },
 					{ TEXT("Screens"), TEXT("1 to 5 open the top bar's; L forces, R report, O goals, C your capital, H how to play") },
-					{ TEXT("Map views"), TEXT("Y steps through them: flat colours, wealth, friend and foe, and the admiral's chart of the seas you have searched") },
+					{ TEXT("Map views"), TEXT("Y steps through them: flat colors, wealth, friend and foe, and the admiral's chart of the seas you have searched") },
 				};
 				for (const auto& Line : Controls)
 				{
@@ -25215,7 +25228,7 @@ namespace
 						Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
 						[
 							Folding(TEXT("Options.Credits"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
-							.Text(FText::FromString(TEXT("Sounds recorded by others and shared on freesound.org and Wikimedia Commons, used under Creative Commons licences and cut and mixed for this game. Every licence and link is in CREDITS.md, in the game's folder."))))
+							.Text(FText::FromString(TEXT("Sounds recorded by others and shared on freesound.org and Wikimedia Commons, used under Creative Commons licenses and cut and mixed for this game. Every license and link is in CREDITS.md, in the game's folder."))))
 						];
 						const FLinearColor Body(FColor::FromHex(TEXT("B4AB98"))); // (4.5 to 1 or better on the card)
 						for (const FCredited& Each : Credits)
@@ -26486,7 +26499,7 @@ namespace
 				// Its weight in a fight, what it is for, and its ground.
 				Lines->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 5.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("ATTACK %d      DEFENCE %d"), Note->Attack, Note->Defence))).Font(Typed(10, true)).ColorAndOpacity(BrightBrass)
+					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("ATTACK %d      DEFENSE %d"), Note->Attack, Note->Defence))).Font(Typed(10, true)).ColorAndOpacity(BrightBrass)
 				];
 				if (!Note->Role.IsEmpty())
 				{
@@ -26684,7 +26697,7 @@ namespace
 		TSharedRef<SWidget> MakeReportedCard(const FTrayCard& Card)
 		{
 			const FLinearColor Amber(FColor(232, 168, 62));
-			const FString Words = FString::Printf(TEXT("%d %scorps, about %d division%s"), Card.ReportedCorps, Card.KindId == TEXT("arm") ? TEXT("armoured ") : TEXT(""),
+			const FString Words = FString::Printf(TEXT("%d %scorps, about %d division%s"), Card.ReportedCorps, Card.KindId == TEXT("arm") ? TEXT("armored ") : TEXT(""),
 				Card.Divisions, Card.Divisions == 1 ? TEXT("") : TEXT("s"));
 			// (a bundle older than this card sends only the one line: it stands in for the parts)
 			const FString Source = Card.ReportedFrom.IsEmpty() ? Card.Reported
@@ -27267,7 +27280,7 @@ namespace
 						[
 							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(6.0f, 1.0f)).IsFocusable(false)
 							.Visibility(Card.bLook ? EVisibility::Collapsed : EVisibility::Visible)
-							.ToolTipText(FText::FromString(TEXT("Its service record: what it has done, its honours and its diary.")))
+							.ToolTipText(FText::FromString(TEXT("Its service record: what it has done, its honors and its diary.")))
 							.OnClicked_Lambda([this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->OpenRecord(Id); } return FReply::Handled(); })
 							[
 								SNew(STextBlock).Text(FText::FromString(TEXT("RECORD"))).Font(SmallCaps()).ColorAndOpacity(Muted)

@@ -21,7 +21,7 @@
 # ---- PART 1. America, December 1939: Japan demands Attu ----
 # 001: the saved game opens. The to-do list's first row, in amber: JAPAN DEMANDS ATTU. Its hover: "Japan demands Attu
 # and may sail for it from February 1940 on. It goes for Attu only while no division of yours stands there: your staff
-# reckons 1 more division there would hold it off. A press shows you Attu."
+# reckons 1 more division there would hold it off. Click to see Attu."
 load	usa-1939-12-japan-demands-attu.json	does
 # 002: that row pressed: the camera stands over Attu, at the far end of the Aleutians, with no corps on it
 press	JAPAN DEMANDS ATTU
@@ -32,8 +32,8 @@ press	COMPUTER COUNTRIES
 # 006
 press	BACK TO THE WAR
 # 007: the month ends: January 1940, no ERROR, no war. The row has turned red: "Japan demands Attu and may sail for it
-# any month now. It goes for Attu only while no division of yours stands there: your staff reckons 1 more division there
-# would hold it off."
+# any month now. It goes for Attu only while no division of yours stands there: your staff reckons 1 more division
+# there would hold it off. Click to see Attu."
 end-month		does
 
 # ---- PART 2. January 1940, answered: Fourth Army, one division, was shipped from San Francisco to Attu in December ----
@@ -46,9 +46,9 @@ press	JAPAN IS HELD OFF AT ATTU
 end-month		does
 
 # ---- PART 3. February 1940, never answered: Japan has declared war and sails ----
-# 011: the saved game opens. The first row, in red: JAPAN SAILS FOR ATTU. Its hover: "Japan is at war with you for Attu
-# and may land there any day. Your staff reckons 1 more division there would still hold it off, sent this month. While
-# it fights you alone it lands nowhere else of yours. A press shows you Attu."
+# 011: the saved game opens. The first row, in red: JAPAN SAILS FOR ATTU. Its hover: "Japan is at war with you for
+# Attu and may land there any day. Your staff reckons 1 more division there would still hold it off, sent this month.
+# While it fights you alone it lands nowhere else of yours. Click to see Attu."
 load	usa-1940-02-japan-sails-for-attu.json	does
 # 012: the row pressed: the camera stands over Attu
 press	JAPAN SAILS FOR ATTU
@@ -65,12 +65,12 @@ close
 # goes no further this month or the next."
 load	usa-1940-03-japan-offers-peace.json	does
 # 016: the row pressed: the room PEACE TALKS. Headline "Japan has offered you peace." Under Japan: "Japan has offered
-# you peace. The offer stands while it holds Attu and nothing more of yours. Its army goes no further this month or the
-# next." and "Japan would keep Attu, the ground it claimed. Everything else either side has taken goes back to its
+# you peace. The offer stands while it holds Attu and nothing more of yours. Its army goes no further this month or
+# the next." and "Japan would keep Attu, the ground it claimed. Everything else either side has taken goes back to its
 # owner.", then in amber "It would end your last war: your industry goes back to half speed, about 3,069 a month
-# less.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "And once it
-# holds more of yours than it demanded, it no longer signs for that ground alone, nor stops for it again: the war then
-# ends as any other does."
+# less.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "Whoever
+# breaks a truce finds nobody who signs with them for 12 months, and whoever breaks a peace they gave land for is at
+# war again with everyone they gave land to."
 press	JAPAN OFFERS PEACE
 # 017
 close

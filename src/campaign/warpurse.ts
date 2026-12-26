@@ -46,7 +46,7 @@ export function warPurse(g: Game, nat: string, on: string): string[] {
   if (n.atWar.length) return out;
   const sales = salesNow(g, nat);
   if (sales.length) {
-    out.push(`Your sales end. A country at war has no buyers: ${listed(sales.map((x) => yours(x.row)))} ${sales.length > 1 ? 'bring' : 'brings'} you ${shown(sales.reduce((s, x) => s + x.pays, 0))} a month today, and nothing from the day you declare.`);
+    out.push(`Your sales end. A country at war has no buyers: you earn ${shown(sales.reduce((s, x) => s + x.pays, 0))} a month today from ${listed(sales.map((x) => yours(x.row)))}, and nothing from the day you declare.`);
   }
   const now = atPeaceShare(g, nat), full = warFooting(g, nat);
   if (now < 1) {

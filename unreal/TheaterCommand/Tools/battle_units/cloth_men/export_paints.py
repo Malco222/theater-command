@@ -21,7 +21,8 @@ NEW = {
 OWN = {
     'GER': dict(piping='D8D6CC', can='454A40', tabs='8E9086', badge='A9A79C', shelter='5E5B40'),
     'USA': dict(shelter='6E6A48', badge='6A5A34'),
-    'UK': dict(shelter='5C5A3E', enamel='C9C8BE', badge='7A6A3C'),
+    # (brown enamel, the field service mug of the war's middle years: the white one was a scrap of paper on every man's back)
+    'UK': dict(shelter='5C5A3E', enamel='5E4330', badge='7A6A3C'),
     'FRA': dict(badge='6A5A34'),
     'POL': dict(badge='A9A79C'),
     'ITA': dict(badge='6A5A34'),

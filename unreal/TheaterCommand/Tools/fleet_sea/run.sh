@@ -61,7 +61,7 @@ if [ -x "$OUT/caps_test" ]; then
   step "caps_test" "$OUT/caps_test" "$OUT/caps.pgm"
   step "caps_test (the game's source)" "$OUT/caps_test" --source "$SRC"
 fi
-step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$HERE/scar_ink.cpp" "$SRC/Battle/ShipDecks.cpp" "$SRC/Battle/ShipGunMounts.cpp" "$SRC/Battle/ShipOpenings.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/SeaCaps.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/HullSea.cpp" "$SRC/Battle/HullWash.cpp" \
+step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$HERE/scar_ink.cpp" "$SRC/Battle/ShipDecks.cpp" "$SRC/Battle/ShipGunMounts.cpp" "$SRC/Battle/ShipOpenings.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/SeaCaps.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/HullSea.cpp" "$SRC/Battle/HullWash.cpp" "$SRC/Battle/SeaClosing.cpp" "$SRC/Battle/SeaDayCore.cpp" \
   "$SRC/Battle/ShipFineCore.cpp" "$SRC/Battle/ShipPaintCore.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/LandDome.cpp" "$SRC/Battle/SeaFilmSky.cpp" "$SRC/Effects/TheaterFxCore.cpp"
 if [ -x "$OUT/look" ] && [ -x "$OUT/scene_test" ]; then
   "$OUT/scene_test" "$ROOT/Content/Data/SeaBattles/samar.json" at=300 ship=1088 away=260 round=130 up=13 out="$OUT/samar.txt" > /dev/null

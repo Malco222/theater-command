@@ -38,14 +38,16 @@ import { guarantorsOf } from './guarantees';
 import { corpsKnown, sightOf } from './intel';
 import { founders, invites, leagueMembers, pathOptions, small, standsWith, whyNotInvite } from './league';
 import { raisable } from './manpower';
-import { NAVY, canPass, crossingsOf } from './navy';
+import { NAVY, canPass, crossingRisk, crossingsOf, seaPathTo, seaReading, seaSearch } from './navy';
 import { noScript } from './noscript';
 import { truceBars } from './parley';
 import { shipsWayWords } from './shipping';
+import { SEA_DANGER } from './seamarch';
 import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
 import { dealsOf, whyNoTrade } from './trade';
+import { wayNow } from './wayover';
 import { TOWN_WORTH, backIn, backSpan, townBooks, townGain } from './townworth';
 import { declarable } from './turn';
 import type { Corps, Game, Nation, Region } from './types';
@@ -381,6 +383,32 @@ const SHORE_NEAR = 1500;
 const SHORE_HOME = 4000;
 
 /**
+ * The friendly ground an army of his can come to: 1 where it is joined by land to one of his corps or to his capital, 2
+ * where his ships must carry it to a harbour first, by crossings that are not dangerous (seamarch.ts SEA_DANGER). (The
+ * playtest of whole campaigns, 26 December 2026: Germany's next aim was Qena, then Hurghada, for twelve months in two wars
+ * of six: beaches on the Red Sea that only Italy's Massawa looks at, with Suez in British hands and the whole army in
+ * Europe, while Alexandria lay across the water from Apulia.)
+ */
+function comesTo(g: Game, nat: string): Uint8Array {
+  const out = new Uint8Array(g.regions.length), walk: number[] = [], waters = new Set<string>();
+  const add = (id: number, how: number): void => { if (id >= 0 && !out[id] && allied(g, nat, g.regions[id].ctrl)) { out[id] = how; walk.push(id); } };
+  const byLand = (from: number, how: number): void => { for (let i = from; i < walk.length; i++) for (const j of g.regions[walk[i]].nb) add(j, how); };
+  add(g.nations[nat].capital, 1);
+  for (const c of g.corps) if (c.nat === nat && !c.dead && c.kind !== 'fort') add(c.reg, 1);
+  byLand(0, 1);
+  const ports = g.regions.filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl));
+  for (let i = 0; i < walk.length; i++) {
+    const r = g.regions[walk[i]], water = r.seas.join(',');
+    if (!r.port || !r.seas.length || waters.has(water)) continue;
+    waters.add(water);
+    const ways = seaSearch(g, nat, r, {}), had = walk.length;
+    for (const p of ports) if (!out[p.id]) { const path = seaPathTo(ways, p); if (path && crossingRisk(g, nat, path) < SEA_DANGER) add(p.id, 2); }
+    byLand(had, 2);
+  }
+  return out;
+}
+
+/**
  * The enemy shores his ships can reach this month, the best outlook first, by what he can see. They are the beaches his
  * own page reckons crossings to (navy.ts crossingsOf: enemy shore his army cannot march to), each by its safest
  * crossing, without those a closed sea, a lost sky or a want of ships bars today. The shores of a great power come
@@ -388,25 +416,28 @@ const SHORE_HOME = 4000;
  * its war with Japan was offered a foothold in Aysen, the south of Chile, which had joined the Axis; three games of
  * eight.) Where none of them does, the one nearer his own capital: Pearl Harbor and not Douala for a Japan whose enemies
  * sit in London and Washington. A shore that leads somewhere comes before one that does not: one with enemy ground
- * behind the beach, before an island that is all there is. Then, as his landing card orders its warnings: a beach whose
+ * behind the beach, before an island that is all there is; then one across the water from ground his army stands on, before
+ * one whose harbour his ships must carry it to first. Then, as his landing card orders its warnings: a beach whose
  * sea the enemy can close behind the force comes last, a whole island that can be cut off before it; then the shore
  * where he sees no army before one he cannot see, and that before one he sees defended, the fewer corps the better; then
  * the safer crossing. One where he sees as many corps as his ships carry in a month is no better for being near.
  */
-function shoresFor(g: Game, nat: string): Region[] {
+export function shoresFor(g: Game, nat: string): Region[] {
   if (shoresMemo && shoresMemo.g === g && shoresMemo.turn === g.turn && shoresMemo.nat === nat) return shoresMemo.shores;
-  const rows: { to: Region; side: number; end: number; cut: number; held: number; far: number; home: number; seen: number; risk: number }[] = [];
+  const rows: { to: Region; side: number; end: number; quay: number; cut: number; held: number; far: number; home: number; seen: number; risk: number }[] = [];
   const great = majorsOf(g), lift = g.nations[nat].sealift, own = g.nations[nat].capital;
   // (Each beach once, by the safest way to it.)
-  for (const x of lift > 0 ? crossingsOf(g, nat, { every: true }) : []) {
+  const come = lift > 0 ? seaReading(g, () => comesTo(g, nat)) : null;
+  for (const x of come ? crossingsOf(g, nat, { every: true }) : []) {
+    if (!come![x.from.id]) continue; // (An ally's harbour that no corps of his can come to is no way there for him.)
     const s = seenAt(g, nat, x.to), hold = x.account.hold, seat = g.nations[x.to.ctrl]?.capital ?? -1;
     rows.push({
-      to: x.to, side: Number(!great.includes(x.to.ctrl)), end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,
+      to: x.to, side: Number(!great.includes(x.to.ctrl)), end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), quay: come![x.from.id], cut: hold.open ? 0 : hold.island ? 1 : 2,
       held: Number(s.known && s.corps + s.forts >= lift), far: seat < 0 ? 2 : Math.min(2, Math.floor(km(g, x.to.id, seat) / SHORE_NEAR)), home: own < 0 ? 0 : Math.floor(km(g, x.to.id, own) / SHORE_HOME),
       seen: !s.known ? 1 : s.corps + s.forts ? 1 + s.corps + s.forts : 0, risk: x.account.risk,
     });
   }
-  rows.sort((a, b) => a.side - b.side || a.end - b.end || a.cut - b.cut || a.held - b.held || a.far - b.far || a.home - b.home || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
+  rows.sort((a, b) => a.side - b.side || a.end - b.end || a.quay - b.quay || a.cut - b.cut || a.held - b.held || a.far - b.far || a.home - b.home || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
   shoresMemo = { g, turn: g.turn, nat, shores: rows.map((x) => x.to) };
   return shoresMemo.shores;
 }
@@ -741,7 +772,13 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
     case 'capital': { const t = fairTargets(g, nat, AIMS.take.odds).find((x) => !!x.capitalOf && x.r.id !== not); return t ? { at: t.r.id, need: 0 } : null; }
     case 'theatre': { const at = stretchFor(g, nat, spot, not, lean); return at === null ? null : { at, need: 0 }; }
     case 'road': { const at = capitalFor(g, nat, not, lean); return at === null ? null : { at, need: 0 }; }
-    case 'landing': { const r = shoresFor(g, nat).find((x) => x.id !== not); return r ? { at: r.id, need: 0 } : null; }
+    case 'landing': {
+      // (The second playtest of late wars, 26 December 2026: MOVE THE ARMY named the way to Tokyo by Niigata and the aim
+      // asked for Nagano.) Where his staff has a crossing that leads to a great enemy, the aim is its beach.
+      const way = nat === g.human ? wayNow(g) : null;
+      const r = (way && way.beach !== not ? g.regions[way.beach] : undefined) ?? shoresFor(g, nat).find((x) => x.id !== not);
+      return r ? { at: r.id, need: 0 } : null;
+    }
     case 'goal': { const at = campaignFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'relief': { const at = toRelieve(g, nat).find((x) => x !== not); return at === undefined ? null : { at, need: 0 }; }
     case 'home': { const at = homeSeat(g, nat); return at === null ? null : { at, need: 0 }; }

@@ -551,6 +551,13 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	Lens = L.Seen.Lens;
 	// (and the desk sees the same picture: its tags, its pointing, its own clock; the screen says its size itself)
 	SeaLive::StandsOf(Show, Long, L.Stands);
+	if (!bShellDye)
+	{
+		for (SeaAdmiral::Stand& Each : L.Stands)
+		{
+			Each.Dyes.clear(); // (the show knows them always; the water is white all the same)
+		}
+	}
 	if (L.Drive.On())
 	{
 		SeaLive::SidesOf(Show, L.Stands, L.Sides);
@@ -643,8 +650,9 @@ void ASeaBattle::DriveLive(double BattleT)
 
 void ASeaBattle::CloseLive()
 {
-	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
-		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""));
+	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
+		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""),
+		LivePart->Action.LastError.empty() ? TEXT("") : *(TEXT("; the last trouble: ") + SeaLiveParts::Broad(LivePart->Action.LastError)));
 	if (LivePart->Drive.On())
 	{
 		Quit(TEXT("the live battle's drive closed it")); // (its own "quit" would go down with the scene, and the campaign stand open behind it)

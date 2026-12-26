@@ -143,7 +143,7 @@ const strikes = (p: number): string => (p >= 0.01 ? `Partisans may strike a rail
 
 /** What a province or a country gives, in words: '115 money, 2.1 supplies and 3 oil'. */
 function gives(pp: number, goods: number, oil: number): string {
-  return listed([`${money(pp)} money`, ...(goods >= 0.05 ? [`${tenth(goods)} supplies`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
+  return listed([`${money(pp)} for the treasury`, ...(goods >= 0.05 ? [`${tenth(goods)} supplies`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
 }
 
 function provinceRow(s: Game, x: OccupiedRow, up: boolean): PageRow {

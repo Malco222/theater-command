@@ -55,12 +55,12 @@ describe('ODDS-10: an army worn out is spent, one half running is routed', () =>
     expect(o.how).toBe('spent');
     expect(o.broke).toBe('def');
     expect(o.brokeBy?.by).toBe('worn');
-    expect(o.lines[0]).toMatch(/^The French defence gave up the ground after .+ of fighting: it had lost about \d+% of its men along the whole line, more than it could stand/);
+    expect(o.lines[0]).toMatch(/^The French defense gave up the ground after .+ of fighting: it had lost more men than it could stand/);
     expect(o.lines.join(' ')).not.toMatch(/rout|broke/);
     // (an attack called off)
     const d = fight(FOUR(19));
     expect([d.winner, d.how, d.broke, d.brokeBy?.by]).toEqual(['def', 'spent', 'att', 'worn']);
-    expect(d.lines[0]).toMatch(/^Your attack was called off after .+ of fighting: it had lost about \d+% /);
+    expect(d.lines[0]).toMatch(/^Your attack was called off after .+ of fighting: it had lost more men than it could stand/);
   }, 300_000);
   it('half of it running or gone: a rout, as before', () => {
     const o = fight(FOUR(20));
@@ -69,13 +69,13 @@ describe('ODDS-10: an army worn out is spent, one half running is routed', () =>
     expect(o.lines[0]).toMatch(/^The French army broke after .+ of fighting: half of it was running or gone/);
     expect(o.lines[1]).toMatch(/^By the day's end, counting the rout, /);
   }, 300_000);
-  it('the break\'s dispatch: "is spent" for an army worn out', () => {
+  it('the break\'s dispatch: "can take no more" for an army worn out', () => {
     const b = new LandBattle(sampleTicket('plains', 1.2, { seed: 99 }));
     b.ai.att = b.ai.def = true;
     runOut(b);
     expect(b.over!.how).toBe(b.over!.brokeBy!.by === 'running' ? 'rout' : 'spent');
     const ev = b.log.find((e) => e.what === 'broken')!;
-    if (b.over!.how === 'spent') expect(ev.text).toMatch(/ is spent: it has lost about \d+% of its men along the whole line/);
+    if (b.over!.how === 'spent') expect(ev.text).toMatch(/ can take no more: it has lost more men than it can stand/);
   }, 300_000);
 });
 

@@ -407,6 +407,99 @@ int main(int Count, char** Args)
 		Check(Top[1] > 1.5 * Top[0] && Top[1] < 200.0, "a ship torn open: told to climb faster, her smoke stands the higher", Fmt("%.0f m after 20 s, %.0f as a window's would", Top[1], Top[0]));
 		Check(Most < 160 && Thick[1] > 20.0 && Left == 0, "a share of the kit's room, and all of it gone half a minute after she is", Fmt("%.0f pieces at most, %.0f of smoke after 20 s", static_cast<double>(Most), Thick[1]));
 	}
+
+	std::printf("5. in a thick fight, and by night\n");
+	{
+		// (2,700 of the kit's 3,000 pieces are someone else's: her puffs come rarer then, and are the wider for it. They stood apart
+		// as separate balls behind a ship under way until 26 December 2026)
+		size_t Puffs[2] = {};
+		double Widest[2] = {}; // (metres)
+		for (int Thick = 0; Thick < 2; ++Thick)
+		{
+			Scene In(true);
+			for (int K = 0; K < (Thick ? 2700 : 0); ++K)
+			{
+				Bit Other;
+				Other.Life = 1.0e6;
+				Other.From = Vec(0.0, 9000.0 + K, 5.0);
+				Other.R0 = Other.R1 = 0.1;
+				In.Kit.Bits.push_back(Other);
+			}
+			const Vec Goes(12.0, 0.0, 0.0);
+			Battle::HullMouth Mouth;
+			Mouth.At = Vec(-120.0, 0.0, 14.0);
+			Mouth.Way = Vec(0.0, 0.0, 1.0);
+			Mouth.Wide = 2.6;
+			Mouth.High = 2.0;
+			Mouth.Seconds = 60.0;
+			In.Kit.HullSmoke(0.0, 5, Mouth);
+			int Pieces = 0;
+			for (int F = 0; F <= 200; ++F)
+			{
+				In.Kit.HullSmokeMove(F / 20.0, 5, Mouth.At + Goes * (F / 20.0), Mouth.Way, Goes);
+				Pieces = In.Kit.Draw(F / 20.0, Eye());
+			}
+			std::vector<std::pair<double, double>> Row; // (from where to where each stands along her way: smoke fills the middle three quarters of its picture)
+			for (int I = 0; I < Pieces; ++I)
+			{
+				if (In.Kit.Films()[static_cast<size_t>(I * Battle::FilmTold)] != 2.0f) { continue; }
+				double From = 1.0e9, To = -1.0e9;
+				for (int K = 0; K < In.Kit.PerPuff(); ++K)
+				{
+					const double X = In.Kit.Points()[static_cast<size_t>(I * In.Kit.PerPuff() + K)].X;
+					From = std::min(From, X);
+					To = std::max(To, X);
+				}
+				Row.emplace_back(From + 0.125 * (To - From), To - 0.125 * (To - From));
+			}
+			std::sort(Row.begin(), Row.end());
+			Puffs[Thick] = Row.size();
+			for (size_t K = 1; K < Row.size(); ++K)
+			{
+				Row[K].second = std::max(Row[K].second, Row[K - 1].second);
+				Widest[Thick] = std::max(Widest[Thick], Row[K].first - Row[K - 1].second);
+			}
+		}
+		Check(Puffs[1] < Puffs[0] && Puffs[1] > 5, "in a thick fight fewer puffs carry a gun's fire", Fmt("%.0f in 10 s, %.0f in a quiet sea", static_cast<double>(Puffs[1]), static_cast<double>(Puffs[0])));
+		Check(Widest[0] < 0.5 && Widest[1] < 0.5, "and they are one string of smoke behind her all the same", Fmt("%.1f m of clear air between two of them at most, %.1f in a quiet sea", Widest[1], Widest[0]));
+	}
+	{
+		// (SetSmokePaint: how much of its own colour filmed smoke keeps in the hour's light)
+		double Brown[3] = {};
+		uint64_t Sums[3] = {};
+		for (int Way = 0; Way < 3; ++Way)
+		{
+			Scene In(true);
+			if (Way > 0) { In.Kit.SetSmokePaint(Way == 1 ? 1.0 : 0.25); }
+			Battle::HullMouth Mouth;
+			Mouth.Way = Vec(0.0, 0.0, 1.0);
+			Mouth.At = Vec(0.0, 0.0, 14.0);
+			In.Kit.HullSmoke(0.0, 5, Mouth);
+			int Pieces = 0;
+			for (int F = 0; F <= 160; ++F)
+			{
+				// (out after five seconds: what hangs then has no fire left in it, whose own light is no paint)
+				if (F == 100) { In.Kit.HullSmokeOut(5); }
+				In.Kit.HullSmokeMove(F / 20.0, 5, Mouth.At, Mouth.Way, Vec());
+				Battle::View Night = Eye();
+				Night.SmokeLight = TheaterFx::Rgb(0.30f, 0.36f, 0.46f);
+				Night.SunLight = TheaterFx::Rgb(0.10f, 0.12f, 0.16f);
+				Pieces = In.Kit.Draw(F / 20.0, Night);
+			}
+			Sums[Way] = SumOf(In.Kit, Pieces);
+			double Many = 0.0;
+			for (int I = 0; I < Pieces; ++I)
+			{
+				if (In.Kit.Films()[static_cast<size_t>(I * Battle::FilmTold)] != 2.0f) { continue; }
+				const auto* Seen = &In.Kit.Colours()[static_cast<size_t>(I * In.Kit.PerPuff()) * 4];
+				Brown[Way] += static_cast<double>(Seen[0]) - static_cast<double>(Seen[2]);
+				Many += 1.0;
+			}
+			Brown[Way] /= std::max(Many, 1.0);
+		}
+		Check(Sums[0] == Sums[1], "smoke that keeps all its own colour: what was never asked, to the byte", "");
+		Check(Brown[2] < Brown[0] - 4.0 && Brown[2] < 1.0, "a quarter of it, by night: grey as the moon's light and not brown", Fmt("%.1f redder than blue, %.1f with all of it", Brown[2], Brown[0]));
+	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

@@ -64,7 +64,7 @@ const richest = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.ct
 const OPEN_ROAD = /^(THE ROAD TO .+ IS OPEN|ENEMY GROUND LIES OPEN|ONLY A TOWN GUARD HOLDS .+|A TOWN HAS ONLY ITS GUARD|NO ARMY BARS THE WAY.*)$/;
 
 describe('the chief\'s list says when enemy ground lies open (find G)', () => {
-  it('names empty enemy ground beside an army of his once he is at war, and a press takes that army in hand', () => {
+  it('names empty enemy ground beside an army of his once he is at war, and click to select that army', () => {
     start('TUR');
     // At peace nothing is anybody's to march into.
     expect(todo().some((r) => OPEN_ROAD.test(r.t))).toBe(false);
@@ -86,7 +86,7 @@ describe('the chief\'s list says when enemy ground lies open (find G)', () => {
     expect(g.corps.some((c) => !c.dead && c.reg === plovdiv.id)).toBe(false);
     expect(row.tip).toContain('Plovdiv');
     expect(mine.some((c) => row.tip.includes(c.name))).toBe(true);
-    expect(row.tip).toMatch(/A press takes that army in hand: the map marks the ground it can take\.$/);
+    expect(row.tip).toMatch(/Click to select that army: the map marks the ground it can take\.$/);
     // It is among the five rows the 3D game shows.
     expect(todo().indexOf(row)).toBeLessThan(5);
 
@@ -198,7 +198,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     expect(heap.t, rows.map((r) => r.t).join(' | ')).toBe('2 STANDING JOBS');
     expect(heap.tip).toContain(`${townName(berlin)} is damaged (DAMAGED TOWNS)`);
     expect(heap.tip).toMatch(/towns are worth building in \(BUILD\)/); // (find 5 of the campaign playtest of 24 December 2026)
-    expect(heap.tip).toMatch(/A press opens the first\.$/);
+    expect(heap.tip).toMatch(/Click to open the first\.$/);
     expect(heap.k).toBe('page:repairs');
     expect(rows.filter((r) => /WORTH BUILDING IN$| IS DAMAGED$| TOWNS DAMAGED$/.test(r.t))).toEqual([]);
 

@@ -123,4 +123,10 @@ namespace LandRiver
 	std::vector<uint8_t> Ripples(int Side);
 	/** The slopes' root mean square in it, for either pair. */
 	constexpr double RippleMean = 0.25;
+
+	/** Says in the picture of a river's banks (LandField's MapRiver: Lies, W by H points of Metre metres) how far one can look from
+	 * where nothing stands before anything can be met: in B wherever G is 0, 2 a metre, 0 close to what stands, so that the water's
+	 * paint does not look for something to mirror where there is nothing (LandRiverInk.inl's Clear). Never too far. Gives back how
+	 * high the tallest thing reaches over the water, metres. */
+	double SayClear(int W, int H, double Metre, std::vector<uint8_t>& Lies);
 }

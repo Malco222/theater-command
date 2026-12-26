@@ -456,7 +456,7 @@ export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: D
     k: `page:${PAGE[good]}`, t: dryTitle(b, state),
     tip: [
       dryStands(b, state), `The most comes from: ${into || 'nothing at all'}. The most goes to: ${outOf}.`, dryCosts(b),
-      ...(told.length ? ['What you can do:', ...told.map((x) => `\u00B7 ${x}`)] : []), `A press opens ${DRY_DOOR[good]}, with every line of the books.`,
+      ...(told.length ? ['What you can do:', ...told.map((x) => `\u00B7 ${x}`)] : []), `Click to open ${DRY_DOOR[good]}, with every line of the books.`,
     ].filter(Boolean).join('\n'),
     ...(tone ? { tone } : {}),
   };

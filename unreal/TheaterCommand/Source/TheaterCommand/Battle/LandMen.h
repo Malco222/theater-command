@@ -729,6 +729,12 @@ namespace LandMen
 		uint32_t MeshNo(int Man) const;
 		/** Content/Data/LandBattles/armies.json: each army's colours and its helmet rule. */
 		bool ReadArmies(const std::string& Text, std::string& OutError);
+		/**
+		 * How much of its colour the armies' skin keeps, 0 to 1, as light as it is (after ReadArmies, before Build). It was
+		 * mixed for Normandy's picture, which keeps about half the middle tones' colour; under an evening sun or over a land
+		 * whose picture keeps more, faces and necks read as sunburnt meat. 1, or not told: as the file has it.
+		 */
+		void SetSkinColour(double Share);
 
 		struct Options
 		{

@@ -66,10 +66,32 @@ namespace AirFeed
 		bool bAttHuman = true, bDefHuman = false;
 		/** place: its kind (harbour, fleet, city, sky), its name, where the raiders fly from, the month, the night. */
 		std::string PlaceKind, PlaceName, From, Terrain, StageKey;
+		/** (place.fields) A fight for the sky with bombers in it, which go for the airfields; alone: no fighter of the raid flies
+		 * with them, so there is no sky to win. */
+		bool bFields = false, bFieldsAlone = false;
 		/** The fleet the raid is after (place.ships.law.fleets[0].name: "Pacific Fleet", "Mobile Force"), or empty. */
 		std::string FleetName;
+		/** The place's name as it reads in a sentence: "the Ruhr", "Bremen". The rules know which names take the article
+		 * and write the battle's title so; the title is asked. */
+		std::string PlaceSaid() const
+		{
+			return !PlaceName.empty() && Title.find(" the " + PlaceName) != std::string::npos ? "the " + PlaceName : PlaceName;
+		}
 		/** The set piece's stage, turned onto the board (place.ships.stage: its aim in stage metres, its turn). */
 		double StageAimX = 0.0, StageAimY = 0.0, StageTurn = 0.0;
+		/** (AIR-SCENE.md item 216) A harbour with no stage of its own (place.harbour: src/battle/air/harbours.ts), laid on the
+		 * province's own coast, which place.ground.land holds with its bay cut in. Its StageKey is "harbour", and its rows
+		 * are a stage file's: the quay's front, x y ground length width height heading kind; x y ground radius height. */
+		struct Harbour
+		{
+			std::string Port;
+			std::pair<double, double> Quay[2];
+			std::vector<std::vector<double>> Yard, Tanks;
+		};
+		Harbour Port;
+		/** Whether the ground under the raid is the board's own country, painted (Battle/AirLand), and not a set piece's stage
+		 * nor the open sea's: every raid over land with no stage, and one on a harbour laid as above. */
+		bool Painted() const { return !Land.empty() && (StageKey.empty() || StageKey == "harbour"); }
 		bool bNight = false;
 		int Year = 1939, Month = 8;
 		double CardChance = 0.0; // place.chance, the raid card's (the raider's)

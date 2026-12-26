@@ -51,6 +51,8 @@ class FFleetSeaSheet
 {
 public:
 	using FFire = FleetSea::Fire;
+	/** (the flat sea's marks ask, ASeaBattle::DrawMarks: here it is never in their place) */
+	bool IsShown() const { return false; }
 	FleetWake::Scene& Scene() { return Laying; }
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
 	using FHull = FleetSea::Hull;
@@ -71,6 +73,9 @@ public:
 	bool BurnsWhole(int32) const { return false; }
 	/** (nor does her oil burn beside her: that is the row "seaepic", and Tools/sea_director's) */
 	bool OilBeside(int32, FVector&) const { return false; }
+	/** (nor does the sea close white over her: the row "sinkfoam", Tools/hull_sea/closing_test) */
+	void TellClosing(FleetWake::Scene& Out) const { Out.Closings.clear(); }
+	bool ClosesOver(int32) const { return false; }
 	FVector TowardSun() const { return FVector(0.62, 0.35, 0.70); }
 	std::map<int32, bool> Burning;
 	int32 Hurt = -1;
@@ -184,12 +189,13 @@ public:
 	SeaOil::Sheet OilNet;
 	SeaOil::Trails OilTrails;
 	SeaMarksPool::Shape OilShape;
-	int OilSheet = 0, OilInk = 0;
+	UProceduralMeshComponent* OilSheet = nullptr;
+	UMaterialInterface* OilInk = nullptr;
 	/** What the oil's mesh was handed last (PoolMarks sends it to the engine). */
 	TArray<FVector> OilPlaces;
 	TArray<FColor> OilColours;
 	TArray<int32> OilCorners;
-	void PoolMarks(SeaMarksPool::Shape&, int, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>&, const TArray<FColor>& C, int)
+	void PoolMarks(SeaMarksPool::Shape&, UProceduralMeshComponent*, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>&, const TArray<FColor>& C, UMaterialInterface*)
 	{
 		OilPlaces = V;
 		OilCorners = T;
@@ -202,6 +208,12 @@ public:
 	void LayOil();
 	void GatherWakes(FleetWake::Scene& Into);
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+#ifdef LEAN_FOAM_TEST
+#include "lean_foam_members.h" // (Tools/lean_foam builds this file's battle with the foam's lean way too, tc.Speed.LeanFoam)
+#else
+	/** (the foam the lean way, tc.Speed.LeanFoam: never here, Tools/lean_foam plays it) */
+	bool LayFoamLean(const SeaFoam::Look&) { return false; }
+#endif
 	std::vector<FleetWake::Scar> SeaScars;
 	int32 SeaScarsTold = 0;
 	static constexpr size_t MostSeaScars = 256;

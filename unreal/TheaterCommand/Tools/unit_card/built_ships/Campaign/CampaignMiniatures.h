@@ -22,7 +22,9 @@ struct FMiniatureMesh
 	void Disc(const FVector& Center, const FVector& Facing, double Radius, const FLinearColor& Colour, int32 Sides = 12);
 	void Marking(const FVector& Where, double Radius, const FString& Tag, const FVector& Facing);
 	/** An aircraft on her deck: the one built_ships.cpp was given, whatever her name. */
-	bool Vehicle(const FString& Name, const FVector& Where, double Metre, double Turn);
+	bool Vehicle(const FString& Name, const FVector& Where, double Metre, double Turn, bool bFine = true);
+	static inline bool bDecksPlain = false;
+	static void NavyGreys(const FString& Tag, FLinearColor& OutHull, FLinearColor& OutUpper);
 	static FString MainFighterOf(const FString& Tag) { return Tag; }
 
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

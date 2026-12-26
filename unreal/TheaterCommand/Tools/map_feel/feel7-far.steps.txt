@@ -20,10 +20,10 @@ load	feel7-far-bel-aug1940.save.json
 end-month
 # 003: Esc. September 1940, and first in the list, in its ordinary colour, NEXT AIM: THE WAY HOME
 close
-# 004: that row pressed. Must show YOUR OBJECTIVES with, at its foot, NEXT AIM · THE WAY HOME: "Brussels is in your hands, or an
-# ally's, by the end of June 1941." and one row, an open ring, "Brussels in your hands or an ally's", under it "In the hands
-# of Germany. Your side stands 3 marches from it, at Paris. You have no corps in the field: raise one first (BUILD), so that
-# it can go home with the others." and a button GO THERE
+# 004: that row pressed. Must show GOALS with, at its foot, NEXT AIM · THE WAY HOME: "Brussels is in your hands, or an ally's,
+# by the end of June 1941." and one row, an open ring, "Brussels in your hands or an ally's", under it "In the hands of Germany.
+# Your side stands 3 marches from it, at Paris. You have no corps in the field: raise one first (BUILD), so that it can go home
+# with the others." and a button GO THERE
 press	NEXT AIM: THE WAY HOME
 # 005: GO THERE. Must show the map at Brussels, under the German flag
 press	GO THERE
@@ -49,12 +49,13 @@ press	SALLY OUT
 close
 
 # ---- Germany, February 1941: another way round --------------------------------------------------------------------------------
-# 010: another war loaded. Must show, second in the chief's list, YOUR FRONT STANDS STILL. Its card: "Your front has stood still for
-# three months, and there is another way round, through Luxembourg. It is at peace with you and lies beside your enemy's
-# ground. At war with it, your staff gives your army in the Eifel about 98% at Luxembourg. Switzerland is another such way. A
-# press opens MOVE THE ARMY, where each way stands with its price."
+# 010: another war loaded. Must show, second in the chief's list, YOUR FRONT STANDS STILL. Its card: "Your front has stood still
+# for three months, and there is another way round, through Luxembourg. It is at peace with you and lies beside your enemy's
+# ground. At war with it, your staff gives your army in the Eifel about 98% at Luxembourg. Switzerland is another such way.
+# Click to open MOVE THE ARMY, where each way stands with its price."
 load	feel7-far-ger-feb1941.save.json
-# 011: that row pressed. Must show MOVE THE ARMY with, as its first section, ANOTHER WAY ROUND and two rows. The first: "Through
+# 011: that row pressed. Must show MOVE THE ARMY with, as its first section, THE WAY TO THE UNITED KINGDOM, and as its second,
+# ANOTHER WAY ROUND and two rows. The first: "Through
 # Luxembourg  ·  about 98% at Luxembourg", under it "5 corps from the Eifel and the Saar against 1 there. Luxembourg borders
 # Sedan, Verdun and Lorraine, held by your enemy.", "Luxembourg joins the Allies the moment it is attacked, and its 2 divisions
 # fight for them." and what other countries will think, in amber or red; its buttons PICK UP THE ARMY and GO THERE. No button

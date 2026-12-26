@@ -136,6 +136,7 @@ namespace
 		case AirShow::FxKind::FallStop: return "fallstop";
 		case AirShow::FxKind::Splash: return "splash";
 		case AirShow::FxKind::Crash: return "crash";
+		case AirShow::FxKind::Tear: return "tear";
 		case AirShow::FxKind::BombHit: return "bombhit";
 		case AirShow::FxKind::Sound: return "sound";
 		case AirShow::FxKind::Dispatch: return "dispatch";

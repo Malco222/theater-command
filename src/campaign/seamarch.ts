@@ -11,7 +11,7 @@
  * months that follow and the way it ends are the kept march's own (marches.ts): friendly ground only, never a landing.
  * It is a player's order: no computer country asks anything here, so no war that nobody plays can move.
  */
-import { allied, hostileUnits, moveCost, placeName, theName } from './game';
+import { allied, hasRoom, hostileUnits, moveCost, placeName, theName } from './game';
 import { convoySteps, crossingRisk, liftLeft, sailReach, sailWay, sailsFrom, seaReading, seasBetween, whyNotQuay } from './navy';
 import { prizeOut } from './prizes';
 import { blocked } from './rivers';
@@ -71,17 +71,27 @@ function off(steps: Int16Array, r: Region): number {
   return d;
 }
 
-/** The harbours the corps' roads lead to from which ships can sail, the nearest first; of those on the same seas only the nearest, for what sails from one sails from the other. */
+/** How many months farther the corps marches to a harbour with room, where the nearest on the same seas is full. */
+const ROUND = 2;
+/**
+ * The harbours the corps' roads lead to from which ships can sail, the nearest first; of those on the same seas only
+ * the nearest, for what sails from one sails from the other. A harbour that is full as things stand gives way to the
+ * next on its seas that has room, no more than ROUND months farther (the playtest of 26 December 2026: five idle gun
+ * corps filled Norfolk, and the corps bound for Honolulu by way of it stood in North Carolina for six months, "there
+ * in about a month" each time, with Philadelphia open). Where none has room the nearest stands, and it waits.
+ */
 function quaysOf(g: Game, c: Corps, ground: Ground, keep = -1): { r: Region; cost: number }[] {
-  const out: { r: Region; cost: number }[] = [], seas = new Set<string>();
+  const out: { r: Region; cost: number }[] = [], seas = new Map<string, number>();
   const all = [...ground].filter(([id]) => (keep < 0 || id === keep) && g.regions[id].port && g.regions[id].seas.length).sort((a, b) => a[1].cost - b[1].cost || a[0] - b[0]);
+  const full = (r: Region): boolean => r.id !== c.reg && !hasRoom(g, r, c);
   for (const [id, w] of all) {
-    const r = g.regions[id], key = r.seas.join(',');
-    if (seas.has(key) || wrecked(g, r) || (id !== c.reg && hostileUnits(g, r, c.nat).length)) continue;
-    seas.add(key);
-    out.push({ r, cost: w.cost });
+    const r = g.regions[id], key = r.seas.join(','), had = seas.get(key);
+    if (had !== undefined && (!full(out[had].r) || w.cost > out[had].cost + ROUND * ofMonth(c))) continue;
+    if (wrecked(g, r) || (id !== c.reg && hostileUnits(g, r, c.nat).length)) continue;
+    if (had === undefined) { seas.set(key, out.length); out.push({ r, cost: w.cost }); }
+    else if (!full(r)) out[had] = { r, cost: w.cost };
   }
-  return out;
+  return out.sort((a, b) => a.cost - b.cost || a.r.id - b.r.id);
 }
 
 const cannot = (g: Game, c: Corps): boolean => (g.nations[c.nat]?.sealift ?? 0) <= 0 || c.kind === 'fort' || c.town !== undefined;

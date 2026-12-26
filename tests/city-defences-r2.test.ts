@@ -177,8 +177,8 @@ describe('city defences on: the searchlights work', () => {
     const r = g.byName['Hamburg'];
     orderArsenal(g, 'work:lights', r.id);
     const line = cityOrders(g, 'GER').find((c) => c.region === r.id)!.lines.find((l) => l.sign === 'lights')!;
-    expect(line.label).toBe('searchlights');
-    expect(line.plural).toBe('searchlights');
+    expect(line.label).toBe('searchlight battery');
+    expect(line.plural).toBe('searchlight batteries');
     expect(line.mark).toBe('');
   });
 });
@@ -1426,7 +1426,7 @@ describe('city defences under fog on raids (the design director, 19:44Z: radar a
     // The low end counts no guns where none were seen: the lights have none of its guns to light, and none are reckoned.
     expect(line(w.lo.a, 'Searchlights')!.effect).toBe('No guns are reckoned built here for them to light. They help the night fighters a little.');
     // The targets list hedges the guns under fog and names the lights as they are; with the fog off it names both.
-    expect(raidTargets(r.g, 'night', 'UK').find((x) => x.id === r.t)!.what).toMatch(/built guns not known and 60 light, level 3 searchlights/);
+    expect(raidTargets(r.g, 'night', 'UK').find((x) => x.id === r.t)!.what).toMatch(/60 light guns, heavy guns not known, level 3 searchlights/);
     setRaidFog(r.g, false);
     expect(raidTargets(r.g, 'night', 'UK').find((x) => x.id === r.t)!.what).toMatch(/1,080 guns built \(360 heavy\) and 60 light, level 3 searchlights$/);
   });
@@ -2113,7 +2113,7 @@ describe('city defences in the bridge, the sub-switch off', () => {
 // back under the sub-switch flakGround (off, no row), while the note left them out. One switch, one account of it.
 describe('city defences in the 3D Options: the row says what its own notes say', () => {
   it('the row is the note with the switch on, then the note with it off, and no word of tanks', () => {
-    const row = /Add\(TEXT\("citydefencesrule"\), TEXT\("City defences"\), TEXT\("([^"]*)"\)/.exec(optionsRows);
+    const row = /Add\(TEXT\("citydefencesrule"\), TEXT\("City defen[cs]es"\), TEXT\("([^"]*)"\)/.exec(optionsRows);
     expect(row).not.toBeNull();
     TC().load(saveGame(britain(true)));
     const off = (TC().act('citydefencesrule:off') as { note: string }).note;

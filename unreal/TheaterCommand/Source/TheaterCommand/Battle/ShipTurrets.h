@@ -14,6 +14,10 @@
  * run out again. A turret that cannot bear turns as far as it can and holds its fire, so a ship that turns to bring all her
  * guns to bear is seen to do it. Nothing of the battle is changed by it: which shells fly and what they hit is the show's.
  *
+ * A turret that has been hit is out for the rest of the battle (26 December 2026; the owner: "if a gun is hit it is then out
+ * of commission and cant keep shooting"): it stops where it was, knocked a few degrees aside, its barrels sunk to their
+ * stops or stuck where they pointed, and never fires again (Told::Out, LiftOf, BackOf).
+ *
  * Plain C++, no engine: Tools/ship_fine/fine_core_test.cpp plays it.
  */
 namespace ShipTurrets
@@ -31,6 +35,8 @@ namespace ShipTurrets
 		double FiredAt = -1.0; // battle time of its last round (below 0: none)
 		double DueAt = -1.0;   // its part of the salvo now going, still to come (below 0: none)
 		bool bLaid = false;    // on the target, within LaidWithin
+		double OutAt = -1.0;   // when it was hit and put out for good (below 0: it works)
+		double OutOff = 0.0;   // and where it stood then
 	};
 
 	struct Battery
@@ -47,7 +53,20 @@ namespace ShipTurrets
 		bool bAim = false;    // her guns are laid on a ship
 		double Bearing = 0.0; // to it, off her bow (degrees, clockwise)
 		double FiredAt = -1.0; // when her guns last fired (SeaShow's FiredAt; below 0: never)
+		unsigned Out = 0;      // her turrets that are out for good: bit K, the K'th of her mounts (SeaShow's GunsOut)
+		int Key = 0;           // her own number, by which each turret that is out stands in its own way
 	};
+
+	/** 0 to 1, the same always for that ship's turret and that question of it. */
+	inline double Chance(int Key, size_t Which, int Ask)
+	{
+		unsigned long long X = static_cast<unsigned long long>(Key) * 1000003ull + Which * 97ull + static_cast<unsigned long long>(Ask) * 7919ull + 0x9E3779B97F4A7C15ull;
+		X = (X ^ (X >> 30)) * 0xBF58476D1CE4E5B9ull;
+		X = (X ^ (X >> 27)) * 0x94D049BB133111EBull;
+		return static_cast<double>((X ^ (X >> 31)) >> 11) / 9007199254740992.0;
+	}
+	/** A turret put out is knocked this far aside at the most, in so many seconds. */
+	inline constexpr double KnockedMost = 7.0, KnockedIn = 0.35;
 
 	/** How near its target's bearing a turret must lie to fire (degrees): the show fires its salvo at 6. */
 	inline constexpr double LaidWithin = 3.0;
@@ -125,6 +144,21 @@ namespace ShipTurrets
 		for (size_t K = 0; K < Mounts.size(); ++K)
 		{
 			Turret& Each = B.Turrets[K];
+			if (K < 32 && (In.Out >> K & 1u))
+			{
+				if (Each.OutAt < 0.0)
+				{
+					Each.OutAt = bJump ? In.T - 3600.0 : In.T; // (one that comes into the picture so has long been out)
+					Each.OutOff = Each.Off;
+				}
+				const double Aside = (Chance(In.Key, K, 0) < 0.5 ? -1.0 : 1.0) * (0.35 + 0.65 * Chance(In.Key, K, 1)) * KnockedMost;
+				const double Gone = std::clamp((In.T - Each.OutAt) / KnockedIn, 0.0, 1.0);
+				Each.Off = std::clamp(Each.OutOff + Aside * (1.0 - (1.0 - Gone) * (1.0 - Gone)), Mounts[K].Least, Mounts[K].Most);
+				Each.bLaid = false;
+				Each.DueAt = -1.0;
+				continue;
+			}
+			Each.OutAt = -1.0;
 			bool bBears = false;
 			// (nothing to fire at: back to fore and aft, at a third of the pace, as the show's own bearing goes back)
 			const double Want = In.bAim ? WantOf(Mounts[K], In.Bearing, Each.Off, bBears) : 0.0;
@@ -143,7 +177,8 @@ namespace ShipTurrets
 		else if (In.FiredAt >= 0.0 && In.FiredAt > B.SalvoAt)
 		{
 			// Her salvo: every turret laid on the target, one after another from the bow. Where none is (the battle told a hit
-			// of hers before they had come round), the one nearest to it, so that no salvo goes without a flash.
+			// of hers before they had come round), the one nearest to it that can turn that far and still works, so that a salvo
+			// seldom goes without a flash and no gun ever fires a way it cannot point.
 			B.SalvoAt = In.FiredAt;
 			int Order = 0, Nearest = -1;
 			double Off = 1.0e9;
@@ -155,7 +190,9 @@ namespace ShipTurrets
 					Each.DueAt = In.FiredAt + Ripple * Order++;
 				}
 				const double By = std::fabs(Wrapped(In.Bearing - Mounts[K].Rest - Each.Off));
-				if (By < Off)
+				bool bCan = false;
+				WantOf(Mounts[K], In.Bearing, Each.Off, bCan);
+				if (By < Off && bCan && Each.OutAt < 0.0)
 				{
 					Off = By;
 					Nearest = static_cast<int>(K);
@@ -200,5 +237,30 @@ namespace ShipTurrets
 		}
 		const double Left = 1.0 - (Since - Kick - Held) / RunOut;
 		return Left * Left;
+	}
+
+	/** How far back the guns of one that is out lie, T seconds after it was hit: of some, the springs are gone and they stay run
+	 * back; the rest lie run out. */
+	inline double BackOfOut(const Turret& Of, int Key, size_t Which, double T)
+	{
+		return Chance(Key, Which, 2) < 0.35 ? 0.85 * std::clamp((T - Of.OutAt) / 0.15, 0.0, 1.0) : 0.0;
+	}
+
+	/** How high its guns point (degrees): of most, down to their stops, falling and coming to rest with a small bounce; of the
+	 * rest, stuck as they lay when it was hit. Lift: how high she lays the others now; Least: as low as they go. */
+	inline double LiftOf(const Turret& Of, int Key, size_t Which, double T, double Lift, double Least)
+	{
+		const double Stuck = std::clamp(4.0 + 14.0 * Chance(Key, Which, 4), std::min(Least, 18.0), 18.0);
+		if (Chance(Key, Which, 3) < 0.3)
+		{
+			return Stuck;
+		}
+		const double Since = std::max(0.0, T - Of.OutAt), Falls = 0.7;
+		if (Since < Falls)
+		{
+			return Lift + (Least - Lift) * (Since / Falls) * (Since / Falls);
+		}
+		const double Up = Since - Falls;
+		return Least + (Up < 0.4 ? 0.12 * std::max(0.0, Lift - Least) * 4.0 * (Up / 0.4) * (1.0 - Up / 0.4) : 0.0);
 	}
 }

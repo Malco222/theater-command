@@ -56,7 +56,7 @@ describe('a front that has stood still for months', () => {
     TC().endMonth();
     const r = row()!;
     expect(r.k).toBe('page:moves');
-    expect(r.tip).toMatch(/^Your front has stood still for [a-z]+ months, and there is another way round, through [A-Z][a-z ]+\. It is at peace with you and lies beside your enemy's ground\. At war with it, your staff gives your army (at|in) .+ about \d+% (at|in) .+\. .*A press opens MOVE THE ARMY, where each way stands with its price\.$/);
+    expect(r.tip).toMatch(/^Your front has stood still for [a-z]+ months, and there is another way round, through [A-Z][a-z ]+\. It is at peace with you and lies beside your enemy's ground\. At war with it, your staff gives your army (at|in) .+ about \d+% (at|in) .+\. .*Click to open MOVE THE ARMY, where each way stands with its price\.$/);
     expect((TC().needsYou() as Stop).reasons.filter((x) => /^Your front has stood still /.test(x.why))).toHaveLength(1);
     expect(quietRowClass({ k: r.k, t: r.t, tip: r.tip }).id).toBe('still');
     TC().endMonth();

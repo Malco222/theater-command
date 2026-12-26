@@ -23,7 +23,7 @@ import { clamp } from '../core/math';
 /** The wider world's chart: the Americas with their cities, or the whole world once the far stage is on (stage.ts). */
 const worldMap = FAR_STAGE ? wholeMap : americasMap;
 import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
-import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, groupsOverSeas, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
+import { AIR, CARRIERS, airPool, airRange, assessAir, beachFields, carrierRules, fieldNear, groupOverSea, groupsOver, groupsOverSeas, hasAirfield, km, nearRow, seaKm, skyDenies, skyNeed, skyOver, skyReach } from './air';
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
 import { timesGale } from './wxstations';
@@ -1092,7 +1092,7 @@ export function closedLine(g: Game, z: number, nat: string): string {
   const e = seaSide(g, z, nat, true), own = seaSide(g, z, nat, false);
   const foeCoast = g.seas[z].coast.some((id) => { const n = g.nations[g.regions[id].ctrl]; return !!n && n.alive && atWar(g, g.regions[id].ctrl, nat) && skyOver(g, id) === null; });
   const sea = g.seas[z].name, it = seaPlural(sea) ? 'them' : 'it';
-  return `${seaHead(sea)} ${seaIs(sea)} closed to your troopships: the enemy has ${round(e.total)} there to your ${round(own.total)}, and ${opensAt(g, z, nat)} would open ${it}. Put a fleet to sea there, or ${foeCoast && e.air >= 0.5 ? `win the sky over the enemy's coast on ${it}` : `beat the enemy's fleets in ${it}`}.`;
+  return `${seaHead(sea)} ${seaIs(sea)} closed to your troopships: the enemy's strength there is ${round(e.total)} to your ${round(own.total)}, and you need ${opensAt(g, z, nat)} to open ${it}. Put a fleet to sea there, or ${foeCoast && e.air >= 0.5 ? `win the sky over the enemy's coast on ${it}` : `beat the enemy's fleets in ${it}`}.`;
 }
 
 /** Whether a nation's ships may pass between two neighbouring seas: most are open water, a few are straits someone holds. */
@@ -2196,7 +2196,7 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     if (detail && t.power >= 0.5) parts.push(`${shipsTold(t)}${fog ? ' identified' : ''}`);
     if (t.reported) parts.push(`${t.reported === 1 ? 'one force' : `${numberWord(t.reported)} forces`} reported and not identified, reckoned by ${t.reported === 1 ? 'its' : 'their'} reported size`);
     if (effect) parts.push(effect);
-    lines.push({ label: `${label}${asKnown}`, value: sum >= 0.5 ? round(sum) : 'none known', effect: parts.join('; ') });
+    lines.push({ label: sum >= 0.5 ? `${label}${asKnown}` : label, value: sum >= 0.5 ? round(sum) : 'none known', effect: parts.join('; ') });
   };
   enemy(`Enemy strength ${seaWhere(name)} now`, here, here.power + here.guess >= 0.5 ? 'at sea there already' : '', fog);
   enemy('Enemy strength that could come', tc, 'at their full strength: every fleet within a month of that sea that his admirals would send');
@@ -2500,6 +2500,9 @@ export function armyReach(g: Game, nat: string): Uint8Array {
  */
 type CrossingLook = Omit<CrossingOutlook, 'account'> & { account: Pick<CrossingWeighed, 'risk' | 'sky' | 'skyWon'> };
 
+/** The sentence for a crossing the enemy's fighters bar. */
+export const skyBar = (g: Game, to: Region): string => `${g.nations[to.ctrl].adj} fighters hold the sky over ${to.name}, and no invasion fleet can cross under them. Win the sky there first.`;
+
 /** One crossing looked at: the lane (through a closed sea if there is no other), what bars it, and its weight. */
 export function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingLook, 'foe' | 'owner' | 'home' | 'planned'> | null {
   const n = g.nations[nat];
@@ -2514,7 +2517,7 @@ export function lookAcross(g: Game, nat: string, from: Region, to: Region, reach
   const barred = n.sealift <= 0 ? 'lift' : shut >= 0 ? 'sea' : account.sky === 'denied' ? 'sky' : null;
   const bar = barred === 'lift' ? `${n.name} has no shipping for a landing. Troopships are laid down in the shipyards.`
     : barred === 'sea' ? `${seaHead(g.seas[shut].name)} ${seaIs(g.seas[shut].name)} closed to your troopships: the enemy is much the stronger there.`
-    : barred === 'sky' ? `${g.nations[to.ctrl].adj} fighters hold the sky over ${to.name}, and no invasion fleet can cross under them. Win the sky there first.`
+    : barred === 'sky' ? skyBar(g, to)
     : null;
   return { from, to, path, bar, barred, account, ...(barred === 'sea' ? { shut } : {}) };
 }
@@ -2655,6 +2658,8 @@ function landedOn(g: Game, att: string, d: string): boolean {
     && (r.ctrl === att || r.units.some((u) => u.nat === att && !u.dead)));
 }
 
+/** Months before the coast watch puts the same enemy's landing force on a card again though it has not grown. */
+const CARD_AGAIN = 12;
 export function coastReport(g: Game, att: string): void {
   const W = NAVY.watch;
   const n = g.nations[att];
@@ -2723,7 +2728,16 @@ export function coastReport(g: Game, att: string): void {
       const what = ours.length ? `${seen.coast.name} is within their reach, and a landing could come as soon as next month.`
         : sky === 'denied' ? `${seen.coast.name} is within their reach, but no landing force can cross while your fighters hold the sky over it, as they do now.`
         : `${seen.coast.name} is within their reach, and they could try a landing as soon as next month. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere.`;
-      warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${what}`, d, seen.coast.id, att);
+      // (The playtest of whole campaigns, 26 December 2026: this card filled the screen 142 times in 1,110 months, thirteen
+      // times in one German war, all for Hamburg; two in three said that no landing could cross, and Canada's one corps at
+      // Newcastle came back every few months.) A card stops the war, so it is kept for what is new: a landing that could
+      // come, by more corps than this enemy's last card counted, or once a year. The rest is a line in the month's news.
+      const text = `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${what}`;
+      const most = `coastMost:${att}`, told = `coastCard:${att}`, stale = g.turn - (g.flags[told] ?? -99) >= CARD_AGAIN;
+      if (ours.length || (sky !== 'denied' && (stale || seen.corps > (g.flags[most] ?? 0)))) {
+        if (!ours.length) { g.flags[most] = seen.corps; g.flags[told] = g.turn; }
+        warning(g, 'Coast watch', text, d, seen.coast.id, att);
+      } else headline(g, 'info', text, d, seen.coast.id, { head: `Coast watch: ${n.adj} ships gather at ${harbourName(seen.quay)}` });
     }
     else if (att === g.human) headline(g, 'info', `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen.quay.id);
   }
@@ -6950,9 +6964,10 @@ const hisWay = (g: Game, nat: string): { from: Region; to: Region } | null => (n
  * seas are taken in the order the shores were named, the sea off the beach last on each way. Returns the fleets
  * sent: the admirals' own rule leaves them where they were put. Nothing while the far side is off (no shore is named).
  */
-function coverHops(g: Game, nat: string, orders?: { fleet: string }[], cover?: { covers: Set<number>; moved: Set<number> }): Set<number> {
+function coverHops(g: Game, nat: string, orders?: { fleet: string }[], cover?: { covers: Set<number>; moved: Set<number>; waits?: boolean }): Set<number> {
   const sent = new Set<number>();
-  const mine = hisWay(g, nat);
+  // (Not the player's in a month when no landing can sail for the sky over the beach: `coverHis`.)
+  const mine = cover?.waits ? null : hisWay(g, nat);
   const aims = mine ? [...hopAims(g, nat), mine] : hopAims(g, nat);
   if (!aims.length) return sent;
   const seas: number[] = [];
@@ -6999,7 +7014,7 @@ function coverHops(g: Game, nat: string, orders?: { fleet: string }[], cover?: {
  * its carrier striking force, keep to their own rule and are never among the fleets that may cover (`keptTogether`). Returns the fleets covering
  * a beach, and those that moved their base this month.
  */
-function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { covers: Set<number>; moved: Set<number> } {
+function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { covers: Set<number>; moved: Set<number>; waits?: boolean } {
   const covers = new Set<number>(), moved = new Set<number>();
   const mine = fleetsOf(g, nat);
   const was = (f: Fleet): number | undefined => g.flags[`fl:cover:${f.id}`];
@@ -7081,6 +7096,28 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
   return { covers, moved };
 }
 
+/** The fighters aboard a fleet's carriers. */
+const deckFighters = (g: Game, f: Fleet): number => g.airFleets.reduce((n, a) => n + (a.ship === f.id ? a.ftr : 0), 0);
+/** True for a surface fleet of the player's that his admirals may send to cover his crossing. */
+const freeToCover = (g: Game, f: Fleet): boolean => surfaceShips(f) > 0 && f.duty !== 'raid' && !inPassage(f) && !f.tied && !keptByHand(g, f) && f.shadow === undefined && f.base >= 0;
+/**
+ * The sky over the beach of the crossing he has named, for the fleets that cover it: how many carrier fighters it would
+ * take to win it (0 where the enemy does not hold it, or a field open to his own fighters is near enough), how many those
+ * fleets have, and whether they wait for it this month (coverHis): never where the enemy's bombers leave the way in peace.
+ */
+function coverSky(g: Game, nat: string, to: Region, path: readonly number[], covers: readonly Fleet[]): { decks: number; aloft: number; waits: boolean } {
+  const decks = skyDenies(g, nat, to.id, true) && !beachFields(g, nat, to.id).some((x) => x.state === 'open') ? skyNeed(g, nat, to.id) : 0;
+  const aloft = decks > 0 ? covers.reduce((n, f) => n + deckFighters(g, f), 0) : 0;
+  const bombed = path.some((z) => airOver(g, z, nat, true) - airOver(g, z, nat, false) > NAVY.air.avoid);
+  return { decks, aloft, waits: bombed && skyDenies(g, nat, to.id) && !(decks > 0 && aloft >= decks) };
+}
+/** True while the fleets that cover the crossing he has named keep off it until the sky over its beach lets a landing go; for the page. */
+export function coverWaits(g: Game, nat: string): boolean {
+  const his = hisWay(g, nat), path = his && !byHand(g, nat, 'navy') ? seaPath(g, nat, his.from, his.to, { max: NAVY.landing.range, surprise: true }) : null;
+  if (!his || !path?.length) return false;
+  return coverSky(g, nat, his.to, path, fleetsOf(g, nat).filter((f) => inPassage(f) || (freeToCover(g, f) && fleetReach(g, f).includes(path[path.length - 1])))).waits;
+}
+
 /**
  * The fleets that cover the crossing the player has named (hisWay): every surface fleet of his that is free to sail and
  * has a sea of the way in its reach covers it as a patrol fleet does, whatever its own duty. While they are together
@@ -7088,20 +7125,31 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
  * one a month, to the harbour nearest the beach's sea from which it reaches it. No fleet goes back by itself when the
  * crossing is done: the war has moved on with it, and where nothing of the enemy is left in its reach the admirals'
  * own rule for that (fleetfront.ts) moves it on.
+ * Where the enemy's fighters hold the sky over the beach and no field open to his own is near enough, only carriers can
+ * win it: then those come up too, the most fighters first, until their wings outweigh the enemy's by the margin that wins
+ * a sky. (The late wars' playtest of 26 December 2026: 154 Japanese fighters barred the way to Tokyo for half a year
+ * while 415 American ones lay aboard their carriers at Palau.)
+ * In a month when the enemy holds that sky, by which no landing can sail, and the carriers that cover it are too few to
+ * win it, the fleets wait ('waits') where his bombers command a sea of the way: that is no place for them then. (The same playtest:
+ * with a crossing to Niigata named and its sky shut from July 1945 to March 1946, the fleets that covered it lost nine
+ * battleships, seven carriers and 214 destroyers to Japan's bombers in the Sea of Japan, for a landing that never sailed.)
+ * The staffs read the sky of the month that opens, so they put to sea in the very month it lets the landing go.
  */
-function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine: Fleet[], ordered: (f: Fleet) => boolean): { covers: Set<number>; moved: Set<number> } {
+function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine: Fleet[], ordered: (f: Fleet) => boolean): { covers: Set<number>; moved: Set<number>; waits?: boolean } {
   const covers = new Set<number>(), moved = new Set<number>();
   const path = seaPath(g, nat, his.from, his.to, { max: NAVY.landing.range, surprise: true });
   if (!path?.length) return { covers, moved };
   const off = path[path.length - 1];
-  const free = (f: Fleet): boolean => surfaceShips(f) > 0 && f.duty !== 'raid' && !inPassage(f) && !f.tied && !ordered(f) && !keptByHand(g, f) && f.shadow === undefined && f.base >= 0;
-  const fit = (f: Fleet): boolean => free(f) && f.ready >= 0.5;
+  const free = (f: Fleet): boolean => freeToCover(g, f) && !ordered(f), fit = (f: Fleet): boolean => free(f) && f.ready >= 0.5;
   let own = 0;
   for (const f of mine) if (free(f) && fleetReach(g, f).includes(off)) { covers.add(f.id); own += fleetPower(g, f); }
   for (const f of mine) if (inPassage(f) && g.regions[f.base]?.seas.length) own += fleetPower(g, f);
   const theirs = Math.max(...path.map((z) => seaReckoned(g, z, nat).total));
-  if (own >= WAYOVER.cover.odds * theirs) return { covers, moved };
-  for (const f of mine.filter((x) => fit(x) && !covers.has(x.id)).sort((a, b) => fleetPower(g, b) - fleetPower(g, a) || a.id - b.id)) {
+  const wings = (f: Fleet): number => deckFighters(g, f), clear = own >= WAYOVER.cover.odds * theirs;
+  const { decks, aloft, waits } = coverSky(g, nat, his.to, path, mine.filter((f) => covers.has(f.id) || inPassage(f)));
+  if (clear && aloft >= decks) return { covers, moved, waits };
+  const worth = clear ? wings : (f: Fleet): number => fleetPower(g, f);
+  for (const f of mine.filter((x) => fit(x) && !covers.has(x.id) && worth(x) > 0).sort((a, b) => worth(b) - worth(a) || a.id - b.id)) {
     if (moved.size >= WAYOVER.cover.move) break;
     const r = coverBase(g, f, off);
     if (!r) continue;
@@ -7109,9 +7157,9 @@ function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine:
     if (!rebase(g, f, r)) continue;
     if (beatReachOn(g)) f.station = beatOnMove(g, f, beat, { seas: [off], keep: true });
     moved.add(f.id);
-    headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to clear the way to ${his.to.name}.`, nat, r.id);
+    headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to ${clear ? 'win the sky over' : 'clear the way to'} ${his.to.name}.`, nat, r.id);
   }
-  return { covers, moved };
+  return { covers, moved, waits };
 }
 
 /**
@@ -7257,7 +7305,7 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
   // (The fleet goes to the beach it covers, and the cover of the hops: the Pacific's, none while the far side is off.)
   const bases = coverBases(g, nat, orders);
   const covering = n.atWar.length ? coverHops(g, nat, orders, bases) : null;
-  const duty = (f: Fleet): Stance => (bases.covers.has(f.id) ? 'patrol' : f.duty);
+  const duty = (f: Fleet): Stance => (bases.covers.has(f.id) && !bases.waits ? 'patrol' : f.duty);
   const named = hisWay(g, nat), his = named ? new Set(seaPath(g, nat, named.from, named.to, { max: NAVY.landing.range, surprise: true }) ?? []) : null;
   let theirs: { off: Set<number>; way: Set<number> } | null = null;
   // (Release 2, fleetwhy.ts) The admirals' reason for each of the player's fleets, in a sentence, where that is switched on.
@@ -7347,8 +7395,9 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       // Keep out of water the enemy's bombers command, unless the homeland is being invaded across it and there is a fighting chance.
       const invaded = invadedHere(g, z, nat) && own >= 0.5 * e.total;
       // (Release 2, wayoverrule.ts: nor from the seas of the crossing the player has named, where the fleets are much the
-      // stronger all told, the enemy's aircraft counted: `seaReckoned` has them.)
-      const forced = his && bases.covers.has(f.id) && his.has(z) && own >= WAYOVER.cover.least * e.total;
+      // stronger all told, the enemy's aircraft counted: `seaReckoned` has them. In a month when no landing can sail
+      // for the sky over the beach they keep out as ever.)
+      const forced = his && !bases.waits && bases.covers.has(f.id) && his.has(z) && own >= WAYOVER.cover.least * e.total;
       if (airOver(g, z, nat, true) - airOver(g, z, nat, false) > NAVY.air.avoid && !invaded && !forced) { shy++; continue; }
       // A fleet that aircraft have just struck in a sea keeps out of it for a while (the grand campaign).
       if (f.struck && f.struck[2] === z && g.turn - f.struck[0] <= CARRIERS.ai.shy && !invaded && carrierRules(g)) continue;
@@ -7365,7 +7414,7 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       if (duty(f) === 'patrol' && beat.has(z) && quarry > 0 && own >= NAVY.battle.seek * e.total) add(quarry, () => (sighted(z) ? `It patrols ${sea} to bring the enemy fleet sighted there to battle: it is judged strong enough to win.` : `It patrols ${sea}.`)); // an enemy fleet that can be beaten
       if (landedLately(g, z, nat) && own >= e.total) add(30, () => `It patrols ${sea} to cut the sea lane behind the enemy's landing.`); // cut the sea lane behind an enemy landing
       // Its own staff's second front: stand off the beach the army means to land on, and on the way to it.
-      if (duty(f) === 'patrol' && own >= e.total && (cross.off.has(z) || cross.way.has(z))) add(cross.off.has(z) ? 40 : 25, cross.off.has(z) ? () => `It stands ${at}, off the beach your army means to land on.` : () => `It patrols ${sea}, which your army's landing must cross.`);
+      if (duty(f) === 'patrol' && own >= e.total && (cross.off.has(z) || cross.way.has(z)) && !(bases.waits && his?.has(z))) add(cross.off.has(z) ? 40 : 25, cross.off.has(z) ? () => `It stands ${at}, off the beach your army means to land on.` : () => `It patrols ${sea}, which your army's landing must cross.`);
       // An ally's second front, in a month when its own staff has named none (ruling 233(v)).
       if (duty(f) === 'patrol' && own >= e.total && (theirs.off.has(z) || theirs.way.has(z))) add(theirs.off.has(z) ? 40 : 25, () => `It patrols ${sea} to cover an ally's landing.`);
       if (invaded) add(60, () => `It patrols ${sea}: the enemy is crossing it to invade the homeland.`);

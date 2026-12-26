@@ -70,7 +70,7 @@ import { takeWinterPeace, whyNotWinterPeace, winterMonth } from './winter';
 import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
-import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
+import { fallenNations, liberationMonth, passingCard, passingCards, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
 import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
@@ -1582,6 +1582,26 @@ export function marchOutlook(g: Game, corps: Corps[], to: number): MarchOutlook 
     ifStorm: IF_STORM,
     ifSiege: 'Nothing is risked this month. The storm is then yours to order from the siege: next month it goes in made ready, if nothing else changes.',
     line: `Only ${guardWords}, holds ${v.town}, and it will fight: your army goes at the town as it arrives.` };
+}
+
+/**
+ * How many of these corps, marched into a province in this order, a town that only its guard holds opens its gates to
+ * (marchOutlook's 'gates', asked of one copy of the campaign for all of them, where a copy for each number would do the
+ * whole load of a campaign over and over). 0 where it opens them to none, or where the march is no such thing.
+ */
+export function gatesAfter(g: Game, corps: Corps[], to: number): number {
+  const r = g.regions[to], me = g.human;
+  if (!r || me === null || !siegeRules(g) || current(g) !== me || onEve(g) || !atWar(g, me, r.ctrl)) return 0;
+  const v = townSiege(g, to), order = corps.map((c) => c.id);
+  if (!v || v.inside !== 0 || !order.length) return 0;
+  return offCopy(g, `gates ${to} ${order.join(',')}`, (h) => {
+    for (let n = 0; n < order.length; n++) {
+      const hc = h.corps.find((x) => x.id === order[n]);
+      if (hc) orderMove(h, hc, to);
+      if (allied(h, me, h.regions[to].ctrl)) return n + 1;
+    }
+    return 0;
+  }) ?? 0;
 }
 
 /** What an order to take a place came to. */
@@ -3211,7 +3231,7 @@ export function orderEvacuate(g: Game, c: Corps): boolean {
  * capital to show on the map.
  */
 export function announcements(g: Game, turn?: number): PassingCard[] {
-  return passingsIn(g, turn).map((p) => passingCard(g, p));
+  return passingCards(g, passingsIn(g, turn));
 }
 
 /** One announcement by its number on the roll, or null. */

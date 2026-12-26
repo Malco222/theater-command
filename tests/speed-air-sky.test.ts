@@ -107,7 +107,7 @@ describe('what the air battles\' two cloud cuts save (speed-airsky-oahu, speed-a
     expect(asks).toContain('[ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out ');
     // (Pearl Harbor launched as speed-parts-oahu launches it, so its "noclouds" is the most either cut can save there)
     expect(asks).toContain('once "$NOW$n" airsky "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;');
-    expect(night).toContain('partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"');
+    expect(night).toContain('partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS$(tight)"');
     expect(asks).toContain('once "$NOW$n" airsky "$n" 60,180 -TheaterAirBattle=bremen-b17');
     expect(asks.length).toBeGreaterThan(600);
   });

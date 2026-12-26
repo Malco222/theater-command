@@ -163,10 +163,30 @@ describe('the night by itself', () => {
     expect(nightLines({ bombed: [], aim: 1, round: false })).toEqual([]);
     expect(nightLines({ bombed: [{ on: 'red', n: 20, off: 400 }, { on: 'green', n: 10, off: 210 }], aim: 1.31, round: true })[0])
       .toBe('The bombs fell on the red flares, 400 m from the aiming point, and on the green flares, 200 m from the aiming point: better than a usual night (131%). The raid went round again to wait for the green.');
+    // (from where most of them bombed: high up they fall wider, low down closer together, at the middle nothing is said)
+    const from = (x: 0 | 1 | 2, y: 0 | 1 | 2): string => nightLines({ bombed: [{ on: 'red', n: 20, off: 1_300, from: x }, { on: 'red', n: 10, off: 1_300, from: y }], aim: 0.75, round: false })[0];
+    expect(from(2, 1)).toBe('The bombs fell on the red flares, 1.3 km from the aiming point: worse than a usual night (75%). From high up, bombs fall wider.');
+    expect(from(0, 2)).toContain('From low down, bombs fall closer together.');
+    expect(from(1, 2)).not.toContain('From');
   });
 });
 
 describe('the raid flown', () => {
+  it('the height is a choice: high up fewer bombers fall and the bombs fall wider, low down the other way round', () => {
+    const t = bremen();
+    const at = (band: 0 | 1 | 2): AirSim[] => Array.from({ length: 24 }, (_, k) => {
+      let told = false;
+      return fly(again(t, k), (s) => { if (!told) { told = true; s.command({ do: 'air:band', units: s.units.filter((u) => u.side === 'att' && u.air === 'bmr').map((u) => u.id), band }, 'att'); } });
+    });
+    const [low, middle, high] = ([0, 1, 2] as const).map(at);
+    const aim = (rs: AirSim[]): number => mean(rs.map((s) => s.outcome().night!.aim));
+    expect(aim(high) / aim(middle)).toBeCloseTo(NIGHT.height.aim[2], 1);
+    expect(aim(low) / aim(middle)).toBeCloseTo(NIGHT.height.aim[0], 1);
+    expect(mean(high.map(lost))).toBeLessThan(mean(middle.map(lost)));
+    expect(mean(low.map(lost))).toBeGreaterThan(mean(middle.map(lost)));
+    expect(NIGHT.height.aim[1]).toBe(1); // (the raid card reckons on the middle height)
+  });
+
   it('with no order it is the raid card\'s night: losses within a tenth of the card over 60 raids, and a usual night\'s bombing', () => {
     const t = bremen(), runs = Array.from({ length: 60 }, (_, k) => fly(again(t, k)));
     const card = t.place.forecast.bmr;

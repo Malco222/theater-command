@@ -94,7 +94,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     says('January 1940, no ERROR, no war');
     r = row('JAPAN DEMANDS ATTU');
     expect([todo()[0].t, r.tone]).toEqual(['JAPAN DEMANDS ATTU', 2]);
-    says(`"${r.tip.slice(0, r.tip.lastIndexOf(' A press'))}"`);
+    says(`"${r.tip}"`);
   }, 300_000);
 
   it('January 1940, answered: one division on Attu holds Japan off', () => {
@@ -154,7 +154,10 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     expect(j.lines[j.lines.length - 1]).toMatch(/^It would end your last war: your industry goes back to half speed, about [\d,]+ a month less\.$/);
     says(`then in amber "${j.lines[j.lines.length - 1]}"`);
     expect(j.buttons.map((b) => [b.label, b.ok])).toEqual([['ACCEPT', true]]);
-    says(`it ends "${p.note.slice(p.note.lastIndexOf('And once it holds'))}"`);
+    // (The room's note grows with the rules that are on: with "Peace at a price" in the ship list it goes on after the
+    // rival's own sentence, so the walk quotes the sentence the note really ends on.)
+    expect(p.note).toContain('And once it holds more of yours than it demanded, it no longer signs for that ground alone, nor stops for it again: the war then ends as any other does.');
+    says(`it ends "${p.note.slice(p.note.lastIndexOf('. ', p.note.length - 3) + 2)}"`);
   }, 300_000);
 
   it('April 1940: the last month its army stands still is red and says what comes, and ACCEPT ends it', () => {

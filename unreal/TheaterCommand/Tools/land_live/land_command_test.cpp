@@ -654,6 +654,21 @@ int main(int Argc, char** Argv)
 		Check(S.Take(1, false) && S.Chosen().size() == 2 && S.TagOf(All[0])->bChosen && !S.TagOf(All[2])->bChosen, "the number takes its units in hand, alone");
 		Check(S.Take(2, true) && S.Chosen().size() == 3, "with Shift it is added to those in hand");
 		Check(!S.Take(7, false) && S.Chosen().size() == 3, "an empty number leaves his hand as it was");
+		// The key 0: his whole line at one press, and at the second the guns and support teams with it.
+		{
+			LandCommand::General Copy = S;
+			std::vector<int> Front, Guns;
+			for (int Id : All) (Copy.TagOf(Id)->Kind == "art" || !Copy.TagOf(Id)->Team.empty() ? Guns : Front).push_back(Id);
+			Check(!Front.empty() && !Guns.empty(), "he has a line and guns");
+			const LandCommand::General::Whole First = Copy.TakeAll();
+			Check(First.Count == static_cast<int>(Front.size()) && First.Left == static_cast<int>(Guns.size()) && !First.bGuns && Copy.Chosen() == Front, "0 takes his line, the guns left where they are");
+			const LandCommand::General::Whole Again = Copy.TakeAll();
+			Check(Again.Count == static_cast<int>(All.size()) && Again.Left == 0 && Again.bGuns && Copy.Chosen().size() == All.size(), "0 again takes the guns too");
+			Check(!Copy.TakeAll().bGuns && Copy.Chosen() == Front, "and once more his line alone");
+			Copy.Choose({ Front[0] }, false);
+			Check(!Copy.TakeAll().bGuns && Copy.Chosen() == Front, "with one in hand, all the line");
+			Check(S.Chosen().size() == 3, "(on a copy)");
+		}
 		// One number a unit: the last tie wins, and the note says where it came from.
 		S.Choose({ All[1], All[2] }, false);
 		Tied T3 = S.Tie(3);

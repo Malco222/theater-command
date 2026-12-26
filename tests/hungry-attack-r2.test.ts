@@ -71,6 +71,8 @@ describe('corps that stand too far from the last railway or port', () => {
   // (The same war, January 1941: the Red Sea was open and Suez shut, and the row said "keep a fleet on the Red Sea".)
   it('hear of the strait that is shut, where the sea beside them is open', () => {
     const g = sudan(), m = g.regions.find((r) => r.name === 'Massawa')!;
+    // (Nothing of that ground is fed, as it was that month: where a place next door were, the way back to it would be named.)
+    g.supply.ITA = g.supply.ITA!.map(() => 0);
     const said = unfedAdvice(g, 'ITA', [m.id], true);
     expect(said).toMatch(/strait/);
     expect(said).not.toMatch(/keep a fleet/);

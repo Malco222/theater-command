@@ -118,7 +118,8 @@ struct FLandArmour
 	}
 
 	// Mine: x how high the mud reaches (metres), y how much of it, z dust, w chips.
-	// Also: x rust, y streaks, z bleaching, w tone (1 as painted).
+	// Also: x rust, y streaks, z bleaching, w tone (1 as painted), and four for each seventh of her winter's whitewash
+	// (LandArmourSkin.cpp Told: the row "whitewash").
 	FLandArmourSpot Skin(float3 Painted, float Kind, float Height, float Up, float4 Sheet, float4 Steel, float3 SteelSlope,
 		float4 Mud, float3 MudSlope, float Streak, float Scrape, float Broad, float4 Mine, float4 Also, float3 Soil, float Soot, float Rain, float Snow, float Burnt, float Away)
 	{
@@ -133,13 +134,15 @@ struct FLandArmour
 		float Glass = Is(Kind, 4.0f);
 		float Wood = Is(Kind, 5.0f);
 		float Pipe = Is(Kind, 6.0f);
-		float Coat = Is(Kind, 0.0f);
+		// (8 is her marks', paint as the rest, that no whitewash covers)
+		float Coat = Is(Kind, 0.0f) + Is(Kind, 8.0f);
 		float Upright = 1.0f - Soft(0.35f, 0.8f, abs(Up));
 		float Top = Soft(0.35f, 0.85f, Up);
 		float Uneven = Broad * 0.65f + Steel.w * 0.35f;
 
 		// The paint itself: laid thick and thin by hand, bleached where the sun lies on it, dulled everywhere.
-		float3 C = Painted * Also.w;
+		float Limed = floor(Also.w * 0.25f);
+		float3 C = Painted * (Also.w - Limed * 4.0f);
 		float Grey = C.x * 0.3f + C.y * 0.55f + C.z * 0.15f;
 		C = Mix3(C, float3(Grey, Grey, Grey), 0.05f);
 		// (canvas and webbing long past clean: oil, smoke and rain have browned them)
@@ -167,6 +170,25 @@ struct FLandArmour
 		float3 Oily = float3(0.017f, 0.014f, 0.011f);
 		C = Mix3(C, Oily, 0.62f * Wash * (1.0f - Glass));
 		Rough = Mix1(Rough, 0.72f, 0.5f * Wash * Coat);
+
+		// Her winter's whitewash, chalk and water over the dirty paint: brushed on in strokes, thin enough for the coat to
+		// show between them; rubbed off by boots, hands and branches at every proud edge and where her crew climbs, washed out
+		// of the corners and off in flakes by the wet, soon gone low on her flanks, where her tracks throw the mud.
+		// (most of all off her roofs and decks, and more so for an eye high over the field: her dark back is what the general
+		// finds her by on the snow)
+		if (Limed > 0.5f)
+		{
+			float Over = Limed / 7.0f;
+			float Strokes = Mix1(0.6f * Steel.w + 0.4f * Scrape, Streak, Upright);
+			float Rubbed = (1.0f - Over) + 0.62f * Worn * Worn + 0.22f * Runs + 0.25f * Clamp01(1.0f - Height / 0.9f) + (0.26f + 0.34f * Clamp01(Away)) * Top + 0.08f * Clamp01(Away);
+			float Flakes = 0.50f * Uneven + 0.30f * Steel.z + 0.20f * (1.0f - Strokes);
+			float Left = 1.0f - Soft(-0.13f, 0.13f, Flakes - (1.0f - Clamp01(Rubbed)) * 0.86f - 0.07f);
+			float Thin = (0.60f + 0.34f * Soft(0.15f, 0.7f, Strokes)) * (1.0f - 0.22f * Holds);
+			float3 Chalk = float3(0.52f, 0.515f, 0.475f) * (0.72f + 0.40f * Broad) * (1.0f - 0.16f * Wash);
+			float White = Is(Kind, 0.0f) * (1.0f - Burnt) * Left * Thin;
+			C = Mix3(C, Chalk, White);
+			Rough = Mix1(Rough, 0.97f, White);
+		}
 
 		// What the rain has carried down: under ledges, bolts and hinges, and thinner from every plate's top.
 		float Patch = Soft(0.30f, 0.75f, Broad);

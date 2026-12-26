@@ -36,7 +36,7 @@ describe('what the bombs did, on the after card', () => {
     expect(c.level).toBe('Decisive defeat'); // (what was booked)
   });
 
-  it('a raid that lost its bombers, or turned back, or won keeps its stamp; and only a raid on a province has the line', () => {
+  it('a raid that lost its bombers, or turned back, or won keeps its stamp; and only a raid on a province or its airfields has the line', () => {
     const did = (over: Partial<AirReport>, w: Partial<{ bombers: number; dropped: number; flew: number; lost: number }> = {}, me: 'att' | 'def' = 'att') =>
       bombsDid(rep(over), me, { bombers: 700, dropped: 688, flew: 700, lost: 12, ...w });
     expect(did({}, { lost: 80, dropped: 640 })).toEqual({ lines: [RESULT] });
@@ -52,9 +52,33 @@ describe('what the bombs did, on the after card', () => {
     expect(did({ won: true })).toEqual({ lines: [RESULT] });
     expect(did({}, {}, 'def')).toEqual({ lines: [RESULT] });
     expect(did({}, { dropped: 0 })).toEqual({ lines: [] });
-    expect(did({ mission: 'superiority' })).toEqual({ lines: [] });
+    // (bombers in a fight for the sky go for the airfields: the line without every squadron's name)
+    expect(did({ mission: 'superiority', won: true, result: 'The airfields of the 5th Air Brigade, the 2nd Sentai and Jagdgeschwader 1 were bombed: readiness cut by 12%. 37 aircraft destroyed on the ground.' }))
+      .toEqual({ lines: ['The bombs hit the airfields: the squadrons there are 12% less ready to fly. 37 aircraft destroyed on the ground.'] });
+    expect(did({ mission: 'superiority', result: '' }, { dropped: 0 })).toEqual({ lines: [] });
     expect(did({ mission: 'ground' })).toEqual({ lines: [] });
     expect(did({}, { lost: 1 }).lines[1]).toBe('There was little there to hit: the staff counts the damage as worth less than the one aircraft it cost you.');
+  });
+
+  it('a strike on ships names the fleet it bombed and the ships it sank', () => {
+    const none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 };
+    const row = (fleet: string, sunk: object, kept?: object) => ({ fleet, nat: 'SOV', ships: { ...none, bb: 1, ca: 3, dd: 9 }, sunk: { ...none, ...sunk }, ...(kept ? { kept: { ...none, ...kept } } : {}) }) as unknown as NonNullable<AirReport['ships']>[number];
+    const card = (over: Partial<AirReport>) => afterCard(game, rep({ mission: 'fleet', place: 'the Gulf of Finland', ...over }), fought()).lines;
+    const sank = 'One battleship, 1 cruiser and 4 destroyers of the Baltic Fleet are sunk.';
+    expect(card({ result: sank, ships: [row('Baltic Fleet', { bb: 1, ca: 1, dd: 4 })] })).toEqual([
+      '688 of your 700 bombers dropped their bombs on the Baltic Fleet; 12 were lost before the target.', sank, 'The raid cost you 12 bombers, and the Soviets lost none.']);
+    // (plain "Force H", never "the Force H"; none sunk is told too)
+    expect(card({ result: 'Ships of Force H were hit, but none was sunk.', ships: [row('Force H', {})] }).slice(0, 2)).toEqual([
+      '688 of your 700 bombers dropped their bombs on Force H; 12 were lost before the target.', 'Ships of Force H were hit, but none was sunk.']);
+    // (a ship the repair parties saved has its own line there already: told once, with the ships sunk or without)
+    const saved = card({ result: `${sank} One of its cruisers is badly hit, but the repair parties keep the ship afloat.`, ships: [row('Baltic Fleet', { bb: 1, ca: 1, dd: 4 }, { ca: 1 })] });
+    expect(saved.filter((l) => l.includes('sunk'))).toEqual([sank]);
+    expect(saved.filter((l) => l.includes('repair parties')).length).toBe(1);
+    const afloat = card({ result: 'Ships of the Baltic Fleet were hit, but none was sunk: the repair parties kept a badly hit cruiser afloat.', ships: [row('Baltic Fleet', {}, { ca: 1 })] });
+    expect(afloat.filter((l) => l.includes('none was sunk')).length).toBe(1);
+    // (a harbour keeps its own name for where the bombs fell)
+    expect(card({ mission: 'harbour', place: 'Bremen', result: 'One battleship of the Battle Fleet is sunk at anchor.', ships: [row('Battle Fleet', { bb: 1 })] }).slice(0, 2)).toEqual([
+      '688 of your 700 bombers dropped their bombs on Bremen; 12 were lost before the target.', 'One battleship of the Battle Fleet is sunk at anchor.']);
   });
 
   it('bombers left on a crowded airfield did not jettison anything', () => {

@@ -47,6 +47,18 @@ const wide = (d: any): boolean => d?.flags?.world === 1;
 export const SAVE_VERSION = 1;
 export const KEEP_REPORTS = 200;
 export const KEEP_SEA = 80;
+/** The months back that a rule reads the air raids (allycalls.ts workOf, goodname.json 'look'; airfog.ts skiesReckoned, stafffog.json 'met'). */
+export const KEEP_AIR_MONTHS = 3;
+/**
+ * How many of the last air raids a save keeps: eighty, and in a busy war every raid of the months the rules look back over.
+ * (The break-it playtest of 26 December 2026: with 45 raids a month the last eighty were not two months of them, so a war
+ * read back from its save forgot the rest, and the player's part beside his allies was another one after a load.)
+ */
+export function keepAir(g: Game): number {
+  let n = 0;
+  while (n < g.airReports.length && g.airReports[g.airReports.length - 1 - n].turn >= g.turn - KEEP_AIR_MONTHS) n++;
+  return Math.max(KEEP_SEA, n);
+}
 /**
  * The four American armies of the first day are called by their names alone (the UI director's ruling of 17 November
  * 2026, "one name to a thing": the bracket listed divisions that disagreed with the chips under it). A campaign saved
@@ -79,7 +91,7 @@ export function saveGame(g: Game): string {
     // Coasts shelled from the sea, in the grand campaign: left out while there are none, so a historical save is written as it always was.
     shoreReports: g.shoreReports.length ? g.shoreReports.slice(-KEEP_SEA) : undefined,
     trade: g.trade.length ? g.trade : undefined,
-    airFleets: g.airFleets, nextAir: g.nextAir, airReports: g.airReports.slice(-KEEP_SEA), airPool: g.airPool, sky: g.sky, raids: g.raids,
+    airFleets: g.airFleets, nextAir: g.nextAir, airReports: g.airReports.slice(-keepAir(g)), airPool: g.airPool, sky: g.sky, raids: g.raids,
     stories: g.stories,
     // The secret service exists only in the grand campaign: a historical save is written exactly as it always was.
     intel: g.flags.open === 1 ? g.intel : undefined,

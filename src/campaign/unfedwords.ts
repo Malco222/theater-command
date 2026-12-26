@@ -15,16 +15,22 @@ const list = (l: string[]): string => (l.length <= 1 ? l[0] ?? '' : `${l.slice(0
  * that is shut is named (navy.ts closedTo, the rule the supply ships sail by), with the two ways out the sea gives.
  * Where it holds no harbour, the road is cut: the enemy ground beside it that is a harbour, or that lies between it
  * and more ground of its own side, is named. Words only: nothing here decides who is fed.
+ *
+ * (The second night of whole campaigns, 26 December 2026: two Japanese corps at Kiating in Szechwan, a thousand miles up
+ * the country and joined by road to Canton, were told that they are "fed by sea: keep a fleet on the South China Sea".)
+ * Where that same ground holds a place his supplies do reach, they have gone past the end of the road: the nearest such
+ * place is named, and how far it is.
  */
 export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): string {
   const ours = (r: Region): boolean => r.ctrl === me || allied(s, r.ctrl, me);
   const it = one ? 'it' : 'them';
   const shutSeas = new Set<string>(), openSeas = new Set<string>(), bare = new Set<string>(), take = new Set<string>();
   const far = new Map<string, number>(), back = new Set<string>(), barred = new Set<string>();
-  let road = false, bySea = false;
+  let road = false, bySea = false, off = 0;
+  const eaten = s.supply?.[me], near = new Set<string>();
   for (const id of [...new Set(regs)]) {
-    const seen = new Set<number>([id]), q = [id];
-    for (let i = 0; i < q.length && q.length < 600; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && ours(s.regions[k])) { seen.add(k); q.push(k); }
+    const seen = new Set<number>([id]), q = [id], from = new Map<number, number>();
+    for (let i = 0; i < q.length && q.length < 600; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && ours(s.regions[k])) { seen.add(k); q.push(k); from.set(k, q[i]); }
     // (The newcomer's playtest of 26 December 2026: Italian corps at Wad Medani, five provinces inland, were told to "keep a
     // fleet on the Red Sea" or to be lifted off by sea. The harbour was open: no lorry goes that far from it.)
     if (storesEnd(s, me, s.regions[id])) {
@@ -33,6 +39,13 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
       // its lorries that very month, and the corps that had marched there laid down its arms all the same.)
       const eats = (k: number): boolean => k !== id && !!s.supply[me]?.[k], fed = q.find((k) => eats(k) && !storesEnd(s, me, s.regions[k], true)) ?? q.find(eats);
       if (fed !== undefined) back.add(s.regions[fed].name);
+      continue;
+    }
+    const last = q.find((k) => k !== id && eaten?.[k] === 1);
+    if (last !== undefined) {
+      let n = 0;
+      for (let k = last; k !== id; k = from.get(k)!) n++;
+      near.add(s.regions[last].name); off = Math.max(off, n);
       continue;
     }
     const ports = q.map((k) => s.regions[k]).filter((r) => r.port && r.seas.length > 0);
@@ -62,6 +75,7 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
     out.push(`${who} ${at} too far from your last railway or port: on such ground lorries carry supplies ${numberWord(Math.max(...far.values()))} provinces past it. March ${it} back${back.size ? ` towards ${[...back].slice(0, 2).join(' or ')}` : ' to ground your supplies reach'}.`);
     if (far.size === new Set(regs).size) return out[0];
   }
+  if (near.size) out.push(`Supplies do not reach that far from your railways and harbours. March ${it} back to ${list([...near].slice(0, 3))}, the nearest ground they reach${near.size > 1 ? '' : `, ${off === 1 ? 'next door' : `${off} provinces away`}`}.`);
   if (road && far.size) out.push(`Enemy ground cuts the road to the others: take ${take.size > 0 && take.size <= 3 ? [...take].join(' or ') : 'it'}, or march them back as well.`);
   else if (road) out.push(take.size > 0 && take.size <= 3 ? `March ${it} back to ground your supplies reach, or take ${[...take].join(' or ')}: enemy ground there cuts the road.` : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`);
   // (Said once for all of them, and only where no sea he could open himself is named.)

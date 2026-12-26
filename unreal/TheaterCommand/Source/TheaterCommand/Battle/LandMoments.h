@@ -40,7 +40,7 @@ namespace LandMoments
 		Help,
 		/** One of his units stands where he sent it, with nothing more to do. */
 		Arrived,
-		/** An army is near breaking; has broken. */
+		/** An army is near breaking, or comes apart; has broken. */
 		NearBreak,
 		Broken,
 		/** The day's last minute. */
@@ -91,6 +91,9 @@ namespace LandMoments
 		/** Nothing is happening at a battle time: none of his units but his guns is in a fight, or was within Lull, nothing
 		 * is there to go to and nothing the rules know of comes within Soon, told or not. */
 		bool IsQuiet(const LandFeed::Recording& Rec, double Battle) const;
+		/** While it is quiet, guns or mortars he knows of, on either side, fire from far back (they do from the first seconds
+		 * on): ALL QUIET is no word for that. */
+		static bool OnlyGuns(const LandFeed::Recording& Rec, double Battle);
 		/** His unit that has the hardest of it at a battle time: in a fight, its spirit the lowest; not Not (the one in his
 		 * hand, so that asking again goes on to the next). -1 none. */
 		int Hardest(const LandFeed::Recording& Rec, double Battle, int Not) const;

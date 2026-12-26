@@ -40,6 +40,10 @@ const harbours = (g: Game, nat: string): void => { for (const f of g.fleets) if 
 /** Germany's way to Britain's own shore, as the list of crossings gives it. */
 const toBritain = (g: Game): CrossingOutlook => crossingsOf(g, 'GER').find((x) => x.owner === 'UK' && x.home)!;
 const warnings = (g: Game): Game['headlines'] => g.headlines.filter((h) => h.warn === 'Coast watch');
+/** What the watch says as a line of the month's news, with no card. */
+const watchLines = (g: Game): Game['headlines'] => g.headlines.filter((h) => !h.warn && !!h.head?.startsWith('Coast watch'));
+/** Both. */
+const watchSaid = (g: Game): Game['headlines'] => g.headlines.filter((h) => h.warn === 'Coast watch' || !!h.head?.startsWith('Coast watch'));
 const fighters = (g: Game, nat: string): AirFleet[] => g.airFleets.filter((f) => f.nat === nat && f.kind === 'ftr' && f.ftr > 0 && f.ship === undefined);
 /**
  * Germany given a port across the Channel with an airfield her fighters can use, a British beach within their reach
@@ -754,10 +758,13 @@ describe('the coast watch reports shipping gathering', () => {
     const { g, quay } = gathering('UK');
     expect(warnings(g)).toEqual([]);
     endPhase(g, 'GER');
-    const w = warnings(g);
+    // (A line of the news and no card: nothing can cross today. The playtest of whole campaigns, 26 December 2026.)
+    expect(warnings(g)).toEqual([]);
+    const w = watchLines(g);
     expect(w.length).toBe(1);
     expect(w[0].nat).toBe('UK');
-    expect(w[0].kind).toBe('event');
+    expect(w[0].kind).toBe('info');
+    expect(w[0].head).toBe(`Coast watch: German ships gather at ${quay.name}`);
     expect(w[0].text).toContain(`German shipping gathering at ${quay.name}`);
     expect(w[0].text).toContain('enough to carry 2 corps');
     // (His fighters hold that sky, which no landing crosses under: the warning says so, and no longer that a landing could
@@ -772,10 +779,11 @@ describe('the coast watch reports shipping gathering', () => {
     coastReport(g, 'GER');
     g.turn += 1;
     coastReport(g, 'GER');
-    expect(warnings(g).length).toBe(1);
+    expect(watchSaid(g).length).toBe(1);
     g.turn += NAVY.watch!.every;
     coastReport(g, 'GER');
-    expect(warnings(g).length).toBe(2);
+    expect(watchSaid(g).length).toBe(2);
+    expect(warnings(g)).toEqual([]);
   });
 
   it('with no fighters over the coast it says a landing could be tried, and that nobody knows whether it will', () => {
@@ -785,6 +793,31 @@ describe('the coast watch reports shipping gathering', () => {
     const w = warnings(g);
     expect(w).toHaveLength(1);
     expect(w[0].text).toMatch(/is within their reach, and they could try a landing as soon as next month\. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere\.$/);
+  });
+
+  it('fills the screen for a landing that could come, and again only when it has grown or after a year', () => {
+    // (One German war had the card thirteen times in thirty months, all for Hamburg.)
+    const { g, quay } = gathering('UK');
+    for (const f of g.airFleets) if (atWar(g, f.nat, 'GER')) f.ftr = 0;
+    coastReport(g, 'GER');
+    expect([warnings(g).length, watchLines(g).length]).toEqual([1, 0]);
+    g.turn += NAVY.watch!.every;
+    coastReport(g, 'GER');
+    expect([warnings(g).length, watchLines(g).length]).toEqual([1, 1]);
+    corps(g, 'GER', quay);
+    g.nations.GER.sealift = 9;
+    g.turn += NAVY.watch!.every - 1;
+    coastReport(g, 'GER'); // (not yet: the same quay is told of once in so many months)
+    expect(watchSaid(g).length).toBe(2);
+    g.turn += 1;
+    coastReport(g, 'GER');
+    expect(warnings(g).map((h) => /enough to carry (\S+) corps/.exec(h.text)?.[1])).toEqual(['2', '3']);
+    g.turn += NAVY.watch!.every;
+    coastReport(g, 'GER');
+    expect([warnings(g).length, watchLines(g).length]).toEqual([2, 2]);
+    g.turn += NAVY.watch!.every;
+    coastReport(g, 'GER');
+    expect(warnings(g).length).toBe(3);
   });
 
   it('a corps that marches onto the quay cannot sail that month, so the report is always a month ahead', () => {

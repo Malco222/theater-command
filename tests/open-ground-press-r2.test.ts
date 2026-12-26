@@ -271,7 +271,7 @@ describe("the chief's list", () => {
     expect(n).toBeGreaterThanOrEqual(2);
     const row = (TC().view() as Did['view']).todo.find((r) => r.k === 'page:moves' && !/REAR/.test(r.t))!;
     expect(row.t).toBe(`${n} PROVINCES LIE OPEN`);
-    expect(row.tip).toContain('A press opens MOVE THE ARMY');
+    expect(row.tip).toContain('Click to open MOVE THE ARMY');
     open();
     expect((TC().view() as Did['view']).todo.some((r) => / LIE OPEN$/.test(r.t))).toBe(false);
   }, 60000);
@@ -291,7 +291,7 @@ describe("the chief's list", () => {
     own.vp = 1;
     const one = openGroundRow(g, none)!;
     expect(one).toMatchObject({ t: 'A PROVINCE LIES OPEN', cls: 'open', offer: false, said: 'a province lies open (MOVE THE ARMY)' });
-    expect(one.tip).toBe(`Nobody is seen at ${own.name}, beside an army of yours that can still move. A press opens MOVE THE ARMY: your staff would not walk into it unasked, and says why.`);
+    expect(one.tip).toBe(`Nobody is seen at ${own.name}, beside an army of yours that can still move. Click to open MOVE THE ARMY: your staff would not walk into it unasked, and says why.`);
     // What the press takes counts whoever's it is, and one such makes it news again.
     const mixed = openGroundRow(g, { ...none, goals: none.goals.map((x, i) => (i === 1 ? { ...x, risky: false } : x)) })!;
     expect([mixed.t, mixed.cls]).toEqual(['2 PROVINCES LIE OPEN', undefined]);

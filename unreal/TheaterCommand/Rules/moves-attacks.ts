@@ -57,7 +57,7 @@ export function reasons(s: Game): Map<number, string> {
 }
 
 /** The far stronger enemy a win would put them in front of (goodattacks.ts, trap): a warning on the row, and a reason to ask him only where the ground behind them would lie open too. */
-const outweighed = (s: Game, x: GoodAttack): string => `More than twice their weight of the enemy stands next door to ${s.regions[x.at].name}, and may drive them out again`;
+const outweighed = (s: Game, x: GoodAttack): string => `The enemy next door to ${s.regions[x.at].name} is more than twice as strong, and may drive them out again`;
 
 /**
  * What the place is worth, and what he takes it for: "To win: Finland's capital, 2 factories and a harbour. Your long
@@ -159,6 +159,7 @@ export interface AttackHalf { top: PageButton[]; sections: RoomPage['sections'];
 /** This half as the bridge puts it on the page: its button, its section, and its words for the page's head. */
 export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boolean = () => false, best: GoodAttack | null = null): AttackHalf {
   const all = up ? attacksNow(s) : [];
+  if (up) opened = asRead(s, all); // (what the page shows, the chief's row says: the breaking test of 26 December 2026, a march that opened an attack the row told of only after a load)
   const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   if (!all.length && !done.length) return { top: [], sections: [], head: '' };
   const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0), big = worthFighting(all.slice(0, ROWS), s.turn, field), why = n ? reasons(s) : new Map<number, string>(), along = up ? askAlong(s, all.slice(0, ROWS)) : null, dry = all.find((x) => x.hungry && !x.seat && !x.vow?.early);
@@ -224,16 +225,17 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
 
 /** The title of the chief's row for them. */
 export const GROUND_ROW = 'GROUND YOU COULD TAKE THIS MONTH';
-/** The attacks worth making as his month opened (or a war began), kept for the chief's row and the staff's note: the list is drawn after every order, and the front is read once. */
+/** The attacks worth making as his month opened (or a war began, or the page last showed them), kept for the chief's row and the staff's note: the list is drawn after every order, and the front is read once. */
 let opened: { s: Game; turn: number; wars: string; list: GoodAttack[] } | null = null;
+const warsOf = (s: Game): string => `${s.nations[s.human ?? '']?.atWar.join() ?? ''}|${vowKey(s)}`;
+const asRead = (s: Game, all: GoodAttack[]): NonNullable<typeof opened> => ({ s, turn: s.turn, wars: warsOf(s), list: all });
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
 
 /** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. */
 function stillOpen(s: Game): GoodAttack[] {
   // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
-  const wars = `${s.nations[s.human!].atWar.join()}|${vowKey(s)}`;
-  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s) };
+  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== warsOf(s)) opened = asRead(s, attacksNow(s));
   if (!opened.list.length) return [];
   const all = new Map(s.corps.map((c) => [c.id, c]));
   return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
@@ -267,7 +269,7 @@ export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: str
   const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
   return {
     k: 'page:moves', t: GROUND_ROW,
-    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
+    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} Click to open MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
     offer: true, said: `there is ground you could take at ${shown} (MOVE THE ARMY)`,
   };
 }

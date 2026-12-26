@@ -237,6 +237,12 @@ namespace LandField
 		Beet
 	};
 
+	/**
+	 * A garden's bed, where the fields' map keeps a lane's half width: dug to its edge, with a trodden path round it that
+	 * says what lies beside it too, where a field ends in a strip of rank grass.
+	 */
+	inline constexpr int BedMark = 31;
+
 	/** What lies over a whole land, drawn over it as seen from above (Ground::MapFields). */
 	enum class LiesOver : uint8_t
 	{
@@ -790,7 +796,7 @@ namespace LandField
 		 * lies in rows, how much of the ground stands under rank grass (0 to 15, times 16) and how much of that is pale
 		 * with awns (0 to 15). Green: what
 		 * lies in rows there (Lies, times 32) and, on a lane that wheels wear and on its verge, its half width in fifths
-		 * of a metre (1 to 31). Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
+		 * of a metre (1 to 30); a garden's bed says BedMark there. Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
 		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre (in a strip field, to the strip's). Empty
 		 * with the word off.
 		 *
@@ -891,13 +897,13 @@ namespace LandField
 		 * first pixel's outer corner at X0, Y0, four bytes a pixel, row 0 the south edge. Lies: R how far in from the
 		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
 		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
-		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
+		 * tree's crown; where nothing stands, G is 0 and B says instead how many metres round it nothing does, 2 a metre), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
 		 * bank is. Empty where no river runs and no rice field lies under water; Plots, how many of those do ("rice").
 		 */
 		struct RiverMap
 		{
 			int W = 0, H = 0, Plots = 0;
-			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
+			double X0 = 0.0, Y0 = 0.0, Metre = 2.0, Tallest = 0.0; // (Tallest: how high over the water the tallest of G reaches)
 			std::vector<uint8_t> Lies, Looks;
 		};
 		RiverMap MapRiver() const;

@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { backNearFight, groundRow, restingMissed } from '../src/campaign/groundstaff';
 import { stores } from '../src/campaign/resources';
 import { dryHelps, dryLasts, dryStands, dryTurn, fleetsAtSea } from '../src/campaign/runningdry';
-import { loadGame } from '../src/campaign/save';
+import { restRipens } from '../src/campaign/grounded';
+import { loadGame, saveGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Any = Record<string, (...a: unknown[]) => any>;
@@ -75,6 +76,12 @@ describe('the headline says how long the oil lasts to a tenth of a month, and na
     expect(page().headline).toBe('Enough for 2.3 months at this rate: empty in July');
     expect(list().find((r) => r.k === 'page:oil')!.t).toBe('OIL RUNS OUT IN 2 MONTHS');
     expect((TC().act('ground:down') as { ok: boolean }).ok).toBe(true);
+    // (26 December 2026, the rest counts from the month after the order: this month's oil is still taken in full)
+    expect(page().headline).toBe('Enough for 2.3 months at this rate: empty in July');
+    // the same depots once his next month has opened and its oil is counted
+    const next = game();
+    restRipens(next, 'JAP');
+    TC().load(saveGame(next));
     expect(page().headline).toBe('Enough for 2.9 months at this rate: empty in July');
     // (the row's title counts whole months and stands as it stood: the page is where the saving shows)
     expect(list().find((r) => r.k === 'page:oil')!.t).toBe('OIL RUNS OUT IN 2 MONTHS');
@@ -164,7 +171,7 @@ describe('the stood-down groups that missed a fight', () => {
     // all named a second month running: a standing job, which the list lets sink
     const known = groundRow(g, 'JAP', () => 2)!;
     expect([known.t, known.tone, known.cls, known.n, known.said]).toEqual(['3 STOOD-DOWN AIR GROUPS MISSED A FIGHT', undefined, 'ground', 3, '3 stood-down air groups missed a fight']);
-    expect(known.tip.endsWith('You have left them down before. A press opens OIL.')).toBe(true);
+    expect(known.tip.endsWith('You have left them down before. Click to open OIL.')).toBe(true);
     // the list asks it of the months it has counted: in May the row is new
     const row = list().find((r) => /STOOD-DOWN/.test(r.t))!;
     expect(row.tone).toBe(1);

@@ -96,9 +96,9 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // (The sixth round of the same day: the ground he could take has a row of its own, so the idle design teams share too.)
     expect(heap.t, names(rows)).toBe('5 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
-    // A press opens what the first of them would open.
+    // Click to open what the first of them would open.
     expect(heap.k).toBe('page:moves');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 research teams are idle \(RESEARCH\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 research teams are idle \(RESEARCH\); \d+ towns are worth building in \(BUILD\)\. Click to open the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);
@@ -134,7 +134,7 @@ describe('more warnings than the screen has rows', () => {
   it('with more, the fifth row names every one that has none, and a press opens the first of them', () => {
     const out = share([...five, ...more, chores]);
     expect(out.map((r) => r.t)).toEqual(['HELSINKI IS BESIEGED', '3 CORPS HAVE NO SUPPLIES', 'THE CABINET WANTS A HEAD', 'TAKEN GROUND GOES BACK', '3 MORE WARNINGS', '4 CHORES WAIT']);
-    expect(out[4]).toEqual({ k: 'siege:4', t: '3 MORE WARNINGS', tone: 1, tip: 'More warnings stand than the list has rows, so these share the last: The enemy is beside Vyborg; A corps has no supplies; Your promise is due next month. A press opens the first.' });
+    expect(out[4]).toEqual({ k: 'siege:4', t: '3 MORE WARNINGS', tone: 1, tip: 'More warnings stand than the list has rows, so these share the last: The enemy is beside Vyborg; A corps has no supplies; Your promise is due next month. Click to open the first.' });
   });
 
   it('is red if any of them is red', () => {

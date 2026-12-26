@@ -7,6 +7,8 @@
 #include "Battle/AirCityHouses.h"
 #include "Battle/AirClashFilm.h"
 #include "Battle/AirCrashFilm.h"
+#include "Battle/AirLastShot.h"
+#include "Battle/AirRoam.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
@@ -20,6 +22,7 @@
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/AirRough.h"
@@ -27,6 +30,7 @@
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
+#include "Battle/AirTips.h"
 #include "Battle/AirVapour.h"
 #include "Battle/SeaNightDome.h"
 #include "Battle/ShipGunSound.h"
@@ -167,6 +171,8 @@ struct FAirBattleState
 	bool bSharpTown = false, bCityHouses = false, bTownGone = false;
 	AirCityFire::Houses CityHouses;
 	TArray<FVector> TownStruck; // (x, y, kilograms)
+	/** A harbour's land, for its sheets to be cut along (AirBattleHarbour.cpp); none in any other battle. */
+	std::shared_ptr<const AirShore::Land> Coast;
 	AirLookBack LookBack;
 	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
 	FVector LookAsked = FVector::ZeroVector;
@@ -203,6 +209,22 @@ struct FAirBattleState
 	double CrashQuiet = 0.0;
 	FVector CrashAsked = FVector::ZeroVector;
 	std::vector<int> CrashHand;
+	/** (Release 2) The Battle rules card's "The camera goes about the battle" (FLandLive's rule "flyRoam"), read once as the
+	 * battle opens: the shots it goes to while his hands are off, how long they have been off everything, whether one has
+	 * moved since the last frame (HandMoved), and whether he has been told of it in this battle (AirBattleRoam.cpp). Off,
+	 * nothing of it runs. */
+	bool bRoam = false;
+	AirRoam Roam;
+	double RoamQuiet = 0.0;
+	FVector RoamAsked = FVector::ZeroVector;
+	std::vector<int> RoamHeld;
+	bool bRoamHand = false, bRoamSaid = false;
+	/** (Release 2) The Battle rules card's "The survivors fly home" (FLandLive's rule "flyLastShot"), read once as the battle opens: the
+	 * last shot, the battle time the aircraft are drawn at once the battle is over (-1 before), and for how many real seconds
+	 * they have been flown on (AirBattleLast.cpp). Off, nothing of it runs, and the picture stands as the battle ends. */
+	bool bLastShot = false;
+	AirLastShot LastShot;
+	double FlownT = -1.0, FlownFor = 0.0;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -231,6 +253,9 @@ struct FAirBattleState
 	AirView View;
 	AirView::Turn ViewTurn;
 	int HeldPlane = -1;
+	/** (The row "flyRoam", item 212) What the camera holds of its own choice is a formation, nothing followed: it may be begun
+	 * on from the side with the most of the fight about it (AirView::Told::bBox). */
+	bool bHeldBox = false;
 	bool bViewHand = false;
 	/** (Release 2) The Battle rules card's "Rough air and close bursts rock the planes" (FLandLive's rule "flyRoughAir"), read
 	 * once as the battle opens: what is laid over each aircraft as she is drawn (AirBattleRough.cpp). Off, nothing of it runs. */
@@ -372,6 +397,12 @@ struct FAirBattleState
 	/** ShipGunsTurnOn, the row "flyShipGunsTurn": those guns turn and lift after the aircraft they fire at
 	 * (AAirStage::SetGunsTurn, Battle/ShipGunMounts), where the finer ships are on (flyFineShips). Looks only. */
 	int ShipGunsTurnOn = -1;
+	/** ShipSideGunsOn, the row "flyShipSideGuns": their heavy rounds at aircraft leave the guns along their sides, or a destroyer's
+	 * main turrets, that are laid on them (AAirStage::SetSideGuns, HeavyRound), where those above turn. Looks only. */
+	int ShipSideGunsOn = -1;
+	/** ShipGunsOutOn, the row "flyShipGunsOut": a ship's gun that a bomb or a shell reaches fires no more (AAirStage::SetGunsOut,
+	 * Battle/ShipGunReach). Looks only: what the ships' fire does to the aircraft stays the battle's own. */
+	int ShipGunsOutOn = -1;
 	/** The row "flyCrewStations" (with flyDeckCrew): the men of the ships below are off duty until the aircraft come near, then run
 	 * to their posts (AAirBattle::CrewsToStations; Battle/ShipCrewStations.h); and the ships on which the gong has rung. */
 	bool bCrewStations = false;
@@ -397,6 +428,11 @@ struct FAirBattleState
 	std::vector<int> RibbonKeys;
 	std::set<int> RibbonSeen;
 	double RibbonAt = -1.0;
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 219) The wisps off the wingtips, laid after those
+	 * ribbons in the same mesh, and where the wings of each shape drawn end (port, starboard; metres in its own frame). */
+	bool bTipVapor = false;
+	AirTips::Wisps Wisps;
+	std::map<std::string, std::pair<AirShow::Vec, AirShow::Vec>> WingTips;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count

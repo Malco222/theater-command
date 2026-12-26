@@ -19,7 +19,7 @@
 # ---- PART 1. Bolivia, November 1939: Argentina demands Tarija ----
 # 001: the saved game opens. The to-do list's first row, in amber: ARGENTINA DEMANDS TARIJA. Its hover: "Argentina
 # demands Tarija and may march for it from January 1940 on. As its army stands today, your staff reckons 13 more
-# divisions at Tarija would hold it off, or 6 more divisions with a border watch kept. A press opens ARMS AND THE
+# divisions at Tarija would hold it off, or 6 more divisions with a border watch kept. Click to open ARMS AND THE
 # BORDER, where a watch is kept."
 load	bol-1939-11-argentina-demands.json	does
 # 002: that row pressed: the page ARMS AND THE BORDER. Under THE BORDER WATCH: "NO WATCH IS KEPT", then the entry
@@ -36,12 +36,12 @@ press	KEEP A WATCH	does
 open-page	abroad
 # 005: the page closed
 close
-# 006: the row pressed again: with a watch kept it goes to the map, and the camera stands over Tarija ("A press shows
-# you Tarija.")
+# 006: the row pressed again: with a watch kept it goes to the map, and the camera stands over Tarija ("Click to see
+# Tarija.")
 press	ARGENTINA DEMANDS TARIJA
-# 007: the month ends: December 1939, no ERROR, no war. The row has turned red: "Argentina demands Tarija and may march
-# for it any month now. As its army stands today, your staff reckons 7 more divisions at Tarija would hold it off."
-# (Argentina's army has grown by a corps: the count rises with it.)
+# 007: the month ends: December 1939, no ERROR, no war. The row has turned red: "Argentina demands Tarija and may
+# march for it any month now. As its army stands today, your staff reckons 7 more divisions at Tarija would hold it
+# off. Click to see Tarija." (Argentina's army has grown by a corps: the count rises with it.)
 end-month		does
 # 008: the month's news, for the look of it
 open-page	news

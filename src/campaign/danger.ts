@@ -498,7 +498,7 @@ function helpers(g: Game, nat: string): Helper[] {
 function helperName(g: Game, nat: string, h: Helper): string {
   const r = g.regions[h.region];
   if (!allied(g, nat, r.ctrl)) return `the army round ${townName(r)}`;
-  return h.corps.length === 1 ? `${h.corps[0].name} at ${r.name}` : `the army at ${r.name}`;
+  return h.corps.length === 1 ? (h.corps[0].name.includes(r.name) ? h.corps[0].name : `${h.corps[0].name} at ${r.name}`) : `the army at ${r.name}`;
 }
 
 /**

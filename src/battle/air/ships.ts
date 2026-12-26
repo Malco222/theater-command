@@ -12,6 +12,7 @@ import type { AirMission, Game, ShipClass } from '../../campaign/types';
 import type { Rng } from '../../core/rng';
 import { SKY, type Band } from './book';
 import { fighterOf, type When } from './doctrine';
+import { moorAll, type Harbour } from './harbours';
 import { faceOnBoard, onBoard, recordMonth, stageOf, STAGES, type Pt, type StagePlace } from './stages';
 import type { AirUnit } from './types';
 
@@ -90,15 +91,16 @@ const BAND: Record<Strike, Band> = { torpedo: 1, level: 1, dive: 2 };
 
 /**
  * A strike on ships for the ticket: the campaign's law, the ships each fleet has as pieces on the board, the stage
- * (by place) and how each carrier group splits. T is the board's target, 'turn' the board's own turn (airTicket's).
+ * (by place) and how each carrier group splits. T is the board's target, 'turn' the board's own turn (airTicket's),
+ * 'haven' the harbour laid for a port that has no stage (harbours.ts).
  */
-export function shipPlace(g: Game, a: AirAssess, m: AirMission, target: number, nat: string, w: When, T: { x: number; y: number }, turn: number): ShipPlace | null {
+export function shipPlace(g: Game, a: AirAssess, m: AirMission, target: number, nat: string, w: When, T: { x: number; y: number }, turn: number, haven: Harbour | null = null): ShipPlace | null {
   if (m !== 'harbour' && m !== 'fleet') return null;
   const law = shipLaw(a, m, foundShare(g, a, nat));
   const quarry = m === 'fleet' ? a.ships[0] : null;
   const key = stageOf(m, m === 'harbour' ? g.regions[target]?.name ?? null : null, quarry ? g.seas[quarry.zone]?.key ?? null : null);
   const stage: StagePlace | null = key ? { key, aim: STAGES[key].aim[m]!, turn } : null;
-  const pieces = m === 'harbour' ? moored(g, law, stage, T, w) : atSeaPieces(g, law, stage, T, w);
+  const pieces = m === 'fleet' ? atSeaPieces(g, law, stage, T, w) : haven ? inHaven(g, law, haven) : moored(g, law, stage, T, w);
   const wings: WingSplit[] = [];
   for (const x of a.att) {
     if (!deckBred(x.f) || wings.some((v) => v.corps === x.f.id)) continue;
@@ -111,6 +113,13 @@ export function shipPlace(g: Game, a: AirAssess, m: AirMission, target: number, 
 /** The ships as pieces on the board, in harbour or at sea (shipPlace's own layout, for the tests and the browser's air page). */
 export const layShips = (g: Game, law: ShipLaw, m: 'harbour' | 'fleet', stage: StagePlace | null, T: { x: number; y: number }, w: When): ShipPiece[] =>
   (m === 'harbour' ? moored(g, law, stage, T, w) : atSeaPieces(g, law, stage, T, w));
+
+/** The ships of each fleet at the moorings of a harbour that is no stage (harbours.ts). */
+function inHaven(g: Game, law: ShipLaw, haven: Harbour): ShipPiece[] {
+  const list = law.fleets.flatMap((f) => CLASSES.flatMap((cls) => Array.from({ length: f.ships[cls] }, () => ({ fleet: f.id, nat: f.nat, adj: g.nations[f.nat]?.adj ?? f.nat, cls }))));
+  const at = moorAll(haven, list.map((s) => s.cls));
+  return list.map((s, k) => ({ id: k + 1, ...s, name: null, berth: null, ...at[k] }));
+}
 
 /** The ships of each fleet in harbour: at the record's berths for their class on a stage, then its other moorings; in rows off the quays elsewhere. */
 function moored(g: Game, law: ShipLaw, stage: StagePlace | null, T: { x: number; y: number }, w: When): ShipPiece[] {
@@ -366,7 +375,9 @@ export class ShipBook {
         const key = `${f.id}:${c}`, u = this.throws.get(key);
         if (u === undefined || L.have[c] <= 0) continue;
         const e = exp.by ? exp.by[i][c] : exp.sunk[c] * (f.ships[c] / L.have[c]);
-        const n = e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0;
+        // (Never fewer than have gone down: with more bombs on the bigger ships the law can expect a little less of a class,
+        // and a carrier seen to burn out was then not booked, one strike in some two hundred; the air tester, 26 December.)
+        const n = Math.max(this.down.get(key)!, e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0);
         // Ruling 240: the plain law's sinkings on the same throw (no new draw), for the ships damage control kept afloat
         // (kept()). A larger expectation never gives the smaller count, so these are never fewer than n.
         if (this.plainDown) {

@@ -326,6 +326,7 @@ struct FString
 	FString operator/(const FString& O) const { return FString(S + (S.empty() || S.back() == '/' ? "" : "/") + O.S); }
 	void AppendInt(int32 V) { S += std::to_string(V); }
 	FString Left(int32 N) const { return FString(S.substr(0, std::max(0, N))); }
+	FString LeftChop(int32 N) const { return FString(S.substr(0, S.size() - std::min<size_t>(S.size(), std::max(0, N)))); }
 	FString Mid(int32 A, int32 N = 1 << 30) const { return A >= Len() ? FString() : FString(S.substr(A, N)); }
 	FString Right(int32 N) const { return N >= Len() ? *this : FString(S.substr(S.size() - N)); }
 	void Reset(int32 = 0) { S.clear(); }
@@ -782,6 +783,13 @@ struct FIntPoint
 	bool operator!=(const FIntPoint& O) const { return !(*this == O); }
 	bool operator<(const FIntPoint& O) const { return X != O.X ? X < O.X : Y < O.Y; }
 	static const FIntPoint ZeroValue;
+};
+struct FIntRect
+{
+	FIntPoint Min, Max;
+	FIntRect() {}
+	FIntRect(FIntPoint A, FIntPoint B) : Min(A), Max(B) {}
+	FIntRect(int32 a, int32 b, int32 c, int32 d) : Min(a, b), Max(c, d) {}
 };
 inline const FIntPoint FIntPoint::ZeroValue;
 struct FBox2D
@@ -1481,7 +1489,18 @@ struct FPlatformMisc
 	static int32 NumberOfCoresIncludingHyperthreads() { return 4; }
 	static int32 NumberOfWorkerThreadsToSpawn() { return 4; }
 };
-template <class F> auto AsyncThread(F&& Fn, uint32 = 0, EThreadPriority = TPri_Normal) { return Async(EAsyncExecution::Thread, std::forward<F>(Fn)); }
+/** (std::async's own future waits for its thread as it goes: whoever drops it would stand still, as no one does in the engine. All are kept.) */
+inline std::vector<std::shared_ptr<void>>& ThreadsBegun()
+{
+	static std::vector<std::shared_ptr<void>> All;
+	return All;
+}
+template <class F> auto AsyncThread(F&& Fn, uint32 = 0, EThreadPriority = TPri_Normal)
+{
+	auto Begun = Async(EAsyncExecution::Thread, std::forward<F>(Fn));
+	ThreadsBegun().push_back(Begun.F);
+	return Begun;
+}
 
 // FIELD EXTRAS 3
 template <class F> struct TOnExit

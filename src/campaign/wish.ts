@@ -64,11 +64,11 @@ export interface Wish {
 
 export const wishOn = (g: Game): boolean => g.flags.open === 1 && g.flags['wish:on'] === 1;
 
-/** Turns the rule on or off in a campaign under way. Off, every wish is forgotten; what was begun for one goes on. False outside the grand campaign and in a war nobody plays. */
+/** Turns the rule on or off in a campaign under way. Off, every wish is forgotten, and the forces they made up (forces.ts); what was begun for one goes on. False outside the grand campaign and in a war nobody plays. */
 export function setWish(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1 || (!g.human && g.flags.seat === undefined)) return false;
   if (on) g.flags['wish:on'] = 1;
-  else { delete g.flags['wish:on']; delete g.wishes; }
+  else { delete g.flags['wish:on']; delete g.wishes; delete g.forces; }
   return true;
 }
 

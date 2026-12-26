@@ -97,6 +97,7 @@ namespace
 		Check(std::exp2(L.Bias) > 2.4, Of + "fire, flashes and star shells burn brighter than by day");
 		Check(L.Contrast > 1.0 && L.Contrast < 1.3, Of + "a softer lens than the day's 1.42, which drowns a night");
 		Check(L.UnlitShare < 0.2, Of + "foam and splashes do not glow");
+		Check(std::fabs(Lum(L.FoamTint) - 1.0) < 1e-9 && L.FoamTint.B > 1.5 * L.FoamTint.R, Of + "foam is as blue as the light on it, and no brighter for that");
 		Check(Lum(L.HourLight) < 0.25 && L.HourLight.B > L.HourLight.R, Of + "smoke is dark, and blue rather than brown");
 		// (the engine's own sky, lit by the key, comes out at the horizon the haze and the sea have)
 		const SeaDay::Rgb Now = SeaDay::BuiltInScene(100.0).SeaSkyLight;

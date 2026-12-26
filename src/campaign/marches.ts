@@ -605,7 +605,7 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     if (!first && attacked) { halt('attacked', 'it was attacked', 'they were attacked'); continue; }
     // (One order over the sea, find 11 of the playtest of 24 December 2026.) While it is not over the water, the harbour is
     // what it marches to; standing there it goes aboard, or waits for a ship; and what ends the order says so.
-    const sea = g.flags[`marchSea:${id}`] !== undefined && friendlyTo(g, c, to) ? seaNow(g, c, to, ground) : null;
+    let sea = g.flags[`marchSea:${id}`] !== undefined && friendlyTo(g, c, to) ? seaNow(g, c, to, ground) : null;
     if (g.flags[`marchSea:${id}`] !== undefined && friendlyTo(g, c, to)) {
       const wait = (port: number, cause: string, because: string, ofMany = because): void => {
         const months = (g.flags[`marchWait:${id}`] ?? 0) + 1;
@@ -641,7 +641,16 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     // No friendly road to the place any more: the one end that is not his own doing, an arrival or news of the enemy.
     if (!friendlyTo(g, c, to) || (!sea && !ground.has(to))) { halt('closed', 'the way is closed'); continue; }
     // Where it makes for this month: the goal, or with the goal full the nearest ground to it that has room.
-    const { aim, rings } = aimOf(g, c, sea ? sea.quay : to, ground, spoken);
+    let { aim, rings } = aimOf(g, c, sea ? sea.quay : to, ground, spoken);
+    if (sea && aim === c.reg) {
+      // (The harbour it was given for is full and it can get no nearer: by another on the same seas, where one has room.)
+      const other = seaMarchTo(g, c, to, ground);
+      if (other && other.quay !== sea.quay) {
+        sea = other;
+        seaKeep(g, c, sea, g.flags[`marchSea:${id}`] === 2);
+        ({ aim, rings } = aimOf(g, c, sea.quay, ground, spoken));
+      }
+    }
     spoken.set(aim, [...(spoken.get(aim) ?? []), c]);
     if (aim === c.reg) {
       // (A harbour that is full is a wait, as any full province on the road is.)

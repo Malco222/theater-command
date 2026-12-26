@@ -531,7 +531,10 @@ namespace LandScape
 					const double Th = 2.0 * Pi * (A + 0.5 * (R % 2)) / NA, Rg = Rim(Th), Xr = RX * Rg * std::cos(Th), Yr = RY * Rg * std::sin(Th);
 					const double T = std::min(1.0, static_cast<double>(R) / NIn), Out = R > NIn ? Spill * (R - NIn) / NOut : 0.0;
 					const double X = Xr * T + Out * std::cos(Th), Y = Yr * T + Out * std::sin(Th);
-					const V3d Q = On(X, Y, 0.0), N = Facing(X, Y, E);
+					V3d Q = On(X, Y, 0.0);
+					const V3d N = Facing(X, Y, E);
+					// (down a slope it reaches as deep as the walls beside it, or on the steepest its foot hangs a hand over the grass)
+					if (Down > 0.0 && R == NIn + NOut) Q.Z = std::min(Q.Z, -Down);
 					const Tone C = Skin(X, Y, T + Out);
 					Ring.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(C, R >= NIn ? LandField::OfLoose : LandField::OfRubble)));
 					if (R == NIn - 1) Skirt.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(C, LandField::OfLoose)));
@@ -2076,6 +2079,69 @@ namespace LandScape
 
 		// ------------------------------------------------------------------ the other buildings
 
+		/** A roof's slope with a hole blown through it, E0 to E1 its eave and R0 to R1 its ridge: the tiles gone in a ragged
+		 * round HoleR wide about HoleX, the boards bare along its rim, its rafters standing across it, some of them broken off.
+		 * (Whole strips had been left out: from above, a fan of black stripes.) */
+		void TornSlope(Writer& W, const Paints& P, uint64_t Key, const V3d& E0, const V3d& E1, const V3d& R0, const V3d& R1, const V3d& Nrm, double HoleX, double HoleR)
+		{
+			constexpr int Wide = 18, High = 10;
+			constexpr double Middle = 0.5;
+			const V3d Climb = R0 + (R1 - R0) * 0.5 - (E0 + (E1 - E0) * 0.5);
+			const double Slope = std::sqrt(Dot3(Climb, Climb)), HoleHigh = std::min(0.32 * Slope, 0.95 * HoleR);
+			const auto At = [&](double U, double V) { return E0 + (E1 - E0) * U + (R0 + (R1 - R0) * U - E0 - (E1 - E0) * U) * V; };
+			const auto Dice = [&](int I, int J, uint64_t Which) { return Unit(Hash(Key ^ Which, static_cast<uint64_t>(I), static_cast<uint64_t>(J))); };
+			// (how far out of the hole's middle a place is: 1 at its edge)
+			const auto Out = [&](const V3d& Q, double V) { return std::hypot((Q.X - HoleX) / HoleR, (V - Middle) * Slope / HoleHigh); };
+			std::array<V3d, (Wide + 1) * (High + 1)> Q;
+			for (int J = 0; J <= High; ++J)
+				for (int I = 0; I <= Wide; ++I)
+				{
+					double U = static_cast<double>(I) / Wide, V = static_cast<double>(J) / High;
+					// (its courses straight away from the hole, broken at it)
+					const double Near = Clamp01(2.0 - Out(At(U, V), V));
+					if (I > 0 && I < Wide) U += 0.6 * Near * (Dice(I, J, 0x7061) - 0.5) / Wide;
+					if (J > 0 && J < High) V += 0.6 * Near * (Dice(I, J, 0x7062) - 0.5) / High;
+					Q[static_cast<size_t>(J * (Wide + 1) + I)] = At(U, V);
+				}
+			const Tone Boards = Mixed(P.Timber, P.Dust, 0.25), Under = Varied(P.Timber, 0.7, 0.0);
+			for (int J = 0; J < High; ++J)
+				for (int I = 0; I < Wide; ++I)
+				{
+					const double U = (I + 0.5) / Wide, V = (J + 0.5) / High, Off = Out(At(U, V), V) + 0.5 * (Dice(I, J, 0x7063) - 0.5);
+					if (Off < 1.0) continue;
+					const bool bBoards = Off < 1.32 && J > 0;
+					const size_t K0 = static_cast<size_t>(J * (Wide + 1) + I);
+					const V3d C[4] = { Q[K0], Q[K0 + 1], Q[K0 + Wide + 2], Q[K0 + Wide + 1] };
+					// (the boards lie a tile's thickness lower)
+					const V3d Sunk = bBoards ? Nrm * -0.05 : V3d{};
+					uint32_t F[4], B[4];
+					for (int N = 0; N < 4; ++N)
+					{
+						const V3d T = C[N] + Sunk;
+						F[N] = W.Vert(T.X, T.Y, T.Z, Nrm.X, Nrm.Y, Nrm.Z, bBoards ? Varied(Boards, 0.8 + 0.35 * Dice(I, J, 0x7064), 0.0) : RoofInk(P, C[N], Nrm, Key));
+						B[N] = W.Vert(T.X, T.Y, T.Z - 0.05, -Nrm.X, -Nrm.Y, -Nrm.Z, Under);
+					}
+					W.Tri(F[0], F[1], F[2]);
+					W.Tri(F[0], F[2], F[3]);
+					W.Tri(B[0], B[2], B[1]);
+					W.Tri(B[0], B[3], B[2]);
+				}
+			const int Rafters = std::max(2, static_cast<int>(2.0 * HoleR / 0.75));
+			for (int K = 0; K < Rafters; ++K)
+			{
+				const double X = HoleX + HoleR * (2.0 * (K + 0.5) / Rafters - 1.0), U = Clamp01((X - E0.X) / (E1.X - E0.X));
+				const V3d Low = At(U, 0.08) + Nrm * -0.12, Top = At(U, 0.94) + Nrm * -0.12;
+				const double Cut = Dice(K, 0, 0x7065);
+				if (Cut > 0.62) Beam(W, Low, Top, 0.1, P.Timber);
+				else
+				{
+					// (blown through: a stump from the eave, and what hangs from the ridge)
+					Beam(W, Low, Low + (Top - Low) * (0.24 + 0.4 * Cut), 0.1, P.Timber);
+					Beam(W, Low + (Top - Low) * (0.72 + 0.2 * Dice(K, 1, 0x7065)) + V3d{ 0, 0, -0.12 }, Top, 0.1, P.Timber);
+				}
+			}
+		}
+
 		/** A suburb's detached house: Long by Deep, two storeys under a hipped roof; its state (0 holed, 1 burnt, 2 half
 		 * fallen, 3 whole but for slipped tiles). */
 		void Villa(Writer& W, const Paints& P, int St, uint64_t Key, int Lod, double Long, double Deep)
@@ -2174,6 +2240,14 @@ namespace LandScape
 				default: E0 = { -HL - Over, HD + Over, Eaves }; E1 = { -HL - Over, -HD - Over, Eaves }; R0 = { -Ridge, 0, Peak }; R1 = { -Ridge, 0, Peak }; break;
 				}
 				const V3d Nrm = Norm3(Cross3(E1 - E0, R0 - E0));
+				if (Side == 0 && HoleR > 0.0 && Lod == 0 && P.bWorked)
+				{
+					TornSlope(W, P, Key, E0, E1, R0, R1, Nrm, HoleX, HoleR);
+					// (the loft's boards under it, strewn with what fell: without them the hole looked down into black)
+					Block(W, V3d{}, V3d{ 1, 0, 0 }, V3d{ 0, 1, 0 }, V3d{ 0, 0, 1 }, -HL + 0.36, HL - 0.36, -HD + 0.36, HD - 0.36, Eaves - 0.2, Eaves - 0.05, true,
+					      [&](const V3d& Q, const V3d& Nn) { return Nn.Z > 0.5 ? Varied(Mixed(Mixed(P.Timber, P.Dust, 0.45), P.Soot, 0.25), 0.8 + 0.3 * Unit(Hash(Key ^ 0x10F7, static_cast<uint64_t>(std::llround(Q.X * 7.0) + 4096), static_cast<uint64_t>(std::llround(Q.Y * 7.0) + 4096))), 0.0) : Varied(P.Inner, 0.7, 0.0); });
+					continue;
+				}
 				const int Strips = Lod == 0 ? 8 : Lod == 1 ? 3 : 1;
 				for (int K = 0; K < Strips; ++K)
 				{
@@ -2208,7 +2282,7 @@ namespace LandScape
 					Quad(A0 + (B0 - A0) * G1, A1 + (B1 - A1) * G1, B1, B0);
 					Beam(W, A0 + V3d{ 0, 0, -0.12 }, B0 + V3d{ 0, 0, -0.12 }, 0.1, P.Timber);
 				}
-				if (Lod >= 2 && Side == 0 && St == 0)
+				if (Lod >= (P.bWorked ? 1 : 2) && Side == 0 && St == 0)
 				{
 					const V3d Down = Norm3(Cross3(E1 - E0, Nrm)), Mid = (E0 + E1) * 0.25 + (R0 + R1) * 0.25;
 					TornPatch(W, V3d{ HoleX, Mid.Y, Mid.Z } + Nrm * 0.1, V3d{ HoleR, 0.0, 0.0 }, Down * (0.24 * std::hypot(Peak - Eaves, HD)), Nrm, Mixed(Varied(P.Timber, 0.6, 0.0), P.Soot, 0.55), Key ^ 0x99);
@@ -2762,6 +2836,191 @@ namespace LandScape
 					W.Bead(To.X, To.Y, To.Z + 0.2, S, S * 0.8, Varied(Leaf, 1.1, 0.0), Varied(Leaf, 0.7, 0.0));
 				}
 			}
+		}
+
+		/** A tree torn by shellfire as the war left them (with the trial "wallwork"): a trunk snapped off some metres up, its
+		 * head a crown of splinters, raw and pale where it broke; boughs broken short, one or two that still carry their
+		 * twigs, one that hangs by its bark; the foot spread into the ground, one side scorched. Leaves (0 to 1) only in
+		 * their season, a few ragged sprays on the twigs that are left. A stump: snapped at a man's height or lower, its
+		 * broken bough at its foot. */
+		void TornTree(Writer& W, uint64_t Key, int Lod, bool bStump, double Leaves, const Tone& Leaf)
+		{
+			Rng R(Key ^ 0x7043);
+			const Tone Bark = Rgb(92, 82, 70), Raw = Rgb(172, 148, 108), Scorch = Rgb(50, 45, 41);
+			const int Round = Lod == 0 ? 9 : Lod == 1 ? 7 : 5;
+			const double High = bStump ? R.Range(1.0, 1.7) : R.Range(5.0, 6.8), Rad = bStump ? 0.3 : 0.27;
+			const double LeanTo = R.Range(0.0, 2.0 * Pi), Lean = bStump ? 0.03 : R.Range(0.03, 0.07), Bent = R.Range(0.0, 2.0 * Pi), Side = R.Range(0.0, 2.0 * Pi);
+			// (the trunk's middle and its girth at a height: it leans a little and is not straight)
+			auto Heart = [&](double Z) {
+				const double U = std::max(0.0, Z) / High;
+				return V3d{ Lean * Z * std::cos(LeanTo) + 0.1 * (bStump ? 0.2 : 1.0) * std::sin(2.6 * U) * std::cos(Bent), Lean * Z * std::sin(LeanTo) + 0.1 * (bStump ? 0.2 : 1.0) * std::sin(2.6 * U) * std::sin(Bent), Z };
+			};
+			auto Girth = [&](double Z) { return Rad * (1.0 - 0.32 * std::clamp(Z / High, 0.0, 1.0)) + 0.17 * std::exp(-std::max(0.0, Z + 0.05) / 0.22); };
+			// (its bark at a place round it: scorched on the side the fire was, no two strips of one tone)
+			auto Skin = [&](double A, double Z) {
+				const double Black = std::clamp(0.75 * std::cos(A - Side) + 0.25 - 0.09 * Z, 0.0, 1.0);
+				return Varied(Mixed(Bark, Scorch, 0.8 * Black), 0.86 + 0.28 * Unit(Hash(Key ^ 0xBA2C, static_cast<uint64_t>(std::lround(8.0 * A)), static_cast<uint64_t>(std::lround(3.0 * (Z + 1.0))))), 0.0);
+			};
+			std::vector<double> Rings = { -0.35, 0.02, 0.16, 0.45 };
+			if (Lod < 2) for (int K = 1; K <= (bStump ? 1 : 4); ++K) Rings.push_back(0.45 + (High - 0.45) * K / (bStump ? 1.0 : 4.0));
+			else Rings = { -0.35, 0.3, High };
+			std::vector<uint32_t> Ring;
+			for (const double Z : Rings)
+				for (int K = 0; K < Round; ++K)
+				{
+					const double A = 2.0 * Pi * K / Round;
+					// (roots: the foot runs out between its hollows)
+					const double Root = Z < 0.2 ? 1.0 + 0.2 * std::sin(3.0 * A + Side) : 1.0 + 0.05 * std::sin(2.0 * A + Bent);
+					const V3d O = Heart(Z), N{ std::cos(A), std::sin(A), Z < 0.3 ? 0.35 : 0.04 };
+					const V3d M = Norm3(N);
+					Ring.push_back(W.Vert(O.X + std::cos(A) * Girth(Z) * Root, O.Y + std::sin(A) * Girth(Z) * Root, Z, M.X, M.Y, M.Z, Skin(A, Z)));
+				}
+			for (size_t K = 0; K + 1 < Rings.size(); ++K)
+				for (int A = 0; A < Round; ++A)
+				{
+					const size_t N = static_cast<size_t>(Round), I = K * N + static_cast<size_t>(A), J = K * N + static_cast<size_t>((A + 1) % Round);
+					W.Tri(Ring[I], Ring[J], Ring[J + N]);
+					W.Tri(Ring[I], Ring[J + N], Ring[I + N]);
+				}
+
+			// (a splinter: three thin faces from a foot to a point)
+			auto Spike = [&](const V3d& Foot, const V3d& Tip, double Wide, const Tone& Low, const Tone& Top) {
+				const V3d U = Norm3(Tip - Foot);
+				V3d S = Cross3(V3d{ 0, 0, 1 }, U);
+				if (Dot3(S, S) < 1e-4) S = V3d{ 1, 0, 0 };
+				S = Norm3(S);
+				const V3d T = Cross3(U, S);
+				V3d C[3];
+				for (int K = 0; K < 3; ++K)
+				{
+					const double A = 2.0 * Pi * K / 3.0 + 0.4;
+					C[K] = Foot + S * (Wide * std::cos(A)) + T * (Wide * std::sin(A));
+				}
+				for (int K = 0; K < 3; ++K)
+				{
+					const V3d &A = C[K], &B = C[(K + 1) % 3];
+					const V3d N = Norm3(Cross3(B - A, Tip - A));
+					const uint32_t I = W.Vert(A.X, A.Y, A.Z, N.X, N.Y, N.Z, Low), J = W.Vert(B.X, B.Y, B.Z, N.X, N.Y, N.Z, Low), M = W.Vert(Tip.X, Tip.Y, Tip.Z, N.X, N.Y, N.Z, Top);
+					W.Tri(I, J, M);
+				}
+			};
+			const Tone Grain = Wearing(Raw, LandField::OfWood), Dark = Mixed(Raw, Scorch, 0.55);
+			// its head: the heart sunk in, dark, and round it splinters, long on the side that tore last
+			const V3d Head = Heart(High);
+			const double TopR = Girth(High), Tear = R.Range(0.0, 2.0 * Pi);
+			const size_t Last = (Rings.size() - 1) * static_cast<size_t>(Round);
+			const uint32_t Pith = W.Vert(Head.X, Head.Y, High - 0.12, 0.0, 0.0, 1.0, Dark);
+			for (int A = 0; A < Round; ++A) W.Tri(Pith, Ring[Last + static_cast<size_t>(A)], Ring[Last + static_cast<size_t>((A + 1) % Round)]);
+			const int Spikes = Lod == 0 ? 9 : Lod == 1 ? 6 : 3;
+			for (int K = 0; K < Spikes; ++K)
+			{
+				const double A = Tear + 2.0 * Pi * (K + R.Range(-0.3, 0.3)) / Spikes, Long = 0.5 + 0.5 * std::cos(A - Tear);
+				const double Tall = (0.18 + (bStump ? 0.75 : 1.25) * Long * Long) * R.Range(0.7, 1.15), Out = R.Range(-0.02, 0.1) + 0.06 * Long;
+				const V3d Foot{ Head.X + std::cos(A) * TopR * 0.72, Head.Y + std::sin(A) * TopR * 0.72, High - 0.1 };
+				Spike(Foot, V3d{ Foot.X + std::cos(A) * Out, Foot.Y + std::sin(A) * Out, High + Tall }, TopR * (0.34 + 0.22 * Long), Varied(Grain, R.Range(0.72, 0.95), 0.0), Varied(Grain, R.Range(0.95, 1.12), 0.0));
+			}
+			// (strips of bark torn down with it, the wood bare behind them)
+			if (Lod == 0)
+				for (int K = 0; K < (bStump ? 2 : 3); ++K)
+				{
+					const double A = Tear + Pi + R.Range(-1.2, 1.2), Z = High - R.Range(0.0, 0.35), Down = R.Range(0.35, 0.9);
+					const V3d O = Heart(Z);
+					const double X = O.X + std::cos(A) * Girth(Z) * 1.02, Y = O.Y + std::sin(A) * Girth(Z) * 1.02;
+					W.Blade(X, Y, Z, X + std::cos(A) * R.Range(0.12, 0.3), Y + std::sin(A) * R.Range(0.12, 0.3), std::max(0.05, Z - Down), 0.09, Skin(A, Z), Varied(Bark, 0.8, 0.0));
+				}
+
+			// the boughs: up and out from the trunk, most broken short, their ends splintered; twigs on what is left whole
+			auto Spray = [&](const V3d& At, const V3d& To) {
+				// (leaves that hang on at a twig's end)
+				if (Leaves <= 0.0) return;
+				const int Many = static_cast<int>(std::lround((Lod == 0 ? 11.0 : Lod == 1 ? 6.0 : 8.0) * Leaves));
+				for (int K = 0; K < Many; ++K)
+				{
+					const double T = R.Range(0.2, 1.05), A = R.Range(0.0, 2.0 * Pi), L = (Lod == 0 ? 0.17 : Lod == 1 ? 0.26 : 0.4) * R.Range(0.75, 1.3);
+					const V3d P = At + (To - At) * T + V3d{ 0.09 * std::cos(A), 0.09 * std::sin(A), R.Range(-0.06, 0.06) };
+					W.Blade(P.X, P.Y, P.Z, P.X + L * std::cos(A), P.Y + L * std::sin(A), P.Z + R.Range(-0.16, 0.08), L * 0.62, Varied(Leaf, R.Range(0.7, 0.95), 0.0), Varied(Leaf, R.Range(0.95, 1.25), R.Range(-0.04, 0.08)));
+				}
+			};
+			auto Bough = [&](const V3d& From, double Turn, double Climb, double Long, double Thick, bool bWhole) {
+				// (four places along it, each step off the last one's way)
+				V3d P[4];
+				double T[4];
+				P[0] = From;
+				T[0] = Thick;
+				double A = Turn, E = Climb;
+				for (int K = 1; K < 4; ++K)
+				{
+					P[K] = P[K - 1] + V3d{ std::cos(A) * std::cos(E), std::sin(A) * std::cos(E), std::sin(E) } * (Long / 3.0);
+					T[K] = Thick * (bWhole ? 1.0 - 0.26 * K : 1.0 - 0.13 * K);
+					A += R.Range(-0.35, 0.35);
+					E += R.Range(-0.16, 0.3);
+				}
+				Rod(W, P, T, 4, Lod == 0 ? 6 : Lod == 1 ? 4 : 3, Varied(Bark, R.Range(0.78, 0.98), 0.0));
+				const V3d On = Norm3(P[3] - P[2]);
+				if (!bWhole)
+				{
+					const int Many = Lod == 0 ? 4 : 1;
+					for (int K = 0; K < Many; ++K)
+					{
+						const double B = 2.0 * Pi * K / Many;
+						const V3d Off{ 0.5 * T[3] * std::cos(B), 0.5 * T[3] * std::sin(B), 0.35 * T[3] * std::sin(B + 1.0) };
+						const V3d Foot = P[3] + (Many > 1 ? Off : V3d{});
+						Spike(Foot - On * 0.05, Foot + On * R.Range(0.12, 0.42) + Off * 0.6, T[3] * (Many > 1 ? 0.62 : 1.0), Varied(Grain, 0.85, 0.0), Grain);
+					}
+					return;
+				}
+				if (Lod == 2)
+				{
+					Spray(P[1], P[3]);
+					return;
+				}
+				// (its twigs, forked)
+				constexpr int Twigs = 5;
+				for (int K = 0; K < Twigs; ++K)
+				{
+					const double At = 0.45 + 0.55 * (K + 0.6) / Twigs, Q = At * 3.0;
+					const int I = std::min(2, static_cast<int>(Q));
+					const V3d Foot = P[I] + (P[I + 1] - P[I]) * (Q - I);
+					const double B = A + (K % 2 ? 1.0 : -1.0) * R.Range(0.35, 1.0), F = E + R.Range(-0.3, 0.45), L = R.Range(0.55, 1.25) * (1.25 - 0.5 * At);
+					V3d Tw[3] = { Foot, Foot + V3d{ std::cos(B) * std::cos(F), std::sin(B) * std::cos(F), std::sin(F) } * (0.5 * L), {} };
+					const double B2 = B + R.Range(-0.4, 0.4), F2 = F + R.Range(-0.1, 0.4);
+					Tw[2] = Tw[1] + V3d{ std::cos(B2) * std::cos(F2), std::sin(B2) * std::cos(F2), std::sin(F2) } * (0.5 * L);
+					const double Th[3] = { T[3] * 0.62, T[3] * 0.4, 0.006 };
+					Rod(W, Tw, Th, 3, 3, Varied(Bark, 0.72, 0.0));
+					Spray(Tw[1], Tw[2]);
+					if (Lod > 0) continue;
+					for (int J = 0; J < 2; ++J)
+					{
+						const double B3 = B2 + (J ? 0.7 : -0.7) * R.Range(0.6, 1.2), F3 = F2 + R.Range(-0.2, 0.4), L3 = L * R.Range(0.22, 0.45);
+						const V3d Fine[2] = { Tw[1] + (Tw[2] - Tw[1]) * R.Range(0.1, 0.7), {} };
+						const V3d End = Fine[0] + V3d{ std::cos(B3) * std::cos(F3), std::sin(B3) * std::cos(F3), std::sin(F3) } * L3;
+						const V3d Pair[2] = { Fine[0], End };
+						const double Thin[2] = { 0.011, 0.004 };
+						Rod(W, Pair, Thin, 2, 3, Varied(Bark, 0.7, 0.0));
+						Spray(Pair[0], Pair[1]);
+					}
+				}
+			};
+			if (bStump)
+			{
+				// (a bough that came down, at its foot, along the street: a tree stands with its x across it)
+				if (Lod < 2) Bough(V3d{ 0.42, -0.5, 0.06 }, 0.5 * Pi + R.Range(-0.25, 0.25), 0.02, R.Range(1.4, 2.0), 0.075, false);
+				return;
+			}
+			const int Boughs = Lod == 2 ? 4 : 6;
+			const double First = R.Range(0.0, 2.0 * Pi);
+			for (int K = 0; K < Boughs; ++K)
+			{
+				const double Share = (K + 0.5) / Boughs, Z = High * (0.42 + 0.52 * Share), A = First + 2.39996 * K + R.Range(-0.3, 0.3);
+				const bool bWhole = K == 1 || K == 3;
+				const V3d O = Heart(Z);
+				Bough(V3d{ O.X + std::cos(A) * 0.5 * Girth(Z), O.Y + std::sin(A) * 0.5 * Girth(Z), Z }, A, R.Range(0.35, 0.95), bWhole ? R.Range(1.9, 2.9) : R.Range(0.45, 1.6), R.Range(0.075, 0.12) * (1.15 - 0.4 * Share), bWhole);
+			}
+			if (Lod == 2) return;
+			// (one hangs by its bark, down along the trunk)
+			const double A = First + 1.1, Z = 0.62 * High;
+			const V3d O = Heart(Z);
+			Bough(V3d{ O.X + std::cos(A) * (Girth(Z) + 0.12), O.Y + std::sin(A) * (Girth(Z) + 0.12), Z }, A, -1.25, R.Range(1.6, 2.3), 0.06, true);
 		}
 
 		/** A street lamp: an iron post 5.5 m, its arm and lantern; bent over where a tank or a blast caught it. */
@@ -3993,10 +4252,10 @@ namespace LandScape
 				B.Grows = GrowsIn(B.Key);
 				return B;
 			}
-			static LandField::Lies LiesOfBed(int Grows)
+			LandField::Lies LiesOfBed(int Grows) const
 			{
 				using LandField::Lies;
-				return Grows == 0 ? Lies::None : Grows == 1 ? Lies::Ploughed : Grows == 5 ? Lies::Standing : Lies::Planted;
+				return Grows == 0 ? Lies::None : Grows == 1 ? Lies::Ploughed : Grows == 5 ? Lies::Standing : RowsStand() ? Lies::Beet : Lies::Planted;
 			}
 			Tone GardenTone(const Spot& S) const
 			{
@@ -4166,11 +4425,13 @@ namespace LandScape
 				{
 					const Plot B = YardBed(*H, Along, Up);
 					Out.Edge = 99.0;
-					if (B.Edge > 0.0 && B.Grows > 0 && !S.bNear)
+					if (B.Edge > -0.7 && B.Grows > 0 && !S.bNear)
 					{
+						// (as a strip's, a stride of trodden ground between bed and bed: the path says what lies beside it too, and
+						// the surface lets its rows run out toward it)
 						Out.Lie = LiesOfBed(B.Grows);
 						Out.Angle = Suburb.Axis + (H->Faces % 2 == 0 ? 0.5 * Pi : 0.0);
-						Out.Edge = B.Edge + 0.7; // (as a strip's: a stride of trodden ground between bed and bed)
+						Out.Edge = B.Edge + 0.7;
 						return true;
 					}
 					const double Bare = S.bNear ? 1.0 : Trod(*H, Along, Up);
@@ -4194,8 +4455,7 @@ namespace LandScape
 			{
 				if (!Land) return Region::LiesAt(S, Angle);
 				if (S.Crop != Gardens) return Land->LiesAt(S, Angle);
-				if (BedAt(S).Edge < 0.3) return LandField::Lies::None; // (a path between two beds is trodden, not planted: BeetAt's bar)
-				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length)
+				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length; the trodden path between two beds is told by StripEdge)
 				return LiesOfBed(BedAt(S).Grows);
 			}
 			bool Paves() const override { return Pt.bWorked; }
@@ -4838,8 +5098,9 @@ namespace LandScape
 					if (Pt.bWorked)
 					{
 						// (worked: what grows out of rubble, goosefoot and willowherb: thin stems with narrow leaves all the way
-						// up, dusty, drying from below)
-						const Tone Green = Varied(Mixed(Grass, Rgb(92, 96, 70), 0.6), 0.78, 0.0), Dry = Rgb(104, 88, 62);
+						// up, dusty, drying from below. Light as the grass beside them: as thin as they are, a shade darker they read
+						// as black scrawls on the ground)
+						const Tone Green = Varied(Mixed(Grass, Rgb(116, 122, 84), 0.6), 1.12, 0.0), Dry = Rgb(150, 130, 94);
 						for (int B = 0; B < 6; ++B)
 						{
 							const uint64_t Of = static_cast<uint64_t>(B);
@@ -4850,7 +5111,8 @@ namespace LandScape
 							{
 								const double T = 0.14 + 0.15 * L, Turn = A + 2.4 * L, Long = 0.09 * (1.15 - 0.8 * T);
 								const Tone C = Varied(Mixed(Dry, Green, Smooth(0.0, 0.5, T)), 0.85 + 0.3 * Unit(Hash(0x3F1, Of, static_cast<uint64_t>(L))), 0.0);
-								W.Blade(Fx + Out * T * std::cos(A), Fy + Out * T * std::sin(A), Hgt * T, Long * std::cos(Turn), Long * std::sin(Turn), 0.35 * Long, 0.022, C, C);
+								const double Lx = Fx + Out * T * std::cos(A), Ly = Fy + Out * T * std::sin(A), Lz = Hgt * T;
+								W.Blade(Lx, Ly, Lz, Lx + Long * std::cos(Turn), Ly + Long * std::sin(Turn), Lz + 0.35 * Long, 0.022, C, C);
 							}
 						}
 						M.Paint = 2;
@@ -4953,6 +5215,20 @@ namespace LandScape
 				return Q;
 			}
 
+			/** How many of its leaves a torn tree still carries (0 to 1), and their colour: by the month and how far north. */
+			double TornLeaves() const
+			{
+				const int Month = Fd.Lat < 0.0 ? (std::clamp(Fd.Month, 1, 12) + 5) % 12 + 1 : std::clamp(Fd.Month, 1, 12);
+				if (Fd.Snow > 0.0) return 0.0;
+				if (std::fabs(Fd.Lat) < 30.0) return 1.0;
+				return Month >= 5 && Month <= 9 ? 1.0 : Month == 10 ? 0.55 : Month == 4 ? 0.35 : 0.0;
+			}
+			Tone TornLeaf() const
+			{
+				const int Month = Fd.Lat < 0.0 ? (std::clamp(Fd.Month, 1, 12) + 5) % 12 + 1 : std::clamp(Fd.Month, 1, 12);
+				return Month == 10 && std::fabs(Fd.Lat) >= 30.0 ? Rgb(134, 104, 52) : Rgb(80, 94, 54);
+			}
+
 			/** A slot's levels, built: near, the middle, plain, and (3) a building's plainest. */
 			void Make(int K, int Level, LandField::Mesh& Out) const
 			{
@@ -5011,8 +5287,11 @@ namespace LandScape
 				case KHeap: Heap(W, 0.0, 0.0, 4.5, 3.4, 1.9, Key, Ours, Lod, 40, 5); break;
 				case KScatter: Heap(W, 0.0, 0.0, 2.6, 2.0, 0.22, Key, Ours, Lod == 0 && !Ours.bWorked ? 1 : Lod, Ours.bWorked ? 14 : 0, 0); break;
 				case KLoneWall: LoneWall(W, Ours, Key, Lod); break;
-				case KShellTree: ShellTree(W, Key, Lod, false); break;
-				case KStump: ShellTree(W, Key, Lod, true); break;
+				case KShellTree:
+				case KStump:
+					if (Ours.bWorked) TornTree(W, Key, Lod, K == KStump, TornLeaves(), TornLeaf());
+					else ShellTree(W, Key, Lod, K == KStump);
+					break;
 				case KLamp: Lamp(W, Ours, Lod, false); break;
 				case KLampBent: Lamp(W, Ours, Lod, true); break;
 				case KWreck:
@@ -5053,7 +5332,7 @@ namespace LandScape
 					// (the heaps, trees, lamps, wrecks and the street's defences: near, then plain)
 					Make(K, 2, M.Far);
 					// (a heap's hundred bricks are for the street one stands in)
-					if (Pt.bWorked && (K == KHeap || K == KScatter || K == KBarricade))
+					if (Pt.bWorked && (K == KHeap || K == KScatter || K == KBarricade || K == KShellTree || K == KStump))
 					{
 						Make(K, 1, M.Mid);
 						M.MidFrom = K == KScatter ? 35.0f : 45.0f;
