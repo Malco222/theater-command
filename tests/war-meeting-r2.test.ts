@@ -335,6 +335,38 @@ describe('War meetings: allies write too', () => {
     expect(M.answerLetter(g, 73, false)).toMatch(/broken word/);
     expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
   });
+  it('a favor he owes is called in for the best he can do as it runs out, and is said to rest where it never was', () => {
+    const g = war(true, true), B = M.council(g), due = () => B.letters?.find((l) => l.due);
+    g.nations.UK.pp = 100;
+    // France has nothing to ask of Britain that is worth a letter; the least it would settle for is money.
+    expect(M.wantsOfYou(g, 'FRA')).toEqual([]);
+    expect(M.wantsOfYou(g, 'FRA', true)[0]).toEqual({ kind: 'goods', good: 'pp', amt: 5, months: 3 });
+    const owes = (left: number): void => { B.pledges = [{ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: g.turn - 12 + left, first: g.turn - 12 + left, last: g.turn + left }]; B.letters = []; };
+    // Nine months to go: it has found no use for the favor, and waits.
+    owes(9);
+    M.judge(g);
+    expect(due()).toBeUndefined();
+    expect(B.pledges[0].end).toBeUndefined();
+    // Three to go: it settles for the best he can do.
+    owes(3);
+    M.judge(g);
+    expect(due()).toMatchObject({ nat: 'FRA', asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 });
+    expect(M.letterWords(g, due()!)).toBe('You owe me a favor. Send me 500 in money a month for 3 months.');
+    // One that nobody called in: the year runs out, and he is told that the matter rests. Nobody's word is broken.
+    owes(0);
+    M.judge(g);
+    expect(B.pledges[0]).toMatchObject({ kind: 'favor', end: 'off' });
+    expect(told(g, 'France lets your favor rest')).toBe(1);
+    expect(g.headlines[g.headlines.length - 1].text).toBe('France never called in the favor you owed it, and lets the matter rest. You owe it nothing.');
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 0]);
+  });
+  it('a price of two kinds of goods is one phrase', () => {
+    const g = war(true, true), oil: PledgeTerm = { kind: 'goods', good: 'oil', amt: 2, months: 3 }, sup: PledgeTerm = { kind: 'goods', good: 'sup', amt: 8, months: 3 };
+    expect(M.priceWords(g, [oil])).toBe('you send 2 oil a month');
+    expect(M.priceWords(g, [oil, sup])).toBe('you send 2 oil and 8 supplies a month');
+    expect(M.priceWords(g, [oil, { kind: 'favor' }, sup])).toBe('you send 2 oil and 8 supplies a month, and you owe me a favor');
+    expect(M.priceWords(g, [{ kind: 'favor' }])).toBe('you owe me a favor');
+  });
   it('what he owes for a promise that fell away by nobody\'s fault falls away with it, and the letter that calls it in', () => {
     const g = war(true, true), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0];
     const owes = (deal: number, end?: 'off' | 'kept'): void => {
