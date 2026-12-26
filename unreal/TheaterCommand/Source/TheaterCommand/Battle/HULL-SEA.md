@@ -133,6 +133,12 @@ puts it into one.
   of her black band and her red bottom stood bare. Where her stem cuts the level sea it is heaped a little now and parts white (`Parts`,
   `Heaped`), from the model's own first cell there (`Tip`, `Blunt` in `Take`), and only by the sea (`Cut`): brought forward too, what is
   thrown up high ended on her plates in a clean curve. Look at eight ships from under the bow, and at a destroyer at full speed.
+- Every ship's stern is round, and the sheet's columns stand 3 to 4 m apart: its two sides ended there as two cut-off flaps, with the sea
+  meeting her black band in a ruled line between them, in all that is filmed from behind. The last five columns (`Tails`) go round her now,
+  as far out as the model itself is at each height (`Round`, `End` in `Take`; under her counter straight down), churn white (`Churns`,
+  `Boils`), and the two sides run together on her middle line (`Mixes`). Their pattern is read by the metres along her plates (`Girth`) and
+  leans (`Slants`), or it stood there mirrored, like a kaleidoscope. Only on today's sea, and only under way. Look from right astern at
+  a destroyer at full speed, and from low on a battleship's quarter.
 - On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
 
 ## Ships that go down (row `sinkfoam`)
