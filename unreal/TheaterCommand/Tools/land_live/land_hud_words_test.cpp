@@ -483,6 +483,15 @@ int main(int Count, char** Words)
 			Same(LandHudWords::Verdict("Close defeat", Of), "A DEFEAT", "no narrow defeat");
 			Same(LandHudWords::Verdict("Close victory", Of), "A NARROW VICTORY", "won, at a price");
 			Same(LandHudWords::Verdict("Decisive victory", Of), "A DECISIVE VICTORY", "the others as they are");
+			{
+				LandHudWords::Day Algiers = Of;
+				Algiers.Men[0] = 165000; Algiers.Men[1] = 105000; Algiers.MenLost[0] = 7200; Algiers.MenLost[1] = 13400;
+				Same(LandHudWords::Verdict("Close victory", Algiers), "A VICTORY", "twice the share of a smaller army");
+				Algiers.Men[1] = 165000;
+				Same(LandHudWords::Verdict("Close victory", Algiers), "A NARROW VICTORY", "less than twice, of as large a one");
+				Algiers.Men[1] = 40000; Algiers.MenLost[1] = 6000;
+				Same(LandHudWords::Verdict("Close victory", Algiers), "A NARROW VICTORY", "and never where the winner lost more men");
+			}
 			Same(LandHudWords::Verdict("Orderly withdrawal", Of), "AN ORDERLY WITHDRAWAL", "and an");
 			Of.bShow = false;
 			Same(LandHudWords::Verdict("Close defeat", Of), "A NARROW DEFEAT", "no numbers to go by");

@@ -388,7 +388,11 @@ namespace LandHudWords
 			// (the campaign's middle band, below two to one: 3,300 men lost against 24,500 was "a narrow victory" too)
 			const bool bWon = Out == "Close victory";
 			const double Winners = Of.MenLost[bWon ? 0 : 1], Losers = Of.MenLost[bWon ? 1 : 0];
-			const bool bClear = Of.bShow && Losers >= 2.0 * Winners && Losers > 0.0;
+			// (nor is one narrow that costs the loser more men, and twice the share of his army: 7,200 of 165,000 against
+			// 13,400 of 105,000 whose army broke, at Algiers)
+			const double WinnersAll = Of.Men[bWon ? 0 : 1], LosersAll = Of.Men[bWon ? 1 : 0];
+			const bool bShare = LosersAll > 0.0 && Losers > Winners && Losers * WinnersAll >= 2.0 * Winners * LosersAll;
+			const bool bClear = Of.bShow && Losers > 0.0 && (Losers >= 2.0 * Winners || bShare);
 			Out = std::string(bClear ? "a " : "a narrow ") + Out.substr(6);
 		}
 		else

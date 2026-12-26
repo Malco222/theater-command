@@ -127,6 +127,8 @@ void ALandBattle::TickFieldNotes()
 	// shot: a note is stamped once he is back to see it, and the next one comes after that)
 	F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight || S.Pass.IsOn() || S.ScreenAway > 0.0;
 	F.bLed = S.ScreenAway > 0.0 || (S.bGeneralEye && S.GeneralEye.Opening());
+	// (keeping up with the fighting, or locked on: what carries his view is not his hand)
+	F.bCarried = S.KeepUp.IsOn() || (S.bGeneralEye && S.GeneralIn.bFollow && S.GeneralEye.Following() >= 0);
 	F.bDeploying = G.Clipboard.Deploying();
 	F.Placed = S.FieldPlaced;
 	F.Orders = S.FieldOrders;
