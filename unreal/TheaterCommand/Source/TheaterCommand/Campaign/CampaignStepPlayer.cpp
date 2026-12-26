@@ -1822,14 +1822,14 @@ void FStepPlayer::LandClick(SLandBattleScreen& Screen, const FString& Low)
 	if (Low == TEXT("all fall back")) { Wanted = { TEXT("general:allback:yes"), TEXT("general:allback") }; }
 	else if (Low == TEXT("keep fighting")) { Wanted = { TEXT("general:allback:no") }; }
 	else if (Low == TEXT("film")) { Wanted = { TEXT("general:film") }; }
-	else if (Low == TEXT("pursue")) { Wanted = { TEXT("general:pursue") }; }
-	else if (Low == TEXT("end the battle")) { Wanted = { TEXT("general:endbattle") }; }
+	else if (Low == TEXT("pursue") || Low == TEXT("chase them")) { Wanted = { TEXT("general:pursue") }; }
+	else if (Low == TEXT("end the battle") || Low == TEXT("skip to the result")) { Wanted = { TEXT("general:skipchase"), TEXT("general:endbattle") }; }
 	else if (Low == TEXT("continue")) { Wanted = { TEXT("continue") }; }
 	else if (Low.StartsWith(TEXT("action:"))) { Wanted = { Low.Mid(7).TrimStartAndEnd() }; }
 	else
 	{
 		bMissing = true;
-		Note = TEXT("land-click takes field, field-right, drag, enemy, ALL FALL BACK, KEEP FIGHTING, FILM, PURSUE, END THE BATTLE, CONTINUE or action:<what a button does>");
+		Note = TEXT("land-click takes field, field-right, drag, enemy, ALL FALL BACK, KEEP FIGHTING, FILM, CHASE THEM, END THE BATTLE, SKIP TO THE RESULT, CONTINUE or action:<what a button does>");
 		return;
 	}
 	for (const FString& Action : Wanted)

@@ -2131,7 +2131,10 @@ namespace SeaAdmiral
 		// (and Z and X only by night)
 		if (Night.bOn && Name == "Z") Button = "holdfire";
 		if (Night.bOn && Name == "X") Button = "star";
-		const bool bHis = Button || bDigit || Name == "Esc" || Name == "Enter";
+		// (0 is the whole army on land and every fighter in the air: here it lets go of the ships picked, so that an order goes
+		// to the whole fleet, and says which those are; all of them sent at one enemy would lose most battles)
+		const bool bWhole = Name == "0";
+		const bool bHis = Button || bDigit || bWhole || Name == "Esc" || Name == "Enter";
 		if (bChord && !bDigit) return false;
 		if (!bDown) return bHis;
 		if (bOpening && !bEnded && Asking == Question::None)
@@ -2160,6 +2163,14 @@ namespace SeaAdmiral
 		if (Name == "Enter") return false;
 		if (Name == "Esc") { EscKey(); return true; }
 		if (Name == "Tab") { Next(bShift ? -1 : 1); return true; }
+		if (bWhole)
+		{
+			Hand.clear();
+			Marked = -1;
+			Say(bAdmiral ? "The whole fleet at once: F fires every big gun on one enemy, B turns it side-on, L breaks off."
+				: "The whole fleet at once: F sends it at one enemy, L breaks off.", 6.0);
+			return true;
+		}
 		if (bDigit)
 		{
 			const size_t D = static_cast<size_t>(Name[0] - '0');

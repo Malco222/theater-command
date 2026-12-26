@@ -58,7 +58,8 @@
 //                                             'ask' }, the delta has ask: true straight after its t, and landTo and
 //                                             landTick fight nothing more until he answers: land:pursue
 //                                             fights on (phase 'pursue', until: its latest end), land:end ends it there as
-//                                             with the switch off; land:end later calls the pursuit off. Where he lost and
+//                                             with the switch off; land:end later calls the pursuit off; land:skip, at the
+//                                             question or later, has the whole pursuit fought out at once, unseen. Where he lost and
 //                                             a computer general pursues, his blocks only fall back: move { units, x, y,
 //                                             run? } picks the way back and may hurry it, land:end has the rest fought out
 //                                             at once, unseen; every other order is refused, and says why
@@ -226,7 +227,7 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
     const o = c as { do?: string; units?: number[] };
     // (after the break, release 2 `pursue`: an order refused because he must choose first, or because his army has
     // broken, says so before any other reason; his two answers themselves never take this note)
-    const after = !ok && o.do !== 'land:pursue' && o.do !== 'land:end' ? need().afterWhy() : null;
+    const after = !ok && o.do !== 'land:pursue' && o.do !== 'land:end' && o.do !== 'land:skip' ? need().afterWhy() : null;
     if (after) return { ok, why: after };
     // (a wait refused says why in the rules' own words: the first of its blocks' reason, for the general's note)
     if (!ok && o.do === 'land:wait' && o.units?.length) return { ok, why: need().waitWhy(Number(o.units[0])).why ?? '' };

@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 7c649cda5 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 0453508c6 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -20561,8 +20561,9 @@
     }
     /**
      * An order given after the break: true or false where it is the aftermath's to answer, null where it goes on to the
-     * rules as ever. The winner's { do: 'land:pursue' }, and { do: 'land:end' } from either player (never a staff's: the
-     * winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
+     * rules as ever. The winner's { do: 'land:pursue' }, his { do: 'land:skip' } (the whole chase fought out at once, to
+     * the result it would have come to with no more orders of his), and { do: 'land:end' } from either player (never a
+     * staff's: the winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
      * else, so END then is the battle exactly as it stood at the break; never the staff's dice, nor a whole army pulled
      * out or falling back; and of the broken army only a way back ('move', 'withdraw'), its fighters on call, and its
      * staff's seat.
@@ -20572,6 +20573,12 @@
       if (what === "land:pursue") {
         if (by2 !== A.winner || A.phase !== "ask") return false;
         this.pursueOn();
+        return true;
+      }
+      if (what === "land:skip") {
+        if (this.staffing || by2 !== A.winner) return false;
+        if (A.phase === "ask") this.pursueOn();
+        this.fightOut();
         return true;
       }
       if (what === "land:end") {
@@ -20624,8 +20631,8 @@
       this.finish(A.winner, A.how, void 0, A.why);
     }
     /**
-     * The player whose army broke ends the battle while it is pursued, or the one whose whole army falls back leaves it to
-     * find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
+     * The player whose army broke ends the battle while it is pursued, the one who won skips to the end of his chase, or the
+     * one whose whole army falls back leaves it to find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
      * come to by staying and giving no more orders. The field is left as he last saw it, at the second he left it (the men
      * with it: the drill does not walk), and of what was said in the time he did not see only the last word is kept.
      */
@@ -23865,7 +23872,7 @@
     landOrder(c) {
       const ok4 = need().order(c);
       const o = c;
-      const after = !ok4 && o.do !== "land:pursue" && o.do !== "land:end" ? need().afterWhy() : null;
+      const after = !ok4 && o.do !== "land:pursue" && o.do !== "land:end" && o.do !== "land:skip" ? need().afterWhy() : null;
       if (after) return { ok: ok4, why: after };
       if (!ok4 && o.do === "land:wait" && o.units?.length) return { ok: ok4, why: need().waitWhy(Number(o.units[0])).why ?? "" };
       const p = c;

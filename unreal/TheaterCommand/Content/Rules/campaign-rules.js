@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7c649cda5 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0453508c6 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -31801,7 +31801,7 @@
     if (subjectOf(name4).craft) return `two${oneOf(name4, said).slice(3)}`;
     return `two ${[said, noun === "aircraft" ? noun : `${noun}s`].filter(Boolean).join(" ")} of ${subjectOf(name4).whom}`;
   }
-  var adjFor = (name4, adj) => !adj || /^US /.test(name4) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |'|$)`).test(name4) ? "" : adj;
+  var adjFor = (name4, adj) => !adj || /^US /.test(name4) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |'|-|$)`).test(name4) ? "" : adj;
   var upFirst = (s) => s[0].toUpperCase() + s.slice(1);
   var an = (word3) => /^[AEIOU]/i.test(word3) && !/^(Eu|Uk|Uni|Uru|Uga|One)/i.test(word3) ? "an" : "a";
   function told(name4, text) {
@@ -37692,6 +37692,8 @@
     think: 6,
     /** Once every bomber has dropped or turned back and nobody has been in contact for this many air seconds, it is over. */
     quiet: 120,
+    /** How far from the raid's own edge of the map, in meters, a defender behind a homeward box still has to reach it for the battle to wait (AirSim.closing). */
+    catch: 5e3,
     /**
      * The wear. The campaign settles a raid in one throw (fly() in campaign/air.ts): the raid card's forecast says how
      * many defending fighters, escorts and bombers fall. The board hands each fighter group its share of what its side
@@ -51970,6 +51972,7 @@
   };
   var moraleWord = (m) => named2(MORALE.words, m);
   var restWord = (org) => named2(MORALE.restWords, org);
+  var RESTED = MORALE.restWords.find(([, word3]) => word3 === "Rested")?.[0] ?? 0.75;
   function openMorale(g2) {
     if (!moraleRules(g2)) return;
     for (const c of g2.corps) if (c.mor === void 0) c.mor = fresh(c);
@@ -82024,12 +82027,13 @@
         const ours2 = l.value.split(", defenders")[0];
         return { ...l, value: /^Attackers/.test(ours2) ? `${ours2}; the defenders' spirit is not known` : "The defenders' spirit is not known", effect: l.effect ? l.effect.split(", defense")[0].replace(/^(?:Defence|Defense).*$/, "") || void 0 : void 0 };
       }
-      if (l.label === "Troops") return { label: l.label, value: "How good the defenders are is not known", effect: "Training and experience count for as much as numbers: identify them first" };
+      if (l.label === "Rest") return { ...l, value: l.value.split(", defenders")[0], effect: l.effect?.replace(/, defen[cs]e down \d+%/, "") };
       if (l.label === "Armor" && /without armor/.test(l.value) && k.none.length) return { ...l, value: "No tanks have been seen among the defenders", effect: "Tank attack up 25% if there are none" };
       if (l.label === "Armor" && /^Tank attack up/.test(l.value) && k.none.length) return { label: l.label, value: "Tank attack up by as much as 25%: their guns are not known" };
       if (isFlakLine(l) && k.none.length) return flakFog();
       return l;
-    }).filter((l) => !k.none.length || !(l.label === "Machine guns" || l.label === "Tanks alone" || l.label === "Guns alone" || l.label === "Who pays" || l.label === TANKS_LINE || l.label === STAND_LINE || l.label === "Minefields" && !minesKnown(g2, target, g2.human)));
+    }).filter((l) => l.label !== "Troops" && !(l.label === "Rest" && !/^Attackers/.test(l.value)) && (!k.none.length || !(l.label === "Machine guns" || l.label === "Tanks alone" || l.label === "Guns alone" || l.label === "Who pays" || l.label === TANKS_LINE || l.label === STAND_LINE || l.label === "Minefields" && !minesKnown(g2, target, g2.human))));
+    if (a.blooded) lines2.splice(lines2.findIndex((l) => l.label === "Forces") + 1, 0, { label: "Troops", value: `${a.blooded}; how good the defenders are is not known`, effect: "Training and experience count for as much as numbers: identify them first" });
     const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
     if (loneMost >= 5e-3) {
       const at11 = lines2.findIndex((l) => l.label === "Armor");
@@ -117071,9 +117075,10 @@
     return clamp(Math.ceil((c.apMax - c.ap + cost) / Math.max(1, c.apMax) * 4), 1, 4);
   }
   var armyQuality = (g2, c) => raisedQuality(g2, c) ?? g2.nations[c.nat].quality;
+  var restMul = (c) => Math.sqrt(0.15 + 0.85 * c.org);
   function corpsBase(g2, c) {
     const kit = techMul(g2, c.nat, c.kind === "arm" || c.kind === "mot" ? "armour" : "infantry");
-    return c.divs * c.str * Math.sqrt(0.15 + 0.85 * c.org) * armyQuality(g2, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g2, c) ? 1 : cmdCutOff(g2, c)) * kit;
+    return c.divs * c.str * restMul(c) * armyQuality(g2, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g2, c) ? 1 : cmdCutOff(g2, c)) * kit;
   }
   var HELD_LOSS = 0.6;
   var attackLoss = (R3) => clamp(0.14 / R3, 0.02, 0.2);
@@ -117674,6 +117679,7 @@
         effect: driveOut(g2) && garrisonOf(target).length ? "Winning here wins the country round it. The garrison holds the town after: it must then be stormed or starved out" : "Winning here wins the country round it. The town must then be stormed or starved out, unless it opens its gates"
       });
     }
+    let blooded = "";
     if (wide3 && defenders.length) {
       const grade2 = (cs) => {
         let w = 0, worth11 = 0, army2 = 0, xp = 0;
@@ -117689,6 +117695,7 @@
       const ours2 = grade2(attackers2), theirs = grade2(defenders);
       const ratio = theirs.worth / Math.max(0.01, ours2.worth);
       const word3 = (xp) => xp < 0.2 ? "new to battle" : xp < 0.45 ? "with some battles behind them" : xp < 0.7 ? "seasoned" : "veterans";
+      blooded = `Attackers ${word3(ours2.xp)}`;
       if (ratio >= 1.1 || ratio <= 1 / 1.1) {
         const better2 = ratio > 1 ? "defending" : "attacking", worse = ratio > 1 ? "attacking" : "defending";
         const k = ratio > 1 ? ratio : 1 / ratio;
@@ -117696,7 +117703,7 @@
         const why = [armyK >= 1.04 ? "the better trained and led army" : "", xpK >= 1.04 ? "the more experienced troops" : ""].filter(Boolean);
         lines2.push({
           label: "Troops",
-          value: `Attackers ${word3(ours2.xp)}, defenders ${word3(theirs.xp)}`,
+          value: `${blooded}, defenders ${word3(theirs.xp)}`,
           effect: `Division for division the ${better2} side is the stronger${why.length ? `, as ${listAnd9(why)}` : ""}: each ${better2} division counts for about ${k.toFixed(1)} ${worse} ones`
         });
       }
@@ -117937,6 +117944,24 @@
       const effect = [fx(heartA, "Attack"), fx(heartD, "defense")].filter(Boolean).join(", ");
       lines2.push({ label: "Morale", value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : void 0 });
     }
+    if (wide3) {
+      const rest = (cs) => {
+        let w = 0, org = 0, left2 = 0;
+        for (const c of cs) {
+          const k = c.divs * c.str;
+          w += k;
+          org += k * c.org;
+          left2 += k * restMul(c);
+        }
+        return w > 0 && org / w < RESTED ? { word: restWord(org / w).toLowerCase(), cut: Math.round((1 - left2 / w) * 100) } : null;
+      };
+      const ra = rest(attackers2), rd = rest(defenders);
+      if (ra || rd) lines2.push({
+        label: "Rest",
+        value: [ra ? `Attackers ${ra.word}` : "", rd ? `${ra ? "defenders" : "Defenders"} ${rd.word}` : ""].filter(Boolean).join(", "),
+        effect: `${[ra ? `Attack down ${ra.cut}%` : "", rd ? `${ra ? "defense" : "Defense"} down ${rd.cut}%` : ""].filter(Boolean).join(", ")}${ra ? ". A month without fighting rests an army" : ""}`
+      });
+    }
     if (spentA > 0 || spentD > 0) {
       const pct21 = (x) => Math.round(x * 100);
       lines2.push({
@@ -118013,7 +118038,7 @@
     const overrun2 = gunsRule(g2) && !town && !guarded2 && defenders.some((c) => c.kind === "art" || isTeam(c)) && defenders.every((c) => c.kind === "art" || c.kind === "eng" || isTeam(c));
     if (overrun2) lines2.push(GUNS_OVERRUN);
     if (overrun2) dice2 = today;
-    return { A: A3, D: D6, odds: overrun2 ? Math.max(A3 / D6, OVERRUN_ODDS / dice2[0]) : A3 / D6, lines: lines2, defenders, dice: dice2, ...dice2 !== today ? { luck: today } : {}, prepared, works: works3, wear: wear3, weight: weight10, tired, faced, ...overrun2 ? { overrun: overrun2 } : {}, ...guarded2 > 0 ? { guard: guarded2 } : {}, ...close4 ? { air: close4 } : {}, ...teamFx ? { teamFire: teamFx } : {}, ...stand3 !== 1 ? { stand: stand3 } : {}, ...tanksFx ? { tanks: tanksFx } : {} };
+    return { A: A3, D: D6, odds: overrun2 ? Math.max(A3 / D6, OVERRUN_ODDS / dice2[0]) : A3 / D6, lines: lines2, defenders, dice: dice2, ...dice2 !== today ? { luck: today } : {}, prepared, works: works3, wear: wear3, weight: weight10, tired, faced, ...overrun2 ? { overrun: overrun2 } : {}, ...blooded ? { blooded } : {}, ...guarded2 > 0 ? { guard: guarded2 } : {}, ...close4 ? { air: close4 } : {}, ...teamFx ? { teamFire: teamFx } : {}, ...stand3 !== 1 ? { stand: stand3 } : {}, ...tanksFx ? { tanks: tanksFx } : {} };
   }
   function reportUnit(c) {
     return { name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), lost: 0, fate: "" };
@@ -144898,8 +144923,9 @@
     }
     /**
      * An order given after the break: true or false where it is the aftermath's to answer, null where it goes on to the
-     * rules as ever. The winner's { do: 'land:pursue' }, and { do: 'land:end' } from either player (never a staff's: the
-     * winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
+     * rules as ever. The winner's { do: 'land:pursue' }, his { do: 'land:skip' } (the whole chase fought out at once, to
+     * the result it would have come to with no more orders of his), and { do: 'land:end' } from either player (never a
+     * staff's: the winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
      * else, so END then is the battle exactly as it stood at the break; never the staff's dice, nor a whole army pulled
      * out or falling back; and of the broken army only a way back ('move', 'withdraw'), its fighters on call, and its
      * staff's seat.
@@ -144909,6 +144935,12 @@
       if (what === "land:pursue") {
         if (by2 !== A3.winner || A3.phase !== "ask") return false;
         this.pursueOn();
+        return true;
+      }
+      if (what === "land:skip") {
+        if (this.staffing || by2 !== A3.winner) return false;
+        if (A3.phase === "ask") this.pursueOn();
+        this.fightOut();
         return true;
       }
       if (what === "land:end") {
@@ -144961,8 +144993,8 @@
       this.finish(A3.winner, A3.how, void 0, A3.why);
     }
     /**
-     * The player whose army broke ends the battle while it is pursued, or the one whose whole army falls back leaves it to
-     * find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
+     * The player whose army broke ends the battle while it is pursued, the one who won skips to the end of his chase, or the
+     * one whose whole army falls back leaves it to find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
      * come to by staying and giving no more orders. The field is left as he last saw it, at the second he left it (the men
      * with it: the drill does not walk), and of what was said in the time he did not see only the last word is kept.
      */
@@ -152495,7 +152527,8 @@
             if (this.mayStrafe(u)) {
               if (this.troops.law.reach && u.contacts.length) continue;
               this.goDown(u, null);
-            } else u.job = { do: "home" };
+            } else if (this.sweepers() && !this.strafing.has(u.id) && !this.gone?.has(u.id)) u.job = { do: "hunt" };
+            else u.job = { do: "home" };
             continue;
           }
           const load2 = (b2) => this.units.filter((f) => f.job.do === "escort" && f.job.on === b2.id).reduce((s, f) => s + f.n, 0) / b2.n;
@@ -153099,6 +153132,24 @@
         let by2 = 0;
         for (const f of this.units) if (f.side === "att" && f.air === "ftr" && this.metBy.get(f.id)?.has(d)) by2 += this.weight(f, f.n0);
         if (by2 > 0) took += this.weight(v, v.n0) / by2;
+      }
+      return Math.max(0, 1 - took);
+    }
+    /**
+     * The fight a group should still carry on the passes it has yet to begin, for the chance the screen gives: what it
+     * carries now, less the defenders still to meet it, each shared by weight among the raid's fighters still in the
+     * fight. Before anybody has met it is the raid card's own share, 1 - D / E (strafeCarry, campaign/air.ts). (It read
+     * what the group carries now, and before the first contact that is all of it: 50 fighters sent alone against troops
+     * under 1,500 opened at "almost certain" where the raid card says 1 in 100, and fell to nothing as they met. 23 of
+     * 1,234 raids of the air battle tester by 30 points and more, 26 December 2026; the card was right, 6 of them won.)
+     */
+    carriesThen(u) {
+      const met2 = this.metBy.get(u.id), mine6 = this.units.filter((f) => f.side === "att" && f.air === "ftr" && (f === u || !off2(f) && !away(f)));
+      let took = 1 - this.carries(u);
+      for (const d of this.units) {
+        if (d.side !== "def" || d.air !== "ftr" || off2(d) || away(d) || met2?.has(d.id)) continue;
+        const by2 = mine6.reduce((t, f) => t + this.weight(f, f.n0), 0);
+        if (by2 > 0) took += this.weight(d, d.n0) / by2;
       }
       return Math.max(0, 1 - took);
     }
@@ -154440,20 +154491,37 @@
       const done = (u) => off2(u) || u.job.do === "home" || u.state === "routing" || u.air === "bmr" && (u.dropped > 0 || u.jettisoned);
       const bombers = att.filter((u) => u.air === "bmr");
       if (this.troops && att.some((u) => !off2(u) && u.job.do === "strafe")) return false;
-      const swept = !bombers.length && this.place.mission === "superiority" && this.units.every((u) => u.side !== "def" || done(u));
+      const swept = this.sweepers() && this.units.every((u) => u.side !== "def" || done(u));
       return !fighting3 && (bombers.length ? bombers.every(done) : swept || att.every(done));
+    }
+    /** The raid's fighters fight for the sky themselves: a fight for the sky, or a raid on troops, flown without bombers. */
+    sweepers() {
+      return (this.place.mission === "superiority" || !!this.troops) && !this.units.some((u) => u.side === "att" && u.air === "bmr");
     }
     /**
      * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
      * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
      */
     sweptHome() {
-      if (this.place.mission !== "superiority" || this.units.some((u) => u.side === "att" && u.air === "bmr")) return;
+      if (!this.sweepers()) return;
       const us = this.units.filter((u) => u.side === "att" && !off2(u) && u.job.do !== "home" && u.state !== "routing");
       if (!us.length) return;
       for (const u of us) this.goHome(u);
       const { att, def } = this.ticket;
       this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
+    }
+    /**
+     * A raid that has bombed is ahead or behind as it stands, the chance says the other side will have it, and a defender
+     * with fight left for bombers comes on behind it, near enough to have a box before that is SKY.catch short of the raid's
+     * edge of the map: the battle waits for it. Until 26 December 2026 a minute on the rules' clock without contact ended
+     * the battle with such a group a few kilometers behind the raid: 50 fighters over Zhitomir that had taken off as the
+     * bombs fell never fired, and a raid at 1 in 20 was a decisive victory (the air battle tester; 6 of 2,300 raids). Where
+     * they could change nothing, one raid in twenty, nobody waits minutes for them: the raid's losses are 1 in 100 lower.
+     */
+    closing() {
+      const boxes = this.units.filter((b) => b.side === "att" && b.air === "bmr" && flying2(b) && b.y > SKY.catch && this.place.law.most * b.n0 > b.n0 - b.n);
+      if (!boxes.length || !this.onBoxes) return false;
+      return this.units.some((u) => u.side === "def" && u.air === "ftr" && flying2(u) && !away(u) && u.job.do === "intercept" && u.kit.bmr > SKY.spent * u.kit0 * this.onBoxes && boxes.some((b) => dist(u.x, u.y, b.x, SKY.catch) / SKY.speed.ftr <= (b.y - SKY.catch) / SKY.speed.bmr)) && this.score().ratio >= 1 !== this.staffChance() >= 0.5;
     }
     end(dt) {
       const att = this.units.filter((u) => u.side === "att");
@@ -154462,7 +154530,7 @@
       if (this.t >= this.ticket.limit) return this.finish("time");
       const over = this.winding();
       if (over) this.sweptHome();
-      this.quietFor = over ? this.quietFor + dt : 0;
+      this.quietFor = over && !this.closing() ? this.quietFor + dt : 0;
       if (this.quietFor >= SKY.quiet) this.finish("objective");
     }
     // ---------------------------------------------------------------------------------------------------------------
@@ -154716,13 +154784,13 @@
      * fighters now, as the campaign weighs them, times the passes left over the passes a group flies): those of a group on
      * its passes, or of an escort that will go down once its bombers have bombed; none for one held up, gone home or done.
      * With the strafers' rule, each in proportion to the fight it carries (carries): the pass under way at the share it
-     * began with, the passes not yet begun at what it carries now.
+     * began with, the passes not yet begun at what it should carry by then (carriesThen).
      */
     passesAhead(u) {
       if (!this.willStrafe(u)) return 0;
       const s = this.strafing.get(u.id), S6 = TROOPS.strafe;
       if (this.troops.law.reach && !(this.carries(u) > 0)) return 0;
-      if (this.troops.law.reach) return u.n * reachOf5(u) * (this.carries(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0)) / S6.passes;
+      if (this.troops.law.reach) return u.n * reachOf5(u) * (this.carriesThen(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0)) / S6.passes;
       return u.n * reachOf5(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? s.p : 0)) / S6.passes;
     }
     /**

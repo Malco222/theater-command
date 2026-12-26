@@ -214,6 +214,20 @@ int main()
 		Units.push_back(One(2, true, "IX Corps", 700.0, 900.0));
 		Check(Book.Fold(Units, Field).size() == 1 && !Book.Last()[0].bTeams, "with a division: the corps");
 	}
+	// 8b. Once their army has broken, those that run go under a plate of their own, apart from the rest of their corps.
+	{
+		LandFold::Book Book;
+		std::vector<LandFold::Unit> Units;
+		Fill(Units, true);
+		for (int K = 0; K < 5; ++K) Units.push_back(One(K, true, "XIV Corps", -400.0, 200.0 + 60.0 * K));
+		Check(Book.Fold(Units, Field).size() == 1, "steady: one plate");
+		const int Steady = Book.Last()[0].Id;
+		for (size_t K = Units.size() - 3; K < Units.size(); ++K) Units[K].bRuns = true;
+		const std::vector<LandFold::Corps>& Now = Book.Fold(Units, Field);
+		Check(Now.size() == 2 && Now[0].Parent == "XIV Corps" && Now[1].Parent == "XIV Corps", "two plates of one corps");
+		Check(Now.size() == 2 && !Now[0].bRuns && Now[0].Blocks == std::vector<int>({ 0, 1 }) && Now[0].Id == Steady, "those that stand keep the plate they had");
+		Check(Now.size() == 2 && Now[1].bRuns && Now[1].Blocks == std::vector<int>({ 2, 3, 4 }) && Now[1].Id != Steady, "those that run have their own");
+	}
 	// 9. Each side by itself, his own first; a unit of no formation keeps its name.
 	{
 		LandFold::Book Book;

@@ -54,6 +54,8 @@ const named = (table: [number, string][], x: number): string => {
 export const moraleWord = (m: number): string => named(MORALE.words, m);
 /** What a level of rest is called. */
 export const restWord = (org: number): string => named(MORALE.restWords, org);
+/** From here up a corps is called rested: below it the Battle Ticket says that it is tired, and what that costs it. */
+export const RESTED = MORALE.restWords.find(([, word]) => word === 'Rested')?.[0] ?? 0.75;
 
 /** Gives every corps that has none its starting morale. Called when a grand campaign opens, and when an older save of one is loaded. */
 export function openMorale(g: Game): void {
