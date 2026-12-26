@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1f666f829 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1c1412d2c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -104392,9 +104392,9 @@
     _hold: "No army quits before it has lost this share of its strength, nor fights on past the second.",
     hold: [0.02, 0.45],
     _middle: "The middle of the two breaking points. 'level' is the size they share, set so that a beaten army's average loss stays where it was (17 in 100 for an attack, 21 for a defence). 'attack' is the attack's part of the difference that carries the card's chance (the defence has the rest). So an army attacking against the odds, or holding against them, stands for more than one with everything on its side: a strong army called off at the first check has lost a small share, as in the record and as the staff's own bill has it (0.14 over the odds). 'held' keeps a middle inside sense, 'chance' the card's chances it is read for.",
-    middle: { level: 0.131, attack: 0.512, held: [0.025, 0.42], chance: [0.03, 0.97] },
-    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (1.95: about Lanchester's square, twice the strength wears the enemy nearly four times as fast), and 'ground' what each ground adds that the card does not price. tools/land-luck/run.sh fit prints them; these are from 1,007 battles with line of sight on and the tanks counted on the card, as the game ships, each judged over its whole day (450 seconds with line of sight on, LAND.los.day; the first numbers, of the same date, had judged them at 360, so attacks won more often than the card said). A swamp costs an attack more than the card prices: its tanks crawl.",
-    exchange: { even: 0.154, odds: 1.953, ground: { plains: 0.019, forest: 0.05, hills: 0.073, desert: 0.076, marsh: 0.503, mountain: -7e-3, urban: 0.061 } },
+    middle: { level: 0.127, attack: 0.516, held: [0.025, 0.42], chance: [0.03, 0.97] },
+    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (2.2: a little over Lanchester's square, twice the strength wears the enemy over four times as fast), and then what the card does not price. 'ground': a desert costs an attack a little more, a swamp an attack on foot less. 'size': times the logarithm of the divisions a side (the two sides' mean) over 'from'; the attack is worn the faster the bigger the two armies are, for the guns behind a long line reach more of it. 'numbers': times the logarithm of the attack's divisions over the defence's; at the same odds many weak divisions melt faster than few strong ones. 'dug': the share of the defence in works. 'mired': in a swamp, the share of the attack that is tanks (they crawl). Without these four, small armies' attacks won 61 in 100 where the card said 52 (the land playtest's ODD3-2, 26 December 2026). tools/land-luck/run.sh fit prints them; these are from 541 battles with every fight rule the game ships: 219 of the usual kind, 216 of one to three divisions a side (measure.ts small), 106 on rare ground (measure.ts rare). Each number lies between what the fit and a plain regression of the wear at a tenth lost said, and the fields' share won stands within 1 in 100 of the card's, small and big.",
+    exchange: { even: 0, odds: 2.21, ground: { plains: -0.03, forest: 0.05, hills: -0.01, desert: 0.2, marsh: -0.24, mountain: 0.02, urban: -0.1 }, size: { from: 5, by: 0.17 }, numbers: 0.22, dug: 0.3, mired: 0.4 },
     _staff: "HAND IT TO THE STAFF in the middle of a fight. They settle it from the same two breaking points: what each army has left against how fast each is being worn, so a battle all but lost cannot be thrown again on fresh luck. 'noise' is what the rest of the day can still change (the spread of the logarithm), 'seen' how much of its breaking point the two armies must have lost between them before the staff go by the fight itself and not the card.",
     staff: { noise: 0.35, seen: 1 },
     _town: "Storming a town itself, which the staff always settle. The middle road, by cause: the walls and the guard are already in the odds, and the men inside have nowhere to go, so an attack is not handed the town by a garrison that quits early, as a field army may; but the stormers themselves may be stopped at any odds. So the low end is the record's (nothing is sure) and the high end is halfway from the old run's 1.15 to the record's 2.74. 1 to 1 wins 38%, 1.5 to 1 59%, 2 to 1 69%, 3 to 1 79%; nothing under 0.62 wins. Before: nothing under 1.04, sure from 1.85.",
@@ -104429,9 +104429,18 @@
     return z >= 0 ? 1 - q : q;
   }
   var cardChance = (odds2, dice2) => held2((dice2[1] - 1.2 / Math.max(1e-6, odds2)) / (dice2[1] - dice2[0]), [0, 1]);
-  var exchangeAt = (odds2, terrain) => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held2(odds2, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
-  function middles(odds2, dice2, terrain) {
-    const M2 = REALLUCK.middle, apart4 = REALLUCK.sigma * Math.SQRT2 * zOf(held2(cardChance(odds2, dice2), M2.chance)) + exchangeAt(odds2, terrain);
+  function meetingOf(t) {
+    const divs = (F2, of2 = () => true) => F2.reduce((a2, f) => a2 + (of2(f) ? Math.max(0.1, f.divs) : 0), 0);
+    const a = Math.max(0.1, divs(t.att.forces)), d = Math.max(0.1, divs(t.def.forces));
+    return { terrain: t.place.terrain, size: (a + d) / 2, numbers: a / d, dug: divs(t.def.forces, (f) => f.dug === true) / d, tanks: divs(t.att.forces, (f) => f.kind === "arm") / a };
+  }
+  function exchangeAt(odds2, at5) {
+    const X = REALLUCK.exchange, usual = X.even - X.odds * Math.log(held2(odds2, [0.1, 8])), ground = (t) => X.ground[t] ?? 0;
+    if (typeof at5 === "string") return usual + ground(at5);
+    return usual + ground(at5.terrain) + X.size.by * Math.log(held2(at5.size, [0.5, 24]) / X.size.from) + X.numbers * Math.log(held2(at5.numbers, [0.125, 8])) + X.dug * at5.dug + (at5.terrain === "marsh" ? X.mired * at5.tanks : 0);
+  }
+  function middles(odds2, dice2, at5) {
+    const M2 = REALLUCK.middle, apart4 = REALLUCK.sigma * Math.SQRT2 * zOf(held2(cardChance(odds2, dice2), M2.chance)) + exchangeAt(odds2, at5);
     return { att: held2(M2.level * Math.exp(M2.attack * apart4), M2.held), def: held2(M2.level * Math.exp((M2.attack - 1) * apart4), M2.held) };
   }
   var pointAt = (u, middle) => held2(middle * Math.exp(REALLUCK.sigma * zOf(held2(u, [1e-9, 1 - 1e-9]))), REALLUCK.hold);
@@ -105840,7 +105849,7 @@
   var townLuck = () => [REALLUCK.town.dice[0], REALLUCK.town.dice[1]];
   function realLuckFor(t) {
     const k = t.reckoning, { u } = spreadDraw(t.seed, t.attempt);
-    const mid = middles(k.odds, k.dice, t.place.terrain);
+    const mid = middles(k.odds, k.dice, meetingOf(t));
     return {
       W: { att: pointAt(u.att, mid.att), def: pointAt(u.def, mid.def) },
       shown: k.seen === void 0 ? { ...mid } : middles(k.seen, k.dice, t.place.terrain),
@@ -119360,6 +119369,7 @@
   var BODY = { down: 1.2, up: 0.9, crawl: 3.5, pace: 1.4, rush: 1.2 };
   var LANE = { long: 15, man: 0.35, off: 0.7, again: 0.3, wait: 1.2, by: [0.9, 1.4, 2, 2.8] };
   var OWN_LINE = { own: 1.5, roof: 5, keep: 2.5, foot: 1.5, tank: 2.2, gun: 1.2, mates: 3, others: 2, again: 1.5, blind: 0.5, far: 25, spell: 8, shift: 4, aside: [8, 16, 26, 36], on: [0, 12, 24], apart: 14, reload: 5, hide: { back: [10, 18, 28], round: [0, 0.5, -0.5, 1, -1], wait: [2, 6] }, next: { aside: [18, 28, 40], on: [4, -6, 12] }, used: 13, open: { more: 3, stir: 0.45, by: [7, 13] } };
+  var OWN_MORTARS = { share: 0.55, near: 40, hold: 12, look: 8, off: [1.2, 3.2], strays: [1, 2], round: [13, 34], apart: [-1.2, 2.4] };
   var RING = 45;
   var LINE_FRONT = { pace: 2.5, halted: 8, side: 0.5 };
   var UP_AGAIN = 20;
@@ -119640,6 +119650,16 @@
        */
       __publicField(this, "clearline");
       /**
+       * The infantry's own mortars (release 2, looks only; the land testers' REALISM2-1, 26 December 2026: nine of ten men fell to
+       * bullets, where the US Army's count of real wounds has 58 of 100 from shells and bombs and 20 from bullets). Every army's
+       * infantry carried 81 and 82 mm mortars in its battalions (shells.ts MORTARS), and the rules count them in the division's
+       * power, never by themselves; so a share of the men a block of foot takes from another at more than arm's length go to
+       * their bombs: two or three together where they stand close, with a miss or two of the same salvo about them. The tubes
+       * stand out of sight behind the block, so nobody on the field is seen to fire them. Who is lost, and when, is the rules'
+       * (a salvo waits a few seconds for its men, as a gun's shell does: DR.blast). Off unless asked (OWN_MORTARS).
+       */
+      __publicField(this, "ownmortars");
+      /**
        * A tank's machine guns, seen firing (release 2; Brian, 25 November 2026, 15:55Z: "i never see the machine guns on
        * the tanks firing"; 15:56Z: "i dont want it to be all the time as thats unrealistic with ammo"): each tank her own
        * machine-gun mind: short bursts at targets worth the rounds, spells and pauses at her own pace and moment, the guns
@@ -119715,6 +119735,7 @@
       this.tankmind = !!opts.tankmind;
       this.tankmg = !!opts.tankmg;
       this.clearline = !!opts.clearline;
+      this.ownmortars = !!opts.ownmortars;
       this.exits = !!opts.exits;
       this.teamwork = !!opts.teamwork;
       this.fallen = !!opts.fallen;
@@ -121488,7 +121509,12 @@
       if (n <= 0) return;
       const cand = this.crewFirst(sq, n, sq.men.filter((m) => m.j !== void 0 && m.fell === void 0 && !m.job && m.doom === void 0));
       if (!cand.length) return;
-      for (const [by2, k] of this.strikersFor(sq, n)) {
+      const left = this.ownmortars && b.blast ? this.bombed(sq, n, cand) : n;
+      if (left <= 0 || !cand.length) {
+        sq.memo = void 0;
+        return;
+      }
+      for (const [by2, k] of this.strikersFor(sq, left)) {
         if (!cand.length) break;
         if (by2 === AIR4) this.airThin(sq, k, cand);
         else this.thinBy(sq, by2, k, cand);
@@ -121560,11 +121586,75 @@
         this.fallNow(sq, m);
       }
     }
-    /** The men one striker takes of a block now (thin): k of them, from cand, with their rounds. */
-    thinBy(sq, by2, k, cand) {
+    /**
+     * The infantry's own mortars (ownmortars; OWN_MORTARS): of the `n` men a block has just lost, how many are left for the
+     * bullets. The block that does it most harm now, where it is infantry with mortars of its own and farther off than they may
+     * safely fire near their own men, takes a share of its men by salvoes: one salvo's men are gathered for a few seconds, as
+     * a gun's are (DR.blast), then fall together to its bombs.
+     */
+    bombed(sq, n, cand) {
+      const u = sq.u, b = this.b, O = OWN_MORTARS, most = DR.blast.most.mortar;
+      const tubes = (e) => !!e && live4(e) && !e.team && e.cal === "mortar" && b.gap(e, u) >= O.near;
+      let by2 = sq.salvo && b.unit(sq.salvo.by);
+      if (!tubes(by2)) {
+        sq.salvo = void 0;
+        by2 = this.recentStriker(u);
+        if (!tubes(by2) || roll(this.seed, u.id, by2.id, sq.lost, 611) >= O.share) return n;
+        sq.salvo = { by: by2.id, t: b.t };
+      }
+      if (n < most && fighting(u) && !b.over && b.t - (sq.salvo?.t ?? b.t) < O.hold) return 0;
+      sq.salvo = void 0;
+      const k = Math.min(n, most, cand.length);
+      this.thinBy(sq, by2, k, cand, true);
+      const owe = this.owing.get(u.id), o = owe?.get(by2.id);
+      if (owe && o !== void 0) owe.set(by2.id, o - u.power0 / Math.max(1, sq.m0) * k);
+      return n - k;
+    }
+    /**
+     * Where a salvo's first bomb falls: a pace or two from a man of the block, of a handful the dice name the one with most of
+     * his mates about him (men bunch, and that is where a bomb takes more than one).
+     */
+    bombSpot(sq, pool) {
+      const u = sq.u, reach3 = REACH.mortar;
+      let best = pool[0], most = -1;
+      for (let i = 0; i < Math.min(OWN_MORTARS.look, pool.length); i++) {
+        const m = pool[Math.floor(roll(this.seed, u.id, sq.lost, i, 612) * pool.length) % pool.length];
+        const near2 = pool.reduce((a2, q) => a2 + (Math.hypot(q.x - m.x, q.y - m.y) <= reach3 ? this.exposed(q) : 0), 0);
+        if (near2 > most) {
+          most = near2;
+          best = m;
+        }
+      }
+      const a = 2 * Math.PI * roll(this.seed, u.id, best.n, sq.lost, 613), d = OWN_MORTARS.off[0] + (OWN_MORTARS.off[1] - OWN_MORTARS.off[0]) * roll(this.seed, u.id, best.n, sq.lost, 614);
+      return [clamp13(best.x + d * Math.cos(a), 1, this.b.field.w - 1), clamp13(best.y + d * Math.sin(a), 1, this.b.field.h - 1)];
+    }
+    /** The rest of a salvo (ownmortars): a miss or two round its first bomb, a moment before or after it, clear of men and vehicles. */
+    strays(sq, by2, at5, lands2) {
+      const u = sq.u, t = this.b.t, O = OWN_MORTARS, all = this.standing(sq);
+      const many2 = O.strays[0] + Math.floor(roll(this.seed, u.id, sq.lost, 615) * (O.strays[1] - O.strays[0] + 1));
+      for (let i = 0; i < many2; i++) {
+        let x = at5[0], y = at5[1], far2 = -1;
+        for (let j = 0; j < 3; j++) {
+          const a = 2 * Math.PI * roll(this.seed, u.id, sq.lost, 3 * i + j, 616), d = O.round[0] + (O.round[1] - O.round[0]) * roll(this.seed, u.id, sq.lost, 3 * i + j, 617);
+          const px = clamp13(at5[0] + d * Math.cos(a), 1, this.b.field.w - 1), py = clamp13(at5[1] + d * Math.sin(a), 1, this.b.field.h - 1);
+          let near2 = this.onVehicle(px, py, DR.rounds.indirect.onVehicle, lands2 - t) ? 0 : 60;
+          for (const q of all) near2 = Math.min(near2, Math.hypot(q.x - px, q.y - py));
+          if (near2 > far2) {
+            far2 = near2;
+            x = px;
+            y = py;
+          }
+        }
+        const l = Math.max(t + 0.3, lands2 + O.apart[0] + (O.apart[1] - O.apart[0]) * roll(this.seed, u.id, sq.lost, i, 618));
+        this.bursts.push([x, y, l]);
+        this.book({ t: Math.round(t * 10) / 10, l: Math.round(l * 10) / 10, by: by2.id, w: "mortar", on: u.id, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: "miss" });
+      }
+    }
+    /** The men one striker takes of a block now (thin): k of them, from cand, with their rounds; `bomb`: to its own mortars (bombed). */
+    thinBy(sq, by2, k, cand, bomb = false) {
       const u = sq.u, b = this.b;
       let n = k;
-      const shell = !!by2 && (by2.kind === "arm" && !this.mgKill(by2, u, sq.lost) || by2.kind === "art" && by2.team !== "mg" && by2.team !== "snp");
+      const shell = bomb || !!by2 && (by2.kind === "arm" && !this.mgKill(by2, u, sq.lost) || by2.kind === "art" && by2.team !== "mg" && by2.team !== "snp");
       const pool = sq.of !== void 0 && !shell ? cand.filter((m) => !(m.pose === "mounted" && DR.mech.armoured.includes(this.lorryOf(sq, m).ml ?? ""))) : cand.slice();
       if (!pool.length) return;
       const take3 = (m) => {
@@ -121573,8 +121663,8 @@
         if (i >= 0) cand.splice(i, 1);
       };
       const from2 = by2 ? [by2.x, by2.y] : [u.x, u.y];
-      let burst, burstL;
-      if (b.escort) {
+      let burst, burstL, astray = false;
+      if (b.escort && !bomb) {
         const crushed = this.crushOf(sq, pool, by2);
         if (crushed) {
           const [v, m, tu] = crushed;
@@ -121594,7 +121684,8 @@
       }
       const blast = shell && b.blast && !!by2;
       const cal = by2?.cal ?? "field";
-      if (blast) {
+      if (bomb) burst = this.bombSpot(sq, pool);
+      else if (blast) {
         const a = sq.anchor && b.t - sq.anchor.t <= DR.blast.anchor ? sq.anchor : void 0;
         if (a) {
           burst = [a.x, a.y];
@@ -121634,7 +121725,8 @@
           burst = this.shellSpot(by2, m);
           burstL = void 0;
           fresh6 = true;
-        } else if (blast) mate = true;
+        } else if (bomb && burstL === void 0) fresh6 = true;
+        else if (blast) mate = true;
         const lands2 = by2 ? this.killRound(by2, sq, m, shell ? burst : void 0, mate, void 0, burstL) : void 0;
         if (fresh6 && burst) {
           burstL = lands2;
@@ -121642,6 +121734,10 @@
             this.bursts.push([burst[0], burst[1], lands2]);
             if (this.shellwise) this.hears(by2, burst[0], burst[1], lands2);
           } else this.duck(burst[0], burst[1]);
+          if (bomb && by2 && !astray) {
+            astray = true;
+            this.strays(sq, by2, burst, lands2 ?? b.t);
+          }
         }
         if (m.doom !== void 0) continue;
         this.fallNow(sq, m);
@@ -128189,7 +128285,7 @@
      */
     killer(by2, v, at5, shellAt) {
       const t = this.b.t, tq = by2 ? this.squads.get(by2.id) : void 0;
-      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" ? "mortar" : "gun" : "rifle";
+      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" || this.ownmortars && by2 && by2.kind !== "art" ? "mortar" : "gun" : "rifle";
       let from2 = [], blind = false;
       if (tq) {
         const shells = (x) => x.role === "tank" || x.role === "gun" || x.role === "mortar";
@@ -128358,7 +128454,7 @@
         if (v.role === "tank") r.fate = fateOf(vq.esc ? null : this.b.vehicle(vq.u), fc === "front" ? "front" : fc === "rear" ? "rear" : "side", roll(this.seed, vq.u.id, v.n, 96), roll(this.seed, vq.u.id, v.n, 95));
         this.book({ ...r, fc, u: a, h }, v, "hole");
       } else this.book(r);
-      if (foot && L3 > t + 1e-6 && v.fell === void 0) this.doomTo(vq, v, at5, L3);
+      if (foot && L3 > t + 1e-6 && v.fell === void 0) this.doomTo(vq, v, this.ownmortars && p ? this.ahead2(v, l - t) : at5, L3);
       return L3;
     }
     /**
@@ -134598,13 +134694,13 @@
     staffReads(card) {
       const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
       const att = this.asItStands("att", h.att && !h.def), def = this.asItStands("def", h.def && !h.att);
-      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.reckoning.seen === void 0 ? meetingOf(this.ticket) : this.ticket.place.terrain)) : null;
     }
     /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
     staffSettles() {
       const k = this.ticket.reckoning, att = this.asItStands("att", true), def = this.asItStands("def", true);
       if (!att || !def) return null;
-      const day = outlast(att, def, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+      const day = outlast(att, def, exchangeAt(k.odds, meetingOf(this.ticket)), zOf(this.rng.next()));
       return verdictR(k, day < 0, this.rng.next());
     }
     /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */

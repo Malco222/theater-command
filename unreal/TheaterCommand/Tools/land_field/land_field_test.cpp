@@ -3132,7 +3132,8 @@ int main(int Argc, char** Argv)
 		// it, so the pieces are matched 4 m inside the overlap, where every try that lays one lies within it)
 		const bool bRuts = F.Tried("trigh") && LookLaid == "desert";
 		auto Inside = [&](const LandField::Placed& P) {
-			const double M = bRuts && (P.Kind == LandField::Base::Clut5 || P.Kind == LandField::Base::Trodden || P.Kind == LandField::Base::Stubble) ? 6.0 : 10.0;
+			// (reeds stand in clumps, each some way off the try that lays them)
+			const double M = P.Kind == LandField::Base::Reed ? 6.0 : bRuts && (P.Kind == LandField::Base::Clut5 || P.Kind == LandField::Base::Trodden || P.Kind == LandField::Base::Stubble) ? 6.0 : 10.0;
 			return P.X >= CX - M && P.X < CX + M && P.Y >= CY - M && P.Y < CY + M;
 		};
 		std::vector<std::pair<float, float>> PA, PB;

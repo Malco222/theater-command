@@ -147,8 +147,9 @@ namespace LandScape
 			return All && Water * 12 > All ? Look::Island : Look::Jungle;
 		}
 		// The dry steppe east of the Volga (Mongolia, Khalkhin Gol, Kazakhstan, Iran, the Horn): short grass and sand, no
-		// farms. The lower Don and the Volga by Stalingrad stay the east's farmland and its winter.
-		if (Is(C, "steppe") && !(F.Lon > 38.0 && F.Lon < 47.0 && F.Lat > 43.0)) return Look::Dry;
+		// farms. The lower Don and the Volga by Stalingrad stay the east's farmland and its winter; the Kalmyk steppe south
+		// of them (Elista, the Black Lands) is grazing land without a wood or a plough, and so the dry steppe's too.
+		if (Is(C, "steppe") && (!(F.Lon > 38.0 && F.Lon < 47.0 && F.Lat > 43.0) || (F.Lon > 43.2 && F.Lat > 44.4 && F.Lat < 47.4))) return Look::Dry;
 		// Normandy, Brittany and Maine (the bocage proper) and the hedged fields of England keep the bocage.
 		// (the bocage proper: Normandy, Maine, Brittany and the Vendée; Flanders, Picardy and Champagne east of it are open
 		// farmland, and so is France in 1940 from Sedan to the Somme: the production lead, 22 November)
@@ -424,6 +425,12 @@ namespace LandScape
 			A.SkyDust = 0.8;
 			Grade(0.50, 0.55, 1.35, -0.5, 0.55, 1.01, 0.99);
 			A.SkyLift = 3.2; // (the art director on 849c1bc1: Baghdad's zenith 50,59,74 under a sun 61 degrees up)
+			// (as the desert's, and from a low sun on: over straw at evening the gaps between the clouds were near black)
+			A.LiftFrom = 4.0;
+			A.LiftWhole = 34.0;
+			A.SkyTint[0] = 0.78;
+			A.SkyTint[1] = 0.97;
+			A.SkyTint[2] = 1.28;
 			break;
 		default: break;
 		}

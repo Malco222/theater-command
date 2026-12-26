@@ -366,6 +366,9 @@ namespace LandScape
 		virtual bool RutsAt(double /*X*/, double /*Y*/) const { return true; }
 		/** How green the rank strip beside a lane and down its middle grows, 1 to 0 (dry stones and dust). */
 		virtual double LaneGreen() const { return 1.0; }
+		/** What feet and wheels leave of the ground where they wear it bare ("gritty"), against its own paint: mud, darker by a
+		 * third; on dry steppe dust, as pale as the ground itself. */
+		virtual double Trodden() const { return 0.68; }
 
 		// ---- the parcels
 		/** Whether the bocage's hedgerows are laid (no region yet wants them). */

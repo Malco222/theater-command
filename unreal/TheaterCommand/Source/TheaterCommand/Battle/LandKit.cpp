@@ -986,8 +986,9 @@ namespace LandKit
 		{
 			if (Kept <= CoatMixedFor) return;
 			// (and the desert's two pale coats, the British light stone and the Germans' light brown of 1942: more than twice
-			// as light as the sand they stand on they came out as white cars. A third lighter than the sand, their own hue)
-			static constexpr const char* Pale[][2] = { { "C9B88E", "A39468" }, { "7C7258", "655C42" }, { "B49B6C", "A08A5F" }, { "6F6042", "61543A" } };
+			// as light as the sand they stand on they came out as white cars. A third lighter than the sand, their own hue; and the
+			// red brown of the Germans' three colours, which came out as rust or orange under a low sun)
+			static constexpr const char* Pale[][2] = { { "C9B88E", "A39468" }, { "7C7258", "655C42" }, { "B49B6C", "A08A5F" }, { "6F6042", "61543A" }, { "5C402C", "4E3D2E" } };
 			for (const auto& Each : Pale)
 			{
 				const Lin Is = FromHex(Each[0]);

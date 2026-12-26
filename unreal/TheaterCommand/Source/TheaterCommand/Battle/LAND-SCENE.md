@@ -3728,6 +3728,34 @@ only when the target is 12 m further off than it would stand at. Blocks that swa
 before, 9 now, the longest 45 s before and 15 now. 219 battles with line of sight: attackers win 54.8 v 55.3 in 100 (the
 card says 57.7), no battle takes longer. Test: `tests/land-patient-r2.test.ts`.
 
+## Small armies' odds (a repair without a row, 26 December)
+
+The land playtest fought 320 battles of one to three divisions a side and their attacks won 62 in 100 where the card said
+54 (ODD3-2). The card was right; the field was not measured for them. How much faster an attack is worn than a defence
+(`exchange` in data/campaign/realluck.json, `exchangeAt` in src/battle/land/realluck.ts) had been taken from armies of two
+to four corps. It also hangs on what the odds don't say: how big the two armies are, how many divisions the attack brings
+for the same strength, whether the defence is dug in, and, in a swamp, how much of the attack is tanks. Those four terms
+are in the file now, read off the ticket by `meetingOf`, and measured from 541 battles with every fight rule of the game
+on (`tools/land-luck/measure.ts small`, `rare`, and the usual tickets; `fit` works them out with the rest). Attacks won,
+field against card: all 57.9 and 57.3, small armies 52.8 and 52.2 (60.8 before), dug in 53.5 and 55.0. A bar shown on a
+guess of the staff's (`shown`, and the staff's own chance where `seen` stands) goes by the place alone, so it tells
+nothing of the enemy's size or works. The card, its odds and its words have not moved.
+
+## The dry steppe between the Don and the Volga (repairs without rows, 26 December)
+
+- The Kalmyk country's own words are "bare rolling grassland to the horizon", and it was laid as the Ukraine's ploughed
+  farmland with hedgerow trees. East of 43.2 degrees between 44.4 and 47.4 north it is `Look::Dry` now (`CountryOf` in
+  LandScape.cpp, `countryOf` in src/battle/land/snow.ts): feather grass, green in April and May, straw from
+  July (`Year` in LandDry.cpp).
+- The western steppe's villages are limewashed clay houses under thatch, along the tracks: wells with a sweep, haystacks,
+  wattle fences, a burnt house, a telegraph line. The southern steppe's (Iran, Turkestan) are flat-roofed mud houses. A
+  region may now take its house models from several folders (`KitWanted`'s Part), and the film maker reads them all.
+- Its sky keeps its blue between the clouds with the sun low (`LiftFrom`, `LiftWhole`, `SkyTint` of `AirOf`).
+- `Trodden()`: what wheels and feet wear bare is mud, a third darker than the ground; on dry steppe and desert it is
+  dust. `RoadsRunStraight()`: tracks there cut the corners of the rules' squares.
+- The red brown of the Germans' three-coloured tanks is a touch duller where the picture keeps more colour than Normandy's
+  (`CalmCoat`).
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

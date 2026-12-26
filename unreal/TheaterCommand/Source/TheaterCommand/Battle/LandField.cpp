@@ -6562,7 +6562,7 @@ namespace LandField
 			Tread = std::max(Tread, 0.7 * Smooth(9.0, 1.0, Out + 3.5 * Fine));
 			if (OccR[Pix(X, Y)] & OcGate) Tread = std::max(Tread, 0.75);
 		}
-		const Col Mud = Rg ? Varied(C, 0.68, 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
+		const Col Mud = Rg ? Varied(C, Rg->Trodden(), 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
 		C = Mixed(C, Mud, Tread);
 		// (pale fields darkened most and dark earth hardly, so the men and the tanks still stand out against it)
 		return Scaled(C, Lerp(0.91, 0.69, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);

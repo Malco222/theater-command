@@ -432,6 +432,8 @@ namespace LandScape
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a track worn into the crust, no sunken lane)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.5 : 3.2) + 2.0 * U; } // (a desert track braids wide)
+			bool RoadsRunStraight() const override { return true; }
+			double Trodden() const override { return 0.86; }
 			double LaneGreen() const override { return 0.0; }
 			double PlotMin() const override { return 90000.0; }
 			double PlotMax() const override { return 220000.0; }
