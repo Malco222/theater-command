@@ -194,6 +194,8 @@ namespace LiveBench
 		std::function<bool()> Rolling;
 		/** The pace it holds the battle to, 0 none (the row "seaepic"). */
 		std::function<double()> Holds;
+		/** And the battle time no leap goes past, -1 none. */
+		std::function<double()> Awaits;
 		std::function<bool(double Dt)> Ends;
 		std::function<void()> Leave;
 		std::function<void(const std::vector<SeaShow::Fx>&)> OnRunOn;
@@ -274,6 +276,7 @@ namespace LiveBench
 			const bool bRolls = Rolling && Rolling(), bOpening = OpeningEnds && D.Opening();
 			Live.Stroll = bRolls || bOpening ? Stroll : 0.0;
 			Live.Holds = Holds && bRolls ? Holds() : 0.0;
+			Live.Awaits = Awaits && bRolls ? Awaits() : -1.0;
 			if (Stroll > 0.0 && bRolls && Live.Behind() > 1.0 && Ends && Ends(Dt))
 			{
 				Leap();

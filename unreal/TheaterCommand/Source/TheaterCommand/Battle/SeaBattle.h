@@ -844,6 +844,8 @@ private:
 	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
 	 * them, wakes and funnel smoke, is laid all the way. */
 	void RunOnTo(double To);
+	/** The oil that caught fire in what was passed over, burning as long as it has. */
+	void LightOil();
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its

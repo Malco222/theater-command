@@ -312,7 +312,7 @@ namespace SeaAdmiral
 		bool bSlowedForContact = false;
 		/** N: the quiet water is passed over on the plot, to the first gun or the next aircraft. Where he looked from before it
 		 * and whether the plot was open; the raid he waves by with it, till that is over; how far the dark lies over the sea. */
-		bool bLeap = false, bLeapPlot = false, bLeapRaid = false, bArrived = false;
+		bool bLeap = false, bLeapPlot = false, bLeapRaid = false, bLeapEnd = false, bArrived = false;
 		View LeapEye = View::Fleet;
 		int LeapRiding = -1;
 		double Veil = 0.0;
@@ -404,6 +404,8 @@ namespace SeaAdmiral
 		struct Painted { int Piece = -1; Zone At; bool bCard = false; bool bPlot = false; bool bFleet = false; };
 		std::vector<Painted> Marks;
 		std::vector<Zone> Plates;
+		/** Where the headline stands on this page, W 0 where there is none: the ships' names keep clear of it. */
+		Zone Headline;
 		std::vector<Item> Sorted;
 		std::vector<std::string> Cut;
 		/** What lay under the pointer as the frame began. */

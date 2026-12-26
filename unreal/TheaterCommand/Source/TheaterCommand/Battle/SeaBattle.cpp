@@ -10580,15 +10580,7 @@ void ASeaBattle::SkipTo(double To)
 	}
 	StepTo(To, true);
 	bSkipping = false;
-	if (Effects)
-	{
-		TGuardValue<bool> Water(bOnWater, true);
-		for (const FOilLater& Oil : OilLater)
-		{
-			Effects->OilFire(Oil.Id, World(Oil.At.X, Oil.At.Y, 0.0), static_cast<float>(Oil.Reach), Oil.Kind, Oil.Until, static_cast<float>(Oil.Since + S.BattleT - Oil.LitAt));
-		}
-	}
-	OilLater.Reset();
+	LightOil();
 	FlakLater.Reset();
 	Later.Reset();
 	bEyeCut = true;
@@ -10615,8 +10607,24 @@ void ASeaBattle::RunOnTo(double To)
 	StepTo(To, true);
 	RunTrails();
 	bSkipping = false;
+	LightOil();
+	// (in the chase there may be aircraft yet: the flak of the time that was leapt over does not all burst now)
+	FlakLater.RemoveAll([To](const FFlakLater& Burst) { return Burst.At < To - 1.0; });
 	bEyeCut = true;
 	bLastFrameApart = true;
+}
+
+void ASeaBattle::LightOil()
+{
+	if (Effects)
+	{
+		TGuardValue<bool> Water(bOnWater, true);
+		for (const FOilLater& Oil : OilLater)
+		{
+			Effects->OilFire(Oil.Id, World(Oil.At.X, Oil.At.Y, 0.0), static_cast<float>(Oil.Reach), Oil.Kind, Oil.Until, static_cast<float>(Oil.Since + State->BattleT - Oil.LitAt));
+		}
+	}
+	OilLater.Reset();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
