@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
+import { EVACUATED, DEFENCE, allied, atWar, collapseScore, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders, worksWord } from './orders';
@@ -865,7 +865,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const prizeWords = (reg: Game['regions'][number] | undefined, gone: boolean): string => {
     const prize = reg ? prizeOf(g, reg.id, me) : null;
     if (!prize) return '';
-    if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
+    if (prize.capitalOf && prize.capitalOf !== me) {
+      // (Moscow fell to Germany in January 1945, the late wars of 26 December 2026: the card said whose seat it was, and
+      // not that the war went on, or how much was left to do.)
+      const N = g.nations[prize.capitalOf], left = 1 - collapseScore(g, N.id) / N.resilience;
+      const on = N.alive && atWar(g, me, N.id) && left > 0 ? ` It fights on, with about ${Math.max(1, Math.round(left * 100))}% of its will to fight left.` : '';
+      return gone ? '' : `The seat of ${theName(N)}'s government is in your hands.${on}`;
+    }
     if (prize.factories > 0) {
       // (The campaign playtest of 24 December 2026, second look: "Its 1 factory is lost to you". One is not counted.)
       const its = prize.factories === 1 ? 'Its factory' : `Its ${plural(prize.factories, 'factory', 'factories')}`;

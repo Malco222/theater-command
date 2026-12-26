@@ -80,5 +80,7 @@ describe('a peace that gives an objective up says so before it is made', () => {
     const goals = TC.page('goals') as unknown as { sections: { rows: { lines: string[] }[] }[] } | null;
     const words = JSON.stringify(goals);
     expect(words).toContain('Still in the war: it counts the day it capitulates, and a peace signed with it does not count.');
+    // (And what makes it give up: Moscow fell in a war of 26 December 2026, and nothing said how near the end was.)
+    expect(words).toMatch(/does not count\. (It gives up once|[^."]+ gives up without a treaty once) its will to fight is spent: about \d+% is left\./);
   });
 });
