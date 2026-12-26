@@ -100,7 +100,8 @@ namespace SeaUnderFilm
 
 	void Tale::Ripple(double T, const SeaShow::Show& Show)
 	{
-		std::vector<std::pair<double, size_t>> Fresh;
+		std::vector<ConvoyLook::Fuse> Fuses;
+		std::vector<size_t> Fresh;
 		for (size_t I = 0; I < Blasts.size(); ++I)
 		{
 			Blast& B = Blasts[I];
@@ -112,17 +113,15 @@ namespace SeaUnderFilm
 			{
 				if (Ship.Class == "ss" && Ship.Doing != SeaShow::Fate::Gone) { Near = std::min(Near, Length(B.At - P3(Ship.At.X, Ship.At.Y, -Ship.Keel))); }
 			}
-			Fresh.push_back({ -Near, I });
+			Fuses.push_back({ Near, B.Luck });
+			Fresh.push_back(I);
 		}
 		if (Fresh.size() < 2) { return; }
-		std::sort(Fresh.begin(), Fresh.end());
-		std::vector<double> After(Fresh.size(), 0.0);
-		for (size_t K = 1; K < Fresh.size(); ++K) { After[K] = After[K - 1] + 0.16 + 0.46 * ConvoyLook::Hash01(static_cast<uint64_t>(Blasts[Fresh[K].second].Luck * 1e6) + 17u); }
-		const double Fits = std::min(1.0, RippleMost / After.back());
+		const std::vector<double> After = ConvoyLook::RippleOf(Fuses);
 		for (size_t K = 0; K < Fresh.size(); ++K)
 		{
-			Blast& B = Blasts[Fresh[K].second];
-			B.T = T + After[K] * Fits;
+			Blast& B = Blasts[Fresh[K]];
+			B.T = T + After[K];
 			B.At.Z -= SinksOn * (B.T - T);
 		}
 	}
@@ -148,7 +147,7 @@ namespace SeaUnderFilm
 			}
 			break;
 		case SeaShow::FxKind::ChargeBurst:
-			Blasts.push_back({ T, P3(E.At.X, E.At.Y, std::min(E.At.Z, -1.0)), ConvoyLook::ChargeKg(E.What), LuckOf(static_cast<int>(E.At.X * 8.0), static_cast<int>(E.At.Y * 8.0)), E.What, false, P3(), P3(), T, true });
+			Blasts.push_back({ T, P3(E.At.X, E.At.Y, std::min(E.At.Z, -1.0)), ConvoyLook::ChargeKg(E.What), ConvoyLook::BurstLuck(E.At.X, E.At.Y), E.What, false, P3(), P3(), T, true });
 			break;
 		case SeaShow::FxKind::TorpedoHit:
 		{

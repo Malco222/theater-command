@@ -611,6 +611,10 @@ namespace ConvoyLook
 		constexpr int ChurnMost = 3;
 		/** [EST] A deep charge's gas reaching the sea as a boil: rising about 25 m a second's worth of delay a metre. */
 		constexpr double BoilLagPerM = 1.0 / 25.0;
+		/** [SHOW] The film's plume over a deep charge (the row "seaunder"): 3.2 m of it for each metre of scaled charge at a
+		 * scaled depth of 13.7 (a Mk VII at 70 m: about 16 m of ragged water, more than its low dome and boil would give),
+		 * halving for each 9 deeper; nothing at that depth throws the tall column of a shallow one. */
+		constexpr double PlumeK = 3.2, PlumeRef = 13.7, PlumeHalving = 9.0;
 		/** [P] Patterns of 5, then 10, then 14 charges; [SHOW] 10 where the event gives none, 120 m across. */
 		constexpr int PatternUsual = 10;
 		constexpr double PatternSpread = 120.0;
@@ -644,7 +648,27 @@ namespace ConvoyLook
 		B.ColumnHigh = Column >= ColumnFloor ? Column : 0.0;
 		// A deep one throws no column: its gas comes up later as a boil over it.
 		B.BoilAt = B.ColumnHigh > 0.0 ? -1.0 : B.DomeAt + 1.0 + D * BoilLagPerM;
+		const double Plume = std::max(Column, std::min(ColumnMost, PlumeK * C * std::pow(2.0, (PlumeRef - Scaled) / PlumeHalving)));
+		B.PlumeHigh = Plume >= ColumnFloor ? Plume : 0.0;
 		return B;
+	}
+
+	double BurstLuck(double X, double Y) { return Hash01(static_cast<uint64_t>(static_cast<uint32_t>(static_cast<int>(X * 8.0))) * 7919ull + static_cast<uint64_t>(static_cast<int>(Y * 8.0)) * 104729ull); }
+
+	std::vector<double> RippleOf(const std::vector<Fuse>& In)
+	{
+		std::vector<double> After(In.size(), 0.0);
+		std::vector<size_t> Order(In.size());
+		for (size_t I = 0; I < In.size(); ++I) { Order[I] = I; }
+		std::stable_sort(Order.begin(), Order.end(), [&In](size_t L, size_t R) { return In[L].Near > In[R].Near; });
+		double At = 0.0;
+		for (size_t K = 1; K < Order.size(); ++K)
+		{
+			At += 0.16 + 0.46 * Hash01(static_cast<uint64_t>(In[Order[K]].Luck * 1e6) + 17u);
+			After[Order[K]] = At;
+		}
+		if (At > RippleMost) { for (double& Each : After) { Each *= RippleMost / At; } }
+		return After;
 	}
 
 	std::string ColumnRow(double High)
@@ -656,7 +680,7 @@ namespace ConvoyLook
 		return "bomb500";
 	}
 
-	std::vector<KitSpout> SpoutsOf(const BurstLook& B, bool bHit, double Lethal, uint64_t Seed)
+	std::vector<KitSpout> SpoutsOf(const BurstLook& B, bool bHit, double Lethal, uint64_t Seed, bool bFilm)
 	{
 		std::vector<KitSpout> Out;
 		const double Turn = Hash01(Stir(Seed, 1)) * 2.0 * LookPi;
@@ -683,11 +707,16 @@ namespace ConvoyLook
 				const double R = 0.35 * B.DomeWide * (0.8 + 0.4 * Hash01(Stir(Seed, 50 + I)));
 				Out.push_back({ B.DomeAt + 0.3 * Hash01(Stir(Seed, 70 + I)), R * std::sin(A), R * std::cos(A), "skip", std::sin(A), std::cos(A) });
 			}
+			// (the film's: the sea heaves up white in the middle of its ring)
+			if (bFilm) { Out.push_back({ B.DomeAt, 0.0, 0.0, "churn" }); }
 		}
-		const std::string Row = ColumnRow(B.ColumnHigh);
+		const std::string Row = ColumnRow(bFilm ? B.PlumeHigh : B.ColumnHigh);
 		if (!Row.empty())
 		{
-			Out.push_back({ B.ColumnAt, 0.0, 0.0, Row });
+			// (the film's plume over a deep charge breaks out with its boil, a little to one side of the dome's middle)
+			const bool bDeep = !(B.ColumnHigh > 0.0);
+			const double R = bDeep ? 0.12 * B.DomeWide * Hash01(Stir(Seed, 43)) : 0.0;
+			Out.push_back({ bDeep ? B.BoilAt : B.ColumnAt, R * std::sin(Turn), R * std::cos(Turn), Row });
 		}
 		if (B.BoilAt >= 0.0)
 		{

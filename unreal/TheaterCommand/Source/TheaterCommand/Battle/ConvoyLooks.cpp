@@ -17,6 +17,7 @@
 #include "TheaterCommand.h"
 
 #include <cmath>
+#include <vector>
 
 namespace ConvoyLooksParts
 {
@@ -409,16 +410,68 @@ void FConvoyLooks::Drop(const SeaShow::Fx& E)
 
 void FConvoyLooks::Burst(const SeaShow::Fx& E)
 {
+	FFresh B;
+	B.At = ConvoyLook::P3(E.At.X, E.At.Y, E.At.Z);
+	B.Kg = ConvoyLook::ChargeKg(E.What);
+	B.bHit = E.Size > 0.5;
+	B.bAhead = E.What == "ahead";
+	B.Key = E.Key;
+	if (bFilm)
+	{
+		Fresh.Add(B);
+		return;
+	}
+	LaySpouts(B, Now);
+}
+
+void FConvoyLooks::FireFresh()
+{
+	if (Fresh.Num() == 0)
+	{
+		return;
+	}
+	std::vector<ConvoyLook::Fuse> Fuses;
+	for (const FFresh& B : Fresh)
+	{
+		// (the ahead thrower's bombs go off on what they strike, all together: SeaUnderFilm::Tale::Ripple the same)
+		if (!Show || B.bAhead)
+		{
+			continue;
+		}
+		double Near = 1e9;
+		for (const SeaShow::ShipOut& Ship : Show->Ships())
+		{
+			if (Ship.Class == "ss" && Ship.Doing != SeaShow::Fate::Gone)
+			{
+				const ConvoyLook::P3 Off = B.At - ConvoyLook::P3(Ship.At.X, Ship.At.Y, -Ship.Keel);
+				Near = FMath::Min(Near, std::sqrt(Off.X * Off.X + Off.Y * Off.Y + Off.Z * Off.Z));
+			}
+		}
+		Fuses.push_back({ Near, ConvoyLook::BurstLuck(B.At.X, B.At.Y) });
+	}
+	const std::vector<double> After = ConvoyLook::RippleOf(Fuses);
+	size_t Next = 0;
+	for (const FFresh& B : Fresh)
+	{
+		const bool bRippled = Show && !B.bAhead;
+		LaySpouts(B, Now + (bRippled ? After[Next] : 0.0));
+		Next += bRippled ? 1 : 0;
+	}
+	Fresh.Reset();
+}
+
+void FConvoyLooks::LaySpouts(const FFresh& B, double T)
+{
 	using namespace ConvoyLook;
-	const BurstLook Look = BurstOf(-E.At.Z, ChargeKg(E.What));
+	const BurstLook Look = BurstOf(-B.At.Z, B.Kg);
 	// (her air comes up within the charge's lethal reach: the show's, as it places the booked burst by it)
 	const double Lethal = Show && Show->Board().ChargeLethal > 0.0 ? Show->Board().ChargeLethal : 6.4;
-	const uint64 Seed = static_cast<uint64>(static_cast<uint32>(E.Key)) * 104729ull ^ static_cast<uint64>(std::llround(std::fabs(E.At.X) * 3.0 + std::fabs(E.At.Y) * 7.0)) ^ static_cast<uint64>(FMath::Max(0.0, Now) * 100.0);
-	for (const KitSpout& S : SpoutsOf(Look, E.Size > 0.5, Lethal, Seed))
+	const uint64 Seed = static_cast<uint64>(static_cast<uint32>(B.Key)) * 104729ull ^ static_cast<uint64>(std::llround(std::fabs(B.At.X) * 3.0 + std::fabs(B.At.Y) * 7.0)) ^ static_cast<uint64>(FMath::Max(0.0, Now) * 100.0);
+	for (const KitSpout& S : SpoutsOf(Look, B.bHit, Lethal, Seed, bFilm))
 	{
 		FDue& D = Due.AddDefaulted_GetRef();
-		D.At = Now + S.Dt;
-		D.Where = P3(E.At.X + S.Dx, E.At.Y + S.Dy, 0.0);
+		D.At = T + S.Dt;
+		D.Where = P3(B.At.X + S.Dx, B.At.Y + S.Dy, 0.0);
 		if (S.Row == "skip")
 		{
 			D.Kind = EDue::Spurt;
@@ -484,6 +537,7 @@ void FConvoyLooks::Step()
 	StepBoats();
 	ConvoyLooksParts::FHoldOnWater Water(OnWater);
 	FlyCharges();
+	FireFresh();
 	PlayDue();
 	LightStars();
 	StepNets();
@@ -850,6 +904,7 @@ void FConvoyLooks::Clear()
 	}
 	Boats.Reset();
 	Due.Reset();
+	Fresh.Reset();
 	Charges.Reset();
 	Stars.Reset();
 	Rescues.Reset();

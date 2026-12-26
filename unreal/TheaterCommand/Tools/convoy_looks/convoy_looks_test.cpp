@@ -785,6 +785,54 @@ namespace
 				}
 			}
 		}
+		// The film's (the row "seaunder"): a deep charge heaves and throws water too, and nothing of a shallow one is less.
+		double HighWas = 1e9;
+		for (double Depth = 15.0; Depth <= 300.0; Depth += 5.0)
+		{
+			const BurstLook B = BurstOf(Depth, Mk);
+			Check(B.PlumeHigh >= B.ColumnHigh && B.PlumeHigh <= HighWas + 1e-9, F("the film's plume no lower than the column, no higher the deeper (%.0f m)", Depth));
+			HighWas = B.PlumeHigh;
+			const std::vector<KitSpout> Plain = SpoutsOf(B, false, 6.0, 11), Film = SpoutsOf(B, false, 6.0, 11, true);
+			int Churns = 0, Columns = 0;
+			double Thrown = -1.0, Far = 0.0, Last = -1.0;
+			bool bOrdered = true;
+			for (const KitSpout& K : Film)
+			{
+				bOrdered = bOrdered && K.Dt >= Last;
+				Last = K.Dt;
+				Far = std::max(Far, std::hypot(K.Dx, K.Dy));
+				if (K.Row == "churn") ++Churns;
+				else if (K.Row != "skip") { ++Columns; Thrown = K.Dt; }
+			}
+			Check(bOrdered && Film.size() >= Plain.size() && Churns <= MostChurns(), F("the film's calls in time order, none missing, at most three churns (%.0f m)", Depth));
+			Check(Columns == (B.PlumeHigh > 0.0 ? 1 : 0), F("one plume where the gas throws one (%.0f m)", Depth));
+			Check(Columns == 0 || Thrown == (B.ColumnHigh > 0.0 ? B.ColumnAt : B.BoilAt), F("it breaks out with the column or the boil (%.0f m)", Depth));
+			Check(Far <= std::max(0.5 * B.DomeWide, 6.0) + 1e-9, F("the film's calls inside the dome's width (%.0f m)", Depth));
+		}
+		Check(BurstOf(70.0, Mk).PlumeHigh > 13.0 && BurstOf(70.0, Mk).PlumeHigh < 20.0, F("over a charge at 70 m a plume of 13 to 20 m: %.1f", BurstOf(70.0, Mk).PlumeHigh));
+		Check(BurstOf(200.0, Mk).PlumeHigh == 0.0, "none over a charge at 200 m: its boil alone");
+		{
+			// A pattern's ripple: the farthest at the show's own moment, the nearest last, each a moment apart, all within RippleMost.
+			for (int N = 0; N <= 26; ++N)
+			{
+				std::vector<Fuse> Fuses;
+				for (int I = 0; I < N; ++I) Fuses.push_back({ 200.0 * Hash01(static_cast<uint64_t>(I * 31 + N)), BurstLuck(30.0 * I - 200.0, 17.0 * N) });
+				const std::vector<double> After = RippleOf(Fuses);
+				bool bFar = true, bApart = true;
+				double Most = 0.0;
+				for (int I = 0; I < N; ++I)
+				{
+					Most = std::max(Most, After[static_cast<size_t>(I)]);
+					for (int J = 0; J < N; ++J)
+					{
+						const double D = After[static_cast<size_t>(I)] - After[static_cast<size_t>(J)];
+						if (I != J && Fuses[static_cast<size_t>(I)].Near < Fuses[static_cast<size_t>(J)].Near) { bFar = bFar && D > 0.0; bApart = bApart && D > 0.04; }
+					}
+				}
+				Check(After.size() == Fuses.size() && bFar && bApart && Most <= RippleMost + 1e-9, F("a pattern of %.0f goes off one by one, the nearest last, within 3.6 s: %.2f", N, Most));
+				Check(N < 10 || Most > 2.0, F("ten and more last over 2 s: %.2f", Most));
+			}
+		}
 		const std::vector<KitSpout> Hit = SpoutsOf(BurstOf(60.0, Mk), true, 6.0, 5);
 		Check(Hit.size() == SpoutsOf(BurstOf(60.0, Mk), false, 6.0, 5).size() + 1, "the booked burst has one more boil, her air");
 		const KitSpout& Air = *std::max_element(Hit.begin(), Hit.end(), [](const KitSpout& L, const KitSpout& R) { return L.Dt < R.Dt; });
@@ -795,6 +843,7 @@ namespace
 			for (const double Depth : { 15.0, 30.0, 50.0, 70.0, 100.0, 200.0 })
 			{
 				const BurstLook B = BurstOf(Depth, Mk), A = BurstOf(Depth, Hh);
+				std::printf("    film's plume %.1f m (%s)\n", B.PlumeHigh, ColumnRow(B.PlumeHigh).c_str());
 				std::printf("    %5.0f m: dome at %.2f s, %.1f m high, %.0f m across; column at %.2f s, %.0f m (%s); boil at %.1f s | ahead: dome %.1f m, column %.0f m\n", Depth, B.DomeAt,
 				            B.DomeHigh, B.DomeWide, B.ColumnAt, B.ColumnHigh, ColumnRow(B.ColumnHigh).empty() ? "none" : ColumnRow(B.ColumnHigh).c_str(), B.BoilAt, A.DomeHigh,
 				            A.ColumnHigh);

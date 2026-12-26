@@ -85,8 +85,22 @@ public:
 	 * bFilmNight), and a lamp made for the closed one would turn the sea under it to turquoise. */
 	void SetLamps(double Share) { LampShare = Share; }
 
+	/** The row "seaunder": the charges of a pattern go off one after another (at the moments the film under the water has them),
+	 * and a deep one throws a plume where its gas breaks out. */
+	void SetFilm(bool bOn) { bFilm = bOn; }
+
 private:
 	double LampShare = 1.0;
+	bool bFilm = false;
+	/** A burst of the show's this step, as its spouts are laid out from it (FireFresh): where, its charge, whether it was the
+	 * booked one, whose pattern. */
+	struct FFresh
+	{
+		ConvoyLook::P3 At;
+		double Kg = 0.0;
+		bool bHit = false, bAhead = false;
+		int32 Key = 0;
+	};
 	/** A boat as kept from step to step: what the show said of her last (In), and since when she has struck as it has her
 	 * up and since when her flag has been coming down (the show's ShipOut Struck and Lowered; below 0, not). */
 	struct FBoatKept
@@ -159,6 +173,7 @@ private:
 
 	TMap<int32, FBoatKept> Boats;
 	TArray<FDue> Due;
+	TArray<FFresh> Fresh;
 	TArray<FCharge> Charges;
 	TArray<FStar> Stars;
 	TArray<FRescue> Rescues;
@@ -175,6 +190,10 @@ private:
 	void Lay();
 	void Drop(const SeaShow::Fx& E);
 	void Burst(const SeaShow::Fx& E);
+	/** The step's bursts, each at its own moment of the ripple (bFilm; without it Burst lays each at once). */
+	void FireFresh();
+	/** One burst's spouts, from the moment T it goes off. */
+	void LaySpouts(const FFresh& B, double T);
 	void End(const SeaShow::Fx& E, bool bInSkip);
 	/** The light on the sea at a board point (0 to 1): the sky's and the burning flares'. */
 	double LitAt(const ConvoyLook::P3& At) const;

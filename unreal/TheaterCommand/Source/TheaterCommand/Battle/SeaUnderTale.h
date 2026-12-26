@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/ConvoyLooksCore.h"
 #include "Battle/SeaUnderCore.h"
 #include "Battle/SeaUnderFilm.h"
 
@@ -53,7 +54,7 @@ namespace SeaUnderFilm
 		/** A burst as the film has it: when and where it goes off, its kilograms and what it was; a ship's: her side there. */
 		struct Blast { double T = 0.0; P3 At; double Charge = 0.0, Luck = 0.0; std::string What; bool bShip = false; P3 Off, Fore; double Told = 0.0; bool bNew = true; };
 		/** The most seconds the last charge of a pattern goes off after the show's own moment. */
-		static constexpr double RippleMost = 3.6;
+		static constexpr double RippleMost = ConvoyLook::RippleMost;
 		void Begin();
 		/** Every frame while the view is on, above the water too: where each torpedo is now. */
 		void Remember(double T, const SeaShow::Show& Show);

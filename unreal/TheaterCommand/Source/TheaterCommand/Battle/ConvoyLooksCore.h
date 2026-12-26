@@ -330,8 +330,24 @@ namespace ConvoyLook
 		double DomeAt = 0.0, DomeHigh = 0.0, DomeWide = 0.0;
 		double ColumnAt = 0.0, ColumnHigh = 0.0;
 		double BoilAt = -1.0;
+		/** How high the gas throws the sea as the row "seaunder" shows it (SpoutsOf's bFilm): the column's height at the least,
+		 * and more for a deep charge, whose water today only boils. 0 where even that would not be thrown. */
+		double PlumeHigh = 0.0;
 	};
 	BurstLook BurstOf(double DepthM, double Kg);
+
+	/** A charge of a pattern about to go off: how far from the boat (metres) and its own luck (BurstLuck of its place). */
+	struct Fuse
+	{
+		double Near = 0.0, Luck = 0.0;
+	};
+	double BurstLuck(double X, double Y);
+	/** The most seconds the last charge of a pattern goes off after the first. */
+	inline constexpr double RippleMost = 3.6;
+	/** The seconds each charge of a pattern goes off after the show's own moment, which has them all in one step: one after
+	 * another, the farthest from the boat first and the nearest last. The water over them and the film under it
+	 * (SeaUnderFilm::Tale) both go by it, so that a burst is one burst seen from either side. */
+	std::vector<double> RippleOf(const std::vector<Fuse>& In);
 
 	/** The effects kit's size row for a column of water that high (its rows' crowns: how105 8-12 m, how150 12-20, bomb250
 	 * 30-45, bomb500 45-60), or empty for a column too low to throw (under ColumnLeast metres). */
@@ -353,8 +369,9 @@ namespace ConvoyLook
 	};
 	/** A burst's calls, in time order: its dome (one to three churns, or a ring of low spurts when it is low, nothing
 	 * when it is lower still), its column and its boil. bHit: the burst the battle booked on the boat (its kill or its damage): a boil of her air follows,
-	 * inside Lethal metres (the charge's lethal radius). */
-	std::vector<KitSpout> SpoutsOf(const BurstLook& B, bool bHit, double Lethal, uint64_t Seed);
+	 * inside Lethal metres (the charge's lethal radius). bFilm (the row "seaunder"): a deep charge too heaves white water up in
+	 * the middle of its ring and throws a plume where its gas breaks out. */
+	std::vector<KitSpout> SpoutsOf(const BurstLook& B, bool bHit, double Lethal, uint64_t Seed, bool bFilm = false);
 	/** The most churns one burst asks of the kit (its foam lasts most of a minute). */
 	int MostChurns();
 

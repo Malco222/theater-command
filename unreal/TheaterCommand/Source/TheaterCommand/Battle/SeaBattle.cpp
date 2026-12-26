@@ -3818,6 +3818,10 @@ void ASeaBattle::LayAndSteer()
 		{
 			SubLooks->SetLamps(NightLamps);
 		}
+		if (SubLooks)
+		{
+			SubLooks->SetFilm(Under && Under->IsFilm()); // (the row "seaunder": a pattern's bursts one after another over the water too)
+		}
 		// S6 hook (heavy weather): her bow's sheet of spray, for the 4 ships nearest the eye (nothing unless -TheaterSeaSpray=1)
 		FHeavyWeather::Ship(Weather, Effects.Get(), S.Show, Ship, UnitsPerMetre, S.BattleT, bSkipping, bOnWater, DrawnLong, ShipsSea.Get()); // S6 hook (bow spray; and off her sides, the row "hullsea")
 		// U1 hook (under water): the boat in the picture shaken by a burst near her, under the water only
