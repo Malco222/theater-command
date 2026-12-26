@@ -70,9 +70,9 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     says(`"${s.text}"`);
     expect(row.title).toBe('Honolulu to Kushiro  \u00B7  six marches from Tokyo');
     says('titled "Honolulu to Kushiro \u00B7 six marches from Tokyo"');
-    expect(row.lines).toHaveLength(5);
+    expect(row.lines).toHaveLength(6);
     for (const line of row.lines) says(`"${line}"`);
-    expect(row.tones).toEqual(['', 'amber', '', 'amber', 'muted']);
+    expect(row.tones).toEqual(['', 'amber', '', 'amber', '', 'muted']);
     expect(row.buttons.map((b) => b.label)).toEqual(['MAKE THIS THE PLAN', 'GO THERE']);
     says('Beside it two buttons: MAKE THIS THE PLAN and GO THERE');
     expect(orders).toContain('press\tMAKE THIS THE PLAN\tdoes');
@@ -85,8 +85,9 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     expect(now.text).toContain('This is how your plan stands.');
     says('the block says "This is how your plan stands."');
     says(`third line reads "${then.lines[2]}"`);
-    expect(then.tones[4]).toBe('good');
-    says(`its last line, in green, "${then.lines[4]}"`);
+    says(`its fifth "${then.lines[4]}"`);
+    expect(then.tones[5]).toBe('good');
+    says(`its last line, in green, "${then.lines[5]}"`);
     expect(then.buttons.map((b) => b.label)).toEqual(['DROP THE PLAN', 'PICK UP THE ARMY', 'GO THERE']);
     says('its buttons are now DROP THE PLAN, PICK UP THE ARMY and GO THERE');
     expect(orders).toContain('press\tGO THERE');

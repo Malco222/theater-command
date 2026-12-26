@@ -1,0 +1,37 @@
+#!/bin/bash
+# An attack on the campaign map as a war film shows it (row truefight, tc.Map.TrueFight), its cloud test: the battle by
+# itself (Campaign/MapFight.h, plan_test.cpp), then attacks all over the game's own maps staged, moved and drawn by the
+# game's own code (Campaign/CampaignFights.cpp, fight_test.cpp), and how the player's hands hold a result back until it is
+# decided or a key is pressed (CampaignPlayerController.cpp, hold_test.cpp), compiled against the stand-ins of Tools/true_armies.
+# Under a minute once built.
+# Usage: Tools/map_fight/run.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+OUT="${TRUEARMIES_OUT:-${TMPDIR:-/tmp}/true_armies}"
+. "$ROOT/Tools/true_armies/build.sh"
+SRC="$ROOT/Source/TheaterCommand"
+
+mkdir -p "$OUT/now/cut"
+python3 "$HERE/cut.py" "$SRC" "$OUT/now/cut"
+$CXX -std=c++20 -O2 -Wall -Wextra -Wshadow -I"$SRC" "$HERE/plan_test.cpp" -o "$OUT/now/fight_plan"
+cp -u "$HERE/not_here.cpp" "$OUT/now/cut/fight_not_here.cpp"
+SOURCES=("$HERE/fight_test.cpp" "$OUT/now/cut/fight_not_here.cpp" "$OUT/now/cut/fight_actor.cpp" "$SRC/Campaign/CampaignFights.cpp")
+build fight_test "$SRC" "$OUT/now" -I"$HERE"
+SOURCES=("$HERE/hold_test.cpp" "$OUT/now/cut/hold_controller.cpp" "$OUT/now/cut/fight_not_here.cpp" "$OUT/now/cut/fight_actor.cpp" "$SRC/Campaign/CampaignFights.cpp")
+build hold_test "$SRC" "$OUT/now" -I"$HERE"
+
+FAILED=0
+declare -A RUNS=([plan]="fight_plan 300 1" [plan2]="fight_plan 300 2" [europe]="fight_test -Fights=${FIGHTS:-160}" [world]="fight_test -TheaterWorld -Fights=${FIGHTS:-120} -Seed=2" [far]="fight_test -Fights=40 -Seed=3 -Eye=4200" [hold]="hold_test")
+declare -A RUNNING=()
+for NAME in "${!RUNS[@]}"; do
+  # shellcheck disable=SC2086
+  "$OUT/now/"${RUNS[$NAME]} > "$OUT/fight-$NAME.txt" 2> /dev/null &
+  RUNNING[$NAME]=$!
+done
+for NAME in "${!RUNS[@]}"; do
+  wait "${RUNNING[$NAME]}" || FAILED=1
+  echo "$NAME (${RUNS[$NAME]}):"
+  sed 's/^/  /' "$OUT/fight-$NAME.txt"
+done
+exit $FAILED

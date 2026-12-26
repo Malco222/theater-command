@@ -153,6 +153,7 @@ import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campai
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, setFarQuay } from '../../../src/campaign/farquay';
+import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
@@ -254,7 +255,7 @@ import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroun
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
-import { landingRow, wayAct, wayHalf } from './moves-way';
+import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
@@ -1650,6 +1651,7 @@ function drawView(step = false) {
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
+    openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
@@ -8814,7 +8816,7 @@ function idleRow(s: Game, me: Nation): TodoRow | null {
   }
   return {
     k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
-    tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}. ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+    tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}.${wayMoney(s)} ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
     chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
   };
 }
@@ -14026,7 +14028,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'moves') {
     // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
-    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
+    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part, (b, key, label) => noteOwnOrder(s, b, key, -1, label)) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
@@ -15413,6 +15415,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setShipsOut(s, on);
     note = shipsOutHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'openfrontrule') {
+    // (Release 2, openfront.ts: a computer country closes its army up to the stretches of front where it can advance,
+    // not to those whose far side lies beyond its stores. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setOpenFront(s, on);
+    note = openFrontHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'farquayrule') {
@@ -17248,6 +17258,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   shipsoutrule: (s) => setShipsOut(s, true),
   // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
   farquayrule: (s) => setFarQuay(s, true),
+  // (Release 2, openfront.ts: fronts that can move; switched in any month.)
+  openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)

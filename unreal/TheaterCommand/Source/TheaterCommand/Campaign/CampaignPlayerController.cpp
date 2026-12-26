@@ -4,6 +4,7 @@
 #include "Campaign/CampaignText.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignSounds.h"
+#include "Campaign/CampaignFights.h"
 
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
@@ -1010,6 +1011,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union that had won its whole continent stood still for years with one troopship.)
 			Add(TEXT("farquayrule"), TEXT("Conquerors take to the sea"), TEXT("A computer country with no enemy army left on its own continent sails from the harbors it has taken and builds the troopships it needs, so it can land on other continents. Off: it sails only from its own country's harbors and builds no troopships."),
 				Now.bFarQuay ? TEXT("ON") : TEXT("OFF"), Now.bFarQuay);
+			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
+			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
+				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1744,6 +1748,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarQuay;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("openfrontrule"))
+	{
+		// (Release 2, openfront.ts: fronts that can move; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bOpenFront;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -2783,6 +2806,8 @@ void ACampaignPlayerController::EnterCampaign()
 	RaiseDesk = FRaiseDesk(); // (release 2, Quick building: nor the way of fighting and the unit picked on the BUILD screen of the war left)
 	Opening.bVisible = false;
 	FaceOff = FFaceOff();
+	FightHeld = FFightHeld(); // (release 2, tc.Map.TrueFight: nor a battle that was still being seen)
+	Map->EndFights();
 	CloseDocument();
 	// (The Mac's flights of the night of 24 to 25 December 2026: a war begun with the war before's report open kept that
 	// report on top.) No page or screen of the war left, and no card it still owed. (Closed by hand, not by ClosePage,
@@ -6033,6 +6058,7 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 				// (a little short of the town, the way they come in, so that the formation is in the picture as its bombs fall)
 				const FVector2D Way = (Middle - Sorties[0].To).GetSafeNormal();
 				const FVector2D Look = Sorties[0].To + Way * 11.0;
+				RaidLook = FRaidLook();
 				RaidLook.Stage = 1;
 				RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + 1.9;
 				RaidLook.Place = Map->MapToWorld(Look.X, Look.Y);
@@ -9480,7 +9506,7 @@ void ACampaignPlayerController::ToggleFrame()
 
 void ACampaignPlayerController::EndRaidLook()
 {
-	const bool bGlides = RaidLook.Stage == 2;
+	const bool bGlides = RaidLook.Stage >= 2;
 	RaidLook.Stage = 0;
 	// (a moment at the front, and the tour of a month, have their own slow travel and give it back themselves)
 	if (bGlides && !bMomentOn && MomentGlideUntil <= 0.0 && !bSmoothGlide)
@@ -9508,6 +9534,27 @@ void ACampaignPlayerController::EyeOnRaid()
 	}
 	if (Since < 0.0)
 	{
+		return;
+	}
+	// (release 2, tc.Map.TrueFight) Its result has been told: the eye goes back to where he had it.
+	if (RaidLook.Stage == 3)
+	{
+		if (Since > 2.8)
+		{
+			EndRaidLook();
+			return;
+		}
+		Eye->SetGlide(static_cast<float>(FMath::Lerp(0.2, 2.2, FMath::SmoothStep(0.0, 1.2, Since))));
+		Eye->GoTo(RaidLook.Home, RaidLook.HomeZoom);
+		RaidLook.Moves = Eye->GetMoves();
+		return;
+	}
+	if (RaidLook.bFight)
+	{
+		// (a battle is on already: there in little more than a second, off softly all the same)
+		Eye->SetGlide(static_cast<float>(FMath::Lerp(0.4, 2.8, FMath::SmoothStep(0.0, 0.9, Since))));
+		Eye->GoTo(RaidLook.Place, RaidLook.Zoom);
+		RaidLook.Moves = Eye->GetMoves();
 		return;
 	}
 	// It sets off slowly and settles slowly, and is there about a second before the first bombs strike.
@@ -11147,6 +11194,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			LayEdgeNews(bPageOpen && Page.Month.bValid ? &Page.Month : nullptr);
 		}
 	}
+	TickFightHeld(); // (release 2, tc.Map.TrueFight)
 	EyeOnRaid(); // (release 2, tc.Map.TrueRaid)
 	// (Brian, 24 November 2026: a raid "didnt't tell me the results of the battle".) The report of a raid his crews
 	// flew, once its aircraft have been seen to fly it, nothing else has the screen and no button of the mouse is held
@@ -16928,9 +16976,9 @@ bool ACampaignPlayerController::IsAnswering() const
 	{
 		return true; // (release 2: the month stands on a SCRAMBLE card, or on his fleet's; no order until he answers it, as with his own raid)
 	}
-	if (Afterwards.Num() > 0)
+	if (Afterwards.Num() > 0 || FightHeld.bOn)
 	{
-		return true;
+		return true; // (release 2, tc.Map.TrueFight: or the battle he has sent in is still being fought before his eyes)
 	}
 	const ACampaignGameMode* Mode = GetMode();
 	const FCampaignSession* Session = Mode ? Mode->GetSession() : nullptr;
@@ -16963,8 +17011,11 @@ void ACampaignPlayerController::FinishAnswer()
 	const ACampaignGameMode* Mode = GetMode();
 	if (FCampaignSession* Session = Mode ? Mode->GetSession() : nullptr)
 	{
+		bNoHolding = true;
 		Session->Deliver(true);
+		bNoHolding = false;
 	}
+	TellHeldFight(true); // (release 2, tc.Map.TrueFight)
 	while (Afterwards.Num() > 0)
 	{
 		const TFunction<void()> Step = MoveTemp(Afterwards[0]);
@@ -17058,7 +17109,7 @@ bool ACampaignPlayerController::IsBusyForSteps() const
 	// (a raid's report still to open is the table moving too: the step that flew the raid ends with its report up.
 	// Only a run that asked for the report by name, "-TheaterRaidCard", is ever owed one: see PressPage.)
 	// (release 2, tc.UI.QuietMonths: a run of quiet months is the table moving until it has stopped and its card is up)
-	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible && !SeaCard.bVisible) || !RaidCardDue.IsEmpty()
+	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible && !SeaCard.bVisible && !(FightHeld.bOn && Map.IsValid() && Map->AreFightsStopped())) || !RaidCardDue.IsEmpty()
 		|| QuietRun.bOn || bQuietCardOwed;
 }
 
@@ -18704,6 +18755,7 @@ void ACampaignPlayerController::ResolveAttack()
 	// (Speed, the design director's mark 1 for build 414.) The battle is fought by the rules on their own thread, with what
 	// the army in hand will ask after it; the card turns to the result when the answer comes, a frame or a few later.
 	const TCHAR* const Function = bSally ? TEXT("sally") : bStorm ? TEXT("storm") : bMarch ? TEXT("take") : TEXT("attack");
+	SentIn = PickedCorps; // (release 2, tc.Map.TrueFight: whom the map shows going forward)
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	Session->FightAside(Function, PickedCorps, RegionId, true, !bScripted,
 		[RegionId, bMarch, Here = ArmyRegion, Hand = PickedCorps, HandBefore = PickedBeforeMass, bPlain = !bByRail && !bBySea, Adjective = HandAdjective()](const FAttackResult& Result)
@@ -19271,14 +19323,186 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 		return;
 	}
 
-	// The fight is seen and heard, and then how it went.
-	Map->AddBattleSmoke(RegionId);
-	CampaignSounds::Play(this, TEXT("battle"), 0.8f);
-	if (!Result.bYielded)
+	if (!HoldFight(RegionId, bMarch, bStorm, bSally, Result)) // (release 2, tc.Map.TrueFight)
 	{
-		CampaignSounds::PlayLater(this, TEXT("field_gun"), 0.9f, 0.5f);
+		TellFight(RegionId, bMarch, bStorm, bSally, Result, false);
 	}
-	CampaignSounds::PlayLater(this, Result.bTaken || Result.bSiege ? TEXT("victory") : TEXT("defeat"), 2.8f, 0.6f);
+}
+
+// ---- (release 2, tc.Map.TrueFight; Campaign/CampaignFights.h)
+
+bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result)
+{
+	// (A battle he fought himself has been seen. A run of pictures or steps has this only where it asks for it: the runs
+	// there are were timed without it.)
+	static const bool bLook = FParse::Param(FCommandLine::Get(), TEXT("TheaterFightLook"));
+	if (!ACampaignMapActor::TrueFightAsked() || bNoHolding || bOwnFight || FightHeld.bOn || !Map.IsValid() || (bScripted && !bLook))
+	{
+		return false;
+	}
+	FMapFightAsk Ask;
+	Ask.Region = RegionId;
+	Ask.Corps = SentIn;
+	for (const FCorpsMove& March : Result.Moved)
+	{
+		Ask.Onward.Add(March.CorpsId);
+	}
+	Ask.Attackers = Result.Attackers;
+	Ask.Defenders = Result.Defenders;
+	Ask.bWon = bMarch || bStorm ? Result.bTaken || Result.bFell : Result.bTaken || Result.bSiege;
+	Ask.bYielded = Result.bYielded;
+	Ask.bTown = bMarch || bStorm;
+	auto ShareOf = [](const TArray<FBattleUnit>& Units, int32 Lost)
+	{
+		double Men = 0.0;
+		for (const FBattleUnit& Unit : Units)
+		{
+			Men += Unit.Men;
+		}
+		return Men > 0.0 ? FMath::Clamp(Lost / Men, 0.0, 0.6) : 0.1;
+	};
+	Ask.Loss = ShareOf(Result.Attackers, Result.AttackerLost);
+	Ask.TheirLoss = ShareOf(Result.Defenders, Result.DefenderLost);
+	if (!Map->StageFight(Ask))
+	{
+		return false; // (nobody to be seen going forward: over the sea, or out of a fort)
+	}
+	FightHeld.bOn = true;
+	FightHeld.Region = RegionId;
+	FightHeld.bMarch = bMarch;
+	FightHeld.bStorm = bStorm;
+	FightHeld.bSally = bSally;
+	FightHeld.Since = FPlatformTime::Seconds();
+	FightHeld.Result = Result;
+	FightHeld.Card = FaceOff;
+	FaceOff.bVisible = false;
+	BattleMusicUntil = FPlatformTime::Seconds() + 9.0;
+
+	// The eye goes down to it, unless he has it before him already; and never up from where he is.
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	FVector Middle;
+	double Wide = 0.0;
+	if (Eye && Map->FightSeen(Middle, Wide))
+	{
+		// (the view is about three fifths as wide as the eye is far, and the zoom goes by the logarithm of that)
+		const double Across = 0.592, Far = FMath::Max(Wide * 1.25 / Across, 800.0);
+		const float Zoom = static_cast<float>(FMath::Clamp(FMath::Loge(Far / Eye->MinDistance) / FMath::Loge(static_cast<double>(Eye->MaxDistance / Eye->MinDistance)), 0.12, 0.36));
+		if (Eye->GetZoom() > Zoom + 0.05f || FVector::Dist2D(Eye->GetFocus(), Middle) > 0.25 * Across * Eye->GetDistance())
+		{
+			RaidLook = FRaidLook();
+			RaidLook.Stage = 2;
+			RaidLook.bFight = true;
+			RaidLook.Since = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+			RaidLook.Place = Middle;
+			RaidLook.Zoom = FMath::Min(Eye->GetZoom(), Zoom);
+			RaidLook.Home = Eye->GetFocus();
+			RaidLook.HomeZoom = Eye->GetZoom();
+			RaidLook.Moves = Eye->GetMoves();
+		}
+	}
+	return true;
+}
+
+void ACampaignPlayerController::TickFightHeld()
+{
+	if (!FightHeld.bOn)
+	{
+		return;
+	}
+	if (!Map.IsValid() || Map->IsFightDecided() || IsCardUp())
+	{
+		TellHeldFight(false);
+		return;
+	}
+	if (FPlatformTime::Seconds() - FightHeld.Since < 0.25)
+	{
+		return; // (the press that sent them in)
+	}
+	// ("it is just a waste of time", he said of a wait before a battle: any key, or a click, and the result is there. The keys and
+	// the drags that move the eye leave the battle to go on.)
+	bool bEnough = false;
+	static TArray<FKey> Every;
+	if (Every.Num() == 0)
+	{
+		EKeys::GetAllKeys(Every);
+		static const FKey ForTheEye[] = { EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right, EKeys::Q, EKeys::E, EKeys::Equals, EKeys::Hyphen, EKeys::Add, EKeys::Subtract,
+			EKeys::LeftShift, EKeys::RightShift, EKeys::LeftControl, EKeys::RightControl, EKeys::LeftAlt, EKeys::RightAlt, EKeys::LeftCommand, EKeys::RightCommand, EKeys::AnyKey };
+		Every.RemoveAll([](const FKey& Key)
+		{
+			for (const FKey& Kept : ForTheEye)
+			{
+				if (Key == Kept) { return true; }
+			}
+			return Key.IsAxis1D() || Key.IsAxis2D() || Key.IsAxis3D() || Key.IsGamepadKey() || Key.IsTouch() || Key.IsMouseButton() || Key.IsModifierKey();
+		});
+	}
+	for (const FKey& Key : Every)
+	{
+		if (WasInputKeyJustPressed(Key))
+		{
+			bEnough = true;
+			KeyShutAt = FPlatformTime::Seconds(); // (and a hurried Enter after it ends no month)
+			break;
+		}
+	}
+	// (a click is let go where it was pressed; it is spent on this, and picks nothing up)
+	if (bLeftHeld && !bDragging && !IsInputKeyDown(EKeys::LeftMouseButton))
+	{
+		bEnough = true;
+		bLeftHeld = false;
+		PressGate = INDEX_NONE;
+		WaitingFlag.Reset();
+	}
+	if (bRightHeld && !bTurning && !IsInputKeyDown(EKeys::RightMouseButton))
+	{
+		bEnough = true;
+		bRightHeld = false;
+	}
+	if (bEnough)
+	{
+		TellHeldFight(true);
+	}
+}
+
+void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
+{
+	if (!FightHeld.bOn)
+	{
+		return;
+	}
+	const FFightHeld Told = FightHeld;
+	FightHeld = FFightHeld();
+	FaceOff = Told.Card;
+	FaceOff.bVisible = true;
+	if (RaidLook.Stage == 2 && RaidLook.bFight)
+	{
+		// (the eye stays a moment longer, to see them go on into the ground they have won; not where he would have it over)
+		RaidLook.Stage = 3;
+		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : 1.6);
+	}
+	const bool bSeen = Map.IsValid() && Map->IsFightBegun();
+	TellFight(Told.Region, Told.bMarch, Told.bStorm, Told.bSally, Told.Result, bSeen);
+}
+// ---- (end release 2)
+
+void ACampaignPlayerController::TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	// The fight is seen and heard, and then how it went.
+	if (!bSeen)
+	{
+		Map->AddBattleSmoke(RegionId);
+		CampaignSounds::Play(this, TEXT("battle"), 0.8f);
+		if (!Result.bYielded)
+		{
+			CampaignSounds::PlayLater(this, TEXT("field_gun"), 0.9f, 0.5f);
+		}
+	}
+	CampaignSounds::PlayLater(this, Result.bTaken || Result.bSiege ? TEXT("victory") : TEXT("defeat"), bSeen ? 0.2f : 2.8f, 0.6f);
 
 	FaceOff.bResolved = true;
 	FaceOffSince = FPlatformTime::Seconds(); // (the result takes no key for its first half second either)
@@ -19289,7 +19513,7 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 		const bool bPictures = FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Shots, false);
 		const bool bCapital = Map->GetData().Regions.IsValidIndex(RegionId) && Map->GetData().Regions[RegionId].bCapital;
 		const bool bGreat = !Result.bYielded && Result.Level.Contains(TEXT("Decisive victory")) && Result.AttackerLost + Result.DefenderLost >= 100000;
-		bMomentDue = bMoments && !bPictures && !bScripted && ((Result.bTaken && bCapital) || bGreat);
+		bMomentDue = bMoments && !bPictures && !bScripted && !bSeen && ((Result.bTaken && bCapital) || bGreat); // (bSeen: he was there)
 	}
 	FaceOff.ResultTitle = FText::FromString(Result.bYielded ? FString(TEXT("They fell back without a fight")) : Result.Level);
 	const FString Outcome = bSally ? FString(Result.bTaken ? TEXT("The ring is broken: the siege is raised.") : TEXT("The sortie was driven back in. The siege goes on."))

@@ -1877,6 +1877,8 @@ struct FCampaignView
 	bool bShipsOut = false;
 	/** (Release 2, farquay.ts) 'Conquerors take to the sea': a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs. */
 	bool bFarQuay = false;
+	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */
+	bool bOpenFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */

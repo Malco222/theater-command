@@ -23,7 +23,7 @@ import { clamp } from '../core/math';
 /** The wider world's chart: the Americas with their cities, or the whole world once the far stage is on (stage.ts). */
 const worldMap = FAR_STAGE ? wholeMap : americasMap;
 import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
-import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, groupsOverSeas, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
+import { AIR, CARRIERS, airPool, airRange, assessAir, beachFields, carrierRules, fieldNear, groupOverSea, groupsOver, groupsOverSeas, hasAirfield, km, nearRow, seaKm, skyDenies, skyNeed, skyOver, skyReach } from './air';
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
 import { timesGale } from './wxstations';
@@ -7088,6 +7088,10 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
  * one a month, to the harbour nearest the beach's sea from which it reaches it. No fleet goes back by itself when the
  * crossing is done: the war has moved on with it, and where nothing of the enemy is left in its reach the admirals'
  * own rule for that (fleetfront.ts) moves it on.
+ * Where the enemy's fighters hold the sky over the beach and no field open to his own is near enough, only carriers can
+ * win it: then those come up too, the most fighters first, until their wings outweigh the enemy's by the margin that wins
+ * a sky. (The late wars' playtest of 26 December 2026: 154 Japanese fighters barred the way to Tokyo for half a year
+ * while 415 American ones lay aboard their carriers at Palau.)
  */
 function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine: Fleet[], ordered: (f: Fleet) => boolean): { covers: Set<number>; moved: Set<number> } {
   const covers = new Set<number>(), moved = new Set<number>();
@@ -7100,8 +7104,12 @@ function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine:
   for (const f of mine) if (free(f) && fleetReach(g, f).includes(off)) { covers.add(f.id); own += fleetPower(g, f); }
   for (const f of mine) if (inPassage(f) && g.regions[f.base]?.seas.length) own += fleetPower(g, f);
   const theirs = Math.max(...path.map((z) => seaReckoned(g, z, nat).total));
-  if (own >= WAYOVER.cover.odds * theirs) return { covers, moved };
-  for (const f of mine.filter((x) => fit(x) && !covers.has(x.id)).sort((a, b) => fleetPower(g, b) - fleetPower(g, a) || a.id - b.id)) {
+  const wings = (f: Fleet): number => g.airFleets.reduce((n, a) => n + (a.ship === f.id ? a.ftr : 0), 0);
+  const decks = skyDenies(g, nat, his.to.id, true) && !beachFields(g, nat, his.to.id).some((x) => x.state === 'open') ? skyNeed(g, nat, his.to.id) : 0;
+  const clear = own >= WAYOVER.cover.odds * theirs, aloft = decks > 0 ? mine.reduce((n, f) => n + (covers.has(f.id) || inPassage(f) ? wings(f) : 0), 0) : 0;
+  if (clear && aloft >= decks) return { covers, moved };
+  const worth = clear ? wings : (f: Fleet): number => fleetPower(g, f);
+  for (const f of mine.filter((x) => fit(x) && !covers.has(x.id) && worth(x) > 0).sort((a, b) => worth(b) - worth(a) || a.id - b.id)) {
     if (moved.size >= WAYOVER.cover.move) break;
     const r = coverBase(g, f, off);
     if (!r) continue;
@@ -7109,7 +7117,7 @@ function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine:
     if (!rebase(g, f, r)) continue;
     if (beatReachOn(g)) f.station = beatOnMove(g, f, beat, { seas: [off], keep: true });
     moved.add(f.id);
-    headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to clear the way to ${his.to.name}.`, nat, r.id);
+    headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to ${clear ? 'win the sky over' : 'clear the way to'} ${his.to.name}.`, nat, r.id);
   }
   return { covers, moved };
 }

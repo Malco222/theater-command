@@ -72,7 +72,7 @@ load	feel7-usa-sep1943.save.json
 # the headline names it first.)
 press	7 CORPS WAIT FOR SHIPS
 # 016: SHIP 2 CORPS OUT. Must show the notice "2 corps go by sea to Bergen. They sail this month. Any other order ends it.", and the
-# headline "5 corps at Washington and Norfolk could go by sea"
+# headline "A way to Germany by sea. 5 corps at Washington and Norfolk could go by sea"
 press	SHIP 2 CORPS OUT
 # 017: Esc. The map, with the crossing drawn on it
 close
