@@ -31,7 +31,7 @@ describe("a battle's sea without the paint that never shows", () => {
   it('names the forms that build_content.py makes, each out of the same sea with the same parts left out', () => {
     const forms = [...plain.slice(plain.indexOf('inline Form FormOf')).matchAll(/Form\{ "(\w+)", (?:"(\w+)"|nullptr) \}/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
     expect(forms.sort()).toEqual(['M_PlainSeaAir', 'M_PlainSeaAirFar', 'M_PlainSeaAirOpen', 'M_PlainSeaAirOpenFar', 'M_PlainSeaFleet']);
-    const loop = content.split('\n').find((line) => line.startsWith('for name, build in (("M_MapSurface"')) ?? '';
+    const loop = content.split('\n').find((line: string) => line.startsWith('for name, build in (("M_MapSurface"')) ?? '';
     expect(loop).toContain('("M_StageSea", build_stage_sea)');
     for (const form of forms) {
       // (sky: what it mirrors, a fleet action's alone; shored: a shore's picture over it; caps: the whitecaps)
