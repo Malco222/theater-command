@@ -14736,22 +14736,62 @@ namespace TheaterFx
 		// brief pale puff. The smoke goes from black through grey to grey-white over 10 to 30 s, a thin wisp hangs on
 		// to about a minute, and red embers glow for 10 to 20 s after the last flame. Its own dice, by the fire's seed)
 		// ("sea": the sea itself came over it as the ship went down. Steam bursts from it, and that is all: nothing glows on
-		// under water, and its smoke is cut off within sea_gone_s. As "water" it left a red glow afloat where the deck had been)
+		// under water, and its smoke is cut off within sea_gone_s. As "water" it left a red glow afloat where the deck had been.
+		// So it ends a fire that only smokes by then too, burnt down or put out by her crew: until 26 December that one was let
+		// be, and its ten minutes of black smoke went on coming off the open water where its ship had gone down)
 		const std::string P = "fire.put_out.";
 		if (Id < 0 || !Has(P + "gone_s"))
 		{
 			return;
 		}
 		auto Safe = [](double Is, double Least, double Most, double Usual) { return Is == Is ? std::min(Most, std::max(Least, Is)) : Usual; };
+		const bool bWater = !(How && std::string(How) == "extinguisher"), bSea = How && std::string(How) == "sea";
+		const double SeaGone = Safe(Num(P + "sea_gone_s", 6.0), 2.0, 60.0, 6.0);
+		// (her own column burns on only while another of its fires does: with the last of them put out it greys and thins as
+		// this fire's smoke does)
+		auto EndColumn = [this](const Source& S)
+		{
+			if (S.Column < 0)
+			{
+				return;
+			}
+			double Flames = S.Flames, End = S.End;
+			for (const Source& F : Sources)
+			{
+				if (F.Kind == 0 && F.Column == S.Column && &F != &S)
+				{
+					Flames = std::max(Flames, F.Flames);
+					End = std::max(End, F.End);
+				}
+			}
+			for (Source& C : Sources)
+			{
+				if (C.Kind == 3 && C.Id == S.Column)
+				{
+					C.Flames = std::min(C.Flames, Flames);
+					C.End = std::min(C.End, std::max(End, C.Flames + 1.0));
+				}
+			}
+		};
 		for (Source& S : Sources)
 		{
-			if (S.Kind != 0 || (S.Id != Id && std::find(S.AlsoIds.begin(), S.AlsoIds.end(), Id) == S.AlsoIds.end()) || S.OutAt >= 0.0 || S.Flames <= Now)
+			if (S.Kind != 0 || (S.Id != Id && std::find(S.AlsoIds.begin(), S.AlsoIds.end(), Id) == S.AlsoIds.end()))
 			{
+				continue;
+			}
+			if (S.OutAt >= 0.0 || S.Flames <= Now)
+			{
+				// (dying already, or down to its smoke)
+				if (bSea && S.End > Now + SeaGone)
+				{
+					S.Flames = std::min(S.Flames, Now + (OverIn > 0.0 ? Safe(OverIn, 0.5, 300.0, 1.5) : 1.5));
+					S.End = std::max(S.Flames + 1.0, Now + SeaGone);
+					EndColumn(S);
+				}
 				continue;
 			}
 			Dice D(S.Seed * 0x9E3779B97F4A7C15ull ^ 0x0D7ull);
 			const size_t LaidFrom = Bits.size(); // (on a moving ship, BurnMove: its puff is born at the seat as it moves, its embers lie on her)
-			const bool bWater = !(How && std::string(How) == "extinguisher"), bSea = How && std::string(How) == "sea";
 			const double Over = OverIn > 0.0 ? Safe(OverIn, 0.5, 300.0, 8.0) : Safe(Range(P + "over_s", 6.0, 12.0).Pick(D), 0.5, 300.0, 8.0);
 			S.OutAt = Now;
 			S.OutOver = Over;
@@ -14762,7 +14802,7 @@ namespace TheaterFx
 			if (bSea)
 			{
 				S.OutPale = Over;
-				S.End = std::max(S.Flames + 1.0, Now + Safe(Num(P + "sea_gone_s", 6.0), 2.0, 60.0, 6.0));
+				S.End = std::max(S.Flames + 1.0, Now + SeaGone);
 			}
 			S.NextSteam = Now;
 			S.Vent = SteamRowOf("surge");
@@ -14872,28 +14912,7 @@ namespace TheaterFx
 			{
 				Rides(S, LaidFrom);
 			}
-			if (S.Column >= 0)
-			{
-				// (her own column burns on only while another of its fires does: with the last of them put out it greys
-				// and thins as this fire's smoke does)
-				double Flames = S.Flames, End = S.End;
-				for (const Source& F : Sources)
-				{
-					if (F.Kind == 0 && F.Column == S.Column && &F != &S)
-					{
-						Flames = std::max(Flames, F.Flames);
-						End = std::max(End, F.End);
-					}
-				}
-				for (Source& C : Sources)
-				{
-					if (C.Kind == 3 && C.Id == S.Column)
-					{
-						C.Flames = std::min(C.Flames, Flames);
-						C.End = std::min(C.End, std::max(End, C.Flames + 1.0));
-					}
-				}
-			}
+			EndColumn(S);
 		}
 	}
 
