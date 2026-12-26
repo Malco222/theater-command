@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 80d78f306 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8b50861ad 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -77796,6 +77796,10 @@
   var BEATEN_LEFT = 0.5;
   var home = (g2, nat, r) => r.ctrl === r.owner && allied(g2, nat, r.ctrl) && (r.cap || r.fac >= 3 || !!g2.flags[`depot:${r.id}`]);
   function roads(g2, nat, side6, won, lost) {
+    const L3 = lookAt(g2), now2 = () => roadsNow(g2, nat, side6, won, lost);
+    return L3 ? L3.once(`left:roads:${nat}:${won}:${[...lost].sort((a, b) => a - b).join(",")}`, now2) : now2();
+  }
+  function roadsNow(g2, nat, side6, won, lost) {
     const bySea2 = !!g2.nations[nat]?.seaSupply;
     const out = new Uint8Array(g2.regions.length);
     const walk2 = [];
@@ -77811,6 +77815,10 @@
       }
     }
     return out;
+  }
+  function fieldOf(g2, nat) {
+    const now2 = () => Uint8Array.from(g2.regions, (r) => allied(g2, nat, fieldCtrl(g2, r)) ? 1 : 0), L3 = lookAt(g2);
+    return L3 ? L3.once(`left:field:${nat}`, now2) : now2();
   }
   function leftEmpty(g2, nat, going2, target, seen2 = sightOf(g2, nat), beaten = false) {
     const none4 = { places: [], cutTogether: false };
@@ -77885,8 +77893,7 @@
     }
     if (!places7.length) return none4;
     let cutTogether = false;
-    const side6 = new Uint8Array(g2.regions.length);
-    for (const r of g2.regions) if (allied(g2, nat, fieldCtrl(g2, r))) side6[r.id] = 1;
+    const side6 = fieldOf(g2, nat);
     const today = roads(g2, nat, side6, -1, /* @__PURE__ */ new Set());
     const hadRoad = [...gone].some((c) => today[c.reg] === 1);
     const armies2 = /* @__PURE__ */ new Map();
@@ -77903,8 +77910,7 @@
   }
   function roadsClosedBy(g2, nat, ids2) {
     const out = /* @__PURE__ */ new Map();
-    const side6 = new Uint8Array(g2.regions.length);
-    for (const r of g2.regions) if (allied(g2, nat, fieldCtrl(g2, r))) side6[r.id] = 1;
+    const side6 = fieldOf(g2, nat);
     const today = roads(g2, nat, side6, -1, /* @__PURE__ */ new Set());
     const armies2 = /* @__PURE__ */ new Map();
     for (const c of g2.corps) if (!c.dead && c.nat === nat && c.kind !== "fort" && today[c.reg] === 1) armies2.set(c.reg, (armies2.get(c.reg) ?? 0) + 1);
@@ -90250,12 +90256,12 @@
   }
   var weight6 = (cs) => cs.reduce((s, c) => s + (c.dead ? 0 : c.divs * c.str), 0);
   var ODDS_MOST = 99;
-  var fieldOf = (nat, x) => x.units.filter((c) => armyOf(c) === nat && !c.dead && c.kind !== "fort" && !c.town);
+  var fieldOf2 = (nat, x) => x.units.filter((c) => armyOf(c) === nat && !c.dead && c.kind !== "fort" && !c.town);
   function broughtUp(g2, nat, r, reach4, deep) {
     const far0 = deep?.get(r.id) ?? 1, nearer2 = (x) => far0 > 1 && (deep?.get(x.id) ?? 99) < far0;
     const open5 = (x) => allied(g2, nat, x.ctrl) || nearer2(x);
-    const gates = r.nb.filter((j) => open5(g2.regions[j]) || fieldOf(nat, g2.regions[j]).length > 0);
-    const here = fieldOf(nat, r);
+    const gates = r.nb.filter((j) => open5(g2.regions[j]) || fieldOf2(nat, g2.regions[j]).length > 0);
+    const here = fieldOf2(nat, r);
     const reaches3 = /* @__PURE__ */ new Map();
     for (const gate of gates) {
       const seen2 = /* @__PURE__ */ new Set([gate, r.id]);
@@ -90275,13 +90281,13 @@
     }
     const power2 = (c) => corpsBase(g2, c) * KIND[c.kind].atk;
     const beside3 = [], load2 = {};
-    for (const gate of gates) for (const c of fieldOf(nat, g2.regions[gate])) {
+    for (const gate of gates) for (const c of fieldOf2(nat, g2.regions[gate])) {
       beside3.push(c);
       load2[gate] = (load2[gate] ?? 0) + 1;
     }
     const room2 = frontage(r) + DEFENCE.frontage.extra + DEFENCE.frontage.guns;
     const far2 = [];
-    for (const [j] of reaches3) far2.push(...fieldOf(nat, g2.regions[j]));
+    for (const [j] of reaches3) far2.push(...fieldOf2(nat, g2.regions[j]));
     far2.sort((x, y) => power2(y) - power2(x) || x.id - y.id);
     for (const c of far2) {
       const via = reaches3.get(c.reg).filter((gate) => (load2[gate] ?? 0) < room2).sort((x, y) => (load2[x] ?? 0) - (load2[y] ?? 0) || x - y)[0];
@@ -90331,7 +90337,7 @@
     return best;
   }
   function armyRanks(g2, nat, towns2) {
-    const open5 = (x) => allied(g2, nat, x.ctrl) || fieldOf(nat, x).length > 0;
+    const open5 = (x) => allied(g2, nat, x.ctrl) || fieldOf2(nat, x).length > 0;
     const front = /* @__PURE__ */ new Map();
     const flood = (from3) => {
       const ring = [from3];
@@ -90342,7 +90348,7 @@
       }
     };
     const near4 = towns2.map((r) => {
-      const seen2 = /* @__PURE__ */ new Set([r.id]), found2 = [...fieldOf(nat, r)];
+      const seen2 = /* @__PURE__ */ new Set([r.id]), found2 = [...fieldOf2(nat, r)];
       let ring = r.nb.filter((j) => open5(g2.regions[j]));
       const on2 = /* @__PURE__ */ new Map();
       for (const j of ring) {
@@ -90352,7 +90358,7 @@
       for (let d = 1; d <= GOV.directives.take.reach && ring.length; d++) {
         const next = [];
         for (const i of ring) {
-          const here = fieldOf(nat, g2.regions[i]), f = front.get(i);
+          const here = fieldOf2(nat, g2.regions[i]), f = front.get(i);
           found2.push(...here);
           on2.set(f, (on2.get(f) ?? 0) + weight6(here));
           for (const j of g2.regions[i].nb) if (!seen2.has(j) && open5(g2.regions[j])) {
@@ -96412,9 +96418,10 @@
   }
   var closeCopy = (c) => ({ W: c.W, share: c.share, strikes: c.strikes, groups: c.groups.map((k) => ({ ...k })) });
   function airOverBattle(g2, side6, foes, region) {
-    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null;
-    if (!K5) return airOverNow(g2, side6, foes, region);
+    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null, L3 = K5 ? null : lookAt(g2);
+    if (!K5 && !L3) return airOverNow(g2, side6, foes, region);
     const k = `${[...side6].join(",")}|${[...foes].join(",")}|${region}`;
+    if (!K5) return L3.once(`air:over:${k}`, () => airOverNow(g2, side6, foes, region));
     let v = K5.over.get(k);
     if (v === void 0) K5.over.set(k, v = airOverNow(g2, side6, foes, region));
     return v;
@@ -96527,9 +96534,10 @@
   }
   var closeEdge = (W3) => CLOSE.most * Math.min(1, Math.max(0, W3) / CLOSE.full);
   function closeOf(g2, nats, enemies, region, underFoe = false) {
-    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null;
-    if (!K5) return closeNow(g2, nats, enemies, region, underFoe);
+    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null, L3 = K5 ? null : lookAt(g2);
+    if (!K5 && !L3) return closeNow(g2, nats, enemies, region, underFoe);
     const k = `${[...nats].join(",")}|${[...enemies].join(",")}|${region}|${underFoe ? 1 : 0}`;
+    if (!K5) return closeCopy(L3.once(`air:close:${k}`, () => closeNow(g2, nats, enemies, region, underFoe)));
     let v = K5.close.get(k);
     if (v === void 0) K5.close.set(k, v = closeCopy(closeNow(g2, nats, enemies, region, underFoe)));
     return closeCopy(v);
@@ -105236,7 +105244,7 @@
     if (foe) return { ...out, state: "dry", why: `${nameOf5(g2, seller, true)} is at war with ${nameOf5(g2, foe)} and sells nothing.` };
     return { ...out, rifles: full4 };
   }
-  var roadsNow = (g2, nat) => rifleRoads(g2, nat).map((r) => roadNow(g2, r));
+  var roadsNow2 = (g2, nat) => rifleRoads(g2, nat).map((r) => roadNow(g2, r));
   var n0 = (x) => Math.round(x).toLocaleString("en-US");
   var n100 = (x) => n0(Math.round(x / 100) * 100);
   var SMALL3 = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -105310,7 +105318,7 @@
   function inflowOf(g2, nat) {
     const per = riflesRow(g2, nat)?.perDiv ?? 0;
     const works3 = (has(g2, nat, "rifles") ? armsView(g2, nat).rifles.works : []).map((w) => ({ place: w.place, rifles: w.gain * per, held: w.held }));
-    const roads3 = roadsNow(g2, nat);
+    const roads3 = roadsNow2(g2, nat);
     const arsenals = has(g2, nat, "rifles") ? gainOf(g2, nat, "rifles", industryHeld(g2, nat)) * per : 0;
     return { works: works3, roads: roads3, arsenals, total: arsenals + roads3.reduce((s, r) => s + r.rifles, 0) };
   }
@@ -115695,6 +115703,10 @@
   var canRaiseKind = (g2, nat, r, kind, need = needsOf(g2, kind)) => !!r && (canRaise(g2, nat, r) || need > 0 && captured(g2, nat, r)) && r.fac >= need && (!barredKind(g2, kind, r) || hillWorks(g2, nat, kind));
   var hillWorks = (g2, nat, kind) => quick(g2) && nat === g2.human && !g2.regions.some((r) => (r.terrain === "urban" || r.cap || r.fac > 0 || r.vp >= 2) && !r.overseas && isHome(g2, nat, r) && !barredKind(g2, kind, r));
   function raiseSite(g2, nat, kind, want = -1, need = needsOf(g2, kind)) {
+    const L3 = want < 0 ? lookAt(g2) : null;
+    return L3 ? L3.once(`raise:site:${nat}:${kind}:${need}`, () => siteNow(g2, nat, kind, want, need)) : siteNow(g2, nat, kind, want, need);
+  }
+  function siteNow(g2, nat, kind, want, need) {
     if (quick(g2)) return pickSite(g2, nat, kindSlot(g2, kind), (r) => canRaiseKind(g2, nat, r, kind, need), want);
     if (canRaiseKind(g2, nat, g2.regions[want], kind)) return want;
     const cap28 = g2.nations[nat].capital;
