@@ -206,7 +206,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, anyWarSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, anyWarSet, fallGoal, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -269,7 +269,7 @@ import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
 import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
-import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth } from './world-news';
+import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth, watchersNews } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney, wayOffer } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
@@ -6132,13 +6132,13 @@ function endMonth() {
   // The few lines worth telling first: declarations of war, countries falling, events, honours won and letters home.
   const weight: Record<string, number> = { fall: 0, war: 1, goal: 2, honour: 3, event: 4, letter: 5 };
   // (news with a title of its own is told first beside the declarations of war: Britain stands by Canada, or stays out)
-  // (The late wars of 26 December 2026: twelve lines, and up to eleven of them told which Italian or Japanese air group had
-  // changed its airfield, while an armistice and a country set free fell off the end. What another country's aircraft and
-  // ships do for want of a base stays in the news itself, and his own come last here.)
+  // (What another country's aircraft do for want of a base stays in the news itself, and his own come last here. A player
+  // whose country has fallen reads five of these lines and no card: watchersNews puts them in his order.)
   const rebased = (h: { text: string }): boolean => NEW_BASES.test(h.text);
   const rank = (h: { kind: string; head: string; text: string }): number => (h.head ? 1.5 : rebased(h) ? 6 : weight[h.kind]);
   const telling = headlines.filter((h) => !rebased(h) || (!!s.human && h.nat === s.human));
-  const first = telling.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
+  const firsts = telling.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
+  const first = me0 && !fallen ? firsts : watchersNews(s, firsts);
   // A month with none of these is told by its lesser lines, his own and his allies': what another country's staff did at its
   // desks is not his to read. (The Pacific playtest of 24 December 2026: "The Mobile Fleet moves its base to Attu to cover
   // the landing at Anchorage" stood in the month's report, months before the landing.)
@@ -11142,7 +11142,7 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
       return `No buyer today${sold ? `, and ${sold} month${sold === 1 ? '' : 's'} sold so far` : ''}. The bids come on its trade card, at your capital on the map: choose a buyer there. A contract running on the day counts, and so do ${year} months sold by then.`;
     }
     // (24 December 2026, from a war as America: what "beaten" asks was said nowhere, and a peace was signed that gave the objective up.)
-    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? 'Still in the war: it counts the day it capitulates, and a peace signed with it does not count.' : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
+    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? `Still in the war: it counts the day it capitulates, and a peace signed with it does not count. ${fallGoal(s, me, c.who)}`.trim() : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
     case 'ashore': return c.done ? 'Ashore.' : `Not yet. Your ships carry ${s.nations[me]?.sealift ?? 0} corps a month.`;
     default: return c.done ? 'Done.' : 'Not yet.';
   }

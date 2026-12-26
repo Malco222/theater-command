@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { fallCounted, fallFacts } from '../unreal/TheaterCommand/Rules/war-ends';
-import { eachOnce, groundLine, nobodyFrees, onceInAMonth, watchersMonth } from '../unreal/TheaterCommand/Rules/world-news';
+import { eachOnce, groundLine, nobodyFrees, onceInAMonth, watchersMonth, watchersNews } from '../unreal/TheaterCommand/Rules/world-news';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { playerFell, playerLost } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
@@ -66,6 +66,37 @@ describe('the month of a player whose country has fallen', () => {
     // (What a foreign staff did at its desks is no news to a watcher.)
     expect(m.events.every((e: { kind: string }) => e.kind !== 'info')).toBe(true);
   }, 120000);
+});
+
+describe('the news a player reads once his country has fallen, five lines of a month', () => {
+  const g = (): Game => fresh();
+  const war = (nat: string, text: string) => ({ kind: 'war', nat, text });
+  const texts = (s: Game, news: { kind: string; nat: string | null; text: string }[]): string[] => watchersNews(s, news).map((h) => h.text);
+
+  it('tells three declarations of war by one country, or on one country, as one line with the great powers first', () => {
+    const s = g(), on = ['Guatemala', 'Cuba', 'the United Kingdom', 'Haiti', 'France', 'Brazil'];
+    expect(texts(s, on.map((n) => war('SPA', `Spain declares war on ${n}.`)))).toEqual(['Spain declares war on the United Kingdom, France, Guatemala and three more countries.']);
+    expect(texts(s, ['Cuba', 'Haiti', 'Brazil'].map((n) => war('CUB', `${n} declares war on Germany.`)))).toEqual(['Cuba, Haiti and Brazil declare war on Germany.']);
+    // Two stay two, each in its own words.
+    const two = ['Cuba declares war on Germany.', 'Haiti declares war on Germany.'];
+    expect(texts(s, two.map((t) => war('CUB', t)))).toEqual(two);
+  });
+
+  it('puts falls and wars before an armistice, an armistice before the other events, honours last, and leaves airfields out', () => {
+    const s = g();
+    expect(texts(s, [
+      { kind: 'honour', nat: 'USA', text: 'V Corps adds a second honour to its colours.' },
+      { kind: 'event', nat: 'USA', text: 'The harbour of Naples works again.' },
+      { kind: 'event', nat: 'ITA', text: 'With Rome lost, the 1st Air Group falls back to airfields in Tuscany.' },
+      { kind: 'event', nat: 'ITA', text: 'Italy signs an armistice with the Allies.' },
+      war('SPA', 'Spain declares war on Germany.'),
+      { kind: 'fall', nat: 'JAP', text: 'Tokyo falls to the United States.' },
+      { kind: 'fall', nat: 'JAP', text: 'Japan capitulates to the United States.' },
+    ])).toEqual([
+      'Japan capitulates to the United States.', 'Spain declares war on Germany.', 'Italy signs an armistice with the Allies.',
+      'The harbour of Naples works again.', 'V Corps adds a second honour to its colours.',
+    ]);
+  });
 });
 
 describe('the war of a player whose country has fallen, counted', () => {
