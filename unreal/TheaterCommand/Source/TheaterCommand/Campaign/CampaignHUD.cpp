@@ -16164,6 +16164,10 @@ namespace
 					if (bOver)
 					{
 						Controller->PutRoomAway(); // (the menu hangs over the map)
+						if (Controller->IsPageOpen() && Controller->GetPage().Month.bValid)
+						{
+							Controller->ClosePage(); // (the month's report stays for a stray press, not for MENU: under it the menu opened unseen, and hung there once the report was closed)
+						}
 					}
 					Controller->ToggleSlimMenu();
 				},
@@ -18218,7 +18222,7 @@ namespace
 		{
 			return SNew(SButton).ButtonStyle(&GlanceCellStyle).ContentPadding(FMargin(10.0f, 9.0f)).IsFocusable(false)
 				.ToolTipText(Tip)
-				.OnClicked_Lambda([this, Do]() { if (Controller.IsValid()) { Do(); } return FReply::Handled(); })
+				.OnClicked_Lambda([this, Do]() { if (Controller.IsValid()) { ToARoom(); Do(); } return FReply::Handled(); })
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 10.0f, 0.0f)
@@ -18425,7 +18429,7 @@ namespace
 								[
 									SNew(SButton).ButtonStyle(&GlanceCellStyle).ContentPadding(FMargin(12.0f, 10.0f, 12.0f, 9.0f)).IsFocusable(false)
 									.ToolTipText_Lambda([]() { return TreasuryTip(); })
-									.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenLedger(); } return FReply::Handled(); })
+									.OnClicked_Lambda([this]() { if (Controller.IsValid()) { ToARoom(); Controller->OpenLedger(); } return FReply::Handled(); })
 									[
 										SNew(SVerticalBox)
 										+ SVerticalBox::Slot().AutoHeight()
@@ -18553,7 +18557,7 @@ namespace
 							[
 								SNew(SButton).ButtonStyle(&McRowStyle).ContentPadding(FMargin(6.0f, 3.0f)).IsFocusable(false)
 								.Visibility_Lambda([this]() { return StockOf(2) ? EVisibility::Visible : EVisibility::Collapsed; })
-								.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenMen(); } return FReply::Handled(); })
+								.OnClicked_Lambda([this]() { if (Controller.IsValid()) { ToARoom(); Controller->OpenMen(); } return FReply::Handled(); })
 								[
 									MonthMeter(2, TEXT("MEN"), 18)
 								]
