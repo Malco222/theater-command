@@ -114,7 +114,14 @@ describe('finding 12: a share that rounds to nothing is never "0%"', () => {
     corpsAtCalais(g);
     for (const x of g.airFleets) if (x.nat === 'GER') x.ftr = 0;
     const rep = launchRaid(g, 'ground', regionOf(g, 'Calais'), [f.id], 'USA')!;
-    expect(rep.result).toMatch(/^The raids wore down .+ at Calais by less than 1%(, less where they are dug in)?\. They fight the weaker for it until they have rested\.$/);
+    expect(rep.result).toMatch(/^The raids wore down .+ at Calais by less than 1%: too few aircraft got through to trouble so many men\.$/);
+    // (and the card says so before they fly, instead of "about 0%" and an attack that "meets them at their weakest")
+    const card = overTheChannel('bmr', 3);
+    corpsAtCalais(card.g);
+    for (const x of card.g.airFleets) if (x.nat === 'GER') x.ftr = 0;
+    const told = planRaid(card.g, 'ground', regionOf(card.g, 'Calais'), [card.f.id], 'USA').effects.join(' ');
+    expect(told).toContain('Too few bombers would get through to do the troops');
+    expect(told).not.toContain('at their weakest');
     expect(rep.result).not.toContain('0%');
   });
 

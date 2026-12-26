@@ -70,7 +70,7 @@ describe('the pieces that time it on the Mac', () => {
     expect(night).toMatch(/^#   speed-brisk-bremen +8 min +BY NAME ONLY/m);
     expect(night).toMatch(/^#   speed-brisk-vin +7 min +BY NAME ONLY/m);
     expect(night).toContain('speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out');
-    expect(night).toContain('brisk:tc.Speed.BriskPuffs=1 -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25');
+    expect(night).toContain('jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25'); // (its settings: tests/speed-puffs-cores.test.ts)
     expect(night).toContain('-TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"');
   });
 
@@ -98,6 +98,15 @@ describe('the pieces that time it on the Mac', () => {
         events.push([at, `Speed: 5.0 s, 59.0 frames a second (worst frame 20.0 ms; 0 of 295 over 33 ms, 0 of those beside the step player's look); game ${(9 + ms).toFixed(1)} ms, draw 9.0 ms, graphics chip 14.0 ms`]);
         events.push([at + 0.001, `Speed: ms a frame (jobs inside others are counted in both): AirTick 6.00 (worst 9.0), EffectsKitOnWorker ${ms.toFixed(2)} (worst 4.0), EffectsWait ${(ms - 0.1).toFixed(2)} (worst 4.0), Slate 0.10 (worst 0.2)`]);
       }
+      // (the warm chip's own slow spells: seven pictures of the chip's in a row under base at 24 s, six under brisk at 57 s and
+      // again at 61 s; four in a row, one long by the game's thread and one of a stop are none)
+      const long = (at: number, ms: number, game: number, chip: number): number =>
+        events.push([at, `Speed: a long frame, ${ms} ms (game ${game.toFixed(1)}, draw ${ms}.0, graphics chip ${chip.toFixed(1)} ms); its jobs in ms (inner jobs counted in their outer ones too): Slate 0.6`]);
+      for (let k = 0; k < 7; k++) long(24 + k * 0.04, 40, 11, 38);
+      for (const from of [57, 61.3]) for (let k = 0; k < 6; k++) long(from + k * 0.05, 50, 24, 34.5);
+      for (let k = 0; k < 4; k++) long(80 + k * 0.04, 40, 11, 38);
+      for (let k = 0; k < 8; k++) long(90 + k * 0.04, 40, 38, 14);
+      for (let k = 0; k < 6; k++) long(100 + k * 0.2, 180, 11, 170);
       for (const [at, text] of events.sort((a, b) => a[0] - b[0])) {
         lines.push(stamp(at) + text);
       }
@@ -118,6 +127,7 @@ describe('the pieces that time it on the Mac', () => {
       expect(row('game')[2]).toBeCloseTo(saved, 0);
       expect(row('draw')[2]).toBe(0);
       expect(ran.stdout).toMatch(/EffectsSend +never ran/);
+      expect(ran.stdout).toMatch(/^the chip's own slow spells begun in each setting's turns: base 1 in 80 s, brisk 2 in 80 s$/m);
 
       // (windows shorter than a report say so plainly, and do not make a number up)
       const short = `${folder}/b.log`;

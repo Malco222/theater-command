@@ -60,12 +60,17 @@ describe('the far shell holes without their loose soil', () => {
   it('with the switch off nothing is asked of the holes and a piece\'s mesh is made by the same lines', () => {
     // (the one question, and everything made stands under it)
     expect(count(battle, 'LandCraterFar::Asked()')).toBe(1);
-    expect(count(battle, '.LooseFaces(')).toBe(1);
-    expect(count(battle, 'LandCraterFar::Bare(')).toBe(1);
-    expect(settle).toMatch(/bool bBareMade = false;\s*if \(Piece->Kind == 0 && FarHolesAsked != 0\)\s*\{\s*std::vector<uint8_t> LooseTris;\s*bBareMade = S\.Holes\.LooseFaces\(\{ Piece->A, Piece->B \}, LooseTris\) > 0 && LandCraterFar::Bare\(\*M, LooseTris, Thin, BareHoles, BarePaint\);\s*\}/);
-    expect(settle).toMatch(/UStaticMesh\* Shape = bBareMade \? LandParts::GroundMeshFar\(this, ShapeName, BothLevels, BothPaints, Ink, UnitsPerMetre, LandCraterFar::From\)\s*: LandParts::GroundMesh\(this, ShapeName, \*M, Ink, UnitsPerMetre, Thin\);/);
+    // (asked and made once on the game's own thread, and once where tc.Speed.SettleAhead has the mesh made on another core:
+    // tests/speed-settle-ahead.test.ts)
+    expect(count(settle, '.LooseFaces(')).toBe(1);
+    expect(count(battle, '.LooseFaces(')).toBe(2);
+    expect(count(settle, 'LandCraterFar::Bare(')).toBe(1);
+    expect(count(battle, 'LandCraterFar::Bare(')).toBe(2);
+    expect(battle).toMatch(/if \(Piece\.Kind == 0 && FarHolesAsked != 0\)\s*\{\s*S\.Holes\.LooseFaces\(/);
+    expect(settle).toMatch(/bool bBareMade = Ahead\.IsValid\(\) && Ahead->bBare;\s*if \(!Ahead\.IsValid\(\) && Piece->Kind == 0 && FarHolesAsked != 0\)\s*\{\s*std::vector<uint8_t> LooseTris;\s*bBareMade = S\.Holes\.LooseFaces\(\{ Piece->A, Piece->B \}, LooseTris\) > 0 && LandCraterFar::Bare\(\*M, LooseTris, Thin, BareHoles, BarePaint\);\s*\}/);
+    expect(settle).toMatch(/UStaticMesh\* Shape = bBareMade \? LandParts::GroundMeshFar\(this, ShapeName, BothLevels, BothPaints, Ink, UnitsPerMetre, LandCraterFar::From, Filled\)\s*: LandParts::GroundMeshOf\(this, ShapeName, \*BothLevels\[0\], Ink, UnitsPerMetre, BothPaints\[0\], Filled\);/);
     // (the piece's own paint, asked as before and once)
-    expect(settle).toContain('const LandField::ThinPaint* const Thin = Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr;');
+    expect(settle).toContain(': Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr;');
     expect(count(settle, 'ThinOf(')).toBe(1);
     // (the one-level maker is as it was: it knows nothing of a far level, and nothing else calls the two-level one)
     expect(groundMesh).toContain('static UStaticMesh* GroundMesh(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin = nullptr)');
@@ -79,10 +84,13 @@ describe('the far shell holes without their loose soil', () => {
   it('gives the level to a piece of the holes alone, taken by the piece\'s own bounds from 250 m on', () => {
     // (the far level is the second of one mesh: one component and one draw a piece, as before; each level's points
     // made by the one-level maker's own function, the whole with the piece's paint and the far with its own)
-    expect(settle).toContain('const LandField::Mesh* const BothLevels[2] = { M, &BareHoles };');
-    expect(settle).toContain('const LandField::ThinPaint* const BothPaints[2] = { Thin, Thin ? &BarePaint : nullptr };');
-    expect(count(groundMeshFar, 'GroundPoint(Level, ')).toBe(2);
-    expect(count(groundMeshFar, 'U, Paint[L])')).toBe(2);
+    expect(settle).toContain('const LandField::Mesh* const BothLevels[2] = { Ahead.IsValid() ? &Ahead->Whole : M, Ahead.IsValid() ? &Ahead->Bare : &BareHoles };');
+    expect(settle).toContain('const LandField::ThinPaint* const BothPaints[2] = { Thin, !Thin ? nullptr : Ahead.IsValid() ? &Ahead->BarePaint : &BarePaint };');
+    expect(count(groundMeshFar, 'GroundPoint(Level, ')).toBe(1);
+    expect(count(groundMeshFar, 'U, Paint[L])')).toBe(1);
+    // (and the straight way's by the one-level maker's levels, one behind the other)
+    expect(groundMeshFar).toContain('StraightMesh::Build(*Made, GroundLevelsFar(Each, Paint, U))');
+    expect(battle).toMatch(/GroundLevels\(\*Each\[0\], U, Paint\[0\]\);\s*Straight\.Append\(GroundLevels\(\*Each\[1\], U, Paint\[1\]\)\);/);
     expect(groundMeshFar).toContain('Drawn->ScreenSize[1].Default = ScreenAt(Reach, FarFrom + Reach / FMath::Max(1e-6, U), U);');
     expect(count(settle, 'TornBaked.Add(Baked);')).toBe(1);
     // (2: made, never drawn; a turn between 1 and 2 reaches the pieces already baked, and only those with the level)

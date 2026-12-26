@@ -1024,6 +1024,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts, its second switch; the computer opponent thread's find of 26 December 2026: a Soviet Union with 508 divisions had 106 undefended enemy harbours a crossing away and landed on none for two and a half years.)
 			Add(TEXT("farsailrule"), TEXT("Conquerors keep sailing"), TEXT("A computer country that has conquered its continent keeps invading: it builds two troopships at a time, brings idle armies to its harbors and lands on a new shore each month, whoever of its enemies holds it. Off: it lands every few months on one enemy's shores and stops when the nearest are taken. Works only with \"Conquerors take to the sea\" on."),
 				Now.bFarSail ? TEXT("ON") : TEXT("OFF"), Now.bFarSail);
+			// (Release 2, farquay.ts, its third switch; the computer opponent thread's find of 26 December 2026: 98 free corps stood a train ride from harbours that faced twenty empty enemy harbours, and the staff waited half a year at one port after another for landings where five corps had a third of a chance or less.)
+			Add(TEXT("farrailrule"), TEXT("Conquerors bring up their armies"), TEXT("Once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbors by train. It also stops waiting at a harbor for a beach that is hopeless for the biggest force its ships carry. Off: it gathers its landing forces only from the armies near its harbors, and waits half a year at a harbor for a beach it cannot take. Works only with \"Conquerors keep sailing\" on."),
+				Now.bFarRail ? TEXT("ON") : TEXT("OFF"), Now.bFarRail);
 			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
 			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
 				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
@@ -1780,6 +1783,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarSail;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("farrailrule"))
+	{
+		// (Release 2, farquay.ts, its third switch: conquerors bring up their armies; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bFarRail;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -3365,6 +3387,8 @@ namespace
 	constexpr int32 FightTourStops = 2;
 	/** So much of the battle is over before the eye is there; so long it is seen; and so long its outcome stands to be read, the first of it still from close by. */
 	constexpr double FightSkips = 0.8, FightShows = 3.8, FightReads = 2.2, FightStays = 0.8;
+	/** An enemy's landing is seen for so much longer, its boats coming in (TheaterMapFight::LandLead); such a month has no other stop. */
+	constexpr double FightLands = 2.0;
 }
 
 bool ACampaignPlayerController::IsSmoothMonthStyle()
@@ -17598,7 +17622,10 @@ void ACampaignPlayerController::ConfirmWar()
 		// The landing goes in. (The card is down and the guns are heard at once; the rules answer on their own thread,
 		// with what the army ashore will ask next: speed, b414 mark 1. See AfterLanding.)
 		CampaignSounds::Play(this, TEXT("ship_guns"), 0.6f);
-		CampaignSounds::PlayLater(this, TEXT("battle"), 0.8f, 0.7f);
+		if (!HoldsLandings()) // (release 2, tc.Map.TrueFightLanding: a landing that is seen has its own sound, and one that is not is heard once that is known)
+		{
+			CampaignSounds::PlayLater(this, TEXT("battle"), 0.8f, 0.7f);
+		}
 		const int32 Beach = Asked.Region;
 		const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 		Session->LandAside(PickedCorps, Beach, !bScripted,
@@ -17674,19 +17701,31 @@ void ACampaignPlayerController::ConfirmWar()
 
 void ACampaignPlayerController::AfterLanding(int32 RegionId, const FLandingResult& Result)
 {
+	if (!HoldLanding(RegionId, Result)) // (release 2, tc.Map.TrueFightLanding)
+	{
+		if (HoldsLandings() && Result.bOk)
+		{
+			CampaignSounds::Play(this, TEXT("battle"), 0.8f);
+		}
+		TellLanding(RegionId, Result, false);
+	}
+}
+
+void ACampaignPlayerController::TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen)
+{
 	FCampaignSession* Session = GetSession();
 	if (!Session)
 	{
 		return;
 	}
-	if (Map.IsValid() && Result.bOk)
+	if (Map.IsValid() && Result.bOk && !bSeen)
 	{
 		Map->AddBattleSmoke(RegionId);
 	}
 	ShowWar(Session->GetView(), Result.Moved, nullptr, true);
 	if (Result.bOk)
 	{
-		CampaignSounds::PlayLater(this, Result.bTaken ? TEXT("victory") : TEXT("defeat"), 3.2f, 0.6f);
+		CampaignSounds::PlayLater(this, Result.bTaken ? TEXT("victory") : TEXT("defeat"), bSeen ? 0.2f : 3.2f, 0.6f);
 	}
 	if (Result.Moved.Num() > 0)
 	{
@@ -19541,8 +19580,12 @@ bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bSto
 	FightHeld.Card = FaceOff;
 	FaceOff.bVisible = false;
 	BattleMusicUntil = FPlatformTime::Seconds() + 9.0;
+	EyeToFight();
+	return true;
+}
 
-	// The eye goes down to it, unless he has it before him already; and never up from where he is.
+void ACampaignPlayerController::EyeToFight()
+{
 	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
 	FVector Middle;
 	double Wide = 0.0;
@@ -19562,6 +19605,56 @@ bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bSto
 			RaidLook.Moves = Eye->GetMoves();
 		}
 	}
+}
+
+bool ACampaignPlayerController::HoldsLandings() const
+{
+	return ACampaignMapActor::TrueLandingsAsked() && !bNoHolding && !FightHeld.bOn && Map.IsValid() && (!bScripted || RunHasFights());
+}
+
+double ACampaignPlayerController::ShareLost(const FString& Note, const TCHAR* After, double Unsaid)
+{
+	// (priceLine in campaign-bridge.ts: "It cost you 4,200 men, 12% of those sent in, against 3,100 (9%) of theirs.")
+	const int32 Price = Note.Find(TEXT("It cost you "), ESearchCase::CaseSensitive);
+	const int32 Words = Price == INDEX_NONE ? INDEX_NONE : Note.Find(After, ESearchCase::CaseSensitive, ESearchDir::FromStart, Price);
+	const int32 Sign = Words == INDEX_NONE ? INDEX_NONE : Note.Find(TEXT("%"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Words);
+	int32 Digits = Sign;
+	while (Digits > Words && FChar::IsDigit(Note[Digits - 1]))
+	{
+		--Digits;
+	}
+	return Digits == Sign ? Unsaid : FMath::Clamp(FCString::Atod(*Note.Mid(Digits, Sign - Digits)) / 100.0, 0.0, 0.6);
+}
+
+bool ACampaignPlayerController::HoldLanding(int32 RegionId, const FLandingResult& Result)
+{
+	if (!Result.bOk || !HoldsLandings())
+	{
+		return false;
+	}
+	FMapFightAsk Ask;
+	Ask.bLanding = true;
+	Ask.Region = RegionId;
+	Ask.Corps = PickedCorps;
+	for (const FCorpsMove& Ashore : Result.Moved)
+	{
+		Ask.Onward.Add(Ashore.CorpsId);
+	}
+	Ask.bWon = Result.bTaken;
+	Ask.bYielded = Result.bTaken && !Result.Note.Contains(TEXT("It cost you ")); // (it names no price where nobody stood and fought)
+	Ask.Loss = Ask.bYielded ? 0.0 : ShareLost(Result.Note, TEXT(" men, "), 0.01);
+	Ask.TheirLoss = Ask.bYielded ? 0.0 : ShareLost(Result.Note, TEXT(" against "), 0.01);
+	if (!Map->StageFight(Ask))
+	{
+		return false; // (no beach there that boats can be seen to come in to)
+	}
+	FightHeld.bOn = true;
+	FightHeld.bLanding = true;
+	FightHeld.Region = RegionId;
+	FightHeld.Since = FPlatformTime::Seconds();
+	FightHeld.Landing = Result;
+	BattleMusicUntil = FPlatformTime::Seconds() + 11.0;
+	EyeToFight();
 	return true;
 }
 
@@ -19634,8 +19727,11 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 	}
 	const FFightHeld Told = FightHeld;
 	FightHeld = FFightHeld();
-	FaceOff = Told.Card;
-	FaceOff.bVisible = true;
+	if (!Told.bLanding)
+	{
+		FaceOff = Told.Card;
+		FaceOff.bVisible = true;
+	}
 	if (RaidLook.Stage == 2 && RaidLook.bFight)
 	{
 		// (the eye stays a moment longer, to see them go on into the ground they have won; not where he would have it over)
@@ -19643,6 +19739,11 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : 1.6);
 	}
 	const bool bSeen = Map.IsValid() && Map->IsFightBegun();
+	if (Told.bLanding)
+	{
+		TellLanding(Told.Region, Told.Landing, bSeen);
+		return;
+	}
 	TellFight(Told.Region, Told.bMarch, Told.bStorm, Told.bSally, Told.Result, bSeen);
 }
 // ---- (end release 2)
@@ -20974,9 +21075,10 @@ bool ACampaignPlayerController::WatchesFights() const
 		&& (!bScripted || RunHasFights());
 }
 
-bool ACampaignPlayerController::IsSeenAttack(const FStepArrow& Arrow)
+bool ACampaignPlayerController::IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const
 {
-	return Arrow.Kind == 1 && !Arrow.bAlly && Arrow.From != INDEX_NONE && Arrow.To != INDEX_NONE && Arrow.From != Arrow.To;
+	// (From nowhere that is known: a landing where the ground beside it says so, else troops that came out of nothing he can be shown.)
+	return Arrow.Kind == 1 && !Arrow.bAlly && Arrow.To != INDEX_NONE && Arrow.From != Arrow.To && (Arrow.From != INDEX_NONE || (Map.IsValid() && Map->ComesOverSea(Arrow, After)));
 }
 
 double ACampaignPlayerController::WeightOfAttack(const FStepArrow& Arrow)
@@ -20993,9 +21095,9 @@ bool ACampaignPlayerController::HoldWatchedFight(int32 StepIndex)
 		return false;
 	}
 	const FMonthStep& Step = Month.Steps[StepIndex];
-	TArray<FStepArrow> Attacks = Step.Arrows.FilterByPredicate([](const FStepArrow& Arrow) { return IsSeenAttack(Arrow); });
+	TArray<FStepArrow> Attacks = Step.Arrows.FilterByPredicate([this, &Step](const FStepArrow& Arrow) { return IsSeenAttack(Arrow, Step.View); });
 	Attacks.StableSort([](const FStepArrow& A, const FStepArrow& B) { return WeightOfAttack(A) > WeightOfAttack(B); });
-	// (one that nobody can be seen to make, over the sea or out of a fort, gives way to the next)
+	// (one that nobody can be seen to make, out of a fort or on a coast without a beach, gives way to the next)
 	int32 Seen = INDEX_NONE;
 	for (int32 K = 0; K < Attacks.Num() && K < 4 && Seen == INDEX_NONE; ++K)
 	{
@@ -21017,7 +21119,10 @@ bool ACampaignPlayerController::HoldWatchedFight(int32 StepIndex)
 	PlayWatchedAirAndSea(Step); // (what was flown and sailed meanwhile)
 	BattleMusicUntil = FPlatformTime::Seconds() + 9.0;
 	const FCampaignNation* Nation = Map->GetData().FindNation(Attacks[Seen].Nation);
-	Notify(FString::Printf(TEXT("%s attacks %s."), Nation ? *HeadThe(Nation->Name) : *Attacks[Seen].Nation, *Map->GetData().Regions[WatchFight.Region].Name), FightShows + 0.6);
+	bool bLands = false;
+	const double Shows = Map->FightSeconds(bLands);
+	const FString Who = Nation ? HeadThe(Nation->Name) : Attacks[Seen].Nation, Where = Map->GetData().Regions[WatchFight.Region].Name;
+	Notify(bLands ? FString::Printf(TEXT("%s lands at %s."), *Who, *Where) : FString::Printf(TEXT("%s attacks %s."), *Who, *Where), Shows + 0.6);
 	WatchNext = FPlatformTime::Seconds() + 30.0; // (the watch goes on once it is decided: TickWatchedFight)
 	return true;
 }
@@ -21139,6 +21244,7 @@ void ACampaignPlayerController::PickNearStops()
 		return;
 	}
 	// ---- (release 2, tc.Map.TrueFight) The worst attack on him in the month is seen being fought, and its stop is one of them.
+	bool bLands = false; // (an enemy's landing is a month's one stop: it takes its time)
 	if (WatchesFights())
 	{
 		double Worst = 0.0;
@@ -21146,15 +21252,16 @@ void ACampaignPlayerController::PickNearStops()
 		{
 			for (const FStepArrow& Arrow : Month.Steps[StepIndex].Arrows)
 			{
-				if (IsSeenAttack(Arrow) && WeightOfAttack(Arrow) > Worst)
+				if (IsSeenAttack(Arrow, Month.Steps[StepIndex].View) && WeightOfAttack(Arrow) > Worst)
 				{
 					Worst = WeightOfAttack(Arrow);
 					WatchFightDue = StepIndex;
+					bLands = Map->ComesOverSea(Arrow, Month.Steps[StepIndex].View);
 				}
 			}
 		}
 	}
-	const int32 Stops = WatchFightDue != INDEX_NONE ? FightTourStops : SmoothTourStops;
+	const int32 Stops = bLands ? 1 : WatchFightDue != INDEX_NONE ? FightTourStops : SmoothTourStops;
 	if (WatchFightDue != INDEX_NONE)
 	{
 		NearPicked.Add(WatchFightDue);
@@ -21207,7 +21314,7 @@ void ACampaignPlayerController::PickNearStops()
 	{
 		const FMonthStep& Step = Month.Steps[StepIndex];
 		const bool bOwnSky = (Step.bMine && Step.Raids.Num() > 0) || StepIndex == WatchFightDue; // (and a battle that is seen being fought keeps its seconds)
-		const double Seconds = StepIndex == WatchFightDue ? FightShows + FightReads : FMath::Max(NearStopPause(Step), SmoothStopLeast);
+		const double Seconds = StepIndex == WatchFightDue ? FightShows + (bLands ? FightLands : 0.0) + FightReads : FMath::Max(NearStopPause(Step), SmoothStopLeast);
 		Raw.Add(Seconds);
 		Kept.Add(bOwnSky);
 		if (bOwnSky)

@@ -8,12 +8,12 @@
 //
 // What he has picked on the page is kept here and not in the save: until he says yes to a question nothing has happened.
 
-import { partsOf } from '../../../src/campaign/allycalls';
+import { letDown, partsOf } from '../../../src/campaign/allycalls';
 import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
 import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
+import { askGone, faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -128,23 +128,31 @@ function partOf(g: Game): NamePart | null {
   const me = P.all[0], a = R.allianceOf(g);
   // (One whose army carries its share by holding its ground, with no blow of its own in half a year: a pretend Germany with nine
   // tenths of the Axis's fighting on its front read "A LIGHT SHARE" and "Your allies carry more of the war than you do".)
-  const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : P.held ? 'HOLDING THE LINE' : P.still ? 'A QUIET WAR' : 'A LIGHT SHARE';
+  // (And one who carries his share without a blow of his own while a word of his to an ally stands open, allycalls.ts `gap`:
+  // he holds no line, and is neither blamed nor praised until the word is kept or broken.)
+  const word = P.held > 0 && me.ofWork < N.NAME.part.most;
+  const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : word ? 'A PROMISE OPEN' : P.held ? 'HOLDING THE LINE' : P.still ? 'A QUIET WAR' : 'A LIGHT SHARE';
   const tone: NameTone = P.excuse ? 'dim' : P.light ? 'bad' : P.full ? 'good' : P.still ? 'dim' : 'fair';
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
   // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
-  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call).map((l) => bare(g, l.nat)))];
-  const given = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => bare(g, v.to)))];
+  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
+  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
+  // (An ally he let down before, allycalls.ts letDown, does not "count on" a second word: it waits to see.)
+  const again = givenTo.length > 0 && givenTo.every((x) => letDown(g, x));
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
-  const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
-    : given.length ? `${listed(given)} ${given.length === 1 ? 'counts' : 'count'} on your word. Keep it, and the whole alliance hears of it.`
-    : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P.quiet} months.` : `Your part has been light for ${idle === 1 ? 'a month' : `${Math.max(idle, 1)} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? 'Allies notice after three.' : shrug ? 'Your allies do not mind for now: their own war goes well. That changes when it turns.' : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
-    : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and your allies will remember it.` : 'Your allies see that you carry your share.') 
-    : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
-    : P.still ? 'Your alliance fights little these months, and nobody counts who does more.' : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
   // (Outside both great alliances, beside a country allied to him alone: a pretend Japan of 1942 with Manchukuo read "YOUR
-  // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named.)
-  const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies';
+  // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named,
+  // in the notes too, which read "Your allies carry more of the war than you do" and "an enemy of your alliance".)
+  const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies', one = !a && P.all.length === 2 ? nm(g, P.all[1].nat, true) : null;
+  const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
+    : given.length ? `${listed(given)} ${again ? `${given.length === 1 ? 'waits' : 'wait'} to see whether your word holds this time` : `${given.length === 1 ? 'counts' : 'count'} on your word`}. Keep it, and ${a ? 'the whole alliance' : 'every country'} hears of it.`
+    : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy ${a ? 'of your alliance' : `you share with ${mate}`} for ${P.quiet} months.` : `Your part has been light for ${idle <= 1 ? 'a month' : `${idle} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? (one ? `${one} notices after three.` : 'Allies notice after three.') : shrug ? (one ? `${one} does not mind for now: its own war goes well. That changes when it turns.` : 'Your allies do not mind for now: their own war goes well. That changes when it turns.') : one ? `${one} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
+    : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.')
+    : word ? `You carry your share, though your army has struck no blow of its own for ${P.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.`
+    : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
+    : P.still ? (a ? 'Your alliance fights little these months, and nobody counts who does more.' : `You and ${mate} fight little these months, and nobody counts who does more.`)
+    : one ? `${one} carries more of the war than you do, for its size. It has said nothing yet.` : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
   // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
   // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
   // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
@@ -165,7 +173,13 @@ function recordOf(g: Game, most = 6): NameDeed[] {
   const out: NameDeed[] = [], list = g.goodname?.deeds ?? [];
   for (let i = list.length - 1; i >= 0 && out.length < most; i--) {
     const d = list[i], row = N.NAME.deeds[d.kind], to = (d.to ?? []).filter((x) => g.nations[x]);
-    const text = N.NAME.says[d.kind][1].replace('{N}', to.length ? some(g, to, 2, N.NAME.says[d.kind][1].startsWith('{N}')) : 'a friend');
+    // (A deed done again and again, with nothing between, stands once and counts in its own words, as it does among a
+    // country's reasons: a steady player's six rows read "You carried your part of the war." four times over. The row
+    // keeps the date and the fading of the newest.)
+    const many = (N.NAME.says[d.kind] as string[])[2];
+    let n = 1;
+    if (many) while (i > 0 && list[i - 1].kind === d.kind) { i--; n++; }
+    const text = n > 1 ? many.replace('{M}', String(n * N.NAME.part.after)) : N.NAME.says[d.kind][1].replace('{N}', to.length ? some(g, to, 2, N.NAME.says[d.kind][1].startsWith('{N}')) : 'a friend');
     const gone = d.turn + row.months, weight = row.to || row.mates || row.world;
     out.push({
       when: turnToDate(d.turn).label, text: `${text}.`, good: weight > 0, left: N.left(g, d),

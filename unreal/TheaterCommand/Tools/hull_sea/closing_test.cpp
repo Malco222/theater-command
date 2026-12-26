@@ -1,7 +1,8 @@
 // The sea closing over a ship that goes down (the rows "sinkfoam" and "flyHullSea"; Battle/SeaClosing) held to its rules, with no
 // Unreal: a plain ship goes down in each of the ways the stage has (Battle/ShipEnd, ShipTorn), and
 //   - the white lies where the sea meets her and nowhere else, grows and fades smoothly, is whiter the faster she goes under, and is
-//     gone a while after she is; it goes with her, starts anew when the clock leaps, and is the same at any rate of pictures;
+//     gone a while after she is; it goes and turns with her, starts anew when the clock leaps, and is the same at any rate of
+//     pictures; while she has way on, what of her faces ahead pushes white water before it;
 //   - both seas draw it: today's as a sheet of torn foam (SeaFoam), the new one in the wakes' picture (FleetWake::Window).
 // Usage: closing_test        (Tools/hull_sea/run.sh runs it; the game's own lines it hangs on are hull_sea_test --source's)
 #include "Battle/FleetWake.h"
@@ -339,6 +340,140 @@ namespace
 		}
 		Check("the net goes with her, and foam stays on the water behind her", Worst < 4.0 * Net.Cell && Behind > 1.0, Said("%.1f m off her middle at the most, %.0f behind her", Worst, Behind));
 
+		// (many go round as they run on, their rudder jammed: the net turns with her, and the foam on the water does not)
+		{
+			SeaClosing::Water Turns;
+			double Head = 0.3, X = 0.0, Y = 0.0, Out = 0.0, Aside = 0.0;
+			std::vector<double> Meets;
+			int Swings = 0;
+			auto OldAt = [](const FleetWake::Closing& Of, double Px, double Py)
+			{
+				const double Dx = Px - Of.X, Dy = Py - Of.Y, R = (Dx * Of.WayX + Dy * Of.WayY) / Of.Cell, C = (Dx * Of.WayY - Dy * Of.WayX) / Of.Cell;
+				const int R0 = static_cast<int>(std::floor(R)), C0 = static_cast<int>(std::floor(C));
+				if (R0 < 0 || C0 < 0 || R0 + 1 >= Of.Down || C0 + 1 >= Of.Over) return 0.0;
+				const float* const P = Of.Old.data() + R0 * Of.Over + C0;
+				return (1.0 - R + R0) * ((1.0 - C + C0) * P[0] + (C - C0) * P[1]) + (R - R0) * ((1.0 - C + C0) * P[Of.Over] + (C - C0) * P[Of.Over + 1]);
+			};
+			for (int K = 0; K <= 30 * 14; ++K)
+			{
+				const double At = K / 30.0;
+				const FleetWake::Closing Was = Turns.Net();
+				const SeaClosing::Pose Is = PoseOf("capsize", At, Head, X, Y);
+				Turns.Step(At, Skin, Is, At, SeaClosing::Bares("capsize", At));
+				const FleetWake::Closing& Lies = Turns.Net();
+				// (her skin at the sea lies well inside the net)
+				Meeting(Skin, Is, Meets);
+				for (size_t M = 0; M < Meets.size(); M += 2)
+				{
+					const double Dx = Meets[M] - Lies.X, Dy = Meets[M + 1] - Lies.Y;
+					const double R = (Dx * Lies.WayX + Dy * Lies.WayY) / Lies.Cell, C = (Dx * Lies.WayY - Dy * Lies.WayX) / Lies.Cell;
+					Out = std::max({ Out, 4.0 - R, 4.0 - C, R + 5.0 - Lies.Down, C + 5.0 - Lies.Over });
+				}
+				if (K > 0 && Lies.WayX != Was.WayX)
+				{
+					++Swings;
+					double All = 0.0, Other = 0.0;
+					for (double Px = X - 45.0; Px <= X + 45.0; Px += 1.3)
+					{
+						for (double Py = Y - 45.0; Py <= Y + 45.0; Py += 1.3)
+						{
+							const double A = OldAt(Was, Px, Py), B = OldAt(Lies, Px, Py);
+							All += A;
+							Other += std::fabs(A - B);
+						}
+					}
+					Aside = All > 20.0 ? std::max(Aside, Other / All) : Aside;
+				}
+				Head += 4.0 * Deg / 30.0;
+				X += 9.0 / 30.0 * std::sin(Head);
+				Y += 9.0 / 30.0 * std::cos(Head);
+			}
+			Check("she turns 56 degrees as she runs on: the net turns with her", Swings >= 6 && Out <= 0.0, Said("%d times, her side %.0f points inside its edge or more", Swings, 4.0 - Out));
+			Check("  and the foam on the water stays where it is", Aside > 0.0 && Aside < 0.10, Said("%.1f %% of it is another at the most", 100.0 * Aside));
+		}
+
+		// (a ship on her side that still has way on pushes white water before her bows)
+		auto Bows = [&](double Speed, double Bare, double Rate)
+		{
+			SeaClosing::Water Before;
+			SeaClosing::Pose Is;
+			for (int K = 0; K <= static_cast<int>(5.0 * Rate); ++K)
+			{
+				Is = PoseOf("capsize", 9.0, 0.0, 0.0, Speed * K / Rate);
+				Before.Step(20.0 + K / Rate, Skin, Is, 9.0 + K / Rate, Bare);
+			}
+			double All = 0.0;
+			const FleetWake::Closing& Lies = Before.Net();
+			for (int R = 0; R < Lies.Down; ++R)
+			{
+				for (int C = 0; C < Lies.Over; ++C)
+				{
+					double Px, Py;
+					Place(Lies, R, C, Px, Py);
+					All += Py > Is.Rest.At[1] + 0.5 * Long - 30.0 ? Lies.Fresh[static_cast<size_t>(R * Lies.Over + C)] : 0.0f;
+				}
+			}
+			return All;
+		};
+		const double Runs = Bows(9.0, 1.0, 30.0), Half = Bows(3.0, 1.0, 30.0), Lain = Bows(0.0, 1.0, 30.0), Wake = Bows(9.0, 0.0, 30.0), Finer = Bows(9.0, 1.0, 60.0);
+		Check("on her side with way on she pushes white water before her bows, the more the faster", Runs > 1.4 * Half && Half > 1.1 * Lain, Said("%.0f at 17 knots, %.0f at 6, %.0f as she lies", Runs, Half, Lain));
+		Check("  none of it while the bow wave of her wake is still there, and as much at 30 pictures a second as at 60", Wake <= Lain && std::fabs(Runs / Finer - 1.0) < 0.10, Said("%.0f, %.0f and %.0f", Wake, Runs, Finer));
+		// (and one that turns hard as she runs on goes over her own foam on the side to which she turns: the wave runs ahead of her there)
+		auto Inside = [&](double Bare, double& Up)
+		{
+			SeaClosing::Water Turns;
+			std::vector<double> Meets;
+			double Head = 0.3, X = 0.0, Y = 0.0, Pale = 0.0;
+			int Points = 0;
+			Up = 0.0;
+			for (int K = 0; K <= 30 * 5; ++K)
+			{
+				const SeaClosing::Pose Is = PoseOf("break", 2.5, Head, X, Y);
+				Turns.Step(20.0 + K / 30.0, Skin, Is, 2.5 + K / 30.0, Bare);
+				if (K >= 60 && K % 10 == 0)
+				{
+					const FleetWake::Closing& Lies = Turns.Net();
+					Meeting(Skin, Is, Meets);
+					for (size_t M = 0; M < Meets.size(); M += 2)
+					{
+						const double Px = Meets[M] - Is.Rest.At[0], Py = Meets[M + 1] - Is.Rest.At[1], Along = Px * std::sin(Head) + Py * std::cos(Head), Aside = Px * std::cos(Head) - Py * std::sin(Head);
+						if (Along < 0.15 * Long || Along > 0.40 * Long || Aside < 1.0)
+						{
+							continue;
+						}
+						// (a meter and a half out from her side)
+						const double Dx = Meets[M] + 1.5 * std::cos(Head) - Lies.X, Dy = Meets[M + 1] - 1.5 * std::sin(Head) - Lies.Y;
+						const int R = static_cast<int>(std::lround((Dx * Lies.WayX + Dy * Lies.WayY) / Lies.Cell)), C = static_cast<int>(std::lround((Dx * Lies.WayY - Dy * Lies.WayX) / Lies.Cell));
+						const size_t At = static_cast<size_t>(R * Lies.Over + C);
+						Pale += std::max(Lies.Fresh[At], Lies.Old[At]);
+						Up += Lies.Up[At];
+						++Points;
+					}
+				}
+				Head += 5.0 * Deg / 30.0;
+				X += 10.0 / 30.0 * std::sin(Head);
+				Y += 10.0 / 30.0 * std::cos(Head);
+			}
+			Up /= std::max(Points, 1);
+			return Pale / std::max(Points, 1);
+		};
+		double High = 0.0, Flat = 0.0;
+		const double Pushed = Inside(1.0, High), Unpushed = Inside(0.0, Flat);
+		Check("turning hard as she runs on she has a white wave at her bow on the side to which she turns", Pushed > 0.55 && High > 0.25 && High < 1.2, Said("%.2f white and %.2f m high (%.2f and %.2f m without)", Pushed, High, Unpushed, Flat));
+		bool bFalls = SeaClosing::Bares("sink", 10.0) == 0.0 && SeaClosing::Bares("settle", 10.0) == 0.0;
+		for (const char* How : { "break", "explode", "capsize" })
+		{
+			double Bare = SeaClosing::Bares(How, 0.0);
+			bFalls = bFalls && Bare == 0.0 && SeaClosing::Bares(How, 15.0) == 1.0;
+			for (int K = 1; K <= 150; ++K)
+			{
+				const double Now = SeaClosing::Bares(How, 0.1 * K);
+				bFalls = bFalls && Now >= Bare && Now - Bare < 0.05;
+				Bare = Now;
+			}
+		}
+		Check("  it comes as that bow wave goes, and those that go down whole keep theirs", bFalls, "");
+
 		// (two parts: white at each)
 		SeaClosing::Water Parts;
 		for (int K = 0; K <= 30 * 14; ++K) Parts.Step(K / 30.0, Skin, PoseOf("torn", K / 30.0, 0.0, 0.0, 0.0), K / 30.0);
@@ -396,6 +531,13 @@ namespace
 		SeaFoam::Lay(Flat, By, Level);
 		Check("  water stands up at her edge near the eye, torn at its top, and none from afar", Tops > 20 && Distant.Points.size() == Level.Points.size(), Said("%d points of its tops over 0.5 m", Tops));
 		By.EyeY += 1200.0;
+		const double EyeZ = By.EyeZ;
+		By.EyeZ = 400.0;
+		SeaFoam::Sheet Above;
+		SeaFoam::Lay(Scene, By, Above);
+		SeaFoam::Lay(Flat, By, Level);
+		Check("  none for an eye that looks down on her foam: there an upright sheet would show as one", Above.Points.size() == Level.Points.size(), Said("%zu points, %zu without", Above.Points.size(), Level.Points.size()));
+		By.EyeZ = EyeZ;
 
 		SeaFoam::Pieces Pieces;
 		Pieces.Lay(Scene, By, [](int Count, const std::function<void(int)>& Do) { for (int K = Count; K-- > 0;) Do(K); });

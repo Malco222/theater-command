@@ -270,6 +270,7 @@ struct FAirStateStandIn
 	{
 		std::string StageKey;
 		std::vector<int32> Land;
+		bool Painted() const { return !Land.empty() && (StageKey.empty() || StageKey == "harbour"); } // (AirFeed::FBoard's)
 	};
 	struct FHeld
 	{

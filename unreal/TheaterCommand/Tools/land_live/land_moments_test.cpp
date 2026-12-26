@@ -8,6 +8,7 @@
 
 #include "Battle/LandJson.h"
 #include "Battle/LandMoments.h"
+#include "Battle/ScreenRest.h"
 
 #include <algorithm>
 #include <cmath>
@@ -255,7 +256,7 @@ namespace
 
 	/** A live battle played through with the key pressed whenever the plate offers it. Rate: battle seconds of rules a real
 	 * second (the Mac: 4 in the hottest fights, 20 before them). */
-	void Play(const std::string& Folder, double Rate)
+	void Play(const std::string& Folder, double Rate, bool bWatches = false)
 	{
 		LandFeed::Recording Rec;
 		std::string Header, Error;
@@ -273,6 +274,8 @@ namespace
 		constexpr double Real = 1.0 / 30.0;
 		LandMoments::Book Book;
 		LandMoments::Skip Skip;
+		ScreenRest::QuietPass Hands; // (one who only watches: the row quietpass presses the key for him)
+		double Quiet = 0.0;
 		LandFeed::Grown Grown;
 		double Battle = 0.0, Spent = 0.0, Due = 0.0, Waited = 0.0, MostLead = 0.0, LeastCover = 1e9, Covered = 0.0, Skipped = 0.0, SkipFrom = 0.0, Unseen = 0.0;
 		int Skips = 0, Gone = 0, Passed = 0, Late = 0;
@@ -294,12 +297,15 @@ namespace
 			if (!Skip.IsOn())
 			{
 				const int Here = Book.Here(Rec, Battle);
-				if (Here >= 0)
+				const bool bQuiet = Here < 0 && Battle > 1.0 && Book.IsQuiet(Rec, Battle);
+				Quiet = bQuiet ? Quiet + Real : 0.0;
+				if (Here >= 0 && !bWatches)
 				{
 					Book.See(Here, Battle);
 					++Gone;
 				}
-				else if (Book.IsQuiet(Rec, Battle) && Battle > 1.0)
+				// (the plate is up after 1.5 s of quiet: FLandBattleState::QuietSaid)
+				if (bWatches ? Hands.Step(Real, Quiet > 1.5, ScreenRest::QuietPass::OnLand) : bQuiet)
 				{
 					Skip.Start(Battle);
 					++Skips;
@@ -341,7 +347,7 @@ namespace
 				}
 				for (const LandMoments::Moment& M : Book.All())
 				{
-					Passed += Skip.Cover() >= 1.0 && !Skip.IsArriving() && M.T > Was && M.T <= Battle && !M.bSeen ? 1 : 0;
+					Passed += !bWatches && Skip.Cover() >= 1.0 && !Skip.IsArriving() && M.T > Was && M.T <= Battle && !M.bSeen ? 1 : 0;
 				}
 			}
 			else
@@ -352,17 +358,18 @@ namespace
 			}
 			Check(Battle >= Was, "the clock never runs back");
 		}
-		std::printf("%s, the rules at %.0f battle seconds a second: %.0f battle seconds, %.1f real minutes at x1, %.1f with the key; %d skips over %.0f battle seconds, %d gone to, the rules %.1f ahead at the most as he comes back\n%s",
-			Folder.c_str(), Rate, Battle, Battle * 2.0 / 60.0, Spent / 60.0, Skips, Skipped, Gone, MostLead, Says.c_str());
+		std::printf("%s, the rules at %.0f battle seconds a second: %.0f battle seconds, %.1f real minutes at x1, %.1f %s; %d skips over %.0f battle seconds, %d gone to, the rules %.1f ahead at the most as he comes back\n%s",
+			Folder.c_str(), Rate, Battle, Battle * 2.0 / 60.0, Spent / 60.0, bWatches ? "with nothing touched" : "with the key", Skips, Skipped, Gone, MostLead, Says.c_str());
 		Check(Rec.bOver, Folder + ": fought to its end");
-		Check(Skips > 0 && Gone > 0, Folder + ": quiet stretches passed over and moments gone to");
+		Check(bWatches || (Skips > 0 && Gone > 0), Folder + ": quiet stretches passed over and moments gone to");
 		Check(Passed == 0, Folder + ": no moment went by under the cover");
 		Check(Unseen <= 0.0, Folder + ": none of his units but his guns fought under the cover");
 		Check(Late == 0, Folder + ": the picture is back before each moment");
 		Check(MostLead <= LandMoments::Skip::Before + 2.6, Folder + ": the rules are not far ahead as he comes back, so his orders land as soon as ever");
-		Check(LeastCover >= LandMoments::Skip::LeastS - 0.05, Folder + ": the cover stays long enough to read");
+		Check(Skips == 0 || LeastCover >= LandMoments::Skip::LeastS - 0.05, Folder + ": the cover stays long enough to read");
 		Check(Waited < 2.0, Folder + ": no waiting on the rules after it");
-		Check(Spent < 0.85 * Battle * 2.0, Folder + ": it saves time");
+		// (of the quiet it passes over, most of the real time is spared; how much quiet there is differs from battle to battle)
+		Check(Spent < Battle * 2.0 - 0.6 * Skipped * 2.0 + 1.0, Folder + ": it saves time");
 	}
 
 	void Stopped()
@@ -489,6 +496,7 @@ int main(int Argc, char** Argv)
 	{
 		Play(Argv[K], 20.0);
 		Play(Argv[K], 5.0);
+		Play(Argv[K], 20.0, true);
 	}
 	std::printf("%s: %d checks, %d failed\n", Failed == 0 ? "OK" : "FAILED", Held, Failed);
 	return Failed == 0 ? 0 : 1;

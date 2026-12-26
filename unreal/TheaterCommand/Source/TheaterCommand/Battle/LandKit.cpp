@@ -6707,7 +6707,7 @@ namespace LandKit
 		return It == Shots.end() ? -1.0 : *It - T;
 	}
 
-	void Vehicle::PlaceAt(double T, double& OutX, double& OutY, double& OutF) const
+	void Vehicle::PlaceAt(double T, double& OutX, double& OutY, double& OutF, size_t* Near) const
 	{
 		const std::vector<double>& A = Track.At;
 		const size_t N = A.size() / 4;
@@ -6736,7 +6736,18 @@ namespace LandKit
 			OutF = A[(N - 1) * 4 + 3];
 			return;
 		}
-		size_t Lo = 0, Hi = N - 1;
+		// (the two kept points she is between: those of the time asked before, or the next two, when she still is)
+		size_t Lo = Near ? *Near : 0, Hi = Lo + 1;
+		if (Near && Hi + 1 < N && A[Hi * 4] <= T)
+		{
+			++Lo;
+			++Hi;
+		}
+		if (!Near || Hi >= N || A[Lo * 4] > T || A[Hi * 4] <= T)
+		{
+			Lo = 0;
+			Hi = N - 1;
+		}
 		while (Hi - Lo > 1)
 		{
 			const size_t Mid = (Lo + Hi) / 2;
@@ -6748,6 +6759,10 @@ namespace LandKit
 			{
 				Hi = Mid;
 			}
+		}
+		if (Near)
+		{
+			*Near = Lo;
 		}
 		const double Span = A[Hi * 4] - A[Lo * 4];
 		const double DX = A[Hi * 4 + 1] - A[Lo * 4 + 1], DY = A[Hi * 4 + 2] - A[Lo * 4 + 2];
@@ -6875,14 +6890,30 @@ namespace LandKit
 		// slower than she would be read as going (a tenth of a metre or three degrees in it).
 		constexpr size_t EaseSteps = 20;
 
+		/** The rolling's bell added up as before 26 December, every step and every pair of steps for itself: only the cloud
+		 * test builds it, to hold the quick sum against (Tools/land_roll). */
+#ifdef LAND_KIT_BELL_BY_PAIRS
+		constexpr bool BellByPairs = true;
+#else
+		constexpr bool BellByPairs = false;
+#endif
+
+		/** Where the recording has a tank at a step, and the sine and cosine of her facing there. */
+		struct PlainStep
+		{
+			double X = 0.0, Y = 0.0, Sin = 0.0, Cos = 1.0;
+		};
+
 		/** The passes' working lists, kept from one vehicle to the next (working one out again allocates nothing). */
 		struct PassLists
 		{
 			std::vector<uint8_t> bAimed, bAstern, Going;
 			std::vector<double> AimX, AimY, Way, RawV, RawW, V, W;
-			// (tanks rolling smoothly: the recording's places a step, blended, and the steps she was put at, counted)
-			std::vector<double> PlainX, PlainY, PlainF, BlendX, BlendY, BlendF, Bell;
-			std::vector<uint32_t> PutUpTo;
+			// (tanks rolling smoothly: the recording's places a step, the steps she was put at, counted, and for how many
+			// steps before each she had its place and its facing already)
+			std::vector<PlainStep> Plain;
+			std::vector<double> PlainF, Bell;
+			std::vector<uint32_t> PutUpTo, SamePlace, SameFacing;
 		};
 		PassLists& Lists()
 		{
@@ -7045,24 +7076,21 @@ namespace LandKit
 		const double Sigma = bTank ? SmoothTanks : 0.0;
 		const size_t Reach = Sigma > 0.0 ? std::min<size_t>(LookAhead - 3, static_cast<size_t>(std::ceil(2.5 * Sigma / Step))) : 0;
 		const size_t PlainFrom = From >= Reach + 2 ? From - Reach - 2 : 0;
-		std::vector<double>& PlainX = Li.PlainX;
-		std::vector<double>& PlainY = Li.PlainY;
+		std::vector<PlainStep>& Plain = Li.Plain;
 		std::vector<double>& PlainF = Li.PlainF;
-		std::vector<double>& BlendX = Li.BlendX;
-		std::vector<double>& BlendY = Li.BlendY;
-		std::vector<double>& BlendF = Li.BlendF;
 		std::vector<double>& Bell = Li.Bell;
 		std::vector<uint32_t>& PutUpTo = Li.PutUpTo;
+		std::vector<uint32_t>& SamePlace = Li.SamePlace;
+		std::vector<uint32_t>& SameFacing = Li.SameFacing;
+		const size_t PlainCount = Reach > 0 ? N + Reach + 2 - PlainFrom : 0;
+		size_t NearPoint = 0; // (the kept point before the step asked last: the steps are asked in order)
 		if (Reach > 0)
 		{
-			const size_t Count = N + Reach + 2 - PlainFrom;
-			PlainX.resize(Count);
-			PlainY.resize(Count);
-			PlainF.resize(Count);
-			BlendX.resize(Count);
-			BlendY.resize(Count);
-			BlendF.resize(Count);
-			PutUpTo.resize(Count + 1);
+			Plain.resize(PlainCount);
+			PlainF.resize(PlainCount);
+			PutUpTo.resize(PlainCount + 1);
+			SamePlace.resize(PlainCount);
+			SameFacing.resize(PlainCount);
 			Bell.resize(Reach + 1);
 			for (size_t K = 0; K <= Reach; ++K)
 			{
@@ -7070,52 +7098,77 @@ namespace LandKit
 				Bell[K] = std::exp(-0.5 * U * U);
 			}
 			PutUpTo[0] = 0;
-			for (size_t R = 0; R < Count; ++R)
+			for (size_t R = 0; R < PlainCount; ++R)
 			{
-				PlaceAt(TimeOf(PlainFrom + R), PlainX[R], PlainY[R], PlainF[R]);
-				const bool bPut = R > 0 && std::hypot(PlainX[R] - PlainX[R - 1], PlainY[R] - PlainY[R - 1]) > 2.0;
+				PlainStep& P = Plain[R];
+				PlaceAt(TimeOf(PlainFrom + R), P.X, P.Y, PlainF[R], &NearPoint);
+				const PlainStep& Was = Plain[R > 0 ? R - 1 : 0];
+				const bool bPut = R > 0 && std::hypot(P.X - Was.X, P.Y - Was.Y) > 2.0;
 				PutUpTo[R + 1] = PutUpTo[R] + (bPut ? 1u : 0u);
-			}
-			for (size_t R = 0; R < Count; ++R)
-			{
-				double SX = 0.0, SY = 0.0, SW = 0.0, SS = 0.0, SC = 0.0;
-				const size_t A = R >= Reach ? R - Reach : 0, B = std::min(Count - 1, R + Reach);
-				for (size_t Q = A; Q <= B; ++Q)
-				{
-					const double Wt = Bell[Q > R ? Q - R : R - Q];
-					SX += PlainX[Q] * Wt;
-					SY += PlainY[Q] * Wt;
-					SW += Wt;
-					const double Turned = Wrap(PlainF[Q] - PlainF[R]);
-					SS += std::sin(Turned) * Wt;
-					SC += std::cos(Turned) * Wt;
-				}
-				BlendX[R] = SX / SW;
-				BlendY[R] = SY / SW;
-				BlendF[R] = std::atan2(SS, SC); // (her facing's blend, as a turn from her own facing that step)
+				// (how many steps on end before this one had the very same facing, and the very same facing and place)
+				SameFacing[R] = R > 0 && PlainF[R] == PlainF[R - 1] ? SameFacing[R - 1] + 1u : 0u;
+				SamePlace[R] = SameFacing[R] > 0 && P.X == Was.X && P.Y == Was.Y ? SamePlace[R - 1] + 1u : 0u;
+				P.Sin = SameFacing[R] > 0 ? Was.Sin : std::sin(PlainF[R]);
+				P.Cos = SameFacing[R] > 0 ? Was.Cos : std::cos(PlainF[R]);
 			}
 		}
+		// A step's blend, worked out only for the steps asked for (those round the ends are read, never blended). (26
+		// December: a sine and a cosine for every pair of steps within a bell, for every step, most of them of tanks that
+		// stood or held their heading, were half of what a piece of a live battle's news cost the vehicles; now a sine and
+		// a cosine a step, and none of it where nothing changes.) A tank that stands still right through this step's bell
+		// and the one before's keeps that step's blend, and one that holds her facing right through it has no turn.
+		// Against the old sum (BellByPairs): Normandy and Prokhorovka come out the same to the bit; in a crowded city and a
+		// desert some 900 of 317 million numbers differ in their last digit, by 0.0000000000002 at the most, none of them
+		// an event's. So a check here holds a largest difference, never an equal sum.
+		size_t BlendedAt = static_cast<size_t>(-1);
+		double BlendX = 0.0, BlendY = 0.0, BlendF = 0.0; // (her facing's blend, as a turn from her own facing that step)
+		auto Blend = [&](size_t R)
+		{
+			const size_t A = R >= Reach ? R - Reach : 0, B = std::min(PlainCount - 1, R + Reach);
+			const bool bWhole = B - A == 2 * Reach;
+			const bool bAsBefore = R == BlendedAt || (R == BlendedAt + 1 && bWhole && A > 0 && SamePlace[B] > 2 * Reach);
+			BlendedAt = R;
+			if (bAsBefore && !BellByPairs)
+			{
+				return;
+			}
+			double SX = 0.0, SY = 0.0, SS = 0.0, SC = 0.0, SW = 0.0;
+			for (size_t Q = A; Q <= B; ++Q)
+			{
+				const double Wt = Bell[Q > R ? Q - R : R - Q];
+				const PlainStep& P = Plain[Q];
+				SX += P.X * Wt;
+				SY += P.Y * Wt;
+				SS += (BellByPairs ? std::sin(Wrap(PlainF[Q] - PlainF[R])) : P.Sin) * Wt;
+				SC += (BellByPairs ? std::cos(Wrap(PlainF[Q] - PlainF[R])) : P.Cos) * Wt;
+				SW += Wt;
+			}
+			BlendX = SX / SW;
+			BlendY = SY / SW;
+			BlendF = BellByPairs ? std::atan2(SS, SC) : SameFacing[B] >= B - A ? 0.0 : Wrap(std::atan2(SS, SC) - PlainF[R]);
+		};
 		auto Placed = [&](size_t I, double& OutX, double& OutY, double& OutF)
 		{
-			if (Reach == 0 || I < PlainFrom || I - PlainFrom + 1 >= BlendX.size())
+			if (Reach == 0 || I < PlainFrom || I - PlainFrom + 1 >= PlainCount)
 			{
-				PlaceAt(TimeOf(I), OutX, OutY, OutF);
+				PlaceAt(TimeOf(I), OutX, OutY, OutF, &NearPoint);
 				return;
 			}
 			const size_t R = I - PlainFrom;
-			OutX = PlainX[R];
-			OutY = PlainY[R];
+			OutX = Plain[R].X;
+			OutY = Plain[R].Y;
 			OutF = PlainF[R];
 			const double T = TimeOf(I);
-			const size_t A = R >= Reach ? R - Reach : 0, B = std::min(BlendX.size() - 1, R + Reach);
+			const size_t A = R >= Reach ? R - Reach : 0, B = std::min(PlainCount - 1, R + Reach);
 			if ((Died >= 0.0 && T >= Died) || R == 0 || PutUpTo[B + 1] != PutUpTo[A + 1])
 			{
 				return;
 			}
 			const double Tail = Died >= 0.0 ? Clamp((Died - T) / (static_cast<double>(Reach) * Step), 0.0, 1.0) : 1.0;
-			OutX += (BlendX[R] - OutX) * Tail;
-			OutY += (BlendY[R] - OutY) * Tail;
-			OutF = Wrap(OutF + BlendF[R] * Tail);
+			Blend(R);
+			OutX += (BlendX - OutX) * Tail;
+			OutY += (BlendY - OutY) * Tail;
+			OutF = Wrap(OutF + BlendF * Tail);
 		};
 		double EaseX = 0.0, EaseY = 0.0, EaseF = 0.0;
 		for (size_t I = From; I < N; ++I)
@@ -7124,6 +7177,10 @@ namespace LandKit
 			{
 				Placed(I, X[I], Y[I], F[I]);
 				continue;
+			}
+			if (bTank && I + 1 != Hold)
+			{
+				continue; // (kept as the screen showed it: her new place there is asked only where the easing starts)
 			}
 			double NX = 0.0, NY = 0.0, NF = 0.0;
 			Placed(I, NX, NY, NF);
@@ -7324,6 +7381,7 @@ namespace LandKit
 		RawW.resize(N);
 		V.resize(N);
 		W.resize(N);
+		double FacingWas = 0.0, FacingSin = 0.0, FacingCos = 1.0; // (a step that faces as the one before keeps its sine and cosine)
 		for (size_t I = From >= 3 ? From - 3 : 0; I < N; ++I)
 		{
 			const size_t A = I > 0 ? I - 1 : 0, B = std::min(N - 1, I + 1);
@@ -7334,7 +7392,13 @@ namespace LandKit
 				continue;
 			}
 			const double Dt = static_cast<double>(B - A) * Step;
-			RawV[I] = ((X[B] - X[A]) * std::sin(F[I]) + (Y[B] - Y[A]) * std::cos(F[I])) / Dt;
+			if (F[I] != FacingWas)
+			{
+				FacingWas = F[I];
+				FacingSin = std::sin(F[I]);
+				FacingCos = std::cos(F[I]);
+			}
+			RawV[I] = ((X[B] - X[A]) * FacingSin + (Y[B] - Y[A]) * FacingCos) / Dt;
 			RawW[I] = Wrap(F[B] - F[A]) / Dt;
 		}
 		auto Soften = [N, From](const std::vector<double>& In, std::vector<double>& Out)

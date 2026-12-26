@@ -66,8 +66,9 @@
 	}
 
 	template <int Wide>
-	void Battle::LayBrisk(const BriskAsk& Ask, const BriskTable& Ring)
+	void Battle::LayBrisk(Pen& Quill, const BriskAsk& Ask, const BriskTable& Ring) const
 	{
+		THEATER_FX_PEN(Quill)
 		const double* const Cs = Ring.Cos;
 		const double* const Sn = Ring.Sin;
 		const Vec& AxisA = *Ask.AxisA;

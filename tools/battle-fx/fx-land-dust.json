@@ -1,0 +1,60 @@
+{
+  "what": "The dust behind moving vehicles as a film shows it (release 2, behind the land battle's row filmdust). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it each puff was a soft blot of one tone: a trail stood as a smooth glowing ball, and over sand the pass that keeps fire orange (M_FireSpread) turned the ball's thick middle yellow. The keys are read by Battle::ReadDust and used by Battle::RollDust; how much dust, how far and how long stays with dust.vehicles. It needs the filmed fires (landfire).",
+  "dust": {
+    "vehicles": {
+      "film": {
+        "_how": "Of every puff of dust.vehicles, the share haze stays a soft blot, haze_thick times as dense: the haze between the billows. The others are pieces of the filmed smoke, laid as the dust of a big gun's shot is (LayBlast). wide, low_wide: how wide a filmed piece is against the soft puff it takes the place of, the billows and the low skirts along the ground (a filmed piece is dense to its edge, a soft one only in its middle). flat, low_flat: how high it is against its width. dark, bright: a ground's own two colours, the folds and the sunny side, written for its grade; the sand's land at about 156,140,118 and 203,188,163 in the desert's (tools/battle-fx/land_grade.py), too dull for the pass that keeps fire orange to take them for fire (M_FireSpread). A ground with none takes its dust's colour: shade, shade_grey for its folds, a share of the dust's own brightness and how far toward its own grey; lit, lit_grey for its sunny side. ink, lit_ink: all of them, times this (the pictures' own shading takes some of it away again). sun_side: how much of the sun it takes. alpha: how whole a piece is before it is torn to rags; sheer: how much of what is behind it a whole one hides. turn: how far a piece may lean (radians). from: where in the smoke's film a piece starts, a share of it, past its first pictures, which are one smooth ball; roll_s: how soon it rolls through half of it. drawn: how long an old piece is drawn out down the wind. fade_in_s, fade_in_slow_s: how soon a piece has swollen out of the ground, behind a vehicle at full speed and one just moving. lean: this and the ground's own share of dust (by_ground), 1 at the most, is how much of a piece there is, in how whole it is and in how much it hides. most_thin: a far trail thinned further than this keeps the soft puffs. Every key has a default in TheaterFxCore.h (DustLook).",
+        "on": 1,
+        "wide": 0.75,
+        "low_wide": 0.7,
+        "flat": 0.7,
+        "low_flat": 0.4,
+        "shade": 0.62,
+        "shade_grey": 0.25,
+        "lit": 1.0,
+        "lit_grey": 0.1,
+        "ink": 1.0,
+        "lit_ink": 1.2,
+        "sun_side": 1.0,
+        "turn": 0.4,
+        "fade_in_s": 0.2,
+        "fade_in_slow_s": 1.0,
+        "lean": 0.25,
+        "roll_s": 3.0,
+        "haze": 0.3,
+        "haze_thick": 0.45,
+        "drawn": [
+          1.1,
+          1.6
+        ],
+        "from": [
+          0.14,
+          0.36
+        ],
+        "alpha": [
+          0.45,
+          0.7
+        ],
+        "sheer": [
+          0.6,
+          0.85
+        ],
+        "most_thin": 1.6,
+        "dark": {
+          "sand": [
+            176,
+            157,
+            133
+          ]
+        },
+        "bright": {
+          "sand": [
+            230,
+            202,
+            162
+          ]
+        }
+      }
+    }
+  }
+}

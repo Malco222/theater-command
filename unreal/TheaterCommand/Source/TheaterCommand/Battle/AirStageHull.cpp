@@ -113,6 +113,7 @@ ShipRock::Lean AAirStage::RideWaves(const FShip& Ship, double Now, double Off, d
 	Her.Speed = Speed;
 	Her.Came = Came;
 	Her.bAfloat = Ship.How.IsEmpty();
+	Her.How = TCHAR_TO_UTF8(*Ship.How);
 	Known->bNow = true;
 	const ShipRock::Lean Waves = AirHullSea::Carry(HullWaves->Scene.Carrier(), Now, Her);
 	const ShipRock::Lean Blows = Ship.Rocks.Moving(Now) ? Ship.Rocks.Lies(BodyOf(Ship), Now, 0.0) : ShipRock::Lean();
