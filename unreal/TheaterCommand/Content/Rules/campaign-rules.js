@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a5f083db4 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1a08b1127 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -66894,6 +66894,27 @@
     return `Worn out: ${pct21}% weaker${months7 ? ` after ${months7} ${months7 === 1 ? "month" : "months"} in the line` : ""}. A month at rest brings it back.`;
   }
 
+  // ../../data/campaign/openfront.json
+  var openfront_default = {
+    _about: "Armies go where they can advance (release 2, src/campaign/openfront.ts; off unless the switch is thrown). When a computer staff closes its army up to the front (ai.ts advance), an enemy province beyond its stores (game.ts pastStores, the whole-world map beyond Europe) with no enemy troops in it draws nobody. A stretch of front whose every enemy province is such ground is no front for closing up; the army there closes up to the nearest stretch where it can advance or where enemy troops face it. The defence still answers any enemy corps that comes beside its ground.",
+    _leave: "Countries the rule leaves alone.",
+    leave: []
+  };
+
+  // ../../src/campaign/openfront.ts
+  var OPENFRONT = openfront_default;
+  var openFrontOn = (g2) => g2.flags.open === 1 && g2.flags.openfront === 1;
+  function setOpenFront(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.openfront = 1;
+    else delete g2.flags.openfront;
+    return openFrontOn(g2) === on2;
+  }
+  var openFrontFor = (g2, nat) => openFrontOn(g2) && nat !== g2.human && !OPENFRONT.leave.includes(nat) && !!g2.nations[nat]?.alive;
+  function openFrontHelp(g2) {
+    return openFrontOn(g2) ? "On. A computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across." : "Off. A computer country sends its armies to the nearest border, even an empty one it cannot supply an advance across.";
+  }
+
   // ../../src/campaign/ai.ts
   var PLAN = plan_historical_default;
   var waits2 = (g2, c) => g2.waits !== void 0 && waitsForStorm(g2, c);
@@ -70413,6 +70434,8 @@
     const atFront3 = new Uint8Array(N2);
     const noRoomForDivision = (r) => !roomForDivision(g2, r, nat, placed(g2, r, nat).length);
     const q = [];
+    const movesOnly = openFrontFor(g2, nat);
+    const dummies = movesOnly ? rubberSeen(g2, nat) : null;
     for (const r of g2.regions) {
       if (scope ? !scope.has(r.id) || !allied(g2, nat, ctl(g2, r)) : ctl(g2, r) !== nat || aside(g2, r, nat)) continue;
       if (entrusted.has(r.id) || given.has(r.id)) continue;
@@ -70420,6 +70443,7 @@
       for (const j of r.nb) {
         const t = g2.regions[j];
         if (!enemies.has(ctl(g2, t)) || !atWar(g2, nat, ctl(g2, t)) || halt.has(t.name)) continue;
+        if (movesOnly && pastStores(g2, nat, t) && !hostileUnits(g2, t, nat).length && !dummies.has(j)) continue;
         if (t.fort && t.fort.vs.includes(r.owner) && t.fort.lv >= 2 && worksAgainst(g2, t, nat)) walled = true;
         else open5 = true;
       }
@@ -170527,6 +170551,8 @@
       // (release 2, shipsout.ts: armies overseas set out)
       farquay: farQuayOn(s),
       // (release 2, farquay.ts: conquerors take to the sea)
+      openfront: openFrontOn(s),
+      // (release 2, openfront.ts: fronts that can move)
       twooceans: twoOceansOn(s),
       // (release 2, twooceans.ts: an army for two oceans)
       isleguard: isleGuardOn(s),
@@ -182905,6 +182931,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       note5 = shipsOutHelp(s);
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
+    if (part2[0] === "openfrontrule") {
+      const on2 = part2[1] === "on";
+      ok4 = setOpenFront(s, on2);
+      note5 = openFrontHelp(s);
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
     if (part2[0] === "farquayrule") {
       const on2 = part2[1] === "on";
       ok4 = setFarQuay(s, on2);
@@ -184948,6 +184980,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     shipsoutrule: (s) => setShipsOut(s, true),
     // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
     farquayrule: (s) => setFarQuay(s, true),
+    // (Release 2, openfront.ts: fronts that can move; switched in any month.)
+    openfrontrule: (s) => setOpenFront(s, true),
     // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
     sidewarrule: (s) => setSideWar(s, true),
     // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
