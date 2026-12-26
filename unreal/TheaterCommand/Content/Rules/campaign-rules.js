@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6ab90e0a1 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 39f1bbd38 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -59018,8 +59018,8 @@
     neutral: { court: 0.6, per: 15, most: 2 },
     _deter: "How likely a computer country's staff is to open a war of its own on him, as a share of what it would be: a friend, and a country that sees an enemy.",
     deter: { friend: 0.4, enemy: 1.35 },
-    _part: "How much of the war a member of an alliance carries: the enemy divisions that stand against it, and the last 'look' months' attacks, defences, air raids and sea battles against enemies it shares, and the promises it has kept or has open. Set against the size of its army, and beside what its allies carry for the size of theirs. Under 'light' of theirs he is fading, unless the war is younger than 'young' months, the enemy stands in his own country, or his army is under 'least' divisions. 'full' of theirs, 'after' months running, is noted to his credit. And whatever the enemy does to him, 'quiet' months without a blow of his own at an enemy of the alliance (an attack, a raid, a sea battle he sought, a promise kept or still open) is fading too, and is never 'full'.",
-    part: { look: 3, attack: 4, defence: 2, raid: 0.6, sea: 2, pledge: 8, light: 0.4, full: 0.9, after: 3, young: 4, least: 6, floor: 0.02, quiet: 6 },
+    _part: "How much of the war a member of an alliance carries: the enemy divisions that stand against it, and the last 'look' months' attacks, defences, air raids and sea battles against enemies it shares, and the promises it has kept or has open. Set against the size of its army, and beside what its allies carry for the size of theirs. Under 'light' of theirs he is fading, unless the war is younger than 'young' months, the enemy stands in his own country, or his army is under 'least' divisions. 'full' of theirs, 'after' months running, is noted to his credit. And whatever the enemy does to him, 'quiet' months without a blow of his own at an enemy of the alliance (an attack, a raid, a sea battle he sought, a promise kept or still open) is fading too, and is never 'full': unless he carries 'most' of the whole alliance's work in those months, attacking or holding, or his allies do next to nothing themselves.",
+    part: { look: 3, attack: 4, defence: 2, raid: 0.6, sea: 2, pledge: 8, light: 0.4, full: 0.9, after: 3, young: 4, least: 6, floor: 0.02, quiet: 6, most: 0.5 },
     _calls: "After 'idle' months of it an ally may call on him: no sooner than 'gap' months after the last call, one that sees an enemy never (it has given up on him). The chance a month is 'base' and 'need' more for one with its back to the wall. An ally whose own war goes well shrugs instead (its need under 'calm'), and says so once: every place it took from the enemy in the months counted, less those it lost, takes 'tide' off its need. Its answer waits 'wait' months.",
     calls: { idle: 3, gap: 4, base: 0.2, need: 0.7, danger: 0.45, calm: 0.25, wait: 1, tide: 0.15 },
     _help: "The other way round: an ally that sees a friend sends goods of its own accord once he is hard pressed himself: at a need of 'from', every 'gap' months at the soonest, for 'months'.",
@@ -59299,8 +59299,8 @@
     chance: { from: 0.6, sure: 1.4, least: 0.85, going: 0.75 },
     _cost: "What an attack costs an ally: 'blood' whatever its size, 'share' more the larger the part of its army it takes ('force' corps make an attack); 'thin' for each whole part its odds fall short of what it asks; 'fear' with the enemy on its own land; 'wish' of what it would sooner go for. Where its general offensive already runs on that front only 'going' of the cost counts.",
     cost: { blood: 1.6, share: 4, force: 5, thin: 12, fear: 4, wish: 0.7, going: 0.35, busy: 0.6 },
-    _land: "A landing from the sea against an enemy (only where second fronts go by the map, secondfront.json): promised for 'months'. It gets 'worth' of the shore its staff has its eye on, and 'plan' where its staff means to land there by itself; it gives 'blood', 'share' more the larger a part of its army lands ('force' corps where nothing else is known), and 'troops' or 'sea' where its staff's last look found the beaches or the crossing too dangerous. 'tied': what an attack of the player's on the same enemy is worth to it besides, since the troops it holds cannot stand behind the beaches.",
-    land: { months: 6, worth: 0.8, plan: 1.2, blood: 2, share: 5, force: 3, troops: 1.2, sea: 1, tied: 1.4 },
+    _land: `A landing from the sea against an enemy (only where second fronts go by the map, secondfront.json): promised for 'months'. It gets 'worth' of the shore its staff has its eye on, and 'plan' where its staff means to land there by itself; it gives 'blood', 'share' more the larger a part of its army lands ('force' corps where nothing else is known), and 'troops' or 'sea' where its staff's last look found the beaches or the crossing too dangerous. 'tied': what an attack of the player's on the same enemy is worth to it besides, since the troops it holds cannot stand behind the beaches. 'fair': an ally asks the player for a landing only where his own staff gives the force on the quay at least this chance to take the beach (his landing card's "The odds favour you") and would not expect it to be gone three months on.`,
+    land: { months: 6, worth: 0.8, plan: 1.2, blood: 2, share: 5, force: 3, troops: 1.2, sea: 1, tied: 1.4, fair: 0.6 },
     _shore: "A landing at one shore of the Pacific (pledges.ts, 'named'), promised for the 'months' of a landing. It gets 'worth' of what the shore is worth to it, and 'plan' of a landing where its staff has its eye on it already; it gives 'blood', 'share' more the larger a part of its army lands, 'trouble' where the sea, the sky or the way back is against it, and 'wish' of what the shore it wants most is worth more. 'tied': what an attack of the player's on the same enemy is worth to it besides.",
     shore: { worth: 0.9, blood: 1.6, share: 5, trouble: 0.8, wish: 0.5, tied: 0.8 },
     _war: "Asking an ally into a war it stands aside from (joinwar.ts, behind its own switch, the flag 'joinwar'). Its staff counts its free divisions for each one it would meet: under 'hopeless' it goes at no price, at 'need' it finds the numbers fair ('thin' for what is missing), and its chance of the ground runs from nothing at 'from' to certain at 'sure'. It gets 'prize' of the three places it wants most ('more': what the second and third count beside the first; 'beach': where it would have to land; 'colony': beside a colony of its own and not its home; 'deep': how many provinces beyond the frontier it looks, each counting 'step' of the one before), 'frontier' for an army it is rid of on its border, 'plan' where its staff thought of that war itself, and up to 'ripe' more the nearer that war is to coming without anybody asking (Italy waits for France to break; then the promise is likelier kept too: trust 'soon'), 'next' the nearer the player is to falling. It gives 'blood', 'share' of the part of its army that must go, 'second' for a second war beside one it has, 'busy' of the part of its army that war holds, 'peace' where it is at war with nobody. With the enemy on its own land ('home') or its army held ('held') it says not yet; 'slack': how much further things must go before it takes back a word given. 'ready': the months more than for an attack before it can go; 'push': the months its first offensive is pressed; 'least': the divisions that make an enemy worth a declaration.",
@@ -84039,11 +84039,12 @@
     const mine6 = row2[0], its = work2 - mine6.work, theirs = army2 - mine6.army > 0 ? its / (army2 - mine6.army) : 0;
     const even = theirs > P2.floor ? mine6.work / mine6.army / theirs : 1;
     const since = Math.min(...foes.map((e) => Math.max(g2.flags[`war:${me}:${e}`] ?? -99, g2.flags[`war:${e}:${me}`] ?? -99)));
-    const home2 = g2.regions.some((r) => r.owner === me && !r.overseas && (atWar(g2, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, me, u.nat))));
+    const home2 = g2.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 0) && (atWar(g2, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, me, u.nat))));
     const led2 = allies.every((a) => patronOf(a) === me);
     const excuse = home2 ? "The enemy stands in your own country, and nobody asks more of you." : g2.turn - Math.max(1, since) < P2.young ? "This war is young, and nobody counts yet." : mine6.army < P2.least ? "Your army is small, and nobody asks more of you." : led2 ? "Your allies follow where you lead, and nobody counts your part." : null;
     const idle = foes.length && !excuse && !(g2.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g2.turn - Math.max(lastBlow(g2, me, foes), since) : 0;
-    const still = !(theirs > P2.floor), quiet2 = !still && idle >= P2.quiet ? idle : 0;
+    const still = !(theirs > P2.floor), most = work2 > 0 && mine6.work / work2 >= P2.most;
+    const quiet2 = !still && !most && idle >= P2.quiet ? idle : 0;
     return { all, even, light: !excuse && (even < P2.light || quiet2 > 0), full: !led2 && even >= P2.full && !quiet2 && mine6.work / mine6.army > P2.floor, excuse, quiet: quiet2, still };
   }
   function tideOf(g2, nat) {
@@ -84417,9 +84418,12 @@
   }
   var shoresOf3 = /* @__PURE__ */ new WeakMap();
   function shoresOfMine(g2) {
+    return [...quaysOfMine(g2).keys()];
+  }
+  function quaysOfMine(g2) {
     const me = g2.human, R3 = readingOf(g2, me), had = shoresOf3.get(R3);
     if (had) return had;
-    const out = /* @__PURE__ */ new Set();
+    const out = /* @__PURE__ */ new Map();
     let left2 = g2.nations[me].sealift > 0 ? g2.regions.filter((r) => r.seas.length > 0 && atWar(g2, me, fieldCtrl(g2, r))) : [];
     const seen2 = /* @__PURE__ */ new Set(), foot = (r) => r.units.filter((c) => c.nat === me && !c.dead && c.kind !== "fort");
     const quays = g2.regions.filter((r) => r.port && r.seas.length > 0 && foot(r).length >= 2).sort((a, b) => foot(b).length - foot(a).length || a.id - b.id);
@@ -84431,14 +84435,41 @@
       const cs = foot(q).slice(0, 2);
       left2 = left2.filter((t) => {
         if (whyNotLand(g2, cs, t) !== null) return true;
-        out.add(t.id);
+        out.set(t.id, q.id);
         return false;
       });
     }
-    const ids2 = [...out].sort((a, b) => a - b);
-    shoresOf3.set(R3, ids2);
-    return ids2;
+    const sorted = new Map([...out].sort((a, b) => a[0] - b[0]));
+    shoresOf3.set(R3, sorted);
+    return sorted;
   }
+  var landReads = /* @__PURE__ */ new WeakMap();
+  function landingRead(g2, shore) {
+    const me = g2.human, R3 = readingOf(g2, me), q = quaysOfMine(g2).get(shore);
+    if (q === void 0) return null;
+    let reads3 = landReads.get(R3);
+    if (!reads3) landReads.set(R3, reads3 = /* @__PURE__ */ new Map());
+    const had = reads3.get(shore);
+    if (had !== void 0) return had;
+    const t = g2.regions[shore], foot = g2.regions[q].units.filter((c) => c.nat === me && !c.dead && c.kind !== "fort");
+    const fresh6 = foot.filter((c) => c.town === void 0 && c.ap >= Math.min(4, c.apMax)).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id);
+    let cs = null;
+    for (let k = Math.min(fresh6.length, STACK); k >= 2 && !cs; k--) if (whyNotLand(g2, fresh6.slice(0, k), t) === null) cs = fresh6.slice(0, k);
+    cs ?? (cs = foot.slice(0, 2));
+    const p = planLanding(g2, cs, t);
+    let read5 = null;
+    if (!p.why) {
+      const worn = p.defended && !!p.assess && !p.air && !p.surprise && p.risk > 0;
+      const fought2 = !p.defended || !p.assess ? null : worn ? assess(g2, afterCrossing(cs, p.risk), t, landingOpts(g2, cs, t)) : p.assess;
+      read5 = { take: fought2 ? chanceOn(fought2.odds, fought2.dice) : 1, after: ashoreSays(g2, cs, t, me, ghostsOf(g2, me))?.tone ?? null, corps: cs.length };
+    }
+    reads3.set(shore, read5);
+    return read5;
+  }
+  var fairLanding = (g2, shore) => {
+    const L3 = landingRead(g2, shore);
+    return !!L3 && L3.take >= M2.land.fair && L3.after !== "lost";
+  };
   function landingOf(g2, nat, e) {
     const S6 = landingsOn(g2) ? g2.council?.sea : void 0;
     if (!S6) return null;
@@ -85043,9 +85074,10 @@
     const from2 = countsFrom(v);
     return blowsMade(g2, v, from2) > (from2 === v.made ? v.was ?? 0 : 0);
   };
+  var NO_WAY = "no road or sea lane is open";
   function send2(g2, v) {
     const a = g2.nations[v.by], good = v.good, amt = v.amt, way = tradeRoute(g2, v.by, v.to);
-    if (way.way === "none") return "no road or sea lane is open";
+    if (way.way === "none") return NO_WAY;
     if (good === "pp") {
       if (a.pp < amt) return "the treasury did not have it";
       a.pp -= amt;
@@ -85169,18 +85201,30 @@
           delete v.then;
           v.first = g2.turn;
         }
-        const why = send2(g2, v);
-        if (why) {
+        const why = send2(g2, v), stuff = v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies";
+        if (why === NO_WAY) {
+          if (v.shut) {
+            close2(g2, v, "off");
+            headline(g2, "info", mine6 ? `The ${stuff} you promised ${The2(g2, ally)} cannot reach it: for a second month ${why}. Your promise falls away, and nobody is blamed.` : `${who} cannot send you the ${stuff} it promised: for a second month ${why}. Its promise falls away.`, ally, void 0, { head: mine6 ? `Your promise to ${The2(g2, ally)} falls away` : `${who}'s promise to you falls away` });
+          } else {
+            v.shut = 1;
+            headline(g2, "info", mine6 ? `Nothing went to ${The2(g2, ally)} this month: ${why}. If the way is still shut next month, your promise falls away.` : `${who} sent you nothing this month: ${why}.`, ally);
+          }
+        } else if (why) {
+          delete v.shut;
           if (v.late) {
             if (mine6) {
               close2(g2, v, "broken");
-              headline(g2, "event", `${who} did not get the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"} you promised for a second month: ${why}. It will ask for more next time.`, ally, void 0, { head: `You broke your word to ${The2(g2, ally)}` });
+              headline(g2, "event", `${who} did not get the ${stuff} you promised for a second month: ${why}. It will ask for more next time.`, ally, void 0, { head: `You broke your word to ${The2(g2, ally)}` });
             } else broke(g2, v, `For a second month ${why}.`);
           } else {
             v.late = 1;
             headline(g2, "info", mine6 ? `Nothing went to ${The2(g2, ally)} this month: ${why}. Miss it twice and your word is broken.` : `${who} sent you nothing this month: ${why}.`, ally);
           }
-        } else if (v.sent >= v.months) close2(g2, v, "kept");
+        } else {
+          delete v.shut;
+          if (v.sent >= v.months) close2(g2, v, "kept");
+        }
       } else if (v.kind === "ground" && mine6) {
         const r = g2.regions[v.at];
         if (r.ctrl === ally) {
@@ -85207,6 +85251,15 @@
       close2(g2, v, "off");
       if (!void_.has(v.to)) headline(g2, "info", `${Name2(g2, v.to)}'s promise to you fell away, and what you promised it in return falls away with it.`, v.to, void 0, { head: `Your deal with ${The2(g2, v.to)} is off` });
       void_.add(v.to);
+    }
+    const back = /* @__PURE__ */ new Set();
+    for (const v of B3.pledges) {
+      if (v.end || v.to !== me) continue;
+      const his2 = B3.pledges.filter((x) => x.deal === v.deal && x.by === me && x.to === v.by);
+      if (!his2.length || his2.some((x) => x.end !== "off")) continue;
+      close2(g2, v, "off");
+      if (!back.has(v.by)) headline(g2, "info", `Your promise to ${The2(g2, v.by)} fell away, and what it promised you in return falls away with it.`, v.by, void 0, { head: `Your deal with ${The2(g2, v.by)} is off` });
+      back.add(v.by);
     }
     if (void_.size && B3.letters) B3.letters = B3.letters.filter((l) => !(l.due && void_.has(l.nat) && !B3.pledges.some((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat)));
     B3.pledges = B3.pledges.filter((v) => !v.end || g2.turn - (v.ended ?? 0) < M2.memory);
@@ -85299,14 +85352,15 @@
       out.push({ x, v: offered(g2, nat, x).v });
     }
     if (landingsOn(g2)) {
-      let best = null;
+      const could = [];
       const seen2 = armiesSeen(g2, me);
       for (const id of shoresOfMine(g2)) {
         const r = g2.regions[id], foe = fieldCtrl(g2, r), w = worthTo(g2, me, r);
         if (r.overseas || !r.nb.length || !foesWith(g2, nat).includes(foe) || facing4(g2, nat, foe) < M2.table.face || blowAt(g2, me, id)) continue;
         if (seen2.reduce((s, a) => a.reg === id && !a.mine ? s + a.corps : s, 0) >= M2.land.force) continue;
-        if (!best || w > best.w) best = { r, w };
+        could.push({ r, w });
       }
+      const best = could.sort((a, b) => b.w - a.w || a.r.id - b.r.id).find((c) => fairLanding(g2, c.r.id)) ?? null;
       if (best) {
         const x = { kind: "strike", at: best.r.id, enemy: fieldCtrl(g2, best.r), by: g2.turn + 3 };
         out.push({ x, v: offered(g2, nat, x).v + 0.5 });
@@ -85325,6 +85379,19 @@
       const w = weigh4(g2, nat, [x], [ask]);
       return !w.stop && !w.going && w.sum >= 0;
     }) ?? null;
+  }
+  function staffOn(g2, l) {
+    const a = l.asks[0], me = g2.human;
+    if (a.kind !== "strike" || a.at === void 0) return "";
+    const where3 = at(g2, a.at), b = blowAt(g2, me, a.at);
+    if (b) return `Your staff gives an attack on ${where3} odds of ${b.odds.toFixed(1)} to 1 today.`;
+    if (!landingsOn(g2)) return "";
+    const L3 = landingRead(g2, a.at);
+    if (!L3) return `Your staff sees no force of yours on a quay that could sail for ${where3} today.`;
+    const force5 = `the ${["no", "one", "two", "three", "four", "five"][L3.corps] ?? L3.corps} corps on your quay`, pct21 = Math.min(99, Math.max(1, Math.round(L3.take * 100)));
+    const take3 = L3.take >= 0.9995 ? `is sure ${force5} could take ${where3} today` : L3.take <= 5e-4 ? `gives ${force5} no chance to take ${where3} today` : `gives ${force5} about ${pct21} in 100 to take ${where3} today`;
+    const after2 = L3.take <= 5e-4 ? "" : L3.after === "holds" ? ", and would expect to hold it" : L3.after === "even" ? ", and calls holding it an even thing" : L3.after === "lost" ? ", and would not expect them to be still ashore three months on" : "";
+    return `Your staff ${take3}${after2}.`;
   }
   function letterWords(g2, l) {
     if (l.call) return callWords(g2, l);
@@ -85515,7 +85582,18 @@
   }
   function ownPeaces(g2) {
     const me = g2.human, B3 = nameBook(g2), now2 = g2.nations[me]?.alive ? g2.nations[me].atWar.filter((e) => g2.nations[e]?.alive) : [];
-    for (const e of B3.foes ?? []) {
+    if (!g2.nations[me]?.alive || g2.nations[me].dormant) {
+      delete B3.foes;
+      delete B3.brought;
+      return;
+    }
+    const signed = [];
+    for (const k of Object.keys(g2.flags)) {
+      if (!k.startsWith("parley:truce:") || g2.flags[k] < g2.turn - 1) continue;
+      const [, , a, b] = k.split(":"), e = a === me ? b : b === me ? a : "";
+      if (e && !B3.foes?.includes(e)) signed.push(e);
+    }
+    for (const e of [...B3.foes ?? [], ...signed]) {
       if (now2.includes(e) || !g2.nations[e]?.alive) continue;
       const left2 = leftFighting(g2, e).filter((x) => !B3.deeds.some((d) => (d.kind === "sidePeace" || d.kind === "leftIn") && d.to?.includes(x) && g2.turn - d.turn < NAME2.alone.rest * 2)).sort((a, b) => fieldArmy(g2, b) - fieldArmy(g2, a));
       if (!left2.length) continue;
@@ -122385,7 +122463,7 @@
   var COMES_FIRST = " comes first.";
   var TOO_STRONG = `${SET_ASIDE}the enemy there is too strong for now`;
   var IN_PERIL = `${SET_ASIDE}your own country is in danger`;
-  var NO_WAY = `${SET_ASIDE}no road or ship of yours reaches it now`;
+  var NO_WAY2 = `${SET_ASIDE}no road or ship of yours reaches it now`;
   var frontFirst = (g2, foe) => `${SET_ASIDE}the war with ${theName(g2.nations[foe])}${COMES_FIRST.slice(0, -1)}`;
   var AIM_LEFT = "was not taken up";
   var aimOnlyLeft = (lines2) => lines2.some((t) => t.indexOf(`${AIM_NEWS}${AIM_LEFT}: `) >= 0 || t.indexOf(COMES_FIRST) >= 0 || t.indexOf(TOO_STRONG) >= 0) && !lines2.some((t) => t.indexOf(`${AIM_NEWS}is won: `) >= 0 || t.indexOf(WAR_CAME) >= 0);
@@ -122435,7 +122513,7 @@
       tell6(g2, nat, TOO_STRONG, wordsOf2(g2, nat, a).title, a.at);
       return null;
     }
-    const lost = st === "done" ? "" : OUTWARD.includes(a.row.id) && inPeril2(g2, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g2, nat, g2.regions[a.at]) ? NO_WAY : "";
+    const lost = st === "done" ? "" : OUTWARD.includes(a.row.id) && inPeril2(g2, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g2, nat, g2.regions[a.at]) ? NO_WAY2 : "";
     if (lost) {
       close4(4);
       tell6(g2, nat, lost, wordsOf2(g2, nat, a).title, a.at);
@@ -126637,14 +126715,17 @@
     }
   }
   function letters(g2) {
-    return (g2.council?.letters ?? []).map((l) => ({
-      id: l.id,
-      nat: l.nat,
-      name: bare3(g2, l.nat),
-      text: letterWords(g2, l),
-      // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
-      buttons: l.call ? [btn2("COUNT ON ME", `table:letter:${l.id}:1`, "You give your word. Keep it, and the whole alliance hears of it."), btn2("NOT NOW", `table:letter:${l.id}:0`, l.call >= NAME2.calls.danger * 100 ? "It is in danger, and will remember that you said no. Saying nothing at all is worse." : "It will manage. Saying nothing at all is worse.")] : [btn2("AGREE", `table:letter:${l.id}:1`, l.due ? "You pay back the favor." : "You shake hands on it."), btn2("TURN DOWN", `table:letter:${l.id}:0`, l.due ? "You owe it this. Turning it down breaks your word." : "It bears no grudge.")]
-    }));
+    return (g2.council?.letters ?? []).map((l) => {
+      const staff = staffOn(g2, l), yes = (words3) => staff ? `${words3} ${staff}` : words3;
+      return {
+        id: l.id,
+        nat: l.nat,
+        name: bare3(g2, l.nat),
+        text: letterWords(g2, l),
+        // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
+        buttons: l.call ? [btn2("COUNT ON ME", `table:letter:${l.id}:1`, yes("You give your word. Keep it, and the whole alliance hears of it.")), btn2("NOT NOW", `table:letter:${l.id}:0`, l.call >= NAME2.calls.danger * 100 ? "It is in danger, and will remember that you said no. Saying nothing at all is worse." : "It will manage. Saying nothing at all is worse.")] : [btn2("AGREE", `table:letter:${l.id}:1`, yes(l.due ? "You pay back the favor." : "You shake hands on it.")), btn2("TURN DOWN", `table:letter:${l.id}:0`, l.due ? "You owe it this. Turning it down breaks your word." : "It bears no grudge.")]
+      };
+    });
   }
   function couldWords(g2, nat) {
     const c = couldDo(g2, nat), rest = [...c.land.length ? [`land by sea against ${nm2(g2, c.land[0])}`] : [], ...c.shores.length ? [`land at ${at4(g2, c.shores[0])}`] : [], ...c.lend ? ["send you troops"] : [], ...c.hold ? ["hold its own line"] : [], ...c.goods ? ["send money or stores"] : []];
