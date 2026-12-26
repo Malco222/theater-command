@@ -25,7 +25,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
-interface Row { part: string; id: string; own: boolean; key: string; name: string; why: string; n: number; cost: number; ready: string; turns: number; state: string; less: string; more: string; swap: string; swapAct: string; here: number; step: string }
+interface Row { part: string; id: string; own: boolean; key: string; name: string; why: string; n: number; cost: number; ready: string; turns: number; state: string; less: string; more: string; swap: string; swapAct: string; swapWhen: string; here: number; step: string }
 interface Card { plan: string; name: string; say: string; rows: Row[]; on: boolean; can: boolean; why: string; label: string; act: string; under: string; works: { name: string; cost: number }[]; n: number; total: number; turns: number; ready: string; here: number; share: number; call: { label: string; terms: string; act: string; can: boolean } | null; reset: string }
 interface Under { id: number; plan: string; name: string; ready: string; turns: number; n: number; here: number; share: number; act: string; open: number; rows: { id: string; name: string; n: number; here: number; state: string; step: string }[] }
 interface Board { units: { key: string; id: string; state: string; city: number; needs: { ok: boolean; k: string; text: string; tail: string; fix: unknown }[] }[]; wishes?: { key: string }[]; forces?: Card[]; underWay?: Under[]; plans: { id: string }[] }
@@ -110,6 +110,9 @@ describe('the card', () => {
     // Another unit in the place of one, and the same press again brings the first back.
     const tanks = f.rows[0];
     expect(tanks.swap).toBe('heavy tanks');
+    // (What he cannot order today is offered with its month: the screens' look of 26 December 2026.)
+    const other = board().units.find((u) => u.id === 'heavy')!;
+    expect(tanks.swapWhen).toMatch(other.state === 'ready' ? /^$/ : /^[A-Z][a-z]{2} \d{4}$/);
     act(tanks.swapAct);
     expect(force('break').rows[0]).toMatchObject({ part: 'tanks', id: 'heavy', swap: 'tanks' });
     expect(force('break').turns).toBeGreaterThan(f.turns);

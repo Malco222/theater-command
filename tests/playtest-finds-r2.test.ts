@@ -115,7 +115,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
   it('counts the months a standing job is shown as each opens, keeps the count in a save and not in the war, and forgets it in a new war', () => {
     board();
     start('GER');
-    expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(true);
+    expect(todo().some((r) => /^YOU CAN PAY FOR/.test(r.t))).toBe(true);
     expect(stoodIn(game())).toBeUndefined();
     TC().endMonth();
     expect(stoodIn(game())?.towns).toBe(1);
@@ -138,11 +138,11 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const g = game();
     g.nations.GER.pp = planKeeps(g, 'GER');
     expect(TC().load(saveGame(g))).toBeTruthy();
-    expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(false);
+    expect(todo().some((r) => /^YOU CAN PAY FOR/.test(r.t))).toBe(false);
     // The next month opens with its income, the row is back (among the chores: the French beside the Saar take a row of
     // their own by now, arrived.ts), and it was left a second month: it is not a new job.
     TC().endMonth();
-    expect(todo().some((r) => /WORTH BUILDING IN$|CHORES WAIT$/.test(r.t))).toBe(true);
+    expect(todo().some((r) => /^YOU CAN PAY FOR|CHORES WAIT$/.test(r.t))).toBe(true);
     expect(stoodIn(game())?.towns).toBe(2);
   }, 240000);
 
@@ -170,7 +170,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     expect(TC().load(saveGame(built))).toBeTruthy();
     TC().endMonth();
     expect(stoodIn(game())).toMatchObject({ towns: 1, ruins: 10 });
-    expect(todo().some((r) => /WORTH BUILDING IN/.test(r.t))).toBe(true);
+    expect(todo().some((r) => /^YOU CAN PAY FOR/.test(r.t))).toBe(true);
 
     // A town repaired this month: the damaged towns' job was done, and the one still damaged is a new job next month.
     const mended = loadGame(saveGame(g))! as Game;
@@ -197,10 +197,10 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const heap = rows.at(-1)!;
     expect(heap.t, rows.map((r) => r.t).join(' | ')).toBe('2 STANDING JOBS');
     expect(heap.tip).toContain(`${townName(berlin)} is damaged (DAMAGED TOWNS)`);
-    expect(heap.tip).toMatch(/towns are worth building in \(BUILD\)/); // (find 5 of the campaign playtest of 24 December 2026)
+    expect(heap.tip).toMatch(/you can pay for \d+ buildings \(BUILD\)/); // (find 5 of the campaign playtest of 24 December 2026)
     expect(heap.tip).toMatch(/Click to open the first\.$/);
     expect(heap.k).toBe('page:repairs');
-    expect(rows.filter((r) => /WORTH BUILDING IN$| IS DAMAGED$| TOWNS DAMAGED$/.test(r.t))).toEqual([]);
+    expect(rows.filter((r) => /^YOU CAN PAY FOR| IS DAMAGED$| TOWNS DAMAGED$/.test(r.t))).toEqual([]);
 
     // Shown fresh at three openings is not yet left for three months: both stand as they did.
     const h = loadGame(saveGame(g))! as Game;
@@ -218,7 +218,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const after = todo();
     expect(after.some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(after.at(-1)!.t).toMatch(/ IS DAMAGED$/);
-    expect(after.at(-2)!.t).toMatch(/WORTH BUILDING IN$/);
+    expect(after.at(-2)!.t).toMatch(/^YOU CAN PAY FOR/);
 
     // A save's count that does not read right is not believed.
     const bad = loadGame(saveGame(g))! as Game;
@@ -244,7 +244,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
       return todo();
     };
     const DAMAGE = / TOWNS DAMAGED$| TOWNS IN RUINS$/;
-    const fresh = (rows: Todo[]): boolean => { const i = rows.findIndex((r) => DAMAGE.test(r.t)); return i >= 0 && i < rows.findIndex((r) => /WORTH BUILDING IN/.test(r.t)); };
+    const fresh = (rows: Todo[]): boolean => { const i = rows.findIndex((r) => DAMAGE.test(r.t)); return i >= 0 && i < rows.findIndex((r) => /^YOU CAN PAY FOR/.test(r.t)); };
     const count = (rows: Todo[]): number => Number(/^(\d+) TOWNS/.exec(rows.find((r) => DAMAGE.test(r.t))?.t ?? '')?.[1] ?? 0);
 
     // Folded at four towns. Four a month later is the same old job, and so is three: it stays at the foot.
