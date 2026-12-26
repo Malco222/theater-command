@@ -66,6 +66,18 @@ const NEAR = 0.05;
  */
 export const WEAK_ODDS = 1;
 
+/**
+ * (The newcomer's night playtest of 26 December 2026: France, July 1940. One corps of tanks beside the six in Paris, less
+ * than even odds, so no alarm; and 37 divisions behind it. The month took 32 provinces and Paris with them.) The army beside
+ * a capital is only the point of what comes on: in one month a staff clears the province between and attacks again from
+ * there. So an army beside it is no weak one where all he can see of that enemy's within three provinces outweighs what
+ * stands in the capital this many times. Fifteen such months replayed four to eight times each: from 5.1 to one on, all
+ * seven capitals fell, mostly every time; at 4.1 to 4.5 two of five, in 13 replays of 16; under 4, none that no attack
+ * card had called in danger.
+ */
+export const MASS_ODDS = 4;
+const MASS_REACH = 3;
+
 const pct = (x: number): string => `${Math.round(clamp(x, 0, 1) * 100)}%`;
 
 /**
@@ -116,6 +128,18 @@ function atTheGates(g: Game, nat: string, seat: number, invaded = false): { by: 
   return best ? { by: best.by, from: best.from } : null;
 }
 
+/** What he can see of one enemy's army within three provinces of the capital by land, and all his side has in it, in divisions at their strength; null where that is no mass (MASS_ODDS). Another enemy's troops, on another front of his, are none of it. */
+function massBefore(g: Game, nat: string, seat: Region, by: string, seen: Uint8Array): { foe: number; own: number; by: string } | null {
+  const been = new Set<number>([seat.id]), weight = (u: Corps): number => u.divs * u.str;
+  let ring = [seat.id], foe = 0;
+  for (let step = 0; step < MASS_REACH; step++) {
+    ring = ring.flatMap((id) => g.regions[id].nb).filter((id) => !been.has(id) && !!been.add(id));
+    for (const id of ring) if (seen[id]) for (const u of g.regions[id].units) if (!u.dead && fights(u) && armyOf(u) === by && atWar(g, u.nat, nat)) foe += weight(u);
+  }
+  const own = [...seat.units, ...(seat.garr ?? [])].reduce((sum, u) => (!u.dead && allied(g, u.nat, nat) ? sum + weight(u) : sum), 0);
+  return foe > 0 && foe >= MASS_ODDS * own ? { foe, own, by } : null;
+}
+
 // (The capital lies open: openRoad and its OpenRoad live in seat.ts, which turn.ts can read too; given out again here.)
 export { openRoad, type OpenRoad } from './seat';
 
@@ -156,6 +180,8 @@ export interface Reading {
   from: number | null;
   /** With an enemy army beside a free capital: the best odds any of them could attack it at next month (threatOdds), and whose; else null. */
   threat: { odds: number; by: string } | null;
+  /** Where that army is too weak alone: the mass of the enemy behind it that makes it a danger all the same, and all his side has in the capital, in divisions (massBefore); else null. */
+  mass: { foe: number; own: number; by: string } | null;
   /** The same of an army that stands on the country's own home ground: the enemy within reach. */
   reachBy: string | null;
   reachFrom: number | null;
@@ -240,7 +266,8 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   let how: Reading['how'] = null, sure = false;
   // (An army beside a free capital is weighed: one too weak to attack it does not take it next month. WEAK_ODDS.)
   const threat = state === 'reach' ? threatOdds(g, viewer, seat.id) : null;
-  const weak = !!threat && threat.odds < WEAK_ODDS;
+  const mass = threat && threat.odds < WEAK_ODDS && open ? massBefore(g, viewer, seat, threat.by, seen ?? sightOf(g, viewer)) : null;
+  const weak = !!threat && threat.odds < WEAK_ODDS && !mass;
   const next = shut ? standing(g, viewer, 1) : now;
   if (shut && (now.score >= limit || next.score >= limit)) { how = 'clock'; sure = true; }
   if (!how && ((gates && !weak) || road || sea?.open)) {
@@ -262,11 +289,15 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   }
   return {
     nat: viewer, region: seat.id, score: now.score, limit, near: limit > 0 ? now.score / limit : 0, parts: now,
-    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, threat: threat && { odds: threat.odds, by: threat.by }, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
+    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, threat: threat && { odds: threat.odds, by: threat.by }, mass, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
     canFall: how !== null, how, sure, lastMonth: shut && now.score >= limit,
     within: !!invader || !!road || !!sea, twoThirds: limit > 0 && now.score >= REACH_AT * limit, open: road, sea,
   };
 }
+
+/** The mass before a capital as a clause: "about 39 German divisions stand within three provinces of Paris, against 6 in the city". */
+export const massWords = (m: NonNullable<Reading['mass']>, adj: string, city: string): string =>
+  `about ${Math.round(m.foe)} ${adj} divisions stand within three provinces of ${city}, against ${m.own < 0.1 ? 'nobody' : m.own < 1 ? 'less than 1' : Math.round(m.own)} in the city`;
 
 /** What the card says of the country in danger: a band, or in a siege's last month the lead's frame. */
 export interface FallWarning {
@@ -362,7 +393,7 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
       : `With a little more lost, ${mid} gives in and your campaign ends.`;
     if (r.sea?.open) return make('fall', `${name} can fall next month`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${seatEnds(r.sea, city)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, stop);
     // (Weighed, the warning says how near the danger is and what puts it out: the player's own troops in the city.)
-    const weighed = r.how === 'taken' && r.threat ? `Bring more troops to ${city}: the enemy could attack it at ${oddsWords(r.threat.odds)}.` : '';
+    const weighed = r.how === 'taken' && r.mass ? `Bring more troops there: ${massWords(r.mass, g.nations[r.mass.by]?.adj ?? 'enemy', city)}.` : r.how === 'taken' && r.threat ? `Bring more troops to ${city}: the enemy could attack it at ${oddsWords(r.threat.odds)}.` : '';
     const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : weighed || stop;
     return make('fall', `${name} can fall next month`, `${parts}. ${ends}`, note, note);
   }
@@ -656,6 +687,29 @@ export function helpTo(g: Game, nat: string, target: number, not: number[], seen
   const all = helpers(g, nat).filter((h) => !not.includes(h.region)), real = all.filter((h) => h.corps.reduce((sum, c) => sum + c.divs * c.str, 0) >= HELP_LEAST);
   const pick = (from: typeof all): TownHelp | null => (from.length ? nearestHelp(g, nat, target, from, new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat))) : null);
   return pick(real) ?? (real.length < all.length ? pick(all) : null);
+}
+
+/**
+ * (The newcomer's night playtest of 26 December 2026.) Whom to send into a capital with a mass of the enemy before it
+ * (MASS_ODDS): the heaviest corps that can be there this month, as many as bring him under that measure and find room; none
+ * with the enemy next door. (That its own place may lie open to him then the row says: with the capital goes the country.)
+ * Paris, July 1940: with the Army of the Alps from Savoy, three divisions, the city stood in 16 replays of 16; with the
+ * nearest help, one division from Bordeaux, in 2 of 8, as with nobody. In two other such months the same press saved it in
+ * 3 of 16, against 1 of 14 without: it helps, and it promises nothing.
+ */
+export function seatGuard(g: Game, nat: string, m: { foe: number; own: number }, seen: Uint8Array): Corps[] {
+  const seat = g.regions[g.nations[nat].capital], at = { ...seat, units: [...seat.units] }, weight = (c: Corps): number => c.divs * c.str, out: Corps[] = [];
+  const foe = (id: number): boolean => !!seen[id] && g.regions[id].units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat));
+  const can = g.corps.filter((c) => !c.dead && c.nat === nat && (c.joint ?? nat) === nat && c.reg !== seat.id && fights(c) && weight(c) >= HELP_LEAST && g.regions[c.reg]?.units.includes(c) && ![c.reg, ...g.regions[c.reg].nb].some(foe));
+  let own = m.own;
+  for (const c of can.sort((a, b) => weight(b) - weight(a) || a.id - b.id)) {
+    if (m.foe < MASS_ODDS * own) break;
+    if (!hasRoom(g, at, c)) continue;
+    const way = planMarch(g, c, seat.id);
+    if (!way.ok || !way.now) continue;
+    out.push(c); at.units.push(c); own += weight(c);
+  }
+  return out;
 }
 
 /**
