@@ -8660,7 +8660,8 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
       const waits = line.filter((r) => heap.has(r));
       return [...line.filter((r) => !heap.has(r)).map(plain), {
         k: waits[0].k, t: `${waits.length} CHORES WAIT`,
-        tip: `None of these is due, so they share one row while the list is long: ${saidOf(waits)}. Click to open the first.`,
+        // (Italy, September 1941: "None of these is due: ... the oil has run out". A warning that stands on is due, only not new.)
+        tip: `None of these is ${waits.some((r) => r.worn) ? 'new' : 'due'}, so they share one row while the list is long: ${saidOf(waits)}. Click to open the first.`,
       }];
     }
   }
@@ -8682,7 +8683,7 @@ const TODO_SHOWN = 5;
  * is red for three months, and again when it gets a quarter worse (`bad`, noteTodoOpened); in between it is a standing
  * job at the foot of the list. The runs of quiet months go by the row itself and stop as they did.
  */
-const warnsOff = (r: TodoRow, cls: string, bad: number): TodoRow => ({ ...r, cls, n: Math.round(bad), ...((todoStood[cls] ?? 0) > TODO_STALE ? { tone: undefined } : {}) });
+const warnsOff = (r: TodoRow, cls: string, bad: number): TodoRow => ({ ...r, cls, n: Math.round(bad), ...((todoStood[cls] ?? 0) > TODO_STALE ? { tone: undefined, worn: true as const } : {}) });
 /** How bad a stock that runs down is, for warnsOff: the months it is short of three, and from ten up what is missing of the need, in hundredths. */
 const dryBad = (b: Parameters<typeof monthsLeft>[0], state: DryState): number => (state === 3 ? 10 + Math.max(0, 1 - b.met) * 100 : 1 + Math.max(0, DRY.soon - monthsLeft(b)));
 
@@ -8705,7 +8706,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; /** It stands before the other rows of its tone. */ first?: true; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** The province an aim or an open road is about: where both name one, one row speaks for both (todoRoom). */ place?: number; /** The country at peace with him whose war his campaign still asks for (goalRow, warLeftRow). */ foe?: string; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom); 'last' behind all of those. */ late?: boolean | 'last'; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; /** It stands before the other rows of its tone. */ first?: true; /** A warning that has stood for more than three months (warnsOff). */ worn?: true; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** The province an aim or an open road is about: where both name one, one row speaks for both (todoRoom). */ place?: number; /** The country at peace with him whose war his campaign still asks for (goalRow, warLeftRow). */ foe?: string; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom); 'last' behind all of those. */ late?: boolean | 'last'; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
