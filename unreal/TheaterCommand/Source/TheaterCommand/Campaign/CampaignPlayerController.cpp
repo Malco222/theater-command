@@ -945,6 +945,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts, its third switch; the computer opponent thread's find of 26 December 2026: 98 free corps stood a train ride from harbours that faced twenty empty enemy harbours, and the staff waited half a year at one port after another for landings where five corps had a third of a chance or less.)
 			Add(TEXT("farrailrule"), TEXT("Conquerors bring up their armies"), TEXT("Once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbours by train. It also stops waiting at a harbour for a beach that is hopeless for the biggest force its ships carry. Off: it gathers its landing forces only from the armies near its harbours, and waits half a year at a harbour for a beach it cannot take. Works only with \"Conquerors keep sailing\" on."),
 				Now.bFarRail ? TEXT("ON") : TEXT("OFF"), Now.bFarRail);
+			// (Release 2, escorts.ts; the computer opponent thread's find of 26 December 2026: in four saved wars Germany, Britain and the Soviet Union sent every day raid out with no escort, because their fighters and bombers almost never share an airfield and the staff looked for escorts nowhere else.)
+			Add(TEXT("escortsjoinrule"), TEXT("Bombers get their escorts"), TEXT("A computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Off: only the fighters on the bombers' own airfield go along, which is almost never any. Never on a raid against your own ground or troops."),
+				Now.bEscortsJoin ? TEXT("ON") : TEXT("OFF"), Now.bEscortsJoin);
 			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
 			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
 				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
@@ -1616,6 +1619,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarRail;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("escortsjoinrule"))
+	{
+		// (Release 2, escorts.ts: fighters join the bombers from other airfields; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bEscortsJoin;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

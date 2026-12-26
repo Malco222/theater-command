@@ -48,6 +48,7 @@ import { settleFought, type BombLaw, type FoughtAir, type TroopLaw } from './air
 import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
+import { joinedEscorts } from './escorts';
 import { pickedAim } from './wxstations';
 import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
 import { berthsLaw, evenBerths, type BerthsLaw } from './berths';
@@ -4897,11 +4898,18 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       if (seen.has(homeOf(f))) continue;
       seen.add(homeOf(f));
       const escorts = fightersAt(homeOf(f));
-      const weigh = (m: AirMission, r: Region, fleets: AirFleet[]): void => {
+      const weigh = (m: AirMission, r: Region, fleets: AirFleet[], joined = false): void => {
         if (soured(m, r.id)) return;
         // (The fight back: a staff never bombs the factories of its own country's ground the enemy has taken.)
         if (FB && (m === 'bomb' || m === 'night') && r.owner === nat) return;
-        const { fc } = staffWeigh(g, nat, fleets, m, r.id, seeing());
+        const { a, fc } = staffWeigh(g, nat, fleets, m, r.id, seeing());
+        // (Fighters join the bombers from other airfields, escorts.ts, its switch on: where the enemy's fighters would
+        // come up, the same raid is weighed again with a few fighter groups from other fields, after this one.)
+        const more = !joined && a.D > 0 ? joinedEscorts(g, nat, mine, fit, fleets, m, r.id) : [];
+        weighed(m, r, fleets, fc);
+        for (const with_ of more) weigh(m, r, with_, true);
+      };
+      const weighed = (m: AirMission, r: Region, fleets: AirFleet[], fc: ReturnType<typeof staffWeigh>['fc']): void => {
         if (!fc) return;
         if (fc.bomberLoss > rules.loss || fc.success < R.success || (m === 'line' && fc.cut < rivalsData.soften.raid)) return;
         // Factories stopped, a factory wrecked, a junction cut or an army shaken, against the aircraft it should cost.
