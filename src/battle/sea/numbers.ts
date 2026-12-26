@@ -30,7 +30,7 @@ export const SEA = seaData as unknown as {
   /** The admiral's orders (sim.ts admiral; read only where the ticket carries it). */
   orders: {
     stand: { leg: number; see: number };
-    broadside: { range: number; band: number; bend: number };
+    broadside: { range: number; band: number; bend: number; lead: number };
     focus: number;
     answer: number;
     fish: { comb: number; evade: number };

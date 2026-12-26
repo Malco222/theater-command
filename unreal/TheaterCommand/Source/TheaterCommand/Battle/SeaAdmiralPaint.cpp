@@ -1775,10 +1775,14 @@ namespace SeaAdmiral
 			}
 			std::vector<std::string> Last;
 			Cut(B, I.EndExpected, 11, true, W - 2.0 * In, Last);
+			// One thing to do better, of a battle he lost (SeaNextTime.h): as the cards of land and air battles have it.
+			std::vector<std::string> Next;
+			Cut(B, I.EndNext, 11, false, W - 2.0 * In, Next);
+			const double Lesson = I.EndNext.empty() ? 0.0 : 37.0 + static_cast<double>(Next.size()) * 17.0;
 			int Kinds = 0;
 			for (int K = 0; K < 4; ++K) Kinds += I.CountOf(true, static_cast<Kind>(K), false) + I.CountOf(false, static_cast<Kind>(K), false) + I.Lost[0][K] + I.Lost[1][K] > 0;
 			const double Table = I.bLosses ? 30.0 + 24.0 * Kinds + 8.0 : 0.0;
-			const double H = 88.0 + Table + static_cast<double>(Rows) * 17.0 + static_cast<double>(I.EndLines.size()) * 3.0 + 10.0 + static_cast<double>(Last.size()) * 17.0 + 16.0 + 36.0 + 20.0;
+			const double H = 88.0 + Table + static_cast<double>(Rows) * 17.0 + static_cast<double>(I.EndLines.size()) * 3.0 + 10.0 + static_cast<double>(Last.size()) * 17.0 + Lesson + 16.0 + 36.0 + 20.0;
 			double Y = std::max(20.0, (I.H - H) * 0.4);
 			B.Round(OnCard + 1, X, Y, W, H, 8.0, Dark.At(0.92), (I.bWon ? Gold : Slate).At(0.7), 1.4);
 			B.Say(OnCard + 4, I.W / 2.0, Y + 36.0, Fit(B, Capitals(Verdict(I.EndLevel)), 21, true, W - 2.0 * In), 21, true, I.bWon ? Gold : Pale, 0.5);
@@ -1817,6 +1821,13 @@ namespace SeaAdmiral
 			}
 			Y += 6.0;
 			for (const std::string& L : Last) { B.Say(OnCard + 4, X + In, Y, L, 11, true, Pale); Y += 17.0; }
+			if (Lesson > 0.0)
+			{
+				B.Box(OnCard + 2, X + In, Y + 1.0, W - 2.0 * In, 1.0, Cream.At(0.2));
+				B.Say(OnCard + 4, X + In, Y + 18.0, "NEXT TIME", 10, true, Cream.At(0.7));
+				Y += 37.0;
+				for (const std::string& L : Next) { B.Say(OnCard + 4, X + In, Y, L, 11, false, Cream); Y += 17.0; }
+			}
 			Y += 4.0;
 			const double Bw = Button(B, 0, 0.0, 0.0, 36.0, "CONTINUE", "Enter", "continue", true, false, false);
 			Button(B, OnCard + 2, (I.W - Bw) / 2.0, Y, 36.0, "CONTINUE", "Enter", "continue", true);

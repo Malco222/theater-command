@@ -57,19 +57,27 @@ describe("the admiral's orders", () => {
     expect(side / n).toBeGreaterThan(0.6);
   });
 
-  it('ordered side-on, ships turn together onto one course square to the enemy and keep their places', () => {
-    const { sim, of } = field(true), big = [...of('att', 'bb'), ...of('att', 'ca')], foes = [...of('def', 'bb'), ...of('def', 'ca')];
-    // (the fleets 6.5 km apart, coming on)
-    steps(sim, 170);
+  it('ordered side-on while he is still far off, ships come on as with no order, then turn together onto one course square to the enemy and keep their places', () => {
+    const { sim, of } = field(true), twin = field(true).sim, big = [...of('att', 'bb'), ...of('att', 'ca')], foes = [...of('def', 'bb'), ...of('def', 'ca')];
+    const N = SEA.orders.broadside, mine = sim.units.filter((u) => u.side === 'att'), his = sim.units.filter((u) => u.side === 'def');
+    const gap = (): number => Math.min(...mine.flatMap((u) => his.map((e) => Math.hypot(e.x - u.x, e.y - u.y))));
+    // (the fleets some 8 km apart, coming on)
+    steps(sim, 120); steps(twin, 120);
+    expect(gap()).toBeGreaterThan(7500);
+    expect(order(sim, { do: 'sea:broadside', units: mine.map((u) => u.id) })).toBe(true);
+    while (gap() > N.range + N.lead) {
+      expect(sim.units.map((u) => [u.x, u.y, u.face])).toEqual(twin.units.map((u) => [u.x, u.y, u.face]));
+      sim.step(); twin.step();
+    }
+    // The screens show the order from the moment it is given.
+    for (const u of big) expect(seaDesk(sim, 'att').orders[u.id]).toEqual({ kind: 'broadside' });
     const at = big.map((u) => [u.x, u.y]);
-    expect(order(sim, { do: 'sea:broadside', units: sim.units.filter((u) => u.side === 'att').map((u) => u.id) })).toBe(true);
-    steps(sim, 90);
+    steps(sim, 60);
     const faces = big.map((u) => u.face), mid = foes.reduce((n, f) => n + f.x, 0) / foes.length;
     expect(Math.max(...faces) - Math.min(...faces)).toBeLessThan(0.05);
     expect(Math.abs(mid - 10000)).toBeLessThan(3000);
-    // Their places to one another, as they were when the order was given (they turned at their own helms: within 400 m).
+    // Their places to one another, as they were when they began to turn (they turned at their own helms: within 400 m).
     for (let i = 1; i < big.length; i++) expect(Math.hypot(big[i].x - big[0].x - (at[i][0] - at[0][0]), big[i].y - big[0].y - (at[i][1] - at[0][1]))).toBeLessThan(400);
-    for (const u of big) expect(seaDesk(sim, 'att').orders[u.id]).toEqual({ kind: 'broadside' });
     // And within reach every gun bears.
     while (!big.some((u) => u.engaged !== undefined) && !sim.over) sim.step();
     steps(sim, 20);
@@ -138,6 +146,21 @@ describe("the admiral's orders", () => {
     };
     // (left to their captains the cruisers and destroyers steamed on alone, and the side that turned won 4 or 5 of 20)
     expect(won(true)).toBeGreaterThanOrEqual(won(false));
+  }, 60_000);
+
+  it('told side-on two minutes before the guns, a small fleet wins about as often as one that gives no order', () => {
+    // (Turned at once, far off, the first won 1 battle in 24, the second 6 and the destroyers alone 3.)
+    for (const ships of [{ ca: 1, dd: 3 }, { ca: 2, dd: 2 }, { dd: 4 }] as PlainFleet['ships'][]) {
+      let n = 0;
+      for (let seed = 0; seed < 12; seed++) for (const me of ['att', 'def'] as const) {
+        const sim = new SeaSim(plainTicket({ att: [{ ...LINE, ships }], def: [{ ...FOES, ships }], seed: seed * 7919 + 13, human: me, admiral: true }));
+        while (!sim.over && minutesToRange(sim, me) > 2) sim.step();
+        sim.command({ do: 'sea:broadside', units: sim.units.filter((u) => u.side === me).map((u) => u.id) }, me);
+        while (!sim.over) sim.step();
+        if (sim.over.winner === me) n++;
+      }
+      expect(n, JSON.stringify(ships)).toBeGreaterThanOrEqual(8);
+    }
   }, 60_000);
 
   it('carriers have no broadside, and with the rule off neither new order is taken', () => {
