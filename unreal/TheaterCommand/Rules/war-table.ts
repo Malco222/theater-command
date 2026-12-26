@@ -45,8 +45,8 @@ export interface TableView {
 }
 
 type Ask = M.AskKind;
-interface Draft { seed: number; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book' | 'name'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
-const blank = (): Draft => ({ seed: 0, turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '', seats: [] });
+interface Draft { seed: number; /** Whose table it is: every campaign started from the menu has the same seed. */ me: string; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book' | 'name'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
+const blank = (): Draft => ({ seed: 0, me: '', turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '', seats: [] });
 let D: Draft = blank();
 
 const nm = (g: Game, nat: string, start = false): string => (nat === 'UK' ? 'Britain' : theName(g.nations[nat], start));
@@ -514,7 +514,10 @@ export function tableView(g: Game, note = '', dirty = false, look = -1, up = tru
 export const tableAct = (g: Game, act: string, up: boolean): TableView => M.steady(g, () => pressed(g, act, up));
 function pressed(g: Game, act: string, up: boolean): TableView {
   const p = act.split(':'), me = g.human;
-  if (D.seed !== g.seed || D.turn !== g.turn) D = { ...blank(), seed: g.seed, turn: g.turn, open: D.seed === g.seed ? D.open : '' };
+  // (A draft belongs to one war, one seat and one month; what lies open stays open into the same war's next month only. A
+  // new war in the same sitting, as another country in the same month, had the last war's ally and half-written word on its table.)
+  const seat = me ?? '';
+  if (D.seed !== g.seed || D.turn !== g.turn || D.me !== seat) D = { ...blank(), seed: g.seed, me: seat, turn: g.turn, open: D.seed === g.seed && D.me === seat && g.turn > D.turn ? D.open : '' };
   const say = (note: string, dirty = false, look = -1): TableView => tableView(g, note, dirty, look, up);
   // (WHERE YOU STAND is read with or without war meetings: war-name.ts; release 2, row goodname.)
   if (p[1] === 'name') {

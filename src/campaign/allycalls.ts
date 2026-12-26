@@ -50,6 +50,8 @@ export interface Parts {
   blow: number;
   /** He carries his share without a blow of his own, by holding most of the alliance's war or while a word of his to an ally stands open: the months since his last blow, where nobody blames him for them and nobody thanks him; else 0. */
   held: number;
+  /** A front without a blow of his own is about to count against him: the months left, where that is one or two and nothing else covers him (his alliance stands still, he carries most of its war, a word of his stands open); else 0. */
+  soon: number;
 }
 
 /** What a country carries of the war against these enemies this month. */
@@ -104,9 +106,10 @@ export function partsOf(g: Game): Parts | null {
   const mine = row[0], its = work - mine.work, theirs = army - mine.army > 0 ? its / (army - mine.army) : 0;
   const even = theirs > P.floor ? mine.work / mine.army / theirs : 1;
   const since = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
-  // (His own country: its mainland, and an island that counts for its will to fight. A pretend Japan was excused from every
-  // call for thirty months because New Zealand held Marcus Island.)
-  const home = g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 0) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+  // (His own country: its mainland, and a large island that counts for its will to fight. A pretend Japan was excused from every
+  // call for thirty months because New Zealand held Marcus Island, and another for two years, with 150 corps in the field,
+  // because Australia held Iwo Jima: an outpost of one point is not his country. Okinawa is.)
+  const home = g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
   // (A circle of his own dominions does not count its mother country's part: a pretend Britain at the head of the League, with
   // four fifths of its army, was told that Canada did not mind.)
   const led = allies.every((a) => patronOf(a) === me);
@@ -129,7 +132,10 @@ export function partsOf(g: Game): Parts | null {
   // (Nobody carries his part by doing nothing: where the whole alliance stands still, 'even' is 1 and a pretend America was told
   // every three months that it carried its part of the war, with none of the work.)
   const light = !excuse && (even < P.light || quiet > 0);
-  return { all, even, light, full: !led && even >= P.full && !stale && mine.work / mine.army > P.floor, excuse, quiet, still, blow, held: !light && !still && stale && even >= P.full ? gap : 0 };
+  // (And a warning before the page turns: a pretend Britain led by its staff read "PULLING YOUR WEIGHT" in its fifth month without
+  // a blow of its own, "FADING" in the sixth, and had China's letter in the seventh.)
+  const soon = !light && !still && !most && idle === gap && gap < P.quiet && gap >= P.quiet - 2 ? P.quiet - gap : 0;
+  return { all, even, light, full: !led && even >= P.full && !stale && mine.work / mine.army > P.floor, excuse, quiet, still, blow, held: !light && !still && stale && even >= P.full ? gap : 0, soon };
 }
 
 // ---- The call -----------------------------------------------------------------------------------------------------

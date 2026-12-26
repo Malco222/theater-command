@@ -152,14 +152,18 @@ function partOf(g: Game): NamePart | null {
   // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named,
   // in the notes too, which read "Your allies carry more of the war than you do" and "an enemy of your alliance".)
   const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies', one = !a && P.all.length === 2 ? nm(g, P.all[1].nat, true) : null;
+  // (A front without a blow of his own is about to count against him, allycalls.ts `soon`: the page says so before it turns,
+  // and promises no thanks that would not come. A pretend Britain led by its staff read "PULLING YOUR WEIGHT" one month and
+  // "FADING" the next, and had China's letter the month after.)
+  const warn = P.soon ? ` But your army has struck no blow of its own for ${N.NAME.part.quiet - P.soon} months. After ${N.NAME.part.quiet}, ${one ? `${mate} may call on you when it is hard pressed` : 'an ally that is hard pressed may call on you'}.` : '';
   const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
     : given.length ? `${listed(given)} ${again ? `${given.length === 1 ? 'waits' : 'wait'} to see whether your word holds this time` : `${given.length === 1 ? 'counts' : 'count'} on your word`}. Keep it, and ${a ? 'the whole alliance' : 'every country'} hears of it.`
     : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy ${a ? 'of your alliance' : `you share with ${mate}`} for ${P.quiet} months.` : `Your part has been light for ${idle <= 1 ? 'a month' : `${idle} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? (one ? `${one} notices after three.` : 'Allies notice after three.') : shrug ? (one ? `${one} does not mind for now: its own war goes well. That changes when it turns.` : 'Your allies do not mind for now: their own war goes well. That changes when it turns.') : one ? `${one} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
-    : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.')
+    : P.full ? (steady && !P.soon ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.') + warn
     : word ? `You carry your share, though your army has struck no blow of its own for ${P.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.`
     : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
     : P.still ? (a ? 'Your alliance fights little these months, and nobody counts who does more.' : `You and ${mate} fight little these months, and nobody counts who does more.`)
-    : one ? `${one} carries more of the war than you do, for its size. It has said nothing yet.` : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
+    : (one ? `${one} carries more of the war than you do, for its size. It has said nothing yet.` : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.') + warn);
   // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
   // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
   // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
