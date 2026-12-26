@@ -214,6 +214,18 @@ namespace
 		return CVarModelFlat.GetValueOnGameThread();
 	}
 
+	/**
+	 * tc.Speed.DeckPlanes (26 December 2026). A battleship or a cruiser on the campaign map has one aircraft on her
+	 * catapult and a carrier four on her deck, and each was asked for as the cards ask for one: in its finest form, some
+	 * 28,000 to 45,000 triangles, for a thing at most 50 dots long on the Mac's whole screen from the lowest the eye goes.
+	 * They were 28,000 to 32,000 of a battleship's 36,000 to 44,000 triangles and nine in ten of a carrier's 129,000 to
+	 * 157,000, and most of what a fleet costs to make and to keep.
+	 */
+	TAutoConsoleVariable<int32> CVarDeckPlanes(
+		TEXT("tc.Speed.DeckPlanes"), 0,
+		TEXT("0 (as it comes): the aircraft on the decks of the campaign map's ships are built in the cards' fine form, as before. 1: in the form of the map's own air fleets and airfields, about a seventh of the triangles; a fleet is then about a quarter as heavy to draw, to make and to keep. The ships themselves are the same. Read as a fleet's ships are made, and as a ship is lost at sea: give it before the war is opened. Off until the Mac has timed and pictured it."),
+		ECVF_Default);
+
 	/** The lists of a form that tc.Speed.ModelFlat lifts out of the text. BuildRaw reads each of these through
 	 * NumbersOf and never from the tree itself, where with the switch on it would find them empty
 	 * (tests/waste-model-flat.test.ts holds it to that). A list not named here is read from the tree as ever. */
@@ -1652,6 +1664,7 @@ bool FMiniatureMesh::bTrialTank = false;
 bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
+bool FMiniatureMesh::bDecksPlain = false;
 bool FMiniatureMesh::bMarkFit = false;
 bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
@@ -1660,6 +1673,11 @@ ShipPaintCore::Options FMiniatureMesh::ShipPaint;
 bool FMiniatureMesh::bPlaneGrit = false;
 double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
 int32 FMiniatureMesh::PlaneGritOwn = 0;
+
+bool FMiniatureMesh::DecksWanted()
+{
+	return CVarDeckPlanes.GetValueOnGameThread() != 0;
+}
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -3359,6 +3377,7 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 	// battleship about as long as two army pieces side by side. They lie in echelon, bows to the right as the
 	// eye sees them, the biggest nearest.
 	const double Metre = 0.066 * Unit;
+	TGuardValue<bool> Decks(bDecksPlain, DecksWanted()); // (speed: the aircraft on their decks, tc.Speed.DeckPlanes)
 	for (int32 K = 0; K < Show.Num(); ++K)
 	{
 		const FVector Where((K - (Show.Num() - 1) * 0.5) * 4.2 * Unit, (K % 2 ? 2.4 : -1.8) * Unit, 0.02 * Unit);
