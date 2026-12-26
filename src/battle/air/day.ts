@@ -20,6 +20,7 @@
 
 import data from '../../../data/battle/air-day.json';
 import { coverOf, type AirCloud } from './sky';
+import { namesInOne } from './squadrons';
 
 interface Row { how: string; p: number; kit: number; hold?: [number, number] }
 interface DayBook { cloud: { find: number; aim: number; findRange: [number, number]; aimRange: [number, number] }; control: Row[]; meet: Row[]; lead: number }
@@ -143,12 +144,21 @@ export function leadWords(bomber: boolean, luck: number): string {
 }
 
 /**
+ * A defending fighter group that its controller placed well and whose leaders had a day of their own, in one breath:
+ * told as two lines one under the other they read as two reports that deny each other ("comes in on the raid in
+ * strength", "goes in piecemeal today").
+ */
+export const placedAndLed = (luck: number): string => (luck > 1
+  ? '{N}, well placed by [its|their] controller and well led, [comes|come] in hard and together.'
+  : '{N} [is|are] well placed by [its|their] controller but [goes|go] in piecemeal: [its|their] leader cannot hold [it|them] together.');
+
+/**
  * The after card's account of the day (at most four lines): the cloud, the controllers, the escort's rendezvous and the
  * leaders, each only where it moved something.
  */
 export function dayLines(o: { place: string; month: number; cloud: DayCloud | null; raid: boolean; control: [string, string][]; meet: [string, string][]; well: string[]; ragged: string[]; adj: string }): string[] {
   const out: string[] = [];
-  const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const list = namesInOne;
   if (o.cloud) {
     const c = o.cloud, when = MONTHS[((o.month % 12) + 12) % 12];
     const sky = c.eighths === 0 ? 'a clear sky' : c.eighths === 8 ? 'ten-tenths cloud' : `${c.eighths}/8 cloud`;
@@ -163,7 +173,7 @@ export function dayLines(o: { place: string; month: number; cloud: DayCloud | nu
     how('late').length ? `held ${list(how('late'))} back too long` : '',
     how('astray').length ? `sent ${list(how('astray'))} after a feint` : '',
   ].filter(Boolean);
-  if (parts.length) out.push(`The ${o.adj} controllers ${list(parts)}.`);
+  if (parts.length) out.push(`The ${o.adj} controllers ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`);
   const late = o.meet.filter(([, h]) => h === 'late').map(([n]) => n), missed = o.meet.filter(([, h]) => h === 'missed').map(([n]) => n);
   const m = late.length && missed.length ? `${list(late)} came late to the rendezvous and ${list(missed)} missed it`
     : late.length ? `${list(late)} came late to the rendezvous` : missed.length ? `${list(missed)} missed the rendezvous` : '';

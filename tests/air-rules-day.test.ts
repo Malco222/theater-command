@@ -6,8 +6,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AirSim } from '../src/battle/air/sim';
 import { airRules, airRulesOff } from '../src/battle/air/rules';
-import { cloudDay, cloudMean, cloudWords, DAY, dayLines, drawRow, drawRows, type DayCloud } from '../src/battle/air/day';
+import { cloudDay, cloudMean, cloudWords, DAY, dayLines, drawRow, drawRows, placedAndLed, type DayCloud } from '../src/battle/air/day';
 import { cloudOf } from '../src/battle/air/sky';
+import { told } from '../src/battle/air/names';
+import { namesInOne } from '../src/battle/air/squadrons';
 import { airHandBack, foughtAir } from '../src/battle/air/ticket';
 import { afterCard } from '../src/campaign/airfought';
 import type { AirPlace } from '../src/battle/air/types';
@@ -76,6 +78,18 @@ describe("the day's draws are the average day on average", () => {
       'The escort: the 354th Fighter Group missed the rendezvous.',
       'On the day, well led: I./JG 1; ragged: the 303rd Bomb Group.',
     ]);
+  });
+
+  it("the parts of one group stand under one name, and a group's day is told in one breath", () => {
+    const g = (k: number): string => `the Groupement de Chasse 3 (${k} of 7)`;
+    expect(namesInOne([g(1), g(2), g(7)])).toBe('the Groupement de Chasse 3 (1, 2 and 7 of 7)');
+    expect(namesInOne(['II./JG 1', 'III./JG 1', 'I./JG 26'])).toBe('II. and III./JG 1 and I./JG 26');
+    expect(namesInOne(['No. 11 Group, 1st Wing', 'No. 11 Group, 3rd Wing'])).toBe('No. 11 Group, 1st and 3rd Wing');
+    expect(namesInOne(['II. Gruppe, Jagdfliegerführer 2', 'III. Gruppe, Jagdfliegerführer 2'])).toBe('II. and III. Gruppe, Jagdfliegerführer 2');
+    expect(namesInOne(['the 56th Fighter Group', 'the 4th Fighter Group'])).toBe('the 56th Fighter Group and the 4th Fighter Group');
+    expect(namesInOne([])).toBe('');
+    expect(told('Groupement de Chasse 3 (5 of 7)', placedAndLed(0.6))).toBe('The Groupement de Chasse 3 (5 of 7) is well placed by its controller but goes in piecemeal: its leader cannot hold it together.');
+    expect(told('No. 1 Wing', placedAndLed(1.4))).toBe('No. 1 Wing, well placed by its controller and well led, comes in hard and together.');
   });
 });
 

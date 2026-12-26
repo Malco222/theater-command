@@ -26,7 +26,7 @@ import { crashThrough, type CrashBox } from './crash';
 import { partsOf, splitUnits, squadOf } from './squadrons';
 import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
 import { tourOf } from '../../campaign/bombers';
-import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, cloudWords, type DayCloud, type DayDraw } from './day';
+import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, placedAndLed, cloudWords, type DayCloud, type DayDraw } from './day';
 import { metres, flareWord, NIGHT, NightBook, nightLines, type DarkGroup, type FlareColour, type NightView } from './night';
 import type { AirAim, AirHitWho, AirShown, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
@@ -658,13 +658,12 @@ export class AirSim implements BattleSim<AirUnit> {
     if (D.met.has(x.id)) return;
     D.met.add(x.id);
     const lead = leadWords(x.air === 'bmr', x.luck);
-    if (lead) {
-      (x.luck > 1 ? D.well : D.ragged).push(x.id);
-      this.say('air:day', x, told(this.called(x), lead), { day: 'lead', luck: Math.round(x.luck * 100) / 100 });
-    }
     const c = D.control.get(x.id);
     const well = c ? controlWords(c.how, false, 'met') : '';
-    if (well) this.say('air:day', x, told(this.called(x), well), { day: 'control', how: c!.how });
+    if (lead) {
+      (x.luck > 1 ? D.well : D.ragged).push(x.id);
+      this.say('air:day', x, told(this.called(x), well ? placedAndLed(x.luck) : lead), { day: 'lead', luck: Math.round(x.luck * 100) / 100, ...(well ? { how: c!.how } : {}) });
+    } else if (well) this.say('air:day', x, told(this.called(x), well), { day: 'control', how: c!.how });
   }
 
   /** (Switch 'day') What the day did, for the after card (day.ts dayLines). */
