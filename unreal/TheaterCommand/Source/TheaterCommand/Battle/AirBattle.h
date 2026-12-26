@@ -1531,6 +1531,9 @@ private:
 	/** (Row "armsound", Battle/ArmsSound.h; AirBattleDeep.cpp.) The aircraft's guns' deeper takes and the crash of two
 	 * aircraft, read and fetched as the battle opens; the row off, nothing. */
 	void ArmsOpen(const FString& MixText);
+	/** (The same row, air.gunEnds.) A gun has stopped, Burst its take still sounding (null: none is): its last rounds and
+	 * what the air gives back, begun where that take was. */
+	void GunRings(int32 Gun, const UAudioComponent* Burst);
 	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
 	void ShipAlarms();
 	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
