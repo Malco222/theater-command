@@ -802,6 +802,17 @@
 #                            In a game with tc.Speed.TightFilm (the sea battles' thread, 26 Dec: the pieces of filmed smoke, fire and water
 #                            cut to what their pictures show, 0 as it comes) both flights turn that too, as "tight": what the see-through
 #                            pass saves is its worth, "nofx" the most it could be.
+#                            Off Samar tc.Speed.PlainSea 1 takes a turn as well, as "plain", where the game has it (speed-plainsea-oahu).
+#   speed-plainsea-oahu 9 min BY NAME ONLY (26 Dec)  WHAT PEARL HARBOR'S SEA COSTS WITHOUT THE PAINT THAT NEVER SHOWS, for a night after Saturday 26
+#                            December's (the graphics thread's tc.Speed.PlainSea, 0 as it comes, live: 4c43fb387 on
+#                            claude/project-thread-rwqi9j; it leaves itself out in a game without it). Pearl Harbor is the least smooth air
+#                            battle of 24 December, held back by the chip, and its water is what differs from the raids over land. The raid
+#                            launched as speed-airsky-oahu launches it but with the switch at 2, so that the sea lies in its 196 blocks; the
+#                            engine's bill running, today's paint (0) between every two of far (2), near (1) and nosea (the sea hidden: the
+#                            most any paint could give), two views held for a still under each. plainsea.py: what all passes saved, the
+#                            share of the sea's whole price, IT PAYS from 0.3 ms on. Its five paints must have been made on the Mac
+#                            (Tools/build_content.sh does, for each that is missing), else it says NO READING and is not marked.
+#   speed-plainsea-midway 9 min BY NAME ONLY (26 Dec)  the same over the open sea off Midway, where there is no shore at all and the paint loses most.
 #   speed-airsky-oahu  9 min  BY NAME ONLY (25 Dec)  WHAT THE AIR BATTLES' TWO CLOUD CUTS SAVE THE CHIP, for the night after Saturday 26 December's:
 #                            the graphics thread's tc.Speed.AirSkyOnce (every puff painted once at the strength of two coats, half the
 #                            triangles) and tc.Speed.AirSkyTrim (only the pieces of the cloud mesh that hold puffs are drawn, none while no
@@ -1032,6 +1043,8 @@ SAMARPARTS="-TheaterLookTime=base|nosea:tc.Speed.ProbeHide=StageSea|nofoam:tc.Sp
 # (26 Dec, asked for by the sea battles' thread: its tc.Speed.TightFilm, live and 0 as it comes, cuts every near piece of filmed smoke, fire and water to what its
 # picture shows; one more turn in both flights where the game has it, beside "nofx", the most that anything done to the smoke can save)
 tight() { has "tc.Speed.TightFilm" Campaign/TheaterSpeed.cpp && printf '%s' "|tight:tc.Speed.TightFilm=1"; }
+# (and the graphics thread's plainer sea off Samar, tc.Speed.PlainSea 1, live too: a fleet action has no far form, so 1 is all there is)
+plain() { has "tc.Speed.PlainSea" Campaign/TheaterSpeed.cpp && printf '%s' "|plain:tc.Speed.PlainSea=1"; }
 partsbill() { local n="$1" frames="$2" settle="$3" measure="$4" c b took asked G; shift 4
   G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 "-csvCaptureFrames=$frames" "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
@@ -1060,6 +1073,20 @@ airsky() { local n="$1" hold="$2" c b s r="" G; shift 2
   if [ -e "$b" ] && [ -e "$s" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ -v > "$O/gpu/$n.turns.txt" 2>&1; r="$(python3 -I "$s" "$O/gpu/$n.log" "$O/gpu/$n.turns.txt" | cut -c1-300 | head -30)"; echo "$r"
   else echo "    $n: no gputurns.py or airsky.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with them"; fi
   case "$r" in *"NO READING"*|*"OLDER THAN THE SINGLE COAT"*) c=1;; esac # (a flight that priced nothing, or not the single coat, is not marked as flown)
+  return $c; }
+# (26 Dec) what a raid's sea costs the chip without the paint that never shows (the graphics thread's tc.Speed.PlainSea): launched at 2, so that the sea
+# lies in blocks, with today's paint between every two settings. Its name first, the held seconds second, then the raid's words
+PLAINSEA="-TheaterLookTime=base:tc.Speed.PlainSea=0|far:tc.Speed.PlainSea=2|near:tc.Speed.PlainSea=1|nosea:tc.Speed.ProbeHide=StageSea"
+plainsea() { local n="$1" hold="$2" c b s r="" G; shift 2
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=16000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"; s="$(dirname "$0")/plainsea.py"; [ -e "$s" ] || s="$D/tool/plainsea.py"; mkdir -p "$O/seapairs/$n"
+  price "$n" -TheaterSet=tc.Speed.PlainSea=2 -TheaterLookTimeFrom=25 -TheaterLookTimeSettle=1.5 -TheaterLookTimeMeasure=2 "-TheaterLookTimeHold=$hold" "-TheaterLookTimeStills=$O/seapairs/$n" "$@" "$PLAINSEA"; c=$?
+  [ -e "$O/gpu/$n.log" ] || return 1
+  grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read|[0-9]+ views to hold|view [0-9]+ held)" "$O/gpu/$n.log" | clean | awk '!seen[$0]++' | cut -c1-230 | head -8
+  echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed, $(ls "$O/seapairs/$n" 2>/dev/null | grep -c '^held-') held stills in $O/seapairs/$n"
+  if [ -e "$b" ] && [ -e "$s" ] && [ -e "$(dirname "$s")/airsky.py" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ -v > "$O/gpu/$n.turns.txt" 2>&1; r="$(python3 -I "$s" "$O/gpu/$n.log" "$O/gpu/$n.turns.txt" | cut -c1-300 | head -30)"; echo "$r"
+  else echo "    $n: no gputurns.py, plainsea.py or airsky.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with them"; fi
+  case "$r" in *"NO READING"*) c=1;; esac # (a flight that priced nothing is not marked as flown)
   return $c; }
 # (25 Dec, asked for by the graphics thread) the raid on Bremen with both cloud cuts on from the launch, unbilled: the battle's first laying must be the
 # lean one, the trim's own count is read from its lines every 30 s, and the photographer's first still shows whether the clouds were there; its name first
@@ -2167,7 +2194,7 @@ piece() { local n="$1"; case "$n" in
   speed-gpu-oahu) if [ -e "$P/Content/Data/AirBattles/oahu.json" ]; then once "$NOW$n" airbill; else out "$n" "this game has no Content/Data/AirBattles/oahu.json"; fi;;
   speed-parts-oahu|speed-parts-samar) if ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbeHide"
-    elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS$(tight)"
+    elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS$(tight)$(plain)"
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS$(tight)"; fi;;
   speed-airsky-oahu|speed-airsky-bremen|speed-airsky-whole) if ! has "tc.Speed.AirSkyOnce" Battle/AirBattleSkyLean.cpp || ! has "tc.Speed.AirSkyTrim" Battle/AirBattleSkyLean.cpp; then out "$n" "this game has not the air battles' cloud cuts yet (the graphics thread's cc3d4f215 on claude/project-thread-5fwj7q, not built in)"
@@ -2177,6 +2204,12 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-airsky-bremen ]; then once "$NOW$n" airsky "$n" 60,180 -TheaterAirBattle=bremen-b17
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" airsky "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;
+  speed-plainsea-oahu|speed-plainsea-midway) if ! has "tc.Speed.PlainSea" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PlainSea yet (the graphics thread's 4c43fb387 on claude/project-thread-rwqi9j)"
+    elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif [ "$n" = speed-plainsea-midway ] && [ ! -e "$P/Content/Data/AirBattles/midway-fleet.json" ]; then out "$n" "this game has no Content/Data/AirBattles/midway-fleet.json"
+    elif [ "$n" = speed-plainsea-midway ]; then once "$NOW$n" plainsea "$n" 45,150 -TheaterAirBattle=midway-fleet "-TheaterAirBattleShots={OUT}"
+    elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
+    else once "$NOW$n" plainsea "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;
   speed-seaturns) if ! has "tc.Speed.SeaAside" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.SeaAside yet (65202d7a5 on claude/project-thread-1nb7sz)"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif [ ! -e "$P/Content/Data/SeaBattles/two-lines.json" ]; then out "$n" "this game has no Content/Data/SeaBattles/two-lines.json"
