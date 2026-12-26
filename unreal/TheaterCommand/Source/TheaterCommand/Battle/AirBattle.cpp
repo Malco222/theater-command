@@ -2641,6 +2641,15 @@ void AAirBattle::Raise()
 			// (AIR-SCENE.md item 196: the ships at sea make way, and lose it as they are struck)
 			const bool bWakes = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoWakes")) && Stage->SetWakes(true);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: ships at sea %s."), bWakes ? TEXT("make bow waves and wakes (-TheaterAirNoWakes: none, as before)") : TEXT("make no wakes, as before"));
+			// (AIR-SCENE.md item 213: and the sea strikes them, in the wind their flags fly in)
+			if (FLandLive::RuleNow(TEXT("flyHullSea")))
+			{
+				const FVector Lee = WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0).GetSafeNormal();
+				if (Stage->SetHullSea(true, FVector2D(Lee.X, Lee.Y) * 6.0))
+				{
+					UE_LOG(LogTheater, Display, TEXT("Air battle: waves carry the ships near you and climb their sides (the Battle rules card's row flyHullSea, or -TheaterAirHullSea)."));
+				}
+			}
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))
 			{
 				// (at most two in the nearest form; in a picture run it is read in the frame that wants it; clean paint, as the

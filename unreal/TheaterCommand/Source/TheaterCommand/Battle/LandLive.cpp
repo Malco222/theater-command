@@ -356,6 +356,10 @@ namespace
 		// December 2026: "if a gun is hit it is then out of commission and cant keep shooting". Off here; Release2Ship.cpp ships it
 		// on; -TheaterAirShipGunsOut on for a run, -TheaterAirNoShipGunsOut off.)
 		{ TEXT("flyShipGunsOut"), TEXT("Ships' guns that are hit stay silent"), TEXT("In the battle in the air, a gun on a ship that a bomb or a shell strikes, or bursts beside, never fires again: it stands knocked aside with its barrels down. Needs the two switches Ships' machine guns up close and the finer ships. Off: every gun fires on until the ship goes down."), TEXT("TheaterAirNoShipGunsOut"), false, TEXT("TheaterAirShipGunsOut") },
+		// (the sea against the ships: Battle/AirHullSea, AAirStage::SetHullSea; needs the wakes and the rocking, which are on. The
+		// owner, 25 December 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding"; the sea
+		// battles' row is hullsea. Off here; Release2Ship.cpp ships it on; -TheaterAirHullSea on for a run, -TheaterAirNoHullSea off.)
+		{ TEXT("flyHullSea"), TEXT("Waves strike the ships' sides"), TEXT("In the battle in the air, the ships at sea near you ride the waves, and water climbs their sides, runs off and leaves foam beside them, as in the sea battles. Off: the ships only sway a little, and the water meets their sides in a straight line."), TEXT("TheaterAirNoHullSea"), false, TEXT("TheaterAirHullSea") },
 		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
 		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
 		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
@@ -1107,7 +1111,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyTroops, flyNight, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyTroops, flyNight, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, flyHullSea, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
