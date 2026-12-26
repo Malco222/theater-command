@@ -113,7 +113,7 @@ namespace SeaSoak
 		}
 		// Her men, all the while.
 		const bool bShade = Her && Sun.Length() > 0.5;
-		std::vector<Seen> Men;
+		std::vector<Seen> Men, Black;
 		int Looked = 0;
 		for (size_t K = 1; K < Then.size(); K += 3, ++Looked)
 			for (const ShipCrew::Foreseen& Man : Then[K])
@@ -124,8 +124,9 @@ namespace SeaSoak
 				const double At = Round(Off);
 				if (FarAt(From, At, Up(Off + Vec{ 0.0, 0.0, 0.32 * static_cast<double>(Man.High) })) < Away - 0.45) continue;
 				// (a man in her shade is a black shape, and right before the glass that is all there is to see)
-				const double Lit = !bShade || SunAt(From.Eye + Off, Sun, Her) > 0.5 ? 1.0 : Away < 3.6 ? 0.1 : 0.45;
-				Men.push_back({ static_cast<double>(K) * Every, At, Up(Off), std::pow(std::min(1.0, 4.6 / Away), 1.1) * (Away < 2.4 ? 0.4 : 1.0) * Lit });
+				const bool bLit = !bShade || SunAt(From.Eye + Off, Sun, Her) > 0.5;
+				if (!bLit && Away < 3.8) Black.push_back({ static_cast<double>(K) * Every, At, Up(Off), 1.0 });
+				else Men.push_back({ static_cast<double>(K) * Every, At, Up(Off), std::pow(std::min(1.0, 4.6 / Away), 1.1) * (Away < 2.4 ? 0.4 : 1.0) * (bLit ? 1.0 : 0.45) });
 			}
 
 		const auto Close = [&From, HalfUp](double Yaw, double Tilt)
@@ -223,7 +224,7 @@ namespace SeaSoak
 				if (F < 0.25) continue;
 				const double M = Sum(Men, false) / std::max(Looked, 1);
 				double Worth = 0.42 * C + 0.28 * F / (F + 0.8) * 1.4 + 0.30 * M / (M + 0.7) * 1.2;
-				Worth -= 0.45 * (Close0[static_cast<size_t>(I)] + Close1[static_cast<size_t>(J)]);
+				Worth -= 0.45 * (Close0[static_cast<size_t>(I)] + Close1[static_cast<size_t>(J)]) + 0.45 * std::min(1.0, Sum(Black, false) / std::max(Looked, 1));
 				// (somebody from the first moment, not water alone)
 				double First = 0.0;
 				for (const Seen& One : Men)
