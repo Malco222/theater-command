@@ -311,7 +311,7 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 		FVector At = FVector::ZeroVector, In = FVector::ForwardVector; // on the coast, and the way inland
 		Fight::FBeach Sand;
 		double Stand = 0.0; // metres from At to those who hold it
-		bool bFlag = false;
+		bool bFlag = false, bHand = false; // their army stands at the end of the way; or beside it, near enough to fire on it
 		double Good = -1e9;
 	};
 	TArray<FPlace> Best; // (the best few, the best of them first)
@@ -375,6 +375,15 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 			- (FVector::Dist2D(Sand, Town) < TownOff + 9.0 * Metre ? 5.0 : 0.0) - (!Out.bFlag && FVector::Dist2D(Held, Town) < TownOff + 6.0 * Metre ? 3.0 : 0.0)
 			- (IsLand(Out.Stand + 13.0, 0.0) && IsLand(Out.Stand + 13.0, -5.0) && IsLand(Out.Stand + 13.0, 5.0) ? 0.0 : 6.0) // (nowhere to fall back to)
 			- 0.25 * FMath::Max(29.0 - (Out.Stand - Edge), 0.0) + (bFrom ? 3.0 * FVector::DotProduct(-In, (Comes - Sand).GetSafeNormal2D()) : 0.0);
+		// (an army at hand turns to those who come and fires on them, but nobody lands in the middle of it)
+		Out.bHand = false;
+		if (bLent && !Out.bFlag)
+		{
+			const double Off = FMath::PointDistToSegment(FVector(Flag.X, Flag.Y, 0.0), FVector(Sand.X, Sand.Y, 0.0), FVector(Held.X, Held.Y, 0.0)) / Metre;
+			const double Clear = Theirs.Army.Reach * Theirs.Metre / Metre + 0.5 * FMath::Min(Out.Sand.Wide(), 32.0) + 1.5;
+			Out.bHand = Off >= Clear && Off < 48.0;
+			Out.Good += Off < Clear ? -18.0 : Out.bHand ? 3.0 : 0.0;
+		}
 		return true;
 	};
 	double Round = 0.0;
@@ -468,7 +477,7 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 	}
 	if (!bAlone)
 	{
-		if (Beach.bFlag)
+		if (Beach.bFlag || Beach.bHand)
 		{
 			Now.Theirs = Seen;
 			Now.TheirBearing = Theirs.Bearing;
@@ -485,7 +494,7 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 		}
 		Plan.Theirs = Theirs.Army.Things;
 	}
-	const FVector2D StandOn = WorldToMap(Beach.At + Beach.In * (Beach.Stand * Metre));
+	const FVector2D StandOn = WorldToMap(!bAlone && Beach.bHand ? Flag : Beach.At + Beach.In * (Beach.Stand * Metre));
 	Now.Stand = SurfacePoint(StandOn.X, StandOn.Y, 0.0);
 	Now.TheirTag = bAlone ? Defenders[0].Nation : Theirs.Tag;
 	Now.bTheirSnow = Theirs.bOnSnow;
@@ -508,7 +517,14 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 	Plan.Gap = Before + Beach.Stand;
 	Plan.TheirReach = bAlone ? 7.0 : Theirs.Army.Reach;
 	Plan.Against = Plan.TheirReach * Now.TheirMetre / Metre * Now.Joint;
-	Plan.Toward = Column.Bearing + 180.0 - Now.TheirBearing;
+	double Faces = Column.Bearing + 180.0;
+	if (!bAlone && Beach.bHand)
+	{
+		const FVector Sees = Beach.At + (Beach.In * (Beach.Sand.Mean() + 8.0) + Beside * Beach.Sand.Middle()) * Metre - Flag;
+		Faces = FMath::RadiansToDegrees(FMath::Atan2(Sees.Y, Sees.X));
+		Plan.Against = 7.0; // (nobody stands in the way of those who come)
+	}
+	Plan.Toward = Faces - Now.TheirBearing;
 	Plan.Toward -= 360.0 * FMath::RoundToDouble(Plan.Toward / 360.0);
 	Plan.bWon = Ask.bWon;
 	Plan.bYielded = Ask.bYielded;
@@ -526,12 +542,26 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 	Now.Columns.Add(MoveTemp(Column));
 	{
 		// (the eye takes in the last of the water, the sand and those who hold it)
-		const FVector Sea = Beach.At + (Beach.In * (Beach.Sand.Mean() - 11.0) + Beside * Beach.Sand.Middle()) * Metre;
-		const FVector Last = bAlone ? Beach.At + (Beach.In * (Beach.Sand.Mean() + 16.0) + Beside * Beach.Sand.Middle()) * Metre : Now.Stand;
-		Now.Middle = 0.5 * (Sea + Last);
+		double Low = Beach.Sand.Mean() - 11.0, High = bAlone ? Beach.Sand.Mean() + 16.0 : Beach.Stand, Left = Beach.Sand.Middle() - 0.5 * Beach.Sand.Wide(), Far = Left + Beach.Sand.Wide();
+		if (!bAlone && Beach.bHand)
+		{
+			const FVector Off = Flag - Beach.At;
+			const double X = FVector::DotProduct(Off, Beach.In) / Metre, Y = FVector::DotProduct(Off, Beside) / Metre, Round1 = Plan.TheirReach * Now.TheirMetre / Metre;
+			High = FMath::Max(Beach.Sand.Mean() + 16.0, X);
+			Low = FMath::Min(Low, X);
+			Left = FMath::Min(Left, Y - Round1);
+			Far = FMath::Max(Far, Y + Round1);
+		}
+		else if (!bAlone)
+		{
+			// (they stand on the way itself, at its end)
+			Left = Beach.Sand.Middle() * 0.5 - 0.625 * Beach.Sand.Wide();
+			Far = Left + 1.25 * Beach.Sand.Wide();
+		}
+		Now.Middle = Beach.At + (Beach.In * (0.5 * (Low + High)) + Beside * (0.5 * (Left + Far))) * Metre;
 		const FVector2D On = WorldToMap(Now.Middle);
 		Now.Middle.Z = SurfacePoint(On.X, On.Y, 0.0).Z;
-		Now.Wide = FMath::Max(FVector::Dist2D(Sea, Last) + 9.0 * Metre, 1.25 * Beach.Sand.Wide() * Metre);
+		Now.Wide = FMath::Max(High - Low + 9.0, Far - Left) * Metre;
 	}
 	while (Fights.Num() >= 5)
 	{
@@ -632,7 +662,7 @@ void ACampaignMapActor::MoveBoats(FTheaterFight& Now, double Time, double Grown)
 void ACampaignMapActor::DrawBoats(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const
 {
 	const bool bClose = Brush.Distance < 5200.0;
-	const FLinearColor Foam(0.66f, 0.71f, 0.73f);
+	const FLinearColor Foam(0.95f, 0.99f, 1.0f);
 	for (int32 K = 0; K < Now.Boats.Num(); ++K)
 	{
 		const FTheaterFight::FCraft& Craft = Now.Boats[K];
@@ -647,24 +677,30 @@ void ACampaignMapActor::DrawBoats(const FTheaterFight& Now, const FRaidBrush& Br
 		// (white water thrown aside at the end that goes first, and what is left behind the other)
 		const FVector Way = Craft.Pace >= 0.0 ? Ahead : -Ahead, First = Craft.Pace >= 0.0 ? Bow : Bow - Ahead * (Boat.Long() * Craft.Metre), Last = First - Way * (Boat.Long() * Craft.Metre);
 		Brush.NewHeap(Last);
-		const int32 Many = bClose ? 6 : 3;
+		// (what its screw churns up boils low behind the stern, and the two waves that spread from it are lines of small
+		//  broken water: large billows here would read as smoke)
+		const int32 Many = bClose ? 9 : 4;
 		for (int32 J = 0; J < Many; ++J)
 		{
 			const double Old = (J + FMath::Frac(Brush.Now * 1.3 + K * 0.37)) / Many;
+			const float Fresh = static_cast<float>(Goes * FMath::Min(1.0, 9.0 * Old) * (1.0 - Old));
+			const double Sways = TheaterMapArmies::Throw(Boat.Own, 90u + static_cast<uint32>(J)) - 0.5;
+			const FVector Low(0.0, 0.0, -0.1 * Craft.Metre);
+			Brush.Lump(Last - Way * ((0.1 + 8.0 * Old) * Craft.Metre) + Right * (0.7 * Sways * Boat.Beam() * Craft.Metre) + Low, (0.15 + 0.10 * Old) * Boat.Beam() * Craft.Metre, Foam, 0.9f * Fresh, 0.1 + 0.6 * Old, Boat.Own * 5u + static_cast<uint32>(J));
 			for (const double Hand : { -1.0, 1.0 })
 			{
-				Brush.Lump(Last - Way * ((0.2 + 8.0 * Old) * Craft.Metre) + Right * (Hand * (0.30 + 0.35 * Old) * Boat.Beam() * Craft.Metre), (0.55 + 0.75 * Old) * Craft.Metre, Foam,
-					0.62f * static_cast<float>(Goes * FMath::Min(1.0, 7.0 * Old) * FMath::Square(1.0 - Old)), 0.25 + 0.6 * Old, Boat.Own * 5u + static_cast<uint32>(J * 2 + (Hand > 0.0 ? 1 : 0)));
+				Brush.Lump(Last - Way * (11.0 * Old * Craft.Metre) + Right * (Hand * (0.44 + 0.62 * Old) * Boat.Beam() * Craft.Metre) + Low, (0.30 + 0.30 * Old) * Craft.Metre, Foam,
+					0.95f * Fresh, 0.1 + 0.6 * Old, Boat.Own * 5u + 20u + static_cast<uint32>(J * 2 + (Hand > 0.0 ? 1 : 0)));
 			}
 		}
 		if (bClose)
 		{
 			Brush.NewHeap(First);
-			for (int32 J = 0; J < 6; ++J)
+			for (int32 J = 0; J < 8; ++J)
 			{
-				const double Old = (J / 2 + FMath::Frac(Brush.Now * 2.3 + K * 0.53)) / 3.0, Hand = J % 2 == 0 ? -1.0 : 1.0;
-				Brush.Lump(First - Way * (2.6 * Old * Craft.Metre) + Right * (Hand * (0.42 + 0.34 * Old) * Boat.Beam() * Craft.Metre) + FVector(0.0, 0.0, 0.9 * Old * (1.0 - Old) * Craft.Metre), (0.30 + 0.45 * Old) * Craft.Metre, Foam,
-					0.70f * static_cast<float>(Goes * FMath::Min(1.0, 6.0 * Old) * FMath::Square(1.0 - Old)), 0.2 + 0.6 * Old, Boat.Own * 7u + 40u + static_cast<uint32>(J));
+				const double Old = (J / 2 + FMath::Frac(Brush.Now * 2.3 + K * 0.53)) / 4.0, Hand = J % 2 == 0 ? -1.0 : 1.0;
+				Brush.Lump(First - Way * (4.5 * Old * Craft.Metre) + Right * (Hand * (0.40 + 0.42 * Old) * Boat.Beam() * Craft.Metre) + FVector(0.0, 0.0, 2.2 * Old * (1.0 - Old) * Craft.Metre), (0.45 + 0.65 * Old) * Craft.Metre, Foam,
+					0.95f * static_cast<float>(Goes * FMath::Min(1.0, 6.0 * Old) * FMath::Square(1.0 - Old)), 0.1 + 0.65 * Old, Boat.Own * 7u + 40u + static_cast<uint32>(J));
 			}
 		}
 	}
@@ -687,7 +723,7 @@ void ACampaignMapActor::DrawBoats(const FTheaterFight& Now, const FRaidBrush& Br
 			continue; // (on the sand it is a burst like any other: DrawFights)
 		}
 		const FVector At = SurfacePoint(On.X, On.Y, 0.1) + Turned;
-		const double Big = 2.5 * Column.Metre * Shell.Size;
+		const double Big = 3.0 * Column.Metre * Shell.Size;
 		Brush.NewHeap(At);
 		Shape::Splash(Age, Now.Seed * 197u + static_cast<uint32>(K) * 23u, bClose, [&](Shape::EKindOfPuff, double Along, double Off, double Rise, double Radius, double Red, double Green, double Blue, double Alpha, double Worn, uint32 Which)
 		{
