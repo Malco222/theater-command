@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6ca91c924 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a5f083db4 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -42361,6 +42361,7 @@
     const k = `${nat}|${character}`;
     let eye = K5.eyes.get(k);
     if (!eye) K5.eyes.set(k, eye = freshEye(g2, nat, character));
+    else if (EYES_CHECK) eyeChecked(g2, eye, character);
     return eye;
   }
   var freshEye = (g2, nat, character) => ({ nat, sight: sightOf(g2, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g2, nat), typical: /* @__PURE__ */ new Map(), located: null, spread: /* @__PURE__ */ new Map() });
@@ -42378,6 +42379,21 @@
     } finally {
       eyesNow = null;
     }
+  }
+  var eyesCheckEnv = globalThis.TC_EYES_CHECK ?? globalThis.process?.env?.TC_EYES_CHECK;
+  var EYES_CHECK = eyesCheckEnv !== void 0 && !!eyesCheckEnv && eyesCheckEnv !== "0";
+  function eyeChecked(g2, eye, character) {
+    const now2 = freshEye(g2, eye.nat, character);
+    const bad = (what) => {
+      throw new Error(`TC_EYES_CHECK: the kept eye of ${eye.nat} differs from a new one in ${what} (turn ${g2.turn})`);
+    };
+    if (now2.q !== eye.q || now2.sight.length !== eye.sight.length) bad("its reading");
+    for (let i = 0; i < now2.sight.length; i++) if (now2.sight[i] !== eye.sight[i]) bad(`what it sees of province ${i}`);
+    if (JSON.stringify(now2.books) !== JSON.stringify(eye.books)) bad("its report books");
+    const same7 = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+    for (const [of2, v] of eye.typical) if (typicalOf(g2, now2, of2) !== v) bad(`the divisions to a corps of ${of2}`);
+    if (eye.located && !same7(eye.located, locatedBy(g2, now2))) bad("what its side has located");
+    for (const [of2, m] of eye.spread) if (!same7(m, unseenSpread(g2, now2, of2))) bad(`where the unseen divisions of ${of2} stand`);
   }
   function genericDiv(g2, nat) {
     const A3 = STAFF_FOG.assume;
@@ -69155,6 +69171,13 @@
       return;
     }
     const sfx = slot ? ":o" : "";
+    const eyes = eyesKept();
+    const oneEye = (f) => staffEyesKept(g2, eyes, f);
+    const sailed = (c, p) => {
+      const ok4 = shipMove(g2, c, p);
+      eyes.eyes.clear();
+      return ok4;
+    };
     const note5 = (x = {}) => {
       if (tells) noteSea(g2, nat, slot, { foe: you, quay: quay.id, have: L3.force, need: L3.force, ...x });
     };
@@ -69169,7 +69192,7 @@
       if (ashore2?.short && ashore2.ports.length) {
         for (const c of ready4) {
           if (liftLeft(g2, nat) < 1) break;
-          if (ashore2.ports.some((p) => fits(g2, p, nat, [c], { rows: placed(g2, p, nat).length }) && holdsAshore(g2, nat, p, [c], followUp(g2, nat, quay, [c], p)) && shipMove(g2, c, p))) {
+          if (ashore2.ports.some((p) => oneEye(() => fits(g2, p, nat, [c], { rows: placed(g2, p, nat).length }) && holdsAshore(g2, nat, p, [c], followUp(g2, nat, quay, [c], p))) && sailed(c, p))) {
             c.hold = false;
             g2.flags[`sf:${c.id}`] = 1;
           }
@@ -69217,7 +69240,10 @@
       const w = mixed(r, pool.slice(0, top));
       return w && lands(g2, r, w) && holdsAshore(g2, nat, r, w, followUp(g2, nat, quay, w, r) + more) ? w : null;
     };
-    if (sea.second) takeAim(g2, nat, sfx, quay, ready4.slice(0, L3.force), L3, you, ask === null ? null : waveFor2);
+    if (sea.second) {
+      oneEye(() => takeAim(g2, nat, sfx, quay, ready4.slice(0, L3.force), L3, you, ask === null ? null : waveFor2));
+      eyes.eyes.clear();
+    }
     const force5 = ready4.slice(0, Math.min(L3.force, liftLeft(g2, nat)));
     const ours2 = sea.second && !slot && holdsOurs(g2, nat, you);
     const own3 = ours2 ? atQuay2.slice(0, Math.min(L3.force, liftLeft(g2, nat))) : [];
@@ -69295,7 +69321,8 @@
       }
       shores.sort((a, b) => a.id - b.id);
     }
-    const eye = eyeOf2(g2, nat);
+    eyes.eyes.clear();
+    const eye = oneEye(() => eyeOf2(g2, nat));
     const no = {};
     const not = (k, r) => {
       (no[k] ?? (no[k] = [])).push(r.name);
@@ -69336,7 +69363,7 @@
         not("army near", r);
         continue;
       }
-      const wave2 = waveFor2(r);
+      const wave2 = oneEye(() => waveFor2(r));
       if (!wave2) {
         weak = true;
         if (!lesser(r)) weakMain = true;
