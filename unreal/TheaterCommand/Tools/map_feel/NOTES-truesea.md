@@ -1,7 +1,7 @@
 # A sea like the real one on the campaign map: what to run on the Mac (row `truesea`)
 
-OFF as it comes. Brian has not picked it yet; the thread "Upgrade campaign map graphics" asks with a card and pictures drawn in the cloud. Until his pick is written here, flying it is only a trial, and the row stays false.
-Not for the update of Saturday 26 December.
+ON as it comes, by Brian's pick of 25 December 2026, 23:55Z ("Add the new sea", on a card of the thread "Upgrade campaign map graphics"), for the update after the one of Saturday 26 December. The terms: it stays only if it looks right and
+the map moves as smoothly as now on the MacBook Air. If not, set the row to false and tell that thread, which tells Brian.
 
 Content step, once, with the editor and the game closed: `Tools/build_content.sh` makes one new material, `M_SeaTrue`, because it is missing, and imports its two pictures, `T_MapSea` and `T_MapFoam` (from `Tools/true_sea`, to
 `/Game/Campaign/Textures/Sea`). After a later change to it: `TC_REBUILD=M_SeaTrue`. No other material changed; `M_Sea`, `M_SeaSurf` and `M_Wake` stay as they are. No rules bundle. Look in that run's output for `M_SeaTrue was not built` and for
