@@ -21,7 +21,7 @@ namespace ShipDecks
  */
 namespace HullWash
 {
-	inline constexpr int Columns = 65, Rows = 8, Levels = 32;
+	inline constexpr int Columns = 65, Rows = 8, Levels = 32, Tails = 5; // (Tails: how many columns go close round her stern)
 	inline constexpr double RanRound = 1000.0;
 	inline constexpr float Lowest = -3.0f, Apart = 0.5f; // (the heights her shape is read at: metres over her still waterline)
 
@@ -33,6 +33,10 @@ namespace HullWash
 		float Blunt[Levels] = {};           // how far out her stem stands there to each side
 		float Out[2][Columns][Levels] = {}; // how far out from her middle line her side is: port, starboard
 		float Edge[2][Columns] = {};        // how high her side goes (her deck's edge)
+		float End[Levels] = {};             // how far aft of her middle her plating ends, height by height
+		float Back[Tails] = {};             // the last columns, by the level sea: how far ahead of that end each stands (metres)
+		float Round[2][Tails][Levels] = {}; // and how far out her stern is there: port, starboard
+		float Girth[2][Tails] = {};         // metres along her side to each of them from the foremost of them
 		double Aft = 0.0;                   // her stern at the water, aft of her middle
 		bool bGood = false;
 	};
