@@ -78,7 +78,7 @@ namespace SeaDirector
 		/** A sheet lower than this is a splash at her forefoot, and no picture (metres); and how many looks running must have said
 		 * that it comes, for the camera goes there on nothing but their word. */
 		constexpr double Sheer = 7.5;
-		constexpr int Sure = 3;
+		constexpr int Sure = 5;
 		/** How long a camera under a bow waits in all for the sea that throws one, seconds. */
 		constexpr double HoldsOn = 6.2;
 		/** How a film begins: which way the sweep along his flagship goes, and what the quiet shows after it (of his own ships, or of

@@ -352,7 +352,7 @@ watches every ship's stem, four times a second for the last quarter of a minute,
 last eight, runs it on 4.75 seconds, and asks `FleetSpray::BowSea` when she would throw. Two seconds ahead it is right 97 times in
 100. It knows only the stem's height over the water, not what lifts her, so it holds for any swell. With the waves that carry the
 ships (`hullsea`) short seas pass her stem too, and they can call up a sheet that never comes; such a word does not last. So the
-camera goes only where three looks running have said the same moment, and for nothing under 7.5 m: at 6.5 m, the height from which
+camera goes only where five looks running have said the same moment (with three, 8 of 54 such shots saw no wave, or saw it late; with five 4 of 46), and for nothing under 7.5 m: at 6.5 m, the height from which
 a sheet is a picture at all, a small mistake of the word is no sheet. When she has not struck by the moment told (`Watch::Struck`) the
 picture stays for the next sea, up to 6.2 seconds in all (4.4 in the quiet), and only then leaves her: it used to go just before.
 
