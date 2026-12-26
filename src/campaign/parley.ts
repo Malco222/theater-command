@@ -13,6 +13,7 @@
 // is read or written and every war is what it was.
 
 import data from '../../data/campaign/parley.json';
+import { flagNames, lookAt } from './look';
 import type { Game, Nation, Region } from './types';
 import { atWar, newsName, newsWeek, sameSide, theName, theWords } from './game';
 import { signPeace, transfer } from './diplomacy';
@@ -142,6 +143,10 @@ function seaPower(g: Game, nat: string): number {
  * holds no province on any sea (nobody comes at Bolivia by sea, whatever Chile has afloat).
  */
 export function parleySea(g: Game, x: string, y: string): { his: number; yours: number; met: boolean } {
+  const L = lookAt(g);
+  return L ? L.once(`parley:sea:${x}:${y}`, () => seaNow(g, x, y)) : seaNow(g, x, y);
+}
+function seaNow(g: Game, x: string, y: string): { his: number; yours: number; met: boolean } {
   const his = seaPower(g, y), yours = seaPower(g, x);
   const safe = noScript(g) && (his < PARLEY.sand.fleet || !g.regions.some((r) => r.ctrl === x && r.seas.length > 0));
   return { his, yours, met: his <= 0 || his <= PARLEY.sea * yours || safe };
@@ -155,6 +160,10 @@ export function parleySea(g: Game, x: string, y: string): { his: number; yours: 
  * touch, or his is at most 'land' of yours.
  */
 export function parleyLand(g: Game, x: string, y: string): { touch: boolean; his: number; yours: number; met: boolean } {
+  const L = lookAt(g);
+  return L ? L.once(`parley:land:${x}:${y}`, () => landNow(g, x, y)) : landNow(g, x, y);
+}
+function landNow(g: Game, x: string, y: string): { touch: boolean; his: number; yours: number; met: boolean } {
   const cx = camp(g, x).filter((c) => c === x || atWar(g, c, y)), cy = camp(g, y).filter((c) => c === y || atWar(g, c, x));
   const N = g.regions.length;
   const reach = (who: string[]): Uint8Array => {
@@ -206,6 +215,10 @@ export const parleyOld = (g: Game, x: string, y: string): boolean =>
  * lost less taken, less what stood before, is at least 'lead' (parleyLead: less for a small country where nothing is scripted).
  */
 export function parleyGround(g: Game, x: string, y: string): { lost: number; taken: number; before: number; met: boolean } {
+  const L = lookAt(g);
+  return L ? L.once(`parley:ground:${x}:${y}`, () => groundNow(g, x, y)) : groundNow(g, x, y);
+}
+function groundNow(g: Game, x: string, y: string): { lost: number; taken: number; before: number; met: boolean } {
   const sx = side(g, x, y), sy = side(g, y, x);
   let lost = 0, taken = 0;
   for (const r of g.regions) {
@@ -673,7 +686,9 @@ function howFar(g: Game, x: string, y: string, read: ParleyRead): { sea: string;
     const theirs = g.regions.filter((r) => worth(g, r) > 0 && r.owner === y && !sx.has(r.ctrl));
     const near = theirs.filter((r) => r.nb.some((j) => sx.has(g.regions[j].ctrl))).sort(byWorth).slice(0, 4);
     const ports = g.regions.filter((r) => r.port && sx.has(r.ctrl));
-    const away = (r: Region): number => ports.reduce((d, q) => Math.min(d, Math.hypot(q.x - r.x, q.y - r.y)), Infinity);
+    // (Worked out once a province: a sort asks it at every comparison, and a side has a hundred ports.)
+    const off = new Map<Region, number>();
+    const away = (r: Region): number => { let d = off.get(r); if (d === undefined) off.set(r, (d = ports.reduce((m, q) => Math.min(m, Math.hypot(q.x - r.x, q.y - r.y)), Infinity))); return d; };
     const sea = near.length >= 2 || !ports.length ? [] : theirs.filter((r) => r.seas.length > 0 && !near.includes(r)).sort((a, b) => away(a) - away(b) || byWorth(a, b)).slice(0, 3);
     const top = theirs.slice().sort(byWorth)[0];
     const parts = [
@@ -726,7 +741,7 @@ export function parleyHas(g: Game): boolean {
   const me = player(g);
   if (!me || !parleyOn(g)) return false;
   if (me.atWar.some((y) => covered(g, me.id, y))) return true;
-  return Object.keys(g.flags).some((k) => { if (!k.startsWith('parley:truce:')) return false; const [, , a, b] = k.split(':'); return (a === me.id || b === me.id) && truceLeft(g, a, b) > 0 && !atWar(g, a, b); });
+  return flagNames(g).some((k) => { if (!k.startsWith('parley:truce:')) return false; const [, , a, b] = k.split(':'); return (a === me.id || b === me.id) && truceLeft(g, a, b) > 0 && !atWar(g, a, b); });
 }
 
 /** Everything of the rule the player can read today: the talks with each enemy it reads, and the truces he stands in. Null where the rule does not read or he has neither. */
@@ -735,7 +750,7 @@ export function parleyView(g: Game): ParleyView | null {
   if (!me || !parleyOn(g)) return null;
   const cards = parleyFoes(g).map((y) => parleyCard(g, y)).filter((c): c is ParleyCard => !!c);
   const truces: ParleyTruce[] = [];
-  for (const k of Object.keys(g.flags)) {
+  for (const k of flagNames(g)) {
     if (!k.startsWith('parley:truce:')) continue;
     const [, , a, b] = k.split(':');
     if (a !== me.id && b !== me.id) continue;

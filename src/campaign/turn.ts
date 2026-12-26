@@ -2,6 +2,7 @@
 // the player does not, and the player's orders go through the same rules.
 
 import type { FoughtAir } from './airfought';
+import { flagNames, lookAt } from './look';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
 import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
@@ -2958,9 +2959,12 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }));
   const offensives: StaffView['offensives'] = [];
   if (source) {
+    // (Speed, 26 December 2026: its words are picked out of the war's flags once, not again for each country it is at war with.)
+    const said = `st:on:${nat}:`, words = flagNames(g).filter((k) => k.startsWith(said));
     for (const e of n.atWar) {
       // (The far-side fronts' word is kept under a key of its own, staff.ts `farWordKey`: never written with the far side off.)
-      const since = Object.keys(g.flags).filter((k) => k === `st:on:${nat}:${e}` || k === `st:on:${nat}:${e}:far` || k.startsWith(`st:on:${nat}:${e}:t`)).reduce((s, k) => Math.max(s, g.flags[k]), 0);
+      const on = said + e, far = `${on}:far`, apart = `${on}:t`;
+      const since = words.filter((k) => k === on || k === far || k.startsWith(apart)).reduce((s, k) => Math.max(s, g.flags[k]), 0);
       // (Only one that is being fought: opened lately, or with a battle of its own in the last three months.)
       if (since && g.nations[e]?.alive && (g.turn - since <= 3 || g.turn - (n.lastFight[e] ?? -99) <= 3)) offensives.push({ enemy: e, since });
     }
@@ -3007,6 +3011,10 @@ export interface LastAct {
 
 /** The state of the campaign's last act, for an interface. Null outside the grand campaign or with nobody at the controls. */
 export function lastAct(g: Game): LastAct | null {
+  const L = lookAt(g);
+  return L ? L.once('last act', () => lastActNow(g)) : lastActNow(g);
+}
+function lastActNow(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
   const why = whyNotDomination(g, g.human);
   return {
@@ -3245,6 +3253,10 @@ export function orderSkill(g: Game, general: number, skill: Skill): boolean {
 }
 
 export function declarable(g: Game): string[] {
+  const L = lookAt(g);
+  return L ? L.once('declarable', () => declarableNow(g)).slice() : declarableNow(g);
+}
+function declarableNow(g: Game): string[] {
   const me = g.human;
   if (!me || !g.nations[me].alive || onEve(g)) return [];
   const out = new Set<string>();

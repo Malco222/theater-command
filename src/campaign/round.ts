@@ -51,6 +51,7 @@
  */
 import { atWar } from './game';
 import { sightOf } from './intel';
+import { lookAt } from './look';
 import { marchOf } from './marches';
 import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
@@ -82,6 +83,10 @@ const fresh = (c: Corps): boolean => c.ap >= c.apMax && !c.fought;
 
 /** A corps the player could still tell to stand: his to order, in the field, with a move left, and no standing order of another kind. */
 function couldStand(g: Game, c: Corps): boolean {
+  const L = lookAt(g);
+  return L ? L.onceOf(c, 'stand', () => standNow(g, c)) : standNow(g, c);
+}
+function standNow(g: Game, c: Corps): boolean {
   if (!canOrder(g, c) || c.kind === 'fort' || c.town !== undefined || c.ap <= 0) return false;
   if (c.digs || c.job || marchOf(g, c) >= 0) return false;
   // A corps that has marched part of its month is in the round only while there is somewhere it can still go.
@@ -133,17 +138,22 @@ const rank = (a: RoundArmy): number => (a.bright ? 0 : 4) + (a.untouched ? 0 : 2
  * army at the front that is not among them is not bright: Tab goes to it after those that are, and it holds no light.
  */
 export function armyRound(g: Game, worth?: ReadonlySet<number>): RoundArmy[] {
+  const L = lookAt(g), all = L ? L.once('round', () => armiesWaiting(g)) : armiesWaiting(g);
+  return all.map((a) => ({ ...a, bright: (a.front && a.untouched && (!worth || worth.has(a.reg))) || a.raised })).sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
+}
+/** Those armies, in the map's order, each still to be told whether it is bright. */
+function armiesWaiting(g: Game): Omit<RoundArmy, 'bright'>[] {
   if (!g.human || !humanUp(g) || onEve(g)) return [];
-  const out: RoundArmy[] = [];
+  const out: Omit<RoundArmy, 'bright'>[] = [];
   // (The month a campaign opens every corps is new: none of them is "raised this month".)
   const opening = g.corps.every((c) => c.nat !== g.human || c.dead || c.born === g.turn);
   for (const r of g.regions) {
     const cs = r.units.filter((c) => wantsOrder(g, c));
     if (!cs.length) continue;
     const untouched = cs.some(fresh), front = atFront(g, r.id), raised = !opening && cs.some((c) => c.born === g.turn && fresh(c));
-    out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised, bright: (front && untouched && (!worth || worth.has(r.id))) || raised });
+    out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised });
   }
-  return out.sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
+  return out;
 }
 
 /** The two numbers beside NEXT ARMY. */

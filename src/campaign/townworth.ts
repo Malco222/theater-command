@@ -14,6 +14,7 @@
 import { CIVIC, buildersFull, civicKeep, civicLevel, civicLine, civicPrice, civicRules, civicSum, orderCivic, settledFor, titlesOn, whyNotCivic, type CivicLine, type CivicOrder } from './buildings';
 import { BUDGET, budgeted, ledger, needsOf, provinceYield, type Ledger } from './economy';
 import { HOSP, hospOn } from './fieldhospitals';
+import { whatIf } from './look';
 import { keepsStores } from './resources';
 import { townName } from './towns';
 import { MEN_PER_DIV, type Game, type Region, type Terrain } from './types';
@@ -71,7 +72,7 @@ export function townGain(g: Game, nat: string, b: TownBooks, r: Region, line: st
     const key = `cv:${line}:${r.id}`, was = g.flags[key], any = g.flags['cv:any'], now = provinceYield(g, r, nat).total;
     g.flags['cv:any'] = 1;
     g.flags[key] = has + 1;
-    try { gain += (provinceYield(g, r, nat).total - now) * b.footing; } finally {
+    try { gain += (whatIf(() => provinceYield(g, r, nat)).total - now) * b.footing; } finally {
       if (was === undefined) delete g.flags[key]; else g.flags[key] = was;
       if (any === undefined) delete g.flags['cv:any']; else g.flags['cv:any'] = any;
     }
@@ -83,7 +84,7 @@ export function townGain(g: Game, nat: string, b: TownBooks, r: Region, line: st
 export function factoryGain(g: Game, nat: string, b: TownBooks, r: Region): number {
   const now = provinceYield(g, r, nat).total;
   r.fac += 1;
-  try { return (provinceYield(g, r, nat).total - now) * b.footing * b.net; } finally { r.fac -= 1; }
+  try { return (whatIf(() => provinceYield(g, r, nat)).total - now) * b.footing * b.net; } finally { r.fac -= 1; }
 }
 
 /** The months a price takes to come back at this gain a month, as the player's own figures give it: Infinity where it never does. */
@@ -242,7 +243,8 @@ export const savedFor = (cost: number, earns: number): boolean => cost <= TOWN_W
  * Each is truly ordered, through orderCivic, so that builders and plots are counted as they would be, and all of it is
  * taken back before this returns: the war is left as it was. Towns he has queued buildings for himself are left to him.
  */
-export function worthPlan(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
+export const worthPlan = (g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan => whatIf(() => worthNow(g, nat, all, leave, earns));
+function worthNow(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
   const n = g.nations[nat], list: CivicOrder[] = [];
   let save: WorthPlan['save'] = null;
   const spoken = new Set((g.townQueue?.[nat] ?? []).map((q) => q.region));

@@ -4,6 +4,7 @@
 // lives in data/campaign/navy.json and data/campaign/seas.json.
 
 import { AAn, aAn } from './articles';
+import { lookAt, whatIf } from './look';
 import { chartDist, seaDist } from './wrap';
 import { byHand } from './depth';
 import { SIGHT, fogOn, sightOf } from './intel';
@@ -576,7 +577,12 @@ export function fleetPower(g: Game, f: Fleet): number {
  * far side's seas it is counted from the land air groups in reach instead (rulings 184 and 187: pacific.json 'skies',
  * air.ts groupsOver); none while the far side's switch is off.
  */
-export function airOver(g: Game, z: number, nat: string, hostile = false, beside: ((x: string) => boolean) | null | undefined = hostile ? null : besideIn(g, z, nat)): number {
+export function airOver(g: Game, z: number, nat: string, hostile = false, beside?: ((x: string) => boolean) | null): number {
+  // (Kept in a look where the friends are the ones of the rule's own choice, never where the caller names them.)
+  const L = beside === undefined || (beside === null && hostile) ? lookAt(g) : null;
+  return L ? L.once(`air:${hostile ? '-' : '+'}${nat}:${z}`, () => airNow(g, z, nat, hostile)) : airNow(g, z, nat, hostile, beside);
+}
+function airNow(g: Game, z: number, nat: string, hostile: boolean, beside: ((x: string) => boolean) | null | undefined = hostile ? null : besideIn(g, z, nat)): number {
   const zone = g.seas[z];
   const S = skiesOver(g, z);
   if (S) return groupsOver(g, z, nat, hostile, S, beside);
@@ -722,17 +728,19 @@ interface SeaReading { g: Game; closed: Map<string, Int8Array>; risk: Map<string
   /** Whether enemy fighters shut the sky over a coast to a nation's landings (skyDenies). */
   denied?: Map<string, boolean>; }
 let reading: SeaReading | null = null;
+const newReading = (g: Game): SeaReading => ({ g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
 export function seaReading<T>(g: Game, f: () => T): T {
-  if (reading) return f();
-  reading = { g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() };
+  if (reading || lookAt(g)) return f();
+  reading = newReading(g);
   try { return f(); } finally { reading = null; }
 }
-const readingOf = (g: Game): SeaReading | null => (reading !== null && reading.g === g ? reading : null);
+/** (A look at the war, look.ts, is a sea reading of its own from the first sea it asks about to its end.) */
+const readingOf = (g: Game): SeaReading | null => (reading !== null ? (reading.g === g ? reading : null) : lookAt(g)?.once('sea', () => newReading(g)) ?? null);
 /** Asks something of a war changed for the moment of asking (withSky): nothing kept is read, and nothing it finds is kept. */
 function outsideReading<T>(f: () => T): T {
   const was = reading;
   reading = null;
-  try { return f(); } finally { reading = was; }
+  try { return whatIf(f); } finally { reading = was; }
 }
 
 /** A sea is closed to a nation's troopships and supply ships when the enemy is much the stronger there. */
@@ -6016,10 +6024,10 @@ export function escortGain(g: Game, f: Fleet, route: string): { dL: number; tons
   try {
     // (Off the route: in harbour, as sail sends a fleet home. A fleet in harbour reads no lane, so its own is left.)
     f.stance = 'port'; f.zone = f.home;
-    off = month();
+    off = whatIf(month);
     // (Bound to the route as its full escort, in the sea escort would choose.)
     f.stance = 'escort'; f.zone = z; f.lane = route;
-    on = month();
+    on = whatIf(month);
   } finally {
     f.zone = was.zone; f.stance = was.stance;
     if (was.had) f.lane = was.lane; else delete f.lane;

@@ -14,6 +14,7 @@ import { FIGHTERS, fieldedMark, fighterTypesOn, hasFighterWorks, holdsMark, stea
 import data from '../../data/campaign/intel.json';
 import warData from '../../data/campaign/airwar.json';
 import { Rng, hashString } from '../core/rng';
+import { lookAt } from './look';
 import type { Agent, Corps, DoubleAgent, FoeAgent, Game, IntelNote, Mission, Region, StolenOrder } from './types';
 import { allied, atWar, bloc, declareWar, fieldArmy, headline, placeName, theName, theWords } from './game';
 import { inOrAt } from './towns';
@@ -95,6 +96,11 @@ export const agentsOf = (g: Game, nat: string | null): Agent[] => (nat === null 
  * campaign, with nobody at the table, or with the fog lifted, everything is 2.
  */
 export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
+  // (A copy each time: whoever asks may write into his own.)
+  const L = lookAt(g);
+  return L ? L.once(`sight:${viewer}`, () => sightNow(g, viewer)).slice() : sightNow(g, viewer);
+}
+function sightNow(g: Game, viewer: string | null): Uint8Array {
   const out = new Uint8Array(g.regions.length);
   if (!fogOn(g, viewer)) return out.fill(SIGHT.full);
   const me = viewer as string;

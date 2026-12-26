@@ -8,6 +8,7 @@
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import { byHand } from './depth';
 import data from '../../data/campaign/arsenal.json';
+import { lookAt } from './look';
 import { worksName } from './rivers';
 import { noScript } from './noscript';
 import { AIR, AIRWAR, airFleetsOf, airPool, airRange, airWar, airfieldsHold, carrierRules, cover, foundAirFleet, hasAirfield, joinPilots, km, poolIn, standingGuns, whyNotBase } from './air';
@@ -552,6 +553,10 @@ export const canLay = (g: Game, nat: string, r: Region | undefined, yard: number
 
 /** Where a ship would be laid down: the port asked for if its yard will do, else the nation's best yard. -1 if it has none big enough. */
 export function slipSite(g: Game, nat: string, yard: number, want = -1): number {
+  const L = lookAt(g);
+  return L ? L.once(`slip:${nat}:${yard}:${want}`, () => slipNow(g, nat, yard, want)) : slipNow(g, nat, yard, want);
+}
+function slipNow(g: Game, nat: string, yard: number, want: number): number {
   // (Release 2, lines.ts, behind its switch: a yard has as many slips as its level.)
   if (quick(g)) return pickSite(g, nat, 'slip', (r) => canLay(g, nat, r, yard), want);
   if (canLay(g, nat, g.regions[want], yard)) return want;

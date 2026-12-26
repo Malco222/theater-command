@@ -17,7 +17,7 @@ import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { armyOf } from './joint';
-import { atSea, inPassage, liftLeft, seaReading, surfaceShips, whyNotShip } from './navy';
+import { atSea, canShip, inPassage, liftLeft, seaReading, surfaceShips } from './navy';
 import { seaWhere } from './sea-words';
 import { openRoadTo, type OpenRoad } from './seat';
 import { besieged, besiegerOf, fieldCtrl } from './siege';
@@ -85,7 +85,7 @@ export function shipsOff(g: Game, nat: string, from: Region, corps: Corps[], may
   const ports = g.regions.filter((r) => r.port && may(r)).sort((a, b) => far(a) - far(b)).slice(0, 4);
   return seaReading(g, () => {
     for (const p of ports) {
-      const can = corps.filter((c) => whyNotShip(g, c, p) === null).length;
+      const can = corps.filter((c) => canShip(g, c, p)).length;
       if (can) return { ships: Math.min(can, room), port: p.id };
     }
     return { ships: 0, port: -1 };

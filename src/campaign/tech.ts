@@ -11,6 +11,7 @@ import supportData from '../../data/campaign/support.json';
 import carrierData from '../../data/campaign/carriers.json';
 import { turnToDate } from '../core/ticket';
 import { EASTERN, allied, atWar, headline } from './game';
+import { lookAt } from './look';
 import { RESEARCH } from './research';
 import { liftByRecord } from './pacific';
 import { traitRule, type Trait, type When } from './traits';
@@ -414,6 +415,10 @@ export function facesTanks(g: Game, nat: string): boolean {
 
 /** What a computer-run nation's staff would research next, or null when nothing is open to it. */
 export function staffPick(g: Game, nat: string, turn = g.turn, spy = false): string | null {
+  const L = lookAt(g);
+  return L ? L.once(`pick:${nat}:${turn}:${spy}`, () => pickNow(g, nat, turn, spy)) : pickNow(g, nat, turn, spy);
+}
+function pickNow(g: Game, nat: string, turn: number, spy: boolean): string | null {
   const s = techOf(g, nat);
   if (!s) return null;
   // With the air campaigns on, a staff bombed by night takes Fighter control first (b569(2)).
