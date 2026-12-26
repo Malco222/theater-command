@@ -14,6 +14,9 @@ namespace SeaSoak
 		constexpr double Half = 0.5 * Lens;
 		/** The column's white foot, across, for each metre of its height (battle-fx-sea-splashes.json). */
 		constexpr double Broad = 0.14;
+		/** How far to each side of its foot the water it flings out goes, for each metre of its height, and how much of a picture
+		 * that white may fill, over the seconds it hangs there: beyond that it is a blank wall and no column any more. */
+		constexpr double Flung = 0.45, Fair = 0.50;
 		/** What a picture straight into the sun loses of its worth. */
 		constexpr double Shade = 0.50;
 		/** What a picture of her with nothing of her in the sun loses. */
@@ -76,6 +79,7 @@ namespace SeaSoak
 		// The column, while it goes up and hangs: she steams on, and leaves it astern.
 		constexpr double Moments[] = { 0.3, 0.8, 1.4, 2.0, 2.7, 3.4 };
 		std::vector<Seen> Column;
+		std::vector<std::pair<double, double>> Whites; // (where its white begins and ends, round from the stand's middle, by the moment)
 		double Stood = 0.0;
 		for (const double T : Moments)
 		{
@@ -94,6 +98,8 @@ namespace SeaSoak
 			// (at a hundred metres off it is a column among others)
 			Stood = Clear / Asked * std::clamp(1.5 - Away / 90.0, 0.2, 1.0);
 			Column.push_back({ T, At, 9.0, Stood });
+			const double White = std::atan(Flung * W.High * std::clamp(T / 1.8, 0.2, 1.0) / Away) / Rad;
+			Whites.emplace_back(At - White, At + White);
 		}
 		// Its water, where it breaks on her.
 		std::vector<Seen> Falls;
@@ -230,6 +236,14 @@ namespace SeaSoak
 				for (const Seen& One : Men)
 					if (One.T < 0.75) First += One.Worth * Inside(One.Round - Mix(A, B, Turned(One.T)), Half) * Inside(One.Up - Up0, HalfUp);
 				Worth -= 0.10 * std::max(0.0, 1.0 - First / 0.35);
+				// (the white water beside something, not a white picture)
+				double Fills = 0.0;
+				for (size_t K = 2; K < Whites.size(); ++K)
+				{
+					const double Way = Mix(A, B, Turned(Column[K].T));
+					Fills += std::max(0.0, std::min(Whites[K].second, Way + Half) - std::max(Whites[K].first, Way - Half)) / (2.0 * Half * static_cast<double>(Whites.size() - 2));
+				}
+				Worth -= 0.8 * std::max(0.0, Fills - Fair);
 				// (a slow hand)
 				Worth -= 0.0006 * std::fabs(B - A);
 				if (Sun.Length() > 0.5)
@@ -266,6 +280,7 @@ namespace SeaSoak
 				Best.Up1 = Up1;
 				Best.Column = C;
 				Best.Falls = F;
+				Best.White = Fills;
 				Best.Men = M;
 				Best.Steel = Steel;
 				Best.Lit = Lit;
