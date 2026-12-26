@@ -9670,13 +9670,16 @@ function todoRows(s: Game): TodoRow[] {
     const fieldsOf = air['crowdedFields'] as ((g: Game, nat: string | null) => { region: number }[]) | undefined;
     const rowOf = air['crowdedRow'] as ((g: Game, cs: { region: number }[]) => string) | undefined;
     const crowded = fieldsOf ? fieldsOf(s, me.id) : [];
+    const wayOf = air['crowdedWay'] as ((g: Game, c: { region: number }) => string) | undefined;
     if (crowded.length && rowOf) {
       const named = `${(s.regions[crowded[0].region]?.name ?? '').toUpperCase()}'S AIRFIELD IS CROWDED`;
       out.push({
         k: `field:${crowded[0].region}`,
         t: crowded.length > 1 ? `${crowded.length} AIRFIELDS ARE CROWDED` : named.length <= 34 ? named : 'AN AIRFIELD IS CROWDED',
-        tip: ((row: string) => (/[.!?]$/.test(row) ? row : `${row}.`))(rowOf(s, crowded)),
-        chore: 2, said: crowded.length > 1 ? `${crowded.length} airfields are crowded` : 'an airfield is crowded',
+        // (The second night of whole campaigns, 26 December 2026: Germany had this row eleven months running. It says
+        // where the aircraft could go now, and left as it is for three months it goes to the foot with the standing jobs.)
+        tip: `${((row: string) => (/[.!?]$/.test(row) ? row : `${row}.`))(rowOf(s, crowded))}${wayOf ? ` ${wayOf(s, crowded[0])}` : ''}`,
+        cls: 'crowded', n: crowded.length, chore: 2, said: crowded.length > 1 ? `${crowded.length} airfields are crowded` : 'an airfield is crowded',
       });
     }
   } catch { /* rules before Version 86 */ }
