@@ -406,7 +406,8 @@ function spies(g: Game, nat: string): string | null {
     if (caught) did.push(`arrested ${plural(caught, 'enemy agent')}`);
   }
   if (!war.length && !S.peace) return did.length ? `${listAnd(did)}.` : null;
-  const mine = agentsOf(g, nat).filter((a) => atWork(g, a)).sort((x, y) => x.id - y.id);
+  // (One the player sent abroad himself stays his for some months: types.ts Agent.own.)
+  const mine = agentsOf(g, nat).filter((a) => atWork(g, a) && !(abroad(g, a) && (a.own ?? 0) > g.turn)).sort((x, y) => x.id - y.id);
   // Where an agent is worth having: the capital of the strongest enemy, for its books, and then the ground
   // in front of the army, most divisions first, no two posts side by side (a watcher sees the provinces round it).
   const strength = (e: string): number => g.corps.reduce((s, c) => s + (c.nat === e && !c.dead ? c.divs * c.str : 0), 0);

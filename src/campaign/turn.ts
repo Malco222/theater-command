@@ -46,7 +46,7 @@ import {
   type EscortLane, type EscortPlan, type FleetCard, type SeaOption, type ShorePlan, type ShoreTarget,
 } from './fleets';
 import {
-  INTEL, SIGHT, armiesSeen, arrest, booksOf, cityReport, corpsKnown, fogOn, oddsBand, reconnoitre, recruit, retire, sendAgent, setFog, setMission as setAgentMission, sightOf, sortKnown, spyRoom,
+  INTEL, SIGHT, abroad, agentsOf, armiesSeen, arrest, booksOf, cityReport, corpsKnown, fogOn, oddsBand, reconnoitre, recruit, retire, sendAgent, setFog, setMission as setAgentMission, sightOf, sortKnown, spyRoom,
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
@@ -2918,7 +2918,19 @@ export function whyNotSendAgent(g: Game, id: number, region: number): string | n
 
 /** Sends the player's agent to any province on the map: a month on the road, then watching abroad or on guard at home. */
 export function orderSendAgent(g: Game, id: number, region: number): boolean {
-  return whyNotSendAgent(g, id, region) === null && sendAgent(g, g.human!, id, region);
+  return whyNotSendAgent(g, id, region) === null && sendAgent(g, g.human!, id, region) && ownAgent(g, id);
+}
+
+/**
+ * An agent the player sent abroad himself, or gave its work there, is his for OWN_MONTHS months of work: the staff that
+ * runs his secret service neither calls it home nor sends it on. (SEND AN AGENT TO LOOK had one set out for Albania,
+ * and the next month's staff line read "called Gimlet home from Albania to hunt enemy agents at Bergen".)
+ */
+const OWN_MONTHS = 3;
+function ownAgent(g: Game, id: number): true {
+  const a = agentsOf(g, g.human).find((x) => x.id === id);
+  if (a && abroad(g, a)) a.own = Math.max(a.ready, g.turn) + OWN_MONTHS;
+  return true;
 }
 
 /** Why the player's agent cannot be given this work where it stands, or null if it can. */
@@ -2930,7 +2942,7 @@ export function whyNotAgentMission(g: Game, id: number, mission: Mission): strin
 
 /** Gives the player's agent its work: 'watch', 'books', 'factory', 'rail', 'oil' or 'guard'. */
 export function orderAgentMission(g: Game, id: number, mission: Mission): boolean {
-  return whyNotAgentMission(g, id, mission) === null && setAgentMission(g, g.human!, id, mission);
+  return whyNotAgentMission(g, id, mission) === null && setAgentMission(g, g.human!, id, mission) && ownAgent(g, id);
 }
 
 /** Why the player cannot arrest this uncovered enemy agent now, or null (ruling 151(c)). */

@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { computeSupply, placeName } from '../src/campaign/game';
 import { pull, shoresNow } from '../src/campaign/goodshores';
-import { abroad, agentsOf } from '../src/campaign/intel';
+import { handOver, staffMonth } from '../src/campaign/desks';
+import { abroad, agentsOf, atWork } from '../src/campaign/intel';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -63,5 +64,27 @@ describe('a shore nobody has looked at', () => {
   it('has none where his last agent at home would leave', () => {
     britain((x) => { const home = agentsOf(x, 'UK').filter((a) => !abroad(x, a)); x.intel.agents = x.intel.agents.filter((a) => !home.slice(1).includes(a)); });
     expect(shores()!.rows.some((x) => x.title.endsWith('nobody has looked'))).toBe(false);
+  }, 60000);
+
+  it('keeps the agent he sent for three months, though the staff runs the secret service', () => {
+    britain();
+    const b = shores()!.rows.find((x) => x.title.endsWith('nobody has looked'))!.buttons[0], [, , who, to] = b.act.split(':').map(Number);
+    expect(act(b.act).ok).toBe(true);
+    /** The agent after one month of the staff's desk, `gone` months after its arrival, with nobody at home to hunt; `his`: as the player's own order. */
+    const later = (gone: number, his: boolean): { reg: number; mission: string } => {
+      const g = war(), spy = agentsOf(g, 'UK').find((a) => a.id === who)!;
+      handOver(g, 'spies', true);
+      for (const a of agentsOf(g, 'UK')) if (a !== spy && !abroad(g, a)) { a.mission = 'guard'; a.ready = g.turn; }
+      g.turn = spy.ready + gone;
+      if (!his) delete spy.own;
+      expect(atWork(g, spy)).toBe(true);
+      spy.mission = 'rail';
+      staffMonth(g);
+      return { reg: spy.reg, mission: spy.mission };
+    };
+    expect(later(0, true)).toEqual({ reg: to, mission: 'rail' });
+    expect(later(2, true)).toEqual({ reg: to, mission: 'rail' });
+    expect(later(0, false)).not.toEqual({ reg: to, mission: 'rail' });
+    expect(later(3, true)).toEqual(later(3, false));
   }, 60000);
 });
