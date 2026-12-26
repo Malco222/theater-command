@@ -3560,7 +3560,9 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					Fade *= FMath::Clamp((Space - Beam * 0.2 - Lateral) / (Space * 0.45), 0.0, 1.0);
 				}
 				const FVector At = Bow + Line * Out_;
-				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance), Fat = Beam * (0.09 + 0.07 * Share);
+				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance);
+				// (on the sea of tc.Map.TrueSea, with tc.Map.ShipRide, three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
+				const double Fat = Beam * (bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share);
 				// (a crest is brightest along its middle and fades to nothing at both ends and both sides)
 				static const double Along[5] = { -1.0, -0.45, 0.0, 0.45, 1.0 };
 				static const double Peak[5] = { 0.0, 0.75, 1.0, 0.75, 0.0 };
@@ -3573,7 +3575,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					{
 						const FVector Point = On + Thick * (Fat * (Row - 1));
 						Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, FVector::DotProduct(Point - Sea, Abeam) / Beam),
-							0.92, 1.0, Row == 1 ? Strength * Fade * Peak[Column] : 0.0);
+							0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0);
 					}
 					if (Column > 0)
 					{
@@ -3588,6 +3590,46 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 	// 3. The bow wave: a small white curl each side of the stem, hugging the first quarter of the hull. It is
 	// laid from under the hull outward, so that it meets her side whatever her lines, widens as it goes aft, and
 	// peels away from her and thins out at its end.
+	if (bWindSea)
+	{
+		// (Brian, 25 December 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding".) On
+		// the sea of tc.Map.TrueSea, where her ships ride (tc.Map.ShipRide), she breaks the water all along her side: thrown up and out from the stem to a third of her
+		// length, then a wash of broken foam that hugs her to the stern, where the wake takes it up.
+		const int32 Stations = 26;
+		const double Fuller = Reach > 1.0 ? 1.0 : 0.7;
+		for (const double Side : { 1.0, -1.0 })
+		{
+			int32 Before[4] = { 0, 0, 0, 0 };
+			for (int32 Station = 0; Station <= Stations; ++Station)
+			{
+				const double Aft = FMath::Pow(static_cast<double>(Station) / Stations, 1.4); // 0 at the stem, 1 at the stern (the stations are close where the water changes fastest)
+				const FVector On = Sea + Ahead * (Long * (0.497 - 0.977 * Aft));
+				// (her side at this station: a fine entrance to the quarter length, full amidships, drawn in again to the stern the wake begins at)
+				const double Hull = Beam * 0.5 * (0.82 * (1.0 - FMath::Pow(1.0 - FMath::Min(Aft / 0.25, 1.0), 1.8)) + 0.14 * FMath::SmoothStep(0.2, 0.45, Aft) - 0.24 * FMath::SmoothStep(0.7, 1.0, Aft));
+				const double Thrown = Beam * Fuller * (0.1 + 0.5 * FMath::SmoothStep(0.0, 0.2, Aft)) * (1.0 - 0.72 * FMath::SmoothStep(0.22, 0.6, Aft));
+				const double Left = FMath::SmoothStep(0.0, 0.02, Aft) * FMath::Lerp(1.0, 0.5, FMath::SmoothStep(0.15, 0.6, Aft)) * (0.65 + 0.35 * Fuller);
+				const double Whole = FMath::Lerp(0.95, 0.6, FMath::SmoothStep(0.05, 0.45, Aft));
+				const double Offsets[4] = { Hull * 0.5, Hull + Thrown * 0.35, Hull + Thrown * 0.75, Hull + Thrown };
+				const double Muches[4] = { Left, Left, Left * 0.7, 0.0 };
+				const double Wholes[4] = { Whole, Whole, Whole * 0.85, Whole * 0.5 };
+				int32 Now[4];
+				for (int32 Row = 0; Row < 4; ++Row)
+				{
+					const FVector Point = On + Abeam * (Side * Offsets[Row]);
+					Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, Side * Offsets[Row] / Beam), 1.0, Wholes[Row], Muches[Row]);
+				}
+				if (Station > 0)
+				{
+					for (int32 Row = 0; Row < 3; ++Row)
+					{
+						Out.Quad(Before[Row], Before[Row + 1], Now[Row + 1], Now[Row]);
+					}
+				}
+				FMemory::Memcpy(Before, Now, sizeof(Now));
+			}
+		}
+		return;
+	}
 	{
 		const int32 Stations = 12;
 		const double Fuller = Reach > 1.0 ? 1.25 : 1.0;

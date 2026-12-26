@@ -29,7 +29,8 @@ describe('the switch', () => {
     const taken = map.slice(map.indexOf('if (TrueSea::On())'), map.indexOf('SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);'));
     expect(taken).toMatch(/if \(UMaterialInterface\* AsItLooks = TrueSea::Material\(\)\)\s*\{\s*SeaParent = AsItLooks;\s*bTrueSea = true;/);
     for (const name of ['Foam', 'Band']) expect(taken).toContain(`TEXT("${name}"), TrueSea::Wake${name}`);
-    expect(map.split('TrueSea::Wake')).toHaveLength(3); // (and nowhere else)
+    for (const name of ['Centre', 'Contrast', 'Sharp']) expect(taken).toContain(`TEXT("${name}"), TrueSea::Wake${name}`);
+    expect(map.split('TrueSea::Wake')).toHaveLength(6); // (and nowhere else)
   });
 });
 
@@ -42,9 +43,10 @@ describe('the content step', () => {
     }
   });
 
-  it('paints the wake\'s two colours by the names the map sets', () => {
+  it('paints the wake\'s two colours, and breaks its foam up, by the names the map sets', () => {
     const wake = paint.slice(paint.indexOf('def build_wake():'), paint.indexOf('def build_flag():'));
     for (const name of ['Foam', 'Band']) expect(wake).toContain(`vector(m, "${name}"`);
+    for (const name of ['Centre', 'Contrast', 'Sharp']) expect(wake).toContain(`scalar(m, "${name}"`);
   });
 });
 
