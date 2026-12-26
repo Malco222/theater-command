@@ -201,7 +201,7 @@ namespace
 		// (the clearance from an unfound boat by the water's sight in use, for the player's dive and PlanShots' director alike)
 		{ "Battle/SeaUnder.cpp", "ClearBy = SeaUnder::UnheldClearBy(DaySee, NightSee);" },
 		{ "Battle/SeaUnder.cpp", "if (!Boat || Boat->Doing == SeaShow::Fate::Gone || !Boat->bShown || SeaUnder::CrewUp(*Boat, Now))" },
-		{ "Battle/SeaUnder.cpp", "Pose = SeaUnder::EyeByHand(SeaUnder::PoseOf(*Boat), HullsOf(Show), Now - HandSince, HandSide);" },
+		{ "Battle/SeaUnder.cpp", ": SeaUnder::EyeByHand(SeaUnder::PoseOf(*Boat), HullsOf(Show), Now - HandSince, HandSide);" },
 		// (a window's eye posed beside her only while the show draws her and her crew are below: else up over its pattern)
 		{ "Battle/SeaUnder.cpp", "SeaUnder::BoatPose Her = Boat ? SeaUnder::PoseOf(*Boat) : SeaUnder::BoatPose();" },
 		{ "Battle/SeaUnder.cpp", "Her.bThere = Her.bThere && Boat != nullptr && !SeaUnder::CrewUp(*Boat, Now);" },

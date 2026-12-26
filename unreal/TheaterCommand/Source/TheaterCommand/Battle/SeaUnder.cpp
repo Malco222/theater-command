@@ -460,17 +460,15 @@ void FSeaUnder::Burst(double Now, const SeaUnder::P3& At, const std::string& Wha
 	Sea.Burst(Now, At, What);
 	// (heard through the water and her hull at once at these ranges, the louder the nearer; none past ThudHeard m)
 	const double Far = FVector::Dist(World(At), EyeNow) / Room.UnitsPerMetre;
-	if (!bUnder || bSkip)
-	{
-		return;
-	}
 	if (bRealSound)
 	{
-		// (each blow of a pattern on its own as it goes off, and a warhead against a ship deeper than a charge)
-		const double Goes = FMath::Max(Now, WentTo);
-		Later(What == "torpedo" ? Ears.Struck(Goes, Far) : Ears.Charge(Goes, Far), Now);
+		// (a torpedo's is heard where its hit is told, Effect)
+		if (bUnder && !bSkip && What != "torpedo")
+		{
+			Later(Ears.Charge(Now, Far), Now);
+		}
 	}
-	else if (Far <= ThudHeard)
+	else if (bUnder && !bSkip && Far <= ThudHeard)
 	{
 		Play(TEXT("under_thud"), static_cast<float>(FMath::Clamp(60.0 / FMath::Max(Far, 20.0), 0.2, 1.0)), static_cast<float>(FMath::Clamp(1.1 - Far / 1000.0, 0.8, 1.1)));
 	}
@@ -509,31 +507,18 @@ void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double N
 	{
 		return;
 	}
-	if (bRealSound && bUnder && !bSkip)
+	if (bRealSound && bUnder && !bSkip && (E.Kind == SeaShow::FxKind::TorpedoHit || E.Kind == SeaShow::FxKind::TrackStart))
 	{
-		// (a torpedo strikes, or one leaves a submarine's tubes: a destroyer's are on her deck, above the water. With the
-		// film's water the strike is heard as it goes off, from Burst)
+		// (a torpedo strikes, or one leaves a submarine's tubes: a destroyer's are on her deck, above the water)
 		const double Off = FVector::Dist(World(SeaUnder::P3(E.At.X, E.At.Y, -SeaUnderFilm::RunsAt)), EyeNow) / Room.UnitsPerMetre;
-		if (E.Kind == SeaShow::FxKind::TorpedoHit && !Film)
+		const SeaShow::ShipOut* From = E.Kind == SeaShow::FxKind::TrackStart ? Show.Ship(static_cast<int32>(E.Size)) : nullptr;
+		if (E.Kind == SeaShow::FxKind::TorpedoHit)
 		{
 			Later(Ears.Struck(Now, Off), Now);
 		}
-		else if (E.Kind == SeaShow::FxKind::TrackStart)
+		else if (From && From->Class == "ss")
 		{
-			const int32 Boat = static_cast<int32>(E.Size);
-			const SeaShow::ShipOut* From = Show.Ship(Boat);
-			if (From && From->Class == "ss")
-			{
-				// (the show fires a salvo at once; the film's torpedoes leave one after another, SeaUnderFilm::Apart)
-				const bool bSalvo = Boat == TubeBoat && Now - TubeAt <= 0.8;
-				TubeNth = bSalvo ? TubeNth + 1 : 0;
-				TubeBoat = Boat;
-				TubeAt = Now;
-				if (!bSalvo || Film)
-				{
-					Later(UnderSound::Ears::Tube(Off), Now + TubeNth * SeaUnderFilm::Apart);
-				}
-			}
+			Later(Ears.Tube(Now, From->Key, Off, Film ? SeaUnderFilm::Apart : 0.0), Now);
 		}
 	}
 	if (E.Kind == SeaShow::FxKind::ChargeBurst)
@@ -1490,8 +1475,7 @@ void FSeaUnder::Skipped()
 	// The battle jumped ahead: nothing of what was skipped is heard, and the hull starts creaking afresh.
 	HeardTo = -1.0;
 	PingAt = -1.0;
-	GroanAt = TubeAt = -1e9;
-	TubeBoat = -1;
+	GroanAt = -1e9;
 	DueNow.Reset();
 	LastCreak = -1e9;
 	LastKeel = -1.0;

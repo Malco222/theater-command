@@ -92,20 +92,28 @@ namespace UnderSound
 			return H;
 		}
 
-		/** A torpedo leaves its tube. */
-		static Heard Tube(double Far)
+		/** A torpedo leaves a tube of Boat's, at Now seconds of the battle. The show lets a salvo go all at once: its torpedoes are
+		 * heard Apart seconds after each other, as the film lets them go (SeaUnderFilm::Apart); with 0 one is heard for them all. */
+		Heard Tube(double Now, int Boat, double Far, double Apart)
 		{
 			Heard H;
 			if (Far > TubeBy) return H;
+			const bool bSame = Boat == SalvoBy && Now - SalvoAt < 3.0;
+			SalvoNth = bSame ? SalvoNth + 1 : 0;
+			if (!bSame) { SalvoBy = Boat; SalvoAt = Now; }
+			if (SalvoNth >= (Apart > 0.0 ? 6 : 1)) return H;
 			H.Take = "under_tube";
-			H.Gain = Falls(Far, 40.0);
-			H.Wait = Far / Way;
+			H.Gain = Falls(Far, 40.0) * (SalvoNth ? 0.8 : 1.0);
+			H.Pitch = 1.0 - 0.02 * (SalvoNth % 3);
+			H.Wait = Far / Way + std::max(0.0, SalvoAt + SalvoNth * Apart - Now);
 			return H;
 		}
 
 	private:
 		uint64_t Seed = 1;
 		int LastClose = -1, LastMid = -1, LastOff = -1, LastPing = -1, LastHull = -1;
+		int SalvoBy = -1, SalvoNth = 0;
+		double SalvoAt = -1e9;
 		std::vector<double> Blows;
 
 		double Chance()
