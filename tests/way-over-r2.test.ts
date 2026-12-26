@@ -63,7 +63,7 @@ describe('the way to an enemy overseas', () => {
       'From Kushiro a road leads to Tokyo, six marches on. It is three seas from Honolulu, your harbour, and the crossing your ships can make most safely.',
       'You cannot see who holds Kushiro. Aircraft based near it or agents would show you before you sail.',
       'Five corps would go: XXIII Corps, XIX Corps, XX Corps, XXI Corps and XXII Corps. None is at Honolulu yet; they could be there in about two months. Your ships carry eight corps a month.',
-      'Japanese fighters hold the sky over Kushiro, and no invasion fleet can cross under them. Win the sky there first. As things stand about 7 in 100 of the men would be caught at sea.',
+      'Japanese fighters hold the sky over Kushiro, and no invasion fleet can cross under them. Win the sky there first. As things stand about 7% of the men would be caught at sea.',
       'Once it is your plan, your admirals keep a fleet off the beach and clear the sea on the way and your air staff fights for the sky over it.',
     ]);
     expect(row.tones).toEqual(['', 'amber', '', 'amber', 'muted']);

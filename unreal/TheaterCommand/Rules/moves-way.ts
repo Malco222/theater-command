@@ -42,7 +42,7 @@ function beach(s: Game, w: WayOver): { text: string; tone: string } {
   if (!w.seen) return { text: `You cannot see who holds ${b}. Aircraft based near it or agents would show you before you sail.`, tone: 'amber' };
   if (!w.foes) return { text: `You can see nobody at ${b}.`, tone: '' };
   const holds = `${upFirst(corpsN(w.foes))} ${w.foes === 1 ? 'holds' : 'hold'} ${b}, about ${count(Math.max(1, Math.round(w.weight)), 'division')}.`;
-  const odds = w.chance === null ? '' : w.chance >= 0.95 ? ' This force would all but certainly get ashore' : w.chance < 0.05 ? ' This force would have no chance against them' : ` Your staff gives this force about ${pct(w.chance)} chances in a hundred of getting ashore`;
+  const odds = w.chance === null ? '' : w.chance >= 0.95 ? ' This force would all but certainly get ashore' : w.chance < 0.05 ? ' This force would have no chance against them' : ` Your staff gives this force a chance of about ${pct(w.chance)}% of getting ashore`;
   const then = w.after === 'holds' ? ', and expects it to hold what it takes.' : w.after === 'even' ? ', and what comes after could go either way.' : w.after === 'lost' ? ', and expects it to be thrown back into the sea within three months.' : '.';
   return { text: `${holds}${odds}${odds ? then : ''}`, tone: (w.chance ?? 1) < WAYOVER.win || w.after === 'lost' ? 'amber' : '' };
 }
@@ -57,7 +57,7 @@ function force(s: Game, w: WayOver): string {
 
 /** The sea and the sky today. */
 function crossing(w: WayOver): { text: string; tone: string } {
-  const lost = w.risk >= SAFE ? ` As things stand about ${Math.round(w.risk * 100)} in 100 of the men would be caught at sea.` : '';
+  const lost = w.risk >= SAFE ? ` As things stand about ${Math.round(w.risk * 100)}% of the men would be caught at sea.` : '';
   // (Where the sea itself is the trouble: whether his fleets together could clear it.)
   const navy = w.barred === 'sea' || w.risk >= WAYOVER.risk ? (w.clear ? ' Your fleets together outweigh what you know of the enemy on the way.' : ' You know of more enemy ships on the way than your fleets could drive off.') : '';
   if (w.barred) return { text: `${w.bar ?? 'The crossing is barred today.'}${lost}${navy}`, tone: 'amber' };
@@ -103,7 +103,7 @@ export function wayHalf(s: Game, up: boolean): WayHalf {
     const foe = s.nations[w.foe], heading = `THE WAY TO ${foe.name.toUpperCase()}`;
     if (!w.fair && !w.planned) {
       // (His staff would not take it: said in a line, with no button to set it going.)
-      const why = w.risk >= WAYOVER.risk && !w.clear ? `about ${Math.round(w.risk * 100)} in 100 of the men would be caught at sea, and you know of more enemy ships on the way than your fleets could drive off` : w.after === 'lost' ? 'the force would be thrown back into the sea within three months' : `${corpsN(w.foes)} hold${w.foes === 1 ? 's' : ''} the beach, and the force would not get ashore`;
+      const why = w.risk >= WAYOVER.risk && !w.clear ? `about ${Math.round(w.risk * 100)}% of the men would be caught at sea, and you know of more enemy ships on the way than your fleets could drive off` : w.after === 'lost' ? 'the force would be thrown back into the sea within three months' : `${corpsN(w.foes)} hold${w.foes === 1 ? 's' : ''} the beach, and the force would not get ashore`;
       sections.push({ heading, text: `Your army cannot march to ${foe.name}, and your staff sees no landing it would make today. The nearest is ${at(s, w.beach)} from ${at(s, w.quay)}: ${why}.`, rows: [] });
       continue;
     }

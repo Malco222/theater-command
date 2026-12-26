@@ -63,7 +63,7 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     load();
     expect(orders).toContain('open-page\tmoves');
     const p = page(), s = way(), [row] = s.rows;
-    expect(p.headline).toBe(`A way to Japan by sea. 2 shores you could land on. ${REST}`);
+    expect(p.headline).toBe(`A way to Japan by sea. 2 shores you could land on. ${REST}. 10 corps at Pittsburgh, Appalachia, Virginia and 2 more places could go by sea`);
     says(`headed "${p.headline}"`);
     expect(p.sections.slice(0, 2).map((x) => x.heading.replace(/\s+\u00B7.*$/, ''))).toEqual(['THE WAY TO JAPAN', 'SHORES YOU COULD LAND ON']);
     says('Its first block is headed THE WAY TO JAPAN, over SHORES YOU COULD LAND ON');
@@ -80,7 +80,7 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     expect(did.ok).toBe(true);
     says(`"${did.note}"`);
     const q = page(), now = way(), [then] = now.rows;
-    expect(q.headline).toBe(`Your landing at Kushiro is being prepared. 2 shores you could land on. ${REST}`);
+    expect(q.headline).toBe(`Your landing at Kushiro is being prepared. 2 shores you could land on. ${REST}. 10 corps in Appalachia, Pittsburgh, Buffalo and 2 more places could go by sea`);
     says(`headed now "${q.headline}"`);
     expect(now.text).toContain('This is how your plan stands.');
     says('the block says "This is how your plan stands."');
