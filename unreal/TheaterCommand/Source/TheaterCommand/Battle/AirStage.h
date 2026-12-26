@@ -542,6 +542,8 @@ public:
 	bool OilBeside(int32 Id, FVector& Out) const;
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
+	/** Where they burn, as AboardOf has her: metres ahead of amidships, to starboard and up from her waterline, and W how wide. */
+	void FiresAboard(int32 Id, double Now, TArray<FVector4>& Out) const;
 	/**
 	 * Her living crew on the deck of every ship drawn with a finer model (Battle/ShipCrew, Battle/DECK-CREW.md; the rows
 	 * "deckcrew" at sea and "flyDeckCrew" in the air battles): her men at her guns and rails in place of the model's still
@@ -572,8 +574,6 @@ public:
 	/** The same for a ship that was hit, and besides where the last blow burst on her and where her fire parties will stand; Every 0:
 	 * only that, as it is now. Her own frame, as her men have it: ahead of amidships, to starboard, up. */
 	bool CrewSuffers(int32 Id, double Every, int32 Many, std::vector<std::vector<ShipCrew::Foreseen>>& Out, ShipCrew::Hurt& OutHurt) const;
-	/** Where flames stand on her now, in that frame. */
-	void FlamesOn(int32 Id, double Now, TArray<FVector>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
 	/** Ship Id's finest form is kept at hand, however small she is in the picture: a film is about to go aboard her (AboardOf).

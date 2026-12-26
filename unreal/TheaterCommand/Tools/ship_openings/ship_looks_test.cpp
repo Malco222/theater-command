@@ -273,6 +273,20 @@ int main(int Count, char** Words)
 		}
 		Check(Kit.Ended.size() > Out && Still == 0, "what the sea has covered goes out");
 	}
+	{
+		// Where she burns, for a camera that would stand on her deck: her own fires, how wide they are, and only while they flame.
+		FShipLooks Looks;
+		FBattleEffects Kit;
+		Looks.Begin(77);
+		const FShipLie Lie = LieAt(Ships[1], 0.0, true);
+		Looks.Light(1, Lie, -0.2, 8.0, 30.0, 0.0, &Kit, false);
+		Looks.Light(2, Lie, 0.1, 5.0, 30.0, 0.0, &Kit, false);
+		TArray<FVector4> Hers, Later;
+		Looks.FiresAt(1, 10.0, Hers);
+		Looks.FiresAt(1, 31.0, Later);
+		const FVector Seat = FShipLooks::FireSeat(Lie, -0.2, 8.0);
+		Check(Hers.Num() == 1 && Later.Num() == 0 && FVector::Dist(FVector(Hers[0].X, Hers[0].Y, Hers[0].Z), Seat) < 0.01 && Hers[0].W == 8.0, "she says where she burns and how wide, and nothing once the flames are out");
+	}
 	auto After = [&](const char* Strike, bool bRow, bool bOlder)
 	{
 		std::pair<size_t, size_t> Sum;

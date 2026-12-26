@@ -170,8 +170,12 @@ namespace SeaNight
 	/** How much of beam B's lamp the scene is given, 0 to 1, when the scene is told Share of the lamps' candelas. A real
 	 * searchlight lays ten suns on a ship at a mile, and under a film night's open lens her side came out one white patch with
 	 * neither plates nor men on it. So what all the beams on her give her together runs up to a little over a day's sun and
-	 * never past it: the brightest thing in the night, and still a ship. A beam that is on no ship keeps all of its light. */
-	double LampLeft(const Beam& B, const std::vector<Beam>& All, double Share);
+	 * never past it: the brightest thing in the night, and still a ship. A beam that is on no ship keeps all of its light.
+	 * Under: the ship the camera stands on (Aboard), -1 none. Her bulkheads fill half the picture there, and one square to the
+	 * lamp was still a blank white sheet beside the men, so on her the beams run up to half a day's sun. */
+	double LampLeft(const Beam& B, const std::vector<Beam>& All, double Share, int Under = -1);
+	/** The ship an eye stands on or close beside (its place as P3: X east, Y north, Z over the sea), -1 none. */
+	int Aboard(const Frame& F, const P3& Eye);
 	/** How much of a shaft is left, 0 to 1, where it is Wide (half its width, metres) and Off metres from an eye whose lens takes
 	 * in HalfAcross (the tangent of half its angle, across). Through a long lens a shaft that passes between the camera and
 	 * the ship it films is a wall of haze, and the ship is gone behind it. */

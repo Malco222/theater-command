@@ -1130,7 +1130,9 @@ namespace SeaDirector
 						const double Half = 0.5 * Mix(Out.Lens0, Out.Lens1, U) * Rad, Tall = std::atan(std::tan(Half) / std::max(In.Aspect, 1.0));
 						const double Aside = std::fabs(Turned(std::atan2(Here.X - Eye.X, Here.Y - Eye.Y) - std::atan2(At.X - Eye.X, At.Y - Eye.Y)));
 						const double Under = std::atan2(Eye.Z, std::hypot(Here.X - Eye.X, Here.Y - Eye.Y)) - std::atan2(Eye.Z - At.Z, std::hypot(At.X - Eye.X, At.Y - Eye.Y));
-						bStays = bStays && Aside < 0.66 * Half && Under < 0.7 * Tall;
+						// (nor over its upper edge, where the enemy lies on the camera's own side of her: empty sea for four seconds, until
+						// 26 December 2026)
+						bStays = bStays && Aside < 0.66 * Half && Under < 0.7 * Tall && Under > -0.5 * Tall;
 					}
 					if (bStays) break;
 				}
@@ -2288,7 +2290,9 @@ namespace SeaDirector
 			const bool bHerLast = bEpic && !Ripe.empty() && Now.What == Kind::Sinking && Now.T >= Now.Least && All[Ripe.front().second].What == Kind::LastOf && All[Ripe.front().second].On == Now.On;
 			if (Ripe.empty() || All[Ripe.front().second].Due < 0.0 || (!bHerLast && Ripe.front().first < (bBusy ? 1.6 : 1.2) * Now.Worth + 8.0)) return Last = Picture(In, Dt);
 		}
-		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < (Now.bOff && Fires(Now.What) ? 1.6 : 2.6) || (Soon < (Now.bOff && Fires(Now.What) ? 1.2 : 2.2) && Silent <= Pause && bIdle)))
+		// (a ship that will not fire is kept for what comes before she has stood four seconds, counted from her opening: with one
+		// thing after another just about to happen she stood for five)
+		else if (const double Patience = Now.bOff && Fires(Now.What) ? 4.1 - Now.T : 2.2; bRolling && !bLost && Now.T < Now.Most && (SoonBig < Patience + 0.4 || (Soon < Patience && Silent <= Pause && bIdle)))
 		{
 			return Last = Picture(In, Dt); // (something is about to happen: it waits for it)
 		}

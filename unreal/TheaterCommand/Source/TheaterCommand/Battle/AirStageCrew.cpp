@@ -146,15 +146,6 @@ bool AAirStage::CrewSuffers(int32 Id, double Every, int32 Many, std::vector<std:
 	return Every > 0.0 ? Crews->Men().Foresee(Id, Every, Many, -1.0, Out, &OutHurt) : Crews->Men().HurtNow(Id, OutHurt);
 }
 
-void AAirStage::FlamesOn(int32 Id, double Now, TArray<FVector>& Out) const
-{
-	Looks.FiresAt(Id, Now, Out);
-	for (FVector& Each : Out)
-	{
-		Each = FVector(-Each.X, -Each.Y, Each.Z);
-	}
-}
-
 void AAirStage::LayCrew(FShip& Ship)
 {
 	const ShipDecks::Grid* Decks = DecksOf(Ship);
@@ -221,6 +212,17 @@ bool AAirStage::AboardOf(int32 Id, FAboard& Out) const
 	Out.Starboard = FShipLooks::InWorld(Lie, FVector(0.0, -1.0, 0.0));
 	Out.Up = FShipLooks::InWorld(Lie, FVector(0.0, 0.0, 1.0));
 	return true;
+}
+
+void AAirStage::FiresAboard(int32 Id, double Now, TArray<FVector4>& Out) const
+{
+	Looks.FiresAt(Id, Now, Out);
+	for (FVector4& Fire : Out)
+	{
+		// (her model is built with her bow toward -X and her right hand at -Y)
+		Fire.X = -Fire.X;
+		Fire.Y = -Fire.Y;
+	}
 }
 
 const SeaDeckEye::Shape* AAirStage::BesideShip(int32 Id) const

@@ -589,6 +589,16 @@ namespace
 			Two[1].On = -1;
 			Check("two lamps of 990 million candelas on a ship at 1,000 m, or one: still under 9, and the same to a tenth", Both < 9.0 && One < 9.0 && Both > One && Both < 1.1 * One, Num(One) + " and " + Num(Both));
 			Check("a lamp that is on no ship keeps all of its light", SeaNight::LampLeft(Two[1], Two, 0.25) == 1.0, "1");
+			const double Deck = Two[0].Candela * 0.25 / (Two[0].First * Two[0].First) * SeaNight::LampLeft(Two[0], Two, 0.25, 5);
+			Check("the ship the camera stands on gets half a day's sun of it, any other what she had", Deck < 3.5 && Deck > 2.5 && SeaNight::LampLeft(Two[0], Two, 0.25, 6) == SeaNight::LampLeft(Two[0], Two, 0.25), Num(Deck));
+			SeaNight::Frame F;
+			F.Ships.resize(2);
+			F.Ships[0].Key = 4;
+			F.Ships[1].Key = 5;
+			F.Ships[1].At = P3(1000.0, 0.0, 0.0);
+			F.Ships[1].Heading = 90.0; // (heading east: 180 m long along X)
+			Check("the ship an eye stands on is found by her heading, and none for an eye off her side, past her bow or high over her",
+				SeaNight::Aboard(F, P3(1080.0, 8.0, 7.0)) == 5 && SeaNight::Aboard(F, P3(1000.0, 60.0, 7.0)) == -1 && SeaNight::Aboard(F, P3(1120.0, 0.0, 7.0)) == -1 && SeaNight::Aboard(F, P3(1000.0, 0.0, 60.0)) == -1 && SeaNight::Aboard(F, P3(0.0, 80.0, 7.0)) == 4, "5, -1, -1, -1, 4");
 			double Was = 2.0;
 			bool bFalls = true;
 			for (double Wide = 0.0; Wide < 200.0; Wide += 1.0)

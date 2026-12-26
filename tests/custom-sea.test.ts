@@ -8,6 +8,7 @@ import { SEA_CLASSES } from '../src/battle/sea/types';
 import { createGame } from '../src/campaign/game';
 import { saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import SAILORS from '../data/battle/sailors.json';
 import { SEA_PLACES, customArmy, customCheck, customOffer, seaSandbox, shipsOf, type CustomSpec } from '../unreal/TheaterCommand/Rules/custom-bridge';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { evenLuck } from './sea-luck';
@@ -111,6 +112,12 @@ describe('the battle the two fleets fight', () => {
       // (made afresh from the same pick, the same battle)
       expect(JSON.stringify(seaSandbox(spec({ place: p.id, role }))!.ticket)).toBe(JSON.stringify(t));
     }
+  });
+
+  it('is fought on a sea the sailors\' table knows, or no man would ever be seen in its water', () => {
+    // ("The wide Pacific" said 'philippine', which no table has: its sunk ships went down without a soul)
+    const water = SAILORS.water as Record<string, unknown>;
+    for (const p of SEA_PLACES) expect(water[p.key], p.name).toMatch(/^[actw]{12}$/);
   });
 
   it('gives no flag an edge: trained and fitted out alike, every navy\'s ships weigh the same', () => {

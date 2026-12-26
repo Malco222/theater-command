@@ -391,6 +391,12 @@ middle counting five times the edge, what lies in her shade from farther off tha
 over a fifth (`Shot::Barred`). In 16 battles 16 of 55 had it before, none of 42 now; 13 near misses go by without a picture
 from her deck. Found by the thread "Playtest sea battles"; `film_test` holds it by her decks' heights, another way than `Judge` has it.
 
+**Not in her own fires.** A near miss beside a ship that burned was filmed from the middle of the flames, eight seconds of them (the
+Black Sea by night, 26 December 2026): nobody had told the camera where she burns. `AAirStage::FiresAboard` tells it now, each
+fire that rides with her and how wide it is, and `SeaSoak::Burns` what they do to a picture: a place within 6 m of the flames is
+none, flames over a sixteenth of the picture count against it, and so does the smoke the wind takes across the lens. The shots of a gun's crew keep
+out of them too. A place not seen yet in the battle goes a little further before one that was (0.5, 0.3 before). `film_test` holds it.
+
 **Her decks' heights are kept the other way round** (`ShipDecks::Grid`: as her model is built, bow toward -X, right hand at -Y);
 men, falls and stands count ahead and to starboard. `SeaAboard::DeckUnder` turns it. Until 26 December the falls took their
 height from the far end of the ship, and the test made the same mistake, so it saw nothing; `Tools/sea_aboard` holds it now by
@@ -420,7 +426,8 @@ out since `deckcrew`: every hit was seen from the sea, a flash on a gray side. T
 
 **The crews say what happened** (`ShipCrew::Fleet::Foresee` with a `Hurt`): where the last blow burst and how hard, what each fire party
 fights, where the man at the nozzle will stand, who is behind him, and from when to when the water plays. The stage says where flames
-still stand on her (`FShipLooks::FiresAt`): a party that plays on bare planks is no picture.
+still stand on her (`AAirStage::FiresAboard`): a party that plays on bare planks is no picture. Her other fires are held to
+`SeaSoak::Burns`, as under falling water: the camera stands in none of them, nor behind their smoke.
 
 **A hit's fire burned elsewhere than its burst.** The places of a look's steps are words, and "deck" is anywhere along her, drawn anew for
 each step: the fire stood up to 80 m from the burst that set it, and the men, who had seen the burst, played their water on
@@ -431,7 +438,9 @@ and has no switch.
 the men besides, each with what stands every way from it found on the spot by her decks' heights (`Around`). Those heights know her
 as she was built: they have every great gun stowed, and no masts and no light guns at all. The first pictures were half a turned gun
 house, or stood against one. So the turrets as they are trained now, their barrels, the masts and the light guns' mounts are put
-into the picture of what stands every way (`GunsOf`, `Among`), and what counts is what is seen: the burst or the fire in the open,
+into the picture of what stands every way (`GunsOf`, `Among`); so is, close by, whatever is too narrow to be a deck
+(`ShipDecks::BulkAt`: a ventilator's cowl a metre from the lens filled a third of one picture), and a hose is not filmed from
+where a gun's barrel can swing. What counts is what is seen: the burst or the fire in the open,
 the men who lie or run, the nozzle and the water's whole way to the fire, no head cut off and none right before the glass, no
 bare wall close by, no post in the middle, the smoke going the other way, some sun on her. Where no place will do there is no shot.
 

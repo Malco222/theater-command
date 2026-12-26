@@ -24,6 +24,8 @@ to stand where the moon does not show him, and to light the enemy up at the righ
   consort's beam, a white patch from near by. The beams burn for as long as before; about a quarter fewer at once.
 - A ship in the light is as bright as in the sun and no brighter, however near the lamp and however many are on her (`LampLeft`): by the lamps' own
   candelas she had ten suns on her, and was a white shape without plates or men.
+  On the ship the camera stands on (`Aboard`) it is held to half a day's sun: there a lamp square on a white lifeboat or a bulkhead was a
+  blank white sheet over half the picture.
 - A shaft thins out where it would be wide in the picture (`ShaftLeft`, by the lens): through a long one, a beam between the camera and the ship was a wall
   of haze.
 - A shaft shines through patches of haze that drift by (`HazeAt`): alike all along its way it was a white band ruled over the horizon. A patch that

@@ -308,6 +308,7 @@ void FSeaNight::LayBeams(double Now, const FVector& EyeAt, double EyeLens)
 	using namespace SeaNightParts;
 	const double U = Room.UnitsPerMetre, Night = Reckoned.Glow(), HalfAcross = FMath::Tan(FMath::DegreesToRadians(0.5 * FMath::Clamp(EyeLens, 2.0, 150.0)));
 	const std::vector<SeaNight::Beam>& Beams = Reckoned.Beams();
+	const int Under = SeaNight::Aboard(Read, SeaNight::P3(EyeAt.Y / U, EyeAt.X / U, EyeAt.Z / U));
 	int32 Lit = 0;
 	for (const SeaNight::Beam& B : Beams)
 	{
@@ -332,7 +333,7 @@ void FSeaNight::LayBeams(double Now, const FVector& EyeAt, double EyeLens)
 			Lamp->SetLightColor(BeamInk);
 			Lamp->SetAttenuationRadius(static_cast<float>(PastHer * B.Long * U));
 			// (candelas as the kit's lamps are said, at 100 units a metre)
-			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * SeaNight::LampLeft(B, Beams, LampShare) * LensShare * B.Light * FMath::Square(U / 100.0)));
+			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * SeaNight::LampLeft(B, Beams, LampShare, Under) * LensShare * B.Light * FMath::Square(U / 100.0)));
 			Lamp->SetVisibility(true);
 		}
 		// The shaft: as much of it as the night's haze and smoke carry (the core's Shaft), facing the eye, narrow at the

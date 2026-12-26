@@ -86,6 +86,8 @@ namespace SeaAboard
 		const std::vector<ShipGunPlaces::Place>* Guns = nullptr;
 		const Faces* Seen = nullptr;
 		std::vector<double> Burns; // where she was struck hard, metres ahead of amidships: nobody stands at the rail there
+		std::vector<SeaSoak::Fire> Fires; // what burns aboard her now (AAirStage::FiresAboard), and the wind over her deck as she goes, both her own frame
+		Vec Air;
 		std::function<int(int Gun)> Serve; // how many men stand at a gun of hers now (AAirStage::CrewAtGun); empty: all of them
 		// Where her men stand at her rail on a side now, metres ahead of amidships (AAirStage::CrewAtRail); empty or false: not known.
 		std::function<bool(int Side, std::vector<double>& Along)> Rail;
@@ -97,10 +99,9 @@ namespace SeaAboard
 		std::function<void(std::vector<SeaSoak::Barrel>& Out)> Barrels; // those of her turrets as they lie now; empty: not known
 		// Where her men will be from now on, as ShipCrew::Fleet::Foresee; empty or false: not known.
 		std::function<bool(double Every, int Many, double GongIn, SeaRush::Crew& Out)> Foresee;
-		// The same, with what the last blow did to her and where her fire parties will stand (Every 0: as it is now, nothing foreseen);
-		// and where flames stand on her now, her own frame. Empty: she is not filmed from her deck as she is hit.
+		// The same, with what the last blow did to her and where her fire parties will stand (Every 0: as it is now, nothing foreseen).
+		// Empty: she is not filmed from her deck as she is hit.
 		std::function<bool(double Every, int Many, SeaRush::Crew& Out, ShipCrew::Hurt& OutHurt)> Suffers;
-		std::function<void(std::vector<Vec>& Out)> Flames;
 		SeaDirector::Aboard::Frame Lies;
 	};
 

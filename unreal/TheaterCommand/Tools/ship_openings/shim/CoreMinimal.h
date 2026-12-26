@@ -136,6 +136,12 @@ struct FVector
 	static double Dot(const FVector& A, const FVector& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 	static FVector Cross(const FVector& A, const FVector& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
 };
+struct FVector4
+{
+	double X = 0.0, Y = 0.0, Z = 0.0, W = 1.0;
+	FVector4() = default;
+	explicit FVector4(double InX, double InY = 0.0, double InZ = 0.0, double InW = 1.0) : X(InX), Y(InY), Z(InZ), W(InW) {}
+};
 inline const FVector FVector::ZeroVector, FVector::UpVector(0.0, 0.0, 1.0), FVector::ForwardVector(1.0, 0.0, 0.0), FVector::RightVector(0.0, 1.0, 0.0);
 
 struct FQuat

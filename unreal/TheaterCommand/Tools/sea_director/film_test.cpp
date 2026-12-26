@@ -80,6 +80,7 @@ namespace
 		double Rounds = 0.0, Heads = 0.0, High = 0.0; // (among her men: seconds the gun beside it fires; men on their way over her side near the camera, for each frame; the least over the sea)
 		double Steel[2] = {}, Lit[2] = {}; // (on deck under the water: how much of the picture is she, and how much of that the sun is on, a second into it and as the water falls)
 		double Bars[2] = {}; // (and how much of the picture's middle half is something that stands up off her deck, or hangs over it, no farther than 16 metres off)
+		double Flames = 0.0, Smoke = 0.0;  // (on deck: the most of it that her own fires' flames fill and their smoke hides, a second into it and as the water falls)
 		double Shone = 1.0;                // (at a gun: how many of its men the sun reaches as the picture opens, a share)
 		double Veil = 0.0;                 // (behind a torpedo or an aircraft: the most that smoke hides of the ship it goes at, a second into it and two, a share)
 	};
@@ -178,15 +179,14 @@ int main(int Argc, char** Argv)
 	// (the men of the ships whose decks are filmed under water: at their stations, two minutes after the gong)
 	std::map<std::string, SeaRush::Hers> Rush;
 	std::map<int, std::unique_ptr<ShipCrew::Fleet>> Living;
-	// (and with the hits: their own clock, which runs with the battle, the blows not yet told them, and what those left burning)
+	// (and with the hits: their own clock, which runs with the battle, and the blows not yet told them)
 	struct Blows
 	{
 		double Clock = 220.0, Real = -1.0;
 		std::vector<ShipCrew::Happening> Told;
-		std::vector<std::pair<Vec, double>> Burn; // (her own frame, and until when)
 	};
 	std::map<int, Blows> Hurts;
-	int Struck = 0;
+	int Landed = 0;
 	double Mustered = 0.0; // (what it took to set them there and to keep them at it, milliseconds: the game has them there already)
 	const auto HullOf = [&](const SeaShow::ShipOut& Ship) { return Yard.Of(Ship.Class, Ship.Nation, Ship.Key); };
 	// (where the great turrets on her middle line stand: AAirStage::Turrets)
@@ -258,12 +258,16 @@ int main(int Argc, char** Argv)
 		return *Hers;
 	};
 	std::vector<SeaShow::Show::Leaver> Going;
+	// (what the hits leave burning on her deck, as often and as wide as her looks have it: ShipLooks)
+	struct Blazes { int Key = -1; SeaSoak::Fire Is; double From = 0.0, Until = 0.0; };
+	std::vector<Blazes> Blazing;
 	int Bridges = 0, Abreast = 0; // (pictures from a bridge of a ship with two forward turrets, and of those he stands level with the second)
 	if (bCrew)
 	{
 		std::string Why;
 		if (!SeaAboard::ReadFaces(AboardBench::Text(std::string(Argv[13]) + "/../../Data/SeaAboard.json"), Faces, Why)) throw std::runtime_error(Why);
 		if (bWet && !SeaRush::Read(AboardBench::Text(std::string(Argv[13]) + "/../../Data/SeaRush.json"), Rush, Why)) throw std::runtime_error(Why);
+		Blazing.reserve(256);
 		Aboard.Of = [&](int Key, SeaAboard::Her& Out)
 		{
 			const SeaShow::ShipOut* Ship = S.Show->Ship(Key);
@@ -311,11 +315,6 @@ int main(int Argc, char** Argv)
 						ShipCrew::Fleet& Hers = CrewOf(Key, Hull);
 						return Every > 0.0 ? Hers.Foresee(1, Every, Many, -1.0, Then, &Hurt) : Hers.HurtNow(1, Hurt);
 					};
-					Out.Flames = [&, Key](std::vector<Vec>& Are)
-					{
-						for (const auto& [At, Until] : Hurts[Key].Burn)
-							if (S.T < Until) Are.push_back(At);
-					};
 				}
 			}
 			const double H = Ship->Heading * 3.14159265 / 180.0, L = (Ship->Heel - Goes.Roll) * 3.14159265 / 180.0, B = (Ship->Pitch - Goes.Pitch) * 3.14159265 / 180.0;
@@ -325,6 +324,13 @@ int main(int Argc, char** Argv)
 			Out.Lies.Starboard = Right * std::cos(L) - Keel * std::sin(L);
 			Out.Lies.Up = Keel * std::cos(L) + Right * std::sin(L);
 			Out.Lies.At = Vec{ Ship->At.X, Ship->At.Y, Ship->At.Z + Ship->Heave - Goes.Depth };
+			if (bWet)
+			{
+				for (const Blazes& One : Blazing)
+					if (One.Key == Key && S.T < One.Until) Out.Fires.push_back(One.Is);
+				const Vec Over{ S.Show->Wind().X - Fore.X * Ship->Speed, S.Show->Wind().Y - Fore.Y * Ship->Speed, 0.0 };
+				Out.Air = Vec{ AboardBench::Dot(Over, Out.Lies.Ahead), AboardBench::Dot(Over, Out.Lies.Starboard), 0.0 };
+			}
 			return true;
 		};
 		Film.Men = &Aboard;
@@ -385,6 +391,19 @@ int main(int Argc, char** Argv)
 		Haze.Note(Effects, S.T);
 		for (const SeaShow::Fx& E : Effects)
 			if (E.Kind == FxKind::OilFire && E.What != "sunk") Lit.push_back({ { E.At.X, E.At.Y, 0.0, 0.35 * E.Size, 0.35 * E.Size }, E.Until });
+		if (bWet && !bStruck)
+			for (const SeaShow::Fx& E : Effects)
+			{
+				const SeaShow::ShipOut* Struck = E.Kind == FxKind::ShellHit ? S.Show->Ship(E.Key) : nullptr;
+				const AboardBench::Hull* On = Struck ? HullOf(*Struck) : nullptr;
+				if (!On) continue;
+				const double H = Struck->Heading * 3.14159265358979 / 180.0, Roll = std::fmod(E.Key * 0.7548776662 + S.T * 0.5698402910, 1.0);
+				const double Along = std::clamp((E.At.X - Struck->At.X) * std::sin(H) + (E.At.Y - Struck->At.Y) * std::cos(H), -0.4 * Struck->Long, 0.38 * Struck->Long), Across = (std::fmod(Roll * 17.0, 1.0) - 0.5) * 0.4 * Struck->Beam;
+				double Z = 5.0;
+				if (Roll > (E.What == "shell_heavy" ? 0.75 : E.What == "shell_medium" ? 0.45 : 0.18) || std::count_if(Blazing.begin(), Blazing.end(), [&](const Blazes& Of) { return Of.Key == E.Key && S.T < Of.Until; }) > 3) continue;
+				SeaAboard::DeckUnder(On->Decks, Along, Across, Z);
+				Blazing.push_back({ E.Key, { Vec{ Along, Across, Z }, Struck->Beam * (0.28 + 0.35 * std::fmod(Roll * 31.0, 1.0)) }, S.T, S.T + 70.0 + 120.0 * std::fmod(Roll * 53.0, 1.0) });
+			}
 		if (bWet)
 			for (const SeaShow::Fx& E : Effects)
 			{
@@ -430,12 +449,12 @@ int main(int Argc, char** Argv)
 				Blow.Side = E.Normal.X * std::cos(H) - E.Normal.Y * std::sin(H) > 0.0 ? 1 : -1;
 				Blow.Hard = E.Kind == FxKind::BombHit || E.What == "shell_heavy" ? 3.0 : E.What == "shell_medium" ? 2.0 : 1.0;
 				Hurts[E.Key].Told.push_back(Blow);
-				++Struck;
+				++Landed;
 				// (what a hit leaves burning, and how often: ShipLooks.json's shares, in short)
 				const double Dice = std::fmod(E.Key * 0.7548776662 + S.T * 0.5698402910, 1.0);
 				ShipCrew::Hurt Hurt;
 				if (Dice < (Blow.Hard > 2.5 ? 0.75 : Blow.Hard > 1.5 ? 0.45 : 0.18) && CrewOf(E.Key, Hull).HurtNow(1, Hurt) && Hurt.bStruck)
-					Hurts[E.Key].Burn.push_back({ Vec{ Hurt.Burst.X, Hurt.Burst.Y, Hurt.Burst.Z }, S.T + 70.0 + 120.0 * std::fmod(Dice * 53.0, 1.0) });
+					Blazing.push_back({ E.Key, { Vec{ Hurt.Burst.X, Hurt.Burst.Y, Hurt.Burst.Z }, Ship->Beam * (0.28 + 0.35 * std::fmod(Dice * 31.0, 1.0)) }, S.T, S.T + 70.0 + 120.0 * std::fmod(Dice * 53.0, 1.0) });
 			}
 		if (bEpic)
 			for (const SeaShow::Fx& E : Effects)
@@ -743,7 +762,19 @@ int main(int Argc, char** Argv)
 			};
 			if (Now.What == SeaDirector::Kind::Drench || Now.What == SeaDirector::Kind::Blow || Now.What == SeaDirector::Kind::Hoses)
 				for (int K = 0; K < 2; ++K)
-					if (const double When = K == 0 ? 1.0 : 3.6; Now.For >= When && Now.For - Dt < When && Aboard.Of(Now.On, Ship)) Shines(Ship, P, SunOn(Ship), Now.Steel[K], Now.Lit[K], Now.Bars[K]);
+					if (const double When = K == 0 ? 1.0 : 3.6; Now.For >= When && Now.For - Dt < When && Aboard.Of(Now.On, Ship))
+					{
+						Shines(Ship, P, SunOn(Ship), Now.Steel[K], Now.Lit[K], Now.Bars[K]);
+						// (those that burned before it opened: a shell may come in while it stands)
+						Ship.Fires.clear();
+						for (const Blazes& One : Blazing)
+							if (One.Key == Now.On && S.T < One.Until && One.From < Now.At - 0.1) Ship.Fires.push_back(One.Is);
+						const auto Hers = [&Ship](const Vec& V) { return Vec{ AboardBench::Dot(V, Ship.Lies.Ahead), AboardBench::Dot(V, Ship.Lies.Starboard), AboardBench::Dot(V, Ship.Lies.Up) }; };
+						const Vec Looks = Hers(Way);
+						const SeaSoak::Blaze Is = SeaSoak::Burns(Hers(P.Eye - Ship.Lies.At), std::atan2(Looks.Y, Looks.X) * 180.0 / 3.14159265, std::asin(std::clamp(Looks.Z, -1.0, 1.0)) * 180.0 / 3.14159265, P.Lens, Ship.Fires, Ship.Air);
+						Now.Flames = std::max(Now.Flames, Is.bBurnt ? 1.0 : Is.Flames);
+						Now.Smoke = std::max(Now.Smoke, Is.Smoke);
+					}
 			if (Film.AtGun() > 0 && Aboard.Of(Now.On, Ship))
 			{
 				if (Ship.Lay) Ship.Lay(Film.AtGun(), Lies);
@@ -942,12 +973,10 @@ int main(int Argc, char** Argv)
 					}
 					else
 					{
-						std::vector<Vec> Burn;
-						Ship.Flames(Burn);
 						bool bTeam = false, bFire = false;
 						for (const ShipCrew::Hurt::Party& Team : Hurt.Parties)
 							if (Team.Plays >= 0.0 && Team.Plays < 0.6 && In(Team.Front, 1.4)) bTeam = true;
-						for (const Vec& One : Burn) bFire = bFire || In({ One.X, One.Y, One.Z }, 0.8);
+						for (const SeaSoak::Fire& One : Ship.Fires) bFire = bFire || In({ One.At.X, One.At.Y, One.At.Z }, 0.8);
 						Now.Teamed += bTeam && bFire ? Dt : 0.0;
 					}
 					std::vector<SeaSoak::Barrel> Great;
@@ -1044,7 +1073,7 @@ int main(int Argc, char** Argv)
 	double Total = 0.0, Kick = 0.0, Lost = 0.0;
 	int Hits = 0, HitsSeen = 0, Parties = 0, PartiesSeen = 0, HitsFouled = 0, HitsDim = 0, Brief = 0;
 	int Plunges = 0, Threw = 0, Drenches = 0, Drenched = 0, Fouled = 0;
-	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0, Blank = 0, Barred = 0;
+	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0, Blank = 0, Barred = 0, Scorched = 0;
 	int Short = 0, Long = 0, Twice = 0, Again = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0, CalledOff = 0, Lingers = 0;
 	std::string KickIn;
 	for (size_t I = 0; I < Shots.size(); ++I)
@@ -1093,10 +1122,11 @@ int main(int Argc, char** Argv)
 			Drenches += bCutOff ? 0 : 1;
 			Drenched += !bCutOff && T.WaterIn > 0 && T.Column > 1.0 ? 1 : 0;
 			Fouled += T.Bore < 1.0 ? 1 : 0;
-			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that; the water %.2f of its width; a boat or a mast %.2f and then %.2f of its middle\n",
-				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1], T.White / std::max(T.Hung, 0.01), T.Bars[0], T.Bars[1]);
+			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that; the water %.2f of its width; a boat or a mast %.2f and then %.2f of its middle; her own flames %.2f of it, their smoke %.2f\n",
+				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1], T.White / std::max(T.Hung, 0.01), T.Bars[0], T.Bars[1], T.Flames, T.Smoke);
 			Blank += T.White > 0.65 * T.Hung ? 1 : 0;
 			Barred += T.Bars[0] + T.Bars[1] > 0.5 ? 1 : 0;
+			Scorched += T.Flames > 0.25 || T.Smoke > 0.7 ? 1 : 0;
 			Dim += T.Steel[0] * T.Lit[0] + T.Steel[1] * T.Lit[1] < 0.15 * (T.Steel[0] + T.Steel[1]) ? 1 : 0;
 		}
 		else if (T.What == SeaDirector::Kind::Blow || T.What == SeaDirector::Kind::Hoses)
@@ -1224,19 +1254,20 @@ int main(int Argc, char** Argv)
 		// (a salvo may stand all round her)
 		Is(Blank * 3 <= std::max(Drenches, 3), Said("the water stands beside something, and is not the whole picture: %.0f of %.0f are white", Blank, Drenches));
 		Is(Barred * 6 <= std::max(Drenches, 6), Said("no lifeboat, mast or seaplane of hers stands in its middle: %.0f of %.0f", Barred, Drenches));
+		Is(Scorched * 6 <= std::max(Drenches, 5), Said("nor do her own fires' flames or their smoke: %.0f of %.0f", Scorched, Drenches));
 		Is(Fouled == 0, Said("none of her great guns swings against the camera: %.0f times", Fouled));
 	}
 	else Is(Plunges + Drenches == 0, "nothing of the row \"seadrench\" without it");
 	if (bStruck)
 	{
-		std::printf("  struck: %d hits on ships of the battle, %d of them seen from the deck; %d of %d fire parties with their fire\n", Struck, Hits, PartiesSeen, Parties);
+		std::printf("  struck: %d hits on ships of the battle, %d of them seen from the deck; %d of %d fire parties with their fire\n", Landed, Hits, PartiesSeen, Parties);
 		Is(HitsSeen * 8 >= Hits * 7 || Hits - HitsSeen <= 1, Said("a hit is cut to as it bursts, and the burst is in the picture: %.0f of %.0f", HitsSeen, Hits));
 		Is(PartiesSeen * 8 >= Parties * 7 || Parties - PartiesSeen <= 1, Said("a fire party is filmed with its water on the fire: %.0f of %.0f", PartiesSeen, Parties));
 		Is(HitsFouled == 0, Said("nobody walks through the camera, and no great gun swings against it: %.0f times", HitsFouled));
 		Is(HitsDim * 3 <= std::max(Hits, 3), Said("nor is she a black deck: %.0f of %.0f", HitsDim, Hits));
 		Is(Brief * 4 <= std::max(Hits + Parties, 4), Said("they stand long enough to be understood: %.0f of %.0f do not", Brief, Hits + Parties));
 		Is((Hits + Parties) * 5 <= static_cast<int>(Shots.size()) + 5, Said("a few of the shots, no more: %.0f of %.0f", Hits + Parties, static_cast<double>(Shots.size())));
-		Is(Struck < 25 || Hits + Parties > 0, Said("a battle with %.0f hits has one seen from the deck", Struck));
+		Is(Landed < 25 || Hits + Parties > 0, Said("a battle with %.0f hits has one seen from the deck", Landed));
 	}
 	else Is(Kinds["struck aboard"] + Kinds["fire party"] == 0, "nothing of the row \"seadamage\" without it");
 	const int Epic = Kinds["blowing up"] + Kinds["going under"] + Kinds["past her guns"] + Kinds["bracketed"] + Kinds["sweeping in"];

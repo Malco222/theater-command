@@ -48,6 +48,22 @@ namespace SeaSoak
 		double Rest = 0.0;
 	};
 
+	/** A fire that burns aboard her: where on her deck, and how wide it is, metres. */
+	struct Fire
+	{
+		Vec At;
+		double Across = 6.0;
+	};
+	/** What her own fires do to a picture made on her deck: how much of it their flames fill, how much of it their smoke hides
+	 * (both 0 to 1), and whether whoever holds the camera would be burnt there. */
+	struct Blaze
+	{
+		double Flames = 0.0, Smoke = 0.0;
+		bool bBurnt = false;
+	};
+	/** From Eye along Yaw and Up, Wide degrees across. Air: the wind over her deck as she goes, metres a second, in her own frame. */
+	Blaze Burns(const Vec& Eye, double Yaw, double Up, double Wide, const std::vector<Fire>& Fires, const Vec& Air);
+
 	/** Her deck's or a roof's height at a place of hers (the sea's where she has none): what stands between a place and the sun. */
 	using Floor = std::function<double(double X, double Y)>;
 	/** 1 where the sun reaches a place of hers, 0 in her own shade. Sun: the way to it in her frame. */
@@ -62,8 +78,10 @@ namespace SeaSoak
 		double Steel = 0.0, Lit = 0.0;                       // how much of the picture is her, and how much of that the sun is on
 		double White = 0.0;                                  // how much of it the water she is under fills, while it hangs there
 		double Barred = 0.0;                                 // how much of its middle is a boat, a mast or a seaplane of hers close by
+		double Burning = 0.0;                                // how much of it the flames and the smoke of her own fires take
 	};
 	/** The best picture from that stand. W: the falls' Z is the deck there. Sun as SeaRush::Judge has it; Her: empty, her own shade is
-	 * not asked for. */
-	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun, const Floor& Her = Floor());
+	 * not asked for. Fires, Air: what burns aboard her, and the wind over her deck, as Burns has them. */
+	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun, const Floor& Her = Floor(), const std::vector<Fire>& Fires = {},
+		const Vec& Air = Vec());
 }

@@ -138,9 +138,9 @@ public:
 	bool StruckAt(int32 Id, double& OutShare) const;
 	/** Fires burning on her now, her looks' and the scene's own; AddFire counts one of the scene's own. */
 	int32 FiresOn(int32 Id, double Now) const;
+	/** Those that ride with her: where each stands in her own frame, as FireSeat has it (metres), and W: how wide it is. */
+	void FiresAt(int32 Id, double Now, TArray<FVector4>& Out) const;
 	void AddFire(int32 Id, double Until);
-	/** Where flames of those fires stand on her now, in her own frame (metres; as InWorld takes them). */
-	void FiresAt(int32 Id, double Now, TArray<FVector>& Out) const;
 	/** Lights a fire of the scene's own on her, Across metres wide, Share of her length from amidships (minus toward her bow):
 	 * on her deck there as she lies, riding with her and going under with her like any her looks light. bCounts: one of the
 	 * fires FiresOn counts (AddFire). */
@@ -216,6 +216,7 @@ private:
 		FVector Mine = FVector::ZeroVector;  // where on her, in her own frame (metres: along, plus astern; across,
 		                                     // plus to starboard; up from her waterline)
 		FVector Way = FVector::UpVector;     // the way out of it, in her own frame
+		double Across = 0.0;                 // a fire: how wide, metres
 		double Until = 0.0;                  // when it is over
 		double Stops = 0.0;                  // a fire that Fires counts: when it counts it over
 		FVector Last = FVector::ZeroVector;  // its world place at the last frame
@@ -239,7 +240,7 @@ private:
 	static bool IsBurst(const Fates::Beat& Step);
 	void GiveWay(int32 Id, bool bUnder, double Now, bool bKeepOuts = false);
 	void StopLeaks(int32 Id);
-	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops = 0.0);
+	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops = 0.0, double Across = 0.0);
 	/** The sea over a fire, a leak or a cook-off: put out, and left where it was last. */
 	void Drown(const FRider& Rider, FBattleEffects* Effects);
 	/** The hole a hit of Size (the kit's word for it) left at Mine on her smokes on, riding with her, where the kit's recipe has it;
