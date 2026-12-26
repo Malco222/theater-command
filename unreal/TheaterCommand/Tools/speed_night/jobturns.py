@@ -9,10 +9,13 @@ inside one of that setting's windows, so the windows must be longer than the rep
 
 Each report of a setting is set against the reports of "base" nearest before and after it, since smoke and heat change
 as a battle goes on. Printed for each setting: how many reports, the jobs' ms under it and under base beside it, and
-what is saved, with the middle of the report-by-report savings, which one odd window cannot carry.
+what is saved, with the middle of the report-by-report savings, which one odd window cannot carry, and the pictures a
+second beside it.
 
-Usage: jobturns.py <log> [--with=<job>] [<job> ...]     (default: the effects kit's jobs)
+Usage: jobturns.py <log> [--with=<job>] [--over=<job>:<ms>] [<job> ...]     (default: the effects kit's jobs)
        --with=SeaTick: only the reports in which that job ran (a sea battle's own, not the launch's before it)
+       --over=EffectsKitOnWorker:4: after the whole flight, the same once more for its thick part alone: the reports
+       beside which that job took so many ms or more under base
 """
 import re
 import statistics
@@ -73,7 +76,8 @@ def main(argv):
         print(__doc__)
         return 2
     needed = [a.split("=", 1)[1] for a in argv[2:] if a.startswith("--with=")]
-    jobs = [a for a in argv[2:] if not a.startswith("--with=")] or JOBS
+    thick = [a.split("=", 1)[1].rsplit(":", 1) for a in argv[2:] if a.startswith("--over=")]
+    jobs = [a for a in argv[2:] if not a.startswith("--")] or JOBS
     windows, reports = read(argv[1])
     reports = [r for r in reports if all(j in r[2] for j in needed)]
     if not windows:
@@ -91,20 +95,34 @@ def main(argv):
     if not base or not names:
         print("nothing to set side by side: the windows must be longer than a speed report")
         return 1
+    tell(jobs, held, base, names, None, 0.0)
+    for job, least in thick:
+        print("")
+        print("the thick of it: the reports beside which %s took %s ms or more under base" % (job, least))
+        tell(jobs, held, base, names, job, float(least))
+    return 0
+
+
+def tell(jobs, held, base, names, over, least):
+    """A table for each setting, its reports beside base's; over a job, only those beside which it took so many ms."""
     columns = jobs + ["game", "draw", "chip"]
     wide = max(len(c) for c in columns)
     for name in names:
         saved = {c: [] for c in columns}
         own = {c: [] for c in columns}
         beside = {c: [] for c in columns}
-        count = 0
+        count, shown = 0, [0.0, 0.0]
         for at, setting, row in held:
             if setting != name:
                 continue
             before = [r for t, r in base if t < at][-1:]
             after = [r for t, r in base if t > at][:1]
             near = before + after
+            if over and sum(r.get(over, 0.0) for r in near) / len(near) < least:
+                continue
             count += 1
+            shown[0] += sum(r["fps"] for r in near) / len(near)
+            shown[1] += row["fps"]
             for c in columns:
                 if not any(c in r for r in near + [row]):
                     continue  # (a job that never ran beside it: no smoke in the air yet)
@@ -112,7 +130,10 @@ def main(argv):
                 own[c].append(row.get(c, 0.0))
                 beside[c].append(was)
                 saved[c].append(was - row.get(c, 0.0))
-        print("%s: %d reports" % (name, count))
+        if not count:
+            print("%s: no such report" % name)
+            continue
+        print("%s: %d reports, %.1f pictures a second beside base's %.1f" % (name, count, shown[1] / count, shown[0] / count))
         print("  %-*s %9s %9s %9s %9s" % (wide, "ms a frame", "base", name[:9], "saved", "middle"))
         for c in columns:
             if not saved[c]:
@@ -120,7 +141,6 @@ def main(argv):
                 continue
             n = len(saved[c])
             print("  %-*s %9.2f %9.2f %9.2f %9.2f" % (wide, c, sum(beside[c]) / n, sum(own[c]) / n, sum(saved[c]) / n, statistics.median(saved[c])))
-    return 0
 
 
 if __name__ == "__main__":

@@ -158,6 +158,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarTightFilm(
 		TEXT("tc.Speed.TightFilm"), 0,
 		TEXT("(for measuring first) 1 cuts each near piece of a battle's filmed fire, smoke, water and shell bursts to the shape of what its picture shows, so the graphics chip does not work out its empty edges; 0 draws the picture's whole square, as before. The same picture either way. Read each frame."));
+	TAutoConsoleVariable<int32> CVarPuffsCores(
+		TEXT("tc.Speed.PuffsCores"), 0,
+		TEXT("(for measuring first) 1 shares the laying of a land or air battle's smoke, flak, fire and tracers over the spare cores, a stretch of the puffs each; 0 has one core lay them all, one after another, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
@@ -932,6 +935,11 @@ namespace TheaterSpeed
 	bool BriskPuffs()
 	{
 		return CVarBriskPuffs.GetValueOnGameThread() != 0;
+	}
+
+	bool PuffsCores()
+	{
+		return CVarPuffsCores.GetValueOnGameThread() != 0;
 	}
 
 	bool NewsCores()

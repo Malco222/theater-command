@@ -524,6 +524,10 @@ public:
 	/** Whether the land guns' tracers clear a rise in the ground on their way, in a flat arc. Off as it comes. Set it
 	 * once, after Begin. */
 	void SetTracersOver(bool bOn);
+	/** The ground given to Begin does nothing but read, so the kit may ask it from several cores at once: only then does
+	 * tc.Speed.PuffsCores lay the puffs over the cores. Off, as at the start: one core, whatever the switch says. (Not at
+	 * sea: the deck under a point is worked out from the ship's hull the first time it is asked for, AAirStage::DecksOf.) */
+	void SetGroundShared(bool bOn) { bGroundShared = bOn; }
 	/** How the flashes' lamps are handed out, for a scene that wants its own (the sea's night fight, 25 November: look
 	 * bible S7, "gun flashes light the hulls"). Call once at open, before Begin or after it, on this thread. Without it
 	 * (ground, air) nothing changes: game.max_lamps lamps, the strongest flashes first, and no point light more is made.
@@ -665,6 +669,7 @@ private:
 	int32 LogMost = -1, LogAsked = 0;
 	double LogMostAt = 0.0, LogFrom = -1.0;
 	int32 LastDrawn = 0, LastAsked = 0; // (PuffsDrawn, PuffsAsked)
+	bool bGroundShared = false; // (SetGroundShared)
 	// (the production lead's FX2: the kit's Draw on a worker from TickBegin to TickEnd, the frame it draws, and what is
 	// asked of the kit meanwhile, held in order for TickEnd)
 	UE::Tasks::TTask<int32> Drawing;

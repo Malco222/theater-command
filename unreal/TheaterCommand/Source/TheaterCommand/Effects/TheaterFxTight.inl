@@ -91,20 +91,20 @@
 
 	void Battle::Tighten(int Drawn, const View& Eye)
 	{
-		const size_t Each = static_cast<size_t>(PointsPerPuff), Room = Out.size() / Each;
-		if (OutSpot.size() != 2 * Out.size())
+		const size_t Each = static_cast<size_t>(PointsPerPuff), Room = AllOut.size() / Each;
+		if (OutSpot.size() != 2 * AllOut.size())
 		{
-			OutSpot.resize(2 * Out.size());
+			OutSpot.resize(2 * AllOut.size());
 			SpotsMoved.assign(Room, 1);
 			for (size_t Slot = 0; Slot < Room; ++Slot)
 			{
 				SpotsBack(Slot);
 			}
 		}
-		const size_t Filmed = std::min({ Room, static_cast<size_t>(std::max(Drawn, 0)), OutFilm.size() / static_cast<size_t>(FilmTold) });
+		const size_t Filmed = std::min({ Room, static_cast<size_t>(std::max(Drawn, 0)), AllFilm.size() / static_cast<size_t>(FilmTold) });
 		for (size_t Slot = 0; Slot < Room; ++Slot)
 		{
-			if (Slot < Filmed && OutFilm[Slot * FilmTold] > 0.5f && TightenOne(Slot, Eye))
+			if (Slot < Filmed && AllFilm[Slot * FilmTold] > 0.5f && TightenOne(Slot, Eye))
 			{
 				SpotsMoved[Slot] = 1;
 			}
@@ -136,15 +136,15 @@
 		{
 			return false; // (twelve corners need twelve points of rim)
 		}
-		const float* Told = &OutFilm[Slot * FilmTold];
+		const float* Told = &AllFilm[Slot * FilmTold];
 		const int Kind = static_cast<int>(Told[0] + 0.5f);
 		if (Kind < 1 || Kind >= FilmCuts::Kinds)
 		{
 			return false;
 		}
 		const size_t First = Slot * static_cast<size_t>(PointsPerPuff);
-		Vec* At = &Out[First];
-		uint8_t* Ink = &OutRgba[First * 4];
+		Vec* At = &AllOut[First];
+		uint8_t* Ink = &AllRgba[First * 4];
 		// (its corners: the foot's left, the foot's right, the top's right, the top's left)
 		const Vec* Rim = At + 1 + Sides;
 		const int Quarter = Sides / 4;

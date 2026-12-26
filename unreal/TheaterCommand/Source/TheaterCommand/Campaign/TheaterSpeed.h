@@ -185,6 +185,15 @@ class APlayerController;
  *                         screen, of which seven show nothing (the cloud's drawing, 26 December 2026). The spots that show
  *                         something are drawn as before, with the same material; the kit's Draw does a little more on its
  *                         worker. Tools/film_cuts. Read each frame. STILL FOR MEASURING.
+ *   tc.Speed.PuffsCores   0 (default). 1: that kit lays a frame's puffs over several cores, in up to 24 stretches each
+ *                         into a sheet of its own, then puts the sheets one behind the other, and the points are turned
+ *                         into the graphics chip's form (LeanPuffs) over the cores too (Battle::SetRun, Effects/
+ *                         TheaterFxCore). Over the target of a big raid the kit took 7 to 11.7 ms a frame at the mean and
+ *                         15 to 54 at worst on the Mac (24 December 2026, Bremen), half of the frame, and the game thread
+ *                         waited for all of it: 41 to 54 pictures a second there, 59 to 60 before and after. In the cloud
+ *                         half of what BriskPuffs leaves, on four cores. Land and air alone: a scene must say that its
+ *                         ground may be asked from several cores at once (SetGroundShared), and the sea's may not. The
+ *                         same picture to the last bit (Tools/fx_cores). Read each frame. STILL FOR MEASURING.
  *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
  *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
  *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
@@ -868,6 +877,7 @@ namespace TheaterSpeed
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
 	bool BriskPuffs(); // (tc.Speed.BriskPuffs) the effects kit's puffs worked out all points at once: false one after another, as before
+	bool PuffsCores(); // (tc.Speed.PuffsCores) the effects kit's puffs laid over several cores: false one after another on one, as before
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
 	bool TightFilm(); // (tc.Speed.TightFilm) the effects kit's filmed pieces cut to what their pictures show: false whole squares, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
