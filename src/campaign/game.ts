@@ -8157,8 +8157,8 @@ export function startPhase(g: Game, nat: string): void {
   armDrafts(g, nat, army, want, share, arm);
   if (menRules(g) && nat === g.human) {
     const level = menWarning(g, nat), left = menWords(menLeft(g, nat) * MEN_PER_DIV), start = menWords(poolAtStart(g, nat) * MEN_PER_DIV);
-    // What he can do about it is said with the warning: the say he has over the call-up is in the ledger.
-    const say = `In the ledger you can call the next class up early${standingCallUp(g, nat) ? ', or hold the standing call-up so that the men go to the corps in the field' : ''}.`;
+    // What he can do about it is said with the warning: the say he has over the call-up is on the page of the reserve.
+    const say = `On the page THE RESERVE OF MEN you can call the next class up early${standingCallUp(g, nat) ? ', or hold the standing call-up so that the men go to the corps in the field' : ''}.`;
     if (level === 1) headline(g, 'info', `The reserve of men is thinning: ${left} are left of the ${start} the war began with. Every loss made good and every new corps is taken from it. ${say}`, nat);
     else if (level === 2) headline(g, 'info', `The reserve of men is running short: ${left} are left, under ${Math.round(MANPOWER.warn[1] * 100)}% of what the war began with. Spare the armies, or the day comes when losses cannot be made good. ${say}`, nat);
     else if (level === 3) headline(g, 'info', 'The reserve of men is spent. From now on only the class that comes of age each month reaches the armies, and no new corps can be raised.', nat);
@@ -8190,7 +8190,7 @@ export function startPhase(g: Game, nat: string): void {
     const key = `debt:${nat}`;
     if (n.pp < 0 && g.flags[key] === undefined) {
       g.flags[key] = g.turn;
-      if (nat === g.human) headline(g, 'info', `The treasury is empty. Until the books balance again no replacements go out to the armies, nothing new can be ordered, and unpaid troops rest badly and begin to drift away. Open the ledger to see where the money goes.`, nat);
+      if (nat === g.human) headline(g, 'info', `The treasury is empty. Until the books balance again no replacements go out to the armies, nothing new can be ordered, and unpaid troops rest badly and begin to drift away. The MONEY page shows where the money goes.`, nat);
     } else if (n.pp >= 0 && g.flags[key] !== undefined) {
       delete g.flags[key];
       if (nat === g.human) headline(g, 'info', `The books balance again: the treasury is out of debt.`, nat);

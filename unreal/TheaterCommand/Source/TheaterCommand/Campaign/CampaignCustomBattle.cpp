@@ -566,8 +566,11 @@ void ACampaignPlayerController::RefreshCustom()
 				V.Budget = CustomBattle::NumberOf(S, TEXT("budget"));
 				const int32 Count = CustomBattle::NumberOf(S, TEXT("count"));
 				const int32 Room = CustomBattle::NumberOf(S, TEXT("room"));
+				const int32 Roads = CustomBattle::NumberOf(S, TEXT("roads"));
 				V.Room = FText::FromString(bSea ? FString::Printf(TEXT("%d of the %d ships the sea has room for"), Count, Room)
 					: bAir ? FString::Printf(TEXT("%d of the %d wings the sky has room for"), Count, Room)
+					// (where the roads take fewer than the ground holds, both are told: the rest can only be artillery)
+					: Roads > 0 && Roads < Room ? FString::Printf(TEXT("%d corps. Room for %d, and for %d more of artillery"), Count, Roads, Room - Roads)
 					: FString::Printf(TEXT("%d of the %d corps the ground has room for"), Count, Room));
 			}
 		}
@@ -591,6 +594,12 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	const int32 Side = Part.Num() > 1 && Part[1] == TEXT("them") ? 1 : 0;
 	const int32 Step = Part.Num() > 2 && Part.Last().StartsWith(TEXT("-")) ? -1 : 1;
 	const TArray<TSharedPtr<FJsonValue>>& Nations = CustomBattle::ArrayOf(Custom.Offer, TEXT("nations"));
+	// (An army the computer made for him is made again for another battlefield, treasury, side, kind or kit, as the
+	// computer's own is: made for the hedgerows it was too big for the hills, and FIGHT THE BATTLE went gray at one press.)
+	if (!Custom.bOwnHand && (Verb == TEXT("place") || Verb == TEXT("size") || Verb == TEXT("role") || Verb == TEXT("kind") || Verb == TEXT("nat") || Verb == TEXT("kit") || Verb == TEXT("train")))
+	{
+		Custom.bPicked = false;
+	}
 	if (Verb == TEXT("domain") && Part.Num() > 1)
 	{
 		if (Part[1] == TEXT("land") || Part[1] == TEXT("air") || (Part[1] == TEXT("sea") && Opening.Custom.bSeaOpen))
@@ -600,6 +609,7 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 				// (another price list: his army is made again by the computer, which he can then change)
 				Custom.Domain = Part[1];
 				Custom.bPicked = false;
+				Custom.bOwnHand = false;
 				Custom.Works[0] = Custom.Works[1] = 0;
 				Custom.Buys[1].Reset();
 			}
@@ -659,6 +669,10 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 		{
 			Custom.bTheyPick = false; // (he is choosing the computer's army now)
 		}
+		else
+		{
+			Custom.bOwnHand = true;
+		}
 		if (Kind == TEXT("works"))
 		{
 			Custom.Works[Side] = FMath::Clamp(Custom.Works[Side] + Step, 0, Custom.Domain == TEXT("air") ? 3 : 1);
@@ -674,6 +688,7 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 		if (Side == 0)
 		{
 			Custom.bPicked = false; // (made again by the computer on the refresh)
+			Custom.bOwnHand = false;
 		}
 		else
 		{
@@ -688,6 +703,10 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 		if (Side == 1)
 		{
 			Custom.bTheyPick = false;
+		}
+		else
+		{
+			Custom.bOwnHand = true;
 		}
 	}
 	else if (Verb == TEXT("fight"))

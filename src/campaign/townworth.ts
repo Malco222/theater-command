@@ -41,7 +41,7 @@ const TOP = 3;
 
 /** The month's books, read once: what one more unit of a town's money, of a conquered province's pay and of trade adds to what is left at the month's end. */
 export interface TownBooks {
-  /** What reaches the treasury of each unit a town earns: the sea's and the bombers' toll, production methods, the difficulty, the cabinet. */
+  /** What reaches the treasury of each unit a town earns: the sea's and the bombers' toll, production methods, the difficulty, the cabinet, the border watch. */
   net: number;
   /** The share of its worth that ground pays this month: half at peace, all of it once industry is on war work. */
   footing: number;
@@ -60,7 +60,10 @@ export function townBooks(g: Game, nat: string, L: Ledger = ledger(g, nat)): Tow
   const ground = GROUND_LINES.reduce((sum, key) => sum + line(key), 0);
   const peace = L.changes.find((l) => l.key === 'peace')?.amount ?? 0;
   const before = L.income.reduce((sum, l) => sum + l.amount, 0) + peace;
-  return { net: before > 0 ? L.gross / before : 1, footing: ground > 0 ? 1 + peace / ground : 1, trade: line('trade'), boost: civicSum(g, nat, keeps).trade, keeps };
+  // (A country at peace that mans its frontier pays the watch a share of all that comes in, watch.ts: Bolivia's page said
+  // a market hall pays back in 21 months where the MONEY page, which asks the ledger, said 26.)
+  const watch = L.gross > 0 ? (L.upkeep.find((l) => l.key === 'watch')?.amount ?? 0) / L.gross : 0;
+  return { net: (before > 0 ? L.gross / before : 1) * (1 - watch), footing: ground > 0 ? 1 + peace / ground : 1, trade: line('trade'), boost: civicSum(g, nat, keeps).trade, keeps };
 }
 
 /** A line's worth at a level: the level that earns the town its title does the title's share more. */
