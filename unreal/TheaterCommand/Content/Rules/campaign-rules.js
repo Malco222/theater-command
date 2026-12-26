@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 02bba8795 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0d1730f6c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -167679,7 +167679,7 @@
       ...fleet ? { holder: { id: fleet.id, name: fleet.name, sea } } : {}
     };
   }
-  function laneHelp(g2, nat, l, good, oilShort = false) {
+  function laneHelp(g2, nat, l, good, oilShort, whole4) {
     const full4 = l.full[good], lost = full4 * (1 - l.flow);
     if (full4 < 0.05 || lost < 0.3) return null;
     if (l.state === "cut" || l.state === "idle") {
@@ -167691,7 +167691,30 @@
       return { head: up3(l.name), text: `Stopped: ${l.name}, ${num14(full4)} a month. ${why}${back}${shut ? ` ${shut.text}` : ""}`, gain: full4, region, ...gone ? { gone } : {}, ...peace ? { peace } : {}, ...shut?.sea ? { sea: shut.sea } : {}, ...shut?.holder ? { holder: shut.holder } : {} };
     }
     if (l.kind !== "sea") return { head: up3(l.name), text: `${up3(l.name)} is losing ${num14(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
-    return { head: `Raiders on ${l.name}`, text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num14(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
+    const sunk = `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num14(lost)} a month.`, best = whole4 ? bestEscort(g2, nat, l.id, good) : null;
+    if (!best) return { head: `Lost to raiders  ·  ${num14(lost)} a month`, text: `${sunk} ${whole4 ? "No fleet of yours can save much of it: more" : "More"} destroyers would${whole4 ? "" : " save part of it"}, and fewer enemy submarines.`, gain: 0, region: -1, drain: true };
+    return { head: `Raiders on ${l.name}`, text: `${sunk} With ${fleetName(best.fleet)} as its escort ${num14(best.saves)} more would get through: ESCORT THIS LANE, on that fleet's page.`, gain: best.saves, region: -1, escort: { id: best.fleet.id, name: best.fleet.name } };
+  }
+  var WORTH = 0.3;
+  function bestEscort(g2, nat, lane, good) {
+    const comes = () => lanesTo(g2, nat).reduce((sum5, l) => sum5 + l[good], 0), now2 = comes();
+    let best = null;
+    for (const f of g2.fleets) {
+      if (f.nat !== nat || f.stance === "escort" || f.task || whyNotEscort(g2, f, lane) !== null) continue;
+      const was = f.stance, had = f.lane, burnt = good === "oil" ? fleetBurn(g2, f).now : 0;
+      let saves = 0;
+      try {
+        f.stance = "escort";
+        f.lane = lane;
+        saves = whatIf(() => comes() - now2 - (good === "oil" ? fleetBurn(g2, f).now - burnt : 0));
+      } finally {
+        f.stance = was;
+        if (had === void 0) delete f.lane;
+        else f.lane = had;
+      }
+      if (saves >= WORTH && saves > (best?.saves ?? 0)) best = { fleet: f, saves };
+    }
+    return best;
   }
   function saleHelp(g2, nat, good, ways2) {
     if (!bargainRules(g2)) return [];
@@ -167707,7 +167730,7 @@
     const best = out.sort((a, b) => b.gives - a.gives).slice(0, 3);
     return [{ head: "For sale", text: `For sale this month, for ${inMonths4(BARGAINS.term)}: ${list9(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
   }
-  function oilHelps(g2, nat, v, ways2) {
+  function oilHelps(g2, nat, v, ways2, whole4) {
     const out = [], b = v.oil;
     const mine7 = /* @__PURE__ */ new Set();
     for (const r of g2.regions) {
@@ -167718,14 +167741,14 @@
         const gives3 = fieldYield(g2, r, nat);
         if (gives3 >= 0.05) out.push({ head: `Your oilfield at ${at14}`, text: `Your own oilfield at ${at14} is in the hands of ${theName(g2.nations[r.ctrl])}: taken back, it gives ${num14(gives3)} a month.`, gain: gives3, region: r.id });
       } else if (r.ctrl === nat) {
-        const burnt = fieldOut(g2, r), held5 = oilHeld(g2, r), whole4 = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : RES.oil.occupied);
+        const burnt = fieldOut(g2, r), held5 = oilHeld(g2, r), whole5 = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : RES.oil.occupied);
         const left2 = (g2.flags[`oilout:${r.id}`] ?? 0) - g2.turn;
-        if (burnt > 0 && left2 > 0) out.push({ head: `Wells on fire at ${at14}`, text: `The wells at ${at14} were set on fire and give ${pc(burnt)} less for ${inMonths4(left2)} more. Guard them from sabotage.`, gain: whole4 * burnt, region: r.id });
-        if (held5 >= 0.05) out.push({ head: `Bombers over ${at14}`, text: `Enemy bombers keep ${pc(held5)} of the oil works at ${at14} shut: fighters based near them can stop the raids.`, gain: whole4 * held5, region: r.id });
+        if (burnt > 0 && left2 > 0) out.push({ head: `Wells on fire at ${at14}`, text: `The wells at ${at14} were set on fire and give ${pc(burnt)} less for ${inMonths4(left2)} more. Guard them from sabotage.`, gain: whole5 * burnt, region: r.id });
+        if (held5 >= 0.05) out.push({ head: `Bombers over ${at14}`, text: `Enemy bombers keep ${pc(held5)} of the oil works at ${at14} shut: fighters based near them can stop the raids.`, gain: whole5 * held5, region: r.id });
       }
     }
     for (const l of v.lanes) {
-      const h = laneHelp(g2, nat, l, "oil", shortNow(v.oil));
+      const h = laneHelp(g2, nat, l, "oil", shortNow(v.oil), whole4);
       if (h) out.push(h);
     }
     const said = new Set(out.filter((h) => h.region >= 0).map((h) => h.region));
@@ -167755,7 +167778,7 @@
     const grounds2 = [];
     const ground = groundHelps(g2, nat, air2);
     if (ground.length) {
-      for (const x of ground) if (x.order === "up" || air2 >= least || x.gain >= 0.05) grounds2.push({ head: "Quiet air groups", text: x.text, gain: x.gain, region: -1, ...x.gain >= 0.05 ? {} : { drain: true }, ...x.order === "up" || x.gain > 0 ? { ground: x.order } : {}, ...x.near ? { near: x.near } : {} });
+      for (const x of ground) if (x.order === "up" || air2 >= least || x.gain >= 0.05) grounds2.push({ text: x.text, gain: x.gain, region: -1, ...x.gain >= 0.05 ? { head: "Quiet air groups" } : { drain: true }, ...x.order === "up" || x.gain > 0 ? { ground: x.order } : {}, ...x.near ? { near: x.near } : {} });
     } else if (air2 >= least) drains.push({ a: air2, gain: 0, text: `Aircraft burn ${num14(air2)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
     const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num14(sea)} a month, and in harbor they would burn ${num14(sea * RES.oil.need.port)}: bring home the fleets that guard nothing. A fleet on a lane's sea keeps raiders off its cargoes, and with your aircraft keeps that sea open.`;
     if ((sea >= least || b.net < 0 && inPort >= 0.5) && navyAllowance(g2, nat) <= 0) {
@@ -167836,10 +167859,10 @@
     }
     return Math.max(0, them.reduce((n, x) => n + x.now - x.harbour, 0) - less);
   }
-  function supplyHelps(g2, nat, v, ways2) {
+  function supplyHelps(g2, nat, v, ways2, whole4) {
     const out = [], b = v.sup;
     for (const l of v.lanes) {
-      const h = laneHelp(g2, nat, l, "sup", shortNow(v.oil));
+      const h = laneHelp(g2, nat, l, "sup", shortNow(v.oil), whole4);
       if (h) out.push(h);
     }
     const farm = CIVIC.lines.find((l) => !!l.sup);
@@ -167876,14 +167899,14 @@
     if (army2 >= b.need / 4) out.push({ text: `The army in the field uses ${num14(army2)} a month: ten more divisions would use ${num14(RES.sup.perDiv * 10)} more.`, gain: 0, region: -1, drain: true });
     return out;
   }
-  function dryHelps(g2, nat, v, good, ways2 = /* @__PURE__ */ new Map()) {
-    const all = (good === "oil" ? oilHelps : supplyHelps)(g2, nat, v, ways2), rank2 = (h) => h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0;
+  function dryHelps(g2, nat, v, good, ways2 = /* @__PURE__ */ new Map(), whole4 = true) {
+    const all = (good === "oil" ? oilHelps : supplyHelps)(g2, nat, v, ways2, whole4), rank2 = (h) => h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0;
     return all.map((h, i) => ({ h, i })).sort((a, b) => rank2(a.h) - rank2(b.h) || (a.h.drain ? 0 : b.h.gain - a.h.gain) || a.i - b.i).map((x) => x.h);
   }
   var TOLD2 = 3;
   function dryRow(g2, nat, v, good, state, ways2) {
     if (!state) return null;
-    const b = v[good], helps = dryHelps(g2, nat, v, good, ways2).filter((h) => !h.gone && !h.peace);
+    const b = v[good], helps = dryHelps(g2, nat, v, good, ways2, false).filter((h) => !h.gone && !h.peace);
     const drain = helps.find((h) => h.drain), first2 = helps.filter((h) => !h.drain).slice(0, drain ? TOLD2 - 1 : TOLD2);
     const told4 = [...first2, ...drain ? [drain] : []].map((h) => h.text);
     const into2 = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
@@ -167916,6 +167939,7 @@
       ...h.sea ? [{ label: GROUNDED.says.seaLabel, act: `ground:sea:${h.sea.z}`, ok: true, tip: fill23(GROUNDED.says.seaTip, { sea: h.holder?.sea ?? "that sea", names: h.sea.names }) }] : [],
       ...h.holder ? [{ label: `THE ${h.holder.name.toUpperCase()}`, act: `open:fleet:${h.holder.id}`, ok: true, tip: `Opens the fleet's own page: PATROL beside ${h.holder.sea}, under SEAS IN ITS REACH, sends it there.` }] : []
     ];
+    if (h.escort) return [{ label: `${/(Fleet|Navy)$/.test(h.escort.name) ? "THE " : ""}${h.escort.name.toUpperCase()}`, act: `open:fleet:${h.escort.id}`, ok: true, tip: "Opens the fleet's own page: ESCORT THIS LANE, under LANES TO ESCORT, binds it to the convoys." }];
     if (h.region >= 0) return [see(h.region)];
     if (h.research) return [{ label: "OPEN RESEARCH", act: "open:research", ok: true, tip: "The design offices: put a team on it there." }];
     if (h.ground === "down") return [{ label: GROUNDED.says.downLabel, act: "ground:down", ok: true, tip: GROUNDED.says.downTip }];
@@ -167949,7 +167973,7 @@
           text: "",
           rows: helps.map((h) => ({
             nat: "",
-            title: h.gone ? "Lost for good" : h.peace ? "Stopped by the war" : h.drain ? "Where it goes" : h.gain >= 0.05 ? `${h.head ? `${h.head}  ·  up` : "Up"} to ${tenth4(h.gain)} a month` : h.head ?? "More",
+            title: h.gone ? "Lost for good" : h.peace ? "Stopped by the war" : h.drain ? h.head ?? "Where it goes" : h.gain >= 0.05 ? `${h.head ? `${h.head}  ·  up` : "Up"} to ${tenth4(h.gain)} a month` : h.head ?? "More",
             lines: [h.fleets && ships.length ? `${h.text} Each fleet at sea has its own order below.` : h.text],
             buttons: helpButtons(h),
             ...h.gone || h.peace ? { tones: ["muted"] } : {}
