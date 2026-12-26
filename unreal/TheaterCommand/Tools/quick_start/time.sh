@@ -45,10 +45,8 @@ bundle() {
   # (the words of Tools/build_rules.sh, into a file of our own)
   local stamp
   stamp="$(cd "$REPO" && git log -1 --format='%h %cs' -- src data 2> /dev/null || echo unknown)"
-  "$REPO/node_modules/.bin/esbuild" "$PROJECT/Rules/campaign-bridge.ts" \
-    --bundle --format=iife --platform=neutral --target=es2020 --charset=utf8 --log-level=warning \
-    --banner:js="// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of $stamp. Do not edit: run Tools/build_rules.sh." \
-    --outfile="$TMP/campaign-rules.js"
+  node "$PROJECT/Tools/american/build.mjs" "$PROJECT/Rules/campaign-bridge.ts" "$TMP/campaign-rules.js" \
+    "// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of $stamp. Do not edit: run Tools/build_rules.sh."
 }
 
 echo "Quick start: the Play icon's four checks, timed on $(uname -sm), $RUNS run(s)"
