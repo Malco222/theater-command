@@ -14,7 +14,7 @@ import { placeName } from '../../campaign/game';
 import { seatsOf } from '../../campaign/bombers';
 import { orderRaid } from '../../campaign/turn';
 import { weatherOn } from '../../campaign/weather';
-import type { FoughtAir } from '../../campaign/airfought';
+import { airfieldsOf, type FoughtAir } from '../../campaign/airfought';
 import { groundFlown } from '../../campaign/strafers';
 import type { AirFleet, AirMission, AirReport, BomberSeats, Game } from '../../campaign/types';
 import { hashString } from '../../core/rng';
@@ -264,6 +264,8 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
   // (The picture is the guns' own ring where guns are built, else the light guns every target has, never both: the art
   // director's flak brief, 2c. So the scene stands the same guns as before the count named the standing ones apart.)
   const lightGuns = marks ? marks.pieces.reduce((t, p) => t + (p.what === 'aa' ? p.n : 0), 0) : 0;
+  // (Bombers in a fight for the sky go for the airfields, and alone that is all they do: place.fields.)
+  const fields = m !== 'superiority' || !att.some((f) => f.kind === 'bmr') ? undefined : att.some((f) => f.kind !== 'bmr') ? 'both' : 'alone';
   const place: AirPlace = {
     kind, mission: m, target, name: a.place, night, nat, radar: !!a.radar,
     I: C.intensity[m as 'bomb' | 'night' | 'superiority'] ?? 1,
@@ -273,6 +275,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     gunLoss: a.gunLoss, flakGuns: { light: a.guns.light || a.standing || lightGuns, heavy: a.guns.heavy },
     worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? (a.Dpow / a.D) * hx : 1 },
     forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...(marks ? { fire } : {}) },
+    ...(fields ? { fields } : {}),
     chance: fc.success,
     // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
     ...(Math.abs(plan.success - fc.success) > 0.005 ? { told: plan.success } : {}),
@@ -315,7 +318,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: more && night ? `The night raid on ${placeName(a.place)}` : fields === 'alone' ? `The raid on ${airfieldsOf(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),

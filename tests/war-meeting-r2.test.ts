@@ -6,11 +6,12 @@
 // player has one, weighs its promise again every month, and the book keeps who stood by his word, the player too.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createGame, atWar, placeName } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { fieldCtrl } from '../src/campaign/siege';
+import * as Trade from '../src/campaign/trade';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import * as M from '../src/campaign/meeting';
 import * as T from '../src/campaign/meetingtable';
@@ -195,6 +196,48 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(B.pledges.find((x) => x.id === 91)!.sent).toBe(0);
     M.judge(g);
     expect(B.pledges.find((x) => x.id === 90)!.end).toBe('kept');
+  });
+  it('goods no road or sea lane can carry are nobody\'s broken word: the promise falls away, and what was promised for it', () => {
+    // (The pretend wars of 26 December 2026: America gave China its word on money a month, Japan stood across every way to
+    // it, and the second month it counted as America's broken word, one of two that turned China cool.)
+    const g = war(true, true), B = M.council(g), news = (): string[] => g.headlines.slice(-3).map((h) => h.text);
+    g.nations.UK.pp = 100;
+    // (Every way from Britain to Canada shut, as an enemy across the sea lanes shuts it: the trade's own route everywhere else.)
+    const real = Trade.tradeRoute, shut = { on: true };
+    const spy = vi.spyOn(Trade, 'tradeRoute').mockImplementation((h, a, b, ctx) => (shut.on && a === 'UK' && b === 'CAN' ? { way: 'none', seas: [], lost: 0, keeps: 0 } : real(h, a, b, ctx)));
+    const base = { by: 'UK', to: 'CAN', kind: 'goods' as const, good: 'pp' as const, amt: 5, months: 3, sent: 0, made: g.turn, first: g.turn, last: g.turn + 4 };
+    const its = { by: 'CAN', to: 'UK', kind: 'strike' as const, made: g.turn, first: g.turn + 5, last: g.turn + 6, enemy: 'GER' };
+    B.pledges.push({ id: 90, deal: 80, ...base }, { id: 92, deal: 80, ...its }, { id: 93, deal: 81, ...base }, { id: 94, deal: 81, ...its }, { id: 95, deal: 82, ...base, to: 'FRA' });
+    const of = (id: number): Pledge => B.pledges.find((x) => x.id === id)!;
+    M.judge(g);
+    expect(of(90)).toMatchObject({ sent: 0, shut: 1 });
+    expect(of(90).late).toBeUndefined();
+    expect(of(95).sent).toBe(1);
+    expect(g.headlines.map((h) => h.text)).toContain('Nothing went to Canada this month: no road or sea lane is open. If the way is still shut next month, your promise falls away.');
+    // (A way that opens again: the month it was shut is not held against him.)
+    const half = clone(g);
+    shut.on = false;
+    M.judge(half);
+    expect(half.council!.pledges.find((x) => x.id === 90)).toMatchObject({ sent: 1 });
+    expect(half.council!.pledges.find((x) => x.id === 90)!.shut).toBeUndefined();
+    shut.on = true;
+    // Shut a second month: it falls away, and so does Canada's half of each bargain. Nobody's word is broken.
+    M.judge(g);
+    expect([90, 92, 93, 94].map((id) => of(id).end)).toEqual(['off', 'off', 'off', 'off']);
+    expect(news()).toContain('The money you promised Canada cannot reach it: for a second month no road or sea lane is open. Your promise falls away, and nobody is blamed.');
+    expect(news()).toContain('Your promise to Canada fell away, and what it promised you in return falls away with it.');
+    expect(g.headlines.filter((h) => h.head === 'Your deal with Canada is off')).toHaveLength(1);
+    expect([M.mineTo(g, 'CAN'), M.wordOf(g, 'CAN')]).toEqual([[0, 0], [0, 0]]);
+    expect(of(95).end).toBeUndefined();
+    spy.mockRestore();
+    // (A treasury that does not have it is his own doing, as it was: the second month breaks his word.)
+    g.nations.UK.pp = 0;
+    M.judge(g);
+    expect(of(95)).toMatchObject({ late: 1 });
+    expect(g.headlines.at(-1)!.text).toBe('Nothing went to France this month: the treasury did not have it. Miss it twice and your word is broken.');
+    M.judge(g);
+    expect(of(95).end).toBe('broken');
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
   });
   it('troops promised stand at the place in time', () => {
     const g = war(true, true), at = M.placesFor(g, 'FRA', 'hold')[0], x: PledgeTerm = { kind: 'hold', at, n: 1, by: g.turn + 1 };

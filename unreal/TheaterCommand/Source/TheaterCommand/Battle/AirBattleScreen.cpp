@@ -1779,7 +1779,8 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				{
 					if (Of[Side].Flew <= 0)
 					{
-						Write(TEXT("none here"), Cols[Side], CY2, LineFace, InkSoft, 22);
+						// (aircraft burned on their field by a raid on it never flew: 51 bombers of Lorraine's stood as "none here")
+						Write(Of[Side].Lost > 0 ? FString::Printf(TEXT("%d on the ground"), Of[Side].Lost) : FString(TEXT("none here")), Cols[Side], CY2, LineFace, InkSoft, 22);
 						continue;
 					}
 					const FString Figure = FString::FromInt(Of[Side].Lost);
@@ -2919,7 +2920,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	{
 		Pen.Line({ FVector2D(M.X + 2.0, Target.Y), FVector2D(WayTo, Target.Y) }, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.25f), 1.0f, 10);
 	}
-	if (!bSky)
+	if (!bSky || S.Board.bFields)
 	{
 		Ring(S.Board.FlakR * M.Scale, Alarm * FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), 1.0f);
 	}

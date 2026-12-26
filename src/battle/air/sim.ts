@@ -30,7 +30,7 @@ import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, 
 import { metres, flareWord, NIGHT, NightBook, nightLines, type DarkGroup, type FlareColour, type NightView } from './night';
 import type { AirAim, AirHitWho, AirShown, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
-import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, sweptSky, troopCutOf } from '../../campaign/airfought';
+import { afterWords, airfieldsOf, bombWorth, railChanceOf, ruinChanceOf, staffHow, sweptSky, troopCutOf } from '../../campaign/airfought';
 import { placeName } from '../../campaign/game';
 import type { VictoryLevel } from '../../core/ticket';
 export { peopleOf } from '../../campaign/airfought';
@@ -2806,7 +2806,8 @@ export class AirSim implements BattleSim<AirUnit> {
    * on the place; undefined for any other raid, a harbour's included. */
   private quarry(): string | undefined {
     const name = this.place.ships && !this.place.ships.law.harbour ? this.place.ships.law.fleets[0]?.name : undefined;
-    return name ? `the ${name}` : undefined;
+    // (And the bombers of a fight for the sky go for the airfields: AirPlace.fields.)
+    return name ? `the ${name}` : this.place.fields ? airfieldsOf(this.place.name) : undefined;
   }
 
   /** The band a box is drawn at: a torpedo box flies its run in low, though it is counted in the middle (ships.ts BAND). */
@@ -3266,8 +3267,11 @@ export class AirSim implements BattleSim<AirUnit> {
     const R = this.place.reckon, L = this.place.bombs;
     const lost = (s: Side): number => this.units.filter((u) => u.side === s).reduce((t, u) => t + u.n0 - u.n, 0);
     const dropped = this.droppedNow();
-    const worth = this.place.mission === 'superiority' ? 0
-      : this.sea ? this.sea.value()
+    // (A fight for the sky counts its bombs on the airfields too, as the campaign books them (fly) and as the raid card
+    // and staffChance weigh them. It counted nothing, so where bombers flew alone, six such fights in ten, the screen
+    // said BEHIND SO FAR to the last second and YOU LOST, and the card then a decisive victory: 92 of 371 raids of the
+    // air battle tester, 26 December 2026.)
+    const worth = this.sea ? this.sea.value()
       : this.troops ? this.troops.value(dropped, this.strafed)
       : L ? bombWorth(L, this.hitsNow()) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0))
       : this.through0 > 0 ? R.value * Math.min(1.5, dropped / this.through0) : 0;
@@ -3392,7 +3396,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const bill = (s: Side) => ({ ftr: count(s, 'ftr'), bmr: count(s, 'bmr') });
     const quarry = this.quarry();
     const lines = afterWords({
-      place: this.place.name, ...(quarry ? { target: quarry } : {}), sky: this.place.mission === 'superiority', me, adj: { att: this.ticket.att.adj, def: this.ticket.def.adj },
+      place: this.place.name, ...(quarry ? { target: quarry } : {}), sky: this.place.mission === 'superiority' && this.place.fields !== 'alone', me, adj: { att: this.ticket.att.adj, def: this.ticket.def.adj },
       bombers: this.toStaff ? 0 : bombers0, dropped: out.dropped, jettisoned: Math.max(0, bombers0 - out.dropped - out.lostBefore), lostBefore: out.lostBefore, staff: this.toStaff,
       bill: this.toStaff ? null : { att: bill('att'), def: bill('def') }, before: this.before,
       ...(this.staff ? { how: staffHow(me, this.staff, this.place.chance) } : {}),

@@ -20,6 +20,10 @@
 // (What the laying calls and this test does not look at.)
 void ACampaignMapActor::BuildGunLines() {}
 void ACampaignMapActor::LayWakes(int32) {}
+#if __has_include("Campaign/CampaignFights.h") // (nobody fights here: Tools/map_fight does)
+void ACampaignMapActor::TellFights(TMap<int32, FVector>&, TMap<int32, double>&, TSet<int32>&) {}
+void ACampaignMapActor::RetreatFromFights(const FCampaignView&, TArray<FCorpsMove>&) {}
+#endif
 
 namespace
 {

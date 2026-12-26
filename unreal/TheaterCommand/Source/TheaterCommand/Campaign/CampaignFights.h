@@ -1,0 +1,104 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Campaign/CampaignView.h"
+#include "Campaign/MapFight.h"
+#include "UObject/WeakObjectPtrTemplates.h"
+
+class AArmyPiece;
+class UProceduralMeshComponent;
+
+/**
+ * (Release 2, tc.Map.TrueFight; Brian, 23 December 2026: "i want this to look like a 3d movie production".) What the
+ * campaign map keeps of an attack that is fought before the player's eyes: who goes where (MapFight.h, plain numbers), the
+ * ground it is fought on and its figures, each a still model of its own that is moved. CampaignFights.cpp stages and
+ * draws it.
+ */
+
+/** What the map is told of an attack whose result is known and is now to be seen. */
+struct FMapFightAsk
+{
+	int32 Region = INDEX_NONE;             // where it was fought
+	TArray<int32> Corps;                   // the player's corps that went in: they go from where their pieces stand
+	TArray<int32> Onward;                  // those of them that stand in it afterwards: the ground is theirs, or they lie before its town
+	TArray<FBattleUnit> Attackers, Defenders;
+	bool bWon = false;
+	bool bYielded = false;                 // the defenders fell back without a fight
+	bool bTown = false;                    // it is the town that is gone at, not an army in the field
+	double Loss = 0.0, TheirLoss = 0.0;    // the share of its men each side lost
+};
+
+/** The troops of an army as they stand round their flag, lent by CampaignTrueArmies.cpp. */
+struct FTroopsLent
+{
+	TheaterMapArmies::FArmy Army;
+	FString Tag;
+	bool bOnSnow = false;
+	bool bWhole = true; // all of its corps go
+	double Metre = 9.0, Most = 1.0, Bearing = 0.0;
+	uint32 Seed = 1;
+};
+
+/** One attack that is being seen, or one place under a barrage. */
+struct FTheaterFight
+{
+	TheaterMapFight::FPlan Plan;
+	int32 Region = INDEX_NONE;
+	uint32 Seed = 1;
+	double Asked = 0.0;    // the world's seconds as it was staged
+	double Began = 0.0;    // and as its first gun fires
+	double Heard = -1.0, LastBang = -9.0, LastShot = -9.0; // how far it has been heard, and when the last shell and the last gun were
+	double Joint = 1.0;    // how much larger than life both sides are ever drawn while they fight
+	bool bReady = false;   // every figure is made, and the clock runs
+	bool bTold = false;    // the map has been shown its result
+	bool bHomeAgain = false; // those who went back are home, and stand round their flags again
+	FVector Middle = FVector::ZeroVector; // of the ground it is fought for
+	double Wide = 0.0;     // and how far across that is
+
+	/** One army that goes forward: its way over the ground, and the piece it belongs to. */
+	struct FColumn
+	{
+		TheaterMapArmies::FRoad Road; // from its flag to the defenders'
+		TWeakObjectPtr<AArmyPiece> Piece;
+		TArray<int32> Corps;
+		FString Tag;
+		bool bOnSnow = false, bWhole = true;
+		bool bOut = false;     // its troops have been put away while they fight
+		bool bLies = false;    // it has not got into the town, and lies before it: the map marches it to its place there
+		double LeftAt = 1e9;   // when it became the map's own again: it marches on, or has been sent elsewhere
+		double Metre = 9.0, Most = 1.0, Bearing = 0.0;
+		FVector Foot = FVector::ZeroVector;
+	};
+	TArray<FColumn> Columns;
+	// Those who are attacked: where they stand, the way they look, and the piece they belong to where one is seen.
+	TWeakObjectPtr<AArmyPiece> Theirs;
+	TArray<int32> TheirCorps;   // the corps of that piece, once they are beaten and until the map has been asked where they went
+	double TheyLeftAt = 1e9;    // when those of them who are left became the map's own again, on their way back
+	FString TheirTag;
+	bool bTheirSnow = false;
+	double TheirMetre = 9.0, TheirMost = 1.0, TheirBearing = 0.0;
+	FVector Stand = FVector::ZeroVector;
+
+	struct FBody
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh; // (the map's own: it hangs on its root)
+		FVector At = FVector::ZeroVector, Front = FVector::ForwardVector, Up = FVector::UpVector; // where it is now, in the turn of the world it was staged in
+		double Metre = 9.0, Pace = 0.0;
+		double SweptAt = 1e9;  // when it is cleared away for those who come to stand there, if it is
+		bool bShown = false, bBurnt = false;
+	};
+	TArray<FBody> Bodies; // one for each of the plan's figures
+
+	/** What an army leaves standing where it was while it fights: its tents, crates and lorry. */
+	struct FLeft
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		int32 Column = INDEX_NONE; // or none: the defenders'
+		FVector Foot = FVector::ZeroVector;
+		double Most = 1.0;
+	};
+	TArray<FLeft> LeftBehind;
+	TArray<double> PutOutAt; // and for each of its shells, when the fire it lit is put out for the same reason
+	bool bSwept = false;     // that has been looked at
+	int32 Made = 0;
+};

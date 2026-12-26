@@ -12,7 +12,8 @@ import { gunzipSync } from 'node:zlib';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { CEDE, setCede } from '../src/campaign/cedepeace';
 import { BUDGET, orderFort } from '../src/campaign/economy';
-import { setGrounded } from '../src/campaign/grounded';
+import { restRipens, setGrounded } from '../src/campaign/grounded';
+import { standDownQuiet } from '../src/campaign/groundstaff';
 import { afterPaying, tryOut } from '../src/campaign/drypeace';
 import { parleyPay, parleyPrices } from '../src/campaign/parley';
 import { needOf, stores } from '../src/campaign/resources';
@@ -138,15 +139,19 @@ describe('PEACE TALKS', () => {
   it('an order of the same month that moves his books moves what the page says of them', () => {
     // (The thread that tries to break the game, 26 December 2026: Japan of June 1943 moved a fleet's base, and the page
     // still said oil at 17 then 77 in 100 where a save read back said 13 then 62. The page kept its answer by the
-    // month, the wars, the ground and the corps. Here four air groups stand down, which spares their oil.)
+    // month, the wars, the ground and the corps. Here four air groups that stood down last month go back on patrol,
+    // which burns their oil in full again at once. An order to stand down moves nothing that month since 26 December
+    // 2026: the rest counts from the month after the order, grounded.ts.)
     const g = war();
     setGrounded(g, true);
+    expect(standDownQuiet(g, 'JAP').groups).toHaveLength(4);
+    restRipens(g, 'JAP');
     TC.load(saveGame(g));
     const them = ['NED', 'UK', 'USA'], before = them.map(pay);
-    expect(TC.act('ground:down').ok).toBe(true);
+    expect(before[0]).toMatch(/Oil: 43 in 100 of what your forces need comes in today, and 15 in 100 after it\./);
+    expect(TC.act('ground:up').ok).toBe(true);
     const page = them.map(pay);
     for (let i = 0; i < them.length; i++) expect(page[i], them[i]).not.toBe(before[i]);
-    expect(page[0]).toMatch(/Oil: 43 in 100 of what your forces need comes in today, and 15 in 100 after it\./);
     // What the page says is what the same war says read back from its save.
     TC.load(TC.save().text);
     expect(them.map(pay)).toEqual(page);
