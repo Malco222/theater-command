@@ -1191,7 +1191,7 @@ namespace
 			B.M.Of(2).Fish = 48.0;
 			B.Give();
 			double Tx = 0.0, Ty = 0.0;
-			Check(B.S.D.Away() == 1.0 && Says(B.Rest(0.5), "Torpedoes at our Battleship 2!") && !B.Button("speed:1", Tx, Ty), "torpedoes at his ships are cried all the same, and nothing else");
+			Check(B.S.D.Away() == 1.0 && Says(B.Rest(0.5), "Torpedoes at your Battleship 2!") && !B.Button("speed:1", Tx, Ty), "torpedoes at his ships are cried all the same, and nothing else");
 			B.Key("T");
 			Check(B.Got.size() == 1 && B.Do() == "sea:evade", "and T answers at once");
 		}
