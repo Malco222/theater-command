@@ -10113,7 +10113,8 @@ function lastActPage(s: Game): Page | null {
   } else {
     const why = whyNotOrderDomination(s), said = closeSaid(s, endNow(s));
     // (Where nothing is scripted, one great power beaten is no war of the alliances: allianceWar.)
-    note = `${endNow(s) ? 'The war between the alliances is decided.' : `${upFirst(listOf(act.decided.fallen.map((id) => theName(s, id))))} ${act.decided.fallen.length === 1 ? 'is' : 'are'} beaten, and no great power fights another today.`} ${said.can}, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the world goes to the last great power standing${need > 0 ? `, once it holds ${needWords} of it` : ''}. It cannot be undone.${act.peace ? ` ${said.had}` : ''}${goOn ? ` ${goOn}` : ''}`;
+    // (Once he has chosen, the choice is not offered again: the page read "You can take the victory" and "You have taken the victory" in one breath.)
+    note = `${endNow(s) ? 'The war between the alliances is decided.' : `${upFirst(listOf(act.decided.fallen.map((id) => theName(s, id))))} ${act.decided.fallen.length === 1 ? 'is' : 'are'} beaten, and no great power fights another today.`} ${act.peace ? `${said.had} World Domination: every` : `${said.can}, or choose World Domination: every`} alliance is dissolved, your allies of yesterday become your enemies, and the world goes to the last great power standing${need > 0 ? `, once it holds ${needWords} of it` : ''}. It cannot be undone.${goOn ? ` ${goOn}` : ''}`;
     if (domAsked === 0) top.push({ label: 'WORLD DOMINATION', act: 'dom:ask', ok: up && why === null, tip: why ?? 'Turn on every nation still standing. You will be asked twice whether you mean it.', danger: true });
     else top.push({ label: domAsked === 1 ? 'YES, I MEAN IT' : 'YES. BEGIN THE LAST ACT. IT CANNOT BE UNDONE', act: domAsked === 1 ? 'dom:ask2' : 'dom:yes', ok: up && why === null, tip: why ?? '', danger: true }, { label: 'NO', act: 'dom:no', ok: true, tip: 'Leave things as they are.' });
     if (!act.peace) top.push({ label: said.button, act: 'dom:peace', ok: up, tip: `${goOn ? `${said.button.startsWith('TAKE') ? 'The war between the alliances is won, and the' : `${said.lead} The`} world stays as it is. ${goOn}` : `${said.lead} The world stays as it is, and`}${goOn ? ' The' : ' the'} last act can still be chosen in a later month.` });
@@ -10122,7 +10123,7 @@ function lastActPage(s: Game): Page | null {
   }
   return {
     id: 'lastact', title: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT',
-    headline: act.winner ? 'The world is won' : act.on ? `${act.left} nations still stand` : endNow(s) ? 'The war is decided' : act.own ? 'Your war is over' : 'No great power is at war with another',
+    headline: act.winner ? 'The world is won' : act.on ? `${act.left} nations still stand` : endNow(s) ? (act.peace ? (closeSaid(s, endNow(s)).heading === 'YOUR VICTORY' ? 'The victory is yours' : 'You kept the peace') : 'The war is decided') : act.own ? 'Your war is over' : 'No great power is at war with another',
     note, top,
     sections: [
       // (Version 71) The two tests, as they stand for the player: the great powers still against him, and his share of the world.

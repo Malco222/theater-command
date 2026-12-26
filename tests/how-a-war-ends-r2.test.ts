@@ -201,6 +201,9 @@ describe('the close of a war goes by what it was for his own country', () => {
     const { page: p, keep } = read(closed('UK'));
     expect(keep.label).toBe('TAKE THE VICTORY AND KEEP THE PEACE');
     expect(p.note).toMatch(/^The war between the alliances is decided\. You can take the victory and leave the world as it is, or choose World Domination/);
+    expect(TC().act('dom:peace')).toMatchObject({ ok: true });
+    expect(page().headline).toBe('The victory is yours');
+    expect(page().note).toMatch(/^The war between the alliances is decided\. You have taken the victory; the last act stays open to you\. World Domination: every alliance is dissolved, /);
   }, 60000);
 
   it('his side lost and he still stands: no word of a victory, on the page, its button, its answer or the count of his war', () => {
