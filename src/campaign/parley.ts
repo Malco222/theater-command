@@ -775,10 +775,10 @@ export function parleyOpening(g: Game): void {
 
 /** y's offer to settle its claim is made: marked, and told with what it asks. */
 function offerSettle(g: Game, x: string, y: string, settle: ParleySettle): void {
-  const S = PARLEY.says, waits = settle.kind === 'claim' && claimAims(g, y) !== null ? ` ${S.claimWaits}` : '';
+  const S = PARLEY.says, waits = settle.kind === 'claim' && claimAims(g, y) !== null ? ` ${S.claimWaits}` : '', mine = settleBack(g, x, y, settle).mine;
   g.flags[oKey(x, y)] = g.turn;
   g.flags[wKey(x, y)] = kinds.indexOf(settle.kind) + 1;
-  say(g, fill(S.offerHead, { Name: nameOf(g, y, true) }), `${fill(settle.kind === 'claim' ? (rivalWar(g, y) ? S.rivalOffer : S.claimOffer) : S.tiredOffer, { Name: nameOf(g, y, true), places: places(settle.ground) })}${waits}`, y);
+  say(g, fill(S.offerHead, { Name: nameOf(g, y, true) }), `${fill(settle.kind === 'claim' ? (rivalWar(g, y) ? S.rivalOffer : S.claimOffer) : mine.length ? S.tiredOfferGive : S.tiredOffer, { Name: nameOf(g, y, true), places: places(settle.ground), mine: few(mine) })}${waits}`, y);
 }
 
 /**
@@ -831,6 +831,16 @@ function changes(g: Game, x: string, y: string, whole = false): { r: Region; fro
 /** Ground that changes owner by a claim's settling: what y claimed of x's and holds, where it signs for its claim; none where it signs for nothing. */
 const settleMoves = (x: string, y: string, t: ParleySettle): { r: Region; from: string; to: string }[] =>
   (t.kind === 'claim' ? t.ground.filter((r) => r.owner === x && r.ctrl === y).map((r) => ({ r, from: x, to: y })) : []);
+
+/**
+ * What a claim's settling hands back beside that, a country's own capital with it: what x's side took from y's (`mine`)
+ * and what y's took from x's (`his`). (Anything goes, Turkey, November 1941: "Iran offers you peace and asks for no
+ * ground", and signing it handed back the eight provinces of Iran it had just taken, which no line had said.)
+ */
+function settleBack(g: Game, x: string, y: string, t: ParleySettle): { mine: Region[]; his: Region[] } {
+  const cx = camp(g, x, y), all = changes(g, x, y, true).filter((m) => !(t.kind === 'claim' && t.ground.includes(m.r)));
+  return { mine: all.filter((m) => cx.includes(m.to)).map((m) => m.r), his: all.filter((m) => !cx.includes(m.to)).map((m) => m.r) };
+}
 
 /** The largest places of a list, by worth and then by name: three named (or `most`), then "and N more". */
 function places(rs: Region[], most = 3): string {
@@ -1238,8 +1248,8 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
   // (Peace at a price: who is fed where he stands before anything changes hands, for bringHome at the end; and once the
   // great war is over the same for a peace that hands ground back, for its garrisons have as far to go.)
   const home = moves && (!!paid || (settle?.kind === 'back' && cedeOn(g))), fed = home ? fedNow(g) : null;
-  // (Once the great war is over: what the signing hands back is told, on either side.)
-  const swap = settle?.kind === 'back' ? changes(g, x, y, true) : [], gaveBack = swap.filter((m) => cx.includes(m.to)).map((m) => m.r), gotBack = swap.filter((m) => !cx.includes(m.to)).map((m) => m.r);
+  // (Once the great war is over, and where a claim is settled: what the signing hands back is told, on either side.)
+  const { mine: gaveBack, his: gotBack } = settle ? settleBack(g, x, y, settle) : { mine: [], his: [] }, swap = settle?.kind !== 'claim' && gaveBack.length + gotBack.length > 0;
   for (const m of moved) transfer(g, m.r, m.to);
   // (And whose the ground was that this peace settles on y's side: what it keeps, what it is given, what is handed back to it. cededBy.)
   if (paid) for (const r of [...moved.map((m) => m.r), ...paid.back]) { g.flags[byKey(r.id)] = natIndex(g, x); g.flags[atKey(r.id)] = g.turn; }
@@ -1302,6 +1312,9 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
     (given.length || back.length ? fill(given.length && back.length ? both : given.length ? gv : bk, { A: nameOf(g, a, true), b: nameOf(g, b), given: places(given), back: places(back) }) : line(a, b, [], []));
   const backLine = (a: string, b: string, gv: Region[], got: Region[]): string =>
     fill(gv.length && got.length ? W.peaceSwap : gv.length ? W.peaceBack : W.peaceGot, { A: nameOf(g, a, true), b: nameOf(g, b), given: few(gv), got: few(got) });
+  // (A claim's settling, after the line on the ground it leaves with its claimant.)
+  const besides = (gv: Region[], got: Region[]): string =>
+    `${gv.length ? ` ${fill(S.besidesGive, { given: few(gv) })}` : ''}${got.length ? ` ${fill(S.besidesGet, { got: few(got) })}` : ''}`;
   // (Peace at a price: the works either side had on order in ground this peace takes out of its hands are taken back
   // with their cost, and its own news says so. The thread that tries to break the game, 26 December 2026: Japan's forts
   // ordered at Formosa and Taihoku stayed on its list in what was American ground, and were dropped the month they were
@@ -1313,8 +1326,8 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
     const at = [...new Set(gone.map((b) => b.region))].map((id) => g.regions[id]);
     return ` ${fill(gone.length > 1 ? T.ordersBack : T.orderBack, { n: gone.length, at: places(at), sum: Math.round(gone.reduce((s, b) => s + b.cost, 0) * BUDGET.scale).toLocaleString('en-US') })}`;
   };
-  say(g, head, (paid ? paidLine(x, y, T.paidBoth, T.paidGives, T.paidBack) : swap.length ? backLine(x, y, gaveBack, gotBack) : line(x, y, kept, given)) + orders(x), x);
-  say(g, head, (paid ? paidLine(y, x, T.gainBoth, T.gainGives, T.gainBack) : swap.length ? backLine(y, x, gotBack, gaveBack) : line(y, x, given, kept)) + orders(y), y);
+  say(g, head, (paid ? paidLine(x, y, T.paidBoth, T.paidGives, T.paidBack) : swap ? backLine(x, y, gaveBack, gotBack) : line(x, y, kept, given) + besides(gaveBack, gotBack)) + orders(x), x);
+  say(g, head, (paid ? paidLine(y, x, T.gainBoth, T.gainGives, T.gainBack) : swap ? backLine(y, x, gotBack, gaveBack) : line(y, x, given, kept) + besides(gotBack, gaveBack)) + orders(y), y);
   // (Peace at a price: the dominions that signed with their mother country, told together.)
   for (const [m, e] of [[x, y], [y, x]]) {
     const them = with_.filter((n) => byHead.get(n) === m);
@@ -1821,14 +1834,17 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const hold = after && !after.terms && !signs && !offer && till === null ? fill(PARLEY.after.says.waitFree, { n: Math.min(after.quiet, PARLEY.after.quiet), of: PARLEY.after.quiet }) : '';
   const moved = changes(g, me.id, y), cx = camp(g, me.id, y);
   const mine = moved.filter((m) => cx.includes(m.to)).map((m) => m.r), his = moved.filter((m) => !cx.includes(m.to)).map((m) => m.r);
-  const claimed = settle ? places(settle.ground) : '', words = { Name, name: nameOf(g, y), places: claimed, truce: PARLEY.truce };
-  const terms = settle ? [fill(settle.kind === 'claim' ? S.claimTerms : S.tiredTerms, words)]
+  // (A claim's settling: what his own side would hand back is named wherever its terms are said.)
+  const claimed = settle ? places(settle.ground) : '', hands = settle ? settleBack(g, me.id, y, settle).mine : [];
+  const give = hands.length ? fill(S.settleGive, { mine: places(hands, 8) }) : '', also = hands.length ? ` ${fill(S.settleGive, { mine: few(hands) })}` : '';
+  const words = { Name, name: nameOf(g, y), places: claimed, truce: PARLEY.truce, mine: few(hands), also };
+  const terms = settle ? [...(settle.kind === 'claim' ? [fill(S.claimTerms, words)] : give ? [] : [fill(S.tiredTerms, words)]), ...(give ? [give] : [])]
     : [S.terms, ...(mine.length ? [fill(S.termsKeep, { places: places(mine) })] : []), ...(his.length ? [fill(S.termsGive, { Name, places: places(his) })] : [])];
   const stands = settle?.kind === 'claim' ? standWords(g, me.id, y) : '', rival = rivalWar(g, y);
   const left = settle?.kind === 'claim' ? standLeft(g, me.id, y) : null, urgent = offer && left !== null && left <= 0;
   const offered = `${fill(settle ? (settle.kind === 'claim' ? (rival ? S.rivalOffered : S.claimOffered) : S.tiredOffered) : S.offered, words)}${stands ? ` ${stands}` : ''}`;
-  const tip = settle ? fill(settle.kind === 'claim' ? S.claimTip : S.tiredTip, words) : '';
-  const tips = settle ? { ask: tip, accept: tip, chip: `${fill(settle.kind === 'claim' ? (rival ? S.rivalChipTip : S.claimChipTip) : S.tiredChipTip, words)}${stands ? ` ${stands}` : ''}` } : undefined;
+  const tip = settle ? (settle.kind === 'claim' ? `${fill(S.claimTip, words)}${also}` : fill(give ? S.tiredTipGive : S.tiredTip, words)) : '';
+  const tips = settle ? { ask: tip, accept: tip, chip: `${fill(settle.kind === 'claim' ? (rival ? S.rivalChipTip : S.claimChipTip) : give ? S.tiredChipTipGive : S.tiredChipTip, words)}${stands ? ` ${stands}` : ''}` } : undefined;
   const off = howFar(g, me.id, y, read);
   const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: fill(parleyOld(g, me.id, y) ? S.groundOld : S.ground, { lead: parleyLead(g, y) }), met: read.ground, now: off.ground }];
   // (Not where the peace can be made today: an offer for a claim's settling stands whatever the count says.)
@@ -1838,7 +1854,7 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
   const late = !n && read.all ? S.countLate : '';
   const cede = signs || offer || till !== null ? null : priceCard(g, me.id, y), beside = led(g, y, me.id);
-  const then = till !== null ? fill(CEDE.says.wontBroke, { Name, date: monthOf(till) }) : fill(settle ? (settle.kind === 'claim' ? S.claimSign : S.tiredSign) : signs ? S.willSign : cede?.deal ? CEDE.says.then : S.wontTalk, words);
+  const then = till !== null ? fill(CEDE.says.wontBroke, { Name, date: monthOf(till) }) : fill(settle ? (settle.kind === 'claim' ? S.claimSign : give ? S.tiredSignGive : S.tiredSign) : signs ? S.willSign : cede?.deal ? CEDE.says.then : S.wontTalk, words);
   const with_ = beside.length ? fill(CEDE.says.with, { names: names(g, beside, true), sign: beside.length > 1 ? CEDE.says.signMany : CEDE.says.sign, name: nameOf(g, y) }) : '';
   const fell = fallRead(g, me.id, y), fall = fell?.line ?? '';
   // (The Pacific playtest, August 1945: America's income fell by two thirds the instant it accepted, and nothing had said so.)

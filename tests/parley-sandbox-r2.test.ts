@@ -272,14 +272,16 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     // (and what that means is said with it: the war in full, and what of his its army can reach)
     expect(card.offered).toMatch(new RegExp(`^Paraguay has offered you peace\\. The offer stands while it holds ${ground}\\. Its army no longer waits for your answer\\. It fights the war in full now and can reach [^.]+\\.$`));
     expect(card.urgent).toBe(true);
-    expect(card.terms).toEqual([`Paraguay would keep ${ground}, the ground it claimed. Everything else either side has taken goes back to its owner.`]);
+    // (and the one he took of Paraguay's is named among what goes back)
+    expect(card.terms).toEqual([`Paraguay would keep ${ground}, the ground it claimed. Everything else either side has taken goes back to its owner.`, `You would hand back ${won}.`]);
+    expect(card.tips!.accept).toContain(`You would hand back ${won}.`);
     expect(card.tips!.accept).toContain(`Paraguay keeps ${ground}`);
     expect(card.lines.join(' ')).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|Each side keeps the ground it holds/);
     // (a save keeps the months held and the offer)
     expect(parleyCard(loadGame(saveGame(g))!, 'PAR')).toEqual(card);
     const said = parleyAccept(g, 'PAR');
     expect(said.ok).toBe(true);
-    expect(said.said).toContain(`makes peace with Paraguay and gives up ${ground}`);
+    expect(said.said).toContain(`makes peace with Paraguay and gives up ${ground}. It hands back the ${won}. It gets back ${more}.`);
     expect(atWar(g, 'BOL', 'PAR')).toBe(false);
     expect(g.byName[ground]).toMatchObject({ owner: 'PAR', ctrl: 'PAR' });
     expect(g.byName[more]).toMatchObject({ owner: 'BOL', ctrl: 'BOL' });
@@ -341,6 +343,24 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     expect(g.regions.filter((r) => r.owner === 'BOL' && r.ctrl === 'BOL').length).toBe(own);
     expect(g.flags[`amb:done:${id}`]).toBe(g.turn);
     expect(truceBars(g, 'PAR', 'BOL')).toBe(true);
+  }, 600000);
+
+  it('says what he would hand back where it asks for no ground and he has taken some of its own', () => {
+    // (Anything goes, Turkey, November 1941: Iran "asks for no ground", and signing it gave back eight provinces just taken.)
+    const { g, ground } = marched(), won = plain(g, 'PAR', 'BOL')[0];
+    // (taken late: held for its months of three times Yes, he would sign keeping it)
+    opening(g, PARLEY.sand.tired - 1);
+    hold(g, won, 'BOL');
+    opening(g);
+    expect(parleySettle(g, 'PAR')).toMatchObject({ kind: 'tired' });
+    const told = g.headlines[g.headlines.length - 1].text, card = parleyCard(g, 'PAR')!;
+    expect(told).toContain(`its march for ${ground} has come to nothing, and it asks for none of your ground. You would hand back the ${won}.`);
+    expect(card.terms).toEqual([`You would hand back ${won}.`]);
+    expect(card.tips!.accept).toContain(`you hand back ${won}, and a truce of ${PARLEY.truce} months follows`);
+    expect(card.tips!.chip).toContain(`you would hand back ${won}`);
+    expect([told, ...card.lines, ...Object.values(card.tips!)].join(' ')).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|o ground (would )?change/);
+    expect(parleyAccept(g, 'PAR').said).toContain(`makes peace with Paraguay and hands back the ${won}.`);
+    expect(g.byName[won]).toMatchObject({ owner: 'PAR', ctrl: 'PAR' });
   }, 600000);
 
   it('reads nothing of it at another stop, with the sandbox\'s switch off, or in a war that was nobody\'s claim', () => {
