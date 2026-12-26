@@ -436,6 +436,11 @@ private:
 
 public:
 	/**
+	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
+	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
+	 */
+	static bool TrueRaidAsked();
+	/**
 	 * A province crowded with the flags of one side (two armies or more) shows one flag, the player's own if it is there, with a count
 	 * of the others beside it; pointed at or picked, it fans them all out. This gives, for each province that is
 	 * folded up, the piece that is shown and how many are put away behind it.
@@ -1298,11 +1303,6 @@ private:
 		TSharedPtr<FTrueRaid> True; // (release 2, tc.Map.TrueRaid: it is flown machine by machine, by CampaignRaids.cpp, and the models above are not made)
 	};
 	TArray<FFlight> Flights;
-	/**
-	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
-	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
-	 */
-	static bool TrueRaidAsked();
 	/** The two ends of a raid as it is flown: its airfield in the turn of the world nearest the eye, and its target in the turn nearest the airfield. */
 	void RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const;
 	/**
