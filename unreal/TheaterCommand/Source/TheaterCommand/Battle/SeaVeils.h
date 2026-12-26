@@ -67,7 +67,7 @@ namespace SeaVeils
 			Ends.clear();
 			for (const SeaShow::ShipOut& Ship : Show.Ships())
 			{
-				if (Ship.Doing != SeaShow::Fate::Sinking || Ship.Down >= 0.9 || Ship.Class == "ss") continue;
+				if (Ship.Doing != SeaShow::Fate::Sinking || Ship.Under >= 0.9 || Ship.Class == "ss") continue;
 				// (one that breaks, blows up or burns end to end smokes for certain; of the others one in two is set alight as she
 				// begins to go, AAirStage::Sink, and the scene may light her a frame after the show says so)
 				const bool bCertain = Ship.How == "break" || Ship.How == "explode" || Ship.How == "burn";
@@ -122,6 +122,7 @@ namespace SeaVeils
 			for (const SeaShow::ShipOut& Ship : Show.Ships())
 			{
 				if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || Ship.Class == "ss") continue;
+				if (Ship.Doing == SeaShow::Fate::Sinking && Ship.Under >= 0.9) continue; // (the sea has put her fires out)
 				if (Ship.bBurning || Ship.bScreen) Band(Ship, 0.05 * Ship.Long, Ahead, Ship.bScreen ? 0.95 : 0.9, Wind, Out);
 				// (going down she burns where she broke, or over her engines)
 				const auto End = std::find_if(Ends.begin(), Ends.end(), [&Ship](const Dying& D) { return D.Key == Ship.Key; });

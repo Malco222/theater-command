@@ -4454,7 +4454,7 @@ function costLines(look: Look | null): string[] {
     const theirs = c.theirs !== null ? `${roughMen(c.theirs)} men` : `${Math.max(1, Math.round(c.share * 100))}% of their men`;
     return `${head}: you lose about ${roughMen(c.ours)} men, they lose about ${theirs}.`;
   };
-  return [row(look.cost.won, look.cost.lost ? 'If it carries' : 'It should carry'), row(look.cost.lost, look.cost.won ? 'If it is thrown back' : 'Thrown back, as it will be')].filter(Boolean);
+  return [row(look.cost.won, look.cost.lost ? 'If it carries' : 'It should carry'), row(look.cost.lost, look.cost.won ? 'If it is thrown back' : 'Thrown back, as your staff expects')].filter(Boolean);
 }
 
 /**
@@ -4820,6 +4820,8 @@ function battleSaid(s: Game, r: BattleReport): string {
   const prisoners = r.prisoners > 0 ? `, ${r.prisoners.toLocaleString('en')} prisoners` : '';
   const x = r as BattleReport & { siege?: boolean; town?: boolean; relief?: boolean; sally?: boolean; gates?: boolean; prepared?: number };
   const town = townSiege(s, r.region)?.town ?? r.regionName;
+  // (Called back before the armies met: "Decisive defeat ... It cost you 0 men against 0 of theirs" was the land playtest's ODD3-12.)
+  if (!r.taken && !prisoners && !lostIn(r.attackers, r.attLost).lost && !lostIn(r.defenders, r.defLost).lost) return `The ${x.town ? `assault on ${town}` : `attack on ${r.regionName}`} was called off before the armies met. Nobody was hurt.`;
   // (Version 54: the town is the key to its province. Winning the country round it does not take it.)
   // (Version 55: a town held only by its guard may open its gates to the army that has just won the field outside.)
   const came = x.gates ? `the army outside is beaten, and ${town} opens its gates without a fight`
@@ -6847,7 +6849,7 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     lines.push(p.defended ? `The coast is defended: the troops must fight their way ashore${fought ? `, at odds of ${fought.odds.toFixed(1)} to 1${worn ? ' once the crossing has taken its share' : ''}${lead ? '' : `: ${chanceSaid}`}` : ''}.` : 'The coast is undefended: they land unopposed.');
     // (What the fight itself is likely to cost in men, each way: the attack card's own bill, game.ts battleCost. The men lost at sea come on top.)
     if (bill?.won) lines.push(`${bill.lost ? 'If it carries' : 'It should carry'}: you lose about ${roughMen(bill.won.ours)} men in the fight for the beach.`);
-    if (bill?.lost) lines.push(`${bill.won ? 'If it is thrown back' : 'Thrown back, as it will be'}: you lose about ${roughMen(bill.lost.ours)} men, and ${place} is not taken.`);
+    if (bill?.lost) lines.push(`${bill.won ? 'If it is thrown back' : 'Thrown back, as your staff expects'}: you lose about ${roughMen(bill.lost.ours)} men, and ${place} is not taken.`);
     // (Version 72) Why the crossing is as dangerous as it is, and what would make it safer. (Absent in a surprise landing.)
     // (Set apart under a heading of its own, each line marked, so that the card reads as a list and not as a block.)
     const reckoning = accountLines((p as { account?: CrossAccount }).account);

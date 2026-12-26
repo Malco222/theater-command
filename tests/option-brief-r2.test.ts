@@ -9,7 +9,8 @@
 //    it did.
 // 2. The words are never lost: they are the card's tip, and the page's opening line says to rest the pointer there.
 // 3. It shows only where the headings do (tc.UI.OptionShelves); off, every card's words in full, as before.
-// 4. The line fits: 45 letters at most, where the card's line holds 48 of its typewriter face.
+// 4. The line fits: 45 letters at most to a line, where the card's line holds 48 of its typewriter face (since 26 December 2026 the
+//    card shows two lines, 92 letters).
 // The C++ of the screen is not compiled here: these read the sources, as the Mac's build will compile them. The cutting
 // itself (OptionShelves::Brief, a header with no Unreal in it but its strings) was compiled and run in the cloud with
 // clang++ -Wall -Wextra -Wshadow -Werror on every switch's words, 23 December 2026; the same steps are played here.
@@ -84,8 +85,8 @@ describe('the card', () => {
     expect(page).toContain('const bool bBriefCards = ACampaignPlayerController::IsOptionBriefStyle() && ACampaignPlayerController::IsOptionShelvesStyle();');
   });
 
-  it('says one line of the switch\'s words, and keeps all of them as its tip', () => {
-    expect(page).toContain('const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 92)) : Option.Blurb;'); // (92 letters, two lines, since the check of every screen of 26 December 2026: one line broke off before it said anything)
+  it('says two lines of the switch\'s words, and keeps all of them as its tip', () => {
+    expect(page).toContain('const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 92)) : Option.Blurb;');
     expect(page).toContain('.ToolTipText(bBriefCards ? Option.Blurb : FText::GetEmpty())');
     expect(page).toContain('Folding(TEXT("Options.Blurb"), SNew(STextBlock).Text(BlurbShown)');
     // The card shows the short line in the one place where it showed the words; nothing else of the card is changed.

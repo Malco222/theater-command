@@ -5,7 +5,7 @@
 // up, so the price grows with the fight and a pair in the first minute shows nothing. Two flights, with and without,
 // cannot tell it either: two launches differ by some 2 ms from the fanless Mac's heat alone. night-speed.sh's pieces
 // speed-farholes-pro and speed-farholes-nor each fly ONE launch that begins with 2 under two placed eyes at the
-// general's height from battle second 200 on and turn the switch to 1 and back, the launch's own picture between
+// general's height late in the fight and turn the switch to 1 and back, the launch's own picture between
 // every two; farholes.py sets each bare window against the launch's own beside it, with plainmen.py's sums.
 // Held here: the pieces fly by name only and only in a game that has the switch; the launch begins with 2 and turns
 // to 1, never from 0 (a launch begun with 0 gives the far level only to pieces baked after the turn); the eyes stand
@@ -15,7 +15,7 @@
 // piece was baked with a far level, the game never turned, no turn set a piece free, or nothing was asked to turn.
 // Three more pieces are the change of level to look at, each a battle flown twice, the switch at 1 and at 2 from the
 // launch, under one placed eye, stills and no timing: speed-farholes-ride (Prokhorovka, the eye riding straight in
-// from over 500 m to 100 m, a still every half second), speed-farholes-snow and speed-farholes-city (the land thread's
+// from over 500 m to 100 m, a still every second), speed-farholes-snow and speed-farholes-city (the land thread's
 // tickets of Orel in January and Kharkov in July, a held eye, a still every 5 s). A fourth, speed-farholes-dusk, is
 // Prokhorovka at seven in the evening by the land thread's -TheaterLandHour=19, the eye looking across the low sun:
 // baked holes throw shadows, and far holes must not lose a stubble of small ones.
@@ -38,8 +38,9 @@ const word = (name: string): string => {
   return found![1];
 };
 const eyes = (name: string): number[][] => word(name).split(',').map((e) => e.split('/').map(Number));
-/** How long each live battle lasted when it was fought in the cloud on 25 December, nobody in command, s. */
-const fought: Record<string, number> = { FARHOLESPRO: 332, FARHOLESNOR: 287, FARHOLESRIDE: 332 };
+/** How long each live battle lasted when it was fought in the cloud, nobody in command, s: Prokhorovka with every rule the
+ * game ships (26 December; the plain fight of the day before lasted to 332), Normandy on 25 December (293 with the rules). */
+const fought: Record<string, number> = { FARHOLESPRO: 231, FARHOLESNOR: 287, FARHOLESRIDE: 231 };
 
 type How = {
   /** ms of the chip the far level saves in an eye, by the eye's number */
@@ -74,7 +75,7 @@ function flown(how: How): string {
   given.split(',').map((e) => e.split('/').map(Number)).forEach((e, k) => {
     const place = `placed eye 0${k}`;
     line(`Land battle: ${place} from ${e[0].toFixed(1)} s for ${e[1]} s: at ${e[2]}, ${e[3]}, ${e[4].toFixed(1)} m up, looking at ${e[5]}, ${e[6]}`);
-    for (let s = 0; s + 2 <= e[1]; s += 2, slot += 1) {
+    for (let s = 0; s + 2 <= 2 * e[1]; s += 2, slot += 1) { // (a battle second lasts two real ones)
       const set = slot % 2 === 0 || sets.length < 2 ? sets[0] : sets[1 + (Math.floor(slot / 2) % (sets.length - 1))]; // (WholeLook's LookTimeSetOf)
       const want = set === 'bare' ? 1 : began;
       if (has && turned && want !== now) {
@@ -117,7 +118,7 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
     const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
     expect(list).not.toBeNull();
     expect(list![1]).not.toContain('speed-farholes');
-    expect(night).toMatch(/^#   speed-farholes-pro  7 min  BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-farholes-pro  6 min  BY NAME ONLY/m);
     expect(night).toMatch(/^#   speed-farholes-nor  6 min  BY NAME ONLY/m);
     const body = night.slice(night.indexOf('farholes() {'), night.indexOf('\n# the change of level itself'));
     expect(body.length).toBeGreaterThan(400);
@@ -150,8 +151,8 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
       for (const e of found) {
         expect(e, name).toHaveLength(9);
         const [at, secs, x, y, up, lookX, lookY, lookUp, fov] = e;
-        // (the graphics thread's ask: 200 s or more of battle, because the holes' price grows with the fight)
-        expect(at, name).toBeGreaterThanOrEqual(200);
+        // (the graphics thread's ask: late in the fight, because the holes' price grows with it: past its half, the second eye past three quarters)
+        expect(at / fought[name], name).toBeGreaterThan(free ? 0.75 : 0.5);
         expect(at, name).toBeGreaterThanOrEqual(free);
         free = at + secs;
         // (the general's height, as the far men's eyes)
@@ -161,11 +162,11 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
         expect(fov, name).toBeLessThanOrEqual(60);
         // (the point looked at is past the 250 m, so the most of the holes in the picture are too)
         expect(Math.hypot(lookX - x, lookY - y), name).toBeGreaterThan(350);
-        // (a pair every 4 s: nine pairs an eye and more)
-        expect(Math.floor(secs / 4), name).toBeGreaterThanOrEqual(9);
+        // (a pair every 4 real seconds: eighteen pairs an eye and more)
+        expect(Math.floor((2 * secs) / 4), name).toBeGreaterThanOrEqual(18);
       }
-      // (the last eye is done some seconds before the fight ends)
-      expect(free, name).toBeLessThanOrEqual(fought[name] - 5);
+      // (the last eye is done before the fight ends: the clock stands still 8 s after that, and an eye that lasts longer never ends)
+      expect(free, name).toBeLessThanOrEqual(fought[name] - 3);
     }
     // (the launch's limit leaves room for the battle's opening before its eyes)
     expect(560 - (eyes('FARHOLESPRO')[1][0] + eyes('FARHOLESPRO')[1][1])).toBeGreaterThanOrEqual(200);
@@ -190,7 +191,7 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
     expect(out).toContain('the game thread nothing added; the draw thread nothing added');
     // (what the game says of the holes: baked pieces, their triangles, the holes lying, the pieces a turn set free)
     expect(out).toMatch(/the game: \d+ pieces of the holes baked with a far level in the whole launch, \d+ triangles whole and \d+ at the far level, 0\.55 of them left out far off; \d+ holes lay at its end/);
-    expect(out).toMatch(/the holes under it, by the game's own lines: \d+ lying at its first line, \d+ at its last; 14 turns to the far level, \d+ baked pieces set free at the first and \d+ at the last/);
+    expect(out).toMatch(/the holes under it, by the game's own lines: \d+ lying at its first line, \d+ at its last; 2[45] turns to the far level, \d+ baked pieces set free at the first and \d+ at the last/);
     // (the bakes, to hold against a launch without the switch)
     expect(out).toMatch(/== the bakes: the slowest frame's baking of a piece of torn ground, a 10 s line: [\d.]+ ms at the median, 30\.0 at the most/);
   });
@@ -224,10 +225,10 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
     expect(read(flown({ gains: [0, 0], began: 1 }))).toContain('NO READING: THE SWITCH NEVER TURNED IN THE GAME');
   });
 
-  it('says so of an eye that begins before battle second 200', () => {
+  it('says so of an eye that begins before battle second 150', () => {
     const out = read(flown({ gains: [0.5, 0.3], swing: 0.05, eyes: '60/58/1600/500/70/1600/1200/2/60,264/58/1700/900/70/1700/1300/2/55' }));
-    expect(out).toContain("(this eye begins at battle second 60, before 200: the holes' price grows with the fight, and so early it is the lower one)");
-    expect(out.match(/before 200/g)).toHaveLength(1);
+    expect(out).toContain("(this eye begins at battle second 60, before 150: the holes' price grows with the fight, and so early it is the lower one)");
+    expect(out.match(/before 150/g)).toHaveLength(1);
   });
 });
 
@@ -236,16 +237,16 @@ describe('the change of level to look at (speed-farholes-ride, speed-farholes-sn
   const asks = night.slice(night.indexOf('  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city|speed-farholes-dusk) if'), night.indexOf('  speed-keepships) if'));
 
   it('flies a battle twice, the switch at 1 and at 2 from the launch, under one eye, with no timing', () => {
-    expect(night).toMatch(/^#   speed-farholes-ride 10 min BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-farholes-ride 9 min  BY NAME ONLY/m);
     expect(night).toMatch(/^#   speed-farholes-snow 8 min  BY NAME ONLY/m);
-    expect(night).toMatch(/^#   speed-farholes-city 9 min  BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-farholes-city 8 min  BY NAME ONLY/m);
     expect(body.length).toBeGreaterThan(400);
     expect(body.match(/\bfly /g)).toHaveLength(1);
     expect(body).toContain('for way in bare=1 whole=2; do i="$n-${way%=*}"');
     expect(body).toContain('take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eye" "-TheaterLandEyesEvery=$every" "-TheaterSet=tc.Speed.FarHolesBare=${way#*=}"');
     // (the stills are the reading: nothing is turned and nothing timed)
     expect(body).not.toContain('TheaterLookTime');
-    // (a ride's 232 stills want room; ten stills do not)
+    // (a ride's 232 stills want room; twenty stills do not)
     expect(body).toContain('[ "${f:-9999}" -ge 1500 ] || [ "$stills" -lt 60 ] || {');
     // (not marked where the eye was cut short, a riding eye stood still, or no piece had a far level)
     expect(body).toContain('grep -q "Land battle: placed eye 00 done" "$D/logs/$i.log" || {');
@@ -255,7 +256,7 @@ describe('the change of level to look at (speed-farholes-ride, speed-farholes-sn
     expect(body).not.toMatch(/\$\([^)]*\bcase\b/);
     // (all five pieces only in a game that has the switch)
     expect(asks).toContain('if ! has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then out "$n"');
-    expect(asks).toContain('elif [ "$n" = speed-farholes-ride ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESRIDE" 0.5 420 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17\n');
+    expect(asks).toContain('elif [ "$n" = speed-farholes-ride ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESRIDE" 1 420 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17\n');
   });
 
   it('rides in at the general\'s height from over 500 m to 100 m short of the point looked at, late in the fight', () => {
@@ -263,8 +264,8 @@ describe('the change of level to look at (speed-farholes-ride, speed-farholes-sn
     expect(found).toHaveLength(1);
     const [at, secs, x, y, up, lookX, lookY, lookUp, fov, toX, toY, toUp] = found[0];
     expect(found[0]).toHaveLength(12);
-    expect(at).toBeGreaterThanOrEqual(200);
-    expect(at + secs).toBeLessThanOrEqual(fought.FARHOLESRIDE - 5);
+    expect(at).toBeGreaterThanOrEqual(170);
+    expect(at + secs).toBeLessThanOrEqual(fought.FARHOLESRIDE - 3);
     // (the general's height all the way, through the usual 50 degree lens the 250 m are meant for)
     expect([up, toUp]).toEqual([70, 70]);
     expect(lookUp).toBeLessThan(5);
@@ -275,10 +276,10 @@ describe('the change of level to look at (speed-farholes-ride, speed-farholes-sn
     expect(to).toBeCloseTo(100, 0);
     // (straight in: the end lies on the line from the start to the point looked at)
     expect(Math.abs((toX - x) * (lookY - y) - (toY - y) * (lookX - x))).toBeLessThan(1);
-    // (a still every half second moves the eye under 4 m, a sixteenth of a piece's 64 m)
+    // (a still every real second, half a battle second, moves the eye under 4 m, a sixteenth of a piece's 64 m)
     expect(((from - to) / secs) * 0.5).toBeLessThan(4);
-    // (58 s of stills every half second: 116 a launch, 232 in all)
-    expect(Math.floor((secs - 0.5) / 0.5) + 1).toBe(116);
+    // (116 real seconds of stills, one a second: 116 a launch, 232 in all)
+    expect(Math.floor(2 * secs - 0.5) + 1).toBe(116);
   });
 
   it('looks at snow and at a city from a held eye, inside each fight as it was fought, and only where the ticket lies', () => {
@@ -297,29 +298,29 @@ describe('the change of level to look at (speed-farholes-ride, speed-farholes-sn
       expect(fov, name).toBeLessThanOrEqual(55);
       // (the point looked at lies past the 250 m, where the far level is drawn)
       expect(Math.hypot(lookX - x, lookY - y), name).toBeGreaterThan(300);
-      // (a still every 5 s: ten a launch)
-      expect(Math.floor((secs - 0.5) / 5) + 1, name).toBe(10);
+      // (a still every 5 real seconds: twenty a launch)
+      expect(Math.floor((2 * secs - 0.5) / 5) + 1, name).toBe(20);
     }
     expect(asks).toContain('elif [ "$n" = speed-farholes-snow ]; then if [ -e "$S/orel-january.json" ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESSNOW" 5 480 "-TheaterLandTicket=$S/orel-january.json"; else out "$n" "no ticket at $S/orel-january.json"; fi\n');
     expect(asks).toContain('elif [ "$n" = speed-farholes-city ]; then if [ -e "$S/kharkov-city-july.json" ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESCITY" 5 540 "-TheaterLandTicket=$S/kharkov-city-july.json"; else out "$n" "no ticket at $S/kharkov-city-july.json"; fi\n');
   });
 
   it('looks at an evening fight across a low sun, and only where the low sun has its own light', () => {
-    expect(night).toMatch(/^#   speed-farholes-dusk 7 min  BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-farholes-dusk 9 min  BY NAME ONLY/m);
     const found = eyes('FARHOLESDUSK');
     expect(found).toHaveLength(1);
     expect(found[0]).toHaveLength(9); // (held, not riding)
     const [at, secs, x, y, up, lookX, lookY, lookUp, fov] = found[0];
-    // (Prokhorovka's live battle, seed 17, fought in the cloud: it ends at second 332; late, where the holes have piled up)
-    expect(at).toBeGreaterThanOrEqual(200);
-    expect(at + secs).toBeLessThanOrEqual(332 - 5);
+    // (Prokhorovka's live battle, seed 17, fought in the cloud: it ends at second 231; late, where the holes have piled up)
+    expect(at).toBeGreaterThanOrEqual(170);
+    expect(at + secs).toBeLessThanOrEqual(fought.FARHOLESRIDE - 3);
     expect(up).toBe(70);
     expect(lookUp).toBeLessThan(10);
     expect(fov).toBeGreaterThanOrEqual(50);
     expect(fov).toBeLessThanOrEqual(60);
     expect(Math.hypot(lookX - x, lookY - y)).toBeGreaterThan(300);
-    // (a still every 5 s: twelve a launch)
-    expect(Math.floor((secs - 0.5) / 5) + 1).toBe(12);
+    // (a still every 5 real seconds: twenty-four a launch)
+    expect(Math.floor((2 * secs - 0.5) / 5) + 1).toBe(24);
     // (the sun by LandDay's own sums, July at 51 degrees north, seven in the evening by the sun: lower than the 8
     // degrees the picture's sun is held at, in the west-north-west; the field's x is east and its y north)
     const deg = Math.PI / 180;

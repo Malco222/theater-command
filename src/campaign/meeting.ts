@@ -1333,7 +1333,11 @@ function allyWrites(g: Game): void {
     if (!allied(g, me, nat) || (!owed && openPledges(g, nat).length)) continue;
     // (A favor it has found no use for and that is about to lapse: it settles for the best he can do. In a night's whole
     // campaigns 18 favors of 38 were never called in, and nobody said a word about them.)
-    const asks = wantsOfYou(g, nat, !!owed && owed.last - g.turn <= L.settle);
+    // (And a favor called in is about the size of the favor: a pretend Soviet Union of 26 December 2026 took 300 in money a
+    // month from Cuba for one, and Cuba called it in for 1,000 a month, the most he could send, or his word was broken.
+    // It asks for no more of a good than a favor is worth to it, and where it sent him goods for it, for no more a month.)
+    const sent = owed ? Math.max(0, ...B.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === 'goods').map((x) => x.amt ?? 0)) : 0;
+    const asks = wantsOfYou(g, nat, !!owed && owed.last - g.turn <= L.settle, owed ? { fair: L.fair, amt: sent || undefined } : undefined);
     for (const ask of asks) {
       if (owed) { put(g, { id: B.next++, nat, turn, until: turn + L.wait, asks: [ask], gives: [], due: 1 }); return; }
       const give = wouldGive(g, nat, ask);
@@ -1353,11 +1357,15 @@ export function put(g: Game, l: AllyLetter): void {
 /**
  * What an ally would ask of the player: an attack that takes weight off it, or goods it is short of and he has.
  * `least`: what it would settle for where he owes it (a favor called in): anything of his that is of some use to it.
+ * `favor`: where it calls in a favor, the bounds on the goods it asks for: the largest amount that is worth no more than
+ * `fair` to it (the smallest there is where even that is worth more), and no more a month than the `amt` it sent him for
+ * the favor, where it sent goods.
  */
-export function wantsOfYou(g: Game, nat: string, least = false): PledgeTerm[] {
+export function wantsOfYou(g: Game, nat: string, least = false, favor?: { fair: number; amt?: number }): PledgeTerm[] {
   const me = g.human!, out: { x: PledgeTerm; v: number }[] = [];
   for (const good of ['pp', 'oil', 'sup'] as Good[]) {
-    const most = canSend(g, me, good), amt = [10, 5, 3, 2, 1].find((a) => a <= most);
+    const most = canSend(g, me, good), sizes = [10, 5, 3, 2, 1].filter((a) => a <= most && a <= (favor?.amt ?? a));
+    const amt = !favor ? sizes[0] : sizes.find((a) => goodsWorth(g, nat, good, a, M.goods.months) <= favor.fair) ?? sizes[sizes.length - 1];
     if (!amt || !wayOpen(g, me, nat)) continue;
     const x: PledgeTerm = { kind: 'goods', good, amt, months: M.goods.months };
     out.push({ x, v: offered(g, nat, x).v });
@@ -1450,7 +1458,9 @@ export function answerLetter(g: Game, id: number, yes: boolean): string {
   }
   // (The ally weighs its own offer again on the day it is answered.)
   const w = weigh(g, l.nat, l.gives, l.asks);
-  if (w.stop || w.sum < -1) return `${Name(g, l.nat)} has thought better of it. ${w.stop ?? ''}`.trim();
+  // (Its reason in its own words, marked as such: "The United States has thought better of it. I have no force within reach
+  // of Aomori that could take it." read as if the player's own staff were speaking.)
+  if (w.stop || w.sum < -1) return `${Name(g, l.nat)} has thought better of it. ${w.stop ? `It says: "${w.stop}"` : 'Too much has changed since it wrote.'}`;
   const deal = B.next++, R = readingOf(g, l.nat);
   for (const x of l.gives) { const v = write(g, l.nat, me, deal, x); if (w.odds !== undefined) v.odds = Math.round(w.odds * 100); v.fear = Math.round(R.fear * 100); B.pledges.push(v); }
   for (const x of l.asks) B.pledges.push(write(g, me, l.nat, deal, x));

@@ -414,6 +414,9 @@ public:
 	 * False for a ship drawn with the kit's code-built miniature (no model file), a model without the socket, or a ship
 	 * going down, gone or out of the player's sight. */
 	bool SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVector& OutWay) const;
+	/** Where ship Id's own searchlight on that side stands as she is drawn now (world; Battle/ShipLamps). False for a ship not
+	 * drawn with a finer model, one that carries none, or one gone, out of sight or in two. */
+	bool SearchlightAt(int32 Id, bool bStarboard, FVector& OutWorld) const;
 	/** One of ship Id's light guns fires (ShipGuns' streams; Stream, the key's part under 64: a mount's two are 2 M and 2 M + 1) at
 	 * Aim (world): InOutMuzzle, where ShipGuns' even rows have it, becomes the muzzle of a real gun on her model that looks that
 	 * way (its sockets "aa.1" and on; Battle/ShipGunPlaces says which, and it keeps it through the burst), where she lies this
@@ -603,7 +606,11 @@ public:
 	int32 CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over);
 	/** The scene shows a man of hers going over the side at WorldAt: the one of her crew who stands nearest at that rail is his,
 	 * and goes from it. Where he stood (world); false where none stood within some twelve metres, or her men are not shown. */
-	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld);
+	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld, bool& bOutSlides, uint32& OutWhose);
+	/** (bOutSlides) His ship has rolled so far that he does not leap but climbs over the rail and slides down her side, and her crew
+	 * draws him until he is in the sea: true while he is on his way, OutWorld where he is; false once he is in it, OutWorld where he went
+	 * in (untouched where nobody knows, her men not having been shown). */
+	bool CrewSlides(int32 Id, uint32 Whose, FVector& OutWorld) const;
 	/** Whether a man who goes into the sea at WorldAt is near enough to the eye, as of the last frame, for his splash to show. */
 	bool ShowsCrewSplash(const FVector& WorldAt) const;
 	/** (An air battle's.) Where men have gone into the sea since this was last asked, those near enough to show: the scene's

@@ -7818,7 +7818,7 @@ function costBlock(look: Outlook): string {
     return `<div class="costrow"><b>${head}:</b><span>you lose about <b>${roughMen(c.ours)}</b> men, they lose about ${theirs}</span></div>`;
   };
   const won = row(look.cost.won, look.cost.lost ? 'If it carries' : 'It should carry');
-  const lost = row(look.cost.lost, look.cost.won ? 'If it is thrown back' : 'Thrown back, as it will be');
+  const lost = row(look.cost.lost, look.cost.won ? 'If it is thrown back' : 'Thrown back, as your staff expects');
   if (!won && !lost) return '';
   return `<div class="costline" title="Each side's losses in the fight itself, at the middle of the luck that gives that result. Prisoners, and men lost in a retreat with nowhere to go, come on top of a victory.">${won}${lost}</div>`;
 }

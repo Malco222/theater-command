@@ -10,10 +10,10 @@
 
 import { partsOf } from '../../../src/campaign/allycalls';
 import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
-import { atWar, bloc } from '../../../src/campaign/game';
+import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { faithIn, monthName } from '../../../src/campaign/meeting';
+import { faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -142,9 +142,19 @@ function partOf(g: Game): NamePart | null {
     : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and your allies will remember it.` : 'Your allies see that you carry your share.') 
     : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
     : P.still ? 'Your alliance fights little these months, and nobody counts who does more.' : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
+  // (Outside both great alliances, beside a country allied to him alone: a pretend Japan of 1942 with Manchukuo read "YOUR
+  // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named.)
+  const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies';
+  // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
+  // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
+  // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
+  const out = a ? Object.keys(g.nations).filter((x) => x !== g.human && g.nations[x].alive && !g.nations[x].dormant && allied(g, g.human!, x) && !foesWith(g, x).length) : [];
+  const apart = out.reduce((s, x) => s + fieldArmy(g, x), 0) >= P.all.reduce((s, x) => s + x.army, 0) * N.NAME.part.apart;
   return {
-    head: `YOUR PART IN THE WAR OF ${(a?.name ?? 'the alliance').toUpperCase()}`, badge, tone, note,
-    text: `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`,
+    head: (a ? `YOUR PART IN THE WAR OF ${a.name}` : `YOUR PART BESIDE ${mate}`).toUpperCase(), badge, tone, note,
+    text: !a ? `You field ${pct(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct(me.ofWork)} of the fighting in the last three months.`
+      : apart ? `Among the allies at war with your enemies, you field ${pct(me.ofArmy)} of the army and carry ${pct(me.ofWork)} of the fighting in the last three months. ${some(g, out, out.length === 3 ? 3 : 2, true, 'others')} ${out.length === 1 ? 'is' : 'are'} at war with none of them, and ${out.length === 1 ? 'is' : 'are'} not counted.`
+      : `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`,
     bars: P.all.slice(0, 5).map((x, k) => ({ nat: x.nat, name: bare(g, x.nat), army: x.ofArmy, work: x.ofWork, me: k === 0 })),
   };
 }
@@ -223,6 +233,9 @@ function placeOf(g: Game, up: boolean): NamePlace {
   const follows = (e: string): boolean => { const m = patronOf(e); return !!m && g.nations[m]?.alive === true && atWar(g, me, m); };
   const foes = g.nations[me].atWar.filter((e) => g.nations[e]?.alive && !g.nations[e].dormant && !follows(e)).sort((x, y) => (g.nations[y].armyPeak ?? 0) - (g.nations[x].armyPeak ?? 0)).slice(0, 3);
   const buttons: NameButton[] = foes.map((e) => { const w = R.wouldLetGo(g, e); return btn(`ASK ${nm(g, e).toUpperCase()} FOR PEACE`, `table:name:ask:peace.${e}`, w.why, true); });
+  // (The countries allied to him alone, where he stands in no alliance: they are named beside "You go your own way".)
+  const pact = a ? [] : Object.keys(g.nations).filter((x) => x !== me && g.nations[x].alive && !g.nations[x].dormant && allied(g, me, x));
+  const beside = pact.length > 2 ? 'your allies' : listed(pact.map((x) => nm(g, x)));
   for (const o of pathOptions(g, me)) {
     if (o.id !== 'axis' && o.id !== 'allies' && o.id !== 'join') continue;
     if (o.id === 'join' && (o.now || a)) continue;
@@ -231,7 +244,7 @@ function placeOf(g: Game, up: boolean): NamePlace {
   return {
     head: 'YOUR PLACE', ask, buttons,
     text: a ? `You lead ${a.name}${B?.alone ? `, which you founded in ${turnToDate(B.alone).label}` : ''}. Its members go to war with you and make peace with you. No great power drags you into a war, and none comes when you are in trouble.`
-      : `${B?.alone ? `You have gone your own way since ${turnToDate(B.alone).label}` : 'You go your own way'}. Nobody drags you into a war, and you can deal with both sides. Nobody comes when you are in trouble, either.`,
+      : `${B?.alone ? `You have gone your own way since ${turnToDate(B.alone).label}` : 'You go your own way'}${beside ? `, with ${beside} beside you. No great power` : '. Nobody'} drags you into a war, and you can deal with both sides. ${beside ? 'None' : 'Nobody'} comes when you are in trouble, either.`,
   };
 }
 

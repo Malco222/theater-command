@@ -145,6 +145,7 @@ namespace
 		Show.SetFallLooks(true);
 		Show.SetShipFlak(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		if (How != As::Untold) Show.SetBail(How == As::On);

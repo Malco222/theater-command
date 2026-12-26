@@ -1293,6 +1293,21 @@ namespace AirShow
 		 */
 		void SetPressOn(bool bOn) { bPressOn = bOn; Flown.clear(); }
 		bool PressesOn() const { return bPressOn; }
+		/**
+		 * Fighters fire on every pass (release 2, 26 December 2026; AIR-SCENE.md item 220). They flew their passes to a hundred
+		 * metres of a bomber, their sights on her, and turned away without a round: over London in half of them. Three causes.
+		 * The one marked to go down, so that no gun fires by it as it does, kept the mark for the rest of the battle where
+		 * another went down for it or no model stood for the one lost: nobody fired by it again, nor did its own gunners. The
+		 * battle deals a raid's losses and, those dealt, holds its squadrons in the fight without dealing more: their pilots
+		 * had no leave to fire. And one called to another box in the middle of a pass turned away from it, and one who began
+		 * his from two kilometres off ran out of time half a kilometre short. On, the mark comes off; a fighter with rounds
+		 * left fires on every pass at a box of level bombers his group is in a fight with, his rounds going by her where the
+		 * battle deals nothing; and he goes in until he has fired. Who is hit and who is lost, and when, stay the battle's. Off
+		 * here (every test and probe as it was, to the byte); the air battle sets it from the Battle rules card's row
+		 * "flyPassFire".
+		 */
+		void SetPassFire(bool bOn) { bPassFire = bOn; }
+		bool PassFire() const { return bPassFire; }
 		/** (SetPressOn) An escort's fight is about its bombers while they are no farther than this from the middle of the
 		 * two groups fighting; farther off, as a sweep's is, about that middle. */
 		double EscortFightM = 3000.0;
@@ -2282,6 +2297,7 @@ namespace AirShow
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
 		bool bCrashes = false;              // (SetCrashes)
+		bool bPassFire = false;             // (SetPassFire)
 		std::map<int, Meeting> Meetings;    // (by the falling one's Fid)
 		/** (SetCrashes, SetBail) One of the crew of a bomber cut in two: still in what is left of her till she has fallen clear
 		 * of the fire (LetClear). */
@@ -2333,6 +2349,7 @@ namespace AirShow
 		int StrikeBombs = 0, StrikeBays = 0, StrikeDives = 0, StrikeTorpedo = 0, StrikeHits = 0;
 		void StrikeNow();
 		bool bEnded = false;                 // the battle's end has been told: nothing is held back any longer
+		bool bFlownOn = false;               // (FlyOn) past the rules' last view: they fly home, and nobody fires any more
 		/** The fighter pilots' picture, made once a frame (Brief): the fighters after each group, and after each
 		 * aircraft; how many of each group are in the air, and how many it still has. */
 		std::map<int, std::vector<int>> Hunters, Chasers;
@@ -2351,6 +2368,8 @@ namespace AirShow
 		void Interpolate();
 		void Play(const Event& E);
 		void Release(const Event& E, int Victim = -1, const Vec* Spot = nullptr, bool bMayWait = true);
+		/** (SetPassFire) One marked to fall that was not the one that fell: its mark comes off, and guns fire about it again. */
+		void Spared(int Key);
 		void Reconcile(const Group& G, Band& B);
 		Craft& Make(const Group& G, const Vec& At, double Hdg, double Spd, Role Doing);
 		Vec SlotPlace(const Group& G, int Slot) const;
@@ -2407,6 +2426,8 @@ namespace AirShow
 		void Pilot(Craft& C, double Dt);
 		void FlyPlace(Craft& C, double Dt); // (one step of her own pilot's; Pilot, before SetCrashes)
 		bool Fights(const Group& G, int Id) const;
+		/** (SetPassFire) He is on a pass at a box, or breaking from it: he flies it out, whatever box his group is on now. */
+		bool FliesOut(const Craft& C) const;
 		// The fighter pilots (AirShow.cpp, the pilots' section).
 		/** Once a frame, before the pilots fly: pairs made up, the beat read, each pair given its enemy group, the
 		 * escorts' guards and the pairs with empty guns named. */

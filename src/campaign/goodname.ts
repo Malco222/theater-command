@@ -38,7 +38,7 @@ export const NAME = data as unknown as {
   ally: { per: number; least: number; most: number; loyal: number };
   neutral: { court: number; per: number; most: number };
   deter: { friend: number; enemy: number };
-  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number; most: number };
+  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number; most: number; apart: number };
   calls: { idle: number; gap: number; base: number; need: number; danger: number; calm: number; wait: number; tide: number };
   help: { from: number; gap: number; months: number; share: number };
   credit: { advance: number; iou: number; owe: number; most: number };
@@ -136,7 +136,8 @@ function told(g: Game, nat: string, skip?: (d: Deed) => boolean, word = false): 
 function stands(g: Game, nat: string): Reason[] {
   const me = g.human!, M = g.nations[me], N = g.nations[nat], B = NAME.base, out: Reason[] = [];
   if (atWar(g, me, nat)) return [{ say: 'You are at war', v: B.war }];
-  if (allied(g, me, nat)) out.push({ say: 'It stands in your alliance', v: B.ally });
+  // (Allied to him alone, where he stands in no alliance: a pretend Japan of 1942 read "It stands in your alliance" of Manchukuo beside "You go your own way".)
+  if (allied(g, me, nat)) out.push({ say: bloc(M) ? 'It stands in your alliance' : 'It is your ally', v: B.ally });
   else {
     const foes = N.atWar.filter((e) => g.nations[e]?.alive);
     if (foes.some((e) => M.atWar.includes(e))) out.push({ say: 'It fights an enemy of yours', v: B.sameFoe });

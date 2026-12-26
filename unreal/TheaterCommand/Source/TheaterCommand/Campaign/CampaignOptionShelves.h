@@ -142,12 +142,12 @@ namespace OptionShelves
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
 			{ TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
-			{ TEXT("r2:openhatches"), TEXT("battle") }, { TEXT("r2:whitewash"), TEXT("battle") }, // (a tank's own, close up; back on BATTLE LOOKS, which has room again, 26 December 2026)
-			{ TEXT("r2:loosesoil"), TEXT("battle") }, { TEXT("r2:lowsunshade"), TEXT("battle") }, { TEXT("r2:ruinash"), TEXT("battle") }, // (the ground itself: they made room on BATTLE EFFECTS for the filmed shots and the tanks' smoke)
+			{ TEXT("r2:openhatches"), TEXT("battle") }, { TEXT("r2:whitewash"), TEXT("battle") }, { TEXT("r2:anyyear"), TEXT("battle") }, { TEXT("r2:allmarks"), TEXT("battle") }, { TEXT("r2:realmarks"), TEXT("battle") }, // (a tank's own, close up; back on BATTLE LOOKS, which has room again, 26 December 2026)
+			{ TEXT("r2:loosesoil"), TEXT("fields") }, { TEXT("r2:lowsunshade"), TEXT("battle") }, { TEXT("r2:ruinash"), TEXT("fields") }, // (the ground itself; they made room on BATTLE LOOKS for the three rows of the tanks' coats and marks)
 			{ TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
 			{ TEXT("r2:filmsky"), TEXT("effects") }, { TEXT("r2:hours"), TEXT("effects") }, { TEXT("r2:falling"), TEXT("effects") }, { TEXT("r2:fallingsnow"), TEXT("effects") }, { TEXT("r2:longshadows"), TEXT("effects") }, // (the sky's)
 			// (and the smoke, fire and wreckage of a battle at sea: THE SEA had grown to 41 with the living crews, 25 December 2026)
-			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:sinkfoam"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
+			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seafunnels"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:sinkfoam"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;

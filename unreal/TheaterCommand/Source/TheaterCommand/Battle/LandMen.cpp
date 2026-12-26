@@ -2796,6 +2796,28 @@ namespace LandMen
 		uint64_t Seed = 1;
 		int MonthNo = 0;
 		std::string SeasonName = "summer", Front = "west";
+		double Lying = 0.0;         // the snow on the ground, 0 to 1 (the recording's field.snow)
+		/** Whether a winter dress is wanted here: in the winter months, wherever snow lies or can be looked for. Not in the
+		 * desert, the jungle or on the Mediterranean's shores, where December is a wet spring. */
+		bool WinterDress() const
+		{
+			return SeasonName == "winter" && (Lying > 0.02 || (Front != "desert" && Front != "pacific" && Front != "south"));
+		}
+		/**
+		 * How often a helmet's finish is worn in this battle, 0 where it is not. By the season, the front and the snow on the
+		 * ground, never by the year (Brian, 26 November 2026: "have the paint be on it regardless of the year"): white paint, a
+		 * white cover and snow on the crown are for a field that is white, whichever army stands on it and in whichever year
+		 * (until 26 December the Germans wore them at Algiers, by the month alone). What an army wore for a season of the war
+		 * only, its old pattern or a trial, is as rare as its months were few.
+		 */
+		double Wears(const Finish& Fi) const
+		{
+			const bool bWhite = Fi.Name.find("white") != std::string::npos || Fi.Name.find("snow") != std::string::npos;
+			if (bWhite) return Lying >= 0.2 ? Fi.Share : 0.0;
+			if (Fi.Season != "any" && Fi.Season != SeasonName) return 0.0;
+			if (Fi.Front != "any") return Fi.Front == Front ? Fi.Share : 0.0;
+			return Fi.Share * std::clamp((Fi.To - Fi.From + 1) / 36.0, 0.0, 1.0);
+		}
 		/** The armies drawn with another's soldier file for want of their own (MakeMan), each said once: Crowd::StandIns. */
 		std::set<std::string> StandInSaid;
 		std::vector<std::string> StandInLines;
@@ -5996,8 +6018,8 @@ namespace LandMen
 			// desert, soldier_ITA_desert; the Soviet's quilted winter dress, soldier_SOV_winter, else his snow suit)
 			const std::string Dressed = File;
 			if (Front == "desert" && Soldiers.find(File + "_desert") != Soldiers.end()) File += "_desert";
-			else if (SeasonName == "winter" && Soldiers.find(File + "_winter") != Soldiers.end()) File += "_winter";
-			else if (SeasonName == "winter" && Soldiers.find(File + "_snow") != Soldiers.end()) File += "_snow";
+			else if (WinterDress() && Soldiers.find(File + "_winter") != Soldiers.end()) File += "_winter";
+			else if (WinterDress() && Soldiers.find(File + "_snow") != Soldiers.end()) File += "_snow";
 			// (that dress in its own colours where armies.json has a row for it: "ITA_desert" the sahariana's sand,
 			// "SOV_winter" the felt boots, "SOV_snow" the white suit)
 			if (File != Dressed)
@@ -6102,11 +6124,8 @@ namespace LandMen
 				double Sum = 0.0;
 				for (size_t F = 0; F < S.Finishes.size(); ++F)
 				{
-					const Finish& Fi = S.Finishes[F];
-					const bool bWhen = MonthNo >= Fi.From && MonthNo <= Fi.To;
-					const bool bSeason = Fi.Season == "any" || Fi.Season == SeasonName;
-					const bool bFront = Fi.Front == "any" || Fi.Front == Front;
-					if (bWhen && bSeason && bFront && Fi.Share > 0.0) { Fit.push_back({ static_cast<int>(F), Fi.Share }); Sum += Fi.Share; }
+					const double Share = Wears(S.Finishes[F]);
+					if (Share > 0.0) { Fit.push_back({ static_cast<int>(F), Share }); Sum += Share; }
 				}
 				if (!Fit.empty())
 				{
@@ -6118,7 +6137,7 @@ namespace LandMen
 						if (R <= 0.0) { Mn.Info.Finish = F.first; break; }
 					}
 				}
-				// (No finish fits the date: his own helmet, painted his army's helmet colour.)
+				// (No finish fits the place: his own helmet, painted his army's helmet colour.)
 			}
 			Mn.Info.Delay = 0.2 * Unit01(Who ^ 0xDE1Aull);
 			Mn.Info.Jitter = static_cast<float>(0.95 + 0.1 * Unit01(Who ^ 0x7177E5ull));
@@ -6438,6 +6457,7 @@ namespace LandMen
 			const double SeasonLat = Root["sky"]["latLon"].Number(0, 49.0);
 			const int SeasonMonth = SeasonLat < 0.0 ? (Month + 6) % 12 : Month;
 			I.SeasonName = SeasonMonth >= 3 && SeasonMonth <= 9 ? "summer" : "winter";
+			I.Lying = std::clamp(Root["field"]["snow"].Num0(0.0), 0.0, 1.0);
 			I.Front = With.Front;
 			if (I.Front.empty())
 			{
@@ -7466,6 +7486,9 @@ namespace LandMen
 		// Americas' own coast. Before, a place east of the line was read as a negative longitude and dressed for the west.)
 		if (Lon >= 95.0 || Lon < -125.0 || (Lat < 20.0 && Lon > 60.0)) return "pacific";
 		if (Lat >= 36.0 && Lat < 47.0 && Lon >= 6.0 && Lon < 24.0) return "south";
+		// (Algiers, Oran and Tangier, Spain and Portugal: the Mediterranean's too. Until 26 December they were the west's, and the
+		// Germans stood among the olives in helmets white for snow)
+		if (Lat >= 36.0 && Lat < 43.8 && Lon >= -10.0 && Lon < 6.0) return "south";
 		if (Lon >= 15.0) return "east";
 		return "west";
 	}
@@ -7645,8 +7668,8 @@ namespace LandMen
 		// (his dress for the front and the season, as MakeMan's; in its own colours where armies.json has a row for it)
 		const std::string Plain = File;
 		if (I.Front == "desert" && Has(File + "_desert")) File += "_desert";
-		else if (I.SeasonName == "winter" && Has(File + "_winter")) File += "_winter";
-		else if (I.SeasonName == "winter" && Has(File + "_snow")) File += "_snow";
+		else if (I.WinterDress() && Has(File + "_winter")) File += "_winter";
+		else if (I.WinterDress() && Has(File + "_snow")) File += "_snow";
 		if (File != Plain && I.Armies.find(File) != I.Armies.end()) OutRow = File;
 		return File;
 	}

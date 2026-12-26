@@ -46,12 +46,12 @@ describe('the Pacific\'s picture steps for the Mac', () => {
     const others = (readdirSync(dir) as string[]).filter((f) => f.endsWith('.steps.txt') && f !== 'pacific-tonight.steps.txt');
     const theirs = others.flatMap((f) => (readFileSync(`${dir}${f}`, 'utf8') as string).split('\n').filter((l) => l.startsWith('load\t')).map((l) => l.split('\t')[1]));
     for (const f of theirs) expect(existsSync(`${dir}saves/${f}.gz`), f).toBe(true);
-    // (one war of the late-war playtest of 26 December is no picture's: a test reads it, and it stands here with the others)
-    const read = [['usa-1944-07-one-march-from-tokyo.json', 'tests/way-over-waves-r2.test.ts'],
-      ['jap-1940-01-shanghai-bare.json', 'tests/hold-what-you-took-r2.test.ts'], ['jap-1940-09-no-supplies.json', 'tests/back-to-supplies-r2.test.ts'],
-      ['jap-1941-09-chungking-not-shut-in.json', 'tests/close-the-ring-r2.test.ts'], ['usa-1942-03-no-front-of-its-own.json', 'tests/way-before-ally-r2.test.ts']];
-    for (const [f, by] of read) expect(readFileSync(by, 'utf8') as string, f).toContain(f.replace('.json', ''));
-    expect([...new Set([...loaded, ...theirs, ...read.map(([f]) => f)])].sort()).toEqual(saves);
+    // (the wars of the playtests of 26 December are no picture's: a test reads each, and they stand here with the others)
+    const pictured = new Set([...loaded, ...theirs]);
+    const unpictured = saves.filter((f) => !pictured.has(f));
+    const tests = (readdirSync('tests') as string[]).filter((f) => f.endsWith('.test.ts') && f !== 'pacific-tonight-steps-r2.test.ts').map((f) => readFileSync(`tests/${f}`, 'utf8') as string);
+    for (const f of unpictured) expect(tests.some((t) => t.includes(f.replace('.json', ''))), `${f}: no step file loads it and no test reads it`).toBe(true);
+    expect([...pictured].every((f) => saves.includes(f))).toBe(true);
     expect(sheet).toContain('for f in "$P"/Tools/pacific_run/saves/*.json.gz; do gunzip -kc "$f" > "$W/steps/$(basename "${f%.gz}")"; done');
   });
 
