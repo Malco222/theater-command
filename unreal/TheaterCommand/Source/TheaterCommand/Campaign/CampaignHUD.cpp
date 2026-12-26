@@ -16323,6 +16323,7 @@ namespace
 							Controller->ClosePage(); // (the month's report stays for a stray press, not for MENU: under it the menu opened unseen, and hung there once the report was closed)
 						}
 					}
+					ToARoom(); // (while the others moved it opened and was folded again at once, with a click and nothing to see)
 					Controller->ToggleSlimMenu();
 				},
 				[this]() { return SlimSpies() + SlimLessons(); });
