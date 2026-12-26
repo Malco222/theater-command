@@ -923,10 +923,11 @@ def build_stage_sea():
     tail = times(m, tail, near_keep, -100, 5700)
     # (or, in the fleet action's scene, torn near the eye into bubbles and threads as the ships' foam is, by the same text and
     # the same picture (the row "seafoam", AAirStage::TearCaps): "CapLace" 1 there; elsewhere, as made, 0, and they stay as
-    # they are)
+    # they are. "CapCrisp" 1 in a sea battle, whose waves are close by made anew out of that foam (Battle/SeaCaps.h); elsewhere 0)
     torn = custom(m, 100, 5500, "SeaCapsTorn", _sea_foam_texts()[1],
                   {"CapPlace": sea_metres(m, position, scalar(m, "LaceUnits", 100.0, -1500, 6100), -1300, 6100), "CapHead": head, "CapTail": tail,
-                   "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200), "Lace": lace_picture(m, -300, 6300)},
+                   "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200),
+                   "CapCrisp": times(m, scalar(m, "CapCrisp", 0.0, -300, 6400), close, -100, 6400), "Lace": lace_picture(m, -300, 6300)},
                   (), unreal.CustomMaterialOutputType.CMOT_FLOAT2)
     head = node_from(m, MASK, torn, 300, 5400, r=True, g=False, b=False, a=False)
     tail = node_from(m, MASK, torn, 300, 5700, r=False, g=True, b=False, a=False)
@@ -5392,7 +5393,7 @@ return FoamLight;
 // (the glue: one point of the stage's sea; CapHow is 0 in every scene but the fleet's, and far off, and then nothing is read)
 SeaFoamFns Foams;
 float2 CapAt = float2(CapPlace.y, CapPlace.x);
-return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, Lace, LaceSampler);
+return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, CapCrisp, Lace, LaceSampler);
 """
     return foam, caps
 
