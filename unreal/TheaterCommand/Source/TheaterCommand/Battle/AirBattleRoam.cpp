@@ -8,6 +8,10 @@
 //  - Back in his own picture, a formation is seen from the side with the most of the fight about it (AirView::Told::bBox, laid by
 //    FightViewLook), until he has once turned the camera himself: from there on the way he looks at one is his.
 //  - The clock is his: a shot of this never holds it back or hurries it.
+//  - No picture stands for a blink between two others (PictureStands, each frame before any shot is watched): a film that can
+//    wait does until the picture has stood a moment, a shot that has run its time stays until the next one has the picture,
+//    and one that is on stays as the picture goes black. Pictures of under 2.5 s between two others in 23 raids: 38 before it,
+//    13 of them of half a second or less; 6 since.
 // Looks only: nothing the rules count reads any of it. Off (-TheaterAirNoRoam), nothing here runs.
 
 #include "Battle/AirBattle.h"
@@ -30,6 +34,8 @@ void AAirBattle::RoamRead()
 	S.RoamQuiet = 0.0;
 	S.bRoamHand = false;
 	S.bRoamSaid = false;
+	S.Stood = AirRoam::Stands();
+	S.bHeldCut = S.bShotNear = S.bLookWaits = false;
 	if (S.bRoam)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"The camera goes about the battle\" (flyRoam) on: his hand off everything for %.0f s, the picture is cut to another place in the battle for some seconds, and back."), AirRoam::QuietS);
@@ -42,6 +48,30 @@ void AAirBattle::HandMoved()
 	{
 		State->bRoamHand = true;
 	}
+}
+
+void AAirBattle::PictureStands(double Real)
+{
+	FAirBattleState& S = *State;
+	if (!S.bRoam)
+	{
+		return;
+	}
+	// (whose picture it is, as BombEyeAim picks it, and whether that one was cut in itself)
+	const AirDesk::BombEye::Shot* Shot = nullptr;
+	int Whose = 0;
+	if (S.LookBack.On()) { Whose = 1; Shot = &S.LookBack.Now(); }
+	else if (S.ShipFilm.On()) { Whose = 2; Shot = &S.ShipFilm.Now(); }
+	else if (S.BailFilm.On()) { Whose = 3; Shot = &S.BailFilm.Now(); }
+	else if (S.ClashFilm.On()) { Whose = 4; Shot = &S.ClashFilm.Now(); }
+	else if (S.CrashFilm.On()) { Whose = 5; Shot = &S.CrashFilm.Now(); }
+	else if (S.BombEye.Now().What != AirDesk::BombEye::Part::None) { Whose = 6; Shot = &S.BombEye.Now(); }
+	else if (S.Roam.On()) { Whose = 7; Shot = &S.Roam.Now(); }
+	else if (S.bClose || S.bFlying || (S.bTimeCut && S.Cut.Cover() >= 1.0)) { Whose = 8; }
+	S.Stood.Step(Whose, Shot ? Shot->bCut : S.bHeldCut, Real);
+	S.bHeldCut = S.bLookWaits = false; // (CityLook says it again where it still waits)
+	S.bShotNear = (S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, AirRoam::NearM))
+		|| (S.bBailFilm && S.BailFilm.Waits(S.Show, AirRoam::NearS * S.Clock.AirPace()));
 }
 
 void AAirBattle::RoamLook(double Real, bool bRunning)
@@ -69,10 +99,15 @@ void AAirBattle::RoamLook(double Real, bool bRunning)
 	Told.QuietFor = S.RoamQuiet;
 	Told.Pace = S.Clock.AirPace();
 	Told.bFree = S.Hand.empty() && S.Watch < 0 && !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.ShipFilm.On() && !S.BailFilm.On()
-		&& !S.ClashFilm.On() && !S.CrashFilm.On() && !(S.bTimeCut && S.Cut.Cover() > 0.0) && !S.Desk.Head().bOver && !S.Clock.bQuestion && ShotFolder.IsEmpty() && TimeEyeKey < 0;
+		&& !S.ClashFilm.On() && !S.CrashFilm.On() && !(S.bTimeCut && S.Cut.Cover() >= 1.0) && !S.Desk.Head().bOver && !S.Clock.bQuestion && ShotFolder.IsEmpty() && TimeEyeKey < 0;
 	// (his bombs in a few seconds, or a crew about to bail out, where theirs is still to be filmed: each of them is once a battle)
 	Told.bSoon = S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, AirRoam::BombsM);
 	Told.bSoon = Told.bSoon || (S.bBailFilm && S.BailFilm.Waits(S.Show));
+	const bool bCrashSoon = S.bCrashFilm && S.CrashFilm.Waits(S.Show); // (nor just before two meet, and one that is on stays till then)
+	Told.bSoon = Told.bSoon || bCrashSoon;
+	Told.bNear = S.bShotNear || bCrashSoon;
+	Told.bDarkens = S.bTimeCut && S.Cut.Cover() > 0.0;
+	Told.Stood = S.Stood.For;
 	Told.Heading = Yaw; // (the scene's turn is the compass's: its X is north, its Y east, World)
 	Told.Pitch = Pitch;
 	const FVector Sun = TowardSun(); // (the scene's X is the board's Y, its Y the board's X: World)

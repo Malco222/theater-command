@@ -724,6 +724,7 @@ namespace AirFeed
 		if (SkyNow.IsObject())
 		{
 			H.Chance = SkyNow["chance"].Num(0.0);
+			H.bChance = SkyNow["chance"].Num(-1.0) >= 0.0;
 			H.bFired = SkyNow["fired"].Truth(false);
 			H.bWinding = SkyNow["winding"].Truth(false);
 			H.NearAtt.At = SkyNow["near"]["att"]["at"].Num(H.BreakingAtt);

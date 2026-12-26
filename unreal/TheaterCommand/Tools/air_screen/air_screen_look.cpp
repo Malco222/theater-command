@@ -183,6 +183,7 @@ int main(int Argc, char** Argv)
 	S.Clock.SetRealPace(FLandLive::RuleNow(TEXT("airRealPace")));
 	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));
 	S.Desk.SetHomeWords(true);
+	S.Desk.SetChanceBar(true);
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");
 	S.Desk.Begin(S.Board, Me);

@@ -50,6 +50,8 @@ export const SKY = {
   think: 6,
   /** Once every bomber has dropped or turned back and nobody has been in contact for this many air seconds, it is over. */
   quiet: 120,
+  /** How far from the raid's own edge of the map, in meters, a defender behind a homeward box still has to reach it for the battle to wait (AirSim.closing). */
+  catch: 5_000,
 
   /**
    * The wear. The campaign settles a raid in one throw (fly() in campaign/air.ts): the raid card's forecast says how

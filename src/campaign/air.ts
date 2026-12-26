@@ -44,7 +44,7 @@ import { townName } from './towns';
 import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
 import { stopDef } from './history';
-import { settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
+import { downAt, settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
 import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
@@ -3639,8 +3639,11 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
         if (have[c] <= 0) continue;
         const share = plain[c] * (x.ships[c] / have[c]);
         // Fought out, the field's own draw stands (ruling 238): the dice are still thrown, so nothing after them moves.
-        // Handed to the staff, what had sunk stays sunk and the staff's dice decide the rest from all the bombs.
-        const [n, n0] = rng.rollBoth(exp.by ? exp.by[i][c] : share, share);
+        // Handed to the staff, what had sunk stays sunk; the staff's dice decide the rest, or, once bombs had fallen, the
+        // battle's own throw (FoughtAir.throws): what it had left afloat is not thrown for again.
+        const due = exp.by ? exp.by[i][c] : share, dice = rng.rollBoth(due, share);
+        const own = staff ? battle?.throws?.[x.id]?.[c] : undefined;
+        const [n, n0] = own === undefined ? dice : [downAt(due, own), downAt(share, own)];
         const field = battle?.sunk?.[x.id]?.[c];
         const k = Math.min(x.ships[c], field === undefined ? n : staff ? Math.max(field, n) : field);
         // The ships kept afloat come from whichever sinkings stand (the design director, 13:38Z on step 9): the dice's;
@@ -3983,7 +3986,12 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // the field itself saw, with what the bombs did, and a side that broke off everything lost. The booked losses are the
   // field's (b397), so the two agree; should a group's strength cut a loss short, it books a bare close result the
   // field's way, never the opposite.
-  const rolled = sky || ratio >= 1;
+  // (A raid of the player's or on him that hit nothing and cost nobody an aircraft is no win where the staff settle it
+  // either, as the raid card says beforehand (airwar.ts shownChance): 42 of 464 such raids read "Close victory, the line
+  // still runs" on cards of 1 to 11 %; the air battle tester, 26 December 2026. The computer's own wars stay as they were.)
+  const party = !!g.human && (nat === g.human || a.def.some((x) => x.f.nat === g.human) || (target >= 0 && m !== 'fleet' && m !== 'strike' && m !== 'seapatrol' && g.regions[target]?.ctrl === g.human) || (m === 'fleet' && a.ships.some((x) => x.nat === g.human)));
+  const nothing = party && m !== 'superiority' && aLost + dLost === 0 && !(value > 0);
+  const rolled = sky || (ratio >= 1 && !nothing);
   const seen = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.lost[x.f.id]?.ftr ?? 0) + (battle!.lost[x.f.id]?.bmr ?? 0), 0);
   // A tie with nothing lost on either side and nothing hit is not a win, but for a sky the raider's fighters have swept.
   const flown = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.flew?.[x.f.id]?.ftr ?? 0), 0);
@@ -3993,7 +4001,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   for (const x of a.att) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - (night ? AIR.ready.nightSortie : AIR.ready.sortie)); gainXp(g, x.f, won); }
   for (const x of a.def) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - AIR.ready.defend * I * (night ? 0.2 : 1)); gainXp(g, x.f, !won); }
   const level: VictoryLevel = fieldWon !== null && fieldWon !== rolled ? (won ? 'Close victory' : 'Close defeat')
-    : sky || ratio >= 2 ? 'Decisive victory' : ratio >= 1 ? 'Close victory' : ratio >= 0.5 ? 'Close defeat' : 'Decisive defeat';
+    : sky || ratio >= 2 ? 'Decisive victory' : ratio >= 1 && !nothing ? 'Close victory' : ratio >= 0.5 ? 'Close defeat' : 'Decisive defeat';
 
   // The report's own words for a battle given up, which the map's note shows first (campaign-bridge act).
   if (quit === 'att') result = m === 'superiority' ? BROKE_OFF_SKY : `The raid broke off and turned for home before it met the enemy${bombed > 0 ? '' : ', its bombs jettisoned'}.`;

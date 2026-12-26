@@ -1220,8 +1220,8 @@ done
 # ---- The camera goes about the battle while nobody has a hand on it (AIR-SCENE.md item 212, release 2, 26 December 2026; the row
 # flyRoam; Brian's "more realistic, and dramatic battles"). air_roam_test, over every recorded raid at its real height, each played
 # three times (without the row, with it, and with his hand on the mouse now and then), over two at the rules' height and one
-# with some of its squadrons high over the others: it gives way to every other film, somebody is always in its picture and never as a
-# speck, the eye never turns fast nor comes near another aircraft, his own picture never stands long, his hand ends it at once; the law
+# with some of its squadrons high over the others: it gives way to every other film and none is lost to it, no picture stands for a blink between two others, somebody is always in its picture and never as a
+# speck, the eye never turns fast nor comes near another aircraft, his own picture never stands long, least of all in a battle of fighters alone (data/fighters-1942, a sweep over Luxembourg), his hand ends it at once; the law
 # of his own picture's beginning over a formation; and the scene's side, read from its source. Four raids at a time, some four minutes with each compiler (clang++ too where it is). ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
@@ -1230,7 +1230,7 @@ for C in "$CXX" clang++; do
     -o "$OUT/air_roam_test" -pthread; then echo "FAIL: air_roam_test does not build with $C"; STATUS=1; continue; fi
   rm -f "$OUT"/air_roam_test*.txt
   if "$OUT/air_roam_test" > "$OUT/air_roam_test-law.txt" && "$OUT/air_roam_test" --source "$SRC" > "$OUT/air_roam_test-source.txt" \
-    && { for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+    && { for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy,fighters-1942}.json; do
            printf '%s\0%s\0%s\0' --high "$R" "$OUT/air_roam_test--high-$(basename "$R" .json).txt"
          done
          for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu}.json; do printf '%s\0%s\0%s\0' "" "$R" "$OUT/air_roam_test-$(basename "$R" .json).txt"; done

@@ -21,6 +21,7 @@
 #include "Battle/AirDesk.h"
 #include "Battle/AirShow.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <vector>
@@ -34,10 +35,20 @@ public:
 	/** Real seconds: since his hand was last on anything (and so many times as long after each time he took it back); in his own
 	 * picture between two rounds; and before one that falls is gone to all the same. */
 	static constexpr double QuietS = 10.0, HomeS = 13.0, FallHomeS = 5.0;
+	/** A battle of fighters alone: his own picture of a squadron has the most of the fight in it, as specks. It stands no longer than
+	 * this, and from the second on any picture will do (of HomeS and twice that; his own is cut to another squadron after some 12). */
+	static constexpr double SpecksHomeS = 8.0, SpecksAnyS = 11.0;
+	/** An attack about to begin on a formation (Press) is gone to sooner than HomeS, so that it is there as the guns fire; looked for so often (real seconds). */
+	static constexpr double PressHomeS = 7.0, PressLookS = 0.2, PressHard = 0.7;
 	/** Shots one after another before it goes back to his picture; and how often he takes it back before it lets him be. */
 	static constexpr int RoundMost = 2, TakenMost = 3;
 	/** Real seconds each lasts at the most, and none is cut from sooner than LeastS unless what it is with is gone. */
 	static constexpr double BesideS = 8.0, PastS = 9.0, WideS = 9.5, ChaseS = 7.5, PairS = 7.5, DownS = 9.0, LeastS = 3.2;
+	/** No picture is to stand for a blink between two others (real seconds): none is begun, nor a film that can wait, before the
+	 * picture has stood StandS since it was last cut (Stood); and where another shot is to have it within NearS, a shot that has
+	 * run its time stays on until then, LingerS at the most. The bomb run's eye takes it at 3,026 m, NearS after his bombers
+	 * have passed NearM (metres); one ended by what became of him it is with stays EndMoreS (air seconds). */
+	static constexpr double StandS = 2.6, NearS = 4.0, LingerS = 5.0, NearM = 3200.0, EndMoreS = 1.6;
 	/** No two of a kind last quite as long: so much more or less (a share). */
 	static constexpr double LongMore = 0.16;
 	/** At more air seconds to a real one than this it stays away: he is in a hurry. */
@@ -100,6 +111,12 @@ public:
 	static constexpr double WorthLeast = 2.2, AnyWorth = 0.8, SameWay = 0.45, SameFar = 0.72, SameHigh = 0.88;
 	/** A fighter in it counts for so many bombers: it is half as large, and where it is the fight is. */
 	static constexpr double FighterCounts = 2.2;
+	/** Bombers under attack: an enemy fighter who is after her and will be within PressM of her in so many air seconds (metres), and
+	 * those within PressBy of her for half. Such a formation is looked at first, and a picture of her is worth so much more. (Without
+	 * it six pictures in ten beside a formation, and seven in ten of one that flies past, had not a gun firing in them, with a
+	 * fight going on over the next: 26 December 2026.) */
+	static constexpr double PressM = 600.0, PressS = 2.6, PressBy = 160.0, PressWorth = 1.0;
+	static constexpr size_t PressMost = 5;
 
 	/** What the scene tells it each frame. */
 	struct Told
@@ -109,9 +126,27 @@ public:
 		double Pace = 0.5;     // the air seconds to a real one his own pace runs at
 		bool bFree = true;     // the strategy camera is his, nothing is in his hand or followed, and no other shot has it
 		bool bSoon = false;    // another shot is about to have it: none is begun
+		bool bNear = false;    // another is to have it within NearS: one that has run its time stays until then
+		bool bDarkens = false; // the picture is going black, or is not whole again yet: none is begun, one that is on stays until it is black
+		double Stood = 1e3;    // real seconds since the picture was last cut, whoever had it (Stands)
 		double Heading = 0.0, Pitch = -12.0; // the way his own camera looks: degrees clockwise from north, and up
 		AirShow::Vec Sun;      // the way to the sun (none: no side is chosen for its light)
 		double Base = 0.0;     // the cloud deck's underside (metres; its top is the show's CloudTop, 0 no deck)
+	};
+
+	/** How long the picture has stood since it was last cut, whoever has it: stepped once a frame with who that is (0 his own
+	 * camera, any other number a shot of the game's own) and whether it was cut in itself. */
+	struct Stands
+	{
+		double For = 1e3;
+		int Whose = 0;
+
+		double Step(int Who, bool bCut, double Real)
+		{
+			For = Who != Whose || bCut ? 0.0 : For + std::max(0.0, Real);
+			Whose = Who;
+			return For;
+		}
 	};
 
 	/** Each frame once the show has advanced, after every other film has been watched. */
@@ -165,16 +200,23 @@ private:
 	Take What = Take::None;
 	int Plane = -1, Other = -1, Took = 0, Shots = 0, Used[Kinds] = {}, Turns = 0, LastFar[Kinds] = {}, LastHigh[Kinds] = {};
 	double LastAir = -1.0, Shown = 0.0, HomeFor = 0.0, Wait = 0.0, Shift = 0.0, Hand = 1.0;
+	double PressLook = 0.0;    // real seconds until it looks again whether anybody is under attack
+	bool bFighters = false;    // no bomber is in the air: the fight is between fighters alone (SpecksHomeS)
 	bool bStruck = false;      // the one it was beside went down before it: the next is hers, whatever the round
 	double EndsAt = -1.0;      // the air second it is to end (-1: when its time is up)
 	bool bKnot = false;        // (Wide) a fight between fighters: from beside one of them
 	double DullFor = 0.0, SpeckFor = 0.0; // air seconds there has been next to nothing to see, or nobody larger than a speck
 	Vec At, Going, Stand, EyeAt, EyeGoing, Way, Turning, Nose;
 	std::vector<Flier> Lot;    // those in the air this frame
+	std::map<int, double> Pressed; // the bombers under attack as it looks for a place, and how hard, 0 to 1 (PressM)
 	std::set<int> Seen;        // the falls it has been with: none twice
 	std::map<int, double> Fell; // since when each is falling (air seconds; those that fell before it looked: long ago)
 
 	bool Begin(const AirShow::Show& Show, const Told& Now, double Air, bool bFallOnly);
+	void Press(const AirShow::Show& Show);
+	double PressOf(int Key) const;
+	/** Whether an attack is about to begin that is worth leaving his picture for before its time. */
+	bool Calls(const AirShow::Show& Show, const Told& Now);
 	Find Best(const AirShow::Show& Show, const Told& Now, double Air, Take Of, bool bAny) const;
 	Find Besides(const AirShow::Show& Show, const Told& Now, bool bAny) const;
 	Find Passes(const AirShow::Show& Show, const Told& Now) const;

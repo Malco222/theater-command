@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 53fcadb02 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7f406462d 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -31801,7 +31801,7 @@
     if (subjectOf(name4).craft) return `two${oneOf(name4, said).slice(3)}`;
     return `two ${[said, noun === "aircraft" ? noun : `${noun}s`].filter(Boolean).join(" ")} of ${subjectOf(name4).whom}`;
   }
-  var adjFor = (name4, adj) => !adj || /^US /.test(name4) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |'|$)`).test(name4) ? "" : adj;
+  var adjFor = (name4, adj) => !adj || /^US /.test(name4) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |'|-|$)`).test(name4) ? "" : adj;
   var upFirst = (s) => s[0].toUpperCase() + s.slice(1);
   var an = (word3) => /^[AEIOU]/i.test(word3) && !/^(Eu|Uk|Uni|Uru|Uga|One)/i.test(word3) ? "an" : "a";
   function told(name4, text) {
@@ -37692,6 +37692,8 @@
     think: 6,
     /** Once every bomber has dropped or turned back and nobody has been in contact for this many air seconds, it is over. */
     quiet: 120,
+    /** How far from the raid's own edge of the map, in meters, a defender behind a homeward box still has to reach it for the battle to wait (AirSim.closing). */
+    catch: 5e3,
     /**
      * The wear. The campaign settles a raid in one throw (fly() in campaign/air.ts): the raid card's forecast says how
      * many defending fighters, escorts and bombers fall. The board hands each fighter group its share of what its side
@@ -92225,6 +92227,10 @@
   var troopCutOf = (L3, dropped, strafed) => L3.divs > 0 ? Math.min(L3.max, Math.max(0, L3.bomber * dropped + L3.fighter * strafed) / (L3.scale + L3.perDiv * L3.divs)) * L3.cover : 0;
   var troopWorth = (L3, dropped, strafed) => troopCutOf(L3, dropped, strafed) * L3.divs * L3.value;
   var bombStopped = (L3, n) => n > 0 ? Math.min(L3.out.most, n * L3.hit / L3.out.scale) * L3.out.keep : 0;
+  var downAt = (due, u) => {
+    const whole4 = Math.floor(due);
+    return whole4 + (u < due - whole4 ? 1 : 0);
+  };
   var bombWorth = (L3, n) => L3.out.worth * bombStopped(L3, n);
   var railChanceOf = (L3, n) => L3.rail && n > 0 ? Math.min(L3.rail.most, n * L3.hit / L3.rail.scale) * (1 - L3.rail.stop) : 0;
   var ruinChanceOf = (L3, n) => {
@@ -95127,7 +95133,9 @@
         for (const c of SHIPS) {
           if (have[c] <= 0) continue;
           const share3 = plain3[c] * (x.ships[c] / have[c]);
-          const [n, n02] = rng.rollBoth(exp.by ? exp.by[i][c] : share3, share3);
+          const due = exp.by ? exp.by[i][c] : share3, dice2 = rng.rollBoth(due, share3);
+          const own4 = staff ? battle?.throws?.[x.id]?.[c] : void 0;
+          const [n, n02] = own4 === void 0 ? dice2 : [downAt(due, own4), downAt(share3, own4)];
           const field6 = battle?.sunk?.[x.id]?.[c];
           const k = Math.min(x.ships[c], field6 === void 0 ? n : staff ? Math.max(field6, n) : field6);
           kept13[c] = field6 !== void 0 && (!staff || field6 >= n) ? battle?.kept?.[x.id]?.[c] ?? 0 : Math.min(x.ships[c], n02) - k;
@@ -95405,7 +95413,9 @@
     const aLost = att.reduce((s, x) => s + x.lostFtr + x.lostBmr, 0);
     const dLost = def.reduce((s, x) => s + x.lostFtr + x.lostBmr, 0);
     const ratio = (dLost + value + 10) / (aLost + 10);
-    const rolled = sky || ratio >= 1;
+    const party = !!g2.human && (nat === g2.human || a.def.some((x) => x.f.nat === g2.human) || target >= 0 && m !== "fleet" && m !== "strike" && m !== "seapatrol" && g2.regions[target]?.ctrl === g2.human || m === "fleet" && a.ships.some((x) => x.nat === g2.human));
+    const nothing = party && m !== "superiority" && aLost + dLost === 0 && !(value > 0);
+    const rolled = sky || ratio >= 1 && !nothing;
     const seen2 = (rows) => rows.reduce((t, x) => t + (battle.lost[x.f.id]?.ftr ?? 0) + (battle.lost[x.f.id]?.bmr ?? 0), 0);
     const flown2 = (rows) => rows.reduce((t, x) => t + (battle.flew?.[x.f.id]?.ftr ?? 0), 0);
     const fieldWon = battle && !staff ? quit ? quit === "def" : sky || (seen2(a.def) + value + 10) / (seen2(a.att) + 10) >= 1 && (seen2(a.def) + value + seen2(a.att) > 0 || m === "superiority" && sweptSky(flown2(a.att), flown2(a.def))) : null;
@@ -95418,7 +95428,7 @@
       x.f.ready = Math.max(AIR.ready.floor, x.f.ready - AIR.ready.defend * I * (night ? 0.2 : 1));
       gainXp(g2, x.f, !won);
     }
-    const level = fieldWon !== null && fieldWon !== rolled ? won ? "Close victory" : "Close defeat" : sky || ratio >= 2 ? "Decisive victory" : ratio >= 1 ? "Close victory" : ratio >= 0.5 ? "Close defeat" : "Decisive defeat";
+    const level = fieldWon !== null && fieldWon !== rolled ? won ? "Close victory" : "Close defeat" : sky || ratio >= 2 ? "Decisive victory" : ratio >= 1 && !nothing ? "Close victory" : ratio >= 0.5 ? "Close defeat" : "Decisive defeat";
     if (quit === "att") result = m === "superiority" ? BROKE_OFF_SKY : `The raid broke off and turned for home before it met the enemy${bombed > 0 ? "" : ", its bombs jettisoned"}.`;
     g2.flags.airBattles = (g2.flags.airBattles ?? 0) + 1;
     const troops2 = m === "ground" || m === "line" ? g2.regions[target].units.find((u) => !u.dead && atWar(g2, nat, u.nat))?.nat : void 0;
@@ -150140,7 +150150,7 @@
       const md = deckModels(x.f.nat, w);
       wings3.push({ corps: x.f.id, ftr: md.ftr, parts: deckMix(x.f.nat, w, m).map(([strike2, share2]) => ({ strike: strike2, share: share2, model: md[strike2], band: BAND[strike2] })) });
     }
-    return { law, mul: techMul(g2, nat, "bombers"), stage, pieces: pieces2, wings: wings3, surprise: a.surprise };
+    return { law, mul: techMul(g2, nat, "bombers") * a.aim, stage, pieces: pieces2, wings: wings3, surprise: a.surprise };
   }
   function inHaven(g2, law, haven2) {
     const list11 = law.fleets.flatMap((f) => CLASSES4.flatMap((cls) => Array.from({ length: f.ships[cls] }, () => ({ fleet: f.id, nat: f.nat, adj: g2.nations[f.nat]?.adj ?? f.nat, cls }))));
@@ -150294,7 +150304,10 @@
       __publicField(this, "big", false);
       __publicField(this, "harbour");
       __publicField(this, "bombers0");
+      /** What a bomber that drops counts for: the ticket's (ShipPlace.mul), and the day's own cloud. */
+      __publicField(this, "mul");
       this.harbour = P2.law.harbour;
+      this.mul = P2.mul;
       this.bombers0 = Math.max(1, bombers0);
       this.pieces = P2.pieces.map((p) => ({ ...p, hits: 0, sunk: null }));
       for (const f of P2.law.fleets) for (const c of CLASSES4) if (f.ships[c] > 0) {
@@ -150302,6 +150315,10 @@
         this.down.set(`${f.id}:${c}`, 0);
       }
       this.plainDown = P2.law.tough ? new Map([...this.down.keys()].map((k) => [k, 0])) : null;
+    }
+    /** The day's cloud over the ships (switch 'day'), once, before anything drops: the bombs fall as it lets them, and as the card after the battle says. */
+    sky(aim) {
+      this.mul *= aim;
     }
     /**
      * Each wing takes its quarry (the tactics panel's S2): the afloat ship its lead kind (its largest part) weighs most
@@ -150363,7 +150380,7 @@
     drop(dropped, strike2, t, corps2) {
       if (dropped <= this.dropped) return [];
       this.dropped = dropped;
-      const L3 = this.P.law, exp = shipHitsBy(L3, dropped * this.P.mul), news3 = [];
+      const L3 = this.P.law, exp = shipHitsBy(L3, dropped * this.mul), news3 = [];
       const more = this.shown.roll(Math.max(0, exp.hits - this.hitsSoFar));
       this.hitsSoFar = Math.max(this.hitsSoFar, exp.hits);
       for (let k = 0; k < Math.min(more, 3 * this.pieces.length); k++) {
@@ -150378,7 +150395,7 @@
         for (const c of CLASSES4) {
           const key10 = `${f.id}:${c}`, u = this.throws.get(key10);
           if (u === void 0 || L3.have[c] <= 0) continue;
-          const e = exp.by ? exp.by[i][c] : exp.sunk[c] * (f.ships[c] / L3.have[c]);
+          const e = this.due(exp, i, c);
           const n = Math.max(this.down.get(key10), e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0);
           if (this.plainDown) {
             const e0 = exp.plain ? exp.plain[c] * (f.ships[c] / L3.have[c]) : e;
@@ -150423,6 +150440,40 @@
       }
       return rows[rows.length - 1][0];
     }
+    /** The sinkings the law expects of a class in the i-th fleet: its own eased share where damage control counts, else its part of the class. */
+    due(exp, i, c) {
+      const L3 = this.P.law;
+      return exp.by ? exp.by[i][c] : exp.sunk[c] * (L3.fleets[i].ships[c] / L3.have[c]);
+    }
+    /**
+     * What the strike may come to if 'total' bombers drop in all: the worth of the ships sunk by then (value()'s scale) and
+     * the chance of each, as far as anybody can tell from what has gone down so far, never by looking at the throws. Ships
+     * go down whole: where the law expects a third of a carrier, the raid card weighs one chance in three of a carrier and
+     * two of nothing (campaign/air.ts forecastAir), and so does this. A class's throw lies evenly over what the bombs so far
+     * have left open: a carrier still afloat after half the bombers makes the next half's chance on her a little smaller.
+     */
+    prospects(total2) {
+      const L3 = this.P.law, V = CARRIERS.strike.value;
+      const now2 = shipHitsBy(L3, this.dropped * this.mul), then = shipHitsBy(L3, Math.max(this.dropped, total2) * this.mul);
+      let all = /* @__PURE__ */ new Map([[0, 1]]);
+      L3.fleets.forEach((f, i) => {
+        for (const c of CLASSES4) {
+          const down = this.down.get(`${f.id}:${c}`);
+          if (down === void 0 || L3.have[c] <= 0) continue;
+          const e0 = this.due(now2, i, c), e1 = this.due(then, i, c), whole4 = Math.floor(e1), odd = e1 - whole4;
+          const lo = Math.max(0, Math.min(1, e0 - down)), hi = Math.min(1, Math.max(0, e0 - down + 1));
+          const more = hi > lo ? Math.max(0, Math.min(1, (odd - lo) / (hi - lo))) : 0;
+          const next = /* @__PURE__ */ new Map();
+          for (const [n, p] of [[whole4 + 1, more], [whole4, 1 - more]]) {
+            if (p <= 0) continue;
+            const worth11 = Math.max(down, Math.min(f.ships[c], n)) * V[c];
+            for (const [w, q] of all) next.set(w + worth11, (next.get(w + worth11) ?? 0) + q * p);
+          }
+          all = next;
+        }
+      });
+      return [...all];
+    }
     /** What the ships sunk so far are worth on the campaign's scale (fly()'s own measure). */
     value() {
       const V = CARRIERS.strike.value;
@@ -150437,6 +150488,16 @@
       for (const [key10, n] of this.down) {
         const [f, c] = key10.split(":");
         (out[_a = Number(f)] ?? (out[_a] = {}))[c] = n;
+      }
+      return out;
+    }
+    /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */
+    thrown() {
+      var _a;
+      const out = {};
+      for (const [key10, u] of this.throws) {
+        const [f, c] = key10.split(":");
+        (out[_a = Number(f)] ?? (out[_a] = {}))[c] = u;
       }
       return out;
     }
@@ -152002,6 +152063,7 @@
         this.day = this.layDay();
         const aim = this.day.cloud?.aim ?? 1;
         if (this.place.bombs && aim !== 1) this.place = { ...this.place, bombs: { ...this.place.bombs, hit: this.place.bombs.hit * aim } };
+        this.sea?.sky(aim);
       }
       this.start = this.expect();
       for (const u of this.units) this.mor0.set(u.id, u.mor);
@@ -152465,7 +152527,8 @@
             if (this.mayStrafe(u)) {
               if (this.troops.law.reach && u.contacts.length) continue;
               this.goDown(u, null);
-            } else u.job = { do: "home" };
+            } else if (this.sweepers() && !this.strafing.has(u.id) && !this.gone?.has(u.id)) u.job = { do: "hunt" };
+            else u.job = { do: "home" };
             continue;
           }
           const load2 = (b2) => this.units.filter((f) => f.job.do === "escort" && f.job.on === b2.id).reduce((s, f) => s + f.n, 0) / b2.n;
@@ -153069,6 +153132,24 @@
         let by2 = 0;
         for (const f of this.units) if (f.side === "att" && f.air === "ftr" && this.metBy.get(f.id)?.has(d)) by2 += this.weight(f, f.n0);
         if (by2 > 0) took += this.weight(v, v.n0) / by2;
+      }
+      return Math.max(0, 1 - took);
+    }
+    /**
+     * The fight a group should still carry on the passes it has yet to begin, for the chance the screen gives: what it
+     * carries now, less the defenders still to meet it, each shared by weight among the raid's fighters still in the
+     * fight. Before anybody has met it is the raid card's own share, 1 - D / E (strafeCarry, campaign/air.ts). (It read
+     * what the group carries now, and before the first contact that is all of it: 50 fighters sent alone against troops
+     * under 1,500 opened at "almost certain" where the raid card says 1 in 100, and fell to nothing as they met. 23 of
+     * 1,234 raids of the air battle tester by 30 points and more, 26 December 2026; the card was right, 6 of them won.)
+     */
+    carriesThen(u) {
+      const met2 = this.metBy.get(u.id), mine6 = this.units.filter((f) => f.side === "att" && f.air === "ftr" && (f === u || !off2(f) && !away(f)));
+      let took = 1 - this.carries(u);
+      for (const d of this.units) {
+        if (d.side !== "def" || d.air !== "ftr" || off2(d) || away(d) || met2?.has(d.id)) continue;
+        const by2 = mine6.reduce((t, f) => t + this.weight(f, f.n0), 0);
+        if (by2 > 0) took += this.weight(d, d.n0) / by2;
       }
       return Math.max(0, 1 - took);
     }
@@ -154410,20 +154491,37 @@
       const done = (u) => off2(u) || u.job.do === "home" || u.state === "routing" || u.air === "bmr" && (u.dropped > 0 || u.jettisoned);
       const bombers = att.filter((u) => u.air === "bmr");
       if (this.troops && att.some((u) => !off2(u) && u.job.do === "strafe")) return false;
-      const swept = !bombers.length && this.place.mission === "superiority" && this.units.every((u) => u.side !== "def" || done(u));
+      const swept = this.sweepers() && this.units.every((u) => u.side !== "def" || done(u));
       return !fighting3 && (bombers.length ? bombers.every(done) : swept || att.every(done));
+    }
+    /** The raid's fighters fight for the sky themselves: a fight for the sky, or a raid on troops, flown without bombers. */
+    sweepers() {
+      return (this.place.mission === "superiority" || !!this.troops) && !this.units.some((u) => u.side === "att" && u.air === "bmr");
     }
     /**
      * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
      * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
      */
     sweptHome() {
-      if (this.place.mission !== "superiority" || this.units.some((u) => u.side === "att" && u.air === "bmr")) return;
+      if (!this.sweepers()) return;
       const us = this.units.filter((u) => u.side === "att" && !off2(u) && u.job.do !== "home" && u.state !== "routing");
       if (!us.length) return;
       for (const u of us) this.goHome(u);
       const { att, def } = this.ticket;
       this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
+    }
+    /**
+     * A raid that has bombed is ahead or behind as it stands, the chance says the other side will have it, and a defender
+     * with fight left for bombers comes on behind it, near enough to have a box before that is SKY.catch short of the raid's
+     * edge of the map: the battle waits for it. Until 26 December 2026 a minute on the rules' clock without contact ended
+     * the battle with such a group a few kilometers behind the raid: 50 fighters over Zhitomir that had taken off as the
+     * bombs fell never fired, and a raid at 1 in 20 was a decisive victory (the air battle tester; 6 of 2,300 raids). Where
+     * they could change nothing, one raid in twenty, nobody waits minutes for them: the raid's losses are 1 in 100 lower.
+     */
+    closing() {
+      const boxes = this.units.filter((b) => b.side === "att" && b.air === "bmr" && flying2(b) && b.y > SKY.catch && this.place.law.most * b.n0 > b.n0 - b.n);
+      if (!boxes.length || !this.onBoxes) return false;
+      return this.units.some((u) => u.side === "def" && u.air === "ftr" && flying2(u) && !away(u) && u.job.do === "intercept" && u.kit.bmr > SKY.spent * u.kit0 * this.onBoxes && boxes.some((b) => dist(u.x, u.y, b.x, SKY.catch) / SKY.speed.ftr <= (b.y - SKY.catch) / SKY.speed.bmr)) && this.score().ratio >= 1 !== this.staffChance() >= 0.5;
     }
     end(dt) {
       const att = this.units.filter((u) => u.side === "att");
@@ -154432,7 +154530,7 @@
       if (this.t >= this.ticket.limit) return this.finish("time");
       const over = this.winding();
       if (over) this.sweptHome();
-      this.quietFor = over ? this.quietFor + dt : 0;
+      this.quietFor = over && !this.closing() ? this.quietFor + dt : 0;
       if (this.quietFor >= SKY.quiet) this.finish("objective");
     }
     // ---------------------------------------------------------------------------------------------------------------
@@ -154686,13 +154784,13 @@
      * fighters now, as the campaign weighs them, times the passes left over the passes a group flies): those of a group on
      * its passes, or of an escort that will go down once its bombers have bombed; none for one held up, gone home or done.
      * With the strafers' rule, each in proportion to the fight it carries (carries): the pass under way at the share it
-     * began with, the passes not yet begun at what it carries now.
+     * began with, the passes not yet begun at what it should carry by then (carriesThen).
      */
     passesAhead(u) {
       if (!this.willStrafe(u)) return 0;
       const s = this.strafing.get(u.id), S6 = TROOPS.strafe;
       if (this.troops.law.reach && !(this.carries(u) > 0)) return 0;
-      if (this.troops.law.reach) return u.n * reachOf5(u) * (this.carries(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0)) / S6.passes;
+      if (this.troops.law.reach) return u.n * reachOf5(u) * (this.carriesThen(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0)) / S6.passes;
       return u.n * reachOf5(u) * (S6.passes - (s?.done ?? 0) - (s?.run ? s.p : 0)) / S6.passes;
     }
     /**
@@ -154807,7 +154905,10 @@
       let pr, pf, value;
       if (L3) {
         const t = this.hitsNow(), T3 = Math.max(t, this.throughNow(bmrToCome) + t - this.droppedNow());
-        const rest2 = (done, p) => done ? 1 : p(T3);
+        const rest2 = (done, p) => {
+          const was = p(t);
+          return done ? 1 : was < 1 ? Math.max(0, p(T3) - was) / (1 - was) : 0;
+        };
         pr = rest2(this.railCut, (n) => railChanceOf(L3, n));
         pf = rest2(this.ruined, (n) => ruinChanceOf(L3, n));
         value = bombWorth(L3, T3);
@@ -154816,13 +154917,13 @@
         pr = Math.min(1, R3.rail * share2);
         pf = Math.min(1, R3.ruin * share2);
         value = R3.value * share2;
-        if (this.sea) value = this.sea.value() + (this.through0 > 0 ? R3.value * Math.min(1.5, Math.max(0, this.throughNow(bmrToCome) - this.droppedNow()) / this.through0) : 0);
         if (this.troops) value = this.troops.value(Math.max(this.droppedNow(), this.throughNow(bmrToCome)), this.strafedExpected());
       }
       const beats = (worth11) => {
         const x = Math.pow((foe + worth11 + 10) / (ftr + bmr + 10), R3.k);
         return x / (1 + x);
       };
+      if (this.sea) return this.sea.prospects(this.throughNow(bmrToCome)).reduce((t, [worth11, p]) => t + p * beats(worth11), 0);
       const all = (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
       return L3 && pf === 0 && R3.value <= 1e-9 ? Math.max(0, Math.min(all, pr + (1 - pr) * Math.min(1, foe))) : all;
     }
@@ -154863,14 +154964,15 @@
         // Fought to the end, the ships the field sank are the ones the campaign books; handed over, they stay sunk (ships.ts).
         ...this.sea ? { sunk: this.sea.sunk() } : {},
         // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
+        ...this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {},
         ...this.sea?.kept() ? { kept: this.sea.kept() } : {},
         // A raid on troops: the fighters that strafed, and the organisation cut the field earned by the campaign's own law
         // from them and the bombers that dropped. Fought to the end, the campaign books the cut from these same counts.
         ...this.troops ? { strafed: this.strafed, troops: { cut: troopCutOf(this.troops.law, att.reduce((s, u) => s + u.dropped, 0), this.strafed) } } : {},
         ...this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed, strafedBy: Object.fromEntries([...this.booked].sort((x, y) => x[0] - y[0])), ...this.ended.size ? { strafeEnd: Object.fromEntries([...this.ended].sort((x, y) => x[0] - y[0])) } : {} } : {},
-        ...this.place.bombs ? { rolls: this.staff ? { ...this.railCut ? { rail: 0 } : {}, ...this.ruined ? { ruin: 0 } : {} } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {},
+        ...this.place.bombs ? { rolls: !this.staff ? { ...this.rolls } : this.hitsNow() > 0 ? { rail: this.railCut ? 0 : this.rolls.rail, ruin: this.ruined ? 0 : this.rolls.ruin } : {}, railCut: this.railCut, ruined: this.ruined } : {},
         // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
-        ...this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : 1, told: this.dayTold() } } : {},
+        ...this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : this.sea ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {},
         // (A night raid) How its bombs counted, and the after card's line on the flares they fell on.
         ...this.night ? { night: { aim: this.bombsAim(), told: this.nightTold() } } : {},
         ...this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}
@@ -155401,6 +155503,7 @@
       ...o.gaveUp ? { gaveUp: o.gaveUp } : {},
       ...o.sunk ? { sunk: o.sunk } : {},
       ...o.kept ? { kept: o.kept } : {},
+      ...o.throws ? { throws: o.throws } : {},
       ...o.staff ? { staff: o.staff } : {},
       ...o.rolls ? { rolls: o.rolls } : {},
       ...Object.keys(fell2).length ? { fell: fell2, shot } : {},

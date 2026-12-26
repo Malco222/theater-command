@@ -380,6 +380,14 @@ namespace AirDesk
 		 * target", row flyRaidClock), set as the battle opens. Off, Words::RunLine stays empty and nothing else is read. */
 		void SetRaidClock(bool bOn) { bRaidClock = bOn; }
 		/**
+		 * (Release 2, 26 December 2026, the air playtest's find 47) The tug-of-war bar shows the rules' forecast until
+		 * something has counted beside the aircraft lost (KnotToCome). A raid loses aircraft on its way in whatever its
+		 * bombs go on to do, so the bar leaned to one flag under "Your chance now" for the other: for 20 real seconds or
+		 * more in 92 of 751 raids, and five times out of six it was the bar that was wrong. The scene sets it with the
+		 * plainer screen (flyClearHud), where the two stand together; unset, the bar is as it was.
+		 */
+		void SetChanceBar(bool bOn) { bChanceBar = bOn; }
+		/**
 		 * (Release 2, 26 December 2026, the air playtest's find 28) The real seconds a battle second lasts at x1
 		 * (Clock::SecondS), set as the battle opens: the clock at the top right and the countdown are told in them and run
 		 * second by second. They told battle seconds, one a view: with the slower pace on each lasts four real ones, so
@@ -463,6 +471,7 @@ namespace AirDesk
 		RaidClock Against;                     // (the raiders' count, for the side they come for)
 		double SecondS = 1.0;                  // (release 2) the real seconds a battle second lasts at x1 (SetSecond)
 		double ShownNow = 0.0;                 // the battle second shown (Reach)
+		bool bChanceBar = false;               // (the bar shows the forecast until something counts, SetChanceBar)
 		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
 		bool bStarted = false;
 		bool bLightsNear = false;              // (release 2: AtTheLights, by night the lights, by day the guns)
@@ -644,6 +653,12 @@ namespace AirDesk
 	double KnotOf(const AirFeed::Top& Head, int MyIndex);
 	/** The same, with the winner the end shows given (Desk::Winner: the after card's where it is settled). */
 	double KnotOf(const AirFeed::Top& Head, int MyIndex, const std::string& Winner);
+	/**
+	 * The same with his chance (sky.chance, the raider's) as the knot for as long as the bombs have brought nothing:
+	 * no worth counted, no line cut, no factory wrecked. From there on, and once the battle is over, KnotOf. A fight
+	 * for the sky without bombers never counts any, so there it is the chance to the end. A view without one: KnotOf.
+	 */
+	double KnotToCome(const AirFeed::Top& Head, int MyIndex, const std::string& Winner);
 	/** The knot as drawn follows KnotOf with about KnotLag real seconds of lag, never a step (a long frame counts as 0.1 s). */
 	double KnotEase(double Shown, double Want, double Real);
 

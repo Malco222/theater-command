@@ -220,6 +220,11 @@ struct FAirBattleState
 	FVector RoamAsked = FVector::ZeroVector;
 	std::vector<int> RoamHeld;
 	bool bRoamHand = false, bRoamSaid = false;
+	/** (The same row) For how long the picture has stood since it was last cut, whoever has it, whether his own went over to
+	 * another formation last frame, and whether another shot is to have it within a few seconds (PictureStands): no picture
+	 * stands for a blink between two others. The last look back that waits for that holds the clock as it does when it is on. */
+	AirRoam::Stands Stood;
+	bool bHeldCut = false, bShotNear = false, bLookWaits = false;
 	/** (Release 2) The Battle rules card's "The survivors fly home" (FLandLive's rule "flyLastShot"), read once as the battle opens: the
 	 * last shot, the battle time the aircraft are drawn at once the battle is over (-1 before), and for how many real seconds
 	 * they have been flown on (AirBattleLast.cpp). Off, nothing of it runs, and the picture stands as the battle ends. */
