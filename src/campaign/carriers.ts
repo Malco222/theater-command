@@ -23,6 +23,7 @@ import {
 import { raidFogOn, staffLook, staffWeigh, type StaffLook } from './airfog';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
+import { lookAt } from './look';
 import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
@@ -496,13 +497,24 @@ const openness = (g: Game, z: number): number => 1 + CARRIERS.search.open * (1 -
 
 /** What a nation's side brings to finding ships in one sea: its ships there, its carriers next door, its aircraft on the coasts, and a search flown this month. */
 export function searchOf(g: Game, nat: string, z: number): number {
-  const S = CARRIERS.search;
-  let w = 0;
+  const L = lookAt(g);
+  return L ? L.once(`search:${nat}:${z}`, () => searchNow(g, nat, z)) : searchNow(g, nat, z);
+}
+/** Those of a nation's side that search: its fleets at sea, each with the share of its wings that fly. */
+function searchers(g: Game, nat: string): { f: Fleet; wings: number }[] {
+  const out: { f: Fleet; wings: number }[] = [];
   for (const f of g.fleets) {
     if (!atSea(f) || !(f.nat === nat || allied(g, f.nat, nat))) continue;
     // (A carrier in passage to a new base flies nothing on its way, searches included: its ships keep their own
     // lookout on the sea they cross. Release 2, the far chart.)
-    const wings = inPassage(f) ? 0 : wingShare(g, f);
+    out.push({ f, wings: inPassage(f) ? 0 : wingShare(g, f) });
+  }
+  return out;
+}
+function searchNow(g: Game, nat: string, z: number): number {
+  const S = CARRIERS.search, L = lookAt(g);
+  let w = 0;
+  for (const { f, wings } of L ? L.once(`searchers:${nat}`, () => searchers(g, nat)) : searchers(g, nat)) {
     if (f.zone === z) { for (const c of CLASSES) w += f.ships[c] * S.ships[c] * (c === 'cv' ? wings : 1); }
     else if (f.ships.cv > 0 && wings > 0 && g.seas[f.zone]?.adj.includes(z)) w += f.ships.cv * S.next * wings;
   }
@@ -549,6 +561,10 @@ function portInView(g: Game, region: number, nat: string): boolean {
  * on the search of that sea.
  */
 export function fleetFound(g: Game, f: Fleet, nat: string): SeaKnown {
+  const L = lookAt(g);
+  return L ? L.onceOf(f, nat, () => foundNow(g, f, nat)) : foundNow(g, f, nat);
+}
+function foundNow(g: Game, f: Fleet, nat: string): SeaKnown {
   if (f.nat === nat || allied(g, f.nat, nat)) return 'exact';
   const met = contact(g, f, nat);
   if (met === g.turn) return 'exact';

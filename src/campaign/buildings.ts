@@ -9,6 +9,7 @@ import { aAn } from './articles';
 import { byHand } from './depth';
 import data from '../../data/campaign/buildings.json';
 import budgetData from '../../data/campaign/budget.json';
+import { lookAt, whatIf } from './look';
 import { townName, townSize, type TownSize } from './towns';
 import { quickTurns } from './quickbuild';
 import type { Build, Corps, Game, Nation, Region, Terrain } from './types';
@@ -215,6 +216,10 @@ export function buyYard(g: Game, nat: string, region: number): boolean {
 
 /** The plots taken in a town: a building standing, a building's first level going up, or a line in rubble. */
 function plotsTaken(g: Game, nat: string, r: Region): number {
+  const L = lookAt(g);
+  return L ? L.onceOf(r, `plots:${nat}`, () => takenNow(g, nat, r)) : takenNow(g, nat, r);
+}
+function takenNow(g: Game, nat: string, r: Region): number {
   let k = 0;
   for (const l of CIVIC.lines) if ((g.flags['cv:any'] && (g.flags[key(l.id, r.id)] ?? 0) > 0) || rubbleOf(g, l.id, r.id) > 0) k++;
   for (const b of building(g, nat, r.id)) if (b.item && civicLevel(g, b.item, r.id) === 0 && rubbleOf(g, b.item, r.id) === 0) k++;
@@ -673,6 +678,10 @@ export const civicKeep = (g: Game, r: Region): number => keepOf(g, r) * merchant
  * 'each' is told every sum of money as it is added, in the order it is added (economy.ts, incomeBook).
  */
 export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): CivicSum {
+  const L = each ? null : lookAt(g);
+  return L ? L.once(`civic:${nat}:${keeps}`, () => sumNow(g, nat, keeps)) : sumNow(g, nat, keeps, each);
+}
+function sumNow(g: Game, nat: string, keeps: boolean, each?: CivicPay): CivicSum {
   if (!g.flags['cv:any'] || !civicRules(g)) return ZERO;
   const s: CivicSum = { ...ZERO };
   const C = CIVIC.caps;
@@ -906,7 +915,8 @@ export interface CivicOrder { region: number; line: string; label: string; town:
  * through orderCivic, so that the next is chosen as it would be after it, and all of it is taken back before this
  * returns: the war is left as it was.
  */
-export function civicPlan(g: Game, nat: string, leave: number, keeps = false): CivicOrder[] {
+export const civicPlan = (g: Game, nat: string, leave: number, keeps = false): CivicOrder[] => whatIf(() => planNow(g, nat, leave, keeps));
+function planNow(g: Game, nat: string, leave: number, keeps: boolean): CivicOrder[] {
   const n = g.nations[nat], out: CivicOrder[] = [];
   if (!civicRules(g) || !n?.alive || n.capital < 0) return out;
   const home = civicAdvice(g, nat).home.map((id) => g.regions[id]);

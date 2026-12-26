@@ -2,6 +2,7 @@
 // battle is auto-resolved, and how a nation falls. The same battle maths will sit under
 // the playable 3D battles later, so that skipping a battle and fighting it are the same fight.
 
+import { whatIf } from './look';
 import { endGroup, groupMonth, groupNamesOf, habitMonth, habitMul, habitNamesOf, lentShare, refillMonth, retrainMonth, traitAttackMul, traitDefenceMul, traitMonth, traitNamesOf } from './unitcards';
 import { FORT_XP, crewFed, crewMonth, fortsMonth, portStores } from './fortrows';
 import capData from '../../data/campaign/capitulations.json';
@@ -1945,7 +1946,7 @@ export function withWorksAside<T>(r: Region, f: () => T): T {
   const fort = r.fort, wasAt = asideAt, wasWorks = asideWorks;
   if (fort) { asideAt = r.id; asideWorks = fort; }
   r.fort = null;
-  try { return f(); } finally { r.fort = fort; asideAt = wasAt; asideWorks = wasWorks; }
+  try { return whatIf(f); } finally { r.fort = fort; asideAt = wasAt; asideWorks = wasWorks; }
 }
 /** A place's works as its stores and its supply know them: its own, set aside for a fight or not. */
 export const worksKept = (r: Region): Region['fort'] => r.fort ?? (r.id === asideAt ? asideWorks : null);
@@ -4151,7 +4152,7 @@ export function asIfProbed<T>(g: Game, c: Corps, target: Region, read: () => T):
   const keep = [c, ...defenders].map((x) => ({ x, was: { str: x.str, org: x.org, ap: x.ap, fought: x.fought, dugFor: x.dugFor, pressed: x.pressed } }));
   try {
     probeToll(g, c, defenders);
-    return read();
+    return whatIf(read);
   } finally {
     for (const { x, was } of keep) {
       x.str = was.str; x.org = was.org; x.ap = was.ap; x.fought = was.fought;

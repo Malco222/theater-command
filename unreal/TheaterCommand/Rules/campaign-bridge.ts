@@ -104,6 +104,7 @@ import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
+import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles } from '../../../src/campaign/rifles';
@@ -160,7 +161,7 @@ import { closeLine, escapeOn, escapeView, lineCost, lineOpen, lineText, openLine
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
-import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
+import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
@@ -457,7 +458,7 @@ function chartOf(s: Game): { seas: number[]; old: { zone: number; nat: string; m
       if (months >= 1 && s.seas[at % 1000]) old.push({ zone: at % 1000, nat: f.nat, months });
     }
     // (a fleet that is no more, or no longer an enemy's, leaves no sighting)
-    for (const key of Object.keys(s.flags)) if (key.startsWith('sight:') && !live.has(key)) delete s.flags[key];
+    for (const key of flagNames(s)) if (key.startsWith('sight:') && !live.has(key)) delete s.flags[key];
   } catch { /* a chart that cannot be drawn is left blank */ }
   return { seas, old };
 }
@@ -761,7 +762,8 @@ const worthNow = (s: Game, works: boolean): ReturnType<typeof townsWorth> => {
 /** A page read as a picture is: what several of its parts ask of the same books is worked out once. */
 function asPicture<T>(work: () => T): T {
   pictureDepth++;
-  try { return work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
+  // (Speed, 26 December 2026: and what its parts ask of the same books in the rules themselves, look.ts.)
+  try { return g ? looking(g, work) : work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
 }
 const pictureWorth = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth', () => worthNow(s, true));
 /**
@@ -801,7 +803,7 @@ function view(step = false) {
   if (pictureDepth === 0 && g) ensureSupply(g);
   pictureDepth++;
   try {
-    return drawView(step);
+    return g ? looking(g, () => drawView(step)) : drawView(step);
   } finally {
     if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; }
   }
@@ -1328,7 +1330,7 @@ function drawView(step = false) {
     civic: (() => {
       const LINES = ['market', 'farm', 'school', 'camp', 'hospital', 'hall'];
       const seen = new Map<string, [number, number, number, number]>();
-      for (const k of Object.keys(s.flags)) {
+      for (const k of flagNames(s)) {
         if (!k.startsWith('cv:')) continue;
         const [, line, reg] = k.split(':');
         const i = LINES.indexOf(line), lv = s.flags[k];
@@ -2597,7 +2599,7 @@ function wrecksOf(s: Game): { zone: number; nat: string; cls: string; turn: numb
   const out: { zone: number; nat: string; cls: string; turn: number; seed: number }[] = [];
   try {
     const nats = Object.keys(s.nations);
-    for (const key of Object.keys(s.flags)) {
+    for (const key of flagNames(s)) {
       if (!key.startsWith('wreck:')) continue;
       // (A ship's wreck is 'wreck:<raid>:<n>'. 'wreck:<region>', one part, is an airfield saboteurs wrecked this
       // month (airversion.ts, ruling 151(b), switched on for release 2): not a ship, and never drawn as one.)
@@ -5260,6 +5262,9 @@ function lateMark(s: Game): MonthMark | null {
   try { return s.turn === 1 ? markOfRules(s) : markBackTo(s, s.turn); } catch { return null; }
 }
 
+/** (Speed, 26 December 2026.) The finished texts, so many of them at most: they turn on the text and the places' names alone, and a page looked at again says nearly all of them again. */
+const SAID_MOST = 6000;
+let saidKept: { regions: Region[]; said: Map<string, string> } | null = null;
 /**
  * What the month and the chief's list tell him, with every place as English says it: "in Lorraine", "on the Riviera"
  * (towns.ts placesSaid), and "the Danzig Corridor" where a desk's line named it bare (game.ts theWords). A name that
@@ -5267,8 +5272,14 @@ function lateMark(s: Game): MonthMark | null {
  */
 function wellSaid<T>(s: Game, x: T): T {
   if (typeof x === 'string') {
-    const said = nameSaid(theWords(x));
-    return placesSaid(s, said.startsWith('The ') && !x.startsWith('The ') ? said.slice(4) : said) as T;
+    if (x.length < 3) return x; // (The shortest place is Kra.)
+    if (saidKept?.regions !== s.regions || saidKept.said.size > SAID_MOST) saidKept = { regions: s.regions, said: new Map() };
+    let said = saidKept.said.get(x);
+    if (said === undefined) {
+      const named = nameSaid(theWords(x));
+      saidKept.said.set(x, (said = placesSaid(s, named.startsWith('The ') && !x.startsWith('The ') ? named.slice(4) : named)));
+    }
+    return said as T;
   }
   if (Array.isArray(x)) return x.map((y) => wellSaid(s, y)) as T;
   return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : wellSaid(s, y)])) as T : x;
@@ -5632,7 +5643,7 @@ function quietSigns(s: Game): QuietSign[] {
 function needsYou() {
   const s = game();
   let signs: QuietSign[];
-  try { signs = quietOrder(quietSigns(s)); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
+  try { signs = quietOrder(asPicture(() => quietSigns(s))); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
   const months = quietRun ? quietRun.months : 0;
   return { stop: signs.length > 0, why: signs.length ? signs[0].why : '', key: signs.length ? signs[0].key : '', reasons: signs.slice(0, 8), months, most: QUIET_MOST, full: months >= QUIET_MOST, known: QUIET_REASONS.length };
 }
@@ -6244,7 +6255,7 @@ function seaReach(ids: number[]) {
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
     const able: number[] = [];
-    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && whyNotShip(s, c, r) === null) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
+    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && canShip(s, c, r)) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
     beaches = landingTargets(s, cs).map((r) => r.id);
     // (The Pacific playtest of 24 December 2026, A53: the tray's foot, asked next, says what a sailing leaves behind: behindSailing.)
     seaHand = able.length || beaches.length ? seaKey(s, ids) : '';
@@ -11959,7 +11970,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
 function netGainBy(s: Game, nat: string, change: () => () => void, before = ledgerOf(s, nat).net): number {
   const undo = change();
   let after = before;
-  try { after = ledgerOf(s, nat).net; } finally { undo(); }
+  try { after = whatIf(() => ledgerOf(s, nat)).net; } finally { undo(); }
   return Math.round((after - before) * BUDGET.scale);
 }
 /** One more level of a line of town building in a province, as a change netGainBy makes and undoes. */
@@ -12203,7 +12214,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number, before: nu
       // (a rough order first, the town's own takings with the level added, so that only the likeliest are priced in full)
       const undo = civicTry(s, o.line, r.id)();
       let after = 0;
-      try { after = townMoney(s, r, nat); } finally { undo(); }
+      try { after = whatIf(() => townMoney(s, r, nat)); } finally { undo(); }
       found[o.line].push({ r, town: t.town, o, rough: after - townMoney(s, r, nat) });
     }
   }
@@ -13176,13 +13187,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const every = part[2] === 'every', up = humanUp(s) && !onEve(s);
       if (up && (every || part[2] === 'stop')) keepTowns(s, 'plan', every);
       if (up && part[2] === 'stop') return { ok: true, note: 'From next month your towns build what you order. What is going up goes on.', fly, flies, open, view: view() };
-      const pick = every ? { list: up ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part[2]));
+      const pick = asPicture(() => (every ? { list: up ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part[2]))));
       const put = (pick?.list ?? []).filter((o) => orderBuilding(s, o.region, o.line) !== null);
       ok = put.length > 0;
       if (ok) planMonth = { nat: s.human!, turn: s.turn };
       note = ok ? `${put.length} buildings ordered in ${planTowns(put)} for ${planCost(put).toLocaleString('en-US')}: ${planNames(put)}. ${inHand(s.nations[s.human!].pp).toLocaleString('en-US')} is left in the treasury. Any of them can be taken back this month.`
         : !up ? 'It is not your month.' : 'The staff has nothing to order for that now.';
-      if (up && every) { ok = true; note = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put.length ? note.replace(/^1 buildings/, '1 building') : pictureWorth(s).best.length ? 'There is nothing to spare for it this month.' : 'No building is worth its price this month.'}`; }
+      if (up && every) { ok = true; note = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put.length ? note.replace(/^1 buildings/, '1 building') : asPicture(() => pictureWorth(s)).best.length ? 'There is nothing to spare for it this month.' : 'No building is worth its price this month.'}`; }
     } else if (part[1] === 'again') {
       const plan = againPlan(s);
       const placed: string[] = [], out = plan ? plan.out.slice() : [];
@@ -16415,6 +16426,12 @@ function r2Ship(ids: string[]) {
     const fn = table[name] as ((...x: unknown[]) => Out) | undefined;
     if (typeof fn === 'function') table[name] = (...x: unknown[]) => { const out = fn(...x); return out && typeof out === 'object' && g ? say(g, out) : out; };
   };
+  // (Speed, 26 December 2026.) A screen that is looked at is worked out as a picture is, whatever its parts: what several of
+  // them ask of the same books is asked once. Questions alone stand here, never an order.
+  for (const name of ['page', 'ledger', 'diplomacy', 'research', 'buildBoard', 'raiseBoard', 'arsenal', 'offers', 'homeFront', 'bargainsLook', 'generals', 'openingCard', 'fleetInHand', 'force', 'roll']) {
+    const fn = table[name] as ((...x: unknown[]) => unknown) | undefined;
+    if (typeof fn === 'function') table[name] = (...x: unknown[]) => asPicture(() => fn(...x));
+  }
   heard('page', (s, out) => (out.id === 'moves' ? wellSaid(s, out) : pageSaid(s, out)));
   for (const name of ['province', 'previewAttack', 'marchPlan', 'landingPlan', 'takeOutlook', 'stormLook', 'sallyLook', 'railTip', 'railShow', 'warPlan', 'generals', 'arsenal', 'roll']) heard(name, (s, out) => pageSaid(s, out));
   for (const name of ['act', 'attack', 'move', 'rail', 'ship', 'landOn', 'force', 'forceOrder', 'walkIn']) heard(name, (s, out) => { if (typeof out.note === 'string') out.note = wellSaid(s, out.note); return out; });

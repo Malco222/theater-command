@@ -8,6 +8,7 @@ import { inExile } from './exile';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/resources.json';
 import { civicSum } from './buildings';
+import { lookAt } from './look';
 import { KIND, type Corps, type Game, type Kind, type Region, type ShipClass, type Stores, type Terrain } from './types';
 import { allied, atWar, bloc, headline } from './game';
 import { CLASSES, atSea, boatsOut, closedTo, laneCounts, laneLoss, oreRoute, seaRoutes, zoneOf } from './navy';
@@ -306,6 +307,10 @@ const divisions = (g: Game, nat: string): number => g.corps.reduce((s, c) => s +
  * now; left out, the need is the month's own, as its books count it.
  */
 export function needOf(g: Game, nat: string, good: Good, war?: boolean): number {
+  const L = lookAt(g);
+  return L ? L.once(`need:${nat}:${good}:${war}`, () => needNow(g, nat, good, war)) : needNow(g, nat, good, war);
+}
+function needNow(g: Game, nat: string, good: Good, war?: boolean): number {
   return outLines(g, nat, good, war).reduce((s, l) => s + l.amount, 0);
 }
 
@@ -608,6 +613,10 @@ function deal(g: Game, row: DealRow): Lane {
 
 /** Every lane and deal that feeds a nation, as it stands this month. */
 export function lanesTo(g: Game, nat: string): Lane[] {
+  const L = lookAt(g);
+  return L ? L.once(`lanes:${nat}`, () => lanesNow(g, nat)) : lanesNow(g, nat);
+}
+function lanesNow(g: Game, nat: string): Lane[] {
   if (!keepsStores(g, nat)) return [];
   const need = { oil: needOf(g, nat, 'oil'), sup: needOf(g, nat, 'sup') };
   // (A deal a neutral's bargain replaces follows the bargain's buyer instead, while its seller sells: release 2.)
@@ -769,6 +778,10 @@ export function storesOf(g: Game, nat: string): Stores | null {
 
 /** A nation's books for oil and for supplies this month: what comes in, what goes out, what is left, and every lane that feeds it. */
 export function stores(g: Game, nat: string): StoresView | null {
+  const L = lookAt(g);
+  return L ? L.once(`stores:${nat}`, () => storesNow(g, nat)) : storesNow(g, nat);
+}
+function storesNow(g: Game, nat: string): StoresView | null {
   const st = storesOf(g, nat);
   if (!st) return null;
   const lanes = lanesTo(g, nat);
