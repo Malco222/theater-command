@@ -17,6 +17,11 @@ and one on a turret's roof, which turns with that, is left as it is. Writes <out
              starboard, and up), long (from the trunnions to the muzzles),
              sill (the least it may be lifted, degrees, every ten degrees round from there to starboard, so that its barrels
              come to nothing of hers; 90: not that way at all), turns and lifts (runs of the form's points: the first, how many)
+    second   the same of the guns of her second battery (26 December 2026: "make sure all cannons can move around and shoot in
+             a realistic range of motion"), the bigger guns along her sides, whose sockets are "muzzle.sec.<gun>.<barrel>":
+             gun (their name, "P1"), mm (their calibre), apart (from one barrel to the next, metres), most (the highest they
+             are lifted). They turn no further than their maker's own limits, and their sill keeps their shells clear of her
+             as well as their barrels. No ship without them has the word.
 """
 import json
 import math
@@ -32,7 +37,7 @@ sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402,F401  (mathutils comes with it)
 import numpy as np  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 from mathutils.kdtree import KDTree  # noqa: E402
 
@@ -42,6 +47,10 @@ import shipfit as fit  # noqa: E402
 STILL, TURNS, LIFTS = 0, 1, 2
 # The lifts a way round is tried at, from the highest down, and what stands for one that is not free even then.
 LIFTED, BARRED = (75, 60, 45, 35, 25, 20, 15, 10, 5, 0, -5), 90
+# The second batteries' calibres, millimetres: 127 for a ship not named; and her guns shut in casemates where they are others.
+SECOND = {"Battleship_FRA": 130, "Battleship_GER": 150, "Battleship_ITA": 152, "Battleship_UK": 133, "Carrier": 114, "Cruiser_FRA": 90,
+          "Cruiser_GER": 105, "Cruiser_ITA": 100, "Cruiser_UK": 102, "Akagi": 120}
+SHUT_IN = {"Akagi": 200, "Kaga": 200}
 
 
 class Watch:
@@ -200,27 +209,86 @@ def sill(mount, tree):
     return out
 
 
-def free_way(tree, at, bearing, lift, long):
+def free_way(tree, at, bearing, lift, long, clear=.45):
     way = Vector((math.cos(bearing) * math.cos(lift), math.sin(bearing) * math.cos(lift), math.sin(lift)))
-    # (a barrel's length and a hand's breadth past the muzzle, and a hand's breadth round it)
-    if tree.ray_cast(at + way * .45, way, long - .3)[0] is not None:
+    # (a barrel's length and a hand's breadth past the muzzle, and a hand's breadth round it; clear: what it stands in to here)
+    if tree.ray_cast(at + way * clear, way, long + .15 - clear)[0] is not None:
         return False
-    return all(tree.find_nearest(at + way * (.45 + (long - .45) * k / 5.0), .1)[0] is None for k in range(6))
+    return all(tree.find_nearest(at + way * (clear + (long - clear) * k / 5.0), .1)[0] is None for k in range(6))
 
 
-def built(m):
+def shell_way(tree, muzzle, way):
+    """Whether a shell that leaves there goes clear of everything of hers."""
+    return tree.ray_cast(muzzle + way * .3, way, 120.0)[0] is None
+
+
+def second_sill(mount, tree):
+    """The same for a mounting of the second battery, each of its barrels and the shells that leave it, within its limits."""
+    out = []
+    for turn in range(0, 360, 10):
+        low, off = BARRED, (turn + 180) % 360 - 180
+        round_ = Matrix.Rotation(math.radians(turn), 3, "Z")             # (sideways is to starboard here: plus is clockwise from above)
+        bearing = math.radians(mount["bearing"] + turn)
+        for lift in LIFTED:
+            if not mount["least"] <= off <= mount["most"] or lift > mount["high"] + 4 or lift < mount["low"]:
+                continue
+            way = Vector((math.cos(bearing) * math.cos(math.radians(lift)), math.sin(bearing) * math.cos(math.radians(lift)), math.sin(math.radians(lift))))
+            froms = [mount["axis"] + round_ @ (g - mount["axis"]) for g in mount["guns"]]
+            if not all(free_way(tree, g, bearing, math.radians(lift), mount["long"], mount["clear"]) and shell_way(tree, g + way * mount["long"], way) for g in froms):
+                break
+            low = lift
+        out.append(low)
+    return out
+
+
+def second(name, parts, sockets, flip):
+    """The mountings of her second battery off a model's parts, and what the points of each part do: {part: (mounting, what)}.
+    flip: the model counts sideways to port."""
+    over = (lambda v: Vector((v[0], -v[1], v[2]))) if flip else Vector
+    of = (lambda p, k: p[k]) if isinstance(parts[0], dict) else getattr
+    by = {of(p, "name"): (i, p) for i, p in enumerate(parts)}
+    mounts, does = [], {}
+    for n, (i, p) in by.items():
+        if not n.startswith("sec.") or n.count(".") != 1:
+            continue
+        guns = sorted((q for q in by if q.startswith(n + ".gun.")), key=lambda q: int(q.rsplit(".", 1)[1]))
+        out = [next(s for s in sockets if s["name"] == f"muzzle.{n}.{q.rsplit('.', 1)[1]}") for q in guns]
+        if not guns:
+            continue
+        way = over(out[0]["facing"])
+        at, muzzle = ([sum((over(v) for v in row), Vector()) / len(row)] for row in ([of(by[q][1], "pivot") for q in guns], [s["at"] for s in out]))
+        lift = of(by[guns[0]][1], "limits")
+        turn = of(p, "limits")
+        shut = max(abs(t) for t in turn) <= 60
+        does[i] = (len(mounts), TURNS)
+        does.update({by[q][0]: (len(mounts), LIFTS) for q in guns})
+        mounts.append({"kind": "second", "gun": n[4:], "axis": over(of(p, "pivot")), "at": at[0], "muzzle": muzzle[0], "way": way, "guns": [over(of(by[q][1], "pivot")) for q in guns],
+                       "bearing": math.degrees(math.atan2(way.y, way.x)), "lift": math.degrees(math.asin(max(-1.0, min(1.0, way.z)))),
+                       "long": (muzzle[0] - at[0]).length, "least": turn[0], "most": turn[1], "low": lift[0], "high": min(lift[1], 82),
+                       "clear": 1.4 if shut else .45,                       # (a casemate's gun goes out through her side)
+                       "mm": 155 if n[4] == "C" else SHUT_IN.get(name, SECOND.get(name, 127)) if shut else SECOND.get(name, 127),
+                       "apart": (over(out[1]["at"]) - over(out[0]["at"])).length if len(out) > 1 else 0.0})
+    return mounts, does
+
+
+def built(name, m):
     """A ship as her maker leaves her: (points, each point's (mounting, what it does), the mountings, how many light guns)."""
     says = [(-1, STILL)] * len(m.verts)
     for a, b, mount, what in watch.tags:
         says[a:b] = [(mount, what)] * (b - a)
+    more, does = second(name, m.parts, m.sockets, True)
+    for f, part in zip(m.faces, m.fpart):
+        if part in does:
+            for i in f:
+                says[i] = (len(watch.mounts) + does[part][0], does[part][1])
     used = {i for f in m.faces for i in f}
     # (her maker counts sideways to port, the game's files to starboard)
     over = lambda v: Vector((v.x, -v.y, v.z))
-    mounts = [{**g, "bearing": -g["bearing"], **{k: over(g[k]) for k in ("axis", "at", "muzzle", "way") if k in g}} for g in watch.mounts]
+    mounts = [{**g, "bearing": -g["bearing"], **{k: over(g[k]) for k in ("axis", "at", "muzzle", "way") if k in g}} for g in watch.mounts] + more
     return [(over(m.verts[k]), says[k]) for k in sorted(used)], mounts, sum(1 for s in m.sockets if s["name"].startswith("aa."))
 
 
-def filed(path):
+def filed(name, path):
     """The same off a finished file."""
     d = json.load(open(path))
     parts, mounts, does = d["parts"], [], {}
@@ -233,6 +301,9 @@ def filed(path):
         does[p["parent"]], does[s["part"]] = (len(mounts), TURNS), (len(mounts), LIFTS)
         mounts.append({"kind": p["name"].split(".")[0].rstrip("0123456789"), "n": int(s["name"].split(".")[1]), "axis": Vector(parts[p["parent"]]["pivot"]), "at": Vector(p["pivot"]),
                        "bearing": math.degrees(math.atan2(way.y, way.x)), "lift": math.degrees(math.asin(way.z)), "muzzle": Vector(s["at"]), "way": way})
+    more, turns = second(name, parts, d["sockets"], False)
+    does.update({part: (len(mounts) + k, what) for part, (k, what) in turns.items()})
+    mounts += more
     at = d["near"]["points"]
     return [(Vector(at[3 * k:3 * k + 3]), does.get(q, (-1, STILL))) for k, q in enumerate(d["near"]["part"])], mounts, len(aa)
 
@@ -252,10 +323,11 @@ def ship(name, points, mounts, count, fine, out):
     piece = pieces_of(at, tri)
     # (only what lies within reach of a gun is looked at)
     stands = {s["name"]: Vector(s["at"]) for s in json.load(open(os.path.join(fine, name + ".json")))["sockets"]}
-    guns = [(k, g) for k, g in enumerate(mounts) if g["n"] and "at" in g and (stands[f"aa.{g['n']}"] - g["muzzle"]).length < .1]
+    guns = [(k, g) for k, g in enumerate(mounts) if g.get("n") and "at" in g and (stands[f"aa.{g['n']}"] - g["muzzle"]).length < .1]
+    sides = [(k, g) for k, g in enumerate(mounts) if g["kind"] == "second" and any((q - g["muzzle"]).length < max(.15, g["apart"]) for s, q in stands.items() if s.startswith(f"muzzle.sec.{g['gun']}."))]
     near = np.zeros(len(at), dtype=bool)
-    for _, g in guns:
-        near |= ((at - np.array(g["at"])) ** 2).sum(1) < 16.0
+    for _, g in guns + sides:
+        near |= ((at - np.array(g["at"])) ** 2).sum(1) < (81.0 if g["kind"] == "second" else 16.0)
     says = {}
     for i in np.flatnonzero(near):
         # (a barrel may have been made with a side more or less since: two fingers' breadth off will do where nothing is nearer)
@@ -264,7 +336,8 @@ def ship(name, points, mounts, count, fine, out):
                 says.setdefault(int(piece[i]), Counter())[points[k][1]] += 1.0 if far < .006 else .1
     label = {p: c.most_common(1)[0][0] for p, c in says.items()}
     mount_of = np.array([label.get(int(p), (-1, -1)) for p in piece])
-    static = [tuple(int(v) for v in f) for f in tri if mount_of[f[0]][0] < 0]
+    side = {k for k, _ in sides}
+    static = [tuple(int(v) for v in f) for f in tri if mount_of[f[0]][0] < 0 or mount_of[f[0]][0] in side]
     pts = [Vector(p) for p in at]
     tree = BVHTree.FromPolygons(pts, static)
     d = {"near": int(len(at)), "mounts": []}
@@ -276,12 +349,26 @@ def ship(name, points, mounts, count, fine, out):
         d["mounts"].append({"n": g["n"], "kind": g["kind"], "at": [round(v, 3) for v in g["at"]], "axis": [round(v, 3) for v in g["axis"].xy], "bearing": round(g["bearing"], 2), "lift": round(g["lift"], 2),
                             "long": round((g["muzzle"] - g["at"]).length, 3), "sill": sill(g, tree), "turns": runs(turns), "lifts": runs(lifts)})
     d["mounts"].sort(key=lambda q: q["n"])
+    for k, g in sides:
+        mine = mount_of[:, 0] == k
+        lifts, turns = np.flatnonzero(mine & (mount_of[:, 1] == LIFTS)), np.flatnonzero(mine & (mount_of[:, 1] == TURNS))
+        if group[mine].any() or not len(lifts):
+            print("  %-16s %s stays as built" % (name, g["gun"]))
+            continue
+        # (what else of hers lies where it turns: all but itself, the light guns and its neighbours as they were built)
+        reach = ((at - np.array(g["at"])) ** 2).sum(1) < 130.0 ** 2
+        others = BVHTree.FromPolygons(pts, [tuple(int(v) for v in f) for f in tri if mount_of[f[0]][0] != k and reach[f[0]]])
+        d.setdefault("second", []).append({"gun": g["gun"], "mm": g["mm"], "apart": round(g["apart"], 2), "at": [round(v, 3) for v in g["at"]], "axis": [round(v, 3) for v in g["axis"].xy], "bearing": round(g["bearing"], 2),
+                                           "lift": round(g["lift"], 2), "most": g["high"], "long": round(g["long"], 3), "sill": second_sill(g, others), "turns": runs(turns), "lifts": runs(lifts)})
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name + ".json"), "w") as f:
         json.dump(d, f, separators=(",", ":"))
     print("  %-16s %2d of %2d light guns turn; %d points, %d runs; %d%% of the ways round are free low down, %d%% not at all; %.0f s" % (
         name, len(d["mounts"]), count, sum(r[1] for q in d["mounts"] for r in q["turns"] + q["lifts"]),
         sum(len(q["turns"]) + len(q["lifts"]) for q in d["mounts"]), round(100 * share(d, lambda v: v <= 5)), round(100 * share(d, lambda v: v > 45)), time.time() - t), flush=True)
+    for q in d.get("second", ()):
+        free = [t if t < 180 else t - 360 for t, v in zip(range(0, 360, 10), q["sill"]) if v <= 15]
+        print("      %-3s %d mm from %4.0f, %s" % (q["gun"], q["mm"], q["bearing"], "low down %d to %d" % (min(free), max(free)) if free else "never low down"))
     return d
 
 
@@ -301,9 +388,9 @@ def main():
         if n in builders:
             watch.mounts.clear()
             watch.tags.clear()
-            ship(n, *built(builders[n]().m), fine, out)
+            ship(n, *built(n, builders[n]().m), fine, out)
         elif files and os.path.exists(path):
-            ship(n, *filed(path), fine, out)
+            ship(n, *filed(n, path), fine, out)
         else:
             print("  %-16s has neither a maker nor a file here: her guns stand still" % n)
 

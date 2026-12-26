@@ -1729,6 +1729,22 @@ static void AirRowsRead(FAirBattleState& S)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: ships' machine guns turn to the aircraft: on (the Battle rules card's row flyShipGunsTurn, or -TheaterAirShipGunsTurn), on the ships near the eye."));
 		}
 	}
+	if (S.ShipSideGunsOn < 0)
+	{
+		S.ShipSideGunsOn = FLandLive::RuleNow(TEXT("flyShipSideGuns")) && S.ShipGunsTurnOn == 1 ? 1 : 0;
+		if (S.ShipSideGunsOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the ships' heavy rounds at aircraft leave guns that are laid on them: on (the Battle rules card's row flyShipSideGuns, or -TheaterAirShipSideGuns)."));
+		}
+	}
+	if (S.ShipGunsOutOn < 0)
+	{
+		S.ShipGunsOutOn = FLandLive::RuleNow(TEXT("flyShipGunsOut")) && S.ShipGunsOn == 1 && FLandLive::RuleNow(TEXT("flyFineShips")) ? 1 : 0;
+		if (S.ShipGunsOutOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a ship's gun that is hit is out for the rest of the battle: on (the Battle rules card's row flyShipGunsOut, or -TheaterAirShipGunsOut)."));
+		}
+	}
 	// (The aircraft's looks of 11 December 2026, Brian's raid of 10 December; Battle/AirLooks.h. Each said only when on.)
 	if (S.NoseArtSkinOn < 0)
 	{
@@ -2640,6 +2656,8 @@ void AAirBattle::Raise()
 					Stage->PlatedSteel() ? TEXT("plated, on clean paint (-TheaterSeaShipPlates=1)") : TEXT("plain"),
 					Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline (-TheaterSeaShipSeaLight=1)") : TEXT("with no light off the waves"), Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 				Stage->SetGunsTurn(FLandLive::RuleNow(TEXT("flyShipGunsTurn")) && FLandLive::RuleNow(TEXT("flyShipGuns")) && FLandLive::RuleNow(TEXT("flyGroundFire")));
+				Stage->SetSideGuns(FLandLive::RuleNow(TEXT("flyShipSideGuns"))); // (only with the row above)
+				Stage->SetGunsOut(FLandLive::RuleNow(TEXT("flyShipGunsOut")) && FLandLive::RuleNow(TEXT("flyShipGuns")) && FLandLive::RuleNow(TEXT("flyGroundFire")));
 				// (Battle/DECK-CREW.md; the owner, 25 December 2026: "What about soldiers on deck", "Should
 				// they be jumping off if going down?")
 				if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
@@ -5944,8 +5962,23 @@ void AAirBattle::Tick(float DeltaSeconds)
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
 		Stage->LightWakes(WeatherSun, WeatherSky);
 		Stage->SeaLitBy(BattleKey.Get());
+		if (S.ShipSideGunsOn == 1)
+		{
+			Stage->TrainOnPlanes(S.Show.AirNow());
+		}
 		CrewsToStations();
 		Stage->Advance(S.Show.AirNow());
+		// (row "flyShipGunsOut": a main turret that a bomb has struck smokes, its guns down on their stops)
+		for (const TPair<int32, int32>& Hit : Stage->TakeTurretsStruck())
+		{
+			TArray<FStageTurret> Has;
+			if (Stage->Turrets(Hit.Key, Has) && Has.IsValidIndex(Hit.Value) && !Stage->IsGunOut(Hit.Key, Has[Hit.Value].Mount))
+			{
+				const FStageTurret& Is = Has[Hit.Value];
+				Stage->GunOut(Hit.Key, Is.Mount, TEXT("burst"), S.Show.AirNow());
+				Stage->TrainGun(Hit.Key, Is.Mount, Is.Rest + (Hit.Key % 2 ? 4.0 : -4.0), Is.LiftLeast, 0.0);
+			}
+		}
 	}
 	// (flyDeckCrew: men who jumped off a ship going down go into the sea with a splash, a filmed column like a shell's, as high
 	// as a man; Battle/DECK-CREW.md)
@@ -11308,10 +11341,20 @@ void AAirBattle::PlayEffects()
 			{
 				Stage->CrewFires(E.Key, S.BattleT + 6.0); // (her crews serve her light guns with it)
 			}
+			const FVector ShipAim = World(E.Aim.X, E.Aim.Y, E.Aim.Z);
+			FVector ShipMuzzle = At, ShipBore = (ShipAim - At).GetSafeNormal();
+			bool bShipHolds = false; // (the row "flyShipSideGuns": the gun it is fired from is not laid on the aircraft yet)
+			if (Stage)
+			{
+				Stage->HeavyRound(E.Key, E.Size, ShipAim, S.Show.AirNow(), ShipMuzzle, ShipBore, bShipHolds);
+			}
+			if (bShipHolds)
+			{
+				break;
+			}
 			if (FBattleEffects* Kit = GroundKit())
 			{
-				const FVector Bore = (World(E.Aim.X, E.Aim.Y, E.Aim.Z) - At).GetSafeNormal();
-				Kit->Muzzle(At, Bore.IsNearlyZero() ? FVector::UpVector : Bore, E.Size >= 200.0 ? TEXT("ship_main") : TEXT("ship_aa"), TEXT("water"));
+				Kit->Muzzle(ShipMuzzle, ShipBore.IsNearlyZero() ? FVector::UpVector : ShipBore, E.Size >= 200.0 ? TEXT("ship_main") : TEXT("ship_aa"), TEXT("water"));
 			}
 			const TSharedPtr<FJsonObject> Flak = AirParts::MixObject(Mix, TEXT("air.flak"));
 			const double Every = AirParts::MixNumber(Mix, TEXT("air.flak.soundEvery"), 0.6);

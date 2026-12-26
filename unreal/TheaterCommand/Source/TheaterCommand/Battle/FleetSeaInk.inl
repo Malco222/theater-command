@@ -388,6 +388,19 @@ struct FleetSeaFns
 			// (fresh from a bow or a screw it is thick: in heaps and hollows, and holes in it from the first)
 			White = max(White, lerp(Ease(0.0f, 0.42f, Thick * 1.34f - 0.76f * Net - 0.14f * Ls.y - 0.16f * Lc.w + 0.04f) * saturate(Thick * 12.0f), Thick * (0.55f + 0.42f * Thick), Far));
 			Bright = lerp(0.20f + 0.36f * Ls.y + 0.62f * Lc.y * (1.0f - 0.45f * Lc.x) + 0.34f * (1.0f - Tear) + 0.12f * Lc.w, 0.86f, Far) * lerp(0.66f + 0.30f * Patch2.y + 0.36f * Large.w, 0.98f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
+			// (from a ship's rail those heaps are as smooth as cotton wool: there what her bow throws up is worked out of finer
+			// lace, bubbles and rafts of them, with the green water of the wave in its hollows)
+			float Nigh = Ease(0.30f, 0.07f, Most) * saturate(Thick * 6.0f);
+			FS_BRANCH if (Nigh > 0.0f)
+			{
+				float2 RaftAt = Two(LaceAt.x * 1.9f + 0.4f * Large.w, LaceAt.y * 1.9f - 0.4f * Large.w), BeadAt = Two(LaceAt.y * 7.1f + 0.31f, 0.17f - LaceAt.x * 7.1f);
+				float4 Raft = FS_READ(Lace, RaftAt, Gx * (1.9f * Foam.w), Gy * (1.9f * Foam.w));
+				float4 Bead = FS_READ(Lace, BeadAt, Two(Gx.y, -Gx.x) * (7.1f * Foam.w), Two(Gy.y, -Gy.x) * (7.1f * Foam.w));
+				float Holes = 0.68f * Raft.x + 0.32f * Bead.x, Body = (1.0f - exp(-1.9f * Thick)) * (0.44f + 0.86f * Lc.w);
+				float Heaped = Ease(0.02f, 0.40f, 1.42f * Body - 0.94f * Holes);
+				White = lerp(White, max(Heaped, White * (1.0f - Thick)), Nigh);
+				Bright = lerp(Bright, (0.10f + 0.34f * Bead.y + 0.56f * Raft.y * (0.4f + 0.6f * Bead.x) + 0.34f * Heaped) * (0.62f + 0.40f * Raft.w + 0.24f * Patch2.y), Nigh);
+			}
 		}
 
 		// (in thick oil little is left of any foam: what a crest breaks there goes at once, and the ships' own shows in its holes)
@@ -411,7 +424,7 @@ struct FleetSeaFns
 
 		float Hz = Hazed(Off, Haze);
 		float Clear = 1.0f - Hz;
-		float3 Froth = float3(0.50f, 0.53f, 0.54f) * Bright;
+		float3 Froth = float3(0.49f, 0.53f, 0.55f) * Bright;
 		Base = (Own + (Froth - Own) * White) * Clear;
 		// (the sky's soft light in the dark water itself, which the lamps leave out)
 		float3 Soft = float3(Own.x * (High.x + Sky.x) * 0.36f, Own.y * (High.y + Sky.y) * 0.36f, Own.z * (High.z + Sky.z) * 0.36f);

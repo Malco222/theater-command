@@ -234,6 +234,18 @@ Of the places left it takes the one with the column clear of her steel, its wate
 the first moment, no wall or drum close before the lens, and the sun not straight ahead (against it her men and steel are black
 before white water). The first pictures showed blank walls and black shapes where every number was right.
 
+**The sun is on what it shows.** The evening's sun stands 9 degrees up, so half of a ship lies in the shade of her own houses, and
+a camera with the sun behind it still saw black decks: of 53 such pictures in twelve battles 18 had next to nothing in the sun.
+So `SeaSoak::SunAt` goes from a place aboard toward the sun, step by step over her deck's and roofs' heights, and the picture
+wants her steel lit (four tenths of what is seen of her, and that a fifth of the picture), men who stand in the light, and no man in
+the shade right before the glass (a black shape as tall as the picture); now it is 2 of 43. For a gun's crew it is asked too, of the six crews that began to fire last (`SeaAboard::ByGun`): 1 of 15 in the shade,
+and 5 before. And not the same place again: ships of one class have the same ones, so the last three are remembered.
+
+**Her decks' heights are kept the other way round** (`ShipDecks::Grid`: as her model is built, bow toward -X, right hand at -Y);
+men, falls and stands count ahead and to starboard. `SeaAboard::DeckUnder` turns it. Until 26 December the falls took their
+height from the far end of the ship, and the test made the same mistake, so it saw nothing; `Tools/sea_aboard` holds it now by
+where her men stand.
+
 **The men beside it duck** (`Crew::Water`, `DECK-CREW.md`, "Water from a shell"): with the row on every miss is told to the crews near it.
 
 **The eye is still elsewhere** in the frame the shell goes in: the cut comes in that frame, often from a mile or more away. The

@@ -2799,6 +2799,18 @@ private:
 	void EndMonthAgain();
 	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
 	void SeaAnswered();
+	/** His own ATTACK on an enemy fleet while he commands it: "fleet:target", as its card has them. */
+	FString SeaAttacking;
+	/**
+	 * COMMAND THE FLEET on the card of an attack at sea (the act "fleetcommand:fleet:target"): the battle that order comes
+	 * to, opened for him (TC.seaAttack). Where it comes to none (the enemy is not found, or makes for port), or it will not
+	 * open, the order is given as SEND THEM IN gives it.
+	 */
+	void CommandAttack(const FString& Fleets);
+	/** That battle handed back: the rules gave the order as it ended, and the map shows what came of it. */
+	void AttackHandBack(const FString& EndJson);
+	/** What came of a fleet sent straight at the enemy, on the map: where it was fought, the ships that went down and, where his staff fought it (bGuns), the guns seen and heard over the water. */
+	void ShowSeaFight(const struct FActExtras& Extras, bool bGuns);
 	// ---- (end release 2, the row seacommand)
 	int32 WatchIndex = 0;
 	double WatchNext = 0.0;

@@ -166,6 +166,20 @@ export function setSeaOrders(g: Game, on: boolean): void {
 }
 
 /**
+ * A gun turret that is hit is out for the rest of the battle (release 2; sim.ts gunsOut; the owner, 26 December 2026: "if a
+ * gun is hit it is then out of commission and cant keep shooting"): on in a grand campaign whose 'seaGuns' flag is set, as
+ * the admiral's orders are. Set by setSeaGuns (the options page's 'seagunsrule'); the ticket only reads it.
+ */
+export const seaGunsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.seaGuns === 1;
+
+/** Turns that rule on or off in a campaign under way, as the admiral's orders' switch is: off deletes the flag, so the save is
+ *  as one that never had it. It changes nothing else. */
+export function setSeaGuns(g: Game, on: boolean): void {
+  if (on) g.flags.seaGuns = 1;
+  else delete g.flags.seaGuns;
+}
+
+/**
  * Fleet actions by night (release 2; sim.ts lookOut, data/battle/sea.json night): on in a grand campaign whose 'seaNights'
  * flag is set, as the admiral's orders are. Set by setSeaNights (the options page's 'seanightsrule'); the ticket only reads it.
  */
@@ -245,7 +259,7 @@ export function seaTicket(g: Game, m: SeaMeeting): SeaTicket {
     turn: g.turn, date: turnToDate(g.turn).label,
     // The second in the same sea this month is "The second action ...", as the battle stars name it.
     title: seaAction(zone.name, 1 + g.seaReports.filter((r) => r.turn === g.turn && r.zone === m.zone).length),
-    place: { zone: m.zone, zoneName: zone.name, fleets, air, ...(sailors ? { sailors } : {}), ...(ownWaterOn(g) ? { ownWater: true as const } : {}), ...(seaOrdersOn(g) ? { admiral: true as const } : {}), ...(night ? { night } : {}) },
+    place: { zone: m.zone, zoneName: zone.name, fleets, air, ...(sailors ? { sailors } : {}), ...(ownWaterOn(g) ? { ownWater: true as const } : {}), ...(seaOrdersOn(g) ? { admiral: true as const } : {}), ...(seaGunsOn(g) ? { gunsOut: true as const } : {}), ...(night ? { night } : {}) },
     att: sideTicket(attNat, nation(attNat).adj, nation(attNat).color, human('att'), fleets.filter((f) => f.side === 'att'), researchOf(g, attNat)),
     def: sideTicket(defNat, nation(defNat).adj, nation(defNat).color, human('def'), fleets.filter((f) => f.side === 'def'), researchOf(g, defNat)),
     reckoning: { A: m.A, D: m.D, odds, dice: DICE, even: 1 },
@@ -265,7 +279,7 @@ export interface PlainFleet { name: string; nat: string; ships: Partial<SeaShips
  * as the switch would put them on the ticket (its 'early' names fleets by their place in att then def, from 1, as the
  * ids are given here); none where left out.
  */
-export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Partial<Record<Side, number>>; seed: number; odds?: number; human?: Side | null; zoneName?: string; title?: string; research?: Partial<Record<Side, string[]>>; sailors?: SeaSailors; ownWater?: boolean; admiral?: boolean; night?: SeaNight }): SeaTicket {
+export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Partial<Record<Side, number>>; seed: number; odds?: number; human?: Side | null; zoneName?: string; title?: string; research?: Partial<Record<Side, string[]>>; sailors?: SeaSailors; ownWater?: boolean; admiral?: boolean; gunsOut?: boolean; night?: SeaNight }): SeaTicket {
   let id = 1;
   const make = (p: PlainFleet, side: Side): FleetTicket => {
     const ships = { bb: p.ships.bb ?? 0, cv: p.ships.cv ?? 0, ca: p.ships.ca ?? 0, dd: p.ships.dd ?? 0 }, rows = rowsOf(p.rows, ships);
@@ -289,7 +303,7 @@ export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Par
   return {
     domain: 'sea', kind: SEA_KIND, seed: o.seed, turn: 0, date: 'September 1939',
     title: o.title ?? seaAction(o.zoneName ?? 'North Sea'),
-    place: { zone: 0, zoneName: o.zoneName ?? 'North Sea', fleets, air, ...(o.sailors ? { sailors: o.sailors } : {}), ...(o.ownWater ? { ownWater: true as const } : {}), ...(o.admiral ? { admiral: true as const } : {}), ...(o.night ? { night: o.night } : {}) },
+    place: { zone: 0, zoneName: o.zoneName ?? 'North Sea', fleets, air, ...(o.sailors ? { sailors: o.sailors } : {}), ...(o.ownWater ? { ownWater: true as const } : {}), ...(o.admiral ? { admiral: true as const } : {}), ...(o.gunsOut ? { gunsOut: true as const } : {}), ...(o.night ? { night: o.night } : {}) },
     att: sideTicket(nat('att'), nat('att'), '#5577aa', o.human === 'att', fleets.filter((f) => f.side === 'att'), o.research?.att),
     def: sideTicket(nat('def'), nat('def'), '#aa5544', o.human === 'def', fleets.filter((f) => f.side === 'def'), o.research?.def),
     reckoning: { A, D, odds, dice: DICE, even: 1 },

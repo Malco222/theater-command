@@ -11,7 +11,10 @@ struct FHoldersRead
 	FHoldersRead(...) {}
 	void Release() const {}
 };
-inline int32 ModelWarm() { return 0; }
+inline int32 ModelWarmNow = 0; // (a test sets it)
+inline int32 ModelWarm() { return ModelWarmNow; }
+inline bool PictureRun() { return ModelWarmNow == 0; } // (models read in the frame that asks, unless a test says otherwise)
+inline bool PicturesAside() { return true; }
 inline bool ModelWarmSea() { return false; }
 inline int32 ModelWarmMB() { return 0; }
 inline int32 QuietModel() { return 0; }

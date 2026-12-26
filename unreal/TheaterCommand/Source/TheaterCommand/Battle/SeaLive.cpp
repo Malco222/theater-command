@@ -160,8 +160,9 @@ namespace SeaLive
 	{
 		if (bFailed) return;
 		bFailed = true;
+		LastError = Why;
 		End.clear();
-		His.Failed(Why);
+		His.Failed();
 	}
 
 	void Action::Orders()

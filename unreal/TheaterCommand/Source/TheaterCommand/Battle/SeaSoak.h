@@ -3,6 +3,7 @@
 #include "Battle/SeaDirector.h"
 #include "Battle/SeaRush.h"
 
+#include <functional>
 #include <vector>
 
 /**
@@ -44,13 +45,20 @@ namespace SeaSoak
 		double Long = 10.0;
 	};
 
+	/** Her deck's or a roof's height at a place of hers (the sea's where she has none): what stands between a place and the sun. */
+	using Floor = std::function<double(double X, double Y)>;
+	/** 1 where the sun reaches a place of hers, 0 in her own shade. Sun: the way to it in her frame. */
+	double SunAt(const Vec& At, const Vec& Sun, const Floor& Her);
+
 	struct Shot
 	{
 		Vec Eye;
 		double Yaw0 = 0.0, Yaw1 = 0.0, Up0 = 0.0, Up1 = 0.0; // degrees, as SeaRush::Shot
 		double Worth = 0.0;                                  // 0 to 1; 0: none
 		double Column = 0.0, Falls = 0.0, Men = 0.0;         // how much of the column is seen, how many falls, how many men at a time
+		double Steel = 0.0, Lit = 0.0;                       // how much of the picture is her, and how much of that the sun is on
 	};
-	/** The best picture from that stand. W: the falls' Z is the deck there. Sun as SeaRush::Judge has it. */
-	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun);
+	/** The best picture from that stand. W: the falls' Z is the deck there. Sun as SeaRush::Judge has it; Her: empty, her own shade is
+	 * not asked for. */
+	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun, const Floor& Her = Floor());
 }

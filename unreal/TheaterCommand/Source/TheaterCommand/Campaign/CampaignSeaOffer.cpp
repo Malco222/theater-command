@@ -9,6 +9,11 @@
 // next answer is the month. With the row off (ASeaBattle::CommandOn) no month stops, and nothing here runs.
 //
 // Modelled on the SCRAMBLE card (CampaignPlayerController.cpp), whose hold on the keys and the table it shares.
+//
+// And his own ATTACK on an enemy fleet (the card "fleetattack:fleet:target"): COMMAND THE FLEET there opens the battle the
+// order comes to (TC.seaAttack). The rules give the order as the battle ends, with his result, so a war saved from then
+// on has it; the act of the card, asked once more, answers what came of it, for the map to show. A battle that comes to
+// nothing is the staff's, as SEND THEM IN has it.
 
 #include "Campaign/CampaignPlayerController.h"
 #include "Campaign/CampaignCameraPawn.h"
@@ -39,6 +44,7 @@ void ACampaignPlayerController::ForgetSea()
 	SeaStops = 0;
 	SeaFought.Reset();
 	bSeaFoughtRest = false;
+	SeaAttacking.Reset();
 }
 
 bool ACampaignPlayerController::OfferSea()
@@ -238,4 +244,81 @@ void ACampaignPlayerController::SeaAnswered()
 	bAlwaysWatch = bScrambleWatch; // (END THE MONTH AND WATCH held it for that press only: as TakeScrambleAnswer)
 	MonthAnswered();
 	bAlwaysWatch = bWasWatching;
+}
+
+void ACampaignPlayerController::CommandAttack(const FString& Fleets)
+{
+	FCampaignSession* Session = GetSession();
+	UWorld* Here = GetWorld();
+	if (!Session || !Here || !bPageOpen || IsAnswering())
+	{
+		return;
+	}
+	const FString ByStaff = FString::Printf(TEXT("fleetattack:%s:staff"), *Fleets);
+	TArray<FString> Ids;
+	Fleets.ParseIntoArray(Ids, TEXT(":"));
+	const bool bBusy = !Map.IsValid() || TActorIterator<AAirBattle>(Here) || TActorIterator<ALandBattle>(Here) || TActorIterator<ASeaBattle>(Here);
+	ASeaBattle* Sea = Ids.Num() == 2 && StopsAtSea() && !bBusy ? Here->SpawnActor<ASeaBattle>(FVector::ZeroVector, FRotator::ZeroRotator) : nullptr;
+	if (!Sea)
+	{
+		PressPage(ByStaff);
+		return;
+	}
+	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
+	Sea->HandBack = [Self](const FString& EndJson)
+	{
+		if (ACampaignPlayerController* Me = Self.Get())
+		{
+			Me->AttackHandBack(EndJson);
+		}
+	};
+	SeaAttacking = Fleets;
+	LiveSea = Sea;
+	if (!Sea->BeginLiveCall(Session, TEXT("seaAttack"), FString::Printf(TEXT("[%d,%d]"), FCString::Atoi(*Ids[0]), FCString::Atoi(*Ids[1]))))
+	{
+		// (nothing to fight: the enemy is not found, or makes for port. The order is given, and its answer says which)
+		Sea->HandBack = nullptr;
+		Sea->Destroy();
+		LiveSea.Reset();
+		SeaAttacking.Reset();
+		PressPage(ByStaff);
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+	UE_LOG(LogTheater, Display, TEXT("Sea: his own attack (%s) opened, the fleet his"), *Fleets);
+	// The card's order goes ahead: a split made for it stands (AttackFleetWith), and the card is put away.
+	HeldBackSquadron = HeldBackFrom = INDEX_NONE;
+	HeldBackCard.Reset();
+	ClosePage();
+}
+
+void ACampaignPlayerController::AttackHandBack(const FString& EndJson)
+{
+	LiveSea.Reset();
+	const FString Fleets = SeaAttacking;
+	SeaAttacking.Reset();
+	FCampaignSession* Session = GetSession();
+	if (Fleets.IsEmpty() || !Session || !Map.IsValid())
+	{
+		return; // (the war it belonged to has gone from the table: ForgetSea)
+	}
+	const bool bFought = !EndJson.IsEmpty() && EndJson != TEXT("null");
+	if (!bFought)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea: his attack (%s) closed with no result; his staff fights it"), *Fleets);
+	}
+	FString Note, Next;
+	TArray<FSortie> Sorties;
+	FActExtras Extras;
+	const bool bOk = Session->Act(FString::Printf(TEXT("fleetattack:%s%s"), *Fleets, bFought ? TEXT("") : TEXT(":staff")), INDEX_NONE, Note, &Sorties, &Next, &Extras);
+	ShowWar(Session->GetView(), TArray<FCorpsMove>());
+	RefreshOrders();
+	if (!Note.IsEmpty())
+	{
+		Notify(Note, 12.0);
+	}
+	if (bOk)
+	{
+		ShowSeaFight(Extras, !bFought);
+	}
 }

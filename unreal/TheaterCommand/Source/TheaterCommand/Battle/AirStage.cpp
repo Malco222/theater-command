@@ -2386,10 +2386,7 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		return;
 	}
 	Ship->Hits++;
-	if (Wakes.IsValid())
-	{
-		Wakes->Fleet.Struck(Id, TCHAR_TO_UTF8(*Strike)); // (and she loses some of her way)
-	}
+	WakeStruck(Id, Strike);
 	if (Ship->FirstHitAt < 0.0)
 	{
 		Ship->FirstHitAt = Now;
@@ -3357,6 +3354,14 @@ void AAirStage::LightWakes(double Sun, double Sky)
 	WakeInk->SetVectorParameterValue(TEXT("Deep"), FLinearColor(0.004f * Mirrored, 0.011f * Mirrored, 0.016f * Mirrored, 1.0f));
 }
 
+void AAirStage::WakeStruck(int32 Id, const FString& Strike)
+{
+	if (Wakes.IsValid())
+	{
+		Wakes->Fleet.Struck(Id, TCHAR_TO_UTF8(*Strike));
+	}
+}
+
 void AAirStage::LayWakes(double Now)
 {
 	FStageWakes& W = *Wakes;
@@ -3524,7 +3529,7 @@ void AAirStage::Advance(double Now)
 		LieOf(*Ship, Lie);
 		return true;
 	});
-	if (ScarredSteel())
+	if (ScarredSteel() || bGunsOut)
 	{
 		LayScars(Now);
 	}
@@ -3801,6 +3806,14 @@ void AAirStage::LayScars(double Now)
 				OnHouse = FVector(Left.Mine.X - Pivot.X, Left.Mine.Y - Pivot.Y, Left.Mine.Z);
 				House = ShipScarCore::OnHouse(static_cast<float>(OnHouse.X), static_cast<float>(OnHouse.Y), static_cast<float>(OnHouse.Z), Low, High) ? K : INDEX_NONE;
 			}
+		}
+		if (bGunsOut && Left.What == FShipLooks::FMark::EWhat::Burst)
+		{
+			GunsStruckBy(*Ship, Left.Row, Left.Mine, House);
+		}
+		if (!ScarredSteel())
+		{
+			continue;
 		}
 		if (House != INDEX_NONE)
 		{
@@ -4235,6 +4248,15 @@ bool AAirStage::Turrets(int32 Id, TArray<FStageTurret>& Out) const
 		Each.Rest = Gun.Rest;
 		Each.Least = Gun.Least;
 		Each.Most = Gun.Most;
+		Each.LiftLeast = Gun.LiftLeast;
+		if (const UMeshComponent* Mount = Gun.Mount.Get())
+		{
+			// (her frame has her bow toward -X and her starboard toward -Y)
+			const FVector Pivot = Mount->GetRelativeLocation() / UnitsPerMetre;
+			Each.Fore = -Pivot.X;
+			Each.Right = -Pivot.Y;
+			Each.Up = Pivot.Z + Mount->CalcBounds(FTransform::Identity).GetBox().Max.Z / UnitsPerMetre;
+		}
 	}
 	return Out.Num() > 0;
 }

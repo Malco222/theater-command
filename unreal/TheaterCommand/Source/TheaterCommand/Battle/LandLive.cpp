@@ -348,6 +348,14 @@ namespace
 		// (and those guns turn: Battle/ShipGunMounts, AAirStage::SetGunsTurn; needs flyShipGuns and flyFineShips. Off here and in
 		// Release2Ship.cpp until the owner has picked it; -TheaterAirShipGunsTurn on for a run, -TheaterAirNoShipGunsTurn off.)
 		{ TEXT("flyShipGunsTurn"), TEXT("Ships' machine guns follow the planes"), TEXT("In the battle in the air, the light guns of the ships near you swing round and lift after the plane they fire at, and hold their fire until the barrels are on it. Needs the two switches Ships' machine guns up close and the finer ships. Off: the guns stand still while they fire."), TEXT("TheaterAirNoShipGunsTurn"), false, TEXT("TheaterAirShipGunsTurn") },
+		// (and the bigger guns: Battle/ShipSideGuns, AAirStage::SetSideGuns; needs flyShipGunsTurn. The owner, 26 December 2026: "make
+		// sure all cannons can move around and shoot in a realistic range of motion". Off here; Release2Ship.cpp ships it on;
+		// -TheaterAirShipSideGuns on for a run, -TheaterAirNoShipSideGuns off.)
+		{ TEXT("flyShipSideGuns"), TEXT("Ships' cannons follow the planes"), TEXT("In the battle in the air, the cannons along a ship's sides swing round and lift after the plane they fire at, as far as the real ones could, and destroyers point their main guns at it. A cannon that can't point there holds its fire. Needs the switch Ships' machine guns follow the planes. Off: those cannons stand still, and their shots flash from the deck."), TEXT("TheaterAirNoShipSideGuns"), false, TEXT("TheaterAirShipSideGuns") },
+		// (and one that is hit is out: Battle/ShipGunReach, AAirStage::SetGunsOut; needs flyShipGuns and flyFineShips. The owner, 26
+		// December 2026: "if a gun is hit it is then out of commission and cant keep shooting". Off here; Release2Ship.cpp ships it
+		// on; -TheaterAirShipGunsOut on for a run, -TheaterAirNoShipGunsOut off.)
+		{ TEXT("flyShipGunsOut"), TEXT("Ships' guns that are hit stay silent"), TEXT("In the battle in the air, a gun on a ship that a bomb or a shell strikes, or bursts beside, never fires again: it stands knocked aside with its barrels down. Needs the two switches Ships' machine guns up close and the finer ships. Off: every gun fires on until the ship goes down."), TEXT("TheaterAirNoShipGunsOut"), false, TEXT("TheaterAirShipGunsOut") },
 		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
 		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
 		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
@@ -1099,7 +1107,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyTroops, flyNight, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyTroops, flyNight, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

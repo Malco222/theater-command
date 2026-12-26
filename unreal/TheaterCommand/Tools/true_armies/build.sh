@@ -3,10 +3,10 @@
 ARMIES="$ROOT/Tools/true_armies"
 JOBS="${JOBS:-4}"
 CXX="${CXX:-g++}"
-FILES=(Battle/AirGrit Battle/AirLooks Battle/Fates Battle/LandKit Battle/LandTeamGun Battle/ModelText Battle/ShipPaintCore Campaign/ArmyPiece
+FILES=(Battle/AirGrit Battle/AirLooks Battle/CardShip Battle/Fates Battle/LandKit Battle/LandTeamGun Battle/ModelText Battle/ShipPaintCore Campaign/ArmyPiece
   Campaign/BargainFeed Campaign/BargainLook Campaign/CampaignAircraft Campaign/CampaignCamps Campaign/CampaignClimate Campaign/CampaignFilmLook
   Campaign/CampaignGround Campaign/CampaignMapData Campaign/CampaignMiniatures Campaign/CampaignShips Campaign/CampaignSoldiers
-  Campaign/CampaignTerrain Campaign/CampaignTrueArmies Campaign/CampaignUnitTable Campaign/CampaignVehicles Campaign/CampaignWorldRivers
+  Campaign/CampaignTerrain Campaign/CampaignTrueArmies Campaign/CampaignTrueShips Campaign/CampaignUnitTable Campaign/CampaignVehicles Campaign/CampaignWorldRivers
   Campaign/OwnMachines)
 
 # The engine's headers that only forward to the stand-ins.
