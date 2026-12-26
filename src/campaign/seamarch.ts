@@ -202,13 +202,14 @@ const monthOf = (c: Corps, cost: number): number => Math.ceil((cost % LAST) / of
 
 /**
  * The order over the sea to one place, or null where there is none: no harbour, no ships, no way by sea, or a road that
- * leads there. `keep`: only by the harbour and the port an order already given goes by.
+ * leads there. `keep`: only by the harbour and the port an order already given goes by. `shut`: harbours that will have no room for it.
  */
-export function seaMarchTo(g: Game, c: Corps, to: number, ground: Ground, keep?: { quay: number; port: number }): SeaMarch | null {
+export function seaMarchTo(g: Game, c: Corps, to: number, ground: Ground, keep?: { quay: number; port: number }, shut?: ReadonlySet<number>): SeaMarch | null {
   const r = g.regions[to];
   if (!r || ground.has(to) || !allied(g, c.nat, r.ctrl) || cannot(g, c)) return null;
   return seaReading(g, () => {
     const shore = portsTo(g, c, to, ground);
+    for (const p of shut ?? []) shore.delete(p);
     if (keep && !shore.has(keep.port)) return null;
     const ports = portsOver(g, c, ground, keep ? new Set([keep.port]) : shore, keep?.quay);
     if (!ports.size) return null;

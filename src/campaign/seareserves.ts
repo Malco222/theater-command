@@ -12,10 +12,11 @@
 //
 // The player's own, as reserves.ts is: no computer country reads it and nothing is ordered that he has not pressed for.
 import { skyKept, skyReadingKept } from './air';
-import { allied, atWar, fights, roomForAll } from './game';
+import { allied, atWar, fights, placed, roomForAll } from './game';
 import { SHORE_RISK, pull } from './goodshores';
 import { farGround, orderSeaMarch, waitsForShips } from './marches';
 import { NAVY, foeShores, landingRisk, liftLeft, seaKept, seaPathTo, seaReadingKept, seaSearch } from './navy';
+import { fits } from './islands';
 import { harbourShut } from './neutralports';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
 import { seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
@@ -111,19 +112,39 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0 && (!fed || !!fed[f.region])).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), send: [] as SeaWay[] }));
   const want = (x: (typeof places)[number]): number => x.f.weight / (weigh(x.f.held) + weigh(x.f.coming) + weigh(x.send.map((w) => w.c)) + 1);
   // (One look at the map for corps of one kind in one place: what the ships can do for one they can do for the next.)
-  const looks = new Map<string, { ground: ReturnType<typeof farGround>; months: Map<number, number>; ways: Map<number, SeaMarch | null> }>();
+  const looks = new Map<string, { ground: ReturnType<typeof farGround>; months: Map<number, number>; ways: Map<string, SeaMarch | null> }>();
   const look = (c: Corps): NonNullable<ReturnType<typeof looks.get>> => {
     const key = `${c.reg}|${c.kind}|${c.ap}`;
     let l = looks.get(key);
     if (!l) { const ground = farGround(g, c); looks.set(key, (l = { ground, months: seaMarches(g, c, ground), ways: new Map() })); }
     return l;
   };
+  /**
+   * The harbour a corps goes by that has no room for it behind those sent before it, or -1: a corps that sails this month stands on
+   * that quay until the next, and an order is refused by the same count (navy.ts whyNotQuay). (America, December 1943: SHIP 6 CORPS OUT
+   * to Rome and Tuscany, both by Anzio, whose quay took three; "3 corps could not go: there is no such road to Tuscany".)
+   */
+  const full = (c: Corps, way: SeaMarch): number => {
+    const before = places.flatMap((x) => x.send).filter((o) => o.way.sails <= 0 && o.c !== c);
+    for (const p of new Set([way.port, ...(way.sails <= 0 ? [way.via] : [])])) {
+      const there = before.filter((o) => o.way.via === p).map((o) => o.c), r = g.regions[p];
+      if (there.length && !fits(g, r, me, [c], { rows: placed(g, r, me).length + there.length, with: there })) return p;
+    }
+    return -1;
+  };
   const wayTo = (c: Corps, to: number): SeaWay | null => {
-    const l = look(c), n = l.months.get(to);
+    const l = look(c), n = l.months.get(to), shut = new Set<number>();
     if (n === undefined || n > SEA_FAR) return null;
-    let way = l.ways.get(to);
-    if (way === undefined) l.ways.set(to, (way = seaMarchTo(g, c, to, l.ground)));
-    return way && way.risk < SEA_SAFE ? { c, way, months: way.arrives } : null;
+    for (;;) {
+      const key = `${to}|${[...shut].join()}`;
+      let way = l.ways.get(key);
+      if (way === undefined) l.ways.set(key, (way = seaMarchTo(g, c, to, l.ground, undefined, shut)));
+      if (!way || way.risk >= SEA_SAFE || way.arrives > SEA_FAR) return null;
+      const p = full(c, way);
+      if (p < 0) return { c, way, months: way.arrives };
+      if (p !== way.port) return null;
+      shut.add(p);
+    }
   };
   /** Whether the place would fall before a corps that takes longer than a month could stand in it (SEA_LOST). */
   const lost = (x: (typeof places)[number]): boolean => x.f.weight > SEA_LOST * (weigh(x.f.held.filter((c) => c.kind !== 'fort')) + weigh(x.f.coming));
