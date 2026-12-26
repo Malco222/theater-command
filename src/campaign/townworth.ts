@@ -16,6 +16,7 @@ import { BUDGET, budgeted, ledger, needsOf, provinceYield, type Ledger } from '.
 import { HOSP, hospOn } from './fieldhospitals';
 import { allied } from './game';
 import { sightOf } from './intel';
+import { islandOf } from './islands';
 import { foesBeside, weight } from './openground';
 import { whatIf } from './look';
 import { keepsStores } from './resources';
@@ -211,10 +212,14 @@ export function lookAtTowns(g: Game, nat: string, needs: TownNeeds, b: TownBooks
   const all: WorthOffer[] = [], farms: WorthOffer[] = [], free = new Set<number>();
   for (const r of g.regions) {
     if (r.ctrl !== nat || buildersFull(g, nat, r.id)) continue;
+    // (Nobody buys, sells or ploughs on an atoll, whatever the books say: he can build there himself, but it is not advised. Japan,
+    // late 1940: his staff spent 2,700 on market halls at Ulithi, on Marcus Island and in the Eastern Marshalls.)
+    const islet = !!islandOf(g, r)?.islet;
     for (const l of CIVIC.lines) {
       const has = civicLevel(g, l.id, r.id);
       if (has >= TOP || whyNotCivic(g, nat, r, l.id) !== null) continue;
       free.add(r.id);
+      if (islet && l.id !== 'hospital') continue;
       const men = l.id === 'hospital' ? wards?.get(r.id) ?? 0 : 0;
       const pays = !!(l.money || l.tax || l.occupiedShare || (l.sup && !b.keeps));
       if (!pays && !(l.sup && needs.farms > 0) && men < TOWN_WORTH.wounded) continue;
