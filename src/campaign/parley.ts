@@ -1017,14 +1017,15 @@ export interface WayOut { cards: ParleyCard[]; will: number; tone: 0 | 1 | 2 }
  * (Peace at a price.) The late wars' playtest of 26 December 2026: Japan lost Tokyo in January 1944 with America and
  * Britain both naming a price on PEACE TALKS. The list never said so, a player who read only the list fell in March
  * 1945, and one who paid stood to the end of 1945. Null while his country bears the war well, and where the only
- * enemies with a price are too small to matter (a great war is not ended by a peace with Nepal). `cards`: parleyView's.
+ * enemies with a price are too small to matter (a great war is not ended by a peace with Nepal). `cards`: parleyView's;
+ * given as a question, they are asked for only once his country is known to be losing (speed, 26 December 2026).
  */
-export function wayOut(g: Game, cards: ParleyCard[]): WayOut | null {
+export function wayOut(g: Game, cards: ParleyCard[] | (() => ParleyCard[])): WayOut | null {
   const me = player(g);
   if (!me || !cedeOn(g)) return null;
   const will = 1 - collapseScore(g, me.id) / me.resilience;
   if (will > CEDE.losing) return null;
-  const least = CEDE.counts * fieldArmy(g, me.id), open = cards.filter((c) => c.cede?.deal && fieldArmy(g, c.nat) >= least);
+  const least = CEDE.counts * fieldArmy(g, me.id), open = (typeof cards === 'function' ? cards() : cards).filter((c) => c.cede?.deal && fieldArmy(g, c.nat) >= least);
   return open.length ? { cards: open, will, tone: will <= CEDE.closed ? 2 : will <= CEDE.closing ? 1 : 0 } : null;
 }
 
@@ -1866,8 +1867,29 @@ export function parleyHas(g: Game): boolean {
   return parleyFalls(g).length > 0;
 }
 
+/**
+ * (Speed, 26 December 2026.) What the chief's list asks of the talks at every click, short of drawing every enemy's card
+ * with its price, its ground and its fleets: whether an offer stands among parleyView's cards, and the enemies about to
+ * give up, the talks' own first and then those there are no talks with, as parleyView's cards and falls say it.
+ */
+export function parleyOffered(g: Game): boolean {
+  const me = player(g);
+  return !!me && !silent(g) && truceOn(g) && parleyFoes(g).some((y) => g.flags[oKey(me.id, y)] !== undefined);
+}
+export function parleyDue(g: Game): { name: string; line: string }[] {
+  const me = player(g);
+  if (!me || silent(g) || !truceOn(g)) return [];
+  const talks = parleyFoes(g).map((y) => ({ y, f: fallRead(g, me.id, y) })).filter((x) => x.f?.due).map((x) => ({ name: nameOf(g, x.y, true), line: x.f!.line }));
+  return [...talks, ...parleyFalls(g).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))];
+}
+
 /** Everything of the rule the player can read today: the talks with each enemy it reads, the truces he stands in, and the enemies near their end with whom there are no talks. Null where the rule does not read or he has none of them. */
 export function parleyView(g: Game): ParleyView | null {
+  // (Speed, 26 December 2026: the chief's list asks for it three times, and each time every enemy's card was read anew.)
+  const L = lookAt(g);
+  return L ? L.once('parley view', () => viewNow(g)) : viewNow(g);
+}
+function viewNow(g: Game): ParleyView | null {
   const me = player(g);
   if (!me || silent(g) || !truceOn(g)) return null;
   const cards = parleyFoes(g).map((y) => parleyCard(g, y)).filter((c): c is ParleyCard => !!c);

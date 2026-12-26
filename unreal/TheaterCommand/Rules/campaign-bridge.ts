@@ -116,7 +116,7 @@ import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAi
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls, customRules, seaRules } from './custom-bridge';
-import { KEEP_REPORTS, KEEP_SEA, crossesToWhole, keepAir, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
+import { KEEP_REPORTS, KEEP_SEA, copyGame, crossesToWhole, keepAir, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
 import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
@@ -202,7 +202,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, anyWarSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, anyWarSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -7783,7 +7783,7 @@ function dryWar(s: Game, ons: string[]): { war: Game; enemies: string[]; allies:
   if (dryMemo && dryMemo.g === s && dryMemo.key === key) return dryMemo.out;
   let out: { war: Game; enemies: string[]; allies: string[] } | null = null;
   try {
-    const war = loadGame(saveGame(s));
+    const war = copyGame(s);
     if (war) {
       const before = new Set(s.nations[me].atWar);
       const done = todo.filter((x) => orderDeclare(war, x));
@@ -8382,7 +8382,7 @@ function truceRows(s: Game): TodoRow[] {
  * sign for: a standing job at first, amber once his country's will is running out, red in the last months before they
  * name none. A press opens PEACE TALKS. Null while he is not losing, or nobody that matters names a price.
  */
-function wayOutRow(s: Game, cards: ParleyCard[]): TodoRow | null {
+function wayOutRow(s: Game, cards: () => ParleyCard[]): TodoRow | null {
   const o = wayOut(s, cards);
   if (!o) return null;
   const T = CEDE.says, who = signers(o.cards), one = parleyWords(T.outChip, { NAME: who[0].toUpperCase() });
@@ -9335,7 +9335,8 @@ function todoRows(s: Game): TodoRow[] {
   if (!out.some((r) => r.k === 'page:goods')) try { const row = bidsRow(s); if (row) out.push(row); } catch { /* rules without the sales */ }
   // (Release 2, parley.ts) An enemy's offer of peace that stands: it is withdrawn the month it no longer holds.
   if (parleyHas(s)) {
-    const offers = (parleyView(s)?.cards ?? []).filter((c) => c.offer);
+    // (Speed, 26 December 2026: every enemy's card is drawn only where an offer stands or he is losing; this list goes with every click.)
+    const offers = parleyOffered(s) ? (parleyView(s)?.cards ?? []).filter((c) => c.offer) : [];
     if (offers.length) {
       // (The campaign playtest of 26 December 2026, find 7.) One that brings home ground of his back leads the list, in red:
       // no order he can give this month wins him as much, and it is withdrawn the month the enemy takes more.
@@ -9351,14 +9352,13 @@ function todoRows(s: Game): TodoRow[] {
       });
     } else {
       // (The late wars' playtest of 26 December 2026.) Nobody offers him peace, and he is losing: who would sign for a price.
-      const row = wayOutRow(s, parleyView(s)?.cards ?? []);
+      const row = wayOutRow(s, () => parleyView(s)?.cards ?? []);
       if (row) out.push(row);
     }
     // (The playtest by hand of 25 December 2026: nothing on the list in the month before Japan gave up.) An enemy
     // about to give up with no treaty: one row, which opens the room that says why. Rare: the fall's own check must
     // read that it would end this month.
-    const v = parleyView(s);
-    const due = [...(v?.cards ?? []).filter((c) => c.fallDue).map((c) => ({ name: c.name, line: c.fall })), ...(v?.falls ?? []).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))];
+    const due = parleyDue(s);
     if (due.length) out.push({ k: 'page:peace', t: due.length === 1 ? parleyWords(PARLEY.says.fallChip, { NAME: due[0].name.toUpperCase() }) : parleyWords(PARLEY.says.fallChipMany, { n: due.length }), tip: due.map((x) => x.line).join(' ') });
   }
   // (Release 2, commoncause.ts) A bloc that fights his small country's enemy would take it in: three months, then it is old news.
@@ -10469,7 +10469,7 @@ function warFleetAttack(id: number, target: number, staying = '') {
   if (!me || !t || t.nat === me) return { ok: false, declare: false, why: '' };
   if (atWar(s, me, t.nat)) return { ok: true, declare: false, why: whyNotFleetAttack(s, id, target) ?? '' };
   if (!humanUp(s) || allied(s, me, t.nat) || !declarable(s).includes(t.nat)) return { ok: true, declare: false, why: '' };
-  const war = loadGame(saveGame(s));
+  const war = copyGame(s);
   if (!war || !orderDeclare(war, t.nat)) return { ok: false, declare: true, why: '' };
   const take = shipsLeftBehind(staying);
   if (Object.keys(take).length && orderSplit(war, id, take) < 0) {
