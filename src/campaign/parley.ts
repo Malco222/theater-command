@@ -1479,6 +1479,8 @@ export interface ParleyCard {
   hold?: string;
   /** (The same switch as the price.) The dominions that sign with it: "Canada and Australia sign when Britain does." Absent where there are none. */
   with?: string;
+  /** Those dominions by name, the largest army first: a count of the countries a peace ends the war with reads them too. Absent where there are none. */
+  beside?: string[];
   /** The whole of it in plain lines, for an interface that draws lines. */
   lines: string[];
 }
@@ -1661,7 +1663,7 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
     ...(signs || offer ? terms : []),
     ...(price ? [price] : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, price, ...(cede ? { cede } : {}), ...(hold ? { hold } : {}), ...(with_ ? { with: with_ } : {}), lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, price, ...(cede ? { cede } : {}), ...(hold ? { hold } : {}), ...(with_ ? { with: with_, beside: beside.map((n) => nameOf(g, n, true)) } : {}), lines };
 }
 
 /** The talks with y once the great war is over, as the player reads them: the terms today, and what holding on would win him. */
@@ -1682,7 +1684,7 @@ function afterCard(g: Game, x: string, y: string, a: AfterRead): ParleyCard {
   // (And, as on any card: who signs with it, whether its end is near with no treaty at all, and what the peace does to his money.)
   const beside = led(g, y, x), with_ = beside.length ? fill(CEDE.says.with, { names: names(g, beside, true), sign: beside.length > 1 ? CEDE.says.signMany : CEDE.says.sign, name: words.name }) : '';
   const fell = fallRead(g, x, y), fall = fell?.line ?? '', price = a.terms ? peacePurse(g, x, wars(g, x, y).filter(([c]) => c === x).map(([, b]) => b)) : '', counted = counts && till === null ? months : '';
-  return { nat: y, name: words.Name, label, rows, ledger: [], n, of, months: counted, late: '', then, signs: !!a.terms, offer, offered: fill(T.offered, words), ...(a.terms ? { tips: { ask: tip, accept: tip, chip: fill(T.chipTip, { Names: words.Name }) } } : {}), after: true, moves, terms, price, fall, ...(fell?.due ? { fallDue: true } : {}), ...(with_ ? { with: with_ } : {}),
+  return { nat: y, name: words.Name, label, rows, ledger: [], n, of, months: counted, late: '', then, signs: !!a.terms, offer, offered: fill(T.offered, words), ...(a.terms ? { tips: { ask: tip, accept: tip, chip: fill(T.chipTip, { Names: words.Name }) } } : {}), after: true, moves, terms, price, fall, ...(fell?.due ? { fallDue: true } : {}), ...(with_ ? { with: with_, beside: beside.map((n) => nameOf(g, n, true)) } : {}),
     lines: [label, ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.`), ...(counted ? [`${cap(counted)}.`] : []), offer ? fill(T.offered, words) : then, ...(with_ ? [with_] : []), ...(fall ? [fall] : []), ...terms, ...(price ? [price] : [])] };
 }
 
