@@ -160,6 +160,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'house', k: '^page:trade$', t: '', key: null, by: 'there', why: '', told: 'A country was ready to sign a trade agreement, and a trading house of yours was free.' },
   { id: 'airfield', k: '^field:', t: '', key: null, by: 'there', why: '' },
   { id: 'ruins', k: '^page:repairs$', t: '', key: null, by: 'there', why: '' },
+  // (The second night of whole campaigns, 26 December 2026, find 12; the bridge's bombed-row.ts.) Raids go on for years: told once, and no stop.
+  { id: 'bombed', k: '^goto:', t: '^BOMBERS KEEP HITTING ', key: null, by: 'there', why: '', told: '{t}.' },
   { id: 'uncovered', k: '^page:spies$', t: 'UNCOVERED$', key: 'list', by: 'count', why: '{t}.' },
   { id: 'spies', k: '^page:spies$', t: '', key: null, by: 'there', why: '' },
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },

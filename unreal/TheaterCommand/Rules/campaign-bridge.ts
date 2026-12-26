@@ -258,6 +258,7 @@ import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound,
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { armourHalf, armourWords } from './moves-armour';
+import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { eachOnce, nobodyFrees, watchersMonth } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
@@ -9557,6 +9558,8 @@ function todoRows(s: Game): TodoRow[] {
       cls: 'ruins', n: ruins.length, said: `${ruins.length > 1 ? `${ruins.length} towns are` : `${ruins[0].town} is`} ${word === 'IN RUINS' ? 'in ruins' : 'damaged'} (DAMAGED TOWNS)`,
     });
   }
+  // (bombed-row.ts) And a town of his that enemy bombers come back to, where one more battery would stop a part of it.
+  try { const bombed = bombedRow(s); if (bombed) out.push(bombed); } catch { /* no reports of raids */ }
   // (Release 2, the spies thread of 24 November 2026: Brian played and saw no spies.) The secret service asks for him
   // while an enemy agent his hunters uncovered is still at large, and in the month his network opens the war.
   try {
