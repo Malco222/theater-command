@@ -82,7 +82,7 @@ int main(int Count, char** Words)
 		// (worn out with most of it still steady: spent, in the aim's line and in the question's heading, on either side)
 		struct Gone { int Broke; const char* Reason; int Me; const char* Says; const char* Head; };
 		for (const Gone& Each : { Gone{ 1, "worn", 0, "THEIR ARMY GIVES UP THE GROUND", "The Soviet army gives up the ground." }, Gone{ 0, "worn", 1, "THEIR ATTACK IS CALLED OFF", "The Soviet army calls off its attack." },
-			Gone{ 1, "worn", 1, "YOUR ARMY GIVES UP THE GROUND", "The Soviet army gives up the ground." }, Gone{ 0, "worn", 0, "YOUR ATTACK IS CALLED OFF", "The Soviet army calls off its attack." },
+			Gone{ 1, "worn", 1, "YOUR ARMY GIVES UP THE GROUND", "The Soviet army gives up the ground." }, Gone{ 0, "worn", 0, "YOUR ATTACK CAN'T GO ON", "The Soviet army calls off its attack." },
 			Gone{ 1, "running", 0, "THEIR ARMY HAS BROKEN", "The Soviet army has broken." }, Gone{ 0, "", 1, "THEIR ARMY HAS BROKEN", "The Soviet army has broken." } })
 		{
 			LandFeed::Recording Day = Live(Each.Me);
@@ -107,7 +107,7 @@ int main(int Count, char** Words)
 		Rec.After = 0;
 		Same(LandHudWords::AimAt(Rec, 119.0, false).Line(), "BREAK THEIR ARMY" + Dot + "4:01 LEFT", "the same with no pursuit");
 		struct Ended { int Me; const char* Winner; const char* How; const char* Says; };
-		for (const Ended& Each : { Ended{ 0, "def", "rout", "YOUR ARMY HAS BROKEN" }, Ended{ 0, "att", "destroyed", "THEIR ARMY HAS BROKEN" }, Ended{ 0, "def", "spent", "YOUR ATTACK IS CALLED OFF" },
+		for (const Ended& Each : { Ended{ 0, "def", "rout", "YOUR ARMY HAS BROKEN" }, Ended{ 0, "att", "destroyed", "THEIR ARMY HAS BROKEN" }, Ended{ 0, "def", "spent", "YOUR ATTACK CAN'T GO ON" },
 			Ended{ 1, "def", "spent", "THEIR ATTACK IS CALLED OFF" }, Ended{ 0, "att", "spent", "THEIR ARMY GIVES UP THE GROUND" }, Ended{ 1, "att", "spent", "YOUR ARMY GIVES UP THE GROUND" },
 			Ended{ 0, "def", "withdrew", "YOUR ARMY HAS WITHDRAWN" }, Ended{ 0, "att", "withdrew", "THEIR ARMY HAS WITHDRAWN" }, Ended{ 0, "att", "time", "THE DAY IS OVER" }, Ended{ 1, "att", "time", "THE DAY IS OVER" },
 			Ended{ 0, "att", "objective", "THE BATTLE IS DECIDED" } })
@@ -296,8 +296,8 @@ int main(int Count, char** Words)
 		if (Day.Units.size() == 4)
 		{
 			Same(Day.Units[0].Word, "HARDEST HIT", "the hardest hit");
-			Same(Day.Units[1].Word, "STEADY", "a steady one");
-			Same(Day.Units[2].Word, "BROKE", "one that ran");
+			Same(Day.Units[1].Word, "FELL BACK", "a steady one of an army that lost the field");
+			Same(Day.Units[2].Word, "FLED", "one that ran");
 			Same(Day.Units[3].Word, "NEVER FIRED", "one that never fired");
 			Check(!Day.Units[0].bBest && Day.Units[1].bBest && !Day.Units[1].bMarked && Day.Units[3].bMarked, "who is marked");
 		}
@@ -310,9 +310,69 @@ int main(int Count, char** Words)
 		Rec.Blocks.back().bJoins = false;
 		Fire(14, 1, LandFeed::Result::Miss, 1);
 		Same(LandHudWords::DayOf(Rec).Tip, "", "nothing to say");
-		for (int K = 0; K < 3; ++K) Tell(Rec, 10.0 * K, "flanked", "def", 11, "11th Infantry Division is hit from the flank.");
+		// (hit from the side: units, not times, at least two and a third of them, and only while both armies fought)
+		const std::string Flank = " were hit from the side or from behind, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
+		for (int K = 0; K < 9; ++K) Tell(Rec, 1.0 * K, "flanked", "def", 11, "11th Infantry Division is hit from the flank.");
 		Tell(Rec, 40.0, "flanked", "att", 1, "1st Infantry Division is hit from the flank.");
-		Same(LandHudWords::DayOf(Rec).Tip, "Your units were hit from the side or from behind 3 times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.", "hit from the side");
+		Same(LandHudWords::DayOf(Rec).Tip, "", "one unit nine times is one unit");
+		Tell(Rec, 50.0, "flanked", "def", 12, "12th Panzer Division is hit from the flank.");
+		Same(LandHudWords::DayOf(Rec).Tip, "2 of your 4 units" + Flank, "hit from the side");
+		Rec.After = 1;
+		Rec.AfterAt = 45.0;
+		Same(LandHudWords::DayOf(Rec).Tip, "", "not those hit as the army ran");
+		Rec.After = 0;
+		{
+			LandFeed::Recording All = Rec;
+			Tell(All, 51.0, "flanked", "def", 13, "13th Infantry Division is hit from the flank.");
+			Tell(All, 52.0, "flanked", "def", 14, "14th Artillery Division is hit from the flank.");
+			Same(LandHudWords::DayOf(All).Tip, "All your units" + Flank, "every one of them");
+		}
+		// (what is left of a unit is part of its word: a fifth of its men left is not STEADY)
+		{
+			LandFeed::Recording Bled = Rec;
+			for (LandFeed::Unit& U : Bled.Views.back().Units)
+			{
+				if (U.Id == 11) U.Str = 0.21;
+				if (U.Id == 12) U.Str = 0.45;
+				if (U.Id == 14) U.Str = 0.6;
+			}
+			LandHudWords::Day Of = LandHudWords::DayOf(Bled);
+			Same(Of.Units[0].Word, "ALMOST GONE", "a fifth left");
+			Same(Of.Units[1].Word, "HARD HIT", "under a half left");
+			Same(Of.Units[3].Word, "FELL BACK", "the worst is told already");
+			Check(Of.Units[0].bMarked && Of.Units[1].bMarked && !Of.Units[3].bMarked, "and marked");
+			// (the field held: they stood)
+			Bled.Result.Winner = "def";
+			for (LandFeed::Unit& U : Bled.Views.back().Units)
+			{
+				if (U.Id == 11 || U.Id == 12) U.Str = 0.9;
+			}
+			Of = LandHudWords::DayOf(Bled);
+			Same(Of.Units[0].Word, "STEADY", "a steady unit of an army that won");
+			Same(Of.Units[3].Word, "HARDEST HIT", "the worst of them");
+			Bled.Result.Winner = "att";
+			Bled.Result.How = "objective";
+			Same(LandHudWords::DayOf(Bled).Units[0].Word, "STEADY", "a day the staff fought out: nobody was seen to leave");
+		}
+		// ---- The result's stamp: NARROW only where the losses on the card say so. ----
+		{
+			LandHudWords::Day Of;
+			Of.bShow = true;
+			auto Lost = [&Of](int His, int Theirs) { Of.MenLost[0] = His; Of.MenLost[1] = Theirs; };
+			Lost(9100, 7800);
+			Same(LandHudWords::Verdict("Close victory", Of), "A NARROW VICTORY", "a narrow one");
+			Lost(3300, 24500);
+			Same(LandHudWords::Verdict("Close victory", Of), "A VICTORY", "3,300 men against 24,500");
+			Same(LandHudWords::Verdict("Close defeat", Of), "A NARROW DEFEAT", "lost, and the enemy the worse for it");
+			Lost(24500, 3300);
+			Same(LandHudWords::Verdict("Close defeat", Of), "A DEFEAT", "no narrow defeat");
+			Same(LandHudWords::Verdict("Close victory", Of), "A NARROW VICTORY", "won, at a price");
+			Same(LandHudWords::Verdict("Decisive victory", Of), "A DECISIVE VICTORY", "the others as they are");
+			Same(LandHudWords::Verdict("Orderly withdrawal", Of), "AN ORDERLY WITHDRAWAL", "and an");
+			Of.bShow = false;
+			Same(LandHudWords::Verdict("Close defeat", Of), "A NARROW DEFEAT", "no numbers to go by");
+			Same(LandHudWords::Verdict("", Of), "", "no word, no stamp");
+		}
 		// (his attacks against the word by his pointer go before all else, once there are two, and a third of those he sent)
 		const std::string Side = LandHudWords::DayOf(Rec).Tip, Told = " where your pointer said COSTLY or A BAD TRADE. ";
 		Same(LandHudWords::DayOf(Rec, 7, 3).Tip, "You held this ground, and 3 of your 7 attacks went out" + Told + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR.", "a defence, against the word");

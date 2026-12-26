@@ -6,7 +6,7 @@
 #
 # When a sign comes and what it says is NOT the same from run to run: he thinks in the time the rules' thread has to spare, so
 # it hangs on the Mac's own speed. The steps wait for the sign itself. In the cloud three came in this battle, at about 54, 83
-# and 113 seconds of the battle's clock. The log has each: "Land opening 1 at 57.6 s: SEND THE ... AT THE ...; <why>", and
+# and 113 seconds of the battle's clock. The log has each: "Land opening 1 at 57.6 s: ATTACK THE ... WITH THE ...; <why>", and
 # "Land opening 1 taken at ..." for the answer. None at all in the whole battle: his thinking does not get enough of the
 # thread there; say so, and the row stays off.
 #

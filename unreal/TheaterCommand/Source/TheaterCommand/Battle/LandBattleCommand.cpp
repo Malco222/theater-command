@@ -2059,7 +2059,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 	// 21:27Z, as the rules' own fallBackWhy has them)
 	else if (Word == TEXT("allback") && S.Rec.After == 2)
 	{
-		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS PURSUING: TO STOP, CALL OFF THE PURSUIT" : "YOUR ARMY IS ALREADY FALLING BACK");
+		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS CHASING THEM: TO STOP, END THE CHASE" : "YOUR ARMY IS ALREADY FALLING BACK");
 	}
 	// (ALL FALL BACK is for his whole army, so it is answered before "pick up a unit first": with nothing in hand it was
 	// refused, and the button for the whole army did nothing until a unit was picked up. The R2 Mac pass of 25 November 2026.)
