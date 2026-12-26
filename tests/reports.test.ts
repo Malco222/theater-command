@@ -480,9 +480,18 @@ describe('the card that plans an attack', () => {
     // The ground, the weather and the player's own side are told as they are.
     for (const l of look.lines) if (!['Forces', 'Morale', 'Armor', 'Troops'].includes(l.label)) expect(l).toEqual(truth.lines.find((x) => x.label === l.label));
     // How good the defenders are is not known either (Version 61): the line is there, and says so.
-    const troops = look.lines.find((l) => l.label === 'Troops');
-    if (troops) { expect(troops.value).toMatch(/^Attackers [a-z ]+; how good the defenders are is not known$/); expect(troops.effect).toMatch(/identify them first/); }
-    expect(look.lines).toHaveLength(truth.lines.length);
+    // (Always there, also where they are as good as his own men: a line that is missing says so. SCREENS8-4, 26 December 2026.)
+    const troops = look.lines.find((l) => l.label === 'Troops')!;
+    expect(troops.value).toMatch(/^Attackers [a-z ]+; how good the defenders are is not known$/);
+    expect(troops.effect).toMatch(/identify them first/);
+    expect(look.lines).toHaveLength(truth.lines.length + (truth.lines.some((l) => l.label === 'Troops') ? 0 : 1));
+    // The same words in the same place, whatever they are worth.
+    const as = [0, 0.3, 0.6, 0.95].map((xp) => {
+      for (const c of truth.defenders) c.xp = xp;
+      const { lines } = attackOutlook(g, mine, poz)!;
+      return [lines.findIndex((l) => l.label === 'Troops'), lines.find((l) => l.label === 'Troops')];
+    });
+    expect(as).toEqual(as.map(() => [1, troops]));
   });
 
   // (The land battle testers, SCREENS8-1, 26 December 2026: tired men took a card's chance from 44 to 20, and no line said why.)

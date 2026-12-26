@@ -2243,6 +2243,8 @@ export interface Assessment {
    * garrison stands in the town, the guard is in this battle behind its walls, and the town falls with the field.
    */
   guard?: number;
+  /** The battles the attackers have behind them, in the ticket's words (the grand campaign): the fogged ticket says no more of either side. */
+  blooded?: string;
   /**
    * What the attack faces (the grand campaign; null everywhere else): the defence's anti-tank strength and what it is
    * made of, who pays (what each arm in the attack loses, as a multiple of the usual share), and the facts the battle
@@ -2813,6 +2815,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
         : 'Winning here wins the country round it. The town must then be stormed or starved out, unless it opens its gates',
     });
   }
+  let blooded = '';
   if (wide && defenders.length) {
     // Training and experience decide as many fights as numbers do: said in words, division for division.
     const grade = (cs: Corps[]): { worth: number; army: number; xp: number } => {
@@ -2825,13 +2828,14 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     // (Battles behind them, and no more: a new corps of the best trained army read "Green attackers", the land battle
     // testers, 26 December 2026. How well they are trained is in the line below.)
     const word = (xp: number): string => (xp < 0.2 ? 'new to battle' : xp < 0.45 ? 'with some battles behind them' : xp < 0.7 ? 'seasoned' : 'veterans');
+    blooded = `Attackers ${word(ours.xp)}`;
     if (ratio >= 1.1 || ratio <= 1 / 1.1) {
       const better = ratio > 1 ? 'defending' : 'attacking', worse = ratio > 1 ? 'attacking' : 'defending';
       const k = ratio > 1 ? ratio : 1 / ratio;
       const armyK = ratio > 1 ? theirs.army / ours.army : ours.army / theirs.army, xpK = k / armyK;
       const why = [armyK >= 1.04 ? 'the better trained and led army' : '', xpK >= 1.04 ? 'the more experienced troops' : ''].filter(Boolean);
       lines.push({
-        label: 'Troops', value: `Attackers ${word(ours.xp)}, defenders ${word(theirs.xp)}`,
+        label: 'Troops', value: `${blooded}, defenders ${word(theirs.xp)}`,
         effect: `Division for division the ${better} side is the stronger${why.length ? `, as ${listAnd(why)}` : ''}: each ${better} division counts for about ${k.toFixed(1)} ${worse} ones`,
       });
     }
@@ -3178,7 +3182,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(blooded ? { blooded } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {
