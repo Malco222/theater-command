@@ -1420,6 +1420,8 @@ uint32 FLandLive::Run()
 	bool bThinking = false, bCounsel = true;
 	double CounselAt = -1.0, RestTo = 0.0;
 	const double HeaderAt = FPlatformTime::Seconds();
+	// (tc.Speed.WideStride: how many steps at a time the drawn men are moved on)
+	LandLivePace::Stride Stride;
 	while (!bStopping.load())
 	{
 		bool bDidSomething = false;
@@ -1514,7 +1516,10 @@ uint32 FLandLive::Run()
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
 			CallFrom.store(Began);
-			const bool bStepped = Host->Call(Function, bUnseen ? FString::Printf(TEXT("[%.3f]"), To) : FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			const int32 Steps = Stride.Next(RoomT.load(), bWideAlways.load());
+			// (a stretch fought unseen moves no men, so it takes no stride)
+			const bool bStepped = Host->Call(Function, bUnseen ? FString::Printf(TEXT("[%.3f]"), To)
+				: Steps > 1 ? FString::Printf(TEXT("[%.3f,50,%d]"), To, Steps) : FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
 			CallFrom.store(0.0);
 			if (!bStepped)
 			{
@@ -1552,6 +1557,12 @@ uint32 FLandLive::Run()
 				}
 				FScopeLock Hold(&HeaderGate);
 				ResultJson = Over;
+			}
+			if (!bUnseen)
+			{
+				Stride.Took(Ms, T - Now); // (what the watched fight takes: a stretch unseen is a fortieth of it)
+				SecondStepMs.store(Stride.Ms);
+				StrideT.store(Steps);
 			}
 			Deltas.Enqueue(MoveTemp(Delta));
 			FoughtT.store(T);

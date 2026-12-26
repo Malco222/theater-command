@@ -322,6 +322,17 @@ class APlayerController;
  *                         as before. 1: left while it is put away, and done once with the last view asked as it is
  *                         brought back, which is what a land battle has asked for itself since November (HoldUpdates).
  *                         The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.EasePace     0 (default): a live land battle's clock runs at the speed asked into the end of what the rules
+ *                         have decided, and stands there until the next half second of battle is in, as before. 1: above
+ *                         x1 it slows as what is decided runs short (ALandBattle::LiveClock, LandLivePace::Ease), so a
+ *                         battle too big for x4 flows at the pace its rules can hold. Why: Tula on the Mac, 22 December
+ *                         2026, 28 units at x4, the rules 250 to 300 ms over each half battle second where 250 are
+ *                         there; campaign battles hold twice as many units. Off until the Mac has timed it.
+ *   tc.Speed.WideStride   0 (default): a live land battle's drawn men are moved on and looked at every step of the rules,
+ *                         as before. 1: above x1, every other step while the rules take more than seven tenths of the
+ *                         time there is (LandLivePace::Stride, Drill.wide in src/battle/land/drill.ts): 57 to 71 % of
+ *                         the rules' time in the cloud, and the fight the same to the letter (Tools/land_live/pace.sh).
+ *                         2: every other step always, to measure. Off until the Mac has timed it.
  *   tc.Speed.SeaAside     0 (default): a sea battle lays its foam and marks (ASeaBattle::DrawMarks) and draws the
  *                         effects kit's frame (FBattleEffects::Tick) one after the other on the game thread, as
  *                         before. 1: the kit draws on another core (TickBegin, TickEnd, as an air and a land battle have
@@ -862,6 +873,8 @@ namespace TheaterSpeed
 	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate); // (tc.Speed.SteadyGlide) the log's line when a long frame fell in a calm travel with a way still to go
 	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
 	bool SeaAside(); // (tc.Speed.SeaAside) a sea battle's effects kit drawn on another core while its foam is laid: false one after the other, as before
+	bool EasePace(); // (tc.Speed.EasePace) a live land battle's clock above x1 slows while what the rules have decided runs short: false it runs into the end of it and stands, as before
+	int32 WideStride(); // (tc.Speed.WideStride) a live land battle's drawn men above x1: 0 moved on at every step of the rules, as before, 1 every other one while the rules are short of time, 2 every other one always
 	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before

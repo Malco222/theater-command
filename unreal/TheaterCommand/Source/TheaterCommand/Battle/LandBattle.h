@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/BattleOpening.h"
+#include "Battle/LandLivePace.h"
 #include "Effects/BattleEffects.h"
 #include "Effects/WeatherFall.h"
 #include "GameFramework/Actor.h"
@@ -1151,6 +1152,9 @@ private:
 	double LiveWaited = 0.0;
 	/** Real seconds the clock has waited on the rules this time; whether they have stopped (and it was said). */
 	double LiveHeld = 0.0;
+	/** (tc.Speed.EasePace) The clock slowed while what is decided runs short; and what it was asked for and gave, for the log. */
+	LandLivePace::Ease LiveEase;
+	LandLivePace::Tally LiveTally;
 	bool bLiveBroken = false;
 	/** (release 1.5) RealT when the rules stopped mid-fight: a few seconds on, the field closes with no result (LiveWayOut). */
 	double LiveBrokenAt = -1.0;
