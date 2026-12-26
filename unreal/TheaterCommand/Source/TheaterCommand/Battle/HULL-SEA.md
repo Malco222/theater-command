@@ -34,7 +34,8 @@ A frame: `ShipsSea->Step` (the waves set to now), `Show.Advance` (each ship asks
 ## For the spray
 
 `FHullSeaScene::TakeHits` gives each wave that struck hard since it was last asked: place, way out, strength 0 to 1, how fast the water
-went up. `Show.Ridden()` says that the waves carry the ships, so how often a ship meets them is already in her pitch
+went up. `FHeavyWeather::Step` takes them, and nothing else may, for one reader empties the list: each throws a sheet of water off her
+side there (`SEA-SPLASH.md`, "A wave on a ship's side"). `Show.Ridden()` says that the waves carry the ships, so how often a ship meets them is already in her pitch
 (`FleetSpray::Hull::bTableRide` false), and `ShipOut::StemSea` is the wave at her stem, so that a sheet is thrown over her bow as she
 puts it into one.
 
