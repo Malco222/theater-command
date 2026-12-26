@@ -90,6 +90,7 @@ namespace
 				View->DugFull = 3;
 				for (int32 K = Number(); K > 0; --K) { View->RegionHolder.Add(Word()); }
 				for (int32 K = Number(); K > 0; --K) { View->Glimpsed.Add(Number()); }
+				for (int32 K = Number(); K > 0; --K) { View->Wars.Add(Word()); }
 			}
 			else if (Kind == "C")
 			{
@@ -204,7 +205,7 @@ int main(int Many, char** Word)
 	Hands->Rules = &Rules;
 	Map->W->Now = FHoldTime::Now = 50.0;
 
-	int32 Watched = 0, Due = 0, Seen = 0, Came = 0, Unseen = 0, MarchedIn = 0, PoppedUp = 0, Skipped = 0, Stops = 0;
+	int32 Watched = 0, Due = 0, Seen = 0, Landed = 0, Unseen = 0, MarchedIn = 0, PoppedUp = 0, Skipped = 0, Stops = 0;
 	std::vector<double> Lasts, WasLong, LastsQuiet, There, Fought, Figures, WorstMs;
 	std::map<std::string, int32> Not;
 	for (size_t M = 0; M < Months.size(); ++M)
@@ -256,7 +257,7 @@ int main(int Many, char** Word)
 		double HeldAt = -1.0, LaidAt = -1.0, ArrivedAt = -1.0, BackAt = -1.0;
 		uint32 MovesLaid = 0;
 		int32 LaidBefore = Laid, EndedBefore = Ended;
-		bool bHeldOnce = false, bWasUnseen = false;
+		bool bHeldOnce = false, bWasUnseen = false, bLanding = false;
 		TSharedPtr<FTheaterFight> Kept;
 		while (Hands->bWatching && FHoldTime::Now < Began + 60.0)
 		{
@@ -282,6 +283,15 @@ int main(int Many, char** Word)
 				Figures.push_back(Kept->Bodies.Num());
 				bWasUnseen = !Kept->Columns[0].Piece.IsValid();
 				Unseen += bWasUnseen ? 1 : 0;
+				// (over the sea or over land, as the ground beside it says; and said so)
+				bLanding = Kept->Plan.Boats.size() > 0;
+				Landed += bLanding ? 1 : 0;
+				bool bBeside = false;
+				// (Denmark's sounds and the strait of Messina have neighbours on either side)
+				auto AreOverAStrait = [&](const FString& One, const FString& Other) { for (const auto& [A, B] : { std::pair("Jutland", "Zealand"), std::pair("Zealand", "Scania"), std::pair("Calabria", "Sicily") }) { if ((One == A && Other == B) || (One == B && Other == A)) { return true; } } return false; };
+				for (const int32 Next : Data.Regions[Kept->Region].Neighbors) { if (AreOverAStrait(Data.Regions[Next].Name, Data.Regions[Kept->Region].Name)) { continue; } bBeside |= Told.Steps[DueStep].View.RegionHolder[Next] == Told.Steps[DueStep].Nation || Told.Before.RegionHolder[Next] == Told.Steps[DueStep].Nation; }
+				Check(!(bLanding && bBeside), "they come in boats from next door", Here);
+				Check(Words.back().find(bLanding ? " lands at " : " attacks ") != std::string::npos, "it is not said what it is", Here + ": " + Words.back());
 				if (bTell)
 				{
 					std::printf("  %s: %s into %s, step %d of %d, %d figures, %s, %s; said \"%s\"; %.1f s planned\n", Here.c_str(), *Kept->Columns[0].Tag, *Data.Regions[Kept->Region].Name, DueStep + 1, Told.Steps.Num(), Kept->Bodies.Num(),
@@ -329,14 +339,14 @@ int main(int Many, char** Word)
 			if (!bHeldOnce) { ++Not[Here + " (step " + std::to_string(DueStep) + ", " + *Data.Regions[Told.Steps[DueStep].Arrows[0].From < 0 ? 0 : Told.Steps[DueStep].Arrows[0].From].Name + " to " + *Data.Regions[Told.Steps[DueStep].Arrows[0].To].Name + ")"]; }
 			if (HeldAt >= 0.0 && LaidAt >= 0.0) { Lasts.push_back(Took); Check(Took < 9.0, "the watch is too long", Here + ": " + std::to_string(Took)); Check(BackAt > 0.7 && BackAt < 1.0, "the eye draws back at the wrong moment", Here + ": " + std::to_string(BackAt)); }
 			if (HeldAt >= 0.0) { Check(ArrivedAt >= 0.0 && ArrivedAt < 1.7, "the eye is late", Here + ": " + std::to_string(ArrivedAt)); if (ArrivedAt >= 0.0) { There.push_back(ArrivedAt); } }
-			if (LaidAt >= 0.0) { Check(LaidAt - HeldAt > 3.6 && LaidAt - HeldAt < 4.1, "the battle is seen too long, or too short", Here + ": " + std::to_string(LaidAt - HeldAt)); }
+			if (LaidAt >= 0.0) { Check(LaidAt - HeldAt > (bLanding ? 4.6 : 3.6) && LaidAt - HeldAt < (bLanding ? 6.1 : 4.1), "the battle is seen too long, or too short", Here + ": " + std::to_string(LaidAt - HeldAt)); }
 		}
 		else { LastsQuiet.push_back(Took); }
 		for (int32 K = 0; K < 60 * 9; ++K) { Map->W->Now = FHoldTime::Now = FHoldTime::Now + 1.0 / 15.0; Map->UpdateFights(); }
 		Check(Map->Fights.Num() == 0, "a fight that is over is kept", Here);
 		for (AArmyPiece* Piece : Map->Pieces) { Check(!Piece->AreTroopsFighting(), "an army fights on when the month is over", Here); }
 	}
-	std::printf("%d months, %d of them watched, %.1f stops each; in %d he was attacked over land: %d of those seen being fought (%d out of ground he could not see), %d skipped\n", int(Months.size()), Watched, double(Stops) / std::max(Watched, 1), Due, Seen, Unseen, Skipped);
+	std::printf("%d months, %d of them watched, %.1f stops each; in %d he was attacked: %d of those seen being fought (%d out of ground he could not see, %d of them landings), %d skipped\n", int(Months.size()), Watched, double(Stops) / std::max(Watched, 1), Due, Seen, Unseen, Landed, Skipped);
 	std::printf("the watch takes %.1f seconds with a battle (at most %.1f; those months took %.1f, at most %.1f, without it), %.1f in the other months (at most %.1f); the battle %.2f, the eye there after %.2f (at most %.2f); %.0f figures\n", Middle(Lasts, 0.5), Middle(Lasts, 1.0), Middle(WasLong, 0.5), Middle(WasLong, 1.0), Middle(LastsQuiet, 0.5),
 		Middle(LastsQuiet, 1.0), Middle(Fought, 0.5), Middle(There, 0.5), Middle(There, 1.0), Middle(Figures, 0.5));
 	std::printf("%d armies marched into the ground they took, %d stood there all at once\n", MarchedIn, PoppedUp);

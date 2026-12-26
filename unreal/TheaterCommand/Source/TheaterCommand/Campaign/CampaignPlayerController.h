@@ -2308,10 +2308,18 @@ private:
 	void AfterMarch(int32 RegionId, const TArray<FCorpsMove>& Marches, FString Said, const FString& MarchSays, const FString& MarchMeets, const TOptional<FVector>& Carried);
 	void AfterFarMarch(const TArray<FCorpsMove>& Marches, const FString& Said, bool bWasSpent, const TOptional<FVector>& Carried);
 	void AfterLanding(int32 RegionId, const FLandingResult& Result);
+	/** (Release 2, tc.Map.TrueFightLanding) Whether a landing he sends in may be seen as a battle is; whether this one now is, from its boats; and what it came to. */
+	bool HoldsLandings() const;
+	bool HoldLanding(int32 RegionId, const FLandingResult& Result);
+	void TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen);
+	/** The share of its men a side lost, as the answer to a landing words it: the first "N%" after these words of its price; Unsaid where it says none. */
+	static double ShareLost(const FString& Note, const TCHAR* After, double Unsaid);
 	void AfterSiege(int32 RegionId, const FAttackResult& Result);
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
 	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
 	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** The eye goes down to a battle that is held, unless he has it before him already; and never up from where he is. */
+	void EyeToFight();
 	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
 	void TickFightHeld();
 	void TellHeldFight(bool bAtOnce);
@@ -2357,7 +2365,7 @@ private:
 	bool WatchesFights() const;
 	bool HoldWatchedFight(int32 StepIndex);
 	void TickWatchedFight();
-	static bool IsSeenAttack(const FStepArrow& Arrow);
+	bool IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const;
 	static double WeightOfAttack(const FStepArrow& Arrow);
 	/** (Release 2, tc.Speed.MonthAside) The others' months are in (Month): the watch, or the month's card. bWatchAsked: END THE MONTH AND WATCH was pressed. */
 	void MonthPlayed(bool bWatchAsked);
@@ -2530,6 +2538,8 @@ private:
 		double Since = 0.0;
 		FAttackResult Result;
 		FFaceOff Card; // the attack's card, put away until then
+		bool bLanding = false; // it is a landing, which has no such card
+		FLandingResult Landing;
 	};
 	FFightHeld FightHeld;
 	// (and an attack on him that is being seen in the watch of the others' month: the step it belongs to, and where it is; and
