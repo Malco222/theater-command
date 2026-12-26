@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9296c09ca 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bc25fe891 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -84998,12 +84998,13 @@
   }
   var blowAt = (g2, nat, id) => readingOf(g2, nat).blows.filter((b) => b.target.id === id).sort((a, b) => chanceOf2(g2, nat, b) - chanceOf2(g2, nat, a) || b.odds - a.odds)[0] ?? null;
   var blowOn = (g2, nat, e) => readingOf(g2, nat).blows.filter((b) => b.front.enemies.includes(e)).sort((a, b) => Number(b.on && gainAt(g2, nat, b) > 0) - Number(a.on && gainAt(g2, nat, a) > 0) || gainAt(g2, nat, b) - gainAt(g2, nat, a) || b.odds - a.odds)[0] ?? null;
+  var noWarAt = (g2, nat, foe, where3) => foe === nat ? `I hold ${where3} already.` : foe === g2.human ? `You hold ${where3} yourself.` : g2.nations[foe]?.alive && allied(g2, nat, foe) ? `${The2(g2, foe, true)} holds ${where3} now, and it is my ally.` : `I am not at war with whoever holds ${where3}.`;
   function askedAttack(g2, nat, x, out, running) {
     const R3 = readingOf(g2, nat), C5 = M2.cost, busy = x.kind === "busy";
     const foe = x.enemy ?? (x.at !== void 0 ? fieldCtrl(g2, g2.regions[x.at]) : "");
     const where3 = x.at !== void 0 ? at(g2, x.at) : "";
     if (!g2.nations[foe]?.alive || !atWar(g2, nat, foe)) {
-      out.stop = where3 ? `I am not at war with whoever holds ${where3}.` : "I am not at war with that country.";
+      out.stop = where3 ? noWarAt(g2, nat, foe, where3) : "I am not at war with that country.";
       return;
     }
     const b = busy ? blowOn(g2, nat, foe) : blowAt(g2, nat, x.at);
@@ -85056,7 +85057,7 @@
   function askedShore(g2, nat, x, out, running) {
     const R3 = readingOf(g2, nat), S6 = M2.shore, r = g2.regions[x.at], where3 = at(g2, r.id), foe = fieldCtrl(g2, r), s = shoreNow(g2, nat, r.id);
     if (!g2.nations[foe]?.alive || !atWar(g2, nat, foe)) {
-      out.stop = `I am not at war with whoever holds ${where3}.`;
+      out.stop = noWarAt(g2, nat, foe, where3);
       return;
     }
     if (!running && !s) {
@@ -85424,7 +85425,8 @@
   var spoken = (g2, v) => v.kind === "strike" ? `an attack on ${at(g2, v.at)}` : v.kind === "busy" ? `an attack on ${The2(g2, v.enemy)}` : v.kind === "land" ? v.named ? `a landing at ${at(g2, v.at)}` : `a landing by sea against ${The2(g2, v.enemy)}` : v.kind === "war" ? `war on ${The2(g2, v.enemy)}` : v.kind === "goods" ? `${goodsWords(v.good, v.amt)} a month` : `${v.n} corps at ${at(g2, v.at)}`;
   function broke(g2, v, why) {
     close2(g2, v, "broken", why);
-    headline(g2, "event", `${Name2(g2, v.by)} broke its word to you: it promised ${spoken(g2, v)}, and ${v.kind !== "land" ? "nothing will come of it" : g2.turn >= v.last ? "none came" : "it takes that back"}. ${why}`, v.by, v.at, { head: `${Name2(g2, v.by)} broke its word to you` });
+    const freed2 = council(g2).pledges.some((x) => x.deal === v.deal && !x.end && x.by === g2.human);
+    headline(g2, "event", `${Name2(g2, v.by)} broke its word to you: it promised ${spoken(g2, v)}, and ${v.kind !== "land" ? "nothing will come of it" : g2.turn >= v.last ? "none came" : "it takes that back"}. ${why}${freed2 ? " What you promised it in return falls away." : ""}`, v.by, v.at, { head: `${Name2(g2, v.by)} broke its word to you` });
     release3(g2, v.deal);
   }
   var sly = (g2, v, sum5) => sum5 < M2.keep.slyUnder && monthly(g2, v.by, v.id, "sly") < (1 - readingOf(g2, v.by).loyal) * M2.keep.sly;
@@ -85727,7 +85729,8 @@
     if (callMonth(g2)) return;
     const B3 = council(g2), L3 = M2.letters, me = g2.human;
     if (B3.letters?.length) return;
-    const owed = B3.pledges.find((v) => !v.end && v.kind === "favor" && v.by === me && g2.turn > v.made + 1);
+    const done = (v) => B3.pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === "kept" || !!x.met);
+    const owed = B3.pledges.find((v) => !v.end && v.kind === "favor" && v.by === me && g2.turn > v.made + 1 && done(v));
     B3.wrote ?? (B3.wrote = g2.turn - L3.gap + 2);
     if (!owed && (g2.turn - B3.wrote < L3.gap || monthly(g2, me, g2.turn, "letter") >= L3.chance)) return;
     const turn2 = g2.turn + 1;
