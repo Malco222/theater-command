@@ -777,6 +777,13 @@ namespace
 		// A real rule: the end is fought. The ship list (Release2Ship.cpp) turns it on; -TheaterLandRuleCracks turns it on
 		// for a run, -TheaterLandNoCracks off.)
 		{ TEXT("cracks"), TEXT("Armies crack before they break"), TEXT("An army that has nearly had enough shows it: some of its units waver, then one after another they run, and only then is the battle over. So you see the end coming, for the enemy and for your own men. Off: an army can give up from one moment to the next with all its units still in order. Your chance to win stays as the card says. A change takes effect from the next battle."), TEXT("TheaterLandNoCracks"), false, TEXT("TheaterLandRuleCracks") },
+		// (Everyone fires at what he sees, release 2: the land testers' FILMS2-1 and RECHECK2-2, 26 December 2026: in Kharkov
+		// three shots in four went through a house, in Calabria one in five through a hill. The rules' Drill.clearline,
+		// drill.ts OWN_LINE: whoever fires has an open line of his own, or fires at what hides the enemy, or holds his fire;
+		// a tank that sees nobody shifts to where she does; who falls is shot by one who sees him, or by nobody that is
+		// seen. Looks only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
+		// -TheaterLandRuleClearLine turns it on for a run, -TheaterLandNoClearLine off.)
+		{ TEXT("clearline"), TEXT("Men and tanks fire at what they see"), TEXT("A rifleman, a machine gunner or a tank fires only where his own line to the enemy is open. Behind a hill, a house or a hedge bank he holds his fire, or shoots at the wall that hides the enemy, and a tank drives on to where she can see. Off: shots go through hills and houses. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoClearLine"), false, TEXT("TheaterLandRuleClearLine") },
 		// (Drawing up while he places his army, release 2: Brian, 26 November 2026 03:45Z, "i should be able to move my
 		// units in a formation before the battle begins during the deployed phase". A control of the setup step and no
 		// battle rule (the design director, 03:50Z): several units dragged as one, a line drawn on his ground, and LINE,

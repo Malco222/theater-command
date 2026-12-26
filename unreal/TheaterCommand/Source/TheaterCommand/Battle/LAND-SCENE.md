@@ -3560,6 +3560,37 @@ Measured on 219 battles (`tools/land-luck`, words `cracks` and `nocracks`), with
 winner in 98 of 100, attackers win 54.8 v 55.3 in 100, beaten armies with every block steady at the end 0 v 36 in 100.
 Test: `tests/land-cracks-r2.test.ts`.
 
+## Everyone fires at what he sees (release 2, on from the update after 26 December's: row `clearline`)
+
+The rules know the line of sight between two blocks, a hundred metres of front each. The drill drew every man of both
+firing along it, so in Kharkov three shots in four went through a house, in Calabria's hills one in five through a hill,
+and in Normandy nine in ten through a closed hedge bank. Now each shooter has a line of his own (`Drill.clearline`,
+`OWN_LINE` in `drill.ts`; looks only, the fight is the same to the last man):
+
+- **The line** (`far`): `Sightlines.stopped` finds the first crest, closed hedge bank or deep wood in it,
+  `Houses.between` the first house. The house he stands in or against, and the hedge he lies behind, are no matter; a line
+  down from a hill goes over the roofs. Asked again when either end has moved 2.5 m.
+- **Whom he fires at** (`pick`): the man the drill gave him if he sees him, else one his section has found, else someone
+  he can see. Nobody: half of them keep up fire at what hides the enemy for a spell of 8 s, the others hold it. An aim
+  left out is a man holding his fire.
+- **Where a shut round goes** (`round`): it strikes what stands in the line and goes no further. A battery's gun lobs hers.
+- **Tanks** that see nobody for 4 s drive to a place near by where they would (`lookout`), clear of houses and mates.
+- **Who falls** is a man somebody is firing at, where there is one (`firedAt`), and is shot by the nearest who sees him.
+  Where nobody of that block does, the round has no shooter (`k` left out): it comes from an enemy who is not seen.
+
+Counted by `tools/land-lines/run.sh`, which looks along the lines by its own geometry (rounds through something, of 100):
+
+| Battle | Rifles before | now | Tanks before | now |
+|---|---|---|---|---|
+| Kharkov, houses | 75 | 4 | 79 | 2 |
+| Calabria, hills | 20 | 0 | 28 | 0 |
+| South of Rome, hills | 39 | 1 | 35 | 0 |
+| Normandy, hedge banks | 88 | 1 | 94 | 0 |
+
+The tool must be given the field as the game lays it (the look words of the ship list), or Kharkov is open farmland. The
+drill costs the same within the measure's noise (`Houses.towns` lets a line over open country ask nothing). In a city about
+half as many bursts are drawn, as most men there see nobody. Test: `tests/land-clearline-r2.test.ts`.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as
