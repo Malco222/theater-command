@@ -128,7 +128,10 @@ function partOf(g: Game): NamePart | null {
   const me = P.all[0], a = R.allianceOf(g);
   // (One whose army carries its share by holding its ground, with no blow of its own in half a year: a pretend Germany with nine
   // tenths of the Axis's fighting on its front read "A LIGHT SHARE" and "Your allies carry more of the war than you do".)
-  const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : P.held ? 'HOLDING THE LINE' : P.still ? 'A QUIET WAR' : 'A LIGHT SHARE';
+  // (And one who carries his share without a blow of his own while a word of his to an ally stands open, allycalls.ts `gap`:
+  // he holds no line, and is neither blamed nor praised until the word is kept or broken.)
+  const word = P.held > 0 && me.ofWork < N.NAME.part.most;
+  const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : word ? 'A PROMISE OPEN' : P.held ? 'HOLDING THE LINE' : P.still ? 'A QUIET WAR' : 'A LIGHT SHARE';
   const tone: NameTone = P.excuse ? 'dim' : P.light ? 'bad' : P.full ? 'good' : P.still ? 'dim' : 'fair';
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
@@ -142,8 +145,9 @@ function partOf(g: Game): NamePart | null {
   const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies', one = !a && P.all.length === 2 ? nm(g, P.all[1].nat, true) : null;
   const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
     : given.length ? `${listed(given)} ${given.length === 1 ? 'counts' : 'count'} on your word. Keep it, and ${a ? 'the whole alliance' : 'every country'} hears of it.`
-    : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy ${a ? 'of your alliance' : `you share with ${mate}`} for ${P.quiet} months.` : `Your part has been light for ${idle === 1 ? 'a month' : `${Math.max(idle, 1)} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? (one ? `${one} notices after three.` : 'Allies notice after three.') : shrug ? (one ? `${one} does not mind for now: its own war goes well. That changes when it turns.` : 'Your allies do not mind for now: their own war goes well. That changes when it turns.') : one ? `${one} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
+    : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy ${a ? 'of your alliance' : `you share with ${mate}`} for ${P.quiet} months.` : `Your part has been light for ${idle <= 1 ? 'a month' : `${idle} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? (one ? `${one} notices after three.` : 'Allies notice after three.') : shrug ? (one ? `${one} does not mind for now: its own war goes well. That changes when it turns.` : 'Your allies do not mind for now: their own war goes well. That changes when it turns.') : one ? `${one} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
     : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.')
+    : word ? `You carry your share, though your army has struck no blow of its own for ${P.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.`
     : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
     : P.still ? (a ? 'Your alliance fights little these months, and nobody counts who does more.' : `You and ${mate} fight little these months, and nobody counts who does more.`)
     : one ? `${one} carries more of the war than you do, for its size. It has said nothing yet.` : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
