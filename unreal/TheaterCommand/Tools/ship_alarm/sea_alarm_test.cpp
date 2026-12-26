@@ -32,7 +32,7 @@ namespace
 		return Out.str();
 	}
 
-	const std::map<std::string, double> Long = { { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
+	const std::map<std::string, double> Long = { { "ship_alarm_general", 7.8 }, { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
 
 	/** One who listens, 150 m off a ship, and goes with her; with another when she is gone. */
 	struct Ear

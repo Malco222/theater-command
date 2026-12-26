@@ -11014,6 +11014,10 @@ void AAirBattle::PlayEffects()
 						}
 					}
 					GunTakes.Add(SoundKey, Played);
+					if (!bShip)
+					{
+						S.Arms.Fires(SoundKey, E.What, E.Text, Together, bOwnGuns);
+					}
 				}
 				else if (Recording)
 				{
@@ -11113,14 +11117,17 @@ void AAirBattle::PlayEffects()
 			// shooting"): a take still playing is faded out at once, not left to run to its end after the trigger is up.
 			TArray<TWeakObjectPtr<UAudioComponent>> Playing;
 			GunTakes.MultiFind(StopKey, Playing);
+			const UAudioComponent* Heard = nullptr;
 			for (const TWeakObjectPtr<UAudioComponent>& Take : Playing)
 			{
 				if (Take.IsValid())
 				{
+					Heard = Take->IsPlaying() ? Take.Get() : Heard;
 					Take->FadeOut(0.08f, 0.0f);
 				}
 			}
 			GunTakes.Remove(StopKey);
+			GunRings(StopKey, Heard); // (row "armsound": and dies away with its last rounds, where it was only cut off)
 			break;
 		}
 		case AirShow::FxKind::Hit:
