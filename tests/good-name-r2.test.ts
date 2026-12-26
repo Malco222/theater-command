@@ -807,6 +807,25 @@ describe('Your word follows you: allies who notice', () => {
         expect(away.council!.letters![0]).toMatchObject({ nat: 'GER', asks: [{ kind: 'goods', good: 'pp', amt: 2 }] });
         expect(away.goodname!.back).toBeUndefined();
       } finally { wants.mockRestore(); }
+      // (A small country's money is worth less to it than a letter: after a call the war overtook it asks for that all
+      // the same, where it had asked for troops again. A pretend Romania read "Forget what I asked" from Germany two
+      // months running, of an attack on Volhynia and then of troops at Warsaw.)
+      const again = clone(g);
+      M.answerLetter(again, l.id, yes);
+      const little = vi.spyOn(M, 'wantsOfYou').mockImplementation((_g, _nat, least) => (least ? [{ ...l.asks[0] }, { kind: 'goods', good: 'pp', amt: 1, months: 3 }] : [{ ...l.asks[0] }]));
+      try {
+        expect(A.callMonth(again)).toBe(true);
+        expect(again.council!.letters![0]).toMatchObject({ nat: 'GER', call: expect.any(Number), asks: [{ kind: 'goods', good: 'pp', amt: 1 }] });
+        expect(M.letterWords(again, again.council!.letters![0])).toMatch(/If your army cannot come, send me 100 in money a month for 3 months\.$/);
+      } finally { little.mockRestore(); }
+      // (A first call is as before: an attack or troops before money that is worth no letter.)
+      const first = clone(g);
+      first.council!.letters = undefined; delete first.goodname!.called;
+      const plain = vi.spyOn(M, 'wantsOfYou').mockImplementation((_g, _nat, least) => (least ? [{ kind: 'goods', good: 'pp', amt: 1, months: 3 }] : [{ ...l.asks[0] }]));
+      try {
+        expect(A.callMonth(first)).toBe(true);
+        expect(first.council!.letters![0].asks[0].kind).not.toBe('goods');
+      } finally { plain.mockRestore(); }
     }
     // Left lying: as the month closes Germany takes it back, where it would have "waited for his answer".
     const was = v(g, 'GER'), news = g.headlines.length;

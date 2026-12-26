@@ -503,6 +503,13 @@ export function canSend(g: Game, nat: string, good: Good): number {
   const b = storesNow(g, nat)[good];
   return Math.max(0, Math.min(b.stock, b.net + Math.max(0, b.stock - 3 * needOf(g, nat, good)) / 6));
 }
+/**
+ * True where a good is of any use to a country: money to all, oil and supplies only to one that keeps stocks of them
+ * (resources.ts keepsStores: the great powers). Sent to any other they went nowhere. The small dealers' wars of 26 December
+ * 2026: a pretend Greece asked the Soviet Union for 40 supplies a month against a favor, got its yes, had nothing from it,
+ * and paid the favor back in money.
+ */
+export const usesGood = (g: Game, nat: string, good: Good): boolean => good === 'pp' || keepsStores(g, nat);
 /** Up to three round amounts that fit what a country can send, the smallest first: about a quarter of it, half, and nearly all. */
 const ROUND = [40, 30, 20, 15, 10, 8, 5, 4, 3, 2, 1];
 export function amounts(g: Game, nat: string, good: Good): number[] {
@@ -667,6 +674,8 @@ function askedTroops(g: Game, nat: string, x: PledgeTerm, out: Weighed, running:
 function askedGoods(g: Game, nat: string, x: PledgeTerm, out: Weighed): void {
   const me = g.human!, good = x.good!, amt = x.amt ?? 0, most = canSend(g, nat, good);
   if (!wayOpen(g, nat, me)) { out.stop = 'No road and no sea lane is open between us.'; return; }
+  // (Nothing he could not use: the war table offers it no more, and whoever asks all the same is told why.)
+  if (!usesGood(g, me, good)) { out.stop = `Your country keeps no stocks of ${good === 'oil' ? 'oil' : 'supplies'}, so mine would be of no use to you. Ask me for money.`; return; }
   if (amt > most + 1e-6) { out.stop = most >= 1 ? `I can spare ${goodsWords(good, most)} a month at the most.` : `I have no ${good === 'pp' ? 'money' : good === 'oil' ? 'oil' : 'supplies'} to spare.`; return; }
   out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M.goods.least + (amt / Math.max(1, good === 'pp' ? payOf(g, nat) : needOf(g, nat, good) + 1)) * (x.months ?? M.goods.months) * M.goods.give / 3, say: 'I need my own stores for my own war.' });
 }
