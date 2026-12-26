@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9e8d20e7d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d03b927cb 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78164,12 +78164,15 @@
     }
     return n;
   }
-  function askOf(g2, nat, need) {
-    const out = [], me = g2.human;
-    for (const x of wantsOfYou(g2, nat)) out.push({ x, v: offerWorth(g2, nat, x) + (x.kind === "strike" ? 1.5 : 0) });
+  function askOf(g2, nat, need, sure2 = false) {
+    const out = [], me = g2.human, wants5 = wantsOfYou(g2, nat);
+    const goods = sure2 ? wants5.find((x) => x.kind === "goods") : void 0;
+    if (goods) return goods;
+    for (const x of wants5) out.push({ x, v: offerWorth(g2, nat, x) + (x.kind === "strike" ? 1.5 : 0) });
     for (const T3 of threatsTo(g2, nat).slice(0, 3)) {
       const n = inReach(g2, me, T3.at, 2);
       if (n < 1) continue;
+      if (!allied(g2, nat, fieldCtrl(g2, g2.regions[T3.at]))) continue;
       const x = { kind: "lend", at: T3.at, n, by: g2.turn + 3 };
       out.push({ x, v: offerWorth(g2, nat, x) + need * 2 });
     }
@@ -78212,10 +78215,11 @@
     }
     for (const { nat, need } of minded) {
       if (need < C5.calm) break;
-      const ask = askOf(g2, nat, need);
+      const ask = askOf(g2, nat, need, !!B3.back);
       if (!ask) continue;
       const turn2 = g2.turn + 1;
       B3.called = g2.turn;
+      delete B3.back;
       put3(g2, { id: council(g2).next++, nat, turn: turn2, until: turn2 + C5.wait, asks: [ask], gives: [], call: Math.max(1, Math.round(need * 100)) });
       return true;
     }
@@ -78251,6 +78255,12 @@
     const x = l.asks[0];
     B3.pledges.push({ ...write(g2, me, l.nat, B3.next++, x), call: 1 });
     return `You give your word. ${who} counts on you.`;
+  }
+  function callBack(g2) {
+    const B3 = nameBook(g2);
+    if (B3.called !== void 0) B3.called = g2.turn - NAME2.calls.gap;
+    delete B3.shrugged;
+    B3.back = 1;
   }
   function callLapsed(g2, l) {
     note(g2, "silent", [l.nat]);
@@ -79033,6 +79043,7 @@
       v.last = x.next ? x.by ?? now2 + M2.nextIn : v.first + M2.grace;
       const was = blowsMade(g2, v, now2);
       if (was) v.was = was;
+      if (x.kind === "strike" && by2 === g2.human && x.at !== void 0 && blowAt(g2, by2, x.at)) v.reach = 1;
     } else if (x.kind === "land") {
       v.enemy = x.enemy;
       v.last = x.by ?? now2 + M2.land.months;
@@ -79245,7 +79256,10 @@
           continue;
         }
         if (g2.turn >= v.last) {
-          if (mine6) {
+          if (mine6 && v.reach && r && !r.nb.some((n) => allied(g2, me, fieldCtrl(g2, g2.regions[n])))) {
+            close2(g2, v, "off");
+            headline(g2, "info", `The war has moved on, and ${at(g2, r.id)} is out of your army's reach. ${who} does not hold your promise against you, and it falls away.`, ally, r.id, { head: `Your promise to ${The2(g2, ally)} falls away` });
+          } else if (mine6) {
             close2(g2, v, "broken");
             headline(g2, "event", `${who} waited for your attack on ${r ? at(g2, r.id) : The2(g2, v.enemy)}, and it never came. It will ask for more next time.`, ally, v.at, { head: `You broke your word to ${The2(g2, ally)}` });
           } else if (r ? !blowAt(g2, v.by, r.id) : !blowOn(g2, v.by, v.enemy)) {
@@ -79365,6 +79379,12 @@
     if (void_.size && B3.letters) B3.letters = B3.letters.filter((l) => !(l.due && void_.has(l.nat) && !B3.pledges.some((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat)));
     B3.pledges = B3.pledges.filter((v) => !v.end || g2.turn - (v.ended ?? 0) < M2.memory);
     B3.letters = (B3.letters ?? []).filter((l) => {
+      const gone = askGone(g2, l);
+      if (gone) {
+        headline(g2, "info", `${Name2(g2, l.nat)} takes back its letter to you: "${gone}"`, l.nat, l.asks[0].at, { head: `${Name2(g2, l.nat)} takes back its letter` });
+        if (l.call) callBack(g2);
+        return false;
+      }
       if (g2.turn < l.until) return true;
       if (l.due) turnedDown(g2, l);
       else if (l.call) callLapsed(g2, l);
@@ -79484,6 +79504,16 @@
       return !w.stop && !w.going && w.sum >= 0;
     }) ?? null;
   }
+  function askGone(g2, l) {
+    const a = l.asks[0], me = g2.human;
+    if (a.at === void 0 || a.kind !== "strike" && a.kind !== "lend") return null;
+    const own2 = fieldCtrl(g2, g2.regions[a.at]), still = l.due ? " You still owe me the favor." : "";
+    if (a.kind === "lend") return allied(g2, l.nat, own2) ? null : `I asked for your troops at ${at(g2, a.at)}. The enemy holds the ground there now. Forget what I asked.${still}`;
+    if (own2 === me) return null;
+    if (!atWar(g2, me, own2)) return `I asked for your attack on ${at(g2, a.at)}. It is in friendly hands now. Forget what I asked.${still}`;
+    if (blowAt(g2, me, a.at) || landingsOn(g2) && fairLanding(g2, a.at)) return null;
+    return `I asked for your attack on ${at(g2, a.at)}. The war has moved on, and your army can no longer come at it. Forget what I asked.${still}`;
+  }
   function staffOn(g2, l) {
     const a = l.asks[0], me = g2.human;
     if (a.kind !== "strike" || a.at === void 0) return "";
@@ -79498,6 +79528,8 @@
     return `Your staff ${take3}${after}.`;
   }
   function letterWords(g2, l) {
+    const gone = askGone(g2, l);
+    if (gone) return gone;
     if (l.call) return callWords(g2, l);
     const a = l.asks[0], G5 = l.gives[0];
     const ask = a.kind === "goods" ? `Send me ${goodsWords(a.good, a.amt)} a month for ${a.months} months` : `${blowAt(g2, g2.human, a.at) || !landingsOn(g2) ? "Attack" : "Open a second front: land at"} ${at(g2, a.at)} in ${monthName(a.by)}`;
@@ -79514,8 +79546,13 @@
   function answerLetter(g2, id, yes) {
     const B3 = council(g2), l = B3.letters?.find((x) => x.id === id), me = g2.human;
     if (!l) return "That letter has been answered.";
+    const gone = askGone(g2, l);
     B3.letters = B3.letters.filter((x) => x !== l);
     if (!B3.letters.length) delete B3.letters;
+    if (gone) {
+      if (l.call) callBack(g2);
+      return `${Name2(g2, l.nat)} takes its letter back. Nothing is held against you.`;
+    }
     if (l.call) return answerCall(g2, l, yes);
     if (!yes) {
       turnedDown(g2, l);
@@ -118924,7 +118961,7 @@
     const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : P2.held ? "HOLDING THE LINE" : P2.still ? "A QUIET WAR" : "A LIGHT SHARE";
     const tone = P2.excuse ? "dim" : P2.light ? "bad" : P2.full ? "good" : P2.still ? "dim" : "fair";
     const idle = B3?.idle ?? 0, steady4 = B3?.steady ?? 0;
-    const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call).map((l) => bare(g2, l.nat)))];
+    const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call && !askGone(g2, l)).map((l) => bare(g2, l.nat)))];
     const given3 = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => bare(g2, v.to)))];
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
     const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? "Your alliance fights little these months, and nobody counts who does more." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
@@ -119510,6 +119547,7 @@
   function letters(g2) {
     return (g2.council?.letters ?? []).map((l) => {
       const staff = staffOn(g2, l), yes = (words3) => staff ? `${words3} ${staff}` : words3;
+      if (askGone(g2, l)) return { id: l.id, nat: l.nat, name: bare2(g2, l.nat), text: letterWords(g2, l), buttons: [btn2("PUT IT AWAY", `table:letter:${l.id}:0`, "It takes the letter back. Nothing is held against you.")] };
       return {
         id: l.id,
         nat: l.nat,
@@ -119876,7 +119914,7 @@
     if (!meetingOn(g2) || g2.human === null) return null;
     const l = g2.council?.letters?.[0], m = meetingNow(g2);
     if (m) return { k: "page:table:meet", t: "YOUR ALLIES ARE AT THE TABLE", tip: "You left the meeting before anybody shook hands. They wait until the month ends." };
-    if (l?.call) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter. No answer at all is the worst answer.` };
+    if (l?.call && !askGone(g2, l)) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter. No answer at all is the worst answer.` };
     if (l) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter.` };
     const v = openPledges(g2, g2.human).find((x) => x.kind === "ground" && g2.regions[x.at].ctrl === g2.human);
     return v ? { k: "page:table:book", t: `YOU OWE ${bare2(g2, v.to).toUpperCase()} ${at4(g2, v.at).toUpperCase()}`, tip: `You promised it. Hand it over by ${monthName(v.last)}, or your word is broken.` } : null;
