@@ -61,7 +61,8 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     expect(still).toMatch(/TAutoConsoleVariable<int32> CVarLeanStillResend\(\s*TEXT\("tc\.Speed\.LeanStillResend"\), 100,/);
     expect(still).toMatch(/const bool bOffChip = Still && Still->Keeps && Still->SceneProxy == nullptr;/);
     // (a lean model is drawn as a still mesh also with tc.Speed.StillMeshes 0: the old way would find nothing to draw)
-    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
+    // (and so is one whose sections turn: tests/waste-map-runs.test.ts)
+    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps && !bTurns\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
   });
 
   it('each lean kind is made where it is known to be, without collision, and laid without collision', () => {

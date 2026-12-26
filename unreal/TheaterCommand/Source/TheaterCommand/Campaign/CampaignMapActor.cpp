@@ -541,6 +541,7 @@ bool ACampaignMapActor::BuildMap()
 	bLandShadows = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandShadows"));
 
 	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
+	MakeRiversTurn();
 	LoadMaterials();
 	Terrain.Build(Data);
 	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
@@ -828,7 +829,11 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 		if (!Twin)
 		{
 			// (a still model's twin is a still model, and a plain one's plain: each is drawn as its model is)
-			Twin = Of->IsA<UTheaterStillMesh>() ? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::Make(this, TEXT("OverSeam"))) : NewObject<UProceduralMeshComponent>(this);
+			Twin = UTheaterStillMesh::Turns(Of) ? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::MakeTurning(this, TEXT("OverSeam"))) : nullptr; // (tc.Speed.MapRuns: the rivers')
+			if (!Twin)
+			{
+				Twin = Of->IsA<UTheaterStillMesh>() ? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::Make(this, TEXT("OverSeam"))) : NewObject<UProceduralMeshComponent>(this);
+			}
 			Twin->SetupAttachment(Root);
 			Twin->bUseAsyncCooking = false;
 			Twin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -933,15 +938,15 @@ void ACampaignMapActor::KeepSeamTwins()
 			{
 				Twin->SetRelativeTransform(Of->GetRelativeTransform());
 			}
-			if (!Twin->IsA<UTheaterStillMesh>())
+			if (!Twin->IsA<UTheaterStillMesh>() || UTheaterStillMesh::Turns(Twin))
 			{
-				// (a plain model's sections may be shown and hidden one by one; a still model's never are)
+				// (a plain model's sections may be shown and hidden one by one; a still model's never are, but one made to turn)
 				for (int32 Section = 0; Section < Sections && Section < Twin->GetNumSections(); ++Section)
 				{
 					const bool bShown = Of->IsMeshSectionVisible(Section);
 					if (Twin->IsMeshSectionVisible(Section) != bShown)
 					{
-						Twin->SetMeshSectionVisible(Section, bShown);
+						UTheaterStillMesh::ShowSection(Twin, Section, bShown);
 					}
 				}
 			}
@@ -1895,13 +1900,27 @@ void ACampaignMapActor::AddSinking(int32 Zone, const FString& Nation, const FStr
 	{
 		return;
 	}
-	const TCHAR* Kind = Class == TEXT("bb") ? TEXT("Battleship:") : Class == TEXT("cv") ? TEXT("Carrier:") : Class == TEXT("ca") ? TEXT("Cruiser:") : Class == TEXT("dd") ? TEXT("Destroyer:") : TEXT("Submarine:");
+	const FString Kind = Class == TEXT("bb") ? TEXT("Battleship") : Class == TEXT("cv") ? TEXT("Carrier") : Class == TEXT("ca") ? TEXT("Cruiser") : Class == TEXT("dd") ? TEXT("Destroyer") : TEXT("Submarine");
 	// (to the scale of the fleets' own ships, a little over it so that she reads as the thing to look at)
 	const double Metre = 0.066 * UnitScale * 1.4 * 1.5;
 	FMiniatureMesh Model;
 	{
 		TGuardValue<uint8> Painted(Model.Finish, 128); // (ships are painted metal)
-		if (!Model.Vehicle(FString(Kind) + Nation, FVector::ZeroVector, Metre, 0.0) || Model.Vertices.Num() == 0)
+		TGuardValue<bool> Decks(FMiniatureMesh::bDecksPlain, FMiniatureMesh::DecksWanted()); // (as the fleets' own ships)
+		// (release 2, tc.Map.TrueShips: and so here; the plain ship if her file is not read yet)
+		TArray<FString> Files;
+		FMiniatureMesh::TrueShipFiles(Kind, Nation, Files);
+		const FMiniatureMesh::FTrueShip* Hers = FMiniatureMesh::TrueShipsWanted() && FMiniatureMesh::TrueShipsRead(Files) ? FMiniatureMesh::TrueShip(Kind, Nation) : nullptr;
+		if (Hers)
+		{
+			Model.Finish = 255; // (she says of each point what its paint lies on)
+			Model.Stamp(Hers->Model, FVector::ZeroVector, Metre, 0.0);
+		}
+		else if (!Model.Vehicle(Kind + TEXT(":") + Nation, FVector::ZeroVector, Metre, 0.0))
+		{
+			return;
+		}
+		if (Model.Vertices.Num() == 0)
 		{
 			return;
 		}
@@ -3056,6 +3075,26 @@ FVector2D ACampaignMapActor::GetWorldHalfExtent() const
 	return FVector2D(Data.Height * 0.5 * UnitScale, Data.Width * 0.5 * UnitScale);
 }
 
+void ACampaignMapActor::MakeRiversTurn()
+{
+	// (Waste, 26 December 2026: tc.Speed.MapRuns, 0 as it comes, when this does nothing.) The rivers are made with the
+	// table, before any switch is known, as a plain procedural mesh, because their sections are hidden and painted again
+	// in place. With the switch on they are a mesh that does that too and is sent to the chip only as far as it is in the
+	// picture (TheaterStillMesh.h). Before the first river is laid.
+	UTheaterStillMesh* Turning = RiverMesh && !UTheaterStillMesh::Turns(RiverMesh) && RiverMesh->GetNumSections() == 0 ? UTheaterStillMesh::MakeTurning(this, TEXT("Rivers")) : nullptr;
+	if (!Turning)
+	{
+		return;
+	}
+	Turning->SetupAttachment(Root);
+	Turning->bUseAsyncCooking = false;
+	Turning->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Turning->SetCastShadow(false);
+	Turning->RegisterComponent();
+	RiverMesh->DestroyComponent();
+	RiverMesh = Turning;
+}
+
 void ACampaignMapActor::LoadMaterials()
 {
 	UMaterialInterface* Fallback = UMaterial::GetDefaultMaterial(MD_Surface);
@@ -3307,6 +3346,8 @@ void ACampaignMapActor::LoadMaterials()
 		}
 	}
 	FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide(); // (and the wakes of the fleets made from here on are laid for it)
+	LaceWakeInk = nullptr;
+	ChooseWakes();
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of
@@ -4518,7 +4559,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 		bRiversBeyondShown = bLow;
 		if (RiverMesh->GetNumSections() > 1)
 		{
-			RiverMesh->SetMeshSectionVisible(1, bLow);
+			UTheaterStillMesh::ShowSection(RiverMesh, 1, bLow);
 		}
 	}
 	const double Reach = SheetReach(CameraDistance);
@@ -8163,7 +8204,7 @@ void ACampaignMapActor::BuildWaterways()
 	if (BuffersBeyond.Vertices.Num() > 0)
 	{
 		bRiverInksKept[1] = BuffersBeyond.Commit(RiverMesh, 1, WaterMaterial);
-		RiverMesh->SetMeshSectionVisible(1, bRiversBeyondShown);
+		UTheaterStillMesh::ShowSection(RiverMesh, 1, bRiversBeyondShown);
 	}
 	const FCampaignMeshBuffers* Laid[2] = { &Buffers, &BuffersBeyond };
 	for (int32 Kind = 0; Kind < 2; ++Kind)
@@ -8209,14 +8250,6 @@ bool ACampaignMapActor::RecolourRivers()
 		{
 			continue;
 		}
-		// (5.8 changes a section only when it is given all its points, the same number: they are given again as they
-		// are, and so its box is the same box)
-		const FProcMeshSection* Section_ = RiverMesh->GetProcMeshSection(Section);
-		Positions.SetNumUninitialized(Section_->ProcVertexBuffer.Num());
-		for (int32 Index = 0; Index < Positions.Num(); ++Index)
-		{
-			Positions[Index] = FVector(Section_->ProcVertexBuffer[Index].Position);
-		}
 		const TArray<FColor>& Plain = RiverPlainInks[Section];
 		const TArray<int32>& Where = RiverInkRegions[Section];
 		Inks.SetNumUninitialized(Plain.Num());
@@ -8225,6 +8258,18 @@ bool ACampaignMapActor::RecolourRivers()
 			const FColor& Laid = Plain[Index];
 			const bool bUnderHaze = Where[Index] != INDEX_NONE && HazeSet.Num() > 0 && HazeSet.Contains(Where[Index]);
 			Inks[Index] = bUnderHaze ? FColor(static_cast<uint8>(Laid.R * RiverHaze.X), static_cast<uint8>(Laid.G * RiverHaze.Y), static_cast<uint8>(Laid.B * RiverHaze.Z), Laid.A) : Laid;
+		}
+		if (UTheaterStillMesh::PaintAgain(RiverMesh, Section, Inks))
+		{
+			continue; // (tc.Speed.MapRuns: the inks alone)
+		}
+		// (5.8 changes a section only when it is given all its points, the same number: they are given again as they
+		// are, and so its box is the same box)
+		const FProcMeshSection* Section_ = RiverMesh->GetProcMeshSection(Section);
+		Positions.SetNumUninitialized(Section_->ProcVertexBuffer.Num());
+		for (int32 Index = 0; Index < Positions.Num(); ++Index)
+		{
+			Positions[Index] = FVector(Section_->ProcVertexBuffer[Index].Position);
 		}
 		// (the inks changed; the points, and so the bounds, as they were; normals and the rest left as they are)
 		RiverMesh->UpdateMeshSection(Section, Positions, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
@@ -11206,7 +11251,12 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			// (a wake dims with the sea: the ribbon about 0.25 at its whitest by night)
 			// (and it goes to the moon's side: left grey, foam a tenth as bright as by day was a brown smear on blue water)
 			const float Dim = static_cast<float>(WakeLook.Y);
-			WakeInk->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon));
+			const FLinearColor ByNight = FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon);
+			WakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			if (LaceWakeInk)
+			{
+				LaceWakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			}
 		}
 		if (SeaReachInk)
 		{
@@ -12889,6 +12939,7 @@ void ACampaignMapActor::WarmModels(const FCampaignView& View)
 	}
 	// (the year as ShowArmies counts it)
 	FMiniatureMesh::WarmModels(Nations, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12, View.DesignYears);
+	AskTrueShips(View); // (tc.Map.TrueShips)
 }
 
 void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom)
@@ -20906,6 +20957,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateFogFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f);
 	UpdateFogAside(); // (speed: the haze beyond the map, laid on another thread)
 	FMiniatureMesh::PumpWarm(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (speed: model files read on another thread, put in one a frame)
+	DressFleets(); // (release 2, tc.Map.TrueShips: nothing while it is off and nothing was turned; CampaignTrueShipsMap.cpp)
 	SortieSeenFrom = CameraDistance;
 	UpdateSorties();
 	TendFlakGuns(CameraDistance, CameraFocus); // (release 2, tc.Look.FlakRing: nothing while it is off; CampaignFlak.cpp)

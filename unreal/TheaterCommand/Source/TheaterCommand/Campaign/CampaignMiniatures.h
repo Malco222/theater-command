@@ -41,6 +41,7 @@ struct FMiniatureMesh
 		TArray<FVector> Normals;
 		TArray<FVector2D> UVs;
 		TArray<FColor> Colors;
+		TArray<float> Beams; // (torn foam only, bLaceWake: the beam of the ship each point is of, the measure of its UV)
 		int32 Add(const FVector& At, const FVector2D& UV, double White, double Whole, double Much, bool bBand = false); // (a point of the pale band under the foam says so in its blue)
 		void Quad(int32 A, int32 B, int32 C, int32 D);
 	};
@@ -163,6 +164,24 @@ struct FMiniatureMesh
 	 * "loads", torpedo and bombs: the Kate, the Devastator, the Nell, the Betty) is drawn with its torpedo and without its
 	 * bombs. Otherwise such a model is drawn with its bombs, as every aircraft on the campaign map is. */
 	static bool bTorpedoLoad;
+	/**
+	 * (Speed, 26 December 2026.) Set while the campaign map builds the ships of a fleet, or one that is lost, with
+	 * tc.Speed.DeckPlanes on: the aircraft on their decks are built in the form of the map's own formations and not in the
+	 * cards' fine one. Never set for a card, a parade or a battle. DecksWanted is the switch, on the game's thread.
+	 */
+	static bool bDecksPlain;
+	static bool DecksWanted();
+	/**
+	 * (Release 2, the row trueships; Campaign/CampaignTrueShips.cpp.) Set while a ship of the campaign map is painted for a navy
+	 * that sails another's ships, or the plain ones: what the grey of her file's hull and of its upper works is multiplied by, to be
+	 * the grey the map has always given that navy. Never set for a card or a battle.
+	 */
+	static bool bShipCoat;
+	static FLinearColor ShipHullBy, ShipUpperBy;
+	/** With it, what her decks' planks and her steel decks are painted: a deck of the map, weathered, in place of her file's fresh one. */
+	static FLinearColor ShipPlanksAs, ShipDeckAs;
+	/** The greys of a navy's hulls and upper works (Campaign/CampaignShips.cpp, LiveryOf). */
+	static void NavyGreys(const FString& Tag, FLinearColor& OutHull, FLinearColor& OutUpper);
 	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Wing marks lie on the skin" on (row
 	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
 	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */
@@ -278,6 +297,12 @@ struct FMiniatureMesh
 	 * are read. Game thread only.
 	 */
 	static int32 ReadTogether(const TArray<FString>& Names, bool bTorpedo = false);
+	/**
+	 * Whether the plain forms of these models have been read, or need not be waited for (as WarmFile has it). What is not read yet
+	 * is begun on threads of its own, its plain form alone: the fine one is most of a ship's memory. Asked again each frame until
+	 * it says so. Game thread only.
+	 */
+	static bool ReadFar(const TArray<FString>& Names);
 	/** Whether Content/Models has a file of that name. */
 	static bool HasFile(const FString& Name);
 	/** Every model name the tables give, the aircraft apart, with any ":Nation" left on. */
@@ -312,8 +337,27 @@ struct FMiniatureMesh
 	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false, bool bShips = true);
 	/** (Speed, 25 December 2026: tc.Speed.KeepShips.) All that decides which ships Fleet shows and how they are built and painted: two fleets of which it says the same have the same ships to the point, however many they are of each class. */
 	static FString FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
+	/**
+	 * (Release 2, the row trueships: tc.Map.TrueShips; Campaign/CampaignTrueShips.cpp.) The fleets of the campaign map in the sea
+	 * battles' own ships, in their plain form, in place of those built in code. Metres, her bows toward -X, the water at nought.
+	 */
+	struct FTrueShip;
+	/** One of them, kept from the first time she is asked for: Kind is "Battleship" and so on. Null where she has no file. bOutMade: set where she had to be made for it. */
+	static const FTrueShip* TrueShip(const FString& Kind, const FString& Tag, bool* bOutMade = nullptr);
+	/** Makes the first ship that such a fleet shows and that is not made yet, a hundredth of a second and more: false where all are. So the map can make one a frame. */
+	static bool MakeTrueShip(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
+	static bool MakeTrueShip(const TArray<const TCHAR*>& Kinds, const FString& Tag);
+	static bool TrueShipsWanted();
+	/** What a fleet's look says of them: nothing while hers are the ships built in code, for the switch is off or her files are still being read. */
+	static FString TrueShipsSay(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
+	static FString TrueShipsSay(const TArray<const TCHAR*>& Kinds, const FString& Tag);
+	/** The files such a ship is built from, added to Files; and whether these files are read (ReadFar; at once in a run that only takes pictures). */
+	static void TrueShipFiles(const FString& Kind, const FString& Tag, TArray<FString>& Files);
+	static bool TrueShipsRead(const TArray<FString>& Files);
 	/** (Release 2, tc.Map.TrueSea and tc.Map.ShipRide, both.) Wakes are laid for the dark sea with a wind on it: more broken water at the bows and along the hull. The map says so as it takes the sea's paint, before any fleet is made. */
 	static inline bool bWindSea = false;
+	/** (With it, tc.Map.TrueShips.) The foam of a wake is torn into lace (M_WakeTrue), and lies in two lanes with smooth green water between. */
+	static inline bool bLaceWake = false;
 	/** One ship's wake laid on the water: the ribbon astern, the V from her bow and the curl at her stem. Reach is 1 on patrol and 1.5 on passage; the two rooms are how far the V may spread on each side (less than nothing: the open sea). */
 	static void LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus);
 
@@ -458,4 +502,12 @@ private:
 	void TrimQuad(int32 First, const FVector& Normal, const FColor& Colour);
 	/** (tc.Map.TrueTowns) A paint as it looks after a century of soot and rain, by where the thing stands. */
 	FLinearColor Weathered(const FLinearColor& Colour, const FVector& Where, uint32 Which) const;
+};
+
+/** (tc.Map.TrueShips) A ship of the campaign map's fleets as the sea battles draw her: see FMiniatureMesh::TrueShip. */
+struct FMiniatureMesh::FTrueShip
+{
+	FMiniatureMesh Model; // (with the aircraft on her deck, and her funnels' tops)
+	double Long = 0.0, Beam = 0.0; // at the waterline
+	int32 Faces = 0; // how many of the model's faces are her own: her aircraft's come after them
 };

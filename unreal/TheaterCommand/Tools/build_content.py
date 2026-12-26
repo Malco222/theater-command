@@ -1420,6 +1420,75 @@ def build_wake():
     finish(m)
 
 
+def build_wake_true():
+    """THE TORN FOAM of a ship's wake on the campaign map's true sea (release 2, tc.Map.TrueShips with tc.Map.TrueSea and
+    tc.Map.ShipRide). M_Wake's foam is a noise drawn out along the ship's track: from close by, streaks. This one is out of the
+    true sea's own foam (T_MapFoam, made by Tools/true_sea/make_sea_pictures.py): lace at the ship's own scale by her stern,
+    the same lace three times as wide where it has begun to go, and holes that open where the picture's slow patches have them.
+    The mesh says the same things as M_Wake's: red how white, green how whole, blue the band of churned water under the foam,
+    alpha how much; its texture coordinate runs astern (u) and across (v) in the ship's beams. Every read repeats in twelve
+    beams, or in a whole share of them, so that the game can carry the coordinate astern as she sails and the foam stays on the
+    water (AArmyPiece::BendWake). It takes the numbers M_Wake takes, but for the three that set how a noise breaks up."""
+    SAT = unreal.MaterialExpressionSaturate
+    MASK = unreal.MaterialExpressionComponentMask
+    lace = unreal.load_asset("/Game/Campaign/Textures/Sea/T_MapFoam") or sea_film_sheet("T_MapFoam", "true_sea", "make_sea_pictures.py")
+    m = new_material("M_WakeTrue")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -2600, 0)
+    uv = node(m, unreal.MaterialExpressionTextureCoordinate, -3000, 400)
+    v = node_from(m, MASK, uv, -2800, 600, r=False, g=True, b=False, a=False)
+    gone = times(m, node(m, unreal.MaterialExpressionTime, -3000, 200), times(m, scalar(m, "Drift", 0.06, -3000, 280), -1.0, -2850, 280), -2700, 240)
+    u = plus(m, node_from(m, MASK, uv, -2800, 440, r=True, g=False, b=False, a=False), gone, -2600, 400)
+
+    def read(long, wide, along, across, y):
+        """The foam's picture, one turn of it `long` beams astern and `wide` across. (Its small copies go flat: it is told to
+        take one twice as fine as it would, since the table is mostly seen from a slant.)"""
+        at = pair(m, plus(m, times(m, u, 1.0 / long, -2400, y), along, -2250, y), plus(m, times(m, v, 1.0 / wide, -2400, y + 90), across, -2250, y + 90), -2100, y)
+        n = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, y, parameter_name="MapFoam", texture=lace, sampler_type=sampler_for(lace),
+                 mip_value_mode=unreal.TextureMipValueMode.TMVM_MIP_BIAS, const_mip_value=-1.0)
+        connect(at, "", n, "UVs")
+        return n
+
+    fine, broad, patches = read(4.0, 4.0, 0.0, 0.5, 400), read(12.0, 3.0, 0.31, 0.13, 700), read(12.0, 6.0, 0.0, 0.0, 1000)
+    whole = (colour, "G")
+    # (the fine lace where the foam is whole, the wide where it is going)
+    share = plus(m, times(m, one_in(m, SAT, times(m, whole, 1.1, -1700, 300), -1600, 300), 0.4, -1500, 300), 0.35, -1400, 300)
+    height = plus(m, times(m, lerp(m, (broad, "R"), (fine, "R"), share, -1250, 500), 1.3, -1100, 500), -0.15, -1000, 500)
+    # (what of it is left: more holes the less whole it is, and they come in patches)
+    ragged = times(m, plus(m, (patches, "B"), -0.5, -1600, 1000), plus(m, times(m, whole, -0.231, -1600, 1100), 0.42, -1500, 1100), -1400, 1000)
+    edge = plus(m, plus(m, times(m, whole, -1.12, -1250, 900), times(m, ragged, -1.0, -1250, 1000), -1100, 900), 1.0, -1000, 900)
+    # (From high up a dot of the screen covers so much of the picture that its lace is one grey, and a hard edge would keep all
+    # of the foam or none of it: the edge goes soft as far as that grey tells how much there is.)
+    steps = []
+    for k, way in enumerate((unreal.MaterialExpressionDDX, unreal.MaterialExpressionDDY)):
+        step = one_in(m, way, uv, -2800, 1300 + 150 * k)
+        size = node(m, unreal.MaterialExpressionDotProduct, -2650, 1300 + 150 * k)
+        connect(step, "", size, "A")
+        connect(step, "", size, "B")
+        steps.append(size)
+    # (in dots of the fine read's picture, 256 to a beam: from 8 of them to 40)
+    dots = times(m, one_in(m, unreal.MaterialExpressionSquareRoot, plus(m, steps[0], steps[1], -2500, 1350), -2350, 1350), 256.0, -2200, 1350)
+    far = one_in(m, SAT, plus(m, times(m, dots, 1.0 / 32.0, -2050, 1350), -0.25, -1900, 1350), -1750, 1350)
+    way_up = over(m, plus(m, plus(m, height, times(m, edge, -1.0, -900, 900), -800, 600), lerp(m, 0.1, 0.5, far, -900, 1100), -650, 600), lerp(m, 0.32, 1.0, far, -900, 1250), -500, 600)
+    t = one_in(m, SAT, way_up, -400, 600)
+    kept = times(m, times(m, t, t, -250, 600), plus(m, times(m, t, -2.0, -250, 700), 3.0, -150, 700), 0, 600)
+    band = (colour, "B")
+    # (the foam: its high threads lighter than its low ones, whitest by her stern; the band under it lighter and thicker in patches)
+    white = times(m, times(m, vector(m, "Foam", (0.54, 0.6, 0.62, 1.0), -900, -400), plus(m, times(m, height, 0.56, -900, -250), 0.672, -780, -250), -600, -350), (colour, "R"), -450, -350)
+    churned = times(m, vector(m, "Band", (0.13, 0.3, 0.31, 1.0), -900, -100), plus(m, times(m, (patches, "B"), 0.5, -900, 50), 0.75, -780, 50), -600, -50)
+    ink = times(m, times(m, lerp(m, white, churned, band, -300, -200), scalar(m, "Brightness", 1.0, -300, -50), -150, -200), vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -300, 50), 0, -200)
+    to_property(ink, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    under = one_in(m, SAT, plus(m, times(m, (patches, "B"), 1.1, -300, 800), 0.35, -150, 800), 0, 800)
+    # (a wake stops at the west edge of the map, as M_Wake's does)
+    east = node_from(m, MASK, node(m, unreal.MaterialExpressionWorldPosition, -500, 1000), -300, 1000, r=False, g=True, b=False, a=False)
+    on_the_map = one_in(m, SAT, times(m, plus(m, east, times(m, scalar(m, "WestEdge", -10000000.0, -500, 1120), -1.0, -400, 1120), -200, 1040), scalar(m, "EdgeSoft", 0.01, -400, 1200), -100, 1080), 0, 1080)
+    much = times(m, times(m, lerp(m, kept, under, band, 150, 650), (colour, "A"), 300, 650), scalar(m, "Opacity", 1.0, 150, 850), 450, 700)
+    to_property(times(m, much, on_the_map, 600, 750), "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
 def build_flag():
     """A nation's flag on the cloth of a standard. The picture is painted in C++ and handed in as 'Flag'.
     The cloth shows from both sides and, like the old plain banners, carries a little light of its own so it reads in shadow."""
@@ -6950,6 +7019,21 @@ if REBUILD == "all" or "M_SeaTrue" in REBUILD.split(",") or not eal.does_asset_e
             unreal.log_error("Theater Command: and the half-built M_SeaTrue could not be removed:\n" + traceback.format_exc())
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaTrue already exists, left alone")
+# (M_WakeTrue, release 2, the torn foam of the fleets' wakes on that sea (tc.Map.TrueShips; build_wake_true). The same: built when
+# missing, or with TC_REBUILD=M_WakeTrue or all. The map lays M_Wake's foam when this one is not there.)
+if REBUILD == "all" or "M_WakeTrue" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_WakeTrue"):
+    try:
+        build_wake_true()
+    except Exception:
+        import traceback
+        unreal.log_error("Theater Command: M_WakeTrue was not built (the fleets' wakes are drawn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_WakeTrue"):
+                eal.delete_asset(f"{MATERIALS}/M_WakeTrue")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_WakeTrue could not be removed:\n" + traceback.format_exc())
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_WakeTrue already exists, left alone")
 # (M_FireSpread, the same: built when missing, or with TC_REBUILD=M_FireSpread or all. An M_BattlePuffs made before it
 # came does not mark its pixels: TC_REBUILD=M_BattlePuffs,M_FireSpread once)
 if REBUILD == "all" or "M_FireSpread" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_FireSpread"):

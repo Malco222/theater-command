@@ -328,7 +328,8 @@ public:
 	/** The paint the pieces are moulded in: each point of a piece carries its own colour. */
 	UMaterialInterface* GetPieceMaterial() const { return PieceMaterial; }
 	/** The foam of a ship's wake: see-through, breaking into streaks that drift astern, and dimmed with the sea by night. */
-	UMaterialInterface* GetWakeMaterial() const { return WakeInk; }
+	/** The foam of ships' wakes: torn out of the true sea's own where that is asked for (tc.Map.TrueShips), else M_Wake's. */
+	UMaterialInterface* GetWakeMaterial() const { return bLaceWakes ? LaceWakeInk : WakeInk; }
 
 	/** Half the size of the map in world units, for keeping the camera over the table. */
 	FVector2D GetWorldHalfExtent() const;
@@ -434,6 +435,11 @@ private:
 	TArray<uint32> SeamCounts; // and how many times each has been laid again since it was first looked at (SeamLaidAgain)
 
 public:
+	/**
+	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
+	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
+	 */
+	static bool TrueRaidAsked();
 	/**
 	 * A province crowded with the flags of one side (two armies or more) shows one flag, the player's own if it is there, with a count
 	 * of the others beside it; pointed at or picked, it fans them all out. This gives, for each province that is
@@ -749,6 +755,7 @@ public:
 
 private:
 	void LoadMaterials();
+	void MakeRiversTurn(); // (tc.Speed.MapRuns)
 	void PaintGround();
 	/** One sheet of land: a grid of heights with its own paint, drawn as tiles that are finer near the eye. */
 	struct FLandSheet
@@ -1296,11 +1303,6 @@ private:
 		TSharedPtr<FTrueRaid> True; // (release 2, tc.Map.TrueRaid: it is flown machine by machine, by CampaignRaids.cpp, and the models above are not made)
 	};
 	TArray<FFlight> Flights;
-	/**
-	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
-	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
-	 */
-	static bool TrueRaidAsked();
 	/** The two ends of a raid as it is flown: its airfield in the turn of the world nearest the eye, and its target in the turn nearest the airfield. */
 	void RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const;
 	/**
@@ -1419,6 +1421,14 @@ private:
 	bool IsPieceSeen(const FVector& Stands) const;
 	/** Before a piece is told what it stands for: it may wait with its new model where the switch is on and nobody can see it, neither where it stands nor where it goes. */
 	void LetPieceWait(AArmyPiece* Piece, const FVector& Goes);
+	/** (tc.Map.TrueShips: Campaign/CampaignTrueShipsMap.cpp.) The files of every ship of this war's fleets that are seen, begun to be
+	 * read as the war is laid; and each frame, once they are, the fleets that still show the plain ships made again, one a frame. */
+	void AskTrueShips(const FCampaignView& View);
+	/** (tc.Map.TrueShips.) Which foam the wakes made from here on are of: the torn one goes with the true ships, on the sea of tc.Map.TrueSea with tc.Map.ShipRide. */
+	void ChooseWakes();
+	void DressFleets();
+	TArray<FString> TrueShipsAsked;
+	bool bFleetsUndressed = false, bTrueShipsWere = false;
 	/** Every army, fleet and air fleet on the table, and those on their way to join one that still owe their model (false: they do not stay). */
 	void EachPiece(TFunctionRef<void(AArmyPiece*, bool)> Do) const;
 	/** Each frame, before the table reads its pieces: the models still owed, in sight at once and the others a few ms, the nearest first. */
@@ -1846,6 +1856,9 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SeaReachInk; // the brass rings of the seas in a fleet's reach: let down by night, or they shone on the dark sea
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> WakeInk; // the foam of every ship's wake
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LaceWakeInk; // (release 2, tc.Map.TrueShips) and torn foam in its place, from the first time it is wanted: see ChooseWakes
+	bool bLaceWakes = false;
 	FVector WakeLook = FVector(1.0, 0.13, 1.0); // its brightness by day, what it is multiplied by under the moon, and its strength ("-TheaterWake=" for a trial)
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SeaFillInk; // the tinted water inside such a ring: one thin wash, with a night of its own

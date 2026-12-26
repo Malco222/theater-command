@@ -106,6 +106,7 @@ namespace
 		TArray<int32> Salt;
 		TArray<bool> ShipMetal, ShipPainted; // (by the file's paint_names: which paints are steel, and which painted steel that rusts and salts)
 		TArray<bool> ShipPlanks; // (and which is a wooden deck's planks, for Battle/ShipPaintCore's deck under the sea battle's skin)
+		TArray<uint8> ShipCoats; // (and which are the grey of her hull, 1, of her upper works, 2, her planks, 3, and her steel decks, 4: see FMiniatureMesh::bShipCoat)
 		FLinearColor Rust = FLinearColor(FColor::FromHex(TEXT("8A4E28")));
 		// (A piece of the table that is nobody's vehicle and nobody's soldier, such as the agent: the file gives the
 		// colour of each of its paints, and it takes no dust of the road, no markings and no wear.)
@@ -213,6 +214,18 @@ namespace
 	{
 		return CVarModelFlat.GetValueOnGameThread();
 	}
+
+	/**
+	 * tc.Speed.DeckPlanes (26 December 2026). A battleship or a cruiser on the campaign map has one aircraft on her
+	 * catapult and a carrier four on her deck, and each was asked for as the cards ask for one: in its finest form, some
+	 * 28,000 to 45,000 triangles, for a thing at most 50 dots long on the Mac's whole screen from the lowest the eye goes.
+	 * They were 28,000 to 32,000 of a battleship's 36,000 to 44,000 triangles and nine in ten of a carrier's 129,000 to
+	 * 157,000, and most of what a fleet costs to make and to keep.
+	 */
+	TAutoConsoleVariable<int32> CVarDeckPlanes(
+		TEXT("tc.Speed.DeckPlanes"), 0,
+		TEXT("0 (as it comes): the aircraft on the decks of the campaign map's ships are built in the cards' fine form, as before. 1: in the form of the map's own air fleets and airfields, about a seventh of the triangles; a fleet is then about a quarter as heavy to draw, to make and to keep. The ships themselves are the same. Read as a fleet's ships are made, and as a ship is lost at sea: give it before the war is opened. Off until the Mac has timed and pictured it."),
+		ECVF_Default);
 
 	/** The lists of a form that tc.Speed.ModelFlat lifts out of the text. BuildRaw reads each of these through
 	 * NumbersOf and never from the tree itself, where with the switch on it would find them empty
@@ -502,6 +515,9 @@ namespace
 						Raw->ShipMetal.Add(Metal.Contains(Paint));
 						Raw->ShipPainted.Add(Coat.Contains(Paint));
 						Raw->ShipPlanks.Add(Paint == TEXT("planks"));
+						Raw->ShipCoats.Add(Paint == TEXT("hull") || Paint == TEXT("hull.on") || Paint == TEXT("seam") ? 1
+							: Paint == TEXT("upper") || Paint == TEXT("upper.on") || Paint == TEXT("roof") || Paint == TEXT("door") ? 2
+							: Paint == TEXT("planks") ? 3 : Paint == TEXT("deck") || Paint == TEXT("flight") ? 4 : 0);
 					}
 				}
 			}
@@ -941,6 +957,28 @@ namespace
 		One->Done.Wait();
 		InstallRaw(Name, bTorpedo, One->Job);
 		UE_LOG(LogTheater, Display, TEXT("Speed: model %s read aside in %.0f ms, with others; waited for %.0f ms"), *Name, One->Job.Seconds * 1000.0, (FPlatformTime::Seconds() - Asked) * 1000.0);
+	}
+
+	/** Reads these on threads of their own, both forms of each or the plain one alone. Each says of itself when it is done. Game thread. */
+	void ReadOnThreads(const TArray<TSharedPtr<FTogether, ESPMode::ThreadSafe>>& Jobs, bool bTorpedo, bool bWantNear)
+	{
+		// (a file is 0.1 to 0.3 s of one thread on the Mac: half its cores at most, and four. Under the frame's own threads, and
+		// over the painters of the scene, since the frame that builds the models waits for these)
+		const int32 Hands = FMath::Min(Jobs.Num(), FMath::Clamp(FPlatformMisc::NumberOfCores() / 2, 1, 4));
+		const bool bOld = OldVehiclesFlag(); // (read here, on the game thread, for the workers)
+		const int32 Flat = ModelFlat(); // (and so tc.Speed.ModelFlat)
+		const TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Next = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
+		for (int32 Hand = 0; Hand < Hands; ++Hand)
+		{
+			AsyncThread([Jobs, Next, bOld, Flat, bTorpedo, bWantNear]()
+			{
+				for (int32 K = Next->fetch_add(1); K < Jobs.Num(); K = Next->fetch_add(1))
+				{
+					ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Flat, Jobs[K]->Job, bWantNear);
+					Jobs[K]->Promise.SetValue();
+				}
+			}, 8 * 1024 * 1024, TPri_BelowNormal);
+		}
 	}
 
 	using FPlacing = MiniatureParts::FPlacing;
@@ -1652,6 +1690,12 @@ bool FMiniatureMesh::bTrialTank = false;
 bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
+bool FMiniatureMesh::bDecksPlain = false;
+bool FMiniatureMesh::bShipCoat = false;
+FLinearColor FMiniatureMesh::ShipHullBy = FLinearColor::White;
+FLinearColor FMiniatureMesh::ShipUpperBy = FLinearColor::White;
+FLinearColor FMiniatureMesh::ShipPlanksAs = FLinearColor::White;
+FLinearColor FMiniatureMesh::ShipDeckAs = FLinearColor::White;
 bool FMiniatureMesh::bMarkFit = false;
 bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
@@ -1660,6 +1704,11 @@ ShipPaintCore::Options FMiniatureMesh::ShipPaint;
 bool FMiniatureMesh::bPlaneGrit = false;
 double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
 int32 FMiniatureMesh::PlaneGritOwn = 0;
+
+bool FMiniatureMesh::DecksWanted()
+{
+	return CVarDeckPlanes.GetValueOnGameThread() != 0;
+}
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -1823,7 +1872,10 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		// (and by whether it is shaded in its corners: an aircraft whose file carries a shade, built for the air battle
 		// with the row flyPlaneShade on; FMiniatureMesh::bPlaneShade)
 		+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString())
-		+ (Raw->bShip ? FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str())) : FString()); // (nothing for today's paint: Battle/ShipPaintCore)
+		+ (Raw->bShip ? FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str())) : FString()) // (nothing for today's paint: Battle/ShipPaintCore)
+		// (and by the navy's own greys, where a ship of the campaign map wears them over another's or the plain ones: bShipCoat)
+		+ (bShipCoat && Raw->bShip ? FString::Printf(TEXT("|coat%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%s,%s"), ShipHullBy.R, ShipHullBy.G, ShipHullBy.B, ShipUpperBy.R, ShipUpperBy.G, ShipUpperBy.B,
+			*ShipPlanksAs.ToFColor(true).ToHex(), *ShipDeckAs.ToFColor(true).ToHex()) : FString());
 	FMiniatureMesh* Model = Painted.Find(Key);
 	if (!Model)
 	{
@@ -1847,6 +1899,14 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		{
 			Fresh.DustAmount = 0.0f; // (no dust of the road on a ship)
 		}
+		// (tc.Map.TrueShips: the greys of the navy that sails her laid over her file's own, for as long as she is painted)
+		TArray<FLinearColor> HullPaints = Raw->PaintColours;
+		for (int32 Coat = 0; bShipCoat && Raw->bShip && Coat < HullPaints.Num(); ++Coat)
+		{
+			const uint8 Part = Raw->ShipCoats.IsValidIndex(Coat) ? Raw->ShipCoats[Coat] : 0;
+			HullPaints[Coat] = Part == 1 ? HullPaints[Coat] * ShipHullBy : Part == 2 ? HullPaints[Coat] * ShipUpperBy : Part == 3 ? ShipPlanksAs : Part == 4 ? ShipDeckAs : HullPaints[Coat];
+		}
+		TGuardValue<TArray<FLinearColor>> Greys(Raw->PaintColours, HullPaints);
 		// An aircraft's paints are its own: the file gives the colour of each. (A plain machine built for any nation takes
 		// that nation's colour for its upper surfaces, a darker one for the patches, and darker again for its nose.)
 		TArray<FLinearColor> PlanePaints = Raw->PaintColours;
@@ -2769,24 +2829,51 @@ int32 FMiniatureMesh::ReadTogether(const TArray<FString>& Names, bool bTorpedo)
 		Together.Add(Key, One);
 		Jobs.Add(One);
 	}
-	// (a file is 0.1 to 0.3 s of one thread on the Mac: half its cores at most, and four. Under the frame's own threads, and
-	// over the painters of the scene, since the frame that builds the models waits for these)
-	const int32 Hands = FMath::Min(Jobs.Num(), FMath::Clamp(FPlatformMisc::NumberOfCores() / 2, 1, 4));
-	const bool bOld = OldVehiclesFlag(); // (read here, on the game thread, for the workers)
-	const int32 Flat = ModelFlat(); // (and so tc.Speed.ModelFlat)
-	const TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Next = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
-	for (int32 Hand = 0; Hand < Hands; ++Hand)
-	{
-		AsyncThread([Jobs, Next, bOld, Flat, bTorpedo]()
-		{
-			for (int32 K = Next->fetch_add(1); K < Jobs.Num(); K = Next->fetch_add(1))
-			{
-				ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Flat, Jobs[K]->Job);
-				Jobs[K]->Promise.SetValue();
-			}
-		}, 8 * 1024 * 1024, TPri_BelowNormal);
-	}
+	ReadOnThreads(Jobs, bTorpedo, true);
 	return Jobs.Num();
+}
+
+bool FMiniatureMesh::ReadFar(const TArray<FString>& Names)
+{
+	if (TheaterSpeed::ModelWarm() == 0)
+	{
+		return true; // (nothing is read ahead: the frame that builds them reads them, as WarmFile has it)
+	}
+	bool bAll = true;
+	TArray<TSharedPtr<FTogether, ESPMode::ThreadSafe>> Jobs;
+	for (const FString& Name : Names)
+	{
+		if (Read.Contains(Name + TEXT("|far")))
+		{
+			continue;
+		}
+		const FString Key = Name + TEXT("|far alone"); // (kept apart from TogetherKey's, which are whole)
+		if (const TSharedPtr<FTogether, ESPMode::ThreadSafe>* Asked = Together.Find(Key))
+		{
+			const TSharedPtr<FTogether, ESPMode::ThreadSafe> One = *Asked;
+			if (!One->Done.IsReady())
+			{
+				bAll = false;
+				continue;
+			}
+			Together.Remove(Key);
+			InstallRaw(Name, false, One->Job, false, true);
+			UE_LOG(LogTheater, Display, TEXT("Speed: model %s read aside in %.0f ms, its plain form alone"), *Name, One->Job.Seconds * 1000.0);
+			continue;
+		}
+		if (!HasFile(Name))
+		{
+			continue;
+		}
+		const TSharedPtr<FTogether, ESPMode::ThreadSafe> One = MakeShared<FTogether, ESPMode::ThreadSafe>();
+		One->Job.Name = Name;
+		One->Done = One->Promise.GetFuture();
+		Together.Add(Key, One);
+		Jobs.Add(One);
+		bAll = false;
+	}
+	ReadOnThreads(Jobs, false, false);
+	return bAll;
 }
 
 void FMiniatureMesh::Stamp(const FMiniatureMesh& Model, const FVector& Where, double Scale, double Turn)
@@ -3339,6 +3426,16 @@ namespace
 	}
 }
 
+FString FMiniatureMesh::TrueShipsSay(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag)
+{
+	return TrueShipsWanted() ? TrueShipsSay(FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines), Tag) : FString();
+}
+
+bool FMiniatureMesh::MakeTrueShip(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag)
+{
+	return TrueShipsWanted() && MakeTrueShip(FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines), Tag);
+}
+
 FString FMiniatureMesh::FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag)
 {
 	FString Look;
@@ -3348,7 +3445,8 @@ FString FMiniatureMesh::FleetLook(int32 Battleships, int32 Carriers, int32 Cruis
 	}
 	// (whose ships, and all that Vehicle and Sculpted keep a ship's model by, so that ships painted anew are never taken for the old ones)
 	return Look + FString::Printf(TEXT("%s|%d|%d%d%d%d%d"), *Tag, UnitTable::MarkEra(Tag), UnitTable::OneLook() ? 1 : 0, UnitTable::CloseMarks() ? 1 : 0,
-		bOldPieces ? 1 : 0, bCodeBuilt ? 1 : 0, bTorpedoLoad ? 1 : 0) + FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str()));
+		bOldPieces ? 1 : 0, bCodeBuilt ? 1 : 0, bTorpedoLoad ? 1 : 0) + FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str()))
+		+ TrueShipsSay(Battleships, Carriers, Cruisers, Destroyers, Submarines, Tag); // (and whether they are the sea battles' own: tc.Map.TrueShips)
 }
 
 void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay, bool bShips)
@@ -3359,18 +3457,33 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 	// battleship about as long as two army pieces side by side. They lie in echelon, bows to the right as the
 	// eye sees them, the biggest nearest.
 	const double Metre = 0.066 * Unit;
+	TGuardValue<bool> Decks(bDecksPlain, DecksWanted()); // (speed: the aircraft on their decks, tc.Speed.DeckPlanes)
+	const bool bTrueShips = !TrueShipsSay(Battleships, Carriers, Cruisers, Destroyers, Submarines, Tag).IsEmpty(); // (release 2, tc.Map.TrueShips)
 	for (int32 K = 0; K < Show.Num(); ++K)
 	{
 		const FVector Where((K - (Show.Num() - 1) * 0.5) * 4.2 * Unit, (K % 2 ? 2.4 : -1.8) * Unit, 0.02 * Unit);
 		const double Turn = -90.0 + (K - 1) * 4.0;
 		const FString Kind(Show[K]);
-		const double Long = (Kind.StartsWith(TEXT("Battleship")) ? 224.0 : Kind.StartsWith(TEXT("Carrier")) ? 244.0 : Kind.StartsWith(TEXT("Cruiser")) ? 184.0 : Kind.StartsWith(TEXT("Destroyer")) ? 108.0 : 72.0) * Metre;
-		const double Beam = (Kind.StartsWith(TEXT("Battleship")) || Kind.StartsWith(TEXT("Carrier")) ? 30.0 : Kind.StartsWith(TEXT("Cruiser")) ? 20.0 : Kind.StartsWith(TEXT("Destroyer")) ? 11.0 : 7.0) * Metre;
+		double Long = (Kind.StartsWith(TEXT("Battleship")) ? 224.0 : Kind.StartsWith(TEXT("Carrier")) ? 244.0 : Kind.StartsWith(TEXT("Cruiser")) ? 184.0 : Kind.StartsWith(TEXT("Destroyer")) ? 108.0 : 72.0) * Metre;
+		double Beam = (Kind.StartsWith(TEXT("Battleship")) || Kind.StartsWith(TEXT("Carrier")) ? 30.0 : Kind.StartsWith(TEXT("Cruiser")) ? 20.0 : Kind.StartsWith(TEXT("Destroyer")) ? 11.0 : 7.0) * Metre;
 		const double R = FMath::DegreesToRadians(Turn);
 		// (a model's front is toward -X before it is turned: Ahead is the way her bows point on the table)
 		const FVector Ahead(-FMath::Cos(R), -FMath::Sin(R), 0.0), Abeam(-Ahead.Y, Ahead.X, 0.0);
 		const int32 FirstVertex = Vertices.Num(), FirstIndex = Triangles.Num(), FirstFunnel = FunnelTops.Num();
-		if (bShips)
+		// (Release 2, tc.Map.TrueShips.) The ship the sea battles have of her class; and her wake to the length and the beam
+		// she has at the waterline.
+		const FTrueShip* Sails = bTrueShips ? TrueShip(Kind.LeftChop(1), Tag) : nullptr;
+		if (Sails)
+		{
+			Long = Sails->Long * Metre;
+			Beam = Sails->Beam * Metre;
+		}
+		if (bShips && Sails)
+		{
+			TGuardValue<uint8> AsKept(Finish, 255); // (she says of each point what its paint lies on)
+			Stamp(Sails->Model, Where, Metre, Turn);
+		}
+		else if (bShips)
 		{
 			Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
 		}
@@ -3398,6 +3511,11 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 			}
 			Ship.Long = FMath::Clamp(Foremost - Aftmost, 0.6 * Long, 1.6 * Long);
 			Ship.Beam = FMath::Clamp(Starmost - Portmost, 0.6 * Beam, 1.6 * Beam);
+			if (Sails)
+			{
+				Ship.Long = Long; // (hers at the waterline: a carrier's flight deck hangs far over her sides)
+				Ship.Beam = Beam;
+			}
 			Ship.Class = Kind.StartsWith(TEXT("Battleship")) ? 0 : Kind.StartsWith(TEXT("Carrier")) ? 1 : Kind.StartsWith(TEXT("Cruiser")) ? 2 : Kind.StartsWith(TEXT("Destroyer")) ? 3 : 4;
 			// (Release 2, funnel smoke: the funnels her model brought with it are hers.)
 			Ship.FirstFunnel = FirstFunnel;
@@ -3448,6 +3566,18 @@ void FMiniatureMesh::FWakeMesh::Quad(int32 A, int32 B, int32 C, int32 D)
 
 void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus)
 {
+	ON_SCOPE_EXIT
+	{
+		// (every point laid here is hers: AArmyPiece::BendWake carries the foam's picture astern by her beams)
+		if (bLaceWake)
+		{
+			Out.Beams.Reserve(Out.Vertices.Num());
+			while (Out.Beams.Num() < Out.Vertices.Num())
+			{
+				Out.Beams.Add(static_cast<float>(Beam));
+			}
+		}
+	};
 	// 1. The stern ribbon, the main part: from the stern at the stern's own width, straight astern, a beam wide by
 	// half her length and two beams at its tail, three lengths astern. It is two things laid one on the other (the
 	// art director's second pass: one tone read as white paint). Under it a pale band of churned water, the sea's
@@ -3510,12 +3640,15 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 				: Lengths < 2.0 ? FMath::Lerp(0.43, 0.31, Lengths - 1.0) : FMath::Lerp(0.31, 0.2, FMath::Min((Lengths - 2.0) / FMath::Max(3.0 * Reach - 2.0, 0.1), 1.0));
 			const double Much = Step == Steps ? 0.0 : 1.0 - 0.55 * Far;
 			const FVector Middle = Sea - Ahead * (Long * 0.48 + Astern);
+			// (tc.Map.TrueShips, on torn foam: the screws' own water goes smooth and green down the middle, and the foam is left in two lanes beside it)
+			const double Slick = FMath::SmoothStep(0.3, 1.2, Lengths);
+			const double Heart = bLaceWake ? FMath::Lerp(1.0, 0.45, Slick) : 1.0, Lanes = bLaceWake ? FMath::Lerp(0.94, 1.2, Slick) : 0.94;
 			int32 Now[5];
 			for (int32 Column = 0; Column < 5; ++Column)
 			{
 				const bool bEdge = Column == 0 || Column == 4;
 				Now[Column] = Out.Add(Middle + Abeam * (Wide * Across[Column]), FVector2D(Astern / Beam, Wide * Across[Column] / Beam),
-					White, bEdge ? Whole * 0.6 : Column == 2 ? Whole : Whole * 0.94, bEdge ? 0.0 : Much);
+					White, bEdge ? Whole * 0.6 : Column == 2 ? Whole * Heart : Whole * Lanes, bEdge ? 0.0 : Much);
 			}
 			if (Step > 0)
 			{
