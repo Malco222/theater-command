@@ -23,6 +23,7 @@
 #include "Battle/SeaGrand.h"
 #include "Battle/SeaSoak.h"
 #include "Battle/SeaSplashRows.h"
+#include "Battle/SeaVeils.h"
 #include "Battle/ShipCrewStations.h"
 
 #include <algorithm>
@@ -77,6 +78,7 @@ namespace
 		double Steel[2] = {}, Lit[2] = {}; // (on deck under the water: how much of the picture is she, and how much of that the sun is on, a second into it and as the water falls)
 		double Bars[2] = {}; // (and how much of the picture's middle half is something that stands up off her deck, or hangs over it, no farther than 16 metres off)
 		double Shone = 1.0;                // (at a gun: how many of its men the sun reaches as the picture opens, a share)
+		double Veil = 0.0;                 // (behind a torpedo or an aircraft: the most that smoke hides of the ship it goes at, a second into it and two, a share)
 	};
 
 	/** The waves that carry the ships (the row "hullsea"), as ASeaBattle tells them of each step. */
@@ -290,6 +292,8 @@ int main(int Argc, char** Argv)
 		S.Show->SetRider(&Sea);
 	}
 	SeaGrand::Body Body; // (the man behind the camera, whom the guns shake)
+	SeaVeils::Air Haze;  // (the smoke that stands over the battle)
+	std::vector<SeaVeils::Puff> Puffs;
 	double MostJolt = 0.0, Shaken = 0.0, Filmed = 0.0;
 	int MostBlows = 0;
 	std::map<int, double> BlewUp, BlewAt; // (magazines: when, and in the film's own seconds)
@@ -320,6 +324,7 @@ int main(int Argc, char** Argv)
 	S.OnEffects = [&](const std::vector<SeaShow::Fx>& Effects)
 	{
 		Film.Note(Effects, S.T);
+		Haze.Note(Effects, S.T);
 		for (const SeaShow::Fx& E : Effects)
 			if (E.Kind == FxKind::OilFire && E.What != "sunk") Lit.push_back({ { E.At.X, E.At.Y, 0.0, 0.35 * E.Size, 0.35 * E.Size }, E.Until });
 		if (bWet)
@@ -623,6 +628,17 @@ int main(int Argc, char** Argv)
 		Now.For += Dt;
 		++Now.Frames;
 		if (On && Now.Due >= 0.0 && Now.Fired == 0 && (Now.Idle > 0.0 || (S.T < Now.Due - 0.1 && (On->NextSalvo < 0.0 || On->NextSalvo > Now.Due + 2.0)))) Now.Idle += Dt;
+		if ((Now.What == SeaDirector::Kind::Strike || Now.What == SeaDirector::Kind::Torpedo) && On)
+			for (const double When : { 1.0, 2.0 })
+				if (Now.For >= When && Now.For - Dt < When)
+				{
+					Haze.Settle(*S.Show, S.T, [](int Which) { return (Which / 64 + Which) % 2 == 0; });
+					Haze.Stands(*S.Show, S.T, 0.0, Puffs);
+					const double H = On->Heading * 3.14159265 / 180.0;
+					double Sum = 0.0;
+					for (const double Ahead : { -0.4, -0.2, 0.0, 0.2, 0.4 }) Sum += SeaVeils::Air::Hides(Puffs, P.Eye, Vec{ On->At.X + Ahead * On->Long * std::sin(H), On->At.Y + Ahead * On->Long * std::cos(H), 0.05 * On->Long });
+					Now.Veil = std::max(Now.Veil, Sum / 5.0);
+				}
 		if (!P.Eye.Finite() || !P.Look.Finite() || !(P.Lens > 5.0) || P.Lens > 90.0) { ++Bad; BadAt = static_cast<int>(Shots.size()); }
 		LeastUp = std::min(LeastUp, P.Eye.Z);
 		int Key = -1;
@@ -975,6 +991,22 @@ int main(int Argc, char** Argv)
 	Is(Shots.size() > 10, "it films the battle");
 	Is(Bad == 0, Said("every picture is a picture: %.0f are not (shot %.0f)", Bad, BadAt));
 	Is(LeastUp > 2.0 && Inside == 0, Said("the camera never under 2 m (%.1f) nor in a ship (%.0f frames)", LeastUp, Inside));
+	if (bGrand)
+	{
+		// (it goes down at her with a dive bomber, out of the smoke of others or into her own: black pictures, until 26 December 2026)
+		double Veil = 0.0;
+		int Runs = 0;
+		for (const Taken& T : Shots)
+			if (T.What == SeaDirector::Kind::Strike || T.What == SeaDirector::Kind::Torpedo)
+			{
+				++Runs;
+				// (over the sea with a torpedo the guns she fires in that very moment are a sight, and their smoke with them; and one
+				// that is left at once, as something greater happens elsewhere, is no picture yet)
+				if (T.For > 2.5 && (T.What == SeaDirector::Kind::Strike || T.Fired == 0)) Veil = std::max(Veil, T.Veil);
+			}
+		Is(Veil < 0.6, Said("behind a torpedo or an aircraft one sees the ship it goes at: smoke hides %.2f of her at the most", Veil));
+		if (Runs > 0) std::printf("  behind a torpedo or an aircraft: %d shots, smoke hides %.2f of the ship at the most\n", Runs, Veil);
+	}
 	Is(Lost < 0.03 * Total, Said("whom it shows is in the picture: lost %.1f of %.0f s", Lost, Total));
 	Is(Short <= static_cast<int>(Shots.size()) / 12 && Long == 0, Said("no shot too short (%.0f under 2.9 s) or too long (%.0f)", Short, Long));
 	Is(Kick < 900.0, Said("no jolt: %.0f degrees a second squared, ", Kick) + KickIn);

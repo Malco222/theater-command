@@ -62,11 +62,14 @@ where a ship has gone down, until the battle ends, and a column of water for as 
 of her funnels astern. **A ship that goes down smokes herself**: for certain where she breaks, blows up or burns, one in two of
 the others, and which of them do the stage says (`Seen::Alight`, `AAirStage::FiresOn`; without it each counts for half). Before that was
 known a destroyer's last twelve seconds were filmed through her own black smoke from beginning to end, and no number showed it.
-`Hides` says how much of a line of sight they take, 0 to 1. Of the twenty ways round a ship one is laid aside where more than half
-of her is hidden, now or as far on as the shot is foreseen (for the picture of a hit two thirds, and of an end four fifths: there the
-smoke is the picture), and one that is less hidden is worth more. A shot is left after a second behind smoke that hides nearly all of
-her, unless it shows an end. It is a sketch of the kit's smoke, not a copy: it errs on the side of a picture that is clear. Held against the
-smoke as the kit draws it, puff by puff, over four battles, it misses one second in forty.
+`Hides` says how much of a line of sight they take, 0 to 1. Of the twenty ways round a ship one is laid aside where more than half of
+her is hidden, now or as far on as the shot is foreseen (for the picture of a hit two thirds, and of an end four fifths: there the smoke
+is the picture), and one that is less hidden is worth more. A shot is left after a second behind smoke that hides nearly all of her,
+unless it shows an end. A dive bomber goes down at a burning ship through her smoke, and behind it the picture was black (3 of 348
+pictures of six battles): the camera goes with another, or with none, where smoke hides over 0.4 of her in either of the two moments.
+Nor does it go down at a cruiser or a battleship whose guns fire within two and a half seconds: from above their cloud lies over all of
+her. It is a sketch of the kit's smoke, not a copy: it errs on the side of a picture that is clear. Held against the smoke as the kit
+draws it, puff by puff, over four battles, it misses one second in forty.
 
 The oil beside a sinking ship burns only once her way is off her (`ShipOut::bLies`), so while she still runs on, that side of her
 is as good as the other: she is seen from the sunny one. And a destroyer's going has one picture and her last another; before
