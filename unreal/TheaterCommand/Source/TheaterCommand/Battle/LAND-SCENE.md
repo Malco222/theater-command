@@ -3485,7 +3485,9 @@ tank: what they show is what the battle has.
 - **`fieldfires`, fields that burn (`LandGrassFire`, `LandBattleWar.cpp`'s `MakeFields` and `DrawFields`).** Ripe corn and
   dry grass catch round a burning vehicle 5 to 16 battle seconds after she began to burn (asked for a minute, for a man may
   lie there), and where one shell in some eighty of 75 mm and more falls in them, or one phosphorus round in five. What is
-  ripe or dry is read from the field's own colour there: green corn, snow, rain, lanes, hedges and houses do not burn. A grid
+  ripe or dry is read from the field's own colour there: green corn, snow, rain, lanes, hedges and houses do not burn, nor by what
+  lies there (`Ground::LiesAt`) turned soil, a planted or beet field or a yard, whose brown the colour took for straw, nor anything
+  in the thaw's mud. A grid
   of 2 m squares knows when each caught; from a square the fire goes on to sixteen round it, fast with the wind (some 0.4 m a
   second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
   three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
@@ -3499,8 +3501,9 @@ tank: what they show is what the battle has.
     turned or worn), up to 160 drawn, and what they cover held to 1.15 pictures: from close by they are laid smaller first, then
     fewer, and thicker. Over them three of the skyline's bending columns a fire, paler and lower. Such a band is flat along its way: with
     the smoke drifting at the lens it narrowed to a pale beam with straight edges and tore into upright streaks. It fades out where
-    the look goes along it (`SideOn`: gone at 0.42, whole at 0.80), and seven rolling billows a foot (`BandPuffs`) stand there in its
-    place. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
+    the look goes along it (`SideOn`: gone at 0.42, whole at 0.80), and up to seven rolling billows a foot (`BandPuffs`) stand there in
+    its place, all of them held to 0.34 of a picture near by and less from afar (`BandCoats`): fewer of them, evenly along the way, and
+    thicker, for they stand one before another. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
     the battle loads and laid every second frame of sixty while something burns or smokes.
   - *The black ground* is a skin 1 to 6 cm over the field, a mesh a patch of 32 m (`LandBurnt`), on `M_LandFields` with the
     share of each point that is its own (`ThinOf`, kind 4), baked once it stands still as a hole's is. Its points keep their

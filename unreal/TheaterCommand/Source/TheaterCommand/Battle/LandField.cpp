@@ -13568,6 +13568,27 @@ namespace LandField
 		return What == Drawn::Crop && IsCorn(Crop);
 	}
 
+	Lies Ground::LiesAt(double X, double Y) const
+	{
+		const Impl& G = *In;
+		if (!G.InRaster(X, Y)) return Lies::None;
+		const size_t P = G.Pix(X, Y);
+		if (!G.YardOf.empty() && G.YardOf[P] && G.Rg)
+		{
+			LandScape::Region::Yarded Yard;
+			G.Rg->SuburbAt(G.SpotAt(X, Y, false), Yard);
+			return Yard.Lie;
+		}
+		const int Id = G.Pid[P];
+		if (Id < 0 || (G.Rgn[P] != RgField && G.Rgn[P] != RgOpen)) return Lies::None;
+		const ParcelInfo& Q = G.Parcels[static_cast<size_t>(Id)];
+		if (Q.Crop < CpRegion) return LiesOfCrop(Q.Crop);
+		if (!G.Rg) return Lies::None;
+		if (!G.Rg->LiesInStrips(Q.Crop - CpRegion)) return G.Rg->LiesOf(Q.Crop - CpRegion);
+		double Angle = Q.Angle;
+		return G.Rg->LiesAt(G.SpotAt(X, Y, false), Angle);
+	}
+
 	/**
 	 * The surface drawn, its normal from the surface a hand's breadth either way, and the effects kit's word for it:
 	 * the rules' cell gives it (hand-off section 7), except where what is drawn says otherwise, so a shell bursting on
