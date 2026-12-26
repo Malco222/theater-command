@@ -5662,8 +5662,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.Show.Eye = AirShow::Vec(At.Y, At.X, At.Z);
 	}
 	{
-		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
 		THEATER_SPEED_SCOPE(AirShow);
+		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
 		S.Show.Advance(S.BattleT);
 	}
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
