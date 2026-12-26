@@ -2533,9 +2533,24 @@ function flightLights(l: { level: number; cloud: boolean; lit: number }): { sl?:
 
 const lastAirReport = (s: Game): number => s.airReports.reduce((m, r) => Math.max(m, r.id), -1);
 
-/** The raids flown since a report (by its id), as the player may know them: each group that flew, from its own airfield. */
-function raidsSince(s: Game, since: number, turns: number[], skipNat: string | null = null): { flights: Flight[]; notes: string[]; focus: number[]; mine: boolean } {
-  const flights: Flight[] = [], notes: string[] = [], focus: number[] = [];
+/**
+ * What another country's raid did, in the one line that stands over the map while its month is watched. (26 December 2026: a
+ * raid that did next to nothing took three sentences of percents there, "The bombing stopped 1% of Nantes's output for a
+ * month: less than 0.1% of German production. Nantes took 1% more damage and is now 1% in ruins: its factories and its pay
+ * are down by as much until it is repaired.", and none said whose bombers they were.) A raid that did more keeps the report's
+ * own words, without the tail that every one of them has.
+ */
+function raidBrief(s: Game, r: ReturnType<typeof flownRaids>[number]): string {
+  const said = r.result.trim();
+  const small = /^The bombing (?:did not stop any of .+? output|stopped .+? output for a month: (?:less than 0\.1|0\.\d)% of .+? production)\.(?: .+? took .+? more damage and is now (?:less than 1|(\d+))% in ruins: its factories and its pay are down by as much until it is repaired\.)?$/.exec(said);
+  if (!small) return said.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.');
+  const ruins = Number(small[1] ?? 0);
+  return `${upFirst(s.nations[r.attNat]?.adj ?? 'enemy')} bombers raided ${placeName(r.place)}${r.kind === 'night' ? ' by night' : ''}: ${ruins >= 10 ? `now ${ruins}% in ruins` : 'little damage'}.`;
+}
+
+/** The raids flown since a report (by its id), as the player may know them: each group that flew, from its own airfield; `brief`, what each did in a line. */
+function raidsSince(s: Game, since: number, turns: number[], skipNat: string | null = null): { flights: Flight[]; notes: string[]; brief: string[]; focus: number[]; mine: boolean } {
+  const flights: Flight[] = [], notes: string[] = [], brief: string[] = [], focus: number[] = [];
   let mine = false;
   const seenIds = new Set<number>();
   for (const turn of [...new Set(turns)]) {
@@ -2568,12 +2583,12 @@ function raidsSince(s: Game, since: number, turns: number[], skipNat: string | n
       if (first) continue;
       // (every raid takes its slot, as in 1.5.1, empty or not: the callers drop the empty ones after taking their two;
       // 1.5.2, playtest #38: trimmed, so a joined note never opens with a space)
-      notes.push(r.result.trim());
+      notes.push(r.result.trim()); brief.push(raidBrief(s, r));
       if (r.region >= 0) focus.push(r.region);
       if (r.defNat === s.human || (r.region >= 0 && s.regions[r.region].ctrl === s.human)) mine = true;
     }
   }
-  return { flights, notes, focus, mine };
+  return { flights, notes, brief, focus, mine };
 }
 
 const lastSeaReport = (s: Game): number => s.seaReports.reduce((m, r) => Math.max(m, r.id), -1);
@@ -2698,7 +2713,7 @@ function stepOne(s: Game, steps: unknown[] | null): void {
     if (!steps) return;
     // The raids it flew, or that were flown as its month closed: shown over the map with the rest of what it did.
     const air = raidsSince(s, air0, [month, s.turn]);
-    const raidNote = air.notes.slice(0, 2).filter(Boolean).join(' ');
+    const raidNote = air.brief.slice(0, 2).filter(Boolean).join(' ');
     const sea = seaFightsSince(s, sea0);
     const shore = shellingSince(s, shore0);
     const sunk = [...sea.sunk, ...strikeLossesSince(s, air0)];
@@ -4392,6 +4407,9 @@ type Look = NonNullable<ReturnType<typeof attackOutlook>>;
  */
 const chanceWords = (look: Look): string => (look.exact || Math.round(look.chanceLo * 100) === Math.round(look.chanceHi * 100) ? `about ${oddsPct(look.chanceLo)}%`
   : look.wide ? `a best guess of ${oddsPct(look.guess)}%, anywhere from ${oddsPct(look.chanceLo)} to ${oddsPct(look.chanceHi)}%` : `${oddsPct(look.chanceLo)} to ${oddsPct(look.chanceHi)}%`);
+/** The same in the fewest words, for a sentence that weighs two chances: "78\u201389%", or the best guess alone where the band is wide. */
+const chanceShort = (look: Look): string => (look.exact || look.wide || Math.round(look.chanceLo * 100) === Math.round(look.chanceHi * 100) ? `about ${oddsPct(look.wide ? look.guess : look.chanceLo)}%`
+  : `${oddsPct(look.chanceLo)}\u2013${oddsPct(look.chanceHi)}%`);
 /**
  * (The UI director, 17 November, on Version 84.3.) The chance of taking a place, said: at the ends of the scale in
  * words, never "about 100%" or "about 0%". The card's own odds line says it the same way (ChanceTo in the controller).
@@ -4523,16 +4541,18 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
  * (Version 61) Everyone the roads will carry, where more stand in reach than were picked: what the attack could
  * be, said in a sentence, with the corps to pick to make it so.
  */
-function massNote(s: Game, corps: Corps[], to: number, odds: number | null): { note: string; ids: number[] } | null {
+function massNote(s: Game, corps: Corps[], to: number, now: { odds: number; look: Look | null } | null): { note: string; ids: number[] } | null {
   const target = s.regions[to];
   const cands = candidates(s, target);
   const everyone = jointForce(s, limitAttackers(s, jointForce(s, cands, target), target), target);
   const inSet = new Set(corps.map((c) => c.id));
   const extra = everyone.filter((c) => !inSet.has(c.id)).length;
   const massed = extra ? attackOutlook(s, everyone, target) : null;
-  if (!massed || (odds !== null && massed.odds <= odds * 1.02)) return null;
+  if (!massed || (now && massed.odds <= now.odds * 1.02)) return null;
+  // (What changes is said as his chance, the way the card's own line says it, and not as odds to two decimals.)
+  const from = now?.look ? chanceShort(now.look) : '', then = chanceShort(massed);
   return {
-    note: `${extra === 1 ? 'One more corps stands' : `${extra} more corps stand`} within reach. Send everyone the roads will carry, ${everyone.length} corps in all, and the odds ${odds !== null ? `go from ${odds.toFixed(2)} to ${massed.odds.toFixed(2)} to 1` : `are ${massed.odds.toFixed(2)} to 1`}: ${chanceTo(massed, target.name)}.`,
+    note: `${extra === 1 ? 'One more corps stands' : `${extra} more corps stand`} within reach. Send everyone the roads will carry, ${everyone.length} corps in all${from && from !== then ? `, and your chance goes from ${from} to ${then}` : `: ${chanceTo(massed, target.name)}`}.`,
     ids: cands.map((c) => c.id),
   };
 }
@@ -4577,7 +4597,8 @@ function softenRow(s: Game, corps: Corps[], to: number) {
     head: v.works > 0 ? `The defenders stand in fieldworks of ${mo(v.works)}${v.works >= DEFENCE.entrench.months ? ', finished' : ''}.` : 'The defenders are not dug in.',
     done: done ? `${done.name} has probed this line: it found ${listOf(done.found)}${done.none ? `, and no sign of the ${done.none} reported there` : ''}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ''}. It cost ${num(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords(done.now, true) || `it reads ${done.now}`}.` : ''}` : '',
     probe: { label: `PROBE${v.probe.name ? ` WITH ${buttonName(v.probe.name).toUpperCase()}` : ' THE LINE'}`, text: probeText, ok: !v.probe.why && !!gains, corps: v.probe.corps },
-    bomb: v.bomb ? {
+    // (Where nobody is dug in there is nothing for the bombers to wreck: no dead button under a line that says so.)
+    bomb: v.bomb && (v.works > 0 || !v.bomb.why) ? {
       label: 'BOMB THE LINE', ok: !v.bomb.why,
       // (the raid planner, on this line, with the groups the staff would send)
       open: v.bomb.why ? '' : `plan:line:${to}:${(() => { try { return weighRaid(s, 'line', to).picked.join('.'); } catch { return ''; } })()}`,
@@ -4671,7 +4692,7 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   // it is not said twice. Since Version 61 that is the one "Dug in" line, which carries the works, the day's luck
   // and what the attack takes off them.)
   const saidAlready = [...(look?.lines ?? []), ...a.lines].some((l) => l.label === 'Prepared defence' || (l.label === 'Dug in' && /even chance/.test(l.effect ?? '')));
-  let mass = massNote(s, corps, to, look?.odds ?? a.odds);
+  let mass = massNote(s, corps, to, { odds: look?.odds ?? a.odds, look });
   // (Release 2, seat.ts) The army that holds his capital, which the staff leaves at home where its going would open the
   // city: said where the card says what it brought in, and on the offer to send everyone, which would take it out.
   // (23 December 2026: asked of the corps ON THE CARD, before the front thins them. Asked of those that go in, the
@@ -5517,7 +5538,9 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
     } : null,
     // (A province has a place on the map and a sea has one on the chart: either way the row carries the pin.)
     // (Rules 84.2.6.) The word that goes with the tag and the other side's name: "WON from", "LOST to", "HELD against", "BESIEGED by".
-    rows: c.rows.map((x) => ({ picture: x.picture ?? '', sign: x.sign, place: x.place, tag: x.tag, tone: tone(x.tone), a: x.ours ?? '', b: x.theirs ?? '', join: x.join?.word ?? '', joinName: x.join?.name ?? '', text: x.line, figures: figures(x.figures), region: x.region ?? -1, sea: x.sea ?? -1 })),
+    // (A province's row takes its article as a raid's row does: "Cotentin WON" stood over "The Cotentin HIT" on one card.)
+    // (The other side's name stands without "the", as the lead story's do: "against the United States" ran into the row's figures.)
+    rows: c.rows.map((x) => ({ picture: x.picture ?? '', sign: x.sign, place: x.region !== undefined && s.regions[x.region]?.name === x.place ? placeName(x.place, true) : x.place, tag: x.tag, tone: tone(x.tone), a: x.ours ?? '', b: x.theirs ?? '', join: x.join?.word ?? '', joinName: (x.join?.name ?? '').replace(/^the /, ''), text: x.line, figures: figures(x.figures), region: x.region ?? -1, sea: x.sea ?? -1 })),
     none: c.quiet, foot: c.foot, count: c.count,
     home: home.map((x) => ({ sign: x.sign, count: x.count, text: x.text, where: x.where, grey: x.grey, tip: x.tip })),
     // (Release 2, the desk split: recruitment's line that told towns and trade's month too, as the one desk did, takes both back.)
@@ -10274,7 +10297,7 @@ function reportsPage(s: Game): Page | null {
     if (v && s.human && s.nations[s.human]?.alive) {
       staffed = v.desks.filter((d) => d.staff && d.news).map((d) => ({
         nat: '', title: `${d.name}  \u00B7  your staff runs it`, lines: [d.news as string],
-        buttons: [{ label: 'TAKE IT BACK', act: `desk:${d.id}:own`, ok: true, tip: `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` }],
+        buttons: [{ label: 'RUN IT MYSELF', act: `desk:${d.id}:own`, ok: true, tip: `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` }],
       }));
     }
   } catch { staffed = []; }
@@ -11330,7 +11353,7 @@ function forcesPage(s: Game): Page | null {
       sort: (moving.length && holds !== 'all' ? 0 : 1) * 1e6 - cs.reduce((n, c) => n + men(c), 0) / 1000,
       row: {
         nat: me, title: `${s.regions[reg].name}${gen ? `  ·  ${gen}` : ''}`,
-        lines: [`${corpsAndForts(cs)}, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, hides ?? '', held || (moving.length ? `${moving.length} corps can still move this month.` : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
+        lines: [`${corpsAndForts(cs)}, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, hides ?? '', held || (moving.length ? (moving.length < cs.length ? `${moving.length} of its ${cs.length} corps can still move this month.` : '') : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
         buttons,
       },
     };
@@ -12243,7 +12266,7 @@ function homeBoard(s: Game): HomeBoard | null {
     { k: 'money', label: 'TREASURY', figure: money.toLocaleString('en-US'), sub: T && T.budget ? `${net < 0 ? '−' : '+'}${Math.abs(net).toLocaleString('en-US')} a month` : '' },
     { k: 'orders', label: 'ON ORDER', figure: String(orders.length), sub: orders.length ? `next ready ${orders[0].due}` : 'nothing is being raised' },
     // (The Pacific playtest of 24 December 2026, find A2.) Where the treasury pays for fewer than could build, both are said, as the list's row counts them.
-    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${payable < ready ? `${payable} of ${ready}` : ready} can build  ·  ${goingUp} building${waits ? `  ·  ${waits} waiting` : ''}` },
+    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${payable < ready ? `${payable} of ${ready}` : ready} can build${goingUp ? `  ·  ${goingUp} going up` : ''}${waits ? `  ·  ${waits} waiting` : ''}` },
     ...(men ? [{ k: 'men', label: 'MEN IN RESERVE', figure: short((men as { men: number }).men), sub: (men as { word: string }).word }] : []),
   ];
   let staff: HomeBoard['staff'] = null;
@@ -12831,7 +12854,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
       // (Release 2, the desk split) Recruitment and towns and trade, each with its own switch: the board draws them on its staff strip.
       ...(h.staff ? [{ heading: 'WHO GIVES THESE ORDERS', text: h.staff.line, rows: h.staff.desks.map((d) => ({
         nat: '', title: `${d.name}  ·  ${d.on ? 'YOUR STAFF' : 'YOU'}`, lines: [],
-        buttons: [{ label: d.on ? 'TAKE IT BACK' : 'LET MY STAFF RUN IT', act: d.act, ok: true, tip: d.tip }],
+        buttons: [{ label: d.on ? 'RUN IT MYSELF' : 'LET MY STAFF RUN IT', act: d.act, ok: true, tip: d.tip }],
       })) }] : []),
     ],
     home: { ...headedBoard(h, plan, far), ...(raising ? { raising } : {}) },
@@ -13133,7 +13156,11 @@ function waysToEarn(s: Game, nat: string, money: number, net: number, before: nu
   return out.sort((a, b) => a.cost / a.gain - b.cost / b.gain || a.region - b.region).slice(0, 6);
 }
 
-/** (The MONEY board) The treasury month by month if nothing is spent, and the first thing each month could buy: the ways to earn, and the corps. */
+/**
+ * (The MONEY board) The treasury month by month if nothing is spent, and what each month's savings reach for the first time:
+ * the ways to earn, and the corps. (26 December 2026: it gave every month one thing in turn, so a treasury of 8,704 read
+ * "Jan 1941 Market hall 720, Feb Town hall 560, Mar Machine-gun brigade 1,600", as if he had to wait for them.)
+ */
 function savingsTrack(s: Game, nat: string, money: number, net: number, ways: MoneyWay[]) {
   const buys: { label: string; cost: number; sign: string }[] = ways.map((w) => ({ label: w.name, cost: w.cost, sign: w.line }));
   for (const o of arsenalOffers(s, -1)) {
@@ -13149,11 +13176,8 @@ function savingsTrack(s: Game, nat: string, money: number, net: number, ways: Mo
     return { date: k === 0 || d.month === 0 ? `${month} ${d.year}` : month, money: money + net * k, buy: '', cost: 0, sign: '' };
   });
   for (const b of list) {
-    const first = steps.findIndex((st) => st.money >= b.cost);
-    if (first < 0) continue;
-    const slot = steps.findIndex((st, k) => k >= first && !st.buy);
-    if (slot < 0) continue;
-    Object.assign(steps[slot], { buy: b.label, cost: b.cost, sign: b.sign });
+    const first = steps.find((st) => st.money >= b.cost);
+    if (first && b.cost > first.cost) Object.assign(first, { buy: b.label, cost: b.cost, sign: b.sign }); // (the dearest of those the month brings)
   }
   return steps;
 }
@@ -13860,7 +13884,7 @@ function deskBar(s: Game, desk: DeskId, only = ''): { staff: boolean; line: stri
   // fleet, and not what the admirals did with another: every fleet's page read "Your admirals sent the Asiatic Fleet...".
   const told = only && !(news ?? '').includes(only) ? '' : `${news ?? 'Nothing to report this month.'} `;
   return d.staff
-    ? { staff: true, line: `${runsLine(def.lead, d.name)} ${told}What you order here by hand still goes out.`, label: 'TAKE IT BACK', act: `desk:${desk}:own`, tip: `${def.hand} You can hand it back to your staff in any month.` }
+    ? { staff: true, line: `${runsLine(def.lead, d.name)} ${told}What you order here by hand still goes out.`, label: 'RUN IT MYSELF', act: `desk:${desk}:own`, tip: `${def.hand} You can hand it back to your staff in any month.` }
     : { staff: false, line: '', label: `LET MY STAFF RUN ${d.name.toUpperCase()}`, act: `desk:${desk}:staff`, tip: `${deskRuns(s, desk)} You can take it back in any month.` };
 }
 
@@ -13887,10 +13911,12 @@ function everyMonth(s: Game): Page['sections'] {
   const me = s.human, up = humanUp(s) && !onEve(s);
   if (!me || !s.nations[me]?.alive) return [];
   const towns = homeFrontOn() && !!townBuildings(s, s.nations[me].capital) && !staffRunsDesk(s, 'towns');
+  // (Each row's "You can say it once: then they go up..." is for the page of its subject; here the heading says it once for all of them.)
+  const once = (r: PageRow): PageRow => ({ ...r, lines: r.lines.map((x) => x.replace(/^You can say it once: then (\S)/, (_, c: string) => c.toUpperCase())) });
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
     rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
-      ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])],
+      ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])].map(once),
   }];
 }
 function staffPage(s: Game): Page | null {
@@ -13900,7 +13926,7 @@ function staffPage(s: Game): Page | null {
   const list = (names: string[]): string => (names.length ? names.join(', ') : 'nothing');
   return {
     id: 'staff', title: 'YOUR STAFF',
-    headline: v.depth ? `You are playing at ${v.name} (${v.under}).` : 'You are playing a mix of your own.',
+    headline: v.depth ? `${v.name}  \u00B7  ${v.under}` : 'A mix of your own',
     note: 'The armies and their battles are always yours, and so are declaring war and landings. Any desk below can be handed to your staff or taken back in any month. How deep you play is separate from how hard the war is: the rival staffs fight the same at every depth.',
     top: [],
     sections: [
@@ -13922,7 +13948,7 @@ function staffPage(s: Game): Page | null {
         rows: v.desks.map((d) => ({
           nat: '', title: `${d.name}  \u00B7  ${d.staff ? 'your staff runs it' : 'you run it'}`,
           lines: [d.text, d.state, d.staff ? (d.news ? `This month: ${d.news}` : 'This month: nothing to report.') : ''].filter(Boolean),
-          buttons: [{ label: d.staff ? 'TAKE IT BACK' : 'LET MY STAFF RUN IT', act: `desk:${d.id}:${d.staff ? 'own' : 'staff'}`, ok: true, tip: d.staff ? `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` : `${deskRuns(s, d.id)} Handed over in your own month, the staff goes to work at once.` }],
+          buttons: [{ label: d.staff ? 'RUN IT MYSELF' : 'LET MY STAFF RUN IT', act: `desk:${d.id}:${d.staff ? 'own' : 'staff'}`, ok: true, tip: d.staff ? `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` : `${deskRuns(s, d.id)} Handed over in your own month, the staff goes to work at once.` }],
         })),
       },
       {
@@ -16167,7 +16193,9 @@ function diplomacy() {
     lead: opts.length ? `${upFirst(theName(s, me.id))} is ${where}. ${foes.length ? `You are at war with ${listOf(foes.map((x) => theName(s, x)))}.` : 'You are at peace.'}${shared ? ` ${causeLine(s, shared)}` : ''} ${small(me.id) ? 'A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you.' : 'You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you.'}` : '',
     options: opts.map((o) => {
       const T = PATH_TEXT[o.id];
-      let text = T.text;
+      // (The line on wars to come is for whoever still weighs the step: not for a member who is at war already.)
+      // (And who has a war already, as Japan in September 1939, reads "You are at war with nobody" beside it of no step.)
+      let text = !foes.length ? T.text : T.text.replace(/ You are at war with nobody until (.*)$/, o.now ? '' : ' It brings no new war until $1');
       if (o.id === 'alone' && !o.now && o.ok) text = `Step back to strict neutrality: you stop leaning toward ${at > 0 ? 'the Axis' : 'the Allies'}, and answer to nobody.`;
       if (o.id === 'join' && others.length) text += ` Its members today: ${listOf(others.map((n) => theName(s, n.id)))}.`;
       if (o.id === 'join' && o.now && leagueInvites(s).some((x) => x.ok)) text += ' Every country you invite is one more whose war becomes yours.'; // (find 7: said over the INVITE buttons)

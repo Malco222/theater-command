@@ -84,9 +84,9 @@ describe('the saved war still shows the scene', () => {
     expect(c.ids.length).toBe(5);
     expect(line(c, 'The front')?.value).toBe('4 of 5 corps go in');
     expect(line(c, 'Your capital')?.value).toBe('part of its army goes');
-    expect(c.mass.startsWith('2 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ')).toBe(true);
+    expect(c.mass.startsWith('2 more corps stand within reach. Send everyone the roads will carry, 6 corps in all')).toBe(true);
     expect(c.mass).not.toContain('Paris');
-    expect(said('"4 of 5 corps go in"') && said('"2 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ..."')).toBe(true);
+    expect(said('"4 of 5 corps go in"') && said('"2 more corps stand within reach. Send everyone the roads will carry, 6 corps in all ..."')).toBe(true);
   });
 
   it('008 and 009: the 9th Army on Aube: the staff brings nobody in, the offer says what it would do to Paris, and sending everyone puts the line on the ticket', () => {
@@ -96,14 +96,14 @@ describe('the saved war still shows the scene', () => {
     expect(c.pickedIds).toEqual([]);
     expect(c.opened).toBe('');
     expect(line(c, 'Your capital')).toBeUndefined();
-    expect(c.mass.startsWith('4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ')).toBe(true);
+    expect(c.mass.startsWith('4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all')).toBe(true);
     expect(c.mass.endsWith(' That would take your army out of Paris, your capital, while an enemy army stands in Champagne, beside the city.')).toBe(true);
     const all = TC.previewAttack(c.massIds, place('Aube'), false) as Card;
     expect(all.ids.length).toBe(7); // (the two and the five of Paris: the front takes six of them)
     expect(line(all, 'The front')?.value).toBe('6 of 7 corps go in');
     expect(line(all, 'Your capital')?.value).toBe('part of its army goes');
     expect(line(all, 'Your capital')?.effect).toBe('If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands in Champagne, beside the city.');
-    expect(said('"4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ..." ending "That would take your army out of Paris, your capital, while an enemy army stands in Champagne, beside the city."')).toBe(true);
+    expect(said('"4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all ..." ending "That would take your army out of Paris, your capital, while an enemy army stands in Champagne, beside the city."')).toBe(true);
   });
 
   it('012: the 9th Army on Champagne: a card in red whose staff names the army it left in Paris, and why', () => {

@@ -601,6 +601,17 @@ describe("the review's mends: the 3D month's notes, a raid broken off, and a fra
     for (const s of r.steps as { note: string }[]) expect(s.note).toBe(s.note.trim().replace(/ {2,}/g, ' '));
   });
 
+  it("another country's bombing is told in one line of the watch: whose bombers, where, and what it did (France from 5, seed 3)", () => {
+    TC.start({ view: 'grand', human: 'FRA', from: 5, seed: 3, world: true });
+    const notes: string[] = [];
+    for (let i = 0; i < 4; i++) for (const s of TC.endMonth().steps as { nat: string; note: string; raids?: unknown[] }[]) if (s.nat !== 'FRA' && s.raids?.length) notes.push(s.note);
+    const told = notes.join('\n');
+    expect(told).toMatch(/British bombers raided .+? by night: little damage\./);
+    expect(told).toMatch(/German bombers raided Paris by night: now \d\d% in ruins\./);
+    // (the report keeps its three sentences of percents; none of them stands over the map)
+    expect(told).not.toMatch(/of German production|its factories and its pay are down/);
+  });
+
   it('a fight for the sky broken off before it met anyone keeps its own line, never the empty sweep\'s', () => {
     const { g, f } = overTheChannel('ftr', 80);
     for (const x of g.airFleets) if (x.nat === 'GER') x.ftr = 0;
