@@ -75168,6 +75168,10 @@
   var FIELD_MEASURE = "Chance the raid costs the enemy more than it costs you";
   var UNOPPOSED_SKY = "No fighters will come up: the sky is yours for the flying";
   var cityLine = (g2, target, pts) => `Should leave about ${pts < 1 ? "under 1" : Math.round(pts)}% more of ${townName(g2.regions[target])} in ruins: its factories and its pay fall by as much until its holder repairs it.`;
+  function shownChance(kind, fc) {
+    if (kind !== "bomb" && kind !== "night" || fc.rail === void 0 || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
+    return Math.min(fc.success, fc.rail + (1 - fc.rail) * Math.min(1, fc.foeLoss));
+  }
   function effectsOf(g2, kind, target, fc, nat, sky) {
     const out = [];
     const place4 = placeOf2(g2, kind, target);
@@ -75402,7 +75406,7 @@
         loss,
         bomberLossN: pair2(Math.round(lo.bmrLoss), Math.round(fc.bmrLoss)),
         fighterLossN: pair2(Math.round(lo.ftrLoss), Math.round(fc.ftrLoss)),
-        success: pair2(lo.success, fc.success),
+        success: pair2(shownChance(kind, lo), shownChance(kind, fc)),
         squadrons: pair2(Math.round(al.squadrons), Math.round(a.squadrons)),
         band: `Losses forecast: ${band(loss[0], loss[1])} (${bandNote(k)})`
       };
@@ -75411,8 +75415,8 @@
     plan2.lines = a.lines;
     const types = raidCardLines(g2, a, m);
     if (types) plan2.fighterTypes = types;
-    plan2.success = fc.success;
-    plan2.verdict = VERDICT3.find(([least]) => fc.success >= least)[1];
+    plan2.success = shownChance(kind, fc);
+    plan2.verdict = VERDICT3.find(([least]) => plan2.success >= least)[1];
     if (kind === "airfield") {
       plan2.measure = FIELD_MEASURE;
       plan2.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)[1];
@@ -116248,7 +116252,7 @@
       };
       const ours2 = grade2(attackers2), theirs = grade2(defenders);
       const ratio = theirs.worth / Math.max(0.01, ours2.worth);
-      const word3 = (xp) => xp < 0.2 ? "green" : xp < 0.45 ? "trained" : xp < 0.7 ? "seasoned" : "veteran";
+      const word3 = (xp) => xp < 0.2 ? "new to battle" : xp < 0.45 ? "with some battles behind them" : xp < 0.7 ? "seasoned" : "veterans";
       if (ratio >= 1.1 || ratio <= 1 / 1.1) {
         const better2 = ratio > 1 ? "defending" : "attacking", worse = ratio > 1 ? "attacking" : "defending";
         const k = ratio > 1 ? ratio : 1 / ratio;
@@ -116256,7 +116260,7 @@
         const why = [armyK >= 1.04 ? "the better trained and led army" : "", xpK >= 1.04 ? "the more experienced troops" : ""].filter(Boolean);
         lines2.push({
           label: "Troops",
-          value: `${word3(ours2.xp)[0].toUpperCase() + word3(ours2.xp).slice(1)} attackers against ${word3(theirs.xp)} defenders`,
+          value: `Attackers ${word3(ours2.xp)}, defenders ${word3(theirs.xp)}`,
           effect: `Division for division the ${better2} side is the stronger${why.length ? `, as ${listAnd9(why)}` : ""}: each ${better2} division counts for about ${k.toFixed(1)} ${worse} ones`
         });
       }
@@ -116488,7 +116492,7 @@
     }
     const heartA = forceMorale(attackers2), heartD = forceMorale(defenders);
     if (heartA !== null || heartD !== null) {
-      const say3 = (m, who) => m === null ? "" : `${who} ${moraleWord(m).toLowerCase()} (${Math.round(m * 100)}%)`;
+      const say3 = (m, who) => m === null ? "" : `${who} ${moraleWord(Math.round(m * 100) / 100).toLowerCase()} (${Math.round(m * 100)}%)`;
       const fx = (m, what) => {
         const pct19 = m === null ? 0 : Math.round((m - 0.5) * MORALE.fight.span * 100);
         return pct19 ? `${what} ${pct19 > 0 ? "up" : "down"} ${Math.abs(pct19)}%` : "";
@@ -116558,12 +116562,17 @@
         if (mgUp && onFoot > 0) lines2.push({ label: "Machine-gun brigades", value: `Defence up to ${Math.round(mgUp * onFoot * 100)}% more against the men on foot` });
         if (attackers2.some((c) => assaultFire(g2, c) > 1)) lines2.push({ label: "Assault rifles", value: `Infantry attack up ${Math.round(SUPPORT.assault.attack * 100)}%` });
       }
-      const share2 = (x) => `${Math.round(x * 100)}%`;
+      const off3 = (x) => Math.round((x - 1) * 100);
+      const paid2 = (list10) => listAnd9(list10.map((x) => `the ${x[0]} (${off3(x[1]) > 0 ? "up" : "down"} ${Math.abs(off3(x[1]))}%)`));
       const arms = [];
       if (tanksIn) arms.push(["tanks", toll.tanks]);
       if (attackers2.some((c) => c.kind !== "arm" && c.kind !== "art" && !isTeam(c))) arms.push(["men on foot", toll.foot]);
       if (attackers2.some((c) => c.kind === "art" || isTeam(c))) arms.push(["guns", toll.guns]);
-      if (arms.some((x) => Math.abs(x[1] - 1) >= 5e-3)) lines2.push({ label: "Who pays", value: `Of the usual share of losses: ${listAnd9(arms.map((x) => `${x[0]} ${share2(x[1])}`))}` });
+      const more = arms.filter((x) => off3(x[1]) > 0), fewer = arms.filter((x) => off3(x[1]) < 0);
+      if (more.length || fewer.length) lines2.push({
+        label: "Who pays",
+        value: more.length ? `Heavier losses than usual among ${paid2(more)}${fewer.length ? `, lighter among ${paid2(fewer)}` : ""}` : `Lighter losses than usual among ${paid2(fewer)}`
+      });
     }
     const overrun2 = gunsRule(g2) && !town && !guarded2 && defenders.some((c) => c.kind === "art" || isTeam(c)) && defenders.every((c) => c.kind === "art" || c.kind === "eng" || isTeam(c));
     if (overrun2) lines2.push(GUNS_OVERRUN);
