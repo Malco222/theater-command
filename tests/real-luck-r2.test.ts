@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { customLook, customSandbox, type CustomSpec } from '../unreal/TheaterCommand/Rules/custom-bridge';
 import { liveTicket } from '../src/battle/land/live';
+import { LAND } from '../src/battle/land/rules';
 import { landTicket, handBack } from '../src/battle/land/ticket';
 import { REALLUCK, cardChance, chanceFrom, exchangeAt, middles, pointAt, shareUnder, verdictR, zOf } from '../src/battle/land/realluck';
 import { billSpread, realLuckFor, realLuckOn, setRealLuck } from '../src/campaign/realluck';
@@ -162,9 +163,15 @@ describe('Luck like real battles, on: the field', () => {
     expect(mean(lost)).toBeLessThan(0.23);
   });
   it('says what this army would stand, not what any army does', () => {
-    const o = cases.flatMap((c) => c.out).find((x) => x.how === 'spent')!;
-    expect(o.brokeBy!.drawn).toBe(true);
-    expect(o.lines[0]).toMatch(/more men than it could stand that day/);
+    const spent = cases.flatMap((c) => c.out).filter((x) => x.how === 'spent');
+    for (const o of spent) {
+      expect(o.brokeBy!.drawn).toBe(true);
+      expect(o.brokeBy!.early).toBe(o.brokeBy!.worn < LAND.early ? true : undefined);
+      // (An army called off with hardly a loss lost no "more men than it could stand": the land testers, 26 December 2026.)
+      expect(o.lines[0]).toMatch(o.brokeBy!.early ? /: its generals saw no way to win that day/ : /: it had lost more men than it could stand that day/);
+    }
+    expect(spent.some((o) => !o.brokeBy!.early)).toBe(true);
+    expect(spent.some((o) => o.brokeBy!.early)).toBe(true);
   });
   it('is booked by the campaign as he watched it: the same winner, the same name, the beaten side\'s loss near the field\'s', () => {
     // (Seed 1 is a win that cost the attack the larger share on the field, and the enemy the larger once he is pursued.)

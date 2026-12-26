@@ -537,6 +537,8 @@ export interface BreakCause {
   spent: number;
   /** Luck like real battles: 'spent' is this army's own point, drawn for the battle, so the words say so. */
   drawn?: true;
+  /** So drawn, it is nearest to (or past) its point by its losses, and has hardly any (LAND.early): its words don't speak of men lost. Never to the other side's player before the break. */
+  early?: true;
   /** Under the field spread's army ledger (step 1b): the ledger's share of its mark, which fills the bar in place of worn / spent. */
   ledger?: number;
   /** The share of its power in blocks running or fled from the field, each counted whole as it started. */
