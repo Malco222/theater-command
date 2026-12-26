@@ -73,6 +73,7 @@ OUTSIDE = [
     ('Battle/LandBattleScreen.cpp', 'EngineContentDir', 2, "the engine's Slate fonts: Unreal stages them with any game that uses Slate"),
     ('Battle/AirBattleScreen.cpp', 'EngineContentDir', 2, "the engine's Slate fonts: Unreal stages them with any game that uses Slate"),
     ('Campaign/BargainLayer.cpp', 'EngineContentDir', 1, "the engine's Slate fonts: Unreal stages them with any game that uses Slate"),
+    ('Campaign/WarTable.cpp', 'EngineContentDir', 1, "the engine's Slate fonts: Unreal stages them with any game that uses Slate"),
     ('Campaign/CampaignHUD.cpp', 'EngineContentDir', 2, "the engine's Slate fonts: Unreal stages them with any game that uses Slate"),
 ]
 # The engine's own files those uses name (run.sh looks for them in the finished app).
