@@ -7999,7 +7999,7 @@ void ACampaignPlayerController::OpenRoll()
 		if (!Session->GetView().Human.IsEmpty())
 		{
 			Document.Door = TEXT("heroes");
-			Document.DoorLabel = TEXT("BOND TOURS AND INSTRUCTORS");
+			Document.DoorLabel = TEXT("HEROES AT HOME"); // (that page's own name, as on its other doors)
 		}
 		++DocumentRevision;
 	}
