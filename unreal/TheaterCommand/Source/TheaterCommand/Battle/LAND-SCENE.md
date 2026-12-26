@@ -1455,6 +1455,11 @@ battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` r
   met her side (every piece fades only over its last 10 cm before something solid).
 - **Dry ground gives it body, wet ground and woods a veil** (`lean`): with the full body everywhere it hung in a wood like smoke.
 - It thins out by being eaten from its edge, as all filmed smoke does, and lies on the ground it was thrown from.
+- **The low dust a shell's blast drives out** (`Battle::Skirt`; `burst.shock_ring.skirt.film` in the same recipe) is made the same
+  way. It lay as smooth pale discs before the burst's dark column, plainest on snow under a low sun. Its front is small round
+  billows and the dust inside it stays haze (`low_haze` 1): flattened billows read as clam shells, thick high ones as boulders. No
+  piece more, no wider and no higher; what hangs on with the burst's cloud stays soft, and ground that sprays (`grounds.*.wet`)
+  keeps its spray.
 - In a low sun its sunny side is still over that step's line, as every pale dust is; that is the step's to mend.
 - `Tools/land_dust/run.sh` checks it with both compilers, and that without the recipe every piece is as it was, to the byte. It
   needs the filmed fires (`landfire`), and no new material.

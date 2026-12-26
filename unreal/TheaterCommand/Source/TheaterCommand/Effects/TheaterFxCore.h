@@ -2632,15 +2632,22 @@ namespace TheaterFx
 			double FadeIn = 0.2, FadeInSlow = 1.0; // (how soon a piece has swollen out of the ground, behind a fast vehicle and a slow one)
 			double Lean = 0.25;                    // (how much of a piece there is: this and the ground's own share of dust, 1 at the most)
 			double Haze = 0.3, HazeThick = 0.45;   // (this share of the puffs stays soft, the haze between the billows, this much as dense)
+			double LowHaze = 0.3;                  // (and this share of the low ones; without a key of its own, haze's)
 			double MostThin = 1.6;                 // (a far trail thinned further than this keeps its soft puffs, which reach back over their gaps)
 			Span Drawn{ 1.1, 1.6 }, From{ 0.14, 0.36 }, Alpha{ 0.45, 0.7 }, Sheer{ 0.6, 0.85 };
+			static Rgb Toned(const Rgb& C, double Times, double Greyed);
+			Rgb Shaded(const Rgb& Low) const { return Toned(Low, Shade, ShadeGrey); }
+			Rgb Sunlit(const Rgb& High) const { return Toned(High, Lit, LitGrey); }
 		};
 		DustLook DustFilmed;
+		DustLook SkirtFilmed; // (the low dust a shell's blast drives out over the ground, the same way: burst.shock_ring.skirt.film; Skirt)
 		void ReadDust();
+		void ReadDust(const std::string& P, DustLook& W) const;
 		bool FilmsDust() const { return DustFilmed.bOn && bFilmLand && HasFilm(); }
-		/** A soft puff of a vehicle's dust made a piece of the film; it goes as it went. bLow: a skirt along the ground; Thinned:
-		 * how many puffs of a far trail it stands for; Fast: 0 a vehicle just moving to 1 at full speed. */
-		void RollDust(Bit& B, const DustRow& Row, bool bLow, double Thinned, double Fast) const;
+		/** A soft puff of dust made a piece of the film; it goes as it went. Folds, Sunny: its billows' shaded folds and their
+		 * sunny side; Share: how dusty the ground is, 1 dry; bLow: a skirt along the ground; Thinned: how many puffs of a far trail
+		 * it stands for; Fast: 0 behind a vehicle just moving to 1 at full speed. */
+		void RollDust(Bit& B, const DustLook& W, const Rgb& Folds, const Rgb& Sunny, double Share, bool bLow, double Thinned, double Fast) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);

@@ -1,5 +1,5 @@
 {
-  "what": "The dust behind moving vehicles as a film shows it (release 2, behind the land battle's row filmdust). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it each puff was a soft blot of one tone: a trail stood as a smooth glowing ball, and over sand the pass that keeps fire orange (M_FireSpread) turned the ball's thick middle yellow. The keys are read by Battle::ReadDust and used by Battle::RollDust; how much dust, how far and how long stays with dust.vehicles. It needs the filmed fires (landfire).",
+  "what": "The dust behind moving vehicles, and the low dust and snow a shell's burst drives out over the ground, as a film shows them (release 2, behind the land battle's row filmdust). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it each puff was a soft blot of one tone: a trail stood as a smooth glowing ball, and over sand the pass that keeps fire orange (M_FireSpread) turned the ball's thick middle yellow. At the foot of a shell burst the same soft blots lay as smooth pale discs, plainest on snow. The keys are read by Battle::ReadDust and used by Battle::RollDust; how much dust, how far and how long stays with dust.vehicles and burst.shock_ring.skirt. It needs the filmed fires (landfire).",
   "dust": {
     "vehicles": {
       "film": {
@@ -54,6 +54,65 @@
             202,
             162
           ]
+        }
+      }
+    }
+  },
+  "burst": {
+    "shock_ring": {
+      "skirt": {
+        "film": {
+          "_how": "The low dust and snow a shell's or a bomb's blast drives out over the ground, by the same rule and keys as dust.vehicles.film (Battle::RollDust, called by Battle::Skirt): a front of small billows that rolls out, with haze lying inside it (low_haze: the share of the inner pieces that stays soft, all of them; without the key haze's). Its colours are the skirt's own, but on sand. A piece that hangs on with the burst's cloud stays soft, and so does all of it on wet ground, which sprays and does not dust.",
+          "on": 1,
+          "wide": 0.62,
+          "low_wide": 0.75,
+          "flat": 0.68,
+          "low_flat": 0.3,
+          "shade": 0.7,
+          "shade_grey": 0.1,
+          "lit": 1.15,
+          "lit_grey": 0.0,
+          "ink": 1.0,
+          "lit_ink": 1.1,
+          "sun_side": 1.0,
+          "turn": 0.4,
+          "fade_in_s": 0.05,
+          "lean": 1.0,
+          "roll_s": 1.2,
+          "haze": 0.2,
+          "haze_thick": 0.5,
+          "drawn": [
+            1.0,
+            1.3
+          ],
+          "from": [
+            0.25,
+            0.5
+          ],
+          "alpha": [
+            0.35,
+            0.6
+          ],
+          "sheer": [
+            0.4,
+            0.68
+          ],
+          "most_thin": 3.0,
+          "dark": {
+            "sand": [
+              156,
+              136,
+              112
+            ]
+          },
+          "bright": {
+            "sand": [
+              230,
+              202,
+              162
+            ]
+          },
+          "low_haze": 1
         }
       }
     }

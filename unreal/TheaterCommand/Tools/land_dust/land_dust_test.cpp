@@ -3,7 +3,9 @@
 //
 //   - without the overlay every frame is as it was before the row, to the byte (run.sh holds the printed sum to golden-off.txt);
 //   - with it, but without the filmed fires (the row landfire off), every frame is that same frame;
-//   - shells, guns, fires and smoke screens are as they were, to the byte;
+//   - guns, fires and smoke screens are as they were, to the byte, and so is a shell's burst but for the low dust it drives out;
+//   - that low dust too (burst.shock_ring.skirt.film) is no more pieces and no wider, stays low and on the ground, glows nowhere
+//     and does not pop; where the ground is wet and sprays, nothing of a burst changes;
 //   - on every dusty ground most of a trail is pieces of the filmed smoke and the rest a thin haze; hardly a piece more than before;
 //   - all of it together covers no more of the picture than before, so it is no dearer to draw;
 //   - it goes as far and hangs as long as before, it stands on the ground wherever the wind takes it, and it still hides what
@@ -284,6 +286,106 @@ namespace
 		Check("a tank's trail on sand still hides much of what follows it", Is.Hides > 0.6 * Was.Hides, Said("%.2f, before %.2f", Is.Hides, Was.Hides));
 	}
 
+	/** What one shell on open ground comes to, all its pieces and those of its low dust that are filmed. */
+	struct Blow
+	{
+		uint64_t Is = 0;
+		long Pieces = 0, Rolled = 0;
+		double Covers = 0.0, High = 0.0, Sinks = 0.0, Glows = 0.0, Leap = 0.0;
+	};
+
+	Blow Burst(const FxLamps::JsonRecipe& Recipe, const char* Size, const char* On_, const Vec& Wind, double EyeAway)
+	{
+		Battle Kit;
+		Begin(Kit, Recipe, Wind);
+		Blow Is;
+		Sum All;
+		const size_t Each = static_cast<size_t>(Kit.PerPuff());
+		const Vec At = On(10.0, 5.0);
+		const Battle::View Eye = Looking(On(10.0, 5.0 - EyeAway, 2.5), At + Vec(0.0, 0.0, 3.0));
+		constexpr double Rate = 24.0;
+		double Last = 0.0, Peak = 0.0;
+		Kit.Shell(0.0, At, Size, On_, false);
+		for (int F = 0; F < static_cast<int>(Rate * 14.0); ++F)
+		{
+			const double T = F / Rate;
+			All.Frame(Kit, T, Eye);
+			const int Laid = std::max(Kit.Draw(T, Eye), 0);
+			Is.Pieces += Laid;
+			double Shows = 0.0;
+			for (size_t I = 0; I < static_cast<size_t>(Laid); ++I)
+			{
+				const Vec* P = &Kit.Points()[I * Each];
+				const uint8_t* C = &Kit.Colours()[I * Each * 4];
+				const float* Told = Kit.Films().size() >= (I + 1) * Battle::FilmTold ? &Kit.Films()[I * Battle::FilmTold] : nullptr;
+				const bool bFilm = Told && Told[0] == 2.0f, bAnyFilm = Told && Told[0] > 0.0f;
+				Vec Mid;
+				double Share = 0.0, LowAt = 1e9, HighAt = -1e9, Least = 1e9, Most = -1e9;
+				for (size_t K = 0; K < Each; ++K)
+				{
+					bNumbers = bNumbers && std::isfinite(P[K].X) && std::isfinite(P[K].Y) && std::isfinite(P[K].Z);
+					Mid = Mid + P[K] * (1.0 / static_cast<double>(Each));
+					Share = std::max(Share, C[K * 4 + 3] / 255.0);
+					LowAt = std::min(LowAt, P[K].Z);
+					HighAt = std::max(HighAt, P[K].Z);
+					const double Across = (P[K] - Eye.Eye).Dot(Eye.Right);
+					Least = std::min(Least, Across);
+					Most = std::max(Most, Across);
+				}
+				const double Px = Eye.PixelsPerRadian / std::max((Mid - Eye.Eye).Dot(Eye.Forward), 1.0);
+				const double Area = (Most - Least) * (HighAt - LowAt) * (bAnyFilm ? 1.0 : 0.785) * Px * Px;
+				Is.Covers += Area;
+				if (!bFilm) continue;
+				Share *= std::clamp(1.0 - static_cast<double>(Told[4]), 0.0, 1.0);
+				++Is.Rolled;
+				Is.Glows = std::max(Is.Glows, static_cast<double>(Told[5]));
+				Shows += Share * Area;
+				// (the smoke fills the middle three quarters of its picture)
+				const double Under = Ground(nullptr, Mid.X, Mid.Y), Rim = 0.125 * (HighAt - LowAt);
+				if (Share > 0.08)
+				{
+					Is.High = std::max(Is.High, HighAt - Rim - Under);
+					Is.Sinks = std::max(Is.Sinks, Under - LowAt - Rim);
+				}
+			}
+			Peak = std::max(Peak, Shows);
+			if (T > 0.3) Is.Leap = std::max(Is.Leap, std::fabs(Last - Shows) / std::max(Peak, 1.0));
+			Last = Shows;
+		}
+		Is.Is = All.Is;
+		return Is;
+	}
+
+	void CheckShells(const FxLamps::JsonRecipe& Plain, const FxLamps::JsonRecipe& Laid)
+	{
+		struct Round { const char* Size; double Low; }; // (a bigger shell drives out a bigger front: how high its low dust may stand, metres)
+		for (const Round& Each : { Round{ "mortar", 2.2 }, Round{ "how105", 5.0 }, Round{ "how150", 6.3 } })
+		{
+			const char* Size = Each.Size;
+			for (const char* On_ : { "sand", "earth", "snow" })
+			{
+				for (const double Away : { 45.0, 160.0 })
+				{
+					const Vec Wind = Away < 100.0 ? Vec(2.6, 1.2, 0.0) : Vec();
+					const std::string Name = std::string(Size) + " on " + On_ + Said(", from %.0f m", Away);
+					const Blow Was = Burst(Plain, Size, On_, Wind, Away), Is = Burst(Laid, Size, On_, Wind, Away);
+					std::printf("  %s: %ld pieces (before %ld), %ld of them low filmed dust (%ld), covers %.3f of what it did, %.1f m high, at most %.2f m under the ground, leaps %.3f\n",
+						Name.c_str(), Is.Pieces, Was.Pieces, Is.Rolled, Was.Rolled, Is.Covers / std::max(Was.Covers, 1.0), Is.High, Is.Sinks, Is.Leap);
+					Check(Name + ": its low dust is filmed", Is.Rolled > 0 && Was.Rolled == 0);
+					Check(Name + ": not a piece more", 100L * Is.Pieces <= 101L * Was.Pieces);
+					Check(Name + ": no dearer to draw", Is.Covers <= 1.01 * Was.Covers);
+					Check(Name + ": it stays low and on the ground", Is.High < Each.Low && Is.Sinks < 2.0);
+					Check(Name + ": nothing in it glows", Is.Glows <= 0.001);
+					Check(Name + ": it comes and goes softly", Is.Leap < 0.12);
+				}
+			}
+		}
+		// (ground that sprays, grounds.<ground>.wet: its low ring is no dust)
+		FxLamps::JsonRecipe Wet = Plain, WetLaid = Laid;
+		Wet.Numbers["grounds.mud.wet.on"] = WetLaid.Numbers["grounds.mud.wet.on"] = 1.0;
+		Check("where the ground sprays a burst is the same to the byte", Burst(Wet, "how105", "mud", Vec(), 45.0).Is == Burst(WetLaid, "how105", "mud", Vec(), 45.0).Is);
+	}
+
 	/** A great column far off fills its room, so its trails are thinned: those keep their soft puffs. */
 	void CheckFar(const FxLamps::JsonRecipe& Laid)
 	{
@@ -329,12 +431,17 @@ int main(int Count, char** Args)
 		return 2;
 	}
 	const Sum Rest = Fight(Plain, false, true, true), With = Fight(Laid, false, true, true), On_ = Fight(Laid, true, true, true);
-	Check("shells, fires and smoke screens are the same to the byte with it", Rest.Is == With.Is && Rest.Laid == With.Laid && Rest.Laid > 0);
+	FxLamps::JsonRecipe NoLow = Laid;
+	NoLow.Numbers["burst.shock_ring.skirt.film.on"] = 0.0;
+	const Sum Bare = Fight(NoLow, false, true, true);
+	Check("but for the shells' low dust all else is the same to the byte with it", Rest.Is == Bare.Is && Rest.Laid == Bare.Laid && Rest.Laid > 0);
+	Check("and that low dust is not", Rest.Is != With.Is);
 	Check("and the vehicles' dust is not", On_.Is != Off.Is);
 	const Sum Soft = Fight(Plain, true, true, false), SoftWith = Fight(Laid, true, true, false);
 	Check("without the filmed fires it changes nothing", Soft.Is == SoftWith.Is && Soft.Laid == SoftWith.Laid);
 	CheckTrails(Plain, Laid);
 	CheckFar(Laid);
+	CheckShells(Plain, Laid);
 	Check("every number is a number", bNumbers);
 	std::printf("land dust: %d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;

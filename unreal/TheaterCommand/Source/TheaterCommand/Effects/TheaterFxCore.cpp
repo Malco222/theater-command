@@ -1944,6 +1944,10 @@ namespace TheaterFx
 		};
 		const double FeatherFrom = Clamp01(1.0 - Num(Sk + "feather", 0.0)); // (the share of the reach out to which it is full strength)
 		const double MostHigh = Num(Sk + "most_high_m", 0.0) * KS;
+		// (the row filmdust: its pieces are billows of the filmed smoke, for they lay as smooth pale discs before a burst's dark
+		// column. What hangs on with the cloud stays the soft haze it is. A wet skirt is spray, and no dust)
+		const bool bRolled = SkirtFilmed.bOn && bFilmLand && HasFilm() && !bWetSkirt;
+		const Rgb Folds = bRolled ? Picture(Sk + "film.dark." + CrownGround, SkirtFilmed.Shaded(Col)) : Col, Sunny = bRolled ? Picture(Sk + "film.bright." + CrownGround, SkirtFilmed.Sunlit(Col)) : Col;
 		for (int I = 0; I < NOut + NIn; ++I)
 		{
 			const bool bFront = I < NOut;
@@ -1979,7 +1983,7 @@ namespace TheaterFx
 				B.Flatten = std::min(B.Flatten, (HighVary > 0.0 ? MostHigh * (1.0 - HighVary * DS.U()) : MostHigh) * (bFront ? 1.0 : InnerHigh) / (1.8 * std::max(B.R1, 1e-3))); // (its top, at 1.8 times its half height, under most_high_m)
 			}
 			B.Flatten *= WetHighK;
-			if (SkirtRough > 0.0)
+			if (SkirtRough > 0.0 || bRolled)
 			{
 				B.Rough = SkirtRough;
 				B.LumpSeed = static_cast<uint32_t>(DS.U() * 4294967295.0);
@@ -2011,6 +2015,10 @@ namespace TheaterFx
 					B.TailWide *= HangWide;
 					B.TailSpread *= HangSpread;
 				}
+			}
+			if (bRolled && !B.bTail)
+			{
+				RollDust(B, SkirtFilmed, Folds, Sunny, 1.0, !bFront, FewR, 1.0);
 			}
 			Bits.push_back(B);
 		}
@@ -7813,13 +7821,8 @@ namespace TheaterFx
 		R.High = Picture(P + "high." + Ground, GroundDust * Num(P + "colour_from_ground", 1.25));
 		if (DustFilmed.bOn)
 		{
-			auto Toned = [](const Rgb& C, double Times, double Greyed)
-			{
-				const float G = 0.3f * C.R + 0.59f * C.G + 0.11f * C.B;
-				return C.Mix(Rgb(G, G, G), Greyed) * Times;
-			};
-			R.Folds = Picture(P + "film.dark." + Ground, Toned(R.Low, DustFilmed.Shade, DustFilmed.ShadeGrey));
-			R.Sunny = Picture(P + "film.bright." + Ground, Toned(R.High, DustFilmed.Lit, DustFilmed.LitGrey));
+			R.Folds = Picture(P + "film.dark." + Ground, DustFilmed.Shaded(R.Low));
+			R.Sunny = Picture(P + "film.bright." + Ground, DustFilmed.Sunlit(R.High));
 		}
 		DustRows.push_back(R);
 		return DustRows.back();
@@ -8003,7 +8006,7 @@ namespace TheaterFx
 			}
 			if (FilmsDust())
 			{
-				RollDust(B, Row, bLowSkirt, ShareK, Fast);
+				RollDust(B, DustFilmed, Row.Folds, Row.Sunny, Row.Share, bLowSkirt, ShareK, Fast);
 			}
 			Bits.push_back(B);
 			++DustSince;
@@ -8591,11 +8594,21 @@ namespace TheaterFx
 		B.FilmPale = 1.0;
 	}
 
+	Rgb Battle::DustLook::Toned(const Rgb& C, double Times, double Greyed)
+	{
+		const float G = 0.3f * C.R + 0.59f * C.G + 0.11f * C.B;
+		return C.Mix(Rgb(G, G, G), Greyed) * Times;
+	}
+
 	void Battle::ReadDust()
 	{
-		DustFilmed = DustLook();
-		const std::string P = "dust.vehicles.film.";
-		DustLook& W = DustFilmed;
+		ReadDust("dust.vehicles.film.", DustFilmed);
+		ReadDust("burst.shock_ring.skirt.film.", SkirtFilmed);
+	}
+
+	void Battle::ReadDust(const std::string& P, DustLook& W) const
+	{
+		W = DustLook();
 		W.bOn = Num(P + "on", 0.0) > 0.5;
 		if (!W.bOn)
 		{
@@ -8618,6 +8631,7 @@ namespace TheaterFx
 		W.FadeInSlow = SafeNum(Num(P + "fade_in_slow_s", W.FadeInSlow), 0.02, 3.0, W.FadeInSlow);
 		W.RollS = SafeNum(Num(P + "roll_s", W.RollS), 0.1, 60.0, W.RollS);
 		W.Haze = SafeNum(Num(P + "haze", W.Haze), 0.0, 1.0, W.Haze);
+		W.LowHaze = SafeNum(Num(P + "low_haze", W.Haze), 0.0, 1.0, W.Haze);
 		W.HazeThick = SafeNum(Num(P + "haze_thick", W.HazeThick), 0.0, 1.0, W.HazeThick);
 		W.Lean = SafeNum(Num(P + "lean", W.Lean), 0.0, 1.0, W.Lean);
 		W.MostThin = SafeNum(Num(P + "most_thin", W.MostThin), 1.0, 32.0, W.MostThin);
@@ -8627,7 +8641,7 @@ namespace TheaterFx
 		W.Sheer = Range(P + "sheer", W.Sheer.A, W.Sheer.B);
 	}
 
-	void Battle::RollDust(Bit& B, const DustRow& Row, bool bLow, double Thinned, double Fast) const
+	void Battle::RollDust(Bit& B, const DustLook& W, const Rgb& Folds, const Rgb& Sunny, double Share, bool bLow, double Thinned, double Fast) const
 	{
 		// The dust behind a tank (the row filmdust; the owner, 24 December 2026: "The smoke needs to be more realistic though").
 		// Its puffs were soft blots of one tone, so a trail stood as a smooth glowing ball; and bright sand is of fire's own
@@ -8635,19 +8649,19 @@ namespace TheaterFx
 		// pink. Real dust boils up in billows, bright where the sun strikes them and brown in their folds, with a haze between
 		// them, and is torn to rags as it thins. How each puff goes stays as VehicleDust laid it: only what it is made of
 		// changes. It is laid as a gun's dust is (GunShot, LayBlast), with no fire in it
-		if (Thinned > DustFilmed.MostThin)
+		// (and the low dust a shell's blast drives out over the ground, Skirt, by numbers of its own)
+		if (Thinned > W.MostThin)
 		{
 			return;
 		}
-		const DustLook& W = DustFilmed;
 		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x94D049BB133111EBull ^ 0xD0575ull);
 		const double Tone = S.U(0.94, 1.05);
 		// (it swells out of the ground: at once behind a fast tank, gently behind a slow one, whose few puffs are each seen come.
 		// The haze too: whole at once, it stood as a flat sheet between a slow tank's wheels, cut off where it met her side)
 		B.FadeIn = std::max(B.FadeIn, W.FadeIn * Fast + W.FadeInSlow * (1.0 - Fast));
-		if (S.U() < W.Haze)
+		if (S.U() < (bLow ? W.LowHaze : W.Haze))
 		{
-			B.Col = B.Col2 = Row.Folds.Mix(Row.Sunny, 0.5) * (W.Ink * Tone);
+			B.Col = B.Col2 = Folds.Mix(Sunny, 0.5) * (W.Ink * Tone);
 			B.Alpha *= W.HazeThick;
 			B.HazeAlpha = std::min(B.Alpha, B.HazeAlpha * W.HazeThick);
 			B.Heart = B.Inner = 0.45;
@@ -8666,7 +8680,7 @@ namespace TheaterFx
 		B.FilmSeat = B.From;
 		B.FilmFlat = (bLow ? W.LowFlat : W.Flat) * S.U(0.85, 1.15);
 		// (damp ground gives thin dust: less of each piece, and more of what is behind it seen through it)
-		const double Dusty = std::min(1.0, W.Lean + std::max(Row.Share, 0.0));
+		const double Dusty = std::min(1.0, W.Lean + std::max(Share, 0.0));
 		B.FilmSheer = std::clamp(W.Sheer.Pick(S) * Dusty, 0.05, 0.99);
 		B.Turn = S.U(-W.Turn, W.Turn) * (bLow ? 0.4 : 1.0);
 		B.Rough = B.TwinPx = 0.0;
@@ -8677,8 +8691,8 @@ namespace TheaterFx
 		B.R1 *= Wide;
 		B.Alpha = std::clamp(W.Alpha.Pick(S), 0.05, 1.0) * Dusty; // (how whole a piece is, not how thick)
 		B.HazeBy = 0.0;
-		B.Col = B.Col2 = Row.Folds * (W.Ink * Tone);
-		B.LitCol = Row.Sunny * (W.LitInk * Tone);
+		B.Col = B.Col2 = Folds * (W.Ink * Tone);
+		B.LitCol = Sunny * (W.LitInk * Tone);
 		B.SunSide = W.SunSide;
 	}
 
