@@ -138,6 +138,8 @@ const warSince = (g: Game, a: string, b: string): number | undefined => g.flags[
 const warOver = (g: Game, nat: string, goal: Goal): boolean =>
   !!goal.war && warSince(g, nat, goal.war.with) !== undefined && !g.nations[nat].atWar.includes(goal.war.with);
 
+/** Two enemies to beat, an ocean apart: the army that was ashore against the first may be on its way to the second when he falls. */
+const twoFoes = (goal: Goal): boolean => (goal.beaten?.length ?? 0) > 1;
 /** True once the one enemy who could take back what a goal asks for is beaten (Goal.over). */
 const foeGone = (g: Game, goal: Goal): boolean => { const x = goal.over ? g.nations[goal.over] : undefined; return !!x && !x.alive && !x.dormant; };
 
@@ -232,7 +234,7 @@ export function goalChecks(g: Game, nat: string, goal: Goal): GoalCheck[] {
   if (goal.ashore) {
     const where = new Set(goal.ashore.in);
     const stands = (reg: number): boolean => { const r = g.regions[reg]; return where.has(r.owner) && !r.overseas && r.nb.length > 0; };
-    out.push({ label: goal.ashore.label, done: g.corps.some((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && stands(c.reg)), kind: 'ashore' });
+    out.push({ label: goal.ashore.label, done: (twoFoes(goal) && g.flags['goal:was'] === 1) || g.corps.some((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && stands(c.reg)), kind: 'ashore' });
   }
   if (goal.outlast !== undefined) {
     const fell = weeksLasted(g, nat);
@@ -267,6 +269,7 @@ export const goalBarred = (g: Game, nat: string, goal: Goal): boolean =>
 /** What the country has on the day its seat is taken: the shared set counts from it, and 'all' asks for no province already gone. */
 function markStart(g: Game, nat: string): void {
   for (const k of Object.keys(g.flags)) if (k.startsWith('goal:gone:')) delete g.flags[k];
+  delete g.flags['goal:was'];
   g.flags['goal:div0'] = fieldDivisions(g, nat);
   g.flags['goal:land0'] = landOf(g, nat);
   for (const r of g.regions) if ((r.first ?? r.owner) === nat && r.ctrl !== nat) g.flags[`goal:gone:${r.id}`] = 1;
@@ -317,10 +320,25 @@ function countSold(g: Game, nat: string): void {
   g.flags['goal:soldT'] = g.turn;
 }
 
-/** Looks at the player's goals and returns those decided just now. Safe to call as often as the interface likes. */
-export function judgeGoals(g: Game, nat: string): { key: GoalKey; goal: Goal; won: boolean }[] {
+/** (The same playtest.) Of two enemies to beat, the first is down and the army stands ashore: it has done its part there, and may sail for the other ocean. */
+function standAshore(g: Game, nat: string): void {
+  for (const key of GOAL_KEYS) {
+    const goal = goalOf(g, nat, key), down = (id: string): boolean => { const x = g.nations[id]; return !!x && !x.alive && !x.dormant; };
+    if (!goal?.ashore || !twoFoes(goal) || goalState(g, key) !== 'open' || !goal.beaten!.some(down)) continue;
+    if (goalChecks(g, nat, goal).find((c) => c.kind === 'ashore')?.done) g.flags['goal:was'] = 1;
+  }
+}
+
+/**
+ * Looks at the player's goals and returns those decided just now. Safe to call as often as the interface likes.
+ * `early`: the last month is over and the others are still at their moves, so a goal with a last month is not lost yet.
+ * (The playtest of late wars, 26 December 2026: America besieged Tokyo from October 1945, Japan gave up as December was
+ * played out, and the card that told of it read "VICTORY ON TWO OCEANS: THE CHANCE IS GONE".)
+ */
+export function judgeGoals(g: Game, nat: string, early = false): { key: GoalKey; goal: Goal; won: boolean }[] {
   const out: { key: GoalKey; goal: Goal; won: boolean }[] = [];
   countSold(g, nat);
+  standAshore(g, nat);
   for (const key of GOAL_KEYS) {
     const goal = goalOf(g, nat, key);
     if (!goal || goalState(g, key) !== 'open') continue;
@@ -340,7 +358,7 @@ export function judgeGoals(g: Game, nat: string): { key: GoalKey; goal: Goal; wo
     else if (goal.ashore && goal.beaten?.length && goal.beaten.every((id) => { const x = g.nations[id]; return !!x && !x.alive && !x.dormant; })) won = ok && g.turn <= goalEnds(goal) + 1;
     // What stands when the month after the last one opens still counts: an ally may have finished the job.
     else if (ok && g.turn <= goalEnds(goal) + 1) won = true;
-    else if (g.turn > goalEnds(goal)) won = false;
+    else if (g.turn > goalEnds(goal) + (early ? 1 : 0)) won = false;
     if (won === null) continue;
     // (A goal the war could not offer was never the player's to lose.)
     if (!won && goalBarred(g, nat, goal)) { g.flags[`goal:${key}`] = 3; continue; }

@@ -1687,6 +1687,18 @@ export function fallRead(g: Game, x: string, y: string): { line: string; due: bo
   return { line: due ? fill(S.fallDue, words) : fill(S.fallStands, { ...words, stand: Math.round(SIEGE.stand * 100) }), due };
 }
 
+/**
+ * What would make an enemy the computer runs give up, for a goal that asks it (GOALS, "Beat the Soviet Union": a war of
+ * December 2026 with Moscow taken and nine months left said only that it was still in the war). Near its end, the line
+ * of fallRead; before that, how much of its will is left and what wears it down. '' where neither is read.
+ */
+export function fallGoal(g: Game, x: string, y: string): string {
+  const n = g.nations[y], near = fallLine(g, x, y);
+  if (near || !n?.alive || n.capital < 0 || y === g.human || g.flags.open !== 1 || !siegeRules(g)) return near;
+  const S = PARLEY.says, will = 1 - collapseScore(g, y) / n.resilience;
+  return fill(S.fallGoal, { pct: Math.min(100, Math.max(1, Math.round(will * 100))), weighs: S.fallWeighs });
+}
+
 /** An enemy near its end with whom there are no talks: its line alone. */
 export interface ParleyFall { nat: string; name: string; line: string; due: boolean }
 

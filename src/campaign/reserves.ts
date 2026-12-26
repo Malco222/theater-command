@@ -60,6 +60,8 @@ export const LONE_FAR = 3;
  * Matruh, and the strongest corps in Egypt was sent from Alexandria to Mogadishu, five months away. Cairo fell in September.)
  */
 export const RESERVE_NEAR = 2, RESERVE_PRESSED = 0.5;
+/** An enemy so many marches from the capital, before a front that is hard pressed: the quiet borders give up all but one corps each. */
+const RESERVE_HOME = 3;
 /**
  * The same corps, with that rule alone, would have gone to Tokar on the Red Sea, where two corps stood against a post, and
  * not to the desert in front of Cairo, which Britain's campaign asks for. So a place in front of such a town comes first.
@@ -128,6 +130,8 @@ export interface Reserves {
   eve: boolean;
   /** Troops beside a capital with an enemy two marches off, who guard it as well from the capital itself or from a place at the front beside it: they go there (`near`) and nowhere else. */
   hearth?: { corps: Set<Corps>; near: Set<number> };
+  /** The front near his capital is hard pressed (`homePressed`): the borders at peace keep one corps each, and the others are called home. */
+  home?: boolean;
 }
 
 const weigh = (cs: Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.kind === 'fort' ? c.divs * c.str : 0), 0);
@@ -415,9 +419,23 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     }
     return b;
   };
+  // (The late wars of 26 December 2026: Germany in July 1944, ten divisions in Berlin before an enemy of four hundred,
+  // and 28 from Lille to Savoy "watch the border" of Belgium, Spain and Switzerland, at peace with it all war long.)
+  // With the enemy near his capital, in the strength that makes a front hard pressed against all his side has there, one
+  // corps watches each such border, and the others are wanted at home: Germany of July 1944, not Germany of September 1939,
+  // nor Moscow of December 1941, whose own troops near it were three times the enemy's. Not the border of a country in an
+  // alliance with one of his enemies: Italy may come in any month.
+  const homePressed = cap >= 0 && fronts.some(hardPressed) && ((): boolean => {
+    let ring = new Set([cap]);
+    for (let k = 0; k < RESERVE_HOME; k++) ring = new Set([...ring].flatMap((j) => [j, ...g.regions[j].nb]));
+    let his = 0, foe = 0;
+    for (const j of ring) for (const u of g.regions[j].units) if (threat(u)) foe += seen[j] ? weigh([u]) : 0; else if (!u.dead && allied(g, u.nat, me)) his += weigh([u]);
+    return foe > RESERVE_PRESSED * his;
+  })();
+  const spared = (o: string): boolean => homePressed && !Object.values(g.nations).some((e) => e.alive && atWar(g, me, e.id) && allied(g, e.id, o));
   const watched = (o: string): boolean => {
     const b = border(o), there = b.at.flatMap((id) => g.regions[id].units).filter((u) => !u.dead && allied(g, u.nat, me) && !leaving.has(u) && !marchesOff(g, u) && !(pool.get(u.reg)?.includes(u) && !stays.some((x) => x.corps.includes(u))));
-    return there.some(realUnit) && weigh(there) * YIELD_ODDS >= b.across;
+    return there.some(realUnit) && (spared(o) || weigh(there) * YIELD_ODDS >= b.across);
   };
   const sworn = boundBy(g);
   // Who next door to an emptied coast would be its guard: a corps already counted on for another first, then the lightest.
@@ -492,7 +510,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
         const o = g.regions[j].ctrl;
         if (!o || allied(g, me, o) || atWar(g, me, o) || !g.nations[o]?.alive || watched(o)) continue;
         edge = true;
-        if (seen[j]) across += weigh(g.regions[j].units.filter((u) => !u.dead && u.nat === o && u.kind !== 'fort'));
+        if (seen[j] && !spared(o)) across += weigh(g.regions[j].units.filter((u) => !u.dead && u.nat === o && u.kind !== 'fort'));
       }
       while (edge && go.some(realUnit) && (!left().some(realUnit) || weigh(left()) * YIELD_ODDS < across)) keep('border', go.filter(realUnit).slice(0, 1));
       // (Find 27 of the playtest of 25 December 2026: April 1940, nobody at Sidi Barrani, four Italian divisions at Bardia
@@ -501,7 +519,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       const past = new Set<number>();
       for (const j of edge ? [] : r.nb) if (g.regions[j].ctrl === me && !g.regions[j].units.some((u) => allied(g, u.nat, me) && realUnit(u) && !leaving.has(u))) for (const k of g.regions[j].nb) {
         const o = g.regions[k].ctrl;
-        if (o && seen[k] && !allied(g, me, o) && !atWar(g, me, o) && g.nations[o]?.alive && !watched(o)) past.add(k);
+        if (o && seen[k] && !allied(g, me, o) && !atWar(g, me, o) && g.nations[o]?.alive && !spared(o) && !watched(o)) past.add(k);
       }
       let beyond = 0;
       for (const k of past) beyond += weigh(g.regions[k].units.filter((u) => !u.dead && u.nat === g.regions[k].ctrl && u.kind !== 'fort'));
@@ -542,7 +560,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const behind = near && (places < waiting.length || fronts.some(hardPressed)) ? behindOf(g, me, fronts, bound, waiting).filter((b) => near[b.region]) : [];
   let close = 0, at = 0;
   for (const b of behind) { const here = waiting.filter((c) => c.reg === b.region).length, spare = spareBehind(b); at += Math.min(here, spare); close += Math.max(0, spare - here); }
-  return { waiting, fronts, room: room.sort(thin), places, behind, close, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve, ...(hearth.size ? { hearth: { corps: hearth, near: new Set(hearthPlaces.map((f) => f.region)) } } : {}) };
+  return { waiting, fronts, room: room.sort(thin), places, behind, close, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve, ...(homePressed ? { home: true } : {}), ...(hearth.size ? { hearth: { corps: hearth, near: new Set(hearthPlaces.map((f) => f.region)) } } : {}) };
 }
 
 /**

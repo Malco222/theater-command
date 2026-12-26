@@ -554,6 +554,28 @@ describe('the cabinet wants a head', () => {
     expect(st.head!.why).toMatch(/The cabinet holds that it was a battle he could have won, and its directive was not carried out\.$/);
   });
 
+  it('it lets the matter rest once the place is taken or the war is over, and asks nothing for it (the late wars of 26 December 2026)', () => {
+    const asked = () => {
+      const g = playing('GER'), st = quiet(g), gen = loser(g, GOV.head.streak), at = g.regions.find((r) => r.ctrl === 'FRA' && r.name !== 'Paris')!;
+      gen.rec.lost = gen.rec.lost!.map((b) => ({ ...b, att: true, odds: 3, even: 1.2, reg: at.id }));
+      expect(untilAsked(g, st)).toBe(true);
+      expect([st.head!.general, /^He was thrown back from .+ attacking at 3 to 1\./.test(st.head!.why)]).toEqual([gen.id, true]);
+      return { g, st, gen, at, h: g.headlines.length };
+    };
+    const a = asked(); a.at.ctrl = 'GER'; a.g.turn++; govMonth(a.g, 'GER');
+    expect([a.st.head, a.st.stood]).toEqual([undefined, undefined]);
+    expect(said(a.g, new RegExp(`The war cabinet asks for ${a.gen.name}'s dismissal no longer: what he was thrown back from is taken`), a.h)).toBe(true);
+    // Nor does it come back for him over the same battles.
+    expect(untilAsked(a.g, a.st, 12)).toBe(false);
+    const b = asked(); b.g.nations.GER.atWar = []; b.g.turn = b.st.head!.due + 1; govMonth(b.g, 'GER');
+    expect([b.st.head, b.st.stood]).toEqual([undefined, undefined]);
+    expect(said(b.g, /dismissal no longer: the war is over/, b.h)).toBe(true);
+    // And a general he stood by has no next battle to prove himself in.
+    const c = asked(); expect(standBy(c.g, 'GER')).toBe(true); expect(c.st.stood).toBeDefined();
+    c.g.nations.GER.atWar = []; c.g.turn++; govMonth(c.g, 'GER');
+    expect(c.st.stood).toBeUndefined();
+  });
+
   it('it never names a general without a command, one it was proved wrong about, or anyone in a country at peace', () => {
     const g = playing('GER');
     const st = quiet(g);

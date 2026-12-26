@@ -9,6 +9,7 @@ import { BUDGET } from '../../../src/campaign/economy';
 import { fieldRepairCost, fieldRepairing, whyNotFieldRepair } from '../../../src/campaign/fieldstate';
 import { monthsUnfed, placeName, theName } from '../../../src/campaign/game';
 import { landReady } from '../../../src/campaign/goodshores';
+import { shoreAt } from './moves-shores';
 import { marchOf } from '../../../src/campaign/marches';
 import { liftLeft, plannedCrossing } from '../../../src/campaign/navy';
 import { inWords } from '../../../src/campaign/rifles';
@@ -39,6 +40,8 @@ function where(s: Game, w: WayOver): string {
   const foe = s.nations[w.foe], cap = at(s, foe.capital), q = s.regions[w.quay], me = s.human!;
   const whose = q.ctrl === me ? 'your harbour' : `the harbour ${s.nations[q.ctrl]?.name ?? 'an ally'} lends you`;
   const seas = `${count(w.path.length, 'sea')} from ${at(s, w.quay)}, ${whose}`;
+  // (America of July 1945: its plan of the spring still led by Aomori, "from there those shores are zero seas off", with Hokkaido its own and the road from Aomori cut.)
+  if (w.past) return `${at(s, w.beach)} is no step on the way any longer: no road leads from there to ${cap} today, and other harbours of your side have ${theName(foe)}'s home shores in reach. It is ${seas}.`;
   if (w.kind === 'step') return `No harbour of your side has ${theName(foe)}'s home shores in reach. The nearest step is ${at(s, w.beach)}, ${seas}: from there those shores are ${count(w.hops, 'sea')} off.`;
   return w.hops === 0 ? `${at(s, w.beach)} is ${theName(foe)}'s capital, ${seas}.`
     : `From ${at(s, w.beach)} a road leads to ${cap}, ${count(w.hops, 'march', 'marches')} on. It is ${seas}${w.planned ? '' : ', and the crossing your ships can make most safely'}.`;
@@ -236,6 +239,8 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
   const foe = s.nations[w.foe], b = beach(s, w), sea = crossing(s, w), sky = skyWords(s, w), { there, rest } = standing(s, w), q = at(s, w.quay), n = rest.length;
   const dry = harbour(s, w);
   const plan = w.planned ? `This crossing is your plan. ${desks(s, true)}` : desks(s, false);
+  // (America of July 1945: five corps were to come from Alaska in a month or two for the beach that four from Hokkaido could take this month, three rows below.)
+  const now = shoreAt(s, w.beach), near = now && now.from !== w.quay && there.length < now.corps.length ? `Sooner than that: ${corpsN(now.corps.length)} could land there this month from ${at(s, now.from)}. Their row stands under SHORES YOU COULD LAND ON.` : '';
   const buttons: PageButton[] = [];
   if (!w.planned) buttons.push({ label: 'MAKE THIS THE PLAN', act: `moves:way:${w.quay}.${w.beach}`, ok: up, tip: up ? `Names this crossing as your plan${n ? ` and orders ${n === 1 ? 'the corps' : `the ${inWords(n)} corps`} to ${q}` : ''}. Nobody lands yet: the landing stays your own order, given from ${q} when you are ready.` : NOT_UP });
   else {
@@ -261,9 +266,9 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
   if (there.length) buttons.push({ label: 'PICK UP THE ARMY', act: `goto:army:${w.quay}`, ok: true, tip: `Takes the army at ${q} in hand. Hold the pointer over ${at(s, w.beach)} for the landing's own card, and choose who goes.` });
   buttons.push({ label: 'GO THERE', act: `goto:region:${w.beach}`, ok: true, tip: 'Looks at the beach on the map.' });
   return {
-    nat: foe.id, title: `${q} to ${at(s, w.beach)}${w.kind === 'home' && w.hops > 0 ? `  \u00B7  ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : w.kind === 'step' ? '  \u00B7  a step on the way' : ''}`,
-    lines: [where(s, w), b.text, ...(dry ? [dry] : []), ...(w.second ? [wave(s, w)] : []), force(s, w), sea.text, ...(sky ? [sky] : []), ...(plan ? [plan] : [])],
-    tones: ['', b.tone, ...(dry ? [starves(w.dry) ? 'amber' : ''] : []), ...(w.second ? [''] : []), '', sea.tone, ...(sky ? [''] : []), ...(plan ? [w.planned ? 'good' : 'muted'] : [])],
+    nat: foe.id, title: `${q} to ${at(s, w.beach)}${w.kind === 'home' && w.hops > 0 ? `  \u00B7  ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : w.kind === 'step' && !w.past ? '  \u00B7  a step on the way' : ''}`,
+    lines: [where(s, w), ...(near ? [near] : []), b.text, ...(dry ? [dry] : []), ...(w.second ? [wave(s, w)] : []), force(s, w), sea.text, ...(sky ? [sky] : []), ...(plan ? [plan] : [])],
+    tones: ['', ...(near ? ['good'] : []), b.tone, ...(dry ? [starves(w.dry) ? 'amber' : ''] : []), ...(w.second ? [''] : []), '', sea.tone, ...(sky ? [''] : []), ...(plan ? [w.planned ? 'good' : 'muted'] : [])],
     buttons,
   };
 }
@@ -357,8 +362,10 @@ export function wayOffer(s: Game): string {
   if (!s.human || !wayOverOn(s)) return '';
   const ways = waysOver(s, ghostsOf(s, s.human)), w = ways.some((x) => x.planned) ? undefined : ways.find((x) => x.fair);
   if (!w) return '';
-  const foe = s.nations[w.foe], on = w.kind === 'step' ? ', a step on the way' : w.hops > 0 ? `, ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : '', n = w.force.length;
-  return `Your staff sees a way to ${theName(foe)} itself: from ${at(s, w.quay)} to ${at(s, w.beach)}${on}.${w.seen ? '' : ` You cannot see yet who holds ${at(s, w.beach)}.`} Open MOVE THE ARMY: MAKE THIS THE PLAN gathers ${corpsN(n)} there at one press.`;
+  // (America, a month after Japan had struck: the staff read of France first, a fifth of the men lost on the way, and the safe crossing to Tokyo stood only on the page.)
+  const more = ways.find((x) => x.fair && x.foe !== w.foe && w.risk - x.risk >= DEAR / 2), also = more ? ` A safer one leads to ${theName(s.nations[more.foe])}: from ${at(s, more.quay)} to ${at(s, more.beach)}.` : '';
+  const foe = s.nations[w.foe], on = w.past ? '' : w.kind === 'step' ? ', a step on the way' : w.hops > 0 ? `, ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : '', n = w.force.length;
+  return `Your staff sees a way to ${theName(foe)} itself: from ${at(s, w.quay)} to ${at(s, w.beach)}${on}.${w.seen ? '' : ` You cannot see yet who holds ${at(s, w.beach)}.`} Open MOVE THE ARMY: MAKE THIS THE PLAN gathers ${corpsN(n)} there at one press.${also}`;
 }
 
 /** `moves:way:<quay>.<beach>` (the plan named, the corps sent), `moves:way:second` (the second wave to its quay), `moves:way:ships:<n>`, `moves:way:wings:<n>` and `moves:way:field:<region>` (what money can do for it) and `moves:way:drop`. `placed`: told of each order as it is placed. */

@@ -22,12 +22,12 @@ let text = '';
 beforeAll(() => { text = gunzipSync(readFileSync(new URL('../unreal/TheaterCommand/Tools/pacific_run/saves/usa-1942-03-no-front-of-its-own.json.gz', import.meta.url))).toString(); }, 60000);
 
 describe('an army with no fight of its own to go to', () => {
-  it('reads of the way to a great enemy first, and of the Soviet front after it', () => {
+  it('reads of the ways to Germany and to Japan first, and of the Soviet front after them', () => {
     TC.load(text); TC.r2Ship(['wayoverrule:on']);
     const r = row()!;
     expect([r.k, r.t]).toEqual(['page:moves', '5 CORPS WAIT FOR SHIPS']);
-    // (Germany's coast is named beside Japan's since the way overseas no longer takes a front of an ally's, with one corps of his lent to it, for his own.)
-    expect(r.tip).toMatch(/^No fight of your own is short of the corps at .+\. Your staff sees a way to Germany itself: from the West Country to Nantes, ten marches from Berlin\. .+ Or your ships could take 5 corps to the front of the Soviet Union, first of all to Ryazan and Stalino: each place there has a button of its own\.$/);
+    // (Since the way overseas knows harbours, France has a beach of its own in it; the crossing to Japan is the safe one, and is named with it.)
+    expect(r.tip).toMatch(/^No fight of your own is short of the corps at .+\. Your staff sees a way to Germany itself: from .+ from Berlin\. .*Open MOVE THE ARMY: .+ at one press\. A safer one leads to Japan: from Dutch Harbor to Tokyo\. Or your ships could take 5 corps to the front of the Soviet Union, first of all to Ryazan and Stalino: each place there has a button of its own\.$/);
     // (What the row says stands on the page it opens.)
     const s = TC.page('moves').sections, way = s.find((x) => x.heading === 'THE WAY TO JAPAN')!;
     expect(way.rows[0].title).toBe('Dutch Harbor to Tokyo');

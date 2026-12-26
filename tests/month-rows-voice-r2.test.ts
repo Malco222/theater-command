@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { setDesk } from '../src/campaign/depth';
-import { atWar, createGame, declareWar } from '../src/campaign/game';
+import { atWar, collapseScore, createGame, declareWar } from '../src/campaign/game';
 import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -74,6 +74,22 @@ describe('an attack thrown back says what the battle report says of their works 
     expect(of(a)).toBe('The attack gained no ground, but it took a month off their works: they stand at 1.5 of 3 months.');
     expect(of(b)).toBe('The attack gained no ground, but nothing is left of their works.');
     expect(of(c)).toBe('The attack gained no ground.');
+  });
+});
+
+describe('the capital of a great enemy taken, and the war goes on', () => {
+  // (The late wars of 26 December 2026: Moscow fell in January 1945, and no word on the card or in GOALS said that the
+  // Soviet Union fought on, or how much was left to do.)
+  it('the row says how much of its will to fight is left, and no more once it has given up', () => {
+    const g = game(), mark = monthMark(g, ME), seat = g.regions[g.nations.POL.capital];
+    hold(ME, seat);
+    land(g, seat, { taken: true, town: true });
+    const line = (): string => at(card(g, mark), seat).map((r) => `${r.line} ${r.follows}`).join(' ');
+    const left = Math.round(100 * (1 - collapseScore(g, 'POL') / g.nations.POL.resilience));
+    expect(left).toBeGreaterThan(0);
+    expect(line()).toContain(`The seat of Poland's government is in your hands. It fights on, with about ${left}% of its will to fight left.`);
+    g.nations.POL.alive = false;
+    expect(line()).not.toContain('It fights on');
   });
 });
 
@@ -314,6 +330,23 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(lead([1], true).head).toBe('X is shelled from the sea again');
     expect(lead([1, 2], true).head).toBe('X is shelled from the sea, the third month running');
     expect(lead([1, 2, 3, 4, 6], true).head).toBe('X is shelled from the sea, the fifth month running');
+  });
+  it('a siege that is broken at the same town within three months is raised again (the late wars, 26 December 2026)', () => {
+    const lead = (before: number[], theirs = true): string => {
+      const g = game(), city = works(g);
+      g.turn = 12;
+      const relief = (turn: number, attNat: string): void => { land(g, city, { attNat, defNat: attNat === ME ? 'POL' : ME, relief: true, taken: true, town: true }); g.reports[g.reports.length - 1].turn = turn; };
+      for (const n of before) relief(g.turn - n, theirs ? 'POL' : ME);
+      const mark = monthMark(g, ME);
+      relief(g.turn, 'POL');
+      return card(g, mark).lead!.head.replace(city.name, 'X');
+    };
+    expect(lead([])).toBe('The siege of X is raised');
+    expect(lead([4])).toBe('The siege of X is raised');
+    expect(lead([2])).toBe('The siege of X is raised again');
+    expect(lead([1, 2])).toBe('The siege of X is raised, the third month running');
+    // (his own men set free there before is another story)
+    expect(lead([1], false)).toBe('The siege of X is raised');
   });
   // (The newcomer's playtest of 26 December 2026, finds D4 and D7.)
   it('from the ninth month on a day like it says only "again"', () => {

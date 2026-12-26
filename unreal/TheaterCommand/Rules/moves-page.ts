@@ -9,6 +9,7 @@ import { allied, atWar, hasRoom, headline, placeName, theName } from '../../../s
 import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLine } from '../../../src/campaign/marches';
 import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
+import { townName } from '../../../src/campaign/towns';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { fedAct } from './moves-fed';
 import { bridgeAct, bridgeRow, jamRow, stepAct } from './moves-jams';
@@ -96,7 +97,7 @@ function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: {
   // there to the front".) Those with the enemy's shore across the water wait for that.
   const late = plan.late.filter((c) => !sea.going.has(c)), poised = [...stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps), ...late].filter((c) => sea.poised.has(c));
   if (poised.length) lines.push(`${corpsN(poised.length)} ${poised.length === 1 ? 'has' : 'have'} the enemy's shore across the water, and ${poised.length === 1 ? 'waits' : 'wait'} for a landing of yours: ${regs(poised)}.${sea.none ? ` ${sea.none}` : ''}`);
-  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps).filter((c) => !sea.poised.has(c)); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none && !poised.length ? ` ${sea.none}` : ''}`); }
+  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps).filter((c) => !sea.poised.has(c)); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none && !poised.length ? ` ${sea.none}` : ''}${w.why === 'plan' && plan.now.home ? ` The enemy is near ${townName(g.regions[g.nations[me].capital])}: DROP THE PLAN, under THE WAY, and they can go home.` : ''}`); }
   const far = plan.far.filter((c) => !sea.going.has(c));
   if (far.length) lines.push(`${corpsN(far.length)} ${far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${far.length === 1 ? 'it' : 'them'}: ${regs(far)}.`);
   const wait = late.filter((c) => !sea.poised.has(c));
