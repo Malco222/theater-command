@@ -79,4 +79,25 @@ describe('goals for the whole world\'s other seats', () => {
     for (const key of GOAL_KEYS) expect(said).toContain(GOALS.CHN[key]!.title.toUpperCase());
     expect(said).not.toMatch(/undefined|NaN|\[object/);
   }, 120000);
+
+  // (The Pacific thread's China played by hand, 26 December 2026: "THE MOUNTAINS HOLD: THE CHANCE IS GONE" stood over
+  // three facts that all read "done". The card shows three facts, and the fourth thing the campaign asks, 72 divisions
+  // under arms, was the one not done.)
+  it('say on the card of a campaign lost what was not done first, and how far the count got', () => {
+    const row = GOALS.CHN.short!, until = row.until;
+    try {
+      // (Decided when the second month opens instead of January 1942: a goal whose time is past on the first day is not in play.)
+      row.until = 1;
+      TC().start({ human: 'CHN', view: 'grand', seed: 7, world: true });
+      const e = TC().endMonth() as { announce: { title: string; text: string; facts?: { label: string; value: string }[] }[] };
+      const card = e.announce.find((c) => c.title === 'THE MOUNTAINS HOLD: THE CHANCE IS GONE');
+      expect(card).toBeTruthy();
+      expect(card!.text).toBe('Chungking, Changsha and Kunming are under your flag when 1942 opens, with 72 divisions under arms. It was not to be: the short campaign is lost.');
+      expect(card!.facts!.length).toBe(3);
+      expect(card!.facts![0].label).toBe('72 divisions under arms');
+      expect(card!.facts![0].value).toMatch(/^only \d+$/);
+      expect(Number(card!.facts![0].value.slice(5))).toBeLessThan(72);
+      expect(card!.facts!.slice(1)).toEqual([{ label: 'Chungking', value: 'done' }, { label: 'Changsha', value: 'done' }]);
+    } finally { row.until = until; }
+  }, 180000);
 });
