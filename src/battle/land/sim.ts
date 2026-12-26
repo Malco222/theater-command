@@ -5867,6 +5867,14 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Where nothing was lost at all, it says "none" (b408).
     const pct = (p: number): string => (p < 1e-4 ? 'none' : p < 0.005 ? 'less than 1%' : `about ${Math.round(p * 100)}%`);
     const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
+    // (An army of a few hundred has no share worth saying, "none of its strength" with eight men dead: its men are
+    // counted. The land playtest's ODD3-12, 26 December 2026.)
+    const brought = (s: Side): number => this.units.reduce((n, u) => n + (u.side === s ? u.men0 : 0), 0);
+    const bill = (s: Side, first = false): string => {
+      const n = Math.round(brought(s));
+      if (n >= 1000 || n < 1) return `${pct(lost[s])}${first ? ' of its strength' : ''}`;
+      return men[s] < 1 ? 'nobody' : men[s] >= n ? `all of its ${n} men` : `${men[s]} of its ${n} men`;
+    };
     const line = (this.practice && this.ticket.def.human) || this.mine === 'def' ? 'Your line' : this.practice ? 'Their line' : `The ${this.ticket.def.adj} line`;
     // Broken, when and why in one line (the UI director, 18:26Z: "broke" said twice read as two events): the break's
     // figure is its men along the line at the break; the strength line under it is the whole day's, the rout counted.
@@ -5895,11 +5903,11 @@ export class LandBattle implements BattleSim<LandUnit> {
       // as wrong beside the men printed below: "9,300 more men, about 1%" of 481,800. On a campaign battle's card the campaign's own pursuit line then says nothing, so the thing is said once.)
       const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span}`;
       lines.push(took < 1e-4 ? `${head} but did it no more harm.`
-        : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.`
+        : tookMen < 1 ? (brought(loser) < 1000 ? `${head} but did it no more harm.` : `${head} and cost it ${pct(took)} more of its strength.`)
           : `${head} and cost it ${aboutMen(tookMen)} more men.`);
     }
-    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the chase' : ''}, ` : A ? 'counting the chase, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defense')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defense')} ${pct(lost.def)}.`));
-    else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defense')} ${pct(lost.def)}.`);
+    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the chase' : ''}, ` : A ? 'counting the chase, ' : ''}${this.sideOf('att', 'attack')} had lost ${bill('att', true)} in all, ${this.sideOf('def', 'defense')} ${bill('def')}.` : `${cap(this.sideOf('att', 'attack'))} lost ${bill('att', true)}, ${this.sideOf('def', 'defense')} ${bill('def')}.`));
+    else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${bill('att', true)} on the field, and ${this.sideOf('def', 'defense')} ${bill('def')}.`);
     // The battle is over: nothing marches on (the blocks' cards and the 3D models alike), and none is left standing in the
     // river: one still wading it is set on the nearer bank (b464(5)). The figures above are already counted.
     for (const u of this.units) if (live(u) && u.state !== 'routing') { u.act = 'idle'; u.speed = 0; u.engaged = undefined; }
