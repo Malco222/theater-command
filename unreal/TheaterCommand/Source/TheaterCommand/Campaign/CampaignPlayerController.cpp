@@ -6181,6 +6181,8 @@ void ACampaignPlayerController::OpenGenerals()
 	const int32 Revision = Staff.Revision + 1;
 	Staff = Session->Generals();
 	Staff.Revision = Revision;
+	PickedGeneral = INDEX_NONE;
+	bAllVacant = false;
 	bGeneralsOpen = Staff.bValid;
 }
 
@@ -6219,12 +6221,46 @@ void ACampaignPlayerController::AssignGeneral(int32 GeneralId, int32 CorpsId)
 	if (bOk)
 	{
 		CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+		PickedGeneral = INDEX_NONE;
 	}
 	else
 	{
 		Notify(TEXT("He cannot take that command this month."));
 	}
 	RefreshGenerals(bOk);
+}
+
+void ACampaignPlayerController::FillPosts()
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !bGeneralsOpen)
+	{
+		return;
+	}
+	FString Note;
+	const bool bOk = Session->FillPosts(Note);
+	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	PickedGeneral = INDEX_NONE;
+	Notify(Note, 7.0);
+	RefreshGenerals(bOk);
+}
+
+void ACampaignPlayerController::PickGeneral(int32 GeneralId)
+{
+	if (!bGeneralsOpen)
+	{
+		return;
+	}
+	PickedGeneral = PickedGeneral == GeneralId ? INDEX_NONE : GeneralId;
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	++Staff.Revision; // (the page is laid out again; the rules have nothing new to say)
+}
+
+void ACampaignPlayerController::ShowAllVacant()
+{
+	bAllVacant = true;
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	++Staff.Revision;
 }
 
 void ACampaignPlayerController::PromoteOfficer(int32 CorpsId)

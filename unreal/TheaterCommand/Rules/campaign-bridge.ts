@@ -102,7 +102,7 @@ import {
 import { jobLine, type JobKind } from '../../../src/campaign/engineers';
 import { BUDGET, PRODUCTION, budgeted, canCancel, canRaise, canRaiseKind, corpsCost, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf, upkeepTotal } from '../../../src/campaign/economy';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
-import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
+import { COMMAND, SKILLS, corpsOf, generalOf, rankOf, suited, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, cashWorth, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { flagNames, looking, whatIf } from '../../../src/campaign/look';
@@ -281,6 +281,8 @@ import { orderScout as sendScout, previewRaid as weighRaid, previewDayNight as w
 import { FIGHTERS } from '../../../src/campaign/fighters';
 import { whyNotCash, drillTo, raisedXp, whyNoSchool, wearOf } from '../../../src/campaign/stories';
 import { popular } from '../../../src/campaign/commanders';
+import type { General } from '../../../src/campaign/types';
+import { listed } from './page-words';
 import { afterCrossing, landingOpts, numberWord, seaOpenAt } from '../../../src/campaign/navy';
 import { unfedAdvice } from '../../../src/campaign/unfedwords';
 import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../../../src/campaign/navy';
@@ -16455,31 +16457,53 @@ function generals() {
       record: x.rec.battles ? `${x.rec.battles} battle${x.rec.battles === 1 ? '' : 's'}, ${x.rec.won} won${x.rec.wounds ? `, wounded ${x.rec.wounds === 1 ? 'once' : `${x.rec.wounds} times`}` : ''}` : 'No battles yet',
       skills: SKILLS.map((k) => ({ id: k, label: COMMAND.skills[k].label, value: x.skills[k], max: COMMAND.skillMax, blurb: COMMAND.skills[k].blurb, more: up && x.points > 0 && x.skills[k] < COMMAND.skillMax })),
       traits: x.traits.map((t) => COMMAND.traits[t]).filter(Boolean).map((t) => ({ label: t.label, good: t.good, effect: t.effect })),
-      relieve: up && x.status === 'active' && !!c,
+      relieve: up && x.status === 'active' && !!c, may: false, suits: -1,
       // Dismissed for good. A popular general's going is taken badly by the army.
       sack: up && x.status === 'active', popular: popular(x),
     };
   });
   const free = waiting(s, me.id);
+  // (The check of every screen, 26 December 2026, find 10: 26 corps without a general each offered the same man and an
+  // officer from the ranks, 52 buttons for three men.) Each man waiting is offered to the one corps that suits him best,
+  // and those corps stand first; after them the corps that face the enemy, and the largest.
+  const pairs = up ? suited(s, me.id) : [], facing = (c: Corps): boolean => s.regions[c.reg].nb.some((j) => atWar(s, c.nat, s.regions[j].ctrl));
+  const turnOf = (c: Corps): number => { const at = pairs.findIndex((o) => o.corps === c); return at < 0 ? pairs.length : at; };
+  const poor = me.pc < COMMAND.promote.pc;
   const empty = vacant(s, me.id).filter((c) => !c.dead)
-    .sort((a, b) => b.divs - a.divs || a.id - b.id)
+    .sort((a, b) => turnOf(a) - turnOf(b) || Number(facing(b)) - Number(facing(a)) || b.divs - a.divs || a.id - b.id)
     .map((c) => {
-      // The man on the list who suits this corps best, if any may take it this month.
-      const able = free.filter((x) => !whyNotAssign(s, x, c)).sort((a, b) => fit(s, b, c) - fit(s, a, c) || b.level - a.level);
-      const best = able[0];
+      const best = pairs.find((o) => o.corps === c)?.gen;
       const why = whyNotPromote(s, c);
       return {
-        corps: c.id, name: c.name, line: `${KIND[c.kind].label}, ${c.divs} division${c.divs === 1 ? '' : 's'}, at ${s.regions[c.reg].name}`,
-        best: best && up ? { id: best.id, name: best.name, rank: rankOf(best), level: best.level } : null,
+        corps: c.id, name: c.name, line: `${KIND[c.kind].label}, ${c.divs} division${c.divs === 1 ? '' : 's'}, at ${s.regions[c.reg].name}${facing(c) ? ', at the front' : ''}`,
+        best: best ? { id: best.id, name: best.name, rank: rankOf(best), level: best.level } : null,
         promote: up && !why && canOrder(s, c), whyPromote: why || (!up ? 'It is not your month.' : canOrder(s, c) ? '' : 'This corps cannot be given orders this month.'),
       };
     });
+  for (const x of list) if (x.waiting) {
+    const o = pairs.find((p) => p.gen.id === x.id);
+    x.may = !!o || (up && empty.length > 0 && !whyNotAssign(s, s.generals[x.id], vacant(s, me.id)[0]));
+    if (o) { x.suits = o.corps.id; x.where = `${o.corps.name} suits him best.`; }
+  }
   return {
     nation: me.name, date: turnToDate(s.turn).label, up, capital: Math.floor(me.pc), promoteCost: COMMAND.promote.pc,
     commanding: list.filter((x) => x.commands).length, waiting: free.length,
-    note: `A corps with no general fights by the book. Give it one who is waiting, or promote an unknown officer from its ranks for ${COMMAND.promote.pc} political capital: he starts at level 1 and learns faster than the old guard. Generals gain experience in battle, and each new level gives a skill point to spend.`,
+    // GIVE ALL 3 A COMMAND: where one press puts more than one man.
+    fill: pairs.length > 1 ? pairs.length : 0, fillTip: pairs.length > 1 ? `${whoWhere(pairs)}.` : '',
+    poor: up && poor && empty.length > pairs.length ? `An officer promoted from the ranks costs ${COMMAND.promote.pc} political capital, and you have ${Math.floor(me.pc)}.` : '',
+    note: 'A corps with no general fights by the book. An officer promoted from the ranks starts at level 1 and learns faster than the old guard. Each level won in battle gives a skill point to spend.',
     generals: list, vacant: empty,
   };
+}
+
+/** "Gerd von Rundstedt takes command of XII Corps, Fedor von Bock of IX Corps and Gunther von Kluge of XXV Corps". */
+const whoWhere = (pairs: Array<{ gen: General; corps: Corps }>): string => listed(pairs.map((o, i) => `${o.gen.name} ${i ? '' : 'takes command '}of ${o.corps.name}`));
+
+/** Every general who waits for a command gets the corps that suits him best: one press for them all. */
+function fillPosts() {
+  const s = game();
+  const done = humanUp(s) && !onEve(s) && s.human ? suited(s, s.human).filter((o) => orderAssign(s, o.gen.id, o.corps.id)) : [];
+  return { ok: done.length > 0, note: done.length ? `${whoWhere(done)}.` : 'No general who waits can take a corps this month.', view: view() };
 }
 
 /** Gives one of the player's waiting generals a corps. */
@@ -17234,7 +17258,7 @@ const raidTable = scrambleOffers({ game, endMonth: seaTable.endMonth, seaLeave: 
 (globalThis as Record<string, unknown>).TC = {
   digest, find,
   raidsFlown, fleetInHand, warFleetAttack, briefing, sack: sackGeneral, drafts: draftsFor, school: schoolFor, evePlanGo, towns: townsList, join: joinArmyAt, sendBack, seaAt: (x: number, y: number) => { try { return { sea: seaUnder(x, y, game()) }; } catch { return { sea: seaUnder(x, y) }; } },
-  land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, seaWarn: seaWarnOf, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page: pageWithNotes, act: playerOrder(actWithNotes, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, hold: holdOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), lead: lookOut(leadOf),
+  land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, seaWarn: seaWarnOf, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page: pageWithNotes, act: playerOrder(actWithNotes, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, fillPosts, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, hold: holdOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), lead: lookOut(leadOf),
   // (Rules 84.3.3) FIRST COMMAND's notes, the Guide's list, the notebook, and the card lesson 1 lies on.
   lessonNow, lessonDeed: lessonDeedOf, lessonAct, notebook: lessonNotebook, guide: lessonGuide, openingCard,
   // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What the screen's RUN

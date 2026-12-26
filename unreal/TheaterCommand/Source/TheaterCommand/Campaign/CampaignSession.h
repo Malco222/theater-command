@@ -352,6 +352,8 @@ public:
 	/** The generals of the player's nation, and the corps that have none. */
 	FGeneralStaff Generals();
 	bool AssignGeneral(int32 GeneralId, int32 CorpsId);
+	/** Every general who waits gets the corps that suits him best; the note says who took which. */
+	bool FillPosts(FString& OutNote);
 	bool PromoteOfficer(int32 CorpsId, FString& OutName);
 	bool RelieveGeneral(int32 GeneralId);
 	bool SpendSkill(int32 GeneralId, const FString& Skill);

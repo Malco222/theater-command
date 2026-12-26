@@ -6865,6 +6865,9 @@ FGeneralStaff FCampaignSession::Generals()
 	Object->TryGetNumberField(TEXT("promoteCost"), Out.PromoteCost);
 	Object->TryGetNumberField(TEXT("commanding"), Out.Commanding);
 	Object->TryGetNumberField(TEXT("waiting"), Out.Waiting);
+	Object->TryGetNumberField(TEXT("fill"), Out.Fill);
+	Object->TryGetStringField(TEXT("fillTip"), Out.FillTip);
+	Object->TryGetStringField(TEXT("poor"), Out.Poor);
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
 	if (Object->TryGetArrayField(TEXT("generals"), List))
 	{
@@ -6887,6 +6890,8 @@ FGeneralStaff FCampaignSession::Generals()
 			Entry->TryGetBoolField(TEXT("relieve"), General.bRelieve);
 			Entry->TryGetBoolField(TEXT("sack"), General.bSack);
 			Entry->TryGetBoolField(TEXT("popular"), General.bPopular);
+			Entry->TryGetBoolField(TEXT("may"), General.bMay);
+			Entry->TryGetNumberField(TEXT("suits"), General.Suits);
 			const TArray<TSharedPtr<FJsonValue>>* Skills = nullptr;
 			if (Entry->TryGetArrayField(TEXT("skills"), Skills))
 			{
@@ -6934,13 +6939,8 @@ FGeneralStaff FCampaignSession::Generals()
 			const TSharedPtr<FJsonObject>* Best = nullptr;
 			if (Entry->TryGetObjectField(TEXT("best"), Best))
 			{
-				FString Rank, Name;
-				int32 Level = 0;
 				(*Best)->TryGetNumberField(TEXT("id"), Corps.BestId);
-				(*Best)->TryGetStringField(TEXT("rank"), Rank);
-				(*Best)->TryGetStringField(TEXT("name"), Name);
-				(*Best)->TryGetNumberField(TEXT("level"), Level);
-				Corps.BestName = FString::Printf(TEXT("%s, level %d"), *Name, Level);
+				(*Best)->TryGetStringField(TEXT("name"), Corps.BestName);
 			}
 		}
 	}
@@ -6954,6 +6954,19 @@ bool FCampaignSession::AssignGeneral(int32 GeneralId, int32 CorpsId)
 	if (CallRules(TEXT("assign"), FString::Printf(TEXT("[%d,%d]"), GeneralId, CorpsId), Object))
 	{
 		Object->TryGetBoolField(TEXT("ok"), bOk);
+		TakeView(Object);
+	}
+	return bOk;
+}
+
+bool FCampaignSession::FillPosts(FString& OutNote)
+{
+	TSharedPtr<FJsonObject> Object;
+	bool bOk = false;
+	if (CallRules(TEXT("fillPosts"), TEXT("[]"), Object) && Object.IsValid())
+	{
+		Object->TryGetBoolField(TEXT("ok"), bOk);
+		Object->TryGetStringField(TEXT("note"), OutNote);
 		TakeView(Object);
 	}
 	return bOk;

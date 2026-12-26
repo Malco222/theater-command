@@ -21773,24 +21773,39 @@ namespace
 					SNew(STextBlock).Text(FText::FromString(General.Traits[Trait])).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(General.TraitGood.IsValidIndex(Trait) && !General.TraitGood[Trait] ? Alarm : Gain).AutoWrapText(true)
 				];
 			}
+			// His buttons side by side: a corps for a man who waits, and the two ways of letting one go.
+			TSharedRef<SHorizontalBox> Acts = SNew(SHorizontalBox);
+			auto AddAct = [&Acts](TSharedRef<SWidget> Button) { Acts->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 6.0f, 0.0f)[Button]; };
+			const bool bPicked = Controller.IsValid() && Controller->GetPickedGeneral() == General.Id;
+			if (bPicked)
+			{
+				Card->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("Now press a corps on the right."))).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(BrightBrass)
+				];
+			}
+			if (General.bMay)
+			{
+				AddAct(OfficeButton(bPicked ? TEXT("LET HIM WAIT") : TEXT("CHOOSE HIS CORPS"), bPicked ? Muted : BrightBrass, true,
+					bPicked ? TEXT("He stays on the list.") : TEXT("Then press the corps on the right that he shall command."),
+					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->PickGeneral(Id); } }));
+			}
 			if (General.bRelieve)
 			{
-				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)
-				[
-					OfficeButton(TEXT("RELIEVE"), Muted, true, TEXT("Take him off his corps and put him back on the list, with no hard feelings. He can be given another command."),
-						[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->RelieveGeneral(Id); } })
-				];
+				AddAct(OfficeButton(TEXT("RELIEVE"), Muted, true, TEXT("Take him off his corps and put him back on the list, with no hard feelings. He can be given another command."),
+					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->RelieveGeneral(Id); } }));
 			}
 			if (General.bSack)
 			{
 				const bool bAsked = Controller.IsValid() && Controller->GetSackAsked() == General.Id;
-				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)
-				[
-					OfficeButton(bAsked ? TEXT("DISMISS HIM FOR GOOD? PRESS AGAIN") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
-						General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps is shaken, as after a fight, and you lose political capital.")
-							: TEXT("He leaves the army for good and cannot be recalled."),
-						[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->SackGeneral(Id); } })
-				];
+				AddAct(OfficeButton(bAsked ? TEXT("DISMISS HIM FOR GOOD? PRESS AGAIN") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
+					General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps is shaken, as after a fight, and you lose political capital.")
+						: TEXT("He leaves the army for good and cannot be recalled."),
+					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->SackGeneral(Id); } }));
+			}
+			if (General.bMay || General.bRelieve || General.bSack)
+			{
+				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)[Acts];
 			}
 			return SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(12.0f, 9.0f, 12.0f, 10.0f))[Card];
 		}
@@ -21813,10 +21828,21 @@ namespace
 				{
 					return;
 				}
-				GeneralsList->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
-				[
-					SNew(STextBlock).Text(FText::FromString(Title)).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Brass)
-				];
+				TSharedRef<SHorizontalBox> Head = SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(Title)).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Brass)
+					];
+				if (bWaiting && List.Fill > 1)
+				{
+					// (One press for them all; each on his own below.)
+					Head->AddSlot().AutoWidth().VAlign(VAlign_Center)
+					[
+						OfficeButton(*(List.Fill == 2 ? FString(TEXT("GIVE BOTH A COMMAND")) : FString::Printf(TEXT("GIVE ALL %d A COMMAND"), List.Fill)), BrightBrass, true, List.FillTip,
+							[this]() { if (Controller.IsValid()) { Controller->FillPosts(); } })
+					];
+				}
+				GeneralsList->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[Head];
 				for (int32 First = 0; First < Group.Num(); First += 2)
 				{
 					TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
@@ -21841,10 +21867,13 @@ namespace
 				];
 			}
 
+			// The corps that have nobody, one button a corps at the most: a general who waits, where it is the corps that suits
+			// him best, and otherwise an officer from its own ranks. With a general in hand every corps is offered to him.
 			GeneralsVacant->ClearChildren();
+			const FGeneralEntry* Hand = Controller.IsValid() ? List.Generals.FindByPredicate([Id = Controller->GetPickedGeneral()](const FGeneralEntry& One) { return One.Id == Id && One.bMay; }) : nullptr;
 			GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
 			[
-				SNew(STextBlock).Text(FText::FromString(TEXT("CORPS WITHOUT A GENERAL"))).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Brass)
+				SNew(STextBlock).Text(FText::FromString(Hand ? TEXT("WHICH CORPS FOR ") + Hand->Name.ToUpper() + TEXT("?") : FString(TEXT("CORPS WITHOUT A GENERAL")))).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Hand ? BrightBrass : Brass).AutoWrapText(true)
 			];
 			if (List.Vacant.Num() == 0)
 			{
@@ -21853,34 +21882,77 @@ namespace
 					SNew(STextBlock).Text(FText::FromString(TEXT("Every corps has its general."))).Font(Font(TEXT("Italic"), 11)).ColorAndOpacity(Faint)
 				];
 			}
+			TArray<const FVacantCorps*> Rows;
 			for (const FVacantCorps& Corps : List.Vacant)
 			{
-				TSharedRef<SVerticalBox> Card = SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						SNew(STextBlock).Text(FText::FromString(Corps.Name)).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
-					]
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						SNew(STextBlock).Text(FText::FromString(Corps.Line)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).AutoWrapText(true)
-					];
-				TSharedRef<SVerticalBox> Buttons = SNew(SVerticalBox);
-				if (Corps.BestId != INDEX_NONE)
+				// (The corps that suits the man in hand best stands first.)
+				Rows.Insert(&Corps, Hand && Corps.Corps == Hand->Suits ? 0 : Rows.Num());
+			}
+			constexpr int32 VacantShown = 9;
+			const bool bAll = Hand || Rows.Num() <= VacantShown + 1 || (Controller.IsValid() && Controller->IsAllVacant());
+			bool bRanks = false;
+			for (int32 Index = 0; Index < (bAll ? Rows.Num() : VacantShown); ++Index)
+			{
+				const FVacantCorps& Corps = *Rows[Index];
+				if (!Hand && !bRanks && Corps.BestId == INDEX_NONE)
 				{
-					Buttons->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 0.0f, 0.0f, 4.0f)
+					// (Said once, over the first of them: what an officer from the ranks costs, or that he costs too much.)
+					bRanks = true;
+					GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, Index > 0 ? 4.0f : 0.0f, 0.0f, 8.0f)
 					[
-						OfficeButton(*(TEXT("APPOINT ") + Corps.BestName.ToUpper()), BrightBrass, true, TEXT("The general on the waiting list who suits this corps best takes command of it."),
-							[this, General = Corps.BestId, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->AssignGeneral(General, Id); } })
+						SNew(STextBlock).Text(FText::FromString(!List.Poor.IsEmpty() ? List.Poor : FString::Printf(TEXT("An officer from the ranks: %d political capital each."), List.PromoteCost))).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Brass).AutoWrapText(true)
 					];
 				}
-				Buttons->AddSlot().AutoHeight().HAlign(HAlign_Left)
+				TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(Corps.Name)).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(Hand && Corps.Corps == Hand->Suits ? Corps.Line + TEXT(". It suits him best.") : Corps.Line)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).AutoWrapText(true)
+						]
+					];
+				TSharedPtr<SWidget> Press;
+				if (Hand)
+				{
+					Press = OfficeButton(TEXT("GIVE HIM THIS"), BrightBrass, true, FString::Printf(TEXT("%s takes command of %s."), *Hand->Name, *Corps.Name),
+						[this, General = Hand->Id, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->AssignGeneral(General, Id); } });
+				}
+				else if (Corps.BestId != INDEX_NONE)
+				{
+					// (By his last name: the whole of it stands on his card and in the tip.)
+					int32 Space = INDEX_NONE;
+					const FString Last = Corps.BestName.FindLastChar(TEXT(' '), Space) ? Corps.BestName.Mid(Space + 1) : Corps.BestName;
+					Press = OfficeButton(*(TEXT("APPOINT ") + Last.ToUpper()), BrightBrass, true, FString::Printf(TEXT("%s takes command of %s. Of the corps without a general it suits him best."), *Corps.BestName, *Corps.Name),
+						[this, General = Corps.BestId, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->AssignGeneral(General, Id); } });
+				}
+				else if (Corps.bPromote)
+				{
+					Press = OfficeButton(TEXT("PROMOTE"), Cream, true,
+						FString::Printf(TEXT("An unknown officer of this corps takes command at level 1, for %d political capital. He is a rising star and learns faster than the old guard."), List.PromoteCost),
+						[this, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->PromoteOfficer(Id); } });
+				}
+				if (Press.IsValid())
+				{
+					Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[Press.ToSharedRef()];
+				}
+				else if (List.Poor.IsEmpty())
+				{
+					Row->SetToolTipText(FText::FromString(Corps.WhyPromote));
+				}
+				GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)[Row];
+			}
+			if (!bAll)
+			{
+				GeneralsVacant->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 2.0f, 0.0f, 0.0f)
 				[
-					OfficeButton(*FString::Printf(TEXT("PROMOTE AN OFFICER  \u00B7  %d CAPITAL"), List.PromoteCost), BrightBrass, Corps.bPromote,
-						Corps.bPromote ? FString(TEXT("An unknown officer of this corps takes command at level 1. He is a rising star and learns faster than the old guard.")) : Corps.WhyPromote,
-						[this, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->PromoteOfficer(Id); } })
+					OfficeButton(*FString::Printf(TEXT("SHOW ALL %d"), Rows.Num()), Muted, true, TEXT("The rest of the corps without a general, the largest first."),
+						[this]() { if (Controller.IsValid()) { Controller->ShowAllVacant(); } })
 				];
-				Card->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[Buttons];
-				GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)[Card];
 			}
 		}
 
