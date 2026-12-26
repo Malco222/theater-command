@@ -143,7 +143,7 @@ import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitbac
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
-import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
+import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, farShipsHelp, farShipsSet, setFarQuay, setFarRail, setFarSail, setFarShips } from '../../../src/campaign/farquay';
 import { escortsJoinHelp, escortsJoinSet, setEscortsJoin } from '../../../src/campaign/escorts';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
@@ -1533,6 +1533,7 @@ function drawView(step = false) {
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
+    farships: farShipsSet(s), // (release 2, farquay.ts, its fourth switch: conquerors build their ships in time)
     escortsjoin: escortsJoinSet(s), // (release 2, escorts.ts: fighters join the bombers from other airfields)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
@@ -13874,6 +13875,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = farRailHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'farshipsrule') {
+    // (Release 2, farquay.ts, its fourth switch: a big computer country whose only enemies left are across the sea
+    // lays down its troopships though it owns none yet, and so has no landing staff to ask for them. The computer
+    // opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFarShips(s, on);
+    note = farShipsHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'escortsjoinrule') {
     // (Release 2, escorts.ts: a computer country's day raids take fighters from its other airfields in reach as their
     // escort, as a player's can; never against the player's own ground, troops or aircraft. The computer opponent
@@ -15532,6 +15542,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
   farsailrule: (s) => setFarSail(s, true),
   farrailrule: (s) => setFarRail(s, true),
+  farshipsrule: (s) => setFarShips(s, true),
   // (Release 2, escorts.ts: fighters join the bombers from other airfields; switched in any month.)
   escortsjoinrule: (s) => setEscortsJoin(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)

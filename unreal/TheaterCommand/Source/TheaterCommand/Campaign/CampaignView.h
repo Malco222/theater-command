@@ -1796,6 +1796,8 @@ struct FCampaignView
 	bool bFarSail = false;
 	/** (Release 2, farquay.ts, its third switch) 'Conquerors bring up their armies': once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbours by train, and it leaves alone a beach that is hopeless for the biggest force its ships carry. */
 	bool bFarRail = false;
+	/** (Release 2, farquay.ts, its fourth switch) 'Conquerors build their ships in time': a big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet. */
+	bool bFarShips = false;
 	/** (Release 2, escorts.ts) 'Bombers get their escorts': a computer country's day raids take fighters from its other airfields in reach as their escort, as the player's can; never on a raid against the player's own ground, troops or aircraft. */
 	bool bEscortsJoin = false;
 	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */
