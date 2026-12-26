@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { airOverBattle, kmTo, kmToSea, airRange } from '../src/campaign/air';
+import { airOverBattle, airUpkeep, kmTo, kmToSea, airRange } from '../src/campaign/air';
 import { groupJobs } from '../src/campaign/airwar';
 import { airOver } from '../src/campaign/columns';
 import { createGame } from '../src/campaign/game';
@@ -591,6 +591,46 @@ describe('the OIL page and the bridge', () => {
     // (with the rule off his staff orders every group afresh each month, as it always did)
     expect(month(false)).not.toBe('rest');
   }, 600000);
+});
+
+// (Played on 26 December 2026, whole wars of Germany and Britain: a command that grows forms its new groups resting, so
+// that the month's aircraft go to them first. With this rule on, a player's staff takes a resting group for one he has
+// stood down: three German fighter groups, some 600 aircraft, stayed on the ground from the month they formed.)
+describe('a new group of a command that grows', () => {
+  /** Britain as September 1940 opens: No. 11 Group passes what one group may hold, and No. 9 Group forms beside it. */
+  const grown = (on: boolean, human: string | null): Game => {
+    const g = startOpen(createGame(1, 'UK'));
+    g.human = human;
+    if (on) setGrounded(g, true);
+    g.turn = 8; airUpkeep(g, 'UK');
+    g.turn = 9; airUpkeep(g, 'UK');
+    return g;
+  };
+  const formed = (g: Game): AirFleet => g.airFleets.find((f) => f.nat === 'UK' && f.name === 'No. 9 Group')!;
+
+  it("the player's goes on patrol the month it forms, with the aircraft it was given first, and counts as stood down nowhere", () => {
+    const g = grown(true, 'UK'), f = formed(g);
+    expect(f.mission).toBe('support');
+    expect(f.ftr, 'as many as with the rule off').toBe(formed(grown(false, 'UK')).ftr);
+    expect(f.ftr).toBeGreaterThan(0);
+    expect(restingGroups(g, 'UK')).toEqual([]);
+    expect(restBurn(g, f)).toBe(1);
+  });
+
+  it('one the player has stood down himself stays down while another forms', () => {
+    const g = startOpen(createGame(1, 'UK'));
+    setGrounded(g, true);
+    g.turn = 8; airUpkeep(g, 'UK');
+    const own = g.airFleets.find((f) => f.nat === 'UK' && f.name === 'No. 11 Group')!;
+    own.mission = 'rest';
+    g.turn = 9; airUpkeep(g, 'UK');
+    expect([own.mission, formed(g).mission]).toEqual(['rest', 'support']);
+  });
+
+  it("a computer's, and the player's with the rule off, form resting as they always did", () => {
+    expect(formed(grown(true, 'GER')).mission).toBe('rest');
+    expect(formed(grown(false, 'UK')).mission).toBe('rest');
+  });
 });
 
 describe('the switch and the C++ rows', () => {
