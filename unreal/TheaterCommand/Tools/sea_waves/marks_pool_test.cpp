@@ -76,6 +76,9 @@ public:
 	 * Tools/fleet_sea/scene_test.cpp plays it) */
 	bool bTornFoam = false;
 	void LayFoam(TArray<FVector>&, TArray<FVector>&, TArray<FVector2D>&, TArray<FColor>&, TArray<int32>&) {}
+	/** (that foam sent the lean way, tc.Speed.LeanFoam: LayFoam alone turns it on, so never here; Tools/lean_foam plays it) */
+	bool bFoamLean = false;
+	void SendFoam(const TArray<FVector>&, const TArray<FVector2D>&, const TArray<FColor>&, const TArray<int32>&) {}
 	/** (ships' oil as a sheet of its own, row "seaoil", in place of DrawMarks' dark discs: off here, and so never laid;
 	 * Tools/fleet_sea/scene_test.cpp plays it) */
 	bool bSeaOil = false;
@@ -147,7 +150,9 @@ namespace
 	const Pin Pins[] = {
 		{ "Battle/SeaBattle.h", "TSharedPtr<FSeaBattleState> State;" },
 		{ "Battle/SeaBattle.h", "TObjectPtr<UProceduralMeshComponent> Marks;" },
-		{ "Battle/SeaBattle.h", "TObjectPtr<UProceduralMeshComponent> Foam;" },
+		{ "Battle/SeaBattle.h", "TObjectPtr<USeaFoamMesh> Foam;" }, // (a procedural mesh, until it is fed the lean way)
+		{ "Battle/SeaBattle.h", "bool bFoamLean = false;" },
+		{ "Battle/SeaBattle.h", "void SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T);" },
 		{ "Battle/SeaBattle.h", "TObjectPtr<UMaterialInstanceDynamic> MarkInk;" },
 		{ "Battle/SeaBattle.h", "TObjectPtr<UMaterialInstanceDynamic> FoamInk;" },
 		{ "Battle/SeaBattle.h", "double UnitsPerMetre = 100.0;" },

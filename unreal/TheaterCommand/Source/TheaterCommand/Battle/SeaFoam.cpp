@@ -340,20 +340,19 @@ namespace SeaFoam
 			}
 		}
 
-		/** The triangles of such a net, the further ones first: rows from the last on where bDown, columns where bOver; row after
-		 * row where bRows (the eye looks along it), else column after column (it looks across). */
+		/** Such a net told: its triangles, the further ones first, or itself where the sheet is a piece's. (Rows are laid row after
+		 * row where the eye looks along them, column after column where it looks across.) */
 		void Weave(Sheet& Of, size_t First, int Down, int Over, bool bDown, bool bOver, bool bRows)
 		{
-			const int Outer = bRows ? Down - 1 : Over - 1, Inner = bRows ? Over - 1 : Down - 1;
-			for (int I = 0; I < Outer; ++I)
+			const Net Made{ static_cast<int32_t>(First), Down, Over, bDown, bOver, bRows };
+			if (Of.bNets)
 			{
-				for (int J = 0; J < Inner; ++J)
-				{
-					const int R0 = bRows ? I : J, C0 = bRows ? J : I, R = bDown ? Down - 2 - R0 : R0, C = bOver ? Over - 2 - C0 : C0;
-					const int32_t A = static_cast<int32_t>(First) + R * Over + C, B = A + 1, D = A + Over, E = D + 1;
-					Of.Index.insert(Of.Index.end(), { A, D, E, A, E, B });
-				}
+				Of.Nets.push_back(Made);
+				return;
 			}
+			const size_t Had = Of.Index.size();
+			Of.Index.resize(Had + Made.Corners());
+			Corners(Made, Of.Index.data() + Had);
 		}
 
 		void LayShip(const FleetWake::Ship& Of, double Now, const Look& By, double Near, Way& Line, std::vector<Row>& Rows, Sheet& Out)
@@ -550,6 +549,39 @@ namespace SeaFoam
 		return std::clamp(5.0 * Long, 420.0, 1100.0);
 	}
 
+	void Corners(const Net& Of, int32_t* To)
+	{
+		const int Outer = Of.bRows ? Of.Down - 1 : Of.Over - 1, Inner = Of.bRows ? Of.Over - 1 : Of.Down - 1;
+		for (int I = 0; I < Outer; ++I)
+		{
+			for (int J = 0; J < Inner; ++J)
+			{
+				const int R0 = Of.bRows ? I : J, C0 = Of.bRows ? J : I, R = Of.bDown ? Of.Down - 2 - R0 : R0, C = Of.bOver ? Of.Over - 2 - C0 : C0;
+				const int32_t A = Of.First + R * Of.Over + C, B = A + 1, D = A + Of.Over, E = D + 1;
+				for (const int32_t Corner : { A, D, E, A, E, B })
+				{
+					*To++ = Corner;
+				}
+			}
+		}
+	}
+
+	namespace
+	{
+		/** The scene's ships, each with how near the eye she comes, in the order they are laid: the furthest first, for the sheets
+		 * are laid over one another as they come. */
+		std::vector<std::pair<double, size_t>> OrderOf(const FleetWake::Scene& Of, const Look& By)
+		{
+			std::vector<std::pair<double, size_t>> Order;
+			for (size_t K = 0; K < Of.Ships.size(); ++K)
+			{
+				Order.push_back({ NearOf(Of.Ships[K], By), K });
+			}
+			std::sort(Order.begin(), Order.end(), [](const auto& A, const auto& B) { return A.first > B.first || (A.first == B.first && A.second < B.second); });
+			return Order;
+		}
+	}
+
 	void Lay(const FleetWake::Scene& Of, const Look& By, Sheet& Out)
 	{
 		Out.Clear();
@@ -557,18 +589,51 @@ namespace SeaFoam
 		{
 			LayTrack(One, By, Out);
 		}
-		// (the furthest first: the sheets are laid over one another as they come)
-		std::vector<std::pair<double, size_t>> Order;
-		for (size_t K = 0; K < Of.Ships.size(); ++K)
-		{
-			Order.push_back({ NearOf(Of.Ships[K], By), K });
-		}
-		std::sort(Order.begin(), Order.end(), [](const auto& A, const auto& B) { return A.first > B.first || (A.first == B.first && A.second < B.second); });
 		Way Line;
 		std::vector<Row> Rows;
-		for (const auto& [Near, K] : Order)
+		for (const auto& [Near, K] : OrderOf(Of, By))
 		{
 			LayShip(Of.Ships[K], Of.Now, By, Near, Line, Rows, Out);
+		}
+	}
+
+	void Pieces::Lay(const FleetWake::Scene& Of, const Look& By, const Hands& Run)
+	{
+		const std::vector<std::pair<double, size_t>> Order = OrderOf(Of, By);
+		Used = static_cast<int>(Order.size()) + 1;
+		if (Laid.size() < Order.size() + 1)
+		{
+			Laid.resize(Order.size() + 1);
+		}
+		Run(Used, [&](int Job)
+		{
+			// (the last piece first: the nearest ships have the most points, and none is left over to wait for at the end)
+			const size_t Piece = Order.size() - static_cast<size_t>(Job);
+			Sheet& Mine = Laid[Piece];
+			Mine.bNets = true;
+			Mine.Clear();
+			if (Piece == 0)
+			{
+				for (const FleetWake::Track& One : Of.Tracks)
+				{
+					LayTrack(One, By, Mine);
+				}
+				return;
+			}
+			Way Line;
+			std::vector<Row> Rows;
+			LayShip(Of.Ships[Order[Piece - 1].second], Of.Now, By, Order[Piece - 1].first, Line, Rows, Mine);
+		});
+		Firsts.assign(1, 0);
+		All.clear();
+		for (size_t Piece = 0; Piece <= Order.size(); ++Piece)
+		{
+			for (Net One : Laid[Piece].Nets)
+			{
+				One.First += Firsts.back();
+				All.push_back(One);
+			}
+			Firsts.push_back(Firsts.back() + static_cast<int32_t>(Laid[Piece].Points.size()));
 		}
 	}
 }

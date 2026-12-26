@@ -186,6 +186,22 @@ class APlayerController;
  *                         the vehicles take 3.4 ms of the game thread against 0.7 in the general's view (the Mac, 24
  *                         December 2026). A tank that burns is sent whole. Read each frame, so it may be turned while a
  *                         battle stands. The same points, colours and bounds, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.LeanFoam     0 (default). The torn foam round a sea battle's ships (Battle/SeaFoam) is worked out anew for each
+ *                         picture, 6,000 to 20,000 points of it, 40,000 in the largest fights. 1: they are written once in the
+ *                         form the graphics chip holds them and copied into buffers that stay (Battle/SeaFoamMesh.h). Before,
+ *                         each went through Unreal's procedural mesh, some 150 bytes a point, and the mesh left the scene and
+ *                         came into it again for every picture. 2: the same, and the ships' foam is worked out over the spare
+ *                         cores, for no ship's asks for another's. In 7 of the Mac's 12 sea flights of 24 December 2026 the
+ *                         slow moments, 47 to 53 pictures a second, waited for the game thread; there the foam's sums are 1 to
+ *                         4 ms of a cloud core a picture all battle long, before anything is sent. Read each frame, so it may
+ *                         be turned while a battle stands. The same points to the last bit, the same triangles in the same
+ *                         order and the same bounds (Tools/lean_foam: 11 battles whole, 14,600 pictures), so the same picture.
+ *                         STILL FOR MEASURING.
+ *   tc.Speed.SwimmersMoved 0 (default). 1: of the men in the water at sea who are drawn as copies of a pose, only their
+ *                         places are sent when they move, as for every other crowd in the game. Before, one man who had
+ *                         moved a centimetre had all the copies of his pose leave the scene and come into it again: every
+ *                         pose, every picture, while the eye was within 350 m of them, as in the films of sinking ships.
+ *                         Read each frame. The same men in the same places, so the same picture. STILL FOR MEASURING.
  *   tc.Speed.NewsCores    0 (default). 1: a live land battle's news is shared over the Mac's cores. The rules send it in
  *                         pieces, up to half a battle second of every man and vehicle at a time, and the game thread read
  *                         each three times over, one after another: for the recording, for the men (LandMen) and for the
@@ -779,6 +795,8 @@ namespace TheaterSpeed
 	bool BriskPuffs(); // (tc.Speed.BriskPuffs) the effects kit's puffs worked out all points at once: false one after another, as before
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
+	int32 LeanFoam(); // (tc.Speed.LeanFoam) a sea battle's foam: 0 through the procedural mesh, as before; 1 straight to the chip's buffers; 2 and worked out over the cores
+	bool SwimmersMoved(); // (tc.Speed.SwimmersMoved) of the men in the water only their places sent: false every copy of a pose made again, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
