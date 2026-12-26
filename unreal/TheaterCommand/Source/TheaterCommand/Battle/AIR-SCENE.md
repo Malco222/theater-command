@@ -2016,6 +2016,11 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    RUN: TORPEDOES AWAY IN", "TORPEDOES AWAY". A box's time in the ring is the rules' own: first seen inside, the time
    since it crossed the ring back along its course; then each view's step; a box held at its lane's end beside the
    ring (a stream of ten) on its run there. Nothing for a raid without bombers of his on their way.
+   Told in real seconds since 26 December 2026 (the air playtest's find 28; Desk::SetSecond, Clock::SecondS): with the
+   slower pace on, a battle second lasts four real ones at x1, so "BOMBS AWAY IN 0:22" stood before a minute and a
+   half, and the count, like the clock above it, moved once in four seconds. Both now tell the real time at x1 ("BOMBS
+   AWAY IN 1:28") and run second by second between the views; at x2 and x4 they run as much faster as the battle, so
+   neither ever jumps when he changes the speed. air_bomb_eye_test holds it over the three recordings. Words only.
    Each row is read once as a battle opens, never sent to the land rules, said in the log only when on, and the
    release 2 ship list ships all four on, with item 84's airRealPace. Off, each is as before, to the byte: the show,
    smooth flying and sky tests in run.sh hold it (nothing of the three runs off; RunLead and the band's LeadKey are

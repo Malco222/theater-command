@@ -68,6 +68,9 @@ namespace AirDesk
 		bool AtRealTime() const { return Speed * Pace == 1.0; }
 		/** The air seconds to a real one the player's own pace runs (his button's; 0 held). */
 		double AirPace() const { return Speed * Pace; }
+		/** The real seconds one battle second lasts at the x1 button: SKY.scale of them, twice that with the slower pace on
+		 * (the times on the screen are told in them, Desk::SetSecond). */
+		double SecondS(double Scale) const { return (Scale > 0.1 ? Scale : 0.1) / Pace; }
 		/** The last Step's fast run, for the row "flyTimeCut" (TimeCut): how far it stood into the clock's own x10 (0 at
 		 * the player's pace, held, in the flyover or in the fight; up to 1 in the run-up or the run home), whether it was
 		 * the run home, and the battle seconds the player's own pace ran in it. Read only: Step runs as it did. */
@@ -217,9 +220,10 @@ namespace AirDesk
 	/**
 	 * The raid's countdown (release 2, the Battle rules card's "Countdown to the target", row flyRaidClock; Brian,
 	 * 11 December 2026: "When the bombers are flying on a raid, it should have a countdown how long until they're over
-	 * their target and dropping their bombs"). A line under the clock's tag, in battle seconds as the clock counts them,
-	 * so it runs down at whatever pace the clock runs (x1/2 to x4, the run-up's x10, the slower pace's halves, held
-	 * while a question stands): for his raid's bombers, as the rules fly them (src/battle/air/sim.ts, the bombing run):
+	 * their target and dropping their bombs"). A line under the clock's tag, reckoned in battle seconds as the clock
+	 * counts them, so it runs down at whatever pace the clock runs (x1/2 to x4, the run-up's x10, the slower pace's
+	 * halves, held while a question stands), and told in real seconds at x1 (Line; Desk::SetSecond): for his raid's
+	 * bombers, as the rules fly them (src/battle/air/sim.ts, the bombing run):
 	 *  - "OVER THE TARGET IN 4:12": his first box still to bomb, the time to the target ring (SKY.target.r) on its
 	 *    course at its speed;
 	 *  - "ON THE BOMB RUN: BOMBS AWAY IN 0:19": inside the ring, the rest of its run (SKY.run, 45 air seconds held
@@ -246,8 +250,10 @@ namespace AirDesk
 		void Begin(const AirFeed::Sky& Board, int MyIndex);
 		/** A view, as the battle shown reaches it. */
 		void Read(const AirFeed::Frame& View);
-		/** The line now: "" for none. */
-		std::string Line() const;
+		/** The line now: "" for none. Second: the real seconds a battle second lasts, in which it is told; Since: the battle
+		 * seconds shown since the last view, so that it runs down between two views too. (1 and 0: battle seconds, a step a
+		 * view.) */
+		std::string Line(double Second = 1.0, double Since = 0.0) const;
 		Part Now() const { return What; }
 		/** Battle seconds the line counts down (0 where it counts none), and whether it is a later box's (one of his has
 		 * bombed already). */
@@ -358,6 +364,14 @@ namespace AirDesk
 		/** (Release 2) The raid's countdown under the clock's tag (RaidClock; the Battle rules card's "Countdown to the
 		 * target", row flyRaidClock), set as the battle opens. Off, Words::RunLine stays empty and nothing else is read. */
 		void SetRaidClock(bool bOn) { bRaidClock = bOn; }
+		/**
+		 * (Release 2, 26 December 2026, the air playtest's find 28) The real seconds a battle second lasts at x1
+		 * (Clock::SecondS), set as the battle opens: the clock at the top right and the countdown are told in them and run
+		 * second by second. They told battle seconds, one a view: with the slower pace on each lasts four real ones, so
+		 * "BOMBS AWAY IN 0:22" stood before a minute and a half, and the clock's seconds were four long. At x2 and x4
+		 * both run as much faster as the battle does. Never set (1): battle seconds, as they were.
+		 */
+		void SetSecond(double RealS) { SecondS = RealS > 0.0 ? RealS : 1.0; }
 		const RaidClock& Countdown() const { return Raid; }
 		bool DefendRead() const { return bDefendRead && MyIndex == 1; }
 		/**
@@ -427,6 +441,8 @@ namespace AirDesk
 		bool bDefendRead = false;              // (release 2, the scramble offer) read for the defender (SetDefendRead)
 		bool bRaidClock = false;               // (release 2) the raid's countdown (SetRaidClock)
 		RaidClock Raid;
+		double SecondS = 1.0;                  // (release 2) the real seconds a battle second lasts at x1 (SetSecond)
+		double ShownNow = 0.0;                 // the battle second shown (Reach)
 		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
 		bool bStarted = false;
 		bool bLightsNear = false;              // (release 2, a raid by night: AtTheLights)

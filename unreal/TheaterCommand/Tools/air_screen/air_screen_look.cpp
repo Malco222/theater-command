@@ -172,6 +172,8 @@ int main(int Argc, char** Argv)
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(true);
 	S.Desk.SetRaidClock(FLandLive::RuleNow(TEXT("flyRaidClock")));
+	S.Clock.SetRealPace(FLandLive::RuleNow(TEXT("airRealPace")));
+	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));
 	S.Desk.SetHomeWords(true);
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");

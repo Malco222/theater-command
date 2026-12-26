@@ -1493,6 +1493,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
+	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale)); // (the clock and the countdown told in real seconds at x1)
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
@@ -1621,6 +1622,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
+	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale)); // (the clock and the countdown told in real seconds at x1)
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)

@@ -245,6 +245,7 @@ namespace AirDesk
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
+		ShownNow = 0.0;
 	}
 
 	void Desk::Take(const AirFeed::Frame& View)
@@ -261,6 +262,7 @@ namespace AirDesk
 	void Desk::Reach(double ShownT)
 	{
 		size_t K = 0;
+		ShownNow = ShownT;
 		while (K < Ahead.size() && Ahead[K].Head.T <= ShownT + 1e-6) Read(Ahead[K++]);
 		if (K) Ahead.erase(Ahead.begin(), Ahead.begin() + static_cast<std::ptrdiff_t>(K));
 	}
@@ -483,8 +485,10 @@ namespace AirDesk
 		Out.MyBar = Mine.At;
 		Out.TheirBar = Theirs.At;
 		Out.ClockTag = ClockTag;
-		Out.Clock = Elapsed(H.T);
-		if (bRaidClock) Out.RunLine = Raid.Line();
+		// (told in real seconds at x1 and running between two views, SetSecond; unset, battle seconds, one a view)
+		const double Since = SecondS == 1.0 || H.bOver ? 0.0 : std::clamp(ShownNow - H.T, 0.0, 1.0);
+		Out.Clock = Elapsed((H.T + Since) * SecondS);
+		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
@@ -2038,9 +2042,9 @@ namespace AirDesk
 		}
 	}
 
-	std::string RaidClock::Line() const
+	std::string RaidClock::Line(double Second, double Since) const
 	{
-		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS) - 1e-9));
+		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));
 		char Clock[32];
 		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
 		switch (What)
