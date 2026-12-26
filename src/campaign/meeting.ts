@@ -96,6 +96,14 @@ export const stillAlly = (g: Game, nat: string): boolean => g.human !== null && 
 export const letterStands = (g: Game, l: AllyLetter): boolean => stillAlly(g, l.nat) && (!l.call || foesWith(g, l.nat).length > 0);
 /** The letters on his table: those that still want an answer. */
 export const lettersNow = (g: Game): AllyLetter[] => (g.council?.letters ?? []).filter((l) => letterStands(g, l));
+/**
+ * A promise of troops that the war has ended under: it names a place and no enemy, and the two share no enemy any more.
+ * (A pretend America of 1945 gave Australia its word for two corps at Parkes while Japan stood in New South Wales. Japan
+ * was beaten two months later, and the month after that America read "You broke your word to Australia".)
+ */
+export const troopsMoot = (g: Game, v: Pledge): boolean => !v.end && (v.kind === 'hold' || v.kind === 'lend') && g.human !== null && !foesWith(g, v.by === g.human ? v.to : v.by).length;
+/** Whether an open promise still binds: the other country is still there, and troops still due have a war to come to. */
+export const promiseStands = (g: Game, v: Pledge): boolean => !v.end && stillAlly(g, v.by === g.human ? v.to : v.by) && (!!v.met || !troopsMoot(g, v));
 
 /** The allies the player can write to: in the field with an army of their own, at war with an enemy of his; the largest army first. */
 export function alliesOf(g: Game): string[] {
@@ -1127,6 +1135,17 @@ export function judge(g: Game): void {
     // its war with Japan and bought its own peace the month Moscow declared, and Moscow's promise ended as "off".)
     const came = !gone && v.kind === 'war' && !!g.nations[v.enemy!]?.alive && atWar(g, v.by, v.enemy!);
     if (!came && (gone || (v.enemy && (!g.nations[v.enemy]?.alive || !atWar(g, v.kind === 'war' ? me : v.by, v.enemy))))) { close(g, v, 'off'); continue; }
+    // (Troops promised for a place: the war they were promised for is the one the two fight side by side. With its last enemy
+    // gone, those that came are a word kept, and those still due are due no more. Nobody is blamed, and he is told.)
+    if (troopsMoot(g, v)) {
+      if (v.met) close(g, v, 'kept');
+      else {
+        close(g, v, 'off');
+        if (mine) headline(g, 'info', `You and ${The(g, ally)} have no enemy in common any more. ${who} does not hold your promise of troops at ${at(g, v.at!)} against you, and it falls away.`, ally, v.at, { head: `Your promise to ${The(g, ally)} falls away` });
+        else headline(g, 'info', `You and ${The(g, ally)} have no enemy in common any more. Its promise of troops at ${at(g, v.at!)} falls away.`, ally, v.at);
+      }
+      continue;
+    }
     if (v.kind === 'war') {
       if (came) {
         close(g, v, 'kept');

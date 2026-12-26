@@ -700,6 +700,59 @@ describe('Your word follows you: allies who notice', () => {
     expect(M.mineTo(off, 'GER')).toEqual([1, 0]);
     expect(said(off)).toEqual([]);
   });
+  it('troops promised for a war that has ended are due no more', () => {
+    // (A pretend America of 1945 gave Australia its word for two corps at Parkes while Japan stood in New South Wales. Japan
+    // was beaten two months later, and the month after that America read "You broke your word to Australia".)
+    const g = clone(fading);
+    const home = g.regions.find((x) => x.ctrl === 'GER' && x.nb.some((n) => g.regions[n].ctrl === 'FRA'))!;
+    const word = (x: Game, extra: Partial<Pledge> = {}): Pledge => {
+      const C = M.council(x), v: Pledge = { id: C.next++, by: 'ITA', to: 'GER', kind: 'lend', deal: C.next++, made: x.turn - 2, first: x.turn, last: x.turn, at: home.id, n: 2, call: 1, late: 1, ...extra };
+      C.pledges.push(v);
+      return v;
+    };
+    const peace = (x: Game): void => { for (const n of Object.values(x.nations)) n.atWar = n.id === 'GER' ? [] : n.atWar.filter((e) => e !== 'GER'); };
+    // (While the war lasts, a word not kept is a word broken, as it was.)
+    const war = clone(g), late = word(war);
+    expect(M.troopsMoot(war, late)).toBe(false);
+    expect(M.promiseStands(war, late)).toBe(true);
+    M.judge(war);
+    expect(late.end).toBe('broken');
+    // (The last enemy the two shared is gone: the book shows the promise as fallen away at once, with nothing to count, and
+    // his page no longer says that Germany counts on his word.)
+    const over = clone(g), due = word(over);
+    expect(press(over, 'table:name').name!.part!.note).toBe('Germany counts on your word. Keep it, and the whole alliance hears of it.');
+    press(over, 'table:leave');
+    peace(over);
+    expect(M.stillAlly(over, 'GER')).toBe(true);
+    expect(M.troopsMoot(over, due)).toBe(true);
+    expect(M.promiseStands(over, due)).toBe(false);
+    expect(press(over, 'table:book').promises.find((x) => x.id === due.id)).toMatchObject({ head: 'YOU TO GERMANY', badge: 'FELL AWAY', tone: 'dim' });
+    expect(press(over, 'table:name').name!.part?.note ?? '').not.toMatch(/counts on your word/);
+    press(over, 'table:leave');
+    const deeds = over.goodname!.deeds.length, news = over.headlines.length;
+    M.judge(over);
+    expect(due.end).toBe('off');
+    expect(over.goodname!.deeds).toHaveLength(deeds);
+    expect(M.mineTo(over, 'GER')).toEqual(M.mineTo(g, 'GER'));
+    expect(over.headlines.slice(news).map((h) => [h.text, h.head])).toContainEqual([`You and Germany have no enemy in common any more. Germany does not hold your promise of troops at ${M.at(over, home.id)} against you, and it falls away.`, 'Your promise to Germany falls away']);
+    // (Troops that had come before the war ended are a word kept.)
+    const came = clone(g), kept = word(came, { met: 1, late: undefined });
+    peace(came);
+    expect(M.promiseStands(came, kept)).toBe(true);
+    M.judge(came);
+    expect(kept.end).toBe('kept');
+    expect(came.goodname!.deeds.at(-1)).toMatchObject({ kind: 'answered', to: ['GER'] });
+    // (And an ally's troops still due to him: they are due no more, and it has not broken its word.)
+    const theirs = clone(g), C = M.council(theirs), mine = theirs.regions.find((x) => x.ctrl === 'ITA' && x.owner === 'ITA')!;
+    const its: Pledge = { id: C.next++, by: 'GER', to: 'ITA', kind: 'lend', deal: C.next++, made: theirs.turn - 2, first: theirs.turn, last: theirs.turn, at: mine.id, n: 2 };
+    C.pledges.push(its);
+    peace(theirs);
+    const faith = M.faithIn(theirs, 'GER'), told = theirs.headlines.length;
+    M.judge(theirs);
+    expect(its.end).toBe('off');
+    expect(M.faithIn(theirs, 'GER')).toBe(faith);
+    expect(theirs.headlines.slice(told).map((h) => h.text)).toContain(`You and Germany have no enemy in common any more. Its promise of troops at ${M.at(theirs, mine.id)} falls away.`);
+  });
   it('an ally does not call for troops at a place the enemy already stands on', () => {
     // (A pretend Hungary: Germany called it to Leningrad with the Soviet army inside the province, and the letter was
     // overtaken on the day it came.)
