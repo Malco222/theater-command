@@ -542,8 +542,8 @@ namespace
 								Rgb[Ch] += Now.Burnt[I * 3 + Ch] / 3.0;
 							}
 						}
-						// (soot: dark; ash: pale and grey; the rest rust)
-						const int Kind = Rgb[0] < 62.0 ? 0 : (Rgb[0] - Rgb[2] < 30.0 && Rgb[0] >= 85.0 ? 2 : 1);
+						// (rust: browner than grey; of the greys soot is the dark one, ash the pale)
+						const int Kind = Rgb[0] - Rgb[2] >= 17.0 ? 1 : (Rgb[0] < 84.0 ? 0 : 2);
 						Area[Kind] += 0.5 * Twice;
 						const double UpZ = (Now.Normals[Ix[0] * 3 + 2] + Now.Normals[Ix[1] * 3 + 2] + Now.Normals[Ix[2] * 3 + 2]) / 3.0;
 						if (UpZ > -0.15)

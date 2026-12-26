@@ -89,6 +89,10 @@ public:
 	 * say. Set it at any time; unset, or false, a heavy gun's dust on dry ground takes its ground row's own paint. The
 	 * kit asks once for each such shot, at the muzzle, never each frame (recipe: muzzle.dry, picture.to_land). */
 	TFunction<bool(const FVector& World, FLinearColor& Out)> GroundColour;
+	/** The bare soil under a world point as the field is painted there, no light on it (pixel / 255, not linearised; its alpha is
+	 * not read); false where none lies open. The dust a vehicle raises there leans to its colour. Unset, or false: the ground
+	 * row's own dust. The kit asks once a puff, on whichever thread VehicleDust runs. */
+	TFunction<bool(const FVector& World, FLinearColor& Out)> Soil;
 
 	/** A shell from the field battle: its calibre ("light", "mortar", "field", "howitzer", "heavy"), the ground it
 	 * fell on ("earth", "sand", "snow", "mud", "town", "woods", "water") and whether it struck armour. */
@@ -444,8 +448,9 @@ public:
 	 * edges glow warm where the sun shows through (by day and dusk, as the hour's light says; none at night). */
 	void SetSun(const FVector& TowardSun);
 	/** What the day does to smoke, dust and flung earth: Light times a fair day's (linear), and the share of the sun's own light
-	 * from one side that is left. As TheaterFx::Battle::SetDayLight; call it after Begin; white and 1 as made. */
-	void SetDayLight(const FLinearColor& Light, float SunLeft);
+	 * from one side that is left; OnWhite: times that on a smoke round's screen. As TheaterFx::Battle::SetDayLight; call it after
+	 * Begin; white and 1 as made. */
+	void SetDayLight(const FLinearColor& Light, float SunLeft, const FLinearColor& OnWhite = FLinearColor::White);
 	/** Fire keeps its orange under the scene's colour grade (the art director, 22 November: the land battle's grade,
 	 * made for its fields, drained a burning wreck's flame to salmon and peach). The kit's mesh marks its pixels in the
 	 * custom depth, and M_FireSpread, drawn after the tonemapper, spreads the colour of only those marked pixels that
@@ -697,6 +702,7 @@ private:
 
 	static double GroundHeight(void* Context, double X, double Y);
 	static bool GroundColourAt(void* Context, double X, double Y, double& Red, double& Green, double& Blue);
+	static bool SoilAt(void* Context, double X, double Y, double& Red, double& Green, double& Blue);
 	static std::string Named(const FString& Text);
 	TheaterFx::Vec ToFx(const FVector& World) const;
 	TheaterFx::Vec ToFxWay(const FVector& Way) const;

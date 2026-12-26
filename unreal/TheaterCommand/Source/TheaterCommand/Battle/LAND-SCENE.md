@@ -233,8 +233,10 @@ camera comes back to its shot.
   `-TheaterLandTornProcedural` keeps them all procedural; `-TheaterLandTornSettle=` (3 s) and `-TheaterLandTornBakeMs=`
   (1 ms) tune it. The effects kit's own painted crater marks stay off in this scene (the holes are the torn earth's);
   `-TheaterLandKitScars` brings them back for an A/B.
-- **The burnt coat (release 2, on trial: `-TheaterLandTrial=burntcoat`, off; `-TheaterLandNoBurntCoat` off whatever
-  the trial).** A burnt-out wreck goes to three colours in place of one sooty black (the art director's brief of 25
+- **The burnt coat (release 2, the row `burntcoat`, on since 26 December: `-TheaterLandTrial=burntcoat`;
+  `-TheaterLandNoBurntCoat` off whatever the trial).** Since that day its soot is 70, 64, 58 (the one black it stands in for
+  is 38, 33, 29: in the shade a whole wreck was a cut-out), its rust and ash are quieter (November's read as red lead and
+  white paint in the sun), and only a wreck under the row takes them. A burnt-out wreck goes to three colours in place of one sooty black (the art director's brief of 25
   November, for every army). `LandKit` gives every point of every mesh its own burnt colour at load (`Mesh::Burnt`,
   read with `Mesh::BurntOf`; `Model::bBurntCoat` says so): soot above and round what the smoke poured from (her
   `engine`, `fire.*` and `ring` sockets; it climbs), under overhangs, in stains, and over what the fire left coolest,
@@ -257,6 +259,11 @@ camera comes back to its shot.
   vehicles' suite has its own section (`THE BURNT COAT`; `LAND_KIT_ONLY_BURNT=1` runs it alone): off as before, her
   own points and paint untouched under the cut, and soot, rust and ash together on what does not look down. Not yet:
   the half minute of burning takes her paint straight to these colours; black first and rust after would be truer.
+- **The ground lights the shade (`tc.Look.Bounce`, Look/WholeLook.h; the row `bounce`, on since 26 December).** Snow always
+  threw its light up under a hull; with the row every ground does, in its own colour, held to 0.17 so that a pale field's barn
+  keeps its shade. Without it a tank's shaded side in the desert was a black cut-out. The film maker has both now
+  (`film_fight.h`): until 26 December it left out the snow's light too, and men in a snowy wood gleamed in it like metal, which
+  they never did in the game.
 - **Far vehicles as instances, links only in the picture (TK1, TK3; the tank modeller's, merged).** Past 140 m a
   tank, lorry or gun that fits her pieces within a couple of pixels is drawn as at most two instances (hull, turret),
   merged once a model at load (`LandCrowd`, `LandKit::SplitFar`), her soot as per-instance data (`M_LandSteel`, built
@@ -330,7 +337,10 @@ camera comes back to its shot.
   shot by shot in the cloud: 45 of 255 shots never showed the man they were about, because he lay in tall grass or corn and
   only the strictest of the choice's tries ever asked. With `Settings::bFindMen`:
   - the lens knows everything that grows and stands high (`World::Growth`, from `LandField::Ground::GrowthAt`: a country's own
-    maize, millet, rice, reeds, bracken and ferns, not only wheat and tall grass) and stands 0.4 m over the ears, not a hand;
+    maize, millet, rice, reeds, bracken and ferns, not only wheat and tall grass) and stands 0.4 m over the ears, not a hand.
+    A region's plants without a slab of their own, America's maize, China's gaoliang and a vineyard's vines, counted as bare
+    ground until 26 December, so in Iowa and Florida the lens stood in the maize and 18 shots of four films were nothing but
+    leaves; now each counts once it is taller than 0.8 m, as high as it stands (`Tools/land_grass_fire`, `InTheCornBelt`);
   - a shot is only taken if somebody can be seen in it, now and 1.8 s on: its own man or tank for Watch and Track, anybody for
     the others, at least 0.055 of the picture's height (`FitsPart`'s last part, `MostShown`, `ShownIn`);
   - a man down in tall growth counts for a quarter in the choice, and men elsewhere are weighed before the looser tries;
@@ -1492,6 +1502,10 @@ battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` r
   met her side (every piece fades only over its last 10 cm before something solid).
 - **Dry ground gives it body, wet ground and woods a veil** (`lean`): with the full body everywhere it hung in a wood like smoke.
 - It thins out by being eaten from its edge, as all filmed smoke does, and lies on the ground it was thrown from.
+- **It is of the soil under the wheels.** `LandField::Ground::SoilAt` says what color the bare earth has at a place (the road's
+  own worn earth, a field's plowed soil), `Fx::Battle::SetSoil` takes it, and a piece leans to its hue by the recipe's
+  `soil`: a tank on Formosa's red clay raises red dust, where every country's had been the same gray-brown. Never past a
+  saturation of 0.32 (`soil_most`): from there on `M_FireSpread` takes dust for fire.
 - **The low dust a shell's blast drives out** (`Battle::Skirt`; `burst.shock_ring.skirt.film` in the same recipe) is made the same
   way. It lay as smooth pale discs before the burst's dark column, plainest on snow under a low sun. Its front is billows
   out of the film's last third, where the smoke is worn soft (`from`), and the dust inside it stays haze (`low_haze` 1): the
@@ -1515,7 +1529,25 @@ Ardennes' snow a shell's smoke was as pale as the snow. Now `LandDay::SmokeOf` s
 - **Sun**: under a closed sky 0.4 of the sun's own light from one side is left, so billows are flatter there.
 - The hour stays day (`Battle::DayOf` is asked without it): flashes, flames, tracers and lamps are as they were, and a fair day's
   frame is the same to the byte. No piece more, no material.
+- **A white screen in a low sun** has a cream of its own (`Drift::OnWhite`, `ScreenLook::From`): what keeps sand's dust from
+  turning yellow left white smoke over Baghdad's sand a cool white in a golden morning.
 - `Tools/land_day_smoke/run.sh` checks it with both compilers; the film maker takes it by the same word.
+
+## The general's eye on a dark day (release 2, the row `darkdays`, ON as a repair)
+
+Every ground has one exposure, set for a fair day. A closed sky in October leaves its open ground two thirds of the light and
+one in January half, so from the general's height Stalingrad at eleven in the rain was dusk, and 99 of a hundred men could not
+be told from the ground (the land testers' LOOKS12-2). His eye now gets used to the day: `LandDay::EyeOpens` opens the lens by
+the light that is missing to a fair winter forenoon's on open ground, 0.7 of a stop at the most.
+
+- Only in his own view (`S.bGeneralEye`, not the film), nothing below 12 m over the ground and the whole of it from 70 m up;
+  less by the snow lying. A film shot of the same field keeps its gloom, and so does a man's eye.
+- A cloudy June noon has that light already and changes nothing; a clear evening's low sun is no dark day either (`Overcast` 0).
+- `ALandBattle::DayLook` sets it on the eye's lens each picture, at once on a cut and within a second or so otherwise; by
+  night the night's lens has it (`NightLook`). No pass and no lamp more.
+- From above, a still over the ruined city in the rain goes from a mean of 51 to 84 of 255.
+- The field's picture maker does the same with `LAND_PICTURE_FROM_ABOVE=<metres up>`. `Tools/land_day_smoke/run.sh` checks it
+  over every month from the Nile to the Neva: no closed sky gets brighter than its own month's fair day.
 
 ## Smoke screens (release 2, the row `screenfilm`, ON as a repair)
 
@@ -1530,6 +1562,9 @@ pieces and `Battle::ReadScreens` reads the numbers.
 - **It winds and heaps up.** What leaves the canister together goes together: its swing to the sides, how the wind hurries it,
   how it gushes up and how tall it grows are slow waves of the time it left, as with the black column. Every fifth piece, by
   turns and not by dice, is a rag torn off the top, thin and soon gone: one that lived on hung over the screen as a ball.
+- **No two billows alike.** Each piece has a size of its own, 0.5 to 1.12 of the recipe's (`size`), and begins at its own
+  picture of the film (`from`, 0.14 to 0.72). All of one size and begun together, a screen up close was a heap of balls. Under
+  0.5 a strong wind opens gaps a man shows through.
 - **It hides whom it hid.** Near the canister a stream of small pieces has gaps, and a strong wind strings them out like beads,
   so a piece is as wide from the first as it is far to the next one. A standing man is covered nearly as well as by the wall
   (in still air 0.94 to 0.98 of him, before 0.99; in a breeze 0.8 to 0.9, before 0.9 to 0.98). The rules' own screen is not
@@ -3608,7 +3643,9 @@ tank: what they show is what the battle has.
   it runs a film of 64 pictures of a simulated oil fire's smoke, 480 m of it, that comes round (`Tools/land_plume`,
   `T_LandPlume`: the air on a grid, some millions of grains of soot in it, lit from the right, from above and from the
   left). Between two pictures the smoke rolls on: each is read as far down or up as it climbs meanwhile (`ClimbFoot`,
-  `ClimbTop`). A higher column's film runs slower, as a higher column does.
+  `ClimbTop`). A higher column's film runs slower, as a higher column does. The simulation's thin shelves of soot end in
+  sharp rims, and before a bright cloud they read as black paper with white cracks; the sheet is made with those rims worn soft
+  and the cracks filled (`Tools/land_plume/sheet.py`, `softer`), the big billows as they were.
 - **`battlesmoke`, the smoke over a long fight (`LandPall`, `LandVeil`, the component `LandBanks`).** Every shell, big gun
   and burning vehicle of the battle feeds up to 24 low banks where it happened; they go off with the wind over minutes, and
   the day's haze thickens by a third at most. Smoke is paid by the coat: `PallCards` holds what lies before any one way of

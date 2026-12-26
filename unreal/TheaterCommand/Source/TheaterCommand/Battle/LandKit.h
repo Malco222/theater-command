@@ -426,7 +426,7 @@ namespace LandKit
 		std::vector<Mark> Painted;
 		std::map<std::string, Clip> Clips;
 		/** The sooty black-brown a burnt-out wreck goes to (8-bit sRGB): lerp each point toward it by its Soot times the
-		 * vehicle's Vehicle::Soot (0 to 1 over 30 s of burning). */
+		 * vehicle's Vehicle::Soot (0 to 1 over 30 s of burning). With the burnt coat on, a lighter one (Load). */
 		uint8_t BurntColour[3] = { 38, 33, 29 };
 		/** The file's paint names, in its order (Mesh::Paints numbers them). */
 		std::vector<std::string> PaintNames;

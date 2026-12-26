@@ -19,8 +19,8 @@ one() {
   MORE=""
   case "$CC" in *clang*) MORE="-Wshadow-field -Wunreachable-code-aggressive";; esac
   I="$O/$(basename "$F" .cpp).o"
-  # (built again only where a file it reads is newer than it)
-  if [ -f "$I" ] && [ -f "$I.d" ] && ! sed 's/^[^:]*://; s/\\$//' "$I.d" | tr ' ' '\n' | grep -v '^$' | while read -r D; do [ "$D" -nt "$I" ] && echo newer; done | grep -q newer; then return 0; fi
+  # (built again only where a file it reads is newer than it, or where another copy of the tree left it here)
+  if [ -f "$I" ] && [ -f "$I.d" ] && grep -qF " $F" "$I.d" && ! sed 's/^[^:]*://; s/\\$//' "$I.d" | tr ' ' '\n' | grep -v '^$' | while read -r D; do [ "$D" -nt "$I" ] && echo newer; done | grep -q newer; then return 0; fi
   "$CC" -MMD -MF "$I.d" -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror $MORE -I"$SRC" -c "$F" -o "$I"
 }
 export -f one; export OUT SRC

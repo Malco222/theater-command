@@ -273,6 +273,25 @@ bool FBattleEffects::GroundColourAt(void* Context, double X, double Y, double& R
 	return true;
 }
 
+bool FBattleEffects::SoilAt(void* Context, double X, double Y, double& Red, double& Green, double& Blue)
+{
+	const FBattleEffects* Self = static_cast<const FBattleEffects*>(Context);
+	if (!Self || !Self->Soil)
+	{
+		return false;
+	}
+	const double U = Self->UnitsPerMetre;
+	FLinearColor Lies(0.0f, 0.0f, 0.0f, 0.0f);
+	if (!Self->Soil(FVector(X * U, Y * U, 0.0), Lies))
+	{
+		return false;
+	}
+	Red = 255.0 * Lies.R;
+	Green = 255.0 * Lies.G;
+	Blue = 255.0 * Lies.B;
+	return true;
+}
+
 TheaterFx::Vec FBattleEffects::ToFx(const FVector& World) const
 {
 	return TheaterFx::Vec(World.X / UnitsPerMetre, World.Y / UnitsPerMetre, World.Z / UnitsPerMetre);
@@ -348,6 +367,7 @@ bool FBattleEffects::Begin(USceneComponent* Parent, double InUnitsPerMetre, TFun
 	// The flashes' lamps: a few, shadowless, out until a flash lights one.
 	Core.Setup(&Book, &FBattleEffects::GroundHeight, this, 3u);
 	Core.SetGroundColour(&FBattleEffects::GroundColourAt, this);
+	Core.SetSoil(&FBattleEffects::SoilAt, this);
 	Core.SetSrgbBytes(bGammaBytes); // (before any Draw, on this thread: no task is running yet)
 	// (picture.lit_gain: the kit writes its colours that much darker and its hottest lights up to that much past white,
 	// so the material's brightness must be the same number for all else to look as it did)
@@ -1123,9 +1143,9 @@ void FBattleEffects::SetSun(const FVector& TowardSun)
 	Sun = TowardSun.GetSafeNormal(UE_SMALL_NUMBER, FVector(-0.45, -0.35, 0.82));
 }
 
-void FBattleEffects::SetDayLight(const FLinearColor& Light, float SunLeft)
+void FBattleEffects::SetDayLight(const FLinearColor& Light, float SunLeft, const FLinearColor& OnWhite)
 {
-	Core.SetDayLight(TheaterFx::Rgb(Light.R, Light.G, Light.B), SunLeft);
+	Core.SetDayLight(TheaterFx::Rgb(Light.R, Light.G, Light.B), SunLeft, TheaterFx::Rgb(OnWhite.R, OnWhite.G, OnWhite.B));
 }
 
 bool FBattleEffects::SetFireSpread(FPostProcessSettings& Lens, float Spread, float Warm)

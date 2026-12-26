@@ -2,7 +2,7 @@
   "what": "A smoke round's screen as a film shows it (release 2, behind the land battle's row screenfilm). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it the screen was laid of soft white balls of one tone: a smooth white wall with a hard foot. The keys are read by Battle::ReadScreens and used by Battle::RollScreen and Battle::ScreenBillow. It needs the filmed fires (landfire).",
   "smoke_screen": {
     "film": {
-      "_how": "every_s: seconds from one piece to the next. start_m: a piece's radius at the canister of a screen 24 m wide. wide, grow, size: its radius by its end as a share of the screen's width, the power of its age by which it gets there, and each piece's own share of it. heap: how unevenly the stream heaps up along its length. up_mps, rag_up_mps, puff: how it gushes up off the canister. sway_least_mps, sway, gust: its swing to its sides and how unevenly the wind takes it, by slow waves that all pieces of one moment share. eddy: how far off its middle a billow rolls. shear: how much further the wind takes the tall ones. rags, rag_keep: the share of pieces torn off its top and how thick those are. drawn, thins: how long old pieces are drawn out down the wind, and from which share of its life each thins away. dark, lit, sun_side: its shaded and its lit side. ball_wide, dazzle, trail: a phosphorus round's ball and its thin arms. Every key has a default in TheaterFxCore.h (ScreenLook).",
+      "_how": "every_s: seconds from one piece to the next. start_m: a piece's radius at the canister of a screen 24 m wide. wide, grow, size: its radius by its end as a share of the screen's width, the power of its age by which it gets there, and each piece's own share of it. heap: how unevenly the stream heaps up along its length. up_mps, rag_up_mps, puff: how it gushes up off the canister. sway_least_mps, sway, gust: its swing to its sides and how unevenly the wind takes it, by slow waves that all pieces of one moment share. eddy: how far off its middle a billow rolls. shear: how much further the wind takes the tall ones. rags, rag_keep: the share of pieces torn off its top and how thick those are. from: where in the smoke's film a piece begins, a share of it: all of them begun about its first third showed the same round head, and near by the screen was a heap of balls. drawn, thins: how long old pieces are drawn out down the wind, and from which share of its life each thins away. dark, lit, sun_side: its shaded and its lit side. ball_wide, dazzle, trail: a phosphorus round's ball and its thin arms. Every key has a default in TheaterFxCore.h (ScreenLook).",
       "on": 1,
       "every_s": 0.3,
       "start_m": [
@@ -12,8 +12,12 @@
       "wide": 0.35,
       "grow": 0.42,
       "size": [
-        0.55,
-        1.05
+        0.5,
+        1.12
+      ],
+      "from": [
+        0.14,
+        0.72
       ],
       "life_s": [
         26,

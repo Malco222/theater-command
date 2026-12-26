@@ -769,6 +769,9 @@ namespace LandField
 		 * trodden grit, ash and broken brick of a yard behind its houses. Any thread. */
 		enum class Town : uint8_t { None, Setts, Grit };
 		Town TownAt(double X, double Y) const;
+		/** The bare soil that lies open here, as ShownAt paints it: a lane, a village's or a yard's trodden earth, ploughed land.
+		 * False (Out as it was) where grass, corn or leaves cover it, and under snow. For the dust a vehicle raises. Any thread. */
+		bool SoilAt(double X, double Y, Rgb8& Out) const;
 		/** Whether ripe or green corn stands here (wheat, barley, oats in a field's crop, not its stubble or a meadow's
 		 * grass): where a tank's tracks lay it flat between them. Any thread. */
 		bool CornAt(double X, double Y) const;

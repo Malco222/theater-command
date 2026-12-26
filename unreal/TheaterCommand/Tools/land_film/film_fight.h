@@ -352,6 +352,7 @@ namespace LandFilm
 			for (int K = 0; K < 256; ++K) LinearOf[K] = static_cast<float>(Linear(K));
 			Lamp = Morning(Sk);
 			GameDay(Lamp, *G, F, Sk);
+			SetGroundLight();
 			const double MidX = 0.5 * F.Width(), MidY = 0.5 * F.Depth(), MidZ = G->At(MidX, MidY).Z;
 			Lamp.Floor = MidZ;
 			const double Climb = (Lamp.Base - MidZ) / std::max(Lamp.Sun.Z, 0.15);
@@ -378,10 +379,10 @@ namespace LandFilm
 		int64_t ClLaid = -1;
 		std::vector<int> ManLevel;
 
-		void SetDirt()
+		/** The field's paint added up over a grid as linear light, water not counted (WholeLook::GroundMean). @return how many places. */
+		double PaintSum(double (&Sum)[3]) const
 		{
-			// (the field's mean paint as dirt: WholeLook::GroundMean and FieldDust)
-			double Sum[3] = {}, N = 0.0;
+			double N = 0.0;
 			for (int Y = 0; Y < 48; ++Y)
 				for (int X = 0; X < 72; ++X)
 				{
@@ -393,6 +394,58 @@ namespace LandFilm
 					Sum[2] += LinearOf[C.B];
 					N += 1.0;
 				}
+			return N;
+		}
+
+		/** The light the ground throws back up into the shade, as the game lays it under its sky light (LandBattle.cpp, "the
+		 * sky's lower half"): snow's always, every other ground's own with the word "bounce" (the row of that name,
+		 * WholeLook::BounceLight). Without either the small share stays that GameDay gives, as the game's sky picture has a
+		 * dark ground of its own. LAND_FILM_GROUNDLIGHT=1: another share of the game's colour than the one the Mac's pictures
+		 * give (a hull's shaded side 62 of 255 beside open snow at 159). Where no snow lies the maker's shade is still
+		 * too dark: field gray at 9 of 255 beside grass at 85, on the Mac at 24 to 32. */
+		void SetGroundLight()
+		{
+			double Share = 0.5;
+			if (const char* Asked = std::getenv("LAND_FILM_GROUNDLIGHT")) Share = std::atof(Asked);
+			const double Snowed = std::clamp(G->SnowLying(), 0.0, 1.0);
+			double Under[3] = {};
+			if (Snowed >= 0.25)
+			{
+				const int Bare[3] = { 118, 116, 72 }, Snowy[3] = { 214, 220, 232 };
+				for (int C = 0; C < 3; ++C) Under[C] = 0.3 * LinearOf[Bare[C]] + (2.0 * LinearOf[Snowy[C]] - 0.3 * LinearOf[Bare[C]]) * Snowed;
+			}
+			else if (F.Tried("bounce"))
+			{
+				const double N = PaintSum(Under);
+				if (N <= 0.0) return;
+				for (double& One : Under) One /= N;
+				const auto Value = [](const double (&Of)[3]) { return 0.2126 * Of[0] + 0.7152 * Of[1] + 0.0722 * Of[2]; };
+				const double Was = Value(Under);
+				const double Pic[3] = { std::pow(Under[0], 1.0 / 2.2), std::pow(Under[1], 1.0 / 2.2), std::pow(Under[2], 1.0 / 2.2) };
+				if (Pic[1] > 1e-4)
+				{
+					// (its hue held inside the art director's box, its value kept: WholeLook's Boxed)
+					Under[0] = std::pow(Pic[1] * std::clamp(Pic[0] / Pic[1], 0.90, 1.15), 2.2);
+					Under[2] = std::pow(Pic[1] * std::clamp(Pic[2] / Pic[1], 0.80, 1.05), 2.2);
+					const double Now = Value(Under);
+					for (double& One : Under) One *= Was / std::max(1e-9, Now);
+				}
+				double Times = std::clamp(Lamp.Sun.Z / std::sin(15.0 * Pi / 180.0), 0.0, 1.0);
+				if (LandScape::LookOf(G->LookWord()) == LandScape::Look::Jungle) Times *= 0.5;
+				Times *= std::min(1.0, 0.17 / std::max(1e-9, Was * Times)); // (tc.Look.BounceMost)
+				for (double& One : Under) One *= Times;
+			}
+			else return;
+			const double Was = Lamp.Bounce[1];
+			for (int C = 0; C < 3; ++C) Lamp.Bounce[C] = Share * Lamp.SkyLamp * Under[C];
+			std::fprintf(stderr, "  the ground throws back %.3f, %.3f, %.3f (%s; %.2f times the sky picture's own dark ground)\n", Lamp.Bounce[0], Lamp.Bounce[1], Lamp.Bounce[2], Snowed >= 0.25 ? "snow" : "bounce", Lamp.Bounce[1] / std::max(1e-9, Was));
+		}
+
+		void SetDirt()
+		{
+			// (the field's mean paint as dirt: WholeLook::GroundMean and FieldDust)
+			double Sum[3] = {};
+			const double N = PaintSum(Sum);
 			const double Lying = std::clamp(G->SnowLying(), 0.0, 1.0);
 			const std::string Word = Low(Rec.WeatherWord);
 			const bool bSnow = Word == "snow" && Lying > 0.0;
@@ -443,6 +496,7 @@ namespace LandFilm
 				const std::string Words = "," + std::string(V) + ",";
 				const auto Has = [&Words](const char* Word) { return Words.find("," + std::string(Word) + ",") != std::string::npos; };
 				Kit.bOpenHatches = Has("openhatches");
+				Kit.bBurntCoat = Has("burntcoat");
 				Kit.bAnyYear = Has("anyyear");
 				Kit.bAllMarks = Has("allmarks");
 				Kit.bRealMarks = Has("realmarks");
@@ -1388,6 +1442,15 @@ namespace LandFilm
 			}
 			Core.Setup(&Book, &Fight::GroundAt, this, 3u);
 			Core.SetSrgbBytes(true);
+			Core.SetSoil([](void* Context, double X, double Y, double& Red, double& Green, double& Blue)
+				{
+					LandField::Rgb8 C;
+					if (!static_cast<const Fight*>(Context)->G->SoilAt(X, Y, C)) return false;
+					Red = C.R;
+					Green = C.G;
+					Blue = C.B;
+					return true;
+				}, this);
 			Core.SetTracersOver(true);
 			Core.SetLensFade(1.0, 5.0, 0.3);
 			Core.SetScars(false);
@@ -1427,8 +1490,9 @@ namespace LandFilm
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL"); V && ("," + std::string(V) + ",").find(",daysmoke,") != std::string::npos)
 			{
 				const LandDay::Drift& Day = Lamp.Smoke;
-				Core.SetDayLight(TheaterFx::Rgb(static_cast<float>(Day.Light[0]), static_cast<float>(Day.Light[1]), static_cast<float>(Day.Light[2])), Day.Sun);
-				std::printf("  smoke in the day's own light (daysmoke): %.2f %.2f %.2f, %.2f of the sun's own\n", Day.Light[0], Day.Light[1], Day.Light[2], Day.Sun);
+				Core.SetDayLight(TheaterFx::Rgb(static_cast<float>(Day.Light[0]), static_cast<float>(Day.Light[1]), static_cast<float>(Day.Light[2])), Day.Sun,
+					TheaterFx::Rgb(static_cast<float>(Day.OnWhite[0]), static_cast<float>(Day.OnWhite[1]), static_cast<float>(Day.OnWhite[2])));
+				std::printf("  smoke in the day's own light (daysmoke): %.2f %.2f %.2f, %.2f of the sun's own, a white screen's times %.2f %.2f %.2f\n", Day.Light[0], Day.Light[1], Day.Light[2], Day.Sun, Day.OnWhite[0], Day.OnWhite[1], Day.OnWhite[2]);
 			}
 			// (old smoke pales into the air behind it: the horizon's haze as the screen shows it, the evening's under a low sun)
 			const LandDay::Air Evening = LandDay::AirOf(HazeInk, Lamp.Sun.Z, 0.0);

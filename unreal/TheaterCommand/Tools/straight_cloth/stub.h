@@ -290,14 +290,48 @@ struct FBox
 	void GetCenterAndExtents(FVector& Centre, FVector& Extent) const { Extent = (Max - Min) * 0.5; Centre = Min + Extent; }
 };
 struct FBoxSphereBounds { FVector Origin, BoxExtent; double SphereRadius = 0.0; FBoxSphereBounds() = default; explicit FBoxSphereBounds(EForceInit) {} };
-struct FRotator { double Pitch = 0.0, Yaw = 0.0, Roll = 0.0; FRotator() = default; FRotator(double P, double Y, double R) : Pitch(P), Yaw(Y), Roll(R) {} static const FRotator ZeroRotator; };
+struct FQuat
+{
+	double X = 0.0, Y = 0.0, Z = 0.0, W = 1.0;
+	FQuat() = default;
+	FQuat(double InX, double InY, double InZ, double InW) : X(InX), Y(InY), Z(InZ), W(InW) {}
+	/** Turned by O first, then by this. */
+	FQuat operator*(const FQuat& O) const
+	{
+		return FQuat(W * O.X + X * O.W + Y * O.Z - Z * O.Y, W * O.Y - X * O.Z + Y * O.W + Z * O.X, W * O.Z + X * O.Y - Y * O.X + Z * O.W, W * O.W - X * O.X - Y * O.Y - Z * O.Z);
+	}
+	/** The shortest turn from A's way to B's (never opposite ones here). */
+	static FQuat FindBetweenVectors(const FVector& A, const FVector& B)
+	{
+		const FQuat Q(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X, A.Size() * B.Size() + A.X * B.X + A.Y * B.Y + A.Z * B.Z);
+		const double Long = std::sqrt(Q.X * Q.X + Q.Y * Q.Y + Q.Z * Q.Z + Q.W * Q.W);
+		return FQuat(Q.X / Long, Q.Y / Long, Q.Z / Long, Q.W / Long);
+	}
+	static const FQuat Identity;
+};
+inline const FQuat FQuat::Identity;
+struct FRotator
+{
+	double Pitch = 0.0, Yaw = 0.0, Roll = 0.0;
+	FRotator() = default;
+	FRotator(double P, double Y, double R) : Pitch(P), Yaw(Y), Roll(R) {}
+	/** (roll about x, then pitch about y, then yaw about z; the engine counts roll and pitch the other way round) */
+	FQuat Quaternion() const
+	{
+		const double Half = 3.14159265358979323846 / 360.0;
+		return FQuat(0.0, 0.0, std::sin(Yaw * Half), std::cos(Yaw * Half)) * FQuat(0.0, -std::sin(Pitch * Half), 0.0, std::cos(Pitch * Half)) * FQuat(-std::sin(Roll * Half), 0.0, 0.0, std::cos(Roll * Half));
+	}
+	static const FRotator ZeroRotator;
+};
 inline const FRotator FRotator::ZeroRotator;
 struct FTransform // (what it was made of, kept as given)
 {
 	FRotator Turn;
 	FVector At = FVector(0.0), Size = FVector(1.0);
+	FQuat Way; // (the turn as a quaternion, where it was made of one)
 	FTransform() = default;
 	FTransform(const FRotator& InTurn, const FVector& InAt, const FVector& InSize) : Turn(InTurn), At(InAt), Size(InSize) {}
+	FTransform(const FQuat& InWay, const FVector& InAt, const FVector& InSize) : At(InAt), Size(InSize), Way(InWay) {}
 	static const FTransform Identity;
 };
 inline const FTransform FTransform::Identity;

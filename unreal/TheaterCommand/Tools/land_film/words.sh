@@ -9,6 +9,7 @@ MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,lau
 # woods and a low sun. Without them a film of such a place shows it as it was before 26 December)
 PLACES=desertland,trigh,deserthouses,rice,southhouses,sprucedepth,lowsunshade,cityfar,outskirts,citywrecks
 # (switched on on 26 December for the update after Saturday 26 December's: a suburb's yards, a big gun's shot as a film shows it,
-# the black smoke over a burnt-out tank, whitewash by the snow that lies, and vehicles in any year's paint with all their marks)
-NIGHT=yards,gunfilm,tanksmoke,whitewash,anyyear,allmarks,realmarks
+# the black smoke over a burnt-out tank, whitewash by the snow that lies, vehicles in any year's paint with all their marks,
+# burnt-out wrecks in soot, rust and ash, and the light the ground throws back into the shade)
+NIGHT=yards,gunfilm,tanksmoke,whitewash,anyyear,allmarks,realmarks,burntcoat,bounce
 LAND_FILM_WORDS="$ON,$CARD,$MENDS,$PLACES,$NIGHT"

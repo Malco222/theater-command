@@ -1110,6 +1110,14 @@ private:
 		bool bKept = false, bOn = false;
 	};
 	FNightLens NightLens;
+	/** The lens on a dark day (release 2, the row "darkdays"; LandDay::EyeOpens): in the general's own view it opens a little
+	 * under a closed sky, by his height, and closes again for the film: at once on a cut, else within a second or so.
+	 * DayStops: the ground's own exposure; DayOpen: what stands on it now. By night the night's lens has it. */
+	bool bDarkDays = false;
+	float DayStops = 0.0f;
+	double DayOpen = 0.0, DayOpenMost = 0.0;
+	FVector DayEye = FVector::ZeroVector;
+	void DayLook(double Real);
 	TArray<TWeakObjectPtr<UPointLightComponent>> FlareLamps;
 	TArray<TWeakObjectPtr<UProceduralMeshComponent>> FlareGlows;
 	TWeakObjectPtr<UMaterialInstanceDynamic> FlareInk;

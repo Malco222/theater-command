@@ -1378,6 +1378,9 @@ namespace LandFieldPicture
 			/** What the day does to smoke, dust and flung earth (the row "daysmoke"). */
 			LandDay::Drift Smoke;
 			bool bDomeTurned = false;
+			/** The game's sky light's strength as this picture reckons light (GameDay): what a colour laid under it, the ground's,
+			 * is multiplied by (Tools/land_film, SetGroundLight). */
+			double SkyLamp = 0.0;
 			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Contrast = 1.42, Lens = 1.0, Tight = 4.0, Overhead = 1.0, SkyTint[3] = { 1.0, 1.0, 1.0 }, Glitter = 1.0;
 		};
 
@@ -1516,6 +1519,7 @@ namespace LandFieldPicture
 			}
 			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast, LandScape::GoldAlready(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month));
 			for (double& One : L.Smoke.Light) One *= Sk.LightTimes;
+			L.SkyLamp = GameStop * Lit.SkyLight * Sk.LightTimes;
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;
 			// (a ground other than the bocage has its own grade: the colour its middle tones keep, its contrast and its stops)
@@ -1525,6 +1529,8 @@ namespace LandFieldPicture
 				L.Contrast = Own.Contrast;
 				L.Lens = std::pow(2.0, Own.Stops + 0.5);
 			}
+			// (the general's own lens on a dark day, the row "darkdays": pictures taken as he sees them say how high he stands)
+			if (const char* V = std::getenv("LAND_PICTURE_FROM_ABOVE")) L.Lens *= std::pow(2.0, LandDay::EyeOpens(Lit.Whole * Sk.LightTimes, Day.Overcast, G.SnowLying(), std::atof(V)));
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
 			// (the sky's own pixels lifted under a high sun, as LandBattle lifts them)
 			if (Own.bSet)

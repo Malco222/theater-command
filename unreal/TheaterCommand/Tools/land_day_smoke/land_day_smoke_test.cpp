@@ -6,7 +6,8 @@
 //     last sun turns it gold and no lower sun is asked for;
 //   - a scene that asks for white has every frame to the byte as one that never asks;
 //   - in a dull day every piece stands where it stood, as thick as it was; smoke and earth are darker, a shot's flash and
-//     every lamp as bright as they were, and the hour is still day.
+//     every lamp as bright as they were, and the hour is still day;
+//   - the general's lens opens on a dark day by his height and by the light that is missing, never past a fair day's (the row darkdays).
 //
 //     land_day_smoke_test <battle-fx.json> <battle-fx-land-screen.json>
 #include "../fx_lamps/fx_lamps_recipe.h"
@@ -150,6 +151,11 @@ namespace
 		const double Redder = Sand.Light[0] / Sand.Light[1], Yellower = Sand.Light[1] / Sand.Light[2];
 		Check("over sand it is redder and hardly less blue, and at noon as painted", Redder > 1.05 && Redder < 1.12 && Yellower > 1.0 && Yellower < 1.05 && SandNoon.Light[0] == 1.0 && SandNoon.Light[2] == 1.0,
 			Said("%.2f %.2f %.2f", Sand.Light[0], Sand.Light[1], Sand.Light[2]));
+		// (a smoke round's white screen over sand has a cream of its own: between the dust's rosy third and the whole gold)
+		const auto Whole = [](const LandDay::Drift& D, int Of, int By) { return D.Light[Of] * D.OnWhite[Of] / (D.Light[By] * D.OnWhite[By]); };
+		const auto Plain = [](const LandDay::Drift& D) { return D.OnWhite[0] == 1.0 && D.OnWhite[1] == 1.0 && D.OnWhite[2] == 1.0; };
+		Check("white smoke over sand in a low sun is a warm cream, elsewhere and at noon it has the light of all smoke", Whole(Sand, 0, 2) > 1.25 * Redder * Yellower && Whole(Sand, 0, 2) < 1.6 && Whole(Sand, 0, 1) > Redder && Whole(Sand, 1, 2) < 1.2
+			&& Plain(Late) && Plain(Rain) && Plain(LateSnow) && Plain(Noon) && Plain(SandNoon), Said("red to blue %.2f, the dust's %.2f", Whole(Sand, 0, 2), Redder * Yellower));
 	}
 
 	struct Shot
@@ -168,7 +174,8 @@ namespace
 		Begin(Kit, Recipe, Vec(2.6, 1.2, 0.0));
 		if (Day)
 		{
-			Kit.SetDayLight(TheaterFx::Rgb(static_cast<float>(Day->Light[0]), static_cast<float>(Day->Light[1]), static_cast<float>(Day->Light[2])), Day->Sun);
+			Kit.SetDayLight(TheaterFx::Rgb(static_cast<float>(Day->Light[0]), static_cast<float>(Day->Light[1]), static_cast<float>(Day->Light[2])), Day->Sun,
+				TheaterFx::Rgb(static_cast<float>(Day->OnWhite[0]), static_cast<float>(Day->OnWhite[1]), static_cast<float>(Day->OnWhite[2])));
 		}
 		for (int Frame = 0; Frame < 240; ++Frame)
 		{
@@ -257,6 +264,28 @@ namespace
 		Check("the filmed smoke is darker by about as much as the ground", Count[2] > 1000 && Is[2] / Was[2] > 0.2 && Is[2] / Was[2] < 0.7, Said("%.2f of a fair day's, the ground's light %.2f", Is[2] / std::max(1e-9, Was[2]), Dull.Light[1]));
 		Check("flames burn as bright as ever", Count[3] > 100 && std::fabs(Is[3] / Was[3] - 1.0) < 0.02, Said("%.3f", Is[3] / std::max(1e-9, Was[3])));
 		Check("and no smoke is brighter for a dull day", Brighter[2] < 0.02 && Brighter[6] < 0.02, Said("%.3f, %.3f", Brighter[2], Brighter[6]));
+		// (a light on white smoke alone: only the screen's pieces take it, and they stand where they stood)
+		LandDay::Drift Cream;
+		Cream.OnWhite[0] = 1.12;
+		Cream.OnWhite[2] = 0.86;
+		const std::vector<Shot> Warm = Fight(Recipe, &Cream);
+		bool bStands = true, bWarmer = true;
+		std::array<long, 12> Turned{};
+		for (size_t F = 0; F < Never.size(); ++F)
+		{
+			bStands = bStands && SamePlaces(Never[F], Warm[F]) && Never[F].Film == Warm[F].Film && SameLamps(Never[F], Warm[F]);
+			const size_t Told = static_cast<size_t>(Battle::FilmTold), Pieces = Never[F].Film.size() / Told;
+			for (size_t P = 0; P < Pieces && bStands; ++P)
+			{
+				const size_t Each = Never[F].At.size() / Pieces;
+				const uint8_t *A = &Never[F].Ink[P * Each * 4], *B = &Warm[F].Ink[P * Each * 4];
+				if (std::memcmp(A, B, Each * 4) == 0) continue;
+				++Turned[static_cast<size_t>(std::clamp(Never[F].Film[P * Told], 0.0f, 11.0f))];
+				bWarmer = bWarmer && B[0] >= A[0] && B[2] <= A[2] && B[3] == A[3];
+			}
+		}
+		Check("a light on white smoke alone turns a screen's billows and nothing that is not smoke", bStands && bWarmer && Turned[2] > 1000 && Turned[2] < Count[2] && Turned[3] == 0 && Turned[6] == 0,
+			Said("%.0f of %.0f filmed pieces", static_cast<double>(Turned[2]), static_cast<double>(Count[2])));
 		Battle Kit;
 		Begin(Kit, Recipe, Vec(1.0, 0.0, 0.0));
 		Kit.SetDayLight(TheaterFx::Rgb(0.4f, 0.4f, 0.41f), 0.4);
@@ -266,6 +295,48 @@ namespace
 		Kit.SetDayLight(TheaterFx::Rgb(0.4f, 0.4f, 0.41f), 0.4);
 		Kit.Setup(&Recipe, &Ground, nullptr, 23);
 		Check("a dull day is still day, no number is held to white, and a kit set up again is as made", Hour == 1.0 && bHeld && Kit.DayLight().G == 1.0f && Kit.DaySun() == 1.0, Said("the hour is day by %.2f", Hour));
+	}
+
+	/** The general's lens on a dark day (the row darkdays: LandDay::EyeOpens): opened by the light that is missing and by his
+	 * height, never past a fair day, without a jump, and not at all on a fair day, near the ground or over whole snow. */
+	void CheckLens()
+	{
+		bool bNone = true, bGrows = true, bSmooth = true;
+		for (double High = -5.0; High <= 400.0; High += 1.0)
+			for (double Open = 1.0; Open <= 6.5; Open += 0.25)
+				for (double Snow = 0.0; Snow <= 1.0; Snow += 0.25)
+				{
+					const double Is = LandDay::EyeOpens(Open, 1.0, Snow, High);
+					if (High <= 12.0 || Open >= 4.2 || Snow >= 1.0) bNone &= !(std::fabs(Is) > 0.0);
+					bNone &= !(std::fabs(LandDay::EyeOpens(Open, 0.0, Snow, High)) > 0.0);
+					bGrows &= Is >= 0.0 && LandDay::EyeOpens(Open + 0.25, 1.0, Snow, High) <= Is && LandDay::EyeOpens(Open, 0.8, Snow, High) <= Is
+						&& LandDay::EyeOpens(Open, 1.0, Snow, High + 1.0) >= Is && LandDay::EyeOpens(Open, 1.0, Snow + 0.25, High) <= Is;
+					bSmooth &= std::fabs(LandDay::EyeOpens(Open, 1.0, Snow, High + 1.0) - Is) < 0.03;
+				}
+		Check("under a clear sky, in a fair day's light, near the ground and over whole snow the lens is as it was", bNone);
+		Check("the less light, the more cloud and the higher he stands, the more it opens; the more snow the less", bGrows);
+		Check("it opens without a jump as he rises", bSmooth);
+		// (every closed sky from the Nile to the Neva, in every month: brighter than it was, and still no fair day)
+		bool bDarker = true, bHelps = true;
+		double Dim = 0.0, June = 0.0;
+		for (double Lat = 25.0; Lat <= 60.0; Lat += 5.0)
+			for (int Month = 1; Month <= 12; ++Month)
+			{
+				LandDay::Ask Fair;
+				Fair.bLow = true;
+				Fair.Cover = 0.3;
+				Fair.SunZ = LandDay::SunWay(Lat, Month, 11.0).Z;
+				LandDay::Ask Dull = Fair;
+				Dull.Overcast = 1.0;
+				Dull.Cover = 0.85;
+				const double Clear = LandDay::LampsOf(Fair).Whole, Closed = LandDay::LampsOf(Dull).Whole, Gives = LandDay::EyeOpens(Closed, 1.0, 0.0, 250.0);
+				bDarker &= Closed * std::pow(2.0, Gives) <= Clear * 1.001;
+				if (Closed < 3.0) bHelps &= Gives > 0.45;
+				Dim = std::max(Dim, Gives);
+				if (Month == 6 && Lat < 55.0) June = std::max(June, Gives);
+			}
+		Check("no closed sky gets brighter than its own month's fair day", bDarker);
+		Check("a winter's or a late autumn's rain is seen into, June's clouds stay as they were", bHelps && Dim > 0.69 && !(June > 0.0), Said("the most %.2f stops, in June %.2f", Dim, June));
 	}
 }
 
@@ -279,6 +350,7 @@ int main(int Argc, char** Argv)
 	FxLamps::JsonRecipe Recipe;
 	if (!ReadRecipe(Argv[1], Recipe) || !ReadRecipe(Argv[2], Recipe)) return 2;
 	CheckDays();
+	CheckLens();
 	CheckKit(Recipe);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed > 0 ? 1 : 0;

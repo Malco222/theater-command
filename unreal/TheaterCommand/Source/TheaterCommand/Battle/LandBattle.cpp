@@ -3263,6 +3263,20 @@ bool ALandBattle::Open()
 		UE_LOG(LogTheater, Warning, TEXT("Land battle: the effects kit did not begin (its recipe or material is missing): no guns, shells or smoke are drawn."));
 		Effects.Reset();
 	}
+	// (the row filmdust: the dust a vehicle raises on a lane or on ploughed land leans to that soil's own colour)
+	if (Effects && LandParts::OnTrial("filmdust"))
+	{
+		Effects->Soil = [this, FieldPtr](const FVector& Point, FLinearColor& Out)
+		{
+			LandField::Rgb8 C;
+			if (!FieldPtr->SoilAt(Point.Y / UnitsPerMetre, Point.X / UnitsPerMetre, C))
+			{
+				return false;
+			}
+			Out = FLinearColor(C.R / 255.0f, C.G / 255.0f, C.B / 255.0f, 1.0f);
+			return true;
+		};
+	}
 	// (release 2, on trial "rollingground", LandField's Rise: the fields rise and dip where the fight's own cells do not, so a
 	// straight tracer now and then ran under the grass between a gun and its mark: it flies over the rise instead)
 	if (Effects && LandParts::OnTrial("rollingground"))
@@ -3427,6 +3441,9 @@ bool ALandBattle::Open()
 		const LandScape::Air LookAir = LandScape::AirOf(LandScape::LookOf(FieldPtr->AirWord()), FieldPtr->SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, LandParts::MonthOf(Rec.Date), LandParts::TrialWords());
 		LandParts::Grade(Lens->PostProcessSettings, &Rec.Weather, &LookAir);
 		LandParts::KeepColour(Lens->PostProcessSettings, SunLate, SunLateColour);
+		bDarkDays = LandParts::OnTrial("darkdays") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterNoBattleGrade"));
+		DayStops = Lens->PostProcessSettings.AutoExposureBias;
+		DayOpen = DayOpenMost = 0.0;
 		// The footprint shade lighter where snow lies (LandShade::SnowStrength; the art director's Mac pass 1, B4: a
 		// jeep stood in a near-black patch on the snow), over LoadInks' strength ("-TheaterLandFootShade=").
 		if (ShadeInk)
@@ -8513,6 +8530,8 @@ struct FLandSky
 	bool bDeck = false;
 	/** 0 a fair day, 1 overcast: the light softer and flatter, the shadows soft, no sun's disc, the haze greyer. */
 	double Overcast = 0.0;
+	/** The light on open ground that the day's lamps give together (LandDay::Lamps::Whole), less what the rain takes. */
+	double Open = 0.0;
 	// The light it gives (strengths in the engine's lux; the fill a lamp that throws no shadow).
 	float Key = 4.0f, Fill = 1.5f, SkyLight = 0.8f, FillKelvin = 7500.0f, KeyAngle = 0.53f, Disc = 0.006f;
 	/** The sun's warmth; and, on trial "lowsun" (Battle/LandDay), how much of an evening it is, 0 to 1, how much of the
@@ -8764,6 +8783,8 @@ void ALandBattle::HideTheTable()
 			UE_LOG(LogTheater, Display, TEXT("Land battle look: a low sun's light (lowsun, release 2): %.0f per cent an evening; on open ground %.2f where it was %.2f, in the shade %.2f where it was %.2f; the sun at %.0f K"),
 				Day.Late * 100.0, Lit.Whole, Plain.Whole, Lit.Shade * Lit.Whole, Plain.Shade * Plain.Whole, Lit.KeyKelvin);
 		}
+		// (what the general's lens goes by on a dark day, DayLook: the light on open ground, under rain a little less)
+		Day.Open = Lit.Whole * (bFalling && State.IsValid() ? State->Weather.LightTimes : 1.0);
 		SunLate = Day.Late;
 		SunLateColour = Day.ColourLate;
 		// (release 2, on trial "daysmoke": smoke, dust and flung earth, which no lamp lights, take the day's own light)
@@ -8773,8 +8794,10 @@ void ALandBattle::HideTheTable()
 			LandDay::Drift Smoke = LandDay::SmokeOf(Lit, TowardSun.Z, Day.Overcast,
 				bField ? LandScape::GoldAlready(LandScape::LookOf(State->Field->AirWord()), State->Field->SnowLying(), LandParts::MonthOf(State->Rec.Date)) : 0.0);
 			const double Falls = bFalling && State.IsValid() ? State->Weather.LightTimes : 1.0; // (and under rain, as the lamps do below)
-			Effects->SetDayLight(FLinearColor(static_cast<float>(Smoke.Light[0] * Falls), static_cast<float>(Smoke.Light[1] * Falls), static_cast<float>(Smoke.Light[2] * Falls)), static_cast<float>(Smoke.Sun));
-			UE_LOG(LogTheater, Display, TEXT("Land battle look: smoke in the day's own light (daysmoke, release 2): %.2f %.2f %.2f of a fair day's, %.2f of the sun's own"), Smoke.Light[0] * Falls, Smoke.Light[1] * Falls, Smoke.Light[2] * Falls, Smoke.Sun);
+			Effects->SetDayLight(FLinearColor(static_cast<float>(Smoke.Light[0] * Falls), static_cast<float>(Smoke.Light[1] * Falls), static_cast<float>(Smoke.Light[2] * Falls)), static_cast<float>(Smoke.Sun),
+				FLinearColor(static_cast<float>(Smoke.OnWhite[0]), static_cast<float>(Smoke.OnWhite[1]), static_cast<float>(Smoke.OnWhite[2])));
+			UE_LOG(LogTheater, Display, TEXT("Land battle look: smoke in the day's own light (daysmoke, release 2): %.2f %.2f %.2f of a fair day's, %.2f of the sun's own; a white screen's times %.2f %.2f %.2f"), Smoke.Light[0] * Falls, Smoke.Light[1] * Falls, Smoke.Light[2] * Falls, Smoke.Sun,
+				Smoke.OnWhite[0], Smoke.OnWhite[1], Smoke.OnWhite[2]);
 		}
 		const double FillUp = FMath::DegreesToRadians(FMath::Clamp(FillUpDeg, 15.0, 90.0));
 		FVector Away = FVector(-TowardSun.X, -TowardSun.Y, 0.0).GetSafeNormal();
@@ -10673,6 +10696,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		S.Words = S.Desk.Update(S.Battle, Real);
 	}
 	NightLook();
+	DayLook(Real);
 	CoresMs += (LandParts::Seconds() - Mark) * 1000.0;
 
 	// The picture: the camera, the ground round it, the men and the tanks.
@@ -11479,6 +11503,30 @@ void ALandBattle::StartNight()
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the night before the attack: %d of the patrol's men; %s; then the dawn over the battle (a key or a click skips to it); flares %.0f cd"),
 		static_cast<int32>(S.Night.Men().size()), *ShotList, FlareCandela);
 	S.NightNow = S.Night.Update(0.0);
+}
+
+void ALandBattle::DayLook(double Real)
+{
+	// (NightLook has the lens while its night stands, and gives the day's own exposure back)
+	if (!bDarkDays || !State.IsValid() || !State->Field || !Eye || !SkyDay.IsValid() || NightLens.bOn)
+	{
+		return;
+	}
+	const FLandBattleState& S = *State;
+	const LandPlay::Vec& At = S.Pose.Eye;
+	const double Snow = S.Field->SnowLying();
+	const double Want = S.bGeneralEye && !S.General.bFilm ? LandDay::EyeOpens(SkyDay->Open, SkyDay->Overcast, Snow, At.Z - S.Field->HeightAt(At.X, At.Y)) : 0.0;
+	// (to the film and back is a jump of the lens, his own glides are none: 20 m in a frame)
+	const FVector Now(At.X, At.Y, At.Z);
+	const bool bJump = S.Pose.bCut || FVector::DistSquared(Now, DayEye) > 400.0;
+	DayEye = Now;
+	DayOpen = bJump ? Want : DayOpen + (Want - DayOpen) * (1.0 - FMath::Exp(-2.5 * FMath::Max(Real, 0.0)));
+	Eye->GetCameraComponent()->PostProcessSettings.AutoExposureBias = DayStops + static_cast<float>(DayOpen);
+	if (DayOpen > DayOpenMost + 0.25)
+	{
+		DayOpenMost = DayOpen;
+		UE_LOG(LogTheater, Display, TEXT("Land battle look: a dark day (%.2f of light on open ground, overcast %.2f, snow lying %.2f): the general's lens opened %.2f stops over the ground's %.2f"), SkyDay->Open, SkyDay->Overcast, Snow, DayOpen, DayStops);
+	}
 }
 
 void ALandBattle::NightLook()

@@ -96,15 +96,25 @@ namespace LandDay
 		// (a forenoon with some cloud gives open ground 4 to 5.6: from a little under that up smoke is as it was painted)
 		constexpr double Fair = 3.6, Least = 0.36;
 		const double Dull = std::clamp(Overcast, 0.0, 1.0), Gold = Evening(SunZ, Dull) * std::clamp((5200.0 - L.KeyKelvin) / 2200.0, 0.0, 1.0), Sandy = std::clamp(Tan, 0.0, 1.0);
-		const double Cool[3] = { -0.02, 0.0, 0.03 }, Warm[3] = { 0.16, -0.04, -0.26 }, Rosy[3] = { 0.06, -0.03, -0.06 };
+		const double Cool[3] = { -0.02, 0.0, 0.03 }, Warm[3] = { 0.16, -0.04, -0.26 }, Rosy[3] = { 0.06, -0.03, -0.06 }, Cream[3] = { 0.20, -0.07, -0.20 };
 		const double Strong = std::clamp(L.Whole / Fair, Least, 1.0);
 		Drift Out;
 		for (int C = 0; C < 3; ++C)
 		{
-			Out.Light[C] = Strong * (1.0 + Cool[C] * Dull + (Warm[C] + (Rosy[C] - Warm[C]) * Sandy) * Gold);
+			const auto Under = [&](const double (&Sands)[3]) { return 1.0 + Cool[C] * Dull + (Warm[C] + (Sands[C] - Warm[C]) * Sandy) * Gold; };
+			Out.Light[C] = Strong * Under(Rosy);
+			Out.OnWhite[C] = Under(Cream) / Under(Rosy);
 		}
 		Out.Sun = 1.0 - 0.6 * Dull;
 		return Out;
+	}
+
+	double EyeOpens(double Open, double Overcast, double Snow, double Up)
+	{
+		// (a fair forenoon gives open ground 4.2 in January and up to 6.5 in July)
+		constexpr double Fair = 4.2, Most = 0.7, Low = 12.0, High = 70.0;
+		const double Rise = std::clamp((Up - Low) / (High - Low), 0.0, 1.0), Missing = std::clamp(std::log2(Fair / std::max(Open, 0.1)), 0.0, Most);
+		return Missing * std::clamp(Overcast, 0.0, 1.0) * (1.0 - std::clamp(Snow, 0.0, 1.0)) * Rise * Rise * (3.0 - 2.0 * Rise);
 	}
 
 	double SkyTimes(double SunZ, double Overcast)

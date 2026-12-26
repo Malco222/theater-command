@@ -636,10 +636,11 @@ namespace TheaterFx
 		LieNearer = Metres > 0.0 && Metres < 100.0 ? Metres * LieNearerK : 0.0;
 	}
 
-	void Battle::SetDayLight(const Rgb& Light, double Sun)
+	void Battle::SetDayLight(const Rgb& Light, double Sun, const Rgb& OnWhite)
 	{
 		const auto Held = [](double Is) { return Is == Is ? std::clamp(Is, 0.05, 2.0) : 1.0; };
 		DayInk = Rgb(static_cast<float>(Held(Light.R)), static_cast<float>(Held(Light.G)), static_cast<float>(Held(Light.B)));
+		DayWhite = Rgb(static_cast<float>(Held(OnWhite.R)), static_cast<float>(Held(OnWhite.G)), static_cast<float>(Held(OnWhite.B)));
 		DayInkLum = 0.2126 * DayInk.R + 0.7152 * DayInk.G + 0.0722 * DayInk.B;
 		if (DayInk.R == 1.0f && DayInk.G == 1.0f && DayInk.B == 1.0f)
 		{
@@ -8046,7 +8047,9 @@ namespace TheaterFx
 			}
 			if (FilmsDust())
 			{
-				RollDust(B, DustFilmed, Row.Folds, Row.Sunny, Row.Share, bLowSkirt, ShareK, Fast);
+				Rgb Folds = Row.Folds, Sunny = Row.Sunny;
+				OfSoil(DustFilmed, B.From.X, B.From.Y, Folds, Sunny);
+				RollDust(B, DustFilmed, Folds, Sunny, Row.Share, bLowSkirt, ShareK, Fast);
 			}
 			Bits.push_back(B);
 			++DustSince;
@@ -8534,6 +8537,8 @@ namespace TheaterFx
 		W.RagUp = Range(P + "rag_up_mps", W.RagUp.A, W.RagUp.B);
 		W.Drawn = Range(P + "drawn", W.Drawn.A, W.Drawn.B);
 		W.Thins = Range(P + "thins", W.Thins.A, W.Thins.B);
+		W.From = Range(P + "from", W.From.A, W.From.B);
+		W.From = Span{ SafeNum(W.From.A, 0.0, 0.9, 0.14), SafeNum(W.From.B, 0.0, 0.9, 0.36) };
 		W.Alpha = Range(P + "alpha", W.Alpha.A, W.Alpha.B);
 		W.Dark = Picture(P + "dark", Rgb::FromPicture(150, 154, 160));
 		W.Lit = Picture(P + "lit", Rgb::FromPicture(232, 230, 224));
@@ -8548,7 +8553,7 @@ namespace TheaterFx
 		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x94D049BB133111EBull ^ 0x5C2EB1ull);
 		B.Film = 2;
 		B.FilmFlip = S.U() < 0.5;
-		B.FilmFrom = S.U(0.14, 0.36) * FilmFrames + (S.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (past its first pictures, which are one smooth ball)
+		B.FilmFrom = Screens.From.Pick(S) * FilmFrames + (S.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (past its first pictures, which are one smooth ball)
 		B.FilmThins = S.U(0.3, 0.55);
 		B.FilmSeat = B.From;
 		B.FilmReach = 1.0;
@@ -8562,9 +8567,9 @@ namespace TheaterFx
 		B.FadeIn = std::max(B.FadeIn, 0.1);
 		const float Tone = static_cast<float>(S.U(0.94, 1.04));
 		// (burning phosphorus smokes a dazzling white: little of it is in shade)
-		B.Col = Screens.Dark.Mix(Screens.Lit, static_cast<float>(Screens.Dazzle)) * (Screens.Ink * Tone);
+		B.Col = OnWhite(Screens.Dark.Mix(Screens.Lit, static_cast<float>(Screens.Dazzle)) * (Screens.Ink * Tone));
 		B.Col2 = B.Col;
-		B.LitCol = Screens.Lit * (Screens.LitInk * Tone);
+		B.LitCol = OnWhite(Screens.Lit * (Screens.LitInk * Tone));
 		B.SunSide = Screens.SunSide;
 		B.FilmPale = 1.0;
 	}
@@ -8612,7 +8617,7 @@ namespace TheaterFx
 		B.SweepFor = B.Life;
 		B.Film = 2;
 		B.FilmFlip = D.U() < 0.5;
-		B.FilmFrom = D.U(0.14, 0.36) * FilmFrames + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (either of its two films; past its first pictures, which are one smooth ball)
+		B.FilmFrom = W.From.Pick(D) * FilmFrames + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (either of its two films; past its first pictures, which are one smooth ball)
 		B.FilmThins = W.Thins.Pick(D) * (bRag ? 0.4 : 1.0); // (a rag is gone before it hangs over the screen as a ball by itself)
 		const double Off = Clamp01(0.5 * (Blow + Creep));
 		B.FilmDrawn = 1.0 + (W.Drawn.Pick(D) - 1.0) * Off;
@@ -8627,9 +8632,9 @@ namespace TheaterFx
 		B.Alpha = W.Alpha.Pick(D) * (0.6 + 0.4 * Full) * (bRag ? W.RagKeep : 1.0);
 		B.FadeIn = 0.35;
 		const float Tone = static_cast<float>(D.U(0.93, 1.04));
-		B.Col = W.Dark * (W.Ink * Tone);
+		B.Col = OnWhite(W.Dark * (W.Ink * Tone));
 		B.Col2 = B.Col;
-		B.LitCol = W.Lit * (W.LitInk * Tone);
+		B.LitCol = OnWhite(W.Lit * (W.LitInk * Tone));
 		B.SunSide = W.SunSide;
 		B.FilmPale = 1.0;
 	}
@@ -8675,10 +8680,38 @@ namespace TheaterFx
 		W.HazeThick = SafeNum(Num(P + "haze_thick", W.HazeThick), 0.0, 1.0, W.HazeThick);
 		W.Lean = SafeNum(Num(P + "lean", W.Lean), 0.0, 1.0, W.Lean);
 		W.MostThin = SafeNum(Num(P + "most_thin", W.MostThin), 1.0, 32.0, W.MostThin);
+		W.Soil = SafeNum(Num(P + "soil", W.Soil), 0.0, 1.0, W.Soil);
+		W.SoilMost = SafeNum(Num(P + "soil_most", W.SoilMost), 0.0, 0.9, W.SoilMost);
 		W.Drawn = Range(P + "drawn", W.Drawn.A, W.Drawn.B);
 		W.From = Range(P + "from", W.From.A, W.From.B);
 		W.Alpha = Range(P + "alpha", W.Alpha.A, W.Alpha.B);
 		W.Sheer = Range(P + "sheer", W.Sheer.A, W.Sheer.B);
+	}
+
+	void Battle::OfSoil(const DustLook& W, double X, double Y, Rgb& Folds, Rgb& Sunny) const
+	{
+		double R = 0.0, G = 0.0, B = 0.0;
+		if (W.Soil <= 0.0 || !SoilAt || !SoilAt(SoilContext, X, Y, R, G, B) || !(R == R && G == G && B == B) || !(R > 1.0 && R >= G && G >= 0.85 * B))
+		{
+			return; // (soil is red, brown or grey: a green or blue answer is something that lies or grows on it)
+		}
+		// (how strong its colour is and how red: grey, pale and straw-coloured soils, and a lane that grass grows on, leave the
+		// ground row's own dust as it was, a brown one turns it part of the way, red clay all of it)
+		const double Least = std::max(0.0, std::min(G, B));
+		const double Strong = 1.0 - Least / R;
+		const double U = Clamp01((Strong - 0.3) / 0.25), V = R > Least ? Clamp01(((R - G) / (R - Least) - 0.2) / 0.25) : 0.0;
+		const double Take = W.Soil * U * U * (3.0 - 2.0 * U) * V * V * (3.0 - 2.0 * V);
+		if (Take <= 0.0)
+		{
+			return;
+		}
+		// (its hue, no stronger than SoilMost, at each colour's own brightness: dust in the air is paler than the soil it is of)
+		const double Held = std::min(1.0, W.SoilMost / Strong);
+		const Rgb Hue = Rgb::FromPicture(200.0, 200.0 * (1.0 - (1.0 - G / R) * Held), 200.0 * (1.0 - (1.0 - B / R) * Held));
+		const auto Light = [](const Rgb& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; };
+		const double Of = Light(Hue);
+		Folds = Folds.Mix(Hue * (Light(Folds) / Of), Take);
+		Sunny = Sunny.Mix(Hue * (Light(Sunny) / Of), Take);
 	}
 
 	void Battle::RollDust(Bit& B, const DustLook& W, const Rgb& Folds, const Rgb& Sunny, double Share, bool bLow, double Thinned, double Fast) const

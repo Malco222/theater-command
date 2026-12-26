@@ -13791,6 +13791,17 @@ namespace LandField
 		return P.In > 0.0 && (P.Dust < 0.5 || In->SnowLay) ? Town::Setts : P.In > 0.0 || P.bYard ? Town::Grit : Town::None;
 	}
 
+	bool Ground::SoilAt(double X, double Y, Rgb8& Out) const
+	{
+		if (In->SnowLay) return false;
+		Drawn What = Drawn::Beyond;
+		In->Top(X, Y, &What);
+		const bool bTrodden = What == Drawn::Lane || What == Drawn::Village || What == Drawn::Yard;
+		if (!bTrodden && !(What == Drawn::Crop && LiesAt(X, Y) == Lies::Ploughed)) return false;
+		Out = ShownAt(X, Y);
+		return true;
+	}
+
 	bool Ground::CornAt(double X, double Y) const
 	{
 		const Impl& G = *In;
@@ -14273,6 +14284,7 @@ namespace LandField
 		Clutter(X - Half, Y - Half, X + Half, Y + Half, Near);
 		if (Near.empty()) return 0.0;
 		const Impl& G = *In;
+		constexpr double HipHigh = 0.8;
 		const double Under = HeightAt(X, Y);
 		double Top = 0.0;
 		for (const Placed& One : Near)
@@ -14283,6 +14295,9 @@ namespace LandField
 			{
 				const LandGrass::Slab Of = G.Rg->SlabOf(Slot);
 				bGrows = Of != LandGrass::Slab::None && Of != LandGrass::Slab::Bank && Of != LandGrass::Slab::Turf;
+				// (what is no slab of blades but a plant of its own, a row of maize, gaoliang or vines, counts once it stands to a
+				// man's hip: America's corn was left out, and the film camera stood inside it among nothing but leaves)
+				if (Of == LandGrass::Slab::None) bGrows = static_cast<double>(BaseOf(One.Kind).Height) * static_cast<double>(One.ScaleZ) > HipHigh;
 			}
 			if (bGrows) Top = std::max(Top, static_cast<double>(One.Z) + static_cast<double>(BaseOf(One.Kind).Height) * static_cast<double>(One.ScaleZ) - Under);
 		}

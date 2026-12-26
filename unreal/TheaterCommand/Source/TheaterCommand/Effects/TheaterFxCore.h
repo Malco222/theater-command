@@ -508,6 +508,14 @@ namespace TheaterFx
 			ColourAt = Fn;
 			ColourContext = Context;
 		}
+		/** The bare soil at X, Y (metres) as the field is painted (8-bit sRGB, no light on it); false where none lies open: grass,
+		 * corn, snow. The dust a vehicle raises there leans to its colour (dust.vehicles.film.soil), so a red clay road gives red
+		 * dust. Asked once a puff, never a frame. */
+		void SetSoil(ColourFn Fn, void* Context)
+		{
+			SoilAt = Fn;
+			SoilContext = Context;
+		}
 		/** How far off a puff is still drawn (game.draw_beyond_m, 1500, by default): an air scene, whose strategy camera
 		 * stands 800 to 2,000 m off the fight, draws farther (air.draw_beyond_m). Kept oil columns keep their own. */
 		void SetDrawBeyond(double Metres) { Beyond = Metres > 1.0 ? Metres : 1.0; }
@@ -560,9 +568,11 @@ namespace TheaterFx
 		/** What the day itself does to smoke, dust and flung earth (the land battle's row "daysmoke", LandDay::SmokeOf): Light,
 		 * times a fair day's, and Sun, the share of the sun's own light from one side that is left. The scene hands Draw its
 		 * View::SmokeLight times DayLight and its View::SunLight times DaySun; how much the hour is day (DayOf) is asked of the
-		 * light without it, so a dull day is no dusk to the lamps, the flashes and the tracers. White and 1: as made, at every
-		 * Setup, and to the byte what it was. */
-		void SetDayLight(const Rgb& Light, double Sun);
+		 * light without it, so a dull day is no dusk to the lamps, the flashes and the tracers. OnWhite: times Light on a smoke
+		 * round's filmed screen, which has no colour of its own. White and 1: as made, at every Setup, and to the byte what it
+		 * was. */
+		void SetDayLight(const Rgb& Light, double Sun, const Rgb& OnWhite = Rgb(1.0f, 1.0f, 1.0f));
+		const Rgb& DayOnWhite() const { return DayWhite; }
 		const Rgb& DayLight() const { return DayInk; }
 		double DaySun() const { return DaySunLeft; }
 		/** With SetSoftContact, for a scene that is looked down on (the land battle's general; a shell on a house in Kharkov,
@@ -1901,6 +1911,8 @@ namespace TheaterFx
 		GroundFn GroundAt = nullptr;
 		ColourFn ColourAt = nullptr;
 		void* ColourContext = nullptr;
+		ColourFn SoilAt = nullptr;
+		void* SoilContext = nullptr;
 		void* GroundContext = nullptr;
 		Vec Wind = Vec(1.6, 0.4, 0.0);
 		uint64_t Seeds = 1;
@@ -2106,7 +2118,7 @@ namespace TheaterFx
 		bool bLandGrade = false; // (SetLandGrade)
 		double LieNearer = 0.0, LieNearerK = 1.5; // (SetSoftContact: how much nearer the eye a lying piece is drawn; game.soft_contact.lie_nearer)
 		bool bWholeHaze = false; // (SetWholeHaze)
-		Rgb DayInk = Rgb(1.0f, 1.0f, 1.0f); // (SetDayLight's)
+		Rgb DayInk = Rgb(1.0f, 1.0f, 1.0f), DayWhite = Rgb(1.0f, 1.0f, 1.0f); // (SetDayLight's)
 		double DayInkLum = 1.0, DaySunLeft = 1.0;
 		double LayNear = 1.0; // (while laying one bit: every point of it this share of the way from the eye to where it is, LayEye; see SetSoftContact)
 		Vec LayEye;
@@ -2654,6 +2666,7 @@ namespace TheaterFx
 			double BallWide = 1.1, Dazzle = 0.6;   // (a phosphorus round's ball: so many times as wide as the soft puffs', and how much whiter its shaded side is than the stream's, a share of the way to the lit one)
 			double Trail = 0.9;                    // (its thin arms stay soft puffs: how bright their rims are, of the lit side)
 			Span Start{ 1.7, 2.6 }, Size{ 0.55, 1.05 }, Life{ 26.0, 44.0 }, Up{ 0.3, 0.9 }, RagUp{ 0.9, 1.7 }, Drawn{ 1.3, 1.9 }, Thins{ 0.3, 0.6 }, Alpha{ 0.8, 1.0 };
+			Span From{ 0.14, 0.36 };               // (where in its film a piece begins, a share of it: before that it is one smooth ball, about its middle a round head, toward its end one torn cloud)
 			Rgb Dark, Lit;
 		};
 		ScreenLook Screens;
@@ -2663,6 +2676,8 @@ namespace TheaterFx
 		void RollScreen(Bit& B, const Source& S, double T, double Full) const;
 		/** A soft puff of a phosphorus round's ball made a piece of the film; it goes as it went. */
 		void ScreenBillow(Bit& B) const;
+		/** A screen's colour in the day's light on white smoke (SetDayLight's OnWhite). */
+		Rgb OnWhite(const Rgb& C) const { return Rgb(C.R * DayWhite.R, C.G * DayWhite.G, C.B * DayWhite.B); }
 		/** The dust behind moving vehicles as a film shows it (dust.vehicles.film; release 2, the row "filmdust"): its puffs are
 		 * pieces of the filmed smoke in the dust's own colour, with a sunlit and a shaded side. Off, or without filmed fires: soft
 		 * blots of one tone, as before. */
@@ -2681,6 +2696,8 @@ namespace TheaterFx
 			double Haze = 0.3, HazeThick = 0.45;   // (this share of the puffs stays soft, the haze between the billows, this much as dense)
 			double LowHaze = 0.3;                  // (and this share of the low ones; without a key of its own, haze's)
 			double MostThin = 1.6;                 // (a far trail thinned further than this keeps its soft puffs, which reach back over their gaps)
+			double Soil = 0.0;                     // (how far the dust takes the hue of the soil it rose from, where the scene can say: SetSoil)
+			double SoilMost = 0.32;                // (and how strong a colour of it at the most, below what the pass that keeps fire orange takes for fire)
 			Span Drawn{ 1.1, 1.6 }, From{ 0.14, 0.36 }, Alpha{ 0.45, 0.7 }, Sheer{ 0.6, 0.85 };
 			static Rgb Toned(const Rgb& C, double Times, double Greyed);
 			Rgb Shaded(const Rgb& Low) const { return Toned(Low, Shade, ShadeGrey); }
@@ -2694,6 +2711,8 @@ namespace TheaterFx
 		/** A soft puff of dust made a piece of the film; it goes as it went. Folds, Sunny: its billows' shaded folds and their
 		 * sunny side; Share: how dusty the ground is, 1 dry; bLow: a skirt along the ground; Thinned: how many puffs of a far trail
 		 * it stands for; Fast: 0 behind a vehicle just moving to 1 at full speed. */
+		/** The two colours of a piece of dust that rises at X, Y, turned toward the soil there. */
+		void OfSoil(const DustLook& W, double X, double Y, Rgb& Folds, Rgb& Sunny) const;
 		void RollDust(Bit& B, const DustLook& W, const Rgb& Folds, const Rgb& Sunny, double Share, bool bLow, double Thinned, double Fast) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */

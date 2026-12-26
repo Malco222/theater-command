@@ -8,6 +8,7 @@
 //   a battle has only so many fires, squares, flames and cards; a shell sets a field on fire seldom, a phosphorus round oftener
 //   what burnt off is told to the grass carpet once, all of it; the black skin lies just over the ground, its patches have
 //   each their turn, and it is open where a shell has dug through it
+//   the field's own words for what grows and lies there: a country's maize is counted (GrowthAt), open soil has its colour (SoilAt)
 //
 //   Tools/land_grass_fire/run.sh
 
@@ -508,6 +509,20 @@ namespace
 			Check(OnSoil == 0, Name + ": ploughed or planted soil burns");
 			Check(InMud == 0, Name + ": the thaw's mud burns");
 			Check(Open > 0, Name + ": no mud in the thaw to try");
+			// (SoilAt, the colour a vehicle's dust leans to: trodden and ploughed earth, and only that)
+			int Bare = 0, Wrong = 0;
+			for (double Y = 7.0; Y < Deep; Y += 14.0)
+				for (double X = 7.0; X < Wide; X += 14.0)
+				{
+					LandField::Rgb8 Is{ 1, 2, 3 };
+					const LandField::Drawn What = G.At(X, Y).What;
+					const bool bTrodden = What == LandField::Drawn::Lane || What == LandField::Drawn::Village || What == LandField::Drawn::Yard, bSays = G.SoilAt(X, Y, Is);
+					const LandField::Rgb8 Own = G.ShownAt(X, Y);
+					Bare += bSays ? 1 : 0;
+					if (bSays ? !(bTrodden || G.LiesAt(X, Y) == LandField::Lies::Ploughed) || Is.R != Own.R || Is.G != Own.G || Is.B != Own.B : bTrodden && G.OverAll() != LandField::LiesOver::Snow) ++Wrong;
+				}
+			std::printf("  bare soil at %d places, wrong at %d\n", Bare, Wrong);
+			Check(Wrong == 0 && (Bare > 0 || G.OverAll() == LandField::LiesOver::Snow), Name + ": what soil lies open is told wrong");
 			// (LiesAt says what the fields' map says, point for point, where that map has a word)
 			const LandField::Ground::FieldMap Map = G.MapFields();
 			int Same = 0, Other = 0;
@@ -588,6 +603,43 @@ namespace
 		std::printf("%s: %d fires, %d squares burnt in 200 s; ms a frame: step %.4f (%.3f at the most), cards %.4f (%.3f), four rows of a new patch %.3f at the most, a patch laid %.3f, its paint %.4f (%.3f)\n", Name.c_str(), F.Lit(), Burnt,
 			StepAll / Frames, StepMs, CardAll / Frames, CardMs, RowMs, LayMs, PaintAll / Frames, PaintMs);
 	}
+
+	/** A recorded battle's field laid in Iowa in August: its maize, no slab of blades but a mesh of its own, is counted as
+	 * what grows there (GrowthAt), or the film camera stands inside it. */
+	void InTheCornBelt(const std::string& Path)
+	{
+		std::string Text, Error;
+		LandFeed::Recording Rec;
+		if (!LandJson::ReadFile(Path, Text) || !LandFeed::ReadRecording(Text, Rec, Error))
+		{
+			Check(false, "cannot read " + Path + " " + Error);
+			return;
+		}
+		LandField::Field Of = LandSight::FieldOf(Rec);
+		if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Of.Trial = V;
+		Of.Lat = 41.6;
+		Of.Lon = -93.6;
+		Of.Month = 8;
+		const LandField::Ground G(Of);
+		int Tall = 0, Low = 0;
+		std::vector<LandField::Placed> Near;
+		for (double Y = 40.0; Y < Of.Depth(); Y += 45.0)
+			for (double X = 40.0; X < Of.Width(); X += 45.0)
+			{
+				Near.clear();
+				G.Clutter(X, Y, X + 2.0, Y + 2.0, Near);
+				for (const LandField::Placed& P : Near)
+				{
+					const double High = static_cast<double>(G.BaseOf(P.Kind).Height) * static_cast<double>(P.ScaleZ);
+					if (P.Kind < LandField::Base::Clut0 || High < 1.8) continue;
+					const double Px = static_cast<double>(P.X), Py = static_cast<double>(P.Y);
+					++Tall;
+					if (G.GrowthAt(Px, Py) < High - 0.15) ++Low;
+				}
+			}
+		std::printf("  Iowa: %d clumps of maize over 1.8 m, %d told too low\n", Tall, Low);
+		Check(Tall > 50 && Low == 0, "Iowa: standing maize is not counted as what grows there");
+	}
 }
 
 int main(int Many, char** Is)
@@ -595,6 +647,7 @@ int main(int Many, char** Is)
 	OnAMadeField();
 	for (int K = 1; K < Many; ++K) OnARecordedField(Is[K]);
 	if (Many > 1) OnTheSteppe(Is[1]);
+	if (Many > 2) InTheCornBelt(Is[2]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

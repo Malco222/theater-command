@@ -78,13 +78,30 @@ namespace LandDay
 	 * fire, and a shell's dust at Baghdad in the morning was egg yellow (the land testers' LOOKS6-9, 26 December 2026). But with
 	 * none of the light on it the same dust read as gray smoke before the glowing sand (their LOOKS8-3): it takes a rosy third,
 	 * redder and hardly less blue, which stays under that line.
+	 * OnWhite: the light on smoke that has no colour of its own, a smoke round's screen, times Light. Over sand
+	 * it takes a cream of its own: with the dust's rosy third a screen stood cool and white before Baghdad's golden morning
+	 * clouds, as if laid on (their LOOKS9-7), and with the evening's whole gold it went greenish. 1 where the ground is not
+	 * sandy.
 	 */
 	struct Drift
 	{
 		double Light[3] = { 1.0, 1.0, 1.0 };
+		double OnWhite[3] = { 1.0, 1.0, 1.0 };
 		double Sun = 1.0;
 	};
 	Drift SmokeOf(const Lamps& L, double SunZ, double Overcast, double Tan = 0.0);
+
+	/**
+	 * How far the lens opens, in stops, for a man who looks down on the field on a dark day (release 2, the row "darkdays").
+	 * Every ground has one exposure, set for a fair day, and a closed sky leaves the open ground half that day's light: from
+	 * the general's height Stalingrad at eleven in the rain was dusk, and 99 of a hundred of his men could not be told from
+	 * the ground (the land testers' LOOKS12-2, 26 December 2026). His eye gets used to the day as anyone's does: it goes by
+	 * the light on open ground itself, Open (Lamps::Whole, less what the rain takes), and gives back what is missing to a
+	 * fair winter forenoon's, never more than 0.7 of a stop. A cloudy noon in June has that light and changes nothing. All
+	 * of it only from some way up, Up in metres over the ground: near the ground, and in the film, a dark day stays dark.
+	 * Snow lying is bright enough by itself, and an evening's low sun under a clear sky (Overcast 0) is no dark day.
+	 */
+	double EyeOpens(double Open, double Overcast, double Snow, double Up);
 
 	/** The open sky overhead under a low sun, times what it was: the lens that opens for the field opens for the sky too. */
 	double SkyTimes(double SunZ, double Overcast);

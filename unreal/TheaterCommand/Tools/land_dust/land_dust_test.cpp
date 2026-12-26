@@ -424,6 +424,80 @@ namespace
 		Check("a piece of dust is never stood on its end by the wind", Seen > 1000 && Tallest < 1.1);
 	}
 
+	/** What the scene says of the soil (Battle::SetSoil): its colour, or nothing. */
+	struct Soil
+	{
+		double R = 0.0, G = 0.0, B = 0.0;
+		bool bSays = true;
+		long Asked = 0;
+	};
+
+	/** Its frames, one tank's trail on earth over such a soil; and the mean colour of what they show. */
+	struct Shown
+	{
+		std::vector<Vec> At;
+		std::vector<uint8_t> Ink;
+		double Red = 0.0, Green = 0.0, Blue = 0.0;
+	};
+	Shown OnSoil(const FxLamps::JsonRecipe& Recipe, Soil* Lies)
+	{
+		Shown All;
+		Battle Kit;
+		Begin(Kit, Recipe, Vec(2.6, 1.2, 0.0));
+		if (Lies)
+		{
+			Kit.SetSoil([](void* Context, double, double, double& R, double& G, double& B)
+				{
+					Soil& Is = *static_cast<Soil*>(Context);
+					++Is.Asked;
+					R = Is.R;
+					G = Is.G;
+					B = Is.B;
+					return Is.bSays;
+				}, Lies);
+		}
+		double Weight = 0.0;
+		for (int F = 0; F < 120; ++F)
+		{
+			const double T = F / 6.0;
+			Kit.VehicleDust(T, 2, On(8.0 * T, 0.0), Vec(8.0, 0.0, 0.0), "earth", true);
+			const size_t Points = static_cast<size_t>(std::max(Kit.Draw(T, Looking(Vec(8.0 * T, -60.0, 4.0), Vec(8.0 * T - 12.0, 0.0, 2.0))), 0)) * static_cast<size_t>(Kit.PerPuff());
+			All.At.insert(All.At.end(), Kit.Points().data(), Kit.Points().data() + Points);
+			All.Ink.insert(All.Ink.end(), Kit.Colours().data(), Kit.Colours().data() + Points * 4);
+			for (size_t I = 0; I < Points; ++I)
+			{
+				const uint8_t* C = &Kit.Colours()[I * 4];
+				All.Red += C[0] * C[3];
+				All.Green += C[1] * C[3];
+				All.Blue += C[2] * C[3];
+				Weight += C[3];
+			}
+		}
+		for (double* C : { &All.Red, &All.Green, &All.Blue }) *C /= std::max(Weight, 1.0);
+		return All;
+	}
+
+	/** The dust leans to the soil it rose from (dust.vehicles.film.soil): Formosa's red clay road gave gray dust. */
+	void CheckSoil(const FxLamps::JsonRecipe& Laid)
+	{
+		const Shown Never = OnSoil(Laid, nullptr);
+		Soil None{ 102.0, 65.0, 43.0, false }, Grey{ 84.0, 76.0, 60.0 }, Grassy{ 86.0, 91.0, 52.0 }, Straw{ 110.0, 102.0, 62.0 }, Broken{ std::nan(""), 65.0, 43.0 }, Black{ 0.0, 0.0, 0.0 };
+		bool bAsIs = true;
+		for (Soil* One : { &None, &Grey, &Grassy, &Straw, &Broken, &Black }) bAsIs = bAsIs && OnSoil(Laid, One).Ink == Never.Ink && One->Asked > 0;
+		Check("covered, gray, grassy or straw-coloured soil leaves the dust as it was, to the byte", bAsIs);
+		Soil Clay{ 102.0, 65.0, 43.0 }, Brown{ 106.0, 84.0, 62.0 };
+		const Shown Red = OnSoil(Laid, &Clay), Part = OnSoil(Laid, &Brown);
+		bool bPlaces = Red.At.size() == Never.At.size();
+		for (size_t I = 0; bPlaces && I < Red.At.size(); ++I) bPlaces = Red.At[I].X == Never.At[I].X && Red.At[I].Z == Never.At[I].Z && Red.Ink[I * 4 + 3] == Never.Ink[I * 4 + 3];
+		Check("over red clay every piece stands where it stood, as thick as it was", bPlaces && Never.At.size() > 1000);
+		const auto Of = [](const Shown& S) { return S.Red / S.Green; };
+		const auto Light = [](const Shown& S) { return 0.3 * S.Red + 0.59 * S.Green + 0.11 * S.Blue; };
+		Check("and is red, a brown soil's less so", Of(Red) > 1.1 * Of(Never) && Of(Part) > Of(Never) && Of(Part) < 0.95 * Of(Red), Said("red to green %.3f, before %.3f", Of(Red), Of(Never)) + Said(", over brown %.3f", Of(Part)));
+		Check("no darker or lighter to speak of", std::fabs(Light(Red) / Light(Never) - 1.0) < 0.08, Said("%.2f times", Light(Red) / Light(Never)));
+		Check("and duller than what is taken for fire", 1.0 - Red.Blue / Red.Red < 0.38, Said("a colour of %.2f", 1.0 - Red.Blue / Red.Red));
+		Check("the soil is asked once a puff, not a frame", Clay.Asked > 20 && Clay.Asked < 100, Said("%.0f times in 120 frames", static_cast<double>(Clay.Asked)));
+	}
+
 	/** A great column far off fills its room, so its trails are thinned: those keep their soft puffs. */
 	void CheckFar(const FxLamps::JsonRecipe& Laid)
 	{
@@ -479,6 +553,7 @@ int main(int Count, char** Args)
 	Check("without the filmed fires it changes nothing", Soft.Is == SoftWith.Is && Soft.Laid == SoftWith.Laid);
 	CheckTrails(Plain, Laid);
 	CheckFar(Laid);
+	CheckSoil(Laid);
 	CheckLies(Laid);
 	CheckShells(Plain, Laid);
 	Check("every number is a number", bNumbers);

@@ -6,8 +6,8 @@ battle's skyline (Tools/build_content.py).
 
 Sixty-four pictures, sixteen to a row, each twice as high as wide, its foot on the ground. The film comes round: its last
 pictures run over into those taken just before its first. A point holds how much light comes back to the eye from the right
-(red), from above (green) and from the left (blue), and how much it hides (alpha), as plain numbers; toward a picture's
-sides and top it thins to nothing. It also tells how far the smoke climbs from picture to picture, for LandVeil's ClimbFoot
+(red), from above (green) and from the left (blue), and how much it hides (alpha), as plain numbers; its rims are soft
+(softer), and toward a picture's sides and top it thins to nothing. It also tells how far the smoke climbs from picture to picture, for LandVeil's ClimbFoot
 and ClimbTop."""
 import importlib.util
 import os
@@ -26,6 +26,32 @@ PICTURES, BEFORE = (int(n) for n in re.search(r"Pictures = (\d+), Before = (\d+)
 ACROSS = 16
 
 
+def blur(plane, points):
+    """The plane, smeared over so many points to every side."""
+    reach = int(np.ceil(3 * points))
+    bell = np.exp(-.5 * (np.arange(-reach, reach + 1) / points) ** 2).astype(np.float32)
+    bell /= bell.sum()
+    for along in (0, 1):
+        wide = np.pad(plane, [(reach, reach) if n == along else (0, 0) for n in (0, 1)], mode="edge")
+        plane = sum(share * np.take(wide, np.arange(plane.shape[along]) + n, along) for n, share in enumerate(bell))
+    return plane
+
+
+def softer(solid):
+    """How much the smoke hides, as smoke does. The simulation lets the smoke out in thin shelves, each with a rim as sharp
+    as its grid allows, and strews single grains round them: before a bright sky a column was cut out of black paper, with
+    white cracks between its shelves (the film critic, 26 December 2026, of the picture morning/blz3-pk). So what has
+    smoke round it on most sides is full of thin smoke, the grains run together, and every rim goes over into the air,
+    farther up more softly. Gives that, and how much of a point's smoke fills such a crack."""
+    high = solid.shape[0]
+    up = 1 - ((np.arange(high) + .5) / high)[:, None]
+    fill = .85 * burst.smooth((blur(solid, 5) - .46) / .34)
+    whole = np.maximum(.5 * solid + .5 * blur(solid, 1.2), fill)
+    sharp, wide = .35 * (1 - up) ** 2, .28 + .12 * up
+    out = sharp * whole + (1 - sharp - wide) * blur(whole, 2) + wide * blur(whole, 6.5)
+    return out, np.clip((out - solid) / np.maximum(out, .004), 0, 1) * fill
+
+
 def picture(film, k):
     """The film's picture k, and over its end more and more of what came before its beginning."""
     one = np.array(film[BEFORE + k])
@@ -40,14 +66,15 @@ def picture(film, k):
         one[..., 3:] = solid
     high, wide = one.shape[:2]
     u, v = (np.arange(wide) + .5) / wide, (np.arange(high) + .5) / high
-    kept = burst.smooth(np.minimum(u, 1 - u) / .10)[None, :] * burst.smooth(v / .06)[:, None]
-    solid = np.clip(one[..., 3:], 0, 1)
+    kept = burst.smooth(np.minimum(u, 1 - u) / .15)[None, :] * burst.smooth(v / .06)[:, None]
+    solid, crack = softer(np.clip(one[..., 3], 0, 1))
     # (the light is spread to where no smoke is, in a square of a power of two: spread halves it down to four points)
     square = np.zeros((high, high, 4), np.float32)
     square[:, :wide] = one
     square[..., :3] *= np.clip(square[..., 3:], 0, 1)
     light = np.clip(burst.spread(square[..., :3], np.clip(square[..., 3:], 0, 1)), 0, 1)[:, :wide]
-    return (np.concatenate([light, solid * kept[..., None]], -1) * 255 + .5).astype(np.uint8)
+    light = light * (1 - .4 * crack[..., None])  # (what fills a crack lies in the shelves' shade)
+    return (np.concatenate([light, (solid * kept)[..., None]], -1) * 255 + .5).astype(np.uint8)
 
 
 def climbs(film):

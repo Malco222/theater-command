@@ -4492,6 +4492,13 @@ namespace LandKit
 		// up and a little more the higher it is; an upright plate sheds it and rusts. The running gear and bare steel
 		// rust; a burnt tyre leaves its ash on the rim; never ash on a plate's edge (no pale line on an edge).
 		bBurntCoat = D.bBurntCoat;
+		if (bBurntCoat)
+		{
+			// (charred steel gives back some 5 in 100 of the light; the one black of before gave 2, and her shaded side
+			// stood on the field as a hole in the picture: the film critic, 26 December)
+			const uint8_t Charred[3] = { 70, 64, 58 };
+			std::copy(Charred, Charred + 3, BurntColour);
+		}
 		// (her own near points, before the cut adds its own after them: what counts her paint's shares counts these)
 		const size_t NearOwn = Near.Count();
 		// (release 2, the row "openhatches", Dress::bOpenHatches: a real opening under every lid. After the count, so her paint's
@@ -4628,11 +4635,12 @@ namespace LandKit
 		const bool bFieldDust = D.FieldDust[0] >= 0.0;
 		const Lin FieldDust(std::max(0.0, D.FieldDust[0]), std::max(0.0, D.FieldDust[1]), std::max(0.0, D.FieldDust[2]));
 		const double LowerThird = std::max(High / 3.0, 0.6);
-		// (the burnt coat's three colours: her soot, the model's one burnt colour as it was; rust from a dark red-brown
-		// to an orange, about 105, 62, 40 between them; ash grey, about 115, 110, 104)
+		// (the burnt coat's three colours: her soot, BurntColour; the scale a fire leaves on steel, from a dark brown to a
+		// dull red-brown; ash grey. Quieter than the brief's of 25 November since 26 December: filmed in the sun its orange
+		// read as red lead and its ash as white camouflage)
 		const Lin SootBlack = FromPicture(BurntColour[0], BurntColour[1], BurntColour[2]);
-		const Lin RustDark = FromPicture(60, 42, 35), RustBright = FromPicture(112, 70, 46);
-		const Lin AshDark = FromPicture(101, 96, 91), AshPale = FromPicture(129, 124, 117);
+		const Lin RustDark = FromPicture(68, 53, 45), RustBright = FromPicture(108, 79, 60);
+		const Lin AshDark = FromPicture(90, 85, 80), AshPale = FromPicture(114, 108, 101);
 		// (how far a vent's smoke blackens her goes with her size, by her half width: a light tank is not all soot; and
 		// half as far on what is no longer than a motorcycle and its sidecar, a small fire with little to feed it)
 		double HalfWide = 0.0, HalfLong = 0.0;
