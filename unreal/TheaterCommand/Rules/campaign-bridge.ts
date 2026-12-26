@@ -161,7 +161,7 @@ import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwa
 import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
 import { setWayOver, wayOverHelp, wayOverOn } from '../../../src/campaign/wayoverrule';
 import { isleKeepHelp, isleKeepOn, setIsleKeep } from '../../../src/campaign/islekeep';
-import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
+import { frontierHelp, frontierOn, frontierReadings, frontierStanding, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { quietList, quietPlacesAt, quietView, endSilence, hush, setSilenceRule, silenceOn, silenceText, whyNotHush } from '../../../src/campaign/radiosilence';
@@ -8412,6 +8412,58 @@ function gatherRows(s: Game): TodoRow[] {
   });
 }
 
+/**
+ * The rows of the chief's list while an army his frontier posts have warned him of still stands there and the country is
+ * at peace with him (frontier.ts frontierStanding). (The second night of whole campaigns, 26 December 2026: the Soviet
+ * Union, April 1941. A card said that 39 German corps stood within two marches; the list had one row, "NEXT AIM: A BIGGER
+ * ARMY"; a month later eleven provinces were gone, Kiev among them, where nobody had stood.) It says how many, where, and
+ * how many of his face them, and names a town just behind that frontier that nobody holds; a press shows him that town.
+ * A country whose war on him his staff can date has its own row (gatherRows), and one whose whole army is less than half
+ * of his has none. Left alone it folds (warnsOff), and is news again when the army grows.
+ */
+const BORDER_ROWS = 2, BORDER_DEEP = 2, BORDER_MATCH = 0.5, BORDER_GRAVE = 0.8;
+function borderRows(s: Game, listed: readonly TodoRow[]): TodoRow[] {
+  const me = s.human;
+  if (!me) return [];
+  const stands = new Set(frontierStanding(s).map((x) => x.nat));
+  if (!stands.size) return [];
+  const dated = new Set(gatheringOnPlayer(s).map((G) => G.nat));
+  // (Four Colombian corps beside Panama are no danger to America, at war with Japan: only an army that is some match for his.)
+  const share = (x: string): number => fieldArmy(s, x) / Math.max(1, fieldArmy(s, me));
+  // (One that demands ground of his has its row already.)
+  const named = (x: string): boolean => { const NAME = s.nations[x].name.toUpperCase(); return listed.some((r) => r.t.includes(NAME)); };
+  return frontierReadings(s, me).filter((r) => stands.has(r.nat) && !dated.has(r.nat) && share(r.nat) >= BORDER_MATCH && !named(r.nat)).sort((a, b) => Number(share(b.nat) >= BORDER_GRAVE) - Number(share(a.nat) >= BORDER_GRAVE) || b.corps - a.corps).slice(0, BORDER_ROWS).map((r): TodoRow => {
+    const name = theName(s, r.nat), { name: bareName, adj } = s.nations[r.nat], NAME = bareName.toUpperCase();
+    const t = `${NAME}${/S$/.test(NAME) ? "'" : "'S"} ARMY ON YOUR FRONTIER`;
+    const at = r.places.slice(0, 2).map((id) => townName(s.regions[id]));
+    const beside = r.beside ? `, ${r.beside === r.corps ? 'all' : r.beside} of them right beside it${at.length ? ` at ${at.join(' and ')}` : ''}` : '';
+    const mine = r.mine ? `You have ${r.mine} corps on that frontier.` : 'You have no corps on that frontier.';
+    const open = bareTowns(s, me, r.nat);
+    const bare = open.length ? ` Nobody guards ${open.slice(0, 2).map((q) => townName(q)).join(' or ')}${open.length > 2 ? ', among others' : ''}, close behind it.` : '';
+    const pin = open[0] ?? s.regions.find((q) => q.ctrl === me && q.nb.some((j) => (r.places.length ? j === r.places[0] : s.regions[j].ctrl === r.nat)));
+    const cls = `border:${r.nat}`, row: TodoRow = {
+      k: pin ? `goto:${pin.id}` : 'page:moves', cls, n: r.corps,
+      t: t.length <= 34 ? t : 'AN ARMY ON YOUR FRONTIER', said: `${upFirst(name)} keeps an army on your frontier`,
+      tip: `${r.corps} ${adj} corps stand within two marches of your ground${beside}. ${mine}${bare} ${upFirst(name)} is at peace with you, and nobody can say what that army is for.${pin ? ` A press shows you ${townName(pin)}.` : ''}`,
+    };
+    // (Amber where that country's whole army is about as large as his, or larger; a smaller neighbour's takes no row from a full list.)
+    return share(r.nat) >= BORDER_GRAVE ? warnsOff({ ...row, tone: 1 }, cls, r.corps) : { ...row, late: true };
+  });
+}
+
+/** His towns of some worth no more than two provinces behind his frontier with a country where neither he nor a friend has a corps, the dearest first. */
+function bareTowns(s: Game, me: string, nat: string): Region[] {
+  let edge = s.regions.filter((q) => q.ctrl === me && q.nb.some((j) => s.regions[j].ctrl === nat));
+  const seen = new Set(edge.map((q) => q.id)), out: Region[] = [...edge];
+  for (let d = 0; d < BORDER_DEEP; d++) {
+    const next: Region[] = [];
+    for (const q of edge) for (const j of q.nb) if (s.regions[j].ctrl === me && !seen.has(j)) { seen.add(j); next.push(s.regions[j]); }
+    out.push(...next);
+    edge = next;
+  }
+  return out.filter((q) => q.vp >= 2 && !q.units.some((u) => !u.dead && u.kind !== 'fort')).sort((a, b) => b.vp - a.vp || a.id - b.id);
+}
+
 /** The row of the chief's list while a question is open, or null. */
 function annexRow(s: Game): TodoRow | null {
   const qs = annexQuestions(s);
@@ -9411,6 +9463,8 @@ function todoRows(s: Game): TodoRow[] {
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.
   try { const row = arrivedRow(s, new Set([...pictureGoalWarned(s).map((x) => x.region), ...out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1]))])); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, frontier.ts) An army beside his ground that his frontier posts have warned him of, though nobody can say what it is for.
+  try { out.push(...borderRows(s, out)); } catch { /* rules without the posts */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
   // (The playtest of 25 December 2026, on the mended OIL page: a fleet he sent into harbour from that page is not asked about while the oil is short.)

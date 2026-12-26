@@ -127,6 +127,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
   // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
+  // (The campaign playtest of 26 December 2026.) An army his frontier posts have warned him of: the card stopped the run the month it came.
+  { id: 'frontier', k: '^(goto:|page:moves$)', t: 'ARMY ON YOUR FRONTIER$', key: null, by: 'there', why: '' },
   // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
   // by itself, and names the place; so the row adds only the months in which an army there has grown.
   // (A town away from home that he has stood beside for longer, find 42 of the campaign's playtest, stopped it when it was new.)
