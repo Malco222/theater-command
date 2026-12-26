@@ -108,6 +108,10 @@ puts it into one.
   came now (`LayShip` in `SeaFoam.cpp`), break here and there, and are gone past 620 m. And a wake was one even painted band, since the ink's
   far form knew only how much foam there is: it is patchy (`Patchy` in `SeaFoamInk.inl`) until a picture point covers some three metres,
   where the picture's 41 m tile would show along a wake as the rungs of a ladder. Look at a turning column from 700 m and from 900 m up.
+- What the foam costs. In a big battle the ships' net is laid anew each picture on the game's own thread. What holds for both sides of a
+  row is reckoned once (`AbreastOf`), what the rows lie too far apart to show is not asked for (`Uneven`), and a point with nothing on it
+  or beside it is not lit (`Shade`). Astern, where her bow wave is gone (`bWave`), the outer half of a row is folded up at the wake's edge:
+  spread out clear, it was up to half of all that the graphics chip painted of the foam, for nothing. Samar in the cloud: 3.2 to 1.8 ms.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 - A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
