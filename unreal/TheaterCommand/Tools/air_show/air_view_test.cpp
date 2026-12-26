@@ -1,4 +1,4 @@
-// Which way the strategy camera looks at a fight between fighters (Battle/AirView; AIR-SCENE.md item 203, the Battle rules
+// Which way the strategy camera looks at a fight between fighters (Battle/AirView; AIR-SCENE.md item 210, the Battle rules
 // card's row "flyFightView"; 26 December 2026, the Mac's own pictures: a fighter squadron followed over the Rhineland, two
 // aircraft and a deck of cloud, in a battle of hundreds; Brian: "more realistic, and dramatic battles").
 //

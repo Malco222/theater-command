@@ -1194,7 +1194,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- Which way the strategy camera looks at a fight between fighters (AIR-SCENE.md item 203, release 2, 26 December 2026; the
+# ---- Which way the strategy camera looks at a fight between fighters (AIR-SCENE.md item 210, release 2, 26 December 2026; the
 # Mac's own pictures of a fighter squadron followed, two aircraft over a deck of cloud in a battle of hundreds; the row
 # flyFightView; Brian's "more realistic, and dramatic battles"). air_view_test, over every recorded raid, the camera as it was
 # beside the row on: more of the battle in the picture, seldom one or two alone, round her once in three quarters of a minute at
@@ -1217,7 +1217,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- Rough air (AIR-SCENE.md item 204, release 2, 26 December 2026; the row flyRoughAir; Brian's "make it more realistic, and
+# ---- Rough air (AIR-SCENE.md item 211, release 2, 26 December 2026; the row flyRoughAir; Brian's "make it more realistic, and
 # dramatic battles"). air_rough_test: the law (the gusts stand in the air, a burst brings up the wing over it, she is fought back
 # level, never more of it than there is room for, what is hers stays on her); over every recorded raid, the bombers ride by what
 # can be seen, no two are brought nearer than there is room for and nobody jumps; and the scene's side, read from its source. Four

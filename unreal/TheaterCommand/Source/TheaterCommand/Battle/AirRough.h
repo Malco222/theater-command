@@ -1,5 +1,5 @@
 // The rough air a formation flies through, and what a shell bursting close by does to it (release 2, the Battle rules card's
-// row "flyRoughAir", "Rough air and close bursts rock the planes"; AIR-SCENE.md item 204; Brian, 25 and 26 December 2026:
+// row "flyRoughAir", "Rough air and close bursts rock the planes"; AIR-SCENE.md item 211; Brian, 25 and 26 December 2026:
 // "make it realistic and cinimatic feeling", "make it more realistic, and dramatic battles").
 //
 // The flight core flies each aircraft as if the air stood still: forty-eight bombers go by as on rails, and a heavy shell

@@ -1,4 +1,4 @@
-// Which way the strategy camera looks at a fight between fighters (AIR-SCENE.md item 203, the row flyFightView; Battle/AirView
+// Which way the strategy camera looks at a fight between fighters (AIR-SCENE.md item 210, the row flyFightView; Battle/AirView
 // says how, and why). 26 December 2026, the Mac's own pictures: a fighter squadron followed over the Rhineland, two aircraft
 // and a deck of cloud, in a battle of hundreds.
 // AimEye asks FightViewLook for a turn and a tilt to lay over the player's own (Yaw and Pitch), and nothing else changes: what

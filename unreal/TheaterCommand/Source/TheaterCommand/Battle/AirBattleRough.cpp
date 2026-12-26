@@ -1,4 +1,4 @@
-// The rough air in the scene (AIR-SCENE.md item 204, the row flyRoughAir; Battle/AirRough says what it is, and why).
+// The rough air in the scene (AIR-SCENE.md item 211, the row flyRoughAir; Battle/AirRough says what it is, and why).
 // Each frame, once the show has been advanced and before its effects are played, RoughStep works out what the gusts, the
 // pilots' hands and the bursts close by lay over each aircraft; Draw stands each where RoughLaid says, and PlayEffects
 // plays what belongs to an aircraft, her guns, the strikes on her, her smoke, where RoughAt says, so that it stays on her.

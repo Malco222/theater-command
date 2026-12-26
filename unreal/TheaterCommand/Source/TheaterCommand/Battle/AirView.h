@@ -1,5 +1,5 @@
 // Which way the strategy camera looks at a fight between fighters (release 2, the Battle rules card's row "flyFightView",
-// "The camera looks into the fight"; AIR-SCENE.md item 203; Brian, 25 and 26 December 2026: "i want the air battles to be
+// "The camera looks into the fight"; AIR-SCENE.md item 210; Brian, 25 and 26 December 2026: "i want the air battles to be
 // grand and epic feeling", "more realistic, and dramatic battles").
 //
 // AirHold (item 146) says what the camera holds and how near it stands; which way it looks was the player's own turn, the
