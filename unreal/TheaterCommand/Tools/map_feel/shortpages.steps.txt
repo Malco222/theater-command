@@ -1,0 +1,58 @@
+# Short pages, 26 December 2026 (release 2, row shortpages; tc.UI.ShortPages). A page of the campaign opens with what matters
+# this month, and the rest of it waits behind MORE on a row, SHOW ALL under a list and HOW IT WORKS at the foot. In this saved
+# war SEA CROSSINGS opens with 200 words in place of 7,000. Nothing is taken off a page.
+# Run with the release 2 ship list and the row on (-TheaterShortPages where the list has it off), beside -TheaterShots=<folder>
+# -TheaterSteps=<this file>, in Brian's window (1441 by 878), with -TheaterWorld -TheaterFar (the saved war is of the whole
+# world) and -TheaterScreenSize=medium. Each step's picture is step-NNN.png.
+# Before pictures: the same file with -TheaterR2Without=shortpages. 007 is then the long page, and the presses on MORE, LESS,
+# SHOW ALL and the like read MISSING, which is right.
+# The OLDER step files of this folder were written for whole pages and may scroll to a button that now waits behind one of
+# these: run them with -TheaterR2Without=shortpages.
+# What only the Mac can say: that a page with a part opened keeps its place in the list and does not jump to its top, that
+# opening and shutting is quick, and that the low bars SHOW ALL and HOW IT WORKS look like part of the page.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/short-pages-steps-r2 pins them).
+
+# 001: Britain, April 1942, the war loaded
+load	feel7-far-uk-apr1942.save.json
+# 002-004: MENU, OPTIONS, then the shelf THE SCREEN
+press	MENU
+press	OPTIONS
+press	THE SCREEN
+# 005: its row brought into view. Must show "Map: short pages, the rest behind MORE"
+scroll-to	short pages, the rest behind MORE
+# 006: back to the war
+press	BACK TO THE WAR
+# 007: SEA CROSSINGS. Must show five crossings, the first "Gibraltar to Sardinia" with three lines and two buttons, NAME THIS
+# THE PLAN and MORE; a red warning stands whole under "Midway to Sapporo" and under "Ulithi to Palau"; after the fifth a low
+# bar SHOW ALL 19, and at the foot HOW IT WORKS with one button, THE CROSSINGS
+open-page	crossings
+# 008: MORE on the first. It now has 21 lines, from "The way: the Western Mediterranean" to its last, and its last button
+# reads LESS. The page has not moved
+press	MORE
+# 009: LESS: as in 007
+press	LESS
+# 010: SHOW ALL 19: all nineteen shores, and the page still stands where it stood
+press	SHOW ALL 19
+# 011, 012: its bar, now SHOW FEWER, brought into view and pressed: five again, with SHOW ALL 19 in sight and not the page's top
+scroll-to	SHOW FEWER
+press	SHOW FEWER
+# 013: the button under HOW IT WORKS: the text "Each figure is exact: do the thing and the danger is that number." stands under
+# its name, with PUT IT AWAY
+press	THE CROSSINGS
+# 014: YOUR STAFF. Under HOW DEEP YOU PLAY one row alone, "Theatre command  ·  Standard  ·  where you are", with CHANGE HOW
+# DEEP YOU PLAY; under THE HISTORY DIAL one row alone, with TURN THE DIAL
+open-page	staff
+# 015, 016: CHANGE HOW DEEP YOU PLAY brought into view and pressed: the three ways to play stand open, GO TO FIELD COMMAND and
+# GO TO SUPREME COMMAND on the two he is not in, PUT THE OTHERS AWAY on his own
+scroll-to	CHANGE HOW DEEP YOU PLAY
+press	CHANGE HOW DEEP YOU PLAY
+# 017: put away again
+press	PUT THE OTHERS AWAY
+# 018: SPIES. Each agent with one line or two and the orders given often; the service's file shows its four newest lines and a bar SHOW ALL
+# 10; at the foot seven buttons under HOW IT WORKS, from ABOUT THIS PAGE to RADIO-DETECTION VANS
+open-page	spies
+# 019: SEA CROSSINGS once more: the text he opened in 013 still stands open, the list is short
+open-page	crossings
+# 020: Esc: the map
+close
