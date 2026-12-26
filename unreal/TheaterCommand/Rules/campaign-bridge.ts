@@ -111,7 +111,7 @@ import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { FULL_RESERVE, MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles, riflesStand } from '../../../src/campaign/rifles';
-import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -6364,7 +6364,7 @@ function endMonth() {
       const goal = goalOf(s, me.id, key);
       if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
       const checks = goalChecks(s, me.id, goal);
-      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalWhen(goal, (t: number) => turnToDate(t).label)}.`);
+      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalDue(s, me.id, goal)}.`);
       break;
     }
     const months = s.turn - 1;
@@ -11406,6 +11406,26 @@ function nextAimRule(s: Game, on: boolean): { ok: boolean; note: string } {
   };
 }
 
+/**
+ * How long a campaign gives in this war, in words. One whose clock is a war (the Soviet Union's short one: Goal.war) is
+ * decided later where that war came late, and after so many months of it where it has not come. (26 December 2026: the
+ * page, New Year's review and the staff's note on goals gave history's month, and the chief's list the true one.)
+ */
+const goalDue = (s: Game, me: string, goal: Goal): string =>
+  goalWhen(goal, (turn) => turnToDate(turn).label, goalEndsIn(s, me, goal), goal.war ? theName(s, goal.war.with) : '');
+
+/**
+ * Why a campaign is lost, for the page. (26 December 2026: a Germany that held Berlin, Warsaw and Paris in 1944 read three
+ * ticks under "Lost: its time ran out, or the country fell.", and which of the two it was the game knows.)
+ */
+function goalLostWhy(s: Game, me: string, goal: Goal, key: GoalKey, done: boolean): string {
+  const n = s.nations[me], end = goalEndsIn(s, me, goal);
+  if (key === 'bold' && n?.alive) return 'Not taken up: its time ran out.';
+  if (!n?.alive && !(goal.outlast === undefined && (n?.fellOn?.turn ?? s.turn) > end)) return 'Lost: the country fell first.';
+  if (goal.outlast !== undefined || !Number.isFinite(end) || s.turn <= end) return 'Lost: its time ran out.';
+  return `Lost: its time ran out ${goal.until !== undefined ? `when ${turnToDate(end + 1).label} opened` : `at the end of ${turnToDate(end).label}`}${done ? '. All of it is yours today, but too late' : ''}.`;
+}
+
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
   // (The playtest of 22 December 2026: after the fall the page answered nothing, so what had been won could not be read.)
@@ -11413,7 +11433,6 @@ function goalsPage(s: Game): Page | null {
   const me = s.human ?? playerLost(s) ?? fallenNation;
   if (!me || !s.nations[me]) return null;
   const gone = !s.human;
-  const date = (turn: number): string => turnToDate(turn).label;
   const sections: Page['sections'] = [];
   let open = 0, wonAny = 0;
   for (const key of GOAL_KEYS) {
@@ -11424,12 +11443,12 @@ function goalsPage(s: Game): Page | null {
     const checks = goalChecks(s, me, goal);
     const done = checks.filter((c) => c.done).length;
     // (This month is still his to play, so it counts, as it does for the next aim beside it.)
-    const left = goalEnds(goal) - s.turn + 1;
+    const left = goalEndsIn(s, me, goal) - s.turn + 1;
     if (state === 'open') open++;
     if (state === 'won') wonAny++;
-    const standing = state === 'won' ? 'Won.' : state === 'lost' ? (key === 'bold' && s.nations[me]?.alive ? 'Not taken up: its time ran out.' : 'Lost: its time ran out, or the country fell.')
+    const standing = state === 'won' ? 'Won.' : state === 'lost' ? goalLostWhy(s, me, goal, key, done === checks.length)
       : state === 'out' ? (barred && goal.trade?.length ? 'Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS.' : 'Not in play in this campaign.')
-      : `${done} of ${checks.length} done, ${goalWhen(goal, date)}${goal.outlast === undefined && left > 0 ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
+      : `${done} of ${checks.length} done, ${goalDue(s, me, goal)}${goal.outlast === undefined && left > 0 && Number.isFinite(left) ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
     sections.push({
       heading: `THE ${GOAL_NAME[key].toUpperCase()}  \u00B7  ${goal.title.toUpperCase()}`,
       text: `${goal.text}${key === 'bold' && state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it.' : ''}\n${standing}`,
@@ -17205,7 +17224,7 @@ function lessonGoal(s: Game): Record<string, string> | undefined {
   for (const key of ['short', 'long'] as const) {
     const goal = goalState(s, key) === 'open' ? goalOf(s, me, key) : undefined;
     if (!goal || goalBarred(s, me, goal)) continue;
-    const when = goalWhen(goal, (turn) => turnToDate(turn).label);
+    const when = goalDue(s, me, goal);
     return { goal: GOAL_NAME[key], when: goal.until === undefined && goal.outlast === undefined ? `must be won ${when}` : `is ${when}` };
   }
   return undefined;

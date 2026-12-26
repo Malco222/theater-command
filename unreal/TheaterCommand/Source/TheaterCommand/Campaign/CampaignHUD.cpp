@@ -15844,6 +15844,13 @@ namespace
 			{
 				return;
 			}
+			if (bNote && Controller->GetLessonNote().Id == TEXT("game:arms") && (Controller->IsArsenalStrip() || Controller->IsLessonBesideCard()))
+			{
+				// (The note on tanks and planes points at nothing on a card: it stood beside every page as a strip of three
+				// words to the line. It waits unseen, and is back at its home the moment the page closes. 26 December 2026.)
+				Controller->SetLessonNoteHidden(true);
+				return;
+			}
 			const double K = 0.9;
 			const FVector2D Screen = ScreenRoot->GetTickSpaceGeometry().GetLocalSize();
 			if (Controller->IsArsenalStrip() && !Controller->IsPageOpen() && !Controller->GetDocument().bValid)
