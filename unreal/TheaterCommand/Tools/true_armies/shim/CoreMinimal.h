@@ -806,14 +806,6 @@ struct FIntRect
 	FIntRect(int32 a, int32 b, int32 c, int32 d) : Min(a, b), Max(c, d) {}
 };
 inline const FIntPoint FIntPoint::ZeroValue;
-
-struct FIntRect
-{
-	FIntPoint Min, Max;
-	FIntRect() = default;
-	FIntRect(FIntPoint A, FIntPoint B) : Min(A), Max(B) {}
-	FIntRect(int32 X0, int32 Y0, int32 X1, int32 Y1) : Min(X0, Y0), Max(X1, Y1) {}
-};
 struct FBox2D
 {
 	FVector2D Min, Max;

@@ -29,6 +29,7 @@ import data from '../../data/campaign/stafffog.json';
 import type { Corps, Game, Region } from './types';
 import { allied, atWar } from './game';
 import { INTEL, SIGHT, armyKnown, divisionsBand, fogOn, photographedBy, sightOf, strengthBand } from './intel';
+import { lookAt } from './look';
 import { techMul } from './research';
 import { hushed, lostTrack } from './radiosilence';
 
@@ -177,9 +178,16 @@ export interface StaffEye {
 /** A staff's eye for this reading, or null where it reads the true map (the switch off, the player's country, the fog lifted). */
 export function staffEye(g: Game, nat: string, character: StaffCharacter): StaffEye | null {
   if (!underFog(g, nat)) return null;
-  const K = eyesNow !== null && eyesNow.g === g ? eyesNow : null;
-  if (!K) return freshEye(g, nat, character);
-  const k = `${nat}|${character}`;
+  const K = eyesNow !== null && eyesNow.g === g ? eyesNow : null, k = `${nat}|${character}`;
+  if (!K) {
+    // (Speed, 26 December 2026: in one look at the war, a picture or a page of the player's, a staff has the one eye. The
+    // chief's list asked for a new one for every shore a landing can sail for, and PEACE for every price.)
+    const L = lookAt(g);
+    if (!L) return freshEye(g, nat, character);
+    const eye = L.once(`staff eye ${k}`, () => freshEye(g, nat, character));
+    if (EYES_CHECK) eyeChecked(g, eye, character);
+    return eye;
+  }
   let eye = K.eyes.get(k);
   if (!eye) K.eyes.set(k, (eye = freshEye(g, nat, character)));
   else if (EYES_CHECK) eyeChecked(g, eye, character);

@@ -790,16 +790,21 @@ const pictureStores = (s: Game): ReturnType<typeof depots> => inPicture(s, 'stor
 /** A nation's ledger, and the towns' share of his: a board asked for the same books some seven times over, each a walk of every province. */
 const pictureLedger = (s: Game, nat: string): ReturnType<typeof ledgerOf> => inPicture(s, `ledger:${nat}`, () => ledgerOf(s, nat));
 const pictureTownBooks = (s: Game): ReturnType<typeof townBooks> => inPicture(s, 'townbooks', () => townBooks(s, s.human ?? '', pictureLedger(s, s.human ?? '')));
+/** What his towns are to make up for: the farms that would cover the supplies he runs short of, and whether his men are short. */
+const townsShort = (s: Game): { farms: number; men: boolean } => {
+  let farms = 0, men = false;
+  try { const v = pictureStores(s), each = civicLine('farm')?.sup ?? 0; if (v && each && dryOf(v, 'sup') > 0 && v.sup.net < 0) farms = Math.ceil(-v.sup.net / each - 1e-9); } catch { farms = 0; }
+  try { const m = pictureMen(s); men = m?.word === 'Short' || m?.word === 'Spent'; } catch { men = false; }
+  return { farms, men };
+};
 /**
  * (The campaign playtest of 24 December 2026, find 5: "110 TOWNS CAN BUILD", and nothing said which was worth its price.)
  * The buildings worth their price in his towns, and what each card says of the one it offers: how soon it pays back by
  * the month's own books, or what it brings that he is short of (townworth.ts). Worked out once a picture, like the rest.
  */
 const worthNow = (s: Game, works: boolean): ReturnType<typeof townsWorth> => {
-  const me = s.human ?? '';
-  let farms = 0, men = false, factory: FactoryOffer | null = null;
-  try { const v = pictureStores(s), each = civicLine('farm')?.sup ?? 0; if (v && each && dryOf(v, 'sup') > 0 && v.sup.net < 0) farms = Math.ceil(-v.sup.net / each - 1e-9); } catch { farms = 0; }
-  try { const m = pictureMen(s); men = m?.word === 'Short' || m?.word === 'Spent'; } catch { men = false; }
+  const me = s.human ?? '', { farms, men } = townsShort(s);
+  let factory: FactoryOffer | null = null;
   // (A factory where the arsenal would put one, the capital, asked for only where it opens the way to tanks or could pay.)
   try {
     const cap = s.nations[me]?.capital ?? -1, base = works ? pictureOffers(s).find((o) => o.key === 'work:factory') : undefined;
@@ -843,6 +848,17 @@ const planPressed = (s: Game): boolean => planMonth?.nat === s.human && planMont
 // building it offers and once more for the one to press first. A reading like the rest, so once a picture.)
 const pictureWorthPlain = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth:plain', () => worthNow(s, false));
 const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'worth:said', () => offerWords(s, s.human ?? '', pictureWorthPlain(s), s.human && s.nations[s.human]?.alive && budgeted(s) ? pictureTownBooks(s) : null));
+/**
+ * (Speed, 26 December 2026: a click on a town looked at every town of his for the card of this one, half of the click's
+ * time.) The part of that list that is this town's, and its words. Which farms cover a shortage is settled among all his
+ * towns, the cheapest first: there the whole list is asked.
+ */
+const pictureWorthAt = (s: Game, r: Region): ReturnType<typeof townsWorth> => inPicture(s, `worth:at:${r.id}`, () => {
+  const me = s.human ?? '', needs = townsShort(s);
+  if (needs.farms > 0) return pictureWorthPlain(s);
+  return townsWorth(s, me, needs, null, s.nations[me]?.alive && budgeted(s) ? lookAtTowns(s, me, needs, pictureTownBooks(s), r) : null);
+});
+const pictureWordsAt = (s: Game, r: Region): ReturnType<typeof offerWords> => inPicture(s, `worth:said:${r.id}`, () => offerWords(s, s.human ?? '', pictureWorthAt(s, r), s.human && s.nations[s.human]?.alive && budgeted(s) ? pictureTownBooks(s) : null));
 /** How each of the two stands (runningdry.ts), from how it stood as this month opened (todoStood, noteTodoOpened). */
 const STOCKS = ['oil', 'sup'] as const;
 const dryOf = (v: ReturnType<typeof depots>, good: (typeof STOCKS)[number]): DryState => (v ? dryState(v[good], todoStood[`dry:${good}`] ?? 0) : 0);
@@ -6985,13 +7001,13 @@ function provinceCard(id: number) {
         // The same as things to draw: every plot with what stands on it, and every line that could be built or raised.
         size: t.size,
         plots: t.plots.map((p) => ({ line: p.line ?? '', no: lineNo(p.line), name: p.line ? p.name : 'Free plot', label: p.line ? p.label : '', level: p.level, building: p.building, due: p.building && p.due >= 0 ? turnToDate(p.due).label : '', does: p.does })),
-        offers: t.offers.map((o) => ({ line: o.line, no: lineNo(o.line), name: o.name, label: o.label, level: o.level, has: o.has, cost: shown(o.cost), months: o.months, effect: t.mine ? pictureWords(s)(r.id, o.line, o.cost, o.effect).said : o.effect, blurb: o.blurb, why: !humanUp(s) || onEve(s) ? 'It is not your month.' : o.why ?? '', ...queueOf_(o.line) })), // (find 5 of 24 December 2026: how soon it pays back, before what it does)
+        offers: t.offers.map((o) => ({ line: o.line, no: lineNo(o.line), name: o.name, label: o.label, level: o.level, has: o.has, cost: shown(o.cost), months: o.months, effect: t.mine ? pictureWordsAt(s, r)(r.id, o.line, o.cost, o.effect).said : o.effect, blurb: o.blurb, why: !humanUp(s) || onEve(s) ? 'It is not your month.' : o.why ?? '', ...queueOf_(o.line) })), // (find 5 of 24 December 2026: how soon it pays back, before what it does)
         // (Release 2, build from the map: the UI director's fix 5) The building the staff would put up here next (the
         // board's pick, civicAdvice), so the province panel can offer it in one press; and what is queued here, in a line.
         best: (() => {
           if (!t.mine || !s.human) return '';
           // (Find 5 of the campaign playtest of 24 December 2026: what is worth its price here comes before the staff's own order.)
-          const rank = [...pictureWorthPlain(s).all.filter((o) => o.region === r.id).map((o) => o.line), ...civicAdvice(s, s.human).lines];
+          const rank = [...pictureWorthAt(s, r).all.filter((o) => o.region === r.id).map((o) => o.line), ...civicAdvice(s, s.human).lines];
           const open = t.offers.filter((o) => o.why === null || o.poor || queueOf_(o.line).queue).sort((a, b) => rank.indexOf(a.line) - rank.indexOf(b.line));
           return open[0]?.line ?? '';
         })(),

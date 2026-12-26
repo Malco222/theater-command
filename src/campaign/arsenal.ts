@@ -729,7 +729,10 @@ const POOR = 'The treasury cannot cover it.';
  */
 export function offers(g: Game, nat: string, sel = -1): Offer[] {
   // (Release 2, wider.ts: a refusal for want of men says where more can be called up. As it was with that switch off.)
-  return listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
+  const list = (): Offer[] => listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
+  // (Speed, 26 December 2026: a province's card asked for this list four times over, the BUILD screen five. Once a look, look.ts.)
+  const L = lookAt(g);
+  return L ? L.once(`offers ${nat} ${sel}`, list) : list();
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
