@@ -136,6 +136,25 @@ bool AAirStage::CrewForesees(int32 Id, double Every, int32 Many, double GongIn, 
 	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Foresee(Id, Every, Many, GongIn, Out);
 }
 
+bool AAirStage::CrewSuffers(int32 Id, double Every, int32 Many, std::vector<std::vector<ShipCrew::Foreseen>>& Out, ShipCrew::Hurt& OutHurt) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->bCrew || !Crews.IsValid())
+	{
+		return false;
+	}
+	return Every > 0.0 ? Crews->Men().Foresee(Id, Every, Many, -1.0, Out, &OutHurt) : Crews->Men().HurtNow(Id, OutHurt);
+}
+
+void AAirStage::FlamesOn(int32 Id, double Now, TArray<FVector>& Out) const
+{
+	Looks.FiresAt(Id, Now, Out);
+	for (FVector& Each : Out)
+	{
+		Each = FVector(-Each.X, -Each.Y, Each.Z);
+	}
+}
+
 void AAirStage::LayCrew(FShip& Ship)
 {
 	const ShipDecks::Grid* Decks = DecksOf(Ship);

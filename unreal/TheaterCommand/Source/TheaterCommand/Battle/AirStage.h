@@ -569,6 +569,11 @@ public:
 	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
 	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */
 	bool CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const;
+	/** The same for a ship that was hit, and besides where the last blow burst on her and where her fire parties will stand; Every 0:
+	 * only that, as it is now. Her own frame, as her men have it: ahead of amidships, to starboard, up. */
+	bool CrewSuffers(int32 Id, double Every, int32 Many, std::vector<std::vector<ShipCrew::Foreseen>>& Out, ShipCrew::Hurt& OutHurt) const;
+	/** Where flames stand on her now, in that frame. */
+	void FlamesOn(int32 Id, double Now, TArray<FVector>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
 	/** Ship Id's finest form is kept at hand, however small she is in the picture: a film is about to go aboard her (AboardOf).

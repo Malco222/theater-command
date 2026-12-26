@@ -110,7 +110,7 @@ namespace AboardBench
 			for (const FreeEye::Vec& Muzzle : Gun.Muzzles)
 			{
 				const FreeEye::Vec Is = Muzzle - Gun.Pivot;
-				Out.push_back({ Gun.Pivot + FreeEye::Vec{ Is.X * std::cos(Off) - Is.Y * std::sin(Off), Is.X * std::sin(Off) + Is.Y * std::cos(Off), Is.Z }, { std::cos(Way), std::sin(Way), 0.0 }, std::clamp(0.055 * Her.Long, 4.0, 16.0) });
+				Out.push_back({ Gun.Pivot + FreeEye::Vec{ Is.X * std::cos(Off) - Is.Y * std::sin(Off), Is.X * std::sin(Off) + Is.Y * std::cos(Off), Is.Z }, { std::cos(Way), std::sin(Way), 0.0 }, std::clamp(0.055 * Her.Long, 4.0, 16.0), Gun.Pivot, Gun.Turns.Rest });
 			}
 		}
 	}

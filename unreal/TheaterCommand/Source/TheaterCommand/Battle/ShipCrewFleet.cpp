@@ -322,7 +322,26 @@ namespace ShipCrew
 		return !Out.empty();
 	}
 
-	bool Fleet::Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out)
+	void Fleet::HurtOf(const Aboard& Her, Hurt& Out)
+	{
+		Out = Hurt();
+		double When = 0.0;
+		Out.bStruck = Her.Men.Struck(Out.Burst, When, Out.Hard);
+		Out.Ago = Her.Clock - When;
+		std::vector<Crew::Fight> All;
+		Her.Men.Fights(All);
+		for (const Crew::Fight& One : All) Out.Parties.push_back({ One.Fire, One.Front, One.Back, One.Hands, One.Water > 0.3 ? 0.0 : -1.0, One.Until - Her.Clock });
+	}
+
+	bool Fleet::HurtNow(int Id, Hurt& Out) const
+	{
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun() || Lost(Id)) return false;
+		HurtOf(It->second, Out);
+		return true;
+	}
+
+	bool Fleet::Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out, Hurt* OutHurt)
 	{
 		Out.clear();
 		const auto It = Ships.find(Id);
@@ -337,9 +356,28 @@ namespace ShipCrew
 			const auto After = std::find_if(Her.Told.begin(), Her.Told.end(), [&Gong](const Happening& H) { return H.At > Gong.At; });
 			Her.Told.insert(After, Gong);
 		}
+		std::map<double, double> Plays; // (by when a party was sent: its water)
 		for (int K = 0; K <= Many; ++K)
 		{
 			Play(Her, Clock + K * Every);
+			if (OutHurt)
+			{
+				Hurt Now;
+				HurtOf(Her, Now);
+				for (const Hurt::Party& P : Now.Parties)
+					if (P.Plays >= 0.0) Plays.try_emplace(P.Front.X * 1000.0 + P.Front.Y, K * Every);
+				if (K == Many)
+				{
+					*OutHurt = Now;
+					OutHurt->Ago -= Many * Every;
+					for (Hurt::Party& P : OutHurt->Parties)
+					{
+						const auto From = Plays.find(P.Front.X * 1000.0 + P.Front.Y);
+						P.Plays = From == Plays.end() ? -1.0 : From->second;
+						P.Stays += Many * Every;
+					}
+				}
+			}
 			std::vector<Foreseen>& Then = Out.emplace_back();
 			const std::vector<Man>& Hands = Her.Men.Men();
 			for (size_t M = 0; M < Hands.size(); ++M)

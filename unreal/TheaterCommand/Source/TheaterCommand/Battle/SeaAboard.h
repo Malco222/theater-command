@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/SeaDamage.h"
 #include "Battle/SeaDirector.h"
 #include "Battle/SeaRush.h"
 #include "Battle/SeaSoak.h"
@@ -96,6 +97,10 @@ namespace SeaAboard
 		std::function<void(std::vector<SeaSoak::Barrel>& Out)> Barrels; // those of her turrets as they lie now; empty: not known
 		// Where her men will be from now on, as ShipCrew::Fleet::Foresee; empty or false: not known.
 		std::function<bool(double Every, int Many, double GongIn, SeaRush::Crew& Out)> Foresee;
+		// The same, with what the last blow did to her and where her fire parties will stand (Every 0: as it is now, nothing foreseen);
+		// and where flames stand on her now, her own frame. Empty: she is not filmed from her deck as she is hit.
+		std::function<bool(double Every, int Many, SeaRush::Crew& Out, ShipCrew::Hurt& OutHurt)> Suffers;
+		std::function<void(std::vector<Vec>& Out)> Flames;
 		SeaDirector::Aboard::Frame Lies;
 	};
 
@@ -147,6 +152,15 @@ namespace SeaAboard
 	 * that shows the column, the water and her men best. */
 	bool ByWater(const Her& Ship, const SeaDirector::Aboard::Water& Is, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Stand& Out);
 
+	/** On her deck in the moment a shell bursts on her, from one of those places too. False where she was not struck just now. */
+	bool ByBlow(const Her& Ship, const SeaDirector::Aboard::Hit& Is, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Stand& Out);
+	/** Flames stand so near to what a fire party plays its water on: farther off it is out, or never was one. Metres. */
+	inline constexpr double Fought = 9.0;
+	/** How many of her fire parties play water on flames now. */
+	int HosesOf(const Her& Ship);
+	/** Beside one of them or behind it. */
+	bool ByHoses(const Her& Ship, const SeaDirector::Aboard::Hit& Is, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Stand& Out);
+
 	/** What the scene hands the director (Director::Men). */
 	class Men : public SeaDirector::Aboard
 	{
@@ -166,6 +180,9 @@ namespace SeaAboard
 		bool ByRail(int Key, int Side, const Vec& Sun, unsigned Turn, Rail& Out) const override;
 		bool Holds(int Key, int Gun, const Vec& Eye, Held& Out) const override;
 		bool ByWater(int Key, const Water& Is, const Vec& Sun, unsigned Turn, Stand& Out) const override;
+		bool ByBlow(int Key, const Hit& Is, const Vec& Sun, unsigned Turn, Stand& Out) const override;
+		int Hoses(int Key) const override;
+		bool ByHoses(int Key, const Hit& Is, const Vec& Sun, unsigned Turn, Stand& Out) const override;
 
 	private:
 		struct Burst

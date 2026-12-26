@@ -409,6 +409,43 @@ One bow at most every 28 seconds of film and one deck every 42; one bow in the q
 seconds (after 26 the rise over the fleets takes 7 seconds, not 10: the battle is what everyone waits for), none above one and a
 half times the pace. Off, neither is looked for.
 
+### Struck, from her own deck (row `seadamage`, `-TheaterSeaDamage=1`, OFF until the owner has said yes; only with `seaaboard` and `crewstations` ON)
+
+Until 26 December no picture of the film showed a hit from aboard, or the men who fight its fire, though the crews had acted both
+out since `deckcrew`: every hit was seen from the sea, a flash on a gray side. Two shots (`Battle/SeaDamage`):
+
+- **Struck aboard** (`Blow`). A shell or a bomb bursts on her and the cut is to her deck in that very frame, the burst 14 to 40 m off,
+  60 degrees wide, 6.6 seconds: it holds on the burst for a breath and a half, then turns for 3 to the men who were thrown down.
+- **Fire party** (`Hoses`). Behind the men on a hose, or beside them, as their water goes into the fire: 52 degrees, 7 seconds, drawing in.
+
+**The crews say what happened** (`ShipCrew::Fleet::Foresee` with a `Hurt`): where the last blow burst and how hard, what each fire party
+fights, where the man at the nozzle will stand, who is behind him, and from when to when the water plays. The stage says where flames
+still stand on her (`FShipLooks::FiresAt`): a party that plays on bare planks is no picture.
+
+**A hit's fire burned elsewhere than its burst.** The places of a look's steps are words, and "deck" is anywhere along her, drawn anew for
+each step: the fire stood up to 80 m from the burst that set it, and the men, who had seen the burst, played their water on
+nothing. `FShipLooks` now takes the burst's own draw for the steps of the same word that follow within two seconds. That is a repair
+and has no switch.
+
+**Where it stands** (`Judge`). For a burst, the stands that were baked for the men's run (`SeaRush.json`); for a hose, sixteen places about
+the men besides, each with what stands every way from it found on the spot by her decks' heights (`Around`). Those heights know her
+as she was built: they have every great gun stowed, and no masts and no light guns at all. The first pictures were half a turned gun
+house, or stood against one. So the turrets as they are trained now, their barrels, the masts and the light guns' mounts are put
+into the picture of what stands every way (`GunsOf`, `Among`), and what counts is what is seen: the burst or the fire in the open,
+the men who lie or run, the nozzle and the water's whole way to the fire, no head cut off and none right before the glass, no
+bare wall close by, no post in the middle, the smoke going the other way, some sun on her. Where no place will do there is no shot.
+
+**What it costs.** Foresee plays her whole crew six and a half seconds ahead (0.7 ms in the cloud), and the search takes 2 to 5 more, only
+in the frame of a cut; a hose that finds no place is asked again after half a second. Who has a hose out is asked twice a second.
+
+**She may go down while it stands there.** Then it stays 3.2 seconds in all, unless she lies over, and the film goes on to her end from the sea:
+cut at once, such shots lasted half a second.
+
+One burst at most every 36 seconds of film and one hose every 40, not the same ship's hose again within 120, 13 seconds between a
+burst and a deck under water; none above one and a half times the pace. A battle of ten minutes has one to four of the first and one to four of
+the second among its sixty shots. `film_test`'s word `struck` holds them: the burst young and in the picture, hose and fire both in it
+all the while, men in it, clear of the great guns, not a black deck.
+
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
 It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of
@@ -442,7 +479,7 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
   picture, and that she goes at her own pace; word `all`, with the sailors' shots too; word `every`, with the water's as well
   (`wet`: with the water's alone): that the sheet foretold is thrown in the picture, that the water of the shell comes down in it
   and not on the glass, and that no great gun swings to within a metre of the camera; word `rides`, all of that with ships that
-  the waves carry (`hullsea`). It films 60 battles. Sixty others, drawn by lot, found what those had grown used to: before a
+  the waves carry (`hullsea`); word `struck`, with the hits and the hoses too (`seadamage`). It films 68 battles. Sixty others, drawn by lot, found what those had grown used to: before a
   larger change to the camera is called good, film some that it never saw.
   `end_test` holds `ShipEnd` to the poses the stage laid ships by before, and its acts, sides and last air to every kind of end.
 - `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
@@ -472,3 +509,6 @@ frames a second while it comes down. `Tools/sea_live/mac/water` is a battle for 
 For `seaopening`: the cut at BEGIN from the view over the fleet to three metres from a face (is the finest form there, are the
 men dressed, does the picture stand still?), and whether gong and men start together. `Tools/sea_live/mac/opening` is a battle
 for it.
+For `seadamage`: the burst from 14 to 40 m (does the fireball look like one from this near, is anything cut by the deck?), whether the men
+fall in the picture of the cut itself, the hose's water from two metres beside it, the fire's light on their backs, and how long the
+picture of the cut takes. Its pictures wait for the shots `struck-aboard` and `fire-party`; `Tools/sea_live/mac/struck` is a battle for it.

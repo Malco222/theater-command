@@ -289,6 +289,18 @@ namespace ShipCrew
 		/** How many of her men are at their posts by her light gun Gun now; none where she points and her gunner cannot follow. */
 		int At(int Gun) const { return Gun > 0 && static_cast<size_t>(Gun) < AtGuns.size() ? AtGuns[static_cast<size_t>(Gun)] : 0; }
 		const std::vector<Hose>& Hoses() const { return Lines; }
+		/** A fire party of hers, at its fire or on the way there: what it fights, where the man at the nozzle stands, the end of the
+		 * clear deck behind him that the hose comes along, how many they are; when it was sent and until when it stays; how much
+		 * water plays (0 to 1). */
+		struct Fight
+		{
+			Place Fire, Front, Back;
+			int Hands = 0;
+			double Since = 0.0, Until = 0.0, Water = 0.0;
+		};
+		void Fights(std::vector<Fight>& Out) const;
+		/** Where the last blow burst on her, when (her men's clock) and how hard. False: none has. */
+		bool Struck(Place& OutAt, double& OutWhen, double& OutHard) const { OutAt = BlowAt; OutWhen = BlowWhen; OutHard = BlowHard; return BlowWhen > -1.0e8; }
 		const std::vector<Rope>& Ropes() const { return Over; }
 
 	private:
@@ -309,6 +321,8 @@ namespace ShipCrew
 		std::vector<Went> Slid;   // since TakeWent
 		Place Vertical { 0.0, 0.0, 1.0 }; // the world's, in her own frame, as of the last Step
 		std::vector<Place> Burns; // where she was struck hard
+		Place BlowAt;             // where the last blow of any weight burst, and when
+		double BlowWhen = -1.0e9, BlowHard = 0.0;
 		std::vector<uint8_t> Taken[2];
 		std::vector<int> AtGuns; // by light gun: how many are at their posts there
 		struct Bearing

@@ -603,6 +603,8 @@ void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurs
 {
 	uint32 Mix = static_cast<uint32>(Fates::NameKey(Look.Key) ^ static_cast<uint64>(Id) * 2654435761ull ^ static_cast<uint64>(Due.Num() + 1) * 40503ull);
 	bool bPlaced = false; // (StruckAt: the first of its steps that is seen where the blow landed)
+	const Fates::Beat* Burst = nullptr; // (the last of its bursts so far, and its draw)
+	uint32 BurstMix = 0;
 	for (const Fates::Beat& Step : Look.Beats)
 	{
 		if (Step.Do == "list" || Step.Do == "right" || Step.Do == "trim" || Step.Do == "settle")
@@ -619,6 +621,17 @@ void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurs
 		D.Step = Step;
 		Mix = Mix * 1664525u + 1013904223u;
 		D.Mix = Mix >> 8;
+		// (what a burst set alight burns where it burst: "deck" is anywhere along her, drawn anew for each step, so the fire of a hit
+		// stood up to eighty metres from it, and her crew, who had seen the burst, played their hoses on bare planks)
+		if (Burst && Step.Do != "blast" && Step.Do != "column" && Step.At == Burst->At && Step.T <= Burst->T + 2.0)
+		{
+			D.Mix = BurstMix;
+		}
+		else if (Step.Do == "blast")
+		{
+			Burst = &Step;
+			BurstMix = D.Mix;
+		}
 		D.bShell = Weapon.rfind("shell_", 0) == 0;
 		D.bTorpedo = Weapon == "torpedo";
 		D.bHolds = Look.Key == "ship.armour_holds";
@@ -1365,6 +1378,18 @@ int32 FShipLooks::FiresOn(int32 Id, double Now) const
 		}
 	}
 	return Burning;
+}
+
+void FShipLooks::FiresAt(int32 Id, double Now, TArray<FVector>& Out) const
+{
+	Out.Reset();
+	for (const FRider& Rider : Riders)
+	{
+		if (Rider.Ship == Id && Rider.What == 0 && Rider.Stops > Now)
+		{
+			Out.Add(Rider.Mine);
+		}
+	}
 }
 
 int32 FShipLooks::FiresAll(double Now) const

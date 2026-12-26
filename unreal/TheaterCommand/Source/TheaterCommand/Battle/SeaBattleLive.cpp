@@ -367,7 +367,17 @@ void ASeaBattle::BoardShips()
 		Out.Lies.Ahead = Way(Hers.Ahead);
 		Out.Lies.Starboard = Way(Hers.Starboard);
 		Out.Lies.Up = Way(Hers.Up);
-		if (bSeaDrench)
+		if (bSeaDamage)
+		{
+			Out.Suffers = [this, Key](double Every, int Many, SeaRush::Crew& Then, ShipCrew::Hurt& Hurt) { return Stage && Stage->CrewSuffers(Key, Every, Many, Then, Hurt); };
+			Out.Flames = [this, Key](std::vector<SeaAboard::Vec>& Burn)
+			{
+				TArray<FVector> Are;
+				if (Stage) Stage->FlamesOn(Key, BattleT, Are);
+				for (const FVector& Each : Are) Burn.push_back(SeaAboard::Vec{ Each.X, Each.Y, Each.Z });
+			};
+		}
+		if (bSeaDrench || bSeaDamage)
 		{
 			// (a camera on her weather deck keeps clear of her great guns, wherever they are trained)
 			Out.Barrels = [this, Key, Lies = Out.Lies](std::vector<SeaSoak::Barrel>& Great)
@@ -390,7 +400,7 @@ void ASeaBattle::BoardShips()
 					for (const FVector& Muzzle : Muzzles)
 					{
 						const FVector Is = BoardOf(Muzzle);
-						Great.push_back({ Hers(Is - Middle), Hers((BoardOf(Muzzle + Bore * UnitsPerMetre) - Is).GetSafeNormal()), FMath::Clamp(0.055 * (Long ? *Long : 200.0), 4.0, 16.0) });
+						Great.push_back({ Hers(Is - Middle), Hers((BoardOf(Muzzle + Bore * UnitsPerMetre) - Is).GetSafeNormal()), FMath::Clamp(0.055 * (Long ? *Long : 200.0), 4.0, 16.0), SeaAboard::Vec{ Each.Fore, Each.Right, Each.Up }, Each.Rest });
 					}
 				}
 			};
@@ -540,6 +550,8 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 			// (a bow that goes into a sea, where the bows throw their filmed sheets; a deck under the water of a near miss, where the
 			// misses fling theirs over the ships)
 			L.Film.bPlunge = bSeaDrench && Weather.IsValid() && Effects.IsValid() && Effects->HasFilmWater();
+			// (a hit from her own deck, and her men at their hoses, where there are men)
+			L.Film.bDamage = bSeaDamage && FilmMen.IsValid();
 			L.Film.bDrench = bSeaDrench && bFlungWater && FilmMen.IsValid() && Effects.IsValid() && Effects->HasFilmFling();
 		}
 		Filmed = L.Film.Frame(In, BattleT);

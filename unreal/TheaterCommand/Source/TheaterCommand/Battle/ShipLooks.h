@@ -139,6 +139,8 @@ public:
 	/** Fires burning on her now, her looks' and the scene's own; AddFire counts one of the scene's own. */
 	int32 FiresOn(int32 Id, double Now) const;
 	void AddFire(int32 Id, double Until);
+	/** Where flames of those fires stand on her now, in her own frame (metres; as InWorld takes them). */
+	void FiresAt(int32 Id, double Now, TArray<FVector>& Out) const;
 	/** Lights a fire of the scene's own on her, Across metres wide, Share of her length from amidships (minus toward her bow):
 	 * on her deck there as she lies, riding with her and going under with her like any her looks light. bCounts: one of the
 	 * fires FiresOn counts (AddFire). */

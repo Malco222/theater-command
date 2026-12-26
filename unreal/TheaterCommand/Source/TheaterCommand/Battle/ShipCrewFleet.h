@@ -97,6 +97,23 @@ namespace ShipCrew
 		bool bDucks = false;  // he hunches under a blow or under water that comes down
 	};
 
+	/** What a blow has done to a ship's deck, as her men have it, for whoever films them: in her own frame. */
+	struct Hurt
+	{
+		bool bStruck = false; // a blow has burst on her, there, so many seconds ago
+		Place Burst;
+		double Ago = 0.0, Hard = 0.0; // (Hard: as Happening has it)
+		/** Her fire parties: what each fights, where the man at the nozzle stands, the end of the clear deck behind him, how many they are,
+		 * how many seconds from now its water plays (0: already; below 0: not in the time looked ahead) and until when it stays. */
+		struct Party
+		{
+			Place Fire, Front, Back;
+			int Hands = 0;
+			double Plays = -1.0, Stays = 0.0;
+		};
+		std::vector<Party> Parties;
+	};
+
 	/** What befell a ship, and when. */
 	struct Happening
 	{
@@ -220,8 +237,11 @@ namespace ShipCrew
 		bool DoorsOf(int Id, std::vector<DoorNow>& Out) const;
 		/** Where her men on deck will be, now and every Every seconds from now on, Many times more, if nothing befalls her; GongIn: she
 		 * is called to her stations so many seconds from now, if she has not been yet (below 0: she is not). Played on a copy of
-		 * them, so it is true but for what they decide by chance on the way. False: she has no crew here, or is lost. */
-		bool Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out);
+		 * them, so it is true but for what they decide by chance on the way. False: she has no crew here, or is lost.
+		 * OutHurt: where she was struck last, and where her fire parties will stand in that time. */
+		bool Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out, Hurt* OutHurt = nullptr);
+		/** The same as it is now, nothing played ahead: Plays is 0 where the water plays, else below 0. */
+		bool HurtNow(int Id, Hurt& Out) const;
 		/** Where they stand now: only the living who are at their posts there, and those walking round after her. False: not known,
 		 * she has not been seen yet. */
 		bool AtGun(int Id, int Gun, std::vector<GunHand>& Out) const;
@@ -314,6 +334,7 @@ namespace ShipCrew
 
 		double Roll();
 		void Play(Aboard& Her, double Now);
+		static void HurtOf(const Aboard& Her, Hurt& Out);
 		void Overboard(Aboard& Her, double Now);
 		void Swim(double Dt);
 		void Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, bool bCap, const Stance& Now, const Stance* Was) const;

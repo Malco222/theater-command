@@ -36,6 +36,9 @@
  * a ship's bow as she goes into a wave, which it knows two seconds ahead (Battle/SeaPlunge), and from her deck as a shell goes in
  * close beside her and its water comes down on her men (Battle/SeaSoak).
  *
+ * With bDamage and Men (the row "seadamage"; Battle/SEA-GRAND.md, "Struck, from her own deck") it is aboard a ship as a shell
+ * bursts on her, and beside the men who play their hoses on the fire after it (Battle/SeaDamage).
+ *
  * Every shot moves with what it shows and every change of shot is a clean cut. Plain C++, no engine: Tools/sea_director
  * films whole battles with it.
  */
@@ -74,6 +77,9 @@ namespace SeaDirector
 		// Only with bPlunge, and with bDrench and Men:
 		Plunge,    // from a boat that goes along low off her bow, as she goes into a sea and throws it aside
 		Drench,    // on her deck as a shell goes in beside her, and its water comes down on her
+		// Only with bDamage and Men:
+		Blow,      // on her deck in the moment a shell bursts on her, among the men it throws down
+		Hoses,     // over the shoulders of the men who fight her fire
 		Count
 	};
 	const char* NameOf(Kind What);
@@ -140,6 +146,20 @@ namespace SeaDirector
 		/** On her deck as that water comes down: it looks at the column first (Look0) and then where the water breaks (Look1). False:
 		 * no place shows it. */
 		virtual bool ByWater(int /*Key*/, const Water& /*Is*/, const Vec& /*Sun*/, unsigned /*Turn*/, Stand& /*Out*/) const { return false; }
+		/** What is known of a ship that has been hit, for a picture from her own deck: the way smoke goes over her (metres a second,
+		 * in her own frame), and where the last such pictures were made from, each in its own ship's frame. */
+		struct Hit
+		{
+			Vec Lee;
+			std::vector<Vec> Before;
+		};
+		/** On her deck in the moment a shell bursts on her: it looks at the burst first (Look0) and then after her men (Look1).
+		 * False: no place shows it, or she was not struck just now. */
+		virtual bool ByBlow(int /*Key*/, const Hit& /*Is*/, const Vec& /*Sun*/, unsigned /*Turn*/, Stand& /*Out*/) const { return false; }
+		/** How many of her fire parties play their water on a fire that burns now. Cheap: it is asked every frame. */
+		virtual int Hoses(int /*Key*/) const { return 0; }
+		/** Beside or behind one of them. */
+		virtual bool ByHoses(int /*Key*/, const Hit& /*Is*/, const Vec& /*Sun*/, unsigned /*Turn*/, Stand& /*Out*/) const { return false; }
 	};
 
 	/** How far the horizon leans in a picture made from her deck, degrees (SeaLiveEye::Shot::Roll): whoever holds the camera stands
@@ -181,6 +201,8 @@ namespace SeaDirector
 		/** The shots of the row "seadrench" (with bGrand): bows throw sheets of water (the row "seaspray"), and the water of a shell
 		 * that misses comes down on the ship beside it (the row "seafling"; with Men). */
 		bool bPlunge = false, bDrench = false;
+		/** The shots of the row "seadamage" (with bGrand and Men): a hit from her own deck, and her fire parties. */
+		bool bDamage = false;
 
 		bool Rolling() const { return bRolling; }
 		Kind Showing() const { return Now.What; }
@@ -195,7 +217,7 @@ namespace SeaDirector
 		int KeepsColumns() const
 		{
 			if (!bGrand || !bRolling) return 0;
-			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss || Now.What == Kind::Bracket || Now.What == Kind::Drench ? 6 : 3;
+			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss || Now.What == Kind::Bracket || Now.What == Kind::Drench || Now.What == Kind::Blow ? 6 : 3;
 		}
 		/** Those are kept for shells that fall within so many metres of the eye (SeaShow::ColumnRoom::KeptWithin): a long glass
 		 * stands far from the ship it shows. */
@@ -277,7 +299,7 @@ namespace SeaDirector
 			/** Bridge: metres to starboard of her middle line the camera stands (Ahead of her middle), and how far it looks down
 			 * (degrees); Bear is then off her bow and not from north. */
 			double Abeam = 0.0, Down = 0.0;
-			/** GunCrew, Drench, OverSide: the place aboard her; Drench: when the first of the water comes down (real seconds). */
+			/** GunCrew, Drench, Blow, Hoses, OverSide: the place aboard her; Drench: when the first of the water comes down (real seconds). */
 			Aboard::Stand Stand;
 			Aboard::Rail Rail;
 			double Wets = 0.0;
@@ -306,9 +328,11 @@ namespace SeaDirector
 		void Crews(const SeaLiveEye::Seen& In, std::vector<Beat>& Out) const;
 		/** The bows about to go into a sea, and the ships a shell has just gone in beside. */
 		void Seas(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
+		/** The ships struck in this moment, and those whose men fight a fire. */
+		void Hurts(const SeaLiveEye::Seen& In, std::vector<Beat>& Out) const;
 		/** What the water of that shell does to her (nothing: it does not reach her). */
 		static Aboard::Water WaterOn(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship, double X, double Y, double High);
-		/** Whether what it shows now may be left at once for the deck of a ship that is drenched. */
+		/** Whether what it shows now may be left at once for the deck of a ship that is drenched, or struck. */
 		bool Gives() const;
 		/** The ships going down whose last minute is on or near. */
 		void Dies(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
@@ -412,6 +436,20 @@ namespace SeaDirector
 		};
 		std::vector<Wet> Wets;
 		double SoughtAt = -1.0; // (the last frame, in seconds of film, in which a place aboard was sought for one)
+		/** The hits of this moment that her men feel; when a deck was last shown struck, and a hose (seconds of film); the ship each
+		 * was on, and where the last of them were made from (Aboard::Hit::Before). */
+		struct Landed
+		{
+			int Key = -1;
+			double T = 0.0, Size = 0.0;
+		};
+		std::vector<Landed> Blows;
+		double BlowAt = -1.0e9, HoseAt = -1.0e9, SoughtHose = -1.0e9, LookedHoses = -1.0e9;
+		std::vector<int> Hosing; // (whose parties fight a fire, looked at twice a second)
+		int BlowOn = -1, HoseOn = -1;
+		std::vector<Vec> BlownFrom, HosedFrom;
+		/** The way smoke goes over a ship's deck, in her own frame. */
+		static Vec LeeOf(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship, double Pace);
 		Aboard::Frame Deck;
 		unsigned Turn = 0;
 	};

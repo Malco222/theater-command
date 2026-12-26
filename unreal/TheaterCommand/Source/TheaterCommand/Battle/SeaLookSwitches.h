@@ -171,6 +171,9 @@ namespace SeaLookSwitches
 		// (and "Make the water missed shots dramatic", "Make the waves dynamic hitting the hull": a bow filmed as it goes into a sea,
 		// and a deck as the water of a near miss comes down on its men, Battle/SeaPlunge.h and Battle/SeaSoak.h)
 		{ "TheaterSeaDrench=", "0", "with Grand", "grand", true },
+		// (and "make it realistic and cinimatic feeling", "Keep going!": a hit seen from the deck it bursts on, and the men who play
+		// their hoses on its fire, Battle/SeaDamage.h)
+		{ "TheaterSeaDamage=", "0", "with Aboard", "grand", true },
 		// (a thought of our own, 26 December: each big ship's shells throw up water of their own colour, so that he can tell whose
 		// fall beside the enemy, Battle/SeaDye.h)
 		{ "TheaterSeaDye=", "0", "with Splashes", "splashes", true },

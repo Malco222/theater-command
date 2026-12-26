@@ -1819,6 +1819,9 @@ namespace ShipCrew
 	void Crew::Bursts(const Place& At, const Place& Own, int House, const Place& Deck, double Hard)
 	{
 		const double Kills = Hard >= 4.0 ? 2.0 : 1.4 + 1.1 * Hard, Shakes = 14.0 + 16.0 * Hard;
+		BlowAt = At;
+		BlowWhen = Clock;
+		BlowHard = Hard;
 		for (Man& M : All)
 		{
 			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope || M.State == Man::Is::OnSide) continue;
@@ -2597,6 +2600,27 @@ namespace ShipCrew
 			H.Onto = { P.Fire.X + 1.2 * std::sin(Clock * 0.8 + P.Since) * -S, P.Fire.Y + 1.2 * std::sin(Clock * 0.8 + P.Since) * C, P.Fire.Z + 0.6 };
 			H.Water = bStands ? std::clamp((First.Time - 0.8) / 1.2, 0.0, 1.0) * std::clamp((P.Until - Clock) / 1.5, 0.0, 1.0) : 0.0;
 			Lines.push_back(std::move(H));
+		}
+	}
+
+	void Crew::Fights(std::vector<Fight>& Out) const
+	{
+		Out.clear();
+		for (const Party& P : Parties)
+		{
+			if (bLost || P.Members.empty() || Clock > P.Until) continue;
+			const Man& First = All[static_cast<size_t>(P.Members.front())];
+			if (First.Team < 0 || First.State == Man::Is::Dead) continue;
+			Fight One;
+			One.Fire = P.Fire;
+			One.Front = P.Stand.front();
+			One.Back = P.Tap;
+			for (const int Who : P.Members) One.Hands += All[static_cast<size_t>(Who)].State == Man::Is::Dead ? 0 : 1;
+			One.Since = P.Since;
+			One.Until = P.Until;
+			// (as its hose has it, above)
+			One.Water = First.State == Man::Is::AtFire ? std::clamp((First.Time - 0.8) / 1.2, 0.0, 1.0) * std::clamp((P.Until - Clock) / 1.5, 0.0, 1.0) : 0.0;
+			Out.push_back(One);
 		}
 	}
 

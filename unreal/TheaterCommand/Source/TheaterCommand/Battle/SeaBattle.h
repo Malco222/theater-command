@@ -565,6 +565,9 @@ private:
 	 * (with -TheaterSeaSpray=1), and on a deck as the water of a near miss comes down on it (with -TheaterSeaFling=1 and
 	 * FilmMen). Off: neither shot. */
 	bool bSeaDrench = false;
+	/** And a hit from the deck it bursts on, and then the men who fight its fire (-TheaterSeaDamage=1, only with FilmMen and
+	 * bCrewStations; Battle/SEA-GRAND.md, "Struck, from her own deck"). Off: neither shot. */
+	bool bSeaDamage = false;
 	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
 	TSet<int32> CrewsLeaving;
 	double CrewsToldAt = -1.0;

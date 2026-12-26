@@ -2135,6 +2135,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDrench=1 refused: its shots are the grand film's, and -TheaterSeaGrand=1 is not on. Taken as off."));
 		}
 	}
+	// (and a hit filmed from her own deck, and the men who fight its fire: only among living crews that know their ways about her)
+	{
+		bool bRefused = false;
+		bSeaDamage = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaDamage=", FilmMen.IsValid() && bCrewStations, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDamage=1 refused: it films the living crews, and -TheaterSeaAboard=1 and -TheaterSeaCrewStations=1 are not both on. Taken as off."));
+		}
+	}
 	CrewsLeaving.Reset();
 	OverRail.Reset();
 	CrewsToldAt = -1.0;

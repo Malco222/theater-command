@@ -43,6 +43,9 @@ namespace SeaSoak
 	{
 		Vec Muzzle, Way;
 		double Long = 10.0;
+		// (where its house stands, and the way it points when stowed: degrees from her bow toward starboard)
+		Vec Pivot;
+		double Rest = 0.0;
 	};
 
 	/** Her deck's or a roof's height at a place of hers (the sea's where she has none): what stands between a place and the sun. */

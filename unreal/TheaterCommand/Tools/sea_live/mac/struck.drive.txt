@@ -1,0 +1,23 @@
+# Hits filmed from the deck they burst on, and the hose teams beside their fires (the row "seadamage", with "seagrand", "seaaboard"
+# and "crewstations"; Battle/SEA-GRAND.md, "Struck, from her own deck"), watched as a film from the start. The pictures wait for the
+# shots by their names (shot:, Battle/SeaLiveDrive.h), so each shows one whatever the frame rate: the frame of the cut, the burst
+# as it stands, the men as the camera comes down to them; a hose as it begins, and later.
+2.5                  picture 01-the-card
+4                    press begin
+5                    press film
+shot:fire-party      picture 02-the-cut-to-a-hose
+shot:fire-party+1.5  picture 03-its-water
+shot:fire-party+5    picture 04-its-water
+shot:struck-aboard   picture 05-the-cut-to-her-deck
+shot:struck-aboard+0.4 picture 06-the-burst
+shot:struck-aboard+1.2 picture 07-the-burst
+shot:struck-aboard+4 picture 08-the-men
+shot:struck-aboard   picture 09-another-hit
+shot:struck-aboard+0.6 picture 10-another-hit
+shot:struck-aboard+4 picture 11-another-hit
+shot:struck-aboard+0.6 picture 12-a-third-hit
+shot:struck-aboard+4 picture 13-a-third-hit
+shot:fire-party+1    picture 14-another-hose
+shot:fire-party+5    picture 15-another-hose
+shot:struck-aboard+0.6 picture 16-a-fourth-hit
+over+3               quit

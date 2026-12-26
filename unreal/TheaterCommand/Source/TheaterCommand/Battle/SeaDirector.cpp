@@ -1,6 +1,7 @@
 #include "Battle/SeaDirector.h"
 
 #include "Battle/SeaDeluge.h"
+#include "Battle/SeaDamage.h"
 #include "Battle/SeaSoak.h"
 #include "Battle/SeaSplashRows.h"
 
@@ -53,11 +54,20 @@ namespace SeaDirector
 		/** The camera stands on her, at her bridge. */
 		bool Carried(Kind What) { return What == Kind::Bridge || What == Kind::Watch; }
 		/** Shots among her men. */
-		bool OnDeck(Kind What) { return What == Kind::GunCrew || What == Kind::OverSide || What == Kind::Drench; }
+		bool OnDeck(Kind What) { return What == Kind::GunCrew || What == Kind::OverSide || What == Kind::Drench || What == Kind::Blow || What == Kind::Hoses; }
 
 		/** Seconds of film between two pictures of a bow in the sea, and between two of a deck drenched: seen too often neither is
 		 * anything. */
 		constexpr double BetweenPlunges = 28.0, BetweenDrenches = 42.0;
+		/** The same between two hits seen from the deck they burst on, and between two fire parties; and between any two pictures for
+		 * which another is left in the middle. */
+		constexpr double BetweenBlows = 36.0, BetweenHoses = 40.0, BetweenCuts = 13.0;
+		/** And between two of the same ship's: the same men at the same hose are the same picture. */
+		constexpr double SameHoses = 120.0;
+		/** Aboard a ship that begins to go down the camera stays so many seconds after its cut. */
+		constexpr double Killed = 3.2;
+		/** So long after it burst, battle seconds, a hit can still be cut to: the picture is of the burst itself. */
+		constexpr double Bursting = 0.3;
 		// (seconds a gun is silent before its picture is left: a crew rests up to two seconds between its bursts, ShipGuns' NextBurst)
 		constexpr double Pause = 2.2;
 		/** How far over she may lie, the cosine of it, for men to stand at her rail (some 55 degrees). */
@@ -135,6 +145,8 @@ namespace SeaDirector
 		case Kind::Sweep: return "sweeping in";
 		case Kind::Plunge: return "into a sea";
 		case Kind::Drench: return "drenched";
+		case Kind::Blow: return "struck aboard";
+		case Kind::Hoses: return "fire party";
 		default: return "";
 		}
 	}
@@ -169,6 +181,7 @@ namespace SeaDirector
 	{
 		Beats.erase(std::remove_if(Beats.begin(), Beats.end(), [BattleT](const Beat& B) { return BattleT > B.Due + B.Late || BattleT < B.Due - 1.0; }), Beats.end());
 		Wets.erase(std::remove_if(Wets.begin(), Wets.end(), [BattleT](const Wet& W) { return BattleT > W.T + Rising || BattleT < W.T - 1.0; }), Wets.end());
+		Blows.erase(std::remove_if(Blows.begin(), Blows.end(), [BattleT](const Landed& B) { return BattleT > B.T + Bursting || BattleT < B.T - 1.0; }), Blows.end());
 		if (bGrand) Smoke.Note(Effects, BattleT);
 		for (const SeaShow::Fx& E : Effects)
 		{
@@ -184,6 +197,7 @@ namespace SeaDirector
 				const double High = SeaDeluge::HighOf(E.Kind == FxKind::Splash ? SeaSplashRows::Shell(E.What, E.Size, true) : SeaSplashRows::NearMiss(E.What, true));
 				if (High > 30.0 && Wets.size() < 64) Wets.push_back({ BattleT, E.At.X, E.At.Y, High });
 			}
+			if (bDamage && ((E.Kind == FxKind::ShellHit && E.Size >= 100.0) || E.Kind == FxKind::BombHit) && Blows.size() < 16) Blows.push_back({ E.Key, BattleT, E.Kind == FxKind::BombHit ? 280.0 : E.Size });
 			if (E.Kind == FxKind::Sink)
 			{
 				const bool bBig = E.Size > 0.5 || E.What == "explode" || E.What == "break";
@@ -243,6 +257,7 @@ namespace SeaDirector
 			Dies(In, BattleT, Out);
 		}
 		if (bPlunge || bDrench) Seas(In, BattleT, Out);
+		if (bDamage && Men) Hurts(In, Out);
 		const std::vector<ShipOut>& Ships = In.Show->Ships();
 		// Guns about to fire.
 		for (const ShipOut& Ship : Ships)
@@ -472,6 +487,43 @@ namespace SeaDirector
 			}
 	}
 
+	Vec Director::LeeOf(const Seen& In, const ShipOut& Ship, double Pace)
+	{
+		const double S = std::sin(Ship.Heading * Rad), C = std::cos(Ship.Heading * Rad);
+		const double X = In.Show->Wind().X - Ship.Speed * S, Y = In.Show->Wind().Y - Ship.Speed * C;
+		return Vec{ X * S + Y * C, X * C - Y * S, 0.0 } * std::max(Pace, 0.25);
+	}
+
+	void Director::Hurts(const Seen& In, std::vector<Beat>& Out) const
+	{
+		// (men who run at twice their pace are a comedy)
+		if (In.Pace > 1.5) return;
+		if (Film - BlowAt > BetweenBlows)
+			for (const Landed& One : Blows)
+			{
+				const ShipOut* Ship = Afloat(In, One.Key);
+				if (!Ship || Ship->Doing != Fate::Line || Ship->Class == "ss") continue;
+				Beat B;
+				B.What = Kind::Blow;
+				B.On = One.Key;
+				B.Due = One.T;
+				B.Late = Bursting;
+				B.Worth = (One.Size >= 280.0 ? 88.0 : One.Size >= 150.0 ? 72.0 : 56.0) + (BlowAt < -1.0e8 ? 15.0 : 0.0) - (One.Key == BlowOn ? 12.0 : 0.0);
+				Out.push_back(B);
+			}
+		if (Film - HoseAt > BetweenHoses && Film - SoughtHose > 0.5)
+			for (const ShipOut& Ship : In.Show->Ships())
+			{
+				if (!Ship.bShown || Ship.Doing != Fate::Line || Ship.Class == "ss" || (Ship.Key == HoseOn && Film - HoseAt < SameHoses) || std::find(Hosing.begin(), Hosing.end(), Ship.Key) == Hosing.end()) continue;
+				Beat B;
+				B.What = Kind::Hoses;
+				B.On = Ship.Key;
+				// (what follows from the last picture of her: she was struck, and now they fight it)
+				B.Worth = (HoseAt < -1.0e8 ? 62.0 : 44.0) + (Ship.Key == BlowOn && Film - BlowAt < 60.0 ? 12.0 : 0.0) + (bRolling && Now.On == Ship.Key && !OnDeck(Now.What) ? 10.0 : 0.0) - (Ship.Key == HoseOn ? 10.0 : 0.0);
+				Out.push_back(B);
+			}
+	}
+
 	bool Director::Enough(double T, double Past) const
 	{
 		// (the fight is lost and won: guns and shells their moment, a ship going down all of hers, whatever else a glance)
@@ -654,6 +706,23 @@ namespace SeaDirector
 			Out.Most = 8.0;
 			Out.Lens0 = Out.Stand.Lens;
 			Out.Lens1 = 0.96 * Out.Stand.Lens;
+		}
+		else if (From.What == Kind::Blow || From.What == Kind::Hoses)
+		{
+			// (as for a shell's water: once for a hit, and one ship in a frame)
+			const bool bBlow = From.What == Kind::Blow;
+			const ShipOut* Ship = Afloat(In, From.On);
+			if (!Ship || SoughtAt == Film) return false;
+			SoughtAt = Film;
+			if (bBlow) Blows.erase(std::remove_if(Blows.begin(), Blows.end(), [&From](const Landed& B) { return B.Key == From.On; }), Blows.end());
+			else SoughtHose = Film;
+			const Aboard::Hit Is{ LeeOf(In, *Ship, In.Pace), bBlow ? BlownFrom : HosedFrom };
+			if (!(bBlow ? Men->ByBlow(From.On, Is, Sun, Turn, Out.Stand) : Men->ByHoses(From.On, Is, Sun, Turn, Out.Stand))) return false;
+			Out.For = SeaDamage::Stands(bBlow ? SeaDamage::Part::Blow : SeaDamage::Part::Hoses);
+			Out.Least = bBlow ? 5.0 : 4.6;
+			Out.Most = Out.For + 1.0;
+			Out.Lens0 = Out.Stand.Lens;
+			Out.Lens1 = (bBlow ? 0.97 : 0.93) * Out.Stand.Lens;
 		}
 		else
 		{
@@ -1688,6 +1757,15 @@ namespace SeaDirector
 				DrenchedFrom.push_back(Best.Stand.Eye0);
 				if (DrenchedFrom.size() > 6) DrenchedFrom.erase(DrenchedFrom.begin());
 			}
+			else if (From.What == Kind::Blow || From.What == Kind::Hoses)
+			{
+				const bool bBlow = From.What == Kind::Blow;
+				std::vector<Vec>& Before = bBlow ? BlownFrom : HosedFrom;
+				(bBlow ? BlowAt : HoseAt) = Film;
+				(bBlow ? BlowOn : HoseOn) = From.On;
+				Before.push_back(Best.Stand.Eye0);
+				if (Before.size() > 6) Before.erase(Before.begin());
+			}
 			else Left.push_back(From.On);
 		}
 		else if (From.What == Kind::Torpedo || From.What == Kind::Strike)
@@ -1858,6 +1936,24 @@ namespace SeaDirector
 			Out.Roll = Upright(Leans(Deck, Out.Eye, Out.Look)) + 0.9 * Ducks * std::sin(9.0 * After);
 			return Out;
 		}
+		if (Now.What == Kind::Blow)
+		{
+			// He is thrown to his knees with the rest of them, comes up again and turns after those who run.
+			const double K = SeaDamage::Turned(SeaDamage::Part::Blow, Now.T), Down = Soft(Now.T / 0.18) * (1.0 - Soft((Now.T - 0.9) / 1.9)), Jolt = std::exp(-Now.T / 0.42);
+			Out.Eye = Deck.Point(Now.Stand.Eye0) - Deck.Up * (0.34 * Down);
+			Out.Look = Deck.Point(Now.Stand.Look0 + (Now.Stand.Look1 - Now.Stand.Look0) * K) - Deck.Up * (0.20 * Down) + Deck.Up * (0.34 * Jolt * std::sin(17.0 * Now.T));
+			Out.Roll = Upright(Leans(Deck, Out.Eye, Out.Look)) + 2.2 * Jolt * std::sin(13.0 * Now.T + 0.6);
+			return Out;
+		}
+		if (Now.What == Kind::Hoses)
+		{
+			// A step nearer to them, and the eye goes along their water into the fire.
+			const double K = SeaDamage::Turned(SeaDamage::Part::Hoses, Now.T), On = std::min(U, 1.3), Sways = 0.018 * std::sin(1.9 * Now.T);
+			Out.Eye = Deck.Point(Now.Stand.Eye0 + (Now.Stand.Eye1 - Now.Stand.Eye0) * On) + Deck.Up * Sways;
+			Out.Look = Deck.Point(Now.Stand.Look0 + (Now.Stand.Look1 - Now.Stand.Look0) * K) + Deck.Up * (0.09 * std::sin(1.3 * Now.T + 0.7)) + Deck.Starboard * (0.10 * std::sin(0.9 * Now.T));
+			Out.Roll = Upright(Leans(Deck, Out.Eye, Out.Look)) + 0.35 * std::sin(1.1 * Now.T);
+			return Out;
+		}
 		// Off her rail, in the air as from a boat's davit: level while she leans, and slow to follow as she settles.
 		const Vec Rest = Deck.Point(Now.Rail.At);
 		Anchor = bCut ? Rest : Anchor + (Rest - Anchor) * (1.0 - std::exp(-Dt / 0.35));
@@ -1970,6 +2066,8 @@ namespace SeaDirector
 			Aboard::Frame Lies;
 			if (!Ship || !Men || !Men->Lies(Now.On, Lies)) return true;
 			if (Now.What == Kind::Drench) return Ship->Doing == Fate::Sinking;
+			// (the hit that kills her: a breath on her deck still, and then the camera is off her)
+			if (Now.What == Kind::Blow || Now.What == Kind::Hoses) return Ship->Doing == Fate::Sinking && (Now.T >= Killed || Lies.Up.Z < Stood);
 			// (or the barrel has come round to the camera)
 			return Now.What == Kind::GunCrew ? Ship->Doing != Fate::Line || Into > 0.1 : Lies.Point(Now.Rail.At).Z < 0.8 || Lies.Up.Z < Stood;
 		}
@@ -2057,7 +2155,8 @@ namespace SeaDirector
 		{
 			Men->Firing(BattleT, Guns);
 			const bool bFires = std::find(Guns.begin(), Guns.end(), std::make_pair(Now.On, Now.Stand.Gun)) != Guns.end();
-			Silent = bRolling && Now.What == Kind::GunCrew && !bFires ? Silent + Run : 0.0;
+			// (or the men with the hose have gone, or their fire is out)
+			Silent = bRolling && ((Now.What == Kind::GunCrew && !bFires) || (Now.What == Kind::Hoses && Men->Hoses(Now.On) < 1)) ? Silent + Run : 0.0;
 		}
 
 		Comes = -1.0;
@@ -2083,7 +2182,9 @@ namespace SeaDirector
 		const bool bGoesUp = bEpic && bRolling && Now.What != Kind::Blast && Now.T > 1.2
 			&& std::any_of(Beats.begin(), Beats.end(), [this, BattleT, Pace](const Beat& B) { return B.What == Kind::Blast && BattleT >= B.Due && BattleT <= B.Due + StandsFor(Pace) && (B.On != Now.On || BattleT - B.Due > 0.9 * Pace); });
 		// (a shell goes in close beside a ship: the cut is to her deck now, or its column stands before it is seen)
-		const bool bSoaks = !bDone && !bGoesUp && bDrench && Men && !Wets.empty() && Film - DrenchAt > BetweenDrenches && In.Pace <= 1.5 && Gives();
+		// (or bursts on one: the cut is in that very moment)
+		const bool bWet = bDrench && !Wets.empty() && Film - DrenchAt > BetweenDrenches, bHit = bDamage && !Blows.empty() && Film - BlowAt > BetweenBlows;
+		const bool bSoaks = !bDone && !bGoesUp && Men && (bWet || bHit) && In.Pace <= 1.5 && Gives() && (bWet || Now.T > 2.9) && (!bDamage || Film - std::max(DrenchAt, BlowAt) > BetweenCuts);
 		if (!bDone && !bGoesUp && !bSoaks && Now.T < Least) return Last = Picture(In, Dt);
 
 		Marks.clear();
@@ -2095,6 +2196,13 @@ namespace SeaDirector
 		}
 		std::vector<Beat> All;
 		if (bEpic && Opens < 0 && Portraits.empty() && !bFought) Open(In);
+		if (bDamage && Men && Film - HoseAt > BetweenHoses && Film - LookedHoses > 0.5)
+		{
+			LookedHoses = Film;
+			Hosing.clear();
+			for (const ShipOut& Ship : In.Show->Ships())
+				if (Ship.bShown && Ship.Doing == Fate::Line && Men->Hoses(Ship.Key) > 0) Hosing.push_back(Ship.Key);
+		}
 		Look(In, BattleT, All);
 		double Soon = 1e9, SoonBig = 1e9;
 		std::vector<std::pair<double, size_t>> Ripe;
@@ -2155,7 +2263,7 @@ namespace SeaDirector
 		if (bSoaks)
 		{
 			for (const auto& [Score, I] : Ripe)
-				if (All[I].What == Kind::Drench && Begin(In, All[I])) return Last = Picture(In, Dt);
+				if ((All[I].What == Kind::Drench || All[I].What == Kind::Blow) && Begin(In, All[I])) return Last = Picture(In, Dt);
 			if (Now.T < Now.Least) return Last = Picture(In, Dt);
 		}
 		// (she goes down, and has been seen long enough from a way off: now to the men who leave her, while enough of them are still
