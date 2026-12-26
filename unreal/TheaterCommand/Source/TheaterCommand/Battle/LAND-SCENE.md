@@ -1441,6 +1441,21 @@ for this battle alone; `Battle::HandShot` draws it and says what each number is.
 - All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
   file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
 
+## Smoke in the day's own light (release 2, the row `daysmoke`, ON as a repair)
+
+No lamp of the engine lights the effects kit's smoke, dust and flung earth: they were painted for a fair forenoon and stood so in
+every battle. Under Italy's December rain, where open ground has half that light, a white screen glowed over a dark field; over the
+Ardennes' snow a shell's smoke was as pale as the snow. Now `LandDay::SmokeOf` says what the day does to them, and
+`FBattleEffects::SetDayLight` hands it to the kit once, as the battle's lamps are lit.
+
+- **Light** goes by the light on open ground (`Lamps::Whole`, 3.6 and over a fair day's): 0.5 under a winter's cloud, 0.73 in an
+  autumn rain, 1 under a summer deck; never under 0.36. A little blue under cloud; with the sun at its lowest gold, over snow half
+  as much.
+- **Sun**: under a closed sky 0.4 of the sun's own light from one side is left, so billows are flatter there.
+- The hour stays day (`Battle::DayOf` is asked without it): flashes, flames, tracers and lamps are as they were, and a fair day's
+  frame is the same to the byte. No piece more, no material.
+- `Tools/land_day_smoke/run.sh` checks it with both compilers; the film maker takes it by the same word.
+
 ## Smoke screens (release 2, the row `screenfilm`, ON as a repair)
 
 A mortar's or a gun's smoke round laid soft white balls of one tone, so every screen, in the desert, in Italy, in China, stood on
@@ -3484,6 +3499,21 @@ tank: what they show is what the battle has.
   (`GrandParts`' last two; a rise from a few men asks a third in its first half). It had flown at men inside a wood. A man close under the lens counts as one before it. A barrage over his men's
   helmets goes to men on open ground before men in corn or a trench, and is flown only where two of them are seen as it
   begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side.
+  **The camera is there first (`Settings::bThere`, part of the same row).** A live battle is known some 2.5 battle seconds ahead
+  and the film took nothing from it: of 208 shots that followed a tank she fired in 15 (the testers' round two). At each cut
+  the director now also asks for moments 1.1 to 4.4 s ahead (`TryThere`): a big gun about to fire, a heavy shell about to land
+  among men (more for each man it throws down; the lens tilted up to hold the earth it lifts), a man about to be mown down. It
+  picks the place for the moment, cuts to it, and stays until 1.7 s after it (2.6 s after a kill); at most six in ten shots.
+  A moment already in the picture holds a cut back. Over 16 films (8 battles, 2 seeds): tanks filmed fire in 342 shots, before
+  in 31; killing shots seen 108, before 27; heavy bursts 823, before 475; nobody in the picture 5.8 % of the time, now 3.8 %.
+  Two rules for a standing lens beside a man who runs. The look keeps an angle from him as seen from the lens (`ShotTurn`), not
+  a step of metres over the ground: in a whole battle played through all the parts that point had slid over the lens and the
+  picture whirled round once in a quarter of a second. And no place is taken, and no shot held on, where he would come within
+  3 m of the lens on his way (a tank 8 m; `ThereClear`, `Comes`); one who does all the same is left before 1.7 m.
+  **No empty view.** Where no man or tank could be filmed close, the film hung high over the field; under woods and among houses
+  that showed roofs and crowns. With the switch on it looks for the thickest men in sight of a place 9 to 30 m off
+  (`TherePlaceClose`: four crowds, ten places each, checked where its slow drift ends too), and once the fight is over one such
+  picture follows another: a film ends on the men still standing.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
   and size: 92 pieces for a skirmish, about 375 for two corps. Scenery: no unit stands there, nothing of it is counted.
@@ -3517,7 +3547,10 @@ tank: what they show is what the battle has.
     places and creeps in others (`High`), which moves with it. Every burning square gives off two billows of smoke that roll off with
     the wind: the late pictures of the shell burst's film (`T_LandBurst`, 20 to 61; round puffs read as balls however they were
     turned or worn), up to 160 drawn, and what they cover held to 1.15 pictures: from close by they are laid smaller first, then
-    fewer, and thicker. Over them three of the skyline's bending columns a fire, paler and lower. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
+    fewer, and thicker. Over them three of the skyline's bending columns a fire, paler and lower. Such a band is flat along its way: with
+    the smoke drifting at the lens it narrowed to a pale beam with straight edges and tore into upright streaks. It fades out where
+    the look goes along it (`SideOn`: gone at 0.42, whole at 0.80), and seven rolling billows a foot (`BandPuffs`) stand there in its
+    place. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
     the battle loads and laid every second frame of sixty while something burns or smokes.
   - *The black ground* is a skin 1 to 6 cm over the field, a mesh a patch of 32 m (`LandBurnt`), on `M_LandFields` with the
     share of each point that is its own (`ThinOf`, kind 4), baked once it stands still as a hole's is. Its points keep their
@@ -3545,7 +3578,8 @@ haze must be reckoned from the eye's height, not the card's.
 - The clips he judges: `Tools/land_film` draws a recording in the cloud with the field, the men, the vehicles, the effects'
   own cards, shadows and haze; `HOOKS=Tools/land_film/film_war.cpp` adds the skyline and the smoke by these very files
   (`LAND_WAR_WITHOUT=front,pall,fires` leaves them out; the word `fieldfires` lights the fields). It is a likeness: Unreal's own light and air differ,
-  and a recording read whole clears the trees from every way its vehicles take, so its woods have bare lanes the live game's have not.
+  and a recording read whole clears trees and houses from every way its men and vehicles take. So a live battle's field is laid from
+  the `header.json` beside its `whole.json` (`LAND_FILM_FIELD`), as the game lays it: before that Kharkov was a city of empty squares.
 
 ## Cracks before the break (release 2, on from the update after 26 December's: row `cracks`)
 

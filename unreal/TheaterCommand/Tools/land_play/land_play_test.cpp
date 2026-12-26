@@ -2817,6 +2817,8 @@ int main(int argc, char** argv)
 	const bool bStandTest = std::getenv("LAND_PLAY_STAND") != nullptr;
 	// (LAND_PLAY_FINDMEN=1: the film among the men only where somebody can be seen, as the scene with the trial word "findmen")
 	ES.bFindMen = std::getenv("LAND_PLAY_FINDMEN") != nullptr;
+	// (LAND_PLAY_THERE=1: the film there before a gun fires or a shell lands among men, as the scene with "grandshots")
+	ES.bThere = std::getenv("LAND_PLAY_THERE") != nullptr;
 	ES.bWhistle = bWhistleTest;
 	ES.bLastStand = bStandTest;
 	// (LAND_PLAY_WHISTLE=hidden: the attacker's foot hidden from the player all battle, the officer among them: the whistle

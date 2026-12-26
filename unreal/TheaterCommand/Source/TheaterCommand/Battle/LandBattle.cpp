@@ -3112,6 +3112,7 @@ bool ALandBattle::Open()
 		// (the film's big shots, release 2, the trial word "grandshots"; LandEyeGrand.cpp: a crane up from the men, a long
 		// lens down an advancing line, a drive behind the tanks, a rise over a burning field. Off, the same film)
 		Set.bGrand = LandParts::OnTrial("grandshots");
+		Set.bThere = Set.bGrand; // (and there before a gun fires or a shell lands among men)
 		Set.bWhistle = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWhistle"));
 		Set.bLastStand = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandLastStand"));
 		// (its shots among the men only where somebody can be seen, not on the grass a man lies in: LandEye.h, Settings::bFindMen)
@@ -8699,6 +8700,14 @@ void ALandBattle::HideTheTable()
 		}
 		SunLate = Day.Late;
 		SunLateColour = Day.ColourLate;
+		// (release 2, on trial "daysmoke": smoke, dust and flung earth, which no lamp lights, take the day's own light)
+		if (Effects && LandParts::OnTrial("daysmoke"))
+		{
+			LandDay::Drift Smoke = LandDay::SmokeOf(Lit, TowardSun.Z, Day.Overcast);
+			const double Falls = bFalling && State.IsValid() ? State->Weather.LightTimes : 1.0; // (and under rain, as the lamps do below)
+			Effects->SetDayLight(FLinearColor(static_cast<float>(Smoke.Light[0] * Falls), static_cast<float>(Smoke.Light[1] * Falls), static_cast<float>(Smoke.Light[2] * Falls)), static_cast<float>(Smoke.Sun));
+			UE_LOG(LogTheater, Display, TEXT("Land battle look: smoke in the day's own light (daysmoke, release 2): %.2f %.2f %.2f of a fair day's, %.2f of the sun's own"), Smoke.Light[0] * Falls, Smoke.Light[1] * Falls, Smoke.Light[2] * Falls, Smoke.Sun);
+		}
 		const double FillUp = FMath::DegreesToRadians(FMath::Clamp(FillUpDeg, 15.0, 90.0));
 		FVector Away = FVector(-TowardSun.X, -TowardSun.Y, 0.0).GetSafeNormal();
 		if (Away.IsNearlyZero())
