@@ -1,5 +1,6 @@
-# Your own carriers wait for you (row deckswait; OFF in the ship list until the owner answers, so the one saved game
-# below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch, 30 steps,
+# Your own carriers wait for you (row deckswait; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch, 30 steps,
 # about five minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.

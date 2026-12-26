@@ -54,9 +54,9 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(30);
     says('ONE launch, 30 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('deckswaitrule');
-    says('OFF in the ship list until the owner answers');
+    // (the row is on by the coordinator's choice of 26 December 2026, and the saved game carries the switch itself)
+    expect(SHIP).toContain('deckswaitrule');
+    says('ON in the ship list since 26 December 2026 by the coordinator\'s choice while the owner\'s card stood unanswered');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), decksWaitOn(g), TC().view().deckswait]).toEqual(['USA', 'June 1943', 3, true, true]);
