@@ -459,6 +459,10 @@ describe('Your word follows you: allies who notice', () => {
     const lost = (name: string): string | null => { const h = clone(g), r = h.byName[name]; expect([r.owner, r.overseas], name).toEqual(['ITA', false]); r.ctrl = 'FRA'; return A.partsOf(h)!.excuse; };
     expect([g.byName.Sardinia.nb.length, g.byName.Sardinia.vp]).toEqual([0, 0]);
     expect(lost('Sardinia')).toBeNull();
+    // (Nor an outpost worth one point: another pretend Japan, 150 corps in the field, was excused for two years because
+    // Australia held Iwo Jima. A large island is his country.)
+    const isle = (vp: number): string | null => { const h = clone(g); h.byName.Sardinia.vp = vp; h.byName.Sardinia.ctrl = 'FRA'; return A.partsOf(h)!.excuse; };
+    expect([isle(1), isle(2)]).toEqual([null, 'The enemy stands in your own country, and nobody asks more of you.']);
     expect(lost('Sicily')).toBe('The enemy stands in your own country, and nobody asks more of you.');
     expect(lost('Piedmont')).toBe('The enemy stands in your own country, and nobody asks more of you.');
     const part = press(g, 'table:name').name!.part!;
