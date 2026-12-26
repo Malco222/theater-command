@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of a3ad329c0 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of fd7333e07 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -3512,6 +3512,7 @@
       if (BRIGADES.includes(nat)) return `${o} Armoured Brigade`;
       return `${o} Tank Regiment`;
     }
+    if (kind === "art") return nat === "GER" ? `Artillerie-Regiment ${n}` : `${o} Artillery Regiment`;
     const arm = kind === "mtn" ? "Mountain" : kind === "cav" ? "Cavalry" : kind === "mot" ? kindWord(nat, "mot", ym) : kind === "eng" ? "Engineer" : "Infantry";
     if (BRIGADES.includes(nat)) return `${o} ${arm} Brigade`;
     if (nat === "GER") {
@@ -21405,6 +21406,12 @@
       if (A) took /= this.power[A.side];
       const pct = (p) => p < 1e-4 ? "none" : p < 5e-3 ? "less than 1%" : `about ${Math.round(p * 100)}%`;
       const cap = (t) => t[0].toUpperCase() + t.slice(1);
+      const brought = (s) => this.units.reduce((n, u) => n + (u.side === s ? u.men0 : 0), 0);
+      const bill = (s, first = false) => {
+        const n = Math.round(brought(s));
+        if (n >= 1e3 || n < 1) return `${pct(lost[s])}${first ? " of its strength" : ""}`;
+        return men[s] < 1 ? "nobody" : men[s] >= n ? `all of its ${n} men` : `${men[s]} of its ${n} men`;
+      };
       const line = this.practice && this.ticket.def.human || this.mine === "def" ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
       const told = (how === "rout" || how === "spent") && why && why.by !== "none";
       const his = (s) => this.mine === s ? this.whose(s) : this.army(s);
@@ -21416,10 +21423,10 @@
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span2 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span2}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span2}`;
-        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
+        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? brought(loser) < 1e3 ? `${head} but did it no more harm.` : `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
       }
-      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
-      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
+      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${bill("att", true)} in all, ${this.sideOf("def", "defense")} ${bill("def")}.` : `${cap(this.sideOf("att", "attack"))} lost ${bill("att", true)}, ${this.sideOf("def", "defense")} ${bill("def")}.`);
+      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${bill("att", true)} on the field, and ${this.sideOf("def", "defense")} ${bill("def")}.`);
       for (const u of this.units) if (live2(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;

@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a3ad329c0 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fd7333e07 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -98371,7 +98371,7 @@
   }
   var opensTo = (g2, r, force5) => guardOf(g2, r) > 0 && !SIEGE.summonsNot.includes(townSize(g2, r)) && assess(g2, wholeOf(force5), r, { town: true }).odds >= SIEGE.summons;
   var wholeOf = (force5) => force5.some((c) => c.bookPart) ? force5.map((c) => c.bookPart ? { ...c, divs: c.divs / c.bookPart[0] } : c) : force5;
-  var guardWorth = (d) => d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${(Math.round(d * 10) / 10).toFixed(1)} divisions' worth` : "part of a division's worth";
+  var guardWorth = (d) => d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${Math.round(d * 10) / 10} divisions' worth` : "part of a division's worth";
   var fieldWalls = (g2, r, eased, open5) => {
     const town2 = townWorksWorth(g2, r);
     const works3 = town2 > 0 ? Math.max(fortTerm(r, worksFor(g2, r, r.ctrl)), town2) * clamp(open5, 0, 1) : r.fort && worksFor(g2, r, r.ctrl) ? (SIEGE.fortBonus[r.fort.lv] ?? 0) * clamp(open5, 0, 1) : 0;
@@ -115121,6 +115121,7 @@
       if (BRIGADES.includes(nat)) return `${o} Armoured Brigade`;
       return `${o} Tank Regiment`;
     }
+    if (kind === "art") return nat === "GER" ? `Artillerie-Regiment ${n}` : `${o} Artillery Regiment`;
     const arm2 = kind === "mtn" ? "Mountain" : kind === "cav" ? "Cavalry" : kind === "mot" ? kindWord(nat, "mot", ym) : kind === "eng" ? "Engineer" : "Infantry";
     if (BRIGADES.includes(nat)) return `${o} ${arm2} Brigade`;
     if (nat === "GER") {
@@ -146951,6 +146952,12 @@
       if (A3) took /= this.power[A3.side];
       const pct22 = (p) => p < 1e-4 ? "none" : p < 5e-3 ? "less than 1%" : `about ${Math.round(p * 100)}%`;
       const cap27 = (t) => t[0].toUpperCase() + t.slice(1);
+      const brought3 = (s) => this.units.reduce((n, u) => n + (u.side === s ? u.men0 : 0), 0);
+      const bill2 = (s, first2 = false) => {
+        const n = Math.round(brought3(s));
+        if (n >= 1e3 || n < 1) return `${pct22(lost[s])}${first2 ? " of its strength" : ""}`;
+        return men4[s] < 1 ? "nobody" : men4[s] >= n ? `all of its ${n} men` : `${men4[s]} of its ${n} men`;
+      };
       const line = this.practice && this.ticket.def.human || this.mine === "def" ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
       const told4 = (how === "rout" || how === "spent") && why && why.by !== "none";
       const his3 = (s) => this.mine === s ? this.whose(s) : this.army(s);
@@ -146962,10 +146969,10 @@
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span3 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span3}` : `${this.whose(winner)} chased ${lower2(this.army(loser))} for ${span3}`;
-        lines2.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct22(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
+        lines2.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? brought3(loser) < 1e3 ? `${head} but did it no more harm.` : `${head} and cost it ${pct22(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
       }
-      if (how !== "objective") lines2.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told4 ? `By the day's end, ${how === "rout" ? `counting the rout${A3 ? " and the chase" : ""}, ` : A3 ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct22(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct22(lost.def)}.` : `${cap27(this.sideOf("att", "attack"))} lost ${pct22(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct22(lost.def)}.`);
-      else if (this.contactAt !== null) lines2.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct22(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct22(lost.def)}.`);
+      if (how !== "objective") lines2.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told4 ? `By the day's end, ${how === "rout" ? `counting the rout${A3 ? " and the chase" : ""}, ` : A3 ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${bill2("att", true)} in all, ${this.sideOf("def", "defense")} ${bill2("def")}.` : `${cap27(this.sideOf("att", "attack"))} lost ${bill2("att", true)}, ${this.sideOf("def", "defense")} ${bill2("def")}.`);
+      else if (this.contactAt !== null) lines2.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${bill2("att", true)} on the field, and ${this.sideOf("def", "defense")} ${bill2("def")}.`);
       for (const u of this.units) if (live5(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;
@@ -176535,7 +176542,7 @@
       const theirs = c.theirs !== null ? `${roughMen(c.theirs)} men` : `${Math.max(1, Math.round(c.share * 100))}% of their men`;
       return `${head}: you lose about ${roughMen(c.ours)} men, they lose about ${theirs}.`;
     };
-    return [row3(look.cost.won, look.cost.lost ? "If it carries" : "It should carry"), row3(look.cost.lost, look.cost.won ? "If it is thrown back" : "Thrown back, as it will be")].filter(Boolean);
+    return [row3(look.cost.won, look.cost.lost ? "If it carries" : "It should carry"), row3(look.cost.lost, look.cost.won ? "If it is thrown back" : "Thrown back, as your staff expects")].filter(Boolean);
   }
   function emptiesWords(s, p) {
     const seat6 = !!s.human && p.region === s.nations[s.human].capital;
@@ -176873,6 +176880,7 @@
     const prisoners = r.prisoners > 0 ? `, ${r.prisoners.toLocaleString("en")} prisoners` : "";
     const x = r;
     const town2 = townSiege(s, r.region)?.town ?? r.regionName;
+    if (!r.taken && !prisoners && !lostIn(r.attackers, r.attLost).lost && !lostIn(r.defenders, r.defLost).lost) return `The ${x.town ? `assault on ${town2}` : `attack on ${r.regionName}`} was called off before the armies met. Nobody was hurt.`;
     const came = x.gates ? `the army outside is beaten, and ${town2} opens its gates without a fight` : x.town ? r.taken ? `${town2} is stormed and taken` : `the assault on ${town2} is thrown back` : x.sally ? r.taken ? `the garrison of ${town2} breaks the ring: the siege is raised` : `the garrison's sortie from ${town2} is driven back in` : x.relief ? r.taken ? `the besiegers are driven off and ${town2} is relieved` : `the relief of ${town2} is held off` : x.siege ? `the land round ${town2} is yours, but the city itself holds out and is now under siege` : (x.prepared ?? 0) >= 0.5 ? r.taken ? "the prepared line is broken and the ground is taken" : "the attack breaks on a prepared line" : r.taken ? "the ground is taken" : "the attack is held";
     return `${shownLevel(r)} at ${r.regionName}: ${came}${prisoners}. ${priceLine(s, r)}${brokeOff2(s, r)}${wornNote(s, r)}`;
   }
@@ -178693,7 +178701,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       lines2.push(p.sky ? "You hold the sky over the beach." : "You do not hold the sky over the beach.");
       lines2.push(p.defended ? `The coast is defended: the troops must fight their way ashore${fought2 ? `, at odds of ${fought2.odds.toFixed(1)} to 1${worn ? " once the crossing has taken its share" : ""}${lead3 ? "" : `: ${chanceSaid2}`}` : ""}.` : "The coast is undefended: they land unopposed.");
       if (bill2?.won) lines2.push(`${bill2.lost ? "If it carries" : "It should carry"}: you lose about ${roughMen(bill2.won.ours)} men in the fight for the beach.`);
-      if (bill2?.lost) lines2.push(`${bill2.won ? "If it is thrown back" : "Thrown back, as it will be"}: you lose about ${roughMen(bill2.lost.ours)} men, and ${place4} is not taken.`);
+      if (bill2?.lost) lines2.push(`${bill2.won ? "If it is thrown back" : "Thrown back, as your staff expects"}: you lose about ${roughMen(bill2.lost.ours)} men, and ${place4} is not taken.`);
       const reckoning = accountLines(p.account);
       if (reckoning.length) lines2.push("", "THE RECKONING", ...reckoning.map((l) => l.endsWith(":") ? l : `· ${l}`));
       const hold4 = p.hold;
