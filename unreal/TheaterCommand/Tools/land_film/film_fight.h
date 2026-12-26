@@ -387,6 +387,7 @@ namespace LandFilm
 			Dirt.Armour.Wet = Wet;
 			Dirt.Armour.Snow = std::max(static_cast<double>(Dirt.Snow), 0.35 * Lying);
 			Dirt.Armour.bDesert = LandScape::LookOf(G->LookWord()) == LandScape::Look::Desert;
+			if (F.Tried("whitewash")) Dirt.Armour.White = LandArmour::WhiteOf(Lying);
 			if (N > 0.0 && Lying < 0.25)
 			{
 				for (double& S : Sum) S /= N;

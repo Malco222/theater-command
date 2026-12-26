@@ -5472,6 +5472,11 @@ namespace
 		On.Wet = Word == TEXT("rain") ? 1.0 : Word == TEXT("mud") ? 0.7 : bSnow ? 0.15 : Word == TEXT("snow") ? 0.5 : 0.0;
 		On.Snow = FMath::Max(bSnow ? FMath::Clamp(Lying, 0.5, 1.0) : 0.0, 0.35 * Lying);
 		On.bDesert = S.Field && LandScape::LookOf(S.Field->LookWord()) == LandScape::Look::Desert;
+		// (the row "whitewash": by the snow on the ground, never by the year or the army)
+		if (LandParts::OnTrial("whitewash") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoWhitewash")))
+		{
+			On.White = LandArmour::WhiteOf(Lying);
+		}
 		FLinearColor Dust;
 		if (FieldDustOf(S, Dust) && Lying < 0.25)
 		{

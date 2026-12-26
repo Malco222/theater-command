@@ -3597,6 +3597,31 @@ The tool must be given the field as the game lays it (the look words of the ship
 drill costs the same within the measure's noise (`Houses.towns` lets a line over open country ask nothing). In a city about
 half as many bursts are drawn, as most men there see nobody. Test: `tests/land-clearline-r2.test.ts`.
 
+## White winter paint on vehicles (release 2, on from the update after 26 December's: row `whitewash`)
+
+In Kharkov's snow every tank stood nearly black, as in July. Where snow lies on the ground (`LandArmour::WhiteOf`: none under
+0.3 of it, all of an army from 0.6; never the year, never the army: Brian's rule of 26 November on paint) nine tanks in ten and
+half the lorries and guns wear a crew's whitewash: chalk brushed on in strokes, thin enough for the coat to show between
+them, rubbed off at every proud edge, flaking, gone low on the flanks. Stars, crosses and numbers stay clear of it (points
+of `Stuff::Marks`, 8, are painted as the coat in all else). It is worn most off roofs and decks, and more so for an eye far
+off (`Away`): the first drawing was lost on the snow from the general's height, and her dark back is what he finds her by.
+
+- **No new pin.** How much she wears rides on her tone, four for each seventh (`LandArmour::Told`, `ToneOf`, `WhitewashOf`; the
+  text takes it apart), so `ArmourAlso` and the far tanks' table `ArmourWho` carry it as they are. But the TEXT has changed:
+  `TC_REBUILD=M_LandArmour,M_LandFarArmour`. An old material would paint a washed tank up to 29 times too bright; without the
+  rebuild run with `-TheaterLandNoWhitewash`.
+- Vehicles with no sheet of their own (`DirtFar`'s points) wear the mean of forty.
+- Test: `Tools/land_armour/run.sh` (`CheckWhitewash`). Pictures: `armour_picture`'s word `white 1`.
+
+**A track over a snowy street** (26 December, no row): where the wind has swept a street's stones bare, her mark was drawn on them
+as pressed grass and torn soil. A mark on a street under snow says so now (`LandTrackInk.inl`: Code 28 + the print) and is cut
+away where the setts show; she tears no mud out of bare stones where she turns; and a dusty street counts as a street once snow
+lies on it (`Ground::TownAt`). `TC_REBUILD=M_LandTracks,M_LandFieldTracks`.
+
+The white ribbed bands over brown patches in the cloud's films were the painter's fault, not the game's: `M_LandFieldTracks` lays the
+ground first (snow torn into rags, a street's setts) and the mark on it, while the painter gave the mark the mesh's own paint.
+`land_surface_picture.h` does it in the game's order now (`UnderMark`; a mark's pixel carries `Lit` 0, 255).
+
 ## Foot soldiers bring their own mortars (release 2, on from the update after 26 December's: row `ownmortars`)
 
 Nine of ten men in the drawn battles fell to rifles and machine guns (the land testers' REALISM2-1). In the US Army's count
