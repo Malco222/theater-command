@@ -139,7 +139,7 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
-import { closeSaid, endNow, endRow, fallLine, goesOn, ownCard, ownWords, riseCards, rollRead, rollTold, warCounted, worldCard, worldLine } from './war-ends';
+import { closeSaid, endNow, endRow, fallCounted, fallFacts, fallLine, goesOn, ownCard, ownWords, riseCards, rollRead, rollTold, warCounted, worldCard, worldLine } from './war-ends';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
@@ -6304,7 +6304,7 @@ function endMonth() {
       announce.unshift({
         nat: fallen, title: (fell?.title ?? theWords(`${upFirst(name)} has fallen`)).toUpperCase(),
         text: [fell?.text ?? said(fallen) ?? '', campaignsEnded(s, fallen)].filter((x) => x).join(' '),
-        more: nobodyFrees(s, fallen) || fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
+        more: nobodyFrees(s, fallen) || fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fallFacts(s, fallen, fell?.facts ?? []),
         region: fell && fell.region >= 0 ? fell.region : capitalOfNat(fallen), good: false, ending: true,
       });
     }
@@ -11452,6 +11452,8 @@ function goalsPage(s: Game): Page | null {
   }
   // (Release 2, aims.ts) The fourth entry: his next aim, while he leads the country.
   if (!gone) { try { const aim = aimSection(s, me); if (aim) sections.push(aim); } catch { /* the page stands without it */ } }
+  // (The late wars' second night: beaten after five years, he had three lost campaigns to read and nothing of the war itself.)
+  else sections.unshift(fallCounted(s, me));
   if (!sections.length) return null;
   return {
     id: 'goals', title: 'GOALS', headline: wonAny ? `${wonAny} campaign${wonAny === 1 ? '' : 's'} won${open ? `, ${open} still to win` : ''}` : open ? `${open} campaign${open === 1 ? '' : 's'} to win` : 'Nothing left to win',

@@ -3,6 +3,7 @@
 // find E and its second round: a fallen Germany sat through fifty-four months told by "XX Bomber Command is no more".)
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { fallCounted, fallFacts } from '../unreal/TheaterCommand/Rules/war-ends';
 import { eachOnce, groundLine, nobodyFrees, onceInAMonth, watchersMonth } from '../unreal/TheaterCommand/Rules/world-news';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { playerFell, playerLost } from '../src/campaign/turn';
@@ -65,6 +66,30 @@ describe('the month of a player whose country has fallen', () => {
     // (What a foreign staff did at its desks is no news to a watcher.)
     expect(m.events.every((e: { kind: string }) => e.kind !== 'info')).toBe(true);
   }, 120000);
+});
+
+describe('the war of a player whose country has fallen, counted', () => {
+  // (Beaten after sixty months, Germany's player read "Week of the war 237" and three lost campaigns, and nothing of the war.)
+  const roll = [{ label: 'Fell to', value: 'Germany' }, { label: 'Home provinces', value: '12' }, { label: 'Week of the war', value: '237' }];
+  const down = (g: Game, nat: string, by: string, turn: number): void => { g.passings.push({ id: g.passings.length + 1, turn, week: 1, kind: 'fell', nat, by, how: 'beaten', capital: -1, provinces: 12 }); };
+  it('says how long he led it and whom he had beaten, each country once, and which of them is free again', () => {
+    const g = fallen(true); g.turn = 40;
+    down(g, 'LIT', 'POL', 3); down(g, 'DEN', 'POL', 5); down(g, 'LIT', 'POL', 20); down(g, 'NOR', 'GER', 8); down(g, 'POL', 'GER', 38);
+    g.nations.DEN.alive = false; g.nations.LIT.alive = true;
+    expect(fallFacts(g, 'POL', roll)).toEqual([roll[0], { label: 'You led it for', value: '38 months' }, { label: 'Countries it brought down', value: '2' }]);
+    const c = fallCounted(g, 'POL');
+    expect(c.text).toBe('Poland fell to Germany in October 1942.');
+    expect(c.rows.map((r) => `${r.title}: ${r.lines[0]}`)).toEqual(['You led Poland for 38 months: From September 1939 to October 1942.', '2 countries fell to you: Denmark in January 1940, Lithuania in April 1941. Lithuania is free again.']);
+  });
+  it('keeps the home provinces on the card of one that beat nobody, and stands at the head of his GOALS', () => {
+    const g = fallen(true); down(g, 'POL', 'GER', 1);
+    expect(fallFacts(g, 'POL', roll)).toEqual([roll[0], { label: 'You led it for', value: 'one month' }, roll[1]]);
+    TC().load(saveGame(g));
+    const p = TC().page('goals');
+    expect(p.sections[0]).toMatchObject({ heading: 'YOUR WAR, COUNTED', text: 'Poland fell to Germany in September 1939.' });
+    expect(p.sections[0].rows[1].title).toBe('No country fell to you');
+    expect(p.sections[1].heading).toMatch(/^THE SHORT CAMPAIGN/);
+  });
 });
 
 describe("the month's report", () => {

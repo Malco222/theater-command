@@ -17,6 +17,9 @@
 //   a war his side lost      a Japan that gave up Tokyo and bought its peace was offered "TAKE THE VICTORY: the war is won"
 //                            when Germany fell (the late wars' second night, 26 December 2026). `closeSaid`: the page's words
 //                            go by what the end was for his own country, won, outlived, or decided without it.
+//   his own country falls    the card gave "Week of the war 237" and the page GOALS three lost campaigns: five years of war
+//                            that had brought down nine countries ended without a word on them (that night again). The
+//                            count of a taken victory is his too when he is beaten: `fallFacts`, `fallCounted`.
 //
 // What is kept in the save: 'close:own', the month the end of his own war was told; 'close:took', the month he took that
 // victory; 'close:rise:<country>', how far the card of the race has told; 'close:world', the month the won world was told;
@@ -186,6 +189,34 @@ export function warCounted(s: Game, me: string, won: string[], since: number): {
       row(won.length ? `${won.length === 1 ? 'One campaign' : `${won.length} campaigns`} won` : 'No campaign won yet', won.length ? `${won.join('; ')}.` : 'GOALS shows what is still open.'),
       row(beat.length ? `${beat.length === 1 ? 'One country' : `${beat.length} countries`} fell to you` : 'No country fell to you', beat.length ? `${beat.map((n) => `${cap(theName(n))} in ${date(n.fellOn!.turn)}`).join(', ')}.` : ''),
       row(`${now} provinces under your flag today`, `${began} were yours when the war began.`),
+    ],
+  };
+}
+
+/** The war of a player whose country has fallen, from the roll: the first and last month he led it, whom it fell to, and whom it had brought down itself, each once. */
+function warLost(s: Game, me: string): { since: number; end: number; to: string; beat: { nat: string; turn: number }[] } {
+  const last = [...s.passings].reverse().find((p) => p.kind === 'fell' && p.nat === me);
+  const beat = new Map<string, number>();
+  for (const p of s.passings) if (p.kind === 'fell' && p.by === me && p.nat !== me && s.nations[p.nat]) { beat.delete(p.nat); beat.set(p.nat, p.turn); }
+  return { since: s.flags.seat ?? 1, end: last?.turn ?? s.nations[me]?.fellOn?.turn ?? s.turn, to: last?.by ?? s.nations[me]?.fellOn?.to ?? '', beat: [...beat].map(([nat, turn]) => ({ nat, turn })) };
+}
+
+/** The figures under the card of his own country's fall: whom it fell to, how long he led it, and whom it had beaten (its home provinces where it beat nobody). `facts` are the roll's own, told of every other country. */
+export function fallFacts(s: Game, me: string, facts: EndCard['facts']): EndCard['facts'] {
+  const w = warLost(s, me);
+  return [...facts.slice(0, 1), { label: 'You led it for', value: months(Math.max(1, w.end - w.since + 1)) }, ...(w.beat.length ? [{ label: w.beat.length === 1 ? 'Country it brought down' : 'Countries it brought down', value: String(w.beat.length) }] : facts.slice(1, 2))];
+}
+
+/** The same war counted at the head of the page GOALS, which is the one page a beaten player still has. */
+export function fallCounted(s: Game, me: string): { heading: string; text: string; rows: PageRow[] } {
+  const row = (title: string, line = ''): PageRow => ({ nat: '', title, lines: line ? [line] : [], buttons: [] });
+  const w = warLost(s, me), name = theName(s.nations[me]), free = w.beat.filter((b) => s.nations[b.nat].alive);
+  return {
+    heading: 'YOUR WAR, COUNTED', text: s.nations[w.to] ? `${cap(name)} fell to ${theName(s.nations[w.to])} in ${date(w.end)}.` : `${cap(name)} fell in ${date(w.end)}.`,
+    rows: [
+      row(`You led ${name} for ${months(Math.max(1, w.end - w.since + 1))}`, `From ${date(w.since)} to ${date(w.end)}.`),
+      row(w.beat.length ? `${w.beat.length === 1 ? 'One country' : `${w.beat.length} countries`} fell to you` : 'No country fell to you',
+        w.beat.length ? `${w.beat.map((b) => `${cap(theName(s.nations[b.nat]))} in ${date(b.turn)}`).join(', ')}.${free.length ? ` ${cap(listed(free.map((b) => theName(s.nations[b.nat]))))} ${free.length === 1 ? 'is' : 'are'} free again.` : ''}` : ''),
     ],
   };
 }
