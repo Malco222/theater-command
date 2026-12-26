@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a007ad7a2 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5f2b46599 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -150107,7 +150107,7 @@
       const md = deckModels(x.f.nat, w);
       wings3.push({ corps: x.f.id, ftr: md.ftr, parts: deckMix(x.f.nat, w, m).map(([strike2, share2]) => ({ strike: strike2, share: share2, model: md[strike2], band: BAND[strike2] })) });
     }
-    return { law, mul: techMul(g2, nat, "bombers"), stage, pieces: pieces2, wings: wings3, surprise: a.surprise };
+    return { law, mul: techMul(g2, nat, "bombers") * a.aim, stage, pieces: pieces2, wings: wings3, surprise: a.surprise };
   }
   function inHaven(g2, law, haven2) {
     const list11 = law.fleets.flatMap((f) => CLASSES4.flatMap((cls) => Array.from({ length: f.ships[cls] }, () => ({ fleet: f.id, nat: f.nat, adj: g2.nations[f.nat]?.adj ?? f.nat, cls }))));
@@ -150261,7 +150261,10 @@
       __publicField(this, "big", false);
       __publicField(this, "harbour");
       __publicField(this, "bombers0");
+      /** What a bomber that drops counts for: the ticket's (ShipPlace.mul), and the day's own cloud. */
+      __publicField(this, "mul");
       this.harbour = P2.law.harbour;
+      this.mul = P2.mul;
       this.bombers0 = Math.max(1, bombers0);
       this.pieces = P2.pieces.map((p) => ({ ...p, hits: 0, sunk: null }));
       for (const f of P2.law.fleets) for (const c of CLASSES4) if (f.ships[c] > 0) {
@@ -150269,6 +150272,10 @@
         this.down.set(`${f.id}:${c}`, 0);
       }
       this.plainDown = P2.law.tough ? new Map([...this.down.keys()].map((k) => [k, 0])) : null;
+    }
+    /** The day's cloud over the ships (switch 'day'), once, before anything drops: the bombs fall as it lets them, and as the card after the battle says. */
+    sky(aim) {
+      this.mul *= aim;
     }
     /**
      * Each wing takes its quarry (the tactics panel's S2): the afloat ship its lead kind (its largest part) weighs most
@@ -150330,7 +150337,7 @@
     drop(dropped, strike2, t, corps2) {
       if (dropped <= this.dropped) return [];
       this.dropped = dropped;
-      const L3 = this.P.law, exp = shipHitsBy(L3, dropped * this.P.mul), news3 = [];
+      const L3 = this.P.law, exp = shipHitsBy(L3, dropped * this.mul), news3 = [];
       const more = this.shown.roll(Math.max(0, exp.hits - this.hitsSoFar));
       this.hitsSoFar = Math.max(this.hitsSoFar, exp.hits);
       for (let k = 0; k < Math.min(more, 3 * this.pieces.length); k++) {
@@ -150345,7 +150352,7 @@
         for (const c of CLASSES4) {
           const key10 = `${f.id}:${c}`, u = this.throws.get(key10);
           if (u === void 0 || L3.have[c] <= 0) continue;
-          const e = exp.by ? exp.by[i][c] : exp.sunk[c] * (f.ships[c] / L3.have[c]);
+          const e = this.due(exp, i, c);
           const n = Math.max(this.down.get(key10), e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0);
           if (this.plainDown) {
             const e0 = exp.plain ? exp.plain[c] * (f.ships[c] / L3.have[c]) : e;
@@ -150389,6 +150396,40 @@
         if (x < 0) return h;
       }
       return rows[rows.length - 1][0];
+    }
+    /** The sinkings the law expects of a class in the i-th fleet: its own eased share where damage control counts, else its part of the class. */
+    due(exp, i, c) {
+      const L3 = this.P.law;
+      return exp.by ? exp.by[i][c] : exp.sunk[c] * (L3.fleets[i].ships[c] / L3.have[c]);
+    }
+    /**
+     * What the strike may come to if 'total' bombers drop in all: the worth of the ships sunk by then (value()'s scale) and
+     * the chance of each, as far as anybody can tell from what has gone down so far, never by looking at the throws. Ships
+     * go down whole: where the law expects a third of a carrier, the raid card weighs one chance in three of a carrier and
+     * two of nothing (campaign/air.ts forecastAir), and so does this. A class's throw lies evenly over what the bombs so far
+     * have left open: a carrier still afloat after half the bombers makes the next half's chance on her a little smaller.
+     */
+    prospects(total2) {
+      const L3 = this.P.law, V = CARRIERS.strike.value;
+      const now2 = shipHitsBy(L3, this.dropped * this.mul), then = shipHitsBy(L3, Math.max(this.dropped, total2) * this.mul);
+      let all = /* @__PURE__ */ new Map([[0, 1]]);
+      L3.fleets.forEach((f, i) => {
+        for (const c of CLASSES4) {
+          const down = this.down.get(`${f.id}:${c}`);
+          if (down === void 0 || L3.have[c] <= 0) continue;
+          const e0 = this.due(now2, i, c), e1 = this.due(then, i, c), whole4 = Math.floor(e1), odd = e1 - whole4;
+          const lo = Math.max(0, Math.min(1, e0 - down)), hi = Math.min(1, Math.max(0, e0 - down + 1));
+          const more = hi > lo ? Math.max(0, Math.min(1, (odd - lo) / (hi - lo))) : 0;
+          const next = /* @__PURE__ */ new Map();
+          for (const [n, p] of [[whole4 + 1, more], [whole4, 1 - more]]) {
+            if (p <= 0) continue;
+            const worth11 = Math.max(down, Math.min(f.ships[c], n)) * V[c];
+            for (const [w, q] of all) next.set(w + worth11, (next.get(w + worth11) ?? 0) + q * p);
+          }
+          all = next;
+        }
+      });
+      return [...all];
     }
     /** What the ships sunk so far are worth on the campaign's scale (fly()'s own measure). */
     value() {
@@ -151969,6 +152010,7 @@
         this.day = this.layDay();
         const aim = this.day.cloud?.aim ?? 1;
         if (this.place.bombs && aim !== 1) this.place = { ...this.place, bombs: { ...this.place.bombs, hit: this.place.bombs.hit * aim } };
+        this.sea?.sky(aim);
       }
       this.start = this.expect();
       for (const u of this.units) this.mor0.set(u.id, u.mor);
@@ -154782,13 +154824,13 @@
         pr = Math.min(1, R3.rail * share2);
         pf = Math.min(1, R3.ruin * share2);
         value = R3.value * share2;
-        if (this.sea) value = this.sea.value() + (this.through0 > 0 ? R3.value * Math.min(1.5, Math.max(0, this.throughNow(bmrToCome) - this.droppedNow()) / this.through0) : 0);
         if (this.troops) value = this.troops.value(Math.max(this.droppedNow(), this.throughNow(bmrToCome)), this.strafedExpected());
       }
       const beats = (worth11) => {
         const x = Math.pow((foe + worth11 + 10) / (ftr + bmr + 10), R3.k);
         return x / (1 + x);
       };
+      if (this.sea) return this.sea.prospects(this.throughNow(bmrToCome)).reduce((t, [worth11, p]) => t + p * beats(worth11), 0);
       const all = (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
       return L3 && pf === 0 && R3.value <= 1e-9 ? Math.max(0, Math.min(all, pr + (1 - pr) * Math.min(1, foe))) : all;
     }

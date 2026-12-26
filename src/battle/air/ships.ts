@@ -6,7 +6,7 @@
 // they fly, so who flies low and who flies high may change who is lost, inside the cap. Land bomber groups stay level
 // bombers (ruling 59). Nothing here moves a count the campaign does not already make.
 
-import { CARRIERS, deckBred, foundShare, shipHitsBy, shipLaw, type AirAssess, type ShipLaw } from '../../campaign/air';
+import { CARRIERS, deckBred, foundShare, shipHitsBy, shipLaw, type AirAssess, type ShipHits, type ShipLaw } from '../../campaign/air';
 import { techMul } from '../../campaign/research';
 import type { AirMission, Game, ShipClass } from '../../campaign/types';
 import type { Rng } from '../../core/rng';
@@ -48,7 +48,7 @@ export interface WingSplit { corps: number; ftr: string; parts: { strike: Strike
 
 /** What a strike on ships carries on its ticket. */
 export interface ShipPlace {
-  /** The campaign's law (shipLaw), and what fly() multiplies the bombers that drop by before it (the bombers' research). */
+  /** The campaign's law (shipLaw), and what fly() multiplies the bombers that drop by before it: the bombers' research, and what a cloudy month leaves of the bombs that find the target. */
   law: ShipLaw;
   mul: number;
   /** The set piece it is fought on, if any. */
@@ -107,7 +107,9 @@ export function shipPlace(g: Game, a: AirAssess, m: AirMission, target: number, 
     const md = deckModels(x.f.nat, w);
     wings.push({ corps: x.f.id, ftr: md.ftr, parts: deckMix(x.f.nat, w, m).map(([strike, share]) => ({ strike, share, model: md[strike], band: BAND[strike] })) });
   }
-  return { law, mul: techMul(g, nat, 'bombers'), stage, pieces, wings, surprise: a.surprise };
+  // (Without the month's cloud, a strike flown in a cloudy month sank two thirds more than the raid card and the staff
+  // reckon with: over 754 strikes 322 won, the card 297; the air battle tester, 26 December 2026.)
+  return { law, mul: techMul(g, nat, 'bombers') * a.aim, stage, pieces, wings, surprise: a.surprise };
 }
 
 /** The ships as pieces on the board, in harbour or at sea (shipPlace's own layout, for the tests and the browser's air page). */
@@ -286,15 +288,21 @@ export class ShipBook {
   private big = false;
   private readonly harbour: boolean;
   private readonly bombers0: number;
+  /** What a bomber that drops counts for: the ticket's (ShipPlace.mul), and the day's own cloud. */
+  private mul: number;
 
   /** own: the player's nation where the ships under attack are the player's, for "One of your cruisers". */
   constructor(private P: ShipPlace, throws: Rng, private shown: Rng, bombers0: number, private own: string | null = null) {
     this.harbour = P.law.harbour;
+    this.mul = P.mul;
     this.bombers0 = Math.max(1, bombers0);
     this.pieces = P.pieces.map((p) => ({ ...p, hits: 0, sunk: null }));
     for (const f of P.law.fleets) for (const c of CLASSES) if (f.ships[c] > 0) { this.throws.set(`${f.id}:${c}`, throws.next()); this.down.set(`${f.id}:${c}`, 0); }
     this.plainDown = P.law.tough ? new Map([...this.down.keys()].map((k) => [k, 0])) : null;
   }
+
+  /** The day's cloud over the ships (switch 'day'), once, before anything drops: the bombs fall as it lets them, and as the card after the battle says. */
+  sky(aim: number): void { this.mul *= aim; }
 
   /**
    * Each wing takes its quarry (the tactics panel's S2): the afloat ship its lead kind (its largest part) weighs most
@@ -353,7 +361,7 @@ export class ShipBook {
   drop(dropped: number, strike: Strike | 'bomb', t: number, corps?: number): ShipNews[] {
     if (dropped <= this.dropped) return [];
     this.dropped = dropped;
-    const L = this.P.law, exp = shipHitsBy(L, dropped * this.P.mul), news: ShipNews[] = [];
+    const L = this.P.law, exp = shipHitsBy(L, dropped * this.mul), news: ShipNews[] = [];
     // The hits drawn on the ships, for show: as many more as the law expects from these bombs.
     const more = this.shown.roll(Math.max(0, exp.hits - this.hitsSoFar));
     this.hitsSoFar = Math.max(this.hitsSoFar, exp.hits);
@@ -374,7 +382,7 @@ export class ShipBook {
       for (const c of CLASSES) {
         const key = `${f.id}:${c}`, u = this.throws.get(key);
         if (u === undefined || L.have[c] <= 0) continue;
-        const e = exp.by ? exp.by[i][c] : exp.sunk[c] * (f.ships[c] / L.have[c]);
+        const e = this.due(exp, i, c);
         // (Never fewer than have gone down: with more bombs on the bigger ships the law can expect a little less of a class,
         // and a carrier seen to burn out was then not booked, one strike in some two hundred; the air tester, 26 December.)
         const n = Math.max(this.down.get(key)!, e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0);
@@ -422,6 +430,43 @@ export class ShipBook {
     let x = this.shown.next() * all;
     for (const [h, k] of rows) { x -= k; if (x < 0) return h; }
     return rows[rows.length - 1][0];
+  }
+
+  /** The sinkings the law expects of a class in the i-th fleet: its own eased share where damage control counts, else its part of the class. */
+  private due(exp: ShipHits, i: number, c: ShipClass): number {
+    const L = this.P.law;
+    return exp.by ? exp.by[i][c] : exp.sunk[c] * (L.fleets[i].ships[c] / L.have[c]);
+  }
+
+  /**
+   * What the strike may come to if 'total' bombers drop in all: the worth of the ships sunk by then (value()'s scale) and
+   * the chance of each, as far as anybody can tell from what has gone down so far, never by looking at the throws. Ships
+   * go down whole: where the law expects a third of a carrier, the raid card weighs one chance in three of a carrier and
+   * two of nothing (campaign/air.ts forecastAir), and so does this. A class's throw lies evenly over what the bombs so far
+   * have left open: a carrier still afloat after half the bombers makes the next half's chance on her a little smaller.
+   */
+  prospects(total: number): [number, number][] {
+    const L = this.P.law, V = CARRIERS.strike.value;
+    const now = shipHitsBy(L, this.dropped * this.mul), then = shipHitsBy(L, Math.max(this.dropped, total) * this.mul);
+    let all = new Map<number, number>([[0, 1]]);
+    L.fleets.forEach((f, i) => {
+      for (const c of CLASSES) {
+        const down = this.down.get(`${f.id}:${c}`);
+        if (down === undefined || L.have[c] <= 0) continue;
+        // The throws that would have sunk just as many so far, and the share of them that sink one more by the end.
+        const e0 = this.due(now, i, c), e1 = this.due(then, i, c), whole = Math.floor(e1), odd = e1 - whole;
+        const lo = Math.max(0, Math.min(1, e0 - down)), hi = Math.min(1, Math.max(0, e0 - down + 1));
+        const more = hi > lo ? Math.max(0, Math.min(1, (odd - lo) / (hi - lo))) : 0;
+        const next = new Map<number, number>();
+        for (const [n, p] of [[whole + 1, more], [whole, 1 - more]]) {
+          if (p <= 0) continue;
+          const worth = Math.max(down, Math.min(f.ships[c], n)) * V[c];
+          for (const [w, q] of all) next.set(w + worth, (next.get(w + worth) ?? 0) + q * p);
+        }
+        all = next;
+      }
+    });
+    return [...all];
   }
 
   /** What the ships sunk so far are worth on the campaign's scale (fly()'s own measure). */
