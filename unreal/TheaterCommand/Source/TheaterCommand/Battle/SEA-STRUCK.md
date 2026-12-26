@@ -5,11 +5,11 @@ Release 2, 24 and 25 December 2026. Every row here stays only if it passes the M
 | Row | Word | State | Whose word |
 |---|---|---|---|
 | `seastruck` hits, smoking holes, a ship burning end to end | `-TheaterSeaStruck=1` | ON for Saturday 26 December | the owner's card of 25 December, "Add them Saturday" (ship explosions and smoke, in air and sea battles) |
-| `seamagazine` a ship whose ammunition blows up breaks in two | `-TheaterSeaMagazine=1` | ON for Saturday; a switch of its own because that card did not name it | shown to the owner by name; a no turns it off |
+| `seamagazine` a ship whose ammunition blows up breaks in two | `-TheaterSeaMagazine=1` | ON for Saturday; a switch of its own because that card did not name it | shown to the owner by name: "yes to both" (26 December 00:35Z) |
 | `searock` ships rock when hit | `-TheaterSeaRock=1` | ON for Saturday | "if a boat gets hit shouldnt it rock a bit or a lot?" |
 | `seawreckage` wreckage flies off them | `-TheaterSeaWreckage=1` | ON for Saturday | "i also think debris should come off", then "The debris doesn't look good" of its first film |
 | `seaguns` (sea), `flyShipGuns` (air): machine guns up close | `-TheaterSeaGuns=1`, `-TheaterAirShipGuns` | ON for Saturday 26 December, once the owner has seen it beside today's; a no turns it off | "how about the machine gun fire from the ships" |
-| `seagunsturn` (sea), `flyShipGunsTurn` (air): those guns turn and follow the planes | `-TheaterSeaGunsTurn=1`, `-TheaterAirShipGunsTurn` | OFF until the owner has picked it; meant for the update after Saturday 26 December's | the same words |
+| `seagunsturn` (sea), `flyShipGunsTurn` (air): those guns turn and follow the planes | `-TheaterSeaGunsTurn=1`, `-TheaterAirShipGunsTurn` | ON for the update after Saturday 26 December's | the same words, then "yes to both" on its card (26 December 00:35Z) |
 
 It began with the owner's words on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
 
