@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 35f5b3851 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bbc7938b9 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -125108,6 +125108,19 @@
     }
     return null;
   }
+  function foeWanted(g2, nat) {
+    if (!AIMS.goal.first) return null;
+    for (const key11 of ["short", "long"]) {
+      const goal = goalOf(g2, nat, key11);
+      if (!goal || goalState(g2, key11) !== "open" || goalBarred(g2, nat, goal)) continue;
+      const left2 = goalEndsIn(g2, nat, goal) - g2.turn + 1;
+      if (left2 < 2 || left2 > AIMS.goal.last) continue;
+      const foes = goalChecks(g2, nat, goal).filter((c) => c.kind === "beaten" && !c.done && c.who && atWar(g2, nat, c.who)).map((c) => c.who);
+      const front = foes.length ? greatFronts(g2, nat).find((f) => foes.includes(f.foe)) : void 0;
+      if (front) return front;
+    }
+    return null;
+  }
   var listed18 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   function betweenWords(g2, nat, r, w, most = AIMS.goal.marches) {
     const foe = g2.nations[r.ctrl];
@@ -125579,6 +125592,8 @@
       return map?.at === at14 && (map.row.id === "capital" || map.row.id === "road") ? map : laid(goalRow4, at14, 0);
     };
     a = a ?? first2(true);
+    const beat = !a && beside3 && !peril ? foeWanted(g2, nat) : null;
+    if (beat) a = frontAim(g2, nat, beat, pressed3, notAt, laid);
     if (!a && last && end2 === 1 && THREADED.includes(last.row.id)) {
       const on2 = spot === "defence" && !pressed3 ? "attack" : spot;
       for (const id of AIMS.thread) if (a = make(row5(id), last.at, on2)) break;
