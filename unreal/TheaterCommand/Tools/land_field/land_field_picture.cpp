@@ -1449,7 +1449,7 @@ namespace LandFieldPicture
 		 * of sun time; LAND_FIELD_LOWSUN=open,shade,kelvin,colour: other numbers for the low sun. */
 		bool GameDay(Light& L, const LandField::Ground& G, const LandField::Field& F, const Sky& Sk)
 		{
-			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
+			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
 			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
 			if (!Asked || std::atoi(Asked) == 0) return false;
 			const bool bDeck = Sk.bDeck || Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
@@ -1472,7 +1472,7 @@ namespace LandFieldPicture
 			WarmthOf(Lit.FillKelvin, Cool);
 			const double Haze[3] = { 0.62 * Sk.HazeTint[0], 0.66 * Sk.HazeTint[1], 0.70 * Sk.HazeTint[2] };
 			double Dull[3] = { 0.50, 0.52, 0.54 };
-			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 			if (Own.bSet) std::copy_n(Own.HazeOvercast, 3, Dull);
 			double Ink[3];
 			for (int C = 0; C < 3; ++C)
@@ -1483,7 +1483,7 @@ namespace LandFieldPicture
 			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
 			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
 			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
-			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up, LandScape::DrySky(LandScape::LookOf(G.LookWord()), G.SnowLying()));
+			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up, LandScape::DrySky(LandScape::LookOf(G.AirWord()), G.SnowLying()));
 			L.bDomeTurned = (F.Seed & 1) != 0;
 			const LandDome::Ink Clouds = LandDome::InksOf(L.Dome, Up, Day.Overcast);
 			for (int C = 0; C < 3; ++C)
@@ -1499,7 +1499,7 @@ namespace LandFieldPicture
 				L.Sky[C] *= Sk.LightTimes;
 				L.Bounce[C] *= Sk.LightTimes;
 			}
-			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast);
+			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast, LandScape::GoldAlready(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month));
 			for (double& One : L.Smoke.Light) One *= Sk.LightTimes;
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;

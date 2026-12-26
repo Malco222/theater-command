@@ -334,7 +334,7 @@ namespace LandFilm
 			Sk.Lat = Rec.Weather.Lat;
 			Sk.Lon = Rec.Weather.Lon;
 			Sk.Day = 15 + static_cast<int>((F.Month - 1) * 30.44);
-			const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G->LookWord()), G->SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G->AirWord()), G->SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 			const double Bocage[3] = { 0.62, 0.66, 0.70 };
 			for (int C = 0; C < 3; ++C) HazeInk[C] = Bocage[C];
 			if (Air.bSet)
@@ -400,7 +400,7 @@ namespace LandFilm
 			Dirt.Snow = bSnow ? static_cast<float>(std::clamp(Lying, 0.5, 1.0)) : 0.0f;
 			Dirt.Armour.Wet = Wet;
 			Dirt.Armour.Snow = std::max(static_cast<double>(Dirt.Snow), 0.35 * Lying);
-			Dirt.Armour.bDesert = LandScape::LookOf(G->LookWord()) == LandScape::Look::Desert;
+			Dirt.Armour.bDesert = LandScape::LookOf(G->AirWord()) == LandScape::Look::Desert;
 			if (F.Tried("whitewash")) Dirt.Armour.White = LandArmour::WhiteOf(Lying);
 			if (N > 0.0 && Lying < 0.25)
 			{

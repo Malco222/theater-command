@@ -915,6 +915,9 @@ namespace LandField
 		const Tally& Laid() const;
 		/** The look laid (LandScape::NameOf: "bocage", "steppe", "desert", ...) and the snow lying on it (0 to 1). */
 		const char* LookWord() const;
+		/** The look whose air, sky and dust lie over the field: the look laid, but a city's on the sand or the dry steppe is its
+		 * country's (Cairo stood under a northern city's grey: the land testers' LOOKS6-4, 26 December 2026). */
+		const char* AirWord() const;
 		double SnowLying() const;
 		/** The shell holes' earth for this ground (LandCrater::SetEarth), empty for the bocage's own. */
 		const char* EarthWord() const;

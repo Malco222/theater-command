@@ -6102,7 +6102,7 @@ int main(int Argc, char** Argv)
 		}
 		// (the look's own air where its ground is not the bocage's: LandScape::AirOf, as the game sets its haze; the field's
 		// place, month and trials, the east's summer its own on trial "eastgold")
-		const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+		const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 		if (Air.bSet)
 		{
 			const double Bocage[3] = { 0.62, 0.66, 0.70 };
