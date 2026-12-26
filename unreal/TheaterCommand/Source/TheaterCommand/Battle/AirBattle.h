@@ -237,8 +237,8 @@ public:
 	void PassQuiet();
 	bool PassGoesOn();
 	/** (The row quietpass) The same key pressed for him: each frame of his screen, Real seconds; bIdle: he touches nothing and
-	 * nothing on the screen waits for him. */
-	void Watches(double Real, bool bIdle);
+	 * nothing on the screen waits for him; bTouched: he moves the pointer or presses a key. */
+	void Watches(double Real, bool bIdle, bool bTouched);
 	double CalmNow() const;
 	static bool NextMomentOn();
 	/** The hand emptied (Esc). */

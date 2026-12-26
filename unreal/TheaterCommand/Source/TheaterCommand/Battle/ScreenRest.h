@@ -84,11 +84,14 @@ namespace ScreenRest
 		static constexpr double InTheAir = 8.0, UnderFlak = 20.0, OnLand = 20.0, Counted = 5.0;
 
 		/** One frame of Real seconds. bQuiet: the key is offered, he touches nothing and nothing waits for him. True once, as it
-		 * is to go. */
-		bool Step(double Real, bool bQuiet, double Wait)
+		 * is to go. bTouched: he moved the pointer or pressed a key; where that stops a count, he wants to stay, and it counts
+		 * no more until bFight, something happening, has come and gone: whoever watched his army march up had to nudge the
+		 * mouse every twenty seconds (the land testers, SCREENS7-7). */
+		bool Step(double Real, bool bQuiet, double Wait, bool bTouched = false, bool bFight = false)
 		{
+			bStays = !bFight && (bStays || (bTouched && Counts() > 0));
 			Of = Wait;
-			For = bQuiet ? For + std::clamp(Real, 0.0, 0.25) : 0.0;
+			For = bQuiet && !bTouched && !bStays ? For + std::clamp(Real, 0.0, 0.25) : 0.0;
 			if (For < Of)
 			{
 				return false;
@@ -99,9 +102,10 @@ namespace ScreenRest
 		/** The seconds left as the plate counts them; 0: it does not count. */
 		int Counts() const { return For > 0.0 && Of - For <= Counted ? std::max(1, static_cast<int>(std::ceil(Of - For - 1.0e-9))) : 0; }
 		/** What the key's plate says it does. */
-		std::string Says() const { return Counts() > 0 ? "SKIPPING AHEAD IN " + std::to_string(Counts()) : "SKIP AHEAD"; }
+		std::string Says() const { return Counts() > 0 ? "SKIPPING AHEAD IN " + std::to_string(Counts()) + ". MOVE THE MOUSE TO STAY" : "SKIP AHEAD"; }
 
 	private:
 		double For = 0.0, Of = InTheAir;
+		bool bStays = false;
 	};
 }

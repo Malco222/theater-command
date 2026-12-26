@@ -183,11 +183,19 @@ int main(int Count, char** Words)
 			const LandHudWords::Aim Apart = LandHudWords::AimAt(Told, 96.0, false, 0.99, 0.2);
 			Same(Apart.Line(), "YOUR ARMY IS COMING APART" + (Dot + "4:24 LEFT"), "his army comes apart");
 			Check(Apart.bNear && Apart.IsUrgent(), "in amber, and it must be seen");
+			Check(LandHudWords::ComingApart(Told, 95.0) && !LandHudWords::ComingApart(Told, 94.9), "ALL FALL BACK is taken from then on no more");
 			Same(LandHudWords::AimAt(Told, 94.0, false, 0.99, 0.2).Line(), "YOUR ARMY IS NEAR BREAKING" + (Dot + "4:26 LEFT"), "not before it does");
+			// (the rules know of the break before his picture shows it: the button must not come back in between)
+			Told.After = 1;
+			Told.AfterAt = 100.0;
+			Check(LandHudWords::ComingApart(Told, 99.0) && !LandHudWords::ComingApart(Told, 100.0), "it is coming apart until his picture shows the break");
+			Told.After = 0;
+			Told.AfterAt = 0.0;
 			Told.Events.back().Side = "def";
 			const LandHudWords::Aim Foe = LandHudWords::AimAt(Told, 96.0, false, 0.8, 0.95);
 			Same(Foe.Line(), "THEIR ARMY IS COMING APART" + (Dot + "4:24 LEFT"), "theirs does");
 			Check(!Foe.bNear && Foe.IsUrgent(), "not amber");
+			Check(!LandHudWords::ComingApart(Told, 96.0), "his own army may still fall back whole");
 		}
 		Same(LandHudWords::AimAt(Rec, 100.0, false, 0.8, 0.9).Line(), "BOTH ARMIES ARE NEAR BREAKING" + Left, "both");
 		Same(LandHudWords::AimAt(Rec, 100.0, true, 0.8, 0.9).Line(), "YOUR ARMY IS FALLING BACK", "an army that falls back says that");
@@ -577,7 +585,16 @@ int main(int Count, char** Words)
 			Check(Roll.Units.size() == 7, "all of them fled");
 			Same(Roll.Rest, "The other 31 fled.", "in a line");
 			Roll = LandHudWords::RollOf(Broken, 38);
-			Check(Roll.Units.size() == 38 && Roll.Rest.empty(), "a card with room for all has all");
+			Check(Roll.Units.size() == 7 && Roll.Rest == "The other 31 fled.", "and in the same line where there is room for all of them");
+			LandHudWords::Day Whole = Broken;
+			Whole.Units.resize(38);
+			for (LandHudWords::DayUnit& Each : Whole.Units) { Each.Word = "FELL BACK"; Each.bStory = Each.bBest = Each.bMarked = false; }
+			Roll = LandHudWords::RollOf(Whole, 60);
+			Check(Roll.Units.empty(), "38 units sent back in good order: no row of any");
+			Same(Roll.Rest, "All 38 fell back in good order.", "but one line");
+			Whole.Units.resize(8);
+			Roll = LandHudWords::RollOf(Whole, 60);
+			Check(Roll.Units.size() == 8 && Roll.Rest.empty(), "eight have a row each");
 		}
 		// (HEROIC against the odds alone, as the campaign's card has it)
 		LandHudWords::Day Odds;
@@ -601,6 +618,7 @@ int main(int Count, char** Words)
 			const LandHudWords::Chances A = LandHudWords::BackChances(Own, 0.5, true), B = LandHudWords::BackChances(Own + 0.1, 0.5, true), C = LandHudWords::BackChances(Own, 0.6, true), D = LandHudWords::BackChances(Own, 0.5, false);
 			Check(B.Away < A.Away && B.Win < A.Win && C.Away > A.Away && C.Win > A.Win && D.Away < A.Away, "each bar the right way");
 		}
+		Check(!LandHudWords::HintOf("general:endbattle:chase").empty() && LandHudWords::HintOf("general:endbattle:chase") != LandHudWords::HintOf("general:endbattle"), "his own chase called off is no battle ended");
 		Check(!LandHudWords::HintOf("general:endbattle:lost").empty() && LandHudWords::HintOf("general:endbattle:lost") != LandHudWords::HintOf("general:endbattle"), "the beaten player's own sentence");
 	}
 

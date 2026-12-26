@@ -1801,6 +1801,12 @@ namespace
 		A.Clear();
 		A.Give();
 		A.ClickCard(1);
+		Check(A.S.D.InHand() == Ids({ 1 }) && A.Key("0") && A.S.D.InHand().empty() && A.Got.empty() && Says(A.Frame(), "The whole fleet at once: F fires every big gun on one enemy"), "0 lets go of the ship in hand, sends nothing, and says which orders the whole fleet takes");
+		Check(A.Key("B") && A.UnitsOf() == Ids({ 1, 2, 3 }), "and B then turns the whole fleet");
+		for (const int Id : { 1, 2, 3 }) A.M.Of(Id).Order.clear();
+		A.Clear();
+		A.Give();
+		A.ClickCard(1);
 		A.ClickCard(3, true);
 		A.ClickCard(4, true);
 		A.Key("B");

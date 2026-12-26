@@ -18,6 +18,7 @@
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
+#include "Battle/LandHudWords.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandCloth.h"
@@ -536,7 +537,7 @@ void ALandBattle::PumpLive()
 			S.General.bAllBack = false;
 		}
 		// (after the break, release 2 `pursue`: an answer the rules would not take may be given again)
-		if (!A.bOk && A.Kind == TEXT("order") && (A.Asked.Contains(TEXT("land:pursue")) || A.Asked.Contains(TEXT("land:end"))))
+		if (!A.bOk && A.Kind == TEXT("order") && (A.Asked.Contains(TEXT("land:pursue")) || A.Asked.Contains(TEXT("land:end")) || A.Asked.Contains(TEXT("land:skip"))))
 		{
 			S.AfterSent = 0;
 		}
@@ -1063,6 +1064,13 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 			S.Note.clear();
 			S.NoteAge = -1.0;
 		}
+	}
+	// (his army comes apart while ALL FALL BACK's question is up: it is taken no more, so the question goes, and says why)
+	if (S.General.bAllBackAsk && LandHudWords::ComingApart(S.Rec, To))
+	{
+		S.General.bAllBackAsk = false;
+		S.Note = "TOO LATE: YOUR ARMY IS COMING APART";
+		S.NoteAge = 0.0;
 	}
 	const bool bAskUp = !S.Rec.bOver && !bLiveBroken && S.Rec.After == 1 && S.Rec.AfterWinner == S.Rec.Me && S.AfterSent == 0 && To >= S.Rec.AfterAt - 1e-6;
 	S.AfterUp = bAskUp ? S.AfterUp + FMath::Max(Real, 1e-4) : 0.0;
