@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f76ff1b26 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 509a277db 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -59557,7 +59557,7 @@
   function stands2(g2, nat) {
     const me = g2.human, M5 = g2.nations[me], N2 = g2.nations[nat], B3 = NAME2.base, out = [];
     if (atWar(g2, me, nat)) return [{ say: "You are at war", v: B3.war }];
-    if (allied(g2, me, nat)) out.push({ say: "It stands in your alliance", v: B3.ally });
+    if (allied(g2, me, nat)) out.push({ say: bloc(M5) ? "It stands in your alliance" : "It is your ally", v: B3.ally });
     else {
       const foes = N2.atWar.filter((e) => g2.nations[e]?.alive);
       if (foes.some((e) => M5.atWar.includes(e))) out.push({ say: "It fights an enemy of yours", v: B3.sameFoe });
@@ -86322,7 +86322,7 @@
       } else if (r.owner === e && r.ctrl === me) mine6 += v;
     }
     if (held5 - mine6 > A3.ground) return no(`It holds ${seat6}, and will not give your ground back.`);
-    let took = 0, prize2 = "", top = -1;
+    let took = 0, prize2 = "", from3 = "", top = -1;
     for (const r of g2.regions) {
       if (r.ctrl !== me || r.owner === me || r.owner === e) continue;
       const O = g2.nations[r.owner];
@@ -86332,9 +86332,10 @@
       if ((r.vp || 0) > top) {
         top = r.vp || 0;
         prize2 = r.name;
+        from3 = r.owner;
       }
     }
-    if (took > A3.taken) return no(`You hold ${placeName(prize2)}. It makes no peace with a country that keeps what it took.`);
+    if (took > A3.taken) return no(`You hold ${placeName(prize2)}, taken from ${called(g2, from3)}. It makes no peace with a country that keeps what it took.${g2.nations[from3].alive ? ` Settle with ${called(g2, from3)} first.` : ""}`);
     const others2 = E.atWar.filter((x) => x !== me && g2.nations[x]?.alive && !g2.nations[x].dormant && fieldArmy(g2, x) >= NAME2.part.least);
     if (!others2.length) return no("It has no other war to fight, and all its army for you.");
     const here = tiedRead(g2, me, e).here, ours2 = Math.max(1, fieldArmy(g2, me));
@@ -127832,12 +127833,13 @@
     const given3 = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => bare2(g2, v.to)))];
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
     const note5 = waits4.length ? `${listed18(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed18(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? "Your alliance fights little these months, and nobody counts who does more." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
+    const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies";
     return {
-      head: `YOUR PART IN THE WAR OF ${(a?.name ?? "the alliance").toUpperCase()}`,
+      head: (a ? `YOUR PART IN THE WAR OF ${a.name}` : `YOUR PART BESIDE ${mate}`).toUpperCase(),
       badge,
       tone,
       note: note5,
-      text: `You field ${pct15(me.ofArmy)} of your alliance's army and carry ${pct15(me.ofWork)} of its fighting in the last three months.`,
+      text: a ? `You field ${pct15(me.ofArmy)} of your alliance's army and carry ${pct15(me.ofWork)} of its fighting in the last three months.` : `You field ${pct15(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct15(me.ofWork)} of the fighting in the last three months.`,
       bars: P2.all.slice(0, 5).map((x, k) => ({ nat: x.nat, name: bare2(g2, x.nat), army: x.ofArmy, work: x.ofWork, me: k === 0 }))
     };
   }
@@ -127919,6 +127921,8 @@
       const w = wouldLetGo(g2, e);
       return btn(`ASK ${nm(g2, e).toUpperCase()} FOR PEACE`, `table:name:ask:peace.${e}`, w.why, true);
     });
+    const pact = a ? [] : Object.keys(g2.nations).filter((x) => x !== me && g2.nations[x].alive && !g2.nations[x].dormant && allied(g2, me, x));
+    const beside2 = pact.length > 2 ? "your allies" : listed18(pact.map((x) => nm(g2, x)));
     for (const o of pathOptions(g2, me)) {
       if (o.id !== "axis" && o.id !== "allies" && o.id !== "join") continue;
       if (o.id === "join" && (o.now || a)) continue;
@@ -127928,7 +127932,7 @@
       head: "YOUR PLACE",
       ask,
       buttons,
-      text: a ? `You lead ${a.name}${B3?.alone ? `, which you founded in ${turnToDate(B3.alone).label}` : ""}. Its members go to war with you and make peace with you. No great power drags you into a war, and none comes when you are in trouble.` : `${B3?.alone ? `You have gone your own way since ${turnToDate(B3.alone).label}` : "You go your own way"}. Nobody drags you into a war, and you can deal with both sides. Nobody comes when you are in trouble, either.`
+      text: a ? `You lead ${a.name}${B3?.alone ? `, which you founded in ${turnToDate(B3.alone).label}` : ""}. Its members go to war with you and make peace with you. No great power drags you into a war, and none comes when you are in trouble.` : `${B3?.alone ? `You have gone your own way since ${turnToDate(B3.alone).label}` : "You go your own way"}${beside2 ? `, with ${beside2} beside you. No great power` : ". Nobody"} drags you into a war, and you can deal with both sides. ${beside2 ? "None" : "Nobody"} comes when you are in trouble, either.`
     };
   }
   function firstPick(g2, shown5) {
