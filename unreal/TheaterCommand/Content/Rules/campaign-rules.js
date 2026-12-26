@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 361f2fa77 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cda417329 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -141816,7 +141816,7 @@
   function warnLine(why, theirs = 0, falling = false) {
     const how = why.nearer === "running" ? "nearly half of it is running or gone" : why.early ? "its generals see little chance today" : `it has lost almost as many men as it can stand${why.drawn ? " today" : ""}`;
     if (falling) return `Your army is near breaking on its way back: ${how}.`;
-    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this worn still get away."}`;
+    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this far gone still get away."}`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -156585,12 +156585,26 @@
       const swept = !bombers.length && this.place.mission === "superiority" && this.units.every((u) => u.side !== "def" || done(u));
       return !fighting3 && (bombers.length ? bombers.every(done) : swept || att.every(done));
     }
+    /**
+     * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
+     * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
+     */
+    sweptHome() {
+      if (this.place.mission !== "superiority" || this.units.some((u) => u.side === "att" && u.air === "bmr")) return;
+      const us = this.units.filter((u) => u.side === "att" && !off2(u) && u.job.do !== "home" && u.state !== "routing");
+      if (!us.length) return;
+      for (const u of us) this.goHome(u);
+      const { att, def } = this.ticket;
+      this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
+    }
     end(dt) {
       const att = this.units.filter((u) => u.side === "att");
       if (att.every(off2)) return this.finish("rout");
       if (this.gaveUp || this.quitter() === "att") return this.finish("withdrew");
       if (this.t >= this.ticket.limit) return this.finish("time");
-      this.quietFor = this.winding() ? this.quietFor + dt : 0;
+      const over = this.winding();
+      if (over) this.sweptHome();
+      this.quietFor = over ? this.quietFor + dt : 0;
       if (this.quietFor >= SKY.quiet) this.finish("objective");
     }
     // ---------------------------------------------------------------------------------------------------------------
