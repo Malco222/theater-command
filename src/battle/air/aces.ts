@@ -88,6 +88,8 @@ export const aceFellWords = (name: string, group: string, kills: number, back: b
 export const vetScoredWords = (bomber: string, crew: number, flown: string, victim: string): string => `The gunners of ${bomber}, a veteran crew of ${crew} ${flown}s, shoot down ${victim}.`;
 export const vetFellWords = (bomber: string, crew: number, flown: string): string => `${bomber} goes down: a veteran crew, ${crew} ${flown}s flown.`;
 
+/** How many aces the after card names, the best first. */
+const ACES_NAMED = 3;
 /** How many of the veteran crews lost the after card names. */
 const VETS_NAMED = 4;
 
@@ -99,9 +101,12 @@ export function aceLines(o: { aces: (AceBack & { group: string; kills: number })
   // Those with something to tell one by one, the best first; the others together.
   const did = up.filter((a) => a.scored || a.fell).sort((a, b) => b.scored - a.scored), idle = up.filter((a) => !a.scored && !a.fell);
   const who = (a: AceBack & { group: string }): string => `${a.name} (${a.group})`;
+  // (A great raid has a dozen aces up: the three best by name, the others' victories in one figure.)
+  const best = did.length > ACES_NAMED + 1 ? did.slice(0, ACES_NAMED) : did, rest = did.slice(best.length), more = rest.reduce((n, a) => n + a.scored, 0);
   const told = [
-    did.length ? list(did.map((a) => `${who(a)} ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ', shot down but safe' : ''}`)) : '',
-    idle.length ? `${list(idle.map(who))} scored nothing` : '',
+    did.length ? list([...best.map((a) => `${who(a)} ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ', shot down but safe' : ''}`),
+      ...(rest.length ? [`${rest.length} others ${more ? `shot down ${more} between them` : 'scored nothing'}`] : [])]) : '',
+    idle.length ? (idle.length > ACES_NAMED ? `${idle.length} scored nothing` : `${list(idle.map(who))} scored nothing`) : '',
   ].filter(Boolean);
   if (told.length) out.push(`Aces: ${told.join('; ')}.`);
   const dead = o.aces.filter((a) => a.fell && !a.back);

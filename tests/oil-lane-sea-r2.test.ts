@@ -218,7 +218,7 @@ describe('a group whose patrol covers a contested sea of his lanes is not quiet'
     expect(k.seas.map((x) => g.seas[x].name)).toEqual(['Luzon Strait', 'Yellow Sea']);
     for (const f of k.groups) expect(k.seas.some((x) => groupHolds(g, f, x) > 0), f.name).toBe(true);
     const said = dryHelps(g, 'JAP', stores(g, 'JAP')!, 'oil').find((h) => /left up/.test(h.text))!;
-    expect(said.text).toBe('Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are left up. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.');
+    expect(said.text).toBe('Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are left up. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter of its oil.');
     // no order stands beside it, and the order itself stands nothing down and says why
     expect(said.ground).toBeUndefined();
     expect(standDownQuiet(g, 'JAP')).toEqual({ groups: [], note: 'Nothing was stood down: the groups with nothing to fly at cover the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests.' });

@@ -90,8 +90,8 @@ close
 # 019: the strike wing's own page, PACIFIC CARRIER FLEET STRIKE WING, headed "368 bombers aboard the Pacific Carrier
 # Fleet". Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in
 # place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in
-# harbour. Stood down it burns a quarter of its oil, and it is not counted over a battle." with the button GIVE THIS
-# ORDER
+# harbour. Stood down it is not counted over a battle, and from the month after the order it burns a quarter of its
+# oil." with the button GIVE THIS ORDER
 open-page	group:113
 # 020: the order given. The note says: "Pacific Carrier Fleet strike wing has its new orders." The page is read
 # again: "Rest and refit" is now marked ITS ORDERS NOW, and the line under the headline ends "Resting and refitting."

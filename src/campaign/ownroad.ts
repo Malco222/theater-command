@@ -197,7 +197,19 @@ export function peaceName(g: Game, e: string): string | null {
  */
 function ownPeaces(g: Game): void {
   const me = g.human!, B = nameBook(g), now = g.nations[me]?.alive ? g.nations[me].atWar.filter((e) => g.nations[e]?.alive) : [];
-  for (const e of B.foes ?? []) {
+  // (A country that has fallen made no peace of its own: its wars ended with it, and nobody holds that against it.)
+  if (!g.nations[me]?.alive || g.nations[me].dormant) { delete B.foes; delete B.brought; return; }
+  // (And a peace signed in a war the book never saw: one saved before this rule came on, whose first month has no list
+  // of his enemies yet, or one begun and ended inside a month. The break-it playtest, 26 December 2026: Britain, May 1942,
+  // in a war saved before the update, bought its peace with Japan before any month closed; the page had just said his
+  // allies would remember it, and nothing was written. The peace talks' own mark says when he signed; it is read only.)
+  const signed: string[] = [];
+  for (const k of Object.keys(g.flags)) {
+    if (!k.startsWith('parley:truce:') || g.flags[k] < g.turn - 1) continue;
+    const [, , a, b] = k.split(':'), e = a === me ? b : b === me ? a : '';
+    if (e && !B.foes?.includes(e)) signed.push(e);
+  }
+  for (const e of [...(B.foes ?? []), ...signed]) {
     if (now.includes(e) || !g.nations[e]?.alive) continue;
     const left = leftFighting(g, e).filter((x) => !B.deeds.some((d) => (d.kind === 'sidePeace' || d.kind === 'leftIn') && d.to?.includes(x) && g.turn - d.turn < NAME.alone.rest * 2)).sort((a, b) => fieldArmy(g, b) - fieldArmy(g, a));
     if (!left.length) continue;

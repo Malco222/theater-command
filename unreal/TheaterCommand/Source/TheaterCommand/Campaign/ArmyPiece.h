@@ -256,6 +256,14 @@ public:
 	/** They march: a model of his own for each of them (StandInWorld), along the road, and what is laid at its end shown when they are in. */
 	void WalkTroops(const TSharedPtr<FTheaterTroopWalk>& Walk, TArray<TObjectPtr<UProceduralMeshComponent>>&& InWalkers);
 	void CutWalk();
+	/**
+	 * (Release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp.) Its troops are off fighting: those who stand round the
+	 * flag are put away while the fight shows them, and the flag, where one is given, is carried to that place on the
+	 * ground. False: they are back, and the flag stands where it belongs.
+	 */
+	void TroopsToFight(bool bAway, const FVector* Flag = nullptr);
+	bool AreTroopsFighting() const { return bFighting; }
+	bool IsSelfInHand() const { return bInHand; }
 	bool AreTroopsWalking() const { return TroopWalk.IsValid(); }
 	bool HasWalkers() const { return Walkers.Num() > 0; }
 	/** The dust behind each vehicle on the road: where its tail is, in the world, the way back from there, how fast it goes (0 to 1) and how long one of its metres is drawn. */
@@ -477,6 +485,7 @@ private:
 	TArray<TObjectPtr<UProceduralMeshComponent>> Walkers;
 	TSharedPtr<FTheaterTroopWalk> TroopWalk; // the march they are on
 	bool bFlagOnFoot = false; // and the flag with them
+	bool bFighting = false; // (tc.Map.TrueFight) they are off fighting: CampaignFights.cpp shows them
 	FTroopsLaid TroopsAre;
 	FString TroopsMade, TroopsWanted;
 	double TroopsReach = 0.0, TroopsMost = 1.0; // how far from their middle they stand at life size, and how much larger they are ever drawn

@@ -38,7 +38,7 @@ export const NAME = data as unknown as {
   ally: { per: number; least: number; most: number; loyal: number };
   neutral: { court: number; per: number; most: number };
   deter: { friend: number; enemy: number };
-  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number };
+  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number; most: number };
   calls: { idle: number; gap: number; base: number; need: number; danger: number; calm: number; wait: number; tide: number };
   help: { from: number; gap: number; months: number; share: number };
   credit: { advance: number; iou: number; owe: number; most: number };

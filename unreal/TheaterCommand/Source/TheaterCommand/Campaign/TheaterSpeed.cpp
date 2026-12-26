@@ -167,6 +167,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarPlainSea(
 		TEXT("tc.Speed.PlainSea"), 0,
 		TEXT("(for measuring first) 1 paints a battle's sea without the parts that never show there: in the air the mirrored sky, which is told to do nothing, and over open sea the surf, the reef and the harbour; 2 also lays an air battle's sea in blocks, and leaves the breaking waves out where all of a block lies too far off for any to show (the blocks are laid as the battle opens); 0 works all of it out at every point of the water, as before. The same picture each way."));
+	TAutoConsoleVariable<int32> CVarPlainLand(
+		TEXT("tc.Speed.PlainLand"), 0,
+		TEXT("(for measuring first) 1 paints each sheet of the campaign map's land without the parts that never show on it: over Europe the square fields of the New World, the rivers painted into the land beyond, the tropics' canopy; 0 works all of it out at every point of the land, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarNewsCores(
 		TEXT("tc.Speed.NewsCores"), 0,
 		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
@@ -956,6 +959,11 @@ namespace TheaterSpeed
 	int32 PlainSea()
 	{
 		return CVarPlainSea.GetValueOnGameThread();
+	}
+
+	int32 PlainLand()
+	{
+		return CVarPlainLand.GetValueOnGameThread();
 	}
 
 	bool StraightMesh()
