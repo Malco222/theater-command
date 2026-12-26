@@ -251,7 +251,8 @@ namespace SeaLive
 
 	double Action::RunOn(std::vector<SeaFeed::Frame>& Given)
 	{
-		const double Goal = T + std::min(std::exchange(Owing, 0.0), LongestRun);
+		const double Goal = T + std::min(Owing, LongestRun);
+		Owing = std::max(Owing - LongestRun, 0.0);
 		while (!bOver && !bFailed && His.Hurries() && Fed <= Goal + 1e-9 && Fetch(LongStride, Given)) {}
 		// (stopped short by the first contact: the picture goes on from just before it)
 		T = std::max(T, His.Hurries() && !Over() ? std::min(Goal, Fed) : std::min(Goal, Fed - LongStride));

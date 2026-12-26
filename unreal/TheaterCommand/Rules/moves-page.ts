@@ -11,7 +11,7 @@ import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, s
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { fedAct } from './moves-fed';
-import { bridgeAct, bridgeRow, jamRow, stepAct } from './moves-held';
+import { bridgeAct, bridgeRow, jamRow, stepAct } from './moves-jams';
 import { joinAct, joinHalf, opens } from './moves-join';
 import { everyMonthHold, holdKept, keepHolding } from './moves-open';
 import { seaAct, seaHalf } from './moves-sea';
@@ -253,7 +253,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)
     if (close.length) out.push({ heading: 'CLOSE UP BEHIND THE FRONT', text: `The front has no room for ${goals.length ? 'the others' : 'them'} yet. ${more.length ? `${corpsN(sum(more))} more ${sum(more) === 1 ? 'goes' : 'go'} to ${places(s, more.map((x) => x.front.region))}.` : ''}`.trim(), rows: [...close.slice(0, CLOSE_ROWS).map((x) => goalRow(s, x, up)), ...(stay ? [stay] : [])] });
   }
-  // (moves-held.ts) Those that a full province or a river keeps from a place with room, and what opens the way.
+  // (moves-jams.ts) Those that a full province or a river keeps from a place with room, and what opens the way.
   const jam = p && jamRow(s, p, up);
   if (p && (jam || p.cut.length)) out.push({ heading: 'HELD UP ON THE WAY', text: '', rows: [...(jam ? [jam] : []), ...p.cut.slice(0, ROWS).map((x) => bridgeRow(s, x, up))] });
   // (moves-join.ts) The front full of small corps: joined, they make room for those that found no place.

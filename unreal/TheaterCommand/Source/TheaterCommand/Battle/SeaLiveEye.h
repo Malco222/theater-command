@@ -34,6 +34,20 @@ namespace SeaLiveEye
 		const void* Context = nullptr;
 	};
 
+	/** Whether a fire burns aboard a ship now, by her key, where the scene draws them; Of null: not known. */
+	struct Flames
+	{
+		bool (*Of)(const void* Context, int Key) = nullptr;
+		const void* Context = nullptr;
+	};
+
+	/** Where the great turrets on a ship's middle line stand, metres ahead of amidships, by her key; Of null, or false: not known. */
+	struct Turrets
+	{
+		bool (*Of)(const void* Context, int Key, std::vector<double>& Ahead) = nullptr;
+		const void* Context = nullptr;
+	};
+
 	/** What the scene gives it each frame. */
 	struct Seen
 	{
@@ -41,6 +55,8 @@ namespace SeaLiveEye
 		const SeaShow::Show* Show = nullptr;
 		const SeaFreeEye::Lengths* Long = nullptr;
 		Decks Beside;
+		Flames Alight;
+		Turrets Great;
 		/** His side: 0 the attacker, 1 the defender. */
 		int MySide = 0;
 		double RealDt = 0.0;

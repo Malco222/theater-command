@@ -55,6 +55,9 @@ PC = Source/TheaterCommand/Campaign/CampaignPlayerController.cpp, PCH = its .h, 
     each still at least 2.6 s, so a month with such a raid can run 6 + 2 x 2.6 = 11.2 s.
 - `WatchNextStep`, PC:15717-15718: the skip loop uses `IsShownNearStep(WatchIndex)`; the steps passed over happened all
   the same (armies are seen where they were left when the next stop is shown; FinishMonth lays the table).
+  (Since 26 December 2026, with `tc.Map.TrueFight` and `tc.Map.TrueFightMonth`: a month with an attack on him over land has at
+  most two stops, the worst attack's first in rank, seen being fought for 3.8 s and then read for 2.2 s, and no raid on his
+  own sky beside it: `NOTES-truefight.md`.)
   PC:15904-15909: the stop's pause is the picked stop's share (`NearPauses[NearShown - 1]`).
 - `GetWatchHeading`, PC:16250-16255: with stops left out, "MOVES NEAR YOU · GERMANY · 2 OF 3 · 4 MORE ON THE MONTH'S
   CARD". HUD:7118-7133: the heading's text block folds at the notice gap less the plate's margins (52) and the flag (29),
@@ -159,3 +162,11 @@ waits for any watch to end before its picture.
 - The watch heading had no fold or clip guard (HUD:7120); `GetWatchHeading` was already near the gap's width for long
   names ("MOVES NEAR YOU · SOVIET UNION · 10 OF 12").
 - `CanShowReady` depends on no other Notify coming: any later line takes away SHOW ME and the plate.
+
+## 26 December 2026: never longer than nine seconds
+
+Every raid on his own sky keeps its six seconds, so three of them made the tour eighteen, month after month, in Germany's
+and the Soviet Union's long wars (found by the campaign map thread with Tools/map_fight). `PickNearStops` leaves a stop that
+would bring the sum over `SmoothTourMost` (9.0) to the month's card, so one such raid is watched a month, the heaviest.
+Tools/map_fight/run.sh, six whole wars, Germany's of 66 months the longest: 8.6 seconds at most (18.1 before), 6.0 in the
+middle; its check "the watch is longer than nine seconds" stands for it.

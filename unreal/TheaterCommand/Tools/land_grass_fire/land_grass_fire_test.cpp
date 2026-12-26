@@ -453,6 +453,44 @@ namespace
 		const std::string Name = Path.substr(Path.find_last_of('/') + 1);
 		std::printf("%s: %.0f %% of the field is ripe corn, %.0f %% dry grass\n", Name.c_str(), 100.0 * Corn / All, 100.0 * Grass / All);
 		Check(InRain == 0, Name + ": it burns in the rain");
+		// Soil is as brown as straw and does not burn, and neither does the thaw's mud (the tester's round three: flames over the
+		// furrows of a March field).
+		{
+			const auto Soil = [](LandField::Lies L) { return L == LandField::Lies::Ploughed || L == LandField::Lies::Planted || L == LandField::Lies::Beet || L == LandField::Lies::Paved; };
+			int OnSoil = 0, Turned = 0, InMud = 0, Open = 0;
+			LandField::Field Thaw = Of;
+			Thaw.Weather = "mud";
+			const LandField::Ground Muddy(Thaw);
+			const auto GrowsMuddy = LandGrassFire::GrowsOn(Muddy, false);
+			for (double Y = 7.0; Y < Deep; Y += 14.0)
+				for (double X = 7.0; X < Wide; X += 14.0)
+				{
+					const bool bSoil = Soil(G.LiesAt(X, Y));
+					Turned += bSoil ? 1 : 0;
+					OnSoil += bSoil && Grows(X, Y) != Growth::None ? 1 : 0;
+					if (std::string(Muddy.At(X, Y).Fx) != "mud") continue;
+					++Open;
+					InMud += GrowsMuddy(X, Y) != Growth::None ? 1 : 0;
+				}
+			std::printf("  turned or planted soil at %d places, burning at %d; mud in the thaw at %d, burning at %d\n", Turned, OnSoil, Open, InMud);
+			Check(OnSoil == 0, Name + ": ploughed or planted soil burns");
+			Check(InMud == 0, Name + ": the thaw's mud burns");
+			Check(Open > 0, Name + ": no mud in the thaw to try");
+			// (LiesAt says what the fields' map says, point for point, where that map has a word)
+			const LandField::Ground::FieldMap Map = G.MapFields();
+			int Same = 0, Other = 0;
+			for (int J = 3; J < Map.H; J += 7)
+				for (int I = 3; I < Map.W; I += 7)
+				{
+					const int Is = Map.Px[(static_cast<size_t>(J) * static_cast<size_t>(Map.W) + static_cast<size_t>(I)) * 4 + 1] / 32;
+					if (Is == 0 || Is == static_cast<int>(LandField::Lies::Paved)) continue;
+					const LandField::Lies Told = G.LiesAt(Map.X0 + (I + 0.5) * Map.Metre, Map.Y0 + (J + 0.5) * Map.Metre);
+					const bool bBeet = Is == static_cast<int>(LandField::Lies::Beet) && Told == LandField::Lies::Planted;
+					++(static_cast<int>(Told) == Is || bBeet ? Same : Other);
+				}
+			std::printf("  what lies there, against the fields' map: %d the same, %d other\n", Same, Other);
+			Check(Other * 1000 <= Same, Name + ": LiesAt and the fields' map differ");
+		}
 		if (Dry.empty()) return;
 		Settings S;
 		S.Wide = Wide;

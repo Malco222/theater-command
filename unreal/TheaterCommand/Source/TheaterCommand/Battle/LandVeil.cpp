@@ -157,7 +157,8 @@ namespace LandVeil
 		Out.bUpright = P.Of == LandFront::Kind::Burst;
 		Out.Picture = Is.Picture;
 		Out.Worn = Is.Worn;
-		Out.Side = P.Side;
+		Out.bFlip = Is.bFlip;
+		Out.Side = Is.bFlip ? -P.Side : P.Side;
 		Out.Above = P.Above;
 		for (int K = 0; K < 3; ++K) Out.Ink[K] = P.Ink[K];
 		Out.Alpha = std::min(1.0, Is.Alpha);

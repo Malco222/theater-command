@@ -5,7 +5,7 @@
 import NIGHT_ from '../../data/campaign/nightpresses.json';
 
 export const NIGHT = NIGHT_ as {
-  /** MOVE THE ARMY, HELD UP ON THE WAY: SEND THE ENGINEERS to a blown bridge (Rules/moves-held.ts). Without it the row says what is down and who could mend it. */
+  /** MOVE THE ARMY, HELD UP ON THE WAY: SEND THE ENGINEERS to a blown bridge (Rules/moves-jams.ts). Without it the row says what is down and who could mend it. */
   engineers: boolean;
   /** The same section: MOVE n CORPS ON out of a full province. */
   moveon: boolean;

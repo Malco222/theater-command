@@ -28,7 +28,8 @@ type Job = { key: string; label: string; detail: string; ok: boolean; why: strin
 /** From this chance on, the staff says an attack needs no storm. */
 const SURE = 0.95;
 
-export interface StormRow { label: string; text: string; ok: boolean; act: string }
+/** `quiet`: the storm would only cost him, so the attack card leaves the row out (the text still says why). */
+export interface StormRow { label: string; text: string; ok: boolean; act: string; quiet?: boolean }
 
 /** The army of his that would wait: of the corps on the card, those that stand together with the most divisions, his own pick first. */
 function together(s: Game, corps: Corps[], picked: number[]): Corps[] {
@@ -66,7 +67,7 @@ export function stormRow(s: Game, corps: Corps[], picked: number[], to: number, 
   const odds = !one || !full ? ''
     : best < STORM.hold ? ` But${alone ? ' alone' : ''} this army would most likely fail even under it (${says(one.guess > full.guess ? one : full)}), and your staff would hold it back. Bring more troops up beside it first.`
       : ` Under it nothing flies, for either side. Hidden for a month${alone ? ', and alone,' : ''} this army would have ${says(one)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full)}${ends && full.guess < one.guess ? ', because its radio silence is over by then' : ''}.${now ? ` Today's attack has ${now}.` : ''}${advice}`;
-  return { label: 'WAIT FOR A STORM', ok: true, act, text: `Your army at ${where} hides and waits. ${stormWords(s, nat, to)}${odds}` };
+  return { label: 'WAIT FOR A STORM', ok: true, act, text: `Your army at ${where} hides and waits. ${stormWords(s, nat, to)}${odds}`, ...(advice && odds ? { quiet: true } : {}) };
 }
 
 // ---- Under the storm: the lists -----------------------------------------------------------------------------------------

@@ -291,7 +291,7 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     const open = (TC().view().todo as { t: string; tip: string }[]).find((x) => /^THE ROAD TO .+ IS OPEN$|^ENEMY GROUND LIES OPEN$/.test(x.t));
     if (open) {
       expect(open.tip).toMatch(/Your reports show (\d+|no) enemy corps beside it/);
-      expect(open.tip).toContain("The march's own card names the road back, and whether supplies reach it.");
+      expect(open.tip).toMatch(/(No supplies would reach an army at .+: one that stays there goes hungry and loses men|Supplies would follow it to .+)\. The march's own card names the road back\./);
     }
   });
 });

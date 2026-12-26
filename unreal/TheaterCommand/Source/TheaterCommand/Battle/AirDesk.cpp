@@ -1341,6 +1341,7 @@ namespace AirDesk
 		TargetY = InTargetY;
 		bOverHarbour = bHarbour;
 		Raid = Guard = -1;
+		bUnseen = false; // (BeginHome's, after this, where no raid is found)
 		bGrand = false; // (BeginGrand's, after this: the row flyGrandOpen)
 		bClimb = false; // (the climb's shot is BeginClimb's, after this: the row flyClimbShot)
 		bScramble = false;
@@ -1390,6 +1391,29 @@ namespace AirDesk
 				Guard = G.Id;
 			}
 		}
+		return true;
+	}
+
+	bool Flyover::BeginHome(const std::map<int, AirShow::Group>& Groups)
+	{
+		if (Raid >= 0) return false;
+		// (his fighters: the biggest formation up, else the biggest that waits on its field)
+		const AirShow::Group *Up = nullptr, *Waits = nullptr;
+		for (const auto& Pair : Groups)
+		{
+			const AirShow::Group& G = Pair.second;
+			if (G.Side == 0) return false;
+			if (!G.bFighter || G.Doing == AirShow::Act::Down) continue;
+			const AirShow::Group*& Most = Flying(G) ? Up : Waits;
+			if (!Most || std::max(G.N, G.Figures) > std::max(Most->N, Most->Figures)) Most = &G;
+		}
+		const AirShow::Group* Mine = Up ? Up : Waits;
+		if (!Mine) return false;
+		bUnseen = true;
+		Guard = Up ? Up->Id : -1;
+		// (nobody knows yet where the raid comes from: the look lifts toward the squadron the next shot shows)
+		Toward = Level(AirShow::Vec(Mine->X, Mine->Y, 0.0) - AirShow::Vec(TargetX, TargetY, 0.0), AirShow::Vec(0.0, 1.0, 0.0));
+		RaidAt = AirShow::Vec(TargetX, TargetY, 0.0) + Toward * UnseenOff + AirShow::Vec(0.0, 0.0, UnseenHigh);
 		return true;
 	}
 
@@ -2756,7 +2780,7 @@ namespace AirDesk
 		bScramble = false;
 		ClimbGround = {};
 		ClimbSlots.clear();
-		if (Raid < 0 || Guard >= 0) return false;
+		if ((Raid < 0 && !bUnseen) || Guard >= 0) return false;
 		// (the view: the raider's groups, and what it holds of the defence: its fighters standing on their fields, the
 		// biggest of those groups and how many aircraft they are, and whether one of its fighters is in the air)
 		bool bRaider = false, bDefence = false, bDefenceUp = false;
@@ -2780,7 +2804,7 @@ namespace AirDesk
 				bDefenceUp = true;
 			}
 		}
-		if (!bRaider) return false;
+		if (!bRaider && !bUnseen) return false;
 		// Whose a start is. The board's starts are the two sides' together, each by its corps (ticket.ts), and nothing on
 		// the board says whose; the view's groups go by numbers of their own, counted from 1 (sim.ts), their corps named
 		// only where the rules send it. So: the raid's own starts are where it came on from, behind each of its groups on

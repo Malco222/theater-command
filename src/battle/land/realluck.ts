@@ -7,13 +7,13 @@
 // on it), and each quits at a point of its own, drawn for the battle: the attack wins where the defence reaches its point
 // first. The two middles stand apart by just what makes that happen as often as the card said.
 import data from '../../../data/campaign/realluck.json';
-import type { Reckoning, Side } from '../core/types';
+import type { ForceTicket, Reckoning, Side } from '../core/types';
 
 export interface RealLuckData {
   sigma: number;
   hold: [number, number];
   middle: { level: number; attack: number; held: [number, number]; chance: [number, number] };
-  exchange: { even: number; odds: number; ground: Record<string, number> };
+  exchange: { even: number; odds: number; ground: Record<string, number>; size: { from: number; by: number }; numbers: number; dug: number; mired: number };
   staff: { noise: number; seen: number };
   town: { dice: [number, number] };
   bill: { fought: Record<Side, number> };
@@ -43,12 +43,37 @@ export function shareUnder(z: number): number {
 
 /** The card's chance that the attack carries the ground at these odds: the day's luck at 1.2 or better (chanceOn in game.ts). */
 export const cardChance = (odds: number, dice: readonly [number, number]): number => held((dice[1] - 1.2 / Math.max(1e-6, odds)) / (dice[1] - dice[0]), [0, 1]);
-/** The logarithm of how much faster the attack is worn than the defence on the field, at these odds on this ground. */
-export const exchangeAt = (odds: number, terrain: string): number => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held(odds, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
+
+/** What bears on how two armies wear each other and the card's odds don't say. */
+export interface Meeting {
+  terrain: string;
+  /** Divisions a side, the two sides' mean. */
+  size: number;
+  /** The attack's divisions over the defence's. */
+  numbers: number;
+  /** The share of the defence that is dug in, and of the attack that is tanks, by divisions. */
+  dug: number;
+  tanks: number;
+}
+/** A battle's meeting from its ticket. */
+export function meetingOf(t: { place: { terrain: string }; att: { forces: readonly ForceTicket[] }; def: { forces: readonly ForceTicket[] } }): Meeting {
+  const divs = (F: readonly ForceTicket[], of: (f: ForceTicket) => boolean = () => true): number => F.reduce((a, f) => a + (of(f) ? Math.max(0.1, f.divs) : 0), 0);
+  const a = Math.max(0.1, divs(t.att.forces)), d = Math.max(0.1, divs(t.def.forces));
+  return { terrain: t.place.terrain, size: (a + d) / 2, numbers: a / d, dug: divs(t.def.forces, (f) => f.dug === true) / d, tanks: divs(t.att.forces, (f) => f.kind === 'arm') / a };
+}
+/**
+ * The logarithm of how much faster the attack is worn than the defence on the field, at these odds in this meeting. Of a
+ * battle only guessed at, the ground alone (a string): the usual meeting there, so a bar shown gives nothing away.
+ */
+export function exchangeAt(odds: number, at: Meeting | string): number {
+  const X = REALLUCK.exchange, usual = X.even - X.odds * Math.log(held(odds, [0.1, 8])), ground = (t: string): number => X.ground[t] ?? 0;
+  if (typeof at === 'string') return usual + ground(at);
+  return usual + ground(at.terrain) + X.size.by * Math.log(held(at.size, [0.5, 24]) / X.size.from) + X.numbers * Math.log(held(at.numbers, [0.125, 8])) + X.dug * at.dug + (at.terrain === 'marsh' ? X.mired * at.tanks : 0);
+}
 
 /** The middles the two breaking points are drawn about: as far apart as makes the field win as often as the card says. */
-export function middles(odds: number, dice: readonly [number, number], terrain: string): Record<Side, number> {
-  const M = REALLUCK.middle, apart = REALLUCK.sigma * Math.SQRT2 * zOf(held(cardChance(odds, dice), M.chance)) + exchangeAt(odds, terrain);
+export function middles(odds: number, dice: readonly [number, number], at: Meeting | string): Record<Side, number> {
+  const M = REALLUCK.middle, apart = REALLUCK.sigma * Math.SQRT2 * zOf(held(cardChance(odds, dice), M.chance)) + exchangeAt(odds, at);
   return { att: held(M.level * Math.exp(M.attack * apart), M.held), def: held(M.level * Math.exp((M.attack - 1) * apart), M.held) };
 }
 /** An army's breaking point from its share of the battle's draw (0..1), about its middle. */

@@ -326,6 +326,7 @@ namespace SeaAboard
 		{
 			for (const Vec& Head : Men.Heads) Dark += 1.0 - SeaSoak::SunAt(Head - Vec{ 0.0, 0.0, 0.25 }, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
 			Dark /= static_cast<double>(Men.Heads.size());
+			if (Dark > 0.75) return false; // (the next to fire will do as well)
 		}
 		double Best = 0.0;
 		for (const Shown& Place : *All)
@@ -436,8 +437,9 @@ namespace SeaAboard
 			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
 			if (One.Worth < SeaSoak::Least) continue;
 			// (ships of one class have the same places: not the same picture again)
-			const bool bAgain = std::any_of(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
-			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (bAgain ? 0.0 : 0.3);
+			const std::ptrdiff_t Again = std::count_if(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
+			if (Again > 1) continue;
+			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (Again > 0 ? 0.0 : 0.3);
 			if (Good <= Best) continue;
 			Best = Good;
 			Out.Eye0 = Out.Eye1 = One.Eye;
@@ -520,6 +522,8 @@ namespace SeaAboard
 		if (Ship.Serve && Ship.Serve(Gun) < (Ship.Men && static_cast<size_t>(Gun) < Ship.Men->AtGuns.size() ? std::min(2, Ship.Men->AtGuns[static_cast<size_t>(Gun)]) : 1)) return false;
 		const ShipGunMounts::Mount* Turns = MountOf(Ship, Gun);
 		const auto Fired = std::find_if(Guns.begin(), Guns.end(), [Key, Gun](const Burst& One) { return One.Key == Key && One.Gun == Gun; });
+		// (a plane that is going away takes the gun's work with it: the picture would open on men at rest)
+		if (Fired != Guns.end() && (Fired->Aim + Fired->Goes * 3.0 - Ship.Lies.At).Length() > (Fired->Aim - Ship.Lies.At).Length() + 60.0) return false;
 		if (!Turns || Fired == Guns.end()) return !Turns && SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out);
 		// (it will be on its plane when the picture opens, and go on after it)
 		constexpr double On = 3.5;

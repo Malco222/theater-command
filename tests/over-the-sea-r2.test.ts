@@ -161,6 +161,7 @@ describe('corps that only ships can bring to the front', () => {
       // (And the two Norwegian divisions beside an empty Oslo are gone: they are a row of their own, which takes this one's place.)
       if (save === 'feel2-ger-may1941') { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(g, 'ITA', 'Misrata Corps', 'inf', 7, 'Misrata', {}); addCorps(g, 'UK', 'Sirte Corps', 'inf', 6, 'Sirte', {}); }
       TC().load(saveGame(g)); TC().r2Ship(SHIP);
+      TC().act('desk:research:staff'); // (five rows stand on the list, and idle teams would take this one's place)
       const row = (TC().view() as { todo: { t: string; tip: string }[] }).todo.find((x) => / CORPS WAIT FOR SHIPS$/.test(x.t))!, press = page().top.find((b) => b.act === 'moves:sea');
       told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);
       if (/ at one press\.$/.test(row.tip)) expect(press!.label).toBe(`SHIP ${row.t.split(' ')[0]} CORPS OUT`);

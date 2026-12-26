@@ -454,7 +454,12 @@ namespace LandHudWords
 			Unit.Came = Kept > 0.0 ? std::clamp(Unit.Left / Kept, Unit.Left, 1.0) : 1.0;
 			Unit.bMarked = true;
 			if (State == "routing" || State == "gone") Unit.Word = "FLED";
-			else if (State == "withdrawn") Unit.Word = "FELL BACK";
+			else if (State == "withdrawn")
+			{
+				// (on a field given up they all got away in the end, sooner or later: only what is left of them is a story)
+				Unit.Word = Kept < 0.25 ? "ALMOST GONE" : Kept < 0.5 ? "HARD HIT" : "FELL BACK";
+				Unit.bMarked = Kept < 0.5 || !bLost;
+			}
 			else if (State == "wavering") Unit.Word = "SHAKEN";
 			else if (Fired.find(B.Id) == Fired.end() && B.bJoins) Unit.Word = "CAME TOO LATE";
 			else if (Fired.find(B.Id) == Fired.end())
@@ -586,7 +591,7 @@ namespace LandHudWords
 			{ "general:begin", "Start the clock. Your staff fights every unit you give no order." },
 			{ "general:endbattle", "End the battle now. What is left of the beaten army gets away." },
 			// (his own army beaten: the enemy's chase is fought out all the same, 28,471 men lost either way over Maine)
-			{ "general:endbattle:lost", "Leave the field. The enemy's chase is fought out without you, and its losses still count." },
+			{ "general:endbattle:lost", "Skip to the result. The chase is fought out without you, and costs you no more than staying." },
 			{ "general:map", "Back to your own view of the whole battle." },
 			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },
 			{ "general:topview", "Look straight down on the field. Press again to go back." },

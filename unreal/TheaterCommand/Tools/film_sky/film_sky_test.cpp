@@ -53,6 +53,8 @@ int main()
 
 	Check(KindOf(true, 0.9, 50.0) == Kind::Deck && KindOf(true, 0.2, 10.0) == Kind::Deck, "a closed day has the deck, whatever the sun");
 	Check(KindOf(false, 0.2, 50.0) == Kind::Fair && KindOf(false, 0.5, 50.0) == Kind::Towers, "a fair day small clouds, a fuller one towers");
+	Check(KindOf(false, 0.1, 50.0, true) == Kind::Dry && KindOf(false, 0.1, 12.0, true) == Kind::Dry && KindOf(true, 0.9, 50.0, true) == Kind::Deck && KindOf(false, 0.5, 50.0, true) == Kind::Towers && !std::strcmp(NameOf(Kind::Dry), "Dry"),
+		"a desert's fair day its thin streaks, its cloudy days as elsewhere");
 	Check(KindOf(false, 0.5, 12.0) == Kind::Low && !std::strcmp(NameOf(Kind::Low), "Low"), "a low sun its own picture");
 
 	const Ink Noon = InksOf(Kind::Towers, 55.0, 0.0), Dusk = InksOf(Kind::Low, 8.0, 0.0), Dull = InksOf(Kind::Towers, 55.0, 1.0), Deck = InksOf(Kind::Deck, 55.0, 1.0);

@@ -68,7 +68,8 @@ describe('after END MONTH the table is laid a few parts a frame', () => {
   });
 
   it('a stop of the month\'s tour is laid so only with the switch at 2, and lays the war as it stood at that stop', () => {
-    const watch = steps('WatchNextStep');
+    // (WatchNextStep takes the stop, LayWatchedStep lays it: with a battle seen being fought there, once that is decided)
+    const watch = steps('WatchNextStep') + steps('LayWatchedStep');
     expect(watch).toContain('const bool bRestLater = SpreadsRest() && CVarRestSpread.GetValueOnGameThread() >= 2;');
     expect(watch).toMatch(/ShowWar\(Step\.View, Marches, nullptr, bRestLater\);\s*RestStop = bRestLater \? WatchIndex - 1 : INDEX_NONE;/);
     // (WatchIndex has gone on to the next stop by then)

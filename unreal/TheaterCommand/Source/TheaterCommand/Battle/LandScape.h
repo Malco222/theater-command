@@ -106,6 +106,14 @@ namespace LandScape
 		double Cover = -1.0;                         // the cloud's usual share (the desert's clear sky), for the cloud painter where
 		                                             // the recording gives its own; the game keeps the battle's weather draw
 		double SkyLift = 1.0;                        // the sky's own pixels under a high sun (LandBattle's SkyLift; 1: as drawn)
+		double LiftFrom = 25.0, LiftWhole = 60.0;    // the sun's heights, degrees, between which it lifts them
+		double SkyTint[3] = { 1.0, 1.0, 1.0 };       // and their hue (1: as the engine draws it)
+		/** How many times brighter the sky's own pixels are drawn under a sun so high, degrees. */
+		double LiftAt(double SunUp) const
+		{
+			const double T = std::clamp((SunUp - LiftFrom) / std::max(1.0, LiftWhole - LiftFrom), 0.0, 1.0);
+			return 1.0 + (std::max(1.0, SkyLift) - 1.0) * T * T * (3.0 - 2.0 * T);
+		}
 	};
 	Air AirOf(Look L, double Snow);
 	/**
@@ -120,6 +128,9 @@ namespace LandScape
 	/** The day's air as above, for the field's place, month and trials (the recording's sky.latLon, its date's month and
 	 * "-TheaterLandTrial=", as the field was laid from them): the east's summer its own where EastGold holds. */
 	Air AirOf(Look L, double Snow, double Lat, double Lon, int Month, const std::string& Trial);
+	/** Whether a look lies under a desert's sky: thin streaks high up and a few small clouds far off, no fair day's
+	 * clouds (the film sky's picture, LandDome::KindOf). */
+	inline bool DrySky(Look L, double SnowLying) { return L == Look::Desert && SnowLying <= 0.3; }
 	/** How dry the earth lies under its skin over a look in a month (1 to 12), 0 (damp, dark where a track tears it) to 1 (baked
 	 * pale, ground to dust): the south's summer, the dry steppe's, the loess plains' outside their rains. A desert's sand, a
 	 * city's grit and stone are told by the ground itself (LandCrater, Ruts::KindOn). For the vehicles' marks (LandTrackInk.inl). */
@@ -355,6 +366,9 @@ namespace LandScape
 		virtual bool RutsAt(double /*X*/, double /*Y*/) const { return true; }
 		/** How green the rank strip beside a lane and down its middle grows, 1 to 0 (dry stones and dust). */
 		virtual double LaneGreen() const { return 1.0; }
+		/** What feet and wheels leave of the ground where they wear it bare ("gritty"), against its own paint: mud, darker by a
+		 * third; on dry steppe dust, as pale as the ground itself. */
+		virtual double Trodden() const { return 0.68; }
 
 		// ---- the parcels
 		/** Whether the bocage's hedgerows are laid (no region yet wants them). */
@@ -589,9 +603,14 @@ namespace LandScape
 	 * on ground of any other colour. All three of its levels. */
 	void Without(LandField::BaseMesh& M, const Tone& Of);
 
-	/** A low thorn bush of dry country a metre in radius, for the clutter: a dome of stiff twigs with small grey-green leaves
-	 * on them, its sand hummock left to the ground's own paint. */
+	/** A low thorn bush of dry country a metre in radius, for the clutter: grey stems that fork from one root over their own
+	 * shade, a few small grey-green leaves on them (cards of T_LandLeaves), its sand hummock left to the ground's own paint. */
 	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf);
+
+	/** A sangar, a gunner's breastwork where nobody can dig: a horseshoe of stones laid dry, open to -x, 0.9 m high and 4 m
+	 * across, each stone its own block near the eye, one wall with the stones' picture on it from 45 m. Pale and Dull: the
+	 * stone's two tones there. */
+	void DryStoneRing(LandField::BaseMesh& M, uint64_t RingSeed, const Tone& Pale, const Tone& Dull);
 
 	/**
 	 * Snow lying over any ground (the bocage's included: the Ardennes in December). LandField asks it after the ground's

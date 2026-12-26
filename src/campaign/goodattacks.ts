@@ -81,8 +81,6 @@ export interface GoodAttack {
   round: number[];
   /** Without a guard his staff would keep there is no attack worth making, and with those corps it is a sure one: the provinces that guard would stand in (pinnedBy). */
   post?: number[];
-  /** His stores would not follow them there by road (game.ts storesEnd, beyond Europe): a corps left there lays down its arms after about three months. */
-  hungry?: true;
   /** It takes troops from the seat of his government in exile that a landing there asks for, and without them there is no attack worth making (lastseat.ts seatShort). */
   seat?: true;
   /** Provinces where his army is the stronger today and would be no stronger than the enemy beside it with these corps gone. */
@@ -91,6 +89,8 @@ export interface GoodAttack {
   trap?: { behind: number[] };
   /** The enemy's capital, taken with everyone beside it: a sure attack all the same, though it leaves what `bare` names open for a month (capitalBy). */
   prize?: true;
+  /** His supplies would not follow them there (game.ts storesEnd): they would win the place and starve in it (hungryAt). */
+  hungry?: true;
   /** A win is likely to cost DEAR men or more. */
   dear: boolean;
   /** The odds turn on a report nobody has checked. */
@@ -320,14 +320,6 @@ function capitalBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Arra
   return { ...row, bare: open.filter((p) => !p.beaten).map((p) => p.region), prize: true };
 }
 
-/**
- * The same attack with a word on supplies: where none would follow a win, it is no sure one, and his to call. (The newcomer's
- * playtest of 26 December 2026, Italy by hand: the page named Wad Medani at 80%, four corps took it and stood there unfed,
- * ATTACK AT 2 PLACES sent them on to El Obeid, a place no lorry reaches either, and in November the first of them laid down
- * its arms. The attack's own card said so; the page did not.) The enemy's capital, which decides a war, stays as it is.
- */
-const withStores = (g: Game, me: string, x: GoodAttack | null, r: Region): GoodAttack | null => (x && !x.prize && storesEnd(g, me, r) ? { ...x, sure: false, hungry: true } : x);
-
 /** The capital of the country that holds it. */
 const seatOf = (g: Game, r: Region): boolean => g.nations[r.ctrl]?.capital === r.id;
 /** The assault on a town he stands round, by every corps there that is not in an attack already; null under FAIR. */
@@ -336,6 +328,18 @@ function stormBy(g: Game, me: string, all: Corps[], r: Region): GoodAttack | nul
   const look = stormOutlook(g, r.id, all);
   if (!look || look.chance < FAIR) return null;
   return rowOf('storm', r.id, all, look, 0, townSiege(g, r.id)?.inside ?? (r.garr ?? []).filter((u) => !u.dead && atWar(g, u.nat, me)).length, [], [], []);
+}
+
+/**
+ * The attack on a province his supplies would not reach once it is taken, beyond the last railway or port: said on its row,
+ * and no sure attack, so the press for all of them leaves it to him, as it leaves out open ground of that kind (openground.ts
+ * `supplies`) and as a computer's staff does (game.ts pastStores). An enemy capital is worth the hunger. (The second night of
+ * whole campaigns, 26 December 2026, two wars each as Japan and Italy, 24 months: of 84 corps that went hungry 37 had been sent
+ * by this list to such ground, 18 of them by the press for all, and no word on it said so. The Sudan and Szechwan took whole
+ * armies, 43,758 men in one month.) Call ensureSupply first.
+ */
+function hungryAt(g: Game, me: string, r: Region, x: GoodAttack | null): GoodAttack | null {
+  return x && storesEnd(g, me, r) ? { ...x, hungry: true, sure: x.sure && seatOf(g, r) } : x;
 }
 
 /**
@@ -364,7 +368,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
     const can = candidates(g, r).filter((c) => ((unbidden(g, c) && !waitsToSail(g, c)) || atTheGate(g, c, j)) && !sworn.has(c.id) && !ringed.has(c.id) && !blocked(g, c, r));
-    if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = withStores(g, me, attackBy(g, me, cs, r, seen), r); return seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe; } });
+    if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = attackBy(g, me, cs, r, seen); return hungryAt(g, me, r, seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe); } });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
   // Each by itself first; then the best chooses its corps, and the next is asked again wherever it has lost some.
@@ -399,6 +403,7 @@ export function readAgain(g: Game, x: GoodAttack, seen: Uint8Array = sightOf(g, 
   const was = new Set(x.corps);
   if (x.what === 'storm') return stormBy(g, me, stormCandidates(g, x.at).filter((c) => was.has(c.id)), r);
   if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) return null;
-  const cs = candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), now = withStores(g, me, attackBy(g, me, cs, r, seen, x.sure), r);
-  return x.prize && !now?.sure ? capitalBy(g, me, cs, r, seen) ?? now : now;
+  const cs = candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), now = attackBy(g, me, cs, r, seen, x.sure);
+  ensureSupply(g);
+  return hungryAt(g, me, r, x.prize && !now?.sure ? capitalBy(g, me, cs, r, seen) ?? now : now);
 }

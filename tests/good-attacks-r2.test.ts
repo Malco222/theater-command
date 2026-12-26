@@ -247,7 +247,7 @@ describe('the page MOVE THE ARMY', () => {
       expect(row.buttons.map((b) => [b.label, b.act])).toEqual(x.what === 'storm' ? [['STORM IT', key], ['PICK UP THE ARMY', `goto:army:${x.from[0]}`]] : [['ATTACK', key], ['OPEN ITS CARD', `goto:attack:${x.from[0]}:${x.at}:${x.corps.join('.')}`]]);
       expect(row.lines.some((l) => /yours to call\.$/.test(l))).toBe(!x.sure);
       // What it costs if it is won, and what if it is not.
-      if (x.what === 'attack') expect(row.lines[from + 1]).toMatch(/^Likely to cost you about [\d,]+ men(?: if it is won, [\d,]+ if it is thrown back|, won or lost)\.$/);
+      if (x.what === 'attack') expect(row.lines[from + 1]).toMatch(/^Likely to cost you about [\d,]+ men(, won or lost| if it is won, [\d,]+ if it is thrown back)\.$/);
     });
     const bill = Number(/Likely to cost you about ([\d,]+) men in all\./.exec(all(p)!.tip)![1].replace(/,/g, ''));
     expect(Math.abs(bill - sure.reduce((n, x) => n + (x.won ?? 0), 0))).toBeLessThan(60);

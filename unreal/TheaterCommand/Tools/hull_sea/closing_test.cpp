@@ -17,6 +17,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -255,6 +256,50 @@ namespace
 		const auto Few = White(0.4, 20.0, 8.0), Many = White(0.4, 60.0, 8.0);
 		Check("the same at 20 pictures a second as at 60", std::fabs(Few.first / Many.first - 1.0) < 0.10 && std::fabs(Few.second / Many.second - 1.0) < 0.25, Said("%.0f and %.0f, %.0f and %.0f", Few.first, Many.first, Few.second, Many.second));
 
+		// (the water that stands up at her edge)
+		struct Leapt
+		{
+			int Many = 0, Born = 0;
+			double High = 0.0, Off = 0.0, Hop = 0.0;
+			bool bWhole = true;
+		};
+		auto Leaps = [&](double Speed, double Rate, double Lasts)
+		{
+			SeaClosing::Water Round;
+			Leapt Has;
+			std::map<uint32_t, float> Was;
+			std::vector<double> Meets;
+			for (int K = 0; K <= static_cast<int>(Lasts * Rate); ++K)
+			{
+				SeaClosing::Pose Is;
+				Is.Rest = Is.Fore = Laid(0.0, 0.0, Speed * K / Rate - 2.0, 0.0, 0.3, 0.0, 0.0);
+				Round.Step(50.0 + K / Rate, Skin, Is, K / Rate);
+				Meeting(Skin, Is, Meets);
+				std::map<uint32_t, float> Now;
+				for (const auto& One : Round.Net().Leaps)
+				{
+					++Has.Many;
+					Has.bWhole = Has.bWhole && One.Up >= 0.0f && One.Up <= 6.0f && One.Wide > 0.3f && One.Wide < 8.0f && One.White >= 0.0f && One.White <= 1.0f;
+					Has.High = std::max(Has.High, static_cast<double>(One.Up));
+					Now[One.Seed] = One.Up;
+					const auto Before = Was.find(One.Seed);
+					Has.Born += Before == Was.end() ? 1 : 0;
+					Has.Hop = std::max(Has.Hop, static_cast<double>(std::fabs(One.Up - (Before == Was.end() ? 0.0f : Before->second))) * Rate);
+					double Best = Before == Was.end() ? 1.0e9 : 0.0;
+					for (size_t M = 0; M < Meets.size() && Best > 0.0; M += 2) Best = std::min(Best, std::hypot(Meets[M] - One.X, Meets[M + 1] - One.Y));
+					Has.Off = std::max(Has.Off, Best);
+				}
+				Was.swap(Now);
+			}
+			Round.Fade(50.0 + Lasts + 4.0);
+			Has.bWhole = Has.bWhole && Round.Net().Leaps.empty();
+			return Has;
+		};
+		const Leapt Still = Leaps(0.0, 30.0, 6.0), Easy = Leaps(0.3, 30.0, 6.0), Hard = Leaps(1.2, 30.0, 4.0), Quick = Leaps(1.2, 60.0, 4.0);
+		Check("the water leaps up along her edge as she goes under, the faster the higher; none while she lies", Still.Many == 0 && Easy.Born > 20 && Hard.High > 1.3 * Easy.High && Hard.High > 1.2, Said("%d while she lies, %d, up to %.1f m, %d, up to %.1f m", Still.Born, Easy.Born, Easy.High, Hard.Born, Hard.High));
+		Check("  each begins on the level where the sea is at her, rises and falls as thrown water does, and all are over soon after", Hard.bWhole && Easy.bWhole && Hard.Off < 6.0 && Hard.Hop < 9.0, Said("%.1f m off her at the most, at the most %.1f m/s", Hard.Off, Hard.Hop));
+		Check("  as many of them at 30 pictures a second as at 60", std::abs(Hard.Born - Quick.Born) <= Quick.Born / 8, Said("%d and %d", Hard.Born, Quick.Born));
+
 		// (the clock)
 		SeaClosing::Water Round;
 		Round.Step(200.0, Skin, PoseOf("sink", 25.0, 0.7, 0.0, 0.0), 25.0);
@@ -337,6 +382,20 @@ namespace
 		}
 		for (const int32_t K : Foam.Index) bGood = bGood && K >= 0 && static_cast<size_t>(K) < Foam.Points.size();
 		Check("today's sea: none without her, a sheet of torn foam round her with her", Bare.Points.empty() && bGood && Whitest > 0.3 && High < 5.0 && Far < 0.5 * Long + 30.0, Said("%zu points, %zu triangles, up to %.1f m", Foam.Points.size(), Foam.Index.size() / 3, High));
+
+		// (seen from low on the water her foam is a line: what stands up at her edge breaks it)
+		FleetWake::Scene Flat = Scene;
+		Flat.Closings[0].Leaps.clear();
+		SeaFoam::Sheet Level;
+		SeaFoam::Lay(Flat, By, Level);
+		int Tops = 0;
+		for (size_t K = Level.Points.size(); K < Foam.Points.size(); ++K) Tops += Foam.Points[K].Z > 0.7f && Foam.Points[K].Fresh == 0.0f ? 1 : 0;
+		By.EyeY -= 1200.0;
+		SeaFoam::Sheet Distant;
+		SeaFoam::Lay(Scene, By, Distant);
+		SeaFoam::Lay(Flat, By, Level);
+		Check("  water stands up at her edge near the eye, torn at its top, and none from afar", Tops > 20 && Distant.Points.size() == Level.Points.size(), Said("%d points of its tops over 0.5 m", Tops));
+		By.EyeY += 1200.0;
 
 		SeaFoam::Pieces Pieces;
 		Pieces.Lay(Scene, By, [](int Count, const std::function<void(int)>& Do) { for (int K = Count; K-- > 0;) Do(K); });

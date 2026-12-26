@@ -19,7 +19,7 @@ import { attacksOwed, openPledges, pledgesDue, troopsOwed } from '../src/campaig
 import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import type { Corps, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { brokenWords, tableAct, tableRow, tableView, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
+import { brokenWords, promises, tableAct, tableRow, tableView, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
 const up = (g: Game): void => { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); };
 const month = (g: Game): void => { endHuman(g); up(g); };
@@ -412,6 +412,41 @@ describe('War meetings: allies write too', () => {
     M.judge(g);
     expect(last()).not.toMatch(/in return/);
   });
+  it('the book says when a favor he owes may be called in', () => {
+    const g = war(true, true), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0];
+    B.pledges = [
+      { id: 93, by: 'FRA', to: 'UK', kind: 'strike', deal: 95, made: g.turn, first: g.turn + 1, last: g.turn + 2, at, enemy: 'GER' },
+      { id: 94, by: 'UK', to: 'FRA', kind: 'favor', deal: 95, made: g.turn, first: g.turn, last: g.turn + 12 },
+    ];
+    const row = (): string => promises(g).find((p) => p.mine)!.text;
+    expect(row()).toMatch(/^You owe it a favor\. It may call it in once it has done its own part, until [A-Z][a-z]+ 19\d\d\.$/);
+    Object.assign(B.pledges[0], { end: 'kept', ended: g.turn });
+    expect(row()).toMatch(/^You owe it a favor\. It may call it in until [A-Z][a-z]+ 19\d\d\.$/);
+  });
+  it('saying yes to a favor that is called in is not yet his word kept: the promise he gives for it is', () => {
+    const g = war(true, true), B = M.council(g);
+    g.nations.UK.pp = 100;
+    B.pledges = [{ id: 96, by: 'UK', to: 'FRA', kind: 'favor', deal: 97, made: g.turn - 5, first: g.turn - 5, last: g.turn + 7 }];
+    B.letters = [{ id: 98, nat: 'FRA', turn: g.turn, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 }];
+    expect(M.answerLetter(g, 98, true)).toMatch(/^You agree\./);
+    // The favor is settled and a promise of money stands in its place; nothing is counted as kept yet.
+    expect(B.pledges.map((v) => [v.kind, v.end])).toEqual([['favor', 'kept'], ['goods', undefined]]);
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 0]);
+    expect(promises(g).filter((p) => p.mine).map((p) => [p.badge, p.tone, p.text])).toEqual([
+      ['0 OF 3', 'dim', 'Send 500 in money a month for 3 months.'],
+      ['CALLED IN', 'dim', 'A favor you owed it. It asked, and you agreed.'],
+    ]);
+    // The money sent, month by month: then his word to France is kept, once.
+    for (let k = 0; k < 4 && !B.pledges.find((v) => v.kind === 'goods')?.end; k++) month(g);
+    expect(B.pledges.find((v) => v.kind === 'goods')?.end).toBe('kept');
+    expect(M.mineTo(g, 'FRA')).toEqual([1, 0]);
+    // And one he turns down is his word broken, as before, and reads so.
+    B.pledges = [{ id: 96, by: 'UK', to: 'FRA', kind: 'favor', deal: 97, made: g.turn - 5, first: g.turn - 5, last: g.turn + 7 }];
+    B.letters = [{ id: 99, nat: 'FRA', turn: g.turn, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 }];
+    M.answerLetter(g, 99, false);
+    expect(M.mineTo(g, 'FRA')).toEqual([1, 1]);
+    expect(promises(g).find((p) => p.mine && p.badge === 'BROKEN')?.text).toBe('A favor you owed it. It asked, and you turned it down.');
+  }, 60_000);
   it('a price of two kinds of goods is one phrase', () => {
     const g = war(true, true), oil: PledgeTerm = { kind: 'goods', good: 'oil', amt: 2, months: 3 }, sup: PledgeTerm = { kind: 'goods', good: 'sup', amt: 8, months: 3 };
     expect(M.priceWords(g, [oil])).toBe('you send 2 oil a month');

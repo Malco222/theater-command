@@ -715,7 +715,7 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   const plan = { ...all, goals: all.goals.filter((x) => !alone.includes(x)) };
   // (Those that guard the capital are never sent to stand behind some other place.)
   const athome = (c: Corps): boolean => !!now.hearth?.corps.has(c), back = closeUp(g, [...plan.full, ...plan.jam, ...plan.cut.map((x) => x.c), ...plan.far, ...now.waiting.filter((c) => !road[c.reg])].filter((c) => !athome(c)), now.behind, pressed);
-  // (Those that a full province or a river keeps from a place at the front are said so, also where they find one just behind it: the way can be opened, moves-held.ts.)
+  // (Those that a full province or a river keeps from a place at the front are said so, also where they find one just behind it: the way can be opened, moves-jams.ts.)
   const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam.filter((c) => !placed.has(c))])];
   // (Bridges next, and one whose place at the front lies too far off but that finds the ground behind a nearer one full is one of the many that find no place.)
   const cut = cutsOf([...plan.cut, ...back.cut.filter((x) => !placed.has(x.c))].filter((x) => !jam.includes(x.c))), said = new Set([...jam, ...cut.flatMap((x) => x.corps)]);

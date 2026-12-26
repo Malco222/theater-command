@@ -207,7 +207,7 @@ function countryOf(f: Read): Look {
     for (let k = 0; k < f.ground.length; k++) if (f.grounds[f.ground[k]] === 'water') water++;
     return f.ground.length > 0 && water * 12 > f.ground.length ? 'island' : 'jungle';
   }
-  if (c === 'steppe' && !(lon > 38 && lon < 47 && lat > 43)) return 'drysteppe';
+  if (c === 'steppe' && (!(lon > 38 && lon < 47 && lat > 43) || (lon > 43.2 && lat > 44.4 && lat < 47.4))) return 'drysteppe';
   if (c === 'temperate' && lon < 0.6 && lon > -5.5 && lat > 46.5 && lat < 49.9) return 'bocage';
   if (c === 'temperate' && lon < 1.8 && lon > -6 && lat >= 49.9 && lat < 55.5) return 'bocage';
   return 'farmland';

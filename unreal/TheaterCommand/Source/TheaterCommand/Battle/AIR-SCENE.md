@@ -1330,6 +1330,20 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      it books nothing, and when it ends the month's real answer (kept aside) is shown. Step file:
      air-battles/every-kind/scramble/mac-steps/scramble-demo.steps.txt; the switch off, scramble-off.steps.txt beside it
      (launched with `-TheaterAirNoRuleDefend`).
+   - **Its opening film** (26 December 2026, the air testers' fifth round; `AirDesk::Flyover::BeginHome`, no row: only a
+     battle he defends can meet it). His side sees the raid only once it is near: in 7 of 9 recorded raids the first view
+     holds his own squadrons on their fields and no raider, so the film found no raid and did not run, and SCRAMBLE went
+     straight to the first shots, without the squadron taking off and without SEND YOUR FIGHTERS HIGH (which is asked in
+     the film alone). Now, where no raider is in sight: what he defends (4.5 s, the target's shot, its look lifting toward
+     the field), then the first squadron off its field (3.5 s, `BeginClimb`), or his fighters that are up already (the
+     guard's shot); the button stands on it as on every film. With a raider in sight nothing is changed.
+   - **The way home** (26 December 2026, the air testers' fifth round; a rule, `follows()` in `src/battle/air/sim.ts`, no
+     row, in every air battle with bombers). Once the last bombers have bombed or turned back, a defending squadron that is
+     at nobody but them and can bring no more of them down (its share for bombers fought out, or the boxes at the most
+     they may lose) breaks off for home. Until then it sat on the box to the edge of the map with nothing falling, and the
+     battle, and the clock's hurry on the way home, waited for it. At x1, SCRAMBLE to the end: Kent July 1940 34 minutes,
+     now 15; Alsace April 1940 31, now 20; Leningrad June 1943 28, now 19; the other six of nine at most 3 minutes less.
+     263 raids of the player's from saved wars, same dice: the same winner in 262, bombers lost 20,681 and 20,659.
    - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
      contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
      with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
@@ -5261,7 +5275,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Before the battle, on the campaign's raid card (row `flySendEscort`, ON by the same pick): the staff proposes the bombers alone, so the raid he flies
    without looking further is lost nearly always. Above FLY THE RAID the card says what his fighters in reach would change, in its own two forecasts, and
    SEND FIGHTERS TOO adds them all (Rules/campaign-bridge.ts `raidEscortOf`, tests/raid-escort-offer-r2; CampaignHUD draws it; Tools/air_screen/send-escort.steps.txt).
-   After it, on the result's card (row `flyOrderWords`): where the day went badly, NEXT TIME gives one thing to do better, taken from his orders and the dives
+   After it, on the result's card (row `flyOrderWords`): where the day went badly (a loss or A NARROW VICTORY; a win stamped A VICTORY has no lesson, as on land), NEXT TIME gives one thing to do better, taken from his orders and the dives
    told (`AirNextTime::Ledger`, `Tip`): bombers alone, half his fighters low or sent away from the bombers, a climb with the fight on, the film's button passed
    by, a defence he only watched. Each stands on 392 test raids or more; where nothing he did is known to have cost him the card says nothing.
    Tests: Tools/air_screen/next_time.sh; Tools/air_screen draws it (rows=flyClearHud,flyOrderWords live card at=9999, gave=<order>;<order>).
