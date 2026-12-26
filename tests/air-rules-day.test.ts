@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AirSim } from '../src/battle/air/sim';
 import { airRules, airRulesOff } from '../src/battle/air/rules';
-import { cloudDay, cloudMean, DAY, dayLines, drawRow, drawRows } from '../src/battle/air/day';
+import { cloudDay, cloudMean, cloudWords, DAY, dayLines, drawRow, drawRows, type DayCloud } from '../src/battle/air/day';
 import { cloudOf } from '../src/battle/air/sky';
 import { airHandBack, foughtAir } from '../src/battle/air/ticket';
 import { afterCard } from '../src/campaign/airfought';
@@ -171,4 +171,23 @@ describe('the Bremen raid with the switch', () => {
     // On the same days, the escorted raid loses fewer bombers than the one without an escort nearly always.
     expect(on.filter((r, k) => r.bmrLost < bare[k].bmrLost).length).toBeGreaterThanOrEqual(N * 0.8);
   }, 300_000);
+});
+
+// The air tester's find 14 (26 December 2026): "6/8 cloud over the Riviera, about usual for July: the defence will find the
+// bombers easily". An easy day for a cloudy place is still more cloud than sky.
+describe("the sky's words fit the sky", () => {
+  const day = (cover: number, usual: number, find: number): DayCloud => ({ cover, eighths: Math.round(cover * 8), find, aim: find, usual });
+
+  it('no easy finding under more cloud than sky, no struggle under more sky than cloud', () => {
+    for (const raid of [true, false]) {
+      for (let k = 0; k <= 8; k++) {
+        const easy = cloudWords('the Riviera', 6, day(k / 8, k / 8, 1.2), raid), hard = cloudWords('the Riviera', 6, day(k / 8, k / 8, 0.8), raid);
+        expect(/easily/.test(easy)).toBe(k < 5);
+        expect(/struggle/.test(hard)).toBe(k > 3);
+        for (const w of [easy, hard]) expect(w).toMatch(/^[^:]+ over the Riviera, about usual for July(: [^:]+)?\.$/);
+      }
+    }
+    expect(cloudWords('the Riviera', 6, day(0.75, 0.85, 1.15), true)).toBe(
+      '6/8 cloud over the Riviera, about usual for July: there are gaps enough for the defence to find the bombers, and for the bomb aimers to see their aiming point.');
+  });
 });

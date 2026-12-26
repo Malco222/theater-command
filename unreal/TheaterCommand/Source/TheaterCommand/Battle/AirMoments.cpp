@@ -189,7 +189,7 @@ namespace AirMoments
 		case Kind::AtBombers: return Many + "ENEMY FIGHTERS AT YOUR BOMBERS";
 		case Kind::TheirRun: return "THE ENEMY'S BOMBERS ARE ON THEIR BOMB RUN";
 		case Kind::Coming: return Many + "ENEMY FIGHTERS COMING AT YOUR BOMBERS";
-		case Kind::Loose: return Many + "ENEMY BOMBERS WITH NOBODY ON THEM";
+		case Kind::Loose: return Many + "ENEMY BOMBERS: NO ONE IS ATTACKING THEM";
 		case Kind::Wavering: return (Name.empty() ? std::string("ONE OF YOUR SQUADRONS") : Name) + " IS WAVERING";
 		case Kind::OurRun: return "YOUR BOMBERS ARE ON THEIR BOMB RUN";
 		case Kind::Fight: break;

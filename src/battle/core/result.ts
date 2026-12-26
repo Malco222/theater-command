@@ -93,3 +93,10 @@ export function diceNow(odds: number, dice: [number, number], standing: Record<S
   const R = now * (dice[0] + (dice[1] - dice[0]) * roll);
   return Math.min(odds * dice[1], Math.max(odds * dice[0], R));
 }
+
+/**
+ * A count of men as a sentence says it: "840", but "about 3,300" from a thousand up. The day's figures are reckoned from
+ * shares of an army's strength, so "3,287 men" claimed what nobody on the field could know (the screens' tester, 26
+ * December 2026).
+ */
+export const aboutMen = (n: number): string => (n < 1000 ? `${Math.round(n)}` : `about ${(Math.round(n / 100) * 100).toLocaleString('en-GB')}`);

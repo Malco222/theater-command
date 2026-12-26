@@ -91,7 +91,7 @@ namespace
 		S[3] = One(3, 0, false, 900.0);
 		S[3].N = 60;
 		There = Now(S, Nobody, 1);
-		Check(There.size() == 1 && There[0].Group == 3 && Says(There[0], "") == "90+ ENEMY BOMBERS WITH NOBODY ON THEM", "two such squadrons in one line, the eye to the bigger: " + Line(There));
+		Check(There.size() == 1 && There[0].Group == 3 && Says(There[0], "") == "90+ ENEMY BOMBERS: NO ONE IS ATTACKING THEM", "two such squadrons in one line, the eye to the bigger: " + Line(There));
 		S.erase(3);
 		S[11].Doing = AirShow::Act::Fight;
 		Check(There.size() == 1 && Now(S, Nobody, 1).front().What == Kind::Fight, "with all his fighters in a fight there is nobody to send: " + Line(Now(S, Nobody, 1)));

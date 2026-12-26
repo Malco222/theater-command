@@ -143,6 +143,13 @@ namespace AirHudWords
 			return std::to_string(static_cast<int>(std::lround(100.0 * std::clamp(Share, 0.0, 1.0)))) + "%";
 		}
 
+		/** A chance as a player says it: "about 27%", and in words where a figure would claim to be sure ("about 0%"). */
+		std::string ChanceOf(double Share)
+		{
+			const long Of = std::lround(100.0 * std::clamp(Share, 0.0, 1.0));
+			return Of <= 1 ? "almost none" : Of >= 99 ? "almost certain" : "about " + PercentOf(Share);
+		}
+
 		/** The squadron as a sentence names it, with the article its own dispatch gives it: "the 303rd Bomb Group". The
 		 * enemy's tag has the country word before the name ("American 18th Pursuit Group"), its losses' lines have it
 		 * elsewhere ("An American aircraft of the 18th Pursuit Group"). */
@@ -210,11 +217,14 @@ namespace AirHudWords
 	}
 
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
-		int ShipsAblaze)
+		int ShipsAblaze, double MyChance)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
 		const bool bSky = ForTheSky(Board.PlaceKind);
+		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
+		// the raid has turned for home)
+		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding);
 		if (Won == 0 || Won == 1)
 		{
 			Out.Way = Won == MyIndex ? 1 : -1;
@@ -224,7 +234,7 @@ namespace AirHudWords
 		{
 			Out.Word = "NO LOSSES YET";
 		}
-		else if (!bSky && (bToFall || bFalling) && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
+		else if (!bSky && bToCome && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
 		{
 			// (the bombs still aboard or in the air, none counted yet: the rules' scale has only the aircraft lost on it, and a
 			// raid loses aircraft on its way in whatever its bombs go on to do. Over Oahu that read BEHIND SO FAR for 196
@@ -237,7 +247,10 @@ namespace AirHudWords
 			// (the rules' own scale: the raid is ahead at a ratio of 1 or more, sim.ts judge)
 			const bool bRaidAhead = !(Head.Ratio < 1.0);
 			Out.Way = bRaidAhead == (MyIndex == 0) ? 1 : -1;
-			Out.Word = Out.Way > 0 ? "AHEAD SO FAR" : "BEHIND SO FAR";
+			// (and never against the rules' own forecast over it: Midway as the Japanese read AHEAD SO FAR in green under
+			// "Your chance now: about 0%", the screens' tester, 26 December 2026)
+			if (MyChance >= 0.0 && (Out.Way > 0 ? MyChance < 0.4 : MyChance > 0.6)) Out.Way = 0;
+			Out.Word = Out.Way > 0 ? "AHEAD SO FAR" : Out.Way < 0 ? "BEHIND SO FAR" : "SO FAR";
 		}
 		if (Mine + Their > 0)
 		{
@@ -256,7 +269,7 @@ namespace AirHudWords
 		else if (Head.Worth >= 0.5)
 		{
 			const int Worth = static_cast<int>(std::lround(Head.Worth));
-			Add("The bombs count as " + std::to_string(Worth) + " aircraft");
+			Add("Bomb damage worth " + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
 		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
@@ -265,7 +278,30 @@ namespace AirHudWords
 
 	std::string ChanceLine(double Card, double Now)
 	{
-		return "Your chance now: about " + PercentOf(Now) + (Card >= 0.0 ? " (" + PercentOf(Card) + " at the start)" : std::string());
+		const std::string Is = ChanceOf(Now), Was = Card >= 0.0 ? ChanceOf(Card) : Is;
+		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " at the start)");
+	}
+
+	std::string FastSays(const std::string& Tag)
+	{
+		const std::string Fast = "\xC3\x97" "10 ";
+		if (Tag.rfind(Fast, 0) != 0) return Tag;
+		std::string Rest = Tag.substr(Fast.size());
+		for (char& C : Rest) C = static_cast<char>(std::tolower(static_cast<unsigned char>(C)));
+		if (Rest == "until the formations meet") Rest = "until the fighters meet";
+		return "Running fast " + Rest;
+	}
+
+	std::string Verdict(const std::string& Level, double Ratio)
+	{
+		if (Level.empty()) return Level;
+		const std::string Close = "CLOSE ";
+		if (Level.rfind(Close, 0) == 0)
+		{
+			// ("Close" reads as "shut this"; and the rules' middle band reaches to two to one, too far for a narrow win)
+			return ((Ratio >= 1.5 || Ratio <= 1.0 / 1.5) ? "A " : "A NARROW ") + Level.substr(Close.size());
+		}
+		return (std::string("AEIOU").find(Level[0]) != std::string::npos ? "AN " : "A ") + Level;
 	}
 
 	std::string LineOf(const Told& T, const std::string& Name)
@@ -404,7 +440,7 @@ namespace AirHudWords
 		static const Hint Hints[] = {
 			{ "hold", "The fighters circle where they are until you send them on." },
 			{ "breakoff", "The squadron leaves the fight and flies home for good. Bombers that have not bombed yet let their bombs go." },
-			{ "low", "Fly low. Guns on the ground hit you half again as often, and fighters above can dive on you." },
+			{ "low", "Fly low. Guns on the ground hit you 50% more often, and fighters above can dive on you." },
 			{ "middle", "Fly at the middle height." },
 			{ "high", "Fly high. Guns on the ground hit you about half as often, and fighters can dive on what is below. The climb is slow." },
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
@@ -419,7 +455,7 @@ namespace AirHudWords
 			{ "corkscrew", "The bombers weave steeply to shake off a searchlight or a night fighter. They cannot bomb while they do." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
-			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
+			{ "ride", "Watch from right behind one aircraft, as in a film. Esc or C comes back." },
 			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer. A click on any aircraft or ship does the same." },
 			{ "map", "Show or hide the small map of the sky." },
 			{ "cards", "Show the next of your squadrons' cards. There are more than fit here at once." },
@@ -427,7 +463,9 @@ namespace AirHudWords
 			{ "speed:0.5", "Half pace, for the thick of the fight." },
 			{ "speed:1", "The battle's own pace." },
 			{ "speed:2", "Twice as fast." },
-			{ "speed:4", "Four times as fast, for the long flight." } };
+			{ "speed:4", "Four times as fast, for the long flight." },
+			{ "pace:slower", "One step slower. The minus key does the same." },
+			{ "pace:faster", "One step faster. The plus key does the same." } };
 		for (const Hint& One : Hints)
 		{
 			if (Action == One.Action) return One.Says;

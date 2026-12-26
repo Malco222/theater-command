@@ -13019,22 +13019,33 @@ function raidEscortOf(s: Game, k: RaidKind, target: number, p: RaidPlan, carry: 
   if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === 'night' || k === 'recon') return null;
   const more = p.seats.filter((x) => x.kind === 'ftr' && !x.why && !x.picked && x.aircraft >= 1);
   if (!more.length) return null;
-  const q = weighRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
-  if (q.why) return null;
+  const weigh = (n: number): RaidPlan => weighRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]);
+  const all = weigh(more.length);
+  if (all.why) return null;
+  // As few as do it (the air battle tester, 26 December 2026: 23 groups sent over Sicily where the first 3 gave the same
+  // chance, and every one leaves its patrol at home): the shortest run of them, nearest first, that comes within two
+  // points of what all of them bring and loses hardly a bomber more. So the press leaves nothing worth another.
+  const points = (x: RaidPlan): number => Math.round(x.success * 100), few = Math.max(2, Math.ceil(p.bombers * 0.02));
+  const does = (x: RaidPlan): boolean => !x.why && points(all) - points(x) <= 2 && Math.round(x.bomberLossN) - Math.round(all.bomberLossN) < few && (!!all.tooFew || !x.tooFew);
+  let q = all, send = more.length;
+  for (let lo = 1; lo < send;) {
+    const mid = (lo + send) >> 1, x = weigh(mid);
+    if (does(x)) { q = x; send = mid; } else lo = mid + 1;
+  }
   const share = (n: number): string => `${Math.round(n * 100)}%`, count = (n: number): string => Math.round(n).toLocaleString('en-US');
   const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better = Math.round(q.success * 100) - Math.round(p.success * 100);
   // (Too few to hold a sky, and enough with the rest: the reason to send them, whatever the chance.)
   const holds = sky && !!p.tooFew && !q.tooFew;
-  if (better < 0 || (better < 1 && saved < 1 && !holds)) return null;
-  const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1;
+  if (better < 0 || (better < 3 && saved < few && !holds)) return null;
+  const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1, rest = more.length - send;
   const chance = better >= 1 ? `the chance goes from ${share(p.success)} to ${share(q.success)}` : '';
   const lost = saved >= 1 ? `about ${count(q.bomberLossN)} bombers are lost, not ${count(p.bomberLossN)}` : '';
   return {
     label: alone ? 'SEND FIGHTERS TOO' : 'SEND MORE FIGHTERS',
     head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your ${sky ? 'fighters' : 'bombers'}.`,
-    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[holds ? 'there are enough to hold this sky' : '', chance, lost].filter(Boolean).join(', and ')}.`,
-    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the ${sky ? 'others' : 'bombers'} and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
-    act: link(target, [...carry, ...more.map((x) => x.id)]),
+    words: `${!alone ? 'With them' : rest ? `With ${ftr} of your fighters` : `With your ${ftr} fighters in reach`} ${[holds ? 'there are enough to hold this sky' : '', chance, lost].filter(Boolean).join(', and ')}.`,
+    tip: `${send === 1 ? `The ${more[0].name} goes` : `${send} fighter groups go`} with the ${sky ? 'others' : 'bombers'} and ${send === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.${rest ? ` The other ${rest === 1 ? 'one' : count(rest)} in reach would add nothing, so ${rest === 1 ? 'it stays' : 'they stay'}.` : ''}`,
+    act: link(target, [...carry, ...more.slice(0, send).map((x) => x.id)]),
   };
 }
 

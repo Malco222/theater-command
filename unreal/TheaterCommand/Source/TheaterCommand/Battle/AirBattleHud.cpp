@@ -65,6 +65,60 @@ void AAirBattle::TakeSquadron(int32 Id, bool bAdd)
 	}
 }
 
+bool AAirBattle::WingCardsOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyWingCards"));
+}
+
+void AAirBattle::TakeSquadrons(const std::vector<int>& Ids, bool bAdd)
+{
+	FAirBattleState& S = *State;
+	if (Ids.empty())
+	{
+		return;
+	}
+	auto Held = [&S](int Id) { return std::find(S.Hand.begin(), S.Hand.end(), Id) != S.Hand.end(); };
+	if (!bAdd && S.Hand.size() == Ids.size() && std::all_of(Ids.begin(), Ids.end(), Held))
+	{
+		// (they are in hand: the eye goes on to the next of them)
+		const auto At = std::find(Ids.begin(), Ids.end(), S.bClose ? S.RiddenGroup() : S.Watch);
+		TakeSquadron(At == Ids.end() || At + 1 == Ids.end() ? Ids.front() : *(At + 1), true);
+		return;
+	}
+	TakeSquadron(Ids.front(), bAdd);
+	if (S.bCard || S.bFlying)
+	{
+		return;
+	}
+	for (const int Id : Ids)
+	{
+		const AirDesk::Tag* Tag = S.TagOf(Id);
+		if (Tag && Tag->bMine && !Tag->bGone && !Held(Id))
+		{
+			S.Hand.push_back(Id);
+		}
+	}
+}
+
+void AAirBattle::TakeWithIt(const FVector2D& Pixel, int32 Id)
+{
+	const FAirBattleState& S = *State;
+	for (auto Box = S.TagBoxes.rbegin(); Box != S.TagBoxes.rend(); ++Box)
+	{
+		if (Box->Id == Id && !Box->With.empty() && Pixel.X >= Box->Min.X && Pixel.X <= Box->Max.X && Pixel.Y >= Box->Min.Y && Pixel.Y <= Box->Max.Y)
+		{
+			for (const int Other : Box->With)
+			{
+				if (std::find(State->Hand.begin(), State->Hand.end(), Other) == State->Hand.end())
+				{
+					State->Hand.push_back(Other);
+				}
+			}
+			return;
+		}
+	}
+}
+
 bool AAirBattle::AllFightersOn()
 {
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
