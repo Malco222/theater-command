@@ -2836,7 +2836,7 @@ namespace TheaterFx
 		void GunLamp(double Now, const Vec& At, const Vec& Fw, const std::string& M, double Len, double LampS);
 		void GunCase(double Now, const Vec& At, const Vec& Fw, const char* GunIn, const char* GroundIn);
 		void AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind);
-		bool StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell); // (what a round leaves on the skin it struck, out of the filmed smoke: air_hit.film; false, and nothing laid, without those)
+		bool StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell, const char* Row = nullptr); // (what a round leaves on the skin it struck, out of the filmed smoke: air_hit.film; false, and nothing laid, without those)
 		/** One burst's flash and smoke, of the kind given. True where it was laid of filmed billows (FlakPuff), which hang by
 		 * their own row and take no linger. */
 		bool AirFlakLaid(double Now, const Vec& At, const char* Kind);

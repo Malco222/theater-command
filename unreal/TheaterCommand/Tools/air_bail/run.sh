@@ -19,7 +19,7 @@ one()
 	mkdir -p "$W"
 	if ! "$C" -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bail_test.cpp" \
 		"$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" \
-		"$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" -o "$W/air_bail_test"; then
+		"$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" -o "$W/air_bail_test"; then
 		echo "FAIL: air_bail_test does not build with $C"
 		return 1
 	fi

@@ -491,6 +491,8 @@ void AAirBattle::LockLetGo(const TCHAR* Why)
 		S.LockGlideFacing = Eye->GetActorRotation();
 		Yaw = FMath::RadiansToDegrees(S.Lock.Heading());
 		Pitch = FMath::Clamp(-FMath::RadiansToDegrees(S.Lock.Tilt()), -80.0, 10.0);
+		S.ViewTurn = AirView::Turn();
+		S.bViewHand = true; // (row flyFightView: the way he looked from the lock is his)
 	}
 	bLookSet = false;
 	// (with the follow's row on, the strategy view stays on its squadron, not the fight)

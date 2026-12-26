@@ -5251,6 +5251,11 @@ with what they send (nothing of it is in any recording today, so every golden st
      cut in two behind the wing, a tail; a fuselage torn a quarter through does not hold either. So one that comes down on a wing takes that wing off, a fighter diving into a fuselage goes through it, she breaks in two and it blows up a few
      metres on the other side, and two bombers spring apart instead of going down inside one another. The weights are the aircraft's; what a kilogram of torn metal takes (20 kJ) and how much stronger the wing's middle and weaker the rear
      fuselage are, are estimates, said so there: no measured figures were found;
+   - two bombers do not go down side by side as one either (26 December, found by the air battle tester in the film collision-physics.mp4, and in the game's own scene the same: they came apart at 3 m/s, one before the other in the picture for
+     three seconds, with nothing to see where they touched). What was pressed together springs apart at 19 m/s, and the air takes them from one another, at 9 or more, until they are 16 m apart skin to skin (SpringTo, PartBy, ApartTo; by eye). Over
+     sixteen runs of the recorded raid their middles are 32 to 52 m apart two air seconds on, before it 25 to 45;
+   - and as they tear at one another it is told (FxKind::Tear, 20 times an air second at the most, at two places): the scene lays torn skin, dust and, from a wing, petrol along what gives (AirHit "tear", Content/Effects/battle-fx-air-tear.json, laid
+     with the row alone; TheaterFxCore StrikeFilm's Row). Most of the sheets are a hand wide, a few as wide as a door, the dust thin;
    - so that the blow can be told, a bomber's way down is laid to a wing or the fuselage of the other rather than to her nose or tail, a fighter's across her middle rather than along her;
    - nobody is seen to jump into it or out of its fire (item 185: nobody comes to harm in the picture): a fighter's pilot is out 1.2 air seconds before the two meet; the crew of a bomber coming down jump before that or 1.6 after; those of one
      that is struck stay 1.6, and those of one cut in two 3, till she has fallen clear, and leave the half they are in (JumpBefore, JumpAfter, LetClear). A canopy may open that much after the battle's own time;
@@ -5260,7 +5265,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    -TheaterAirCrashes. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). A recording made without the switch has nobody struck, and only the pilots who get out of the way: to see one,
    -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 356, 379 and 383, give or take a few seconds by the frame rate; the second by a fighter).
    The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
-   Tests: tests/battle-air-crash.test.ts; air_collide_test (also: a hit on a wing takes that wing, a fighter into her middle cuts her in two, two bombers come clear of one another); air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
+   Tests: tests/battle-air-crash.test.ts; air_collide_test (also: a hit on a wing takes that wing, a fighter into her middle cuts her in two, two bombers come well clear of one another, their tearing is told); air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
    folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.
 201. **The first attack, filmed** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "make it realistic and cinimatic feeling"; the row "flyClashFilm", "The first attack, filmed", on since his card of 25 December, "Add both close-ups", for the update after 26 December's).
    The moment a raid turns on, enemy fighters going in at the bombers, was a few dots from the strategy camera, a kilometre off. Once a battle the camera is taken for it (Battle/AirClashFilm, AirBattleClashFilm.cpp), 8 to 31 real
@@ -5292,3 +5297,29 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: a collision, filmed: begins at air ... s, beside bomber ... as ... comes down at her.", "... they meet at air ... s.", "... over at air ... s".
    Tests: air_crash_film_test, and the scene's side from its source. Look for: her near shape before they meet and her torn one after, the torn part drifting off in the picture. Wrong: the eye swinging fast, the one who falls shown only as he
    hits her, a wing across the lens, the camera staying with an empty sky.
+210. **The camera looks into the fight** (release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "make it more realistic, and dramatic battles"; the row "flyFightView", "The camera looks into the
+   fight", OFF until his card).
+   Picking a fighter squadron holds the camera close behind one of its aircraft, looking wherever she is flying: on the Mac's own pictures of 25 December two fighters and empty cloud, with hundreds of aircraft in the air. With the row on
+   the camera goes round her to the side with the most of the battle behind her (Battle/AirView, AirBattleView.cpp): every aircraft and ship in the picture counts by how large it would be there, the sun in the picture takes a little off, and
+   going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
+   15; sooner where all but nothing is behind her. Which of the squadron it holds (AirHold) counts by the same: the one with the battle behind her.
+   His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails; so are the films' own shots, the ships', the guns' and the parachutes'.
+   Off: -TheaterAirNoFightView; for a run: -TheaterAirFightView. With the row off AirHold's sums are the same to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "The camera looks into the fight" (flyFightView) on: ..."; each going round at Verbose.
+   Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
+   of the time with two or fewer from 70 % to 20 % and mostly under 11 %. Strikes on ships as before (the ships fill the picture already). Nought to five times round a battle.
+   Tests: air_view_test. Look for: bombers and other fighters behind her within a second of picking her. Wrong: the camera swinging fast or back and forth, coming round after he has moved it himself, the sun straight in the lens.
+211. **Rough air** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyRoughAir", "Rough air and close bursts rock the planes", OFF until his card).
+   The core flies each aircraft along a clean line, and a heavy shell bursting thirty metres off a wing left her as level as on rails. With the row on something is laid over her where she is DRAWN (Battle/AirRough, AirBattleRough.cpp):
+   - **the gusts**: swells of rising and sinking air, 78 to 940 m from crest to crest, that stand in the sky while the aircraft fly through them. So one lifts, and the one 240 m behind her lifts where she did, a second or two later: it runs back
+     through a formation as a gust does through corn. A bomber is lifted or sunk half a metre in the middle and a metre now and then, and rolled up to two or three degrees; a fighter half of it; a little more about the clouds' tops than high over them;
+   - **her pilot's hands**: a slow swing about her place, each her own;
+   - **bursts**: a heavy shell within 75 m, or an aircraft blowing apart within 160, shoves her away from it (2.2 m at the most) and brings up the wing on its side (one 25 m off by some thirteen degrees, one 40 m off by eight); she is fought back level in some six seconds. (The first drafts
+     tipped her by six and nine: drawn, neither was much to be seen.) A light shell is a puff to her.
+   All of it together never takes her more than 2.6 m off her place or 18 degrees off her level, so that nobody in close order comes near another; half of it on the bomb run, a third where she is hauled round hard, none falling, on the ground or
+   under 80 m. Her guns' flashes, her smoke and what strikes her are played on her as she is drawn (Carry); what is out in the air stays there. The flight core, the rules and who is hit know nothing of it.
+   Off: -TheaterAirNoRoughAir; for a run: -TheaterAirRoughAir. Off, each is where the show has it, and nothing of it runs. TC_REBUILD: nothing.
+   The log: "Air battle: "Rough air and close bursts rock the planes" (flyRoughAir) on."; at Verbose each burst that throws somebody.
+   Measured over fifteen recorded raids: lifted or sunk 0.46 to 0.52 m in the middle, 1.05 one time in twenty; no two brought more than 2.6 m nearer to one another; 95 to 661 shoves a battle.
+   Tests: air_rough_test. Look for: a wave running back through the box as it flies, a bomber heaving as a shell bursts beside her and coming back. Wrong: one that jerks, all of them bobbing together, smoke or guns' flashes beside the aircraft they
+   belong to, one shaken as she stands on the ground.

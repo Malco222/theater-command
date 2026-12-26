@@ -10183,7 +10183,7 @@ namespace TheaterFx
 		}
 	}
 
-	bool Battle::StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell)
+	bool Battle::StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell, const char* Row)
 	{
 		// (AIR-SCENE.md item 192, with SetFilmFires alone. A 20 mm shell on an aircraft was a painted star of three points for
 		// two frames and then a soft black blob shaped like a spade, with a round clod or two; a machine gun's round one white
@@ -10191,7 +10191,9 @@ namespace TheaterFx
 		// the slipstream draws out from there while she flies out of it; the metal it tears off, which turns over and
 		// glints as it falls behind; sparks; and for a moment the hole smokes. A bullet's flash leaves a wisp and at times a
 		// flake of paint or metal)
-		const std::string P = bShell ? "air_hit.film.shell." : "air_hit.film.round.";
+		// (Row: another of its rows drawn as a shell's is, "tear", two airframes tearing at one another: no flash, dust and
+		// petrol in place of the smoke, and far more of the metal: AIR-SCENE.md item 199)
+		const std::string P = Row ? "air_hit.film." + std::string(Row) + "." : bShell ? "air_hit.film.shell." : "air_hit.film.round.";
 		if (!bFilmAir || !Has(P + "smoke_m.0"))
 		{
 			return false;
@@ -10233,8 +10235,8 @@ namespace TheaterFx
 		};
 		{
 			// the flash: two torn lights one over the other, a blink (a bullet's: the glow alone, its sparkle over it)
-			const double Lit = 0.5 * K * (bShell ? Held("flash_m", 0.7, 1.1, 0.05, 5.0) : Held("flash_m", 0.3, 0.6, 0.05, 5.0));
-			for (int I = 0; I < (bShell ? 2 : 1); ++I)
+			const double Lit = Row ? 0.0 : 0.5 * K * (bShell ? Held("flash_m", 0.7, 1.1, 0.05, 5.0) : Held("flash_m", 0.3, 0.6, 0.05, 5.0));
+			for (int I = 0; I < (Row ? 0 : bShell ? 2 : 1); ++I)
 			{
 				Bit B;
 				B.Born = Now;
@@ -10373,6 +10375,12 @@ namespace TheaterFx
 	{
 		// Rounds striking an aircraft: incendiary and HE rounds spark and flash on the skin, tear off scraps of it that
 		// tumble away behind, and leave a small dark puff hanging where the aircraft was. Bigger for cannon.
+		if (Kind && std::strcmp(Kind, "tear") == 0)
+		{
+			// (no round: two aircraft tearing at one another, one of some a second. Without its row, or no filmed smoke, nothing)
+			StrikeFilm(Now, At, Normal.Unit(Vec(0.0, 0.0, 1.0)), Carry, 1.6, true, "tear");
+			return;
+		}
 		const AirRow& Row = AirRowOf(Kind && *Kind ? Kind : "hmg");
 		const double S = std::max(0.2, Row.Strike);
 		Dice D(++Seeds * 67867967ull ^ PlaceKey(At));
