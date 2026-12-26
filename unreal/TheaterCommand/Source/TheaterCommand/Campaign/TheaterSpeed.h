@@ -179,7 +179,7 @@ class APlayerController;
  *                         of it on land, three tenths in the air and at sea. The same sums on the same numbers: every
  *                         place and byte is held to the old way's by Tools/fx_brisk. Read each frame. STILL FOR MEASURING.
  *   tc.Speed.TightFilm    0 (default). 1: a near piece of a battle's filmed fire, smoke, water or shell burst (land, sea
- *                         and air) is cut to the shape of what its picture shows at that moment, sixteen corners as
+ *                         and air) is cut to the shape of what its picture shows at that moment, twelve corners as
  *                         now, where it was the picture's whole square with its empty edges (Effects/TheaterFxTight.inl,
  *                         Battle::SetTightFilm). In a ship's close smoke the chip lays eleven layers over the whole
  *                         screen, of which seven show nothing (the cloud's drawing, 26 December 2026). The spots that show

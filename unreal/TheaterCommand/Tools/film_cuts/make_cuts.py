@@ -5,10 +5,10 @@ reaches, so that the effects kit can cut a piece to what it shows (TheaterFx::Ba
 A film's picture is a square or an upright oblong, and the smoke in it is a ragged ball: a quarter of it shows nothing, and
 half and more once the smoke is eaten away from its edges in (the material's Wear.x). The graphics chip works out every spot
 of a piece all the same, layer over layer. So for each picture, and for some depths of eating, this writes how far what is
-left reaches from the picture's middle in sixteen directions, the border and MARGIN of the picture beyond it (for the
+left reaches from the picture's middle in twelve directions, the border and MARGIN of the picture beyond it (for the
 neighbouring dots a spot is mixed from, for its smaller copies in the distance, and for the shake M_LandFire gives smoke right
-before the lens). The kit makes a corner between each two neighbouring directions, sixteen in all, which is as many as a
-piece's rim has.
+before the lens). The kit makes a corner between each two neighbouring directions, twelve in all, which is as many as a
+piece's rim has (game.puff_sides of battle-fx.json).
 
     python3 -I Tools/film_cuts/make_cuts.py            writes it again (after any sheet is painted anew)
     python3 -I Tools/film_cuts/make_cuts.py --check    says whether it fits the sheets that are here
@@ -25,7 +25,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 OUT = os.path.join(os.path.dirname(TOOLS), "Source", "TheaterCommand", "Effects", "TheaterFxCuts.inl")
-WAYS = 16
+WAYS = 12
 MARGIN = 0.0235  # of the picture's width and height (six dots of 256)
 STEPS = 4094  # (the numbers from 1 on, for -0.75 to 0.75 of a picture; 0: nothing is left to see)
 
@@ -65,7 +65,7 @@ def reach(seen):
 
 def written():
     sheets = {}
-    lines = ["// How far each picture of the filmed smoke, fire, water, bursts and debris reaches from its middle, sixteen ways round",
+    lines = ["// How far each picture of the filmed smoke, fire, water, bursts and debris reaches from its middle, twelve ways round",
              "// from the right on by way of the foot, three hexadecimal digits a way: 1 to 4095 for -0.75 to 0.75 of a picture, 0 where",
              "// nothing is left to see. Written by Tools/film_cuts/make_cuts.py out of the sheets; not by hand. Part of TheaterFxCore.cpp",
              "// (Battle::SetTightFilm); not a file of its own to build.", ""]

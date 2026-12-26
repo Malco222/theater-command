@@ -2,7 +2,7 @@
 // shows nothing, half and more once the smoke is eaten away from its edges in, and the graphics chip works out every spot of
 // it, layer over layer: in a sea battle's close smoke eleven layers over the whole screen, seven of which showed nothing (the
 // cloud's drawing, 25 December 2026). So after a frame is laid each near piece's points are drawn in round what is left to see
-// of the picture it is at and of the next one: its rim runs through sixteen corners, its inner ring half way to them, and each
+// of the picture it is at and of the next one: its rim runs through twelve corners, its inner ring half way to them, and each
 // point is told its new place in the picture. Every spot that is still drawn shows what it showed: the points move over the
 // piece's own face, and the picture, colour and cover go with them (Tools/film_cuts).
 //
@@ -15,7 +15,7 @@
 		{
 #include "Effects/TheaterFxCuts.inl"
 
-			constexpr int Ways = 16;
+			constexpr int Ways = 12; // (no more than game.puff_sides, or no piece is cut)
 			struct Film
 			{
 				const char* const* Rows = nullptr;
@@ -31,6 +31,7 @@
 			constexpr Film Films[] = { Film(), Of(CutsSeaFlames, EatenSeaFlames), Of(CutsSmoke, EatenSmoke), Of(CutsLandFlames, EatenLandFlames), Of(CutsAirFlames, EatenAirFlames),
 				Of(CutsWater, EatenWater), Of(CutsBursts, EatenBursts), Of(CutsDebris, EatenDebris), Of(CutsPieces, EatenPieces), Of(CutsFling, EatenFling) };
 			constexpr int Kinds = static_cast<int>(sizeof(Films) / sizeof(Films[0]));
+			constexpr int FootLeft = 3 * Ways / 8; // (the corner between this way and the next lies toward the foot's left)
 			constexpr float Nothing = -9.0f; // (nothing is left to see of it)
 			constexpr double LeastPx = 64.0; // (a piece narrower than this stays whole: the border's margin would be under a pixel and a half, and there is little to save)
 
@@ -133,7 +134,7 @@
 		constexpr int MostSides = 64;
 		if (Sides < FilmCuts::Ways || Sides > MostSides || Sides % 4 != 0)
 		{
-			return false; // (sixteen corners need sixteen points of rim)
+			return false; // (twelve corners need twelve points of rim)
 		}
 		const float* Told = &OutFilm[Slot * FilmTold];
 		const int Kind = static_cast<int>(Told[0] + 0.5f);
@@ -214,7 +215,9 @@
 		double U[MostSides], V[MostSides], MidU = 0.0, MidV = 0.0;
 		for (int K = 0; K < Sides; ++K)
 		{
-			const int A = std::min(K, FilmCuts::Ways - 1), B = (A + 1) % FilmCuts::Ways; // (a rim of more points than corners has the last one over)
+			// (round the way the whole piece's rim goes, from the foot's left on by the right: turned over it would be a back,
+			// which a material of one side does not draw. A rim of more points than corners has the last one over)
+			const int A = (FilmCuts::FootLeft + FilmCuts::Ways - std::min(K, FilmCuts::Ways - 1)) % FilmCuts::Ways, B = (A + 1) % FilmCuts::Ways;
 			U[K] = Held(std::clamp(0.5 + (Reach[A] * Table.Sin[B] - Reach[B] * Table.Sin[A]) * Table.Over, 0.0, 1.0));
 			V[K] = Held(std::clamp(0.5 + (Reach[B] * Table.Cos[A] - Reach[A] * Table.Cos[B]) * Table.Over, 0.0, 1.0));
 			MidU += U[K] / Sides;
@@ -222,17 +225,26 @@
 		}
 		MidU = Held(MidU);
 		MidV = Held(MidV);
+		// (most pieces are flat and of one colour: their points need only be moved)
+		const Vec Centre = (FootL + TopR) * 0.5;
+		const double Slack = 1.0e-8 * (TopR - FootL).Dot(TopR - FootL);
+		auto Same = [Slack](const Vec& A, const Vec& B) { const Vec Off = A - B; return Off.Dot(Off) <= Slack; };
+		// (a point of each side, where FilmSpot has it: a third of the way along at twelve points of rim)
+		const int Half = Quarter / 2;
+		const double On = static_cast<double>(Half) / Quarter;
+		auto Between = [On](const Vec& From, const Vec& End) { return From + (End - From) * On; };
+		if (!(Same((FootR + TopL) * 0.5, Centre) && Same(Middle, Centre) && Same(Rim[Half], Between(FootL, FootR)) && Same(Rim[Quarter + Half], Between(FootR, TopR))
+			&& Same(Rim[2 * Quarter + Half], Between(TopR, TopL)) && Same(Rim[3 * Quarter + Half], Between(TopL, FootL))))
+		{
+			return false; // (a bent one, a flame that leans: with its points elsewhere it would bend a little otherwise at every picture)
+		}
 		float* Spot = &OutSpot[2 * First];
 		auto Tell = [&](int I, double AtU, double AtV)
 		{
 			Spot[2 * I] = static_cast<float>(AtU);
 			Spot[2 * I + 1] = static_cast<float>(AtV);
 		};
-		// (most pieces are flat and of one colour: their points need only be moved)
-		const Vec Centre = (FootL + TopR) * 0.5;
-		const double Slack = 1.0e-8 * (TopR - FootL).Dot(TopR - FootL);
-		auto Same = [Slack](const Vec& A, const Vec& B) { const Vec Off = A - B; return Off.Dot(Off) <= Slack; };
-		bool bFlat = Same((FootR + TopL) * 0.5, Centre) && Same(Middle, Centre) && Same(Rim[Quarter / 2], (FootL + FootR) * 0.5) && Same(Rim[Quarter + Quarter / 2], (FootR + TopR) * 0.5) && Same(Rim[3 * Quarter + Quarter / 2], (FootL + TopL) * 0.5);
+		bool bFlat = true;
 		for (int I = 1; bFlat && I < PointsPerPuff; ++I)
 		{
 			bFlat = std::memcmp(Ink, Ink + 4 * I, 4) == 0;
