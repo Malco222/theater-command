@@ -1559,7 +1559,15 @@ namespace
 					Sign(Other ? Other->Lane : FString(TEXT("doctrine")), Right + 8.5, Y + 19.0, 0.78, bHas ? BrightBrass : Dim, 10);
 					Right -= 5.0;
 				}
-				Write(Fitted(Node->Name, Name14, Right - (X + 38.0)), X + 38.0, Y + 10.0, Name14, State == TEXT("locked") ? Dim : Cream, 9);
+				// (A name too long beside its months and its tag is set smaller before it loses a word: "Submachine guns and" and
+				// "Central" stood for Submachine guns and mortars and for Central laboratories.)
+				FSlateFontInfo NameFace = Name14;
+				double NameTop = Y + 10.0;
+				for (float Size = 13.0f; Size >= 10.0f && Wide(Node->Name, NameFace) > Right - (X + 38.0); Size -= 1.0f, NameTop += 0.7)
+				{
+					NameFace = Serif(TEXT("Bold"), Px(Size));
+				}
+				Write(Fitted(Node->Name, NameFace, Right - (X + 38.0)), X + 38.0, NameTop, NameFace, State == TEXT("locked") ? Dim : Cream, 9);
 			}
 
 			// ---- The chosen technology's strip, in the game's own words.
