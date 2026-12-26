@@ -117,6 +117,10 @@ public:
 	 * fight going on over the next: 26 December 2026.) */
 	static constexpr double PressM = 600.0, PressS = 2.6, PressBy = 160.0, PressWorth = 1.0;
 	static constexpr size_t PressMost = 5;
+	/** A picture of a bomber who burns is worth so much more, but only from where the burning engine is seen: her body, so much of
+	 * her span to either side of the middle, hides it from an eye beyond the other wing. (Without it the fire was hidden in six in
+	 * ten of the pictures in which one who burned flew past: 26 December 2026.) */
+	static constexpr double FireWorth = 1.0, FireBody = 0.055;
 	/** With no bomber as hard pressed as this the fighters are gone to first: beside bombers with nobody at them there is not a gun
 	 * firing. (26 December 2026, the film critic: "the whole fight" was calm bombers in an empty sky.) */
 	static constexpr double PressSome = 0.3;

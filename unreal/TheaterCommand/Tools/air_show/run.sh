@@ -1221,7 +1221,7 @@ done
 # flyRoam; Brian's "more realistic, and dramatic battles"). air_roam_test, over every recorded raid at its real height, each played
 # three times (without the row, with it, and with his hand on the mouse now and then), over two at the rules' height and one
 # with some of its squadrons high over the others: it gives way to every other film and none is lost to it, no picture stands for a blink between two others, somebody is always in its picture and never as a
-# speck, the eye never turns fast nor comes near another aircraft, his own picture never stands long, least of all in a battle of fighters alone (data/fighters-1942, a sweep over Luxembourg), his hand ends it at once; the law
+# speck, one who burns is seen from the side of the fire, the eye never turns fast nor comes near another aircraft, his own picture never stands long, least of all in a battle of fighters alone (data/fighters-1942, a sweep over Luxembourg), his hand ends it at once; the law
 # of his own picture's beginning over a formation; and the scene's side, read from its source. Four raids at a time, some four minutes with each compiler (clang++ too where it is). ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
