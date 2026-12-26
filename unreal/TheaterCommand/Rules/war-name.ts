@@ -66,8 +66,9 @@ const btn = (label: string, act: string, tip = '', ok = true, on = false): NameB
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 /** The largest armies first, and no more than `n` by name: "Germany, Japan, Spain and 5 more". */
 const some = (g: Game, xs: string[], n: number, start = false, more = 'more'): string => {
-  const by = [...xs].sort((a, b) => (g.nations[b].armyPeak ?? 0) - (g.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names = by.slice(0, n).map((x, k) => nm(g, x, start && k === 0));
-  return by.length > n ? `${names.join(', ')} and ${by.length - n} ${more}` : listed(names);
+  // (One left over is named too: a pretend Australia read "Your wars with Germany, Japan, Italy and 1 others go on.")
+  const by = [...xs].sort((a, b) => (g.nations[b].armyPeak ?? 0) - (g.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names = by.slice(0, by.length === n + 1 ? n + 1 : n).map((x, k) => nm(g, x, start && k === 0));
+  return by.length > n + 1 ? `${names.join(', ')} and ${by.length - n} ${more}` : listed(names);
 };
 const DEEDS = 'deeds';
 const TABS: { id: string; label: string; head: string }[] = [
@@ -217,7 +218,9 @@ function askOf(g: Game, up: boolean): NameAsk | null {
     lines.push(walk ? `You are gone today. ${some(g, F.allies, 3, true)} wake${F.allies.length === 1 ? 's' : ''} up to the news.` : `Your allies are told today. You stay until ${monthName(F.due)}, and can change your mind until then.`);
     if (F.home || F.theirs) lines.push(`${F.home ? `${F.home === 1 ? 'One corps of yours' : `${F.home} corps of yours`} on allied ground ${F.home === 1 ? 'comes' : 'come'} home` : ''}${F.home && F.theirs ? ', and ' : ''}${F.theirs ? `${F.theirs === 1 ? 'one allied corps leaves' : `${F.theirs} allied corps leave`} your soil` : ''}.`.replace(/^./, (c) => c.toUpperCase()));
     if (F.back) lines.push(`${F.back === 1 ? 'One place' : `${F.back} places`} you hold for an ally ${F.back === 1 ? 'goes' : 'go'} back to it.`);
-    if (F.promises) lines.push(walk ? `${F.promises === 1 ? 'Your open promise is' : `Your ${F.promises} open promises are`} broken, and counted against your word.` : `${F.promises === 1 ? 'Your open promise falls' : `Your ${F.promises} open promises fall`} away, and nobody blames you.`);
+    // (With notice a favor he owes is not among what falls away: the ally calls it in while he is still there. meeting.ts allyWrites.)
+    const owes = !walk && (g.council?.pledges ?? []).some((v) => !v.end && v.kind === 'favor' && v.by === g.human);
+    if (F.promises) lines.push(walk ? `${F.promises === 1 ? 'Your open promise is' : `Your ${F.promises} open promises are`} broken, and counted against your word.` : owes ? `An ally you owe a favor asks you to pay it before you go, or calls the deal off.${F.promises > 1 ? ' Your other open promises fall away, and nobody blames you.' : ''}` : `${F.promises === 1 ? 'Your open promise falls' : `Your ${F.promises} open promises fall`} away, and nobody blames you.`);
     if (F.with.length) lines.push(`${some(g, F.with, 4, true)} ${F.with.length === 1 ? 'goes' : 'go'} with you. Together you found ${LEAGUE.full}, and you lead it.`);
     lines.push(F.wars.length ? `Your ${F.wars.length === 1 ? 'war' : 'wars'} with ${some(g, F.wars, 3, false, 'others')} ${F.wars.length === 1 ? 'goes' : 'go'} on. ${F.with.length ? `Outside ${F.from}` : 'Alone'}, you can ask an enemy to let you out.` : 'You are at peace, and nobody\'s war is yours any more.');
     lines.push(walk ? 'Every ally you leave remembers it for the rest of the war, and the whole world hears that you walk out on your friends.' : 'Your old allies think a little less of you for about two years. Nobody else holds it against you.');

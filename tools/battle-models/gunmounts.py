@@ -50,7 +50,7 @@ LIFTED, BARRED = (75, 60, 45, 35, 25, 20, 15, 10, 5, 0, -5), 90
 # The second batteries' calibres, millimetres: 127 for a ship not named; and her guns shut in casemates where they are others.
 SECOND = {"Battleship_FRA": 130, "Battleship_GER": 150, "Battleship_ITA": 152, "Battleship_UK": 133, "Carrier": 114, "Cruiser_FRA": 90,
           "Cruiser_GER": 105, "Cruiser_ITA": 100, "Cruiser_UK": 102, "Akagi": 120}
-SHUT_IN = {"Akagi": 200, "Kaga": 200}
+SHUT_IN = {"Akagi": 200, "Battleship_SOV": 120, "Kaga": 200}
 
 
 class Watch:
@@ -259,7 +259,7 @@ def second(name, parts, sockets, flip):
         at, muzzle = ([sum((over(v) for v in row), Vector()) / len(row)] for row in ([of(by[q][1], "pivot") for q in guns], [s["at"] for s in out]))
         lift = of(by[guns[0]][1], "limits")
         turn = of(p, "limits")
-        shut = max(abs(t) for t in turn) <= 60
+        shut = turn[1] - turn[0] <= 120                                # (built ahead of abeam or behind it, it turns further one way)
         does[i] = (len(mounts), TURNS)
         does.update({by[q][0]: (len(mounts), LIFTS) for q in guns})
         mounts.append({"kind": "second", "gun": n[4:], "axis": over(of(p, "pivot")), "at": at[0], "muzzle": muzzle[0], "way": way, "guns": [over(of(by[q][1], "pivot")) for q in guns],

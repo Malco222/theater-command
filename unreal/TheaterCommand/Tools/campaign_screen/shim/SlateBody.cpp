@@ -1177,6 +1177,23 @@ bool FSlateApplication::ProcessMouseButtonDownEvent(const TSharedPtr<FGenericWin
 	}
 	return OnGameKey ? OnGameKey(E.Button, true) : false;
 }
+bool FSlateApplication::ProcessMouseButtonDoubleClickEvent(const TSharedPtr<FGenericWindow>&, const FPointerEvent& E)
+{
+	Held.Add(E.Button);
+	for (const TSharedPtr<IInputProcessor>& P : TArray<TSharedPtr<IInputProcessor>>(Before))
+		if (P->HandleMouseButtonDoubleClickEvent(*this, E)) return true;
+	const FWidgetPath Now = LocateWindowUnderMouse(E.At, Windows, false);
+	for (int32 I = Now.Widgets.Num() - 1; I >= 0; --I)
+	{
+		const FReply R = Now.Widgets[I].Widget->OnMouseButtonDoubleClick(Now.Widgets[I].Geometry, E);
+		if (R.IsEventHandled())
+		{
+			if (R.Catch.IsValid()) Caught = R.Catch;
+			return true;
+		}
+	}
+	return OnGameKey ? OnGameKey(E.Button, true) : false;
+}
 bool FSlateApplication::ProcessMouseButtonUpEvent(const FPointerEvent& E)
 {
 	Held.Remove(E.Button);

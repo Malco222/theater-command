@@ -300,13 +300,36 @@ struct FBox
 	void GetCenterAndExtents(FVector& Centre, FVector& Extent) const { Extent = (Max - Min) * 0.5; Centre = Min + Extent; }
 };
 struct FBoxSphereBounds { FVector Origin, BoxExtent; double SphereRadius = 0.0; FBoxSphereBounds() = default; explicit FBoxSphereBounds(EForceInit) {} };
-struct FRotator { double Pitch = 0.0, Yaw = 0.0, Roll = 0.0; FRotator() = default; FRotator(double P, double Y, double R) : Pitch(P), Yaw(Y), Roll(R) {} static const FRotator ZeroRotator; };
+struct FQuat // (the few things the ground's leaning growth asks of it; a turn about the upright is all a rotator is here)
+{
+	double X = 0.0, Y = 0.0, Z = 0.0, W = 1.0;
+	static const FQuat Identity;
+	FQuat operator*(const FQuat& O) const { return { W * O.X + X * O.W + Y * O.Z - Z * O.Y, W * O.Y - X * O.Z + Y * O.W + Z * O.X, W * O.Z + X * O.Y - Y * O.X + Z * O.W, W * O.W - X * O.X - Y * O.Y - Z * O.Z }; }
+	static FQuat FindBetweenVectors(const FVector& A, const FVector& B)
+	{
+		const double Lengths = std::sqrt((A.X * A.X + A.Y * A.Y + A.Z * A.Z) * (B.X * B.X + B.Y * B.Y + B.Z * B.Z));
+		const FQuat Q = { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X, Lengths + A.X * B.X + A.Y * B.Y + A.Z * B.Z };
+		const double Long = std::sqrt(Q.X * Q.X + Q.Y * Q.Y + Q.Z * Q.Z + Q.W * Q.W);
+		return { Q.X / Long, Q.Y / Long, Q.Z / Long, Q.W / Long };
+	}
+};
+inline const FQuat FQuat::Identity;
+struct FRotator
+{
+	double Pitch = 0.0, Yaw = 0.0, Roll = 0.0;
+	FRotator() = default;
+	FRotator(double P, double Y, double R) : Pitch(P), Yaw(Y), Roll(R) {}
+	FQuat Quaternion() const { check(Pitch == 0.0 && Roll == 0.0); const double Half = Yaw * 3.14159265358979323846 / 360.0; return { 0.0, 0.0, std::sin(Half), std::cos(Half) }; }
+	static const FRotator ZeroRotator;
+};
 inline const FRotator FRotator::ZeroRotator;
 struct FTransform // (what it was made of, kept as given)
 {
 	FRotator Turn;
+	FQuat Way;
 	FVector At = FVector(0.0), Size = FVector(1.0);
 	FTransform() = default;
+	FTransform(const FQuat& InWay, const FVector& InAt, const FVector& InSize) : Way(InWay), At(InAt), Size(InSize) {}
 	FTransform(const FRotator& InTurn, const FVector& InAt, const FVector& InSize) : Turn(InTurn), At(InAt), Size(InSize) {}
 	static const FTransform Identity;
 };

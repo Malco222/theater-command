@@ -195,7 +195,7 @@ describe('what an army asks as it is taken in hand, asked ahead', () => {
     expect(rest).toContain('if (Rested && RestedFlag.Get() == Rested)\n\t\t{\n\t\t\tHandAheadIn(Rested->GetRegionId());');
     // (after the table is known busy or not, and before the press is read: a press this frame finds last frame's rest)
     expect(tick.indexOf('const bool bBusy = IsTableBusy();')).toBeLessThan(tick.indexOf('AArmyPiece* Rested = '));
-    expect(tick.indexOf('AArmyPiece* Rested = ')).toBeLessThan(tick.indexOf('if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && bHaveMouse)'));
+    expect(tick.indexOf('AArmyPiece* Rested = ')).toBeLessThan(tick.indexOf('const bool bLeftPress = WasInputKeyJustPressed(EKeys::LeftMouseButton);'));
     const into = between(player, 'void ACampaignPlayerController::HandAheadIn(int32 RegionId)', '\n}\n');
     expect(into).toContain('if (!Session || !Map.IsValid() || RegionId == INDEX_NONE || RegionId == ArmyRegion)\n\t{\n\t\treturn;');
     expect(into).toContain('Session->HandAhead(RegionId, Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : Human);');

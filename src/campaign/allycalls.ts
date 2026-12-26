@@ -184,7 +184,10 @@ function inReach(g: Game, me: string, id: number, most: number): number {
 function askOf(g: Game, nat: string, need: number, sure = false): PledgeTerm | null {
   const out: { x: PledgeTerm; v: number }[] = [], me = g.human!, wants = wantsOfYou(g, nat);
   // (`sure`: after a call the war overtook, what no month's fighting can overtake.)
-  const goods = sure ? wants.find((x) => x.kind === 'goods') : undefined;
+  // (And of a small country, whatever it has that is of some use: a pretend Romania's money was worth too little to
+  // Germany for a letter, so Germany's second call asked for troops at Warsaw, and the enemy stood in Warsaw on the day
+  // it came, as its first call, for an attack on Volhynia, had been overtaken the month before.)
+  const goods = sure ? wants.find((x) => x.kind === 'goods') ?? wantsOfYou(g, nat, true).find((x) => x.kind === 'goods') : undefined;
   if (goods) return goods;
   for (const x of wants) out.push({ x, v: offerWorth(g, nat, x) + (x.kind === 'strike' ? 1.5 : 0) });
   for (const T of threatsTo(g, nat).slice(0, 3)) {

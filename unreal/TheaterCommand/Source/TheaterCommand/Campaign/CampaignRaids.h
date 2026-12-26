@@ -22,6 +22,8 @@ struct FTrueRaid
 	double Leg = 0.0;    // the way to the target as it was planned, in the world's units
 	int32 Fires = 8; // how many of its bombs may light one
 	int32 Guards = 0, Rivals = 0; // how many fighters go with them, and how many come up to meet them
+	int32 MeetField = INDEX_NONE; // the province whose airfield those take off from and land on (nothing: open ground, or they come from far off)
+	double Wheels = 0.0; // how high on the table one of them stands there on its wheels
 	// (the raid's own frame on the table, in this frame: its airfield, the way to the target, the way across it, and how far the target's ground stands over the field's)
 	FVector Field = FVector::ZeroVector, Course = FVector::ForwardVector, Abeam = FVector::RightVector;
 	double Rises = 0.0, Stretch = 1.0;
@@ -40,6 +42,7 @@ struct FTrueRaid
 		TObjectPtr<UProceduralMeshComponent> Mesh;
 		FVector At = FVector::ZeroVector, Ahead = FVector::ForwardVector;
 		double Size = 0.0; // half its wingspan, as it is drawn now
+		double Aloft = 1.0; // how far it has climbed from its field, where it has one (0 on its wheels)
 		bool bShown = false;
 	};
 	FMachine Bombers[TheaterMapRaid::MostPlanes], GuardAt[TheaterMapRaid::Guards], RivalAt[TheaterMapRaid::Rivals];

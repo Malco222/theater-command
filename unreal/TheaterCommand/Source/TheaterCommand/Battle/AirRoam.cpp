@@ -1,5 +1,7 @@
 #include "Battle/AirRoam.h"
 
+#include "Battle/AirLee.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -100,12 +102,17 @@ namespace
 		return Least;
 	}
 
-	/** Whether nobody but these two comes nearer to such an eye than she is to be kept off (ClearOf at 1 or more), at the first who does. */
+	/** Whether nobody but these two comes nearer to such an eye than she is to be kept off (ClearOf at 1 or more), at the first who
+	 * does; and whether nobody's burning smoke blows over it (AirLee), hers it is with among them, unless it goes down with her. */
 	bool IsClear(const std::vector<AirRoam::Flier>& Up, int Not, int Nor, const Vec& At, const Vec& Goes, double For)
 	{
 		for (const AirRoam::Flier& P : Up)
 		{
 			const Vec Off = P.At - At;
+			if (P.bBurning && !(P.Key == Not && P.bFalling) && AirLee::Blown(P.At, P.Goes, At, Goes, For))
+			{
+				return false;
+			}
 			if (P.Key == Not || P.Key == Nor || Off.Dot(Off) > 9.0e6)
 			{
 				continue;
@@ -168,7 +175,7 @@ void AirRoam::Fliers(const AirShow::Show& Show, std::vector<Flier>& Out)
 	{
 		if (Flies(P))
 		{
-			Out.push_back({ P.At, GoesOf(P), SpanOf(P), P.Key, P.Side, P.bFighter, P.bFalling, P.bFiring });
+			Out.push_back({ P.At, GoesOf(P), SpanOf(P), P.Key, P.Side, P.bFighter, P.bFalling, P.bFiring, P.bBurning });
 		}
 	}
 }
@@ -842,6 +849,11 @@ bool AirRoam::Begin(const AirShow::Show& Show, const Told& Now, double Air, bool
 		// (a new fall first; else those longest not seen, and never the last again)
 		Order = { Take::Beside, Take::Chase, Take::Past, Take::Pair, Take::Wide };
 		std::stable_sort(Order.begin(), Order.end(), [this](Take A, Take B) { return Used[static_cast<int>(A)] < Used[static_cast<int>(B)]; });
+		// (nobody is at the bombers, nor about to be: with a fighter who is after another before with them, where not a gun would fire)
+		if (std::none_of(Pressed.begin(), Pressed.end(), [](const std::pair<const int, double>& One) { return One.second >= PressSome; }))
+		{
+			std::stable_partition(Order.begin(), Order.end(), [](Take Of) { return Of == Take::Chase || Of == Take::Pair; });
+		}
 		Order.insert(Order.begin(), Take::Down);
 	}
 	const Take Last = All.empty() ? Take::None : All.back().Of;

@@ -47,8 +47,6 @@ struct FBox2D
 	FBox2D(const FVector2D& InMin, const FVector2D& InMax) : Min(InMin), Max(InMax), bIsValid(true) {}
 };
 struct FVector4 { double X = 0.0, Y = 0.0, Z = 0.0, W = 0.0; FVector4() = default; FVector4(double InX, double InY, double InZ, double InW) : X(InX), Y(InY), Z(InZ), W(InW) {} };
-struct FQuat { double X = 0.0, Y = 0.0, Z = 0.0, W = 1.0; static const FQuat Identity; };
-inline const FQuat FQuat::Identity;
 struct FProcMeshTangent {};
 class FBattleEffects {};
 class FWeatherFall {};

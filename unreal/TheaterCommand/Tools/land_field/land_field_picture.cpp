@@ -1122,13 +1122,17 @@ namespace LandFieldPicture
 			static const double To = std::getenv("LAND_FIELD_CROWNS") ? std::atof(std::getenv("LAND_FIELD_CROWNS")) : 1000.0;
 			return To;
 		}
-		/** A tree of LandTree's past the reach of its crown (LandTree::FarCrown), made once a kind. */
-		const LandField::Mesh* FarCrownFor(const LandField::BaseMesh& Bm)
+		/** A tree of LandTree's past the reach of its crown (LandTree::FarCrown), made once a kind: its trunk, and its leaves
+		 * on their cards (none for a palm, whose leaves are solid). */
+		struct FarTree { LandField::Mesh Body, Boughs; };
+		const FarTree& FarCrownFor(const LandField::BaseMesh& Bm)
 		{
-			static std::map<const LandField::BaseMesh*, LandField::Mesh> Made;
+			static std::map<const LandField::BaseMesh*, FarTree> Made;
 			const auto Got = Made.find(&Bm);
-			if (Got != Made.end()) return &Got->second;
-			return &(Made[&Bm] = LandTree::FarCrown(Bm));
+			if (Got != Made.end()) return Got->second;
+			FarTree& Its = Made[&Bm];
+			Its.Body = LandTree::FarCrown(Bm, &Its.Boughs);
+			return Its;
 		}
 		/** The game's crown for a tree without one of its own (LandField::CrownOf), made once a kind. */
 		const LandField::Mesh* CrownFor(const LandField::BaseMesh& Bm)
@@ -1232,17 +1236,19 @@ namespace LandFieldPicture
 				// trees plain from 150 m, a crown from 250, none past 1,000; shrubs plain from 80, none past 300)
 				bool bNear = Dist < Bm.FarFrom;
 				const LandField::Mesh* Round = nullptr;
+				const LandField::Mesh* Beyond = nullptr; // (a far crown's leaves)
 				bool bBare = false; // (no boughs over it)
 				if (GameLevels() && !bAllNear)
 				{
 					using LandField::Base;
 					const bool bTree = Bm.bTree || (P.Kind >= Base::Oak && P.Kind <= Base::Apple) || P.Kind == Base::Birch;
 					const bool bShrub = P.Kind == Base::ShrubA || P.Kind == Base::ShrubB || P.Kind == Base::ShrubC;
-					const bool bBeyond = bTree && Dist > CrownsTo(); // (the row "farcrowns": there still, with some 20 triangles)
+					const bool bBeyond = bTree && Dist > CrownsTo(); // (the row "farcrowns": there still, with 9 triangles)
 					if ((bBeyond && !TreesBeyond()) || (bShrub && Dist > 300.0)) return;
 					bNear = Dist < (bTree && Bm.bBoughs ? std::min(150.0, static_cast<double>(Bm.FarFrom)) : bTree ? 150.0 : bShrub ? 80.0 : Bm.Class == LandField::BaseMesh::Draw::House ? std::min(300.0, 2.1445 * Bm.FarFrom) : static_cast<double>(Bm.FarFrom));
-					if (bTree && Dist > 250.0) Round = bBeyond && Bm.bBoughs ? FarCrownFor(Bm) : Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
-					bBare = bBeyond;
+					if (bTree && Dist > 250.0) Round = bBeyond && Bm.bBoughs ? &FarCrownFor(Bm).Body : Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
+					if (bBeyond && Bm.bBoughs) Beyond = &FarCrownFor(Bm).Boughs;
+					bBare = bBeyond && (!Beyond || Beyond->Empty());
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
 				if (!bAllNear && !Bm.bBoughs && Bm.Class == LandField::BaseMesh::Draw::House && !Bm.Crown.Empty() && Dist > LandField::BaseMesh::BlocksFrom) Round = &Bm.Crown;
@@ -1282,7 +1288,7 @@ namespace LandFieldPicture
 				const LandField::Mesh& M = Lean ? *Lean : *Whole;
 				// (near, its leaves: on cards where the picture was read, else the sprigs, as the game draws them; a tree or
 				// a hedge of LandTree's, its boughs at every level)
-				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
+				const LandField::Mesh& OnCards = Beyond ? *Beyond : Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
 				if ((bNear || Bm.bBoughs) && !bBare && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
 					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bRinds ? FilmBoughPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();

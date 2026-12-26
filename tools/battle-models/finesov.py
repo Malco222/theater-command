@@ -145,25 +145,48 @@ def cruiser_sov():
 # =========================================================================================================================
 # The battleship
 # =========================================================================================================================
-def casemate(S, x, z, swing):
-    """A gun in her side, on each hand: its armoured drum standing out of the hull, the port, the barrel trained `swing`
-    degrees from abeam toward her bow."""
-    m = S.m
+def casemate(S, i, x, z, swing, ahead, abaft):
+    """Gun i in her side, on each hand, one of her second battery: an armored drum that turns in her side between two collars
+    faired into the plating over and under it, the dark port in the drum, the gun through it with its canvas about it. It rests
+    `swing` degrees from abeam toward her bow, and turns from `abaft` degrees behind abeam to `ahead` before it."""
+    m, N = S.m, 26
+    lip, drum, within, foot_r = 1.84, 1.70, .9, 1.3
     for hand in (PORT, STBD):
         p, n = S.h.side(x, z, hand)
-        m.use(S.y.half_of(p, hand))
+        half = S.y.half_of(p, hand)
+        m.use(half)
         yaw = math.degrees(math.atan2(n.y, n.x))
         o = Vector((n.x, n.y, 0)).normalized()
-        c = p - o * .5
-        F = Frame(m, c, yaw)
-        F.lathe((0, 0, -1.05), (0, 0, 1), [(0, .75), (.16, 1.25), (1.95, 1.25), (2.1, 1.1)], "hull", 28)
-        F.slab([(1.5, -1.15), (1.5, 1.15), (-.2, 1.5), (-.2, -1.5)], 1.02, 1.1, "hull", bottom=True)
-        G = Frame(m, c, yaw - swing * hand)
-        G.box((1.2, 0, .02), (.16, .95, .85), "black")
+        c = p - o * within
+        ring = lambda r, up, at=c: [at + Vector((r * math.cos(2 * math.pi * k / N), r * math.sin(2 * math.pi * k / N), up)) for k in range(N)]
+        for up, foot, deep in ((1, .68, 1.2), (-1, -.54, 1.7)):
+            # (her side leans: what the collar draws in to is her plating at that height)
+            rows = [ring(lip, foot), ring(lip, foot + up * .2)]
+            for t in (.15, .4, .7, 1.0):
+                h = foot + up * (.2 + deep * t)
+                there = S.h.side(x, z + h, hand)[0]
+                k = t * t * (3 - 2 * t)
+                rows.append(ring(lip * (1 - k) + foot_r * k, 0, (c + Vector((0, 0, h))).lerp(Vector((there.x, there.y, c.z + h)) - o * (foot_r + .06), k)))
+            m.skin(rows, "hull", (False, False), True)
+            rim = ring(lip, foot) + ring(drum - .06, foot)
+            m.add(rim, [(k, (k + 1) % N, N + (k + 1) % N, N + k) for k in range(N)], "hull", False, lambda q, up=up: Vector((0, 0, -up)))
+        # (plus turns it clockwise seen from above: toward her bow on the port side, toward her stern on the other)
+        rest = yaw - swing * hand
+        name = f"sec.{'P' if hand == PORT else 'S'}{i}"
+        fore, back = ahead - swing, -abaft - swing
+        m.part(name, half, c, axis=(0, 0, -1), limits=[back, fore] if hand == PORT else [-fore, -back], kind="turn", note="trains: plus turns it clockwise seen from above")
+        m.parts[m.part_at[name]].rest = -rest % 360
+        m.parts[m.part_at[name]].rate = 12.0
+        m.use(name)
+        G = Frame(m, c, rest)
+        # (rings of points in the open, too: the shade is kept point by point, and what is seen of the drum is not as dark as its ends)
+        G.lathe((0, 0, 0), (0, 0, 1), [(d, drum) for d in (-.8, -.53, -.4, .05, .54, .67, .9)], "hull", N, (False, False))
+        G.box((drum - .06, 0, .05), (.2, .80, .92), "black")
         for s in (-1, 1):
-            G.box((1.26, s * .5, .02), (.14, .12, 1.0), "hull")
-        G.lathe((1.1, 0, .02), (1, 0, .03), [(0, .3), (.34, .26), (.36, .17)], "bag", 14)
-        fit._barrel(G, (1.3, 0, .03), (1, 0, .03), 3.7, .085, jacket=.35, sides=12)
+            G.box((drum - .02, s * .45, .05), (.2, .11, 1.12), "hull")
+        for s in (-1, 1):
+            G.box((drum - .02, 0, .05 + s * .51), (.2, .9, .10), "hull")
+        fit.gun(S.y, G, name, 1, (.55, 0, .05), 5.0, .12, (-5, 15), rest=3.0, bag=(.62, .33), port=drum - .55 + .05)
 
 
 def battleship_sov():
@@ -307,8 +330,9 @@ def battleship_sov():
 
     # ---- the guns in her sides, eight to a side in pairs
     casing = ((61.0, 26), (53.6, 12), (37.0, 22), (30.0, 6), (-14.0, 4), (-21.4, -10), (-40.0, -8), (-47.4, -24))
-    for x, swing in casing:
-        casemate(S, x, 4.25, swing)
+    for i, (x, swing) in enumerate(casing):
+        # (a gun stops short of where its neighbor's barrel, seven meters off, may lie)
+        casemate(S, i + 1, x, 4.25, swing, 45 if i % 2 else 60, 60 if i % 2 else 45)
     # ---- what lies along her open deck, her ends
     alley(S, 45.0, 24.0, 7.4, 2, 5.0)
     alley(S, 22.0, 2.0, 9.7, 5, 5.2)

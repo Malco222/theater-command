@@ -295,7 +295,7 @@ export function warName(g: Game, on: string): string | null {
   deeds.length = had;
   if (!was) delete g.goodname;
   const what = d.kind === 'truceBroke' ? `You signed a peace with ${who}, and the world will remember that you broke it.` : d.kind === 'turned' ? `${called(g, on, true)} was your ally. The world does not forget that.` : `You have no quarrel with ${who}, and its friends will remember it longest.`;
-  return `Your name: ${what}${turned.length ? ` ${turned.length > 3 ? `${turned.slice(0, 3).join(', ')} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ''}`;
+  return `Your name: ${what}${turned.length ? ` ${turned.length > 4 ? `${turned.slice(0, 3).join(', ')} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ''}`;
 }
 export const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 

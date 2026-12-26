@@ -1407,6 +1407,17 @@ namespace SeaDirector
 		return std::clamp(2.9 * (Side * OnSide + End * OnEnd) / (Side + End) - 1.0, -1.0, 1.0);
 	}
 
+	namespace
+	{
+		/** How much of a ship smoke hides from the eye, from end to end of her, 0 to 1. */
+		double Veiled(const std::vector<SeaVeils::Puff>& Haze, const Vec& Eye, const Vec& Here, double H, double Long)
+		{
+			double Sum = 0.0;
+			for (const double Ahead : { -0.4, -0.2, 0.0, 0.2, 0.4 }) Sum += SeaVeils::Air::Hides(Haze, Eye, Here + Vec{ std::sin(H) * Ahead * Long, std::cos(H) * Ahead * Long, 0.05 * Long });
+			return Sum / 5.0;
+		}
+	}
+
 	double Director::Smothered(const Seen& In, const Take& Of, const ShipOut& Ship) const
 	{
 		const double Pace = PaceOf(Of.What, In.Pace), H = Ship.Heading * Rad, Long = LongOf(In, Ship);
@@ -1439,7 +1450,7 @@ namespace SeaDirector
 				for (const double Aside : { -0.4, 0.0, 0.4 }) Sum += SeaVeils::Air::Hides(Hazes[I], Eye, Vec{ Eye.X + Out_.X + Aside * Out_.Y, Eye.Y + Out_.Y - Aside * Out_.X, 6.0 });
 			}
 			else
-				for (const double Ahead : { -0.4, -0.2, 0.0, 0.2, 0.4 }) Sum += SeaVeils::Air::Hides(Hazes[I], Eye, Here + Vec{ std::sin(H) * Ahead * Long, std::cos(H) * Ahead * Long, 0.05 * Long });
+				Sum = 5.0 * Veiled(Hazes[I], Eye, Here, H, Long);
 			Most = std::max(Most, Sum / 5.0);
 		}
 		return Most;
@@ -1704,6 +1715,20 @@ namespace SeaDirector
 				int Key = -1;
 				const double Off = SeaLiveEye::NearestHull(In, Eye.X, Eye.Y, &Key);
 				if (const ShipOut* Close = Afloat(In, Key); Close && Key != From.On && Off < 14.0 && Eye.Z < Mast(LongOf(In, *Close)) + 6.0) return false;
+			}
+			// (nor into the smoke of a ship that burns: it goes at her down through it, and the picture is black; nor down at great
+			// guns that are about to fire, whose cloud lies over all of her for the rest of it)
+			if (bGrand)
+			{
+				if (From.What == Kind::Strike && Weight(*Ship) > 0.6 && Ship->NextSalvo >= Clock - 0.5 && Ship->NextSalvo < Clock + 2.5 * PaceOf(From.What, In.Pace)) return false;
+				const double H = Ship->Heading * Rad, Left_ = std::max(From.Due - Clock, 0.5), Way_ = std::hypot(Ship->At.X - At.X, Ship->At.Y - At.Y);
+				for (size_t I = 0; I < HazeAt.size(); ++I)
+				{
+					const double Secs = HazeAt[I] * PaceOf(From.What, In.Pace), On = Ship->Speed * Secs;
+					Smoke.Stands(*In.Show, Clock, Secs, Hazes[I]);
+					const Vec Eye = Behind(From.What, At + Ahead * (Way_ * std::min(Secs / Left_, 0.8)), Ahead);
+					if (Veiled(Hazes[I], Eye, Vec{ Ship->At.X + std::sin(H) * On, Ship->At.Y + std::cos(H) * On, 0.0 }, H, LongOf(In, *Ship)) > 0.4) return false;
+				}
 			}
 			Good = 1.0;
 		}
@@ -1978,10 +2003,8 @@ namespace SeaDirector
 		if (bGrand && !GoingDown(Now.What) && Now.T >= Now.Least)
 		{
 			Smoke.Stands(*In.Show, Clock, 0.0, Hazes[0]);
-			double Sum = 0.0;
-			const double H = Ship->Heading * Rad, Long = LongOf(In, *Ship);
-			for (const double Ahead : { -0.4, -0.2, 0.0, 0.2, 0.4 }) Sum += SeaVeils::Air::Hides(Hazes[0], Last.Eye, Vec{ Ship->At.X + std::sin(H) * Ahead * Long, Ship->At.Y + std::cos(H) * Ahead * Long, 0.05 * Long });
-			SmokedFor = Sum > 3.9 ? SmokedFor + Dt : 0.0;
+			const double Hidden = Veiled(Hazes[0], Last.Eye, Vec{ Ship->At.X, Ship->At.Y, 0.0 }, Ship->Heading * Rad, LongOf(In, *Ship));
+			SmokedFor = Hidden > 0.78 ? SmokedFor + Dt : 0.0;
 			if (SmokedFor > 1.0) return true;
 		}
 		// (but the fire of a ship that blew up stands high over any other)

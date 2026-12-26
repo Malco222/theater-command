@@ -12,7 +12,7 @@ sys.argv[1:] = []
 HEADERS = ("Algo/Reverse.h", "Campaign/CampaignMapActor.h", "Campaign/ArmyPiece.h", "Campaign/CampaignUnitTable.h", "Campaign/FleetBerths.h",
            "Campaign/FleetHeading.h", "Campaign/ShipWay.h", "Campaign/SnowLine.h", "Campaign/CampaignClimate.h", "Campaign/TheaterSpeed.h",
            "HAL/IConsoleManager.h", "Misc/CommandLine.h", "Misc/Parse.h")
-MEMBERS = ("ShowArmies", "ShowFleets", "ApplyCrowds", "FindPiece", "FindPieceOfCorps", "WaterWay", "CoverAt", "LaidX", "OverSeam", "NearX", "BesideEye",
+MEMBERS = ("ShowArmies", "ShowFleets", "ApplyCrowds", "FindPiece", "FindPieceOfCorps", "FindFleetPiece", "WaterWay", "CoverAt", "LaidX", "OverSeam", "NearX", "BesideEye",
            "RoundPiece", "SnowLying", "WarmModels")
 
 

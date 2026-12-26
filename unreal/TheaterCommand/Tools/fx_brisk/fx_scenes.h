@@ -196,7 +196,7 @@ namespace FxScenes
 	{
 		Scene S;
 		S.Name = "air";
-		S.Over = { "battle-fx-air-flak", "battle-fx-air-guns", "battle-fx-air-cases", "battle-fx-air-tracers", "battle-fx-air-shipflak", "battle-fx-air-spurt", "battle-fx-air-vapour" };
+		S.Over = { "battle-fx-air-flak", "battle-fx-air-guns", "battle-fx-air-cases", "battle-fx-air-tracers", "battle-fx-air-shipflak", "battle-fx-air-spurt", "battle-fx-air-vapour", "battle-fx-air-fine" };
 		S.Seconds = 40.0;
 		S.Step = 0.05;
 		S.Begin = [](Battle& Kit, const JsonRecipe& Fx)
