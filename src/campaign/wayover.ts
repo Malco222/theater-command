@@ -33,6 +33,7 @@ import { seaLook, type SeaLook } from './seamarch';
 import { fieldCtrl } from './siege';
 import { humanUp, onEve, outlookOf } from './turn';
 import type { Corps, Game, Region } from './types';
+import { setShipsNext } from './shipsnext';
 import { WAYOVER, wayOverOn } from './wayoverrule';
 
 /**
@@ -690,6 +691,7 @@ export function dropWay(g: Game): { ok: boolean; note: string } {
   const me = g.human;
   if (!me || !plannedCrossing(g, me)) return { ok: false, note: 'No crossing is named as your plan.' };
   planCrossing(g, me, null, null);
+  setShipsNext(g, 0);
   kept.delete(g);
   return { ok: true, note: 'The plan is dropped. Your admirals and your air staff go back to their own work; the corps on their way to the quay march on.' };
 }
