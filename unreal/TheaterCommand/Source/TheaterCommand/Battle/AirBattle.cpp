@@ -1232,6 +1232,8 @@ static void PilotRows(FAirBattleState& S)
 	S.Show.SetHitRun(FLandLive::RuleNow(TEXT("flyHitRun")));
 	S.Show.SetGoHome(FLandLive::RuleNow(TEXT("flyGoHome")));
 	S.Desk.SetHomeWords(FLandLive::RuleNow(TEXT("flyHomeWords")));
+	// (and the bar between the flags never against "Your chance now" while the bombs are to come: the plainer screen)
+	S.Desk.SetChanceBar(AAirBattle::ClearHudOn());
 	// (in the log for the Mac's check; only with a row on, so that with all three off the log is as it was, line for line)
 	if (!S.Show.HitRun() && !S.Show.GoHome() && !S.Desk.HomeWords())
 	{

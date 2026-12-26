@@ -227,6 +227,7 @@ namespace AirFeed
 		std::vector<std::string> OverLines;
 		/** The sky block (land's diff): the staff's chance, the aim slip, the near lines. */
 		double Chance = 0.0;
+		bool bChance = false;   // (the view gave one: a recording from before it has none)
 		bool bFired = false, bWinding = false;
 		Near NearAtt, NearDef;
 		int LostAtt = 0, LostDef = 0, UpAtt = 0, UpDef = 0;

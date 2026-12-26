@@ -483,7 +483,7 @@ namespace AirDesk
 			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organization cut by " + Tenths(MarksCutNow) + " so far";
 		}
 		// The tug-of-war bar (it took the place of the strength fill and its start mark: the UI director, 14:47Z).
-		KnotShown = KnotEase(KnotShown, KnotOf(H, MyIndex, Winner()), Real);
+		KnotShown = KnotEase(KnotShown, bChanceBar ? KnotToCome(H, MyIndex, Winner()) : KnotOf(H, MyIndex, Winner()), Real);
 		Out.Knot = KnotShown;
 		Out.MyNat = MyIndex == 0 ? Sky.AttNat : Sky.DefNat;
 		Out.TheirNat = MyIndex == 0 ? Sky.DefNat : Sky.AttNat;
@@ -1909,6 +1909,12 @@ namespace AirDesk
 			else if (Won == 1 - MyIndex) K = std::min(K, 0.5 - KnotSettle);
 		}
 		return std::min(0.98, std::max(0.02, K));
+	}
+
+	double KnotToCome(const AirFeed::Top& Head, int MyIndex, const std::string& Winner)
+	{
+		if (Head.bOver || !Head.bChance || Head.Worth > 0.0 || Head.bCut || Head.bRuined) return KnotOf(Head, MyIndex, Winner);
+		return std::min(0.98, std::max(0.02, MyIndex == 0 ? Head.Chance : 1.0 - Head.Chance));
 	}
 
 	double KnotEase(double Shown, double Want, double Real)
