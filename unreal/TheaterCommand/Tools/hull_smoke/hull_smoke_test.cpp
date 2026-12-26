@@ -464,6 +464,64 @@ int main(int Count, char** Args)
 		Check(Widest[0] < 0.5 && Widest[1] < 0.5, "and they are one string of smoke behind her all the same", Fmt("%.1f m of clear air between two of them at most, %.1f in a quiet sea", Widest[1], Widest[0]));
 	}
 	{
+		// (a destroyer at 33 knots against a fresh wind: her puffs stood a whole width apart, a row of black balls, until each was
+		// drawn out along her smoke, the row's drawn. Of 60 metres behind the gun, how much is under the thick middle of fewer than two puffs)
+		double Bare[2] = {};
+		size_t Puffs[2] = {};
+		bool bAlong = true;
+		for (int Drawn = 0; Drawn < 2; ++Drawn)
+		{
+			Scene In(true, true, Vec(-8.0, 0.0, 0.0));
+			if (!Drawn)
+			{
+				LandJson::Json Before;
+				LandJson::Parse("{ \"hull_smoke\": { \"drawn\": 1 } }", Before, Error);
+				In.Recipe.Walk(Before, "");
+			}
+			const Vec Goes(17.0, 0.0, 0.0);
+			Battle::HullMouth Mouth;
+			Mouth.At = Vec(-120.0, 0.0, 8.0);
+			Mouth.Way = Vec(0.0, 0.0, 1.0);
+			Mouth.Wide = 2.6;
+			Mouth.High = 2.0;
+			Mouth.Seconds = 60.0;
+			In.Kit.HullSmoke(0.0, 5, Mouth);
+			int Looks = 0;
+			for (int F = 0; F <= 240; ++F)
+			{
+				const Vec Gun = Mouth.At + Goes * (F / 20.0);
+				In.Kit.HullSmokeMove(F / 20.0, 5, Gun, Mouth.Way, Goes);
+				const int Pieces = In.Kit.Draw(F / 20.0, Eye());
+				if (F < 120 || F % 10 != 0) { continue; }
+				for (double Back = 4.0; Back < 64.0; Back += 0.5)
+				{
+					int Over = 0;
+					for (int I = 0; I < Pieces; ++I)
+					{
+						if (In.Kit.Films()[static_cast<size_t>(I * Battle::FilmTold)] != 2.0f) { continue; }
+						double From = 1.0e9, To = -1.0e9, Low = 1.0e9, High = -1.0e9;
+						for (int K = 0; K < In.Kit.PerPuff(); ++K)
+						{
+							const auto& Point = In.Kit.Points()[static_cast<size_t>(I * In.Kit.PerPuff() + K)];
+							From = std::min(From, static_cast<double>(Point.X));
+							To = std::max(To, static_cast<double>(Point.X));
+							Low = std::min(Low, static_cast<double>(Point.Z));
+							High = std::max(High, static_cast<double>(Point.Z));
+						}
+						bAlong = bAlong && (!Drawn || F < 239 || Gun.X - 0.5 * (From + To) < 30.0 || To - From > High - Low);
+						Over += std::fabs(Gun.X - Back - 0.5 * (From + To)) < 0.25 * (To - From) ? 1 : 0;
+					}
+					Bare[Drawn] += Over < 2 ? 1.0 : 0.0;
+					++Looks;
+				}
+				Puffs[Drawn] = static_cast<size_t>(Pieces);
+			}
+			Bare[Drawn] /= Looks;
+		}
+		Check(Bare[1] < 0.12 && Bare[1] < 0.5 * Bare[0], "off a destroyer at full speed against the wind it is one streamer, no row of balls", Fmt("%.0f %% of it is thin, %.0f %% as each was round", 100.0 * Bare[1], 100.0 * Bare[0]));
+		Check(bAlong && Puffs[1] <= Puffs[0] + 2, "her puffs lie along it, and there are no more of them", Fmt("%.0f, %.0f before", static_cast<double>(Puffs[1]), static_cast<double>(Puffs[0])));
+	}
+	{
 		// (SetSmokePaint: how much of its own colour filmed smoke keeps in the hour's light)
 		double Brown[3] = {};
 		uint64_t Sums[3] = {};

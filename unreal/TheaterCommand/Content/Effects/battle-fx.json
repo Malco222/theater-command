@@ -5793,6 +5793,7 @@
   "burning": {
    "_rule": "a ship on fire leaving the line, as the sea battle's 'burning' zone marks it: fires on the water where she went (or on her deck, if the caller gives the deck's height) and one narrower black column, a little greyer than burning oil",
    "_mend_0359": "Art director 03:59Z: greyer than the sunk ship's column, its foot about 60 to 80 (colour, a small grey roll: base_*). Its top runs down the wind as the sunk one's does (pall_*).",
+   "wane_s": 45,
    "heads": [
     2,
     4

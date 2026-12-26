@@ -6662,7 +6662,8 @@ namespace TheaterFx
 		// rolls up outside, of the opening's own size; least_m the smallest a puff is born, across; take_s how long the smoke takes to come on; wind how much of the wind takes it in the end;
 		// thins from which share of its life it thins into the air; colour, old: young smoke and old; hot the fire in it as it
 		// comes out; flame_share: flames above that share of the smoke, and at least flame_from_m wide; flame_wide, flame_tall
-		// their width over the opening's, and their height over that; flame_every_s; glow how bright the opening itself is)
+		// their width over the opening's, and their height over that; flame_every_s; glow how bright the opening itself is; drawn
+		// how much longer than wide a puff off a fast ship is drawn along her smoke at the most, 1: none of it)
 		const auto Sound = [](const Vec& V) { return std::fabs(V.X) <= 1.0e7 && std::fabs(V.Y) <= 1.0e7 && std::fabs(V.Z) <= 1.0e7; };
 		if (!HasHullSmoke() || !(std::fabs(Now) <= 1.0e9) || !Sound(Mouth.At) || !Sound(Mouth.Way) || !(Mouth.Share > 0.0))
 		{
@@ -6725,7 +6726,7 @@ namespace TheaterFx
 		const Rgb Young = Picture(P + "colour", Rgb::FromPicture(44, 38, 33)), Aged = Picture(P + "old", Rgb::FromPicture(112, 106, 100));
 		const double Lives = std::max(1.0, By("smoke_s", 6.0, 12.0, 60.0)) * std::sqrt(M.Is.Climbs), Every = std::max(0.05, By("every_s", 0.5, 0.3, 10.0)), Push = By("out_mps", 2.4, 4.6, 20.0);
 		const double Drag = std::max(0.1, Of("drag", 0.9, 10.0)), Climb = By("rise", 2.6, 4.2, 20.0) * M.Is.Climbs, Spread = Of("spread", 0.2, 2.0), Billow = Of("billow", 1.1, 4.0), LeastM = Of("least_m", 0.9, 10.0);
-		const double Take = std::max(0.1, Of("take_s", 4.0, 60.0)), Blown = Of("wind", 0.85, 2.0), Thins = Of("thins", 0.3, 0.95), Hot = Of("hot", 0.8, 2.0), Reach = Of("beyond_m", 0.0, 1.0e5);
+		const double Take = std::max(0.1, Of("take_s", 4.0, 60.0)), Blown = Of("wind", 0.85, 2.0), Thins = Of("thins", 0.3, 0.95), Hot = Of("hot", 0.8, 2.0), Reach = Of("beyond_m", 0.0, 1.0e5), DrawnMost = Of("drawn", 1.0, 5.0);
 		const double FlameShare = Of("flame_share", 0.55, 1.0), FlameFrom = Of("flame_from_m", 0.9, 60.0), Glow = Of("glow", 0.8, 4.0);
 		M.Next = std::max(M.Next, Now - 1.0); // (after a long pause only the last second is made up)
 		M.NextFlame = std::max(M.NextFlame, Now - 1.0);
@@ -6842,14 +6843,27 @@ namespace TheaterFx
 			B.LeastPx = 2.0;
 			B.LeastKeep = 0.35;
 			B.OwnBeyond = Reach;
+			double Even = 1.0;
 			if (Goes.Length() > 0.5)
 			{
 				B.bCarried = true;
 				B.Carry = Goes;
-				B.CarryFades = 0.9 * Rush * M.D.U(0.7, 1.3);
+				// (off a fast ship, more so against the wind, each stood a whole puff's width behind the last and some clear of it, a
+				// row of black balls: there each is drawn out along her smoke as far as it is short of half covering the next, and
+				// they come away from her as evenly)
+				const double Short = std::min(Apart * Leaves / std::max(B.RMid, 0.1), DrawnMost);
+				if (Short > 1.0)
+				{
+					Even = 1.0 / (Short * Short);
+					B.FilmDrawn = Short;
+					B.StretchBy = B.GrowBy;
+					B.FilmAstern = Goes;
+					B.Turn *= 0.12;
+				}
+				B.CarryFades = 0.9 * Rush * (1.0 + (M.D.U(0.7, 1.3) - 1.0) * Even);
 			}
 			Bits.push_back(B);
-			M.Next = T + Apart * M.D.U(0.75, 1.25);
+			M.Next = T + Apart * (1.0 + (M.D.U(0.75, 1.25) - 1.0) * Even);
 		}
 		// Flames that lick out of it while the fire behind it is strong, and the light of that fire in the opening.
 		for (; M.NextFlame <= Now && M.NextFlame < M.Ends;)
@@ -16933,6 +16947,7 @@ namespace TheaterFx
 		R.TakeS = SafeNum(Num(P + "take_s", 0.0), 0.0, 3600.0, 0.0);
 		R.TakeFrom = SafeNum(Num(P + "take_from", 0.25), 0.05, 1.0, 0.25);
 		R.FilmTakeS = SafeNum(Num(P + "film_take_s", 0.0), 0.0, 3600.0, 0.0);
+		R.WaneS = SafeNum(Num(P + "wane_s", 0.0), 0.0, 3600.0, 0.0);
 		R.FlameBeyond = SafeNum(Num(P + "flame_beyond_m", 0.0), 0.0, 1.0e5, 0.0);
 		R.FlameOver = SafeNum(Num(P + "flame_over", 0.0), 0.0, 2.0, 0.0);
 		R.FlameGlow = SafeNum(Num(P + "flame_glow", 0.0), 0.0, 1.0, 0.0);
@@ -17021,6 +17036,16 @@ namespace TheaterFx
 	double Battle::RunShare(const Source& S, double Now, double Along)
 	{
 		return S.bRuns ? Clamp01((Now - RunsBy(S, Along)) / S.Oil.RunGrow) : 1.0;
+	}
+
+	double Battle::Wanes(const Source& S, double T)
+	{
+		if (!(S.Oil.WaneS > 0.0) || S.Flames >= 1e11)
+		{
+			return 1.0; // (it burns until it is put out: there is no last of it to see coming)
+		}
+		const double X = Clamp01((S.Flames - T) / S.Oil.WaneS);
+		return 0.12 + 0.88 * X * (2.0 - X);
 	}
 
 	void Battle::ShipFire(double Now, int Id, const Vec& AtIn, double Reach, const char* Kind, const Vec& Lies, double HalfBeam, double Until, double Since, double From)
@@ -18188,6 +18213,7 @@ namespace TheaterFx
 		{
 			On.Left = On.Low;
 			On.Low *= S.bRuns ? 0.35 + 0.65 * Clamp01((Now - S.Start) / (S.Oil.RunS + S.Oil.RunGrow)) : S.Oil.Took(Now - S.Start, bFilmFlames); // (take_s, film_take_s)
+			On.Low *= Wanes(S, Now);
 		}
 		if (S.bLine)
 		{
@@ -18743,6 +18769,9 @@ namespace TheaterFx
 		};
 		const double Boils = SafeNum(Num(P + "boil_s", 7.0), 0.2, 60.0, 7.0), MistAlpha = SafeNum(Num(P + "mist_alpha", 0.4), 0.0, 1.0, 0.4);
 		const Span MistS = Range(P + "mist_s", 4.0, 8.0);
+		// (rag_alpha: how thick a rag is. A rag two or three metres high is a ball of white a few dots wide from a fleet's
+		// distance: thick, it lay beside a sinking ship like popcorn; half seen through, it reads as torn water)
+		const Span RagAlpha = Range(P + "rag_alpha", 0.75, 1.0);
 		// (two and more gusts of air, and most of what comes up comes with one of them)
 		const int Gusts = 1 + static_cast<int>(Boils / 3.0);
 		auto Gust = [&]() { return T0 + (D.Whole(0, Gusts - 1) + D.U() * D.U()) * Boils / Gusts; };
@@ -18772,7 +18801,7 @@ namespace TheaterFx
 			S.bAfloat = true;
 			S.Col = Water;
 			S.Col2 = Water.Mix(Foot, bJet ? 0.6f : 0.35f);
-			S.Alpha = bMist ? MistAlpha * D.U(0.7, 1.0) : D.U(0.75, 1.0);
+			S.Alpha = bMist ? MistAlpha * D.U(0.7, 1.0) : bJet ? D.U(0.75, 1.0) : Clamp01(SafeNum(RagAlpha.Pick(D), 0.0, 1.0, 0.85));
 			Bits.push_back(S);
 		}
 	}
@@ -19911,7 +19940,7 @@ namespace TheaterFx
 		double Turn = B.Turn, Longer = 1.0;
 		if (B.FilmDrawn > 1.0 && B.StretchBy > 0.0)
 		{
-			const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Eye.Right);
+			const Vec Down = Vec(Wind.X - B.FilmAstern.X, Wind.Y - B.FilmAstern.Y, 0.0).Unit(Eye.Right); // (FilmAstern: off a ship under way, along her smoke)
 			const double DownRight = Down.Dot(Eye.Right), DownUp = Down.Dot(Eye.Up);
 			const double By = Clamp01(Age / B.StretchBy);
 			Longer = 1.0 + (B.FilmDrawn - 1.0) * std::hypot(DownRight, DownUp) * By * (2.0 - By);
@@ -20017,7 +20046,7 @@ namespace TheaterFx
 			return; // (SetFilm: the flames' own pictures have the smoke they turn into over them, all across the slick)
 		}
 		const OilRow& R = S.Oil;
-		const double Across = S.Across * R.Took(T - S.Start, bFilmFlames); // (take_s: while it takes hold, less of it)
+		const double Across = S.Across * R.Took(T - S.Start, bFilmFlames) * Wanes(S, T); // (take_s: while it takes hold, less of it; wane_s: and as it burns out)
 		// (every time seed goes through a signed number first: a fire lit with time already behind it is grown from
 		// before the clock's zero, and a negative number cast straight to an unsigned one is undefined; the Mac's chip
 		// gave 0, one puff copied up the whole column. The pre-check, 05:07Z)
@@ -20264,6 +20293,16 @@ namespace TheaterFx
 				Toward(B.Alpha, bPall ? 0.14 : B.Alpha, 1.0);
 			}
 			AsBillow(B, S);
+		}
+		if (const double Left = Wanes(S, T); Left < 1.0)
+		{
+			// (wane_s, it burns out: what still comes is a narrower, thinner smoke that climbs less. Taken off the finished puff:
+			// a smaller fire's own rules widen its puffs again, so that they hold together)
+			B.R0 *= 0.5 + 0.5 * Left;
+			B.R1 *= 0.5 + 0.5 * Left;
+			B.Alpha *= 0.1 + 0.9 * Left;
+			B.Vel.Z *= 0.45 + 0.55 * Left;
+			B.Rise *= 0.45 + 0.55 * Left;
 		}
 		Bits.push_back(B);
 	}
@@ -20533,7 +20572,7 @@ namespace TheaterFx
 						{
 							continue;
 						}
-						const double Rf = R.FlameR.Pick(D) * std::sqrt(Took);
+						const double Rf = R.FlameR.Pick(D) * std::sqrt(Took * Wanes(S, S.Next));
 						const bool bShort = D.U() < 0.25;
 						Bit B;
 						B.Born = S.Next;
@@ -25911,7 +25950,7 @@ namespace TheaterFx
 			Is.bSteady = true;
 			if (S.Kind == 2 && Now >= S.Start && Now <= S.Flames && S.Oil.Lamp > 0.0)
 			{
-				const double Steadily = ByDay * S.Oil.Lamp * std::sqrt(S.Across);
+				const double Steadily = ByDay * S.Oil.Lamp * std::sqrt(S.Across) * Wanes(S, Now);
 				Is.L.At = S.At + ZUp * (S.Oil.FlameUp + 4.0);
 				Is.L.Strength = Steadily * (1.0 + 0.2 * Flickering(Seed32, 7u, Now, 1.5, 4.0));
 				Is.L.Col = S.Oil.Flame.Mix(DayLampCol, Day);

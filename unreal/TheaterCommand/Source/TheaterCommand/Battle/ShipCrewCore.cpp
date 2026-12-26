@@ -3,10 +3,10 @@
 #include "Battle/LandJson.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <functional>
 #include <map>
-#include <queue>
 
 namespace ShipCrew
 {
@@ -45,39 +45,51 @@ namespace ShipCrew
 		{
 			std::vector<float> Cost;
 			std::vector<int> Next;
+			mutable std::vector<uint8_t> Hop; // how many cells on from one the next corner lies, for all who come by it (Trace; 0: not asked yet)
 		};
 		void Spread(const Floor& F, const std::vector<std::pair<int, float>>& Goals, float Most, Field& Out)
 		{
 			const size_t N = F.Up.size();
 			Out.Cost.assign(N, 1.0e9f);
 			Out.Next.assign(N, -1);
-			using Entry = std::pair<float, int>;
-			std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> Open;
+			Out.Hop.assign(N, 0);
+			// (the cheapest first, and of two alike the lower cell: both in one number, for no cost is below nought)
+			std::vector<uint64_t> Open;
+			Open.reserve(4096);
+			auto Push = [&Open](float Cost, int Cell)
+			{
+				Open.push_back(static_cast<uint64_t>(std::bit_cast<uint32_t>(Cost)) << 32 | static_cast<uint32_t>(Cell));
+				std::push_heap(Open.begin(), Open.end(), std::greater<uint64_t>());
+			};
 			for (const auto& G : Goals)
 			{
 				if (!F.Stands(G.first) || Out.Cost[static_cast<size_t>(G.first)] <= G.second) continue;
 				Out.Cost[static_cast<size_t>(G.first)] = G.second;
-				Open.push({ G.second, G.first });
+				Push(G.second, G.first);
 			}
 			while (!Open.empty())
 			{
-				const Entry E = Open.top();
-				Open.pop();
-				const size_t Here = static_cast<size_t>(E.second);
-				if (E.first > Out.Cost[Here] || E.first > Most) continue;
-				const int C = E.second % F.Cols, R = E.second / F.Cols;
+				const uint64_t First = Open.front();
+				std::pop_heap(Open.begin(), Open.end(), std::greater<uint64_t>());
+				Open.pop_back();
+				const float Spent = std::bit_cast<float>(static_cast<uint32_t>(First >> 32));
+				const int Cell = static_cast<int>(static_cast<uint32_t>(First));
+				const size_t Here = static_cast<size_t>(Cell);
+				if (Spent > Out.Cost[Here] || Spent > Most) continue;
+				const int C = Cell % F.Cols, R = Cell / F.Cols;
+				// (round a gun's shield and the gear on her deck, not through it, wherever there is a way round)
+				const float Round = F.Open(Cell) ? 0.f : 2.5f;
 				for (int K = 0; K < 8; ++K)
 				{
 					constexpr int Dc[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, Dr[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 					const int C2 = C + Dc[K], R2 = R + Dr[K];
 					if (C2 < 0 || R2 < 0 || C2 >= F.Cols || R2 >= F.Rows) continue;
 					const int To = R2 * F.Cols + C2;
-					if (!F.Stands(To)) continue;
+					float Step = (K < 4 ? 0.5f : 0.7071f) + Round;
+					// (most are reached as cheaply already: no more to ask of those)
+					if (!(Spent + Step < Out.Cost[static_cast<size_t>(To)]) || !F.Stands(To)) continue;
 					// (a man goes from there to here)
 					const float Rise = F.Up[Here] - F.Up[static_cast<size_t>(To)];
-					float Step = K < 4 ? 0.5f : 0.7071f;
-					// (round a gun's shield and the gear on her deck, not through it, wherever there is a way round)
-					if (!F.Open(E.second)) Step += 2.5f;
 					if (std::fabs(Rise) > Stride)
 					{
 						if (K >= 4 || Rise > UpMost || Rise < -DownMost) continue;
@@ -89,12 +101,12 @@ namespace ShipCrew
 						const int A = R * F.Cols + C2, B = R2 * F.Cols + C;
 						if (!F.Stands(A) || !F.Stands(B) || std::fabs(F.Up[static_cast<size_t>(A)] - F.Up[Here]) > Stride || std::fabs(F.Up[static_cast<size_t>(B)] - F.Up[Here]) > Stride) continue;
 					}
-					const float Cost = E.first + Step;
+					const float Cost = Spent + Step;
 					if (Cost < Out.Cost[static_cast<size_t>(To)])
 					{
 						Out.Cost[static_cast<size_t>(To)] = Cost;
-						Out.Next[static_cast<size_t>(To)] = E.second;
-						Open.push({ Cost, To });
+						Out.Next[static_cast<size_t>(To)] = Cell;
+						Push(Cost, To);
 					}
 				}
 			}
@@ -104,15 +116,24 @@ namespace ShipCrew
 		{
 			int Best = -1;
 			double Least = 1e9;
-			for (int Dr = -4; Dr <= 4; ++Dr)
+			int Columns[9], Rows[9];
+			for (int D = -4; D <= 4; ++D)
 			{
-				for (int Dc = -4; Dc <= 4; ++Dc)
+				Columns[D + 4] = F.Column(At.X - D * F.Cell);
+				Rows[D + 4] = F.RowOf(At.Y - D * F.Cell);
+			}
+			for (const int R : Rows)
+			{
+				if (R < 0 || R >= F.Rows) continue;
+				for (const int Co : Columns)
 				{
-					const int C = F.At(At.X - Dc * F.Cell, At.Y - Dr * F.Cell);
+					const int C = Co < 0 || Co >= F.Cols ? -1 : R * F.Cols + Co;
 					if (!F.Stands(C)) continue;
+					const double Off = std::fabs(static_cast<double>(F.Up[static_cast<size_t>(C)]) - At.Z);
+					if (Off >= 1.5 || 3.0 * Off >= Least) continue;
 					const Place M = F.Middle(C);
 					const double D = Flat(M, At) + 3.0 * std::fabs(M.Z - At.Z);
-					if (D < Least && std::fabs(M.Z - At.Z) < 1.5)
+					if (D < Least)
 					{
 						Least = D;
 						Best = C;
@@ -125,7 +146,8 @@ namespace ShipCrew
 		bool Trace(const Floor& F, const Field& Down, const Place& From, Way& Out)
 		{
 			Out.clear();
-			int C = Under(F, From);
+			const int Under0 = Under(F, From);
+			int C = Under0;
 			if (C < 0 || Down.Cost[static_cast<size_t>(C)] > 1.0e8f) return false;
 			Way Cells { From };
 			for (int K = 0; C >= 0 && K < 4000; ++K)
@@ -133,13 +155,18 @@ namespace ShipCrew
 				Cells.push_back(F.Middle(C));
 				C = Down.Next[static_cast<size_t>(C)];
 			}
-			// (straight on past every corner he can see past; a ladder keeps both its ends)
+			// (straight on past every corner he can see past; a ladder keeps both its ends. From one cell on all go the same way:
+			// where the next corner lies is asked once for all of them, unless his way was cut short)
+			const bool bWhole = C < 0;
+			C = Under0;
 			Out.push_back(Cells.front());
 			size_t K = 0;
 			while (K + 1 < Cells.size())
 			{
 				size_t Far = K + 1;
-				if (K > 0)
+				uint8_t* const Known = K > 0 && bWhole ? &Down.Hop[static_cast<size_t>(C)] : nullptr;
+				if (Known && *Known > 0) Far = K + *Known;
+				else if (K > 0)
 				{
 					for (size_t Q = std::min(Cells.size() - 1, K + 24); Q > K + 1; --Q)
 					{
@@ -150,7 +177,9 @@ namespace ShipCrew
 						}
 					}
 				}
+				if (Known) *Known = static_cast<uint8_t>(Far - K);
 				Out.push_back(Cells[Far]);
+				for (size_t Q = std::max<size_t>(K, 1); Q < Far; ++Q) C = Down.Next[static_cast<size_t>(C)];
 				K = Far;
 			}
 			return true;
@@ -193,7 +222,7 @@ namespace ShipCrew
 
 	int Floor::At(double X, double Y) const
 	{
-		const int C = static_cast<int>(std::floor((Ahead0 - X) / Cell + 0.5)), R = static_cast<int>(std::floor((Side0 - Y) / Cell + 0.5));
+		const int C = Column(X), R = RowOf(Y);
 		return C < 0 || R < 0 || C >= Cols || R >= Rows ? -1 : R * Cols + C;
 	}
 	Place Floor::Middle(int C) const
@@ -1661,7 +1690,7 @@ namespace ShipCrew
 		const int Seat = Under(F, Fire);
 		if (Seat < 0) return;
 		Field Down;
-		Spread(F, { { Seat, 0.f } }, 80.f, Down);
+		Spread(F, { { Seat, 0.f } }, 40.f, Down);
 		std::vector<std::pair<double, int>> Worths;
 		for (size_t C = 0; C < F.Up.size(); ++C)
 		{
@@ -1685,6 +1714,8 @@ namespace ShipCrew
 			const double Out = std::atan2(Front.Y - Fire.Y, Front.X - Fire.X);
 			for (int K = -6; K <= 6; ++K)
 			{
+				// (not walked where even the longest run could not better the best so far)
+				if (1.5 * 6 + 0.2 * 10 - 0.3 * std::abs(K) - Worths[Q].first <= Most) continue;
 				const double A = Out + K * 0.22;
 				int Run = 0;
 				while (Run < 10 && F.Clear(Front, { Front.X + (Run + 1) * std::cos(A), Front.Y + (Run + 1) * std::sin(A), Front.Z })) ++Run;
@@ -1713,7 +1744,7 @@ namespace ShipCrew
 		P.Until = Clock + 70.0 + 50.0 * Roll();
 		// Who goes: those with the least to leave, the nearest first.
 		Field To;
-		Spread(F, { { Best, 0.f } }, 90.f, To);
+		Spread(F, { { Best, 0.f } }, 85.f, To);
 		std::vector<std::pair<double, int>> Near;
 		for (size_t K = 0; K < All.size(); ++K)
 		{
@@ -1763,6 +1794,7 @@ namespace ShipCrew
 			{
 				if (!F.Stands(C) || F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 40) continue;
 				const Place M = F.Middle(C);
+				if (std::fabs(M.X - At.X) > Least) continue;
 				const double D = Flat(M, At) + (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 160 ? 6.0 : 0.0);
 				if (D < Least)
 				{
