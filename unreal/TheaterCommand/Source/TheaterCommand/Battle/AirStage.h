@@ -901,6 +901,8 @@ private:
 	/** (SetWakes.) The ships' ways through the water, and the one sheet all of their foam is laid in, afresh as often as the
 	 * nearest of them wants it. */
 	void LayWakes(double Now);
+	/** A shell has struck ship Id: she loses some of her way, as her wake tells. */
+	void WakeStruck(int32 Id, const FString& Strike);
 	TSharedPtr<FStageWakes> Wakes;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WakeMesh;

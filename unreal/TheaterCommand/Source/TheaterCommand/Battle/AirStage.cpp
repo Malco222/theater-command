@@ -2386,10 +2386,7 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		return;
 	}
 	Ship->Hits++;
-	if (Wakes.IsValid())
-	{
-		Wakes->Fleet.Struck(Id, TCHAR_TO_UTF8(*Strike)); // (and she loses some of her way)
-	}
+	WakeStruck(Id, Strike);
 	if (Ship->FirstHitAt < 0.0)
 	{
 		Ship->FirstHitAt = Now;
@@ -3355,6 +3352,14 @@ void AAirStage::LightWakes(double Sun, double Sky)
 	WakeInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(0.98 * (0.67 * Sun + 0.33 * Sky)));
 	WakeInk->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(0.57f * Mirrored, 0.62f * Mirrored, 0.71f * Mirrored, 1.0f));
 	WakeInk->SetVectorParameterValue(TEXT("Deep"), FLinearColor(0.004f * Mirrored, 0.011f * Mirrored, 0.016f * Mirrored, 1.0f));
+}
+
+void AAirStage::WakeStruck(int32 Id, const FString& Strike)
+{
+	if (Wakes.IsValid())
+	{
+		Wakes->Fleet.Struck(Id, TCHAR_TO_UTF8(*Strike));
+	}
 }
 
 void AAirStage::LayWakes(double Now)
