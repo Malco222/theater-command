@@ -251,6 +251,7 @@ namespace FleetWake
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
 		void LayScar(const Scar& Of, double Now, Strip& Into);
+		void LayClosing(const Closing& Of, Strip& Into);
 		void LayOil(const OilNet& Of, Strip& Into);
 	};
 
