@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2ab00b3ae 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0f4592411 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78478,7 +78478,7 @@
       return [...best].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, most).map((x) => x[0]);
     }
     if (kind === "hold") {
-      return g2.regions.filter((r) => r.ctrl === nat && r.nb.some((j) => foesWith(g2, nat).includes(fieldCtrl(g2, g2.regions[j])))).map((r) => ({ r, v: worthTo(g2, nat, r) + r.nb.filter((j) => g2.regions[j].units.some((u) => atWar(g2, me, u.nat))).length })).sort((a, b) => b.v - a.v || a.r.id - b.r.id).slice(0, most).map((x) => x.r.id);
+      return g2.regions.filter((r) => r.ctrl === nat && allied(g2, nat, fieldCtrl(g2, r)) && r.nb.some((j) => foesWith(g2, nat).includes(fieldCtrl(g2, g2.regions[j])))).map((r) => ({ r, v: worthTo(g2, nat, r) + r.nb.filter((j) => g2.regions[j].units.some((u) => atWar(g2, me, u.nat))).length })).sort((a, b) => b.v - a.v || a.r.id - b.r.id).slice(0, most).map((x) => x.r.id);
     }
     if (kind === "lend") {
       const seen2 = /* @__PURE__ */ new Map();
@@ -78835,7 +78835,7 @@
   function askedTroops(g2, nat, x, out, running) {
     const R3 = readingOf(g2, nat), S5 = M2.stand, r = g2.regions[x.at], n = x.n ?? 1, where2 = at(g2, r.id), lend = x.kind === "lend";
     if (!allied(g2, nat, fieldCtrl(g2, r))) {
-      out.stop = `The enemy holds ${where2}.`;
+      out.stop = allied(g2, nat, r.ctrl) ? `The enemy has closed in on ${where2}. No more troops can get in.` : `The enemy holds ${where2}.`;
       return;
     }
     const c = couldStand2(g2, nat, r.id), most = mostAt(g2, nat, r.id, lend ? "lend" : "hold");
@@ -78863,7 +78863,7 @@
       out.stop = most >= 1 ? `I can spare ${goodsWords(good, most)} a month at the most.` : `I have no ${good === "pp" ? "money" : good === "oil" ? "oil" : "supplies"} to spare.`;
       return;
     }
-    out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M2.goods.least + amt / Math.max(1, good === "pp" ? payOf(g2, nat) : needOf2(g2, nat, good) + 1) * (x.months ?? M2.goods.months) * M2.goods.give / 3, say: "I need my own stores for my own war." });
+    out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M2.goods.least + amt / Math.max(1, good === "pp" ? payOf(g2, nat) : needOf2(g2, nat, good) + 1) * (x.months ?? M2.goods.months) * M2.goods.give / 3, say: `I need my own ${good === "pp" ? "money" : good === "oil" ? "oil" : "supplies"} for my own war.` });
   }
   var offerWorth = (g2, nat, x, asks2 = []) => offered(g2, nat, x, asks2).v;
   var leavingIn = (g2) => nameOn(g2) && g2.human !== null ? g2.goodname?.notice?.due ?? null : null;
@@ -119299,7 +119299,8 @@
   ];
   var asksOf = (g2) => {
     const land2 = landingsOn(g2) || alliesOf(g2).some((n) => shoresFor(g2, n, 1).length), war = joinersOf(g2).length > 0;
-    return ASKS.filter((a) => a.id === "land" ? land2 : a.id === "war" ? war : true);
+    const money9 = g2.human !== null && !usesGood(g2, g2.human, "sup");
+    return ASKS.filter((a) => a.id === "land" ? land2 : a.id === "war" ? war : true).map((a) => a.id === "goods" && money9 ? { ...a, label: "Send money", tip: "It sends you money for three months." } : a);
   };
   function writeTo(g2, most = 99) {
     const near3 = alliesOf(g2), aside2 = joinersOf(g2).filter((n) => !near3.includes(n));
