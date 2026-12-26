@@ -137,6 +137,15 @@ describe('one row a place that changed hands without a battle, in his own voice 
     expect(lead.head).toBe('XVII Corps loses 813 men on the crossing to Wales');
     expect(lead.line).toContain('to enemy ships and aircraft');
   });
+  // (America, August 1942: "San Francisco LOST", in red, over a corps hit on its way there; and in April five such rows, one a corps.)
+  it('and the harbour it went to is not lost: one row at sea for all of a country\'s corps hit on their way, an ally\'s with whose they are', () => {
+    const g = game(), mark = monthMark(g, ME), [x, y] = home(g), hit = (who: string, men: string, r: Region, nat = ME): void => news(g, { kind: 'battle', arm: 'sea', text: `${who} loses ${men} men to enemy ships and aircraft on the crossing to ${r.name}.`, nat, lost: nat, region: r.id });
+    hit('XX Corps', '817', x); hit('XXI Corps', '1,861', y); hit('XXII Corps', '861', y); hit('II Corps', '1,484', x, 'ITA');
+    const rows = card(g, mark).rows.filter((r) => /on the crossing/.test(r.line)).concat([card(g, mark).lead!].filter((r) => /on the crossing/.test(r?.line ?? '')));
+    expect(rows.map((r) => `${r.place} ${r.tag}: ${r.line}`).sort()).toEqual([
+      'At sea HIT: Italian II Corps loses 1,484 men to enemy ships and aircraft on the crossing to ' + `${x.name}.`,
+      'At sea HIT: Three corps lose 3,539 men to enemy ships and aircraft on the crossings to ' + `${y.name} and ${x.name}.`]);
+  });
   it('a town a campaign of his asks for says so as it falls', () => {
     const g = game(), warsaw = g.byName['Warsaw'];
     hold(ME, warsaw);

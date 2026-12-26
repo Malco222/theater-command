@@ -60,7 +60,7 @@ import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
 import { ordinal } from './armies';
-import { foldFloods, type ReadLine } from './newsfold';
+import { CROSSED, foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
 import { cededNotLost } from './parley';
 import { SHAM_SEEN } from './spyreport';
@@ -697,7 +697,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const side = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && (nat === me || allied(g, nat, me));
   const foe = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && atWar(g, nat, me);
   // (The playtest of 24 December 2026, find 6: news of one kind from three countries or more is one line, newsfold.ts.)
-  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h));
+  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h), true);
   const used = new Set<Headline>();
   // (The telling's struck lines, arrivalwaits.ts `struckOnCard`: the card's own from the start, first among the home
   // lines with the waiting lines (section 6), so that no other part of the card takes one and none is counted in
@@ -1541,6 +1541,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // His side's fleet that would not fight and made for port (navy.ts, fleetattack.ts) lost no ship and no battle: the
     // row says so with no stamp and in no colour. (The campaign playtest, 24 December 2026: it was stamped LOST, in red.)
     const slipped = bad && h.arm === 'sea' && / declines? battle /.test(h.text);
+    // Corps hit on their way over the sea came through, and the harbour they went to is no less his. (The newcomer's night of
+    // 26 December 2026, America: "San Francisco LOST", in red, over 1,504 men lost on the crossing there.)
+    const crossed = h.arm === 'sea' && h.region !== undefined && CROSSED.test(h.text);
     const row = blank();
     row.cls = h.arm === 'land' ? 3 : 4; row.arm = h.arm;
     row.week = h.week;
@@ -1553,7 +1556,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.place = h.region !== undefined ? g.regions[h.region].name : seaAt ? g.seas[seaAt.i].name : where ? cap(where[1].replace(/^the /, '')) : h.arm === 'sea' ? 'At sea' : 'In the air';
     // (A province, or a place the news names "in the X": with the switch on it keeps the news's article, "The Ardennes".
     // A sea, "At sea" and "In the air" are as they were.)
-    const bare = row.place, land = h.region !== undefined || (!seaAt && !!where);
+    if (crossed) row.place = 'At sea';
+    const bare = row.place, land = !crossed && (h.region !== undefined || (!seaAt && !!where));
     if (land) label(row, bare, theAt(bare));
     // (A sea has a place on the chart: the row's pin goes there.)
     const zone = seaAt ? seaAt.i : where ? g.seas.findIndex((z) => z.name.replace(/^the /i, '') === where[1].replace(/^the /i, '')) : -1;
@@ -1563,12 +1567,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const sinking = h.arm !== 'land' && /\b(sinks?|sunk|torpedoes|scuttled)\b/.test(h.text);
     // Bridges blown in his path block him; blown by his own men they are his doing.
     const blocked = bridges && /\bblow\b/.test(h.text) && !mine(h.nat);
-    row.tag = blocked ? 'BLOCKED' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
+    row.tag = blocked ? 'BLOCKED' : crossed && bad ? 'HIT' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
     row.tone = blocked ? 'warn' : good ? 'good' : bad && !slipped ? 'bad' : 'plain';
     // (The Pacific playtest's America war: "Australian troops land at Palawan from the sea", "United States against Australia". A friend is not the other side.)
     const other = [h.won, h.lost, h.nat].find((x) => x !== undefined && !side(x) && !!g.nations[x]);
     row.ours = me; row.theirs = other ?? null;
-    const said = first(seaAt ? h.text.replace(seaAt.said, '') : where ? h.text.replace(where[0], '') : h.text);
+    // (An ally's corps says whose it is: "British XI Armoured Corps loses 1,484 men ...".)
+    const text = crossed && h.nat && !mine(h.nat) ? `${g.nations[h.nat]?.adj ?? ''} ${/^[A-Z][a-z-]+ corps lose /.test(h.text) ? h.text[0].toLowerCase() + h.text.slice(1) : h.text}`.trim() : h.text;
+    const said = first(seaAt ? text.replace(seaAt.said, '') : where ? text.replace(where[0], '') : text);
     const river = bridges ? /bridges over (the [A-Z][A-Za-z' -]*?)(?= at | between | as | before |[.,]|$)/.exec(h.text) : null;
     const ships = sinking ? CLASS_WORD.exec(h.text) : null;
     // A heavy ship torpedoed out of its fleet: one ship, named by its class.
