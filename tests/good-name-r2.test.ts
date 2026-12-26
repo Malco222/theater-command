@@ -512,7 +512,7 @@ describe('Your word follows you: allies who notice', () => {
   it('an ally that stands by a hard-pressed player sends only what a road or a sea lane can carry to him', () => {
     // (A pretend Norway, 26 December 2026: "The Soviet Union stands by you: it sends you 1,500 in money a month for 3
     // months, and asks nothing for it." Nothing came, and two months later "no road or sea lane is open. Its promise falls
-    // away", while America, with an open sea to Norway, would have sent as much.)
+    // away".)
     const g = idle(true), real = Trade.tradeRoute;
     const spies = [
       vi.spyOn(Opening, 'friendNeed').mockImplementation((_h, nat) => (nat === 'ITA' ? 0.9 : 0)),
@@ -1100,6 +1100,15 @@ describe('Your word follows you: allies who notice', () => {
     expect(told(g)).toHaveLength(1);
     expect(told(g)[0]).toMatch(/^Germany writes to you: ".*" Answer it under DIPLOMACY\.$/);
     expect(M.council(g).letters![0].turn).toBe(g.turn);
+    // (A letter that stands is worded by the day's map, and as his month opens the news says what the letter says that day:
+    // Italy's call counted "18 of Britain's divisions in front of me" in a pretend Thailand's news and 22 in the letter.
+    // Here the letter was written for the Saar and asks for money.)
+    const fresh = clone(g);
+    M.lettersArrive(fresh);
+    expect(told(fresh)).toEqual([`Germany writes to you: "${M.letterWords(fresh, M.council(fresh).letters![0])}" Answer it under DIPLOMACY.`]);
+    expect(told(fresh)[0]).toMatch(/send me 200 in money a month for 3 months\./);
+    expect(told(g)[0]).not.toBe(told(fresh)[0]);
+    expect(M.council(fresh).letters).toEqual(M.council(g).letters);
     const came = clone(g);
     came.nations.GER.alive = false;
     M.lettersArrive(came);

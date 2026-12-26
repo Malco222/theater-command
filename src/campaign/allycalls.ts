@@ -336,8 +336,7 @@ function helpMonth(g: Game): void {
   let best: { nat: string; x: PledgeTerm; v: number } | null = null;
   for (const nat of alliesOf(g)) {
     // (Nor one whose goods could not reach him: a pretend Norway read "The Soviet Union stands by you: it sends you 1,500
-    // in money a month", nothing came, and two months later "no road or sea lane is open. Its promise falls away", while
-    // America, with an open sea to it, would have sent as much.)
+    // in money a month", nothing came, and two months later "no road or sea lane is open. Its promise falls away".)
     if (regardOf(g, nat) !== 'friend' || needOf(g, nat) >= H.from || !wayOpen(g, nat, me)) continue;
     for (const good of ['pp', 'oil', 'sup'] as const) {
       const most = canSend(g, nat, good), amt = Math.min(most, Math.max(2, Math.round(most * H.share * 4))), v = amt >= 1 ? goodsWorth(g, me, good, amt, H.months) : 0;

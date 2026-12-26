@@ -1560,14 +1560,14 @@ export function lettersArrive(g: Game): void {
   const B = g.council, me = g.human;
   if (!meetingOn(g) || !me || !B?.letters?.length) return;
   // (The month's news says what the letter says now.)
-  const news = (l: AllyLetter, text: string, head?: string): void => {
+  const news = (l: AllyLetter, text: string, head?: string, place = false): void => {
     const was = theWords(`A letter from ${The(g, l.nat)}`);
     for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn >= g.turn - 1; i--) {
       const h = g.headlines[i];
       if (h.nat !== l.nat || h.head !== was) continue;
       h.text = theWords(text);
       if (head) h.head = theWords(head);
-      delete h.region;
+      if (!place) delete h.region;
       break;
     }
   };
@@ -1586,7 +1586,9 @@ export function lettersArrive(g: Game): void {
       continue;
     }
     const gone = askGone(g, l);
-    if (!gone) continue;
+    // (A letter that stands is worded by the day's map as well, and the news with it: Italy's call counted "18 of Britain's
+    // divisions in front of me" in a pretend Thailand's news and 22 in the letter itself, the enemy having moved between.)
+    if (!gone) { news(l, `${Name(g, l.nat)} writes to you: "${letterWords(g, l)}" Answer it under DIPLOMACY.`, undefined, true); continue; }
     let ask: PledgeTerm | null = null;
     if (l.call && placeGone(g, l)) ask = callAnew(g, l);
     else if (l.due && placeGone(g, l)) {
