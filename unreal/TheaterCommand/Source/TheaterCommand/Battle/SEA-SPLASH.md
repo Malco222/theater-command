@@ -24,7 +24,9 @@ the eye, 3 to 5 m high as the wave runs up her, never over 0.6 of her bridge, 0.
 pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow pieces, each thrown outward by its own share. It needs the row
 `seaspray` too; with either off nothing is thrown.
 
-- Trap: a wide piece beside a hull, seen from ahead, ends at a ruled upright line where her plates cut it. Five narrow ones at slants of their own do not.
+- Trap: a piece beside a hull, seen from ahead, ends at a ruled upright line where her plates cut it. Narrower ones at slants of their own only soften
+  that; what cures it is `FilmBeam`: to an eye that looks along her the piece moves out until its own thin edge lies along her plates. The sheets off
+  her bow do the same.
 - Trap: water that stands still in the sea beside her bow is swallowed as she widens aft and goes by. It goes on with her at 0.7 to 0.85 of her speed.
 
 ## Where it is

@@ -18266,12 +18266,14 @@ namespace TheaterFx
 			B.From = Vec(AtIn.X, AtIn.Y, 0.0) + On * After + Out_ * (0.06 * High * D.U(0.0, 1.0));
 			B.From.Z = Height(B.From.X, B.From.Y) + 0.5 * Tall - Tall * WaterUnderM / WaterTallM;
 			B.Drag = 0.55;
-			const double Keeps = D.U(0.72, 0.9), Aside = D.U(0.16, 0.24) * High;
+			// (away from her faster than she widens aft of her stem: a piece her side catches up with is cut by it at a ruled line)
+			const double Keeps = D.U(0.72, 0.9), Aside = D.U(0.24, 0.42) * High;
 			B.Vel = On * Keeps + Out_ * Aside;
 			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
 			B.FilmFlip = D.U() < 0.5;
-			// (thrown outward off her flare, and then the wind has it)
-			B.FilmLean = Out_ * (0.16 * High * D.U(0.7, 1.3)) + Blows * std::min(0.6, 8.0 / std::max(Blows.Length(), 1e-3));
+			// (thrown outward off her flare, each its own share, so that no two are cut at the same slant; and then the wind has it)
+			B.FilmBeam = Out_ * D.U(0.5, 0.75);
+			B.FilmLean = Out_ * (Up * D.U(0.14, 0.5)) + Blows * std::min(0.6, 8.0 / std::max(Blows.Length(), 1e-3));
 			B.bAfloat = true;
 			B.Col = B.Col2 = White * D.U(0.93, 1.0);
 			B.LitOver = 1.0;
@@ -18319,6 +18321,7 @@ namespace TheaterFx
 			B.Vel = On * Keeps + Out_ * Aside;
 			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
 			B.FilmFlip = D.U() < 0.5;
+			B.FilmBeam = Out_ * D.U(0.5, 0.75);
 			B.FilmLean = Out_ * (Up * D.U(0.3, 0.8)) + Blows * std::min(0.4, 5.0 / std::max(Blows.Length(), 1e-3));
 			B.bAfloat = true;
 			B.Col = B.Col2 = White * D.U(0.93, 1.0);
@@ -18523,6 +18526,10 @@ namespace TheaterFx
 		const Vec Facing = Across_.Cross(In);
 		const Vec Lifted = (ZUp * (1.0 - 0.7 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.7 * Steep)).Unit(ZUp);
 		const Vec Side = B.FilmFlip ? Across_ * -1.0 : Across_;
+		// (water off a ship's side, to an eye that looks along her: half of a picture square to that eye would stand inside her,
+		// cut by her plates at a ruled line. So it moves out as it comes clear of her, until its own thin edge lies along them.
+		// An eye square to her side sees it where it is)
+		Foot = Foot + B.FilmBeam * (std::fabs(B.FilmBeam.Unit(Vec()).Dot(Across_)) * HalfW * Eased(Age / (0.4 * B.Life)));
 		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * ((bFling ? 0.25 : 0.45) * HalfW * Eased(-In.Z / 0.4));
 		const Vec Goes = B.FilmLean * Age;
 		// (the light, as LaySmokeFilm's: how much of it comes from the picture's side and from above; the rest reaches all of it

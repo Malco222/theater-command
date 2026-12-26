@@ -125,6 +125,7 @@ namespace HullSea
 		double Turning = 0.0; // her lean in a turn, come to over a few seconds (degrees)
 		int Fresh = 0;       // for how many more frames she lies just as the sea has her (after a jump in time, or a new sea)
 		double AtStem = 0.0; // how high the sea stands at her stem (metres over the still sea)
+		double Sits = 0.0; // how much the deeper she lies, so that her red bottom stays under a sea that is drawn level (metres)
 		double T = -1.0;     // when she was last moved
 		double Ran = 0.0;    // how far she has come since (metres)
 		double OwnFor = -99.0; // the speed her own wave was last worked out for

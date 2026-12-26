@@ -34,7 +34,8 @@ A frame: `ShipsSea->Step` (the waves set to now), `Show.Advance` (each ship asks
 ## For the spray
 
 `FHullSeaScene::TakeHits` gives each wave that struck hard since it was last asked: place, way out, strength 0 to 1, how fast the water
-went up. `Show.Ridden()` says that the waves carry the ships, so how often a ship meets them is already in her pitch
+went up. `FHeavyWeather::Step` takes them, and nothing else may, for one reader empties the list: each throws a sheet of water off her
+side there (`SEA-SPLASH.md`, "A wave on a ship's side"). `Show.Ridden()` says that the waves carry the ships, so how often a ship meets them is already in her pitch
 (`FleetSpray::Hull::bTableRide` false), and `ShipOut::StemSea` is the wave at her stem, so that a sheet is thrown over her bow as she
 puts it into one.
 
@@ -58,6 +59,12 @@ puts it into one.
   the ink).
 - A sheet of water with bare sea at its foot looks pasted on her: what is thrown up comes down as torn foam 3 to 8 m beside her
   (`Tell`'s `Fresh`, and the net's reach in `SeaFoam::Lay`).
+- Thrown up at one place and not at the next, it ends in an upright line on her plates, as if cut off. It needs shoulders (`Shoulder`,
+  `Fades`) and has to lean aft the higher it hangs (`Trails` in `HullWash.cpp`).
+- `look`'s single pictures all begin anew, so the patches lie at the same places along her in each of them, whatever `t` says: a gap
+  that seems to belong to a part of the ship is the noise's. Another `speed=` moves it.
+- Her side may rise about half a metre on the level sea and no more (`BandDeep` in `HullSea.cpp`): the black band at her waterline
+  reaches no deeper, on a battleship as on a destroyer, and under it she is red.
 - Her own bow wave must not end in a clean line on her plates (`Leaps` in `HullWash::Lay`).
 - On the level sea the sheet starts at the sea that is drawn, not at the wave she rides, or it hangs in the air.
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.

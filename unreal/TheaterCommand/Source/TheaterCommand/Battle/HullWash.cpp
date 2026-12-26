@@ -29,6 +29,11 @@ namespace HullWash
 		}
 	}
 
+	/** [EST] How steeply thrown water falls away along her from where it stands highest (metres a metre), and its white (share a metre). */
+	static constexpr float Shoulder = 0.62f, Fades = 0.13f;
+	/** [EST] What hangs higher was thrown up earlier, and she has gone on since: it lies this much farther aft (metres a metre up). */
+	static constexpr float Trails = 1.2f;
+
 	void Take(const ShipDecks::Grid& Of, double Stem, double Waterline, Shape& Out)
 	{
 		Out = Shape();
@@ -79,6 +84,17 @@ namespace HullWash
 					}
 					Out.Out[Hand][C][L] = std::max(Last, 0.0f);
 				}
+			}
+			// (her deck's edge runs level for many metres: where a rail, a boat or a house close by it stands out as more of her side, for
+			// fewer than seven columns, it is not her side, and no water may hang there over the deck)
+			float Least[Columns];
+			for (int C = 0; C < Columns; ++C)
+			{
+				Least[C] = *std::min_element(Out.Edge[Hand] + std::max(C - 3, 0), Out.Edge[Hand] + std::min(C + 4, Columns));
+			}
+			for (int C = 0; C < Columns; ++C)
+			{
+				Out.Edge[Hand][C] = *std::max_element(Least + std::max(C - 3, 0), Least + std::min(C + 4, Columns));
 			}
 			// (a hand's breadth clear of her plates, and of any that stand out further beside it)
 			for (int L = 0; L < Levels; ++L)
@@ -143,13 +159,33 @@ namespace HullWash
 		for (int Hand = 0; Hand < 2; ++Hand)
 		{
 			const HullSea::Side& From = Of.Sides[Hand];
+			// (thrown up at one place and not at the next, it would end in an upright line on her plates: water has shoulders. What
+			// stands high falls away to both sides, and so does its white)
+			const float Place = static_cast<float>(Of.Waterline) / (HullSea::Places - 1);
+			float Climbs[HullSea::Places], Foams[HullSea::Places];
+			for (int K = 0; K < HullSea::Places; ++K)
+			{
+				Climbs[K] = std::max(From.Climb[K] - From.Lies[K], 0.0f);
+				Foams[K] = From.White[K];
+			}
+			for (int K = 1; K < HullSea::Places; ++K)
+			{
+				Climbs[K] = std::max(Climbs[K], Climbs[K - 1] - Shoulder * Place);
+				Foams[K] = std::max(Foams[K], Foams[K - 1] - Fades * Place);
+			}
+			for (int K = HullSea::Places - 2; K >= 0; --K)
+			{
+				Climbs[K] = std::max(Climbs[K], Climbs[K + 1] - Shoulder * Place);
+				Foams[K] = std::max(Foams[K], Foams[K + 1] - Fades * Place);
+			}
+			float Hangs[Columns][Rows], Veil[Columns][Rows], Held[Columns][Rows]; // (how high over the sea; its white before what holds it)
 			for (int C = 0; C < Columns; ++C)
 			{
 				// (two columns to a place)
 				const int K = std::min(C / 2, HullSea::Places - 2);
 				const float F = 0.5f * static_cast<float>(C) - static_cast<float>(K), Share = static_cast<float>(C) / (Columns - 1), Along = Share * static_cast<float>(Of.Waterline);
 				auto Read = [K, F](const float (&V)[HullSea::Places]) { return V[K] + (V[K + 1] - V[K]) * F; };
-				const float Edge = On.Edge[Hand][C], Low = std::min(Read(From.Lies), Edge), Rises = Read(From.Rises), White = Read(From.White), Fresh = Read(From.Fresh);
+				const float Edge = On.Edge[Hand][C], Low = std::min(Read(From.Lies), Edge), Rises = Read(From.Rises), White = Read(Foams), Fresh = Read(From.Fresh);
 				const float Flow = static_cast<float>(Along - Ran), Rag = 0.28f + 0.80f * Stray(Flow / Rags, static_cast<uint32_t>(7 + Hand)) + 0.56f * Stray(Flow / Finer, static_cast<uint32_t>(17 + Hand));
 				const float Own = Read(From.Own), Laps = 0.10f * static_cast<float>(std::min(std::fabs(Of.Now.Speed) / 10.0, 1.0));
 				const float Tongues = Stray(Flow / (1.25f * Rags) + 0.35f * Aged, static_cast<uint32_t>(37 + Hand)) * (0.45f + 0.75f * Stray(Flow / Finer - 0.8f * Aged, static_cast<uint32_t>(47 + Hand)));
@@ -159,7 +195,7 @@ namespace HullWash
 				const float Line = std::clamp(0.14f * std::fabs(Rises) + 0.70f * Fresh + 0.22f * Own + Laps, 0.0f, 0.85f) * (0.12f + 1.15f * Ease(0.22f, 0.80f, Stray(Flow / Patch, static_cast<uint32_t>(27 + Hand)))) * (0.55f + 0.5f * Rag);
 				// (the wave she makes herself tumbles along her: its top is never a clean line on her plates, but tongues that leap and fall)
 				const float Leaps = Ease(0.35f, 1.8f, Own) * std::max(Tongues - 0.30f, 0.0f) * (0.5f + 0.5f * Rag);
-				const float Sea = std::min(Low + Own, Edge), Threw = (std::max(Read(From.Climb) - Low, 0.0f) + 0.55f * Line) * Rag + 1.1f * Leaps, Top = std::min(Sea + Threw, Edge), Wet = std::min(std::max(Read(From.Wet) - 0.3f * Rag, Top), Edge);
+				const float Sea = std::min(Low + Own, Edge), Threw = (Read(Climbs) + 0.55f * Line) * Rag + 1.1f * Leaps, Top = std::min(Sea + Threw, Edge), Wet = std::min(std::max(Read(From.Wet) - 0.3f * Rag, Top), Edge);
 				const float Tall = Top - Sea, Thrown = Ease(0.04f, 0.45f, Tall) * std::min(std::max({ White * 1.15f, 1.05f * Line, Ease(0.02f, 0.35f, Leaps) }), 1.0f);
 				const float Drips = std::clamp((Wet - Sea) * 0.55f, 0.0f, 1.0f);
 				const float High[Rows] = { Low - 0.8f, 0.5f * (Low + Sea) - 0.05f, Sea + 0.12f + 0.30f * Tall, Sea + 0.22f + 0.62f * Tall, Sea + 0.30f + 0.92f * Tall, Sea + 0.42f + 1.16f * Tall, std::max(Wet, Sea + 0.6f + 1.2f * Tall), std::max(Wet, Sea + 0.6f + 1.2f * Tall) + 0.5f };
@@ -186,6 +222,9 @@ namespace HullWash
 					// (nothing of it over her deck's edge)
 					const float Holds = Ease(Edge + 0.25f, Edge - 0.35f, Up) * Ease(0.0f, 1.8f, Along); // (nor ahead of her stem)
 					P.White = Whites[R] * Holds;
+					Hangs[C][R] = std::max(High[R] - Sea, 0.0f);
+					Veil[C][R] = Whites[R];
+					Held[C][R] = Holds;
 					// (and off what the sea has just let go of, under her waterline, it streams in sheets)
 					P.Runs = std::max(Runs[R], 0.95f * Ease(0.10f, 0.75f, -Low) * Ease(0.5f, -0.1f, Up)) * Holds;
 					P.Film = Films[R] * Holds;
@@ -203,6 +242,17 @@ namespace HullWash
 					// (as SeaFoam::Shade has it: a cloud of bubbles, into whose shaded side light goes round)
 					P.Lit = std::clamp(0.52f + 0.60f * (Falls + 0.35f) / (static_cast<float>(std::max(Sun[2], 0.1)) + 0.35f), 0.50f, 1.10f);
 					P.Sky = 0.42f;
+				}
+			}
+			// (so a patch of it leans aft as it goes up, and does not end in an upright line on her plates; at rest it stands straight)
+			const float Goes = Trails * static_cast<float>(std::clamp(Of.Now.Speed / 6.0, -1.0, 1.0)) / Column;
+			for (int C = 0; C < Columns; ++C)
+			{
+				for (int R = 2; R <= 4; ++R)
+				{
+					const float Foot = std::clamp(static_cast<float>(C) - Goes * Hangs[C][R], 0.0f, static_cast<float>(Columns - 1));
+					const int F = std::min(static_cast<int>(Foot), Columns - 2);
+					Out.Points[static_cast<size_t>((Hand * Columns + C) * Rows + R)].White = (Veil[F][R] + (Veil[F + 1][R] - Veil[F][R]) * (Foot - static_cast<float>(F))) * Held[C][R];
 				}
 			}
 		}

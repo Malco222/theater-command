@@ -45,6 +45,8 @@ namespace HullSea
 		constexpr float HitLeast = 0.18f;
 		/** [EST] Over the table's most, which is a hard end: this one is come to softly. */
 		constexpr double LivelyMost = 1.25;
+		/** [EST] How far the black band at a ship's waterline reaches under water: about half a metre, on the small ones as on the big. */
+		constexpr double BandDeep = 0.45;
 
 		/** A body on a damped spring, after Goal: Of and its speed Moves, Dt on. */
 		void Follow(double& Of, double& Moves, double Goal, double Period, double Damp, double Dt)
@@ -312,6 +314,22 @@ namespace HullSea
 		const double Bow = Over(Mine.Lies.Heave + Mine.Stem * Steep - BowSea, 0.21 * Her.Beam), Stern = Over(Mine.Lies.Heave - Aft * Steep - SternSea, 0.08 * Her.Beam);
 		Mine.Lies.Pitch -= 0.75 * (Bow / Mine.Stem - Stern / Aft) / Deg;
 		Mine.Lies.Heave -= 0.25 * (Bow + Stern);
+		if (!bSeen)
+		{
+			// On a sea that is drawn level her sides come up by the black band at her waterline and hardly farther, whatever wave she
+			// rides, or her red bottom lies bare over still water (as SeaShow's InTheWater holds her stern): she lies the deeper for it.
+			const double Tilt = std::sin(Mine.Lies.Pitch * Deg), Leans = std::fabs(std::sin(Mine.Lies.Heel * Deg));
+			double Highest = -100.0;
+			for (int K = Places / 8; K < Places; K += 4)
+			{
+				const double Along = Mine.Waterline * K / (Places - 1);
+				Highest = std::max(Highest, (Mine.Stem - Along) * Tilt + std::max(FleetWake::HullHalf(Her.Long, Her.Beam, Along), 0.3) * Leans);
+			}
+			// (she settles into it: at once, a stern that comes up fast would jerk all of her down)
+			const double Goal = Over(Mine.Lies.Heave + Highest, BandDeep);
+			Mine.Sits = Mine.Fresh > 0 ? Goal : Mine.Sits + (Goal - Mine.Sits) * (1.0 - std::exp(-Dt / 0.35));
+			Mine.Lies.Heave -= Mine.Sits;
+		}
 		if (Mine.bNear)
 		{
 			const bool bAnew = !bWas || Mine.Fresh > 0;
