@@ -10,6 +10,7 @@
 // A dump is one line a frame, 60 a real second: the battle second, the eye x y z, the look x y z (field metres: x east, y
 // north, z up over the field's own nought), the VERTICAL field of view in degrees. Lines beginning with # are words.
 #include "grand_ground.h"
+#include "Battle/LandDay.h"
 #include "Battle/LandGeneralEye.h"
 #include "Battle/LandReveal.h"
 
@@ -110,6 +111,29 @@ namespace
 			return Say("eye %.1f m/s, push %.1f m/s2, turn %.1f deg/s, its push %.1f deg/s2; least over the ground %.2f m, man %.1f m, vehicle %.1f m", Speed, Push, Turn, TurnPush, Clear, std::min(Man, 99.0), std::min(Vehicle, 99.0));
 		}
 	};
+
+	/** Of his men (and guns and tanks) in the end's picture within 250 m of its eye, how many the sun is laid over
+	 * (LandReveal::SunAt; 1 with none there). */
+	double SunnyShare(const Ground& G, const LandReveal::Plan& Move, int Side, double T)
+	{
+		const Vec Sun = LandReveal::SunAt(Move);
+		Vec Way = Move.End.Look - Move.End.Eye;
+		Way.Z = 0.0;
+		Way = Way.Unit();
+		int Seen = 0, Lit = 0;
+		for (const LandFeed::Track& Tr : G.Rec.Tracks)
+		{
+			const LandFeed::Block* const B = G.Rec.BlockOf(Tr.Block);
+			if (Tr.bTwin || Tr.At.empty() || Tr.Start() > T || !B || B->Side != Side) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, T);
+			const Vec Off(S.X - Move.End.Eye.X, S.Y - Move.End.Eye.Y, 0.0);
+			const double Far = Off.Length();
+			if (Far > 250.0 || Off.Dot(Way) < 0.6 * Far) continue;
+			++Seen;
+			Lit += std::hypot(S.X - Sun.X, S.Y - Sun.Y) < LandDay::ShadeClear ? 1 : 0;
+		}
+		return Seen > 0 ? static_cast<double>(Lit) / Seen : 1.0;
+	}
 
 	/** His own eye as the battle opens, and the opening of the row "grandopen": all that LandBattleCommand.cpp does. */
 	struct Opening
@@ -232,6 +256,7 @@ namespace
 				Check(M.Vehicle >= 4.0, Where + Say(": a vehicle %.2f m from the lens", M.Vehicle));
 				Check(M.Speed < 75.0 && M.Push < 60.0 && M.Turn < 20.0 && M.TurnPush < 12.0, Where + ": it lurches: " + M.Words());
 				Check(O.Move.From != LandReveal::Start::Among || O.Move.Men >= 1, Where + ": among the men with none in the picture");
+				Check(SunnyShare(G, O.Move, Side, T) > 0.99, Where + Say(": %.0f %% of the men near before its end lie outside the clear disc of the clouds' shadows", 100.0 * (1.0 - SunnyShare(G, O.Move, Side, T))));
 
 				// His hand on it: the rest of the way in TakeOver, along the way that is known to be clear, and his own view
 				// moving meanwhile as he drags it.

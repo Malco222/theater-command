@@ -7,7 +7,9 @@
 //   - a scene that asks for white has every frame to the byte as one that never asks;
 //   - in a dull day every piece stands where it stood, as thick as it was; smoke and earth are darker, a shot's flash and
 //     every lamp as bright as they were, and the hour is still day;
-//   - the general's lens opens on a dark day by his height and by the light that is missing, never past a fair day's (the row darkdays).
+//   - the general's lens opens on a dark day by his height and by the light that is missing, never past a fair day's (the row darkdays);
+//   - and it opens for a hillside turned away from a low sun by what that hillside lacks, never for flat ground;
+//   - the clouds' shadows laid over a place (SunOver) have their clear disc there, wherever the wind has carried them.
 //
 //     land_day_smoke_test <battle-fx.json> <battle-fx-land-screen.json>
 #include "../fx_lamps/fx_lamps_recipe.h"
@@ -219,6 +221,74 @@ namespace
 		return true;
 	}
 
+	void CheckSlopes()
+	{
+		// (the Tyrol's evening of the picture: the sun 16 degrees up in the west; an eye 20 m over a slope that falls to the east)
+		const double Sun[3] = { -0.96, -0.04, 0.27 }, Open = 4.35, Shade = 0.54;
+		const auto Takes = [&Sun](double Fall, double Way) {
+			const double Eye[3] = { 500.0, 500.0, 500.0 * Fall + 20.0 }, Look[3] = { 500.0 + 100.0 * std::cos(Way), 500.0 + 100.0 * std::sin(Way), Eye[2] - 18.0 };
+			return LandDay::SunTaken(Eye, Look, Sun, [Fall](double X, double) { return X * Fall; });
+		};
+		bool bFlat = true, bLess = true, bBounds = true;
+		for (double Way = 0.0; Way < 6.3; Way += 0.1)
+		{
+			bFlat &= std::fabs(Takes(0.0, Way) - Sun[2]) < 1e-9 && LandDay::SlopeOpens(Takes(0.0, Way), Sun[2], Open, Shade, 0.0) < 1e-6;
+			double Last = 0.0;
+			for (double Fall = 0.4; Fall >= -0.4; Fall -= 0.02)
+			{
+				const double Is = LandDay::SlopeOpens(Takes(Fall, Way), Sun[2], Open, Shade, 0.0);
+				bLess &= Fall > 1e-9 ? !(std::fabs(Is) > 0.0) : Is >= Last - 1e-9 && Is - Last < 0.12;
+				Last = Is;
+			}
+		}
+		for (double Taken = 0.0; Taken <= 1.0; Taken += 0.05)
+			for (double Up2 = 0.05; Up2 <= 1.0; Up2 += 0.05)
+				for (double Light = 1.0; Light <= 7.0; Light += 0.5)
+					for (double Of = 0.3; Of <= 1.0; Of += 0.1)
+					{
+						const double Is = LandDay::SlopeOpens(Taken, Up2, Light, Of, 0.0);
+						bBounds &= Is >= 0.0 && Is <= 0.8 && Is <= -std::log2(Of) + 1e-9 && !(std::fabs(LandDay::SlopeOpens(Taken, Up2, Light, Of, 1.0)) > 0.0) && (Taken < Up2 || !(std::fabs(Is) > 0.0));
+						// (never brighter than a fair winter forenoon's flat ground)
+						const double Left = Of + (1.0 - Of) * std::min(Taken / Up2, 1.0);
+						bBounds &= !(Is > 0.0) || Light * Left * std::pow(2.0, Is) <= 4.2 + 1e-9;
+					}
+		Check("flat ground opens nothing for the slope, wherever he looks", bFlat);
+		Check("a slope in the evening sun opens nothing, one turned from it the more the steeper, without a jump", bLess);
+		Check("never past a fair day's light, never past what the sun gave, never over snow or under a closed sky", bBounds);
+		const double Meadow = LandDay::SlopeOpens(0.09, Sun[2], Open, Shade, 0.0);
+		Check("the Tyrol's meadow opens the lens by about half a stop", Meadow > 0.35 && Meadow < 0.6, Said("%.2f of a stop", Meadow));
+	}
+
+	void CheckSunOver()
+	{
+		// (where a point of the world reads the shadows' picture, as clouds_over of build_content.py says it, in repeats)
+		const auto Reads = [](const double (&At)[3], const double (&Sun)[3], double Base, const double (&Drift)[2], const LandDay::Anchor& A, int K) {
+			const double Climb = (Base - At[2]) / std::max(Sun[2], 0.15), Is = (At[K] + Sun[K] * Climb - Drift[K]) / LandDay::ShadeWide + (K == 0 ? A.U : A.V);
+			return Is - std::floor(Is);
+		};
+		double Worst = 0.0, Rim = 0.0, Most = 0.0;
+		for (int I = 0; I < 4000; ++I)
+		{
+			const double Up2 = 0.04 + 0.95 * std::fmod(I * 0.6180339887, 1.0), Way = I * 2.399963, Flat = std::sqrt(1.0 - Up2 * Up2);
+			const double Sun[3] = { std::cos(Way) * Flat, std::sin(Way) * Flat, Up2 };
+			const double Place[3] = { std::fmod(I * 731.7, 6000.0) - 1500.0, std::fmod(I * 391.3, 6000.0) - 1500.0, std::fmod(I * 17.9, 900.0) - 40.0 };
+			const double Drift[2] = { (I % 5) * 1870.0 - 3000.0, (I % 7) * -911.0 }, Base = 900.0 + (I % 9) * 130.0;
+			const LandDay::Anchor A = LandDay::SunOver(Place, Sun, Base, Drift);
+			Most = std::max({ Most, std::fabs(A.U), std::fabs(A.V) });
+			for (int K = 0; K < 2; ++K) Worst = std::max(Worst, std::fabs(Reads(Place, Sun, Base, Drift, A, K) - 0.5));
+			// a man 200 m from it on the same level stands as far from the disc's middle
+			const double Off[3] = { Place[0] + 200.0 * std::cos(I * 1.7), Place[1] + 200.0 * std::sin(I * 1.7), Place[2] };
+			const double U = Reads(Off, Sun, Base, Drift, A, 0) - 0.5, V = Reads(Off, Sun, Base, Drift, A, 1) - 0.5;
+			Rim = std::max(Rim, std::fabs(std::sqrt(U * U + V * V) * LandDay::ShadeWide - 200.0));
+		}
+		Check("the middle of the clouds' clear disc lies over the place asked for", Worst < 1e-9 && Most <= 0.5);
+		Check("a man near the place stands in the sun with it", Rim < 1e-5 && LandDay::ShadeClear > 200.0);
+		const double Same[3] = { 1160.0, 480.0, 30.0 }, High[3] = { 0.3, 0.5, 0.8 }, Still[2] = { 0.0, 0.0 };
+		const LandDay::Anchor A = LandDay::SunOver(Same, High, 1200.0, Still);
+		const double Under = (1160.0 + 0.3 * (1200.0 - 30.0) / 0.8) / 4000.0;
+		Check("with no wind the shadows lie as they were laid before", !(std::fabs(A.U - (0.5 - (Under - std::floor(Under)))) > 0.0));
+	}
+
 	void CheckKit(const FxLamps::JsonRecipe& Recipe)
 	{
 		const LandDay::Drift White, Dull = DriftOf(17.0, 0.85, 1.0, 1.0);
@@ -351,6 +421,8 @@ int main(int Argc, char** Argv)
 	if (!ReadRecipe(Argv[1], Recipe) || !ReadRecipe(Argv[2], Recipe)) return 2;
 	CheckDays();
 	CheckLens();
+	CheckSunOver();
+	CheckSlopes();
 	CheckKit(Recipe);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed > 0 ? 1 : 0;

@@ -119,6 +119,10 @@ namespace LandReveal
 	constexpr int Ends = 3;
 	Plan FindWhole(const LandFeed::Recording& Rec, int Side, double Battle, double Pace, double Facing, const LandEye::World& World, LandGeneralEye::Eye& Own, LandGeneralEye::OpenShot& OutShot, const LandGeneralEye::Settings& Eye = LandGeneralEye::Settings(), const Settings& Set = Settings());
 
+	/** Where the sun is to come through the clouds as the move begins: the middle of the stretch of men its end looks down on,
+	 * moved toward those it begins among as far as keeps both in the clear disc of the clouds' shadows (LandDay::ShadeClear). */
+	Vec SunAt(const Plan& P);
+
 	/** The move's pose Real seconds after it began (bCut on none: the caller cuts as it begins). EndNow: where his own view
 	 * stands this frame, if it is not to the last bit where it stood when the move was found. */
 	LandEye::Pose At(const Plan& P, double Real, const LandEye::Pose* EndNow = nullptr);

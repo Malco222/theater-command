@@ -9003,12 +9003,6 @@ void ALandBattle::HideTheTable()
 						const LandEye::Pose& First = State->Eye.Current();
 						const bool bLooked = First.Look.X > 0.0 && First.Look.X < Wide && First.Look.Y > 0.0 && First.Look.Y < Deep;
 						const double MidX = bLooked ? First.Look.X : 0.5 * Wide, MidY = bLooked ? First.Look.Y : 0.5 * Deep;
-						const FVector Mid = World(MidX, MidY, GroundZ(MidX, MidY)) / UnitsPerMetre;
-						const double Climb = (Day.Base - Mid.Z) / FMath::Max(TowardSun.Z, 0.15);
-						const double UnderX = Mid.X + TowardSun.X * Climb, UnderY = Mid.Y + TowardSun.Y * Climb;
-						const double ShadeSize = 4000.0;
-						const FLinearColor Anchor(static_cast<float>(0.5 - FMath::Frac(UnderX / ShadeSize)), static_cast<float>(0.5 - FMath::Frac(UnderY / ShadeSize)), 0.0f, 0.0f);
-						CloudShadeInk->SetVectorParameterValue(TEXT("Anchor"), Anchor);
 						// The ground and the grass on it told of the same shade (build_content.py's cloud_tone), to be a darker
 						// green under a cloud and not a blue: the sky's light is all that is left there, and a summer pasture in
 						// it read as water (Vinnitsa, the Mac's stills of 24 December 2026). Under snow less of it, as snow in
@@ -9028,10 +9022,10 @@ void ALandBattle::HideTheTable()
 							Paint->SetVectorParameterValue(TEXT("CloudsSunWay"), FLinearColor(static_cast<float>(TowardSun.X), static_cast<float>(TowardSun.Y), static_cast<float>(TowardSun.Z), 0.0f));
 							Paint->SetScalarParameterValue(TEXT("CloudsCloudBase"), static_cast<float>(Day.Base));
 							Paint->SetScalarParameterValue(TEXT("CloudsCover"), static_cast<float>(Cover));
-							Paint->SetVectorParameterValue(TEXT("CloudsAnchor"), Anchor);
 							Paint->SetVectorParameterValue(TEXT("CloudsTone"), FMath::Lerp(FLinearColor::White,
 								FLinearColor(static_cast<float>(ToneR), static_cast<float>(ToneG), static_cast<float>(ToneB), 1.0f), ToneShare));
 						}
+						SunOver(MidX, MidY);
 						float SunLeft = 0.2f;
 						if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandCloudShadows="), SunLeft))
 						{
@@ -9876,6 +9870,27 @@ bool ALandBattle::LayFilmSky()
 	UE_LOG(LogTheater, Display, TEXT("Land battle look: the film sky, %s%s, the sun %.0f degrees up, cover %.2f; %d triangles; light %.2f, shade %.2f, haze %.2f, depth %.2f."), *Name,
 		Day.bDomeTurned ? TEXT(" the other way round") : TEXT(""), SunUp, Day.Cover, Triangles.Num() / 3, Lit.Sun[0] * SunTimes, Lit.Sky[0] * SkyTimes, Haze, Depth);
 	return true;
+}
+
+void ALandBattle::SunOver(double X, double Y)
+{
+	// (Strength is told where the day lays shadows at all, and the drift each frame: DrawSky)
+	if (!CloudShadeInk || CloudShadeInk->K2_GetScalarParameterValue(TEXT("Strength")) <= 0.0f)
+	{
+		return;
+	}
+	const FVector Place = World(X, Y, GroundZ(X, Y)) / UnitsPerMetre;
+	const FLinearColor Gone = CloudShadeInk->K2_GetVectorParameterValue(TEXT("Drift"));
+	const LandDay::Anchor Over = LandDay::SunOver({ Place.X, Place.Y, Place.Z }, { TowardSun.X, TowardSun.Y, TowardSun.Z }, CloudShadeInk->K2_GetScalarParameterValue(TEXT("CloudBase")), { Gone.R, Gone.G });
+	const FLinearColor Anchor(static_cast<float>(Over.U), static_cast<float>(Over.V), 0.0f, 0.0f);
+	CloudShadeInk->SetVectorParameterValue(TEXT("Anchor"), Anchor);
+	for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get(), SlabHayInk.Get() })
+	{
+		if (Paint && Paint->K2_GetScalarParameterValue(TEXT("CloudsFullCover")) > 0.0f)
+		{
+			Paint->SetVectorParameterValue(TEXT("CloudsAnchor"), Anchor);
+		}
+	}
 }
 
 void ALandBattle::DrawSky()
@@ -11515,17 +11530,27 @@ void ALandBattle::DayLook(double Real)
 	const FLandBattleState& S = *State;
 	const LandPlay::Vec& At = S.Pose.Eye;
 	const double Snow = S.Field->SnowLying();
-	const double Want = S.bGeneralEye && !S.General.bFilm ? LandDay::EyeOpens(SkyDay->Open, SkyDay->Overcast, Snow, At.Z - S.Field->HeightAt(At.X, At.Y)) : 0.0;
+	const bool bHis = S.bGeneralEye && !S.General.bFilm;
+	double Slope = 0.0;
+	if (bHis && Snow < 1.0)
+	{
+		const LandPlay::Vec& To = S.Pose.Look;
+		const LandField::Ground& Soil = *S.Field;
+		const double Taken = LandDay::SunTaken({ At.X, At.Y, At.Z }, { To.X, To.Y, To.Z }, { TowardSun.Y, TowardSun.X, TowardSun.Z }, [&Soil](double X, double Y) { return Soil.HeightAt(X, Y); });
+		Slope = LandDay::SlopeOpens(Taken, TowardSun.Z, SkyDay->Open, SkyDay->Shade, Snow);
+	}
 	// (to the film and back is a jump of the lens, his own glides are none: 20 m in a frame)
 	const FVector Now(At.X, At.Y, At.Z);
 	const bool bJump = S.Pose.bCut || FVector::DistSquared(Now, DayEye) > 400.0;
 	DayEye = Now;
+	DaySlope = bJump ? Slope : DaySlope + (Slope - DaySlope) * (1.0 - FMath::Exp(-0.9 * FMath::Max(Real, 0.0)));
+	const double Want = bHis ? DaySlope + LandDay::EyeOpens(SkyDay->Open, SkyDay->Overcast, Snow, At.Z - S.Field->HeightAt(At.X, At.Y)) : 0.0;
 	DayOpen = bJump ? Want : DayOpen + (Want - DayOpen) * (1.0 - FMath::Exp(-2.5 * FMath::Max(Real, 0.0)));
 	Eye->GetCameraComponent()->PostProcessSettings.AutoExposureBias = DayStops + static_cast<float>(DayOpen);
 	if (DayOpen > DayOpenMost + 0.25)
 	{
 		DayOpenMost = DayOpen;
-		UE_LOG(LogTheater, Display, TEXT("Land battle look: a dark day (%.2f of light on open ground, overcast %.2f, snow lying %.2f): the general's lens opened %.2f stops over the ground's %.2f"), SkyDay->Open, SkyDay->Overcast, Snow, DayOpen, DayStops);
+		UE_LOG(LogTheater, Display, TEXT("Land battle look: a dark day or hillside (%.2f of light on open ground, overcast %.2f, snow lying %.2f): the general's lens opened %.2f stops over the ground's %.2f, %.2f of it for a hillside turned from the sun"), SkyDay->Open, SkyDay->Overcast, Snow, DayOpen, DayStops, DaySlope);
 	}
 }
 

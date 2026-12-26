@@ -1112,10 +1112,11 @@ private:
 	FNightLens NightLens;
 	/** The lens on a dark day (release 2, the row "darkdays"; LandDay::EyeOpens): in the general's own view it opens a little
 	 * under a closed sky, by his height, and closes again for the film: at once on a cut, else within a second or so.
-	 * DayStops: the ground's own exposure; DayOpen: what stands on it now. By night the night's lens has it. */
+	 * DayStops: the ground's own exposure; DayOpen: what stands on it now, DaySlope of it for a hillside turned away from the
+	 * sun (LandDay::SlopeOpens; slower, so that no picture breathes as he glides over hills). By night the night's lens has it. */
 	bool bDarkDays = false;
 	float DayStops = 0.0f;
-	double DayOpen = 0.0, DayOpenMost = 0.0;
+	double DayOpen = 0.0, DayOpenMost = 0.0, DaySlope = 0.0;
 	FVector DayEye = FVector::ZeroVector;
 	void DayLook(double Real);
 	TArray<TWeakObjectPtr<UPointLightComponent>> FlareLamps;
@@ -1285,6 +1286,8 @@ private:
 	/** The battle's grand opening (release 2, the trial word "grandopen"; LandReveal): found and begun as the battle does,
 	 * his own view put at rest at its end behind it; and its step a frame, once his view has taken its own. */
 	void GrandOpening();
+	/** The clouds' shadows laid so that the sun comes through over this place of the field now (none lie: nothing). */
+	void SunOver(double X, double Y);
 	void RunReveal(double Real);
 	/** The field's ground under a pixel (metres, the field's own x east and y north), false off the field. */
 	bool GroundUnder(const FVector2D& Pixel, double& OutX, double& OutY) const;

@@ -895,6 +895,11 @@ under a cloud as they should.
   simulation of the opening (170 m up, FOV 48) gives 17 to 40 per cent of the visible ground shaded at full cover, and
   7 to 33 at a thin day's. The shadows come over the middle as the clouds drift: DrawSky sets the drift every frame,
   the same drift as the clouds drawn.
+- The grand opening lays the disc anew as it cuts in (`SunOver`, `LandDay::SunOver`), over the men the shot is of
+  (`LandReveal::SunAt`: the middle of the stretch its end looks down on, drawn toward those it begins among), wherever the
+  wind has carried the clouds by then. Over the field's middle it left a third to a half of his men in a cloud's shadow in
+  most of nine battles' openings; now every man within 250 m stands in the sun, and on a steppe in the evening each throws his
+  own long shadow. The film maker does it with `--sunlit X,Y`.
 - It takes the sun off everything under a cloud (the ground, the hedges, the tanks, the men), never the paint.
 - There are none on an overcast day, a clear one, or with `-TheaterLandNoClouds`.
 - The table's sun is put back as it was when the battle ends.
@@ -1550,6 +1555,12 @@ the light that is missing to a fair winter forenoon's on open ground, 0.7 of a s
 - `ALandBattle::DayLook` sets it on the eye's lens each picture, at once on a cut and within a second or so otherwise; by
   night the night's lens has it (`NightLook`). No pass and no lamp more.
 - From above, a still over the ruined city in the rain goes from a mean of 51 to 84 of 255.
+- A hillside turned away from a low sun is dark on the fairest day: an evening battle in the Tyrol opened on a meadow that took
+  a third of the sun flat ground took, and his hundred and fifty men on it could not be told from the grass while the peaks
+  behind them glowed. `LandDay::SunTaken` asks how nine places of the ground he looks at face the sun, `SlopeOpens` gives back
+  what they lack to flat ground, to a fair winter forenoon's light at the most and 0.8 of a stop at the most (0.48 there),
+  from any height and in the opening shot too. It follows over a second or more, so the picture does not breathe over hills.
+  Flat fields, slopes in the sun, a closed sky and lying snow open nothing.
 - The field's picture maker does the same with `LAND_PICTURE_FROM_ABOVE=<metres up>`. `Tools/land_day_smoke/run.sh` checks it
   over every month from the Nile to the Neva: no closed sky gets brighter than its own month's fair day.
 

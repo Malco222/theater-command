@@ -1372,8 +1372,10 @@ namespace LandFieldPicture
 			// (the clouds' shadows' picture moved so its clear disc lies over the field's middle at the start, as the
 			// game's LandBattle lays M_LandCloudShade's "Anchor": U along the field's y, V along its x, in repeats)
 			double AnchorU = 0.0, AnchorV = 0.0;
-			// (the game's own lamps, haze, clouds and grade: GameDay)
+			// (the game's own lamps, haze, clouds and grade: GameDay; and of its light on open ground, LandDay::Lamps' Whole
+			// less what the rain takes and Shade, for the lens over a hillside: SlopeOpens)
 			bool bGame = false;
+			double Open = 5.0, Share = 1.0, Snow = 0.0;
 			LandDome::Kind Dome = LandDome::Kind::Fair;
 			/** What the day does to smoke, dust and flung earth (the row "daysmoke"). */
 			LandDay::Drift Smoke;
@@ -1531,6 +1533,9 @@ namespace LandFieldPicture
 			}
 			// (the general's own lens on a dark day, the row "darkdays": pictures taken as he sees them say how high he stands)
 			if (const char* V = std::getenv("LAND_PICTURE_FROM_ABOVE")) L.Lens *= std::pow(2.0, LandDay::EyeOpens(Lit.Whole * Sk.LightTimes, Day.Overcast, G.SnowLying(), std::atof(V)));
+			L.Open = Lit.Whole * Sk.LightTimes;
+			L.Share = Lit.Shade;
+			L.Snow = G.SnowLying();
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
 			// (the sky's own pixels lifted under a high sun, as LandBattle lifts them)
 			if (Own.bSet)

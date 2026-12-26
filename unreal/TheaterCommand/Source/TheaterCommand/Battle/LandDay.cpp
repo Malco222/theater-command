@@ -117,6 +117,21 @@ namespace LandDay
 		return Missing * std::clamp(Overcast, 0.0, 1.0) * (1.0 - std::clamp(Snow, 0.0, 1.0)) * Rise * Rise * (3.0 - 2.0 * Rise);
 	}
 
+	double SlopeOpens(double Taken, double SunZ, double Open, double Shade, double Snow)
+	{
+		constexpr double Fair = 4.2, Most = 0.8;
+		const double Share = std::clamp(Shade, 0.05, 1.0), Left = Share + (1.0 - Share) * std::clamp(Taken / std::max(SunZ, 0.02), 0.0, 1.0);
+		return std::clamp(std::min(-std::log2(Left), std::log2(Fair / std::max(Open * Left, 0.1))), 0.0, Most) * (1.0 - std::clamp(Snow, 0.0, 1.0));
+	}
+
+	Anchor SunOver(const double (&Place)[3], const double (&Sun)[3], double Base, const double (&Drift)[2])
+	{
+		// (where the place's own sun ray meets the clouds' foot, as the material reads it: clouds_over in build_content.py)
+		const double Climb = (Base - Place[2]) / std::max(Sun[2], 0.15);
+		const double U = (Place[0] + Sun[0] * Climb - Drift[0]) / ShadeWide, V = (Place[1] + Sun[1] * Climb - Drift[1]) / ShadeWide;
+		return { 0.5 - (U - std::floor(U)), 0.5 - (V - std::floor(V)) };
+	}
+
 	double SkyTimes(double SunZ, double Overcast)
 	{
 		return 1.0 + 0.6 * Evening(SunZ, Overcast);

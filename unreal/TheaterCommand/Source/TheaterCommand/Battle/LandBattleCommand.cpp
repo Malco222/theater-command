@@ -1777,6 +1777,11 @@ void ALandBattle::GrandOpening()
 		S.GeneralEye = Own;
 		S.Reveal.Begin(Move);
 		S.bScreenTaken = false;
+		// (as a film crew waits for it: the sun comes through over the men the shot is of. The clouds' shadows were laid as
+		// the battle was built, over the field's middle and before he had set his men down: in most of nine battles a third to
+		// a half of the men in the shot stood under one. The cut to the shot hides the clouds' step)
+		const LandReveal::Vec Sunny = LandReveal::SunAt(Move);
+		SunOver(Sunny.X, Sunny.Y);
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle (the grand opening): %s, %.1f s from %.0f, %.0f, %.1f m up, to %.0f, %.0f, %.0f m up (heading %.0f degrees); %d men near it as it begins, %d ways flown, found in %.0f ms"),
 		Move.bFound ? ANSI_TO_TCHAR(LandReveal::NameOf(Move.From)) : TEXT("no clear way"), Move.Seconds, Move.Eye.X, Move.Eye.Y, Move.Eye.Z - S.EyeWorld.Height(Move.Eye.X, Move.Eye.Y), Move.End.Eye.X, Move.End.Eye.Y, Shot.Up,

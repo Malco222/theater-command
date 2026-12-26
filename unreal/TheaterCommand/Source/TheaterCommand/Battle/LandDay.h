@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 /**
@@ -102,6 +104,49 @@ namespace LandDay
 	 * Snow lying is bright enough by itself, and an evening's low sun under a clear sky (Overcast 0) is no dark day.
 	 */
 	double EyeOpens(double Open, double Overcast, double Snow, double Up);
+
+	/** How much of the sun the ground he looks at takes: open flat ground SunZ, a slope the sine of the sun's height over it.
+	 * The mean of nine places in the lower half of a picture from Eye toward Look, where his men stand; High(X, Y) is the
+	 * ground's height, Sun the way to the sun, metres and field axes all. */
+	template <class Ground>
+	double SunTaken(const double (&Eye)[3], const double (&Look)[3], const double (&Sun)[3], const Ground& High)
+	{
+		constexpr double Lower = 0.14, Near = 30.0, Far = 700.0, Half = 6.0;
+		const double Dx = Look[0] - Eye[0], Dy = Look[1] - Eye[1], Flat = std::max(std::hypot(Dx, Dy), 1e-3), Way = std::atan2(Dy, Dx);
+		const double Reach = std::clamp((Eye[2] - High(Eye[0], Eye[1])) / std::max((Eye[2] - Look[2]) / Flat + Lower, 0.05), Near, Far);
+		double Sum = 0.0;
+		for (const double Off : { 0.6, 1.0, 1.6 })
+		{
+			for (const double Turn : { -0.26, 0.0, 0.26 })
+			{
+				const double X = Eye[0] + std::cos(Way + Turn) * Reach * Off, Y = Eye[1] + std::sin(Way + Turn) * Reach * Off;
+				const double Gx = (High(X + Half, Y) - High(X - Half, Y)) / (2.0 * Half), Gy = (High(X, Y + Half) - High(X, Y - Half)) / (2.0 * Half);
+				Sum += std::max(0.0, (Sun[2] - Gx * Sun[0] - Gy * Sun[1]) / std::sqrt(1.0 + Gx * Gx + Gy * Gy));
+			}
+		}
+		return Sum / 9.0;
+	}
+
+	/**
+	 * How far the lens opens besides, in stops, where the ground he looks at is turned away from the sun (the same row). An
+	 * evening battle in the Tyrol opened on a meadow that took a third of the sun flat ground took: his hundred and fifty men
+	 * on it, in olive on dark green, could not be told from the grass, while the mountains behind them glowed. A cameraman
+	 * there opens the lens for the men. It gives back what the slope lacks to flat ground's light and to a fair winter
+	 * forenoon's (Open is flat ground's, Shade the share of it that is not the sun's), never more than 0.8 of a stop; flat
+	 * fields, slopes in the sun, a closed sky and lying snow open nothing.
+	 */
+	double SlopeOpens(double Taken, double SunZ, double Open, double Shade, double Snow);
+
+	/** The picture of the clouds' shadows (T_LandCloudWind: ShadeWide metres a repeat, its middle a clear disc ShadeClear
+	 * metres round) laid so that the sun comes through over Place: what M_LandCloudShade and the paints under it take as
+	 * "Anchor", in repeats. Place, Drift (how far the clouds have gone since the battle began) and Base (their foot) in
+	 * metres of the engine's world, Sun the way to the sun there. */
+	constexpr double ShadeWide = 4000.0, ShadeClear = 280.0;
+	struct Anchor
+	{
+		double U = 0.0, V = 0.0;
+	};
+	Anchor SunOver(const double (&Place)[3], const double (&Sun)[3], double Base, const double (&Drift)[2]);
 
 	/** The open sky overhead under a low sun, times what it was: the lens that opens for the field opens for the sky too. */
 	double SkyTimes(double SunZ, double Overcast);

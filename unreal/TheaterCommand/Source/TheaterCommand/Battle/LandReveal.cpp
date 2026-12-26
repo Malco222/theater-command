@@ -190,6 +190,21 @@ namespace LandReveal
 		return "none";
 	}
 
+	Vec SunAt(const Plan& P)
+	{
+		// (FindEnd lays his nearest men across the picture's lower third some eighty metres off and as many more as may be
+		// beyond them; the disc holds 280 m round, and its rim is soft)
+		constexpr double Ahead = 140.0, Holds = 220.0, Most = 120.0;
+		Vec Way = P.End.Look - P.End.Eye, At = P.End.Eye;
+		Way.Z = 0.0;
+		At = At + Way.Unit() * Ahead;
+		At.Z = 0.0;
+		Vec Back = P.Eye - At;
+		Back.Z = 0.0;
+		const double Off = Back.Length();
+		return Off > Holds ? At + Back * (std::min(Off - Holds, Most) / Off) : At;
+	}
+
 	LandEye::Pose At(const Plan& P, double Real, const LandEye::Pose* EndNow)
 	{
 		const LandEye::Pose& End = EndNow ? *EndNow : P.End;

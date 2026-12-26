@@ -152,6 +152,12 @@ namespace LandFilm
 				L.AnchorU = 0.5 - (Uy - std::floor(Uy));
 				L.AnchorV = 0.5 - (Ux - std::floor(Ux));
 			}
+			if (std::getenv("LAND_PICTURE_FROM_ABOVE") && L.bGame)
+			{
+				// (the general's own lens over a hillside turned from the sun, as LandBattle's DayLook opens it)
+				const double Taken = LandDay::SunTaken({ V.Eye.X, V.Eye.Y, V.Eye.Z }, { LookAt.X, LookAt.Y, LookAt.Z }, { L.Sun.X, L.Sun.Y, L.Sun.Z }, [this](double X, double Y) { return B.G->HeightAt(X, Y); });
+				L.Lens *= std::pow(2.0, LandDay::SlopeOpens(Taken, L.Sun.Z, L.Open, L.Share, L.Snow));
+			}
 			const Moment Mo = MomentOf(V, Frame, Seconds);
 			L.Beta *= HazeBy * (Is.bCards ? Haze(Mo) : 1.0);
 
