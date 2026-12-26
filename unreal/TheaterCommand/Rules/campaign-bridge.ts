@@ -195,7 +195,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, anyWarSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -1472,6 +1472,7 @@ function drawView(step = false) {
     parley: parleySet(s),
     // (Release 2, parley.ts) Whether every country he still fights signs a peace once the war between the alliances is decided (the switch as set).
     afterWar: afterSet(s),
+    anyWar: anyWarSet(s),
     // (Release 2, labgoals.ts) Whether his research teams can be given a goal to work toward (the switch as set).
     labGoals: labGoalsSet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
@@ -14153,6 +14154,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = labGoalsSet(s) ? 'Research goals are on: choose a technology that is still locked on the RESEARCH chart, and your teams work toward it by themselves, step by step.' : 'Research goals are off: a team that is done waits for your word. What is being worked on goes on.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'anywarrule') {
+    // (Release 2, parley.ts) Peace talks in every war, switched in any month. Built switched off.
+    setAnyWar(s, part[1] === 'on');
+    ok = true;
+    note = anyWarSet(s) ? PARLEY.every.says.on : PARLEY.every.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'afterwarrule') {
     // (Release 2, parley.ts) Peace after the great war, switched in any month. Built switched off.
     setAfterWar(s, part[1] === 'on');
@@ -17037,6 +17045,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
   // that day. The rule itself is off until this or the options row turns it on.)
   afterwarrule: (s) => setAfterWar(s, true),
+  anywarrule: (s) => setAnyWar(s, true),
   // (Release 2, cedepeace.ts: Peace at a price, 25 December 2026. Its ship list row ships ON since the owner's pick "Let
   // enemies name a price" of that day. The rule itself is off until this or the options row turns it on.)
   cederule: (s) => { setCede(s, true); return cedeSet(s); },

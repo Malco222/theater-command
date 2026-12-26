@@ -68,9 +68,10 @@ describe('peace after the great war: the picture steps say what the rules give',
     expect(orders).toContain(`press\t${all.label}`);
     const britain = talks.sections[0].rows.find((r) => r.nat === 'UK')!;
     // (Peace at a price, on in the ship list since 25 December 2026: the four dominions stand in Britain's row, and the
-    // counts on the row, the headline and the button are still of the seven countries the war ends with.)
-    expect(talks.sections[0].rows.map((r) => r.nat)).toEqual(['UK', 'FRA', 'NEP']);
-    expect(britain.lines).toContain('Australia, Canada, South Africa and New Zealand sign when Britain does.');
+    // counts on the row, the headline and the button are still of the seven countries the war ends with. Peace talks in
+    // every war, on since 26 December 2026: Nepal signs with Britain as well, the great power it fights beside.)
+    expect(talks.sections[0].rows.map((r) => r.nat)).toEqual(['UK', 'FRA']);
+    expect(britain.lines).toContain('Australia, Canada, South Africa, New Zealand and Nepal sign when Britain does.');
     expect([offer.t, talks.headline, all.label]).toEqual(['7 COUNTRIES WILL SIGN A PEACE', '7 of your enemies will sign if you ask.', 'MAKE PEACE WITH ALL 7']);
     for (const line of britain.lines.slice(-3)) says(`"${line}"`);
     says(`with a button ${britain.buttons[0].label}`);
@@ -81,7 +82,7 @@ describe('peace after the great war: the picture steps say what the rules give',
     const after: Page = TC().page('peace');
     says(`"${after.headline}"`);
     expect(after.sections.map((s) => s.heading)).toEqual(['TRUCES']);
-    expect(after.sections[0].rows).toHaveLength(3);
+    expect(after.sections[0].rows).toHaveLength(2);
     says(`"${after.sections[0].rows[0].lines[0].split('. ')[0]}."`);
     expect(todo().some((t) => t.k === 'page:peace' || /TOR/.test(t.t))).toBe(false);
   }, 240000);

@@ -216,5 +216,15 @@
       "on": "Peace after the great war is on: once the war between the alliances is decided, every country you are still fighting will sign a peace. It wants back the ground you took from it, unless you hold that ground for {quiet} months without losing any. PEACE TALKS says what each one asks.",
       "off": "Peace after the great war is off: a war of your own goes on until one side is beaten."
     }
+  },
+  "every": {
+    "_about": "Peace talks in every war (the switch 'anywar', built 26 December 2026 after the late wars' playtest of that day: Italy stood alone against six great powers from November 1944 and fell in December 1945, and PEACE TALKS had no page in all that time; a led Germany or Soviet Union has none either). With it the talks of the rule above, and the price of 'Peace at a price', are read in every war the player fights, not only in a war with Japan in it or at Anything goes. In such a war a lesser country signs with the strongest great power of its alliance that is at war with the same enemy, as Britain's dominions sign with Britain, and stands in that one's truce: war on it breaks the truce with the great power, who is at war with the player again the same day. Wars with Japan in them, and wars nobody leads, are as they were. 'near': a great power on a lesser country's own landmass counts as near it while its capital is no more than this many times as far from the lesser one's as the nearest great power's of them all (half as far again: Bucharest lies 363 from Rome and 464 from Berlin on the map, Bangkok 1,336 from Tokyo and 2,526 from Rome).",
+    "near": 1.5,
+    "says": {
+      "on": "Peace talks in every war are on: PEACE TALKS reads every enemy you fight, in Europe too. A lesser country signs with the great power it fights beside.",
+      "off": "Peace talks in every war are off: PEACE TALKS reads the wars it read before. A truce already signed stays.",
+      "ledWar": "{b} signed its peace with you beside {Name}: make war on it, and {Name} is at war with you again the same day, with {divs}.",
+      "ledWord": "{A} makes war on {b}, which signed its peace beside {Name}. {Name} holds its own truce broken with it, and they are at war again."
+    }
   }
 }
