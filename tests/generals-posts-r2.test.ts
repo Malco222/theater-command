@@ -41,13 +41,13 @@ describe('the generals who wait and the corps that have nobody', () => {
   it('one press gives them all a command, says who took which, and the row leaves the list', () => {
     const s = TC.generals();
     expect(s.fill).toBe(s.waiting);
-    expect(TC.view().todo.some((r) => r.k === 'generals')).toBe(true);
+    expect(TC.view().todo.some((r) => r.k === 'page:command')).toBe(true);
     const done = TC.fillPosts(), after = TC.generals();
     expect(done).toMatchObject({ ok: true, note: s.fillTip });
     expect(done.note).toMatch(/^\S.* takes command of .*, .* and .* of .*\.$/);
     expect([after.waiting, after.fill, after.fillTip, after.commanding, after.vacant.length]).toEqual([0, 0, '', s.commanding + s.waiting, s.vacant.length - s.waiting]);
     for (const c of s.vacant.slice(0, s.waiting)) expect(after.generals.find((x) => x.id === c.best!.id)!.where).toContain(c.name);
-    expect(TC.view().todo.some((r) => r.k === 'generals')).toBe(false);
+    expect(TC.view().todo.some((r) => r.k === 'page:command')).toBe(false);
     expect(TC.fillPosts()).toMatchObject({ ok: false, note: 'No general who waits can take a corps this month.' });
   });
 

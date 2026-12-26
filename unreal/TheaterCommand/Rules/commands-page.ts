@@ -3,10 +3,10 @@
 // a time, on the empty corps' cards, far below the serving generals.) The list's row opens this page: who would take which
 // corps, one button for all of them, one for each, and the way on to the whole GENERALS screen.
 //
-// The corps are chosen as the computer's countries choose theirs (commanders.ts fit): a tank man to the tanks, the others to
+// The corps are chosen as the computer's countries choose theirs (commanders.ts fit, suited): a tank man to the tanks, the others to
 // the big corps in the line. Nobody who serves is moved.
 
-import { assignGeneral, COMMAND, fit, rankOf, SKILLS, vacant, waiting, whyNotAssign } from '../../../src/campaign/commanders';
+import { assignGeneral, COMMAND, rankOf, suited, vacant } from '../../../src/campaign/commanders';
 import { KIND } from '../../../src/campaign/types';
 import { atWar } from '../../../src/campaign/game';
 import type { Corps, Game, General } from '../../../src/campaign/types';
@@ -14,24 +14,8 @@ import { listed, NOT_UP, type PageRow, type RoomPage } from './page-words';
 
 export interface Seat { gen: General; corps: Corps }
 
-/** Which corps without a general each waiting general would take, the best general first. Nothing is changed. */
-export function seatsFor(g: Game): Seat[] {
-  const me = g.human;
-  if (!me) return [];
-  const all = vacant(g, me).filter((c) => !c.dead), fed = all.filter((c) => g.supply[me]?.[c.reg]);
-  // (A corps that is cut off may lay down its arms and its general with it: it gets one only where no other corps is open.)
-  const open = fed.length ? fed : all, out: Seat[] = [];
-  for (const gen of waiting(g, me)) {
-    let best = -1, at = -Infinity;
-    open.forEach((c, i) => {
-      if (whyNotAssign(g, gen, c)) return;
-      const f = fit(g, gen, c);
-      if (f > at) { at = f; best = i; }
-    });
-    if (best >= 0) out.push({ gen, corps: open.splice(best, 1)[0] });
-  }
-  return out;
-}
+/** Which corps without a general each waiting general would take, the best general first (commanders.ts suited: the GENERALS screen's own pairs). Nothing is changed. */
+export const seatsFor = (g: Game): Seat[] => (g.human ? suited(g, g.human) : []);
 
 const nameOf = (gen: General): string => `${rankOf(gen)} ${gen.name}`;
 
