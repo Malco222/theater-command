@@ -42,6 +42,7 @@ public:
 		FLinearColor Sky = FLinearColor::White; // the sky's light over the horizon
 		FVector ToSun = FVector::UpVector;      // in the world's axes
 		double Brightness = 1.0;                // the unlit inks' share of the day's light
+		FLinearColor White = FLinearColor(0.60f, 0.66f, 0.68f, 1.0f); // and the foam's own white in that light
 	};
 
 	FHullSeaScene() = default;

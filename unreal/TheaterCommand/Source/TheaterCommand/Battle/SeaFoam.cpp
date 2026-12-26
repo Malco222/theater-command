@@ -156,6 +156,15 @@ namespace SeaFoam
 					const double T = std::clamp((Wants - Q.Y) / std::max(Q2.Y - Q.Y, 1.0e-3), 0.0, 1.0);
 					Out[K] = { Wants, Mix(Q.Z, Q2.Z, T), Mix(Q.Fresh, Q2.Fresh, T), Mix(Q.Old, Q2.Old, T), Mix(Q.Water, Q2.Water, T) };
 				}
+				// (the water her plating drags along with it is white too: a hem of torn lace on the sea, a hand wide by her bows and a few
+				// metres by her quarters. Without it what is thrown up her side ended on bare water in a ruled line)
+				const double Frills = 0.5 + (Stray(R.Along / 2.7, Hand + 231) - 0.5) * Finest, Hem = std::min(1.1 * Quick, 1.0) * Ease(0.05 * L, 0.22 * L, X) * Mine;
+				const double Trims = (0.40 + 2.4 * Frills * (0.4 + 1.2 * Torn)) * (0.7 + 1.3 * Aft / L);
+				Out[2].Y = Mix(Out[2].Y, Hull + std::max(Trims, 0.2), Hem);
+				Out[1].Fresh = std::max(Out[1].Fresh, Hem * (0.60 + 0.40 * Frills));
+				Out[2].Fresh = std::max(Out[2].Fresh, Hem * (0.12 + 0.62 * Frills));
+				Out[2].Old = std::max(Out[2].Old, 0.55 * Hem);
+				Out[3].Y = std::max(Out[3].Y, Out[2].Y + (0.5 + 1.4 * Torn) * Hem);
 				for (int K = 0; K < Across; ++K)
 				{
 					Place& P2 = Out[K];
