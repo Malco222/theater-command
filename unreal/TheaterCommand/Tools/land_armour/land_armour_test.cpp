@@ -435,7 +435,9 @@ namespace
 		Check(Spread([](const LandArmour::Own& O) { return O.Mine[1]; }) > 0.20f, "the mud goes from less to more over forty tanks");
 		Check(Spread([](const LandArmour::Own& O) { return O.Also[3]; }) < 0.14f, "and one army's paint stays one paint");
 		Check(Spread([](const LandArmour::Own& O) { return O.Mine[2]; }) > 0.35f, "and the dust");
-		Check(Spread([](const LandArmour::Own& O) { return O.Also[0]; }) > 0.35f, "and the rust");
+		Check(Spread([](const LandArmour::Own& O) { return O.Also[0]; }) > 0.22f, "and the rust");
+		// (with up to twice as much a third of them came out red brown from end to end, 26 December 2026)
+		Check(std::all_of(All.begin(), All.end(), [](const LandArmour::Own& O) { return O.Also[0] < 0.4f; }), "a tank in use is muddy: none is rusty from end to end");
 	}
 
 	/** The row "whitewash": by the snow on the ground alone, told beside her tone in one number, worn, off her marks. */

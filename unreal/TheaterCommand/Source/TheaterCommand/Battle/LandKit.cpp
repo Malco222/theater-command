@@ -925,6 +925,20 @@ namespace LandKit
 			const Json::Value C = Row[Swap];
 			return C.IsString() ? C.Str() : C["one"].Str("");
 		}
+		/** The first choice a list of rows names for one swap, whatever their months (Dress::bAnyYear: the first coat her
+		 * file gives stands in every year), or "". */
+		std::string FirstChoice(const Json::Value& Rows, const std::string& Swap)
+		{
+			for (size_t I = 0; Rows.IsArray() && I < Rows.Count(); ++I)
+			{
+				const std::string Choice = ChoiceIn(Rows.At(I), Swap);
+				if (!Choice.empty())
+				{
+					return Choice;
+				}
+			}
+			return std::string();
+		}
 
 		/** Piecewise straight between keys (times T, Width numbers a key in V), at time X; Out gets Width numbers. */
 		void Sample(const std::vector<float>& T, const std::vector<float>& V, size_t Width, double X, double* Out)
@@ -1027,6 +1041,16 @@ namespace LandKit
 				OutShade = "463E2D";
 				return true;
 			}
+			if (D.Coat == "stone")
+			{
+				// The British Light Stone on any nation's vehicle, one colour all over: for the picture sheets only (the
+				// art director's sheet of every nation's mark on a light coat, 26 November 2026). No rule picks it.
+				OutName = "stone";
+				OutUpper = "C9B88E";
+				OutUpper2 = "C9B88E";
+				OutShade = "7C7258";
+				return true;
+			}
 			if (D.Terrain == "desert")
 			{
 				// On a desert field the lorry wears her owner's desert coat, as the tanks' files pick theirs there
@@ -1034,10 +1058,11 @@ namespace LandKit
 				// March 1941 (brown-yellow, the grey-green blotched where the lorry's file lays them) to February 1942,
 				// then that of March 1942 (light brown, grey) to May 1943; the British Light Stone and the Italians' own
 				// sand khaki, one colour all over. Everyone else (the Americans' olive drab) as on any other ground.
+				// (Dress::bAnyYear: the desert is the ground's coat, the first of the two, in every year)
 				const int Key = D.Year * 12 + D.Month;
-				if (D.Nation == "GER" && Key <= 1943 * 12 + 5)
+				if (D.Nation == "GER" && (D.bAnyYear || Key <= 1943 * 12 + 5))
 				{
-					const bool b41 = Key <= 1942 * 12 + 2;
+					const bool b41 = D.bAnyYear || Key <= 1942 * 12 + 2;
 					OutName = b41 ? "desert41" : "desert42";
 					OutUpper = b41 ? "A2814F" : "B49B6C";
 					OutUpper2 = b41 ? "6B6243" : "7F7D72";
@@ -1070,8 +1095,9 @@ namespace LandKit
 			if (D.Nation == "GER")
 			{
 				// Dark yellow from February 1943 with olive green blotches where the lorry's file lays them (grey before);
-				// a dull ochre, not a bright sand (the art director's mend, 21 November 2026).
-				const bool bYellow = D.Year * 12 + D.Month >= 1943 * 12 + 2;
+				// a dull ochre, not a bright sand (the art director's mend, 21 November 2026). Grey for the whole war
+				// where no coat goes by the year (Dress::bAnyYear; her ruling of 26 November 2026).
+				const bool bYellow = !D.bAnyYear && D.Year * 12 + D.Month >= 1943 * 12 + 2;
 				OutName = bYellow ? "yellow" : "grey";
 				OutUpper = bYellow ? "8E7E58" : "4E5459";
 				OutUpper2 = bYellow ? "5A6240" : "3E4347";
@@ -2364,39 +2390,312 @@ namespace LandKit
 			Out.push_back(std::move(Middle));
 		}
 
-		/** Which mark her owner painted in the battle's month: each nation's plain period marking, never a party emblem
-		 * (the art director's rule). The file's own "mark_months" rows for her nation first (the British: none, then the
-		 * recognition flash from November 1941, the Allies' white star from July 1943); "none" where her army painted none
-		 * that the art director has ruled on. */
-		std::string MarkWorn(const std::string& Nation, int Year, int Month, const Json::Value& Months)
+		// ---- Every nation's mark (release 2, Dress::bAllMarks, the trial word "allmarks"): the art director's paper of
+		// 26 November 2026, 04:06Z. Nothing new is invented: each of thirty-three more nations wears the mark the
+		// campaign map's pieces and the aircraft already wear (Campaign/CampaignMiniatures.cpp's painter and the unit
+		// table's rings), in the map's own colours, as plain rings and discs written outside first, every piece side by
+		// side in one coat (a piece over another stood off a stepped plate lets the lower show in cracks). Three are new
+		// here by her ruling: Portugal's red and green (the map's red cross on white is the medical emblem), China's
+		// plain white disc on blue (no rayed sun) and Venezuela's, Colombia's with a thin white ring outside it. Latvia's
+		// red is her flag's carmine, so that her mark is not Denmark's or Peru's. Her note of 06:17Z adds five, so
+		// thirty-eight: Australia's, New Zealand's, South Africa's and India's roundels (the last row of each in the unit
+		// table's "marking_months", its rings only) and Poland's chequer (the map painter's); and the three new ones wait
+		// on the historian behind a word of their own (Dress::bNewMarks). ----
+		constexpr MarkPaint MapWhite{ 242, 240, 232 }, MapRed{ 200, 16, 46 }, MapBlue{ 31, 58, 147 }, MapBlack{ 20, 20, 20 }, MapYellow{ 242, 194, 0 },
+			MapGreen{ 30, 138, 68 }, MapOrange{ 244, 123, 32 };
+		// (the unit table's own white, blue, black, green and light blue; the painter's own blues and reds for six flags)
+		constexpr MarkPaint TableWhite{ 242, 238, 226 }, TableBlue{ 31, 63, 143 }, TableBlack{ 26, 26, 26 }, TableGreen{ 30, 122, 60 }, TableSky{ 116, 172, 223 },
+			GreekBlue{ 13, 94, 175 }, SwedishBlue{ 0, 106, 167 }, FinnishBlue{ 0, 53, 128 }, SwissRed{ 218, 41, 28 }, TurkishRed{ 227, 10, 23 },
+			ChineseBlue{ 10, 28, 140 }, Carmine{ 158, 48, 57 };
+		// (the unit table's last "marking_months" rows: South Africa's orange, India's dark blue and light blue)
+		constexpr MarkPaint TableOrange{ 226, 122, 31 }, TableNavy{ 28, 44, 85 }, TablePale{ 143, 176, 208 };
+
+		/** One convex piece of a mark from its corners, wound the way the painter fills (counter-clockwise, across then up). */
+		void MarkShape(std::vector<MarkPiece>& Out, std::vector<std::pair<double, double>> Corners, const MarkPaint& C)
 		{
+			double Twice = 0.0;
+			for (size_t K = 0; K < Corners.size(); ++K)
+			{
+				const auto& C0 = Corners[K];
+				const auto& C1 = Corners[(K + 1) % Corners.size()];
+				Twice += C0.first * C1.second - C1.first * C0.second;
+			}
+			if (Twice < 0.0)
+			{
+				std::reverse(Corners.begin(), Corners.end());
+			}
+			MarkPiece P;
+			P.Outline = std::move(Corners);
+			P.R = C.R;
+			P.G = C.G;
+			P.B = C.B;
+			Out.push_back(std::move(P));
+		}
+		/** Three rings as the map's painter lays them: the outer to 0.66 of the mark, the middle to 0.33, a disc within. */
+		void MarkRings(std::vector<MarkPiece>& Out, const MarkPaint& Outer, const MarkPaint& Middle, const MarkPaint& Centre)
+		{
+			MarkRing(Out, 0.66, 1.0, Outer);
+			MarkRing(Out, 0.33, 0.66, Middle);
+			MarkDisc(Out, 0.33, Centre, 0);
+		}
+		/** The band between two five-pointed stars about one middle, a point straight up (Inner smaller than Outer): ten
+		 * four-sided pieces, one along each side of the stars (the two sides are level with each other, so each is convex). */
+		void MarkStarBand(std::vector<MarkPiece>& Out, double Outer, double Inner, const MarkPaint& C)
+		{
+			auto Corner = [](double R, double Deg) { return std::pair<double, double>(R * std::cos(Deg * Rad), R * std::sin(Deg * Rad)); };
+			for (int K = 0; K < 10; ++K)
+			{
+				// (the stars' corners in turn: a tip, then the notch 36 degrees on, at 0.382 of the tip's distance)
+				const double Deg0 = 90.0 + 36.0 * K, Deg1 = Deg0 + 36.0;
+				const double Far0 = K % 2 == 0 ? 1.0 : 0.382, Far1 = K % 2 == 0 ? 0.382 : 1.0;
+				MarkShape(Out, { Corner(Outer * Far0, Deg0), Corner(Outer * Far1, Deg1), Corner(Inner * Far1, Deg1), Corner(Inner * Far0, Deg0) }, C);
+			}
+		}
+		/** What of a disc lies outside a five-pointed star on it (the star Size, the disc Reach, a point straight up):
+		 * five pieces, each from a notch of the star out between two of its tips to the disc's edge (convex). */
+		void MarkRoundStar(std::vector<MarkPiece>& Out, double Size, double Reach, const MarkPaint& C)
+		{
+			auto Corner = [](double R, double Deg) { return std::pair<double, double>(R * std::cos(Deg * Rad), R * std::sin(Deg * Rad)); };
+			for (int K = 0; K < 5; ++K)
+			{
+				const double Tip = 90.0 + 72.0 * K;
+				std::vector<std::pair<double, double>> Corners = { Corner(Size * 0.382, Tip + 36.0), Corner(Size, Tip) };
+				for (int Step = 0; Step <= 6; ++Step)
+				{
+					Corners.push_back(Corner(Reach, Tip + 12.0 * Step));
+				}
+				Corners.push_back(Corner(Size, Tip + 72.0));
+				MarkShape(Out, std::move(Corners), C);
+			}
+		}
+		/** One of the thirty-eight nations' marks of the art director's paper and her note of 06:17Z, its pieces added to
+		 * Out where one is given; false where the nation is not one of them (her mark is an older one's, or she has
+		 * none), and for the three that wait on the historian (Portugal, China, Venezuela) unless bNewMarks. */
+		bool NationMark(const std::string& Nation, std::vector<MarkPiece>* Out, bool bNewMarks)
+		{
+			struct Three
+			{
+				const char* Nation;
+				MarkPaint Outer, Middle, Centre;
+			};
+			static const Three Ringed[] = {
+				{ "BEL", MapRed, MapYellow, MapBlack }, { "DEN", MapRed, MapWhite, MapRed }, { "NOR", MapRed, MapWhite, MapBlue },
+				{ "IRL", MapGreen, MapWhite, MapOrange }, { "ESP", MapRed, MapYellow, MapRed }, { "HUN", MapRed, MapWhite, MapGreen },
+				{ "ROM", MapRed, MapYellow, MapBlue }, { "YUG", MapBlue, MapWhite, MapRed }, { "BUL", MapRed, MapGreen, MapWhite },
+				{ "GRE", GreekBlue, MapWhite, GreekBlue }, { "SVK", TableWhite, TableBlue, MapRed }, { "LUX", MapRed, TableWhite, TableSky },
+				{ "EST", TableBlue, TableBlack, TableWhite }, { "LAT", Carmine, TableWhite, Carmine }, { "LIT", MapYellow, TableGreen, MapRed },
+				{ "IRQ", TableBlack, TableWhite, TableGreen }, { "IRN", TableGreen, TableWhite, MapRed }, { "THA", MapRed, TableWhite, TableBlue },
+				{ "MEX", TableGreen, TableWhite, MapRed }, { "ARG", TableSky, TableWhite, TableSky }, { "PER", MapRed, TableWhite, MapRed },
+				{ "COL", MapYellow, TableBlue, MapRed } };
+			std::vector<MarkPiece> Unkept;
+			std::vector<MarkPiece>& To = Out ? *Out : Unkept;
+			for (const Three& Each : Ringed)
+			{
+				if (Nation == Each.Nation)
+				{
+					MarkRings(To, Each.Outer, Each.Middle, Each.Centre);
+					return true;
+				}
+			}
+			if (Nation == "NED")
+			{
+				// (red, white and blue, the orange disc small in the middle)
+				MarkRing(To, 0.66, 1.0, MapRed);
+				MarkRing(To, 0.33, 0.66, MapWhite);
+				MarkRing(To, 0.16, 0.33, MapBlue);
+				MarkDisc(To, 0.16, MapOrange, 0);
+				return true;
+			}
+			if (Nation == "SWE")
+			{
+				// (a thin yellow ring round the blue: the three crowns are for aircraft, at half a metre they are mush)
+				MarkRing(To, 0.82, 1.0, MapYellow);
+				MarkDisc(To, 0.82, SwedishBlue, 0);
+				return true;
+			}
+			if (Nation == "FIN")
+			{
+				MarkRing(To, 0.7, 1.0, MapWhite);
+				MarkRing(To, 0.4, 0.7, FinnishBlue);
+				MarkDisc(To, 0.4, MapWhite, 0);
+				return true;
+			}
+			if (Nation == "SUI")
+			{
+				// A red disc and a white beam cross inside it, its arms 0.62 of the disc and not reaching its edge: the
+				// cross, then the red round it, as the four quarters between its arms and the four caps beyond their ends.
+				const double Arm = 0.62, Half = 0.19, Edge = std::sqrt(1.0 - Half * Half), From = std::asin(Half) / Rad;
+				MarkBox(To, -Half, -Arm, Half, Arm, MapWhite, 0);
+				MarkBox(To, -Arm, -Half, -Half, Half, MapWhite, 0);
+				MarkBox(To, Half, -Half, Arm, Half, MapWhite, 0);
+				for (int Turn = 0; Turn < 4; ++Turn)
+				{
+					const double Co = std::cos(Turn * 90.0 * Rad), Si = std::sin(Turn * 90.0 * Rad);
+					auto Turned = [Co, Si](double A, double U) { return std::pair<double, double>(A * Co - U * Si, A * Si + U * Co); };
+					std::vector<std::pair<double, double>> Quarter = { Turned(Half, Half) }, Cap = { Turned(Arm, Half), Turned(Arm, -Half) };
+					for (int Step = 0; Step <= 6; ++Step)
+					{
+						const double Deg = From + (90.0 - 2.0 * From) * Step / 6.0, Low = -From + 2.0 * From * Step / 6.0;
+						Quarter.push_back(Turned(std::cos(Deg * Rad), std::sin(Deg * Rad)));
+						Cap.push_back(Turned(Step == 0 || Step == 6 ? Edge : std::cos(Low * Rad), Step == 0 ? -Half : Step == 6 ? Half : std::sin(Low * Rad)));
+					}
+					MarkShape(To, std::move(Quarter), SwissRed);
+					MarkShape(To, std::move(Cap), SwissRed);
+				}
+				return true;
+			}
+			if (Nation == "AUS" || Nation == "NZL")
+			{
+				// (the unit table's last "marking_months" row of each, its rings only: the red taken out, blue and white.
+				// New Zealand's white side bars are for aircraft, so on land the two are alike; their flags tell them apart)
+				MarkRing(To, 0.5, 1.0, TableBlue);
+				MarkDisc(To, 0.5, TableWhite, 0);
+				return true;
+			}
+			if (Nation == "SAF")
+			{
+				// (the table's: orange in place of the red)
+				MarkRing(To, 0.62, 1.0, TableBlue);
+				MarkRing(To, 0.3, 0.62, TableWhite);
+				MarkDisc(To, 0.3, TableOrange, 0);
+				return true;
+			}
+			if (Nation == "IND")
+			{
+				// (the table's last: dark blue with a light blue middle)
+				MarkRing(To, 0.45, 1.0, TableNavy);
+				MarkDisc(To, 0.45, TablePale, 0);
+				return true;
+			}
+			if (Nation == "POL")
+			{
+				// (the map painter's chequer: a white square, its side the place's width, red in two opposite quarters. A
+				// mark's across runs to the left of whoever looks at the plate (PaintMark's Across), on every side of her
+				// alike, so the red is seen upper left and lower right)
+				MarkBox(To, -1.0, -1.0, 0.0, 0.0, MapRed, 0);
+				MarkBox(To, 0.0, 0.0, 1.0, 1.0, MapRed, 0);
+				MarkBox(To, -1.0, 0.0, 0.0, 1.0, MapWhite, 0);
+				MarkBox(To, 0.0, -1.0, 1.0, 0.0, MapWhite, 0);
+				return true;
+			}
+			if (!bNewMarks && (Nation == "POR" || Nation == "CHN" || Nation == "CHI" || Nation == "VEN"))
+			{
+				return false;
+			}
+			if (Nation == "POR")
+			{
+				MarkRing(To, 0.62, 1.0, MapRed);
+				MarkDisc(To, 0.62, MapGreen, 0);
+				return true;
+			}
+			if (Nation == "TUR")
+			{
+				// (a thin white ring round the red: no crescent)
+				MarkRing(To, 0.8, 1.0, MapWhite);
+				MarkDisc(To, 0.8, TurkishRed, 0);
+				return true;
+			}
+			if (Nation == "CHN" || Nation == "CHI")
+			{
+				MarkRing(To, 0.45, 1.0, ChineseBlue);
+				MarkDisc(To, 0.45, MapWhite, 0);
+				return true;
+			}
+			if (Nation == "BRA")
+			{
+				// (the table's star: green, yellow, blue and white five-pointed stars, one inside the other)
+				MarkStarBand(To, 1.0, 0.78, TableGreen);
+				MarkStarBand(To, 0.78, 0.56, MapYellow);
+				MarkStarBand(To, 0.56, 0.32, TableBlue);
+				MarkStar(To, 0.32, TableWhite, 0);
+				return true;
+			}
+			if (Nation == "CHL")
+			{
+				// (a red ring, a blue disc, and a white five-pointed star on the blue)
+				MarkRing(To, 0.8, 1.0, MapRed);
+				MarkRoundStar(To, 0.72, 0.8, TableBlue);
+				MarkStar(To, 0.72, TableWhite, 0);
+				return true;
+			}
+			if (Nation == "VEN")
+			{
+				// (Colombia's, with a thin white ring outside the yellow so that it is not hers)
+				MarkRing(To, 0.9, 1.0, TableWhite);
+				MarkRing(To, 0.66, 0.9, MapYellow);
+				MarkRing(To, 0.33, 0.66, TableBlue);
+				MarkDisc(To, 0.33, MapRed, 0);
+				return true;
+			}
+			return false;
+		}
+
+		/** Which mark her owner painted: each nation's plain period marking, never a party emblem (the art director's
+		 * rule). By the battle's month as before: the file's own "mark_months" rows for her nation first (the British:
+		 * none, then the recognition flash from November 1941, the Allies' white star from July 1943); "none" where her
+		 * army painted none that the art director has ruled on. With bAnyYear (Dress::bAnyYear, release 2, the trial word
+		 * "anyyear"; Brian, 26 November 2026: "have the paint be on it regardless of the year", of a British tank at
+		 * Cairo with no markings) no month chooses it and none leaves her bare: the first mark her file's rows give, else
+		 * her nation's first. With bAllMarks (Dress::bAllMarks, the trial word "allmarks") a nation with none of these
+		 * wears her own of the art director's thirty-eight ("mark " and her tag; Vichy the French roundel), three of
+		 * them only with bNewMarks, and no mark goes by the year either. The art director's rulings of 26 November,
+		 * 06:17Z, under either word: the flash is the campaign map's own, red, white, red ("red flash"), and never the
+		 * Allies' star, which is America's; the British and the Canadians wear it; Australia, New Zealand, South Africa
+		 * and India wear it until "allmarks" gives them their own roundels; Poland never wears it (bare until her
+		 * chequer comes with "allmarks"). */
+		std::string MarkWorn(const std::string& Nation, int Year, int Month, const Json::Value& Months, bool bAnyYear, bool bAllMarks, bool bNewMarks)
+		{
+			const bool bNoYear = bAnyYear || bAllMarks;
 			const int Key = Year * 12 + Month;
 			auto KeyOf = [](const std::string& Text, int Otherwise)
 			{
 				int Y = 0, M = 0;
 				return std::sscanf(Text.c_str(), "%d-%d", &Y, &M) == 2 ? Y * 12 + M : Otherwise;
 			};
+			auto NameOf = [bNoYear](const std::string& Kind) { return Kind == "star" ? std::string("white star") : Kind == "flash" && bNoYear ? std::string("red flash") : Kind; };
+			const bool bOwnMark = Nation == "AUS" || Nation == "NZL" || Nation == "SAF" || Nation == "IND" || Nation == "POL";
+			if (bAllMarks && bOwnMark)
+			{
+				return "mark " + Nation;
+			}
 			const Json::Value Rows = Months[Nation];
-			for (size_t I = 0; I < Rows.Count(); ++I)
+			// (no mark by the year: the first mark her file's rows give, whatever their months; none there, her nation's below)
+			for (size_t I = 0; bNoYear && I < Rows.Count(); ++I)
+			{
+				const std::string Kind = Rows.At(I)["mark"].Str("none");
+				if (Kind != "none")
+				{
+					return NameOf(Kind);
+				}
+			}
+			for (size_t I = 0; !bNoYear && I < Rows.Count(); ++I)
 			{
 				const Json::Value Row = Rows.At(I);
 				if (KeyOf(Row["from"].Str(), -1) <= Key && Key <= KeyOf(Row["to"].Str(), 1 << 30))
 				{
 					const std::string Kind = Row["mark"].Str("none");
-					return Kind == "star" ? std::string("white star") : Kind;
+					return NameOf(Kind);
 				}
 			}
 			if (Nation == "GER")
 			{
 				return "cross";
 			}
-			if (Nation == "USA" || Nation == "FFR")
+			// (the Free French wear the Americans' star as shipped; with every nation's mark, France's own roundel, on
+			// land as on the campaign map: the star is America's (the art director, 26 November 2026 13:09Z))
+			if (Nation == "USA" || (Nation == "FFR" && !bAllMarks))
 			{
 				return "white star";
 			}
 			if (Nation == "SOV")
 			{
 				return "red star";
+			}
+			if (bNoYear && (Nation == "UK" || Nation == "CAN" || bOwnMark))
+			{
+				// (the flash in every year: not bare before November 1941, never the Allies' star from July 1943; the
+				// Poles bare, never in a British flash)
+				return Nation == "POL" ? "none" : "red flash";
 			}
 			if (Nation == "UK" || Nation == "CAN" || Nation == "AUS" || Nation == "NZL" || Nation == "SAF" || Nation == "IND" || (Nation == "POL" && Year >= 1940))
 			{
@@ -2410,9 +2709,15 @@ namespace LandKit
 			{
 				return "army star";
 			}
-			if (Nation == "FRA")
+			if (Nation == "FRA" || (bAllMarks && (Nation == "VIC" || Nation == "FFR")))
 			{
-				return "roundel";
+				// (with every nation's mark, France's in the campaign map's order, red outside: the kit's first roundel
+				// has its colours the British way about, blue outside)
+				return bAllMarks ? "red roundel" : "roundel";
+			}
+			if (bAllMarks && NationMark(Nation, nullptr, bNewMarks))
+			{
+				return "mark " + Nation;
 			}
 			return "none";
 		}
@@ -2422,13 +2727,234 @@ namespace LandKit
 		 * French roundel: sharp edges, scuffed); the art director, 24 November. */
 		bool MarkByHand(const std::string& Kind)
 		{
-			return Kind == "red star" || Kind == "flash" || Kind == "rectangle" || Kind == "army star";
+			return Kind == "red star" || Kind == "flash" || Kind == "red flash" || Kind == "rectangle" || Kind == "army star";
 		}
 
-		/** A mark's pieces, bottom layer first. */
-		void MarkPieces(const std::string& Kind, std::vector<MarkPiece>& Out)
+		/** A mark's real painted size: half its overall width in metres, as PaintMark's Radius (Dress::bRealMarks, the
+		 * trial word "realmarks"; Brian, 26 November 2026: "the tank markings are way to big"; the art director's rule
+		 * of 17:24Z the same day: a mark's size comes from the real mark, in metres, never from a share of the plate).
+		 * By her kind and role (her file's "kind" and "role"), her name, and whether the place looks up (a bonnet, a
+		 * deck). The figures, each looked up and then checked by a second reader, 26 November 2026; where no order or
+		 * table was found the figure is what photographs show, and says so:
+		 *   the German cross: 0.25 m, the figure commonly given for the black cross of 1940 on, on the Panzer III and IV
+		 *     ("about 10 inches or 25 cm tall"); 0.30 m on the Tiger's and the Panther's hull (photographs: none is
+		 *     recorded). The one order with sizes, of July 1939, gave 0.34 m on their sides for the solid white cross of
+		 *     the Polish campaign, which the order of October 1939 replaced without a size;
+		 *   the American star, by Wise's table of the 1942 to 1945 sizes, across its points: 15 in (0.38 m) on a medium
+		 *     tank's turret and hull sides and on an armoured car; 20 in (0.51 m) on a light tank's turret, a tank
+		 *     destroyer, a self-propelled gun and a half-track; a jeep's bonnet 15 in and her sides 6 in (0.15 m); a
+		 *     motorcycle's tank 6 in; a lorry's door 25 in (0.64 m); a towed gun wore none (0.25 m at most);
+		 *   the British flash: 18 in by 10 in (0.46 by 0.25 m), the flash of 1942 (the desert's of late 1941 was 18 in
+		 *     square; no size is recorded for the red, white, red one, taken as the same);
+		 *   the Red Army's star: no order found; 0.30 m, within what photographs show (0.2 to 0.6);
+		 *   the Japanese army's star on the front plate: no order found; about 0.12 m in photographs;
+		 *   the Italian company rectangle: 0.20 by 0.12 m, the figure commonly given;
+		 *   the French roundel: no order found; about 0.35 m in photographs;
+		 *   a nation with no record (the thirty-eight): 0.25 m (the documented figures nearest it are Finland's own, 0.325 m
+		 *     in 1941 and a cockade of 0.24 or 0.30 m in 1945), and never over half the height of the plate (PlateHigh,
+		 *     the caller's; the art director's ruling of 17:39Z: at a third a small army's mark sat at six tenths of
+		 *     France's on the same turret, "which says a small army is a lesser one").
+		 * 0: none known for the kind, her place's own. */
+		double MarkReal(const std::string& MarkKind, const std::string& VehicleKind, const std::string& Role, const std::string& ModelName, bool bOnTop)
+		{
+			const double Inch = 0.0254;
+			if (MarkKind == "cross")
+			{
+				return (ModelName.compare(0, 5, "Tiger") == 0 || ModelName.compare(0, 7, "Panther") == 0 ? 0.30 : 0.25) / 2.0;
+			}
+			if (MarkKind == "white star")
+			{
+				if (VehicleKind == "bike")
+				{
+					return 6.0 * Inch / 2.0;
+				}
+				if (Role == "light car")
+				{
+					return (bOnTop ? 15.0 : 6.0) * Inch / 2.0;
+				}
+				if (Role == "lorry" || Role == "anti-aircraft lorry")
+				{
+					return 25.0 * Inch / 2.0;
+				}
+				if (VehicleKind == "gun")
+				{
+					return 0.25 / 2.0;
+				}
+				if (Role == "medium tank" || Role == "heavy tank" || Role == "armoured car")
+				{
+					return 15.0 * Inch / 2.0;
+				}
+				return 20.0 * Inch / 2.0;
+			}
+			if (MarkKind == "flash" || MarkKind == "red flash")
+			{
+				return 18.0 * Inch / 2.0;
+			}
+			if (MarkKind == "red star")
+			{
+				return 0.30 / 2.0;
+			}
+			if (MarkKind == "army star")
+			{
+				return 0.12 / 2.0 / 0.7; // (its star is drawn at 0.7 of the mark's own size: MarkPieces)
+			}
+			if (MarkKind == "rectangle")
+			{
+				return 0.20 / 2.0;
+			}
+			if (MarkKind == "roundel" || MarkKind == "red roundel")
+			{
+				return 0.35 / 2.0;
+			}
+			if (MarkKind.compare(0, 5, "mark ") == 0)
+			{
+				return 0.25 / 2.0;
+			}
+			return 0.0;
+		}
+
+		/** How high the one face of her skin under a mark's place stands, metres: up and down from the place along the
+		 * mark's own up, a centimetre at a time, for as long as the outermost skin there still faces the mark's way and
+		 * does not step (a plate's edge, a lip, a hatch, a turret's ring). 0 where the place itself finds no skin. Only
+		 * her own first OwnPoints points are her skin (0: all of them): a mark laid on her before is not. With
+		 * Dress::bRealMarks a mark that has no record takes at most half of it (the art director, 26 November 2026).
+		 * ToMiddle: from the place to the middle of that height (a captor's big mark is laid there). bSideways: the same
+		 * read across the mark's up in place of along it (how wide the face is: a captor's roof mark is bounded by the
+		 * shorter of the two). */
+		double PlateHigh(const Mesh& Out, const V3& Pivot, const V3& At, const V3& Facing, size_t OwnPoints, V3* ToMiddle = nullptr, bool bSideways = false)
+		{
+			const V3 F = Facing.Unit(V3(1.0, 0.0, 0.0));
+			const V3 Hint = std::fabs(F.Z) > 0.8 ? V3(1.0, 0.0, 0.0) : V3(0.0, 0.0, 1.0);
+			const V3 Up0 = (Hint - F * F.Dot(Hint)).Unit(V3(0.0, 0.0, 1.0));
+			const V3 Across0 = Up0.Cross(F).Unit(V3(0.0, 1.0, 0.0));
+			const V3 Up = bSideways ? Across0 : Up0;
+			const V3 Across = bSideways ? Up0 : Across0;
+			const V3 Place = At - Pivot;
+			const double Front = 0.04, Back = 0.3, Reach = 1.0;
+			struct Tri
+			{
+				V3 A, E1, E2;
+				double Out;
+			};
+			std::vector<Tri> Near;
+			auto PointOf = [&Out](uint32_t I) { return V3(Out.Points[I * 3], Out.Points[I * 3 + 1], Out.Points[I * 3 + 2]); };
+			for (size_t T = 0; T + 2 < Out.Triangles.size(); T += 3)
+			{
+				const uint32_t I0 = Out.Triangles[T], I1 = Out.Triangles[T + 1], I2 = Out.Triangles[T + 2];
+				if (OwnPoints > 0 && std::max({ I0, I1, I2 }) >= OwnPoints)
+				{
+					continue;
+				}
+				const V3 A = PointOf(I0), B = PointOf(I1), C = PointOf(I2);
+				double Lo[3] = { 1e9, 1e9, 1e9 }, Hi[3] = { -1e9, -1e9, -1e9 };
+				for (const V3& P : { A, B, C })
+				{
+					const V3 D = P - Place;
+					const double Co[3] = { D.Dot(Across), D.Dot(Up), D.Dot(F) };
+					for (int K = 0; K < 3; ++K)
+					{
+						Lo[K] = std::min(Lo[K], Co[K]);
+						Hi[K] = std::max(Hi[K], Co[K]);
+					}
+				}
+				if (Hi[0] < -0.01 || Lo[0] > 0.01 || Hi[1] < -Reach || Lo[1] > Reach || Hi[2] < -Back || Lo[2] > Front)
+				{
+					continue;
+				}
+				const V3 Face = (B - A).Cross(C - A);
+				const V3 N0(Out.Normals[I0 * 3], Out.Normals[I0 * 3 + 1], Out.Normals[I0 * 3 + 2]);
+				Near.push_back({ A, B - A, C - A, (Face.Dot(N0) >= 0.0 ? Face : -Face).Unit(F).Dot(F) });
+			}
+			// (the ray in against the facing, as PaintMark's: the outermost skin that faces out; how far behind the place's
+			// own flat it lies and how squarely it faces the mark's way)
+			auto Cast = [&Near, &F, &Up, &Place, Front, Back](double U, double& Behind, double& Square)
+			{
+				const V3 From = Place + Up * U + F * Front;
+				const V3 Way = -F;
+				double Nearest = Front + Back;
+				bool bHit = false;
+				for (const Tri& T : Near)
+				{
+					if (T.Out < 0.2)
+					{
+						continue;
+					}
+					const V3 Pv = Way.Cross(T.E2);
+					const double Det = T.E1.Dot(Pv);
+					if (std::fabs(Det) < 1e-12)
+					{
+						continue;
+					}
+					const double Inv = 1.0 / Det;
+					const V3 Sv = From - T.A;
+					const double Bu = Sv.Dot(Pv) * Inv;
+					if (Bu < -1e-6 || Bu > 1.0 + 1e-6)
+					{
+						continue;
+					}
+					const V3 Qv = Sv.Cross(T.E1);
+					const double Bv = Way.Dot(Qv) * Inv;
+					if (Bv < -1e-6 || Bu + Bv > 1.0 + 1e-6)
+					{
+						continue;
+					}
+					const double Far = T.E2.Dot(Qv) * Inv;
+					if (Far < 0.0 || Far >= Nearest)
+					{
+						continue;
+					}
+					Nearest = Far;
+					Behind = Far - Front;
+					Square = T.Out;
+					bHit = true;
+				}
+				return bHit;
+			};
+			double Behind0 = 0.0, Square0 = 0.0;
+			if (!Cast(0.0, Behind0, Square0))
+			{
+				return 0.0;
+			}
+			double High = 0.0, Above = 0.0;
+			for (const double Way : { 1.0, -1.0 })
+			{
+				double Last = Behind0;
+				for (int K = 1; K <= 100; ++K)
+				{
+					double Behind = 0.0, Square = 0.0;
+					// (a step of more than 8 mm in a centimetre, or a face turned more than some 37 degrees from the mark's
+					// way: the plate has ended)
+					if (!Cast(Way * 0.01 * K, Behind, Square) || std::fabs(Behind - Last) > 0.008 || Square < 0.8)
+					{
+						break;
+					}
+					Last = Behind;
+					High += 0.01;
+					Above += Way * 0.01;
+				}
+			}
+			if (ToMiddle)
+			{
+				// (from the place to the middle of that height, along the mark's own up)
+				*ToMiddle = Up * (Above / 2.0);
+			}
+			return High;
+		}
+
+		/** A mark's pieces, bottom layer first. bReal (Dress::bRealMarks): the British flash in its real shape, 18 inches
+		 * by 10, in place of the shipped one's 1.2 to 1 and the campaign map's 1.6 to 1 (three equal bands either way). */
+		void MarkPieces(const std::string& Kind, std::vector<MarkPiece>& Out, bool bReal = false)
 		{
 			Out.clear();
+			if (bReal && (Kind == "flash" || Kind == "red flash"))
+			{
+				const double Tall = 10.0 / 18.0;
+				const MarkPaint Outer = Kind == "flash" ? MarkWhite : MarkRed, Inner = Kind == "flash" ? MarkRed : MarkWhite;
+				MarkBox(Out, -1.0, -Tall, -1.0 / 3.0, Tall, Outer, 0);
+				MarkBox(Out, -1.0 / 3.0, -Tall, 1.0 / 3.0, Tall, Inner, 0);
+				MarkBox(Out, 1.0 / 3.0, -Tall, 1.0, Tall, Outer, 0);
+				return;
+			}
 			if (Kind == "cross")
 			{
 				// The straight-armed beam cross (the art director: "the plain beam cross only"): a black cross over a
@@ -2465,6 +2991,15 @@ namespace LandKit
 				MarkBox(Out, -0.3, -0.75, 0.3, 0.75, MarkRed, 0);
 				MarkBox(Out, 0.3, -0.75, 0.9, 0.75, MarkWhite, 0);
 			}
+			else if (Kind == "red flash")
+			{
+				// The flash as the campaign map's pieces wear it (Campaign/CampaignMiniatures.cpp, UK-FLASH; the art
+				// director, 26 November 2026: one nation, one mark): red, white, red, three upright bands of equal width,
+				// 1.6 wide to 1 high. The red outside holds its edge on a sand coat, where a white band melts into stone.
+				MarkBox(Out, -1.0, -0.62, -1.0 / 3.0, 0.62, MarkRed, 0);
+				MarkBox(Out, -1.0 / 3.0, -0.62, 1.0 / 3.0, 0.62, MarkWhite, 0);
+				MarkBox(Out, 1.0 / 3.0, -0.62, 1.0, 0.62, MarkRed, 0);
+			}
 			else if (Kind == "rectangle")
 			{
 				// The Italians' company rectangle, the first company's red, with the first platoon's one white bar (their
@@ -2483,6 +3018,19 @@ namespace LandKit
 				MarkRing(Out, 0.66, 1.0, MarkBlue);
 				MarkRing(Out, 0.33, 0.66, MarkWhite);
 				MarkDisc(Out, 0.33, MarkRed, 0);
+			}
+			else if (Kind == "red roundel")
+			{
+				// France's roundel as the campaign map's pieces wear it (Campaign/CampaignMiniatures.cpp: FRA, VIC and FFR,
+				// red, white, blue from the outside in): the kit's "roundel" above has the colours the other way about,
+				// which is Britain's. Worn with every nation's mark (Dress::bAllMarks), in the kit's own three paints.
+				MarkRing(Out, 0.66, 1.0, MarkRed);
+				MarkRing(Out, 0.33, 0.66, MarkWhite);
+				MarkDisc(Out, 0.33, MarkBlue, 0);
+			}
+			else if (Kind.compare(0, 5, "mark ") == 0)
+			{
+				NationMark(Kind.substr(5), &Out, true); // one of the thirty-eight nations' own (Dress::bAllMarks)
 			}
 		}
 
@@ -2568,6 +3116,20 @@ namespace LandKit
 		 * its lower third takes more of the track's dust; it is chipped back to her paint here and there (most at a plate's
 		 * edge and round a bolt or a weld); a stencilled mark is scuffed in streaks and a hand-painted one (bHand) has
 		 * slightly uneven brushed edges. bMustFit: none at all where no place within reach takes the whole of it.
+		 *
+		 * bReadable (Dress::bAllMarks, the art director's rules of 26 November 2026): the mark takes at most half the dirt
+		 * of the coat round it, and on a light coat its white may rise to 20 levels brighter than the coat beside it.
+		 *
+		 * Clear and FlakeMost (Dress::bRealMarks, her rules of 17:24Z the same day): the mark fits only where it has Clear
+		 * metres of the same face beyond its own ends, each way (a plate's edge, a hatch, a slit); a flake of chipped
+		 * paint reaches at most FlakeMost of the mark's half-width from its own middle (0.085: a tenth of the mark across).
+		 * StepMost (metres; the British flash where it is painted larger than her file's place): the mark fits only where
+		 * the skin under it does not step by more than that between three samples in a row, across or up (a pistol
+		 * port's boss, a hatch's lip: a round turret's own curve is a few millimetres, a rivet's head under a
+		 * centimetre), so a mark made larger is moved clear of a fitting rather than laid over it.
+		 * AtLeast (metres, half its width; a captured tank's back and roof marks, the art director's floor of 27 November
+		 * 2026): none
+		 * at all where the skin takes the mark only smaller than that.
 		 */
 		struct MarkSkin
 		{
@@ -2578,7 +3140,8 @@ namespace LandKit
 		};
 		size_t PaintMark(Mesh& Out, const V3& Pivot, const std::vector<MarkPiece>& Pieces, const V3& At, const V3& Facing, double Radius,
 			double Dust, double Step, double Lift, uint64_t Seed, const MarkSkin& Skin = MarkSkin(), bool bHand = false, bool bMustFit = false,
-			double* Moved = nullptr, double* Scale = nullptr)
+			double* Moved = nullptr, double* Scale = nullptr, bool bReadable = false, double Clear = 0.0, double FlakeMost = 0.12, double StepMost = 0.0,
+			double AtLeast = 0.0)
 		{
 			const V3 F = Facing.Unit(V3(1.0, 0.0, 0.0));
 			// (on a wall its top is toward the sky; on a roof, toward her front)
@@ -2595,7 +3158,8 @@ namespace LandKit
 					Reach = std::max(Reach, std::max(std::fabs(C.first), std::fabs(C.second)) * Radius);
 				}
 			}
-			const double Around = Reach + Shift + 0.02;
+			// (with room asked for round it, Clear: that much further each way; none asked, the sum is the same number)
+			const double Around = Reach + Shift + 0.02 + Clear;
 			// Her triangles about the place: within the mark's reach (and the most it may move) across and up, and Front
 			// before to Back behind it.
 			struct Tri
@@ -2687,6 +3251,7 @@ namespace LandKit
 			// Where it fits: the place, or the nearest move (then a smaller size) that has every sample of the mark on her
 			// skin, on one face of it (the depth under it spread no more than its round allows).
 			std::vector<std::pair<double, double>> Samples;
+			std::vector<int> Cells; // (each sample's place in the 13 by 13 grid: StepMost reads its neighbours)
 			for (int J = -6; J <= 6; ++J)
 			{
 				for (int I = -6; I <= 6; ++I)
@@ -2707,23 +3272,68 @@ namespace LandKit
 					if (bIn)
 					{
 						Samples.push_back({ A, U });
+						Cells.push_back((J + 6) * 13 + (I + 6));
 					}
 				}
+			}
+			// (Clear: each sample is pushed out from the mark's middle by that much at the mark's own ends, across and up,
+			// and by its share of the way there nearer in, so the mark's whole outline stands that far inside the face)
+			double EndA = 0.0, EndU = 0.0;
+			for (const auto& Sm : Samples)
+			{
+				EndA = std::max(EndA, std::fabs(Sm.first));
+				EndU = std::max(EndU, std::fabs(Sm.second));
 			}
 			auto Fits = [&](const V3& Middle, double Size)
 			{
 				double Lo = 1e9, Hi = -1e9;
-				for (const auto& Sm : Samples)
+				std::array<double, 169> Deep;
+				if (StepMost > 0.0)
 				{
-					const Hit H = Cast(Middle + Across * (Sm.first * Size) + Up * (Sm.second * Size));
+					Deep.fill(1e9);
+				}
+				for (size_t K = 0; K < Samples.size(); ++K)
+				{
+					const auto& Sm = Samples[K];
+					const Hit H = Clear > 0.0 ? Cast(Middle + Across * (Sm.first * Size + Clear * Sm.first / std::max(EndA, 1e-6))
+						+ Up * (Sm.second * Size + Clear * Sm.second / std::max(EndU, 1e-6)))
+						: Cast(Middle + Across * (Sm.first * Size) + Up * (Sm.second * Size));
 					if (!H.T)
 					{
 						return false;
 					}
 					Lo = std::min(Lo, H.Behind);
 					Hi = std::max(Hi, H.Behind);
+					if (StepMost > 0.0)
+					{
+						Deep[static_cast<size_t>(Cells[K])] = H.Behind;
+					}
 				}
-				return Hi - Lo <= 0.02 + 0.2 * Size;
+				if (Hi - Lo > 0.02 + 0.2 * Size)
+				{
+					return false;
+				}
+				// (StepMost: no step in the skin under it, by three samples in a row across and up)
+				for (int Cell = 0; StepMost > 0.0 && Cell < 169; ++Cell)
+				{
+					const int Col = Cell % 13, Row = Cell / 13;
+					const double Mid = Deep[static_cast<size_t>(Cell)];
+					if (Mid > 1e8)
+					{
+						continue;
+					}
+					if (Col > 0 && Col < 12 && Deep[static_cast<size_t>(Cell - 1)] < 1e8 && Deep[static_cast<size_t>(Cell + 1)] < 1e8
+						&& std::fabs(Deep[static_cast<size_t>(Cell - 1)] - 2.0 * Mid + Deep[static_cast<size_t>(Cell + 1)]) > StepMost)
+					{
+						return false;
+					}
+					if (Row > 0 && Row < 12 && Deep[static_cast<size_t>(Cell - 13)] < 1e8 && Deep[static_cast<size_t>(Cell + 13)] < 1e8
+						&& std::fabs(Deep[static_cast<size_t>(Cell - 13)] - 2.0 * Mid + Deep[static_cast<size_t>(Cell + 13)]) > StepMost)
+					{
+						return false;
+					}
+				}
+				return true;
 			};
 			V3 Middle = Place;
 			double Size = Radius;
@@ -2753,7 +3363,7 @@ namespace LandKit
 					bFound = true;
 				}
 			}
-			if (!bFound && bMustFit)
+			if ((!bFound && bMustFit) || Size < AtLeast)
 			{
 				return 0;
 			}
@@ -2846,16 +3456,20 @@ namespace LandKit
 						}
 						// (at most six tenths of the way: a mark under a caked hull still reads as hers)
 						const double Share = Clamp(1.0 - Kept, 0.0, 0.6);
+						// (bReadable: half of that, and no more than half the coat's own dirt in all: a crew repaints its
+						// mark, and a mark dusted to the coat's colour is no mark)
+						const double Taken = bReadable ? 0.5 * Share : Share;
 						if (Share > 0.002)
 						{
-							R = Lerp(R, ToPicture(Ad[0] / Share), Share);
-							G = Lerp(G, ToPicture(Ad[1] / Share), Share);
-							B = Lerp(B, ToPicture(Ad[2] / Share), Share);
+							R = Lerp(R, ToPicture(Ad[0] / Share), Taken);
+							G = Lerp(G, ToPicture(Ad[1] / Share), Taken);
+							B = Lerp(B, ToPicture(Ad[2] / Share), Taken);
 						}
 						// Its own dust, fine and even, graded up from its foot (the track's dust thrown up the plate), a
 						// little by her file's word for the mark.
 						const double Low = Smooth(-0.15, -1.0, U0);
-						const double Dusted = Clamp(0.03 + 0.1 * Clamp(Dust / 100.0, 0.0, 1.0) + 0.25 * Low + 0.04 * (Noise(Flat * 70.0, Seed + 17) - 0.5), 0.0, 0.5);
+						const double DustedAll = Clamp(0.03 + 0.1 * Clamp(Dust / 100.0, 0.0, 1.0) + 0.25 * Low + 0.04 * (Noise(Flat * 70.0, Seed + 17) - 0.5), 0.0, 0.5);
+						const double Dusted = bReadable ? std::min(DustedAll, std::max(0.0, 0.5 * Clamp(1.0 - Kept, 0.0, 1.0) - Taken)) : DustedAll;
 						R = Lerp(R, DustPic[0], Dusted);
 						G = Lerp(G, DustPic[1], Dusted);
 						B = Lerp(B, DustPic[2], Dusted);
@@ -2869,10 +3483,40 @@ namespace LandKit
 						}
 						// (no mark brighter than the Sherman's star, 184, 177, 157 at its brightest, the art director's mend of
 						// 24 November: the British flash on a clean light tank read the brightest thing on her)
-						const double Down = std::min({ 1.0, 184.0 / std::max(R, 1.0), 177.0 / std::max(G, 1.0), 157.0 / std::max(B, 1.0) });
+						double CapR = 184.0, CapG = 177.0, CapB = 157.0, Want = 0.0;
+						if (bReadable)
+						{
+							// (on a light coat, its own brightness 150 or more beside the point, a white may rise until it
+							// is 20 levels brighter than that coat, never past 222, 216, 200: the British flash on a sand
+							// coat was capped at the sand's own brightness and its white bands were lost. On a dark coat the
+							// cap above stands. Brightness is 0.21 red, 0.72 green, 0.07 blue.)
+							const double CoatBright = 0.21 * Sk[0] + 0.72 * Sk[1] + 0.07 * Sk[2];
+							if (CoatBright >= 150.0)
+							{
+								const double DarkCap = 0.21 * 184.0 + 0.72 * 177.0 + 0.07 * 157.0, LightCap = 0.21 * 222.0 + 0.72 * 216.0 + 0.07 * 200.0;
+								Want = std::min(CoatBright + 20.0, LightCap);
+								const double Rise = Clamp((Want - DarkCap) / (LightCap - DarkCap), 0.0, 1.0);
+								CapR = Lerp(184.0, 222.0, Rise);
+								CapG = Lerp(177.0, 216.0, Rise);
+								CapB = Lerp(157.0, 200.0, Rise);
+							}
+						}
+						const double Down = std::min({ 1.0, CapR / std::max(R, 1.0), CapG / std::max(G, 1.0), CapB / std::max(B, 1.0) });
 						R *= Down;
 						G *= Down;
 						B *= Down;
+						if (Want > 0.0 && P.R >= 190 && P.G >= 190 && P.B >= 180)
+						{
+							// (a white paint under its dust and cap, still short of that: lifted to it, no channel past the most)
+							const double Now = 0.21 * R + 0.72 * G + 0.07 * B;
+							if (Now > 1.0 && Now < Want)
+							{
+								const double Lifted = std::min({ Want / Now, 222.0 / std::max(R, 1.0), 216.0 / std::max(G, 1.0), 200.0 / std::max(B, 1.0) });
+								R *= std::max(1.0, Lifted);
+								G *= std::max(1.0, Lifted);
+								B *= std::max(1.0, Lifted);
+							}
+						}
 					}
 					else
 					{
@@ -3105,7 +3749,7 @@ namespace LandKit
 						continue;
 					}
 					// (an irregular six-sided flake, half a centimetre to one and a half from its middle, all of it on the mark)
-					const double Across1 = std::min(0.005 + 0.01 * Next(), 0.12 * Size) / Size, Squash = 0.6 + 0.4 * Next();
+					const double Across1 = std::min(0.005 + 0.01 * Next(), FlakeMost * Size) / Size, Squash = 0.6 + 0.4 * Next();
 					std::array<std::pair<double, double>, 6> Corner;
 					bool bOn = true;
 					for (int K = 0; K < 6; ++K)
@@ -3370,11 +4014,27 @@ namespace LandKit
 			// The field's ground first (swaps.paint.by_ground: on a desert field the German desert coats of 1941 and 1942
 			// and the British Light Stone): its rows are read as by_month's are, and a month none of them holds (or a
 			// coat the file does not have) falls back to by_month.
+			// No coat by the year (Dress::bAnyYear, release 2, the trial word "anyyear"; Brian, 26 November 2026, and the
+			// art director's ruling of the same day): the ground's coat is the first of that ground's rows whatever the
+			// month; else a German vehicle is tank grey for the whole war, every model; else the first coat her file's
+			// by_month rows name stands in every year.
 			std::string Choice;
 			if (!D.Terrain.empty())
 			{
-				Choice = ChoiceIn(RowFor(PaintSwap["by_ground"][D.Terrain], MonthKey), "paint");
+				const Json::Value GroundRows = PaintSwap["by_ground"][D.Terrain];
+				Choice = D.bAnyYear ? FirstChoice(GroundRows, "paint") : ChoiceIn(RowFor(GroundRows, MonthKey), "paint");
 				if (!Choice.empty() && !PaintSwap["choices"][Choice].IsObject())
+				{
+					Choice.clear();
+				}
+			}
+			// (a German model whose file has no grey of its own, the Panther's and the Hummel's: the army's grey laid in
+			// below, one colour all over where her file breaks its coat three ways, the lorry's two greys where it does not)
+			const bool bOwnGrey = D.bAnyYear && Choice.empty() && Nation == "GER" && !PaintSwap["choices"]["grey"].IsObject();
+			if (Choice.empty() && D.bAnyYear)
+			{
+				Choice = Nation == "GER" ? std::string("grey") : FirstChoice(Swaps["by_month"], "paint");
+				if (!bOwnGrey && !Choice.empty() && !PaintSwap["choices"][Choice].IsObject())
 				{
 					Choice.clear();
 				}
@@ -3400,6 +4060,16 @@ namespace LandKit
 			const Json::Value ChoiceRow = PaintSwap["choices"][Choice];
 			if (ChoiceRow["dust_colour"].IsString()) DustColour = FromHex(ChoiceRow["dust_colour"].Str());
 			if (ChoiceRow["haze_colour"].IsString()) HazeColour = FromHex(ChoiceRow["haze_colour"].Str());
+			if (bOwnGrey)
+			{
+				// (the tanks' files' own grey and its dust, as the Panzer IV's: 4E5459 over 303437)
+				CoatUpper = "4E5459";
+				CoatUpper2 = Upper3 >= 0 ? "4E5459" : "3E4347";
+				CoatShade = "303437";
+				CoatUpper3 = Upper3 >= 0 ? "4E5459" : "";
+				DustColour = FromHex("9A8A6A");
+				HazeColour = FromHex("9A8A6A");
+			}
 			Coat = Choice;
 			// The dark yellow came out as a base coat with pastes of olive green and red-brown for the crews to spray in
 			// blotches and bands, and by 1944 nearly every German vehicle at the front wore them. The model files give
@@ -3478,6 +4148,18 @@ namespace LandKit
 		for (Lin& Each : Paint) CalmCoat(Each, D.ColourKept);
 		for (Lin& Each : OldCoat) CalmCoat(Each, D.ColourKept);
 		const bool bAmerican = D.Nation == "USA";
+		// Less road dust on the grey where no coat goes by the year (Dress::bAnyYear; the art director's mend of 26
+		// November 2026, 06:17Z). The files' dust for the grey is the pale sand that suits the dark yellow: on the grey
+		// her wheels stood 60 to 85 levels above her hull and half of each skirt was sand, and it read as the yellow
+		// coat showing through. So the grey's road dust is a dry earth about as bright as the grey itself and warmer
+		// (5C5447: wheels, lower hull and a skirt's foot at most 25 levels above the grey beside them in one light, which
+		// is about 16 as paint), and on a skirt it lies in the lowest third only. By the month, and every other coat, as
+		// before.
+		const bool bGreyDust = D.bAnyYear && !bCaptured && Coat == "grey" && D.Nation == "GER";
+		if (bGreyDust)
+		{
+			DustColour = FromHex("5C5447");
+		}
 
 		// The month's swaps of parts (the Panzer IV's long gun and her skirts, the lorry's tilt): parts named only by a
 		// choice not taken are scaled to nothing, and the chosen face's sockets stand in for the default ones.
@@ -3926,7 +4608,7 @@ namespace LandKit
 				Fires.push_back(S.At);
 			}
 		}
-		const Lin Dust = FromPicture(156, 141, 112), SunFaded = FromPicture(108, 101, 76);
+		const Lin Dust = bGreyDust ? FromHex("5C5447") : FromPicture(156, 141, 112), SunFaded = FromPicture(108, 101, 76);
 		// (release 2, the whole picture's worn paint: the field's own ground, Dress::FieldDust; her lower third is the third
 		// of her height, never under 0.6 m)
 		const bool bFieldDust = D.FieldDust[0] >= 0.0;
@@ -4013,6 +4695,16 @@ namespace LandKit
 		// her file gives no place, each only if it fits whole on her near skin)
 		std::vector<uint8_t> PaintedMade;
 		Painted.clear();
+		// (a captured vehicle's captor marks at her file's places with Dress::bRealMarks: each one's size and place,
+		// settled on the near level and kept for the far one)
+		std::vector<std::pair<double, V3>> CaptorPlaces;
+		// (and her roof's and her back plate's: size, place, and the plate's own facing; size 0, none)
+		struct CaptorPlate
+		{
+			double Size = 0.0;
+			V3 At, Facing;
+		};
+		CaptorPlate CaptorRoof, CaptorBack;
 
 		// Each level of detail painted and cut into the bodies. (And the far shape's own sheet, spot by spot, where she has
 		// one: painted by the same lines, and put away before the cut.)
@@ -4034,6 +4726,19 @@ namespace LandKit
 			{
 				// (the burnt coat's cut adds points: her own keep the edges they had before it)
 				std::copy(NearEdgeOwn.begin(), NearEdgeOwn.end(), Edge.begin());
+			}
+			// (the grey's dust, Dress::bAnyYear: each skirt plate's foot and top, to keep its dust to the lowest third)
+			std::vector<double> SkirtFoot(Parts.size(), 1.0), SkirtTop(Parts.size(), 0.0);
+			for (size_t K = 0; bGreyDust && K < N; ++K)
+			{
+				const size_t Of = static_cast<size_t>(Raw.Parts[K]);
+				if (Parts[Of].Name.compare(0, 5, "skirt") == 0)
+				{
+					const double Zed = Raw.Points[K * 3 + 2];
+					const bool bFirst = SkirtFoot[Of] > SkirtTop[Of];
+					SkirtFoot[Of] = bFirst ? Zed : std::min(SkirtFoot[Of], Zed);
+					SkirtTop[Of] = bFirst ? Zed : std::max(SkirtTop[Of], Zed);
+				}
 			}
 			std::vector<uint8_t> Colour(N * 4, 255);
 			std::vector<float> Burn(N, 0.0f);
@@ -4110,6 +4815,9 @@ namespace LandKit
 				// (captured: her maker's coat, where the captor's brush missed it, in strokes and patches, most low down
 				// on the running gear and the lower hull, and at the edges where the new paint has chipped)
 				const Lin Old = !bCaptured ? C : PaintK == Upper2 ? OldCoat[1] : PaintK == Shade ? OldCoat[2] : OldCoat[0];
+				// (the grey's dust on a skirt: all of it in the plate's lowest third, none above; 1 everywhere else)
+				const double SkirtFootK = SkirtFoot[static_cast<size_t>(PartK)], SkirtTopK = SkirtTop[static_cast<size_t>(PartK)];
+				const double SkirtDust = SkirtTopK > SkirtFootK ? 1.0 - Smooth(0.27, 0.36, (At.Z - SkirtFootK) / (SkirtTopK - SkirtFootK)) : 1.0;
 				// (release 2, the whole picture's worn paint, tc.Look.Worn: the field's own ground over her dust, a third layer
 				// (the ground thread, 25 Nov 05:48Z): thickest at the ground and patchy, half as thick by the top of her lower
 				// third and gone a quarter of it above, so it leaves no line; her tracks carry some all over. Some 44 in 100
@@ -4181,7 +4889,7 @@ namespace LandKit
 					if (!bFileDust && (bCoat || PaintK == Tread || PaintK == Rubber || PaintK == Steel))
 					{
 						const double Low = Clamp(1.0 - At.Z / 1.0, 0.0, 1.0);
-						Cv = Mix(Cv, Dust, 0.42 * Low * Low * (0.6 + 0.8 * Noise(Here * 3.0, Seed + 5)));
+						Cv = Mix(Cv, Dust, 0.42 * Low * Low * (0.6 + 0.8 * Noise(Here * 3.0, Seed + 5)) * SkirtDust);
 					}
 					// Exhaust soot as the file lays it.
 					if (Raw.SootIn[K] > 4)
@@ -4200,7 +4908,7 @@ namespace LandKit
 						// (captured: her new coat is weeks old, not months, so half the file's road dust; the art director's
 						// mend, 23 November: on a captor's green the file's pale streaks down the skirts read as the old coat)
 						const double DustBy = bCaptured ? 0.5 : 1.0;
-						Cv = Mix(Cv, DustColour, DustBy * Clamp(Raw.DustIn[K] / 100.0, 0.0, 1.0));
+						Cv = Mix(Cv, DustColour, DustBy * Clamp(Raw.DustIn[K] / 100.0, 0.0, 1.0) * SkirtDust);
 						Cv = Mix(Cv, HazeColour, DustBy * Clamp(Raw.Haze[K] / 100.0, 0.0, 1.0));
 						Cv = OwnGround(Cv);
 						Cv = Cv * Clamp(static_cast<double>(Raw.ShadeIn[K]), 0.0, 1.0);
@@ -4485,22 +5193,107 @@ namespace LandKit
 						Quad(-Bar + Rim, -Size + Rim, Bar - Rim, Size - Rim, 0.016, 24, 24, 24);
 					}
 				};
+				// With marks at their real size (Dress::bRealMarks; the art director's ruling of 26 November 2026, 17:56Z:
+				// "the captor's mark stays LARGE. It is the one mark whose job was to stop a crew's own gunners, and both
+				// sides painted it oversize"): half as big again as the captor's mark at its real size (MarkReal), never
+				// over three quarters of the height of the plate it lies on, and laid at the middle of that height with
+				// 5 cm of the plate above and below it. Off: half as big again as her file's place, as before.
+				const std::string CaptorKind = D.Nation == "GER" ? "cross" : D.Nation == "USA" ? "white star" : "red star";
+				// With marks at their real size her captor's marks are also painted onto her own skin, as her own army's
+				// are below (PaintMark), in place of the flat mark laid before it: on a sloped or rounded plate the flat
+				// one stood off the armour and threw a shadow of itself (the art director, 26 November 2026, 18:22Z:
+				// "lay it at the others' depth"). Off: the flat mark, as before.
+				std::vector<MarkPiece> CaptorPieces;
+				if (D.bRealMarks)
+				{
+					MarkPieces(CaptorKind, CaptorPieces, true);
+				}
+				double CaptorDust = 0.0;
 				for (const Mark& Mk : Marks)
 				{
-					AddMark(Parts[static_cast<size_t>(Mk.Part)].Body, Mk.At, Mk.Facing, Mk.Radius * 1.5, V3(0.0, 0.0, 1.0));
+					CaptorDust = std::max(CaptorDust, Mk.Dust);
+				}
+				auto PaintCaptor = [&](int BodyIx, const V3& Place, const V3& Facing, double Size, double DustWord, uint64_t Which, double* Sized, double AtLeast) -> size_t {
+					if (BodyIx < 0 || static_cast<size_t>(BodyIx) >= Bodies.size() || CaptorPieces.empty() || Bodies[static_cast<size_t>(BodyIx)].bTrack) return 0;
+					Body& Bo = Bodies[static_cast<size_t>(BodyIx)];
+					MarkSkin Skin;
+					Skin.Raw = &Members[static_cast<size_t>(BodyIx)];
+					Skin.Dirt = &Dirt;
+					Skin.Count = Members[static_cast<size_t>(BodyIx)].size();
+					Skin.DustColour = bFileDust ? DustColour : Dust;
+					const uint64_t CaptorSeed = Mix(Which + 1, static_cast<uint64_t>(Level) + 1, 0x43415054ull);
+					return PaintMark(Level == 0 ? Bo.Near : Bo.Far, Bo.Pivot, CaptorPieces, Place, Facing, Size, DustWord > 0.0 ? DustWord : 45.0, Level == 0 ? 0.03 : 0.12,
+						Level == 0 ? 0.004 : 0.012, CaptorSeed, Skin, MarkByHand(CaptorKind), false, nullptr, Sized, false, 0.05, 0.085, 0.0, AtLeast);
+				};
+				for (size_t I = 0; I < Marks.size(); ++I)
+				{
+					const Mark& Mk = Marks[I];
+					const int BodyIx = Parts[static_cast<size_t>(Mk.Part)].Body;
+					double Size = Mk.Radius * 1.5;
+					V3 Place = Mk.At;
+					if (D.bRealMarks && Level == 0)
+					{
+						const double Real = MarkReal(CaptorKind, Kind, R["role"].Str(), Name, Mk.Facing.Z > 0.7);
+						Size = Real > 0.0 ? 1.5 * Real : Size;
+						if (BodyIx >= 0 && static_cast<size_t>(BodyIx) < Bodies.size())
+						{
+							const Body& Bo = Bodies[static_cast<size_t>(BodyIx)];
+							V3 ToMiddle;
+							const double Tall = PlateHigh(Bo.Near, Bo.Pivot, Mk.At, Mk.Facing, Members[static_cast<size_t>(BodyIx)].size(), &ToMiddle);
+							if (Tall > 0.0)
+							{
+								Size = std::min(Size, std::max(std::min(0.75 * Tall, Tall - 0.10), 0.0) / 2.0);
+								Place = Mk.At + ToMiddle;
+							}
+						}
+						// (painted here, on the near level: where the skin made it smaller to lie whole on one face, that
+						// is its size for the far level and for whoever reads her marks' places: the picture sheet's
+						// ruler, the kit's test)
+						double Sized = 1.0;
+						if (Size > 0.0 && PaintCaptor(BodyIx, Place, Mk.Facing, Size, Mk.Dust, I, &Sized, 0.0) > 0)
+						{
+							Size *= Sized;
+						}
+						else
+						{
+							Size = 0.0;
+						}
+						CaptorPlaces.push_back({ Size, Place });
+						if (Size > 0.0)
+						{
+							Mark Laid = Mk;
+							Laid.At = Place;
+							Laid.Radius = Size;
+							Painted.push_back(Laid);
+							PaintedMade.push_back(0);
+						}
+					}
+					else if (D.bRealMarks)
+					{
+						if (I < CaptorPlaces.size() && CaptorPlaces[I].first > 0.0)
+						{
+							PaintCaptor(BodyIx, CaptorPlaces[I].second, Mk.Facing, CaptorPlaces[I].first, Mk.Dust, I, nullptr, 0.0);
+						}
+					}
+					else
+					{
+						AddMark(BodyIx, Place, Mk.Facing, Size, V3(0.0, 0.0, 1.0));
+					}
 				}
 				// (her roof and her back: the biggest flat plate of her turret's top (else her hull's) and of her hull's
 				// back, by area, among those within half a metre of the very top or back, her files' fore being +X; only
 				// where nothing of hers (any part: a hatch, a cupola, an exhaust) stands proud of the plate within the
 				// mark's reach)
-				auto Plate = [&](int PartIx, int Axis, double Sign, double Size, V3& OutAt) {
+				// (Room: how far beyond the mark's own reach nothing may stand proud, 3 cm as shipped; OutFacing: the
+				// plate's own facing, by area, for a mark painted onto it)
+				auto Plate = [&](int PartIx, int Axis, double Sign, double Size, V3& OutAt, double Room, V3* OutFacing) {
 					if (PartIx < 0 || Parts[static_cast<size_t>(PartIx)].Body < 0) return false;
 					auto Along = [Axis, Sign](const V3& P) { return Sign * (Axis == 0 ? P.X : P.Z); };
 					auto Apart2 = [Axis](const V3& P, const V3& Q) {
 						const double D1 = Axis == 0 ? P.Z - Q.Z : P.X - Q.X, D2 = P.Y - Q.Y;
 						return D1 * D1 + D2 * D2;
 					};
-					struct Bit { V3 Mid; double Area, Height; };
+					struct Bit { V3 Mid; double Area, Height; V3 Facing; };
 					std::vector<Bit> Bits;
 					double Top = -1e9;
 					for (size_t T = 0; T + 2 < Raw.Triangles.size(); T += 3)
@@ -4516,7 +5309,7 @@ namespace LandKit
 						const V3 Nm = Cr * (0.5 / Area);
 						if (Sign * (Axis == 0 ? Nm.X : Nm.Z) < 0.8) continue;
 						const V3 Mid = (A + B + C) * (1.0 / 3.0);
-						Bits.push_back({ Mid, Area, Along(Mid) });
+						Bits.push_back({ Mid, Area, Along(Mid), Nm });
 						Top = std::max(Top, Along(Mid));
 					}
 					Bits.erase(std::remove_if(Bits.begin(), Bits.end(), [Top](const Bit& Bt) { return Bt.Height < Top - 0.5; }), Bits.end());
@@ -4526,8 +5319,8 @@ namespace LandKit
 						const V3 P(Raw.Points[K * 3], Raw.Points[K * 3 + 1], Raw.Points[K * 3 + 2]);
 						if (Along(P) > Top - 0.44) Proud.push_back(P);
 					}
-					const double Reach2 = (Size + 0.03) * (Size + 0.03);
-					std::map<long, std::array<double, 4>> Bins; // (area, then the area-weighted sums of x, y, z)
+					const double Reach2 = (Size + Room) * (Size + Room);
+					std::map<long, std::array<double, 7>> Bins; // (area, then the area-weighted sums of x, y, z, and of the facing's)
 					for (const Bit& Bt : Bits)
 					{
 						bool bClear = true;
@@ -4540,25 +5333,616 @@ namespace LandKit
 							}
 						}
 						if (!bClear) continue;
-						std::array<double, 4>& Bin = Bins[static_cast<long>(std::floor(Bt.Height / 0.06))];
+						std::array<double, 7>& Bin = Bins[static_cast<long>(std::floor(Bt.Height / 0.06))];
 						Bin[0] += Bt.Area;
 						Bin[1] += Bt.Area * Bt.Mid.X;
 						Bin[2] += Bt.Area * Bt.Mid.Y;
 						Bin[3] += Bt.Area * Bt.Mid.Z;
+						Bin[4] += Bt.Area * Bt.Facing.X;
+						Bin[5] += Bt.Area * Bt.Facing.Y;
+						Bin[6] += Bt.Area * Bt.Facing.Z;
 					}
-					const std::array<double, 4>* Best = nullptr;
+					const std::array<double, 7>* Best = nullptr;
 					for (const auto& Bin : Bins)
 						if (!Best || Bin.second[0] > (*Best)[0]) Best = &Bin.second;
 					if (!Best || (*Best)[0] < 0.02) return false;
 					OutAt = V3((*Best)[1] / (*Best)[0], (*Best)[2] / (*Best)[0], (*Best)[3] / (*Best)[0]);
+					if (OutFacing)
+					{
+						*OutFacing = V3((*Best)[4], (*Best)[5], (*Best)[6]).Unit(Axis == 0 ? V3(Sign, 0.0, 0.0) : V3(0.0, 0.0, Sign));
+					}
 					return true;
 				};
 				int RoofPart = PartIndex("turret");
 				if (RoofPart < 0 || Parts[static_cast<size_t>(RoofPart)].Body < 0) RoofPart = PartIndex("hull");
-				V3 At;
-				if (Plate(RoofPart, 2, 1.0, 0.3, At)) AddMark(Parts[static_cast<size_t>(RoofPart)].Body, At, V3(0.0, 0.0, 1.0), 0.3, V3(1.0, 0.0, 0.0));
 				const int BackPart = PartIndex("hull");
-				if (Plate(BackPart, 0, -1.0, 0.25, At)) AddMark(Parts[static_cast<size_t>(BackPart)].Body, At, V3(-1.0, 0.0, 0.0), 0.25, V3(0.0, 0.0, 1.0));
+				V3 At;
+				if (!D.bRealMarks)
+				{
+					if (Plate(RoofPart, 2, 1.0, 0.3, At, 0.03, nullptr)) AddMark(Parts[static_cast<size_t>(RoofPart)].Body, At, V3(0.0, 0.0, 1.0), 0.3, V3(1.0, 0.0, 0.0));
+					if (Plate(BackPart, 0, -1.0, 0.25, At, 0.03, nullptr)) AddMark(Parts[static_cast<size_t>(BackPart)].Body, At, V3(-1.0, 0.0, 0.0), 0.25, V3(0.0, 0.0, 1.0));
+				}
+				else
+				{
+					// With marks at their real size (the art director's rulings of 26 November 2026, 18:22Z), settled on
+					// the near level and kept for the far one, each painted onto her skin as her side marks are above:
+					// her BACK plate's mark comes down by her sides' rule ("one tank, one size on her upright plates"):
+					// half as big again as her captor's mark at its real size, never over three quarters of the plate's
+					// height, 5 cm clear of its edges and of anything that stands proud of it. Her ROOF's stays large,
+					// bounded: it is an air mark, and a captured vehicle is the one whose shape lies to whoever looks
+					// down on her. At most 0.6 m across, never over three quarters of the clear plate's shorter side,
+					// 5 cm clear of hatches and edges. Where the plate takes no mark of the size wanted, the largest of
+					// a few smaller ones it does take; but none under a quarter of a metre across, back or roof (her
+					// rulings of 27 November 2026, the floor below).
+					if (Level == 0)
+					{
+						// (her plate's whole run through a place, along the mark's up or across it, and the way from the place
+						// to that run's middle; 0 where the place finds no skin under it)
+						auto CaptorRun = [&](int BodyIx, const V3& Place, const V3& Facing, bool bSideways, V3& ToMiddle) {
+							const Body& Bo = Bodies[static_cast<size_t>(BodyIx)];
+							ToMiddle = V3(0.0, 0.0, 0.0);
+							return PlateHigh(Bo.Near, Bo.Pivot, Place, Facing, Members[static_cast<size_t>(BodyIx)].size(), &ToMiddle, bSideways);
+						};
+							CaptorRoof = CaptorPlate();
+							CaptorBack = CaptorPlate();
+							// The largest mark her plate takes whole, and where on it. Her plate: the biggest run of flat skin of the part
+							// that faces the way wanted, by area, among those within half a metre of the very top or back (flat: each
+							// piece of it within some 8 degrees of the piece it joins, so a dome or a lid moulded onto the plate is not
+							// the plate). Every place on it, some 5 cm apart, is asked two things. How far, across the plate's own flat,
+							// to the nearest thing of hers that stands proud of it there: another part of hers level with it or above (a
+							// hatch, a cupola, a ventilator, an exhaust), or her own part's skin 15 mm or more above it. And how far to
+							// the plate's edge, along the mark's up and across it. An air mark (her roof) takes three quarters of the
+							// nearest of these and keeps 5 cm clear of it; an upright one (her back) at most three quarters of the
+							// plate's height, 5 cm clear of its edges and of whatever stands proud. The place that takes the largest
+							// mark is kept; among those within half a centimetre of it the one nearest her middle line, then nearest
+							// the plate's own middle.
+							// (As first built, 26 November 2026, the place was the middle of the plate's clear pieces, which is not itself
+							// a clear place: a T-34's roof mark lay between her two hatches and under their rims.)
+							auto CaptorFind = [&](int PartIx, int Axis, double Sign, double Cap, bool bAirMark, CaptorPlate& Found) {
+								Found = CaptorPlate();
+								if (PartIx < 0 || Parts[static_cast<size_t>(PartIx)].Body < 0 || Cap <= 0.05)
+								{
+									return;
+								}
+								const int BodyIx = Parts[static_cast<size_t>(PartIx)].Body;
+								auto Outward = [Axis, Sign](const V3& P) { return Sign * (Axis == 0 ? P.X : P.Z); };
+								auto RawPoint = [&](uint32_t I) { return V3(Raw.Points[I * 3], Raw.Points[I * 3 + 1], Raw.Points[I * 3 + 2]); };
+								// (a triangle with its shortest side from its first corner to its third, so a grid laid along its first two
+								// sides is as even on a sliver as on a square one)
+								auto ShortLast = [](V3& A, V3& B, V3& C) {
+									const double AB = (B - A).Length(), BC = (C - B).Length(), CA = (A - C).Length();
+									if (AB <= BC && AB <= CA)
+									{
+										// (A to B the shortest: B, C, A)
+										const V3 Was = A;
+										A = B;
+										B = C;
+										C = Was;
+									}
+									else if (BC <= AB && BC <= CA)
+									{
+										// (B to C the shortest: C, A, B)
+										const V3 Was = C;
+										C = B;
+										B = A;
+										A = Was;
+									}
+								};
+								struct CaptorFlat
+								{
+									V3 A, B, C, Nm;
+									double Area = 0.0;
+									size_t Tri = 0;
+									uint32_t Ix[3] = { 0, 0, 0 };
+								};
+								std::vector<CaptorFlat> Flats;
+								double Outmost = -1e9;
+								for (size_t T = 0; T + 2 < Raw.Triangles.size(); T += 3)
+								{
+									const uint32_t I0 = Raw.Triangles[T], I1 = Raw.Triangles[T + 1], I2 = Raw.Triangles[T + 2];
+									if (Raw.Parts[I0] != PartIx || Raw.Parts[I1] != PartIx || Raw.Parts[I2] != PartIx)
+									{
+										continue;
+									}
+									CaptorFlat Fl;
+									Fl.A = RawPoint(I0);
+									Fl.B = RawPoint(I1);
+									Fl.C = RawPoint(I2);
+									const V3 Cr = (Fl.B - Fl.A).Cross(Fl.C - Fl.A);
+									Fl.Area = 0.5 * Cr.Length();
+									if (Fl.Area < 1e-7)
+									{
+										continue;
+									}
+									Fl.Nm = Cr * (0.5 / Fl.Area);
+									if (Outward(Fl.Nm) < 0.8)
+									{
+										continue;
+									}
+									Fl.Tri = T / 3;
+									Fl.Ix[0] = I0;
+									Fl.Ix[1] = I1;
+									Fl.Ix[2] = I2;
+									Flats.push_back(Fl);
+									Outmost = std::max(Outmost, Outward((Fl.A + Fl.B + Fl.C) * (1.0 / 3.0)));
+								}
+								Flats.erase(std::remove_if(Flats.begin(), Flats.end(), [&](const CaptorFlat& Fl) { return Outward((Fl.A + Fl.B + Fl.C) * (1.0 / 3.0)) < Outmost - 0.5; }), Flats.end());
+								if (Flats.empty())
+								{
+									return;
+								}
+								// (the pieces that join: two that share a corner, to half a millimetre, and face within some 8 degrees)
+								using CaptorCorner = std::array<long long, 3>;
+								auto CornerOf = [](const V3& P) { return CaptorCorner{ std::llround(P.X * 2000.0), std::llround(P.Y * 2000.0), std::llround(P.Z * 2000.0) }; };
+								std::map<CaptorCorner, std::vector<size_t>> Welded;
+								for (size_t F = 0; F < Flats.size(); ++F)
+								{
+									for (const V3& P : { Flats[F].A, Flats[F].B, Flats[F].C })
+									{
+										Welded[CornerOf(P)].push_back(F);
+									}
+								}
+								std::vector<size_t> Root(Flats.size());
+								for (size_t F = 0; F < Flats.size(); ++F)
+								{
+									Root[F] = F;
+								}
+								auto RootOf = [&Root](size_t F) {
+									while (Root[F] != F)
+									{
+										Root[F] = Root[Root[F]];
+										F = Root[F];
+									}
+									return F;
+								};
+								for (const auto& Corner : Welded)
+								{
+									const std::vector<size_t>& Meet = Corner.second;
+									for (size_t I = 0; I < Meet.size(); ++I)
+									{
+										for (size_t J = I + 1; J < Meet.size(); ++J)
+										{
+											if (Flats[Meet[I]].Nm.Dot(Flats[Meet[J]].Nm) < 0.99)
+											{
+												continue;
+											}
+											const size_t Ra = RootOf(Meet[I]), Rb = RootOf(Meet[J]);
+											if (Ra != Rb)
+											{
+												Root[std::max(Ra, Rb)] = std::min(Ra, Rb);
+											}
+										}
+									}
+								}
+								std::vector<double> Areas(Flats.size(), 0.0);
+								for (size_t F = 0; F < Flats.size(); ++F)
+								{
+									Areas[RootOf(F)] += Flats[F].Area;
+								}
+								size_t Biggest = 0;
+								for (size_t F = 1; F < Flats.size(); ++F)
+								{
+									if (Areas[F] > Areas[Biggest])
+									{
+										Biggest = F;
+									}
+								}
+								if (Areas[Biggest] < 0.02)
+								{
+									return;
+								}
+								// (the plate's rim: every side of a piece of it that no other piece of it shares, corner for corner)
+								std::map<std::pair<CaptorCorner, CaptorCorner>, int> SidesShared;
+								auto SideOf = [&CornerOf](const V3& P, const V3& Q) {
+									const CaptorCorner Cp = CornerOf(P), Cq = CornerOf(Q);
+									return Cp < Cq ? std::make_pair(Cp, Cq) : std::make_pair(Cq, Cp);
+								};
+								struct CaptorRim
+								{
+									V3 A, B;
+								};
+								std::vector<CaptorRim> Rim;
+								for (int Pass = 0; Pass < 2; ++Pass)
+								{
+									for (size_t F = 0; F < Flats.size(); ++F)
+									{
+										if (RootOf(F) != Biggest)
+										{
+											continue;
+										}
+										const V3 Corners[3] = { Flats[F].A, Flats[F].B, Flats[F].C };
+										for (int K = 0; K < 3; ++K)
+										{
+											const V3& P = Corners[K];
+											const V3& Q = Corners[(K + 1) % 3];
+											if (Pass == 0)
+											{
+												++SidesShared[SideOf(P, Q)];
+											}
+											else if (SidesShared[SideOf(P, Q)] == 1)
+											{
+												Rim.push_back({ P, Q });
+											}
+										}
+									}
+								}
+								// (whatever of hers might stand proud of the plate: every point of hers not of the plate itself, and a grid
+								// 25 mm apart over every triangle of hers wider than that, so a broad flat lid counts across its whole face;
+								// never a part this month's swaps leave undrawn, which stands nowhere. Only what could lie within reach of a
+								// place asked: no further across the plate's flat than a mark of the size wanted is bounded by, from a place
+								// on the plate or eased 40 cm off it at most. The plate leans no more than some 37 degrees from the way it is
+								// asked to face, so nothing lower than six tenths of that reach below its own lowest corner stands proud of
+								// it there. As first built the cut was 56 cm below the part's outermost piece, which a deep or leaning plate
+								// reaches past.)
+								std::vector<char> OfPlate(Raw.Triangles.size() / 3, 0), OfPlatePoint(N, 0);
+								double Lowest = 1e9;
+								for (size_t F = 0; F < Flats.size(); ++F)
+								{
+									if (RootOf(F) == Biggest)
+									{
+										OfPlate[Flats[F].Tri] = 1;
+										for (const uint32_t I : Flats[F].Ix)
+										{
+											OfPlatePoint[I] = 1;
+										}
+										for (const V3& P : { Flats[F].A, Flats[F].B, Flats[F].C })
+										{
+											Lowest = std::min(Lowest, Outward(P));
+										}
+									}
+								}
+								struct CaptorStander
+								{
+									V3 P;
+									bool bOwn = false;
+								};
+								std::vector<CaptorStander> Standers;
+								const double Within = bAirMark ? std::max(Cap / 0.75, Cap + 0.05) : Cap + 0.05;
+								const double Floor = Lowest - 0.6 * (Within + 0.4) - 0.02;
+								for (size_t K = 0; K < N; ++K)
+								{
+									const V3 P = RawPoint(static_cast<uint32_t>(K));
+									if (!OfPlatePoint[K] && Outward(P) > Floor && Parts[static_cast<size_t>(Raw.Parts[K])].Body >= 0)
+									{
+										Standers.push_back({ P, Raw.Parts[K] == PartIx });
+									}
+								}
+								for (size_t T = 0; T + 2 < Raw.Triangles.size(); T += 3)
+								{
+									if (OfPlate[T / 3])
+									{
+										continue;
+									}
+									const uint32_t I0 = Raw.Triangles[T];
+									V3 A = RawPoint(I0), B = RawPoint(Raw.Triangles[T + 1]), C = RawPoint(Raw.Triangles[T + 2]);
+									if (Parts[static_cast<size_t>(Raw.Parts[I0])].Body < 0 || (Outward(A) <= Floor && Outward(B) <= Floor && Outward(C) <= Floor))
+									{
+										continue;
+									}
+									ShortLast(A, B, C);
+									const int CutsU = std::max(1, static_cast<int>(std::ceil((B - A).Length() / 0.025)));
+									const int CutsV = std::max(1, static_cast<int>(std::ceil((C - A).Length() / 0.025)));
+									if (CutsU == 1 && CutsV == 1)
+									{
+										continue;
+									}
+									const bool bOwn = Raw.Parts[I0] == PartIx;
+									for (int I = 0; I <= CutsU; ++I)
+									{
+										for (int J = 0; J <= CutsV; ++J)
+										{
+											const double U = static_cast<double>(I) / CutsU, V = static_cast<double>(J) / CutsV;
+											if (U + V > 1.0 + 1e-9)
+											{
+												break;
+											}
+											const V3 P = A + (B - A) * U + (C - A) * V;
+											if (Outward(P) > Floor)
+											{
+												Standers.push_back({ P, bOwn });
+											}
+										}
+									}
+								}
+								// (the places asked, each with how far the nearest proud thing is across the plate's flat there; the mark
+								// that distance alone would let it take, which no place can better; and the mark it likely takes, the
+								// plate's rim read for its edges)
+								struct CaptorSpot
+								{
+									V3 P, Nm;
+									double Clear = 0.0, Bound = 0.0, Likely = 0.0, FromMiddle = 0.0;
+								};
+								std::vector<CaptorSpot> Spots;
+								V3 Middle;
+								double Summed = 0.0;
+								for (size_t F = 0; F < Flats.size(); ++F)
+								{
+									if (RootOf(F) != Biggest)
+									{
+										continue;
+									}
+									const CaptorFlat& Fl = Flats[F];
+									Middle += (Fl.A + Fl.B + Fl.C) * (Fl.Area / 3.0);
+									Summed += Fl.Area;
+									V3 A = Fl.A, B = Fl.B, C = Fl.C;
+									ShortLast(A, B, C);
+									const int CutsU = std::max(1, static_cast<int>(std::ceil((B - A).Length() / 0.05)));
+									const int CutsV = std::max(1, static_cast<int>(std::ceil((C - A).Length() / 0.05)));
+									for (int I = 0; I < CutsU; ++I)
+									{
+										for (int J = 0; J < CutsV; ++J)
+										{
+											const double U = (I + 1.0 / 3.0) / CutsU, V = (J + 1.0 / 3.0) / CutsV;
+											if (U + V > 1.0)
+											{
+												break;
+											}
+											CaptorSpot Sp;
+											Sp.P = A + (B - A) * U + (C - A) * V;
+											Sp.Nm = Fl.Nm;
+											Spots.push_back(Sp);
+										}
+									}
+								}
+								Middle = Middle * (1.0 / Summed);
+								// (how far the nearest proud thing is from a place, across the plate's flat there; no further than bounds a
+								// mark of the size wanted, which is all that is asked of it. The things are read in order of how far to her
+								// side of the place they lie, nearest first either way, and no further out than the nearest found so far:
+								// a thing lies at least as far from the place across the plate's flat as it does to her side, less only
+								// what the plate leans to her side over the thing's height, which is under her own length.)
+								std::sort(Standers.begin(), Standers.end(), [](const CaptorStander& L, const CaptorStander& G) { return L.P.Y < G.P.Y; });
+								double Span = 1.0;
+								{
+									V3 Least(1e9, 1e9, 1e9), Greatest(-1e9, -1e9, -1e9);
+									for (size_t K = 0; K < N; ++K)
+									{
+										const V3 P = RawPoint(static_cast<uint32_t>(K));
+										Least = V3(std::min(Least.X, P.X), std::min(Least.Y, P.Y), std::min(Least.Z, P.Z));
+										Greatest = V3(std::max(Greatest.X, P.X), std::max(Greatest.Y, P.Y), std::max(Greatest.Z, P.Z));
+									}
+									Span += (Greatest - Least).Length();
+								}
+								auto ClearAt = [&Standers, Within, Span](const V3& P, const V3& Nm) {
+									double Least2 = Within * Within;
+									const double Leans = std::fabs(Nm.Y) * Span;
+									auto Read = [&](const CaptorStander& St) {
+										const V3 Dv = St.P - P;
+										const double Above = Dv.Dot(Nm);
+										if (Above > (St.bOwn ? 0.015 : -0.01))
+										{
+											Least2 = std::min(Least2, Dv.Dot(Dv) - Above * Above);
+										}
+									};
+									const size_t From = static_cast<size_t>(std::lower_bound(Standers.begin(), Standers.end(), P.Y, [](const CaptorStander& St, double Y) { return St.P.Y < Y; }) - Standers.begin());
+									for (size_t K = From; K < Standers.size(); ++K)
+									{
+										const double Aside = Standers[K].P.Y - P.Y - Leans;
+										if (Aside > 0.0 && Aside * Aside >= Least2)
+										{
+											break;
+										}
+										Read(Standers[K]);
+									}
+									for (size_t K = From; K > 0; --K)
+									{
+										const double Aside = P.Y - Standers[K - 1].P.Y - Leans;
+										if (Aside > 0.0 && Aside * Aside >= Least2)
+										{
+											break;
+										}
+										Read(Standers[K - 1]);
+									}
+									return std::sqrt(std::max(Least2, 0.0));
+								};
+								// (the rule above: the mark a place takes, of the plate's whole run through it along the mark's up, how far
+								// its edge is along the mark's up and across it, and how far the nearest proud thing)
+								auto RuleOf = [Cap, bAirMark](double TallRun, double TallEdge, double WideEdge, double Clear) {
+									if (bAirMark)
+									{
+										const double Nearest = std::min({ Clear, TallEdge, WideEdge });
+										return std::min({ Cap, 0.75 * Nearest, Nearest - 0.05 });
+									}
+									return std::min({ Cap, 0.375 * TallRun, TallEdge - 0.05, WideEdge - 0.05, Clear - 0.05 });
+								};
+								// (the mark a place takes, her skin itself asked for the plate's edges through the place; 0 where the place
+								// finds no skin under it)
+								auto TakesAt = [&](const V3& P, const V3& Nm, double Clear) {
+									V3 ToTallMid, ToWideMid;
+									const double TallRun = CaptorRun(BodyIx, P, Nm, false, ToTallMid);
+									if (TallRun <= 0.0)
+									{
+										return 0.0;
+									}
+									const double WideRun = CaptorRun(BodyIx, P, Nm, true, ToWideMid);
+									if (WideRun <= 0.0)
+									{
+										return 0.0;
+									}
+									return RuleOf(TallRun, TallRun / 2.0 - ToTallMid.Length(), WideRun / 2.0 - ToWideMid.Length(), Clear);
+								};
+								// (the mark a place likely takes: the same rule, the plate's rim read for its edges in place of her skin. Only
+								// to choose which places her skin is asked about first: her skin may run on past the rim, onto a piece that
+								// joins the plate at a gentle angle.)
+								auto LikelyAt = [&Rim, &RuleOf](const V3& P, const V3& Nm, double Clear) {
+									const V3 Hint = std::fabs(Nm.Z) > 0.8 ? V3(1.0, 0.0, 0.0) : V3(0.0, 0.0, 1.0);
+									const V3 Along = (Hint - Nm * Nm.Dot(Hint)).Unit(V3(0.0, 0.0, 1.0));
+									const V3 Athwart = Along.Cross(Nm).Unit(V3(0.0, 1.0, 0.0));
+									// (to the rim up, down, and either way across: a metre at most, as her skin is asked)
+									double Reaches[4] = { 1.0, 1.0, 1.0, 1.0 };
+									for (const CaptorRim& Rm : Rim)
+									{
+										const V3 Da = Rm.A - P, Db = Rm.B - P;
+										const double Au = Da.Dot(Along), Av = Da.Dot(Athwart), Bu = Db.Dot(Along), Bv = Db.Dot(Athwart);
+										if ((Av <= 0.0) != (Bv <= 0.0))
+										{
+											const double Hit = Au + (Bu - Au) * (Av / (Av - Bv));
+											double& Reach = Reaches[Hit >= 0.0 ? 0 : 1];
+											Reach = std::min(Reach, std::fabs(Hit));
+										}
+										if ((Au <= 0.0) != (Bu <= 0.0))
+										{
+											const double Hit = Av + (Bv - Av) * (Au / (Au - Bu));
+											double& Reach = Reaches[Hit >= 0.0 ? 2 : 3];
+											Reach = std::min(Reach, std::fabs(Hit));
+										}
+									}
+									return RuleOf(Reaches[0] + Reaches[1], std::min(Reaches[0], Reaches[1]), std::min(Reaches[2], Reaches[3]), Clear);
+								};
+								for (CaptorSpot& Sp : Spots)
+								{
+									Sp.Clear = ClearAt(Sp.P, Sp.Nm);
+									Sp.Bound = RuleOf(2.0, 1.0, 1.0, Sp.Clear);
+									Sp.Likely = LikelyAt(Sp.P, Sp.Nm, Sp.Clear);
+									Sp.FromMiddle = (Sp.P - Middle).Length();
+								}
+								// (of two places, the one nearer her middle line, to the centimetre; then nearer the plate's middle; then by
+								// place, so the same model always gives the same answer)
+								auto Nearer = [](const CaptorSpot& L, const CaptorSpot& G) {
+									const long long Ly = std::llround(std::fabs(L.P.Y) * 100.0), Gy = std::llround(std::fabs(G.P.Y) * 100.0);
+									if (Ly != Gy)
+									{
+										return Ly < Gy;
+									}
+									const long long Lm = std::llround(L.FromMiddle * 100.0), Gm = std::llround(G.FromMiddle * 100.0);
+									if (Lm != Gm)
+									{
+										return Lm < Gm;
+									}
+									if (L.P.X != G.P.X)
+									{
+										return L.P.X < G.P.X;
+									}
+									if (L.P.Y != G.P.Y)
+									{
+										return L.P.Y < G.P.Y;
+									}
+									return L.P.Z < G.P.Z;
+								};
+								// (the likeliest first: by the mark each likely takes, to the centimetre, then the nearer)
+								std::sort(Spots.begin(), Spots.end(), [&Nearer](const CaptorSpot& L, const CaptorSpot& G) {
+									const long long Ll = std::llround(L.Likely * 100.0), Gl = std::llround(G.Likely * 100.0);
+									if (Ll != Gl)
+									{
+										return Ll > Gl;
+									}
+									return Nearer(L, G);
+								});
+								// (her skin asked about the likeliest one after another, a hundred or so at most; never about a place the proud
+								// things alone keep from taking a larger mark than the largest found. As first built the places were asked in
+								// the order of what the proud things alone allow, which on a roof with her hatches in its middle is its rim
+								// first: the hundred or so were spent there.)
+								struct CaptorAnswer
+								{
+									double Size = 0.0;
+									size_t Spot = 0;
+								};
+								std::vector<CaptorAnswer> Answers;
+								double Most = 0.0;
+								for (size_t K = 0; K < Spots.size() && Answers.size() < 128; ++K)
+								{
+									if (Spots[K].Bound <= 0.05 || Spots[K].Bound <= Most + 0.005)
+									{
+										continue;
+									}
+									const double Size = TakesAt(Spots[K].P, Spots[K].Nm, Spots[K].Clear);
+									Answers.push_back({ Size, K });
+									Most = std::max(Most, Size);
+								}
+								// (kept: of the places that take the largest mark found, or one within half a centimetre of it, the nearer)
+								size_t Kept = Spots.size();
+								for (const CaptorAnswer& An : Answers)
+								{
+									if (An.Size > 0.0 && An.Size >= Most - 0.005 && (Kept == Spots.size() || Nearer(Spots[An.Spot], Spots[Kept])))
+									{
+										Kept = An.Spot;
+										Found.Size = An.Size;
+										Found.At = Spots[An.Spot].P;
+										Found.Facing = Spots[An.Spot].Nm;
+									}
+								}
+								// (then the place is eased about on the plate, 2 cm and then 1 cm at a time along the mark's up, across it and
+								// aslant, each time the way that lets it take the largest mark, for as long as one does: the places asked lie
+								// 5 cm apart, and the best lies between. Aslant too: in a corner the mark is bounded by two edges at once, and
+								// a move along either alone gains nothing.)
+								if (Found.Size > 0.0 && Found.Size < Cap)
+								{
+									const V3 Fc = Found.Facing;
+									const V3 Hint = std::fabs(Fc.Z) > 0.8 ? V3(1.0, 0.0, 0.0) : V3(0.0, 0.0, 1.0);
+									const V3 Upright = (Hint - Fc * Fc.Dot(Hint)).Unit(V3(0.0, 0.0, 1.0));
+									const V3 Sideways = Upright.Cross(Fc).Unit(V3(0.0, 1.0, 0.0));
+									const V3 Slant = (Upright + Sideways) * std::sqrt(0.5), Aslant = (Upright - Sideways) * std::sqrt(0.5);
+									for (const double Pace : { 0.02, 0.01 })
+									{
+										for (int Moves = 0; Moves < 12; ++Moves)
+										{
+											V3 Better = Found.At;
+											double BetterSize = Found.Size;
+											for (const V3& Way : { Upright, -Upright, Sideways, -Sideways, Slant, -Slant, Aslant, -Aslant })
+											{
+												const V3 P = Found.At + Way * Pace;
+												const double Size = TakesAt(P, Fc, ClearAt(P, Fc));
+												if (Size > BetterSize + 1e-6)
+												{
+													BetterSize = Size;
+													Better = P;
+												}
+											}
+											if (BetterSize <= Found.Size)
+											{
+												break;
+											}
+											Found.Size = BetterSize;
+											Found.At = Better;
+										}
+									}
+								}
+							};
+							CaptorFind(RoofPart, 2, 1.0, 0.3, true, CaptorRoof);
+							const double Real = MarkReal(CaptorKind, Kind, R["role"].Str(), Name, false);
+							CaptorFind(BackPart, 0, -1.0, Real > 0.0 ? 1.5 * Real : 0.25, false, CaptorBack);
+						// Each has a floor (the art director's rulings of 27 November 2026, "one tank, one floor"): under a
+						// quarter of a metre across, her smallest captor's mark at its real size, NO mark on that plate. Smaller, a
+						// back mark is a speck low in a corner of her plate and reads as a blemish, and a roof mark is a speck from
+						// the air as surely; her sides' marks and her captor's coat carry her. The floor is for the mark as
+						// painted, so the painting keeps it too where her skin would take the mark only smaller.
+						const double MarkLeast = 0.125;
+						for (CaptorPlate* Speck : { &CaptorRoof, &CaptorBack })
+						{
+							if (Speck->Size < MarkLeast)
+							{
+								*Speck = CaptorPlate();
+							}
+						}
+						for (int Which = 0; Which < 2; ++Which)
+						{
+							CaptorPlate& Pl = Which == 0 ? CaptorRoof : CaptorBack;
+							const int PartIx = Which == 0 ? RoofPart : BackPart;
+							double Sized = 1.0;
+							if (Pl.Size > 0.0 && PaintCaptor(Parts[static_cast<size_t>(PartIx)].Body, Pl.At, Pl.Facing, Pl.Size, CaptorDust, 1000 + static_cast<uint64_t>(Which), &Sized, MarkLeast) > 0)
+							{
+								Pl.Size *= Sized;
+								Mark Laid;
+								Laid.Tag = Which == 0 ? "_roof" : "_back";
+								Laid.At = Pl.At;
+								Laid.Facing = Pl.Facing;
+								Laid.Radius = Pl.Size;
+								Laid.Part = PartIx;
+								Laid.Dust = CaptorDust;
+								Painted.push_back(Laid);
+								PaintedMade.push_back(0);
+							}
+							else
+							{
+								Pl.Size = 0.0;
+							}
+						}
+					}
+					else
+					{
+						if (CaptorRoof.Size > 0.0) PaintCaptor(Parts[static_cast<size_t>(RoofPart)].Body, CaptorRoof.At, CaptorRoof.Facing, CaptorRoof.Size, CaptorDust, 1000, nullptr, 0.0);
+						if (CaptorBack.Size > 0.0) PaintCaptor(Parts[static_cast<size_t>(BackPart)].Body, CaptorBack.At, CaptorBack.Facing, CaptorBack.Size, CaptorDust, 1001, nullptr, 0.0);
+					}
+				}
 			}
 
 			// National marks (release 2, Dress::bMarks, "-TheaterLandMarks"; Brian, 24 November, the tanks' country
@@ -4568,10 +5952,10 @@ namespace LandKit
 			{
 				// (release 2, the country's own machines: a country's own mark, in every year, where the game has none for it)
 				const bool bOwnMark = !D.Own.Mark.empty();
-				const std::string MarkKind = bOwnMark ? std::string("own") : MarkWorn(D.Nation, D.Year, D.Month, R["mark_months"]);
+				const std::string MarkKind = bOwnMark ? std::string("own") : MarkWorn(D.Nation, D.Year, D.Month, R["mark_months"], D.bAnyYear, D.bAllMarks, D.bNewMarks);
 				std::vector<MarkPiece> Pieces;
 				if (bOwnMark) OwnPieces(D.Own.Mark, Pieces);
-				else MarkPieces(MarkKind, Pieces);
+				else MarkPieces(MarkKind, Pieces, D.bRealMarks);
 				if (Level == 0 && !Pieces.empty())
 				{
 					// Where her owner's army painted it (the art director's mends of 24 November): her file's places, but
@@ -4651,9 +6035,122 @@ namespace LandKit
 					Skin.Count = Members[static_cast<size_t>(Pt.Body)].size();
 					Skin.DustColour = bFileDust ? DustColour : Dust;
 					// (a file that gives no dust for its mark: as dusty as the files' middling marks, 45)
-					const size_t Added = PaintMark(Level == 0 ? Bo.Near : Bo.Far, Bo.Pivot, Pieces, Mk.At, Mk.Facing, Mk.Radius * (bCaptured ? 1.5 : 1.0),
-						Mk.Dust > 0.0 ? Mk.Dust : 45.0, Level == 0 ? 0.03 : 0.12, Level == 0 ? 0.004 : 0.012, Mix(I + 1, static_cast<uint64_t>(Level) + 1, 0x4D41524Bull),
-						Skin, MarkByHand(MarkKind), Level == 0 && PaintedMade[I]);
+					const double DustWord = Mk.Dust > 0.0 ? Mk.Dust : 45.0;
+					const uint64_t MarkSeed = Mix(I + 1, static_cast<uint64_t>(Level) + 1, 0x4D41524Bull);
+					size_t Added = 0;
+					bool bSized = false;
+					if (D.bRealMarks && !bCaptured)
+					{
+						// Marks at their real size (Dress::bRealMarks; Brian, 26 November 2026: "the tank markings are way
+						// to big"; the art director's rules of 17:24Z). Her mark's kind has one real size (MarkReal): a
+						// place in her file that is larger takes it, a smaller one keeps its own, and none grows but the
+						// British flash on a tank, 18 inches by 10 wherever one plate takes the whole of it. One of the
+						// thirty-eight nations' own marks, which have no record, takes no more than half the height of
+						// the plate it lies on. Every mark stands 5 cm clear of its plate's edge or is moved or made
+						// smaller (PaintMark's Clear), and its flakes are a tenth of it at most. The sizes "allmarks"
+						// tried are not used with it. Settled on the near level; the far one and whoever reads her places
+						// take the size from there.
+						if (Level == 0)
+						{
+							const double Real = MarkReal(MarkKind, Kind, R["role"].Str(), Name, Mk.Facing.Z > 0.7);
+							double Want = Real > 0.0 ? std::min(Mk.Radius, Real) : Mk.Radius;
+							if (MarkKind.compare(0, 5, "mark ") == 0)
+							{
+								// (their marks are as high as they are wide: rings, a star, the chequer)
+								const double Tall = PlateHigh(Bo.Near, Bo.Pivot, Mk.At, Mk.Facing, Skin.Count);
+								if (Tall > 0.0)
+								{
+									Want = std::min(Want, Tall / 2.0 / 2.0);
+								}
+							}
+							if ((MarkKind == "flash" || MarkKind == "red flash") && Kind == "tank" && Real > Want)
+							{
+								double Sized = 1.0;
+								// (made larger than her file's place, so moved clear of a pistol port or a hatch's lip: StepMost)
+								Added = PaintMark(Bo.Near, Bo.Pivot, Pieces, Mk.At, Mk.Facing, Real, DustWord, 0.03, 0.004, MarkSeed, Skin, MarkByHand(MarkKind), true, nullptr, &Sized,
+									D.bAllMarks, 0.05, 0.085, 0.012);
+								if (Added > 0)
+								{
+									Want = Real * Sized;
+									bSized = true;
+								}
+							}
+							Painted[I].Radius = Want;
+						}
+						if (!bSized)
+						{
+							Added = PaintMark(Level == 0 ? Bo.Near : Bo.Far, Bo.Pivot, Pieces, Mk.At, Mk.Facing, Mk.Radius, DustWord, Level == 0 ? 0.03 : 0.12,
+								Level == 0 ? 0.004 : 0.012, MarkSeed, Skin, MarkByHand(MarkKind), Level == 0 && PaintedMade[I], nullptr, nullptr, D.bAllMarks, 0.05, 0.085);
+							bSized = true;
+						}
+					}
+					else if (D.bRealMarks)
+					{
+						// A captor the captured kit has no big mark for (the British, the Italians), with marks at their
+						// real size: his own mark stays large, half as big again as its real size and never over three
+						// quarters of the height of the plate it lies on, 5 cm clear of the plate's edge (the art
+						// director's ruling of 17:56Z). Settled on the near level, as above.
+						if (Level == 0)
+						{
+							const double Real = MarkReal(MarkKind, Kind, R["role"].Str(), Name, Mk.Facing.Z > 0.7);
+							double Want = 1.5 * (Real > 0.0 ? Real : Mk.Radius);
+							const double Tall = PlateHigh(Bo.Near, Bo.Pivot, Mk.At, Mk.Facing, Skin.Count);
+							if (Tall > 0.0)
+							{
+								// (the flash is ten eighteenths as high as it is wide; the others as high as wide)
+								const double Shape = MarkKind == "flash" || MarkKind == "red flash" ? 10.0 / 18.0 : 1.0;
+								Want = std::min(Want, 0.75 * Tall / 2.0 / Shape);
+							}
+							Painted[I].Radius = Want;
+						}
+						Added = PaintMark(Level == 0 ? Bo.Near : Bo.Far, Bo.Pivot, Pieces, Mk.At, Mk.Facing, Mk.Radius, DustWord, Level == 0 ? 0.03 : 0.12,
+							Level == 0 ? 0.004 : 0.012, MarkSeed, Skin, MarkByHand(MarkKind), Level == 0 && PaintedMade[I], nullptr, nullptr, D.bAllMarks, 0.05, 0.085);
+						bSized = true;
+					}
+					else if (D.bAllMarks && Level == 0 && !bCaptured)
+					{
+						// Marks that read (Dress::bAllMarks; the art director, 26 November 2026). The British flash is
+						// painted smaller than life at her files' places: tried at 1.4 times its true size (0.46 m wide
+						// by 0.29 high), then at true, the largest that lies whole on one plate, else at its place's size as
+						// before. One of the thirty-eight nations' ring marks on a tank is tried at 0.22 m, the least that
+						// reads, where her file's place is smaller (Poland's chequer is her place's own width). Where the
+						// plate takes neither, the place's own size: never left off.
+						const double FlashTrue = 0.46 / 2.0;
+						// (France's, Vichy's and the Free French roundel take the one size rule with them: the art director,
+						// 13:09Z. The kind "red roundel" is worn only with every nation's mark.)
+						const bool bRingMark = (MarkKind.compare(0, 5, "mark ") == 0 && MarkKind != "mark POL") || MarkKind == "red roundel";
+						std::vector<double> Tries;
+						if (MarkKind == "red flash")
+						{
+							Tries = { 1.4 * FlashTrue, FlashTrue };
+						}
+						else if (bRingMark && PartIndex("turret") >= 0)
+						{
+							Tries = { 0.22 };
+						}
+						for (const double Try : Tries)
+						{
+							if (Try <= Mk.Radius)
+							{
+								continue;
+							}
+							double Sized = 1.0;
+							Added = PaintMark(Bo.Near, Bo.Pivot, Pieces, Mk.At, Mk.Facing, Try, DustWord, 0.03, 0.004, MarkSeed, Skin, MarkByHand(MarkKind), true, nullptr, &Sized, true);
+							if (Added > 0)
+							{
+								// (the far level, and whoever reads her places, at the size it was painted)
+								Painted[I].Radius = Try * Sized;
+								bSized = true;
+								break;
+							}
+						}
+					}
+					if (!bSized)
+					{
+						Added = PaintMark(Level == 0 ? Bo.Near : Bo.Far, Bo.Pivot, Pieces, Mk.At, Mk.Facing, Mk.Radius * (bCaptured ? 1.5 : 1.0), DustWord,
+							Level == 0 ? 0.03 : 0.12, Level == 0 ? 0.004 : 0.012, MarkSeed, Skin, MarkByHand(MarkKind), Level == 0 && PaintedMade[I], nullptr, nullptr,
+							D.bAllMarks);
+					}
 					Kept[I] = Added > 0 || !(Level == 0 && PaintedMade[I]) ? 1 : 0;
 				}
 				if (Level == 0)
@@ -7892,6 +9389,10 @@ namespace LandKit
 			D.FieldDust[I] = FieldDust[I];
 		}
 		D.bBurntCoat = bBurntCoat;
+		D.bAnyYear = bAnyYear;
+		D.bAllMarks = bAllMarks;
+		D.bNewMarks = bNewMarks;
+		D.bRealMarks = bRealMarks;
 		D.bOpenHatches = bOpenHatches;
 		D.ColourKept = ColourKept;
 		if (OwnCoat)

@@ -6702,6 +6702,33 @@ void ALandBattle::MakeArmour()
 	bShadeRings = ArmourInk.IsValid() && ShadeRing != 0;
 	UE_LOG(LogTheater, Display, TEXT("Land battle: from the general's height the vehicles' footprint shade is %s"),
 		bShadeRings ? TEXT("a soft ring round each (-TheaterLandShadeRing=0 off)") : TEXT("the whole shade, 1.4 times as big"));
+	// Paint and marks the same in every year (release 2, on trial: "-TheaterLandTrial=anyyear", off until the art
+	// director and a Mac reading pass; Brian, 26 November 2026: "have the paint be on it regardless of the year", and
+	// the art director's ruling of the same day): no vehicle's coat or mark is chosen by the battle's month (LandKit's
+	// Dress::bAnyYear). A British tank wears her flash in 1940, a German one her grey in 1944, and only the ground
+	// changes a coat (the desert's). "-TheaterLandNoAnyYear" off whatever the trial.
+	Armour->bAnyYear = LandParts::OnTrial("anyyear") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoAnyYear"));
+	UE_LOG(LogTheater, Log, TEXT("Land battle: paint and marks in every year %s"), Armour->bAnyYear ? TEXT("ON (-TheaterLandTrial=anyyear, release 2): no coat or mark by the battle's month") : TEXT("off (by the month, as before)"));
+	// Every nation's mark, and marks that read (release 2, on trial: "-TheaterLandTrial=allmarks", off until the art
+	// director and a Mac reading pass; Brian, 26 November 2026: "i did a tank battle in the cairo and the british tank
+	// didn't have any" markings; the art director's paper of the same day; LandKit's Dress::bAllMarks). Thirty-eight
+	// more nations wear the mark the campaign map's pieces wear; the British flash is the map's own, red, white, red,
+	// as large as one plate takes, and its white rises on a sand coat. Three marks new to the game (Portugal's,
+	// China's, Venezuela's) wait on the historian behind a word of their own, "newmarks", which does nothing without
+	// "allmarks". "-TheaterLandNoAllMarks" off whatever the trial.
+	Armour->bAllMarks = LandParts::OnTrial("allmarks") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoAllMarks"));
+	Armour->bNewMarks = Armour->bAllMarks && LandParts::OnTrial("newmarks");
+	UE_LOG(LogTheater, Log, TEXT("Land battle: every nation's mark %s%s"), Armour->bAllMarks ? TEXT("ON (-TheaterLandTrial=allmarks, release 2): thirty-eight more nations' marks, the flash red, white, red") : TEXT("off (as before)"),
+		Armour->bNewMarks ? TEXT("; the three new marks ON (newmarks)") : TEXT(""));
+	// Marks at their real size (release 2, on trial: "-TheaterLandTrial=realmarks", off until the art director and a
+	// Mac reading pass; Brian, 26 November 2026: "the tank markings are way to big"; the art director's rules of
+	// 17:24Z the same day; LandKit's Dress::bRealMarks). Each kind of mark has one real size in metres (the German
+	// cross 0.25 m, the American star 15 inches on a medium tank, the British flash 18 inches by 10, a nation with
+	// no record 0.25 m and never over half her plate's height); a place in her file that is larger takes it and
+	// none grows but the flash. On its own it sizes the marks already in the game; with "allmarks" the thirty-eight
+	// nations' too, in place of the sizes that word tried. "-TheaterLandNoRealMarks" off whatever the trial.
+	Armour->bRealMarks = LandParts::OnTrial("realmarks") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoRealMarks"));
+	UE_LOG(LogTheater, Log, TEXT("Land battle: marks at their real size %s"), Armour->bRealMarks ? TEXT("ON (-TheaterLandTrial=realmarks, release 2): each mark at its wartime size in metres") : TEXT("off (as before)"));
 	std::string Error;
 	{
 		// How a pierced tank ends by the face struck (the modeller's measured odds: a rear hit on a Tiger or a Panther

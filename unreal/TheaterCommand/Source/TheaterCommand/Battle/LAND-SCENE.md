@@ -3807,6 +3807,40 @@ nothing of the enemy's size or works. The card, its odds and its words have not 
 - The red brown of the Germans' three-coloured tanks is a touch duller where the picture keeps more colour than Normandy's
   (`CalmCoat`).
 
+## One coat, every nation's mark, at its real size (release 2, on: rows `anyyear`, `allmarks`, `realmarks`)
+
+Brian, 26 November 2026: "i did a tank battle in the cairo and the british tank didn't have any marketing", "have the paint be on
+it regardless of the year", "the tank markings are way to big". All three were built, run on the Mac without a fault and passed by
+the art director by 27 November, and then left out: that evening's branch (926813194) never came into December's line. They came
+back on 26 December, commit by commit (d45ad1f0e, 82745ccf8, 430d38514, d239e7a32, 2cc5c164f, f8da32ddb, 3f4569699, 357f91bf6,
+6d851c6dc, ed8fa3542).
+
+- `anyyear`: no coat and no mark goes by the battle's month. Germany's vehicles are tank grey all war, sand yellow in the desert;
+  every other army wears the first coat and the first mark of its files. The ground still changes a coat, and the snow (`whitewash`).
+- `allmarks`: thirty-eight more nations wear their own mark, and the British flash is red, white, red, which holds its edge on
+  sand. A country with a mark from `ownmachines` keeps that one. Portugal, China and Venezuela wait behind the word `newmarks`.
+- `realmarks`: every mark as wide as crews painted it (the Panzer IV's cross 0.25 m, the flash 0.32 by 0.18 m); a captured vehicle's
+  new owner paints large (0.38 m) and on her back and roof too.
+- Before: `-TheaterLandNoAnyYear`, `-TheaterLandNoAllMarks`, `-TheaterLandNoRealMarks`. No material is rebuilt for them.
+- Test: `Tools/land_kit/run.sh`. Pictures: `Tools/land_armour/armour_picture`'s word `marks 1`; the film maker reads the same words.
+
+## Mud, not rust; helmets by the snow; a town on its crag (repairs without rows, 26 December)
+
+Five battles that nobody had filmed (Algiers, the Valdai, Maine, Monterrey, Pomerania) showed:
+
+- **Tanks red with rust.** The worn skin's rust ran down whole sides with the rain. It is a third of what it was, a stain at
+  bolts and edges (`LandArmourSkin.cpp`, `Also.x`), and the Americans' olive drab goes two thirds of the way back to the
+  army's own paint under any sun (`CalmCoat`); it had been mixed red for November's clean tanks.
+- **White helmets among olives.** A helmet's finish went by the month and the year; a white one now needs snow on the ground
+  (0.2), in any year and for any army (`Crowd::Impl::Wears`). What an army wore for some months only is as rare as they were
+  few. Winter dress stays in its trunk in the desert, the jungle and on the Mediterranean's shores while no snow lies
+  (`WinterDress`). Algiers, Spain and Portugal are the southern front (`FrontAt`). Test: `Tools/land_show/run.sh`, `worn.sh`.
+- **A hill town on a dome.** The Mediterranean's town hills are flat-topped crags with spurs and gullies (`LandMed`'s `HillPart`
+  and `CrestC`), and the ploughland's furrow pieces lie on ploughland only: in the wet winter's grass they read as planks.
+- **Straw on fire at sundown.** A dry land's straw and sand are gold by themselves: the last light lets less of their colour in
+  (`LandScape::Air::GradeLate`: 0.62 for the dry plains, 0.70 for the desert, 0.8 elsewhere).
+- The Americans' jackets, straps and packs are darker, and southern tile roofs less red.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as
