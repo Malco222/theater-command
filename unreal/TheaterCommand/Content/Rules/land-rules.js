@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 0e510a620 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 4eef61186 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -14664,7 +14664,7 @@
      */
     killer(by2, v, at, shellAt) {
       const t = this.b.t, tq = by2 ? this.squads.get(by2.id) : void 0;
-      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" || by2 && by2.kind !== "art" ? "mortar" : "gun" : "rifle";
+      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" || this.ownmortars && by2 && by2.kind !== "art" ? "mortar" : "gun" : "rifle";
       let from = [], blind = false;
       if (tq) {
         const shells = (x) => x.role === "tank" || x.role === "gun" || x.role === "mortar";
