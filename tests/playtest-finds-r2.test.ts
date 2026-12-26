@@ -344,7 +344,7 @@ describe('the BUILD board offers a corps at the size the country can raise (find
     expect(inf().label).toBe('Infantry corps, 2 divisions');
     expect(inf().act).toBe('home:raise:inf:2');
     expect(inf().ok, inf().why).toBe(true);
-    expect(inf().note).toMatch(/^Smaller than the usual corps of 3 divisions \([\d,]+\), which the reserve has not the men for\. /);
+    expect(inf().note).toMatch(/^Smaller than the usual corps of 3 divisions \([\d,]+\), which takes more men than the reserve has\. /);
   }, 240000);
 });
 

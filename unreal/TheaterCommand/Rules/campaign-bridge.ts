@@ -6811,7 +6811,7 @@ function provinceCard(id: number) {
         const here = !!o && o.at === id;
         const need = needsOf(s, kind);
         // (Release 2, lines.ts, behind the switch 'Quick building': a town whose lines are all at work.)
-        const short = r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} it needs` : quick(s) && me && !lineFree(s, me, kind, r) ? `${r.name} is busy with another unit` : `${r.name} is too steep for tanks to form up`;
+        const short = r.fac < need ? `${r.name} has ${r.fac < 1 ? 'no factory' : r.fac === 1 ? '1 factory' : `${r.fac} factories`}, and it takes ${need}` : quick(s) && me && !lineFree(s, me, kind, r) ? `${r.name} is busy with another unit` : `${r.name} is too steep for tanks to form up`;
         const why = !up ? 'It is not your month.'
           : !o ? 'It cannot be ordered now.'
             : o.poor && n ? `Needs ${shown(price).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.`
@@ -11128,7 +11128,7 @@ function townPage(s: Game, region: number): Page | null {
   return {
     id: `town:${region}`, title: `THE TOWN PLAN  \u00B7  ${t.town.toUpperCase()}`,
     headline: `${t.size === 'capital' ? 'The capital' : `A ${t.size}`}: ${n} building plot${n === 1 ? '' : 's'}, ${t.free ? `${t.free} free` : 'all taken'}`,
-    note: 'A town is a high street with a few empty lots: a village has one, a town two, a city three and the capital four. Each lot takes one kind of building, and each building can be raised two more levels. A lot once built on stays that kind.',
+    note: 'A town has room for a few buildings: a village has one plot, a town two, a city three and the capital four. Each plot takes one kind of building, and each building can be raised two more levels. A plot once built on stays that kind.',
     top: [
       { label: 'SHOW ON THE MAP', act: `goto:region:${region}`, ok: true, tip: 'Looks at the place on the map.' },
       // (Release 2, THE HOME FRONT) The way back to the board, where the game shows it.
@@ -11325,7 +11325,7 @@ function abroadPage(s: Game): Page | null {
     sections.push({
       heading: 'ARMS FROM ABROAD',
       text: sellers.length
-        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${surplusMonths(s, 'ftr')} months (fighters) or ${surplusMonths(s, 'arm')} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
+        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${surplusMonths(s, 'ftr') === surplusMonths(s, 'arm') ? monthsWords(surplusMonths(s, 'arm')) : `${surplusMonths(s, 'ftr')} months (fighters) or ${surplusMonths(s, 'arm')} months (tanks)`} later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
         : 'No great power sells from its old stocks now: every one is at war, or stands with your enemies.',
       rows,
     });
@@ -11771,7 +11771,7 @@ function homeBoard(s: Game): HomeBoard | null {
     try { small = boardSize(s, me.id, o, earns); } catch { small = null; }
     if (!small) return whole;
     const sized = `${small.divs} division${small.divs === 1 ? '' : 's'}`;
-    const far = !small.fullMen ? ', which the reserve has not the men for' : small.fullIn > 0 && Number.isFinite(small.fullIn) ? `, which is about ${small.fullIn === 1 ? 'a month' : `${small.fullIn} months`} of saving away` : small.fullIn > 0 ? ', which the treasury is not saving toward' : '';
+    const far = !small.fullMen ? ', which takes more men than the reserve has' : small.fullIn > 0 && Number.isFinite(small.fullIn) ? `, which is about ${small.fullIn === 1 ? 'a month' : `${small.fullIn} months`} of saving away` : small.fullIn > 0 ? ', which the treasury is not saving toward' : '';
     // (No men for the smallest either: how far off the men for one division are, as the reserve's own tile says it.)
     let wait = '';
     try { const m = pictureMen(s); if (m && m.oneIn > 0) wait = ` The men for one are about ${m.oneIn === 1 ? 'a month' : `${m.oneIn} months`} away.`; } catch { wait = ''; }
@@ -11834,6 +11834,16 @@ function homeBoard(s: Game): HomeBoard | null {
 // rules' own offers decide everything (raiseboard.ts); here it is put into the player's money and into words.
 
 /**
+ * What a factory that adds `gain` a month in peace adds once the country is at war: twice that where its industry runs at
+ * half speed, and for America, with a tenth of it on war work in 1939, ten times. (The reading of every sentence, 26
+ * December 2026: its card said "about twice that", and building at home looked a poor buy.)
+ */
+function moreAtWar(s: Game, nat: string, gain: number): string {
+  const share = warShare(s, nat);
+  return share < 0.33 ? `, and about ${Math.round(gain / Math.max(0.02, share)).toLocaleString('en-US')} once all your factories work for war` : ', and about twice that once the country is at war: at peace industry runs at half speed';
+}
+
+/**
  * Why a country with many factories has little to spend, in one line under the treasury (the playtest of 24 December: "America
  * is the poorest rich country, and the screen does not say why": 63 factories and 955 a turn, for a tenth of its industry is
  * on war work in 1939). Said while less than a third of it is, and only where the country has industry to speak of.
@@ -11842,7 +11852,7 @@ function warWorkWords(s: Game, nat: string): string {
   const share = Math.round(warShare(s, nat) * 100);
   if (share >= 33 || s.regions.reduce((t, r) => t + (r.ctrl === nat && r.owner === nat ? r.fac : 0), 0) < 10) return '';
   return s.nations[nat].atWar.length ? `Only ${share} in 100 of your factories are on war work so far. More of them turn to it every turn, and your income climbs with them.`
-    : `At peace only ${share} in 100 of your factories work for war, so money is short. More join as the war comes nearer, and all of them once you are in it.`;
+    : `At peace only ${share} in 100 of your factories work for war, so money is short. More join as the war comes nearer, and all of them within about two years of war.`;
 }
 
 /** What a press reads for a country attacked before its own first month, as Poland is in 1939. */
@@ -12325,8 +12335,8 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
   }));
   const n = h.counts.ready, worth = small.length || pictureWorth(s).best.length ? can.length : 0;
   return {
-    id: 'home', title: `${raising ? 'BUILD' : 'THE HOME FRONT'}  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}`,
-    headline: raising ? `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, ${h.net < 0 ? '−' : '+'}${cash(Math.abs(h.net))} a turn` : far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : worth === 1 ? 'one town is worth building in' : worth ? `${worth} towns are worth building in` : `${n === 1 ? 'one town' : `${n} towns`} can take a building, for small gains`}`,
+    id: 'home', title: `${raising ? 'BUILD' : 'THE HOME FRONT'}  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}${raising ? '  ·  A TURN IS A MONTH' : ''}`, // (the cards count in turns, MONEY and END MONTH in months)
+    headline: raising ? `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, ${h.net < 0 ? '−' : '+'}${cash(Math.abs(h.net))} a month` : far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : worth === 1 ? 'one town is worth building in' : worth ? `${worth} towns are worth building in` : `${n === 1 ? 'one town' : `${n} towns`} can take a building, for small gains`}`,
     note: 'Every town of yours, raising forces and everything on order, in one place. BUILD puts up the building your staff would choose for that town; TOWN PLAN shows every choice.',
     top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: hasTrade(s), tip: 'What the commerce of your towns is traded for.' }],
     sections: [
@@ -12485,7 +12495,7 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     cards.push({
       key: o.key, kind: 'works', pic: what === 'strip' ? 'field' : what, name: o.label, label: o.size ? o.size.toUpperCase() : 'WORKS',
       cost, months: o.months, gain, does,
-      tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ', and about twice that once the country is at war: at peace industry runs at half speed' : ''}.` : ''}${back ? ` It pays back in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
+      tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? moreAtWar(s, me.id, gain) : ''}.` : ''}${back ? ` It pays back in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
       ok: up && here && !o.why, poor: here && o.poor, why, when: open ? savedBy(s, money, net, cost).when : '',
       act: o.key, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false, repair: false, title: '',
     });
@@ -12906,7 +12916,7 @@ function menPage(s: Game): Page | null {
     rows.push({ nat: s.human, title: 'A wider call-up', lines: [could ? `${t.brings} ${t.costs}` : '', t.gone ?? '', why ?? '', kept ? 'Your ministers go on with it by themselves while the reserve is short.' : ''].filter(Boolean),
       buttons: [{ label: 'CALL UP MORE', act: 'men:wider', ok: !why, danger: true, tip: why ?? `${t.brings} ${t.costs} The next such call can go out ${WIDER.gap} months after. It cannot be undone, and you are asked twice.` },
         // (One order in place of the same press every three months.) While the country has nobody more to call there is nothing to go on with.
-        ...(kept || could || w.wants ? [{ label: kept ? 'STOP CALLING THEM UP' : 'KEEP CALLING THEM UP', act: `men:keep:${kept ? 0 : 1}`, ok: up, tip: !up ? 'It is not your month.' : kept ? 'Your ministers call up nobody more by themselves. Those who came stay with the colours.' : keepWords(w) }] : [])] });
+        ...(kept || could || w.wants ? [{ label: kept ? 'STOP CALLING THEM UP' : 'KEEP CALLING THEM UP', act: `men:keep:${kept ? 0 : 1}`, ok: up, tip: !up ? 'It is not your month.' : kept ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : keepWords(w) }] : [])] });
   }
   return {
     id: 'men', title: 'THE RESERVE OF MEN',
@@ -13342,7 +13352,7 @@ function everyMonth(s: Game): Page['sections'] {
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
     rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
-      ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay with the colours.' : 'It is not your month.' }] }] : [])],
+      ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])],
   }];
 }
 function staffPage(s: Game): Page | null {

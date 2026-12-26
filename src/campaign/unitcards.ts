@@ -436,7 +436,7 @@ export function whyNoRetrain(g: Game, c: Corps, to: Kind): string | null {
   if (!canRaiseKind(g, c.nat, r, to)) {
     const need = needsOf(g, to), at = raiseSite(g, c.nat, to, -1);
     const there = at >= 0 && at !== c.reg ? ` March it to ${g.regions[at].name} first.` : '';
-    return r && r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} that ${ARM_WORDS[to]} need.${there}` : `${ARM_WORDS[to][0].toUpperCase()}${ARM_WORDS[to].slice(1)} cannot be trained at ${r?.name ?? 'this place'}.${there}`;
+    return r && r.fac < need ? `${r.name} has ${r.fac < 1 ? 'no factory' : r.fac === 1 ? '1 factory' : `${r.fac} factories`}, and ${ARM_WORDS[to]} take ${need}.${there}` : `${ARM_WORDS[to][0].toUpperCase()}${ARM_WORDS[to].slice(1)} cannot be trained at ${r?.name ?? 'this place'}.${there}`;
   }
   const t = retrainTerms(g, c, to);
   if (!t) return `It cannot be retrained as ${ARM_WORDS[to] ?? to}.`;
