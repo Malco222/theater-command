@@ -39,7 +39,7 @@ import { RAILWAYS, bombFactories, bombRail, onNet, railBombChance, railCut, rail
 import { bombingFor, raidsMul, seat } from './difficulty';
 import { fuelAir } from './resources';
 import { SIEGE, besieged, besiegerOf, breachCeiling, breachOf, fieldCtrl, hitTown, planTownHit, siegeRules, townBonus, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
-import { airfieldOpenTo, prizeOut } from './prizes';
+import { airfieldOpenTo, prizeOut, prizeHolder } from './prizes';
 import { townName } from './towns';
 import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
@@ -76,6 +76,7 @@ import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
 import { airShare, noScript, worksAircraft } from './noscript';
 import { restOrdered, standsDown } from './grounded';
+import { WAYOVER, wayOverOn } from './wayoverrule';
 
 type Sched = [number, number, number][];
 interface NatSpec { quality: number; ftrRange: number; bmrRange: number }
@@ -864,11 +865,14 @@ function comesUp(g: Game, f: AirFleet, m: AirMission, target: number, zone: numb
   return guardsLand(g, f, target, g.regions[target].ctrl);
 }
 
-/** The fighters that would come up over a region against this nation: every enemy group left to defend that guards it (guardsLand), as far as its range and airfields allow. */
-export function fightersOver(g: Game, region: number, against: string): number {
+/**
+ * The fighters that would come up over a region against this nation: every enemy group left to defend that guards it
+ * (guardsLand), as far as its range and airfields allow. With 'clear', as many as would under an open sky.
+ */
+export function fightersOver(g: Game, region: number, against: string, clear = false): number {
   const holder = g.regions[region].ctrl;
   // Weather (ruling 127): under a closed sky nothing comes up, and a group whose own sky is closed stays down.
-  const wx = weatherOn(g);
+  const wx = weatherOn(g) && !clear;
   if (wx && skyAt(g, region) === 'closed') return 0;
   let n = 0;
   for (const f of g.airFleets) {
@@ -1226,11 +1230,37 @@ export function bookCloseAir(g: Game, air: CloseAir | undefined, sorties?: Recor
 }
 
 /** True when enemy fighters still defend the sky over a coast and the invader has not won it: no invasion fleet can cross under them. */
-export function skyDenies(g: Game, nat: string, region: number): boolean {
+export function skyDenies(g: Game, nat: string, region: number, clear = false): boolean {
   const sky = skyOver(g, region);
   if (sky !== null && allied(g, sky, nat)) return false;
-  return fightersOver(g, region, nat) >= AIR.sky.least;
+  return fightersOver(g, region, nat, clear) >= AIR.sky.least;
 }
+
+/** Ground of his side's from which a nation's fighters reach a beach: how far off, how many aircraft it serves, and whether they could use it today. */
+export interface BeachField { at: number; km: number; holds: number; state: 'open' | 'shut' | 'none' }
+/**
+ * What a sky over a beach is won from (the way to an enemy overseas, wayover.ts; the late wars' playtest of 26 December
+ * 2026: 17,432 Soviet fighters and not one in reach of Cornwall, since the one airfield near it lay cratered and the
+ * ground beside it had none; 4,861 American ones and not one in reach of Japan). Nearest first.
+ */
+export function beachFields(g: Game, nat: string, beach: number): BeachField[] {
+  const out: BeachField[] = [];
+  for (const r of g.regions) {
+    if (!allied(g, nat, r.ctrl)) continue;
+    const d = km(g, r.id, beach);
+    if (d > longestReach() || d > fighterReach(g, nat, r.id)) continue;
+    const holds = airfieldsHold(g, r.id);
+    // (Bare ground takes a field only where it is his own.)
+    if (holds <= 0 && r.ctrl !== nat) continue;
+    // (Nor a field outside a town he is shut up in: the besieger has it.)
+    if (holds > 0 && !allied(g, nat, prizeHolder(g, r, 'airfield'))) continue;
+    out.push({ at: r.id, km: d, holds, state: prizeOut(g, r, 'airfield') > 0 || (fieldRules(g) && fieldShut(g, r.id)) ? 'shut' : holds > 0 ? 'open' : 'none' });
+  }
+  return out.sort((a, b) => a.km - b.km || a.at - b.at);
+}
+/** How many of its own fighters a nation needs over a beach to win that sky from what would come up under an open one, by the margin its staff goes for. */
+export const skyNeed = (g: Game, nat: string, beach: number, over = 1): number =>
+  fightersOver(g, beach, nat, true) * (airWeight(g, g.regions[beach].ctrl) ?? 1) / (airWeight(g, nat) ?? 1) * AIR.sky.win * over;
 
 // ---- The air over a Pacific sea (rulings 184 and 187; the planner's paper 10, section 4) ------------------------------
 
@@ -4670,7 +4700,8 @@ function baseBombers(g: Game, nat: string, mine: AirFleet[], battles: number[]):
  * based overseas is brought up to the friendly airfield nearest the beach. (A player's air staff, for the crossing
  * he has named, 'BP': it brings up to 'monthly' fighter groups forward each month until 'groups' of them can reach
  * the beach or the airfields in reach of it are full, from the homeland too while more than 'home' groups still
- * guard it.) A group in 'held' is not moved.
+ * guard it; with the way to an enemy overseas on, as many as the sky over that beach takes, wayover.json 'sky'.) A
+ * group in 'held' is not moved.
  */
 function callUp(g: Game, nat: string, mine: AirFleet[], t: number, BP: typeof AIRWAR.ai.raids.beach, held?: Set<number>): void {
   const roomOn = (base: number, f: AirFleet): boolean => {
@@ -4680,9 +4711,18 @@ function callUp(g: Game, nat: string, mine: AirFleet[], t: number, BP: typeof AI
   const fighters = mine.filter((f) => f.kind === 'ftr' && f.ftr > 0 && !afloat(f));
   const cap = g.nations[nat].capital;
   const guards = (f: AirFleet): boolean => g.regions[f.base].owner === nat && !g.regions[f.base].overseas && cap >= 0;
-  for (let k = 0; k < (BP ? BP.monthly : 1); k++) {
-    const within = fighters.filter((f) => whyNotMission(g, f, 'superiority', t) === null).length;
-    if (within >= (BP ? BP.groups : 1)) break;
+  // (The way to an enemy overseas: so many groups win the sky over a small air force's beach. Over London, in a war of
+  // 1950, eight groups of a giant's 48 stood in reach, 1,670 fighters against 1,720, and its staff never went up. So
+  // for a crossing he has named it goes on until the fighters in reach outweigh the enemy's by the margin that wins a
+  // sky and 'over' besides, a 'share' of the groups that are elsewhere each month.)
+  const W = BP && wayOverOn(g) ? WAYOVER.sky : null;
+  const reach = (): AirFleet[] => fighters.filter((f) => whyNotMission(g, f, 'superiority', t) === null);
+  const need = W ? fightersOver(g, t, nat) * (airWeight(g, g.regions[t].ctrl) ?? 1) * AIR.sky.win * W.over : 0;
+  const short = (fs: AirFleet[]): boolean => !!W && fs.reduce((s, f) => s + f.ftr, 0) * (airWeight(g, nat) ?? 1) < need;
+  const most = BP ? Math.max(BP.monthly, W && short(reach()) ? Math.ceil((fighters.length - reach().length) * W.share) : 0) : 1;
+  for (let k = 0; k < most; k++) {
+    const within = reach();
+    if (within.length >= (BP ? BP.groups : 1) && !short(within)) break;
     const spare = !!BP && fighters.filter(guards).length > BP.home;
     let move: { f: AirFleet; to: Region; d: number } | null = null;
     for (const f of fighters) {
