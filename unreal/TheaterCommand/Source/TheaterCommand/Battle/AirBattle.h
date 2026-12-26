@@ -1890,6 +1890,14 @@ private:
 	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
 	void BailFilmRead();
 	void BailLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyClashFilm", AirBattleClashFilm.cpp) The first attack, filmed: the same two. */
+	void ClashFilmRead();
+	void ClashLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyCrashFilm", AirBattleCrashFilm.cpp) A collision, filmed: the same two; and what the clock says
+	 * while it is on. */
+	void CrashFilmRead();
+	void CrashLook(double Real, bool bRunning);
+	const char* CrashFilmTag() const;
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

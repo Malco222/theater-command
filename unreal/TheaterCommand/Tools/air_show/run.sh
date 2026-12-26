@@ -1268,6 +1268,70 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The first attack, filmed (AIR-SCENE.md item 201, release 2, 25 December 2026; the row flyClashFilm; Brian's "i want the air
+# battles to be grand and epic feeling"). air_clash_film_test, over every recorded raid, at the rules' height and at its real one:
+# one film a battle at the most, who it is with large in the picture and whom he goes for in it, no cloud between, no jolt, no
+# fast turn, nothing near the eye, never with the bomb run's eye or just before it, and his hand ending it; and the scene's
+# side, read from its source. Four raids at a time, about a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_clash_film_test.cpp" "$SRC/Battle/AirClashFilm.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_clash_film_test" -pthread; then echo "FAIL: air_clash_film_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_clash_film_test*.txt
+  if "$OUT/air_clash_film_test" --source "$SRC" > "$OUT/air_clash_film_test-source.txt" \
+    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+         for H in "" --high; do printf '%s\0%s\0%s\0' "$H" "$R" "$OUT/air_clash_film_test$H-$(basename "$R" .json).txt"; done
+       done | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_clash_film_test"; then
+    echo "pass: the first attack, filmed ($C)"
+  else
+    echo "FAIL: the first attack, filmed ($C; $OUT/air_clash_film_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_clash_film_test*.txt || true
+    STATUS=1
+  fi
+done
+# ---- A collision, filmed (AIR-SCENE.md item 202, release 2, 25 December 2026; the row flyCrashFilm; Brian's "use the physics to
+# make it realistic"). air_crash_film_test, over the recorded raid with collisions in it, by several dice, at the rules' height and
+# at its real one: one film a battle at the most, she who is struck large in the picture and he who comes down at her in it, what
+# is left of her in it after, no cloud between, no jolt, no fast turn, nothing near the eye, his hand ending it, and the same
+# strikes with nobody watching; and the scene's side, read from its source. Four at a time (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_crash_film_test.cpp" "$SRC/Battle/AirCrashFilm.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_crash_film_test" -pthread; then echo "FAIL: air_crash_film_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_crash_film_test*.txt
+  if "$OUT/air_crash_film_test" --source "$SRC" > "$OUT/air_crash_film_test-source.txt" \
+    && for D in 0 1 2 3; do
+         for H in "" --high; do printf '%s\0%s\0%s\0%s\0' "$H" "$D" "$HERE/data/collide/bremen.json" "$OUT/air_crash_film_test$H-$D.txt"; done
+       done | xargs -0 -n 4 -P 4 bash -c '"$0" $1 --seed "$2" --least 1 "$3" > "$4"' "$OUT/air_crash_film_test"; then
+    echo "pass: a collision, filmed ($C)"
+  else
+    echo "FAIL: a collision, filmed ($C; $OUT/air_crash_film_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_crash_film_test*.txt || true
+    STATUS=1
+  fi
+done
+# ---- The three films of a moment on together (AIR-SCENE.md items 185, 201 and 202, release 2, 26 December 2026; the rows flyBailFilm,
+# flyClashFilm and flyCrashFilm). air_films_together_test, over every recorded raid, at the rules' height and at its real one: never
+# two at once nor one with the bomb run's eye, each once a battle, and none that is filmed alone lost to the other two. Four raids at
+# a time, about a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_films_together_test.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirClashFilm.cpp" "$SRC/Battle/AirCrashFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_films_together_test" -pthread; then echo "FAIL: air_films_together_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_films_together_test*.txt
+  if for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+       for H in "" --high; do printf '%s\0%s\0%s\0' "$H" "$R" "$OUT/air_films_together_test$H-$(basename "$R" .json).txt"; done
+     done | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_films_together_test"; then
+    echo "pass: the three films of a moment together ($C)"
+  else
+    echo "FAIL: the three films of a moment together ($C; $OUT/air_films_together_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_films_together_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Staying with a ship (AIR-SCENE.md item 158, release 2, 24 December 2026; the row flyLockOn). air_ship_stay_test: a click
 # on or near a ship takes that ship; and for every ship of every recorded fleet, from the strategy camera's heights, the eye is
 # down to her in a few seconds, never in the sea, a hull or her smoke, with her side to it, and clear of her turned all round;

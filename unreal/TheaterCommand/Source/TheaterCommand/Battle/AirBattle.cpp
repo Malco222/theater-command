@@ -1499,6 +1499,8 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	NightRead(S.Recording.Views.front().Groups); // (release 2, a raid by night, the row "flyNight": AirBattleNight.cpp; by day, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
+	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
+	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
 	BailFilmRead(); // (the row "flyBailFilm", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
@@ -1623,6 +1625,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	NightRead(First.Groups); // (release 2, a raid by night, the row "flyNight": AirBattleNight.cpp; by day, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
+	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
+	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
 	BailFilmRead(); // (the row "flyBailFilm", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, First.Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
@@ -5643,6 +5647,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
 	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
 	S.Clock.bStrike = S.Clock.bStrike || S.BailFilm.On(); // (and while a crew that bails out is filmed, the row "flyBailFilm")
+	S.Clock.bStrike = S.Clock.bStrike || S.ClashFilm.On(); // (and while the first attack is, the row "flyClashFilm")
+	S.Clock.bStrike = S.Clock.bStrike || S.CrashFilm.On(); // (and while a collision is, the row "flyCrashFilm")
 	S.Clock.bPass = PassGoesOn(); // (the row "flyNextMoment": N where all is quiet; off, never)
 	S.Clock.bLights = S.Desk.AtTheLights(); // (a raid by night: the run-up ends at the target's lights, not with the first fighter)
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
@@ -5664,6 +5670,14 @@ void AAirBattle::Tick(float DeltaSeconds)
 	else if (S.BailFilm.On() && Clocked > 0.0)
 	{
 		S.ClockTag = "THE CREW BAILS OUT";
+	}
+	else if (S.ClashFilm.On() && Clocked > 0.0)
+	{
+		S.ClockTag = "THE FIGHTERS ATTACK";
+	}
+	else if (S.CrashFilm.On() && Clocked > 0.0)
+	{
+		S.ClockTag = CrashFilmTag();
 	}
 	// (the row "flyTimeCut", Brian, 22 December 2026: "the bombers are still flying to fast past the clouds": the clock's
 	// own fast run, until the formations meet and on the way home, is flown behind a black and never seen: AirDesk::TimeCut.
@@ -5814,6 +5828,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
 	ShipLook(Real, Clocked > 0.0); // (release 2, row flyShipFilm: the attacks on ships, and the torpedoes' tracks; off, nothing)
+	CrashLook(Real, Clocked > 0.0); // (release 2, row flyCrashFilm: a collision, filmed; off, nothing)
+	ClashLook(Real, Clocked > 0.0); // (release 2, row flyClashFilm: the first attack, filmed; off, nothing)
 	BailLook(Real, Clocked > 0.0); // (release 2, row flyBailFilm: a crew that bails out, filmed; off, nothing)
 	// (release 2, row flyCrewRadio: the crew radio steps on the show just advanced and on its effects, before they are
 	// played and cleared; off, S.Radio is null and nothing here runs)
@@ -10336,6 +10352,8 @@ void AAirBattle::Draw(double Real)
 			|| (bBombEyeOn && S.LookBack.On() && S.LookBack.Now().Plane == P.Key) // (row flyCityBurns: the one looked back past)
 			|| (bBombEyeOn && S.ShipFilm.On() && S.ShipFilm.Now().Plane == P.Key) // (row flyShipFilm: the one gone in behind)
 			|| (bBombEyeOn && S.BailFilm.On() && S.BailFilm.Now().Plane == P.Key) // (row flyBailFilm: the one her crew leaves)
+			|| (bBombEyeOn && S.ClashFilm.On() && S.ClashFilm.Now().Plane == P.Key) // (row flyClashFilm: the one gone in behind, or beside)
+			|| (bBombEyeOn && S.CrashFilm.On() && S.CrashFilm.Now().Plane == P.Key) // (row flyCrashFilm: the one about to be struck)
 			|| (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
@@ -11689,7 +11707,11 @@ bool AAirBattle::BombEyeAim(double Real)
 	const bool bShips = !bLookBack && S.ShipFilm.On();
 	// (the row flyBailFilm: a crew that bails out, the same way again)
 	const bool bCrew = !bLookBack && !bShips && S.BailFilm.On();
-	const AirDesk::BombEye::Shot& Shot = bLookBack ? S.LookBack.Now() : bShips ? S.ShipFilm.Now() : bCrew ? S.BailFilm.Now() : S.BombEye.Now();
+	// (the row flyClashFilm: the first attack, the same way again)
+	const bool bClash = !bLookBack && !bShips && !bCrew && S.ClashFilm.On();
+	// (the row flyCrashFilm: a collision, the same way again)
+	const bool bCrash = !bLookBack && !bShips && !bCrew && !bClash && S.CrashFilm.On();
+	const AirDesk::BombEye::Shot& Shot = bLookBack ? S.LookBack.Now() : bShips ? S.ShipFilm.Now() : bCrew ? S.BailFilm.Now() : bClash ? S.ClashFilm.Now() : bCrash ? S.CrashFilm.Now() : S.BombEye.Now();
 	const FVector Asked(Distance, Yaw, Pitch);
 	const bool bHis = S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0
 		|| (bBombEyeOn && (S.Hand != S.BombEyeHand || S.ZoomWant >= 0.0 || !Asked.Equals(BombEyeAsked, 1e-3)));
@@ -11714,6 +11736,16 @@ bool AAirBattle::BombEyeAim(double Real)
 			S.BailFilm.GiveUp();
 			UE_LOG(LogTheater, Display, TEXT("Air battle: a crew bails out, filmed: given up, the camera is his."));
 		}
+		else if (bHis && bClash)
+		{
+			S.ClashFilm.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the first attack, filmed: given up, the camera is his."));
+		}
+		else if (bHis && bCrash)
+		{
+			S.CrashFilm.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a collision, filmed: given up, the camera is his."));
+		}
 		else if (bHis && Shot.What != AirDesk::BombEye::Part::None)
 		{
 			S.BombEye.GiveUp();
@@ -11728,7 +11760,7 @@ bool AAirBattle::BombEyeAim(double Real)
 		}
 		return false;
 	}
-	if (!bBombEyeOn && !bLookBack && !bShips && !bCrew)
+	if (!bBombEyeOn && !bLookBack && !bShips && !bCrew && !bClash && !bCrash)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye on group %d, bomber %d."), S.BombEye.Box(), Shot.Plane);
 	}
@@ -12075,6 +12107,16 @@ void AAirBattle::AimEye(double Real)
 	}
 	// (and the row flyBailFilm: a crew that bails out, AirBailFilm, where none of those three is on)
 	if (S.bBailFilm && !S.bBombEye && !S.bCityBurns && !S.bShipFilm && BombEyeAim(Real))
+	{
+		return;
+	}
+	// (and the row flyClashFilm: the first attack, AirClashFilm, where none of those four is on)
+	if (S.bClashFilm && !S.bBombEye && !S.bCityBurns && !S.bShipFilm && !S.bBailFilm && BombEyeAim(Real))
+	{
+		return;
+	}
+	// (and the row flyCrashFilm: a collision, AirCrashFilm, where none of those five is on)
+	if (S.bCrashFilm && !S.bBombEye && !S.bCityBurns && !S.bShipFilm && !S.bBailFilm && !S.bClashFilm && BombEyeAim(Real))
 	{
 		return;
 	}

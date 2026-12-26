@@ -263,6 +263,20 @@
 		return nullptr;
 	}
 
+	std::vector<Show::Collision> Show::CrashesToCome() const
+	{
+		std::vector<Collision> Them;
+		for (const auto& Pair : Meetings)
+		{
+			const Meeting& M = Pair.second;
+			if (!M.bOver && !M.bIn && M.Piece == 0)
+			{
+				Them.push_back({ M.Faller, M.Victim, M.At, M.In });
+			}
+		}
+		return Them;
+	}
+
 	std::vector<Vec> Show::FallPath(const Craft& F, double Step, int N) const
 	{
 		std::vector<Vec> Way;
