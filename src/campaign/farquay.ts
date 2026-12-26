@@ -28,14 +28,51 @@
 // forecast of the sea behind the beach. Nothing in it follows the calendar.
 //
 // With the switch off nothing here is read or written; its one mark a country ('st:quayTaken:') goes with the switch.
+//
+// Conquerors keep sailing (the second switch, g.flags.farsail; the same thread, the same night; on in the ship list
+// since then by this thread's choice for Brian on his word that night, his to drop). The find: with the
+// rule above a giant sails, and then stands again. In a second late war a Soviet Union with 508 divisions and 59 in
+// a hundred of the world had 106 enemy harbours a crossing away at the staff's own risk, nearly all of them empty
+// (Japan's home islands, Java, western Australia, Brazil), and landed on none for two and a half years: two British
+// garrisons beside its landmass (Hong Kong, room for one division, and Gibraltar) kept the rule asleep for fifteen
+// months; its whole free army had closed up to the last front in Siam, so no force stood within three marches of
+// any harbour facing Japan or Australia; the programme ordered one troopship at a time, six months each, up to
+// three; after a landing the staff rested three months and then threw the monthly dice; it looked at one enemy's
+// shores only; a quay with nothing left in reach was named again and again; and a landing that met an army was fed
+// from wherever the quay happened to be named next.
+// With both switches on, for a country the rule above serves:
+//   - its war by land is done too while the enemy's corps on or beside its landmass are few (FARQUAY.sail.few of
+//     its own corps in the field), not counting those beside it on a province its stores would not reach (game.ts
+//     pastStores): a garrison does not keep an army at home. A rival great power's army at peace still does, and
+//     so does a war by land across the sea (`foesAbroad`: more than as few enemy corps on or beside ground it
+//     holds there). The first form read the home landmass only, and in two ordinary wars of eleven computer
+//     Italy, whose army fights in Libya, played its desert war differently: that is not this rule's business.
+//   - while it is so done everywhere (`landWarDone`, staff.ts sailsNow), and only then: its army abroad's staff
+//     lands on any enemy's harbour, not only its chosen enemy's, the month a force stands ready (no rest of
+//     three months, no monthly dice);
+//   - a harbour taken on its landmass is named for corps within FARQUAY.sail.marches and they are called from as
+//     far (ai.ts callToQuay), and held FARQUAY.keep months while they march;
+//   - the quay that has just sent its force is passed over for FARQUAY.sail.rest months, so the next harbour where
+//     a force stands sends the next; unless its men ashore face an army and are short, for then it feeds them; and
+//     where a force stood ready and nobody more could be fed in, the staff turns to other beaches;
+//   - a quay with no beach in reach, or one that built up FARQUAY.keep months for a strength it never had, is
+//     passed over for FARQUAY.sail.barren months;
+//   - its programme builds up to FARQUAY.sail.slips troopships at once until they lift FARQUAY.sail.lift corps,
+//     or FARQUAY.sail.share of its corps in the field where that is fewer: a giant's programme, not a small
+//     country's, which keeps the one ship at a time of the rule above.
+// Every test of a landing stands as it was here too. With this switch off none of it is read; its notes
+// ('st:sails:', 'st:barren:') go with the switch.
 
 import data from '../../data/campaign/farquay.json';
 import open from '../../data/campaign/open.json';
 import { majorsOf } from './diplomacy';
-import { allied, atWar } from './game';
+import { allied, atWar, pastStores } from './game';
 import type { Game, Region } from './types';
 
-export const FARQUAY = data as unknown as { busy: number; keep: number; leave: string[] };
+export const FARQUAY = data as unknown as {
+  busy: number; keep: number; leave: string[];
+  sail: { beyond: boolean; few: number; every: number; sure: boolean; slips: number; lift: number; share: number; marches: number; barren: number; rest: number };
+};
 
 /** The rule is in play in this campaign. */
 export const farQuayOn = (g: Game): boolean => g.flags.open === 1 && g.flags.farquay === 1;
@@ -59,6 +96,61 @@ export function setFarQuay(g: Game, on: boolean): boolean {
 /** True for a country whose landing staff the rule serves: a computer's, alive, not one whose crossings are the Pacific's own. */
 export const farQuayFor = (g: Game, nat: string): boolean => farQuayOn(g) && nat !== g.human && !FARQUAY.leave.includes(nat) && !!g.nations[nat]?.alive;
 
+/** 'Conquerors keep sailing' is switched on in this campaign (it acts only where the rule above is on too). */
+export const farSailSet = (g: Game): boolean => g.flags.open === 1 && g.flags.farsail === 1;
+
+/** Its Options switch. */
+export function setFarSail(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  if (on) g.flags.farsail = 1;
+  else {
+    delete g.flags.farsail;
+    // (Its notes go with it: the month's reading of each country's war by land, and the quays passed over.)
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:sails:') || k.startsWith('st:barren:')) delete g.flags[k];
+  }
+  return farSailSet(g) === on;
+}
+
+/** True for a country 'Conquerors keep sailing' serves: one the rule above serves, with both switches on. */
+export const farSailFor = (g: Game, nat: string): boolean => g.flags.farsail === 1 && farQuayFor(g, nat);
+
+/** This country's corps in the field. */
+const fieldCorps = (g: Game, nat: string): number => {
+  let n = 0;
+  for (const c of g.corps) if (c.nat === nat && !c.dead && c.kind !== 'fort' && c.town === undefined) n++;
+  return n;
+};
+
+/**
+ * (Conquerors keep sailing.) Its war by land across the sea: the enemy's corps in the field on or beside ground this
+ * country holds that is not joined to its capital ('home' is that joined ground, staff.ts `homeGround`).
+ */
+export function foesAbroad(g: Game, nat: string, home: { on: Uint8Array }): number {
+  const seen = new Uint8Array(g.regions.length);
+  let n = 0;
+  const count = (r: Region): void => {
+    if (seen[r.id]) return;
+    seen[r.id] = 1;
+    for (const u of r.units) if (!u.dead && u.kind !== 'fort' && u.town === undefined && u.nat !== nat && atWar(g, nat, u.nat)) n++;
+  };
+  for (const r of g.regions) {
+    if (r.ctrl !== nat || home.on[r.id]) continue;
+    count(r);
+    for (const j of r.nb) if (!home.on[j]) count(g.regions[j]);
+  }
+  return n;
+}
+
+/**
+ * (Conquerors keep sailing.) True while this country's war by land is done everywhere: on its own landmass by
+ * `conqueredShore`, and across the sea the enemy's corps on or beside its ground are no more than 'sail.few' of its
+ * own corps in the field. A landing that meets a garrison does not end it; a desert war does.
+ */
+export function landWarDone(g: Game, nat: string, home: { list: number[]; on: Uint8Array }): boolean {
+  if (!farSailFor(g, nat) || !conqueredShore(g, nat, home)) return false;
+  return foesAbroad(g, nat, home) <= FARQUAY.sail.few * fieldCorps(g, nat);
+}
+
 /**
  * For a country the rule serves whose war by land is done (no field corps of an enemy, nor of a great power that is
  * not its ally, stands on or beside the ground in one piece with its capital, `home`): that ground with only its own country's soil marked, so that the rest of it
@@ -67,16 +159,43 @@ export const farQuayFor = (g: Game, nat: string): boolean => farQuayOn(g) && nat
  */
 export function conqueredShore(g: Game, nat: string, home: { list: number[]; on: Uint8Array }): Uint8Array | null {
   if (!farQuayFor(g, nat)) return null;
+  // (Conquerors keep sailing, the second switch: the enemy's corps on or beside that ground are counted. Those on a
+  // province beside it that the country's stores would not reach are out of its army's reach by land, and a few
+  // garrisons, 'sail.few' of its own corps in the field, do not keep an army at home. With that switch off the
+  // first enemy corps found ends the reading, as it always did.)
+  const sail = farSailFor(g, nat), beyond = sail && FARQUAY.sail.beyond;
+  // (Read on the supply picture as it was last drawn: a look that drew it afresh here would move the moment supply
+  // is drawn, and with it wars this rule has no business in.)
   const great = majorsOf(g);
-  const foe = (r: Region): boolean => r.units.some((u) => !u.dead && u.kind !== 'fort' && u.town === undefined && u.nat !== nat && (atWar(g, nat, u.nat) || (great.includes(u.nat) && !allied(g, nat, u.nat))));
-  let taken = false;
+  let near = 0, taken = false;
+  const count = (r: Region, beside: boolean): boolean => {
+    let foes = 0;
+    for (const u of r.units) {
+      if (u.dead || u.kind === 'fort' || u.town !== undefined || u.nat === nat) continue;
+      if (atWar(g, nat, u.nat)) foes++;
+      // A rival great power's army at peace counts wherever it stands.
+      else if (great.includes(u.nat) && !allied(g, nat, u.nat)) return false;
+    }
+    if (!foes) return true;
+    if (!sail) return false;
+    if (!(beside && beyond && pastStores(g, nat, r))) near += foes;
+    return true;
+  };
+  const seen = sail ? new Uint8Array(g.regions.length) : null;
   for (const id of home.list) {
     const r = g.regions[id];
     if (r.owner !== nat || r.overseas) taken = true;
-    if (foe(r)) return null;
-    for (const j of r.nb) if (!home.on[j] && foe(g.regions[j])) return null;
+    if (!count(r, false)) return null;
+    for (const j of r.nb) {
+      if (home.on[j] || seen?.[j]) continue;
+      if (seen) seen[j] = 1;
+      if (!count(g.regions[j], true)) return null;
+    }
   }
   if (!taken) return null;
+  // (A few garrisons are forgiven only to a country with no war by land across the sea either: an army still
+  // fighting there, as Italy's in Libya, keeps the old reading.)
+  if (near > 0 && near + foesAbroad(g, nat, home) > FARQUAY.sail.few * fieldCorps(g, nat)) return null;
   const own = new Uint8Array(g.regions.length);
   for (const id of home.list) { const r = g.regions[id]; if (r.owner === nat && !r.overseas) own[id] = 1; }
   return own;
@@ -87,12 +206,27 @@ export function conqueredShore(g: Game, nat: string, home: { list: number[]; on:
  * harbour it took on its own landmass (staff.ts `abroad` marks it), none is on the slips, and either its ships
  * cannot lift the landing force (open.json 'descent.force'), or every ship it has carried a corps in each of the
  * last FARQUAY.busy months. Reads the staff's mark and the months' lift notes only: it chooses nothing.
+ * (Conquerors keep sailing, the second switch: and while its war by land is done, by the staff's note of this month
+ * or the last (staff.ts `sailsNow`), up to 'sail.slips' at once until its ships lift 'sail.lift' corps, or
+ * 'sail.share' of its corps in the field where that is fewer; a country too small for that keeps the reading above.)
  */
 export function wantsTroopship(g: Game, nat: string): boolean {
   if (!farQuayFor(g, nat)) return false;
   const force = (open as unknown as { descent?: { force?: number } }).descent?.force ?? 3;
   const n = g.nations[nat];
-  if (g.flags[`st:quayTaken:${nat}`] !== 1 || n.queue.some((b) => b.what === 'ship' && b.item === 'tp')) return false;
+  const slips = n.queue.filter((b) => b.what === 'ship' && b.item === 'tp').length;
+  if (farSailFor(g, nat)) {
+    const v = g.flags[`st:sails:${nat}`] ?? 0;
+    // (Ships for no more than 'sail.share' of its corps in the field: a small country that has cleared its own
+    // corner keeps the first rule's one ship at a time for a force of three. The first form let computer Greece,
+    // ten corps strong, buy four troopships in place of its town halls and camps.)
+    const lift = Math.min(FARQUAY.sail.lift, Math.floor(FARQUAY.sail.share * fieldCorps(g, nat)));
+    if (lift > force && (v & 1) === 1 && (v >> 1) >= g.turn - 1) {
+      if (slips >= FARQUAY.sail.slips) return false;
+      if (n.sealift + slips < lift) return true;
+    }
+  }
+  if (g.flags[`st:quayTaken:${nat}`] !== 1 || slips > 0) return false;
   if (n.sealift < force) return true;
   for (let k = 1; k <= FARQUAY.busy; k++) if ((g.flags[`lift:${nat}:${g.turn - k}`] ?? 0) < n.sealift) return false;
   return true;
@@ -103,4 +237,12 @@ export function farQuayHelp(g: Game): string {
   return farQuayOn(g)
     ? 'Conquerors take to the sea: a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs.'
     : 'A computer country sails only from its own country\'s harbours and builds no troopships, so one that has conquered its continent stays there.';
+}
+
+/** The line the Options screen shows when the second switch is thrown. */
+export function farSailHelp(g: Game): string {
+  if (!farSailSet(g)) return 'A computer country that has conquered its continent lands every few months on one enemy\'s shores, and stops when the nearest are taken.';
+  return farQuayOn(g)
+    ? 'Conquerors keep sailing: a computer country that has conquered its continent builds two troopships at a time, brings idle armies to its harbours and lands on a new shore each month.'
+    : 'Conquerors keep sailing is on, and does nothing until "Conquerors take to the sea" is switched on too.';
 }

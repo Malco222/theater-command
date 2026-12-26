@@ -939,6 +939,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union that had won its whole continent stood still for years with one troopship.)
 			Add(TEXT("farquayrule"), TEXT("Conquerors take to the sea"), TEXT("A computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs, so it can land on other continents. Off: it sails only from its own country's harbours and builds no troopships."),
 				Now.bFarQuay ? TEXT("ON") : TEXT("OFF"), Now.bFarQuay);
+			// (Release 2, farquay.ts, its second switch; the computer opponent thread's find of 26 December 2026: a Soviet Union with 508 divisions had 106 undefended enemy harbours a crossing away and landed on none for two and a half years.)
+			Add(TEXT("farsailrule"), TEXT("Conquerors keep sailing"), TEXT("A computer country that has conquered its continent keeps invading: it builds two troopships at a time, brings idle armies to its harbours and lands on a new shore each month, whoever of its enemies holds it. Off: it lands every few months on one enemy's shores and stops when the nearest are taken. Works only with \"Conquerors take to the sea\" on."),
+				Now.bFarSail ? TEXT("ON") : TEXT("OFF"), Now.bFarSail);
 			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
 			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
 				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
@@ -1572,6 +1575,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarQuay;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("farsailrule"))
+	{
+		// (Release 2, farquay.ts, its second switch: conquerors keep sailing; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bFarSail;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
