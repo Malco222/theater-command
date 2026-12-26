@@ -48,7 +48,7 @@ describe('a model\'s long lists of numbers are read straight out of its file\'s 
     expect(source).toMatch(/\n\t\t\tReadModelFile\(Name, OldVehiclesFlag\(\), bTorpedoLoad, ModelFlat\(\), Job, !bFar, bFar\);/);
     // (the two that read on another thread: read before the work is handed over, and carried in by value)
     expect(source).toMatch(/\n\tconst int32 Flat = ModelFlat\(\);[^\n]*\n(?:[^\n]*\n){0,6}?\tWarmFuture = TheaterSpeed::ModelAside\([^\n]*\[Job, bOld, Flat\]\(\)\n\t\{\n\t\tReadModelFile\(Job->Name, bOld, false, Flat, \*Job\);/);
-    expect(source).toMatch(/\n\tconst int32 Flat = ModelFlat\(\);[^\n]*\n(?:[^\n]*\n){0,6}?\t\tAsyncThread\(\[Jobs, Next, bOld, Flat, bTorpedo\]\(\)\n(?:[^\n]*\n){0,6}?\t\t\t\tReadModelFile\(Jobs\[K\]->Job\.Name, bOld, bTorpedo, Flat, Jobs\[K\]->Job\);/);
+    expect(source).toMatch(/\n\t\tconst int32 Flat = ModelFlat\(\);[^\n]*\n(?:[^\n]*\n){0,6}?\t\t\tAsyncThread\(\[Jobs, Next, bOld, Flat, bTorpedo, bWantNear\]\(\)\n(?:[^\n]*\n){0,6}?\t\t\t\t\tReadModelFile\(Jobs\[K\]->Job\.Name, bOld, bTorpedo, Flat, Jobs\[K\]->Job, bWantNear\);/);
     // (and nothing that may run on another thread asks the switch itself)
     for (const opening of ['TSharedPtr<FRaw> BuildRaw(', 'void BuildForms(', 'bool ReadFlat(', 'void ReadModelFile(', 'bool NumbersOf(']) {
       expect(part(source, opening), opening).not.toMatch(/ModelFlat\(\)|CVarModelFlat/);

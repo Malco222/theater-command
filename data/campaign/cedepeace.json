@@ -54,6 +54,8 @@
     "paidBoth": "{A} buys peace from {b}: it gives up {given} and hands back {back}.",
     "paidGives": "{A} buys peace from {b}: it gives up {given}.",
     "paidBack": "{A} makes peace with {b} and hands back {back}.",
+    "orderBack": "The works on order at {at} are taken back: {sum} returns to the treasury.",
+    "ordersBack": "The {n} works on order at {at} are taken back: {sum} returns to the treasury.",
     "gainBoth": "{A} makes peace with {b}: it gains {given} and has {back} back.",
     "gainGives": "{A} makes peace with {b}: it gains {given}.",
     "gainBack": "{A} makes peace with {b} and has {back} back.",

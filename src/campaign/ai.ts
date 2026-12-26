@@ -75,6 +75,7 @@ import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
 import { noScript, rivalMuster } from './noscript';
+import { openFrontFor } from './openfront';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
@@ -3158,6 +3159,17 @@ function crossSea(g: Game, nat: string, slot: number): void {
   const quay = seaBase(g, nat, slot);
   if (!quay) { why(`${sea.foe}: no quay`); return; }
   const sfx = slot ? ':o' : '';
+  // (Speed, the month's wait, fifth round, 26 December 2026. The staff keeps its eye while it weighs its harbours
+  // and beaches, staffknows.ts staffEyesKept, as `hop` does: each test of strength (staff.ts holdsAshore) asked for
+  // a new eye, and each new eye walked the whole chart and every corps again to reckon where the enemy's unseen
+  // divisions stand; a staff with hundreds of harbours to weigh, late in a war for the world, spent a tenth of the
+  // month's wait on it. Only questions are asked inside `oneEye`. The eye is given up after every order (a ship
+  // move that goes one leg and answers no has moved a corps all the same), after the aim is written down and before
+  // the beaches are weighed, so each answer is the one a new eye would give. TC_EYES_CHECK=1 lays every kept eye
+  // beside a new one.)
+  const eyes = eyesKept();
+  const oneEye = <T>(f: () => T): T => staffEyesKept(g, eyes, f);
+  const sailed = (c: Corps, p: Region): boolean => { const ok = shipMove(g, c, p); eyes.eyes.clear(); return ok; };
   const note = (x: { have?: number; no?: string; ashore?: number; rest?: number } = {}): void => { if (tells) noteSea(g, nat, slot, { foe: you, quay: quay.id, have: L.force, need: L.force, ...x }); };
   // (History's list picks the day, ruling 233(u): a staff that has planned for a shore of the list since the first
   // month of its lead lands on it in the shore's month without the monthly dice, where every test passes.)
@@ -3183,7 +3195,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
       // still bring, the men ashore would not be expected to hold.)
       for (const c of ready) {
         if (liftLeft(g, nat) < 1) break;
-        if (ashore.ports.some((p) => fits(g, p, nat, [c], { rows: placed(g, p, nat).length }) && holdsAshore(g, nat, p, [c], followUp(g, nat, quay, [c], p)) && shipMove(g, c, p))) { c.hold = false; g.flags[`sf:${c.id}`] = 1; }
+        if (ashore.ports.some((p) => oneEye(() => fits(g, p, nat, [c], { rows: placed(g, p, nat).length }) && holdsAshore(g, nat, p, [c], followUp(g, nat, quay, [c], p))) && sailed(c, p))) { c.hold = false; g.flags[`sf:${c.id}`] = 1; }
       }
       return;
     }
@@ -3241,7 +3253,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
     const w = mixed(r, pool.slice(0, top));
     return w && lands(g, r, w) && holdsAshore(g, nat, r, w, followUp(g, nat, quay, w, r) + more) ? w : null;
   };
-  if (sea.second) takeAim(g, nat, sfx, quay, ready.slice(0, L.force), L, you, ask === null ? null : waveFor);
+  if (sea.second) { oneEye(() => takeAim(g, nat, sfx, quay, ready.slice(0, L.force), L, you, ask === null ? null : waveFor)); eyes.eyes.clear(); }
   const force = ready.slice(0, Math.min(L.force, liftLeft(g, nat)));
   // (Its own country across the water, staff.ts `lostOverSea`: against an enemy who holds ground of the staff's own
   // nation that only ships can reach, the staff does not wait for the second front's whole force. See below.)
@@ -3320,7 +3332,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
     shores.sort((a, b) => a.id - b.id);
   }
   // (The enemy under your fog, release 2: the beaches are weighed on what this staff knows of them.)
-  const eye = eyeOf(g, nat);
+  eyes.eyes.clear();
+  const eye = oneEye(() => eyeOf(g, nat));
   const no: Record<string, string[]> = {};
   const not = (k: string, r: Region): void => { (no[k] ??= []).push(r.name); };
   for (const r of shores) {
@@ -3348,7 +3361,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
     const near = nearShore(g, nat, r, eye);
     if (near > L.near * men) { not('army near', r); continue; }
     // And it sails only with a force it expects to be still ashore three months on: the usual one, or a bigger wave.
-    const wave = waveFor(r);
+    const wave = oneEye(() => waveFor(r));
     if (!wave) { weak = true; if (!lesser(r)) weakMain = true; not('strength', r); continue; }
     if (soon) { not('soon', r); continue; }
     const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (shoreHeld(eye, r, plan.defended) ? 1 : 1.5) - 10 * plan.risk - 0.2 * near;
@@ -4550,6 +4563,9 @@ function advance(g: Game, nat: string, enemies: Set<string>, wave: number, door:
   const atFront = new Uint8Array(N);
   const noRoomForDivision = (r: Region): boolean => !roomForDivision(g, r, nat, placed(g, r, nat).length);
   const q: number[] = [];
+  const movesOnly = openFrontFor(g, nat);
+  // (Release 2, staffchecks.ts: a dummy army of the player's that this staff takes for an army faces it as an army does.)
+  const dummies = movesOnly ? rubberSeen(g, nat) : null;
   for (const r of g.regions) {
     // An army closes up to its own front, not to an ally's. Overseas the allies share one front.
     // A side theatre where the nation has a plan of its own is no front of the main army's: nobody is railed there.
@@ -4559,6 +4575,9 @@ function advance(g: Game, nat: string, enemies: Set<string>, wave: number, door:
     for (const j of r.nb) {
       const t = g.regions[j];
       if (!enemies.has(ctl(g, t)) || !atWar(g, nat, ctl(g, t)) || halt.has(t.name)) continue; // a sector under a halt order draws no one
+      // (Armies go where they can advance, release 2, openfront.ts: nor does empty ground beyond the army's stores, which it
+      // may not enter. Where enemy troops stand on such ground the army faces them as before. Nothing with that switch off.)
+      if (movesOnly && pastStores(g, nat, t) && !hostileUnits(g, t, nat).length && !dummies!.has(j)) continue;
       if (t.fort && t.fort.vs.includes(r.owner) && t.fort.lv >= 2 && worksAgainst(g, t, nat)) walled = true; else open = true;
     }
     if (open) atFront[r.id] = 1;

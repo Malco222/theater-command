@@ -72,6 +72,34 @@ export function partName(parent: string, nat: string, k: number, K: number): str
   return `${parent}, ${ordinal(k)} ${word}`;
 }
 
+/** A tactical group's name cut round its number: what stands before it, the number, what stands after; null for a name with none. */
+const cutAt = (name: string): [string, string, string] | null => {
+  const m = /^(.* \()(\d+)( of \d+\))$/.exec(name) ?? /^((?:the )?)([IVX]+\.)(\/.+| Gruppe, .+)$/.exec(name) ?? /^(.+, )(\d+(?:st|nd|rd|th))( .+)$/.exec(name);
+  return m ? [m[1], m[2], m[3]] : null;
+};
+
+/**
+ * The campaign group a formation belongs to, by the name the result card's rows have: '8. Jagddivision' of 'the
+ * III. Gruppe, 8. Jagddivision', 'No. 11 Group' of 'No. 11 Group, 3rd Wing'. A Geschwader's Gruppe keeps its own.
+ */
+export const groupOf = (whom: string): string =>
+  whom.replace(/^the /, '').replace(/ \(\d+ of \d+\)$/, '').replace(/^[IVX]+\. Gruppe, /, '').replace(/, \d+(?:st|nd|rd|th) [\p{L}]+$/u, '');
+
+/**
+ * Names in one list, the parts of one campaign group under one name: 'the Groupement de Chasse 3 (1, 2 and 7 of 7)',
+ * 'II. and III./JG 1', 'No. 11 Group, 1st and 3rd Wing'. (A result card wrote the same long name out five times.)
+ */
+export function namesInOne(names: string[]): string {
+  const and = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const rows = new Map<string, { cut: [string, string, string] | null; name: string; ks: string[] }>();
+  for (const name of names) {
+    const cut = cutAt(name), key = cut ? `${cut[0]}#${cut[2]}` : name, row = rows.get(key);
+    if (row && cut) row.ks.push(cut[1]);
+    else rows.set(key, { cut, name, ks: cut ? [cut[1]] : [] });
+  }
+  return and([...rows.values()].map((r) => (r.cut && r.ks.length > 1 ? `${r.cut[0]}${and(r.ks)}${r.cut[2]}` : r.name)));
+}
+
 /**
  * A tactical group's squadrons, as the 3D game lays them: as many as its aircraft make squadrons of its air force's
  * size (at least one, and never more than it has models), 'of' models in each at the battle's scale (its models at the

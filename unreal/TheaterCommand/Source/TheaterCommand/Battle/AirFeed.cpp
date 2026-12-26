@@ -365,6 +365,8 @@ namespace AirFeed
 
 		Out.PlaceKind = Place["kind"].Str("");
 		Out.PlaceName = Place["name"].Str("");
+		Out.bFieldsAlone = Place["fields"].Str("") == "alone";
+		Out.bFields = Out.bFieldsAlone || Place["fields"].Str("") == "both";
 		Out.From = Place["from"].Str("land");
 		Out.bNight = Place["night"].Truth(false);
 		Out.CardChance = Place["chance"].Num(0.0);
@@ -377,6 +379,33 @@ namespace AirFeed
 		Out.StageAimX = Stage["aim"].At(0).Num(0.0);
 		Out.StageAimY = Stage["aim"].At(1).Num(0.0);
 		Out.StageTurn = Stage["turn"].Num(0.0);
+
+		// (AIR-SCENE.md item 215: a strike on a fleet with no stage of its own is fought over the open sea, AAirStage's
+		// "sea". The set pieces name theirs; until 26 December 2026 any other had no stage, and with none no ship is drawn)
+		if (Out.StageKey.empty() && Out.PlaceKind == "fleet" && !Place["ships"]["pieces"].Items.empty()) Out.StageKey = "sea";
+		// (item 216: a harbour with no stage has the board's own coast, with moving water and its ships in it: AAirStage's
+		// "harbour", whose metres are the board's)
+		const Json& Harbour = Place["harbour"];
+		if (Out.StageKey.empty() && Harbour["yard"].IsArray() && !Place["ships"]["pieces"].Items.empty())
+		{
+			Out.StageKey = "harbour";
+			Out.StageAimX = Out.TargetX;
+			Out.StageAimY = Out.TargetY;
+			Out.Port.Port = Harbour["port"].Str("");
+			const std::vector<std::pair<double, double>> Front = Ring(Harbour["quay"]);
+			for (size_t K = 0; K < 2 && Front.size() == 2; ++K) Out.Port.Quay[K] = Front[K];
+			auto Rows = [](const Json& From, size_t Fields, std::vector<std::vector<double>>& To)
+			{
+				for (const Json& Row : From.Items)
+				{
+					std::vector<double> Read;
+					for (const Json& N : Row.Items) Read.push_back(N.Num(NAN));
+					if (Read.size() == Fields && std::all_of(Read.begin(), Read.end(), [](double V) { return std::isfinite(V); })) To.push_back(Read);
+				}
+			};
+			Rows(Harbour["yard"], 8, Out.Port.Yard);
+			Rows(Harbour["tanks"], 5, Out.Port.Tanks);
+		}
 
 		const Json& Models = Place["models"];
 		for (size_t K = 0; K < Models.Keys.size(); ++K)

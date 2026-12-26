@@ -159,7 +159,7 @@ void AAirBattle::CityFires(double Now)
 
 bool AAirBattle::CityPicture() const
 {
-	return LandPictures.Num() > 0 && LandMade.IsValid() && LandMade->Painter && !LandMade->Frames.empty() && !(Stage && Stage->IsRaised())
+	return LandPictures.Num() > 0 && LandMade.IsValid() && LandMade->Painter && !LandMade->Frames.empty() && !(Stage && Stage->HasGround())
 		&& LandNear.Num() == LandMade->Frames[0].W * LandMade->Frames[0].H;
 }
 

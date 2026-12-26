@@ -974,13 +974,13 @@ describe('a fight, not a blink (the design director, ruling 226)', () => {
     }
   });
   it("the card names a worn defence only below 85, read as its meter reads (the UI director, b408)", () => {
-    expect(wornWords(1)).toBe('the defence at full strength');
+    expect(wornWords(1)).toBe('the defense at full strength');
     expect(wornWords(0.9)).toBe('');
     expect(wornWords(0.85)).toBe('');
     expect(wornWords(0.85 - 1e-9)).toBe('');
-    expect(wornWords(0.84)).toBe('the defence worn to four fifths strength');
-    expect(wornWords(0.65)).toBe('the defence worn to two thirds strength');
-    expect(wornWords(0.5)).toBe('the defence worn to half strength');
+    expect(wornWords(0.84)).toBe('the defense worn to four fifths strength');
+    expect(wornWords(0.65)).toBe('the defense worn to two thirds strength');
+    expect(wornWords(0.5)).toBe('the defense worn to half strength');
   });
   it('every practice card is a contest: the staff gives it between 4 and 8 in 10 (the design director, b406)', () => {
     for (const p of PRACTICE_GROUNDS) {
@@ -1304,6 +1304,21 @@ describe('the hand-off with a real campaign', () => {
       const rep = call({ corps: {}, att: 0.02, def: 0.01, whole: true, pulled: { side: 'att', bar } });
       expect(lost(rep) / Math.max(staff * bar * bar, 1)).toBeCloseTo(1, 1);
     }
+  });
+  it('an attack turned round before the armies meet shakes nobody and teaches nobody (the land testers\' BREAKER2-1)', () => {
+    const off = (att: number, def: number) => {
+      const g = playing(5), { c, r } = anAttack(g), foe = r.units[0];
+      const was = { org: foe.org, xp: foe.xp, own: c.org, learnt: c.xp };
+      orderAttack(g, [c], r, 1.19, { corps: {}, att, def, whole: true });
+      return { shaken: was.org - foe.org, taught: foe.xp - was.xp, tired: was.own - c.org, learnt: c.xp - was.learnt, fought: c.fought };
+    };
+    expect(off(0, 0)).toEqual({ shaken: 0, taught: 0, tired: 0, learnt: 0, fought: true });
+    // A few shots count for a few; from three in a hundred lost on either side it is a whole day's fighting.
+    const little = off(0.015, 0), whole = off(0.03, 0.01), more = off(0.08, 0.05);
+    expect(little.shaken / whole.shaken).toBeCloseTo(0.5, 6);
+    expect(little.learnt / whole.learnt).toBeCloseTo(0.5, 6);
+    expect(more.shaken).toBeCloseTo(whole.shaken, 9);
+    expect(more.learnt).toBeCloseTo(0.05, 9);
   });
   it('with no battle fought, the rules run exactly as before', () => {
     const g1 = playing(5), g2 = playing(5);

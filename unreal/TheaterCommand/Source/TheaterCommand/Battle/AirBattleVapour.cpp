@@ -210,17 +210,21 @@ void AAirBattle::TrailsBuild()
 	bTrailsBuilding = true;
 	TrailsBuilding = UE::Tasks::Launch(TEXT("Air battle: the vapor trails"), [Keep = State, Frame = TrailFrame, Seen, Sun, Now = State->Show.AirNow(), Units = static_cast<double>(UnitsPerMetre)]()
 	{
-		const int32 Quads = Keep->Ribbons.Build(Now, Seen);
+		const int32 Own = Keep->Ribbons.Build(Now, Seen);
+		// (the row "flyTipVapor", item 219: the wisps off the wingtips after them, the nearest things in it; off, none)
+		std::vector<AirVapour::Corner> Tips;
+		const int32 Quads = Own + (Keep->bTipVapor ? Keep->Wisps.Build(Now, Seen, Tips, RibbonRoom - Own) : 0);
 		Frame->Open(Quads, 4, true);
 		const std::vector<AirVapour::Corner>& Corners = Keep->Ribbons.Corners();
 		FBox Round(ForceInit);
 		for (int32 Quad = 0; Quad < Quads; ++Quad)
 		{
-			const double Base = AirVapour::BaseOf(Corners[static_cast<size_t>(Quad) * 4]);
+			const AirVapour::Corner* Four = Quad < Own ? &Corners[static_cast<size_t>(Quad) * 4] : &Tips[static_cast<size_t>(Quad - Own) * 4];
+			const double Base = AirVapour::BaseOf(Four[0]);
 			for (int32 K = 0; K < 4; ++K)
 			{
 				const int32 Point = Quad * 4 + K;
-				const AirVapour::Corner& C = Corners[static_cast<size_t>(Point)];
+				const AirVapour::Corner& C = Four[K];
 				const FVector Place(C.At.Y * Units, C.At.X * Units, C.At.Z * Units);
 				Round += Place;
 				Frame->Places[Point] = FVector3f(Place);

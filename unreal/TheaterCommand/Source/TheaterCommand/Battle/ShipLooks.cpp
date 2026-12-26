@@ -947,6 +947,37 @@ void FShipLooks::Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const
 	}
 }
 
+void FShipLooks::TurretOut(int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, const FString& Kind, double Across, double Seconds, double Now, FBattleEffects* Effects)
+{
+	if (!Effects)
+	{
+		return;
+	}
+	const FVector Place = InWorld(Lie, Mine);
+	if (!Kind.IsEmpty())
+	{
+		Effects->ShellOfSize(Place, Kind, TEXT("town"), true, FVector::ZeroVector, Lie.Goes);
+		Bits(Lie, Effects, Place, Kind, FVector::ZeroVector);
+	}
+	if (!(Seconds > 0.0) || !ShipLookParts::Mouths(Effects))
+	{
+		return;
+	}
+	// (out of the roof and a little forward, as it comes past the guns' own ports: a turret's one way out)
+	ShipOpenings::Opening One;
+	One.Wide = 1.3 * Across;
+	One.High = Across;
+	One.After = Kind.IsEmpty() ? 0.0 : 0.25;
+	const FVector Out = (FVector(Way.X, Way.Y, 0.0).GetSafeNormal() * 0.35 + FVector::UpVector).GetSafeNormal();
+	const int32 Its = 330000 + (NextMouth++ % 1000);
+	// (Mine is as high as the highest thing on that roof, a periscope or a rangefinder's hood: the hole is a little lower)
+	const FVector Hole = Mine - FVector(0.0, 0.0, 0.35 * Across);
+	ShipLookParts::Mouth(Effects, Its, InWorld(Lie, Hole), WayInWorld(Lie, Out), One, Seconds, true);
+	Room(4, Id, MostMouths, Effects);
+	Room(4, INDEX_NONE, MostMouthsAll, Effects);
+	Ride(Id, 4, Its, Lie, Hole, Out, Now, Now + One.After + Seconds);
+}
+
 void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops)
 {
 	if (!ShipLookParts::Rides<FBattleEffects>(What))

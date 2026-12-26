@@ -50,9 +50,9 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(17);
     says('ONE launch, 17 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('wayoverrule');
-    says('OFF in the ship list until the owner answers its card');
+    // (the row is on by the coordinator's choice of 26 December 2026, and the saved game carries the switch itself)
+    expect(SHIP).toContain('wayoverrule');
+    says('ON in the ship list since 26 December 2026 by the coordinator\'s choice while the owner\'s card stood unanswered');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), wayOverOn(g), TC().view().wayover]).toEqual(['USA', 'July 1944', 3, true, true]);
@@ -70,9 +70,9 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     says(`"${s.text}"`);
     expect(row.title).toBe('Honolulu to Kushiro  \u00B7  six marches from Tokyo');
     says('titled "Honolulu to Kushiro \u00B7 six marches from Tokyo"');
-    expect(row.lines).toHaveLength(5);
+    expect(row.lines).toHaveLength(6);
     for (const line of row.lines) says(`"${line}"`);
-    expect(row.tones).toEqual(['', 'amber', '', 'amber', 'muted']);
+    expect(row.tones).toEqual(['', 'amber', '', 'amber', '', 'muted']);
     expect(row.buttons.map((b) => b.label)).toEqual(['MAKE THIS THE PLAN', 'GO THERE']);
     says('Beside it two buttons: MAKE THIS THE PLAN and GO THERE');
     expect(orders).toContain('press\tMAKE THIS THE PLAN\tdoes');
@@ -85,8 +85,9 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     expect(now.text).toContain('This is how your plan stands.');
     says('the block says "This is how your plan stands."');
     says(`third line reads "${then.lines[2]}"`);
-    expect(then.tones[4]).toBe('good');
-    says(`its last line, in green, "${then.lines[4]}"`);
+    says(`its fifth "${then.lines[4]}"`);
+    expect(then.tones[5]).toBe('good');
+    says(`its last line, in green, "${then.lines[5]}"`);
     expect(then.buttons.map((b) => b.label)).toEqual(['DROP THE PLAN', 'PICK UP THE ARMY', 'GO THERE']);
     says('its buttons are now DROP THE PLAN, PICK UP THE ARMY and GO THERE');
     expect(orders).toContain('press\tGO THERE');

@@ -9,6 +9,7 @@ import type { BombLaw } from '../../campaign/airfought';
 import type { Side, UnitBase } from '../core/types';
 import type { Band } from './book';
 import type { AirGround } from './ground';
+import type { HarbourPlace } from './harbours';
 import type { Form, Pass, Role, Style, When } from './doctrine';
 import type { Loadout } from './guns';
 import type { ShipPlace, Strike } from './ships';
@@ -195,6 +196,12 @@ export interface AirPlace {
    * rest fall to the defending fighters. Absent for any other raid: none.
    */
   forecast: { foe: number; foeGuns?: number; ftr: number; bmr: number; through: number; bomberLoss: number; fire?: number };
+  /**
+   * A fight for the sky with bombers in it, which go for the airfields: 'alone' where no fighter of the raid flies with
+   * them (there is no sky to win then, and the battle is named and told as the raid it is), else 'both'. Absent without
+   * bombers, and for any other raid.
+   */
+  fields?: 'alone' | 'both';
   /** The raid card's chance of success (forecastAir's 'success'), for the after card's reckoning line. */
   chance: number;
   /** What the raid card said, where that was another figure: the staff's guess at a defence out of its sight (fog on raids). */
@@ -225,6 +232,11 @@ export interface AirPlace {
   from?: 'land' | 'sea' | 'both';
   /** The country round the target, in board metres (ground.ts): absent, the page draws a plain country. */
   ground?: AirGround;
+  /** A raid on a harbour that is no stage: its quay, piers, breakwaters and tanks (harbours.ts). Shown, never counted. */
+  harbour?: HarbourPlace;
+  /** Where the sea of a strike on a fleet, or such a harbour, lies on the earth, in degrees (north, east), for the sun over it. Shown, never counted. */
+  lat?: number;
+  lon?: number;
   /** The sky that day (sky.ts): a cloud deck under the bombers or scattered cumulus, and one cloud base and top drawn from the table's deck ranges. Shown, never counted. */
   cloud?: AirCloud;
   /** Fighter pilots who come down over this side's ground fly again at this rate (AIR.pilots.home, away). */

@@ -1,5 +1,6 @@
-# Grounded aircraft burn less (row grounded; OFF in the ship list until the owner answers its card, so the one saved
-# game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch,
+# Grounded aircraft burn less (row grounded; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch,
 # 14 steps, about two minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
@@ -21,8 +22,8 @@ load	jap-1943-04-oil-is-short.json	does
 # keeps raiders off its cargoes, and with your aircraft keeps that sea open. Each fleet at sea has its own order
 # below." The third entry is titled "Up to 2.2 a month" and reads: "Aircraft burn 13.9 a month. Five air
 # groups on patrol (720 aircraft) have had nothing to fly at since last month: no battle and no raid within their
-# reach, and no raid of their own. Stood down they would burn a quarter, 2.2 a month less, and fly nothing until you
-# put them back on patrol." Beside it the button STAND DOWN THE QUIET GROUPS. Under it the block YOUR FLEETS AT SEA
+# reach, and no raid of their own. Stood down they would fly nothing until you put them back on patrol, and from next
+# month burn a quarter, 2.2 a month less." Beside it the button STAND DOWN THE QUIET GROUPS. Under it the block YOUR FLEETS AT SEA
 # lists four fleets, each with the button INTO HARBOUR: "2nd Fleet · 1.9", "3rd Fleet · 1.2", "4th Fleet · 0.8" and
 # "China Area Fleet · 0.3". The first reads "Escorting the southern oil lane in the Luzon Sea, from Palembang. In
 # harbour it would burn 0.5 a month, 1.4 less. Without it your lanes would bring 0.2 a month less oil as things stand,
@@ -30,11 +31,12 @@ load	jap-1943-04-oil-is-short.json	does
 # GOES OUT EACH MONTH · 24.6 with the line "Aircraft · 13.9" (perhaps under the fold: the page must scroll there)
 press	OIL RUNS OUT IN 2 MONTHS
 # 003: the order given. The note says: "Five air groups stand down: 1st Air Brigade, 8th Air Brigade, 2nd Air Division
-# and 2 more. They burn 2.2 a month less, and fly nothing until they are put back on patrol." The page is read again,
-# headed now "Enough for 2.9 months at this rate: empty in July":
-# the entry is now under "Where it goes" and reads "Five air groups (720 aircraft) stand down and burn 0.7 a month in
-# place of 2.9.", with the button ALL BACK ON PATROL; GOES OUT EACH MONTH · 22.4 has two lines for the aircraft,
-# "Aircraft · 11.1" and "Aircraft stood down · 0.7"
+# and 2 more. They fly nothing until they are put back on patrol, and from next month burn 2.2 a month less." The page
+# is read again, still headed "Enough for 2.3 months at this rate: empty in July", for this month's oil is still taken
+# in full (the rest counts from the month after the order, 26 December 2026):
+# the entry is now under "Where it goes" and reads "Five air groups (720 aircraft) stand down by this month's order:
+# 2.9 a month until next month, then 0.7.", with the button ALL BACK ON PATROL; GOES OUT EACH MONTH · 24.6 still has
+# the one line "Aircraft · 13.9"
 press	STAND DOWN THE QUIET GROUPS	does
 # 004: Esc puts the page away
 close
@@ -46,9 +48,11 @@ end-month		does
 # FIGHT. Held over that row, its tip begins "1st Air Brigade, 2nd Air Division and 15th Air Brigade stand down to save
 # oil, and since last month there was fighting within their reach: a battle at Hankow and a raid on Batavia."
 close
-# 008: that row pressed. The page OIL again, headed "Enough for 1.3 months at this rate: empty in July". The entry of
-# the groups that stand down now ends "Since last month there was fighting within reach of 1st Air Brigade, 2nd Air
-# Division and 15th Air Brigade.", with two buttons beside it: BACK ON PATROL NEAR THE FIGHTING and ALL BACK ON PATROL
+# 008: that row pressed. The page OIL again, headed "Enough for 1.2 months at this rate: empty in July". The month has
+# turned, so the five burn their quarter from now on: the entry of the groups that stand down now begins "Five air
+# groups (720 aircraft) stand down and burn 0.7 a month in place of 2.9." and ends "Since last month there was fighting
+# within reach of 1st Air Brigade, 2nd Air Division and 15th Air Brigade.", with two buttons beside it: BACK ON PATROL
+# NEAR THE FIGHTING and ALL BACK ON PATROL; GOES OUT EACH MONTH has the line "Aircraft stood down · 0.7"
 press	3 STOOD-DOWN AIR GROUPS MISSED A FIGHT
 # 009: the order for those three alone. The note says "Three air groups are back on patrol: 1st Air Brigade, 2nd Air
 # Division and 15th Air Brigade. Two air groups still stand down.", and the entry keeps the one button ALL BACK ON
@@ -56,8 +60,8 @@ press	3 STOOD-DOWN AIR GROUPS MISSED A FIGHT
 press	BACK ON PATROL NEAR THE FIGHTING	does
 # 010: Esc. The amber row of the stood-down groups is gone from the chief's list
 close
-# 011 to 013: OPTIONS, THE AIR: the switch "Grounded aircraft burn less" reads ON (this saved game has it on; a new
-# campaign has it OFF until the owner has chosen)
+# 011 to 013: OPTIONS, THE AIR: the switch "Grounded aircraft burn less" reads ON (this saved game has it on,
+# and so has a new campaign)
 press	MENU
 press	OPTIONS
 press	THE AIR

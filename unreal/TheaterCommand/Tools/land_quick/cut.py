@@ -3,6 +3,7 @@
 run without the engine: cut.py <TheaterCommand folder> <out folder> <the stand-in headers>. The headers are copied into the out
 folder with the few things added that this code asks for beyond the painter's. A piece that is not found, or found twice, is a fault;
 the pieces of tc.Speed.LandOnce and tc.Speed.LandQuick are left out where the sources do not have them yet (HAS_LAND)."""
+import os
 import shutil
 import sys
 
@@ -23,6 +24,14 @@ def function(head, text=source):
 
 
 has_land = "tc.Speed.LandQuick" in source
+# (release 2, tc.Map.RiverMouths, 25 December 2026: off here, as the courses were before, so that the layings can be held against the
+# sources from before; Tools/river_mouths tries it on)
+mouths = root + "CampaignRiverMouths.cpp"
+carried = open(mouths).read() if os.path.exists(mouths) else ""
+if carried:
+    carried = carried[carried.index("namespace\n{"):]
+    assert carried.count('TEXT("tc.Map.RiverMouths"), 1,') == 1
+    carried = carried.replace('TEXT("tc.Map.RiverMouths"), 1,', 'TEXT("tc.Map.RiverMouths"), 0,')
 write = lambda name, *parts: open(f"{out}/{name}", "w").write("\n".join(parts) + "\n")
 write("land_structs.inc", "#define HAS_LAND" if has_land else "",
       between(view, "struct FLandRiver\n", "\n};\n"), between(view, "struct FLandCrossing\n", "\n};\n"),
@@ -34,6 +43,7 @@ write("land_functions.inc",
       between(source, "\tFLinearColor FromHex(const TCHAR* Hex)\n", "\n\t}\n"),
       *([between(source, "\tTAutoConsoleVariable<int32> CVarLandOnce(", ";\n"), between(source, "\tTAutoConsoleVariable<int32> CVarLandQuick(", ";\n"),
          between(source, "\tbool SameLand(const FLandFeatures& One", "\n\t}\n")] if has_land else []),
+      *(["#define HAS_MOUTHS", carried] if carried else []),
       function("FVector ACampaignMapActor::MapToWorld("),
       function("double ACampaignMapActor::WrapX("),
       function("float ACampaignMapActor::GroundAt(double"),
@@ -49,6 +59,8 @@ write("land_functions.inc",
       *([function("bool ACampaignMapActor::KeepRivers()")] if has_land else []),
       function("void ACampaignMapActor::BuildWaterways()"),
       function("bool ACampaignMapActor::RecolourRivers()"),
+      # (tc.Speed.RestSpread, 26 December 2026: TurnRivers paints them by way of this, at once where no month is laid in parts)
+      *([function("bool ACampaignMapActor::RecolourRiversOrOwe()")] if "RecolourRiversOrOwe" in source else []),
       function("void ACampaignMapActor::BuildRailways()"),
       between(source, "\tdouble FirstTownRadius(const FCampaignRegion& Region)\n", "\n\t}\n"),
       function("double ACampaignMapActor::TownSpread("),

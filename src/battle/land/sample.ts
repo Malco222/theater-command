@@ -50,7 +50,7 @@ type Corps5 = [string, Kind, number, number, number];
  * nation's tables reckon them, so they carry no nation's name: the attack is yours and the defence is the enemy, as the
  * sea page names its practice fleets (b408).
  */
-const ATT: Corps5[] = [['I Corps', 'inf', 3, 0.38, 1], ['II Corps', 'inf', 3, 0.34, 4], ['III Armoured Corps', 'arm', 2, 0.28, 1]];
+const ATT: Corps5[] = [['I Corps', 'inf', 3, 0.38, 1], ['II Corps', 'inf', 3, 0.34, 4], ['III Armored Corps', 'arm', 2, 0.28, 1]];
 const DEF: Corps5[] = [['X Corps', 'inf', 3, 0.45, 21], ['XI Corps', 'inf', 3, 0.4, 24], ['Artillery Corps', 'art', 1, 0.15, 1]];
 
 /** The ticket's corps ids: the attack's from 1, the defence's from 11, in the order their corps are listed. */
@@ -127,8 +127,8 @@ export const PRACTICE_GROUNDS: PracticeGround[] = [
  */
 export function wornWords(str: number): string {
   const s = Math.round(str * 100);
-  return s >= 95 ? 'the defence at full strength' : s >= 85 ? '' : s >= 75 ? 'the defence worn to four fifths strength'
-    : s >= 60 ? 'the defence worn to two thirds strength' : 'the defence worn to half strength';
+  return s >= 95 ? 'the defense at full strength' : s >= 85 ? '' : s >= 75 ? 'the defense worn to four fifths strength'
+    : s >= 60 ? 'the defense worn to two thirds strength' : 'the defense worn to half strength';
 }
 
 /** The defence on a practice ground: its two infantry corps as the ground has them, and the artillery; each corps' share of the strength as the campaign's ticket counts it (divisions by their worth in defence). */

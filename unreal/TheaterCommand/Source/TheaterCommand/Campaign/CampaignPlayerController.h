@@ -2316,6 +2316,45 @@ private:
 	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr, bool bPictureFirst = false);
 	void ShowWarRest(const FCampaignView& View);
 	/**
+	 * (Waste, 26 December 2026: tc.Speed.RestSpread, 0 as it comes.) On the map of the whole world the rest of the table
+	 * was one frame of 153 ms at the middle after a month's end and 721 at worst (the Mac's 143 logs of 24 December), and
+	 * its largest single part about 46. It is now laid in parts, in the order it always was, and what belongs together
+	 * stays in one part (what is being built, the airfields in use, the works themselves and the aircraft parked on them).
+	 * ShowWarRest lays every part at once. ShowRestStep is the step an order's answer or a month's end owes: every part, or,
+	 * with the switch on, as many as fit in RestFrame, and then itself again at the head of Afterwards, so that everything
+	 * that waits for that list (an order, the next month's end, the save, a step file, a picture) waits for the last part,
+	 * and FinishAnswer lays what is left at once. Each step reads the war as it stands when it runs (GetRestView: at a stop
+	 * of the month's tour, with the switch at 2, the war as it stood at that stop), and a new picture begins at the first
+	 * part again, by a step of its own, so an older picture's parts are never laid over a newer one's. The borders, which
+	 * the map draws three frames after the ground changed hands, have that frame to themselves.
+	 */
+	static constexpr int32 RestParts = 13;
+	void ShowRestPart(const FCampaignView& View, int32 Part);
+	void ShowRestStep(uint32 Laying);
+	bool SpreadsRest() const;
+	const FCampaignView* GetRestView() const;
+	int32 RestNext = 0; // the first part not laid yet
+	uint32 RestLaying = 0; // the picture whose parts they are: each new one counts one up
+	uint64 RestWaited = 0; // the frame (GFrameCounter) that was left to the borders
+	int32 RestStop = INDEX_NONE; // the stop of the tour (Month.Steps) that picture is of, or none: the war as it stands
+	/** A month's end, or a stop of its tour, as it is laid, for one line in the log, with the switch off as with it on: each frame's length and its longest part. */
+	struct FMonthFrame
+	{
+		double Took = 0.0, PartTook = 0.0;
+		const TCHAR* Part = nullptr;
+		bool bRest = false;
+	};
+	struct FMonthLaid
+	{
+		bool bOn = false, bStop = false;
+		FMonthFrame Frame;
+		TArray<FMonthFrame> Frames;
+	};
+	FMonthLaid MonthLaid;
+	double FrameBegan = 0.0;
+	void NoteMonthPart(const TCHAR* Name, double Began, bool bRest = false);
+	void TellMonthLaid();
+	/**
 	 * (Speed, b414 mark 1.) What follows an order's answer, a step a frame (tc.Speed.PictureFirst): the ground and the
 	 * armies, then the rest of the table, then the army in hand's orders and the province's card. At once where pictures
 	 * are being taken, or with the switch off.
@@ -2350,6 +2389,13 @@ private:
 	void AfterLanding(int32 RegionId, const FLandingResult& Result);
 	void AfterSiege(int32 RegionId, const FAttackResult& Result);
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
+	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
+	void TickFightHeld();
+	void TellHeldFight(bool bAtOnce);
+	/** What the fight came to, on the card (or its ribbon) and on the table. bSeen: he has just watched it. */
+	void TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen);
 	/** His own battle handed back (FightLive): its result booked by the campaign, then shown on the attack card. */
 	void LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
 	/** The same battle told to the rules as it ends, before its after card is read, so a game closed on that card keeps it. */
@@ -2545,6 +2591,20 @@ private:
 	bool bFleetWasInHand = false;
 
 	FFaceOff FaceOff;
+	// (Release 2, tc.Map.TrueFight; Campaign/CampaignFights.h) A battle whose result the rules have given while the map still
+	// shows it being fought. The table takes no order meanwhile (IsAnswering), as while any order is being answered.
+	struct FFightHeld
+	{
+		bool bOn = false;
+		int32 Region = INDEX_NONE;
+		bool bMarch = false, bStorm = false, bSally = false;
+		double Since = 0.0;
+		FAttackResult Result;
+		FFaceOff Card; // the attack's card, put away until then
+	};
+	FFightHeld FightHeld;
+	TArray<int32> SentIn; // the corps the attack being answered went in with
+	bool bNoHolding = false; // (everything that is owed is being finished now)
 	/** Works out FaceOff.FieldOffer, once a card and pick (CanFightLive). */
 	void WeighFieldOffer();
 	FWarPrompt WarPrompt;
@@ -2726,11 +2786,15 @@ private:
 	// down to the town before the first bombs strike. It is let go at once when he moves the map himself.
 	struct FRaidLook
 	{
-		int32 Stage = 0; // 1 the whole way is looked at, 2 on the way down, 0 none of it
+		int32 Stage = 0; // 1 the whole way is looked at, 2 on the way down, 3 (a battle) back to where it was, 0 none of it
 		double Since = 0.0; // when the eye sets out for the town
 		FVector Place = FVector::ZeroVector;
 		float Zoom = 0.33f;
 		uint32 Moves = 0; // the camera's own count when this last sent it
+		// (release 2, tc.Map.TrueFight) a battle on the ground: there quickly, and back again when its result has been told
+		bool bFight = false;
+		FVector Home = FVector::ZeroVector;
+		float HomeZoom = 0.33f;
 	};
 	FRaidLook RaidLook;
 	void EyeOnRaid();
@@ -2799,6 +2863,18 @@ private:
 	void EndMonthAgain();
 	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
 	void SeaAnswered();
+	/** His own ATTACK on an enemy fleet while he commands it: "fleet:target", as its card has them. */
+	FString SeaAttacking;
+	/**
+	 * COMMAND THE FLEET on the card of an attack at sea (the act "fleetcommand:fleet:target"): the battle that order comes
+	 * to, opened for him (TC.seaAttack). Where it comes to none (the enemy is not found, or makes for port), or it will not
+	 * open, the order is given as SEND THEM IN gives it.
+	 */
+	void CommandAttack(const FString& Fleets);
+	/** That battle handed back: the rules gave the order as it ended, and the map shows what came of it. */
+	void AttackHandBack(const FString& EndJson);
+	/** What came of a fleet sent straight at the enemy, on the map: where it was fought, the ships that went down and, where his staff fought it (bGuns), the guns seen and heard over the water. */
+	void ShowSeaFight(const struct FActExtras& Extras, bool bGuns);
 	// ---- (end release 2, the row seacommand)
 	int32 WatchIndex = 0;
 	double WatchNext = 0.0;

@@ -12,6 +12,8 @@
 export interface Box { x: number; y: number; c: number; s: number; hl: number; hd: number; wall: boolean }
 /** The filing square of the houses' and walls' boxes, metres, and its key. */
 export const BOX_CELL = 8;
+/** Metres a square of the coarse map that says where there are houses at all (Houses.between). */
+const AREA = 32;
 export const boxKey = (x: number, y: number): number => (Math.floor(x / BOX_CELL) + 4096) * 8192 + Math.floor(y / BOX_CELL) + 4096;
 
 /** Someone on his way round: the corners still to pass, with the houses on this hand (1 his left); where he came up to the first, the place he was going to then, and the steps since. No corners: his place is no nearer by any way he would take, and he stays on this side of the houses till it moves. */
@@ -29,6 +31,19 @@ export class Houses {
   private readonly wreckAt = new Map<number, number[]>();
 
   constructor(private readonly boxes: readonly Box[], private readonly at: ReadonlyMap<number, readonly number[]>) {}
+
+  /** Which squares of AREA metres hold a house at all (not a garden's wall): most of a field has none, and a line over it need not ask (between). Made at the first asking. */
+  private built: { x: number; y: number; w: number; on: Uint8Array } | null = null;
+  private towns(): { x: number; y: number; w: number; on: Uint8Array } {
+    if (this.built) return this.built;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const all = this.boxes.filter((b) => !b.wall).map((b) => ({ b, r: Math.hypot(b.hl, b.hd) }));
+    for (const { b, r } of all) { x0 = Math.min(x0, b.x - r); y0 = Math.min(y0, b.y - r); x1 = Math.max(x1, b.x + r); y1 = Math.max(y1, b.y + r); }
+    const x = all.length ? Math.floor(x0 / AREA) : 0, y = all.length ? Math.floor(y0 / AREA) : 0, w = all.length ? Math.floor(x1 / AREA) - x + 1 : 0, h = all.length ? Math.floor(y1 / AREA) - y + 1 : 0;
+    const on = new Uint8Array(w * h);
+    for (const { b, r } of all) for (let gx = Math.floor((b.x - r) / AREA); gx <= Math.floor((b.x + r) / AREA); gx++) for (let gy = Math.floor((b.y - r) / AREA); gy <= Math.floor((b.y + r) / AREA); gy++) on[(gy - y) * w + gx - x] = 1;
+    return (this.built = { x, y, w, on });
+  }
 
   /**
    * The wrecks on the field and the vehicles at a halt, as they stand now. A vehicle goes round one in the open by herself
@@ -154,6 +169,39 @@ export class Houses {
 
   /** Whether a straight run comes to a house, r metres of room either side of it. */
   meets(x0: number, y0: number, x1: number, y1: number, r: number): boolean { return this.first(x0, y0, x1, y1, r) >= 0; }
+
+  /**
+   * How far along a straight line from (x0, y0) to (x1, y1) the first house stands in it, metres; Infinity where none does.
+   * A house that either end stands in or against ('own' metres of its walls) is no matter: he fires from its corner or its
+   * window, or it is the house the man fired at keeps to. 'under' says whether the line is lower than a house there, by the
+   * house's middle and the way to it (a line down from a hill goes over the roofs).
+   */
+  between(x0: number, y0: number, x1: number, y1: number, own: number, under: (x: number, y: number, s: number) => boolean): number {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(L / (BOX_CELL / 2))), T = this.towns();
+    let at = Infinity, last = -1;
+    const inIt = (b: Box, x: number, y: number): boolean => Math.abs((x - b.x) * b.c + (y - b.y) * b.s) < b.hl + own && Math.abs(-(x - b.x) * b.s + (y - b.y) * b.c) < b.hd + own;
+    for (let i = 0; i <= n; i++) {
+      if ((i * L) / n > at + BOX_CELL) break;
+      const px = x0 + (dx * i) / n, py = y0 + (dy * i) / n, tx = Math.floor(px / AREA) - T.x;
+      if (tx < 0 || tx >= T.w || T.on[(Math.floor(py / AREA) - T.y) * T.w + tx] !== 1) continue;
+      const key = boxKey(px, py);
+      if (key === last) continue;
+      last = key;
+      const here = this.at.get(key);
+      if (here) for (const j of here) {
+        const b = this.boxes[j];
+        if (b.wall) continue;
+        const ax = x0 - b.x, ay = y0 - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, du = dx * b.c + dy * b.s, dv = -dx * b.s + dy * b.c;
+        let t0 = 0, t1 = 1;
+        if (Math.abs(du) < 1e-9) { if (Math.abs(u) >= b.hl) continue; } else { const p = (-b.hl - u) / du, q = (b.hl - u) / du; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+        if (Math.abs(dv) < 1e-9) { if (Math.abs(v) >= b.hd) continue; } else { const p = (-b.hd - v) / dv, q = (b.hd - v) / dv; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+        // (half a metre through a corner is no wall in the way)
+        if ((t1 - t0) * L < 0.5 || t0 * L >= at || inIt(b, x0, y0) || inIt(b, x1, y1) || !under(b.x, b.y, ((t0 + t1) / 2) * L)) continue;
+        at = t0 * L;
+      }
+    }
+    return at;
+  }
 
   /** The way by those corners pulled straight, past each he need not touch (all along the inside of a yard, say), and its length. */
   private taut(way: readonly [number, number][], x: number, y: number, tx: number, ty: number, g: Girth, bad?: (x: number, y: number) => boolean): { pts: [number, number][]; len: number } {

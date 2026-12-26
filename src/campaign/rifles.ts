@@ -27,7 +27,8 @@
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/rifles.json';
 import production from '../../data/campaign/production.json';
-import { SHELVES, armsMonth, armsView, draw, gainOf, giveBack, has, put, stockOf } from './arms';
+import { SHELVES, armsMonth, armsView, builtFrom, draw, gainOf, giveBack, has, put, stockOf } from './arms';
+import { RIFLEWORKS, rifleWorksMark, rifleWorksOn } from './rifleworks';
 import { atWar, headline, industryHeld, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { corpsList, needsOf } from './economy';
@@ -35,6 +36,9 @@ import { menPer, menWorth } from './manpower';
 import { TEAMS, isTeam, type TeamKind } from './teams';
 import { quick } from './quickbuild';
 import type { Build, Corps, Game } from './types';
+// (Last, and a function only: arsenal.ts reads this file, and is loaded through economy.ts above. Rifle works, release 2:
+// a refusal for rifles closes with the way out while a level can still be ordered somewhere.)
+import { rifleSitesOpen } from './arsenal';
 
 /** A nation's rifles row: rifles to its division's worth, the share a draft draws, and whether an empty store refuses anything (the next stage reads the last two). */
 export interface RiflesRow { perDiv: number; refit?: number; binds?: boolean }
@@ -58,6 +62,27 @@ export function riflesRow(_g: Game, nat: string): RiflesRow | null {
 
 /** The roads that end with the nation, in the order the rows give them. */
 export const rifleRoads = (_g: Game, nat: string): RoadRow[] => RIFLES.roads.filter((r) => r.to === nat);
+
+// ---- Rifle works (release 2, rifleworks.ts, behind its switch) --------------------------------------------------------
+
+/**
+ * The rifle works a nation has built and holds now, each place with what it makes, in divisions' worth a month: the
+ * shelf adds them to the works of its row (arms.ts builtFrom). Nothing with the switch off or for a nation with no row.
+ */
+function builtWorks(g: Game, nat: string): { place: string; gain: number }[] {
+  if (!rifleWorksOn(g)) return [];
+  const per = riflesRow(g, nat)?.perDiv ?? 0, each = pos(RIFLEWORKS.each);
+  if (per <= 0 || each <= 0) return [];
+  const out: { place: string; gain: number }[] = [];
+  for (const r of g.regions) {
+    if (r.ctrl !== nat) continue;
+    const level = rifleWorksMark(g, r.id);
+    if (level > 0) out.push({ place: r.name, gain: (level * each) / per });
+  }
+  return out;
+}
+builtFrom((g, nat, shelf) => (shelf === 'rifles' ? builtWorks(g, nat) : []));
+
 
 /** Rifles to a division's worth of this nation, as a seller reads them: its own row, else the sellers' figure (G). */
 const perDivOf = (g: Game, nat: string): number => riflesRow(g, nat)?.perDiv ?? (num(RIFLES.sellerPerDiv) > 0 ? RIFLES.sellerPerDiv : 0);
@@ -377,7 +402,7 @@ export function noRifles(g: Game, nat: string, divs: number, kind?: string): str
   // (The store to the hundred, but never shown at the need: a store just short of it reads the hundred below, so the
   // cost and the store add up.)
   const held = Math.max(0, Math.min(Math.round(stock / 100) * 100, Math.round(need / 100) * 100 - 100));
-  return `${NO_RIFLES}: this ${orderNoun(kind)} takes ${n100(need)} and ${n0(held)} are in store.${when}`;
+  return `${NO_RIFLES}: this ${orderNoun(kind)} takes ${n100(need)} and ${n0(held)} are in store.${when}${rifleSitesOpen(g, nat).length ? RIFLEWORKS.says.hint : ''}`;
 }
 
 /**

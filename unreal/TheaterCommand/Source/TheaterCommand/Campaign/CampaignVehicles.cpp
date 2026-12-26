@@ -1582,7 +1582,7 @@ namespace VehicleParts
 		{ TEXT("ARL44"), &CharB1, TEXT("ARL 44  -  7.1 m long, 3.20 m high"), TEXT("FRA") },
 		{ TEXT("Hanomag"), &Hanomag, TEXT("Sd.Kfz. 251 half-track  -  5.80 m long, 1.75 m high"), TEXT("GER") },
 		{ TEXT("M3Halftrack"), &M3Halftrack, TEXT("M3 half-track  -  6.18 m long, 2.26 m high"), TEXT("USA") },
-		{ TEXT("Truck"), &Truck, TEXT("Three-ton lorry  -  6.0 m long, 2.6 m high"), TEXT("GER"), true },
+		{ TEXT("Truck"), &Truck, TEXT("Three-ton truck  -  6.0 m long, 2.6 m high"), TEXT("GER"), true },
 		{ TEXT("leFH18"), &LeFH18, TEXT("10.5 cm leFH 18 howitzer  -  barrel 2.94 m"), TEXT("GER") },
 		{ TEXT("25pdr"), &TwentyFivePounder, TEXT("25-pounder field gun  -  barrel 2.47 m"), TEXT("UK") },
 		{ TEXT("Howitzer105"), &Howitzer105, TEXT("105 mm M2A1 howitzer  -  barrel 2.36 m"), TEXT("USA") },

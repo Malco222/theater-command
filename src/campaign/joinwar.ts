@@ -29,6 +29,7 @@ import { ROADS, preparing, roadsWeighed } from './roads';
 import { PACIFIC } from './pacific';
 import { patronOfClient, tiedPair } from './far';
 import { meetingOn } from './pledges';
+import { nameBook, nameOn } from './goodname';
 import { The, at, monthName, odds1, readingOf, soonest, warsRead, worthTo, type Weighed } from './meeting';
 
 const M = data, W = data.war;
@@ -200,5 +201,7 @@ export function goesToWar(g: Game, v: Pledge): boolean {
   for (const e of foes) declareWar(g, v.by, e);
   const now = foes.filter((e) => atWar(g, v.by, e));
   if (now.length) launch(g, v.by, now, W.push);
+  // (Your word follows you, ownroad.ts: it went to war because he asked, and remembers it if he then makes his own peace.)
+  if (nameOn(g)) for (const e of now) (nameBook(g).brought ??= {})[`${v.by}:${e}`] = g.turn;
   return now.length > 0;
 }

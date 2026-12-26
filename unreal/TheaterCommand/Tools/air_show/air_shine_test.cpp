@@ -127,7 +127,7 @@ namespace
 		{
 			// (a number the material does not know by that name is set without a word)
 			const std::string Quoted = std::string("\"") + Name + "\"";
-			const size_t Sea = Made.find("def build_stage_sea()"), Next = Made.find("\ndef ", Sea);
+			const size_t Sea = Made.find("def build_stage_sea("), Next = Made.find("\ndef ", Sea);
 			const std::string Ink = Sea == std::string::npos ? std::string() : Made.substr(Sea, Next - Sea);
 			if (Shine.find("TEXT(" + Quoted + ")") == std::string::npos || (Ink.find("scalar(m, " + Quoted) == std::string::npos && Ink.find("read(" + Quoted) == std::string::npos))
 			{

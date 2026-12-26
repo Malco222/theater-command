@@ -38,10 +38,10 @@ namespace OptionShelves
 		static const FShelf List[] = {
 			{ TEXT("war"), TEXT("THIS WAR"), TEXT("Choices that belong to the war you are playing and are saved with it: the cabinet, your office, how much of the war is on your own desk.") },
 			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, its bars and boards, the adviser, and the notes a battle gives a general.") },
-			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colours, ships under way, and the map's own pieces of release 2.") },
+			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colors, ships under way, and the map's own pieces of release 2.") },
 			{ TEXT("month"), TEXT("THE MONTH'S END"), TEXT("What you are shown and asked as a month ends: the other nations' moves, the month's report, the stops near you.") },
 			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, a battle's own sound, the narrator, the newsreels, the short flights over the map and a battle's film shots.") },
-			{ TEXT("armies"), TEXT("ARMIES AND SUPPLY"), TEXT("The rules of the armies in a grand war: corps and their names, tanks and guns, the line and its rearguards; and how they are fed, by columns, lorries, dumps and ships.") },
+			{ TEXT("armies"), TEXT("ARMIES AND SUPPLY"), TEXT("The rules of the armies in a grand war: corps and their names, tanks and guns, the line and its rearguards; and how they are fed, by columns, trucks, dumps and ships.") },
 			{ TEXT("towns"), TEXT("TOWNS AND TRADE"), TEXT("Towns and what they build, occupied land, and trade between countries at war and at peace.") },
 			{ TEXT("sea"), TEXT("THE SEA"), TEXT("The rules of fleets in a grand war, and how a battle at sea looks.") },
 			{ TEXT("air"), TEXT("THE AIR"), TEXT("Air units and their crews, raids and what meets them over a town, and the weather they fly in.") },
@@ -104,10 +104,10 @@ namespace OptionShelves
 			{ TEXT("splitsalerule"), TEXT("towns") }, { TEXT("borderwatchrule"), TEXT("towns") }, { TEXT("surplusrule"), TEXT("towns") },
 			// ---- THE SEA
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
-			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seanightsrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
+			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seanightsrule"), TEXT("sea") }, { TEXT("seagunsrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
 			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("month") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
-			{ TEXT("secondwaverule"), TEXT("armies") }, { TEXT("cityshorerule"), TEXT("armies") }, { TEXT("wayoverrule"), TEXT("armies") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("month") },
+			{ TEXT("secondwaverule"), TEXT("armies") }, { TEXT("cityshorerule"), TEXT("armies") }, { TEXT("wayoverrule"), TEXT("armies") }, { TEXT("rifleworksrule"), TEXT("towns") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("month") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
 			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") }, { TEXT("cratedairrule"), TEXT("air") }, { TEXT("groundedrule"), TEXT("air") },
@@ -121,9 +121,11 @@ namespace OptionShelves
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") }, { TEXT("rivalrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") }, { TEXT("ownarmyrule"), TEXT("rivals") }, { TEXT("hitbackrule"), TEXT("rivals") }, { TEXT("colonyhelprule"), TEXT("rivals") }, { TEXT("sidewarrule"), TEXT("rivals") }, { TEXT("shipsoutrule"), TEXT("rivals") },
-			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") },
+			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") }, { TEXT("openfrontrule"), TEXT("rivals") },
 			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
+			// ---- THE AIR (THE CAMPAIGN MAP would have grown to 41 rows on 26 December 2026, with the real warships: how a raid looks on the map stands with the raids)
+			{ TEXT("r2:trueraid"), TEXT("air") }, { TEXT("r2:nightraid"), TEXT("air") }, { TEXT("r2:flakring"), TEXT("air") },
 			// ---- THE SEA (how the ships themselves look)
 			{ TEXT("r2:shipplates"), TEXT("sea") },
 			// ---- SOUND AND FILM (a battle's own sounds, which stood with its effects until that heading had 28 rows, 25 December 2026)
@@ -138,12 +140,13 @@ namespace OptionShelves
 			{ TEXT("r2:outskirts"), TEXT("fields") }, { TEXT("r2:yards"), TEXT("fields") }, { TEXT("r2:desertland"), TEXT("fields") }, { TEXT("r2:trigh"), TEXT("fields") },
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
-			{ TEXT("r2:lowsunshade"), TEXT("effects") }, { TEXT("r2:ruinash"), TEXT("effects") }, { TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
-			{ TEXT("r2:openhatches"), TEXT("effects") }, // (a tank's own, close up; BATTLE LOOKS is full)
-			{ TEXT("r2:loosesoil"), TEXT("effects") }, { TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
+			{ TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
+			{ TEXT("r2:openhatches"), TEXT("battle") }, { TEXT("r2:whitewash"), TEXT("battle") }, // (a tank's own, close up; back on BATTLE LOOKS, which has room again, 26 December 2026)
+			{ TEXT("r2:loosesoil"), TEXT("battle") }, { TEXT("r2:lowsunshade"), TEXT("battle") }, { TEXT("r2:ruinash"), TEXT("battle") }, // (the ground itself: they made room on BATTLE EFFECTS for the filmed shots and the tanks' smoke)
+			{ TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
 			{ TEXT("r2:filmsky"), TEXT("effects") }, { TEXT("r2:hours"), TEXT("effects") }, { TEXT("r2:falling"), TEXT("effects") }, { TEXT("r2:fallingsnow"), TEXT("effects") }, { TEXT("r2:longshadows"), TEXT("effects") }, // (the sky's)
 			// (and the smoke, fire and wreckage of a battle at sea: THE SEA had grown to 41 with the living crews, 25 December 2026)
-			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") },
+			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:sinkfoam"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;

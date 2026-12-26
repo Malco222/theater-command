@@ -144,6 +144,26 @@ describe("carrier groups fly by kind (ruling 238(2))", () => {
 });
 
 describe('the ships the field sinks are the ones the campaign books (b397\'s law)', () => {
+  it('a ship seen to go down stays booked, though more bombs lay the law\'s hits on other ships', () => {
+    // (26 December 2026, the air tester: a carrier of Force H burnt out as the third group bombed, and the campaign had
+    // her afloat, for the last groups' bombs had moved the law's most-it-can-sink from her to the destroyers.)
+    const P = strike('fleet', 1).ticket.place.ships!, have = { bb: 1, cv: 1, ca: 1, dd: 6, ss: 0 };
+    const fleet = { ...P.law.fleets[0], ships: have };
+    const pieces = CLASSES.flatMap((cls) => Array.from({ length: have[cls] }, () => cls)).map((cls, i) => ({ ...P.pieces[0], id: i + 1, cls, fleet: fleet.id }));
+    const place = { ...P, law: { ...P.law, have, fleets: [fleet] }, pieces } as typeof P;
+    let sank = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const book = new ShipBook(place, new Rng(seed), new Rng(seed + 1_000), 2_000);
+      for (let n = 100; n <= 2_000; n += 100) {
+        book.drop(n, 'bomb', n);
+        const seen = book.view().pieces.filter((x) => x.sunk), told = book.sunk()[fleet.id];
+        for (const c of CLASSES) expect(told[c] ?? 0, `${seed} ${n} ${c}`).toBe(seen.filter((x) => x.cls === c).length);
+        sank = Math.max(sank, seen.length);
+      }
+    }
+    expect(sank).toBeGreaterThan(2);
+  });
+
   it('fought to the end: booked as sunk on the field, each as a box drops, never undone, and each told once', () => {
     let sunkAll = 0;
     for (const kind of ['harbour', 'fleet'] as const) for (let k = 0; k < 10; k++) {

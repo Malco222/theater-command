@@ -15,6 +15,8 @@
  * tools/battle-models/gunmounts.py measures each ship once and writes Content/Models/Ships/Mounts/<Name>.json: which
  * points of her near form turn with each mount (its shield, its seats, the men on it) and which lift besides (the guns),
  * what it turns about, and how low its barrels may point every ten degrees round without touching anything of hers.
+ * And the same of the bigger guns along her sides, her second battery ("second"; the owner, 26 December 2026: "make sure all
+ * cannons can move around and shoot in a realistic range of motion"): Battle/ShipSideGuns.h says what they fire at.
  *
  * Here: metres and degrees, in her own frame. Fore of her middle, Right (her starboard) of her keel, Up from her waterline;
  * a bearing is off her bow, to starboard.
@@ -35,12 +37,20 @@ namespace ShipGunMounts
 		double Port = 0.0, Starboard = 0.0;            // how far it may turn from there before a way it cannot point
 		bool bRound = false;                           // and whether it may go all the way round
 		Runs Turns, Lifts;                             // its points
+		double Most = 82.0;                            // the highest it is laid
+		// (a gun of her second battery, N 0)
+		std::string Gun;                               // the name in its sockets, "P1" for "muzzle.sec.P1.1"
+		double Mm = 0.0, Apart = 0.0;                  // its calibre, and from one of its barrels to the next, metres
 	};
 
 	struct File
 	{
 		uint32_t Near = 0;           // the points of the near form it was measured on
-		std::vector<Mount> Mounts;
+		std::vector<Mount> Mounts;   // her light guns
+		std::vector<Mount> Second;   // and those of her second battery
+		/** Both, the light guns first. */
+		size_t Many() const { return Mounts.size() + Second.size(); }
+		const Mount& At(size_t K) const { return K < Mounts.size() ? Mounts[K] : Second[K - Mounts.size()]; }
 	};
 
 	/** Reads a file's text. False, and Out left empty, for one that does not read or adds up to nothing. */
@@ -63,6 +73,8 @@ namespace ShipGunMounts
 		int Whose = -1;                         // which of the gunnery's mounts follows with it (Claims), and when that one
 		double WhoseAt = -1.0e9, WhoseFiredAt = -1.0e9; //   last did, and last fired
 		bool bFires = false;                    // its barrels were near enough when last asked (Fires)
+		bool bOut = false;                      // it was hit (PutOut), and comes to rest at these two
+		double OutTurn = 0.0, OutRaise = 0.0;
 	};
 
 	/** So long with nothing to follow, its crew swings it home. */
@@ -71,6 +83,8 @@ namespace ShipGunMounts
 	inline constexpr double FiresWithin = 25.0;
 	/** Farther than this from anything it can be laid to, it does not fire at all. */
 	inline constexpr double BeyondMost = 15.0;
+	/** The same two of a gun of the second battery, which is laid from the director and fires shell by shell. */
+	inline constexpr double SecondWithin = 3.0, SecondBeyond = 1.0;
 	/** Nearer than the first its rounds go where they are meant to; past the second, where the barrels point (Goes). */
 	inline constexpr double OnIt = 4.0, OffIt = 10.0;
 
@@ -84,6 +98,9 @@ namespace ShipGunMounts
 	void Settle(Lay& It, const Mount& Of);
 	/** Moves it on by Dt seconds, no faster than its crew or its motor swings such a gun, clear of whatever stands about it. */
 	void Move(Lay& It, const Mount& Of, double Dt, double Now);
+	/** Hit, and out for good (the owner, 26 December 2026): knocked a little way round, its barrels fallen to their stops or, one in
+	 * three, stuck in the air. Move then only lets it come to rest there. Chance: 0 to 1, its own. */
+	void PutOut(Lay& It, const Mount& Of, double Chance);
 	/** How far its barrels are from the nearest it can point to its aim, degrees. */
 	double Off(const Lay& It, const Mount& Of);
 	/** Whether its barrels are near enough to its aim to fire. */

@@ -194,7 +194,13 @@ namespace AirHudWords
 	{
 		Aim Out;
 		Out.Time = RunLine;
-		const std::string Place = Capitals(Board.PlaceName);
+		const std::string Place = Capitals(Board.PlaceSaid());
+		if (ForTheSky(Board.PlaceKind) && Board.bFieldsAlone)
+		{
+			// (bombers alone: they go for the airfields, and no sky is won without a fighter in it)
+			Out.Task = MyIndex != 0 ? "KEEP THE BOMBERS OFF YOUR AIRFIELDS" : (Place.empty() ? "HIT THE AIRFIELDS" : "HIT THE AIRFIELDS OF " + Place) + " AND GET HOME";
+			return Out;
+		}
 		if (ForTheSky(Board.PlaceKind))
 		{
 			Out.Task = Place.empty() ? "WIN THE SKY" : "WIN THE SKY OVER " + Place;
@@ -211,7 +217,7 @@ namespace AirHudWords
 		std::string What = Place.empty() ? "THE TARGET" : Place;
 		if (Board.PlaceKind == "ground") What = "THE TROOPS";
 		else if (Board.PlaceKind == "harbour") What = Place.empty() ? "THE SHIPS" : "THE SHIPS AT " + Place;
-		else if (Board.PlaceKind == "fleet") What = Board.FleetName.empty() ? "THE ENEMY FLEET" : "THE " + Capitals(Board.FleetName);
+		else if (Board.PlaceKind == "fleet") What = Board.FleetName.empty() ? "THE ENEMY FLEET" : (Board.FleetName.rfind("Force ", 0) == 0 ? "" : "THE ") + Capitals(Board.FleetName);
 		Out.Task = "HIT " + What + (bShips ? " AND GET HOME" : " AND BRING THE BOMBERS HOME");
 		return Out;
 	}
@@ -221,7 +227,8 @@ namespace AirHudWords
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
-		const bool bSky = ForTheSky(Board.PlaceKind);
+		// (a fight for the sky with bombers in it counts what they do to the airfields: only without them is it aircraft alone)
+		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
 		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
 		// the raid has turned for home)
 		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding);
@@ -269,7 +276,7 @@ namespace AirHudWords
 		else if (Head.Worth >= 0.5)
 		{
 			const int Worth = static_cast<int>(std::lround(Head.Worth));
-			Add("Bomb damage worth " + std::to_string(Worth) + " aircraft");
+			Add((Board.bFields ? "Airfield damage worth " : "Bomb damage worth ") + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
 		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
@@ -348,7 +355,8 @@ namespace AirHudWords
 	std::string BarSays(const AirFeed::Sky& Board)
 	{
 		const std::string Kind = Board.PlaceKind;
-		const std::string Counts = ForTheSky(Kind) ? "It moves with the aircraft each side has lost."
+		const std::string Counts = ForTheSky(Kind) && !Board.bFields ? "It moves with the aircraft each side has lost."
+			: ForTheSky(Kind) ? "It moves with the aircraft each side has lost, and with what the bombs do to the airfields."
 			: Kind == "harbour" || Kind == "fleet" ? "It moves with the aircraft each side has lost, and with the ships the bombs hit: a carrier or a battleship counts as many aircraft."
 			: Kind == "ground" ? "It moves with the aircraft each side has lost, and with what the bombs do to the troops."
 			: "It moves with the aircraft each side has lost, and with what the bombs hit: a wrecked factory counts as many aircraft.";
@@ -380,6 +388,14 @@ namespace AirHudWords
 		{
 			Now = Turned(Now, Pair[0], Pair[1]);
 			if (Now != Name) Offer(Now, false);
+		}
+		// A carrier wing by its fleet alone: "HOME FLEET" twice, the card's sign saying which are the fighters, where "HOME
+		// FLEET C..." stood beside "HOME FLEET S...".
+		const size_t Wing = std::min(Name.find(" carrier "), Name.find(" strike wing"));
+		if (Wing != std::string::npos && Wing > 0)
+		{
+			Offer(Name.substr(0, Wing), true);
+			return Out;
 		}
 		if (!HasDigit(Name))
 		{
@@ -430,8 +446,14 @@ namespace AirHudWords
 		return Out;
 	}
 
-	std::string HintOf(const std::string& Action)
+	std::string HintOf(const std::string& Action, bool bNight, bool bBombs)
 	{
+		// (a night raid's bombers: what the height does to their bombs, as src/battle/air/night.ts has it)
+		if (bNight && Action == "high") return "Fly high. Guns hit you about half as often and fewer searchlights find you, but your bombs fall wider.";
+		if (bNight && Action == "low") return "Fly low. Your bombs fall closer together, but guns hit you 50% more often and more searchlights find you.";
+		// (by day the same choice, as src/battle/air/day.ts has it)
+		if (bBombs && Action == "high") return "Fly high. Guns hit you about half as often and you are harder to dive on, but your bombs fall wider. The climb is slow.";
+		if (bBombs && Action == "low") return "Fly low. Your bombs fall closer together, but guns hit you 50% more often and fighters above can dive on you.";
 		struct Hint
 		{
 			const char* Action;

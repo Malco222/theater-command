@@ -159,14 +159,31 @@
           "do:next"
         ]
       ],
-      "shows": []
+      "shows": [],
+      "with": [
+        {
+          "row": "groups",
+          "text": "Click a unit's tag over the field, or its card along the bottom. Shift-click adds another; drag a box round several. TAB finds the next, 0 takes your whole line.",
+          "keys": [
+            [
+              "Tab",
+              "do:next"
+            ],
+            [
+              "Zero",
+              "do:all"
+            ]
+          ],
+          "shows": []
+        }
+      ]
     },
     {
       "id": "order",
       "when": "fight",
       "aim": "none",
       "heading": "Give an order",
-      "text": "With units in hand, right-click ground to send them there, or an enemy to attack. Click twice to go at the double. An order takes a moment to reach them.",
+      "text": "With units in hand, right-click ground to send them there, or an enemy to attack. Right-drag forms a line. Click twice to go at the double. Orders take a moment.",
       "deed": "Give one order.",
       "keys": [],
       "shows": []
@@ -202,7 +219,7 @@
       "when": "fight",
       "aim": "bar",
       "heading": "Who gives up the field",
-      "text": "Each side's HOW NEAR TO BREAKING OFF fills as men fall and run; the first to fill falls back. If night falls first, the defence usually keeps the field.",
+      "text": "Each side's HOW NEAR TO BREAKING OFF fills as men fall and run; the first to fill falls back. If night falls first, the defender usually keeps the field.",
       "deed": "Let the battle run one minute.",
       "keys": [],
       "shows": [

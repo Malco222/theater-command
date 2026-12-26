@@ -105,6 +105,8 @@ template <class T_, class A = FDefaultAllocator> struct TArray
 	auto begin() { return D.begin(); } auto end() { return D.end(); }
 	auto begin() const { return D.begin(); } auto end() const { return D.end(); }
 	bool operator==(const TArray& O) const { return D == O.D; }
+	void RemoveAtSwap(int32 I) { if (I != Num() - 1) D[I] = std::move(D.back()); D.pop_back(); }
+	template <class P> bool ContainsByPredicate(P Is) const { return std::any_of(D.begin(), D.end(), Is); }
 };
 template <class T> struct TArrayView { T* P; int32 N; int32 Num() const { return N; } T& operator[](int32 I) const { return P[I]; } T* begin() const { return P; } T* end() const { return P + N; } };
 
@@ -156,6 +158,9 @@ template <class K, class V> struct TMap
 	const V* Find(const K& Key) const { auto I = At.find(Key); return I == At.end() ? nullptr : &D[I->second].Value; }
 	V& FindOrAdd(const K& Key) { V* F = Find(Key); return F ? *F : Add(Key, V()); }
 	bool Contains(const K& Key) const { return At.count(Key) > 0; }
+	void Remove(const K& Key) { auto I = At.find(Key); if (I == At.end()) return; D.erase(D.begin() + I->second); At.clear(); for (size_t N = 0; N < D.size(); ++N) At[D[N].Key] = N; }
+	struct FAt { TMap* Of; size_t N; explicit operator bool() const { return N < Of->D.size(); } void operator++() { ++N; } const K& Key() const { return Of->D[N].Key; } V& Value() const { return Of->D[N].Value; } void RemoveCurrent() { Of->Remove(K(Of->D[N].Key)); --N; } };
+	FAt CreateIterator() { return { this, 0 }; }
 	V& operator[](const K& Key) { return *Find(Key); }
 	const V& operator[](const K& Key) const { return *Find(Key); }
 	int32 Num() const { return (int32)D.size(); }
@@ -210,6 +215,7 @@ template <class R> const TVec3<R> TVec3<R>::UpVector = TVec3<R>(0, 0, 1);
 template <class R> const TVec3<R> TVec3<R>::OneVector = TVec3<R>(1, 1, 1);
 using FVector = TVec3<double>; using FVector3f = TVec3<float>;
 struct FIntPoint { int32 X, Y; FIntPoint() : X(0), Y(0) {} FIntPoint(int32 A, int32 B) : X(A), Y(B) {} bool operator==(const FIntPoint& O) const { return X == O.X && Y == O.Y; } };
+struct FIntRect { FIntPoint Min, Max; FIntRect() {} FIntRect(int32 X0, int32 Y0, int32 X1, int32 Y1) : Min(X0, Y0), Max(X1, Y1) {} int32 Width() const { return Max.X - Min.X; } int32 Height() const { return Max.Y - Min.Y; } };
 struct FBox2D { FVector2D Min, Max; bool bIsValid; FBox2D() : bIsValid(false) {} FBox2D(EForceInit) : Min(0, 0), Max(0, 0), bIsValid(false) {} FBox2D(const FVector2D& A, const FVector2D& B) : Min(A), Max(B), bIsValid(true) {}
 	FBox2D& operator+=(const FVector2D& P) { if (bIsValid) { Min.X = std::min(Min.X, P.X); Min.Y = std::min(Min.Y, P.Y); Max.X = std::max(Max.X, P.X); Max.Y = std::max(Max.Y, P.Y); } else { Min = Max = P; bIsValid = true; } return *this; }
 	FBox2D& operator+=(const FBox2D& B) { if (B.bIsValid) { *this += B.Min; *this += B.Max; } return *this; }

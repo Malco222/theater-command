@@ -88,10 +88,55 @@ puts it into one.
 - What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
   gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
   run shows the bend.
+- From 70 to 200 m the thrown water stood along a ship in upright tufts, like a fringe of fur or bales of straw, though it looked right
+  from close by. Its pattern was drawn out upward at every height; now it is read by `Streams` (`HullWash.cpp`): by the sea it lies along
+  her, dragged aft, and slants upward only where it is thrown high. The height over the sea alone may tell it. Told by how high the water
+  is thrown at a place, the strands folded in zigzags. Judge a change from that far off, abeam, on a pale ship and on a dark one.
+- White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
+- A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
+  Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands
+  (`Lap`), and always over the end of her black band. Its foot runs out over the sea for a few metres (`Skirts`) and thins out: her dark
+  side in the water, and no line where the two meet. Seen from 7 m up that strip is a hand high, so less than 2 m of it does nothing.
+- That foot must not lie over the foam beside her (`Foot`): the sheet is drawn after the foam, and turned white water to gray.
+- Her plating is read a metre about, so at her stem it is a metre too wide: drawn whole there, the water stood off her as a flag.
+- On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
+
+## Ships that go down (row `sinkfoam`)
+
+A ship that sank did so through a sheet of glass: the sea cut her hull, her decks and her funnels in one line as if ruled, and the row
+`seaepic` films just that from close by until she is gone. With the row on (launch word `-TheaterSeaSinkFoam=1`) the water is torn white
+wherever it comes over her, whiter the faster she goes, heaves there, and leaves foam on the sea where she was.
+
+- `Battle/SeaClosing.h/.cpp`, plain C++. `Take` reads her skin once, as points a metre apart, off her decks' grid (`ShipDecks`); `Water::Step`
+  finds, as she lies now, whole or in two parts, the points the sea has just come to, and works on a net round her (about 160 by 42
+  points): new foam, old foam, how high the water stands. What is there already spreads and thins out.
+- `Battle/AirStageClosing.cpp`, `StageClosing.h`: `AAirStage::SetClosing`. Up to three such ships within 1,400 m of the eye, at most 40 times
+  a second, after `MoveShip` has laid them; it only reads how they lie. In harbour none, nor for a ship that burns where she lies.
+- Both seas draw the net, for it goes with the wakes (`FleetWake::Scene::Closings`): `SeaFoam::Lay` as a sheet of torn foam on today's sea,
+  `FleetWake::Window` into the new sea's picture. No material of its own. The two oval rings of a ship that breaks in two are left out
+  where this water lies (`ClosesOver`); the boil over the gap stays.
+- The air battles have it with `flyHullSea`.
+- In the cloud 0.15 to 0.25 ms a step for a cruiser or a battleship, on whatever cores are free where there is more than one. Not
+  measured on the Mac. The log: `Sea battle: the sea closes in torn white water over a ship that goes down`.
+- Right: from close by, white water breaking along her deck, round her turrets and at last her funnels; foam left lying for half a
+  minute. Wrong: a white band round a ship that has not begun to sink; foam that jumps from place to place; a square edge to it.
+
+Traps: the net has to follow a ship that still has way on by whole points, with its edge left bare, or the edge shows as a line of foam
+(`Follow`). Seen for the first time she gets the foam that the last five seconds would have made, but never more than she has been
+going down, or a white band pops up at the moment she is lost (`Been`). Without the slow and the quick unevenness (`Surge`, `Finer`) the
+white is a chalk line drawn round her.
+
+## Ships under an air battle
+
+The row "flyHullSea" gives the same to the ships at sea in the air battles (AIR-SCENE.md item 213). They keep their places while the
+water goes past them, so `Riders::Came` tells how far each would have come, and the waves are read there; `AirHullSea.h` fades them in
+for the table those ships sway by, from 3.5 km off. `FHullSeaScene` is the same one: a change of the sheet, the ride or the foam shows
+in both kinds of battle.
 
 ## Checks
 
-`Tools/hull_sea/run.sh` (the waves, the rides, the plating, and each recorded battle played with and without it);
+`Tools/hull_sea/run.sh` (the waves, the rides, the plating, each recorded battle played with and without it, and `closing_test`: ships
+that go down); `Tools/fleet_sea/look ... ends=sink endat=20 sinkfoam=1` (pictures of one: `ends=` sink, capsize, settle, break, torn);
 `Tools/fleet_sea/scene_test ... hull=1` (the new sea's wakes with it); `Tools/fleet_sea/look ... hullsea=1` (pictures; `stage=2` for
 today's sea; `rides=` and `frame=` for a film); `Tools/fleet_sea/chip_check.py` (the ink through a real shader compiler).

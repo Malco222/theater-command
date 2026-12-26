@@ -668,8 +668,8 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	{
 		for (const FRaiseNeed& Need : Unit.Needs)
 		{
-			// (on the road's side only what no one but the player can give: a wider call-up of his people)
-			if (Need.bOk == bOk && (!bRoad || (!bOk && Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())))
+			// (on the road's side only what no one but the player can give: a wider call-up of his people, or more money for one that is forming)
+			if (Need.bOk == bOk && (!bRoad || (Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())))
 			{
 				Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step && !bRoad)];
 			}
@@ -1218,7 +1218,7 @@ void RaiseTabs(const FHomeBoard& Board)
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
 	const int32 Shown = Controller->GetRaiseDesk().Tab, Under = Board.Orders.Num() + RaiseOnTheWay(Board.Raising);
 	const FString Names[] = { FString(TEXT("UNITS")), FString(TEXT("CITIES")), Under > 0 ? FString::Printf(TEXT("ON ORDER  \u00B7  %d"), Under) : FString(TEXT("ON ORDER")) };
-	const TCHAR* const Tips[] = { TEXT("Every unit you can build, and what each one needs."), TEXT("Your towns: markets, barracks, harbours and the rest."), TEXT("What is being built now, and when it is ready.") };
+	const TCHAR* const Tips[] = { TEXT("Every unit you can build, and what each one needs."), TEXT("Your towns: markets, barracks, harbors and the rest."), TEXT("What is being built now, and when it is ready.") };
 	for (int32 Side = 0; Side < 3; ++Side)
 	{
 		TSharedRef<SWidget> Press = SNew(SButton).ButtonStyle(Side == Shown ? &Town.SegOn : &Town.Quiet).ContentPadding(FMargin(16.0f, 9.0f)).IsFocusable(false)

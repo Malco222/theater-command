@@ -435,6 +435,33 @@ int main()
 				// (shells that fell round there in the last minute, one of them half over the picture's edge)
 				Of.Scars.push_back({ X + (S == 4 ? 0.5 * Size : 45.0 * S - 80.0), Y - 30.0 * S, Of.Now - 2.0 - 11.0 * S, 9.0 + 6.0 * S, 4.0 + S, 8.0 + 2.0 * S, S == 3, K + S });
 			}
+			if (Kind != 1 && Kind != 4)
+			{
+				// (and the sea closing over two ships going down, the second half over the picture's edge)
+				for (const double Off : { 0.1, 0.5 })
+				{
+					Closing Over;
+					Over.X = X + Off * Size;
+					Over.Y = Y - 0.3 * Off * Size;
+					Over.WayX = 0.6;
+					Over.WayY = 0.8;
+					Over.Cell = 1.3;
+					Over.Down = 150;
+					Over.Over = 40;
+					for (int R = 0; R < Over.Down; ++R)
+					{
+						for (int C = 0; C < Over.Over; ++C)
+						{
+							const bool bEdge = R == 0 || C == 0 || R + 1 == Over.Down || C + 1 == Over.Over;
+							const float Has = bEdge ? 0.0f : static_cast<float>(((R * 37 + C * 101 + K) % 97) / 97.0);
+							Over.Fresh.push_back(Has * Has);
+							Over.Old.push_back(0.7f * Has);
+							Over.Up.push_back(1.5f * Has * Has);
+						}
+					}
+					Of.Closings.push_back(Over);
+				}
+			}
 			Used.Draw(Of, X, Y, Size);
 			Window New(512), Shared(512);
 			New.Draw(Of, X, Y, Size);

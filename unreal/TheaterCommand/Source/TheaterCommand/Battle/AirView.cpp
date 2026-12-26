@@ -46,11 +46,12 @@ double AirView::Worth(const std::vector<AirShow::PlaneOut>& Planes, const Told& 
 	double Sum = 0.0;
 	for (const AirShow::PlaneOut& Q : Planes)
 	{
-		if (Q.bShown && !Q.bOnGround) Sum += Seen(Q.At, Q.Span > 1.0 ? Q.Span : 12.0) * (Q.bFalling ? 1.5 : Q.bFiring ? 1.25 : 1.0);
+		if (Q.bShown && !Q.bOnGround) Sum += Seen(Q.At, Q.Span > 1.0 ? Q.Span : 12.0) * (Q.bFalling ? 1.5 : Q.bFiring ? 1.25 : 1.0) * (Now.bBox && Q.bFighter && Q.Side != Now.Side ? FoeCounts : 1.0);
 	}
 	for (const Vec& At : Now.Ships) Sum += ShipCounts * Seen(At, ShipM);
 	const double Z = Now.Sun.Dot(F);
 	if (Z > 0.0 && std::fabs(Now.Sun.Dot(R)) < Z * Half && std::fabs(Now.Sun.Dot(U)) < Z * Half * 9.0 / 16.0) Sum *= SunCounts;
+	if (Now.bBox) Sum *= 1.0 - LightCounts * Z;
 	return Sum;
 }
 
@@ -76,6 +77,37 @@ AirView::Turn AirView::Best(const std::vector<AirShow::PlaneOut>& Planes, const 
 	return Top;
 }
 
+std::vector<AirShow::PlaneOut> AirView::Soon(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now)
+{
+	const auto Goes = [](const AirShow::PlaneOut& Q) {
+		const double H = Q.Heading * Pi / 180.0, P = Q.Pitch * Pi / 180.0;
+		return Vec(std::sin(H) * std::cos(P), std::cos(H) * std::cos(P), std::sin(P)) * Q.Speed;
+	};
+	Vec With;
+	int Many = 0;
+	for (const AirShow::PlaneOut& Q : Planes)
+	{
+		if (Q.bShown && !Q.bOnGround && !Q.bFighter && !Q.bFalling && (Q.At - Now.Look).Length() < 600.0)
+		{
+			With += Goes(Q);
+			++Many;
+		}
+	}
+	With = With * (1.0 / std::max(1, Many));
+	std::vector<AirShow::PlaneOut> Out;
+	for (const AirShow::PlaneOut& Q : Planes)
+	{
+		if (!Q.bShown || Q.bOnGround || (Q.At - Now.Look).Length() > 4000.0) continue;
+		for (const double After : SoonS)
+		{
+			Out.push_back(Q);
+			Out.back().At += (Goes(Q) - With) * After;
+			if (!Q.bFighter) break; // (they stay where they are among one another)
+		}
+	}
+	return Out;
+}
+
 const AirView::Turn& AirView::Step(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now)
 {
 	const double Real = std::clamp(Now.Real, 0.0, 0.1);
@@ -84,14 +116,15 @@ const AirView::Turn& AirView::Step(const std::vector<AirShow::PlaneOut>& Planes,
 		// (his way of looking from here on: what was laid over it he has taken into his own, the scene's part)
 		Out = Want = Turn();
 		VelYaw = VelPitch = BetterFor = 0.0;
-		bHis = true;
+		bHis = bHisBox = true;
 		return Out;
 	}
 	if (Now.bCut)
 	{
 		bHis = bGoing = false;
 	}
-	if (Now.Plane < 0)
+	const bool bBox = Now.Plane < 0 && Now.bBox && !bHisBox;
+	if (Now.Plane < 0 && !bBox)
 	{
 		// (bombers, or nothing: his own way of looking, at once where the picture is cut and eased back where not)
 		// (the short way back, however often it has gone round)
@@ -107,7 +140,14 @@ const AirView::Turn& AirView::Step(const std::vector<AirShow::PlaneOut>& Planes,
 	else if (!bHis && (Now.bCut || !bStarted))
 	{
 		double Got = 0.0;
-		const Turn To = Best(Planes, Now, Now.Yaw + Out.Yaw, Now.Pitch + Out.Pitch, 180.0, Apart, Got);
+		const std::vector<AirShow::PlaneOut> Ahead = bBox ? Soon(Planes, Now) : std::vector<AirShow::PlaneOut>();
+		const std::vector<AirShow::PlaneOut>& Seen = bBox ? Ahead : Planes;
+		Turn To = Best(Seen, Now, Now.Yaw + Out.Yaw, Now.Pitch + Out.Pitch, 180.0, Apart, Got);
+		if (bBox && Got < BoxBetter * Worth(Seen, Now, Now.Yaw, Now.Pitch))
+		{
+			To.Yaw = Now.Yaw;
+			To.Pitch = Now.Pitch;
+		}
 		Want.Yaw = Round(To.Yaw - Now.Yaw);
 		Want.Pitch = To.Pitch - Now.Pitch;
 		if (Now.bCut)
@@ -123,7 +163,7 @@ const AirView::Turn& AirView::Step(const std::vector<AirShow::PlaneOut>& Planes,
 		bStarted = true;
 		Since = BetterFor = Stood = 0.0;
 	}
-	else if (!bHis)
+	else if (!bHis && !bBox)
 	{
 		Since += Real;
 		Stood += Real;

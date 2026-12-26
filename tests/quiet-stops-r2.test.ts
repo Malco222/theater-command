@@ -158,8 +158,12 @@ describe('Greece from September 1939, by the run alone', () => {
     // for three months, and again only when it has doubled. The goods nobody has bought since October 1939 and the
     // cabinet's directives, find 6 and the fifth round of 24 December 2026, stop it as they did.)
     // (The run goes on past these eleven, the two years this case was written on, to the first chance to trade: see the next case.)
+    // (The eleventh stop, the cabinet's "Build up a town", goes with the war around Greece: May 1942 until four Pacific
+    // rows shipped on, 26 December 2026 (harbour cities, grounded aircraft, the carriers' wait, the way overseas), March
+    // 1942 since. The ten before it and the money that lies idle are as they were.)
     const two = presses.slice(0, 11);
-    expect(two.map((p) => p.to)).toEqual(['November 1939', 'December 1939', 'February 1940', 'March 1940', 'June 1940', 'August 1940', 'November 1940', 'June 1941', 'July 1941', 'August 1941', 'May 1942']);
+    expect(two.map((p) => p.to)).toEqual(['November 1939', 'December 1939', 'February 1940', 'March 1940', 'June 1940', 'August 1940', 'November 1940', 'June 1941', 'July 1941', 'August 1941', 'March 1942']);
+    expect(two[10].need.reasons.map((r) => r.why)).toEqual(['The cabinet has set a new directive: Build up a town.']);
     const idle = two.flatMap((p) => p.need.reasons.map((r) => r.why)).filter((w) => / lies idle: /.test(w)).map((w) => Number(w.split(' ')[0].replace(',', '')));
     expect(idle).toEqual([5167, 11032, 22761]);
     idle.slice(1).forEach((x, k) => expect(x).toBeGreaterThanOrEqual(2 * idle[k]));

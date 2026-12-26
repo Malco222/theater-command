@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/BattleOpening.h"
+#include "Battle/LandLivePace.h"
 #include "Effects/BattleEffects.h"
 #include "Effects/WeatherFall.h"
 #include "GameFramework/Actor.h"
@@ -1151,6 +1152,9 @@ private:
 	double LiveWaited = 0.0;
 	/** Real seconds the clock has waited on the rules this time; whether they have stopped (and it was said). */
 	double LiveHeld = 0.0;
+	/** (tc.Speed.EasePace) The clock slowed while what is decided runs short; and what it was asked for and gave, for the log. */
+	LandLivePace::Ease LiveEase;
+	LandLivePace::Tally LiveTally;
 	bool bLiveBroken = false;
 	/** (release 1.5) RealT when the rules stopped mid-fight: a few seconds on, the field closes with no result (LiveWayOut). */
 	double LiveBrokenAt = -1.0;
@@ -1286,6 +1290,8 @@ private:
 	/** Hedge cutters: the point on a hedge (a hedgerow, a lane's bank, a garden's) within Reach of (X, Y) where a gap would
 	 * be cut; false none so near. */
 	bool HedgeNear(double X, double Y, double Reach, double& OutX, double& OutY) const;
+	/** Cover an enemy could lie in, near enough to a point for FIRE ON's search of it: a wood, houses or a hedge. */
+	bool CoverNear(double X, double Y) const;
 	/** Smoke on call: those in hand with smoke lay it from (X0, Y0) to (X1, Y1). */
 	void GiveSmoke(double X0, double Y0, double X1, double Y1);
 
@@ -1420,6 +1426,9 @@ private:
 	/** The tank commanders: a rider in the crowd for each American and German tank his crew file has a place on, with
 	 * her roof gun's bursts and his end read from the recording (after the replay has begun: its TankMg). */
 	void MakeRiders();
+	/** Tanks whose hatch nobody is there to stand up in go with its lid down (the land testers' FILMS2-8, 26 December
+	 * 2026: 60 of 106 tanks drove about with an open lid and an empty hole): the armies and models no crew file names. */
+	void ShutEmptyLids();
 	/** Each commander seated and posed for this frame (after the tanks are posed, before the men are updated). */
 	void RideTanks();
 	/** Men in lorries (the rules card's row): each lorried man near the eye seated on his lorry's bench, or on his way down

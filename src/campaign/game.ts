@@ -27,6 +27,7 @@ import { researchTick, setupResearch, techMul, techNotes } from './research';
 import { locked, techTick, winterReady } from './tech';
 import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
+import { restRipens } from './grounded';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
 import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
@@ -2818,14 +2819,16 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     };
     const ours = grade(attackers), theirs = grade(defenders);
     const ratio = theirs.worth / Math.max(0.01, ours.worth);
-    const word = (xp: number): string => (xp < 0.2 ? 'green' : xp < 0.45 ? 'trained' : xp < 0.7 ? 'seasoned' : 'veteran');
+    // (Battles behind them, and no more: a new corps of the best trained army read "Green attackers", the land battle
+    // testers, 26 December 2026. How well they are trained is in the line below.)
+    const word = (xp: number): string => (xp < 0.2 ? 'new to battle' : xp < 0.45 ? 'with some battles behind them' : xp < 0.7 ? 'seasoned' : 'veterans');
     if (ratio >= 1.1 || ratio <= 1 / 1.1) {
       const better = ratio > 1 ? 'defending' : 'attacking', worse = ratio > 1 ? 'attacking' : 'defending';
       const k = ratio > 1 ? ratio : 1 / ratio;
       const armyK = ratio > 1 ? theirs.army / ours.army : ours.army / theirs.army, xpK = k / armyK;
       const why = [armyK >= 1.04 ? 'the better trained and led army' : '', xpK >= 1.04 ? 'the more experienced troops' : ''].filter(Boolean);
       lines.push({
-        label: 'Troops', value: `${word(ours.xp)[0].toUpperCase() + word(ours.xp).slice(1)} attackers against ${word(theirs.xp)} defenders`,
+        label: 'Troops', value: `Attackers ${word(ours.xp)}, defenders ${word(theirs.xp)}`,
         effect: `Division for division the ${better} side is the stronger${why.length ? `, as ${listAnd(why)}` : ''}: each ${better} division counts for about ${k.toFixed(1)} ${worse} ones`,
       });
     }
@@ -3076,7 +3079,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   }
   const heartA = forceMorale(attackers), heartD = forceMorale(defenders);
   if (heartA !== null || heartD !== null) {
-    const say = (m: number | null, who: string): string => (m === null ? '' : `${who} ${moraleWord(m).toLowerCase()} (${Math.round(m * 100)}%)`);
+    // (The word goes by the figure shown: "steady (60%), defenders confident (60%)" was 59.6 beside 60.)
+    const say = (m: number | null, who: string): string => (m === null ? '' : `${who} ${moraleWord(Math.round(m * 100) / 100).toLowerCase()} (${Math.round(m * 100)}%)`);
     const fx = (m: number | null, what: string): string => {
       const pct = m === null ? 0 : Math.round((m - 0.5) * MORALE.fight.span * 100);
       return pct ? `${what} ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}%` : '';
@@ -3136,13 +3140,18 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       if (mgUp && onFoot > 0) lines.push({ label: 'Machine-gun brigades', value: `Defence up to ${Math.round(mgUp * onFoot * 100)}% more against the men on foot` });
       if (attackers.some((c) => assaultFire(g, c) > 1)) lines.push({ label: 'Assault rifles', value: `Infantry attack up ${Math.round(SUPPORT.assault.attack * 100)}%` });
     }
-    const share = (x: number): string => `${Math.round(x * 100)}%`;
+    // (In words a player can act on, more than usual first: the land battle testers, 26 December 2026.)
+    const off = (x: number): number => Math.round((x - 1) * 100);
+    const paid = (list: [string, number][]): string => listAnd(list.map((x) => `the ${x[0]} (${off(x[1]) > 0 ? 'up' : 'down'} ${Math.abs(off(x[1]))}%)`));
     // (Only the arms that go in, and no row where each of them pays the usual share.)
     const arms: [string, number][] = [];
     if (tanksIn) arms.push(['tanks', toll.tanks]);
     if (attackers.some((c) => c.kind !== 'arm' && c.kind !== 'art' && !isTeam(c))) arms.push(['men on foot', toll.foot]);
     if (attackers.some((c) => c.kind === 'art' || isTeam(c))) arms.push(['guns', toll.guns]);
-    if (arms.some((x) => Math.abs(x[1] - 1) >= 0.005)) lines.push({ label: 'Who pays', value: `Of the usual share of losses: ${listAnd(arms.map((x) => `${x[0]} ${share(x[1])}`))}` });
+    const more = arms.filter((x) => off(x[1]) > 0), fewer = arms.filter((x) => off(x[1]) < 0);
+    if (more.length || fewer.length) lines.push({
+      label: 'Who pays', value: more.length ? `Heavier losses than usual among ${paid(more)}${fewer.length ? `, lighter among ${paid(fewer)}` : ''}` : `Lighter losses than usual among ${paid(fewer)}`,
+    });
   }
   // Guns caught alone in the field are overrun (ruling 146, the grand campaign): with no infantry or tanks in front
   // of them they make no stand, whatever the figures say. The odds are at least what the worst of the day's luck
@@ -3672,6 +3681,9 @@ function ticketAfter(lines: TicketLine[]): TicketLine[] {
 export const fieldSeed = (g: Game, target: Region, attNat: string): number => hashString(`field:${g.seed}:${g.turn}:${target.id}:${attNat}`) >>> 0;
 export const attemptsOn = (g: Game, target: Region, attNat: string): number => g.reports.filter((x) => x.turn === g.turn && x.region === target.id && x.attNat === attNat).length;
 
+/** The share of an army lost, on the side that lost more, from which a battle broken off on the field counts as a whole day's fighting. */
+const MET_AT = 0.03;
+
 export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts: AttackOpts = {}): BattleReport {
   let a = assess(g, attackers, target, opts);
   // The grand campaign: the fight may be for the town itself, or to raise the siege of a town of the attackers' own side.
@@ -3742,6 +3754,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const real = realLuckOn(g);
   const RL = opts.fought === undefined ? billed : real ? opts.fought
     : a.luck ? a.odds * (a.luck[0] + (a.luck[1] - a.luck[0]) * clamp((opts.fought / Math.max(1e-6, a.odds) - a.dice[0]) / (a.dice[1] - a.dice[0]), 0, 1)) : opts.fought;
+  // How much of a day's fighting it was, 0 to 1 (the land testers' BREAKER2-1, 26 December 2026): an attack the player
+  // turned round on the field before the armies met shakes nobody and teaches nobody anything, however often it is made;
+  // it has cost him his march. Every other battle, and every battle the staffs settle, is a whole one.
+  const met = opts.field?.whole && !opts.field.broke && R < 1.2 ? clamp(Math.max(opts.field.att, opts.field.def) / MET_AT, 0, 1) : 1;
   const attU = attackers.map(reportUnit), defU = defenders.map(reportUnit);
   const attGens = attackers.map((c) => generalOf(g, c)), defGens = defenders.map((c) => generalOf(g, c));
   const mobile = attackers.some((c) => KIND[c.kind].mobile);
@@ -3778,8 +3794,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     c.str *= 1 - Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c));
     // (Release 2, fieldhospitals.ts, behind its switch) Of what the fight took, the wounded who can come back.
     woundedBook(g, c, had - c.str);
-    c.org = clamp(c.org - (0.1 + 0.08 / RL) * cmdSteady(g, c) * nerve(c), 0, 1);
-    c.xp = Math.min(1, c.xp + 0.05);
+    c.org = clamp(c.org - (0.1 + 0.08 / RL) * cmdSteady(g, c) * nerve(c) * met, 0, 1);
+    c.xp = Math.min(1, c.xp + 0.05 * met);
     c.fought = true;
     attU[i].lost = before - men(c);
     attLost += attU[i].lost;
@@ -3805,8 +3821,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     // (The grand campaign: a light blow costs the defence in proportion to its weight. Everywhere else the weight is 1.)
     c.str *= 1 - Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready)) * a.weight;
     woundedBook(g, c, had - c.str);
-    c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g, c) * nerve(c) * a.weight, 0, 1);
-    c.xp = Math.min(1, c.xp + 0.04);
+    c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g, c) * nerve(c) * a.weight * met, 0, 1);
+    c.xp = Math.min(1, c.xp + 0.04 * met);
     c.fought = true;
     defU[i].lost = before - men(c);
     defLost += defU[i].lost;
@@ -3817,13 +3833,13 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // and troops who were attacked dig slower that month, or not at all.
   if (!town && g.flags.open === 1) {
     for (const c of defenders) {
-      if (c.dug && a.wear > 0) c.dugFor = Math.max(0, worksOf(c) - a.wear);
-      c.pressed = true;
+      if (c.dug && a.wear > 0) c.dugFor = Math.max(0, worksOf(c) - a.wear * met);
+      if (met > 0) c.pressed = true;
       // And they meet the next blow of the month tired.
-      if (a.weight > 0) c.blows = Math.min(DEFENCE.tired.most, (c.blows ?? 0) + a.weight);
+      if (a.weight > 0) c.blows = Math.min(DEFENCE.tired.most, (c.blows ?? 0) + a.weight * met);
     }
   }
-  moraleBattle(g, attackers, defenders, RL, win, bled, enemyCapital);
+  if (met > 0) moraleBattle(g, attackers, defenders, RL, win, bled, enemyCapital);
   // Whoever fights an army learns what it is made of: each side has identified the other's corps.
   identify(g, defenders, attNat);
   for (const nat of new Set(defenders.map((c) => c.nat))) identify(g, attackers, nat);
@@ -7906,6 +7922,7 @@ export function startPhase(g: Game, nat: string): void {
   techTick(g, nat);
   // Oil and supplies come in and go out before the month's money is counted: idle factories earn less (the grand campaign).
   resourcesTick(g, nat);
+  restRipens(g, nat); // (release 2, grounded.ts: a player's groups stood down last month burn less from now on)
   riflesMonth(g, nat);
   // The secret war: the player's agents report, strike or are caught, and the other side's saboteurs come calling (the grand campaign).
   intelTick(g, nat);

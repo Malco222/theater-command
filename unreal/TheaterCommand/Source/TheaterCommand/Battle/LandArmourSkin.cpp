@@ -40,6 +40,20 @@ namespace LandArmour
 		return Plain;
 	}
 
+	double WhiteOf(double Lying)
+	{
+		// (a dusting is not worth a crew's brushes; from half the ground white they all have had the order)
+		return std::clamp((Lying - 0.30) / 0.30, 0.0, 1.0);
+	}
+
+	float Told(double Tone, double Whitewash)
+	{
+		return static_cast<float>(Tone + 4.0 * std::floor(std::clamp(Whitewash, 0.0, 1.0) * 7.0 + 0.5));
+	}
+
+	double WhitewashOf(float Told) { return std::floor(static_cast<double>(Told) * 0.25) / 7.0; }
+	double ToneOf(float Told) { return static_cast<double>(Told) - 28.0 * WhitewashOf(Told); }
+
 	Own OwnOf(uint32_t Seed, const std::string& Kind, const Field& On)
 	{
 		Own O;
@@ -74,7 +88,10 @@ namespace LandArmour
 		O.Also[0] = static_cast<float>(std::min(Rust * Dirt, 1.0));
 		O.Also[1] = static_cast<float>(std::min(Streaks * Dirt, 1.0));
 		O.Also[2] = static_cast<float>(Bleach);
-		O.Also[3] = static_cast<float>(Tone * std::clamp(On.Tone, 0.5, 1.6));
+		// Whitewash where snow lies (the row "whitewash"): nearly every tank, half the lorries and guns; some done this week,
+		// most a month or two old and half worn off.
+		const double Whitewash = On.White > 0.0 && Chance(Seed, 12) < On.White * (bLow || Kind == "lorry" ? 0.55 : 0.92) ? Between(0.42, 0.86, Chance(Seed, 13)) : 0.0;
+		O.Also[3] = Told(Tone * std::clamp(On.Tone, 0.5, 1.6), Whitewash);
 		for (uint32_t K = 0; K < 4; ++K)
 		{
 			O.Shift[K] = static_cast<float>(Chance(Seed, 20 + K));
@@ -106,7 +123,7 @@ namespace LandArmour
 			Out.Pair[2][K * 2] = Near.Points[K * 3 + 2] + static_cast<float>(B.Pivot.Z);
 			// (a point past the file's own is a mark's: paint)
 			const size_t Paint = K < Near.Paints.size() ? Near.Paints[K] : 0;
-			Out.Pair[2][K * 2 + 1] = static_cast<float>(K < Near.Paints.size() && Paint < Of.size() ? Of[Paint] : static_cast<int>(Coat));
+			Out.Pair[2][K * 2 + 1] = static_cast<float>(K < Near.Paints.size() && Paint < Of.size() ? Of[Paint] : static_cast<int>(Marks));
 			Out.Pair[3][K * 2] = bPlaces ? static_cast<float>(Near.Smoke[K]) / 255.0f : 0.0f;
 			Out.Pair[3][K * 2 + 1] = bRolls || B.bTrack ? Hub : Out.Pair[2][K * 2];
 		}
@@ -182,6 +199,7 @@ namespace LandArmour
 		for (float& V : Mean.Mine) V = 0.0f;
 		for (float& V : Mean.Also) V = 0.0f;
 		constexpr uint32_t Many = 40;
+		double Tones = 0.0, Whites = 0.0;
 		for (uint32_t K = 0; K < Many; ++K)
 		{
 			const Own One = OwnOf(K * 7919u + 13u, Look.Kind, On);
@@ -190,7 +208,10 @@ namespace LandArmour
 				Mean.Mine[I] += One.Mine[I] / static_cast<float>(Many);
 				Mean.Also[I] += One.Also[I] / static_cast<float>(Many);
 			}
+			Tones += ToneOf(One.Also[3]) / Many;
+			Whites += WhitewashOf(One.Also[3]) / Many;
 		}
+		Mean.Also[3] = Told(Tones, Whites);
 		std::vector<int> Of(Look.PaintNames.size());
 		for (size_t I = 0; I < Of.size(); ++I)
 		{
@@ -218,7 +239,7 @@ namespace LandArmour
 			for (size_t K = 0; K < M.Count(); ++K)
 			{
 				const size_t Paint = K < M.Paints.size() ? M.Paints[K] : 0;
-				const float Kind = static_cast<float>(K < M.Paints.size() && Paint < Of.size() ? Of[Paint] : static_cast<int>(Coat));
+				const float Kind = static_cast<float>(K < M.Paints.size() && Paint < Of.size() ? Of[Paint] : static_cast<int>(Marks));
 				const float High = bRolls ? Hub : M.Points[K * 3 + 2] + static_cast<float>(B.Pivot.Z);
 				const float3 Painted(ToLight(M.Colours[K * 4]), ToLight(M.Colours[K * 4 + 1]), ToLight(M.Colours[K * 4 + 2]));
 				// (eight spots of the pictures, each number run through its whole range in an order of its own)

@@ -85,8 +85,8 @@ describe('the way home\'s picture steps say what the rules give', () => {
     const still = todo()[1];
     says(`second in the chief's list, ${still.t}. Its card: "${still.tip}"`);
     expect([still.k, orders.includes(`press\t${still.t}`)]).toEqual(['page:moves', true]);
-    const [around] = (TC().page('moves') as Page).sections, [lux] = around.rows!;
-    says(`section, ${around.heading} and two rows. The first: "${lux.title}", under it "${lux.lines[0]}", "${lux.lines[1]}"`);
+    const [way, around] = (TC().page('moves') as Page).sections, [lux] = around.rows!;
+    says(`section, ${way.heading}, and as its second, ${around.heading} and two rows. The first: "${lux.title}", under it "${lux.lines[0]}", "${lux.lines[1]}"`);
     expect(around.rows).toHaveLength(2);
     says(`its buttons ${lux.buttons.map((b) => b.label).join(' and ')}`);
     expect(lux.buttons.map((b) => b.act.split(':').slice(0, 2).join(':'))).toEqual(['goto:army', 'goto:region']);

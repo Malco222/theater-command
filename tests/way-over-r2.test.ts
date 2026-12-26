@@ -1,4 +1,4 @@
-// The way to an enemy overseas (release 2, row wayover, OFF until the owner answers; src/campaign/wayover.ts,
+// The way to an enemy overseas (release 2, row wayover, ON since 26 December 2026 by the coordinator's choice; src/campaign/wayover.ts,
 // wayoverrule.ts, navy.ts hisWay and coverHis, Rules/moves-way.ts). On the saved game of America in July 1944 from the
 // late wars' playtest of 26 December 2026: Japan still stood in January 1946 in that war, with six corps of three
 // divisions in Pennsylvania that no road led from to any front and Kushiro three seas from Honolulu.
@@ -42,9 +42,9 @@ const way = (): Section | undefined => page().sections.find((s) => s.heading.sta
 const at = (name: string): number => game().regions.find((r) => r.name === name)!.id;
 
 describe('the way to an enemy overseas', () => {
-  it('is off in the ship list until the owner answers, and the saved game carries it on', () => {
-    expect(SHIP).not.toContain('wayoverrule');
-    expect(read(`${SRC}Release2Ship.cpp`)).toMatch(/TEXT\("wayover"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("wayoverrule"\), false,/);
+  it('is on in the ship list by the coordinator\'s choice, and the saved game carries it on as well', () => {
+    expect(SHIP).toContain('wayoverrule');
+    expect(read(`${SRC}Release2Ship.cpp`)).toMatch(/TEXT\("wayover"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("wayoverrule"\), true,/);
     load();
     const g = game();
     expect([g.human, TC().view().date, wayOverOn(g), TC().view().wayover]).toEqual(['USA', 'July 1944', true, true]);
@@ -64,9 +64,10 @@ describe('the way to an enemy overseas', () => {
       'You cannot see who holds Kushiro. Aircraft based near it or agents would show you before you sail.',
       'Five corps would go: XXIII Corps, XIX Corps, XX Corps, XXI Corps and XXII Corps. None is at Honolulu yet; they could be there in about two months. Your ships carry eight corps a month.',
       'Japanese fighters hold the sky over Kushiro, and no invasion fleet can cross under them. Win the sky there first. As things stand about 7 in 100 of the men would be caught at sea.',
+      'No ground of yours is near enough for your fighters, so only a carrier fleet can win that sky. In a month of closed sky theirs stay down and a landing can sail (August: cloud or clear, 2 chances in 5 each; closed, 1 in 5).',
       'Once it is your plan, your admirals keep a fleet off the beach and clear the sea on the way and your air staff fights for the sky over it.',
     ]);
-    expect(row.tones).toEqual(['', 'amber', '', 'amber', 'muted']);
+    expect(row.tones).toEqual(['', 'amber', '', 'amber', '', 'muted']);
     expect(row.buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['MAKE THIS THE PLAN', `moves:way:${at('Honolulu')}.${at('Kushiro')}`, true], ['GO THERE', `goto:region:${at('Kushiro')}`, true]]);
     expect(row.buttons[0].tip).toBe('Names this crossing as your plan and orders the five corps to Honolulu. Nobody lands yet: the landing stays your own order, given from Honolulu when you are ready.');
   });
@@ -101,7 +102,8 @@ describe('the way to an enemy overseas', () => {
     expect(page().headline.startsWith('Your landing at Kushiro is being prepared. ')).toBe(true);
     expect(s.text).toBe('Your army cannot march to Japan: it must cross the sea. This is how your plan stands. The landing itself is always your own order.');
     expect(row.lines[2]).toBe('Five corps would go: XXIII Corps, XIX Corps, XX Corps, XXI Corps and XXII Corps. One corps stands at Honolulu, four are on the way. Your ships carry eight corps a month.');
-    expect([row.lines[4], row.tones[4]]).toEqual(['This crossing is your plan. While it is your plan, your admirals keep a fleet off the beach and clear the sea on the way and your air staff fights for the sky over it.', 'good']);
+    expect(row.lines[4]).toMatch(/ so only a carrier fleet can win that sky: your admirals bring yours up\. /);
+    expect([row.lines[5], row.tones[5]]).toEqual(['This crossing is your plan. While it is your plan, your admirals keep a fleet off the beach and clear the sea on the way and your air staff fights for the sky over it.', 'good']);
     expect(row.buttons.map((b) => b.label)).toEqual(['DROP THE PLAN', 'PICK UP THE ARMY', 'GO THERE']);
   }, 120000);
 

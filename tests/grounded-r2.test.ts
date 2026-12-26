@@ -13,12 +13,12 @@ import { airOverBattle, kmTo, kmToSea, airRange } from '../src/campaign/air';
 import { groupJobs } from '../src/campaign/airwar';
 import { airOver } from '../src/campaign/columns';
 import { createGame } from '../src/campaign/game';
-import { GROUNDED, groundedOn, groundedSays, groundedSet, restBurn, setGrounded, standsDown } from '../src/campaign/grounded';
+import { GROUNDED, groundedOn, groundedSays, groundedSet, restBurn, restIsNew, restOrdered, restRipens, setGrounded, standsDown } from '../src/campaign/grounded';
 import { backOnPatrol, groundRow, lately, quietGroups, restingGroups, restingMissed, staffGrounds, standDownQuiet } from '../src/campaign/groundstaff';
 import { RES, resourcesTick, stores } from '../src/campaign/resources';
 import { KEEP_REPORTS, loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { beginHuman, humanUp, orderAir, passMonth, stepAI } from '../src/campaign/turn';
 import type { AirFleet, AirReport, BattleReport, Game, SeaReport } from '../src/campaign/types';
 
 interface Row { k: string; t: string; tip: string; tone?: number }
@@ -118,6 +118,98 @@ describe('what a resting group burns', () => {
   });
 });
 
+// (The find of the thread that tries to break the game, 26 December 2026: every group up through his own turn, with all
+// they add over his attacks, all put to rest as his last act, and a quarter's bill for a month they flew. The Soviet
+// Union of December 1941 made +31.9 oil a month that way in place of +8.5.)
+describe('the rest counts from the month after the order', () => {
+  const marks = (g: Game): string[] => Object.keys(g.flags).filter((k) => k.startsWith('grounded:new:'));
+
+  it("a player's group ordered to rest flies nothing at once, and burns in full until his next month has opened", () => {
+    const g = first(true), f = grp(g, '1. Fliegerdivision'), was = oil(g).need;
+    expect(orderAir(g, f.id, 'rest')).toBe(true);
+    expect(standsDown(g, f)).toBe(true);
+    expect(restIsNew(g, f)).toBe(true);
+    expect(restBurn(g, f)).toBe(1);
+    expect(oil(g).need).toBeCloseTo(was, 9);
+    expect(line(g, 'rest')).toBeUndefined();
+    restRipens(g, 'GER');
+    expect(marks(g)).toEqual([]);
+    expect(restIsNew(g, f)).toBe(false);
+    expect(restBurn(g, f)).toBe(0.25);
+    expect(was - oil(g).need).toBeCloseTo(250 * AIR * 0.75, 9);
+  });
+
+  it('put back up and stood down again in the same month, it pays that month in full again', () => {
+    const g = first(true), f = grp(g, 'Jagdgeschwader 1'), had = f.mission, at = f.target;
+    expect(orderAir(g, f.id, 'rest')).toBe(true); restRipens(g, 'GER');
+    expect(restBurn(g, f)).toBe(0.25);
+    // an order to rest for a group that rests already changes nothing
+    orderAir(g, f.id, 'rest');
+    expect(restBurn(g, f)).toBe(0.25);
+    expect(orderAir(g, f.id, had, at)).toBe(true);
+    expect(restBurn(g, f)).toBe(1);
+    expect(orderAir(g, f.id, 'rest')).toBe(true);
+    expect(restIsNew(g, f)).toBe(true);
+    expect(restBurn(g, f)).toBe(1);
+  });
+
+  it('the order STAND DOWN THE QUIET GROUPS marks its groups the same way', () => {
+    const g = later();
+    onlyThese(g, 'Jagdgeschwader 1', 'Jagdgeschwader 2');
+    const was = oil(g).need;
+    standDownQuiet(g, 'GER');
+    expect(marks(g)).toHaveLength(2);
+    expect(oil(g).need).toBeCloseTo(was, 9);
+    restRipens(g, 'GER');
+    expect(was - oil(g).need).toBeCloseTo(300 * AIR * 0.75, 9);
+  });
+
+  it("the cheat is closed: up through his turn and rested for the bill, the month's oil is taken in full, and a quarter the month after", () => {
+    // Two wars alike to the last order: in one the mark is taken off by hand, as the rule read before the mend.
+    const played = (cheat: boolean): { left: number; saved: number } => {
+      const g = first(true), f = grp(g, '1. Fliegerdivision'), two = grp(g, '2. Fliegerdivision');
+      orderAir(g, f.id, 'rest'); orderAir(g, two.id, 'rest');
+      if (cheat) for (const k of marks(g)) delete g.flags[k];
+      g.nations.GER.res!.oil = 40;
+      expect(passMonth(g)).toBe(true);
+      const left = g.nations.GER.res!.oil;
+      expect(marks(g)).toEqual([]);
+      expect(restBurn(g, f)).toBe(0.25);
+      g.nations.GER.res!.oil = 40;
+      const before = saveGame(g);
+      resourcesTick(g, 'GER');
+      const rested = g.nations.GER.res!.oil;
+      // and the same count with both groups flying, on the same war
+      const up = loadGame(before)!;
+      for (const x of german(up)) if (x.mission === 'rest') x.mission = 'support';
+      resourcesTick(up, 'GER');
+      return { left, saved: rested - up.nations.GER.res!.oil };
+    };
+    const mended = played(false), old = played(true);
+    expect(old.left - mended.left).toBeCloseTo(500 * AIR * 0.75, 6);
+    expect(mended.saved).toBeCloseTo(500 * AIR * 0.75, 6);
+  }, 300000);
+
+  it("a computer country's groups are not marked: its staff stands them down once, as its own month opens", () => {
+    const g = first(true), f = g.airFleets.find((x) => x.nat === 'FRA')!;
+    restOrdered(g, f); f.mission = 'rest';
+    expect(marks(g)).toEqual([]);
+    expect(restBurn(g, f)).toBe(0.25);
+  });
+
+  it('with the switch off nothing is marked, and switching it off takes the marks with it', () => {
+    const off = first(false), f = grp(off, '1. Fliegerdivision');
+    orderAir(off, f.id, 'rest');
+    expect(marks(off)).toEqual([]);
+    expect(restBurn(off, f)).toBe(1);
+    const on = first(true);
+    orderAir(on, grp(on, '1. Fliegerdivision').id, 'rest');
+    expect(marks(on)).toHaveLength(1);
+    setGrounded(on, false);
+    expect(marks(on)).toEqual([]);
+  });
+});
+
 describe('what a resting group is left out of', () => {
   it('the aircraft counted over a land battle', () => {
     const over = (on: boolean, rest: boolean): number => {
@@ -147,7 +239,7 @@ describe('what a resting group is left out of', () => {
   it('and the order REST AND REFIT says what it now saves', () => {
     const says = (on: boolean): string => { const g = first(on); return groupJobs(g, grp(g, 'Jagdgeschwader 1').id).find((j) => j.key === 'rest')!.forecast; };
     expect(says(false)).not.toContain('quarter');
-    expect(says(true)).toBe(says(false) + ' Stood down it burns a quarter of its oil, and it is not counted over a battle.');
+    expect(says(true)).toBe(says(false) + ' Stood down it is not counted over a battle, and from the month after the order it burns a quarter of its oil.');
   });
 });
 
@@ -284,7 +376,7 @@ describe("the player's two orders", () => {
     onlyThese(g, 'Jagdgeschwader 1', 'Jagdgeschwader 2');
     const did = standDownQuiet(g, 'GER');
     expect(names(did.groups)).toEqual(['Jagdgeschwader 1', 'Jagdgeschwader 2']);
-    expect(did.note).toBe('Two air groups stand down: Jagdgeschwader 1 and Jagdgeschwader 2. They burn 0.9 a month less, and fly nothing until they are put back on patrol.');
+    expect(did.note).toBe('Two air groups stand down: Jagdgeschwader 1 and Jagdgeschwader 2. They fly nothing until they are put back on patrol, and from next month burn 0.9 a month less.');
     expect(grp(g, 'Jagdgeschwader 1').mission).toBe('rest');
     expect(grp(g, '1. Fliegerdivision').mission).toBe('support');
     expect(names(restingGroups(g, 'GER'))).toEqual(['Jagdgeschwader 1', 'Jagdgeschwader 2']);
@@ -292,9 +384,9 @@ describe("the player's two orders", () => {
 
   it('one group is said in the singular, and more than four are counted', () => {
     const one = later(); onlyThese(one, '2. Jagddivision');
-    expect(standDownQuiet(one, 'GER').note).toBe('One air group stands down: 2. Jagddivision. It burns 0.6 a month less, and flies nothing until it is put back on patrol.');
+    expect(standDownQuiet(one, 'GER').note).toBe('One air group stands down: 2. Jagddivision. It flies nothing until it is put back on patrol, and from next month burns 0.6 a month less.');
     const all = later();
-    expect(standDownQuiet(all, 'GER').note).toBe('13 air groups stand down: Jagdgeschwader 1, Jagdgeschwader 2, 1. Fliegerdivision and 10 more. They burn 7.5 a month less, and fly nothing until they are put back on patrol.');
+    expect(standDownQuiet(all, 'GER').note).toBe('13 air groups stand down: Jagdgeschwader 1, Jagdgeschwader 2, 1. Fliegerdivision and 10 more. They fly nothing until they are put back on patrol, and from next month burn 7.5 a month less.');
   });
 
   it('with every group busy it stands nobody down and says why', () => {
@@ -431,26 +523,36 @@ describe('the OIL page and the bridge', () => {
     expect(TC.act('groundedrule:on')).toMatchObject({ ok: true, note: S.on });
     expect(TC.view().grounded).toBe(true);
     expect(said()).not.toContain('saves nothing');
-    expect(said()).toContain('Aircraft burn 10 a month. 13 air groups on patrol (2,500 aircraft) have had nothing to fly at since last month: no battle and no raid within their reach, and no raid of their own. Stood down they would burn a quarter, 7.5 a month less, and fly nothing until you put them back on patrol.');
+    expect(said()).toContain('Aircraft burn 10 a month. 13 air groups on patrol (2,500 aircraft) have had nothing to fly at since last month: no battle and no raid within their reach, and no raid of their own. Stood down they would fly nothing until you put them back on patrol, and from next month burn a quarter, 7.5 a month less.');
     expect(buttons()).toContainEqual({ label: 'STAND DOWN THE QUIET GROUPS', act: 'ground:down' });
     // it ranks with the page's other gains, by what it would save
     expect(can().find((r) => r.buttons.some((x) => x.act === 'ground:down'))!.title).toBe('Up to 7.5 a month');
     expect(out().some((t) => t.startsWith('Aircraft stood down'))).toBe(false);
   });
 
-  it('a press stands them down, the books show the quarter, and the second order puts them back', () => {
+  it('a press stands them down, the books show the quarter from the month after, and the second order puts them back', () => {
     const g = later(true); short(g, 2);
     onlyThese(g, 'Jagdgeschwader 1', 'Jagdgeschwader 2');
     TC.load(saveGame(g));
     const did = TC.act('ground:down');
-    expect(did).toMatchObject({ ok: true, open: 'oil', note: 'Two air groups stand down: Jagdgeschwader 1 and Jagdgeschwader 2. They burn 0.9 a month less, and fly nothing until they are put back on patrol.' });
-    expect(said()).toContain('Two air groups (300 aircraft) stand down and burn 0.3 a month in place of 1.2.');
+    expect(did).toMatchObject({ ok: true, open: 'oil', note: 'Two air groups stand down: Jagdgeschwader 1 and Jagdgeschwader 2. They fly nothing until they are put back on patrol, and from next month burn 0.9 a month less.' });
+    // this month's bill is still theirs in full: the books are as they were, and the page says when that ends
+    expect(said()).toContain("Two air groups (300 aircraft) stand down by this month's order: 1.2 a month until next month, then 0.3.");
+    expect(said()).not.toContain('in place of');
     expect(buttons()).toContainEqual({ label: 'ALL BACK ON PATROL', act: 'ground:up' });
     expect(can().find((r) => r.buttons.some((x) => x.act === 'ground:up'))!.title).toBe('Where it goes');
     expect(buttons().filter((b) => b.act === 'ground:down')).toEqual([]);
+    expect(out()).toContain('Aircraft  ·  10');
+    expect(out().some((t) => t.startsWith('Aircraft stood down'))).toBe(false);
+    expect(TC.act('ground:down')).toMatchObject({ ok: false, note: S.didNone });
+    // the same war once his next month has opened and its oil is counted
+    const next = loadGame(TC.save().text)!;
+    restRipens(next, 'GER');
+    TC.load(saveGame(next));
+    expect(said()).toContain('Two air groups (300 aircraft) stand down and burn 0.3 a month in place of 1.2.');
+    expect(said()).not.toContain("this month's order");
     expect(out()).toContain('Aircraft  ·  8.8');
     expect(out()).toContain('Aircraft stood down  ·  0.3');
-    expect(TC.act('ground:down')).toMatchObject({ ok: false, note: S.didNone });
     expect(TC.act('ground:up')).toMatchObject({ ok: true, note: 'Two air groups are back on patrol.' });
     expect(out()).toContain('Aircraft  ·  10');
     expect(TC.act('ground:up')).toMatchObject({ ok: false, note: 'No air group was standing down.' });
@@ -459,7 +561,7 @@ describe('the OIL page and the bridge', () => {
   it('with every group busy the page says so, points at REST AND REFIT, and offers no order', () => {
     const g = later(true); short(g, 2); onlyThese(g);
     TC.load(saveGame(g));
-    expect(said()).toContain('Aircraft burn 10 a month, and every group on patrol has flown, moved or had fighting within its reach since last month. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.');
+    expect(said()).toContain('Aircraft burn 10 a month, and every group on patrol has flown, moved or had fighting within its reach since last month. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter of its oil.');
     expect(buttons().filter((b) => b.act.startsWith('ground:'))).toEqual([]);
   });
 
@@ -514,12 +616,12 @@ describe('the switch and the C++ rows', () => {
     expect(TC.view().grounded).toBe(true);
   });
 
-  it('ships off until it is chosen, with its row in Options on the shelf THE AIR', () => {
+  it('ships on by the coordinator\'s choice of 26 December 2026, with its row in Options on the shelf THE AIR', () => {
     const read = (p: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${p}`, 'utf8') as string;
     const ship = read('Release2Ship.cpp');
     const row = ship.split('\n').find((l) => l.includes('TEXT("grounded"), EKind::CampaignRule'))!;
-    expect(row).toContain('TEXT("groundedrule"), false,');
-    expect(row).toContain('OFF until the owner answers a card');
+    expect(row).toContain('TEXT("groundedrule"), true,');
+    expect(row).toContain('by the coordinator\'s choice of 26 December 2026, which is not the owner\'s own pick');
     expect(row.trimEnd().endsWith('false },')).toBe(true);
     const pc = read('Campaign/CampaignPlayerController.cpp');
     expect(pc).toContain('Add(TEXT("groundedrule"), TEXT("Grounded aircraft burn less"),');

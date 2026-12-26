@@ -41,6 +41,7 @@
 #include "Battle/AirSky.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -153,6 +154,14 @@ namespace
 			Seen += std::to_string(Eye) + std::to_string(Break) + std::to_string(Clock) + std::to_string(Reset) + " ";
 		}
 		Check(bEach, "each row read once as each battle opens (BeginReplay, BeginLiveCall), the eye's own state reset", Seen, Failed);
+		// (the times on the screen in real seconds at x1, once the clock's pace is read)
+		size_t Told = 0;
+		for (const char* B : Begins)
+		{
+			const size_t From = Battle.find(std::string("\n") + B), Pace = Battle.find("RealPaceRead();", From), Second = Battle.find("S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));", From);
+			Told += CountWithin(Battle, B, "S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));") == 1 && Pace < Second ? 1 : 0;
+		}
+		Check(Told == 2, "the clock and the countdown told in real seconds at x1, set as each battle opens after its pace is read", std::to_string(Told) + " of 2", Failed);
 		// (the hooks: the watch before the effects are played and cleared; the eye before the strategy camera; the ridden
 		// bomber on her near shape; the screen's line)
 		const size_t Tick = CountWithin(Battle, "void AAirBattle::Tick(", "S.BombEye.Watch(S.Show, S.Desk.MySideIndex());");
@@ -300,6 +309,20 @@ int main(int Argc, char** Argv)
 	bool bOldNear = false, bOldGround = false;
 	struct Count { double T, Left; AirDesk::RaidClock::Part What; bool bNext; double Speed; };
 	std::vector<Count> Counts;
+	// (as the screen writes them: the countdown's seconds and the clock's, -1 for none, against the real time gone by; the
+	// clock at the player's x1 on that frame)
+	struct Told { double At; int Left, Clock; AirDesk::RaidClock::Part What; bool bNext, bPlayers; };
+	std::vector<Told> Tolds;
+	const double SecondS = Clock.SecondS(Scale);
+	Desk.SetSecond(SecondS);
+	const auto SecondsIn = [](const std::string& Line)
+	{
+		const size_t Colon = Line.rfind(':');
+		if (Colon == std::string::npos || Colon == 0 || Colon + 1 >= Line.size() || !std::isdigit(static_cast<unsigned char>(Line[Colon - 1])) || !std::isdigit(static_cast<unsigned char>(Line[Colon + 1]))) return -1;
+		size_t From = Colon;
+		while (From > 0 && std::isdigit(static_cast<unsigned char>(Line[From - 1]))) --From;
+		return std::atoi(Line.c_str() + From) * 60 + std::atoi(Line.c_str() + Colon + 1);
+	};
 	AirDesk::BombEye::Part LastPart = AirDesk::BombEye::Part::None;
 	int Frames = 0;
 	while (T < EndT - 1e-9)
@@ -328,6 +351,9 @@ int main(int Argc, char** Argv)
 		// (the countdown, as the screen would write it)
 		const AirDesk::RaidClock& RC = Desk.Countdown();
 		Counts.push_back({ Desk.Head().T, RC.Left(), RC.Now(), RC.Next(), Run / Real });
+		AirDesk::Words Screen;
+		Desk.Write(Real, Show.Groups(), Tag, Screen);
+		Tolds.push_back({ Frames * Real, SecondsIn(Screen.RunLine), SecondsIn(Screen.Clock), RC.Now(), RC.Next(), std::fabs(Run / Real * SecondS - 1.0) < 1e-6 });
 
 		// Bombers' first bombs, as the eye sees them leave.
 		std::map<int, int> BombsOf;
@@ -567,6 +593,30 @@ int main(int Argc, char** Argv)
 			std::to_string(OutN) + " frames, worst " + std::to_string(WorstOut * 100.0) + "%", Failed);
 		Check(Up <= 3.0 + 1e-6, "within a part it never ticks up by more than 3 s", "most " + std::to_string(Up) + " s", Failed);
 		Check(RateWorst <= 0.02, "on the run it runs down a battle second for each the clock runs, at every pace the clock ran (x10 and x1)", "worst " + std::to_string(RateWorst * 100.0) + "% off", Failed);
+		// As the screen tells it (Desk::SetSecond): on the run at his x1, "BOMBS AWAY IN 1:28" is said 88 real seconds
+		// before the word, and both it and the clock run second by second, never by the four of a battle second.
+		double WordAt = -1.0, FromAt = -1.0, WorstTold = 0.0;
+		for (const Told& M : Tolds)
+			if (WordAt < 0.0 && M.What == AirDesk::RaidClock::Part::BombsAway) WordAt = M.At;
+		for (const Told& M : Tolds)
+			if (M.At < WordAt && !(M.What == AirDesk::RaidClock::Part::OnRun && M.bPlayers)) FromAt = M.At;
+		int ToldN = 0, First = 0, Skips = 0, Steps = 0;
+		for (size_t K = 1; K < Tolds.size(); ++K)
+		{
+			const Told &M = Tolds[K], &W = Tolds[K - 1];
+			if (M.bPlayers && W.bPlayers && M.Clock >= 0 && W.Clock >= 0)
+			{
+				Steps += M.Clock != W.Clock ? 1 : 0;
+				Skips += M.Clock < W.Clock || M.Clock > W.Clock + 1 ? 1 : 0;
+			}
+			if (M.At <= FromAt || M.At >= WordAt || M.Left < 0) continue;
+			if (!ToldN++) First = M.Left;
+			WorstTold = std::max(WorstTold, std::fabs(M.Left - (WordAt - M.At)));
+			Skips += W.At > FromAt && W.Left >= 0 && (M.Left > W.Left || M.Left < W.Left - 1) ? 1 : 0;
+		}
+		std::printf("  as the screen tells it: a battle second lasts %.0f real ones at x1; on the run from %d:%02d\n", SecondS, First / 60, First % 60);
+		Check(ToldN > 0 && WorstTold <= 1.5, "\"BOMBS AWAY IN\" is told in real seconds at x1", std::to_string(ToldN) + " frames, worst " + std::to_string(WorstTold) + " s off", Failed);
+		Check(Steps > 0 && Skips == 0, "the clock and the countdown run second by second at x1", std::to_string(Steps) + " of the clock's seconds, " + std::to_string(Skips) + " skips", Failed);
 	}
 	// (a watch given up is never taken again)
 	{

@@ -260,8 +260,12 @@ namespace AirHudWords
 	 */
 	std::vector<ShortName> ShorterNames(const std::string& Name);
 
-	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
-	std::string HintOf(const std::string& Action);
+	/**
+	 * What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs
+	 * none. bNight: his raid by night; bBombs: bombers of his in hand by day, over a target on land. Both say what a height
+	 * does to the bombs.
+	 */
+	std::string HintOf(const std::string& Action, bool bNight = false, bool bBombs = false);
 
 	/** (the row flyOrderWords) What an order does to his fighters and the battle, on his side of it: what it brings and what
 	 * it costs, as 392 test raids for each order had it (25 December 2026); empty where HintOf's sentence says it. */

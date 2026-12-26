@@ -81,7 +81,8 @@ describe("tc.Speed.PiecesTogether: a war's model files read at once as it is lai
 
   it('is read by the same reader, and each is waited for where it is asked, never read twice', () => {
     const together = body(minis, 'int32 FMiniatureMesh::ReadTogether(');
-    expect(together).toContain('ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Flat, Jobs[K]->Job);');
+    expect(together).toContain('ReadOnThreads(Jobs, bTorpedo, true);');
+    expect(body(minis, 'void ReadOnThreads(')).toContain('ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Flat, Jobs[K]->Job, bWantNear);');
     const sculpted = body(minis, 'bool FMiniatureMesh::Sculpted(');
     expect(sculpted.indexOf('AdoptTogether(Name, bTorpedoLoad)')).toBeLessThan(sculpted.indexOf('ReadModelFile('));
     expect(body(minis, 'void FMiniatureMesh::PumpWarm(')).toContain('!Together.Contains(TogetherKey(Name, false))');
