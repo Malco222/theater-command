@@ -1268,7 +1268,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- Vapor off the wingtips (AIR-SCENE.md item 219, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
+# ---- Vapor off the wingtips (AIR-SCENE.md item 216, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
 # realistic, and dramatic battles"). air_tips_test: the law (nothing in an ordinary turn; in a hard one two lines from the very
 # tips, gone within a second of it; sooner by the clouds; the pull read alike at every frame rate; nothing joined over a cut of the
 # clock; never more than there is room for); over every recorded raid, a sight now and then, never off a heavy bomber; and the
