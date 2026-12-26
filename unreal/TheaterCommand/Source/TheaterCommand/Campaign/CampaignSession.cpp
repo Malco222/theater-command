@@ -1736,6 +1736,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("nextAim"), Out.bNextAim); // (release 2, aims.ts)
 	Object->TryGetBoolField(TEXT("annexAsks"), Out.bAnnexAsks); // (release 2, annexasks.ts)
 	Object->TryGetBoolField(TEXT("staffSpends"), Out.bStaffSpends); // (release 2, staffspends.ts)
+	Object->TryGetBoolField(TEXT("forces"), Out.bForces); // (release 2, forces.ts)
 	Object->TryGetBoolField(TEXT("wish"), Out.bWish); // (release 2, wish.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
@@ -5630,6 +5631,95 @@ namespace
 		}
 	}
 
+	/** (Release 2, forces.ts.) The whole forces of the BUILD screen: the bridge's forceCard and forceOrders, field for field. */
+	void ReadRaiseForces(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field, TArray<FRaiseForce>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Told->TryGetArrayField(Field, Values))
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+			if (!Value->TryGetObject(EntryPtr))
+			{
+				continue;
+			}
+			const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+			FRaiseForce& Force = Out.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("plan"), Force.Plan);
+			Entry->TryGetStringField(TEXT("name"), Force.Name);
+			Entry->TryGetStringField(TEXT("say"), Force.Say);
+			Entry->TryGetStringField(TEXT("label"), Force.Label);
+			Entry->TryGetStringField(TEXT("act"), Force.Act);
+			Entry->TryGetStringField(TEXT("why"), Force.WhyNot);
+			Entry->TryGetStringField(TEXT("under"), Force.Under);
+			Entry->TryGetStringField(TEXT("ready"), Force.Ready);
+			Entry->TryGetStringField(TEXT("reset"), Force.Reset);
+			Entry->TryGetNumberField(TEXT("n"), Force.Count);
+			Entry->TryGetNumberField(TEXT("total"), Force.Total);
+			Entry->TryGetNumberField(TEXT("turns"), Force.Turns);
+			Entry->TryGetNumberField(TEXT("here"), Force.Here);
+			Entry->TryGetNumberField(TEXT("open"), Force.Open);
+			Entry->TryGetBoolField(TEXT("on"), Force.bOn);
+			Entry->TryGetBoolField(TEXT("can"), Force.bCan);
+			Force.Share = ReadShare(Entry, TEXT("share"));
+			const TSharedPtr<FJsonObject>* Call = nullptr;
+			if (Entry->TryGetObjectField(TEXT("call"), Call) && Call && Call->IsValid())
+			{
+				(*Call)->TryGetStringField(TEXT("label"), Force.CallLabel);
+				(*Call)->TryGetStringField(TEXT("terms"), Force.CallTerms);
+				(*Call)->TryGetStringField(TEXT("act"), Force.CallAct);
+				(*Call)->TryGetStringField(TEXT("why"), Force.CallWhy);
+				(*Call)->TryGetBoolField(TEXT("can"), Force.bCall);
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Works = nullptr;
+			if (Entry->TryGetArrayField(TEXT("works"), Works))
+			{
+				for (const TSharedPtr<FJsonValue>& WorkValue : *Works)
+				{
+					const TSharedPtr<FJsonObject>* Work = nullptr;
+					if (WorkValue->TryGetObject(Work))
+					{
+						TPair<FString, int32>& Each = Force.Works.Emplace_GetRef(FString(), 0);
+						(*Work)->TryGetStringField(TEXT("name"), Each.Key);
+						(*Work)->TryGetNumberField(TEXT("cost"), Each.Value);
+					}
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+			if (Entry->TryGetArrayField(TEXT("rows"), Rows))
+			{
+				for (const TSharedPtr<FJsonValue>& RowValue : *Rows)
+				{
+					const TSharedPtr<FJsonObject>* RowEntry = nullptr;
+					if (!RowValue->TryGetObject(RowEntry))
+					{
+						continue;
+					}
+					FRaiseForceRow& Row = Force.Rows.AddDefaulted_GetRef();
+					(*RowEntry)->TryGetStringField(TEXT("key"), Row.Key);
+					(*RowEntry)->TryGetStringField(TEXT("id"), Row.Id);
+					(*RowEntry)->TryGetStringField(TEXT("name"), Row.Name);
+					(*RowEntry)->TryGetStringField(TEXT("why"), Row.Why);
+					(*RowEntry)->TryGetStringField(TEXT("ready"), Row.Ready);
+					(*RowEntry)->TryGetStringField(TEXT("state"), Row.State);
+					(*RowEntry)->TryGetStringField(TEXT("step"), Row.Step);
+					(*RowEntry)->TryGetStringField(TEXT("less"), Row.Less);
+					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
+					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
+					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
+					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
+					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);
+					(*RowEntry)->TryGetNumberField(TEXT("here"), Row.Here);
+					(*RowEntry)->TryGetBoolField(TEXT("own"), Row.bOwn);
+				}
+			}
+		}
+	}
+
 	/** (Release 2, Quick building.) The BUILD screen: the bridge's raiseScreen, field for field. */
 	void ReadRaiseScreen(const TSharedPtr<FJsonObject>& Told, FRaiseScreen& Out)
 	{
@@ -5641,6 +5731,8 @@ namespace
 		Told->TryGetStringField(TEXT("road"), Out.Road);
 		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
 		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
+		ReadRaiseForces(Told, TEXT("forces"), Out.Forces);
+		ReadRaiseForces(Told, TEXT("underWay"), Out.UnderWay);
 		const TArray<TSharedPtr<FJsonValue>>* Units = nullptr;
 		if (Told->TryGetArrayField(TEXT("units"), Units))
 		{

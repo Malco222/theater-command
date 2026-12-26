@@ -2297,6 +2297,8 @@ export interface Game {
    * with the steps taken for it. Kept only under the switch 'wish:on', and only while something is wished for.
    */
   wishes?: Record<string, import('./wish').Wish[]>;
+  /** The whole forces his staff is building for him (release 2, forces.ts), each made of wishes that carry its number. Kept only under the switch 'forces:on', and only while one is on its way. */
+  forces?: import('./forces').Force[];
   /**
    * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
    * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.
