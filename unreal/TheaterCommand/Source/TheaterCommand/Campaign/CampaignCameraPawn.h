@@ -82,6 +82,9 @@ public:
 	/** Sends the view to a place on the table. Zoom is 0 (closest) to 1 (furthest); negative leaves it alone. */
 	void GoTo(const FVector& WorldFocus, float InZoom = -1.0f, bool bImmediately = false);
 
+	/** How often the view has been told to move, by the player's hand or by GoTo: whoever sent it somewhere slowly can tell from this that it has been taken from them. */
+	uint32 GetMoves() const { return Moves; }
+
 	const FVector& GetFocus() const { return TargetFocus; }
 	float GetZoom() const { return TargetZoom; }
 	float GetDistance() const;
@@ -137,4 +140,5 @@ private:
 	bool bFilm = false;
 	bool bHurry = false;
 	float Glide = 0.0f;
+	uint32 Moves = 0;
 };

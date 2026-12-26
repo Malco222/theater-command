@@ -35,6 +35,7 @@
 import { armySize, assess, ensureSupply, fights, friendlyUnits, hostileUnits, type Assessment } from './game';
 import { FRESH, PRODUCTION, corpsCost, specOf } from './economy';
 import { SIGHT, sightOf } from './intel';
+import { whatIf } from './look';
 import { raiseMorale } from './morale';
 import { planAt } from './plannow';
 import { takesNoRoom } from './postroom';
@@ -105,7 +106,7 @@ export class Reckoning {
     }
     const units = f.r.units, n = units.length;
     units.push(...extra);
-    try { return assess(this.g, f.foes, f.r).D; } finally { units.length = n; }
+    try { return whatIf(() => assess(this.g, f.foes, f.r).D); } finally { units.length = n; }
   }
 
   /** The card's attack from the front into t with these formations going in too. */

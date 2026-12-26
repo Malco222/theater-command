@@ -18,7 +18,8 @@
 //   shown, and its way on the ground), attacks=<n> and against=<k> of them (the rule nexttime, with over: the attacks he sent in, and
 //   those where his pointer said COSTLY), away=<0 to 1> (the battle's first shot filmed, his screen so far
 //   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
-//   of them reached)
+//   of them reached), rest=<real seconds> (the rule stepback: he has touched nothing for so long; the keys, the click and
+//   the wheel come after it), keepup=1 (the rule keepup: his view keeps up with the fighting)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -230,6 +231,9 @@ int main(int Argc, char** Argv)
 	S.Note = Asked["note"];
 	S.ScreenAway = Num("away", 0.0);
 	S.bScreenTaken = Asked.count("taken") > 0;
+	const bool bRests = Asked.count("rest") > 0 && FLandLive::RuleNow(TEXT("stepback"));
+	Scene.bKeepUp = FLandLive::RuleNow(TEXT("keepup"));
+	if (Asked.count("keepup") && Scene.bKeepUp) S.KeepUp.Begin(0.0, 0.0);
 
 	const FVector2D Size(Num("w", 1441.0), Num("h", 893.0));
 	const double Scale = 2.0;
@@ -382,6 +386,12 @@ int main(int Argc, char** Argv)
 	Geometry.Scale = static_cast<float>(Scale);
 	FSlateWindowElementList Drawn;
 	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	if (bRests)
+	{
+		for (double T = 0.0; T < Num("rest", 0.0); T += 0.02) S.Rest.Step(0.02, false, true);
+		Drawn.All.clear();
+		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	}
 	if (Asked.count("x"))
 	{
 		FPointerEvent Move;
@@ -424,12 +434,15 @@ int main(int Argc, char** Argv)
 	{
 		FPlatformTime::Now += 0.05;
 		S.Real += 0.05;
+		if (bRests) { S.Rest.Step(0.05, S.bRestTouched, true); S.bRestTouched = false; }
 		Drawn.All.clear();
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}
 	for (const std::string& Did : Scene.Done) std::printf("does: %s\n", Did.c_str());
 	std::printf("the shot taken: %s, the wheel's notches %.0f, his pan %.0f %.0f, at the edge %.0f %.0f\n", S.bScreenTaken ? "yes" : "no", S.GeneralIn.Zoom, S.GeneralIn.PanRight, S.GeneralIn.PanAhead,
 		S.GeneralIn.EdgeRight, S.GeneralIn.EdgeAhead);
+
+	if (bRests) std::printf("his screen has stepped aside: %.2f, the pointer %s\n", S.Rest.Away(), Screen.OnCursorQuery(Geometry, FPointerEvent()).bNone ? "gone" : "there");
 
 	std::ofstream Out(Argv[3]);
 	Out << "size " << Size.X << ' ' << Size.Y << '\n';

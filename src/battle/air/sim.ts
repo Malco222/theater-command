@@ -312,6 +312,8 @@ export class AirSim implements BattleSim<AirUnit> {
    * battle is the one it always was.
    */
   readonly rules: Record<AirRule, boolean>;
+  /** The groups that are not their side's lead nation's, by campaign id: their own country's word (ForceTicket.adj). */
+  private readonly allies = new Map<number, string>();
   /**
    * (Switch 'day', day.ts) The day the battle drew, null off: the cloud as counted, each defending group's controller
    * and each escort's rendezvous (by group id), and the groups told as well led or ragged at their first fight.
@@ -402,6 +404,7 @@ export class AirSim implements BattleSim<AirUnit> {
     let id = 1;
     for (const side of ['att', 'def'] as Side[]) {
       for (const f of ticket[side].forces) {
+        if (f.adj) this.allies.set(f.corps, f.adj);
         const s = this.place.starts[f.corps];
         if (!s) continue;
         const kind = f.kind === 'bmr' ? 'bmr' : 'ftr';
@@ -608,7 +611,7 @@ export class AirSim implements BattleSim<AirUnit> {
       const u = this.unit(id)!;
       const box = u.job.do === 'escort' && u.job.on !== undefined ? this.unit(u.job.on) : undefined;
       const words = h.kind === 'meet' ? meetWords(h.how, 'held', box ? subjectOf(this.called(box)).whom : 'the bombers') : controlWords(h.how, false, 'held');
-      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how, hold: h.delay });
+      if (this.knows(u)) this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how, hold: h.delay });
     }
     return { cloud, raid, control, meet, well: [], ragged: [], met: new Set() };
   }
@@ -634,7 +637,7 @@ export class AirSim implements BattleSim<AirUnit> {
         up = true;
       }
       const words = h.kind === 'meet' ? meetWords(h.how, 'go', '') : controlWords(h.how, h.ground, 'go');
-      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how }, h.ground ? C.scramble : undefined);
+      if (this.knows(u)) this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how }, h.ground ? C.scramble : undefined);
       if (h.kind === 'meet') this.catching.add(id);
     }
     if (up) this.think('def');
@@ -643,7 +646,7 @@ export class AirSim implements BattleSim<AirUnit> {
       if (!u || off(u) || !box || off(box) || u.job.do !== 'escort') { this.catching.delete(id); continue; }
       if (dist(u.x, u.y, box.x, box.y) > SKY.escort.near) continue;
       this.catching.delete(id);
-      this.say('air:day', u, told(this.called(u), meetWords('late', 'met', subjectOf(this.called(box)).whom)), { day: 'meet', with: box.id });
+      if (this.knows(u)) this.say('air:day', u, told(this.called(u), meetWords('late', 'met', subjectOf(this.called(box)).whom)), { day: 'meet', with: box.id });
     }
   }
 
@@ -884,7 +887,17 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private adjOf(u: AirUnit): string {
     const t = this.ticket;
-    return t[u.side].human || !(t.att.human || t.def.human) ? '' : t[u.side].adj;
+    return t[u.side].human || !(t.att.human || t.def.human) ? '' : this.allies.get(u.corps) ?? t[u.side].adj;
+  }
+
+  /**
+   * (Switch 'day'; the air battle tester, 26 December 2026: a raider was told at second 0 which enemy squadrons orbited
+   * their beacon and which chased a feint.) Whether a side is told how a group's own control or rendezvous goes: its own
+   * side only; with nobody's hand on either side, everybody.
+   */
+  private knows(u: AirUnit): boolean {
+    const t = this.ticket;
+    return t[u.side].human || !(t.att.human || t.def.human);
   }
 
   private say(what: FieldEvent['what'], u: AirUnit | null, text: string, extra?: Record<string, unknown>, cue?: string): void {
@@ -1227,7 +1240,7 @@ export class AirSim implements BattleSim<AirUnit> {
       const h = this.holds.get(u.id);
       if (h && h.at === null) {
         h.at = this.t + h.delay;
-        this.say('air:day', u, told(this.called(u), controlWords(h.how, true, 'held')), { day: 'control', how: h.how });
+        if (this.knows(u)) this.say('air:day', u, told(this.called(u), controlWords(h.how, true, 'held')), { day: 'control', how: h.how });
         continue;
       }
       u.job = { do: 'patrol', x: SKY.target.x, y: SKY.target.y };
@@ -3284,7 +3297,7 @@ export class AirSim implements BattleSim<AirUnit> {
     // A box that bombed lost u.n0 - u.dropped on the way in and u.dropped - u.n after; one that never bombed lost all its losses on the way.
     const after = att.reduce((s, u) => s + (u.dropped ? u.dropped - u.n : 0), 0);
     return {
-      groups: [...groups.values()], chance: this.place.chance,
+      groups: [...groups.values()], chance: this.place.chance, ...(this.place.told !== undefined ? { told: this.place.told } : {}),
       dropped: att.reduce((s, u) => s + u.dropped, 0), jettisoned: att.reduce((s, u) => s + (u.jettisoned ? u.n : 0), 0),
       lostBefore: att.reduce((s, u) => s + u.n0 - u.n, 0) - after, lostAfter: after,
       ...(this.quitter() ? { gaveUp: this.quitter()! } : {}),

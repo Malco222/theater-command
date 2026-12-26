@@ -357,6 +357,7 @@ namespace AirHudWords
 			const std::string Whole = CodeOf(Name.substr(0, Of));
 			Offer(Whole + Name.substr(Of), true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(K) + "/" + Whole : Placed(K) + " " + Whole, true);
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(K) + "/" + Unplaced(Whole), true);
 			Offer(Placed(K), true);
 		}
 		else if (Comma != std::string::npos && Numbers(WordsOf(Name).front()) && !HasDigit(Name.substr(0, Comma)))
@@ -373,6 +374,9 @@ namespace AirHudWords
 			const std::string Part = Name.substr(Comma + 2), Whole = CodeOf(Name.substr(0, Comma));
 			Offer(Whole + ", " + Part, true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(std::atoi(Part.c_str())) + "/" + Whole : WordsOf(Part).front() + " " + Whole, true);
+			// ("1/8 GBFD" where "1/8TH GBFD" has no room: the wing's number alone stood on the cards of three divisions at once,
+			// four cards "1ST" side by side over Berlin with 61 squadrons, the air tester's find of 26 December 2026)
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(std::atoi(Part.c_str())) + "/" + Unplaced(Whole), true);
 			Offer(WordsOf(Part).front(), true);
 		}
 		else
@@ -443,51 +447,5 @@ namespace AirHudWords
 		if (Action == "hold") return bDefends ? "They circle here until you send them on." : "They circle here until you send them on. The bombers fly on without them.";
 		if (Action == "low") return "They go down low. Enemy fighters above can dive on them, and guns on the ground hit more often.";
 		return std::string();
-	}
-
-	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most)
-	{
-		struct Span
-		{
-			size_t From = 0, To = 0;
-		};
-		// (each squadron named in the line, "the" with it: at each place the longest name that stands there)
-		std::vector<Span> Named;
-		const auto Letter = [&Line](size_t At) { return At < Line.size() && std::isalnum(static_cast<unsigned char>(Line[At])) != 0; };
-		for (size_t At = 0; At < Line.size();)
-		{
-			size_t Long = 0;
-			if (At == 0 || !Letter(At - 1))
-			{
-				const size_t Word = Line.compare(At, 4, "the ") == 0 ? 4 : 0;
-				for (const std::string& Name : Names)
-				{
-					if (Name.size() + Word > Long && !Name.empty() && Line.compare(At + Word, Name.size(), Name) == 0 && !Letter(At + Word + Name.size())) Long = Name.size() + Word;
-				}
-			}
-			if (Long > 0) Named.push_back({ At, At + Long });
-			At += std::max<size_t>(1, Long);
-		}
-		// (and each run of them with nothing but a comma or an "and" between)
-		std::string Out;
-		size_t Told = 0;
-		for (size_t K = 0; K < Named.size();)
-		{
-			size_t End = K + 1;
-			while (End < Named.size())
-			{
-				const std::string Between = Line.substr(Named[End - 1].To, Named[End].From - Named[End - 1].To);
-				if (Between != ", " && Between != " and ") break;
-				++End;
-			}
-			const size_t Run = End - K, Kept = static_cast<size_t>(std::max(1, Most));
-			if (Run > Kept + 1)
-			{
-				Out += Line.substr(Told, Named[K + Kept - 1].To - Told) + " and " + std::to_string(Run - Kept) + " more";
-				Told = Named[End - 1].To;
-			}
-			K = End;
-		}
-		return Out + Line.substr(Told);
 	}
 }

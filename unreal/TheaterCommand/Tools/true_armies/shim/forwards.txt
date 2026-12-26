@@ -13,6 +13,8 @@ CampaignHUD.generated.h
 CampaignMapActor.generated.h 
 CampaignPhotographer.generated.h 
 CampaignPlayerController.generated.h 
+Components/PointLightComponent.h Actors.h
+EngineUtils.h Actors.h
 Components/SceneComponent.h Actors.h
 Components/StaticMeshComponent.h Actors.h
 Components/TextRenderComponent.h Actors.h

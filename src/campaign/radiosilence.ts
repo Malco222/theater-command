@@ -31,6 +31,7 @@
 import data from '../../data/campaign/radiosilence.json';
 import airData from '../../data/campaign/air.json';
 import { Rng, hashString } from '../core/rng';
+import { lookAt } from './look';
 import type { Corps, Game, QuietArmy, Region } from './types';
 import type { TicketLine } from '../core/ticket';
 import { allied, atWar, headline, placeName, theWords } from './game';
@@ -373,7 +374,10 @@ const enemyNear = (g: Game, reg: number): boolean => {
   let edge = [reg];
   const met = new Set(edge);
   for (let k = 0; k < NEAR.steps; k++) edge = edge.flatMap((i) => g.regions[i].nb).filter((j) => !met.has(j) && met.add(j));
-  return [...met].some(foe) || g.regions.some((r) => foe(r.id) && chartDist(g, g.regions[reg], r) * airData.kmPerUnit <= NEAR.km);
+  if ([...met].some(foe)) return true;
+  // (The ground in the enemy's hands is the same for every army the list asks about.)
+  const L = lookAt(g), theirs = L ? L.once('foe ground', () => g.regions.filter((r) => foe(r.id))) : g.regions.filter((r) => foe(r.id));
+  return theirs.some((r) => chartDist(g, g.regions[reg], r) * airData.kmPerUnit <= NEAR.km);
 };
 
 export interface QuietPlace { region: number; quiet: boolean; ok: boolean; label: string; act: string; tip: string }

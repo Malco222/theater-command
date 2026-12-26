@@ -773,6 +773,17 @@ void ALandBattle::WatchLive()
 		return;
 	}
 	FLandBattleState& S = *State;
+	if (OnOver && Live->IsOver())
+	{
+		// (over by the rules, whether or not its end has come through to the screen yet: the campaign books it now)
+		FString Fought;
+		if (LiveResult(Fought))
+		{
+			TFunction<void(const FString&)> Book = MoveTemp(OnOver);
+			OnOver = nullptr;
+			Book(Fought);
+		}
+	}
 	static const std::string Finishing = "YOUR STAFF ARE FINISHING THE BATTLE";
 	if (S.Rec.bOver)
 	{

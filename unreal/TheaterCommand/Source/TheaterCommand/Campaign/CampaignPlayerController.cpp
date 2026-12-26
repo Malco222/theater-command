@@ -990,6 +990,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, islekeep.ts; the Pacific thread's find of 25 December 2026: a landing force sailed on and left 1,000 men, and islands changed hands 40 to 90 times a war.)
 			Add(TEXT("islekeeprule"), TEXT("Taken islands keep a guard"), TEXT("A computer-run country's landing force stays on an island it has taken until the men left there could stop the strongest landing the enemy has within reach, and its ships bring more men to an island that is short of them. So islands change hands far less often, and a landing meets real defenders. Your own troops sail when you say. Off: a landing force sails on at once and leaves a small base detachment behind. Needs the whole world map."),
 				Now.bIsleKeep ? TEXT("ON") : TEXT("OFF"), Now.bIsleKeep);
+			// (Release 2, shipsout.ts; the computer opponent thread's find of 26 December 2026: an empty Spanish island off Africa kept America's whole army at home.)
+			Add(TEXT("shipsoutrule"), TEXT("Armies overseas set out"), TEXT("Computer America, Canada and Brazil send their armies across the ocean as soon as ships can take them. An enemy on a far island no longer keeps the whole army at home, and when one harbour across the Atlantic is full they send the next army to another. Off: they wait at home."),
+				Now.bShipsOut ? TEXT("ON") : TEXT("OFF"), Now.bShipsOut);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1683,6 +1686,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bSideWar;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("shipsoutrule"))
+	{
+		// (Release 2, shipsout.ts: armies overseas set out; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bShipsOut;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -5928,6 +5950,20 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 				Spread = FMath::Max(Spread, FVector2D::Distance(Map->SortieStart(Sortie), Sortie.To));
 			}
 			Eye->GoTo(Map->MapToWorld(Middle.X, Middle.Y), FMath::Clamp(static_cast<float>(0.3 + Spread / 420.0), 0.4f, 0.85f));
+			// (release 2, tc.Map.TrueRaid; a run of pictures or steps only where it asks for it: the runs there are were framed without it)
+			FString RunAsked;
+			const bool bPictures = FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), RunAsked, false) || FParse::Value(FCommandLine::Get(), TEXT("TheaterSteps="), RunAsked, false);
+			if (bBombers && ACampaignMapActor::TrueRaidAsked() && (!bPictures || FParse::Param(FCommandLine::Get(), TEXT("TheaterRaidLook"))))
+			{
+				// (a little short of the town, the way they come in, so that the formation is in the picture as its bombs fall)
+				const FVector2D Way = (Middle - Sorties[0].To).GetSafeNormal();
+				const FVector2D Look = Sorties[0].To + Way * 11.0;
+				RaidLook.Stage = 1;
+				RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + 1.9;
+				RaidLook.Place = Map->MapToWorld(Look.X, Look.Y);
+				RaidLook.Zoom = FMath::Min(Eye->GetZoom(), 0.33f);
+				RaidLook.Moves = Eye->GetMoves();
+			}
 		}
 		// (Brian, 24 November 2026: a raid "didnt't tell me the results of the battle".) The rules name the raid's report
 		// as the page that comes next. It opens once the aircraft have been seen to fly the raid (PlayerTick), half a
@@ -9367,6 +9403,46 @@ void ACampaignPlayerController::ToggleFrame()
 	FrameHintUntil = bFrameHidden ? FPlatformTime::Seconds() + 3.0 : 0.0;
 }
 
+void ACampaignPlayerController::EndRaidLook()
+{
+	const bool bGlides = RaidLook.Stage == 2;
+	RaidLook.Stage = 0;
+	// (a moment at the front, and the tour of a month, have their own slow travel and give it back themselves)
+	if (bGlides && !bMomentOn && MomentGlideUntil <= 0.0 && !bSmoothGlide)
+	{
+		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			Eye->SetGlide(0.0f);
+		}
+	}
+}
+
+void ACampaignPlayerController::EyeOnRaid()
+{
+	if (RaidLook.Stage == 0)
+	{
+		return;
+	}
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	const double Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) - RaidLook.Since;
+	// His own hand on the map, a page, or another moment that sends the eye elsewhere: it is theirs from then on.
+	if (!Eye || Eye->GetMoves() != RaidLook.Moves || bWatching || bMomentOn || IsCardUp() || Since > 9.0)
+	{
+		EndRaidLook();
+		return;
+	}
+	if (Since < 0.0)
+	{
+		return;
+	}
+	// It sets off slowly and settles slowly, and is there about a second before the first bombs strike.
+	RaidLook.Stage = 2;
+	Eye->SetGlide(static_cast<float>(FMath::Lerp(0.15, 1.9, FMath::SmoothStep(0.0, 1.5, Since))));
+	// (sent again every frame: near the map's north and south edges the eye may go only as far as its height allows)
+	Eye->GoTo(RaidLook.Place, RaidLook.Zoom);
+	RaidLook.Moves = Eye->GetMoves();
+}
+
 void ACampaignPlayerController::StartMoment(int32 RegionId)
 {
 	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
@@ -10986,6 +11062,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			LayEdgeNews(bPageOpen && Page.Month.bValid ? &Page.Month : nullptr);
 		}
 	}
+	EyeOnRaid(); // (release 2, tc.Map.TrueRaid)
 	// (Brian, 24 November 2026: a raid "didnt't tell me the results of the battle".) The report of a raid his crews
 	// flew, once its aircraft have been seen to fly it, nothing else has the screen and no button of the mouse is held
 	// (a drag of the map, or of a fleet, is let finish). It is dropped when the month moves on, or when something else
@@ -18577,7 +18654,35 @@ void ACampaignPlayerController::FightLive()
 			Me->LiveHandBack(RegionId, CorpsIds, TicketSeed, ResultJson);
 		}
 	};
+	Field->OnOver = [Self, RegionId, CorpsIds, TicketSeed](const FString& ResultJson)
+	{
+		if (ACampaignPlayerController* Me = Self.Get())
+		{
+			Me->LiveBook(RegionId, CorpsIds, TicketSeed, ResultJson);
+		}
+	};
 	Field->LiveTicketWhenReady(LookText, TEXT("att"), true);
+}
+
+void ACampaignPlayerController::LiveBook(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson)
+{
+	// (Asked of the rules alone: what the map shows is not brought up to date before CONTINUE, when LiveHandBack asks for
+	// the same battle again and the rules give this same answer, nothing booked twice.)
+	FCampaignSession* Session = GetSession();
+	if (!Session || ResultJson.IsEmpty())
+	{
+		return;
+	}
+	const FString Ids = FString::JoinBy(CorpsIds, TEXT(","), [](int32 Id) { return FString::FromInt(Id); });
+	FString Answer, Error;
+	if (Session->CallBattle(TEXT("battleSettleLand"), FString::Printf(TEXT("[[%s],%d,%s,%.0f]"), *Ids, RegionId, *ResultJson, TicketSeed), Answer, Error))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Campaign: the battle for %d told to the rules as it ended (%d bytes answered)"), RegionId, Answer.Len());
+	}
+	else
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Campaign: the battle for %d not told to the rules as it ended (%s): CONTINUE asks again"), RegionId, *Error);
+	}
 }
 
 void ACampaignPlayerController::LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson)

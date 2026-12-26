@@ -1099,6 +1099,105 @@ namespace
 	}
 
 	/** The row "seaopening": BEGIN opens on the film of the men running to their guns, and any key or click gives him the command. */
+	/** The row "stepback": he only watches, and the desk steps aside (Battle/ScreenRest.h). */
+	void HeSitsBack()
+	{
+		std::printf("He sits back and watches\n");
+		const auto Things = [](Table& T) { return T.S.D.Paint().Items.size(); };
+		const auto Begun = [](Table& T) { T.S.D.StepsAside(true); T.Key("Space"); T.S.D.Leave(); T.Frame(); T.Clear(); };
+		{
+			Table A;
+			A.Key("Space");
+			A.Rest(20.0);
+			Check(A.S.D.Away() == 0.0 && Things(A) > 60 && A.S.D.Paint().Pointer != 3, "without the row the desk stands however long he watches");
+		}
+		{
+			Table A;
+			A.S.D.StepsAside(true);
+			A.Rest(20.0);
+			Check(A.S.D.Away() == 0.0, "the opening card waits for him");
+		}
+		Table A;
+		Begun(A);
+		const size_t Ever = Things(A);
+		A.Rest(6.0);
+		Check(A.S.D.Away() == 0.0 && Things(A) > Ever / 2, "after six seconds all of it is there");
+		A.Rest(3.0);
+		const Sheet& P = A.Frame();
+		const auto Seen = std::count_if(P.Items.begin(), P.Items.end(), [](const Item& I) { return I.Fill.A > 0.004f || I.Edge.A > 0.004f; });
+		Check(A.S.D.Away() == 1.0 && Seen < 12, "after nine it is away: " + std::to_string(Seen) + " things of " + std::to_string(Ever));
+		Check(P.Pointer == 3, "the pointer with it");
+		Check(Says(P, "MOVE THE MOUSE TO BRING YOUR SCREEN BACK") && Says(P, "press N to go there now."), "the way back stands at the foot, and the line N answers under the top edge");
+		A.Rest(6.0);
+		Check(!Says(A.Frame(), "MOVE THE MOUSE") && A.S.D.Away() == 1.0, "the way back is said for five seconds, once");
+		// (a click where a ship of his lies: nothing picked, nothing ordered)
+		double X = 0.0, Y = 0.0;
+		A.Hull(1, X, Y);
+		A.S.D.Down(0, X, Y, false, false);
+		A.S.D.Up(0, X, Y);
+		A.Rest(0.3);
+		Check(A.S.D.InHand().empty() && A.S.D.Away() == 0.0 && Things(A) > Ever / 2 && A.S.D.Paint().Pointer != 3, "a click brings it back and does nothing else");
+		A.Click(0, X, Y);
+		Check(A.S.D.InHand() == std::vector<int>{ 1 }, "the next one picks her");
+		A.Rest(9.5);
+		Check(A.S.D.Away() == 1.0, "a ship in hand is no reason to stay");
+		const size_t Orders = A.Got.size();
+		A.S.D.Down(1, 600.0, 420.0, false, false);
+		A.S.D.Up(1, 600.0, 420.0);
+		A.Rest(0.3);
+		Check(A.S.D.Away() == 0.0 && A.Got.size() == Orders, "a right click orders nothing while he sees nothing");
+		A.Rest(9.5);
+		A.S.D.Move(640.0, 400.0);
+		A.Rest(0.3);
+		Check(A.S.D.Away() == 0.0, "the pointer moved brings it back");
+		A.Rest(9.5);
+		A.S.D.Touched();
+		A.Rest(0.3);
+		Check(A.S.D.Away() == 0.0, "so does his hand on the camera");
+		A.Rest(9.5);
+		A.Key("H");
+		A.Rest(0.3);
+		Check(A.S.D.Away() == 0.0 && A.Got.size() > Orders, "and a key, which does its own work as ever");
+		A.Key("Space");
+		A.Rest(12.0);
+		Check(A.S.D.Away() == 0.0, "a battle he has stopped keeps the desk");
+		A.Key("Space");
+		A.Rest(9.5);
+		A.Key("L");
+		A.Rest(12.0);
+		Check(A.S.D.Away() == 0.0, "a question too");
+		A.Key("Esc");
+		A.Key("O");
+		A.Rest(12.0);
+		Check(A.S.D.Away() == 0.0, "and the large plot");
+		A.Key("O");
+		A.S.D.Leave();
+		A.Rest(9.5);
+		Check(A.S.D.Away() == 1.0, "that done, it goes again");
+		{
+			Table B(true, "att", true);
+			Begun(B);
+			B.Rest(9.5);
+			B.M.Of(2).Fish = 48.0;
+			B.Give();
+			double Tx = 0.0, Ty = 0.0;
+			Check(B.S.D.Away() == 1.0 && Says(B.Rest(0.5), "Torpedoes at our Battleship 2!") && !B.Button("speed:1", Tx, Ty), "torpedoes at his ships are cried all the same, and nothing else");
+			B.Key("T");
+			Check(B.Got.size() == 1 && B.Do() == "sea:evade", "and T answers at once");
+		}
+		{
+			Table B(true, "att", false, true);
+			Begun(B);
+			B.Rest(9.5);
+			Check(B.S.D.Away() == 1.0, "by night it goes while nobody is in sight");
+			for (Ship& H : B.M.Ships) H.bUnseen = false;
+			B.M.bSighted = true;
+			B.Give();
+			B.Rest(9.5);
+			Check(B.S.D.Away() == 0.0, "an enemy made out while his guns are silent brings it back");
+		}
+	}
+
 	void TheOpening()
 	{
 		std::printf("The opening, filmed\n");
@@ -2530,6 +2629,7 @@ namespace
 		S.Window(1440.0, 900.0);
 		S.Open(R.Opened);
 		S.D.OpensOnFilm(Seed % 2 == 0);
+		S.D.StepsAside(Seed % 3 == 1);
 		Behind(S, 2300.0, 420.0, 8.0);
 		Hands H{ S, R, std::mt19937(static_cast<unsigned>(Seed)), 0, {} };
 		long Done = 0;
@@ -2694,6 +2794,7 @@ int main(int N, char** V)
 			Pace();
 			TheSkip();
 			TheOpening();
+			HeSitsBack();
 			Asks();
 			Pursuit();
 			News();

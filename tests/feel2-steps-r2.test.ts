@@ -66,9 +66,9 @@ describe('the second round\'s picture steps say what the rules give', () => {
     expect(todo()).toHaveLength(5);
     expect(todo().slice(3)).toEqual(['NOTHING IS ON ORDER', '2 TOWNS ARE WORTH BUILDING IN']);
     const p = TC().page('home');
-    expect(p.title).toBe('BUILD  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939');
+    expect(p.title).toBe('BUILD  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939  \u00B7  A TURN IS A MONTH');
     says(p.title);
-    expect(p.headline).toBe('2,188 to spend, +889 a turn');
+    expect(p.headline).toBe('2,188 to spend, +889 a month');
     says(`"${p.headline}"`);
     const first = 'You raise the forces and run the towns and trade yourself.';
     expect(p.home.staff.line.startsWith(first)).toBe(true);
@@ -89,7 +89,7 @@ describe('the second round\'s picture steps say what the rules give', () => {
     TC().r2Ship(SHIP);
     expect(TC().view().date).toBe('May 1941');
     const p = TC().page('home');
-    expect(p.headline).toBe('27,548 to spend, +4,794 a turn');
+    expect(p.headline).toBe('27,548 to spend, +4,794 a month');
     expect(p.home.tiles.find((t: { k: string }) => t.k === 'towns').sub).toMatch(/^22 worth building in /);
     says(`"${p.headline}"`);
     const row = p.home.towns[0];

@@ -27,6 +27,7 @@ import { reliefBar } from './ai';
 import { skyDenies } from './air';
 import { allied, annexMonth, assess, atWar, capitulate, corpsBase, ensureSupply, fights, friendlyUnits, gunsRule, headline, homeOf, hostileUnits, limitAttackers, overseasRead, railReachFor, theName, thornGround, victorOf } from './game';
 import { fitWave, fits } from './islands';
+import { whatIf } from './look';
 import { FIT_ORG } from './staff';
 import { stopDef, stopOf } from './history';
 import { whyBarred } from './ground';
@@ -103,7 +104,7 @@ type Coming = { from: number[]; ship: boolean } | { landing: number };
 function fresh<T>(c: Corps, f: () => T): T {
   const had = c.ap;
   c.ap = Math.max(c.ap, c.apMax ?? c.ap);
-  try { return f(); } finally { c.ap = had; }
+  try { return whatIf(f); } finally { c.ap = had; }
 }
 
 /**

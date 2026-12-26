@@ -58,8 +58,16 @@ namespace LandEye
 	/** A shot of its own kind of moment (release 2): the first bail-out, the whistle that starts the attack, an earned
 	 * nickname's first kill, a last stand. */
 	enum class Special : unsigned char { None, Bail, Whistle, Nick, Stand };
+	/** A shot that shows how big the battle is (Settings::bGrand; release 2, the trial word "grandshots"; Brian, 25 December
+	 * 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles"): Line, a long lens low
+	 * along an advancing company or tank platoon, so that they stand one behind another; Rise, from a man's height behind
+	 * an advancing company up to 12 to 18 m as it goes away, the front opening beyond it; Charge, three tanks or more
+	 * coming at a low long lens, which turns with the first as it passes; Barrage, many shells in a small space, over his
+	 * own men's helmets or in a slow push. LandEyeGrand.cpp. */
+	enum class Grand : unsigned char { None, Line, Rise, Charge, Barrage };
 	const char* NameOf(Why W);
 	const char* NameOf(Special S);
+	const char* NameOf(Grand G);
 
 	/** Where the eye is, what it looks at, the lens (vertical field of view, degrees) and the roll (degrees). */
 	struct Pose
@@ -82,6 +90,8 @@ namespace LandEye
 		/** A nickname's first kill (Settings and World::Nickname): the block, as the recording numbers it, whose earned
 		 * nickname the scene shows on the picture while the shot holds (-1: none). */
 		int Card = -1;
+		/** The grand shot it is (Settings::bGrand), Grand::None on every other: its Shot is then Kind::Wide, its Subject -1. */
+		Grand Big = Grand::None;
 	};
 
 	/** Whether a point is in a pose's picture (its vertical lens, the picture Aspect wide for 1 high), with a margin. */
@@ -401,12 +411,34 @@ namespace LandEye
 		/** And the whole mass (MassFrom) is shot only where a man stands at least this share of the picture's height in it:
 		 * over Prokhorovka and Normandy its lens hung 470 m up, seven seconds of fields with every man two pixels tall. */
 		double FindMass = 0.005;
+		/** And a shot in which nobody has stood at FindFew of the picture's height for FindGone real seconds is left, once it
+		 * has run its least (a fall once it has been seen): a wide whose men had walked out of it ran on over the bare field
+		 * for six seconds, and a man hit in the corn was held for four and a half more, only stalks to be seen. */
+		double FindFew = 0.02, FindGone = 1.5;
+		/** The men or tanks a grand shot is of (bGrand) stand at least this share of its picture's height. */
+		double FindGrand = 0.014;
 		/** The village still (Ask's Building): a man within HouseNear metres of a house first, else within HouseFar; the
 		 * look turned HouseLook of the way from him toward the house; the house at least HouseLeast of the picture's height
 		 * across (half its width over the distance) and seen at HouseSeen of its points in the picture at the least. */
 		double HouseNear = 120.0, HouseFar = 320.0;
 		double HouseLook = 0.35, HouseLeast = 0.08;
 		int HouseSeen = 2;
+		/** The grand shots (Grand; release 2, the trial word "grandshots", off: every pose is then to the bit what it was).
+		 * The first due GrandFirst real seconds in, then one GrandSoonest to GrandLatest after the last began, taken as soon
+		 * as the battle offers one and the shot on the screen may be left (run its least, no fall, tank's end, special
+		 * moment, radio call or order held for); each GrandShort to GrandLong long, never two of a kind running. A tank's end
+		 * out of its picture is gone to only once it has run GrandShort; a special moment (Special) takes the film from it as
+		 * from any shot. Looked for from the men and tanks themselves (GrandMen of a company moving, GrandTanks tanks), and
+		 * flown before it is taken by the same rules as every shot's: clear of the ground, things, men, bursts and their
+		 * smoke, what it is of in sight, and no one in it whom the player has not found. */
+		bool bGrand = false;
+		double GrandFirst = 22.0, GrandSoonest = 30.0, GrandLatest = 45.0, GrandShort = 7.0, GrandLong = 10.5;
+		int GrandMen = 14, GrandTanks = 3;
+		/** What stands large in the picture is what the Mac pays for (the speed thread, 25 December): along a line no more
+		 * than GrandTallMen men taller than GrandTall of the picture's height (45 of 1,080 lines: past that a man is drawn
+		 * from his near model), and no more than GrandNearTanks vehicles in it nearer than GrandTankNear metres. */
+		double GrandTall = 45.0 / 1080.0, GrandTankNear = 140.0;
+		int GrandTallMen = 8, GrandNearTanks = 3;
 	};
 
 	class Director
@@ -446,6 +478,26 @@ namespace LandEye
 		 * while riding with a unit; let go if no cut comes within Settings::LeanFor. Once: a new order leans anew. */
 		void Lean(int Block);
 		int Leaning() const { return LeanBlock; }
+		/** The next grand shot of this kind and no other, looked for at once and taken as soon as one is offered (the picture
+		 * run; Settings::bGrand alone, nothing without it). Grand::None: the film's own turn again. */
+		void AskGrand(Grand K);
+		/** The grand shot on the screen (Grand::None: another shot). */
+		Grand GrandNow() const { return bGrandNow ? GrandShot.Of : Grand::None; }
+		/** The grand shots taken, for the test and the log: the battle and real time each was cut to, its length and lens,
+		 * the block it is of, the men and vehicles in its first picture, the most men over Settings::GrandTall and vehicles
+		 * within GrandTankNear in it, and when and why it was left (Left -1: still on). */
+		struct GrandBeat
+		{
+			Grand Of = Grand::None;
+			double Cut = 0.0, CutReal = 0.0, Length = 0.0, Lens = 0.0;
+			int Block = -1, Men = 0, Vehicles = 0, Tall = 0, NearVehicles = 0;
+			double Left = -1.0;
+			Why LeftWhy = Why::Asked;
+		};
+		const std::vector<GrandBeat>& GrandBeats() const { return GrandLog; }
+		/** How many times a grand shot was looked for, and how many places were flown for them in all. */
+		int GrandLooks() const { return GrandLookCount; }
+		int GrandFlown() const { return GrandFlownCount; }
 		/** Radio call, then the barrage (Settings::RadioEvery), for the test: each call the film went to, its stamp, the
 		 * first salvo's landing and its middle, the caller; whether the cut to the men under the fire came (or the shot on
 		 * the screen already showed the spot and held for it). */
@@ -970,6 +1022,7 @@ namespace LandEye
 			bool bBailHold = false;
 			double Hold = 4.0, HoldUntil = -1.0;
 			Vec Shift;
+			bool bGrand = false;
 		};
 		ShotKept KeepShot() const;
 		void PutShot(const ShotKept& K);
@@ -1004,6 +1057,13 @@ namespace LandEye
 		Vec LookSwing;
 		/** The real time its own man was first found out of the picture or hidden, -1 not. */
 		double LostSince = -1.0;
+		/** Whether anybody is to be seen in the picture (Settings::FindGone), a share of the men asked each frame: the one seen
+		 * last first, and once he is not, all of them in turn from FindAt on, FindLeft of them still to be asked. */
+		void LookForMen(double Battle, double Real);
+		/** Real seconds since when nobody has been seen in this shot (-1: somebody is), and when the next look is due. */
+		double NobodySince = -1.0, NextFind = 0.0;
+		int FoundWho = -1;
+		size_t FindAt = 0, FindLeft = 0;
 		/** A round that bursts landing at a lens (eye, look, lens) between two battle times, not one striking its own man
 		 * or tank (Own): whether one does, and when the first lands. */
 		bool LensBurst(const Vec& Eye, const Vec& Look, double Fov, double From, double To, int Own, double* OutWhen) const;
@@ -1090,5 +1150,86 @@ namespace LandEye
 		std::vector<uint32_t> HeatUsed;
 		/** HeatNear's marks: a bit for each heat of Ahead, set as the squares are walked, cleared as they are summed. */
 		mutable std::vector<uint64_t> HeatBits;
+
+		// The grand shots (Settings::bGrand; LandEyeGrand.cpp). With the switch off none of this is asked or changed.
+		/** One found: the eye's way by the real time since the cut (Eye, going on at Drift metres a second, and Move of it
+		 * eased over Length), its look by the battle's own clock where it follows men or tanks (Looks, a cubic B-spline
+		 * Knot battle seconds apart from From, so it never kicks), else a heading and a pitch turned from the first to the
+		 * second as it runs. */
+		struct GrandPlan
+		{
+			Grand Of = Grand::None;
+			double Score = 0.0, Length = 8.0, Lens = 40.0, From = 0.0, Knot = 0.5;
+			Vec Eye, Drift, Move;
+			std::vector<Vec> Looks;
+			double Heading0 = 0.0, Heading1 = 0.0, Pitch0 = 0.0, Pitch1 = 0.0;
+			/** What it is of: the block, its men or tanks (tracks, at most some two dozen, those the look follows), and for a
+			 * barrage the middle of the bursts. */
+			int Block = -1, Lead = -1;
+			/** Places that look much alike share it, for one unit and kind: only the best two of them are flown. */
+			int Group = 0;
+			std::vector<int> Who;
+			/** A barrage's few men before it, at most eight (tracks): some of them have to be seen, or it is another place's. */
+			std::vector<int> Fore;
+			Vec Aim;
+			int Men = 0, Vehicles = 0, Tall = 0, NearVehicles = 0;
+			/** How high over the ground it stands (its eye's height is laid as it is flown). */
+			double Up = 1.8;
+		};
+		/** Men of one block, or tanks of one side together, on the move: tracks, their middle, their way (metres a battle
+		 * second), and how far they spread along the way they are spread most. */
+		struct GrandBody
+		{
+			int Block = -1, Side = -1;
+			bool bTanks = false;
+			std::vector<int> Who;
+			std::vector<Vec> At;
+			Vec Middle, Way, Axis;
+			double Speed = 0.0, Half = 0.0;
+		};
+		bool bGrandNow = false;
+		/** How long the shot on the screen has been on it, as this frame began (Intended's own clock). */
+		double GrandHeld = 0.0;
+		GrandPlan GrandShot;
+		std::vector<GrandBeat> GrandLog;
+		Grand GrandLast = Grand::None, GrandAsked = Grand::None;
+		int GrandUsed[5] = { 0, 0, 0, 0, 0 };
+		int GrandLookCount = 0, GrandFlownCount = 0;
+		/** The look for one, a frame's share at a time (GrandStage 0 none under way, 1 the men and tanks gathered, 2 the
+		 * places weighed, 3 the best of them flown); GrandDue, the real time the next is due (below 0: not set yet);
+		 * GrandFor, the battle time it is looked for at. Its own dice, so the film's stay as they were. */
+		int GrandStage = 0;
+		double GrandDue = -1.0, GrandFor = 0.0;
+		size_t GrandScan = 0, GrandTry = 0;
+		int GrandPart = 0;
+		std::vector<GrandBody> GrandBodies;
+		/** The men the player has not found (tracks), and where the shells land about now. */
+		std::vector<int> GrandHidden;
+		std::vector<Vec> GrandBursts;
+		std::vector<GrandPlan> GrandTries;
+		uint64_t GrandDice = 0;
+		double GrandRoll();
+		void GrandBegin();
+		/** Whether the shot on the screen may be left for a grand one now. */
+		bool GrandMay(double Battle, double Real) const;
+		/** The frame's part of it, before a cut's choice: looks for one when due, and takes it (true: cut to). */
+		bool GrandFrame(double Battle, double Real, long FrameFrom);
+		void GrandTake(double Battle, double Real);
+		/** Where a track is at a battle time, a live battle's carried on at its own speed past what is fought. */
+		Vec GrandSpot(int Track, double T) const;
+		bool GrandGather(double Battle, long Start, long Budget);
+		void GrandWeigh(const GrandBody& B);
+		void GrandWeighBarrage(double Battle);
+		void GrandOffer(GrandPlan&& P);
+		double GrandSmoke(const GrandPlan& P, double Beyond) const;
+		void GrandLay(GrandPlan& P) const;
+		/** Whether a plan is a fit picture, a part at a time; GrandParts: how many. */
+		int GrandParts(const GrandPlan& P) const;
+		bool GrandFits(GrandPlan& P, int Part, double Battle) const;
+		bool GrandSees(const Vec& Eye, const Vec& At, int Except) const;
+		/** What a plan's picture holds of its men at a time: how many in it, how many over GrandTall, the lateral spread of
+		 * them in the picture (0 to 1) and the depth they stand over (the farthest by the nearest). */
+		void GrandHolds(const GrandPlan& P, double Real, double Battle, int& OutIn, int& OutTall, double& OutSpread, double& OutDeep) const;
+		void GrandPose(const GrandPlan& P, double Real, double Battle, Vec& OutEye, Vec& OutLook) const;
 	};
 }

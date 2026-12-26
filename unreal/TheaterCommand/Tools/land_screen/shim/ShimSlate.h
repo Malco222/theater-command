@@ -183,6 +183,13 @@ public:
 	FReply& ReleaseMouseCapture() { return *this; }
 	bool IsEventHandled() const { return bTaken; }
 };
+struct EMouseCursor { enum Type { None, Default }; };
+struct FCursorReply
+{
+	bool bNone = false;
+	static FCursorReply Cursor(EMouseCursor::Type Of) { return { Of == EMouseCursor::None }; }
+	static FCursorReply Unhandled() { return {}; }
+};
 enum class EGestureEvent : uint8 { None, Scroll, Magnify, Swipe, Rotate };
 struct FInputEvent { bool bShift = false, bCtrl = false, bCmd = false, bAlt = false, bRepeat = false; bool IsShiftDown() const { return bShift; } bool IsControlDown() const { return bCtrl; } bool IsCommandDown() const { return bCmd; } bool IsAltDown() const { return bAlt; } bool IsRepeat() const { return bRepeat; } };
 struct FKeyEvent : FInputEvent { FKey Key; FKey GetKey() const { return Key; } };
@@ -229,6 +236,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual FReply OnKeyUp(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual void OnFocusLost(const FFocusEvent&) {}
+	virtual FCursorReply OnCursorQuery(const FGeometry&, const FPointerEvent&) const { return {}; }
 	virtual void Tick(const FGeometry&, const double, const float) {}
 };
 #define SLATE_BEGIN_ARGS(Name) struct FArguments { using Self = FArguments; FArguments()

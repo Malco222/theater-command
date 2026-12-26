@@ -94,4 +94,23 @@ describe('what a field of beet costs, hidden in turns (speed-beet-nor, speed-bee
     expect(none.said).toContain('no price of the beet from this launch');
     expect(none.code).toBe(1);
   });
+
+  it('turns to the far beet (tc.Speed.LeavesNear, the graphics thread) only in a game that has it, begun with 2 so that both forms are made', () => {
+    const words = (has: boolean): string => {
+      const room = mkdtempSync(join(tmpdir(), 'beet-')), game = join(room, 'p/Source/TheaterCommand/Battle');
+      mkdirSync(game, { recursive: true });
+      if (has) writeFileSync(join(game, 'LandLeavesNear.cpp'), '');
+      writeFileSync(join(room, 'fn.sh'), `D="${room}"; O="${room}/o"; P="${room}/p"\nfly() { echo "$*"; return 1; }\n${fn}\nbeetturns speed-beet-nor "$BEETNOR" -TheaterLandLive=normandy-1944\n`);
+      return spawnSync('bash', [join(room, 'fn.sh')], { encoding: 'utf8' }).stdout;
+    };
+    const today = words(false), then = words(true);
+    expect(today).toContain('-TheaterLandEyes=4/76/');
+    expect(today).toContain(',84/76/');
+    expect(today).not.toContain('LeavesNear');
+    // (one launch prices the beet and its far leaf: each eye half as long again, the second still after the first)
+    expect(then).toContain('-TheaterLandEyes=4/112/');
+    expect(then).toContain(',120/112/');
+    expect(then).toContain('-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=LandThing_Beet|lean:tc.Speed.LeavesNear=1 -TheaterLookTimeSettle=2');
+    expect(then).toContain('-TheaterSet=tc.Speed.LeavesNear=2');
+  });
 });

@@ -20,6 +20,8 @@ import { townName } from './towns';
 import { armyRound } from './round';
 import { isOpen } from './staff';
 import { canOrder, humanUp, myAirGroups, onEve, raidCountFor, reach } from './turn';
+import { latOf } from './wrap';
+import { turnToDate } from '../core/ticket';
 import type { Corps, Game, Region } from './types';
 
 /** How an interface reports a deed: what the player did, by its name in the list. */
@@ -55,6 +57,8 @@ export interface Lesson {
    * worth making and the army for it, a goal's last month (the 3D game; the newcomer's playtest of 26 December 2026).
    */
   named?: string;
+  /** Its sentences where no winter lies over the player's capital (lesson 10 speaks of winter: `winterHere`). */
+  warm?: string;
 }
 export interface Tip { id: string; text: string; when: string; named?: string }
 export interface LessonGroup { from: number; label: string; plain: string }
@@ -383,6 +387,12 @@ export function namedWords(s: string, game: string, under = ''): string {
 /** Words with braces, each filled in from `names`. */
 export const withNames = (s: string, names: Readonly<Record<string, string>>): string => s.replace(/\{(\w+)\}/g, (all, k: string) => names[k] ?? all);
 
+/** The winter lesson 10 speaks of: November to March, for a country whose capital lies north of the tropics. */
+export function winterHere(g: Game): boolean {
+  const month = turnToDate(g.turn).month, home = g.human ? g.regions[g.nations[g.human]?.capital] : undefined;
+  return (month >= 10 || month <= 2) && (!home || latOf(home.y) > 24);
+}
+
 /**
  * A lesson's heading, sentences and deed line as one game says them, filled in from the campaign in hand. `open`: the
  * page the lesson sends the player to is open now, and a lesson with words for that ('there') says them instead.
@@ -396,6 +406,6 @@ export function lessonWords(g: Game, l: Lesson, game: string, under = '', open =
     // (A province named for its city is not named twice, and with no siege the note reads the design director's words of
     // 18 November, 01:34Z: "The province is not yours until its city falls." Where the town has a name of its own, it is said.)
     .split('{city}').join(s && s.city !== s.province ? placeThe(s.city) : 'its city');
-  const said = open && l.there ? l.there : names && l.named ? withNames(l.named, names) : l.text;
+  const said = open && l.there ? l.there : names && l.named ? withNames(l.named, names) : l.warm && !winterHere(g) ? l.warm : l.text;
   return { head: l.head, text: fill(namedWords(said, game, under)), deed: namedWords(l.deed, game, under) };
 }

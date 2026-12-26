@@ -5,7 +5,7 @@
 // change, in its own two forecasts, and the one press that adds them all. The 3D card draws it with the row on.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { planRaid, raidTargets } from '../src/campaign/airwar';
-import { loadGame } from '../src/campaign/save';
+import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -62,13 +62,46 @@ describe('fighters offered on the raid\'s card', () => {
     }
   });
 
-  it('is never made by night, for a scout, or for a fight for the sky, and changes nothing by being made', () => {
+  it('is never made by night or for a scout, and changes nothing by being made', () => {
     const before = TC.save().text;
-    for (const kind of ['night', 'recon', 'superiority']) {
+    for (const kind of ['night', 'recon']) {
       const t = raidTargets(g, kind as 'night', 'FRA')[0];
       if (t) expect(cardOf(kind, t.id, planRaid(g, kind as 'night', t.id, undefined, 'FRA').picked)?.escort ?? null, kind).toBeNull();
     }
     cardOf('bomb', target, staff);
     expect(TC.save().text).toBe(before);
+  });
+
+  it('a fight for the sky is offered the fighters of the other airfields, in its own words (the air battle tester, 26 December 2026)', () => {
+    // Half of the staff's nearest wing stationed at another airfield of theirs: the staff sends the near half alone.
+    TC.start({ view: 'grand', human: 'GER', from: 33, seed: 11 });
+    const war = loadGame(TC.save().text)!, before = TC.save().text;
+    let made = 0;
+    for (const t of raidTargets(war, 'superiority', 'GER')) {
+      const p = planRaid(war, 'superiority', t.id, undefined, 'GER');
+      if (p.why || p.fighters < 40 || !p.meets.length) continue;
+      const lead = war.airFleets.find((f) => p.picked.includes(f.id) && f.ftr >= 40)!;
+      const to = war.regions[t.id], off = (r: { x: number; y: number }): number => Math.hypot(r.x - to.x, r.y - to.y);
+      // (as near the target as their own field, never nearer: the staff goes by the nearest)
+      const at = war.regions.filter((r) => r.ctrl === 'GER' && r.id !== lead.base && off(r) >= off(war.regions[lead.base])).sort((x, y) => off(x) - off(y))[0];
+      if (!at) continue;
+      const g2 = loadGame(before)!, near = g2.airFleets.find((f) => f.id === lead.id)!;
+      const far = { ...near, id: Math.max(...g2.airFleets.map((f) => f.id)) + 1, name: `${near.name} (away)`, base: at.id };
+      near.ftr = Math.ceil(near.ftr / 4); near.est = { ...near.est, ftr: near.ftr };
+      g2.airFleets.push(far);
+      TC.load(saveGame(g2));
+      const c = cardOf('superiority', t.id, planRaid(loadGame(TC.save().text)!, 'superiority', t.id, undefined, 'GER').picked), o = c.escort;
+      if (!o) continue;
+      made++;
+      expect(o.label).toBe('SEND MORE FIGHTERS');
+      expect(o.head).toMatch(/^[\d,]+ more fighters could go with your fighters\.$/);
+      expect(o.words).toMatch(/^With them (there are enough to hold this sky|the chance goes from \d+% to \d+%)(, and the chance goes from \d+% to \d+%)?\.$/);
+      expect(o.tip).toMatch(/with the others and (leaves its patrol|leave their patrols) at home for the rest of the month\.$/);
+      const then = pressed(o.act);
+      expect(then.fighters).toBeGreaterThan(c.fighters);
+      expect(then.success).toBeGreaterThanOrEqual(c.success);
+      expect(then.escort).toBeNull();
+    }
+    expect(made).toBeGreaterThan(0);
   });
 });

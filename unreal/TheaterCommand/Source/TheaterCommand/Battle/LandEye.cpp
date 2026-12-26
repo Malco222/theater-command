@@ -358,6 +358,9 @@ namespace LandEye
 		LastBattle = -1.0;
 		RoundFrom = 0;
 		NextLook = 0.0;
+		NextFind = 0.0;
+		FoundWho = -1;
+		FindAt = 0;
 		bLookAhead = false;
 		bShoveCut = false;
 		ScreenedSince = -1.0;
@@ -431,6 +434,8 @@ namespace LandEye
 		AskLeft.clear();
 		BurstCutAt = -1.0;
 		LostSince = -1.0;
+		NobodySince = -1.0;
+		FindLeft = 0;
 		LookSwing = Vec();
 		UpJitter = 0.0;
 		Pace = 1.0;
@@ -444,6 +449,7 @@ namespace LandEye
 		bTrying = false;
 		Options.clear();
 		ChoiceFramesMost = 0;
+		GrandBegin();
 		Place(Kind::Open, -1, 0.0);
 		EyeEased = Stand;
 		LookEased = Target;
@@ -1819,6 +1825,41 @@ namespace LandEye
 		return Size * static_cast<double>(Clear) / 3.0;
 	}
 
+	void Director::LookForMen(double Battle, double Real)
+	{
+		const size_t Many = Rec->Tracks.size();
+		auto Seen = [&](size_t I)
+		{
+			const Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || Tr.Start() > Battle || (Tr.Out >= 0.0 && Tr.Out < Battle) || HiddenNow(static_cast<int>(I))) return false;
+			return ShownIn(Now, Battle, static_cast<int>(I), Set.FindFew) >= Set.FindFew;
+		};
+		if (FindLeft == 0)
+		{
+			if (Real < NextFind) return;
+			NextFind = Real + 0.25;
+			if (FoundWho >= 0 && static_cast<size_t>(FoundWho) < Many && Seen(static_cast<size_t>(FoundWho)))
+			{
+				NobodySince = -1.0;
+				return;
+			}
+			FoundWho = -1;
+			FindLeft = Many;
+		}
+		// (all of them within some ten frames)
+		for (size_t K = std::min(FindLeft, Many / 10 + 1); K > 0; --K)
+		{
+			--FindLeft;
+			if (++FindAt >= Many) FindAt = 0;
+			if (!Seen(FindAt)) continue;
+			FoundWho = static_cast<int>(FindAt);
+			FindLeft = 0;
+			NobodySince = -1.0;
+			return;
+		}
+		if (FindLeft == 0 && NobodySince < 0.0) NobodySince = Real;
+	}
+
 	double Director::MostShown(const Pose& P, double Battle, double Enough) const
 	{
 		if (!Rec) return 0.0;
@@ -1930,6 +1971,7 @@ namespace LandEye
 	{
 		Shot = K;
 		Subject = TrackIndex;
+		bGrandNow = false;
 		ShotHouse = K == Kind::Watch ? TryHouse : -1;
 		bShotSalvo = K == Kind::Watch && bTrySalvo;
 		ShotAim = TryAim;
@@ -2166,6 +2208,8 @@ namespace LandEye
 	{
 		OutEye = Stand;
 		OutLook = Target;
+		// (a grand shot: its own way, by the seconds since its cut)
+		if (bGrandNow) GrandPose(GrandShot, LastBattle >= 0.0 ? GrandHeld + OnScreen(Battle - LastBattle) : 0.0, Battle, OutEye, OutLook);
 		if (Shot == Kind::Open || Shot == Kind::Wide || Subject < 0) return;
 		Vec At;
 		double Facing = 0.0;
@@ -2384,6 +2428,7 @@ namespace LandEye
 		K.Hold = ShotHold;
 		K.Shift = ShotShift;
 		K.HoldUntil = HoldUntil;
+		K.bGrand = bGrandNow;
 		return K;
 	}
 
@@ -2415,6 +2460,7 @@ namespace LandEye
 		ShotHold = K.Hold;
 		ShotShift = K.Shift;
 		HoldUntil = K.HoldUntil;
+		bGrandNow = K.bGrand;
 	}
 
 	void Director::BeginChoice(double Battle, double Real)
@@ -3174,6 +3220,8 @@ namespace LandEye
 		BadSince = -1.0;
 		BurstCutAt = -1.0;
 		LostSince = -1.0;
+		NobodySince = -1.0;
+		FindLeft = 0;
 		DarkSince = LightSince = -1.0;
 		ShotLength = Set.ShotMin + Roll() * (Set.ShotMax - Set.ShotMin);
 		if (Shot == Kind::Wide) ShotLength *= 0.7;
@@ -3966,6 +4014,7 @@ namespace LandEye
 		LastBattle = Battle;
 
 		const double Held = Real - ShotStarted;
+		GrandHeld = Held;
 		const double Contact = Rec->Contact >= 0.0 ? Rec->Contact : 0.0;
 		const bool bFighting = Battle >= Contact - 5.0;
 		bool bCut = bCutAsked;
@@ -3980,6 +4029,8 @@ namespace LandEye
 		const bool bWaiting = WaitFor >= 0.0 && Battle < WaitFor + 0.2 && WaitFor - Battle < Soon(2.5);
 		// (a special moment's firm hold, the whistle's, a nickname's or a last stand's: no cut before it but a rescue)
 		const bool bFirm = HoldUntil >= 0.0 && Real < HoldUntil;
+		// (a grand shot runs its GrandShort before an order's men or a tank's end out of its picture take the film from it)
+		const bool bGrandShort = bGrandNow && Held < Set.GrandShort;
 		// (its man gone into hiding from the player, an ambush he has not found: the film does not give it away)
 		if (!bChoosing && !bCut && Subject >= 0 && HiddenNow(Subject))
 		{
@@ -4001,7 +4052,7 @@ namespace LandEye
 			if (Shot == Kind::Open && Held > Set.Opening) { bCut = true; Reason = Why::Opening; }
 			else if (Shot != Kind::Open && Held > ShotLength && FellAt < 0.0) { bCut = true; Reason = Why::Length; }
 			// The general's order (Lean): the shot left once it has run its least, for the men he sent.
-			else if (LeanBlock >= 0 && Shot != Kind::Open && !bMassNow && FellAt < 0.0 && !bWaiting && !bFirm && Held >= Set.ShotLeast) { bCut = true; Reason = Why::Asked; }
+			else if (LeanBlock >= 0 && Shot != Kind::Open && !bMassNow && !bGrandShort && FellAt < 0.0 && !bWaiting && !bFirm && Held >= Set.ShotLeast) { bCut = true; Reason = Why::Asked; }
 			// Nothing has happened in it for a while, now that the armies are near: leave it.
 			// (a tank on the move is the action of its own shot: Brian's moving tanks are watched as they go)
 			else if (Shot != Kind::Open && Shot != Kind::Wide && bFighting && FellAt < 0.0 && !bWaiting && !bFirm && Held >= Set.ShotLeast &&
@@ -4048,13 +4099,15 @@ namespace LandEye
 		// man's fall, missed a tank knocked out 1.6 s after him, her window gone by)
 		// (not from the whole mass: the field is its subject, and a tank's end or a fall is in it)
 		// (nor from the first bail-out's hold: her crew is the film's, all of it)
-		if (!bChoosing && !bCut && !bHeld && !bFirm && Shot != Kind::Open && !bMassNow && (FellAt < 0.0 || Real > FellAt + (bBailHold ? ShotHold : Set.FallSeen)) && Held >= Set.ShotLeast)
+		if (!bChoosing && !bCut && !bHeld && !bFirm && Shot != Kind::Open && !bMassNow && !bGrandShort && (FellAt < 0.0 || Real > FellAt + (bBailHold ? ShotHold : Set.FallSeen)) && Held >= Set.ShotLeast)
 		{
 			for (size_t N = 0; N < 2 * Rec->Tracks.size() && !bCut; ++N)
 			{
 				const bool bVehicles = N < Rec->Tracks.size();
 				const size_t I = bVehicles ? N : N - Rec->Tracks.size();
 				const Track& Tr = Rec->Tracks[I];
+				// (a grand shot is of hundreds: not left for one man's fall)
+				if (bGrandNow && !bVehicles) break;
 				if (Tr.Fell < Battle + Soon(bVehicles ? 0.4 : 1.0) || Tr.Fell > Battle + Soon(2.2)) continue;
 				if (IsVehicleAt(I) != bVehicles || (!bVehicles && FellAt >= 0.0) || Tr.bTwin) continue;
 				if (HiddenNow(static_cast<int>(I)) || OffRide(static_cast<int>(I))) continue;
@@ -4071,6 +4124,8 @@ namespace LandEye
 				const Vec At(S.X, S.Y, HeightAt(S.X, S.Y) + 1.0);
 				if (InPicture(Now, At, 0.9) && (At - Now.Eye).Length() < (Now.Fov < 30.0 ? 250.0 : 120.0))
 				{
+					// (a grand shot shows her end and goes on to its own: no way is flown past it)
+					if (bGrandNow) continue;
 					ShotLength = std::max(ShotLength, Held + OnScreen(Tr.Fell - Battle) + Set.FallHold);
 					WaitFor = std::max(WaitFor, Tr.Fell);
 					continue;
@@ -4086,7 +4141,7 @@ namespace LandEye
 		// unless the shot on the screen already shows the spot near, which then holds for it.
 		IndexRadios();
 		if (RadioStage == 2 && Battle > Radios[static_cast<size_t>(RadioNow)].Land + Soon(0.5)) RadioStage = 0;
-		if (!Radios.empty() && !bChoosing && !bCut && !bHeld && !bFirm && Shot != Kind::Open && !bMassNow && !bWaiting && !bShotAsked && (FellAt < 0.0 || Real > FellAt + (bBailHold ? ShotHold : Set.FallSeen)))
+		if (!Radios.empty() && !bChoosing && !bCut && !bHeld && !bFirm && Shot != Kind::Open && !bMassNow && !bGrandNow && !bWaiting && !bShotAsked && (FellAt < 0.0 || Real > FellAt + (bBailHold ? ShotHold : Set.FallSeen)))
 		{
 			if (RadioStage == 0 && Real - LastRadioReal >= Set.RadioEvery && Held >= Set.ShotLeast)
 			{
@@ -4151,7 +4206,7 @@ namespace LandEye
 		}
 		// A shell landing at the lens (in the picture within a few metres, or right by it): cut on its flash, as a war film
 		// cuts on an impact, not 0.8 s of dirt and dark smoke filling the picture (the second cut's Tiger shot).
-		if (!bChoosing && Shot != Kind::Open && Shot != Kind::Wide)
+		if (!bChoosing && Shot != Kind::Open && (Shot != Kind::Wide || bGrandNow))
 		{
 			if (BurstCutAt < 0.0)
 			{
@@ -4169,7 +4224,7 @@ namespace LandEye
 		// into a hedge): seen twice running, a quarter of a second apart, the shot is left at once.
 		// (the look over two frames while the camera's work is spread: the picture now, then where it will be and the men
 		// coming; a long-lens track at Kursk asked 4,500 ray steps of one frame. A picture already bad goes straight on.)
-		const bool bLookOn = !bChoosing && !bCut && Here.Solid && Shot != Kind::Open && Shot != Kind::Wide;
+		const bool bLookOn = !bChoosing && !bCut && Here.Solid && Shot != Kind::Open && (Shot != Kind::Wide || bGrandNow);
 		if (!bLookOn) bLookAhead = false;
 		bool bLookDue = bLookOn && (bLookAhead || Real >= NextLook), bBad = false;
 		if (bLookDue && !bLookAhead)
@@ -4217,6 +4272,8 @@ namespace LandEye
 					Vec Lk;
 					if (K == 0) Eyes[K] = Now.Eye;
 					else Intended(Times[K], Eyes[K], Lk);
+					// (under a grand shot's lens too, as it is chosen: LandEyeGrand.cpp)
+					if (bGrandNow) Eyes[K].Z -= 0.2;
 				}
 				bBad = Crossing(Eyes, Times, 3, Subject);
 			}
@@ -4255,6 +4312,17 @@ namespace LandEye
 			{
 				bCut = true;
 				Reason = Why::Rescue;
+			}
+		}
+		// Nobody to be seen in it any more (Settings::bFindMen): the men have walked out of a wide, or the one it was of lies
+		// in the corn. (the whole mass, a grand shot, a held moment and an asked still run as they were taken)
+		if (Set.bFindMen && !bChoosing && !bCut && !bHeld && !bFirm && !bWaiting && !bMassNow && !bGrandNow && !bShotAsked && !bBailHold && Shot != Kind::Open)
+		{
+			LookForMen(Battle, Real);
+			if (NobodySince >= 0.0 && Real - NobodySince >= Set.FindGone && Held >= Set.ShotLeast && (FellAt < 0.0 || Real > FellAt + Set.FallSeen))
+			{
+				bCut = true;
+				Reason = Why::Lost;
 			}
 		}
 		// The picture drawn too dark (the art director's rule, cut 4 fix 6): over DarkLeave under L 25 for DarkHold seconds
@@ -4307,6 +4375,9 @@ namespace LandEye
 				Reason = Why::Length;
 			}
 		}
+		// The grand shots (Settings::bGrand): one due looked for, a frame's share at a time, and cut to where the shot on the
+		// screen may be left.
+		if (Set.bGrand && !bCut && !bChoosing && GrandFrame(Battle, Real, FrameFrom)) GrandHeld = 0.0;
 		if (bCut || bChoosing)
 		{
 			// (the cut's choice: begun now, or going on from the frames before; this frame's share of its tries, the
@@ -4322,6 +4393,11 @@ namespace LandEye
 					bAsked = true;
 				}
 				LeftWhy = Reason;
+				if (bGrandNow && !GrandLog.empty())
+				{
+					GrandLog.back().Left = Real;
+					GrandLog.back().LeftWhy = Reason;
+				}
 				if (HeldSp != Special::None && !SpLog.empty() && SpLog.back().CutReal >= 0.0 && SpLog.back().Left < 0.0)
 				{
 					SpLog.back().Left = Real;
@@ -4386,6 +4462,11 @@ namespace LandEye
 			const Vec Way = (Target - Stand);
 			WantEye = Stand + Vec(Way.X, Way.Y, 0.0) * (0.28 * S);
 			WantEye.Z = Stand.Z - 100.0 * S;
+		}
+		else if (bGrandNow)
+		{
+			GrandPose(GrandShot, ShotHeld, Battle, WantEye, WantLook);
+			Now.Fov = GrandShot.Lens;
 		}
 		else if (Shot == Kind::Wide)
 		{
@@ -4463,7 +4544,8 @@ namespace LandEye
 					WantEye = WantEye + (At + Vec(0.0, 0.0, Up) - WantEye) * 0.3 + Vec(0.0, 0.0, 0.3);
 			}
 		}
-		if (Now.bCut)
+		// (a grand shot's way is smooth of itself: flown as it was found, not eased after)
+		if (Now.bCut || bGrandNow)
 		{
 			EyeEased = WantEye;
 			LookEased = WantLook;
@@ -4686,6 +4768,7 @@ namespace LandEye
 		}
 		Now.Shot = Shot;
 		Now.Subject = Subject;
+		Now.Big = GrandNow();
 		// (the special moment the shot is, and a nickname's card while its shot holds)
 		Now.Sp = HeldSp != Special::None ? HeldSp : ShotSp == Special::Bail ? Special::Bail : Special::None;
 		Now.Card = HeldSp == Special::Nick && Real < HoldUntil ? CardBlock : -1;
