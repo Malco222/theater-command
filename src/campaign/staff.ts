@@ -21,6 +21,8 @@ import rivalsData from '../../data/campaign/rivals.json';
 import { hashString, Rng } from '../core/rng';
 import { turnToDate } from '../core/ticket';
 import { holds, leavings, majorsOf } from './diplomacy';
+import { rivalShut } from './parley';
+import { rivalMuster } from './noscript';
 import { concertFor, landingsFor, nerveOf, seat, type Landings } from './difficulty';
 import { DOMINATION, dominating } from './domination';
 import { bookIf, leanFor, leash, moodMul, shoreOpen, stopDef, stopOf, usualAhead } from './history';
@@ -37,6 +39,7 @@ import { pledgeOrders, pledgesDue } from './pledges';
 import { SECONDFRONT, planAge, planFromKey, planKey, planOn, secondFrontOn, secondFrontWatch } from './secondfront';
 import { MIDDLE_EAST } from './middleeast';
 import { TWO, twoOceansOn } from './twooceans';
+import { roomAround, shipsOutOn } from './shipsout';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, tasteOf, type Opening } from './opening';
 import { OWN_OP, choosesOwn, friendCalls, isOwnOp, nerveDealt, ownOps, passOver } from './ownwars';
@@ -45,7 +48,7 @@ import { interceptEffort } from './intercepts';
 import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
-import { numberDivisions } from './armies';
+import { growCorps, numberDivisions } from './armies';
 import { STRENGTH, reckon, stands, type Reckoning } from './ashore';
 import { NAVY, canPass, closedTo, crossingRisk, seaPath, seaPathTo, seaReading, seaRisk, seaSearch } from './navy';
 import { harbourShut } from './neutralports';
@@ -57,13 +60,14 @@ import { openWeather } from './weather';
 import { openAirVersion } from './airversion';
 import { cityStartLay } from './citydefences';
 import { openSecretWar } from './secretwar';
-import { drawMen, menLeft, menRules, openManpower } from './manpower';
+import { drawMen, menLeft, menRules, openManpower, returnMen } from './manpower';
+import { postSized } from './postroom';
 import { armOrder, canArm, openRifles } from './rifles';
 import { WORLD_FIRST, WORLD_MAP, acrossOcean, attachWorld, beyondEurope, farOn, neighbourByLand, oceanShares, overseasOf, shoreOf } from './world';
 import { patronOfClient, stationed, tieWar } from './far';
 import { inTheWay, pacificGround, runQuays } from './pacific';
 import { fits, islandOf, roomLeft, roomForDivision } from './islands';
-import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, fights, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
+import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, fights, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless, removeCorps } from './game';
 import { openWinter, winterOver } from './winter';
 import { ATOM_STAGE, BREAKUP_STAGE, CARRIERSTRIKE_STAGE, COLUMNS_STAGE, CONVOY_STAGE, DUMPS_STAGE, FLEETATTACK_STAGE, FLEETWHY_STAGE, HEAVYSEAS_STAGE, LORRYSHIFT_STAGE, MARKED_STAGE, NICKNAMES_STAGE, REARBRIDGES_STAGE, REARGUARD_STAGE, SEAMINES_STAGE, SEEKONCE_STAGE, SETTLEDTOWNS_STAGE, SHADOWRELAY_STAGE, SHADOW_STAGE, TASKFORCE_STAGE, TOWNQUEUE_STAGE, TRUEREACH_STAGE, UNITS_STAGE, VOYAGELOG_STAGE, WAGONS_STAGE, WINCHANCE_STAGE, WINGBYDATE_STAGE, AIRNAMES_STAGE, FERRY_STAGE, CITYDEFENCES_STAGE, FLAKGROUND_STAGE, OFFERS_STAGE } from './stage';
 import { FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
@@ -171,7 +175,7 @@ export const OPEN = openData as unknown as {
    * towns, each [divisions' worth, the row's name]. Far-side rows alone give it, and a country with no table of its
    * own gets nothing.
    */
-  rear?: { stops: number[]; xp?: number; again?: { share: number; name: string; says?: string }; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
+  rear?: { stops: number[]; xp?: number; again?: { share: number; name: string; says?: string }; home?: [one: string, several: string]; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
 };
 
 /** The organisation a corps needs before a staff counts it fit to send into battle (the staffs' own fit line; the yield form reads it too). */
@@ -987,6 +991,29 @@ export function againGuard(g: Game, r: Region): number {
 }
 
 /**
+ * A guard post whose place is lost, once the ships have brought it home. (The playtest of 26 December 2026: ten of them
+ * stood in Tokyo in June 1945, the guards of Leyte, Panay, Davao, Jolo and more, some 600 men each. A post never grows
+ * past its own size, takes no march from a staff and joins no other corps, so they stood there for the rest of the war
+ * and more came with every island lost.) Its men go back into the reserve they were drawn from, and its name is struck
+ * off. Only a post by its size (postroom.ts), on its own country's ground, that was raised abroad or at a home place
+ * since lost: the posts of the home islands stand where they were put, and one taken to another island guards that.
+ */
+function guardsHome(g: Game, nat: string): void {
+  const lost = (c: Corps): boolean => c.home === undefined || (c.home !== c.reg && !allied(g, nat, g.regions[c.home].ctrl));
+  const back = g.corps.filter((c) => c.nat === nat && !c.dead && c.stay === true && c.full !== undefined && c.kind === 'inf' && postSized(c) && c.town === undefined
+    && !c.rowed && !c.raised && !c.lent && c.garr === undefined && c.joint === undefined && g.regions[c.reg].owner === nat && g.regions[c.reg].ctrl === nat && lost(c));
+  if (!back.length) return;
+  const worth = back.reduce((n, c) => n + c.divs * c.str, 0), at = g.regions[back[0].reg], says = OPEN.rear?.home;
+  for (const c of back) removeCorps(g, c);
+  returnMen(g, nat, worth);
+  g.supplyDirty = true;
+  if (nat === g.human && says) headline(g, 'info', says[back.length > 1 ? 1 : 0].replace('{name}', back[0].name).replace('{n}', String(back.length)).replace('{men}', roundMen(worth)), nat, at.id);
+}
+
+/** The divisions a guard of this many divisions' men comes as: none above its full strength (a hair over a whole number is that number). */
+const guardDivs = (worth: number): number => Math.max(1, Math.ceil(worth - 1e-6));
+
+/**
  * The rear garrison of a taken port (the design director's ruling of 16:36Z of 21 November 2026, with 16:44Z and
  * 16:46Z, on the trace of "offensives against nothing": pacific-r2/membership/READ-STOOD-12.md).
  *
@@ -1027,6 +1054,15 @@ export function rearMonth(g: Game, nat: string): void {
   // leaves one like everybody, under the common name: New Zealand's division sailed from Kwajalein and left nobody.)
   const T = own ?? (C?.again ? { each: 0, name: C.again.name, of: [], towns: {} } as { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> } : undefined);
   if (!C || !T || !isOpen(g) || !farOn(g) || !C.stops.includes(stopOf(g)) || !n?.alive) return;
+  // (A guard of an older save that came as one division far over its strength: the same men in as many divisions as they fill.)
+  for (const c of g.corps) {
+    if (c.nat !== nat || c.dead || !c.stay || c.kind !== 'inf' || c.divs !== 1 || guardDivs(c.str) === 1) continue;
+    const men = c.str, divs = guardDivs(men);
+    growCorps(g, c, divs - 1, 'inf');
+    c.str = men / divs;
+    if (c.str < 1) c.full = c.str;
+  }
+  guardsHome(g, nat);
   const told: Region[] = [];
   for (const r of g.regions) {
     // (A place the last guard could bind, a port or a city (ai.ts `cityBound`), that the country holds on the
@@ -1057,8 +1093,11 @@ export function rearMonth(g: Game, nat: string): void {
     if (!more && !given(usual)) continue;
     drawMen(g, nat, worth);
     armOrder(g, nat, worth);
-    const c = addCorps(g, nat, row?.[1] ?? T.name.replace('{place}', r.name), 'inf', 1, r.id, { xp: C.xp ?? 0.1, est: worth, hold: 1, stay: 1 });
-    c.str = worth;
+    // (The playtest of 26 December 2026: Kauai base command, "1 division", held 47,250 men at 315 in 100 of its strength.
+    // A guard of more than a division's men is as many divisions as they fill, each short of full by the same share.)
+    const divs = guardDivs(worth);
+    const c = addCorps(g, nat, row?.[1] ?? T.name.replace('{place}', r.name), 'inf', divs, r.id, { xp: C.xp ?? 0.1, est: worth / divs, hold: 1, stay: 1 });
+    c.str = worth / divs;
     g.flags[`rear:${r.id}`] = since;
     g.supplyDirty = true;
     if (nat === g.human) { told.push(r); if (more && C.again?.says) headline(g, 'info', C.again.says.replace('{men}', roundMen(worth)).replace('{place}', r.name), nat, r.id); }
@@ -2555,6 +2594,11 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, most)) : more ? Math.max(sea.L.force, Math.min(STRENGTH!.wave, most)) : sea.L.force;
     phase.staging = { ...(phase.staging ?? {}), [quay.name]: Math.max(phase.staging?.[quay.name] ?? 0, want) };
   }
+  // (A rival's demand, noscript.ts rivalMuster: a great power that has warned the player it may sail for ground of
+  // his brings a landing's force to the harbour for that shore in the months of its notice, and declares only with
+  // that force there. Nothing with that rule's switch off.)
+  const muster = rivalMuster(g, nat);
+  if (muster) phase.staging = { ...(phase.staging ?? {}), [muster.name]: Math.max(phase.staging?.[muster.name] ?? 0, OPEN.descent.force) };
   // A war for a strip of frontier (an op with 'near', the Winter War): while it is the staff's only war, only the troops
   // near the front take part. The army facing the great powers stays where it stands. Only that war: once its story is
   // over (the peace made, or the great war has swallowed it), a later war with the same country is fought in full.
@@ -3110,6 +3154,9 @@ function secondFrontMonth(g: Game, nat: string): void {
  * province named under 'not' is no part of the list, whoever owns it (Albania is not the Italian mainland).
  */
 export function opensOn(g: Game, nat: string, r: Region): boolean {
+  // (A rival's demand, parley.ts rivalShut: a country that came for ground it named plans for that shore of the player's
+  // and no other while it fights him alone. Never with that rule's switch off.)
+  if (rivalShut(g, nat, r)) return false;
   // (Its own country across the water is open to it always: `lostOverSea`.)
   if (lostOverSea(g, nat, r)) return true;
   const P = planned(g, nat);
@@ -3560,6 +3607,40 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
 }
 
 /**
+ * Of a country's harbours at home, the one that serves a descent on some shores best (`quayWorth`; between equals the
+ * fewest seas) among those with room for the force, the best of those too full for it, and the nearest of all to any
+ * of the shores with its seas, whoever holds them.
+ */
+function quayPick(g: Game, nat: string, shores: Region[], shut: boolean[], room: (p: Region) => boolean): { best: Region | null; full: Region | null; near: Region | null; seas: number } {
+  let best: Region | null = null, bw = 0, bs = Infinity;
+  let full: Region | null = null, fw = 0, fs = Infinity;
+  let near: Region | null = null, bd = Infinity;
+  for (const id of homeGround(g, nat).list) {
+    const r = g.regions[id];
+    if (!r.port || r.owner !== nat || r.overseas) continue;
+    // Seas between this quay and the nearest of his harbours, by the shortest way round, whoever holds them.
+    const d = seaHops(g, r.seas, shores);
+    if (d < bd) { bd = d; near = r; }
+    const w = quayWorth(g, nat, r, shores, shut);
+    if (!room(r)) { if (w.worth > fw + 1e-9 || (w.worth > 0 && Math.abs(w.worth - fw) <= 1e-9 && w.seas < fs)) { full = r; fw = w.worth; fs = w.seas; } continue; }
+    if (w.worth > bw + 1e-9 || (w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9 && w.seas < bs)) { best = r; bw = w.worth; bs = w.seas; }
+  }
+  return { best, full, near, seas: bd };
+}
+
+/**
+ * The harbour at home a staff would gather a landing force at for these shores, as `seaBase` picks it with no quay
+ * kept from before: null where no lane to any of them is open to its ships. It names nothing and keeps nothing.
+ * (A rival's demand, sandclaims.ts: asked of a copy of the game at war, before the demand is made.)
+ */
+export function quayFor(g: Game, nat: string, shores: Region[]): Region | null {
+  const D = OPEN.descent;
+  const room = (p: Region): boolean => !D.room || roomLeft(g, p, nat, placed(g, p, nat).filter((u) => u.nat !== nat).length, placed(g, p, nat).filter((u) => u.nat === nat)) >= D.force;
+  const pick = quayPick(g, nat, shores, g.seas.map((z) => closedTo(g, z.id, nat)), room);
+  return pick.best ?? pick.full;
+}
+
+/**
  * The harbour a staff keeps its landing force at. For the army at home: a home port of its own, in touch with the
  * capital by land, and the one from which the most lightly held of the enemy's harbours can be reached over seas
  * open to its ships (while it has men ashore, the one with an open lane to them). With no lane open from any home
@@ -3584,7 +3665,10 @@ export function seaBase(g: Game, nat: string, slot = 0): Region | null {
   // history's list is not sent to face a shore that is no part of it because that shore is clear. Britain's force
   // gathered opposite Norway, once German fighters covered France. Ruling 233(q).)
   const listed = sea.second ? harbours(g, you).filter((r) => opensOn(g, nat, r) || opensSoon(g, nat, r)) : [];
-  const shores = lod?.short ? [lod.at] : listed.length ? listed : harbours(g, you);
+  // (A rival's demand, parley.ts rivalShut: a staff that came for ground it named picks its quay for that shore from
+  // the first month. The same harbours as ever with that rule's switch off, where no shore is shut so.)
+  const all = harbours(g, you), named = all.filter((r) => !rivalShut(g, nat, r));
+  const shores = lod?.short ? [lod.at] : listed.length ? listed : named.length ? named : all;
   const shut = g.seas.map((z) => closedTo(g, z.id, nat));
   const D = OPEN.descent;
   // (The target the quay was chosen for: the enemy, and the countries of the list's shores it may land on or plan for.)
@@ -3604,21 +3688,10 @@ export function seaBase(g: Game, nat: string, slot = 0): Region | null {
   }
   const fresh = !!kept && kept.ctrl === nat && g.turn - flag(g, at) < 6 && (!target || flag(g, tk) === target);
   if (fresh && room(kept) && quayWorth(g, nat, kept, shores, shut).worth > 0) return kept;
-  let best: Region | null = null, bw = 0, bs = Infinity;
-  let full: Region | null = null, fw = 0, fs = Infinity;
-  let near: Region | null = null, bd = Infinity;
-  for (const id of homeGround(g, nat).list) {
-    const r = g.regions[id];
-    if (!r.port || r.owner !== nat || r.overseas) continue;
-    // Seas between this quay and the nearest of his harbours, by the shortest way round, whoever holds them.
-    const d = seaHops(g, r.seas, shores);
-    if (d < bd) { bd = d; near = r; }
-    const w = quayWorth(g, nat, r, shores, shut);
-    if (!room(r)) { if (w.worth > fw + 1e-9 || (w.worth > 0 && Math.abs(w.worth - fw) <= 1e-9 && w.seas < fs)) { full = r; fw = w.worth; fs = w.seas; } continue; }
-    if (w.worth > bw + 1e-9 || (w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9 && w.seas < bs)) { best = r; bw = w.worth; bs = w.seas; }
-  }
+  const pick = quayPick(g, nat, shores, shut, room);
+  const near = pick.near, bd = pick.seas;
   // (No port with room serves: the full one that does, as before.)
-  best ??= full;
+  let best = pick.best ?? pick.full;
   if (!best) {
     if (fresh) return kept;
     if (!near || bd > NAVY.landing.range) { delete g.flags[key]; delete g.flags[tk]; return null; }
@@ -3853,6 +3926,24 @@ export const gripsWatch: { tell: ((e: { turn: number; nat: string; foe: string }
 /** The coast watch's numbers, for the treasury's fortifications (arsenal.ts). */
 export const coastRules = (): typeof OPEN.coast => OPEN.coast;
 
+/**
+ * The harbours a country's landing force may gather at: its own ports on the ground in one piece with its capital, the
+ * nearest to the capital first, as `seaBase` goes through them for the quay.
+ */
+export const homeQuays = (g: Game, nat: string): Region[] => homeGround(g, nat).list.map((id) => g.regions[id]).filter((r) => r.port && r.owner === nat && !r.overseas);
+
+/**
+ * Those of some harbours a country's army at home could cross to by the chart alone: within a landing's range of the
+ * ports of its home ground, as `seaFoe` reads them, whoever holds the seas and the straits between. (A rival's demand,
+ * sandclaims.ts: nobody demands across the sea what its own staff could not sail for. In the first games played Britain
+ * went to war for Puerto Rico and Leyte, fourteen seas from its home ports, and put nobody ashore in a year. This is the
+ * first sieve; what its admirals would dare is asked after it, sandclaims.ts `dares`.)
+ */
+export function homeReach(g: Game, nat: string, shores: Region[]): Region[] {
+  const from = [...new Set(homeQuays(g, nat).flatMap((r) => r.seas))];
+  return from.length ? shores.filter((r) => r.seas.length > 0 && seaHops(g, from, [r]) <= NAVY.landing.range) : [];
+}
+
 /** How many seas lie between a coast and the nearest of some shores: 1 when they share a sea. */
 function seaHops(g: Game, from: number[], shores: Region[]): number {
   const want = new Uint8Array(g.seas.length);
@@ -3996,7 +4087,9 @@ function oceanBase(g: Game, nat: string, ocean: string, safe: (r: Region) => boo
     && (p.ctrl === nat || !!g.nations[p.ctrl]?.atWar.some((e) => n.atWar.includes(e))) && !hostileUnits(g, p, nat).length && safe(p)
     && (!waits || based(P!, p)) && holds(p)
     // (Release 2, twooceans.ts: an army is not built up on an atoll that takes one corps more. Nothing with the switch off, nor on the Atlantic.)
-    && (ocean === 'atlantic' || !twoOceansOn(g) || roomLeft(g, p, nat) >= (islandOf(g, p) ? 2 : 1) * TWO.room);
+    && (ocean === 'atlantic' || !twoOceansOn(g) || roomLeft(g, p, nat) >= (islandOf(g, p) ? 2 : 1) * TWO.room)
+    // (Release 2, shipsout.ts: nor across the Atlantic in a harbour that is full, with those around it. Nothing with the switch off.)
+    && (ocean !== 'atlantic' || !shipsOutOn(g) || roomAround(g, nat, p));
   const kept = g.regions[flag(g, key) - 1];
   if (kept && serves(kept) && g.turn - flag(g, at) < 6) return kept;
   // (The shores history planned for it, where it has such a list and the enemy holds any of them: otherwise all his harbours.)

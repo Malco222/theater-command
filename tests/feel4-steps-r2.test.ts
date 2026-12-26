@@ -36,12 +36,13 @@ describe('the fourth round\'s picture steps say what the rules give', () => {
     expect([v.todo[0].t, v.todo[0].k, v.todo[0].tone]).toEqual(['OIL RUNS OUT IN 1 MONTH', 'page:oil', 1]);
     expect(steps.split('\n')).toContain(`press\t${v.todo[0].t}`);
     const oil = TC().page('oil');
-    expect([oil.title, oil.headline]).toEqual(['OIL', 'Enough for 1 month at this rate']);
+    expect([oil.title, oil.headline]).toEqual(['OIL', 'Enough for 1.7 months at this rate: empty in February 1942']);
     says(`"${oil.headline}"`);
     expect(oil.note.split('\n')).toHaveLength(3);
     for (const line of oil.note.split('\n')) says(`"${line}"`);
     expect(oil.top.map((b: { label: string }) => b.label)).toEqual(['SUPPLIES']);
-    expect(oil.sections.map((s: { heading: string }) => s.heading.replace(/ +/g, ' '))).toEqual(['WHAT YOU CAN DO', 'COMES IN EACH MONTH \u00B7 14', 'GOES OUT EACH MONTH \u00B7 39.1']);
+    expect(oil.sections.map((s: { heading: string }) => s.heading.replace(/ +/g, ' '))).toEqual(['WHAT YOU CAN DO', 'YOUR FLEETS AT SEA', 'COMES IN EACH MONTH \u00B7 14', 'GOES OUT EACH MONTH \u00B7 39.1']);
+    says('the block YOUR FLEETS AT SEA');
     says('COMES IN EACH MONTH \u00B7 14 and GOES OUT EACH MONTH \u00B7 39.1');
     const first = oil.sections[0].rows[0];
     says(`"${first.title}", "${first.lines[0]}", with a button ${first.buttons[0].label}`);

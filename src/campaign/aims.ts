@@ -19,6 +19,7 @@
 // place he lets pass is not offered again.
 import data from '../../data/campaign/aims.json';
 import { turnToDate } from '../core/ticket';
+import { km } from './air';
 import { liftView, offers } from './arsenal';
 import { CIVIC, civicLevel, civicOffers } from './buildings';
 import { redAlarm } from './danger';
@@ -369,27 +370,38 @@ function seenAt(g: Game, nat: string, to: Region): { known: boolean; corps: numb
 /** The shores looked at for one laying: the crossings are a search by sea, and a laying may ask twice. */
 let shoresMemo: { g: Game; turn: number; nat: string; shores: Region[] } | null = null;
 
+/** A shore no farther than this from the enemy's capital leads into his own country, and one no farther than twice as much is on the way there. */
+const SHORE_NEAR = 1500;
+/** Of shores as far from every enemy capital, the one nearer his own comes first, in steps of this many kilometres. */
+const SHORE_HOME = 4000;
+
 /**
- * The enemy shores his ships can reach this month, the best outlook first, by what he can see. They are the beaches
- * his own page reckons crossings to (navy.ts crossingsOf: enemy shore his army cannot march to), each by its safest
- * crossing, without those a closed sea, a lost sky or a want of ships bars today. A shore that leads somewhere comes
- * before one that does not: one with enemy ground behind the beach, before an island that is all there is. Then, as
- * his landing card orders its warnings: a beach whose sea the enemy can close behind the force comes last, a whole
- * island that can be cut off before it; then the shore where he sees no army before one he cannot see, and that
- * before one he sees defended, the fewer corps the better; then the safer crossing.
+ * The enemy shores his ships can reach this month, the best outlook first, by what he can see. They are the beaches his
+ * own page reckons crossings to (navy.ts crossingsOf: enemy shore his army cannot march to), each by its safest
+ * crossing, without those a closed sea, a lost sky or a want of ships bars today. The shores of a great power come
+ * first, and among them those that lead toward its capital. (The playtest of 25 December 2026: America in the middle of
+ * its war with Japan was offered a foothold in Aysen, the south of Chile, which had joined the Axis; three games of
+ * eight.) Where none of them does, the one nearer his own capital: Pearl Harbor and not Douala for a Japan whose enemies
+ * sit in London and Washington. A shore that leads somewhere comes before one that does not: one with enemy ground
+ * behind the beach, before an island that is all there is. Then, as his landing card orders its warnings: a beach whose
+ * sea the enemy can close behind the force comes last, a whole island that can be cut off before it; then the shore
+ * where he sees no army before one he cannot see, and that before one he sees defended, the fewer corps the better; then
+ * the safer crossing. One where he sees as many corps as his ships carry in a month is no better for being near.
  */
 function shoresFor(g: Game, nat: string): Region[] {
   if (shoresMemo && shoresMemo.g === g && shoresMemo.turn === g.turn && shoresMemo.nat === nat) return shoresMemo.shores;
-  const rows: { to: Region; end: number; cut: number; seen: number; risk: number }[] = [];
+  const rows: { to: Region; side: number; end: number; cut: number; held: number; far: number; home: number; seen: number; risk: number }[] = [];
+  const great = majorsOf(g), lift = g.nations[nat].sealift, own = g.nations[nat].capital;
   // (Each beach once, by the safest way to it.)
-  for (const x of g.nations[nat].sealift > 0 ? crossingsOf(g, nat, { every: true }) : []) {
-    const s = seenAt(g, nat, x.to), hold = x.account.hold;
+  for (const x of lift > 0 ? crossingsOf(g, nat, { every: true }) : []) {
+    const s = seenAt(g, nat, x.to), hold = x.account.hold, seat = g.nations[x.to.ctrl]?.capital ?? -1;
     rows.push({
-      to: x.to, end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,
+      to: x.to, side: Number(!great.includes(x.to.ctrl)), end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,
+      held: Number(s.known && s.corps + s.forts >= lift), far: seat < 0 ? 2 : Math.min(2, Math.floor(km(g, x.to.id, seat) / SHORE_NEAR)), home: own < 0 ? 0 : Math.floor(km(g, x.to.id, own) / SHORE_HOME),
       seen: !s.known ? 1 : s.corps + s.forts ? 1 + s.corps + s.forts : 0, risk: x.account.risk,
     });
   }
-  rows.sort((a, b) => a.end - b.end || a.cut - b.cut || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
+  rows.sort((a, b) => a.side - b.side || a.end - b.end || a.cut - b.cut || a.held - b.held || a.far - b.far || a.home - b.home || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
   shoresMemo = { g, turn: g.turn, nat, shores: rows.map((x) => x.to) };
   return shoresMemo.shores;
 }

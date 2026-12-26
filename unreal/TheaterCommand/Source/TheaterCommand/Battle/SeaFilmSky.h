@@ -29,6 +29,10 @@ namespace SeaFilmSky
 		/** What is left of a clear day's light, as shares of it: the sun's lamp, the sky's lamp, and the sky over the horizon,
 		 * which the haze takes and the sea mirrors. */
 		double Sun = 1.0, Above = 1.0, Horizon = 1.0;
+		/** What the real water (row "realsea") mirrors higher up in this sky: shares of the light over the horizon, by colour, and
+		 * how fast it comes down to them (radians up). Sums over the four pictures give these, but for the deck's, whose lid is
+		 * painted darker than the light the sky's lamp has under it: the water goes by the lamp, as the ships on it do. */
+		double Over[3] = { 0.33, 0.35, 0.37 }, Falls = 0.33;
 		/** The same for what is painted by no lamp, of the sun's and the sky's together: foam, columns of water, smoke. */
 		double Unlit = 1.0;
 		/** How much of the sky the clouds cover whose shade drifts over the sea (AirSky's cumulus), 0 to 1; 0, no shade: a

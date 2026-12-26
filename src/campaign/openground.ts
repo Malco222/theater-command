@@ -57,7 +57,18 @@ export interface OpenGoal {
   gates: boolean;
 }
 /** Open ground the press leaves alone: the army beside it is needed where it stands (`guard`, or in the capital), no supplies would follow, the town's own guard would fight, or every corps beside it goes elsewhere. */
-export interface OpenLeft { to: number; from: number; why: 'guard' | 'capital' | 'supplies' | 'town' | 'busy' }
+export interface OpenLeft {
+  to: number;
+  from: number;
+  why: 'guard' | 'capital' | 'supplies' | 'town' | 'busy';
+  /**
+   * Of a `guard`: the one corps that could take the ground if he says so all the same, and how many of the army would stay.
+   * (The playtest of 25 December 2026: Kwangju, beside Pusan, lay open for 14 months of America's war. The staff would not
+   * leave Pusan for it, and the page had no button for him to say otherwise.)
+   */
+  go?: number;
+  stay?: number;
+}
 /** One of his armies beside the enemy that waits for an order. */
 /** `foes`: the enemy corps he can see beside it. */
 export interface FrontArmy { reg: number; corps: number[]; untouched: boolean; foes: number; worth: Worth | null }
@@ -245,7 +256,9 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     const hands = open.get(j)!.map((x) => ({ x, able: spareOf(x.a).filter((c) => fights(c) && x.can.includes(c)) })).filter((h) => h.able.length).sort((p, q) => q.able.length - p.able.length || p.x.a.reg - q.x.a.reg);
     if (!hands.length) {
       const near = open.get(j)!.find((x) => !mayGo(x.a).go.length) ?? open.get(j)![0];
-      out.left.push({ to: j, from: near.a.reg, why: mayGo(near.a).go.length ? 'busy' : mayGo(near.a).why });
+      const why = mayGo(near.a).go.length ? 'busy' : mayGo(near.a).why;
+      const could = why === 'guard' ? near.can.filter(fights).sort((p, q) => q.divs * q.str - p.divs * p.str || p.id - q.id)[0] : undefined;
+      out.left.push({ to: j, from: near.a.reg, why, ...(could ? { go: could.id, stay: near.a.corps.filter((c) => c !== could && fights(c)).length } : {}) });
       continue;
     }
     const { x, able } = hands[0];

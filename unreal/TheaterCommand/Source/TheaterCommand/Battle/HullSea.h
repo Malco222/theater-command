@@ -130,6 +130,7 @@ namespace HullSea
 		double Ran = 0.0;    // how far she has come since (metres)
 		double OwnFor = -99.0; // the speed her own wave was last worked out for
 		bool bNear = false;  // the water at her side is worked out (else only her ride)
+		bool bLevel = false; // the sea about her is drawn level: what stands at her side is foam on it, no wave
 		Side Sides[2];
 		/** Whether her side has anything to draw. */
 		bool Any() const { return bNear; }

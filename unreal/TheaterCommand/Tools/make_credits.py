@@ -24,6 +24,8 @@ lines = [
     "The ships' answers to a click (`ship_answer_*`) came later, at Brian's ask of 25 December 2026, with a listening page",
     "where each can be passed, sent back or cut.",
     "So did those of armies and aircraft (`answer_*`), which Brian picked on 25 December 2026, with a page of the same kind.",
+    "Those of the sea and the ships up close (the takes of `mix-sea-close.json`) came by Brian's pick of 26 December 2026, with",
+    "such a page too.",
     "The game is for personal use only.",
     "",
     "| The game's moment | Recording | Cut from | Shared on | Licence | Credit owed |",

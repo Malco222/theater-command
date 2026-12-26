@@ -1,0 +1,3 @@
+prokhorovka-1943.json run 0: 13695 frames, 90 cuts, 254c0f540ee0699c
+prokhorovka-1943.json run 1: 13695 frames, 88 cuts, 823cb3d5ec5ffaee
+prokhorovka-1943.json run 2: 16962 frames, 113 cuts, acdd6c892163f5e7

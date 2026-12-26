@@ -154,6 +154,8 @@ namespace DeepSound
 		double FarFrom = 1200.0, Db = 0.0, Within = 0.0, After = 0.0;
 		std::string Family;
 		bool bBig = false;
+		/** Past FarFrom the row stands aside: today's take plays there, in its own family. */
+		bool bFarToday = false;
 		/** The two lists as one word each: entries with the same takes share their memory of the last ones played. */
 		std::string NearId, FarId;
 		bool Any() const { return !Takes.empty() || !Far.empty(); }
@@ -181,6 +183,7 @@ namespace DeepSound
 		Out.After = std::clamp(J["after"].Num(0.0), 0.0, 20.0);
 		Out.Family = J["family"].Str("");
 		Out.bBig = J["big"].Truth(false);
+		Out.bFarToday = J["farToday"].Truth(false);
 		for (const std::string& Name : Out.Takes) Out.NearId += Name + "|";
 		for (const std::string& Name : Out.Far) Out.FarId += Name + "|";
 		return Out;
@@ -218,10 +221,11 @@ namespace DeepSound
 
 		/** One of the choice's takes for a sound Metres from the ear: a far one past its farFrom where it has any; never one
 		 * of the last half of its list again (so of two, the other; of four, neither of the last two). Empty when the game
-		 * has none of them: today's take plays. */
+		 * has none of them, or past the farFrom of a row that keeps today's there (farToday): today's take plays. */
 		std::string Pick(const Choice& Of, double Metres)
 		{
 			const bool bFar = Metres > Of.FarFrom;
+			if (bFar && Of.bFarToday) return std::string();
 			std::string Out = bFar ? PickOf(Of.Far, Of.FarId) : std::string();
 			return Out.empty() ? PickOf(Of.Takes, Of.NearId) : Out;
 		}
@@ -331,6 +335,8 @@ namespace DeepSound
 		/** Fires no farther apart than this burn as one (the cities'). */
 		double Together = 400.0;
 		bool Any() const { return !Loops.Takes.empty() && Most > 0; }
+		/** How far off a fire is heard: as far as its family carries, or no farther than its own `within`. */
+		double Reach(double Carries) const { return Loops.Within > 0.0 ? std::min(Carries, Loops.Within) : Carries; }
 	};
 
 	inline Blaze ReadBlaze(const Json& J)

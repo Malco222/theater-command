@@ -2,7 +2,8 @@
 // enemy ground nobody is seen in, and tell the armies that have nothing worth doing to hold. The reckoning is
 // src/campaign/openground.ts; the orders are the map's own (the bridge's `take`, handed in by its act, and HOLD THIS LINE).
 
-import { frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft } from '../../../src/campaign/openground';
+import { foesBeside, frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft } from '../../../src/campaign/openground';
+import { sightOf } from '../../../src/campaign/intel';
 import type { Game } from '../../../src/campaign/types';
 import { NOT_UP, cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -34,14 +35,21 @@ function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
   };
 }
 
-function leftRow(s: Game, x: OpenLeft): PageRow {
-  const from = s.regions[x.from].name;
+/** What he leaves behind if one corps walks into ground his staff leaves alone (OpenLeft.go), in a sentence. */
+export function behindIt(s: Game, x: OpenLeft): string {
+  const from = s.regions[x.from], foes = foesBeside(s, s.human!, x.from, sightOf(s, s.human), false, x.to).n;
+  const next = !foes ? 'an enemy' : foes === 1 ? 'the enemy corps' : `the ${foes} enemy corps`;
+  return x.stay ? `${corps(x.stay)} ${x.stay === 1 ? 'stays' : 'stay'} at ${from.name}, fewer than your staff would leave against ${next} beside it.` : `${from.name} then stands empty, and ${next} beside it could walk in.`;
+}
+
+function leftRow(s: Game, up: boolean, x: OpenLeft): PageRow {
+  const from = s.regions[x.from].name, one = x.go === undefined ? undefined : s.corps.find((c) => c.id === x.go);
   const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
     : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and the enemy could reach the city.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
         : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
-  return { nat: s.regions[x.to].ctrl, title: `${s.regions[x.to].name}  \u00B7  nobody seen there`, lines: [why], tones: ['muted'], buttons: [see(x.to)] };
+  return { nat: s.regions[x.to].ctrl, title: `${s.regions[x.to].name}  \u00B7  nobody seen there`, lines: [why, ...(one ? [behindIt(s, x)] : [])], tones: ['muted', ...(one ? ['muted' as const] : [])], buttons: [...(one ? [{ label: 'WALK IN ALL THE SAME', act: `walkin:${x.to}`, ok: up, tip: up ? `${one.name} walks in from ${from}. ${behindIt(s, x)} The same order as a right-click on ${s.regions[x.to].name}.` : NOT_UP }] : []), see(x.to)] };
 }
 
 /** The press at the page's head that walks into every open province but the risky ones; nothing where there is none. */
@@ -80,7 +88,7 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
       rows: [
         ...shown.map((x) => goalRow(s, up, x)),
         ...(n > shown.length ? [line(`${n - shown.length} more`, [`${names(s, f.goals.slice(ROWS).map((x) => x.to), 6)}.`])] : []),
-        ...left.map((x) => leftRow(s, x)),
+        ...left.map((x) => leftRow(s, up, x)),
         ...(more > 0 ? [line(`${more} more left alone`, [`${names(s, f.left.slice(LEFT_ROWS).map((x) => x.to), 6)}.`])] : []),
       ],
     });
@@ -111,11 +119,12 @@ export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]
 export interface Walked { fell: boolean; stands: string; marched: number; note: string }
 
 /**
- * MARCH INTO OPEN GROUND, for every sure goal or for one province: each army sent by `take`, the order a right-click on
+ * MARCH INTO OPEN GROUND, for every sure goal or for one province, also one the staff leaves alone (leftRow): each army sent by `take`, the order a right-click on
  * the map gives. What came of it is the answer's sentence, and stays on the page for the month.
  */
 export function walkIn(s: Game, which: string, take: (ids: number[], to: number) => Walked): { ok: boolean; note: string } {
-  const f = frontNow(s, undefined, true), goals = which === 'all' ? sure(f) : f.goals.filter((x) => x.to === Number(which));
+  const f = frontNow(s, undefined, true), at = Number(which), against = f.left.filter((x) => x.to === at && x.go !== undefined).map((x) => ({ to: x.to, go: [x.go!] }));
+  const goals: { to: number; go: number[] }[] = which === 'all' ? sure(f) : [...f.goals.filter((x) => x.to === at), ...against];
   if (!goals.length) return { ok: false, note: which === 'all' ? 'No ground beside your armies lies open now.' : 'That ground does not lie open to your armies now.' };
   const won: number[] = [], met: string[] = [], not: number[] = [];
   for (const x of goals) {

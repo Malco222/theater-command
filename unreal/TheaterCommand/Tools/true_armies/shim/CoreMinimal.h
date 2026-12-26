@@ -175,7 +175,7 @@ template <class T_, class A = FDefaultAllocator> struct TArray
 	}
 	template <class P> bool ContainsByPredicate(P Q) const { return FindByPredicate(Q) != nullptr; }
 	void RemoveAt(int32 I, int32 N = 1) { D.erase(D.begin() + I, D.begin() + I + N); }
-	void RemoveAtSwap(int32 I)
+	void RemoveAtSwap(int32 I, EAllowShrinking = EAllowShrinking::Yes)
 	{
 		D[I] = D.back();
 		D.pop_back();
@@ -461,6 +461,16 @@ template <class K, class V> struct TMap
 		return D.back().Value;
 	}
 	V& Add(const K& Key) { return Add(Key, V()); }
+	bool OrderIndependentCompareEqual(const TMap& O) const
+	{
+		if (D.size() != O.D.size()) return false;
+		for (const auto& E : D)
+		{
+			const V* Theirs = O.Find(E.Key);
+			if (!Theirs || !(*Theirs == E.Value)) return false;
+		}
+		return true;
+	}
 	V* Find(const K& Key)
 	{
 		auto I = At.find(Key);
@@ -633,6 +643,12 @@ template <class R> struct TVec2
 		return L > 1e-4 ? *this / L : TVec2(0, 0);
 	}
 	static R Distance(const TVec2& A, const TVec2& B) { return (A - B).Size(); }
+	TVec2 GetRotated(R Degrees) const
+	{
+		const R A = Degrees * R(3.14159265358979323846 / 180.0), C = std::cos(A), S = std::sin(A);
+		return TVec2(C * X - S * Y, S * X + C * Y);
+	}
+	bool Equals(const TVec2& O, R E = R(1e-4)) const { return std::fabs(X - O.X) <= E && std::fabs(Y - O.Y) <= E; }
 	static R DistSquared(const TVec2& A, const TVec2& B) { return (A - B).SizeSquared(); }
 	static R DotProduct(const TVec2& A, const TVec2& B) { return A.X * B.X + A.Y * B.Y; }
 	static R CrossProduct(const TVec2& A, const TVec2& B) { return A.X * B.Y - A.Y * B.X; }
@@ -742,6 +758,12 @@ template <class R> struct TVec3
 	R SizeSquared2D() const { return X * X + Y * Y; }
 	R& operator[](int32 K) { return (&X)[K]; }
 	R operator[](int32 K) const { return (&X)[K]; }
+	bool IsZero() const { return X == 0 && Y == 0 && Z == 0; }
+	TVec3 RotateAngleAxis(R Degrees, const TVec3& Axis) const
+	{
+		const R A = Degrees * R(3.14159265358979323846 / 180.0), C = std::cos(A), S = std::sin(A);
+		return *this * C + CrossProduct(Axis, *this) * S + Axis * (DotProduct(Axis, *this) * (1 - C));
+	}
 	TVec3 GetAbs() const { return {std::fabs(X), std::fabs(Y), std::fabs(Z)}; }
 };
 template <class R> const TVec3<R> TVec3<R>::ZeroVector = TVec3<R>(0, 0, 0);
@@ -811,6 +833,7 @@ inline uint32 GetTypeHash(double V)
 	memcpy(&U, &V, 8);
 	return (uint32)(U ^ (U >> 32));
 }
+inline uint32 GetTypeHash(const FVector2D& P) { return GetTypeHash(P.X) * 31u + GetTypeHash(P.Y); }
 inline uint32 HashCombineFast(uint32 A, uint32 B) { return B + 0x9e3779b9u + (A << 6) + (A >> 2) + A * 31u; }
 inline uint32 HashCombine(uint32 A, uint32 B) { return HashCombineFast(A, B); }
 struct FMath
@@ -844,6 +867,7 @@ struct FMath
 	template <class T, class U> static auto Fmod(T A, U B) { return std::fmod(A, B); }
 	static int32 FloorToInt(double V) { return (int32)std::floor(V); }
 	static int32 FloorToInt32(double V) { return (int32)std::floor(V); }
+	static int64 FloorToInt64(double V) { return (int64)std::floor(V); }
 	static int32 CeilToInt(double V) { return (int32)std::ceil(V); }
 	static int32 CeilToInt32(double V) { return (int32)std::ceil(V); }
 	static int32 RoundToInt(double V) { return (int32)std::floor(V + 0.5); }
@@ -971,6 +995,7 @@ struct FLinearColor
 	}
 	FColor ToFColor(bool bSRGB) const;
 	FColor ToFColorSRGB() const { return ToFColor(true); }
+	FLinearColor GetClamped(float A0 = 0.0f, float B0 = 1.0f) const { return {std::clamp(R, A0, B0), std::clamp(G, A0, B0), std::clamp(B, A0, B0), std::clamp(A, A0, B0)}; }
 	float GetLuminance() const { return R * 0.3f + G * 0.59f + B * 0.11f; }
 	static FLinearColor LerpUsing(const FLinearColor& A, const FLinearColor& B, float F) { return A + (B - A) * F; }
 	FLinearColor LinearRGBToHSV() const
@@ -1192,6 +1217,7 @@ struct FIntVector
 	bool operator==(const FIntVector& O) const { return X == O.X && Y == O.Y && Z == O.Z; }
 	bool operator<(const FIntVector& O) const { return X != O.X ? X < O.X : Y != O.Y ? Y < O.Y : Z < O.Z; }
 };
+inline uint32 GetTypeHash(const FIntVector& P) { return (uint32)P.X * 73856093u ^ (uint32)P.Y * 19349663u ^ (uint32)P.Z * 83492791u; }
 inline FIntVector& operator+=(FIntVector& A, const FIntVector& B)
 {
 	A.X += B.X;
@@ -1340,6 +1366,28 @@ struct FQuat
 	}
 };
 inline const FQuat FQuat::Identity;
+namespace EAxis
+{
+enum Type
+{
+	None,
+	X,
+	Y,
+	Z
+};
+}
+struct FRotationMatrix
+{
+	FRotator Turn;
+	explicit FRotationMatrix(const FRotator& R) : Turn(R) {}
+	FVector GetUnitAxis(EAxis::Type A) const { return Turn.RotateVector(A == EAxis::X ? FVector(1, 0, 0) : A == EAxis::Y ? FVector(0, 1, 0) : FVector(0, 0, 1)); }
+	/** (The first axis kept as it is given, the third as near to it as may be.) */
+	static FMatrix MakeFromXZ(const FVector& X, const FVector& Z)
+	{
+		const FVector NewX = X.GetSafeNormal(), NewY = FVector::CrossProduct(Z.GetSafeNormal(), NewX).GetSafeNormal();
+		return FMatrix(NewX, NewY, FVector::CrossProduct(NewX, NewY), FVector(0, 0, 0));
+	}
+};
 inline FQuat FRotator::Quaternion() const { return FQuat(*this); }
 inline FVector FRotator::RotateVector(const FVector& V) const { return FQuat(*this).RotateVector(V); }
 inline FQuat FMatrix::ToQuat() const

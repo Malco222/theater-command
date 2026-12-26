@@ -64,6 +64,8 @@ namespace LandField
 	struct ThinPaint;
 }
 struct FLandSky;
+struct FLandWarRound;
+struct FLandFieldsAfire;
 
 /**
  * The ground battle's 3D scene (release 2; Brian, 21 November 2026: "when a soldier gets hit have their body be on
@@ -141,6 +143,12 @@ public:
 	 * presses CONTINUE on the after card, with LiveResult's answer (empty where there is none), after the table is back.
 	 */
 	TFunction<void(const FString&)> HandBack;
+	/**
+	 * (release 2, the playtest of 26 December, find 3) As HandBack, but run once as soon as the rules have ended the
+	 * battle, before the after card is read: the campaign books it then, so a game closed on that card keeps the battle.
+	 * HandBack still comes at CONTINUE with the same result, which the rules settle once.
+	 */
+	TFunction<void(const FString&)> OnOver;
 	/**
 	 * (release 2, camera specials) The names corps have earned (nicknames.ts), by the campaign's corps id, where the map
 	 * shows them on the flags: given by the campaign before the battle opens. With -TheaterLandNickCard the film cards a
@@ -236,6 +244,23 @@ private:
 	void SoakGround();
 	/** The drops' colour: the haze's as HideTheTable lays it for the weather, times the weather's InkOverHaze. */
 	FLinearColor FallInk = FLinearColor(0.5f, 0.52f, 0.55f, 1.0f);
+	/** How dense that haze is at the field's ground, as HideTheTable lays it (0.0069 the bocage's summer air). */
+	double HazeLaid = 0.0069;
+	/** The war beyond the field and the smoke that gathers over the fight (release 2, the trial words "farfront" and
+	 * "battlesmoke"; Battle/LandBattleWar.cpp): what they are now, and a mesh each. None with both words off. */
+	TSharedPtr<FLandWarRound> War;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> FarWarMesh;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BanksMesh;
+	/** Ripe corn and dry grass that catch fire round burning vehicles (release 2, the trial word "fieldfires"; the same
+	 * file): the flames and their smoke in one mesh, hung when the first of them is lit, and the ground they burnt, a mesh a
+	 * patch of 32 m on the ground's own paint. */
+	TSharedPtr<FLandFieldsAfire> FieldsAfire;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> FieldFiresMesh;
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> BurntMeshes;
 	TSharedPtr<SLandBattleScreen> Screen;
 	TSharedPtr<SWidget> ScreenFrame;
 
@@ -603,6 +628,18 @@ private:
 	TArray<int32> BladesNearKinds;
 	int32 BladesNearAsked = 0, BladesWholeTris = 0, BladesLeanTris = 0;
 	double BladesNearSaidAt = -1.0e9;
+	/** (The same switch, the corn.) Its unshadowed clutter meshes (by ClutterCopies' number), each with its whole and
+	 * its lean mesh (by ThingMeshes' number): with 1 the lean one is theirs, with 2 the whole; the shadowed twins of the
+	 * squares near the eye are never touched. A bundle's triangles whole and lean. Empty with the switch off as the
+	 * field was made, or where the field has no corn. */
+	TArray<int32> BladesCornCopies, BladesCornWhole, BladesCornLean;
+	int32 CornWholeTris = 0, CornLeanTris = 0;
+	/** (Speed, tc.Speed.LeavesNear, Battle/LandLeavesNear.h) The same for the clutter kinds that are folded leaves and
+	 * stalks and nothing else (the beet's row): the kinds, the switch as last acted on, a row's triangles whole and lean,
+	 * when it last told the log. Empty and 0 with that switch off as the field was made. */
+	TArray<int32> LeavesNearKinds;
+	int32 LeavesNearAsked = 0, LeavesWholeTris = 0, LeavesLeanTris = 0;
+	double LeavesNearSaidAt = -1.0e9;
 	TSharedPtr<LandCarpet::Squares> Carpet;
 	/** The corn drawn stalk by stalk round the lens (the art director's cut 4, fix 4): whether the stalks' meshes were
 	 * made (StalkInk), and whether the eye is low enough for them now (they are shown, and the bundles cleared within
@@ -630,7 +667,8 @@ private:
 	 * procedural again. -TheaterLandTornProcedural: never baked, as before. */
 	struct FTornPiece
 	{
-		/** 0: holes (CraterMeshes), 1: tracks (RutMeshes), 2: dug ground (a tile's NearParts). */
+		/** 0: holes (CraterMeshes), 1: tracks (RutMeshes), 2: dug ground (a tile's NearParts), 4: burnt ground (BurntMeshes; 3 is
+		 * a wreck's own, never baked here). */
 		int32 Kind = 0;
 		/** The patch and section, or the tile and part. */
 		int32 A = 0, B = 0;
@@ -1232,6 +1270,10 @@ private:
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
+	/** The battle's grand opening (release 2, the trial word "grandopen"; LandReveal): found and begun as the battle does,
+	 * his own view put at rest at its end behind it; and its step a frame, once his view has taken its own. */
+	void GrandOpening();
+	void RunReveal(double Real);
 	/** The field's ground under a pixel (metres, the field's own x east and y north), false off the field. */
 	bool GroundUnder(const FVector2D& Pixel, double& OutX, double& OutY) const;
 	/** A point of the field on the screen (pixels), false behind the camera. */
@@ -1400,6 +1442,16 @@ private:
 	void MakeFall();
 	/** G10: each frame, after the effects: the drops round the eye. */
 	void DrawFall(const FVector& EyeWorld, float RealSeconds);
+	/** The war beyond the field and the smoke over the fight ("farfront", "battlesmoke"; Battle/LandBattleWar.cpp): laid
+	 * after HideTheTable, whose haze they stand in, and drawn each frame after the effects, whose shells feed the smoke. */
+	void MakeWar();
+	void DrawWar(const FVector& EyeWorld, float RealSeconds);
+	/** The fields that burn ("fieldfires"; the same file): made once the ground and its old holes lie, run and drawn each
+	 * frame after DrawWar, whose smoke over the fight they feed. */
+	void MakeFields();
+	void DrawFields(const FVector& EyeWorld, float RealSeconds);
+	/** One patch of their black ground sent again, on the ground's own paint (LandBattle.cpp, beside the holes'). */
+	void SendBurnt(int32 Patch);
 	/** The men on each light car and motorcycle from FromVehicle on (release 2's jeeps, field cars and motorcycles): a
 	 * rider in the crowd for each seat her kind fills that his army's infantry file has a clip for. */
 	void SeatLight(int32 FromVehicle);

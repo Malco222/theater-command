@@ -48,7 +48,7 @@ describe('the list', () => {
   it('keeps every note to 30 words, the raid to 36, in each game\'s own words', () => {
     for (const game of ['shared', 'browser', 'unreal']) {
       for (const l of LESSONS) {
-        for (const text of [l.text, ...(l.there ? [l.there] : [])]) {
+        for (const text of [l.text, ...(l.there ? [l.there] : []), ...(l.warm ? [l.warm] : [])]) {
           const n = wordCount(namedWords(text, game, game === 'browser' ? ' under STAFF' : ''));
           expect(n, `${l.id} in ${game}`).toBeLessThanOrEqual(l.id === 'raid' ? WORDS_MOST_RAID : WORDS_MOST);
         }
@@ -67,10 +67,10 @@ describe('the list', () => {
   });
 
   it('swaps in the browser game\'s own words for its controls, and every swap is used', () => {
-    const all = [...LESSONS.flatMap((l) => [l.text, l.deed]), CLOSING.text].join('\n');
+    const all = [...LESSONS.flatMap((l) => [l.text, l.warm ?? '', l.deed]), CLOSING.text].join('\n');
     for (const game of ['browser', 'unreal']) for (const [from] of LESSON_NAMES[game]) expect(all.includes(from), `${game}: ${from}`).toBe(true);
     // The 3D game's own words (ruling b425): YOUR STAFF, the aircraft on the map, the card's pins.
-    expect(namedWords(LESSONS.find((l) => l.id === 'raid')!.text, 'unreal')).toContain('In YOUR STAFF, take the air war yourself. Click your aircraft on the map');
+    expect(namedWords(LESSONS.find((l) => l.id === 'raid')!.text, 'unreal')).toContain('Click your aircraft on the map: choose bombers, a raid and a target.');
     expect(namedWords(LESSONS.find((l) => l.id === 'card')!.deed, 'unreal')).toBe('Click the pin on one line of the card.');
     // Ruling b429: one closing text in both games, YOUR STAFF in 3D at 29 words; the verdict and the button's own words.
     expect(namedWords(CLOSING.text, 'unreal')).toMatch(/^YOUR STAFF hands you each desk when you want it: research, building, envoys, agents, air, navy\./);

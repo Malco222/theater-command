@@ -22,6 +22,8 @@
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/AirRough.h"
+#include "Battle/AirView.h"
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
@@ -221,6 +223,19 @@ struct FAirBattleState
 	std::vector<AirShow::PlaneOut> HoldSeen;
 	double HoldQuiet = 0.0;
 	FVector HoldAsked = FVector::ZeroVector;
+	/** (Release 2) The Battle rules card's "The camera looks into the fight" (FLandLive's rule "flyFightView"), read once as
+	 * the battle opens: from which side the strategy camera looks at a fighter it holds (HeldPlane; -1: a formation, or
+	 * nothing), what it lays over his own turn and tilt just now, and whether his hand has turned the camera since the last
+	 * frame (AirBattleView.cpp). Off, nothing of it runs. */
+	bool bFightView = false;
+	AirView View;
+	AirView::Turn ViewTurn;
+	int HeldPlane = -1;
+	bool bViewHand = false;
+	/** (Release 2) The Battle rules card's "Rough air and close bursts rock the planes" (FLandLive's rule "flyRoughAir"), read
+	 * once as the battle opens: what is laid over each aircraft as she is drawn (AirBattleRough.cpp). Off, nothing of it runs. */
+	bool bRoughAir = false;
+	AirRough Rough;
 	/** The Battle rules card's rows that change only the effects kits' recipe (AAirBattle's ShowRowsRead, read once as the
 	 * battle opens; each laid over both kits in Open before they begin): "Flak by its size" (flyFlakLook,
 	 * battle-fx-air-flak.json), "Gun smoke trails" (flyGunSmoke, battle-fx-air-guns.json), "Falling cases"

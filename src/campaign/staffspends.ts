@@ -32,6 +32,8 @@ import { byHand, capOf, capPct, depthRules, DEPTH, staffRuns } from './depth';
 import { armySize, atWar } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, raiseSite, specOf, upkeepTotal } from './economy';
+import { sightOf } from './intel';
+import { whatIf } from './look';
 import { menLeft, menSpare, menWords } from './manpower';
 import { SIZES, ownCorpsOn, sizeTerms } from './unitcards';
 import { CIVIC, civicPlan, governorsOf, orderCivic, type CivicOrder } from './buildings';
@@ -39,6 +41,7 @@ import { isTeam } from './teams';
 import { armyIdle } from './world';
 import { staffSells } from './staffsells';
 import { coastsNamed } from './reserves';
+import { tooClose } from './townworth';
 import { fillsUp, meantFor, whyNoPlace } from './billets';
 import { offers } from './arsenal';
 import { wishMen, wishMoney } from './wish';
@@ -206,7 +209,7 @@ function paysBack(g: Game, nat: string, o: CivicOrder, now: number): number {
   const k = `cv:${o.line}:${o.region}`, had = g.flags[k], any = g.flags['cv:any'];
   g.flags[k] = (had ?? 0) + 1; g.flags['cv:any'] = 1;
   let gain = 0;
-  try { gain = incomeBook(g, nat).now - now; } finally {
+  try { gain = whatIf(() => incomeBook(g, nat)).now - now; } finally {
     if (had === undefined) delete g.flags[k]; else g.flags[k] = had;
     if (any === undefined) delete g.flags['cv:any']; else g.flags['cv:any'] = any;
   }
@@ -218,6 +221,8 @@ function paysBack(g: Game, nat: string, o: CivicOrder, now: number): number {
  * the plan is asked for some buildings more than the money pays for, those that pay for themselves within three years
  * are ordered first, soonest first, and then the rest in the plan's own order. For one that pays for itself and is no
  * more than two months of money away it saves, and buys nothing of less use meanwhile. `all` is the whole treasury.
+ * Nothing is begun in a town the enemy is too close to (townworth.ts tooClose; the playtest of 25 December 2026: a merchant
+ * quarter for 1,000 at Paramushiro with an Australian corps round it, a month before it fell).
  */
 export function spendOnTowns(g: Game, nat: string, free: number, all: number, keeps: boolean): void {
   const n = g.nations[nat];
@@ -225,8 +230,9 @@ export function spendOnTowns(g: Game, nat: string, free: number, all: number, ke
   if (byHand(g, nat, 'towns') || n.capital < 0 || free < least) return;
   const pp = n.pp;
   let plan: CivicOrder[] = [];
+  const seen = n.atWar.length ? sightOf(g, nat) : null;
   n.pp = free + S.window;
-  try { plan = civicPlan(g, nat, 0, keeps); } finally { n.pp = pp; }
+  try { plan = civicPlan(g, nat, 0, keeps, seen ? (region) => tooClose(g, nat, region, seen) : undefined); } finally { n.pp = pp; }
   const now = incomeBook(g, nat).now, gain = gainOf(g, nat);
   const rows = plan.map((o, i) => ({ o, i, back: paysBack(g, nat, o, now) }));
   rows.sort((a, b) => (a.back <= S.pays || b.back <= S.pays ? Math.min(a.back, S.pays + 1) - Math.min(b.back, S.pays + 1) : 0) || a.i - b.i);

@@ -15,6 +15,7 @@
 #include "Effects/BattleEffects.h"
 #include "CampaignMapActor.generated.h"
 
+class UPointLightComponent;
 class UProceduralMeshComponent;
 struct FMapEar;
 struct FStreamableHandle;
@@ -37,6 +38,8 @@ class UTexture2D;
 struct FCampaignMeshBuffers;
 struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
 struct FTheaterTroopPlan; // (release 2, armies in the field: Campaign/CampaignTrueArmies.cpp)
+struct FTrueRaid; // (release 2, raids as a war film shows them: Campaign/CampaignRaids.h)
+struct FRaidBrush;
 struct FMiniatureMesh;
 namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
@@ -760,6 +763,7 @@ public:
 
 private:
 	void LoadMaterials();
+	void MakeRiversTurn(); // (tc.Speed.MapRuns)
 	void PaintGround();
 	/** One sheet of land: a grid of heights with its own paint, drawn as tiles that are finer near the eye. */
 	struct FLandSheet
@@ -1304,8 +1308,47 @@ private:
 		int32 LitMachines = 0;
 		int32 LitShown = INDEX_NONE;
 		TObjectPtr<UMaterialInstanceDynamic> LitInk;
+		TSharedPtr<FTrueRaid> True; // (release 2, tc.Map.TrueRaid: it is flown machine by machine, by CampaignRaids.cpp, and the models above are not made)
 	};
 	TArray<FFlight> Flights;
+	/**
+	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
+	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
+	 */
+	static bool TrueRaidAsked();
+	/** The two ends of a raid as it is flown: its airfield in the turn of the world nearest the eye, and its target in the turn nearest the airfield. */
+	void RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const;
+	void BeginTrueRaid(FFlight& Flight);
+	/** Moves every machine to where it is at this share of the raid, and says for the rest of the map where the leader is. */
+	void FlyTrueRaid(FFlight& Flight, double Share, const FVector& Field0, const FVector& Aim);
+	/** Takes its machines off the table, and leaves its fires burning (RaidHits). */
+	void EndTrueRaid(FFlight& Flight);
+	/** Where its bombers are now: those still flying; or, Steady, one place for each of all it set out with, the same bomber always at the same number. */
+	int32 RaidMachines(const FFlight& Flight, TArray<FVector>& Out, bool bSteady = false) const;
+	/** Lights the bomber nearest a place as a searchlight does; none at no light. */
+	void HoldInBeam(FFlight& Flight, const FVector& Held, float Light);
+	/** Where a burst of flak fired at it so many seconds ago went off, and of what size. One now throws the machine beside it over a little. */
+	void FireAtTrueRaid(FFlight& Flight, FRandomStream& Chance, double Ago, FVector& OutAt, double& OutWings);
+	/** One of its seven guns (0 to 3 the fighters', 4 to 6 the bombers' gunners): where it is and what it fires at. */
+	bool RaidGunfire(const FFlight& Flight, int32 Gun, FVector& OutMuzzle, FVector& OutMark) const;
+	void DrawTrueRaids(const FRaidBrush& Brush);
+	/** What a raid lights by night (CampaignRaidNight.cpp): real lamps in its fires, its bombs' flashes and its flares, the flares themselves and the light guns' tracer. Nothing by day. */
+	void LightTrueRaids(const FRaidBrush& Brush);
+	void PutOutRaidLamps();
+	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
+	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
+	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)
+	double RaidHeardAt = -100.0;
+	/** Where the bombs of raids that have gone home struck: what they lit burns on, and thins away. */
+	struct FRaidHit
+	{
+		FVector At = FVector::ZeroVector;
+		double When = 0.0, Size = 1.0;
+		uint32 Own = 0;
+		int32 Town = INDEX_NONE;
+		bool bFire = false, bSea = false;
+	};
+	TArray<FRaidHit> RaidHits;
 	/**
 	 * (Brian, 18 November 2026: "i want tracer fire shown as well. 1 out of every 5 bullets with yellow".) A tracer
 	 * round in flight over a raid: where it left its gun and when, and how it flies. It flies straight and burns out.
@@ -1315,6 +1358,7 @@ private:
 		FVector From = FVector::ZeroVector;
 		FVector Velocity = FVector::ZeroVector;
 		double Born = 0.0;
+		bool bFine = false; // (tc.Map.TrueRaid: drawn thinner, for machines of a truer size)
 	};
 	TArray<FTracerRound> TracerRounds;
 	void UpdateSorties();
@@ -1546,6 +1590,11 @@ private:
 	TArray<TPair<int32, bool>> CutLamps; // the province, and whether the sign is the hollow one
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BeamMesh;
+	/** (tc.Map.TrueRaid.) A night raid's flares and the light guns' tracer: light added over the scene, as the searchlights are, and stronger. */
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> RaidLightMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RaidLightInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> BeamMaterial;
 	UPROPERTY()
@@ -1906,6 +1955,7 @@ private:
 		int32 Seed = 0; // no two alike
 		double Wings = 0.0; // a wingspan of the bombers it was fired at: every size of it is in these
 		int32 Flashed = 0; // how many frames its flash has been drawn: one or two, and no more
+		bool bTorn = false; // (tc.Map.TrueRaid: its flash is a torn star of fire, in place of three smooth lumps)
 		bool bLight = false; // (release 2, the flak brief, 2c) light flak: pale, half the size, lower, and soon gone
 		// (The far side, seam-4, the mend of 25 November 2026.) The raid that fired it, by the province bombed and the
 		// province flown from: over the chart's seam a burst is brought round to ITS OWN raid's turn of the world, never
@@ -1922,8 +1972,25 @@ private:
 	{
 		FVector Muzzle = FVector::ZeroVector;
 		FVector Bore = FVector::UpVector;
+		FVector Pivot = FVector::ZeroVector;    // (what it turns about: its trunnion)
+		double Rest = 0.0;                      // (the bearing it lies at when nobody comes, degrees)
+		double Turned = 0.0, Raised = 70.0;     // (its bearing and its height now)
 	};
 	TMap<int32, TArray<FFlakGun>> FlakGuns;
+	/**
+	 * (CampaignFlak.cpp.) The guns of a town with their crews, laid when the eye is near enough to know a man from a
+	 * post. While bombers come over, the guns turn after the leader: they are then one model of their own that is laid
+	 * again each frame, and the still one is hidden.
+	 */
+	struct FFlakStand
+	{
+		TObjectPtr<UProceduralMeshComponent> Crews, Guns, Turning;
+		FString Owner;
+		bool bStale = true, bAway = false; // (bAway: a gun of it does not lie at its rest)
+		double Aside = 0.0; // (whole worlds along the chart, to the turn nearest the eye)
+	};
+	TMap<int32, FFlakStand> FlakStands;
+	void TendFlakGuns(double CameraDistance, const FVector& CameraFocus);
 	bool bFlakRingShown = false; // (the buildings as they stand were laid with the ring on)
 	// (The art director's round 36: "the lobes are round".) The smoke of a burst is one or two of her own painted
 	// shapes, torn at the edge and never round: twelve on one sheet, four shapes at each of three ages. Each is a
@@ -2309,6 +2376,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProceduralMeshComponent>> TownFarSquares;
 	int32 TownsCut = -1; // 1 while the towns stand in squares, 0 in one piece, -1 not built yet
+	/**
+	 * (Smoother play, 25 December 2026; "tc.Speed.TownsChanged".) The sum of the lists each square's mesh above was last laid
+	 * from, and the two materials those layings wore: a square built again to the same sum is left standing (BuildTowns).
+	 * Shorter than the lists of meshes wherever no sum is to be believed.
+	 */
+	TArray<uint64> TownSquareSums, TownFarSquareSums;
+	TWeakObjectPtr<UMaterialInstanceDynamic> TownSumsTrim, TownSumsPlain;
 	int32 TownsGrand = -1; // (release 2, "tc.Map.GrandCities" and "tc.Map.GrandCitiesFar") 1 while the great cities stand in their grander form, plus 2 while the far side's do, 0 as they were, -1 not built yet
 	int32 TownShadowsCast = -1; // ("tc.Speed.TownShadows", for measuring only) 1 while the near towns throw shadows
 	/** Shows the near towns (and their windows' panes) or the far ones, in whichever pieces they stand. */

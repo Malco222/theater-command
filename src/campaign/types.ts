@@ -569,6 +569,8 @@ export interface TechState {
   work: { id: string; left: number; of: number; spy?: boolean }[];
   /** Work a team was taken off for a unit the player asked for (release 2, wish.ts), as far as it had come: a team goes back to it when one is free. Absent for none. */
   aside?: { id: string; left: number; of: number }[];
+  /** (Release 2, labgoals.ts) What the player's teams work toward by themselves, the first goal first. Only while there is one. */
+  goals?: string[];
 }
 
 /** The branches of research. */

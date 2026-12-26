@@ -135,6 +135,37 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-bladesnear-cha 6 min BY NAME ONLY (26 Dec)  WHETHER RICE WITH ITS SINGLE BLADES ONLY NEAR THE EYE IS A GAIN (the graphics thread's
+#                            tc.Speed.BladesNear, 0 as it comes: cf49d1734 on claude/project-thread-5fwj7q; it leaves itself out of a game
+#                            without it), for a night after Saturday 26 December's. It trades points for draws and nobody knows which way
+#                            the Mac falls. ONE launch of the land thread's rice ticket, Changsha in June (china-june.json, which must lie
+#                            in the night's scenes: it leaves itself out without it), begun with 2 (the lean meshes made, every patch held
+#                            whole), the switch turned to 1 and back every 6 s under a placed eye 2 m up standing in the thickest rice the
+#                            cloud's fight of that ticket found (2232, 264: some 5,450 patches laid round it, 600 in the picture), then the
+#                            same eye riding 432 m east through unbroken rice at 16 km an hour. bladesnear.py beside this script (it
+#                            wants eyeturns.py and plainmen.py beside it) says standing and riding apart: A GAIN, A TRADE, A WASH or A LOSS,
+#                            the chip's saving against what the game thread and the draw thread pay
+#   speed-bladeslook-cha 6 min BY NAME ONLY (26 Dec)  THE SAME RICE TO LOOK AT, the other half of its bar: the ticket twice, the switch at 1
+#                            and at 2 from the launch, the same eye standing 12 s and then riding 108 m, a still every half second, no
+#                            timing: shots/speed-bladeslook-cha-lean against -whole, still for still. WRONG is a line or a change of
+#                            texture across the rice 25 to 30 m out, flatter or papery rice past it, a 16 m square that changes as the
+#                            eye comes on, shimmer in the far rice that -whole has not; look first at the top edge of a plot against
+#                            the water 25 to 40 m out. The graphics thread's and the land thread's to judge
+#   speed-cornnear-pro 5 min  BY NAME ONLY (26 Dec)  THE SAME SWITCH FOR WHEAT AND RYE: past 25 m of the eye a bundle keeps one of its five blades
+#                            (e807f212e on claude/project-thread-rwqi9j; it leaves itself out of a game that thins the rice alone). ONE launch of Prokhorovka's
+#                            live battle, seed 17, begun with 2, turned to 1 and back under the corn pair's two eyes in its wheat, 84 s each.
+#                            Nothing more is drawn or changed as the eye moves than today, so there is no ride. bladesnear.py reads it too
+#   speed-cornlook-pro 5 min  BY NAME ONLY (26 Dec)  THE SAME WHEAT TO LOOK AT: two launches, at 1 and at 2, the eye standing 12 s and then riding
+#                            108 m, a still every half second: shots/speed-cornlook-pro-lean against -whole
+#   speed-drops-rain   9 min  BY NAME ONLY (26 Dec)  WHAT RAIN THAT HOLDS ONLY THE DROPS THAT SHOW SAVES (the graphics thread's cut of the
+#                            falling drops' meshes, no switch, in the build as it is from cf49d1734 on): Vinnitsa's ticket twice, rain at
+#                            0.45 by -TheaterLandFall, without and with -TheaterLandFallWhole, one eye 2.2 m up before a cottage for
+#                            150 s. Two launches differ by the Mac's heat by more than this saves, so in EACH the whole fall is hidden in
+#                            turns (tc.Speed.ProbeHide=WeatherFall_) and fallpair.py beside this script (eyeturns.py and plainmen.py
+#                            beside it) takes the whole fall's cost less the cut one's. Expect little, by the graphics thread's own
+#                            word: under some 0.08 ms it shows nothing; it also tells that the cut costs nothing
+#   speed-drops-snow   9 min  BY NAME ONLY (26 Dec)  THE SAME FOR SNOW at 0.35, on the land thread's ticket of Orel in January (it leaves
+#                            itself out without the ticket), one eye 3 m up over the open ground east of the wood
 #   speed-snowmud-orel 4 min  BY NAME ONLY (25 Dec)  WHAT SNOW TORN INTO MUD COSTS (the land thread's row snowmud, on as a repair: 9ff588922 on
 #                            claude/project-thread-96pic9; it leaves itself out of a game without it), for a night after Saturday 26
 #                            December's. The row adds no part: the ground's one paint works the rags and clods out dot by dot, so nothing
@@ -161,6 +192,46 @@
 #                            switch that has not written "Bringing up level for play" 60 s after "Campaign table built" is stopped, no
 #                            further launch flies with it, and the switch stays 0: the whole-game thread is told. No word of the piece
 #                            changes tc.UI.HomeFront, BuildDoor, HoldOrder or WorldMoves (such a launch throws the head start away)
+#   speed-mapmesh-sea 5 min  BY NAME ONLY (26 Dec)  WHETHER THE CAMPAIGN MAP PAYS FOR RIVERS, BORDERS, RAILWAYS, WORKS AND BUILDINGS NOBODY CAN SEE
+#                            (asked by the graphics thread): each is one model for the whole chart and is sent whole wherever the eye is. One
+#                            launch on the whole world, the view held over the middle of the North Sea with none of them in it, the five hidden
+#                            in turns, as played and at the window's full size; mapturns.py. Under 0.5 ms of the chip nothing is built; over it
+#                            the graphics thread builds a switch that sends only the stretches in the picture. Flies on any game with the probe
+#   speed-mapmesh-ger 5 min  BY NAME ONLY (26 Dec)  THE SAME OVER GERMANY at the campaign's opening height, waste and picture together
+#   speed-mapmesh-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, only in a game with tc.Speed.MapRuns (46ddd781d of the graphics thread). In
+#                            such a game all three turn that switch between 2 and 1 in the same launch, so that one flight tells the price and
+#                            the saving. If the sea names under 0.5 ms the other two are not needed
+#   speed-mapbill-mid 5 min  BY NAME ONLY (26 Dec)  WHERE THE CHIP'S TIME GOES ON THE CAMPAIGN MAP, PASS BY PASS (asked by the graphics thread: the
+#                            chip was billed so in battles only, and some 14 ms a frame of the map are explained by no piece on it). The view
+#                            held over Berlin at the campaign's opening height with the engine's bill running: the upscaler, the shadows, the
+#                            paint, the light and the lens, each by itself; then what of each is the sea's, the land's and the models',
+#                            hidden in turns, and what grows with the picture's size. Stopped by its own .stop file once the engine's table is
+#                            written. The bill slows the game, so its frames a second are no reading. Flies on any game with the probe
+#   speed-mapbill-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, where most of the picture is sea
+#   speed-mapbill-oldsea 5 min BY NAME ONLY (26 Dec) THE SAME FROM THE TOP WITHOUT THE ROW truesea (the map graphics thread's new sea, 508 sums a dot
+#                            for 307), set beside speed-mapbill-top: fly it right after that one. Leaves itself out in a game without the row
+#   speed-tornbill-pro 6 min BY NAME ONLY (26 Dec)  WHAT THE GROUND TORN UP BY SHELLS AND TRACKS COSTS THE CHIP, PASS BY PASS (asked by the graphics
+#                            thread). Prokhorovka's live battle, seed 17, ONE launch with the engine's bill running, one placed eye 70 m up over
+#                            the most torn ground from battle second 204 on, held past the end of the fight: the shell holes hidden in turns, the
+#                            vehicles' marks hidden, the holes without their shadows and, in a game with tc.Speed.FarHolesBare, that switch at 1
+#                            against 2. Stopped by its own .stop file once the engine's table is written. Flies on any game with the probe
+#   speed-tornbill-nor 6 min BY NAME ONLY (26 Dec)  THE SAME IN NORMANDY, seed 11, from battle second 201 on
+#   speed-beet-nor    4 min  BY NAME ONLY (26 Dec)  WHAT A FIELD OF BEET COSTS (the land thread's row beetrows, in Saturday 26 December's update:
+#                            off if it costs more than 2 frames a second; asked by the graphics thread, which counted it the heaviest clutter
+#                            of all, 4.6 million triangles round an eye). Normandy's live battle, seed 11, one launch, the beet hidden in turns
+#                            under two placed eyes of 76 s in the thickest of it, at man height and 8 m up; eyeturns.py reads it. The dearest
+#                            place there is, not a battle's usual view: from the general's height no beet is drawn
+#                            (in a game with the graphics thread's far beet, tc.Speed.LeavesNear, acd574e03 on claude/project-thread-rwqi9j:
+#                            the same launch also says what its far leaf gives back, the eyes standing 112 s each; 6 min)
+#   speed-beet-vin    4 min  BY NAME ONLY (26 Dec)  THE SAME IN VINNITSA'S STRIPS of beet (its ticket, June): two thirds as much round the eye
+#   speed-continueahead 7 min BY NAME ONLY (26 Dec)  THE SAVED WAR READ WHILE THE OPENING SCREEN IS LOOKED AT, for a night after Saturday 26
+#                            December's (the whole-game thread's tc.Speed.ContinueAhead, 0 as it comes: 4e1a3c39d on
+#                            claude/project-thread-an58ml; it leaves itself out of a game without it). Four launches on the whole world,
+#                            without, with, with, without: CONTINUE pressed on a late German war at the first opening screen, the war
+#                            looked at, one month ended. continuespan.py beside this script reads the job ReadSavedWar (all the switch can
+#                            give; 276 ms at the median on 24 December) and whether the war opened, and the war a month later, are the
+#                            same to the letter of their saves: A GAIN, A LOSS, NOT TO BE TOLD, or ANOTHER WAR, and then the switch stays 0.
+#                            It borrows the test runs' own save, campaign-pictures-whole.json, and puts it back; no file of the player's
 #   speed-calmtour    9 min  BY NAME ONLY (25 Dec)  THE CALM TOUR AFTER A MONTH'S END, WHERE THE EYE GOES AFTER EACH STOP, for a night after
 #                            Saturday 26 December's (tc.Speed.SteadyGlide, 0 as it comes; it leaves itself out in a game without it). Each
 #                            stop of the tour near the player lays the whole war as it stood at that step in the frame that sends the eye
@@ -210,12 +281,25 @@
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, whose step player has no "set", or
 #                            whose tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz). ONE launch of at most 15
 #                            minutes on the whole world: the Pacific run's America of March 1942 (37 fleets, 30 seen whole) opened
-#                            FOUR times, the switch 0, 1, 1, 0 by a step before each opening, tc.Speed.PiecesSpread held at 0. Each
+#                            FOUR times, the switch 0, 1, 1, 0 by a step before each opening, tc.Speed.PiecesSpread held at 0, and
+#                            Switzerland's war of March 1944 for a moment between two of them, so that every fleet is made again. Each
 #                            time a view of the seas round Britain is held still (eight looks at London from far in a row; without
 #                            the switch a fleet at sea is handed to the draw thread every frame), then March and April are played
 #                            with their tours. piecesspread.py --switch=tc.Speed.KeepShips: the draw thread's ms a frame in the view
 #                            held still, twin by twin, and the frame that lays each month with ShowFleets and the longest single
 #                            piece made in it. KSMORE=<name=value,...> adds settings to the launch.
+#   speed-deckplanes   12 min BY NAME ONLY (26 Dec)  WHAT THE MAP'S ARMY AND FLEET PIECES COST, AND THEIR DECKS' FIGHTERS IN A PLAIN FORM, for
+#                            a night after Saturday 26 December's (the graphics thread's tc.Speed.DeckPlanes, 0 as it comes, 1 to try:
+#                            ae0a44dfa on claude/project-thread-rwqi9j; it leaves itself out in a game without it, whose step player has
+#                            no "set", or whose tree has not the two saved wars). A fleet's deck fighters come in a unit card's finest
+#                            form, some 28,000 to 45,000 triangles each. ONE launch of at most 15 minutes on the whole world, the map
+#                            drawn at its window's full size: the war of speed-keepships opened FOUR times, the switch 0, 1, 1, 0 by a
+#                            step before each opening, Switzerland's war for a moment between two of them. Each time the Peloponnese
+#                            from far is held still (the most ships' triangles in one picture), with the pieces, without their models
+#                            (tc.Speed.ProbeHide=Body+Hull) and with them again, then March is played with its tour. piecesspread.py
+#                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
+#                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
+#                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
 #   speed-piecesspread 12 min BY NAME ONLY (25 Dec)  THE MAP'S ARMIES AND FLEETS MADE ONLY WHERE THEY ARE SEEN, for a night after Saturday 26
 #                            December's (the map graphics thread's tc.Speed.PiecesSpread, 0 as it comes, 3 the value to try: cb2666cd7 on
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, or whose step player has no "set").
@@ -1420,6 +1504,78 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(di
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
+# rice with its single blades only near the eye (26 Dec; the graphics thread's tc.Speed.BladesNear, built at the land thread's asking, 0 as it comes; 1 on: a patch
+# of rice keeps its 32 thin blades only in the carpet's 16 m squares within 25 m of the eye and is its cards and one blade past them, 74 triangles for 384; 2 made
+# and every patch held whole; live between 1 and 2, a launch begun with 0 stays 0). It saves the chip points and costs the draw thread up to 18 more draws a pass and
+# the game thread 45 to 109 more places changed in the instanced meshes a metre the eye moves, so its price is taken standing AND riding. The land thread's rice
+# ticket (Changsha in June) was fought in the cloud with nobody in command (26 Dec; it ends at second 263) and its 2.1 million patches of rice counted square by
+# square with the game's own field: the eye stands 2 m up at 2232, 264 looking east along the rice (some 5,450 patches laid round it; 598 in the picture, 177 of
+# them lean with 1), and rides from there 432 m east to 2664, 264 in 96 s, a tank's 16 km an hour, with no square on the way without rice (594 patches in the
+# picture at its middle, 602 at its end). ONE launch begun with 2, turned to 1 and back, the launch's own picture between every two (settled 2.5 s, in which the
+# carpet lays the turned squares again and the game says its count; measured 3.5 s). Its name first, rice or corn, the eyes; the battle and its rows after
+# The same switch thins the corn (wheat and rye; the graphics thread's second half of it, 26 Dec): the bundles past the carpet's shadowed squares, 25 m of the eye,
+# keep one of their five blades, 34 triangles for 74. Those squares have meshes of their own already, so no draw and no change of mesh is added and it is priced
+# standing only: Prokhorovka's live battle, seed 17, under the corn pair's own two eyes in its wheat (1500, 960 and 1530, 1010), held 84 s each. The turn takes the
+# nine meshes out and puts them in again in one long frame, which falls in the 2.5 s before each window
+BLADESEYES="20/96/2232/264/2/2950/264/1.2/60,124/96/2232/264/2/2950/264/1.2/60/2664/264/2"; BLADESLOOK="20/12/2232/264/2/2950/264/1.2/60,40/24/2232/264/2/2950/264/1.2/60/2340/264/2"
+BLADESTICKET="china-june.json"; BLADESROWS="-TheaterR2With=rice,thickgrass"
+CORNNEAREYES="4/84/1500/960/2.2/1500/1000/1.2/45,94/84/1530/1010/2.2/1480/1030/1.2/40"; CORNLOOK="4/12/1500/930/2.2/1500/1200/1.2/45,24/24/1500/930/2.2/1500/1200/1.2/45/1500/1038/2.2"
+bladesnear() { local n="$1" plant="$2" eyes="$3" c b r="" stills; shift 3; b="$(dirname "$0")/bladesnear.py"; [ -e "$b" ] || b="$D/tool/bladesnear.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eyes" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=24 -TheaterSet=tc.Speed.BladesNear=2 "-TheaterLookTime=base|lean:tc.Speed.BladesNear=1" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=$([ "$plant" = rice ] && echo 3.5 || echo 2); c=$?
+  [ -e "$D/logs/$n.log" ] || { echo "    $n: the launch left no log"; return 1; }; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|rides|done)|the ground's look)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | sed -E "s/the ground's look: ([^(]*)\(.*(month [0-9]+); snow lying [0-9.]+\)/the ground's look: \1(\2)/" | cut -c1-200 | head -9
+  grep "Land battle: single blades only near the eye (tc.Speed.BladesNear [0-9])\(: [0-9]* kinds\|, the corn: [0-9]* unshadowed\)" "$D/logs/$n.log" | clean | cut -c1-230 | tail -2
+  if [ ! -e "$b" ] || [ ! -e "$(dirname "$b")/eyeturns.py" ] || [ ! -e "$(dirname "$b")/plainmen.py" ]; then echo "    $n: no bladesnear.py with eyeturns.py and plainmen.py beside this script or in $D/tool: read the log in the speed thread"; return 1; fi
+  r="$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-420 | head -24)"; echo "$r"; [ -n "$r" ] || { echo "    $n: bladesnear.py said nothing: not marked"; c=1; }
+  case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
+  case "$r" in *"== standing: NOT TOLD"*|*"== riding: NOT TOLD"*) echo "    $n: ONE HALF OF THE PRICE IS MISSING (rice is asked standing and riding: its cost is in the squares that change as the eye moves): not marked"; c=1;; esac
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(grep -c "$([ "$plant" = rice ] && echo 'single blades only near the eye turned from' || echo 'unshadowed meshes given their')" "$D/logs/$n.log") turns of the switch in the game, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills, under whichever value was laid then), heat at the end $("$TC/heat/heat" 2>/dev/null); whether 1 becomes what it comes with is the land thread's and the speed thread's to say, with the pictures of speed-bladeslook-cha (rice) and speed-cornlook-pro (wheat): one switch thins both"; return $c; }
+# the same rice to look at, which only the Mac can show whole (it smooths the picture over time and the blades sway: the cloud's painter does neither): the ticket
+# twice, the switch at 1 from the launch and at 2 to hold it against, the same eye standing 12 s (shimmer) and then riding the first 108 m of the way in 24 s
+# (a square changing as the eye comes on), a still every half second and no timing: the stills are the reading, still for still by their numbers (the same battle
+# second in both launches). Its 144 stills want room, so it is not begun with under 1000 MB free on the disk. Its name first, rice or corn, the eyes, the battle
+# after. The corn's eye rides 108 m north through the same wheat, where a square is meant to turn whole at 21 m, as its shadow appears there today
+bladeslook() { local n="$1" plant="$2" eyes="$3" way i r c=0 f stills lean said count; shift 3; mkdir -p "$O/eyes"
+  stills=$(echo "$eyes" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 0.5) + 1 } END { print s + 0 }')
+  f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}') # (some 0.3 GB as they are written, by a guess of 2 MB a still, before jpg.sh makes them smaller)
+  [ "${f:-9999}" -ge 1000 ] || { echo "    $n: not begun: $f MB free on the disk, and its $((2 * stills)) stills want room (1000 MB and more)"; return 1; }
+  if [ "$plant" = rice ]; then said=': [1-9][0-9]* kinds'; count='patches laid whole and [0-9]* lean'; else said=', the corn: [1-9][0-9]* unshadowed meshes'; count='and [0-9]* in the unshadowed (lean)'; fi
+  for way in lean=1 whole=2; do i="$n-${way%=*}"; [ "$way" = whole=2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $i: not begun, too late"; c=1; break; }
+    fly "$D/tool/timed.sh" "$i" 300 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=0.5 "-TheaterSet=tc.Speed.BladesNear=${way#*=}"; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$i.log" ] || { echo "    $i: the launch left no log"; return 1; }; cp "$D/logs/$i.log" "$O/eyes/"; "$D/tool/jpg.sh" "$i" 2>/dev/null
+    grep -E "names no console variable|Land battle: (placed eye [0-9]+ (from|rides|done)|single blades only near the eye \(tc.Speed.BladesNear [0-9]\)(: [0-9]+ kinds|, the corn: [0-9]+ unshadowed))" "$D/logs/$i.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+    grep -q "Land battle: placed eye 01 done" "$D/logs/$i.log" || { echo "    $i: THE RIDE WAS CUT SHORT (no 'placed eye 01 done' in the log: the fight ended under it, or the launch did): its last stills are missing"; c=1; }
+    grep -q "Land battle: placed eye 01 rides to" "$D/logs/$i.log" || { echo "    $i: THE EYE DID NOT RIDE (no 'placed eye 01 rides to' in the log): its stills are of one place, no reading of a square that changes"; c=1; }
+    grep -q "single blades only near the eye (tc.Speed.BladesNear ${way#*=})$said" "$D/logs/$i.log" || { echo "    $i: NO $(echo "$plant" | tr a-z A-Z) WITH SINGLE BLADES AT ${way#*=} IN THIS LAUNCH (a game without the switch, a field without it, or the value was not taken): no reading of the change"; c=1; }
+    lean="$(grep -o "$count" "$D/logs/$i.log" | grep -o '[0-9][0-9]*' | sort -n | tail -1)"; lean="${lean:-0}"
+    echo "    $i: at the most $lean $([ "$plant" = rice ] && echo patches || echo bundles) laid lean, by the game's own count every 30 s"
+    if [ "$way" = lean=1 ]; then [ "${lean:-0}" -gt 0 ] || { echo "    $i: NOTHING WAS EVER LAID LEAN: both launches draw the same $plant, no reading of the change"; c=1; }
+    else [ "${lean:-0}" = 0 ] || { echo "    $i: THE $plant WAS LAID LEAN IN THE LAUNCH THAT SHOULD HOLD IT WHOLE: nothing to hold the other against"; c=1; }; fi
+    echo "    $i: $(ls "$D/shots/$i" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  echo "    $n: TO LOOK AT, still for still by their numbers (ls | sort -V; the same battle second in both): shots/$n-lean against shots/$n-whole. Eye 00 stands, eye 01 rides. RIGHT: the same field, and nobody can name the still in which a square of $plant changed. WRONG: a line or a change of texture across the $plant some 25 to 30 m out; $plant that is flatter, thinner or more like paper past it; a 16 m square that changes from one still to the next as the eye comes on; shimmer in the far $plant of the standing eye that -whole has not. $([ "$plant" = rice ] && echo "Look first at the top edge of a plot against the water or a bund, 25 to 40 m out: with 1 a few single tips over that edge are missing." || echo "Its squares turn whole at 21 m, where their shadows appear today; the differences the cloud found were single dots 25 to 70 m out.") The graphics thread's and the land thread's to judge; a difference that is seen is a new look, and Brian is asked with pictures first"; return $c; }
+# falling rain and snow that hold only the drops that show (26 Dec; the graphics thread's cut of the drops' meshes at the land thread's asking, no switch:
+# -TheaterLandFallWhole makes every layer whole again, 66,231 drops of rain for the 29,867 a strength of 0.45 can show, 90,938 flakes for the 31,917 of 0.35). The
+# drops that show are the same either way; what goes is the arithmetic of up to 236,000 points a frame nobody sees, perhaps a few hundredths of a millisecond, and
+# two launches differ by the Mac's heat by far more. So the pair is flown as two launches in each of which the WHOLE FALL is hidden in turns (tc.Speed.ProbeHide
+# takes the layers by their own names, WeatherFall_) under one placed eye held 150 s, and the saving is the whole fall's cost less the cut fall's, each from its own
+# launch. -TheaterLandFall sets what falls whatever the day. Its name first, the ticket, what falls and how hard, the eye. The stills (every 15 s, about half of
+# them in a turn that hides the fall) only show that drops fall in both: the same streaks in the same places want a held clock, the graphics thread's own stills
+FALLRAINEYE="20/150/1375/1487/2.2/1375/1467/2/65"; FALLSNOWEYE="20/150/1760/1000/3/1760/1200/2/55"
+fallturns() { local n="$1" ticket="$2" fall="$3" eye="$4" way i r c=0 b stills word flown=0; b="$(dirname "$0")/fallpair.py"; [ -e "$b" ] || b="$D/tool/fallpair.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eye" | awk -F/ '{ print int(($2 - 0.5) / 15) + 1 }')
+  for way in cut whole; do i="$n-$way"; word=""; [ "$way" = whole ] && word=-TheaterLandFallWhole; [ "$way" = whole ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $i: not begun, too late"; c=1; break; }
+    fly "$D/tool/timed.sh" "$i" 420 take "-TheaterLandTicket=$ticket" -TheaterLandSide=none "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=15 "-TheaterLandFall=$fall" "-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=WeatherFall_" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=2 ${word:+"$word"}; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$i.log" ] || { echo "    $i: the launch left no log"; break; }; cp "$D/logs/$i.log" "$O/eyes/"; flown=$((flown + 1)); "$D/tool/jpg.sh" "$i" 2>/dev/null
+    grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|rain and snow seen falling)" "$D/logs/$i.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -5
+    echo "    $i: $(grep -o 'the meshes hold [0-9]* of [0-9]* drops ([^)]*)' "$D/logs/$i.log" | tail -1 | grep . || echo 'no line of the meshes and their drops in the log')"
+    grep -E "Speed probe: " "$D/logs/$i.log" | clean | cut -c1-200 | tail -1
+    echo "    $i: $(grep -c 'Whole look timing: window' "$D/logs/$i.log") windows timed in the whole run, $(ls "$D/shots/$i" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  if [ ! -e "$b" ] || [ ! -e "$(dirname "$b")/eyeturns.py" ] || [ ! -e "$(dirname "$b")/plainmen.py" ]; then echo "    $n: no fallpair.py with eyeturns.py and plainmen.py beside this script or in $D/tool: read the logs in the speed thread"; return 1; fi
+  if [ "$flown" != 2 ]; then [ "$flown" = 0 ] || python3 -I "$b" "$O/eyes/$n-cut.log" | cut -c1-420 | head -8; echo "    $n: $flown of the two launches flown, and the saving is the difference between them: not marked"; return 1; fi
+  r="$(python3 -I "$b" "$O/eyes/$n-cut.log" "$O/eyes/$n-whole.log" | cut -c1-420 | head -14)"; echo "$r"
+  case "$r" in *"== SO the cut saves"*) ;; *) echo "    $n: no saving told by this pair: not marked, to be flown again once the cause is known"; c=1;; esac
+  return $c; }
 # what a look costs that the ground's own paint draws (25 Dec; the land thread's row snowmud, snow torn into mud by tanks and boots). No part is added for it, so
 # tc.Speed.ProbeHide has nothing to hide: tc.Speed.ProbePaint turns the paint's number that asks for it (the fields' FieldHow begins with 1.25 in place of snow's 1),
 # in turns with the launch's own picture under two placed eyes: the general's height over the open ground east of the wood, then 3 m up over the same ground,
@@ -1436,6 +1592,133 @@ paintturns() { local n="$1" ticket="$2" c b stills r; shift 2; b="$(dirname "$0"
   if [ -n "${SNOWBARE:-}" ]; then case "$r" in *"$n.log"*"== SO the look's paint work"*) echo "    $n: THE ROW WAS LAID in the launch that should have none (-TheaterR2Without=snowmud did not hold): no launch without it, not marked"; c=1;; esac
   else case "$r" in *"== SO the look's paint work"*) ;; *) echo "    $n: no price of the row from this launch: not marked, to be flown again once the cause is known"; c=1;; esac; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null); whether the row stays is the land thread's and the update manager's to say (this script judges no row)"; return $c; }
+# what the campaign map sends that nobody can see (26 Dec, asked by the graphics thread): Rivers, Borders, Railways, Works, Buildings and their copies over the seam are
+# one model each for the whole chart, so each is sent whole wherever the eye is, by the Mac's census some 1.9 of the 2.3 to 2.8 million triangles on screen. One view
+# is held still by the photographer's timing rounds and the five are hidden in turns (tc.Speed.ProbeHide), once as the map is played and once at the window's full size:
+# as played the map holds its 60 frames with the chip near 14 ms, and a chip with time to spare may run slower and hide a saving. Two launches. The sea: the
+# middle of the North Sea, low; by the chart's own outline no land stands in that picture from a window of 1.55 to 1 up (timed.sh's is 1.64), so all the five cost there is
+# waste, and time-base and time-hidden must be ONE picture. Germany at the campaign's own opening height: waste and picture together. Its name first, the view after
+MAPFIVE="Rivers+Borders+Railways+Works+Buildings+OverSeam"
+# In a game with the graphics thread's tc.Speed.MapRuns (26 Dec, 0 as it comes: only the stretches in the picture are sent) the launch is
+# begun with 2, all made ready and sent whole as today, and two settings more turn it to 1: what it gives stands beside what it could give, in one launch
+mapmesh() { local n="$1" look="$2" c b r runs="" more="" rounds=8; b="$(dirname "$0")/mapturns.py"; [ -e "$b" ] || b="$D/tool/mapturns.py"; [ -e "$b" ] || b="$T/speed_night/mapturns.py"; mkdir -p "$O/map"
+  if has "tc.Speed.MapRuns" Campaign/TheaterStillMesh.cpp; then runs="-TheaterSet=tc.Speed.MapRuns=2"; more="|runs:tc.Speed.MapRuns=1|bigruns:size=100,tc.Speed.MapRuns=1"; rounds=6; fi
+  fly "$D/tool/timed.sh" "$n" 420 take -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=$rounds $runs \
+    "-TheaterTime=base|hidden:tc.Speed.ProbeHide=$MAPFIVE|big:size=100|bighidden:size=100,tc.Speed.ProbeHide=$MAPFIVE$more"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/map/"
+  grep -a -E "Timing: (no such setting|[0-9]+ settings)" "$O/map/$n.log" | clean | cut -c1-160 | head -4
+  if [ -e "$b" ]; then r=$(python3 -I "$b" "$O/map/$n.log" | cut -c1-330); echo "$r"; else echo "    $n: no mapturns.py beside this script or in $D/tool: read the log in the speed thread"; return 1; fi
+  case "$r" in *"NO READING"*) echo "    $n: no price from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: to look at: shots/$n/time-base beside time-hidden$(case "$n" in *-sea) echo ": over the open sea they must be one picture, else the view shows some of the five and the figure is not all waste";; esac); heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  [ -z "$runs" ] || echo "    $n: to look at: time-base beside time-runs: one picture to the dot, clouds and sea aside, and nothing missing at an edge"; return $c; }
+# where the chip's time goes on the campaign map, PASS BY PASS (26 Dec, asked by the graphics thread). By its fit of the Mac's logs of 22 and 24 December some 14 ms of the
+# chip's frame on the map are explained by no piece on it: they are the picture itself, and nobody has their bill, for the engine's bill was flown in battles only. ONE
+# launch holds one view still (-TheaterTime, the photographer's turns: settled 2 s, timed 4 s) with the bill running, the launch's own picture between every two of: the sea
+# hidden (the world's, the fine sheets'), the land hidden, the models hidden (the country-wide five, armies and fleets), and the map at its window's full size. The passes
+# with nothing hidden are the bill; what a hidden kind takes out of a pass is its share of it (what stood behind it is then painted instead, so a share is told a little
+# low). gputurns.py --bill reads both. "Sea" is also the start of Seats and Searchlights, small things. THE END is speed-tornbill's: the engine writes its table once its
+# 10,000 frames are reached, some four rounds, and tornstop then stops the launch. Its name first, the view, more words after
+MAPBILLTURNS="base|nosea:tc.Speed.ProbeHide=WorldSea+Sea+SheetSea|base|noland:tc.Speed.ProbeHide=Terrain+LandTile|base|nomodels:tc.Speed.ProbeHide=$MAPFIVE+Body+Hull|base|big:size=100"
+mapbill() { local n="$1" look="$2" c b r="" wp beside=() G; shift 2; mkdir -p "$O/gpu"
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
+  tornstop "$n" & wp=$!
+  price "$n" -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$MAPBILLTURNS" "$@"; c=$?
+  kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; rm -f "$O/gpu/$n.log-began"
+  [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -a -E "Timing: (no such setting|[0-9]+ settings)|The campaign map's sea: " "$O/gpu/$n.log" | clean | cut -c1-160 | sort -u | head -5
+  grep -a -o 'Speed probe: tc.Speed.ProbeHide "[^"]*" hid [0-9]* parts' "$O/gpu/$n.log" | sort -u | cut -c1-200 | head -8
+  if [ "$n" = speed-mapbill-oldsea ]; then
+    if [ -e "$O/gpu/speed-mapbill-top.csv" ] && [ -e "$O/gpu/speed-mapbill-top.log" ]; then beside=(--beside "$O/gpu/speed-mapbill-top.csv" "$O/gpu/speed-mapbill-top.log"); else echo "    $n: speed-mapbill-top has not flown in this night: the bill stands alone"; fi
+    ! grep -a -q "The campaign map's sea: dark water" "$O/gpu/$n.log" || { echo "    $n: THE NEW SEA WAS DRAWN in the launch that should have the old one (-TheaterR2Without=truesea did not hold)"; c=1; }; fi
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --bill ${beside[@]+"${beside[@]}"} | cut -c1-150 | head -130)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its 10,000 frames were not reached): no bill"; fi
+  case "$r" in *"== THE BILL of the base windows"*"== nosea: "*) ;; *) echo "    $n: no bill of the map from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  [ ${#beside[@]} = 0 ] || echo "    $n: the column beside is the new sea's launch; the two launches differ by the Mac's heat too: a pass that has nothing to do with the sea (the upscaler) says by how much"
+  echo "    $n: $(grep -a -c 'Timing: round' "$O/gpu/$n.log") windows timed, heat at the end $("$TC/heat/heat" 2>/dev/null). The bill slows the game: its frames a second and its whole frame are no reading of the map"; return $c; }
+# what the ground torn up by shells and tracks costs the chip, PASS BY PASS, late in a fight (26 Dec; the bill the graphics thread asked for beside its far holes). The
+# only figure so far is of all torn ground at once with the felled trees and the ground's dug parts, at Vinnitsa on 24 December (three windows: the shadow pages 0.7 ms,
+# the base pass 0.6, the depth pass before it 0.25, with 1,200 to 1,600 parts hidden). Here ONE launch with the engine's bill running, under one placed eye that stands
+# still from battle second 204 or 201 on, 70 m up over the most torn ground (speed-farholes' second eye, set by the shells of the battle fought in the cloud): the shell
+# holes hidden in turns (LandTorn0 settled, LandCraters still soft), the vehicles' marks hidden (LandTorn1, LandRuts), the holes drawn but throwing no shadow, and, in a
+# game with the graphics thread's tc.Speed.FarHolesBare, that switch at 1 against 2. Each settled 1.2 s, timed 1.5 s, the launch's own picture between every two.
+# THE END: the battle's clock stands still 8 s after the fight is over, so the eye (given twice, 180 s being the most one takes) never ends and the last windows are of
+# a field at rest with every hole in it; the engine writes its table only once its frames are reached, so the launch is stopped by its .stop file, the way run.sh stops
+# a flight as planned, when the table is whole (a launch timed.sh flies again is watched again), or after 480 s without one. Its name first, the eye, the battle after
+TORNPRO="204/180/1700/900/70/1700/1300/2/55,384/180/1700/900/70/1700/1300/2/55"; TORNNOR="201/180/1150/800/70/1250/1300/2/60,381/180/1150/800/70/1250/1300/2/60"
+TORNTURNS="-TheaterLookTime=base|noholes:tc.Speed.ProbeHide=LandTorn0+LandCraters|nomarks:tc.Speed.ProbeHide=LandTorn1+LandRuts|holeshade:tc.Speed.ProbeNoShade=LandTorn0+LandCraters"
+tornstop() { local n="$1" f t was=""; while kill -0 $$ 2>/dev/null; do
+    while [ ! -e "$D/logs/$n.log" ]; do kill -0 $$ 2>/dev/null || return; sleep "${TORNPOLL:-2}"; done; touch "$O/gpu/$n.log-began"; t=$(date +%s)
+    while [ -e "$D/logs/$n.log" ]; do kill -0 $$ 2>/dev/null || return
+      f=$(find "$P/Saved/Profiling/CSV" "$HOME/Library/Application Support/Epic/UnrealEngine/5.8/Saved/Profiling/CSV" -name "Profile*.csv" -newer "$O/gpu/$n.log-began" 2>/dev/null | sort | tail -1)
+      [ -n "$f" ] && [ "$f" != "$was" ] && tail -c 4000 "$f" | grep -a -q "HasHeaderRowAtEnd" && { was="$f"; touch "$W/$n.stop"; }
+      [ $(( $(date +%s) - t )) -ge "${TORNCAP:-480}" ] && [ ! -e "$W/$n.stop" ] && { touch "$W/$n.stop"; echo "    $n: no table after ${TORNCAP:-480} s (its 10,000 frames were not reached): stopped"; }
+      sleep "${TORNPOLL:-2}"; done; done; }
+tornbill() { local n="$1" eyes="$2" c b e r="" h="" wp turns="$TORNTURNS" two=() G; shift 2; mkdir -p "$O/gpu"
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"; e="$(dirname "$0")/eyeturns.py"; [ -e "$e" ] || e="$D/tool/eyeturns.py"
+  if has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then turns="$turns|bare:tc.Speed.FarHolesBare=1"; two=(-TheaterSet=tc.Speed.FarHolesBare=2); fi
+  tornstop "$n" & wp=$!
+  price "$n" "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60 "$turns" -TheaterLookTimeSettle=1.2 -TheaterLookTimeMeasure=1.5 ${two[@]+"${two[@]}"}; c=$?
+  kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; rm -f "$O/gpu/$n.log-began"
+  [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -a -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ from" "$O/gpu/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  if [ -e "$e" ]; then h="$(python3 -I "$e" "$O/gpu/$n.log" | sed 's/; THE EYE WAS CUT SHORT.*$/; held on purpose until the launch was stopped/' | cut -c1-300 | head -24)"; echo "$h"; fi
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --eye | cut -c1-140 | head -90)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its 10,000 frames were not reached): the lines above are the whole frame's only"; fi
+  case "$h" in *"NOTHING OF LandTorn0+LandCraters WAS HIDDEN"*|*"NOTHING WAS HIDDEN"*) r="";; esac
+  case "$r" in *"== noholes: "*"== nomarks: "*|*"== nomarks: "*"== noholes: "*) ;; *) echo "    $n: no bill of the torn ground from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: how to read it: Basepass and Prepass are the holes' and marks' own drawing, ShadowDepths their shadow pages (the marks throw none but on snow). Where a hole is dug the ground has a gap, so a hidden hole takes a little of the ground's own paint with it: noholes is the most the holes cost"
+  echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what a field of beet costs (26 Dec, asked by the graphics thread; the land thread's row beetrows, ON since Saturday 26 December's update as a repair, to go off if it
+# costs more than 2 frames a second): a metre of a beet row is 471 triangles with no simpler form until it stops at 46 m, 4.6 million of them all round an eye in the
+# middle of a field, the heaviest clutter counted. It has a name of its own, LandThing_Beet, so it is hidden in turns inside ONE launch, the launch's own picture
+# between every two (settled 1 s: the probe walks twice a second). Two eyes a launch, both where the cloud's count of the finished field finds the beet thickest near
+# the middle: at man height among the plants and from 8 m up over the same spot, the film camera's; from the general's height none is drawn. Normandy at 1616, 1168
+# (9,800 pieces within 46 m, 1,670 of them in the view) and Vinnitsa's strips at 1936, 1296 (6,570 and 1,660). In a game with the graphics thread's far beet
+# (tc.Speed.LeavesNear, 0 as it comes: past 20 m a leaf is one flat sheet, 192 triangles for 471, for some more draws; 2 made and held whole, live between 1 and 2) the
+# launch begins with 2 and a third setting turns it to 1 (settled 2 s: the squares are laid anew), so that one flight says what the beet costs and what of it the far leaf gives back; each eye then stands
+# 112 s for 76. Its name first, the eyes, the battle after
+BEETNOR="4/76/1616/1168/1.7/1576/1168/1/60,84/76/1616/1168/8/1576/1168/0.5/60"; BEETVIN="4/76/1936/1296/1.7/1916/1331/1/60,84/76/1936/1296/8/1916/1331/0.5/60"
+beetturns() { local n="$1" eyes="$2" c b r="" turns="-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=LandThing_Beet" two=() settle=1; shift 2; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  if [ -e "$P/Source/TheaterCommand/Battle/LandLeavesNear.cpp" ]; then turns="$turns|lean:tc.Speed.LeavesNear=1"; two=(-TheaterSet=tc.Speed.LeavesNear=2); settle=2; eyes="$(echo "$eyes" | sed 's#/76/#/112/#g; s#,84/#,120/#')"; fi
+  fly "$D/tool/timed.sh" "$n" 420 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=24 -TheaterR2With=beetrows "$turns" "-TheaterLookTimeSettle=$settle" -TheaterLookTimeMeasure=1.5 ${two[@]+"${two[@]}"}; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -6
+  grep "Speed probe: .*hid [0-9]* parts" "$D/logs/$n.log" | clean | cut -c1-160 | tail -1
+  grep "Land battle: folded leaves only near the eye (tc.Speed.LeavesNear" "$D/logs/$n.log" | clean | cut -c1-230 | sed -n '1p;$p'
+  if [ -e "$b" ]; then r=$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-300 | head -20); echo "$r"; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  case "$r" in *"SO what tc.Speed.ProbeHide"*) ;; *) echo "    $n: no price of the beet from this launch (no beet found under the eyes, or the launch was cut short): not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: this is the most the row can cost, in its dearest place: without it tufts of grass stand there, which are not free either. The bar of 2 frames a second is about 1.3 ms a frame where the game runs at 40, 0.6 where it holds 60. The row is the land thread's and the Mac update manager's to judge; a simpler far leaf (a third of the triangles less, tried in the cloud by the graphics thread) is worth building only if this is dear"
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the saved war read while the opening screen is looked at (26 Dec; the whole-game thread's tc.Speed.ContinueAhead, 0 as it comes; 2 for runs of steps, 1 is for the
+# player's hand only): all it can give is the job ReadSavedWar in the frame CONTINUE stands in, 122 to 540 ms of an opening of 1 to 3 s in the Mac's logs of 24 December,
+# so it is priced by that job and by launches, "- C C -": CONTINUE pressed at the FIRST opening screen of a launch (a war opened by its file is not the one read
+# ahead), then the war looked at and one month ended, whose digests must be the same. THE SAVE: a run with -TheaterShots= keeps its whole-world war in
+# Saved/Campaign/campaign-pictures-whole.json and never in one of the player's files; a late war is put there, and what stood there is put aside and put back at
+# the end (a script killed in between leaves it in continue-aside, and the piece's next flight puts it back). The month's end writes the war of October over it, and
+# timed.sh flies a launch again by itself when somebody touches the Mac: so the war is laid there anew at every log that begins, some ten seconds before the game
+# reads it. Its name first
+CONTAHEAD="$(dirname "$0")/continue_ahead"; [ -e "$CONTAHEAD/continue-ahead.steps.txt" ] || CONTAHEAD="$T/speed_night/continue_ahead"
+CONTSAVE="$P/Saved/Campaign/campaign-pictures-whole.json"
+continuewar() { local n="$1" was="" now; while kill -0 $$ 2>/dev/null; do now=$(ls -i "$D/logs/$n.log" 2>/dev/null | awk '{print $1}')
+    [ -n "$now" ] && [ "$now" != "$was" ] && { cp "$O/continue/war.json" "$CONTSAVE"; was="$now"; }; sleep ${CONTPOLL:-1}; done; }
+continueback() { [ -d "$D/continue-aside" ] || return 0; if [ -e "$D/continue-aside/none" ]; then rm -f "$CONTSAVE"; else cp -p "$D/continue-aside/save.json" "$CONTSAVE" || return 1; fi
+  rm -f "$D/continue-aside/none" "$D/continue-aside/save.json"; rmdir "$D/continue-aside"; }
+continueahead_once() { local n="$1" c wp; cp "$O/continue/war.json" "$CONTSAVE" || return 1; continuewar "$n" & wp=$!
+  fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/continue/continue-ahead.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/continue/"; cp "$D/shots/$n/steps.jsonl" "$O/continue/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/continue/$n.log" | clean | cut -c1-200 | head -8; grep -a "Continue ahead: " "$O/continue/$n.log" | clean | cut -c1-260 | head -4
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+continueahead() { local n="$1" b way i=0 c=0 r told=(); b="$(dirname "$0")/continuespan.py"; [ -e "$b" ] || b="$D/tool/continuespan.py"; [ -e "$b" ] || b="$T/speed_night/continuespan.py"; mkdir -p "$O/continue"
+  [ -e "$b" ] || { echo "    $n: no continuespan.py beside this script or in the night's tools"; return 1; }
+  cp "$CONTAHEAD/continue-ahead.steps.txt" "$O/continue/" && gunzip -c "$MONTHS/ger-1943-09-late-war.json.gz" > "$O/continue/war.json" || return 1
+  continueback || return 1; mkdir "$D/continue-aside" || return 1; mkdir -p "$(dirname "$CONTSAVE")"
+  if [ -e "$CONTSAVE" ]; then cp -p "$CONTSAVE" "$D/continue-aside/save.json" || { rm -f "$D/continue-aside/save.json"; rmdir "$D/continue-aside"; return 1; }; else : > "$D/continue-aside/none"; fi
+  for way in - C C -; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ "$way" = - ]; then continueahead_once "$n-$i"; r=$?; told+=("$n-$i=as built"); else continueahead_once "$n-$i" -TheaterSet=tc.Speed.ContinueAhead=2; r=$?; told+=("$n-$i=tc.Speed.ContinueAhead=2"); fi; [ $r = 0 ] || c=$r; done
+  continueback || { echo "    $n: THE TEST RUNS' OWN SAVE COULD NOT BE PUT BACK: it is $D/continue-aside/save.json"; c=1; }; rm -f "$O/continue/war.json"
+  r=$(python3 -I "$b" "$O/continue" "${told[@]}" | cut -c1-520); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: no price of the switch from these launches: not marked, to be flown again once the cause is known"; c=1;; *"THE SWITCH STAYS 0"*) c=1;; esac
+  echo "    $n: to look at side by side: steps 1 to 5 in shots/$n-1 (without) and shots/$n-2 (with). Whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 # the rules begun before the campaign table (25 Dec; the whole-game thread's tc.Speed.RulesAhead, 0 as it comes, read as the launch has it): all it can give is the
 # game thread's wait from "Campaign table built" to "Bringing up level for play", 0.215 to 0.273 s in the Mac's 46 full logs of 23 December, so it is priced by that
 # wait and by launches: the shortest sitting on the whole world (speed-groundahead's steps) as built and with it, "- R - R R -", so that neither side has only the
@@ -1540,17 +1823,32 @@ piecesspread() { local n="$1" r c=0 b; b="$(dirname "$0")/piecesspread.py"; [ -e
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
   echo "    $n: the pictures to set side by side are in shots/$n. Whether the switch goes on, and at what value, is the map graphics thread's to say with these lines"; return $c; }
 # the same for the fleets' ships kept where they stand (the map graphics thread's tc.Speed.KeepShips): America's war of March 1942, a view of the seas round Britain
-# held still and two months, four times in one launch, 0, 1, 1, 0. The war comes from the game tree's Pacific run and is taken away again
-keepships() { local n="$1" r c=0 b w=usa-1942-03-landings-on; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
+# held still and two months, four times in one launch, 0, 1, 1, 0. The war comes from the game tree's Pacific run and is taken away again. Between two blocks
+# Switzerland's war is opened for a moment (26 Dec): a fleet whose ships are the same as before is not made again when a war is opened, and would keep the way before
+keepships() { local n="$1" r c=0 b w=usa-1942-03-landings-on v=sui-1944-03-late-war; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
   [ -e "$b" ] || { echo "    $n: no piecesspread.py beside this script or in the night's tools"; return 1; }
-  gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/keep-ships.steps.txt" "$O/months/" || return 1
+  gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1; cp "$MONTHS/keep-ships.steps.txt" "$O/months/" || return 1
   fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/keep-ships.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.KeepShips=0,tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0${KSMORE:+,$KSMORE}"; r=$?
-  rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  rm -f "$O/months/$w.json" "$O/months/$v.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
   echo "    $n: $(grep -a -c 'tc.Speed.KeepShips set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step, $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended, $(grep -a -c 'Steps: .* look-at London far: ' "$O/months/$n.log") looks at London done, heat at the end $("$TC/heat/heat" 2>/dev/null)"
   r=$(python3 -I "$b" --switch=tc.Speed.KeepShips "$O/months/$n.log" | cut -c1-420); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
   echo "    $n: the pictures to set side by side are in shots/$n (the eight of London of each block, and those after each month). Whether the switch goes on is the map graphics thread's to say with these lines"; return $c; }
+# what the map's army and fleet pieces cost, and the fighters on the ships' decks in a plain form (26 Dec; the graphics thread's tc.Speed.DeckPlanes): the same war
+# four times in one launch, 0, 1, 1, 0, Switzerland's between two of them; the Peloponnese held still with the pieces, without their models and with them again
+deckplanes() { local n="$1" r c=0 b w=usa-1942-03-landings-on v=sui-1944-03-late-war; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no piecesspread.py beside this script or in the night's tools"; return 1; }
+  gunzip -c "$T/pacific_run/saves/$w.json.gz" > "$O/months/$w.json" || return 1; gunzip -c "$MONTHS/$v.json.gz" > "$O/months/$v.json" || return 1; cp "$MONTHS/deck-planes.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/deck-planes.steps.txt" -TheaterScreenSize=medium -TheaterMapSize=100 -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.DeckPlanes=0,tc.Speed.SteadyGlide=0${DPMORE:+,$DPMORE}"; r=$?
+  rm -f "$O/months/$w.json" "$O/months/$v.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'tc.Speed.DeckPlanes set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step, $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended, $(grep -a -c 'Steps: .* look-at Peloponnese far: ' "$O/months/$n.log") looks at the Peloponnese done, heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  echo "    $n: the battleships as they were built, by the log: a country twice, some 38,000 triangles at 0 and 10,400 at 1 (once only: the switch did not reach her)"
+  grep -a -o "Model Battleship:[A-Z]* built: .*" "$O/months/$n.log" | clean | cut -c1-120 | sort -u | head -8
+  r=$(python3 -I "$b" --switch=tc.Speed.DeckPlanes "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n (the Peloponnese of each block, with the pieces and without). THE BAR IS THE GRAPHICS THREAD'S: if the models cost under some 0.3 ms at 0, nothing more is asked of them; over it, what the switch spares is for that thread to weigh, with part 13 of its MAC-FLIGHTS.md for what is right and wrong in the pictures"; return $c; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
@@ -1628,12 +1926,40 @@ piece() { local n="$1"; case "$n" in
   speed-townschanged) if ! has "tc.Speed.TownsChanged" Campaign/CampaignMapActor.cpp; then out "$n" "this game has no tc.Speed.TownsChanged yet (the whole-game thread's 3ed21c434 on claude/project-thread-9ilk9l, not built in)"
     elif [ ! -e "$OPENWAR/towns-changed.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war whose first month wrecks a works"; else once "$NOW$n" townschanged "$n"; fi;;
+  speed-mapmesh-sea|speed-mapmesh-ger|speed-mapmesh-top) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has 'TEXT("TheaterTime=")' Campaign/CampaignPhotographer.cpp; then out "$n" "this game has no tc.Speed.ProbeHide or no timing rounds for the map"
+    else case "$n" in *-sea) once "$NOW$n" mapmesh "$n" "@360,610:0.25";; *-top) if has "tc.Speed.MapRuns" Campaign/TheaterStillMesh.cpp; then once "$NOW$n" mapmesh "$n" "Berlin:1"; else out "$n" "this game has no tc.Speed.MapRuns"; fi;; *) once "$NOW$n" mapmesh "$n" "Berlin:0.45";; esac; fi;;
+  speed-mapbill-mid|speed-mapbill-top|speed-mapbill-oldsea) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has 'TEXT("TheaterTime=")' Campaign/CampaignPhotographer.cpp; then out "$n" "this game has no tc.Speed.ProbeHide or no timing rounds for the map"
+    else case "$n" in *-mid) once "$NOW$n" mapbill "$n" "Berlin:0.45";; *-top) once "$NOW$n" mapbill "$n" "Berlin:1";; *) if has '"truesea"' Release2Ship.cpp; then once "$NOW$n" mapbill "$n" "Berlin:1" -TheaterR2Without=truesea; else out "$n" "this game has no row truesea: speed-mapbill-top is the old sea already"; fi;; esac; fi;;
+  speed-tornbill-pro|speed-tornbill-nor) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
+    elif [ "$n" = speed-tornbill-nor ]; then once "$NOW$n" tornbill "$n" "$TORNNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
+    else once "$NOW$n" tornbill "$n" "$TORNPRO" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17; fi;;
+  speed-beet-nor|speed-beet-vin) if ! has '"beetrows"' Release2Ship.cpp; then out "$n" "this game has no row beetrows yet (the land thread's, in the update of Saturday 26 December)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
+    elif [ "$n" = speed-beet-nor ]; then once "$NOW$n" beetturns "$n" "$BEETNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
+    elif [ -e "$TICKET" ]; then once "$NOW$n" beetturns "$n" "$BEETVIN" "-TheaterLandTicket=$TICKET"; else out "$n" "no ticket at $TICKET"; fi;;
+  speed-continueahead) if ! has "tc.Speed.ContinueAhead" Campaign/CampaignSession.cpp; then out "$n" "this game has no tc.Speed.ContinueAhead yet (the whole-game thread's 4e1a3c39d on claude/project-thread-an58ml, not built in)"
+    elif [ ! -e "$CONTAHEAD/continue-ahead.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no continue_ahead or month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" continueahead "$n"; fi;;
   speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
     elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
   speed-landopen) if has "tc.Speed.StraightCloth" Campaign/TheaterSpeed.cpp && has "tc.Speed.BattleCard" Campaign/TheaterSpeed.cpp; then once "$NOW$n" landopen "$n"; else out "$n" "this game has not the two switches yet (tc.Speed.StraightCloth, tc.Speed.BattleCard)"; fi;;
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-bladesnear-cha|speed-bladeslook-cha) if ! has "tc.Speed.BladesNear" Battle/LandBladesNear.cpp; then out "$n" "this game has no tc.Speed.BladesNear yet (the thread Improve graphics while cutting waste, cf49d1734 on claude/project-thread-5fwj7q, not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has "placed eye %02d rides to" Battle/LandBattle.cpp; then out "$n" "this game has not the thinned stills of a placed eye, or no riding eye, yet"
+    elif ! has '"rice"' Release2Ship.cpp || ! has '"thickgrass"' Release2Ship.cpp; then out "$n" "this game has no rows rice and thickgrass: no rice with single blades to price"
+    elif [ ! -e "$S/$BLADESTICKET" ]; then out "$n" "no ticket at $S/$BLADESTICKET (the land thread's rice ticket of Changsha in June: land-fix/mac/tickets/china-june.json in the project's shared folder)"
+    elif [ "$n" = speed-bladesnear-cha ]; then once "$NOW$n" bladesnear "$n" rice "$BLADESEYES" "-TheaterLandTicket=$S/$BLADESTICKET" "$BLADESROWS"
+    else once "$NOW$n" bladeslook "$n" rice "$BLADESLOOK" "-TheaterLandTicket=$S/$BLADESTICKET" "$BLADESROWS"; fi;;
+  speed-cornnear-pro|speed-cornlook-pro) if ! has "tc.Speed.BladesNear" Battle/LandBladesNear.cpp || ! grep -rqs "unshadowed meshes given their" "$P/Source/TheaterCommand/Battle"; then out "$n" "this game does not thin the corn with tc.Speed.BladesNear yet (the switch's second half, e807f212e on claude/project-thread-rwqi9j, not built in: cf49d1734 has the rice alone)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has "placed eye %02d rides to" Battle/LandBattle.cpp; then out "$n" "this game has not the thinned stills of a placed eye, or no riding eye, yet"
+    elif ! has '"thickgrass"' Release2Ship.cpp; then out "$n" "this game has no row thickgrass: no corn with single blades to price"
+    elif [ "$n" = speed-cornnear-pro ]; then once "$NOW$n" bladesnear "$n" corn "$CORNNEAREYES" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 "-TheaterLandScript={OUT}" -TheaterR2With=thickgrass
+    else once "$NOW$n" bladeslook "$n" corn "$CORNLOOK" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 "-TheaterLandScript={OUT}" -TheaterR2With=thickgrass; fi;;
+  speed-drops-rain|speed-drops-snow) if ! has "TheaterLandFallWhole" Battle/LandBattleWeather.cpp; then out "$n" "this game's falling drops are not cut yet (no -TheaterLandFallWhole: the thread Improve graphics while cutting waste, cf49d1734 on claude/project-thread-5fwj7q, not built in)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has no tc.Speed.ProbeHide, or not the thinned stills of a placed eye, yet"
+    elif [ "$n" = speed-drops-rain ]; then if [ -e "$TICKET" ]; then once "$NOW$n" fallturns "$n" "$TICKET" rain,0.45 "$FALLRAINEYE"; else out "$n" "no ticket at $TICKET"; fi
+    elif [ -e "$S/orel-january.json" ]; then once "$NOW$n" fallturns "$n" "$S/orel-january.json" snow,0.35 "$FALLSNOWEYE"; else out "$n" "no ticket at $S/orel-january.json"; fi;;
   speed-snowmud-orel|speed-snowthaw-orel|speed-snowbare-orel) if ! has "tc.Speed.ProbePaint" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbePaint yet (the speed thread's commit of 25 December on claude/project-thread-ui9xg3 not built in)"
     elif ! has '"snowmud"' Release2Ship.cpp; then out "$n" "this game has no row snowmud yet (the land thread's 9ff588922 on claude/project-thread-96pic9 not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
@@ -1658,7 +1984,13 @@ piece() { local n="$1"; case "$n" in
   speed-keepships) if ! has "tc.Speed.KeepShips" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.KeepShips (the map graphics thread's 08ede14fc on claude/project-thread-e1kzau)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
     elif [ ! -e "$MONTHS/keep-ships.steps.txt" ]; then out "$n" "no keep-ships.steps.txt in the month_wait folder beside this script or in $T/speed_night"
-    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"; else once "$NOW$n" keepships "$n"; fi;;
+    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
+    elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" keepships "$n"; fi;;
+  speed-deckplanes) if ! has "tc.Speed.DeckPlanes" Campaign/CampaignMiniatures.cpp; then out "$n" "this game has no tc.Speed.DeckPlanes (the graphics thread's ae0a44dfa on claude/project-thread-rwqi9j)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/deck-planes.steps.txt" ]; then out "$n" "no deck-planes.steps.txt in the month_wait folder beside this script or in $T/speed_night"
+    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
+    elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" deckplanes "$n"; fi;;
   speed-piecesspread) if ! has "tc.Speed.PiecesSpread" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PiecesSpread (the map graphics thread's cb2666cd7 on claude/project-thread-e1kzau)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
     elif [ ! -e "$MONTHS/pieces-spread.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no pieces-spread.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" piecesspread "$n"; fi;;
