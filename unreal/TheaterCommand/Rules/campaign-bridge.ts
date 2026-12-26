@@ -2530,9 +2530,24 @@ function flightLights(l: { level: number; cloud: boolean; lit: number }): { sl?:
 
 const lastAirReport = (s: Game): number => s.airReports.reduce((m, r) => Math.max(m, r.id), -1);
 
-/** The raids flown since a report (by its id), as the player may know them: each group that flew, from its own airfield. */
-function raidsSince(s: Game, since: number, turns: number[], skipNat: string | null = null): { flights: Flight[]; notes: string[]; focus: number[]; mine: boolean } {
-  const flights: Flight[] = [], notes: string[] = [], focus: number[] = [];
+/**
+ * What another country's raid did, in the one line that stands over the map while its month is watched. (26 December 2026: a
+ * raid that did next to nothing took three sentences of percents there, "The bombing stopped 1% of Nantes's output for a
+ * month: less than 0.1% of German production. Nantes took 1% more damage and is now 1% in ruins: its factories and its pay
+ * are down by as much until it is repaired.", and none said whose bombers they were.) A raid that did more keeps the report's
+ * own words, without the tail that every one of them has.
+ */
+function raidBrief(s: Game, r: ReturnType<typeof flownRaids>[number]): string {
+  const said = r.result.trim();
+  const small = /^The bombing (?:did not stop any of .+? output|stopped .+? output for a month: (?:less than 0\.1|0\.\d)% of .+? production)\.(?: .+? took .+? more damage and is now (?:less than 1|(\d+))% in ruins: its factories and its pay are down by as much until it is repaired\.)?$/.exec(said);
+  if (!small) return said.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.');
+  const ruins = Number(small[1] ?? 0);
+  return `${upFirst(s.nations[r.attNat]?.adj ?? 'enemy')} bombers raided ${placeName(r.place)}${r.kind === 'night' ? ' by night' : ''}: ${ruins >= 10 ? `now ${ruins}% in ruins` : 'little damage'}.`;
+}
+
+/** The raids flown since a report (by its id), as the player may know them: each group that flew, from its own airfield; `brief`, what each did in a line. */
+function raidsSince(s: Game, since: number, turns: number[], skipNat: string | null = null): { flights: Flight[]; notes: string[]; brief: string[]; focus: number[]; mine: boolean } {
+  const flights: Flight[] = [], notes: string[] = [], brief: string[] = [], focus: number[] = [];
   let mine = false;
   const seenIds = new Set<number>();
   for (const turn of [...new Set(turns)]) {
@@ -2565,12 +2580,12 @@ function raidsSince(s: Game, since: number, turns: number[], skipNat: string | n
       if (first) continue;
       // (every raid takes its slot, as in 1.5.1, empty or not: the callers drop the empty ones after taking their two;
       // 1.5.2, playtest #38: trimmed, so a joined note never opens with a space)
-      notes.push(r.result.trim());
+      notes.push(r.result.trim()); brief.push(raidBrief(s, r));
       if (r.region >= 0) focus.push(r.region);
       if (r.defNat === s.human || (r.region >= 0 && s.regions[r.region].ctrl === s.human)) mine = true;
     }
   }
-  return { flights, notes, focus, mine };
+  return { flights, notes, brief, focus, mine };
 }
 
 const lastSeaReport = (s: Game): number => s.seaReports.reduce((m, r) => Math.max(m, r.id), -1);
@@ -2695,7 +2710,7 @@ function stepOne(s: Game, steps: unknown[] | null): void {
     if (!steps) return;
     // The raids it flew, or that were flown as its month closed: shown over the map with the rest of what it did.
     const air = raidsSince(s, air0, [month, s.turn]);
-    const raidNote = air.notes.slice(0, 2).filter(Boolean).join(' ');
+    const raidNote = air.brief.slice(0, 2).filter(Boolean).join(' ');
     const sea = seaFightsSince(s, sea0);
     const shore = shellingSince(s, shore0);
     const sunk = [...sea.sunk, ...strikeLossesSince(s, air0)];
