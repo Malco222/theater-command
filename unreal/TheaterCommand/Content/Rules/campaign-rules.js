@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c75982532 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8e9893ef4 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92282,7 +92282,7 @@
       ...w.staff ? [staffLine({ place: w.place, sky: w.sky, how: w.how ?? "rest" })] : [],
       ...w.bombers > 0 ? [bombersLine(w)] : [],
       ...w.kept ?? [],
-      ...w.bill ? [`The ${w.sky ? `fight for the sky over ${placeName(w.place)}` : "raid"} cost you ${what(w.bill, w.me) || "nothing"}, and the ${them} lost ${what(w.bill, foe) || "none"}.`] : [],
+      ...w.bill ? [`The ${w.sky ? `fight for the sky over ${placeName(w.place)}` : "raid"} cost you ${what(w.bill, w.me) || "no aircraft"}, and the ${them} lost ${what(w.bill, foe) || (what(w.bill, w.me) ? "no aircraft" : "none")}.`] : [],
       // Two kinds of his own already carry an 'and', so a comma sets the enemy's part apart.
       // Nothing down on either side yet: the sea card's form (the UI director, air review 2).
       ...w.before ? [mine0 === "none" && !theirs0 ? "Before you handed it to the staff, no aircraft had fallen on either side." : `Before you handed it to the staff, you had lost ${mine0}${mine0.includes(" and ") ? "," : ""} and the ${them} ${theirs0 || "none"}.`] : []
@@ -150454,7 +150454,8 @@
      */
     prospects(total2) {
       const L3 = this.P.law, V = CARRIERS.strike.value;
-      const now2 = shipHitsBy(L3, this.dropped * this.mul), then = shipHitsBy(L3, Math.max(this.dropped, total2) * this.mul);
+      const law = this.dropped === 0 && L3.berths ? { ...L3, berths: evenBerths(L3.berths) } : L3;
+      const now2 = shipHitsBy(law, this.dropped * this.mul), then = shipHitsBy(law, Math.max(this.dropped, total2) * this.mul);
       let all = /* @__PURE__ */ new Map([[0, 1]]);
       L3.fleets.forEach((f, i) => {
         for (const c of CLASSES4) {
