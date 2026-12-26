@@ -28,7 +28,7 @@ import { KIND, MEN_PER_DIV, STACK, type Corps, type Directive, type Game, type G
 import { COMMAND, corpsOf, popular, rankOf, serving } from './commanders';
 import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
-import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
+import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, storesEnd, theName, DEFENCE } from './game';
 import { stationShut, whyStationBars } from './far';
 import { nothingLeftToFight } from './domination';
 import { DIPLOMACY, pcIncome } from './diplomacy';
@@ -40,6 +40,7 @@ import { prizeOf, prizesInReach, townName, townSize, type Prize, type TownSize }
 import { dealsOf, whyNoTrade } from './trade';
 import { LADDER_GONE, footTrust, replacesLadder } from './footing';
 import { redAlarm } from './danger';
+import { wishMoney } from './wish';
 
 export type FormId = 'democracy' | 'oneparty' | 'authoritarian';
 /** What a minister or a decree can change: multipliers on income, replacements, the price of new corps, research, trade and the class of men that comes of age each month. */
@@ -612,7 +613,7 @@ function armyRanks(g: Game, nat: string, towns: Region[]): Map<number, 0 | 1 | 2
  * not been given. Of each of these the front where his army fights comes first, a hard town there before a
  * fair one on another front (armyRanks).
  */
-function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
+export function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
   const T = GOV.directives.take;
   const all: Target[] = [];
   for (const p of prizesInReach(g, nat, 200)) {
@@ -621,6 +622,9 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     // A town he has promised of his own accord is his word already: the cabinet does not order it as well.
     if (st.vow?.region === r.id) continue;
     if (besieged(g, r)) { const by = besiegerOf(g, r); if (by && (by === nat || allied(g, nat, by))) continue; }
+    // (The newcomer's playtest of 26 December 2026, Italy: "The war cabinet wants Juba taken", five provinces past the last
+    // lorry, where the corps that took it would lay down its arms three months later.)
+    if (storesEnd(g, nat, r)) continue;
     const odds = directiveOdds(g, nat, r.id);
     if (odds <= 0 || odds < T.least) continue;
     const asked = st.asked?.[r.id];
@@ -764,7 +768,11 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
     // Nothing presses, or the doves have the table, or a balanced table has just asked for a town and no ally is calling
     // for help: the cabinet looks to the army, to trade and to the country. It asks for no more men than the treasury can pay for.
     const spec = specOf(g, 'inf'), now = armyCount(g, nat);
-    const purse = Math.max(0, n.pp) + Math.max(0, income(g, nat) - upkeepTotal(g, nat)) * (D.raise.months - 1);
+    // (The newcomer's playtest of 26 December 2026: America saved for a landing force from November 1939, and in December its
+    // cabinet asked for one more building by March, which only that money could have paid for: the directive was missed, and
+    // trust with it.) What is put by for the units he has asked for (wish.ts) is not there for a small job.
+    const free = Math.max(0, n.pp - wishMoney(g, nat));
+    const purse = free + Math.max(0, income(g, nat) - upkeepTotal(g, nat)) * (D.raise.months - 1);
     const corps = spec ? Math.min(Math.ceil(Math.max(now * (D.raise.grow - 1), D.raise.least) / spec.divs), Math.floor((purse * 0.6) / corpsCost(g, nat, 'inf')), raisable(g, nat, spec.divs)) : 0;
     if (spec && corps >= 1) {
       const target = now + corps * spec.divs;
@@ -773,7 +781,7 @@ function draw(g: Game, nat: string, st: GovState): Directive | null {
     }
     // Small jobs for a quiet time: a town built up, and eyes abroad. They are asked of a country at peace, or of one that
     // has fought no battle for `small.quiet` months, and never of a treasury that could not pay for the thing today.
-    const spare = Math.min(purse * 0.6, Math.max(0, n.pp));
+    const spare = Math.min(purse * 0.6, free);
     const quiet = !n.atWar.length || quietMonths(g, nat) >= D.small.quiet;
     const site = quiet ? cheapestCivic(g, nat) : null;
     if (site && site.cost <= spare) {

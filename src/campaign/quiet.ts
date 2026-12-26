@@ -147,6 +147,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // a run in the months its row comes: once a way round it is found, and again after half a year.
   { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
   { id: 'faraway', k: '^page:moves$', t: '^YOUR ARMY (IS FAR FROM THE WAR|HAS NO SHIPS)$', key: 'list', by: 'there', why: '{tip}.' },
+  // (The same night's Japan, the bridge's moves-plan.ts.) The landings his southern army was gathered for: the month the first of them can sail, and not again as each does.
+  { id: 'planned', k: '^page:moves$', t: ' OF YOUR PLAN (CAN SAIL|WAITS? FOR A FLEET)$', key: 'list', by: 'there', why: '{t}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (watchnow.ts) Shores a landing could sail for months ago already: the red row stopped the run when each was news.
   { id: 'shores-old', k: '^page:coast$', t: '', key: null, by: 'there', why: '' },
@@ -155,7 +157,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY sends them up).' },
   // (And those that wait for ships, seareserves.ts: Britain's run of 1939 stopped in November for three of them.)
   { id: 'reserves-sea', k: '^page:moves$', t: ' WAIT FOR SHIPS$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY ships them out).' },
-  { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
+  { id: 'generals', k: '^(generals|page:command)$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
   // (The same fix: 3 of Greece's 12 stops were this row. The chance stands from month to month, so it is told and no more.)

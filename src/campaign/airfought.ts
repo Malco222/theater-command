@@ -360,7 +360,7 @@ export function keptLines(rows: SeaSide[], owner: string | null): string[] {
     for (const x of kept) for (const c of Object.keys(all) as ShipClass[]) all[c] += x.kept![c];
     // (One fleet as the strike's report names it, "the Home Fleet"; several by name, three and then "and N more"; the
     // owner's own as "your Battle Fleet", and his one fleet struck alone as "Your ships".)
-    const names = rows.map((x) => (x.nat === owner ? `your ${x.fleet}` : fleetsNamed([{ name: x.fleet }])));
+    const names = [...new Set(rows.map((x) => (x.nat === owner ? `your ${x.fleet}` : fleetsNamed([{ name: x.fleet }]))))];
     const who = !mine ? (rows.length === 1 ? `Ships of ${fleetsNamed([{ name: rows[0].fleet }])}` : `Ships of ${fleetsNamed(rows.map((x) => ({ name: x.fleet })))}`)
       : rows.length === 1 ? 'Your ships'
       : `Ships of ${names.length <= 3 ? andNames(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`}`;

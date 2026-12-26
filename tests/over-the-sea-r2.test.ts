@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { addCorps, allied, atWar, computeSupply, fights, hostileUnits, removeCorps } from '../src/campaign/game';
+import { addCorps, allied, atWar, computeSupply, fights, hostileUnits, placed, removeCorps } from '../src/campaign/game';
 import { SHORE_RISK, landReady, shoresNow } from '../src/campaign/goodshores';
 import { sightOf } from '../src/campaign/intel';
 import { marchOf } from '../src/campaign/marches';
@@ -77,6 +77,31 @@ describe('corps that only ships can bring to the front', () => {
     expect(page().top.map((b) => b.act)).not.toContain('moves:sea');
   });
 
+  // (The newcomer's playtest of 26 December 2026, Italy after the fall of France: the army stood in Savoy, Piedmont and
+  // Lombardy, a march from Genoa, and the page said it had no friendly road to the front and offered no ship.)
+  it('and those inland with a harbour down the road count among them', () => {
+    const inland = (g: Game): number => g.regions.find((r) => r.ctrl === 'UK' && r.owner === 'UK' && !r.seas.length && r.nb.some((j) => g.regions[j].port && g.regions[j].ctrl === 'UK'))!.id;
+    const g = open((x) => { calm(x); for (const w of planReserves(x)!.goals.flatMap((y) => y.send)) removeCorps(x, w.c); addCorps(x, 'UK', 'Midland Corps', 'inf', 4, x.regions[inland(x)].name, {}); });
+    const plan = planReserves(g)!, c = g.corps.find((u) => u.name === 'Midland Corps')!;
+    expect(g.regions[c.reg].seas).toHaveLength(0);
+    expect(plan.now.stays.filter((x) => x.why === 'cut').flatMap((x) => x.corps)).not.toContain(c);
+    expect(planSea(g, plan)!.all).toContain(c);
+  });
+
+  // (The newcomer's night of 26 December 2026, America, December 1943: SHIP 6 CORPS OUT to Rome and Tuscany, both by Anzio, whose quay
+  // took three. The others "could not go: there is no such road to Tuscany".)
+  it('and never more by a harbour than its quay takes: the rest by the next one, or not at all', () => {
+    TC().load(read('Tools/map_feel/feel7-usa-sep1943.save.json')); TC().r2Ship(SHIP);
+    const x = game(); addCorps(x, 'USA', 'Depot', 'inf', 2, 'Bergen', {}); computeSupply(x);
+    TC().load(saveGame(x)); TC().r2Ship(SHIP);
+    const g = game(), sea = planSea(g, planReserves(g))!, ways = sea.goals.flatMap((y) => y.send), at = (id: number): string => g.regions[id].name;
+    // Bergen, with four corps on it, takes one more. Those for Oslo went by it too on paper; they land at Trondheim.
+    expect(ways.filter((w) => at(w.way.via) === 'Bergen')).toHaveLength(1);
+    expect(sea.goals.find((y) => at(y.front.region) === 'Oslo')!.send.map((w) => at(w.way.port))).toEqual(['Trondheim', 'Trondheim', 'Trondheim']);
+    for (const p of new Set(ways.map((w) => w.way.via))) expect(placed(g, g.regions[p], 'USA').length + ways.filter((w) => w.way.via === p && w.way.sails <= 0).length).toBeLessThanOrEqual(5);
+    for (const y of sea.goals) expect(act(`moves:sea:${y.front.region}`).note).not.toContain('could not go');
+  });
+
   it('ships nobody to a place his supplies do not reach', () => {
     // (Find 33 of the playtest of 25 December 2026: a corps from Kent to Atjeh, out of supply the month it landed.)
     TC().load(read('Tools/map_feel/feel7-usa-sep1943.save.json')); TC().r2Ship(SHIP);
@@ -90,7 +115,7 @@ describe('corps that only ships can bring to the front', () => {
   // (Find 39 of the playtest of 25 December 2026: eight of twelve corps shipped to Borneo and Sumatra were turned back on
   // the way, the place they were bound for lost before they came.)
   it('ships nobody on a long crossing to a place that will fall before they come, coast guns or no', () => {
-    // (Germany, May 1941: Misrata is three months away for the corps at Stettin, and nine British divisions stand next door.)
+    // (Germany, May 1941: Misrata is two months away or more for every German corps that waits, and nine British divisions stand next door.)
     const sent = (divs: number, guns = 0): { months: number[]; times: number } => {
       TC().load(read('Tools/map_feel/feel2-ger-may1941.save.json')); TC().r2Ship(SHIP);
       const x = game();
@@ -103,7 +128,26 @@ describe('corps that only ships can bring to the front', () => {
     };
     const strong = sent(5), weak = sent(4), guns = sent(4, 3);
     expect([strong.times < SEA_LOST, weak.times > SEA_LOST, guns.times > SEA_LOST]).toEqual([true, true, true]);
-    expect([strong.months, weak.months, guns.months]).toEqual([[3, 3, 3], [], []]);
+    // (Two from inland are there sooner than the three of Stettin would have been, which the page alone knew of until 26 December 2026.)
+    expect([strong.months, weak.months, guns.months]).toEqual([[2, 2], [], []]);
+  }, 60000);
+
+  // (The newcomer's night of 26 December 2026: one corps out of Wales for Aparri, which nobody held, beside four Japanese corps.)
+  it('ships nobody to a place that would fall with all who can come as well', () => {
+    const sent = (divs: number): { n: number; times: number } => {
+      const g = open((x) => {
+        calm(x);
+        // (Only ships can bring anybody: the corps of Egypt that the road brings to the front are gone, and those at it.)
+        for (const w of planReserves(x)!.goals.flatMap((y) => y.send)) removeCorps(x, w.c);
+        for (const c of x.corps.filter((y) => !y.dead && allied(x, y.nat, 'UK') && x.regions[y.reg].name === 'El Alamein')) removeCorps(x, c);
+        addCorps(x, 'ITA', 'Matruh Corps', 'inf', divs, 'Mersa Matruh', {});
+      }), plan = planReserves(g)!, at = plan.now.fronts.find((y) => g.regions[y.region].name === 'El Alamein')!;
+      const go = planSea(g, plan)!.goals.find((y) => y.front.region === at.region)?.send.map((w) => w.c) ?? [];
+      return { n: go.length, times: at.weight / Math.max(1, go.reduce((k, c) => k + c.divs, 0)) };
+    };
+    const few = sent(3), many = sent(60);
+    expect(few.n).toBeGreaterThan(0);
+    expect(many.n).toBe(0);
   }, 60000);
 
   it('the list\'s row promises one press only where the page has it, and says whose front it is where none of his own needs them', () => {
@@ -115,8 +159,9 @@ describe('corps that only ships can bring to the front', () => {
       // (Two corps wait at Stettin in the German war, and so few have no row.)
       // (And Misrata stands empty beside six divisions, four months away: nobody would be there in time. So Italy holds it here.)
       // (And the two Norwegian divisions beside an empty Oslo are gone: they are a row of their own, which takes this one's place.)
-      if (save === 'feel2-ger-may1941') { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(g, 'ITA', 'Misrata Corps', 'inf', 5, 'Misrata', {}); addCorps(g, 'UK', 'Sirte Corps', 'inf', 3, 'Sirte', {}); }
+      if (save === 'feel2-ger-may1941') { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(g, 'ITA', 'Misrata Corps', 'inf', 7, 'Misrata', {}); addCorps(g, 'UK', 'Sirte Corps', 'inf', 6, 'Sirte', {}); }
       TC().load(saveGame(g)); TC().r2Ship(SHIP);
+      TC().act('desk:research:staff'); // (five rows stand on the list, and idle teams would take this one's place)
       const row = (TC().view() as { todo: { t: string; tip: string }[] }).todo.find((x) => / CORPS WAIT FOR SHIPS$/.test(x.t))!, press = page().top.find((b) => b.act === 'moves:sea');
       told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);
       if (/ at one press\.$/.test(row.tip)) expect(press!.label).toBe(`SHIP ${row.t.split(' ')[0]} CORPS OUT`);
@@ -129,7 +174,9 @@ describe('corps that only ships can bring to the front', () => {
     open();
     const p = page(), stay = row(p, 'BRING THE RESERVES UP')!.rows.at(-1)!;
     expect(p.top.map((b) => b.act)).not.toContain('moves:sea');
-    expect(stay.lines.find((l) => l.includes('need ships'))).toMatch(/^\d+ corps need ships, since no road leads from there to the front: .+\. No front that is short of troops can be reached safely by sea today\.$/);
+    // (With Germany across the Channel these wait for a landing too: the newcomer's night of 26 December 2026.)
+    expect(stay.lines.find((l) => l.includes('for a landing of yours'))).toMatch(/^\d+ corps have the enemy's shore across the water, and wait for a landing of yours: .+\. No front that is short of troops can be reached safely by sea today\.$/);
+    expect(stay.lines.join(' ')).not.toContain('need ships');
   });
 
   it('never empties a far harbour, and says who keeps it', () => {

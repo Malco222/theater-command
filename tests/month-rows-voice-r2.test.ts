@@ -93,6 +93,14 @@ describe('one row a place that changed hands without a battle, in his own voice 
     news(g, { kind: 'battle', arm: 'land', text: `German troops seize the bridges over the Warta at ${a.name} before they can be blown.`, nat: ME, won: ME, lost: 'POL', region: a.id });
     expect(at(card(g, mark), a).map(say)).toEqual([`${a.name} WON from Poland: Taken without a battle. Your troops took the Warta bridges intact.`]);
   });
+  // (The night playtest of 26 December 2026: "British troops took the Awash bridges intact. The Blue Nile and Awash bridges were blown first.")
+  it('two crossings of one river, one blown and one taken, are told in one sentence that agrees with itself', () => {
+    const g = game(), mark = monthMark(g, ME), [x] = home(g);
+    hold('POL', x);
+    news(g, { kind: 'battle', arm: 'land', text: `Polish troops seize the bridges over the Oder at ${x.name} before they can be blown.`, nat: 'POL', won: 'POL', lost: ME, region: x.id });
+    for (const river of ['Oder', 'Warta']) news(g, { kind: 'battle', arm: 'land', text: `German troops blow the bridges over the ${river} at ${x.name} as Polish forces reach the river.`, nat: ME, won: 'POL', lost: ME, region: x.id });
+    expect(at(card(g, mark), x).map(say)[0]).toContain('The Warta bridges were blown first. Some of the Oder bridges were blown first; Polish troops took the others intact.');
+  });
   it('ground its people took back is told in their words, once', () => {
     const g = game(), mark = monthMark(g, ME), [x, y, z] = home(g);
     hold('POL', x, y, z);
@@ -121,6 +129,22 @@ describe('one row a place that changed hands without a battle, in his own voice 
     hold('POL', y2);
     land(h, y2, { attNat: 'POL', defNat: 'HUN' });
     expect(at(card(h, m2), y2).map((r) => r.line)).toEqual(['Lost without a battle. Its factory is lost to you.']);
+  });
+  it('a corps hit on its crossing heads the card in whole words (America, September 1941: "... to enemy ships and aircraft on the…")', () => {
+    const g = game(), mark = monthMark(g, ME), [x] = home(g);
+    news(g, { kind: 'battle', arm: 'sea', text: 'XVII Corps loses 813 men to enemy ships and aircraft on the crossing to Wales.', nat: ME, lost: ME, region: x.id });
+    const lead = card(g, mark).lead!;
+    expect(lead.head).toBe('XVII Corps loses 813 men on the crossing to Wales');
+    expect(lead.line).toContain('to enemy ships and aircraft');
+  });
+  // (America, August 1942: "San Francisco LOST", in red, over a corps hit on its way there; and in April five such rows, one a corps.)
+  it('and the harbour it went to is not lost: one row at sea for all of a country\'s corps hit on their way, an ally\'s with whose they are', () => {
+    const g = game(), mark = monthMark(g, ME), [x, y] = home(g), hit = (who: string, men: string, r: Region, nat = ME): void => news(g, { kind: 'battle', arm: 'sea', text: `${who} loses ${men} men to enemy ships and aircraft on the crossing to ${r.name}.`, nat, lost: nat, region: r.id });
+    hit('XX Corps', '817', x); hit('XXI Corps', '1,861', y); hit('XXII Corps', '861', y); hit('II Corps', '1,484', x, 'ITA');
+    const rows = card(g, mark).rows.filter((r) => /on the crossing/.test(r.line)).concat([card(g, mark).lead!].filter((r) => /on the crossing/.test(r?.line ?? '')));
+    expect(rows.map((r) => `${r.place} ${r.tag}: ${r.line}`).sort()).toEqual([
+      'At sea HIT: Italian II Corps loses 1,484 men to enemy ships and aircraft on the crossing to ' + `${x.name}.`,
+      'At sea HIT: Three corps lose 3,539 men to enemy ships and aircraft on the crossings to ' + `${y.name} and ${x.name}.`]);
   });
   it('a town a campaign of his asks for says so as it falls', () => {
     const g = game(), warsaw = g.byName['Warsaw'];

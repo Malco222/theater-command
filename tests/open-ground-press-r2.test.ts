@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { allied, addCorps, computeSupply, fights, removeCorps, storesEnd } from '../src/campaign/game';
+import { allied, addCorps, atWar, computeSupply, fights, removeCorps, storesEnd } from '../src/campaign/game';
 import { AIMS } from '../src/campaign/aims';
 import { holdArmy } from '../src/campaign/round';
 import { frontNow, type OpenGoal } from '../src/campaign/openground';
@@ -298,5 +298,31 @@ describe("the chief's list", () => {
     own.owner = 'GER';
     expect(openGroundRow(g, none)).toBeNull();
     own.owner = was;
+  }, 60000);
+
+  it('takes the harbour beside an army that no supplies reach before anything else, and sends that army nowhere else', () => {
+    // Britain, November 1940: three corps ashore in a province of France without a harbour, an empty one with a harbour and other empty ground beside it.
+    TC().load(read('Tools/map_feel/feel3-uk-nov1940.save.json')); TC().r2Ship(SHIP);
+    const g = game();
+    const foes = (r: Region): Region[] => r.nb.map((k) => g.regions[k]).filter((x) => x.ctrl === 'GER' && x.nb.every((k) => g.regions[k].ctrl === 'GER' || k === r.id));
+    const from = g.regions.find((r) => r.ctrl === 'GER' && r.owner === 'FRA' && !r.port && !r.nb.some((k) => g.regions[k].ctrl !== 'GER') && foes(r).some((x) => x.port) && foes(r).some((x) => !x.port))!;
+    const ring = new Set([from.id, ...from.nb, ...from.nb.flatMap((k) => g.regions[k].nb)]);
+    for (const id of ring) for (const c of [...g.regions[id].units, ...(g.regions[id].garr ?? [])]) removeCorps(g, c);
+    from.ctrl = 'UK';
+    for (const n of ['I', 'II', 'III']) addCorps(g, 'UK', `${n} Beach Corps`, 'inf', 3, from.id, {});
+    computeSupply(g);
+    const of = (f: ReturnType<typeof frontNow>) => ({ goals: f.goals.filter((x) => x.from === from.id), left: f.left.filter((x) => x.from === from.id) });
+    for (const c of from.units) c.supplied = true;
+    const fed = of(frontNow(g, undefined, true)), docks = from.nb.filter((k) => g.regions[k].port && g.regions[k].ctrl === 'GER');
+    expect(fed.goals.length).toBeGreaterThan(1);
+    expect(fed.goals.some((x) => x.quay)).toBe(false);
+    expect(fed.left.some((x) => x.why === 'quay')).toBe(false);
+    for (const c of from.units) c.supplied = false;
+    const dry = frontNow(g, undefined, true), his = of(dry);
+    expect(his.goals.length).toBeGreaterThan(0);
+    for (const x of his.goals) { expect(docks).toContain(x.to); expect(x.quay).toBe(true); }
+    expect(dry.goals[0].quay).toBe(true);
+    expect(his.left.filter((x) => x.why === 'quay').length).toBeGreaterThan(0);
+    for (const x of his.left) expect(['quay', 'supplies', 'town']).toContain(x.why);
   }, 60000);
 });

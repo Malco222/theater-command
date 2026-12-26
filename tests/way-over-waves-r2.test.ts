@@ -85,11 +85,11 @@ describe('a landing his staff expects to be thrown back', () => {
   it('is offered with a second wave where both together would hold, and one press gathers it', () => {
     load(TOKYO, strong(2));
     const [row] = way().rows, line = row.lines.find((l) => l.startsWith('A second wave'));
-    expect(line).toBe('A second wave would carry it: five corps more could be in Bristol Bay in about three months, to land at Nagoya, beside the first, the month after. With both ashore your staff calls it an even thing.');
+    expect(line).toBe('A second wave would carry it: five corps more could be in Bristol Bay in about two months, to land at Kanazawa, beside the first, the month after. With both ashore your staff calls it an even thing.');
     expect(row.lines[1]).toMatch(/^One corps holds Shizuoka, about one division\. .+, and your staff expects it to be thrown back into the sea within three months if it lands alone\.$/);
     expect(row.buttons.map((b) => b.label)).toEqual(['LAND 5 CORPS NOW', 'GATHER A SECOND WAVE', 'DROP THE PLAN', 'PICK UP THE ARMY', 'GO THERE']);
     const g = game(), quay = at(g, 'Bristol Bay'), stood = (h: Game): number => h.corps.filter((c) => !c.dead && c.nat === 'USA' && marchOf(h, c) === quay).length, before = stood(g);
-    expect(press(/^GATHER/).note).toBe('The second wave goes to Bristol Bay: five corps, the last there in about two months. Once the first wave is ashore, name Nagoya as your plan and land them beside it.');
+    expect(press(/^GATHER/).note).toBe('The second wave goes to Bristol Bay: five corps, the last there in about a month. Once the first wave is ashore, name Kanazawa as your plan and land them beside it.');
     expect(stood(game()) - before).toBe(5);
   });
 });

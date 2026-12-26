@@ -16,6 +16,7 @@ import { BUDGET, budgeted, ledger, needsOf, provinceYield, type Ledger } from '.
 import { HOSP, hospOn } from './fieldhospitals';
 import { allied } from './game';
 import { sightOf } from './intel';
+import { islandOf } from './islands';
 import { foesBeside, weight } from './openground';
 import { whatIf } from './look';
 import { keepsStores } from './resources';
@@ -211,10 +212,14 @@ export function lookAtTowns(g: Game, nat: string, needs: TownNeeds, b: TownBooks
   const all: WorthOffer[] = [], farms: WorthOffer[] = [], free = new Set<number>();
   for (const r of g.regions) {
     if (r.ctrl !== nat || buildersFull(g, nat, r.id)) continue;
+    // (Nobody buys, sells or ploughs on an atoll, whatever the books say: he can build there himself, but it is not advised. Japan,
+    // late 1940: his staff spent 2,700 on market halls at Ulithi, on Marcus Island and in the Eastern Marshalls.)
+    const islet = !!islandOf(g, r)?.islet;
     for (const l of CIVIC.lines) {
       const has = civicLevel(g, l.id, r.id);
       if (has >= TOP || whyNotCivic(g, nat, r, l.id) !== null) continue;
       free.add(r.id);
+      if (islet && l.id !== 'hospital') continue;
       const men = l.id === 'hospital' ? wards?.get(r.id) ?? 0 : 0;
       const pays = !!(l.money || l.tax || l.occupiedShare || (l.sup && !b.keeps));
       if (!pays && !(l.sup && needs.farms > 0) && men < TOWN_WORTH.wounded) continue;
@@ -250,6 +255,8 @@ export interface WorthPlan {
   near: string[];
   /** The buildings worth their price that cost more than TOWN_WORTH.save months of saving, a factory apart. */
   dear: number;
+  /** A building is worth its price, and what his treasury keeps back (`leave`) puts it more than TOWN_WORTH.save months away. */
+  held?: true;
 }
 
 /**
@@ -280,7 +287,7 @@ export const worthPlan = (g: Game, nat: string, all: WorthOffer[], leave: number
 function worthNow(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
   const n = g.nations[nat], list: CivicOrder[] = [];
   const near: string[] = [], close = new Map<number, boolean>(), seen = n.atWar.length ? sightOf(g, nat) : null;
-  let save: WorthPlan['save'] = null, dear = 0;
+  let save: WorthPlan['save'] = null, dear = 0, held: true | undefined;
   const spoken = new Set((g.townQueue?.[nat] ?? []).map((q) => q.region));
   const pp = n.pp, queued = n.queue.length, next = g.nextBuild;
   try {
@@ -294,13 +301,13 @@ function worthNow(g: Game, nat: string, all: WorthOffer[], leave: number, earns:
         // (what costs more than a few months of saving is passed over for the next; the best of the others is waited for)
         if (!savedFor(o.cost, earns)) { dear++; continue; }
         const months = Math.ceil(short / earns - 1e-9);
-        if (months <= TOWN_WORTH.save) save = { o, months };
+        if (months <= TOWN_WORTH.save) save = { o, months }; else held = true;
         break;
       }
       if (orderCivic(g, nat, o.region, o.line)) list.push({ region: o.region, line: o.line, label: o.label, town: o.town, cost: o.cost, months: o.months, repair: o.repair });
     }
   } finally { n.pp = pp; n.queue.length = queued; g.nextBuild = next; }
-  return { list, save, near, dear };
+  return { list, save, near, dear, ...(held ? { held } : {}) };
 }
 
 /** What a card says of each building it offers a man in his own towns: the words of worthSaid over the building's own (`effect`), and the months its price takes to come back; the books read once for all of them. */

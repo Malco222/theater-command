@@ -5,7 +5,7 @@
 // supplies reach and that has room, and a press that marches them there. Every order here is the march a click on the map
 // gives. A corps that only a ship or a won battle can reach is left to the rows that speak of those.
 
-import { allied, handsUpIn, placeName, roomForAll } from '../../../src/campaign/game';
+import { allied, handsUpIn, placeName, roomForAll, storesEnd } from '../../../src/campaign/game';
 import { aboutMonths, farGround, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { inWords } from '../../../src/campaign/rifles';
@@ -25,8 +25,8 @@ export interface FedWay { c: Corps; to: number; months: number; left: number }
 export function savedAlready(s: Game, c: Corps, left: number): boolean {
   const fed = s.human ? s.supply?.[s.human] : undefined;
   if (!fed) return false;
-  if (fed[c.reg]) return true;
-  const to = marchOf(s, c), on = to >= 0 && fed[to] ? marchState(s, c) : null;
+  if (feeds(s, c.reg)) return true;
+  const to = marchOf(s, c), on = to >= 0 && feeds(s, to) ? marchState(s, c) : null;
   if (!on || on.months >= left) return false;
   // (A full province on its road turns it aside, marches.ts: its time is the time of the way round. Found the same night:
   // four of eight corps came too late by a road through a full town, and the list had said nothing of them.)
@@ -35,6 +35,13 @@ export function savedAlready(s: Game, c: Corps, left: number): boolean {
   const round = farGround(s, c, shut);
   return round.has(to) && monthsOn(c, round, to, 0) < left;
 }
+/**
+ * Whether the ground feeds his corps as the month ends: his supplies reach it, and do not stop short of it by then. (The newcomer's
+ * playtest of 26 December 2026: harbours and railheads count as well, marked 2 on the supply map, where the ground lorries reach has
+ * 1; two American corps at Loikaw and Toungoo were to "lay down their arms" on ground that fed them; and Italian corps marched back
+ * to Kassala, whose lorries ended that very month.)
+ */
+const feeds = (s: Game, id: number): boolean => !!s.human && !!s.supply?.[s.human]?.[id] && !storesEnd(s, s.human, s.regions[id], true);
 /** The month ends that pass before a corps is at the end of a road, step by step: a month's last moves are lost where the next step wants more of them (two of four, on the mountain road round Suifu). `ap`: the moves it has now. */
 function monthsOn(c: Corps, ground: Map<number, { cost: number; prev: number }>, to: number, ap: number): number {
   const steps: number[] = [];
@@ -80,8 +87,8 @@ let kept: { s: Game; mark: string; plan: FedPlace[] } | null = null;
 function planOf(s: Game): FedPlace[] {
   const me = s.human, fed = me ? s.supply?.[me] : undefined;
   if (!me || !fed || !s.nations[me]?.alive) return [];
-  // (One that stands on such ground already, or is on its way to it, has its order. A supply dump itself is written 2, the ground it feeds 1.)
-  const hungry = s.corps.filter((c) => !c.dead && c.nat === me && c.town === undefined && (handsUpIn(s, c) ?? 9) <= LEFT && !fed[c.reg] && !fed[marchOf(s, c)]);
+  // (One that stands on such ground already, or is on its way to it, has its order.)
+  const hungry = s.corps.filter((c) => !c.dead && c.nat === me && c.town === undefined && (handsUpIn(s, c) ?? 9) <= LEFT && !feeds(s, c.reg) && !(marchOf(s, c) >= 0 && feeds(s, marchOf(s, c))));
   const by = new Map<number, Corps[]>();
   for (const c of hungry) by.set(c.reg, [...(by.get(c.reg) ?? []), c]);
   const places = [...by].sort((a, b) => Math.min(...a[1].map((c) => handsUpIn(s, c)!)) - Math.min(...b[1].map((c) => handsUpIn(s, c)!)) || b[1].length - a[1].length || a[0] - b[0]);
@@ -102,7 +109,7 @@ function sendAll(s: Game, me: string, fed: ArrayLike<number>, places: [number, C
   for (const [from, cs] of places) {
     // The nearest supplied ground of his own side by land, a ring at a time.
     const seen = new Set([from]), q = [from], near: number[] = [];
-    for (let i = 0; i < q.length && near.length < NEAREST; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && allied(s, me, s.regions[k].ctrl)) { seen.add(k); q.push(k); if (fed[k]) near.push(k); }
+    for (let i = 0; i < q.length && near.length < NEAREST; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && allied(s, me, s.regions[k].ctrl)) { seen.add(k); q.push(k); if (feeds(s, k)) near.push(k); }
     const place: FedPlace = { from, go: [], stuck: [] };
     for (const c of [...cs].sort((a, b) => handsUpIn(s, a)! - handsUpIn(s, b)! || a.id - b.id)) {
       const ground = farGround(s, c), left = handsUpIn(s, c)!, jams: number[] = [];
