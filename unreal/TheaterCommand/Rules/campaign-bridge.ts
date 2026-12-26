@@ -8728,7 +8728,11 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
   }
   // (The Pacific playtest by hand of 25 December 2026, mend 3: eight Japanese corps stood beside Manila for two months
   // and America's list said nothing. His own cities overseas that no goal names stand in the same row, after the goals'.)
-  const towns = [...pictureGoalWarned(s), ...pictureCityWarned(s)].filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
+  // (26 December 2026, the two lines joined: a further city of his with a stronger enemy beside it has the row for that,
+  // which says how strong, what help can come and what it would change. It is not said twice: this row names it only where
+  // it is the town the row is about.)
+  const stronger = new Set(pictureArrivals(s).map((a) => a.region));
+  const towns = [...pictureGoalWarned(s), ...pictureCityWarned(s)].filter((x) => !(x.how === 'siege' && x.mine)).filter((y, i) => i === 0 || y.goal || !stronger.has(y.region)), x = towns[0];
   if (x) {
     const named = `${x.town.toUpperCase()} IS ${x.how === 'siege' ? 'UNDER SIEGE' : 'THREATENED'}`;
     const goals = towns.every((y) => y.goal);
