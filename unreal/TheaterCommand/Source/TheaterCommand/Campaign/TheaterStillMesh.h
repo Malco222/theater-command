@@ -53,6 +53,10 @@ struct FTheaterStillKeeps;
  * it is let go. A section that something can stand on (laid with collision) keeps its editing copy, as before. Such a
  * model is always drawn as a still mesh, also with tc.Speed.StillMeshes 0, because the old way has nothing to read.
  *
+ * With the switch at 2 the models of the armies, air groups and fleets and the aircraft on the airfields do the same
+ * (26 December 2026): 4.5 million points in a great war on the whole world. They are shown and hidden by the eye's
+ * height all over the world at once, so there a picture's freeze goes with the memory.
+ *
  * What that asks of the rest of the game: GetProcMeshSection of such a model shows no points and no corners from the
  * end of the frame it was laid in. A count of what the model is made of asks PointsOf and CornersOf below, and the
  * pacing of what is shown in a frame asks OwedOf, which as it comes counts a hidden model's every point, switch off

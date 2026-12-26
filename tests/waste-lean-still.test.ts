@@ -23,12 +23,15 @@ const campaign = (): string[] =>
     .map((f: string) => `Campaign/${f}`);
 
 const lean = ['LandTile', 'TownSquare', 'TownSquareFar', 'TreeSquare'];
+// (with the switch at 2, since 26 December: what the armies, air groups and fleets are made of, and the aircraft on the
+// airfields. Hull, the troops and the walkers come with the ships that ride the swell and the armies in the field.)
+const pieces = ['Body', 'Hull', 'Troops', 'TroopsFine', 'TroopGround', 'TroopRing', 'Walker', 'Camp', 'Flock', 'FarEarth', 'Mast', 'Cloth', 'ParkedPlanes'];
 
 describe('the map\'s largest still models can give Unreal\'s editing copy back', () => {
   it('the switch is off as it comes and is read as a model is made', () => {
     const still = at('Campaign/TheaterStillMesh.cpp');
     expect(still).toMatch(/TAutoConsoleVariable<int32> CVarLeanStill\(\s*TEXT\("tc\.Speed\.LeanStill"\), 0,/);
-    expect(still.match(/CVarLeanStill\./g)).toHaveLength(1);
+    expect(still.match(/CVarLeanStill\./g)).toHaveLength(2); // (Make's, and whether the pieces' kinds are asked for too)
     expect(still).toMatch(/if \(CVarLeanStill\.GetValueOnGameThread\(\) != 0 && GivesBack\(Kind\)\)\s*\{\s*Made->Keeps = new FTheaterStillKeeps\(\);/);
     // (with the switch off no model has anything kept, and every path asks that first)
     expect(still.match(/Keeps = new FTheaterStillKeeps\(\)/g)).toHaveLength(1);
@@ -41,6 +44,58 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     expect(list).not.toBeNull();
     const kinds = [...(list as RegExpMatchArray)[1].matchAll(/TEXT\("([^"]+)"\)/g)].map((kind) => kind[1]);
     expect(kinds.sort()).toEqual([...lean].sort());
+  });
+
+  it('with the switch at 2 the pieces\' models and the parked aircraft are lean too, and no other', () => {
+    const still = at('Campaign/TheaterStillMesh.cpp');
+    const list = still.match(/const TCHAR\* const LeanPieceKinds\[\] = \{([^}]*)\};/);
+    expect(list).not.toBeNull();
+    const kinds = [...(list as RegExpMatchArray)[1].matchAll(/TEXT\("([^"]+)"\)/g)].map((kind) => kind[1]);
+    expect(kinds.sort()).toEqual([...pieces].sort());
+    expect(still).toMatch(/if \(CVarLeanStill\.GetValueOnGameThread\(\) >= 2\)\s*\{\s*for \(const TCHAR\* Lean : LeanPieceKinds\)/);
+  });
+
+  it('every still model a piece is made of is on that list, laid once without collision, and never bent or half hidden', () => {
+    const files = campaign().filter((file) => /\/(ArmyPiece|CampaignTrueArmies|BargainLayer)\.cpp$/.test(file));
+    expect(files).toContain('Campaign/ArmyPiece.cpp');
+    const made: string[] = [];
+    for (const file of files) {
+      const text = at(file);
+      for (const site of text.matchAll(/(?:UTheaterStillMesh::Make\(this, |StandInWorld\()TEXT\("([^"]+)"\)/g)) {
+        made.push(site[1]);
+        expect(pieces, `${file}: ${site[1]}`).toContain(site[1]);
+      }
+      // (every section of theirs is laid with nothing to stand on, which is the call's last word but one for a colour in lines)
+      for (const call of text.matchAll(/(\w+)->CreateMeshSection(_LinearColor)?\(([^;]*)\);/g)) {
+        expect(call[3], `${file}: ${call[1]}`).toMatch(call[2] ? /, false(, false)?$/ : /, false$/);
+      }
+      // (the engine's two calls that reach into its own proxy are for a fleet's wake alone, which is a plain procedural mesh)
+      for (const call of text.matchAll(/([\w.()]+)->(UpdateMeshSection|SetMeshSectionVisible)\w*\(/g)) {
+        expect(call[1], `${file}: ${call[0]}`).toBe('WakeBody');
+      }
+    }
+    for (const kind of ['Body', 'Camp', 'Flock', 'FarEarth', 'Mast', 'Cloth']) {
+      expect(made, kind).toContain(kind);
+    }
+    const army = at('Campaign/ArmyPiece.cpp');
+    expect(army).toMatch(/WakeBody = (bWakeToCome \? Plain : nullptr|Plain);/);
+    // (all of a piece's still models are out of the way of anything that is stood on or hit)
+    expect((army.match(/->SetCollisionEnabled\(ECollisionEnabled::NoCollision\);/g) ?? []).length).toBeGreaterThanOrEqual((army.match(/UTheaterStillMesh::Make\(/g) ?? []).length);
+    expect(army).not.toMatch(/SetCollisionEnabled\(ECollisionEnabled::(?!NoCollision)/);
+    // (the film critic asks whether a fleet's ships are laid of the model, not of its editing copy; the rest it asks is a box)
+    expect(army).toMatch(/if \(HullSection && UTheaterStillMesh::PointsOf\(Body, 0\) > 0\)/);
+    expect(army).not.toMatch(/HullSection->Proc/);
+    const map = at('Campaign/CampaignMapActor.cpp');
+    const parked = map.slice(map.indexOf('UTheaterStillMesh::Make(this, TEXT("ParkedPlanes"))'));
+    expect(parked.slice(0, 900)).toMatch(/Made->SetCollisionEnabled\(ECollisionEnabled::NoCollision\);[\s\S]*Made->CreateMeshSection\([^;]*, false\);/);
+    // (and none of these names is given to a still model of a battle)
+    for (const dir of ['Battle', 'Effects']) {
+      for (const file of readdirSync(`${root}/${dir}`).filter((f: string) => /\.(cpp|h|inl)$/.test(f))) {
+        for (const site of at(`${dir}/${file}`).matchAll(/UTheaterStillMesh::Make\([^;]*TEXT\("([^"]+)"\)\)/g)) {
+          expect([...lean, ...pieces], `${dir}/${file}`).not.toContain(site[1]);
+        }
+      }
+    }
   });
 
   it('what is kept of a model goes with the model, and the model\'s render state is where it is set aside', () => {

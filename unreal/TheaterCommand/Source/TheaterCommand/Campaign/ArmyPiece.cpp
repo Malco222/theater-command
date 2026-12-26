@@ -2381,7 +2381,7 @@ bool AArmyPiece::FilmFleet(FString& OutName, int32& OutWake, double& OutProgress
 	const FTransform BodyFrame = Body->GetComponentTransform();
 	OutBow = BodyFrame.TransformVectorNoScale(FVector(0.0, 1.0, 0.0));
 	OutBowAt = GetActorLocation();
-	if (HullSection && HullSection->ProcVertexBuffer.Num() > 0)
+	if (HullSection && UTheaterStillMesh::PointsOf(Body, 0) > 0) // (asked of the model: it may have given its editing copy back, tc.Speed.LeanStill)
 	{
 		const FVector Middle = HullSection->SectionLocalBox.GetCenter();
 		OutBowAt = BodyFrame.TransformPosition(FVector(Middle.X, HullSection->SectionLocalBox.Max.Y, Middle.Z));

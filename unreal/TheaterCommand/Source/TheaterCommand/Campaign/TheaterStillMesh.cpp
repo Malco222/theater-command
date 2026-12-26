@@ -24,7 +24,7 @@ namespace
 	// on as it was made.
 	TAutoConsoleVariable<int32> CVarLeanStill(
 		TEXT("tc.Speed.LeanStill"), 0,
-		TEXT("0 (as it comes): every still model keeps Unreal's editing copy of its points for life, 152 bytes a point, shown or not, and each new proxy of it turns every point into the chip's form again, as before. 1: the ground's tiles and the squares of towns and of woods made from now on give that copy back at the end of the frame they are laid in, and keep their points once, in the chip's form (56 bytes a point); shown, the chip gets them from there, and hidden, the chip gives its memory back as before. A square hidden and shown again is not turned over again. The same buffers filled by the same calls: the same picture."));
+		TEXT("0 (as it comes): every still model keeps Unreal's editing copy of its points for life, 152 bytes a point, shown or not, and each new proxy of it turns every point into the chip's form again, as before. 1: the ground's tiles and the squares of towns and of woods made from now on give that copy back at the end of the frame they are laid in, and keep their points once, in the chip's form (56 bytes a point); shown, the chip gets them from there, and hidden, the chip gives its memory back as before. A square hidden and shown again is not turned over again. The same buffers filled by the same calls: the same picture. 2: so do the models of the armies, air groups and fleets, with their troops, camps and flags, and the aircraft parked on the airfields."));
 
 	// (With tc.Speed.LeanStill.) A square hidden and shown again costs the game's side nothing: its buffers stand. But
 	// the drawing thread sends every one of its points to the chip again in that frame, as it did before. The map
@@ -37,9 +37,18 @@ namespace
 	/** The kinds of still mesh (the names given to UTheaterStillMesh::Make) that give their editing copy back under
 	 * tc.Speed.LeanStill: the map's largest, and the ones nothing reads back. Not the lines and works of the table,
 	 * which the seam's keeper reads every time it looks (KeepSeamTwins, LayOverSeam), nor the rivers and the sides'
-	 * wash, whose inks are changed in place, nor an army's body, which its piece reads. A kind joins this list only
-	 * when every reader of an editing copy has been looked at: tests/waste-lean-still.test.ts. */
+	 * wash, whose inks are changed in place. A kind joins this list or the next only when every reader of an editing
+	 * copy has been looked at: tests/waste-lean-still.test.ts. */
 	const TCHAR* const LeanKinds[] = { TEXT("LandTile"), TEXT("TownSquare"), TEXT("TownSquareFar"), TEXT("TreeSquare") };
+
+	/** (26 December 2026.) The kinds that do too from tc.Speed.LeanStill 2 on: what the pieces on the map are made of
+	 * (ArmyPiece.cpp, and an army in the field, CampaignTrueArmies.cpp), and the aircraft on the airfields. Each is laid
+	 * once and then only moved, shown, hidden, shaded and given other inks until it is thrown away; but they are shown
+	 * and hidden by the eye's height, over the whole world at once, and shaded by its nearness, and each time every point
+	 * of them was turned over again. A fleet's wake, which is bent and faded point by point, is a plain procedural mesh
+	 * and so none of these, and so is a body that carries one. */
+	const TCHAR* const LeanPieceKinds[] = { TEXT("Body"), TEXT("Hull"), TEXT("Troops"), TEXT("TroopsFine"), TEXT("TroopGround"), TEXT("TroopRing"), TEXT("Walker"),
+		TEXT("Camp"), TEXT("Flock"), TEXT("FarEarth"), TEXT("Mast"), TEXT("Cloth"), TEXT("ParkedPlanes") };
 
 	bool GivesBack(const TCHAR* Kind)
 	{
@@ -48,6 +57,16 @@ namespace
 			if (FCString::Strcmp(Kind, Lean) == 0)
 			{
 				return true;
+			}
+		}
+		if (CVarLeanStill.GetValueOnGameThread() >= 2)
+		{
+			for (const TCHAR* Lean : LeanPieceKinds)
+			{
+				if (FCString::Strcmp(Kind, Lean) == 0)
+				{
+					return true;
+				}
 			}
 		}
 		return false;
