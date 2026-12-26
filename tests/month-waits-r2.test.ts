@@ -20,7 +20,7 @@ describe('a month that waits on a card', () => {
     expect(say.trimEnd().endsWith('return true;')).toBe(true);
   });
 
-  it('is said by a press beside either card and by Enter, never by a press on the card itself', () => {
+  it('is said by a press beside either card and by Enter, never by a press on the card itself; Esc stands on the button that it presses', () => {
     for (const card of ['GetScramble', 'GetSeaCard']) {
       const at = hud.indexOf(`return Controller.IsValid() && Controller->${card}().bVisible ? EVisibility::Visible : EVisibility::Collapsed; })`);
       expect(at, card).toBeGreaterThan(0);
@@ -29,6 +29,11 @@ describe('a month that waits on a card', () => {
       expect(veil.match(/SayMonthWaits\(\)/g), card).toHaveLength(1);
       expect(veil.indexOf('SayMonthWaits()'), card).toBeLessThan(veil.indexOf('PanelBrush'));
     }
+    // (Esc answers both cards, so the button that it presses names it)
+    const escape = body('void ACampaignPlayerController::EscapeKey()');
+    expect(escape).toContain('AnswerScramble(false)');
+    expect(escape).toContain('AnswerSea(false)');
+    expect(hud.match(/TEXT\("LEAVE IT TO THE STAFF"\)[^\n]*ColorAndOpacity\(Cream\)\s*\]\s*[^\n]*KeyCap\(TEXT\("ESC"\), Cream\)/g)).toHaveLength(2);
     const enter = body('void ACampaignPlayerController::EnterKey()');
     expect(enter.indexOf('SayMonthWaits()')).toBeGreaterThan(0);
     expect(enter.indexOf('SayMonthWaits()')).toBeLessThan(enter.indexOf('IsAnswering()'));

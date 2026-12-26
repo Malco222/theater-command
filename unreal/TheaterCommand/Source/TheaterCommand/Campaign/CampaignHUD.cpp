@@ -10670,10 +10670,17 @@ namespace
 										+ SHorizontalBox::Slot().AutoWidth()
 										[
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(22.0f, 10.0f)).IsFocusable(false)
-											.ToolTipText(FText::FromString(TEXT("Your staff meets the raid, and the month goes on.")))
+											.ToolTipText(FText::FromString(TEXT("Your staff meets the raid, and the month goes on (Esc).")))
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AnswerScramble(false); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("LEAVE IT TO THE STAFF"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(Muted)
+												// (The check of every screen, 26 December 2026: Esc answers this card, so the button says so; and its words
+												// stand in cream, for gray on gray looked like a button that is switched off.)
+												SNew(SHorizontalBox)
+												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+												[
+													SNew(STextBlock).Text(FText::FromString(TEXT("LEAVE IT TO THE STAFF"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(Cream)
+												]
+												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), Cream)]
 											]
 										]
 									]
@@ -10787,7 +10794,14 @@ namespace
 											.ToolTipText(FText::FromString(TEXT("Your staff fights the battle, and the month goes on (Esc).")))
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AnswerSea(false); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("LEAVE IT TO THE STAFF"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(Muted)
+												// (The check of every screen, 26 December 2026: Esc answers this card, so the button says so; and its words
+												// stand in cream, for gray on gray looked like a button that is switched off.)
+												SNew(SHorizontalBox)
+												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+												[
+													SNew(STextBlock).Text(FText::FromString(TEXT("LEAVE IT TO THE STAFF"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(Cream)
+												]
+												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), Cream)]
 											]
 										]
 									]
