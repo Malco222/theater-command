@@ -98,8 +98,8 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(orders.filter((l) => l === 'scroll-to\tSTRIKE FROM THE AIR')).toHaveLength(2);
     expect(orders).toContain('press\tATTACK');
     const attack = TC().page(`fleetattack:${f.id}:${foe.id}`) as unknown as { title: string; headline: string; top: { label: string }[]; sections: { heading: string; text?: string }[] };
-    expect([attack.title, attack.headline, attack.top.map((b) => b.label)]).toEqual(['ATTACK 4TH FLEET?', 'Very likely to win: 3.0 to 1, about 100% to win', ['SEND THEM IN', 'CALL IT OFF']]);
-    says('the card ATTACK 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win"');
+    expect([attack.title, attack.headline, attack.top.map((b) => b.label)]).toEqual(['ATTACK THE 4TH FLEET?', 'Very likely to win: 3.0 to 1, about 100% to win', ['SEND THEM IN', 'CALL IT OFF']]);
+    says('the card ATTACK THE 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win"');
     const fast = 'The 4th Fleet is a fast scouting force: left to your admiral at the month\'s end, it would most likely keep its distance. This order brings it to battle now.';
     expect(attack.sections.find((s) => s.heading === 'WORTH KNOWING')!.text!.startsWith(fast)).toBe(true);
     says(`Under WORTH KNOWING it begins: "${fast}" Its button SEND THEM IN is left alone`);

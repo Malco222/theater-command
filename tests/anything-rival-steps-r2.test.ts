@@ -94,7 +94,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     says('January 1940, no ERROR, no war');
     r = row('JAPAN DEMANDS ATTU');
     expect([todo()[0].t, r.tone]).toEqual(['JAPAN DEMANDS ATTU', 2]);
-    says(`"${r.tip.slice(0, r.tip.lastIndexOf(' A press'))}"`);
+    says(`"${r.tip}"`);
   }, 300_000);
 
   it('January 1940, answered: one division on Attu holds Japan off', () => {
