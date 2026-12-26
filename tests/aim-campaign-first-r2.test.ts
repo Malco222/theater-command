@@ -67,7 +67,7 @@ describe('the place his campaign asks for, in reach of his army', () => {
     expect(directiveOdds(on.g, 'GER', warsaw(on.g))).toBeGreaterThanOrEqual(AIMS.take.odds);
     expect(off.a.id).not.toBe('goal');
     expect(on.a).toMatchObject({ id: 'goal', title: 'Take Warsaw', place: warsaw(on.g) });
-    expect(on.a.text).toMatch(/^Warsaw is in your hands, or an ally's, by the end of .*, as your short campaign asks\.$/);
+    expect(on.a.text).toMatch(/^Warsaw, which your short campaign asks for, is in your hands, or an ally's, by the end of [^,]*\.$/);
   });
   it('is not named twice running, nor while the army is not there and the campaign has years', () => {
     const again = next('goal', true, atTheGate, true);
