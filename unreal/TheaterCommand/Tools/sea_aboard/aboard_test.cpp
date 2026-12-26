@@ -37,6 +37,7 @@ int main(int Argc, char** Argv)
 	int Guns = 0, Manned = 0, Placed = 0, Rails = 0, RailsPlaced = 0, Heads = 0, Clear = 0, Tight = 0, Eyes = 0, Third = 0, Few = 0;
 	double Ms = 0.0, Most = 0.0, Seen = 0.0, RailMs = 0.0, RailMost = 0.0, RailMen = 0.0;
 	int Turning = 0, TurnedTo = 0, TurnedEyes = 0, TurnedTight = 0, TurnedMen = 0, TurnedSeen = 0, TurnedBare = 0, Stood = 0, Unserved = 0;
+	int Posts = 0, Stands = 0, Turned = 0, Right = 0, RightLit = 0, Left = 0, LeftLit = 0;
 	double Astray = 0.0;
 	double TurnedMs = 0.0, Nearest = 180.0;
 	for (int I = 2; I < Argc; ++I)
@@ -58,6 +59,20 @@ int main(int Argc, char** Argv)
 		Is(Known != All.end() && Known->second.NearPoints == Hers.Points, Her.Name + ": the baked faces are of this model (bake.sh makes them again)");
 		if (Known != All.end()) Ship.Seen = &Known->second;
 		int Here = 0, Has = 0;
+		// Her deck is where her men stand on it (bow for bow, and hand for hand), and a low sun on her right hand reaches the men there
+		// and is kept from those on her left.
+		const auto Under = [&Her](double X, double Y) { double Z = 0.0; return SeaAboard::DeckUnder(Her.Decks, X, Y, Z) ? Z : 0.0; };
+		for (const ShipCrew::Post& Man : Her.Men.Posts)
+		{
+			if (Man.Group != 0 || Man.bOn) continue;
+			++Posts;
+			Stands += std::fabs(Under(Man.At.X, Man.At.Y) - Man.At.Z) < 0.6 ? 1 : 0;
+			Turned += std::fabs(Under(-Man.At.X, -Man.At.Y) - Man.At.Z) < 0.6 ? 1 : 0;
+			if (std::fabs(Man.At.Y) < 2.5) continue;
+			const bool bLit = SeaSoak::SunAt(Vec{ Man.At.X, Man.At.Y, Man.At.Z + 1.2 }, Vec{ 0.1, 0.98, 0.16 }, Under) > 0.5;
+			++(Man.At.Y > 0.0 ? Right : Left);
+			(Man.At.Y > 0.0 ? RightLit : LeftLit) += bLit ? 1 : 0;
+		}
 		for (const ShipGunPlaces::Place& Gun : Her.Guns)
 		{
 			++Guns;
@@ -220,6 +235,10 @@ int main(int Argc, char** Argv)
 	std::printf("aboard: %d turned guns, %d filmed, %d of the %d faces said to be seen, nobody's at %d, %d of %d cameras within a foot of steel, the barrel at least %.0f degrees past them; %.2f ms each\n",
 		Turning, TurnedTo, TurnedSeen, TurnedMen, TurnedBare, TurnedTight, TurnedEyes, Nearest, TurnedMs / std::max(Turning, 1));
 	std::printf("aboard: %d men about turned guns, none more than %.2f m from where the camera takes him to be; %d guns their gunner cannot follow\n", Stood, Astray, Unserved);
+	std::printf("aboard: %d of %d men stand on her deck as it is looked up (%d with bow for stern); a low sun to starboard reaches %d of %d men there and %d of %d to port\n", Stands, Posts, Turned, RightLit, Right, LeftLit, Left);
+	// (what is known of her decks is the topmost: one man in five or so has a gallery or a turret's overhang above him)
+	Is(Posts > 0 && Stands * 4 >= Posts * 3 && Turned * 2 < Stands, "her men stand on her deck as it is looked up");
+	Is(RightLit * 10 >= Right * 8 && LeftLit * 10 <= Left * 6, "the sun reaches her men on its side, and few beyond");
 	Is(Stood > 0 && Astray < 0.1, "the camera knows where the men about a turned gun stand");
 	Is(TurnedTo * 10 >= Turning * 8, "most guns can be filmed however they are turned");
 	Is(TurnedSeen * 10 >= TurnedMen * 8 && TurnedBare * 50 <= TurnedTo, "the men at a turned gun are seen");
