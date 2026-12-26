@@ -13346,9 +13346,12 @@ namespace LandField
 			Px[3] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Most.In, 0.0, 255.0));
 			return true;
 		};
-		// (the surface makes hoed soil of a garden bed's painted leaves, and of the trodden path beside it a red strip: no beet
-		// at a point whose square reaches over the bed's edge)
-		constexpr double BedInset = 0.7 + 0.5 * Res;
+		// (a garden's beds say themselves that leaves stand in their rows, their paths too: what lies there is the nearest
+		// point's, and only the distance to the bed's edge, read between the points, ends it softly and along a line)
+		auto Leaved = [&G](Lies What, const LandScape::Spot& Here) {
+			if (What == Lies::Beet) return G.bBeetRows ? What : Lies::Planted;
+			return What == Lies::Planted && G.bBeetRows && G.Rg->BeetAt(Here) ? Lies::Beet : What;
+		};
 		for (size_t P = 0; P < N; ++P)
 		{
 			const int Id = G.Pid[P];
@@ -13363,13 +13366,11 @@ namespace LandField
 				double Angle = G.Parcels[static_cast<size_t>(Id)].Angle;
 				const double AtX = G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, AtY = G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res;
 				const LandScape::Spot Here = G.SpotAt(AtX, AtY, false);
-				Lies What = G.Rg->LiesAt(Here, Angle);
-				if (What == Lies::Planted && G.bBeetRows && G.Rg->BeetAt(Here)) What = Lies::Beet;
+				const Lies What = Leaved(G.Rg->LiesAt(Here, Angle), Here);
 				Px[0] = WayByte(Angle);
-				Px[1] = static_cast<uint8_t>(static_cast<int>(What) * 32);
+				Px[1] = static_cast<uint8_t>(static_cast<int>(What) * 32 + (What != Lies::None && G.Rg->IsGarden(G.Parcels[static_cast<size_t>(Id)].Crop - CpRegion) ? BedMark : 0));
 				// (a baulk of grass a stride wide between strip and strip)
 				Edge = std::min(Edge, G.Rg->StripEdge(Here) + 0.7);
-				if (What == Lies::Beet && Edge < BedInset && G.Rg->IsGarden(G.Parcels[static_cast<size_t>(Id)].Crop - CpRegion)) Px[1] = 0;
 			}
 			if (Px[1] == 0)
 			{
@@ -13393,13 +13394,13 @@ namespace LandField
 				const LandScape::Spot Here = G.SpotAt(G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res, false);
 				LandScape::Region::Yarded Yard;
 				G.Rg->SuburbAt(Here, Yard);
-				if (Yard.Lie == Lies::Planted && G.bBeetRows && G.Rg->BeetAt(Here)) Yard.Lie = Lies::Beet;
-				if (Yard.Lie == Lies::Beet && Yard.Edge < BedInset) Yard.Lie = Lies::None;
+				Yard.Lie = Leaved(Yard.Lie, Here);
 				Px[0] = Yard.Lie != Lies::None ? WayByte(Yard.Angle) : static_cast<uint8_t>(static_cast<int>(std::lround(15.0 * std::clamp(Yard.Cover, 0.0, 1.0))) * 16 + static_cast<int>(std::lround(15.0 * std::clamp(Yard.Awns, 0.0, 1.0))));
 				Px[1] = static_cast<uint8_t>(static_cast<int>(Yard.Lie) * 32);
 				Px[3] = static_cast<uint8_t>(std::clamp(16.0 * Yard.Edge, 0.0, 255.0));
 				if (std::fabs(Yard.Cart) < 7.9) Px[2] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Yard.Cart, 0.0, 255.0));
-				if (Yard.CartHalf > 0.0 && bRutted) Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Yard.CartHalf * 5.0)), 1, 31));
+				if (Yard.Lie != Lies::None) Px[1] = static_cast<uint8_t>(Px[1] + BedMark);
+				else if (Yard.CartHalf > 0.0 && bRutted) Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Yard.CartHalf * 5.0)), 1, BedMark - 1));
 				continue;
 			}
 			if (bRim || !bRutted || G.LaneD[P] > 5.5 || G.Rgn[P] == RgWater) continue;
@@ -13431,15 +13432,34 @@ namespace LandField
 			}
 			Px[2] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Side * Best, 0.0, 255.0)); // (well past the verge, or the next point's "none" would draw a lane's middle between them)
 			if (bMeets || G.LaneD[P] > 2.5) continue;
-			Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Half * 5.0)), 1, 31));
+			Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Half * 5.0)), 1, BedMark - 1));
 		}
+		// (a garden's bed runs out softly before the map's last point of it, whatever lies beside it: what lies there is the
+		// nearest point's, and a bed whose edge is not down to a metre by half way to the next point would end in a square. The
+		// ground beside one stands at its edge, a bed's last point no further in than two metres, and between two beds that differ
+		// a path is trodden)
+		if (G.Rg)
+			for (size_t P = static_cast<size_t>(G.NX) + 1; P + static_cast<size_t>(G.NX) + 1 < N; ++P)
+			{
+				uint8_t* Px = &Out.Px[P * 4];
+				const bool bBed = Px[1] % 32 == BedMark && Px[1] / 32 != static_cast<int>(Lies::Paved);
+				if (Px[3] == 0 || (!bBed && Px[1] >= 32)) continue;
+				for (int B = -1; B <= 1; ++B)
+					for (int A = -1; A <= 1; ++A)
+					{
+						const uint8_t* By = &Out.Px[static_cast<size_t>(static_cast<int64_t>(P) + B * static_cast<int64_t>(G.NX) + A) * 4];
+						const bool bPaved = By[1] / 32 == static_cast<int>(Lies::Paved), bBedToo = !bPaved && By[1] % 32 == BedMark;
+						if (!bBed && bBedToo) Px[3] = 0;
+						else if (bBed && !bPaved && By[1] / 32 != Px[1] / 32) Px[3] = std::min(Px[3], static_cast<uint8_t>(bBedToo ? 15 : By[1] < 32 ? 30 : 0));
+					}
+			}
 		// (where a suburb ends, at a paved street or a house's trodden ground, its dirt street's ruts end a point before: read
 		// between a point that tells how far the street's middle is and one that knows of none, another middle would show)
 		if (!G.YardOf.empty())
 			for (size_t P = 0; P < N; ++P)
 			{
 				uint8_t* Px = &Out.Px[P * 4];
-				if (Px[1] % 32 == 0 || Px[1] / 32 == static_cast<int>(Lies::Paved)) continue;
+				if (Px[1] % 32 == 0 || Px[1] % 32 == BedMark || Px[1] / 32 == static_cast<int>(Lies::Paved)) continue;
 				const int I = static_cast<int>(P % static_cast<size_t>(G.NX)), J = static_cast<int>(P / static_cast<size_t>(G.NX));
 				const double Own = Px[2] - 128.0;
 				bool bTwice = false;
@@ -13971,7 +13991,7 @@ namespace LandField
 		auto TurnOf = [this](double X, double Y, uint8_t& Byte) {
 			if (!InYard(X, Y)) return false;
 			LandScape::Region::Yarded Yard;
-			if (!Rg->SuburbAt(SpotAt(X, Y, false), Yard) || Yard.Lie != Lies::Planted) return false;
+			if (!Rg->SuburbAt(SpotAt(X, Y, false), Yard) || (Yard.Lie != Lies::Planted && Yard.Lie != Lies::Beet)) return false;
 			Byte = WayByte(Yard.Angle);
 			return true;
 		};

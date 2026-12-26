@@ -231,6 +231,12 @@ namespace LandField
 		Beet
 	};
 
+	/**
+	 * A garden's bed, where the fields' map keeps a lane's half width: dug to its edge, with a trodden path round it that
+	 * says what lies beside it too, where a field ends in a strip of rank grass.
+	 */
+	inline constexpr int BedMark = 31;
+
 	/** What lies over a whole land, drawn over it as seen from above (Ground::MapFields). */
 	enum class LiesOver : uint8_t
 	{
@@ -784,7 +790,7 @@ namespace LandField
 		 * lies in rows, how much of the ground stands under rank grass (0 to 15, times 16) and how much of that is pale
 		 * with awns (0 to 15). Green: what
 		 * lies in rows there (Lies, times 32) and, on a lane that wheels wear and on its verge, its half width in fifths
-		 * of a metre (1 to 31). Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
+		 * of a metre (1 to 30); a garden's bed says BedMark there. Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
 		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre (in a strip field, to the strip's). Empty
 		 * with the word off.
 		 *

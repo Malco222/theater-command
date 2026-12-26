@@ -361,10 +361,11 @@ namespace
 					++Asked;
 					const double Over = Z - G.DrawnZ(X, Y);
 					// (a cattle path lies up to 4 cm over it; a wall's or a bank's foot, higher, is not this one's to say)
-					const bool bApart = Over < -0.03 || (Over > 0.06 && Over < 0.4);
+					// (nor an avenue's own shoulder: marks and paths take the higher of the lattice and the ground that is walked on)
+					const bool bApart = Over < -0.03 || (Over > 0.06 && Over < 0.4 && std::fabs(Z - G.HeightAt(X, Y, &What)) > 0.04);
 					Apart += bApart ? 1 : 0;
 					if (bApart && std::getenv("LAND_FIELD_LANES")) std::printf("    %.2f m apart at %.1f, %.1f, %.1f m from a lane's middle\n", Over, X, Y, Off);
-					if (Over < 0.4) Worst = std::max(Worst, std::fabs(Over));
+					if (Over < 0.4 && (bApart || Over < 0.06)) Worst = std::max(Worst, std::fabs(Over));
 				}
 			}
 		}
@@ -2098,7 +2099,8 @@ int main(int Argc, char** Argv)
 				for (int I = 0; I < Map.W; ++I)
 				{
 					const uint8_t* Px = &Map.Px[(static_cast<size_t>(J) * Map.W + I) * 4];
-					const int Kind = Px[1] / 32, Half = Px[1] % 32;
+					const bool bBed = Px[1] / 32 != 5 && Px[1] % 32 == LandField::BedMark;
+					const int Kind = Px[1] / 32, Half = bBed ? 0 : Px[1] % 32;
 					if (Kind == 5 ? !bPaves : Kind == 7 && !F.Tried("beetrows"))
 					{
 						++Wrong;
@@ -2205,8 +2207,8 @@ int main(int Argc, char** Argv)
 						}
 						Thin += Here < 3 ? 1 : 0; // (of some six)
 					}
-				// (a city may have no garden left outside its suburbs: then its beds are all in their yards)
-				if (Beds > 0 || !F.Tried("yards")) Check(Beds > 0 && (Of[0] > 0) + (Of[1] > 0) + (Of[2] > 0) >= 2 && OffRow == 0 && OffWay == 0 && Thin * 4 <= Beds, "round a city beet, potatoes and cabbages stand along the very rows their beds' and strips' ground draws",
+				// (a city may have no garden left outside its suburbs, or only the farmers' beet strips: then its beds are all in their yards)
+				if (Beds > 0 || !F.Tried("yards")) Check(Beds > 0 && (Of[0] > 0) + (Of[1] > 0) + (Of[2] > 0) >= (F.Tried("yards") ? 1 : 2) && OffRow == 0 && OffWay == 0 && Thin * 4 <= Beds, "round a city beet, potatoes and cabbages stand along the very rows their beds' and strips' ground draws",
 				      Fmt("%.0f, %.0f and %.0f metres of them in %.0f places, ", static_cast<double>(Of[0]), static_cast<double>(Of[1]), static_cast<double>(Of[2]), static_cast<double>(Beds)) + Fmt("%.0f off a row, %.0f across it, %.0f places thin", static_cast<double>(OffRow), static_cast<double>(OffWay), static_cast<double>(Thin)));
 			}
 			// (what stands in its rows turns the way it is lit: a leaf's upper halves up, its underside down. It is drawn from one
@@ -2230,15 +2232,17 @@ int main(int Argc, char** Argv)
 					}
 					return M.Triangles.empty() ? 0.0 : 3.0 * static_cast<double>(With) / static_cast<double>(M.Triangles.size());
 				};
-				const double Beet = Turned(LandField::Base::Beet), Potatoes = Turned(LandField::Base::Clut13), Cabbages = Turned(LandField::Base::Clut14);
+				const double Potatoes = Turned(LandField::Base::Clut13), Cabbages = Turned(LandField::Base::Clut14);
+				// (a country whose fields know no beet: against one another)
+				const double Beet = G.BaseOf(LandField::Base::Beet).Near.Triangles.empty() ? Potatoes : Turned(LandField::Base::Beet);
 				Check((Beet > 0.5) == (Potatoes > 0.5) && (Beet > 0.5) == (Cabbages > 0.5), "a garden's leaves show their upper sides, as the fields' beet does", Fmt("%.2f of beet's faces turn as they are lit, %.2f of the potatoes', %.2f of the cabbages'", Beet, Potatoes, Cabbages));
 			}
 			// (and in its suburbs, on trial "yards": what stands in the beds behind the houses stands on the rows drawn there, and
 			// beside a dirt street's own middle no second one is read between two of the map's points)
 			if (F.Tried("yards") && F.Tried("outskirts") && F.Tried("city") && F.Snow <= 0.0)
 			{
-				size_t Beds = 0, Grew = 0, OffRow = 0, Steps = 0, Twice = 0;
-				std::string Second;
+				size_t Beds = 0, Grew = 0, OffRow = 0, Steps = 0, Twice = 0, Ends = 0, Square = 0;
+				std::string Second, Cut;
 				std::vector<LandField::Placed> Out;
 				for (int J = 4; J + 4 < Map.H; ++J)
 					for (int I = 4; I + 4 < Map.W; ++I)
@@ -2255,13 +2259,22 @@ int main(int Argc, char** Argv)
 							if (Here * There >= 0.0 || std::fabs(Here - There) < 2.9 * 16.0) continue;
 							if (Cart(Here / (Here - There) < 0.5 ? Px : Of) && ++Twice == 1) Second = Fmt(" (the first at %.0f, %.0f)", X, Y);
 						}
+						// (what lies in rows is the nearest point's, its edge read between them: where the two part, a bed that has not run
+						// out by then ends in a square)
+						for (const uint8_t* Of : { Px + 4, Px + 4 * static_cast<size_t>(Map.W) })
+						{
+							const bool bHere = Px[1] % 32 == LandField::BedMark, bThere = Of[1] % 32 == LandField::BedMark;
+							if (Px[1] / 32 == 5 || Of[1] / 32 == 5 || Px[1] / 32 == Of[1] / 32 || !(bHere || bThere)) continue;
+							++Ends;
+							if (0.5 * (Px[3] + Of[3]) / 16.0 > 1.25 && ++Square == 1) Cut = Fmt(" (the first at %.0f, %.0f)", X, Y);
+						}
 						if ((I + J) % 3 != 0) continue;
 						bool bWhole = true;
 						for (int B = -1; B <= 1 && bWhole; ++B)
 							for (int A = -1; A <= 1 && bWhole; ++A)
 							{
 								const uint8_t* By = &Map.Px[(static_cast<size_t>(J + B) * Map.W + I + A) * 4];
-								bWhole = By[0] == Px[0] && By[1] / 32 == 7;
+								bWhole = By[0] == Px[0] && By[1] / 32 == 7 && By[3] >= 17; // (not its path: 0.7 of a metre and more of the bed)
 							}
 						if (!bWhole) continue;
 						const double Turn = Px[0] / 256.0 * std::acos(-1.0);
@@ -2279,6 +2292,7 @@ int main(int Argc, char** Argv)
 						Grew += Rows > 0 ? 1 : 0;
 					}
 				if (Beds > 0) Check(OffRow == 0 && Grew * 10 >= Beds * 7, "behind a suburb's houses the beds' plants stand along the rows their ground draws", Fmt("%.0f places in the beds, %.0f grown, %.0f metres off their row", static_cast<double>(Beds), static_cast<double>(Grew), static_cast<double>(OffRow)));
+				if (Ends > 0) Check(Square * 50 <= Ends, "a suburb's bed runs out softly before the map's last point of it, never in a square", Fmt("%.0f of %.0f ends", static_cast<double>(Square), static_cast<double>(Ends)) + Cut);
 				Check(Steps > 0 && Twice == 0, "a suburb's dirt street has one middle, not a second beside it", Fmt("%.0f of %.0f steps between points", static_cast<double>(Twice), static_cast<double>(Steps)) + Second);
 			}
 			Check(Unlaned == 0, "a lane's width told only on the lane and its verge", Fmt("%.0f of %.0f points told", static_cast<double>(Unlaned), static_cast<double>(Ruts)));

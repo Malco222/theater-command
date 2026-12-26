@@ -531,7 +531,10 @@ namespace LandScape
 					const double Th = 2.0 * Pi * (A + 0.5 * (R % 2)) / NA, Rg = Rim(Th), Xr = RX * Rg * std::cos(Th), Yr = RY * Rg * std::sin(Th);
 					const double T = std::min(1.0, static_cast<double>(R) / NIn), Out = R > NIn ? Spill * (R - NIn) / NOut : 0.0;
 					const double X = Xr * T + Out * std::cos(Th), Y = Yr * T + Out * std::sin(Th);
-					const V3d Q = On(X, Y, 0.0), N = Facing(X, Y, E);
+					V3d Q = On(X, Y, 0.0);
+					const V3d N = Facing(X, Y, E);
+					// (down a slope it reaches as deep as the walls beside it, or on the steepest its foot hangs a hand over the grass)
+					if (Down > 0.0 && R == NIn + NOut) Q.Z = std::min(Q.Z, -Down);
 					const Tone C = Skin(X, Y, T + Out);
 					Ring.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(C, R >= NIn ? LandField::OfLoose : LandField::OfRubble)));
 					if (R == NIn - 1) Skirt.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(C, LandField::OfLoose)));
@@ -3993,10 +3996,10 @@ namespace LandScape
 				B.Grows = GrowsIn(B.Key);
 				return B;
 			}
-			static LandField::Lies LiesOfBed(int Grows)
+			LandField::Lies LiesOfBed(int Grows) const
 			{
 				using LandField::Lies;
-				return Grows == 0 ? Lies::None : Grows == 1 ? Lies::Ploughed : Grows == 5 ? Lies::Standing : Lies::Planted;
+				return Grows == 0 ? Lies::None : Grows == 1 ? Lies::Ploughed : Grows == 5 ? Lies::Standing : RowsStand() ? Lies::Beet : Lies::Planted;
 			}
 			Tone GardenTone(const Spot& S) const
 			{
@@ -4166,11 +4169,13 @@ namespace LandScape
 				{
 					const Plot B = YardBed(*H, Along, Up);
 					Out.Edge = 99.0;
-					if (B.Edge > 0.0 && B.Grows > 0 && !S.bNear)
+					if (B.Edge > -0.7 && B.Grows > 0 && !S.bNear)
 					{
+						// (as a strip's, a stride of trodden ground between bed and bed: the path says what lies beside it too, and
+						// the surface lets its rows run out toward it)
 						Out.Lie = LiesOfBed(B.Grows);
 						Out.Angle = Suburb.Axis + (H->Faces % 2 == 0 ? 0.5 * Pi : 0.0);
-						Out.Edge = B.Edge + 0.7; // (as a strip's: a stride of trodden ground between bed and bed)
+						Out.Edge = B.Edge + 0.7;
 						return true;
 					}
 					const double Bare = S.bNear ? 1.0 : Trod(*H, Along, Up);
@@ -4194,8 +4199,7 @@ namespace LandScape
 			{
 				if (!Land) return Region::LiesAt(S, Angle);
 				if (S.Crop != Gardens) return Land->LiesAt(S, Angle);
-				if (BedAt(S).Edge < 0.3) return LandField::Lies::None; // (a path between two beds is trodden, not planted: BeetAt's bar)
-				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length)
+				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length; the trodden path between two beds is told by StripEdge)
 				return LiesOfBed(BedAt(S).Grows);
 			}
 			bool Paves() const override { return Pt.bWorked; }
@@ -4838,8 +4842,9 @@ namespace LandScape
 					if (Pt.bWorked)
 					{
 						// (worked: what grows out of rubble, goosefoot and willowherb: thin stems with narrow leaves all the way
-						// up, dusty, drying from below)
-						const Tone Green = Varied(Mixed(Grass, Rgb(92, 96, 70), 0.6), 0.78, 0.0), Dry = Rgb(104, 88, 62);
+						// up, dusty, drying from below. Light as the grass beside them: as thin as they are, a shade darker they read
+						// as black scrawls on the ground)
+						const Tone Green = Varied(Mixed(Grass, Rgb(116, 122, 84), 0.6), 1.12, 0.0), Dry = Rgb(150, 130, 94);
 						for (int B = 0; B < 6; ++B)
 						{
 							const uint64_t Of = static_cast<uint64_t>(B);
@@ -4850,7 +4855,8 @@ namespace LandScape
 							{
 								const double T = 0.14 + 0.15 * L, Turn = A + 2.4 * L, Long = 0.09 * (1.15 - 0.8 * T);
 								const Tone C = Varied(Mixed(Dry, Green, Smooth(0.0, 0.5, T)), 0.85 + 0.3 * Unit(Hash(0x3F1, Of, static_cast<uint64_t>(L))), 0.0);
-								W.Blade(Fx + Out * T * std::cos(A), Fy + Out * T * std::sin(A), Hgt * T, Long * std::cos(Turn), Long * std::sin(Turn), 0.35 * Long, 0.022, C, C);
+								const double Lx = Fx + Out * T * std::cos(A), Ly = Fy + Out * T * std::sin(A), Lz = Hgt * T;
+								W.Blade(Lx, Ly, Lz, Lx + Long * std::cos(Turn), Ly + Long * std::sin(Turn), Lz + 0.35 * Long, 0.022, C, C);
 							}
 						}
 						M.Paint = 2;

@@ -3175,6 +3175,14 @@ the climate's look exactly as it did, byte for byte.
     them: two neighbours that tell of two streets, or one that tells of none, make a second middle, drawn as a thin looped
     rut. So a street is told well past its verge, one of two crossing streets runs through and the other's ruts end
     before it, and a rut ends a point before a paved street or a house. The ground test counts such second middles.
+  - What lies at a place (the map's kind) is its nearest point's, a square of 2 m, and only the distance to an edge is read
+    between them. So whatever ends by its kind alone ends in a stair of squares: a bed's rows and soil fade over the half metre
+    inside its edge (`Told`, `Bedded` in `LandRowsChip.inl`) before the kind can change. A bed and its path both say the bed's
+    lie, with `LandField::BedMark` (31) where a lane would say its half width, so that no headland of rank grass is drawn round
+    it as round a field. `MapFields`' last pass brings the edges down where a bed meets anything else: the ground beside it
+    stands at 0, its own last point at 2 m or less, two unlike beds at 1 m (a path between them). The ground test counts the
+    ends that would still be square.
+  - Where two streets cross, neither's ruts nor its verge of grass goes on past where its half width runs out.
   - A film made from a whole recording shows far fewer houses than a battle about to be fought: the field keeps the men's
     ways clear (`Field::Ways`), and a recording knows them all. `LAND_FIELD_NO_WAYS=1` in the ground test lays it as the game does.
 - **A city's ruins in their own stuff** (the row `wallwork`, OFF, 25 December): its walls were smooth paint, its rubble some 200
