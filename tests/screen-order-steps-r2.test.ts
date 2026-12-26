@@ -118,8 +118,8 @@ describe('the picture steps of the destroyers sent to screen another fleet say w
     TC().act('fleetscreen:40:39');
     const e = TC().endMonth() as { month?: { lead?: { headline?: string } }; headlines: { text: string }[] };
     expect(TC().view().date).toBe('December 1943');
-    expect(e.month?.lead?.headline).toBe('Norway capitulates to Germany');
-    says('December 1943, and the month\'s card, which leads "Norway capitulates to Germany"');
+    expect(e.month?.lead?.headline).toBe('The 2nd Fleet is struck from the air');
+    says('December 1943, and the month\'s card, which leads "The 2nd Fleet is struck from the air"');
     expect(e.headlines.map((h) => h.text)).toContain(JOINED);
     says(`Among the month's news is the line "${JOINED}"`);
     const g = game();
