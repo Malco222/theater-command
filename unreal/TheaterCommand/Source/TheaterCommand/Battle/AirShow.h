@@ -1160,6 +1160,7 @@ namespace AirShow
 		struct Fallen
 		{
 			double Bombs = 1.0;
+			bool bComing = false; // a bomb or a torpedo on its way, a plane going in with hers, or a hit still to be seen (StrikeOn)
 			std::set<int> Hit, Sunk;
 		};
 		Fallen Landed() const;

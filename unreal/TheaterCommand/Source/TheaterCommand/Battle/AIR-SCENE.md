@@ -5546,6 +5546,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    escort still fights, "Your bombers are near turning back", and none once every bomber has bombed or turned back. "Your raid
    is near breaking off" stood for ten minutes over bombers that flew on without their escort, bombed and won. The enemy's
    dispatch does the same in a raid on him: "The German escort is short of ammunition." is his chance at the bombers.
+   Bombs that hit nothing (26 December 2026): "No ship hit" waits until the last bomb and torpedo is down and the last hit seen
+   (AirDesk::StillFalling, from AirShow::Fallen::bComing, the show's own StrikeOn), and the goal turns to BRING YOUR AIRCRAFT
+   HOME with it. Bombs that sink nothing count for nothing, so nothing was held back, and it stood there while they fell, over
+   ships struck ten seconds later. The card says what he saw (FoughtAir.struck): "No ship of the Mobile Fleet was hit.", "One
+   ship ... was hit, but not sunk."; before, the average of many such raids, "did the Mobile Fleet little harm".
 216. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
    A fighter in the show pulls up to 6 g as he turns in at a bomber or away from one, and nothing in the picture said so: from behind he only tilts. The air that spills round a wing's tip spins, the harder she pulls the faster, and in its core damp
    air shows its water: two thin white lines from the very tips, back along the way she came. They are seen from 3.6 g in damp air by the deck of cloud to 5.2 g in dry air high above it (whole 1.7 g on), not under 60 m/s; each place of them

@@ -324,6 +324,7 @@ namespace AirDesk
 		const double Share = Is.bOver ? 1.0 : Counted > 0 ? static_cast<double>(Seen) / Counted : std::clamp(Shown.Bombs, 0.0, 1.0);
 		WorthShown = std::min(Is.Worth, std::max(WorthShown, Is.Worth * Share));
 		bHeld = WorthShown < Is.Worth - 1e-6;
+		bComing = Shown.bComing && !Is.bOver;
 		HeadNow = Is;
 		if (bHeld)
 		{

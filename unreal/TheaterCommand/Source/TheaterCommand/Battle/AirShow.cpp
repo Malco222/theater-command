@@ -6017,6 +6017,7 @@ namespace AirShow
 		constexpr int Stick = 10;
 		const int ToCome = StrikeBombs + Stick * StrikeBays;
 		if (ToCome > 0) So.Bombs = static_cast<double>(BombsDown) / (BombsDown + ToCome);
+		So.bComing = bStrikeOn;
 		So.Hit = ShipsHit;
 		So.Sunk = ShipsDown;
 		return So;

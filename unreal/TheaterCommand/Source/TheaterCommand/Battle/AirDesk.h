@@ -330,8 +330,10 @@ namespace AirDesk
 		 */
 		void SetLanded(bool bOn) { bLanded = bOn; }
 		void Landed(const AirShow::Show::Fallen& Shown);
-		/** Something the raid's bombs did is still to be seen (SetLanded): what they are to count for is held back. */
-		bool StillFalling() const { return bHeld; }
+		/** Something the raid's bombs do is still to be seen (SetLanded): what they are to count for is held back, or they are on
+		 * their way down whatever they will do. (Bombs that sank nothing held nothing back: "No ship hit" stood on the screen
+		 * while they fell, and the ships were struck ten seconds later.) */
+		bool StillFalling() const { return bHeld || bComing; }
 		/** A dispatch the show releases (FxKind::Dispatch): kept, at most a few, oldest out. */
 		void Say(const std::string& What, const std::string& Text, int Side, int Unit);
 		/** Ages the dispatches (real seconds) and writes the words for the groups as shown now. */
@@ -491,7 +493,7 @@ namespace AirDesk
 		std::map<int, int> ShipsNow;           // (ShipSeen)
 		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
 		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more
-		bool bLanded = false, bHeld = false;
+		bool bLanded = false, bHeld = false, bComing = false;
 		AirFeed::Top HeadRead;
 		std::vector<AirFeed::ShipRow> ShipsRead;
 		std::set<int> HitBefore, SunkBefore;

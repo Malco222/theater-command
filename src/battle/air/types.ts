@@ -404,6 +404,8 @@ export interface AirOutcome {
   sunk?: Record<number, Partial<Record<ShipClass, number>>>;
   /** The battleships and carriers known by name, by fleet id: sunk, and still afloat (ShipBook.hulls). */
   hulls?: Record<number, KnownHulls>;
+  /** On ships: how many of them were hit, the sunk ones counted (ShipBook.struck). */
+  struck?: number;
   /**
    * (Switch 'day', day.ts) The battle's day: how well the bombs fell for the cloud (each bomber that dropped counts
    * x aim in the campaign, as on the field; 1 but on a raid on a province), and the after card's account of the day.

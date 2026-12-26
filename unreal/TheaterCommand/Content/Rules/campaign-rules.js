@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c29fb3650 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17b2df9e5 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -95194,7 +95194,7 @@
       shipsSunk = shipCount(total2);
       value += SHIPS.reduce((s, c) => s + total2[c] * CARRIERS.strike.value[c], 0);
       const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;
-      result = through3 <= 0 ? "No bombers got through." : shipsSunk ? `${shipList(total2).replace(/^(\d+)\b/, (d) => COUNT_HEAD[Number(d)] ?? d)} of ${whom} ${shipsSunk === 1 ? "is" : "are"} sunk${m === "harbour" ? " at anchor" : ""}.` : afloat2.length ? `Ships of ${a.ships.length === 1 ? whom : fleetsNamed(a.ships)} were hit, but none was sunk: ${keptAfloatPast(keptAll)}.` : exp.hits >= 0.5 ? `Ships of ${whom} were hit, but none was sunk.` : `The bombers did ${whom} little harm.`;
+      result = through3 <= 0 ? "No bombers got through." : shipsSunk ? `${shipList(total2).replace(/^(\d+)\b/, (d) => COUNT_HEAD[Number(d)] ?? d)} of ${whom} ${shipsSunk === 1 ? "is" : "are"} sunk${m === "harbour" ? " at anchor" : ""}.` : afloat2.length ? `Ships of ${a.ships.length === 1 ? whom : fleetsNamed(a.ships)} were hit, but none was sunk: ${keptAfloatPast(keptAll)}.` : !staff && battle?.struck !== void 0 ? battle.struck > 1 ? `Ships of ${whom} were hit, but none was sunk.` : battle.struck ? `One ship of ${whom} was hit, but not sunk.` : `No ship of ${whom} was hit.` : exp.hits >= 0.5 ? `Ships of ${whom} were hit, but none was sunk.` : `The bombers did ${whom} little harm.`;
       if (shipsSunk && afloat2.length) result += ` ${afloat2.map((y) => keptAfloat(y.x, y.kept, a.ships.length === 1 ? "its" : "fleet")).join(" ")}`;
       if (total2.cv) syncWings(g2);
     } else if (m === "superiority") {
@@ -150570,6 +150570,10 @@
       for (const p of this.pieces) if (p.name && (p.cls === "bb" || p.cls === "cv")) (out[_a = p.fleet] ?? (out[_a] = { gone: [], safe: [] }))[p.sunk ? "gone" : "safe"].push(p.name);
       return Object.keys(out).length ? out : void 0;
     }
+    /** How many of the ships the battle showed hit, those that went down with them (FoughtAir.struck). */
+    struck() {
+      return this.pieces.filter((p) => p.hits > 0 || p.sunk).length;
+    }
     /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */
     thrown() {
       var _a;
@@ -155075,6 +155079,7 @@
         ...this.sea ? { sunk: this.sea.sunk() } : {},
         // (The battleships and carriers he knew by name: the campaign's card marks the ones he saw go down.)
         ...this.sea?.hulls() ? { hulls: this.sea.hulls() } : {},
+        ...this.sea ? { struck: this.sea.struck() } : {},
         // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
         ...this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {},
         ...this.sea?.kept() ? { kept: this.sea.kept() } : {},
@@ -155615,6 +155620,7 @@
       ...o.gaveUp ? { gaveUp: o.gaveUp } : {},
       ...o.sunk ? { sunk: o.sunk } : {},
       ...o.hulls ? { hulls: o.hulls } : {},
+      ...o.struck !== void 0 ? { struck: o.struck } : {},
       ...o.kept ? { kept: o.kept } : {},
       ...o.throws ? { throws: o.throws } : {},
       ...o.staff ? { staff: o.staff } : {},

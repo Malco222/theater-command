@@ -67,6 +67,8 @@ export interface FoughtAir {
   throws?: Record<number, Partial<Record<ShipClass, number>>>;
   /** By fleet id, the battleships and carriers the battle knew by name (ships.ts nameShips): those it sank and those it left afloat, for the names on the campaign's cards. */
   hulls?: Record<number, KnownHulls>;
+  /** How many ships the battle showed hit, the sunk ones counted (ShipBook.struck): the card says no more and no less. */
+  struck?: number;
   /**
    * Ruling 240 (C3; the design director, 13:38Z on step 9): where damage control is in play, by fleet id, the ships of
    * each class it kept afloat on the field: on the same throws, the plain law's sinkings less the eased law's (ShipBook

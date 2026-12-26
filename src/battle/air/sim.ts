@@ -3504,6 +3504,7 @@ export class AirSim implements BattleSim<AirUnit> {
       ...(this.sea ? { sunk: this.sea.sunk() } : {}),
       // (The battleships and carriers he knew by name: the campaign's card marks the ones he saw go down.)
       ...(this.sea?.hulls() ? { hulls: this.sea.hulls()! } : {}),
+      ...(this.sea ? { struck: this.sea.struck() } : {}),
       // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
       ...(this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {}),
       ...(this.sea?.kept() ? { kept: this.sea.kept()! } : {}),

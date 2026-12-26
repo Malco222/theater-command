@@ -577,6 +577,11 @@ export class ShipBook {
     return Object.keys(out).length ? out : undefined;
   }
 
+  /** How many of the ships the battle showed hit, those that went down with them (FoughtAir.struck). */
+  struck(): number {
+    return this.pieces.filter((p) => p.hits > 0 || p.sunk).length;
+  }
+
   /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */
   thrown(): Record<number, Partial<Record<ShipClass, number>>> {
     const out: Record<number, Partial<Record<ShipClass, number>>> = {};

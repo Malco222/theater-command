@@ -4,6 +4,7 @@
 // struck off the campaign's fleet.
 import { afterEach, describe, expect, it } from 'vitest';
 import { airAct } from '../src/campaign/airpages';
+import { afterCard, type FoughtAir } from '../src/campaign/airfought';
 import { syncWings } from '../src/campaign/carriers';
 import { createGame } from '../src/campaign/game';
 import { fleetHulls } from '../src/campaign/hulls';
@@ -152,6 +153,23 @@ describe('a strike on a fleet at sea, flown by the player', () => {
     expect(was - afloat(foe)).toBe(down);
     expect(out.after.lost.att.bmr).toBeGreaterThan(0);
   }, 120_000);
+
+  it('none sunk: the card says of the ships what he saw, that none was hit, one, or several', () => {
+    const said = (struck?: number): string => {
+      const { g, foe, ids } = rig(), lost: FoughtAir['lost'] = {};
+      for (const id of ids) lost[id] = { ftr: 0, bmr: 0, back: 0 };
+      const fought: FoughtAir = { lost, dropped: 40, sunk: { [foe.id]: { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 } }, ...(struck === undefined ? {} : { struck }) };
+      airAct(g, `raid:fleet:${foe.id}:${ids.join('.')}`, fought);
+      const rep = g.airReports.reduce((x, y) => (y.id > x.id ? y : x));
+      expect(afterCard(g, rep, fought).lines).toContain(rep.result);
+      return rep.result;
+    };
+    // (the screen's "No ship hit" stood over "Ships of the Battle Fleet were hit" or "did the Battle Fleet little harm")
+    expect(said(0)).toBe('No ship of the Battle Fleet was hit.');
+    expect(said(1)).toBe('One ship of the Battle Fleet was hit, but not sunk.');
+    expect(said(3)).toBe('Ships of the Battle Fleet were hit, but none was sunk.');
+    expect(said()).toBe('Ships of the Battle Fleet were hit, but none was sunk.'); // (a battle from before it was counted)
+  });
 
   it('its battleships and carriers go by name, and the card after the battle marks the very ones he saw go down', () => {
     const { g, TC, foe, ids } = rig();
