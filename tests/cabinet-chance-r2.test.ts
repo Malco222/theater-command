@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { chanceWords } from '../src/campaign/government';
 import { raidStory } from '../src/campaign/monthcard';
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 
 describe('a chance in words', () => {
