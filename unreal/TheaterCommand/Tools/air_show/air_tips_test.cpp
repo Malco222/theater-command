@@ -1,4 +1,4 @@
-// Vapor off the wingtips of an aircraft that pulls hard (Battle/AirTips; AIR-SCENE.md item 216, the Battle rules card's row
+// Vapor off the wingtips of an aircraft that pulls hard (Battle/AirTips; AIR-SCENE.md item 219, the Battle rules card's row
 // "flyTipVapor"; Brian, 26 December 2026: "make it more realistic, and dramatic battles").
 //
 // The law first, on made-up turns: nothing in level flight or an ordinary turn; in a hard one two lines from the very tips, back
