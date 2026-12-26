@@ -102,7 +102,7 @@ PlainLand::EForm ACampaignMapActor::PlainLandFitHome(FString& Why) const
 	else if (Shake.R != 0.0f || Shake.G != 0.0f || Shake.B != 0.0f || Shake.A != 0.0f || Number(TEXT("WoodsFringe")) != 0.0f || Number(TEXT("PlotEdge")) != 0.0f
 		|| Number(TEXT("FieldBond")) != 0.0f)
 	{
-		Why = TEXT("its paint was told a number that is nought on Europe's sheet");
+		Why = TEXT("its paint was told a number that is zero on Europe's sheet");
 	}
 	else
 	{
