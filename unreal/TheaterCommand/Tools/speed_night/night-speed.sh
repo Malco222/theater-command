@@ -376,7 +376,7 @@
 #                            says what 2 frames a second are in that view. Each launch is stopped at 240 s. It judges no row. A launch that
 #                            hid nothing under an eye (no grass there) ends unmarked
 #   speed-grandwar-pro  5 min  BY NAME ONLY (25 Dec)  WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER A LONG FIGHT COST, for the night after Saturday
-#                            26 December's and only once Brian has said yes to the grand land battles: the rows farfront (smoke columns, far
+#                            26 December's, which has them on (the grand thread, 26 Dec: their price decides whether they stay): the rows farfront (smoke columns, far
 #                            barrages and gun flashes beyond the field's edge, one mesh LandFarWar) and battlesmoke (the smoke of shells, guns
 #                            and burning tanks gathered in banks, one mesh LandBanks) of the thread "Make land battles grand and epic". The
 #                            speed thread's budget for both together is 0.4 ms of the chip in the general's view and 0.6 ms in the film's,
@@ -390,7 +390,7 @@
 #                            fought in the cloud (25 Dec: the lines meet round 1550, 1150 from second 100, it ends near second 330), not
 #                            flown: each eye's first still says whether skyline and smoke stood in it
 #   speed-grandworst-pro 5 min  BY NAME ONLY (25 Dec)  THE SAME WHERE THE TWO LOOKS FILL THE PICTURE, beside speed-grandwar-pro and on its terms (the
-#                            night after Saturday 26 December's, only once Brian has said yes to the grand land battles). That piece's eyes stand
+#                            night after Saturday 26 December's). That piece's eyes stand
 #                            where the armies meet. The land thread counted, in the same battle fought in the cloud (25 Dec), how much of the
 #                            picture its cards cover, coat over coat: 13 to 18 % skyline and 15 to 78 % banks under those five eyes, 26 % on the
 #                            field's mean, but 135 % low at 1700, 1200 looking at 1900, 1546 at second 96, and 125 % from 70 m at 1800, 1300
@@ -400,6 +400,17 @@
 #                            upward, so at 10 m over the ground 400 m off; the high one 0.12 rad down, so at 22 m). grandprice.py --worst reads
 #                            it. OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word
 #                            against the rows
+#   speed-grandfires-pro 5 min  BY NAME ONLY (26 Dec)  WHAT BURNING FIELDS COST, beside the two grand pieces above and on their terms: the grand
+#                            thread's row fieldfires (ripe wheat and dry grass that catch fire round burning tanks), on since 26 December with
+#                            farfront and battlesmoke for the update after Saturday 26 December's, so their price decides whether they stay. ONE
+#                            launch of the same battle under four eyes round its fires: 45 m from one, the general's height over it, 25 m from
+#                            another, the general's height over a third. Hidden in turns: the flames and their smoke (one mesh LandFieldFires), the
+#                            black ground (LandBurnt, a mesh for each 32 m), and, every second time, those with the skyline and the banks, which
+#                            the budgets of 0.4 and 0.6 ms are for together. grandprice.py --fires tells each, how near a field burned to what each eye looks at, and the
+#                            game thread's own ms for them. The eyes were chosen by that battle fought in the cloud (26 Dec, with the game's own
+#                            dice for what a shell sets on fire): flames and smoke lie 3.0 to 4.0 coats over the picture under the first, 1.1 to 2.1
+#                            under the second, 2.7 to 3.3 under the third, 1.7 to 1.9 under the last. OVER here is the land thread's to cure
+#                            (thinner smoke near the lens first). A launch in which no field burned before an eye is not marked
 #   speed-townschanged 13 min BY NAME ONLY (25 Dec)  ONLY THE CHANGED TOWNS LAID AGAIN, for the night after Saturday 26 December's: the whole-game
 #                            thread's tc.Speed.TownsChanged, 0 as it comes. Whenever one town of the campaign map changes, every town is
 #                            raised again and every square of country laid afresh: 203 to 278 ms of the game thread on the whole world on
@@ -1527,14 +1538,21 @@ GRANDTURNS="base|far:tc.Speed.ProbeHide=LandFarWar|banks:tc.Speed.ProbeHide=Land
 # own (the land thread, 25 Dec 19:53Z: the low eye looked 0.02 rad upward, the high one 0.12 rad down, the ground at both ends taken as level), so the
 # point 400 m off is looked at 10 m over its ground from the low place and 22 m from the high one; its 135 and 125 % hold for that gaze only
 GRANDWORST="80/60/1700/1200/2.5/1900/1546/10/40,144/48/1800/1300/70/2146/1500/22/40,196/60/1800/1300/70/2146/1500/22/40,260/52/1700/1200/2.5/1900/1546/10/40"
-# (its name first; then the eyes, the five where the armies meet if none are given, and the reader's word for them)
-grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(dirname "$0")/grandprice.py"; [ -e "$b" ] || b="$D/tool/grandprice.py"; mkdir -p "$O/eyes"
-  fly "$D/tool/timed.sh" "$n" 480 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60 -TheaterR2With=farfront,battlesmoke "-TheaterLookTime=$GRANDTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
+# the same battle where its fields burn (26 Dec; the same thread's row fieldfires: flames and smoke one mesh "LandFieldFires", the black ground "LandBurnt"). Which
+# shell sets a field on fire goes by the battle's own seed: with 17 fields catch at 1274, 1393; 1886, 796 and 1536, 1065 before second 118, at 1700, 1149 near
+# 200 and at 1474, 1392 near 230 (the film maker in the cloud throws other dice, 5, and has them elsewhere: a place found in its films may show no fire here)
+GRANDFIRES="120/60/1935/770/9/1913/809/3/50,184/48/2063/809/70/1913/809/2/55,236/42/1489/1426/9/1501/1405/3/50,282/40/1652/1032/70/1727/1162/2/55"
+FIREALL="all:tc.Speed.ProbeHide=LandFarWar+LandBanks+LandFieldFires+LandBurnt" # (every second hidden turn: the budgets are for all of it together)
+FIRETURNS="base|$FIREALL|fires:tc.Speed.ProbeHide=LandFieldFires|$FIREALL|burnt:tc.Speed.ProbeHide=LandBurnt"
+# (its name first; then the eyes, the five where the armies meet if none are given, the reader's word for them, the rows turned on, the turns, and a still
+# under an eye every so many seconds)
+grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" rows="${4:-farfront,battlesmoke}" turns="${5:-$GRANDTURNS}" every="${6:-60}" c b r=""; b="$(dirname "$0")/grandprice.py"; [ -e "$b" ] || b="$D/tool/grandprice.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=$every "-TheaterR2With=$rows" "-TheaterLookTime=$turns" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
-  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|Land battle look: (M_LandVeil is missing|the war beyond the field)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -14
-  if [ -e "$b" ]; then r="$(python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log" | cut -c1-320 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|Land battle look: (M_LandVeil is missing|the war beyond the field|a field has caught fire)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -20
+  if [ -e "$b" ]; then r="$(python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log" | cut -c1-480 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
-  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | awk -F/ -v e="$every" '{ s += int(($2 - 0.5) / e) + 1 } END { print s + 0 }')), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # rice with its single blades only near the eye (26 Dec; the graphics thread's tc.Speed.BladesNear, built at the land thread's asking, 0 as it comes; 1 on: a patch
@@ -2132,9 +2150,10 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-plainmen-ride ]; then once "$NOW$n" plainride "$n"
     elif [ "$n" = speed-plainmen-nor ]; then once "$NOW$n" plainmen "$n" "$PLAINNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
     elif [ -e "$TICKET" ]; then once "$NOW$n" plainmen "$n" "$PLAINVIN" "-TheaterLandTicket=$TICKET"; else out "$n" "no ticket at $TICKET"; fi;;
-  speed-grandwar-pro|speed-grandworst-pro) if ! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out "$n" "this game has not the rows farfront and battlesmoke yet (the thread Make land battles grand and epic, claude/project-thread-5feua7, not built in)"
+  speed-grandwar-pro|speed-grandworst-pro|speed-grandfires-pro) if ! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out "$n" "this game has not the rows farfront and battlesmoke yet (the thread Make land battles grand and epic, claude/project-thread-5feua7, not built in)"
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills yet"
     elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst
+    elif [ "$n" = speed-grandfires-pro ]; then if has '"fieldfires"' Release2Ship.cpp && has 'TEXT("LandFieldFires")' Battle/LandBattleWar.cpp; then once "$NOW$n" grandwar "$n" "$GRANDFIRES" --fires farfront,battlesmoke,fieldfires "$FIRETURNS" 20; else out "$n" "this game has not the row fieldfires yet (the same thread, 579efddc9)"; fi
     else once "$NOW$n" grandwar "$n"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
 [ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
