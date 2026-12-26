@@ -111,6 +111,7 @@ describe('the picture steps of Cities are not stormed from the sea say what the 
     says('the switch "Cities are not stormed from the sea" reads ON');
     // (armies without orders: the first end-month shows the nudge, the second ends the month)
     const round = TC().view().round as { bright: number; question: string };
+    // (One fewer since 26 December 2026: the 48th Division at Hainan has a landing of the southern plan, a row of its own on the chief's list.)
     expect([round.bright, round.question]).toEqual([24, '24 armies still have moves left: 23 at the front and 1 newly raised']);
     says('24 armies still have moves left: the first press shows the nudge');
     expect(orders.filter((l) => l.startsWith('end-month'))).toEqual(['end-month', 'end-month\t\tdoes']);

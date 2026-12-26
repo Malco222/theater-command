@@ -94,12 +94,13 @@ const keyOf = (g: Game, ships: number): string => `${ships}|${g.flags.neutralpor
 
 /** Who would go over the sea, and where, before anything is ordered; null where nobody waits for ships. `plan`: the page's plan by road, whose corps count as there. */
 export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
-  const me = g.human, all = plan ? [...plan.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps), ...plan.far] : [];
+  const me = g.human, all = plan ? [...plan.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps), ...plan.far, ...plan.late] : [];
   // (America at war with Germany alone, January 1941: no enemy stood beside its side's ground, so the page looked at the border of a
   // country that may be next, Japan's at Hong Kong, and ten corps were told that they need ships, not where to. In a war of his the
   // harbours to land from are read all the same; a border at peace is still no place to ship an army to.)
   if (!plan || !me || (plan.now.eve && !g.nations[me].atWar.length) || !(all.length || farOf(plan).length >= SEA_IDLE)) return null;
-  const ships = liftLeft(g, me), lift = g.nations[me].sealift, key = keyOf(g, ships), had = kept.get(plan.now);
+  // (The ships the plan by road has taken for corps with a long road are spoken for: reserves.ts byShip.)
+  const ships = Math.max(0, liftLeft(g, me) - [...plan.goals, ...plan.close].reduce((n, x) => n + x.send.filter((w) => w.sea).length, 0)), lift = g.nations[me].sealift, key = keyOf(g, ships), had = kept.get(plan.now);
   if (had && had.key === key) return had.now;
   // (Nothing moves while it reads: each sea and the air over it are reckoned once.)
   const now = lift > 0 ? seaReadingKept(g, seaKept(), () => skyReadingKept(g, skyKept(), () => shareSea(g, me, plan, all, ships, lift))) : { goals: [], all, left: all, ...apart(g, me, plan), ships, lift };
@@ -238,11 +239,11 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
 }
 
 /**
- * The corps no road leads from to any front, on a coast or inland, and those with a road too long to be sent on. (The
+ * The corps no road leads from to any front, on a coast or inland, and those with a road too long to be sent on (`far`, `late`). (The
  * newcomer's playtest of 26 December 2026: Germany gave in, and of America's army in Europe 28 corps had a road to a front
  * of the Soviet Union's on the Amur, more than six months away. So they "waited in the rear" for good, with ships in every harbour.)
  */
-const farOf = (plan: ReservePlan): Corps[] => [...plan.now.stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps), ...plan.far].filter(fights);
+const farOf = (plan: ReservePlan): Corps[] => [...plan.now.stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps), ...plan.far, ...plan.late].filter(fights);
 /** His side's harbours by the seas they stand on, his own before an ally's: those on the same seas reach the same shores, so one search answers for all of them. */
 function harbours(g: Game, me: string): Region[][] {
   const by = new Map<string, Region[]>();
