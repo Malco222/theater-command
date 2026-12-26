@@ -31,7 +31,7 @@ import { lastBlow } from './lastblow';
 import { boundBy, vowKey } from './promised';
 import { blocked } from './rivers';
 import { armyRound, atFront, holdArmy, holdsLine, lullKey, waitsToSail, wantsOrder } from './round';
-import { seatLeftOpen } from './seat';
+import { seatKeepers, seatLeftOpen } from './seat';
 import { ghostAt, ghostsOf } from './spyreport';
 import { fieldCtrl } from './siege';
 import { heldNow, mustHold, takenOn } from './takenheld';
@@ -279,7 +279,9 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     const target = g.regions[to];
     const plan = guardFor(g, me, can, target, undefined, undefined, seen), go = plan ? plan.go : can;
     const shut = seatLeftOpen(g, me, can, target, seen);
-    let v: { go: Corps[]; why: OpenLeft['why'] } = shut ? { go: shut.stay ? go.filter((c) => !shut.stay!.includes(c)) : [], why: 'capital' } : { go, why: 'guard' };
+    // (As many as the city needs stay in it, not all of them: seat.ts seatKeepers.)
+    const kept = shut ? shut.stay ?? seatKeepers(g, me, can, seen) : [];
+    let v: { go: Corps[]; why: OpenLeft['why'] } = { go: kept.length ? go.filter((c) => !kept.includes(c)) : go, why: shut ? 'capital' : 'guard' };
     if (v.go.length && takenOn(g)) {
       const here = g.regions[a.reg], near = [here, ...here.nb.map((j) => g.regions[j])].filter((r) => mustHold(g, r));
       if (near.length && !here.units.some((u) => !u.dead && allied(g, u.nat, me) && !v!.go.includes(u))) {
