@@ -68,7 +68,9 @@ const ASKS: { id: Ask; label: string; tip: string }[] = [
 /** The asks there are in this war: a landing only where second fronts go by the map, or where an ally has a force before the Pacific's shores; a war to join where an ally stands aside from one. */
 const asksOf = (g: Game): typeof ASKS => {
   const land = M.landingsOn(g) || M.alliesOf(g).some((n) => M.shoresFor(g, n, 1).length), war = J.joinersOf(g).length > 0;
-  return ASKS.filter((a) => (a.id === 'land' ? land : a.id === 'war' ? war : true));
+  // (A country that keeps no stocks of oil and supplies can ask for money alone, and the door says so.)
+  const money = g.human !== null && !M.usesGood(g, g.human, 'sup');
+  return ASKS.filter((a) => (a.id === 'land' ? land : a.id === 'war' ? war : true)).map((a) => (a.id === 'goods' && money ? { ...a, label: 'Send money', tip: 'It sends you money for three months.' } : a));
 };
 /** Whom he can write to: the allies at war beside him, then those that stand aside from a war of his they could join. */
 export function writeTo(g: Game, most = 99): string[] {

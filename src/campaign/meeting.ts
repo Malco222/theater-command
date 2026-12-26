@@ -271,7 +271,9 @@ export function placesFor(g: Game, nat: string, kind: AskKind, most = 6): number
     return [...best].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, most).map((x) => x[0]);
   }
   if (kind === 'hold') {
-    return g.regions.filter((r) => r.ctrl === nat && r.nb.some((j) => foesWith(g, nat).includes(fieldCtrl(g, g.regions[j]))))
+    // (Not a town of its own the enemy has closed in on: no more troops get in, and the table's first place to hold read
+    // "No. The enemy holds Smolensk." to a pretend Australia, with the Soviet flag still over Smolensk on the map.)
+    return g.regions.filter((r) => r.ctrl === nat && allied(g, nat, fieldCtrl(g, r)) && r.nb.some((j) => foesWith(g, nat).includes(fieldCtrl(g, g.regions[j]))))
       .map((r) => ({ r, v: worthTo(g, nat, r) + r.nb.filter((j) => g.regions[j].units.some((u) => atWar(g, me, u.nat))).length }))
       .sort((a, b) => b.v - a.v || a.r.id - b.r.id).slice(0, most).map((x) => x.r.id);
   }
@@ -661,7 +663,8 @@ function askedLanding(g: Game, nat: string, x: PledgeTerm, out: Weighed, running
 
 function askedTroops(g: Game, nat: string, x: PledgeTerm, out: Weighed, running: boolean): void {
   const R = readingOf(g, nat), S = M.stand, r = g.regions[x.at!], n = x.n ?? 1, where = at(g, r.id), lend = x.kind === 'lend';
-  if (!allied(g, nat, fieldCtrl(g, r))) { out.stop = `The enemy holds ${where}.`; return; }
+  // (A town of its own with the enemy all round it is not the enemy's yet, and the map shows its flag there.)
+  if (!allied(g, nat, fieldCtrl(g, r))) { out.stop = allied(g, nat, r.ctrl) ? `The enemy has closed in on ${where}. No more troops can get in.` : `The enemy holds ${where}.`; return; }
   const c = couldStand(g, nat, r.id), most = mostAt(g, nat, r.id, lend ? 'lend' : 'hold');
   if (!running && most < n) { out.stop = c.room < c.near && c.there + c.room < n ? `There is no room at ${where} for ${n} corps of mine.` : most ? `I can bring ${most} corps to ${where} at the most.` : `None of my corps can reach ${where} by land.`; return; }
   const bring = Math.max(0, n - c.there);
@@ -677,7 +680,7 @@ function askedGoods(g: Game, nat: string, x: PledgeTerm, out: Weighed): void {
   // (Nothing he could not use: the war table offers it no more, and whoever asks all the same is told why.)
   if (!usesGood(g, me, good)) { out.stop = `Your country keeps no stocks of ${good === 'oil' ? 'oil' : 'supplies'}, so mine would be of no use to you. Ask me for money.`; return; }
   if (amt > most + 1e-6) { out.stop = most >= 1 ? `I can spare ${goodsWords(good, most)} a month at the most.` : `I have no ${good === 'pp' ? 'money' : good === 'oil' ? 'oil' : 'supplies'} to spare.`; return; }
-  out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M.goods.least + (amt / Math.max(1, good === 'pp' ? payOf(g, nat) : needOf(g, nat, good) + 1)) * (x.months ?? M.goods.months) * M.goods.give / 3, say: 'I need my own stores for my own war.' });
+  out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M.goods.least + (amt / Math.max(1, good === 'pp' ? payOf(g, nat) : needOf(g, nat, good) + 1)) * (x.months ?? M.goods.months) * M.goods.give / 3, say: `I need my own ${good === 'pp' ? 'money' : good === 'oil' ? 'oil' : 'supplies'} for my own war.` });
 }
 
 /** What the player lays on the scale, as the ally weighs it; `asks`: what it is laid there for. */
