@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17b2df9e5 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e21cd4bf0 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92367,7 +92367,10 @@
   function bombsDid(rep, me, w) {
     if ((rep.mission === "fleet" || rep.mission === "harbour") && w.dropped > 0 && rep.ships?.length) {
       const sunk = rep.ships.some((x) => shipCount(x.sunk)), kept13 = rep.ships.some((x) => x.kept && shipCount(x.kept));
-      return { lines: sunk ? [byName(rep, /^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result)] : kept13 ? [] : [rep.result] };
+      const lines3 = sunk ? [byName(rep, /^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result)] : kept13 ? [] : [rep.result];
+      if (sunk || !rep.won) return { lines: lines3 };
+      if (lines3.length) lines3.push(`It counts as ${me === "att" ? "won" : "lost"} for the aircraft shot down alone.`);
+      return { lines: lines3, ...me === "att" ? { stamp: LITTLE.stamp } : {} };
     }
     if (rep.mission !== "bomb" && rep.mission !== "night" && rep.mission !== "superiority" || w.dropped <= 0) return { lines: [] };
     const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.").replace(/^The airfields of .+? were bombed: readiness cut by (\d+%)/, "The bombs hit the airfields: the squadrons there are $1 less ready to fly")] : [];

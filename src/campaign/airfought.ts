@@ -424,7 +424,12 @@ export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number
   // control kept afloat have lines of their own there (keptLines), one of which already says that none was sunk.
   if ((rep.mission === 'fleet' || rep.mission === 'harbour') && w.dropped > 0 && rep.ships?.length) {
     const sunk = rep.ships.some((x) => shipCount(x.sunk)), kept = rep.ships.some((x) => x.kept && shipCount(x.kept));
-    return { lines: sunk ? [byName(rep, /^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result)] : kept ? [] : [rep.result] };
+    const lines = sunk ? [byName(rep, /^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result)] : kept ? [] : [rep.result];
+    if (sunk || !rep.won) return { lines };
+    // (Won with nothing sunk: 175 bombers over the China Fleet hit no ship, and 12 fighters shot down for 7 aircraft read
+    // "A narrow victory" over it without a reason.)
+    if (lines.length) lines.push(`It counts as ${me === 'att' ? 'won' : 'lost'} for the aircraft shot down alone.`);
+    return { lines, ...(me === 'att' ? { stamp: LITTLE.stamp } : {}) };
   }
   if ((rep.mission !== 'bomb' && rep.mission !== 'night' && rep.mission !== 'superiority') || w.dropped <= 0) return { lines: [] };
   // (The town's sentence without its tail, "its factories and its pay are down by as much until it is repaired", which the

@@ -81,6 +81,17 @@ describe('what the bombs did, on the after card', () => {
       '688 of your 700 bombers dropped their bombs on Bremen; 12 were lost before the target.', 'One battleship of the Battle Fleet is sunk at anchor.']);
   });
 
+  it('a strike that sank nothing and is booked won for the aircraft shot down says so, to both sides', () => {
+    const none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 }, result = 'No ship of the China Fleet was hit.';
+    const ships = (sunk: object) => [{ fleet: 'China Fleet', nat: 'SOV', ships: { ...none, cv: 1, dd: 5 }, sunk: { ...none, ...sunk } }] as unknown as NonNullable<AirReport['ships']>;
+    const did = (over: Partial<AirReport>, me: 'att' | 'def' = 'att') => bombsDid(rep({ mission: 'fleet', place: 'the South China Sea', result, ships: ships({}), won: true, ...over }), me, { bombers: 180, dropped: 175, flew: 220, lost: 7 });
+    expect(did({})).toEqual({ lines: [result, 'It counts as won for the aircraft shot down alone.'], stamp: LITTLE.stamp });
+    expect(did({}, 'def')).toEqual({ lines: [result, 'It counts as lost for the aircraft shot down alone.'] });
+    // (lost, or with a ship sunk, there is nothing to explain)
+    expect(did({ won: false })).toEqual({ lines: [result] });
+    expect(did({ result: 'One destroyer of the China Fleet is sunk.', ships: ships({ dd: 1 }) })).toEqual({ lines: ['One destroyer of the China Fleet is sunk.'] });
+  });
+
   it('bombers left on a crowded airfield did not jettison anything', () => {
     const c = afterCard(game, rep({ dropped: 335 }), fought({ dropped: 335, lost: { 7: { ftr: 0, bmr: 7, back: 0 } }, lostBefore: 7, flew: { 7: { ftr: 0, bmr: 342 } } }));
     expect(c.lines[0]).toBe('335 of your 342 bombers dropped their bombs on Vitebsk; 7 were lost before the target.');
