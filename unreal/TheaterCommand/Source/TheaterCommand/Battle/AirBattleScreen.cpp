@@ -2661,7 +2661,10 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	else if (S.Hand.empty())
 	{
 		// (every squadron of his going home: there is none left to order)
-		Lead = S.bClose || S.Words.bAllHome ? FString() : FString(TEXT("Click a squadron, or press its number, to give it orders."));
+		// (until his first order: that nothing is owed. His pilots fight as well without him, and the words that only asked for
+		// orders read to a new player as if they waited for him; the land battle's first line says the same of his staff)
+		Lead = S.bClose || S.Words.bAllHome ? FString() : S.bOrderGiven ? FString(TEXT("Click a squadron, or press its number, to give it orders."))
+			: FString(TEXT("Your pilots fight by themselves. To lead them, click a squadron or press its number."));
 		// (the row "flyAllFighters": and all his fighters at once, where there are several)
 		if (bAllFighters && !S.bClose && S.Question == 0 && AirHand::Fighters(S.Show.Groups(), S.Desk.MySideIndex(), false).size() > 1)
 		{

@@ -5767,7 +5767,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	S.Clock.bStrike = S.Clock.bStrike || S.ClashFilm.On(); // (and while the first attack is, the row "flyClashFilm")
 	S.Clock.bStrike = S.Clock.bStrike || S.CrashFilm.On(); // (and while a collision is, the row "flyCrashFilm")
 	S.Clock.bPass = PassGoesOn(); // (the row "flyNextMoment": N where all is quiet; off, never)
-	S.Clock.bLights = S.Desk.AtTheLights(); // (a raid by night: the run-up ends at the target's lights, not with the first fighter)
+	S.Clock.bLights = S.Desk.AtTheLights(); // (the run-up ends at the target's lights, by day at its guns, where no fighter has met the raid)
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
 	// the last of them: never as they burst; 1 with no bombs ridden down)
@@ -13344,6 +13344,7 @@ bool AAirBattle::Order(const FString& Command, bool bQuiet)
 	{
 		return bTaken;
 	}
+	S.bOrderGiven = S.bOrderGiven || bTaken;
 	if (!bTaken)
 	{
 		S.Note = "That order cannot be given now.";
