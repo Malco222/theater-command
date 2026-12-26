@@ -13,8 +13,9 @@
 # LAND_FIELD_SURFACE=1 paints the ground as the game's own surface has it (land_surface_picture.h: M_LandSurface, or
 # M_LandFields with the word "fieldrows"), not in its bare vertex colours; LAND_SURFACE_<number>=... tries another number.
 # LAND_FIELD_LAMPS=1 lights it with the game's own lamps, film sky and grade (Battle/LandDay); LAND_FIELD_HOUR=19 at another hour.
-# LAND_FIELD_BLADES_NEAR=1 paints rice country's patches of rice as the game's tc.Speed.BladesNear lays them (Battle/
-# LandBladesNear.h: lean past the squares within 25 m of the eye) and prints how many are whole and lean in the picture.
+# LAND_FIELD_BLADES_NEAR=1 paints rice country's patches of rice, and the corn's bundles, as the game's tc.Speed.BladesNear
+# lays them (Battle/LandBladesNear.h: lean past the squares within 25 m of the eye) and prints how many of each are whole
+# and lean in the picture.
 # LAND_FIELD_GAPS=1 lists every run of hedgerow 8 m or longer that a man's eye sees over (what is near it, and why).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

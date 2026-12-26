@@ -3940,6 +3940,10 @@ void ALandBattle::LayThings()
 	BladesNearKinds.Reset();
 	BladesNearAsked = LandBladesNear::Asked();
 	BladesWholeTris = BladesLeanTris = 0;
+	BladesCornCopies.Reset();
+	BladesCornWhole.Reset();
+	BladesCornLean.Reset();
+	CornWholeTris = CornLeanTris = 0;
 	bStalksMade = false;
 	// (tc.Speed.QuickField 4: the sample, the kinds' tints and levels and their meshes' buffers over the cores, and only what
 	// Unreal wants on this thread done here; without it the same work in the same order, one piece after another)
@@ -4609,31 +4613,44 @@ void ALandBattle::LayThings()
 			{
 				continue;
 			}
-			ThingMeshes.Add(Mesh);
+			const int32 MeshAt = ThingMeshes.Add(Mesh);
 			++Meshes;
 			// (Speed, tc.Speed.BladesNear, Battle/LandBladesNear.h: a kind that is cards and many thin solid blades, the
 			// paddy's rice. Its own mesh is the lean one, its cards and one blade; the mesh it has today is its twin's,
-			// laid by the carpet in the squares within LandBladesNear::To of the eye, as the corn's shadowed twin is)
+			// laid by the carpet in the squares within LandBladesNear::To of the eye, as the corn's shadowed twin is.
+			// And the corn itself, which has that twin already: its unshadowed mesh lean with 1, whole with 2)
 			UStaticMesh* LeanMesh = nullptr;
-			if (BladesNearAsked != 0 && bClutter && !bStalks && Base != LandField::Base::Wheat && LandBladesNear::Bladed(Shape))
+			const bool bCornLean = bClutter && Base == LandField::Base::Wheat && CornShadowTo > 0.0f && LandBladesNear::ThinBlades(Shape);
+			int32 LeanAt = -1;
+			if (BladesNearAsked != 0 && bClutter && !bStalks && (bCornLean || (Base != LandField::Base::Wheat && LandBladesNear::Bladed(Shape))))
 			{
 				const LandField::BaseMesh LeanShape = LandBladesNear::Lean(Shape);
 				LeanMesh = LeanShape.Near.Tris() < Shape.Near.Tris() ? LandParts::ThingMesh(this, FName(*(Name + TEXT("_LeanMesh"))), LeanShape, Tint, Paint, Leaves, U, Its.Further, bOnBark) : nullptr;
 				if (LeanMesh)
 				{
-					ThingMeshes.Add(LeanMesh);
+					LeanAt = ThingMeshes.Add(LeanMesh);
 					++Meshes;
-					BladesNearKinds.AddUnique(Kind);
-					BladesWholeTris = static_cast<int32>(Shape.Near.Tris() + Shape.Cards.Tris());
-					BladesLeanTris = static_cast<int32>(LeanShape.Near.Tris() + LeanShape.Cards.Tris());
+					if (bCornLean)
+					{
+						CornWholeTris = static_cast<int32>(Shape.Near.Tris() + Shape.Cards.Tris());
+						CornLeanTris = static_cast<int32>(LeanShape.Near.Tris() + LeanShape.Cards.Tris());
+					}
+					else
+					{
+						BladesNearKinds.AddUnique(Kind);
+						BladesWholeTris = static_cast<int32>(Shape.Near.Tris() + Shape.Cards.Tris());
+						BladesLeanTris = static_cast<int32>(LeanShape.Near.Tris() + LeanShape.Cards.Tris());
+					}
 				}
 			}
+			// (the corn's unshadowed mesh: the lean one only with 1; the rice's own mesh is always its lean one)
+			UStaticMesh* OwnMesh = LeanMesh && (!bCornLean || BladesNearAsked == 1) ? LeanMesh : Mesh;
 			// The field's things by hierarchical instancing (each cluster of them takes its own level of detail); the
 			// clutter, laid again and again round the eye, by plain instancing, unshadowed.
 			UInstancedStaticMeshComponent* Copies = bClutter ? NewObject<UInstancedStaticMeshComponent>(this, FName(*Name))
 															 : NewObject<UHierarchicalInstancedStaticMeshComponent>(this, FName(*Name));
 			Copies->SetupAttachment(Root);
-			Copies->SetStaticMesh(LeanMesh ? LeanMesh : Mesh); // (tc.Speed.BladesNear: the rice's own mesh is its lean one)
+			Copies->SetStaticMesh(OwnMesh); // (tc.Speed.BladesNear: the rice's own mesh is its lean one, the corn's with 1)
 			Copies->SetMaterial(0, Paint);
 			if (Leaves && Mesh->GetStaticMaterials().Num() > 1)
 			{
@@ -4676,6 +4693,12 @@ void ALandBattle::LayThings()
 				Copies->SetRemoveSwap();
 				const int32 Index = ClutterCopies.Add(Copies);
 				ClutterCopyOf[Kind * Shades + Shade] = Index;
+				if (bCornLean && LeanMesh)
+				{
+					BladesCornCopies.Add(Index);
+					BladesCornWhole.Add(MeshAt);
+					BladesCornLean.Add(LeanAt);
+				}
 				if (bCornTwin || LeanMesh)
 				{
 					// (GS9: the same corn in a mesh that casts its shadow, for the squares near the eye; tc.Speed.BladesNear:
@@ -4863,6 +4886,9 @@ void ALandBattle::LayThings()
 		UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye (tc.Speed.BladesNear %d): %d kinds of clutter are cards and many thin blades; a patch is %d triangles whole and %d lean; %s"),
 			BladesNearAsked, BladesNearKinds.Num(), BladesWholeTris, BladesLeanTris,
 			BladesNearKinds.Num() == 0 ? TEXT("nothing made here (no rice in this field)") : BladesNearAsked == 1 ? *FString::Printf(TEXT("whole in the squares within %.0f m of the eye"), LandBladesNear::To) : TEXT("every patch held whole"));
+		UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye (tc.Speed.BladesNear %d), the corn: %d unshadowed meshes; a bundle is %d triangles whole and %d lean; %s"),
+			BladesNearAsked, BladesCornCopies.Num(), CornWholeTris, CornLeanTris,
+			BladesCornCopies.Num() == 0 ? TEXT("nothing made here (no corn in this field, or its shadowed twin is off)") : BladesNearAsked == 1 ? *FString::Printf(TEXT("lean past the shadowed squares within %.0f m of the eye"), CornShadowTo) : TEXT("every bundle held whole"));
 	}
 	bStalksShown = false;
 	const double Done = LandParts::Seconds();
@@ -4990,7 +5016,7 @@ void ALandBattle::LayClutter(const FVector2D& EyeAt, const FVector2D& LookAt, bo
 	// (Speed, tc.Speed.BladesNear: turned between 1 and 2, a launch begun with either. The bladed kinds' line moves and
 	// the squares held are marked, as a shell hole marks them, so the carpet lays them again within a second: each patch
 	// that changes mesh is given back and put, nothing else moves. Every half minute the log says what is laid where.)
-	if (BladesNearKinds.Num() > 0)
+	if (BladesNearKinds.Num() > 0 || BladesCornCopies.Num() > 0)
 	{
 		const int32 BladesNow = LandBladesNear::Asked() == 1 ? 1 : 2;
 		if (BladesNow != BladesNearAsked)
@@ -4999,10 +5025,38 @@ void ALandBattle::LayClutter(const FVector2D& EyeAt, const FVector2D& LookAt, bo
 			{
 				Carpet->ShadowTo[static_cast<size_t>(Kind)] = BladesNow == 1 ? LandBladesNear::To : 1.0e9;
 			}
-			Carpet->Mark(EyeAt.X, EyeAt.Y, 96.0);
-			Carpet->Mark(LookAt.X, LookAt.Y, 48.0);
-			UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye turned from %d to %d (tc.Speed.BladesNear): %s"), BladesNearAsked, BladesNow,
-				BladesNow == 1 ? TEXT("whole within 25 m of the eye, lean past it") : TEXT("every patch held whole"));
+			if (BladesNearKinds.Num() > 0)
+			{
+				Carpet->Mark(EyeAt.X, EyeAt.Y, 96.0);
+				Carpet->Mark(LookAt.X, LookAt.Y, 48.0);
+			}
+			// (The corn: no square is laid again and no place moves. Its unshadowed meshes take the other mesh. A mesh
+			// that stands registered and does not move is refused another, so it is taken out, changed and put in again;
+			// its places are the component's own and stay.)
+			int32 Changed = 0;
+			for (int32 Corn = 0; Corn < BladesCornCopies.Num(); ++Corn)
+			{
+				const int32 MeshAt = BladesNow == 1 ? BladesCornLean[Corn] : BladesCornWhole[Corn];
+				UInstancedStaticMeshComponent* Unshadowed = ClutterCopies.IsValidIndex(BladesCornCopies[Corn]) ? ClutterCopies[BladesCornCopies[Corn]].Get() : nullptr;
+				UStaticMesh* Wanted = ThingMeshes.IsValidIndex(MeshAt) ? ThingMeshes[MeshAt].Get() : nullptr;
+				if (!Unshadowed || !Wanted || Unshadowed->GetStaticMesh() == Wanted)
+				{
+					continue;
+				}
+				const bool bStood = Unshadowed->IsRegistered();
+				if (bStood)
+				{
+					Unshadowed->UnregisterComponent();
+				}
+				Unshadowed->SetStaticMesh(Wanted);
+				if (bStood)
+				{
+					Unshadowed->RegisterComponent();
+				}
+				Changed += Unshadowed->GetStaticMesh() == Wanted ? 1 : 0;
+			}
+			UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye turned from %d to %d (tc.Speed.BladesNear): %s; the corn's unshadowed meshes given their %s mesh: %d of %d"), BladesNearAsked, BladesNow,
+				BladesNow == 1 ? TEXT("whole within 25 m of the eye, lean past it") : TEXT("every patch held whole"), BladesNow == 1 ? TEXT("lean") : TEXT("whole"), Changed, BladesCornCopies.Num());
 			BladesNearAsked = BladesNow;
 			BladesNearSaidAt = RealT - 28.0; // (and its count two seconds on, once the squares are laid again)
 		}
@@ -5024,8 +5078,24 @@ void ALandBattle::LayClutter(const FVector2D& EyeAt, const FVector2D& LookAt, bo
 					}
 				}
 			}
-			UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye (tc.Speed.BladesNear %d): %d patches laid whole and %d lean, %d triangles for the %d they were"),
-				BladesNearAsked, Whole, Lean, Whole * BladesWholeTris + Lean * BladesLeanTris, (Whole + Lean) * BladesWholeTris);
+			if (BladesNearKinds.Num() > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye (tc.Speed.BladesNear %d): %d patches laid whole and %d lean, %d triangles for the %d they were"),
+					BladesNearAsked, Whole, Lean, Whole * BladesWholeTris + Lean * BladesLeanTris, (Whole + Lean) * BladesWholeTris);
+			}
+			// (the corn: the bundles in the shadowed twins near the eye, and those in the unshadowed meshes, lean with 1)
+			int32 CornNear = 0, CornFar = 0;
+			for (const int32 Own : BladesCornCopies)
+			{
+				CornFar += Carpet->Count(Own);
+				CornNear += ClutterTwin.IsValidIndex(Own) && ClutterTwin[Own] >= 0 ? Carpet->Count(ClutterTwin[Own]) : 0;
+			}
+			if (BladesCornCopies.Num() > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Land battle: single blades only near the eye (tc.Speed.BladesNear %d), the corn: %d bundles in the shadowed meshes and %d in the unshadowed (%s), %d triangles for the %d they were"),
+					BladesNearAsked, CornNear, CornFar, BladesNearAsked == 1 ? TEXT("lean") : TEXT("whole"),
+					CornNear * CornWholeTris + CornFar * (BladesNearAsked == 1 ? CornLeanTris : CornWholeTris), (CornNear + CornFar) * CornWholeTris);
+			}
 		}
 	}
 	const int32 Copies = ClutterCopies.Num();
