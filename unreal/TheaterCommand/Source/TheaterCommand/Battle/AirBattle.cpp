@@ -2415,6 +2415,7 @@ bool AAirBattle::Open(const FString& Why)
 	}
 	LaySky();
 	TrailsRead(); // (the row "flyGrandTrails", once its day's sky is laid; off, nothing of it runs)
+	TipsRead(); // (the row "flyTipVapor", after the trails whose mesh it shares; off, nothing)
 	LayZenith();
 	LayHazeBand();
 	KeyWarmth = S.Board.StageKey.empty() && !S.Board.Land.empty() ? 6500.0f : 4900.0f;
@@ -5686,6 +5687,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	RoughStep(); // (the row "flyRoughAir": what the gusts and this frame's bursts lay over each aircraft; off, nothing)
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
+	TipsFly(); // (the row "flyTipVapor": who pulls hard enough for vapor off his wingtips, AirBattleTips.cpp; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -9516,6 +9518,40 @@ bool AAirBattle::ShapeFrameOf(const FString& Shape, FString& Kind, FVector& Midd
 	Kind = Found->Kind;
 	Middle = Found->Middle;
 	Fit = Found->Fit;
+	return true;
+}
+
+bool AAirBattle::WingTipsOf(const FString& Shape, FVector& Port, FVector& Starboard) const
+{
+	const AirParts::FShape* Found = AirParts::Shapes().Find(Shape);
+	if (!Found || Found->Points.IsEmpty())
+	{
+		return false;
+	}
+	double Least = 0.0, Most = 0.0;
+	for (const FVector& Point : Found->Points)
+	{
+		Least = FMath::Min(Least, Point.Y);
+		Most = FMath::Max(Most, Point.Y);
+	}
+	// (the middle of what lies in the last fiftieth of each wing: its tip's cap)
+	FVector Sum[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	int32 Many[2] = { 0, 0 };
+	for (const FVector& Point : Found->Points)
+	{
+		const int32 Side = Point.Y < 0.0 ? 0 : 1;
+		if (Side == 0 ? Point.Y <= 0.98 * Least : Point.Y >= 0.98 * Most)
+		{
+			Sum[Side] += Point;
+			++Many[Side];
+		}
+	}
+	if (Many[0] == 0 || Many[1] == 0 || Most <= 0.0 || Least >= 0.0)
+	{
+		return false;
+	}
+	Port = Sum[0] / Many[0];
+	Starboard = Sum[1] / Many[1];
 	return true;
 }
 
