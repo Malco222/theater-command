@@ -62,6 +62,13 @@ namespace LandGrass
 	 * heap's outline). The heap's bGrass says whose picture it is. */
 	void Lay(LandField::Mesh& M, const Wisp& W, int Which, bool bFlip, bool bBoth, const LandField::Rgb8& Root, const LandField::Rgb8& End);
 
+	/** Draws the outer points of a grass's Cards in to the blades of their cells (LandGrassCuts.h), so that the graphics chip
+	 * does not look through the empty air over a clump and at its corners. Each point moves within its own flat part of its
+	 * card, its place on the picture and its light with it: the picture stays, and so do the count of points, the triangles
+	 * and the colours. Called when the base has been measured, for its height and its reach are the whole cards'. A card of
+	 * no outline (a haycock's wisp) stays as it is. */
+	void DrawIn(LandField::Mesh& Cards);
+
 	/** How far round the eye the slabs are laid, metres each way (LandCarpet's EyeHalf is the old clumps', 45), and where
 	 * they melt into the field, so that the ripe corn does not end in a wall: past MeltFrom each clump sinks into the
 	 * ground over MeltOver metres, sooner or later by a number of its own, and none stands at LaidTo. */

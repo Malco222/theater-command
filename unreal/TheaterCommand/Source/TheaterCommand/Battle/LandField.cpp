@@ -12449,6 +12449,8 @@ namespace LandField
 			CornMean = Col{ std::max(0.01, Sum.R / N), std::max(0.01, Sum.G / N), std::max(0.01, Sum.B / N) };
 		}
 		for (BaseMesh& B : Bases) Measure(B);
+		for (BaseMesh& B : Bases)
+			if (B.bGrass) LandGrass::DrawIn(B.Cards);
 		// (what the things men built are made of, for their surface: "wallwork"; without it nothing is said)
 		for (BaseMesh& B : Bases)
 			for (Mesh* One : { &B.Near, &B.Mid, &B.Far, &B.Crown })
