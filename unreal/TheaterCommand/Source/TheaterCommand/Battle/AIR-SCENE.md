@@ -1370,8 +1370,10 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      told by its steps. **What stops it:** computer staffs never bombed by day where his fighters can rise (0 raids in
      168 months), so while the row is on, and only then, an enemy staff gathers fighters on a field in reach and makes
      one great raid by day with what it really has, every three months at most, and only where the fight is open (its own
-     forecast 0.3 to 0.65). BIG RAIDS ONLY stops for that raid or a fight for the sky of its size; EVERY RAID for up to
-     three raids by day a month; the card's tick shows there alone. Esc is LEAVE IT TO THE STAFF. By night next to none of
+     forecast 0.3 to 0.65). BIG RAIDS ONLY stops for that raid, or for a fight for the sky or an ordinary raid by day
+     with 40 aircraft or more a side that is open (late in the war, American bombers with no escort over the Ruhr), at
+     most once in three months all told; EVERY RAID for up to three raids by day a month; the card's tick shows there
+     alone. Esc is LEAVE IT TO THE STAFF. By night next to none of
      his fighters rise, so night raids stay the staff's.
    Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on, every few months END THE MONTH
    stops on "A German raid on Kent" or its like, the battle opens with his side YOURS, and after CONTINUE the month's

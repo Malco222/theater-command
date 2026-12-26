@@ -3,12 +3,12 @@
 // result stands in for the dice once and is booked to the aircraft; no second stop comes for three months; and with
 // TC.scrambleMode at 'never', as the rules open, no such raid comes and nothing of it runs.
 import { afterEach, describe, expect, it } from 'vitest';
-import { DAY_RAID, dayRaid, planGreatRaid } from '../src/campaign/dayraid';
-import { raidField } from '../src/campaign/air';
+import { DAY_RAID, GREAT, dayRaid, planGreatRaid } from '../src/campaign/dayraid';
+import { fly, raidField } from '../src/campaign/air';
 import { fleetsOf, sail, zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
-import { staffOnRaid, type MonthScramble } from '../unreal/TheaterCommand/Rules/scramble-offer';
+import { scrambleOffers, staffOnRaid, type MonthScramble } from '../unreal/TheaterCommand/Rules/scramble-offer';
 import { raidWords } from '../unreal/TheaterCommand/Rules/scramble-demo';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -162,6 +162,56 @@ describe('the month that stops for an enemy raid', () => {
     expect(here.map((r) => r.odds)).toContainEqual(expect.closeTo(sea.R, 9));
     expect(booked(done, o)).toEqual({ ftr: end.after.lost.att.ftr, bmr: end.after.lost.att.bmr, his: end.after.lost.def.ftr });
   }, 120_000);
+});
+
+describe('a big raid by day that is no great one', () => {
+  /** The offers on a war of its own, whose month is only the raids given: the French fleets of the great raid they would fly, half of them or all, and the raid's salt. */
+  function month(raids: { salt: string; half?: boolean }[]) {
+    may();
+    let g = game();
+    const raid = planGreatRaid(g, 'FRA', g.airFleets.filter((f) => f.nat === 'FRA'), (f) => f.ready >= 0).raid!;
+    const ids = raid.fleets.map((f) => f.id), bombers = raid.fleets.filter((f) => f.bmr > 0).map((f) => f.id);
+    const table = scrambleOffers({
+      game: () => g,
+      endMonth: () => {
+        for (const r of raids) fly(g, 'FRA', 'bomb', raid.t, (r.half ? ids.filter((i) => i !== bombers[0]) : ids).map((i) => g.airFleets.find((f) => f.id === i)!), r.salt);
+        g.turn++;
+        return { view: true };
+      },
+      seaLeave: () => null,
+      seaDesk: { fought: () => new Map(), opened: () => {} },
+      before: () => { const w = saveGame(g); return () => { g = loadGame(w)!; return true; }; },
+      after: () => { const held = g; return () => { g = held; }; },
+      airStartOn: () => null,
+    });
+    table.scrambleMode('big');
+    return { table, ids, bombers, war: () => g };
+  }
+
+  it('stops the month under big, and then none does for three months', () => {
+    const { table, ids, war } = month([{ salt: 'lone' }]);
+    const turn = war().turn, { scramble } = table.endMonth() as Answer;
+    expect(scramble).toMatchObject({ kind: 'bomb', nat: 'FRA' });
+    expect(scramble!.id.split(':').pop()).toBe(ids.join('.'));
+    expect(scramble!.bombers).toBeGreaterThanOrEqual(40);
+    expect(war().turn).toBe(turn); // (the war has gone back)
+    expect(table.scrambleLeave(scramble!.id)).toEqual({ view: true });
+    for (let k = 1; k < DAY_RAID.apart; k++) expect((table.endMonth() as Answer).scramble).toBeUndefined();
+  }, 60_000);
+
+  it('makes way for a great one that comes after it in the same month, and does not take its place', () => {
+    for (const raids of [[{ salt: 'lone', half: true }, { salt: GREAT }], [{ salt: GREAT }, { salt: 'lone', half: true }]]) {
+      const { table, ids, bombers } = month(raids);
+      expect(bombers.length).toBeGreaterThan(1);
+      expect((table.endMonth() as Answer).scramble!.id.split(':').pop()).toBe(ids.join('.'));
+    }
+  }, 60_000);
+
+  it('is left to the staff where few rise to meet it', () => {
+    const { table, war } = month([{ salt: 'lone' }]);
+    for (const f of war().airFleets) if (f.nat === 'GER') f.ftr = Math.min(f.ftr, 2);
+    expect((table.endMonth() as Answer).scramble).toBeUndefined();
+  }, 60_000);
 });
 
 describe('the great raid by day', () => {
