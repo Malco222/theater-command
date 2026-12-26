@@ -836,8 +836,11 @@ water", "Make it look great".) A river was a blue paint on the ground's own swel
   is, how solid, how deep the bed) and `Looks` (its colour). `LayRiver` in LandBattle.cpp hands them, the ripples' picture and
   the day's light to `M_LandRiver`, one static mesh of about 9,000 triangles without a shadow.
 - `LandRiverInk.inl` is the water itself, read by the material's Custom node and by the cloud's painter alike: ripples in two
-  sizes carried down the river, a ray turned up off them and followed over `Lies` in 18 steps, the film sky's dome where it
-  meets nothing, the silt and the bed under it, ice with snow on it along the edge on a snow field. The battle has no mirror
+  sizes carried down the river, a ray turned up off them and followed over `Lies` in 18 steps (a step that falls short of the
+  nearest thing, which `LandRiver::SayClear` writes into `Lies`' blue where nothing stands, or over the tallest, is not
+  read: of 26 pictures a point some 11 are left over rice country, 18 on a river between trees, and the water looks the same to
+  the last bit; `Tools/land_field/same_river.sh`), the film sky's dome where it meets nothing, the silt and the bed under it,
+  ice with snow on it along the edge on a snow field. The battle has no mirror
   of its own (no screen-space one either), so the mirror is given as the water's own light, with the ambient occlusion at 0:
   the table's sky light mirrors a room.
 - Where the rules' squares by the water hold houses the bank is a town's (`LandRiver`'s `Quay`): one wall, the ground behind
