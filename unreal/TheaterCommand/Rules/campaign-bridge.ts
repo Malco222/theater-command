@@ -9352,7 +9352,10 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
   try { const row = wokenRow(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // (The same second night.) Where hardly anybody of his has an enemy to fight: the war his campaign still asks for.
-  if (aimSaid && !win && humanUp(s) && !onEve(s)) try { const row = warLeftRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
+  let warLeft = false;
+  if (aimSaid && !win && humanUp(s) && !onEve(s)) try { const row = warLeftRow(s, me); if (row) out.push(row); warLeft = !!row; } catch { /* a campaign without goals */ }
+  // (The same night's Japan.) And where his campaign has a date, waits for a war he has not started, and the day is near.
+  if (!warLeft && !out.some((r) => r.foe) && humanUp(s) && !onEve(s)) try { const row = clockRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
   // A general waiting for a command while a corps he may take has nobody.
   const open = vacant(s, me.id).filter((c) => !c.dead);
   const free = open.length ? waiting(s, me.id).filter((x) => open.some((c) => !whyNotAssign(s, x, c))) : [];
@@ -11009,6 +11012,43 @@ function warLeftRow(s: Game, me: Nation): TodoRow | null {
   if (!row || !foe) return null;
   const kind = `war:${foe}`, old = (todoStood[kind] ?? 0) > TODO_STALE, count = (id: string): number => Math.round(fieldDivisions(s, id));
   return { ...row, late: 'last', chore: old ? 1 : undefined, cls: kind, ...(old ? {} : { stays: true }), tip: `${row.tip} ${upFirst(theName(s, foe))} has ${count(foe)} divisions in the field to your ${count(me.id)}, and ${idle > 0.95 * all ? 'hardly any' : `only ${inWords(Math.ceil((1 - idle / all) * 10 - 1e-9))} in ten`} of yours ${idle <= 0.95 * all && (1 - idle / all) * 10 <= 1 ? 'has' : 'have'} an enemy beside ${idle <= 0.95 * all && (1 - idle / all) * 10 <= 1 ? 'it' : 'them'}.` };
+}
+
+/** So many months before a campaign with a date is decided the list says how long is left, where it hangs on a war he has not started; and it is a row of its own again for the last of them (clockRow). */
+const CLOCK_TOLD = 12, CLOCK_LAST = 3;
+
+/**
+ * (The newcomer's night playtest of 26 December 2026: Japan of August 1941, its southern army gathered on the quays, "Oil for the
+ * fleet" to be decided in nine months, and the list spoke of Chungking alone. Singapore, Manila, Batavia and Palembang stood on
+ * the O page only, and nothing said that the day was near.) His first open campaign that ends on a date, in its last CLOCK_TOLD
+ * months, while a town it asks for is in the hands of a country he is at peace with and no friendship would win it
+ * (`rivals`): how long is left, who holds what, and that the war is his to start. For Japan also how its southern army
+ * stands. A row of its own for three months and in the last CLOCK_LAST, and one of the standing jobs at the foot between.
+ */
+function clockRow(s: Game, me: Nation): TodoRow | null {
+  if (!NIGHT.clock) return null;
+  for (const key of ['short', 'long'] as GoalKey[]) {
+    const goal = goalOf(s, me.id, key);
+    if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
+    const left = goalEndsIn(s, me.id, goal) - s.turn + 1;
+    if (left < 1 || left > CLOCK_TOLD) return null;
+    const by = new Map<string, string[]>();
+    for (const c of goalChecks(s, me.id, goal)) {
+      const r = !c.done && (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined ? s.regions[c.place] : undefined;
+      if (r && s.nations[r.ctrl]?.alive && !atWar(s, me.id, r.ctrl) && !allied(s, me.id, r.ctrl)) by.set(r.ctrl, [...(by.get(r.ctrl) ?? []), r.name]);
+    }
+    const foes = [...by.keys()], may = new Set(declarable(s));
+    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm])))) return null;
+    const old = (todoStood.clock ?? 0) > TODO_STALE && left > CLOCK_LAST, months = left === 1 ? '1 MONTH' : `${left} MONTHS`;
+    const held = listOf(foes.map((id) => `${listOf(by.get(id)!)} (${theName(s, id)})`)), v = seatView(s), south = ROADS.seat.says;
+    const army = !v ? '' : ` ${parleyWords(v.state === 'idle' ? south.clockIdle : v.state === 'gathering' ? south.clockGathering : south.clockGathered, { title: south.title })}`;
+    return {
+      k: 'page:goals', t: `${key.toUpperCase()} CAMPAIGN: ${months} LEFT`, cls: 'clock', offer: true, ...(old ? { late: 'last', chore: 1 } : { stays: true }),
+      tip: `The ${GOAL_NAME[key]}, ${goal.title}: ${goal.text} This is ${left === 1 ? 'its last month' : `decided in ${left} months`}, and you are at peace with those who hold what it still asks for: ${held}. That war is yours to start: open DIPLOMACY, which says what it would cost before you choose.${army}`,
+      said: `your ${GOAL_NAME[key]} has ${left === 1 ? 'one month' : `${left} months`} left and waits for a war that is yours to start (DIPLOMACY)`,
+    };
+  }
+  return null;
 }
 
 /**

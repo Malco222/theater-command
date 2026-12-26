@@ -21,4 +21,6 @@ export const NIGHT = NIGHT_ as {
   beachfleet: boolean;
   /** SEND THEM BY SEA offers a foothold with a road to the enemy's capital the next corps while it has room (seareserves.ts). */
   foothold: boolean;
+  /** The chief's list says how many months a campaign has left while it waits for a war that is his to start (campaign-bridge.ts clockRow). */
+  clock: boolean;
 };

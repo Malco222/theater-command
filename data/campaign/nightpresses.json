@@ -7,5 +7,6 @@
   "generals": true,
   "sappersalong": true,
   "beachfleet": true,
-  "foothold": true
+  "foothold": true,
+  "clock": true
 }
