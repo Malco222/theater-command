@@ -1,7 +1,7 @@
 """Cuts out of the game's own files what armies_test.cpp cannot compile whole: cut.py <Source/TheaterCommand> <out folder>
 
 cut_actor.cpp  the functions of CampaignMapActor.cpp that an army's place and its ground come from
-plan.inc       FTheaterTroopPlan, which CampaignTrueArmies.cpp keeps to itself (empty before that file was written)
+plan.inc       FTheaterTroopPlan and FTheaterTroopWalk, which CampaignTrueArmies.cpp keeps to itself (empty before that file was written)
 """
 import os
 import re
@@ -37,4 +37,5 @@ with open(f"{out}/cut_actor.cpp", "w") as cut:
 
 armies = f"{source}/Campaign/CampaignTrueArmies.cpp"
 with open(f"{out}/plan.inc", "w") as plan:
-    plan.write(body(open(armies).read(), r"^struct FTheaterTroopPlan$") + ";\n" if os.path.exists(armies) else "")
+    for name in ("Plan", "Walk") if os.path.exists(armies) else ():
+        plan.write(body(open(armies).read(), rf"^struct FTheaterTroop{name}$") + ";\n")

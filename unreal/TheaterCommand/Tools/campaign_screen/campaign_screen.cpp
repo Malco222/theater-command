@@ -198,13 +198,24 @@ namespace
 			Pointer = To;
 			Hand->Pointer = To;
 		}
+		// (As the Mac tells it to Slate: a second click soon enough on the same spot comes as a double click, a third as a click again.)
+		static constexpr double TwiceWithin = 0.4;
+		double ClickedAt = -1;
+		FSlateVec ClickedOn = {-1000, -1000};
+		FKey ClickedWith;
 		void Click(const FSlateVec& At, const FKey& Which)
 		{
 			FSlateApplication& App = FSlateApplication::Get();
 			Move(At);
 			Frame();
 			Frame();
-			App.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0, At, At, App.Held, Which, 0, FModifierKeysState()));
+			const FPointerEvent Down(0, At, At, App.Held, Which, 0, FModifierKeysState());
+			const bool bTwice = ClickedAt >= 0 && GClock - ClickedAt < TwiceWithin && Which == ClickedWith && std::abs(At.X - ClickedOn.X) < 4 && std::abs(At.Y - ClickedOn.Y) < 4;
+			ClickedAt = bTwice ? -1 : GClock;
+			ClickedOn = At;
+			ClickedWith = Which;
+			if (bTwice) App.ProcessMouseButtonDoubleClickEvent(nullptr, Down);
+			else App.ProcessMouseButtonDownEvent(nullptr, Down);
 			Frame();
 			App.ProcessMouseButtonUpEvent(FPointerEvent(0, At, At, App.Held, Which, 0, FModifierKeysState()));
 			Frame();
@@ -272,7 +283,7 @@ namespace
 				Frame();
 				Words(Folder + "/" + TCHAR_TO_UTF8(*Rest) + ".txt");
 			}
-			else if (Verb == TEXT("press") || Verb == TEXT("hover") || Verb == TEXT("press-right"))
+			else if (Verb == TEXT("press") || Verb == TEXT("hover") || Verb == TEXT("press-right") || Verb == TEXT("press-twice"))
 			{
 				Frame();
 				if (!Find(Rest, F) && !Find(Rest, F, true))
@@ -283,7 +294,8 @@ namespace
 				const FSlateVec At((F.Seen.Left + F.Seen.Right) / 2, (F.Seen.Top + F.Seen.Bottom) / 2);
 				if (!F.bOn) std::printf("  grey: %s\n", TCHAR_TO_UTF8(*F.Words));
 				if (Verb == TEXT("hover")) Move(At);
-				else Click(At, Verb == TEXT("press") ? EKeys::LeftMouseButton : EKeys::RightMouseButton);
+				else Click(At, Verb == TEXT("press-right") ? EKeys::RightMouseButton : EKeys::LeftMouseButton);
+				if (Verb == TEXT("press-twice")) Click(At, EKeys::LeftMouseButton); // (where the button lay, whatever lies there now)
 				Wait(0.2);
 			}
 			else if (Verb == TEXT("move")) Move({Number(0, 0), Number(1, 0)});

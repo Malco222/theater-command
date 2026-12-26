@@ -188,3 +188,11 @@ describe('the picture steps', () => {
     expect(notes).toEqual(steps.map((_, i) => i + 1));
   });
 });
+
+describe('the last line of the army\'s card', () => {
+  it('folds where the orders do, the brass words before it counted: BY SEA with islands too small for the army ran off the screen', () => {
+    const foot = between(hud, 'SAssignNew(FootLead, STextBlock)', '// The reminder of the controls');
+    expect(foot).toContain('return Info ? Info->Hint : FText::GetEmpty();');
+    expect(between(foot, '.WrapTextAt_Lambda(', '})')).toContain('OrdersRoom() - Lead');
+  });
+});

@@ -184,7 +184,10 @@ function inReach(g: Game, me: string, id: number, most: number): number {
 function askOf(g: Game, nat: string, need: number, sure = false): PledgeTerm | null {
   const out: { x: PledgeTerm; v: number }[] = [], me = g.human!, wants = wantsOfYou(g, nat);
   // (`sure`: after a call the war overtook, what no month's fighting can overtake.)
-  const goods = sure ? wants.find((x) => x.kind === 'goods') : undefined;
+  // (And of a small country, whatever it has that is of some use: a pretend Romania's money was worth too little to
+  // Germany for a letter, so Germany's second call asked for troops at Warsaw, and the enemy stood in Warsaw on the day
+  // it came, as its first call, for an attack on Volhynia, had been overtaken the month before.)
+  const goods = sure ? wants.find((x) => x.kind === 'goods') ?? wantsOfYou(g, nat, true).find((x) => x.kind === 'goods') : undefined;
   if (goods) return goods;
   for (const x of wants) out.push({ x, v: offerWorth(g, nat, x) + (x.kind === 'strike' ? 1.5 : 0) });
   for (const T of threatsTo(g, nat).slice(0, 3)) {
@@ -275,7 +278,11 @@ export function callWords(g: Game, l: AllyLetter): string {
   const book = g.goodname?.blow ?? -1;
   if (last < 0 && book > 0 && book < reach) last = book;
   const began = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
-  const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - reach);
+  // (No blow of his at all that the book knows of, in a war older than the fights that are kept: the months are counted from
+  // the war's first day, as his page counts them. A pretend Greece read "no blow at an enemy of your alliance for 13 months"
+  // on its page and, a month on, "your army has not attacked in 8 months" in Britain's letter. A blow the book knows inside
+  // the kept months was no attack by land, so there the letter still speaks of the months the fights can vouch for.)
+  const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - (book >= reach ? reach : Math.max(1, began)));
   const quiet = `your army has not attacked ${ago < 0 ? 'at all' : ago > 11 ? 'in more than a year' : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
   const before = (g.goodname?.deeds ?? []).some((d) => (d.kind === 'silent' || d.kind === 'refused') && d.to?.includes(l.nat));
   return `${letDown(g, l.nat) ? 'You have let me down before. ' : before ? 'I am asking again. ' : ''}${front}, and ${quiet}. ${askWords(g, l.asks[0])}.`;

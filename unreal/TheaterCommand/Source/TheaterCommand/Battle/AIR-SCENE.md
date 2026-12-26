@@ -5350,6 +5350,8 @@ with what they send (nothing of it is in any recording today, so every golden st
      (The first draft had the eye slacken behind him instead and drift up to them: drawn, it was eleven seconds of looking down on small bombers.)
    Only for a formation of five bombers or more, where someone is truly going in at one of them (his way passes her within 350 m). From beside her the eye tries three distances, six heights and six ways round, and takes the
    first with the sun behind it, no cloud between and no other aircraft near.
+   Nor is a place taken in the smoke of a bomber who burns, hers among them (Battle/AirLee.h, 26 December 2026: item 212 has the measure): over Alsace the eye was put 62 m behind a burning Heinkel, 13 m off her path, and there was nothing but black smoke
+   in the middle of the picture for four and a half seconds, she inside it. Now it stands abreast of her, and the same smoke streams off behind her across the picture.
    Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
    Nor is it begun while the crew of a bomber going down is about to jump and theirs is still to be filmed (item 185; AirBailFilm::Waits, Show::CrewsToLeave): fighters go in again, those men jump once. (Over Bremen it began as such a bomber fell
    and had the camera as her crew left, and the battle had no other: found with the three films on together, 26 December.)
@@ -5381,6 +5383,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
    15; sooner where all but nothing is behind her. Which of the squadron it holds (AirHold) counts by the same: the one with the battle behind her.
    His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails (but for where item 212 begins on one); so are the films' own shots, the ships', the guns' and the parachutes'.
+   And the fighter held stays in the picture (AirView::Keep, 26 December 2026, the film critic's sheet of that day, find A14: "the nearest fighter slides behind the caption and out of the picture"). The look is on the middle of her and those about her,
+   and she herself, who turns hardest, was out of the picture 6 to 16 % of the time over eleven recorded raids and out of it or at its edge 12 to 29 %. Past the inner half of it the look now goes along with her, softly: 0 to 2 % and 1 to 7 %, and at four and ten
+   times the pace a third to a half of what it was. Over to another of her squadron it goes at a walk; whole at once on a cut. Nothing of it over a formation.
    Off: -TheaterAirNoFightView; for a run: -TheaterAirFightView. With the row off AirHold's sums are the same to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "The camera looks into the fight" (flyFightView) on: ..."; each going round at Verbose.
    Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
@@ -5433,6 +5438,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    **It goes where the guns are firing** (AirRoam::Press, 26 December 2026): over 23 recorded raids 69 in a hundred of its pictures beside a formation, and 68 of one that flies past, had no gun firing in them. The bombers with an enemy fighter going in at them, who
    will be within 600 m in 2.6 air seconds, and those within 160 m of them, are looked at first now, and a picture of them counts for up to twice as much; and an attack about to begin is gone to from seven seconds of his own picture on, not thirteen. With fire in
    them: beside a formation 41 for 31, flying past 43 for 32, the whole fight 45 for 41, and a quarter more chases; where nobody fires in the picture, in most cases no gun was firing in the whole sky.
+   And with nobody at the bombers it goes to the fighters first (PressSome, the same day, the film critic's find A13: "the whole fight" was calm bombers with not a gun firing): behind one who is after another, or the two of them from the side, before beside a formation,
+   ahead of it or about it. Over twenty raids a fifth of its pictures were calm bombers, no fighter in them and no fire, now a sixth; the rest of those are while nobody is fighting anywhere. Tried and left out, each worth nothing: looking further ahead for an attack
+   (five air seconds for 2.6), a fight between fighters for "the whole fight", and leaving a calm picture early for an attack that begins elsewhere.
+   **It stays out of the smoke** (Battle/AirLee.h, 26 December 2026): a bomber on fire who flies on leaves black smoke along her path, and beside a formation over Bremen the eye flew ten metres deep in it for eight seconds, two thirds of the middle of the
+   picture black. Measured over 11 raids full of burning bombers: 10 to 20 m off her path and less than 100 m behind her it hides two thirds of the middle of the picture, from 20 m on next to nothing. So no place is taken within 24 m of the path of one who burns
+   (and 4 more for each 100 m behind her), for the four air seconds until it has thinned, whoever she is; but for a fall it goes down with (Down), whose smoke is what there is to see. It is rare: before, 22 in some 35,500 half seconds of 34 raids were hidden, and
+   nine of those the first attack of one raid; after, none stays hidden for two seconds.
    **Down with dive bombers it cuts** (AirHold::OtherAways; found and mended by the thread that tests the air battles, 26 December 2026): a group of them is strewn over two kilometres of height, and within one group nothing cut, so when those it was on went down on
    the ships the picture swept 1.9 km across an empty sky in a second and a half (the China Fleet, March 1944; 11 such sweeps in 48 strikes). With none of those it was on a frame ago in it, and their middle more than one and a half times its own distance away, it is a cut.
    **In a battle of fighters alone his own picture is a glance** (SpecksHomeS, SpecksAnyS; 26 December 2026): the strategy camera shows a squadron of fighters with the most of the fight about it, from some 200 m, 60 to 100 pixels of 1280 the largest. Painted, a
@@ -5554,6 +5566,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    three times as many bursts over a long raid (London 2,602 for 930), inside the most tracers drawn at once.
    Looks only. Off: -TheaterAirNoPassFire; for a run: -TheaterAirPassFire. Off, the show is as before to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "Fighters fire on every pass" (flyPassFire) on: ...".
+   With the row, what all that fire looks like is finer too (Content/Effects/battle-fx-air-fine.json, laid last on both kits; the film critic's sheet of 26 December, A8, A10, A15): a far bullet is a thin streak and not a pale dot (one_fan_px 2.4 for 4, half as
+   long again); a hit or dead engine's smoke streams off in one torn trail, where seen from below its billows did not meet and it hung as a string of beads (film_long); a burning one's is thick and thin by turns, where it was a plait (smoke_heave); a holed
+   radiator's white vapour begins from nothing at the engine, where it began in a square end across the cowling (young_s). As many pieces are drawn as before. Off, the file is not laid and the kits draw to the byte as before (a raid of 436 pictures compared).
+   Tests: air_engine_smoke_test, part I. Look for: a bomber with a dead engine seen from below or abeam. Wrong: a burning engine's billows smeared into long streaks close up.
    Tests: air_pass_fire_test (raids flown with it on and off: silent passes, falls, hits seen, nobody through a bomber, off to the byte), and the scene's side from its source. Look for, on the Mac: a long raid's second half, riding with a bomber: fighters that come
    in firing and gunners that answer. Wrong: tracers through a bomber that take no effect, a fighter flown through one, a slower picture than a run with -TheaterAirNoPassFire.
 

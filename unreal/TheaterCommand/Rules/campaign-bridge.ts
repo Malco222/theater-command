@@ -3325,8 +3325,9 @@ function load(text: string) {
   // war in play is kept until the other lies whole, and is put back where it does not: a save that cannot be read.)
   const was = { g, begun, swapAsked, wreckAsked, offersAsked, fallenNation, todoStood, idleOpen, planMonth, lastMonth, lastReel, monthBook, lastCard, quietRun, quietMark, quietCard };
   try {
-    // (A war saved on Europe and the Americas is never laid over the whole world by the player's CONTINUE or LOAD.)
-    const loaded = crossesToWhole(text) ? null : loadGame(text);
+    // (A war saved on Europe and the Americas is never laid over the whole world by the player's CONTINUE or LOAD: loadGame
+    // refuses it itself, form A4. Asked of crossesToWhole first, the whole text was read twice.)
+    const loaded = loadGame(text);
     return loaded && layLoaded(loaded);
   } catch {
     ({ g, begun, swapAsked, wreckAsked, offersAsked, fallenNation, todoStood, idleOpen, planMonth, lastMonth, lastReel, monthBook, lastCard, quietRun, quietMark, quietCard } = was);

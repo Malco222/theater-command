@@ -18,6 +18,10 @@ spread() { # <folder of Source/TheaterCommand> <out folder> <flags>
   SOURCES=("$HERE/spread_test.cpp" "$2/cut/spread_actor.cpp")
   if [ -f "$1/Campaign/CampaignPiecesSpread.cpp" ]; then SOURCES+=("$1/Campaign/CampaignPiecesSpread.cpp"); fi
   if [ -f "$1/Campaign/CampaignTrueShipsMap.cpp" ]; then SOURCES+=("$1/Campaign/CampaignTrueShipsMap.cpp"); fi
+  if [ -f "$1/Campaign/CampaignSeaFights.cpp" ]; then # (no battle at sea is seen here: Tools/map_fight tests those)
+    printf '%s\n' '#include "Campaign/CampaignMapActor.h"' 'bool ACampaignMapActor::IsInSeaFight(int32) const { return false; }' 'void ACampaignMapActor::KeepSeaFleets() {}' > "$2/cut/no_sea_fight.cpp"
+    SOURCES+=("$2/cut/no_sea_fight.cpp")
+  fi
   build spread_test "$@"
 }
 

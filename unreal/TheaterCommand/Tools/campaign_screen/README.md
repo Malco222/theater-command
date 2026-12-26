@@ -29,6 +29,7 @@ A line each; `#` begins a remark.
 | `shot NAME` | a picture and its words |
 | `words NAME` | the words alone |
 | `press WORDS` | clicks the button that says so (`press-right`: with the right button) |
+| `press-twice WORDS` | a double click on it, as the Mac makes one: 0.2 s apart on the same spot, whatever lies there by then. Two `click X Y` steps on one spot do the same; two `press` steps lie further apart and stay two clicks |
 | `hover WORDS` | lays the pointer on it |
 | `move X Y`, `click X Y [right]`, `wheel N` | the pointer, in the window's real pixels |
 | `key NAME` | a key, by Unreal's name for it: `Enter`, `Escape`, `SpaceBar`, `R` |

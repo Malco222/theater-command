@@ -21,7 +21,7 @@ import { harbourShut } from './neutralports';
 import { NIGHT } from './nightpresses';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
 import { gatherHere } from './round';
-import { seaLook, seaMarchTo, seaMarches, type SeaLook, type SeaMarch } from './seamarch';
+import { seaLook, seaMarchTo, type SeaLook, type SeaMarch } from './seamarch';
 import type { Corps, Game, Region } from './types';
 
 /** A crossing on which more than this share of a force would be caught at sea is not offered here: he can still order it on the map. */
@@ -139,20 +139,25 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0 && (!fed || !!fed[f.region])).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), foot: mine(f) && heads.has(f.region), send: [] as SeaWay[] }));
   const want = (x: (typeof places)[number]): number => x.f.weight / (weigh(x.f.held) + weigh(x.f.coming) + weigh(x.send.map((w) => w.c)) + 1);
   // (One look at the map for corps of one kind in one place: what the ships can do for one they can do for the next.)
-  // (`by`: the places a road leads to as well, by ship from a harbour near it.)
-  const looks = new Map<string, { c: Corps; ground: ReturnType<typeof farGround>; sea: SeaLook; by?: Map<number, number>; ways: Map<string, SeaMarch | null> }>();
+  // (`near`: the places a road leads to as well, by ship from a harbour near it.)
+  type Ground = ReturnType<typeof farGround>;
+  const looks = new Map<string, { c: Corps; ground: Ground; sea: SeaLook; near?: { ground: Ground; sea: SeaLook }; ways: Map<string, SeaMarch | null> }>();
   const look = (c: Corps): NonNullable<ReturnType<typeof looks.get>> => {
-    const key = `${c.reg}|${c.kind}|${c.ap}`;
+    const key = `${c.reg}|${c.kind}|${c.ap}|${c.apMax}`;
     let l = looks.get(key);
     if (!l) { const ground = farGround(g, c); looks.set(key, (l = { c, ground, sea: seaLook(g, c, ground), ways: new Map() })); }
     return l;
+  };
+  const nearBy = (l: ReturnType<typeof look>): { ground: Ground; sea: SeaLook } => {
+    if (!l.near) { const ground = nearGround(l.c, l.ground); l.near = { ground, sea: seaLook(g, l.c, ground) }; }
+    return l.near;
   };
   /** The months to a place by ship, where that is the way an order would take (marches.ts seaGround). */
   const monthsTo = (c: Corps, to: number): number | undefined => {
     const l = look(c), road = l.ground.get(to);
     if (!road) return l.sea.months(to);
     if (marchMonths(c, road.cost) <= SEA_SPARES + 1) return undefined;
-    const n = (l.by ??= seaMarches(g, c, nearGround(c, l.ground))).get(to);
+    const n = nearBy(l).sea.months(to);
     return n !== undefined && n + SEA_SPARES <= marchMonths(c, road.cost) ? n : undefined;
   };
   /**
@@ -171,11 +176,11 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const wayTo = (c: Corps, to: number): SeaWay | null => {
     const l = look(c), n = monthsTo(c, to), shut = new Set<number>();
     if (n === undefined || n > SEA_FAR) return null;
-    const on = l.ground.has(to) ? nearGround(c, l.ground) : l.ground;
+    const on = l.ground.has(to) ? nearBy(l) : l;
     for (;;) {
       const key = `${to}|${[...shut].join()}`;
       let way = l.ways.get(key);
-      if (way === undefined) l.ways.set(key, (way = c === l.c && on === l.ground && !shut.size ? l.sea.to(to) : seaMarchTo(g, c, to, on, undefined, shut)));
+      if (way === undefined) l.ways.set(key, (way = c === l.c && !shut.size ? on.sea.to(to) : seaMarchTo(g, c, to, on.ground, undefined, shut)));
       if (!way || way.risk >= SEA_SAFE || way.arrives > SEA_FAR) return null;
       const p = full(c, way);
       if (p < 0) return { c, way, months: way.arrives };

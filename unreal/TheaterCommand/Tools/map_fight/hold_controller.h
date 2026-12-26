@@ -4,6 +4,7 @@
 #pragma once
 #include "Campaign/CampaignFights.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignSeaFights.h"
 #include "Campaign/CampaignView.h"
 #include "Campaign/EnemyMoves.h"
 #include "Campaign/TheaterSpeed.h"
@@ -107,6 +108,10 @@ public:
 	static double ShareLost(const FString& Note, const TCHAR* After, double Unsaid);
 	bool HoldLanding(int32 RegionId, const FLandingResult& Result);
 	void TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen); // (hold_test.cpp's too)
+	bool HoldSeaFight(const FString& Action, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
+	void AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras); // (hold_sea_test.cpp's)
+	void ClosePage() { bPage = false; }
+	bool bTellsSeaFight = false, bSawSeaFight = false;
 	void TickFightHeld();
 	void TellHeldFight(bool bAtOnce);
 	void TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen); // (hold_test.cpp's: what it was told, and when)

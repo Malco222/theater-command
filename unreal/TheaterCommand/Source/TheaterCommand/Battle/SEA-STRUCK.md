@@ -72,7 +72,7 @@ Until 25 December the light guns stood as their models' maker had set them, and 
 
 ### Every other gun turns and fires (`seasideguns`, `flyShipSideGuns`)
 
-A battleship's or a cruiser's second battery (22 ships, 178 mountings, 90 to 203 mm) stood as the models' makers had set it and never fired; the heavy rounds at aircraft flashed at places on her deck where no gun need be. The main turrets have always trained within their real stops (`Battle/ShipTurrets.h`).
+A battleship's or a cruiser's second battery (23 ships, 194 mountings, 90 to 203 mm) stood as the models' makers had set it and never fired; the heavy rounds at aircraft flashed at places on her deck where no gun need be. The main turrets have always trained within their real stops (`Battle/ShipTurrets.h`).
 
 - `gunmounts.py` measures them as it does the light guns (the list `second` in the same files). A gun in a casemate sweeps 100 degrees, one in an open turret 150 to 280, and none points through her own upper works. A gun whose maker laid its barrels in the shield of the next one swings out through it with its barrels lifted (`FreeFromRest`).
 - `Battle/ShipSideGuns.h` (plain C++) is what they fire at: the nearest enemy ship on their own side within 9 or 12 km, a destroyer before a big ship, while her main guns are in the fight. A round leaves only when the barrels are within three degrees of her: every 4 seconds for a 5-inch gun, 8.5 for a 6-inch, 17 for an 8-inch. They train at 4 to 20 degrees a second.
