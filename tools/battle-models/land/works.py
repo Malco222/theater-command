@@ -78,15 +78,17 @@ class Works(Shop, Gear, Fittings):
         self.lathe(at, Z, [(0.003, 0.0), (0.003, r - 0.05)], "black", self.n(40, 12), part=part)
 
     def running(self, xs, r, ty, sprocket, idler, rollers=(), wheel=None, track=None, drive="front", top_on_wheels=False, per_axle=None,
-                sprocket_kw=None, idler_kw=None, roller_kw=None, wheel_z=None, wheel_parent=None, sprung=None):
+                sprocket_kw=None, idler_kw=None, roller_kw=None, wheel_z=None, wheel_parent=None, sprung=None, raised=None):
         """Both sides' running gear in one go: road wheels at `xs` (radius r, track centre `ty` out from the middle),
         the sprocket and idler as (x, z, r), return rollers as (x, z, r), and the track round them all. `drive` says
         which end the sprocket is at. With no rollers and `top_on_wheels`, the top run lies on the road wheels.
         `per_axle(i)` gives extra road-wheel settings for axle i (interleaved wheels alternate). `wheel_parent(letter, i)`
         names the part a road wheel hangs from (a sprung arm of its own, made before this is called) in place of the vehicle.
         `sprung` (down, up), metres: every road wheel hangs from a part of its own (`axle_<l><n>`) that slides up and down
-        on its spring by that much, and the file's `suspension` table lists them, so a game can work each wheel over the ground."""
+        on its spring by that much, and the file's `suspension` table lists them, so a game can work each wheel over the ground.
+        `raised` {axle: metres}: wheels that hang clear of level ground (the first and last of a long row)."""
         wheel = dict(wheel or {})
+        raised = raised or {}
         track = dict(track or {})
         z = r if wheel_z is None else wheel_z
         table = []
@@ -99,10 +101,10 @@ class Works(Shop, Gear, Fittings):
                 hangs = wheel_parent(letter, i) if wheel_parent else "vehicle"
                 if sprung and not wheel_parent:
                     hangs = f"axle_{letter}{i + 1}"
-                    self.part(hangs, "vehicle", (x, s * ty, z), slide=(0, 0, 1), slide_limits=[-sprung[0], sprung[1]], axis=Y, kind="slide",
+                    self.part(hangs, "vehicle", (x, s * ty, z + raised.get(i, 0.0)), slide=(0, 0, 1), slide_limits=[-sprung[0], sprung[1]], axis=Y, kind="slide",
                               note="a road wheel's spring: + lifts the wheel (metres)")
                     table.append({"part": hangs, "wheel": f"wheel_{letter}{i + 1}", "side": "left" if s > 0 else "right", "x": round(x, 3), "limits": [-sprung[0], sprung[1]]})
-                self.road_wheel(f"wheel_{letter}{i + 1}", hangs, x, s * ty, z, r, s, **kw)
+                self.road_wheel(f"wheel_{letter}{i + 1}", hangs, x, s * ty, z + raised.get(i, 0.0), r, s, **kw)
                 self.use("vehicle")
         if table:
             self.m.info.setdefault("file", {})["suspension"] = {
@@ -116,7 +118,7 @@ class Works(Shop, Gear, Fittings):
             for i, (x, zz, rr) in enumerate(rollers):
                 self.roller(f"roller_{letter}{i + 1}", "vehicle", x, s * ty, zz, rr, s, **(roller_kw or {}))
             front, rear = (sprocket, idler) if drive == "front" else (idler, sprocket)
-            ground = [(x, z, r) for x in sorted(xs)]
+            ground = sorted((x, z + raised.get(i, 0.0), r) for i, x in enumerate(xs))
             if rollers:
                 top = sorted([tuple(q) for q in rollers], key=lambda q: -q[0])
             elif top_on_wheels:

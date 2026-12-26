@@ -67,6 +67,9 @@ if [ -n "${SEA_ADMIRAL_PICTURES:-}" ]; then
 34-night-sight night-few-sight* 1440 900 night
 35-night-silent night-few-silent-moon-tips* 1440 900 night
 36-night-guns night-few-guns* 1440 900 night
+37-watching fight-few-rest+ 1440 900 day
+38-watching-torpedo torpedo-few-rest+ 1440 900 day
+39-watching-closing closing-rest 1440 900 day
 MOMENTS
   exit 0
 fi

@@ -94,6 +94,7 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 	// (the filmed sheet where the kit has its film of water, else the kit's low spurts)
 	Core.SetSprayRow(Kit->HasFilmWater());
 	Core.Step(Now, Hulls, Show.Eye.X, Show.Eye.Y, W, bSkip, Calls);
+	bHitsGiven = Waves == nullptr;
 	if (Waves)
 	{
 		Waves->TakeHits(Hits);
@@ -143,12 +144,22 @@ void FHeavyWeather::Ice(AAirStage* Stage, const SeaShow::Field& Board, double Wi
 	UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(ShipIce::Line(Frost, Board.Month).c_str()));
 }
 
+void FHeavyWeather::HitsOf(TUniquePtr<FHeavyWeather>& Held, double Now, std::vector<HullSea::Hit>& Out)
+{
+	Out.clear();
+	if (Held && Held->SteppedAt == Now && !Held->bHitsGiven)
+	{
+		Out = Held->Hits;
+		Held->bHitsGiven = true;
+	}
+}
+
 void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
-                           const TMap<int32, double>& DrawnLong)
+                           const TMap<int32, double>& DrawnLong, bool bFilmed, std::vector<SeaDeluge::Fall>* Told)
 {
 	using namespace HeavyWeatherParts;
 	const double High = Kit && Stage && Kit->HasFilmFling() ? SeaDeluge::HighOf(Row) : 0.0;
-	if (!(High > 0.0) || FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM))
+	if (!(High > 0.0) || (!bFilmed && FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM)))
 	{
 		return;
 	}
@@ -174,6 +185,10 @@ void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const Se
 			if (Stage->DeckUnder(World(F.X, F.Y, 0.0, UnitsPerMetre), Deck))
 			{
 				Kit->WaterAboard(Deck, Goes, static_cast<float>(F.After), static_cast<float>(F.High));
+				if (Told)
+				{
+					Told->push_back(F);
+				}
 			}
 		}
 	}

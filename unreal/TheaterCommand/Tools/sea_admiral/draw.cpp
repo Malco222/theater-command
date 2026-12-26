@@ -131,6 +131,9 @@ int main(int N, char** V)
 	std::string Moment = V[3];
 	const bool bNight = !Moment.empty() && Moment.back() == '*', bAdmiral = bNight || (!Moment.empty() && Moment.back() == '+');
 	if (bAdmiral) Moment.pop_back();
+	// ("-rest" at its end: with the row "stepback", and he has touched nothing for nine seconds since)
+	const bool bSitsBack = Moment.size() > 5 && Moment.compare(Moment.size() - 5, 5, "-rest") == 0;
+	if (bSitsBack) Moment.resize(Moment.size() - 5);
 	// (the fleets: "-few" two small lines, "-18" eighteen pieces a side, else the largest)
 	const bool bSmall = Moment.find("few") != std::string::npos, bEighteen = Moment.find("-18") != std::string::npos;
 	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : bEighteen ? 7 : 5, Moment == "after" ? 3 : Moment.compare(0, 5, "chase") == 0 ? 1 : Moment.find("moon") != std::string::npos ? 4 : 7, true, bAdmiral, bNight);
@@ -324,6 +327,11 @@ int main(int N, char** V)
 	else { std::fprintf(stderr, "no moment %s\n", Moment.c_str()); return 2; }
 	// (the names slide to their places: let them)
 	if (Moment != "film" && Moment != "ride") for (int I = 0; I < 12; ++I) S.Look(0.05);
+	if (bSitsBack)
+	{
+		S.D.StepsAside(true);
+		for (int I = 0; I < 190; ++I) S.Look(0.05);
+	}
 	const Sheet& P = S.Look(0.001);
 	Write(S, P, V[6]);
 	std::printf("%s: %zu things, t %.0f, %d orders, %d refused\n", Moment.c_str(), P.Items.size(), S.T, S.Orders, S.Refused);

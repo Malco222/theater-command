@@ -1,0 +1,3 @@
+normandy-1944.json run 0: 12546 frames, 81 cuts, 4494da56b071a52e
+normandy-1944.json run 1: 12546 frames, 80 cuts, 88a1cb8fb05293be
+normandy-1944.json run 2: 16842 frames, 108 cuts, b368c9d15e2cc313

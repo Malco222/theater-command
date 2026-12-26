@@ -5,6 +5,7 @@
 #include "Battle/ShipLooks.h"
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
 #include "Battle/SeaFlags.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipGunPlaces.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
@@ -33,8 +34,11 @@ class UProceduralMeshComponent;
 class UTheaterStillMesh;
 namespace ShipCrew
 {
+	struct DoorNow;
+	struct Foreseen;
 	struct GunHand;
 	struct Plan;
+	struct Runner;
 }
 namespace AirGround
 {
@@ -483,6 +487,15 @@ public:
 	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
 	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
 	void LightOil(int32 Id, double Now);
+	/** How a ship goes down (Battle/ShipEnd.h), for the film camera, which waits for the moment she rears up or rolls over: what the
+	 * stage lays her by, the seconds since her end began at her end's own pace, and that pace. False: she is afloat, or gone. */
+	bool GoesDown(int32 Id, double Now, ShipEnd::Hers& Out, double& OutT, double& OutPace) const;
+	/** Whether a ship that the sea closes over sends up her last air in one great boil (the recipe's churn_last, which
+	 * battle-fx-sea-end.json has: lay that over first). Off unless said. */
+	void LastBreath(bool bOn) { bLastBreath = bOn; }
+	/** With LastBreath a ship's burning oil lies beside her, down the wind (ShipEnd::OilSide), so that a camera close by sees her go and
+	 * not a wall of flames: the middle of ship Id's (world). False: hers burns where she lies, or there is none. */
+	bool OilBeside(int32 Id, FVector& Out) const;
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/**
@@ -491,11 +504,32 @@ public:
 	 * figures, who duck when she is struck, fight her fires, and leave her over her high side when she is lost. Off as it comes.
 	 * Said once SetFineShips has been, before the ships are laid. bAir: an air battle's, where nobody else shows her men in the
 	 * water (they jump and swim of themselves) nor at a merchant's deck gun. bWhites: summer in warm water. bAtOnce: all made
-	 * in the frame that first asks for it (a picture run).
+	 * in the frame that first asks for it (a picture run). bStations: battle stations (the rows "crewstations" and
+	 * "flyCrewStations"; Battle/ShipCrewStations): only the watch is at its posts, the rest are off duty about her decks or below,
+	 * until CrewStations says the gong rings.
 	 */
-	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce);
+	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce, bool bStations = false);
+	/** The gong rings on ship Id: her men run to their posts. INDEX_NONE: on all of them, those laid later too. Said as often as
+	 * one likes, heard once. Without bStations nothing. */
+	void CrewStations(int32 Id, double Now);
+	/** A shell that missed went into the sea off ship Id, Off metres (east, north) from her middle as she lies, heading Heading
+	 * (radians clockwise from north) at Speed metres a second, and threw up a column High metres high: her men near it hunch until
+	 * its water is down (ShipCrew::Crew::Water). */
+	void CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now);
+	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
+	 * them. False: not known. */
+	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
+	/** Her steel doors that open for them, as they stand now, in her own frame: for whoever hears them. False: not known. */
+	bool CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const;
+	/** Where her men on deck will be, now and every Every seconds from now on, Many times more; GongIn: the gong rings so many
+	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
+	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */
+	bool CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
+	/** Ship Id's finest form is kept at hand, however small she is in the picture: a film is about to go aboard her (AboardOf).
+	 * INDEX_NONE: nobody's but those the picture asks for. */
+	void KeepAtHand(int32 Id) { AtHand = Id; }
 	/** What the film camera needs of a ship to stand among her men (Battle/SeaAboard.h): where her decks stand, her men's posts and
 	 * rails, her light guns (null until one has fired), the finer model she is drawn with, and how she lies as she is drawn now:
 	 * amidships at her waterline and a metre from there ahead, to starboard and up (world). Good till the stage next moves on. */
@@ -597,7 +631,11 @@ private:
 		FVector GoesFrom = FVector::ZeroVector;
 		double GoesAt = -1.0;
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
+		double BreathesAt = -1.0, BreathesOver = 0.0; // (LastBreath: ShipEnd::LastAir; below 0, not worked out yet)
+		bool bBreathed = false;
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		bool bOilBeside = false; // it burns beside her (OilBeside), here (world)
+		FVector OilAt = FVector::ZeroVector;
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		ShipRock::Rock Rocks;     // (SetRocking) the blows she still moves from
 		ShipRock::Lean Lay;       // (SetRocking) and how she was last laid for them
@@ -664,7 +702,7 @@ private:
 		// Where her decks stand (DecksOf), once asked: shared by every ship drawn with her model.
 		mutable TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks;
 		// Her living crew (SetCrews): whether she has one, until when her light guns fire, and whether a fire burns on her.
-		bool bCrew = false, bCrewFire = false;
+		bool bCrew = false, bCrewFire = false, bCrewRung = false;
 		double CrewFiresUntil = -1.0;
 	};
 
@@ -750,9 +788,24 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	int32 AtHand = INDEX_NONE; // (KeepAtHand)
 	/** The living crews (SetCrews; Battle/AirStageCrew.cpp), and what they are drawn with. None by default. */
 	TSharedPtr<FShipCrews> Crews;
 	bool bCrewsOfAir = false;
+	/** (SetCrews with bStations.) When the gong rang on every ship, by the crews' own clock; none yet: below 0. */
+	bool bCrewStations = false;
+	double CrewsRungAt = -1.0;
+	/** The crews' own clock (CrewClock): how far it lies behind the battle's, whether it still falls back, and when it was last
+	 * read. */
+	double CrewsBehind = 0.0, CrewsReadAt = -1.0;
+	bool bCrewsEase = false;
+	uint64 CrewsFrame = 0;
+	/** What time it is for them. A battle's quiet minutes, before anyone has fired, run at many times their pace and leap at a
+	 * film's cuts; ships can be seen so, men running to their guns cannot. So until the first shot no more goes by for them than
+	 * for whoever watches; from then on as much as for the battle. Only with bStations. */
+	double CrewClock(double Now);
+	/** Somebody fires or is struck: the quiet is over. */
+	void CrewsFight() { bCrewsEase = false; }
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> CrewKept;
 	/** (LayFine.) A ship just laid gets her crew, and her model's still figures are left out. */
@@ -907,6 +960,11 @@ private:
 	FVector2D ShoreAt(double East, double North) const;
 	void LayShip(const FStageShip& Given);
 	void MoveShip(FShip& Ship, double Now);
+	/** The side she lists to as she goes down (1: her port side down), and all that lays her then. */
+	static double EndSideOf(const FShip& Ship);
+	static ShipEnd::Hers EndOf(const FShip& Ship);
+	bool bLastBreath = false;
+	void Breathe(FShip& Ship, const FVector& At, double T); // (LastBreath)
 	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();

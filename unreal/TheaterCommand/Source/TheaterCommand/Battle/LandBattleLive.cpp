@@ -355,27 +355,37 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		LiveWayOut(TEXT("it did not open"));
 		return true;
 	}
-	std::string Header;
-	if (!Live->TakeHeader(Header))
+	if (!Readied.IsValid())
+	{
+		std::string Header;
+		if (!Live->TakeHeader(Header))
+		{
+			return true;
+		}
+		const double Began = FPlatformTime::Seconds();
+		Readied = MakeShared<FLandBattleState>();
+		FLandBattleState& R = *Readied;
+		R.RecText = std::move(Header);
+		std::string Error;
+		if (!LandFeed::ReadRecording(R.RecText, R.Rec, Error) || !R.Rec.bLive)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): %s: the rules' header is unreadable: %s"), *Key, Error.empty() ? TEXT("not a live battle") : *WideOf(Error));
+			CloseLive();
+			LiveWayOut(TEXT("its header could not be read"));
+			return true;
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s header read in %.0f ms: \"%s\", %s, %d blocks%s"), *Key, (FPlatformTime::Seconds() - Began) * 1000.0,
+			*WideOf(R.Rec.Title), *WideOf(R.Rec.Date), static_cast<int32>(R.Rec.Blocks.size()), R.Rec.bSetup ? TEXT(", the setup step open") : TEXT(""));
+	}
+	// (tc.Speed.BattleCard: its title card drawn first, for the field below is laid in one long frame)
+	if (RaiseCard())
 	{
 		return true;
 	}
 	bLiveWaiting = false;
-	const double Began = FPlatformTime::Seconds();
-	State = MakeShared<FLandBattleState>();
+	State = MoveTemp(Readied);
+	Readied.Reset();
 	FLandBattleState& S = *State;
-	S.RecText = std::move(Header);
-	std::string Error;
-	if (!LandFeed::ReadRecording(S.RecText, S.Rec, Error) || !S.Rec.bLive)
-	{
-		UE_LOG(LogTheater, Warning, TEXT("Land battle (live): %s: the rules' header is unreadable: %s"), *Key, Error.empty() ? TEXT("not a live battle") : *WideOf(Error));
-		State.Reset();
-		CloseLive();
-		LiveWayOut(TEXT("its header could not be read"));
-		return true;
-	}
-	UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s header read in %.0f ms: \"%s\", %s, %d blocks%s"), *Key, (FPlatformTime::Seconds() - Began) * 1000.0,
-		*WideOf(S.Rec.Title), *WideOf(S.Rec.Date), static_cast<int32>(S.Rec.Blocks.size()), S.Rec.bSetup ? TEXT(", the setup step open") : TEXT(""));
 	if (!Open())
 	{
 		State.Reset();
@@ -383,6 +393,7 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		LiveWayOut(TEXT("its field could not be laid"));
 		return true;
 	}
+	S.bOpening = Card.IsValid();
 	LiveLastPiece = RealT;
 	// (the general sets his own pace, at life's to begin with, the keys 1 to 3 faster; a film keeps the scene's own,
 	// fast until the armies are about to meet)
@@ -762,6 +773,17 @@ void ALandBattle::WatchLive()
 		return;
 	}
 	FLandBattleState& S = *State;
+	if (OnOver && Live->IsOver())
+	{
+		// (over by the rules, whether or not its end has come through to the screen yet: the campaign books it now)
+		FString Fought;
+		if (LiveResult(Fought))
+		{
+			TFunction<void(const FString&)> Book = MoveTemp(OnOver);
+			OnOver = nullptr;
+			Book(Fought);
+		}
+	}
 	static const std::string Finishing = "YOUR STAFF ARE FINISHING THE BATTLE";
 	if (S.Rec.bOver)
 	{
@@ -1152,5 +1174,6 @@ void ALandBattle::CloseLive()
 		Live.Reset();
 	}
 	bLiveWaiting = false;
+	Readied.Reset();
 	PendingLive.Empty();
 }

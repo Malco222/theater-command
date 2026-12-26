@@ -223,6 +223,23 @@ describe('aims the map offers', () => {
     expect(judgeAims(g, nat)).toMatchObject({ won: true });
   }, 240000);
 
+  // (The small countries' playtest of 25 December 2026: Yugoslavia read "A league with Ireland".)
+  it('and never with a country far off: its neighbours, theirs, and those on a sea of its own coast', () => {
+    const told: string[] = [];
+    for (const nat of ['HUN', 'YUG', 'BUL', 'GRE', 'SWE', 'NOR']) {
+      start(nat);
+      const g = game();
+      if (!g.nations[nat]) continue;
+      g.flags['aim:no:bold'] = 1;
+      if (after(g, nat, 'research').id !== 'friend') continue;
+      const other = Object.values(g.nations).find((n) => n.capital === g.flags['aim:at'])!, home = g.regions.filter((r) => r.ctrl === nat);
+      const seas = new Set(home.flatMap((r) => r.seas)), round = new Set(home.flatMap((r) => r.nb.flatMap((j) => [j, ...g.regions[j].nb])));
+      told.push(`${nat} ${other.id} ${g.regions.some((r) => r.ctrl === other.id && (round.has(r.id) || r.seas.some((z) => seas.has(z))))}`);
+    }
+    expect(told.length).toBeGreaterThan(1);
+    expect(told.filter((x) => !x.endsWith('true'))).toEqual([]);
+  }, 240000);
+
   it('the province that juts into his front: more than half the ground round it is his', () => {
     start('GER');
     const g = game(), nat = 'GER';

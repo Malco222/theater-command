@@ -1,33 +1,48 @@
-// The proof for tc.Speed.RiversNear and tc.Speed.SunMarch (Campaign/CampaignGround.cpp, 25 December 2026): the
-// game's own painter of the ground, built against hand-written stand-ins for Unreal, paints Europe's own sheet, the
+// The proof for tc.Speed.RiversNear, tc.Speed.SunMarch (Campaign/CampaignGround.cpp) and tc.Speed.HeightsOnce
+// (Campaign/CampaignTerrain.cpp), 25 December 2026: the game's own painter of the ground, built against hand-written stand-ins for Unreal, paints Europe's own sheet, the
 // world's coarse sheet and every fine sheet the map rules beyond Europe, and writes out every picture and list the
 // painter leaves behind. run.sh builds this twice, once against the painter as it stood before the switches and once
 // against the painter as it stands, and holds the two streams against each other byte for byte.
 //
 //   rivers_proof <TheaterCommand folder> <switches> <europe|coarse|fine> [part of] [-TheaterWorld] [-TheaterFar]
 //   rivers_proof <TheaterCommand folder> 0 tops -TheaterWorld [-TheaterFar]
+//   rivers_proof <TheaterCommand folder> 0 heights [-TheaterWorld] [-TheaterFar]
 //
-// <switches> is a sum: 1 for RiversNear, 2 for SunMarch (0 neither, 3 both). What goes to standard output is the
+// <switches> is a sum: 1 for RiversNear, 2 for SunMarch, 4 for HeightsOnce (0 none, 7 all three). What goes to standard output is the
 // bytes themselves; a line for each sheet goes to standard error, with how long the painting took. Built with
-// -DPROOF_HAS_SWITCH where Build takes RiversNear and -DPROOF_HAS_SUN where it takes SunMarch as well.
+// -DPROOF_HAS_SWITCH where Build takes RiversNear, -DPROOF_HAS_SUN where it takes SunMarch as well and
+// -DPROOF_HAS_HEIGHTS where the terrain's Build and BuildOver take HeightsOnce.
 //
 // "tops" paints nothing: it holds FCampaignTerrain::MetresAtMost, which SunMarch rests on, against MetresAt at 36
 // places in every cell of the world's heights, and fails if the first is anywhere below the second; then
 // MetresAtMostOver against both at 49 places in each of three million boxes.
+//
+// "heights" paints nothing either: eight threads at once build a terrain that reads the shared list of heights, then
+// terrains with a list each and terrains that share it are asked the height at seven places in every whole unit of the
+// map and a little beyond it, and must answer to the bit alike.
 #include "CoreMinimal.h"
 
 // (the painter keeps a few of its lists to itself: the proof reads those too. Only this file sees the class opened.)
 #define private public
 #include "Campaign/CampaignGround.h"
+#include "Campaign/CampaignTerrain.h"
 #undef private
 #include "Campaign/CampaignMapData.h"
-#include "Campaign/CampaignTerrain.h"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
+#include <vector>
+
+// (what a terrain's building is handed last: whether it reads the shared list of heights)
+#if defined(PROOF_HAS_HEIGHTS)
+#define PROOF_HEIGHTS(Switches) , (((Switches) >> 2) & 1)
+#else
+#define PROOF_HEIGHTS(Switches)
+#endif
 
 namespace
 {
@@ -110,7 +125,7 @@ int main(int argc, char** argv)
 {
 	if (argc < 4)
 	{
-		fprintf(stderr, "rivers_proof <TheaterCommand folder> <switches: 1 RiversNear + 2 SunMarch> <europe|coarse|fine|tops> [part of] [-TheaterWorld] [-TheaterFar]\n");
+		fprintf(stderr, "rivers_proof <TheaterCommand folder> <switches: 1 RiversNear + 2 SunMarch + 4 HeightsOnce> <europe|coarse|fine|tops|heights> [part of] [-TheaterWorld] [-TheaterFar]\n");
 		return 2;
 	}
 	GContentDir = std::string(argv[1]) + "/Content/";
@@ -137,20 +152,107 @@ int main(int argc, char** argv)
 		return 1;
 	}
 	fprintf(stderr, "The map: %.2f x %.2f, the world %.2f x %.2f from %.2f, %d ruled rivers of the wider chart\n", Data.Width, Data.Height, Data.WorldWidth, Data.WorldHeight, Data.WorldMinX, Data.RuledRivers.Num());
+	if (Which == "heights")
+	{
+#if defined(PROOF_HAS_HEIGHTS)
+		// (Terrains as the table has them: the map's own, and fine sheets here and there, two of them beyond the map.)
+		struct FBuilt { double X, Y, Wide, High; };
+		const FBuilt Boxes[4] = { { 0.0, 0.0, 120.0, 120.0 }, { Data.Width - 60.0, Data.Height - 60.0, 120.0, 120.0 }, { -400.0, 300.0, 120.0, 120.0 }, { 700.0, 500.0, 120.0, 120.0 } };
+		static FCampaignTerrain Own[4], Shared[8];
+		// (one before the threads, as the game builds its own two on one thread before any fine sheet: the world's
+		// heights beyond the map, LoadWorldHeights, are only safe to ask for from many threads once they are read)
+		Own[0].BuildOver(Data, Boxes[0].X, Boxes[0].Y, Boxes[0].Wide, Boxes[0].High, 1.5, Data.bWorld, 0);
+		std::vector<std::thread> Many;
+		for (int K = 0; K < 8; ++K)
+		{
+			// (the first four ask for the list alone, the others as their building begins)
+			Many.emplace_back([&, K]()
+			{
+				const FBuilt& B = Boxes[K % 4];
+				if (K < 4)
+				{
+					Shared[K].LoadElevation(true);
+				}
+				else
+				{
+					Shared[K].BuildOver(Data, B.X, B.Y, B.Wide, B.High, 1.5, Data.bWorld, 1);
+				}
+			});
+		}
+		for (std::thread& One : Many) { One.join(); }
+		int Faults = 0;
+		for (int K = 0; K < 4; ++K)
+		{
+			const FBuilt& B = Boxes[K];
+			if (K > 0)
+			{
+				Own[K].BuildOver(Data, B.X, B.Y, B.Wide, B.High, 1.5, Data.bWorld, 0);
+			}
+			Shared[K].BuildOver(Data, B.X, B.Y, B.Wide, B.High, 1.5, Data.bWorld, 1);
+			// (one list for all that share it, and none of their own; a list each for the others)
+			Faults += Shared[K].Heights != Shared[0].Heights || Shared[K + 4].Heights != Shared[0].Heights ? 1 : 0;
+			Faults += Shared[K].Elevation.Num() != 0 || Shared[K + 4].Elevation.Num() != 0 ? 1 : 0;
+			Faults += Own[K].Heights != Own[K].Elevation.GetData() || Own[K].Heights == Shared[0].Heights || Own[K].Elevation.Num() != Own[K].ElevationWidth * Own[K].ElevationHeight ? 1 : 0;
+			Faults += Own[K].ElevationWidth <= 1 || Own[K].ElevationWidth != Shared[K].ElevationWidth || Own[K].ElevationHeight != Shared[K].ElevationHeight || Own[K].HasElevation() != Shared[K].HasElevation() ? 1 : 0;
+			Faults += Own[K].Height.Num() != Shared[K].Height.Num() || memcmp(Own[K].Height.GetData(), Shared[K].Height.GetData(), sizeof(float) * Own[K].Height.Num()) != 0 ? 1 : 0;
+		}
+		// (a terrain built with a list of its own, then sharing, then with its own again, answers as ever)
+		static FCampaignTerrain Turned;
+		for (const int32 Once : { 0, 1, 0, 1 })
+		{
+			Turned.BuildOver(Data, 0.0, 0.0, 60.0, 60.0, 1.5, Data.bWorld, Once);
+			Faults += (Turned.Elevation.Num() == 0) != (Once != 0) || Turned.Heights != (Once != 0 ? Shared[0].Heights : Turned.Elevation.GetData()) ? 1 : 0;
+		}
+		if (Faults > 0)
+		{
+			fprintf(stderr, "Heights: %d faults in what the terrains keep\nHEIGHTS FAIL\n", Faults);
+			return 1;
+		}
+		long long Asked = 0, Other = 0, Inside = 0;
+		const double Shares[7][2] = { { 0.0, 0.0 }, { 0.25, 0.5 }, { 0.5, 0.125 }, { 0.75, 0.9 }, { 0.999999, 0.3 }, { 0.4, 0.999999 }, { 0.61803, 0.7071 } };
+		for (int Row = -40; Row < static_cast<int>(Data.Height) + 40; ++Row)
+		{
+			for (int Column = -40; Column < static_cast<int>(Data.Width) + 40; ++Column)
+			{
+				for (int K = 0; K < 7; ++K)
+				{
+					const double X = Column + Shares[K][0], Y = Row + Shares[K][1];
+					const float A = Own[K % 4].MetresAt(X, Y), B = Shared[(Row & 7)].MetresAt(X, Y), C = Turned.MetresAt(X, Y);
+					++Asked;
+					Inside += X >= 0.0 && Y >= 0.0 && X <= Own[0].ElevationWidth - 1 && Y <= Own[0].ElevationHeight - 1 ? 1 : 0;
+					if (memcmp(&A, &B, sizeof(A)) != 0 || memcmp(&A, &C, sizeof(A)) != 0)
+					{
+						if (Other++ < 20)
+						{
+							fprintf(stderr, "ANOTHER HEIGHT at %.3f, %.3f: %.4f, shared %.4f, turned %.4f\n", X, Y, A, B, C);
+						}
+					}
+				}
+			}
+		}
+		fprintf(stderr, "Heights: %lld places asked, %lld of them inside the map, %lld with another height; a list is %d x %d, %.2f MB, kept once instead of once a terrain\n",
+			Asked, Inside, Other, Own[0].ElevationWidth, Own[0].ElevationHeight, Own[0].Elevation.Num() * sizeof(int16) / 1.0e6);
+		fprintf(stderr, Other == 0 && Inside > 0 ? "HEIGHTS HOLD\n" : "HEIGHTS FAIL\n");
+		return Other == 0 && Inside > 0 ? 0 : 1;
+#else
+		fprintf(stderr, "This terrain keeps no shared heights\n");
+		return 2;
+#endif
+	}
 	if (Which == "europe")
 	{
 		// (ACampaignMapActor::BuildMap: Terrain.Build, then PaintGround)
 		static FCampaignTerrain Shape;
 		static FCampaignGround Ground;
-		Shape.Build(Data);
+		Shape.Build(Data PROOF_HEIGHTS(Switches));
 		Paint("Europe", Data, Shape, Ground, Switches);
 	}
 	else
 	{
-		// (ACampaignMapActor::BuildWorld: the coarse sheet of the whole world, which is handed no switch)
+		// (ACampaignMapActor::BuildWorld: the coarse sheet of the whole world, whose painting is handed no switch)
 		static FCampaignTerrain WorldShape;
 		static FCampaignGround WorldGround;
-		WorldShape.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true);
+		WorldShape.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true PROOF_HEIGHTS(Switches));
 		if (Which == "tops")
 		{
 #if defined(PROOF_HAS_SUN)
@@ -292,7 +394,7 @@ int main(int argc, char** argv)
 					Ground.CoarseSea = &WorldGround;
 					Ground.CoarseShape = &WorldShape;
 					const double Apron = 36.0;
-					Shape.BuildOver(Data, X0 - Apron, Y0 - Apron, X1 - X0 + 2.0 * Apron, Y1 - Y0 + 2.0 * Apron, 1.5, true);
+					Shape.BuildOver(Data, X0 - Apron, Y0 - Apron, X1 - X0 + 2.0 * Apron, Y1 - Y0 + 2.0 * Apron, 1.5, true PROOF_HEIGHTS(Switches));
 					char Name[32];
 					snprintf(Name, sizeof(Name), "fine %d,%d", Column, Row);
 					Paint(Name, Data, Shape, Ground, Switches);

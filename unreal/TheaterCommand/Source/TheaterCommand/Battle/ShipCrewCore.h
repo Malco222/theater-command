@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/ShipCrewMen.h"
+#include "Battle/ShipCrewStations.h"
 #include "Battle/ShipDecks.h"
 
 #include <array>
@@ -16,7 +17,8 @@
  *           (Content/Models/Ships/Crew/<Name>.json, Tools/ship_crew/stations.cpp), the floor her men walk on (her decks'
  *           heights, Battle/ShipDecks), the beats her deck hands walk and the places at her rails.
  *   Crew    one ship's men from frame to frame: at their posts, on their beats, down as something strikes her, off with a
- *           hose to the fire, and, once she is lost, from wherever they are to the rail and over it.
+ *           hose to the fire, and, once she is lost, from wherever they are to the rail and over it. With battle stations
+ *           (ShipCrewStations) only the watch is at its posts until the gong rings, and then the rest run to theirs.
  *
  * All of it is looks: whether she is struck, how badly, and how many men go into the water are the battle's and SeaShow's.
  * SeaShow keeps the men who go over the side (its Jump) and those in the water; a crew only says which of its men that was
@@ -27,11 +29,6 @@
  */
 namespace ShipCrew
 {
-	struct Place
-	{
-		double X = 0.0, Y = 0.0, Z = 0.0;
-	};
-
 	/** A man's post. */
 	struct Post
 	{
@@ -69,12 +66,16 @@ namespace ShipCrew
 		std::vector<float> Up;   // Nothing where there is none
 		std::vector<int> Room;   // the level stretch a cell belongs to, -1 none; Rooms[k] its cells
 		std::vector<int> Rooms;
+		std::vector<uint8_t> Tight; // by cells: 1 where her steel leaves nobody room (a gun's shield, a locker, a reel; none: not known)
 		static constexpr float Nothing = -1.0e6f;
 
 		bool Good() const { return Cols > 0 && Rows > 0; }
 		int At(double X, double Y) const;         // the cell, -1 off her
 		Place Middle(int Which) const;
 		bool Stands(int Which) const { return Which >= 0 && Up[static_cast<size_t>(Which)] > Nothing; }
+		bool Open(int Which) const { return Which >= 0 && (Tight.empty() || Tight[static_cast<size_t>(Which)] == 0); }
+		/** Whether the straight line between two places keeps clear of the cells her steel leaves nobody room in. */
+		bool Open(const Place& A, const Place& B) const;
 		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre, and
 		 * room for his shoulders; not that on a gallery (bNarrow), where he goes along sideways if he must. */
 		bool Clear(const Place& A, const Place& B, bool bNarrow = false) const;
@@ -113,11 +114,13 @@ namespace ShipCrew
 		std::vector<RailPlace> Rails[2]; // port, starboard, from forward aft
 		std::vector<int> Doors;          // cells by a bulkhead, where men come up from below
 		std::vector<int> AtGuns;         // by the number of a light gun: how many posts are its
-		std::vector<uint8_t> Tight;      // by the deck's cells: 1 where her steel leaves nobody room to stand (none: not known)
+		Stations Gong;                   // where her men are before it rings, and how they come to their posts (none: always there)
 	};
 	/** From her crew file's text and her decks (ShipDecks::Of her middle form, as the scene has them: her file's words on single
 	 * places and cells are for those). False, with the reason, where the file does not read. */
 	bool ReadPlan(const std::string& Json, const ShipDecks::Grid& Decks, Plan& Out, std::string& OutError);
+	/** Without the posts that something else mans (Stays: by post, 0 for those). */
+	void Keep(Plan& Her, const std::vector<uint8_t>& Stays);
 	/** Where the man of a post at a gun that turns (Post::Turns) stands once he has come round to her lying so, as Crew::Lay sets him
 	 * down at a film's cut. */
 	struct Beside
@@ -133,7 +136,12 @@ namespace ShipCrew
 	/** A man as he is to be drawn. */
 	struct Man
 	{
-		enum class Is : uint8_t { AtPost, OnBeat, Down, Going, AtFire, Coming, Leaving, AtRail, OnRope, Dead, Away };
+		enum class Is : uint8_t
+		{
+			AtPost, OnBeat, Down, Going, AtFire, Coming, Leaving, AtRail, OnRope, Dead, Away,
+			AtEase, // off watch, on deck: before the gong
+			Called  // the gong has rung: on his way to his post
+		};
 		Is State = Is::AtPost;
 		Place At;
 		double Facing = 0.0;
@@ -163,6 +171,17 @@ namespace ShipCrew
 		double Kick = 0.0;   // how far she throws him back as she fires, metres
 		bool bRounds = false; // he is on his way round to her
 		bool bAboard = false; // he is on her (Post::bOn), alive or dead
+
+		// (before the gong and on his way to his post: Plan::Gong)
+		int Berth = -1;       // where he is before it
+		size_t Stage = 0;     // how much of the way from there lies behind him
+		double Clears = -1.0;  // how long he has been on his way over what stands in it, seconds (below 0: he is not)
+		Place Took;           // where he began that
+		double Waits = 0.0;   // how long he has stood behind another, seconds
+		double AsideX = 0.0, AsideY = 0.0; // how far he has stepped out of another's way, metres
+		bool bBelow = false;  // (Away) he has not come up yet
+		bool bCalled = false; // he is not at his post yet, whatever he is doing
+		bool bCap = false;    // his helmet is not on his head yet
 	};
 
 	/** The two poses he is between and the second's share, for the bank (Body::At). */
@@ -185,8 +204,9 @@ namespace ShipCrew
 	class Crew
 	{
 	public:
-		/** Her men at their posts at clock Now (seconds). */
-		void Begin(const Plan& Of, uint32_t Seed, double Now);
+		/** Her men at their posts at clock Now (seconds); bCruising: only the watch, where her stations are known (Plan::Gong), and
+		 * the others at ease about her deck or below. */
+		void Begin(const Plan& Of, uint32_t Seed, double Now, bool bCruising = false);
 		bool Begun() const { return Her != nullptr; }
 		/** On to clock Now. bFights: her light guns are firing. Up: the world's vertical in her own frame (she lists);
 		 * SeaAt: how high the sea stands on her at a place there (her own z), for a man on a rope and one the sea reaches.
@@ -199,9 +219,22 @@ namespace ShipCrew
 		 * since she was laid last (a film's cut), or is laid the first time, has her men about her at once. */
 		void Lay(const std::vector<Laid>& Guns);
 
+		/** The gong: every man to his post. She rings it herself when she is struck or lost, or one of her guns opens fire. */
+		void Call();
+		/** Whether only the watch is at its posts. */
+		bool Cruises() const { return bCruises; }
+		/** Whether men are still on their way to their posts. */
+		bool Runs() const { return bRuns; }
+		/** Whether the door of that number (Stations::Doors) stands open for those who come up: 0 shut, 1 wide open. */
+		double Open(size_t Door) const { return Door < Doors.size() ? Doors[Door].Open : 0.0; }
+
 		/** Something struck her Along (a share of her length, plus ahead of amidships) on Side (+1 starboard, -1 port, 0
 		 * neither), as hard as Hard (1 a destroyer's shell, 2 a cruiser's, 3 a battleship's or a bomb, 4 a torpedo). */
 		void Strike(double Along, int Side, double Hard);
+		/** A shell that missed: its column of water, High metres high, went up from the sea at Foot beside her (metres, her own frame)
+		 * and is down again Falls seconds from now, while she leaves its foot astern at Speed metres a second. Those it comes down
+		 * on hunch until it is over, and those it goes up beside for a moment; nobody is hurt, and nobody goes anywhere for it. */
+		void Water(const Place& Foot, double High, double Falls, double Speed);
 		/** The fire her men fight is out. */
 		void FiresOut();
 		/** She is lost: her men leave her over Side. bQuick: she goes in under a minute; they go over where they are. */
@@ -216,7 +249,7 @@ namespace ShipCrew
 		/** Her man of that number in Men is off her. */
 		void Gone(size_t Which);
 		/** So many men still come up from below, once she is lost. */
-		void FromBelow(int Many) { Below = Many; }
+		void FromBelow(int Many) { Below += Many; }
 
 		const std::vector<Man>& Men() const { return All; }
 		/** How many of her men are at their posts by her light gun Gun now; none where she points and her gunner cannot follow. */
@@ -255,6 +288,16 @@ namespace ShipCrew
 		bool bLost = false, bHurry = false;
 		int GoesTo = 1, Below = 0;
 		double LostAt = 0.0, NextUp = 0.0, NextRope = 0.0;
+		bool bCruises = false, bRuns = false;
+		double RungAt = 0.0;
+		struct Doorman
+		{
+			double From = 0.0, Until = 0.0; // when the first of them comes out, and the last
+			double Next = 0.0;              // when the next one can
+			double Open = 0.0;
+		};
+		std::vector<Doorman> Doors; // by Stations::Doors
+		std::vector<int> Abroad;    // who is on his way to his post now, from her stern to her bow
 
 		double Roll();
 		void Do(Man& M, Move What, double From = 0.0);
@@ -275,6 +318,33 @@ namespace ShipCrew
 		/** She has taken him round since his way from there was laid: back round her to where it begins, not through her. */
 		void Around(Man& M);
 		void Muster(const Place& Fire, int Many);
+		/** Who is not on watch: to his berth. */
+		void Cruise(uint32_t Seed);
+		/** On deck before the gong: he sits, talks, leans on the rail. */
+		void Rests(Man& M, double Dt);
+		/** On along the way from his berth to his post. True: he has come to it. */
+		bool Runs(Man& M, double Dt, double Slow, Move Gait);
+		/** The same over a wall, up onto a ledge or down off one, Left seconds of it. True: it lies behind him. */
+		bool Clears(Man& M, double& Left, double Slow, Move Gait);
+		/** Off the head of a ladder of hers (Which: Stations::Ladders) from where he hangs at Top onto the deck or over the rim to Off
+		 * (Move::Crest, Move::Board), Left seconds of it; bUp false: from Off out onto it. True: it lies behind him. */
+		bool Heads(Man& M, double& Left, const Place& Top, const Place& Off, Move How, double Rise, double Fall, bool bUp, int Which);
+		/** He comes up to his door, and nobody who waits outside it is in his way: he is out. */
+		bool StepsOut(Man& M);
+		/** The ladder of hers he is on, by his way to his post (-1: none), and whether he goes up it. */
+		int Holds(const Man& M, bool& bOutUp) const;
+		/** The next ladder on his way; -1: none. */
+		int Next(const Man& M) const;
+		/** Whether the next metres of a ladder are free for him at height Z: nobody close before him, and as long as he is not on it (bOn)
+		 * nobody who comes the other way. */
+		bool Free(const Man& M, int Which, bool bUp, double Z, bool bOn) const;
+		/** Whether another who is on his way before him leaves him room: the share of his pace he can go, what he steps aside, and
+		 * whether it is the queue before his ladder that holds him up. */
+		double Yields(const Man& M, double Heading, double& OutAside, bool& bOutQueues) const;
+		/** He is at his post from now on. */
+		void Takes(Man& M);
+		/** How many are at each light gun. */
+		void Count();
 	};
 
 	/** The way a rope hangs from the rail on Side when the world's vertical is Up in her own frame, a unit long: straight

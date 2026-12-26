@@ -77,6 +77,8 @@ struct FLandGeneralShown
 		int Block = -1;
 		LandCommand::Chip Says = LandCommand::Chip::Staff;
 		bool bAttack = false, bBack = false, bChosen = false;
+		/** No order yet: the way his chief of staff means (release 2, the rule row `opening`). */
+		bool bOpening = false;
 		std::vector<std::pair<double, double>> Points;
 	};
 	std::vector<Route> Routes;
@@ -211,4 +213,6 @@ struct FLandGeneralShown
 	 * what the rules say of sending his hand there (nothing asked with the row off, so nothing said). */
 	int OddsFoe = -1;
 	LandOdds::Desk Odds;
+	/** The attacks he has sent in this battle and what that said of each (release 2, row `nexttime`): for the after card. */
+	LandOdds::Ledger Attacks;
 };

@@ -46,6 +46,8 @@ export interface FoughtAir {
   flew?: Record<number, { ftr: number; bmr: number }>;
   /** The raid card's chance of success, for the after card's reckoning line. */
   chance?: number;
+  /** What the raid card said, where it was the staff's guess at a defence out of its sight and another figure than 'chance' (fog on raids). */
+  told?: number;
   /**
    * The field's throws for the railway and for a factory (b397): each is cut or wrecked when its chance, from the bombers
    * that dropped, comes above the throw. fly() uses them in place of its own, so it books what the field showed.
@@ -98,6 +100,11 @@ export interface FoughtAir {
    * each bomber that bombed x aim, as the field did), and the after card's lines on it. Absent with the switch off.
    */
   day?: { aim: number; told: string[] };
+  /**
+   * A night raid flown by the player (release 2, battle/air/night.ts): how its bombs counted, by the target flares they
+   * fell on (fly() counts each bomber that bombed x aim, as the field did), and the after card's line on them.
+   */
+  night?: { aim: number; told: string[] };
   /**
    * (The air battle's switch 'aces', battle/air/aces.ts) The aces the battle saw, what each scored and whether he fell
    * (fly() keeps their records, aces.ts bookAces), and the after card's lines on them and the veteran crews.
@@ -292,6 +299,12 @@ export interface AfterCard {
   lines: string[];
   /** The verdict as the player reads it (the report's own is the raider's). */
   level: VictoryLevel;
+  /**
+   * The card's stamp where the verdict's own words would say something else than what happened (the air battle tester, 26
+   * December 2026: 688 of 700 bombers bombed Vitebsk, 12 were lost, and the card said DECISIVE DEFEAT): the raid came
+   * through, and there was little to hit. 'level' is still what was booked. Absent, the level is the stamp.
+   */
+  stamp?: string;
   /** The one line under AGAINST THE STAFF'S RECKONING, when the battle handed back the raid card's chance. */
   reckoning?: string;
   /**
@@ -354,6 +367,26 @@ export function keptLines(rows: SeaSide[], owner: string | null): string[] {
 }
 const andNames = (xs: string[]): string => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
+/** The stamp of a raid that came through and gained little, and how well it must have come through: the share of its bombers that bombed, and of its aircraft it lost. */
+export const LITTLE = { stamp: 'Little gained', bombed: 0.75, lost: 0.05 };
+
+/**
+ * What the bombs of a raid on a province did, for the after card, in the campaign's own words (AirReport.result), and,
+ * for the raider whose raid came through well and is booked as a loss all the same, why: the verdict weighs the aircraft
+ * it cost against what the bombs were worth. The card counted only aircraft, so a good raid on a place with little in it
+ * read as a defeat without a reason. Nothing where no bombs fell, and nothing for any other kind of raid.
+ */
+export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number; dropped: number; flew: number; lost: number }): { lines: string[]; stamp?: string } {
+  if ((rep.mission !== 'bomb' && rep.mission !== 'night') || w.dropped <= 0) return { lines: [] };
+  // (The town's sentence without its tail, "its factories and its pay are down by as much until it is repaired", which the
+  // month's report keeps: the card is read in seconds.)
+  const lines = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.')] : [];
+  const well = me === 'att' && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
+  if (!well) return { lines };
+  if (w.lost > 0) lines.push(`There was little there to hit: the staff counts the damage as worth less than the ${w.lost === 1 ? 'one aircraft' : `${w.lost} aircraft`} it cost you.`);
+  return { lines, stamp: LITTLE.stamp };
+}
+
 /**
  * The after card from the raid report the campaign wrote for a fought raid, so the card's bill is the campaign's
  * bill, whether the battle was fought to the end or handed to the staff partway (whose rest the campaign's own dice
@@ -366,7 +399,10 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
   const had = (rows: AirReport['att'], k: 'ftr' | 'bmr'): number => rows.reduce((t, x) => t + (x.id !== undefined ? fought.lost[x.id]?.[k] ?? 0 : 0), 0);
   // Each bomber once: those that bombed (the report's count), those lost before the target (as booked, and fought to
   // the end no more than fell on the way in on the field), and the rest turned back.
-  const B = sum(rep.att, 'bmr'), dropped = rep.dropped ?? fought.dropped, lostB = sum(rep.att, 'lostBmr');
+  // (The bombers that flew, as the battle counted them: where its airfields are crowded a raid leaves some of a group's
+  // bombers behind, and those were told as having jettisoned their bombs.)
+  const flewB = fought.flew ? rep.att.reduce((t, x) => t + (x.id !== undefined ? fought.flew![x.id]?.bmr ?? 0 : x.bmr), 0) : 0;
+  const B = flewB || sum(rep.att, 'bmr'), dropped = rep.dropped ?? fought.dropped, lostB = sum(rep.att, 'lostBmr');
   const lostBefore = fought.staff ? Math.max(0, lostB - (fought.lostAfter ?? 0)) : Math.min(lostB, fought.lostBefore ?? lostB);
   const lines = afterWords({
     place: rep.place, sky: rep.mission === 'superiority', me, adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
@@ -383,18 +419,27 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
   };
   // The raid card's chance was the raider's: a defender reads the other side of it.
   const won = me === 'att' ? rep.won : !rep.won;
-  const reckoning = fought.chance !== undefined ? reckoned(won, me === 'att' ? fought.chance : 1 - fought.chance) : undefined;
+  // (And what that card said: under fog on raids it is the staff's guess at the defence, not the chance as it was.)
+  const said = fought.told ?? fought.chance;
+  const reckoning = said !== undefined ? reckoned(won, me === 'att' ? said : 1 - said) : undefined;
   // (Release 2, a raid on troops with the strafers' rule on; the UI director's words of 15:04Z: the report says who went
   // down, after what the bombers did and before the bill, to the side that flew it only. '' for anyone else, and for a
   // report without the field; a raid on troops strikes no ships, so no kept lines stand between.)
   const strafe = strafedLine(rep, g.human);
+  // What the bombs did, after whose bombers dropped (and the ships' lines, which no raid on a province has).
+  const lostA = sum(rep.att, 'lostFtr') + lostB;
+  const flewA = rep.att.reduce((t, x) => { const up = x.id !== undefined ? fought.flew?.[x.id] : undefined; return t + (up ? up.ftr + up.bmr : x.ftr + x.bmr); }, 0);
+  const did = bombsDid(rep, me, { bombers: B, dropped, flew: flewA, lost: lostA });
+  if (did.lines.length) lines.splice((fought.staff ? 1 : 0) + (B > 0 ? 1 : 0), 0, ...did.lines);
   if (strafe) lines.splice((fought.staff ? 1 : 0) + (B > 0 ? 1 : 0), 0, strafe);
   // (The air battle's switch 'day': what the day did, after the rest.)
   if (fought.day?.told.length) lines.push(...fought.day.told);
+  // (A night raid flown by the player: the flares its bombs fell on.)
+  if (fought.night?.told.length) lines.push(...fought.night.told);
   // (The air battle's switch 'aces': its aces and veteran crews, last.)
   if (fought.aces?.told.length) lines.push(...fought.aces.told);
   return {
-    lines, level: me === 'att' ? rep.level : FLIP[rep.level], ...(reckoning ? { reckoning } : {}),
+    lines, level: me === 'att' ? rep.level : FLIP[rep.level], ...(did.stamp ? { stamp: did.stamp } : {}), ...(reckoning ? { reckoning } : {}),
     groups: [...rep.att.map(card('att')), ...rep.def.map(card('def'))],
   };
 }

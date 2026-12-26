@@ -159,7 +159,8 @@ export interface ForceTicket {
   /** Its divisions as the campaign's army tray shows them (land): the name and short name, strength, experience, men. */
   divisions?: { name: string; short: string; str: number; xp: number; men: number }[];
   /**
-   * Land, words only (release 2's replay map, whose key names every nation with a bar on it): its nation's adjective
+   * Land and air, words only (release 2's replay map, whose key names every nation with a bar on it; the air battle's
+   * dispatches, which name an enemy group with its country's word): its nation's adjective
    * ("British"), set only where it is not its side's lead nation, whose adjective the side carries. Nothing in the fight reads it.
    */
   adj?: string;

@@ -192,8 +192,8 @@ export function armedAgainst(g: Game, p: number): number {
 export function armedAgainstPlaces(g: Game): { reg: number; until: number }[] {
   if (!staffSpiesOn(g) || !armsOn(g)) return [];
   const out: { reg: number; until: number }[] = [];
-  for (const [k, v] of Object.entries(g.flags)) if (k.startsWith('armsv:') && (v ?? -1) >= g.turn) out.push({ reg: Number(k.slice(6)), until: v as number });
-  return out.sort((x, y) => x.reg - y.reg);
+  for (const r of g.regions) { const v = g.flags[armedKey(r.id)]; if ((v ?? -1) >= g.turn) out.push({ reg: r.id, until: v as number }); }
+  return out;
 }
 
 /** The month's tidying: rifles whose months are up are forgotten. Run with the enemy agents' month, with the switch on. */

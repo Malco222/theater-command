@@ -1,0 +1,8 @@
+{
+  "_note": "Island countries guard their home (release 2, src/campaign/isleguard.ts, behind its switch). 'harbour' and 'capital': the divisions, at full strength, a computer-run country whose home the sea surrounds wants for each harbour of its home islands and for its capital besides. 'near': how much of that it wants, by how many seas lie between its coast and the nearest harbour an enemy with troopships holds (or an ally of his where his troops stand): the first row that reaches as far counts, and beyond the last the rule asks nothing. A landing crosses three seas (navy.json landing.range). 'share': at most this part of its whole army is held at home when ships ask for it; what it raises is not held to that. 'not': countries with a guard at home of their own (Britain: middle-east.json 'floor').",
+  "harbour": 1,
+  "capital": 3,
+  "near": [[1, 0.9], [2, 0.55], [3, 0.4], [6, 0.25]],
+  "share": 0.3,
+  "not": ["UK"]
+}

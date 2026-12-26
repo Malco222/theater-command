@@ -9,7 +9,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { humanUp, passMonth } from '../src/campaign/turn';
 import { MEN_PER_DIV, type Game } from '../src/campaign/types';
-import { WIDER, callWider, setWider, widerMul, widerSet, widerView, widerWords } from '../src/campaign/wider';
+import { WIDER, callWider, keepWider, setWider, widerKept, widerMonth, widerMul, widerSet, widerView, widerWords } from '../src/campaign/wider';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -134,6 +134,50 @@ describe('a wider call-up', () => {
     expect(row()).toBeUndefined();
     expect((TC().act('widerrule:on') as Reply)).toMatchObject({ ok: true, note: WIDER.says.on, view: { widerCall: true } });
   });
+
+  // (The playtest of 25 December 2026: nineteen calls in one war of the Netherlands, two presses each.)
+  it('goes on by itself once he has said so: as his month opens, while the reserve is short, and never with his last political capital', () => {
+    const g = mine('SWE');
+    setWider(g, true);
+    spend(g, 'SWE');
+    g.nations.SWE.pc = 40;
+    TC().load(saveGame(g));
+    const now = (): Game => loadGame((TC().save() as { text: string }).text)! as Game;
+    expect(row()!.buttons.map((b) => b.label)).toEqual(['CALL UP MORE', 'KEEP CALLING THEM UP']);
+    const said = TC().act('men:keep:1') as Reply;
+    expect(said).toMatchObject({ ok: true });
+    expect(said.note).toMatch(/^From next month your ministers call up more of your people by themselves: every 3 months at most,/);
+    expect(now().flags['wide:SWE']).toBeUndefined();
+    expect(row()!.lines.at(-1)).toBe('Your ministers go on with it by themselves while the reserve is short.');
+    expect(row()!.buttons[1]).toMatchObject({ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: true });
+    const was = now().turn;
+    TC().endMonth();
+    expect(now().flags['widet:SWE']).toBe(was + 1);
+    const once = now().flags['wide:SWE'];
+    expect(once).toBeGreaterThan(1000);
+    TC().endMonth(); TC().endMonth();
+    expect(now().flags['wide:SWE']).toBe(once);
+    // (By the rules alone, from here on.) The next call goes out when it can, unless his political capital would be gone.
+    const h = now();
+    spend(h, 'SWE'); h.turn = was + 1 + WIDER.gap; h.nations.SWE.pc = 2 * widerView(h)!.cost - 1;
+    expect(widerMonth(h)).toBe(0);
+    h.nations.SWE.pc = 2 * widerView(h)!.cost;
+    expect(widerMonth(h)).toBeGreaterThan(1000);
+    // With men enough it waits; taken back, it does nothing; with nobody left to call it ends and says so.
+    const k = mine('SWE');
+    setWider(k, true); keepWider(k, true); k.nations.SWE.pc = 40;
+    expect(widerMonth(k)).toBe(0);
+    spend(k, 'SWE');
+    k.flags['wide:SWE'] = widerView(k)!.all;
+    expect(widerMonth(k)).toBe(0);
+    expect(widerKept(k)).toBe(false);
+    expect(k.headlines.at(-1)!.text).toBe('The country can spare nobody more: your ministers call up no more of your people.');
+    delete k.flags['wide:SWE'];
+    expect(widerMonth(k)).toBe(0);
+    // Off with the switch: an order left behind does nothing.
+    keepWider(k, true); setWider(k, false);
+    expect(widerMonth(k)).toBe(0);
+  }, 60000);
 
   it('says small parts of an income as small', () => {
     expect(widerWords({ men: 30000, cost: 3, loses: 0.18, called: 0, all: 4e6, why: null, wants: null }).costs).toContain('about 0.2 in 100');

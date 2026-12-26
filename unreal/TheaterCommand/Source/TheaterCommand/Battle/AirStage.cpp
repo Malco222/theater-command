@@ -16,6 +16,7 @@
 #include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/ShipPlateCore.h"
 #include "Battle/ShipSeaCore.h"
 #include "Battle/ShipTorn.h"
@@ -82,12 +83,6 @@ namespace StageParts
 	{
 		X = FMath::Clamp(X, 0.0, 1.0);
 		return X * X * (3.0 - 2.0 * X);
-	}
-
-	static double EaseIn(double X)
-	{
-		X = FMath::Clamp(X, 0.0, 1.0);
-		return X * X;
 	}
 
 	/** The model a campaign class is drawn with (the miniature kit's names: "Battleship:USA" and so on). */
@@ -2789,12 +2784,39 @@ void AAirStage::BurnOil(FShip& Ship, double Now)
 			}
 			// (one that ran on to where she lies grows hers from there: a grown one would hang where she has never been)
 			const float Since = bAblaze && !Ship.bUnderWay ? static_cast<float>(FMath::Max(180.0, Ship.FirstHitAt >= 0.0 ? Now - Ship.FirstHitAt : 0.0)) : 0.0f;
+			Ship.bOilBeside = bLastBreath && !bAblaze && !Ship.bHarbour && !Ship.bDocked;
+			if (Ship.bOilBeside)
+			{
+				// (over her it would be a wall of flames between her and the camera that stays with her until she is under. Her
+				// model's bow is its -X, so her yaw is her heading and half a turn)
+				const double Heading = FMath::DegreesToRadians(Ship.Yaw + 180.0);
+				const double Downwind = FMath::DegreesToRadians(HeadingToYaw(FMath::DegreesToRadians(SeaDownwind) - StageTurn));
+				const double Side = ShipEnd::OilSide(Heading, Downwind + UE_DOUBLE_PI), Reach = 0.6 * Ship.Long;
+				// (the row "sunk": an oval as long as its reach and 0.4 of that across)
+				const FVector Off = FVector(-FMath::Sin(Heading), FMath::Cos(Heading), 0.0) * (Side * ShipEnd::OilOff(Ship.Beam, Ship.Long, 0.2 * Reach) * UnitsPerMetre);
+				Ship.OilAt = GetActorTransform().TransformPosition(Ship.Base + Off);
+				const FVector Lies = GetActorTransform().TransformVectorNoScale(FVector(FMath::Cos(Heading), FMath::Sin(Heading), 0.0)) * (0.5 * Reach);
+				Effects->ShipFire(238000 + Id, Ship.OilAt, static_cast<float>(Reach), TEXT("sunk"), Lies, 0.0f, 0.0, Since);
+				OilLit.Add(Id, Rank);
+				return;
+			}
 			if (StageParts::OilFire(Effects, 238000 + Id, GetActorTransform().TransformPosition(Ship.Base), static_cast<float>(Ship.Long * 0.6), bAblaze ? TEXT("ablaze") : TEXT("sunk"), Since))
 			{
 				OilLit.Add(Id, Rank);
 			}
 		}
 	}
+}
+
+bool AAirStage::OilBeside(int32 Id, FVector& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->bOilBeside || !OilLit.Contains(Id))
+	{
+		return false;
+	}
+	Out = Ship->OilAt;
+	return true;
 }
 
 double AAirStage::WholeShift(int32 Id)
@@ -2966,6 +2988,81 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 	}
 }
 
+double AAirStage::EndSideOf(const FShip& Ship)
+{
+	// (each ship lists to a side of her own: the side she was flooding on, else her look's, else by her id)
+	return Ship.Side != 0.0 ? Ship.Side : (Ship.Given.Id % 2) ? 1.0 : -1.0;
+}
+
+ShipEnd::Hers AAirStage::EndOf(const FShip& Ship)
+{
+	ShipEnd::Hers Is;
+	Is.How = TCHAR_TO_UTF8(*Ship.How);
+	Is.Side = EndSideOf(Ship);
+	// (bow or stern first: her look's, else by the ship; on an even keel, all but level)
+	Is.Down = Ship.End == TEXT("bow") ? 1.0 : Ship.End == TEXT("stern") ? -1.0 : Ship.End == TEXT("even") ? 0.15 * Is.Side : Is.Side;
+	if (Ship.How == TEXT("explode"))
+	{
+		Is.Down = Ship.End == TEXT("aft") ? -1.0 : 1.0;
+	}
+	Is.Roll = Ship.Roll;
+	Is.Beam = Ship.Beam;
+	Is.High = Ship.High;
+	Is.bHarbour = Ship.bHarbour;
+	Is.bTorn = Ship.bTorn;
+	Is.bFlat = Ship.Given.Class == TEXT("cv") || Ship.Given.Class == TEXT("cvl") || Ship.Given.Class == TEXT("cve");
+	return Is;
+}
+
+bool AAirStage::GoesDown(int32 Id, double Now, ShipEnd::Hers& Out, double& OutT, double& OutPace) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || Ship->bGone || Ship->How.IsEmpty())
+	{
+		return false;
+	}
+	Out = EndOf(*Ship);
+	OutPace = FMath::Max(Ship->Pace, 0.25);
+	OutT = FMath::Max(0.0, Now - Ship->SunkAt) / OutPace;
+	return true;
+}
+
+void AAirStage::Breathe(FShip& Ship, const FVector& At, double T)
+{
+	if (!Effects || Ship.bHarbour || Ship.bDocked)
+	{
+		return;
+	}
+	if (Ship.BreathesAt < 0.0)
+	{
+		const ShipEnd::Air Last = ShipEnd::LastAir(EndOf(Ship), Ship.Long);
+		Ship.BreathesAt = Last.At;
+		Ship.BreathesOver = Last.Where;
+	}
+	if (T < Ship.BreathesAt)
+	{
+		Ship.bBreathed = false; // (a clock run back)
+		return;
+	}
+	if (Ship.bBreathed)
+	{
+		return;
+	}
+	Ship.bBreathed = true;
+	if (T > Ship.BreathesAt + 3.0)
+	{
+		return; // (looked at late: it is over)
+	}
+	// (three to a cruiser's length, over the end that goes last; her model's bow is its -X)
+	const FVector Along = FRotator(0.0, Ship.Yaw, 0.0).RotateVector(FVector::ForwardVector);
+	const int32 Boils = FMath::Clamp(FMath::RoundToInt(Ship.Long / 55.0), 2, 5);
+	for (int32 K = 0; K < Boils; ++K)
+	{
+		const double X = (((K + 0.5) / Boils - 0.5) * 0.4 - Ship.BreathesOver) * Ship.Long;
+		Effects->ShellOfSize(GetActorTransform().TransformPosition(At + Along * (X * UnitsPerMetre)), TEXT("churn_last"), TEXT("water"));
+	}
+}
+
 void AAirStage::MoveShip(FShip& Ship, double Now)
 {
 	if (Ship.bGone || !Ship.Hull)
@@ -2989,59 +3086,14 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	}
 	// (her end's pace: her look may make it quicker or slower than the stage's own)
 	const double T = FMath::Max(0.0, Now - Ship.SunkAt) / FMath::Max(Ship.Pace, 0.25);
-	// (each ship lists to a side of her own: the side she was flooding on, else her look's, else by her id)
-	const double Side = Ship.Side != 0.0 ? Ship.Side : (Ship.Given.Id % 2) ? 1.0 : -1.0;
+	const double Side = EndSideOf(Ship);
 	// (and goes on from the list, trim and settle she had when her end came)
 	double WasList = 0.0, WasTrim = 0.0, WasSettle = 0.0;
 	Looks.Pose(Ship.Given.Id, Ship.SunkAt, WasList, WasTrim, WasSettle);
-	// How deep she settles in harbour: decks awash on the bottom, as at Battleship Row (about 12 m of water).
-	const double Settle = FMath::Min(Ship.High * 0.3, 11.0);
-	const double Under = Ship.High + 40.0;
-	double Depth = 0.0, Pitch = 0.0, Roll = 0.0, Break = 0.0;
-	if (Ship.How == TEXT("settle"))
-	{
-		Depth = Settle * StageParts::Ease(T / 45.0);
-		Roll = (Ship.Roll >= 0.0 ? FMath::Min(Ship.Roll, 25.0) : 7.0) * Side * StageParts::Ease(T / 45.0);
-		Pitch = 1.5 * StageParts::Ease(T / 45.0);
-	}
-	else if (Ship.How == TEXT("sink"))
-	{
-		// (bow or stern first: her look's, else by the ship; on an even keel, all but level)
-		const double Down = Ship.End == TEXT("bow") ? 1.0 : Ship.End == TEXT("stern") ? -1.0 : Ship.End == TEXT("even") ? 0.15 * Side : Side;
-		Pitch = 14.0 * Down * StageParts::Ease(T / 35.0);
-		Roll = 5.0 * Side * StageParts::Ease(T / 35.0);
-		Depth = Under * StageParts::EaseIn(T / 70.0);
-	}
-	else if (Ship.How == TEXT("capsize"))
-	{
-		Roll = (Ship.bHarbour ? 150.0 : 165.0) * Side * StageParts::Ease(T / 28.0);
-		Depth = Ship.Beam * 0.25 * StageParts::Ease(T / 28.0);
-		if (!Ship.bHarbour)
-		{
-			Depth += Under * StageParts::EaseIn((T - 28.0) / 60.0);
-		}
-	}
-	else if (Ship.How == TEXT("explode") && Ship.bTorn)
-	{
-		// (ShipTorn, below; Depth is only how she is told to be under)
-		Depth = T >= ShipTorn::Seconds ? Ship.High + 30.0 : 0.0;
-	}
-	else if (Ship.How == TEXT("explode"))
-	{
-		// (the forward magazine: she goes down by the bow; the after one, by the stern)
-		Pitch = (Ship.bHarbour ? 5.0 : 20.0) * (Ship.End == TEXT("aft") ? -1.0 : 1.0) * StageParts::Ease(T / (Ship.bHarbour ? 14.0 : 20.0));
-		Depth = Ship.bHarbour ? Settle * 1.1 * StageParts::Ease(T / 14.0) : Under * StageParts::EaseIn(T / 30.0);
-	}
-	else if (Ship.How == TEXT("burn"))
-	{
-		Roll = 4.0 * Side * StageParts::Ease(T / 80.0);
-		Depth = (Ship.bHarbour ? 2.5 : 1.5) * StageParts::Ease(T / 200.0);
-	}
-	else if (Ship.How == TEXT("break"))
-	{
-		Break = (Ship.bHarbour ? 12.0 : 28.0) * StageParts::Ease(T / 25.0);
-		Depth = Ship.bHarbour ? 6.0 * StageParts::Ease(T / 20.0) : (Ship.High + 30.0) * StageParts::EaseIn(T / 40.0);
-	}
+	// (how a ship goes down is Battle/ShipEnd.h's, which the film camera reads too)
+	const ShipEnd::Pose Goes = ShipEnd::Lies(EndOf(Ship), T);
+	double Depth = Goes.Depth, Pitch = Goes.Pitch, Roll = Goes.Roll;
+	const double Break = Goes.Break;
 	Roll += WasList + Ship.WayList + Struck.List;
 	Pitch += WasTrim + Ship.WayTrim + Struck.Trim;
 	Depth += WasSettle - Ship.WayHeave - Struck.Heave;
@@ -3116,6 +3168,10 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		{
 			Boil(-0.5 * Ship.Long, 0.5 * Ship.Long, FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7));
 		}
+	}
+	if (bLastBreath)
+	{
+		Breathe(Ship, At, T);
 	}
 	if (Depth >= Ship.High + 25.0)
 	{
@@ -3957,7 +4013,7 @@ void AAirStage::ShowFine()
 	for (const ShipFineCore::Seen& Her : Seen)
 	{
 		FShip& Ship = Ships[Her.Key];
-		if (Her.bFetch && !bFineAtOnce)
+		if ((Her.bFetch || Her.Key == AtHand) && !bFineAtOnce)
 		{
 			FineShips->Shape(Ship.FineName, ShipFineCore::Form::Near, false, Her.Key, Ship.Given.Face, Clock); // (asked for, or kept in hand)
 		}

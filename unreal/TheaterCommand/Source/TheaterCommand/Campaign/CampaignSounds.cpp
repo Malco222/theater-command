@@ -1,6 +1,7 @@
 #include "Campaign/CampaignSounds.h"
 
 #include "TheaterCommand.h"
+#include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignView.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -56,7 +57,7 @@ namespace
 	 * defeat have their recordings too, under the same names; and the train its own (train_loop, of the first
 	 * approved batch). Nothing keeps a synthesised stand-in any more.
 	 * CUT BY BRIAN at the same check, and silent until a new take passes his ear: the horses, the bugle and the
-	 * ship's horn (ships have had sounds of their own in its place since 25 December 2026: see ShipSounds below). They
+	 * ship's horn (ships have had sounds of their own in its place since 25 December 2026: see Answers below). They
 	 * have no stand-in either: see Silent below. (The hammer was cut with them; at his third
 	 * check, 15:51 UTC the same day, a steel hammer on an anvil passed, and the rifles became a line of real
 	 * Lee-Enfields under the same name. The horses and the ship's horn were cut again.)
@@ -157,63 +158,153 @@ namespace
 	}
 
 	/**
-	 * Ships (Brian, 25 December 2026: "Like planes I want ships to have real sounds when I click on them"; row
-	 * shipanswers). Every ship called the horn he had cut, so a click on one was silent where a click on aircraft
-	 * plays a fighter passing. Each kind of ship now has its own answer of four to six seconds, mixed from real
-	 * recordings only and with no horn, whistle or alarm of a ship in trouble: the credits are in Sounds/Real. Where a
-	 * kind has two takes they are played in turn. Only one ship speaks at a time: the next one clicked cuts the last
-	 * one short, so that going quickly through a fleet never piles one on another.
+	 * What answers a click: ships (row shipanswers), and armies and aircraft (row armyanswers). All mixed from real
+	 * recordings only, four to six seconds each; the credits are in Sounds/Real. Where a kind has more than one take
+	 * they are played in turn. Only one speaks at a time, whatever it is: the next one clicked cuts the last one short,
+	 * so that going quickly through a front or a fleet never piles one on another.
+	 *
+	 * Ships (Brian, 25 December 2026: "Like planes I want ships to have real sounds when I click on them"): every ship
+	 * called the horn he had cut, so a click on one was silent where a click on aircraft plays a fighter passing. No
+	 * horn, whistle or alarm of a ship in trouble is in them.
+	 *
+	 * Armies and aircraft: one tank, one march and one fighter answered for every country, and bombers answered with the
+	 * fighter. Now each kind has its own, and where the recordings are told apart by country they are: a Sherman's engine
+	 * for America, a Meteor for Britain, the Maybach for Germany; the bolt of a country's own rifle over the boots.
+	 * `Instead` is what the moment played before, and plays still where a take has not been brought in.
 	 */
-	struct FShipSound
+	struct FAnswer
 	{
-		const TCHAR* Name; // the game's name for it, as OfFleet and OfOrder give it
-		const TCHAR* Takes[2]; // the recordings; the second may be null
+		const TCHAR* Name; // the game's name for it, as OfFleet, OfArmy, OfAircraft, OfUnit and OfOrder give it
+		const TCHAR* Takes[3]; // the recordings; the second and the third may be null
+		const TCHAR* Instead; // null for a ship: silent without its takes
 	};
-	const FShipSound ShipSounds[] = {
-		{ TEXT("ship_answer_battleship"), { TEXT("ship_answer_battleship_1"), TEXT("ship_answer_battleship_2") } },
-		{ TEXT("ship_answer_carrier"), { TEXT("ship_answer_carrier_1"), TEXT("ship_answer_carrier_2") } },
-		{ TEXT("ship_answer_cruiser"), { TEXT("ship_answer_cruiser_1"), TEXT("ship_answer_cruiser_2") } },
-		{ TEXT("ship_answer_destroyer"), { TEXT("ship_answer_destroyer_1"), TEXT("ship_answer_destroyer_2") } },
-		{ TEXT("ship_answer_submarine"), { TEXT("ship_answer_submarine_1"), TEXT("ship_answer_submarine_2") } },
-		{ TEXT("ship_answer_transport"), { TEXT("ship_answer_transport_1"), nullptr } }, // corps that sail
-		{ TEXT("ship_answer_far"), { TEXT("ship_answer_far_1"), nullptr } }, // known only from a report
+	const FAnswer Answers[] = {
+		{ TEXT("ship_answer_battleship"), { TEXT("ship_answer_battleship_1"), TEXT("ship_answer_battleship_2"), nullptr }, nullptr },
+		{ TEXT("ship_answer_carrier"), { TEXT("ship_answer_carrier_1"), TEXT("ship_answer_carrier_2"), nullptr }, nullptr },
+		{ TEXT("ship_answer_cruiser"), { TEXT("ship_answer_cruiser_1"), TEXT("ship_answer_cruiser_2"), nullptr }, nullptr },
+		{ TEXT("ship_answer_destroyer"), { TEXT("ship_answer_destroyer_1"), TEXT("ship_answer_destroyer_2"), nullptr }, nullptr },
+		{ TEXT("ship_answer_submarine"), { TEXT("ship_answer_submarine_1"), TEXT("ship_answer_submarine_2"), nullptr }, nullptr },
+		{ TEXT("ship_answer_transport"), { TEXT("ship_answer_transport_1"), nullptr, nullptr }, nullptr }, // corps that sail
+		{ TEXT("ship_answer_far"), { TEXT("ship_answer_far_1"), nullptr, nullptr }, nullptr }, // known only from a report
+		// (tanks: a country's own engine where a recording of it exists; "light" is every other country's)
+		{ TEXT("answer_tank_ger"), { TEXT("answer_tank_ger_1"), TEXT("answer_tank_ger_2"), nullptr }, TEXT("tank_engine") },
+		{ TEXT("answer_tank_usa"), { TEXT("answer_tank_usa_1"), TEXT("answer_tank_usa_2"), nullptr }, TEXT("tank_engine") },
+		{ TEXT("answer_tank_uk"), { TEXT("answer_tank_uk_1"), TEXT("answer_tank_uk_2"), nullptr }, TEXT("tank_engine") },
+		{ TEXT("answer_tank_sov"), { TEXT("answer_tank_sov_1"), TEXT("answer_tank_sov_2"), nullptr }, TEXT("tank_engine") },
+		{ TEXT("answer_tank_light"), { TEXT("answer_tank_light_1"), TEXT("answer_tank_light_2"), nullptr }, TEXT("tank_engine") },
+		{ TEXT("answer_tank_heavy"), { TEXT("answer_tank_heavy_1"), TEXT("answer_tank_heavy_2"), nullptr }, TEXT("tank_engine") }, // heavy tanks, any country's
+		{ TEXT("answer_halftrack"), { TEXT("answer_halftrack_1"), TEXT("answer_halftrack_2"), nullptr }, TEXT("halftrack") },
+		{ TEXT("answer_lorry"), { TEXT("answer_lorry_1"), TEXT("answer_lorry_2"), nullptr }, TEXT("truck_engine") },
+		{ TEXT("answer_infantry_ger"), { TEXT("answer_infantry_ger_1"), TEXT("answer_infantry_ger_2"), nullptr }, TEXT("marching") },
+		{ TEXT("answer_infantry_usa"), { TEXT("answer_infantry_usa_1"), TEXT("answer_infantry_usa_2"), nullptr }, TEXT("marching") },
+		{ TEXT("answer_infantry_uk"), { TEXT("answer_infantry_uk_1"), TEXT("answer_infantry_uk_2"), nullptr }, TEXT("marching") },
+		{ TEXT("answer_infantry_sov"), { TEXT("answer_infantry_sov_1"), TEXT("answer_infantry_sov_2"), nullptr }, TEXT("marching") },
+		{ TEXT("answer_infantry"), { TEXT("answer_infantry_1"), TEXT("answer_infantry_2"), nullptr }, TEXT("marching") },
+		{ TEXT("answer_mountain"), { TEXT("answer_mountain_1"), nullptr, nullptr }, TEXT("marching") },
+		{ TEXT("answer_artillery"), { TEXT("answer_artillery_1"), TEXT("answer_artillery_2"), nullptr }, TEXT("field_gun") },
+		{ TEXT("answer_fortress"), { TEXT("answer_fortress_1"), nullptr, nullptr }, TEXT("marching") },
+		{ TEXT("answer_para"), { TEXT("answer_para_1"), nullptr, nullptr }, TEXT("parachute_open") },
+		{ TEXT("answer_fighter_ger"), { TEXT("answer_fighter_ger_1"), TEXT("answer_fighter_ger_2"), nullptr }, TEXT("fighter_pass") },
+		{ TEXT("answer_fighter_usa"), { TEXT("answer_fighter_usa_1"), TEXT("answer_fighter_usa_2"), nullptr }, TEXT("fighter_pass") },
+		{ TEXT("answer_fighter_uk"), { TEXT("answer_fighter_uk_1"), TEXT("answer_fighter_uk_2"), nullptr }, TEXT("fighter_pass") },
+		{ TEXT("answer_fighter_radial"), { TEXT("answer_fighter_radial_1"), nullptr, nullptr }, TEXT("fighter_pass") }, // Japan's
+		{ TEXT("answer_fighter"), { TEXT("answer_fighter_1"), nullptr, nullptr }, TEXT("fighter_pass") },
+		{ TEXT("answer_bomber_heavy"), { TEXT("answer_bomber_heavy_1"), TEXT("answer_bomber_heavy_2"), nullptr }, TEXT("bomber_drone") }, // four engines
+		{ TEXT("answer_bomber_twin"), { TEXT("answer_bomber_twin_1"), TEXT("answer_bomber_twin_2"), TEXT("answer_bomber_twin_3") }, TEXT("bomber_drone") },
 	};
 
-	/** Plays a ship's answer. False: the name is no ship's. */
-	bool PlayShip(const UObject* World, const TCHAR* Name, float Loud, float Pitch)
+	/** Plays the next take of an answer. False: it has not been brought in. */
+	bool Answer(const UObject* World, int32 Which, float Loud, float Pitch)
 	{
-		constexpr int32 Kinds = UE_ARRAY_COUNT(ShipSounds);
-		static int32 Turn[Kinds] = {};
+		static int32 Turn[UE_ARRAY_COUNT(Answers)] = {};
 		static TWeakObjectPtr<UAudioComponent> Speaking;
-		for (int32 Index = 0; Index < Kinds; ++Index)
+		const FAnswer& Each = Answers[Which];
+		int32 Takes = 1;
+		while (Takes < static_cast<int32>(UE_ARRAY_COUNT(Each.Takes)) && Each.Takes[Takes])
 		{
-			const FShipSound& Ship = ShipSounds[Index];
-			if (FCString::Strcmp(Ship.Name, Name) != 0)
-			{
-				continue;
-			}
-			if (!CampaignSounds::ShipsAnswer())
-			{
-				return true;
-			}
-			const TCHAR* const Take = Ship.Takes[1] && Turn[Index] % 2 == 1 ? Ship.Takes[1] : Ship.Takes[0];
-			USoundBase* const Sound = Recorded(Take, Name, TEXT("is silent"));
-			if (!Sound)
-			{
-				return true;
-			}
-			++Turn[Index];
-			const bool bCuts = Speaking.IsValid() && Speaking->IsPlaying();
-			if (bCuts)
-			{
-				Speaking->FadeOut(0.25f, 0.0f);
-			}
-			// (and never quite the same note twice)
-			Speaking = UGameplayStatics::SpawnSound2D(World, Sound, Loud, Pitch * FMath::FRandRange(0.97f, 1.03f), 0.0f, nullptr, false, true);
-			UE_LOG(LogTheater, Verbose, TEXT("Sound: %s answers (%s), at %.2f%s"), Name, Take, Loud, bCuts ? TEXT(", and cuts the last ship short") : TEXT(""));
-			return true;
+			++Takes;
 		}
-		return false;
+		const TCHAR* const Take = Each.Takes[Turn[Which] % Takes];
+		USoundBase* const Sound = Recorded(Take, Each.Name, Each.Instead ? TEXT("sounds as it did before") : TEXT("is silent"));
+		if (!Sound)
+		{
+			return false;
+		}
+		++Turn[Which];
+		const bool bCuts = Speaking.IsValid() && Speaking->IsPlaying();
+		if (bCuts)
+		{
+			Speaking->FadeOut(0.25f, 0.0f);
+		}
+		// (and never quite the same note twice)
+		Speaking = UGameplayStatics::SpawnSound2D(World, Sound, Loud, Pitch * FMath::FRandRange(0.97f, 1.03f), 0.0f, nullptr, false, true);
+		UE_LOG(LogTheater, Verbose, TEXT("Sound: %s answers (%s), at %.2f%s"), Each.Name, Take, Loud, bCuts ? TEXT(", and cuts the last one short") : TEXT(""));
+		return true;
+	}
+
+	/** Whose recordings a country's troops answer with. */
+	enum class EVoice : uint8 { Germany, America, Britain, Soviets, Other };
+	EVoice VoiceOf(const FString& Nation)
+	{
+		if (Nation == TEXT("GER")) return EVoice::Germany;
+		if (Nation == TEXT("USA")) return EVoice::America;
+		if (Nation == TEXT("SOV")) return EVoice::Soviets;
+		static const TCHAR* const Commonwealth[] = { TEXT("UK"), TEXT("CAN"), TEXT("AUS"), TEXT("NZL"), TEXT("SAF"), TEXT("IND") };
+		for (const TCHAR* const Each : Commonwealth)
+		{
+			if (Nation == Each) return EVoice::Britain;
+		}
+		return EVoice::Other;
+	}
+
+	/** Boots, with the bolt of the country's own rifle: the Mauser, the Lee-Enfield and the Mosin were carried by other armies too. */
+	const TCHAR* InfantryOf(const FString& Nation)
+	{
+		static const TCHAR* const Rifles[][2] = {
+			{ TEXT("POL"), TEXT("answer_infantry_ger") }, { TEXT("CZE"), TEXT("answer_infantry_ger") }, { TEXT("SVK"), TEXT("answer_infantry_ger") },
+			{ TEXT("YUG"), TEXT("answer_infantry_ger") }, { TEXT("CHN"), TEXT("answer_infantry_ger") }, { TEXT("ESP"), TEXT("answer_infantry_ger") },
+			{ TEXT("TUR"), TEXT("answer_infantry_ger") }, { TEXT("SWE"), TEXT("answer_infantry_ger") }, { TEXT("BEL"), TEXT("answer_infantry_ger") },
+			{ TEXT("IRN"), TEXT("answer_infantry_ger") }, { TEXT("BRA"), TEXT("answer_infantry_ger") }, { TEXT("ARG"), TEXT("answer_infantry_ger") },
+			{ TEXT("CHL"), TEXT("answer_infantry_ger") }, { TEXT("MEX"), TEXT("answer_infantry_ger") },
+			{ TEXT("IRL"), TEXT("answer_infantry_uk") }, { TEXT("EGY"), TEXT("answer_infantry_uk") }, { TEXT("IRQ"), TEXT("answer_infantry_uk") },
+			{ TEXT("NEP"), TEXT("answer_infantry_uk") },
+			{ TEXT("FIN"), TEXT("answer_infantry_sov") }, { TEXT("MON"), TEXT("answer_infantry_sov") },
+		};
+		for (const TCHAR* const (&Each)[2] : Rifles)
+		{
+			if (Nation == Each[0]) return Each[1];
+		}
+		switch (VoiceOf(Nation))
+		{
+		case EVoice::Germany: return TEXT("answer_infantry_ger");
+		case EVoice::America: return TEXT("answer_infantry_usa");
+		case EVoice::Britain: return TEXT("answer_infantry_uk");
+		case EVoice::Soviets: return TEXT("answer_infantry_sov");
+		default: return TEXT("answer_infantry");
+		}
+	}
+
+	/** What a corps of this kind answers with ("arm", "mot", "mtn", "fort", "art"; anything else is infantry). Horses were cut by Brian: cavalry answers on foot. */
+	const TCHAR* CorpsOf(const FString& Kind, const FString& Nation, bool bHeavy)
+	{
+		if (Kind == TEXT("arm") || Kind == TEXT("heavy"))
+		{
+			if (bHeavy || Kind == TEXT("heavy")) return TEXT("answer_tank_heavy");
+			switch (VoiceOf(Nation))
+			{
+			case EVoice::Germany: return TEXT("answer_tank_ger");
+			case EVoice::America: return TEXT("answer_tank_usa");
+			case EVoice::Britain: return TEXT("answer_tank_uk");
+			case EVoice::Soviets: return TEXT("answer_tank_sov");
+			default: return TEXT("answer_tank_light");
+			}
+		}
+		if (Kind == TEXT("mot")) return Nation == TEXT("GER") || Nation == TEXT("USA") ? TEXT("answer_halftrack") : TEXT("answer_lorry");
+		if (Kind == TEXT("mtn")) return TEXT("answer_mountain");
+		if (Kind == TEXT("fort")) return TEXT("answer_fortress");
+		if (Kind == TEXT("art")) return TEXT("answer_artillery");
+		if (Kind == TEXT("para")) return TEXT("answer_para");
+		return InfantryOf(Nation);
 	}
 }
 
@@ -233,9 +324,19 @@ void CampaignSounds::Play(const UObject* World, const TCHAR* Name, float Volume,
 	}
 	// "-TheaterQuiet" plays everything too softly to hear: for trying the sound out without disturbing anyone.
 	static const bool bQuiet = FParse::Param(FCommandLine::Get(), TEXT("TheaterQuiet"));
-	if (PlayShip(World, Name, bQuiet ? Volume * 0.001f : FMath::Min(Volume * 2.5f, 1.0f), Pitch)) // (as loud as the recordings below)
+	for (int32 Which = 0; Which < static_cast<int32>(UE_ARRAY_COUNT(Answers)); ++Which)
 	{
-		return;
+		if (FCString::Strcmp(Answers[Which].Name, Name) != 0)
+		{
+			continue;
+		}
+		const bool bShip = !Answers[Which].Instead;
+		if ((bShip && !ShipsAnswer()) || Answer(World, Which, bQuiet ? Volume * 0.001f : FMath::Min(Volume * 2.5f, 1.0f), Pitch) || bShip) // (as loud as the recordings below)
+		{
+			return;
+		}
+		Name = Answers[Which].Instead;
+		break;
 	}
 	float Seconds = 0.0f;
 	if (USoundBase* Recording = FindReal(Name, Seconds))
@@ -312,25 +413,92 @@ bool CampaignSounds::Toggle()
 	return bEffectsOn;
 }
 
-const TCHAR* CampaignSounds::OfArmy(const TArray<FString>& Kinds, const FString& Nation)
+const TCHAR* CampaignSounds::OfArmy(const TArray<FViewCorps>& Army, const FString& Nation)
 {
-	if (Kinds.Contains(TEXT("arm")))
+	// (its tanks speak for it, then its wheels; an army with neither answers as most of it is)
+	const auto First = [&Army](const TCHAR* Kind) { return Army.FindByPredicate([Kind](const FViewCorps& Each) { return Each.Kind == Kind; }); };
+	const FViewCorps* const Tanks = First(TEXT("arm"));
+	const FViewCorps* const Wheels = First(TEXT("mot"));
+	if (ArmiesAnswer())
+	{
+		// (an ally's corps in the player's army sounds as its own country does)
+		const auto Whose = [&Nation](const FViewCorps& Corps) -> const FString& { return Corps.Ally.IsEmpty() ? Nation : Corps.Ally; };
+		if (Tanks)
+		{
+			const FViewCorps* const Heavy = Army.FindByPredicate([](const FViewCorps& Each) { return Each.Kind == TEXT("arm") && Each.Elite == TEXT("heavy"); });
+			return CorpsOf(TEXT("arm"), Whose(*Tanks), Heavy != nullptr);
+		}
+		if (Wheels)
+		{
+			return CorpsOf(TEXT("mot"), Whose(*Wheels), false);
+		}
+		const FViewCorps* Most = nullptr;
+		int32 Many = 0;
+		for (const FViewCorps& Corps : Army)
+		{
+			int32 Alike = 0;
+			for (const FViewCorps& Other : Army)
+			{
+				Alike += Other.Kind == Corps.Kind;
+			}
+			if (Alike > Many)
+			{
+				Many = Alike;
+				Most = &Corps;
+			}
+		}
+		return Most ? CorpsOf(Most->Kind, Whose(*Most), false) : InfantryOf(Nation);
+	}
+	if (Tanks)
 	{
 		return TEXT("tank_engine");
 	}
-	if (Kinds.Contains(TEXT("mot")))
+	if (Wheels)
 	{
 		return Nation == TEXT("GER") || Nation == TEXT("USA") ? TEXT("halftrack") : TEXT("truck_engine");
 	}
-	if (Kinds.Contains(TEXT("cav")))
-	{
-		return TEXT("horses");
-	}
-	return TEXT("marching");
+	return First(TEXT("cav")) ? TEXT("horses") : TEXT("marching");
 }
 
-const TCHAR* CampaignSounds::OfUnit(const FString& Id)
+const TCHAR* CampaignSounds::OfAircraft(bool bBombers, const FString& Nation, bool bWasBombers)
 {
+	if (!ArmiesAnswer() || Nation.IsEmpty())
+	{
+		return bWasBombers ? TEXT("bomber_drone") : TEXT("fighter_pass");
+	}
+	if (bBombers)
+	{
+		// (as many engines as the machine the map draws for them)
+		const FString Machine = FMiniatureMesh::MainBomberOf(Nation);
+		return Machine == TEXT("B17") || Machine == TEXT("Lancaster") ? TEXT("answer_bomber_heavy") : TEXT("answer_bomber_twin");
+	}
+	switch (VoiceOf(Nation))
+	{
+	case EVoice::Germany: return TEXT("answer_fighter_ger");
+	case EVoice::America: return TEXT("answer_fighter_usa");
+	case EVoice::Britain: return TEXT("answer_fighter_uk");
+	default: return Nation == TEXT("JAP") || Nation == TEXT("JPN") ? TEXT("answer_fighter_radial") : TEXT("answer_fighter");
+	}
+}
+
+const TCHAR* CampaignSounds::OfUnit(const FString& Id, const FString& Nation)
+{
+	if (ArmiesAnswer() && !Nation.IsEmpty())
+	{
+		static const TCHAR* const Kinds[] = { TEXT("inf"), TEXT("arm"), TEXT("heavy"), TEXT("mot"), TEXT("cav"), TEXT("mtn"), TEXT("eng"), TEXT("art"), TEXT("para") };
+		for (const TCHAR* const Kind : Kinds)
+		{
+			if (Id == Kind)
+			{
+				return CorpsOf(Id, Nation, false);
+			}
+		}
+		if (Id == TEXT("ftr") || Id == TEXT("bmr"))
+		{
+			return OfAircraft(Id == TEXT("bmr"), Nation, Id == TEXT("bmr"));
+		}
+		// (machine guns, anti-tank guns and mortars have a shot of their own below)
+	}
 	static const TCHAR* const Units[][2] = {
 		{ TEXT("arm"), TEXT("tank_engine") },
 		{ TEXT("heavy"), TEXT("tank_engine") },
@@ -362,8 +530,31 @@ const TCHAR* CampaignSounds::OfUnit(const FString& Id)
 	return TEXT("marching"); // riflemen, mountain troops, engineers
 }
 
-const TCHAR* CampaignSounds::OfOrder(const FString& Key)
+const TCHAR* CampaignSounds::OfOrder(const FString& Key, const FString& Nation)
 {
+	if (ArmiesAnswer() && !Nation.IsEmpty())
+	{
+		FString Kind;
+		if (Key.StartsWith(TEXT("corps:")))
+		{
+			Kind = Key.Mid(6);
+			int32 End = INDEX_NONE;
+			if (Kind.FindChar(TEXT(':'), End))
+			{
+				Kind.LeftInline(End);
+			}
+			return CorpsOf(Kind, Nation, false);
+		}
+		if (Key.StartsWith(TEXT("para")))
+		{
+			return CorpsOf(TEXT("para"), Nation, false);
+		}
+		if (Key.StartsWith(TEXT("air:")))
+		{
+			const bool bBombers = Key.StartsWith(TEXT("air:bmr"));
+			return OfAircraft(bBombers, Nation, bBombers);
+		}
+	}
 	if (Key.StartsWith(TEXT("corps:arm"))) return TEXT("tank_engine");
 	if (Key.StartsWith(TEXT("corps:mot"))) return TEXT("truck_engine");
 	if (Key.StartsWith(TEXT("corps:cav"))) return TEXT("horses");
@@ -398,4 +589,9 @@ bool CampaignSounds::ShipsAnswer()
 {
 	// (read each time: OPTIONS takes the word out and puts it back while the game runs)
 	return FParse::Param(FCommandLine::Get(), TEXT("TheaterShipAnswers"));
+}
+
+bool CampaignSounds::ArmiesAnswer()
+{
+	return FParse::Param(FCommandLine::Get(), TEXT("TheaterArmyAnswers"));
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/LandFold.h"
 #include "Battle/LandTags.h"
 #include "CoreMinimal.h"
 #include "Battle/LandFieldMap.h"
@@ -61,6 +62,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;
+	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 
 	/** The share of the screen's height the top bar takes (its brass line too), as last drawn: the dark read leaves those
 	 * rows out, so it reads the picture under the words (the art director's 30% is read on the picture alone). */
@@ -95,6 +97,18 @@ private:
 		int32 Block = -1;
 	};
 	mutable TArray<FTagBox> TagBoxes;
+	/** One plate for a corps whose units' names would crowd his screen (release 2, the row "corpsnames"; LandFold.h): which
+	 * units stand under which corps' name from one frame to the next, the plates as drawn this frame for a click on one,
+	 * and the one under his pointer (an index into them, -1 none), which reads out who stands under it. */
+	struct FFoldBox
+	{
+		FSlateRect Rect;
+		bool bMine = true;
+		std::vector<int> Blocks;
+	};
+	mutable LandFold::Book Folds;
+	mutable TArray<FFoldBox> FoldBoxes;
+	mutable int32 HoverCorps = -1;
 	/** Each name's own room on his screen (release 2, the trial word "tagroom"; LandTags.h): whether it is on, the names'
 	 * places from one frame to the next, the real second they were last laid, and the dispatches' plates this frame. */
 	bool bTagRoom = false;
@@ -130,9 +144,16 @@ private:
 	/** His cards' row, scrolled (the first card shown) where more units than fit: the row never wraps (the UI director,
 	 * 22 November 18:26Z); kept in range by the painting. */
 	mutable int32 CardFirst = 0;
+	/** How many cards an arrow turns the row (one; a row full on the plainer screen where the army fills more than two
+	 * rows), and the mark of the units in hand when the row was last painted (-1 none), so that a change of them can
+	 * bring a card into view once: both set by the painting. */
+	mutable int32 CardStep = 1;
+	mutable int32 CardHand = -1;
 	/** The clock's and the camera's buttons (PAUSE, x1, x2, x4, FILM) stand in the top bar beside the clock where it has
 	 * the room, else at the foot's right end: worked out each frame before his screen is painted. */
 	mutable bool bControlsOnTop = false;
+	/** What is left of his screen while the battle's first shot is filmed (FLandBattleState::ScreenAway): 1, all of it. */
+	mutable float ShotSeen = 1.0f;
 	/** The map of the field (release 2): where it stands as last painted (not Valid() while it is folded, the row is off or
 	 * his screen is not up), its ground painted small and what that was made from (so it is made once, not each frame),
 	 * folded away by M, and the left button held on it (his view goes with the pointer). */
@@ -144,6 +165,8 @@ private:
 	bool bDragging = false;
 	double SpeedBefore = 1.0;
 
+	/** He has moved the pointer, pressed or turned something (release 2, the row `stepback`: his screen comes back). */
+	void Touched();
 	const FButton* ButtonAt(const FVector2D& Local) const;
 	void Do(const FString& Action);
 	/** The general's screen is up (a live battle of his, the film not holding the camera). */
@@ -152,6 +175,11 @@ private:
 	FVector2D ToPixels(const FGeometry& Geometry, const FVector2D& Local) const;
 	FVector2D ToLocal(const FGeometry& Geometry, const FVector2D& Pixels) const;
 	int32 TagUnder(const FVector2D& Local) const;
+	/** The corps' plate under a place on the screen as drawn this frame: an index into FoldBoxes, -1 none. */
+	int32 CorpsUnder(const FVector2D& Local) const;
+	/** The unit a press there means: the one whose tag is there, or, on a corps' plate, the unit under it nearest those he
+	 * holds (-1 none). */
+	int32 PlateUnder(const FVector2D& Local) const;
 	/** The general's tags, routes, drags, cards and order bar; the height his cards take at the bottom. */
 	double PaintGeneral(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	/** Field notes (release 2, FieldNotes.h): the note up, its buttons (LATER or CLOSE, NOTES OFF, the paper itself) and

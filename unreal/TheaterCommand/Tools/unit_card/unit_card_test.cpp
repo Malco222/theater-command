@@ -243,7 +243,7 @@ namespace
 	}
 
 	/** Every country's heavy tank (NationKit::HeavyTankOf) is another picture than its tanks' card shows beside it, with a file of
-	 * its own, in any year its designers can have reached; or none, where no heavier one of its make is modelled yet. */
+	 * its own, in any year its designers can have reached. (Until 25 December 2026 three great powers had none.) */
 	void HeavyTanks(const std::string& Content)
 	{
 		// (FMiniatureMesh::MainTankOf's own lines, for those it does not leave to the tables)
@@ -260,7 +260,7 @@ namespace
 			if (Of == "UK" || Of == "CAN" || Of == "NZL" || Of == "SAF" || Of == "IND") return Reached >= 1943 ? "Sherman" : "Matilda";
 			return Reached >= 1942 ? NationKit::MediumTankOf(Of, Reached) : NationKit::LightTankOf(Of, Reached);
 		};
-		std::string Without, Same;
+		std::string Same;
 		int Many = 0;
 		for (const char* Of : { "GER", "SOV", "USA", "UK", "CAN", "AUS", "NZL", "SAF", "IND", "FRA", "VIC", "FFR", "ITA", "JAP", "POL", "HUN", "SVK", "CZE", "BUL", "AUT", "SWE", "SUI", "IRN", "PER", "LIT", "LAT", "EST",
 			"IRL", "ROM", "YUG", "TUR", "BEL", "LUX", "NED", "DEN", "NOR", "FIN", "ESP", "POR", "GRE", "THA", "MAN", "MGL", "CHN", "BRA", "MEX", "ARG", "CHL", "COL", "VEN", "BOL", "PAR", "CUB", "NEP", "AFG", "IRQ", "SAU" })
@@ -271,14 +271,14 @@ namespace
 				++Many;
 				if (Heavy.empty())
 				{
-					Without += std::string(" ") + Of + " " + std::to_string(Reached);
+					Same += std::string(" (none for ") + Of + " " + std::to_string(Reached) + ")";
 					continue;
 				}
 				if (Heavy == Line(Of, Reached)) Same += std::string(" ") + Of + " " + std::to_string(Reached);
 				if (!std::filesystem::exists(Content + "/Models/" + Heavy + ".json")) Same += " (no file of " + Heavy + ")";
 			}
 		}
-		std::printf("  heavy tanks: %d looked at; none of its own yet:%s\n", Many, Without.c_str());
+		std::printf("  heavy tanks: %d looked at\n", Many);
 		if (!Same.empty()) { std::printf("  FAIL: the heavy tank is the line tank again:%s\n", Same.c_str()); ++Faults; }
 	}
 

@@ -9,7 +9,8 @@
 // "-TheaterLandFalling" turns it on (the ship list's "falling" row), and "-TheaterLandFallingSnow" with it lets snow fall
 // too (its own row, "fallingsnow": rain and snow pass the Mac apart); "-TheaterLandFall=rain,0.8" (or "snow,0.5", a
 // strength alone, or "none") sets what falls whatever the day and either switch, for the Mac's stills; the numbers are
-// Content/Effects/land-weather.json's.
+// Content/Effects/land-weather.json's. "-TheaterLandFallWhole" makes every layer's drops, not only those this battle's
+// strength can show (waste, 25 December 2026: the same picture either way, so it has no switch; the word is the way back).
 
 #include "Battle/LandBattle.h"
 
@@ -175,7 +176,7 @@ void ALandBattle::PickWeather()
 	};
 	Wetted(GroundInk, W.GroundRough, W.GroundSpecular);
 	Wetted(TracksInk, W.GroundRough, W.GroundSpecular);
-	for (UMaterialInstanceDynamic* Ink : { ThingInk.Get(), WallInk.Get(), BladeInk.Get(), GrainInk.Get(), BushInk.Get(), WoodInk.Get(), LivelyInk.Get(), PalmInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+	for (UMaterialInstanceDynamic* Ink : { ThingInk.Get(), WallInk.Get(), BladeInk.Get(), GrainInk.Get(), BushInk.Get(), WoodInk.Get(), LivelyInk.Get(), PalmInk.Get(), SlabInk.Get(), SlabCornInk.Get(), SlabHayInk.Get() })
 	{
 		Wetted(Ink, W.ThingRough, W.ThingSpecular);
 	}
@@ -214,6 +215,8 @@ void ALandBattle::MakeFall()
 	const float InkTimes = static_cast<float>(W.InkOverHaze);
 	Fall->SetInk(FLinearColor(FallInk.R * InkTimes, FallInk.G * InkTimes, FallInk.B * InkTimes, 1.0f)); // (its alpha kept 1)
 	Fall->SetLight(1.0);
+	// (the drops' meshes hold only what this strength can show, WeatherFall::Make's UpTo; the word makes them whole)
+	Fall->SetWhole(FParse::Param(FCommandLine::Get(), TEXT("TheaterLandFallWhole")));
 	Fall->SetFall(W.Kind, W.Strength);
 	UE_LOG(LogTheater, Display, TEXT("Land battle: %s"), *Fall->Said());
 }

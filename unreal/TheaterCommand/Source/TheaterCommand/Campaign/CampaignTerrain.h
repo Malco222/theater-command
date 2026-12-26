@@ -20,14 +20,28 @@ class FCampaignMapData;
 class FCampaignTerrain
 {
 public:
-	void Build(const FCampaignMapData& Data);
+	FCampaignTerrain() = default;
+	// (Never copied: each may read the map's heights out of a list of its own, and a copy would go on reading the first one's.)
+	FCampaignTerrain(const FCampaignTerrain&) = delete;
+	FCampaignTerrain& operator=(const FCampaignTerrain&) = delete;
+	// (It may be handed on whole: its list goes with it and lies where it lay, so Heights goes on pointing into it.)
+	FCampaignTerrain(FCampaignTerrain&&) = default;
+	FCampaignTerrain& operator=(FCampaignTerrain&&) = default;
+
+	/**
+	 * HeightsOnce (speed, 25 December 2026: the console's tc.Speed.HeightsOnce, 0 as it comes, which the map's actor
+	 * reads on the game's own thread and hands in: a fine sheet is modelled on another). At 0 every terrain reads
+	 * elevation.bin and keeps a list of its heights for itself, 5.1 MB, as before; otherwise they are read once and
+	 * every terrain built so reads the one list. The heights are the same.
+	 */
+	void Build(const FCampaignMapData& Data, int32 HeightsOnce = 0);
 
 	/**
 	 * The same over any box of the world, with any size of cell (the whole-world map): the coarse sheet that
 	 * carries the land beyond today's map. Where the map file draws no coast (everywhere outside its own box,
 	 * until the world's file exists) the land is wherever NOAA's heights stand above the sea.
 	 */
-	void BuildOver(const FCampaignMapData& Data, double MinX, double MinY, double Wide, double High, double InCell, bool bLandFromHeights);
+	void BuildOver(const FCampaignMapData& Data, double MinX, double MinY, double Wide, double High, double InCell, bool bLandFromHeights, int32 HeightsOnce = 0);
 
 	/** The corner the grid starts from and the ground it covers, in map units. */
 	double OriginX = 0.0, OriginY = 0.0, ExtentX = 0.0, ExtentY = 0.0;
@@ -115,10 +129,12 @@ private:
 	void SpreadDistance(TArray<float>& Field) const;
 
 	float Sample(const TArray<float>& Field, double X, double Y) const;
-	void LoadElevation();
+	void LoadElevation(bool bShared);
 
-	// Real heights in metres, one for every whole map unit.
+	// Real heights in metres, one for every whole map unit: this terrain's own list of them, or empty where it reads the
+	// one that is shared (HeightsOnce). MetresAt reads whichever it is through Heights, set as the terrain is built.
 	TArray<int16> Elevation;
+	const int16* Heights = nullptr;
 	int32 ElevationWidth = 0;
 	int32 ElevationHeight = 0;
 	// Beyond those, the world's (Content/Data/Campaign/elevation-world.bin, made by Tools/make_elevation_world.mjs):

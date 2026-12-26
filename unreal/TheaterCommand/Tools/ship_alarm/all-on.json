@@ -1,7 +1,7 @@
 {
  "_what": "For the test only (ship_alarm_test.cpp, and sea_alarm_test.cpp with the word --all): laid over mix-alarm.json, it brings back the call at a battle's opening, the alarm after a heavy hit and the sonar, which the player took out of the game on 26 December 2026. The rules for them stay tested, for the real general quarters alarm that is to come.",
  "shipAlarm": {
-  "stations": { "on": true },
+  "stations": { "on": true, "rings": 9 },
   "hit": { "within": 1200 },
   "alerts": { "submarine": { "on": true } },
   "navies": {

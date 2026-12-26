@@ -172,11 +172,11 @@ describe("the chief's list, the alerts and the page (TC.view, TC.page)", () => {
     with0(2);
     expect(TC.view().pages.filter((p) => /^(oil|supplies)$/.test(p.id))).toEqual([{ id: 'oil', label: 'OIL' }, { id: 'supplies', label: 'SUPPLIES' }]);
     const p = TC.page('oil'), b = stores(loadGame(TC.save().text)!, 'GER')!.oil;
-    expect(p.sections.map((x) => x.heading.split('  \u00B7  ')[0])).toEqual(['WHAT YOU CAN DO', 'COMES IN EACH MONTH', 'GOES OUT EACH MONTH']);
-    expect(p.headline).toBe('Enough for 2 months at this rate');
+    expect(p.sections.map((x) => x.heading.split('  \u00B7  ')[0])).toEqual(['WHAT YOU CAN DO', 'YOUR FLEETS AT SEA', 'COMES IN EACH MONTH', 'GOES OUT EACH MONTH']);
+    expect(p.headline).toBe('Enough for 2.5 months at this rate: empty in December');
     // a place that is named has a button to it, and every line of the books that is anything stands on the page
     expect(p.sections[0].rows.some((r) => r.buttons.some((x) => /^goto:region:\d+$/.test(x.act)))).toBe(true);
-    expect(p.sections[2].rows.length).toBe(b.spend.filter((l) => l.amount >= 0.05).length);
+    expect(p.sections[3].rows.length).toBe(b.spend.filter((l) => l.amount >= 0.05).length);
     expect(TC.page('supplies').sections.length).toBeGreaterThanOrEqual(2);
   }, 60000);
 });

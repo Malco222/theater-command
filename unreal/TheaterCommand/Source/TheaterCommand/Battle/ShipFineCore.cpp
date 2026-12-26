@@ -120,88 +120,6 @@ namespace ShipFineCore
 		return Gone;
 	}
 
-	uint32_t EvenShade(Mesh& Of)
-	{
-		const size_t Count = Of.Points;
-		if (Of.Shade.size() != Count || Of.At.size() != Count * 3 || Of.Facing.size() != Count * 3)
-		{
-			return 0;
-		}
-		auto Apart2 = [&](uint32_t A, uint32_t B)
-		{
-			double Sum = 0.0;
-			for (size_t K = 0; K < 3; ++K)
-			{
-				const double D = static_cast<double>(Of.At[A * size_t(3) + K]) - static_cast<double>(Of.At[B * size_t(3) + K]);
-				Sum += D * D;
-			}
-			return Sum;
-		};
-		auto OnePlate = [&](uint32_t A, uint32_t B)
-		{
-			int Dot = 0;
-			for (size_t K = 0; K < 3; ++K)
-			{
-				Dot += static_cast<int>(Of.Facing[A * size_t(3) + K]) * static_cast<int>(Of.Facing[B * size_t(3) + K]);
-			}
-			return Dot > 15322; // (0.95 of 127 by 127)
-		};
-		// Every side of a triangle that is long and lies in one plate, from both its ends.
-		auto EachSide = [&](auto&& Do)
-		{
-			for (size_t T = 0; T + 2 < Of.Index.size(); T += 3)
-			{
-				for (size_t C = 0; C < 3; ++C)
-				{
-					const uint32_t A = Of.Index[T + C], B = Of.Index[T + (C + 1) % 3];
-					if (Apart2(A, B) > ShadeFar * ShadeFar && OnePlate(A, B))
-					{
-						Do(A, B);
-						Do(B, A);
-					}
-				}
-			}
-		};
-		std::vector<uint32_t> First(Count + 1, 0);
-		EachSide([&](uint32_t A, uint32_t) { ++First[A + size_t(1)]; });
-		for (size_t K = 0; K < Count; ++K)
-		{
-			First[K + 1] += First[K];
-		}
-		std::vector<uint32_t> FarOnes(First[Count]), Next(First.begin(), First.end() - 1);
-		EachSide([&](uint32_t A, uint32_t B) { FarOnes[Next[A]++] = B; });
-		std::vector<uint8_t> Evened = Of.Shade, Theirs;
-		uint32_t Lifted = 0;
-		for (uint32_t K = 0; K < Of.Points; ++K)
-		{
-			const size_t Many = First[K + size_t(1)] - First[K];
-			if (Many < 2)
-			{
-				continue;
-			}
-			Theirs.clear();
-			double Long = 0.0;
-			for (size_t N = 0; N < Many; ++N)
-			{
-				const uint32_t There = FarOnes[First[K] + N];
-				Theirs.push_back(Of.Shade[There]);
-				Long += std::sqrt(Apart2(K, There));
-			}
-			// (the lower quarter of them, so that a dark edge that runs on past this point counts as one)
-			const size_t Quarter = (Many - 1) / 4;
-			std::nth_element(Theirs.begin(), Theirs.begin() + static_cast<std::ptrdiff_t>(Quarter), Theirs.end());
-			const double Around = Theirs[Quarter], Own = Of.Shade[K];
-			if (Around - Own < ShadeLeast * 255.0)
-			{
-				continue;
-			}
-			Evened[K] = static_cast<uint8_t>(std::lround(Around - (Around - Own) * std::min(1.0, ShadeReach * static_cast<double>(Many) / Long)));
-			++Lifted;
-		}
-		Of.Shade.swap(Evened);
-		return Lifted;
-	}
-
 	std::vector<Range> SetApart(Mesh& Of, const std::vector<std::vector<std::pair<uint32_t, uint32_t>>>& Pieces)
 	{
 		std::vector<Range> Out(Pieces.size());
@@ -283,6 +201,88 @@ namespace ShipFineCore
 		}
 		Take(At, End);
 		return Left;
+	}
+
+	uint32_t EvenShade(Mesh& Of)
+	{
+		const size_t Count = Of.Points;
+		if (Of.Shade.size() != Count || Of.At.size() != Count * 3 || Of.Facing.size() != Count * 3)
+		{
+			return 0;
+		}
+		auto Apart2 = [&](uint32_t A, uint32_t B)
+		{
+			double Sum = 0.0;
+			for (size_t K = 0; K < 3; ++K)
+			{
+				const double D = static_cast<double>(Of.At[A * size_t(3) + K]) - static_cast<double>(Of.At[B * size_t(3) + K]);
+				Sum += D * D;
+			}
+			return Sum;
+		};
+		auto OnePlate = [&](uint32_t A, uint32_t B)
+		{
+			int Dot = 0;
+			for (size_t K = 0; K < 3; ++K)
+			{
+				Dot += static_cast<int>(Of.Facing[A * size_t(3) + K]) * static_cast<int>(Of.Facing[B * size_t(3) + K]);
+			}
+			return Dot > 15322; // (0.95 of 127 by 127)
+		};
+		// Every side of a triangle that is long and lies in one plate, from both its ends.
+		auto EachSide = [&](auto&& Do)
+		{
+			for (size_t T = 0; T + 2 < Of.Index.size(); T += 3)
+			{
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const uint32_t A = Of.Index[T + C], B = Of.Index[T + (C + 1) % 3];
+					if (Apart2(A, B) > ShadeFar * ShadeFar && OnePlate(A, B))
+					{
+						Do(A, B);
+						Do(B, A);
+					}
+				}
+			}
+		};
+		std::vector<uint32_t> First(Count + 1, 0);
+		EachSide([&](uint32_t A, uint32_t) { ++First[A + size_t(1)]; });
+		for (size_t K = 0; K < Count; ++K)
+		{
+			First[K + 1] += First[K];
+		}
+		std::vector<uint32_t> FarOnes(First[Count]), Next(First.begin(), First.end() - 1);
+		EachSide([&](uint32_t A, uint32_t B) { FarOnes[Next[A]++] = B; });
+		std::vector<uint8_t> Evened = Of.Shade, Theirs;
+		uint32_t Lifted = 0;
+		for (uint32_t K = 0; K < Of.Points; ++K)
+		{
+			const size_t Many = First[K + size_t(1)] - First[K];
+			if (Many < 2)
+			{
+				continue;
+			}
+			Theirs.clear();
+			double Long = 0.0;
+			for (size_t N = 0; N < Many; ++N)
+			{
+				const uint32_t There = FarOnes[First[K] + N];
+				Theirs.push_back(Of.Shade[There]);
+				Long += std::sqrt(Apart2(K, There));
+			}
+			// (the lower quarter of them, so that a dark edge that runs on past this point counts as one)
+			const size_t Quarter = (Many - 1) / 4;
+			std::nth_element(Theirs.begin(), Theirs.begin() + static_cast<std::ptrdiff_t>(Quarter), Theirs.end());
+			const double Around = Theirs[Quarter], Own = Of.Shade[K];
+			if (Around - Own < ShadeLeast * 255.0)
+			{
+				continue;
+			}
+			Evened[K] = static_cast<uint8_t>(std::lround(Around - (Around - Own) * std::min(1.0, ShadeReach * static_cast<double>(Many) / Long)));
+			++Lifted;
+		}
+		Of.Shade.swap(Evened);
+		return Lifted;
 	}
 
 	size_t PackedHead(const uint8_t* File, size_t Bytes, uint32_t& OutUnpacked)

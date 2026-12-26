@@ -24,6 +24,7 @@ It all runs in Blender as a Python module (`bpy`), with no Blender window:
 | `tanks_ger.py` | Panzer IV (two guns, two coats, the skirts of May 1943), Panther, Tiger; the Panzer IV's running gear and the skirts along a hull (`hull_skirts`) as functions |
 | `tanks_sov.py`, `tanks_usa.py`, `tanks_uk.py`, `tanks_fra.py`, `tanks_ita.py`, `tanks_jap.py`, `tanks_pol.py` | T-34 and T-34-85, Sherman (and the M4's tub, gear, deck and tail as functions), Matilda, Char B1, M13, Type 97, 7TP |
 | `tanks_any.py` | the light and the medium tank of every nation without one of its own; the medium tank's hull as a function (`medium_hull`), and the assault gun built on it |
+| `tanks_heavy.py` | the heavy tanks of the unit cards and the campaign map: M26 Pershing, Churchill IV, ARL 44 |
 | `tank_destroyers.py` | StuG III (two coats, the box shield round her gun and the cast one of late 1943, skirts), SU-85, M10 |
 | `guns.py`, `guns_at.py` | the gun kit (`GunWorks`: wheels, saddle, cradle, piece, shield, trails, the towed gun's clips), five field guns, two anti-tank guns |
 | `sp_guns.py` | self-propelled artillery (`SpWorks`: the gun kit standing in a hull): M7, Sexton, Hummel, SU-76, and the self-propelled gun of every army without one (a 75 mm field gun in an open box on `medium_hull`) |

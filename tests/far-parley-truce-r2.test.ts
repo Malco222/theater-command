@@ -5,7 +5,7 @@
 // dominions and the Dutch who follow Britain against Japan, the day of the war and month by month; the League's
 // members; a mother country standing by her dominion; a guarantee kept; a patron answering for its client state;
 // history's events; a freed country's old wars and its liberator's; a war owed after a great power's fall; a spy
-// caught at a great power's plans; the Soviet staff's turn east after Germany is beaten; a claim marched for; and
+// caught at a great power's plans; a war an ally promised the player at the table; the Soviet staff's turn east after Germany is beaten; a claim marched for; and
 // America's patience used up. Then the truce in real months of play, its end
 // told when it has run, and the one thing that ends it early: the player's own declaration of war, on the country
 // or on a client state tied to it.
@@ -21,6 +21,7 @@ import { finishMonthOpen } from '../src/campaign/finish';
 import { atWar, bloc, capitulate, capture, createGame, declareWar, removeCorps, setWar, standsBy } from '../src/campaign/game';
 import { HISTORY, setStop } from '../src/campaign/history';
 import { INTEL, intelTick } from '../src/campaign/intel';
+import { goesToWar } from '../src/campaign/joinwar';
 import { liberate, rejoinWars } from '../src/campaign/liberation';
 import { CLASSES } from '../src/campaign/navy';
 import { pacificOpening } from '../src/campaign/pacific';
@@ -29,7 +30,7 @@ import { setRoused } from '../src/campaign/roused';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, orderDeclare, stepAI } from '../src/campaign/turn';
-import type { Agent, Game, Mission } from '../src/campaign/types';
+import type { Agent, Game, Mission, Pledge } from '../src/campaign/types';
 import { worldMonth } from '../src/campaign/world';
 
 function month(g: Game): void {
@@ -341,6 +342,18 @@ describe('the truce stands against every road to war', () => {
     expect(truceBars(held, 'USA', 'JAP')).toBe(true);
   });
 
+  it('a war an ally promised at the table: the month comes, and a truce signed since keeps it at home', () => {
+    const { held, free } = both(peace, 'JAP', 'USA');
+    const word = (g: Game): Pledge => ({ id: 1, by: 'USA', to: 'UK', kind: 'war', deal: 1, made: g.turn, first: g.turn, last: g.turn, enemy: 'JAP' });
+    const before = saveGame(held);
+    expect(goesToWar(held, word(held))).toBe(false);
+    expect(atWar(held, 'USA', 'JAP')).toBe(false);
+    // Nothing is said, and no offensive is opened for a war that has not come.
+    expect(saveGame(held)).toBe(before);
+    expect(goesToWar(free, word(free))).toBe(true);
+    expect(atWar(free, 'USA', 'JAP')).toBe(true);
+  });
+
   it('every place the rules make a war is on the list above', () => {
     // (A road added later fails here until the truce has been held against it too.)
     const dir = new URL('../src/campaign/', import.meta.url);
@@ -351,11 +364,11 @@ describe('the truce stands against every road to war', () => {
       if (n > 0) found[f] = n;
     }
     expect(found).toEqual({
-      'ai.ts': 2, 'claims.ts': 2, 'diplomacy.ts': 2, 'domination.ts': 1, 'far.ts': 3, 'finish.ts': 1, 'game.ts': 7, 'guarantees.ts': 1, 'intel.ts': 1,
-      'liberation.ts': 2, 'pacific.ts': 3, 'roads.ts': 1, 'sandbox.ts': 1, 'turn.ts': 1, 'world.ts': 2,
+      'ai.ts': 2, 'claims.ts': 2, 'diplomacy.ts': 2, 'domination.ts': 1, 'far.ts': 3, 'finish.ts': 1, 'game.ts': 8, 'guarantees.ts': 1, 'intel.ts': 1,
+      'joinwar.ts': 1, 'liberation.ts': 2, 'pacific.ts': 3, 'roads.ts': 1, 'sandbox.ts': 1, 'turn.ts': 1, 'world.ts': 2,
     });
-    // Each file that makes a war by a road of its own reads the truce there (ai.ts, turn.ts, a claim's aid and the second
-    // blow of Japan's war plans, roads.ts, go through declareWar, which reads it; the last act has no truces; the first
+    // Each file that makes a war by a road of its own reads the truce there (ai.ts, turn.ts, whoever a player's broken word brings back once their own truces are struck, a claim's aid and the second
+    // blow of Japan's war plans, roads.ts, and a war promised to a friend, joinwar.ts, go through declareWar, which reads it; the last act has no truces; the first
     // day's wars, sandbox.ts's among them, are set before anybody plays).
     for (const f of ['claims.ts', 'diplomacy.ts', 'far.ts', 'finish.ts', 'game.ts', 'guarantees.ts', 'intel.ts', 'liberation.ts', 'pacific.ts', 'world.ts']) {
       expect(readFileSync(new URL(f, dir), 'utf8') as string, f).toContain('truceBars(g, ');

@@ -173,7 +173,9 @@ namespace AirHudWords
 			{ "air:spent:plain", "are out of ammunition and heading home" },
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
-			{ "routing", "break off and head for home" } };
+			{ "routing", "break off and head for home" },
+			{ "air:back", "go back to the bombers" },
+			{ "air:next", "turn on the next of the raiders" } };
 	}
 
 	std::string Aim::Line() const
@@ -221,6 +223,14 @@ namespace AirHudWords
 		else if (Mine + Their == 0 && Head.Worth <= 0.0)
 		{
 			Out.Word = "NO LOSSES YET";
+		}
+		else if (!bSky && (bToFall || bFalling) && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
+		{
+			// (the bombs still aboard or in the air, none counted yet: the rules' scale has only the aircraft lost on it, and a
+			// raid loses aircraft on its way in whatever its bombs go on to do. Over Oahu that read BEHIND SO FAR for 196
+			// battle seconds, thirteen minutes at x1, beside "Your chance now: about 100%", and AHEAD SO FAR to a defender
+			// about to lose his ships. No verdict where there is none yet: the losses, and that the bombs are still to come.)
+			Out.Word = "SO FAR";
 		}
 		else
 		{
@@ -347,6 +357,7 @@ namespace AirHudWords
 			const std::string Whole = CodeOf(Name.substr(0, Of));
 			Offer(Whole + Name.substr(Of), true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(K) + "/" + Whole : Placed(K) + " " + Whole, true);
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(K) + "/" + Unplaced(Whole), true);
 			Offer(Placed(K), true);
 		}
 		else if (Comma != std::string::npos && Numbers(WordsOf(Name).front()) && !HasDigit(Name.substr(0, Comma)))
@@ -363,6 +374,9 @@ namespace AirHudWords
 			const std::string Part = Name.substr(Comma + 2), Whole = CodeOf(Name.substr(0, Comma));
 			Offer(Whole + ", " + Part, true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(std::atoi(Part.c_str())) + "/" + Whole : WordsOf(Part).front() + " " + Whole, true);
+			// ("1/8 GBFD" where "1/8TH GBFD" has no room: the wing's number alone stood on the cards of three divisions at once,
+			// four cards "1ST" side by side over Berlin with 61 squadrons, the air tester's find of 26 December 2026)
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(std::atoi(Part.c_str())) + "/" + Unplaced(Whole), true);
 			Offer(WordsOf(Part).front(), true);
 		}
 		else
@@ -396,8 +410,13 @@ namespace AirHudWords
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
 			{ "close", "Your fighters stay beside the bombers and fight only what comes at them." },
 			{ "ahead", "Your fighters fly ahead of the bombers and clear the way. The bombers are more alone while they do." },
+			{ "fighters", "Take all your fighter squadrons in hand at once. Press it again for only those not in a fight." },
+			{ "moment", "Go to what matters most now and stay with it. No order is given. Esc goes back to the whole fight." },
 			{ "hunt", "Your fighters leave the bombers and go after the enemy's fighters." },
 			{ "strafe", "Your fighters go down to the road and shoot up the column. Its guns shoot back." },
+			{ "flares:red", "Bomb on the red target flares as they lie. One run and home, but the first flares often fall wide." },
+			{ "flares:green", "Fly one more circle over the target and bomb on the green flares, which mostly fall closer. The guns and night fighters get longer at you." },
+			{ "corkscrew", "The bombers weave steeply to shake off a searchlight or a night fighter. They cannot bomb while they do." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
 			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
@@ -416,49 +435,17 @@ namespace AirHudWords
 		return std::string();
 	}
 
-	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most)
+	std::string OrderSays(const std::string& Action, bool bDefends)
 	{
-		struct Span
+		if (Action == "close") return "They stay beside the bombers and turn on whatever comes at them. It is the bombers' best cover.";
+		if (Action == "ahead") return "They clear the way ahead. The bombers have less cover while they do.";
+		if (Action == "hunt")
 		{
-			size_t From = 0, To = 0;
-		};
-		// (each squadron named in the line, "the" with it: at each place the longest name that stands there)
-		std::vector<Span> Named;
-		const auto Letter = [&Line](size_t At) { return At < Line.size() && std::isalnum(static_cast<unsigned char>(Line[At])) != 0; };
-		for (size_t At = 0; At < Line.size();)
-		{
-			size_t Long = 0;
-			if (At == 0 || !Letter(At - 1))
-			{
-				const size_t Word = Line.compare(At, 4, "the ") == 0 ? 4 : 0;
-				for (const std::string& Name : Names)
-				{
-					if (Name.size() + Word > Long && !Name.empty() && Line.compare(At + Word, Name.size(), Name) == 0 && !Letter(At + Word + Name.size())) Long = Name.size() + Word;
-				}
-			}
-			if (Long > 0) Named.push_back({ At, At + Long });
-			At += std::max<size_t>(1, Long);
+			return bDefends ? "They go after the enemy's fighters first, not the bombers."
+				: "They leave the bombers and go after the enemy's fighters. Expect to lose more bombers.";
 		}
-		// (and each run of them with nothing but a comma or an "and" between)
-		std::string Out;
-		size_t Told = 0;
-		for (size_t K = 0; K < Named.size();)
-		{
-			size_t End = K + 1;
-			while (End < Named.size())
-			{
-				const std::string Between = Line.substr(Named[End - 1].To, Named[End].From - Named[End - 1].To);
-				if (Between != ", " && Between != " and ") break;
-				++End;
-			}
-			const size_t Run = End - K, Kept = static_cast<size_t>(std::max(1, Most));
-			if (Run > Kept + 1)
-			{
-				Out += Line.substr(Told, Named[K + Kept - 1].To - Told) + " and " + std::to_string(Run - Kept) + " more";
-				Told = Named[End - 1].To;
-			}
-			K = End;
-		}
-		return Out + Line.substr(Told);
+		if (Action == "hold") return bDefends ? "They circle here until you send them on." : "They circle here until you send them on. The bombers fly on without them.";
+		if (Action == "low") return "They go down low. Enemy fighters above can dive on them, and guns on the ground hit more often.";
+		return std::string();
 	}
 }

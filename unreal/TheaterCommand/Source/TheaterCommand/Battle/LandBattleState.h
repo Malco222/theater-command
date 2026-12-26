@@ -9,27 +9,34 @@
 #include "Battle/LandCrater.h"
 #include "Battle/LandDesk.h"
 #include "Battle/LandEye.h"
+#include "Battle/LandFares.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandField.h"
 #include "Battle/FieldNotes.h"
 #include "Battle/StaffWhisper.h"
 #include "Battle/LandGeneral.h"
 #include "Battle/LandGeneralEye.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandHands.h"
 #include "Battle/LandHulk.h"
+#include "Battle/LandKeepUp.h"
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
+#include "Battle/LandOpening.h"
 #include "Battle/LandPlay.h"
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
+#include "Battle/LandReveal.h"
 #include "Battle/LandSight.h"
+#include "Battle/LandSoldiers.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandTopple.h"
 #include "Battle/LandWalkPan.h"
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
+#include "Battle/ScreenRest.h"
 
 #include <array>
 #include <map>
@@ -58,6 +65,8 @@ struct FLandBattleState
 	LandWalkPan::Plan Pan;
 	LandDesk::Desk Desk;
 	std::unique_ptr<LandField::Ground> Field;
+	/** (tc.Speed.QuickField 1) The men's files as the other cores read them, from Open until MakeMen takes them. */
+	std::unique_ptr<LandSoldiers::FAhead> SoldiersAhead;
 	/** What stands where, for the camera (LandSight): the field's trees, shrubs and houses laid once, the men and the
 	 * vehicles placed again each frame before the camera asks. */
 	LandSight::Room Sight;
@@ -70,6 +79,9 @@ struct FLandBattleState
 	LandCrater::Field Holes;
 	/** The tanks' and lorries' track marks so far, and the corn their tracks laid flat (LandCrater), kept the whole battle. */
 	LandCrater::Ruts Ruts;
+	/** The corn and grass that burn, and the ground they leave black (release 2, the trial word "fieldfires";
+	 * LandBattleWar.cpp makes and runs them). None with the word off. */
+	std::unique_ptr<LandGrassFire::Fires> Fires;
 	/** Mud memory's old ways as LayOldRuts laid them (none where it laid none): the old wrecks keep off them. */
 	std::vector<std::vector<std::pair<double, double>>> OldRutWays;
 	/** Old wrecks (release 2, -TheaterLandOldWrecks; LandHulk): the burnt-out armour of the battles fought here before,
@@ -309,10 +321,21 @@ struct FLandBattleState
 	 * skip (1 laid, -1 it could not be, 0 not yet), and how many of the rules' views it has. */
 	LandMoments::Book Moments;
 	LandMoments::Skip Pass;
+	/** The quick way past them (the row `quickpass`): the scout's report, whether one is out, and whether the clock went over
+	 * the whole quiet in this one frame (nothing in between is played). */
+	LandMoments::Scout PassScout;
+	bool bScoutOut = false, bPassJump = false;
 	int MomentHere = -1;
 	double QuietFor = 0.0;
+	/** How each of his fights is going (release 2, the rule row `fares`; LandFares.h): read each frame while the row is on,
+	 * SLandBattleScreen writes its words. */
+	LandFares::Book Fares;
 	/** His screen says ALL QUIET from this many real seconds of it on. */
 	static constexpr double QuietSaid = 1.5;
+	/** The opening his chief of staff points out (release 2, the rule row `opening`; LandOpening.h, LandBattleOpening.cpp), and
+	 * the last one the log has told of. */
+	LandOpening::Desk Opening;
+	int OpeningTold = 0;
 	LandReplay::Map PassMap;
 	int PassLaid = 0;
 	size_t PassViews = 0;
@@ -332,6 +355,24 @@ struct FLandBattleState
 	/** The shot the battle opens on (release 2, the trial word "openshot") has had its moment: come down, or left out
 	 * where he had a view of his own as the battle began. */
 	bool bOpenShotDone = false;
+	/** How far his screen is away while that shot is filmed, 0 (as it is) to 1 (only the top bar and one line at the foot);
+	 * the camera sets it every frame. bScreenTaken: he has pressed a key or a button, and the shot is to end; the camera
+	 * sets it too where the shot ends by itself, and clears it once ScreenAway is back at 0. */
+	double ScreenAway = 0.0;
+	bool bScreenTaken = false;
+	/** While he only watches (release 2, LandBattleWatch.cpp). How long he has touched nothing and how far his screen has
+	 * stepped aside for it (the rule row `stepback`), and whether he has touched something since the last frame (his screen
+	 * says so). */
+	ScreenRest::Rest Rest;
+	bool bRestTouched = false;
+	/** The place his view keeps up with by itself (the rule row `keepup`), that it is to begin once the opening shot is down,
+	 * and that he has been told how to have it back. */
+	LandKeepUp::Keeper KeepUp;
+	bool bKeepUpDue = false, bKeepUpTold = false;
+	/** The battle's grand opening (release 2, the trial word "grandopen"; LandReveal): from beside his foremost men up and
+	 * back to where his own view stands behind his line. It is only drawn in place of his view: GeneralEye stands at its
+	 * end from its first frame, so his view is his the moment it is over. */
+	LandReveal::Runner Reveal;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;
@@ -373,6 +414,9 @@ struct FLandBattleState
 	 * battle's clock waits at its start; Dark and Black the night's light and the dip to black, over the dawn too). */
 	LandNight::Prelude Night;
 	LandNight::Frame NightNow;
+
+	/** (tc.Speed.BattleCard) The field is laid and stands behind the opening's title card: its clock and the screen's wait. */
+	bool bOpening = false;
 
 	/** The battle's end: the last line shown, then the after card a few seconds on. */
 	bool bOver = false, bCard = false;

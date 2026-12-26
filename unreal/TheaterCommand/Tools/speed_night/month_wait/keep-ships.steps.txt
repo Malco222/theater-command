@@ -1,0 +1,94 @@
+# keep-ships.steps.txt (speed thread, 25 December 2026): one war opened FOUR times in one launch, a view over a sea with many
+# fleets held still and two months played each time, a fleet made again built whole (tc.Speed.KeepShips 0, as before) or
+# keeping the ships that stand there (1): 0, 1, 1, 0. Flown by the piece speed-keepships of night-speed.sh, which unpacks the
+# saved war (the Pacific run's America of March 1942: 37 fleets, 30 of them seen whole) beside a copy of this file. The switch
+# is the map graphics thread's (08ede14fc on claude/project-thread-e1kzau).
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterSet=tc.Speed.KeepShips=0,tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0.
+# Why one launch, and what "set" and "end-month	watched" are: see pieces-spread.steps.txt. A piece takes this switch up when it
+# is next made, so "set" stands BEFORE the war is opened, never in the middle of one.
+# Between two blocks Switzerland's war of March 1944 is opened for a moment (26 December). A fleet whose ships are the same as
+# before is not made again when a war is opened, and 18 of the 37 fleets of March 1942 are the same two months later (Dover's stands
+# in the view held still): they would have stood there the way of the block before. The Swiss see four fleets, of which only
+# Argentina's and Peru's have the ships of 1942, so the American war lays all the others anew.
+# The view held still: eight looks at London from far in a row. The eye goes there with the first and stands until the last is
+# done, with the Home Fleet, the Western Approaches, Dover, the U-boats and the German and Baltic fleets round it. Without the
+# switch a fleet at sea is handed to the draw thread every frame; the reader (piecesspread.py --switch=) takes the
+# five seconds' lines that lie wholly between the first look's end and the last's.
+# Read with piecesspread.py --switch=tc.Speed.KeepShips beside night-speed.sh. To look at: the eight pictures of London and the
+# pictures after each month, the switch at 1 beside 0: the same ships under every fleet, each wake behind its own ship.
+# block 1: the switch at 0 from the launch. America's war of March 1942 opens
+load	usa-1942-03-landings-on.json	does
+# the view held still
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+# March 1942 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# April 1942 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# another war for a moment, so that every fleet is made again
+load	sui-1944-03-late-war.json	does
+# block 2: the switch at 1, then the same war again
+set	tc.Speed.KeepShips=1
+load	usa-1942-03-landings-on.json	does
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+end-month	watched
+end-month	watched
+close
+end-month	watched
+end-month	watched
+close
+# another war for a moment, so that every fleet is made again
+load	sui-1944-03-late-war.json	does
+# block 3: the switch at 1 again (its twin)
+set	tc.Speed.KeepShips=1
+load	usa-1942-03-landings-on.json	does
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+end-month	watched
+end-month	watched
+close
+end-month	watched
+end-month	watched
+close
+# another war for a moment, so that every fleet is made again
+load	sui-1944-03-late-war.json	does
+# block 4: back to 0 (the first block's twin, at the launch's other end)
+set	tc.Speed.KeepShips=0
+load	usa-1942-03-landings-on.json	does
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+look-at	London far
+end-month	watched
+end-month	watched
+close
+end-month	watched
+end-month	watched
+close

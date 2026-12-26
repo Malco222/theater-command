@@ -1,0 +1,32 @@
+# The end that needs no treaty, said on PEACE TALKS (words only, no switch; parley.ts fallLine). ONE launch, 6 steps,
+# under a minute.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1943-08-japan-near-its-end.json.gz > "<folder of the step file>/usa-1943-08-japan-near-its-end.json"
+# It is the playtester's own war as America at Anything goes (seed 31, played by hand to the war's end), saved in
+# August 1943 with Tokyo and nine more of Japan's home provinces American: the month PEACE TALKS said "You are 20
+# short" and no line anywhere said that Japan was about to give up. Every sentence quoted below is what the rules
+# gave there on the version this file came with (tests/peace-end-near-steps-r2 pins them). How it LOOKS, and whether
+# the long green line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off.
+
+# 001: the saved game opens: America, August 1943. In the chief's list stands the row JAPAN IS ABOUT TO GIVE UP
+load	usa-1943-08-japan-near-its-end.json	does
+# 002: that row pressed: the room PEACE TALKS. Headline "Japan is about to give up." Under Japan ten lines: by sea
+# "Yes", by land "Yes", the ground "Not yet. You are 20 short; ...", then the count in three lines: "Counted for you,
+# 16, ...", "Counted against you, 31, ..." and "16 for you less 31 against you leaves 15 against you. It takes 5 for
+# you.", then "0 of 4 months.", "Japan will not talk yet.", and
+# then, in green, the new line: "Japan is about to give up without a treaty. Its capital is yours. 38% of its homeland
+# is in enemy hands. It has no will to fight left, and gives up within the month unless its side wins ground back
+# first. That needs no peace talks." The button ASK FOR PEACE beside it
+press	JAPAN IS ABOUT TO GIVE UP
+# 003: Esc puts the room away
+close
+# 004: 11 armies still have moves left: the first press shows the nudge
+end-month
+# 005: the second ends the month. September 1943, and the month's card says what the line promised: "Japan capitulates
+# to the United States"
+end-month		does
+# 006: Esc: the map, with no war left against a great power
+close

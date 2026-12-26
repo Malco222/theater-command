@@ -11,7 +11,7 @@
 # How to read it: python3 -I ship_clicks.py <this file> <the log>. It holds the log against the HEAR lines below.
 # "HEAR ship_answer_cruiser" above a step: between the line "Steps: ..." of the step before and this step's own, the log
 # says once "Sound: ship_answer_cruiser answers (ship_answer_cruiser_1), at 0.88", _1 and _2 by turns for each kind; a
-# step with no HEAR line has no such line. A ship still heard as the next one speaks is cut: ", and cuts the last ship
+# step with no HEAR line has no such line. A ship still heard as the next one speaks is cut: ", and cuts the last one
 # short". Nowhere may stand "has not been brought in".
 # The pictures show nothing new: look at them only where a step reads MISSING.
 # "click-fleet" and "press-option" are new words of the step player, of the same day as this file.

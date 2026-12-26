@@ -69,6 +69,8 @@ public:
 	int32 FiresOn(int32 Id, double) const { return Id == Hurt ? 3 : 0; }
 	/** (no ship burns from bow to stern here: row "seastruck" has a test of its own, Tools/sea_fire) */
 	bool BurnsWhole(int32) const { return false; }
+	/** (nor does her oil burn beside her: that is the row "seaepic", and Tools/sea_director's) */
+	bool OilBeside(int32, FVector&) const { return false; }
 	FVector TowardSun() const { return FVector(0.62, 0.35, 0.70); }
 	std::map<int32, bool> Burning;
 	int32 Hurt = -1;

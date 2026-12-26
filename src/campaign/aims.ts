@@ -19,6 +19,7 @@
 // place he lets pass is not offered again.
 import data from '../../data/campaign/aims.json';
 import { turnToDate } from '../core/ticket';
+import { km } from './air';
 import { liftView, offers } from './arsenal';
 import { CIVIC, civicLevel, civicOffers } from './buildings';
 import { redAlarm } from './danger';
@@ -26,6 +27,7 @@ import { staffRuns } from './depth';
 import { majorsOf } from './diplomacy';
 import { orderDoor, townsDoor } from './doorwords';
 import { BUDGET, corpsCost, income, scheduledDivisions, specOf, upkeepTotal } from './economy';
+import { inExile } from './exile';
 import { EASTERN, allied, atWar, bloc, callUpHeld, theName, theWords, theatreName } from './game';
 import { cutOffPlaces, storesMonths } from './forgotten';
 import { GOAL_KEYS, GOAL_NAME, fieldDivisions, goalBarred, goalChecks, goalOf, goalState, landOf, type Goal, type GoalKey } from './goals';
@@ -34,7 +36,8 @@ import { guarantorsOf } from './guarantees';
 import { corpsKnown, sightOf } from './intel';
 import { founders, invites, leagueMembers, pathOptions, small, standsWith, whyNotInvite } from './league';
 import { raisable } from './manpower';
-import { NAVY, canPass, crossingsOf, type CrossingOutlook } from './navy';
+import { NAVY, canPass, crossingsOf } from './navy';
+import { shipsWayWords } from './shipping';
 import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
@@ -46,7 +49,7 @@ import { acrossTheWater } from './world';
 
 /** Where the player stands on the day an aim is laid: see the data's own words for each. */
 export type AimSpot = 'peace' | 'idle' | 'defence' | 'attack' | 'sea' | 'wait';
-export type AimId = 'retake' | 'hold' | 'take' | 'capital' | 'foothold' | 'research' | 'build' | 'army' | 'trade' | 'theatre' | 'road' | 'landing' | 'goal' | 'relief' | 'bulge' | 'friend' | 'lift';
+export type AimId = 'retake' | 'hold' | 'take' | 'capital' | 'foothold' | 'research' | 'build' | 'army' | 'trade' | 'theatre' | 'road' | 'landing' | 'goal' | 'relief' | 'bulge' | 'friend' | 'lift' | 'home';
 
 /**
  * A row of the ladder. `great`: asked only of a great power. `free`: the title where the ground to clear is his own
@@ -367,31 +370,38 @@ function seenAt(g: Game, nat: string, to: Region): { known: boolean; corps: numb
 /** The shores looked at for one laying: the crossings are a search by sea, and a laying may ask twice. */
 let shoresMemo: { g: Game; turn: number; nat: string; shores: Region[] } | null = null;
 
+/** A shore no farther than this from the enemy's capital leads into his own country, and one no farther than twice as much is on the way there. */
+const SHORE_NEAR = 1500;
+/** Of shores as far from every enemy capital, the one nearer his own comes first, in steps of this many kilometres. */
+const SHORE_HOME = 4000;
+
 /**
- * The enemy shores his ships can reach this month, the best outlook first, by what he can see. They are the beaches
- * his own page reckons crossings to (navy.ts crossingsOf: enemy shore his army cannot march to), each by its safest
- * crossing, without those a closed sea, a lost sky or a want of ships bars today. A shore that leads somewhere comes
- * before one that does not: one with enemy ground behind the beach, before an island that is all there is. Then, as
- * his landing card orders its warnings: a beach whose sea the enemy can close behind the force comes last, a whole
- * island that can be cut off before it; then the shore where he sees no army before one he cannot see, and that
- * before one he sees defended, the fewer corps the better; then the safer crossing.
+ * The enemy shores his ships can reach this month, the best outlook first, by what he can see. They are the beaches his
+ * own page reckons crossings to (navy.ts crossingsOf: enemy shore his army cannot march to), each by its safest
+ * crossing, without those a closed sea, a lost sky or a want of ships bars today. The shores of a great power come
+ * first, and among them those that lead toward its capital. (The playtest of 25 December 2026: America in the middle of
+ * its war with Japan was offered a foothold in Aysen, the south of Chile, which had joined the Axis; three games of
+ * eight.) Where none of them does, the one nearer his own capital: Pearl Harbor and not Douala for a Japan whose enemies
+ * sit in London and Washington. A shore that leads somewhere comes before one that does not: one with enemy ground
+ * behind the beach, before an island that is all there is. Then, as his landing card orders its warnings: a beach whose
+ * sea the enemy can close behind the force comes last, a whole island that can be cut off before it; then the shore
+ * where he sees no army before one he cannot see, and that before one he sees defended, the fewer corps the better; then
+ * the safer crossing. One where he sees as many corps as his ships carry in a month is no better for being near.
  */
 function shoresFor(g: Game, nat: string): Region[] {
   if (shoresMemo && shoresMemo.g === g && shoresMemo.turn === g.turn && shoresMemo.nat === nat) return shoresMemo.shores;
-  const rows: { to: Region; end: number; cut: number; seen: number; risk: number }[] = [];
-  const safest = new Map<number, CrossingOutlook>();
-  if (g.nations[nat].sealift > 0) for (const x of crossingsOf(g, nat, { every: true })) {
-    const had = safest.get(x.to.id);
-    if (!had || x.account.risk < had.account.risk) safest.set(x.to.id, x);
-  }
-  for (const x of safest.values()) {
-    const s = seenAt(g, nat, x.to), hold = x.account.hold;
+  const rows: { to: Region; side: number; end: number; cut: number; held: number; far: number; home: number; seen: number; risk: number }[] = [];
+  const great = majorsOf(g), lift = g.nations[nat].sealift, own = g.nations[nat].capital;
+  // (Each beach once, by the safest way to it.)
+  for (const x of lift > 0 ? crossingsOf(g, nat, { every: true }) : []) {
+    const s = seenAt(g, nat, x.to), hold = x.account.hold, seat = g.nations[x.to.ctrl]?.capital ?? -1;
     rows.push({
-      to: x.to, end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,
+      to: x.to, side: Number(!great.includes(x.to.ctrl)), end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,
+      held: Number(s.known && s.corps + s.forts >= lift), far: seat < 0 ? 2 : Math.min(2, Math.floor(km(g, x.to.id, seat) / SHORE_NEAR)), home: own < 0 ? 0 : Math.floor(km(g, x.to.id, own) / SHORE_HOME),
       seen: !s.known ? 1 : s.corps + s.forts ? 1 + s.corps + s.forts : 0, risk: x.account.risk,
     });
   }
-  rows.sort((a, b) => a.end - b.end || a.cut - b.cut || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
+  rows.sort((a, b) => a.side - b.side || a.end - b.end || a.cut - b.cut || a.held - b.held || a.far - b.far || a.home - b.home || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
   shoresMemo = { g, turn: g.turn, nat, shores: rows.map((x) => x.to) };
   return shoresMemo.shores;
 }
@@ -532,6 +542,21 @@ function bulgeFor(g: Game, nat: string, not: number, foe: string | null = null):
   return null;
 }
 
+/**
+ * The countries round his own: beside it, beside one of its neighbours, or on a sea of its own coast. (The small
+ * countries' playtest of 25 December 2026: Yugoslavia's next aim was "A league with Ireland", whose army could never
+ * come to it. A league's members go to war for one another, so a far one is a war more and no help.)
+ */
+function aroundOf(g: Game, nat: string): Set<string> {
+  const out = new Set<string>(), seas = new Set<number>();
+  for (const r of g.regions) if (r.ctrl === nat) {
+    for (const z of r.seas) seas.add(z);
+    for (const j of r.nb) { out.add(g.regions[j].ctrl); for (const k of g.regions[j].nb) out.add(g.regions[k].ctrl); }
+  }
+  for (const r of g.regions) if (r.seas.some((z) => seas.has(z))) out.add(r.ctrl);
+  return out;
+}
+
 /** The country a small one could stand in one league with, by his own order this month: one that says yes today, or a member of the League whose door is open. Not one his own campaign asks for already: its own row speaks of it. */
 function friendFor(g: Game, nat: string, not: number): number | null {
   const me = g.nations[nat];
@@ -543,7 +568,8 @@ function friendFor(g: Game, nat: string, not: number): number | null {
     const path = pathOptions(g, nat).find((p) => p.ok && (p.id === 'found' || p.id === 'join'));
     if (path) ids = path.id === 'found' ? founders(g, nat).filter((x) => x.ok).map((x) => x.nat) : leagueMembers(g).map((n) => n.id);
   }
-  const id = ids.find((x) => x !== nat && !named.has(x) && g.nations[x].capital !== not);
+  const near = ids.length ? aroundOf(g, nat) : null;
+  const id = ids.find((x) => x !== nat && !named.has(x) && g.nations[x].capital !== not && near!.has(x));
   return id === undefined ? null : g.nations[id].capital;
 }
 
@@ -558,6 +584,23 @@ function liftFor(g: Game, nat: string, spot: AimSpot, months: number): number | 
   if (spot !== 'sea' && !GOAL_KEYS.some((key) => !!goalOf(g, nat, key)?.ashore && goalState(g, key) === 'open')) return null;
   const v = liftView(g, nat), o = v.room > 0 ? offers(g, nat).find((x) => x.key === 'ship:tp') : undefined;
   return o && o.at >= 0 && o.months < months && o.cost <= purse(g, nat, months) ? me.sealift + v.building.length + 1 : null;
+}
+
+/** The capital a government in exile left, while a country it is at war with holds it; else null. */
+function homeSeat(g: Game, nat: string): number | null {
+  if (!inExile(g, nat)) return null;
+  const home = g.regions[g.flags[`exhome:${nat}`]];
+  return home && atWar(g, nat, home.ctrl) ? home.id : null;
+}
+
+/** The ground of his side nearest to a place of his home: by road where one leads there, else the harbour that lies nearest by the map. */
+function groundNear(g: Game, nat: string, to: Region): { at: Region; marches: number } | null {
+  const way = wayTo(g, nat, to, null);
+  if (way) return { at: way.from, marches: way.marches };
+  // (His own colonies lie an ocean away: a harbour near home is a friend's, or he has none.)
+  const far = (r: Region): number => Math.hypot(r.x - to.x, r.y - to.y);
+  const port = g.regions.filter((r) => r.port && !(r.owner === nat && r.overseas) && allied(g, nat, r.ctrl) && !besieged(g, r)).sort((a, b) => far(a) - far(b) || a.id - b.id)[0];
+  return port ? { at: port, marches: 0 } : null;
 }
 
 /** The country whose capital a place is, whoever holds it. */
@@ -642,6 +685,7 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
     case 'landing': { const r = shoresFor(g, nat).find((x) => x.id !== not); return r ? { at: r.id, need: 0 } : null; }
     case 'goal': { const at = campaignFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'relief': { const at = toRelieve(g, nat).find((x) => x !== not); return at === undefined ? null : { at, need: 0 }; }
+    case 'home': { const at = homeSeat(g, nat); return at === null ? null : { at, need: 0 }; }
     case 'bulge': { const at = bulgeFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'lift': { const need = liftFor(g, nat, spot, months); return need === null ? null : { at: -1, need }; }
     case 'friend': { const at = friendFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
@@ -709,7 +753,7 @@ function standing(g: Game, nat: string, a: AimKept): 'done' | 'open' | 'void' {
     if (!n?.alive || (bloc(me) !== null && !me.league) || (bloc(n) !== null && !n.league) || atWar(g, nat, n.id)) return 'void';
     return me.league && n.league ? 'done' : 'open';
   }
-  if (a.row.id === 'retake' || a.row.id === 'take' || a.row.id === 'capital' || a.row.id === 'road' || a.row.id === 'landing' || a.row.id === 'bulge') {
+  if (a.row.id === 'retake' || a.row.id === 'take' || a.row.id === 'capital' || a.row.id === 'road' || a.row.id === 'landing' || a.row.id === 'bulge' || a.row.id === 'home') {
     const r = g.regions[a.at];
     if (!r) return 'void';
     if (a.row.id === 'retake' ? r.ctrl === nat : allied(g, nat, r.ctrl)) return 'done';
@@ -734,7 +778,8 @@ function wordsOf(g: Game, nat: string, a: AimKept): { title: string; text: strin
   const area = r && a.row.id === 'theatre' ? stretchSaid(g, r) : '';
   const fill = (t: string): string => t.replace(/\{Place\}/g, place).replace(/\{Area\}/g, area).replace(/\{In\}/g, r ? inOrAt(r) : '').replace(/\{Owner\}/g, owner ? theName(owner) : '').replace(/\{Need\}/g, String(a.need)).replace(/\{When\}/g, date(a.by)).replace(/\{Campaign\}/g, w ? GOAL_NAME[w.key] : 'campaign');
   const title = fill(r && a.row.free && a.row.id === 'theatre' && toFree(g, nat, r) ? a.row.free : a.row.title);
-  return { title, text: fill(w?.own && a.row.own ? a.row.own : a.row.text), short: a.row.short ? fill(a.row.short) : title };
+  // (Belgium in exile, without a corps left: "1 divisions are under arms".)
+  return { title, text: fill(w?.own && a.row.own ? a.row.own : a.row.text).replace(/^1 divisions are /, 'One division is '), short: a.row.short ? fill(a.row.short) : title };
 }
 
 /**
@@ -775,10 +820,10 @@ function tell(g: Game, nat: string, said: string, title: string, place: number):
 }
 
 /** The rows of a campaign: one of them won, and the next aim carries it on (layAim). */
-const THREADED: AimId[] = ['theatre', 'road', 'landing', 'foothold', 'goal'];
+const THREADED: AimId[] = ['theatre', 'road', 'landing', 'foothold', 'goal', 'home'];
 
 /** The rows whose place is not a place to take: the same province may be named by them after an aim of another kind named it. */
-const NOT_TAKEN: AimId[] = ['theatre', 'hold', 'relief'];
+const NOT_TAKEN: AimId[] = ['theatre', 'hold', 'relief', 'home'];
 /** The rows that name one enemy town to take. */
 const TO_TAKE: AimId[] = ['retake', 'take', 'capital', 'bulge'];
 /** The rows that send him out: none of them is his aim while the red alarm for his own country stands. */
@@ -912,6 +957,9 @@ function nextOf(g: Game, nat: string): AimKept | null {
     const on: AimSpot = spot === 'defence' && !pressed ? 'attack' : spot;
     for (const id of AIMS.thread) if ((a = make(row(id), last.at, on))) break;
   }
+  // (The small countries' playtest of 25 December 2026: Belgium's army sat in the Congo from 1942 on, its campaigns long
+  // decided, with "New research" for an aim.) A government in exile: the way home, by turns with the rest.
+  if (!a && last?.row.id !== 'home') a = make(row('home'), -1);
   // The campaign first, wherever no enemy is in his reach: at peace, over the sea with no shore to name, or beside an
   // enemy he has no fair attack against and who does not press him at home.
   if (!a && (spot === 'sea' ? !shoresFor(g, nat).length : spot !== 'attack' && !pressed)) a = make(row('goal'), -1);
@@ -1034,6 +1082,19 @@ export function aimView(g: Game, nat: string): AimView {
     const w = wantedBy(g, nat, r.id);
     label = w?.own ? `${townName(r)} under your flag` : `${townName(r)} in your hands or an ally's`;
     line = done ? (r.ctrl === nat ? 'Under your flag.' : `Held by ${theName(g.nations[r.ctrl])}.`) : betweenWords(g, nat, r, w);
+  } else if (r && id === 'home') {
+    const holder = theName(g.nations[r.ctrl]), near = done ? null : groundNear(g, nat, r);
+    label = `${townName(r)} in your hands or an ally's`;
+    line = done ? `Held by ${holder}.` : `In the hands of ${holder}.`;
+    if (!done && !near) line += " No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).";
+    if (near) {
+      const own = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && c.leave === undefined), there = own.filter((c) => c.reg === near.at.id).length;
+      line += near.marches ? ` Your side stands ${near.marches === 1 ? 'beside it' : `${near.marches} marches from it`}, ${inOrAt(near.at)}.` : ` No road leads there from your side's ground yet. The harbour nearest to it is ${townName(near.at)}, and a landing of your side's can open the way.`;
+      line += !own.length ? ' You have no corps in the field: raise one first (BUILD), so that it can go home with the others.'
+        : there ? ` ${there === 1 ? 'A corps of yours is' : `${there} corps of yours are`} there already.`
+        : ` None of your ${own.length === 1 ? 'troops are' : `${own.length} corps is`} there yet: bring some by road${g.nations[nat].sealift > 0 ? ', by rail or BY SEA.' : ` or by rail. You have no ships to bring them by sea. ${nat === g.human ? shipsWayWords(g, nat) : ''}`.trimEnd()}`;
+      place = near.at.id;
+    }
   } else if (r && id === 'relief') {
     const cut = unfedAt(g, nat, r.id), left = cut.map((c) => storesMonths(g, c) ?? 0).filter((x) => x > 0), first = left.length ? Math.min(...left) : 0;
     label = `Your troops ${inOrAt(r)} are supplied again`;
@@ -1063,7 +1124,7 @@ export function aimView(g: Game, nat: string): AimView {
     label = `${a.need} building${a.need === 1 ? '' : 's'} standing in your towns`;
     line = done ? `${n(have)} standing today.` : `${n(have)} standing today: ${n(more)} more to finish.${site ? (site.back < Infinity ? ` The best to order is the ${site.label.toLowerCase()} at ${site.town}: ${price(site.cost)}, and it earns that back in ${backSpan(site.back)}. Open ${townsDoor()}.` : ` The cheapest to order is the ${site.label.toLowerCase()} at ${site.town}, for ${price(site.cost)}: open ${townsDoor()}.`) : ''}`;
   } else if (id === 'army') {
-    label = `${a.need} divisions under arms`;
+    label = `${a.need} ${a.need === 1 ? 'division' : 'divisions'} under arms`;
     const cost = open && !done ? corpsCost(g, nat, 'inf') : 0;
     // (What is on its way already, by his own order or by history's mobilisation, is said apart: what is left is his to raise.)
     const coming = open && !done ? Math.min(more, Math.floor(onOrder(g, nat, 'corps', a.by) + scheduledDivisions(g, nat, a.by) + 1e-9)) : 0;

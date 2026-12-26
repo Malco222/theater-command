@@ -1,0 +1,25 @@
+{
+ "_what": "The sea and the ships heard from close by (the ship list's row \"seaclose\", -TheaterSeaClose; Battle/SeaClose.h), laid over mix.json and, where they are on, mix-deep.json, mix-arms.json and mix-alarm.json. Brian, 25 December 2026: \"I want dramatic and deep sounds\", \"Make the waves dynamic hitting the hull\", \"Make the water missed shots dramatic\", \"With water splashing out everywhere\". Until this row all of it was seen and not heard. Real recordings only; whose each is stands in Tools/sea_close/SOURCES.md. A take is levelled to about -17 to -21 LUFS, and db is on top of that.",
+ "distance": {
+  "sea_wash": { "full": 35, "silent": 600, "lpf": [[60, 20000], [250, 5000], [600, 1800]], "reverb": [[0, 0.03], [600, 0.25]], "note": "a wave against a ship's side: heard from beside her, a murmur from two ships off" },
+  "sea_falls": { "full": 110, "silent": 2200, "lpf": [[250, 20000], [900, 4000], [2200, 1400]], "reverb": [[0, 0.05], [2200, 0.35]], "note": "the water of a miss coming down again, tons of it" },
+  "sea_sinking": { "full": 110, "silent": 1600, "lpf": [[200, 20000], [800, 3500], [1600, 1300]], "reverb": [[0, 0.05], [1600, 0.35]], "note": "the sea going into a ship and closing over her" },
+  "deck_feet": { "full": 8, "silent": 130, "lpf": [[25, 20000], [130, 4000]], "reverb": [[0, 0.03], [130, 0.25]], "note": "men running on steel, and her doors: only from close beside her" }
+ },
+ "variety": { "pitchPercent": { "sea_wash": 6, "sea_falls": 5, "deck_feet": 4 } },
+ "seaClose": {
+  "_note": "within: metres from the ear; apart: the least seconds between two; most: at most so many begun in five seconds; on: false silences one kind; the boots are in by Brian's pick \"Add the running boots\", 26 Dec 2026",
+  "hullHeavy": { "takes": ["hull_slam_heavy_01", "hull_slam_heavy_02", "hull_slam_heavy_03", "hull_slam_heavy_04"], "db": 1, "family": "sea_wash", "within": 260, "apart": 2.4, "most": 2, "from": 0.45, "_from": "how hard a wave strikes, 0 to 1 (HullSea's hits): from here a heavy blow, below it a slap" },
+  "hullLight": { "takes": ["hull_slam_light_01", "hull_slam_light_02", "hull_slam_light_03", "hull_slam_light_04", "hull_slam_light_05"], "db": -2, "family": "sea_wash", "within": 160, "apart": 1.5, "most": 3, "soft": 9, "_soft": "the weakest slap is this many dB under the strongest" },
+  "fallsHeavy": { "takes": ["water_falls_heavy_01", "water_falls_heavy_02", "water_falls_heavy_03"], "db": 0, "family": "sea_falls", "within": 1400, "apart": 0.7, "most": 3, "tall": 36, "comes": 1.5, "_comes": "a column 40 m high has turned and is coming down this many seconds after the shell went in; tall: metres of column from which it is a heavy one" },
+  "fallsLight": { "takes": ["water_falls_light_01", "water_falls_light_02", "water_falls_light_03"], "db": -2, "family": "sea_falls", "within": 700, "apart": 0.7, "most": 3 },
+  "deck": { "takes": ["water_aboard_01", "water_aboard_02", "water_aboard_03"], "db": 0, "family": "sea_wash", "within": 160, "apart": 0.6, "most": 3 },
+  "plane": { "takes": ["plane_sea_01", "plane_sea_02"], "db": 2, "family": "sea_falls", "within": 2200, "apart": 0.3, "most": 3 },
+  "fills": { "takes": ["ship_fills_01", "ship_fills_02"], "db": 4, "family": "sea_sinking", "within": 700, "apart": 9.5, "most": 1, "from": 0.1, "_from": "of her way down, 0 to 1; louder than its take asks, or the battle round a sinking ship covers it" },
+  "closes": { "takes": ["sea_closes_01", "sea_closes_02"], "db": 2, "family": "sea_sinking", "within": 900, "apart": 2, "most": 2, "at": 0.9 },
+  "hatch": { "takes": ["hatch_slam_01", "hatch_slam_02", "hatch_slam_03"], "db": 0, "family": "deck_feet", "within": 90, "apart": 0.35, "most": 4 },
+  "bootsMany": { "takes": ["boots_many_01", "boots_many_02", "boots_many_03", "boots_many_04"], "db": 0, "family": "deck_feet", "within": 110, "apart": 1.9, "most": 3, "men": 4, "_men": "so many running near the ear are a squad's boots, fewer are one man's or two men's" },
+  "bootsFew": { "takes": ["boots_few_01", "boots_few_02", "boots_few_03"], "db": -1, "family": "deck_feet", "within": 60, "apart": 1.5, "most": 3 },
+  "ladder": { "takes": ["ladder_01", "ladder_02", "ladder_03"], "db": -1, "family": "deck_feet", "within": 40, "apart": 1.6, "most": 2 }
+ }
+}

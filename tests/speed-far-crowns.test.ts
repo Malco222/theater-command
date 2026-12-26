@@ -231,3 +231,49 @@ describe('the same from three launches where the game has no live switch (speed-
     expect(none.stdout as string).toContain('eyetrio.py <with-1 log> <without log> <with-2 log>');
   });
 });
+
+// The graphics thread counted Saturday's tree in the cloud (25 December, /mnt/project-files/art-waste/reports/saturday-looks.md):
+// Normandy is the row's light case. Farmland with spruce woods has about twice its far crowns in one picture (Vinnitsa in July:
+// 13,600 in the long view, 285,000 triangles more; 17,200 at man height, 501,000 more). speed-crowns-vin prices that case the
+// same way, in a function of its own so that not a word of Normandy's launch changes on the eve of its night.
+describe('the far crowns where they weigh most (speed-crowns-vin)', () => {
+  const names = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
+  const fn = night.slice(night.indexOf('crownsvin() {'), night.indexOf('\n# the same where the game has no live switch: one launch of three'));
+  const piece = night.slice(night.indexOf('  speed-crowns-vin) if'), night.indexOf('  speed-crowns-nor|speed-crowns-pro|speed-crowns2k-nor)'));
+  const word = (name: string): string => night.match(new RegExp(`(?:^|; )${name}="([^"]+)"`, 'm'))![1];
+
+  it('flies by name only, one launch of the ticket with nobody in command, and only in a game with the row and its live switch', () => {
+    expect(names).not.toContain('speed-crowns-vin');
+    expect(night).toMatch(/^#   speed-crowns-vin  4 min  BY NAME ONLY \(25 Dec\)  THE SAME WHERE THE FAR CROWNS WEIGH MOST/m);
+    expect(fn.length).toBeGreaterThan(400);
+    expect(fn.match(/\bfly /g)).toHaveLength(1);
+    // (the turns are Normandy's own: the row on by its trial word, the switch 0 in turns, settled 3 s since the trees are drawn anew at a change)
+    expect(fn).toContain('take "-TheaterLandTicket=$TICKET" -TheaterLandSide=none "-TheaterLandEyes=$CROWNSVIN" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns "-TheaterLookTime=base|near:$CROWNVAR=0" -TheaterLookTimeSettle=3 -TheaterLookTimeMeasure=2; c=$?');
+    expect(piece).toContain('if ! has \'"farcrowns"\' Release2Ship.cpp; then out "$n"');
+    expect(piece).toContain('elif ! has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has no live switch $CROWNVAR for the far crowns: no price of them inside one launch"');
+    expect(piece).toContain('elif [ -e "$TICKET" ]; then once "$NOW$n" crownsvin "$n"; else out "$n" "no ticket at $TICKET"; fi;;');
+    expect(fn).toContain('(this script judges no row)');
+  });
+
+  it('holds the long view that was counted and then the count\'s film shot at man height, one after the other inside the fight', () => {
+    const eyes = word('CROWNSVIN').split(',').map((e) => e.split('/').map(Number));
+    expect(eyes).toHaveLength(2);
+    // (the long view: Normandy's own place and gaze, which the count took to every field)
+    const nor = word('CROWNSNOR').split('/').map(Number);
+    expect(eyes[0].slice(2)).toEqual(nor.slice(2));
+    // (the count's film shot B: 1530/1010, 2.2 m over the ground, looking at 1480/1030 at 1.2 m, a 40 degree lens)
+    expect(eyes[1].slice(2)).toEqual([1530, 1010, 2.2, 1480, 1030, 1.2, 40]);
+    // (about ten pairs an eye: a window is 5 s; the second eye begins after the first is done; Vinnitsa's fight ends at second 256)
+    expect(eyes[0][1]).toBe(100);
+    expect(eyes[1][1]).toBe(100);
+    expect(eyes[1][0]).toBeGreaterThanOrEqual(eyes[0][0] + eyes[0][1] + 4);
+    expect(eyes[1][0] + eyes[1][1]).toBeLessThanOrEqual(246);
+  });
+
+  it('ends unmarked where the far crowns were not laid or the switch did not act', () => {
+    expect(fn).toContain('grep -q "trees stand on past" "$D/logs/$n.log" || { echo "    $n: THE FAR CROWNS WERE NOT LAID');
+    expect(fn).toMatch(/THE FAR CROWNS WERE NOT LAID[^\n]*no reading"; c=1; \}/);
+    expect(fn).toMatch(/if \[ "\$c2" -lt 2 \]; then echo "    \$n: THE SWITCH \$CROWNVAR ACTED \$c2 TIMES[^\n]*no reading"; c=1\n/);
+    expect(fn.trimEnd().endsWith('return $c; }')).toBe(true);
+  });
+});

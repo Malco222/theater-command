@@ -53,12 +53,14 @@ describe('a sheet of ground matches only the rivers that lie on it (tc.Speed.Riv
   it('the switch is off as it comes, is read on the game\'s own thread and handed to the painter by value', () => {
     const actor = map();
     expect(actor).toMatch(/TAutoConsoleVariable<int32> CVarRiversNear\(\s*TEXT\("tc\.Speed\.RiversNear"\), 0,/);
-    expect(actor.match(/CVarRiversNear\./g)).toHaveLength(2);
-    expect(actor.match(/CVarRiversNear\.GetValueOnGameThread\(\)/g)).toHaveLength(2);
+    // (two painters, and what tc.Speed.GroundAhead made is held against: waste-ground-ahead.test.ts)
+    expect(actor.match(/CVarRiversNear\./g)).toHaveLength(3);
+    expect(actor.match(/CVarRiversNear\.GetValueOnGameThread\(\)/g)).toHaveLength(3);
+    expect(actor).toContain('\t\tAsked.RiversNear = CVarRiversNear.GetValueOnGameThread();');
     // (Europe's own sheet is painted on the game's thread)
     expect(actor).toMatch(/\tPaint\.Build\(Data, Terrain, VerticalScale, CVarRiversNear\.GetValueOnGameThread\(\), CVarSunMarch\.GetValueOnGameThread\(\)\);/);
     // (a fine sheet is painted on another: the switch is read before the job is made and goes into it by value)
-    expect(actor).toMatch(/const int32 RiversNearThen = CVarRiversNear\.GetValueOnGameThread\(\);\s*const int32 SunMarchThen = CVarSunMarch\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HazeThen = MoveTemp\(Haze\)\]\(\)/);
+    expect(actor).toMatch(/const int32 RiversNearThen = CVarRiversNear\.GetValueOnGameThread\(\);\s*const int32 SunMarchThen = CVarSunMarch\.GetValueOnGameThread\(\);\s*const int32 HeightsOnceThen = CVarHeightsOnce\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HeightsOnceThen, HazeThen = MoveTemp\(Haze\)\]\(\)/);
     expect(actor).toMatch(/Sheet->Paint\.Build\(\*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen\);/);
     // (the world's coarse sheet lays no ruled river and every course reaches it: it is handed nothing, which is off)
     expect(actor).toMatch(/\tWorldPaint\.Build\(Data, WorldTerrain, VerticalScale\);/);
@@ -180,10 +182,12 @@ describe('a sheet of ground matches only the rivers that lie on it (tc.Speed.Riv
       expect(proof, name).toContain(`PutList(Ground.${name});`);
     }
     const run = readFileSync(`${tools}/run.sh`, 'utf8');
-    expect(run).toMatch(/cmp <\("\$OUT\/before" "\$BEFORE" 0 /);
-    // (before against both switches on and both off, byte for byte; one on and the other off by each sheet's sum)
-    expect(run).toContain('for Switch in 3 0; do');
-    expect(run).toContain('for Switch in 2 1; do');
+    // (before against all switches on and all off, byte for byte as they are painted; one on and the others off by each sheet's sum)
+    expect(run).toMatch(/\( cmp "\$Log\.pipe" <\("\$OUT\/after" "\$AFTER" "\$Switch" "\$Which" "\$Part" "\$@" 2> "\$Log\.after\.txt"\) > "\$Log\.cmp\.txt" 2>&1; echo \$\? > "\$Log\.status" \) &/);
+    expect(run).toMatch(/"\$OUT\/before" "\$BEFORE" 0 "\$Which" "\$Part" "\$@" 2> "\$OUT\/\$Name\.before\.txt" \| tee -p "\$OUT\/\$Name-switch7\.pipe" > "\$OUT\/\$Name-switch0\.pipe"/);
+    expect(run).toMatch(/if \[ "\$\(cat "\$Log\.status"\)" = 0 \] \\\n/);
+    expect(run).toContain('for Switch in 7 0; do');
+    expect(run).toContain('for Switch in 1 2 4; do');
     expect(run).toContain('for Chart in whole americas none; do');
   });
 });

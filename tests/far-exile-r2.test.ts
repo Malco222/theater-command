@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { km } from '../src/campaign/air';
 import { canRaise, deliver, income, orderCorps, provinceYield } from '../src/campaign/economy';
+import { aimView, layAim, setNextAim } from '../src/campaign/aims';
 import { fallWarning, homeAlarms, redAlarm } from '../src/campaign/danger';
 import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, newHomeWorth, seatAfter, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
 import { GOALS } from '../src/campaign/goals';
@@ -540,6 +541,14 @@ describe('the last seat of a government in exile', () => {
     expect(row.title).toBe('Batavia  \u00B7  2 corps');
     expect(row.lines[1]).toBe('Your government sits there, and the enemy can land. Too few troops hold it to throw a landing back.');
     expect(sendReserves(thin, plan).goals[0].front.region).toBe(thin.byName['Batavia'].id);
+    // (Find 25: Batavia empty, the enemy two marches off, and two corps next door "guard your capital: Bandoeng".) They go in.
+    const near = java(1), town = near.byName['Bandoeng'];
+    for (let k = 0; k < 4; k++) addCorps(near, 'NED', `Bandoeng ${k + 1}`, 'inf', 1, town.id, {});
+    addCorps(near, 'JAP', 'Palembang force', 'inf', 1, near.byName['Palembang'].id, {});
+    computeSupply(near);
+    const asks = seatGuard(near, 'NED'), home = planReserves(near)!, to = home.goals.find((x) => x.front.region === near.byName['Batavia'].id)!;
+    const come = to.send.filter((x) => x.c.reg === town.id).length, rest = home.now.stays.filter((x) => x.region === town.id && x.why === 'capital').flatMap((x) => x.corps).length;
+    expect([come, come + 1 >= asks, come < asks, rest]).toEqual([Math.ceil(asks) - 1, true, true, 4 - come]);
     // Held by enough, it asks for nobody.
     expect(planReserves(java(5))!.now.room.every((f) => !f.seat)).toBe(true);
   }, 60_000);
@@ -589,6 +598,8 @@ describe('the last seat of a government in exile', () => {
     const none = beside(3), called = attacksNow(none).find((x) => x.at === target.id)!;
     expect([called.seat, called.sure, called.chance >= 0.7]).toEqual([true, false, true]);
     expect(readAgain(none, called)).toMatchObject({ seat: true, sure: false, corps: called.corps });
+    // (Find 24: that row took all three, and with Bandoeng won the campaign was over the month after.) One will do, so one goes.
+    expect([called.corps.length, called.guard]).toEqual([1, 2]);
     expect(row.seat).toBeUndefined();
     TC.load(saveGame(none));
     const page = TC.page('moves'), said = page.sections.flatMap((x: { rows?: { title: string; lines: string[] }[] }) => x.rows ?? []).find((x: { title: string }) => /BANDOENG/i.test(x.title));
@@ -597,6 +608,38 @@ describe('the last seat of a government in exile', () => {
     const card = TC.previewAttack(small.byName['Batavia'].units.map((c) => c.id), target.id, false);
     expect(card.empties.red).toBe(true);
     expect(card.empties.text).toContain('Japanese troops at Pontianak can land at Batavia next month. No other port is left to lead from: if Batavia falls, your campaign ends.');
+  }, 60_000);
+});
+
+// (The same playtest: Belgium's army sat in the Congo from 1942 on with "New research" for an aim.)
+describe('the next aim of a country that has lost its homeland', () => {
+  it('is the way home: the capital it left, with the nearest ground of its side and whether its corps are there', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    expect(setNextAim(g, true)).toBe(true);
+    const old = g.regions[g.flags['exhome:NED']];
+    expect(layAim(g, 'NED')).toBe('The way home');
+    const v = aimView(g, 'NED');
+    expect([v.id, v.text.startsWith('Amsterdam is in your hands, or an ally\'s, by the end of '), v.label, v.done]).toEqual(['home', true, "Amsterdam in your hands or an ally's", false]);
+    // Alone against Germany it is told what would open the way; with Britain on its side, which harbour lies nearest.
+    expect(v.line).toBe('In the hands of Germany. No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).');
+    g.nations.NED.league = g.nations.UK.league = true;
+    expect([allied(g, 'NED', 'UK'), aimView(g, 'NED').line]).toEqual([true,
+      'In the hands of Germany. No road leads there from your side\'s ground yet. The harbour nearest to it is Dover, and a landing of your side\'s can open the way. None of your 11 corps is there yet: bring some by road or by rail. You have no ships to bring them by sea.']);
+    // (On this map the Dutch keep no harbour for a yard. With troopships of its own the line says BY SEA again.)
+    g.nations.NED.sealift = 1;
+    expect(aimView(g, 'NED').line).toContain('bring some by road, by rail or BY SEA.');
+    g.nations.NED.sealift = 0;
+    // An ally takes it, and the aim is won; and it is never laid twice running.
+    old.prev = 'GER'; old.ctrl = 'UK';
+    expect([aimView(g, 'NED').done, aimView(g, 'NED').line]).toEqual([true, 'Held by the United Kingdom.']);
+    old.ctrl = 'GER';
+    delete g.flags['aim:open'];
+    expect(layAim(g, 'NED')).not.toBe('The way home');
+    // At home there is no such aim.
+    const home = war('NED');
+    setNextAim(home, true);
+    expect(layAim(home, 'NED')).not.toBe('The way home');
   }, 60_000);
 });
 

@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Widgets/SLeafWidget.h"
+#include "Battle/AirSkyMap.h"
+#include "Battle/ScreenRest.h"
 
 class AAirBattle;
 struct FAirBattleState;
@@ -50,6 +52,7 @@ public:
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual void OnMouseLeave(const FPointerEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;
+	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
 private:
@@ -86,30 +89,61 @@ private:
 	FVector2D RestedAt = FVector2D(-1.0, -1.0);
 	double RestedFrom = -1.0e9;
 	uint32 ViewKeys = 0;
+	/** (Release 2, the row stepback, read as the battle opens; ScreenRest.h) His screen steps aside while he only watches: how
+	 * long he has touched nothing, whether he has since the last frame, and what is left of the screen's inks, 0 to 1. What
+	 * matters most now and its key (PaintMoment) stay, and so do the questions and the result's card. */
+	bool bStepBack = false;
+	ScreenRest::Rest Rest;
+	bool bTouched = false;
+	float Stays() const { return static_cast<float>(1.0 - Rest.Away()); }
+	/** Whether it may: the fight is on, and nothing on the screen waits for him. */
+	bool MayStepBack(const FAirBattleState& S) const;
 	/** The map of the sky as last drawn: its box (local units; no width: none), and the board in it, the raid flying from
-	 * its left to its right: units a metre, and the board's x at its middle. */
-	struct FSkyMap
+	 * its left to its right (AirSkyMap.h). */
+	struct FSkyMap : AirSkyMap::Frame
 	{
-		double X = 0.0, Y = 0.0, W = 0.0, H = 0.0, Scale = 0.0, Middle = 0.0;
-		bool Holds(const FVector2D& At) const { return W > 0.0 && At.X >= X && At.X <= X + W && At.Y >= Y && At.Y <= Y + H; }
+		bool Holds(const FVector2D& At) const { return AirSkyMap::Frame::Holds(At.X, At.Y); }
 	};
 	mutable FSkyMap SkyMap;
-	/** The land under the board on the map, as runs of it (x, y, width in the map's own units), made once a battle. */
+	/** (Release 2, the row flySkyZoom, read as the battle opens) The map draws closer to the fight: the look it has come to,
+	 * in which battle and when, and what it is fitted to. */
+	bool bSkyZoom = false;
+	/** (Release 2, the row flyAllFighters, read as the battle opens) The key 0 takes all his fighters. */
+	bool bAllFighters = false;
+	/** (Release 2, the row flyNextMoment, read as the battle opens) A plate says what matters most now, N goes there. */
+	bool bNextMoment = false;
+	mutable AirSkyMap::Frame MapLook;
+	mutable AirSkyMap::Aim MapAim;
+	mutable const void* MapLookOf = nullptr;
+	mutable double MapLookAt = 0.0;
+	/** The land under the board on the map, as runs of it (x, y, width in the map's own units), made once a battle, and
+	 * again as the map draws closer. */
 	mutable TArray<FVector> MapLand;
 	mutable const void* MapLandOf = nullptr;
-	/** (The plainer screen) Which page of his squadrons' cards the foot shows, where three rows cannot hold them all. */
-	mutable int32 CardPage = 0;
+	mutable AirSkyMap::Frame MapLandAt;
 	/** Where the foot of the screen begins, and the column at its right: no tag, line or note goes there. */
 	struct FFoot
 	{
 		double Top = 0.0, ColumnLeft = 0.0, ColumnTop = 0.0;
 	};
+	/** (Release 2, the row flyFirstOrders) The opening film's one button, SEND YOUR FIGHTERS HIGH, on the picture's lower edge
+	 * (BandTop: where the film's black begins under it); its box as last drawn, no size where there is none. */
+	void PaintFirstWord(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, double BandTop) const;
+	/** What an order would do to the fighters in hand (the rows flyFirstOrders and flyOrderWords); empty: the button's own sentence stands. */
+	FString OrderSays(const FAirBattleState& S, const FString& Action) const;
+	mutable FSlateRect FirstWordAt = FSlateRect(0.0f, 0.0f, 0.0f, 0.0f);
+	/** (The plainer screen) Which page of his squadrons' cards the foot shows, where three rows cannot hold them all. */
+	mutable int32 CardPage = 0;
 	/** The top bar's name, clock and buttons. */
 	void PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** The line that wins the raid's countdown and how the raid stands, on a plate under the bar: its box. */
 	FSlateRect PaintStanding(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** Under that plate, what matters most now and the key that goes there (bNextMoment): the box of both. */
+	FSlateRect PaintMoment(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, const FSlateRect& Under) const;
 	/** The cards of his squadrons, the orders the ones in hand can take, the views, the map and the staff. */
 	FFoot PaintFoot(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** The look the map of the sky has now: the whole board, or with bSkyZoom on its way to the fight. */
+	AirSkyMap::Frame SkyMapNow(const FAirBattleState& S, double X, double Y, double Wd, double Ht) const;
 	void PaintSkyMap(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** What the button, card or bar under the pointer is for, in a sentence on paper beside it. */
 	void PaintHint(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;

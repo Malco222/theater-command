@@ -20,6 +20,7 @@
 import { DIPLOMACY, courtable, holds, type DiploEvent } from './diplomacy';
 import { bloc, theName } from './game';
 import { ownPath, playersOwn } from './league';
+import { inOrAt } from './towns';
 import type { Game, Region } from './types';
 
 /** True where the player is asked: the grand campaign, with the switch on. */
@@ -103,7 +104,7 @@ function corpsOf(g: Game, e: DiploEvent, from: AnnexFrom[]): string {
   if (!rows.length) return '';
   const divs = rows.map((r) => r[3]), same = divs.every((d) => d === divs[0]);
   const each = (d: number): string => `${d} division${d === 1 ? '' : 's'}`;
-  return `${listed(rows.map(([, name, , d, at]) => `${name} at ${at}${same ? '' : ` (${each(d)})`}`))}${same ? `, ${each(divs[0])}${rows.length > 1 ? ' each' : ''}` : ''}`;
+  return `${listed(rows.map(([, name, , d, at]) => `${name} ${g.byName[at] ? inOrAt(g.byName[at]) : `at ${at}`}${same ? '' : ` (${each(d)})`}`))}${same ? `, ${each(divs[0])}${rows.length > 1 ? ' each' : ''}` : ''}`;
 }
 
 /** True while an asked question waits for him: not answered, and its event could still happen today. */

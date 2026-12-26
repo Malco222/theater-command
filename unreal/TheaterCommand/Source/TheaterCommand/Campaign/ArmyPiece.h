@@ -13,6 +13,7 @@ class UMaterialInterface;
 class UTextRenderComponent;
 class UProceduralMeshComponent;
 struct FMiniatureMesh;
+struct FTheaterTroopWalk;
 
 /**
  * One nation's force in one region, standing on the table as a single piece:
@@ -46,6 +47,16 @@ public:
 	/** Whether snow lies where the piece stands this month: an army of a country that whitewashes its vehicles is then painted so. Set before SetArmy. */
 	void SetOnSnow(bool bOn) { bOnSnow = bOn; }
 	bool IsGlimpsed() const { return bGlimpsed; }
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.PiecesSpread, Campaign/CampaignPiecesSpread.cpp.) Whether the piece may wait with
+	 * a new model, because nobody can see where it stands: SetArmy, SetFleet and SetAirFleet then only note what it stands
+	 * for, and it owes the model until MakeOwed. Said by the map before each of them; as it comes a piece never waits.
+	 */
+	void SetMayWait(bool bOn) { bMayWait = bOn; }
+	/** Whether it still wears the model of what it stood for before, or none at all. */
+	bool IsOwed() const { return bOwed; }
+	/** Makes the model it owes, if it owes one: the piece is then as it would have been had it never waited. */
+	void MakeOwed(ACampaignMapActor* Map);
 	/**
 	 * How large the standard is drawn beside its life size, and how far it leans back toward an eye above it, in
 	 * degrees. The base is not touched. (The size is what is seen: a piece that is itself drawn small keeps a
@@ -84,6 +95,8 @@ public:
 	 * or -TheaterArmyWeight on the command line. The map asks, for the dust a set-down raises.
 	 */
 	static bool CarriedWithWeight();
+	/** (Release 2, tc.Map.ShipRide, or -TheaterShipRide on the command line.) Whether a fleet's ships heel and ride. The map asks, for the water they break on the sea of tc.Map.TrueSea. */
+	static bool ShipsRide();
 	/** Whether snow lies where it stands (see SetOnSnow). */
 	bool IsOnSnow() const { return bOnSnow; }
 	/**
@@ -192,6 +205,60 @@ public:
 	static bool bCampsNear;
 	/** Where its camp fire burns, in the world, for the smoke that rises from it. */
 	FVector GetCampFire() const;
+	// ---- (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp and Campaign/MapArmies.h.) Armies that stand in
+	// the field: no disc under them, but their tanks, lorries and men on the ground round their flag, facing the enemy.
+	/** Whether armies stand so: tc.Map.TrueArmies, or -TheaterTrueArmies. Taken once a run. */
+	static bool InTheField();
+	/** Whether this piece is an army that does. (One he only glimpses is a flag and no more, as ever.) */
+	bool StandsInField() const { return What == 0 && !bGlimpsed && InTheField(); }
+	/** What its troops were laid from, and as what they stand. Fire is where their camp fire burns, from the flag's foot, at their life size. */
+	struct FTroopsLaid
+	{
+		FString Made;
+		FVector Foot = FVector::ZeroVector;
+		FVector Fire = FVector::ZeroVector;
+		double Bearing = 0.0; // the way they face, in degrees from the world's X toward its Y
+		double Most = 1.0; // how much larger than life they are ever drawn, and are laid at
+		double Ground = 0.0; // how the ground lay as they were laid (beyond Europe a finer one comes up as the eye comes near)
+	};
+	/** Lays its troops: the models, the trodden ground under them and the bright line round them, all counted from Foot and at Most times their size. */
+	void LayTroops(const FTroopsLaid& Laid, const FMiniatureMesh& Standing, const FMiniatureMesh& Ground, const FMiniatureMesh& Ring, UMaterialInterface* Paint, UMaterialInterface* GroundInk, UMaterialInterface* RingGlow);
+	/** The same troops from finer models, at their life size, for an eye that is near; and away with them. */
+	void LayFineTroops(const FMiniatureMesh& Standing, UMaterialInterface* Paint);
+	void DropFineTroops();
+	void DropTroops();
+	bool HasTroops() const { return !TroopsMade.IsEmpty(); }
+	bool HasFineTroops() const { return FineTroops != nullptr; }
+	const FTroopsLaid& GetTroops() const { return TroopsAre; }
+	/** What they are to be laid from (the map says it when the armies are laid out), and whether they stand as something else as yet. */
+	void WantTroops(const FString& Wanted, double Reach = 0.0, double Most = 1.0)
+	{
+		TroopsWanted = Wanted;
+		TroopsReach = Reach;
+		TroopsMost = Most;
+	}
+	bool AreTroopsStale() const { return TroopsWanted != TroopsMade; }
+	/** They are left as they stand until this time of the world's clock: others are on their way to join them. */
+	void HoldTroops(double Until) { TroopsHeld = Until; }
+	double TroopsHeldTill() const { return TroopsHeld; }
+	/** How far round its flag it is taken hold of: as far as its troops stand, at the size they are drawn now, and never less than a disc's breadth. */
+	double TroopsRoom() const;
+	/** Each frame, from the map: shows what an eye at this distance sees of them, at the size it sees it. */
+	void StandTroops(double EyeDistance, bool bInSight);
+	/** They march: a model of his own for each of them (StandInWorld), along the road, and what is laid at its end shown when they are in. */
+	void WalkTroops(const TSharedPtr<FTheaterTroopWalk>& Walk, TArray<TObjectPtr<UProceduralMeshComponent>>&& InWalkers);
+	void CutWalk();
+	bool AreTroopsWalking() const { return TroopWalk.IsValid(); }
+	bool HasWalkers() const { return Walkers.Num() > 0; }
+	/** The dust behind each vehicle on the road: where its tail is, in the world, the way back from there, how fast it goes (0 to 1) and how long one of its metres is drawn. */
+	struct FWalkDust
+	{
+		FVector At = FVector::ZeroVector, Back = FVector::ZeroVector;
+		double Pace = 0.0, Metre = 9.0;
+	};
+	void GetWalkDust(TArray<FWalkDust>& Out) const;
+	/** A still model of this piece's, laid in the world's own frame. Hidden as it is made. */
+	UProceduralMeshComponent* StandInWorld(const TCHAR* Kind, bool bShadow);
 	/** Shows or hides the flock on every base (the map does it as the eye rises and comes down). New pieces take it as they are made. */
 	void SetFlockShown(bool bShown);
 	static bool bFlockNear;
@@ -275,6 +342,11 @@ public:
 
 private:
 	void Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation);
+	/** What the piece is to be built from now: it is built again if that is not what it was built from, at once or, where it may wait, when the map says. */
+	void StandFor(ACampaignMapActor* Map, const FCampaignNation& Nation, const FString& Wanted);
+	/** Half the width of its base, by what it is, and where the fire of a camp burns beside that base: known before it is built. */
+	static double HalfAcross(int32 Sort, double Unit);
+	static FVector FireBeside(double HalfWide, double Unit);
 	UStaticMeshComponent* AddPart(UStaticMesh* Mesh, const FVector& Location, const FVector& Size, UMaterialInterface* Material, USceneComponent* Parent = nullptr);
 
 	UPROPERTY(VisibleAnywhere, Category = "Campaign")
@@ -294,9 +366,18 @@ private:
 	 * The body once more, where it carries a fleet's wake, and null for every other piece (speed, tc.Speed.PieceStill).
 	 * A body with a wake is always a plain procedural mesh; any other may be a still model, whose sections must never be
 	 * shown, hidden or changed (TheaterStillMesh.h). So those three things are asked of this, never of Body.
+	 * (With tc.Speed.KeepShips the wake is a plain mesh of its own beside the ships, and the body, her ships alone, a
+	 * still model like every other.)
 	 */
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> WakeBody;
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.KeepShips.) What the ships standing here were built from, and what this fleet
+	 * asks for now: where the two are the same a fleet made again keeps her ships, and only her colours, her plate and,
+	 * as she puts to sea or comes in, her wake are made. Nothing for a piece whose ships are not to be kept.
+	 */
+	FString ShipsOf;
+	FString ShipsAsked(const ACampaignMapActor* Map) const;
 
 	/** The cloth of the standard: the nation's flag of the period. */
 	UPROPERTY(Transient)
@@ -336,7 +417,9 @@ private:
 	int32 Divisions = 0;
 	int32 Men = 0;
 	TArray<FViewCorps> Corps;
-	FString Signature; // what the piece was last built from, to tell when it must be rebuilt
+	FString Signature; // what the piece is to be built from, to tell when it must be rebuilt
+	FString BuiltOf; // and what it was last built from: the same, but for a piece that owes its model (tc.Speed.PiecesSpread)
+	bool bMayWait = false, bOwed = false;
 	int32 What = 0; // 0 an army, 1 a fleet, 2 an air fleet
 	FViewFleet Fleet;
 	FViewAirFleet Wing;
@@ -372,6 +455,31 @@ private:
 	/** The camp round the base (tents, vehicles, works, the trodden ground), laid by the map: see LayCamp. */
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Camp;
+	/** (Release 2, tc.Map.TrueArmies.) Its troops on the ground, their finer models, the ground they have trodden, the line round them, and each of them on the road. */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> Troops;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> FineTroops;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> TroopGround;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> TroopRing;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProceduralMeshComponent>> Walkers;
+	TSharedPtr<FTheaterTroopWalk> TroopWalk; // the march they are on
+	bool bFlagOnFoot = false; // and the flag with them
+	FTroopsLaid TroopsAre;
+	FString TroopsMade, TroopsWanted;
+	double TroopsReach = 0.0, TroopsMost = 1.0; // how far from their middle they stand at life size, and how much larger they are ever drawn
+	double PoleBehind = 0.0; // how far behind that middle, as the viewer sees it, their flag is planted: see StandTroops
+	double TroopsHeld = 0.0;
+	double TroopsEye = 6000.0; // how far the eye is, as the map last said
+	FVector4 TroopsAt = FVector4(0.0, 0.0, 0.0, -1.0); // where they are shown, and at how many times their size
+	/** Where their camp fire burns, in the world. */
+	FVector TroopFire() const;
+	/** A frame of their march. False when they are not on one, or are in. */
+	bool StepWalk(double Seconds);
+	void ShadeTroops(bool bCast);
 	/** The months on the spade tag beside the strength plate. */
 	UPROPERTY(Transient)
 	TObjectPtr<UTextRenderComponent> WorksLabel;
@@ -406,8 +514,18 @@ private:
 	double WakeReach = 0.0; // how far astern of her middle the wake reaches, in her own units
 	double WakeStiff = 0.0; // and how far astern of her middle she is still herself (her ships, to their sterns)
 	bool bWakeBent = false;
+	// (as she was when her wake was last bent: for a model made after her tick, on her way, tc.Speed.PiecesSpread)
+	double BentRan = 0.0, BentProgress = -1.0; // (less than nothing: she is on no course of her own)
+	FVector2D BentBows = FVector2D(0.0, 1.0);
 	void BendWake(double Ran, const FVector2D& Bows, double Progress);
 	void StraightenWake();
+	// Come to rest off a course of her own, the wake she came in on stays where it lies and breaks up, while the one she
+	// lies with grows out from her: both as they were built, and the seconds since she stopped (less than nothing: none
+	// is left on the water). LingerWake goes on with it, and is false once it is gone.
+	TArray<FVector> WakeAtRest;
+	TArray<FColor> WakeInks[2];
+	double WakeLingers = -1.0, WakeGoneShown = -1.0;
+	bool LingerWake(double Seconds);
 	/**
 	 * (Release 2, a fleet under way, second part.) Each ship of a fleet in a small mesh of her own, about her own middle
 	 * on the water, so that she can heel in her turn and ride the swell while her wake stays flat in the body. Empty

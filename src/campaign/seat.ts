@@ -72,6 +72,40 @@ export function openRoadTo(g: Game, nat: string, seat: Region, seen: Uint8Array 
 }
 
 /**
+ * The same one march farther off, where nobody at all bars the way (the campaign playtest of 25 December 2026, find 28:
+ * Germans and Italians at Sidi Barrani, Mersa Matruh theirs, El Alamein empty, and Cairo besieged the month after, three
+ * dice of three, without a word): an enemy army three provinces from a place his side holds, stronger than all of his side in it,
+ * over two provinces with no troops of his side in them. `via` is the province next to the place.
+ */
+export function emptyRoadTo(g: Game, nat: string, seat: Region, seen: Uint8Array = sightOf(g, nat)): OpenRoad | null {
+  if (g.flags.open !== 1) return null;
+  const ours = (u: Corps): boolean => !u.dead && allied(g, u.nat, nat);
+  const weight = (cs: Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0);
+  const inSeat = [...seat.units, ...(seat.garr ?? [])].filter(ours), own = weight(inSeat);
+  const open = (r: Region): boolean => (allied(g, nat, r.ctrl) ? ![...r.units, ...(r.garr ?? [])].some(ours) : atWar(g, r.ctrl, nat));
+  // (Each province by the fewest marches from the place, over open ground only.)
+  const steps = new Map<number, { n: number; via: number }>([[seat.id, { n: 0, via: -1 }]]), walk = [seat.id];
+  let best: OpenRoad | null = null, most = 0;
+  for (let i = 0; i < walk.length; i++) {
+    const at = steps.get(walk[i])!;
+    for (const j of g.regions[walk[i]].nb) {
+      if (steps.has(j)) continue;
+      const via = at.via < 0 ? j : at.via, r = g.regions[j];
+      steps.set(j, { n: at.n + 1, via });
+      if (at.n < 2) { if (open(r)) walk.push(j); continue; }
+      if (!seen[j]) continue;
+      const foes = r.units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u))), foe = weight(foes);
+      if (foe <= own || foe <= most) continue;
+      const by = new Map<string, number>();
+      for (const u of foes) by.set(armyOf(u), (by.get(armyOf(u)) ?? 0) + u.divs * u.str);
+      most = foe;
+      best = { by: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || (a < b ? -1 : 1))[0], from: j, via, foe, own, barred: 0, bare: !inSeat.length };
+    }
+  }
+  return best;
+}
+
+/**
  * Why the capital would lie open with troops gone from it: an enemy army beside the city, one two marches off on an open
  * road, or, at the seat of a government in exile, a landing that those who stay could not throw back (lastseat.ts;
  * then `stay` is who of them would have to be left, and the others may go).

@@ -135,6 +135,8 @@ struct ACampaignMapActor
 	static bool NamesUnderWanted() { return bNamesUnder; }
 	static inline bool bFlagsHome = true;
 	static bool FlagsHomeWanted() { return bFlagsHome; }
+	bool IsInField(const FVector2D& Place) const;
+	double FieldRoom(const FVector2D& Middle, double Out) const;
 	void BuildWords();
 #else
 	void BuildWords() { ++WordsBuilt; }

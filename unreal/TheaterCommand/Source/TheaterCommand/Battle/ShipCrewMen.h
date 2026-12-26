@@ -57,6 +57,17 @@ namespace ShipCrew
 		Tread,
 		Sidle,    // at the shoulder rests of a gun that turns: a step to his right as he goes round with her (backward: to his left)
 		SidleLow, // the same, crouched under a gun that points high, looking up along her
+		SitDeck,  // sitting on the deck, off watch
+		Rise,     // from there to his feet
+		Don,      // his helmet onto his head, and its strap
+		Mount,    // up a flight of steps, a tread to a foot, his hands on its rails (once round: two treads)
+		Descend,  // down one, his face the way he goes
+		Vault,    // over a wall as high as his waist: up onto his hands, one leg over, then the other, and down
+		Mantle,   // up onto a ledge as high, by his hands and a knee
+		Hop,      // down off one
+		Rungs,    // up a ladder, a rung to a foot, his hands on its bars (once round: two rungs; backward: down it)
+		Crest,    // off its head onto the deck between its grab bars (backward: out between them and onto it)
+		Board,    // off its head over the wall it stands against, by the rim (backward: out over it and onto the ladder)
 		Count
 	};
 	constexpr int Moves = static_cast<int>(Move::Count);
@@ -68,6 +79,19 @@ namespace ShipCrew
 	double PaceOf(Move What);
 	/** How far aside a man goes in one round of Sidle. */
 	constexpr double SidleStep = 0.30;
+	/** How high a flight's treads are over one another, and how far each lies ahead of the last: about what they are on every ship. */
+	constexpr double TreadRise = 0.275, TreadRun = 0.243;
+	/** A ladder's rungs: how far they are apart, and how far before their line he hangs. */
+	constexpr double RungRise = 0.30, RungOff = 0.27;
+	/** How far under a ladder's head he begins to leave it (Crest, Board: never higher, or he is part of the way through it already),
+	 * and how far ahead a Crest sets him down; a Board goes as far as it must. */
+	constexpr double CrestRise = 0.90, CrestRun = 0.44, BoardRise = 1.40;
+	/** Seconds into Rungs for a man that far under the ladder's head: it runs into the first pose of Crest and of Board there. */
+	double RungsAt(double Under);
+	/** Where a man is on his way over (Vault, Mantle, Hop, Crest, Board), U of the time through it: the share of the level way behind
+	 * him (Far metres of it, and Edge to the wall he goes over or to the ledge's edge), and how high he is over where he began, for one Rise up to the top of it and Fall down behind it. */
+	double AcrossAt(Move What, double U, double Far = 0.6, double Edge = 0.3);
+	double HighAt(Move What, double U, double Rise, double Fall);
 	/** Its poses in the bank: the first, and how many. */
 	int FirstPose(Move What);
 	int PosesOf(Move What);
@@ -104,6 +128,7 @@ namespace ShipCrew
 		uint32_t Helmet = 0;  // its paint, 0xRRGGBB; 0: his cap
 		Job For = Job::Hand;
 		int Share = 1;        // of the men with that job, how many wear this one
+		int Same = -1;        // the look he wears once his helmet is on, where this is that one with his cap; else none
 	};
 	/** A navy's looks. Nation as SeaSailors::ArmyOf takes it, or FRA. bCarrier: her flight deck's men in their coloured jerseys
 	 * where the navy had them; bWhites: summer in warm water (SeaSailors::SummerWhites). */

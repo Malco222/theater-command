@@ -10,7 +10,7 @@ import re
 import sys
 
 STEP = re.compile(r"Steps: (\d+) \(line (\d+)\) (.*)")
-SOUND = re.compile(r"Sound: (ship_answer_\w+) answers \((\w+)\), at ([\d.]+)(, and cuts the last ship short)?")
+SOUND = re.compile(r"Sound: (ship_answer_\w+) answers \((\w+)\), at ([\d.]+)(, and cuts the last (?:ship|one) short)?")
 SWITCH = re.compile(r"ships answer when you click them switched (ON|OFF) on OPTIONS")
 FAILED = re.compile(r": (MISSING|MUTE|ERROR|DEAD|SAID WHY|DID)\b")
 

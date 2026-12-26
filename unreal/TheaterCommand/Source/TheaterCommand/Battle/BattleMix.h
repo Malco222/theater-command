@@ -2,6 +2,7 @@
 
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
+#include "Battle/SeaClose.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/ShipGunSound.h"
 #include "CoreMinimal.h"
@@ -13,7 +14,8 @@ class USoundBase;
  * (-TheaterDeepSound, "Battle sound: deep and dramatic") mix-deep.json laid over it (Battle/DeepSound.h). One reader for
  * the land, the air and the sea, so that all three hear the same mix. With the row "armsound" (-TheaterArmsSound) on,
  * mix-arms.json lies over whichever of the two it is (Battle/ArmsSound.h), and with "shipalarm" (-TheaterShipAlarm)
- * mix-alarm.json over that (Battle/ShipAlarm.h).
+ * mix-alarm.json over that (Battle/ShipAlarm.h), and with "seaclose" (-TheaterSeaClose) mix-sea-close.json over all
+ * (Battle/SeaClose.h).
  */
 namespace BattleMix
 {
@@ -30,6 +32,8 @@ namespace BattleMix
 
 	/** The ships' alarms out of the mix, for the sea or the air, their dice from Seed; Out.bOn stays false with the row off. */
 	void ReadAlarm(const FString& Text, bool bAir, uint64 Seed, ShipAlarm::Watch& Out);
+	/** The sea and the ships from close by, out of the mix, their dice from Seed; Out.bOn stays false with the row off. */
+	void ReadSeaClose(const FString& Text, uint64 Seed, SeaClose::Ears& Out);
 
 	/** The aircraft's guns and collisions out of the mix (row "armsound"); Out.bOn stays false with the row off. */
 	void ReadArms(const FString& Text, ArmsSound::Air& Out);

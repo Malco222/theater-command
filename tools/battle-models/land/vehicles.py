@@ -241,6 +241,7 @@ FACES["Motorcycle"] = [("Solo", {}), ("With the plain sidecar", {})]
 
 # ---- The small armies' real light tanks, in place of the invented one (24 Dec; appended so no other lines move)
 import tanks_small  # noqa: E402
+import tanks_heavy  # noqa: E402
 
 BUILDERS["T26"] = tanks_small.t26
 ABOUT["T26"] = {"nation": "any", "role": "light tank", "years": "1933-44",
@@ -254,3 +255,14 @@ BUILDERS["R35"] = tanks_small.r35
 ABOUT["R35"] = {"nation": "any", "role": "light tank", "years": "1936-45",
                 "note": "The Renault R35, for Romania, Turkey, Yugoslavia, France and others: short 37 mm gun; her owner's coat and mark go on her as on any light tank"}
 FACES["R35"] = [("The turret the French light tanks shared, her owner's own two colours", {})]
+BUILDERS["Pershing"] = tanks_heavy.pershing
+ABOUT["Pershing"] = {"nation": "USA", "role": "heavy tank", "years": "1944-45", "note": "The M26 Pershing: the 90 mm gun; America's heavy tank whenever her factories can build one"}
+FACES["Pershing"] = [("The M26 of the first American heavy tank companies, olive drab", {})]
+BUILDERS["Churchill"] = tanks_heavy.churchill
+ABOUT["Churchill"] = {"nation": "UK", "role": "heavy tank", "years": "1943-45", "note": "The Churchill Mark IV: the 6-pounder in a cast turret; the heavy tank of Britain and the dominions",
+                      "units": "armor (Britain, Canada, New Zealand, South Africa, India)"}
+FACES["Churchill"] = [("Khaki green, at home and in Europe", {}), ("Light Stone, the desert", {"paint": "stone"})]
+BUILDERS["ARL44"] = tanks_heavy.arl44
+ABOUT["ARL44"] = {"nation": "FRA", "role": "heavy tank", "years": "1944 on", "note": "The ARL 44, which the Char B1's makers drew in secret under the occupation: the 90 mm gun; France's heavy tank",
+                  "units": "armor (France, whichever government her factories work for)"}
+FACES["ARL44"] = [("The welded turret with the navy's 90 mm gun", {})]

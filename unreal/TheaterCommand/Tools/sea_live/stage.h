@@ -192,9 +192,23 @@ namespace LiveBench
 		 * end this frame, begin a fresh one; and each second run on by. */
 		double Stroll = 0.0;
 		std::function<bool()> Rolling;
+		/** The pace it holds the battle to, 0 none (the row "seaepic"). */
+		std::function<double()> Holds;
 		std::function<bool(double Dt)> Ends;
 		std::function<void()> Leave;
 		std::function<void(const std::vector<SeaShow::Fx>&)> OnRunOn;
+		/** The film the battle opens on (the row "seaopening"; ASeaBattle::OpensOn), asked every frame before the camera: true with
+		 * its picture; and does its last picture end this frame. */
+		std::function<bool(double Dt, SeaLiveEye::Shot& Out)> Opens;
+		std::function<bool(double Dt)> OpeningEnds;
+
+		/** What the picture has fallen behind is made good (ASeaBattle::RunOnTo). */
+		void Leap()
+		{
+			const double To = Live.RunOn(Rec.Views);
+			for (double At = T + 1.0; At < To; At += 1.0) RunOnBy(At);
+			RunOnBy(To);
+		}
 
 		void RunOnBy(double To)
 		{
@@ -218,7 +232,7 @@ namespace LiveBench
 			}
 			S.MySide = Side;
 			S.RealDt = Dt;
-			S.Pace = Live.Pace();
+			S.Pace = Live.Asked();
 			S.Aspect = Wide / High;
 			S.BoardSize = Rec.Board.Size;
 			return S;
@@ -257,25 +271,27 @@ namespace LiveBench
 			SeaAdmiral::Desk& D = Live.Desk();
 			Live.Orders();
 			// (ASeaBattle::StepLive with the row "seagrand")
-			Live.Stroll = Stroll > 0.0 && Rolling && Rolling() ? Stroll : 0.0;
-			if (Live.Stroll > 0.0 && Live.Behind() > 1.0 && Ends && Ends(Dt))
+			const bool bRolls = Rolling && Rolling(), bOpening = OpeningEnds && D.Opening();
+			Live.Stroll = bRolls || bOpening ? Stroll : 0.0;
+			Live.Holds = Holds && bRolls ? Holds() : 0.0;
+			if (Stroll > 0.0 && bRolls && Live.Behind() > 1.0 && Ends && Ends(Dt))
 			{
-				const double To = Live.RunOn(Rec.Views);
-				for (double At = T + 1.0; At < To; At += 1.0) RunOnBy(At);
-				RunOnBy(To);
+				Leap();
 				if (Leave) Leave();
 			}
+			if (Stroll > 0.0 && bOpening && Live.Behind() > 1.0 && OpeningEnds(Dt)) Leap();
 			T = Live.Step(Dt, Rec.Views);
 			Feed();
 			Show->Eye = SeaShow::Vec(Seen.Eye.X, Seen.Eye.Y, std::max(Seen.Eye.Z, 2.0));
 			Show->Advance(T);
 			SeaLive::StandsOf(*Show, Long, Stands);
 			SeaLiveEye::Shot Filmed;
+			const bool bOpens = Opens && Opens(Dt, Filmed);
 			const bool bFilm = Camera.Films(D, Dt);
 			Reel.Note(Show->Effects, T);
 			if (OnEffects) OnEffects(Show->Effects);
-			if (bFilm) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);
-			else
+			if (bFilm && !bOpens) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);
+			else if (!bFilm)
 			{
 				Reel.Leave();
 				if (Leave) Leave();

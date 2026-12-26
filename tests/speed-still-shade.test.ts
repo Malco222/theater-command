@@ -3,6 +3,7 @@
 // frame. That is true only because a still model's points are never changed under its proxy: the two calls that would
 // (UpdateMeshSection, SetMeshSectionVisible) are forbidden on one. Were either used, its shadow would stay as it was
 // while the model changed, so both halves are held here: what the proxy says, and that nobody breaks what it rests on.
+// (A model made to turn, tc.Speed.MapRuns, throws no shadow, says that it changes, and has calls of its own for that.)
 // @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -73,10 +74,12 @@ describe('a still model\'s shadow is kept, and nothing changes the model behind 
 
   it('a twin over the world\'s seam has its sections shown one by one only when it is a plain model', () => {
     const map = at('Campaign/CampaignMapActor.cpp');
-    const calls = [...map.matchAll(/\bTwin->SetMeshSectionVisible\(/g)];
+    // (or one made to turn, tc.Speed.MapRuns, which goes by the still mesh's own ShowSection: tests/waste-map-runs.test.ts)
+    expect(map).not.toMatch(/\bTwin->SetMeshSectionVisible\(/);
+    const calls = [...map.matchAll(/\bUTheaterStillMesh::ShowSection\(Twin,/g)];
     expect(calls).toHaveLength(1);
     const before = map.slice(0, calls[0].index);
-    const guard = before.lastIndexOf('if (!Twin->IsA<UTheaterStillMesh>())');
+    const guard = before.lastIndexOf('if (!Twin->IsA<UTheaterStillMesh>() || UTheaterStillMesh::Turns(Twin))');
     expect(guard).toBeGreaterThan(0);
     // (the guard's block is still open at the call: no function has ended between them)
     expect(before.slice(guard)).not.toMatch(/\n\}\n/);

@@ -119,7 +119,7 @@ public:
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
-	void Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground = TEXT("earth"));
+	void Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground = TEXT("earth"), float CalibreMm = 0.0f);
 	/** Dust behind a moving vehicle: every frame, for each of its dust sockets ("dust.left", "dust.right"), where the
 	 * socket is and the vehicle's velocity (world units a second). Id: any number that stays the same for that socket
 	 * (the vehicle's number times two, plus one for the right). Ground is the ground it drives on ("sand" throws the
@@ -462,6 +462,8 @@ public:
 	 * pay nothing. False, with a log line, without M_BattlePuffs and M_BattlePuffsSoft (Tools/build_content.sh with
 	 * TC_REBUILD=M_BattlePuffsSoft), and the kit draws as before. */
 	bool SetSoftContact(float Metres = 0.1f);
+	/** With SetSoftContact: smoke and dust near the ground are whole seen from above (TheaterFx::Battle::SetWholeHaze). */
+	void SetWholeHaze(bool bOn) { Core.SetWholeHaze(bOn); }
 	/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look real").
 	 * The kit's mesh takes M_SeaFire: every piece as M_BattlePuffs draws it, but burning oil and burning ships carry
 	 * standing flames from a sheet of 64 pictures of a simulated oil fire, and their smoke is rolling billows from another
@@ -498,6 +500,12 @@ public:
 	 * and the bursts as before. */
 	enum class EFilmFires : uint8 { None, Land, Air };
 	void OfferFilmFires(EFilmFires Which);
+	/** Whether a land battle's tanks, anti-tank guns and howitzers fire as a film shows it (release 2, "gunfilm"; the recipe's
+	 * muzzle.shot, battle-fx-land-guns.json; TheaterFx::Battle::SetFilmShots): the fire out of filmed pieces, the smoke a film
+	 * of a simulated shot (Tools/land_muzzle), which M_LandFilm shows. Call it after OfferFilmFires, before the first Tick, on
+	 * this thread. Without the material, or with one built before its sheet was in it, a log line, once, and they fire as
+	 * before. Off as it comes. */
+	void SetGunFilm(bool bOn) { bGunFilm = bOn; }
 	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
 	 * whose sea is flat never calls it). The flames SetFilm draws ride it; asked inside Tick, once a flame shown. */
 	void SetSeaUp(TFunction<double(const FVector& World)> MetresUp);
@@ -595,8 +603,9 @@ private:
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)
 	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
 	bool bFilmBursts = false, bNoFilmBursts = false; // (the same for a land battle's shell bursts: Ink is M_LandFilm's)
+	bool bGunFilm = false, bFilmShots = false, bNoFilmShots = false; // (SetGunFilm; and for its big guns' smoke, M_LandFilm's too)
 	bool bCloseInk = false; // (tc.Battle.CloseSmoke as Ink has it, a land battle's alone)
-	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts; } // (Ink reads pictures, so the mesh must have their places)
+	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts || bFilmShots; } // (Ink reads pictures, so the mesh must have their places)
 	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, tc.Battle.ShellFilm, before each frame the kit draws)
 	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)
 	UMaterialInterface* PlainInk() const; // (what the mesh wears without pictures)

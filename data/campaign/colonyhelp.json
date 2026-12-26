@@ -1,0 +1,15 @@
+{
+  "_about": "Help for a threatened colony (release 2, colonyhelp.ts; off unless the switch is thrown). A computer country with ground overseas looks each month at every front on it where an enemy comes by land: the strength of his field corps its staff knows of on that ground, next door to it and on the country's own ground he has taken, up to 'reach' marches beyond what is still held, against the strength its side has on the ground within 'depth' marches of his strongest army there. To hold, all that stands there counts; where he holds ground of the country's own, only the corps that fight and are free to march, since a garrison told to stay in its town and the guns win nothing back. Where the front is short, his strength counted 'cover' times over, or 'back' times where he holds ground of the country's own there (to win it back takes more than to hold), the staff sends corps that fight, until the shortage is made good, the corps already on their way counted. They come from an army overseas with nobody left to fight: what stands in its theatre, or outside every theatre on the ground its side holds within 'near' marches of a corps, above 'back' times the enemy its staff knows of there and above 'stay' divisions; from the ground of another front this rule looks after only what that front has over its own need; and never the force at a quay while a beach is named for its landing. And from home, while enough stay to cover what an enemy could really put ashore there (staff.ts homeGuard) and the record's floor where one is set (middleeast.ts mayLeave), but only while the staff plans no landing across the water ('plan' 0; 1 lets home give in every month). They go by the sailing every corps takes, leg by leg where the way is longer than a month, by a way no more dangerous than 'risk', to the harbour behind the front where the men there would hold with them (staff.ts holdsAshore): the one nearest the enemy, or, where he holds ground of the country's own, the one nearest that ground on the average of what it is worth. They take at most 'share' of a month's shipping, after the month's landings. A corps the rule has shipped is no other landing's for 'keep' months, while he holds ground of the country's own on the front it came for or that front is short (ai.ts hop and callToQuay, staff.ts abroad); nobody else is held. The front with the most valuable ground behind it is served first (towns.ts worthOf); infantry goes first, tanks last, none under 'fit' of its men. A front is worth an army where at least 'towns' of the places round it are towns. No number here follows the calendar.",
+  "reach": 4,
+  "depth": 16,
+  "cover": 1.3,
+  "back": 2,
+  "risk": 0.2,
+  "share": 0.5,
+  "towns": 2,
+  "fit": 0.7,
+  "stay": 4,
+  "near": 6,
+  "plan": 0,
+  "keep": 6
+}

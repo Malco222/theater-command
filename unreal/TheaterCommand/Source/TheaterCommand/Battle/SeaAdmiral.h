@@ -150,6 +150,30 @@ namespace SeaAdmiral
 		/** The opening card is up: he has not begun yet. */
 		bool Waiting() const;
 
+		// ---- The opening, filmed (the row "seaopening") ----------------------------------------------------------------------
+		/** Said after Begin: this battle opens on the film. BEGIN gives the picture to it, the desk gone but for one line at the
+		 * foot, and any key or click of his ends it: he has the command. So do the first gun, a ship made out in the dark,
+		 * aircraft over a fleet, and OpeningMost. N passes the quiet over as ever, and there is no film. */
+		void OpensOnFilm(bool bDoes);
+		/** That film has the picture. */
+		bool Opening() const;
+		// ---- He sits back and watches (the row "stepback") --------------------------------------------------------------------
+		/** Said after Begin: in his own view over the fleet too the desk fades once he has touched nothing for a while and the
+		 * battle runs, the names over the ships and the pointer with it (ScreenRest.h), and is back at once with whatever he
+		 * touches; a click then does nothing else. Torpedoes at his ships, the great words and the line N answers stay. */
+		void StepsAside(bool bDoes);
+		/** He has moved his camera with his own hands (its keys, the wheel and the trackpad are not the desk's). */
+		void Touched();
+		/** How far the desk is away because he only watches, 0 to 1. */
+		double Away() const;
+		/** It has come to its end by itself (or found nothing to show): the scene shows him his fleet as at any opening
+		 * (TakeArrival). */
+		void OpeningDone();
+		/** Once: he, or the battle, broke it off: he stands over his fleet at once, no camera on its way there. */
+		bool TakeCommand();
+		/** Real seconds after which it is over whatever it still shows. */
+		static constexpr double OpeningMost = 34.0;
+
 		// ---- First battles' tips -----------------------------------------------------------------------------------------------
 		/** The tips he has learnt in earlier battles (names as TakeLearnt gives them); all of them: none is shown. */
 		void Knows(const std::vector<std::string>& Tips);

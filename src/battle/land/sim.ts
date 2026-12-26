@@ -150,6 +150,13 @@ export function coveredTanks(t: FieldTicket<LandPlace>, units: LandUnit[]): Set<
   }
   return out;
 }
+
+/**
+ * An order as its block carries it out, in the battle and to the block it is given: it holds on to neither, so one still
+ * on its way to its block lands alike in a fight and in a copy of it run ahead (ahead.ts).
+ */
+type Carried = (b: LandBattle, u: LandUnit) => void;
+
 /**
  * A block's way round ground it cannot enter: how it moves, the cell it was making for, the turning points, and whether
  * the way gets there or only as near as the block can go.
@@ -509,7 +516,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * 2) a smoke order, which rides beside the block's other order on the air, neither replacing it nor replaced by it. An
    * order waiting for a down wire (field telephone lines) also carries the order it is (key) and its stamp (held).
    */
-  private pending: { at: number; id: number; go: () => void; smoke?: true; key?: string; held?: WireHeld }[] = [];
+  private pending: { at: number; id: number; go: Carried; smoke?: true; key?: string; held?: WireHeld }[] = [];
   /**
    * Neighbours join the fight (release 2): the blocks of corps coming up from next door, not yet on the field, earliest
    * first: each with its corps' ticket, the battle second it comes on, the edge and the place there. Empty where none
@@ -1930,7 +1937,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (now.length) {
       this.pending = this.pending.filter((p) => !(p.id === w.unit && p.held));
       if (u && now.some((p) => !p.smoke)) delete u.orderAt;
-      if (u && fighting(u)) for (const p of now) { p.go(); p.held!.went = r3(this.t); }
+      if (u && fighting(u)) for (const p of now) { p.go(this, u); p.held!.went = r3(this.t); }
     }
     if (u && this.phoneWords()) this.say({ what: 'land:mend', unit: u.id, side: u.side, x: m.x, y: m.y, extra: { wire: w.id, man: m.man }, text: `The line to ${this.named(u)} is mended.` });
   }
@@ -1943,7 +1950,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * the very same order again leaves the one on its way be; any other order takes its place and waits afresh. Stamped
    * (wireHeld) as it is given, and as it goes.
    */
-  private byFallback(u: LandUnit, go: () => void, from: number, c?: Command, smoke = false): void {
+  private byFallback(u: LandUnit, go: Carried, from: number, c?: Command, smoke = false): void {
     const r3 = (v: number): number => Math.round(v * 1000) / 1000, key = c ? JSON.stringify(c) : undefined;
     // A smoke order keeps its own place on the air here too (order): it replaces only a smoke order still on its way.
     const slot = (p: (typeof this.pending)[number]): boolean => p.id === u.id && !p.smoke === !smoke;
@@ -1952,7 +1959,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const held: WireHeld = { t: r3(from), unit: u.id, due: r3(from + this.fallbackWait(u)) };
     this.wireHeld.push(held);
     this.pending = this.pending.filter((p) => !slot(p));
-    if (held.due <= this.t + 1e-9) { if (!smoke) delete u.orderAt; go(); held.went = r3(this.t); return; }
+    if (held.due <= this.t + 1e-9) { if (!smoke) delete u.orderAt; go(this, u); held.went = r3(this.t); return; }
     this.pending.push(smoke ? { at: held.due, id: u.id, go, smoke, key, held } : { at: held.due, id: u.id, go, key, held });
     if (!smoke) u.orderAt = held.due;
   }
@@ -1989,6 +1996,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    * (found), and once the battle is over.
    */
   known(u: LandUnit): boolean { return !this.fog || this.ticket[u.side].human || this.seen.has(u.corps) || !!u.found || this.over !== null; }
+
+  /**
+   * For a copy of the battle alone (ahead.ts), on which one side's staff thinks something through (counsel.ts): what it
+   * does not know leaves the copy. The other side's blocks it has not met or that lie hidden, those still coming up that
+   * it has not been told of, and where the other army will break: that is read as its bar is shown to it (shownLevel).
+   */
+  asKnownTo(me: Side): void {
+    const he: Side = me === 'att' ? 'def' : 'att', k = this.ticket.reckoning.spread;
+    this.units = this.units.filter((u) => u.side === me || !live(u) || (!u.hid && this.known(u)));
+    this.coming = this.coming.filter((c) => c.u.side === me || this.known(c.u));
+    if (this.led) this.led.draw[he] = 1;
+    if (k) (this as { ticket: LandBattle['ticket'] }).ticket = { ...this.ticket, reckoning: { ...this.ticket.reckoning, spread: { ...k, W: { ...k.W, [he]: this.shownLevel(he) } } } };
+  }
+
+  /** For a copy of the battle alone (counsel.ts): other dice from here on, so that what comes of an order is no one throw's luck. */
+  rollAnew(seed: number): void { this.rng = new Rng(seed); }
 
   /** A block's name in a dispatch: the side nobody plays carries its country, so it never reads like the player's own (ruling 226(7)). */
   named(u: LandUnit): string { return this.ticket[u.side].human ? u.name : `${this.ticket[u.side].adj} ${u.name}`; }
@@ -2055,7 +2078,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     // The battle time he gave it, as the 3D game shows it (it runs the rules a little ahead of the picture): the radio's
     // wait counts from there, never from before it. Absent: now.
     const said = (c as { at?: unknown }).at, from = typeof said === 'number' && Number.isFinite(said) ? Math.min(this.t, said) : this.t;
-    const give = (u: LandUnit, go: () => void, smoke = false): void => this.order(u, go, air, from, c, smoke);
+    const give = (u: LandUnit, go: Carried, smoke = false): void => this.order(u, go, air, from, c, smoke);
     switch (c.do) {
       case 'move': {
         const us = mine(c.units);
@@ -2071,7 +2094,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         for (const u of us) {
           const o: LandOrder = back ? { kind: 'withdraw', x: c.x + (us.length > 1 ? u.x - cx : 0), y: by === 'att' ? 0 : this.field.h, via: true, ...(c.run ? { run: true } : {}) }
             : { kind: 'move', x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...(c.run ? { run: true } : {}) };
-          give(u, () => this.send(u, o));
+          give(u, (b, w) => b.send(w, { ...o }));
         }
         this.say({ what: 'contact', side: by, text: '' });
         this.events.pop(); this.log.pop();
@@ -2083,7 +2106,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         hands(us);
         for (const p of lineUp(us, by, c.x0, c.y0, c.x1, c.y1, 150)) {
           const u = this.unit(p.id)!;
-          give(u, () => this.send(u, { kind: 'move', x: p.x, y: p.y, face: p.face }));
+          give(u, (b, w) => b.send(w, { kind: 'move', x: p.x, y: p.y, face: p.face }));
         }
         return true;
       }
@@ -2100,7 +2123,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         // battles in 100 (the sniper gate's G7, 25 Nov; the design director's ruling of 18:55Z). Sent alone, or with
         // only other sniper teams, it goes as ordered.
         const lone = all.some((u) => u.team !== 'snp') ? all.filter((u) => u.team === 'snp') : [];
-        for (const u of lone) give(u, () => { u.order = null; u.path = []; u.keepFace = null; u.aim = t.id; delete u.cut; });
+        for (const u of lone) give(u, (_, w) => { w.order = null; w.path = []; w.keepFace = null; w.aim = t.id; delete w.cut; });
         const us = lone.length ? all.filter((u) => u.team !== 'snp') : all;
         if (!us.length) return true;
         // Several blocks sent at one: they come on abreast, each in its own lane, the outer ones round the target's
@@ -2124,23 +2147,23 @@ export class LandBattle implements BattleSim<LandUnit> {
             const e = foes.reduce((m, f) => (dist(f.x, f.y, px, py) < dist(m.x, m.y, px, py) ? f : m), t);
             // Still in its own lane, now before the block it falls on: each block its own stretch of their front (and
             // of the far bank, over a river), never every block on one enemy's middle (the art director, b439).
-            if (e !== t) { const o: LandOrder = { kind: 'attack', x: e.x, y: e.y, target: e.id, press: true, lane: lane - ((e.x - t.x) * rx + (e.y - t.y) * ry), axis, ...together }; give(u, () => this.send(u, o)); return; }
+            if (e !== t) { const o: LandOrder = { kind: 'attack', x: e.x, y: e.y, target: e.id, press: true, lane: lane - ((e.x - t.x) * rx + (e.y - t.y) * ry), axis, ...together }; give(u, (b, w) => b.send(w, { ...o })); return; }
           }
           const o: LandOrder = { kind: 'attack', x: t.x, y: t.y, target: t.id, press: us.length > 1, ...(us.length > 1 ? { lane, axis } : {}), ...together };
-          give(u, () => this.send(u, o));
+          give(u, (b, w) => b.send(w, { ...o }));
         });
         return true;
       }
       case 'hold': {
         const us = mine(c.units);
         hands(us);
-        for (const u of us) give(u, () => { u.order = null; u.path = []; u.keepFace = null; delete u.aim; delete u.search; delete u.searchR; delete u.cut; });
+        for (const u of us) give(u, (_, w) => { w.order = null; w.path = []; w.keepFace = null; delete w.aim; delete w.search; delete w.searchR; delete w.cut; });
         return us.length > 0;
       }
       case 'withdraw': {
         const us = mine(c.units);
         hands(us);
-        for (const u of us) give(u, () => this.send(u, { kind: 'withdraw', x: u.x, y: by === 'att' ? 0 : this.field.h }));
+        for (const u of us) give(u, (b, w) => b.send(w, { kind: 'withdraw', x: w.x, y: by === 'att' ? 0 : b.field.h }));
         return us.length > 0;
       }
       case 'withdrawAll': {
@@ -2218,7 +2241,7 @@ export class LandBattle implements BattleSim<LandUnit> {
           this.fallBar[by] = this.breaking(by);
           this.coming = this.coming.filter((k) => k.u.side !== by);
           hands(us);
-          for (const u of us) give(u, () => this.send(u, { kind: 'withdraw', x: u.x, y: by === 'att' ? 0 : this.field.h }));
+          for (const u of us) give(u, (b, w) => b.send(w, { kind: 'withdraw', x: w.x, y: by === 'att' ? 0 : b.field.h }));
           this.say({ what: 'land:fallBack', side: by, text: `${this.army(by)} falls back.` });
           return true;
         }
@@ -2229,7 +2252,7 @@ export class LandBattle implements BattleSim<LandUnit> {
           const us = all.filter((_, i) => whys[i] === null);
           if (!us.length) return false;
           hands(us);
-          for (const u of us) give(u, () => this.wait(u));
+          for (const u of us) give(u, (b, w) => b.wait(w));
           return true;
         }
         // Hedge cutters (release 2): { do: 'land:cut', units, x, y } sends tank blocks to cut a gap through the hedge at
@@ -2249,7 +2272,7 @@ export class LandBattle implements BattleSim<LandUnit> {
           for (const u of us) {
             const k = (u.x - cx) * ax + (u.y - cy) * ay, q = us.length > 1 ? this.hedgeNear(p.x + ax * k, p.y + ay * k, LAND.cutters.near) : null;
             const [px, py] = q ? [q.x, q.y] : [x, y];
-            give(u, () => this.cutGo(u, px, py));
+            give(u, (b, w) => b.cutGo(w, px, py));
           }
           return true;
         }
@@ -2263,7 +2286,7 @@ export class LandBattle implements BattleSim<LandUnit> {
           if (!l.every(Number.isFinite)) return false;
           const us = mine((c.units ?? []) as number[]).filter((u) => this.smokeWhy(u, l[0], l[1], l[2], l[3]) === null);
           if (!us.length) return false;
-          for (const u of us) give(u, () => this.lay(u, l), true);
+          for (const u of us) give(u, (b, w) => b.lay(w, l), true);
           return true;
         }
         // Direct command (release 2): { do: 'land:staff', units } hands blocks the player took back to his staff.
@@ -2286,7 +2309,7 @@ export class LandBattle implements BattleSim<LandUnit> {
           const us = mine((c.units ?? []) as number[]).filter((u) => u.kind !== 'fort');
           if (!Number.isFinite(x) || !Number.isFinite(y) || !us.length) return false;
           hands(us);
-          for (const u of us) give(u, () => { u.order = null; u.path = []; u.keepFace = null; delete u.aim; u.search = [x, y]; delete u.searchR; delete u.cut; });
+          for (const u of us) give(u, (_, w) => { w.order = null; w.path = []; w.keepFace = null; delete w.aim; w.search = [x, y]; delete w.searchR; delete w.cut; });
           return true;
         }
         if (c.do === 'land:fire') {
@@ -2294,7 +2317,7 @@ export class LandBattle implements BattleSim<LandUnit> {
           const guns = mine((c.units ?? []) as number[]).filter((u) => u.kind === 'art');
           if (!t || t.side === by || !live(t) || t.hid || !guns.length) return false;
           hands(guns);
-          for (const u of guns) give(u, () => { u.order = null; u.path = []; u.keepFace = null; u.aim = t.id; delete u.cut; });
+          for (const u of guns) give(u, (_, w) => { w.order = null; w.path = []; w.keepFace = null; w.aim = t.id; delete w.cut; });
           return true;
         }
         return false;
@@ -2315,15 +2338,15 @@ export class LandBattle implements BattleSim<LandUnit> {
    * the way, never its move or attack, nor is replaced by one, so "move, then smoke to cover it" lands both; and it
    * leaves the block's orderAt (its move's or attack's) alone.
    */
-  private order(u: LandUnit, go: () => void, air: boolean, from = this.t, c?: Command, smoke = false): void {
+  private order(u: LandUnit, go: Carried, air: boolean, from = this.t, c?: Command, smoke = false): void {
     // Field telephone lines (release 2): to a block whose wire is down, whoever gives it, by its army's fallback.
     if (this.phones && this.t > 0 && this.wireDown(u)) { this.byFallback(u, go, from, c, smoke); return; }
-    if (!air) { go(); return; }
+    if (!air) { go(this, u); return; }
     const R = LAND.radio, hit = u.state === 'wavering' || u.str < R.hqAt * u.str0;
     const at = Math.round((from + R.delay * (hit ? R.cut : 1) * this.radioOf(u)) * 1000) / 1000;
     this.pending = this.pending.filter((p) => p.id !== u.id || !p.smoke !== !smoke);
     // Given long enough ago (as shown) that it is due already: carried out now.
-    if (at <= this.t + 1e-9) { if (!smoke) delete u.orderAt; go(); return; }
+    if (at <= this.t + 1e-9) { if (!smoke) delete u.orderAt; go(this, u); return; }
     this.pending.push(smoke ? { at, id: u.id, go, smoke } : { at, id: u.id, go });
     if (!smoke) u.orderAt = at;
   }
@@ -2338,7 +2361,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       const u = this.unit(p.id);
       if (!u) continue;
       if (!p.smoke) delete u.orderAt;
-      if (fighting(u)) { p.go(); if (p.held) p.held.went = Math.round(this.t * 1000) / 1000; }
+      if (fighting(u)) { p.go(this, u); if (p.held) p.held.went = Math.round(this.t * 1000) / 1000; }
     }
   }
 
@@ -4008,7 +4031,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       u.hid = true;
       u.lostAt = [u.x, u.y];
       const where = this.inWoods(u) ? 'the woods' : 'the hedges';
-      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : '', x: u.x, y: u.y });
+      // (one on the march through cover is out of sight, not on the ground: its card says ADVANCING beside the news)
+      const how = u.speed > 0.5 ? "is out of the enemy's sight" : 'has gone to ground';
+      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} ${how} in ${where}.` : '', x: u.x, y: u.y });
     }
   }
 

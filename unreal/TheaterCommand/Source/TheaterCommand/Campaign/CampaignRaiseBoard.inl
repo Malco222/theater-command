@@ -13,7 +13,7 @@
 /** The BUILD screen's own brushes and buttons, in the UI kit's colours, made once. The page's other buttons are the town card's. */
 struct FRaiseLook
 {
-	FSlateRoundedBoxBrush TagBrass, TagDark, TagAmber, Corner, Panel, Plate, Hair, SlotBusy, SlotFree, SlotGoing, Met, Missing;
+	FSlateRoundedBoxBrush TagBrass, TagDark, TagAmber, Corner, Panel, Plate, Hair, SlotBusy, SlotFree, SlotGoing, Met, Missing, BarBehind, BarAhead;
 	FButtonStyle Chip, ChipOn, Card, CardOn, CardLocked, Plus, City, CityOn, Bare;
 	FRaiseLook()
 		: TagBrass(FLinearColor(FColor::FromHex(TEXT("E0B872"))), 3.0f)
@@ -28,6 +28,8 @@ struct FRaiseLook
 		, SlotGoing(FLinearColor(FColor::FromHex(TEXT("2D241A"))), 3.0f, FLinearColor(FColor::FromHex(TEXT("8A6B3B"))), 1.0f)
 		, Met(FLinearColor(FColor::FromHex(TEXT("2F4A2C"))), 9.0f)
 		, Missing(FLinearColor(FColor::FromHex(TEXT("5A2A1E"))), 9.0f)
+		, BarBehind(FLinearColor(FColor::FromHex(TEXT("5B8A55"))), 2.0f)
+		, BarAhead(FLinearColor(FColor::FromHex(TEXT("8A6B3B"))), 2.0f)
 	{
 		const FLinearColor Desk(FColor::FromHex(TEXT("211A13"))), Lit(FColor::FromHex(TEXT("2D241A"))), Edge(FColor::FromHex(TEXT("4B3D2D"))), Brass700(FColor::FromHex(TEXT("8A6B3B")));
 		const FLinearColor Brass300(FColor::FromHex(TEXT("E0B872"))), Brass200(FColor::FromHex(TEXT("ECC884"))), Ground(FColor::FromHex(TEXT("17120D")));
@@ -203,6 +205,41 @@ static FString RaiseFarOff(const FRaiseUnit& Unit)
 	return Unit.Away > 0 && Unit.Away < 100 ? FString::Printf(TEXT("%s AWAY"), *RaiseTurns(Unit.Away).ToUpper()) : Unit.Tag.IsEmpty() ? FString(TEXT("NOT YET")) : Unit.Tag.ToUpper();
 }
 
+/** A month said short where there is little room: "Sep 1940" for "September 1940". */
+static FString RaiseMonth(const FString& Month)
+{
+	return Month.Len() > 8 ? Month.Left(3) + Month.Right(5) : Month;
+}
+
+/** Is his staff at work on this unit (release 2, wish.ts)? */
+static bool RaiseComes(const FRaiseUnit& Unit)
+{
+	return Unit.Wish.bValid && Unit.Wish.bOn;
+}
+
+/** One stretch of a bar on its track, from and to as shares of the track's length; Mid parts it in two inks, what is behind and what is ahead. */
+TSharedRef<SWidget> RaiseBar(float From, float Mid, float To, const FSlateBrush* Behind, const FSlateBrush* Ahead, float High)
+{
+	const FRaiseLook& Look = RaiseLook();
+	const float Start = FMath::Clamp(From, 0.0f, 1.0f), End = FMath::Clamp(To, Start, 1.0f), Part = FMath::Clamp(Mid, Start, End);
+	TSharedRef<SHorizontalBox> Line = SNew(SHorizontalBox);
+	const float Lengths[] = { Start, Part - Start, End - Part, 1.0f - End };
+	const FSlateBrush* const Inks[] = { nullptr, Behind, Ahead, nullptr };
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		if (Lengths[Index] > 0.001f)
+		{
+			Line->AddSlot().FillWidth(Lengths[Index])[Inks[Index] ? StaticCastSharedRef<SWidget>(SNew(SImage).Image(Inks[Index])) : StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(1.0, 1.0)))];
+		}
+	}
+	return SNew(SBox).HeightOverride(High)
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()[SNew(SImage).Image(&Look.Hair)]
+			+ SOverlay::Slot()[Line]
+		];
+}
+
 /** What stands on a unit's picture: how far off it is, what it is saving for, or that it suits the way he wants to fight. */
 TSharedRef<SWidget> RaiseTag(const FRaiseUnit& Unit, const FString& Plan, float Letters = 7.5f)
 {
@@ -211,7 +248,14 @@ TSharedRef<SWidget> RaiseTag(const FRaiseUnit& Unit, const FString& Plan, float 
 	FString Words;
 	const FSlateBrush* Under = &Look.TagDark;
 	FLinearColor Ink = Cream;
-	if (Unit.State == TEXT("locked"))
+	if (RaiseComes(Unit)) // (his staff is at work on it: the month it is here)
+	{
+		const bool bDated = !Unit.Wish.Ready.IsEmpty();
+		Words = bDated ? FString::Printf(TEXT("COMING %s"), *RaiseMonth(Unit.Wish.Ready).ToUpper()) : FString(TEXT("HELD UP"));
+		Under = bDated ? &Look.TagBrass : &Look.TagAmber;
+		Ink = OnBrass;
+	}
+	else if (Unit.State == TEXT("locked"))
 	{
 		Words = RaiseFarOff(Unit);
 	}
@@ -304,7 +348,7 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 {
 	const FRaiseLook& Look = RaiseLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608"))), Amber(FColor::FromHex(TEXT("E0A13C")));
-	const bool bLocked = Unit.State == TEXT("locked"), bReady = Unit.State == TEXT("ready"), bPoor = Unit.State == TEXT("poor");
+	const bool bLocked = Unit.State == TEXT("locked"), bReady = Unit.State == TEXT("ready"), bPoor = Unit.State == TEXT("poor"), bComes = RaiseComes(Unit);
 	const float PictureWide = Wide - 4.0f, PictureHigh = FMath::RoundToFloat(PictureWide * RaiseShape);
 	const float Side = 7.0f, Room = PictureWide - Side * 2.0f; // (what the words have between the card's edges)
 	const FString Key = Unit.Key;
@@ -336,13 +380,13 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 			];
 		CornerPiece = bAim ? Aimed(TEXT("order"), Plus) : Plus;
 	}
-	else if (!bPoor)
+	else if (bComes || !bPoor)
 	{
 		CornerPiece = SNew(SBox).WidthOverride(24.0f).HeightOverride(24.0f).Visibility(EVisibility::HitTestInvisible)
 			[
 				SNew(SBorder).BorderImage(&Look.Corner).Padding(FMargin(0.0f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
-					SNew(SLineIcon).Kind(bLocked ? 45 : 11).Size(14.0f).Weight(1.4f).Ink(Muted)
+					SNew(SLineIcon).Kind(bComes ? 19 : bLocked ? 45 : 11).Size(14.0f).Weight(1.4f).Ink(bComes ? BrightBrass : Muted) // (the staff's case where it is at work on it)
 				]
 			];
 	}
@@ -350,7 +394,7 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 	TSharedRef<SWidget> Words = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			SNew(SBox).HeightOverride(20.0f)[RaiseFit(Name, NameFace, bLocked ? Muted : Cream)]
+			SNew(SBox).HeightOverride(20.0f)[RaiseFit(Name, NameFace, bLocked && !bComes ? Muted : Cream)]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
 		[
@@ -377,16 +421,17 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 			SNew(SOverlay)
 			+ SOverlay::Slot()
 			[
-				SNew(SButton).ButtonStyle(bOn ? &Look.CardOn : bLocked ? &Look.CardLocked : &Look.Card).ContentPadding(FMargin(2.0f, 2.0f, 2.0f, 7.0f)).IsFocusable(false)
-				.ToolTipText(FText::FromString(Unit.Why.IsEmpty() ? FString::Printf(TEXT("Best for %s."), *Unit.Best) : Unit.Why))
+				SNew(SButton).ButtonStyle(bOn ? &Look.CardOn : bLocked && !bComes ? &Look.CardLocked : &Look.Card).ContentPadding(FMargin(2.0f, 2.0f, 2.0f, 7.0f)).IsFocusable(false)
+				.ToolTipText(FText::FromString(bComes ? FString::Printf(TEXT("Your staff is at work on it. %s."), *Unit.Wish.Step) : Unit.Why.IsEmpty() ? FString::Printf(TEXT("Best for %s."), *Unit.Best) : Unit.Why))
 				.OnClicked_Lambda([this, Key]() { if (Controller.IsValid()) { Controller->PickRaiseUnit(Key); } return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SOverlay)
-						+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, PictureWide, PictureHigh, bLocked, Unit.bOwn)]
-						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)[RaiseTag(Unit, Plan)]
+						+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, PictureWide, PictureHigh, bLocked && !bComes, Unit.bOwn)]
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 0.0f, bComes ? 4.0f : 0.0f)[RaiseTag(Unit, Plan)]
+						+ SOverlay::Slot().VAlign(VAlign_Bottom)[bComes ? RaiseBar(0.0f, Unit.Wish.Share, 1.0f, &Look.TagBrass, &Look.Corner, 4.0f) : SNullWidget::NullWidget] // (how much of the road to it is behind)
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(Side, 5.0f, Side, 0.0f)[Words]
 				]
@@ -490,6 +535,76 @@ TSharedRef<SWidget> RaiseNeedLine(const FRaiseNeed& Need, bool bAtFoot)
 }
 
 /**
+ * The road to a unit he cannot order yet (release 2, wish.ts): each step with the month it is done, and under it its bar on
+ * the road's whole length, so that he sees at a glance what comes first, what runs side by side and what takes longest.
+ * Green is behind, bright brass is as far as the step under way has come, dark brass is still to come; the unit's own
+ * building stands in bright brass at the end of a road not begun, as what it all leads to.
+ */
+TSharedRef<SWidget> RaiseRoad(const FRaiseUnit& Unit)
+{
+	const FRaiseWish& Wish = Unit.Wish;
+	const int32 BuiltBy = Unit.Group == TEXT("sea") ? 43 : Unit.Group == TEXT("foot") ? 18 : 41; // (the slip, the drill ground or the factory it comes out of)
+	const FRaiseLook& Look = RaiseLook();
+	const FSlateFontInfo DateFace = Serif(TEXT("Regular"), 11.0f);
+	TSharedRef<SVerticalBox> Steps = SNew(SVerticalBox);
+	for (const FRaiseStep& Step : Wish.Road)
+	{
+		const FString When = RaiseMonth(Step.When);
+		const float WhenWide = RaiseWide(When, DateFace) + 10.0f, SignWide = 25.0f;
+		const bool bLast = Step.Kind == TEXT("build");
+		const FLinearColor Ink = Step.bDone ? Muted : Step.bNow || !Wish.bOn ? Cream : Muted;
+		Steps->AddSlot().AutoHeight().Padding(0.0f, 7.0f, 0.0f, 0.0f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)
+				[
+					Step.bDone ? RaiseMark(true, 17.0f) : RaiseIcon(bLast ? BuiltBy : RaiseSign(Step.Kind), 17.0f, 1.4f, Step.bNow || (bLast && !Wish.bOn) ? BrightBrass : Brass)
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)
+				[
+					RaiseWords(Step.Text, Serif(Step.bNow ? TEXT("Bold") : TEXT("Regular"), 12.0f), Ink, RaisePanelWide - SignWide - WhenWide)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(10.0f, 1.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(When)).Font(DateFace).ColorAndOpacity(Step.bNow ? BrightBrass : Muted)
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+			[
+				RaiseBar(Step.From, Step.bDone ? Step.To : Step.bNow ? Wish.Now : bLast && !Wish.bOn ? Step.To : Step.From, FMath::Max(Step.To, Step.From + 0.02f), Step.bDone ? &Look.BarBehind : &Look.TagBrass, &Look.BarAhead, 5.0f)
+			]
+		];
+	}
+	return Steps;
+}
+
+/** The one press down that road: MAKE IT HAPPEN in brass with its promise under it, or the quiet press that calls his staff off. */
+TSharedRef<SWidget> RaiseWishButton(const FRaiseWish& Wish)
+{
+	const FTownLook& Town = TownLook();
+	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
+	const bool bBrass = Wish.bCan && !Wish.bOn;
+	TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			RaiseFit(Wish.Label.ToUpper(), Font(TEXT("Bold"), Wish.bOn ? 10 : 13, Wish.bOn ? 120 : 160), bBrass ? OnBrass : Wish.bCan ? Cream : Muted)
+		];
+	if (!Wish.Terms.IsEmpty())
+	{
+		Words->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaiseFit(Wish.Terms, Serif(TEXT("Regular"), 11.5f), bBrass ? OnBrass : Muted)];
+	}
+	return SNew(SButton).ButtonStyle(bBrass ? &Town.Build : &Town.Quiet).ContentPadding(FMargin(10.0f, Wish.bOn ? 7.0f : 8.0f)).IsFocusable(false).IsEnabled(Wish.bCan).HAlign(HAlign_Fill)
+		.ToolTipText(FText::FromString(!Wish.bCan ? Wish.WhyNot : Wish.bOn ? FString(TEXT("Your staff takes no further step. What is begun or ordered goes on.")) : FString(TEXT("Your staff takes every step on this road, each in the first turn it can. You can call it off at any time."))))
+		.OnClicked_Lambda([this, Act = Wish.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } return FReply::Handled(); })
+		[
+			Words
+		];
+}
+
+/**
  * The unit picked, large: its picture, what it is best for and what beats it, its checklist, where it is built, and BUILD.
  * Tall is the panel's whole height. The list and the foot are measured first and the picture takes what they leave, so
  * that the list stands whole: on the Mac of 25 December 2026 the picture had its height first, and in four units of ten,
@@ -503,6 +618,9 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	const bool bReady = Unit.State == TEXT("ready");
 	const float Across = 298.0f;
 	const FString Key = Unit.Key;
+	// (Release 2, wish.ts) Where one press brings a unit he cannot order yet, the road to it stands in the checklist's place,
+	// and that press at the foot.
+	const bool bRoad = Unit.Wish.bValid && !bReady;
 	auto Heading = [](const TCHAR* Words) -> TSharedRef<SWidget> { return SNew(STextBlock).Text(FText::FromString(Words)).Font(SmallCaps()).ColorAndOpacity(Brass); };
 	// (the longer of the two leads and a gap: 64 was a hair too few on the Mac, "Best forpunching")
 	const float LeadWide = RaiseWide(TEXT("Best for"), Serif(TEXT("Bold"), 11.5f)) + 8.0f;
@@ -511,6 +629,26 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[SNew(SBox).WidthOverride(LeadWide)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Serif(TEXT("Bold"), 11.5f)).ColorAndOpacity(Ink)]]
 			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)[RaiseWords(Rest, Serif(TEXT("Regular"), 11.5f), Cream, RaisePanelWide - LeadWide)];
+	};
+
+	// The road's heading, how long it is, and under it what he has already or that his staff is at work.
+	auto RoadHead = [&Unit]() -> TSharedRef<SWidget>
+	{
+		const FRaiseWish& Wish = Unit.Wish;
+		const FString Long = Wish.Turns > 0 && Wish.Turns < 100 ? RaiseTurns(Wish.Turns) : FString();
+		TSharedRef<SVerticalBox> Head = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[RaiseFit(Wish.Title.ToUpper(), SmallCaps(), Brass)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[SNew(STextBlock).Text(FText::FromString(Long)).Font(Serif(TEXT("Bold"), 12.0f)).ColorAndOpacity(BrightBrass)]
+			];
+		const FString Said = !Wish.bOn ? Wish.Has : Wish.Ready.IsEmpty() ? FString(TEXT("Your staff is at work on it.")) : FString::Printf(TEXT("Your staff is at work on it: here in %s."), *Wish.Ready);
+		if (!Said.IsEmpty())
+		{
+			Head->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)[RaiseWords(Said, Serif(TEXT("Italic"), 11.0f), Wish.bOn ? BrightBrass : Gain, RaisePanelWide)];
+		}
+		return Head;
 	};
 
 	// What is missing stands before what is there, and the first step that can be taken now stands as the one brass button
@@ -522,9 +660,10 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	{
 		for (const FRaiseNeed& Need : Unit.Needs)
 		{
-			if (Need.bOk == bOk)
+			// (on the road's side only what no one but the player can give: a wider call-up of his people)
+			if (Need.bOk == bOk && (!bRoad || (!bOk && Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())))
 			{
-				Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step)];
+				Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step && !bRoad)];
 			}
 		}
 	}
@@ -574,6 +713,11 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 		}
 		Order = Presses;
 	}
+	else if (bRoad)
+	{
+		// (Where his staff has its hands full, the first step stays a press of his own, with the reason under it.)
+		Order = Step && !Unit.Wish.bOn && !Unit.Wish.bCan ? RaiseFixButton(*Step, true) : RaiseWishButton(Unit.Wish);
+	}
 	else
 	{
 		const FString Reason = Unit.State == TEXT("poor") && Unit.Save > 0 ? FString::Printf(TEXT("%s OF SAVING AWAY"), *RaiseTurns(Unit.Save).ToUpper())
@@ -588,6 +732,14 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 
 	// (Why it cannot be had is the list's to say, line by line, and is not said again under it.)
 	FString After = bReady ? FString::Printf(TEXT("Ready %s."), *Unit.Ready) : Unit.State == TEXT("wait") ? Unit.Why : FString();
+	if (bRoad)
+	{
+		After = Unit.Wish.Under;
+	}
+	else if (RaiseComes(Unit) && !Unit.Wish.Ready.IsEmpty())
+	{
+		After += FString::Printf(TEXT(" Your staff has one on its way already: here in %s."), *Unit.Wish.Ready);
+	}
 	if (Unit.bFaster && !Unit.Where.IsEmpty())
 	{
 		After += FString::Printf(TEXT("%s%s has so many factories that it builds one turn faster."), After.IsEmpty() ? TEXT("") : TEXT(" "), *Unit.Where);
@@ -600,7 +752,8 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	TSharedRef<SWidget> Checks = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[Told(TEXT("Best for"), BrightBrass, Unit.Best)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Told(TEXT("Beware"), Alarm, Unit.Beware)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[Heading(TEXT("WHAT IT NEEDS"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[bRoad ? RoadHead() : Heading(TEXT("WHAT IT NEEDS"))]
+		+ SVerticalBox::Slot().AutoHeight()[bRoad ? RaiseRoad(Unit) : SNullWidget::NullWidget]
 		+ SVerticalBox::Slot().AutoHeight()[Needs];
 	TSharedRef<SVerticalBox> Foot = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)[SNew(SBox).HeightOverride(1.0f)[SNew(SImage).Image(&Look.Hair)]]
@@ -633,7 +786,7 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 		+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, Across, High, false, Unit.bOwn, Lift, Raised)]
 		// (at the right: every ship's stern lies in the left corner, and half of what the sign covered there was ship; the
 		// right corner is sea, sky or field, but for some aircraft's wing)
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.0f, 10.0f, 10.0f, 0.0f)[Step || bReady ? RaiseTag(Unit, Plan, 9.5f) : SNullWidget::NullWidget]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.0f, 10.0f, 10.0f, 0.0f)[Step || bReady || bRoad ? RaiseTag(Unit, Plan, 9.5f) : SNullWidget::NullWidget]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom)
 		[
 			SNew(SBorder).BorderImage(&Look.Plate).Padding(FMargin(14.0f, 4.0f, 12.0f, 6.0f))
@@ -782,8 +935,8 @@ void RaiseTabs(const FHomeBoard& Board)
 	}
 	const FTownLook& Town = TownLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
-	const int32 Shown = Controller->GetRaiseDesk().Tab;
-	const FString Names[] = { FString(TEXT("UNITS")), FString(TEXT("CITIES")), Board.Orders.Num() > 0 ? FString::Printf(TEXT("ON ORDER  \u00B7  %d"), Board.Orders.Num()) : FString(TEXT("ON ORDER")) };
+	const int32 Shown = Controller->GetRaiseDesk().Tab, Under = Board.Orders.Num() + RaiseOnTheWay(Board.Raising);
+	const FString Names[] = { FString(TEXT("UNITS")), FString(TEXT("CITIES")), Under > 0 ? FString::Printf(TEXT("ON ORDER  \u00B7  %d"), Under) : FString(TEXT("ON ORDER")) };
 	const TCHAR* const Tips[] = { TEXT("Every unit you can build, and what each one needs."), TEXT("Your towns: markets, barracks, harbours and the rest."), TEXT("What is being built now, and when it is ready.") };
 	for (int32 Side = 0; Side < 3; ++Side)
 	{
@@ -798,66 +951,117 @@ void RaiseTabs(const FHomeBoard& Board)
 	}
 }
 
-/** ON ORDER: everything being built, the soonest ready first, two to a line, each with its picture and how far along it is. */
-TSharedRef<SWidget> RaiseOrders(const FHomeBoard& Board, const FString& Tag)
+/** A tile of the ON ORDER side: a picture, a name, a line or two, how far along it is, and a press at its end. */
+TSharedRef<SWidget> RaiseOrderTile(const TSharedRef<SWidget>& Picture, const FString& Name, const FString& Line, const FString& Under, float Share, const FString& Label, const FString& Tip, const FString& Act)
 {
 	const FRaiseLook& Look = RaiseLook();
-	TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
-	TSharedPtr<SHorizontalBox> Line;
-	for (int32 Index = 0; Index < Board.Orders.Num(); ++Index)
+	TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[RaiseFit(Name, Serif(TEXT("Bold"), 13.0f), Cream)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, Under.IsEmpty() ? 5.0f : 0.0f)[RaiseFit(Line, Serif(TEXT("Regular"), 11.0f), Under.IsEmpty() ? Muted : BrightBrass)];
+	if (!Under.IsEmpty())
 	{
-		const FHomeOrder& Each = Board.Orders[Index];
-		if (Index % 2 == 0)
-		{
-			Lines->AddSlot().AutoHeight().Padding(0.0f, Index == 0 ? 0.0f : 8.0f, 0.0f, 0.0f)[SAssignNew(Line, SHorizontalBox)];
-		}
-		const float Done = FMath::Clamp(Each.Share, 0.03f, 1.0f);
-		TSharedRef<SHorizontalBox> Inside = SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				Each.Unit.IsEmpty()
-					? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(92.0f).HeightOverride(56.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[RaiseIcon(41, 30.0f, 1.4f, Brass)])
-					: RaisePicture(Tag, Each.Unit, 92.0f, 56.0f, false, RaiseIsOwn(Board.Raising, Each.Unit, Each.Name))
-			]
-			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[RaiseFit(Each.Name, Serif(TEXT("Bold"), 13.0f), Cream)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 5.0f)
-				[
-					RaiseFit(Each.Where.IsEmpty() ? FString::Printf(TEXT("Ready %s, in %s"), *Each.Due, *RaiseTurns(Each.Months)) : FString::Printf(TEXT("%s  \u00B7  ready %s, in %s"), *Each.Where, *Each.Due, *RaiseTurns(Each.Months)), Serif(TEXT("Regular"), 11.0f), Muted)
-				]
-				+ SVerticalBox::Slot().AutoHeight()
-				[
-					SNew(SBox).HeightOverride(4.0f)
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(Done)[SNew(SImage).Image(&Look.TagBrass)]
-						+ SHorizontalBox::Slot().FillWidth(FMath::Max(0.001f, 1.0f - Done))[SNew(SImage).Image(&Look.Hair)]
-					]
-				]
-			];
-		if (Each.bCancel)
-		{
-			Inside->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
-			[
-				OfficeButton(TEXT("TAKE IT BACK"), Cream, true, TEXT("The order is taken back and the money returned. Only in the turn it was placed."), [this, Act = Each.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } })
-			];
-		}
-		Line->AddSlot().FillWidth(1.0f).Padding(Index % 2 == 0 ? 0.0f : 10.0f, 0.0f, 0.0f, 0.0f)
+		Words->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)[RaiseFit(Under, Serif(TEXT("Italic"), 10.5f), Muted)];
+	}
+	Words->AddSlot().AutoHeight()[RaiseBar(0.0f, FMath::Clamp(Share, 0.03f, 1.0f), FMath::Clamp(Share, 0.03f, 1.0f), &Look.TagBrass, &Look.BarAhead, 4.0f)];
+	TSharedRef<SHorizontalBox> Inside = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Picture]
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)[Words];
+	if (!Act.IsEmpty())
+	{
+		Inside->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
 		[
-			SNew(SBorder).BorderImage(&TownLook().Tile).Padding(FMargin(6.0f, 6.0f, 12.0f, 6.0f))[Inside]
+			OfficeButton(*Label, Cream, true, Tip, [this, Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } })
 		];
 	}
-	if (Board.Orders.Num() % 2 == 1)
+	return SNew(SBorder).BorderImage(&TownLook().Tile).Padding(FMargin(6.0f, 6.0f, 12.0f, 6.0f))[Inside];
+}
+
+/** Tiles two to a line. */
+static TSharedRef<SWidget> RaisePairs(const TArray<TSharedRef<SWidget>>& Tiles)
+{
+	TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
+	for (int32 Index = 0; Index < Tiles.Num(); Index += 2)
 	{
-		Line->AddSlot().FillWidth(1.0f).Padding(10.0f, 0.0f, 0.0f, 0.0f)[SNullWidget::NullWidget];
+		Lines->AddSlot().AutoHeight().Padding(0.0f, Index == 0 ? 0.0f : 8.0f, 0.0f, 0.0f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f)[Tiles[Index]]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(10.0f, 0.0f, 0.0f, 0.0f)[Index + 1 < Tiles.Num() ? Tiles[Index + 1] : SNullWidget::NullWidget]
+		];
 	}
-	if (Board.Orders.Num() == 0)
+	return Lines;
+}
+
+/** How many units his staff is bringing about that are not on order yet (release 2, wish.ts): those that are stand among the orders. */
+static int32 RaiseOnTheWay(const FRaiseScreen& Screen)
+{
+	int32 Count = 0;
+	for (const FRaiseComing& Each : Screen.Coming)
+	{
+		Count += Each.Order == INDEX_NONE ? 1 : 0;
+	}
+	return Count;
+}
+
+/** ON ORDER: what his staff is bringing about first, then everything being built, the soonest ready first; two to a line, each with its picture and how far along it is. */
+TSharedRef<SWidget> RaiseOrders(const FHomeBoard& Board, const FString& Tag)
+{
+	TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
+	auto Heading = [](const TCHAR* Words) -> TSharedRef<SWidget> { return SNew(STextBlock).Text(FText::FromString(Words)).Font(SmallCaps()).ColorAndOpacity(BrightBrass); };
+	TArray<TSharedRef<SWidget>> Coming, Orders;
+	for (const FRaiseComing& Each : Board.Raising.Coming)
+	{
+		if (Each.Order == INDEX_NONE)
+		{
+			Coming.Add(RaiseOrderTile(RaisePicture(Tag, Each.Id, 92.0f, 56.0f, false, Each.bOwn), Each.Name,
+				Each.Ready.IsEmpty() ? FString(TEXT("Held up")) : FString::Printf(TEXT("Here %s, in %s"), *Each.Ready, *RaiseTurns(Each.Turns)), Each.Step, Each.Share,
+				TEXT("STOP"), TEXT("Your staff takes no further step toward it. What it has begun goes on."), Each.Act));
+		}
+	}
+	for (const FHomeOrder& Each : Board.Orders)
+	{
+		const TSharedRef<SWidget> Picture = Each.Unit.IsEmpty()
+			? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(92.0f).HeightOverride(56.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[RaiseIcon(41, 30.0f, 1.4f, Brass)])
+			: RaisePicture(Tag, Each.Unit, 92.0f, 56.0f, false, RaiseIsOwn(Board.Raising, Each.Unit, Each.Name));
+		Orders.Add(RaiseOrderTile(Picture, Each.Name,
+			Each.Where.IsEmpty() ? FString::Printf(TEXT("Ready %s, in %s"), *Each.Due, *RaiseTurns(Each.Months)) : FString::Printf(TEXT("%s  \u00B7  ready %s, in %s"), *Each.Where, *Each.Due, *RaiseTurns(Each.Months)), FString(), Each.Share,
+			TEXT("TAKE IT BACK"), TEXT("The order is taken back and the money returned. Only in the turn it was placed."), Each.bCancel ? Each.Act : FString()));
+	}
+	if (Coming.Num() > 0)
+	{
+		Lines->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)[Heading(TEXT("YOUR STAFF IS WORKING TOWARD"))];
+		Lines->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 16.0f)[RaisePairs(Coming)];
+		if (Orders.Num() > 0)
+		{
+			Lines->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)[Heading(TEXT("BEING BUILT"))];
+		}
+	}
+	Lines->AddSlot().AutoHeight()[RaisePairs(Orders)];
+	if (Orders.Num() == 0 && Coming.Num() == 0)
 	{
 		Lines->AddSlot().AutoHeight().Padding(2.0f, 10.0f, 0.0f, 0.0f)[HomeWords(TEXT("Nothing is being built. Pick a unit under UNITS and press BUILD."), Faint)];
 	}
 	return SAssignNew(HomeOrdersScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Lines];
+}
+
+/**
+ * (Release 2, wish.ts) The studio's picture of the unit a piece of news is about, in a brass frame where the flag would
+ * stand, laid again only when the news changes: into Place, for Told (null for no news). Called once a frame.
+ */
+void KeepNewsPicture(const TSharedPtr<SBox>& Place, FString& Shown, const FAnnouncement* Told, float Wide)
+{
+	const FString Wanted = Told && !Told->Unit.IsEmpty() ? RaiseModel(Told->Tag, Told->Unit, Told->bOwnUnit) : FString();
+	if (!Place.IsValid() || Wanted == Shown)
+	{
+		return;
+	}
+	Shown = Wanted;
+	if (Wanted.IsEmpty())
+	{
+		Place->SetContent(SNullWidget::NullWidget);
+		return;
+	}
+	Place->SetContent(SNew(SBorder).BorderImage(&RaiseLook().SlotBusy).Padding(FMargin(1.0f))[RaisePicture(Told->Tag, Told->Unit, Wide, FMath::RoundToFloat(Wide * RaiseShape), false, Told->bOwnUnit)]);
 }
 
 /** The UNITS side and the ON ORDER side of the board: laid out again at every press, each list where it stood. */

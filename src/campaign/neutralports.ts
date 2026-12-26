@@ -20,6 +20,7 @@
 // A leaf beside game.ts: it calls game.ts's functions only when it is asked, never as the files load.
 
 import data from '../../data/campaign/neutralports.json';
+import { lookAt } from './look';
 import type { Game, Region } from './types';
 import { allied, atWar, placeName, theName } from './game';
 import { stopOf } from './history';
@@ -81,6 +82,10 @@ export interface Shut { host: string; foe: string }
  * coast of its own home country within reach.
  */
 export function harbourShut(g: Game, nat: string, r: Region | undefined | null): Shut | null {
+  const L = r ? lookAt(g) : null;
+  return L ? L.onceOf(r!, `shut:${nat}`, () => shutNow(g, nat, r)) : shutNow(g, nat, r);
+}
+function shutNow(g: Game, nat: string, r: Region | undefined | null): Shut | null {
   if (!r || !r.port || !r.seas.length || g.flags.neutralports !== 1 || !neutralOn(g)) return null;
   const host = r.ctrl;
   if (host === nat || !allied(g, nat, host)) return null;

@@ -200,7 +200,7 @@ namespace AirDesk
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
 			return Run + (Real * 10.0 - Run) * Share;
 		};
-		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
+		if (Head.Contact < 0.0 && !bLights) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
 		SinceMet += Real;
 		if (Head.bWinding)
@@ -209,7 +209,12 @@ namespace AirDesk
 			bHomeNow = true;
 			return Fast;
 		}
-		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
+		if (bPass)
+		{
+			SinceStrike = 1e9; // (he has asked for it: at once, though a strike was on a moment ago)
+			return RunFast("\xC3\x97" "10 WHILE ALL IS QUIET");
+		}
+		if (SinceMet < 3.0) Tag = std::string(Head.Contact < 0.0 ? "THE TARGET AHEAD" : "THE FORMATIONS MEET") + " \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
 		return Run;
@@ -221,6 +226,7 @@ namespace AirDesk
 		Me = InMe == "def" ? "def" : "att";
 		MyIndex = Me == "att" ? 0 : 1;
 		bStarted = false;
+		bLightsNear = false;
 		KnotShown = 0.5;
 		Settled.clear();
 		Called.clear();
@@ -373,6 +379,14 @@ namespace AirDesk
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
 		}
 		if (bRaidClock) Raid.Read(View);
+		if (Sky.Dark.bGiven && !bLightsNear)
+		{
+			bLightsNear = !View.Head.Night.Fallen.empty();
+			for (const AirShow::Group& G : View.Groups)
+			{
+				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= LightsM);
+			}
+		}
 	}
 
 	void Desk::Say(const std::string& What, const std::string& Text, int Side, int Unit)
@@ -596,6 +610,7 @@ namespace AirDesk
 		C.Kicker = std::string(bSky ? "BATTLE RESULT" : "RAID RESULT") + (Sky.Date.empty() ? std::string() : " \xC2\xB7 " + Sky.Date);
 		C.Title = Sky.Title;
 		C.Level = Upper(After.Level);
+		C.Stamp = Upper(After.Stamp);
 		C.Reckoning = After.Reckoning;
 		C.Lines = After.Lines;
 		if (OnTroops())
@@ -695,22 +710,48 @@ namespace AirDesk
 		return Ids.empty() ? std::string() : "{\"do\":\"air:hunt\",\"units\":" + Units(Ids) + "}";
 	}
 
-	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	/** His own groups of a kind among these, still in the battle. */
+	static std::vector<int> OfKind(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bFighter)
 	{
-		if (!CanStrafe()) return std::string();
-		std::vector<int> Fighters;
+		std::vector<int> Out;
 		for (const int Id : Ids)
 		{
 			for (const Tag& T : Tags)
 			{
-				if (T.Id == Id && T.bMine && T.bFighter && !T.bGone)
+				if (T.Id == Id && T.bMine && T.bFighter == bFighter && !T.bGone)
 				{
-					Fighters.push_back(Id);
+					Out.push_back(Id);
 					break;
 				}
 			}
 		}
+		return Out;
+	}
+
+	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		if (!CanStrafe()) return std::string();
+		const std::vector<int> Fighters = OfKind(Ids, Tags, true);
 		return Fighters.empty() ? std::string() : "{\"do\":\"air:strafe\",\"units\":" + Units(Fighters) + "}";
+	}
+
+	std::string Desk::Flares(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bWait) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:flares\",\"units\":" + Units(Bombers) + ",\"wait\":" + (bWait ? "true" : "false") + "}";
+	}
+
+	std::string Desk::Corkscrew(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:corkscrew\",\"units\":" + Units(Bombers) + "}";
+	}
+
+	std::string Desk::CorkscrewNotNow(const AirShow::Group& G)
+	{
+		if (G.Dark.Screw > 0.0) return "They are corkscrewing already.";
+		if (G.Dark.Rest > 0.0) return "The pilots need to catch their breath before they corkscrew again.";
+		return std::string();
 	}
 
 	std::string Desk::ColumnName() const

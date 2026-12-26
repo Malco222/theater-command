@@ -56,10 +56,16 @@ void AAirStage::DropCrews()
 	}
 }
 
-void AAirStage::SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce)
+void AAirStage::SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce, bool bStations)
 {
 	DropCrews();
 	bCrewsOfAir = bAir;
+	bCrewStations = bOn && bStations;
+	CrewsRungAt = -1.0;
+	CrewsBehind = 0.0;
+	CrewsReadAt = -1.0;
+	CrewsFrame = 0;
+	bCrewsEase = bCrewStations && !bAtOnce; // (a picture run leaps to its pictures' moments: her men with it)
 	if (!bOn || !FineShips.IsValid())
 	{
 		return;
@@ -68,7 +74,66 @@ void AAirStage::SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce)
 	if (!Crews->IsReady())
 	{
 		DropCrews();
+		return;
 	}
+	Crews->Stations(bCrewStations);
+}
+
+double AAirStage::CrewClock(double Now)
+{
+	const double Went = CrewsReadAt < 0.0 ? 0.0 : Now - CrewsReadAt;
+	CrewsReadAt = Now;
+	if (bCrewsEase && Went > 0.0)
+	{
+		const UWorld* Here = GetWorld();
+		const double Watched = Here && CrewsFrame != GFrameCounter ? Here->GetDeltaSeconds() : 0.0;
+		CrewsFrame = GFrameCounter;
+		CrewsBehind += FMath::Max(0.0, Went - 1.25 * Watched);
+	}
+	return Now - CrewsBehind;
+}
+
+void AAirStage::CrewStations(int32 Id, double Now)
+{
+	if (!bCrewStations || !Crews.IsValid())
+	{
+		return;
+	}
+	if (Id == INDEX_NONE && CrewsRungAt < 0.0)
+	{
+		CrewsRungAt = Now - CrewsBehind;
+	}
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (!Ship.bCrew || Ship.bCrewRung || (Id != INDEX_NONE && Pair.Key != Id))
+		{
+			continue;
+		}
+		Ship.bCrewRung = true;
+		ShipCrew::Happening Gong;
+		Gong.What = ShipCrew::Happening::Is::Stations;
+		Gong.At = Id == INDEX_NONE ? CrewsRungAt : Now - CrewsBehind;
+		Crews->Men().Tell(Pair.Key, Gong);
+	}
+}
+
+bool AAirStage::CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Running(Id, Out);
+}
+
+bool AAirStage::CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().DoorsOf(Id, Out);
+}
+
+bool AAirStage::CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Foresee(Id, Every, Many, GongIn, Out);
 }
 
 void AAirStage::LayCrew(FShip& Ship)
@@ -92,12 +157,17 @@ void AAirStage::LayCrew(FShip& Ship)
 	}
 	Ship.bCrew = Crews->Lay(Ship.Given.Id, Ship.FineName, *Decks, Ship.Given.Class, Ship.Given.Nation, Manned);
 	Ship.bCrewFire = false;
+	Ship.bCrewRung = false;
 	Ship.CrewFiresUntil = -1.0;
 	std::vector<std::pair<uint32_t, uint32_t>> Figures;
 	uint32_t NearPoints = 0;
 	if (Ship.bCrew && Crews->Figures(Ship.FineName, Figures, NearPoints))
 	{
 		FineShips->LeaveOut(Ship.FineName, Figures, NearPoints);
+	}
+	if (Ship.bCrew && CrewsRungAt >= 0.0)
+	{
+		CrewStations(INDEX_NONE, CrewsReadAt); // (it has rung already: at her too, then)
 	}
 }
 
@@ -146,6 +216,7 @@ void AAirStage::CrewFires(int32 Id, double Until)
 	if (FShip* Ship = Ships.Find(Id))
 	{
 		Ship->CrewFiresUntil = Until;
+		CrewsFight();
 	}
 }
 
@@ -218,9 +289,10 @@ int32 AAirStage::CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over)
 	{
 		return 0;
 	}
+	CrewsFight();
 	ShipCrew::Happening Lost;
 	Lost.What = ShipCrew::Happening::Is::Lose;
-	Lost.At = Now;
+	Lost.At = Now - CrewsBehind;
 	Lost.Side = HighSideOf(*Ship);
 	Lost.bQuick = bQuick;
 	Lost.Below = FMath::Clamp(Over - Crews->Men().Hands(Id), 0, 400);
@@ -272,16 +344,25 @@ void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side
 	{
 		return;
 	}
+	CrewsFight();
 	double Along = 0.0;
 	Looks.StruckAt(Ship.Given.Id, Along); // (a share of her length, plus toward her stern)
 	const double Port = Side != 0.0 ? Side : Looks.SideOf(Ship.Given.Id);
 	ShipCrew::Happening Blow;
 	Blow.What = ShipCrew::Happening::Is::Strike;
-	Blow.At = Now;
+	Blow.At = Now - CrewsBehind;
 	Blow.Along = -Along;
 	Blow.Side = Port > 0.0 ? -1 : Port < 0.0 ? 1 : 0;
 	Blow.Hard = AirStageCrew::HardOf(Strike);
 	Crews->Men().Tell(Ship.Given.Id, Blow);
+}
+
+void AAirStage::CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now)
+{
+	if (Crews.IsValid() && High > 0.0)
+	{
+		Crews->Men().Tell(Id, ShipCrew::Splashed(Now - CrewsBehind, Off.X, Off.Y, Heading, Speed, High));
+	}
 }
 
 void AAirStage::CrewSinks(const FShip& Ship, double Now)
@@ -294,7 +375,7 @@ void AAirStage::CrewSinks(const FShip& Ship, double Now)
 	{
 		ShipCrew::Happening Gone;
 		Gone.What = ShipCrew::Happening::Is::BlowUp;
-		Gone.At = Now;
+		Gone.At = Now - CrewsBehind;
 		Gone.Along = Ship.End == TEXT("aft") ? -0.25 : 0.25;
 		Crews->Men().Tell(Ship.Given.Id, Gone);
 	}
@@ -325,7 +406,8 @@ void AAirStage::ShowCrews(double Now)
 	Eye.PerMetre = Across / (2.0 * Half);
 	Eye.Wide = FMath::Atan(Half * FMath::Sqrt(1.0 + FMath::Square(High / Across))) + 0.05;
 	ShipCrew::Fleet& Men = Crews->Men();
-	Men.Begin(Now, Eye);
+	const double CrewTime = CrewClock(Now);
+	Men.Begin(CrewTime, Eye);
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -339,7 +421,7 @@ void AAirStage::ShowCrews(double Now)
 		{
 			ShipCrew::Happening Out;
 			Out.What = ShipCrew::Happening::Is::FiresOut;
-			Out.At = Now;
+			Out.At = CrewTime;
 			Men.Tell(Id, Out);
 		}
 		Ship.bCrewFire = bFire;

@@ -163,6 +163,13 @@ struct FMiniatureMesh
 	 * "loads", torpedo and bombs: the Kate, the Devastator, the Nell, the Betty) is drawn with its torpedo and without its
 	 * bombs. Otherwise such a model is drawn with its bombs, as every aircraft on the campaign map is. */
 	static bool bTorpedoLoad;
+	/**
+	 * (Speed, 26 December 2026.) Set while the campaign map builds the ships of a fleet, or one that is lost, with
+	 * tc.Speed.DeckPlanes on: the aircraft on their decks are built in the form of the map's own formations and not in the
+	 * cards' fine one. Never set for a card, a parade or a battle. DecksWanted is the switch, on the game's thread.
+	 */
+	static bool bDecksPlain;
+	static bool DecksWanted();
 	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Wing marks lie on the skin" on (row
 	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
 	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */
@@ -308,8 +315,12 @@ struct FMiniatureMesh
 	 */
 	void WingMarking(const FVector& Where, double Radius, const FString& Tag, double Turn = 0.0);
 
-	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. */
-	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false);
+	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. (With bShips false only their wakes: tc.Speed.KeepShips, for a fleet whose ships stand already.) */
+	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false, bool bShips = true);
+	/** (Speed, 25 December 2026: tc.Speed.KeepShips.) All that decides which ships Fleet shows and how they are built and painted: two fleets of which it says the same have the same ships to the point, however many they are of each class. */
+	static FString FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
+	/** (Release 2, tc.Map.TrueSea and tc.Map.ShipRide, both.) Wakes are laid for the dark sea with a wind on it: more broken water at the bows and along the hull. The map says so as it takes the sea's paint, before any fleet is made. */
+	static inline bool bWindSea = false;
 	/** One ship's wake laid on the water: the ribbon astern, the V from her bow and the curl at her stem. Reach is 1 on patrol and 1.5 on passage; the two rooms are how far the V may spread on each side (less than nothing: the open sea). */
 	static void LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus);
 
@@ -443,6 +454,8 @@ struct FMiniatureMesh
 	 * first seven paints). Nothing is built.
 	 */
 	static FString FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints = nullptr);
+	/** The file of the figure a nation's men stand as: Pose 0 a rifleman, 1 a rider, 2 a pioneer, by the nation's helmet. */
+	static FString FigureFile(const FString& Tag, int32 Pose);
 
 	// ---- The bare makings, for the files that build models.
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

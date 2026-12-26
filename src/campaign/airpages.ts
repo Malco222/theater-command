@@ -15,6 +15,7 @@
 // A carrier wing is an air group: 'group:<its id>' is its page, and the kinds 'fleet' (target: a fleet id) and
 // 'harbour' (target: a province) are raids like the rest.
 
+import { whatIf } from './look';
 import type { AirFleet, AirReport, AirSide, Game } from './types';
 import { AIR, airRange, airWar, carrierRules, closeRules, groupAt, hasAirfield, km, overOcean, skyWords } from './air';
 import { offers } from './arsenal';
@@ -25,7 +26,7 @@ import { atWar, placeName, theName } from './game';
 import { campaignWhy, raidKindRows, type GroupRow, type RaidKind, type RaidPlan, type RaidTarget } from './airwar';
 import {
   airFerryRoutes, airGroupBases, airGroupDecks, airGroupJobs, airfieldAt, fleetView, humanUp, myAirGroups, orderAboard, orderAirBase, orderFerryOff, orderFerryTo, orderGroupJob, orderRaid,
-  orderCrews, orderScout, orderSearch, previewRaid, raidMenu, raidTargetsFor, searchOptionsFor, wingsOfFleet,
+  orderCrews, orderScout, orderSearch, previewRaid, raidCountFor, raidMenu, raidTargetsFor, searchOptionsFor, wingsOfFleet,
 } from './turn';
 import { FERRY, ferryOn } from './ferry';
 import { cratesTip } from './cratedair';
@@ -100,14 +101,13 @@ function groupPage(g: Game, id: number): Page | null {
     buttons: [{ label: j.on ? 'ITS ORDERS NOW' : 'GIVE THIS ORDER', act: `job:${id}:${j.key}`, ok: up && !j.on && !j.why, tip: j.on ? 'This is its standing order now. Give it one of the others to change it.' : j.why ?? (up ? '' : 'It is not your month.') }],
   }));
   // (The menu's own reason, only for a kind with nothing in this group's reach: where there is something it has none to give.)
-  let menu: ReturnType<typeof raidMenu> | null = null;
-  const why = (kind: RaidKind): string | null => (menu ??= raidMenu(g)).find((k) => k.key === kind)?.why ?? null;
+  const why = (kind: RaidKind): string | null => raidMenu(g, kind)[0]?.why ?? null;
   // (A group on a standing campaign by night or by day has no raid of its own: its rows say so, and how to free it,
   // where freeing it would give that kind a target. Finding 4 of 1.5.1.)
   const held = campaignWhy(g, id);
   const raids: PageRow[] = raidKindRows(g).filter((k) => k.key !== 'recon').map((row) => {
     const k = { ...row, key: row.key as RaidKind };
-    const n = raidTargetsFor(g, k.key, id).length;
+    const n = raidCountFor(g, k.key, id);
     const cannot = x.flew ? 'It has flown its raid this month.' : n ? null : why(k.key) ?? (x.kind === 'ftr' && (k.key === 'night') ? 'Fighters do not fly with the night bombers.' : (held && heldWhy(g, k.key, id)) ?? 'Nothing in its reach.');
     return { nat: x.nat, title: k.label, lines: [k.blurb, cannot ?? `${n} target${n === 1 ? '' : 's'} in its reach.`], buttons: [{ label: 'PICK A TARGET', act: `open:raid:${k.key}:${id}`, ok: up && !cannot, tip: cannot ?? '' }] };
   });
@@ -243,7 +243,7 @@ function layBy(g: Game): string {
 }
 
 /** True when no kind of raid has a target in reach of any of the player's groups. */
-const reachNothing = (g: Game): boolean => raidKindRows(g).every((k) => raidTargetsFor(g, k.key as RaidKind, -1).length === 0);
+const reachNothing = (g: Game): boolean => raidKindRows(g).every((k) => raidCountFor(g, k.key as RaidKind) === 0);
 
 /**
  * The targets of a kind a group would have, were it taken out of its standing campaign ('Support the armies'). A
@@ -259,7 +259,7 @@ function reachOnceFreed(g: Game, kind: RaidKind, id: number): number {
   delete free.escorts; delete free.close;
   g.airFleets[i] = free;
   try {
-    return raidTargetsFor(g, kind, id).length;
+    return whatIf(() => raidCountFor(g, kind, id));
   } finally {
     g.airFleets[i] = f;
   }

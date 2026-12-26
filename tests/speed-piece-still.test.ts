@@ -23,7 +23,8 @@ describe('a body without a wake is a still model, and a wake is never asked of o
     const rebuild = body(piece(), 'void AArmyPiece::Rebuild(');
     expect(rebuild).toContain('const bool bWakeToCome = Model.Wake[0].Vertices.Num() > 0 && Map->GetWakeMaterial();');
     const made = rebuild.match(
-      /if \(bWakeToCome \|\| !TheaterSpeed::PieceStill\(\)\)\s*\{\s*UProceduralMeshComponent\* Plain = NewObject<UProceduralMeshComponent>\([^;]+;\s*WakeBody = bWakeToCome \? Plain : nullptr;\s*Body = Plain;\s*\}\s*else\s*\{\s*Body = UTheaterStillMesh::Make\(this, TEXT\("Body"\)\);\s*\}/,
+      // (or, with tc.Speed.KeepShips, where the wake lies in a mesh of its own beside it)
+      /if \(\(bWakeToCome && !bWakeApart\) \|\| !TheaterSpeed::PieceStill\(\)\)\s*\{\s*UProceduralMeshComponent\* Plain = NewObject<UProceduralMeshComponent>\([^;]+;\s*if \(bWakeToCome && !bWakeApart\)\s*\{\s*WakeBody = Plain;\s*\}\s*Body = Plain;\s*\}\s*else\s*\{\s*Body = UTheaterStillMesh::Make\(this, TEXT\("Body"\)\);\s*\}/,
     );
     expect(made).not.toBeNull();
     // (the one still body, and the wake's sections laid only where the plain mesh was made for them)
@@ -34,9 +35,15 @@ describe('a body without a wake is a still model, and a wake is never asked of o
   it('WakeBody is only ever the plain mesh or nothing', () => {
     const text = piece();
     const set = [...text.matchAll(/(?<![\w.>])WakeBody\s*=\s*([^;=][^;]*);/g)].map((m) => m[1].trim()).sort();
-    expect(set).toEqual(['bWakeToCome ? Plain : nullptr', 'nullptr']);
-    // (thrown away with the body, so it never points at a mesh that is gone)
-    expect(body(text, 'void AArmyPiece::Rebuild(')).toMatch(/Body->DestroyComponent\(\);\s*Body = nullptr;\s*\}\s*WakeBody = nullptr;/);
+    expect(set).toEqual(['Foam', 'Plain', 'nullptr']);
+    const rebuild = body(text, 'void AArmyPiece::Rebuild(');
+    for (const plain of ['Foam', 'Plain']) {
+      expect(rebuild).toContain(`UProceduralMeshComponent* ${plain} = NewObject<UProceduralMeshComponent>(`);
+    }
+    // (forgotten with the body, or thrown away itself where it lies beside it, so it never points at a mesh that is gone)
+    expect(rebuild).toMatch(/if \(WakeBody && WakeBody != Body && !bWakeStands\)\s*\{\s*WakeBody->DestroyComponent\(\);/);
+    expect(rebuild).toMatch(/if \(!bWakeStands\)\s*\{\s*WakeBody = nullptr;/);
+    expect(rebuild).toContain('const bool bWakeStands = bShipsStand && WakeBody && bAtSea;');
     expect(at('Campaign/ArmyPiece.h')).toMatch(/UPROPERTY\(Transient\)\s*TObjectPtr<UProceduralMeshComponent> WakeBody;/);
   });
 

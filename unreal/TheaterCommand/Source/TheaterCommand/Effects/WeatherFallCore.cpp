@@ -209,16 +209,19 @@ namespace WeatherFall
 		return std::round(Wind / Step) * Step;
 	}
 
-	Mesh Make(const Layer& L, double Step, int MostDrops, uint64_t Seed)
+	Mesh Make(const Layer& L, double Step, int MostDrops, uint64_t Seed, double UpTo)
 	{
 		Mesh M;
 		const int N = DropsIn(L, MostDrops);
-		M.DropCount = N;
-		const size_t Points = static_cast<size_t>(N) * 4 + 2;
+		M.Whole = N;
+		// (only the drops a strength up to UpTo can show; anything that is not a number under 1 makes them all)
+		const bool bAll = !(UpTo < 1.0);
+		const double Under = bAll ? 2.0 : std::max(0.0, UpTo) + TurnSlack;
+		const size_t Points = (bAll ? static_cast<size_t>(N) : std::min(static_cast<size_t>(N), static_cast<size_t>(Under * N) + 2)) * 4 + 2;
 		M.Points.reserve(Points * 3);
 		M.Corners.reserve(Points * 2);
 		M.Drops.reserve(Points * 4);
-		M.Triangles.reserve(static_cast<size_t>(N) * 6);
+		M.Triangles.reserve((Points - 2) / 4 * 6);
 		static const float CornerOf[4][2] = { { -1.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
 		for (int I = 0; I < N; ++I)
 		{
@@ -231,6 +234,10 @@ namespace WeatherFall
 			const float Size = static_cast<float>(Share(Seed, K + 5));
 			// (its turn to show: the drops a strength shows are the same wherever the eye is, spread evenly through the box)
 			const float Turn = static_cast<float>((static_cast<double>(I) + Share(Seed, K + 6)) / std::max(1, N));
+			if (static_cast<double>(Turn) >= Under)
+			{
+				break; // (the turns rise with I: no drop after this one shows at such a strength either)
+			}
 			const int First = static_cast<int>(M.Points.size() / 3);
 			for (int C = 0; C < 4; ++C)
 			{
@@ -239,6 +246,7 @@ namespace WeatherFall
 				M.Drops.insert(M.Drops.end(), { Steps, Phase, Size, Turn });
 			}
 			M.Triangles.insert(M.Triangles.end(), { First, First + 1, First + 2, First, First + 2, First + 3 });
+			++M.DropCount;
 		}
 		// (the bounds: a box's side either way of the middle, so the mesh, kept at the eye, is never left out of the picture)
 		const float B = static_cast<float>(L.Box);

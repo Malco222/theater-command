@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace LandOdds
 {
@@ -130,5 +131,40 @@ namespace LandOdds
 		{
 			bRead = Parse(Note, Last);
 		}
+	}
+
+	Ledger::Pair Ledger::PairOf(std::vector<int> Hand, int Foe)
+	{
+		std::sort(Hand.begin(), Hand.end());
+		return { std::move(Hand), Foe };
+	}
+
+	void Ledger::Took(const std::vector<int>& Hand, int Foe, const Read* Said)
+	{
+		if (Hand.empty() || Foe < 0)
+		{
+			return;
+		}
+		Attack& One = Attacks[PairOf(Hand, Foe)];
+		if (Said && !One.bTold)
+		{
+			One = { true, Said->Says };
+		}
+	}
+
+	void Ledger::Heard(const std::vector<int>& Hand, int Foe, const Read& Said)
+	{
+		const auto It = Attacks.find(PairOf(Hand, Foe));
+		if (It != Attacks.end() && !It->second.bTold)
+		{
+			It->second = { true, Said.Says };
+		}
+	}
+
+	int Ledger::Bad() const
+	{
+		return static_cast<int>(std::count_if(Attacks.begin(), Attacks.end(), [](const auto& One) {
+			return One.second.bTold && (One.second.Said == Word::Costly || One.second.Said == Word::Dear);
+		}));
 	}
 }

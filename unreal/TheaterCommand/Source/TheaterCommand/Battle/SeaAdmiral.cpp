@@ -21,6 +21,8 @@ namespace SeaAdmiral
 		constexpr double DragFrom = 7.0;
 		/** A card that has just come up takes no key and no click for this long: he may have been pressing for something else. */
 		constexpr double Guard = 0.4;
+		/** The opening film is deaf so long: the second tap or click on BEGIN is no wish to end it. */
+		constexpr double OpeningDeaf = 0.5;
 		/** The rush of the approach and the chase. */
 		constexpr int Rush = 8;
 		/** N, battle seconds a real second: an approach of four to nine minutes in two to five seconds. */
@@ -1400,7 +1402,7 @@ namespace SeaAdmiral
 	void Desk::Inner::Leap()
 	{
 		if (!Calm() || Broken >= 0) { Say(bQuiet && Broken < 0 ? "They are in sight: there is no quiet to pass over." : "The guns are firing: there is no quiet to pass over."); return; }
-		if (bWaiting) Begun();
+		if (bWaiting) Begun(true);
 		else Ring("tick");
 		bHeld = false;
 		bApproachHand = false;
@@ -1457,13 +1459,31 @@ namespace SeaAdmiral
 		else Announce(Why, 3.0);
 	}
 
-	void Desk::Inner::Begun()
+	void Desk::Inner::Begun(bool bToTheGuns)
 	{
 		if (!bWaiting) return;
 		bWaiting = false;
 		bHeld = false;
 		bCardFolded = true;
 		Ring("stamp");
+		// (from his own view alone: who has gone to the film or to a ship already looks at what he chose)
+		if (!bOpensOnFilm || bToTheGuns || !Calm() || bRaided || Broken >= 0 || Eye != View::Fleet) return;
+		bOpening = true;
+		OpenedAt = Now;
+		Eye = View::Film;
+		Riding = Lock = -1;
+		bLarge = false;
+		Left = Grip();
+		Right = Grip();
+	}
+
+	void Desk::Inner::EndOpening()
+	{
+		if (!bOpening) return;
+		bOpening = false;
+		bCommand = true;
+		Eye = View::Fleet;
+		MovedAt = Now;
 	}
 
 	void Desk::Inner::TogglePause()
@@ -1962,6 +1982,13 @@ namespace SeaAdmiral
 			return true;
 		}
 		if (B == "yes" || B == "no") return false;
+		if (bOpening)
+		{
+			// (the film itself is what he wants: it goes on as the ordinary one)
+			if (B == "film") { bOpening = false; MovedAt = Now - 1.0; Learn(4); Ring("click"); return true; }
+			EndOpening();
+			if (B == "back") { Ring("click"); return true; }
+		}
 		const auto Tail = [&B](const char* Head, int& V)
 		{
 			const size_t N = std::char_traits<char>::length(Head);
@@ -2090,6 +2117,7 @@ namespace SeaAdmiral
 
 	bool Desk::Inner::Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat)
 	{
+		bHandled = bHandled || bDown;
 		struct Bind { const char* Key; const char* Button; };
 		static const Bind Binds[] = { { "Space", "pause" }, { "Minus", "slower" }, { "Plus", "faster" }, { "H", "hold" }, { "R", "breakoff" }, { "L", "allbreak" }, { "G", "full" },
 			{ "N", "nextmoment" }, { "F", "main" }, { "K", "strike" }, { "J", "lock" }, { "V", "ride" }, { "I", "low" }, { "O", "plot" }, { "M", "fold" }, { "C", "film" }, { "Tab", "next" } };
@@ -2106,6 +2134,15 @@ namespace SeaAdmiral
 		const bool bHis = Button || bDigit || Name == "Esc" || Name == "Enter";
 		if (bChord && !bDigit) return false;
 		if (!bDown) return bHis;
+		if (bOpening && !bEnded && Asking == Question::None)
+		{
+			// Any key ends the film; the ones that say no more than "go on" are spent on it. (Not the second tap of the Space that
+			// began it.)
+			const bool bGoOn = Name == "Space" || Name == "Enter" || Name == "Esc";
+			if (bRepeat || (bGoOn && Now - OpenedAt < OpeningDeaf)) return true;
+			if (Name != "C") EndOpening();
+			if (bGoOn) { Ring("click"); return true; }
+		}
 		if (bEnded)
 		{
 			if (Name == "Enter" && !bRepeat) Press("continue");
@@ -2164,10 +2201,23 @@ namespace SeaAdmiral
 	{
 		if (Button != 0 && Button != 1) return false;
 		if (!std::isfinite(X) || !std::isfinite(Y)) return true;
+		if (bOpening)
+		{
+			// (the click is spent on the film; the second half of a double click on BEGIN is not meant for it)
+			if (Now - OpenedAt >= OpeningDeaf) { EndOpening(); Ring("click"); }
+			return true;
+		}
 		Mx = X = std::clamp(X, -W, 2.0 * W);
 		My = Y = std::clamp(Y, -H, 2.0 * H);
 		bPointer = true;
 		MovedAt = Now;
+		bHandled = true;
+		if (Aside.Away() > 0.5)
+		{
+			// (the row "stepback": nothing he could have meant is to be seen, so the click only brings his desk back)
+			Left = Right = Grip();
+			return true;
+		}
 		Grip& G = Button == 0 ? Left : Right;
 		G = Grip();
 		G.bDown = true;
@@ -2189,7 +2239,7 @@ namespace SeaAdmiral
 		// (a drag may leave the window: no farther than its own size)
 		X = std::clamp(X, -W, 2.0 * W);
 		Y = std::clamp(Y, -H, 2.0 * H);
-		if (std::hypot(X - Mx, Y - My) > 1.5) MovedAt = Now;
+		if (std::hypot(X - Mx, Y - My) > 1.5) { MovedAt = Now; bHandled = true; }
 		Mx = X;
 		My = Y;
 		bPointer = true;
@@ -2281,6 +2331,7 @@ namespace SeaAdmiral
 		int Raided = 0; // (1 his ships, 2 theirs)
 		for (const Stand& S : Ships)
 			if (const Piece* P = Find(S.Piece); P && S.bShown && S.bRaided && Raided != 1) Raided = P->bMine ? 1 : 2;
+		bRaided = Raided != 0;
 		if (bLeap && !Raided) bLeapRaid = false;
 		if (bLeap && Raided && !bLeapRaid)
 		{
@@ -2315,10 +2366,19 @@ namespace SeaAdmiral
 		}
 		Utter();
 		while (!Said.empty() && Now - Said.back().Born > (Said.size() > 1 ? 7.0 + Said.back().Weight : 30.0)) Said.pop_back();
-		const bool bStill = Eye != View::Fleet && !bEnded && Asking == Question::None && Now - MovedAt > 2.6 && !bWaiting;
-		Shown = std::clamp(Shown + (bStill ? -Dt * 2.0 : Dt * 5.0), 0.0, 1.0);
+		// (the opening film holds till the battle itself calls: a gun, a ship made out in the dark, aircraft, a fleet that breaks off)
+		if (bOpening && (!Calm() || bRaided || Broken >= 0 || bOver || bEnded || Asking != Question::None || Now - OpenedAt > OpeningMost)) EndOpening();
+		const bool bStill = bOpening || (Eye != View::Fleet && !bEnded && Asking == Question::None && Now - MovedAt > 2.6 && !bWaiting);
+		Shown = std::clamp(Shown + (bOpening ? -Dt * 5.0 : bStill ? -Dt * 2.0 : Dt * 5.0), 0.0, 1.0);
+		// (the row "stepback": over his own fleet he may sit back too. The desk stays while something waits for him: a question, a
+		// pause, the plot, a drag, a tip not yet read, and an enemy made out in the dark while his own guns are silent)
+		const bool bRead = Tip >= 0 && Now - TipAt < TipReading, bWaits = Stealing() && Night.bSighted;
+		const bool bMayGo = bStepsAside && bBegun && Eye == View::Fleet && !bWaiting && !bOver && !bEnded && Asking == Question::None && PaceNow() > 0.0 && !bLarge && !bLeap && Veil <= 0.0
+			&& Armed == Wanted::None && !Left.bDown && !Right.bDown && !bRead && !bWaits;
+		Aside.Step(Dt, bHandled, bMayGo);
+		bHandled = false;
 		// (over the film the tray stays away till he goes for it: the picture's foot, or the whole desk of it once it is out)
-		const bool bFoot = Eye == View::Fleet || bLarge || (bPointer && My > H - (FootShown > 0.5 ? 118.0 : 58.0) && Mx < Small.At.X);
+		const bool bFoot = Eye == View::Fleet || bLarge || (bPointer && !bOpening && My > H - (FootShown > 0.5 ? 118.0 : 58.0) && Mx < Small.At.X);
 		FootShown = std::clamp(FootShown + (bFoot ? Dt * 6.0 : -Dt * 4.0), 0.0, 1.0);
 		Veil = std::clamp(Veil + (bLeap ? Dt * 5.0 : -Dt * 2.0), 0.0, 1.0);
 		// The knot of the rope: at their flag as they break off, at his as he does.
@@ -2447,7 +2507,7 @@ namespace SeaAdmiral
 		Inner& I = *In;
 		X /= I.Grow;
 		Y /= I.Grow;
-		if (Button != 0) return I.Down(Button, X, Y, false, false, false);
+		if (Button != 0 || I.bOpening || I.Aside.Away() > 0.5) return I.Down(Button, X, Y, false, false, false);
 		const Found F = I.At(X, Y);
 		const bool bWork = F.What == Under::Button || F.What == Under::Plate || I.bEnded || I.Asking != Question::None;
 		I.Down(0, X, Y, false, false, !bWork);
@@ -2551,6 +2611,24 @@ namespace SeaAdmiral
 	bool Desk::Closed() const { return In->bClosed; }
 	std::vector<std::string> Desk::TakeSounds() { return std::exchange(In->Sounds, {}); }
 	bool Desk::Waiting() const { return In->bWaiting && !In->bEnded; }
+
+	void Desk::OpensOnFilm(bool bDoes) { In->bOpensOnFilm = bDoes; }
+	bool Desk::Opening() const { return In->bOpening; }
+
+	void Desk::StepsAside(bool bDoes) { In->bStepsAside = bDoes; }
+	void Desk::Touched() { In->bHandled = true; }
+	double Desk::Away() const { return In->Aside.Away(); }
+
+	void Desk::OpeningDone()
+	{
+		Inner& I = *In;
+		if (!I.bOpening) return;
+		I.EndOpening();
+		I.bCommand = false;
+		I.bArrived = true;
+	}
+
+	bool Desk::TakeCommand() { return std::exchange(In->bCommand, false); }
 
 	void Desk::Knows(const std::vector<std::string>& Tips)
 	{

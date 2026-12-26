@@ -45,8 +45,8 @@ describe('the second round\'s picture steps say what the rules give', () => {
   it('Greece: the list ends with the aim, and the objectives page has its entry', () => {
     start('GRE');
     // (Quick building gives a small country money on its first day: the two rows on spending it stand before the empty ministries.)
-    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '4 TOWNS ARE WORTH BUILDING IN', 'NEXT AIM: NEW RESEARCH']);
-    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 4 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH');
+    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 TOWNS ARE WORTH BUILDING IN', 'NEXT AIM: NEW RESEARCH']);
+    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH');
     const entry = TC().page('goals').sections.find((s: { heading: string }) => s.heading.startsWith('NEXT AIM'));
     expect(entry.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
     expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', 'It runs to the end of August 1940 (12 months left).']);
@@ -64,7 +64,7 @@ describe('the second round\'s picture steps say what the rules give', () => {
   it('Finland: something can be paid for on the first day, and the list has five rows', () => {
     start('FIN');
     expect(todo()).toHaveLength(5);
-    expect(todo().slice(3)).toEqual(['NOTHING IS ON ORDER', '4 TOWNS ARE WORTH BUILDING IN']);
+    expect(todo().slice(3)).toEqual(['NOTHING IS ON ORDER', '2 TOWNS ARE WORTH BUILDING IN']);
     const p = TC().page('home');
     expect(p.title).toBe('BUILD  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939');
     says(p.title);
@@ -73,9 +73,13 @@ describe('the second round\'s picture steps say what the rules give', () => {
     const first = 'You raise the forces and run the towns and trade yourself.';
     expect(p.home.staff.line.startsWith(first)).toBe(true);
     says(first);
-    expect([p.home.towns[0].town, p.home.towns[0].size]).toEqual(['Helsinki', 'capital']);
-    expect([p.home.towns[0].best.label, p.home.towns[0].best.cost, p.home.towns[0].best.ok]).toEqual(['Market hall', 810, true]);
-    expect(p.home.towns[0].region).toBeGreaterThanOrEqual(0);
+    // (find 48 of the campaign playtest of 25 December 2026: the plan is offered from two buildings on)
+    const [plan, town] = p.home.towns;
+    expect([plan.region, plan.town, plan.size, plan.best.label, plan.best.cost, plan.best.ok]).toEqual([-1, "The staff's plan", 'one press, 2 towns', '2 buildings', 1620, true]);
+    says('as the first row "The staff\'s plan" with the kind "one press, 2 towns" and "2 buildings" for 1,620, and as the first town Helsinki, "capital", its building the market hall for 810, each with a lit BUILD');
+    expect([town.town, town.size]).toEqual(['Helsinki', 'capital']);
+    expect([town.best.label, town.best.cost, town.best.ok]).toEqual(['Market hall', 810, true]);
+    expect(town.region).toBeGreaterThanOrEqual(0);
   }, 60000);
 
   // (re-pinned with find 5 of the campaign playtest of 24 December 2026: the plan orders the best return first, and the
@@ -90,7 +94,7 @@ describe('the second round\'s picture steps say what the rules give', () => {
     says(`"${p.headline}"`);
     const row = p.home.towns[0];
     expect([row.region, row.town, row.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
-    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 3], ['22 buildings', 16780, 3]]);
+    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 3], ['22 buildings', 16780, 3], ['15 buildings, and so every month', 11770, 3]]);
     expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back ')).toBe(true);
     says('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back');
     expect(row.more[0].effect.startsWith('Up to half the treasury, in 17 towns: ')).toBe(true);

@@ -752,8 +752,8 @@ int main(int Argc, char** Argv)
 		else if (Name == "swimmers") { Ask.Swimmers = Value; }
 		else if (Name == "flyer") { Ask.Flyer = Value; }
 		else if (Name == "without") { Ask.Without = Value; }
-		else if (Name == "rides") { Ask.Rides = Value; }
 		else if (Name == "laid") { Ask.Laid = Value; }
+		else if (Name == "rides") { Ask.Rides = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	const int Super = static_cast<int>(Ask.Of("super", 2)), Wide = static_cast<int>(Ask.Of("wide", 1280)) * Super, High = static_cast<int>(Ask.Of("high", 720)) * Super;
@@ -856,6 +856,18 @@ int main(int Argc, char** Argv)
 		return 1;
 	}
 	const double ShipX = EyeX0 + Went * std::cos(Head) + std::cos(Facing) * Away + std::sin(Facing) * Aside, ShipY = EyeY0 + Went * std::sin(Head) + std::sin(Facing) * Away - std::cos(Facing) * Aside;
+	LightFire Crews; // (her light guns; "flyer=FILE", a model as "men" are, is the plane they fire at)
+	Hull Plane;
+	if (bShip)
+	{
+		Crews.Play(Ask, Her, Ask.Of("burnt", 60.0));
+		Crews.Lay(Her);
+		if (!Ask.Flyer.empty() && !ReadMen(Ask.Flyer, Plane))
+		{
+			std::printf("the plane cannot be read\n");
+			return 1;
+		}
+	}
 	// She rides the sea that is drawn ("hullsea=1"): run in from half a minute before, in steps like the game's. "rides=FILE" with
 	// "until=": every frame of a film from now to then ("fps") is written there and nothing drawn; with "frame=": that one is read.
 	HullSea::Ship Rides;
@@ -871,18 +883,6 @@ int main(int Argc, char** Argv)
 		for (const Hull::Corner& C2 : Her.Corners) { At.insert(At.end(), { -C2.At.x, -C2.At.y, C2.At.z }); }
 		const ShipDecks::Grid Decks = ShipDecks::Of(At.data(), Her.Corners.size(), Her.Index.data(), Her.Index.size());
 		HullWash::Take(Decks, Rides.Stem, Rides.Waterline, Sided);
-	}
-	LightFire Crews; // (her light guns; "flyer=FILE", a model as "men" are, is the plane they fire at)
-	Hull Plane;
-	if (bShip)
-	{
-		Crews.Play(Ask, Her, Ask.Of("burnt", 60.0));
-		Crews.Lay(Her);
-		if (!Ask.Flyer.empty() && !ReadMen(Ask.Flyer, Plane))
-		{
-			std::printf("the plane cannot be read\n");
-			return 1;
-		}
 	}
 	{
 		// (the men in the water ride the waves that are drawn)
