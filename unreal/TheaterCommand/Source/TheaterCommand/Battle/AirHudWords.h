@@ -48,6 +48,14 @@ namespace AirHudWords
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
 		bool bFalling = false, int ShipsAblaze = 0);
 
+	/**
+	 * A line of the after card with its long lists of squadrons cut short: "the A, the B, the C and 8 more came late to the
+	 * rendezvous". Names: the squadrons as the battle calls them; a list is told by them, for a name may hold a comma of its
+	 * own ("10th Guards Fighter Aviation Division, 4th Regiment"). A list of up to Most + 1 stays whole. (A Soviet raid of 2,450
+	 * aircraft on Berlin wrote seventeen lines of names, and the card ran off the screen with its CONTINUE button.)
+	 */
+	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most = 3);
+
 	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
 	std::string ChanceLine(double Card, double Now);
 

@@ -200,7 +200,9 @@ namespace
 		};
 		Walk(Arms, Today, "");
 		// (an army that has guns of its own today keeps them its own)
-		for (const char* List : { "rifle", "mg", "smg" })
+		// (submachine guns are today's: the player liked the old ones better, 26 December 2026)
+		Check(!Arms["byNation"].Has("smg") && !Arms["land"].Has("smgCue"), "submachine guns as they were");
+		for (const char* List : { "rifle", "mg" })
 			for (const std::string& Army : Today["byNation"][List].Keys)
 				if (Army[0] != '_') Check(Arms["byNation"][List].Has(Army.c_str()) || Arms["byNation"][List].Has("*"), std::string("byNation.") + List + " has no row for " + Army);
 

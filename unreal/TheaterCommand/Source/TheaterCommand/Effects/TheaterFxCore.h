@@ -447,6 +447,7 @@ namespace TheaterFx
 		double FilmFree = -1.0; // (how far beside its seat it still hangs over flames, metres; under 0: twice FilmReach)
 		Vec FilmSeat, FilmSeatGoes; // (and how fast that seat goes on from under it: a ship's that burns along her length, ShipFireMove)
 		Vec FilmLean;
+		Vec FilmBeam; // (LayColumn, water off a ship's side: the way out from her plates, and how far, in halves of its own width, it stands further out to an eye that looks along her: BowSpray)
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
 		Vec FilmWay;
@@ -577,6 +578,10 @@ namespace TheaterFx
 		 * toward Out and then blown down the wind.
 		 * False, and nothing drawn, without the film (SetFilmWater). */
 		bool BowSpray(double Now, const Vec& At, const Vec& Out, const Vec& Goes, double Top);
+		/** The smaller sheet where a wave strikes a ship's side (Battle/FleetSpray::Sides says when and how high): three pieces of
+		 * the filmed water, wider than they are high, side by side along her plates at At, thrown off them toward Out and then
+		 * left behind as she goes on by Goes. False, and nothing drawn, without the film (SetFilmWater). */
+		bool SideSpray(double Now, const Vec& At, const Vec& Out, const Vec& Goes, double Top);
 		/** Water flung up by a shell that missed, coming down on a ship (Battle/SeaDeluge says where, when and how much): After
 		 * seconds from now it breaks at At, a point on her deck, and splashes up Top metres, going on with her by Goes (metres
 		 * a second). False, and nothing drawn, without the fling's film (SetFilmFling). */

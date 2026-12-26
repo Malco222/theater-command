@@ -97,6 +97,8 @@ private:
 	/** The land under the board on the map, as runs of it (x, y, width in the map's own units), made once a battle. */
 	mutable TArray<FVector> MapLand;
 	mutable const void* MapLandOf = nullptr;
+	/** (The plainer screen) Which page of his squadrons' cards the foot shows, where three rows cannot hold them all. */
+	mutable int32 CardPage = 0;
 	/** Where the foot of the screen begins, and the column at its right: no tag, line or note goes there. */
 	struct FFoot
 	{

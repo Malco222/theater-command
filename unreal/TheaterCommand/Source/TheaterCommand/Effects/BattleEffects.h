@@ -109,6 +109,9 @@ public:
 	 * at the most (TheaterFx::Battle::BowSpray). Goes: her velocity, world units a second. Filmed water, so nothing is drawn
 	 * where HasFilmWater is false. */
 	void BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
+	/** The smaller sheet where a wave strikes a ship's side at WorldAt, thrown off her plates toward Out, TopMetres high
+	 * (TheaterFx::Battle::SideSpray). Goes: her velocity, world units a second. Nothing where HasFilmWater is false. */
+	void SideSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
 	/** Water flung up by a shell that missed, coming down on a ship's deck at WorldAt AfterSeconds from now and splashing up
 	 * TopMetres there (TheaterFx::Battle::WaterAboard; Battle/SeaDeluge). Goes: her velocity, world units a second. Nothing
 	 * is drawn without the fling's film (-TheaterSeaFling=1). */

@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Battle/FleetSpray.h"
+#include "Battle/HullSea.h"
 #include "Templates/UniquePtr.h"
 
 #include <vector>
 
 class AAirStage;
 class FBattleEffects;
+class FHullSeaScene;
 namespace SeaShow
 {
 	struct Field;
@@ -41,9 +43,11 @@ public:
 	static void Open(TUniquePtr<FHeavyWeather>& Held, bool bSpray, bool bGale, uint64 Seed);
 
 	/** LayAndSteer's hook, for every ship of every step: on the first ship of a step, the step itself (every ship of the
-	 * show, the eye, the wind; the sheets thrown, sent to the kit). Nothing without the spray made, or without a kit. */
+	 * show, the eye, the wind; the sheets thrown, sent to the kit). Nothing without the spray made, or without a kit. Waves:
+	 * the sea that carries the ships (the row "hullsea"), or null: each wave of it that struck a side hard throws a smaller
+	 * sheet there (FleetSpray's Sides). This is the one place that takes those hits from it. */
 	static void Ship(TUniquePtr<FHeavyWeather>& Held, FBattleEffects* Kit, const SeaShow::Show& Show, const SeaShow::ShipOut& Ship, double UnitsPerMetre, double Now,
-	                 bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong);
+	                 bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong, FHullSeaScene* Waves);
 
 	/** OpenOn's hook for ice: the frost of the battle's field (its latitude, longitude and month), its wind and where it
 	 * blows from (radians), from the battle's opening (BeginT) set on the stage, and said. */
@@ -62,6 +66,8 @@ private:
 	FleetSpray::Spray Core;
 	std::vector<FleetSpray::Hull> Hulls;
 	std::vector<FleetSpray::Call> Calls;
+	std::vector<HullSea::Hit> Hits;
+	std::vector<FleetSpray::Blow> Struck;
 	double SteppedAt = -1.0e9;
-	void Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong);
+	void Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong, FHullSeaScene* Waves);
 };

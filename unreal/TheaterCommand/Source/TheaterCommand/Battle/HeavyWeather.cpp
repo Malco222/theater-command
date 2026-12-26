@@ -1,6 +1,7 @@
 #include "Battle/HeavyWeather.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/HullSeaScene.h"
 #include "Battle/SeaDeluge.h"
 #include "Battle/SeaShow.h"
 #include "Battle/ShipIce.h"
@@ -48,7 +49,7 @@ void FHeavyWeather::Open(TUniquePtr<FHeavyWeather>& Held, bool bSpray, bool bGal
 }
 
 void FHeavyWeather::Ship(TUniquePtr<FHeavyWeather>& Held, FBattleEffects* Kit, const SeaShow::Show& Show, const SeaShow::ShipOut& Ship, double UnitsPerMetre, double Now,
-                         bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong)
+                         bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong, FHullSeaScene* Waves)
 {
 	(void)Ship;
 	if (!Held || !Kit)
@@ -58,11 +59,11 @@ void FHeavyWeather::Ship(TUniquePtr<FHeavyWeather>& Held, FBattleEffects* Kit, c
 	if (Now != Held->SteppedAt)
 	{
 		Held->SteppedAt = Now;
-		Held->Step(Kit, Show, UnitsPerMetre > 0.0 ? UnitsPerMetre : 100.0, Now, bSkip, bOnWater, DrawnLong);
+		Held->Step(Kit, Show, UnitsPerMetre > 0.0 ? UnitsPerMetre : 100.0, Now, bSkip, bOnWater, DrawnLong, Waves);
 	}
 }
 
-void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong)
+void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong, FHullSeaScene* Waves)
 {
 	using namespace HeavyWeatherParts;
 	// Every ship of the show as the spray sees her: today's table ride (step 5's look ride drops in here), the still face
@@ -82,8 +83,8 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 		H.Speed = S.Speed;
 		H.Heave = S.Heave - S.Dived;
 		H.Pitch = S.SeaPitch;
-		H.WaterAtStem = 0.0;
-		H.bTableRide = true;
+		H.WaterAtStem = S.StemSea;
+		H.bTableRide = !Show.Ridden() || S.Class == "ss"; // (carried by the waves, the row hullsea: how often she meets them is in her pitch)
 		H.bThrows = S.bShown && (S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping) && (S.Class != "ss" || S.Dive.empty() || S.Dive == "surfaced");
 	}
 	FleetSpray::Wind W;
@@ -93,6 +94,16 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 	// (the filmed sheet where the kit has its film of water, else the kit's low spurts)
 	Core.SetSprayRow(Kit->HasFilmWater());
 	Core.Step(Now, Hulls, Show.Eye.X, Show.Eye.Y, W, bSkip, Calls);
+	if (Waves)
+	{
+		Waves->TakeHits(Hits);
+		Struck.clear();
+		for (const HullSea::Hit& Is : Hits)
+		{
+			Struck.push_back(FleetSpray::Blow{ Is.Key, Is.Hand, Is.X, Is.Y, Is.Z, Is.OutX, Is.OutY, Is.Along, Is.Strength, Is.Rise });
+		}
+		Core.Sides(Now, Hulls, Struck, bSkip, Calls);
+	}
 	const double U = UnitsPerMetre;
 	for (const FleetSpray::Call& C : Calls)
 	{
@@ -102,6 +113,9 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 		{
 		case FleetSpray::Row::Sheet:
 			Kit->BowSpray(At, Way, World(C.GoesX, C.GoesY, 0.0, U), static_cast<float>(C.Top));
+			break;
+		case FleetSpray::Row::Side:
+			Kit->SideSpray(At, Way, World(C.GoesX, C.GoesY, 0.0, U), static_cast<float>(C.Top));
 			break;
 		case FleetSpray::Row::SeaSpurt:
 		{

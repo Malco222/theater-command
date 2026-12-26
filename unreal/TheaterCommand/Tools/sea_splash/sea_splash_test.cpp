@@ -482,6 +482,58 @@ namespace
 			std::to_string(Most) + " together, " + Said("from %.2f s, all of them at %.2f s", First * Step, Full * Step) + Said(", gone at %.1f s, highest picture %.1f m", Last * Step, Up));
 		Check("bow spray: goes on with her and falls back along her side, never across her bow", Ahead < 3.0 && Astern > 4.0 && Aside > -1.0,
 			Said("%.1f m before her stem, %.1f m behind it", Ahead, Astern));
+		// (an eye before her bow looks along her side: there each piece moves out as it comes clear of her, so that her plates do
+		// not cut it at a ruled line)
+		Battle Kit;
+		Begin(Kit, Recipe, true);
+		Kit.BowSpray(0.0, Stem, Out, Goes, Top);
+		auto MeanOut = [&Kit](double Now, const Vec& From)
+		{
+			const std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(From, Vec(14.0 * Now, 0.0, 6.0))));
+			double Sum = 0.0;
+			for (const Column& C : All)
+			{
+				Sum += C.Foot().Y;
+			}
+			return Sum / std::max<double>(1.0, static_cast<double>(All.size()));
+		};
+		const double Early = MeanOut(0.3, Vec(180.0, 20.0, 8.0)) - MeanOut(0.3, Vec(4.2, 160.0, 8.0));
+		const double Late = MeanOut(2.0, Vec(180.0, 20.0, 8.0)) - MeanOut(2.0, Vec(28.0, 160.0, 8.0));
+		Check("bow spray: clear of her plates to an eye that looks along her", std::fabs(Early) < 0.5 && Late > 0.8, Said("%.2f m further out at first, %.2f m at two seconds", Early, Late));
+	}
+
+	/** The smaller sheet where a wave strikes a ship's side (SideSpray, the rows seaspray and hullsea together). */
+	void CheckSide(const FxLamps::JsonRecipe& Recipe)
+	{
+		Battle Off, On;
+		Begin(Off, Recipe, false);
+		Begin(On, Recipe, true);
+		// (off her port side as she runs along X at 14 metres a second)
+		const Vec Side(0.0, 6.0, 0.0), Out(0.0, 1.0, 0.0), Goes(14.0, 0.0, 0.0);
+		constexpr double Top = 4.0;
+		const bool bOff = Off.SideSpray(0.0, Side, Out, Goes, Top), bNone = On.SideSpray(0.0, Side, Out, Goes, 0.0), bLaid = On.SideSpray(0.0, Side, Out, Goes, Top);
+		const Battle::View Eye = Looking(Vec(0.0, 120.0, 10.0), Vec(0.0, 0.0, 4.0));
+		int Most = 0, Last = 0;
+		double Up = 0.0, With = 0.0, Inboard = 1e9, Outboard = -1e9;
+		for (int Frame = 0; Frame < 360; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye));
+			Most = std::max(Most, static_cast<int>(All.size()));
+			Last = All.empty() ? Last : Frame;
+			for (const Column& C : All)
+			{
+				Up = std::max(Up, C.Head().Z);
+				Inboard = std::min(Inboard, C.Foot().Y - Side.Y);
+				Outboard = std::max(Outboard, C.Foot().Y - Side.Y);
+				With = std::max(With, C.Foot().X);
+			}
+		}
+		const double Gone = Last * Step;
+		Check("side spray: nothing without the film, nor a sheet of no height", !bOff && !bNone && bLaid && Off.Draw(1.0, Eye) == 0);
+		Check("side spray: five pieces, over within four seconds", Most == 5 && Gone > 0.8 && Gone < 4.0, std::to_string(Most) + " pieces, " + Said("gone at %.1f s, highest picture %.1f m", Gone, Up));
+		Check("side spray: off her plates and never through them, and left behind as she goes on", Inboard > -0.5 && Outboard > 0.5 && Outboard < Top && With < 0.9 * Goes.X * Gone + 1.2 * Top,
+			Said("%.1f to %.1f m out from her side, ", Inboard, Outboard) + Said("%.0f m along while she goes %.0f", With, Goes.X * Gone));
 	}
 
 	void CheckLens(const FxLamps::JsonRecipe& Recipe)
@@ -641,6 +693,7 @@ int main(int Count, char** Words)
 	}
 	CheckSalvo(Recipe);
 	CheckAboard(Recipe);
+	CheckSide(Recipe);
 	CheckBow(Recipe);
 	CheckLens(Recipe);
 	CheckOthers(Recipe);

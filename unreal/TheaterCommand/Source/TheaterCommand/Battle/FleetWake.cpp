@@ -157,6 +157,16 @@ namespace FleetWake
 		return Of.Rake >= 0.0 ? std::min(Of.Rake, 0.1 * Of.Long) : 0.034 * Of.Long;
 	}
 
+	double SternAft(const Ship& Of)
+	{
+		return 0.98 * Of.Long - StemAft(Of);
+	}
+
+	double WashOut(double Beam)
+	{
+		return 1.9 + 0.08 * Beam;
+	}
+
 	double BowRise(double Speed, double Made)
 	{
 		// (a share of the height her speed would lift water to: a destroyer's at 30 knots some two and a half metres) [EST]
@@ -278,6 +288,19 @@ namespace FleetWake
 		}
 		Out.Reach = F(Reach);
 		return Out;
+	}
+
+	double SideRise(const Ship& Of, double X)
+	{
+		By Her;
+		Her.Long = Of.Long;
+		Her.Beam = Of.Beam;
+		Her.Speed = Of.Speed;
+		Her.Made = Of.Made;
+		Her.Rake = StemAft(Of);
+		Her.X = X + Her.Rake;
+		const Lane In = LaneBy(Her);
+		return std::max(static_cast<double>(In.Along), 0.86 * In.Swell);
 	}
 
 	namespace
@@ -601,6 +624,10 @@ namespace FleetWake
 		if (Shared && Shared->bKept)
 		{
 			return; // (tracks, boils and oil are few: they are drawn afresh in each picture)
+		}
+		for (const Ship& One : Of.Ships)
+		{
+			LayWash(One, In);
 		}
 		for (const Track& One : Of.Tracks)
 		{
@@ -1084,6 +1111,104 @@ namespace FleetWake
 				if (Drew[1] >= 0)
 				{
 					Into.Touch(XFrom + Drew[0], Iy, XFrom + Drew[1], Iy);
+				}
+			}
+		}
+	}
+
+	void Window::LayWash(const Ship& Of, Strip& Into)
+	{
+		if (Of.Wash.size() != 2 || Cell > 1.6)
+		{
+			return; // (a point of the broad picture is wider than all of it)
+		}
+		// Told in her own way: aft of where her stem meets the water, and out from her side.
+		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across, Stern = SternAft(Of), Fore = 0.5 * Of.Long - StemAft(Of), Pad = 9.0 + 0.1 * Of.Beam, Past = std::max(2.6 * WashOut(Of.Beam), 3.0); // (Past: how far ahead of her stem and astern of her it still shows)
+		const double HeadX = Of.X + Of.AheadX * Fore, HeadY = Of.Y + Of.AheadY * Fore, Wide = 0.5 * Of.Beam + Pad;
+		const double Round = Of.Long + Pad + Past;
+		if (Of.X + Round < West || Of.X - Round > West + Across || Of.Y + Round < South || Of.Y - Round > South + Across)
+		{
+			return;
+		}
+		// (her half breadth, a metre apart)
+		const int Metres = static_cast<int>(Stern) + 2;
+		std::vector<float> Halves(static_cast<size_t>(Metres) + 1);
+		for (int K = 0; K <= Metres; ++K)
+		{
+			Halves[static_cast<size_t>(K)] = static_cast<float>(HullHalf(Of.Long, Of.Beam, K));
+		}
+		const float Reaches = static_cast<float>(WashOut(Of.Beam)), Per = static_cast<float>((SidePlaces - 1) / Stern), Last = static_cast<float>(Stern);
+		const double Cx[4] = { Past, Past, -Stern - Past, -Stern - Past }, Cy[4] = { -Wide, Wide, -Wide, Wide };
+		double LowY = 1.0e18, HighY = -1.0e18;
+		for (int K = 0; K < 4; ++K)
+		{
+			const double Y = HeadY + Of.AheadY * Cx[K] - Of.AheadX * Cy[K];
+			LowY = std::min(LowY, Y);
+			HighY = std::max(HighY, Y);
+		}
+		const int Y0 = std::max(Into.From, static_cast<int>(std::floor((LowY - South) / Cell))), Y1 = std::min(Into.To - 1, static_cast<int>(std::ceil((HighY - South) / Cell)));
+		for (int Iy = Y0; Iy <= Y1; ++Iy)
+		{
+			// (where this row runs through the rectangle about her: Back = B0 + B1 x, Side = S0 + S1 x, x metres from the picture's west edge)
+			const double Py = South + (Iy + 0.5) * Cell - HeadY, Px = West + 0.5 * Cell - HeadX;
+			const double B0 = -(Px * Of.AheadX + Py * Of.AheadY), B1 = -Of.AheadX, S0 = Px * Of.AheadY - Py * Of.AheadX, S1 = Of.AheadY;
+			double From = 0.0, To = Across;
+			auto Cut = [&From, &To](double At, double Goes, double Least, double Most)
+			{
+				if (std::fabs(Goes) < 1e-9)
+				{
+					if (At < Least || At > Most)
+					{
+						To = -1.0;
+					}
+					return;
+				}
+				const double A = (Least - At) / Goes, B = (Most - At) / Goes;
+				From = std::max(From, std::min(A, B));
+				To = std::min(To, std::max(A, B));
+			};
+			Cut(B0, B1, -Past, Stern + Past);
+			Cut(S0, S1, -Wide, Wide);
+			const int X0 = static_cast<int>(std::ceil(From / Cell)), X1 = std::min(Points - 1, static_cast<int>(std::floor(To / Cell)));
+			if (To < From || X0 > X1)
+			{
+				continue;
+			}
+			Into.Touch(X0, Iy, X1, Iy);
+			const size_t Row = static_cast<size_t>(Iy) * static_cast<size_t>(Points);
+			for (int Ix = X0; Ix <= X1; ++Ix)
+			{
+				const float At = static_cast<float>(Ix * Cell), Back = static_cast<float>(B0) + static_cast<float>(B1) * At, Side = static_cast<float>(S0) + static_cast<float>(S1) * At;
+				const float Held = std::clamp(Back, 0.0f, Last);
+				const int M = std::min(static_cast<int>(Held), Metres - 1);
+				const float Half = Halves[static_cast<size_t>(M)] + (Halves[static_cast<size_t>(M) + 1] - Halves[static_cast<size_t>(M)]) * (Held - static_cast<float>(M));
+				const float Ends = Back - Held, Out = std::sqrt(std::max(std::fabs(Side) - Half, 0.0f) * std::max(std::fabs(Side) - Half, 0.0f) + Ends * Ends);
+				if (std::fabs(Side) < Half - 1.2f)
+				{
+					continue; // (under her)
+				}
+				// (ahead of her stem and astern of her the two sides' water runs together)
+				const float Starboard = std::clamp(0.5f + 0.5f * Side / std::max(Half, 1.5f), 0.0f, 1.0f);
+				const SideWash &Port = Of.Wash[0], &Right = Of.Wash[1];
+				const float P = Held * Per;
+				const int K = std::min(static_cast<int>(P), SidePlaces - 2);
+				const float F = P - static_cast<float>(K);
+				auto Read = [K, F, Starboard](const float (&A)[SidePlaces], const float (&B)[SidePlaces]) { return (A[K] + (A[K + 1] - A[K]) * F) * (1.0f - Starboard) + (B[K] + (B[K + 1] - B[K]) * F) * Starboard; };
+				const size_t I = Row + static_cast<size_t>(Ix);
+				const float Far = Out / Reaches;
+				if (Far < 2.6f)
+				{
+					Up[I] += Read(Port.Up, Right.Up) * std::exp(-Far * Far);
+				}
+				const float New = Read(Port.Fresh, Right.Fresh), Left = Read(Port.Old, Right.Old);
+				if (New + Left > 0.03f)
+				{
+					// (its edge wanders by the place on the water, so that it lies there while she goes on)
+					const float Wx = static_cast<float>(West + (Ix + 0.5) * Cell - 1024.0 * std::floor(West / 1024.0)), Wy = static_cast<float>(South + (Iy + 0.5) * Cell - 1024.0 * std::floor(South / 1024.0));
+					const float Rag = 0.6f * Wander(Wx * 0.37f, Wy * 0.37f, 207) + 0.4f * Wander(Wx * 1.1f, Wy * 1.1f, 208);
+					const float Broad = 0.5f + 3.6f * std::sqrt(New) * (0.25f + 1.2f * Rag), Thin = 1.4f + 5.0f * Rag;
+					Fresh[I] = std::max(Fresh[I], 0.78f * New * Slope(Broad, 0.25f * Broad, Out) * (0.45f + 0.75f * Rag));
+					Old[I] = std::max(Old[I], 0.72f * Left * Slope(Thin, 0.3f * Thin, Out) * (0.5f + 0.7f * Rag));
 				}
 			}
 		}

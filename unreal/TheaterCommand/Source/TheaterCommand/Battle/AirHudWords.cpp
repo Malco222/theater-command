@@ -403,6 +403,7 @@ namespace AirHudWords
 			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
 			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer. A click on any aircraft or ship does the same." },
 			{ "map", "Show or hide the small map of the sky." },
+			{ "cards", "Show the next of your squadrons' cards. There are more than fit here at once." },
 			{ "speed:0", "Stop the clock. You can look round and give orders while it stands." },
 			{ "speed:0.5", "Half pace, for the thick of the fight." },
 			{ "speed:1", "The battle's own pace." },
@@ -413,5 +414,51 @@ namespace AirHudWords
 			if (Action == One.Action) return One.Says;
 		}
 		return std::string();
+	}
+
+	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most)
+	{
+		struct Span
+		{
+			size_t From = 0, To = 0;
+		};
+		// (each squadron named in the line, "the" with it: at each place the longest name that stands there)
+		std::vector<Span> Named;
+		const auto Letter = [&Line](size_t At) { return At < Line.size() && std::isalnum(static_cast<unsigned char>(Line[At])) != 0; };
+		for (size_t At = 0; At < Line.size();)
+		{
+			size_t Long = 0;
+			if (At == 0 || !Letter(At - 1))
+			{
+				const size_t Word = Line.compare(At, 4, "the ") == 0 ? 4 : 0;
+				for (const std::string& Name : Names)
+				{
+					if (Name.size() + Word > Long && !Name.empty() && Line.compare(At + Word, Name.size(), Name) == 0 && !Letter(At + Word + Name.size())) Long = Name.size() + Word;
+				}
+			}
+			if (Long > 0) Named.push_back({ At, At + Long });
+			At += std::max<size_t>(1, Long);
+		}
+		// (and each run of them with nothing but a comma or an "and" between)
+		std::string Out;
+		size_t Told = 0;
+		for (size_t K = 0; K < Named.size();)
+		{
+			size_t End = K + 1;
+			while (End < Named.size())
+			{
+				const std::string Between = Line.substr(Named[End - 1].To, Named[End].From - Named[End - 1].To);
+				if (Between != ", " && Between != " and ") break;
+				++End;
+			}
+			const size_t Run = End - K, Kept = static_cast<size_t>(std::max(1, Most));
+			if (Run > Kept + 1)
+			{
+				Out += Line.substr(Told, Named[K + Kept - 1].To - Told) + " and " + std::to_string(Run - Kept) + " more";
+				Told = Named[End - 1].To;
+			}
+			K = End;
+		}
+		return Out + Line.substr(Told);
 	}
 }
