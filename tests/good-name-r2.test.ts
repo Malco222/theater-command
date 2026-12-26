@@ -606,10 +606,27 @@ describe('Your word follows you: allies who notice', () => {
     expect([A.callMonth(g), A.callMonth(plain)]).toEqual([true, true]);
     const l = M.council(g).letters!.find((x) => x.call)!, p = M.council(plain).letters!.find((x) => x.call)!;
     expect(A.callWords(plain, p)).toMatch(/^I /);
-    expect(A.callWords(g, l)).toBe(`Your last word to me was not kept. ${A.callWords(plain, p)}`);
+    expect(A.callWords(g, l)).toBe(`You have let me down before. ${A.callWords(plain, p)}`);
+    // (A word he has kept to it since makes that good: a pretend America broke one promise to China, sent the money of the
+    // next, and would have read "let me down" for two years more.)
+    const mended = clone(g);
+    N.note(mended, 'answered', ['GER']);
+    expect([A.letDown(g, 'GER'), A.letDown(mended, 'GER'), A.letDown(plain, 'GER')]).toEqual([true, false, false]);
+    expect(A.callWords(mended, M.council(mended).letters!.find((x) => x.call)!)).toBe(A.callWords(plain, p));
     expect(M.answerLetter(plain, p.id, true)).toBe('You give your word. Germany counts on you.');
     expect(M.answerLetter(g, l.id, true)).toBe('You give your word again. Germany will believe it when it sees your army.');
     expect(M.council(g).pledges.at(-1)).toMatchObject({ by: 'ITA', to: 'GER', call: 1 });
+  });
+  it('a country at war with the one he went to war beside thinks no better of him for it', () => {
+    // (A pretend Yugoslavia went to war with Hungary beside the Soviet Union, and Germany, at war with Moscow, thought 2
+    // better of Yugoslavia for it: "You went to war for the Soviet Union" stood among its reasons, in green.)
+    const g = seat(italy), was = { FRA: v(g, 'FRA'), SWE: v(g, 'SWE') };
+    N.note(g, 'came', ['GER']);
+    expect([atWar(g, 'FRA', 'GER'), atWar(g, 'ITA', 'FRA'), atWar(g, 'SWE', 'GER')]).toEqual([true, false, false]);
+    expect(v(g, 'FRA')).toBe(was.FRA);
+    expect(N.viewOf(g, 'FRA').why.some((x) => x.kind === 'came')).toBe(false);
+    expect(v(g, 'SWE')).toBeGreaterThan(was.SWE);
+    expect(N.viewOf(g, 'SWE').why.some((x) => x.kind === 'came')).toBe(true);
   });
   it('a word he kept is news, as a broken one always was', () => {
     // (A pretend Britain took Prome when China called, and read nothing of it. One that never came read "You broke your word
@@ -803,6 +820,19 @@ describe('Your word follows you: allies who notice', () => {
     expect(said(cut)).toBe('at all');
     // No second letter while this one waits, and none for four months after.
     expect(A.callMonth(g)).toBe(false);
+    // (Switched off with the call on his table, the letter goes with the book: in a pretend Britain's war it stayed, and lapsed
+    // two months on into "China called on you for help, and you never answered. Other countries have heard of it.")
+    const off = clone(g);
+    expect(N.setGoodName(off, false)).toBe(true);
+    expect([off.goodname, off.council?.letters]).toEqual([undefined, undefined]);
+    expect(tableRow(off)).toBeNull();
+    // (And one left in a war where the switch is off, by whatever road, goes at the month's close without a word.)
+    const stale = clone(g);
+    delete stale.flags.goodname; delete stale.goodname;
+    stale.turn = l.until;
+    M.judge(stale);
+    expect([stale.goodname, stale.council?.letters?.filter((x) => x.call) ?? []]).toEqual([undefined, []]);
+    expect(stale.headlines.filter((h) => /waited for your answer|takes back its letter/.test(h.head ?? ''))).toEqual([]);
     // Count on me: a promise like any other.
     const yes = clone(g);
     expect(A.answerCall(yes, M.council(yes).letters!.find((x) => x.call)!, true)).toBe('You give your word. Germany counts on you.');

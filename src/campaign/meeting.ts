@@ -1268,6 +1268,8 @@ export function judge(g: Game): void {
   if (void_.size && B.letters) B.letters = B.letters.filter((l) => !(l.due && void_.has(l.nat) && !B.pledges.some((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat)));
   B.pledges = B.pledges.filter((v) => !v.end || g.turn - (v.ended ?? 0) < M.memory);
   B.letters = (B.letters ?? []).filter((l) => {
+    // (A call belongs to the switch goodname. Left in a war where that is off, it goes without a word and writes no book.)
+    if (l.call && !nameOn(g)) return false;
     // (A letter the war has overtaken is taken back, and no answer to it is no fault of his.)
     const gone = askGone(g, l);
     if (gone) {
