@@ -45,9 +45,14 @@ namespace SeaClosing
 		 * throw it this high (metres). [EST] */
 		constexpr double Stretch = 2.7, Turn = 1.05;
 		constexpr float Least = 0.35f;
-		/** The sea before what of her faces straight ahead counts as coming up her this fast (metres a second) for each square of a
-		 * metre a second she has on: a bow wave stands as high as her way squared. [EST] */
+		/** The sea before what of her faces the way she goes counts as coming up her this fast (metres a second) for each square of a
+		 * metre a second she makes: a bow wave stands as high as her way squared. [EST] */
 		constexpr double Pushes = 0.09;
+		/** So fast it is a whole bow wave: how much less of it there is a net's cell further out, for how many cells, how quickly it
+		 * comes (seconds), for it runs before her and is under her in a moment, and how high it stands (metres). [EST] */
+		constexpr double Whole = 1.6;
+		constexpr float RunsOut = 0.17f, RamsIn = 0.07f, RamsUp = 1.2f;
+		constexpr int RunsFor = 5;
 		/** How far aft of where she broke her rest shows its open end to the sea (metres). */
 		constexpr double OpenEnd = 1.8;
 		/** The net turns with her once she lies so far across it (the sine of it), as long as she lies so level that she has a way (the cosine). */
@@ -67,12 +72,13 @@ namespace SeaClosing
 		}
 		const int Every = std::max(1, static_cast<int>(std::lround(1.0 / Of.Cell)));
 		const float Step = static_cast<float>(Every * Of.Cell);
-		auto Put = [&Out](double X, double Y, double Z, float FacesAhead, float FacesUp)
+		auto Put = [&Out](double X, double Y, double Z, float FacesAhead, float FacesRight, float FacesUp)
 		{
 			Out.Ahead.push_back(static_cast<float>(-X));
 			Out.Right.push_back(static_cast<float>(-Y));
 			Out.Up.push_back(static_cast<float>(Z));
 			Out.FacesAhead.push_back(FacesAhead);
+			Out.FacesRight.push_back(FacesRight);
 			Out.FacesUp.push_back(FacesUp);
 		};
 		// Her decks and roofs, and the walls between two that lie at different heights.
@@ -87,16 +93,18 @@ namespace SeaClosing
 					continue;
 				}
 				const double X = Of.X0 + (C + 0.5) * Of.Cell, Y = Of.Y0 + (R + 0.5) * Of.Cell;
-				Put(X, Y, Here, 0.0f, 1.0f);
-				const float Before = TopAt(C - Every, R);
+				Put(X, Y, Here, 0.0f, 0.0f, 1.0f);
+				const float Bow = TopAt(C - Every, R), Starboard = TopAt(C, R - Every), Port = TopAt(C, R + Every);
 				float Low = Here;
-				for (const float Beside : { TopAt(C - Every, R), TopAt(C + Every, R), TopAt(C, R - Every), TopAt(C, R + Every) })
+				for (const float Beside : { Bow, TopAt(C + Every, R), Starboard, Port })
 				{
 					Low = Beside > ShipDecks::Grid::Nothing ? std::min(Low, Beside) : Low;
 				}
 				for (float Z = Here - Step; Z > Low + 0.5f * Step; Z -= Step)
 				{
-					Put(X, Y, Z, Before < Z ? 1.0f : 0.0f, 0.0f); // (a wall across her, if the deck before it is lower)
+					// (a wall faces the side on which the deck beside it is lower)
+					const bool bAhead = Bow < Z;
+					Put(X, Y, Z, bAhead ? 1.0f : 0.0f, bAhead ? 0.0f : (Starboard < Z ? 1.0f : 0.0f) - (Port < Z ? 1.0f : 0.0f), 0.0f);
 				}
 			}
 		}
@@ -129,11 +137,12 @@ namespace SeaClosing
 					bBottom = true;
 					for (double Y = -std::fabs(Right); Y < std::fabs(Left); Y += Step)
 					{
-						Put(X, Y, Z, 0.0f, -1.0f);
+						Put(X, Y, Z, 0.0f, 0.0f, -1.0f);
 					}
 				}
-				Put(X, std::fabs(Left), Z, Ahead(0, L, C), 0.0f);
-				Put(X, -std::fabs(Right), Z, Ahead(1, L, C), 0.0f);
+				const float OnLeft = Ahead(0, L, C), OnRight = Ahead(1, L, C);
+				Put(X, std::fabs(Left), Z, OnLeft, -std::sqrt(1.0f - OnLeft * OnLeft), 0.0f);
+				Put(X, -std::fabs(Right), Z, OnRight, std::sqrt(1.0f - OnRight * OnRight), 0.0f);
 				if (Z < 2.0)
 				{
 					Out.Out = std::max({ Out.Out, static_cast<double>(std::fabs(Left)), static_cast<double>(std::fabs(Right)) });
@@ -163,7 +172,7 @@ namespace SeaClosing
 		Lies.X = Is.Rest.At[0] - Lies.WayX * Along - Lies.WayY * Across;
 		Lies.Y = Is.Rest.At[1] - Lies.WayY * Along + Lies.WayX * Across;
 		const size_t Many = static_cast<size_t>(Lies.Down) * static_cast<size_t>(Lies.Over);
-		for (std::vector<float>* One : { &Lies.Fresh, &Lies.Old, &Lies.Up, &Meets, &Comes, &Spare, &Before })
+		for (std::vector<float>* One : { &Lies.Fresh, &Lies.Old, &Lies.Up, &Meets, &Comes, &Rams, &Spare, &Before })
 		{
 			One->assign(Many, 0.0f);
 		}
@@ -256,8 +265,10 @@ namespace SeaClosing
 		}
 	}
 
-	void Water::Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed, double Way)
+	void Water::Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed, double Bare)
 	{
+		const bool bPushes = Bare > 0.0 && Passed > 0.0 && Was.bBroken == Is.bBroken;
+		std::fill(Rams.begin(), Rams.end(), 0.0f);
 		std::fill(Meets.begin(), Meets.end(), 0.0f);
 		std::fill(Comes.begin(), Comes.end(), 0.0f);
 		const float Per = static_cast<float>(1.0 / Lies.Cell);
@@ -280,10 +291,22 @@ namespace SeaClosing
 			{
 				continue;
 			}
-			// (how squarely it goes into the sea with the way she has on: her bows, a wall, her deck as her bow goes under, her open end)
-			const bool bOpen = Is.bBroken && !bFore && A > Is.Cut - OpenEnd;
-			const double Meeting = Way <= 0.0 ? 0.0 : bOpen ? 1.0 : std::max(Hers.FacesAhead[K] * (Now.Ahead[0] * Lies.WayX + Now.Ahead[1] * Lies.WayY) + Hers.FacesUp[K] * (Now.Up[0] * Lies.WayX + Now.Up[1] * Lies.WayY), 0.0);
-			const float Near = 1.0f - static_cast<float>(std::fabs(Z) / Band), Rate = static_cast<float>((Passed > 0.0 ? std::fabs(Z0 - Z) / Passed : 0.0) + Pushes * Way * Way * Meeting), Fy = Y - static_cast<float>(R), Fx = X - static_cast<float>(C);
+			// (how fast it goes over the sea there, and how squarely into it: her bows, a wall, her deck as her bow goes under, the open
+			// end where she broke, and her side as she goes round)
+			double Push = 0.0;
+			if (bPushes)
+			{
+				const bool bOpen = Is.bBroken && !bFore && A > Is.Cut - OpenEnd;
+				const double Fa = bOpen ? 1.0 : Hers.FacesAhead[K], Fr = bOpen ? 0.0 : Hers.FacesRight[K], Fu = bOpen ? 0.0 : Hers.FacesUp[K];
+				double Makes[2], Into = 0.0;
+				for (int I = 0; I < 2; ++I)
+				{
+					Makes[I] = (Now.At[I] - Then.At[I] + (Now.Ahead[I] - Then.Ahead[I]) * A + (Now.Right[I] - Then.Right[I]) * S + (Now.Up[I] - Then.Up[I]) * U) / Passed;
+					Into += Makes[I] * (Now.Ahead[I] * Fa + Now.Right[I] * Fr + Now.Up[I] * Fu);
+				}
+				Push = Pushes * Bare * std::min(std::hypot(Makes[0], Makes[1]), 20.0) * std::clamp(Into, 0.0, 20.0);
+			}
+			const float Near = 1.0f - static_cast<float>(std::fabs(Z) / Band), Rate = static_cast<float>((Passed > 0.0 ? std::fabs(Z0 - Z) / Passed : 0.0) + Push), Ram = static_cast<float>(std::min(Push / Whole, 1.0)), Fy = Y - static_cast<float>(R), Fx = X - static_cast<float>(C);
 			const float Shares[4] = { (1.0f - Fy) * (1.0f - Fx), (1.0f - Fy) * Fx, Fy * (1.0f - Fx), Fy * Fx };
 			const size_t First = static_cast<size_t>(R * Lies.Over + C), At[4] = { First, First + 1, First + static_cast<size_t>(Lies.Over), First + static_cast<size_t>(Lies.Over) + 1 };
 			for (int I = 0; I < 4; ++I)
@@ -294,6 +317,7 @@ namespace SeaClosing
 					Meets[At[I]] = Has;
 					Comes[At[I]] = Rate;
 				}
+				Rams[At[I]] = std::max(Rams[At[I]], std::min(2.2f * Shares[I], 1.0f) * std::min(1.6f * Near, 1.0f) * Ram);
 			}
 		}
 		// (and a few metres out from her, less and less)
@@ -317,13 +341,28 @@ namespace SeaClosing
 				}
 			}
 		}
+		for (int Pass = 0; bPushes && Pass < RunsFor; ++Pass)
+		{
+			Spare = Rams;
+			for (int R = 1; R + 1 < Lies.Down; ++R)
+			{
+				const float* const Has = Spare.data() + R * Over;
+				float* const Runs = Rams.data() + R * Over;
+				for (int C = 1; C + 1 < Over; ++C)
+				{
+					const float Beside = std::max(std::max(Has[C - 1], Has[C + 1]), std::max(Has[C - Over], Has[C + Over]));
+					const float Askew = std::max(std::max(Has[C - Over - 1], Has[C - Over + 1]), std::max(Has[C + Over - 1], Has[C + Over + 1]));
+					Runs[C] = std::max(Runs[C], std::max(Beside - RunsOut, Askew - 1.41f * RunsOut));
+				}
+			}
+		}
 	}
 
 	void Water::Go(double Passed)
 	{
 		// (each point: what the sea throws white where it comes over her now; what is there already spreads and fades)
 		const float Dt = static_cast<float>(Passed), Clock = static_cast<float>(T - std::floor(T / 4096.0) * 4096.0), Cell = static_cast<float>(Lies.Cell), Runs = Dt / (Cell * Cell);
-		const float KeepNew = std::exp(-Dt / NewLasts), KeepOld = std::exp(-Dt / OldLasts), Sinks = std::exp(-Dt / 0.45f), Grows = 1.0f - std::exp(-Dt / Whitens);
+		const float KeepNew = std::exp(-Dt / NewLasts), KeepOld = std::exp(-Dt / OldLasts), Sinks = std::exp(-Dt / 0.45f), Grows = 1.0f - std::exp(-Dt / Whitens), RunsUp = 1.0f - std::exp(-Dt / RamsIn);
 		const float MixNew = std::min(NewSpreads * Runs, 0.2f), MixOld = std::min(OldSpreads * Runs, 0.2f), MixUp = std::min(1.1f * Runs, 0.2f);
 		const int Over = Lies.Over;
 		// (what she runs away from thins out toward the net's edge, or it would end there in a line)
@@ -357,7 +396,7 @@ namespace SeaClosing
 			for (int C = 1; C + 1 < Over; ++C)
 			{
 				const size_t K = static_cast<size_t>(R * Over + C);
-				if (Meets[K] > 0.0f)
+				if (Meets[K] > 0.0f || Rams[K] > 0.0f)
 				{
 					// (it surges: now here, now there, in heaves a few metres wide that come and go in a second or two)
 					const float Y = static_cast<float>(R) * Cell, X = static_cast<float>(C) * Cell, Hard = Ease(0.02f, 0.50f, Comes[K]), Fierce = Ease(0.8f, 4.0f, Comes[K]);
@@ -367,6 +406,14 @@ namespace SeaClosing
 					Lies.Old[K] += std::max(std::min(Meets[K] * (0.40f + 0.55f * Hard) * (0.45f + 0.75f * Finer) + 0.35f * New, 1.0f) - Lies.Old[K], 0.0f) * Grows;
 					const float Heaves = Meets[K] * Meets[K] * (0.25f + 1.65f * Hard + 1.4f * Fierce) * (0.10f + 1.30f * Surge * (0.3f + 1.1f * Finer));
 					Lies.Up[K] += (std::max(Heaves, Lies.Up[K]) - Lies.Up[K]) * (1.0f - std::exp(-Dt / 0.22f));
+					if (Rams[K] > 0.0f)
+					{
+						// (what she pushes before her: white to its foot, or her side would show dark between it and the sea)
+						const float Ram = Rams[K], White = Ease(0.0f, 0.5f, Ram);
+						Lies.Fresh[K] += std::max(std::min(1.25f * White * std::clamp(0.18f + 1.05f * Surge + 0.9f * (Finer - 0.5f), 0.0f, 1.0f), 1.0f) - Lies.Fresh[K], 0.0f) * RunsUp;
+						Lies.Old[K] += std::max(White * (0.55f + 0.45f * Finer) - Lies.Old[K], 0.0f) * RunsUp;
+						Lies.Up[K] = std::max(Lies.Up[K], RamsUp * Ram * Ram * std::clamp(0.30f + 1.0f * Surge + 0.6f * (Finer - 0.5f), 0.0f, 1.0f));
+					}
 				}
 				Most = std::max({ Most, Lies.Fresh[K], Lies.Old[K] });
 			}
@@ -475,7 +522,7 @@ namespace SeaClosing
 		Swing(Is);
 		Follow(Is);
 		Goes = std::clamp(((Is.Rest.At[0] - Last.Rest.At[0]) * Lies.WayX + (Is.Rest.At[1] - Last.Rest.At[1]) * Lies.WayY) / Gone, 0.0, 20.0);
-		Touch(Hers, Last, Is, Gone, std::clamp(Bare, 0.0, 1.0) * Goes);
+		Touch(Hers, Last, Is, Gone, std::clamp(Bare, 0.0, 1.0));
 		const int Many = std::max(1, static_cast<int>(std::ceil(Gone / Longest)));
 		const double Began = T;
 		for (int K = 0; K < Many; ++K)
@@ -497,6 +544,7 @@ namespace SeaClosing
 			return;
 		}
 		std::fill(Meets.begin(), Meets.end(), 0.0f);
+		std::fill(Rams.begin(), Rams.end(), 0.0f);
 		Goes = 0.0;
 		const int Many = std::max(1, static_cast<int>(std::ceil(Gone / 0.5)));
 		for (int K = 0; K < Many && bAny; ++K)

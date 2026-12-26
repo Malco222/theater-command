@@ -418,6 +418,48 @@ namespace
 		const double Runs = Bows(9.0, 1.0, 30.0), Half = Bows(3.0, 1.0, 30.0), Lain = Bows(0.0, 1.0, 30.0), Wake = Bows(9.0, 0.0, 30.0), Finer = Bows(9.0, 1.0, 60.0);
 		Check("on her side with way on she pushes white water before her bows, the more the faster", Runs > 1.4 * Half && Half > 1.1 * Lain, Said("%.0f at 17 knots, %.0f at 6, %.0f as she lies", Runs, Half, Lain));
 		Check("  none of it while the bow wave of her wake is still there, and as much at 30 pictures a second as at 60", Wake <= Lain && std::fabs(Runs / Finer - 1.0) < 0.10, Said("%.0f, %.0f and %.0f", Wake, Runs, Finer));
+		// (and one that turns hard as she runs on goes over her own foam on the side to which she turns: the wave runs ahead of her there)
+		auto Inside = [&](double Bare, double& Up)
+		{
+			SeaClosing::Water Turns;
+			std::vector<double> Meets;
+			double Head = 0.3, X = 0.0, Y = 0.0, Pale = 0.0;
+			int Points = 0;
+			Up = 0.0;
+			for (int K = 0; K <= 30 * 5; ++K)
+			{
+				const SeaClosing::Pose Is = PoseOf("break", 2.5, Head, X, Y);
+				Turns.Step(20.0 + K / 30.0, Skin, Is, 2.5 + K / 30.0, Bare);
+				if (K >= 60 && K % 10 == 0)
+				{
+					const FleetWake::Closing& Lies = Turns.Net();
+					Meeting(Skin, Is, Meets);
+					for (size_t M = 0; M < Meets.size(); M += 2)
+					{
+						const double Px = Meets[M] - Is.Rest.At[0], Py = Meets[M + 1] - Is.Rest.At[1], Along = Px * std::sin(Head) + Py * std::cos(Head), Aside = Px * std::cos(Head) - Py * std::sin(Head);
+						if (Along < 0.15 * Long || Along > 0.40 * Long || Aside < 1.0)
+						{
+							continue;
+						}
+						// (a meter and a half out from her side)
+						const double Dx = Meets[M] + 1.5 * std::cos(Head) - Lies.X, Dy = Meets[M + 1] - 1.5 * std::sin(Head) - Lies.Y;
+						const int R = static_cast<int>(std::lround((Dx * Lies.WayX + Dy * Lies.WayY) / Lies.Cell)), C = static_cast<int>(std::lround((Dx * Lies.WayY - Dy * Lies.WayX) / Lies.Cell));
+						const size_t At = static_cast<size_t>(R * Lies.Over + C);
+						Pale += std::max(Lies.Fresh[At], Lies.Old[At]);
+						Up += Lies.Up[At];
+						++Points;
+					}
+				}
+				Head += 5.0 * Deg / 30.0;
+				X += 10.0 / 30.0 * std::sin(Head);
+				Y += 10.0 / 30.0 * std::cos(Head);
+			}
+			Up /= std::max(Points, 1);
+			return Pale / std::max(Points, 1);
+		};
+		double High = 0.0, Flat = 0.0;
+		const double Pushed = Inside(1.0, High), Unpushed = Inside(0.0, Flat);
+		Check("turning hard as she runs on she has a white wave at her bow on the side to which she turns", Pushed > 0.55 && High > 0.25 && High < 1.2, Said("%.2f white and %.2f m high (%.2f and %.2f m without)", Pushed, High, Unpushed, Flat));
 		bool bFalls = SeaClosing::Bares("sink", 10.0) == 0.0 && SeaClosing::Bares("settle", 10.0) == 0.0;
 		for (const char* How : { "break", "explode", "capsize" })
 		{
