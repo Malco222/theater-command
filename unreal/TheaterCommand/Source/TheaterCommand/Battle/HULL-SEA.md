@@ -127,11 +127,17 @@ wherever it comes over her, whiter the faster she goes, heaves there, and leaves
 - Both seas draw the net, for it goes with the wakes (`FleetWake::Scene::Closings`): `SeaFoam::Lay` as a sheet of torn foam on today's sea,
   `FleetWake::Window` into the new sea's picture. No material of its own. The two oval rings of a ship that breaks in two are left out
   where this water lies (`ClosesOver`); the boil over the gap stays.
+- On today's sea and in the air battles the water also leaps up along her edge while she goes fast: from low on the sea her foam alone is
+  seen edge-on and reads as a ruled white line. `Water::Throw` throws each leap where the sea is at her most, one in about every 2.7 m
+  and second, as high as she goes fast (half a metre to three), and lets it rise and fall as thrown water does; `LayLeaps` in
+  `SeaFoam.cpp` lays each as a small torn sheet that stands upright and turns to the eye, up to 900 m off. The new sea has only the
+  heaves of the net.
 - The air battles have it with `flyHullSea`.
 - In the cloud 0.15 to 0.25 ms a step for a cruiser or a battleship, on whatever cores are free where there is more than one. Not
   measured on the Mac. The log: `Sea battle: the sea closes in torn white water over a ship that goes down`.
 - Right: from close by, white water breaking along her deck, round her turrets and at last her funnels; foam left lying for half a
-  minute. Wrong: a white band round a ship that has not begun to sink; foam that jumps from place to place; a square edge to it.
+  minute; from low on the water small torn tongues that jump up along her and fall again. Wrong: a white band round a ship that has not
+  begun to sink; foam that jumps from place to place; a square edge to it; tongues that stand still, or gray ones.
 
 Traps: the net has to follow a ship that still has way on by whole points, with its edge left bare, or the edge shows as a line of foam
 (`Follow`). Seen for the first time she gets the foam that the last five seconds would have made, but never more than she has been
