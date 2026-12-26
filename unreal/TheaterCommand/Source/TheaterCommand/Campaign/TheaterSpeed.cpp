@@ -263,6 +263,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarHoldAway(
 		TEXT("tc.Speed.HoldAway"), 0,
 		TEXT("(for measuring first) 0 (as it comes): under an air or a sea battle the table that is put away has its lettering, standards and smoke worked out every frame all the same, 1.0 to 1.9 ms of the game thread, as before. 1: while it is put away that work is left, and done once with the last view asked as it is brought back, as under a land battle since November. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSeaAside(
+		TEXT("tc.Speed.SeaAside"), 0,
+		TEXT("(for measuring first) 1 has another core draw a sea battle's smoke, fire and splashes while the game thread lays the ships' foam, as air and land battles do; 0 does the one after the other on the game thread, as before. The same picture either way, but for the first frame of a new shot, whose foam 0 still lays for the last one's eye."));
 	TAutoConsoleVariable<int32> CVarPictureSizes(
 		TEXT("tc.Speed.PictureSizes"), 0,
 		TEXT("(for measuring first) 0 (as it comes): a land battle's men and an air battle's ships take their finer forms by how many of the WINDOW's pixels they stand, as before. 1: by how many of the pixels the picture is drawn in, where the window is a fine one filled from a picture of half its lines (r.SecondaryScreenPercentage.GameViewport under 100): the men's two finer sizes and a ship's middle form begin where they would in a plain window of the picture's size. A man's farthest size and a ship's nearest form keep the window's measure. Nothing changes in a window drawn pixel for pixel. Read every frame."));
@@ -1024,6 +1027,11 @@ namespace TheaterSpeed
 	bool HoldAway()
 	{
 		return CVarHoldAway.GetValueOnGameThread() != 0;
+	}
+
+	bool SeaAside()
+	{
+		return CVarSeaAside.GetValueOnGameThread() != 0;
 	}
 
 	double PictureShare()

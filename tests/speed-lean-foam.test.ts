@@ -47,6 +47,13 @@ describe("a sea battle's foam written straight for the graphics chip", () => {
     expect(job).not.toMatch(/Effects|Stage|State|Foam->/);
   });
 
+  it("keeps to the speed thread's wish for tc.Speed.SeaAside: while the kit's worker asks the scene, the foam calls no kit and moves no ship", () => {
+    for (const from of ['bool ASeaBattle::LayFoamLean(', 'void ASeaBattle::SendFoam(']) {
+      const text = body(scene, from).replace(/\/\/.*$/gm, '');
+      expect(text, from).not.toMatch(/\bEffects\b|\bStage\b|Set(Actor|Relative|World)(Location|Rotation|Transform)/);
+    }
+  });
+
   it('never writes a frame, or a list of triangles, that somebody still reads', () => {
     expect(body(mesh, 'FSeaFoamFrameRef USeaFoamMesh::Spare()')).toMatch(/if \(Frame\.IsUnique\(\)\)[\s\S]*atomic_thread_fence\(std::memory_order_acquire\);\s*return Frame;/);
     const send = body(scene, 'void ASeaBattle::SendFoam(');
