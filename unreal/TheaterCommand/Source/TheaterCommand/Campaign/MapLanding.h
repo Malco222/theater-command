@@ -392,4 +392,141 @@ namespace TheaterMapFight
 		}
 		return Out;
 	}
+
+	constexpr double EscortLong = 37.0, EscortBeam = 3.9, EscortHigh = 9.0; // the destroyer, in metres of the army's: a third of her true size beside the men, as ships on the map are
+	/** What it takes to find her a place: the beach, whom she fires at, and the picture the landing is seen in. */
+	struct FEscortAsk
+	{
+		double Edge = 46.0, Middle = 0.0, Wide = 20.0; // the water's edge along the way, the beach's middle and its breadth
+		double AimX = 80.0, AimY = 0.0;                // those who hold it
+		double EyeX = 60.0, EyeY = 0.0, Far = 130.0;   // what the eye looks at, and from how far
+		double Pitch = 46.0, North = 0.0;              // how steeply down, and the way up the picture in degrees to the right of the way inland
+	};
+	/** Where a place is in the picture: -1 to 1 across it, and -1 to 1 up it. */
+	inline void InPicture(const FEscortAsk& Ask, double X, double Y, double High, double& OutAcross, double& OutUp)
+	{
+		constexpr double HalfAcross = 0.3839, HalfUp = 0.2159; // (the eye sees 42 degrees across)
+		const double N = Ask.North / 57.29578, P = Ask.Pitch / 57.29578, DX = X - Ask.EyeX, DY = Y - Ask.EyeY;
+		const double Beyond = DX * std::cos(N) + DY * std::sin(N), Beside = DY * std::cos(N) - DX * std::sin(N);
+		const double Deep = std::max(Ask.Far + Beyond * std::cos(P) - High * std::sin(P), 1.0);
+		OutAcross = Beside / (HalfAcross * Deep);
+		OutUp = (Beyond * std::sin(P) + High * std::cos(P)) / (HalfUp * Deep);
+	}
+	/** Whether those who hold the beach are in that picture, all round their flag. */
+	inline bool AimInPicture(const FEscortAsk& Ask, double Reach)
+	{
+		for (int K = 0; K < 4; ++K)
+		{
+			double Across = 0.0, Up = 0.0;
+			InPicture(Ask, Ask.AimX + (K == 0 ? Reach : K == 1 ? -Reach : 0.0), Ask.AimY + (K == 2 ? Reach : K == 3 ? -Reach : 0.0), 0.0, Across, Up);
+			if (std::fabs(Across) > 0.92 || Up > 0.84 || Up < -0.78) { return false; }
+		}
+		return true;
+	}
+	/**
+	 * A place for her off the beach: all of her on open water, with room ahead to steam on, clear of the lanes the boats use and in the
+	 * picture from bow to stern, her side to those she fires at so that every turret bears. IsSea(X, Y): open water she may lie in.
+	 */
+	template <class TSea>
+	bool PlaceEscort(const FEscortAsk& Ask, TSea&& IsSea, FPlan& Plan)
+	{
+		Plan.Escort = FEscort();
+		if (Plan.Boats.empty())
+		{
+			return false;
+		}
+		FEscort Her;
+		// (until the last of the boats is out of sight; and how far out those come)
+		double Lane = Ask.Edge;
+		Her.Until = 0.0;
+		for (size_t K = 0; K < Plan.Boats.size(); ++K)
+		{
+			const FBoat& B = Plan.Boats[K];
+			Her.Until = std::max(Her.Until, B.Leaves + BoatGoes);
+			Lane = std::min(Lane, std::min(BoatAt(Plan, static_cast<int>(K), 0.0).X, BoatAt(Plan, static_cast<int>(K), B.Leaves + BoatGoes).X) - B.Long() - 1.5);
+		}
+		const double Ahead = 0.5 * EscortLong + EscortPace * Her.Until + 2.0, Astern = -0.5 * EscortLong - 2.0;
+		struct FPlace { double X, Y, Heads, Bears, Good; };
+		std::vector<FPlace> Places;
+		for (const double Off : { 24.0, 28.0, 32.0, 36.0, 40.0, 44.0, 48.0 })
+		{
+			for (const double Side : { 0.0, 9.0, -9.0, 18.0, -18.0, 27.0, -27.0, 36.0, -36.0, 45.0, -45.0 })
+			{
+				for (const double Turn : { 90.0, -90.0, 70.0, -70.0, 110.0, -110.0, 50.0, -50.0, 130.0, -130.0 })
+				{
+					FPlace Here{ Ask.Edge - Off, Ask.Middle + Side, Turn, 0.0, 0.0 };
+					const double A = Turn / 57.29578, C = std::cos(A), S = std::sin(A);
+					// (every turret bears: from two points before her beam to three abaft it)
+					double Bears = std::atan2(Ask.AimY - Here.Y, Ask.AimX - Here.X) * 57.29578 - Turn;
+					Bears -= 360.0 * std::round(Bears / 360.0);
+					if (std::fabs(Bears) < 48.0 || std::fabs(Bears) > 132.0) { continue; }
+					Here.Bears = Bears;
+					// (in the picture as the boats come in and as they leave again)
+					double Out = 0.0;
+					for (const double Along : { -0.5 * EscortLong, 0.0, 0.5 * EscortLong + 0.6 * EscortPace * Her.Until })
+					{
+						for (const double High : { 0.0, EscortHigh })
+						{
+							double Across = 0.0, Up = 0.0;
+							InPicture(Ask, Here.X + C * Along, Here.Y + S * Along, High * (Along == 0.0 ? 1.0 : 0.4), Across, Up);
+							Out = std::max(Out, std::max(std::fabs(Across) / 0.94, Up > 0.0 ? Up / 0.90 : -Up / 0.80));
+						}
+					}
+					if (Out > 1.0) { continue; }
+					// (clear of the boats)
+					bool bClear = true;
+					for (double Along = Astern; bClear && Along <= Ahead; Along += 2.0)
+					{
+						for (const double Beam : { -0.5 * EscortBeam - 1.0, 0.5 * EscortBeam + 1.0 })
+						{
+							const double X = Here.X + C * Along - S * Beam, Y = Here.Y + S * Along + C * Beam;
+							bClear = bClear && !(X > Lane && std::fabs(Y - Ask.Middle) < 0.5 * Ask.Wide + 1.5);
+						}
+					}
+					if (!bClear) { continue; }
+					// (behind the boats or beside them, her broadside to the beach, and no nearer the picture's edge than she must be)
+					Here.Good = -0.05 * std::fabs(std::fabs(Bears) - 90.0) - 0.06 * std::fabs(std::fabs(Turn) - 90.0) - 0.05 * std::fabs(Off - 38.0) - 5.0 * std::max(Out - 0.7, 0.0);
+					Places.push_back(Here);
+				}
+			}
+		}
+		std::stable_sort(Places.begin(), Places.end(), [](const FPlace& A, const FPlace& B) { return A.Good > B.Good; });
+		for (const FPlace& Here : Places)
+		{
+			const double A = Here.Heads / 57.29578, C = std::cos(A), S = std::sin(A);
+			bool bWet = true;
+			for (double Along = Astern - 2.0; bWet && Along <= Ahead + 2.0; Along += 1.5)
+			{
+				for (const double Beam : { -0.5 * EscortBeam - 2.5, 0.5 * EscortBeam + 2.5, -0.5 * EscortBeam, 0.5 * EscortBeam, 0.0 })
+				{
+					bWet = bWet && IsSea(Here.X + C * Along - S * Beam, Here.Y + S * Along + C * Beam);
+				}
+			}
+			// (and nothing but water between her and the boats)
+			for (double T = 0.0; bWet && T <= 1.0; T += 0.1)
+			{
+				bWet = IsSea(Here.X + (Ask.Edge - 6.0 - Here.X) * T, Here.Y + (Ask.Middle - Here.Y) * T);
+			}
+			if (!bWet) { continue; }
+			Her.bThere = true;
+			Her.X = Here.X;
+			Her.Y = Here.Y;
+			Her.Heads = Here.Heads;
+			Her.Bears = Here.Bears;
+			// Every other shell that falls on those who hold the beach is hers, a second on its way; and then she fires inland, over the men.
+			bool bHers = true;
+			double Last = -1.0;
+			for (const FShell& One : Plan.Shells)
+			{
+				if (One.Column == AtSea) { continue; }
+				if (bHers) { Last = One.At - 0.9; Her.Fires.push_back(Last); }
+				bHers = !bHers;
+			}
+			const double Stops = Plan.bYielded ? 0.0 : Plan.bWon ? Plan.HandsAt - 0.3 : LandBack;
+			for (double T = Last + 1.3; T < Stops; T += 1.1 + 0.5 * Throw(Plan.Seed, 400u + static_cast<uint32_t>(Her.Fires.size()))) { Her.Fires.push_back(T); }
+			Plan.Escort = Her;
+			return true;
+		}
+		return false;
+	}
 }
