@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 509a277db 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 87c24a71b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -42674,7 +42674,8 @@
     for (let k = 0; k < NEAR.steps; k++) edge5 = edge5.flatMap((i) => g2.regions[i].nb).filter((j) => !met2.has(j) && met2.add(j));
     if ([...met2].some(foe)) return true;
     const L3 = lookAt(g2), theirs = L3 ? L3.once("foe ground", () => g2.regions.filter((r) => foe(r.id))) : g2.regions.filter((r) => foe(r.id));
-    return theirs.some((r) => chartDist(g2, g2.regions[reg], r) * air_default.kmPerUnit <= NEAR.km);
+    const here = g2.regions[reg], most = NEAR.km / air_default.kmPerUnit + 1;
+    return theirs.some((r) => Math.abs(r.y - here.y) <= most && chartDist(g2, here, r) * air_default.kmPerUnit <= NEAR.km);
   };
   function quietPlacesAt(g2, up4 = true) {
     if (!silenceOn(g2) || !g2.human) return [];
@@ -58731,7 +58732,7 @@
     if (!me || !cedeOn(g2)) return null;
     const will = 1 - collapseScore(g2, me.id) / me.resilience;
     if (will > CEDE.losing) return null;
-    const least = CEDE.counts * fieldArmy(g2, me.id), open5 = cards.filter((c) => c.cede?.deal && fieldArmy(g2, c.nat) >= least);
+    const least = CEDE.counts * fieldArmy(g2, me.id), open5 = (typeof cards === "function" ? cards() : cards).filter((c) => c.cede?.deal && fieldArmy(g2, c.nat) >= least);
     return open5.length ? { cards: open5, will, tone: will <= CEDE.closed ? 2 : will <= CEDE.closing ? 1 : 0 } : null;
   }
   function parleyPay(g2, y, up4 = true) {
@@ -59317,7 +59318,21 @@
     })) return true;
     return parleyFalls(g2).length > 0;
   }
+  function parleyOffered(g2) {
+    const me = player(g2);
+    return !!me && !silent(g2) && truceOn(g2) && parleyFoes(g2).some((y) => g2.flags[oKey(me.id, y)] !== void 0);
+  }
+  function parleyDue(g2) {
+    const me = player(g2);
+    if (!me || silent(g2) || !truceOn(g2)) return [];
+    const talks = parleyFoes(g2).map((y) => ({ y, f: fallRead(g2, me.id, y) })).filter((x) => x.f?.due).map((x) => ({ name: nameOf3(g2, x.y, true), line: x.f.line }));
+    return [...talks, ...parleyFalls(g2).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))];
+  }
   function parleyView(g2) {
+    const L3 = lookAt(g2);
+    return L3 ? L3.once("parley view", () => viewNow(g2)) : viewNow(g2);
+  }
+  function viewNow(g2) {
     const me = player(g2);
     if (!me || silent(g2) || !truceOn(g2)) return null;
     const cards = parleyFoes(g2).map((y) => parleyCard(g2, y)).filter((c) => !!c);
@@ -59454,8 +59469,8 @@
     neutral: { court: 0.6, per: 15, most: 2 },
     _deter: "How likely a computer country's staff is to open a war of its own on him, as a share of what it would be: a friend, and a country that sees an enemy.",
     deter: { friend: 0.4, enemy: 1.35 },
-    _part: "How much of the war a member of an alliance carries: the enemy divisions that stand against it, and the last 'look' months' attacks, defences, air raids and sea battles against enemies it shares, and the promises it has kept or has open. Set against the size of its army, and beside what its allies carry for the size of theirs. Under 'light' of theirs he is fading, unless the war is younger than 'young' months, the enemy stands in his own country, or his army is under 'least' divisions. 'full' of theirs, 'after' months running, is noted to his credit. And whatever the enemy does to him, 'quiet' months without a blow of his own at an enemy of the alliance (an attack, a raid, a sea battle he sought, a promise kept or still open) is fading too, and is never 'full': unless he carries 'most' of the whole alliance's work in those months, attacking or holding, or his allies do next to nothing themselves.",
-    part: { look: 3, attack: 4, defence: 2, raid: 0.6, sea: 2, pledge: 8, light: 0.4, full: 0.9, after: 3, young: 4, least: 6, floor: 0.02, quiet: 6, most: 0.5 },
+    _part: "How much of the war a member of an alliance carries: the enemy divisions that stand against it, and the last 'look' months' attacks, defences, air raids and sea battles against enemies it shares, and the promises it has kept or has open. Set against the size of its army, and beside what its allies carry for the size of theirs. Under 'light' of theirs he is fading, unless the war is younger than 'young' months, the enemy stands in his own country, or his army is under 'least' divisions. 'full' of theirs, 'after' months running, is noted to his credit. And whatever the enemy does to him, 'quiet' months without a blow of his own at an enemy of the alliance (an attack, a raid, a sea battle he sought, a promise kept or still open) is fading too, and is never 'full': unless he carries 'most' of the whole alliance's work in those months, attacking or holding, or his allies do next to nothing themselves. Members at war with no enemy of his are in none of it; where their armies come to 'apart' of the armies that are counted, his page says who is left out.",
+    part: { look: 3, attack: 4, defence: 2, raid: 0.6, sea: 2, pledge: 8, light: 0.4, full: 0.9, after: 3, young: 4, least: 6, floor: 0.02, quiet: 6, most: 0.5, apart: 0.25 },
     _calls: "After 'idle' months of it an ally may call on him: no sooner than 'gap' months after the last call, one that sees an enemy never (it has given up on him). The chance a month is 'base' and 'need' more for one with its back to the wall. An ally whose own war goes well shrugs instead (its need under 'calm'), and says so once: every place it took from the enemy in the months counted, less those it lost, takes 'tide' off its need. Its answer waits 'wait' months.",
     calls: { idle: 3, gap: 4, base: 0.2, need: 0.7, danger: 0.45, calm: 0.25, wait: 1, tide: 0.15 },
     _help: "The other way round: an ally that sees a friend sends goods of its own accord once he is hard pressed himself: at a need of 'from', every 'gap' months at the soonest, for 'months'.",
@@ -64563,7 +64578,17 @@
     ["Third Army (2nd Division and 1st Cavalry Division)", "Third Army"],
     ["Fourth Army (3rd Division)", "Fourth Army"]
   ];
-  var armyWords = (text) => ARMIES_RENAMED.reduce((t, [was, now2]) => t.split(was).join(now2), text);
+  var armyWords = (text) => ARMIES_RENAMED.reduce((t, [was, now2]) => t.includes(was) ? t.split(was).join(now2) : t, text);
+  function digits(v) {
+    const said = new Uint8Array(v.length);
+    for (let i = 0; i < v.length; i++) {
+      if (v[i] > 9) return Array.from(v).join("");
+      said[i] = 48 + v[i];
+    }
+    let out = "";
+    for (let i = 0; i < said.length; i += 4096) out += String.fromCharCode(...said.subarray(i, i + 4096));
+    return out;
+  }
   function saveGame(g2) {
     return JSON.stringify({
       // A grand campaign is written in today's words: its air groups may be squadrons (ruling 220), and no old fleet
@@ -64582,7 +64607,7 @@
       rng: g2.rng.state,
       dirty: g2.supplyDirty,
       // The supply picture, in the order of the countries' names so that the same picture is always written the same way.
-      supply: Object.fromEntries(Object.entries(g2.supply).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => [k, Array.from(v).join("")])),
+      supply: Object.fromEntries(Object.entries(g2.supply).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => [k, digits(v)])),
       nations: g2.nations,
       // The order corps stand in within a region is kept too: battles and retreats take them in that order. So is the
       // order of the corps inside its town, as an eighth entry where there is a garrison (Version 84.3): it decides who
@@ -64691,32 +64716,35 @@
   }
   var crossesToWhole = (text) => CHART_NOW === "whole" && saveChart(text) === "americas";
   var FLEETS_RENAMED = [
-    [/\bWestern Approaches Command\b/g, "Western Approaches Fleet"],
-    [/\bDover Command\b/g, "Dover Fleet"],
-    [/\bU-boat Arm\b/g, "U-boat Fleet"],
-    [/\bBaltic Station\b/g, "Swinemunde Fleet"],
-    [/\bSubmarine Command\b/g, "Submarine Fleet"]
+    [/\bWestern Approaches Command\b/g, "Western Approaches Command", "Western Approaches Fleet"],
+    [/\bDover Command\b/g, "Dover Command", "Dover Fleet"],
+    [/\bU-boat Arm\b/g, "U-boat Arm", "U-boat Fleet"],
+    [/\bBaltic Station\b/g, "Baltic Station", "Swinemunde Fleet"],
+    [/\bSubmarine Command\b/g, "Submarine Command", "Submarine Fleet"]
   ];
-  var OLD_FLEET_WORDS = /Squadron|Escort Group|Submarine Flotilla|Western Approaches Command|Dover Command|U-boat Arm|Baltic Station|Submarine Command/;
   var fleetWords = (text, today = false) => {
-    let t = today ? text : text.replace(/( Air)? Squadron\b/g, (m, air2) => air2 ? m : " Fleet").replace(/ Escort Group\b/g, " Escort Fleet").replace(/ Submarine Flotilla\b/g, " Submarine Fleet");
-    for (const [was, now2] of FLEETS_RENAMED) t = t.replace(was, now2);
+    let t = text;
+    if (!today && t.includes(" Squadron")) t = t.replace(/( Air)? Squadron\b/g, (m, air2) => air2 ? m : " Fleet");
+    if (!today && t.includes(" Escort Group")) t = t.replace(/ Escort Group\b/g, " Escort Fleet");
+    if (!today && t.includes(" Submarine Flotilla")) t = t.replace(/ Submarine Flotilla\b/g, " Submarine Fleet");
+    for (const [word3, plain4, now2] of FLEETS_RENAMED) if (t.includes(plain4)) t = t.replace(word3, now2);
     return t;
   };
   var loadGame = (text) => readSave(text, false);
-  function readSave(text, promote2) {
-    if (text.includes(" Army (")) text = armyWords(text);
+  var copyGame = (g2, text = saveGame(g2)) => readSave(text, false, true);
+  function readSave(text, promote2, copied2 = false) {
+    if (!copied2 && text.includes(" Army (")) text = armyWords(text);
     let d;
     const today = text.startsWith(`{"v":${SAVE_VERSION},"words":1,`);
     try {
-      d = JSON.parse(OLD_FLEET_WORDS.test(text) ? fleetWords(text, today) : text);
+      d = JSON.parse(copied2 ? text : fleetWords(text, today));
     } catch {
       return null;
     }
     if (!d || d.v !== SAVE_VERSION || !Array.isArray(d.regions)) return null;
     if (!fits2(d.regions.length, wide2(d))) return null;
     if (!promote2 && CHART_NOW === "whole" && wide2(d) && d.regions.length - MAP_REGIONS !== CHART_REGIONS.whole) return null;
-    const g2 = createGame(d.seed, d.human ?? null);
+    const g2 = createGame(d.seed, d.human ?? null, !wide2(d));
     if (wide2(d)) attachWorld(g2, false);
     const saved = d.regions.length;
     const grown2 = saved < g2.regions.length;
@@ -64750,8 +64778,9 @@
     restoreWorks(g2);
     restoreDealt(g2);
     restoreEvacs(g2);
+    const counted5 = new Map(Object.values(g2.nations).map((n) => [n.id, n.capital]));
     for (const [id, n] of Object.entries(d.nations)) g2.nations[id] = { ...g2.nations[id], ...n };
-    for (const n of Object.values(g2.nations)) if (n.capital >= 0) g2.capDist[n.id] = capitalDistances(g2, n.capital);
+    for (const n of Object.values(g2.nations)) if (n.capital >= 0 && (counted5.get(n.id) !== n.capital || !g2.capDist[n.id])) g2.capDist[n.id] = capitalDistances(g2, n.capital);
     for (const [id, n] of Object.entries(d.nations)) {
       const lab = g2.nations[id]?.lab;
       if (!lab || n.lab !== void 0) continue;
@@ -64892,7 +64921,11 @@
       c.supplied = fed2[i];
     });
     if (!grown2) for (const [k, v] of Object.entries(d.supply ?? {})) {
-      const pic = Uint8Array.from(v, (ch) => ch === "2" ? 2 : ch === "1" ? 1 : 0);
+      const pic = new Uint8Array(v.length);
+      for (let i = 0; i < v.length; i++) {
+        const ch = v.charCodeAt(i);
+        pic[i] = ch === 50 ? 2 : ch === 49 ? 1 : 0;
+      }
       sameSources(g2.supply[k], pic);
       g2.supply[k] = pic;
     }
@@ -76600,7 +76633,7 @@
   function standNow(g2, c) {
     if (!canOrder(g2, c) || c.kind === "fort" || c.town !== void 0 || c.ap <= 0) return false;
     if (c.digs || c.job || marchOf(g2, c) >= 0) return false;
-    return fresh2(c) || reach(g2, c).size > 0;
+    return true;
   }
   var wantsOrder = (g2, c) => couldStand(g2, c) && !standsThisMonth(g2, c) && !holdsLine(g2, c) && !waitsForStorm(g2, c);
   function atFront(g2, reg) {
@@ -77616,22 +77649,27 @@
       }
     };
   }
+  var HELP_HOPS = 24;
+  function hopsAbout(g2, target) {
+    const hops2 = new Int8Array(g2.regions.length).fill(-1), q = [target];
+    hops2[target] = 0;
+    for (let i = 0; i < q.length; i++) {
+      const d = hops2[q[i]];
+      if (d >= HELP_HOPS) break;
+      for (const j of g2.regions[q[i]].nb) if (hops2[j] < 0) {
+        hops2[j] = d + 1;
+        q.push(j);
+      }
+    }
+    return hops2;
+  }
   function nearestHelp(g2, nat, target, all, rails, walkIn3 = false, kept16 = keptNow(g2), bares) {
     const t = g2.regions[target];
     const mine6 = (id) => allied(g2, nat, g2.regions[id].ctrl) && !g2.regions[id].units.some((u) => !u.dead && atWar(g2, u.nat, nat));
     const goals = [...mine6(target) ? [target] : [], ...t.nb.filter(mine6)];
     if (!all.length) return null;
-    const hops2 = /* @__PURE__ */ new Map([[target, 0]]);
-    const q = [target];
-    for (let i = 0; i < q.length; i++) {
-      const d = hops2.get(q[i]);
-      if (d >= 24) continue;
-      for (const j of g2.regions[q[i]].nb) if (!hops2.has(j)) {
-        hops2.set(j, d + 1);
-        q.push(j);
-      }
-    }
-    for (const h of all) h.hops = hops2.get(h.region) ?? 99;
+    const hops2 = hopsAbout(g2, target);
+    for (const h of all) h.hops = hops2[h.region] < 0 ? 99 : hops2[h.region];
     const near4 = [...all].sort((a, b2) => a.hops - b2.hops || a.region - b2.region);
     let best = null;
     const open5 = /* @__PURE__ */ new Map(), lays = (h) => {
@@ -82491,6 +82529,10 @@
   }
   var ownOrder = (g2, c) => c.nat === g2.human && canOrder(g2, c);
   function reach(g2, c, near4) {
+    const L3 = near4 ? null : lookAt(g2);
+    return L3 ? L3.onceOf(c, `reach ${c.reg} ${c.ap}`, () => reachNow(g2, c)) : reachNow(g2, c, near4);
+  }
+  function reachNow(g2, c, near4) {
     const out = /* @__PURE__ */ new Map();
     if (c.kind === "fort" || c.ap <= 0) return out;
     out.set(c.reg, { cost: 0, prev: -1, attack: false });
@@ -82502,6 +82544,8 @@
       const ca = out.get(a).cost;
       if (near4 && near4[a] > Math.ceil(c.ap - ca)) continue;
       for (const j of g2.regions[a].nb) {
+        const was = out.get(j);
+        if (was && was.cost <= ca + 1) continue;
         const r = g2.regions[j];
         const friendly3 = allied(g2, c.nat, r.ctrl);
         if (!friendly3 && (onEve(g2) || !atWar(g2, c.nat, r.ctrl))) continue;
@@ -82551,7 +82595,8 @@
   }
   function candidates(g2, target) {
     if (g2.human === null) return [];
-    return g2.corps.filter((c) => canOrder(g2, c) && c.ap > 0 && g2.regions[c.reg].nb.includes(target.id));
+    const L3 = lookAt(g2), ready4 = () => g2.corps.filter((c) => c.ap > 0 && canOrder(g2, c));
+    return (L3 ? L3.once("ready corps", ready4) : ready4()).filter((c) => g2.regions[c.reg].nb.includes(target.id));
   }
   function previewAttack(g2, corps2, target, opts = {}) {
     const going2 = jointForce(g2, limitAttackers(g2, jointForce(g2, corps2, target), target), target);
@@ -83035,9 +83080,9 @@
     return x;
   };
   function offCopy(g2, ask, read6) {
-    const text = saveGame(g2);
+    const L3 = lookAt(g2), text = L3 ? L3.once("save", () => saveGame(g2)) : saveGame(g2);
     if (kept7 && kept7.ask === ask && kept7.text === text) return plainCopy(kept7.out);
-    const h = loadGame(text);
+    const h = copyGame(g2, text);
     if (!h) return void 0;
     const out = read6(h);
     kept7 = { text, ask, out: plainCopy(out) };
@@ -83487,7 +83532,7 @@
     const v = gateViews(g2, me)[gate];
     const isShut = v.shutSince >= 0;
     const many3 = /s$/.test(gt.name), it = many3 ? "they" : "it", them = many3 ? "them" : "it";
-    const other5 = loadGame(saveGame(g2));
+    const other5 = copyGame(g2);
     let list11 = [];
     if (other5) {
       setGate(other5, gate, !isShut);
@@ -84170,6 +84215,10 @@
   var lastReportId = (g2) => g2.reports.length ? g2.reports[g2.reports.length - 1].id : 0;
   var standing5 = (c) => hashString([c.reg, c.ap, c.fought, c.digs, c.job?.what, c.job?.reg, c.town, c.joint, c.leave, c.school].join("|")) + 1;
   function farGround(g2, c, shut) {
+    const L3 = shut ? null : lookAt(g2);
+    return L3 ? L3.onceOf(c, `far ${c.reg}`, () => farNow(g2, c)) : farNow(g2, c, shut);
+  }
+  function farNow(g2, c, shut) {
     const out = /* @__PURE__ */ new Map();
     out.set(c.reg, { cost: 0, prev: -1 });
     const open5 = [c.reg], done = /* @__PURE__ */ new Set();
@@ -84181,11 +84230,12 @@
       done.add(a);
       const ca = out.get(a).cost;
       for (const j of g2.regions[a].nb) {
-        if (done.has(j) || !friendlyTo(g2, c, j) || shut?.(j)) continue;
+        if (done.has(j)) continue;
+        const old = out.get(j);
+        if (old && old.cost <= ca + 1 || !friendlyTo(g2, c, j) || shut?.(j)) continue;
         const r = g2.regions[j];
         if (blocked(g2, c, r, a)) continue;
         const step4 = Math.max(1, moveCost(g2, c, r, a));
-        const old = out.get(j);
         if (old && old.cost <= ca + step4) continue;
         out.set(j, { cost: ca + step4, prev: a });
         open5.push(j);
@@ -84222,8 +84272,11 @@
   function hopsTo(g2, asked5) {
     const n = g2.regions.length;
     const hops2 = new Int32Array(n).fill(1 << 30);
-    const back = Array.from({ length: n }, () => []);
-    for (const r of g2.regions) for (const j of r.nb) back[j]?.push(r.id);
+    const at12 = new Int32Array(n + 2);
+    for (const r of g2.regions) for (const j of r.nb) if (j >= 0 && j < n) at12[j + 2]++;
+    for (let i = 2; i < n + 2; i++) at12[i] += at12[i - 1];
+    const back = new Int32Array(at12[n + 1]);
+    for (const r of g2.regions) for (const j of r.nb) if (j >= 0 && j < n) back[at12[j + 1]++] = r.id;
     let open5 = [];
     for (const id of asked5) if (id >= 0 && id < n && hops2[id] !== 0) {
       hops2[id] = 0;
@@ -84231,9 +84284,12 @@
     }
     for (let d = 1; open5.length; d++) {
       const next = [];
-      for (const a of open5) for (const j of back[a]) if (hops2[j] > d) {
-        hops2[j] = d;
-        next.push(j);
+      for (const a of open5) for (let i = at12[a]; i < at12[a + 1]; i++) {
+        const j = back[i];
+        if (hops2[j] > d) {
+          hops2[j] = d;
+          next.push(j);
+        }
       }
       open5 = next;
     }
@@ -86675,7 +86731,7 @@
     const out = /* @__PURE__ */ new Map();
     const near4 = homeReach(g2, x, shores);
     if (!near4.length) return out;
-    const w = loadGame(saveGame(g2));
+    const w = copyGame(g2);
     if (!w) return out;
     setWar(w, x, me);
     const most = OPEN.descent.risk;
@@ -116474,7 +116530,7 @@
     }
     return d;
   }
-  function createGame(seed, human) {
+  function createGame(seed, human, drawn = true) {
     const md = campaign_map_default;
     const regions = md.regions.map(regionOf);
     const byName = {};
@@ -116539,7 +116595,9 @@
     md.regions.forEach((r) => {
       if (r.flags.depot) g2.flags["depot:" + r.id] = 1;
     });
-    for (const n of Object.values(nations)) if (n.capital >= 0) g2.capDist[n.id] = capitalDistances(g2, n.capital);
+    if (drawn) {
+      for (const n of Object.values(nations)) if (n.capital >= 0) g2.capDist[n.id] = capitalDistances(g2, n.capital);
+    }
     setWar(g2, "GER", "POL");
     setWar(g2, "SVK", "POL");
     setWar(g2, "UK", "GER");
@@ -116548,7 +116606,7 @@
     headline(g2, "war", "Germany invades Poland. Britain and France declare war on Germany.", "GER");
     for (const n of Object.values(nations)) n.armyPeak = armySize(g2, n.id);
     openingStations(g2);
-    computeSupply(g2);
+    if (drawn) computeSupply(g2);
     return g2;
   }
   function estAt(est, turn2) {
@@ -127834,12 +127892,14 @@
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
     const note5 = waits4.length ? `${listed18(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed18(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? "Your alliance fights little these months, and nobody counts who does more." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
     const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies";
+    const out = a ? Object.keys(g2.nations).filter((x) => x !== g2.human && g2.nations[x].alive && !g2.nations[x].dormant && allied(g2, g2.human, x) && !foesWith(g2, x).length) : [];
+    const apart4 = out.reduce((s, x) => s + fieldArmy(g2, x), 0) >= P2.all.reduce((s, x) => s + x.army, 0) * NAME2.part.apart;
     return {
       head: (a ? `YOUR PART IN THE WAR OF ${a.name}` : `YOUR PART BESIDE ${mate}`).toUpperCase(),
       badge,
       tone,
       note: note5,
-      text: a ? `You field ${pct15(me.ofArmy)} of your alliance's army and carry ${pct15(me.ofWork)} of its fighting in the last three months.` : `You field ${pct15(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct15(me.ofWork)} of the fighting in the last three months.`,
+      text: !a ? `You field ${pct15(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct15(me.ofWork)} of the fighting in the last three months.` : apart4 ? `Among the allies at war with your enemies, you field ${pct15(me.ofArmy)} of the army and carry ${pct15(me.ofWork)} of the fighting in the last three months. ${some4(g2, out, out.length === 3 ? 3 : 2, true, "others")} ${out.length === 1 ? "is" : "are"} at war with none of them, and ${out.length === 1 ? "is" : "are"} not counted.` : `You field ${pct15(me.ofArmy)} of your alliance's army and carry ${pct15(me.ofWork)} of its fighting in the last three months.`,
       bars: P2.all.slice(0, 5).map((x, k) => ({ nat: x.nat, name: bare2(g2, x.nat), army: x.ofArmy, work: x.ofWork, me: k === 0 }))
     };
   }
@@ -165618,6 +165678,10 @@
   function seaShut2(g2, nat, id, oilShort) {
     const z = laneShutSea(g2, id);
     if (z < 0 || !g2.seas[z]) return null;
+    const L3 = lookAt(g2);
+    return L3 ? L3.once(`sea shut ${z} ${nat} ${oilShort}`, () => seaShutNow(g2, nat, z, oilShort)) : seaShutNow(g2, nat, z, oilShort);
+  }
+  function seaShutNow(g2, nat, z, oilShort) {
     const h = seaHold(g2, z, nat), found2 = foesFound(g2, z, nat), sea = seaWhat(g2.seas[z].name);
     const many3 = found2.exact.length !== 1;
     const who2 = found2.exact.length ? `${up3(fleetsSaid(g2, found2.exact))} ${many3 ? "hold" : "holds"} it${found2.reported ? ", with more ships reported" : ""}.` : found2.reported ? "Enemy ships are reported there, and none is identified yet." : "Your side has found no enemy ships there: his aircraft from the coast close it, or ships nobody has seen.";
@@ -180240,7 +180304,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (dryMemo && dryMemo.g === s && dryMemo.key === key10) return dryMemo.out;
     let out = null;
     try {
-      const war = loadGame(saveGame(s));
+      const war = copyGame(s);
       if (war) {
         const before = new Set(s.nations[me].atWar);
         const done = todo.filter((x) => orderDeclare(war, x));
@@ -181542,7 +181606,7 @@ ${pages}` : pages;
     } catch {
     }
     if (parleyHas(s)) {
-      const offers2 = (parleyView(s)?.cards ?? []).filter((c) => c.offer);
+      const offers2 = parleyOffered(s) ? (parleyView(s)?.cards ?? []).filter((c) => c.offer) : [];
       if (offers2.length) {
         const back = offers2.map((c) => (c.back ?? []).filter((r) => !s.regions[r].overseas)), saves = back.find((b) => b.length);
         out.push({
@@ -181559,11 +181623,10 @@ ${pages}` : pages;
           ...saves ? { first: true } : {}
         });
       } else {
-        const row5 = wayOutRow(s, parleyView(s)?.cards ?? []);
+        const row5 = wayOutRow(s, () => parleyView(s)?.cards ?? []);
         if (row5) out.push(row5);
       }
-      const v = parleyView(s);
-      const due = [...(v?.cards ?? []).filter((c) => c.fallDue).map((c) => ({ name: c.name, line: c.fall })), ...(v?.falls ?? []).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))];
+      const due = parleyDue(s);
       if (due.length) out.push({ k: "page:peace", t: due.length === 1 ? parleyWords(PARLEY.says.fallChip, { NAME: due[0].name.toUpperCase() }) : parleyWords(PARLEY.says.fallChipMany, { n: due.length }), tip: due.map((x) => x.line).join(" ") });
     }
     const cause2 = causeRow(s);
@@ -182686,7 +182749,7 @@ ${note5}`;
     if (!me || !t || t.nat === me) return { ok: false, declare: false, why: "" };
     if (atWar(s, me, t.nat)) return { ok: true, declare: false, why: whyNotFleetAttack(s, id, target) ?? "" };
     if (!humanUp(s) || allied(s, me, t.nat) || !declarable(s).includes(t.nat)) return { ok: true, declare: false, why: "" };
-    const war = loadGame(saveGame(s));
+    const war = copyGame(s);
     if (!war || !orderDeclare(war, t.nat)) return { ok: false, declare: true, why: "" };
     const take3 = shipsLeftBehind(staying);
     if (Object.keys(take3).length && orderSplit(war, id, take3) < 0) {
