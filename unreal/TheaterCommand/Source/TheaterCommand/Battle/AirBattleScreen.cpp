@@ -1461,29 +1461,33 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		const FString Stamp = Wide(C.Level);
 		const FSlateFontInfo StampFace = Typed(12.0f, true, 60);
 		const double SW = WideOf(Stamp, StampFace) + (bClear ? 24.0 : 18.0);
-		struct FCardLine
-		{
-			FString Words;
-			bool bMine = false;
-			bool bRow = false;
-		};
-		TArray<FCardLine> Body;
+		TArray<FString> Told;
 		double Longest = 0.0;
 		for (const std::string& L : C.Lines)
 		{
-			Body.Add({ Wide(L), false, false });
-			Longest = FMath::Max(Longest, WideOf(Body.Last().Words, LineFace));
+			Told.Add(Wide(L));
+			Longest = FMath::Max(Longest, WideOf(Told.Last(), LineFace));
 		}
+		struct FRow
+		{
+			FString Words;
+			bool bMine = false;
+			int32 Lost = 0;
+		};
+		TArray<FRow> Rows;
+		double LongestRow = 0.0;
 		for (const AirDesk::Card::Row& R : C.Rows)
 		{
-			Body.Add({ Wide(R.Name) + TEXT(": ") + Wide(R.Words), R.bMine, true });
-			Longest = FMath::Max(Longest, WideOf(Body.Last().Words, R.bMine ? MineFace : LineFace));
+			Rows.Add({ Wide(R.Name) + TEXT(": ") + Wide(R.Words), R.bMine, R.Lost });
+			LongestRow = FMath::Max(LongestRow, WideOf(Rows.Last().Words, R.bMine ? MineFace : LineFace));
 		}
+		Longest = FMath::Max(Longest, LongestRow);
 		const FString Reckoning = Wide(C.Reckoning);
 		const FString Title = Wide(C.Title);
 		Longest = FMath::Max(Longest, WideOf(Title, TitleFace) + 16.0 + SW);
-		const double CW = FMath::Clamp(Longest + 52.0, 660.0, FMath::Max(660.0, Size.X - 80.0));
-		const double Room = CW - 52.0;
+		const double WidestCard = FMath::Max(660.0, Size.X - 80.0);
+		double CW = FMath::Clamp(Longest + 52.0, 660.0, WidestCard);
+		double Room = CW - 52.0;
 		const TArray<FString> TitleLines = Wrap(Title, TitleFace, Room - 16.0 - SW);
 		struct FLaid
 		{
@@ -1492,12 +1496,11 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			FLinearColor Ink;
 		};
 		TArray<FLaid> Laid;
-		for (const FCardLine& Each : Body)
+		for (const FString& Each : Told)
 		{
-			const FSlateFontInfo& Face = Each.bMine ? MineFace : LineFace;
-			for (const FString& Piece : Wrap(Each.Words, Face, Room))
+			for (const FString& Piece : Wrap(Each, LineFace, Room))
 			{
-				Laid.Add({ Piece, &Face, Each.bRow && !Each.bMine ? InkSoft : DeskInk });
+				Laid.Add({ Piece, &LineFace, DeskInk });
 			}
 		}
 		const TArray<FString> ReckonLines = Reckoning.IsEmpty() ? TArray<FString>() : Wrap(Reckoning, ReckonFace, Room);
@@ -1509,7 +1512,77 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		const int32 TallyRows = !bTally ? 0 : (C.Fighters[0].Flew + C.Fighters[1].Flew > 0 ? 1 : 0) + (C.Bombers[0].Flew + C.Bombers[1].Flew > 0 ? 1 : 0);
 		const int32 HitShips = TallyRows > 0 ? S.Desk.ShipsHit() : 0;
 		const double TallyH = TallyRows > 0 ? 6.0 + 22.0 + 24.0 * (TallyRows + (HitShips > 0 ? 1 : 0)) + 10.0 : 0.0;
-		const double CH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * Laid.Num() + 18.0 * ReckonLines.Num() + TipH + 58.0 + TallyH;
+		const double Fixed = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * ReckonLines.Num() + TipH + 58.0 + TallyH;
+		// The squadrons' own lines, one under the other. The card has to stand in the window with its CONTINUE button,
+		// however many flew (a raid of 2,450 aircraft ran 300 off the foot of it): too tall so, his stand at the left and
+		// the enemy's at the right; too tall still, those that lost the most stand, with the number of the others; and the
+		// last of the day's lines go before the button does.
+		const int32 Fits = FMath::Max(3, FMath::FloorToInt32((Size.Y - BarH - 36.0 - Fixed) / 18.0));
+		TArray<FLaid> Rolls[2];
+		auto LayRows = [&](bool bTwo, int32 Most)
+		{
+			for (int32 Whose = 0; Whose < 2; ++Whose)
+			{
+				Rolls[Whose].Reset();
+			}
+			for (int32 Whose = 0; Whose < 2; ++Whose)
+			{
+				TArray<int32> Of;
+				for (int32 K = 0; K < Rows.Num(); ++K)
+				{
+					if (Rows[K].bMine == (Whose == 0))
+					{
+						Of.Add(K);
+					}
+				}
+				const bool bCut = Of.Num() > Most;
+				if (bCut)
+				{
+					Of.StableSort([&Rows](int32 A, int32 B) { return Rows[A].Lost > Rows[B].Lost; });
+				}
+				const int32 Stand = bCut ? FMath::Max(0, Most - 1) : Of.Num();
+				const FSlateFontInfo& Face = Whose == 0 ? MineFace : LineFace;
+				const FLinearColor Ink = Whose == 0 ? DeskInk : InkSoft;
+				TArray<FLaid>& To = Rolls[bTwo ? Whose : 0];
+				for (int32 K = 0; K < Stand; ++K)
+				{
+					for (const FString& Piece : Wrap(Rows[Of[K]].Words, Face, bTwo ? (Room - 24.0) * 0.5 : Room))
+					{
+						To.Add({ Piece, &Face, Ink });
+					}
+				}
+				if (bCut)
+				{
+					int32 Lost = 0;
+					for (int32 K = Stand; K < Of.Num(); ++K)
+					{
+						Lost += Rows[Of[K]].Lost;
+					}
+					To.Add({ Lost > 0 ? FString::Printf(TEXT("and %d more, which lost %d"), Of.Num() - Stand, Lost) : FString::Printf(TEXT("and %d more, which lost none"), Of.Num() - Stand), &LineFace, InkSoft });
+				}
+			}
+		};
+		auto RowsHigh = [&]() { return FMath::Max(Rolls[0].Num(), Rolls[1].Num()); };
+		LayRows(false, Rows.Num());
+		if (Laid.Num() + RowsHigh() > Fits)
+		{
+			CW = FMath::Clamp(2.0 * LongestRow + 24.0 + 52.0, CW, WidestCard);
+			Room = CW - 52.0;
+			for (int32 Most = Rows.Num(); Most >= 2; --Most)
+			{
+				LayRows(true, Most);
+				if (Laid.Num() + RowsHigh() <= Fits)
+				{
+					break;
+				}
+			}
+			if (Laid.Num() + RowsHigh() > Fits)
+			{
+				Laid.SetNum(FMath::Max(1, Fits - RowsHigh()));
+				Laid.Last().Words += TEXT(" ...");
+			}
+		}
+		const double CH = Fixed + 18.0 * (Laid.Num() + RowsHigh());
 		const double CX = (Size.X - CW) * 0.5, CY = FMath::Max(BarH + 20.0, (Size.Y - CH) * 0.5);
 		Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.35f), 20);
 		Fill(CX, CY, CW, CH, Paper, 21);
@@ -1553,9 +1626,10 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 					const FString Figure = FString::FromInt(Of[Side].Lost);
 					Write(Figure, Cols[Side], CY2 - 1.0, FigureFace, DeskInk, 22);
 					Write(FString::Printf(TEXT("of %d"), Of[Side].Flew), Cols[Side] + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, InkSoft, 22);
-					const double BarX = Cols[Side] + 100.0, BarW = FMath::Max(0.0, ColW - 100.0), Left = FMath::Clamp(1.0 - static_cast<double>(Of[Side].Lost) / Of[Side].Flew, 0.0, 1.0);
+					const double BarX = Cols[Side] + 100.0, BarW = FMath::Max(0.0, ColW - 100.0), Share = FMath::Clamp(static_cast<double>(Of[Side].Lost) / Of[Side].Flew, 0.0, 1.0);
 					Fill(BarX, CY2 + 4.0, BarW, 9.0, Gone, 22);
-					Fill(BarX, CY2 + 4.0, BarW * Left, 9.0, Side == 0 ? Brass : BarSlate, 23);
+					// (filled as far as the loss goes, as the land battle's card has it: the row says LOST)
+					Fill(BarX, CY2 + 4.0, BarW * Share, 9.0, Side == 0 ? Brass : BarSlate, 23);
 				}
 				CY2 += 24.0;
 			}
@@ -1589,6 +1663,15 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Write(Each.Words, CX + 26.0, CY2, *Each.Face, Each.Ink, 22);
 			CY2 += 18.0;
 		}
+		for (int32 Whose = 0; Whose < 2; ++Whose)
+		{
+			const double At = CX + 26.0 + (Whose == 1 ? (Room + 24.0) * 0.5 : 0.0);
+			for (int32 K = 0; K < Rolls[Whose].Num(); ++K)
+			{
+				Write(Rolls[Whose][K].Words, At, CY2 + 18.0 * K, *Rolls[Whose][K].Face, Rolls[Whose][K].Ink, 22);
+			}
+		}
+		CY2 += 18.0 * RowsHigh();
 		for (const FString& Piece : ReckonLines)
 		{
 			Write(Piece, CX + 26.0, CY2, ReckonFace, InkSoft, 22);
