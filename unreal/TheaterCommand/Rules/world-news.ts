@@ -50,3 +50,18 @@ export function eachOnce(text: string): string {
   const said = new Set<string>();
   return text.split(/(?<=[.!?]) (?=[A-Z])/).filter((x) => { const again = x.length > 24 && said.has(x); said.add(x); return !again; }).join(' ');
 }
+
+/**
+ * The same over the month's own steps, told one country after the other while the player watches: a whole sentence that an
+ * earlier step has said word for word isn't said again. (The check of every screen, 26 December 2026, find 17: "They fight
+ * the weaker for it until they have rested" came after every shelling.) A step with nothing else to say keeps its words.
+ */
+export function onceInAMonth(steps: Record<string, unknown>[], key: string): void {
+  const said = new Set<string>();
+  for (const x of steps) {
+    const text = x[key];
+    if (typeof text !== 'string' || !text.trim()) continue;
+    const left = text.trim().split(/(?<=[.!?]) (?=[A-Z])/).filter((t) => { const again = t.length > 24 && said.has(t); said.add(t); return !again; });
+    if (left.length) x[key] = left.join(' ');
+  }
+}

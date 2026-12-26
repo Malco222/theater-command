@@ -4310,7 +4310,7 @@ FDocumentPage FCampaignSession::Roll()
 			Awards.Add(FString::Printf(TEXT("%s%s, %s\n%s"), *Who, *Title, *Date, *Citation));
 		}
 	}
-	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
+	Page.Subtitle = FString::Printf(TEXT("Your units have won %d honor%s. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
 	Page.Sections.Add({ TEXT("Honors"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honored yet. Take a capital, break a line, hold out under siege.")) });
 
 	TArray<FString> Fallen;

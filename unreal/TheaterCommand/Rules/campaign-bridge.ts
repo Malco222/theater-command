@@ -262,7 +262,7 @@ import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
 import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
-import { eachOnce, nobodyFrees, watchersMonth } from './world-news';
+import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
@@ -6142,9 +6142,9 @@ function endMonth() {
   // ending, so it waits its turn behind the month's card. One not taken up has its quiet line of news and no card.
   if (me0 && s.nations[me0] && !fallen) {
     for (const a of aimsWon) announce.unshift({
-      nat: me0, title: `AIM WON: ${a.title.toUpperCase()}`, text: `${a.text} It is done.`,
+      nat: me0, title: a.done.toUpperCase(), text: `${a.text} It is done.`,
       more: 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.',
-      kicker: `Your next aim \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
+      kicker: `Aim won \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
     });
   }
   // (Release 2, war-comes.ts; the second night of whole campaigns, 26 December 2026.) Another country went to war with him
@@ -6331,6 +6331,7 @@ function endMonth() {
   try { openMonthBook(s); } catch { monthBook = null; }
   // (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him this month, for the table to say plainly.
   const ready = fallen ? [] : readyOf(s, h0);
+  for (const k of ['note', 'allyNote', 'nearNote']) onceInAMonth(steps as Record<string, unknown>[], k);
   for (const x of steps as Record<string, unknown>[]) for (const k of ['note', 'allyNote', 'nearNote']) if (typeof x[k] === 'string') x[k] = wellSaid(s, x[k]);
   return { steps, headlines: wellSaid(s, headlines), events: wellSaid(s, events), fallen, announce: wellSaid(s, announce), newsreel: wellSaid(s, newsreel), year, month, ready, view: view() };
 }
@@ -9775,8 +9776,8 @@ const WORK_NEEDS: [RegExp, string][] = [
   [/^No factory .* is left to wreck/, 'a working factory'],
   [/^No railway runs through /, 'a railway'],
   [/^There is no oilfield /, 'an oilfield'],
-  [/^No enemy bomber group flies from /, 'enemy bombers on the field'],
-  [/^No enemy air group flies from /, 'enemy aircraft on the field'],
+  [/^No enemy bomber group flies from /, 'an enemy bomber field'],
+  [/^No enemy air group flies from /, 'an enemy airfield in use'],
   [/are kept by the great powers|keeps its plans at home|keeps its (.+ )?plans at /, "a great power's plans"],
 ];
 const WORK_NEVER = /^Not in this campaign\.$|only on friendly ground\.$|on its own designs\.$|develops its own |^Every country here |already \S+ .* on \S+ designs\.$| designs once |^Only the great powers develop /;
@@ -9803,9 +9804,10 @@ function barredLine(missions: { id: string; ok: boolean; now: boolean; why: stri
     if (!told.includes(m.why)) told.push(m.why);
   }
   // (bombers are aircraft: a field that has none needs no second word for them)
-  const say = needs.includes('enemy aircraft on the field') ? needs.filter((x) => x !== 'enemy bombers on the field') : needs;
+  const say = needs.includes('an enemy airfield in use') ? needs.filter((x) => x !== 'an enemy bomber field') : needs;
   return [
-    n ? `${n === 1 ? 'One more needs' : `${upFirst(inWords(n))} more need`} ${orList(say)} here.` : '',
+    // (The check of every screen, 26 December 2026, find 16: "Three more need an oilfield ..." didn't say three more what.)
+    n ? `${n === 1 ? 'One more order needs' : `${upFirst(inWords(n))} more orders need`} ${orList(say)}, and there is none here.` : '',
     yet ? `${yet === 1 ? 'One more has' : `${upFirst(inWords(yet))} more have`} no plans to steal here yet.` : '',
     ...told,
   ].filter(Boolean).join(' ');
@@ -10410,7 +10412,7 @@ function heroesPage(s: Game): Page | null {
   });
   const open = mine.filter((a) => !a.cash).length;
   return {
-    id: 'heroes', title: 'HEROES AT HOME', headline: mine.length ? `${mine.length} honour${mine.length === 1 ? '' : 's'} won, ${open} not yet cashed in` : 'No honours have been won yet',
+    id: 'heroes', title: 'HEROES AT HOME', headline: mine.length ? `Your units have won ${mine.length} honour${mine.length === 1 ? '' : 's'}, ${open} not yet cashed in` : 'No honours have been won yet',
     note: 'An honour gives its unit an edge at the front. It can be cashed in once instead: a bond tour brings money and political capital; instructors make every later draft better trained.',
     top: [], sections: [{ heading: 'THE HONOURS', text: mine.length ? '' : 'Honours are won in battle: for ground taken against the odds, for standing fast, for a raid pressed home.', rows }],
   };
@@ -16108,7 +16110,9 @@ function diplomacy() {
   const mine = bloc(me);
   const up = humanUp(s) && !onEve(s);
   const can = new Set(up ? declarable(s) : []);
-  const partners = new Set(tradePartners(s, me.id).map((n) => n.id));
+  // (The check of every screen, 26 December 2026, find 18: "2 trade partners" here beside "trade agreements x 3" on MONEY. In
+  // the grand campaign trade goes by agreement, so both count the agreements.)
+  const partners = new Set(tradeIsOn(s) ? tradeDealsOf(s, me.id).map((d) => (d.a === me.id ? d.b : d.a)) : tradePartners(s, me.id).map((n) => n.id));
   const m = momentum(s);
   const wind = Math.abs(m) < 0.15 ? 'Neither side has the upper hand, so neutrals are sitting tight.'
     : `${m > 0 ? 'The Axis is' : 'The Allies are'} winning, and neutrals ${Math.abs(m) > 0.6 ? 'are bending' : 'are starting to bend'} that way.`;

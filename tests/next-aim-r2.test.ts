@@ -30,7 +30,7 @@ type Call = (...a: unknown[]) => unknown;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 interface Todo { k: string; t: string; tip: string }
 interface View { todo: Todo[]; nextAim: boolean; date: string; human: string | null }
-interface Card { title: string; text: string; good?: boolean; ending?: boolean }
+interface Card { title: string; text: string; kicker?: string; good?: boolean; ending?: boolean }
 interface Month { announce: Card[]; fallen?: string; view: View }
 interface Page { sections: { heading: string; text: string; rows: { title: string; lines: string[] }[] }[] }
 const text = (): string => (TC().save() as { text: string }).text;
@@ -185,9 +185,9 @@ describe('the next aim of a small country at peace, from its first day', () => {
     const first = tree.nodes.find((n) => n.can)!;
     expect((TC().techStart(first.id) as { ok: boolean }).ok).toBe(true);
     let won: Card | undefined, months = 0;
-    while (!won && months < 12) { won = endMonth().announce.find((c) => /^AIM WON/.test(c.title)); months++; }
+    while (!won && months < 12) { won = endMonth().announce.find((c) => /^Aim won /.test(c.kicker ?? '')); months++; }
     expect(won).toBeDefined();
-    expect(won!.title).toBe('AIM WON: NEW RESEARCH');
+    expect(won!.title).toBe('THE NEW RESEARCH IS DONE'); // (what he has brought about, not the order said again)
     expect(won!.text).toBe('Your research teams finish one more project by the end of August 1940: 2 in all. It is done.');
     expect(won!.good).toBe(true);
     expect(won!.ending).toBeUndefined();

@@ -63,7 +63,7 @@ export type AimId = 'retake' | 'hold' | 'take' | 'capital' | 'foothold' | 'resea
  * own flag. `chore`: laid only where no other row of the ladder has anything for him. `apart`: not on the ladder's
  * round: layAim asks it by itself.
  */
-interface AimRow { n: number; id: AimId; fits: AimSpot[]; title: string; text: string; months?: number; great?: boolean; free?: string; short?: string; own?: string; chore?: boolean; apart?: boolean }
+interface AimRow { n: number; id: AimId; fits: AimSpot[]; title: string; text: string; /** What the card says that tells of it won. */ done: string; months?: number; great?: boolean; free?: string; short?: string; own?: string; chore?: boolean; apart?: boolean }
 
 export const AIMS = data as unknown as {
   months: number; take: { odds: number }; retake: { odds: number }; defence: { threat: number }; army: { share: number; most: number };
@@ -872,7 +872,7 @@ const cutFrom = (g: Game, nat: string, r: Region): boolean => !r.nb.some((j) => 
 const seatOf = (g: Game, r: Region): Nation | null => { const n = g.nations[r.owner]; return r.cap && n && n.capital === r.id ? n : null; };
 
 /** An aim's title and sentence, with its place, its count and its day filled in. */
-function wordsOf(g: Game, nat: string, a: AimKept): { title: string; text: string; short: string } {
+function wordsOf(g: Game, nat: string, a: AimKept): { title: string; text: string; short: string; done: string } {
   const r = a.at >= 0 ? g.regions[a.at] : undefined;
   const place = !r ? '' : a.row.id === 'landing' ? shoreSaid(r) : a.row.id === 'retake' ? r.name : townName(r);
   const owner = r ? (a.row.id === 'friend' ? countryAt(g, r.id) : undefined) ?? seatOf(g, r) ?? g.nations[r.owner] : undefined;
@@ -882,7 +882,7 @@ function wordsOf(g: Game, nat: string, a: AimKept): { title: string; text: strin
   const fill = (t: string): string => t.replace(/\{Place\}/g, place).replace(/\{Area\}/g, area).replace(/\{In\}/g, r ? inOrAt(r) : '').replace(/\{Owner\}/g, owner ? theName(owner) : '').replace(/\{Need\}/g, String(a.need)).replace(/\{When\}/g, date(a.by)).replace(/\{Campaign\}/g, w ? GOAL_NAME[w.key] : 'campaign');
   const title = fill(r && a.row.free && a.row.id === 'theatre' && toFree(g, nat, r) ? a.row.free : a.row.title);
   // (Belgium in exile, without a corps left: "1 divisions are under arms".)
-  return { title, text: fill(w?.own && a.row.own ? a.row.own : a.row.text).replace(/^1 divisions are /, 'One division is '), short: a.row.short ? fill(a.row.short) : title };
+  return { title, text: fill(w?.own && a.row.own ? a.row.own : a.row.text).replace(/^1 divisions are /, 'One division is '), short: a.row.short ? fill(a.row.short) : title, done: fill(a.row.done) };
 }
 
 /**
@@ -961,8 +961,8 @@ function mainEffort(g: Game, nat: string, a: AimKept): boolean {
   return divs > 0 && divs >= AIMS.front.share * fieldDivisions(g, nat);
 }
 
-/** An aim that has just been decided, for the card that tells of one won. */
-export interface AimEnd { won: boolean; title: string; text: string; place: number }
+/** An aim that has just been decided, for the card that tells of one won: `done` is what he has brought about, where `title` is the order. */
+export interface AimEnd { won: boolean; title: string; done: string; text: string; place: number }
 
 /**
  * Looks at the open aim and returns it if it is decided just now: won the moment what it asks for holds (what stands
@@ -1033,7 +1033,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (won) g.flags['aim:won'] = (g.flags['aim:won'] ?? 0) + 1;
   const w = wordsOf(g, nat, a);
   tell(g, nat, won ? 'is won' : AIM_LEFT, w.title, a.at);
-  return { won, title: w.title, text: w.text, place: a.at };
+  return { won, title: w.title, done: w.done, text: w.text, place: a.at };
 }
 
 /**
