@@ -637,6 +637,8 @@ namespace StageParts
 	static const FLinearColor LightPaint = FLinearColor(FColor::FromHex(TEXT("C9C5B8")));
 	// (its concrete old and stained: the set pieces' grey read white beside a painted town's roofs)
 	static const FLinearColor QuayPaint = FLinearColor(FColor::FromHex(TEXT("6C6B66")));
+	// (its oil tanks painted dull in wartime: pale ones read as white blocks from the air)
+	static const FLinearColor DullTankPaint = FLinearColor(FColor::FromHex(TEXT("77745F")));
 	static const FLinearColor ShedWalls[] = { FLinearColor(FColor::FromHex(TEXT("6B5347"))), FLinearColor(FColor::FromHex(TEXT("75726A"))), FLinearColor(FColor::FromHex(TEXT("5F5A50"))), FLinearColor(FColor::FromHex(TEXT("7A6F5E"))) };
 	static const FLinearColor ShedRoofs[] = { FLinearColor(FColor::FromHex(TEXT("55534F"))), FLinearColor(FColor::FromHex(TEXT("64483A"))), FLinearColor(FColor::FromHex(TEXT("4C4F50"))), FLinearColor(FColor::FromHex(TEXT("5A4A40"))) };
 	static constexpr double YardSkirt = -4.5; // metres under a yard block's ground its sides reach down to
@@ -2263,6 +2265,7 @@ void AAirStage::BuildWorks()
 	const double U = UnitsPerMetre;
 	FMiniatureMesh Model;
 	const FLinearColor Concrete = StageKey == TEXT("harbour") ? StageParts::QuayPaint : StageParts::ConcretePaint;
+	const FLinearColor Oil = StageKey == TEXT("harbour") ? StageParts::DullTankPaint : StageParts::TankPaint;
 	for (const TArray<double>& Tank : Tanks)
 	{
 		if (Tank.Num() < 5)
@@ -2270,8 +2273,8 @@ void AAirStage::BuildWorks()
 			continue;
 		}
 		const FVector Foot = StageToLocal(FVector(Tank[0], Tank[1], Tank[2]));
-		Model.Pillar(Foot, Tank[3] * U, Tank[3] * U, Tank[4] * U, StageParts::TankPaint, 20);
-		Model.Disc(Foot + FVector(0.0, 0.0, Tank[4] * U), FVector::UpVector, Tank[3] * U, StageParts::TankPaint, 20);
+		Model.Pillar(Foot, Tank[3] * U, Tank[3] * U, Tank[4] * U, Oil, 20);
+		Model.Disc(Foot + FVector(0.0, 0.0, Tank[4] * U), FVector::UpVector, Tank[3] * U, Oil, 20);
 	}
 	for (const TArray<double>& Hangar : Hangars)
 	{
