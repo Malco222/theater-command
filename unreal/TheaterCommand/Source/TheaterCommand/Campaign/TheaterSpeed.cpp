@@ -260,6 +260,12 @@ namespace
 	TAutoConsoleVariable<int32> CVarSeaAside(
 		TEXT("tc.Speed.SeaAside"), 0,
 		TEXT("(for measuring first) 1 has another core draw a sea battle's smoke, fire and splashes while the game thread lays the ships' foam, as air and land battles do; 0 does the one after the other on the game thread, as before. The same picture either way, but for the first frame of a new shot, whose foam 0 still lays for the last one's eye."));
+	TAutoConsoleVariable<int32> CVarEasePace(
+		TEXT("tc.Speed.EasePace"), 0,
+		TEXT("(for measuring first) 0 (as it comes): in a live land battle whose rules cannot keep up with x2 or x4, the clock runs at full pace into the end of what they have decided and stands there until the next half second is in, about three times a second, as before. 1: it slows as what is decided runs short and picks up again as the rules get ahead, so the battle flows a little slower than asked and never in jerks. x1 is left as it is. Read every frame."));
+	TAutoConsoleVariable<int32> CVarWideStride(
+		TEXT("tc.Speed.WideStride"), 0,
+		TEXT("(for measuring first) 0 (as it comes): a live land battle's drawn men are moved on at every step of the rules, ten times a battle second, as before. 1: above x1, every other step only while the rules take more than seven tenths of the time there is (about two thirds of their work is left); at x4 he still sees every man at twice as many places a real second as at x1. 2: above x1, every other step at any size of battle, to measure. The fight is the same to the letter. Read every piece."));
 	TAutoConsoleVariable<int32> CVarPictureSizes(
 		TEXT("tc.Speed.PictureSizes"), 0,
 		TEXT("(for measuring first) 0 (as it comes): a land battle's men and an air battle's ships take their finer forms by how many of the WINDOW's pixels they stand, as before. 1: by how many of the pixels the picture is drawn in, where the window is a fine one filled from a picture of half its lines (r.SecondaryScreenPercentage.GameViewport under 100): the men's two finer sizes and a ship's middle form begin where they would in a plain window of the picture's size. A man's farthest size and a ship's nearest form keep the window's measure. Nothing changes in a window drawn pixel for pixel. Read every frame."));
@@ -1016,6 +1022,16 @@ namespace TheaterSpeed
 	bool SeaAside()
 	{
 		return CVarSeaAside.GetValueOnGameThread() != 0;
+	}
+
+	bool EasePace()
+	{
+		return CVarEasePace.GetValueOnGameThread() != 0;
+	}
+
+	int32 WideStride()
+	{
+		return FMath::Clamp(CVarWideStride.GetValueOnGameThread(), 0, 2);
 	}
 
 	double PictureShare()

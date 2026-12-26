@@ -74,6 +74,10 @@
 #                            times (30, 80 and 130 real seconds after the field is laid, as speed-film-vin is) for a still under each:
 #                            ownpairs/held-<n>-<setting>.png, the pairs that show whether anyone could see it; they stay PNGs, six of
 #                            his window's size. Stopped at 300 s. Not flown in a game without the switch
+#   speed-fastbattle 4 to 12 min  BY NAME ONLY (26 Dec)  WHETHER THE BIGGEST CAMPAIGN BATTLES CAN BE WATCHED AT x4: Bryansk, October 1941, 56 units, as
+#                            the game comes; and only if its clock stands or falls behind, twice more, with the clock eased and the drawn men
+#                            moved on every other step (tc.Speed.EasePace, tc.Speed.WideStride), and with the clock eased alone. fastbattle.py says
+#                            for each how much of x4 was kept, how often the picture stood and for how long, and what a battle second took the rules
 #   speed-monthwait   5 min  BY NAME ONLY (25 Dec)  HOW LONG A MONTH'S END KEEPS HIM WAITING LATE IN A WAR on the whole world, never timed on a Mac:
 #                            two saved wars (Switzerland, March 1944; Germany, September 1943), two months ended in each. monthends.py beside
 #                            this script says for each month the rules' seconds (13 to 29 reckoned), the frames a second meanwhile (they
@@ -300,6 +304,17 @@
 #                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
 #                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
 #                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
+#   speed-borders     11 min BY NAME ONLY (26 Dec)  THE STOP AS A PROVINCE FALLS, for a night after Saturday 26 December's (the whole-game
+#                            thread's tc.Speed.BordersSquares, 0 as it comes, 1 to try: 32c3c4103 on claude/project-thread-an58ml; it leaves
+#                            itself out in a game without it, or whose step player has no "set" or no watched month). One province that
+#                            falls had every border line of the world turned over: frames of 89 to 105 ms on 24 December. ONE launch of
+#                            at most 15 minutes on the whole world: Germany's war of September 1943 opened FOUR times, the switch 0, 1, 1,
+#                            0 by a step before each opening. Each time Berlin from far is held still, with the borders and without them
+#                            (tc.Speed.ProbeHide=Borders), at tc.Speed.MapRuns 0 and 1, then September is played with its tour and October
+#                            hurried: 35 provinces change hands. bordersquares.py: how many layings of the borders were a stop of 50 ms or
+#                            more each way, their own ms, the points handed over, and what the squares' draws cost the draw thread while
+#                            the map stands still (over 0.3 ms a frame asks for larger squares, one number). BQMORE=<name=value,...> adds
+#                            settings to the launch.
 #   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
 #                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
 #                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
@@ -812,7 +827,7 @@
 #                            half minutes, played as watched), settings in turns of ten seconds each with today's way between every two:
 #                              aside  tc.Speed.SeaAside (the smoke and fire drawn on another core while the foam is laid, as in the air)
 #                              puffs  tc.Speed.LeanPuffs and BriskPuffs     all  these three and tc.Speed.HoldAway
-#                              foam   tc.Speed.LeanFoam, where the game has it (the graphics thread's), and then in all too
+#                              foam   tc.Speed.LeanFoam 2, where the game has it (the graphics thread's: the ships' foam worked out on the spare cores), and then in all too
 #                            Read by jobturns.py from the speed log's named jobs (SeaTick is the whole scene). It leaves itself out in a game
 #                            without tc.Speed.SeaAside. The same picture under every one, so no stills are taken
 #   speed-brisk-vin   7 min  BY NAME ONLY (25 Dec)  the same through Vinnitsa's step run, where another core lays the smoke while the
@@ -1058,7 +1073,7 @@ jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/j
 # from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
 # speed switches of the sea in turns; its name, then any words more for the launch. "all" is every one of them with the put-away table left alone
 seaturns() { local n="$1" t r c foam="" JOBSOF="--with=SeaTick SeaTick SeaMarks EffectsKitHere EffectsKitOnWorker EffectsWait EffectsSend SeaStep SeaStage SeaHull SeaWater SeaWrecks SeaSound MapUpdate"; shift
-  local puffs="tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1"; if has "tc.Speed.LeanFoam" Campaign/TheaterSpeed.cpp; then foam="tc.Speed.LeanFoam=1"; fi
+  local puffs="tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1"; if has "tc.Speed.LeanFoam" Campaign/TheaterSpeed.cpp; then foam="tc.Speed.LeanFoam=2"; fi
   t="$(jobturns "$n" 620 "aside:tc.Speed.SeaAside=1|puffs:$puffs${foam:+|foam:$foam}|all:tc.Speed.SeaAside=1,$puffs,tc.Speed.HoldAway=1${foam:+,$foam}" -TheaterSeaBattle=two-lines -TheaterSeaBattleFrom=245 -TheaterSeaBench=15,end -TheaterLookTimeFrom=25 "$@")"; c=$?; echo "$t"
   [ -e "$O/jobs/$n.log" ] || return 1
   grep -a -E "Sea battle: (frame times over|threads over|.*; quitting)" "$O/jobs/$n.log" | clean | cut -c1-260 | head -5
@@ -1553,6 +1568,27 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" rows="${4:-farfro
   if [ -e "$b" ]; then r="$(python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log" | cut -c1-480 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | awk -F/ -v e="$every" '{ s += int(($2 - 0.5) / e) + 1 } END { print s + 0 }')), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# a campaign battle too big for the speed it is watched at (26 Dec; the land battle testers' find, borne out by the logs of 22 December: Tula, 28 units at x4, the
+# rules 250 to 300 ms over each half battle second where 250 are there). The biggest fields hold 56: the ticket beside this script is Germany's October of 1941,
+# seed 3, sixteen corps' worth at Bryansk, attacked by him with nobody at the keys (his staff leads), fought in the cloud in 220 to 365 ms a battle second on a
+# machine about twice the Mac's speed at this. The placed eye at battle second 196 is only the way to x4: the game runs at four times the pace to within 6 s of
+# the next eye, and quits after the last. Launch 1 as the game comes; if the Mac keeps up there is nothing to mend and the other two are not flown. Launch 2 with
+# both cures (tc.Speed.EasePace, tc.Speed.WideStride), 3 with the first alone. whichcores.py notes beside each on which cores the rules work
+FASTDIR="$(dirname "$0")/fast_battle"; [ -e "$FASTDIR/bryansk-1941-10.json" ] || FASTDIR="$T/speed_night/fast_battle"
+FASTEYES="196/2/1500/300/60/1500/1000/2/55"
+fastbattle() { local n="$1" b c=0 r i said=""; b="$(dirname "$0")/fastbattle.py"; [ -e "$b" ] || b="$D/tool/fastbattle.py"; [ -e "$b" ] || b="$T/speed_night/fastbattle.py"; mkdir -p "$O/fast"
+  cp "$FASTDIR/bryansk-1941-10.json" "$O/fast/" || return 1 # (the game wants its whole path)
+  for i in 1 2 3; do [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    case $i in 1) fastbattle_once "$n-1";; 2) fastbattle_once "$n-2" "-TheaterSet=tc.Speed.EasePace=1,tc.Speed.WideStride=1";; 3) fastbattle_once "$n-3" "-TheaterSet=tc.Speed.EasePace=1";; esac; r=$?; [ $r = 0 ] || c=$r
+    if [ $i = 1 ]; then said="$(python3 -I "$b" "$O/fast/$n-1.log" | cut -c1-360)"; case "$said" in *"KEEPS UP"*) echo "$said"; return $c;; *"NO READING"*) echo "$said"; return 1;; esac; fi; done
+  said="$(python3 -I "$b" "$O/fast/$n-1.log" "$O/fast/$n-2.log" "$O/fast/$n-3.log" | cut -c1-360)"; echo "$said"; case "$said" in *"NO READING"*) c=1;; esac; return $c; }
+fastbattle_once() { local n="$1" c k kp=""; shift; k="$(dirname "$0")/whichcores.py"; [ -e "$k" ] || k="$D/tool/whichcores.py"; [ -e "$k" ] || k="$T/speed_night/whichcores.py"
+  [ -e "$k" ] && { python3 -I "$k" watch "$D/logs/$n.log" "$O/fast/$n.cores.tsv" 400 $$ & kp=$!; }
+  fly "$D/tool/timed.sh" "$n" 360 take "-TheaterLandTicket=$O/fast/bryansk-1941-10.json" -TheaterLandSide=att -TheaterLandNoDeploy -TheaterLandAfterBreak=end "-TheaterLandEyes=$FASTEYES" -TheaterLandEyesEvery=60 "$@"; c=$?
+  [ -n "$kp" ] && { kill "$kp" 2>/dev/null; wait "$kp" 2>/dev/null; }
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/fast/"
+  [ -e "$O/fast/$n.cores.tsv" ] && python3 -I "$k" table "$O/fast/$n.cores.tsv" "$O/fast/$n.log" | cut -c1-230
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # rice with its single blades only near the eye (26 Dec; the graphics thread's tc.Speed.BladesNear, built at the land thread's asking, 0 as it comes; 1 on: a patch
@@ -1916,6 +1952,19 @@ leanpieces() { local n="$1" r c=0 b w=ger-1943-09-late-war v=sui-1944-03-late-wa
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
+# the stop of a frame as a province falls (26 Dec; the whole-game thread's tc.Speed.BordersSquares: the borders laid by squares of country, only those near the
+# province): Germany's war of September 1943 opened four times in one launch, 0, 1, 1, 0, Berlin from far held still with the borders and without them, then two
+# months. bordersquares.py beside this script reads it. Its name first
+borders() { local n="$1" r c=0 b w=ger-1943-09-late-war; b="$(dirname "$0")/bordersquares.py"; [ -e "$b" ] || b="$D/tool/bordersquares.py"; [ -e "$b" ] || b="$T/speed_night/bordersquares.py"; mkdir -p "$O/months"
+  [ -e "$b" ] && [ -e "$(dirname "$b")/piecesspread.py" ] || { echo "    $n: no bordersquares.py, or no piecesspread.py beside it, in this script's folder or in the night's tools"; return 1; }
+  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/borders-squares.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/borders-squares.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"; r=$?
+  rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'tc.Speed.BordersSquares set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended (8 is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n (Berlin from far, and after each month): WRONG would be a frontier missing, drawn twice, or left at its old place. WORTH ASKING BRIAN if the stops are gone or fewer in both twins and the draws stay under their bar; whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 piece() { local n="$1"; case "$n" in
   speed-size-full|speed-size-small) if [ -e "$TICKET" ]; then once "$NOW$n" size_look "${n##*-}"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-size-tula) once "$NOW$n" size_ships;;
@@ -2055,6 +2104,11 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$MONTHS/deck-planes.steps.txt" ]; then out "$n" "no deck-planes.steps.txt in the month_wait folder beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war with the fleets"
     elif [ ! -e "$MONTHS/sui-1944-03-late-war.json.gz" ]; then out "$n" "no sui-1944-03-late-war.json.gz in the month_wait folder: the war opened between two blocks"; else once "$NOW$n" deckplanes "$n"; fi;;
+  speed-borders) if ! has "tc.Speed.BordersSquares" Campaign/CampaignMapActor.cpp; then out "$n" "this game has no tc.Speed.BordersSquares (the whole-game thread's 32c3c4103 on claude/project-thread-an58ml)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/borders-squares.steps.txt" ]; then out "$n" "no borders-squares.steps.txt in the month_wait folder beside this script or in $T/speed_night"
+    elif [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no ger-1943-09-late-war.json.gz in the month_wait folder: the war in which the provinces fall"
+    else once "$NOW$n" borders "$n"; fi;;
   speed-leanpieces) if ! has "LeanPieceKinds" Campaign/TheaterStillMesh.cpp; then out "$n" "this game's tc.Speed.LeanStill has no value 2 (the whole-game thread's 0c9abdac7 on claude/project-thread-an58ml)"
     elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has 'TEXT("wheel")' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no wheel (the speed thread's branch)"
     elif [ ! -e "$MONTHS/lean-pieces.steps.txt" ]; then out "$n" "no lean-pieces.steps.txt in the month_wait folder beside this script or in $T/speed_night"
@@ -2155,6 +2209,10 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst
     elif [ "$n" = speed-grandfires-pro ]; then if has '"fieldfires"' Release2Ship.cpp && has 'TEXT("LandFieldFires")' Battle/LandBattleWar.cpp; then once "$NOW$n" grandwar "$n" "$GRANDFIRES" --fires farfront,battlesmoke,fieldfires "$FIRETURNS" 20; else out "$n" "this game has not the row fieldfires yet (the same thread, 579efddc9)"; fi
     else once "$NOW$n" grandwar "$n"; fi;;
+  speed-fastbattle) if ! has "tc.Speed.EasePace" Campaign/TheaterSpeed.cpp || ! has "tc.Speed.WideStride" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.EasePace and tc.Speed.WideStride yet (claude/project-thread-1nb7sz, 26 December)"
+    elif ! grep -q "wide(stride)" "$P/Content/Rules/land-rules.js" 2>/dev/null; then out "$n" "this game's land rules (Content/Rules/land-rules.js) do not know the wide stride yet: Tools/build_land_rules.sh"
+    elif [ ! -e "$FASTDIR/bryansk-1941-10.json" ]; then out "$n" "no ticket at $FASTDIR/bryansk-1941-10.json"
+    else once "$NOW$n" fastbattle "$n"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
 [ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
