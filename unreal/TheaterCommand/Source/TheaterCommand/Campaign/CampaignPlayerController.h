@@ -1151,6 +1151,10 @@ public:
 	bool IsPageOpen() const { return bPageOpen; }
 	void OpenPage(const FString& Id);
 	void ClosePage();
+	/** Whether the room that lies open may be left without an answer: not a question asked on a page's head, not the bomb's card. True as well while none is open. */
+	bool CanLeaveRoom() const;
+	/** The room that lies open over the map (a page, the board, the books, the offices, the Guide) is put away whole: a press beside it, or MENU. A raid's or an attack's plan, the month's report and a question stay for their own buttons. */
+	void PutRoomAway();
 	void PressPage(const FString& Action);
 	/** The rooms open to the player now, for the buttons that lead to them: ids and labels, in step. */
 	void GetPageLinks(TArray<FString>& OutIds, TArray<FString>& OutLabels) const;

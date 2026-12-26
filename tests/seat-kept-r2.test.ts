@@ -152,7 +152,7 @@ describe('the card says so', () => {
     expect(c.pickedIds).toEqual([]);
     expect(c.opened).toBe('');
     expect(c.tone).toBe('loss');
-    expect(c.mass).toMatch(/^One more corps stands within reach\. Send everyone the roads will carry, 2 corps in all, and the odds go from \d\.\d\d to \d\.\d\d to 1: /);
+    expect(c.mass).toMatch(/^One more corps stands within reach\. Send everyone the roads will carry, 2 corps in all, and your chance goes from (about )?[\d\u2013]+% to (about )?[\d\u2013]+%\./);
     expect(c.mass.endsWith(' That would take your army out of Bucharest, your capital, while an enemy army stands at Ploiesti, beside the city.')).toBe(true);
     expect([...c.massIds].sort()).toEqual([army(g, '3rd Army').id, army(g, '4th Army').id].sort());
   });

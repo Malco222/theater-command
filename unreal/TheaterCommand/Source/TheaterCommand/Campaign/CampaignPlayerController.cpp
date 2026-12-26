@@ -2754,8 +2754,10 @@ void ACampaignPlayerController::BeginFirstCommand()
 	// month, at Cadet and Field command), begun as the door's other wars are, and marked as FIRST COMMAND's: the
 	// notes are on, and the ten are armed again if all were done.
 	ACampaignGameMode* Mode = GetMode();
-	FCampaignSession* Rules = GetSession();
-	if (!Mode || !Rules || Opening.bWorking || !Opening.ChartFault.IsEmpty()) // (the front door: nor on the wrong map, see CheckChart)
+	// (Asked of the game mode: GetSession answers only while a war is under way, and the door stands open before the first
+	// one. Until 26 December 2026 a press on FIRST COMMAND right after the game's start did nothing.)
+	FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	if (!Rules || Opening.bWorking || !Opening.ChartFault.IsEmpty()) // (the front door: nor on the wrong map, see CheckChart)
 	{
 		return;
 	}
@@ -4808,7 +4810,8 @@ FString ACampaignPlayerController::ArmsLesson(bool bWhole)
 			const int32 Stop = Offer->Note.StartsWith(Bought) ? Offer->Note.Find(TEXT(".")) : INDEX_NONE;
 			FString Said = Stop != INDEX_NONE
 				? FString::Printf(TEXT("%s: %s will sell them %s, and they reach %s in %s."), Names[Index], *HeadThe(Offer->Note.Mid(Bought.Len(), Stop - Bought.Len())), *When, *Offer->Where, *Months)
-				: FString::Printf(TEXT("%s: %s can build them %s, ready in %s."), Names[Index], *Offer->Where, *When, *Months);
+				// (a price with what it buys: BUILD offers one division of tanks at half of it)
+				: FString::Printf(TEXT("%s: %s can build %s %s, ready in %s."), Names[Index], *Offer->Where, Offer->bPoor && !Offer->Size.IsEmpty() ? *Offer->Size : TEXT("them"), *When, *Months);
 			if (bWhole && Offer->bPoor)
 			{
 				Said += TEXT(" ") + CardWhySaving(Treasury, Offer->Cost, FString());
@@ -5677,6 +5680,26 @@ void ACampaignPlayerController::ClosePage()
 	bPageOpen = false;
 	PageTrail.Reset(); // (release 2, tc.UI.Ease)
 	LessonPageChanged();
+}
+
+bool ACampaignPlayerController::CanLeaveRoom() const
+{
+	return !IsAnswering() && !(bPageOpen && ((Page.Card.bValid && Page.Card.bBomb) || !SafeAnswerOnPage().IsEmpty()));
+}
+
+void ACampaignPlayerController::PutRoomAway()
+{
+	if (!CanLeaveRoom() || (bPageOpen && (Page.Card.bValid || Page.Month.bValid)))
+	{
+		return; // (a stray press answers nothing, and throws away no plan he has made)
+	}
+	CloseLessonGuide();
+	CloseArsenal();
+	CloseLedger();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	ClosePage();
 }
 
 bool ACampaignPlayerController::StepBackPage()
@@ -7515,6 +7538,10 @@ void ACampaignPlayerController::PressToDo(int32 Index)
 	if (Screen.StartsWith(TEXT("page:")))
 	{
 		OpenPage(Screen.Mid(5));
+		if (Screen == TEXT("page:home") && bPageOpen && IsRaiseScreen())
+		{
+			RaiseDesk.Tab = 1; // (the rows that lead here speak of towns: "2 TOWNS ARE WORTH BUILDING IN" opened the board on its UNITS)
+		}
 	}
 	else if (Screen.StartsWith(TEXT("goto:")) && Map.IsValid())
 	{
@@ -8006,7 +8033,7 @@ void ACampaignPlayerController::OpenRoll()
 		if (!Session->GetView().Human.IsEmpty())
 		{
 			Document.Door = TEXT("heroes");
-			Document.DoorLabel = TEXT("BOND TOURS AND INSTRUCTORS");
+			Document.DoorLabel = TEXT("HEROES AT HOME"); // (that page's own name, as on its other doors)
 		}
 		++DocumentRevision;
 	}
