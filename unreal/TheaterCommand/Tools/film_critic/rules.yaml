@@ -925,6 +925,45 @@ rules:
     known: open
     known_note: "start-of-war guns ON in 1.5.1; guns on the ground in the 3D raid scene open (R2 flak brief)"
 
+  - id: flak-guns-seen-firing
+    title: Flak guns are seen firing in a raid
+    words: >
+      While flak bursts among the bombers, the guns on the ground below are seen to fire it: a flash at the muzzle, smoke
+      and dust round the pit, by day as well as by night, in the raids on the map and in the 3D battle.
+    from:
+      who: Brian
+      when: "2026-12-26 02:28Z"
+      said: "Also during the day raid why aren’t the flak guns not doing shooting animations"
+    tags: [map-raid]
+    picture: >
+      Can you see flak bursts in the sky and gun pits on the ground in the same picture? If so, does at least one gun
+      show a flash, or smoke or dust round its pit? FAIL if three or more gun pits are plainly in view under bursting
+      flak and none shows any sign of firing. CAN'T TELL if there is no flak yet, or the pits are too small to tell.
+    owner: map
+    weight: high
+    known: open
+    known_note: "built for the raids on the map, for the update after 26 Dec (row trueraid): silent guns there are known until then"
+
+  - id: defenders-fly-from-their-airfield
+    title: Defending fighters use their airfield
+    words: >
+      In a raid on the map the defending fighters take off from the airfield outside the city and go back to land on it.
+      They never rise out of the middle of the city or vanish over it.
+    from:
+      who: Brian
+      when: "2026-12-26 02:27Z"
+      said: "Have the defense fighters come from the airfield around the city not the city center"
+      also:
+        - {who: Brian, when: "2026-12-26 02:27Z", said: "And return there too"}
+    tags: [map-raid]
+    picture: >
+      Is a fighter low over the target taking off or landing? If so, is it at an airfield outside the houses? FAIL if a
+      fighter rises from, or comes down among, the houses of the city. CAN'T TELL if no fighter is that low.
+    owner: map
+    weight: high
+    known: open
+    known_note: "built, for the update after 26 Dec (row trueraid): fighters rising from the city are known until then"
+
   - id: air-nothing-pops
     title: No aircraft pops in or out
     words: >
@@ -1047,6 +1086,28 @@ rules:
     weight: high
     known: open
     known_note: "built, and due in the update of 26 Dec (row flyCrashes): the others bank away, one that is hit breaks by weight and speed, and nobody jumps into the blow"
+
+  - id: struck-planes-break-where-hit
+    title: A plane breaks where it was struck
+    words: >
+      When two aircraft collide, the part that is struck is the part that goes: a bomber that comes down on another's wing
+      tears that wing off, and a fighter that dives into the middle of a bomber breaks her in two there. Never a tail
+      falling off for a blow on the wing.
+    from:
+      who: Brian
+      when: "2026-12-25 18:15Z"
+      said: "when the bomber hits the other bomber it should have ripped off the wing not the tail"
+      also:
+        - {who: Brian, when: "2026-12-25 18:15Z", said: "that german fighter should have ripped through the middle of the bomber in half ... use the physics to make it realistic"}
+    tags: [air-battle]
+    picture: >
+      Are two aircraft touching, or has one just struck another? If so, is the part that is broken the part that was
+      struck? FAIL if the blow is on one part (say the wing) and another part (say the tail) comes off, or if one passes
+      through the other and both stay whole. CAN'T TELL if no collision can be seen.
+    owner: air
+    weight: high
+    known: open
+    known_note: "built, and due in the update of 26 Dec with the falling planes (row flyCrashes): the weaker of the two parts that meet is torn"
 
   - id: falls-turn-at-followable-rate
     title: Falling aircraft spin believably
@@ -1253,6 +1314,7 @@ rules:
       said: "i want the water splashes mroe dramatic"
       also:
         - {who: art director, when: "2026-11-22 05:43Z", said: "seen: one Samar frame had no splashes at all"}
+        - {who: Brian, when: "2026-12-25 21:22Z", said: "Make the water missed shots dramatic ... With water splashing out everywhere"}
     tags: [sea-battle, sea-close, air-bombs]
     picture: >
       Are there shell or bomb splashes on the water? If so, is each a tall white column of water, clearly taller than
@@ -1438,6 +1500,62 @@ rules:
     weight: high
     known: open
     known_note: "rocking and debris are built for sea and air battles and due in the update of 26 Dec: a stiff ship is known until then"
+
+  - id: hull-breaks-the-waves
+    title: Waves break on the hull
+    words: >
+      A moving ship works in the sea: waves strike her side, climb it, break white and run back along her, spray comes
+      over the bow in rough weather, and the water meets her in a wet, uneven line. She never glides over a flat sheet.
+    from:
+      who: Brian
+      when: "2026-12-25 21:23Z"
+      said: "Make the waves dynamic hitting the hull"
+      also:
+        - {who: Brian, when: "2026-12-25 21:23Z", said: "So it just isn’t gliding"}
+    tags: [sea-close]
+    picture: >
+      Is a ship under way near enough to see her waterline? If so, is there white, broken water along her side and at her
+      bow? FAIL if the hull meets the sea in a clean straight line with no broken water at all, or if the white stands
+      beside her as a wall, a fringe of fur or flat cards. CAN'T TELL if no waterline can be made out.
+    owner: navy
+    weight: high
+    known: open
+    known_note: "crashing waves (row hullsea, his yes of 25 Dec) are due in the update of 26 Dec; there the white can still look like a fringe of upright tufts from 70 to 200 m, known and mended for the update after"
+
+  - id: ship-guns-turn-within-reach
+    title: Ship guns turn as real guns can
+    words: >
+      Every gun on a ship turns and lifts toward what it fires at, only as far as a real mount can: never through her own
+      bridge, funnel or another turret, and never firing while it points somewhere else.
+    from:
+      who: Brian
+      when: "2026-12-26 00:35Z"
+      said: "make sure all cannons can move around and shoot in a realistic range of motion"
+    tags: [sea-close]
+    picture: >
+      Can you see a ship's gun firing (flash or fresh smoke at the muzzle)? If so, does the barrel point out over the sea
+      or sky? FAIL if it fires into or through a part of its own ship, or if flash and smoke come from a turret whose
+      barrels point another way. CAN'T TELL if no gun can be seen firing near enough.
+    owner: navy
+    weight: high
+    known: open
+    known_note: "turning guns (rows seagunsturn, seasideguns) come in the update after 26 Dec: small guns that stay fixed are known until then"
+
+  - id: hit-guns-fall-silent
+    title: A gun that is hit stays silent
+    words: >
+      A gun or turret that has been hit is out of action for good: it shows its damage and never fires again in that
+      battle.
+    from:
+      who: Brian
+      when: "2026-12-26 00:35Z"
+      said: "if a gun is hit it is then out of commission and cant keep shooting"
+    tags: [sea-close]
+    later: "each turret's state and its shots by the second in the facts file; a still cannot show that a gun was hit before"
+    owner: navy
+    weight: high
+    known: open
+    known_note: "a rule of the battle too (row seagunsout), for the update after 26 Dec"
 
   - id: oil-on-the-water-real
     title: Oil on the sea looks like oil
