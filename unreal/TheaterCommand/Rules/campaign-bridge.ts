@@ -7699,6 +7699,8 @@ function declare(on: string) {
 const theName = (s: Game, id: string): string => { const nm = s.nations[id]?.name ?? id; return /^(United|Soviet|Netherlands)/.test(nm) ? `the ${nm}` : nm; };
 const upFirst = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const listOf = (names: string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** The countries a peace with these would end the war with, by name: each of them, then the dominions that sign with one of them (parley.ts ParleyCard.beside). */
+const signers = (cards: { name: string; beside?: string[] }[]): string[] => [...cards.map((c) => c.name), ...cards.flatMap((c) => c.beside ?? [])];
 /** (Rules 84.2.6.) A dominion's mother country, alive, in the open campaign outside World Domination: first among its friends. */
 const motherOf = (s: Game, nat: string): string | null => { const p = isOpen(s) && !s.flags.dom ? patronOf(nat) : null; return p && s.nations[p]?.alive ? p : null; };
 
@@ -7933,11 +7935,34 @@ function priceCostsGoals(s: Game, gone: number[]): string {
 /** A country's name in the middle of a sentence: "the Soviet Union". */
 const midName = (name: string): string => name.replace(/^The /, 'the ');
 
+/**
+ * A mark of what an order of his month can move under the books the price page reads (resources.ts stores: his lanes,
+ * his fleets' oil, his aircraft's): every fleet's base, sea, station, task and ships, every air group's field, task and
+ * aircraft, his treasury, his orders and the trade that is signed. (The thread that tries to break the game, 26
+ * December 2026: Japan of June 1943 moved a fleet's base and sent groups over a sea, and the page still said oil at 17
+ * then 77 in 100 where the books said 13 then 62. The page kept its answer by the month, the wars, the ground and the
+ * corps alone.)
+ */
+function booksMark(s: Game, me: string): number {
+  let h = 7;
+  const mix = (x: number): void => { h = (h * 31 + Math.round(x) + 1000003) % 1000000007; };
+  const word = (t: string): void => { for (let i = 0; i < t.length; i++) mix(t.charCodeAt(i)); };
+  for (const f of s.fleets) {
+    mix(f.id); mix(f.base); mix(f.zone); mix(f.station); mix(f.ready); mix(f.tied ? 1 : 0); mix(f.passage ? f.passage.due : -1);
+    word(f.stance); word(f.duty); word(f.lane ?? '');
+    for (const k of Object.keys(f.ships)) mix((f.ships as Record<string, number>)[k]);
+  }
+  for (const a of s.airFleets) { mix(a.id); mix(a.base); mix(a.target); mix(a.ftr * 16); mix(a.bmr * 16); mix(a.ready); mix(a.ship ?? -1); mix(a.close ? 1 : 0); word(a.mission); }
+  const n = s.nations[me];
+  mix(n.pp); mix(n.queue.length); mix(n.sealift); mix(s.trade.length);
+  return h;
+}
+
 /** What each price would leave him with (drypeace.ts), remembered while nothing it reads has moved: the page is drawn again at every press on it. */
 let leavesMemo: { g: Game; key: string; now: ParleyNames[]; out: Map<string, AfterPaying | null> } | null = null;
 function peaceLeaves(s: Game, nat: string, named: [string, string][]): AfterPaying | null {
   const me = s.human!, st = s.nations[me];
-  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}`;
+  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}|${booksMark(s, me)}`;
   if (!leavesMemo || leavesMemo.g !== s || leavesMemo.key !== key) leavesMemo = { g: s, key, now: parleyPrices(s), out: new Map() };
   const was = leavesMemo.out.get(nat);
   if (was !== undefined) return was;
@@ -7991,8 +8016,10 @@ function peacePage(s: Game): Page | null {
   const falls: PageRow[] = v.falls.map((f) => ({ nat: f.nat, title: f.name, lines: [f.line], tones: ['green'], buttons: [] }));
   const due = [...v.cards.filter((c) => c.fallDue).map((c) => c.name), ...v.falls.filter((f) => f.due).map((f) => f.name)];
   const willing = v.cards.filter((c) => c.signs || c.offer), priced = v.cards.filter((c) => c.cede?.deal);
+  // (Peace at a price folds Britain's dominions into Britain's row. A count of who signs is of countries, so it reads
+  // them too: "7 of your enemies will sign" over three rows, one of which names the four that sign with Britain.)
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
-    : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
+    : willing.length > 1 ? parleyWords(P.pageSignMany, { n: signers(willing).length })
     : due.length === 1 ? parleyWords(P.pageFall, { Name: due[0] })
     : due.length > 1 ? parleyWords(P.pageFallMany, { n: due.length })
     : priced.length === 1 ? parleyWords(CEDE.says.pageOne, { name: midName(priced[0].name) })
@@ -8002,8 +8029,9 @@ function peacePage(s: Game): Page | null {
   // among it where no war is left to him after it.)
   const A = PARLEY.after.says, all = parleyAll(s), over = afterOn(s), broke = parleyBroke(s);
   const purse = all.length < 2 ? '' : peacePurse(s, s.human, parleyEnds(s));
-  const top: PageButton[] = all.length < 2 ? [] : [{ label: parleyWords(A.allButton, { n: all.length }), act: 'parley:ask:all', ok: up, danger: true,
-    tip: `${parleyWords(A.allTip, { n: all.length, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(' ')} `).join('') })}${purse ? ` ${purse}` : ''}` }];
+  const allN = signers(v.cards.filter((c) => all.includes(c.nat))).length;
+  const top: PageButton[] = all.length < 2 ? [] : [{ label: parleyWords(A.allButton, { n: allN }), act: 'parley:ask:all', ok: up, danger: true,
+    tip: `${parleyWords(A.allTip, { n: allN, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(' ')} `).join('') })}${purse ? ` ${purse}` : ''}` }];
   const price = cedeSet(s) ? ` ${parleyWords(CEDE.says.note, { young: CEDE.young, broke: CEDE.broke })}` : '';
   const pages = over ? !v.cards.length ? '' : `${parleyWords(broke ? A.pageNoteBroke : A.pageNote, { quiet: PARLEY.after.quiet, truce: PARLEY.truce, date: broke })}${v.cards.some((c) => c.cede) ? price : ''}`
     : `${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}${price}`;
@@ -9155,8 +9183,8 @@ function todoRows(s: Game): TodoRow[] {
       const back = offers.map((c) => (c.back ?? []).filter((r) => !s.regions[r].overseas)), saves = back.find((b) => b.length);
       out.push({
         k: 'page:peace', ...(afterOn(s) ? {
-          t: offers.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: offers.length }),
-          tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf(offers.length > 6 ? [...offers.slice(0, 5).map((c) => c.name), `${offers.length - 5} more`] : offers.map((c) => c.name)) }),
+          t: offers.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: signers(offers).length }),
+          tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf(signers(offers).length > 6 ? [...signers(offers).slice(0, 5), `${signers(offers).length - 5} more`] : signers(offers)) }),
         } : { t: offers.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers.length }),
         tip: saves ? `${offers[back.indexOf(saves)].name} would give you back ${saves.length === 1 ? s.regions[saves[0]].name : `${saves.length} provinces, ${listOf(saves.slice(0, 2).map((r) => s.regions[r].name))}${saves.length > 2 ? ' among them,' : ''}`} the day you sign. ${offers[back.indexOf(saves)].tips?.chip ?? parleyWords(PARLEY.says.chipTip, { Name: offers[back.indexOf(saves)].name })}` : offers[0].tips ? offers[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }) }),
         // (An offer for ground it claimed, in the last month its army stands still for his answer and after: red.)

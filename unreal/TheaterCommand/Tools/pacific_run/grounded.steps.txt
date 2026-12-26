@@ -1,5 +1,6 @@
-# Grounded aircraft burn less (row grounded; OFF in the ship list until the owner answers its card, so the one saved
-# game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch,
+# Grounded aircraft burn less (row grounded; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch,
 # 14 steps, about two minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
@@ -56,8 +57,8 @@ press	3 STOOD-DOWN AIR GROUPS MISSED A FIGHT
 press	BACK ON PATROL NEAR THE FIGHTING	does
 # 010: Esc. The amber row of the stood-down groups is gone from the chief's list
 close
-# 011 to 013: OPTIONS, THE AIR: the switch "Grounded aircraft burn less" reads ON (this saved game has it on; a new
-# campaign has it OFF until the owner has chosen)
+# 011 to 013: OPTIONS, THE AIR: the switch "Grounded aircraft burn less" reads ON (this saved game has it on,
+# and so has a new campaign)
 press	MENU
 press	OPTIONS
 press	THE AIR

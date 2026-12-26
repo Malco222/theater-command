@@ -50,9 +50,9 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(17);
     says('ONE launch, 17 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('wayoverrule');
-    says('OFF in the ship list until the owner answers its card');
+    // (the row is on by the coordinator's choice of 26 December 2026, and the saved game carries the switch itself)
+    expect(SHIP).toContain('wayoverrule');
+    says('ON in the ship list since 26 December 2026 by the coordinator\'s choice while the owner\'s card stood unanswered');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), wayOverOn(g), TC().view().wayover]).toEqual(['USA', 'July 1944', 3, true, true]);

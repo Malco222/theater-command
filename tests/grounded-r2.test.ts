@@ -514,12 +514,12 @@ describe('the switch and the C++ rows', () => {
     expect(TC.view().grounded).toBe(true);
   });
 
-  it('ships off until it is chosen, with its row in Options on the shelf THE AIR', () => {
+  it('ships on by the coordinator\'s choice of 26 December 2026, with its row in Options on the shelf THE AIR', () => {
     const read = (p: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${p}`, 'utf8') as string;
     const ship = read('Release2Ship.cpp');
     const row = ship.split('\n').find((l) => l.includes('TEXT("grounded"), EKind::CampaignRule'))!;
-    expect(row).toContain('TEXT("groundedrule"), false,');
-    expect(row).toContain('OFF until the owner answers a card');
+    expect(row).toContain('TEXT("groundedrule"), true,');
+    expect(row).toContain('by the coordinator\'s choice of 26 December 2026, which is not the owner\'s own pick');
     expect(row.trimEnd().endsWith('false },')).toBe(true);
     const pc = read('Campaign/CampaignPlayerController.cpp');
     expect(pc).toContain('Add(TEXT("groundedrule"), TEXT("Grounded aircraft burn less"),');

@@ -68,13 +68,9 @@ load	usa-1940-03-japan-offers-peace.json	does
 # you peace. The offer stands while it holds Attu and nothing more of yours. Its army goes no further this month or
 # the next." and "Japan would keep Attu, the ground it claimed. Everything else either side has taken goes back to its
 # owner.", then in amber "It would end your last war: your industry goes back to half speed, about 3,069 a month
-# less.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "And once it
-# holds more of yours than it demanded, it no longer signs for that ground alone, nor stops for it again: the war then
-# ends as any other does. An enemy that will not sign as things stand names a price in ground, and signs for it the
-# same day. The stronger it is against you, by its fleet, its army at the front and its factories, the more it asks;
-# it asks for more where you began the war; and it names no price in the first 6 months, nor once it can finish you.
-# Whoever breaks a truce finds nobody who signs with them for 12 months, and whoever breaks a peace they gave land for
-# is at war again with everyone they gave land to."
+# less.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "Whoever
+# breaks a truce finds nobody who signs with them for 12 months, and whoever breaks a peace they gave land for is at
+# war again with everyone they gave land to."
 press	JAPAN OFFERS PEACE
 # 017
 close
