@@ -48,10 +48,17 @@ export interface NamePage {
   place: NamePlace;
 }
 
-interface Draft { seed: number; tab: string; pick: string; ask: string }
-let D: Draft = { seed: 0, tab: 'main', pick: '', ask: '' };
+interface Draft { seed: number; me: string; turn: number; tab: string; pick: string; ask: string }
+const blank = (seed = 0, me = '', turn = 0): Draft => ({ seed, me, turn, tab: 'main', pick: '', ask: '' });
+let D: Draft = blank();
 /** Forgets what was picked on the page (a new war; a test). */
-export const nameReset = (): void => { D = { seed: 0, tab: 'main', pick: '', ask: '' }; };
+export const nameReset = (): void => { D = blank(); };
+/** The page's picks belong to one war and one seat. (Every campaign started from the menu has the same seed: a list, a country
+ *  or an open question from the last war would have stood on the page of a new one. An older month loaded is a new sitting too.) */
+function sameWar(g: Game): void {
+  if (D.seed !== g.seed || D.me !== (g.human ?? '') || g.turn < D.turn) D = blank(g.seed, g.human ?? '', g.turn);
+  D.turn = g.turn;
+}
 
 const nm = (g: Game, nat: string, start = false): string => N.called(g, nat, start);
 const bare = (g: Game, nat: string): string => (nat === 'UK' ? 'Britain' : g.nations[nat].name);
@@ -204,7 +211,7 @@ function askOf(g: Game, up: boolean): NameAsk | null {
     if (F.back) lines.push(`${F.back === 1 ? 'One place' : `${F.back} places`} you hold for an ally ${F.back === 1 ? 'goes' : 'go'} back to it.`);
     if (F.promises) lines.push(walk ? `${F.promises === 1 ? 'Your open promise is' : `Your ${F.promises} open promises are`} broken, and counted against your word.` : `${F.promises === 1 ? 'Your open promise falls' : `Your ${F.promises} open promises fall`} away, and nobody blames you.`);
     if (F.with.length) lines.push(`${some(g, F.with, 4, true)} ${F.with.length === 1 ? 'goes' : 'go'} with you. Together you found ${LEAGUE.full}, and you lead it.`);
-    lines.push(F.wars.length ? `Your ${F.wars.length === 1 ? 'war' : 'wars'} with ${some(g, F.wars, 3, false, 'others')} ${F.wars.length === 1 ? 'goes' : 'go'} on. Alone, you can ask an enemy to let you out.` : 'You are at peace, and nobody\'s war is yours any more.');
+    lines.push(F.wars.length ? `Your ${F.wars.length === 1 ? 'war' : 'wars'} with ${some(g, F.wars, 3, false, 'others')} ${F.wars.length === 1 ? 'goes' : 'go'} on. ${F.with.length ? `Outside ${F.from}` : 'Alone'}, you can ask an enemy to let you out.` : 'You are at peace, and nobody\'s war is yours any more.');
     lines.push(walk ? 'Every ally you leave remembers it for the rest of the war, and the whole world hears that you walk out on your friends.' : 'Your old allies think a little less of you for about two years. Nobody else holds it against you.');
     return { title: walk ? `Walk out of ${F.from} tonight?` : `Leave ${F.from} in ${monthName(F.due)}?`, lines, yes: yes(walk ? 'WALK OUT TONIGHT' : 'GIVE NOTICE'), no };
   }
@@ -232,7 +239,7 @@ function placeOf(g: Game, up: boolean): NamePlace {
   if (!ask) D.ask = '';
   const not = up ? '' : 'Not in your month.';
   if (a && !R.ownWay(g)) {
-    const lead = a.id === 'league' ? '' : leaderOf(g, a.id, DIPLOMACY.leaders), led = lead && lead !== me && g.nations[lead]?.alive ? `, which ${nm(g, lead)} leads` : lead === me ? ', and you lead it' : '';
+    const lead = a.id === 'league' ? '' : leaderOf(g, a.id, DIPLOMACY.leaders), led = lead && lead !== me && g.nations[lead]?.alive ? `, which ${nm(g, lead)} leads` : lead === me ? `, and you lead ${a.id === 'allies' ? 'them' : 'it'}` : '';
     const notice = B?.notice;
     return {
       head: 'YOUR PLACE', ask,
@@ -274,7 +281,7 @@ function firstPick(g: Game, shown: N.View[]): string {
 
 /** The page as it stands. `up`: it is his month, and he can act. */
 export function namePage(g: Game, up: boolean): NamePage {
-  if (D.seed !== g.seed) D = { seed: g.seed, tab: 'main', pick: '', ask: '' };
+  sameWar(g);
   const views = N.viewers(g).map((n) => N.viewOf(g, n.id));
   const counts = { friend: 0, neutral: 0, enemy: 0 };
   for (const V of views) counts[V.regard]++;
@@ -301,7 +308,7 @@ export function namePage(g: Game, up: boolean): NamePage {
 /** A press on the page: what came of it in a line, and whether the war itself changed. Null where the press is not the page's. */
 export function namePress(g: Game, p: string[], up: boolean): { note: string; dirty: boolean } | null {
   if (p[1] !== 'name') return null;
-  if (D.seed !== g.seed) D = { seed: g.seed, tab: 'main', pick: '', ask: '' };
+  sameWar(g);
   const done = (note = '', dirty = false): { note: string; dirty: boolean } => ({ note, dirty });
   switch (p[2]) {
     case undefined: return done();

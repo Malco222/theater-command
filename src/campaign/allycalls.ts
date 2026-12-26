@@ -239,11 +239,12 @@ function askWords(g: Game, x: PledgeTerm): string {
 }
 
 /**
- * He broke his word to this ally, and the world still remembers it. Its next call says so, and so does its answer to his
+ * The last word of his that this ally saw kept or broken was broken, and the world still remembers it (a word he has kept
+ * to it since makes that good). Its next call says so, and so does its answer to his
  * yes: a pretend Britain led by its staff broke three promises to China in a year, and each letter and each "China counts
  * on you" read as if nothing had happened. (The page WHERE YOU STAND reads it too, for its note on a word he gave.)
  */
-export const letDown = (g: Game, nat: string): boolean => (g.goodname?.deeds ?? []).some((d) => d.kind === 'broke' && d.to?.includes(nat));
+export const letDown = (g: Game, nat: string): boolean => (g.goodname?.deeds ?? []).filter((d) => (d.kind === 'broke' || d.kind === 'kept' || d.kind === 'answered') && d.to?.includes(nat)).at(-1)?.kind === 'broke';
 
 /** The call in the ally's own words: what it faces, how long he has been quiet, and what it needs. */
 export function callWords(g: Game, l: AllyLetter): string {
@@ -264,7 +265,7 @@ export function callWords(g: Game, l: AllyLetter): string {
   const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - reach);
   const quiet = `your army has not attacked ${ago < 0 ? 'at all' : ago > 11 ? 'in more than a year' : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
   const before = (g.goodname?.deeds ?? []).some((d) => (d.kind === 'silent' || d.kind === 'refused') && d.to?.includes(l.nat));
-  return `${letDown(g, l.nat) ? 'Your last word to me was not kept. ' : before ? 'I am asking again. ' : ''}${front}, and ${quiet}. ${askWords(g, l.asks[0])}.`;
+  return `${letDown(g, l.nat) ? 'You have let me down before. ' : before ? 'I am asking again. ' : ''}${front}, and ${quiet}. ${askWords(g, l.asks[0])}.`;
 }
 
 /** His answer: a promise like any other, which the world judges him by; or not now, which an ally in danger remembers. */
