@@ -114,6 +114,8 @@ describe('the campaign map\'s bill, pass by pass (speed-mapbill-mid, -top, -olds
 
   it('gives back the bill that was put in, and each kind\'s share of it, without the game\'s start and the settling', () => {
     const { said, code } = flown([['speed-mapbill-top', made(3, NEW)]]);
+    expect(said).toContain('-csvExecCmds=2490:r.ShaderPrint,2500:ProfileGPU'); // (is the engine's debug drawing in the game?)
+    expect(said).toContain('speed-mapbill-top: the engine listed no passes');
     expect(said).toMatch(/WORDS speed-mapbill-top -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 -TheaterLook=Berlin:1 -TheaterTimeRounds=8 -TheaterTime=base\|nosea:\S+ -csvGpuStats/);
     expect(said).toContain("The campaign map's sea: dark water with the wind on it");
     const bill = said.slice(said.indexOf('== THE BILL of the base windows'), said.indexOf('== nosea: '));

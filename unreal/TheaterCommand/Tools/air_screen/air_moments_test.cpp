@@ -88,6 +88,14 @@ namespace
 		Sky S = { { 1, One(1, 0, false, 0.0) }, { 2, One(2, 0, true, 500.0) }, { 11, One(11, 1, true, 40000.0) } };
 		std::vector<Moment> There = Now(S, Nobody, 1);
 		Check(There.size() == 1 && There[0].What == Kind::Loose && There[0].Group == 1, "bombers with nobody on them are told to the defender: " + Line(There));
+		S[11].X = 73000.0;
+		Check(Now(S, Nobody, 1).empty(), "his fighters still far off, on their way to all of them: nobody is told off for it yet");
+		const Field Close{ 0.0, 0.0, 6000.0, 12000.0, 2.0 };
+		S[1].X = 40000.0;
+		S[11].X = 113000.0;
+		Check(Now(S, Nobody, 1, &Close).size() == 1, "but near their target it is told, wherever his fighters are");
+		S[1].X = 0.0;
+		S[11].X = 40000.0;
 		S[3] = One(3, 0, false, 900.0);
 		S[3].N = 60;
 		There = Now(S, Nobody, 1);

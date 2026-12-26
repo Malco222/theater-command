@@ -49,6 +49,11 @@ namespace LandMoments
 		Losing
 	};
 
+	/** Whether a unit is named for its weapons ("I Corps mortars", "Corps Wodrig machine guns"): several, and so is its verb. */
+	bool IsMany(const std::string& Name);
+	/** "2nd Panzer Division is", "I Corps mortars are", "Your unit is" where there is none, for the words after it. */
+	std::string NameIs(const LandFeed::Block* Unit);
+
 	struct Moment
 	{
 		double T = 0.0;
@@ -88,6 +93,8 @@ namespace LandMoments
 		/** A unit's fight goes against it no longer at a battle time: its moments of that kind up to then are over, so that
 		 * the plate offers nothing that is no longer so. */
 		void NotLosing(int Unit, double Battle);
+		/** A unit hit from the side holds its own there (LandFares): the same for its moments of that kind. */
+		void HoldsItsSide(int Unit, double Battle);
 		/** Nothing is happening at a battle time: none of his units but his guns is in a fight, or was within Lull, nothing
 		 * is there to go to and nothing the rules know of comes within Soon, told or not. */
 		bool IsQuiet(const LandFeed::Recording& Rec, double Battle) const;

@@ -723,7 +723,11 @@ namespace
 		bool bNight = false, bConvoy = false;
 		double MeanUs = 0.0, WorstUs = 0.0;
 		int MostShips = 0;
+		int Sinks = 0, Ghosts = 0; // (ships going down, and frames with a beam from one that is down or nearly)
 	};
+
+	/** The hull of every ship that sinks is told to be under in so many seconds, as the scene tells it (SeaShow's HullUnder). */
+	constexpr double UnderIn = 45.0;
 
 	Played PlayRecording(const SeaFeed::Recording& Rec, double Fps)
 	{
@@ -750,6 +754,7 @@ namespace
 			Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
 		};
 		TakeNext();
+		std::map<int, double> Went;
 		Hash H;
 		SeaNight::Frame F;
 		double Total = 0.0;
@@ -759,6 +764,14 @@ namespace
 		{
 			while (Taken < Rec.Views.size() && Rec.Views[Taken - 1].Head.T <= T + 1e-9) TakeNext();
 			Show.Advance(T);
+			for (const SeaShow::Fx& E : Show.Effects)
+			{
+				const SeaShow::ShipOut* Sunk = E.Kind == SeaShow::FxKind::Sink ? Show.Ship(E.Key) : nullptr;
+				if (!Sunk || Sunk->Class == "ss" || Sunk->How == "settle" || Sunk->How == "burn") continue;
+				Show.HullUnder(E.Key, UnderIn, 0.0);
+				Went[E.Key] = T;
+				++Out.Sinks;
+			}
 			const auto T0 = std::chrono::steady_clock::now();
 			SeaNight::FrameOf(Show, F);
 			N.Step(F);
@@ -769,6 +782,11 @@ namespace
 			Out.MostShips = std::max(Out.MostShips, static_cast<int>(F.Ships.size()));
 			for (const SeaNight::ShipIn& S : F.Ships) Out.bConvoy = Out.bConvoy || S.Class == "ss" || S.Class == "mv";
 			Out.R.Frame(F, N);
+			for (const SeaNight::Beam& B : N.Beams())
+			{
+				const auto Hers = Went.find(B.Lighter);
+				Out.Ghosts += Hers != Went.end() && T - Hers->second > 0.2 * UnderIn ? 1 : 0;
+			}
 			HashOut(H, N, T);
 			Show.Effects.clear();
 		}
@@ -795,6 +813,7 @@ namespace
 			Played B = PlayRecording(Rec, 30.0);
 			A.R.Say(Name, A.bNight);
 			Check(Name + ": the same beams and star shells in two plays", A.H == B.H, std::to_string(A.H));
+			Check(Name + ": no searchlight burns on over a ship that has gone down", A.Ghosts == 0, std::to_string(A.Ghosts) + " frames, " + std::to_string(A.Sinks) + " ships went down");
 			const SeaNight::Tally& C = A.Count;
 			const std::string Said = std::to_string(C.Unmasked) + " unmasked, " + std::to_string(C.Held) + " held, " + std::to_string(C.Sweeps) + " sweeps, " + std::to_string(C.Refused) +
 				" refused, " + std::to_string(C.Preempted) + " taken by a hold, " + std::to_string(C.Spreads) + " spreads of " + std::to_string(C.StarsFired) + " star shells, most beams " +

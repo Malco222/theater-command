@@ -51,9 +51,9 @@ namespace SeaAlarm
 			One.Nation = Ship.Nation;
 			One.Class = Ship.Class;
 			One.Metres = Metres(Ship.At.X, Ship.At.Y);
-			One.bUp = Ship.bShown && Ship.Doing != SeaShow::Fate::Gone && Ship.Down < 0.35;
+			One.bUp = Ship.bShown && Ship.Doing != SeaShow::Fate::Gone && Ship.Down < 0.35 && Ship.Under < 0.6;
 			One.bSinking = Ship.bShown && Ship.Doing == SeaShow::Fate::Sinking && !Ship.bPrize;
-			One.Down = Ship.Doing == SeaShow::Fate::Gone ? 1.0 : Ship.Down;
+			One.Down = Ship.Doing == SeaShow::Fate::Gone ? 1.0 : Ship.Under; // (as the player sees her go: no groaning once the sea has closed over her)
 			if (One.bUp && !One.bSinking)
 			{
 				One.bFire = bFires && (Ship.bBurning || Burns(Ship.Key));

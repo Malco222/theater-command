@@ -312,7 +312,7 @@ namespace
 	void Lying()
 	{
 		std::printf("A ship that lies still\n");
-		Rule Stands{ "water stands at her side all along her, over what shows of her red bottom" }, Foot{ "its foot lies on the sea, and no farther out than ten metres" }, Still{ "it rises and falls smoothly" }, Goes{ "a ship that goes has none of it" };
+		Rule Stands{ "water stands at her side all along her, over what shows of her red bottom" }, Foot{ "its foot lies on the sea, and no farther out than ten metres" }, Still{ "it rises and falls smoothly" }, Goes{ "a ship that goes has no skirt of it: the sea's own dark water lies on her plates, and no higher than she meets it" }, Red{ "and it stands over what shows of her red bottom as the level sea leaves her" };
 		double Least = 100.0;
 		for (const Kind& Of : Kinds)
 		{
@@ -358,7 +358,9 @@ namespace
 							auto Over = [&](const HullWash::Point& P) { return P.Up + Is.Lies.Heave + P.Ahead * Pitch - P.Right * Heel; }; // (metres over the level sea)
 							if (Speed > 5.5)
 							{
-								Goes.Ask(Rows[0].Film == 0.0f && Rows[1].Film == 0.0f && std::fabs(Rows[0].Right) < std::fabs(Rows[2].Right) + 1.5f, Where);
+								Goes.Ask(Rows[0].Film <= 1.0f && Rows[1].Film <= 1.0f && Rows[2].Film <= 1.0f && Rows[3].Film < 0.56f && Rows[4].Film < 0.31f && Rows[5].Film == 0.0f && std::fabs(Rows[0].Right) < std::fabs(Rows[2].Right) + 1.5f, Where);
+								const double Meets = Rows[2].Up - Over(Rows[2]); // (where the level sea stands on her side)
+								if (Meets < -0.85) Red.Ask(Rows[1].Film > 0.64f && Rows[2].Film > 0.75f && Over(Rows[0]) < 0.0, [&]() { return Where() + Said(": column %d, the sea %.2f m down her side, %.2f and %.2f", C, Meets, Rows[1].Film, Rows[2].Film); });
 								continue;
 							}
 							const double Top = Over(Rows[2]);
@@ -375,7 +377,7 @@ namespace
 				}
 			}
 		}
-		for (const Rule* R : { &Stands, &Foot, &Still, &Goes }) R->Tell();
+		for (const Rule* R : { &Stands, &Foot, &Still, &Goes, &Red }) R->Tell();
 		Check("its top is never level along her", Least > 0.12, Said("%.2f m between its highest and its lowest, at the least", Least));
 	}
 

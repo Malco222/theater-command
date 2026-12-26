@@ -786,27 +786,28 @@ function someNames(g: Game, ids: string[], start = false): string {
   return by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by[by.length - 1]}` : by[0] ?? '';
 }
 
+const oneFor = (his: number, yours: number): number => (his <= 0 ? 0 : yours > 0 ? his / yours : Infinity);
 /**
  * How strong y is for one of x, as its price reads it: the largest of three shares. Its fleets for one of x's (at most 1
  * where they cannot come at x at all); where the armies touch, its front for one of x's, a front of x's never counted
  * for less than a tenth of the army behind it (a division and a half of France's in Tonkin is no match for Japan); and a
- * part of its income for one of x's, since who builds more has time on its side.
+ * part of its income for one of x's, since who builds more has time on its side (`worksFor`).
  */
-function strengthOf(g: Game, x: string, y: string): number {
+function armsFor(g: Game, x: string, y: string): number {
   const s = parleySea(g, x, y), l = parleyLand(g, x, y);
-  const of = (his: number, yours: number): number => (his <= 0 ? 0 : yours > 0 ? his / yours : Infinity);
-  const front = l.touch ? of(l.his, Math.max(l.yours, CEDE.front * fieldArmy(g, x))) : 0;
-  return Math.max(s.met ? Math.min(1, of(s.his, s.yours)) : of(s.his, s.yours), front, CEDE.works * of(income(g, y), income(g, x)));
+  const front = l.touch ? oneFor(l.his, Math.max(l.yours, CEDE.front * fieldArmy(g, x))) : 0;
+  return Math.max(s.met ? Math.min(1, oneFor(s.his, s.yours)) : oneFor(s.his, s.yours), front);
 }
+const worksFor = (g: Game, x: string, y: string): number => CEDE.works * oneFor(income(g, y), income(g, x));
 
 /** The worth of the ground y asks x to be the poorer by: more the stronger it is, and more where x declared the war, unless y is too weak to ask. */
 function asksOf(g: Game, x: string, y: string): number {
-  let all = 0;
-  for (const r of g.regions) if (r.owner === x) all += worth(g, r);
+  const L = lookAt(g), add = (): number => g.regions.reduce((t, r) => (r.owner === x ? t + worth(g, r) : t), 0), all = L ? L.once(`price:all:${x}`, add) : add();
   const began = g.flags[`war:${x}:${y}`] !== undefined && (g.flags[`war:${x}:${y}`] >= (g.flags[`war:${y}:${x}`] ?? -1)) ? CEDE.began : 0;
-  const strong = strengthOf(g, x, y);
-  if (strong < CEDE.weak) return 0;
-  return Math.min(Math.min(CEDE.most, Math.round(CEDE.rise * Math.max(0, strong - 1))) + began, Math.max(1, Math.floor(CEDE.share * all)));
+  const asks = (strong: number): number => (strong < CEDE.weak ? 0 : Math.min(Math.min(CEDE.most, Math.round(CEDE.rise * Math.max(0, strong - 1))) + began, Math.max(1, Math.floor(CEDE.share * all))));
+  // (Two countries' books are a good deal of work: where its fleets and its front alone have it ask the most it could, what it earns changes nothing.)
+  const arms = armsFor(g, x, y), most = asks(Infinity);
+  return asks(arms) >= most ? most : asks(Math.max(arms, worksFor(g, x, y)));
 }
 
 /**
@@ -817,6 +818,11 @@ function asksOf(g: Game, x: string, y: string): number {
  * takes 'enough' of it, or names no price. Null where the war is no such war, or y signs today without a price.
  */
 function priceOf(g: Game, x: string, y: string): Priced | null {
+  // (Once a look at the war, look.ts: the page of peace talks asks it for the card, for the comparison of the prices and for what paying it would leave him with.)
+  const L = lookAt(g);
+  return L ? L.once(`price:${x}:${y}`, () => priceNow(g, x, y)) : priceNow(g, x, y);
+}
+function priceNow(g: Game, x: string, y: string): Priced | null {
   if (!cedeOn(g) || !asked(g, x, y) || !covered(g, x, y) || claimWar(g, x, y) || termsNow(g, x, y)) return null;
   const T = CEDE.says, till = brokeTill(g, x);
   if (till !== null) return { deal: null, why: fill(T.noBroke, { date: monthOf(till) }) };
@@ -835,13 +841,12 @@ function priceOf(g: Game, x: string, y: string): Priced | null {
   // short of what it would ask, what it can reach is its price. Whether he has enough left to give at all is asked of
   // everything he owns, as before (`within` false).
   const lift = cy.reduce((t, c) => t + Math.max(0, g.nations[c]?.alive ? g.nations[c].sealift ?? 0 : 0), 0);
+  const from = g.regions.filter((r) => cy.includes(r.owner) || keeps.some((m) => m.r === r)), mine = g.regions.filter((r) => r.owner === x && hold.has(r.ctrl) && r.id !== g.nations[x].capital && worth(g, r) > 0);
+  const near = new Map(mine.map((r) => [r, from.reduce((d, t) => Math.min(d, chartDist2(g, r, t)), Infinity)]));
   const pick = (within: boolean): { gives: Move[]; sum: number } => {
     const gives: Move[] = [];
     let sum = kept, over = 0;
-    const theirs = new Set(g.regions.filter((r) => cy.includes(r.owner) || keeps.some((m) => m.r === r)));
-    const left = new Set(g.regions.filter((r) => r.owner === x && hold.has(r.ctrl) && r.id !== g.nations[x].capital && worth(g, r) > 0));
-    const from = [...theirs];
-    const near = new Map([...left].map((r) => [r, from.reduce((d, t) => Math.min(d, chartDist2(g, r, t)), Infinity)]));
+    const theirs = new Set(from), left = new Set(mine);
     const rank = (r: Region): number => (r.overseas ? 0 : 2) + (r.nb.some((j) => theirs.has(g.regions[j])) ? 0 : 1);
     while (sum < asks) {
       let best: Region | null = null, bk = 9;
@@ -942,16 +947,30 @@ export function wayOut(g: Game, cards: ParleyCard[]): WayOut | null {
   return open.length ? { cards: open, will, tone: will <= CEDE.closed ? 2 : will <= CEDE.closing ? 1 : 0 } : null;
 }
 
-/** The player pays y's price of today (`up`: it is his own month): peace is made at once, and the answer is its news. (`moves` false: in a copy that is only read for its books and its prices, drypeace.ts, nobody is sent to guard the ground given up, and no aircraft or cut-off corps flies or marches home.) */
-export function parleyPay(g: Game, y: string, up = true, moves = true): ParleyAnswer {
+/** The player pays y's price of today (`up`: it is his own month): peace is made at once, and the answer is its news. */
+export function parleyPay(g: Game, y: string, up = true): ParleyAnswer {
   const S = PARLEY.says, me = player(g);
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return { ok: false, said: S.notCovered };
   if (!up) return { ok: false, said: S.notMonth };
   const p = priceOf(g, me.id, y);
   if (!p?.deal) return { ok: false, said: p?.why || fill(CEDE.says.payNone, { Name: nameOf(g, y, true) }) };
   const at = g.headlines.length;
-  if (!makePeace(g, me.id, y, null, p.deal, moves)) return { ok: false, said: S.notCovered };
+  if (!makePeace(g, me.id, y, null, p.deal)) return { ok: false, said: S.notCovered };
   return { ok: true, said: g.headlines[at]?.text ?? '' };
+}
+
+/**
+ * The same peace made in a copy of the game that is only read for its books and its prices (drypeace.ts), at the price y
+ * names in the game itself: true where it names one. Nobody is sent to guard the ground given up, and no aircraft or
+ * cut-off corps flies or marches home. `copied`: makes the copy, once it is known that there is a price to pay in it.
+ */
+export function parleyPaid(g: Game, y: string, copied: () => Game): Game | null {
+  const me = player(g);
+  if (!me || !parleyOn(g) || !covered(g, me.id, y)) return null;
+  const d = priceOf(g, me.id, y)?.deal;
+  if (!d) return null;
+  const h = copied(), there = (r: Region): Region => h.regions[r.id], all = (ms: Move[]): Move[] => ms.map((m) => ({ ...m, r: there(m.r) }));
+  return makePeace(h, me.id, y, null, { keeps: all(d.keeps), back: d.back.map(there), gives: all(d.gives) }, false) ? h : null;
 }
 
 /**

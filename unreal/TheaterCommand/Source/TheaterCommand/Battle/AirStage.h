@@ -602,7 +602,7 @@ public:
 	 * (Sink) in an air battle at once, and at sea a second after, if nobody has. */
 	int32 CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over);
 	/** The scene shows a man of hers going over the side at WorldAt: the one of her crew who stands nearest at that rail is his,
-	 * and goes from it. Where he stood (world); false where none stood within a few metres, or her men are not shown. */
+	 * and goes from it. Where he stood (world); false where none stood within some twelve metres, or her men are not shown. */
 	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld);
 	/** Whether a man who goes into the sea at WorldAt is near enough to the eye, as of the last frame, for his splash to show. */
 	bool ShowsCrewSplash(const FVector& WorldAt) const;

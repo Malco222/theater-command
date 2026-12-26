@@ -66,7 +66,7 @@ export function subjectOf(name: string): Subject {
   const craft = /(^| )[a-z]+s$/.test(name);
   const whom = craft || takesThe(name) ? `the ${name}` : name;
   // (One wing of a group is one, comma or not: 'No. 12 Group, 1st Wing', 'II. Gruppe, 8. Jagddivision'; squadrons.ts partName.)
-  const part = /, \d+(?:st|nd|rd|th) [\p{L}]+$|^[IVX]+\. Gruppe, /u.test(name);
+  const part = /, \d+(?:st|nd|rd|th) [\p{L}]+$|(?:^| )[IVX]+\. Gruppe, /u.test(name);
   return { who: upFirst(whom), whom, many: craft || / and /.test(name) || (!part && name.includes(',')), craft };
 }
 

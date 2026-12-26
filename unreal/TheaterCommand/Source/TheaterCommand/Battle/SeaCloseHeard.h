@@ -61,7 +61,7 @@ namespace SeaClose
 			if (Ship.bShown && !Ship.bPrize && (bGone || Ship.Doing == SeaShow::Fate::Sinking))
 			{
 				const Place At{ Ship.At.X, Ship.At.Y, 0.0 };
-				Out.push_back({ Ship.Key, bGone ? 1.0 : Ship.Down, Off(At), At });
+				Out.push_back({ Ship.Key, bGone ? 1.0 : Ship.Under, Off(At), At });
 			}
 		}
 		return Out;
