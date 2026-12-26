@@ -2699,6 +2699,7 @@ private:
 	FCampaignMapData Data;
 	FCampaignTerrain Terrain;
 	float WoodsShown = -1.0f; // how thickly the woods are laid on at the moment
+	float TreeTopsShown = -1.0f; // how far the crowns painted on the woods' ground are there (tc.Map.TrueWoods: gone close to)
 	float FieldsShown = -1.0f, HedgesShown = -1.0f; // how strongly the quilt of fields and its hedges show at the moment
 	float FieldsNear = 1.0f, FieldsWorking = 0.8f, HedgesNear = 0.25f; // ("-TheaterFields=near,working,hedges" tries others)
 	FCampaignGround Paint; // the table's colours, as pictures
