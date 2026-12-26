@@ -4618,7 +4618,7 @@ void ALandBattle::LayThings()
 			if (BladesNearAsked != 0 && bClutter && !bStalks && Base != LandField::Base::Wheat && LandBladesNear::Bladed(Shape))
 			{
 				const LandField::BaseMesh LeanShape = LandBladesNear::Lean(Shape);
-				LeanMesh = LeanShape.Near.Tris() < Shape.Near.Tris() ? LandParts::ThingMesh(this, FName(*(Name + TEXT("_LeanMesh"))), LeanShape, Tint, Paint, Leaves, U, Further, bOnBark) : nullptr;
+				LeanMesh = LeanShape.Near.Tris() < Shape.Near.Tris() ? LandParts::ThingMesh(this, FName(*(Name + TEXT("_LeanMesh"))), LeanShape, Tint, Paint, Leaves, U, Its.Further, bOnBark) : nullptr;
 				if (LeanMesh)
 				{
 					ThingMeshes.Add(LeanMesh);
