@@ -94,6 +94,13 @@ puts it into one.
   is thrown at a place, the strands folded in zigzags. Judge a change from that far off, abeam, on a pale ship and on a dark one.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
+- A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
+  Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands
+  (`Lap`), and always over the end of her black band. Its foot runs out over the sea for a few metres (`Skirts`) and thins out: her dark
+  side in the water, and no line where the two meet. Seen from 7 m up that strip is a hand high, so less than 2 m of it does nothing.
+- That foot must not lie over the foam beside her (`Foot`): the sheet is drawn after the foam, and turned white water to gray.
+- Her plating is read a metre about, so at her stem it is a metre too wide: drawn whole there, the water stood off her as a flag.
+- On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
 
 ## Ships under an air battle
 
