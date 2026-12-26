@@ -17187,8 +17187,13 @@ namespace
 			{
 				return SNew(SButton).ButtonStyle(bDark ? &EndDarkStyle : &EndLitStyle).ContentPadding(FMargin(3.0f)).IsFocusable(false)
 					.Visibility_Lambda([this, bDark]() { return ArmiesWait() == bDark ? EVisibility::Visible : EVisibility::Collapsed; })
-					.ToolTipText(FText::FromString(bDark ? TEXT("End the month at any time: every other nation moves, and the next month begins. Armies still wait for orders: NEXT ARMY goes to them. (Enter)")
-						: TEXT("End the month: every other nation moves, and the next month begins. (Enter)")))
+					.ToolTipText_Lambda([this, bDark]()
+					{
+						// (while the enemy's month plays this button reads SKIP, and its tip still told of ending the month)
+						return FText::FromString(Controller.IsValid() && Controller->IsWatching() ? TEXT("Skip what is left to see of the month. Nothing is lost: REPORT tells all of it. (Space)")
+							: bDark ? TEXT("End the month at any time: every other nation moves, and the next month begins. Armies still wait for orders: NEXT ARMY goes to them. (Enter)")
+							: TEXT("End the month: every other nation moves, and the next month begins. (Enter)"));
+					})
 					.OnClicked_Lambda([this]()
 					{
 						if (Controller.IsValid())
