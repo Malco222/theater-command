@@ -431,7 +431,7 @@ namespace TheaterFx
 		// and FilmLean how far its top is thrown over, as a column's. 8 a great piece of it: R1 half its picture's width,
 		// FilmFrom which piece and the pose it starts in, FilmRate poses a second, over 0 or under, Turn and Cart how it lies on
 		// the screen and wheels there)
-		// (Film 9 is SetFilmShots': a gun's smoke, once through one of the films of a simulated shot. FilmSeat is the muzzle,
+		// (Film 10 is SetFilmShots': a gun's smoke, once through one of the films of a simulated shot. FilmSeat is the muzzle,
 		// FilmWay the bore's way, FilmTall how much larger than the film's own gun's it is, FilmFrom the first picture of its
 		// gun's films, FilmFlip that it was fired nearly toward the eye or away from it; R1 is what it can reach from From, for
 		// what is off the screen; FilmHotS how long the flash lights it from within)
@@ -1027,7 +1027,7 @@ namespace TheaterFx
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
 		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires; 5 a column of water: SetFilmWater; 6 a shell burst:
 		 * SetFilmBursts, told as water is; 7 a blast's debris and 8 a great piece of it turning over, both lit as water is:
-		 * SetFilmWreck; 9 a gun's smoke, told as water is: SetFilmShots).
+		 * SetFilmWreck; 10 a gun's smoke, told as water is: SetFilmShots. 9 is the sea's, SetFilmFling).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
 		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1 (an
 		 * aircraft's: 1 always, for no sky's light lies in its pictures). For smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from

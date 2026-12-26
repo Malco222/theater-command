@@ -5005,7 +5005,7 @@ namespace TheaterFx
 		// The smoke: one film of a simulated shot.
 		{
 			Bit B;
-			B.Film = 9;
+			B.Film = 10;
 			B.Born = Now;
 			B.FilmSeat = At;
 			B.FilmWay = Fw;
@@ -22184,7 +22184,7 @@ namespace TheaterFx
 		{
 			return LayWreck(Slot, B, Now, Eye);
 		}
-		if (B.Film == 9)
+		if (B.Film == 10)
 		{
 			return LayShot(Slot, B, Now, Eye);
 		}
