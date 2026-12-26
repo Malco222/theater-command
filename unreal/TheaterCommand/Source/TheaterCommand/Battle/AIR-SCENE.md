@@ -5352,7 +5352,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    - for the nearest within 1.4 km the water at her sides is worked out: the wakes' sheet stands higher and foams there (TellHull), and is then laid again in every picture instead of every few (LayWakes);
    - and on the nearest five within 900 m a thin sheet on her plating shows the water that climbs and runs off (M_HullWash, translucent order -45, over the wakes' -46).
    A raid seen from high up works out none of it. The waves are as strong as the stage's sea is drawn (7.5 m/s where no battle gives it a wind) and run the smoke's way (AirSky::Wind). Its light is the wakes' (LightWakes). Not for ships in harbour, in dock or
-   steered, nor for submarines; one that is going down keeps riding, without water on her plating. The code: Battle/AirStageHull.cpp, StageHull.h.
+   steered, nor for submarines; one that is going down keeps riding, without water on her plating, but the sea closes over her in torn white water (AAirStage::SetClosing; HULL-SEA.md, "Ships that go down"). The code: Battle/AirStageHull.cpp, StageHull.h.
    How she moves against the table, five minutes at 12 m/s: a destroyer rolls 3.0 degrees in the middle for 0.95 and pitches 0.63 for 0.38; a cruiser rolls as before and pitches 0.30 for 0.14; a carrier the same, 0.17 for 0.08.
    Off: -TheaterAirNoHullSea; for a run: -TheaterAirHullSea -TheaterAirBattle=midway-fleet. TC_REBUILD=M_HullWash (the sea battles' own, no other). With M_HullWash missing, a warning and all as before.
    The log: "Air battle: waves carry the ships near you and climb their sides ...".

@@ -36,8 +36,10 @@ namespace SeaClosing
 		constexpr float NewLasts = 3.2f, OldLasts = 20.0f, NewSpreads = 1.6f, OldSpreads = 1.5f;
 		/** How much of what the sea does at her side it does a net's cell further out. [EST] */
 		constexpr float Reaches = 0.74f;
-		/** The longest step it takes at once (seconds), and the longest leap it follows. */
-		constexpr double Longest = 0.1, Leap = 3.0;
+		/** The longest step it takes at once (seconds), the longest leap it follows, and how long a ship seen late has lain so. */
+		constexpr double Longest = 0.1, Leap = 3.0, Lately = 5.0;
+		/** How quickly the white comes where the sea reaches her (seconds). [EST] */
+		constexpr float Whitens = 0.3f;
 	}
 
 	void Take(const ShipDecks::Grid& Of, Skin& Out)
@@ -159,7 +161,8 @@ namespace SeaClosing
 				for (int X = 0; X < Lies.Over; ++X)
 				{
 					const int Y0 = Y + R, X0 = X + C;
-					Spare[static_cast<size_t>(Y * Lies.Over + X)] = Y0 >= 0 && X0 >= 0 && Y0 < Lies.Down && X0 < Lies.Over ? (*One)[static_cast<size_t>(Y0 * Lies.Over + X0)] : 0.0f;
+					const bool bInside = Y > 0 && X > 0 && Y + 1 < Lies.Down && X + 1 < Lies.Over; // (its edge stays bare)
+					Spare[static_cast<size_t>(Y * Lies.Over + X)] = bInside && Y0 >= 0 && X0 >= 0 && Y0 < Lies.Down && X0 < Lies.Over ? (*One)[static_cast<size_t>(Y0 * Lies.Over + X0)] : 0.0f;
 				}
 			}
 			One->swap(Spare);
@@ -230,7 +233,7 @@ namespace SeaClosing
 	{
 		// (each point: what the sea throws white where it comes over her now; what is there already spreads and fades)
 		const float Dt = static_cast<float>(Passed), Clock = static_cast<float>(T - std::floor(T / 4096.0) * 4096.0), Cell = static_cast<float>(Lies.Cell), Runs = Dt / (Cell * Cell);
-		const float KeepNew = std::exp(-Dt / NewLasts), KeepOld = std::exp(-Dt / OldLasts), Sinks = std::exp(-Dt / 0.45f);
+		const float KeepNew = std::exp(-Dt / NewLasts), KeepOld = std::exp(-Dt / OldLasts), Sinks = std::exp(-Dt / 0.45f), Grows = 1.0f - std::exp(-Dt / Whitens);
 		const float MixNew = std::min(NewSpreads * Runs, 0.2f), MixOld = std::min(OldSpreads * Runs, 0.2f), MixUp = std::min(1.1f * Runs, 0.2f);
 		const int Over = Lies.Over;
 		auto Spread = [&](std::vector<float>& Of, float Mix, float Keep)
@@ -262,8 +265,8 @@ namespace SeaClosing
 					const float Y = static_cast<float>(R) * Cell, X = static_cast<float>(C) * Cell, Hard = Ease(0.02f, 0.50f, Comes[K]), Fierce = Ease(0.8f, 4.0f, Comes[K]);
 					const float Surge = Stray(Y / 6.5f + 0.55f * Clock, X / 6.5f - 0.35f * Clock, 11u), Finer = Stray(Y / 2.6f - 0.9f * Clock, X / 2.6f + 0.7f * Clock, 23u);
 					const float Beats = std::clamp(0.30f + 1.05f * Surge + 0.5f * (Finer - 0.5f), 0.0f, 1.0f), New = Meets[K] * (0.42f + 0.78f * Hard) * Beats;
-					Lies.Fresh[K] = std::max(Lies.Fresh[K], std::min(1.15f * New, 1.0f));
-					Lies.Old[K] = std::max(Lies.Old[K], std::min(Meets[K] * (0.40f + 0.55f * Hard) * (0.45f + 0.75f * Finer) + 0.35f * New, 1.0f));
+					Lies.Fresh[K] += std::max(std::min(1.15f * New, 1.0f) - Lies.Fresh[K], 0.0f) * Grows;
+					Lies.Old[K] += std::max(std::min(Meets[K] * (0.40f + 0.55f * Hard) * (0.45f + 0.75f * Finer) + 0.35f * New, 1.0f) - Lies.Old[K], 0.0f) * Grows;
 					const float Heaves = Meets[K] * Meets[K] * (0.25f + 1.65f * Hard + 1.4f * Fierce) * (0.10f + 1.30f * Surge * (0.3f + 1.1f * Finer));
 					Lies.Up[K] += (std::max(Heaves, Lies.Up[K]) - Lies.Up[K]) * (1.0f - std::exp(-Dt / 0.22f));
 				}
@@ -273,7 +276,7 @@ namespace SeaClosing
 		bAny = Most > 0.012f;
 	}
 
-	void Water::Step(double Now, const Skin& Hers, const Pose& Is)
+	void Water::Step(double Now, const Skin& Hers, const Pose& Is, double Been)
 	{
 		if (!Hers.Good())
 		{
@@ -284,9 +287,10 @@ namespace SeaClosing
 		{
 			// (seen for the first time, or after a leap of the clock: as if she had lain so for a while)
 			Begin(Hers, Is);
-			T = Now - 5.0;
+			const int Runs = static_cast<int>(std::clamp(Been, 0.0, Lately) / 0.1);
+			T = Now - 0.1 * Runs;
 			Last = Is;
-			for (int K = 0; K < 50; ++K)
+			for (int K = 0; K < Runs; ++K)
 			{
 				T += 0.1;
 				if (K % 5 == 0)

@@ -73,6 +73,9 @@ public:
 	bool BurnsWhole(int32) const { return false; }
 	/** (nor does her oil burn beside her: that is the row "seaepic", and Tools/sea_director's) */
 	bool OilBeside(int32, FVector&) const { return false; }
+	/** (nor does the sea close white over her: the row "sinkfoam", Tools/hull_sea/closing_test) */
+	void TellClosing(FleetWake::Scene& Out) const { Out.Closings.clear(); }
+	bool ClosesOver(int32) const { return false; }
 	FVector TowardSun() const { return FVector(0.62, 0.35, 0.70); }
 	std::map<int32, bool> Burning;
 	int32 Hurt = -1;

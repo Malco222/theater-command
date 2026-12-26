@@ -56,9 +56,10 @@ namespace SeaClosing
 	class Water
 	{
 	public:
-		/** Goes on to Now (seconds of the battle's clock), her skin lying as Is. A clock that has run back, or on by more than a few
-		 * seconds, begins it anew, with the foam that a while in that pose has made. */
-		void Step(double Now, const Skin& Hers, const Pose& Is);
+		/** Goes on to Now (seconds of the battle's clock), her skin lying as Is, Been seconds since she began to go down. Seen for the
+		 * first time, or after a clock that ran back or on by more than a few seconds, it begins anew, with the foam that a while in
+		 * that pose has made; none of it before she began. */
+		void Step(double Now, const Skin& Hers, const Pose& Is, double Been = 60.0);
 		/** The same when nothing of her is left to be seen: what lies there fades. */
 		void Fade(double Now);
 		/** Whether anything of it is to be seen. */

@@ -615,6 +615,9 @@ private:
 	/** OpenOn, once the sea is chosen (OpenRealSea); and its end, before the real water's. */
 	void OpenHullSea(uint64 Seed, const FVector& SunWay);
 	void CloseHullSea();
+	/** -TheaterSeaSinkFoam=1 (row "sinkfoam"; Battle/HULL-SEA.md, "Ships that go down"): torn white water where the sea closes over a
+	 * ship going down, on either sea (AAirStage::SetClosing). By default none: the water cuts her in a clean line, as before. */
+	bool bSinkFoam = false;
 	/** OpenOn, once the stage is raised: the real water begun with the battle's wind, sky and sun, and the flat one put away. */
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */

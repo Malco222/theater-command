@@ -1210,7 +1210,7 @@ int main(int Argc, char** Argv)
 					Way(Of.Up, Is2.Up, 0.0, 0.0);
 					return Is2;
 				};
-				Round.Step(T + Then - Ago, Skin, { OnBoard(A), OnBoard(B), bBroken, Cut });
+				Round.Step(T + Then - Ago, Skin, { OnBoard(A), OnBoard(B), bBroken, Cut }, Then);
 			}
 			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
 			std::printf("the sea closing over her: %zu points of her skin, a net of %d by %d, %.3f ms a step\n", Skin.Ahead.size(), Round.Net().Down, Round.Net().Over, Took / (Steps + 1));

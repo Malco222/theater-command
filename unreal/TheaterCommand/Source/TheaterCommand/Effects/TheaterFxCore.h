@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -1611,6 +1612,10 @@ namespace TheaterFx
 			// (take_s, a city's fire: over this many seconds it takes hold, from TakeFrom of its width, flames and smoke
 			// alike, to all of it: Took. 0: whole from its first moment, as before)
 			double TakeS = 0.0, TakeFrom = 0.25;
+			// (film_take_s, SetFilm, burning oil on the water: it catches in the middle of the slick and runs outward over this
+			// many seconds, each of its flames small as it catches: CatchesAt. 0: all over the slick within three seconds, as
+			// before)
+			double FilmTakeS = 0.0;
 			// (flame_beyond_m: its flames and the low smoke among them drawn this far off, where that is farther than the
 			// scene draws; flame_over: its flames sorted this share of its width nearer the eye, to show through the foot of
 			// their own smoke; flame_glow: a soft light this strong over the whole of it, on its own smoke and the streets
@@ -1665,15 +1670,22 @@ namespace TheaterFx
 			double HouseAbove = 1.0, HouseAboveFrom = 0.55;
 			int HouseGlowEach = 2;
 			bool Houses() const { return HouseWide.B > 0.0; }
-			/** How much of its width an oil fire has After seconds from its start. */
-			double Took(double After) const
+			/** How much of its width an oil fire has After seconds from its start; bFilmed: its flames are filmed ones. */
+			double Took(double After, bool bFilmed = false) const
 			{
-				if (TakeS <= 0.0)
+				const double Over = bFilmed && FilmTakeS > 0.0 ? FilmTakeS : TakeS;
+				if (Over <= 0.0)
 				{
 					return 1.0;
 				}
-				const double X = std::min(1.0, std::max(0.0, After / TakeS));
+				const double X = std::min(1.0, std::max(0.0, After / Over));
 				return TakeFrom + (1.0 - TakeFrom) * X * (2.0 - X);
+			}
+			/** Seconds from its start until a filmed fire has come so far Out from its middle, 1 its edge (Took's other way round). */
+			double CatchesAt(double Out) const
+			{
+				const double Share = std::min(1.0, std::max(0.0, (Out - TakeFrom) / std::max(1.0 - TakeFrom, 1e-3)));
+				return FilmTakeS * (1.0 - std::sqrt(1.0 - Share));
 			}
 		};
 		/** A big fire's smoke as a bank of lumps run out down the wind (fire.smoke_bank), read when the fire starts. */

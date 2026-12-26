@@ -80,8 +80,8 @@ namespace SeaFoam
 	void Corners(const Net& Of, int32_t* To);
 
 	/**
-	 * (tc.Speed.LeanFoam, 26 December 2026.) What Lay lays, in pieces: the torpedoes' tracks and the water round ships going down, then a ship each, the furthest
-	 * first. No ship's foam asks for another's, so several cores can lay them side by side. One after another the pieces'
+	 * (tc.Speed.LeanFoam, 26 December 2026.) What Lay lays, in pieces: the torpedoes' tracks and the water round ships going
+	 * down, then a ship each, the furthest first. No ship's foam asks for another's, so several cores can lay them side by side. One after another the pieces'
 	 * points are Lay's to the last bit, and their nets' triangles are its triangles (Tools/lean_foam). The nets are told, not
 	 * their triangles: while they are the last picture's, so are those.
 	 */

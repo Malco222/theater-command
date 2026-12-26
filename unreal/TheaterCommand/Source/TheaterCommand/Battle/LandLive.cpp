@@ -365,7 +365,7 @@ namespace
 		// (the sea against the ships: Battle/AirHullSea, AAirStage::SetHullSea; needs the wakes and the rocking, which are on. The
 		// owner, 25 December 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding"; the sea
 		// battles' row is hullsea. Off here; Release2Ship.cpp ships it on; -TheaterAirHullSea on for a run, -TheaterAirNoHullSea off.)
-		{ TEXT("flyHullSea"), TEXT("Waves strike the ships' sides"), TEXT("In the battle in the air, the ships at sea near you ride the waves, and water climbs their sides, runs off and leaves foam beside them, as in the sea battles. Off: the ships only sway a little, and the water meets their sides in a straight line."), TEXT("TheaterAirNoHullSea"), false, TEXT("TheaterAirHullSea") },
+		{ TEXT("flyHullSea"), TEXT("Waves strike the ships' sides"), TEXT("In the battle in the air, the ships at sea near you ride the waves, and water climbs their sides, runs off and leaves foam beside them, as in the sea battles. Torn white water closes over a ship that goes down. Off: the ships only sway a little, and the water meets their sides in a straight line."), TEXT("TheaterAirNoHullSea"), false, TEXT("TheaterAirHullSea") },
 		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
 		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
 		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;

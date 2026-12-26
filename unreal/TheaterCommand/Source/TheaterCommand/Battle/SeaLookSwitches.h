@@ -102,6 +102,8 @@ namespace SeaLookSwitches
 		// ships went down, drawn out in streaks down the wind)
 		{ "TheaterSeaOil=", "0", "own", "oil", true },
 		{ "TheaterSeaHull=", "0", "own", "hull sea", true },
+		// (and the water that closes over one of them going down, Battle/SeaClosing.h: torn white along the line it cuts her in)
+		{ "TheaterSeaSinkFoam=", "0", "own", "sinking", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
