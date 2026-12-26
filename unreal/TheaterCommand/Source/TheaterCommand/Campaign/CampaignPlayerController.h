@@ -2946,6 +2946,7 @@ private:
 	bool bHaveLastMouse = false;
 	FText HoverTip;
 	TArray<FAnnouncement> Announcements;
+	double AnnouncedAt = 0.0; // since when the month's first great moment stands on the screen: see DismissAnnouncement
 	FText ShowTitle;
 	int32 ShowCorps = INDEX_NONE;
 	bool bToldOfEvening = false; // the first dusk has been explained

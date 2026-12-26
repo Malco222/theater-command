@@ -9483,6 +9483,7 @@ void ACampaignPlayerController::EndNewsreel()
 		PlayNewsreel(WaitingReelDate, Reel);
 		return;
 	}
+	AnnouncedAt = Announcements.Num() > 0 ? FPlatformTime::Seconds() : 0.0;
 	if (Announcements.Num() > 0)
 	{
 		CampaignSounds::Play(this, Announcements[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.55f);
@@ -10780,6 +10781,13 @@ void ACampaignPlayerController::ShowCorpsModel(int32 CorpsId)
 
 void ACampaignPlayerController::DismissAnnouncement()
 {
+	// (Found by breaking the game on purpose, 26 December 2026.) A press meant for the month, ENTER twice or SPACE once more
+	// to hurry the moves, reached the first great moment as it came up and put it away unread: his own country's fall was gone
+	// and Poland's stood there. For half a second and a little the first of them takes no press, as the battle's card does.
+	if (!bScripted && FPlatformTime::Seconds() - AnnouncedAt < 0.7)
+	{
+		return;
+	}
 	if (Announcements.Num() > 0)
 	{
 		// The view goes to the country's capital, so the player sees where it happened.
@@ -21634,6 +21642,7 @@ void ACampaignPlayerController::FinishMonth()
 	}
 	// (not while pictures are being taken: the newsreel has a picture of its own)
 	const bool bReel = bNewsreels && bShowsNow && !bScripted && Month.Reel.Num() > 0 && Month.Fallen.IsEmpty();
+	AnnouncedAt = Announcements.Num() > 0 ? FPlatformTime::Seconds() : 0.0; // (and anew as a newsreel before them ends)
 	if (Announcements.Num() > 0 && !bReel)
 	{
 		CampaignSounds::PlayLater(this, Announcements[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.4f, 0.55f);
