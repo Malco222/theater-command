@@ -160,6 +160,14 @@ public:
 	 * the defender (BeginLiveCall). Off: his staff meets every enemy raid, as before.
 	 */
 	static bool DefendOn();
+	/**
+	 * (Release 2, 26 December 2026; Brian's "i want every air battle playable" again.) And the enemy's strikes on his own
+	 * ships: the Battle rules card's "Scramble over your ships" (FLandLive's rule "flyDefendShips"; "-TheaterAirRuleDefendShips"
+	 * on for one run, "-TheaterAirNoRuleDefendShips" off), with DefendOn and "Fly strikes on ships yourself" on too, whose sea
+	 * and ships it needs. On, the month's one stop may be a strike on a carrier or battleship fleet of his that his fighters
+	 * meet. Off: his staff meets every strike on his ships, as before.
+	 */
+	static bool DefendShipsOn();
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

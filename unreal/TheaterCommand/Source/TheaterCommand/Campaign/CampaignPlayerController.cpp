@@ -19995,7 +19995,7 @@ void ACampaignPlayerController::EndMonth()
 	ScrambleFlown.Reset();
 	ScrambleNote.Reset();
 	bScrambleWatch = bAlwaysWatch; // (as bWatchAsked below: END THE MONTH AND WATCH holds it for this press only, and MonthAnswered reads it)
-	Session->TellScrambleMode(AAirBattle::DefendOn() && !bScripted ? ScrambleMode : FString(TEXT("never")));
+	Session->TellScrambleMode(AAirBattle::DefendOn() && !bScripted ? ScrambleMode : FString(TEXT("never")), AAirBattle::DefendShipsOn());
 	SeaStops = 0;
 	Session->TellSeaMode(StopsAtSea()); // (release 2, the row seacommand: and whether the month may stop where his fleet meets the enemy)
 	// ---- (end release 2)
@@ -20262,11 +20262,11 @@ bool ACampaignPlayerController::OfferScramble()
 	// The eye goes to the place the raid is heading for, as it does after a raid of his. (Not in a run that takes pictures.)
 	FString Shots;
 	const bool bPictures = FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Shots, false);
-	if (Map.IsValid() && Map->GetData().Regions.IsValidIndex(Offer.Target) && !bPictures)
+	if (Map.IsValid() && (Offer.bAtSea || Map->GetData().Regions.IsValidIndex(Offer.Target)) && !bPictures)
 	{
 		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 		{
-			const FVector2D At = Map->GetData().Regions[Offer.Target].Center;
+			const FVector2D At = Offer.bAtSea ? Offer.At : Map->GetData().Regions[Offer.Target].Center; // (at sea: over his fleet, the row flyDefendShips)
 			Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Clamp(Eye->GetZoom(), 0.3f, 0.45f));
 		}
 	}
@@ -20476,6 +20476,12 @@ FString ACampaignPlayerController::ScrambleTitle() const
 {
 	const FScrambleOffer& Offer = Scramble.Offer;
 	const FString Who = Offer.Adjective.IsEmpty() ? FString(TEXT("An enemy")) : (FString(TEXT("AEIOU")).Contains(Offer.Adjective.Left(1)) ? TEXT("An ") : TEXT("A ")) + Offer.Adjective;
+	if (!Offer.Name.IsEmpty() && (Offer.Kind == TEXT("fleet") || Offer.Kind == TEXT("harbour")))
+	{
+		// (a strike on his ships, the row flyDefendShips: "A Japanese strike on your Pacific Carrier Fleet", "... on your ships at Malta")
+		const bool bNamed = Offer.Name.StartsWith(TEXT("Force ")) || Offer.Name.StartsWith(TEXT("Task ")) || Offer.Name.StartsWith(TEXT("The ")); // ("on Force H")
+		return FString::Printf(TEXT("%s strike on %s%s"), *Who, Offer.Kind == TEXT("harbour") ? TEXT("your ships at ") : bNamed ? TEXT("") : TEXT("your "), *Offer.Name);
+	}
 	return Offer.Name.IsEmpty() ? Who + TEXT(" raid is coming") : FString::Printf(TEXT("%s raid on %s"), *Who, *Offer.Name);
 }
 
