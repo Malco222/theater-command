@@ -870,7 +870,9 @@
 #                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
 #                            to 0.05 ms saved. Only in a game that has the switch
 #                            (26 Dec) Three ways in turns now where the game has tc.Speed.PuffsCores, today's between every two: brisk (as
-#                            above), cores (brisk and the puffs shared over the spare cores), all (both and tc.Speed.LeanPuffs). A closer
+#                            above), cores (brisk and the puffs shared over the spare cores), all (both, tc.Speed.LeanPuffs, and
+#                            tc.Speed.HoldAway, which leaves the hidden campaign map's work: MapUpdate, 1.3 ms on 24 Dec). The scene's own
+#                            parts by name, and what its long pictures are made of (stutters.py), are printed after. A closer
 #                            look at the noon's three Bremen flights of 24 Dec: from about 80 s after the launch to 280 s, over the target,
 #                            the kit took 5 to 11.7 ms and the game thread 10 to 21, and the picture fell to 41 to 54 a second; before and
 #                            after, 1 to 3 ms and 59 to 60. Those minutes are read on their own (the reports beside which today's way took
@@ -901,6 +903,19 @@
 #                            game thread goes on: look at EffectsWait (what the game thread still stands and waits) beside
 #                            EffectsKitOnWorker. A fifth less is expected of the second, 0.4 to 0.8 ms of a core; a fight's smoke comes
 #                            and goes, so the reading is coarser here (0.2 to 0.3 ms "saved" over a flight that changed nothing)
+#   speed-allsame-vin  7 min  BY NAME ONLY (26 Dec)  WHAT EVERY SAVING THAT CHANGES NO PICTURE GIVES TOGETHER, in the film of Vinnitsa's fight, the
+#                            slowest view of a land battle: the game as built and all of them on at once, in turns of ten seconds: tc.Speed.
+#                            LeanTracks, StraightMesh, SettleAhead, LeanPuffs, BriskPuffs, PuffsCores and NewsCores, each only where the game has it.
+#                            They need no turns of their own, since each has its own job in the speed log: a near tank's track links LandDrawArmour,
+#                            a settled patch of shell holes LandSettleTorn, the smoke the EffectsKit's three, the battle's news LandPumpLive and
+#                            LandArmour. AND THE CAMERA'S CUTS: the grass laid round the new spot in one frame (LandClutter, its making alone
+#                            LandClutterMade) goes over the cores with NewsCores since d2c798770. speed-straight-nor cannot show that: its walk
+#                            never leaves the general's view (no cut in any such log of 24 Dec), where this film cuts 10 times a minute
+#                            (3 to 4 ms at the middle, 12 to 25 at the most). settle.py prints them by setting, over the windows
+#                            with a cut in them. How far to trust it, by turns made up over three films of 24 Dec that changed nothing: a job's
+#                            ms to about 0.5, the whole game thread's only to 1 to 3 and the pictures to 2 a second, since every shot costs
+#                            something else. So add up the jobs. The chip took 19 to 24 ms a frame there and the game thread 11 to 14:
+#                            expect fewer stutters of it, not many more pictures a second
 #   speed-parts-tula  5 min  what Tula's frame is made of: shadows, instanced meshes, the smoke's see-through pass and the soft
 #                            shade left out in turn, each settled 2.5 s (a ShowFlag's change is followed by a storm of 1 to 2 s
 #                            late in a fight on a hot Mac: with a settle of 1 s the night of 24 December read late savings too high)
@@ -930,6 +945,10 @@
 # The picture flickers every few seconds in all of them, and whole parts of it vanish in the "parts" runs: that is the test.
 # No picture of these runs is for anybody but the speed thread. Left in ~/Claude Game/tonight/speed/, which it reads there.
 . "$HOME/Claude Game/tonight/tool/night-lib.sh"
+# (26 Dec) The battles flown from a file of their own lie beside this script (scenes/) and in the built game's tree: each is put into the night's folder where it is
+# not there yet, so that a flight does not leave itself out for a file nobody carried over. One that is there stays as it is.
+scenes() { local f; mkdir -p "$S"; for f in "$(dirname "$0")/scenes"/*.json "$T/speed_night/scenes"/*.json; do [ -e "$f" ] && [ ! -e "$S/${f##*/}" ] && cp "$f" "$S/"; done; return 0; }
+scenes
 # (24 December, 13:30Z, for a daytime window on the Mac: names of pieces given on the command line are done in that order and no others, as
 #   bash night-speed.sh speed-size-full speed-size-small speed-shade-vin
 # with marks of their own (marks/now-<piece>) and a folder of their own (speed/now), so the night's own list finds nothing done before)
@@ -1182,6 +1201,15 @@ jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/j
   grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
   if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" ${JOBSOF:-} ${THICK:-} | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (26 Dec) what the long pictures of a flight are made of, by the innermost job that holds each: of 24 December's air battles a fifth had no cause the log could give
+stutters() { local n="$1" b; b="$(dirname "$0")/stutters.py"; [ -e "$b" ] || b="$D/tool/stutters.py"; [ -e "$b" ] && [ -e "$O/jobs/$n.log" ] || return 0
+  echo "    $n: what held the game thread in its long pictures:"; python3 -I "$b" "$O/jobs/$n.log" | sed 's/^/    /' | cut -c1-120; }
+# (26 Dec) every saving of the processor's that changes no picture, on at once and in turns with the game as built, through the film of a fight: its name, then the setting
+allsame() { local n="$1" c b JOBSOF="LandTick LandDrawArmour LandPumpLive LandArmour LandMen LandSettleTorn LandClutter LandClutterMade LandEffectsEnd EffectsKitOnWorker EffectsWait EffectsSend"
+  jobturns "$n" 420 "$2" "-TheaterLandTicket=$TICKET" -TheaterLandSide=none; c=$?; [ -e "$O/jobs/$n.log" ] || return 1
+  b="$(dirname "$0")/settle.py"; [ -e "$b" ] || b="$D/tool/settle.py"
+  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" | cut -c1-300; else echo "    no settle.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
+  stutters "$n"; echo "    $n: $(grep -a -c 'the film cuts' "$O/jobs/$n.log") cuts of the film"; return $c; }
 # (26 Dec, asked for by the graphics thread) the same through a sea battle's guns, where a hot Mac's game thread holds the picture back: the two battle lines
 # from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
 # speed switches of the sea in turns; its name, then any words more for the launch. "all" is every one of them with the put-away table left alone
@@ -2371,12 +2399,17 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$P/Content/Data/SeaBattles/two-lines.json" ]; then out "$n" "this game has no Content/Data/SeaBattles/two-lines.json"
     else once "$NOW$n" seaturns "$n"; fi;;
   speed-quickplanes) if has '"tc.Speed.QuickPlanes"' Battle/AirHull.cpp; then once "$NOW$n" quickplanes "$n"; else out "$n" "this game has no tc.Speed.QuickPlanes yet (the thread Continue making the whole game faster, 783a09b4e)"; fi;;
+  speed-allsame-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
+    elif ! has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"
+    else set="all:tc.Speed.LeanTracks=1"; for v in StraightMesh SettleAhead LeanPuffs BriskPuffs PuffsCores NewsCores; do if has "\"tc.Speed.$v\"" Campaign/TheaterSpeed.cpp; then set="$set,tc.Speed.$v=1"; fi; done
+      once "$NOW$n" allsame "$n" "$set"; fi;;
   speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.BriskPuffs yet"
     elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
-    else set="brisk:tc.Speed.BriskPuffs=1"; if has "tc.Speed.PuffsCores" Campaign/TheaterSpeed.cpp; then set="$set|cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1|all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1"; fi
-      THICK=--over=EffectsKitOnWorker:4 once "$NOW$n" jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; fi;;
+    else set="brisk:tc.Speed.BriskPuffs=1"; if has "tc.Speed.PuffsCores" Campaign/TheaterSpeed.cpp; then set="$set|cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1|all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1,tc.Speed.HoldAway=1"; fi
+      THICK=--over=EffectsKitOnWorker:4 JOBSOF="EffectsKitOnWorker EffectsWait EffectsSend AirTick AirShow AirEffects AirDraw AirSky MapUpdate" \
+        once "$NOW$n" jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; stutters "$n"; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"

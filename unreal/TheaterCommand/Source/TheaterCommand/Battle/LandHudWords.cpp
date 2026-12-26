@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <unordered_map>
 
@@ -68,6 +69,20 @@ namespace LandHudWords
 	std::string Aim::Line() const
 	{
 		return Task.empty() || Time.empty() ? Task : Task + "  \xC2\xB7  " + Time;
+	}
+
+	bool ComingApart(const LandFeed::Recording& Rec, double Battle)
+	{
+		// (the rules may know of the break some seconds before his picture shows it: until then his army is still coming apart)
+		if (Rec.Me < 0 || (Rec.After != 0 && Battle >= Rec.AfterAt - 1e-6))
+		{
+			return false;
+		}
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "land:cracks" && E.T <= Battle && LandFeed::SideOf(E.Side) == Rec.Me) return true;
+		}
+		return false;
 	}
 
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack, double BreakOwn, double BreakEnemy)
@@ -304,7 +319,15 @@ namespace LandHudWords
 	{
 		Roll Out;
 		for (size_t K = 0; K < Of.Units.size(); ++K) Out.Units.push_back(K);
-		if (Out.Units.size() <= Room) return Out;
+		// (where the rows have room for all of them, one word is still no news 38 times over: an army sent back whole filled the
+		// card from top to bottom with FELL BACK; the land testers, SCREENS7-4. Up to eight of a word have a row each)
+		std::map<std::string, size_t> Same;
+		for (const DayUnit& Each : Of.Units)
+		{
+			if (!Each.bBest && (!Each.bStory || Each.Word == "FLED")) ++Same[Each.Word];
+		}
+		const bool bAlike = std::any_of(Same.begin(), Same.end(), [](const auto& Each) { return Each.second > 8; });
+		if (Out.Units.size() <= Room && !bAlike) return Out;
 		const auto Kept = [&Of](size_t K) { return Of.Units[K].Came > 0.0 ? Of.Units[K].Left / Of.Units[K].Came : 1.0; };
 		std::stable_sort(Out.Units.begin(), Out.Units.end(), [&Of, &Kept](size_t A, size_t B)
 		{
@@ -653,6 +676,7 @@ namespace LandHudWords
 			{ "general:endbattle", "End the battle now. What is left of the beaten army gets away." },
 			// (his own army beaten: the enemy's chase is fought out all the same, 28,471 men lost either way over Maine)
 			{ "general:endbattle:lost", "Skip to the result. The chase is fought out without you, and costs you no more than staying." },
+			{ "general:skipchase", "Skip to the result. The chase is fought out at once, and ends as it would if you watched it." },
 			{ "general:endbattle:back", "Skip to the result. The way out is fought without you, and ends as it would if you stayed." },
 			{ "general:map", "Back to your own view of the whole battle." },
 			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },

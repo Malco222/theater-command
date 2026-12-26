@@ -803,7 +803,8 @@ namespace TheaterFx
 		/** That fire's crew puts it out (the recipe's fire.put_out; no such row, or no fire burning under that number:
 		 * nothing). Over Over seconds (0 or less: the row's own) its flames are eaten back from the edges to its seat,
 		 * lower and sputtering, never thinner. How "water" (a ship's hoses): a surge of white steam at the seat for the
-		 * first seconds; "extinguisher" (a tank's crew): a brief pale puff. Its smoke turns from black through grey to
+		 * first seconds; "extinguisher" (a tank's crew): a brief pale puff; "sea" (the sea came over it with her deck): the
+		 * steam, and then nothing: no embers, its smoke cut off in some seconds. Its smoke turns from black through grey to
 		 * grey-white, thins to a wisp and is gone in about a minute; red embers glow where it burned for some seconds
 		 * after the last flame. A big fire's own column burns on only while another of its fires does. */
 		void BurnOut(double Now, int Id, double Over = 0.0, const char* How = "water");
@@ -1248,6 +1249,10 @@ namespace TheaterFx
 		/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made): the rest is the hour's own light on grey. For a
 		 *  night's battle, where nobody sees brown. What burns in it keeps its fire. Survives Clear. */
 		void SetSmokePaint(double Share);
+		/** How much of the hour's light the filmed smoke gives back by night once it has drifted off its fire, 0 to 1 (0 as made).
+		 *  Burning oil's smoke has next to no light of its own and stood before the moonlit clouds as a black hole with an edge.
+		 *  Young smoke over the flames keeps its black, and by day nothing changes. Survives Clear. */
+		void SetSmokeNight(double Share);
 		const LampRule& LampRuleNow() const { return Rules; }
 		/** The lamps a scene should make: the rule's Most, else game.max_lamps (2), never over MostLamps. */
 		int LampsWanted() const;
@@ -1958,6 +1963,8 @@ namespace TheaterFx
 			HullMouth Is;
 			Vec At, Way; // where it was at Last, and the way it faced
 			double Born = 0.0, Ends = 0.0, Next = 0.0, NextFlame = 0.0, Last = 0.0;
+			double FlamesTill = -1.0e18; // when the last flame that has licked out of it so far is gone
+			uint32_t Ride = 0;           // its flames' own number (Bit::Ride): they stay in it, however she slows or turns
 			Dice D = Dice(1);
 		};
 		std::vector<SmokeMouth> Mouths;
@@ -2214,6 +2221,7 @@ namespace TheaterFx
 		LampRule Rules;
 		bool bLampRuled = false;
 		double SmokePaint = 1.0; // (SetSmokePaint)
+		double SmokeNight = 0.0; // (SetSmokeNight)
 		/** A flash's lamp share at Now: 1 on its first frame drawn, half the next (nothing for a one-frame flash), then
 		 *  out; a naval gun's (LampS) down from its first frame to nothing by LampS. Under 0: not lit. */
 		double FlashShare(const Flash& F, double Now) const;
@@ -2728,6 +2736,7 @@ namespace TheaterFx
 		{
 			bool bOn = false;
 			double Wide = 0.75, LowWide = 0.7;     // (so many times as wide as the soft puffs', the billows and the low skirts: a filmed piece is dense to its edge)
+			double WideFast = 1.0;                 // (so many times wider still behind a vehicle at full speed)
 			double Flat = 0.7, LowFlat = 0.4;      // (and so many times as high as wide)
 			double Shade = 0.62, ShadeGrey = 0.25; // (its folds, where the ground has no "dark" of its own: this much of the dust's own brightness, and so far toward its own grey)
 			double Lit = 1.0, LitGrey = 0.1;       // (its sunny side, the same, where the ground has no "bright")
@@ -2736,15 +2745,22 @@ namespace TheaterFx
 			double FadeIn = 0.2, FadeInSlow = 1.0; // (how soon a piece has swollen out of the ground, behind a fast vehicle and a slow one)
 			double Lean = 0.25;                    // (how much of a piece there is: this and the ground's own share of dust, 1 at the most)
 			double Haze = 0.3, HazeThick = 0.45;   // (this share of the puffs stays soft, the haze between the billows, this much as dense)
+			double LowHaze = 0.3;                  // (and this share of the low ones; without a key of its own, haze's)
 			double MostThin = 1.6;                 // (a far trail thinned further than this keeps its soft puffs, which reach back over their gaps)
 			Span Drawn{ 1.1, 1.6 }, From{ 0.14, 0.36 }, Alpha{ 0.45, 0.7 }, Sheer{ 0.6, 0.85 };
+			static Rgb Toned(const Rgb& C, double Times, double Greyed);
+			Rgb Shaded(const Rgb& Low) const { return Toned(Low, Shade, ShadeGrey); }
+			Rgb Sunlit(const Rgb& High) const { return Toned(High, Lit, LitGrey); }
 		};
 		DustLook DustFilmed;
+		DustLook SkirtFilmed; // (the low dust a shell's blast drives out over the ground, the same way: burst.shock_ring.skirt.film; Skirt)
 		void ReadDust();
+		void ReadDust(const std::string& P, DustLook& W) const;
 		bool FilmsDust() const { return DustFilmed.bOn && bFilmLand && HasFilm(); }
-		/** A soft puff of a vehicle's dust made a piece of the film; it goes as it went. bLow: a skirt along the ground; Thinned:
-		 * how many puffs of a far trail it stands for; Fast: 0 a vehicle just moving to 1 at full speed. */
-		void RollDust(Bit& B, const DustRow& Row, bool bLow, double Thinned, double Fast) const;
+		/** A soft puff of dust made a piece of the film; it goes as it went. Folds, Sunny: its billows' shaded folds and their
+		 * sunny side; Share: how dusty the ground is, 1 dry; bLow: a skirt along the ground; Thinned: how many puffs of a far trail
+		 * it stands for; Fast: 0 behind a vehicle just moving to 1 at full speed. */
+		void RollDust(Bit& B, const DustLook& W, const Rgb& Folds, const Rgb& Sunny, double Share, bool bLow, double Thinned, double Fast) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);
@@ -2996,7 +3012,7 @@ namespace TheaterFx
 		bool bLandGoneDirt = false;
 		size_t LandHits = 0, LandHitsFew = 0; // (since Setup: land hits, and those laid with fewer pieces)
 		double LandFewSum = 0.0; // (and the shares they kept, summed)
-		double SeaFlashPx = 0.0, SeaFlashKeep = 0.0, SeaGlowPx = 0.0, SeaGlowAlpha = 0.0, SeaGlowS = 0.0, SeaColumnPx = 0.0, SeaColumnKeep = 0.0;
+		double SeaFlashPx = 0.0, SeaFlashKeep = 0.0, SeaGlowPx = 0.0, SeaGlowAlpha = 0.0, SeaGlowS = 0.0, SeaColumnPx = 0.0, SeaColumnKeep = 0.0, SeaFootGoes = 0.0;
 		double SeaFlashHot = 0.0, SeaFlashOver = 1.0, SeaGonePx = 0.0, SeaGoneBeyond = 0.0, SeaHitFullPx = 0.0, SeaHitLeast = 1.0, SeaHitOver = 2000.0;
 		Rgb SeaFlashCol;
 		void SeaFlash(double Now, size_t FromBit); // (the flash a call has just laid, Bits[FromBit] on, held far off, and its glow)

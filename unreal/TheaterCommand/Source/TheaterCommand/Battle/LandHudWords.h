@@ -47,6 +47,13 @@ namespace LandHudWords
 	 */
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack, double BreakOwn = 0.0, double BreakEnemy = 0.0);
 
+	/**
+	 * His own army is coming apart (the rule `cracks`: its units give way one after another) and has not broken yet: the
+	 * rules take no ALL FALL BACK from it any more, "too late to fall back in order". The button and its question went on
+	 * offering one, with odds, for up to 72 real seconds, and then it was refused (the land testers, SCREENS7-2).
+	 */
+	bool ComingApart(const LandFeed::Recording& Rec, double Battle);
+
 	/** From how full a bar an army is near breaking: where the rules warn of it, and his own bar turns amber. */
 	constexpr double NearAt = 0.75;
 

@@ -64,6 +64,8 @@ public:
 	 * from her nose (degrees), each tried by as many of them as are nearest the one he went for; the lens, degrees across; and
 	 * how fast it draws back from her (of how far off it is, an air second). No fewer of the others in it than AlongLeast. */
 	static constexpr double AwayS = 3.1;
+	/** (So many air seconds more at the most where another shot is to have the picture at once: his own would stand for a blink between them.) */
+	static constexpr double LingerS = 2.2;
 	static constexpr double AlongOffs[2] = { 2.0, 2.7 };
 	static constexpr double AlongHighs[4] = { -14.0, -6.0, 3.0, 12.0 };
 	static constexpr double AlongStep = 24.0, AlongLens = 52.0, DrawBack = 0.05;
@@ -82,6 +84,7 @@ public:
 		double QuietFor = 0.0; // real seconds since his hand was last on the camera
 		bool bFree = true;     // the strategy camera is his, and no other shot has it
 		bool bSoon = false;    // another shot is about to have it: none is begun
+		bool bNear = false;    // another is to have it within a few seconds: its last shot stays until then
 		AirShow::Vec Sun;      // the way to the sun (none: no side is chosen for its light)
 		double Base = 0.0;     // the cloud deck's underside (metres; its top is the show's CloudTop, 0 no deck)
 	};
@@ -142,7 +145,7 @@ private:
 	bool Behind(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 	bool Beside(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 	bool GoAlong(const AirShow::Show& Show, const Told& Now, double Air);
-	bool Along(const AirShow::Show& Show, double Air, double Step);
+	bool Along(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 	Vec LookAlong(const AirShow::Show& Show, const Vec& EyeAt, const Vec& Hers) const;
 	void Turn(const Vec& To, double Step);
 	void End(double Air);

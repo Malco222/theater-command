@@ -7767,7 +7767,7 @@ const chanceSaid = (lo: number, hi: number, what: string, named = false): string
   return `${oddsPct(lo) === oddsPct(hi) ? `about ${oddsPct(lo)}%` : `${oddsPct(lo)} to ${oddsPct(hi)}%`} chance ${what}`;
 };
 /** The lines of a Battle Ticket that matter most: on a narrow screen the ticket opens folded to these, with a button for the rest. */
-const TICKET_KEY = new Set(['Forces', 'Troops', 'Dug in', 'Supply', 'Earlier attacks', 'Weight of attack', 'Who pays']);
+const TICKET_KEY = new Set(['Forces', 'Troops', 'Rest', 'Dug in', 'Supply', 'Earlier attacks', 'Weight of attack', 'Who pays']);
 // ---- What you bring and what you face (the design director's rulings 146, 149 and 152; the grand campaign) ----
 /** The support weapons' signs, the art director's, as the UI director's kit draws them: strokes of one weight on a 24 box. */
 const WEAPON_SIGN: Record<string, string> = {

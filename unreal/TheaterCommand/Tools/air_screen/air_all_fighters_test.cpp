@@ -67,6 +67,18 @@ int main()
 	S[3].Doing = AirShow::Act::Fight;
 	Check(Says(S, 0, { 1, 3, 10 }) == "All your fighters. Press 0 again for the 2 not in a fight.", "two free: " + Says(S, 0, { 1, 3, 10 }));
 
+	// ---- Out of ammunition: on the way home to rearm, no order turns it back, and the screen says so in place of orders. ----
+	S[4].Ammo = 0.0;
+	Check(SpentSays(S, 0, { 4 }, true) == "Out of ammunition: it flies home to rearm. Press 0 for those who can still fight.", "one spent: " + SpentSays(S, 0, { 4 }, true));
+	Check(SpentSays(S, 0, { 4 }, false) == "Out of ammunition: it flies home to rearm.", "without the key 0 it is not named");
+	Check(SpentSays(S, 0, { 4, 1 }, true).empty() && SpentSays(S, 0, {}, true).empty(), "with another in hand, or none, the orders stand");
+	S[4].Ammo = 0.4;
+	Check(SpentSays(S, 0, { 4 }, true).empty(), "sent home with rounds left it can be called back");
+	S[4].Ammo = 0.0;
+	S[1].Ammo = 0.0;
+	Check(SpentSays(S, 0, { 1 }, true).empty(), "still in the fight: not yet");
+	Check(SpentSays({ { 4, S[4] } }, 0, { 4 }, true) == "Out of ammunition: it flies home to rearm.", "nobody left to press 0 for");
+
 	// ---- Nobody left. ----
 	Check(Next({}, 0, { 4 }).empty() && Says({}, 0, {}) == "None of your fighter squadrons can take an order now.", "nobody left to take");
 

@@ -3889,6 +3889,12 @@ int main(int Argc, char** Argv)
 		AirDesk::Desk Other;
 		const std::string OtherMe = Rec.Views.front().Head.Me == "def" ? "att" : "def";
 		Other.Begin(Rec.Board, OtherMe);
+		// (and with the plainer screen's bar, the forecast until something counts: SetChanceBar)
+		AirDesk::Desk Told, OtherTold;
+		Told.SetChanceBar(true);
+		Told.Begin(Rec.Board, Rec.Views.front().Head.Me);
+		OtherTold.SetChanceBar(true);
+		OtherTold.Begin(Rec.Board, OtherMe);
 		AirDesk::Clock Clock;
 		size_t Next = 0;
 		auto Feed = [&](double Upto)
@@ -3897,6 +3903,8 @@ int main(int Argc, char** Argv)
 			{
 				Shown.Take(Rec.Views[Next].Head.T, Rec.Views[Next].Groups, Rec.Views[Next].Events, Rec.Views[Next].Ships);
 				Desk.Take(Rec.Views[Next]);
+				Told.Take(Rec.Views[Next]);
+				OtherTold.Take(Rec.Views[Next]);
 				Other.Take(Rec.Views[Next]);
 				++Next;
 			}
@@ -3907,16 +3915,30 @@ int main(int Argc, char** Argv)
 		std::string Tag;
 		int Printed = 0;
 		const double Marks[] = { 5.0, -1.0, 60.0, 180.0, 1e9 };
-		AirDesk::Words W, WOther;
+		AirDesk::Words W, WOther, WTold, WOtherTold;
 		// The tug-of-war bar: level until the first loss is read (or the battle is over); never a step (a frame moves it at most what the easing
 		// allows); the other side's the mirror of his; and at the end it lies on the winner's side of the middle.
 		double KnotMostStep = 0.0, KnotMirrorOff = 0.0, KnotBeforeLoss = 0.0;
+		double ToldOff = 0.0, ToldMirrorOff = 0.0, ToldStep = 0.0, ToldWant = 0.5;
 		const std::map<int, AirShow::Group> NoGroups;
 		auto KnotFrame = [&](double Step)
 		{
 			const double Before = W.Knot;
 			Desk.Write(Step, Shown.Groups(), Tag, W);
 			Other.Write(Step, NoGroups, Tag, WOther);
+			const double ToldBefore = WTold.Knot;
+			Told.Write(Step, NoGroups, Tag, WTold);
+			OtherTold.Write(Step, NoGroups, Tag, WOtherTold);
+			ToldStep = std::max(ToldStep, std::fabs(WTold.Knot - ToldBefore));
+			ToldMirrorOff = std::max(ToldMirrorOff, std::fabs(WTold.Knot + WOtherTold.Knot - 1.0));
+			// (where nothing has counted the knot goes to his chance, eased as ever, and to nothing else)
+			const AirFeed::Top& Top = Told.Head();
+			if (!Top.bOver && Top.bChance && Top.Worth <= 0.0 && !Top.bCut && !Top.bRuined)
+			{
+				const double His = std::min(0.98, std::max(0.02, Told.MySideIndex() == 0 ? Top.Chance : 1.0 - Top.Chance));
+				ToldWant = AirDesk::KnotEase(ToldBefore, His, Step);
+				ToldOff = std::max(ToldOff, std::fabs(WTold.Knot - ToldWant));
+			}
 			KnotMostStep = std::max(KnotMostStep, std::fabs(W.Knot - Before));
 			KnotMirrorOff = std::max(KnotMirrorOff, std::fabs(W.Knot + WOther.Knot - 1.0));
 			// (level while the battle runs: once it is over the bar settles on the winner even where nothing was lost, as a
@@ -3932,6 +3954,8 @@ int main(int Argc, char** Argv)
 			Shown.Advance(Battle);
 			Desk.Reach(Shown.Shown());
 			Other.Reach(Shown.Shown());
+			Told.Reach(Shown.Shown());
+			OtherTold.Reach(Shown.Shown());
 			for (const AirShow::Fx& E : Shown.Effects)
 				if (E.Kind == AirShow::FxKind::Dispatch) Desk.Say(E.What, E.Text, E.Side, E.Key);
 			Shown.Effects.clear();
@@ -3960,9 +3984,13 @@ int main(int Argc, char** Argv)
 			// other side's desk reads the same card as its mirror)
 			Desk.Reach(EndT + 1.0);
 			Other.Reach(EndT + 1.0);
+			Told.Reach(EndT + 1.0);
+			OtherTold.Reach(EndT + 1.0);
 			const std::string Stamp = Desk.Head().Winner;
 			Desk.SettleFrom(Rec.Card);
 			Other.Settle(Desk.Winner());
+			Told.Settle(Desk.Winner());
+			OtherTold.Settle(Desk.Winner());
 			if (Desk.Winner() != Stamp)
 				std::printf("  the after card (%s) books the other side from the view's stamp (%s): the bar and the music follow the card\n",
 				            Rec.Card.Level.c_str(), Stamp.empty() ? "none" : Stamp.c_str());
@@ -3979,6 +4007,11 @@ int main(int Argc, char** Argv)
 			               KnotBeforeLoss <= 1e-9 && KnotMostStep <= StepMost + 1e-9 && KnotMirrorOff <= 1e-9 && bEnds, Got, "0 before the first loss, steps within the easing, mirror within 1e-9, ends past the settle on the winner's side" };
 			std::printf("  %s %-58s %s (%s)\n", L.bOk ? "ok  " : "FAIL", L.Name, L.Got.c_str(), L.Want);
 			if (!L.bOk) ++Failed;
+			std::snprintf(Got, sizeof Got, "off his chance %.1e before anything counts; most step %.4f; off the mirror %.1e; ends %.2f beside %.2f", ToldOff, ToldStep, ToldMirrorOff, WTold.Knot, W.Knot);
+			const Limit Bar{ "the bar shows the chance until something counts, then the result",
+			               ToldOff <= 1e-9 && ToldStep <= StepMost + 1e-9 && ToldMirrorOff <= 1e-9 && std::fabs(WTold.Knot - W.Knot) <= 0.02, Got, "within 1e-9 of the eased chance, the other side's the mirror, and the end the same" };
+			std::printf("  %s %-58s %s (%s)\n", Bar.bOk ? "ok  " : "FAIL", Bar.Name, Bar.Got.c_str(), Bar.Want);
+			if (!Bar.bOk) ++Failed;
 		}
 		const AirDesk::Card Card = Desk.CardOf(Rec.Card);
 		std::printf("  after card: %s / %s / %s\n", Card.Kicker.c_str(), Card.Title.c_str(), Card.Level.c_str());

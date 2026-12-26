@@ -39,7 +39,7 @@ films = re.search(r'const bool bFilm = ([^;]*); const bool bQuiet = bIdle && !bF
 kept = films and all('S.' + f + '.On()' in films[1] for f in ('BailFilm', 'LookBack', 'ShipFilm', 'ClashFilm', 'CrashFilm')) and 'S.BailFilm.Waits(S.Show)' in films[1]
 print("no quiet stretch passes by itself while one of the game's own shots is on" if kept else "FAIL: a quiet stretch can pass by itself over one of the game's own shots")
 ok = ok and kept
-sees = all(w in hud for w in ('S.ByItself.Breaks(Head.LostAtt + Head.LostDef)', 'S.ByItself.Counts(Head.LostAtt + Head.LostDef, S.Moments.OnlyFlak(), S.Board.Dark.bGiven)', 'S.QuietPass.Step(Real, bQuiet && bCounts, Wait)', 'PassQuiet(); S.ByItself.Begins();'))
+sees = all(w in hud for w in ('S.ByItself.Breaks(Head.LostAtt + Head.LostDef)', 'S.ByItself.Counts(Head.LostAtt + Head.LostDef, S.Moments.OnlyFlak(), S.Board.Dark.bGiven)', 'S.QuietPass.Step(Real, bQuiet && bCounts, Wait, bTouched, !S.Moments.Quiet())', 'PassQuiet(); S.ByItself.Begins();'))
 print("the key that presses itself lets nobody fall unseen" if sees else "FAIL: the key that presses itself can pass over aircraft being shot down")
 ok = ok and sees
 sys.exit(0 if ok else 1)

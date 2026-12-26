@@ -16,7 +16,7 @@ B="$SRC/Battle"
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 . "$ROOT/Tools/land_field/field_files.sh"
 GROUND="$LAND_FIELD_FILES $B/LandJson.cpp $B/LandCrater.cpp $B/LandFeed.cpp $B/LandSight.cpp $B/LandPlay.cpp"
-MORE="$B/LandTopple.cpp $B/LandHulk.cpp $B/LandKit.cpp $B/Fates.cpp"
+MORE="$B/LandTopple.cpp $B/LandHulk.cpp $B/LandGrassFire.cpp $B/LandVeil.cpp $B/LandFront.cpp $B/LandKit.cpp $B/Fates.cpp"
 KIT="$B/LandKit.cpp $B/Fates.cpp $B/LandArmourSkin.cpp"
 MEN="$B/LandMen.cpp $B/LandMenCrouch.cpp $B/LandMenTrench.cpp"
 python3 -I "$HERE/laid_cut.py" "$SRC" "$OUT"

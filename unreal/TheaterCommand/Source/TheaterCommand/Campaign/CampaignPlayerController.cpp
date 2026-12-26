@@ -1030,6 +1030,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts, its third switch; the computer opponent thread's find of 26 December 2026: 98 free corps stood a train ride from harbours that faced twenty empty enemy harbours, and the staff waited half a year at one port after another for landings where five corps had a third of a chance or less.)
 			Add(TEXT("farrailrule"), TEXT("Conquerors bring up their armies"), TEXT("Once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbors by train. It also stops waiting at a harbor for a beach that is hopeless for the biggest force its ships carry. Off: it gathers its landing forces only from the armies near its harbors, and waits half a year at a harbor for a beach it cannot take. Works only with \"Conquerors keep sailing\" on."),
 				Now.bFarRail ? TEXT("ON") : TEXT("OFF"), Now.bFarRail);
+			// (Release 2, escorts.ts; the computer opponent thread's find of 26 December 2026: in four saved wars Germany, Britain and the Soviet Union sent every day raid out with no escort, because their fighters and bombers almost never share an airfield and the staff looked for escorts nowhere else.)
+			Add(TEXT("escortsjoinrule"), TEXT("Bombers get their escorts"), TEXT("A computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Off: only the fighters on the bombers' own airfield go along, which is almost never any. Fighters that guard a sky the enemy has attacked by day lately stay there. Never on a raid against your own ground or troops."),
+				Now.bEscortsJoin ? TEXT("ON") : TEXT("OFF"), Now.bEscortsJoin);
 			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
 			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
 				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
@@ -1805,6 +1808,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarRail;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("escortsjoinrule"))
+	{
+		// (Release 2, escorts.ts: fighters join the bombers from other airfields; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bEscortsJoin;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -2603,11 +2625,22 @@ void ACampaignPlayerController::AskToBegin(int32 Kind, int32 GroupIndex, int32 S
 		AnswerBegin(true);
 		return;
 	}
+	QuestionSince = FPlatformTime::Seconds();
 	++Opening.Revision;
+}
+
+bool ACampaignPlayerController::IsAnswerTooSoon(double Since) const
+{
+	return !bScripted && FPlatformTime::Seconds() - Since < 0.5;
 }
 
 void ACampaignPlayerController::AnswerBegin(bool bBegin)
 {
+	if (bBegin && IsAnswerTooSoon(QuestionSince))
+	{
+		return;
+	}
+	QuestionSince = 0.0;
 	const int32 Kind = Opening.AskKind, GroupIndex = Opening.AskGroup, SideIndex = Opening.AskSide;
 	Opening.AskKind = 0;
 	++Opening.Revision;
@@ -2716,6 +2749,7 @@ void ACampaignPlayerController::AskToLoadWar(const FString& Id)
 		return;
 	}
 	Opening.AskKind = 5;
+	QuestionSince = FPlatformTime::Seconds();
 	++Opening.Revision;
 }
 
@@ -2723,7 +2757,7 @@ void ACampaignPlayerController::AnswerLoadKeeping()
 {
 	// (the question's third answer: the campaign kept by itself is kept as a saved war, and then the other is loaded)
 	ACampaignGameMode* Mode = GetMode();
-	if (Opening.AskKind != 5 || !Mode)
+	if (Opening.AskKind != 5 || !Mode || IsAnswerTooSoon(QuestionSince))
 	{
 		return;
 	}
@@ -2760,11 +2794,18 @@ void ACampaignPlayerController::LoadWar(const FString& Id)
 void ACampaignPlayerController::AskToDeleteWar(const FString& Id)
 {
 	Opening.AskDelete = Id;
+	QuestionSince = FPlatformTime::Seconds();
 	++Opening.Revision;
 }
 
 void ACampaignPlayerController::AnswerDeleteWar(bool bDelete)
 {
+	// (26 December 2026, the tester who breaks things on purpose.) The question's DELETE lies where the row's own DELETE lay: a
+	// doubled click threw a saved war away for good, and nobody had read "Throw this saved war away for good?".
+	if (bDelete && IsAnswerTooSoon(QuestionSince))
+	{
+		return;
+	}
 	ACampaignGameMode* Mode = GetMode();
 	if (bDelete && Mode && !Opening.AskDelete.IsEmpty())
 	{
@@ -5246,9 +5287,17 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 	{
 		return;
 	}
+	// (26 December 2026, the tester who breaks things on purpose.) The card he orders leaves the board and the next one slides
+	// under his hand: a doubled click on TOWN HALL paid for a field strip as well, and the note named only the strip.
+	if (IsDoubledPress(Act, true))
+	{
+		return;
+	}
+	PressedLast = Act;
 	if (!Act.StartsWith(TEXT("civic:")))
 	{
 		OrderHere(Act); // (the arsenal's works, in the town picked: the arsenal's own press)
+		PressedAt = FPlatformTime::Seconds();
 		return;
 	}
 	FString Note;
@@ -5262,6 +5311,12 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 	}
 	RefreshRegionPanel(Where);
 	Notify(Note.IsEmpty() ? FString(TEXT("That cannot be built now.")) : Note, 5.0);
+	PressedAt = FPlatformTime::Seconds();
+}
+
+bool ACampaignPlayerController::IsDoubledPress(const FString& Act, bool bRed) const
+{
+	return !bScripted && Act != PressedLast && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
 }
 
 namespace
@@ -5716,6 +5771,8 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	Page.Revision = Revision;
 	Page.Place = EPagePlace::Top; // (the same page opened again in the same month stands where it was: KeepPagePlace)
 	bPageOpen = Page.bValid;
+	PressedLast = Id;
+	PressedAt = FPlatformTime::Seconds(); // (IsDoubledPress: a doubled click on a row of the list or a door on the map presses nothing on the page it opens)
 	PageTrail.Reset(); // (release 2, tc.UI.Ease: a page opened from outside its rooms begins a new way back)
 	TownFromHomeRegion = INDEX_NONE;
 	if (Id == TEXT("home"))
@@ -5890,6 +5947,8 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	{
 		return;
 	}
+	PressedLast = Action;
+	PressedAt = FPlatformTime::Seconds();
 	if (Action.StartsWith(TEXT("table:")))
 	{
 		OpenPage(Action); // (war table hook: ASK AN ALLY TO JOIN on a row of the attacks worth making)
@@ -6102,6 +6161,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 
 void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras)
 {
+	PressedAt = FPlatformTime::Seconds(); // (counted from the answer: a slow one holds the second click back until it is in)
 	FCampaignSession* Session = GetSession();
 	if (!Session)
 	{
@@ -9510,6 +9570,7 @@ void ACampaignPlayerController::EndNewsreel()
 		PlayNewsreel(WaitingReelDate, Reel);
 		return;
 	}
+	AnnouncedAt = Announcements.Num() > 0 ? FPlatformTime::Seconds() : 0.0;
 	if (Announcements.Num() > 0)
 	{
 		CampaignSounds::Play(this, Announcements[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.55f);
@@ -10807,6 +10868,13 @@ void ACampaignPlayerController::ShowCorpsModel(int32 CorpsId)
 
 void ACampaignPlayerController::DismissAnnouncement()
 {
+	// (Found by breaking the game on purpose, 26 December 2026.) A press meant for the month, ENTER twice or SPACE once more
+	// to hurry the moves, reached the first great moment as it came up and put it away unread: his own country's fall was gone
+	// and Poland's stood there. For half a second and a little the first of them takes no press, as the battle's card does.
+	if (!bScripted && FPlatformTime::Seconds() - AnnouncedAt < 0.7)
+	{
+		return;
+	}
 	if (Announcements.Num() > 0)
 	{
 		// The view goes to the country's capital, so the player sees where it happened.
@@ -16791,6 +16859,7 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 			}
 			WarPrompt = FWarPrompt();
 			WarPrompt.bVisible = true;
+			WarPromptSince = FPlatformTime::Seconds();
 			WarPrompt.bLanding = true;
 			WarPrompt.Region = RegionId;
 			WarPrompt.Tag = Session->GetView().Human;
@@ -17586,6 +17655,7 @@ bool ACampaignPlayerController::OfferWarOn(const FString& Tag, int32 Region, int
 	const FString Name = Nation ? WithThe(Nation->Name) : Tag; // (84.2.6: "Declare war on the United States?")
 	WarPrompt = FWarPrompt();
 	WarPrompt.bVisible = true;
+	WarPromptSince = FPlatformTime::Seconds();
 	WarPrompt.Tag = Tag;
 	WarPrompt.Region = Region;
 	WarPrompt.Fleet = Fleet;
@@ -17623,7 +17693,7 @@ bool ACampaignPlayerController::OfferWarOn(const FString& Tag, int32 Region, int
 void ACampaignPlayerController::ConfirmWar()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || !WarPrompt.bVisible)
+	if (!Session || !WarPrompt.bVisible || IsAnswerTooSoon(WarPromptSince))
 	{
 		return;
 	}
@@ -18221,8 +18291,9 @@ namespace
 		// player's own: radio silence, and the surprise it was kept for or why there is none (radiosilence.ts), the storm an army waited for
 		// (stormwait.ts), and after the battle what the prisoners say (spychecks.ts). They were folded away, and the card
 		// never told the player that the month's waiting had paid. Each is on a ticket only when its order was given.
+		// (The same day, the land battle testers' SCREENS8-1.) And tired troops, which are on it only when a side is tired.
 		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected"),
-			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk") };
+			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk"), TEXT("Rest") };
 		TArray<FString> Lines, Main;
 		for (const FTicketLine& Line : Ticket)
 		{
@@ -18519,6 +18590,7 @@ void ACampaignPlayerController::OpenGateBox(int32 GateId)
 	}
 	WarPrompt = FWarPrompt();
 	WarPrompt.bVisible = true;
+	WarPromptSince = FPlatformTime::Seconds();
 	WarPrompt.bGate = true;
 	WarPrompt.Gate = GateId;
 	WarPrompt.bGateShut = Ask.Order == TEXT("shut");
@@ -21744,6 +21816,7 @@ void ACampaignPlayerController::FinishMonth()
 	}
 	// (not while pictures are being taken: the newsreel has a picture of its own)
 	const bool bReel = bNewsreels && bShowsNow && !bScripted && Month.Reel.Num() > 0 && Month.Fallen.IsEmpty();
+	AnnouncedAt = Announcements.Num() > 0 ? FPlatformTime::Seconds() : 0.0; // (and anew as a newsreel before them ends)
 	if (Announcements.Num() > 0 && !bReel)
 	{
 		CampaignSounds::PlayLater(this, Announcements[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.4f, 0.55f);
@@ -21780,7 +21853,14 @@ void ACampaignPlayerController::FinishMonth()
 		if (Line.Len() > 150)
 		{
 			const int32 Stop = Line.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromStart, 70);
-			Line = Stop != INDEX_NONE && Stop < 170 ? Line.Left(Stop + 1) : Line.Left(150) + TEXT("...");
+			// (A list of places has no sentence to end with: it stops after one of them, never inside a word, as
+			// "the Soviet Union took Petsamo fro..." did.)
+			const FString Head = Line.Left(150);
+			const int32 Item = Head.Find(TEXT("; "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			const int32 Gap = Head.Find(TEXT(" "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			Line = Stop != INDEX_NONE && Stop < 170 ? Line.Left(Stop + 1)
+				: Item >= 40 ? Head.Left(Item) + TEXT("; and more.")
+				: Head.Left(Gap >= 40 ? Gap : 150) + TEXT("...");
 		}
 		Lines.Add(Line);
 	}

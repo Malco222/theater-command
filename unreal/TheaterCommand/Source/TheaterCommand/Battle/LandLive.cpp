@@ -989,10 +989,10 @@ namespace
 		// In 12 land battles nobody of his fought for the first 37 to 139 battle seconds, up to four and a half real minutes at
 		// x1, and strikes on fleets had 3 quiet minutes in 17. Now the key presses itself once he has touched nothing for 20
 		// seconds of quiet on land, 8 in the air (20 under flak); the last five are counted on the plate, and a touch begins the
-		// wait anew (ScreenRest.h QuietPass). Not while his chief of staff points out an order, while he rides with a crew, or in
+		// wait anew, or stops that count for good until something has happened (ScreenRest.h QuietPass). Not while his chief of staff points out an order, while he rides with a crew, or in
 		// the film view. Needs those rows. The clock only: the same battle to the last shot. Off here; -TheaterLandRuleQuietPass
 		// turns it on for a run, -TheaterLandNoQuietPass off.)
-		{ TEXT("quietpass"), TEXT("Quiet stretches skip themselves while you watch"), TEXT("In a battle on land or in the air, when nothing is happening and you have touched nothing for a while (20 seconds on land, 8 in the air), the game skips ahead to the next thing that happens, as if you had pressed N. The line at the top counts down the last five seconds. Move the mouse or press a key and it waits. Off: only the N key skips ahead. The clock only: no result changes."), TEXT("TheaterLandNoQuietPass"), false, TEXT("TheaterLandRuleQuietPass") },
+		{ TEXT("quietpass"), TEXT("Quiet stretches skip themselves while you watch"), TEXT("In a battle on land or in the air, when nothing is happening and you have touched nothing for a while (20 seconds on land, 8 in the air), the game skips ahead to the next thing that happens, as if you had pressed N. The line at the top counts down the last five seconds. Move the mouse or press a key while it counts, and that stretch is not skipped. Off: only the N key skips ahead. The clock only: no result changes."), TEXT("TheaterLandNoQuietPass"), false, TEXT("TheaterLandRuleQuietPass") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the

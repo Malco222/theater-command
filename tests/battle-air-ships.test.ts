@@ -12,9 +12,11 @@ import { syncWings } from '../src/campaign/carriers';
 import { createGame } from '../src/campaign/game';
 import { atSea, sail, zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { techMul } from '../src/campaign/research';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Fleet, Game, ShipClass } from '../src/campaign/types';
+import { cloudAim, skyAtSea } from '../src/campaign/weather';
 import { SKY } from '../src/battle/air/book';
 import { airBattle, type AirSim } from '../src/battle/air/sim';
 import { deckMix, layShips, ShipBook, sinkLine, type ShipPiece, type ShipPlace } from '../src/battle/air/ships';
@@ -208,6 +210,26 @@ describe('the ships the field sinks are the ones the campaign books (b397\'s law
     }
   });
 
+  it('handed to the staff with every bomb down: what the bombs left afloat is not thrown for again', () => {
+    const coming = (s: AirSim): boolean => s.units.some((u) => u.side === 'att' && u.air === 'bmr' && u.n > 0 && !u.dropped && !u.jettisoned && u.state === 'steady');
+    let handed = 0;
+    for (const kind of ['harbour', 'fleet'] as const) for (let k = 0; k < 8; k++) {
+      const r = strike(kind, k), s = airBattle(r.ticket, { show: false }); s.ai.att = true; s.ai.def = true;
+      while (!s.over && !(s.droppedNow() > 0 && !coming(s))) s.step();
+      if (s.over) continue;
+      const sunk = s.outcome().sunk!, now = s.staffChance(), worth = s.score().worth;
+      expect(s.outcome().throws).toBeUndefined();
+      s.command({ do: 'dice' }, 'att');
+      const o = s.outcome();
+      expect(Object.keys(o.throws!)).toEqual(Object.keys(o.sunk!));
+      const rep = launchRaid(r.g, kind, r.target, r.ids, 'UK', foughtAir(o))!;
+      for (const row of rep.ships!) for (const c of CLASSES) expect(row.sunk[c], `${kind} ${k} ${c}`).toBe(sunk[r.g.fleets.find((x) => x.name === row.fleet)!.id][c] ?? 0);
+      if (worth === 0 && s.score().lost.att > 15) expect(now).toBeLessThan(0.2);
+      handed++;
+    }
+    expect(handed).toBeGreaterThan(8);
+  });
+
   it('the same with the showing on and off: the sinkings, the counts, the verdict, every dispatch', () => {
     for (const kind of ['harbour', 'fleet', 'carriers'] as const) for (let k = 0; k < 4; k++) {
       const on = fight(kind, k, true).s, off = fight(kind, k, false).s;
@@ -232,6 +254,77 @@ describe('the ships the field sinks are the ones the campaign books (b397\'s law
       // Within a tenth, or the luck of 40 raids (a binomial's two standard deviations).
       expect(Math.abs(got[c] - want[c]), `${c}: sank ${got[c]}, the law ${want[c].toFixed(1)}`).toBeLessThanOrEqual(Math.max(0.1 * want[c], 2 * Math.sqrt(want[c])));
     }
+  });
+});
+
+describe("the battle's own word on a strike's chance (the air battle tester, 26 December 2026)", () => {
+  it('opens with the raid card\'s chance: a third of a ship expected is one chance in three of her, never a sure third', () => {
+    for (const kind of ['harbour', 'fleet', 'carriers'] as const) {
+      const { ticket } = strike(kind, 0);
+      expect(Math.abs(airBattle(ticket, { show: false }).staffChance() - ticket.place.chance), kind).toBeLessThanOrEqual(0.05);
+    }
+    // A lone carrier the law expects a third of: the battle said "almost certain" until the last bomb had missed.
+    const { ticket } = strike('fleet', 0), t = structuredClone(ticket), P = t.place.ships!, f = P.law.fleets[0], V = CARRIERS.strike.value.cv;
+    const none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 };
+    P.law = { ...P.law, have: { ...none, cv: 1 }, fleets: [{ ...f, ships: { ...none, cv: 1 } }] };
+    P.pieces = P.pieces.slice(0, 1).map((p) => ({ ...p, cls: 'cv' as const, fleet: f.id }));
+    delete P.law.tough;
+    const n = t.att.forces.reduce((k, x) => k + (x.kind === 'bmr' ? x.men : 0), 0) - t.place.forecast.bmr;
+    P.mul = 1e-3;
+    P.mul *= 0.35 / shipHitsBy(P.law, n * P.mul).sunk.cv;
+    t.place.reckon = { ...t.place.reckon, value: 0.35 * V };
+    const at = new Map(new ShipBook(P, new Rng(5), new Rng(6), n).prospects(n));
+    expect(at.get(0)).toBeCloseTo(0.65, 6);
+    expect(at.get(V)).toBeCloseTo(0.35, 6);
+    expect(Math.abs(airBattle(t, { show: false }).staffChance() - 0.35)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('never looks at the throws, weighs every way they can fall, and ends on what was sunk', () => {
+    for (const kind of ['harbour', 'carriers'] as const) {
+      const { ticket } = strike(kind, 3), P = ticket.place.ships!, V = CARRIERS.strike.value, N = 600;
+      const books = Array.from({ length: 300 }, (_, k) => new ShipBook(P, new Rng(900 + k), new Rng(5), N));
+      const mean = (x: [number, number][]): number => x.reduce((t, [w, p]) => t + w * p, 0);
+      const first = books[0].prospects(N), law = shipHitsBy(P.law, N * P.mul);
+      expect(first.reduce((t, [, p]) => t + p, 0)).toBeCloseTo(1, 9);
+      expect(mean(first)).toBeCloseTo(CLASSES.reduce((t, c) => t + law.sunk[c] * V[c], 0), 6);
+      for (const b of books) expect(b.prospects(N)).toEqual(first);
+      // Halfway each book has its own word, and over many strikes they say together what comes of it.
+      let said = 0, came = 0;
+      for (const b of books) {
+        b.drop(N / 2, 'bomb', 0);
+        const now = b.prospects(N);
+        expect(Math.min(...now.map(([w]) => w))).toBeGreaterThanOrEqual(b.value());
+        said += mean(now);
+        b.drop(N, 'bomb', 1);
+        came += b.value();
+        expect(b.prospects(N)).toEqual([[b.value(), 1]]);
+      }
+      expect(Math.abs(said - came), `${kind}: said ${said.toFixed(0)}, came ${came}`).toBeLessThanOrEqual(0.05 * came);
+    }
+  });
+
+  it('a cloudy month and a cloudy day cost a flown strike what they cost the staff\'s', () => {
+    const { g, target, ids, ticket } = strike('fleet', 0);
+    const plain = ticket.place.ships!.mul;
+    g.flags.weather = 1;
+    const zone = g.fleets.find((x) => x.id === target)!.zone;
+    let clear = 0, cloud = 0;
+    for (let k = 0; k < 60; k++, g.turn++) {
+      const sky = skyAtSea(g, zone);
+      if (sky === 'closed') continue;
+      const t = airTicket(g, 'fleet', target, ids, 'UK', { ships: true }).ticket;
+      if (!t) continue;
+      const r = t.place.ships!.mul / techMul(g, 'UK', 'bombers');
+      if (sky === 'clear') { clear++; expect(r).toBeCloseTo(1, 9); } else { cloud++; expect(r).toBeCloseTo(cloudAim('cloud', false), 9); }
+    }
+    expect(plain).toBeGreaterThan(0);
+    expect(clear).toBeGreaterThan(0);
+    expect(cloud).toBeGreaterThan(0);
+    // The day's own cloud, told once before anything drops.
+    const P = ticket.place.ships!, N = 400, a = new ShipBook(P, new Rng(1), new Rng(2), N), b = new ShipBook({ ...P, mul: P.mul * 0.8 }, new Rng(1), new Rng(2), N);
+    a.sky(0.8);
+    expect(a.prospects(N)).toEqual(b.prospects(N));
+    expect(a.drop(N, 'bomb', 0)).toEqual(b.drop(N, 'bomb', 0));
   });
 });
 

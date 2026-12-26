@@ -9,7 +9,9 @@
 // One press on MOVE THE ARMY and his staff orders them as the money comes in, before anything else he has asked it for:
 // 'way:ships' holds how many are still to be ordered. Where a month's money does not reach for one, its price stays in
 // the treasury until it does (shipsHold, read by wish.ts's month in turn.ts and by the staff's desks, staffspends.ts).
-// It ends with the last of them, or with the plan. It is the player's alone: no computer country reads any of it.
+// It ends with the last of them, with the plan, or when his ports can take no more. Where every slip is busy it waits for
+// the next free one (the tester who breaks things on purpose, 26 December 2026: a Japan with thirteen warships on its
+// slips had the order forgotten the same month, without a word). It is the player's alone: no computer country reads any of it.
 import { liftView, offers } from './arsenal';
 import { headline, placeName } from './game';
 import { plannedCrossing } from './navy';
@@ -39,6 +41,7 @@ export function shipsMonth(g: Game, order: () => Build | null): void {
   if (!left) { setShipsNext(g, 0); return; }
   let n = 0, last = 0;
   while (n < left && price(g) > 0) { const b = order(); if (!b) break; n++; last = Math.max(last, b.eta); }
-  setShipsNext(g, price(g) > 0 ? left - n : 0);
-  if (n) headline(g, 'info', `Your staff has ordered troopships for ${n === 1 ? 'one more corps' : `${inWords(n)} more corps`} a month, for your landing at ${placeName(plannedCrossing(g, g.human)!.to.name)}: ready ${turnToDate(last).label}.${left > n && price(g) > 0 ? ` ${left - n === 1 ? 'One corps\' ships are' : `Ships for ${inWords(left - n)} more are`} still to come.` : ''}`, g.human);
+  const more = Math.min(left - n, liftView(g, g.human).room);
+  setShipsNext(g, more);
+  if (n) headline(g, 'info', `Your staff has ordered troopships for ${n === 1 ? 'one more corps' : `${inWords(n)} more corps`} a month, for your landing at ${placeName(plannedCrossing(g, g.human)!.to.name)}: ready ${turnToDate(last).label}.${more ? ` ${more === 1 ? 'One corps\' ships are' : `Ships for ${inWords(more)} more are`} still to come.` : ''}`, g.human);
 }

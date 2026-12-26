@@ -58,7 +58,7 @@ end-month		does
 close
 # 023: Chungking's board again: among what stands, "Rifle works · level 3"
 open-page	buildboard Chungking
-# 024: the BUILD door again: the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 13,700 are in
+# 024: the BUILD door again: the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 12,800 are in
 # store. 10,500 come in each turn, so it can be ordered in one turn." (4,500 a month before the works)
 open-page	builddoor
 # 025 to 028: Esc, then OPTIONS, TOWNS AND TRADE: the switch "Build your own rifle works" reads ON (this saved game

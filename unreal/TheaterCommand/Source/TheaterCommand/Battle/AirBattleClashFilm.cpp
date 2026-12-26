@@ -56,6 +56,9 @@ void AAirBattle::ClashLook(double Real, bool bRunning)
 	Told.bSoon = S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY);
 	// (and a crew about to bail out, where theirs is still to be filmed: fighters go in again, those men jump once)
 	Told.bSoon = Told.bSoon || (S.bBailFilm && S.BailFilm.Waits(S.Show));
+	// (the row flyRoam: not until the picture before it has stood a moment, and to the end where another has it next; off, never)
+	Told.bSoon = Told.bSoon || S.Stood.For < AirRoam::StandS;
+	Told.bNear = S.bShotNear;
 	const FVector Sun = TowardSun(); // (the scene's X is the board's Y, its Y the board's X: World)
 	Told.Sun = AirShow::Vec(Sun.Y, Sun.X, Sun.Z);
 	Told.Base = S.Sky.Base;

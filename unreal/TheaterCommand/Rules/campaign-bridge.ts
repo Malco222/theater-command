@@ -144,7 +144,7 @@ import { foughtOn, lostWar, orderLayDown } from '../../../src/campaign/laydown';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
-import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { alliesOf as meetingAllies, lettersNow, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaign/goodname';
 import { peaceName } from '../../../src/campaign/ownroad';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
@@ -158,6 +158,7 @@ import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewa
 import { quietFrontsHelp, quietFrontsSet, setQuietFronts } from '../../../src/campaign/quietfronts';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
+import { escortsJoinHelp, escortsJoinSet, setEscortsJoin } from '../../../src/campaign/escorts';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
@@ -359,6 +360,7 @@ import { lateNews, wishBook, wishCard, wishHere, wishOrders, wishWaits } from '.
 import { dropForce, forceCards, forceMonth, forceNews, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceMade, forceOrders, forceSpot, setCount, swapUnit } from './force-page';
 import { leagueCards, warBefore, warComesCard } from './war-comes';
+import { ledBefore, warYoursCard } from './war-yours';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -1694,6 +1696,7 @@ function drawView(step = false) {
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
+    escortsjoin: escortsJoinSet(s), // (release 2, escorts.ts: fighters join the bombers from other airfields)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
@@ -6034,6 +6037,7 @@ function endMonth() {
   const held00 = s.human ? [] : s.regions.map((r) => r.ctrl);
   const asked0 = new Set(annexQuestions(s).map((q) => q.id)); // (release 2, annexasks.ts: the questions already put to him)
   const war0 = warBefore(s, me0); // (release 2, war-comes.ts: whom he is at war with, and who stands in his League)
+  const led0 = ledBefore(s, me0); // (release 2, war-yours.ts: the wars of the countries his own would follow)
   if (!s.human) {
     // Nobody at the controls (the player's country has fallen): one whole month of the war, every nation on the computer.
     const month = s.turn;
@@ -6229,6 +6233,9 @@ function endMonth() {
     announce.unshift(...leagueCards(s, me0, war0, month0));
     const comes = warComesCard(s, me0, war0, s.headlines.slice(h0), month0);
     if (comes) announce.unshift(comes);
+    // (Release 2, war-yours.ts; the Pacific thread's Australia played by hand, 26 December 2026.) A country his own would
+    // have followed went to war this month, and his waits for his word: said once, the month it happens.
+    try { const yours = warYoursCard(s, me0, led0, s.headlines.slice(h0), month0); if (yours) announce.unshift(yours); } catch { /* the month has one card fewer */ }
   }
   // (Release 2, wish.ts) A unit he asked for is here, or a whole force: the first of its kind, and the month's news tells of the others.
   if (me0 && s.human === me0 && !fallen) {
@@ -6264,13 +6271,20 @@ function endMonth() {
       // done", beside "Belgium is lost, but the war is not".) A campaign is judged as the month opens, and the enemy moves
       // before the player does: ground of it lost in those weeks is said on the card.
       const gone = now === 'won' ? goalChecks(s, me0, goal).filter((c) => !c.done && (c.kind === 'own' || c.kind === 'hold') && c.place !== undefined).map((c) => s.regions[c.place!].name) : [];
+      // (The Pacific thread's China played by hand, 26 December 2026: "THE MOUNTAINS HOLD: THE CHANCE IS GONE" stood over
+      // three facts that all read "done". The card shows three, and the fourth thing asked, 72 divisions under arms, was
+      // the one not done.) On a campaign lost, what was not done leads the facts, and a count says how far he got
+      // ("72 divisions under arms: only 67"; short, as the card's other values are).
+      const checks = goalChecks(s, me0, goal);
+      const shown = now === 'won' ? checks : [...checks.filter((c) => !c.done), ...checks.filter((c) => c.done)];
+      const lacks = (c: (typeof checks)[number]): string => ((c.kind === 'div' || c.kind === 'land') && c.have !== undefined && c.need !== undefined ? `only ${Math.floor(c.have)}` : 'not done');
       announce.unshift({
         nat: me0, title: now === 'won' ? `VICTORY: ${goal.title.toUpperCase()}` : `${goal.title.toUpperCase()}: THE CHANCE IS GONE`,
         text: now === 'won' ? `${goal.text} It is done.${gone.length ? ` ${goneSince(gone)}` : ''} The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
         more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
         kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
         // (What was missing first: a campaign with four things to do was lost over "done, done, done".)
-        facts: goalChecks(s, me0, goal).sort((a, b) => (now === 'lost' ? Number(a.done) - Number(b.done) : 0)).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
+        facts: shown.slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : lacks(c) })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });
@@ -8690,7 +8704,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (meetingOn(s) && humanUp(s) && (meetingAllies(s).length || joinersOf(s).length)) {
     if (meetingAllies(s).length) out.push({ id: 'table:meet', label: meetingNow(s) ? 'BACK TO THE MEETING' : 'HOST A MEETING' });
     out.push({ id: 'table:word', label: 'SEND WORD TO AN ALLY' });
-    if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
+    if (lettersNow(s).length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
   }
   // (Release 2, goodname.ts) How every country sees him, his part in his alliance's war, and the way out of it: in any month, to read.
   if (nameOn(s) && s.nations[s.human]?.alive) out.push({ id: 'table:name', label: 'WHERE YOU STAND' });
@@ -11187,7 +11201,11 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
       : !atWar(s, me, r.ctrl) && rivals(s, me, r, goal) ? `Held by ${theName(s, r.ctrl)}, ${bloc(s.nations[me]) ? 'of the other alliance' : `one of ${bloc(s.nations[r.ctrl]) === 'axis' ? 'the Axis powers' : bloc(s.nations[r.ctrl]) === 'allies' ? 'the Allies' : `the members of ${LEAGUE.name}`}`}: it counts the day you take it. That war is yours to start, in DIPLOMACY.`
       : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ''}.`
       : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
-    case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
+    // (The Pacific thread's Australia played by hand, 26 December 2026: "Truk: in the hands of Japan: it must be under your
+    // own flag" for four years of peace with Japan. A holder he is not at war with is said to be so, as under 'beaten'.)
+    case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.`
+      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive && !truceBars(s, me, r.ctrl) ? `In the hands of ${theName(s, r.ctrl)}, and you are at peace with it: it must be under your own flag. That war is yours to start, in DIPLOMACY.`
+      : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
       const lost = c.names ?? [];
       return c.done ? 'All of them are under your flag.' : `${listNames(lost)} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
@@ -13676,7 +13694,9 @@ function cabinetPage(s: Game): Page | null {
         ],
       }] };
     } else if (x.promiseWhy !== undefined) {
-      const targets = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [];
+      // (Those with a chance first, in their own order: Japan of January 1944 read four towns with no chance yet before Bhamo at 99%.)
+      const near = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [], hopeless = (t: { chance: number }): boolean => t.chance < 0.005;
+      const targets = [...near.filter((t) => !hopeless(t)), ...near.filter(hopeless)];
       word = { heading: 'PROMISE A TOWN', text: x.promiseWhy ?? (targets.length ? `Give the cabinet your word that a town will be in your side's hands by a day you name. Keep it and its trust rises; break it and it remembers. Promises kept: ${x.kept ?? 0}. Broken: ${x.broken ?? 0}. Any other enemy town within reach can be promised from its own province panel.` : 'No enemy town is within reach of your ground or your troops to promise.'),
         rows: targets.map((t) => ({
           nat: t.holder, title: `${t.town}  \u00B7  ${s.nations[t.holder]?.name ?? t.holder}  \u00B7  ${t.chance < 0.005 ? 'no chance yet' : `chance ${Math.min(99, Math.round(t.chance * 100))}%`}`,
@@ -16095,6 +16115,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = farRailHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'escortsjoinrule') {
+    // (Release 2, escorts.ts: a computer country's day raids take fighters from its other airfields in reach as their
+    // escort, as a player's can; never against the player's own ground, troops or aircraft. The computer opponent
+    // thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setEscortsJoin(s, on);
+    note = escortsJoinHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'farsailrule') {
     // (Release 2, farquay.ts, its second switch: a computer country that has conquered its continent builds troopships
     // two at a time, brings its idle corps to its harbours and lands on a new shore each month. The computer opponent
@@ -17999,6 +18028,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
   farsailrule: (s) => setFarSail(s, true),
   farrailrule: (s) => setFarRail(s, true),
+  // (Release 2, escorts.ts: fighters join the bombers from other airfields; switched in any month.)
+  escortsjoinrule: (s) => setEscortsJoin(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)
   openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)

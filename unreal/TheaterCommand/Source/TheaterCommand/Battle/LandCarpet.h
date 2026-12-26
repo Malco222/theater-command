@@ -104,6 +104,11 @@ namespace LandCarpet
 		 * hidden. False: a place given back stays, shrunk to nothing where it stood, for the next thing to take (the old
 		 * way; the scene's "-TheaterLandClutterShrunk"). Set before the first Update. */
 		bool bCompact = true;
+		/** Who makes an update's new squares from the field (the dear part): given Count jobs, it does each once, in any order
+		 * and on any threads, and comes back when all are done. The scene spreads them over the cores: a cut makes some 30
+		 * squares in its one frame. None: one after another. A square is made by itself and only reads the field, and all are
+		 * laid after that on the caller's thread, nearest first, so the meshes' changes are the same either way. */
+		std::function<void(int Count, const std::function<void(int)>& Job)> Share;
 
 		/** Brings the squares round the eye and what it looks at up to date: those within AtOnce made now, and at most
 		 * MakeMost others, nearest first (CutFollow while a cut's, or the first frame's, are still being made). Now:
@@ -199,6 +204,7 @@ namespace LandCarpet
 			int Others = 0;
 			bFollowing = bFollowing || bCut;
 			const int Most = bFollowing ? std::max(MakeMost, CutFollow) : MakeMost;
+			Making.clear();
 			for (const FreshOne& F : Fresh)
 			{
 				if (F.D >= AtOnce && Others >= Most)
@@ -213,9 +219,29 @@ namespace LandCarpet
 				Square& Sq = Held[Key(F.IJ.first, F.IJ.second)];
 				Sq.I = F.IJ.first;
 				Sq.J = F.IJ.second;
-				Made.clear();
-				G.Clutter(Sq.I * Side, Sq.J * Side, (Sq.I + 1) * Side, (Sq.J + 1) * Side, Made);
-				Sq.Things.swap(Made);
+				Making.push_back(&Sq);
+			}
+			// (all made before any is laid)
+			const auto MakeOne = [this, &G](int N)
+			{
+				Square& Sq = *Making[static_cast<size_t>(N)];
+				G.Clutter(Sq.I * Side, Sq.J * Side, (Sq.I + 1) * Side, (Sq.J + 1) * Side, Sq.Things);
+			};
+			const int Makes = static_cast<int>(Making.size());
+			if (Share && Makes > 1)
+			{
+				Share(Makes, MakeOne);
+			}
+			else
+			{
+				for (int N = 0; N < Makes; ++N)
+				{
+					MakeOne(N);
+				}
+			}
+			for (Square* const Ready : Making)
+			{
+				Square& Sq = *Ready;
 				Sq.Copy.assign(Sq.Things.size(), -1);
 				Sq.In.assign(Sq.Things.size(), -1);
 				Sq.Slot.assign(Sq.Things.size(), -1);
@@ -327,9 +353,10 @@ namespace LandCarpet
 		std::vector<int32_t> WantIn;             // (Relay's: the mesh each thing goes in now)
 		std::vector<std::pair<int, int>> Wanted;
 		std::vector<FreshOne> Fresh;
+		/** The squares this update makes, nearest first (a held square stays where it is in Held, as for Owned). */
+		std::vector<Square*> Making;
 		/** A cut's far squares still being made, CutFollow a frame. */
 		bool bFollowing = false;
-		std::vector<LandField::Placed> Made;
 
 		static uint64_t Key(int I, int J) { return (static_cast<uint64_t>(static_cast<uint32_t>(I)) << 32) | static_cast<uint32_t>(J); }
 

@@ -17,6 +17,8 @@ order-province	Schleswig-Holstein
 # fall on the sand, men run out of them with the tank and forward over the beach; some fall and lie; the Germans have turned to them and
 # fire. After about six and a half seconds the result comes. Those who are left go back to the boats, which back away from the shore. Nobody
 # walks on the sea or lies in it, no boat runs onto the land, turns on its heel or stands across another
+# (with the row trueships on: a British destroyer lies off the beach behind the boats, smoke from her funnels, all her turrets toward the land; those
+# before her bridge and those behind it fire by turns, and she fades away after the result)
 press	SEND THEM IN
 # 007: the result: thrown back into the sea, the ground still German
 snapshot

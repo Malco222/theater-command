@@ -1525,6 +1525,15 @@ namespace SeaParts
 		return FMath::Clamp(Warmth, 1700.0f, 12000.0f);
 	}
 
+	/** How bright the sea is for what looks down on it (SeaDay::OffTheSea), a share of the sky over the horizon:
+	 * "-TheaterSeaBelow=" to try others; 0 leaves the sky's lower half as the room has it. */
+	static double LightOffTheSea()
+	{
+		float Share = static_cast<float>(SeaDay::SeaBelow);
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaBelow="), Share);
+		return FMath::Clamp(static_cast<double>(Share), 0.0, 2.0);
+	}
+
 	/** The light (as the engine takes it, before the battle's grade) that a battle camera shows as a still's pixel (0 to
 	 * 1), under a grade of these red and blue gains: the grade and its tone curve undone, as the Mac's first sea frames
 	 * fit them (22 November: the engine's ACES curve at 1.58 of the light, within two levels; under the battle grade,
@@ -2842,6 +2851,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			Effects->SetFireLampShare(NightFires);
 			Effects->SetSmokePaint(NightSmokePaint);
+			Effects->SetSmokeNight(NightSmokeLight);
 		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
@@ -3113,12 +3123,25 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 		}
 		TArray<USkyLightComponent*> Skies;
 		Environment->GetComponents(Skies);
+		const double Below = SeaParts::LightOffTheSea();
 		for (USkyLightComponent* Sky : Skies)
 		{
 			FKeptSky& Kept = KeptSkies.AddDefaulted_GetRef();
 			Kept.Sky = Sky;
 			Kept.Intensity = Sky->Intensity;
 			Kept.Colour = Sky->GetLightColor();
+			Kept.Lower = Sky->LowerHemisphereColor;
+			Kept.bLowerBlack = Sky->bLowerHemisphereIsBlack;
+			if (GrandBody && !bFilmNight && Below > 0.0)
+			{
+				// (the engine takes this colour only with the flag that it still calls "black": LandBattle.cpp's snow)
+				const FLinearColor Clear = SeaParts::SeaSkyLight();
+				const SeaDay::Rgb Off = SeaDay::OffTheSea({ Clear.R, Clear.G, Clear.B }, Below, GrandFill);
+				Sky->bLowerHemisphereIsBlack = true;
+				Sky->SetLowerHemisphereColor(FLinearColor(static_cast<float>(Off.R), static_cast<float>(Off.G), static_cast<float>(Off.B), 1.0f));
+				Sky->RecaptureSky();
+				UE_LOG(LogTheater, Display, TEXT("Sea battle: the sea's light on her shadow side %.3f, %.3f, %.3f (-TheaterSeaBelow=%.2f)."), Off.R, Off.G, Off.B, Below);
+			}
 		}
 	}
 	// (the release 2 ocean plan, step 11: the day worked out again with the kept fog's own height, its density being given
@@ -3288,6 +3311,12 @@ void ASeaBattle::GiveBackTheRoom()
 		{
 			Sky->SetIntensity(Kept.Intensity);
 			Sky->SetLightColor(Kept.Colour);
+			if (Sky->bLowerHemisphereIsBlack != Kept.bLowerBlack || !Sky->LowerHemisphereColor.Equals(Kept.Lower))
+			{
+				Sky->bLowerHemisphereIsBlack = Kept.bLowerBlack;
+				Sky->LowerHemisphereColor = Kept.Lower;
+				Sky->RecaptureSky();
+			}
 		}
 	}
 	for (const TWeakObjectPtr<ACampaignEnvironment>& Room : KeptRooms)
@@ -7659,6 +7688,24 @@ void ASeaBattle::RunTrails()
 			}
 			Fires.Add(Id);
 		}
+		else if (bFilmedFires && FireTrails.Contains(SeaParts::FireIds + Ship.Key))
+		{
+			// (she goes down, and the fires of her last minute take over (FShipLooks): this one dies out, on her deck and going
+			// with her. Let go where she was, it hung in the air astern)
+			const int32 Id = SeaParts::FireIds + Ship.Key;
+			const double* Since = FiresDying.Find(Id);
+			if (!Since || *Since > Now)
+			{
+				Kit->BurnOut(Id, 4.0f, TEXT("sea"));
+				Since = &FiresDying.Add(Id, Now);
+			}
+			FVector Spot;
+			if (Now - *Since < 8.0 && Stage && Stage->FireSeat(Ship.Key, Ship.Beam * 0.5, Spot))
+			{
+				Kit->BurnMove(Id, Spot, Velocity);
+				Fires.Add(Id);
+			}
+		}
 		// Her funnels' smoke (the kit's "funnel" kind): from each funnel's top as the stage finds it on her model, or,
 		// a ship farther off, one plume from her after funnel as wide as all of hers; every frame, also when she lies
 		// stopped (she smokes on, straight up). Power: her speed over her flank speed, as her wake has it; the kit
@@ -7744,7 +7791,8 @@ void ASeaBattle::RunTrails()
 		{
 			if (bFilmedFires)
 			{
-				Kit->BurnOut(*It, 4.0f);
+				Kit->BurnOut(*It, 4.0f, TEXT("sea")); // (nothing, on one that is dying out already)
+				FiresDying.Remove(*It);
 			}
 			else
 			{
@@ -10501,7 +10549,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		THEATER_SPEED_SCOPE(SeaWrecks);
 		DrawWrecks();
 	}
-	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt, EyeLens); // (step 11: night fighting's beams and star shells)
+	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt, EyeLens, Effects ? Effects->AtRest() : nullptr); // (step 11: night fighting's beams and star shells; the kit's pieces are the last frame's, which it still holds)
 	if (Effects && Eye)
 	{
 		int32 ViewW = 1600, ViewH = 1000;
@@ -10582,15 +10630,7 @@ void ASeaBattle::SkipTo(double To)
 	}
 	StepTo(To, true);
 	bSkipping = false;
-	if (Effects)
-	{
-		TGuardValue<bool> Water(bOnWater, true);
-		for (const FOilLater& Oil : OilLater)
-		{
-			Effects->OilFire(Oil.Id, World(Oil.At.X, Oil.At.Y, 0.0), static_cast<float>(Oil.Reach), Oil.Kind, Oil.Until, static_cast<float>(Oil.Since + S.BattleT - Oil.LitAt));
-		}
-	}
-	OilLater.Reset();
+	LightOil();
 	FlakLater.Reset();
 	Later.Reset();
 	bEyeCut = true;
@@ -10617,8 +10657,24 @@ void ASeaBattle::RunOnTo(double To)
 	StepTo(To, true);
 	RunTrails();
 	bSkipping = false;
+	LightOil();
+	// (in the chase there may be aircraft yet: the flak of the time that was leapt over does not all burst now)
+	FlakLater.RemoveAll([To](const FFlakLater& Burst) { return Burst.At < To - 1.0; });
 	bEyeCut = true;
 	bLastFrameApart = true;
+}
+
+void ASeaBattle::LightOil()
+{
+	if (Effects)
+	{
+		TGuardValue<bool> Water(bOnWater, true);
+		for (const FOilLater& Oil : OilLater)
+		{
+			Effects->OilFire(Oil.Id, World(Oil.At.X, Oil.At.Y, 0.0), static_cast<float>(Oil.Reach), Oil.Kind, Oil.Until, static_cast<float>(Oil.Since + State->BattleT - Oil.LitAt));
+		}
+	}
+	OilLater.Reset();
 }
 
 // ---------------------------------------------------------------------------------------------------------------

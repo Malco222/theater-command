@@ -1167,6 +1167,8 @@ public:
 	/** The room that lies open over the map (a page, the board, the books, the offices, the Guide) is put away whole: a press beside it, or MENU. A raid's or an attack's plan, the month's report and a question stay for their own buttons. */
 	void PutRoomAway();
 	void PressPage(const FString& Action);
+	/** The press before this one has only just laid its page or board anew, and another button lies where he pressed: the second half of a doubled click, which nothing takes. Asked by a page's buttons (the red ones wait longer) and by a town's BUILD cards. */
+	bool IsDoubledPress(const FString& Act, bool bRed = false) const;
 	/** The rooms open to the player now, for the buttons that lead to them: ids and labels, in step. */
 	void GetPageLinks(TArray<FString>& OutIds, TArray<FString>& OutLabels) const;
 	/**
@@ -2607,7 +2609,10 @@ private:
 	bool OpenApproach(int32 RegionId, bool bSayNone);
 	void DressApproach();
 	void CarryOutApproach(const FWarPrompt& Asked);
-	double WarPromptSince = 0.0; // (an order's card takes no key in its first half second)
+	double WarPromptSince = 0.0; // (an order's card takes no key in its first half second, and no click on its yes)
+	double QuestionSince = 0.0; // when the front door's question came up: begin, load, or throw a saved war away
+	/** The second half of a doubled click on a question that has only just come up: its yes takes none, for half a second. */
+	bool IsAnswerTooSoon(double Since) const;
 	bool bSortieAsked = false; // (the sortie's question has been answered yes: the order goes through)
 	/** Where a garrison's own order stands, said after the rules' sentence so that no hint sends him to a press that does nothing. */
 	FString GarrisonWhere() const;
@@ -2684,6 +2689,8 @@ private:
 	FGeneralStaff Staff;
 	bool bGeneralsOpen = false;
 	FOfficePage Page;
+	double PressedAt = 0.0; // since when the page or the town's BUILD board lies as the last press laid it, and what that press was: see IsDoubledPress
+	FString PressedLast;
 	bool bPageOpen = false;
 	// (Release 2, THE HOME FRONT) The board's own state, kept while it stands: the list shown, the town unfolded, and the
 	// towns built in since it was opened.
@@ -2956,6 +2963,7 @@ private:
 	bool bHaveLastMouse = false;
 	FText HoverTip;
 	TArray<FAnnouncement> Announcements;
+	double AnnouncedAt = 0.0; // since when the month's first great moment stands on the screen: see DismissAnnouncement
 	FText ShowTitle;
 	int32 ShowCorps = INDEX_NONE;
 	bool bToldOfEvening = false; // the first dusk has been explained

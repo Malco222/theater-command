@@ -1757,7 +1757,7 @@ export interface GovView {
   log: { turn: number; text: string }[];
 }
 
-const trustWord = (t: number, fallsAt: number): string => (Math.floor(t) <= fallsAt ? 'None left' : t < 35 ? 'Doubtful' : t < 55 ? 'Uneasy' : t < 75 ? 'Steady' : t < 90 ? 'Firm' : 'Complete');
+const trustWord = (t: number, fallsAt: number): string => (Math.floor(t) <= fallsAt ? 'Too low' : t < 35 ? 'Doubtful' : t < 55 ? 'Uneasy' : t < 75 ? 'Steady' : t < 90 ? 'Firm' : 'Complete');
 const mv = (m: Minister): MinisterView => ({ id: m.id, name: m.name, plus: m.plus, minus: m.minus, wing: m.wing ?? null });
 const pct = (x: number): number => Math.round(x * 100);
 

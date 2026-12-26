@@ -181,10 +181,17 @@ export function monthNamed(date: string): number {
 /** A field as LandScape reads it. */
 interface Read { lat: number; lon: number; month: number; seed: number; terrain: string; weather: string; look: string; snow: number; steppe: boolean; ground: ArrayLike<number>; grounds: readonly string[]; tried(word: string): boolean }
 
+/** Bosnia, Serbia, Skopje, Bulgaria: the Balkans behind the Dinaric Alps (LandScape::InlandBalkans). */
+const inlandBalkans = (lat: number, lon: number): boolean => lat >= 41.6 && lat <= 45.2 && lon <= 29 && lon >= 17.3 + 1.7 * Math.max(0, 44 - lat);
+
 /** ClimateOf: the table, the plain under the Himalaya's foot taken out of the Tibet box with the "climate" look on. */
 function climateOf(f: Read): string {
   const c = climateAt(f.lat, f.lon);
   if (f.tried('climate') && c === 'alpine' && f.lat < 30.2 && f.lon >= 72 && f.lon < 81) return 'dryplain';
+  // (the inland Balkans and the Caucasus' north foot, out of the Mediterranean's box: LandScape::ClimateOf)
+  if (f.tried('climate') && c === 'drysouth' && (inlandBalkans(f.lat, f.lon) || (f.lat >= 42.6 && f.lon >= 41.5 && f.lon < 45.5))) return 'temperate';
+  // (Casablanca and the Maghreb between the coast's box and the Sahara's)
+  if (f.tried('climate') && c === 'temperate' && f.lat >= 32.5 && f.lat < 34.5 && f.lon >= -10 && f.lon < 12) return 'drysouth';
   return c;
 }
 

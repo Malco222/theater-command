@@ -17,6 +17,11 @@ and Data/SeaAboard.json.
 A ship whose lines are clean already is not touched, so it can be run again at any time. ship_fine_in.py cuts a new ship
 as it packs her.
 
+It also shuts the boat bays in a hull's side (the Yamato's, 25 m long and 3 m high on each quarter). The modeller laid them
+on her side as flat sheets in the darkest steel, and once the sea lit a ship's shadow side they stood there as pure black
+boxes. In battle such a bay is shut: the sheets take the paint of her plates' seams, a shade darker than her side. No point
+moves.
+
 Usage: Tools/ship_paint_lines.py [--check] [name ...]      (--check: only says what it would do; no name: every ship)
 """
 import glob
@@ -39,6 +44,8 @@ PAINT, GROUP, WIDE = 6, 11, 12
 LEAST_CUT = 0.01
 # metres: a plate in the hull's paint that dips less than this under the upper line is the lower edge of a belt, not her side
 BELT = 0.3
+# square metres: a flat sheet of bare steel this large on a hull's side is a boat bay (the next largest anywhere is under 9)
+BAY = 30.0
 
 
 def unpack(data):
@@ -79,9 +86,9 @@ def unpack(data):
 
 
 def lines_of(data, paint_names):
-    """The paints and the heights of the two lines: {"hull", "boot", "antifoul": their numbers; "low", "high": metres}, or
-    None for a ship without the three paints. A line is where half of the length of the edge between its two paints lies
-    lower and half higher, to the nearest five centimetres."""
+    """The paints and the heights of the two lines: {"hull", "boot", "antifoul": their numbers; "low", "high": metres; "names":
+    all her paints}, or None for a ship without the three paints. A line is where half of the length of the edge between its
+    two paints lies lower and half higher, to the nearest five centimetres."""
     names = list(paint_names)
     if any(name not in names for name in ("hull", "boot", "antifoul")):
         return None
@@ -91,7 +98,7 @@ def lines_of(data, paint_names):
     high = edge_height(corners, out["hull"], out["boot"], least, size)
     if low is None or high is None or high - low < 0.2:
         return None
-    out["low"], out["high"] = low, high
+    out["low"], out["high"], out["names"] = low, high, names
     return out
 
 
@@ -175,6 +182,33 @@ def cut(corners, lines, least, size):
     return np.concatenate(pieces), np.array(source), cuts, painted
 
 
+def shut(corners, names, least, size):
+    """Paints the boat bays in her side as her plates' seams are; how many plates that were (0: she has none, or they are shut)."""
+    if "steel" not in names or "seam" not in names:
+        return 0
+    steel = np.flatnonzero((corners[:, 0, PAINT] == names.index("steel")) & (corners[:, 0, GROUP] == 0))
+    place = corners[steel][:, :, :3] / 65535.0 * size + least
+    out = np.cross(place[:, 1] - place[:, 0], place[:, 2] - place[:, 0]) / 2.0
+    side = np.abs(out[:, 1]) > 0.7 * np.linalg.norm(out, axis=1)
+    steel, out = steel[side], out[side]
+    if not len(steel):
+        return 0
+    # (the sheets: plates that share a corner's place are one)
+    _, spot = np.unique(corners[steel][:, :, :3].reshape(-1, 3), axis=0, return_inverse=True)
+    spot = spot.reshape(-1, 3)
+    sheet = np.arange(spot.max() + 1)
+    while True:
+        least_of, new = sheet[spot].min(1), sheet.copy()
+        for k in range(3):
+            np.minimum.at(new, spot[:, k], least_of)
+        if np.array_equal(new, sheet):
+            break
+        sheet = new
+    large = np.bincount(sheet[spot[:, 0]], np.linalg.norm(out, axis=1))[sheet[spot[:, 0]]] > BAY
+    corners[steel[large], :, PAINT] = names.index("seam")
+    return int(large.sum())
+
+
 def run_of(new_number, first, many, what):
     """Where a run of points went (a sailor's, a gun's: all of them on plates of their own, so they stay together)."""
     now = new_number[first:first + many]
@@ -228,8 +262,9 @@ def mend(name, look):
     for form in FORMS:
         corners, index, least, size = unpack(data[form])
         after, source, cuts, painted = cut(corners, lines, least, size)
-        told.append("%s %d cut, %d painted" % (form, cuts, painted))
-        if cuts or painted:
+        bays = shut(after, head["paint_names"], least, size)
+        told.append("%s %d cut, %d painted%s" % (form, cuts, painted, ", %d of a boat bay shut" % bays if bays else ""))
+        if cuts or painted or bays:
             new[form] = (ship_fine_in.seal(after, least, size), index, source)
     print("%-16s red under %.2f m, black under %.2f m: %s" % (name, lines["low"], lines["high"], "; ".join(told)))
     if look or not new:

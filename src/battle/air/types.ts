@@ -395,7 +395,7 @@ export interface AirOutcome {
   gaveUp?: Side;
   /** Handed to the staff (sim.settleNow): each pool's share of the raid's cost still to come, and the bombers that had turned back. */
   staff?: { rest: { foe: number; ftr: number; bmr: number }; away: number; chance?: number; fired?: boolean };
-  /** The field's throws for the railway and a factory, and whether the bombs had cut the one and wrecked the other (b397). */
+  /** The field's throws for the railway and a factory (none where the staff took over before a bomb had fallen), and whether the bombs had cut the one and wrecked the other (b397). */
   rolls?: { rail?: number; ruin?: number };
   railCut?: boolean;
   ruined?: boolean;
@@ -412,6 +412,8 @@ export interface AirOutcome {
   aces?: { seen: AceBack[]; told: string[] };
   /** And, where damage control is in play (ruling 240), those its repair parties kept afloat (ShipBook.kept). */
   kept?: Record<number, Partial<Record<ShipClass, number>>>;
+  /** Handed to the staff once bombs had fallen: the battle's own throw for each class in each fleet (ShipBook.thrown). */
+  throws?: Record<number, Partial<Record<ShipClass, number>>>;
   /**
    * A raid on troops (release 2): the fighters that strafed, each completed pass counting its part of its group, and
    * the organisation cut the field earned by the campaign's own law (the campaign books it from 'dropped' and 'strafed').

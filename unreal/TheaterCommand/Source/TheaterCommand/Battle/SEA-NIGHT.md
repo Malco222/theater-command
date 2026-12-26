@@ -26,8 +26,12 @@ to stand where the moon does not show him, and to light the enemy up at the righ
   candelas she had ten suns on her, and was a white shape without plates or men.
 - A shaft thins out where it would be wide in the picture (`ShaftLeft`, by the lens): through a long one, a beam between the camera and the ship was a wall
   of haze.
-- What that glare looks like: a small burning middle and two wide, faint glows (`Glares` in SeaNight.cpp), none of them larger to the eye than a set angle, so a lamp close by is a dazzling lamp and never a white disc over a third of the picture, as it was. A ship between the lamp and the camera hides it, softly at her edge (`Night::InSight`: her hull and upper works as two boxes; not the ship that carries it, nor one the camera stands aboard).
+- A shaft shines through patches of haze that drift by (`HazeAt`): alike all along its way it was a white band ruled over the horizon. A patch that
+  the eye would see shorter than the shaft is wide is left out; along a beam that comes nearly at the camera they stood close together as upright bars.
+- What that glare looks like: a small burning middle and two wide, faint glows (`Glares` in SeaNight.cpp; each falls off in five steps, `HaloOut` and `HaloLight` in the core: with one step half way out it read as a flat disc with a ring round it), none of them larger to the eye than a set angle, so a lamp close by is a dazzling lamp and never a white disc over a third of the picture, as it was. A ship between the lamp and the camera hides it, softly at her edge (`Night::InSight`: her hull and upper works as two boxes; not the ship that carries it, nor one the camera stands aboard).
 - Filmed smoke by night keeps a quarter of its own colour (`Battle::SetSmokePaint`, `ASeaBattle::NightSmokePaint`): brown, gun smoke in the moonlight was a hedge.
+- Smoke that has drifted off its fire gives back a tenth of the night's light (`Battle::SetSmokeNight`, `ASeaBattle::NightSmokeLight`): a burning
+  ship's old smoke, pure black, was a hole with an edge cut in the moonlit clouds. Over the flames it stays black, and by day nothing changes.
 
 ## What the rules give (TC)
 

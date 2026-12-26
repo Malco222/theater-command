@@ -863,7 +863,7 @@ bool AAirStage::ShipModel(int32 Id, FString& OutFile, FVector& OutStretch) const
 	return true;
 }
 
-bool AAirStage::DeckUnder(const FVector& WorldAt, FVector& OutDeck) const
+bool AAirStage::DeckUnder(const FVector& WorldAt, FVector& OutDeck, double Across) const
 {
 	const FTransform Frame = GetActorTransform();
 	const FVector Local = Frame.InverseTransformPosition(WorldAt);
@@ -898,6 +898,12 @@ bool AAirStage::DeckUnder(const FVector& WorldAt, FVector& OutDeck) const
 			if (!ShipDecks::DeckAt(*Decks, On.X, On.Y, Up))
 			{
 				continue;
+			}
+			ShipDecks::Place Seat;
+			if (Across > 0.0 && ShipDecks::Seat(*Decks, On.X, On.Y, Across, 1.0, Seat))
+			{
+				OutDeck = Frame.TransformPosition(Hers.TransformPosition(FVector(Seat.X, Seat.Y, Seat.Z) * UnitsPerMetre));
+				return true;
 			}
 			OutDeck = Frame.TransformPosition(FVector(Local.X, Local.Y, Hers.TransformPosition(FVector(On.X, On.Y, Up) * UnitsPerMetre).Z));
 			return true;
@@ -2759,6 +2765,12 @@ void AAirStage::LayShip(const FStageShip& Given)
 		}
 	}
 	Ship.Hull->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
+	if (Ship.FineName.IsEmpty())
+	{
+		// (an older hull's decks are measured now, while the scene is laid: asked for first as she was lost, they held up that
+		// frame for 15 to 34 ms on the Mac)
+		DecksOf(Ship);
+	}
 }
 
 void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow, double Side)

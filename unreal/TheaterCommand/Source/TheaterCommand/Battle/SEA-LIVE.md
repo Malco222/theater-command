@@ -63,6 +63,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
   (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them). They are tied from the
   start, a number for each kind of ship he brought: battleships, carriers, cruisers, destroyers.
+- 0 lets go of the ships picked and says which orders the whole fleet takes (F, B, L). It is the whole army on land and
+  every fighter in the air; here it takes nobody in hand, for a whole fleet sent at one enemy loses most battles.
 - The tray: a card for each of his pieces. From fifteen pieces on (counted at the start, so that it never changes in the middle of a
   battle) a card for each KIND of ship instead: its number, how many are left, the worst hull, and every hull as a stroke of its
   foot. A click on it, or its number, takes them all in hand and sets their own cards out to the right; a second click, or nobody of
@@ -100,6 +102,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - C, the film, finds its own ships and cuts by itself; back from it he stands over his own fleet, wherever it has sailed. At the
   end the picture stands over ships too, his own first, and the card comes over them.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
+  Over the film the ships keep their own pace both times, and the time is made good at its cuts (SEA-GRAND.md).
+- N once a fleet has broken off: straight to the end of the battle, whatever happens on the way.
   Aircraft going in on a ship bring it back to the battle's own pace until they are done (Stand::bRaided).
 - The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
 - ALL BREAK OFF and HAND IT TO THE STAFF each ask once, and say what the answer costs. In the chase (the enemy has broken off)

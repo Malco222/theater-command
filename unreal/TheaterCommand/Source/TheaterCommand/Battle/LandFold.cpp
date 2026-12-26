@@ -97,6 +97,9 @@ namespace LandFold
 		return Id;
 	}
 
+	/** What sets the runners of a corps apart from the rest of it in the book: no corps is called so. */
+	static const char* const Running = "\nruns";
+
 	const std::vector<Corps>& Book::Fold(const std::vector<Unit>& Units, const Box& Field, const How& By)
 	{
 		Folded.clear();
@@ -121,11 +124,13 @@ namespace LandFold
 				{
 					continue;
 				}
-				if (Its.find(U.Parent) == Its.end())
+				// (those of a broken army that run, apart from the rest of their corps)
+				const std::string Key = U.bRuns ? U.Parent + Running : U.Parent;
+				if (Its.find(Key) == Its.end())
 				{
-					Names.push_back(U.Parent);
+					Names.push_back(Key);
 				}
-				Its[U.Parent].push_back(K);
+				Its[Key].push_back(K);
 			}
 			for (const std::string& Name : Names)
 			{
@@ -210,7 +215,8 @@ namespace LandFold
 						continue;
 					}
 					Corps One;
-					One.Parent = Name;
+					One.Parent = Units[Of_[In[0]]].Parent;
+					One.bRuns = Units[Of_[In[0]]].bRuns;
 					One.bMine = bMine;
 					One.At = At[First];
 					One.bChosen = Held == In.size();
