@@ -783,8 +783,9 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		// HOW NEAR TO BREAKING OFF: one bar a side, no numbers; his own amber past three quarters.
 		// (the plainer screen: its words between the two bars, in the bars' own colours, as the land battle's)
 		// (each bar as long as those words leave it)
-		// (and gone with the fight: once everybody is on the way home, nobody is left to break off)
-		if (!bClear || !S.Desk.Head().bWinding)
+		// (and gone with the fight: once everybody is on the way home, nobody is left to break off; nor there before it, or
+		// over a fleet with no fighter up, where the words stood between two empty bars from the first second to the last)
+		if (!bClear || (!S.Desk.Head().bWinding && FMath::Max(W.MyBar, W.TheirBar) > 0.02))
 		{
 			const FString Breaks = bClear ? TEXT("WHO BREAKS OFF FIRST") : TEXT("HOW NEAR TO BREAKING OFF");
 			const double HY = bClear ? BY + 19.0 : BY + 22.0, HalfW = bClear ? 0.5 * (BW - WideOf(Breaks, SmallCaps())) - 8.0 : 150.0;

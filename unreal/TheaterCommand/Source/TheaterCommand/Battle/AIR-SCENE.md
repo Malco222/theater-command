@@ -5551,6 +5551,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    HOME with it. Bombs that sink nothing count for nothing, so nothing was held back, and it stood there while they fell, over
    ships struck ten seconds later. The card says what he saw (FoughtAir.struck): "No ship of the Mobile Fleet was hit.", "One
    ship ... was hit, but not sunk."; before, the average of many such raids, "did the Mobile Fleet little harm".
+   Won with nothing sunk, it says it counts for the aircraft shot down alone, stamped "Little gained". And WHO BREAKS OFF FIRST
+   comes up with the fight: over a fleet with no fighter up it stood between two empty bars from the first second to the last.
 216. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
    A fighter in the show pulls up to 6 g as he turns in at a bomber or away from one, and nothing in the picture said so: from behind he only tilts. The air that spills round a wing's tip spins, the harder she pulls the faster, and in its core damp
    air shows its water: two thin white lines from the very tips, back along the way she came. They are seen from 3.6 g in damp air by the deck of cloud to 5.2 g in dry air high above it (whole 1.7 g on), not under 60 m/s; each place of them
