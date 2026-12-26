@@ -7,11 +7,13 @@ import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, createGame, setWar } from '../src/campaign/game';
 import { sail, surfaceShips } from '../src/campaign/navy';
-import { saveGame } from '../src/campaign/save';
+import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import type { Corps, Game } from '../src/campaign/types';
 
 interface Answer { ok: boolean; taken: boolean; note: string; moved: { id: number }[] }
-const TC = (globalThis as unknown as { TC: { load(t: string): unknown; landOn(ids: number[], to: number): Answer } }).TC;
+interface Card { ok: boolean; verdict: string }
+const TC = (globalThis as unknown as { TC: { load(t: string): unknown; save(): { text: string }; landingPlan(ids: number[], to: number): Card; landOn(ids: number[], to: number): Answer } }).TC;
 
 /** Italy goes at Cyprus from Rhodes, with so many corps against so many of Britain's. */
 function landing(seed: number, ours: number, theirs: number): Answer {
@@ -52,4 +54,31 @@ describe('what a landing cost, as the map reads it from the answer', () => {
     const code = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp', import.meta.url), 'utf8');
     for (const words of ['Find(TEXT("It cost you ")', 'ShareLost(Result.Note, TEXT(" men, ")', 'ShareLost(Result.Note, TEXT(" against ")']) expect(code).toContain(words);
   });
+});
+
+describe('the picture steps of a landing (Tools/map_feel/truefight-landing.steps.txt)', () => {
+  const HERE = '../unreal/TheaterCommand/Tools/map_feel/';
+  const steps = readFileSync(new URL(`${HERE}truefight-landing.steps.txt`, import.meta.url), 'utf8') as string;
+  const lines = steps.split('\n').filter((l) => l && !l.startsWith('#'));
+  /** Those who go, as the step takes them in hand, and what the card and the answer say. */
+  const sent = (corps: string, to: string): { card: Card; answer: Answer; met: string[] } => {
+    TC.load(readFileSync(new URL(`${HERE}feel3-uk-nov1940.save.json`, import.meta.url), 'utf8') as string);
+    const g = loadGame(TC.save().text) as Game, first = g.corps.find((c: Corps) => c.name === corps && c.nat === 'UK' && !c.dead);
+    const ids = g.corps.filter((c: Corps) => c.nat === 'UK' && !c.dead && c.reg === first?.reg).map((c: Corps) => c.id), beach = g.byName[to];
+    return { card: TC.landingPlan(ids, beach.id), answer: TC.landOn(ids, beach.id), met: beach.units.filter((c: Corps) => !c.dead).map((c: Corps) => c.nat) };
+  };
+  it('are the two this asks the rules about', () => {
+    expect(lines.filter((l) => /^(load|select-unit|order-province)\t/.test(l))).toEqual(['load\tfeel3-uk-nov1940.save.json', 'select-unit\tNorth Western Expeditionary Force', 'order-province\tSchleswig-Holstein', 'select-unit\tAlexandria garrison', 'order-province\tBenghazi']);
+    expect(lines.filter((l) => l === 'press\tSEND THEM IN')).toHaveLength(2);
+  });
+  it('one is thrown back by the army that stands there', () => {
+    const { card, answer, met } = sent('North Western Expeditionary Force', 'Schleswig-Holstein');
+    expect([card.ok, card.verdict, met, answer.ok, answer.taken]).toEqual([true, 'This landing will fail', ['GER'], true, false]);
+    expect(steps).toContain(`"${card.verdict}"`);
+  }, 60000);
+  it('and one finds an empty beach', () => {
+    const { card, answer, met } = sent('Alexandria garrison', 'Benghazi');
+    expect([card.ok, card.verdict, met, answer.ok, answer.taken]).toEqual([true, 'The coast is undefended', [], true, true]);
+    expect(steps).toContain(`"${card.verdict}"`);
+  }, 60000);
 });

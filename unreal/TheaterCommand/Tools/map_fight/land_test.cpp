@@ -39,7 +39,7 @@ int main(int Words, char** Word)
 	FRandomStream Luck(static_cast<int32>(Asked("Seed=", 1.0)));
 	FString Only;
 	FParse::Value(FCommandLine::Get(), TEXT("Only="), Only);
-	int32 Coasts = 0, Seen = 0, AtFlag = 0, Boats = 0, Struck = 0, Men = 0, MostHeard = 0;
+	int32 Coasts = 0, Seen = 0, AtFlag = 0, StandsBy = 0, Boats = 0, Struck = 0, Men = 0, MostHeard = 0;
 	std::vector<double> StageMs, MoveMs, Beaches, Stands, HandOver, Wides, Fastest;
 	std::string Without;
 	double MostLumps = 0.0, Farthest = 0.0;
@@ -89,6 +89,11 @@ int main(int Words, char** Word)
 		FTheaterFight& Now = *Kept;
 		const auto& Plan = Now.Plan;
 		AtFlag += Now.Theirs.IsValid() ? 1 : 0;
+		if (Defends && !bHidden && !Ask.bYielded && !Now.Theirs.IsValid() && Defends->GetNationTag() != Goes->GetNationTag())
+		{
+			const double Off = FVector::Dist2D(Now.Middle, Defends->GetRestLocation()) / Now.Columns[0].Metre;
+			if (Off < 40.0) { ++StandsBy; if (Asked("Say=", 0.0) > 0.0) { std::printf("%s: %.0f m\n", *To.Name, Off); } }
+		}
 		Boats += static_cast<int32>(Plan.Boats.size());
 		Men += Plan.Attackers;
 		for (const auto& Boat : Plan.Boats) { Struck += Boat.HitAt >= 0.0 ? 1 : 0; }
@@ -235,7 +240,7 @@ int main(int Words, char** Word)
 		Check(Parts() == Bare, "something is left behind", Here + ": " + std::to_string(Parts() - Bare));
 		for (AArmyPiece* Piece : Map->Pieces) { Check(!Piece->AreTroopsFighting(), "an army fights on", Here); Piece->TroopsToFight(false); }
 	}
-	std::printf("%d provinces with a coast; a landing seen on %d of them, %d at the flag of those who hold it; none on: %s\n", Coasts, Seen, AtFlag, Without.substr(0, 700).c_str());
+	std::printf("%d provinces with a coast; a landing seen on %d of them, %d at the flag of those who hold it, %d beside an army that only stands by; none on: %s\n", Coasts, Seen, AtFlag, StandsBy, Without.substr(0, 700).c_str());
 	std::printf("%.1f boats and %.1f men and tanks each, %d boats struck; from the water to those who hold it %.0f, %.0f, %.0f metres (a tenth, half, nine tenths); ground %.0f to %.0f units wide\n", double(Boats) / std::max(Seen, 1), double(Men) / std::max(Seen, 1), Struck,
 		Middle(Stands, 0.1), Middle(Stands, 0.5), Middle(Stands, 0.9), Middle(Wides, 0.0) / U, Middle(Wides, 1.0) / U);
 	std::printf("the fastest %.1f m a second (half the landings under %.1f); handed on to the march %.1f m from the middle of them, at most %.1f\n", Middle(Fastest, 1.0), Middle(Fastest, 0.5), Middle(HandOver, 0.5), Middle(HandOver, 1.0));
