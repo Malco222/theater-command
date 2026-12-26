@@ -154,8 +154,8 @@
       "about": "Japanese infantry (soldier_JAP, the soldiers thread's own file): khaki Type 98 wool or tropical cotton. Cloth from the art director; every other paint stands in from the American row until the art director rules it.",
       "helmets": "file",
       "paints": {
-        "tunic": { "rgb": "A08856", "about": "Art director: the art director's unit table (art-director/generic-units/unit-table.json, cloth \"as built\")" },
-        "trousers": { "rgb": "A08856", "about": "Art director: the art director's unit table (art-director/generic-units/unit-table.json, cloth \"as built\")" },
+        "tunic": { "rgb": "837447", "about": "tropical khaki cotton and wool, mustard with some green, sweated and muddy (26 December: A08856 of the art director's table read as cream shirts under a forest's roof)" },
+        "trousers": { "rgb": "7B6D45", "about": "as the tunic, a touch darker for the mud (26 December)" },
         "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Japanese" },
         "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Japanese" },
         "straps": { "rgb": "5E4229", "about": "brown leather belt, braces and pouches (26 December: the American row's pale canvas stood in)" },
@@ -245,6 +245,27 @@
         "straps": { "rgb": "988C64", "about": "canvas webbing bleached by the sun, dusty" },
         "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for this army" },
         "pack": { "rgb": "8E835C", "about": "canvas webbing bleached by the sun, dusty" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for this army" }
+      }
+    },
+    "UK@pacific": {
+      "about": "British infantry in the jungle and on the islands (\"UK@pacific\": LandMen takes army@front first): jungle green cotton, never by year (Brian, 26 November 2026: paint and markings never go by the calendar). The body, the helmet and every other paint as the UK row.",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "5F6843", "about": "jungle green cotton drill, faded and wet through (26 December)" },
+        "trousers": { "rgb": "596140", "about": "as the shirt, darker for the mud (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "straps": { "rgb": "626243", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for this army" },
+        "pack": { "rgb": "5A5C3E", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
         "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for this army" },
         "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for this army" },
         "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for this army" },
@@ -364,6 +385,28 @@
         "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Australians" }
       }
     },
+    "AUS@pacific": {
+      "about": "Australian infantry in the jungle and on the islands (\"AUS@pacific\": LandMen takes army@front first): jungle green cotton, never by year (Brian, 26 November 2026: paint and markings never go by the calendar). The body, the helmet and every other paint as the AUS row.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "5F6843", "about": "jungle green cotton drill, faded and wet through (26 December)" },
+        "trousers": { "rgb": "596140", "about": "as the shirt, darker for the mud (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "straps": { "rgb": "626243", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "pack": { "rgb": "5A5C3E", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Australians" }
+      }
+    },
     "NZL": {
       "about": "New Zealand infantry: khaki serge battledress as the British, and khaki drill in the Pacific. STAND-IN body: the British soldier file (soldier_UK, its Brodie helmet and finishes) in this army's cloth until a file with the 'lemon squeezer' hat is made. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
       "standIn": "UK",
@@ -386,6 +429,28 @@
         "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" }
       }
     },
+    "NZL@pacific": {
+      "about": "New Zealand infantry in the jungle and on the islands (\"NZL@pacific\": LandMen takes army@front first): jungle green cotton, never by year (Brian, 26 November 2026: paint and markings never go by the calendar). The body, the helmet and every other paint as the NZL row.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "5F6843", "about": "jungle green cotton drill, faded and wet through (26 December)" },
+        "trousers": { "rgb": "596140", "about": "as the shirt, darker for the mud (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "straps": { "rgb": "626243", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "pack": { "rgb": "5A5C3E", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" }
+      }
+    },
     "IND": {
       "about": "Indian Army infantry: khaki drill cotton (shirt and shorts or slacks), and jungle green in Burma from 1943. STAND-IN body: the British soldier file (soldier_UK, its Brodie helmet and finishes) in this army's cloth until a file with the turban or the Indian pattern hat is made. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
       "standIn": "UK",
@@ -398,6 +463,28 @@
         "straps": { "rgb": "78724F", "about": "canvas webbing under khaki green Blanco and a season's mud (26 December: the American row's pale canvas read as white in an evening battle)" },
         "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
         "pack": { "rgb": "6B6646", "about": "canvas webbing under khaki green Blanco and a season's mud (26 December: the American row's pale canvas read as white in an evening battle)" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Indian Army" }
+      }
+    },
+    "IND@pacific": {
+      "about": "Indian Army infantry in the jungle and on the islands (\"IND@pacific\": LandMen takes army@front first): jungle green cotton, never by year (Brian, 26 November 2026: paint and markings never go by the calendar). The body, the helmet and every other paint as the IND row.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "5F6843", "about": "jungle green cotton drill, faded and wet through (26 December)" },
+        "trousers": { "rgb": "596140", "about": "as the shirt, darker for the mud (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "straps": { "rgb": "626243", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "pack": { "rgb": "5A5C3E", "about": "webbing dyed or blancoed green for the jungle (26 December)" },
         "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
         "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
         "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },

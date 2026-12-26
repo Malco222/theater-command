@@ -7456,6 +7456,9 @@ namespace LandMen
 		}
 		Lon = std::remainder(Lon, 360.0);
 		if (Lat < 36.0 && Lon > -18.0 && Lon < 40.0) return "desert";
+		// (Burma and Assam: the monsoon's forests, where every army fought in jungle dress. Its north was the China coast's,
+		// Kohima and Imphal the Russian front's)
+		if (Lat < 28.0 && Lat > 5.0 && Lon >= 90.0 && Lon < 98.5) return "pacific";
 		// (the China coast and the country behind it. Formosa, the Pescadores and the north of Luzon, east of 119.5 and
 		// south of 26, are the Pacific's: the Japan and Pacific thread's finding of 25 November)
 		if (Lon >= 95.0 && Lon < 125.0 && Lat > 18.0 && !(Lon >= 119.5 && Lat < 26.0)) return "china";
