@@ -140,7 +140,9 @@ void ACampaignMapActor::LightTrueRaids(const FRaidBrush& Brush)
 	{
 		if (Wanted.Num() < Most && Candela > 0.004 && Seen(At))
 		{
-			Wanted.Add(FWanted{ At, Candela * Dark, Reach, Colour });
+			// (never in a hill: the middle of a town's fires can lie under the slope between them)
+			const FVector2D Under = WorldToMap(At);
+			Wanted.Add(FWanted{ FVector(At.X, At.Y, FMath::Max(At.Z, SurfacePoint(Under.X, Under.Y, 0.0).Z + 10.0)), Candela * Dark, Reach, Colour });
 		}
 	};
 	const FLinearColor FireInk(1.0f, 0.34f, 0.075f);
@@ -341,11 +343,8 @@ void ACampaignMapActor::LightTrueRaids(const FRaidBrush& Brush)
 			const int32 Lost = RaidShape::LostAs(Raid.Plan, K);
 			if (Lost >= 0 && Raid.Bombers[K].bShown && Flight.Share >= Raid.Plan.FallsAt[Lost] && Flight.Share < RaidShape::Strikes(Raid.Plan, Lost))
 			{
-				// (under her, and never in the hill she is about to strike)
-				FVector At = Raid.Bombers[K].At;
-				const FVector2D Under = WorldToMap(At);
-				At.Z = FMath::Max(At.Z - 6.0, SurfacePoint(Under.X, Under.Y, 0.0).Z + 10.0);
-				Ask(At, 1.8 * RaidShape::Flickers(Brush.Now, K), 230.0, FLinearColor(1.0f, 0.42f, 0.12f));
+				// (just under her)
+				Ask(Raid.Bombers[K].At - FVector(0.0, 0.0, 6.0), 1.8 * RaidShape::Flickers(Brush.Now, K), 230.0, FLinearColor(1.0f, 0.42f, 0.12f));
 			}
 		}
 	}

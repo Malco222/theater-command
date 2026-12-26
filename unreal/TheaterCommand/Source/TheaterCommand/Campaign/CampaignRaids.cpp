@@ -252,7 +252,7 @@ void ACampaignMapActor::FlyTrueRaid(FFlight& Flight, double Share, const FVector
 				Kind.Model.Vehicle(Kind.Name, FVector::ZeroVector, 1.0, 0.0, false);
 			}
 			for (FVector& Point : Kind.Model.Vertices) { Point *= Kind.Metre; }
-			for (FColor& Coat : Kind.Model.Colors) { Coat = HighCoat(Coat, Raid.bNight ? 0.75f : 0.42f); }
+			for (FColor& Coat : Kind.Model.Colors) { Coat = HighCoat(Coat, Raid.bNight ? 0.55f : 0.42f); }
 		}
 	};
 	auto MakePlane = [&](const FMiniatureMesh& Model, const TArray<FVector>& Points, const TArray<FColor>& Coats, UMaterialInterface* Ink)
