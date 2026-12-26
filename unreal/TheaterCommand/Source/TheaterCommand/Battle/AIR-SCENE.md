@@ -5339,6 +5339,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    the eye goes over her back, or under her where that is nearer or the only way that is clear, to 30 degrees round her in 2.2 air seconds (FireHigh, FireS): the burning engine comes up from behind her body, its smoke streaming off across the
    country far below. It stays until 3.8 air seconds after it set off (FireStayS), eight beside her in all at the most (FireMostS), and she is held a little before the middle of the picture, her smoke behind it (SeeFire; where on her she burns is
    Show::PlaneOut::Burns).
+   One whom the bombers' gunners hit as the take has just begun turns for home: the eye stays behind him until the picture has stood 1.4 air seconds, as every other does (it was cut from after 0.7 to 1.2, in three recorded takes), and then goes to the next attack
+   or along the bombers. Tried and dropped: going in with nobody of a squadron the show has been told a hit or a loss for (it is told two air seconds ahead). It put the film off to later, poorer attacks in more raids than it mended.
    Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
    Nor is it begun while the crew of a bomber going down is about to jump and theirs is still to be filmed (item 185; AirBailFilm::Waits, Show::CrewsToLeave): fighters go in again, those men jump once. (Over Bremen it began as such a bomber fell
    and had the camera as her crew left, and the battle had no other: found with the three films on together, 26 December.)

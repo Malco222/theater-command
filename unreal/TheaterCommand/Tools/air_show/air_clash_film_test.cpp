@@ -366,7 +366,8 @@ namespace
 			std::printf("  from air %.1f s: %.1f real s behind %d, %.1f beside bomber %d; then %.1f behind %d at %d, and %.1f along them off bomber %d; %.1f in all\n", Told.From, S.First, Told.First, S.Beside, Told.Bomber, S.With, Told.Next, Told.Second, S.Away, Told.Last, S.Real);
 			std::printf("    he who comes %.0f thousandths of the picture's width at the most, the one gone in with %.0f to %.0f; %d bombers in the last picture, the largest %.0f; the nearest aircraft %.2f spans, the ground %.0f m; %.0f degrees a second, %.0f m a second squared; %d frames with guns firing\n",
 				1000.0 * S.ComesBig, 1000.0 * S.HimSmall, 1000.0 * S.HimBig, S.Rest, 1000.0 * S.RestBig, S.Nearest, S.Low, S.Turn, S.Jolt, S.Fires);
-			Check(S.First > 1.5 && S.Real > 7.0 && S.Real < 33.0, "behind the first, and not too long in all", Said("%.1f and %.1f s", S.First, S.Real));
+			// (nor cut from in a blink where her gunners hit him as it begins: it was a picture of 1.4 to 2.5 s)
+			Check(S.First > 2.6 && S.Real > 7.0 && S.Real < 33.0, "behind the first, and not too long in all", Said("%.1f and %.1f s", S.First, S.Real));
 			Check(S.HimOut == 0 && S.HimSmall > 0.15 && S.HimBig < 0.62, "he large in the picture while the eye is behind him", Said("%.0f frames not", S.HimOut));
 			if (bWhole)
 			{
