@@ -143,7 +143,7 @@ function newCorpsRow(g: Game, me: string, up: boolean, region: number): PageRow 
   const buttons: PageButton[] = [];
   if (now.to !== 'home') buttons.push({ label: 'STAY WHERE THEY FORM', act: 'moves:new:home', ok: up, tip: up ? 'Takes the order back: a new corps waits in the town where it formed until you give it one.' : NOT_UP });
   if (now.to !== 'front') buttons.push({ label: 'TO THE THINNEST FRONT', act: 'moves:new:front', ok: up, tip: up ? 'Every new corps marches by itself, in the month it is ready, to the place at the front that needs it most.' : NOT_UP });
-  if (r && allied(g, me, r.ctrl) && !(now.to === 'place' && now.region === region)) buttons.push({ label: `NEW CORPS GO TO ${r.name.toUpperCase()}`, act: `moves:new:${region}`, ok: up, tip: up ? `Every new corps marches to ${at(g, region)}, the province you have picked on the map, by itself in the month it is ready.` : NOT_UP });
+  if (r && allied(g, me, r.ctrl) && !(now.to === 'place' && now.region === region)) buttons.push({ label: `NEW CORPS GO TO ${placeName(r.name).toUpperCase()}`, act: `moves:new:${region}`, ok: up, tip: up ? `Every new corps marches to ${at(g, region)}, the province you have picked on the map, by itself in the month it is ready.` : NOT_UP });
   return {
     nat: me, title: now.to === 'home' ? 'New corps stay where they form' : now.to === 'front' ? 'New corps go to the thinnest front' : `New corps go to ${at(g, now.region)}`,
     lines: [newWords(g, now), ...(buttons.some((b) => /^moves:new:\d+$/.test(b.act)) || now.to === 'place' ? [] : ['To name a place of your own choice, pick a province of yours on the map and open this page again.'])], buttons,

@@ -29,7 +29,7 @@ import { TECH, hasTech, locked, paraCount, whyNoPara } from './tech';
 import { eliteCount, eliteGate, eliteOf, eliteRule, priceOf, specialsOf, whyNoElite, type Elite } from './traits';
 import { abroad } from './exile';
 import { besieged } from './siege';
-import { townName } from './towns';
+import { inOrAt, townName } from './towns';
 import { allied, atWar, headline, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { stopOf } from './history';
@@ -874,7 +874,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const joins = at >= 0 ? fleetAt(g, nat, at, wing) : null;
     const home = priceOf(g, nat, `air:${wing}`, spec.cost);
     const cost = seller ? Math.round(home * ABROAD()!.price) : home;
-    const where = at < 0 ? '' : joins ? `Joins ${joins.name} at ${g.regions[at].name}.` : airWar(g) ? `Forms a new air group on the airfield at ${g.regions[at].name}.` : `Founds a new air fleet on the airfields of ${g.regions[at].name}.`;
+    const where = at < 0 ? '' : joins ? `Joins ${joins.name} ${inOrAt(g.regions[at])}.` : airWar(g) ? `Forms a new air group on the airfield ${inOrAt(g.regions[at])}.` : `Founds a new air fleet on the airfields of ${g.regions[at].name}.`;
     out.push({
       key: `air:${wing}`, group: 'air', label: spec.label, blurb: spec.blurb, size: `${spec.count} ${wing === 'ftr' ? 'fighters' : 'bombers'}`, cost, months: seller ? abroadMonths(g, nat, wing) : line >= 0 ? cityTurns(g.regions[line], quickTurns(g, wing, spec.months)) : small && built ? worksMonths(g, nat, wing) : quickTurns(g, wing, spec.months),
       upkeep: spec.count * BUDGET.upkeep.air[wing], at,
@@ -903,7 +903,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       upkeep: hull === 'tp' ? 0 : spec.count * BUDGET.upkeep.ships[hull], at,
       // (The campaign playtest, 22 December 2026: the card said only where the troopships are built. A player who did not
       // know that his lift bounds his war ended 1945 with 83 corps at home, so the card says what his ships carry today.)
-      note: at < 0 ? '' : hull === 'tp' ? `Built at ${g.regions[at].name}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down at ${g.regions[at].name}. Joins the ${fleet.name}.` : `Laid down at ${g.regions[at].name}. Forms a new fleet there.`,
+      note: at < 0 ? '' : hull === 'tp' ? `Built ${inOrAt(g.regions[at])}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down ${inOrAt(g.regions[at])}. Joins the ${fleet.name}.` : `Laid down ${inOrAt(g.regions[at])}. Forms a new fleet there.`,
       why: noPlans ?? held?.why ?? (at < 0 ? busyWords(g, nat, 'slip', (x) => canLay(g, nat, x, spec.yard)) ?? `Needs a shipyard of level ${spec.yard} in one of your home ports.` : full ? 'The nation has all the troopships its ports can handle.' : poor(cost)),
     });
   }
