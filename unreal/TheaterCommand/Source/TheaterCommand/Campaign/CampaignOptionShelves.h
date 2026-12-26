@@ -130,7 +130,7 @@ namespace OptionShelves
 			{ TEXT("r2:shipplates"), TEXT("sea") },
 			// ---- SOUND AND FILM (a battle's own sounds, which stood with its effects until that heading had 28 rows, 25 December 2026)
 			{ TEXT("r2:soundtravel"), TEXT("sound") }, { TEXT("r2:soundtails"), TEXT("sound") }, { TEXT("r2:soundecho"), TEXT("sound") }, { TEXT("r2:soundsnow"), TEXT("sound") },
-			{ TEXT("r2:battleair"), TEXT("sound") }, { TEXT("r2:deepsound"), TEXT("sound") }, { TEXT("r2:shipalarm"), TEXT("sound") },
+			{ TEXT("r2:battleair"), TEXT("sound") }, { TEXT("r2:deepsound"), TEXT("sound") }, { TEXT("r2:shipalarm"), TEXT("sound") }, { TEXT("r2:undersound"), TEXT("sound") },
 			// ---- FIELDS AND TREES (the country of BATTLE LOOKS, which had grown to 42 rows, and to 58 with the looks that still wait for
 			// their yes, 25 December 2026; "Battle fields:" rows stand here by their subject)
 			{ TEXT("r2:spruce"), TEXT("fields") }, { TEXT("r2:sprucedepth"), TEXT("fields") }, { TEXT("r2:edge"), TEXT("fields") }, { TEXT("r2:plain"), TEXT("fields") }, { TEXT("r2:america"), TEXT("fields") },
