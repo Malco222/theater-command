@@ -5209,6 +5209,7 @@ void AAirBattle::HazeBandAt(const FVector& EyeWorld)
 void AAirBattle::DrawSky()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_DrawSky);
+	THEATER_SPEED_SCOPE(AirSky);
 	if (!Clouds || !Eye || !State.IsValid())
 	{
 		return;
@@ -5744,6 +5745,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	THEATER_SPEED_SCOPE(AirTick); // (the speed thread, 26 December 2026: the whole scene's own frame, and its parts below by name)
 	FAirBattleState& S = *State;
 	// (1.5.1) The opening held: the frames watched while the black stands; then the black eased off over the flyover's
 	// first half second (at once where no flyover runs).
@@ -5870,6 +5872,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.Show.SetGunLays(May);
 	}
 	{
+		THEATER_SPEED_SCOPE(AirShow);
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
 		S.Show.Advance(LastFlown(Real, S.BattleT)); // (the row "flyLastShot": the battle over, they fly on home; off, S.BattleT)
 	}
@@ -6062,6 +6065,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	if (Stage)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
+		THEATER_SPEED_SCOPE(AirStage);
 		Stage->LightWakes(WeatherSun, WeatherSky);
 		Stage->SeaLitBy(BattleKey.Get());
 		if (S.ShipSideGunsOn == 1)
@@ -6192,6 +6196,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 void AAirBattle::Feed()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_Feed);
+	THEATER_SPEED_SCOPE(AirFeed);
 	FAirBattleState& S = *State;
 	auto Take = [this, &S](const AirFeed::Frame& View)
 	{
@@ -9050,6 +9055,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 		{
 			AirParts::ForgetModelFileTexts();
 		};
+		THEATER_SPEED_SCOPE(AirShapeMade);
 		FMiniatureMesh::bTorpedoLoad = bTorpedo;
 		FMiniatureMesh::bMarkFit = bFit;
 		FMiniatureMesh::bGroupTriangle = bOnTriangle;
@@ -9385,6 +9391,7 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 	}
 	if (bNear && !Made->bNearMade)
 	{
+		THEATER_SPEED_SCOPE(AirNearMade);
 		const AirParts::FShape* Near = AirParts::Shapes().Find(Made->Shape);
 		if (!Near || Near->Points.Num() == 0)
 		{
@@ -10046,6 +10053,7 @@ AAirBattle::FPlaneCopies* AAirBattle::BombCopiesOf(int32 Sort, bool bLighter)
 void AAirBattle::SendCopies()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_SendCopies);
+	THEATER_SPEED_SCOPE(AirCopies);
 	CopiesMeshes = 0;
 	for (TPair<FString, FPlaneCopies>& Pair : PlaneCopies)
 	{
@@ -10479,6 +10487,7 @@ void AAirBattle::WarmDone(const TCHAR* Why)
 void AAirBattle::Draw(double Real)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_Draw);
+	THEATER_SPEED_SCOPE(AirDraw);
 	FAirBattleState& S = *State;
 	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
 	SkinTick(); // (and any other painted aircraft's)
@@ -11049,6 +11058,7 @@ void AAirBattle::Draw(double Real)
 void AAirBattle::PlayEffects()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_PlayEffects);
+	THEATER_SPEED_SCOPE(AirEffects);
 	FAirBattleState& S = *State;
 	const double Now = S.Show.AirNow();
 	const double U = UnitsPerMetre;
@@ -12142,6 +12152,7 @@ bool AAirBattle::BombEyeAim(double Real)
 void AAirBattle::AimEye(double Real)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_AimEye);
+	THEATER_SPEED_SCOPE(AirEye);
 	if (!Eye)
 	{
 		return;
@@ -13198,6 +13209,7 @@ void AAirBattle::Zoom(float Steps)
 void AAirBattle::PlaceTags()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_PlaceTags);
+	THEATER_SPEED_SCOPE(AirTags);
 	FAirBattleState& S = *State;
 	S.TagAt.clear();
 	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -14203,6 +14215,7 @@ void AAirBattle::ListenTick()
 void AAirBattle::Play(double Real)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_Play);
+	THEATER_SPEED_SCOPE(AirSound);
 	(void)Real;
 	FAirBattleState& S = *State;
 	// The sounds held for their moment (a flak burst heard after its flash).
@@ -14794,6 +14807,7 @@ void AAirBattle::StrategyShotLog(const FString& Name) const
 void AAirBattle::TakeShots(double Real)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_TakeShots);
+	THEATER_SPEED_SCOPE(AirPictures);
 	(void)Real;
 	if (ShotFolder.IsEmpty() || QuitAt >= 0.0)
 	{

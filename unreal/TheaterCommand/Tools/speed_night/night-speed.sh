@@ -870,7 +870,9 @@
 #                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
 #                            to 0.05 ms saved. Only in a game that has the switch
 #                            (26 Dec) Three ways in turns now where the game has tc.Speed.PuffsCores, today's between every two: brisk (as
-#                            above), cores (brisk and the puffs shared over the spare cores), all (both and tc.Speed.LeanPuffs). A closer
+#                            above), cores (brisk and the puffs shared over the spare cores), all (both, tc.Speed.LeanPuffs, and
+#                            tc.Speed.HoldAway, which leaves the hidden campaign map's work: MapUpdate, 1.3 ms on 24 Dec). The scene's own
+#                            parts by name, and what its long pictures are made of (stutters.py), are printed after. A closer
 #                            look at the noon's three Bremen flights of 24 Dec: from about 80 s after the launch to 280 s, over the target,
 #                            the kit took 5 to 11.7 ms and the game thread 10 to 21, and the picture fell to 41 to 54 a second; before and
 #                            after, 1 to 3 ms and 59 to 60. Those minutes are read on their own (the reports beside which today's way took
@@ -1182,6 +1184,9 @@ jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/j
   grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
   if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" ${JOBSOF:-} ${THICK:-} | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (26 Dec) what the long pictures of a flight are made of, by the innermost job that holds each: of 24 December's air battles a fifth had no cause the log could give
+stutters() { local n="$1" b; b="$(dirname "$0")/stutters.py"; [ -e "$b" ] || b="$D/tool/stutters.py"; [ -e "$b" ] && [ -e "$O/jobs/$n.log" ] || return 0
+  echo "    $n: what held the game thread in its long pictures:"; python3 -I "$b" "$O/jobs/$n.log" | sed 's/^/    /' | cut -c1-120; }
 # (26 Dec, asked for by the graphics thread) the same through a sea battle's guns, where a hot Mac's game thread holds the picture back: the two battle lines
 # from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
 # speed switches of the sea in turns; its name, then any words more for the launch. "all" is every one of them with the put-away table left alone
@@ -2375,8 +2380,9 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
-    else set="brisk:tc.Speed.BriskPuffs=1"; if has "tc.Speed.PuffsCores" Campaign/TheaterSpeed.cpp; then set="$set|cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1|all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1"; fi
-      THICK=--over=EffectsKitOnWorker:4 once "$NOW$n" jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; fi;;
+    else set="brisk:tc.Speed.BriskPuffs=1"; if has "tc.Speed.PuffsCores" Campaign/TheaterSpeed.cpp; then set="$set|cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1|all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1,tc.Speed.HoldAway=1"; fi
+      THICK=--over=EffectsKitOnWorker:4 JOBSOF="EffectsKitOnWorker EffectsWait EffectsSend AirTick AirShow AirEffects AirDraw AirSky MapUpdate" \
+        once "$NOW$n" jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; stutters "$n"; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"

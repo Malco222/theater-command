@@ -121,9 +121,10 @@ function rehearsed(piece: string, switches: string): { said: string; words: stri
     mkdirSync(join(folder, 'tool'));
     mkdirSync(join(folder, 'logs'));
     writeFileSync(join(folder, 'tool/jobturns.py'), readFileSync(`${tools}/jobturns.py`));
+    writeFileSync(join(folder, 'tool/stutters.py'), readFileSync(`${tools}/stutters.py`));
     writeFileSync(join(folder, 'made-up.log'), flown());
     writeFileSync(join(folder, 'words'), '');
-    const at = night.indexOf('\njobturns() {') + 1, line = night.indexOf('\n  speed-brisk-bremen|speed-brisk-vin) if') + 1;
+    const at = night.indexOf('\njobturns() {') + 1, stalls = night.indexOf('\nstutters() {') + 1, line = night.indexOf('\n  speed-brisk-bremen|speed-brisk-vin) if') + 1;
     const has = night.indexOf('\nhas() {') + 1;
     writeFileSync(join(folder, 'fn.sh'), `D="${folder}"; O="${folder}/speed"; P="${game}"; TC="${folder}"; S="${folder}/steps"; NOW=""; mkdir -p "$O"
 ${night.slice(has, night.indexOf('\n', has))}
@@ -132,6 +133,7 @@ fly() { printf '%s\\n' "$@" > "$D/words"; cp "$D/made-up.log" "$D/logs/$2.log"; 
 out() { echo "LEFT OUT $*"; }
 once() { shift; "$@"; }
 ${night.slice(at, night.indexOf('return $c; }\n', at) + 'return $c; }\n'.length)}
+${night.slice(stalls, night.indexOf('; }\n', stalls) + '; }\n'.length)}
 n=${piece}
 case "$n" in
 ${night.slice(line, night.indexOf('fi;;\n', line) + 'fi;;\n'.length)}esac
@@ -151,7 +153,7 @@ describe('the raid that prices it on the Mac (speed-brisk-bremen)', () => {
     const { words } = rehearsed('speed-brisk-bremen', both);
     expect(words).toContain('-TheaterAirBattle=bremen-b17');
     const sets = words.find((w) => w.startsWith('-TheaterLookTime='))!.slice('-TheaterLookTime='.length).split('|');
-    expect(sets).toEqual(['base', 'brisk:tc.Speed.BriskPuffs=1', 'cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1', 'all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1']);
+    expect(sets).toEqual(['base', 'brisk:tc.Speed.BriskPuffs=1', 'cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1', 'all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1,tc.Speed.HoldAway=1']);
     for (const name of sets.join(',').match(/tc\.Speed\.\w+/g)!) {
       expect(speed, name).toMatch(new RegExp(`TEXT\\("${name.replace(/\./g, '\\.')}"\\), 0,`));
     }
@@ -179,6 +181,15 @@ describe('the raid that prices it on the Mac (speed-brisk-bremen)', () => {
     }
     expect(row(thick!, 'all', 'EffectsSend')[3]).toBeCloseTo(1.75, 1); // (the middle: a report astride the target's edge is no part of it)
     expect(row(thick!, 'all', 'game')[3]).toBeGreaterThan(row(thick!, 'cores', 'game')[3]! + 1);
+  });
+
+  it('says what the long pictures are made of, and what the hidden map and the scene\'s own parts take', () => {
+    const { said } = rehearsed('speed-brisk-bremen', both);
+    expect(said).toContain('speed-brisk-bremen: what held the game thread in its long pictures:');
+    expect(said).toMatch(/1 logs, \d+ long pictures by the game thread \(26 ms or more\)/);
+    for (const job of ['AirTick', 'AirDraw', 'MapUpdate']) {
+      expect(said, job).toMatch(new RegExp(`\\n +${job} +`));
+    }
   });
 
   it('leaves the piece on the ground as it was: one switch, no thick part', () => {
