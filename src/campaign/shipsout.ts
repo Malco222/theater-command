@@ -24,6 +24,10 @@
 // Nothing in it follows the calendar, and it reads only what the staff read before: who holds which province, and
 // how many corps stand in its own side's harbours. The player's country is his own to ship.
 //
+// Eight whole wars from February 1942 on, against the same wars without it: in August 1943 America has 11 fit divisions
+// at home and 22 abroad (19 and 15 without), 8 of them within a march of an enemy (4). The first landing in France and
+// the month Germany falls stay where they were (0.7 months later on the average), so it moves an army, not the war's end.
+//
 // With the switch off nothing here is read or written, and it keeps no notes of its own.
 
 import data from '../../data/campaign/shipsout.json';
