@@ -488,6 +488,15 @@ describe('Your word follows you: allies who notice', () => {
     const word = clone(g);
     M.council(word).pledges.push({ id: 99, by: 'ITA', to: 'GER', kind: 'lend', deal: 99, made: word.turn, first: word.turn + 3, last: word.turn + 6, at: 9, n: 2, size: 200 } as Pledge);
     expect(A.partsOf(word)!.quiet).toBe(0);
+    // (A favor he owes, to be named later, is not: nor is saying yes on the day it is called in. A pretend Italy that owed
+    // Germany a favor counted as carrying two attacks' worth of the war for up to a year, and could not fade meanwhile.)
+    const owes = clone(g), was = A.partsOf(g)!;
+    M.council(owes).pledges.push({ id: 98, by: 'ITA', to: 'GER', kind: 'favor', deal: 98, made: owes.turn - 2, first: owes.turn - 2, last: owes.turn + 10 } as Pledge);
+    expect(A.partsOf(owes)).toMatchObject({ light: true, quiet: 8, blow: was.blow });
+    expect(A.partsOf(owes)!.all[0].work).toBe(was.all[0].work);
+    Object.assign(M.council(owes).pledges.at(-1)!, { end: 'kept', ended: owes.turn });
+    expect(A.partsOf(owes)).toMatchObject({ light: true, quiet: 8, blow: was.blow });
+    expect(A.partsOf(owes)!.all[0].work).toBe(was.all[0].work);
     const part = press(g, 'table:name').name!.part!;
     expect([part.badge, part.note]).toEqual(['FADING', 'Your army has struck no blow at an enemy of your alliance for 8 months. An ally that is hard pressed may call on you. One whose war goes well will not mind.']);
   });

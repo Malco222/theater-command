@@ -1314,6 +1314,9 @@ export function stopGoods(g: Game, id: number): string | null {
 // ---- Allies write too ----------------------------------------------------------------------------------------------------------
 
 /** The month's letter, where an ally has something to ask that is worth the player's while. */
+/** True once an ally has done what it promised for a favor he owes it: every promise of its own in that bargain is kept, or its troops stand in place. */
+export const favorRipe = (g: Game, v: Pledge): boolean => council(g).pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === 'kept' || !!x.met);
+
 function allyWrites(g: Game): void {
   // (An ally that has carried the war without him may call on him, in place of a letter of any other kind: allycalls.ts.)
   if (callMonth(g)) return;
@@ -1322,8 +1325,7 @@ function allyWrites(g: Game): void {
   // (A favor is called in once the ally has done what it promised for it. The dealer's wars of 26 December 2026: Japan owed
   // Germany a favor for an attack on Frankfurt, Germany called it in the month its attack was due, was promised money,
   // and its attack then fell away: the favor was paid for nothing, since it was no longer in the book to fall away with it.)
-  const done = (v: Pledge): boolean => B.pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === 'kept' || !!x.met);
-  const owed = B.pledges.find((v) => !v.end && v.kind === 'favor' && v.by === me && g.turn > v.made + 1 && done(v));
+  const owed = B.pledges.find((v) => !v.end && v.kind === 'favor' && v.by === me && g.turn > v.made + 1 && favorRipe(g, v));
   B.wrote ??= g.turn - L.gap + 2;
   if (!owed && (g.turn - B.wrote < L.gap || monthly(g, me, g.turn, 'letter') >= L.chance)) return;
   const turn = g.turn + 1;
@@ -1439,7 +1441,10 @@ export function answerLetter(g: Game, id: number, yes: boolean): string {
   if (!yes) { turnedDown(g, l); return l.due ? `You turn ${The(g, l.nat)} down. It counts as a broken word.` : `You turn ${The(g, l.nat)} down. It bears no grudge.`; }
   if (l.due) {
     const owed = B.pledges.find((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat);
-    if (owed) close(g, owed, 'kept');
+    // (The favor is settled by the promise he gives for it, and his word is kept, or broken, when that promise is. It
+    // counted as kept on the day he said yes and again on the day he delivered: Italy, five favors paid, read "You kept
+    // your word to it, 10 times", and a yes he then went back on had earned him a kept word first.)
+    if (owed) { owed.end = 'kept'; owed.ended = g.turn; }
     B.pledges.push(...l.asks.map((x) => write(g, me, l.nat, B.next++, x)));
     return `You agree. ${Name(g, l.nat)} counts on you.`;
   }
