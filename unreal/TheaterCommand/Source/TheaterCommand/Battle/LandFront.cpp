@@ -156,8 +156,9 @@ namespace LandFront
 				}
 			}
 
-			/** A barrage walking along a far ridge: Count places from X, Y on, one after the other. */
-			void Barrage(double X, double Y, double Dx, double Dy, int Count)
+			/** A barrage walking along a far ridge: Count shells at a time from X, Y on, one after the other. OutX, OutY: the way
+			 * from the field, over which they are strewn. */
+			void Barrage(double X, double Y, double Dx, double Dy, double OutX, double OutY, int Count)
 			{
 				const double Period = D.In(24.0, 34.0), Pace = Period * 0.8 / Count, Start = D.In(0.0, Period);
 				for (int K = 0; K < Count; ++K)
@@ -184,7 +185,29 @@ namespace LandFront
 					P.Ink[1] = Tone * Mix(0.35, 0.56, Sand);
 					P.Ink[2] = Tone * Mix(0.30, 0.42, Sand);
 					P.Alpha = 0.95;
+					// (where its turns fall and what lies there: dice of its own, so that the war round a field stays the one it was)
+					P.Throw = static_cast<uint32_t>(Out.size()) * 2654435761u + S.Seed + 1u;
+					Dice Own(P.Throw);
+					for (std::array<double, 3>& At : P.Falls)
+					{
+						const double Along = Own.In(-0.9, 0.9), Beyond = Own.One() * BurstBeyond;
+						At[0] = Bx + Dx * Along + OutX * Beyond;
+						At[1] = By + Dy * Along + OutY * Beyond;
+						At[2] = Land(At[0], At[1]) - 2.0;
+					}
 					Put(P);
+					if (K % 3 != 1) continue;
+					// (the dust that hangs over such ground, without which the bursts stand in the haze like bushes)
+					Piece Low;
+					Low.Of = Kind::Lies;
+					Low.X = Bx + OutX * 0.4 * BurstBeyond;
+					Low.Y = By + OutY * 0.4 * BurstBeyond;
+					Low.R0 = Low.R1 = Own.In(105.0, 150.0);
+					Low.High = Own.In(0.13, 0.18);
+					Low.Z = Land(Low.X, Low.Y) + 0.35 * Low.High * Low.R0;
+					for (int C = 0; C < 3; ++C) Low.Ink[C] = Mix(P.Ink[C], 1.0, 0.42);
+					Low.Alpha = Mix(0.5, 0.25, S.Wet);
+					Put(Low);
 				}
 			}
 
@@ -275,10 +298,10 @@ namespace LandFront
 			double X, Y;
 			const double Off = M.D.In(260.0, 420.0), Beyond = M.D.In(-500.0, 100.0);
 			M.Place(Hand * (HalfAlong + Off), Beyond, 240.0, X, Y);
-			M.Barrage(X, Y, M.Ax * Hand * Step * 0.8 + M.Fx * Step * 0.6, M.Ay * Hand * Step * 0.8 + M.Fy * Step * 0.6, Shells);
+			M.Barrage(X, Y, M.Ax * Hand * Step * 0.8 + M.Fx * Step * 0.6, M.Ay * Hand * Step * 0.8 + M.Fy * Step * 0.6, M.Ax * Hand, M.Ay * Hand, Shells);
 			const double Along = M.D.In(-0.7, 0.2), Behind = M.D.In(320.0, 620.0);
 			M.Place(Along * HalfAlong, Hand * (HalfAcross + Behind), 280.0, X, Y);
-			M.Barrage(X, Y, M.Ax * Step, M.Ay * Step, Shells);
+			M.Barrage(X, Y, M.Ax * Step, M.Ay * Step, M.Fx * Hand, M.Fy * Hand, Shells);
 		}
 		// (farthest first: they are laid over each other in this order)
 		std::stable_sort(M.Out.begin(), M.Out.end(), [](const Piece& A, const Piece& B) { return A.Away > B.Away; });
@@ -353,11 +376,27 @@ namespace LandFront
 			Is.bShown = Is.Alpha > 0.002;
 			return Is;
 		}
-		double Age = std::fmod(Seconds + P.Phase, P.Period);
-		if (Age < 0.0) Age += P.Period;
+		const bool bBurst = P.Of == Kind::Burst;
+		const double Turn = std::floor((Seconds + P.Phase) / P.Period);
+		double Age = Seconds + P.Phase - Turn * P.Period, Size = 1.0, X = P.X, Y = P.Y, Z = P.Z, Film = P.Picture;
+		if (bBurst)
+		{
+			// (each turn another shell: some fall elsewhere, and none of a size, a place or a moment with the last)
+			Dice Own(P.Throw + static_cast<uint32_t>(static_cast<int64_t>(Turn)) * 40503u);
+			if (Own.One() < BurstEmpty) return Is;
+			Age -= Own.One() * std::max(0.0, P.Period - P.Life);
+			const double Big = Own.One();
+			Size = Mix(BurstLeast, BurstMost, Big * std::sqrt(Big));
+			const std::array<double, 3>& Falls = P.Falls[std::min(P.Falls.size() - 1, static_cast<size_t>(Own.One() * static_cast<double>(P.Falls.size())))];
+			X = Falls[0];
+			Y = Falls[1];
+			Z = Falls[2];
+			Is.bFlip = Own.One() < 0.5;
+			Film = Own.One() < 0.5 ? 0.0 : 64.0;
+			if (Age < 0.0) return Is;
+		}
 		if (Age >= P.Life) return Is;
 		const double Part = Age / P.Life;
-		const bool bBurst = P.Of == Kind::Burst;
 		double Swell = 0.0, Shows = 1.0;
 		if (bBurst)
 		{
@@ -365,18 +404,18 @@ namespace LandFront
 			Swell = Part * Part * (3.0 - 2.0 * Part);
 			Shows = std::min(1.0, (1.0 - Part) * 1.7);
 			Is.Worn = 0.55 * Part * Part;
-			Is.Picture = P.Picture + 62.9 * std::sqrt(1.0 - std::exp(-Age * BurstFilm));
+			Is.Picture = Film + 62.9 * std::sqrt(1.0 - std::exp(-Age * BurstFilm));
 		}
 		else if (P.Of == Kind::Flash) Shows = (1.0 - Part) * (1.0 - Part);
 		else if (P.Of == Kind::Glow) Shows = 0.78 + 0.22 * std::sin(2.0 * Pi * Part) * std::cos(6.0 * Pi * Part);
-		Is.HalfWide = P.R0 + (P.R1 - P.R0) * Swell;
+		Is.HalfWide = Size * (P.R0 + (P.R1 - P.R0) * Swell);
 		Is.HalfHigh = Is.HalfWide * P.High;
 		const double Gone = bBurst ? Part : 0.0;
-		Is.X = P.X + P.DriftX * Gone;
-		Is.Y = P.Y + P.DriftY * Gone;
-		Is.Z = P.Z + (bBurst ? 0.92 : 0.0) * Is.HalfHigh;
+		Is.X = X + P.DriftX * Gone;
+		Is.Y = Y + P.DriftY * Gone;
+		Is.Z = Z + (bBurst ? 0.92 : 0.0) * Is.HalfHigh;
 		// (a light carries farther than what it falls on: the eye is drawn to it through half the haze)
-		const double Far = std::hypot(Is.X - EyeX, Is.Y - EyeY), Haze = Clear(Far, Is.Z - P.Z, Sight);
+		const double Far = std::hypot(Is.X - EyeX, Is.Y - EyeY), Haze = Clear(Far, (bBurst ? BurstLow : 1.0) * (Is.Z - Z), Sight);
 		Is.Alpha = P.Alpha * Shows * (P.Of == Kind::Flash || P.Of == Kind::Glow ? std::sqrt(Haze) : Haze);
 		Is.bShown = Is.Alpha > 0.002;
 		return Is;

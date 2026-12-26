@@ -3434,21 +3434,32 @@ tank: what they show is what the battle has.
 
 - **`grandopen`, the opening (`LandReveal`, `ALandBattle::GrandOpening` and `RunReveal`).** BEGIN THE BATTLE opens beside a
   few of his foremost men, walks with them 2.8 s, then a crane goes up and back over their heads to the hill view; ten
-  seconds in one move. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
+  seconds in one move. It ends 15 to 27 m up behind his line, higher only where nothing lower is clear (it had ended 35 to 48 m
+  up, over specks; men sunk in corn count a quarter, `FindEnd`'s `Worth`). Where no way from among the men to that end is clear,
+  up to three ends 90 m apart on his line are tried before it starts over their heads (`FindWhole`). In eleven battles, both
+  sides, 14 to 91 of his men stand 25 lines tall or taller at the end, 0 to 30 before. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
   another, so nothing jumps at the end. The battle runs on at its own pace. Any key, click or wheel ends it in 0.6 s along
   the same way (`bScreenTaken`; the screens thread's `ScreenAway` clears the screen meanwhile, 0.45 s to go and 1.2 s to
   come). A question, the film view, a place he jumps to or the after card cut it at once. It is laid only for a view he
   has not moved, and takes the place of `openshot` where both are on. Finding the way costs some 0.1 s once, under the cut
   at BEGIN.
 - **`grandshots`, the film (`LandEyeGrand.cpp`, `LandEye::Settings::bGrand`).** About one shot in ten: a crane from a few men
-  to the line, a long lens along an advancing line, a drive behind tanks, a barrage walking over the field. Each is flown
+  to the line, a long lens along an advancing line, tanks coming at the camera, a barrage walking over the field, a field on
+  fire behind his men (`Grand::Blaze`, `World::Blazes`: only with `fieldfires`). Each is flown
   beforehand against the field, the men and the vehicles as they will stand, and is taken only where all of it is clear.
   With `findmen` on, reeds and a country's own maize and rice count as corn does: no wave sunk in them, no lens among them
   (the opening keeps over them either way), and the shot's own men or tanks must stay in sight to its end: at least
-  `FindGrand` (0.014) of the picture's height and clear of hedges, houses and woods for half of the times it is asked
+  `FindGrand` (0.021) of the picture's height and clear of hedges, houses and woods for half of the times it is asked
   (`GrandParts`' last two; a rise from a few men asks a third in its first half). It had flown at men inside a wood. A man close under the lens counts as one before it. A barrage over his men's
   helmets goes to men on open ground before men in corn or a trench, and is flown only where two of them are seen as it
-  begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side.
+  begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side. What it looks
+  at (shells of the last six seconds and the next, or flames) is asked for before all else (`GrandSeesPlace`): among hedges such
+  shots failed at the last question and used up every look, and a film of the defenders in Normandy had 4 big shots for 8. Corn
+  before the men or the flames counts as a wall (`OverCrop`). A charge looks at the height of the tanks and leads them by a share
+  of their gap, so they stay in the picture to its end. After 20 s more than the shortest wait without a big shot, two thirds of
+  `FindGrand` and two men in five will do (`bGrandLong`).
+  **Smoke screens.** A smoke round's screen hangs some 80 m down the wind for a minute and a half; the camera reckons where
+  (`SmokeBetween`, `SmokeWall`) and takes no shot through one, nor counts men behind one as seen.
   **The camera is there first (`Settings::bThere`, part of the same row).** A live battle is known some 2.5 battle seconds ahead
   and the film took nothing from it: of 208 shots that followed a tank she fired in 15 (the testers' round two). At each cut
   the director now also asks for moments 1.1 to 4.4 s ahead (`TryThere`): a big gun about to fire, a heavy shell about to land
@@ -3466,7 +3477,10 @@ tank: what they show is what the battle has.
   picture follows another: a film ends on the men still standing.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
-  and size: 92 pieces for a skirmish, about 375 for two corps. Scenery: no unit stands there, nothing of it is counted.
+  and size: 96 pieces for a skirmish, about 385 for two corps. A barrage's shells fall on another of six places each turn, strewn
+  over 170 m, half to one and a half times the size, a little late, and in three turns of ten not at all (`Falls`, `Throw`,
+  `BurstEmpty`); low dust lies under them, and they go under in the haze as the land there does (`BurstLow`): alike and always on
+  one spot they stood in the haze like bushes on a string. Scenery: no unit stands there, nothing of it is counted.
   A column is one band of 14 stretches that bends over with the wind, winds a little and turns its broad side to the eye
   (`LandFront::Band`, `LandVeil`'s `OfPlume`), one coat of smoke where the billows it was made of at first lay six deep; it
   widens toward its foot, and low smoke lies about that (`Kind::Lies`), for what burns is wider than one flame. Its foot comes

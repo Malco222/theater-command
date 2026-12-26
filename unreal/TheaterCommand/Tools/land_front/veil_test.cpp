@@ -87,6 +87,7 @@ namespace
 				Check(Same(One, Two), Where + ": not the same war twice");
 				Check(One.size() == 4 * All.size() && Whole(One), Where + ": not a whole mesh");
 				double Off = 1e300;
+				int AllFell = 0, AllEmpty = 0;
 				int Next_ = 0; // (a column's stretches follow each other: LayFront goes by it)
 				for (const LandFront::Piece& P : All)
 				{
@@ -98,8 +99,41 @@ namespace
 					Nearest = std::min(Nearest, Out);
 					Farthest = std::max(Farthest, P.Away);
 					// (the columns stand 420 m beyond the field's edge at the least, the barrages on the next ridge 240 m, a gun's fall
-					// about each place 22 m)
-					Check(Out > (P.Of == LandFront::Kind::Burst ? 215.0 : 380.0), Where + ": a piece near the field, " + std::to_string(Out) + " m");
+					// about each place 22 m; the dust over shelled ground is out there with them)
+					const bool bShelled = P.Of == LandFront::Kind::Burst || (P.Of == LandFront::Kind::Lies && P.High < 0.2);
+					Check(Out > (bShelled ? 215.0 : 380.0), Where + ": a piece near the field, " + std::to_string(Out) + " m");
+					if (P.Of == LandFront::Kind::Burst)
+					{
+						// (no two shells of one gun alike: over ten minutes some turns empty, the big ones thrice the small, and never on one
+						// spot; all of them out there, their feet on the land)
+						int Fell = 0, Empty = 0, Places = 0;
+						double Least = 1e300, Largest = 0.0;
+						std::vector<std::array<double, 2>> Spots;
+						for (int Shell = 0; Shell < 24; ++Shell)
+						{
+							bool bFell = false;
+							for (double At = 0.5; At < P.Period && !bFell; At += 1.0)
+							{
+								const LandFront::Seen Is = LandFront::At(P, Shell * P.Period - P.Phase + At, V.X, V.Y, 1e6);
+								if (!Is.bShown) continue;
+								bFell = true;
+								Least = std::min(Least, Is.HalfWide);
+								Largest = std::max(Largest, Is.HalfWide);
+								bool bNew = true;
+								for (const std::array<double, 2>& Of : Spots) bNew = bNew && std::hypot(Of[0] - Is.X, Of[1] - Is.Y) > 12.0;
+								if (bNew) Spots.push_back({ Is.X, Is.Y });
+								Check(std::fabs(Is.Z - Is.HalfHigh) < 0.2 * Is.HalfHigh + 3.0, Where + ": a far burst off the ground");
+							}
+							++(bFell ? Fell : Empty);
+						}
+						Places = static_cast<int>(Spots.size());
+						AllFell += Fell;
+						AllEmpty += Empty;
+						Check(Fell >= 5, Where + ": a far gun that hardly fires, " + std::to_string(Fell) + " of 24");
+						Check(Places >= 2, Where + ": far shells on the same spot, " + std::to_string(Places) + " places");
+						Check(Largest > 1.6 * Least, Where + ": far shells all of a size");
+						for (const std::array<double, 3>& At : P.Falls) Check(Outside(At[0], At[1], S.Wide, S.Deep) > 170.0, Where + ": a far shell near the field, " + std::to_string(Outside(At[0], At[1], S.Wide, S.Deep)) + " m");
+					}
 					if (P.Of == LandFront::Kind::Flash) Check(P.Life <= 0.35, Where + ": a flash that stays");
 					// (a standing column: its stretches hang together, its foot in the ground and lost in the smoke there, and
 					// nothing left where it ends)
@@ -159,6 +193,7 @@ namespace
 						Check(At.Z - At.HalfHigh > 60.0 || At.Alpha < 0.01, Where + ": far smoke down on the field");
 					}
 				}
+				Check(AllEmpty * 100 > 15 * (AllFell + AllEmpty) && AllEmpty * 100 < 42 * (AllFell + AllEmpty), Where + ": " + std::to_string(AllEmpty) + " of " + std::to_string(AllFell + AllEmpty) + " turns of the far guns empty");
 				// (nothing pops: from one laying to the next, flashes apart, no piece's thickness jumps)
 				std::vector<double> Was(All.size(), -1.0);
 				const auto From = std::chrono::steady_clock::now();

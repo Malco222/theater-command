@@ -409,6 +409,7 @@ namespace LandGrassFire
 					F.bSet = true;
 				}
 				const double Aim = std::min(1.0, S.W[K] / FootSmokes);
+				F.Flames = Aim;
 				F.Strong = Mix(F.Strong, Aim, 1.0 - std::exp(-Seconds / (Aim > F.Strong ? 7.0 : 16.0)));
 				if (!bAny && F.Strong < 0.01) F.Strong = 0.0;
 			}

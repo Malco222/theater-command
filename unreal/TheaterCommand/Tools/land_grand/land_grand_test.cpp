@@ -143,15 +143,9 @@ namespace
 			End = LandReveal::FindEnd(G.Rec, Side, T, Facing, G.World, Set);
 			EndMs = Since(From);
 			if (!End.bFound) return false;
-			LandGeneralEye::Input Press;
-			Press.bOpen = true;
-			Press.OpenAt = End.LookAt;
-			Press.OpenHeading = End.Heading;
-			Press.OpenUp = End.Up;
-			Press.OpenTilt = End.Tilt;
 			From = std::chrono::steady_clock::now();
-			Rest = LandReveal::Rest(Own, Press, T);
-			Move = LandReveal::Find(G.Rec, Side, T, Pace, G.World, Rest);
+			Move = LandReveal::FindWhole(G.Rec, Side, T, Pace, Facing, G.World, Own, End, Set);
+			Rest = Move.End;
 			FindMs = Since(From);
 			return true;
 		}
@@ -181,6 +175,21 @@ namespace
 				if (!bEnd) continue;
 				Check(O.Move.bFound, Where + ": no way found");
 				if (!O.Move.bFound) continue;
+				// (where he takes command as the battle opens, which is when the game does this, he sees men, not specks: so many of his stand 15 lines or taller on a window 863 high,
+				// out of the corn and with nothing between)
+				int Large = 0, Whole = 0;
+				for (const LandFeed::Track& Tr : G.Rec.Tracks)
+				{
+					const LandFeed::Block* const B = G.Rec.BlockOf(Tr.Block);
+					if (Tr.bTwin || Tr.At.empty() || Tr.IsVehicle() || Tr.Start() > T || (Tr.Fell >= 0.0 && Tr.Fell <= T) || !B || B->Side != Side) continue;
+					++Whole;
+					const LandFeed::Spot S = LandFeed::SpotAt(Tr, T);
+					const Vec At(S.X, S.Y, G.World.Height(S.X, S.Y) + 1.2);
+					if (G.World.Growth(S.X, S.Y) > 0.9 || !LandEye::InPicture(O.Rest, At) || !G.World.Open(O.Rest.Eye, At)) continue;
+					Large += 1.75 * 863.0 / (2.0 * (At - O.Rest.Eye).Length() * std::tan(0.5 * O.Rest.Fov * Deg)) >= 15.0 ? 1 : 0;
+				}
+				std::printf("  side %d at %5.1f s: ends %.0f m up, %d of his %d men large there\n", Side, T, O.Rest.Eye.Z - G.World.Height(O.Rest.Eye.X, O.Rest.Eye.Y), Large, Whole);
+				Check(T > 1.0 || Large >= std::min(24, Whole / 20), Where + Say(": it ends on %d men large enough to be men, of %d", Large, Whole));
 				Moves M;
 				const double Dt = 1.0 / 60.0;
 				double Away = 0.0, AwayWas = 0.0, AwayAt = -1.0;
@@ -330,6 +339,7 @@ namespace
 			Real += Dt;
 			G.Grow(Battle);
 			G.Place(Battle);
+			if (Frames % 6 == 0) G.Burn(Battle, 6.0 * Dt);
 			const long Steps = Eye.Steps();
 			const auto From = std::chrono::steady_clock::now();
 			const LandEye::Pose P = Eye.Update(Battle, Real, Dt);
@@ -368,7 +378,7 @@ namespace
 			Focus = std::max(Focus, P.Focus);
 			Taken& Now = Shots.back();
 			Now.M.Frame(G, P, Battle, Dt);
-			if (Now.M.Frames == 30 && P.Big == LandEye::Grand::Barrage && Now.Beat.Men > 0) Now.Fore = SeenNear(G, P, Battle, Side);
+			if (Now.M.Frames == 30 && (P.Big == LandEye::Grand::Barrage || P.Big == LandEye::Grand::Blaze) && Now.Beat.Men > 0) Now.Fore = SeenNear(G, P, Battle, Side);
 			if (bHide && Now.M.Frames % 15 == 1)
 				for (const LandFeed::Track& Tr : G.Rec.Tracks)
 				{
@@ -378,10 +388,10 @@ namespace
 				}
 		}
 		const std::string Where = Say("%s, side %d%s%s%s", NameFrom(Path).c_str(), Side, Pace > 0.0 ? ", life's pace" : "", bHide ? ", two units hidden" : "", bFind ? "" : ", findmen off");
-		int Of[5] = { 0, 0, 0, 0, 0 };
+		int Of[LandEye::Grands] = {};
 		for (const Taken& S : Shots) ++Of[static_cast<int>(S.Beat.Of)];
-		std::printf("The film, %s: %zu grand shots in %.0f real seconds (%d line, %d rise, %d charge, %d barrage) of %d shots; %d looks, %d places flown; %.3f ms a frame, most %.1f, most steps %ld\n",
-			Where.c_str(), Shots.size(), Real, Of[1], Of[2], Of[3], Of[4], Eye.Cuts(), Eye.GrandLooks(), Eye.GrandFlown(), Ms / static_cast<double>(std::max(1L, Frames)), MsMost, StepsMost);
+		std::printf("The film, %s: %zu grand shots in %.0f real seconds (%d line, %d rise, %d charge, %d barrage, %d blaze) of %d shots; %d looks, %d places flown; %.3f ms a frame, most %.1f, most steps %ld\n",
+			Where.c_str(), Shots.size(), Real, Of[1], Of[2], Of[3], Of[4], Of[5], Eye.Cuts(), Eye.GrandLooks(), Eye.GrandFlown(), Ms / static_cast<double>(std::max(1L, Frames)), MsMost, StepsMost);
 		for (size_t K = 0; K < Shots.size(); ++K)
 		{
 			const LandEye::Director::GrandBeat& B = Shots[K].Beat;
@@ -403,7 +413,7 @@ namespace
 			Check(Ran <= Set.GrandLong + 1.2, Which + Say(" ran %.1f s", Ran));
 			if (B.Of == LandEye::Grand::Line) Check(B.Tall <= Set.GrandTallMen && B.NearVehicles <= Set.GrandNearTanks, Which + " has too much large in it");
 			if (B.Of == LandEye::Grand::Charge) Check(B.Vehicles >= Set.GrandTanks && B.NearVehicles <= Set.GrandNearTanks, Which + " has too few tanks, or too many near");
-			if (B.Of == LandEye::Grand::Barrage && Shots[K].Fore >= 0) Check(Shots[K].Fore >= 1, Which + Say(" is laid over his men (%d), and none is seen", B.Men));
+			if ((B.Of == LandEye::Grand::Barrage || B.Of == LandEye::Grand::Blaze) && Shots[K].Fore >= 0) Check(Shots[K].Fore >= 1, Which + Say(" is laid over his men (%d), and none is seen", B.Men));
 			if (K == 0) continue;
 			const LandEye::Director::GrandBeat& A = Shots[K - 1].Beat;
 			Check(A.Of != B.Of, Which + " is of the same kind as the one before");
@@ -491,7 +501,7 @@ namespace
 			return 0;
 		}
 		LandEye::Grand Of = LandEye::Grand::None;
-		for (const LandEye::Grand K : { LandEye::Grand::Line, LandEye::Grand::Rise, LandEye::Grand::Charge, LandEye::Grand::Barrage })
+		for (const LandEye::Grand K : { LandEye::Grand::Line, LandEye::Grand::Rise, LandEye::Grand::Charge, LandEye::Grand::Barrage, LandEye::Grand::Blaze })
 			if (What == LandEye::NameOf(K)) Of = K;
 		if (Of == LandEye::Grand::None) { std::printf("no such shot: %s\n", What.c_str()); return 1; }
 		LandEye::Settings Set;
@@ -501,6 +511,11 @@ namespace
 		Set.GrandFirst = 1e9;
 		LandEye::Director Eye;
 		double Battle = std::max(0.0, From - 6.0), Real = 0.0;
+		for (double Was = 0.0; G.Fires && Was < Battle; Was += 0.1)
+		{
+			G.Grow(Was);
+			G.Burn(Was, 0.1 / Pace);
+		}
 		G.Grow(Battle);
 		G.Place(Battle);
 		Set.Opening = 0.5;
@@ -514,6 +529,7 @@ namespace
 			Real += Dt;
 			G.Grow(Battle);
 			G.Place(Battle);
+			G.Burn(Battle, Dt);
 			if (!bAsked && Battle >= From) { bAsked = true; Eye.AskGrand(Of); }
 			const LandEye::Pose P = Eye.Update(Battle, Real, Dt);
 			if (P.Big == LandEye::Grand::None)
