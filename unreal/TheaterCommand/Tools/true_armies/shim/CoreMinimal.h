@@ -243,6 +243,14 @@ template <class T_, class A = FDefaultAllocator> struct TArray
 	}
 	template <class P> void Sort(P Pred) { std::stable_sort(D.begin(), D.end(), Pred); }
 	void Sort() { std::stable_sort(D.begin(), D.end()); }
+	template <class P> void StableSort(P Pred) { std::stable_sort(D.begin(), D.end(), Pred); }
+	template <class P> TArray FilterByPredicate(P Pred) const
+	{
+		TArray Out;
+		for (const T& V : D)
+			if (Pred(V)) Out.D.push_back(V);
+		return Out;
+	}
 	template <class P> void HeapPush(const T& V, P Pred)
 	{
 		D.push_back(V);
@@ -625,6 +633,12 @@ template <class R> struct TVec2
 	{
 		X -= O.X;
 		Y -= O.Y;
+		return *this;
+	}
+	TVec2& operator/=(R S)
+	{
+		X /= S;
+		Y /= S;
 		return *this;
 	}
 	TVec2& operator*=(R S)

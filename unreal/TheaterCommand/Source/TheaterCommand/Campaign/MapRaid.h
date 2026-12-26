@@ -506,13 +506,19 @@ namespace TheaterMapRaid
 			const double Alpha = 0.95 * Smooth(0.0, 0.08, Age) * Gone;
 			Puff(Billow, Aside * std::cos(A) + Drift * (0.7 + 0.25 * K), Aside * std::sin(A), std::max(Up, 0.2 * Big), Radius, Mix(0.15, 0.40, Pale), Mix(0.125, 0.36, Pale), Mix(0.10, 0.315, Pale), Alpha, std::min(1.0, 0.05 + Age / 5.5), Own * 7u + 300u + K);
 		}
-		// The fire in it, smoke within half a second.
+		// The fire in it, smoke within half a second. Each part of it cools by its own clock, through orange to brown: one
+		// colour going from orange to red all over read as a painted ball, and red as no fire is. And soot rolls out over it.
 		if (Age < 0.6)
 		{
-			const double Hot = 1.0 - Smooth(0.10, 0.60, Age);
 			for (int K = 0; K < 2; ++K)
 			{
-				Puff(Billow, 0.22 * Big * (K == 0 ? -1.0 : 1.0), 0.1 * Big, Big * (0.35 + 1.5 * Age + 0.25 * K), Big * (0.42 + 0.85 * Age), Mix(0.26, 1.9, Hot), Mix(0.085, 0.85, Hot * Hot), Mix(0.035, 0.30, Hot * Hot), 0.95 * Smooth(0.0, 0.03, Age) * (1.0 - Smooth(0.28, 0.60, Age)), 0.1, Own * 7u + 400u + K);
+				const double Hot = 1.0 - Smooth(0.06, 0.50, Age * (K == 0 ? 1.0 : 1.45)), Glare = Hot * std::sqrt(Hot);
+				Puff(Billow, 0.22 * Big * (K == 0 ? -1.0 : 1.0), 0.1 * Big, Big * (0.35 + 1.5 * Age + 0.25 * K), Big * (0.42 + 0.85 * Age), Mix(0.12, 2.0, Glare), Mix(0.10, 1.0, Glare * Hot), Mix(0.08, 0.32, Glare * Glare), 0.95 * Smooth(0.0, 0.03, Age) * (1.0 - Smooth(0.28, 0.60, Age)), 0.12 + 0.5 * Age, Own * 7u + 400u + K);
+			}
+			for (int K = 0; bClose && K < 2; ++K)
+			{
+				const double A = 6.2832 * Dice(Own, 50u + K);
+				Puff(Billow, Big * (0.30 * std::cos(A) + 0.1), Big * 0.30 * std::sin(A), Big * (0.30 + 1.7 * Age + 0.45 * K), Big * (0.20 + 0.95 * Age), 0.10, 0.085, 0.07, 0.85 * Smooth(0.08, 0.26, Age) * (1.0 - Smooth(0.40, 0.60, Age)), 0.1 + 0.6 * Age, Own * 7u + 600u + K);
 			}
 		}
 		// The flash: a ragged white-hot heart in a short glow. (A round disc of light read as a cotton ball.)

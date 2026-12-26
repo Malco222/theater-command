@@ -2810,6 +2810,9 @@ void ACampaignPlayerController::EnterCampaign()
 	Opening.bVisible = false;
 	FaceOff = FFaceOff();
 	FightHeld = FFightHeld(); // (release 2, tc.Map.TrueFight: nor a battle that was still being seen)
+	WatchFight = FWatchFight();
+	WatchBack = FWatchBack();
+	WatchFightDue = INDEX_NONE;
 	Map->EndFights();
 	CloseDocument();
 	// (The Mac's flights of the night of 24 to 25 December 2026: a war begun with the war before's report open kept that
@@ -3306,6 +3309,15 @@ namespace
 	constexpr double SmoothStopLeast = 2.6;
 	/** What the stops share between them; the longer ones are cut down to fit. */
 	constexpr double SmoothTourSeconds = 8.0;
+	// (Release 2, tc.Map.TrueFight; Brian, 24 November 2026: "show movements around my territories or if my units are attacked so
+	// i know whats going on".) The worst attack on him in the month is seen being fought, at the stop it belongs to.
+	TAutoConsoleVariable<int32> CVarTrueFightMonth(
+		TEXT("tc.Map.TrueFightMonth"), 1,
+		TEXT("1: with tc.Map.TrueFight, the worst attack on you in the others' month is seen being fought as the calm tour comes to it, before its outcome is laid on the map. 0: only the attacks you order yourself."));
+	/** A month with such a battle in it has at most one stop more, and no raid's long one, so that it takes no longer than any other. */
+	constexpr int32 FightTourStops = 2;
+	/** So much of the battle is over before the eye is there; so long it is seen; and so long its outcome stands to be read, the first of it still from close by. */
+	constexpr double FightSkips = 0.8, FightShows = 3.8, FightReads = 2.2, FightStays = 0.8;
 }
 
 bool ACampaignPlayerController::IsSmoothMonthStyle()
@@ -11719,6 +11731,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	const int32 AimedRegion = AimedOf(PointedAgent == INDEX_NONE ? AimedPiece : nullptr, PointedRegion);
 
 	// The other nations' month plays itself out, a nation at a time.
+	TickWatchedFight(); // (release 2, tc.Map.TrueFight)
 	if (bWatching && FPlatformTime::Seconds() >= WatchNext)
 	{
 		WatchNextStep();
@@ -19341,12 +19354,27 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 
 // ---- (release 2, tc.Map.TrueFight; Campaign/CampaignFights.h)
 
+namespace
+{
+	/** How far the eye is wide of ground that is so wide, as a zoom. (The view is about three fifths as wide as the eye is far, and the zoom goes by the logarithm of that.) */
+	constexpr double FightAcross = 0.592;
+	float FightZoom(const ACampaignCameraPawn& Eye, double Wide)
+	{
+		const double Far = FMath::Max(Wide * 1.25 / FightAcross, 800.0);
+		return static_cast<float>(FMath::Clamp(FMath::Loge(Far / Eye.MinDistance) / FMath::Loge(static_cast<double>(Eye.MaxDistance / Eye.MinDistance)), 0.12, 0.36));
+	}
+	/** (A run of pictures or steps has the fights only where it asks for them: the runs there are were timed without them.) */
+	bool RunHasFights()
+	{
+		static const bool bLook = FParse::Param(FCommandLine::Get(), TEXT("TheaterFightLook"));
+		return bLook;
+	}
+}
+
 bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result)
 {
-	// (A battle he fought himself has been seen. A run of pictures or steps has this only where it asks for it: the runs
-	// there are were timed without it.)
-	static const bool bLook = FParse::Param(FCommandLine::Get(), TEXT("TheaterFightLook"));
-	if (!ACampaignMapActor::TrueFightAsked() || bNoHolding || bOwnFight || FightHeld.bOn || !Map.IsValid() || (bScripted && !bLook))
+	// (A battle he fought himself has been seen.)
+	if (!ACampaignMapActor::TrueFightAsked() || bNoHolding || bOwnFight || FightHeld.bOn || !Map.IsValid() || (bScripted && !RunHasFights()))
 	{
 		return false;
 	}
@@ -19394,10 +19422,8 @@ bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bSto
 	double Wide = 0.0;
 	if (Eye && Map->FightSeen(Middle, Wide))
 	{
-		// (the view is about three fifths as wide as the eye is far, and the zoom goes by the logarithm of that)
-		const double Across = 0.592, Far = FMath::Max(Wide * 1.25 / Across, 800.0);
-		const float Zoom = static_cast<float>(FMath::Clamp(FMath::Loge(Far / Eye->MinDistance) / FMath::Loge(static_cast<double>(Eye->MaxDistance / Eye->MinDistance)), 0.12, 0.36));
-		if (Eye->GetZoom() > Zoom + 0.05f || FVector::Dist2D(Eye->GetFocus(), Middle) > 0.25 * Across * Eye->GetDistance())
+		const float Zoom = FightZoom(*Eye, Wide);
+		if (Eye->GetZoom() > Zoom + 0.05f || FVector::Dist2D(Eye->GetFocus(), Middle) > 0.25 * FightAcross * Eye->GetDistance())
 		{
 			RaidLook = FRaidLook();
 			RaidLook.Stage = 2;
@@ -20565,6 +20591,18 @@ void ACampaignPlayerController::WatchNextStep()
 	WatchNation = Step.Nation;
 	ClearStepArrows();
 	TakeRegion = INDEX_NONE;
+	// ---- (release 2, tc.Map.TrueFight) The worst attack on him this month is seen first; the rest of its step waits for it.
+	WatchBack = FWatchBack();
+	if (HoldWatchedFight(WatchIndex - 1))
+	{
+		return;
+	}
+	LayWatchedStep(Step, false);
+}
+
+void ACampaignPlayerController::LayWatchedStep(const FMonthStep& Step, bool bFought)
+{
+	// ---- (end release 2)
 	if (bEnemyMoves && Step.Arrows.Num() > 0 && Map.IsValid())
 	{
 		ArrowsShown = NearStopArrows(Step, bAlliesThisWatch); // (round 2: his allies' battles only with their switch on)
@@ -20574,7 +20612,7 @@ void ACampaignPlayerController::WatchNextStep()
 		TakeRegion = Pick >= 0 ? ArrowsShown[Pick].To : INDEX_NONE;
 		if (bWatchNear)
 		{
-			ArrowsSince = FPlatformTime::Seconds() + 0.3; // (the eye sets off first)
+			ArrowsSince = FPlatformTime::Seconds() + (bFought ? FightStays + 0.2 : 0.3); // (the eye sets off first)
 			bArrowsGrowing = true;
 		}
 		else
@@ -20615,6 +20653,10 @@ void ACampaignPlayerController::WatchNextStep()
 	// Where there was fighting, the field smokes.
 	for (int32 RegionId : Step.Battles)
 	{
+		if (bFought && RegionId == WatchFight.Region)
+		{
+			continue; // (release 2, tc.Map.TrueFight: it smokes already)
+		}
 		Map->AddBattleSmoke(RegionId);
 	}
 	if (Step.Battles.Num() > 0 && !Step.bMine)
@@ -20625,6 +20667,125 @@ void ACampaignPlayerController::WatchNextStep()
 	{
 		BattleMusicUntil = FPlatformTime::Seconds() + (Step.bMine ? 9.0 : 5.0);
 	}
+	if (!bFought) // (release 2, tc.Map.TrueFight: with the battle, where one is seen)
+	{
+		PlayWatchedAirAndSea(Step);
+	}
+
+	// Travel to where it happened.
+	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+	{
+		// (Release 2, tc.Map.TrueFight: from a battle it has just seen, the eye draws back a moment later, once the winners are
+		// seen to go on. The frame that lays the war is a long one, and an eye sent off in it is there in one jump.)
+		auto GoThere = [this, Eye, bFought](const FVector& There, float Zoom)
+		{
+			if (!bFought)
+			{
+				Eye->GoTo(There, Zoom);
+				return;
+			}
+			WatchBack.bOn = true;
+			WatchBack.At = FPlatformTime::Seconds() + FightStays;
+			WatchBack.To = There;
+			WatchBack.Zoom = Zoom;
+			WatchBack.Moves = Eye->GetMoves();
+		};
+		FVector2D Middle = FVector2D::ZeroVector;
+		int32 Count = 0;
+		for (int32 RegionId : Step.Focus)
+		{
+			if (Map->GetData().Regions.IsValidIndex(RegionId))
+			{
+				Middle += Map->GetData().Regions[RegionId].Center;
+				++Count;
+			}
+		}
+		if (Count == 0)
+		{
+			// Nothing on land: a fight at sea is looked at where it was.
+			for (int32 Zone : Step.SeaFights)
+			{
+				if (Map->GetData().Seas.IsValidIndex(Zone))
+				{
+					Middle += Map->GetData().Seas[Zone].Center;
+					++Count;
+				}
+			}
+		}
+		// ---- (release 2, the enemy's month near you) Where the step has arrows, the eye takes them all in: their middle,
+		// as far back as their farthest end needs (Campaign/EnemyMoves, within the watch's own range).
+		FVector2D ArrowsMiddle = FVector2D::ZeroVector;
+		double ArrowsReach = 0.0;
+		if (ArrowsShown.Num() > 0 && Map->FrameStepArrows(ArrowsShown, ArrowsMiddle, ArrowsReach))
+		{
+			const double Zoom = TheaterEnemyMoves::ZoomFor(ArrowsReach, Map->UnitScale, Eye->MinDistance, Eye->MaxDistance);
+			GoThere(Map->MapToWorld(ArrowsMiddle.X, ArrowsMiddle.Y), static_cast<float>(Zoom));
+			Count = 0; // (looked at already)
+		}
+		// ---- (end release 2)
+		if (Count > 0)
+		{
+			Middle /= Count;
+			GoThere(Map->MapToWorld(Middle.X, Middle.Y), FMath::Clamp(WatchReturnZoom, 0.42f, 0.6f));
+		}
+	}
+	// Brian asked for this to go by very fast: about half a second a nation, a little longer when it is
+	// the player's own ground or troops that were hit.
+	if (Step.bMine && !bFought)
+	{
+		CampaignSounds::Play(this, TEXT("explosion"), 0.3f);
+	}
+	// (a raid takes its time to fly: long enough to see it reach the target when it is the player's sky)
+	double Pause = Step.Raids.Num() > 0 ? (Step.bMine ? 6.0 : 2.2) : Step.Sinkings.Num() > 0 ? 6.4 : Step.SeaFights.Num() > 0 && Step.Battles.Num() == 0 ? (Step.bMine ? 2.4 : 1.4) : Step.bMine ? 1.3 : Step.bMarchOnly ? 0.55 : 0.8;
+	// ---- (release 2, the enemy's month near you) Watching only what came near him, each stop is long enough to read
+	// its sentence, which is told in his side's words.
+	if (bWatchNear)
+	{
+		int32 Attacks = 0, Lost = 0, Moves = 0;
+		for (const FStepArrow& Arrow : Step.Arrows)
+		{
+			if (Arrow.bAlly && !bAlliesThisWatch)
+			{
+				continue;
+			}
+			Attacks += Arrow.Kind == 1 ? 1 : 0;
+			Lost += Arrow.Kind == 1 && Arrow.bTaken && !Arrow.bAlly ? 1 : 0;
+			Moves += Arrow.Kind == 0 ? 1 : 0;
+		}
+		Pause = TheaterEnemyMoves::Pause(Attacks, Lost, Moves, Step.Raids.Num() > 0 ? Pause : 0.0, Step.Sinkings.Num() > 0 ? Pause : 0.0);
+		// ---- (release 2, tc.UI.SmoothMonth) The calm tour's stops share about eight seconds (PickNearStops)
+		if (NearPicked.Num() > 0 && NearPauses.IsValidIndex(NearShown - 1))
+		{
+			Pause = NearPauses[NearShown - 1];
+		}
+		// ---- (end release 2)
+		// ---- (release 2, tc.Map.TrueFight) Seen being fought, its outcome is there to be read; if it could not be seen, the
+		// stop is as long as it ever was.
+		if (WatchIndex - 1 == WatchFightDue)
+		{
+			Pause = bFought ? FightReads : FMath::Max(NearStopPause(Step), SmoothStopLeast);
+		}
+		// ---- (end release 2)
+	}
+	// (round 2: his allies' battles have a sentence of their own, after his)
+	FString NearSaid = Step.NearNote;
+	if (bAlliesThisWatch && !Step.AllyNote.IsEmpty())
+	{
+		NearSaid = NearSaid.IsEmpty() ? Step.AllyNote : NearSaid + TEXT(" ") + Step.AllyNote;
+	}
+	Notify(bWatchNear && !NearSaid.IsEmpty() ? NearSaid : Step.Note, Pause + 0.3);
+	// ---- (end release 2)
+	WatchNext = FPlatformTime::Seconds() + Pause;
+	// ---- (release 2, the front you can read: the ink of this step's ground runs within the step, so the next step never cuts it short)
+	if (Map.IsValid())
+	{
+		Map->FitInk(Pause);
+	}
+	// ---- (end release 2)
+}
+
+void ACampaignPlayerController::PlayWatchedAirAndSea(const FMonthStep& Step)
+{
 	// A coast shelled from the sea smokes, and the guns are heard.
 	for (int32 Coast : Step.Shelled)
 	{
@@ -20671,96 +20832,92 @@ void ACampaignPlayerController::WatchNextStep()
 	{
 		CampaignSounds::Play(this, Step.Raids[0].bBombers ? TEXT("bomber_drone") : TEXT("fighter_pass"), 0.35f);
 	}
-
-	// Travel to where it happened.
-	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
-	{
-		FVector2D Middle = FVector2D::ZeroVector;
-		int32 Count = 0;
-		for (int32 RegionId : Step.Focus)
-		{
-			if (Map->GetData().Regions.IsValidIndex(RegionId))
-			{
-				Middle += Map->GetData().Regions[RegionId].Center;
-				++Count;
-			}
-		}
-		if (Count == 0)
-		{
-			// Nothing on land: a fight at sea is looked at where it was.
-			for (int32 Zone : Step.SeaFights)
-			{
-				if (Map->GetData().Seas.IsValidIndex(Zone))
-				{
-					Middle += Map->GetData().Seas[Zone].Center;
-					++Count;
-				}
-			}
-		}
-		// ---- (release 2, the enemy's month near you) Where the step has arrows, the eye takes them all in: their middle,
-		// as far back as their farthest end needs (Campaign/EnemyMoves, within the watch's own range).
-		FVector2D ArrowsMiddle = FVector2D::ZeroVector;
-		double ArrowsReach = 0.0;
-		if (ArrowsShown.Num() > 0 && Map->FrameStepArrows(ArrowsShown, ArrowsMiddle, ArrowsReach))
-		{
-			const double Zoom = TheaterEnemyMoves::ZoomFor(ArrowsReach, Map->UnitScale, Eye->MinDistance, Eye->MaxDistance);
-			Eye->GoTo(Map->MapToWorld(ArrowsMiddle.X, ArrowsMiddle.Y), static_cast<float>(Zoom));
-			Count = 0; // (looked at already)
-		}
-		// ---- (end release 2)
-		if (Count > 0)
-		{
-			Middle /= Count;
-			Eye->GoTo(Map->MapToWorld(Middle.X, Middle.Y), FMath::Clamp(WatchReturnZoom, 0.42f, 0.6f));
-		}
-	}
-	// Brian asked for this to go by very fast: about half a second a nation, a little longer when it is
-	// the player's own ground or troops that were hit.
-	if (Step.bMine)
-	{
-		CampaignSounds::Play(this, TEXT("explosion"), 0.3f);
-	}
-	// (a raid takes its time to fly: long enough to see it reach the target when it is the player's sky)
-	double Pause = Step.Raids.Num() > 0 ? (Step.bMine ? 6.0 : 2.2) : Step.Sinkings.Num() > 0 ? 6.4 : Step.SeaFights.Num() > 0 && Step.Battles.Num() == 0 ? (Step.bMine ? 2.4 : 1.4) : Step.bMine ? 1.3 : Step.bMarchOnly ? 0.55 : 0.8;
-	// ---- (release 2, the enemy's month near you) Watching only what came near him, each stop is long enough to read
-	// its sentence, which is told in his side's words.
-	if (bWatchNear)
-	{
-		int32 Attacks = 0, Lost = 0, Moves = 0;
-		for (const FStepArrow& Arrow : Step.Arrows)
-		{
-			if (Arrow.bAlly && !bAlliesThisWatch)
-			{
-				continue;
-			}
-			Attacks += Arrow.Kind == 1 ? 1 : 0;
-			Lost += Arrow.Kind == 1 && Arrow.bTaken && !Arrow.bAlly ? 1 : 0;
-			Moves += Arrow.Kind == 0 ? 1 : 0;
-		}
-		Pause = TheaterEnemyMoves::Pause(Attacks, Lost, Moves, Step.Raids.Num() > 0 ? Pause : 0.0, Step.Sinkings.Num() > 0 ? Pause : 0.0);
-		// ---- (release 2, tc.UI.SmoothMonth) The calm tour's stops share about eight seconds (PickNearStops)
-		if (NearPicked.Num() > 0 && NearPauses.IsValidIndex(NearShown - 1))
-		{
-			Pause = NearPauses[NearShown - 1];
-		}
-		// ---- (end release 2)
-	}
-	// (round 2: his allies' battles have a sentence of their own, after his)
-	FString NearSaid = Step.NearNote;
-	if (bAlliesThisWatch && !Step.AllyNote.IsEmpty())
-	{
-		NearSaid = NearSaid.IsEmpty() ? Step.AllyNote : NearSaid + TEXT(" ") + Step.AllyNote;
-	}
-	Notify(bWatchNear && !NearSaid.IsEmpty() ? NearSaid : Step.Note, Pause + 0.3);
-	// ---- (end release 2)
-	WatchNext = FPlatformTime::Seconds() + Pause;
-	// ---- (release 2, the front you can read: the ink of this step's ground runs within the step, so the next step never cuts it short)
-	if (Map.IsValid())
-	{
-		Map->FitInk(Pause);
-	}
-	// ---- (end release 2)
 }
+
+// ---- (release 2, tc.Map.TrueFight; Campaign/CampaignFights.h) The worst attack on him, seen being fought in the watch.
+
+bool ACampaignPlayerController::WatchesFights() const
+{
+	return ACampaignMapActor::TrueFightAsked() && CVarTrueFightMonth.GetValueOnGameThread() != 0 && IsSmoothMonthStyle() && bEnemyMoves && !bWatchEvery && !ACampaignMapActor::AreFightsStopped()
+		&& (!bScripted || RunHasFights());
+}
+
+bool ACampaignPlayerController::IsSeenAttack(const FStepArrow& Arrow)
+{
+	return Arrow.Kind == 1 && !Arrow.bAlly && Arrow.From != INDEX_NONE && Arrow.To != INDEX_NONE && Arrow.From != Arrow.To;
+}
+
+double ACampaignPlayerController::WeightOfAttack(const FStepArrow& Arrow)
+{
+	// (Ground of his lost before ground he held, then what it cost the two of them; one his troops did not wait for, last.)
+	return (Arrow.bTaken || Arrow.bSiege ? 1.0e7 : 0.0) + (Arrow.bYielded ? 0.0 : 2.0e7) + Arrow.Lost + 1.5 * Arrow.TheirLost + 1.0;
+}
+
+bool ACampaignPlayerController::HoldWatchedFight(int32 StepIndex)
+{
+	const FCampaignSession* Session = GetSession();
+	if (StepIndex != WatchFightDue || !bWatchNear || !Month.Steps.IsValidIndex(StepIndex) || !Session || !Map.IsValid() || !WatchesFights())
+	{
+		return false;
+	}
+	const FMonthStep& Step = Month.Steps[StepIndex];
+	TArray<FStepArrow> Attacks = Step.Arrows.FilterByPredicate([](const FStepArrow& Arrow) { return IsSeenAttack(Arrow); });
+	Attacks.StableSort([](const FStepArrow& A, const FStepArrow& B) { return WeightOfAttack(A) > WeightOfAttack(B); });
+	// (one that nobody can be seen to make, over the sea or out of a fort, gives way to the next)
+	int32 Seen = INDEX_NONE;
+	for (int32 K = 0; K < Attacks.Num() && K < 4 && Seen == INDEX_NONE; ++K)
+	{
+		Seen = Map->StageAttackOn(Session->GetView().Human, Attacks[K], Step.View, FightSkips) ? K : INDEX_NONE;
+	}
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	FVector Middle;
+	double Wide = 0.0;
+	if (Seen == INDEX_NONE || !Eye || !Map->FightSeen(Middle, Wide))
+	{
+		Map->CallOffFight();
+		return false;
+	}
+	WatchFight.bOn = true;
+	WatchFight.Step = StepIndex;
+	WatchFight.Region = Attacks[Seen].To;
+	TakeRegion = WatchFight.Region;
+	Eye->GoTo(Middle, FightZoom(*Eye, Wide));
+	PlayWatchedAirAndSea(Step); // (what was flown and sailed meanwhile)
+	BattleMusicUntil = FPlatformTime::Seconds() + 9.0;
+	const FCampaignNation* Nation = Map->GetData().FindNation(Attacks[Seen].Nation);
+	Notify(FString::Printf(TEXT("%s attacks %s."), Nation ? *HeadThe(Nation->Name) : *Attacks[Seen].Nation, *Map->GetData().Regions[WatchFight.Region].Name), FightShows + 0.6);
+	WatchNext = FPlatformTime::Seconds() + 30.0; // (the watch goes on once it is decided: TickWatchedFight)
+	return true;
+}
+
+void ACampaignPlayerController::TickWatchedFight()
+{
+	if (WatchBack.bOn && FPlatformTime::Seconds() >= WatchBack.At)
+	{
+		// (unless he has taken the eye himself by then)
+		ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+		if (Eye && bWatching && Eye->GetMoves() == WatchBack.Moves)
+		{
+			Eye->GoTo(WatchBack.To, WatchBack.Zoom);
+		}
+		WatchBack = FWatchBack();
+	}
+	if (!WatchFight.bOn)
+	{
+		return;
+	}
+	if (!bWatching || !Map.IsValid() || !Month.Steps.IsValidIndex(WatchFight.Step))
+	{
+		WatchFight = FWatchFight();
+		return;
+	}
+	if (Map->IsFightDecided())
+	{
+		LayWatchedStep(Month.Steps[WatchFight.Step], true);
+		WatchFight = FWatchFight();
+	}
+}
+// ---- (end release 2)
 
 // ---- (release 2, the enemy's month near you; Brian, 24 November 2026)
 bool ACampaignPlayerController::IsNearStep(const FMonthStep& Step) const
@@ -20836,6 +20993,7 @@ void ACampaignPlayerController::PickNearStops()
 	NearPicked.Reset();
 	NearPauses.Reset();
 	NearLeftOut = 0;
+	WatchFightDue = INDEX_NONE;
 	TArray<int32> Near;
 	for (int32 StepIndex = 0; StepIndex < Month.Steps.Num(); ++StepIndex)
 	{
@@ -20848,14 +21006,41 @@ void ACampaignPlayerController::PickNearStops()
 	{
 		return;
 	}
+	// ---- (release 2, tc.Map.TrueFight) The worst attack on him in the month is seen being fought, and its stop is one of them.
+	if (WatchesFights())
+	{
+		double Worst = 0.0;
+		for (const int32 StepIndex : Near)
+		{
+			for (const FStepArrow& Arrow : Month.Steps[StepIndex].Arrows)
+			{
+				if (IsSeenAttack(Arrow) && WeightOfAttack(Arrow) > Worst)
+				{
+					Worst = WeightOfAttack(Arrow);
+					WatchFightDue = StepIndex;
+				}
+			}
+		}
+	}
+	const int32 Stops = WatchFightDue != INDEX_NONE ? FightTourStops : SmoothTourStops;
+	if (WatchFightDue != INDEX_NONE)
+	{
+		NearPicked.Add(WatchFightDue);
+	}
+	// ---- (end release 2)
 	// The three that matter most, the worst first; among the same, the earlier. Then back in the month's own order.
-	for (int32 Rank = 0; Rank <= 3 && NearPicked.Num() < SmoothTourStops; ++Rank)
+	for (int32 Rank = 0; Rank <= 3 && NearPicked.Num() < Stops; ++Rank)
 	{
 		for (const int32 StepIndex : Near)
 		{
-			if (NearPicked.Num() < SmoothTourStops && NearStopRank(Month.Steps[StepIndex]) == Rank)
+			const FMonthStep& Step = Month.Steps[StepIndex];
+			if (WatchFightDue != INDEX_NONE && Step.bMine && Step.Raids.Num() > 0)
 			{
-				NearPicked.Add(StepIndex);
+				continue; // (a raid on his own sky takes six seconds more: beside a battle it is on the month's card)
+			}
+			if (NearPicked.Num() < Stops && NearStopRank(Step) == Rank)
+			{
+				NearPicked.AddUnique(StepIndex);
 			}
 		}
 	}
@@ -20872,8 +21057,8 @@ void ACampaignPlayerController::PickNearStops()
 	for (const int32 StepIndex : NearPicked)
 	{
 		const FMonthStep& Step = Month.Steps[StepIndex];
-		const bool bOwnSky = Step.bMine && Step.Raids.Num() > 0;
-		const double Seconds = FMath::Max(NearStopPause(Step), SmoothStopLeast);
+		const bool bOwnSky = (Step.bMine && Step.Raids.Num() > 0) || StepIndex == WatchFightDue; // (and a battle that is seen being fought keeps its seconds)
+		const double Seconds = StepIndex == WatchFightDue ? FightShows + FightReads : FMath::Max(NearStopPause(Step), SmoothStopLeast);
 		Raw.Add(Seconds);
 		Kept.Add(bOwnSky);
 		if (bOwnSky)
@@ -21145,6 +21330,10 @@ void ACampaignPlayerController::SkipWatching()
 		if (Map.IsValid())
 		{
 			Map->SkipInk();
+			if (WatchFight.bOn)
+			{
+				Map->CallOffFight(); // (release 2, tc.Map.TrueFight: nor is a battle fought on that he would not see to its end)
+			}
 		}
 		// ---- (end release 2)
 		FinishMonth();
@@ -21160,6 +21349,9 @@ void ACampaignPlayerController::FinishMonth()
 		UE_LOG(LogTheater, Display, TEXT("Tour near him: over after %d of %d stops, the month's last picture laid and the eye sent home, %s"), NearShown, NearCount, bSmoothGlide ? TEXT("calmly") : TEXT("in a hurry"));
 	}
 	bWatching = false;
+	WatchFight = FWatchFight(); // (release 2, tc.Map.TrueFight)
+	WatchBack = FWatchBack();
+	WatchFightDue = INDEX_NONE;
 	// ---- (release 2, the enemy's month near you) the last step's arrows go with the watch
 	ClearStepArrows();
 	bWatchNear = false;

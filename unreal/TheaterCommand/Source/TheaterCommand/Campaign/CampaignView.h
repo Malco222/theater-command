@@ -2097,6 +2097,7 @@ struct FStepArrow
 	bool bOurs = false; // (an allies' battle) his side attacked
 	int32 Corps = 1;
 	int32 Divs = -1; // where seen whole; -1 where only glimpsed
+	int32 Lost = 0, TheirLost = 0; // (an attack; tc.Map.TrueFight) the men it cost those who attacked, and those who were attacked
 };
 
 /** One computer-run nation's month, when it did something worth seeing. */
