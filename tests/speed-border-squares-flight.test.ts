@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
  * the reader bordersquares.py: the stop of the frame in which borders are laid, and what the squares' many draws cost
  * the draw thread while the map only stands there. In the same launch, since its f1b5447a6, that thread's tc.Speed.RestSpread:
  * the rest of the table after a month's end, and at each stop of its tour (28c8a40ab), in one frame or in parts (its own proof:
- * tests/waste-rest-spread.test.ts there).
+ * tests/waste-rest-spread.test.ts there), and the frame that is left to the month's borders (its 553b576e1).
  *
  * Nothing here runs Unreal: the reader is tried on made-up launches of the step file, written in the game's own words
  * (those of the Mac's log of 24 December, noon-anything, and of the switch's own lines).
@@ -41,7 +41,7 @@ function without(): string[] {
 const war = 'load\tger-1943-09-late-war.json\tdoes';
 const look = 'look-at\tBerlin far';
 
-type How = { set?: boolean; reached?: boolean; falls?: boolean; hides?: boolean; draws?: number; stillStops?: boolean; lost?: boolean; rest?: 'none' | 'deaf' | 'half' | 'old' };
+type How = { set?: boolean; reached?: boolean; falls?: boolean; hides?: boolean; draws?: number; stillStops?: boolean; lost?: boolean; rest?: 'none' | 'deaf' | 'half' | 'old' | 'unnamed' };
 
 /** A made-up launch of the step file: the borders laid once in the watched month's tour and once as each month is shown. */
 function flown(how: How = {}): string {
@@ -119,9 +119,11 @@ function flown(how: How = {}): string {
         if ((how.falls ?? true) && !(how.lost && loads === 3 && month > 0)) laid(target === 'watched' ? 101 : 105, 9);
         // (the game's line of a month's end, whichever way the rest was laid; a second bad month where "half" is asked)
         const slow = month === 6 && how.rest === 'half' ? 160 : 49;
+        // (the frame left to the borders, named since that thread's 553b576e1: laid whole a stop of its own, by squares none)
+        const borders = how.rest === 'unnamed' || how.rest === 'old' ? '' : way > 0 ? `, ${21 + loads} (the borders 5)` : `, ${75 + loads} (the borders 60)`;
         out.push(`${stamp()}LogTheater: A month laid on the table, tc.Speed.RestSpread ${rest}: ` + (rest
-          ? `the rest of the table in 8 frames, the longest ${slow + loads} ms (the haze 43); all of it 11 frames, ${401 + loads} ms: 88 (the ground and the armies 61), 64 (the season 60), ${slow + loads} (the haze 43)`
-          : `the rest of the table in 1 frames, the longest ${152 + loads} ms (the haze 43); all of it 4 frames, ${330 + loads} ms: 88 (the ground and the armies 61), 64 (the season 60), ${152 + loads} (the haze 43), 26 (the save 0)`));
+          ? `the rest of the table in 8 frames, the longest ${slow + loads} ms (the haze 43); all of it 11 frames, ${401 + loads} ms: 88 (the ground and the armies 61), 64 (the season 60), ${slow + loads} (the haze 43)${borders}`
+          : `the rest of the table in 1 frames, the longest ${152 + loads} ms (the haze 43); all of it 4 frames, ${330 + loads} ms: 88 (the ground and the armies 61), 64 (the season 60), ${152 + loads} (the haze 43)${borders}, 26 (the save 0)`));
         while (window + 5000 <= at) window += 5000;
       }
       month += 1;
@@ -205,6 +207,8 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     expect(out).toContain('   month 1 at 0: 1 frames, the longest 153 ms (the haze), all of the month\'s picture 331 ms');
     expect(out).toContain('   month 1, the longest frame: 153 and 155 ms at 0, 51 and 53 at 2: SPARES 102 ms; the whole picture 331 and 333 at 0, 403 and 405 at 2');
     expect(out).toContain("== THE STOP AFTER A MONTH'S END: SHORTER IN EVERY MONTH (the longest frame of any month 156 ms at 0, 53 at 2)");
+    // (the borders' own frame, in none of the rest's figures: a stop where they are laid whole, whichever way the rest is laid)
+    expect(out).toContain('== BESIDE IT, THE FRAME LEFT TO THE MONTH\'S BORDERS, by tc.Speed.BordersSquares: 76 to 79 ms at 0 (the borders 60), 23 to 24 ms at 1 (the borders 5): A STOP OF ITS OWN AT 0, AND NONE AT 1: the two switches belong together');
     // (the stops of December's tour: at 0 a stop is one frame, at 2 the ground and the armies are its longest)
     expect(out).toContain('   month 2 at 0: 2 stops, the longest frame of each 402, 432 ms, all of each 402, 432 ms');
     expect(out).toContain('   month 2, the longest frame of a stop, the middle one of each opening: 417 and 419 ms at 0, 206 and 208 at 2: SPARES 211 ms');
@@ -225,6 +229,7 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     expect(bare).not.toContain('THE REST OF THE TABLE');
     expect(bare).not.toContain('THE STOPS OF THE TOUR');
     expect(told({ rest: 'old' })).toContain('(tc.Speed.RestSpread 2): NOT TOLD: no stop has a line in the log');
+    expect(told({ rest: 'unnamed' })).toContain("(the borders' own frame has no name in those lines: a game without the whole-game thread's 553b576e1)");
     expect(bare).toContain('== STOPS OF 50 ms OR MORE AS THE BORDERS ARE LAID, two months: 3 at 0, 0 at 1: THEY ARE GONE');
     expect(told({ rest: 'deaf' })).toContain('(tc.Speed.RestSpread): NO READING: the switch did not hold both ways');
     expect(told({ rest: 'half' })).toContain("== THE STOP AFTER A MONTH'S END: SHORTER IN 1 OF 2 MONTHS: look at the parts named above");
