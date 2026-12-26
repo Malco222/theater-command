@@ -24656,8 +24656,14 @@ namespace TheaterFx
 			}
 		}
 		LastDrawn = Slot;
+		if (bTightFilm && HasFilm())
+		{
+			Tighten(Slot, Eye);
+		}
 		return Slot;
 	}
+
+#include "Effects/TheaterFxTight.inl"
 
 	bool Battle::Smoky(const Bit& B) const
 	{

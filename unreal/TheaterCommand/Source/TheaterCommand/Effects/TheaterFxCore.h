@@ -932,6 +932,15 @@ namespace TheaterFx
 		 * time. Off, as at the start: as it always was. */
 		void SetBrisk(bool bOn);
 		bool Brisk() const { return bBrisk; }
+		/** The same picture in less of the graphics chip's time (25 December 2026). On: a near piece that shows a film's
+		 * picture is cut to what is there to see of it, in place of the picture's whole square (TheaterFxTight.inl), so its
+		 * points lie elsewhere on it: Spots says where, and the mesh must be told. What shows nothing at all is folded away.
+		 * Between Draws, at any time. Off, as at the start: every piece whole, and Spots empty. */
+		void SetTightFilm(bool bOn);
+		bool TightFilm() const { return bTightFilm; }
+		/** Where each of the last Draw's points lies in its piece's picture, two numbers a point in Points' order: U across
+		 * from 0 at the left, V down from 0 at the top. FilmSpot's own for a piece left whole. Empty with SetTightFilm off. */
+		const std::vector<float>& Spots() const { return OutSpot; }
 		int PerPuff() const { return PointsPerPuff; }
 		int Room() const { return MaxPuffs + OwnRoom; } // (OwnRoom: the air's own rooms, air_vapour and sky_haze; 0 with them off)
 		/** What the last Draw laid (puffs), and the room asked for as it stands: on the screen at that Draw, and what has
@@ -2289,6 +2298,12 @@ namespace TheaterFx
 		std::vector<Vec> Out;
 		std::vector<uint8_t> OutRgba;
 		std::vector<float> OutFilm; // (Films)
+		bool bTightFilm = false; // (SetTightFilm)
+		std::vector<float> OutSpot; // (Spots)
+		std::vector<uint8_t> SpotsMoved; // (which pieces of OutSpot hold other places than FilmSpot's)
+		void Tighten(int Drawn, const View& Eye);
+		bool TightenOne(size_t Slot, const View& Eye); // (false: it is left whole, or is folded away)
+		void SpotsBack(size_t Slot);
 		bool bFilmFlames = false, bFilmSmoke = false;
 		bool bFilmLand = false, bFilmAir = false; // (SetFilmFires)
 		bool bFilmWater = false; // (SetFilmWater)
