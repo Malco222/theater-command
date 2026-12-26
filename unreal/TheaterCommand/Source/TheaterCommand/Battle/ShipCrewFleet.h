@@ -46,7 +46,17 @@ namespace ShipCrew
 		double SeaZ = 0.0;    // the sea's face, in the scene
 		Place Goes;           // how fast she goes there, metres a second
 		std::vector<House> Houses; // by number: the men of Group 1 + 2K stand on Houses[K]
+		std::vector<Laid> Guns;    // her light guns that are laid now; one not named stands as built
 		const Frame& Under(double X) const { return bBroken && X > CutAt ? Fore : Rest; }
+	};
+
+	/** A man at a light gun, for whoever films him: in her own frame, metres. */
+	struct GunHand
+	{
+		Place Feet;
+		double Facing = 0.0; // as Post::Facing
+		double Head = 1.64;  // how high his eyes are over Feet
+		bool bSits = false;
 	};
 
 	struct Eye
@@ -141,6 +151,11 @@ namespace ShipCrew
 		void Tell(int Id, const Happening& What);
 		/** Whether she has been told she is lost. */
 		bool Lost(int Id) const;
+		/** Where she was struck hard enough to burn, metres ahead of amidships: her men keep away from there (Crew::Lose). */
+		void Burns(int Id, std::vector<double>& Out) const;
+		/** Where her men stand at her rail on Side (+1 starboard) now, metres ahead of amidships. False: not known, she has not
+		 * been seen yet. */
+		bool AtRail(int Id, int Side, std::vector<double>& Out) const;
 		/** Her light guns fire, or not. */
 		void Fights(int Id, bool bFires);
 		/** Her light gun Gun (N of her model's socket "aa.N") fires for the next Seconds. From the first such word on only the men
@@ -149,6 +164,9 @@ namespace ShipCrew
 		void GunFires(int Id, int Gun, double Seconds);
 		/** How many living men stand at her light gun Gun: 0 where nobody ever did, or they are hit, at a fire or leaving her. */
 		int Serves(int Id, int Gun) const;
+		/** Where they stand now: only the living who are at their posts there, and those walking round after her. False: not known,
+		 * she has not been seen yet. */
+		bool AtGun(int Id, int Gun, std::vector<GunHand>& Out) const;
 
 		/** A frame: its clock and where it is seen from; then, for each ship Sees answers true to, how she lies; then what of it
 		 * all is drawn. */

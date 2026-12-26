@@ -7,6 +7,8 @@
 #include "Battle/SeaBattle.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/LandJson.h"
+#include "Battle/SeaAboard.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaAdmiralScreen.h"
 #include "Battle/SeaBattleScreen.h"
@@ -15,6 +17,7 @@
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveDrive.h"
 #include "Battle/SeaLiveEye.h"
+#include "Battle/ShipCrewFleet.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignSession.h"
@@ -34,6 +37,8 @@
 #include "TheaterCommand.h"
 #include "UnrealClient.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -268,6 +273,64 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	return true;
 }
 
+void ASeaBattle::BoardShips()
+{
+	// (what every place at every gun and off every rail shows, worked out beforehand on her finest model: Tools/sea_aboard/bake.sh)
+	std::string Text, Why;
+	const std::shared_ptr<std::map<std::string, SeaAboard::Faces>> Faces = std::make_shared<std::map<std::string, SeaAboard::Faces>>();
+	if (!LandJson::ReadFile(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Data/SeaAboard.json"))), Text) || !SeaAboard::ReadFaces(Text, *Faces, Why))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaAboard.json does not read (%s): nobody aboard is filmed from near."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
+	}
+	FilmMen = MakeShared<SeaAboard::Men>();
+	FilmMen->Of = [this, Faces](int Key, SeaAboard::Her& Out)
+	{
+		AAirStage::FAboard Hers;
+		if (!Stage || !Stage->AboardOf(Key, Hers))
+		{
+			return false;
+		}
+		const auto Known = Faces->find(std::string(TCHAR_TO_UTF8(*Hers.Model)));
+		Out.Decks = Hers.Decks;
+		Out.Men = Hers.Men;
+		Out.Guns = Hers.Guns;
+		Out.Burns = Hers.Burns;
+		Out.Serve = [this, Key](int Gun) { return Stage ? static_cast<int>(Stage->CrewAtGun(Key, Gun)) : 0; };
+		Out.Rail = [this, Key](int Side, std::vector<double>& Along) { return Stage && Stage->CrewAtRail(Key, Side, Along); };
+		if (bGunsTurn)
+		{
+			Out.Mounts = Stage->GunMountsOf(Key);
+			Out.Lay = [this, Key](int Gun, SeaAboard::Laid& Lies)
+			{
+				FVector2D Axis;
+				FVector Trunnions;
+				return Stage && Stage->LightGunPose(Key, Gun, Lies.Turn, Lies.Raise, Axis, Trunnions);
+			};
+			Out.Heads = [this, Key](int Gun, std::vector<SeaAboard::Vec>& Tops)
+			{
+				std::vector<ShipCrew::GunHand> Hands;
+				if (!Stage || !Stage->CrewStandsAtGun(Key, Gun, Hands)) return false;
+				Tops.clear();
+				for (const ShipCrew::GunHand& One : Hands) Tops.push_back(SeaAboard::Vec{ One.Feet.X, One.Feet.Y, One.Feet.Z + One.Head });
+				return true;
+			};
+		}
+		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
+		const FVector At = BoardOf(Hers.At);
+		const auto Way = [this, &At](const FVector& Metre)
+		{
+			const FVector Off = (BoardOf(Metre) - At).GetSafeNormal();
+			return SeaAboard::Vec{ Off.X, Off.Y, Off.Z };
+		};
+		Out.Lies.At = SeaAboard::Vec{ At.X, At.Y, At.Z };
+		Out.Lies.Ahead = Way(Hers.Ahead);
+		Out.Lies.Starboard = Way(Hers.Starboard);
+		Out.Lies.Up = Way(Hers.Up);
+		return true;
+	};
+	UE_LOG(LogTheater, Display, TEXT("Sea battle: the film camera goes among the men of the finer ships (%d models with a place at their guns)."), static_cast<int32>(Faces->size()));
+}
+
 void ASeaBattle::LiveNote(const SeaShow::Show& Show, double BattleT)
 {
 	LivePart->Film.Note(Show.Effects, BattleT);
@@ -297,6 +360,12 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	SeaLiveEye::Seen In;
 	In.Show = &Show;
 	In.Long = &Long;
+	if (Stage)
+	{
+		// (the ships with a living crew: the wheel brings him alongside them)
+		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
+		In.Beside.Context = Stage.Get();
+	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
 	In.Pace = L.Action.Pace();
@@ -317,6 +386,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		if (GrandBody)
 		{
 			L.Film.bGrand = true;
+			L.Film.Men = FilmMen.Get();
 			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
 		}
 		Filmed = L.Film.Frame(In, BattleT);
@@ -367,6 +437,22 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	}
 	L.RealFor += Dt;
 	L.OverFor = L.Action.Over() ? FMath::Max(L.OverFor, 0.0) + Dt : -1.0;
+}
+
+void ASeaBattle::LiveCut(double BattleT)
+{
+	const SeaDirector::Director& Film = LivePart->Film;
+	TArray<TPair<int32, FVector>> Aims;
+	if (bGunsTurn && FilmMen && Film.AtGun() > 0)
+	{
+		std::vector<std::pair<int, SeaAboard::Vec>> Firing;
+		FilmMen->Aims(Film.On(), Film.AtGun(), BattleT, Firing);
+		for (const std::pair<int, SeaAboard::Vec>& Each : Firing)
+		{
+			Aims.Emplace(Each.first, World(Each.second.X, Each.second.Y, Each.second.Z));
+		}
+	}
+	Stage->CutTo(EyeAt, EyeFacing.Vector(), EyeLens, BattleT, Film.On(), Aims);
 }
 
 void ASeaBattle::DriveLive(double BattleT)

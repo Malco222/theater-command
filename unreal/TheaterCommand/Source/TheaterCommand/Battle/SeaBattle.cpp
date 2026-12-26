@@ -5,6 +5,7 @@
 #include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/DeckCrewCore.h"
 #include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
+#include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaAlarm.h" // (row "shipalarm")
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
@@ -84,6 +85,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -1997,6 +1999,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// -TheaterSeaTurrets=1: their turrets trained on what they fire at; without the finer ships there are no turrets to turn,
 	// so it is refused and taken as off.)
 	const bool bFineShips = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFineShips=");
+	// (and those guns on the plane they fire at: -TheaterSeaGunsTurn=1)
+	{
+		bool bRefused = false;
+		bGunsTurn = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaGunsTurn=", bLightGuns && bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGunsTurn=1 refused: it turns the finer ships' own guns, and -TheaterSeaGuns=1 or -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	const SeaLookSwitches::Number FineNear = SeaLookSwitches::TakeReviewNumber(SeaLook, "TheaterSeaFineNear=", bFineShips, 1.0f, 8.0f);
 	{
 		bool bRefused = false;
@@ -2014,6 +2025,20 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bRefused)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDeckCrew=1 refused: the crews stand on the finer ships, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
+	// (and those men filmed from among them, which needs both the film and the men: "lets make the sailors look more detailed when
+	// up close")
+	{
+		bool bRefused = false;
+		FilmMen.Reset();
+		if (SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaAboard=", GrandBody.IsValid() && bDeckCrew, &bRefused))
+		{
+			BoardShips();
+		}
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaAboard=1 refused: it films the living crews, and -TheaterSeaGrand=1 and -TheaterSeaDeckCrew=1 are not both on. Taken as off."));
 		}
 	}
 	CrewsLeaving.Reset();
@@ -2374,6 +2399,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : Stage->PlatedSteel() ? TEXT("plated, on clean paint") : TEXT("plain"),
 			Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline") : TEXT("with no light off the waves"),
 			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+		if (bGunsTurn)
+		{
+			Stage->SetGunsTurn(true);
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' light guns near the eye turn to the aircraft they fire at (-TheaterSeaGunsTurn=1, release 2)."));
+		}
 		if (bDeckCrew)
 		{
 			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene);
@@ -2478,13 +2508,32 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// The sailor files (the soldiers thread's: Content/Models/Soldiers/soldier_<ARMY>_sailor.json, the soldiers' man on
 	// their 32 bones with the clips of a man going over the side and in the water): the men drawn whole are their men
 	// where one is read, each navy in its own file or, until that is made, in the American's rig in its own dress. (The
-	// soldiers thread names the Royal Navy's file UK; a navy's first file read is its own.)
+	// soldiers thread names the Royal Navy's file UK; a navy's first file read is its own.) Only the navies that fight here:
+	// a file is 2.7 MB to read, and no ship joins a battle once it is on. The American's last, and also where another
+	// navy's was not read, for he stands in for it (Crew::FileFor).
+	std::set<std::string> Nations, Fighting;
+	for (const SeaFeed::Frame& View : S.Rec.Views)
+	{
+		for (const SeaShow::Piece& Of : View.Pieces)
+		{
+			Nations.insert(Of.Nation);
+		}
+	}
+	for (const std::string& Nation : Nations)
+	{
+		Fighting.insert(SeaSailors::ArmyOf(Nation));
+	}
 	TSet<FString> NaviesRead;
-	for (const TPair<const TCHAR*, const TCHAR*>& Navy : { TPair<const TCHAR*, const TCHAR*>(TEXT("USA"), TEXT("USA")), TPair<const TCHAR*, const TCHAR*>(TEXT("JAP"), TEXT("JAP")),
-			 TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("UK")), TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("GBR")), TPair<const TCHAR*, const TCHAR*>(TEXT("GER"), TEXT("GER")),
-			 TPair<const TCHAR*, const TCHAR*>(TEXT("ITA"), TEXT("ITA")), TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("SOV")), TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("USSR")) })
+	for (const TPair<const TCHAR*, const TCHAR*>& Navy : { TPair<const TCHAR*, const TCHAR*>(TEXT("JAP"), TEXT("JAP")), TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("UK")),
+			 TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("GBR")), TPair<const TCHAR*, const TCHAR*>(TEXT("GER"), TEXT("GER")), TPair<const TCHAR*, const TCHAR*>(TEXT("ITA"), TEXT("ITA")),
+			 TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("SOV")), TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("USSR")), TPair<const TCHAR*, const TCHAR*>(TEXT("USA"), TEXT("USA")) })
 	{
 		const FString Army(Navy.Key);
+		const bool bStandsIn = Army == TEXT("USA") && NaviesRead.Num() < static_cast<int32>(Fighting.size());
+		if (!bStandsIn && Fighting.count(Narrow(Army)) == 0)
+		{
+			continue;
+		}
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Models/Soldiers") / FString::Printf(TEXT("soldier_%s_sailor.json"), Navy.Value);
 		FString Json;
 		if (NaviesRead.Contains(Army) || !FPaths::FileExists(Path) || !FFileHelper::LoadFileToString(Json, *Path))
@@ -2501,7 +2550,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: %s: %s (that navy's men drawn as stand-ins)"), *Path, *Wide(Why));
 		}
 	}
-	UE_LOG(LogTheater, Display, TEXT("Sea battle: %d sailor files read%s."), S.Crew.Files(), S.Crew.Files() == 0 ? TEXT(" (the men in the water drawn as stand-ins)") : TEXT(""));
+	UE_LOG(LogTheater, Display, TEXT("Sea battle: %d sailor files read for %d navies%s."), S.Crew.Files(), static_cast<int32>(Fighting.size()), S.Crew.Files() == 0 ? TEXT(" (the men in the water drawn as stand-ins)") : TEXT(""));
 
 	Eye = Here->SpawnActor<ACameraActor>();
 	if (Eye)
@@ -3377,6 +3426,13 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 		ShipsSea->Step(T, FVector2D(Seen.X, Seen.Y), EyeSubject); // (row "hullsea": the waves they ride now)
 	}
 	S.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));
+	if (bGunsTurn && Stage)
+	{
+		// (whose light guns may turn as the last picture saw them: the show tells whom those follow while they do not fire)
+		std::vector<int> May;
+		Stage->GunsMayTurnOn(May);
+		S.Show.SetGunLays(May);
+	}
 	S.Show.Advance(T);
 	S.BattleT = T;
 	LayAndSteer();
@@ -3985,15 +4041,33 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// stream of tracer from her deck, laid each step while it fires, in her nation's colour.
 			if (Kit)
 			{
-				FVector Muzzle = At;
+				FVector Muzzle = At, Aim = World(E.Aim.X, E.Aim.Y, E.Aim.Z);
+				bool bHolds = false; // (bGunsTurn: its barrels are not on the plane yet)
 				if (bLightGuns && Stage)
 				{
-					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
+					const int32 Whose = (E.Key - ShipGuns::StreamBase) / 64;
+					const int32 Gun = Stage->LightGunAt(Whose, E.Key & 63, Now, Aim, Muzzle, bHolds);
+					if (FilmMen && !bHolds)
+					{
+						FilmMen->Fires(Whose, Gun, S.BattleT, SeaAboard::Vec{ E.Aim.X, E.Aim.Y, E.Aim.Z });
+					}
 				}
-				AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
+				if (bHolds)
+				{
+					Kit->AirGunStop(E.Key);
+					break;
+				}
+				AirGun(Kit, Now, E.Key, Muzzle, Aim, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
 				       static_cast<float>(E.Mv * UnitsPerMetre), KitNation(E.Text));
 			}
 			GunFired(E.Key, ShipGuns::KindSlot(E.What), At, E.Mv);
+			break;
+		case SeaShow::FxKind::GunLay:
+			// (bGunsTurn) one with its crew on a plane and not firing, or waiting for one: its barrels follow it
+			if (Stage)
+			{
+				Stage->LightGunFollows((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), At);
+			}
 			break;
 		case SeaShow::FxKind::ShipGun:
 		{
@@ -8502,6 +8576,10 @@ void ASeaBattle::AimEye()
 	EyeFacing = Looking.Rotation();
 	EyeLens = Lens;
 	ShotNow = Want;
+	if (bLiveBattle && GrandBody && Stage && TicksSinceCut == 0)
+	{
+		LiveCut(S.BattleT);
+	}
 	// The weather's hook (step 13): the cloud dome round the eye, painted again at each cut; the far deck sheet, the
 	// haze band and the rain where they are laid.
 	if (SkyWeather)

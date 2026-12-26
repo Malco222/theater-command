@@ -58,6 +58,8 @@ namespace ShipCrew
 			{ "plunge", "enter_water", 0.f, 1.467f, false, 14, 0.f },
 			{ "swim", "swim_breast", 0.f, 1.4f, true, 14, 0.8f },
 			{ "tread", "tread", 0.f, 2.f, true, 12, 0.f },
+			{ "sidle", "idle", 0.f, 1.f, true, 16, 0.f },
+			{ "sidle_low", "idle", 0.f, 1.f, true, 16, 0.f },
 		};
 		const MoveRow& RowOf(Move What) { return Rows[static_cast<size_t>(What)]; }
 
@@ -136,6 +138,13 @@ namespace ShipCrew
 				LookAt(Sway * 1.5f, 0.12f);
 				break;
 			}
+			case Move::Sidle:
+			case Move::SidleLow:
+				// (as Aim's; under a gun that points up her grips are lower and nearer the deck, and so is he)
+				Both(D, { What == Move::Sidle ? 0.43f : 0.45f, 0.f, What == Move::Sidle ? 1.24f : 0.95f }, 0.17f, { 0.f, 1.f, 0.f }, { 0.f, -1.f, 0.f });
+				D.Do.Bow = What == Move::Sidle ? 0.16f : 0.f;
+				LookAt(0.f, What == Move::Sidle ? 0.12f : 0.80f);
+				break;
 			case Move::Sit:
 				// (his feet on the footrest under the seat: the clip's thwart is 0.35 m over its boards)
 				D.Lift = 0.35f;
@@ -281,6 +290,81 @@ namespace ShipCrew
 				}
 			}
 		}
+		/** A turn about the place At that brings the way From onto the way To, both of length 1. */
+		Xform Swing(const Vec3& At, const Vec3& From, const Vec3& To)
+		{
+			const Vec3 X { From.Y * To.Z - From.Z * To.Y, From.Z * To.X - From.X * To.Z, From.X * To.Y - From.Y * To.X };
+			const float C = From.X * To.X + From.Y * To.Y + From.Z * To.Z, K = 1.f / std::max(1e-4f, 1.f + C);
+			Xform F;
+			const float About[9] = { C + X.X * X.X * K, X.X * X.Y * K - X.Z, X.X * X.Z * K + X.Y, X.Y * X.X * K + X.Z, C + X.Y * X.Y * K, X.Y * X.Z * K - X.X, X.Z * X.X * K - X.Y, X.Z * X.Y * K + X.X, C + X.Z * X.Z * K };
+			std::memcpy(F.R, About, sizeof(About));
+			const Vec3 Now = F.Turn(At);
+			F.T[0] = At.X - Now.X;
+			F.T[1] = At.Y - Now.Y;
+			F.T[2] = At.Z - Now.Z;
+			return F;
+		}
+		/** A step to his right, U of the way through it: his hips Down lower than he stands, his feet Wide farther apart, first the
+		 * right one out, then the left one after it, while he goes on at an even pace. His knees bend forward to reach. */
+		void Sidles(const LandMen::Soldier& S, Xform* Bones, float U, float Down, float Wide)
+		{
+			constexpr float Step = static_cast<float>(SidleStep), Lifts = 0.07f;
+			for (const int Side : { 0, 1 })
+			{
+				const char* const Names[] = { Side ? "thigh_r" : "thigh_l", Side ? "calf_r" : "calf_l", Side ? "foot_r" : "foot_l" };
+				const int Thigh = S.BoneIndex(Names[0]), Shin = S.BoneIndex(Names[1]), Foot = S.BoneIndex(Names[2]);
+				if (Thigh < 0 || Shin < 0 || Foot < 0) return;
+				auto At = [&S, Bones](int Bone) { return Bones[Bone].Point(S.Bones[static_cast<size_t>(Bone)].Head); };
+				Vec3 Hip = At(Thigh);
+				const Vec3 Knee = At(Shin), Ankle = At(Foot);
+				auto Far = [](const Vec3& A, const Vec3& B) { return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z)); };
+				auto Way = [&Far](const Vec3& A, const Vec3& B)
+				{
+					const float L = std::max(1e-5f, Far(A, B));
+					return Vec3 { (B.X - A.X) / L, (B.Y - A.Y) / L, (B.Z - A.Z) / L };
+				};
+				const float Upper = Far(Hip, Knee), Lower = Far(Knee, Ankle);
+				// (the share of the step this foot has been in the air, and where it is beside where it stands)
+				const float Air = std::clamp(Side ? U * 2.f : U * 2.f - 1.f, 0.f, 1.f);
+				const Vec3 To { Ankle.X, Ankle.Y + (Side ? Wide : -Wide) + Step * (Ease(Air) - U), Ankle.Z + Lifts * std::sin(0.5f * Tau * Air) };
+				Hip.Z -= Down;
+				const float Reach = std::min(Far(Hip, To), 0.999f * (Upper + Lower));
+				const Vec3 Leg = Way(Hip, To);
+				const float Along = (Upper * Upper - Lower * Lower + Reach * Reach) / (2.f * Reach), Out = std::sqrt(std::max(0.f, Upper * Upper - Along * Along));
+				// (his knee goes out over his toes: ahead and a little to its own side, square to the line of the leg)
+				Vec3 Bend { 1.f, Side ? 0.25f : -0.25f, 0.f };
+				const float On = Bend.X * Leg.X + Bend.Y * Leg.Y + Bend.Z * Leg.Z;
+				Bend = Way({ 0.f, 0.f, 0.f }, { Bend.X - Leg.X * On, Bend.Y - Leg.Y * On, Bend.Z - Leg.Z * On });
+				const Vec3 Bent { Hip.X + Leg.X * Along + Bend.X * Out, Hip.Y + Leg.Y * Along + Bend.Y * Out, Hip.Z + Leg.Z * Along + Bend.Z * Out };
+				const Vec3 Heel { Hip.X + Leg.X * Reach, Hip.Y + Leg.Y * Reach, Hip.Z + Leg.Z * Reach };
+				auto Lay = [](Xform& Bone, const Xform& Turn, const Vec3& By)
+				{
+					Bone = LandMen::Compose(Turn, Bone);
+					Bone.T[0] += By.X;
+					Bone.T[1] += By.Y;
+					Bone.T[2] += By.Z;
+				};
+				const Vec3 Was { Hip.X, Hip.Y, Hip.Z + Down };
+				Lay(Bones[Thigh], Swing(Was, Way(Was, Knee), Way(Hip, Bent)), { 0.f, 0.f, -Down });
+				Lay(Bones[Shin], Swing(Knee, Way(Knee, Ankle), Way(Bent, Heel)), { Bent.X - Knee.X, Bent.Y - Knee.Y, Bent.Z - Knee.Z });
+				// (his foot flat, and whatever hangs on it)
+				bool bHis[LandMen::MaxBones] = {};
+				for (size_t B = static_cast<size_t>(Foot); B < S.Bones.size(); ++B)
+				{
+					const int Up = S.Bones[B].Parent;
+					bHis[B] = static_cast<int>(B) == Foot || (Up >= 0 && bHis[Up]);
+					if (bHis[B]) Lay(Bones[B], Xform(), { Heel.X - Ankle.X, Heel.Y - Ankle.Y, Heel.Z - Ankle.Z });
+				}
+			}
+			// The rest of him comes down with his hips.
+			bool bLegs[LandMen::MaxBones] = {};
+			for (size_t B = 0; B < S.Bones.size(); ++B)
+			{
+				const int Up = S.Bones[B].Parent;
+				bLegs[B] = static_cast<int>(B) == S.BoneIndex("thigh_l") || static_cast<int>(B) == S.BoneIndex("thigh_r") || (Up >= 0 && bLegs[Up]);
+				if (!bLegs[B]) Bones[B].T[2] -= Down;
+			}
+		}
 		void PoseOf(const LandMen::Soldier& S, Move What, float U, Posed& Out)
 		{
 			const MoveRow& Row = RowOf(What);
@@ -293,12 +377,15 @@ namespace ShipCrew
 				// (a seat has one moment of the oarsman's stroke, his back upright; else the clip once through, or as often as it
 				// fits nearest)
 				const float Turns = Row.bLoops ? std::max(1.f, std::round(Row.Long / std::max(0.1f, Of.Long))) : 1.f;
-				const float Time = What == Move::Sit ? 0.30f * Of.Long : What == Move::Fire ? 0.f : U * Turns * Of.Long;
+				const bool bSidles = What == Move::Sidle || What == Move::SidleLow;
+				const float Time = What == Move::Sit ? 0.30f * Of.Long : What == Move::Fire || bSidles ? 0.f : U * Turns * Of.Long;
 				LandMen::Sample(Of, Time, P);
 			}
 			LandMen::BoneFrames(S, P, Out.Bones);
 			const bool bHangs = What != Move::Sit && What != Move::Climb && What != Move::Slide && What != Move::Plunge && What != Move::Swim && What != Move::Tread;
 			if (bHangs) ArmsOut(S, Out.Bones, 0.12f);
+			if (What == Move::Sidle) Sidles(S, Out.Bones, U, 0.06f, 0.f);
+			else if (What == Move::SidleLow) Sidles(S, Out.Bones, U, 0.36f, 0.07f);
 			const Doing D = DoingAt(What, U);
 			if (D.bHands) LandHands::Put(S, Out.Bones, Xform(), D.Do);
 			Out.Lift = D.Lift;

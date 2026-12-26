@@ -63,6 +63,12 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
+- The wheel stops 40 m from what he looks at. On a ship with a living crew (the row `deckcrew`) one more turn brings him ALONGSIDE
+  her (`SeaDeckEye`): 20 m off her side by the men nearest to where he looked, down to 7 m. There the same hands go along her (A D and
+  the middle drag), up her works (W S), round (Q E) and up and down; he can never come aboard or into her. Turned back past 27 m, or
+  sent elsewhere (a glide, the film, a ride), he is off her again. He swings over where the way is open, else it is a cut. Beside a
+  ship the quiet runs at the battle's own pace, not at eight times it (`Desk::Beside`), and N leaves her. Over the open sea, and with the
+  row off, nothing of this is there.
 - The view keeps above the ships it passes. The wheel can bring it in or out past several of them in a second, so it looks two
   seconds along its own way and climbs before the first of them stands under it (SeaLiveEye `ClimbBy`); Tools/sea_live plays a
   whole battle of nothing else (manner "throw").
@@ -231,9 +237,10 @@ command my ships"), and off again with a note if the Mac's run shows it wrong or
 that has it off. `-TheaterSeaLive=<file>` opens a battle of his own straight from the
 command line (the file: `TC.customSeaStart`'s spec as JSON), `-TheaterSeaLiveDrive=<file>` plays it by itself, step by step
 (`Battle/SeaLiveDrive.h`), and `-TheaterSeaLivePictures=<folder>` says where its pictures go (`Saved/SeaLive`). Paths are the
-project folder's or whole ones. Five such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
-`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets), carriers, skip (the key N) and
-orders (the row `seaorders`: BROADSIDE, every big gun on one ship, a place held under way).
+project folder's or whole ones. Six such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
+`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets), carriers, skip (the key N),
+orders (the row `seaorders`: BROADSIDE, every big gun on one ship, a place held under way) and aboard (the row `seaaboard`: the film camera
+among the sailors, watched without an order).
 
 Where every ship fires at once (with the row `seaorders` more often), light shells far from the eye leave six of the fourteen
 standing columns of water free (`SeaShow::ColumnRoom::BigKept`): before, a cruiser's or a battleship's salvo could fall beside

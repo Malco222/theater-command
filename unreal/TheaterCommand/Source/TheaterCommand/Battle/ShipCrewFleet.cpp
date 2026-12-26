@@ -68,7 +68,7 @@ namespace ShipCrew
 			const double Len = Long(Ahead);
 			Ahead = Len > 1e-4 ? Place { Ahead.X / Len, Ahead.Y / Len, Ahead.Z / Len } : Place { 1.0, 0.0, 0.0 };
 			Stance S;
-			S.At = On.Point(Mine);
+			S.At = On.Point(M.Kick != 0.0 ? Plus(Mine, Ahead, -M.Kick) : Mine);
 			S.Ahead = On.Way(Ahead);
 			S.Up = On.Way(Up);
 			S.Tall = M.Tall;
@@ -163,6 +163,25 @@ namespace ShipCrew
 		return It != Ships.end() && std::any_of(It->second.Told.begin(), It->second.Told.end(), [](const Happening& H) { return H.What == Happening::Is::Lose; });
 	}
 
+	void Fleet::Burns(int Id, std::vector<double>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end()) return;
+		for (const Happening& H : It->second.Told)
+			if (H.What == Happening::Is::Strike && H.Hard >= 2.0) Out.push_back(H.Along * It->second.Her->Long);
+	}
+
+	bool Fleet::AtRail(int Id, int Side, std::vector<double>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		for (const Man& M : It->second.Men.Men())
+			if (M.State == Man::Is::AtRail && M.Side == Side) Out.push_back(M.At.X);
+		return true;
+	}
+
 	void Fleet::Fights(int Id, bool bFires)
 	{
 		const auto It = Ships.find(Id);
@@ -186,6 +205,25 @@ namespace ShipCrew
 		if (Her.Men.Begun()) return Her.Men.At(Gun);
 		// (not seen yet: her men are where her modeller stood them, unless she is lost)
 		return Lost(Id) || static_cast<size_t>(Gun) >= Her.Her->AtGuns.size() ? 0 : Her.Her->AtGuns[static_cast<size_t>(Gun)];
+	}
+
+	bool Fleet::AtGun(int Id, int Gun, std::vector<GunHand>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		const Aboard& Her = It->second;
+		if (Gun < 1 || Lost(Id)) return true;
+		for (const Man& M : Her.Men.Men())
+		{
+			if (M.State != Man::Is::AtPost || M.Post < 0 || Her.Her->Posts[static_cast<size_t>(M.Post)].Gun != Gun) continue;
+			GunHand H;
+			H.Feet = MineOf(M, Her.How, H.Facing);
+			H.bSits = M.Now == Move::Sit;
+			H.Head = static_cast<double>(M.Tall) * (H.bSits ? 1.16 : M.Now == Move::Sidle ? 1.57 - 0.27 * M.Low : 1.64);
+			Out.push_back(H);
+		}
+		return true;
 	}
 
 	void Fleet::Begin(double Now, const Eye& From)
@@ -289,6 +327,7 @@ namespace ShipCrew
 			// (the blows before that are long over; that she was lost is not)
 			while (Her.Played < Her.Told.size() && Her.Told[Her.Played].At < From && Her.Told[Her.Played].What == Happening::Is::Strike) ++Her.Played;
 		}
+		Her.Men.Lay(Her.How.Guns);
 		while (Her.Clock < Now)
 		{
 			const double To = std::min(Now, Her.Clock + Slice);
@@ -544,7 +583,9 @@ namespace ShipCrew
 					continue;
 				}
 				const Stance S = StandsAt(M, Mine, Facing, On);
-				Put(Out, Count, Her.Of, M.For, M.Seed, false, S, bSame ? &Kept.Last : nullptr);
+				// (set down elsewhere at once, about a gun that is laid anew at a film's cut: he has not raced there)
+				const bool bSet = bSame && std::hypot(Mine.X - Kept.Mine.X, Mine.Y - Kept.Mine.Y) > 0.4 + 10.0 * Dt;
+				Put(Out, Count, Her.Of, M.For, M.Seed, false, S, bSame && !bSet ? &Kept.Last : nullptr);
 				Kept.Last = S;
 				Kept.Mine = Mine;
 				Kept.Group = M.Group;

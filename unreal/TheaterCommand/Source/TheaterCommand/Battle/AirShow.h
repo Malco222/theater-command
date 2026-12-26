@@ -284,6 +284,8 @@ namespace AirShow
 		            //   (MarkGunBase plus the piece's id), At (its muzzle), Aim (where it is laid: short of the lead), Vel
 		            //   (none: it stands), What (the kit's air_guns row, cannon20), Rate (rounds a minute), Mv; a GunStop with
 		            //   its Key when the burst ends
+		GunLay,     // (SetGunLays) a ship's light gun's crew on an aircraft and not firing, or waiting for one: Key (its stream),
+		            //   At (its muzzle), Aim (the aircraft)
 	};
 	/** The column's light flak streams' keys (MarkGun): above every aircraft's guns' (a craft's key times 64) and below
 	 * the ships' streams (ShipGuns::StreamBase, 1 << 27), so a MarkGun key is never a ship's (ShipGuns::IsStream). */
@@ -1573,6 +1575,9 @@ namespace AirShow
 		double DropDueOf(int Key) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
+		/** The ships on whose models the scene turns the light guns: it is told whom each of those follows while it does not fire
+		 * (GunLay; ShipGuns::Gunnery::LaysOn). None by default, and nothing else changes with it. */
+		void SetGunLays(const std::vector<int>& Of) { Gunners.LaysOn = Of; }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud
 		 * test's trace); and a last line, "# strike on" or "# strike off", with what holds it. */
 		std::string Describe() const;

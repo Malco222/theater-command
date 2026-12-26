@@ -48,6 +48,7 @@ struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
 namespace DeepSound { struct Choice; }
 namespace SeaGrand { class Body; }
+namespace SeaAboard { class Men; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -503,6 +504,11 @@ private:
 	TSharedPtr<SeaGrand::Body> GrandBody;
 	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
 	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	/** And filmed among her men (-TheaterSeaAboard=1, only with GrandBody and bDeckCrew; Battle/SeaAboard.h): beside a light gun's
+	 * crew while it fires, and off the rail of a ship going down as they go over it. What the film camera asks of the ships as
+	 * they are drawn. Null: no such shots. */
+	TSharedPtr<SeaAboard::Men> FilmMen;
+	void BoardShips();
 	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
 	 * that no cut comes of it). */
 	FRotator GrandFacing(double BattleT);
@@ -510,6 +516,9 @@ private:
 	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
 	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
 	bool bLightGuns = false;
+	/** And those guns turn and lift after the aircraft they fire at (the same words; -TheaterSeaGunsTurn=1, only with bLightGuns and
+	 * the finer ships: AAirStage::SetGunsTurn, Battle/ShipGunMounts.h). Off: they lie as the model was built. */
+	bool bGunsTurn = false;
 	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
@@ -763,6 +772,9 @@ private:
 	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
 	void LiveNote(const SeaShow::Show& Show, double BattleT);
 	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
+	/** The camera has just cut (only with GrandBody): the ships, their guns and their men as they are to be seen from there, in
+	 * this same picture; and a gun it goes to is on its plane already. */
+	void LiveCut(double BattleT);
 	void DriveLive(double BattleT);
 	void ShowLiveScreen();
 	void TakeLiveHands();
