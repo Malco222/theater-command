@@ -71,6 +71,8 @@ namespace ShipCrew
 
 		bool Good() const { return Cols > 0 && Rows > 0; }
 		int At(double X, double Y) const;         // the cell, -1 off her
+		int Column(double X) const { return static_cast<int>(std::floor((Ahead0 - X) / Cell + 0.5)); } // (she may have none so far off)
+		int RowOf(double Y) const { return static_cast<int>(std::floor((Side0 - Y) / Cell + 0.5)); }
 		Place Middle(int Which) const;
 		bool Stands(int Which) const { return Which >= 0 && Up[static_cast<size_t>(Which)] > Nothing; }
 		bool Open(int Which) const { return Which >= 0 && (Tight.empty() || Tight[static_cast<size_t>(Which)] == 0); }
