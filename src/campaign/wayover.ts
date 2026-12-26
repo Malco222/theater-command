@@ -334,6 +334,12 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   // (What his staff knows of the enemy is one picture for every beach he can see, so it is drawn once for all that are weighed.)
   let picture: PlayersEye | null | undefined;
   const eyeAt = (b: Region): PlayersEye | null => (sight[b.id] > 0 ? (picture === undefined ? (picture = playersEye(g, me, b, told)) : picture) : playersEye(g, me, b, told));
+  // (The second night of whole campaigns, 26 December 2026: Japan, at war with Britain in Burma, was told to gather five corps
+  // at Stettin for a landing in the Highlands, and its carriers went down in the North Sea.) An ally's harbour that his men
+  // reach only by a voyage of months is no way to an enemy whose ground his army already stands beside.
+  const roundTheWorld = (q: { q: Region; force: WayCorps[] }): boolean => q.q.ctrl !== me && q.q.id !== plan?.from.id && q.force.length > 0 && q.force.every((w) => w.by === 'sea' && w.months >= WAYOVER.voyage);
+  const met = new Map<string, boolean>();
+  const meets = (foe: string): boolean => { let v = met.get(foe); if (v === undefined) met.set(foe, v = g.corps.some((c) => fit(c) && g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === foe))); return v; };
   const out: WayOver[] = [];
   for (const foe of foes) {
     if (out.length >= 2 && foe !== his) continue;
@@ -347,7 +353,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     type Row = { kind: 'home' | 'step'; q: { q: Region; force: WayCorps[]; months: number }; b: Region; hops: number; look: NonNullable<ReturnType<typeof lookAcross>>; s: number };
     const rowsFor = (kind: 'home' | 'step', beaches: { b: Region; hops: number }[]): Row[] => {
       const rows: Row[] = [];
-      for (const q of quays.values()) for (const { b, hops } of beaches) {
+      for (const q of quays.values()) if (!(roundTheWorld(q) && meets(foe))) for (const { b, hops } of beaches) {
         // (Of two harbours the one with the stronger force: seven divisions at Kuskokwim had no fair chance at Sendai in January 1944, twelve at Adak had.)
         const heavy = Math.min(1, q.force.reduce((n, w) => n + strength(w.c), 0) / (2 * WAYOVER.force));
         const look = lookAcross(g, me, q.q, b, null);

@@ -118,6 +118,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'oil-low', k: '^page:oil$', t: '^OIL RUNS OUT ', key: 'warning', by: 'there', why: '{t}.' },
   { id: 'supplies-out', k: '^page:supplies$', t: 'EMPTY$', key: 'warning', by: 'there', why: '{t}.' },
   { id: 'supplies-low', k: '^page:supplies$', t: '^SUPPLIES RUN OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up to save oil can sail again: no month waits for it, and it is told once.
+  { id: 'laid-up', k: '^page:oil$', t: ' CAN SAIL AGAIN$', key: null, by: 'title', why: '', told: '{t}.' },
   { id: 'stores-year', k: '^page:(oil|supplies)$', t: '', key: null, by: 'title', why: '', told: '{t}, at this rate.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },
@@ -143,6 +145,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
   // a run the month it comes, and not again while it stands, whichever provinces they are.
+  // (The second night of whole campaigns, 26 December 2026; lastblow.ts.) One march that ends a war stops a run the month it can be made.
+  { id: 'last-blow', k: '^(page:moves$|siege:)', t: ' ENDS (THE|A) WAR( WITH |$)', key: 'list', by: 'title', why: '{t}.' },
   { id: 'open-ground', k: '^page:moves$', t: '(^A PROVINCE LIES| PROVINCES LIE) OPEN$', key: 'list', by: 'there', why: '{t}.' },
   // (The sixth round, goodattacks.ts.) What his armies could take is an offer that stands for as long as the war does: it stops no run.
   { id: 'strikes', k: '^page:moves$', t: '^GROUND YOU COULD TAKE', key: null, by: 'there', why: '' },

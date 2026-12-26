@@ -159,9 +159,18 @@ export function ringMonth(s: Game, take: (ids: number[], to: number) => Walked):
   return { note: did.note, region: x.at, corps: did.went.map((c) => c.id) };
 }
 
-/** How a siege that does bite stands, for the row YOU BESIEGE; '' where the ring is open. */
-export function storesWords(v: Pick<SiegeView, 'closed' | 'left' | 'inside' | 'bySea'>): string {
-  if (v.bySea) return 'Ships still bring it food, and it cannot be starved while they do. ';
+/** A town that is fed by ships or across a lake, however close the ring: no waiting takes it. */
+export const stillFed = (v: Pick<SiegeView, 'bySea' | 'byBook'>): boolean => v.bySea || v.byBook;
+
+/**
+ * How a siege that does bite stands, for the row YOU BESIEGE; '' where the ring is open. A town fed by ships is told in the
+ * words of its own card, with the sea to close (whole campaigns, the second night, 26 December 2026: "it cannot be starved while
+ * they do. Starve it out, or storm it" stood sixteen months over Oslo, thirteen over Canton and eleven over Tobruk).
+ */
+export function storesWords(v: Pick<SiegeView, 'closed' | 'left' | 'inside' | 'bySea'> & { lines?: string[] }, noFleet = false): string {
+  if (v.bySea) return `${v.lines?.find((l) => l.startsWith('Ships still reach the harbour')) ?? 'Ships still bring it food, and it cannot be starved while they do.'}${noFleet ? ' You have no fleet to do that, so only a storm takes it.' : ''} `;
+  const lake = v.lines?.find((l) => l.startsWith('Food still comes in across the lake'));
+  if (lake) return `${lake} `;
   if (!v.closed) return '';
   return v.left > 0 ? `It is shut in, and its stores last ${v.left === 1 ? 'one more month' : `${inWords(v.left)} more months`}. ` : v.inside ? 'Its stores are gone, and the garrison is starving. ' : 'Its stores are gone, and it is about to give in. ';
 }

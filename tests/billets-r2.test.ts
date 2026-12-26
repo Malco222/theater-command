@@ -221,4 +221,15 @@ describe('a country the computer runs', () => {
       expect(whyNoPlace(g, nat, 'inf', 3)).toBe(null);
     }
   }, 60_000);
+  // (The second night of whole campaigns, 26 December 2026: Belgium fought on from the Congo and read for nine months that
+  // "every province of Belgium holds five corps", with Brussels German and the Congo empty but for one harbour.)
+  it('hears where new corps form, where that is one place', () => {
+    start();
+    TC().start({ human: 'SVK', view: 'grand', seed: 1, world: true, ship: SHIP });
+    const g = game(), at = g.regions.filter((r) => canRaise(g, 'SVK', r));
+    expect(at).toHaveLength(1);
+    for (let k = homePlaces(g, 'SVK').free; k > 0; k--) addCorps(g, 'SVK', `${40 + k} Corps`, 'inf', 5, at[0].id, {});
+    for (const c of g.corps) if (c.nat === 'SVK') c.divs = 5;
+    expect(whyNoPlace(g, 'SVK', 'inf', 1)).toMatch(new RegExp(`^No room for it: new corps form at ${townName(at[0])} alone, and it holds five, those on order counted\\. March a corps away from there first`));
+  }, 120_000);
 });

@@ -73,5 +73,9 @@ describe('a siege that does not bite', () => {
     expect(storesWords({ closed: true, left: 0, inside: 2, bySea: false })).toBe('Its stores are gone, and the garrison is starving. ');
     expect(storesWords({ closed: true, left: 2, inside: 0, bySea: true })).toBe('Ships still bring it food, and it cannot be starved while they do. ');
     expect(storesWords({ closed: false, left: 2, inside: 0, bySea: false })).toBe('');
+    // (Sixteen months over Oslo the row said that it could not be starved, and to starve it out: the town's own card names the sea to close.)
+    const lines = ['Its own guard.', 'Ships still reach the harbour by the Skagerrak: the town cannot be starved while they do. A fleet at sea there, strong enough to close that water to them, starts its stores running down.'];
+    expect(storesWords({ closed: true, left: 2, inside: 0, bySea: true, lines })).toBe(`${lines[1]} `);
+    expect(storesWords({ closed: true, left: 2, inside: 0, bySea: true, lines }, true)).toBe(`${lines[1]} You have no fleet to do that, so only a storm takes it. `);
   });
 });
