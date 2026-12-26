@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 22f456412 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 751f64e37 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78233,6 +78233,10 @@
     }
     return false;
   }
+  function callAnew(g2, l) {
+    const x = askOf(g2, l.nat, (l.call ?? 100) / 100, true);
+    return x?.kind === "goods" ? x : null;
+  }
   function askWords(g2, x) {
     if (x.kind === "goods") return `If your army cannot come, send me ${goodsWords(x.good, x.amt)} a month for ${x.months} months`;
     if (x.kind === "lend") return `Send me ${x.n === 1 ? "a corps" : `${x.n} corps`} at ${at(g2, x.at)} by ${monthName(x.by)}`;
@@ -79535,10 +79539,7 @@
     const turn2 = g2.turn + 1;
     for (const nat of owed ? [owed.to] : alliesOf(g2).slice(0, 3).sort((a, b) => monthly(g2, a, g2.turn, "pen") - monthly(g2, b, g2.turn, "pen"))) {
       if (!allied(g2, me, nat) || !owed && openPledges(g2, nat).length) continue;
-      const sent = owed ? Math.max(0, ...B3.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === "goods").map((x) => x.amt ?? 0)) : 0;
-      const now2 = !!owed && (!!owed.back || out !== null), left2 = out !== null ? Math.min(M2.goods.months, out - turn2) : void 0;
-      const most = sent && left2 ? Math.floor(sent * M2.goods.months / left2) : sent;
-      const asks2 = wantsOfYou(g2, nat, !!owed && (owed.last - g2.turn <= L3.settle || now2), owed ? { fair: L3.fair, amt: most || void 0, sure: now2, months: left2 } : void 0);
+      const asks2 = owed ? favorAsks(g2, owed, turn2) : wantsOfYou(g2, nat);
       for (const ask of asks2) {
         if (owed) {
           put3(g2, { id: B3.next++, nat, turn: turn2, until: turn2 + L3.wait, asks: [ask], gives: [], due: 1 });
@@ -79548,6 +79549,40 @@
         if (!give) continue;
         put3(g2, { id: B3.next++, nat, turn: turn2, until: turn2 + L3.wait, asks: [ask], gives: [give] });
         return;
+      }
+    }
+  }
+  function favorAsks(g2, owed, turn2) {
+    const B3 = council(g2), L3 = M2.letters, out = leavingIn(g2);
+    const sent = Math.max(0, ...B3.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === "goods").map((x) => x.amt ?? 0));
+    const now2 = !!owed.back || out !== null, left2 = out !== null ? Math.min(M2.goods.months, out - turn2) : void 0;
+    const most = sent && left2 ? Math.floor(sent * M2.goods.months / left2) : sent;
+    return wantsOfYou(g2, owed.to, owed.last - g2.turn <= L3.settle || now2, { fair: L3.fair, amt: most || void 0, sure: now2, months: left2 });
+  }
+  function lettersArrive(g2) {
+    const B3 = g2.council, me = g2.human;
+    if (!meetingOn(g2) || !me || !B3?.letters?.length) return;
+    for (const l of B3.letters) {
+      if (l.turn !== g2.turn || !(l.call || l.due) || !letterStands(g2, l) || !placeGone(g2, l)) continue;
+      let ask = null;
+      if (l.call) ask = callAnew(g2, l);
+      else {
+        const owed = B3.pledges.find((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat);
+        if (!owed) continue;
+        const had = owed.back;
+        owed.back = 1;
+        ask = favorAsks(g2, owed, l.turn).find((x) => x.kind === "goods") ?? null;
+        if (!ask && !had) delete owed.back;
+      }
+      if (!ask) continue;
+      l.asks = [ask];
+      const head = theWords(`A letter from ${The2(g2, l.nat)}`);
+      for (let i = g2.headlines.length - 1; i >= 0 && g2.headlines[i].turn >= g2.turn - 1; i--) {
+        const h = g2.headlines[i];
+        if (h.nat !== l.nat || h.head !== head) continue;
+        h.text = theWords(`${Name2(g2, l.nat)} writes to you: "${letterWords(g2, l)}" Answer it under DIPLOMACY.`);
+        delete h.region;
+        break;
       }
     }
   }
@@ -160875,6 +160910,7 @@
       while (s.phase > 0 && !s.human) stepAI(s);
     }
     if (humanUp(s)) beginHuman(s);
+    if (humanUp(s)) lettersArrive(s);
     aimsTend(s);
     if (!lost && s.human && !s.nations[s.human].alive) {
       const late = s.human;
