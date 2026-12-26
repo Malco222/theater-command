@@ -483,12 +483,13 @@ export function promises(g: Game, most = 7): TablePromise[] {
     const troops = v.kind === 'hold' || v.kind === 'lend', there = troops ? M.standing(g, v) : 0, fell = troops && !v.end && !allied(g, me, fieldCtrl(g, g.regions[v.at!]));
     // (Troops to bring are due in the month they were promised for, the month a call's letter names; LATE after it, and judged at the last.)
     // (A favor he owed, once it is settled: saying yes to what was asked for it is not yet his word kept. The promise he gave for it is, in a row of its own.)
+    // (And goods sent back, paid ahead for a promise that fell away: a debt paid, and nobody's word kept.)
     const owed = v.kind === 'favor' && mine && !!v.end;
-    const badge = owed && v.end === 'kept' ? 'CALLED IN' : v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' || gone ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met && !troops && v.kind !== 'ground' ? 'DONE' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.kind === 'lend' ? v.first : v.last).toUpperCase()}`;
-    const tone: Tone = (owed && v.end === 'kept') || gone ? 'dim' : v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
+    const badge = owed && v.end === 'kept' ? 'CALLED IN' : v.refund && v.end === 'kept' ? 'SENT BACK' : v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' || gone ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met && !troops && v.kind !== 'ground' ? 'DONE' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.kind === 'lend' ? v.first : v.last).toUpperCase()}`;
+    const tone: Tone = (owed && v.end === 'kept') || (v.refund && v.end === 'kept') || gone ? 'dim' : v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
     const buttons: TableButton[] = [];
     if (!v.end && !gone && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
-    if (!v.end && !gone && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));
+    if (!v.end && !gone && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, v.refund ? 'It paid you this for a promise that fell away: keeping it breaks your word.' : its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));
     if (!v.end && !gone && mine && v.kind === 'ground' && g.regions[v.at!].ctrl === me) buttons.push(btn('Hand it over', `table:give:${v.id}`, `${nm(g, v.to, true)} takes over ${at(g, v.at!)}.`));
     if (v.at !== undefined) buttons.push(btn('Look', `table:look:${v.at}`, 'Looks at the place on the map.'));
     return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${nm(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === 'kept' ? ' It asked, and you agreed.' : v.end === 'broken' ? ' It asked, and you turned it down.' : ''}` : `${M.pledgeWords(g, v)}.`}${v.kind === 'land' && !v.end && !gone ? ` ${M.landingNow(g, v)}` : ''}${gone ? '' : favorNote(g, v)}`, why: v.end === 'broken' && v.why ? v.why : gone ? goneWhy(g, who) : v.end === 'off' && v.why ? v.why : '', buttons };
@@ -637,15 +638,26 @@ function pressed(g: Game, act: string, up: boolean): TableView {
 }
 
 type ListRow = { k: string; t: string; tip: string; /** 1 amber: the list draws it above its plain rows. */ tone?: number };
+/**
+ * A row's title in the room the chief's list has for one, 34 letters like its other rows: the first wording that fits,
+ * or else the last. (A pretend Britain, 26 December 2026: "YOU CANNOT PAY SOVIET UNION THIS MONTH", four letters too
+ * wide and without the country's article.)
+ */
+const LIST_WIDE = 34;
+const fit = (...forms: string[]): string => (forms.find((t) => t.length <= LIST_WIDE) ?? forms[forms.length - 1]).toUpperCase();
 /** The row on the to-do list: an ally's letter waits for an answer this month, a place he promised is his to hand over, or money he promised is not in his treasury. */
 export function tableRow(g: Game): ListRow | null {
   if (!M.meetingOn(g) || g.human === null) return null;
   const l = M.lettersNow(g)[0], m = T.meetingNow(g);
   if (m) return { k: 'page:table:meet', t: 'YOUR ALLIES ARE AT THE TABLE', tip: 'You left the meeting before anybody shook hands. They wait until the month ends.' };
-  if (l?.call && !M.askGone(g, l)) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
-  if (l) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
+  if (l?.call && !M.askGone(g, l)) return { k: 'page:table:book', t: fit(`${nm(g, l.nat)} calls on you`, `${bare(g, l.nat)} calls on you`), tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
+  if (l) return { k: 'page:table:book', t: fit(`${nm(g, l.nat)} writes to you`, `${bare(g, l.nat)} writes to you`), tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
-  if (v) return { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` };
+  if (v) {
+    // (Where the place does not fit beside the ally's name the row says "ground", and its tip names the place.)
+    const place = at(g, v.at!), t = fit(`You owe ${nm(g, v.to)} ${place}`, `You owe ${bare(g, v.to)} ${place}`, `You owe ${nm(g, v.to)} ground`, `You owe ${bare(g, v.to)} ground`);
+    return { k: 'page:table:book', t, tip: `You promised it${t.endsWith(place.toUpperCase()) ? '' : ` ${place}`}. Hand it over by ${M.monthName(v.last)}, or your word is broken.` };
+  }
   return payRow(g);
 }
 /**
@@ -653,7 +665,7 @@ export function tableRow(g: Game): ListRow | null {
  * the first he heard of it was the news a month on, "Nothing went to France this month: the treasury did not have it."
  * His promises are paid in the order he gave them, each from what the ones before it leave. One that waits for the
  * ally's part, or whose way is shut, takes nothing this month. After a month missed the row is amber: the next one
- * breaks his word.
+ * breaks his word. Money he sends back, an ally having paid ahead for a promise of his that fell away, is owed the same way.
  */
 function payRow(g: Game): ListRow | null {
   if (!M.meetingOn(g) || g.human === null) return null;
@@ -661,7 +673,7 @@ function payRow(g: Game): ListRow | null {
   let left = had;
   for (const x of M.openPledges(g, g.human)) {
     if (x.kind !== 'goods' || x.good !== 'pp' || x.then || !M.wayOpen(g, g.human, x.to)) continue;
-    if (left < x.amt!) return { k: 'page:table:book', t: `YOU CANNOT PAY ${bare(g, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${M.goodsWords('pp', x.amt!)} a month, and your treasury holds ${M.goodsWords('pp', Math.max(0, left)).replace(' in money', '')}${left < had ? ' after your other promises' : ''}. Nothing goes if it is still short when the month ends. ${x.late ? 'You missed a month already: a second breaks your word.' : 'Miss it twice and your word is broken.'}`, ...(x.late ? { tone: 1 } : {}) };
+    if (left < x.amt!) return { k: 'page:table:book', t: fit(`You cannot pay ${nm(g, x.to)} this month`, `You cannot pay ${nm(g, x.to)}`, `You cannot pay ${bare(g, x.to)}`), tip: `${x.refund ? `You owe it back ${M.goodsWords('pp', x.amt!)}${x.months === 1 ? '' : ' a month'}` : `You promised it ${M.goodsWords('pp', x.amt!)} a month`}, and your treasury holds ${M.goodsWords('pp', Math.max(0, left)).replace(' in money', '')}${left < had ? ' after your other promises' : ''}. Nothing goes if it is still short when the month ends. ${x.late ? 'You missed a month already: a second breaks your word.' : 'Miss it twice and your word is broken.'}`, ...(x.late ? { tone: 1 } : {}) };
     left -= x.amt!;
   }
   return null;

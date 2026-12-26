@@ -334,10 +334,14 @@ function helpMonth(g: Game): void {
   const me = g.human!, H = NAME.help, B = nameBook(g);
   if ((B.helped !== undefined && g.turn - B.helped < H.gap) || friendNeed(g, me) < H.from) return;
   let best: { nat: string; x: PledgeTerm; v: number } | null = null;
+  // (Nor one he wronged of late, friend though it still counts him: a pretend Germany read "You broke your word to Japan",
+  // and the month after "Japan stands by you: it sends you 700 in money a month for 3 months, and asks nothing for it. You
+  // kept your word to it, twice." Anything he did to it that is worse than a polite no keeps its gifts at home a while.)
+  const sore = (nat: string): boolean => B.deeds.some((d) => g.turn - d.turn < H.sore && NAME.deeds[d.kind].to < NAME.deeds.declined.to && !!d.to?.includes(nat));
   for (const nat of alliesOf(g)) {
     // (Nor one whose goods could not reach him: a pretend Norway read "The Soviet Union stands by you: it sends you 1,500
     // in money a month", nothing came, and two months later "no road or sea lane is open. Its promise falls away".)
-    if (regardOf(g, nat) !== 'friend' || needOf(g, nat) >= H.from || !wayOpen(g, nat, me)) continue;
+    if (regardOf(g, nat) !== 'friend' || needOf(g, nat) >= H.from || sore(nat) || !wayOpen(g, nat, me)) continue;
     for (const good of ['pp', 'oil', 'sup'] as const) {
       const most = canSend(g, nat, good), amt = Math.min(most, Math.max(2, Math.round(most * H.share * 4))), v = amt >= 1 ? goodsWorth(g, me, good, amt, H.months) : 0;
       if (v > (best?.v ?? 0)) best = { nat, x: { kind: 'goods', good, amt: Math.floor(amt), months: H.months }, v };

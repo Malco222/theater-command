@@ -22,7 +22,7 @@ import * as A from '../src/campaign/allycalls';
 import * as Far from '../src/campaign/far';
 import * as Opening from '../src/campaign/opening';
 import * as Trade from '../src/campaign/trade';
-import type { AllyLetter, BattleReport, Game, Pledge, PledgeTerm } from '../src/campaign/types';
+import type { AllyLetter, BattleReport, Deed, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { tableAct, tableRow, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
@@ -530,6 +530,19 @@ describe('Your word follows you: allies who notice', () => {
       expect(stood(open)[0]).toMatch(/^Germany sends you .* a month for 3 months, and asks nothing for it\./);
       expect(open.goodname!.helped).toBe(open.turn);
       expect(M.openPledges(open, 'GER')).toMatchObject([{ kind: 'goods', to: 'ITA', met: 1 }]);
+      // Nor does an ally he wronged of late send him gifts, friend though it still counts him. (A pretend Germany read
+      // "You broke your word to Japan", and the month after "Japan stands by you ... You kept your word to it, twice.")
+      const sent = (deed: Deed): number => {
+        const h = clone(g);
+        h.goodname!.deeds.push(deed);
+        A.callMonth(h);
+        return stood(h).length;
+      };
+      const now = g.turn, sore = N.NAME.help.sore;
+      expect(sore).toBe(8);
+      expect([sent({ kind: 'broke', turn: now - 1, to: ['GER'] }), sent({ kind: 'silent', turn: now - sore + 1, to: ['GER'] }), sent({ kind: 'refused', turn: now, to: ['GER'] })]).toEqual([0, 0, 0]);
+      // (A word broken long ago, a polite no, a word kept, and a word broken to somebody else change nothing.)
+      expect([sent({ kind: 'broke', turn: now - sore, to: ['GER'] }), sent({ kind: 'declined', turn: now, to: ['GER'] }), sent({ kind: 'kept', turn: now, to: ['GER'] }), sent({ kind: 'broke', turn: now, to: ['FRA'] })]).toEqual([1, 1, 1, 1]);
     } finally { for (const x of spies) x.mockRestore(); }
   });
   it('where large members of his alliance are at war with none of his enemies, the page says they are not counted', () => {

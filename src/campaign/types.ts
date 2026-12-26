@@ -406,6 +406,8 @@ export interface Pledge {
   back?: 1;
   /** Money an ally promised him: the month's payment, set aside as its month opened, before it spent on anything else (meeting.ts reweigh). It is sent from here as the month closes, and is back in its treasury when the promise ends. */
   aside?: number;
+  /** Goods sent back: they were paid ahead for a promise that fell away by nobody's fault (meeting.ts judge). Sent back, nobody's record is the better for it; not sent back, it is a broken word like any other, and an ally never weighs it again. */
+  refund?: 1;
   end?: 'kept' | 'broken' | 'off';
   ended?: number;
   why?: string;

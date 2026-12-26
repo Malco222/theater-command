@@ -449,6 +449,28 @@ describe('War meetings: allies write too', () => {
     expect(openPledges(g, 'FRA').length).toBe(1);
     expect(openPledges(g, 'UK').length).toBe(1);
   });
+  it('an ally offers a blow somewhere else before one on the very place it asks him to attack, and says so where it has no other', () => {
+    // (A pretend Germany, 26 December 2026, read Romania's "Attack Moldavia in September, and I will attack Moldavia in
+    // October": a blow that is worth something to him only where his own fails.)
+    const g = war(true, true), saar = id(g, 'Saar'), baden = id(g, 'Baden');
+    expect(M.placesFor(g, 'FRA', 'strike', 3)).toEqual([saar, baden]);
+    const ask: PledgeTerm = { kind: 'strike', at: saar, enemy: 'GER', by: g.turn + 2 };
+    // (France would shake on a blow at the Saar itself for his attack there, the first place on its list. It offers another.)
+    const w = M.weigh(g, 'FRA', [{ ...ask, by: g.turn + 3 }], [ask]);
+    expect([w.stop, !!w.going, w.sum >= 0]).toEqual([null, false, true]);
+    const give = M.wouldGive(g, 'FRA', ask);
+    expect(give).not.toBeNull();
+    expect(give!.at).not.toBe(saar);
+    // (The words, read from France's seat, whose army stands before the Saar.)
+    const f = clone(g);
+    f.human = 'FRA';
+    const words = (gives: PledgeTerm): string => M.letterWords(f, { id: 70, nat: 'UK', turn: f.turn, until: f.turn + 1, asks: [ask], gives: [gives] });
+    const month = M.monthName(g.turn + 2), next = M.monthName(g.turn + 3);
+    expect(words({ kind: 'strike', at: baden, enemy: 'GER', by: g.turn + 3 })).toBe(`Attack the Saar in ${month}, and I will attack Baden in ${next}.`);
+    expect(words({ kind: 'strike', at: saar, enemy: 'GER', by: g.turn + 3 })).toBe(`Attack the Saar in ${month}, and I will attack there too in ${next}.`);
+    expect(words({ kind: 'strike', at: saar, enemy: 'GER', by: g.turn + 2 })).toBe(`Attack the Saar in ${month}, and I will attack there too the same month.`);
+    expect(words({ kind: 'busy', enemy: 'GER', by: g.turn + 3 })).toBe(`Attack the Saar in ${month}, and I will attack Germany in ${next}.`);
+  });
   it('a no costs nothing, but turning down a favor owed is a broken word', () => {
     const g = war(true, true), B = M.council(g);
     B.letters = [{ id: 70, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(g)] }];
@@ -806,6 +828,122 @@ describe('War meetings: allies write too', () => {
     M.judge(kept);
     expect(K.pledges[0].end).toBe('kept');
   });
+  it('money paid ahead for a promise that fell away by nobody\'s fault is sent back, both ways', () => {
+    // (The pretend wars of 26 December 2026: Italy sent Germany 1,000 in money a month for an attack on Arkhangelsk, the
+    // front moved out of Germany's reach, nobody was blamed, and Germany kept the 3,000. Three times running.)
+    const g = war(true, true), at = M.placesFor(g, 'FRA', 'strike')[0];
+    const empty = (x: Game): void => { for (const c of x.regions[at].units) c.dead = true; x.regions[at].units = []; };
+    const goods = { kind: 'goods' as const, good: 'pp' as const, amt: 5, months: 3, deal: 90, made: g.turn - 2, first: g.turn - 2, last: g.turn + 2 };
+    const blow = { kind: 'strike' as const, deal: 90, made: g.turn - 2, first: g.turn, last: g.turn + 2, at, enemy: 'GER' };
+    const paid = (sent: number, who = 'FRA'): Game => {
+      const x = clone(g);
+      M.council(x).pledges = [{ id: 80, by: who, to: 'UK', ...blow }, { id: 81, by: 'UK', to: who, ...goods, sent }];
+      x.nations.UK.pp = 100; x.nations.FRA.pp = 100;
+      // (Britain takes the place first: France's attack falls away, and nobody is blamed.)
+      empty(x); x.regions[at].ctrl = 'UK';
+      return x;
+    };
+    const backOf = (x: Game): Pledge | undefined => x.council!.pledges.find((v) => v.refund);
+    const done = (x: Game, sent = 3): Game => { Object.assign(x.council!.pledges[1], { sent, end: 'kept', ended: x.turn - 1 }); return x; };
+    // He had paid all three months: France sends three months back, from next month on.
+    const all = done(paid(3));
+    M.judge(all);
+    expect(all.council!.pledges.slice(0, 2).map((v) => [v.end, v.sent ?? 0])).toEqual([['off', 0], ['kept', 3]]);
+    expect(backOf(all)).toMatchObject({ by: 'FRA', to: 'UK', kind: 'goods', good: 'pp', amt: 5, months: 3, sent: 0, refund: 1 });
+    expect(backOf(all)!.deal).not.toBe(90);
+    expect(all.headlines[all.headlines.length - 1]).toMatchObject({ head: 'France sends your money back', text: 'France\'s promise to you fell away, and you had paid for it. France sends you back 500 in money a month for 3 months, from next month on.' });
+    expect(M.pledgeWords(all, backOf(all)!)).toBe('Sends back 500 in money a month for 3 months');
+    // (The book of promises says so, and a saved war keeps it.)
+    expect(promises(all).find((r) => r.id === backOf(all)!.id)).toMatchObject({ head: 'FRANCE', badge: '0 OF 3', text: 'Sends back 500 in money a month for 3 months.' });
+    expect(clone(all).council!.pledges.find((v) => v.refund)).toEqual(backOf(all));
+    // Month by month it comes back. France sets each payment aside before it spends on its army, and never weighs it again.
+    const was = all.nations.UK.pp, word = M.wordOf(all, 'FRA');
+    for (let k = 0; k < 3; k++) {
+      all.turn++;
+      all.nations.FRA.pp = 100;
+      M.reweigh(all, 'FRA');
+      expect(backOf(all)!.aside).toBe(5);
+      all.nations.FRA.pp = 0;
+      M.judge(all);
+    }
+    expect([all.nations.UK.pp - was, backOf(all)!.end, backOf(all)!.sent]).toEqual([15, 'kept', 3]);
+    // (A debt paid is nobody's word kept: France's record with him is what it was, and nothing is said of it.)
+    expect(M.wordOf(all, 'FRA')).toEqual(word);
+    expect(promises(all).find((r) => r.id === backOf(all)!.id)).toMatchObject({ badge: 'SENT BACK', tone: 'dim' });
+    expect(all.council!.pledges.filter((v) => v.refund)).toHaveLength(1);
+    // He had paid twice: no third payment goes for an attack that has fallen away, what he still owed falls away with it,
+    // and the two months come back.
+    const two = paid(2);
+    M.judge(two);
+    expect(two.council!.pledges.slice(0, 2).map((v) => [v.end, v.sent ?? 0])).toEqual([['off', 0], ['off', 2]]);
+    expect(two.nations.UK.pp).toBe(100);
+    expect(backOf(two)).toMatchObject({ by: 'FRA', to: 'UK', months: 2, refund: 1 });
+    expect(two.headlines.slice(-2).map((h) => h.text)).toEqual(['France\'s promise to you fell away, and what you promised it in return falls away with it.', 'You had paid for that. France sends you back 500 in money a month for 2 months, from next month on.']);
+    // He had paid once only: the one payment comes back.
+    const one = paid(1);
+    M.judge(one);
+    expect(backOf(one)).toMatchObject({ by: 'FRA', to: 'UK', months: 1, refund: 1 });
+    expect(one.headlines[one.headlines.length - 1].text).toBe('You had paid for that. France sends you back 500 in money next month.');
+    expect(M.pledgeWords(one, backOf(one)!)).toBe('Sends back 500 in money for one month');
+    // He had paid nothing yet, or his money waited for France's part: nothing went, and nothing comes back.
+    const none = paid(0), later = paid(0);
+    later.council!.pledges[1].then = 1;
+    M.judge(none); M.judge(later);
+    expect([backOf(none), backOf(later), none.nations.UK.pp, none.council!.pledges[1].end]).toEqual([undefined, undefined, 100, 'off']);
+    // A word France broke sends nothing back: it is blamed, and that is the risk of paying ahead.
+    const broken = done(paid(3));
+    Object.assign(broken.council!.pledges[0], { end: 'broken', ended: broken.turn });
+    M.judge(broken);
+    expect(backOf(broken)).toBeUndefined();
+    // Nor does a France that has fallen, nor one no road and no sea lane reaches.
+    const fallen = done(paid(3));
+    fallen.nations.FRA.alive = false;
+    M.judge(fallen);
+    expect(backOf(fallen)).toBeUndefined();
+    const shut = done(paid(3)), real = Trade.tradeRoute;
+    const spy = vi.spyOn(Trade, 'tradeRoute').mockImplementation((h, a, b, ctx) => (a === 'FRA' && b === 'UK' ? { way: 'none', seas: [], lost: 0, keeps: 0 } : real(h, a, b, ctx)));
+    try { M.judge(shut); } finally { spy.mockRestore(); }
+    expect(shut.council!.pledges[0].end).toBe('off');
+    expect(backOf(shut)).toBeUndefined();
+
+    // The other way round: France paid him ahead for an attack, and France took the place first. He owes the money back.
+    const his = clone(g);
+    M.council(his).pledges = [{ id: 80, by: 'FRA', to: 'UK', ...goods, sent: 2, months: 2, end: 'kept', ended: his.turn - 1 }, { id: 81, by: 'UK', to: 'FRA', ...blow }];
+    his.nations.UK.pp = 100;
+    empty(his); his.regions[at].ctrl = 'FRA';
+    M.judge(his);
+    const owed = backOf(his)!;
+    expect(owed).toMatchObject({ by: 'UK', to: 'FRA', kind: 'goods', good: 'pp', amt: 5, months: 2, sent: 0, refund: 1 });
+    expect(his.headlines[his.headlines.length - 1]).toMatchObject({ head: 'You owe France its money back', kind: 'event', text: 'Your promise to France fell away, and it had paid you for it. You send back 500 in money a month for 2 months, from next month on. Keep it, and your word is broken.' });
+    his.turn++;
+    const row = promises(his).find((r) => r.id === owed.id)!;
+    expect(row).toMatchObject({ head: 'YOU TO FRANCE', badge: '0 OF 2', text: 'Send back 500 in money a month for 2 months.' });
+    expect(row.buttons.find((b) => b.act === `table:stop:${owed.id}`)).toMatchObject({ label: 'Stop the money', tip: 'It paid you this for a promise that fell away: keeping it breaks your word.' });
+    // (His to-do list warns him before the month ends when his treasury is short of it.)
+    his.nations.UK.pp = 3;
+    expect(tableRow(his)).toEqual({ k: 'page:table:book', t: 'YOU CANNOT PAY FRANCE THIS MONTH', tip: 'You owe it back 500 in money a month, and your treasury holds 300. Nothing goes if it is still short when the month ends. Miss it twice and your word is broken.' });
+    his.nations.UK.pp = 100;
+    expect(tableRow(his)).toBeNull();
+    // Kept back, it is his broken word.
+    const keeps = clone(his);
+    expect(M.stopGoods(keeps, owed.id)).toBeNull();
+    expect([keeps.council!.pledges.find((v) => v.refund)!.end, M.mineTo(keeps, 'FRA')]).toEqual(['broken', [0, 1]]);
+    // Sent back, it earns him nothing: a debt paid is not a word kept.
+    const fra = his.nations.FRA.pp;
+    M.judge(his); his.turn++; M.judge(his);
+    expect([owed.end, owed.sent, his.nations.FRA.pp - fra, M.mineTo(his, 'FRA')]).toEqual(['kept', 2, 10, [0, 0]]);
+    expect(his.council!.pledges.filter((v) => v.refund)).toHaveLength(1);
+    // (France still paying as his promise falls away: its promise falls away too, and what it sent goes back, this month's
+    // payment with it, which had gone before his promise was judged.)
+    const mid = clone(g);
+    M.council(mid).pledges = [{ id: 80, by: 'FRA', to: 'UK', ...goods, sent: 1 }, { id: 81, by: 'UK', to: 'FRA', ...blow }];
+    mid.nations.UK.pp = 100; mid.nations.FRA.pp = 100;
+    empty(mid); mid.regions[at].ctrl = 'FRA';
+    M.judge(mid);
+    expect(mid.council!.pledges.slice(0, 2).map((v) => [v.end, v.sent])).toEqual([['off', 2], ['off', undefined]]);
+    expect(backOf(mid)).toMatchObject({ by: 'UK', to: 'FRA', months: 2, refund: 1 });
+    expect(mid.headlines.slice(-2).map((h) => h.text)).toEqual(['Your promise to France fell away, and what it promised you in return falls away with it.', 'France had paid you for that. You send back 500 in money a month for 2 months, from next month on. Keep it, and your word is broken.']);
+  });
 });
 
 describe('War meetings: a promise can be called to mind', () => {
@@ -1087,6 +1225,33 @@ describe('War meetings: the table as the 3D game draws it', () => {
     press(g, 'table:book');
     expect(press(g, 'table:letter:70:0').letters).toEqual([]);
     expect(tableRow(g)).toBeNull();
+  });
+
+  it('a row of the war table fits the to-do list\'s width, and names a country with its article', () => {
+    // (A pretend Britain, 26 December 2026: "YOU CANNOT PAY SOVIET UNION THIS MONTH". The list's rows are 34 letters wide.)
+    // The tests' war is Europe's, so France borrows the long names.
+    const g = war(true, true), B = M.council(g), wide = (t: string): string => { expect(t.length, t).toBeLessThanOrEqual(34); return t; };
+    const called = (name: string): Game => { const h = clone(g); h.nations.FRA.name = name; return h; };
+    g.council!.letters = [{ id: 70, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(g)] }];
+    expect(['France', 'Soviet Union', 'United States', 'Netherlands', 'Dominican Republic'].map((n) => wide(tableRow(called(n))!.t))).toEqual(['FRANCE WRITES TO YOU', 'THE SOVIET UNION WRITES TO YOU', 'THE UNITED STATES WRITES TO YOU', 'THE NETHERLANDS WRITES TO YOU', 'DOMINICAN REPUBLIC WRITES TO YOU']);
+    g.council!.letters[0].call = g.turn;
+    expect(['France', 'United States', 'Dominican Republic'].map((n) => wide(tableRow(called(n))!.t))).toEqual(['FRANCE CALLS ON YOU', 'THE UNITED STATES CALLS ON YOU', 'DOMINICAN REPUBLIC CALLS ON YOU']);
+    delete g.council!.letters;
+    // (Money: the month is left out before the article is, and the article before the name.)
+    B.pledges.push({ id: 95, deal: 96, by: 'UK', to: 'FRA', kind: 'goods', good: 'pp', amt: 5, months: 3, sent: 0, made: g.turn, first: g.turn, last: g.turn + 4 });
+    g.nations.UK.pp = 3;
+    expect(['France', 'Slovakia', 'Australia', 'Soviet Union', 'United States', 'Dominican Republic'].map((n) => wide(tableRow(called(n))!.t))).toEqual(['YOU CANNOT PAY FRANCE THIS MONTH', 'YOU CANNOT PAY SLOVAKIA THIS MONTH', 'YOU CANNOT PAY AUSTRALIA', 'YOU CANNOT PAY THE SOVIET UNION', 'YOU CANNOT PAY THE UNITED STATES', 'YOU CANNOT PAY DOMINICAN REPUBLIC']);
+    expect(quietRowSigns([tableRow(called('Soviet Union'))!], [], (w) => w === 'soviet' || w === 'union').map((x) => x.why)).toEqual(['You cannot pay the Soviet Union.']);
+    g.nations.UK.pp = 50;
+    // (Ground he promised and holds: where the place does not fit beside the ally the row says "ground", and its tip names the place.)
+    const kent = id(g, 'Kent'), isles = g.regions.find((r) => placeName(r.name) === 'the Falkland Islands')!.id, by = M.monthName(g.turn + 2);
+    expect([g.regions[kent].ctrl, g.regions[isles].ctrl]).toEqual(['UK', 'UK']);
+    const owed = (at: number, name: string): { t: string; tip: string } => { const h = called(name); h.council!.pledges.push({ id: 91, deal: 92, by: 'UK', to: 'FRA', kind: 'ground', at, made: h.turn, first: h.turn, last: h.turn + 2 }); const row = tableRow(h)!; wide(row.t); return { t: row.t, tip: row.tip }; };
+    expect(owed(kent, 'France')).toEqual({ t: 'YOU OWE FRANCE KENT', tip: `You promised it. Hand it over by ${by}, or your word is broken.` });
+    expect(owed(kent, 'Soviet Union')).toEqual({ t: 'YOU OWE THE SOVIET UNION KENT', tip: `You promised it. Hand it over by ${by}, or your word is broken.` });
+    expect(owed(isles, 'France')).toEqual({ t: 'YOU OWE FRANCE GROUND', tip: `You promised it the Falkland Islands. Hand it over by ${by}, or your word is broken.` });
+    expect(owed(isles, 'Soviet Union')).toEqual({ t: 'YOU OWE THE SOVIET UNION GROUND', tip: `You promised it the Falkland Islands. Hand it over by ${by}, or your word is broken.` });
+    expect(owed(isles, 'Dominican Republic').t).toBe('YOU OWE DOMINICAN REPUBLIC GROUND');
   });
 
   it('money he promised an ally and cannot pay this month stands on the to-do list before the month ends', () => {
