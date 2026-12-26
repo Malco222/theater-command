@@ -44,6 +44,8 @@ export interface Wish {
   ask?: number;
   /** The orders placed for it that are works, by their number on the queue: taking one back ends the wish. */
   works?: number[];
+  /** The town that fell with works for it still going up there, what they were, and the turn his staff found it so. */
+  fell?: { town: string; what: 'factory' | 'yard'; turn: number };
   order?: number; placed?: number; city?: number; label?: string; divs?: number; came?: number;
   /** Money and men (in divisions' worth) that no desk of his staff touches this month, for its sake: what has to lie there now if none of the units is to come later. */
   by?: number; men?: number;
@@ -491,6 +493,7 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
     if (w.due <= g.turn) { w.came = g.turn; delete w.by; delete w.men; continue; }
     delete w.order; delete w.placed; delete w.city; delete w.label; delete w.divs;
   }
+  for (const w of list) if (w.works && w.came === undefined) fallen(g, nat, w);
   keep(g, nat, list);
   const gain = hands.gain();
   if (news) list = stillHad(g, nat, hands, list);
@@ -547,7 +550,7 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
         (w.works ??= []).push(b.id);
         const same = w.steps.find((y) => y.k === f.do && y.a === g.turn);
         if (same) same.b = Math.max(same.b, b.eta);
-        else { w.steps.push({ k: f.do, text, a: g.turn, b: b.eta }); did.push(`${f.do === 'factory' ? 'a factory goes' : b.harbour ? 'a harbour with a shipyard goes' : 'the shipyard goes'} up in ${townName(g.regions[f.region])}, ready ${label(g, b.eta)}`); }
+        else { const lost = fellFor(g, list, w, 0); w.steps.push({ k: f.do, text, a: g.turn, b: b.eta }); did.push(`${lost?.what === f.do ? `${lost.town} has fallen, with the one that was going up there, so ` : ''}${f.do === 'factory' ? 'a factory goes' : b.harbour ? 'a harbour with a shipyard goes' : 'the shipyard goes'} up in ${townName(g.regions[f.region])}, ready ${label(g, b.eta)}`); }
         at = f.region;
       }
     }
@@ -598,6 +601,25 @@ function stillHad(g: Game, nat: string, hands: WishHands, list: Wish[]): Wish[] 
     headline(g, 'info', `Your staff has given up ${was}: your country can no longer raise ${manyOf(w.name) ? 'them' : 'it'}.`, nat);
     return false;
   });
+}
+
+/** The town that fell with works for it, or for another unit of its force, still going up: this month, or no more than `ago` turns back. */
+export const fellFor = (g: Game, list: Wish[], w: Wish, ago: number): Wish['fell'] => list.find((x) => x.fell !== undefined && g.turn - x.fell.turn <= ago && (x === w || (w.force !== undefined && x.force === w.force)))?.fell;
+/**
+ * Works that were going up for it in a town the enemy has taken since are no step of its road any more. (China, 26 December
+ * 2026: Foochow fell in November with the shipyard half built. His staff began another at Ningpo that month, and the
+ * cruiser's card said "Shipyard at Foochow, ready February 1940" for two months more.) The order stays where it is: the
+ * works stand if the town is his again on the day.
+ */
+function fallen(g: Game, nat: string, w: Wish): void {
+  for (const b of g.nations[nat].queue) {
+    const r = g.regions[b.region];
+    if (!w.works!.includes(b.id) || r.ctrl === nat) continue;
+    const town = townName(r), what = b.item === 'factory' ? 'factory' : 'yard';
+    w.works = w.works!.filter((x) => x !== b.id);
+    w.steps = w.steps.filter((x) => x.k !== what || x.b <= g.turn || !x.text.endsWith(town));
+    w.fell = { town, what, turn: g.turn };
+  }
 }
 
 /** "your heavy tanks, which wait for men and come 2 turns later for it": the units one goes before. */

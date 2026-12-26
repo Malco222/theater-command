@@ -10,7 +10,7 @@ import { BUDGET } from '../../../src/campaign/economy';
 import { techById } from '../../../src/campaign/tech';
 import { FAR, callUpFor, type BoardUnit, type RaiseBoard } from '../../../src/campaign/raiseboard';
 import { townName } from '../../../src/campaign/towns';
-import { askedNames, firstWords, aimOf, menPool, saidName, manyOf, plan, roadRows, untilWords, wholeName, whyNoWish, wishOn, wishesOf, type Aim, type Plan, type Road, type Wish } from '../../../src/campaign/wish';
+import { askedNames, fellFor, firstWords, aimOf, LATE, menPool, saidName, manyOf, plan, roadRows, untilWords, wholeName, whyNoWish, wishOn, wishesOf, type Aim, type Plan, type Road, type Wish } from '../../../src/campaign/wish';
 import { forcesOf, unitsOf } from '../../../src/campaign/forces';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
@@ -139,6 +139,8 @@ export function lentWords(list: { name: string; until: string }[], it: string): 
 const awayWords = (list: { name: string; until: string }[]): string => (list.length ? ` Work on ${listed(list.map((x) => `${x.name} waits${x.until}`))}.` : '');
 /** Why a unit comes later than it was promised, by the last thing it still waits on. */
 export function lateWords(s: Game, u: BoardUnit, book: WishBook, w: Wish): string {
+  const fell = fellFor(s, book.on, w, LATE);
+  if (fell) return `${fell.town} has fallen, with the ${fell.what === 'factory' ? 'factory' : 'shipyard'} that was going up there`;
   const last = (book.roadOf(w)?.legs ?? []).filter((x) => x.k !== 'build').reduce<Road['legs'][number] | null>((x, y) => (x && x.to >= y.to ? x : y), null), first = book.before(w).filter((x) => w.force === undefined || x.force !== w.force);
   // (The second playtest: Japan's artillery "the money comes in more slowly", five months running. It came in as ever, and lay ready for the heavy tanks.)
   // (And only where they are the most of it: heavy tanks two years late for want of men are not late for the artillery that went before them.)
