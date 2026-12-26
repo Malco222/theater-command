@@ -61,6 +61,11 @@
 // this test passed whole) and on that head, every month's save laid beside its fellow, field by field: III Corps (BEF)
 // lies in Kent, not London, from June 1940 on (seated Japan's war; July in the one nobody plays), one more corps finds its
 // place in London for it the month after, and in nothing else do they part. So only the fingerprints from then on differ.
+// Retaken on the words of the campaign's screens (26 December 2026), as tests/far-roads-same-save-r2 was, and on the same
+// comparison: this file's two wars are that file's. Both were played on 277687fa1 (on which this test passed whole) and on
+// the joined tree cea80853d, every month's save laid beside its fellow, field by field: they differ in the results and
+// lines of the shore, air and land reports and in the headlines that carry them, and in nothing else. So every
+// fingerprint but the first of the war nobody plays was taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
