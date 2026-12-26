@@ -38,6 +38,7 @@ import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { hitBackWatch } from './hitback';
 import { COLONYHELP, colonyHelpOn, colonyHelpWatch, forgetSent, frontsOf, groundAbout, keptCorps, markSent, spareFor, type Plea } from './colonyhelp';
 import { SIDEWAR, SIDE_FIRST, homeFaces, sideArmies, sideWarWatch, spareIn, type SideArmy } from './sidewar';
+import { seamsOpen } from './seams';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -220,7 +221,8 @@ const begun = (g: Game, k: number): boolean => g.turn >= (THEATRES[k].opens ?? 0
 /** The theatre a corps is fighting in, if its nation has a plan of its own there. */
 function theatreOf(g: Game, c: Corps): number {
   const ids = theatreRegions(g);
-  for (let k = 0; k < THEATRES.length; k++) if (apart(g, k, c.nat) && ids[k].has(c.reg)) return k;
+  // (No walls between armies, release 2, seams.ts: on ground where the theatre's line is gone this month a corps is the main staff's, or its army apart's.)
+  for (let k = 0; k < THEATRES.length; k++) if (apart(g, k, c.nat) && ids[k].has(c.reg) && !seamGone(g, c.reg, c.nat)) return k;
   return -1;
 }
 
@@ -242,6 +244,9 @@ let striking = false;
 let sideNow: { g: Game; nat: string; on: Set<number> } | null = null;
 /** Set while the army being run stands apart on Europe's chart (sidewar.ts): cut off or broken it is taken off by sea, as the main staff's corps are. */
 let sideRun = false;
+/** The ground of the side theatres that is no army apart's this month (seams.ts: the theatre's own army is not the bigger force there), while the country's month is run. Null with that rule off. */
+let seamNow: { g: Game; nat: string; open: ReadonlySet<number> } | null = null;
+const seamGone = (g: Game, id: number, nat: string): boolean => seamNow !== null && seamNow.nat === nat && seamNow.g === g && seamNow.open.has(id);
 /** Set while the army being run has orders to leave the theatre once the front there has gone. */
 let leaving: PlanPhase['withdraw'] | null = null;
 /** Sectors the plan in force has handed over to an ally whose troops have arrived: the nation's own corps leave them, all but one. */
@@ -278,7 +283,7 @@ const spared = (g: Game, c: Corps): boolean => relieves(g, c.nat) && wornOut(g, 
 /** True for ground in a side theatre where this nation has a plan of its own: the army there looks after it, not the main plan. */
 export const aside = (g: Game, r: Region, nat: string): boolean => ofTheatre(g, r, nat) || (sideNow !== null && sideNow.nat === nat && sideNow.g === g && sideNow.on.has(r.id));
 /** (A side theatre's ground alone: what the ground of an army with a staff of its own, sidewar.ts, is read beside.) */
-const ofTheatre = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
+const ofTheatre = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat) && !seamGone(g, r.id, nat);
 /** An army run by a theatre's plan stays on that theatre's ground: it neither marches out of it nor takes a short cut round it. */
 const within = (r: Region): boolean => !scope || scope.has(r.id);
 /**
@@ -826,6 +831,11 @@ function campaignMoves(g: Game, nat: string): void {
   // (Every front has a commander, release 2, sidewar.ts behind its switch: so does an army that stands apart on
   // Europe's chart, across the water from home and touching an enemy there. Read afresh here, before the main staff.
   // None with the switch off.)
+  // (No walls between armies, release 2, seams.ts behind its switch: where a theatre's own army is not the bigger force its
+  // line is gone for the month, and that ground is the main staff's or an army apart's as any other is. Read first, as
+  // the month opens. Empty with the switch off.)
+  const gone = seamsOpen(g, nat, (r) => (r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat) ? r.theatre : -1));
+  seamNow = gone.size ? { g, nat, open: gone } : null;
   const all = sideArmies(g, nat, (r) => ofTheatre(g, r, nat)), sides = all.filter((a) => a.slot >= 0);
   if (sides.length) sideNow = { g, nat, on: new Set(sides.flatMap((a) => [...a.ground])) };
   try {
@@ -837,7 +847,7 @@ function campaignMoves(g: Game, nat: string): void {
     try { mainCampaign(g, nat); } finally { for (const c of away) c.hold = false; abroad = new Set(); }
     if (n.alive) overseas(g, nat);
     for (const a of all) sideMonth(g, nat, a);
-  } finally { sideNow = null; colonyKept = null; }
+  } finally { sideNow = null; colonyKept = null; seamNow = null; }
 }
 
 /** One month of an army that stands apart on Europe's chart (sidewar.ts): what is needed at home sails, and the rest fights its own front to its own staff's plan. */
@@ -1214,11 +1224,13 @@ function overseas(g: Game, nat: string): void {
   THEATRES.forEach((T, k) => {
     const open = isOpen(g);
     const phases = open ? [] : T.plans[nat];
-    if (!(open ? apart(g, k, nat) : phases && begun(g, k)) || !n.alive || !g.corps.some((c) => c.nat === nat && ids[k].has(c.reg))) return;
+    // (No walls between armies, seams.ts: friendly ground of the theatre that is the main staff's or an army apart's this month is not this army's.)
+    const ground = seamNow ? new Set([...ids[k]].filter((id) => !seamGone(g, id, nat) || !allied(g, nat, ctl(g, g.regions[id])))) : ids[k];
+    if (!(open ? apart(g, k, nat) : phases && begun(g, k)) || !n.alive || !g.corps.some((c) => c.nat === nat && ground.has(c.reg))) return;
     // Some phases wait on someone else's war, as in the main plan, or on how the theatre's own war has gone.
     // In free play the army's own staff weighs up the theatre instead.
-    const ph = quayInTheatre(g, nat, open ? theatreStaff(g, nat, ids[k], k) : theatrePhase(g, nat, phases), ids[k]);
-    armyApart(g, nat, ids[k], k, ph, phases, g.byName[ph?.base ?? T.bases?.[nat] ?? '']);
+    const ph = quayInTheatre(g, nat, open ? theatreStaff(g, nat, ground, k) : theatrePhase(g, nat, phases), ground);
+    armyApart(g, nat, ground, k, ph, phases, g.byName[ph?.base ?? T.bases?.[nat] ?? '']);
   });
 }
 

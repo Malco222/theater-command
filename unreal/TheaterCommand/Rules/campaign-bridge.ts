@@ -144,6 +144,7 @@ import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campai
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, farShipsHelp, farShipsSet, setFarQuay, setFarRail, setFarSail, setFarShips } from '../../../src/campaign/farquay';
+import { seamsHelp, seamsOn, setSeams } from '../../../src/campaign/seams';
 import { escortsJoinHelp, escortsJoinSet, setEscortsJoin } from '../../../src/campaign/escorts';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
@@ -1534,6 +1535,7 @@ function drawView(step = false) {
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
     farships: farShipsSet(s), // (release 2, farquay.ts, its fourth switch: conquerors build their ships in time)
+    seams: seamsOn(s), // (release 2, seams.ts: no walls between armies)
     escortsjoin: escortsJoinSet(s), // (release 2, escorts.ts: fighters join the bombers from other airfields)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
@@ -13884,6 +13886,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = farShipsHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'seamsrule') {
+    // (Release 2, seams.ts: a side theatre's line holds only where that theatre's own army is the bigger force, so an
+    // army of the same country that reaches North Africa or Egypt from outside fights there too. The computer opponent
+    // thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setSeams(s, on);
+    note = seamsHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'escortsjoinrule') {
     // (Release 2, escorts.ts: a computer country's day raids take fighters from its other airfields in reach as their
     // escort, as a player's can; never against the player's own ground, troops or aircraft. The computer opponent
@@ -15543,6 +15554,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   farsailrule: (s) => setFarSail(s, true),
   farrailrule: (s) => setFarRail(s, true),
   farshipsrule: (s) => setFarShips(s, true),
+  seamsrule: (s) => setSeams(s, true),
   // (Release 2, escorts.ts: fighters join the bombers from other airfields; switched in any month.)
   escortsjoinrule: (s) => setEscortsJoin(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)

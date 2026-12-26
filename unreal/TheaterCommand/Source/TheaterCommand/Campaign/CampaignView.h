@@ -1798,6 +1798,8 @@ struct FCampaignView
 	bool bFarRail = false;
 	/** (Release 2, farquay.ts, its fourth switch) 'Conquerors build their ships in time': a big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet. */
 	bool bFarShips = false;
+	/** (Release 2, seams.ts) 'No walls between armies': a computer country's army that reaches North Africa or Egypt from outside fights there too, where it is stronger than that country's desert army on the spot. */
+	bool bSeams = false;
 	/** (Release 2, escorts.ts) 'Bombers get their escorts': a computer country's day raids take fighters from its other airfields in reach as their escort, as the player's can; never on a raid against the player's own ground, troops or aircraft. */
 	bool bEscortsJoin = false;
 	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */

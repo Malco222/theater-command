@@ -948,6 +948,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts, its fourth switch; the computer opponent thread's find of 26 December 2026: in sixteen whole wars Japan outlasted seven, and the Soviet Union, which held all Korea by the end of 1944, owned no troopship until 1945, because a country without a ship has no landing staff to ask for one.)
 			Add(TEXT("farshipsrule"), TEXT("Conquerors build their ships in time"), TEXT("A big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet. Off: it orders troopships only when it already plans a landing, and it plans none while it owns no troopship. Works only with \"Conquerors keep sailing\" on."),
 				Now.bFarShips ? TEXT("ON") : TEXT("OFF"), Now.bFarShips);
+			// (Release 2, seams.ts; the computer opponent thread's find of 26 December 2026: only a country's own desert army may fight for North Africa and Egypt, so an Italian army landed in Palestine stood a year beside an undefended Suez, and ten British divisions stood round an Italian-held Egypt and never entered it.)
+			Add(TEXT("seamsrule"), TEXT("No walls between armies"), TEXT("A computer country's army that reaches North Africa or Egypt from outside fights there too, where it is stronger than that country's desert army on the spot. Off: only its desert army fights for that ground, and its other armies stop at the edge, even beside an empty town."),
+				Now.bSeams ? TEXT("ON") : TEXT("OFF"), Now.bSeams);
 			// (Release 2, escorts.ts; the computer opponent thread's find of 26 December 2026: in four saved wars Germany, Britain and the Soviet Union sent every day raid out with no escort, because their fighters and bombers almost never share an airfield and the staff looked for escorts nowhere else.)
 			Add(TEXT("escortsjoinrule"), TEXT("Bombers get their escorts"), TEXT("A computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Off: only the fighters on the bombers' own airfield go along, which is almost never any. Fighters that guard a sky the enemy has attacked by day lately stay there. Never on a raid against your own ground or troops."),
 				Now.bEscortsJoin ? TEXT("ON") : TEXT("OFF"), Now.bEscortsJoin);
@@ -1641,6 +1644,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarShips;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("seamsrule"))
+	{
+		// (Release 2, seams.ts: no walls between armies; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bSeams;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
