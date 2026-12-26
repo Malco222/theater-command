@@ -33,7 +33,7 @@ import { crown, warGoesOn } from './domination';
 import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
-import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
+import { MORALE, RESTED, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restWord, restedDrafts, restedMonth, restedOrg } from './morale';
 import { railTownsMonth } from './railtowns';
 import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
@@ -2094,10 +2094,13 @@ export function weekOf(c: Corps, cost: number): number {
  */
 const armyQuality = (g: Game, c: Corps): number => raisedQuality(g, c) ?? g.nations[c.nat].quality;
 
+/** What its rest leaves a corps of its strength: 1 for a fresh one, about two thirds for a worn one. */
+const restMul = (c: Corps): number => Math.sqrt(0.15 + 0.85 * c.org);
+
 export function corpsBase(g: Game, c: Corps): number {
   // Tanks and lorries, or rifles and guns: a corps is as good as the designs it has been issued.
   const kit = techMul(g, c.nat, c.kind === 'arm' || c.kind === 'mot' ? 'armour' : 'infantry');
-  return c.divs * c.str * Math.sqrt(0.15 + 0.85 * c.org) * armyQuality(g, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g, c) ? 1 : cmdCutOff(g, c)) * kit;
+  return c.divs * c.str * restMul(c) * armyQuality(g, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g, c) ? 1 : cmdCutOff(g, c)) * kit;
 }
 
 /** Share of the usual losses a defender takes when the attack is beaten off. */
@@ -2247,6 +2250,8 @@ export interface Assessment {
    * garrison stands in the town, the guard is in this battle behind its walls, and the town falls with the field.
    */
   guard?: number;
+  /** The battles the attackers have behind them, in the ticket's words (the grand campaign): the fogged ticket says no more of either side. */
+  blooded?: string;
   /**
    * What the attack faces (the grand campaign; null everywhere else): the defence's anti-tank strength and what it is
    * made of, who pays (what each arm in the attack loses, as a multiple of the usual share), and the facts the battle
@@ -2836,6 +2841,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
         : 'Winning here wins the country round it. The town must then be stormed or starved out, unless it opens its gates',
     });
   }
+  let blooded = '';
   if (wide && defenders.length) {
     // Training and experience decide as many fights as numbers do: said in words, division for division.
     const grade = (cs: Corps[]): { worth: number; army: number; xp: number } => {
@@ -2848,13 +2854,14 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     // (Battles behind them, and no more: a new corps of the best trained army read "Green attackers", the land battle
     // testers, 26 December 2026. How well they are trained is in the line below.)
     const word = (xp: number): string => (xp < 0.2 ? 'new to battle' : xp < 0.45 ? 'with some battles behind them' : xp < 0.7 ? 'seasoned' : 'veterans');
+    blooded = `Attackers ${word(ours.xp)}`;
     if (ratio >= 1.1 || ratio <= 1 / 1.1) {
       const better = ratio > 1 ? 'defending' : 'attacking', worse = ratio > 1 ? 'attacking' : 'defending';
       const k = ratio > 1 ? ratio : 1 / ratio;
       const armyK = ratio > 1 ? theirs.army / ours.army : ours.army / theirs.army, xpK = k / armyK;
       const why = [armyK >= 1.04 ? 'the better trained and led army' : '', xpK >= 1.04 ? 'the more experienced troops' : ''].filter(Boolean);
       lines.push({
-        label: 'Troops', value: `Attackers ${word(ours.xp)}, defenders ${word(theirs.xp)}`,
+        label: 'Troops', value: `${blooded}, defenders ${word(theirs.xp)}`,
         effect: `Division for division the ${better} side is the stronger${why.length ? `, as ${listAnd(why)}` : ''}: each ${better} division counts for about ${k.toFixed(1)} ${worse} ones`,
       });
     }
@@ -3115,6 +3122,20 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     const effect = [fx(heartA, 'Attack'), fx(heartD, 'defence')].filter(Boolean).join(', ');
     lines.push({ label: 'Morale', value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : undefined });
   }
+  // Rest: said only where a side is tired, for tired troops cost him as many battles as a river does, and the card named
+  // every other reason but this one (the land battle testers, SCREENS8-1, 26 December 2026).
+  if (wide) {
+    const rest = (cs: Corps[]): { word: string; cut: number } | null => {
+      let w = 0, org = 0, left = 0;
+      for (const c of cs) { const k = c.divs * c.str; w += k; org += k * c.org; left += k * restMul(c); }
+      return w > 0 && org / w < RESTED ? { word: restWord(org / w).toLowerCase(), cut: Math.round((1 - left / w) * 100) } : null;
+    };
+    const ra = rest(attackers), rd = rest(defenders);
+    if (ra || rd) lines.push({
+      label: 'Rest', value: [ra ? `Attackers ${ra.word}` : '', rd ? `${ra ? 'defenders' : 'Defenders'} ${rd.word}` : ''].filter(Boolean).join(', '),
+      effect: `${[ra ? `Attack down ${ra.cut}%` : '', rd ? `${ra ? 'defence' : 'Defence'} down ${rd.cut}%` : ''].filter(Boolean).join(', ')}${ra ? '. A month without fighting rests an army' : ''}`,
+    });
+  }
   // (Release 2, wornout.ts) Worn out in the line: said only where a corps of either side has lost some of its edge.
   if (spentA > 0 || spentD > 0) {
     const pct = (x: number): number => Math.round(x * 100);
@@ -3187,7 +3208,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(blooded ? { blooded } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {

@@ -563,6 +563,14 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// so the pace's buttons lose their number marks and one small muted mark of the two keys stands after them; the
 		// UI director, 26 November 2026. A part with no action is that mark: words only, no button.)
 		const bool bGroupKeys = FLandLive::RuleNow(TEXT("groups"));
+		// (ALL FALL BACK, release 1.5: his whole army back behind the ground it started from, once the battle has begun. In
+		// the plainer screen it is the first of the row, which is set from the right: last in it, it left with the battle's
+		// worst second, and PAUSE slid under the pointer of him who reached for x4; the land testers, SCREENS8-3)
+		const bool bAllBack = !bDeploying && MayAllBack(S);
+		if (bClear && bAllBack)
+		{
+			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
+		}
 		if (!bDeploying)
 		{
 			// (the clock standing, the same button sets it going: PAUSE lit in brass was all that said so)
@@ -591,10 +599,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			Tops.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 			Tops.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 		}
-		// (ALL FALL BACK, release 1.5: his whole army back behind the ground it started from, once the battle has begun)
-		if (!bDeploying && MayAllBack(S))
+		if (!bClear && bAllBack)
 		{
-			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), !bClear && S.General.bAllBackAsk });
+			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), S.General.bAllBackAsk });
 		}
 	}
 	auto TopWidth = [&](const FTop& P)
@@ -3231,6 +3238,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 		if (!bControlsOnTop)
 		{
+			// (first in the plainer screen's row, as under the clock: SCREENS8-3)
+			const bool bAllBack = !Clip.Deploying() && MayAllBack(S);
+			if (bClear && bAllBack)
+			{
+				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
+			}
 			if (!Clip.Deploying())
 			{
 				// (groups on the number keys, release 2: the pace's buttons lose their number marks and one small muted
@@ -3255,7 +3268,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Ends.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 				Ends.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 			}
-			if (!Clip.Deploying() && MayAllBack(S))
+			if (!bClear && bAllBack)
 			{
 				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
 			}

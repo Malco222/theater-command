@@ -18221,8 +18221,9 @@ namespace
 		// player's own: radio silence, and the surprise it was kept for or why there is none (radiosilence.ts), the storm an army waited for
 		// (stormwait.ts), and after the battle what the prisoners say (spychecks.ts). They were folded away, and the card
 		// never told the player that the month's waiting had paid. Each is on a ticket only when its order was given.
+		// (The same day, the land battle testers' SCREENS8-1.) And tired troops, which are on it only when a side is tired.
 		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected"),
-			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk") };
+			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk"), TEXT("Rest") };
 		TArray<FString> Lines, Main;
 		for (const FTicketLine& Line : Ticket)
 		{
