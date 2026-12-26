@@ -829,6 +829,9 @@ private:
 		TArray<TArray<float>> Heights; // the heights at each level: level 1 has every second point of level 0, and so on
 		TArray<TArray<float>> Cover; // the most land anywhere near each of those points, for telling which tiles are all sea
 		TArray<FIntPoint> Sizes; // how many points each level has, across and down
+		// (Speed, 26 December 2026.) Which tiles have any land in them, a level at a time, as LandTileHasLand found it the first
+		// time each was asked for: 0 not asked yet, 1 all sea, 2 land. It hangs on Cover alone and is let go of with it (LevelLand).
+		mutable TArray<TArray<uint8>> Lands;
 		int32 TopLevel = 0;
 		TArray<FBox2D> Holes; // ground that a finer sheet draws is left out of this one: these boxes of it, in map units
 		double Sink = 0.0; // how far it lies below its true height round those boxes, in map units, so that it never fights the finer sheet where they meet

@@ -3957,6 +3957,7 @@ void ACampaignMapActor::LevelLand(FLandSheet& Sheet)
 	Sheet.Heights.Reset();
 	Sheet.Cover.Reset();
 	Sheet.Sizes.Reset();
+	Sheet.Lands.Reset();
 	Sheet.Heights.Add(Shape.Height);
 	Sheet.Cover.Add(Shape.Coverage);
 	Sheet.Sizes.Add(FIntPoint(Shape.NX, Shape.NY));
@@ -3999,6 +4000,10 @@ void ACampaignMapActor::LevelLand(FLandSheet& Sheet)
 		Sheet.Cover.Add(MoveTemp(Cover));
 		Sheet.Sizes.Add(Coarse);
 	}
+	for (const FIntPoint& Size : Sheet.Sizes)
+	{
+		Sheet.Lands.AddDefaulted_GetRef().SetNumZeroed(FMath::DivideAndRoundUp(Size.X - 1, TileQuads) * FMath::DivideAndRoundUp(Size.Y - 1, TileQuads));
+	}
 }
 
 bool ACampaignMapActor::LandTileHasLand(const FLandSheet& Sheet, int32 Level, int32 TileX, int32 TileY) const
@@ -4029,17 +4034,27 @@ bool ACampaignMapActor::LandTileHasLand(const FLandSheet& Sheet, int32 Level, in
 			return false;
 		}
 	}
-	for (int32 J = J0; J <= J1; ++J)
+	// (Speed, 26 December 2026: UpdateLand asks this of every tile in the view, every frame, and a tile of open sea is read
+	// to its last point, 4,225 of them, before it can be called that: 1.0 ms of every frame of the campaign map and of the
+	// battles over it in the Mac's logs of 24 December, 1.6 over the Pacific. The answer never changes while the sheet
+	// stands, so it is kept.)
+	uint8& Found = Sheet.Lands[Level][TileY * FMath::DivideAndRoundUp(Size.X - 1, TileQuads) + TileX];
+	if (Found == 0)
 	{
-		for (int32 I = I0; I <= I1; ++I)
+		Found = 1;
+		for (int32 J = J0; J <= J1 && Found == 1; ++J)
 		{
-			if (Cover[J * Size.X + I] >= 0.3f)
+			for (int32 I = I0; I <= I1; ++I)
 			{
-				return true;
+				if (Cover[J * Size.X + I] >= 0.3f)
+				{
+					Found = 2;
+					break;
+				}
 			}
 		}
 	}
-	return false;
+	return Found == 2;
 }
 
 UProceduralMeshComponent* ACampaignMapActor::BuildLandTile(FLandSheet& Sheet, int32 Level, int32 TileX, int32 TileY)
