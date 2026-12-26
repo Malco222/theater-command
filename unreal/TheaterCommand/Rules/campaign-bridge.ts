@@ -4132,6 +4132,11 @@ function seaInstead(s: Game, c: Corps, to: number): string {
     const r = s.regions[to], from = s.regions[c.reg];
     if (!r || !from || to === c.reg || !allied(s, c.nat, r.ctrl) || !canOrder(s, c) || c.town !== undefined || onEve(s) || s.nations[c.nat].sealift <= 0) return '';
     const quays = [...(from.port ? [from] : []), ...from.nb.map((j) => s.regions[j]).filter((q) => q.port && allied(s, c.nat, q.ctrl) && !blocked(s, c, q))];
+    // (The second night of whole campaigns, 26 December 2026: Marseille in British hands, its harbour wrecked for three
+    // months. The pointer said so to the armies in New York and Norfolk; to the 40 corps farther inland, and to the order
+    // itself, nothing at all.) From inland: the nearest harbour by road, for what stands in the way of every ship.
+    const inland = !quays.length;
+    if (inland) { const ground = farGround(s, c), q = s.regions.filter((r) => r.port && ground.has(r.id)).sort((a, b) => ground.get(a.id)!.cost - ground.get(b.id)!.cost || a.id - b.id)[0]; if (q) quays.push(q); }
     if (!quays.length || farRoad(s, c, to)) return '';
     // The place itself, or the friendly harbours nearest to it by land.
     const ports: Region[] = r.port ? [r] : [], walk = [to];
@@ -4148,11 +4153,12 @@ function seaInstead(s: Game, c: Corps, to: number): string {
         const rested = { ...c, reg: q.id, ap: Math.max(c.ap, c.apMax) };
         const why = whyNotShip(s, rested, p), first = why === null ? p : sailFirst(s, rested, p);
         if (!first) { no ||= why ?? ''; continue; }
+        if (inland) return `The way there is by sea, from ${placeName(q.name)}.`;
         if (q !== from) return `The way there is by sea: march to ${placeName(q.name)}, the harbour next door, then press BY SEA in the army's tray.`;
         const on = first !== p ? ', and sail on from there' : p !== r ? ', and march on from there' : '';
         return `The way there is by sea: ${moved ? 'next month ' : ''}press BY SEA in the army's tray, then right-click ${placeName(first.name)}${on}.`;
       }
-      return from.port && no ? `The way there is by sea, but no ship can take ${c.name.replace(/\s*\([^()]*\)\s*$/, '')} now. ${no}` : '';
+      return no ? `The way there is by sea, but no ship can take ${c.name.replace(/\s*\([^()]*\)\s*$/, '')} now. ${no}` : '';
     });
   } catch { return ''; }
 }
@@ -4367,6 +4373,8 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   // (The playtest, 22 December 2026: an order that moved nobody and said nothing.) Where nobody went and nothing else
   // was said, the rules' own refusal is the answer: "Guns cannot take ground alone. Send infantry or tanks in with them."
   if (!moved.length && !note) note = leadWhy(s, corpsById(s, ids), to);
+  // (And where the rules have no refusal of their own, what the pointer says of the place: ships go there, or why none can.)
+  if (!moved.length && !note && s.regions[to] && sent.length) { const c = sent.find((x) => canOrder(s, x)); if (c) note = seaInstead(s, c, to); }
   return { moved, note, view: view() };
 }
 
