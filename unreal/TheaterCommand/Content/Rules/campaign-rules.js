@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e67cee9821 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6bca0f6058 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -80214,7 +80214,7 @@
       else stays.push({ why, region, corps: [...cs] });
     };
     const free3 = (c) => c.joint === void 0 && c.kind !== "eng" && !isTeam(c) && c.town === void 0 && canOrder(g2, c) && !c.job && !standsThisMonth(g2, c) && !waitsForStorm(g2, c) && c.stay !== true && c.garr !== 1;
-    const quay = (g2.flags[`st:quay:${me}`] ?? 0) - 1;
+    const quay = plannedCrossing(g2, me)?.from.id ?? -1;
     const pools = (fronts3) => {
       const out = /* @__PURE__ */ new Map();
       for (const [reg, cs] of mine7) {
@@ -82773,7 +82773,7 @@
 
   // ../../data/campaign/frontier.json
   var frontier_default = {
-    _note: "Frontier posts (release 2, src/campaign/frontier.ts, behind its switch). What the player is told of an army gathering beside his border while he is at peace with its country, judged only by what his own map shows him. 'marches': how many provinces from his ground the posts count (2: the province beside the border and the one behind it). 'fresh': a corps on ground that changed hands within this many months, or next to such ground, is where its last campaign ended or its present one is being fought, and is not counted. gathers: the card for an army that has come up: it counts 'least' corps or more, 'more' corps and 'grow' times more than the fewest counted in the last 'over' months, no fewer than 'outnumber' times his own corps on that frontier, and 'again' times what he was last warned of, no sooner than 'rest' months after that warning. stands: the card on the first month the posts report (the opening month of a war, or the month the switch goes on): 'least' corps or more beside the border itself and 'odds' times his own there. thins: he is told the army has gone when the count falls to this share of what he was warned of.",
+    _note: "Frontier posts (release 2, src/campaign/frontier.ts, behind its switch). What the player is told of an army gathering beside his border while he is at peace with its country, judged only by what his own map shows him. 'marches': how many provinces from his ground the posts count (2: the province beside the border and the one behind it). 'fresh': a corps on ground that changed hands within this many months, or next to such ground, is where its last campaign ended or its present one is being fought, and is not counted. gathers: the card for an army that has come up: it counts 'least' corps or more, 'more' corps and 'grow' times more than the fewest counted in the last 'over' months, no fewer than 'outnumber' times his own corps on that frontier, and 'again' times what he was last warned of, no sooner than 'rest' months after that warning. stands: the card on the first month the posts report (the opening month of a war, or the month the switch goes on): 'least' corps or more beside the border itself and 'odds' times his own there; several such countries share one card. thins: he is told the army has gone when the count falls to this share of what he was warned of.",
     marches: 2,
     fresh: 3,
     gathers: { least: 4, more: 3, grow: 2, over: 6, outnumber: 1, again: 2, rest: 4 },
@@ -82915,6 +82915,13 @@
     const beside3 = r.beside ? `, ${r.beside === r.corps ? "all" : num6(r.beside)} of them on the border itself${where3}` : "";
     return `${theName(X, true)} is bringing an army up to your frontier. Your posts count ${num6(r.corps)} of its corps within two marches of your ground${beside3}. ${was} ${tail}`;
   }
+  var NAMED = 3;
+  function frontiersWords(g2, all) {
+    const by2 = [...all].sort((a, b) => b.beside - a.beside || a.mine - b.mine || (a.nat < b.nat ? -1 : 1)), rest = by2.slice(NAMED);
+    const said = by2.slice(0, NAMED).map((r) => `${theName(g2.nations[r.nat])} (${num6(r.beside)} corps at ${list6(r.places.slice(0, 2).map((id) => placeName(g2.regions[id].name)))}${r.places.length > 2 ? " and beyond" : ""}, ${r.mine ? `${num6(r.mine)} of yours` : "none of yours"})`);
+    const more = rest.length ? ` So ${rest.length > 1 ? "do" : "does"} ${list6(rest.map((r) => theName(g2.nations[r.nat])))}.` : "";
+    return `${num6(all.length).replace(/^./, (c) => c.toUpperCase())} neighbors keep more corps on your border than you have there: ${list6(said)}.${more} All of them are at peace with you, and your staff cannot say what these armies are for. You are told again of any that grows. Man first the frontiers with the towns you cannot spare.`;
+  }
   function pinOf(g2, me, r) {
     for (const id of r.places) {
       const j = g2.regions[id].nb.find((k) => g2.regions[k].ctrl === me);
@@ -82933,6 +82940,7 @@
     if (!g2.flags.postsFrom) g2.flags.postsFrom = g2.turn;
     const first2 = g2.flags.postsFrom === g2.turn;
     const now2 = new Map(frontierReadings(g2, me).map((r) => [r.nat, r]));
+    const stands5 = [];
     for (const x of Object.keys(book4)) {
       const X = g2.nations[x];
       if (!X?.alive || atWar(g2, me, x) || allied(g2, me, x)) delete book4[x];
@@ -82972,7 +82980,8 @@
         card = null;
       }
       if (card) {
-        warning(g2, "An army on your frontier", frontierWords(g2, r, card === "stands" ? null : before), me, pinOf(g2, me, r), x);
+        if (card === "stands") stands5.push(r);
+        else warning(g2, "An army on your frontier", frontierWords(g2, r, before), me, pinOf(g2, me, r), x);
         frontierWatch.tell?.({ turn: g2.turn, what: card, nat: x, corps: r.corps, beside: r.beside, mine: r.mine, before: before?.corps ?? 0, also: r.also });
         told4 = r.corps;
         since = g2.turn;
@@ -82987,6 +82996,11 @@
         continue;
       }
       book4[x] = { seen: [...seen2, r.corps].slice(-G5.over), at: g2.turn, ...told4 ? { told: told4, since } : {} };
+    }
+    if (stands5.length) {
+      const most = stands5.reduce((a, b) => b.beside > a.beside ? b : a);
+      if (stands5.length === 1) warning(g2, "An army on your frontier", frontierWords(g2, most, null), me, pinOf(g2, me, most), most.nat);
+      else warning(g2, "Armies on your frontiers", frontiersWords(g2, stands5), me, pinOf(g2, me, most));
     }
   }
   function frontierStanding(g2) {
@@ -95455,6 +95469,12 @@
       marches: 8,
       near: 4
     },
+    penned: {
+      months: 3,
+      odds: 2,
+      ground: 12,
+      marches: 2
+    },
     corps: 1,
     again: 8,
     harbour: {
@@ -102131,10 +102151,10 @@
     if (list11.some((n, i) => n !== list11[0] + i)) c.nos = list11;
     else delete c.nos;
   }
-  var NAMED = /* @__PURE__ */ new Map();
+  var NAMED2 = /* @__PURE__ */ new Map();
   var READ3 = /* @__PURE__ */ new Map();
   function ownNames(name5, nat, kind, grand2 = false) {
-    const k = `${nat}:${kind}:${name5}`, kept17 = grand2 ? READ3 : NAMED;
+    const k = `${nat}:${kind}:${name5}`, kept17 = grand2 ? READ3 : NAMED2;
     let got = kept17.get(k);
     if (!got) kept17.set(k, got = DIVISIONS.historic[nat]?.[name5] ?? (grand2 ? DIVISIONS.reads?.[nat]?.[name5] : void 0) ?? namedDivisions(name5, nat, kind));
     return got;
@@ -109926,13 +109946,32 @@
     }
     return byLand;
   }
-  function ownFronts(g2, me) {
+  function pennedIn(g2, me) {
+    const out = /* @__PURE__ */ new Set(), done = /* @__PURE__ */ new Set(), W3 = WAYOVER.penned;
+    const field7 = (u) => !u.dead && u.kind !== "fort";
+    for (const r of g2.regions) {
+      if (done.has(r.id) || !allied(g2, me, r.ctrl) || !r.units.some((u) => u.nat === me && field7(u))) continue;
+      const ground = /* @__PURE__ */ new Set([r.id]), beside3 = /* @__PURE__ */ new Set();
+      for (const id of ground) {
+        if (ground.size > W3.ground) break;
+        for (const j of g2.regions[id].nb) if (allied(g2, me, g2.regions[j].ctrl)) ground.add(j);
+        else if (atWar(g2, me, g2.regions[j].ctrl)) beside3.add(j);
+      }
+      for (const id of ground) done.add(id);
+      const all = [...ground].map((id) => g2.regions[id]);
+      if (ground.size > W3.ground || !beside3.size || all.some((x) => x.owner === me || g2.turn - x.since < W3.months)) continue;
+      const weigh10 = (us, ours2) => us.reduce((n, u) => n + (field7(u) && (ours2 ? allied(g2, me, u.nat) : atWar(g2, me, u.nat)) ? u.divs * u.str : 0), 0);
+      if ([...beside3].reduce((n, j) => n + weigh10(g2.regions[j].units, false), 0) > W3.odds * all.reduce((n, x) => n + weigh10(x.units, true), 0)) for (const id of ground) out.add(id);
+    }
+    return out;
+  }
+  function ownFronts(g2, me, penned = pennedIn(g2, me)) {
     const out = new Uint8Array(g2.regions.length), at14 = new Int32Array(g2.regions.length);
     const field7 = (u) => !u.dead && u.kind !== "fort";
     const army2 = g2.corps.reduce((n, c) => n + (c.nat === me && field7(c) ? c.divs * c.str : 0), 0);
     let look = 0;
     for (const r of g2.regions) {
-      if (!allied(g2, me, r.ctrl) || !(r.ctrl === me || r.units.some((u) => u.nat === me && field7(u)) || (r.garr ?? []).some((u) => u.nat === me && field7(u)))) continue;
+      if (penned.has(r.id) || !allied(g2, me, r.ctrl) || !(r.ctrl === me || r.units.some((u) => u.nat === me && field7(u)) || (r.garr ?? []).some((u) => u.nat === me && field7(u)))) continue;
       if (r.owner === me) {
         out[r.id] = 1;
         continue;
@@ -109961,13 +110000,14 @@
   }
   function hisReach(g2, me, lent = true) {
     if (!wayOverOn(g2)) return armyReach(g2, me);
-    const own4 = ownFronts(g2, me), byLand = new Uint8Array(g2.regions.length), depth = new Uint16Array(g2.regions.length), q = [];
+    const penned = pennedIn(g2, me), own4 = ownFronts(g2, me, penned), byLand = new Uint8Array(g2.regions.length), depth = new Uint16Array(g2.regions.length), q = [];
     const mine7 = (u) => u.nat === me && !u.dead && u.kind !== "fort";
     const seeds = g2.regions.filter((r) => r.ctrl === me || allied(g2, me, r.ctrl) && (r.units.some(mine7) || (r.garr ?? []).some(mine7)));
-    for (const [from3, most] of [[seeds.filter((r) => own4[r.id]), Infinity], [lent ? seeds.filter((r) => !own4[r.id]) : [], WAYOVER.lent.marches]]) {
+    for (const [from3, most] of [[seeds.filter((r) => own4[r.id]), Infinity], [lent ? seeds.filter((r) => !own4[r.id] && !penned.has(r.id)) : [], WAYOVER.lent.marches], [lent ? seeds.filter((r) => penned.has(r.id)) : [], WAYOVER.penned.marches]]) {
       q.length = 0;
       for (const r of from3) {
         byLand[r.id] = 1;
+        depth[r.id] = 0;
         q.push(r.id);
       }
       for (const id of q) if (depth[id] < most) {
@@ -123833,7 +123873,7 @@
 
   // ../../src/campaign/seafirst.ts
   var LOOKED = 5;
-  var NAMED2 = 2;
+  var NAMED3 = 2;
   var SPARE2 = 1.5;
   var LEFT = 0.02;
   var free2 = (g2, f) => f.stance !== "escort" && surfaceShips(f) > 0 && f.attacked !== g2.turn;
@@ -123935,7 +123975,7 @@
     const me = g2.human, out = [];
     if (!me) return out;
     for (const x of p.poor.filter((s) => s.sea === "shut" && !hopeless2(s.chance, "open")).slice(0, LOOKED)) {
-      if (out.length >= NAMED2) break;
+      if (out.length >= NAMED3) break;
       const o = fleetThere(g2, x, told4);
       if (!o) continue;
       p.poor.splice(p.poor.indexOf(x), 1);
@@ -124045,7 +124085,7 @@
     // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops
     // a run in the months its row comes: once a way round it is found, and again after half a year.
     { id: "still", k: "^page:moves$", t: "^YOUR FRONT STANDS STILL$", key: "list", by: "there", why: "{tip}." },
-    { id: "faraway", k: "^page:moves$", t: "^YOUR ARMY (IS FAR FROM THE WAR|HAS NO SHIPS)$", key: "list", by: "there", why: "{tip}." },
+    { id: "faraway", k: "^page:moves$", t: "^YOUR ARMY (IS FAR FROM THE WAR|WAITS FOR A LANDING|HAS NO SHIPS)$", key: "list", by: "there", why: "{tip}." },
     // (The same night's Japan, the bridge's moves-plan.ts.) The landings his southern army was gathered for: the month the first of them can sail, and not again as each does.
     { id: "planned", k: "^page:moves$", t: " OF YOUR PLAN (CAN SAIL|WAITS? FOR A FLEET)$", key: "list", by: "there", why: "{t}." },
     { id: "road", k: "^siege:", t: "", key: "list", by: "title", why: "{t}." },
@@ -155110,7 +155150,7 @@
     return luck > 1 ? "{N} [is|are] well led today: [its|their] attacks go in hard and together." : "{N} [goes|go] in piecemeal today: [its|their] leader cannot hold [it|them] together.";
   }
   var placedAndLed = (luck) => luck > 1 ? "{N}, well placed by [its|their] controller and well led, [comes|come] in hard and together." : "{N} [is|are] well placed by [its|their] controller but [goes|go] in piecemeal: [its|their] leader cannot hold [it|them] together.";
-  var NAMED3 = 3;
+  var NAMED4 = 3;
   function dayLines(o) {
     const out = [];
     const list11 = (names8) => namesInOne([...new Set(names8)]);
@@ -155129,7 +155169,7 @@
       else out.push(wide4);
     }
     const teller = (all2) => {
-      if (new Set(all2).size <= NAMED3) return list11;
+      if (new Set(all2).size <= NAMED4) return list11;
       let first2 = true;
       return (xs) => {
         const n2 = `${xs.length === 1 ? "one" : xs.length}${!first2 ? "" : xs.length === 1 ? " squadron" : " squadrons"}`;
@@ -165108,7 +165148,7 @@
 
   // ../../src/campaign/newsfold.ts
   var FLOOD = 3;
-  var NAMED4 = 3;
+  var NAMED5 = 3;
   var KINDS5 = [
     {
       re: /^(?<who>.+) is selling (?<goods>.+) for a year\. Click the brass letter .+ to make your offer this month\.$/,
@@ -165160,7 +165200,7 @@
     const folded = /* @__PURE__ */ new Map();
     for (const xs of heaps.values()) {
       if (xs.length < 2) continue;
-      const order3 = [...xs].sort((a, b) => b.men - a.men), to = [...new Set(order3.map((x) => x.to))], some6 = to.length > NAMED4 + 1 ? [...to.slice(0, NAMED4), `${to.length - NAMED4} more places`] : to;
+      const order3 = [...xs].sort((a, b) => b.men - a.men), to = [...new Set(order3.map((x) => x.to))], some6 = to.length > NAMED5 + 1 ? [...to.slice(0, NAMED5), `${to.length - NAMED5} more places`] : to;
       const text = `${headCount2(xs.length)} corps lose ${xs.reduce((n, x) => n + x.men, 0).toLocaleString("en-US")} men to enemy ships and aircraft on the crossing${to.length > 1 ? "s" : ""} to ${listed21(some6)}.`;
       xs.forEach((x, i) => folded.set(x.h, i ? null : { ...order3[0].h, text }));
     }
@@ -165218,7 +165258,7 @@
       const worth11 = (n) => g2.regions.reduce((sum5, r) => sum5 + (r.owner === n.id ? r.vp + r.fac : 0), 0);
       const order3 = [...who2].map(([n, own4]) => ({ n, own: own4, worth: worth11(n) })).sort((a, b) => Number(b.own) - Number(a.own) || b.worth - a.worth || (a.n.name < b.n.name ? -1 : 1)).map((x) => x.n);
       const names8 = order3.map((n) => theName(n));
-      const some6 = names8.length > NAMED4 + 1 ? `${names8.slice(0, NAMED4).join(", ")} and ${names8.length - NAMED4} more` : listed21(names8);
+      const some6 = names8.length > NAMED5 + 1 ? `${names8.slice(0, NAMED5).join(", ")} and ${names8.length - NAMED5} more` : listed21(names8);
       const first2 = at14.find((h) => h.region === order3[0].capital) ?? at14[0], count8 = headCount2(names8.length);
       const line = { ...first2, text: theWords(kind.say(count8, some6, power2)) };
       if (some6 !== listed21(names8)) line.all = theWords(kind.say(count8, listed21(names8), power2));
@@ -168504,6 +168544,7 @@
   var SEA_FAR = 5;
   var SEA_WANT = 0.7;
   var SEA_LOST = 2;
+  var SEA_STOOD = 3;
   var SEA_MOST = 3;
   var SEA_FORCE = 2;
   var SEA_ALLIES = 3;
@@ -168586,6 +168627,7 @@
       }
     };
     const lost = (x) => x.f.weight > SEA_LOST * (weigh8(x.f.held.filter((c) => c.kind !== "fort")) + weigh8(x.f.coming));
+    const stood = (x) => x.foot && g2.turn - g2.regions[x.f.region].since >= SEA_STOOD && x.f.held.some((c) => c.nat === me && fights(c) && c.kind !== "fort");
     const first2 = (x, cs) => {
       const most = lost(x) ? 1 : SEA_FAR;
       let best = null;
@@ -168610,7 +168652,7 @@
         break;
       }
       if (!more) {
-        for (const x of places7) if (x.own && x.send.length && x.f.weight > SEA_LOST * weigh8([...x.f.held.filter((c) => c.kind !== "fort"), ...x.f.coming, ...x.send.map((w) => w.c)])) {
+        for (const x of places7) if (x.own && x.send.length && !stood(x) && x.f.weight > SEA_LOST * weigh8([...x.f.held.filter((c) => c.kind !== "fort"), ...x.f.coming, ...x.send.map((w) => w.c)])) {
           left2 = [...left2, ...x.send.map((w) => w.c)];
           room2 += x.send.length;
           x.send = [];
@@ -168911,6 +168953,16 @@
         ]
       }]
     };
+  }
+  function shoreSaid2(s) {
+    const list11 = s.human ? shoresNow(s, new Set(reasons(s).keys()), ghostsOf(s, s.human)) : null;
+    if (!list11?.quays.length) return "";
+    const x = list11.shores[0], w = list11.wild.reduce((a, b) => !a || b.risk < a.risk ? b : a, list11.wild[0]), hard = list11.strong.reduce((a, b) => !a || b.theirs - b.mine < a.theirs - a.mine ? b : a, list11.strong[0]), poor = list11.poor.reduce((a, b) => !a || b.chance > a.chance ? b : a, list11.poor[0]);
+    if (x) return `The best shore your staff sees is ${name2(s, x.to)}${x.joins ? "" : x.foes ? `, with a chance of ${chance2(x)}` : ", where nobody is seen"}: ${whoSails(s, x, "open")} ${price3(x)} Open MOVE THE ARMY: it has a button there.`;
+    if (w) return `At ${name2(s, w.to)} they could get ashore and hold on, but the crossing is too dangerous today: about ${Math.round(w.risk * 100)}% of the men would be caught at sea.${w.help ? ` What helps most: ${w.help[0].toLowerCase()}${w.help.slice(1)} (then about ${Math.round(w.then * 100)}%).` : ""} Open MOVE THE ARMY to see the other shores.`;
+    if (hard) return `At ${name2(s, hard.to)} they could get ashore, but the enemy could bring about ${divs(hard.theirs)} there within three months against your ${Math.max(1, Math.round(hard.mine))}. Stronger corps, and more of them on one quay, would change that. Open MOVE THE ARMY to see the other shores.`;
+    if (poor) return `What you could land at ${name2(s, poor.to)} today would most likely be thrown back or cut off. Stronger corps, and a fleet that holds the sea there, would change that. Open MOVE THE ARMY to see the other shores.`;
+    return list11.dark.length ? `You cannot see what stands at ${names6(s, list11.dark, 3)}: aircraft based near ${list11.dark.length === 1 ? "it" : "them"} or agents would show you.` : "";
   }
   function landNow2(s, which, land2) {
     const [from3, to] = which.slice(1).split(".").map(Number), x = s.regions[from3] && s.regions[to] ? landReady(s, from3, to, ghostsOf(s, s.human)) : null;
@@ -169696,7 +169748,7 @@
     return out.length || more ? out : ["A quiet month in the world: no ground changed hands."];
   }
   var WARS = 3;
-  var NAMED5 = 3;
+  var NAMED6 = 3;
   var DECLARES = /^(.+?) declares war on (.+?)\.(?: (.+))?$/;
   var TURNS2 = /\barmistice\b|\bis liberated\b|\bis free again\b|\bpeace\b|\blays? down (?:its|their) arms\b|\bchanges sides\b/;
   function watchersNews(s, news3) {
@@ -169706,7 +169758,7 @@
     };
     const named10 = (xs) => {
       const o = [...xs].sort((a, b) => size(a) - size(b));
-      return o.length > NAMED5 + 1 ? `${o.slice(0, NAMED5).join(", ")} and ${inWords3(o.length - NAMED5)} more countries` : listed19(o);
+      return o.length > NAMED6 + 1 ? `${o.slice(0, NAMED6).join(", ")} and ${inWords3(o.length - NAMED6)} more countries` : listed19(o);
     };
     const out = news3.filter((h) => !NEW_BASES.test(h.text));
     for (const h of out) if (h?.kind === "fall" && / capitulates to /.test(h.text)) out.forEach((x, i) => {
@@ -170237,7 +170289,8 @@
         way: whose2 ? wayOffer(s) : "",
         one: goals === own4,
         idle: new Set(p?.idle),
-        gather: camp3.length ? { at: listed19(camp3.map((x) => at10(s, x.front.region))), n: sum3(camp3), reach: reach3(s, [...new Set(camp3.flatMap((x) => x.gather))]), months: about4(Math.max(...camp3.map((x) => x.last))), way: wayOffer(s) } : null
+        gather: camp3.length ? { at: listed19(camp3.map((x) => at10(s, x.front.region))), n: sum3(camp3), reach: reach3(s, [...new Set(camp3.flatMap((x) => x.gather))]), months: about4(Math.max(...camp3.map((x) => x.last))), way: wayOffer(s) } : null,
+        poised: new Set(camp3.length ? [] : [...p?.poised ?? [], ...p?.idle ?? []])
       };
     }
     const wait = opened2.n < ROW_FROM ? 0 : needShips(s, named10, opened2.long).filter((x) => x.why === "sea").length;
@@ -170247,7 +170300,7 @@
       return { k: "page:moves", t: `${n} CORPS WAIT FOR SHIPS`, cls: "rear", n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: way ? `No fight of your own is short of the corps at ${opened2.from}. ${way} Or your ships could take ${n} corps to the front of ${opened2.whose}, first of all to ${opened2.to}: each place there has a button of its own.` : `${opened2.walk === "all" ? `By road it is more than ${RESERVE_FAR} months from ${opened2.from} to the front` : opened2.walk ? `From ${opened2.from} no road leads to the front, or one of more than ${RESERVE_FAR} months` : `No road leads from ${opened2.from} to the front`}${opened2.whose ? `, and no fight of your own is short of them. Your ships could take ${n} corps to the front of ${opened2.whose}` : `, but your ships could take ${n} corps to it`}, first of all to ${opened2.to}. Open MOVE THE ARMY${opened2.one ? " to see who would go where and send them at one press." : ": each place there has a button of its own."}` };
     }
     if (s.nations[s.human].sealift <= 0) return noShipsRow(s, named10, opened2.idle);
-    return opened2.gather ? farRow2(s, opened2.gather, named10, opened2.idle) : null;
+    return opened2.gather ? farRow2(s, opened2.gather, named10, opened2.idle) : poisedRow(s, named10, opened2);
   }
   function needShips(s, named10, long) {
     const now2 = reservesOf(s, void 0, named10);
@@ -170272,6 +170325,20 @@
       said: "your army is far from the war (MOVE THE ARMY)",
       tip: `${idle.divs} of your ${idle.of} divisions stand where no enemy is, most of them at ${places5(s, idle.cs.map((c) => c.reg))}, and no front is short of them. ${way || `Your ships could bring ${corpsN7(x.n)} to ${x.at} ${x.months}. From there a landing can reach ${x.reach}. Open MOVE THE ARMY and send them at one press.`}`
     };
+  }
+  function poisedRow(s, named10, x) {
+    const idle = plannedCrossing(s, s.human) ? null : idleArmy(s, named10, x.poised);
+    if (!idle) return null;
+    const said = x.shore ?? (x.shore = wayOffer(s) || shoreSaid2(s));
+    return said ? {
+      k: "page:moves",
+      t: "YOUR ARMY WAITS FOR A LANDING",
+      cls: "rear",
+      n: idle.cs.length,
+      offer: true,
+      said: "your army waits for a landing (MOVE THE ARMY)",
+      tip: `${idle.divs} of your ${idle.of} divisions stand with the sea between them and the enemy, most of them at ${places5(s, idle.cs.map((c) => c.reg))}, and no front your ships can reach has a use for them all. ${said}`
+    } : null;
   }
   function noShipsRow(s, named10, were) {
     const idle = idleArmy(s, named10, were), way = idle && shipsWayWords(s, s.human);
