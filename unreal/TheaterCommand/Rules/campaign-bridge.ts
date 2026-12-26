@@ -190,7 +190,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -7628,13 +7628,16 @@ function warPlan(on: string, target = -1) {
   for (const [tie, who] of helps) lines.push(helpersSaid(s, who, tie));
   lines.push(f.joins ? `${The} joins ${blocOf(f.joins)} the moment it is attacked, and its ${divs} ${Math.round(fieldArmy(s, on)) === 1 ? 'fights' : 'fight'} for them.` : `${The} and its ${divs} are at war with you from today.`);
   if (f.league.length) lines.push(`The League stands by it. ${The} belongs to ${LEAGUE.name}, and war on one member is war on all: ${listOf(f.league.map((x) => theName(s, x)))} ${f.league.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(f.league.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
+  // (Peace at a price: everyone he gave land to for peace comes back with this one. That stands before those who follow it; a truce with no such price keeps its place below.)
+  const truce = s.human ? parleyWarLine(s, s.human, on) : null, word = truce ? wordHolds(s, s.human!, on) : [];
+  if (truce && word.length) lines.push(truce);
   // (The playtest of 24 December 2026: war on Britain brought Canada, South Africa, Nepal, Australia and New Zealand
   // "at once" and made Germany, Italy, Slovakia and Thailand his allies, and the card had said neither.) Who stands
   // with it already and follows it the same day, and whom he then stands beside: read from the declaration made on
   // a copy. (Only those bound to it today are named: what a mother country may do stays the odds below.)
   {
     const dry = dryWar(s, [on]);
-    const follow = dry ? dry.enemies.filter((x) => !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
+    const follow = dry ? dry.enemies.filter((x) => !word.includes(x) && !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
     if (follow.length) lines.push(`${upFirst(listOf(follow.map((x) => theName(s, x))))} ${follow.length === 1 ? 'stands' : 'stand'} with ${theName(s, on)} already and ${follow.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(follow.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
     // (Those bound to it, or to a country that comes to its help, that follow with the month's end: read by the same terms.)
     const later = dry ? followersInto(dry.war, s.human, [...new Set([on, ...f.league, ...dry.enemies, ...[...helps.values()].flat()])]) : [];
@@ -7650,7 +7653,7 @@ function warPlan(on: string, target = -1) {
   // (Release 2, roused.ts: what war on America does to its patience. Nothing with that switch off.)
   { const pat = rousedWarLine(s, s.human, on); if (pat) lines.push(pat); }
   // (Release 2, parley.ts: war on a country he stands in a truce with ends the truce. Nothing with that switch off.)
-  { const tr = s.human ? parleyWarLine(s, s.human, on) : null; if (tr) lines.push(tr); }
+  if (truce && !word.length) lines.push(truce);
   if (f.trade) lines.push(`Its trade ends. ${The} trades with you today, worth ${trade} a month to your treasury.`);
   // (The same find: silent on the oil sales a first war ends, and on the industry it sets to work.)
   if (s.human) try { lines.push(...warPurse(s, s.human, on)); } catch { /* the rest of the question stands */ }

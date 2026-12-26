@@ -24,9 +24,9 @@ load	jap-1944-06-manchuria-falling.json	does
 # its tip reads "Peace with the Soviet Union is made at once, and it cannot be taken back. You give up: Seoul,
 # Pusan, Pyongyang, Kangnung and Kwangju. Your armies, aircraft and ships there go home, and so do any troops the
 # peace would cut off. It keeps what it holds of yours: Dairen, Karafuto, Chongjin, Hamhung, Kanggye and Sinuiju.
-# What other countries hold stays with them. A truce of 24 months follows. Supplies: 89 in 100 of what your country
-# needs comes in today, and 70 in 100 after it. Britain and America would then ask for other ground than they do
-# today." The Netherlands' entry ends in amber with what the peace does to the oil: 40 in 100 of what the forces
+# What other countries hold stays with them. A truce of 24 months follows. Break it, and everyone you gave land to for
+# peace is at war with you again. Supplies: 89 in 100 of what your country needs comes in today, and 70 in 100 after
+# it. Britain and America would then ask for other ground than they do today." The Netherlands' entry ends in amber with what the peace does to the oil: 40 in 100 of what the forces
 # need today, and 14 in 100 after it. Further down (the page must scroll there) France, Belgium, Luxembourg, Denmark
 # and Nepal ask for no ground, and their second button is MAKE PEACE. The page must open without a wait to be felt.
 open-page	peace
