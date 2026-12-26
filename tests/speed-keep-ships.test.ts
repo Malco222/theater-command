@@ -53,9 +53,13 @@ describe('a fleet made again keeps the ships that stand there', () => {
     for (const kept of ['UnitTable::MarkEra(Tag)', 'bOldPieces', 'bCodeBuilt', 'bTorpedoLoad']) {
       expect(look).toContain(kept);
     }
+    // (a navy's greys over the sea battles' own ship, "coat", are worked out from her country alone, whom the look names, and are worn only
+    // where those ships are shown, which it names too: tc.Map.TrueShips)
+    expect(look).toContain('*Tag,');
+    expect(look).toContain('+ TrueShipsSay(Battleships, Carriers, Cruisers, Destroyers, Submarines, Tag)');
     // (every part of that key is a ship's, looked at above, or no ship's: a new one must be looked at here)
     const parts = [...key.matchAll(/TEXT\("\|(\w+)/g)].map((m) => m[1]).sort();
-    expect(parts).toEqual(['close', 'fit', 'grit', 'one', 'own', 'scheme', 'shade', 'triangle', 'underonly', 'wash']);
+    expect(parts).toEqual(['close', 'coat', 'fit', 'grit', 'one', 'own', 'scheme', 'shade', 'triangle', 'underonly', 'wash']);
   });
 
   it('a wake beside the ships throws no shadow and is bent, shown and thrown away as before', () => {
