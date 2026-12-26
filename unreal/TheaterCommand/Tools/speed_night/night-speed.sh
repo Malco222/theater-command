@@ -192,6 +192,12 @@
 #                            switch that has not written "Bringing up level for play" 60 s after "Campaign table built" is stopped, no
 #                            further launch flies with it, and the switch stays 0: the whole-game thread is told. No word of the piece
 #                            changes tc.UI.HomeFront, BuildDoor, HoldOrder or WorldMoves (such a launch throws the head start away)
+#   speed-mapmesh-sea 5 min  BY NAME ONLY (26 Dec)  WHETHER THE CAMPAIGN MAP PAYS FOR RIVERS, BORDERS, RAILWAYS, WORKS AND BUILDINGS NOBODY CAN SEE
+#                            (asked by the graphics thread): each is one model for the whole chart and is sent whole wherever the eye is. One
+#                            launch on the whole world, the view held over the middle of the North Sea with none of them in it, the five hidden
+#                            in turns, as played and at the window's full size; mapturns.py. Under 0.5 ms of the chip nothing is built; over it
+#                            the graphics thread builds a switch that sends only the stretches in the picture. Flies on any game with the probe
+#   speed-mapmesh-ger 5 min  BY NAME ONLY (26 Dec)  THE SAME OVER GERMANY at the campaign's opening height, waste and picture together
 #   speed-tornbill-pro 6 min BY NAME ONLY (26 Dec)  WHAT THE GROUND TORN UP BY SHELLS AND TRACKS COSTS THE CHIP, PASS BY PASS (asked by the graphics
 #                            thread). Prokhorovka's live battle, seed 17, ONE launch with the engine's bill running, one placed eye 70 m up over
 #                            the most torn ground from battle second 204 on, held past the end of the fight: the shell holes hidden in turns, the
@@ -1561,6 +1567,21 @@ paintturns() { local n="$1" ticket="$2" c b stills r; shift 2; b="$(dirname "$0"
   if [ -n "${SNOWBARE:-}" ]; then case "$r" in *"$n.log"*"== SO the look's paint work"*) echo "    $n: THE ROW WAS LAID in the launch that should have none (-TheaterR2Without=snowmud did not hold): no launch without it, not marked"; c=1;; esac
   else case "$r" in *"== SO the look's paint work"*) ;; *) echo "    $n: no price of the row from this launch: not marked, to be flown again once the cause is known"; c=1;; esac; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null); whether the row stays is the land thread's and the update manager's to say (this script judges no row)"; return $c; }
+# what the campaign map sends that nobody can see (26 Dec, asked by the graphics thread): Rivers, Borders, Railways, Works, Buildings and their copies over the seam are
+# one model each for the whole chart, so each is sent whole wherever the eye is, by the Mac's census some 1.9 of the 2.3 to 2.8 million triangles on screen. One view
+# is held still by the photographer's timing rounds and the five are hidden in turns (tc.Speed.ProbeHide), once as the map is played and once at the window's full size:
+# as played the map holds its 60 frames with the chip near 14 ms, and a chip with time to spare may run slower and hide a saving. Two launches. The sea: the
+# middle of the North Sea, low; by the chart's own outline no land stands in that picture from a window of 1.55 to 1 up (timed.sh's is 1.64), so all the five cost there is
+# waste, and time-base and time-hidden must be ONE picture. Germany at the campaign's own opening height: waste and picture together. Its name first, the view after
+MAPFIVE="Rivers+Borders+Railways+Works+Buildings+OverSeam"
+mapmesh() { local n="$1" look="$2" c b r; b="$(dirname "$0")/mapturns.py"; [ -e "$b" ] || b="$D/tool/mapturns.py"; [ -e "$b" ] || b="$T/speed_night/mapturns.py"; mkdir -p "$O/map"
+  fly "$D/tool/timed.sh" "$n" 420 take -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 \
+    "-TheaterTime=base|hidden:tc.Speed.ProbeHide=$MAPFIVE|big:size=100|bighidden:size=100,tc.Speed.ProbeHide=$MAPFIVE"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/map/"
+  grep -a -E "Timing: (no such setting|[0-9]+ settings)" "$O/map/$n.log" | clean | cut -c1-160 | head -4
+  if [ -e "$b" ]; then r=$(python3 -I "$b" "$O/map/$n.log" | cut -c1-330); echo "$r"; else echo "    $n: no mapturns.py beside this script or in $D/tool: read the log in the speed thread"; return 1; fi
+  case "$r" in *"NO READING"*) echo "    $n: no price from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: to look at: shots/$n/time-base beside time-hidden$(case "$n" in *-sea) echo ": over the open sea they must be one picture, else the view shows some of the five and the figure is not all waste";; esac); heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # what the ground torn up by shells and tracks costs the chip, PASS BY PASS, late in a fight (26 Dec; the bill the graphics thread asked for beside its far holes). The
 # only figure so far is of all torn ground at once with the felled trees and the ground's dug parts, at Vinnitsa on 24 December (three windows: the shadow pages 0.7 ms,
 # the base pass 0.6, the depth pass before it 0.25, with 1,200 to 1,600 parts hidden). Here ONE launch with the engine's bill running, under one placed eye that stands
@@ -1837,6 +1858,8 @@ piece() { local n="$1"; case "$n" in
   speed-townschanged) if ! has "tc.Speed.TownsChanged" Campaign/CampaignMapActor.cpp; then out "$n" "this game has no tc.Speed.TownsChanged yet (the whole-game thread's 3ed21c434 on claude/project-thread-9ilk9l, not built in)"
     elif [ ! -e "$OPENWAR/towns-changed.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war whose first month wrecks a works"; else once "$NOW$n" townschanged "$n"; fi;;
+  speed-mapmesh-sea|speed-mapmesh-ger) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has 'TEXT("TheaterTime=")' Campaign/CampaignPhotographer.cpp; then out "$n" "this game has no tc.Speed.ProbeHide or no timing rounds for the map"
+    else case "$n" in *-sea) once "$NOW$n" mapmesh "$n" "@360,610:0.25";; *) once "$NOW$n" mapmesh "$n" "Berlin:0.45";; esac; fi;;
   speed-tornbill-pro|speed-tornbill-nor) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
     elif [ "$n" = speed-tornbill-nor ]; then once "$NOW$n" tornbill "$n" "$TORNNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
     else once "$NOW$n" tornbill "$n" "$TORNPRO" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17; fi;;
