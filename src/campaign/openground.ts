@@ -60,7 +60,7 @@ export interface OpenGoal {
 export interface OpenLeft {
   to: number;
   from: number;
-  why: 'guard' | 'capital' | 'supplies' | 'town' | 'busy';
+  why: 'guard' | 'capital' | 'seat' | 'supplies' | 'town' | 'busy';
   /**
    * Of a `guard`: the one corps that could take the ground if he says so all the same, and how many of the army would stay.
    * (The playtest of 25 December 2026: Kwangju, beside Pusan, lay open for 14 months of America's war. The staff would not
@@ -236,6 +236,9 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
         const least = able.sort((p, q) => p.divs * p.str - q.divs * q.str || p.id - q.id)[0];
         v.go = v.go.filter((c) => c !== least);
       }
+      // (The playtest of whole campaigns, 26 December 2026, find 12: "4 corps from Oslo walk in", and Germany took the empty
+      // city the same month.) His own capital's last fighting corps stays at home, whoever is or isn't near.
+      if (able.length === 1 && home.id === g.nations[me].capital && ![...home.units, ...(home.garr ?? [])].some((u) => !u.dead && fights(u) && allied(g, u.nat, me) && !v!.go.includes(u))) v = { go: [], why: 'seat' };
       if (!v.go.some(fights)) v.go = [];
     }
     free.set(a.reg, v);

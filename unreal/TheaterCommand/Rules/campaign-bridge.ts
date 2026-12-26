@@ -8854,7 +8854,12 @@ function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
   try { const f = pictureFront(s), many = openGroundRow(s, f); if (many || f.goals.length > 1) return many; } catch { /* the row for one stands */ }
-  const roads = openRoads(s, me);
+  // (The playtest of whole campaigns, 26 December 2026, find 8: in 19 months of 25 the row said "It is yours as your army
+  // marches in" of ground the page left alone, since that army is all that holds its own.) Such ground has its line and its
+  // button on the page and no row here, unless it is his own ground in enemy hands, or what he plays for next.
+  let alone = new Set<number>();
+  try { alone = new Set(pictureFront(s).left.filter((y) => y.why !== 'town' && y.why !== 'busy' && s.regions[y.to].owner !== me.id && !(s.flags['aim:open'] === 1 && s.flags['aim:at'] === y.to)).map((y) => y.to)); } catch { /* every road has its row */ }
+  const roads = openRoads(s, me).filter((y) => !alone.has(y.to.id));
   if (!roads.length) return null;
   const x = roads[0];
   const fit = (t: string, short: string): string => (t.length <= 34 ? t : short);

@@ -46,6 +46,7 @@ function leftRow(s: Game, up: boolean, x: OpenLeft): PageRow {
   const from = s.regions[x.from].name, one = x.go === undefined ? undefined : s.corps.find((c) => c.id === x.go);
   const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
     : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and the enemy could reach the city.`
+      : x.why === 'seat' ? `Left alone: the army at ${from} is all that holds your capital.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
         : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
