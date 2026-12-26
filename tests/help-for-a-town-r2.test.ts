@@ -92,7 +92,7 @@ describe('help for a town in danger', () => {
   it('says so where the help gets there only after the enemy has moved', () => {
     open((s) => { egypt(s); for (const c of field(s, 'Faiyum')) c.ap = 0; });
     const row = help(page())!.rows[0], i = row.lines.indexOf("It gets there only after the enemy's next move.");
-    expect([row.title, i]).toEqual(['Alexandria  \u00B7  threatened', 1]);
+    expect([row.title, i]).toEqual(['Alexandria  \u00B7  threatened', 2]);
     expect(row.tones!.length).toBe(row.lines.length);
     expect(act(row.buttons[0].act).note).toBe('Test division at Faiyum is on the road to Alexandria, there in about a month.');
   });

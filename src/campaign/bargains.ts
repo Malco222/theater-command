@@ -388,11 +388,23 @@ export function sellerChoice(g: Game, row: BargainRow, bids: Record<string, numb
 const money = (pp: number): string => `${Math.round(pp * BUDGET.scale)}`;
 const capOf = (g: Game, nat: string): number | undefined => { const c = g.nations[nat]?.capital ?? -1; return c >= 0 ? c : undefined; };
 const named = (row: BargainRow): boolean => !row.generic;
-/** A bargain as its seller hears of it: "your Swedish iron ore", "your airfields" (Brazil's), "the Azores". */
-export const yours = (row: BargainRow): string => goodsSaid('your', [row.name]);
+/** A second contract over goods that have one already, named in the data for the country that bought them of old: "Romanian oil for Italy". */
+const FOR_OLD = / for [A-Z][a-z]+$/;
+/** The goods without that old buyer: "your Romanian oil", for either contract. */
+export const yourGoods = (row: BargainRow): string => goodsSaid('your', [row.name]);
+/**
+ * A bargain as its seller hears of it: "your Swedish iron ore", "your airfields" (Brazil's), "the Azores".
+ * (The newcomer's playtest of 26 December 2026: Romania was asked to sell "Romanian oil", and then "Romanian oil for Italy",
+ * to Japan or Manchukuo.) The contract that was Italy's is "the second share of your Romanian oil" to the player who sells it.
+ */
+export const yours = (row: BargainRow): string => `${FOR_OLD.test(row.name) ? 'the second share of ' : ''}${yourGoods(row)}`;
+/** The same for a heading of the seller's own: "Romanian oil, second share". */
+export const titleOf = (row: BargainRow): string => row.name.replace(FOR_OLD, ', second share');
+/** To the player who sells them two contracts over one good are one: "your Romanian oil goes to its enemies". */
+const asOne = (whose: 'your' | 'its', goods: string[]): string[] => (whose === 'your' ? [...new Set(goods.map((x) => x.replace(FOR_OLD, '')))] : goods);
 /** The same goods spoken of as somebody's: "its Swedish iron ore", "its airfields" (Brazil's), "the Azores". */
 const goodsSaid = (whose: 'your' | 'its', goods: string[]): string => {
-  const said = goods.map((x) => x.replace(/^\S+'s /, '')).join(' and ');
+  const said = asOne(whose, goods).map((x) => x.replace(/^\S+'s /, '')).join(' and ');
   return said.startsWith('the ') ? said : `${whose} ${said}`;
 };
 // (The campaign playtest of 24 December 2026: "its Costa Rican exports goes to your enemies", "its Brazil's airfields
@@ -433,7 +445,7 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
   if (quiet) return;
   const S = g.nations[row.seller], B = buyer ? g.nations[buyer] : null;
   // (The price is the winning sealed bid: only the seller and the buyer are told it. Everyone else hears who buys.)
-  const plain = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
+  const plain = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row, g.human === row.seller && FOR_OLD.test(row.name) ? yours(row).replace('your ', 'its ') : row.name)} to nobody this year.`;
   const words = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
   const me = g.human;
   if (me && (me === row.seller || me === buyer)) headline(g, 'info', words, me, capOf(g, row.seller));
@@ -572,7 +584,7 @@ export function chooseSplit(g: Game, seller: string, id: string): string | null 
 export function bargainsMonth(g: Game): void {
   if (!bargainRules(g)) return;
   const ctx: TradeCtx = new Map();
-  const bk = book(g);
+  const bk = book(g), waiting: { row: BargainRow; n: number }[] = [];
   for (const row of rowsOf(g)) {
     const S = g.nations[row.seller];
     if (!S) continue;
@@ -626,7 +638,7 @@ export function bargainsMonth(g: Game): void {
         if (st.round.reminded === undefined && !staffSells(g, row)) {
           st.round.reminded = g.turn;
           const n = Object.keys(standing(g, row, st.round.bids, ctx)).length;
-          warning(g, 'Bids are waiting', `${n === 0 ? 'No bid stands' : n === 1 ? 'One bid stands' : `${n} bids stand`} for ${yours(row)}. Nothing is sold until you choose a buyer, or nobody. Click ${letterAt(g, S)}.`, g.human, S.capital);
+          waiting.push({ row, n });
         }
         continue;
       }
@@ -648,6 +660,12 @@ export function bargainsMonth(g: Game): void {
     }
     // A term that has run out ends, whether a round has opened for the next or nobody can bid for one.
     if (st.buyer && g.turn > st.until) endTerm(g, row, st, `${S.name}'s term with ${theName(g.nations[st.buyer])} for ${row.name} is over${st.round ? '; a new round of bids is open' : ', and nobody bids for another'}.`);
+  }
+  // (One notice for all his goods: Romania's two shares of oil put up the same one twice in a month.)
+  if (waiting.length) {
+    const S = g.nations[waiting[0].row.seller], bids = (n: number): string => (n === 0 ? 'no bid stands' : n === 1 ? 'one bid stands' : `${n} bids stand`);
+    const said = waiting.map((x) => `${bids(x.n)} for ${yours(x.row)}`).join(', and ');
+    warning(g, 'Bids are waiting', `${said.charAt(0).toUpperCase()}${said.slice(1)}. Nothing is sold until you choose a buyer, or nobody${waiting.length > 1 ? ', for each' : ''}. Click ${letterAt(g, S)}.`, S.id, S.capital);
   }
   dependence(g);
   goodwill(g);
@@ -718,7 +736,7 @@ function patience(g: Game): void {
   // What the power holds against the seller, as its news says it.
   // (Told to the seller, to the power, or to the world.)
   const cause = (k: string, goods: Set<string>, to: 'seller' | 'power' | 'world'): string => {
-    const sold = goods.size ? `${goodsSaid(to === 'seller' ? 'your' : 'its', [...goods])} ${goodsGo([...goods])} to ${to === 'power' ? 'your' : 'its'} enemies` : '';
+    const sold = goods.size ? `${goodsSaid(to === 'seller' ? 'your' : 'its', [...goods])} ${goodsGo(asOne(to === 'seller' ? 'your' : 'its', [...goods]))} to ${to === 'power' ? 'your' : 'its'} enemies` : '';
     const fights = legion.has(k) ? `${legion.get(k)} fights ${to === 'power' ? 'you' : 'it'}` : '';
     return [sold, fights].filter(Boolean).join(', and ');
   };
@@ -738,7 +756,7 @@ function patience(g: Game): void {
     bk.patience[k] = now;
     const [p, seller] = k.split(':');
     const N = g.nations[p], S = g.nations[seller];
-    const what = (whose: 'your' | 'its'): string => `${goodsSaid(whose, [...goods])} ${goodsGo([...goods])}`;
+    const what = (whose: 'your' | 'its'): string => `${goodsSaid(whose, [...goods])} ${goodsGo(asOne(whose, [...goods]))}`;
     if (legion.has(k)) {
       // (A legion's news: what it does said as it is. A seller whose goods alone feed the power reads as it always did.)
       if (was > P.half && now <= P.half) {

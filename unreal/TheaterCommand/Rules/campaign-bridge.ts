@@ -178,7 +178,7 @@ import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct,
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip, surfaceShips } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
-import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
+import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, unheld, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, AirSide, SeaSide, Ships, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
@@ -258,12 +258,13 @@ import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign
 import { DRY, dryAlert, dryFull, dryRow, dryState, fleetsAtSea, fleetsLaidUp, laidUpRow, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
+import { attacksNow } from '../../../src/campaign/goodattacks';
 import { breakOutNow, breakWords, corpsAt, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { reliefMonth, reliefRowOf } from './moves-relief';
 import { shipHelp, shipHelpRows } from './moves-ship-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, lastBlowRow, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
-import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, stormsNamed, strike, type Struck } from './moves-attacks';
+import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, reliefOf, stormsNamed, strike, type Struck } from './moves-attacks';
 import { planHalf, planNow, planReady, planShips, planShut } from './moves-plan';
 import { baseNearer, fleetFirst, landNow, shoreHalf } from './moves-shores';
 import { sappersMonth } from '../../../src/campaign/bridgework';
@@ -3527,8 +3528,7 @@ function helpTowns(s: Game): HelpTown[] {
       return { region: v.region, town: v.town, words: `${who} ${many ? 'are' : 'is'} round ${v.town}. ${helpWords(helpTo(s, me, v.region, [v.region], sight), v.inside > 0)}`, shut: true };
     }),
     // (The campaign playtest of 25 December 2026, find 42.) A place a stronger enemy stands beside, where the help that can come would hold it.
-    ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).filter((x) => { const h = arrivalHelp(s, x); return !!h.help && h.then !== null && h.then < HELP_HOLDS; })
-      .map((x): HelpTown => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, leave: goalTownsNear(s) })),
+    ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).flatMap((x): HelpTown[] => { const h = arrivalHelp(s, x); return h.help && h.then !== null && h.then < HELP_HOLDS ? [{ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, then: h.then, leave: goalTownsNear(s) }] : []; }),
   ];
   // (The newcomer's night playtest of 26 December 2026.) Singapore, a city of his own overseas that no goal of Britain's names, stood
   // on the list and not here: for such a one only the ships are asked. By road Cairo's corps would go to Alexandria, and back.
@@ -4524,6 +4524,8 @@ function emptiesWords(s: Game, p: LeftEmpty): string {
   // (His capital is named as such: of all the places an attack can leave it is the one he must not read past.)
   const seat = !!s.human && p.region === s.nations[s.human].capital;
   const name = seat ? `${s.regions[p.region].name}, your capital,` : s.regions[p.region].name, lines = `takes the last of your army from the lines round ${townIn(s, p.region)?.name ?? name}`;
+  // (The newcomer's playtest of 26 December 2026: one corps of five left round Budapest, five divisions shut in there.)
+  if (p.inside && p.stay.length) return `leaves the lines round ${townIn(s, p.region)?.name ?? name} to ${p.stay.length === 1 ? `${glanceName(s, p.stay[0])} alone` : `${p.stay.length} corps`}: the troops shut in there outweigh ${p.stay.length === 1 ? 'it' : 'them'} and can break out.`;
   if (p.siege && !p.foes) return `${lines}: the siege is raised, and that ground is the garrison's again.`;
   // (Nobody beside it but the army under attack, which can come round once it is beaten.)
   if (p.beaten) return `empties ${seat && !p.garrison ? name.slice(0, -1) : name}${p.garrison ? ' but for the garrison in its town' : ''}: the army you beat can fall back to ${p.beaten.slice(0, 2).map((j) => s.regions[j].name).join(' or ')}, beside it, and walk in this month.`;
@@ -4571,7 +4573,7 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
     // Who stays, a sentence a province: to keep a siege nobody stands beside, or as many as the enemy beside it does not outweigh.
     const said = staying.map((q) => {
       const place = all.places.find((p) => p.region === q.region);
-      return `${listNames(q.stay.map((c) => glanceName(s, c)))} would stay at ${s.regions[q.region].name}${place?.siege && !place.foes ? ' to keep the siege' : place?.beaten ? ', enough to keep out what is left of the army you beat' : ', enough not to be outweighed by the enemy beside it'}.`;
+      return `${listNames(q.stay.map((c) => glanceName(s, c)))} would stay at ${s.regions[q.region].name}${place?.siege && (!place.foes || place.inside) ? ' to keep the siege' : place?.beaten ? ', enough to keep out what is left of the army you beat' : ', enough not to be outweighed by the enemy beside it'}.`;
     });
     const none = plan.posts.filter((q) => !q.stay.length).map((q) => s.regions[q.region].name);
     const kept = new Set(staying.flatMap((q) => q.stay.map((c) => c.id)));
@@ -6228,7 +6230,7 @@ function endMonth() {
   if (me0 && s.nations[me0] && !fallen) {
     for (const a of aimsWon) announce.unshift({
       nat: me0, title: a.done.toUpperCase(), text: `${a.text} It is done.${lostSince(a.place)}`,
-      more: 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.',
+      more: aimView(s, me0).state === 'open' ? 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.' : aimsPause(s, me0),
       kicker: `Aim won \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
     });
   }
@@ -7924,9 +7926,28 @@ function knownHolders(s: Game, id: number, seen: Uint8Array): Corps[] | null {
 }
 
 /**
+ * (The newcomer's playtest of 26 December 2026: Romania declared war on Hungary with its army on the Danube and three
+ * divisions at the border. The month of surprise was over before the rest had come up.) What the question adds to its line
+ * on surprise: what his armies could take at once from where they stand, read as MOVE THE ARMY reads it, in the war as it would stand; and
+ * where that is nothing, that they go up first. '' where only the sea lies between, for a landing has a page of its own.
+ */
+function atOnce(s: Game, on: string, war: Game | undefined): string {
+  const me = s.human!;
+  if (!s.regions.some((r) => r.ctrl === on && r.nb.some((j) => allied(s, me, s.regions[j].ctrl)))) return '';
+  if (!war) return '';
+  const free = unheld(war), its = (id: number): boolean => s.regions[id].ctrl === on;
+  const open = frontNow(free).goals.filter((x) => its(x.to)).map((x) => s.regions[x.to].name);
+  const good = attacksNow(free).filter((x) => x.what === 'attack' && its(x.at)).map((x) => `${s.regions[x.at].name}, about ${Math.min(99, Math.max(1, Math.round(x.chance * 100)))}%`);
+  const some = (xs: string[]): string => listOf(xs.length > 3 ? [...xs.slice(0, 2), `${inWords(xs.length - 2)} more`] : xs);
+  if (!open.length && !good.length) return ' From where your armies stand today no attack on it looks fair: send them up to its border first, and declare war once they are there.';
+  return `${good.length ? ` Your armies could attack at once at ${some(good)}.` : ''}${open.length ? ` ${some(open)} ${open.length === 1 ? 'lies' : 'lie'} open to your armies.` : ''}`;
+}
+
+/**
  * What declaring war on a country would mean, in the words the question is asked in: where it stands, who its
  * friends are, and what follows from saying yes. Nothing is changed. With a region, the army in hand is on its way there.
- * `short`: without the lines read from the declaration made on a copy (dryWar).
+ * `short`: for its price alone, without the lines read from the declaration made on a copy (dryWar), and without what his
+ * armies could take at once (atOnce, which reads the whole front).
  */
 function warPlan(on: string, target = -1, short = false) {
   const s = game();
@@ -7958,8 +7979,8 @@ function warPlan(on: string, target = -1, short = false) {
   // "at once" and made Germany, Italy, Slovakia and Thailand his allies, and the card had said neither.) Who stands
   // with it already and follows it the same day, and whom he then stands beside: read from the declaration made on
   // a copy. (Only those bound to it today are named: what a mother country may do stays the odds below.)
+  const dry = short ? null : dryWar(s, [on]);
   {
-    const dry = short ? null : dryWar(s, [on]);
     const follow = dry ? dry.enemies.filter((x) => !word.includes(x) && !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
     if (follow.length) lines.push(`${upFirst(listOf(follow.map((x) => theName(s, x))))} ${follow.length === 1 ? 'stands' : 'stand'} with ${theName(s, on)} already and ${follow.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(follow.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
     // (Those bound to it, or to a country that comes to its help, that follow with the month's end: read by the same terms.)
@@ -7982,10 +8003,12 @@ function warPlan(on: string, target = -1, short = false) {
   if (f.trade) lines.push(`Its trade ends. ${The} trades with you today, worth ${trade} a month to your treasury.`);
   // (The same find: silent on the oil sales a first war ends, and on the industry it sets to work.)
   if (s.human) try { lines.push(...warPurse(s, s.human, on)); } catch { /* the rest of the question stands */ }
-  if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.`);
-  else if (f.ready === 'war') lines.push('No surprise: it is already at war with your side and its army is ready.');
-  else if (f.ready === 'alert') lines.push(`No surprise: ${traitsOf(on).find((t) => t.alert)?.name.toLowerCase() ?? 'its intelligence service'} has read the signs, and its army is ready.`);
-  else lines.push('No surprise: its army is watching the frontier and is ready for you.');
+  let ready = '';
+  if (!short && s.human) try { ready = atOnce(s, on, dry?.war); } catch { /* the line stands without it */ }
+  if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.${ready}`);
+  else if (f.ready === 'war') lines.push(`No surprise: it is already at war with your side and its army is ready.${ready}`);
+  else if (f.ready === 'alert') lines.push(`No surprise: ${traitsOf(on).find((t) => t.alert)?.name.toLowerCase() ?? 'its intelligence service'} has read the signs, and its army is ready.${ready}`);
+  else lines.push(`No surprise: its army is watching the frontier and is ready for you.${ready}`);
   const moved = f.alarm.filter((a) => a.from !== a.to);
   const friends = f.alarm.filter((a) => a.friend);
   const other = mine === 'axis' ? 'the Allies' : 'the Axis', own = mine === 'axis' ? 'the Axis' : 'the Allies';
@@ -9684,9 +9707,9 @@ function todoRows(s: Game): TodoRow[] {
     // (The playtest of 25 December 2026, find 45: Calcutta, whose garrison could free it, was told of an army far off.) One that can break out comes first.
     let alone: { said: string; sure: boolean } | null = null;
     for (const v of mine) { alone = breakWords(s, v.region, mine.length === 1 ? 'Its' : `${v.town}'s`); if (alone) break; }
-    const near = mine.length === 1 && !alone?.sure ? { help: helpTo(s, me.id, mine[0].region, [mine[0].region], pictureSight(s)) } : null;
+    const relief = mine.length && !alone?.sure ? reliefOf(s, humanUp(s) && !onEve(s), mine[0].region) : null, near = mine.length === 1 && !alone?.sure && !relief ? { help: helpTo(s, me.id, mine[0].region, [mine[0].region], pictureSight(s)) } : null;
     const storm = falls.length ? ` The enemy round ${falls.length === 1 ? 'it' : 'them'} can storm next month, with a chance of about ${listOf(falls.slice(0, 4).map((v) => `${Math.round(worst(v) * 100)}%${mine.length > 1 ? ` at ${v.town}` : ''}`))}. Fresh corps inside make that harder.` : '';
-    if (mine.length) out.push({ k: `goto:${mine[0].region}`, ...(asked.length || falls.length ? { tone: 2 } : {}), t: mine.length === 1 ? `${mine[0].town.toUpperCase()} ${falls.length ? 'CAN BE STORMED' : 'IS BESIEGED'}` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}:${storm} ${mine[0].lines[mine[0].lines.length - 1]} ${alone ? alone.said : 'Attack the army round it to raise the siege.'}${near ? ` ${helpWords(near.help, mine[0].inside > 0)}${ringWords(s, mine[0].region, near.help)}` : ''}${asked.length ? ` ${threatWhy(asked[0])}` : ''}` });
+    if (mine.length) out.push({ k: `goto:${mine[0].region}`, ...(asked.length || falls.length ? { tone: 2 } : {}), t: mine.length === 1 ? `${mine[0].town.toUpperCase()} ${falls.length ? 'CAN BE STORMED' : 'IS BESIEGED'}` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}:${storm} ${mine[0].lines[mine[0].lines.length - 1]} ${alone ? alone.said : relief ? '' : 'Attack the army round it to raise the siege.'}${relief ? `${alone ? ' ' : ''}${inWords(relief.corps.length)[0].toUpperCase()}${inWords(relief.corps.length).slice(1)} ${relief.corps.length === 1 ? 'corps of yours has' : 'corps of yours have'} a chance of about ${Math.min(99, Math.round(relief.chance * 100))}% to drive off the army round ${mine.length === 1 ? 'it' : mine[0].town} this month: ATTACK stands on MOVE THE ARMY.` : ''}${near ? ` ${helpWords(near.help, mine[0].inside > 0)}${ringWords(s, mine[0].region, near.help)}` : ''}${asked.length ? ` ${threatWhy(asked[0])}` : ''}` });
     // (Brian, 18 November 2026: he had beaten an army into its town and found no way to attack it again. A press takes the
     // besieging army in hand at the town, where its own card carries STORM <TOWN>.)
     // (The playtest of 24 December 2026: YOU BESIEGE BATAVIA stood two months while the town's own card offered a
@@ -11574,6 +11597,17 @@ function aimDoor(id: string): Page['sections'][number]['rows'][number]['buttons'
   return [];
 }
 
+/**
+ * What follows an aim that is over while none is open: the next is laid as the month opens in which this one ends, so there is
+ * none today that fits. (A beginner's Romania, 26 December 2026: "Another aim follows as your next month opens" stood here for
+ * eleven months, after every neighbor it could beat was beaten.) Where a campaign of his asks only that he keeps what he holds, that is what is left.
+ */
+function aimsPause(s: Game, me: string): string {
+  const left = GOAL_KEYS.flatMap((key) => { const goal = goalState(s, key) === 'open' ? goalOf(s, me, key) : undefined; return goal ? [{ key, goal, kept: goalChecks(s, me, goal).every((c) => c.done) }] : []; });
+  const stay = left.length && left.every((x) => x.kept) ? left[left.length - 1] : undefined, due = stay ? goalDue(s, me, stay.goal) : '';
+  return `No other aim fits your position today; the next is set in the month one does.${stay && due.startsWith('decided') ? ` Your ${GOAL_NAME[stay.key]} asks only that you keep what you hold: it is ${due}.` : ''}`;
+}
+
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
 function aimSection(s: Game, me: string): Page['sections'][number] | null {
   const a = aimView(s, me);
@@ -11581,7 +11615,7 @@ function aimSection(s: Game, me: string): Page['sections'][number] | null {
   const won = a.won > 0 ? ` ${a.won === 1 ? 'One aim' : `${upFirst(inWords(a.won))} aims`} won so far.` : '';
   const r = a.place >= 0 ? s.regions[a.place] : undefined;
   const standing = a.state === 'open' ? `${aimLeft(a)}${won}`
-    : `${a.state === 'won' ? 'Won.' : 'Not taken up: its time ran out, and nothing is lost.'} Another aim follows as your next month opens.${won}`;
+    : `${a.state === 'won' ? 'Won.' : 'Not taken up: its time ran out, and nothing is lost.'} ${aimsPause(s, me)}${won}`;
   return {
     heading: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`,
     text: `${a.text}${a.state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it, and another follows.' : ''}\n${standing}`,

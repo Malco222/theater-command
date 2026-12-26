@@ -77,6 +77,8 @@ export interface LeftEmpty {
   stay: Corps[];
   /** His army there only stands round a town it has not taken: with nobody left the siege is raised, and the ground is the town's holder's again at once. */
   siege: boolean;
+  /** Of a siege: what those shut in the town weigh, in divisions counted as rested: somebody stays, and is outweighed by them (nothing where they do not weigh the most). */
+  inside?: number;
   /** Corps of his side are inside its town: the town is held, the country round it is not. */
   garrison: boolean;
   /** Enemy corps that can march, standing beside it where he can see them, with those his map only reports; and of them, how many are only reported. */
@@ -104,6 +106,14 @@ export interface LeftEmptyAll { places: LeftEmpty[]; cutTogether: boolean }
 
 /** What corps weigh where they stand: divisions at their strength, as seat.ts weighs an open road; guns and engineers, which hold no ground alone under the guns' rule, weigh nothing. */
 const holdWeight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum + (gunsRule(g) && !fights(c) ? 0 : c.divs * c.str), 0);
+
+/**
+ * What the enemy corps shut in a town weigh against those who keep the ring round it, in divisions. (The newcomer's night of
+ * 26 December 2026: two tank corps stood round Helsinki, whose stores had two months to last. TAKE 1 OPEN PROVINCE left the
+ * lighter one to keep the siege, one division, and the three inside drove it off: in 8 of 8 replays, in 2 of 8 with the
+ * heavier one there, in none with both.) They count as if rested: in the town they soon are.
+ */
+export const insideOf = (g: Game, nat: string, r: Region): number => (r.garr ?? []).reduce((n, u) => n + (u.dead || !fights(u) || !atWar(g, u.nat, nat) ? 0 : u.divs), 0);
 
 /** What is left to walk into an empty town of an army just beaten, as a share of what it was: a staff's rule of thumb. */
 const BEATEN_LEFT = 0.5;
@@ -196,12 +206,16 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
       const back = target.nb.filter((j) => r.nb.includes(j) && target.units.some((u) => threat(u) && allied(g, u.nat, fieldCtrl(g, g.regions[j]))) && !g.regions[j].units.some(ours));
       if (back.length) { count(target.id); if (foes) { round = back; weight *= BEATEN_LEFT; atLeast = false; } }
     }
-    if (!foes && (!siege || stay.length)) continue;
-    // (Somebody stays: a warning only where the enemy beside them outweighs them, at the odds guardFor asks of a guard.)
-    if (stay.length && holdWeight(g, stay) * YIELD_ODDS >= weight) continue;
+    // (The newcomer's playtest of 26 December 2026: Romania, November 1941, five corps round Budapest with a month's stores left
+    // inside. ATTACKS WORTH MAKING sent four of them on to Transdanubia, "one stays behind". No other enemy stood beside
+    // the lines, so nothing was said of the five divisions in the town: they broke out, and ten divisions were cut off.)
+    const inner = siege && stay.length ? insideOf(g, nat, r) : 0;
+    if (!foes && (!siege || (stay.length && !inner))) continue;
+    // (Somebody stays: a warning only where the enemy beside them, or shut in by them, outweighs them, at the odds guardFor asks of a guard.)
+    if (stay.length && holdWeight(g, stay) * YIELD_ODDS >= Math.max(weight, inner)) continue;
     places.push({
       region: id, movers, stay, siege, garrison: (r.garr ?? []).some(ours), foes, reported, weight,
-      from: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || a - b), atLeast, cut: false, strands: null, ...(round ? { beaten: round } : {}),
+      from: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || a - b), atLeast, cut: false, strands: null, ...(round ? { beaten: round } : {}), ...(inner > weight ? { inside: inner } : {}),
     });
   }
   if (!places.length) return none;
@@ -270,10 +284,7 @@ export function guardFor(g: Game, nat: string, going: Corps[], target: Region, l
   const weigh = (cs: Corps[]): number => holdWeight(g, cs);
   const pick = (p: LeftEmpty): { stay: Corps[]; short: boolean } => {
     const there = weigh(p.stay);
-    // (The newcomer's night of 26 December 2026: two tank corps stood round Helsinki, whose stores had two months to last. TAKE
-    // 1 OPEN PROVINCE left the lighter one to keep the siege, one division, and the three inside drove it off: in 8 of 8 replays,
-    // in 2 of 8 with the heavier one there, in none with both.) Those inside count as if rested: in the town they soon are.
-    const need = p.siege ? Math.max(p.weight, (g.regions[p.region].garr ?? []).reduce((n, u) => n + (u.dead || !fights(u) || !atWar(g, u.nat, nat) ? 0 : u.divs), 0)) : p.weight;
+    const need = p.siege ? Math.max(p.weight, insideOf(g, nat, g.regions[p.region])) : p.weight;
     // The fewest first, then the lightest: at most five corps leave a province for the ground won, so every choice of them is looked at.
     // (Guns alone keep nothing, so a siege is kept by a corps that fights.)
     const least = (can: Corps[]): Corps[] | null => {

@@ -91,12 +91,13 @@ const guardOf = (s: Game, x: RingGoal): string => menWord(guardMen(s, s.regions[
 
 function ringRow(s: Game, up: boolean, x: RingGoal): PageRow {
   const r = s.regions[x.to], town = townOf(s, x), inside = !x.inside ? `Only its town guard holds it, about ${guardOf(s, x)} men, and nobody stands in the country round it.` : `${x.inside === 1 ? 'One enemy corps has' : `${x.inside} enemy corps have`} drawn back inside, and nobody stands in the country round it.`;
+  const over = endsSaid(s, lastBlow(s, s.human!, x.to) ?? undefined, 'the town falls');
   const beyond = x.door === undefined ? null : s.regions[x.door], foe = beyond ? theName(s.nations[beyond.ctrl]) : '';
   const beside = beyond ? `It touches ${beyond.name}, which ${foe} holds and which joins none of your ground today. With your army here ${foe} has a way to you. Think twice.`
     : !x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} next door${x.risky ? ', more than twice the weight of what would march. Think twice' : ''}.`;
   return {
     nat: r.ctrl, title: `${town}  \u00B7  ${x.inside ? 'its army is inside the town' : 'only its town guard holds it'}`,
-    lines: [inside, whoRings(s, x), ...(beside ? [beside] : [])], tones: ['', '', ...(beside ? [x.risky ? 'amber' as const : 'muted' as const] : [])],
+    lines: [...(over ? [over] : []), inside, whoRings(s, x), ...(beside ? [beside] : [])], tones: [...(over ? ['green' as const] : []), '', '', ...(beside ? [x.risky ? 'amber' as const : 'muted' as const] : [])],
     buttons: [{ label: 'LAY SIEGE', act: `ring:${x.to}`, ok: up, tip: up ? `${whoRings(s, x)} ${ringDoes(x)} The same order as a right-click on ${r.name}.` : NOT_UP }, see(x.to)],
   };
 }
@@ -140,7 +141,9 @@ export function lastBlowRow(s: Game, f: Front, roads: () => { to: number; from: 
   const own = first(f.goals.filter((y) => y.ends)) ?? first(f.left.filter((y) => y.ends && y.go !== undefined));
   // (An army under HOLD THIS LINE is on no button of the page: the press selects it, and the map marks the ground.)
   let x: { to: number; from: number; ends?: string } | undefined = own;
-  if (!x) x = first(roads().flatMap((y) => { const ends = lastBlow(s, s.human!, y.to); return ends ? [{ ...y, ends }] : []; }));
+  // (The newcomer's night of 26 December 2026, Romania in December 1942: "One march ends a war ... right-click Croatia", and the town guard of Zagreb held it: a march there begins a siege.)
+  const shut = (at: number): boolean => { const v = townSiege(s, at); return !!v && (v.inside !== 0 || v.guard > 0); };
+  if (!x) x = first(roads().filter((y) => !shut(y.to)).flatMap((y) => { const ends = lastBlow(s, s.human!, y.to); return ends ? [{ ...y, ends }] : []; }));
   if (!x?.ends) return null;
   const r = s.regions[x.to], from = s.regions[x.from], foe = theName(s.nations[x.ends]), long = `${r.name.toUpperCase()} ENDS THE WAR WITH ${foe.toUpperCase()}`;
   return {
