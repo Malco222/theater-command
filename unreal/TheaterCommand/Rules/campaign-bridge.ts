@@ -249,7 +249,7 @@ import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarc
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { homeFreed, homeLost, markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, toSentence, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
-import { foldFloods } from '../../../src/campaign/newsfold';
+import { foldFloods, NEW_BASES } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
@@ -6132,8 +6132,13 @@ function endMonth() {
   // The few lines worth telling first: declarations of war, countries falling, events, honours won and letters home.
   const weight: Record<string, number> = { fall: 0, war: 1, goal: 2, honour: 3, event: 4, letter: 5 };
   // (news with a title of its own is told first beside the declarations of war: Britain stands by Canada, or stays out)
-  const rank = (h: { kind: string; head: string }): number => (h.head ? 1.5 : weight[h.kind]);
-  const first = headlines.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
+  // (The late wars of 26 December 2026: twelve lines, and up to eleven of them told which Italian or Japanese air group had
+  // changed its airfield, while an armistice and a country set free fell off the end. What another country's aircraft and
+  // ships do for want of a base stays in the news itself, and his own come last here.)
+  const rebased = (h: { text: string }): boolean => NEW_BASES.test(h.text);
+  const rank = (h: { kind: string; head: string; text: string }): number => (h.head ? 1.5 : rebased(h) ? 6 : weight[h.kind]);
+  const telling = headlines.filter((h) => !rebased(h) || (!!s.human && h.nat === s.human));
+  const first = telling.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
   // A month with none of these is told by its lesser lines, his own and his allies': what another country's staff did at its
   // desks is not his to read. (The Pacific playtest of 24 December 2026: "The Mobile Fleet moves its base to Attu to cover
   // the landing at Anchorage" stood in the month's report, months before the landing.)
@@ -6141,7 +6146,7 @@ function endMonth() {
   // (world-news.ts: the month of a player whose country has fallen opens with who took ground, and what is left to hope for)
   let watched: string[] = [];
   try { const lost = me0 ? null : playerLost(s); if (lost) watched = watchersMonth(s, held00, lost, first.length > 0); } catch { /* the strip tells the month without them */ }
-  const events = [...watched.map((text) => ({ kind: 'event', text })), ...(first.length || watched.length ? first : headlines.filter(his)).map((h) => ({ kind: h.kind, text: h.text }))].slice(0, 12);
+  const events = [...watched.map((text) => ({ kind: 'event', text })), ...(first.length || watched.length ? first : telling.filter(his)).map((h) => ({ kind: h.kind, text: h.text }))].slice(0, 12);
   // The great moments of the month, each told on a screen of its own: a nation eliminated, a nation liberated.
   const said = (nat: string): string => [...headlines].reverse().find((h) => h.nat === nat && (h.kind === 'fall' || h.kind === 'event' || h.kind === 'war'))?.text ?? '';
   const announce: { nat: string; title: string; text: string; good: boolean; kicker?: string; more?: string; facts?: { label: string; value: string }[]; region?: number; ending?: boolean; /** (wish.ts) The studio picture that stands on the card in the flag's place, by the BUILD screen's id, and whether it is one of the country's own formations. */ unit?: string; own?: boolean }[] = [];

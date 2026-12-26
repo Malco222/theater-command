@@ -121,4 +121,25 @@ describe('a flood of one-line news is one line', () => {
       'Germany has lost patience with four neutral countries, because they sell to its enemies: Brazil, Spain, Sweden and Turkey.',
     ]);
   });
+
+  it('tells one line for the air units that lose the same airfield, and only his own on the strip of the month', () => {
+    // (The late wars of 26 December 2026: eight of the strip's twelve lines were other countries' air groups on the move.)
+    start('SOV');
+    const g = game(), MOVES = / (falls?) back to airfields in /;
+    const paris = g.regions.findIndex((r) => r.name === 'Paris');
+    expect(g.regions[paris].ctrl).toBe('FRA');
+    const of = (nat: string, n: number): typeof g.airFleets => g.airFleets.filter((f) => f.nat === nat).slice(0, n);
+    expect([of('GER', 3).length, of('SOV', 1).length]).toEqual([3, 1]);
+    for (const f of [...of('GER', 3), ...of('SOV', 1)]) f.base = paris;
+    expect(TC().load(saveGame(g))).toBeTruthy();
+    const m = TC().endMonth() as End;
+    const read = (nat: string): string[] => m.headlines.filter((h) => h.nat === nat && MOVES.test(h.text)).map((h) => h.text);
+    expect(read('GER')).toHaveLength(1);
+    expect(read('GER')[0]).toMatch(/^With Paris lost, three air units fall back to airfields in .+\.$/);
+    expect(read('SOV')).toHaveLength(1);
+    expect(read('SOV')[0]).toMatch(/^With Paris lost, .+ falls back to airfields in .+\.$/);
+    expect(m.events.filter((x) => MOVES.test(x.text)).map((x) => x.text)).toEqual(read('SOV'));
+    // (the war's own list keeps a line for each)
+    expect(game().headlines.filter((h) => h.nat === 'GER' && MOVES.test(h.text))).toHaveLength(3);
+  }, 240000);
 });
