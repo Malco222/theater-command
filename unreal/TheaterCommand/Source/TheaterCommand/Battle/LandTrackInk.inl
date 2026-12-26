@@ -45,7 +45,8 @@ struct LandTrackFns
 	}
 
 	// At: the place in metres, east and north; Gx, Gy, Ax, Ay: how Uv and At change over the picture's pixel. How: how strong
-	// the relief is, how much soil shows, how dark the damp earth is, 0.
+	// the relief is, how much soil shows, how dark the damp earth is, how dry the country's earth lies (LandScape::DryEarth; 1: a
+	// southern summer's, baked pale; 0: a green country's, damp under its skin).
 	LandTrackLook Look(float2 Uv, float2 Gx, float2 Gy, float2 At, float2 Ax, float2 Ay, float Code, float3 Ground, float4 How, LT_TEXTURE(Prints), LT_TEXTURE(Torn))
 	{
 		float What = floor(Code * 31.875f), Sand = What > 23.5f ? 1.0f : 0.0f;
@@ -85,6 +86,10 @@ struct LandTrackFns
 		// and stone hold no damp: torn, they are the same pale ground a little deeper in tone, their print half run in.
 		float3 Loam = Mixed(Ground, float3(0.350f, 0.290f, 0.215f), 0.78f - 0.16f * (1.0f - Grass));
 		float3 Soil = Loam * ((1.0f - 0.10f * How.z) * (0.96f + 0.40f * Fine));
+		// (and where no rain has fallen for weeks the earth is as pale under the skin as on it: her tracks grind its crust to dust,
+		// a little deeper in tone where they pressed. A damp field's loam lay over a Roman summer as black-brown bands)
+		float Dry = saturate(How.w) * (1.0f - Lying) * (1.0f - Sand);
+		Soil = Mixed(Soil, Mixed(Ground, float3(0.60f, 0.51f, 0.39f), 0.10f + 0.40f * Grass) * (0.93f + 0.32f * Fine), Dry);
 		Soil = Mixed(Soil, Ground * (0.88f + 0.30f * Fine), Sand);
 		// (grass laid flat shows its pale undersides in streaks; straw its shine)
 		float Streak = L.w - 0.5f;
@@ -102,7 +107,7 @@ struct LandTrackFns
 		Under = Mixed(Under, Mixed(Packed, float3(0.36f, 0.31f, 0.26f), 0.85f * Through), Snow);
 		// (the print itself: squeezed ridges drier, slots wet and out of the sky's light)
 		float Open = lerp(1.0f, (0.64f + 0.40f * M.w) * (0.88f + 0.18f * M.z), Printed);
-		Under = Under * lerp(1.0f, Open, How.x * (1.0f - 0.5f * Sand));
+		Under = Under * lerp(1.0f, Open, How.x * (1.0f - 0.5f * max(Sand, 0.8f * Dry)));
 		// (between the tracks the stalks lie flat and the earth shows between them)
 		Under = Mixed(Under, Mixed(Soil * 0.95f, Straw, saturate(0.62f + 1.9f * Streak - 0.6f * Broad)), Mat * Corn);
 

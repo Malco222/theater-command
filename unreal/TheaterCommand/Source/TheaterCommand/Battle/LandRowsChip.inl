@@ -481,7 +481,9 @@ struct FLandRows
 		}
 		// (the soil a shell threw lies in clods, great and small, on its bowl's sides as on its rim: painted smooth it was a lip
 		// of clay round a well)
-		float Clods = max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud);
+		// (and so does what a plough turned over: without them its furrows, painted on flat ground, were the grain of a plank)
+		float Tilled = K > 2.5f && K < 3.5f && (How.x < 0.5f || How.x > 1.5f) ? 0.85f * Natural * Clamp01((Edge * 15.9375f - 0.7f) / 1.2f) : 0.0f;
+		float Clods = max(max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud), Tilled);
 		if (Clods > 0.02f && Pixel < 0.12f)
 		{
 			float3 Big = Clod(Place, 0.31f, 3.0f, 0.24f, Pixel);
@@ -489,7 +491,8 @@ struct FLandRows
 			Mid = float3(0.8f * Mid.x + 0.6f * Mid.y, 0.8f * Mid.y - 0.6f * Mid.x, Mid.z);
 			float3 Few = Clod(Place, 0.058f, 89.0f, 0.62f, Pixel);
 			float Past = 1.0f - 0.75f * Clamp01(4.0f * (abs(Big.x) + abs(Big.y)));
-			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods);
+			// (and gone before the pixel is too broad for them, or that breadth is a line across the field)
+			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods * Clamp01((0.12f - Pixel) / 0.07f));
 			Out.Paint = float3(Out.Paint.x * Light, Out.Paint.y * Light, Out.Paint.z * Light);
 			Out.Lean = float2(Out.Lean.x + Clods * (Big.x + Past * (Mid.x + 0.6f * Few.x)), Out.Lean.y + Clods * (Big.y + Past * (Mid.y + 0.6f * Few.y)));
 		}
@@ -553,6 +556,10 @@ struct FLandRows
 		// swaths a breath is left, a little yellower where the wisps lie. As strong as stubble's they stood as rows of pale
 		// dashes on Normandy's green)
 		float Told = (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On * (1.0f - 0.76f * Mown);
+		// (looked at flat, over furrows that lie across the view, only their crests are seen, one behind the other, and never the
+		// dark between: at a man's eye level a ploughed field's rows were a plank's grain. Along them one sees to the ground)
+		float Tilled = K > 2.5f && K < 3.5f ? 1.0f : 0.0f;
+		Told = Told * (1.0f - 0.8f * Tilled * Clamp01((Slant - 1.3f) / 4.0f) * Clamp01(1.4f * Pixel / max(Longest, 0.0001f) - 0.2f));
 		// (and at the edge they run out: a garden's bed ends along its path, not in squares of the map's)
 		float Bed = Clamp01((Rim - 0.95f) / 0.6f);
 		Told = Told * Bed;

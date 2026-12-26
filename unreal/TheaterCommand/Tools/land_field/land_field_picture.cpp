@@ -273,6 +273,12 @@ namespace LandFieldPicture
 				if (const char* Asked = std::getenv("LAND_TRACK_HOW")) std::sscanf(Asked, "%f %f %f %f", &How.x, &How.y, &How.z, &How.w);
 			}
 		};
+		/** How dry the earth lies (LandScape::DryEarth), where LAND_TRACK_HOW doesn't say. */
+		float& TracksDry()
+		{
+			static float Of = 0.0f;
+			return Of;
+		}
 		const TrackPictures& TracksOf()
 		{
 			static const TrackPictures Of;
@@ -784,6 +790,7 @@ namespace LandFieldPicture
 			const double IA = bPersp ? 1.0 / A.Z : 1.0, IB = bPersp ? 1.0 / B.Z : 1.0, IC = bPersp ? 1.0 / C.Z : 1.0;
 			// (a vehicle's mark: its place on it and on the ground, a sample to the right and one down, for the chip's own slopes)
 			const bool bMark = A.Mark >= 0 && !T.bDepthOnly && bPersp && TracksOf().bOk;
+			const Chip::float4 TrackHow{ TracksOf().How.x, TracksOf().How.y, TracksOf().How.z, std::getenv("LAND_TRACK_HOW") ? TracksOf().How.w : TracksDry() };
 			auto OnMark = [&](double PX, double PY, Chip::float2& Uv, Chip::float2& At) {
 				const double M0 = ((BX - PX) * (CY - PY) - (BY - PY) * (CX - PX)) * Inv, M1 = ((CX - PX) * (AY - PY) - (CY - PY) * (AX - PX)) * Inv, M2 = 1.0 - M0 - M1;
 				const double Zm = 1.0 / (M0 * IA + M1 * IB + M2 * IC), G0 = M0 * IA * Zm, G1 = M1 * IB * Zm, G2 = M2 * IC * Zm;
@@ -870,7 +877,7 @@ namespace LandFieldPicture
 						OnMark(PX, PY + 1.0, UvY, AtY);
 						float Own[3];
 						for (int Q = 0; Q < 3; ++Q) Own[Q] = static_cast<float>(std::pow(std::max(0.0, W0 * A.C[Q] + W1 * B.C[Q] + W2 * C.C[Q]), 1.0 / 2.2));
-						Marked = TrackInk::LandTrackFns().Look(Uv, UvX - Uv, UvY - Uv, At, AtX - At, AtY - At, static_cast<float>(A.Mark) / 255.0f, { Own[0], Own[1], Own[2] }, TracksOf().How, TracksOf().Prints, TracksOf().Torn);
+						Marked = TrackInk::LandTrackFns().Look(Uv, UvX - Uv, UvY - Uv, At, AtX - At, AtY - At, static_cast<float>(A.Mark) / 255.0f, { Own[0], Own[1], Own[2] }, TrackHow, TracksOf().Prints, TracksOf().Torn);
 						if (Marked.Keep < 0.12f) continue; // (as M_LandTracks' mask: the ground under it shows)
 					}
 					T.Depth[K] = static_cast<float>(Z);
@@ -1348,7 +1355,7 @@ namespace LandFieldPicture
 			bool bGame = false;
 			LandDome::Kind Dome = LandDome::Kind::Fair;
 			bool bDomeTurned = false;
-			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
+			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Contrast = 1.42, Lens = 1.0, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
 		};
 
 		Light Morning(const Sky& Sk)
@@ -1434,6 +1441,7 @@ namespace LandFieldPicture
 		 * of sun time; LAND_FIELD_LOWSUN=open,shade,kelvin,colour: other numbers for the low sun. */
 		bool GameDay(Light& L, const LandField::Ground& G, const LandField::Field& F, const Sky& Sk)
 		{
+			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
 			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
 			if (!Asked || std::atoi(Asked) == 0) return false;
 			const bool bDeck = Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
@@ -1485,8 +1493,15 @@ namespace LandFieldPicture
 			}
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;
+			// (a ground other than the bocage has its own grade: the colour its middle tones keep, its contrast and its stops)
+			if (Own.bSet)
+			{
+				L.Colour = Own.Grade[1];
+				L.Contrast = Own.Contrast;
+				L.Lens = std::pow(2.0, Own.Stops + 0.5);
+			}
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
-			if (Day.bLow) L.Colour += (Colour - L.Colour) * LandDay::Evening(Day.SunZ, Day.Overcast);
+			if (Day.bLow) L.Colour = LandDay::ColourKept(L.Colour, Colour, LandDay::Evening(Day.SunZ, Day.Overcast));
 			L.FogTimes = std::max(1.0, Sk.HazeTimes);
 			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
 			L.Soft = Day.Overcast;
@@ -1542,8 +1557,8 @@ namespace LandFieldPicture
 			const double Grey = 0.2126 * Out[0] + 0.7152 * Out[1] + 0.0722 * Out[2];
 			for (int C = 0; C < 3; ++C)
 			{
-				const double Held = std::max(0.0, Grey + (Out[C] - Grey) * L.Colour);
-				Out[C] = Filmic(0.18 * std::pow(Held / 0.18, 1.42));
+				const double Held = L.Lens * std::max(0.0, Grey + (Out[C] - Grey) * L.Colour);
+				Out[C] = Filmic(0.18 * std::pow(Held / 0.18, L.Contrast));
 			}
 		}
 

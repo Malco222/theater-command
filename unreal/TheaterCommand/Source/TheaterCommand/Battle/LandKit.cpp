@@ -1,6 +1,7 @@
 #include "Battle/LandKit.h"
 
 #include "Battle/Fates.h"
+#include "Battle/LandDay.h"
 
 #include <algorithm>
 #include <array>
@@ -975,6 +976,23 @@ namespace LandKit
 				Sample(K.RotT, K.Rot, 4, X, Q);
 			}
 			return Quat(Q[0], Q[1], Q[2], Q[3]).Unit();
+		}
+
+		/** The Americans' olive drab and its two darker tones, as the vehicles' files and NationCoat have them, brought back
+		 * toward the paint they stand for (the army's No. 9, as light as they are) where the picture keeps more colour than
+		 * they were mixed for (Dress::ColourKept): the whole way with the sun at its lowest. Any other paint is let be. */
+		void CalmCoat(Lin& Paint, double Kept)
+		{
+			if (Kept <= CoatMixedFor) return;
+			for (const char* Hex : { "625024", "4D3F1C", "3B3015" })
+			{
+				const Lin Is = FromHex(Hex);
+				if (std::fabs(Paint.R - Is.R) + std::fabs(Paint.G - Is.G) + std::fabs(Paint.B - Is.B) > 1e-9) continue;
+				const auto Light = [](const Lin& Of) { return 0.2126 * Of.R + 0.7152 * Of.G + 0.0722 * Of.B; };
+				const Lin Drab = FromHex("4B4732");
+				Paint = Mix(Is, Drab * (Light(Is) / Light(Drab)), Clamp((Kept - CoatMixedFor) / (LandDay::ColourLow - CoatMixedFor), 0.0, 1.0));
+				return;
+			}
 		}
 
 		/** The nation's coat for a model that has none of its own (the lorry stands in for every army's). */
@@ -3440,6 +3458,8 @@ namespace LandKit
 				if (Upper3 >= 0 && static_cast<size_t>(Upper3) < Paint.size()) Paint[static_cast<size_t>(Upper3)] = FromHex(NewUpper);
 			}
 		}
+		for (Lin& Each : Paint) CalmCoat(Each, D.ColourKept);
+		for (Lin& Each : OldCoat) CalmCoat(Each, D.ColourKept);
 		const bool bAmerican = D.Nation == "USA";
 
 		// The month's swaps of parts (the Panzer IV's long gun and her skirts, the lorry's tilt): parts named only by a
@@ -7856,6 +7876,7 @@ namespace LandKit
 		}
 		D.bBurntCoat = bBurntCoat;
 		D.bOpenHatches = bOpenHatches;
+		D.ColourKept = ColourKept;
 		if (OwnCoat)
 		{
 			D.Own = OwnCoat(B.Nation);

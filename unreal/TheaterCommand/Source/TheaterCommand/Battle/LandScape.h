@@ -120,6 +120,10 @@ namespace LandScape
 	/** The day's air as above, for the field's place, month and trials (the recording's sky.latLon, its date's month and
 	 * "-TheaterLandTrial=", as the field was laid from them): the east's summer its own where EastGold holds. */
 	Air AirOf(Look L, double Snow, double Lat, double Lon, int Month, const std::string& Trial);
+	/** How dry the earth lies under its skin over a look in a month (1 to 12), 0 (damp, dark where a track tears it) to 1 (baked
+	 * pale, ground to dust): the south's summer, the dry steppe's, the loess plains' outside their rains. A desert's sand, a
+	 * city's grit and stone are told by the ground itself (LandCrater, Ruts::KindOn). For the vehicles' marks (LandTrackInk.inl). */
+	double DryEarth(Look L, double Snow, int Month);
 
 	// ------------------------------------------------------------------ numbers (a region's own noise; LandField keeps its own)
 

@@ -579,7 +579,10 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
 - The pictures: `Tools/land_look/make_track_textures.py` (`T_LandTracks`, four prints of 16 links side by side; `T_LandTorn`, clods and
   pressed stalks). `TC_REBUILD=M_LandTracks,M_LandFieldTracks` after a change to them, to the .inl or to `build_land_surface`.
   `Tools/land_field/track_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
-- "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
+- "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is, and how dry the earth lies (1, 1, 1 and
+  the battle's own). A dry country's earth is as pale under its skin as on it, so a track there is ground-up dust a little darker
+  than the field, not dark loam: `LandScape::DryEarth` has the months for Italy and Greece, the dry steppe and the loess plains,
+  less after rain. `-TheaterLandTrackDry=0` is as before (26 December).
 - On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
   same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
 - **In a city** (`LandField::Ground::TownAt`, 25 December: pressed grass lay over Warsaw's brick dust as an olive carpet). The grit
@@ -1526,6 +1529,29 @@ same tufts of grass as on a meadow. Without `fieldrows` there was only a green f
 - With it came `Lies::Mown` (6), part of `fieldrows`: a meadow cut some weeks ago shows a breath of its swaths, not the
   stripes of fresh stubble.
 - Off, tiles, ring and instances are the same to the bit (Normandy, Prokhorovka, Vinnitsa).
+
+## Six repairs from a battle watched in Italy (no row of their own, 26 December)
+
+A campaign battle south of Rome in June, watched whole through the film camera, on Brian's "do as many testers as possible" and
+"i want to really polish this game". What read wrong, and what was done:
+
+- **The low bushes were black paper scraps.** `LandMed`'s thyme and lentisk were a few solid leaves; now a `Cushion` of small
+  cards of the leaves' picture over a low dark heart, grey-green, a little taller than wide in places, never a closed ball.
+- **The American tanks were rust.** Their olive drab was mixed for Normandy's picture, which keeps 0.48 of the middle tones'
+  colour. Italy's keeps 0.58 and a low sun lets it go to 0.8, so the same paint came out orange. `LandDay::ColourKept` says what a
+  battle's picture will keep, and the kit's `CalmCoat` takes the coat back toward the army's paint by as much, equally light.
+  Other nations' coats are let be. `-TheaterLandNoCalmCoat` is as before.
+- **The tracks were almost black on dry ground**: "TrackHow", above.
+- **The ploughed fields were brushed wood** (inside `fieldrows`). Stripes of paint on a flat ground read as grain at a man's eye
+  level, whatever their colours. `T_LandRows`' blue part is now crests broken into clods with an open furrow here and there
+  (`make_field_textures.py`, `ploughed`; the other three parts are the same to the byte), its light and shade come only where the
+  eye looks across the ground, and `Tilled` in `LandRowsChip.inl` lays the shell holes' clods over it near the lens. They must be
+  gone before a pixel is 12 cm of ground, or their light ends in a line across the field.
+- **The far mountains were one grey wall**: only in the cloud's film, whose painter left out how haze thins with height. The
+  game had it right.
+- **Each British soldier had a scrap of white on his back**: the enamel mug strapped to the pack, now the brown one.
+
+Look at: a Sherman in the evening, bushes and a ploughed field from a man's height and from the hill, tracks across stubble.
 
 ## Haycocks of loose hay (`haycocks`, ON as a repair)
 
