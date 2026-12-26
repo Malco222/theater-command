@@ -22,7 +22,7 @@
   "goods": 1,
   "staff": { "least": 8, "each": 1, "look": 3, "ships": { "dd": 8, "ss": 4, "ca": 3, "bb": 1, "cv": 1 }, "air": { "ftr": 5, "bmr": 3 }, "yards": [2, 6, 10], "most": { "ships": 10, "air": 120 } },
   "goals": {
-    "least": 2, "perRoot": 2, "seas": 2,
+    "least": 2, "perRoot": 2, "seas": 2, "deep": 8,
     "short": { "title": "The ground you want", "text": "Put {Ground} under your own flag by the end of 1941. It belongs to {Foe}.", "month": 28 },
     "long": { "title": "A larger country", "text": "{Capital} is still yours when 1946 opens, with {more} provinces more than you began with.", "month": 76 },
     "bold": { "title": "Settled for good", "text": "Make {Foe} lay down its arms by the end of 1945, with {Capital} still yours.", "month": 76 },

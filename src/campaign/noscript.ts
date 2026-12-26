@@ -31,7 +31,7 @@ interface Rules {
   claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; calm: number; crowd: number; each: number; player: { share: number; from: number; to: number; even: number; apart: number; spare: number; year: number } };
   goods: number;
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[]; most: { ships: number; air: number } };
-  goals: { least: number; perRoot: number; seas: number; alone: { short: { title: string; text: string; month: number }; bold: { title: string; text: string; month: number; perMore: number } } } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
+  goals: { least: number; perRoot: number; seas: number; deep: number; alone: { short: { title: string; text: string; month: number }; bold: { title: string; text: string; month: number; perMore: number } } } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
   says: { on: string; off: string; other: string };
   rival: { far: number; lift: number; tired: number; says: { on: string; off: string; other: string } };
 }
