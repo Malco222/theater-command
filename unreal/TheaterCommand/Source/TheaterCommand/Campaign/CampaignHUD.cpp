@@ -1723,14 +1723,35 @@ namespace
 			// ---- The key; and, where the staff runs research, its own line.
 			{
 				double Along = 30.0;
+				static const TCHAR* States[] = { TEXT("done"), TEXT("work"), TEXT("ready"), TEXT("locked") };
+				static const TCHAR* Words[] = { TEXT("Researched"), TEXT("Being worked on"), TEXT("Ready to begin"), TEXT("Locked") };
+				static const TCHAR* Rivet = TEXT("A rivet: it also needs a technology from elsewhere");
+				static const TCHAR* Ahead = TEXT("Ahead of its time: it takes longer now");
 				const FViewDesk* Desk = Player->FindDesk(TEXT("research"));
 				if (Desk && Desk->bStaff && !Desk->Line.IsEmpty())
 				{
-					Write(Fitted(Desk->Line, Serif(TEXT("Italic"), Px(12.0f)), 760.0), Along, 986.0, Serif(TEXT("Italic"), Px(12.0f)), Cream, 3);
-					Along = 820.0;
+					// (the key keeps its place at the right, and the staff's words take what is left. The middle of them, who works on
+					// what, stands at the head of the chart already: where the whole does not fit, the first and the last sentence do.)
+					double Key = 20.0 + Wide(Rivet, Typed10) + 22.0 + 18.0 + Wide(Ahead, Typed10);
+					for (const TCHAR* Word : Words)
+					{
+						Key += 18.0 + Wide(Word, Typed10) + 22.0;
+					}
+					const double From = PanelX + PanelW - 16.0 - Key, Left = From - 24.0 - Along;
+					const FSlateFontInfo Face = Serif(TEXT("Italic"), Px(12.0f));
+					FString Says = Desk->Line;
+					if (Wide(Says, Face) > Left)
+					{
+						const int32 First = Says.Find(TEXT(". ")), Last = Says.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+						if (First != INDEX_NONE)
+						{
+							const FString Head = Says.Left(First + 1), Both = Head + TEXT(" ") + Says.Mid(Last + 2);
+							Says = Wide(Both, Face) <= Left ? Both : Head;
+						}
+					}
+					Write(Fitted(Says, Face, Left), Along, 986.0, Face, Cream, 3);
+					Along = From;
 				}
-				static const TCHAR* States[] = { TEXT("done"), TEXT("work"), TEXT("ready"), TEXT("locked") };
-				static const TCHAR* Words[] = { TEXT("Researched"), TEXT("Being worked on"), TEXT("Ready to begin"), TEXT("Locked") };
 				for (int32 K = 0; K < 4; ++K)
 				{
 					Sign(States[K], Along + 6.0, 994.0, 0.8, StateInk(States[K]), 3);
@@ -1738,10 +1759,10 @@ namespace
 					Along += 18.0 + Wide(Words[K], Typed10) + 22.0;
 				}
 				Round(Along + 7.0, 994.0, 6.5, Dim, 1.0f, 3, 3.0, 2.5);
-				Write(TEXT("A rivet: it also needs a technology from elsewhere"), Along + 20.0, 987.0, Typed10, Muted, 3);
-				Along += 20.0 + Wide(TEXT("A rivet: it also needs a technology from elsewhere"), Typed10) + 22.0;
+				Write(Rivet, Along + 20.0, 987.0, Typed10, Muted, 3);
+				Along += 20.0 + Wide(Rivet, Typed10) + 22.0;
 				Sign(TEXT("clock"), Along + 6.0, 994.0, 0.9, Amber, 3);
-				Write(TEXT("Ahead of its time: it takes longer now"), Along + 18.0, 987.0, Typed10, Amber, 3);
+				Write(Ahead, Along + 18.0, 987.0, Typed10, Amber, 3);
 			}
 			return LayerId + 11;
 		}
@@ -8172,14 +8193,14 @@ namespace
 									+ SVerticalBox::Slot().AutoHeight()
 									[
 										SNew(SHorizontalBox)
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it. (L)"), [this]() { Controller->OpenForces(); })]
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("REPORT"), TEXT("What every nation did last month, each with a way to go and look. (R)"), [this]() { Controller->OpenReports(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[OfHisCountry(MapButton(TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it. (L)"), [this]() { ToARoom(); Controller->OpenForces(); }))]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("REPORT"), TEXT("What every nation did last month, each with a way to go and look. (R)"), [this]() { ToARoom(); Controller->OpenReports(); })]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 									[
 										SNew(SHorizontalBox)
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[Aimed(TEXT("goals"), MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { Controller->OpenGoals(); }))]
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { Controller->GoToCapital(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[OfHisCountry(Aimed(TEXT("goals"), MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { ToARoom(); Controller->OpenGoals(); })))]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[OfHisCountry(MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { ToARoom(); Controller->GoToCapital(); }))]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 									[
@@ -8199,14 +8220,14 @@ namespace
 									+ SVerticalBox::Slot().AutoHeight()
 									[
 										SNew(SHorizontalBox)
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it. (L)"), [this]() { Controller->OpenForces(); })]
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("REPORT"), TEXT("What every nation did last month, each with a way to go and look. (R)"), [this]() { Controller->OpenReports(); })]
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[Aimed(TEXT("goals"), MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { Controller->OpenGoals(); }))]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[OfHisCountry(MapButton(TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it. (L)"), [this]() { ToARoom(); Controller->OpenForces(); }))]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("REPORT"), TEXT("What every nation did last month, each with a way to go and look. (R)"), [this]() { ToARoom(); Controller->OpenReports(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[OfHisCountry(Aimed(TEXT("goals"), MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { ToARoom(); Controller->OpenGoals(); })))]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 									[
 										SNew(SHorizontalBox)
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { Controller->GoToCapital(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[OfHisCountry(MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { ToARoom(); Controller->GoToCapital(); }))]
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat color; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })]
 										// (release 2, screen pieces: folds the small map and its buttons to the tab)
 										+ SHorizontalBox::Slot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)[SmallMapFoldButton()]
@@ -9810,7 +9831,7 @@ namespace
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 										[
 											SNew(SBox).WidthOverride(72.0f).HeightOverride(48.0f)
-											.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
+											.Visibility_Lambda([this]() { return IsRaidCard() || !LeadsOne() ? EVisibility::Collapsed : EVisibility::Visible; })
 											[
 												SNew(SImage).Image_Lambda([this]() { return FlagBrush(Controller.IsValid() && Controller->GetSession() ? Controller->GetLedgerNationTag() : FString()); })
 											]
@@ -16038,6 +16059,25 @@ namespace
 			return Rules && Rules->GetView().PageIds.Contains(TEXT("spies")) ? Controller->GetSpiesWaiting() : 0;
 		}
 
+		/** On the way to a room or to his capital: whatever is left of the other nations' moves is laid at once, as SKIP lays it. (A door pressed while they moved used to do nothing, without a word.) */
+		void ToARoom() const
+		{
+			Controller->SkipWatching(); // (nothing where nobody moves)
+		}
+
+		/** False in a war he only watches (JUST WATCH, or his country has fallen): the doors to a country's own rooms are away then, since nothing lies behind them. */
+		bool LeadsOne() const
+		{
+			const FCampaignSession* Rules = Controller.IsValid() ? Controller->GetSession() : nullptr;
+			return Rules && !Rules->GetView().Human.IsEmpty();
+		}
+
+		/** A door to a room of his own country: away while he leads none (LeadsOne). */
+		TSharedRef<SWidget> OfHisCountry(const TSharedRef<SWidget>& Door)
+		{
+			return SNew(SBox).Visibility_Lambda([this]() { return LeadsOne() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Door];
+		}
+
 		int32 SlimLessons() const
 		{
 			const FCampaignSession* Rules = Controller.IsValid() ? Controller->GetSession() : nullptr;
@@ -16120,6 +16160,7 @@ namespace
 			const TSharedRef<SWidget> Build = SlimDoor(31, TEXT("BUILD"), TEXT("Build anything: buildings in your towns, and every corps, wing and ship you can raise. (1)"),
 				[this]()
 				{
+					ToARoom();
 					// (BUILD opens what the first door opens today: THE HOME FRONT, or the arsenal where the BUILD door is switched off)
 					if (ACampaignPlayerController::IsBuildDoorStyle())
 					{
@@ -16151,19 +16192,19 @@ namespace
 				Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Row->NumSlots() > 0 ? 4.0f : 0.0f, 0.0f, 0.0f, 0.0f)[Door];
 			};
 			// (lesson 10's pointer finds the first door by the arsenal's name, as it finds the tall one)
-			Lay(bOver ? Build : Aimed(TEXT("arsenal"), Build));
-			Lay(SlimDoor(18, TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it, and the door to your generals. (L)"),
-				[this]() { Controller->OpenForces(); },
-				nullptr, [this]() { return Controller->IsPageOpen() && Controller->GetPage().Id == TEXT("forces"); }));
-			Lay(SlimDoor(12, TEXT("MONEY"), TEXT("Where the money comes from and where it goes, what your savings buy month by month, and the quickest ways to earn more. (5)"),
-				[this]() { Controller->IsLedgerOpen() ? Controller->CloseLedger() : Controller->OpenLedger(); },
-				nullptr, [this]() { return Controller->IsLedgerOpen(); }));
-			Lay(SlimDoor(2, TEXT("RESEARCH"), TEXT("Your research teams: choose what they work on. The number is the teams standing idle. (3)"),
-				[this]() { Controller->IsResearchOpen() ? Controller->CloseResearch() : Controller->OpenResearch(); },
-				[this]() { return Controller->GetIdleTeams(); }, [this]() { return Controller->IsResearchOpen(); }));
-			Lay(SlimDoor(3, TEXT("DIPLOMACY"), TEXT("The foreign office: who is at war, where every neutral stands, courting them, and declaring war. (4)"),
-				[this]() { Controller->IsDiplomacyOpen() ? Controller->CloseDiplomacy() : Controller->OpenDiplomacy(); },
-				nullptr, [this]() { return Controller->IsDiplomacyOpen(); }));
+			Lay(OfHisCountry(bOver ? Build : Aimed(TEXT("arsenal"), Build)));
+			Lay(OfHisCountry(SlimDoor(18, TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it, and the door to your generals. (L)"),
+				[this]() { ToARoom(); Controller->OpenForces(); },
+				nullptr, [this]() { return Controller->IsPageOpen() && Controller->GetPage().Id == TEXT("forces"); })));
+			Lay(OfHisCountry(SlimDoor(12, TEXT("MONEY"), TEXT("Where the money comes from and where it goes, what your savings buy month by month, and the quickest ways to earn more. (5)"),
+				[this]() { ToARoom(); Controller->IsLedgerOpen() ? Controller->CloseLedger() : Controller->OpenLedger(); },
+				nullptr, [this]() { return Controller->IsLedgerOpen(); })));
+			Lay(OfHisCountry(SlimDoor(2, TEXT("RESEARCH"), TEXT("Your research teams: choose what they work on. The number is the teams standing idle. (3)"),
+				[this]() { ToARoom(); Controller->IsResearchOpen() ? Controller->CloseResearch() : Controller->OpenResearch(); },
+				[this]() { return Controller->GetIdleTeams(); }, [this]() { return Controller->IsResearchOpen(); })));
+			Lay(OfHisCountry(SlimDoor(3, TEXT("DIPLOMACY"), TEXT("The foreign office: who is at war, where every neutral stands, courting them, and declaring war. (4)"),
+				[this]() { ToARoom(); Controller->IsDiplomacyOpen() ? Controller->CloseDiplomacy() : Controller->OpenDiplomacy(); },
+				nullptr, [this]() { return Controller->IsDiplomacyOpen(); })));
 			Lay(bOver ? Menu : Aimed(TEXT("slimmenu"), Menu));
 			const TSharedRef<SWidget> Bar = SNew(SBorder).BorderImage(&ClearBrush).Padding(FMargin(0.0f))
 				.Visibility_Lambda([this, bOver]() { return ACampaignPlayerController::IsSlimBarStyle() && (!bOver || BarOverRoom()) ? EVisibility::Visible : EVisibility::Collapsed; })
@@ -16256,7 +16297,7 @@ namespace
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
-							SlimRow(1, TEXT("GENERALS"), TEXT("2"), TEXT("Your generals: who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { Controller->OpenGenerals(); })
+							OfHisCountry(SlimRow(1, TEXT("GENERALS"), TEXT("2"), TEXT("Your generals: who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { Controller->OpenGenerals(); }))
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[

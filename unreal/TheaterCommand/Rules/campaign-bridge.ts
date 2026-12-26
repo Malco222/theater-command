@@ -8585,8 +8585,8 @@ function campaignsTold(s: Game, me: string, month: number): { said: string; fact
 
 function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
-  if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
+  if (!s.human) return out; // (who watches a war, or whose country has fallen, reads what every nation did, and has no other page)
   // (Release 2, reserves.ts; the playtest of 24 December 2026, find 1) The reserves sent up at one press, and where new corps go.
   if (s.flags.open === 1 && s.nations[s.human]?.alive) out.push({ id: 'moves', label: 'MOVE THE ARMY' });
   if (sellsGoods(s) && bargainRows(s).some((row) => row.seller === s.human)) out.push({ id: 'goods', label: 'YOUR GOODS FOR SALE' });
@@ -10317,15 +10317,15 @@ function reportsPage(s: Game): Page | null {
   } catch { offered = []; }
   return {
     id: 'reports', title: `THE MONTH'S REPORT  \u00B7  ${lastMonth.date.toUpperCase()}`,
-    headline: lastMonth.rows.length ? `${mine.length ? `${mine.length} report${mine.length === 1 ? '' : 's'} from your own fronts` : 'Nothing touched your own fronts'}${rest.length ? `, ${rest.length} from elsewhere` : ''}` : 'A quiet month',
-    note: 'What every nation did while your month was closed, as it was shown on the table. Your own fronts come first.',
+    headline: lastMonth.rows.length && !s.human ? `${rest.length} report${rest.length === 1 ? '' : 's'} from the fronts` : lastMonth.rows.length ? `${mine.length ? `${mine.length} report${mine.length === 1 ? '' : 's'} from your own fronts` : 'Nothing touched your own fronts'}${rest.length ? `, ${rest.length} from elsewhere` : ''}` : 'A quiet month',
+    note: !s.human ? 'What every nation did last month, as it was shown on the table.' : 'What every nation did while your month was closed, as it was shown on the table. Your own fronts come first.',
     // (Release 2, diary.ts) The war diary's door, where it is on.
-    top: diaryOn(s) ? [{ label: 'THE WAR DIARY', act: 'open:diary', ok: true, tip: 'One entry for each month: its best and its worst, set down at the time.' }] : [],
+    top: s.human && diaryOn(s) ? [{ label: 'THE WAR DIARY', act: 'open:diary', ok: true, tip: 'One entry for each month: its best and its worst, set down at the time.' }] : [],
     sections: [
       { heading: 'FORMATIONS OFFERED', text: '', rows: offered },
-      { heading: 'YOUR FRONTS', text: mine.length ? '' : 'No enemy moved against you, and none of your ground changed hands.', rows: mine },
+      { heading: 'YOUR FRONTS', text: mine.length || !s.human ? '' : 'No enemy moved against you, and none of your ground changed hands.', rows: mine },
       { heading: 'WHAT YOUR STAFF DID', text: '', rows: staffed },
-      { heading: 'ELSEWHERE', text: rest.length ? '' : 'Nothing was fought for elsewhere.', rows: rest },
+      { heading: s.human ? 'ELSEWHERE' : 'THE FRONTS', text: rest.length ? '' : 'Nothing was fought for elsewhere.', rows: rest },
       { heading: 'THE NEWS', text: lastMonth.news.join('\n'), rows: [] },
     ].filter((x) => x.rows.length || x.text),
   };

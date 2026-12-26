@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b89163e56 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 809cedc73 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -180702,8 +180702,8 @@ ${pages}` : pages;
   }
   function pagesOf(s) {
     const out = [];
-    if (!s.human) return out;
     if (lastMonth) out.push({ id: "reports", label: "THE MONTH'S REPORT" });
+    if (!s.human) return out;
     if (s.flags.open === 1 && s.nations[s.human]?.alive) out.push({ id: "moves", label: "MOVE THE ARMY" });
     if (sellsGoods(s) && rowsOf(s).some((row5) => row5.seller === s.human)) out.push({ id: "goods", label: "YOUR GOODS FOR SALE" });
     if (parleyHas(s)) out.push({ id: "peace", label: PARLEY.says.pageTitle });
@@ -182358,15 +182358,15 @@ ${e.text}`;
     return {
       id: "reports",
       title: `THE MONTH'S REPORT  ·  ${lastMonth.date.toUpperCase()}`,
-      headline: lastMonth.rows.length ? `${mine6.length ? `${mine6.length} report${mine6.length === 1 ? "" : "s"} from your own fronts` : "Nothing touched your own fronts"}${rest.length ? `, ${rest.length} from elsewhere` : ""}` : "A quiet month",
-      note: "What every nation did while your month was closed, as it was shown on the table. Your own fronts come first.",
+      headline: lastMonth.rows.length && !s.human ? `${rest.length} report${rest.length === 1 ? "" : "s"} from the fronts` : lastMonth.rows.length ? `${mine6.length ? `${mine6.length} report${mine6.length === 1 ? "" : "s"} from your own fronts` : "Nothing touched your own fronts"}${rest.length ? `, ${rest.length} from elsewhere` : ""}` : "A quiet month",
+      note: !s.human ? "What every nation did last month, as it was shown on the table." : "What every nation did while your month was closed, as it was shown on the table. Your own fronts come first.",
       // (Release 2, diary.ts) The war diary's door, where it is on.
-      top: diaryOn(s) ? [{ label: "THE WAR DIARY", act: "open:diary", ok: true, tip: "One entry for each month: its best and its worst, set down at the time." }] : [],
+      top: s.human && diaryOn(s) ? [{ label: "THE WAR DIARY", act: "open:diary", ok: true, tip: "One entry for each month: its best and its worst, set down at the time." }] : [],
       sections: [
         { heading: "FORMATIONS OFFERED", text: "", rows: offered2 },
-        { heading: "YOUR FRONTS", text: mine6.length ? "" : "No enemy moved against you, and none of your ground changed hands.", rows: mine6 },
+        { heading: "YOUR FRONTS", text: mine6.length || !s.human ? "" : "No enemy moved against you, and none of your ground changed hands.", rows: mine6 },
         { heading: "WHAT YOUR STAFF DID", text: "", rows: staffed },
-        { heading: "ELSEWHERE", text: rest.length ? "" : "Nothing was fought for elsewhere.", rows: rest },
+        { heading: s.human ? "ELSEWHERE" : "THE FRONTS", text: rest.length ? "" : "Nothing was fought for elsewhere.", rows: rest },
         { heading: "THE NEWS", text: lastMonth.news.join("\n"), rows: [] }
       ].filter((x) => x.rows.length || x.text)
     };

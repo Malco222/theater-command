@@ -466,6 +466,7 @@ struct FCustomState
 	int32 Works[2] = { 0, 0 };
 	bool bTheyPick = true;
 	bool bPicked = false; // his own army has been made at least once
+	bool bOwnHand = false; // he has changed that army himself since it was made: it stays as he left it when the battle around it changes
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
 
