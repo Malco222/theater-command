@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f6d1e1014 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5b7ead51b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -73694,10 +73694,11 @@
     let least = off(steps, from3), at14 = from3, via = -1, months10 = 0, safe = 1;
     if (!least) return null;
     while (at14 !== to) {
-      let on2 = null;
-      for (const p of directFrom(at14)) {
-        const d = p === to ? 0 : off(steps, p);
-        if ((d > 0 || p === to) && d < least) {
+      const near4 = directFrom(at14);
+      let on2 = near4.sails(to) ? to : null;
+      if (!on2) for (const p of near4.ports) {
+        const d = off(steps, p);
+        if (d > 0 && d < least) {
           least = d;
           on2 = p;
         }
@@ -73734,17 +73735,20 @@
   }
   var cannot = (g2, c) => (g2.nations[c.nat]?.sealift ?? 0) <= 0 || c.kind === "fort" || c.town !== void 0;
   var sailsIn = (g2, c, quay, there2) => quay === c.reg ? whole(c) && liftLeft(g2, c.nat) > 0 ? 0 : 1 : there2 + 1;
-  function beyond2(g2, c, starts2, ground, done = /* @__PURE__ */ new Set(), end2 = -1) {
-    const out = /* @__PURE__ */ new Map();
-    const heap = [], steps = roadsFor(g2, c);
-    const less = (a, b) => heap[a][0] < heap[b][0] || heap[a][0] === heap[b][0] && heap[a][1] < heap[b][1];
+  function beyond2(g2, c, starts2, ground, end2 = -1) {
+    const n = g2.regions.length, ids2 = [], done = new Uint8Array(n), port = new Int16Array(n).fill(-1), costs = new Float64Array(n), prev = new Int16Array(n).fill(-1);
+    const at14 = [], who2 = [], steps = roadsFor(g2, c);
+    const less = (a, b) => at14[a] < at14[b] || at14[a] === at14[b] && who2[a] < who2[b];
     const swap = (a, b) => {
-      const x = heap[a];
-      heap[a] = heap[b];
-      heap[b] = x;
+      const x = at14[a], y = who2[a];
+      at14[a] = at14[b];
+      who2[a] = who2[b];
+      at14[b] = x;
+      who2[b] = y;
     };
     const push = (cost, id) => {
-      let k = heap.push([cost, id]) - 1;
+      let k = at14.push(cost) - 1;
+      who2.push(id);
       while (k > 0) {
         const up4 = k - 1 >> 1;
         if (!less(k, up4)) break;
@@ -73753,14 +73757,15 @@
       }
     };
     const pop = () => {
-      const id = heap[0][1], end3 = heap.pop();
-      if (heap.length) {
-        heap[0] = end3;
+      const id = who2[0], cost = at14.pop(), last = who2.pop();
+      if (at14.length) {
+        at14[0] = cost;
+        who2[0] = last;
         for (let k = 0; ; ) {
           const l = 2 * k + 1;
           let m = k;
-          if (l < heap.length && less(l, m)) m = l;
-          if (l + 1 < heap.length && less(l + 1, m)) m = l + 1;
+          if (l < at14.length && less(l, m)) m = l;
+          if (l + 1 < at14.length && less(l + 1, m)) m = l + 1;
           if (m === k) break;
           swap(k, m);
           k = m;
@@ -73768,71 +73773,75 @@
       }
       return id;
     };
+    for (const id of ground.keys()) done[id] = 2;
     for (const [id, cost] of starts2) {
-      out.set(id, { cost, prev: -1, port: id });
+      ids2.push(id);
+      port[id] = id;
+      costs[id] = cost;
       push(cost, id);
     }
-    while (heap.length && done.size < 900) {
+    for (let settled3 = 0; at14.length && settled3 < 900; ) {
       const a = pop();
-      if (done.has(a)) continue;
-      done.add(a);
+      if (done[a]) continue;
+      done[a] = 1;
+      settled3++;
       if (a === end2) break;
-      const at14 = out.get(a), row5 = steps(a);
+      const row5 = steps(a);
       for (let k = 0; k < row5.length; k += 2) {
         const j = row5[k];
-        if (done.has(j) || ground.has(j)) continue;
-        const cost = at14.cost + row5[k + 1], old = out.get(j);
-        if (old && old.cost <= cost) continue;
-        out.set(j, { cost, prev: a, port: at14.port });
+        if (done[j]) continue;
+        const cost = costs[a] + row5[k + 1];
+        if (port[j] < 0) ids2.push(j);
+        else if (costs[j] <= cost) continue;
+        costs[j] = cost;
+        prev[j] = a;
+        port[j] = port[a];
         push(cost, j);
       }
     }
-    return out;
+    return { ids: ids2, port, cost: costs, prev, done };
   }
   function portsOver(g2, c, ground, only, keep7 = -1) {
     const out = /* @__PURE__ */ new Map();
     if (cannot(g2, c)) return out;
     const quays = quaysOf(g2, c, ground, keep7);
     if (!quays.length) return out;
-    const near4 = quays[0].r, asked5 = /* @__PURE__ */ new Map(), there2 = rested3(c, near4.id);
-    const takes2 = (p) => {
-      let v = asked5.get(p.id);
-      if (v === void 0) asked5.set(p.id, v = (p === near4 || whyNotQuay(g2, there2, p, true) === null) && !hostileUnits(g2, p, c.nat).length);
-      return v;
-    };
-    const harbours3 = g2.regions.filter((p) => p.port && p.seas.length && allied(g2, c.nat, p.ctrl));
+    const near4 = quays[0].r, asked5 = new Int8Array(g2.regions.length), quay = quayTakes(g2, rested3(c, near4.id));
+    const takes2 = (p) => (asked5[p.id] || (asked5[p.id] = (p === near4 ? !hostileUnits(g2, p, c.nat).length : quay(p)) ? 1 : -1)) > 0;
+    const harbours3 = sideHarbours(g2, c.nat);
     const from3 = quays.map((q) => {
       const t = q.r.id === c.reg ? 0 : until(c, q.cost);
       return { ...q, there: t, sails: sailsIn(g2, c, q.r.id, t), risk: sailRisks(g2, c.nat, q.r) };
     });
-    const put5 = (p, q, v) => {
-      const arrives = q.sails + v.months - 1, had = out.get(p.id), bad = v.risk >= SEA_DANGER;
-      if (had && (Number(bad) > Number(had.risk >= SEA_DANGER) || bad === had.risk >= SEA_DANGER && arrives >= had.arrives)) return;
-      out.set(p.id, { quay: q.r.id, port: p.id, via: v.via, road: [], on: [], there: q.there, sails: q.sails, arrives, risk: v.risk });
-    };
+    const voyage = (q, v) => ({ quay: q.r.id, via: v.via, there: q.there, sails: q.sails, arrives: q.sails + v.months - 1, risk: v.risk });
     const reach4 = sailReach(g2, c.nat);
     const directs = /* @__PURE__ */ new Map();
     const directFrom = (q) => {
       let d = directs.get(q.id);
       if (!d) {
-        const sails2 = sailsFrom(g2, c.nat, q);
-        directs.set(q.id, d = harbours3.filter((p) => p !== q && sails2(p) && takes2(p)));
+        const sails2 = sailsFrom(g2, c.nat, q), ports = [];
+        for (const same7 of harbours3.seas) if (sails2(same7[0])) {
+          const p = same7.find((x) => x !== q && takes2(x));
+          if (p) ports.push(p);
+        }
+        directs.set(q.id, d = { sails: sails2, ports: ports.sort((a, b) => a.id - b.id) });
       }
       return d;
     };
-    const ways2 = /* @__PURE__ */ new Map();
+    const ways2 = [];
     const wayTo6 = (p) => {
       let by2 = null, risk = 0;
       for (const q of from3) {
         const r = q.risk(p);
         if (r < 0) continue;
-        const bad = r >= SEA_DANGER, had = risk >= SEA_DANGER;
-        if (!by2 || (bad === had ? q.sails < by2.sails : had)) {
+        const bad2 = r >= SEA_DANGER, had2 = risk >= SEA_DANGER;
+        if (!by2 || (bad2 === had2 ? q.sails < by2.sails : had2)) {
           by2 = q;
           risk = r;
         }
       }
-      if (by2 && by2.sails <= 1 || !reach4) return { by: by2, risk, far: null };
+      const direct = by2 && voyage(by2, { months: 1, via: -1, risk });
+      if (by2 && by2.sails <= 1 || !reach4) return direct;
       let best = null, soon = Infinity;
       const steps = convoySteps(g2, c.nat, p).steps;
       for (const q of from3) {
@@ -73842,18 +73851,19 @@
           best = q;
         }
       }
-      return { by: by2, risk, far: best && { best, steps } };
+      const over = best && longVoyage(g2, c, best.r, p, steps, directFrom), far2 = over && voyage(best, over);
+      if (!direct || !far2) return far2 ?? direct;
+      const bad = far2.risk >= SEA_DANGER, had = direct.risk >= SEA_DANGER;
+      return bad === had ? far2.arrives < direct.arrives ? far2 : direct : had ? far2 : direct;
     };
-    for (const p of harbours3) {
+    for (let i = 0; i < harbours3.all.length; i++) {
+      const p = harbours3.all[i];
       if (ground.has(p.id) || only && !only.has(p.id)) continue;
-      const sea = p.seas.join();
-      let w = ways2.get(sea);
-      if (!w) ways2.set(sea, w = wayTo6(p));
-      if (!w.by && !w.far || !takes2(p)) continue;
-      if (w.by) put5(p, w.by, { months: 1, via: p.id, risk: w.risk });
-      if (!w.far) continue;
-      if (w.over === void 0) w.over = longVoyage(g2, c, w.far.best.r, p, w.far.steps, directFrom);
-      if (w.over) put5(p, w.far.best, w.over.via < 0 ? { ...w.over, via: p.id } : w.over);
+      if (!takes2(p)) continue;
+      const at14 = harbours3.of[i];
+      let v = ways2[at14];
+      if (v === void 0) ways2[at14] = v = wayTo6(p);
+      if (v) out.set(p.id, v);
     }
     return out;
   }
@@ -73863,10 +73873,15 @@
     return road;
   }
   function portsTo(g2, c, to, ground) {
-    const seen2 = /* @__PURE__ */ new Set([to]), out = /* @__PURE__ */ new Set();
-    for (const id of seen2) {
-      if (g2.regions[id].port) out.add(id);
-      for (const j of g2.regions[id].nb) if (!ground.has(j) && allied(g2, c.nat, g2.regions[j].ctrl)) seen2.add(j);
+    const seen2 = new Uint8Array(g2.regions.length), at14 = [to], out = /* @__PURE__ */ new Set(), { holds: holds6 } = sideHarbours(g2, c.nat);
+    seen2[to] = 1;
+    for (let i = 0; i < at14.length; i++) {
+      const r = g2.regions[at14[i]];
+      if (r.port) out.add(r.id);
+      for (const j of r.nb) if (!seen2[j]) {
+        seen2[j] = 1;
+        if (holds6(j) && !ground.has(j)) at14.push(j);
+      }
     }
     return out;
   }
@@ -73882,15 +73897,15 @@
       if (keep7 && !shore.has(keep7.port)) return null;
       const ports = portsOver(g2, c, ground, keep7 ? /* @__PURE__ */ new Set([keep7.port]) : shore, keep7?.quay);
       if (!ports.size) return null;
-      return wayOver(c, to, ground, ports, beyond2(g2, c, ashore(c, ports), ground, void 0, to));
+      return wayOver(c, to, ground, ports, beyond2(g2, c, ashore(c, ports), ground, to));
     });
   }
   function wayOver(c, to, ground, ports, land2) {
-    const end2 = land2.get(to), m = end2 ? ports.get(end2.port) : void 0;
-    if (!end2 || !m) return null;
+    const port = land2.port[to], m = port < 0 ? void 0 : ports.get(port);
+    if (!m) return null;
     const on2 = [];
-    for (let at14 = to; at14 !== end2.port && at14 >= 0; at14 = land2.get(at14).prev) on2.unshift(at14);
-    return { ...m, road: roadIn(c, ground, m.quay), on: on2, arrives: monthOf4(c, end2.cost) };
+    for (let at14 = to; at14 !== port && at14 >= 0; at14 = land2.prev[at14]) on2.unshift(at14);
+    return { quay: m.quay, port, via: m.via < 0 ? port : m.via, road: roadIn(c, ground, m.quay), on: on2, there: m.there, sails: m.sails, arrives: monthOf4(c, land2.cost[to]), risk: m.risk };
   }
   function seaMarches(g2, c, ground) {
     const sea = seaLook(g2, c, ground), out = /* @__PURE__ */ new Map();
@@ -73900,15 +73915,11 @@
   function seaLook(g2, c, ground) {
     if (cannot(g2, c)) return { months: () => void 0, places: () => [], to: () => null };
     return seaReading(g2, () => {
-      const ports = portsOver(g2, c, ground), done = /* @__PURE__ */ new Set();
-      const land2 = ports.size ? beyond2(g2, c, ashore(c, ports), ground, done) : /* @__PURE__ */ new Map();
+      const ports = portsOver(g2, c, ground), land2 = beyond2(g2, c, ashore(c, ports), ground);
       return {
-        months: (id) => {
-          const w = land2.get(id);
-          return w && countMonths(c, monthOf4(c, w.cost));
-        },
-        places: () => land2.keys(),
-        to: (id) => done.has(id) ? wayOver(c, id, ground, ports, land2) : seaMarchTo(g2, c, id, ground)
+        months: (id) => land2.port[id] >= 0 ? countMonths(c, monthOf4(c, land2.cost[id])) : void 0,
+        places: () => land2.ids,
+        to: (id) => land2.done[id] === 1 ? wayOver(c, id, ground, ports, land2) : seaMarchTo(g2, c, id, ground)
       };
     });
   }
@@ -88701,6 +88712,8 @@
     if (blowAt(g2, me, a.at) || landingsOn(g2) && fairLanding(g2, a.at)) return null;
     const shut = landingsOn(g2) ? seaShutTo(g2, a.at) : -1;
     if (shut >= 0) return `I asked for your landing at ${at(g2, a.at)}. ${seaHead(g2.seas[shut].name)} ${seaIs(g2.seas[shut].name)} closed to your troopships now. Forget what I asked.${still}`;
+    const L3 = landingsOn(g2) ? landingRead(g2, a.at) : null;
+    if (L3) return `I asked for your landing at ${at(g2, a.at)}. Your own staff ${L3.take < M2.land.fair ? "no longer gives a landing there a fair chance" : "would no longer expect a force landed there to be still ashore three months on"}. Forget what I asked.${still}`;
     return `I asked for your attack on ${at(g2, a.at)}. The war has moved on, and your army can no longer come at it. Forget what I asked.${still}`;
   }
   function seaShutTo(g2, shore) {
@@ -110098,6 +110111,41 @@
     if (!fits(g2, to, c.nat, [c], { rows: placed(g2, to, c.nat).length })) return roomRefusal(g2, to, [c]) ?? roomSays(g2, to) ?? `${to.name} has no room for another corps.`;
     if (!rides && ownShips !== c.nat && liftLeft(g2, c.nat) < 1) return "All the shipping is in use this month.";
     return null;
+  }
+  function quayTakes(g2, c) {
+    const from3 = g2.regions[c.reg], nat = c.nat;
+    if (g2.nations[nat].sealift <= 0 || c.town !== void 0 || c.kind === "fort" || withered(g2, c) || c.ap < Math.min(4, c.apMax) || !from3.port || prizeOut(g2, from3, "harbour") > 0) return () => false;
+    const R3 = readingOf2(g2);
+    let quays = R3?.quays?.get(nat);
+    if (!quays) {
+      quays = new Int16Array(g2.regions.length);
+      if (R3) (R3.quays ?? (R3.quays = /* @__PURE__ */ new Map())).set(nat, quays);
+    }
+    const at14 = quays;
+    return (to) => {
+      const n = at14[to.id] || (at14[to.id] = quayShut(g2, nat, to) ? -1 : placed(g2, to, nat).length + 1);
+      return n > 0 && to.id !== from3.id && !barred(g2, c, to) && fits(g2, to, nat, [c], { rows: n - 1 });
+    };
+  }
+  var quayShut = (g2, nat, p) => !p.port || !allied(g2, nat, p.ctrl) || !!harbourShut(g2, nat, p) || thornGround(g2, p, nat) || lineShut(g2, nat, p) || prizeOut(g2, p, "harbour") > 0 || hostileUnits(g2, p, nat).length > 0;
+  function sideHarbours(g2, nat) {
+    const kept18 = readingOf2(g2), had = kept18?.harbours?.get(nat);
+    if (had) return had;
+    const all = g2.regions.filter((p) => p.port && p.seas.length && allied(g2, nat, p.ctrl)), at14 = /* @__PURE__ */ new Map(), seas = [], of2 = new Int32Array(all.length);
+    all.forEach((p, i) => {
+      const k = p.seas.join();
+      let n = at14.get(k);
+      if (n === void 0) {
+        at14.set(k, n = seas.length);
+        seas.push([]);
+      }
+      seas[n].push(p);
+      of2[i] = n;
+    });
+    const held5 = new Int8Array(g2.regions.length);
+    const now2 = { all, seas, of: of2, holds: (id) => (held5[id] || (held5[id] = allied(g2, nat, g2.regions[id].ctrl) ? 1 : -1)) > 0 };
+    if (kept18) (kept18.harbours ?? (kept18.harbours = /* @__PURE__ */ new Map())).set(nat, now2);
+    return now2;
   }
   var canShip = (g2, c, to, rides = false) => !whyNotQuay(g2, c, to, rides) && sailsFrom(g2, c.nat, g2.regions[c.reg])(to);
   function shipCorps(g2, c, to, rides = false) {
@@ -169564,7 +169612,7 @@
     const want = (x) => x.f.weight / (weigh8(x.f.held) + weigh8(x.f.coming) + weigh8(x.send.map((w) => w.c)) + 1);
     const looks = /* @__PURE__ */ new Map();
     const look = (c) => {
-      const key11 = `${c.reg}|${c.kind}|${c.ap}`;
+      const key11 = `${c.reg}|${c.kind}|${c.ap}|${c.apMax}`;
       let l = looks.get(key11);
       if (!l) {
         const ground = farGround(g2, c);
@@ -169572,11 +169620,18 @@
       }
       return l;
     };
+    const nearBy = (l) => {
+      if (!l.near) {
+        const ground = nearGround(l.c, l.ground);
+        l.near = { ground, sea: seaLook(g2, l.c, ground) };
+      }
+      return l.near;
+    };
     const monthsTo2 = (c, to) => {
       const l = look(c), road2 = l.ground.get(to);
       if (!road2) return l.sea.months(to);
       if (marchMonths(c, road2.cost) <= SEA_SPARES + 1) return void 0;
-      const n = (l.by ?? (l.by = seaMarches(g2, c, nearGround(c, l.ground)))).get(to);
+      const n = nearBy(l).sea.months(to);
       return n !== void 0 && n + SEA_SPARES <= marchMonths(c, road2.cost) ? n : void 0;
     };
     const full4 = (c, way) => {
@@ -169590,11 +169645,11 @@
     const wayTo6 = (c, to) => {
       const l = look(c), n = monthsTo2(c, to), shut = /* @__PURE__ */ new Set();
       if (n === void 0 || n > SEA_FAR) return null;
-      const on2 = l.ground.has(to) ? nearGround(c, l.ground) : l.ground;
+      const on2 = l.ground.has(to) ? nearBy(l) : l;
       for (; ; ) {
         const key11 = `${to}|${[...shut].join()}`;
         let way = l.ways.get(key11);
-        if (way === void 0) l.ways.set(key11, way = c === l.c && on2 === l.ground && !shut.size ? l.sea.to(to) : seaMarchTo(g2, c, to, on2, void 0, shut));
+        if (way === void 0) l.ways.set(key11, way = c === l.c && !shut.size ? on2.sea.to(to) : seaMarchTo(g2, c, to, on2.ground, void 0, shut));
         if (!way || way.risk >= SEA_SAFE || way.arrives > SEA_FAR) return null;
         const p = full4(c, way);
         if (p < 0) return { c, way, months: way.arrives };
@@ -179745,7 +179800,7 @@
   function load(text) {
     const was = { g, begun: begun3, swapAsked, wreckAsked, offersAsked, fallenNation, todoStood, idleOpen, planMonth: planMonth2, lastMonth, lastReel, monthBook, lastCard, quietRun, quietMark, quietCard };
     try {
-      const loaded = crossesToWhole(text) ? null : loadGame(text);
+      const loaded = loadGame(text);
       return loaded && layLoaded(loaded);
     } catch {
       ({ g, begun: begun3, swapAsked, wreckAsked, offersAsked, fallenNation, todoStood, idleOpen, planMonth: planMonth2, lastMonth, lastReel, monthBook, lastCard, quietRun, quietMark, quietCard } = was);
