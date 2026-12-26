@@ -4990,7 +4990,7 @@ int main(int argc, char** argv)
 				const bool bShare = LongTails == AcShare.TailPlaces() && BesideTails == 1 && BesideAt < FirstLong && TailsIn(ShareNow, LastAt) == 0 && AcShare.TailsFull == FullWere + 1;
 				std::printf("acoustics, the tails' places: %d long bursts' tails laid on by %.2f s, the first to sound at %.2f s; a gun beside the ear then fires three rounds and %s at %.2f s; one more long burst %s\n",
 					LongTails, ShareNow - 100.0, FirstLong - 100.0, BesideTails ? "rings out" : "is CUT OFF", BesideTails ? BesideAt - 100.0 : 0.0, AcShare.TailsFull == FullWere + 1 ? "finds every place sounding" : "does NOT find every place sounding");
-				if (!bShare) Fault("acoustics: a tail's place was held while it was not sounding (a gun beside the ear cut off short before the long bursts' tails began), or more tails were laid on than their places");
+				if (!bShare && Missing.empty()) Fault("acoustics: a tail's place was held while it was not sounding (a gun beside the ear cut off short before the long bursts' tails began), or more tails were laid on than their places");
 				std::printf("acoustics, more probes: a tank's gun 150 m south thrown back by %d faces (the wood %d, the house %d), %.2f s apart; a hidden sniper 500 m off heard where his round lands at %.2f s, his round's crack at %.2f s; at four times life's pace a round's crack at %.3f s, its strike in the ground at %.3f s, its gun's report at %.3f s\n",
 					SouthEchoes, SouthWood, SouthHouse, SouthEchoes == 2 ? SouthLast - SouthFirst : 0.0, SniperReport, SniperCrack, QuickCrack, StrikeAt, QuickReport);
 				std::printf("acoustics, probes: a rifle 343 m off heard %.2f s after its flash (%.2f s at twice life's pace), its round's crack at %.2f s, %s; a rifle 60 m off heard at %.2f s and thrown back at %.2f s off the %s, %.1f dB under its report at the ear; a cut burst %s and is thrown back cut the same %s; a tank's gun 150 m off thrown back by %d faces (the wood %d, the house %d), the later %.2f s after its flash; from 300 m up %s\n",
@@ -4999,7 +4999,8 @@ int main(int argc, char** argv)
 				if (!bCrackFirst) Fault("acoustics: the round's crack did not come at its flight, ahead of its gun's report");
 				if (!bClock) Fault("acoustics: the report's crossing did not halve with the battle clock at twice life's pace");
 				if (!bEchoRight) Fault("acoustics: a rifle 60 m off was not thrown back by the house, the longer way's time behind its report and the wall's and the way's loss under it (or the far rifle was thrown back at all)");
-				if (!bTail) Fault("acoustics: a cut machine-gun burst did not end in its recording's own tail");
+				// (a checkout without the recordings, Sounds/Real, knows no take's length and so no tail: named below, no fault of the mixer's)
+				if (!bTail && Missing.empty()) Fault("acoustics: a cut machine-gun burst did not end in its recording's own tail");
 				if (!bBurstEcho) Fault("acoustics: a cut burst's echo was not the burst cut the same, later and dulled");
 				if (!bGun) Fault("acoustics: a tank's gun 150 m south was not thrown back by the wood's edge and the house, one echo each and the rule's gap apart (or 150 m west, their ways round 0.03 s apart, by both or neither)");
 				if (!bSniper) Fault("acoustics: a hidden sniper's report was not heard where his round lands, after the round's flight and the crossing from there, behind his round's crack");
