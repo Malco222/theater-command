@@ -278,6 +278,21 @@ export function homeComing(g: Game, nat: string): boolean {
 }
 
 /**
+ * A country led from its colonies has fallen for good (game.ts capitulate), beaten or by the player's own word (laydown.ts): its
+ * seat is the capital it left again, and nothing marks it as led from overseas. It kept both, so that a Netherlands which had
+ * laid down its arms at Batavia was a free country two months later, with the player at its head: Australia had taken Batavia
+ * into its keeping, and whoever holds a fallen country's capital frees it (liberation.ts). Its freedom is won at home, as any
+ * other's is. (Found by breaking the game on purpose, 26 December 2026.)
+ */
+export function exileOver(g: Game, nat: string): void {
+  if (!inExile(g, nat)) return;
+  const old = g.regions[g.flags[`exhome:${nat}`]];
+  delete g.flags[`exile:${nat}`];
+  delete g.flags[`exhome:${nat}`];
+  if (old) moveSeat(g, nat, old);
+}
+
+/**
  * As his month opens: the way home, or the way out. A country of strong will does not give in when its home ground is
  * gone (Britain's army and Empire fight on past the loss of the islands), and was left with a capital in enemy hands,
  * no town to raise a corps in and a tenth of its colonies' pay. Its government sails as well once the capital and
