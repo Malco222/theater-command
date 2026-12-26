@@ -366,10 +366,25 @@ describe('War meetings: allies write too', () => {
     const left = clone(g), owed = (x: Game): string[] => openPledges(x, 'UK').map((v) => v.kind);
     expect(tableAct(g, 'table:letter:73:0', true).note).toBe('France takes its letter back. Nothing is held against you.');
     expect([M.mineTo(g, 'FRA'), owed(g), B.letters]).toEqual([[0, 0], ['favor'], undefined]);
+    expect(openPledges(g, 'UK')[0].back).toBe(1);
     // Left lying, it is taken back as the month closes, where turning it down or leaving it was a broken word.
     month(left);
     expect(left.headlines.map((h) => [h.text, h.head])).toContainEqual([`France takes back its letter to you: "${words}"`, 'France takes back its letter']);
     expect([M.mineTo(left, 'FRA'), owed(left)]).toEqual([[0, 0], ['favor']]);
+    // (The favor is called in next for what no month's fighting can overtake, where he has any to send. A pretend America of
+    // 1943 owed the Soviet Union a favor while Italy fell apart, and four months running it read "You owe me a favor. Open a
+    // second front: land at ..." in a letter that said "Forget what I asked" on the day it came.)
+    expect(openPledges(left, 'UK')[0].back).toBe(1);
+    const sure = war(true, true), S = M.council(sure);
+    sure.nations.UK.pp = 100;
+    S.pledges.push({ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: sure.turn - 3, first: sure.turn - 3, last: sure.turn + 9 });
+    S.letters = [{ id: 73, nat: 'FRA', turn: sure.turn, until: sure.turn + 1, asks: [{ kind: 'strike', at: id(sure, 'Berlin'), enemy: 'GER', by: sure.turn + 2 }], gives: [], due: 1 }];
+    // (Nine months before it runs out France would have waited: nothing it wants of Britain is worth a letter.)
+    expect(M.wantsOfYou(sure, 'FRA')).toEqual([]);
+    M.judge(sure);
+    expect(S.pledges.find((v) => v.kind === 'favor')).toMatchObject({ back: 1 });
+    expect(S.letters?.find((l) => l.due)).toMatchObject({ nat: 'FRA', asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], due: 1 });
+    expect(M.letterWords(sure, S.letters!.find((l) => l.due)!)).toBe('You owe me a favor. Send me 500 in money a month for 3 months.');
     // (While the ask stands nothing changes: goods, and a place a front of his touches.)
     expect(M.askGone(g, { id: 74, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 })).toBeNull();
     const near = M.wantsOfYou(g, 'FRA').find((x) => x.kind === 'strike');
