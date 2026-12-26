@@ -42,8 +42,9 @@ namespace LandArmour
 
 	double WhiteOf(double Lying)
 	{
-		// (a dusting is not worth a crew's brushes; from half the ground white they all have had the order)
-		return std::clamp((Lying - 0.30) / 0.30, 0.0, 1.0);
+		// (a dusting is not worth a crew's brushes; from a cover of 0.45 on the open ground is white but for its tufts, and
+		// they all have had the order: at 0.4 a grey tank stood alone on a white steppe)
+		return std::clamp((Lying - 0.25) / 0.20, 0.0, 1.0);
 	}
 
 	float Told(double Tone, double Whitewash)
