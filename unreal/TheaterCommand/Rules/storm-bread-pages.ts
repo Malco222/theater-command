@@ -101,7 +101,7 @@ export function stormTodo(s: Game): { k: string; t: string; tip: string } | null
   if (!here.length) return null;
   const w = here[0], over = placeName(s.regions[w.to].name), t = `THE STORM IS OVER ${over.toUpperCase()}`;
   const more = here.length > 1 ? ` So is the one over ${listed(here.slice(1).map((x) => placeName(s.regions[x.to].name)))}.` : '';
-  return { k: `siege:${w.from}`, t: t.length <= 34 ? t : 'THE STORM YOU WAITED FOR IS HERE', tip: `The enemy's aircraft are grounded there this month, and your army at ${placeName(s.regions[w.from].name)} has waited for it.${more} Lead the attack yourself, or it goes in as you end the month. A press takes that army in hand.` };
+  return { k: `siege:${w.from}`, t: t.length <= 34 ? t : 'THE STORM YOU WAITED FOR IS HERE', tip: `The enemy's aircraft are grounded there this month, and your army at ${placeName(s.regions[w.from].name)} has waited for it.${more} Lead the attack yourself, or it goes in as you end the month. Click to select that army.` };
 }
 
 /** The line on the card of a province where an army of his waits, or of the one it waits to attack; null anywhere else. */
@@ -130,7 +130,7 @@ export function breadRoom(s: Game): boolean {
 
 const HUNGER = (h: number): string => (h >= 0.4 ? 'STARVING' : h >= 0.2 ? 'HUNGRY' : h >= BREAD.hungry ? 'SHORT OF FOOD' : 'FED AGAIN');
 /** The unit he pays in: supplies from his own depots, or money where his country keeps no stores. */
-const bill = (s: Game, sup: number): string => (keepsStores(s, s.human!) ? `${tenth(sup)} ${tenth(sup) === '1' ? 'supply' : 'supplies'}` : `${money(sup * BREAD.price)} money`);
+const bill = (s: Game, sup: number): string => (keepsStores(s, s.human!) ? `${tenth(sup)} ${tenth(sup) === '1' ? 'supply' : 'supplies'}` : money(sup * BREAD.price));
 const mine = (s: Game): 'allies' | 'axis' | null => { const b = bloc(s.nations[s.human!]); return b === 'allies' || b === 'axis' ? b : null; };
 
 /** Where a neutral's people stand, seen from his own side: 'Its people lean to the Allies: 24 points of the 70 at which it joins.' */

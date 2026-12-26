@@ -131,7 +131,7 @@ describe('the chief\'s row', () => {
     const row = decksRow(g, 'USA')!, b = decksWould(g, kept(g))!;
     expect(row).toMatchObject({ k: `page:plan:fleet:${b.t}:${lead(g, kept(g)).id}`, t: 'YOUR CARRIERS CAN STRIKE A FLEET', tone: 1 });
     expect(row.t.length).toBeLessThanOrEqual(34);
-    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press opens the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
+    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: click to open the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
     expect(row.tip).not.toMatch(/undefined|NaN|\{|\}|\bJAP\b|\bUSA\b/);
   });
 

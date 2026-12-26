@@ -698,7 +698,7 @@ function whatIsThere(g: Game, nat: string, kind: RaidKind, t: number, sight: Uin
     const S = num(standingGuns()), built = flakGuns(gunsAt(g, t));
     // (Out of sight, her 20:08Z marks, item 6: the built guns as last seen, counted as the card counts them.)
     if (hide && k) {
-      if (k.guns < 0) return `built guns not known and ${S} light`;
+      if (k.guns < 0) return `${S} light guns, heavy guns not known`;
       const was = flakGuns(k.guns), when = seenAgo(k.ago);
       return was.all ? `about ${num(was.all)} guns built (${num(was.heavy)} heavy) when ${when}, and ${S} light` : `${S} light guns, none built when ${when}`;
     }
@@ -1015,8 +1015,8 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
   if (kind === 'bomb' || kind === 'night') {
     const r = g.regions[target];
     out.push(r.fac > 0 && Math.round(fc.cut * 100) < 1 ? `Too few bombers would get through to slow the factories ${where()}.` : r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
-    if (fc.rail) out.push(`About ${aAn(pct(fc.rail))} ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
-    if (fc.ruin) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
+    if (fc.rail && Math.round(fc.rail * 100) >= 1) out.push(`About ${aAn(pct(fc.rail))} ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
+    if (fc.ruin && Math.round(fc.ruin * 100) >= 1) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
   } else if (kind === 'superiority') {
     out.push(`Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
@@ -1111,7 +1111,10 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   // (City defences, the switch on: the title names the place as the news does, "Night bombing: the Ruhr", "Harbour raid:
   // the harbour of the Cotentin", by the news's own rule (theWords), as the card's sky line does; off, as shipped. A sea
   // or a fleet is named as before. The UI director, 26 Nov 2026 06:14Z.)
-  const titled = cityDefences(g) && kind !== 'strike' && kind !== 'fleet' ? theWords(place, `${row.short}: `) : place;
+  // (The kind already says that it is a harbour, an airfield or a town's guns: "Harbour raid: Bremen", never "Harbour
+  // raid: the harbour of Bremen". The words tester, 26 December 2026, find 84.)
+  const spot = place.replace(/^the (?:harbour of|airfield at|defences of) /, '');
+  const titled = cityDefences(g) && kind !== 'strike' && kind !== 'fleet' ? theWords(spot, `${row.short}: `) : spot;
   const plan: RaidPlan = {
     kind, target, place, title: `${row.short}: ${titled}`, why: null, seats: [], picked: [], bombers: 0, fighters: 0, meets: [], lines: [],
     success: 0, verdict: '', bomberLoss: 0, bomberLossN: 0, fighterLossN: 0, foeLossN: 0, effects: [], figures: {}, guns: { level: 0, loss: 0, lossN: 0, stop: 0 }, massed: '', offPatrol: '',

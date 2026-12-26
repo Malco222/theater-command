@@ -571,7 +571,10 @@ export function slipSite(g: Game, nat: string, yard: number, want = -1): number 
 
 /** The fleet new ships of this class would join: the one based where they are built, else the nation's main fleet of that kind, else its largest. */
 export function joinsFleet(g: Game, nat: string, cls: ShipClass, port: number): Fleet | null {
-  const all = fleetsOf(g, nat);
+  // (The words tester, 26 December 2026, find 68: a new carrier joined the U-boat Fleet, because that fleet lay in the
+  // yard's own harbor. A player's surface ship goes to a fleet of nothing but submarines only where there is no other.)
+  const every = fleetsOf(g, nat), surface = every.filter((f) => !(f.ships.ss > 0 && shipCount(f.ships) === f.ships.ss));
+  const all = nat === g.human && cls !== 'ss' && surface.length ? surface : every;
   const most = (fs: Fleet[]): Fleet | null => fs.reduce<Fleet | null>((best, f) => (!best || f.ships[cls] > best.ships[cls] || (f.ships[cls] === best.ships[cls] && shipCount(f.ships) > shipCount(best.ships)) ? f : best), null);
   const here = all.filter((f) => f.base === port);
   // Submarines go to the submarine arm wherever it is based: a battle fleet has no use for them.
@@ -690,7 +693,7 @@ export function offers(g: Game, nat: string, sel = -1): Offer[] {
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
-export const NO_MEN = 'The reserve has not the men';
+export const NO_MEN = 'There are not enough men in the reserve';
 
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
@@ -771,7 +774,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     // (Why not in the town he picked: its line is taken, it lacks the factories, or it raises no troops at all.)
-    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has not the ${plural(need, 'factory', 'factories')} this needs` : elsewhere(at);
+    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: this needs ${plural(need, 'factory', 'factories')} and ${city(r)} has ${r.fac || 'none'}` : elsewhere(at);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,

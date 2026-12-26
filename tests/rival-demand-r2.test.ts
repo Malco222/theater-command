@@ -385,12 +385,12 @@ describe('once it has declared: his list and the peace table (played by hand on 
     expect(rivalComing(g)).toMatchObject({ id: c.id, nat: 'JAP', ground: 'Attu', rival: 'sea', state: 'pressing' });
     expect(row(g)).toEqual({
       k: `goto:${g.byName['Attu'].id}`, tone: 2, t: 'JAPAN SAILS FOR ATTU',
-      tip: 'Japan is at war with you for Attu and may land there any day. Your staff reckons 1 more division there would still hold it off, sent this month. While it fights you alone it lands nowhere else of yours. A press shows you Attu.',
+      tip: 'Japan is at war with you for Attu and may land there any day. Your staff reckons 1 more division there would still hold it off, sent this month. While it fights you alone it lands nowhere else of yours. Click to see Attu.',
     });
     // (a division sent there in that month)
     const held = loadGame(saveGame(g))!;
     addCorps(held, 'USA', 'Alaska Command', 'inf', 1, 'Attu', {});
-    expect(row(held)!.tip).toBe('Japan is at war with you for Attu and may land there any day. Your staff reckons Attu is held strongly enough as it stands. While it fights you alone it lands nowhere else of yours. A press shows you Attu.');
+    expect(row(held)!.tip).toBe('Japan is at war with you for Attu and may land there any day. Your staff reckons Attu is held strongly enough as it stands. While it fights you alone it lands nowhere else of yours. Click to see Attu.');
     // (nothing with the switch off, nothing once it fights somebody else too, and nothing once it holds the ground: the offer's row then)
     const off = loadGame(saveGame(g))!;
     setRival(off, false);
@@ -413,7 +413,7 @@ describe('once it has declared: his list and the peace table (played by hand on 
     expect(atWar(g, 'JAP', 'SOV')).toBe(true);
     expect(row(g)).toMatchObject({
       tone: 2, t: 'JAPAN MARCHES ON NORTH SAKHALIN',
-      tip: 'Japan is at war with you for North Sakhalin and marches on it now. Your staff reckons 3 more divisions there would still hold it off, sent this month. While it fights you alone it attacks nowhere else of yours. A press shows you North Sakhalin.',
+      tip: 'Japan is at war with you for North Sakhalin and marches on it now. Your staff reckons 3 more divisions there would still hold it off, sent this month. While it fights you alone it attacks nowhere else of yours. Click to see North Sakhalin.',
     });
   }, 600000);
 

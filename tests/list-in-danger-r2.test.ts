@@ -58,7 +58,7 @@ describe('what only offers him something waits while the house burns', () => {
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '22 CORPS WAIT IN THE REAR', '2 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
     // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
-    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);
+    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* Click to open MOVE THE ARMY/);
     // With the reserves on their way the list is what it was.
     reservesUp();
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '2 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
@@ -151,7 +151,7 @@ describe('a full treasury and no men', () => {
     expect(said!.tone).toBeUndefined();
     if (said!.t === 'NO MEN LEFT FOR A NEW CORPS') {
       expect(said!.k).toBe('page:men');
-      expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\. A press opens THE RESERVE OF MEN\.$/);
+      expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\. Click to open THE RESERVE OF MEN\.$/);
     } else expect(said!.tip).toContain('the reserve has no men left for a new corps (THE RESERVE OF MEN)');
   }, 120000);
 

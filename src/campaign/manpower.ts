@@ -194,7 +194,7 @@ export function whyNotEarly(g: Game, nat: string): string | null {
   if (!n?.alive) return 'There is no government left to call anyone up.';
   if (!n.atWar.length) return 'Only a country at war calls its boys up before their time.';
   const until = classGapUntil(g, nat);
-  if (g.turn <= until) return `The next class is with the colours already: none comes of age until ${turnToDate(until + 1).label}.`;
+  if (g.turn <= until) return `The next class is in uniform already: none comes of age until ${turnToDate(until + 1).label}.`;
   // (Room for under a thousand men is no room.)
   if (poolAtStart(g, nat) * MANPOWER.most - menLeft(g, nat) < 1000 / MEN_PER_DIV) return 'The reserve is full: there is nowhere to put them.';
   return null;
@@ -401,14 +401,14 @@ export function noMenWords(nat: string, divs: number, left: number, cls: number)
   const held = divs > 0 ? divs : Math.max(0.1, divs);
   if (Number.isInteger(divs)) {
     const rest = shown >= 1 ? `about ${inWords(shown)} ${shown === 1 ? 'is' : 'are'} left` : l < 0.5 ? 'less than half of one is left' : 'less than one is left';
-    return `The reserve has not the men: this takes ${menWorth(per, held, false)} and ${rest}. ${comesWords(nat, cls)}`;
+    return `There are not enough men in the reserve: this takes ${menWorth(per, held, false)} and ${rest}. ${comesWords(nat, cls)}`;
   }
   // (Part of a division's worth is said in men, at the card note's own measure, menWorth's men1000: the thousand. What
   // is left is read at that same measure; where it reads below the need's figure it is said there, and where it would
   // read as the need's figure or more, the sentence says how short the reserve is instead, in whole men, never none.)
   const n = held * per, m = l * per, need = menWorth(per, held, false);
   const have = toThousand(m);
-  if (have < toThousand(n)) return `The reserve has not the men: this takes ${need} and ${have >= 1000 ? `about ${men1000(m)} are left` : 'fewer than 1,000 are left'}. ${comesWords(nat, cls)}`;
+  if (have < toThousand(n)) return `There are not enough men in the reserve: this takes ${need} and ${have >= 1000 ? `about ${men1000(m)} are left` : 'fewer than 1,000 are left'}. ${comesWords(nat, cls)}`;
   const short = Math.max(1, Math.round(n - m));
   return `The reserve is ${inWords(short)} ${short === 1 ? 'man' : 'men'} short: this takes ${need}. ${comesWords(nat, cls)}`;
 }

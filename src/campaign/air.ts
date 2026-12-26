@@ -2429,17 +2429,19 @@ const verb = (c: Craft, many: string, one: string): string => (c.ftr + c.bmr ===
 export function loweredLine(name: string, est: Est, back: Craft, off: Craft): string {
   // (A row that lowers one kind and raises the other: "lowered Luftflotte 1's bomber establishment to 250 and raised
   // its fighter establishment to 600", the UI director, 25 November 2026, 14:06Z.)
-  const head = typeof est === 'number' ? `The air staff has lowered ${name}'s establishment to ${counted(est)}`
-    : `The air staff has lowered ${name}'s ${KIND_WORD[est.low]} establishment to ${counted(est.to)} and raised its ${KIND_WORD[est.low === 'ftr' ? 'bmr' : 'ftr']} establishment to ${counted(est.raised)}`;
-  if (off.ftr + off.bmr <= 0) return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool, from which the other commands draw.`;
-  if (back.ftr + back.bmr <= 0) return `${head}: the pool, from which the other commands draw, is full, so ${craftWords(off)} ${verb(off, 'are', 'is')} struck off.`;
+  // (Plain words, the words tester, 26 December 2026, find 52: "establishment", "the pool" and "struck off" said nothing
+  // to a player who has never seen a staff's books.)
+  const other = est !== null && typeof est === 'object' && est.low === 'ftr' ? 'bmr' : 'ftr';
+  const head = `The air staff now keeps ${name} at ${typeof est === 'number' ? `${counted(est)} aircraft` : `${planes(est.to, KIND_WORD[est.low])} and ${planes(est.raised, KIND_WORD[other])}`}`;
+  if (off.ftr + off.bmr <= 0) return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve for the other commands.`;
+  if (back.ftr + back.bmr <= 0) return `${head}: the reserve is full, so ${craftWords(off)} ${verb(off, 'are', 'is')} scrapped.`;
   // ("the 30": the kind is not said again where both parts are of the one kind)
   const same = (back.ftr > 0) !== (back.bmr > 0) && (off.ftr > 0) !== (off.bmr > 0) && (back.ftr > 0) === (off.ftr > 0);
-  return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool, from which the other commands draw, and the ${same ? counted(off.ftr + off.bmr) : craftWords(off)} it has no room for ${verb(off, 'are', 'is')} struck off.`;
+  return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve for the other commands, and the ${same ? counted(off.ftr + off.bmr) : craftWords(off)} it has no room for ${verb(off, 'are', 'is')} scrapped.`;
 }
 /** A command's line read back: its figures, or null for any other line. The month card sums these, so that it says what the lines say. */
 export function loweredOf(text: string): { back: Craft; off: Craft } | null {
-  const m = /^The air staff has lowered .+'s (?:establishment to [\d,]+|(?:fighter|bomber) establishment to [\d,]+ and raised its (?:fighter|bomber) establishment to [\d,]+): (.+)\.$/.exec(text);
+  const m = /^The air staff now keeps .+ at (?:[\d,]+ aircraft|[\d,]+ (?:fighter|bomber)s? and [\d,]+ (?:fighter|bomber)s?): (.+)\.$/.exec(text);
   if (!m) return null;
   const read = (s: string): Craft => {
     const c = { ftr: 0, bmr: 0 };
@@ -2448,9 +2450,9 @@ export function loweredOf(text: string): { back: Craft; off: Craft } | null {
   };
   const tail = m[1];
   let r: RegExpExecArray | null;
-  if ((r = /^(.+) goe?s? back to the pool, from which the other commands draw$/.exec(tail))) return { back: read(r[1]), off: { ftr: 0, bmr: 0 } };
-  if ((r = /^the pool, from which the other commands draw, is full, so (.+) (?:are|is) struck off$/.exec(tail))) return { back: { ftr: 0, bmr: 0 }, off: read(r[1]) };
-  if ((r = /^(.+) goe?s? back to the pool, from which the other commands draw, and the (.+) it has no room for (?:are|is) struck off$/.exec(tail))) {
+  if ((r = /^(.+) goe?s? to the reserve for the other commands$/.exec(tail))) return { back: read(r[1]), off: { ftr: 0, bmr: 0 } };
+  if ((r = /^the reserve is full, so (.+) (?:are|is) scrapped$/.exec(tail))) return { back: { ftr: 0, bmr: 0 }, off: read(r[1]) };
+  if ((r = /^(.+) goe?s? to the reserve for the other commands, and the (.+) it has no room for (?:are|is) scrapped$/.exec(tail))) {
     const back = read(r[1]);
     // ("the 30": of the one kind that went back)
     const off = /^[\d,]+$/.test(r[2]) ? (back.ftr > 0 ? { ftr: Number(r[2].replace(/,/g, '')), bmr: 0 } : { ftr: 0, bmr: Number(r[2].replace(/,/g, '')) }) : read(r[2]);
@@ -2465,7 +2467,7 @@ export function loweredOf(text: string): { back: Craft; off: Craft } | null {
  */
 const cutBack = (who: string, back: Craft, off: Craft): string => {
   const no = off.ftr + off.bmr;
-  return no > 0 ? `${who} cut back: ${counted(no)} aircraft struck off` : `${who} cut back: ${counted(back.ftr + back.bmr)} aircraft back to the pool`;
+  return no > 0 ? `${who} cut back: ${counted(no)} aircraft scrapped` : `${who} cut back: ${counted(back.ftr + back.bmr)} aircraft to the reserve`;
 };
 /**
  * One command's own line in its short form (the UI director, 25 November 2026, 15:04Z: "Luftflotte 1 cut back: 200
@@ -2473,7 +2475,7 @@ const cutBack = (who: string, back: Craft, off: Craft): string => {
  * back; "1 aircraft struck off"). Null for any other line.
  */
 export function loweredShort(text: string): string | null {
-  const x = loweredOf(text), who = /^The air staff has lowered (.+)'s (?:fighter |bomber )?establishment to [\d,]+/.exec(text);
+  const x = loweredOf(text), who = /^The air staff now keeps (.+) at [\d,]+ (?:aircraft|fighters?|bombers?)(?: and|:)/.exec(text);
   return x && who ? cutBack(who[1], x.back, x.off) : null;
 }
 /**
@@ -2485,12 +2487,12 @@ export function loweredSum(lines: string[]): { text: string; short: string } | n
   if (each.length < 2) return null;
   const back = { ftr: 0, bmr: 0 }, off = { ftr: 0, bmr: 0 };
   for (const x of each) { back.ftr += x.back.ftr; back.bmr += x.back.bmr; off.ftr += x.off.ftr; off.bmr += x.off.bmr; }
-  const head = `The establishments of ${each.length} commands were lowered`;
+  const head = `The air staff cuts ${each.length} commands back`;
   const nb = back.ftr + back.bmr, no = off.ftr + off.bmr;
   const short = cutBack(`${each.length} commands`, back, off);
-  if (no <= 0) return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool.`, short };
-  if (nb <= 0) return { text: `${head}: ${craftWords(off)} ${verb(off, 'are', 'is')} struck off, because the pool is full.`, short };
-  return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool, and the ${craftWords(off)} it has no room for ${verb(off, 'are', 'is')} struck off.`, short };
+  if (no <= 0) return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve.`, short };
+  if (nb <= 0) return { text: `${head}: ${craftWords(off)} ${verb(off, 'are', 'is')} scrapped, because the reserve is full.`, short };
+  return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve, and the ${craftWords(off)} it has no room for ${verb(off, 'are', 'is')} scrapped.`, short };
 }
 
 /**
@@ -3367,10 +3369,11 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   const kitA = techNotes(g, out.att.map((a) => a.f.nat), out.B > 0 ? ['fighters', 'bombers'] : ['fighters']), kitD = techNotes(g, out.def.map((x) => x.f.nat), ['fighters', 'radar']);
   if (kitA.length || kitD.length) {
     const up = (k: number): string => `${k > 0 ? 'up' : 'down'} ${Math.abs(k)}%`;
-    out.lines.push({ label: 'Equipment', value: [...kitA, ...kitD].map((x) => x.text).join('; '), effect: [...kitA.map((x) => `Attacker ${up(x.pct)}`), ...kitD.map((x) => `Defender ${up(x.pct)}`)].join(', ') });
+    out.lines.push({ label: 'Equipment', value: [...kitA, ...kitD].map((x) => x.text).join('; '), effect: [...kitA.map((x) => `Attacking ${x.what} ${up(x.pct)}`), ...kitD.map((x) => `defending ${x.what} ${up(x.pct)}`)].join(', ').replace(/^d/, 'D') });
   }
   const names = (fs: AirFleet[]): string => list(fs.filter((f) => f.leader).map((f) => `${f.leader!.name}${f.leader!.level > 1 ? ` (level ${f.leader!.level})` : ''}`)) || 'no commander named';
-  out.lines.push({ label: 'Commanders', value: `${names(out.att.map((a) => a.f))} against ${names(out.def.map((x) => x.f))}` });
+  // (No line where neither side has a commander of a name: it said nothing. The words tester, 26 December 2026.)
+  if ([...out.att.map((a) => a.f), ...out.def.map((x) => x.f)].some((f) => f.leader)) out.lines.push({ label: 'Commanders', value: `${names(out.att.map((a) => a.f))} against ${names(out.def.map((x) => x.f))}` });
   const worn = [...out.att.map((a) => a.f), ...out.def.map((x) => x.f)].filter((f) => f.ready < 0.8);
   if (worn.length) out.lines.push({ label: 'Readiness', value: `${list(worn.map((f) => f.name))} not fully fit to fly`, effect: 'A worn fleet fights below its strength' });
   return out;
@@ -3658,7 +3661,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     struck.forEach((x, i) => nameSide(g, x, `air:${(g.flags.airBattles ?? 0) + 1}:${i}`));
     shipsSunk = shipCount(total);
     value += SHIPS.reduce((s, c) => s + total[c] * CARRIERS.strike.value[c], 0);
-    const whom = a.ships.length === 1 ? `the ${a.ships[0].name}` : `the ${a.ships.length} fleets`;
+    const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;
     result = through <= 0 ? 'No bombers got through.'
       // ("Two battleships, 3 carriers ... of the Pacific Fleet are sunk at anchor": a small opening figure in words, and a verb.)
       : shipsSunk ? `${shipList(total).replace(/^(\d+)\b/, (d) => COUNT_HEAD[Number(d)] ?? d)} of ${whom} ${shipsSunk === 1 ? 'is' : 'are'} sunk${m === 'harbour' ? ' at anchor' : ''}.`
@@ -4019,11 +4022,11 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // Once the British and American air forces fight the same enemy side by side, the sky they win is the Allies'.
   const together = !!defNat && (nat === 'UK' || nat === 'USA') && ['UK', 'USA'].every((x) => g.nations[x]?.alive && g.nations[x].atWar.includes(defNat));
   let text: string;
-  const one = a.att.length === 1;
+  const one = a.att.length === 1 && !/(?:fighters|bombers)$/.test(who); // ("the Home Fleet carrier fighters fly")
   if (transit) text = `${who}, on ${a.att.length === 1 ? 'its' : 'their'} way to ${g.regions[transit.to]?.name ?? 'another airfield'}, ${a.att.length === 1 ? 'is' : 'are'} met by ${adj} fighters near ${a.place}: ${dLost} ${adj} aircraft destroyed, ${cost}.`;
   else if (quit === 'att' && m === 'superiority') text = `${who} ${one ? 'breaks' : 'break'} off the fight for the sky over ${a.place} and ${one ? 'turns' : 'turn'} for home before meeting the enemy${aLost ? `: ${cost}` : ''}. ${df(def) ? 'The defenders still hold their sky.' : 'The sky there is not won.'}`;
   else if (quit === 'att') text = `${who} ${one ? 'breaks' : 'break'} off the raid on ${a.place} and ${one ? 'turns' : 'turn'} for home before meeting the enemy, ${bombed > 0 ? `${one ? 'its' : 'their'} bombs dropped` : `${one ? 'its' : 'their'} bombs jettisoned`}${aLost ? `: ${cost}` : ''}.`;
-  else if (m === 'superiority') text = `${who} ${a.att.length === 1 ? 'fights' : 'fight'} for the sky over ${a.place}: ${dLost || aLost ? `${dLost} ${adj} aircraft destroyed, ${cost}` : 'nobody lost an aircraft'}. ${sky ? (together ? 'The Allied air forces now hold the sky there.' : `The ${g.nations[nat].adj} air force now holds the sky there.`) : held ? (nat === g.human ? 'The sky there is still yours.' : `The ${g.nations[nat].adj} air force still holds the sky there.`) : df(def) ? 'The defenders still hold their sky.' : 'No fighters came up to meet them.'}`;
+  else if (m === 'superiority') text = `${who} ${one ? 'fights' : 'fight'} for the sky over ${a.place}: ${dLost || aLost ? `${dLost} ${adj} aircraft destroyed, ${cost}` : 'nobody lost an aircraft'}. ${sky ? (together ? 'The Allied air forces now hold the sky there.' : `The ${g.nations[nat].adj} air force now holds the sky there.`) : held ? (nat === g.human ? 'The sky there is still yours.' : `The ${g.nations[nat].adj} air force still holds the sky there.`) : df(def) ? 'The defenders still hold their sky.' : 'No fighters came up to meet them.'}`;
   else if (m === 'fleet') text = `${who} ${a.att.length === 1 ? 'strikes' : 'strike'} ${fleetName(a.ships[0])} ${seaAt}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
   else if (m === 'harbour') text = `${who} ${a.att.length === 1 ? 'raids' : 'raid'} ${harbourOf(a.place)}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
   else if (m === 'airfield') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the airfield at ${a.place}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} aircraft destroyed` : ''}.`;

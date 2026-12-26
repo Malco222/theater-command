@@ -53,7 +53,7 @@ function calais(str: number, ring = true, foe = 12): Game {
 }
 
 describe('an army abroad with nowhere to fall back to', () => {
-  it('is one amber row that names the corps, the place, their strength and the way out; a press takes them in hand', () => {
+  it('is one amber row that names the corps, the place, their strength and the way out; click to select them', () => {
     const g = calais(0.45), x = row(list(g), BACKS)!;
     expect(x).toMatchObject({ k: `siege:${at(g, 'Calais').id}`, t: '3 CORPS WITH BACKS TO THE SEA', tone: 1 });
     for (const s of ['1st Test', '2nd Test', '3rd Test', 'at Calais', 'at 45% of their strength', 'no friendly ground behind', 'BY SEA']) expect(x.tip).toContain(s);

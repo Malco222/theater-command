@@ -152,12 +152,14 @@ function raidsPage(g: Game): Page | null {
   };
 }
 
+/** "1 bomber", "200 bombers". */
+const planesOf = (n: number, one: string): string => `${num(n)} ${one}${num(n) === '1' ? '' : 's'}`;
 // (A card with its own name for its chance, airwar.ts FIELD_VERDICT, says the name and the figure: the name is the verdict's meaning.)
-const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct(p.success)}` : `Chance of success ${pct(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num(p.bomberLossN)} of ${num(p.bombers)} bombers (${pct(p.bomberLoss)})` : '', p.fighters ? `${num(p.fighterLossN)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}${p.foeLossN ? `, for about ${num(p.foeLossN)} enemy fighters` : ''}.`);
+const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct(p.success)}` : `Chance of success ${pct(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num(p.bomberLossN)} of ${planesOf(p.bombers, 'bomber')} (${pct(p.bomberLoss)})` : '', p.fighters ? `${num(p.fighterLossN)} of ${planesOf(p.fighters, 'fighter')}` : ''].filter(Boolean).join(', ') || 'none'}${p.foeLossN ? `, for about ${num(p.foeLossN)} enemy fighters` : ''}.`);
 
 /** Fog on raids (airfog.ts, its switch on): out of sight the same line gives each figure as a band, low end to high. */
 const fogLossLine = (p: RaidPlan, f: NonNullable<RaidPlan['fog']>): string =>
-  `${p.measure ?? 'Chance of success'} ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${num(p.bombers)} bombers (${band(f.loss[0], f.loss[1])})` : '', p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}.`;
+  `${p.measure ?? 'Chance of success'} ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${planesOf(p.bombers, 'bomber')} (${band(f.loss[0], f.loss[1])})` : '', p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${planesOf(p.fighters, 'fighter')}` : ''].filter(Boolean).join(', ') || 'none'}.`;
 
 /**
  * Every target of a raid as the sections of its page (Brian, 24 November 2026: "you cant bomb germany from london").
@@ -545,7 +547,7 @@ const lostWord = (n: number): string => (n >= 1 ? num(n) : 'no');
  * not the share of it that flew or rose (a night raid is met by a few of a group's fighters), so "lost 0 of 476"
  * would say that 476 fought. The groups and their strengths are in the rows below.
  */
-const raidBill = (r: AirReport): string => `The raid lost ${lostWord(fell(r.att))} aircraft. ${r.def.length ? `The defence lost ${lostWord(fell(r.def))}.` : 'No fighters came up.'}`;
+const raidBill = (r: AirReport): string => `The raid lost ${lostWord(fell(r.att))} aircraft. ${r.def.length ? `The defence lost ${lostWord(fell(r.def)).replace(/^no$/, 'none')}.` : 'No fighters came up.'}`;
 
 /**
  * The raids whose reports are the player's to read now, newest first: every raid flown by his side or against it

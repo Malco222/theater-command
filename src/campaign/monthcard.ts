@@ -42,7 +42,7 @@ import { BUDGET, PRODUCTION, ledger } from './economy';
 import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
-import { cityOrders } from './orders';
+import { cityOrders, worksWord } from './orders';
 import { prizeOut } from './prizes';
 import { besieged, garrisonOf, guardMen } from './siege';
 import { AIM_NEWS } from './aims';
@@ -363,7 +363,9 @@ export function fitFoot(items: string[], per: number, lines: number, most: numbe
   for (let i = 0; i < items.length && out.length < most && left > 0; i++) {
     const whole = `${items[i].replace(/\s+/g, ' ').trim().replace(/[.]$/, '')}.`;
     const need = linesAt(whole, per);
-    if (need <= left) { out.push({ text: whole, at: i }); left -= need; continue; }
+    // (Nor does it take the whole box where another line waits and its short form leaves room for it.)
+    const crowds = !!shorts[i] && need === left && i + 1 < items.length && linesAt(shorts[i]!, per) < left;
+    if (need <= left && !crowds) { out.push({ text: whole, at: i }); left -= need; continue; }
     // (A line with a short form of its own, as the UI director words it, gives that where the whole will not fit.)
     const short = shorts[i];
     if (short && linesAt(short, per) <= left) { out.push({ text: short, at: i }); left -= linesAt(short, per); continue; }
@@ -1331,7 +1333,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.line = good ? `${cap(the(ourFleet))} beat ${the(theirFleet)}.` : `${cap(the(theirFleet))} beat ${the(ourFleet)}.`;
     row.figures = good && shipCount(theirSunk) ? [{ n: String(shipCount(theirSunk)), label: `${classWord(theirSunk)} sunk` }] : shipCount(ourSunk) ? [{ n: String(shipCount(ourSunk)), label: `${classWord(ourSunk)} lost` }] : shipCount(theirSunk) ? [{ n: String(shipCount(theirSunk)), label: `${classWord(theirSunk)} sunk` }] : [];
     row.kind = 'FLEET ACTION';
-    row.head = `${good ? 'Victory' : 'Defeat'} ${seaWhere(r.zoneName.replace(/^the /i, ''))}`;
+    // (The newcomer's playtest, 26 December 2026: "Defeat in the Baltic Sea: 1 cruiser, 3 destroyers and 1 submarine
+    // sunk for the loss of 2 destroyers and 1 submarine". Who left the sea first lost it; the ships may say otherwise.)
+    row.head = `${good ? 'Victory' : shipsWeight(theirSunk) > shipsWeight(ourSunk) ? 'Driven back' : 'Defeat'} ${seaWhere(r.zoneName.replace(/^the /i, ''))}`;
     row.follows = shipCount(theirSunk) || shipCount(ourSunk) ? `${cap(shipCount(theirSunk) ? shipList(theirSunk) : 'no enemy ship')} sunk${shipCount(ourSunk) ? ` for the loss of ${shipList(ourSunk)}` : ', and no ship of yours lost'}.` : 'Neither side lost a ship.';
     row.facts = [{ n: String(shipCount(sumShips(us, 'ships'))), label: 'ships engaged' }, { n: String(shipCount(ourSunk)), label: 'lost' }, { n: String(shipCount(theirSunk)), label: 'of theirs sunk' }];
     Object.assign(row, dated(r.turn));
@@ -2239,11 +2243,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (o.what === 'corps' ? !c : g.regions[o.region]?.ctrl !== me) continue;
     // Guns, airfields and works are not counted: one order is a level of them at a place (ruling 133(g): never
     // '1 anti-aircraft guns finished'). The line says what is ready, and the place and its level stand under it.
-    const item = o.what === 'work' ? (o.label === 'anti-aircraft guns' ? 'aa' : o.label === 'airfields' || o.sign === 'field' ? 'field' : o.sign === 'lights' ? 'lights' : null) : null;
-    if (!o.unit && (item || o.label === 'fortifications')) {
+    const item = o.what === 'work' ? (o.sign === 'aa' || o.label === 'anti-aircraft guns' ? 'aa' : o.sign === 'field' ? 'field' : o.sign === 'lights' ? 'lights' : null) : null;
+    if (!o.unit && (item || o.what === 'fort')) {
       const level = item ? workLevel(g, item, o.region) : 0;
       const town = g.regions[o.region] ? townName(g.regions[o.region]) : '';
-      const text = `${cap(o.label)} ${item === 'aa' || item === 'lights' ? 'ready' : 'finished'}`, place = level > 0 ? `${town}, level ${level}` : town;
+      const text = `${cap(worksWord(o))} ${item === 'aa' || item === 'lights' ? 'ready' : 'finished'}`, place = level > 0 ? `${town}, level ${level}` : town;
       if (!done.some((x) => x.bare && x.text === text && x.place === place)) done.push({ sign: o.mark, count: 1, text, place, region: o.region, bare: true });
       continue;
     }

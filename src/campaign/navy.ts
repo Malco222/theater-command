@@ -1083,7 +1083,7 @@ export function closedLine(g: Game, z: number, nat: string): string {
   const e = seaSide(g, z, nat, true), own = seaSide(g, z, nat, false);
   const foeCoast = g.seas[z].coast.some((id) => { const n = g.nations[g.regions[id].ctrl]; return !!n && n.alive && atWar(g, g.regions[id].ctrl, nat) && skyOver(g, id) === null; });
   const sea = g.seas[z].name, it = seaPlural(sea) ? 'them' : 'it';
-  return `${seaHead(sea)} ${seaIs(sea)} closed to your troopships: the enemy has ${round(e.total)} there to your ${round(own.total)}, and ${opensAt(g, z, nat)} would open ${it}. Put a fleet to sea there, or ${foeCoast && e.air >= 0.5 ? `win the sky over the enemy's coast on ${it}` : `beat the enemy's fleets in ${it}`}.`;
+  return `${seaHead(sea)} ${seaIs(sea)} closed to your troopships: the enemy's strength there is ${round(e.total)} to your ${round(own.total)}, and you need ${opensAt(g, z, nat)} to open ${it}. Put a fleet to sea there, or ${foeCoast && e.air >= 0.5 ? `win the sky over the enemy's coast on ${it}` : `beat the enemy's fleets in ${it}`}.`;
 }
 
 /** Whether a nation's ships may pass between two neighbouring seas: most are open water, a few are straits someone holds. */
@@ -2187,7 +2187,7 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     if (detail && t.power >= 0.5) parts.push(`${shipsTold(t)}${fog ? ' identified' : ''}`);
     if (t.reported) parts.push(`${t.reported === 1 ? 'one force' : `${numberWord(t.reported)} forces`} reported and not identified, reckoned by ${t.reported === 1 ? 'its' : 'their'} reported size`);
     if (effect) parts.push(effect);
-    lines.push({ label: `${label}${asKnown}`, value: sum >= 0.5 ? round(sum) : 'none known', effect: parts.join('; ') });
+    lines.push({ label: sum >= 0.5 ? `${label}${asKnown}` : label, value: sum >= 0.5 ? round(sum) : 'none known', effect: parts.join('; ') });
   };
   enemy(`Enemy strength ${seaWhere(name)} now`, here, here.power + here.guess >= 0.5 ? 'at sea there already' : '', fog);
   enemy('Enemy strength that could come', tc, 'at their full strength: every fleet within a month of that sea that his admirals would send');

@@ -230,7 +230,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
     const goals = p.goals, rest = goals.slice(ROWS), left = p.full.length, close = p.close, more = close.slice(CLOSE_ROWS), ready = p.ready.length;
     const text = !p.now.waiting.length ? (p.now.fronts.length ? 'Every corps that can march has a place or an order.' : 'No enemy stands beside your ground, and there is no front to send anybody to.')
       : [p.now.eve ? eveWords(s, me, p.now.fronts) : goals.length ? `${coversOf(s, goals) ? `Places in front of ${coversOf(s, goals)} come first, then the thinnest` : 'The thinnest places come first'}, by what you can see of the enemy.` : '',
-        rest.length ? `${corpsN(sum(rest))} more go to ${places(s, rest.map((x) => x.front.region))}.` : '',
+        rest.length ? `${sum(rest) === 1 ? '1 more corps goes' : `${sum(rest)} more corps go`} to ${places(s, rest.map((x) => x.front.region))}.` : '',
         ready ? `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind the front, at ${places(s, p.ready.map((c) => c.reg))}.` : '',
         left && !p.now.fronts.length ? `No enemy stands beside your side's ground, and there is no front to send anybody to. ${corpsN(left)} ${left === 1 ? 'waits' : 'wait'} at ${places(s, p.full.map((c) => c.reg))}.`
         : left ? `${corpsN(left)} ${left === 1 ? 'finds' : 'find'} no place: ${p.now.room.length ? 'where the enemy stands the front is full' : 'the front is full'}${close.length || ready ? ', and so is the ground behind it' : ''}. ${left === 1 ? 'It waits' : 'They wait'} at ${places(s, p.full.map((c) => c.reg))}.` : ''].filter(Boolean).join(' ');

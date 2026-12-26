@@ -43,7 +43,7 @@
     "rowSaidMany": "{n} stood-down air groups missed a fight",
     "rowOne": "A STOOD-DOWN AIR GROUP MISSED A FIGHT",
     "rowMany": "{n} STOOD-DOWN AIR GROUPS MISSED A FIGHT",
-    "rowTip": "{names} {stand} down to save oil, and since last month there was fighting within {their} reach: {what}. Stood down {theyFly} nothing and {meet} no raid. Put {them} back on patrol with {press} on the OIL page, or one at a time on the air group's own page.{known} A press opens OIL.",
+    "rowTip": "{names} {stand} down to save oil, and since last month there was fighting within {their} reach: {what}. Stood down {theyFly} nothing and {meet} no raid. Put {them} back on patrol with {press} on the OIL page, or one at a time on the air group's own page.{known} Click to open OIL.",
     "whatBattle": "a battle at {place}",
     "whatBattles": "{n} battles (the last at {place})",
     "whatRaid": "a raid on {place}",

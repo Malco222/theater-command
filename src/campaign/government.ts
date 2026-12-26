@@ -1135,8 +1135,8 @@ function termsAt(g: Game, nat: string, r: Region, months: number, read = promise
   const capital = band.capital ? Math.max(1, Math.round(band.capital * size * haste)) : 0, money = round1(earns * band.money * size * haste);
   // (What taking it back costs is reckoned from the price as the vow keeps it, rounded, as closeVow charges it.)
   const due = g.turn + months - 1, trust = round1(band.trust * swing * haste), price = round1(band.price * swing), back = round1(price * P.back);
-  const parts = [`the cabinet's trust rises ${trust}`];
-  if (capital) parts.push(`it votes ${capital} political capital`);
+  const parts = [`trust +${trust}`];
+  if (capital) parts.push(`${capital} political capital`);
   if (money) parts.push(`${moneyShown(money)} for the treasury`);
   const reward = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
   const oddsWord = odds >= 10 ? 'better than 10 to 1' : `${odds >= 1 ? round1(odds) : Math.round(odds * 100) / 100} to 1`;
@@ -1145,7 +1145,7 @@ function termsAt(g: Game, nat: string, r: Region, months: number, read = promise
   return {
     region: r.id, town: townName(r), holder: r.ctrl, months, due, odds: Math.round(odds * 100) / 100, depth, band: band.id, bandName: band.name,
     trust, capital, money, price, back, reward,
-    text: `${band.name}. With your corps within ${P.reach} provinces brought up, the attack card reads ${oddsWord} against ${townName(r)}${when}. It ${past ? 'lay' : 'lies'} ${where}${past ? ' then' : ''}, and you allow yourself ${monthsWord(months)}, this one counted, to the end of ${date(due)}. Kept: ${reward}. Broken: its trust falls ${price}.`,
+    text: `${band.name}. With your corps within ${P.reach} provinces brought up, the attack card reads ${oddsWord} against ${townName(r)}${when}. It ${past ? 'lay' : 'lies'} ${where}${past ? ' then' : ''}, and you allow yourself ${monthsWord(months)}, this one counted, to the end of ${date(due)}. Keep your word: ${reward}. Break it: trust \u2212${price}.`,
   };
 }
 
@@ -1227,7 +1227,7 @@ export function promise(g: Game, nat: string, region: number, months: number): b
   st.vow = { region, issued: g.turn, due: t.due, months, band: t.band, odds: t.odds, depth: t.depth, trust: t.trust, capital: t.capital, money: t.money, price: t.price, title: `${t.town} by the end of ${date(t.due)}` };
   st.vowNext = g.turn + GOV.promise.every;
   note(g, st, `Your promise: ${st.vow.title}.`);
-  headline(g, 'info', `You give the war cabinet your word: ${st.vow.title}. ${t.bandName}: kept, ${t.reward}; broken, its trust falls ${t.price}.`, nat, region);
+  headline(g, 'info', `You give the war cabinet your word: ${st.vow.title}. ${t.bandName}: kept, ${t.reward}; broken, trust \u2212${t.price}.`, nat, region);
   return true;
 }
 
@@ -1825,7 +1825,7 @@ export function government(g: Game, nat: string | null = g.human): GovView | nul
     promise: v && vr ? {
       ...v, town: townName(vr), bandName: P.bands.find((b) => b.id === v.band)?.name ?? 'A promise', left: Math.max(0, v.due - g.turn + 1), back: round1(v.price * P.back),
       progress: besieged(g, vr) && vr.units.some((u) => !u.dead && allied(g, u.nat, nat)) ? `Your side stands round ${townName(vr)}: the town has still to fall.` : `${townName(vr)} is held by ${theName(g.nations[vr.ctrl])}.`,
-      reward: [`the cabinet's trust rises ${v.trust}`, ...(v.capital ? [`${v.capital} political capital`] : []), ...(v.money ? [`${moneyShown(v.money)} for the treasury`] : [])].join(', '),
+      reward: [`trust +${v.trust}`, ...(v.capital ? [`${v.capital} political capital`] : []), ...(v.money ? [`${moneyShown(v.money)} for the treasury`] : [])].join(', '),
     } : null,
     promiseWhy: whyNotPromise(g, nat), kept: st.kept ?? 0, broken: st.broken ?? 0,
     head: st.head && asked ? {

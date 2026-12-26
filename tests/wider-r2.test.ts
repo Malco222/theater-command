@@ -113,10 +113,10 @@ describe('a wider call-up', () => {
     g.nations.DEN.pc = 10;
     g.nations.DEN.pp = 500;
     const plain = offers(g, 'DEN').map((o) => o.why);
-    expect(plain.some((w) => /^The reserve has not the men/.test(w ?? ''))).toBe(true);
+    expect(plain.some((w) => /^There are not enough men in the reserve/.test(w ?? ''))).toBe(true);
     setWider(g, true);
     const told = offers(g, 'DEN').map((o) => o.why);
-    told.forEach((w, i) => expect(w).toBe(/^The reserve has not the men/.test(plain[i] ?? '') ? `${plain[i]} To call up more of your people, click MEN at the top of the screen.` : plain[i]));
+    told.forEach((w, i) => expect(w).toBe(/^There are not enough men in the reserve/.test(plain[i] ?? '') ? `${plain[i]} To call up more of your people, click MEN at the top of the screen.` : plain[i]));
     TC().load(saveGame(g));
     const b = row()!.buttons[0];
     expect(b).toMatchObject({ label: 'CALL UP MORE', act: 'men:wider', ok: true });

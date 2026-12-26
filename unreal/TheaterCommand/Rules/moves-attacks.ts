@@ -56,7 +56,7 @@ export function reasons(s: Game): Map<number, string> {
 }
 
 /** The far stronger enemy a win would put them in front of (goodattacks.ts, trap): a warning on the row, and a reason to ask him only where the ground behind them would lie open too. */
-const outweighed = (s: Game, x: GoodAttack): string => `More than twice their weight of the enemy stands next door to ${s.regions[x.at].name}, and may drive them out again`;
+const outweighed = (s: Game, x: GoodAttack): string => `The enemy next door to ${s.regions[x.at].name} is more than twice as strong, and may drive them out again`;
 
 /**
  * What the place is worth, and what he takes it for: "To win: Finland's capital, 2 factories and a harbour. Your long
@@ -242,7 +242,7 @@ export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: str
   const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
   return {
     k: 'page:moves', t: GROUND_ROW,
-    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
+    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} Click to open MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
     offer: true, said: `there is ground you could take at ${shown} (MOVE THE ARMY)`,
   };
 }

@@ -75,7 +75,7 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     expect(h.open).toBe(false);
     // The card: none known, as far as is known, in a sea it says is not searched.
     const now = line(h, 'Enemy strength in ')!;
-    expect(now.label.endsWith(' now, as far as is known')).toBe(true);
+    expect(now.label.endsWith(' now')).toBe(true);
     expect(now.value).toBe('none known');
     expect(line(h, 'Your search of ')!.value).toBe('not searched');
     // (His aircraft on the coasts are in the player's picture of a sea whole, as on the fleet page: they still count.)
@@ -110,11 +110,11 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     const card = TC.landingPlan(cs.map((c) => c.id), to.id);
     expect(card.ok).toBe(true);
     const text = card.lines.join('\n');
-    expect(text).toContain('now, as far as is known: none known');
+    expect(text).toContain('now: none known');
     expect(text).not.toMatch(/Enemy ships |Your ships and aircraft /);
     // A fleet nobody has found is not on the card at all; one only reported is there by its reported size, and said to be.
     if (k === 'none') expect(text).not.toContain('Enemy strength that could come');
-    else expect(text).toContain('Enemy strength that could come, as far as is known: ' + Math.round(rule.known!.foe - rule.air).toLocaleString('en-US') + '  (one force reported and not identified, reckoned by its reported size;');
+    else expect(text).toContain('Enemy strength that could come, as far as is known: ' + Math.round(rule.known!.foe - rule.air).toLocaleString('en-US') + ' (one force reported and not identified, reckoned by its reported size;');
     // The warning goes by the same count as the lines under it, and never by a fleet the fleet page has not found.
     const alone = `${card.verdict} ${card.under}`.includes('can close the ');
     expect(alone).toBe(!rule.known!.open);
@@ -123,7 +123,7 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     g.flags.nofog = 1;
     TC.load(saveGame(g));
     const lit = TC.landingPlan(cs.map((c) => c.id), to.id);
-    expect(lit.lines.join('\n')).toMatch(/Enemy strength that could come: \d+ {2}\(\d+ surface warships/);
+    expect(lit.lines.join('\n')).toMatch(/Enemy strength that could come: \d+ \(\d+ surface warships/);
     expect(`${lit.verdict} ${lit.under}`).toContain('can close the ');
     delete g.flags.nofog;
     expect(saveGame(g)).toBe(was);

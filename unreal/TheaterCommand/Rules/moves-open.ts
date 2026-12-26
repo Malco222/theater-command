@@ -31,7 +31,7 @@ function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
   return {
     nat: r.ctrl, title: `${r.name}  \u00B7  nobody seen there`,
     lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(beside ? [beside] : [])], tones: ['', ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
-    buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'More than twice their weight of the enemy stands next door, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
+    buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'The enemy next door is more than twice as strong, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
   };
 }
 
@@ -184,7 +184,7 @@ function worthTelling(s: Game, f: Front): OpenGoal[] {
 }
 
 /**
- * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands
+ * The chief's row where two provinces or more lie open: click to open the page. Null otherwise, and the row for one stands
  * as it was. It counts what one press takes, and beside that only his own towns and works among the ground the press leaves
  * to him. (The campaign playtest of 25 December 2026: the row stood 19, 14 and 16 months running in three British wars, for
  * Gedaref, Tokar and Wajir, his own desert with a dozen Italian corps next door, where a press on it took nothing.) `cls`:
@@ -197,7 +197,7 @@ export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: s
   if (!n) return null;
   return {
     k: 'page:moves', t: one ? 'A PROVINCE LIES OPEN' : `${n} PROVINCES LIE OPEN`,
-    tip: `Nobody is seen at ${names(s, told.map((x) => x.to))}, beside ${one ? 'an army of yours that can still move' : 'armies of yours that can still move'}. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : `your staff would ${one ? 'not walk into it' : 'walk into none of them'} unasked, and says why`}.`,
+    tip: `Nobody is seen at ${names(s, told.map((x) => x.to))}, beside ${one ? 'an army of yours that can still move' : 'armies of yours that can still move'}. Click to open MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : `your staff would ${one ? 'not walk into it' : 'walk into none of them'} unasked, and says why`}.`,
     // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
     offer: !told.some(own), said: `${one ? 'a province lies' : `${n} provinces lie`} open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
   };

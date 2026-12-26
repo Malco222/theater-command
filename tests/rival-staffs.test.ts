@@ -550,7 +550,7 @@ describe('two corps change places in one order', () => {
     const g = playing('GER');
     const { as, bs } = full(g);
     bs[1].ap = 0;
-    expect(whyNoSwap(g, as[1], bs[1])).toMatch(/has not the moves/);
+    expect(whyNoSwap(g, as[1], bs[1])).toMatch(/has too few moves/);
     expect(orderSwap(g, as[1], bs[1])).toBe(false);
     expect(whyNoSwap(g, as[1], as[2])).toMatch(/neighbouring/);
     const far = g.corps.find((c) => c.nat === 'GER' && !c.dead && c.kind !== 'fort' && c.reg !== as[0].reg && c.reg !== bs[0].reg && !g.regions[as[0].reg].nb.includes(c.reg))!;

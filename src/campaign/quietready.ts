@@ -7,7 +7,7 @@
  * card the run ends on. What the staff ordered on its own desk is its own business: it stops nothing and is not told.
  * Reads only.
  */
-import { cityOrders, type OrderLine } from './orders';
+import { cityOrders, worksWord, type OrderLine } from './orders';
 import type { DeskId } from './depth';
 import type { Game } from './types';
 
@@ -45,7 +45,7 @@ export function readyNow(g: Game, nat: string, before: OnOrder[], staffRuns: (de
 export function readyLine(all: OnOrder[]): string {
   const by = new Map<string, { n: number; o: OnOrder }>();
   for (const o of all) { const x = by.get(o.label); if (x) x.n++; else by.set(o.label, { n: 1, o }); }
-  const said = [...by.values()].sort((a, b) => b.n - a.n).map(({ n, o }) => (o.what === 'fort' || o.sign === 'aa' || o.sign === 'field' || o.sign === 'lights' ? o.label : `${n === 1 ? 'one' : n} ${n === 1 ? o.label : o.plural}`));
+  const said = [...by.values()].sort((a, b) => b.n - a.n).map(({ n, o }) => (o.what === 'fort' || o.sign === 'aa' || o.sign === 'field' || o.sign === 'lights' ? worksWord(o) : `${n === 1 ? 'one' : n} ${n === 1 ? o.label : o.plural}`));
   if (!said.length) return '';
   const shown = said.slice(0, 4), over = said.length - shown.length;
   if (over > 0) shown.push('more');

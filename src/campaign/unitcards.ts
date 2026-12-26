@@ -16,7 +16,7 @@
 // rushPaid; Corps cadreAt, refill) are never set then.
 
 import data from '../../data/campaign/unitcards.json';
-import { EASTERN, headline, onPortStores, onStores, weather } from './game';
+import { EASTERN, headline, onPortStores, onStores, placeName, weather } from './game';
 import { BUDGET, budgeted, canRaiseKind, corpsCost, corpsList, needsOf, orderCorps, raiseSite, specOf } from './economy';
 import { byHand } from './depth';
 import { drawMen, menLeft, returnMen } from './manpower';
@@ -37,6 +37,7 @@ import { COMMAND, generalOf } from './commanders';
 import { techMul } from './research';
 import { lentDiv } from './ground';
 import { whyNoPlace } from './billets';
+import { inOrAt } from './towns';
 import { noRifles } from './rifles';
 
 export const CADRE = (data as unknown as { cadre: { minXp: number; minStr: number; str: number; xp: number; share: number; every: number } }).cadre;
@@ -431,7 +432,7 @@ export function whyNoRetrain(g: Game, c: Corps, to: Kind): string | null {
   if (!canRaiseKind(g, c.nat, r, to)) {
     const need = needsOf(g, to), at = raiseSite(g, c.nat, to, -1);
     const there = at >= 0 && at !== c.reg ? ` March it to ${g.regions[at].name} first.` : '';
-    return r && r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} that ${ARM_WORDS[to]} need.${there}` : `${ARM_WORDS[to][0].toUpperCase()}${ARM_WORDS[to].slice(1)} cannot be trained at ${r?.name ?? 'this place'}.${there}`;
+    return r && r.fac < need ? `${ARM_WORDS[to][0].toUpperCase()}${ARM_WORDS[to].slice(1)} need ${need === 1 ? 'a factory' : `${need} factories`}, and ${placeName(r.name)} has ${r.fac || 'none'}.${there}` : `${ARM_WORDS[to][0].toUpperCase()}${ARM_WORDS[to].slice(1)} cannot be trained at ${r?.name ?? 'this place'}.${there}`;
   }
   const t = retrainTerms(g, c, to);
   if (!t) return `It cannot be retrained as ${ARM_WORDS[to] ?? to}.`;
@@ -888,7 +889,7 @@ export function whyNoCallBack(g: Game, c: Corps): string | null {
   const pair = c.nat === g.human ? groupOf(g, c) : null;
   if (!pair) return 'It is not part of a battle group.';
   const { from, to } = pair;
-  if (from.reg !== to.reg) return `The division comes back where both stand: ${from.name} is at ${g.regions[from.reg]?.name ?? 'another place'}.`;
+  if (from.reg !== to.reg) return `The division comes back where both stand: ${from.name} is ${g.regions[from.reg] ? inOrAt(g.regions[from.reg]) : 'at another place'}.`;
   return null;
 }
 

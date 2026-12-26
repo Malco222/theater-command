@@ -839,14 +839,14 @@ export function idleSpyTeams(g: Game, nat: string): number {
 }
 
 /** For a battle ticket: what the tree has added to these branches, nation by nation. */
-export function treeNotes(g: Game, nats: Iterable<string>, fields: Field[]): { text: string; pct: number }[] {
-  const out: { text: string; pct: number }[] = [];
+export function treeNotes(g: Game, nats: Iterable<string>, fields: Field[]): { text: string; pct: number; what: string }[] {
+  const out: { text: string; pct: number; what: string }[] = [];
   if (g.flags.open !== 1) return out;
   for (const nat of new Set(nats)) {
     for (const f of fields) {
       const k = treeLevel(g, nat, f);
       if (!k) continue;
-      out.push({ text: `${g.nations[nat].adj} ${RESEARCH.fields[f].noun}: ${k === 1 ? 'one technology' : `${k} technologies`} researched`, pct: Math.round(RESEARCH.fields[f].per * k * 100) });
+      out.push({ text: `${g.nations[nat].adj} ${RESEARCH.fields[f].noun}: ${k === 1 ? 'one technology' : `${k} technologies`} researched`, pct: Math.round(RESEARCH.fields[f].per * k * 100), what: RESEARCH.fields[f].noun });
     }
   }
   return out;

@@ -106,7 +106,7 @@ describe('the picture steps of The coast watch reports real sailings say what th
     expect(list()[0]).toEqual(row);
     expect([row.t, row.tone, row.k.startsWith('goto:'), goes(row)]).toEqual(['A LANDING CAN SAIL FOR PALAWAN', 2, true, 'Palawan']);
     says('First in the chief\'s list, in red: A LANDING CAN SAIL FOR PALAWAN');
-    const tip = 'Japanese troops at Kuantan can land on Palawan. Nothing bars the way as things stand. Close the crossing with a fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. A press goes to Palawan.';
+    const tip = 'Japanese troops at Kuantan can land on Palawan. Nothing bars the way as things stand. Close the crossing with a fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. Click to go to Palawan.';
     expect(plain(row.tip)).toBe(tip);
     says(`"${tip}"`);
     expect(orders).toContain('press\tA LANDING CAN SAIL FOR PALAWAN');

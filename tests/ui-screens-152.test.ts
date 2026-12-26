@@ -37,7 +37,7 @@ describe('the province panel raises what the rules raise (#29)', () => {
     TC.start({ view: 'grand', human: 'USA', from: 29, seed: 5, world: true });
     const arm = TC.province(577)!.raise.find((r) => r.kind === 'arm')!;
     expect(arm.ok).toBe(false);
-    expect(arm.why).toMatch(/^.+ (has not the \d+ factor(y|ies) it needs|is too steep for tanks to form up)\. Raise it at .+\.$/);
+    expect(arm.why).toMatch(/^.+ (needs (a factory|\d+ factories) and .+ has (none|\d+)|is too steep for tanks to form up)\. Raise it at .+\.$/);
   });
 
   it('the price is the nation\'s own, and a corps the treasury can pay for is open', () => {

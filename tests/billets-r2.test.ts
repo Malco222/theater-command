@@ -110,7 +110,7 @@ describe('a full country that cannot raise a division all the same', () => {
     g.flags['mp:HUN'] = 0.5; g.nations.HUN.pp = 120;
     load(g);
     const u = unit('inf');
-    expect(u.why).toMatch(/^The reserve (of men cannot fill one division|has not the men)/);
+    expect(u.why).toMatch(/^(The reserve of men cannot fill one division|There are not enough men in the reserve)/);
     expect(infantry()).toMatchObject({ ok: false });
     expect(infantry().why).toMatch(/^The reserve of men cannot fill 1 division\./);
     expect(act('home:raise:inf:1').note).toBe('The reserve of men cannot fill 1 division.');

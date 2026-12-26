@@ -199,7 +199,7 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
     airUpkeep(g, 'USA');
     return g;
   }
-  const lines = (g: Game): string[] => g.headlines.filter((h) => h.turn === 41 && h.nat === 'USA' && /establishment/.test(h.text)).map((h) => h.text);
+  const lines = (g: Game): string[] => g.headlines.filter((h) => h.turn === 41 && h.nat === 'USA' && /The air staff now keeps /.test(h.text)).map((h) => h.text);
   /** What the pool would hold at the end of January's opening with no ceiling: the same war opened again with the ceiling lifted. */
   function unbounded(make: () => Game): { ftr: number; bmr: number } {
     const was = AIR.reserve.USA;
@@ -207,21 +207,21 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
     try { const p = airPool(make(), 'USA'); return { ftr: p.ftr, bmr: p.bmr }; } finally { AIR.reserve.USA = was; }
   }
 
-  it('with room in the pool: "80 fighters go back to the pool, from which the other commands draw"', () => {
+  it('with room in the pool: "80 fighters go to the reserve for the other commands"', () => {
     const { g, card } = january1943(0);
-    const want = "The air staff has lowered First Air Force's establishment to 160: 80 fighters go back to the pool, from which the other commands draw.";
+    const want = "The air staff now keeps First Air Force at 160 aircraft: 80 fighters go to the reserve for the other commands.";
     expect(lines(g)).toEqual([want]);
     // (one command lowered: the month card gives its own line)
     expect(card.also).toContain(want);
   });
 
-  it('with the pool full: "the pool, from which the other commands draw, is full, so 80 fighters are struck off"', () => {
+  it('with the pool full: "the reserve is full, so 80 fighters are scrapped"', () => {
     const g = alone(AIR.reserve.USA.ftr);
     expect(airPool(g, 'USA').ftr).toBe(AIR.reserve.USA.ftr);
-    expect(lines(g)).toEqual(["The air staff has lowered First Air Force's establishment to 160: the pool, from which the other commands draw, is full, so 80 fighters are struck off."]);
+    expect(lines(g)).toEqual(["The air staff now keeps First Air Force at 160 aircraft: the reserve is full, so 80 fighters are scrapped."]);
   });
 
-  it('with room for part: "50 fighters go back to the pool ..., and the 30 it has no room for are struck off", and 30 is what the ceiling cut', () => {
+  it('with room for part: "50 fighters go to the reserve ..., and the 30 it has no room for are scrapped", and 30 is what the ceiling cut', () => {
     const most = AIR.reserve.USA.ftr;
     // (the pool as January's opening leaves it with nothing in it before: the month's new fighters and First Air Force's 80)
     const after = airPool(alone(0), 'USA').ftr;
@@ -229,7 +229,7 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
     const start = most + 30 - after;
     const g = alone(start);
     expect(unbounded(() => alone(start)).ftr - most).toBe(30);
-    expect(lines(g)).toEqual(["The air staff has lowered First Air Force's establishment to 160: 50 fighters go back to the pool, from which the other commands draw, and the 30 it has no room for are struck off."]);
+    expect(lines(g)).toEqual(["The air staff now keeps First Air Force at 160 aircraft: 50 fighters go to the reserve for the other commands, and the 30 it has no room for are scrapped."]);
   });
 
   it('both kinds of aircraft: "40 fighters and 70 bombers"', () => {
@@ -249,9 +249,9 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
       airUpkeep(g, 'USA');
       return g;
     };
-    expect(lines(make(0, 0))).toEqual(["The air staff has lowered Third Air Force's establishment to 140: 40 fighters and 70 bombers go back to the pool, from which the other commands draw."]);
+    expect(lines(make(0, 0))).toEqual(["The air staff now keeps Third Air Force at 140 aircraft: 40 fighters and 70 bombers go to the reserve for the other commands."]);
     const most = AIR.reserve.USA;
-    expect(lines(make(most.ftr, most.bmr))).toEqual(["The air staff has lowered Third Air Force's establishment to 140: the pool, from which the other commands draw, is full, so 40 fighters and 70 bombers are struck off."]);
+    expect(lines(make(most.ftr, most.bmr))).toEqual(["The air staff now keeps Third Air Force at 140 aircraft: the reserve is full, so 40 fighters and 70 bombers are scrapped."]);
   });
 
   it('several commands in a month: one summed line on the month card, every command keeping its own line in the news', () => {
@@ -261,7 +261,7 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
     expect(own.length).toBeGreaterThan(1);
     // The figures, read from the commands' own lines as the news gives them.
     const read = (t: string, kind: string): number => Number(new RegExp(`([\\d,]+) ${kind}s?`).exec(t)?.[1].replace(/,/g, '') ?? 0);
-    const struck = (t: string): string => /struck off/.test(t) ? t.slice(t.search(/(is full, so|and the) /)) : '';
+    const struck = (t: string): string => /scrapped/.test(t) ? t.slice(t.search(/(is full, so|and the) /)) : '';
     const off = { ftr: own.reduce((n, t) => n + read(struck(t), 'fighter'), 0), bmr: own.reduce((n, t) => n + read(struck(t), 'bomber'), 0) };
     // What the pool's ceiling truly cut, of the aircraft the commands gave up: all of them here, the pool being full.
     const gave = { ftr: own.reduce((n, t) => n + read(t, 'fighter'), 0), bmr: own.reduce((n, t) => n + read(t, 'bomber'), 0) };
@@ -269,12 +269,12 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
     expect(off).toEqual({ ftr: Math.min(gave.ftr, free.ftr - AIR.reserve.USA.ftr), bmr: Math.min(gave.bmr, free.bmr - AIR.reserve.USA.bmr) });
     expect(off).toEqual(gave);
     const n = own.length;
-    const want = `The establishments of ${n} commands were lowered: ${gave.ftr} fighters and ${gave.bmr} bombers are struck off, because the pool is full.`;
+    const want = `The air staff cuts ${n} commands back: ${gave.ftr} fighters and ${gave.bmr} bombers are scrapped, because the reserve is full.`;
     // The card that is read whole (the 3D game's) gives the summed line and none of the commands' own.
     expect(whole.also).toContain(want);
     for (const t of own) expect(whole.also).not.toContain(t);
     // The card whose foot lines have to fit gives it, or its short form where it will not fit.
-    const short = `${n} commands cut back: ${gave.ftr + gave.bmr} aircraft struck off`;
+    const short = `${n} commands cut back: ${gave.ftr + gave.bmr} aircraft scrapped`;
     expect(card.also.filter((x) => x === want || x === short).length).toBe(1);
     for (const t of own) expect(card.also).not.toContain(t);
     expect(fitFoot([want], 35, 2, 3, [short])).toEqual([{ text: short, at: 0 }]);
@@ -283,16 +283,16 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
   });
 
   it('the summed line in its three cases, and its short form', () => {
-    const line = (name: string, back: string, off: string): string => `The air staff has lowered ${name}'s establishment to 100: ${
-      !off ? `${back} go back to the pool, from which the other commands draw.` : !back ? `the pool, from which the other commands draw, is full, so ${off} are struck off.` : `${back} go back to the pool, from which the other commands draw, and the ${off} it has no room for are struck off.`}`;
+    const line = (name: string, back: string, off: string): string => `The air staff now keeps ${name} at 100 aircraft: ${
+      !off ? `${back} go to the reserve for the other commands.` : !back ? `the reserve is full, so ${off} are scrapped.` : `${back} go to the reserve for the other commands, and the ${off} it has no room for are scrapped.`}`;
     const five = (xs: [string, string][]): string[] => xs.map(([b, o], i) => line(`Command ${i}`, b, o));
     expect(loweredSum(five([['', '80 fighters'], ['', '50 bombers'], ['', '40 fighters and 70 bombers'], ['', '100 fighters and 40 bombers'], ['', '50 fighters and 20 bombers']])))
-      .toEqual({ text: 'The establishments of 5 commands were lowered: 270 fighters and 180 bombers are struck off, because the pool is full.', short: '5 commands cut back: 450 aircraft struck off' });
+      .toEqual({ text: 'The air staff cuts 5 commands back: 270 fighters and 180 bombers are scrapped, because the reserve is full.', short: '5 commands cut back: 450 aircraft scrapped' });
     expect(loweredSum(five([['80 fighters', ''], ['50 bombers', ''], ['40 fighters and 70 bombers', ''], ['100 fighters and 40 bombers', ''], ['50 fighters and 20 bombers', '']])))
-      .toEqual({ text: 'The establishments of 5 commands were lowered: 270 fighters and 180 bombers go back to the pool.', short: '5 commands cut back: 450 aircraft back to the pool' });
+      .toEqual({ text: 'The air staff cuts 5 commands back: 270 fighters and 180 bombers go to the reserve.', short: '5 commands cut back: 450 aircraft to the reserve' });
     // (some went back and some were struck off: the short form gives those struck off, the director having ruled no third)
     expect(loweredSum(five([['50 fighters', '30'], ['', '50 bombers'], ['40 fighters', '70 bombers'], ['100 fighters', '40 bombers'], ['10 fighters', '40 fighters and 20 bombers']])))
-      .toEqual({ text: 'The establishments of 5 commands were lowered: 200 fighters go back to the pool, and the 70 fighters and 180 bombers it has no room for are struck off.', short: '5 commands cut back: 250 aircraft struck off' });
+      .toEqual({ text: 'The air staff cuts 5 commands back: 200 fighters go to the reserve, and the 70 fighters and 180 bombers it has no room for are scrapped.', short: '5 commands cut back: 250 aircraft scrapped' });
     // One command is no sum: the card gives its own line.
     expect(loweredSum(five([['80 fighters', '']]))).toBeNull();
   });
@@ -305,7 +305,7 @@ describe("finding 6: a dated row that lowers a command's establishment is a line
     const h0 = g.headlines.length;
     g.turn = 41;
     airUpkeep(g, 'USA');
-    expect(g.headlines.slice(h0).filter((h) => /establishment/.test(h.text))).toEqual([]);
+    expect(g.headlines.slice(h0).filter((h) => /The air staff now keeps /.test(h.text))).toEqual([]);
   });
 });
 
@@ -459,8 +459,8 @@ describe("the review's mends: a lowered establishment is told only where a dated
     airUpkeep(g, nat);
     return { g, mark };
   }
-  const told = (g: Game, nat: string): string[] => g.headlines.filter((h) => h.turn === g.turn && h.nat === nat && /establishment/.test(h.text)).map((h) => h.text);
-  const foot = (g: Game, mark: ReturnType<typeof monthMark>): string[] => monthCard(g, mark, g.human, { whole: true }).also.filter((x) => /establishment|cut back/.test(x));
+  const told = (g: Game, nat: string): string[] => g.headlines.filter((h) => h.turn === g.turn && h.nat === nat && /The air staff now keeps /.test(h.text)).map((h) => h.text);
+  const foot = (g: Game, mark: ReturnType<typeof monthMark>): string[] => monthCard(g, mark, g.human, { whole: true }).also.filter((x) => /air staff (?:now keeps|cuts)|cut back/.test(x));
 
   it('Britain, September 1940: No. 11 Group is raised from 220 to 330 and grows a second group; nothing is told, in the news or on the month card', () => {
     for (const pool of [{ ftr: 0, bmr: 0, pilots: 0 }, { ...AIR.reserve.UK }]) {
@@ -476,10 +476,10 @@ describe("the review's mends: a lowered establishment is told only where a dated
   it('Germany, October 1940: Luftflotten 2 and 3 are raised and tell nothing; Luftflotten 1 and 4 are lowered and are told', () => {
     const { g, mark } = opened('GER', 9, 10);
     const lines = told(g, 'GER');
-    expect(lines.map((t) => /^The air staff has lowered (.+)'s establishment/.exec(t)?.[1])).toEqual(['Luftflotte 1', 'Luftflotte 4']);
+    expect(lines.map((t) => /^The air staff now keeps (.+) at /.exec(t)?.[1])).toEqual(['Luftflotte 1', 'Luftflotte 4']);
     expect(lines.every((t) => loweredOf(t))).toBe(true);
     // (two commands: the card's line, where it has room for it, is the sum of two; never a line for Luftflotte 2 or 3)
-    expect(loweredSum(lines)!.text).toMatch(/^The establishments of 2 commands were lowered: /);
+    expect(loweredSum(lines)!.text).toMatch(/^The air staff cuts 2 commands back: /);
     expect(foot(g, mark).filter((t) => /Luftflotte [23]|of [3-9] commands/.test(t))).toEqual([]);
   });
 
@@ -488,13 +488,13 @@ describe("the review's mends: a lowered establishment is told only where a dated
     // month 55; the UI director's sentence of 14:06Z)
     const row = AIR.fleets.find((r) => r.nat === 'GER' && r.name === 'Luftflotte 1')!.est;
     expect(row.filter((e) => e[0] === 20 || e[0] === 46 || e[0] === 55)).toEqual([[20, 250, 450], [46, 600, 250], [55, 1100, 150]]);
-    const head46 = "The air staff has lowered Luftflotte 1's bomber establishment to 250 and raised its fighter establishment to 600";
-    expect(told(opened('GER', 45, 46).g, 'GER')).toEqual([`${head46}: 200 bombers go back to the pool, from which the other commands draw.`]);
-    expect(told(opened('GER', 45, 46, { ...AIR.reserve.GER }).g, 'GER')).toEqual([`${head46}: the pool, from which the other commands draw, is full, so 200 bombers are struck off.`]);
-    const head55 = "The air staff has lowered Luftflotte 1's bomber establishment to 150 and raised its fighter establishment to 1,100";
-    expect(told(opened('GER', 54, 55).g, 'GER')).toEqual([`${head55}: 100 bombers go back to the pool, from which the other commands draw.`]);
+    const head46 = "The air staff now keeps Luftflotte 1 at 250 bombers and 600 fighters";
+    expect(told(opened('GER', 45, 46).g, 'GER')).toEqual([`${head46}: 200 bombers go to the reserve for the other commands.`]);
+    expect(told(opened('GER', 45, 46, { ...AIR.reserve.GER }).g, 'GER')).toEqual([`${head46}: the reserve is full, so 200 bombers are scrapped.`]);
+    const head55 = "The air staff now keeps Luftflotte 1 at 150 bombers and 1,100 fighters";
+    expect(told(opened('GER', 54, 55).g, 'GER')).toEqual([`${head55}: 100 bombers go to the reserve for the other commands.`]);
     const part = opened('GER', 54, 55, { ftr: 0, bmr: 200, pilots: 0 });
-    expect(told(part.g, 'GER')).toEqual([`${head55}: 50 bombers go back to the pool, from which the other commands draw, and the 50 it has no room for are struck off.`]);
+    expect(told(part.g, 'GER')).toEqual([`${head55}: 50 bombers go to the reserve for the other commands, and the 50 it has no room for are scrapped.`]);
     // (the month card, with one command lowered, gives its own line)
     expect(foot(part.g, part.mark)).toEqual(told(part.g, 'GER'));
   });
@@ -526,17 +526,17 @@ describe("the review's mends: what a lowering really strikes off, where pilots l
   const num = (s: string, kind: string): number => Number(new RegExp(`([\\d,]+) ${kind}s?`).exec(s)?.[1].replace(/,/g, '') ?? 0);
   const parts = (t: string): { back: string; off: string } => {
     const tail = t.slice(t.indexOf(': ') + 2);
-    if (tail.startsWith('the pool, from which the other commands draw, is full, so ')) return { back: '', off: tail };
+    if (tail.startsWith('the reserve is full, so ')) return { back: '', off: tail };
     const at = tail.indexOf(', and the ');
     return at < 0 ? { back: tail, off: '' } : { back: tail.slice(0, at), off: tail.slice(at) };
   };
 
   it('the fighters said to be struck off are the aircraft the war truly has fewer of, measured against the same month with the rows not lowered', () => {
     const { g } = may1941(true);
-    const lines = g.headlines.filter((h) => h.turn === 20 && h.nat === 'GER' && /^The air staff has lowered/.test(h.text)).map((h) => h.text);
+    const lines = g.headlines.filter((h) => h.turn === 20 && h.nat === 'GER' && /^The air staff now keeps /.test(h.text)).map((h) => h.text);
     expect(lines.length).toBe(2);
     const off = { ftr: lines.reduce((n, t) => n + num(parts(t).off, 'fighter'), 0), bmr: lines.reduce((n, t) => n + num(parts(t).off, 'bomber'), 0) };
-    const gave = { ftr: lines.reduce((n, t) => n + num(t, 'fighter'), 0), bmr: lines.reduce((n, t) => n + num(t, 'bomber'), 0) };
+    const gave = { ftr: lines.reduce((n, t) => n + num(parts(t).back, 'fighter') + num(parts(t).off, 'fighter'), 0) };
     const a = total(g), b = total(may1941(false).g);
     expect(off).toEqual({ ftr: b.ftr - a.ftr, bmr: b.bmr - a.bmr });
     // (pilots limit the draw here: the fighters that came back with their pilots let other groups draw, so fewer are
@@ -547,13 +547,13 @@ describe("the review's mends: what a lowering really strikes off, where pilots l
 
   it("the month card's summed line is the sum of the commands' own lines", () => {
     const { g, mark } = may1941(true);
-    const lines = g.headlines.filter((h) => h.turn === 20 && h.nat === 'GER' && /^The air staff has lowered/.test(h.text)).map((h) => h.text);
+    const lines = g.headlines.filter((h) => h.turn === 20 && h.nat === 'GER' && /^The air staff now keeps /.test(h.text)).map((h) => h.text);
     const back = { ftr: lines.reduce((n, t) => n + num(parts(t).back, 'fighter'), 0), bmr: lines.reduce((n, t) => n + num(parts(t).back, 'bomber'), 0) };
     const off = { ftr: lines.reduce((n, t) => n + num(parts(t).off, 'fighter'), 0), bmr: lines.reduce((n, t) => n + num(parts(t).off, 'bomber'), 0) };
     const words = (c: { ftr: number; bmr: number }): string => [c.ftr ? `${c.ftr.toLocaleString('en-US')} fighters` : '', c.bmr ? `${c.bmr.toLocaleString('en-US')} bombers` : ''].filter(Boolean).join(' and ');
     expect(back.ftr + back.bmr).toBeGreaterThan(0);
     expect(off.ftr + off.bmr).toBeGreaterThan(0);
-    const want = `The establishments of ${lines.length} commands were lowered: ${words(back)} go back to the pool, and the ${words(off)} it has no room for are struck off.`;
+    const want = `The air staff cuts ${lines.length} commands back: ${words(back)} go to the reserve, and the ${words(off)} it has no room for are scrapped.`;
     expect(monthCard(g, mark, g.human, { whole: true }).also).toContain(want);
   });
 });
@@ -637,7 +637,7 @@ describe("the UI director's nine answers on the air words (25 November 2026, 14:
     return { g, mark };
   }
   const none = { ftr: 0, bmr: 0, pilots: 0 };
-  const told = (g: Game, nat: string): string[] => g.headlines.filter((h) => h.turn === g.turn && h.nat === nat && /establishment/.test(h.text)).map((h) => h.text);
+  const told = (g: Game, nat: string): string[] => g.headlines.filter((h) => h.turn === g.turn && h.nat === nat && /The air staff now keeps /.test(h.text)).map((h) => h.text);
   const whole = (g: Game, mark: ReturnType<typeof monthMark>): string[] => monthCard(g, mark, g.human, { whole: true }).also;
   /** A command's dated rows set for the test, and put back after. */
   function withRows<T>(nat: string, name: string, est: [number, number, number][], run: () => T): T {
@@ -650,7 +650,7 @@ describe("the UI director's nine answers on the air words (25 November 2026, 14:
   it("answer 1, the mirror case built by hand: fighters lowered and bombers raised read the other way round", () => {
     // (Luftflotte 1's row of month 46 set to 200 fighters and 600 bombers: its fighter groups, kept at 250, give up 50)
     const g = withRows('GER', 'Luftflotte 1', [[1, 300, 500], [10, 80, 150], [20, 250, 450], [46, 200, 600]], () => month('GER', 45, 46, none).g);
-    expect(told(g, 'GER')).toEqual(["The air staff has lowered Luftflotte 1's fighter establishment to 200 and raised its bomber establishment to 600: 50 fighters go back to the pool, from which the other commands draw."]);
+    expect(told(g, 'GER')).toEqual(["The air staff now keeps Luftflotte 1 at 200 fighters and 600 bombers: 50 fighters go to the reserve for the other commands."]);
   });
 
   it('answer 1: where no aircraft leaves the command, nothing is told; a row that lowers one kind and leaves the other prints as before', () => {
@@ -660,11 +660,11 @@ describe("the UI director's nine answers on the air words (25 November 2026, 14:
       for (const x of bombers) x.bmr = Math.floor(200 / bombers.length);
     });
     expect(told(g, 'GER')).toEqual([]);
-    expect(whole(g, mark).filter((t) => /establishment|cut back/.test(t))).toEqual([]);
+    expect(whole(g, mark).filter((t) => /air staff (?:now keeps|cuts)|cut back/.test(t))).toEqual([]);
     expect(g.headlines.some((h) => h.turn === 46 && /forms in .+, a new group of Luftflotte 1\./.test(h.text))).toBe(true);
     // (the fighters held at 250 and the bombers lowered to 250: the command's whole establishment, as before)
     const held = withRows('GER', 'Luftflotte 1', [[1, 300, 500], [10, 80, 150], [20, 250, 450], [46, 250, 250]], () => month('GER', 45, 46, none).g);
-    expect(told(held, 'GER')).toEqual(["The air staff has lowered Luftflotte 1's establishment to 500: 200 bombers go back to the pool, from which the other commands draw."]);
+    expect(told(held, 'GER')).toEqual(["The air staff now keeps Luftflotte 1 at 500 aircraft: 200 bombers go to the reserve for the other commands."]);
   });
 
   it("answer 1: on the month card such a command is one of the commands lowered, its aircraft in the sums, and the summed line is the sum of the commands' own lines", () => {
@@ -672,13 +672,13 @@ describe("the UI director's nine answers on the air words (25 November 2026, 14:
     const { g, mark } = withRows('GER', 'Luftflotte 2', [[1, 250, 450], [10, 650, 750], [20, 400, 550], [46, 300, 400]], () => month('GER', 45, 46, { ftr: 0, bmr: 400, pilots: 0 }));
     const lines = told(g, 'GER');
     expect(lines.length).toBe(2);
-    expect(lines[0]).toMatch(/^The air staff has lowered Luftflotte 1's bomber establishment to 250 and raised its fighter establishment to 600: /);
-    expect(lines[1]).toMatch(/^The air staff has lowered Luftflotte 2's establishment to 700: /);
+    expect(lines[0]).toMatch(/^The air staff now keeps Luftflotte 1 at 250 bombers and 600 fighters: /);
+    expect(lines[1]).toMatch(/^The air staff now keeps Luftflotte 2 at 700 aircraft: /);
     // The figures, read from the lines as printed (here, not by the rules' own reader).
     const num = (s: string, kind: string): number => Number(new RegExp(`([\\d,]+) ${kind}s?`).exec(s)?.[1].replace(/,/g, '') ?? 0);
     const parts = (t: string): { back: string; off: string } => {
       const tail = t.slice(t.indexOf(': ') + 2);
-      if (tail.startsWith('the pool, from which the other commands draw, is full, so ')) return { back: '', off: tail };
+      if (tail.startsWith('the reserve is full, so ')) return { back: '', off: tail };
       const at = tail.indexOf(', and the ');
       return at < 0 ? { back: tail, off: '' } : { back: tail.slice(0, at), off: tail.slice(at) };
     };
@@ -687,14 +687,14 @@ describe("the UI director's nine answers on the air words (25 November 2026, 14:
     const back = words(of('back', 'fighter'), of('back', 'bomber')), off = words(of('off', 'fighter'), of('off', 'bomber'));
     expect(back).not.toBe('');
     expect(off).not.toBe('');
-    const want = `The establishments of 2 commands were lowered: ${back} go back to the pool, and the ${off} it has no room for are struck off.`;
+    const want = `The air staff cuts 2 commands back: ${back} go to the reserve, and the ${off} it has no room for are scrapped.`;
     expect(whole(g, mark)[0]).toBe(want);
   });
 
   it("answer 2: the month card's foot puts the lowered line first, and four 'forms' lines that do not all fit are one line (Germany, turn 10)", () => {
     const { g, mark } = month('GER', 9, 10, none);
     const lines = told(g, 'GER');
-    expect(lines.map((t) => /^The air staff has lowered (.+)'s establishment/.exec(t)?.[1])).toEqual(['Luftflotte 1', 'Luftflotte 4']);
+    expect(lines.map((t) => /^The air staff now keeps (.+) at /.exec(t)?.[1])).toEqual(['Luftflotte 1', 'Luftflotte 4']);
     const forms = g.headlines.filter((h) => h.turn === 10 && h.nat === 'GER' && / forms in /.test(h.text));
     expect(forms.length).toBe(4);
     const also = whole(g, mark);
@@ -710,7 +710,7 @@ describe("the UI director's nine answers on the air words (25 November 2026, 14:
   it("answer 2: where the 'forms' lines all fit they stay as they are, after the lowered line (Germany, turn 55)", () => {
     const { g, mark } = month('GER', 54, 55, none);
     expect(whole(g, mark)).toEqual([
-      "The air staff has lowered Luftflotte 1's bomber establishment to 150 and raised its fighter establishment to 1,100: 100 bombers go back to the pool, from which the other commands draw.",
+      "The air staff now keeps Luftflotte 1 at 150 bombers and 1,100 fighters: 100 bombers go to the reserve for the other commands.",
       '5. Jagddivision forms in Berlin, a new group of Luftflotte 1.',
       '6. Jagddivision forms in Berlin, a new group of Luftflotte 1.',
     ]);
@@ -813,13 +813,13 @@ describe("the UI director's answers of 15:04Z on the air words", () => {
     expect(g.turn).toBe(46);
     return { g, mark, card: monthCard(g, mark).also, whole: monthCard(g, mark, 'GER', { whole: true }).also };
   }
-  const lowered46 = "The air staff has lowered Luftflotte 1's bomber establishment to 250 and raised its fighter establishment to 600: the pool, from which the other commands draw, is full, so 200 bombers are struck off.";
+  const lowered46 = "The air staff now keeps Luftflotte 1 at 250 bombers and 600 fighters: the reserve is full, so 200 bombers are scrapped.";
 
   it("answers 1 and 2: Germany, May 1943 (GER from 40, seed 13): the 2D card gives Luftflotte 1's line in its short form first, and the two 'forms' lines, the second of which it showed cut, are summed", () => {
     const { g, mark, card, whole } = may1943(40, 13);
     expect(whole[0]).toBe(lowered46);
     // (1.5.2 before these answers: ['5. Jagddivision forms in Konigsberg, a new group of Luftflotte 1.', '6. Jagddivision forms in Konigsberg, a new group…'])
-    expect(card).toEqual(['Luftflotte 1 cut back: 200 aircraft struck off', '2 air commands formed']);
+    expect(card).toEqual(['Luftflotte 1 cut back: 200 aircraft scrapped', '2 air commands formed']);
     // Built from this month by hand: its lowered line taken out of the news. The second 'forms' line would be shown
     // cut; a cut line counts as not fitting, so the two are summed.
     const noLow = copy();
@@ -843,40 +843,40 @@ describe("the UI director's answers of 15:04Z on the air words", () => {
   it("answer 1: Germany, May 1943 (GER from 44, seed 7): the short form is the first of the 2D card's lines", () => {
     const { card, whole } = may1943(44, 7);
     expect(whole[0]).toBe(lowered46);
-    expect(card).toEqual(['Luftflotte 1 cut back: 200 aircraft struck off', 'Otto Hofmann makes his name at Sumy and is given command of LII Corps.']);
+    expect(card).toEqual(['Luftflotte 1 cut back: 200 aircraft scrapped', 'Otto Hofmann makes his name at Sumy and is given command of LII Corps.']);
   });
 
   it("answer 1: Germany, May 1943 (GER from 44, seed 21): the short form is the first of the 2D card's lines", () => {
     const { card, whole } = may1943(44, 21);
     expect(whole[0]).toBe(lowered46);
-    expect(card).toEqual(['Luftflotte 1 cut back: 200 aircraft struck off', 'Rudolf Schmidt reaches level 5 and has a skill point to spend.']);
+    expect(card).toEqual(['Luftflotte 1 cut back: 200 aircraft scrapped', 'Rudolf Schmidt reaches level 5 and has a skill point to spend.']);
   });
 
   it('answer 1: the short forms of one command\'s own line, each where it is true, and the singular', () => {
     const none = { ftr: 0, bmr: 0 };
     const est = { low: 'bmr' as const, to: 250, raised: 600 };
-    expect(loweredShort(loweredLine('Luftflotte 1', est, none, { ftr: 0, bmr: 200 }))).toBe('Luftflotte 1 cut back: 200 aircraft struck off');
-    expect(loweredShort(loweredLine('Luftflotte 1', est, { ftr: 0, bmr: 200 }, none))).toBe('Luftflotte 1 cut back: 200 aircraft back to the pool');
+    expect(loweredShort(loweredLine('Luftflotte 1', est, none, { ftr: 0, bmr: 200 }))).toBe('Luftflotte 1 cut back: 200 aircraft scrapped');
+    expect(loweredShort(loweredLine('Luftflotte 1', est, { ftr: 0, bmr: 200 }, none))).toBe('Luftflotte 1 cut back: 200 aircraft to the reserve');
     // (some back, some struck off: the short form gives those struck off, as the summed line's does)
-    expect(loweredShort(loweredLine('First Air Force', 160, { ftr: 50, bmr: 0 }, { ftr: 30, bmr: 0 }))).toBe('First Air Force cut back: 30 aircraft struck off');
-    expect(loweredShort(loweredLine('First Air Force', 160, { ftr: 40, bmr: 70 }, none))).toBe('First Air Force cut back: 110 aircraft back to the pool');
-    expect(loweredShort(loweredLine('No. 11 Group', 1200, none, { ftr: 1, bmr: 0 }))).toBe('No. 11 Group cut back: 1 aircraft struck off');
-    expect(loweredShort(loweredLine('No. 11 Group', 1200, { ftr: 1, bmr: 0 }, none))).toBe('No. 11 Group cut back: 1 aircraft back to the pool');
-    expect(loweredShort(loweredLine('Luftflotte 1', 1250, { ftr: 0, bmr: 1 }, { ftr: 0, bmr: 99 }))).toBe('Luftflotte 1 cut back: 99 aircraft struck off');
+    expect(loweredShort(loweredLine('First Air Force', 160, { ftr: 50, bmr: 0 }, { ftr: 30, bmr: 0 }))).toBe('First Air Force cut back: 30 aircraft scrapped');
+    expect(loweredShort(loweredLine('First Air Force', 160, { ftr: 40, bmr: 70 }, none))).toBe('First Air Force cut back: 110 aircraft to the reserve');
+    expect(loweredShort(loweredLine('No. 11 Group', 1200, none, { ftr: 1, bmr: 0 }))).toBe('No. 11 Group cut back: 1 aircraft scrapped');
+    expect(loweredShort(loweredLine('No. 11 Group', 1200, { ftr: 1, bmr: 0 }, none))).toBe('No. 11 Group cut back: 1 aircraft to the reserve');
+    expect(loweredShort(loweredLine('Luftflotte 1', 1250, { ftr: 0, bmr: 1 }, { ftr: 0, bmr: 99 }))).toBe('Luftflotte 1 cut back: 99 aircraft scrapped');
     expect(loweredShort('2. Jagddivision forms in Berlin.')).toBeNull();
     // The summed line's short forms, as built before (two commands).
     const two = [loweredLine('Luftflotte 1', 500, none, { ftr: 0, bmr: 200 }), loweredLine('Luftflotte 4', 400, none, { ftr: 0, bmr: 200 })];
-    expect(loweredSum(two)!.short).toBe('2 commands cut back: 400 aircraft struck off');
-    expect(loweredSum([loweredLine('Luftflotte 1', 500, { ftr: 0, bmr: 200 }, none), loweredLine('Luftflotte 4', 400, { ftr: 0, bmr: 200 }, none)])!.short).toBe('2 commands cut back: 400 aircraft back to the pool');
+    expect(loweredSum(two)!.short).toBe('2 commands cut back: 400 aircraft scrapped');
+    expect(loweredSum([loweredLine('Luftflotte 1', 500, { ftr: 0, bmr: 200 }, none), loweredLine('Luftflotte 4', 400, { ftr: 0, bmr: 200 }, none)])!.short).toBe('2 commands cut back: 400 aircraft to the reserve');
   });
 
   it('answer 2: where a line has a short form, the card never shows it cut', () => {
-    const part = 'The establishments of 2 commands were lowered: 281 fighters and 200 bombers go back to the pool, and the 29 fighters and 400 bombers it has no room for are struck off.';
+    const part = 'The air staff cuts 2 commands back: 281 fighters and 200 bombers go to the reserve, and the 29 fighters and 400 bombers it has no room for are scrapped.';
     // (with no short form, fitFoot shows it cut, its point kept)
-    expect(fitFoot([part], 35, 3, 3)).toEqual([{ text: 'The establishments of 2 commands were lowered: 281 fighters and 200 bombers go back to the pool…', at: 0 }]);
+    expect(fitFoot([part], 35, 3, 3)).toEqual([{ text: 'The air staff cuts 2 commands back: 281 fighters and 200 bombers go to the reserve, and the 29 fighters…', at: 0 }]);
     // (with a short form, the short form where it fits; where it does not, nothing: never the line cut)
-    expect(fitFoot([part], 35, 3, 3, ['2 commands cut back: 429 aircraft struck off'])).toEqual([{ text: '2 commands cut back: 429 aircraft struck off', at: 0 }]);
-    expect(fitFoot([part], 35, 3, 3, ['2 commands cut back: 429 aircraft struck off, a short form made by hand too long for the three lines of thirty-five letters this box has'])).toEqual([]);
+    expect(fitFoot([part], 35, 3, 3, ['2 commands cut back: 429 aircraft scrapped'])).toEqual([{ text: '2 commands cut back: 429 aircraft scrapped', at: 0 }]);
+    expect(fitFoot([part], 35, 3, 3, ['2 commands cut back: 429 aircraft scrapped, a short form made by hand too long for the three lines of thirty-five letters this box has'])).toEqual([]);
   });
 
   /** A sweep of `n` American fighters over Calais met by one German fighter group of `d`, flown with `salt`; `estZero` gives that group no fighter establishment (built by hand). */

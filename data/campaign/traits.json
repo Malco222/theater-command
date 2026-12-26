@@ -110,7 +110,7 @@
     },
     "POR": {
       "traits": [
-        { "id": "wolfram", "name": "Wolfram exports", "text": "Tungsten ore that both sides must have for armour-piercing shot and machine tools. It pays while Portugal is at peace.", "income": 0.6, "incomeAt": "peace" },
+        { "id": "wolfram", "name": "Tungsten exports", "text": "An ore that both sides must have for armour-piercing shot and machine tools. It pays while Portugal is at peace.", "income": 0.6, "incomeAt": "peace" },
         { "id": "islands", "name": "The Atlantic islands", "text": "The Azores and Madeira: harbours in mid-ocean and the shipping that serves them.", "sealift": 1 }
       ]
     },

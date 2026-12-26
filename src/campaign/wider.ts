@@ -155,7 +155,7 @@ export function widerWords(v: WiderView): { brings: string; costs: string; gone:
 
 /** What a refusal for want of men adds where a wider call-up could mend it: the refusal as it stood everywhere else. */
 export function widerHint(g: Game, nat: string, why: string | null): string | null {
-  if (!why || nat !== g.human || !widerOn(g) || !/^The reserve (has not the men|of men cannot fill|is \S+ m[ae]n short)/.test(why)) return why;
+  if (!why || nat !== g.human || !widerOn(g) || !/^(There are not enough men in the reserve|The reserve (of men cannot fill|is \S+ m[ae]n short))/.test(why)) return why;
   const v = widerView(g);
   if (!v || (v.why && !v.wants)) return why;
   return `${why} To call up more of your people, click MEN at the top of the screen.${v.why ? ` ${v.why}` : ''}`;

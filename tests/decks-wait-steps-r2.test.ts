@@ -77,7 +77,7 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     const row = mine()!;
     expect([row.t, row.tone, row.k]).toEqual(['YOUR CARRIERS CAN STRIKE A FLEET', 1, `page:${plan}`]);
     says('in amber: YOUR CARRIERS CAN STRIKE A FLEET');
-    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press opens the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
+    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: click to open the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
     says(`Its tip: "${row.tip}"`);
     expect(orders).toContain('press\tYOUR CARRIERS CAN STRIKE A FLEET');
     const p = TC().page(row.k.slice(5)) as Page, c = p.card!;

@@ -2913,7 +2913,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   if (wide && dugIn) {
     const full = DEFENCE.entrench.months, age = Math.round(works * 10) / 10;
     const built = works >= full - 0.05 ? 'their works are finished' : works < 0.05 ? 'their works have been battered flat' : `their works are ${age === 1 ? 'a month' : `${age} months`} old of the ${full} they take to finish`;
-    const who = dugIn === defenders.length ? 'The defenders are dug in' : `${dugIn} of the ${defenders.length} defending corps are dug in`;
+    const who = dugIn === defenders.length ? 'The defenders are dug in' : `${dugIn} of the ${defenders.length} defending corps ${dugIn === 1 ? 'is' : 'are'} dug in`;
     // (The first of them names the line, the rest call it "it".)
     // (In the grand campaign the tanks break in only as far as the line's anti-tank strength lets them, and mortars work the trenches over with the guns.)
     const worked = soften && mortar ? 'the guns and mortars have' : mortar ? 'the mortars have' : 'the guns have';
@@ -2935,7 +2935,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const wxLine = wxSky !== 'clear' ? skyBattleLine(g, zoneOfRegion(g, target.id), target.name) : null;
   // (Release 2, wxstations.ts: the player's own forecast, or an ally's, says how he picks the day.)
   const picked = wxSky === 'cloud' && g.human !== null && aN.has(g.human) && Math.abs(skyEdge) > 0.05 && forecastOf(g, attNat, zoneOfRegion(g, target.id)) > 0;
-  if (wxLine) lines.push({ label: 'The sky', value: wxLine, ...(picked ? { effect: skyEdge > 0 ? 'Your forecast picks the clearest days, for your aircraft' : 'Your forecast picks the greyest days, against theirs' } : {}) });
+  if (wxLine) lines.push({ label: 'The sky', value: wxLine, ...(picked ? { effect: skyEdge > 0 ? 'Your forecast picks the clearest days, for your aircraft' : 'Your forecast picks cloudy days, which keep their aircraft on the ground' } : {}) });
   const onCall = (n: number, who: string): string => (n ? `; ${n === 1 ? 'an air strike' : `${n} air strikes`} on call for the ${who}` : '');
   const closeWords = close ? onCall(close.att.strikes, 'attack') + onCall(close.def.strikes, 'defence') : '';
   if (wxSky !== 'closed') lines.push({ label: 'Air', value: (byNumbers ? `The ${byNumbers === 'att' ? 'attacker' : 'defender'}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g.nations[sky!].adj} air force has won the sky here` : skyEdge > 0.15 ? 'Attacker holds the sky' : skyEdge < -0.15 ? 'Defender holds the sky' : 'Contested') + closeWords, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? 'Attack' : 'Defence'} strengthened by about ${Math.round(Math.abs(airEdge) * S.attack * 100)}%` : undefined });
@@ -3008,12 +3008,12 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     }
   }
   if (lineMul < 1) lines.push(attackers.some((c) => inDesert(g.regions[c.reg]))
-    ? { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` }
+    ? { label: 'Supply line', value: `Stretched over ${Math.round(longest)} provinces of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` }
     // The wide gauge is the Soviet Union's alone; elsewhere (China's ground, ruling 221 L) it is the distance and the
     // poor roads, and ground held a few months costs less as the line behind is mended (the playtest of 15 December 2026).
     : EASTERN.deepOwners.includes(lineGround)
-      ? { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` }
-      : { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of poor roads and broken railway${g.nations[lineGround] ? ` in ${g.nations[lineGround].name}` : ''}`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the roads and railways behind are mended` });
+      ? { label: 'Supply line', value: `Stretched over ${Math.round(longest)} provinces of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` }
+      : { label: 'Supply line', value: `Stretched over ${Math.round(longest)} provinces of poor roads and broken railway${g.nations[lineGround] ? ` in ${g.nations[lineGround].name}` : ''}`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the roads and railways behind are mended` });
   if (railA < 1) lines.push({ label: 'Railhead', value: `Attackers as far as ${roadA} provinces by road beyond their nearest working railway`, effect: `Attack cut to as little as ${Math.round(railA * 100)}% until engineers bring the line forward` });
   if (railD < 1) lines.push({ label: 'Railhead', value: `Defenders as far as ${roadD} provinces by road beyond their nearest working railway`, effect: `Defence cut to as little as ${Math.round(railD * 100)}% until their line is relaid` });
   if (turned) lines.push(fewGuns
@@ -4416,7 +4416,7 @@ export function whyNoSwap(g: Game, a: Corps, b: Corps): string | null {
   if (!allied(g, a.nat, ra.ctrl) || !allied(g, a.nat, rb.ctrl) || hostileUnits(g, ra, a.nat).length || hostileUnits(g, rb, a.nat).length) return 'Both provinces must be in your side\'s hands, with no enemy in them.';
   if (blocked(g, a, rb) || blocked(g, b, ra)) return 'The way between them is closed to one of them.';
   if ((a.kind === 'eng') !== (b.kind === 'eng')) return 'Engineers change places only with engineers.';
-  for (const [c, to] of [[a, rb], [b, ra]] as [Corps, Region][]) { const cost = moveCost(g, c, to); if (c.ap < Math.min(cost, 4) || c.ap <= 0) return `${c.name} has not the moves left for the march.`; }
+  for (const [c, to] of [[a, rb], [b, ra]] as [Corps, Region][]) { const cost = moveCost(g, c, to); if (c.ap < Math.min(cost, 4) || c.ap <= 0) return `${c.name} has too few moves left for the march.`; }
   // (An island of the Pacific: the side's men there after the swap must fit, or be no more than before, and a corps
   // larger than its whole room never swaps on. islands.ts swapFits; ruled by the design director, 21:37Z, 26 November
   // 2026, 5. The refusal's words are the UI director's of 21:37Z, 4.)
@@ -5133,7 +5133,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     // (A whole colonial empire is not read out place by place: the three of most worth, and how many more.)
     const chief = (): string[] => [...kept].sort((x, y) => worthOf(g, y) - worthOf(g, x) || x.id - y.id).slice(0, 3).map((r) => r.name);
     const told = names.length > 6 ? `${chief().join(', ')} and ${names.length - 3} other places` : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-    headline(g, 'event', `${K.adj} forces take ${told} into their keeping: ${theName(X)} has fallen, and ${names.length === 1 ? 'the place is' : 'they are'} not to be ${g.nations[by].adj} for the asking.`, K.id, kept[0].id);
+    headline(g, 'event', `${K.adj} forces take ${told} into their keeping: ${theName(X)} has fallen, and ${theName(g.nations[by])} is not to have ${names.length === 1 ? 'it' : 'them'}.`, K.id, kept[0].id);
   }
   for (const n of Object.values(g.nations)) n.atWar = n.atWar.filter((e) => e !== nat);
   X.atWar = [];
@@ -7513,10 +7513,13 @@ function expeditions(g: Game, nat: string, take?: number): void {
     const by = o.news ? 'after' : o.gen && (!claims.length || generalOf(g, c)?.name === o.gen) ? 'after' : nat === g.human ? 'alone' : null;
     // (The draw's hold is told where its words are in the line said: the rule's reader, `ruleHolds`.)
     if (skipped.length) heardDraw(g, nat, i, row[1] === g.human && g.human ? !!drew && !!by && !!drew[by] : null);
+    // (The words tester, 26 December 2026: "Christopher Maltby arrives in London with the China Command (Hong Kong
+    // garrison)" read as a mistake. A row whose own place across the sea is lost forms at home, and its line says so.)
+    const own0 = g.byName[row[5]], lostPlace = !said && own0 && own0.id !== reg.id && own0.overseas && !reg.overseas && !allied(g, nat, own0.ctrl) ? placeName(own0.name) : '';
     // A row that tells its own news says more than the bare arrival would.
     if (o.news) headline(g, 'event', said?.after ? `${o.news} ${said.after}` : o.news, nat, reg.id);
     // (A living corps come itself under the row keeps the general it has: the line names the row's only where he commands it.)
-    else if (o.gen && (!claims.length || generalOf(g, c)?.name === o.gen)) headline(g, 'event', `${o.gen} ${bySea ? 'lands at' : 'arrives in'} ${reg.name} with ${the}${c.name}.${said?.after ? ` ${said.after}` : ''}`, nat, reg.id);
+    else if (o.gen && (!claims.length || generalOf(g, c)?.name === o.gen)) headline(g, 'event', lostPlace ? `${o.gen} takes command of ${the}${c.name}, formed again at ${reg.name} now that ${lostPlace} is lost.` : `${o.gen} ${bySea ? 'lands at' : 'arrives in'} ${reg.name} with ${the}${c.name}.${said?.after ? ` ${said.after}` : ''}`, nat, reg.id);
     else if (nat === g.human) headline(g, 'info', said?.alone ?? `${c.name} ${pluralName(c.name) ? 'have' : 'has'} ${bySea ? 'landed at' : 'arrived in'} ${reg.name}.`, nat, reg.id);
   });
   } finally { PASS = outer; }
