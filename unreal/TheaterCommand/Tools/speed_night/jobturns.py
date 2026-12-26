@@ -12,6 +12,10 @@ as a battle goes on. Printed for each setting: how many reports, the jobs' ms un
 what is saved, with the middle of the report-by-report savings, which one odd window cannot carry, and the pictures a
 second beside it.
 
+A warm Mac's chip has slow spells of its own, half a second to a second in which every picture takes it 30 to 90 ms with
+no more to draw than before, in rows some 4.3 s apart. They fall on whatever setting has its turn, so they are counted
+by setting as well, and a table's pictures a second can be told from luck.
+
 Usage: jobturns.py <log> [--with=<job>] [--over=<job>:<ms>] [<job> ...]     (default: the effects kit's jobs)
        --with=SeaTick: only the reports in which that job ran (a sea battle's own, not the launch's before it)
        --over=EffectsKitOnWorker:4: after the whole flight, the same once more for its thick part alone: the reports
@@ -28,6 +32,8 @@ SHARES = re.compile(r"Speed: ms a frame \(jobs inside others are counted in both
 JOB = re.compile(r"(\w+) ([\d.]+) \(worst")
 BEGUN = re.compile(r"Whole look timing: begun.*?each settled ([\d.]+) s and timed ([\d.]+) s")
 WINDOW = re.compile(r"Whole look timing: window \d+, ([^:]+): ")
+LONG = re.compile(r"Speed: a long frame, (\d+) ms \(game ([\d.]+), draw ([\d.]+), graphics chip ([\d.]+) ms\)")
+SPELL = 5  # (long pictures in a row, by the chip alone, that make a slow spell)
 
 
 def clock(line):
@@ -71,6 +77,32 @@ def read(path):
     return windows, reports
 
 
+def spells(path):
+    """When each slow spell of the chip began, seconds since the log's first stamp, as read() counts them."""
+    begun, first, day, last, run = [], None, 0.0, None, 0
+    with open(path, errors="replace") as log:
+        for line in log:
+            at = clock(line)
+            if at is None:
+                continue
+            if first is None:
+                first = at
+            at += day
+            if at < first - 1.0:
+                day += 86400.0
+                at += 86400.0
+            m = LONG.search(line)
+            if not m or int(m.group(1)) >= 90 or float(m.group(4)) < max(28.0, float(m.group(2))):
+                continue
+            if last is None or at - last > 0.35:
+                start, run = at, 0
+            last = at
+            run += 1
+            if run == SPELL:
+                begun.append(start)
+    return begun
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
@@ -100,6 +132,14 @@ def main(argv):
         print("")
         print("the thick of it: the reports beside which %s took %s ms or more under base" % (job, least))
         tell(jobs, held, base, names, job, float(least))
+    begun = spells(argv[1])
+    told = []
+    for name in ["base"] + names:
+        turns = [(a, b) for a, b, setting in windows if setting == name]
+        many = sum(1 for at in begun if any(a <= at < b for a, b in turns))
+        told.append("%s %d in %.0f s" % (name, many, sum(b - a for a, b in turns)))
+    print("")
+    print("the chip's own slow spells begun in each setting's turns: %s" % ", ".join(told))
     return 0
 
 
