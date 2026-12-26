@@ -19,8 +19,8 @@ import type { Game } from './types';
 
 export const WAYOVER = data as unknown as {
   cover: { odds: number; least: number; move: number };
-  /** Corps in the force; the chance from which his staff would land; months within which a corps must reach the quay; a corps's least strength in divisions; the share lost at sea from which his staff would not sail. */
-  force: number; win: number; gather: number; corps: number; risk: number;
+  /** Corps in the force; the chance from which his staff would land; months within which a corps must reach the quay; the months of a voyage from which an ally's harbour on another ocean is no way to an enemy his army already stands beside; a corps's least strength in divisions; the share lost at sea from which his staff would not sail. */
+  force: number; win: number; gather: number; voyage: number; corps: number; risk: number;
   /** Fewer corps than this at one harbour are no landing force on a great power's shore: no way is named for them. */
   few: number;
   /** Corps ashore in an enemy's country from which they are a front of their own, and his staff stops planning the next wave. */
