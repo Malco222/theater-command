@@ -943,8 +943,10 @@ function cameWith(g: Game, nat: string, a: AimKept, foe: string): boolean {
 /** So many months more an aim's clock waits for an army that stands next door to the place. */
 const NEXT_DOOR = 3;
 /** (The same Italy: the clock ran out on "Athens" with its army a march away.) Whether an army of his stands beside the place, on ground of the country that holds it, no longer than NEXT_DOOR months past the aim's last one. */
-function nextDoor(g: Game, nat: string, a: AimKept): boolean {
-  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id)) || g.turn > a.laid + clockOf(g, a.row) - 1 + NEXT_DOOR) return false;
+function nextDoor(g: Game, nat: string, a: AimKept): boolean { return g.turn <= a.laid + clockOf(g, a.row) - 1 + NEXT_DOOR && atTheGate(g, nat, a); }
+/** The same with no count of the months. */
+function atTheGate(g: Game, nat: string, a: AimKept): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id))) return false;
   const holder = g.regions[a.at].ctrl;
   return atWar(g, nat, holder) && g.regions[a.at].nb.some((j) => (g.regions[j].owner === holder || g.regions[j].ctrl === holder) && g.regions[j].units.some((c) => his(c, nat)));
 }
@@ -1015,7 +1017,8 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   const won = st === 'done';
   close(won ? 1 : 2);
   // (An offer let pass is not made again: a place of his campaign, the whole of the bold one, a league.)
-  if (!won && a.row.id === 'goal') g.flags[`aim:no:${wantedBy(g, nat, a.at)?.key === 'bold' ? 'bold' : a.at}`] = 1;
+  // (But a town of his campaign that his army stands beside is no offer let pass: it comes round again.)
+  if (!won && a.row.id === 'goal' && !atTheGate(g, nat, a)) g.flags[`aim:no:${wantedBy(g, nat, a.at)?.key === 'bold' ? 'bold' : a.at}`] = 1;
   if (!won && a.row.id === 'friend') g.flags['aim:no:friend'] = 1;
   if (!won && a.row.id === 'rival' && g.flags['aim:peace'] === 1 && !forIt) g.flags[`aim:no:${a.at}`] = 1;
   if (!won && a.row.id === 'relief') g.flags[`aim:rest:${a.at}`] = g.turn + AIMS.months;

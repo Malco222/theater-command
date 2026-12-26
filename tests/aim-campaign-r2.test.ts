@@ -108,6 +108,25 @@ describe('the campaign first', () => {
     expect(aimNews(g)).toContain(`Italy's next aim ${AIM_LEFT}: Athens.`);
   }, 120000);
 
+  // (The newcomer's playtest of 26 December 2026: the clock ran out on "Athens" with four Italian corps next door to it.)
+  it('but one his army stands beside when its months run out is no offer let pass: it can come round again', () => {
+    for (const beside of [true, false]) {
+      start('ITA');
+      const g = game(), A = g.byName.Athens, next = A.nb.map((j) => g.regions[j]).find((r) => r.owner === 'GRE')!, c = g.corps.find((x) => x.nat === 'ITA' && x.kind === 'inf' && !x.dead)!;
+      setWar(g, 'ITA', 'GRE');
+      for (const id of g.nations.ITA.atWar) g.flags[`aim:vs:${id}`] = 1;
+      if (beside) {
+        hand(g, 'ITA', next);
+        g.regions[c.reg].units = g.regions[c.reg].units.filter((x) => x !== c);
+        c.reg = next.id; next.units.push(c);
+      }
+      g.turn = g.flags['aim:laid'] + 30;
+      judgeAims(g, 'ITA');
+      expect(aimNews(g), String(beside)).toContain(`Italy's next aim ${AIM_LEFT}: Athens.`);
+      expect(g.flags[`aim:no:${A.id}`], String(beside)).toBe(beside ? undefined : 1);
+    }
+  }, 120000);
+
   it('neutral America is not told of Paris, and a small country first gets a quiet aim, its bold campaign after', () => {
     start('USA');
     const u = game();
