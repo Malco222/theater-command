@@ -3490,6 +3490,17 @@ void ASeaBattle::DressTheDay()
 	// The unlit inks (the wakes' foam and the marks): by the light on the sea against a clear day's at the same sun, so
 	// nothing glows white at night; their colours stay.
 	DimInks(Day.UnlitShare);
+	if (bFilmNight) // (and foam is as blue as what lights it)
+	{
+		if (FoamInk)
+		{
+			FoamInk->SetVectorParameterValue(TEXT("Foam"), FoamWhiteNow());
+		}
+		if (MarkInk)
+		{
+			MarkInk->SetVectorParameterValue(TEXT("Tint"), FLinearColor(static_cast<float>(Day.FoamTint.R), static_cast<float>(Day.FoamTint.G), static_cast<float>(Day.FoamTint.B), 1.0f));
+		}
+	}
 	// (the key's way against the stage's own sun, for the Mac's log: the board to the world turned as the stage turns it,
 	// so in daylight with the field's sun inside 12 to 70 degrees the two lie within a few degrees)
 	const double Apart = Stage ? FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(DayKeyWay(), Stage->TowardSun()), -1.0, 1.0))) : -1.0;
@@ -3553,6 +3564,12 @@ FLinearColor ASeaBattle::SeaSkyNow() const
 		return FLinearColor(Clear.R * Left, Clear.G * Left, Clear.B * Left, Clear.A);
 	}
 	return FLinearColor(static_cast<float>(Day.SeaSkyLight.R), static_cast<float>(Day.SeaSkyLight.G), static_cast<float>(Day.SeaSkyLight.B), 1.0f);
+}
+
+FLinearColor ASeaBattle::FoamWhiteNow() const
+{
+	// (the materials' own: Tools/build_content.py)
+	return FLinearColor(static_cast<float>(0.60 * Day.FoamTint.R), static_cast<float>(0.66 * Day.FoamTint.G), static_cast<float>(0.68 * Day.FoamTint.B), 1.0f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -5245,6 +5262,7 @@ void ASeaBattle::OpenHullSea(uint64 Seed, const FVector& SunWay)
 	Room.ToSun = SunWay;
 	// (as dull as the foam on the sea beside it: DressTheDay)
 	Room.Brightness = WakeBright * (bFieldDay ? Day.UnlitShare : bFilmDay ? FilmDay.Unlit : 1.0);
+	Room.White = FoamWhiteNow();
 	ShipsSea = MakeUnique<FHullSeaScene>();
 	ShipsSea->Begin(Room);
 	S.Show.SetRider(ShipsSea->Rider());

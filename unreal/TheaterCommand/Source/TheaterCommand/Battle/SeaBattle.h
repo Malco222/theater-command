@@ -786,6 +786,9 @@ private:
 	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's, or as much of it as a
 	 * film sky leaves. */
 	FLinearColor SeaSkyNow() const;
+	/** The white of the unlit foam (the vector "Foam" of M_SeaFoam, M_Wake and M_HullWash): their own by day, in the colour of
+	 * the night's light in a night battle. */
+	FLinearColor FoamWhiteNow() const;
 
 	/** The scene opened on a recording's text (BeginReplay's file, or BeginMonthScene's); Where names it in a warning. */
 	bool OpenOn(const FString& Text, const FString& Name, const FString& Where);
