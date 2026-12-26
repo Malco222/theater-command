@@ -1963,7 +1963,11 @@ FString FMiniatureMesh::HeavyTankOf(const FString& Tag)
 	{
 		return Year >= 1942 ? TEXT("KV1Cast:SOV") : TEXT("KV1:SOV");
 	}
-	return FString();
+	// (Release 2, 25 December 2026, with the row ownmachines: every country can raise heavy tanks since Quick building, and the
+	// Mac's pictures showed Romania's and Hungary's on the BUILD screen as the very tank on the card beside them. NationKit has
+	// each country's; the Soviet Union's stays the KV-1 past 1943 there, for the line tank would be the same picture again.)
+	const FString Plain = TEXT("HeavyTank:") + Tag, Own = OwnMachines::Named(Plain);
+	return Own == Plain ? FString() : Own;
 }
 
 FString FMiniatureMesh::MainGunOf(const FString& Tag)

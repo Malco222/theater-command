@@ -67,6 +67,7 @@ namespace
 	constexpr double Pi = 3.14159265358979323846;
 	constexpr double Feet = 0.3048;
 	constexpr double LeastGapM = 25.0 * Feet;
+	constexpr double LeastGapCrashM = 20.0 * Feet; // (a falling one's, with the row "flyCrashes")
 	constexpr double Cell = 0.4;   // the distance field's cell, metres
 	constexpr double Pad = 14.0;   // how far round an airframe its field reaches, metres
 	constexpr double Coarse = 0.9; // the cell a skin's points are thinned to when one airframe is looked at in another's field
@@ -395,6 +396,11 @@ int main(int Argc, char** Argv)
 	// rows as the game ships them; AIR_APART_ROW=0 flies the rest as shipped with it off, as Brian's Play build had it)
 	const bool bBoxApart = bRows && !(std::getenv("AIR_APART_ROW") && std::string(std::getenv("AIR_APART_ROW")) == "0");
 	Show.SetBoxApart(bBoxApart);
+	// (AIR_APART_CRASH=1: with the row "flyCrashes", Show::SetCrashes, on a battle recorded with the rules' 'crash': a bomber
+	// that is struck and the one that strikes her are left out, once they have met; everybody else is held to it, those who get
+	// out of the way too, and the falling ones to 20 ft, for the row moves a falling bomber aside less than flyBoxApart alone does)
+	const bool bCrashes = std::getenv("AIR_APART_CRASH") && std::string(std::getenv("AIR_APART_CRASH")) == "1";
+	if (bCrashes) Show.SetCrashes(true);
 	// (AIR_APART_MOST, AIR_APART_STRAG_MOST, AIR_APART_STRAG_M: the row's pushes and margin, to try others by)
 	if (const char* E = std::getenv("AIR_APART_MOST")) Show.ApartMost = std::atof(E);
 	if (const char* E = std::getenv("AIR_APART_STRAG_MOST")) Show.StragAsideMost = std::atof(E);
@@ -646,6 +652,14 @@ int main(int Argc, char** Argv)
 	for (const auto& [Key, M] : Open) if (M.A != 0) Met.push_back(M);
 	for (const auto& [Key, M] : OpenFalling) if (M.A != 0) MetFalling.push_back(M);
 	for (const auto& [Key, M] : OpenWrecks) if (M.A != 0) MetWrecks.push_back(M);
+	if (bCrashes)
+	{
+		std::set<std::pair<int, int>> Struck;
+		for (const auto& By : Show.Checked().MetBy) Struck.insert({ std::min(By.first, By.second), std::max(By.first, By.second) });
+		for (std::vector<Meeting>* Of : { &MetFalling, &MetWrecks })
+			Of->erase(std::remove_if(Of->begin(), Of->end(), [&Struck](const Meeting& M) { return M.Least >= LeastGapCrashM || Struck.count({ M.A, M.B }) > 0; }), Of->end());
+		std::printf("  the row flyCrashes on: %zu struck by another going down, those pairs left out below (%d with nothing to be seen); %d broke away\n", Struck.size(), Show.Checked().StruckUnmet, Show.Checked().Dodges);
+	}
 	std::sort(MetWrecks.begin(), MetWrecks.end(), [](const Meeting& X, const Meeting& Y) { return X.From < Y.From; });
 	std::sort(MetFalling.begin(), MetFalling.end(), [](const Meeting& X, const Meeting& Y) { return X.From < Y.From; });
 	std::sort(Met.begin(), Met.end(), [](const Meeting& X, const Meeting& Y) { return X.From < Y.From; });
@@ -685,6 +699,6 @@ int main(int Argc, char** Argv)
 	// (and no bomber falling drawn within that of one flying, nor two falling within it of each other: with the row that
 	// mends it off, Brian's Play build, some are, and run.sh holds that the gate fails there)
 	const bool bFallOk = MetFalling.empty() && MetWrecks.empty();
-	std::printf("%s: no falling bomber's airframe closer than %.0f ft to another bomber's, flying or falling (%zu and %zu meetings)\n", bFallOk ? "pass" : "FAIL", LeastGapM / Feet, MetFalling.size(), MetWrecks.size());
+	std::printf("%s: no falling bomber's airframe closer than %.0f ft to another bomber's, flying or falling (%zu and %zu meetings)\n", bFallOk ? "pass" : "FAIL", (bCrashes ? LeastGapCrashM : LeastGapM) / Feet, MetFalling.size(), MetWrecks.size());
 	return bOk && bFallOk ? 0 : 1;
 }

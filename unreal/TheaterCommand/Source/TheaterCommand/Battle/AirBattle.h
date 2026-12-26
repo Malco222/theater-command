@@ -1138,9 +1138,14 @@ private:
 	/** Which kit each running gun and trail is in: chosen where it starts, a trail carried into the other kit as it
 	 * passes the clouds' base (its kind and span kept to start it there). */
 	/** A lit trail: the kit it is in, its kind and span, and when its kind began (on the air clock), so that passing
-	 * from one kit to the other it carries on at its full look. */
-	struct FTrailOn { FBattleEffects* Kit = nullptr; FString Kind; float Span = 0.0f; double KindT = 0.0; };
+	 * from one kit to the other it carries on at its full look. From: the kit it was handed over by, if it was. */
+	struct FTrailOn { FBattleEffects* Kit = nullptr; FString Kind; float Span = 0.0f; double KindT = 0.0; FBattleEffects* From = nullptr; };
 	TMap<int32, FTrailOn> TrailKits;
+	/** Smoke passing the clouds' base goes on in the other kit as one line (FBattleEffects::TrailTake); "-TheaterAirOldTrailEnds":
+	 * stopped in the one and started in the other, as before (false: do that). On.Kit says which has it now. Logged
+	 * once a battle, the first that passes. */
+	bool HandTrail(FTrailOn& On, FBattleEffects& To, double Now, int32 Key, const FVector& At, const FVector& Velocity);
+	int32 TrailsHanded = 0;
 	TMap<int32, FBattleEffects*> GunKits;
 	/** Each aircraft's nation (by its key), for its tracers' colour. */
 	TMap<int32, FString> GunNations;
@@ -1528,6 +1533,9 @@ private:
 	// ---- The row "shipalarm" (Battle/ShipAlarm.h; Battle/AirBattleAlarm.cpp): off, both return at once. ----
 	/** The ships' alarms read, once as the battle opens. */
 	void AlarmOpen(const FString& MixText);
+	/** (Row "armsound", Battle/ArmsSound.h; AirBattleDeep.cpp.) The aircraft's guns' deeper takes and the crash of two
+	 * aircraft, read and fetched as the battle opens; the row off, nothing. */
+	void ArmsOpen(const FString& MixText);
 	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
 	void ShipAlarms();
 	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
@@ -1734,6 +1742,10 @@ private:
 	 * being near costs her draws alone; and the keys of those of them drawn close to this frame, in order, the nearest of
 	 * each lot (AirNearest::Take, before the frame's aircraft are drawn). */
 	bool NearShared(const FPlaneMade& Made) const;
+	/** How far off she is for that: as far as she looks through the eye's lens where her meshes are shared, else as she is
+	 * (AirNearest::Seen); and how much this frame's lens enlarges, 1 with -TheaterAirNoNearLens. */
+	double NearAway(const FPlaneMade& Made, double Away) const;
+	double NearLens = 1.0;
 	void NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt);
 	std::vector<int> NearKeys;
 	bool bNearRoomSaid = false;

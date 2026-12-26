@@ -2844,6 +2844,44 @@ int main(int Argc, char** Argv)
 		std::printf("  grown leaf by leaf (leaftrees), triangles near/far/crown:%s\n", Line.c_str());
 		Check(Grown >= 10 && Bad.empty(), "the trial \"leaftrees\": every level of a tree or a hedge wood and boughs, within budget, inside its size, its paint near and far alike", Bad.empty() ? Fmt("%.0f kinds", Grown) : "wrong:" + Bad);
 	}
+	// The film's trees up close (on trial "filmtrees"): each face of their wood lies on one bark's picture from corner to
+	// corner (the first of its two places is eight times the bark and how often the picture has gone round, which must stay
+	// under eight, also on a birch, whose picture winds up the stem), a trunk stands on roots that run out wide of it and
+	// under the ground, and a hedge's bush goes down into the ground it stands on.
+	if (F.LeafTrees() && F.Tried("filmtrees"))
+	{
+		std::string Bad;
+		int Trunks = 0, Bushes = 0;
+		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			const LandField::Mesh& M = Bm.Near;
+			if (!Bm.bBoughs || !Bm.bRinds || M.Empty() || M.Uvs.size() != 2 * M.Points()) continue;
+			for (size_t K = 0; K + 2 < M.Triangles.size(); K += 3)
+			{
+				const int Of = static_cast<int>(M.Uvs[2 * M.Triangles[K]] / LandTree::RindStep);
+				bool bOne = Of >= 0 && Of <= static_cast<int>(LandTree::Rind::Tangle);
+				for (size_t C = 1; C < 3; ++C) bOne = bOne && static_cast<int>(M.Uvs[2 * M.Triangles[K + C]] / LandTree::RindStep) == Of;
+				if (bOne) continue;
+				Bad += " " + Bm.Name + " (a face on two barks)";
+				break;
+			}
+			double Foot = 0.0, Bole = 0.0, Low = 0.0;
+			for (size_t K = 0; K < M.Points(); ++K)
+			{
+				const double Z = M.Positions[3 * K + 2], Off = std::hypot(static_cast<double>(M.Positions[3 * K]), static_cast<double>(M.Positions[3 * K + 1]));
+				Low = std::min(Low, Z);
+				if (std::fabs(Z) < 0.2) Foot = std::max(Foot, Off);
+				if (Z > 0.25 && Z < 0.5) Bole = std::max(Bole, Off);
+			}
+			const bool bBush = Bm.Name.rfind("Shrub", 0) == 0, bRooted = Bm.Name == "Oak" || Bm.Name == "Elm" || Bm.Name == "Ash" || Bm.Name == "Beech" || Bm.Name == "Birch" || Bm.Name == "Spruce";
+			Bushes += bBush;
+			Trunks += bRooted;
+			if (bRooted && (Foot < 1.3 * Bole || Low > -0.35)) Bad += " " + Bm.Name + Fmt(" (its foot %.2f m wide, %.2f over it)", Foot, Bole);
+			if (bBush && Low > -0.6) Bad += " " + Bm.Name + Fmt(" (its foot %.2f m down)", -Low);
+		}
+		Check(Bad.empty(), "the trial \"filmtrees\": every face of a tree's wood on one bark, trunks on roots wide of them, a hedge's bushes down into the ground", Bad.empty() ? Fmt("%.0f trunks, %.0f bushes", Trunks, Bushes) : "wrong:" + Bad);
+	}
 	// Trees past the reach of their crowns (on trial "farcrowns"): each kind of LandTree's as one plain solid or a handful of
 	// blades, 21 to 60 triangles and no picture, as high and about as wide as its crown, as light as its crown's leaves, its
 	// faces turned out; and how many of them a hill's view has.

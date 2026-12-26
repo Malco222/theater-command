@@ -85,6 +85,7 @@ TABLE = [
     ("TheaterSeaRealWater=", "0, 1 (real waves, with the wakes, the oil and the fires' light in them; needs M_FleetSea)", "0", "own", "real water", True),
     ("TheaterSeaFoam=", "0, 1 (the flat sea's wakes, bow waves and near whitecaps as torn foam with holes; needs M_SeaFoam)", "0", "own", "foam", True),
     ("TheaterSeaOil=", "0, 1 (oil trails behind holed ships, and slicks drawn out down the wind; needs M_SeaOil)", "0", "own", "oil", True),
+    ("TheaterSeaHull=", "0, 1 (the ships ride the waves, which climb their sides; needs M_HullWash)", "0", "own", "hull sea", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
@@ -96,6 +97,8 @@ TABLE = [
     ("TheaterSeaShipScars=", "0, 1 (torn holes, burnt paint and soot where each hit struck)", "0", "with FineShips", "ship scars", True),
     # (the plating under their clean paint: M_ShipSteel, Battle/ShipPlateInk.inl)
     ("TheaterSeaShipPlates=", "0, 1 (the finer ships' plate laps, rivets, welds and dished plates)", "0", "with FineShips", "ship plates", True),
+    # (and the sea's light on it: M_ShipSteel, Battle/ShipSeaInk.inl)
+    ("TheaterSeaShipSeaLight=", "0, 1 (the sun off the waves on the finer ships' sides, and those wet along the waterline)", "0", "with FineShips", "ship sea light", True),
     # (the owner's words of 23 December: the ships' anti-aircraft tracers thin streaks, and each ship her nation's flag)
     ("TheaterSeaTracers=", "0, 1 (the ships' anti-aircraft tracers thin streaks, battle-fx-sea-tracers.json)", "0", "own", "tracers", True),
     ("TheaterSeaFlags=", "0, 1 (each ship flies her nation's flag, moving in the wind)", "0", "own", "flags", True),
@@ -103,6 +106,7 @@ TABLE = [
     # (24 December: the big guns' blast, whose smoke is the filmed fires'; refused, off, without them)
     ("TheaterSeaBroadside=", "0, 1 (a big gun's fireball turns into its own smoke over a sea beaten white, and she leans away from it; only with -TheaterSeaFire=1)", "0", "with Fire", "broadside", True),
     ("TheaterSeaSplashFilm=", "0, 1 (the naval columns of water as moving pictures of a simulated one, M_SeaFilm; only with -TheaterSeaFire=1)", "0", "with Fire", "splashes", True),
+    ("TheaterSeaFling=", "0, 1 (those columns fling water out on every side, and it comes down on a ship close by; only with -TheaterSeaSplashFilm=1)", "0", "with SplashFilm", "splashes", True),
     ("TheaterSeaStruck=", "0, 1 (a hit on a ship a ball of fire that turns into its own smoke, battle-fx-sea-struck.json, and a ship lost to fire ablaze from end to end; only with -TheaterSeaFire=1)", "0", "with Fire", "struck ships", True),
     ("TheaterSeaMagazine=", "0, 1 (a magazine that goes up: the great blast and its cloud, battle-fx-sea-magazine.json, and her hull torn in two; only with -TheaterSeaStruck=1)", "0", "with Struck", "struck ships", True),
     # (25 December, the owner's words: a ship that is hit rocks, and wreckage flies off her)

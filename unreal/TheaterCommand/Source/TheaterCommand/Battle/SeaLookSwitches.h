@@ -101,6 +101,7 @@ namespace SeaLookSwitches
 		// (and oil on that sea, Battle/SeaOil.h: the trails out of holed ships' sides, SeaShow's OilLeaks, and the slicks where
 		// ships went down, drawn out in streaks down the wind)
 		{ "TheaterSeaOil=", "0", "own", "oil", true },
+		{ "TheaterSeaHull=", "0", "own", "hull sea", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
@@ -116,6 +117,8 @@ namespace SeaLookSwitches
 		{ "TheaterSeaShipScars=", "0", "with FineShips", "ship scars", true },
 		// (and the plating under their clean paint, Battle/ShipPlateInk.inl: laps, rivets, welds, plates dished between the frames)
 		{ "TheaterSeaShipPlates=", "0", "with FineShips", "ship plates", true },
+		// (and the sea's light on it, Battle/ShipSeaInk.inl: the sun off the waves over their sides, and those wet along the waterline)
+		{ "TheaterSeaShipSeaLight=", "0", "with FineShips", "ship sea light", true },
 		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
 		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
 		{ "TheaterSeaTracers=", "0", "own", "tracers", true },
@@ -126,6 +129,9 @@ namespace SeaLookSwitches
 		{ "TheaterSeaBroadside=", "0", "with Fire", "broadside", true },
 		// (and the columns of water, which stood like white claws on the Mac that day: moving pictures, in the filmed fires' material)
 		{ "TheaterSeaSplashFilm=", "0", "with Fire", "splashes", true },
+		// (the next day, "Make the water missed shots dramatic", "With water splashing out everywhere": they fling water out on
+		// every side, and it comes down on a ship close by, Battle/SeaDeluge.h)
+		{ "TheaterSeaFling=", "0", "with SplashFilm", "splashes", true },
 		// (and a hit on a ship, which showed nothing from where the camera watches: a ball of fire that turns into its own smoke)
 		{ "TheaterSeaStruck=", "0", "with Fire", "struck ships", true },
 		// (and a magazine that goes up: the great blast, its cloud, and her hull torn in two)

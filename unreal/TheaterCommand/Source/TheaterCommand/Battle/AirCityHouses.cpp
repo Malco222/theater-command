@@ -303,7 +303,7 @@ namespace AirCityFire
 			One.X = MidX[Pick];
 			One.Y = MidY[Pick];
 			One.After = New.Lots[Pick].After;
-			One.Size = bGreat ? (0.9 + 1.3 * Any) * (0.35 + 0.65 * New.Lots[Pick].Heat) : 0.28 + 0.35 * Any * Any;
+			One.Size = bGreat ? (0.9 + 1.3 * Any) * (0.35 + 0.65 * New.Lots[Pick].Heat) : How.SmallLeast + How.SmallMore * Any * Any;
 			One.Size = std::min(One.Size, 0.2 + ToWater(One.X, One.Y, 120.0) / 45.0);
 			Lit.push_back(One);
 			for (size_t L : Burning)
@@ -377,10 +377,15 @@ namespace AirCityFire
 					To[C] = Room[C] + (Brick[C] - Room[C]) * Wall;
 				}
 				Dark = 0.94 * Clamp01(Old / 5.0);
-				// (the fire seen down through the roof: while its beams still stand they are black across it, and its walls
-				// always; then red heaps, then single embers)
-				const bool bBeam = Left > 0.45 && (T.At + (T.At >> 9)) % 3u == 0u;
-				const double Rooms = (0.65 + 0.35 * Odd) * (0.2 + 0.8 * T.Heap / 255.0) * (bBeam ? 0.55 : 1.0) * (1.0 - (T.bOuter ? 0.85 : 0.4) * Wall);
+				// (the fire seen down through the roof: bright where it has a heap to feed on, a dull red round that, black
+				// between; its walls dark against it, the outer ones most. Then red heaps, then single embers)
+				const double Heap = T.Heap / 255.0;
+				double Rooms = (0.6 + 0.4 * Odd) * (0.05 + 0.95 * Heap * Heap) * (1.0 - (T.bOuter ? 0.7 : 0.15) * Wall);
+				if (How.bBeams)
+				{
+					const bool bBeam = Left > 0.45 && (T.At + (T.At >> 9)) % 3u == 0u;
+					Rooms = (0.65 + 0.35 * Odd) * (0.2 + 0.8 * Heap) * (bBeam ? 0.55 : 1.0) * (1.0 - (T.bOuter ? 0.85 : 0.4) * Wall);
+				}
 				Glows = 1.25 * Clamp01(Old / 1.8) * (0.2 + 0.8 * Heat) * std::pow(Left, 0.45) * Rooms * Flick;
 				if (Left <= 0.0 && Odd > 0.9 && T.Wall == 0)
 				{
@@ -391,7 +396,7 @@ namespace AirCityFire
 			const double Hot = Clamp01(Glows);
 			const double Glow[3] = { 190.0 + 65.0 * Clamp01(3.0 * Hot), 46.0 + 150.0 * Hot, 8.0 + 86.0 * Hot * Hot };
 			uint8_t* Px = Town.Pixels + static_cast<size_t>(T.At) * 4;
-			const double Shows = Clamp01(2.2 * Hot);
+			const double Shows = Clamp01((How.bBeams ? 2.2 : 1.8) * Hot);
 			double Is[3];
 			for (int C = 0; C < 3; ++C)
 			{

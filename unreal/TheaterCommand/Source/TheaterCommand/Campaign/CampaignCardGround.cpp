@@ -65,7 +65,7 @@ CardGround::Place CardStudio::PlaceFor(const FString& Model)
 {
 	FString Kind = Model;
 	Model.Split(TEXT(":"), &Kind, nullptr);
-	for (const TCHAR* const Other : { TEXT("Soldier"), TEXT("Rider"), TEXT("Pioneer"), TEXT("Alpine"), TEXT("Airborne"), TEXT("Team"), TEXT("Civic"), TEXT("Target") })
+	for (const TCHAR* const Other : { TEXT("Soldier"), TEXT("Rider"), TEXT("Pioneer"), TEXT("Alpine"), TEXT("Airborne"), TEXT("Chosen"), TEXT("Team"), TEXT("Civic"), TEXT("Target") })
 	{
 		if (Kind.IsEmpty() || Kind == Other)
 		{

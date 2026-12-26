@@ -253,10 +253,27 @@ int main(int Argc, char** Argv)
 		const size_t Room = Scene.find("NearRoomFor(Drawn, EyeAt);"), Loop = Scene.find("for (const AirShow::PlaneOut& P : Drawn)", Room);
 		Check(Room != std::string::npos && Loop != std::string::npos && Loop - Room < 60, "N6: the room is given out just before the frame's aircraft are drawn");
 		Check(CountOf(Scene, "NearRoomFor(") == 1 && CountOf(Hull, "NearRoomFor(") == 1, "N6: once a frame");
-		Check(Scene.find("(bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)))") != std::string::npos, "N6: the ridden one always, the others by Wanted and the room");
+		Check(Scene.find("(bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, NearAway(*Lit, Away)) && B17FineNearRoom(*Lit, P.Key)))") != std::string::npos, "N6: the ridden one always, the others by Wanted and the room");
 		Check(Hull.find("std::sort(NearKeys.begin(), NearKeys.end());") != std::string::npos && Scene.find("std::binary_search(NearKeys.begin(), NearKeys.end(), Key)") != std::string::npos, "N6: the keys are in order where they are looked up");
 		Check(CountOf(Hull, "AirNearest::Before(") == 1 && CountOf(Hull, "AirNearest::MayBegin(") == 1, "N6: letters begun in this order");
 		Check(Hull.find("State->bWarming || LandPainting.IsValid() || HomePainting.IsValid()") != std::string::npos, "N6: none ahead while the opening's pictures are painted");
+	}
+
+	// N7: through a film shot's long lens she is near by how near she looks
+	{
+		const double Half = std::acos(-1.0) / 360.0;
+		const auto Enlarged = [Half](double Lens) { return std::tan(55.0 * Half) / std::tan(Lens * Half); };
+		const auto Near = [&Enlarged](bool bNear, double Away, double Lens) { return AirNearest::Wanted(bNear, false, AirNearest::Seen(Away, Enlarged(Lens))); };
+		std::printf("N7: drawn close to from %.0f m at 55 degrees, %.0f m at 34, %.0f m at 18\n", AirNearest::FromM,
+			AirNearest::FromM * AirNearest::FromM / AirNearest::Seen(AirNearest::FromM, Enlarged(34.0)), AirNearest::FromM * AirNearest::FromM / AirNearest::Seen(AirNearest::FromM, Enlarged(18.0)));
+		Check(Near(false, 299.0, 55.0) && !Near(false, 301.0, 55.0) && Near(true, 449.0, 55.0) && !Near(true, 451.0, 55.0), "N7: the battle's own lens: as before");
+		Check(!Near(false, 301.0, 90.0) && Near(false, 299.0, 90.0), "N7: a wider lens takes nothing away");
+		Check(Near(false, 320.0, 34.0) && Near(false, 500.0, 34.0) && !Near(false, 520.0, 34.0), "N7: the look back's lens as it opens: the bomber 320 m off has her letter");
+		Check(Near(false, 599.0, 18.0) && !Near(false, 601.0, 18.0) && !Near(false, 601.0, 5.0), "N7: and no farther than twice as far, however long the lens");
+		const std::string Scene = Text(Source + "/Battle/AirBattle.cpp"), Hull = Text(Source + "/Battle/AirBattleHull.inl");
+		const size_t Lens = Scene.find("NearLens = bNearByLens ? Enlarged : 1.0;"), Room = Scene.find("NearRoomFor(Drawn, EyeAt);");
+		Check(Lens != std::string::npos && Room != std::string::npos && Lens < Room, "N7: this frame's lens is known before the room is given out");
+		Check(Hull.find("Made->bBay && P.Bay > 0.0, NearAway(*Made, Away)) && NearShared(*Made))") != std::string::npos, "N7: the room and the drawing ask with one distance");
 	}
 
 	std::printf("air_nearest_test: %d checks, %d failed\n", Checks, Failed);

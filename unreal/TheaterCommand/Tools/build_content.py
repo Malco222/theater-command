@@ -5071,7 +5071,7 @@ float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
 Sea.Water(SeaAt, SeaStands, SeaUp, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -5121,7 +5121,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -5210,6 +5210,51 @@ def build_sea_foam():
     finish(m)
 
 
+def _hull_wash_text():
+    """The text of M_HullWash's Custom node (Battle/HullWashInk.inl)."""
+    return _sea_ink("HullWashInk.inl") + """
+// (the glue: one point of the water on a ship's plating. WashFlow: metres aft along her and up the thrown water's own pattern;
+// WashPlate.x: metres up her plates; WashRan: how far the pattern has run aft by now)
+HullWashFns Washes;
+float2 WashFlows = float2(WashFlow.x - WashRan, WashFlow.y);
+float2 WashPlates = float2(WashFlow.x, WashPlate.x);
+float WashHides = 0.0f;
+float3 WashLight = Washes.Lay(WashFlows, ddx(WashFlow), ddy(WashFlow), WashPlates, ddx(WashPlates), ddy(WashPlates), float4(WashMark.x, WashMark.y, WashMark.z, WashMuch), WashTold, WashWhite, WashSky, WashDeep, Lace, LaceSampler, WashHides);
+WashHid = WashHides;
+return WashLight;
+"""
+
+
+def build_hull_wash():
+    """THE WATER ON A SHIP'S PLATING (the row "hullsea"; the owner, 25 December 2026: "Make the waves dynamic hitting the
+    hull"; Battle/HullWash.h).
+
+    A thin sheet on each near ship's sides. Its points say how much water thrown up along her lies there (red), how much runs off
+    her in streaks (green) and how much clear water stands on her paint (blue); their texture coordinates, where they lie on her
+    (metres aft, up the thrown water's pattern, up her plates) and the light on them (the sky the water gives back, how the sun
+    falls on the foam). One Custom node tears it by those places ("Lace", the sea foam's own picture). "Ran" is how far the thrown
+    water's pattern has run aft along her, of the game's making each frame; "SkyLight", "Deep", "Foam" and "Brightness" are
+    M_SeaFoam's."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material("M_HullWash")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    white = times(m, vector(m, "Foam", (0.6, 0.66, 0.68, 1.0), -1500, 500), scalar(m, "Brightness", 1.0, -1500, 650), -1250, 550)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -1500, 200)
+    pins = {"WashFlow": node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 0, coordinate_index=0),
+            "WashPlate": node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 100, coordinate_index=2),
+            "WashRan": scalar(m, "Ran", 0.0, -1500, 420),
+            "WashMark": colour, "WashMuch": (colour, "A"),
+            "WashTold": node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 350, coordinate_index=1),
+            "WashWhite": white, "WashSky": vector(m, "SkyLight", (0.57, 0.62, 0.71, 1.0), -1500, 750), "WashDeep": vector(m, "Deep", (0.004, 0.011, 0.016, 1.0), -1500, 900),
+            "Lace": lace_picture(m, -1500, 1050)}
+    wash = custom(m, -900, 200, "HullWash", _hull_wash_text(), pins, (("WashHid", O.CMOT_FLOAT1),))
+    to_property(wash, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(wash, "WashHid", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
 def _sea_oil_text():
     """The text of M_SeaOil's Custom node (Battle/SeaOilInk.inl)."""
     return _sea_ink("SeaOilInk.inl") + """
@@ -5274,13 +5319,13 @@ SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at on
 
 
 def _ship_steel_text():
-    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl and Battle/ShipPlateInk.inl, their words for what they
+    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, ShipPlateInk.inl and ShipSeaInk.inl, their words for what they
     hand back turned into the shader's, and what gives them one point of one ship."""
     import re
-    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl"))
+    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl") + _battle_text("ShipSeaInk.inl"))
     left = re.search(r"SG_\w+.{0,40}", ink)
     if left:
-        raise RuntimeError("Battle/ShipGritInk.inl or ShipPlateInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
+        raise RuntimeError("Battle/ShipGritInk.inl, ShipPlateInk.inl or ShipSeaInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
     return ink + """
 // (the glue: one point of one ship. SgMark is ShipGritCore::MarkOf's: her piece's number over the point's kind, and how high
 // the piece's own middle stands. The game's ships lie with their bows toward -X and their right hands at -Y.)
@@ -5309,6 +5354,20 @@ float3 SgLeant = SgFace + SgBend;
 SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
 SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
 SteelFinish = SgEnd;
+// (the sea's light on her side and the wet along her waterline: the row "shipsealight", none where half her length is nought)
+float3 SgSent = float3(0.0f, 0.0f, 0.0f);
+if (SgSeaLong > 0.0f && SgKind > 0.5f && SgPixel < 0.30f)
+{
+ShipSeaFns SgSea;
+float SgBy = SgSea.Near(SgPixel);
+float3 SgSun = float3(-SgSeaSun.x, -SgSeaSun.y, SgSeaSun.z);
+SgSun = SgSun / max(length(SgSun), 0.0001f);
+SgLeant = float3(-SteelFacing.x, -SteelFacing.y, SteelFacing.z);
+SgOut = SgSea.Soaked(SgOut, SgBy * SgSea.Wet(SgHere, SgKind, SgSeaLong, SgNow, SgPixel), SteelFinish, SgEnd);
+SteelFinish = SgEnd;
+SgSent = SgSeaLight.xyz * (SgBy * SgSea.Thrown(SgHere, SgLeant, SgSun, SgKind, SgSeaGlow.w, SgSeaLight.w, SgNow, SgPixel))
+	+ SgSeaGlow.xyz * (SgBy * SgSea.Glows(SgHere, SgLeant, SgKind, SgSeaGlow.w, SgSeaLight.w));
+}
 // (the marks of the hits she has taken, from the first pin on; a ship not hit yet has none and costs one question)
 if (SgScar0.w >= 0.0f)
 {
@@ -5317,6 +5376,7 @@ float3 SgMet = float3(0.0f, 0.0f, 1000.0f);
 SgOut = Grit.Scarred(SgHere, SgFace, SgOut, SgKind, SgPixel, SgMet, SgEnd, SgLast);
 SteelFinish = SgLast;
 }
+SteelGlow = SgOut * SgSent;
 return SgOut;
 """
 
@@ -5331,7 +5391,9 @@ def build_ship_steel():
     goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
     how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
     marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. "Plates" and "Strakes" are
-    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. The
+    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. "SeaLong"
+    (half her length), "SeaSun", "SeaLight" and "SeaGlow" are the sea's light on her side and the wet along her waterline (the
+    row "shipsealight", Battle/ShipSeaInk.inl, Battle/ShipSeaCore.h), none while SeaLong is nought. The
     cloud's painter (Tools/ship_grit/look.cpp) compiles the same text."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_ShipSteel")
@@ -5351,9 +5413,17 @@ def build_ship_steel():
             "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
     # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
     pins.update({"SgPlates": (vector(m, "Plates", (0.0, 0.0, 100.0, 0.3), -2300, 800), "RGBA"), "SgStrakes": (vector(m, "Strakes", (1.8, 0.17, 1.62, 0.17), -2300, 950), "RGBA")})
+    # (the way to the sun is given in the world and asked for in her own frame, as her facing is)
+    sun = node(m, unreal.MaterialExpressionTransform, -2000, 1100,
+               transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+               transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    connect(vector(m, "SeaSun", (0.5, 0.5, 0.7, 0.0), -2300, 1100), "", sun, "")
+    pins.update({"SgSeaSun": sun, "SgSeaLong": scalar(m, "SeaLong", 0.0, -2300, 1250), "SgNow": node(m, unreal.MaterialExpressionTime, -2300, 1350),
+                 "SgSeaLight": (vector(m, "SeaLight", (0.0, 0.0, 0.0, 6.0), -2300, 1450), "RGBA"), "SgSeaGlow": (vector(m, "SeaGlow", (0.0, 0.0, 0.0, 10.0), -2300, 1600), "RGBA")})
     pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
-    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
+    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3), ("SteelGlow", O.CMOT_FLOAT3)))
     to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(steel, "SteelGlow", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     leant = node(m, unreal.MaterialExpressionTransform, -700, 400,
                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
@@ -5973,6 +6043,8 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # row needs M_StageSea made again once for its whitecaps; without that they stay as they were, and the game says so.)
 # (M_SeaOil, the ships' oil on that sea (the row "seaoil"), the same: built once when missing; TC_REBUILD=M_SeaOil after a
 # change to Battle/SeaOilInk.inl or to build_sea_oil.)
+# (M_HullWash, the water on the ships' plating (the row "hullsea"), the same: built once when missing; TC_REBUILD=M_HullWash
+# after a change to Battle/HullWashInk.inl or to build_hull_wash.)
 # (Release 2, 24 December: M_LandFields, M_LandSurface with the fields' rows and the lanes' tracks (the row "fieldrows"), the
 # same: built once when missing; TC_REBUILD=M_LandFields,M_LandFieldTracks after a change to Battle/LandRowsChip.inl,
 # whose text their Custom nodes hold, to build_land_surface, or to Tools/land_look's pictures (make_field_textures.py's three,
@@ -6001,7 +6073,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
 # (Release 2, 25 December: M_AirVapour, the high bombers' trails (the row "flyGrandTrails"), the same: TC_REBUILD=M_AirVapour after a
 # change to build_air_vapour or to Battle/AirVapourChip.inl.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
@@ -6230,7 +6302,9 @@ def build_sea_fire_or_tell():
 # cut by a flat sea it ended in a ruled edge (the owner's MacBook Air, 25 December).
 # Where Shows.x is 7 it is what a blast throws off a ship, and where it is 8 one great piece of it turning over, both out of a
 # third sheet (TheaterFx::Battle::SetFilmWreck; Tools/ship_debris): the blast's 56 pictures eight to a row, and under them the
-# four pieces' 32 each, a row to a piece. A picture holds how pale each spot is under the light from the right, from above and
+# four pieces' 32 each, a row to a piece. (And where it is 9, what a hit in the sea flings out on every side, out of a fourth,
+# T_SeaFling: SetFilmFling; two films of 32 pictures, half as high as wide, eight to a row, read and lit as the columns are.)
+# A picture holds how pale each spot is under the light from the right, from above and
 # from the left, sky and all, so the light is only weighed and laid on the piece's colour.
 # Every point of a piece says the same, so plain smoke, foam and flashes skip the reads. (the slopes are taken before the
 # branch, where every pixel has them)
@@ -6246,7 +6320,7 @@ if (Shows.x > 0.5)
 	float Frame = Shows.y + 0.01;
 	float Part = frac(Frame);
 	[branch]
-	if (Shows.x > 6.5)
+	if (Shows.x > 6.5 && Shows.x < 8.5)
 	{
 		bool bPiece = Shows.x > 7.5;
 		float Across = bPiece ? 32.0 : 8.0;
@@ -6263,21 +6337,34 @@ if (Shows.x > 0.5)
 	}
 	else if (Shows.x > 4.5)
 	{
-		float2 Grid = float2(16.0, 8.0);
-		float One = fmod(floor(Frame), 128.0);
-		float Two = fmod(One + 1.0, 128.0);
-		float4 Is = Texture2DSampleGrad(Water, WaterSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
-		float4 Next = Texture2DSampleGrad(Water, WaterSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
-		float4 Film = lerp(Is, Next, Part);
+		bool bFling = Shows.x > 8.5;
+		float2 Grid = float2(bFling ? 8.0 : 16.0, 8.0);
+		float Count = Grid.x * Grid.y;
+		float One = fmod(floor(Frame), Count);
+		float Two = fmod(One + 1.0, Count);
+		float2 AtIs = (float2(fmod(One, Grid.x), floor(One / Grid.x)) + Own) / Grid;
+		float2 AtNext = (float2(fmod(Two, Grid.x), floor(Two / Grid.x)) + Own) / Grid;
+		float4 Film = float4(0.0, 0.0, 0.0, 0.0);
+		[branch]
+		if (bFling)
+		{
+			Film = lerp(Texture2DSampleGrad(Fling, FlingSampler, AtIs, SlopeX / Grid, SlopeY / Grid), Texture2DSampleGrad(Fling, FlingSampler, AtNext, SlopeX / Grid, SlopeY / Grid), Part);
+		}
+		else
+		{
+			Film = lerp(Texture2DSampleGrad(Water, WaterSampler, AtIs, SlopeX / Grid, SlopeY / Grid), Texture2DSampleGrad(Water, WaterSampler, AtNext, SlopeX / Grid, SlopeY / Grid), Part);
+		}
 		float Side = abs(Light.x);
 		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
 		Lights = saturate(1.12 * pow(max(Lights, 0.0), 1.9));
 		Lit *= WaterShade + (1.0 - WaterShade) * Lights;
 		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
-		float Gone = 1.0 - saturate((1.0 - Own.y) * 6.0);
+		float Low = bFling ? 1.5 : 1.0;
+		float Gone = 1.0 - saturate((1.0 - Own.y) * 6.0 / Low);
 		float Edge = 2.0 * Own.x - 1.0;
-		float Rag = 0.5 + 0.3 * sin(17.0 * Own.x + 0.21 * Frame) + 0.2 * sin(41.0 * Own.x - 0.33 * Frame);
-		float Stands = smoothstep(0.0, 1.0, (0.985 - Own.y) / (0.012 + (0.06 + 0.08 * Edge * Edge) * Rag));
+		float Broad = bFling ? 2.667 : 1.0;
+		float Rag = 0.5 + 0.3 * sin(17.0 * Broad * Own.x + 0.21 * Frame) + 0.2 * sin(41.0 * Broad * Own.x - 0.33 * Frame);
+		float Stands = smoothstep(0.0, 1.0, (1.0 - 0.015 * Low - Own.y) / (Low * (0.012 + (0.06 + 0.08 * Edge * Edge) * Rag)));
 		There *= (1.0 - Thin * sqrt(Thin)) * (1.0 - Wear.y * Gone * Gone) * Stands;
 	}
 	else
@@ -6318,20 +6405,24 @@ def build_sea_film():
     owner, 24 December 2026, on all graphics: "Make it look great", "Make this the new go forward standard"). M_SeaFire, and
     besides it a shell's or a bomb's column of water out of T_SeaSplash and what a blast throws off a ship out of T_ShipDebris
     ("The debris doesn't look good", 25 December). What each piece shows comes with its points, as M_SeaFire's. The game takes
-    the debris for filmed where this has a texture named Wreck (FBattleEffects::SetFilm), so one built before it still serves."""
+    the debris for filmed where this has a texture named Wreck (FBattleEffects::SetFilm), so one built before it still serves;
+    and so what a hit in the sea flings out on every side, out of T_SeaFling, where it has one named Fling ("Make the water
+    missed shots dramatic", 25 December)."""
     m = new_material("M_SeaFilm")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     fires, columns = sea_fire_sheet(), sea_film_sheet("T_SeaSplash", "sea_splash", "make_sheet.sh")
     debris = sea_film_sheet("T_ShipDebris", "ship_debris", "make_sheet.sh")
+    flung = sea_film_sheet("T_SeaFling", "sea_splash", "make_sheet.sh")
     fire = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Fire", texture=fires, sampler_type=sampler_for(fires))
     water = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -250, parameter_name="Water", texture=columns, sampler_type=sampler_for(columns))
     wreck = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Wreck", texture=debris, sampler_type=sampler_for(debris))
+    fling = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Fling", texture=flung, sampler_type=sampler_for(flung))
     spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
     paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
     rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
     look = custom(m, -600, 0, "SeaFilmLook", SEA_FILM_LOOK_HLSL,
-                  {"Fire": fire, "Water": water, "Wreck": wreck, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                  {"Fire": fire, "Water": water, "Wreck": wreck, "Fling": fling, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
                    "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
                    "WaterShade": rgb("WaterShade", (0.15, 0.20, 0.25, 1.0), 1050), "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1200),

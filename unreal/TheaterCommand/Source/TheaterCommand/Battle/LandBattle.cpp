@@ -14241,10 +14241,14 @@ void ALandBattle::SoundOverhead(double EarX, double EarY, double EarZ)
 		if (Guns.IsValid())
 		{
 			Guns->TryGetNumberField(TEXT("fadeOut"), Fade);
-			const TArray<TSharedPtr<FJsonValue>>* Takes = nullptr;
-			if (!Guns->TryGetStringField(TEXT("wing"), Take) && !Guns->TryGetStringField(TEXT("take"), Take) && Guns->TryGetArrayField(TEXT("takes"), Takes) && Takes->Num() > 0)
+			// (a name, or a list of them picked in turn: the row "armsound" has lists where today's mix has one take)
+			for (const TCHAR* Field : { TEXT("wing"), TEXT("take"), TEXT("takes") })
 			{
-				Take = (*Takes)[A.GunTakes % Takes->Num()]->AsString();
+				const TArray<TSharedPtr<FJsonValue>>* Takes = nullptr;
+				if (Take.IsEmpty() && !Guns->TryGetStringField(Field, Take) && Guns->TryGetArrayField(Field, Takes) && Takes->Num() > 0)
+				{
+					Take = (*Takes)[A.GunTakes % Takes->Num()]->AsString();
+				}
 			}
 			const TArray<TSharedPtr<FJsonValue>>* Part = nullptr;
 			const TSharedPtr<FJsonObject>* ByTake = nullptr;

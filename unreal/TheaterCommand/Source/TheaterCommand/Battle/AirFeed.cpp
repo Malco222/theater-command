@@ -900,6 +900,13 @@ namespace AirFeed
 			Ev.BomberArt = X["bomber"].IsObject() ? std::max(0, X["bomber"]["art"].Int(0)) : -1;
 			// (release 2, the rules' aces, row flyAces: the ace of its group this loss is, by name; AirShow PickToFall)
 			Ev.AceDown = Ev.What == "air:lost" ? X["aceDown"].Str("") : std::string();
+			// (release 2, the rules' crashes, row flyCrashes: the box one of whose bombers it runs into, and when; AirShowCrash.inl)
+			if (Ev.What == "air:lost" && X["strikes"].IsObject())
+			{
+				Ev.StrikesBox = X["strikes"]["box"].Int(-1);
+				Ev.StrikesAt = X["strikes"]["at"].Num(0.0);
+			}
+			Ev.bFoe = X["foe"].Truth(false);
 			// Where the battle has it hit (engine, wing, tail, cockpit, fuselage): the gunnery lays its strikes there.
 			Ev.Part = X["hit"].Str("");
 			// The models it moves (AR1): a loss's models, a straggler's model (1 where the recording does not say).

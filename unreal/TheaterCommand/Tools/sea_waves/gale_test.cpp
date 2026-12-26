@@ -719,8 +719,8 @@ namespace
 							 "# each row's middle wind with GaleFetchOf's fetch (never a fully raised sea the scene does not ask for); at the show's cap, 13.8 m/s,\n"
 							 "# and at 12.3 m/s the show's own sea (fully raised), which is the one drawn there. The ride: as step 5 lays it (its light low-pass\n"
 							 "# at 0.4 Tp for heave and pitch, her roll oscillator at RideOf's period, full weights), roll and pitch soft-limited at 1.1 x\n"
-							 "# FleetRideGale's LimitAt, heave not limited. A boat at the trim the game draws her at (ConvoyLooksCore: trim awash, her casing\n"
-							 "# 0.5 m over the still sea, unless her tanks are blown). The decks are the ship models' own (Content/Models/Ships; a corvette's\n"
+							 "# FleetRideGale's LimitAt, heave not limited. A boat at the trim the game draws her at (ConvoyLooksCore: her casing\n"
+							 "# 1.2 m over the still sea, unless her tanks are blown). The decks are the ship models' own (Content/Models/Ships; a corvette's\n"
 							 "# and a frigate's are estimates until the modeller makes them). These are the look's; for a destroyer the hull reference (a hull's\n"
 							 "# own heave and pitch, 5.75 s and damping 0.25 [EST], in place of the look's low-pass) is given beside them.\n";
 		// The boats' trim, as the game draws them
@@ -732,7 +732,7 @@ namespace
 			WorstTrim = std::max(WorstTrim, std::fabs(Want - D.Trim));
 			if (D.bBoat) Trims += std::string(D.Model) + " " + Num(Want, 3) + " m; ";
 		}
-		Check("freeboard: a surfaced boat is held at the trim the game draws her at (ConvoyLooksCore's StepBoat: awash, her casing 0.5 m over the still sea, her "
+		Check("freeboard: a surfaced boat is held at the trim the game draws her at (ConvoyLooksCore's StepBoat: her casing 1.2 m over the still sea, her "
 			  "model lowered by FleetRideGale's Trim; blown, at her model's waterline)",
 			WorstTrim <= 0.005, Trims + "worst " + Num(100 * WorstTrim, 2) + " cm from the rows");
 

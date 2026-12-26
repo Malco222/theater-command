@@ -745,7 +745,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const bool bChosen = S.RideGroup >= 0 || !S.Hand.empty();
 			const FString Kicker = bChosen ? FString(TEXT("RIDING WITH")) : FString(TEXT("RIDING WITH \u00B7 THE VIEW FOLLOWS THE FIGHT"));
 			const FString Name = Wide(Ridden->Name);
-			FString Count = Wide(AirDesk::RideCount(S.Show.Planes(), Group, S.Subject.Plane));
+			FString Count = Wide(AirDesk::RideCount(S.Show.Planes(), Group, S.Subject.Plane, Ridden->Strength));
 			if (!Ridden->Doing.empty())
 			{
 				Count += (Count.IsEmpty() ? TEXT("") : TEXT(" \u00B7 ")) + Wide(Ridden->Doing);
@@ -1500,7 +1500,14 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				Write(Figure, ShipsX, CY2 - 1.0, FigureFace, DeskInk, 22);
 				if (Sunk > 0)
 				{
-					Write(FString::Printf(TEXT("%d sunk"), Sunk), ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
+					// (those lost to fire are burnt out, not sunk: the picture behind the card still shows them afloat)
+					const int32 Ablaze = FMath::Clamp(S.Desk.ShipsAblaze(), 0, Sunk), Down = Sunk - Ablaze;
+					FString Lost = Down > 0 ? FString::Printf(TEXT("%d sunk"), Down) : FString();
+					if (Ablaze > 0)
+					{
+						Lost += FString(Lost.IsEmpty() ? TEXT("") : TEXT(", ")) + FString::Printf(TEXT("%d burnt out"), Ablaze);
+					}
+					Write(Lost, ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
 				}
 				CY2 += 24.0;
 			}
@@ -1526,6 +1533,12 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 
 void SAirBattleScreen::Do(const FString& Action)
 {
+	if (Action == TEXT("cards"))
+	{
+		// (the squadron cards' next page, where three rows cannot hold them all; the painting brings it round to the first)
+		++CardPage;
+		return;
+	}
 	if (!Battle.IsValid())
 	{
 		return;
@@ -1894,7 +1907,7 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	// (over: who won, by the side the card will name, for the seconds before it)
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling());
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze());
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);
@@ -1980,7 +1993,8 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 
 	// ---- A card for each of his squadrons: its number, its name, how many still fly and what it is doing. Where there are
 	// so many that a card is too narrow for a count and a task side by side, the task has a line of its own; more than one
-	// row holds stand in two. ----
+	// row holds stand in two, and in three where two rows cannot hold them (a late-war raid of 25 groups had cards for 22
+	// of them and none for the rest). More than three rows hold: the last place turns the page. ----
 	const double Right = CX - 16.0;
 	const TArray<const AirDesk::Tag*> Mine = OwnSquadrons(S);
 	double Top = Size.Y - FootUnder;
@@ -1989,16 +2003,29 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		constexpr double Gap = 6.0, Least = 96.0, Narrow = 132.0;
 		const double Room = Right - FootIn;
 		const int32 Fit = FMath::Max(1, static_cast<int32>((Room + Gap) / (Least + Gap)));
-		const int32 Rows = Mine.Num() > Fit ? 2 : 1, Across = FMath::Min(Fit, (Mine.Num() + Rows - 1) / Rows);
+		const int32 Rows = FMath::Clamp((Mine.Num() + Fit - 1) / Fit, 1, 3), Across = FMath::Min(Fit, (Mine.Num() + Rows - 1) / Rows);
 		const double CW = FMath::Clamp((Room - Gap * (Across - 1)) / Across, Least, 260.0);
 		const bool bTall = CW < Narrow;
 		const double High = CardH + (bTall ? 13.0 : 0.0);
 		Top -= Rows * High + (Rows - 1) * Gap;
-		for (int32 K = 0; K < FMath::Min(Rows * Across, Mine.Num()); ++K)
+		// (the pages: every place a card where all of them fit, else the last place is the button that turns the page)
+		const int32 Places = Rows * Across, APage = Mine.Num() > Places ? FMath::Max(1, Places - 1) : Places;
+		const int32 Pages = FMath::Max(1, (Mine.Num() + APage - 1) / APage);
+		CardPage = CardPage % Pages;
+		const int32 First = CardPage * APage;
+		if (Pages > 1)
+		{
+			const double X = FootIn + ((Places - 1) % Across) * (CW + Gap), Y = Top + ((Places - 1) / Across) * (High + Gap);
+			Pen.Fill(X, Y, CW, High, Leather, 7);
+			Pen.Write(TEXT("MORE"), X + 7.0, Y + 4.0, Typed(9.5f, true), BrightBrass, 8);
+			Pen.Write(FString::Printf(TEXT("%d TO %d OF %d"), First + 1, FMath::Min(First + APage, Mine.Num()), Mine.Num()), X + 7.0, Y + (bTall ? 21.0 : 23.0), Typed(8.7f), Cream, 8);
+			Press(X, Y, CW, High, TEXT("cards"));
+		}
+		for (int32 K = First; K < FMath::Min(First + APage, Mine.Num()); ++K)
 		{
 			const AirDesk::Tag& T = *Mine[K];
 			const AirShow::Group* G = GroupOf(S, T.Id);
-			const double X = FootIn + (K % Across) * (CW + Gap), Y = Top + (K / Across) * (High + Gap);
+			const double X = FootIn + ((K - First) % Across) * (CW + Gap), Y = Top + ((K - First) / Across) * (High + Gap);
 			const bool bHeld = InHand(S, T.Id);
 			if (bHeld)
 			{
@@ -2340,10 +2367,32 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
 		auto Under = [&Marks, Wd](double From, double Y)
 		{
-			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 6.0 && One.At.Y < Y + 19.0; });
+			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 7.0 && One.At.Y < Y + 19.0; });
 		};
 		const bool bTop = Under(X, Foot) && !Under(TopX, Top);
-		Pen.Write(Place, bTop ? TopX : X, bTop ? Top : Foot, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
+		double NameX = bTop ? TopX : X, NameY = bTop ? Top : Foot;
+		if (Under(X, Foot) && !bTop)
+		{
+			// (marks on it at the foot and at the top, as over Midway on the MacBook Air's pictures of 25 December, the third
+			// squadron's mark printed on the name: along the foot, then along the top, to the place nearest its own that is
+			// clear of every mark, in steps of a mark's half so it does not creep with them; none clear, the foot as before)
+			double Least = -1.0;
+			for (int32 Row = 0; Row < 2; ++Row)
+			{
+				const double Y = Row == 0 ? Foot : Top, Home = Row == 0 ? X : TopX, Last = Row == 0 ? M.X + M.W - 5.0 - Wd : M.X + M.W - 24.0 - Wd;
+				for (double From = M.X + 5.0; From <= Last + 0.01; From += 7.0)
+				{
+					const double Off = FMath::Abs(From - Home) + (Row == 1 ? 3.0 : 0.0);
+					if (!Under(From, Y) && (Least < 0.0 || Off < Least))
+					{
+						Least = Off;
+						NameX = From;
+						NameY = Y;
+					}
+				}
+			}
+		}
+		Pen.Write(Place, NameX, NameY, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
 	}
 	// Folded away with M.
 	const FSlateFontInfo KeyFace = FAirPens::KeyFace();

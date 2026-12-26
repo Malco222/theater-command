@@ -105,6 +105,17 @@ public:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
 	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation = FString());
+	/** A sheet of spray off one side of a ship's bow, thrown toward Out from the sea beside her stem at WorldAt, TopMetres high
+	 * at the most (TheaterFx::Battle::BowSpray). Goes: her velocity, world units a second. Filmed water, so nothing is drawn
+	 * where HasFilmWater is false. */
+	void BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
+	/** The smaller sheet where a wave strikes a ship's side at WorldAt, thrown off her plates toward Out, TopMetres high
+	 * (TheaterFx::Battle::SideSpray). Goes: her velocity, world units a second. Nothing where HasFilmWater is false. */
+	void SideSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
+	/** Water flung up by a shell that missed, coming down on a ship's deck at WorldAt AfterSeconds from now and splashing up
+	 * TopMetres there (TheaterFx::Battle::WaterAboard; Battle/SeaDeluge). Goes: her velocity, world units a second. Nothing
+	 * is drawn without the fling's film (-TheaterSeaFling=1). */
+	void WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres);
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
@@ -175,6 +186,13 @@ public:
 	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
 	 * what is in the air here does not fray at its end (game.trail_fray). */
 	void TrailStop(int32 Id, bool bGoesOn = false);
+	/** The same, joined (a falling aircraft passing the clouds' base): a trail lit in From goes on in this kit, one line of
+	 * smoke with no gap. In place of From's TrailMove, each frame until it is taken: Soon, it is still From's, moved on;
+	 * No, it cannot be (no such trail there, its smoke no strip, or a kit is drawing): then TrailStop it there, going on, and
+	 * TrailStart it here. */
+	TheaterFx::Battle::Handover TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity);
+	/** After each TrailMove and TrailStop of a trail taken from From: what it left there ends as the rest of it does. */
+	void TrailTell(FBattleEffects& From, int32 Id);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at
@@ -291,6 +309,12 @@ public:
 	/** That leak is on something under way: its opening is now at WorldAt, facing Way, going at Velocity (world units
 	 * a second). Every frame while she moves, as BurnMove. The jet leaves the opening and bends astern. */
 	void SteamMove(int32 Id, const FVector& WorldAt, const FVector& Way, const FVector& Velocity);
+	/** A ship's funnel smoke ("funnel") made whole after a cut or a leap of the clock, in TrailMove's place: what she let go
+	 * meanwhile, or, on a trail just started, all that would hang behind her, seen from Eye. bAtOnce: behind a cut; else it
+	 * comes into sight over some seconds. PlumeGone ends such a trail and takes its smoke away the same way, for a ship who
+	 * steams on. */
+	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce);
+	void PlumeGone(double Now, int32 Id, bool bAtOnce);
 	/** Ammunition cooking off at WorldAt (a tank's hatch, a ship's gun mount, aircraft parked on a deck), Up the way
 	 * out of it, the opening AcrossMetres wide: Pops small pops over OverSeconds, each a small flash, a grey-black
 	 * puff, embers in short arcs and now and then a tumbling fragment (never a glowing round going skyward); and
@@ -345,6 +369,18 @@ public:
 	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:
 	 * no such fire, or the kit is drawing on its worker (ask again). */
 	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const;
+	/** For a sea with waves of its own: the foam that columns of water leave is not laid as flat pieces, but told
+	 * (TheaterFx::Battle::SetSeaTakesFoam). */
+	void SetSeaTakesFoam(bool bOn);
+	/** What was left since it was last asked: where (the world's X and Y, units), and the rest in metres and seconds, Born on the
+	 * clock that Tick is given. False: none, or the kit is drawing on its worker (it is kept: ask again). */
+	struct FFoamLeft
+	{
+		FVector At = FVector::ZeroVector;
+		double Born = 0.0, Reach = 0.0, Down = 0.0, Lasts = 0.0;
+		bool bBoil = false;
+	};
+	bool TakeSeaFoam(TArray<FFoamLeft>& Into);
 	/** A smoke round landing at WorldAt: its burst and the white wall that drifts from it down the wind, AcrossMetres
 	 * wide at its fullest and laid for Seconds (on the kit's life clock). Kind "wp" (white phosphorus: a hard white
 	 * burst of burning streamers), "canister" (a burning bomb's or a base-ejection shell's: a gush from the ground) or
@@ -443,6 +479,10 @@ public:
 	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
+	/** Whether its water is filmed too (SetFilm's bWater, where the material and its sheet are there). */
+	bool HasFilmWater() const { return bFilmInk && bFilmedWater; }
+	/** Whether those columns fling water out on every side too (-TheaterSeaFling=1, with the film's sheet imported). */
+	bool HasFilmFling() const { return HasFilmWater() && bFilmedFling; }
 	/** The land and air battles' fires as moving pictures (the owner, 24 December 2026, of the sea's: "Can we have that same
 	 * fire in air and land battles?"). Land: a burning vehicle, wreck or house carries flames that roll over into their own
 	 * black smoke, out of a sheet of 64 pictures of a simulated fuel fire (M_LandFire). Air: an aircraft's fire is one torn
@@ -550,6 +590,8 @@ private:
 	float InkBrightness = 1.0f; // (the Brightness Begin gave Ink: picture.lit_gain)
 	bool bSoftInk = false; // (Ink is M_BattlePuffsSoft's: SetSoftContact)
 	bool bFilmInk = false; // (Ink is M_SeaFire's or M_SeaFilm's: SetFilm)
+	bool bFilmedWater = false; // (and its columns of water are films: SetFilm's bWater)
+	bool bFilmedFling = false; // (and fling water out on every side: SetFilm, -TheaterSeaFling=1)
 	float SoftMetres = 0.0f; // (SetSoftContact's, while it is on)
 	EFilmFires FilmFires = EFilmFires::None; // (OfferFilmFires: which this scene has)
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)

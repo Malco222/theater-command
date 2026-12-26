@@ -464,6 +464,15 @@ export interface Fall {
   with?: number;
   cause?: 'debris' | 'falling' | 'ram';
   meant?: true;
+  /**
+   * (Switch 'crash', crash.ts) What it runs into on its way down: the box, and the air seconds after this loss until it
+   * strikes one of that box's bombers, a loss of its own when it comes ('how' struck, 'with' this loss's fid; 'foe'
+   * where what struck her was an enemy going down). 'clear': the bombers it came down on who saw it and pushed clear in
+   * time, each the air seconds until it passes them.
+   */
+  strikes?: { box: number; at: number };
+  clear?: { box: number; at: number[] };
+  foe?: true;
   /** Crew seen to climb out after a ditching or a crash-landing; air seconds after the hit each parachute opens. */
   out?: number;
   chuteAt?: number[];

@@ -347,6 +347,64 @@ export const SKY = {
   },
 
   /**
+   * An aircraft going down out of control through a tight box, and the bomber it may run into (crash.ts, switch
+   * 'crash'; Brian, 25 December 2026). Lengths, speeds and times, never a chance of a collision: that comes out of the
+   * flying.
+   */
+  crash: {
+    /** Air seconds the way down is followed through the box, and a step of it. */
+    look: 8, dt: 0.05,
+    /** Span and length, metres: a four-engined bomber (B-17), a twin (He 111), a single- and a twin-engined fighter. */
+    frame: { bmr4: [31.6, 22.7], bmr2: [22.6, 16.4], ftr1: [10.5, 9], ftr2: [16.2, 12.1] } as Record<'bmr4' | 'bmr2' | 'ftr1' | 'ftr2', [number, number]>,
+    /** Two airframes touch where a wing or a fuselage of the one is this near the middle line of one of the other's, metres. */
+    thick: { bmr: 2.4, ftr: 1.6 },
+    /**
+     * The box as the 3D game lays it (AirShow.h SetTightBox, with its sources: the 8th Air Force's 50 feet clear of the
+     * next aircraft, 100 feet from a row of flights to the next, 150 feet from a level to the next; 100 feet clear in
+     * the opened box). 'vic': each flight's place, in wings across, rows back and levels up; 'wing': each man's in it.
+     */
+    box: {
+      clear: 15.24, loose: 30.48, row: 30.48, step: 45.72,
+      vic: [[0, 0, 0], [1, 0.9, 0.5], [-1, 0.9, -0.5], [0, 1.8, -1], [2, 1.8, 1], [-2, 1.8, -1.5], [1, 2.7, 1.5], [-1, 2.7, -2]] as [number, number, number][],
+      wing: [[0, 0], [-1, 1], [1, 1]] as [number, number][],
+    },
+    /**
+     * How often each way down is out of its pilot's hands: a wing or the tail gone, a spin, a dead man at the controls,
+     * the wreckage of one blown up, always; one on fire was mostly held clear of the others while its crew got out.
+     */
+    wild: { spin: 1, wing: 1, tail: 1, pilot: 1, explode: 1, breakup: 1, flamer: 0.4, burn: 0.15, glide: 0 } as Record<string, number>,
+    /** The way down (as AirShow.cpp PilotFall): how its way through the air dies off, a second; how hard it slews to one side as it goes, m/s2, and for how long; how long a dead man's aircraft holds its line; how steep it dives, radians; how fast it rolls, turns a second. */
+    drag: 0.35, slew: [0, 6] as [number, number], slewFor: 1.2, hold: [0.5, 2] as [number, number],
+    dive: { steep: [1.05, 1.4] as [number, number], burning: [0.35, 0.8] as [number, number] },
+    rolls: { ftr: 1, bmr: 0.27 },
+    /** Of one blown apart, the biggest piece: this share of it. */
+    wreck: 0.35,
+    /** A fighter hit in its pass: from where it comes (across, ahead, over), how far off it is, metres, how fast it passes the box, m/s; and how wide of its bomber it was flying, metres. */
+    attack: {
+      headon: { from: [0.1, 1, 0.12], off: [150, 450], speed: [210, 250] },
+      astern: { from: [0.12, -1, 0.1], off: [100, 300], speed: [40, 65] },
+      close: { from: [0.05, -1, 0.05], off: [50, 200], speed: [25, 45] },
+      quarter: { from: [0.7, -0.7, 0.3], off: [150, 350], speed: [75, 110] },
+      beam: { from: [1, 0.1, 0.15], off: [150, 350], speed: [110, 140] },
+      below: { from: [0.2, -1, -0.5], off: [100, 300], speed: [35, 60] },
+    } as Record<'headon' | 'astern' | 'quarter' | 'beam' | 'below' | 'close', { from: [number, number, number]; off: [number, number]; speed: [number, number] }>,
+    aim: 25,
+    /**
+     * The pilot of the bomber it comes at: air seconds until he has seen it and moved the controls, times 'quick' for a
+     * crew with its tour nearly flown and 'slow' for a new one, 'behind' more where it comes from behind him. One of his
+     * own box that was seen in trouble before it went (all but a wing gone or a blast, which come at once) has him on
+     * his guard for 'trouble' of it, never sooner than 'least'. Then how hard he can push her out of the way, m/s2 (a
+     * heavy in formation, a twin), and how fast she then goes, m/s.
+     */
+    see: [0.7, 1.7] as [number, number], quick: 0.8, slow: 1.25, behind: 0.8, trouble: [0, 2.5] as [number, number], least: 0.25,
+    pull: { bmr4: [4, 8] as [number, number], bmr2: [5, 9] as [number, number] }, most: 15,
+    /** A crew's missions flown by which its pilots are as good at it as any. */
+    tour: 20,
+    /** How often a bomber run into goes down of it: by another bomber, by a fighter, by the wreckage of one. */
+    kills: { bmr: 0.9, ftr: 0.8, wreck: 0.4 },
+  },
+
+  /**
    * A hit that does not bring it down (Brian: "not all planes that get hit go down"). Shown only: while a group is
    * being hit, a chance of k times what it was owed each tick of one of its aircraft taking a hit it survives, at most
    * one each 'gap' battle seconds a group: holes punched through it, a puff and trail of smoke, pieces torn off, or (a

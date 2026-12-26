@@ -79,7 +79,10 @@ namespace LandHudWords
 		}
 		if (Rec.After > 0 && Battle >= Rec.AfterAt - 1e-6)
 		{
-			Out.Task = Rec.AfterWinner == Rec.Me ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			const bool bTheirs = Rec.AfterWinner == Rec.Me;
+			if (!WasSpent(Rec)) Out.Task = bTheirs ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			else if (Rec.AfterBroke == 0) Out.Task = bTheirs ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else Out.Task = bTheirs ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
 			return Out;
 		}
 		if (bFallingBack)
@@ -97,6 +100,21 @@ namespace LandHudWords
 		return Out;
 	}
 
+	bool WasSpent(const LandFeed::Recording& Rec)
+	{
+		for (auto E = Rec.Events.rbegin(); E != Rec.Events.rend(); ++E)
+		{
+			if (E->What == "broken" && LandFeed::SideOf(E->Side) == Rec.AfterBroke) return E->Broke == "worn";
+		}
+		return false;
+	}
+
+	std::string BreakHead(const LandFeed::Recording& Rec)
+	{
+		const std::string Who = Rec.AfterBrokeName.empty() ? "The enemy army" : Rec.AfterBrokeName;
+		return Who + (!WasSpent(Rec) ? " has broken." : Rec.AfterBroke == 0 ? " calls off its attack." : " gives up the ground.");
+	}
+
 	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most)
 	{
 		struct Group
@@ -106,6 +124,8 @@ namespace LandHudWords
 			int Side = -1;
 			double First = 0.0, Last = 0.0;
 			std::vector<int> Units;
+			/** What was said of each of them last. */
+			std::vector<std::string> Said;
 		};
 		std::vector<Group> Groups;
 		// (every group from the battle's start, so that one never changes its members as the clock moves on)
@@ -129,17 +149,40 @@ namespace LandHudWords
 			}
 			if (!Into)
 			{
-				Groups.push_back({ Is, E.What, E.Text, Side, E.T, E.T, {} });
+				Groups.push_back({ Is, E.What, E.Text, Side, E.T, E.T, {}, {} });
 				Into = &Groups.back();
 			}
 			Into->Last = E.T;
 			Into->Text = E.Text;
-			if (E.Unit >= 0 && std::find(Into->Units.begin(), Into->Units.end(), E.Unit) == Into->Units.end()) Into->Units.push_back(E.Unit);
+			if (E.Unit < 0) continue;
+			const auto Known = std::find(Into->Units.begin(), Into->Units.end(), E.Unit);
+			if (Known == Into->Units.end())
+			{
+				Into->Units.push_back(E.Unit);
+				Into->Said.push_back(E.Text);
+			}
+			else
+			{
+				Into->Said[static_cast<size_t>(Known - Into->Units.begin())] = E.Text;
+			}
 		}
 		std::vector<Group> Up;
 		for (Group& G : Groups)
 		{
-			if (Battle - G.Last <= Stays) Up.push_back(std::move(G));
+			if (Battle - G.Last > Stays) continue;
+			// (those it is no longer true of are left out, LandDesk::Outlived; the line goes with the last of them)
+			const size_t Had = G.Units.size();
+			for (size_t K = Had; K-- > 0;)
+			{
+				if (!LandDesk::Outlived(Rec, G.What, G.Units[K], Battle)) continue;
+				G.Units.erase(G.Units.begin() + static_cast<std::ptrdiff_t>(K));
+				G.Said.erase(G.Said.begin() + static_cast<std::ptrdiff_t>(K));
+			}
+			if (Had > 0 && G.Units.empty()) continue;
+			if (G.Units.size() < Had && G.Units.size() == 1) G.Text = G.Said.front();
+			// (the same words are up already, a unit through two hedges one after the other: once, and new again)
+			std::erase_if(Up, [&G](const Group& Each) { return Each.Units.size() <= 1 && G.Units.size() <= 1 && Each.Text == G.Text; });
+			Up.push_back(std::move(G));
 		}
 		std::stable_sort(Up.begin(), Up.end(), [](const Group& A, const Group& B) { return A.Last < B.Last; });
 		while (Up.size() > Most)
