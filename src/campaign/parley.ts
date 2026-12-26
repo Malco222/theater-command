@@ -27,7 +27,7 @@ import { farOn, patronOf } from './world';
 import { turnToDate } from '../core/ticket';
 import { chartDist2 } from './wrap';
 import { CEDE, cedeSet } from './cedepeace';
-import { income } from './economy';
+import { BUDGET, income, worksTakenBack } from './economy';
 import { ROUSED, rousedOn } from './roused';
 import { SANDBOX, claimKeys, dealtClaim, noScript, rivalOn } from './noscript';
 import { peacePurse } from './warpurse';
@@ -1164,8 +1164,19 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
     (given.length || back.length ? fill(given.length && back.length ? both : given.length ? gv : bk, { A: nameOf(g, a, true), b: nameOf(g, b), given: places(given), back: places(back) }) : line(a, b, [], []));
   const backLine = (a: string, b: string, gv: Region[], got: Region[]): string =>
     fill(gv.length && got.length ? W.peaceSwap : gv.length ? W.peaceBack : W.peaceGot, { A: nameOf(g, a, true), b: nameOf(g, b), given: few(gv), got: few(got) });
-  say(g, head, paid ? paidLine(x, y, T.paidBoth, T.paidGives, T.paidBack) : swap.length ? backLine(x, y, gaveBack, gotBack) : line(x, y, kept, given), x);
-  say(g, head, paid ? paidLine(y, x, T.gainBoth, T.gainGives, T.gainBack) : swap.length ? backLine(y, x, gotBack, gaveBack) : line(y, x, given, kept), y);
+  // (Peace at a price: the works either side had on order in ground this peace takes out of its hands are taken back
+  // with their cost, and its own news says so. The thread that tries to break the game, 26 December 2026: Japan's forts
+  // ordered at Formosa and Taihoku stayed on its list in what was American ground, and were dropped the month they were
+  // due, with the money and without a word. That is the fortune of war; it is no clause of a treaty he signs.)
+  const orders = (a: string): string => {
+    if (!paid && !(settle?.kind === 'back' && cedeOn(g))) return '';
+    const gone = worksTakenBack(g, a, new Set([...moved.map((m) => m.r.id), ...back.map((r) => r.id)]));
+    if (!gone.length) return '';
+    const at = [...new Set(gone.map((b) => b.region))].map((id) => g.regions[id]);
+    return ` ${fill(gone.length > 1 ? T.ordersBack : T.orderBack, { n: gone.length, at: places(at), sum: Math.round(gone.reduce((s, b) => s + b.cost, 0) * BUDGET.scale).toLocaleString('en-US') })}`;
+  };
+  say(g, head, (paid ? paidLine(x, y, T.paidBoth, T.paidGives, T.paidBack) : swap.length ? backLine(x, y, gaveBack, gotBack) : line(x, y, kept, given)) + orders(x), x);
+  say(g, head, (paid ? paidLine(y, x, T.gainBoth, T.gainGives, T.gainBack) : swap.length ? backLine(y, x, gotBack, gaveBack) : line(y, x, given, kept)) + orders(y), y);
   // (Peace at a price: the dominions that signed with their mother country, told together.)
   for (const [m, e] of [[x, y], [y, x]]) {
     const them = with_.filter((n) => motherOf(g, n) === m);

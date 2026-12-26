@@ -7811,11 +7811,34 @@ function priceCostsGoals(s: Game, gone: number[]): string {
 /** A country's name in the middle of a sentence: "the Soviet Union". */
 const midName = (name: string): string => name.replace(/^The /, 'the ');
 
+/**
+ * A mark of what an order of his month can move under the books the price page reads (resources.ts stores: his lanes,
+ * his fleets' oil, his aircraft's): every fleet's base, sea, station, task and ships, every air group's field, task and
+ * aircraft, his treasury, his orders and the trade that is signed. (The thread that tries to break the game, 26
+ * December 2026: Japan of June 1943 moved a fleet's base and sent groups over a sea, and the page still said oil at 17
+ * then 77 in 100 where the books said 13 then 62. The page kept its answer by the month, the wars, the ground and the
+ * corps alone.)
+ */
+function booksMark(s: Game, me: string): number {
+  let h = 7;
+  const mix = (x: number): void => { h = (h * 31 + Math.round(x) + 1000003) % 1000000007; };
+  const word = (t: string): void => { for (let i = 0; i < t.length; i++) mix(t.charCodeAt(i)); };
+  for (const f of s.fleets) {
+    mix(f.id); mix(f.base); mix(f.zone); mix(f.station); mix(f.ready); mix(f.tied ? 1 : 0); mix(f.passage ? f.passage.due : -1);
+    word(f.stance); word(f.duty); word(f.lane ?? '');
+    for (const k of Object.keys(f.ships)) mix((f.ships as Record<string, number>)[k]);
+  }
+  for (const a of s.airFleets) { mix(a.id); mix(a.base); mix(a.target); mix(a.ftr * 16); mix(a.bmr * 16); mix(a.ready); mix(a.ship ?? -1); mix(a.close ? 1 : 0); word(a.mission); }
+  const n = s.nations[me];
+  mix(n.pp); mix(n.queue.length); mix(n.sealift); mix(s.trade.length);
+  return h;
+}
+
 /** What each price would leave him with (drypeace.ts), remembered while nothing it reads has moved: the page is drawn again at every press on it. */
 let leavesMemo: { g: Game; key: string; now: ParleyNames[]; out: Map<string, AfterPaying | null> } | null = null;
 function peaceLeaves(s: Game, nat: string, named: [string, string][]): AfterPaying | null {
   const me = s.human!, st = s.nations[me];
-  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}`;
+  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}|${booksMark(s, me)}`;
   if (!leavesMemo || leavesMemo.g !== s || leavesMemo.key !== key) leavesMemo = { g: s, key, now: parleyPrices(s), out: new Map() };
   const was = leavesMemo.out.get(nat);
   if (was !== undefined) return was;
