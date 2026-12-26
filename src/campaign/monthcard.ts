@@ -1161,8 +1161,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const out: string[] = [], hb = besideOf.get(i) ?? [];
     const rivers = (re: RegExp, at: number): string[] => [...new Set(hb.map((h) => re.exec(h.text)?.[at]).filter((x): x is string => !!x))];
     const taken = rivers(BRIDGES_TAKEN, 2), blown = rivers(BRIDGES_BLOWN, 1), captor = hb.find((h) => BRIDGES_TAKEN.test(h.text))?.won;
-    if (taken.length) out.push(`${mine(captor) ? 'Your' : captor && g.nations[captor] ? g.nations[captor].adj : 'Enemy'} troops took the ${listOf(taken)} bridges intact.`);
-    if (blown.length) out.push(`The ${listOf(blown)} bridges were blown first.`);
+    const whose = `${mine(captor) ? 'your' : captor && g.nations[captor] ? g.nations[captor].adj : 'enemy'} troops`, open = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+    // (The night playtest of 26 December 2026: "British troops took the Awash bridges intact. The Blue Nile and Awash bridges were
+    // blown first.": two crossings of one river, one taken and one blown, read as a contradiction.)
+    const both = taken.filter((x) => blown.includes(x)), whole = taken.filter((x) => !both.includes(x)), gone = blown.filter((x) => !both.includes(x));
+    if (whole.length) out.push(`${open(whose)} took the ${listOf(whole)} bridges intact.`);
+    if (gone.length) out.push(`The ${listOf(gone)} bridges were blown first.`);
+    if (both.length) out.push(`Some of the ${listOf(both)} bridges were blown first; ${whose} took the others intact.`);
     if (hb.some((h) => RAILS_TORN.test(h.text))) out.push('The railway there was torn up first.');
     return out.join(' ');
   };

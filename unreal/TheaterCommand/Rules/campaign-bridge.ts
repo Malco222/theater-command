@@ -8965,7 +8965,9 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // button on the page and no row here, unless it is his own ground in enemy hands, or what he plays for next.
   let alone = new Set<number>();
   try { alone = new Set(pictureFront(s).left.filter((y) => y.why !== 'town' && y.why !== 'busy' && s.regions[y.to].owner !== me.id && !(s.flags['aim:open'] === 1 && s.flags['aim:at'] === y.to)).map((y) => y.to)); } catch { /* every road has its row */ }
-  const roads = openRoads(s, me).filter((y) => !alone.has(y.to.id));
+  // (The night playtest of 26 December 2026: Italy, July 1942, "THE ROAD TO MONGO IS OPEN" from Abeche, where no lorry follows.
+  // The army that could walk there was busy, so the page said nothing of it.) No row either where no supplies would reach him.
+  const roads = openRoads(s, me).filter((y) => !alone.has(y.to.id) && (y.to.owner === me.id || !storesEnd(s, me.id, y.to)));
   if (!roads.length) return null;
   const x = roads[0];
   const fit = (t: string, short: string): string => (t.length <= 34 ? t : short);

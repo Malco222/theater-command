@@ -17,6 +17,7 @@ import { shoresNow } from '../src/campaign/goodshores';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import { unfedAdvice } from '../src/campaign/unfedwords';
+import { boldest } from '../unreal/TheaterCommand/Rules/moves-around';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -102,5 +103,17 @@ describe('what is asked of him', () => {
     const asked = [...takeable(g, 'ITA', govOf(g, 'ITA')!).map((x) => x.p.region), ...fairTargets(g, 'ITA', 0.1).map((x) => x.r.id)];
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter(hungry)).toEqual([]);
+  }, 60000);
+});
+
+describe('the one press for his best attack on a front that stands still', () => {
+  // (Italy, July 1942: the page's head had "ATTACK KHARTOUM, 75%", and the row under it said that no supplies would reach them there.)
+  it('is never for an attack no supplies would follow', () => {
+    const g = sudan();
+    for (const c of g.corps) if (c.nat === 'ITA' && !c.name.endsWith('of Gedaref')) c.ap = 0;
+    const all = attacksNow(g);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((x) => x.hungry && x.chance > 0.5)).toBe(true);
+    expect(boldest(g)).toBeNull();
   }, 60000);
 });

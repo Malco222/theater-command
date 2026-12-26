@@ -93,6 +93,14 @@ describe('one row a place that changed hands without a battle, in his own voice 
     news(g, { kind: 'battle', arm: 'land', text: `German troops seize the bridges over the Warta at ${a.name} before they can be blown.`, nat: ME, won: ME, lost: 'POL', region: a.id });
     expect(at(card(g, mark), a).map(say)).toEqual([`${a.name} WON from Poland: Taken without a battle. Your troops took the Warta bridges intact.`]);
   });
+  // (The night playtest of 26 December 2026: "British troops took the Awash bridges intact. The Blue Nile and Awash bridges were blown first.")
+  it('two crossings of one river, one blown and one taken, are told in one sentence that agrees with itself', () => {
+    const g = game(), mark = monthMark(g, ME), [x] = home(g);
+    hold('POL', x);
+    news(g, { kind: 'battle', arm: 'land', text: `Polish troops seize the bridges over the Oder at ${x.name} before they can be blown.`, nat: 'POL', won: 'POL', lost: ME, region: x.id });
+    for (const river of ['Oder', 'Warta']) news(g, { kind: 'battle', arm: 'land', text: `German troops blow the bridges over the ${river} at ${x.name} as Polish forces reach the river.`, nat: ME, won: 'POL', lost: ME, region: x.id });
+    expect(at(card(g, mark), x).map(say)[0]).toContain('The Warta bridges were blown first. Some of the Oder bridges were blown first; Polish troops took the others intact.');
+  });
   it('ground its people took back is told in their words, once', () => {
     const g = game(), mark = monthMark(g, ME), [x, y, z] = home(g);
     hold('POL', x, y, z);
