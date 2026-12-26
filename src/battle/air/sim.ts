@@ -968,7 +968,15 @@ export class AirSim implements BattleSim<AirUnit> {
         // the fight it still carries; one with none goes home (goDown). (With the strafers' rule, only once it is free of
         // the air fight, the design director 16:04Z: "no enemy fighter is engaging that group". One still engaged keeps
         // its job and fights on; strafeDue, or this at a later think, sends it down, or home with none, once it is free.)
-        if (!boxes.length) { if (this.mayStrafe(u)) { if (this.troops!.law.reach && u.contacts.length) continue; this.goDown(u, null); } else u.job = { do: 'home' }; continue; }
+        // One without the reach to strafe, in a raid that never had a bomber, fights for the sky over the troops as in any
+        // fight for the sky, which is what the staff's own raid books for it (sweepers; until 26 December 2026 it turned
+        // for home as the battle opened, and a raid its card gave 99 in 100 was over in 4 seconds, lost).
+        if (!boxes.length) {
+          if (this.mayStrafe(u)) { if (this.troops!.law.reach && u.contacts.length) continue; this.goDown(u, null); }
+          else if (this.sweepers() && !this.strafing.has(u.id) && !this.gone?.has(u.id)) u.job = { do: 'hunt' };
+          else u.job = { do: 'home' };
+          continue;
+        }
         const load = (b: AirUnit): number => this.units.filter((f) => f.job.do === 'escort' && f.job.on === b.id).reduce((s, f) => s + f.n, 0) / b.n;
         const b = [...boxes].sort((x, y) => load(x) - load(y) || x.id - y.id)[0];
         const role = u.job.do === 'escort' ? roleOf(u.job) : this.role(u);
@@ -1599,6 +1607,25 @@ export class AirSim implements BattleSim<AirUnit> {
       let by = 0;
       for (const f of this.units) if (f.side === 'att' && f.air === 'ftr' && this.metBy.get(f.id)?.has(d)) by += this.weight(f, f.n0);
       if (by > 0) took += this.weight(v, v.n0) / by;
+    }
+    return Math.max(0, 1 - took);
+  }
+
+  /**
+   * The fight a group should still carry on the passes it has yet to begin, for the chance the screen gives: what it
+   * carries now, less the defenders still to meet it, each shared by weight among the raid's fighters still in the
+   * fight. Before anybody has met it is the raid card's own share, 1 - D / E (strafeCarry, campaign/air.ts). (It read
+   * what the group carries now, and before the first contact that is all of it: 50 fighters sent alone against troops
+   * under 1,500 opened at "almost certain" where the raid card says 1 in 100, and fell to nothing as they met. 23 of
+   * 1,234 raids of the air battle tester by 30 points and more, 26 December 2026; the card was right, 6 of them won.)
+   */
+  private carriesThen(u: AirUnit): number {
+    const met = this.metBy.get(u.id), mine = this.units.filter((f) => f.side === 'att' && f.air === 'ftr' && (f === u || (!off(f) && !away(f))));
+    let took = 1 - this.carries(u);
+    for (const d of this.units) {
+      if (d.side !== 'def' || d.air !== 'ftr' || off(d) || away(d) || met?.has(d.id)) continue;
+      const by = mine.reduce((t, f) => t + this.weight(f, f.n0), 0);
+      if (by > 0) took += this.weight(d, d.n0) / by;
     }
     return Math.max(0, 1 - took);
   }
@@ -2967,8 +2994,13 @@ export class AirSim implements BattleSim<AirUnit> {
     // A fight for the sky is over once nobody is left to fight for it: every defender down, gone or on its way home, none
     // still to take off. Until 26 December 2026 the sweep then circled an empty sky until its fuel ran out, up to 25
     // minutes of the player's time (the air battle tester); the verdict goes by the losses, so it is the same.
-    const swept = !bombers.length && this.place.mission === 'superiority' && this.units.every((u) => u.side !== 'def' || done(u));
+    const swept = this.sweepers() && this.units.every((u) => u.side !== 'def' || done(u));
     return !fighting && (bombers.length ? bombers.every(done) : swept || att.every(done));
+  }
+
+  /** The raid's fighters fight for the sky themselves: a fight for the sky, or a raid on troops, flown without bombers. */
+  private sweepers(): boolean {
+    return (this.place.mission === 'superiority' || !!this.troops) && !this.units.some((u) => u.side === 'att' && u.air === 'bmr');
   }
 
   /**
@@ -2976,12 +3008,28 @@ export class AirSim implements BattleSim<AirUnit> {
    * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
    */
   private sweptHome(): void {
-    if (this.place.mission !== 'superiority' || this.units.some((u) => u.side === 'att' && u.air === 'bmr')) return;
+    if (!this.sweepers()) return;
     const us = this.units.filter((u) => u.side === 'att' && !off(u) && u.job.do !== 'home' && u.state !== 'routing');
     if (!us.length) return;
     for (const u of us) this.goHome(u);
     const { att, def } = this.ticket;
     this.say('air:swept', null, `${def.human ? 'None of your fighters' : `No ${att.human ? 'enemy' : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? 'your' : `the ${att.adj}`} fighters turn for home.`, { side: 'att' });
+  }
+
+  /**
+   * A raid that has bombed is ahead or behind as it stands, the chance says the other side will have it, and a defender
+   * with fight left for bombers comes on behind it, near enough to have a box before that is SKY.catch short of the raid's
+   * edge of the map: the battle waits for it. Until 26 December 2026 a minute on the rules' clock without contact ended
+   * the battle with such a group a few kilometers behind the raid: 50 fighters over Zhitomir that had taken off as the
+   * bombs fell never fired, and a raid at 1 in 20 was a decisive victory (the air battle tester; 6 of 2,300 raids). Where
+   * they could change nothing, one raid in twenty, nobody waits minutes for them: the raid's losses are 1 in 100 lower.
+   */
+  private closing(): boolean {
+    const boxes = this.units.filter((b) => b.side === 'att' && b.air === 'bmr' && flying(b) && b.y > SKY.catch && this.place.law.most * b.n0 > b.n0 - b.n);
+    if (!boxes.length || !this.onBoxes) return false;
+    return this.units.some((u) => u.side === 'def' && u.air === 'ftr' && flying(u) && !away(u) && u.job.do === 'intercept' && u.kit.bmr > SKY.spent * u.kit0 * this.onBoxes
+      && boxes.some((b) => dist(u.x, u.y, b.x, SKY.catch) / SKY.speed.ftr <= (b.y - SKY.catch) / SKY.speed.bmr))
+      && (this.score().ratio >= 1) !== (this.staffChance() >= 0.5);
   }
 
   private end(dt: number): void {
@@ -2991,7 +3039,7 @@ export class AirSim implements BattleSim<AirUnit> {
     if (this.t >= this.ticket.limit) return this.finish('time');
     const over = this.winding();
     if (over) this.sweptHome();
-    this.quietFor = over ? this.quietFor + dt : 0;
+    this.quietFor = over && !this.closing() ? this.quietFor + dt : 0;
     if (this.quietFor >= SKY.quiet) this.finish('objective');
   }
 
@@ -3222,7 +3270,7 @@ export class AirSim implements BattleSim<AirUnit> {
    * fighters now, as the campaign weighs them, times the passes left over the passes a group flies): those of a group on
    * its passes, or of an escort that will go down once its bombers have bombed; none for one held up, gone home or done.
    * With the strafers' rule, each in proportion to the fight it carries (carries): the pass under way at the share it
-   * began with, the passes not yet begun at what it carries now.
+   * began with, the passes not yet begun at what it should carry by then (carriesThen).
    */
   private passesAhead(u: AirUnit): number {
     if (!this.willStrafe(u)) return 0;
@@ -3230,7 +3278,7 @@ export class AirSim implements BattleSim<AirUnit> {
     // (One that carries none now is owed nothing ahead, as round six had it: at its go-down, or between its passes, it
     // turns for home. willStrafe no longer reads the share: it is judged at the go-down, 19:09Z item 2.)
     if (this.troops!.law.reach && !(this.carries(u) > 0)) return 0;
-    if (this.troops!.law.reach) return (u.n * reachOf(u) * (this.carries(u) * (S.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0))) / S.passes;
+    if (this.troops!.law.reach) return (u.n * reachOf(u) * (this.carriesThen(u) * (S.passes - (s?.done ?? 0) - (s?.run ? 1 : 0)) + (s?.run ? s.k * (1 - s.p) : 0))) / S.passes;
     return (u.n * reachOf(u) * (S.passes - (s?.done ?? 0) - (s?.run ? s.p : 0))) / S.passes;
   }
 

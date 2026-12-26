@@ -114,7 +114,7 @@ export function twoOf(name: string, noun: string, adj = ''): string {
  * The nation word a line adds to a group's name, unless the name already says it ('Polish Navy', 'Royal Norwegian
  * Navy') or names another nation's ('US Ninth Air Force', whoever holds it): never two (ruling 5).
  */
-export const adjFor = (name: string, adj: string): string => (!adj || /^US /.test(name) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |'|$)`).test(name) ? '' : adj);
+export const adjFor = (name: string, adj: string): string => (!adj || /^US /.test(name) || new RegExp(`(^| )${adj.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |'|-|$)`).test(name) ? '' : adj);
 
 export const upFirst = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
