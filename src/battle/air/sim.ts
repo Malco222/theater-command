@@ -1955,10 +1955,17 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private tire(u: AirUnit): void {
     u.vig = u.kit0 > 0 ? (u.kit.ftr + u.kit.bmr) / u.kit0 : 1;
-    if ((u.vig < SKY.spent || this.follows(u)) && u.job.do !== 'home') {
-      u.job = { do: 'home' };
-      this.say('air:spent', u, told(this.called(u), '{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home.'));
-    }
+    if (u.job.do === 'home') return;
+    // (The air battle tester, 26 December 2026: a squadron that came up fresh to bombers it could hurt no more was told
+    // off as "out of ammunition", its guns full. That one says why it goes.)
+    if (u.vig < SKY.spent) this.spent(u, '{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home.');
+    else if (this.follows(u)) this.spent(u, '{N} can do no more against the bombers and [heads|head] for home.');
+  }
+
+  /** Its fight is over: a group turns for home, and says why. */
+  private spent(u: AirUnit, why: string): void {
+    u.job = { do: 'home' };
+    this.say('air:spent', u, told(this.called(u), why));
   }
 
   /**

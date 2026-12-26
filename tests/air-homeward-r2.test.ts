@@ -69,6 +69,24 @@ describe('the way home of an air battle', () => {
     });
   }
 
+  it('a squadron that breaks off says why: fought out only when it is, else that it can do no more against the bombers', () => {
+    let out = 0, left = 0;
+    for (const [k, nat, name] of [[1, 'UK', 'Bremen'], [3, 'UK', 'Hesse'], [3, 'GER', 'Champagne']] as const) {
+      const s = raid(k, nat, name);
+      while (!s.over) {
+        s.step();
+        for (const e of s.view().events) {
+          if (e.what !== 'air:spent') continue;
+          const u = s.unit(e.unit!)!;
+          if (/ fought (itself|themselves) out /.test(e.text)) { out++; expect(u.vig, e.text).toBeLessThan(SKY.spent); }
+          else { left++; expect(e.text).toMatch(/ can do no more against the bombers and heads? for home\.$/); expect(u.vig, e.text).toBeGreaterThanOrEqual(SKY.spent); }
+        }
+      }
+    }
+    expect(out).toBeGreaterThan(0);
+    expect(left).toBeGreaterThan(0);
+  });
+
   it('while any bomber is still on its way in, a defender keeps what it has for that one', () => {
     const s = raid(1, 'UK', 'Bremen');
     let home = 0;

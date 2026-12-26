@@ -33,6 +33,7 @@ import { troopPlace } from './troops';
 import { acesOf, type AirAce } from './aces';
 import { airRules } from './rules';
 import { onBoard, stageOf, STAGES } from './stages';
+import { adjFor } from './names';
 import { airStyles, STYLES } from './styles';
 import type { AirOutcome, AirPlace } from './types';
 
@@ -231,6 +232,12 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
       const r = Math.hypot(p.x - ex, p.y - ey);
       if (r > 0 && r < far) [p.x, p.y] = clampBoard(ex + ((p.x - ex) * far) / r, ey + ((p.y - ey) * far) / r);
     }
+  }
+  // Two allies' groups of one name on a side (the air battle tester, 26 December 2026: British and Danish fighters over the
+  // Home Fleet flew as two cards "1st Fighter Group") are told with their country, on the cards and in every dispatch.
+  for (const forces of [att, def]) {
+    const same = forces.filter((f) => forces.some((x) => x.name === f.name && x.nat !== f.nat));
+    for (const f of same) f.name = [adjFor(f.name, g.nations[f.nat]?.adj ?? ''), f.name].filter(Boolean).join(' ');
   }
   const side = (n: string, forces: ForceTicket[], human: boolean): SideTicket => ({
     nat: n, adj: g.nations[n]?.adj ?? n, color: g.nations[n]?.color ?? '#888888', human, forces,

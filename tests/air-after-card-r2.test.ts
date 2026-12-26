@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { afterCard, bombsDid, LITTLE, reckoned, type FoughtAir } from '../src/campaign/airfought';
 import { planRaid, raidTargets } from '../src/campaign/airwar';
+import { createGame, setWar } from '../src/campaign/game';
 import { loadGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
 import type { AirReport, Game } from '../src/campaign/types';
 import { airRules } from '../src/battle/air/rules';
 import { AirSim } from '../src/battle/air/sim';
@@ -144,6 +146,21 @@ describe('what each side is told in the battle', () => {
     expect(s.called(u)).toBe(`American ${u.name}`);
     const other = s.units.find((x) => x.side === 'def' && x.corps !== f.corps);
     if (other) expect(s.called(other).startsWith('American ')).toBe(false);
+  });
+
+  it("two allies' groups of one name fly under their country's word, one nation's own as they are", () => {
+    const war = startOpen(createGame(7, 'GER'));
+    for (const w of ['UK', 'FRA']) setWar(war, 'GER', w);
+    for (const f of war.airFleets) if (f.nat === 'UK' || f.nat === 'FRA') f.name = '1st Fighter Group';
+    const field = war.airFleets.find((f) => f.nat === 'FRA' && f.ftr > 0 && f.ship === undefined)!.base;
+    for (const f of war.airFleets) if (f.nat === 'UK' && f.ftr > 0 && f.ship === undefined) f.base = field;
+    const flown = raidTargets(war, 'bomb', 'GER').map((t) => airTicket(war, 'bomb', t.id, planRaid(war, 'bomb', t.id, undefined, 'GER').picked, 'GER').ticket).filter((x) => !!x);
+    const nats = (x: typeof flown[number]): number => new Set(x!.def.forces.map((f) => f.nat)).size;
+    const both = flown.find((x) => nats(x) > 1)!, one = flown.find((x) => nats(x) === 1 && x!.def.forces.length > 1)!;
+    expect(both.def.forces.map((f) => f.name)).toEqual(both.def.forces.map((f) => (f.nat === 'UK' ? 'British 1st Fighter Group' : 'French 1st Fighter Group')));
+    expect(one.def.forces.every((f) => f.name === '1st Fighter Group')).toBe(true);
+    const s = new AirSim(both), u = s.units.find((x) => x.side === 'def' && x.nat === 'FRA')!;
+    expect(s.called(u)).toMatch(/^French 1st Fighter Group/);
   });
 
   it('a raid\'s bombers that flew come back with the battle', () => {

@@ -171,7 +171,7 @@ namespace AirHudWords
 			{ "air:split", "go for the escort" },
 			{ "air:climb", "climb to get above the raid" },
 			{ "air:bounce", "dive to the attack" },
-			{ "air:spent", "have fought themselves out and turn for home" },
+			{ "air:spent", "have done all they can and head for home" },
 			{ "air:spent:plain", "are out of ammunition and heading home" },
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
