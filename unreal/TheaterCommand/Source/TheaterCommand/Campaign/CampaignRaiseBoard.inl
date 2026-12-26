@@ -668,8 +668,8 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	{
 		for (const FRaiseNeed& Need : Unit.Needs)
 		{
-			// (on the road's side only what no one but the player can give: a wider call-up of his people)
-			if (Need.bOk == bOk && (!bRoad || (!bOk && Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())))
+			// (on the road's side only what no one but the player can give: a wider call-up of his people, or more money for one that is forming)
+			if (Need.bOk == bOk && (!bRoad || (Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())))
 			{
 				Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step && !bRoad)];
 			}

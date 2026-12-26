@@ -60,6 +60,8 @@ export interface Wish {
   lent?: { of: string; tech: string; turn: number }[];
   /** The force it is a part of, by its number, and that force's name inside a sentence (forces.ts). None for a unit he asked for by itself. */
   force?: number; group?: string;
+  /** It came, and has a card of its own on the screen (newHere). Without it the month's report names it among what was delivered. */
+  card?: true;
 }
 
 export const wishOn = (g: Game): boolean => g.flags.open === 1 && g.flags['wish:on'] === 1;
@@ -68,7 +70,10 @@ export const wishOn = (g: Game): boolean => g.flags.open === 1 && g.flags['wish:
 export function setWish(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1 || (!g.human && g.flags.seat === undefined)) return false;
   if (on) g.flags['wish:on'] = 1;
-  else { delete g.flags['wish:on']; delete g.wishes; delete g.forces; }
+  else {
+    delete g.flags['wish:on']; delete g.wishes; delete g.forces;
+    for (const k of Object.keys(g.flags)) if (k.startsWith('here:')) delete g.flags[k]; // (newHere)
+  }
   return true;
 }
 
@@ -473,6 +478,23 @@ export function orderLost(g: Game, nat: string, id: number): void {
 }
 /** The units he asked for by themselves that came as this month opened. (A force is told of once, when the last of it is here: forces.ts forcesCame.) */
 export const wishesCame = (g: Game, nat: string | null): Wish[] => wishesOf(g, nat).filter((w) => w.came === g.turn && w.force === undefined);
+/**
+ * (The playtest of whole campaigns, 26 December 2026: YOUR BREAKTHROUGH FORCE IS READY filled the screen 204 times in 45
+ * wars, twelve times in one German war of thirty months.) A card stops the war, so it is kept for the first of its kind:
+ * which of these, a way of fighting ('force:break') or a unit ('corps:arm'), he has had no card for in this war. Those
+ * are written down as told.
+ */
+export function newHere(g: Game, nat: string, keys: string[]): string[] {
+  const mine = [...new Set(keys)].filter((k) => g.flags[`here:${nat}:${k}`] === undefined);
+  for (const k of mine) g.flags[`here:${nat}:${k}`] = g.turn;
+  return mine;
+}
+/** Six turns on the slip: there are few of them in a war, and the day one is handed over keeps its card, by itself or in a force. */
+export const ALWAYS = ['ship:bb', 'ship:cv'];
+/** As a month opens: which of the units he asked for by themselves have a card. */
+export function wishCards(g: Game, nat: string): void {
+  for (const w of wishesCame(g, nat)) if (newHere(g, nat, [w.key]).length || ALWAYS.includes(w.key)) w.card = true;
+}
 /** The wish an order on the queue was placed for, if any: taking the order back ends it. */
 export const wishOfOrder = (g: Game, nat: string | null, id: number): Wish | undefined => wishesOf(g, nat).find((w) => w.came === undefined && (w.order === id || !!w.works?.includes(id)));
 
