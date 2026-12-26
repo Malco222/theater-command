@@ -16,7 +16,7 @@ import { landingPath, landingRisk, seaReading } from './navy';
 import { HISTORY } from './history';
 import { majorsOf } from './diplomacy';
 import { allied, atWar, headline, setWar } from './game';
-import { loadGame, saveGame } from './save';
+import { copyGame } from './save';
 import { SANDBOX, claimKeys, dealtClaim, dealtClaims, mapStrength, matches, noScript, rivalOn, scriptDraw, type DealtClaim } from './noscript';
 import { pinQuarrel } from './sandgoals';
 import { claimAims } from './parley';
@@ -113,7 +113,7 @@ function crossings(g: Game, x: string, me: string, shores: Region[]): Map<number
   const out = new Map<number, Region>();
   const near = homeReach(g, x, shores);
   if (!near.length) return out;
-  const w = loadGame(saveGame(g));
+  const w = copyGame(g);
   if (!w) return out;
   setWar(w, x, me);
   const most = OPEN.descent.risk;

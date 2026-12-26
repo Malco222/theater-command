@@ -67,6 +67,7 @@
  */
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
+import { lookAt } from './look';
 import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, moveCost, placeName, roomForAll } from './game';
 import { blocked, blockedStill, crossingOf, noCrossing, riverName, type Crossing } from './rivers';
 import { SEA_DANGER, SEA_WAIT, countMonths, seaMarchTo, seaMarchWords, seaShut, type SeaMarch } from './seamarch';
@@ -120,6 +121,11 @@ const standing = (c: Corps): number => hashString([c.reg, c.ap, c.fought, c.digs
  * cheapest way. `mended`: as it would be with every bridge standing.
  */
 export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean, mended = false): Map<number, { cost: number; prev: number }> {
+  // (Speed, 26 December 2026: kept while a look at the war lasts, as turn.ts `reach` is. Nobody writes into it.)
+  const L = shut ? null : lookAt(g);
+  return L ? L.onceOf(c, `${mended ? 'far mended' : 'far'} ${c.reg}`, () => farNow(g, c, undefined, mended)) : farNow(g, c, shut, mended);
+}
+function farNow(g: Game, c: Corps, shut?: (id: number) => boolean, mended = false): Map<number, { cost: number; prev: number }> {
   // (`shut`: provinces the road may not use, for a march that looks for a way round the ones that are full.)
   const out = new Map<number, { cost: number; prev: number }>();
   out.set(c.reg, { cost: 0, prev: -1 });
@@ -132,11 +138,12 @@ export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean, men
     done.add(a);
     const ca = out.get(a)!.cost;
     for (const j of g.regions[a].nb) {
-      if (done.has(j) || !friendlyTo(g, c, j) || shut?.(j)) continue;
+      if (done.has(j)) continue;
+      const old = out.get(j);
+      if ((old && old.cost <= ca + 1) || !friendlyTo(g, c, j) || shut?.(j)) continue;
       const r = g.regions[j];
       if (mended ? blockedStill(g, c, r, a) : blocked(g, c, r, a)) continue;
       const step = Math.max(1, moveCost(g, c, r, a));
-      const old = out.get(j);
       if (old && old.cost <= ca + step) continue;
       out.set(j, { cost: ca + step, prev: a });
       open.push(j);
@@ -187,14 +194,18 @@ function marchLeg(g: Game, c: Corps, road: number[]): number[] {
 function hopsTo(g: Game, asked: Iterable<number>): Int32Array {
   const n = g.regions.length;
   const hops = new Int32Array(n).fill(1 << 30);
-  // (the roads as they are walked, read backwards from the places asked about: `nb` is not taken to run both ways)
-  const back: number[][] = Array.from({ length: n }, () => []);
-  for (const r of g.regions) for (const j of r.nb) back[j]?.push(r.id);
+  // (the roads as they are walked, read backwards from the places asked about: `nb` is not taken to run both ways. Those
+  // that lead to a province lie side by side in `back`, from `at` of it to `at` of the next.)
+  const at = new Int32Array(n + 2);
+  for (const r of g.regions) for (const j of r.nb) if (j >= 0 && j < n) at[j + 2]++;
+  for (let i = 2; i < n + 2; i++) at[i] += at[i - 1];
+  const back = new Int32Array(at[n + 1]);
+  for (const r of g.regions) for (const j of r.nb) if (j >= 0 && j < n) back[at[j + 1]++] = r.id;
   let open: number[] = [];
   for (const id of asked) if (id >= 0 && id < n && hops[id] !== 0) { hops[id] = 0; open.push(id); }
   for (let d = 1; open.length; d++) {
     const next: number[] = [];
-    for (const a of open) for (const j of back[a]) if (hops[j] > d) { hops[j] = d; next.push(j); }
+    for (const a of open) for (let i = at[a]; i < at[a + 1]; i++) { const j = back[i]; if (hops[j] > d) { hops[j] = d; next.push(j); } }
     open = next;
   }
   return hops;

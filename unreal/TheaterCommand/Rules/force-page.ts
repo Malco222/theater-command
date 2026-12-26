@@ -32,6 +32,8 @@ export interface ForceRow {
   less: string; more: string;
   /** Another unit of his that can play the same part, and the press that puts it in; '' where there is none. */
   swap: string; swapAct: string;
+  /** "Aug 1940" where that other unit cannot be ordered today: it is offered with its month, like every unit of the card. '' where it can. */
+  swapWhen: string;
   /** How many of them are here, and what is being done for the next. */
   here: number; step: string;
 }
@@ -122,6 +124,7 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
   const { picks, say, list, mine, dry } = drafted(s, plan, board.units, money, gain, book);
   if (!picks.length) return null;
   const p = book.together(list.map((x) => x.u)), G = book.going.length, day = (k: number): number => p.roads[G + k].ready;
+  const monthOf = (wait: number): string => (wait >= FAR ? 'no date yet' : span([s.turn + wait]));
   const rows = picks.map((x): ForceRow => {
     const mineAt = list.flatMap((y, k) => (y.x === x ? [k] : [])), days = mineAt.map(day), last = days.length ? Math.max(...days) : x.u.state === 'ready' ? x.u.turns : book.offer(x.u).ready, lost = last >= FAR;
     const room = x.n < mostOf(x.u) && list.length < FORCES.all, swap = up ? nextOf(x) : null;
@@ -129,7 +132,7 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
       part: x.part.id, id: x.u.id, own: x.u.own, key: x.u.key, name: wholeName(x.u), why: x.part.why, n: x.n, cost: x.n * shown(x.u.cost), turns: Math.min(FAR, last),
       ready: lost ? '' : days.length ? span(days.map((d) => s.turn + d)) : span([s.turn + last]), state: lost ? 'never' : !x.n ? 'out' : mineAt.every((k) => p.at[G + k] === 0 && x.u.state === 'ready') ? 'now' : 'later',
       less: up && x.n > 0 ? `force:set:${plan}:${x.part.id}:${x.n - 1}` : '', more: up && room ? `force:set:${plan}:${x.part.id}:${x.n + 1}` : '', here: 0, step: '',
-      swap: swap ? saidName(wholeName(swap)) : '', swapAct: swap ? `force:swap:${plan}:${x.part.id}` : '',
+      swap: swap ? saidName(wholeName(swap)) : '', swapAct: swap ? `force:swap:${plan}:${x.part.id}` : '', swapWhen: swap && swap.state !== 'ready' ? monthOf(book.offer(swap).ready) : '',
     };
   });
   const n = list.length, days = list.map((_, k) => day(k)), far = Math.max(0, ...days), now = list.filter((x, k) => p.at[G + k] === 0 && x.u.state === 'ready').length;
@@ -173,7 +176,7 @@ function rowsUnder(s: Game, f: Force, board: RaiseBoard | null, book: WishBook, 
     const c = u && next ? wishCard(s, u, { ...book, on: [{ ...next, force: undefined }], roadOf: () => book.roadOf(next), dueOf: () => book.dueOf(next), before: () => book.before(next), behind: () => 0 }, gain, true, '') : null;
     return {
       part: part?.id ?? key, id: u?.id ?? '', own: u?.own ?? false, key: u?.key ?? '', name: list[0].name, why: part?.why ?? '', n: list.length, cost: 0, turns: Math.min(FAR, last - s.turn), ready: !open.length ? '' : last - s.turn >= FAR ? '' : span(days),
-      state: !open.length ? 'here' : next ? (last - s.turn >= FAR ? 'never' : 'step') : 'built', less: '', more: '', swap: '', swapAct: '', here, step: !open.length ? 'Here' : next ? c?.step ?? '' : builtWords(s, open),
+      state: !open.length ? 'here' : next ? (last - s.turn >= FAR ? 'never' : 'step') : 'built', less: '', more: '', swap: '', swapAct: '', swapWhen: '', here, step: !open.length ? 'Here' : next ? c?.step ?? '' : builtWords(s, open),
     };
   });
 }

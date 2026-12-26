@@ -840,6 +840,9 @@ int main(int Argc, char** Argv)
 			{
 				const double TD = Toward(RgbAt(Lb, P), RgbAt(Ld, P), SoilAt(Me, P, 0.0));
 				const double TW = Toward(RgbAt(Lw, P), RgbAt(Lt, P), SoilAt(Me, P, 1.0));
+				// (a paint that is its soil's own colour, dry or soaked, shows no mud and says nothing: the Americans' darker packs
+				// are wet mud's own in the rain)
+				if (std::isnan(TD) || std::isnan(TW)) continue;
 				const bool bHigh = Me.At[P * 3 + 2] > 0.62f;
 				if (TD > 0.2) { ++OverDry; HighDry += bHigh ? 1 : 0; }
 				if (TW > 0.2) { ++OverWet; HighWet += bHigh ? 1 : 0; }

@@ -132,6 +132,7 @@ namespace
 		Show.SetFallLooks(true);
 		Show.SetShipFlak(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		if (How != As::Untold) Show.SetEngineSpent(How == As::On);
 		const std::shared_ptr<const AirGround::BoardLand> Land =

@@ -80,7 +80,7 @@ namespace
 	struct Looked
 	{
 		AirRoam::Take Of = AirRoam::Take::None;
-		int Plane = -1;
+		int Plane = -1, Other = -1;
 		double At = 0.0, Real = 0.0, Empty = 0.0, EmptyLong = 0.0, Out = 0.0, Large = 0.0, Small = 1e9, Turned = 0.0, Near = 1e9, Many = 0.0, Off = 0.0;
 		double Speck = 0.0, SpeckLong = 0.0, Biggest = 0.0; // (real seconds with nobody in it as large as SpeckPx, the longest on end; how large the largest in it was on the average)
 		double Home = 0.0;   // (how long his own picture had stood before it, real seconds)
@@ -119,6 +119,7 @@ namespace
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		Show.SetBail(true);
@@ -233,6 +234,7 @@ namespace
 				Looked New;
 				New.Of = Roam.Of();
 				New.Plane = Roam.All.back().Plane;
+				New.Other = Roam.All.back().Other;
 				New.At = Show.AirNow();
 				New.Home = HomeWas;
 				Out.Shots.push_back(New);
@@ -255,9 +257,11 @@ namespace
 					const double Z = D.Dot(F);
 					const double Edge = Z > 5.0 ? std::max(std::fabs(D.Dot(R)) / (Z * Half), std::fabs(D.Dot(U)) / (Z * Half * 9.0 / 16.0)) : 9.0;
 					const double Pixels = Z > 5.0 ? P.Span * 1920.0 / (2.0 * Half * Z) : 0.0;
+					// (of two seen from the side, either: as they part, or where one of them is hit, one flies out of it)
+					bHer = bHer || (It.Of == AirRoam::Take::Pair && P.Key == It.Other && Edge < 1.0);
 					if (P.Key == It.Plane)
 					{
-						bHer = Edge < 1.0;
+						bHer = bHer || Edge < 1.0;
 						bFlies = !P.bFalling;
 						bThere = true;
 						It.Off = std::max(It.Off, std::min(Edge, 9.0));
@@ -327,7 +331,7 @@ namespace
 			Empty += It.Empty;
 			if (It.EmptyLong > EmptyLong) Worst = Said(" at air %.1f s", It.At) + ", " + AirRoam::Name(It.Of);
 			EmptyLong = std::max(EmptyLong, It.EmptyLong);
-			Lost = std::max(Lost, It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Chase ? It.Out : It.Of == AirRoam::Take::Pair ? It.Out - 0.6 : 0.0); // (of two that part, one is left)
+			Lost = std::max(Lost, It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Chase || It.Of == AirRoam::Take::Pair ? It.Out : 0.0);
 			Turned = std::max(Turned, It.Turned);
 			Near = std::min(Near, It.Near);
 			if (bList)

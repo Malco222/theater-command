@@ -1,7 +1,7 @@
 // EVERY MONTH: what the player says once about his towns and need not press again (25 December 2026).
 //
 // Seven countries played 24 months each by a plain player (the thread "Keep the campaign fixes coming"): the two rows
-// that came back most were TOWNS ARE WORTH BUILDING IN, in seven to nine months of ten, and TOWNS DAMAGED, in five of
+// that came back most were TOWNS ARE WORTH BUILDING IN (YOU CAN PAY FOR n BUILDINGS since 26 December), in seven to nine months of ten, and TOWNS DAMAGED, in five of
 // ten, each the same one press on a page behind it. Handing the desk Towns and trade to the staff ends both, and hands
 // it his trade agreements too. These two orders are the presses themselves, given once: as his month opens the staff
 // orders its building plan and repairs what is damaged, until he stops it. They stand on YOUR STAFF beside SEND THEM UP

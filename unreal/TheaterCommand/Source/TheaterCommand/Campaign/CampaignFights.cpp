@@ -78,6 +78,7 @@ namespace
 	constexpr double ShellFlies = 0.13; // seconds a tank's shell is on its way
 	constexpr double ShotAges = 1.6; // and how much faster than a big shell's its small burst is gone
 	constexpr double SweepLasts = 0.9; // seconds until what is cleared away is gone
+	constexpr double SmokeDrifts = 4.0; // and until the smoke that hung over it has drifted off
 	double StillThere(double Time, double SweptAt) // (how much there is still of it)
 	{
 		return 1.0 - Fight::Smooth(SweptAt, SweptAt + SweepLasts, Time);
@@ -802,7 +803,7 @@ void ACampaignMapActor::SweepFight(FTheaterFight& Now, double Time)
 			if (Shell.bFire && Shell.At <= Time)
 			{
 				const FVector Place = ShellPlace(Now, Shell, Its);
-				if (IsUnder(Place, 1.6 * Its)) { Now.PutOutAt[K] = From; }
+				if (IsUnder(Place, 4.0 * Its)) { Now.PutOutAt[K] = From; } // (one close behind a tank reads as the tank's own fire)
 			}
 		}
 	}
@@ -1207,21 +1208,25 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			}
 		});
 	};
-	auto Burn = [&](const FVector& At, double Age, uint32 Own, double Flames, double Smokes, double Still)
+	auto Burn = [&](const FVector& At, double Age, uint32 Own, double Flames, double Smokes, double SweptAt)
 	{
-		const float Strong = static_cast<float>(Shape::FireAt(Age) * Still);
-		if (Age < 0.0 || Strong <= 0.01f)
+		// (where the ground is cleared for those who come to stand there the flames die at once, but the smoke that had risen drifts off by itself)
+		const double Out = FMath::Max(Brush.Now - SweptAt, 0.0);
+		const float Strong = static_cast<float>(Shape::FireAt(Age)), Still = static_cast<float>(StillThere(Brush.Now, SweptAt));
+		const float Hangs = Strong * static_cast<float>(1.0 - Fight::Smooth(0.0, SmokeDrifts, Out));
+		TheaterMapSmoke::FPlume Smoke = TheaterMapSmoke::Burning();
+		Smoke.Count = bTop ? 7 : 14;
+		Smoke.Out = Out;
+		if (Age < 0.0 || Hangs <= 0.01f)
 		{
 			return;
 		}
 		Brush.NewHeap(At + FVector(0.0, 0.0, 0.1 * Flames)); // (over what the burst itself threw up)
-		if (!bTop)
+		if (!bTop && Strong * Still > 0.01f)
 		{
-			Brush.Blaze(At, static_cast<int32>(Own % 9973u), Flames, Strong);
+			Brush.Blaze(At, static_cast<int32>(Own % 9973u), Flames, Strong * Still);
 		}
-		TheaterMapSmoke::FPlume Smoke = TheaterMapSmoke::Burning();
-		Smoke.Count = bTop ? 7 : 14;
-		Brush.Fume(At + FVector(0.0, 0.0, 0.75 * Flames), static_cast<int32>(Own % 9973u), Smokes, Smoke, Strong, 1.3 * U * Age, 0.55f * Brush.Moon * Strong * static_cast<float>(Shape::Flickers(Brush.Now, Own % 97u)));
+		Brush.Fume(At + FVector(0.0, 0.0, 0.75 * Flames), static_cast<int32>(Own % 9973u), Smokes, Smoke, Hangs, 1.3 * U * Age, 0.55f * Brush.Moon * Strong * Still * static_cast<float>(Shape::Flickers(Brush.Now, Own % 97u)));
 	};
 	for (const TSharedPtr<FTheaterFight>& Kept : Fights)
 	{
@@ -1259,7 +1264,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			Burst(At, Age, Own, 2.5 * Metre * Shell.Size);
 			if (Shell.bFire)
 			{
-				Burn(At, Age, Own, 0.62 * Metre * Shell.Size, 1.15 * Metre * Shell.Size, Now.PutOutAt.IsValidIndex(static_cast<int32>(K)) ? StillThere(Time, Now.PutOutAt[static_cast<int32>(K)]) : 1.0);
+				Burn(At, Age, Own, 0.62 * Metre * Shell.Size, 1.15 * Metre * Shell.Size, Now.Began + (Now.PutOutAt.IsValidIndex(static_cast<int32>(K)) ? Now.PutOutAt[static_cast<int32>(K)] : 1e9));
 			}
 		}
 		if (Now.Bodies.Num() == 0)
@@ -1279,20 +1284,13 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			const bool bBurns = Fight::IsVehicle(One.What) || One.What == EWhat::Gun;
 			if (bBurns && Body.bStruck)
 			{
-				// (what it threw up hangs there, also when the wreck itself is cleared away)
+				// (what it threw up hangs there, and the smoke of its fire, also when the wreck itself is cleared away)
 				Burst(Body.Struck + Turned + FVector(0.0, 0.0, 0.8 * Body.Metre), Age, One.Own, 1.9 * Body.Metre);
+				Burn(Body.Struck + Turned + FVector(0.0, 0.0, 1.2 * Body.Metre), Age, One.Own, 0.75 * Body.Metre, 1.35 * Body.Metre, Now.Began + Body.SweptAt);
 			}
-			if (!Body.bShown)
+			else if (Body.bShown && !bBurns && Age < 1.4 && bClose)
 			{
-				continue;
-			}
-			const FVector At = Body.At + Turned;
-			if (bBurns)
-			{
-				Burn(At + FVector(0.0, 0.0, 1.2 * Body.Metre), Age, One.Own, 0.75 * Body.Metre, 1.35 * Body.Metre, StillThere(Time, Body.SweptAt));
-			}
-			else if (Age < 1.4 && bClose)
-			{
+				const FVector At = Body.At + Turned;
 				Brush.NewHeap(At);
 				Brush.Lump(At + FVector(0.0, 0.0, (0.4 + 0.7 * Age) * Body.Metre), (0.5 + 0.9 * Age) * Body.Metre, FLinearColor(0.30f, 0.25f, 0.19f), 0.55f * static_cast<float>(FMath::Square(1.0 - Age / 1.4)), 0.3 + 0.5 * Age, One.Own);
 			}

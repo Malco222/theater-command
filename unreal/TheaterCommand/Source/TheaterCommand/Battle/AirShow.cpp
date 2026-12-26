@@ -610,6 +610,7 @@ namespace AirShow
 
 	void Show::FlyOn(double Till)
 	{
+		bFlownOn = true;
 		for (int Made = 0; Made < 240 && !Views.empty() && Views.back().T < Till - 1e-9; ++Made)
 		{
 			// (the way each flew: from the view that is most of a battle second older, its places being told to the decimetre)
@@ -3004,6 +3005,14 @@ namespace AirShow
 		return DueAllOn(Id, G.Id) > 0;
 	}
 
+	bool Show::FliesOut(const Craft& C) const
+	{
+		// (SetPassFire: going in on a box of bombers, or breaking from it, with some of it still flying)
+		if (!bPassFire || bFlownOn || !(C.Step == Phase::Run || C.Step == Phase::Break) || !HitRunAt(C.TargetGroup)) return false;
+		const auto Left = Alive.find(C.TargetGroup);
+		return Left != Alive.end() && Left->second > 0;
+	}
+
 	// ---------------------------------------------------------------------------------------------------------------
 	// The fighter pilots (the air battles thread, 20 November; Brian on the Bremen film: "lets work on the ai for the
 	// fighter pilots. they were kinda just flying around doing nothing"; "lets make this super realistic and
@@ -3557,6 +3566,9 @@ namespace AirShow
 		for (Craft* L : Leaders)
 		{
 			const int K = IndexOf(L->TargetGroup);
+			// (SetPassFire: one going in on a box the group's harm has just left, or breaking from it, flies that pass out
+			// before he is given another)
+			if (K < 0 && FliesOut(*L)) continue;
 			if (K < 0) Free.push_back(L);
 			else Marks[static_cast<size_t>(K)].Have++;
 		}
@@ -3840,6 +3852,12 @@ namespace AirShow
 		// enemy at all.
 		bool bMay = false;
 		for (const Fire& F : G.Firing) if (F.On == T.Group && F.Rate > 0.0) bMay = true;
+		// (SetPassFire: or on his pass at a box his group is still in its fight with, or on his leader's wing going in on it, or
+		// behind a fighter of the group his is fighting, the harm the battle deals there all dealt: with rounds left he fires,
+		// as any pilot with an enemy in his sights, and since nothing is owed his rounds go by, as in every burst that
+		// scores nothing)
+		if (!bMay && bPassFire && !bFlownOn && !C.bDry && G.Ammo > 0.0
+			&& (T.bFighter ? Fights(G, T.Group) : (C.Step == Phase::Run || C.Step == Phase::Wing) && HitRunAt(T.Group))) bMay = true;
 		const Vec Rel = T.P - C.P;
 		const double Dist = Len(Rel);
 		// A hit the battle has counted on this one is his to make, or his burst is making it: he flies his sight on to
@@ -3949,7 +3967,7 @@ namespace AirShow
 		if (!Pressing(C, G) && Answering(C, G, Dt)) return true;
 		if (C.bGuard && FlyGuard(C, G, Dt)) return true;
 		auto EIt = Now.find(C.TargetGroup);
-		if (EIt == Now.end() || !Fights(G, C.TargetGroup)) return false;
+		if (EIt == Now.end() || (!Fights(G, C.TargetGroup) && !FliesOut(C))) return false;
 		const Group& E = AsFlown(EIt->second); // (SetPressOn: the box where it is drawn)
 		// A box of bombers, or aircraft caught on the ground: passes. Fighters in the air: a fight.
 		const auto Up_ = Aloft.find(E.Id);
@@ -7910,6 +7928,15 @@ namespace AirShow
 		Release(Ev);
 	}
 
+	void Show::Spared(int Key)
+	{
+		// The one marked to go down flies on: another went for it, or the loss is of an aircraft no model stands for (one
+		// model stands for several). Its mark comes off. It used to stay on for the rest of the battle, and nobody fired by
+		// an aircraft that is about to fall, nor did its own gunners.
+		if (!bPassFire) return;
+		if (Craft* C = Find(Key)) if (Live(*C) && C->ShotOn == 0) C->FallDue = 1e18;
+	}
+
 	void Show::Release(const Event& E, int Victim, const Vec* Spot, bool bMayWait)
 	{
 		// An aircraft lost with no burst to bring it down (flak's, or one no gun came to bear on in its time), whose own
@@ -9473,6 +9500,7 @@ namespace AirShow
 			}
 			else Check.HitsStruck++;
 			Release(S.E, S.Victim, &S.Spot, false);
+			if (S.E.What == "air:lost") Spared(S.Victim);
 		}
 		Booked.erase(std::remove_if(Booked.begin(), Booked.end(), [](const Shot& S) { return S.bDone; }), Booked.end());
 		// (a moment is kept 8 s after its end, for a camera still on it)
@@ -11408,6 +11436,7 @@ namespace AirShow
 					Band& B = Bands[Done.E.Unit];
 					B.Pending = std::max(0, B.Pending - 1);
 					Release(Done.E, Done.Fell, nullptr, false);
+					Spared(Done.Fell);
 				}
 				else Release(Done.E);
 			}

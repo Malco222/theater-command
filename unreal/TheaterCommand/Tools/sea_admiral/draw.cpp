@@ -313,7 +313,9 @@ int main(int N, char** V)
 	}
 	else if (Moment.compare(0, 5, "after") == 0)
 	{
-		Fight(9999.0);
+		// ("next": left to his captains and lost, so the card has its one lesson, NEXT TIME)
+		if (Moment.find("next") != std::string::npos) { S.D.Press("begin"); Till(S, R, 9999.0); }
+		else Fight(9999.0);
 		for (int I = 0; I < 40; ++I) S.Frame(R, 0.05);
 	}
 	else if (Moment == "failed") { S.D.Failed(); }

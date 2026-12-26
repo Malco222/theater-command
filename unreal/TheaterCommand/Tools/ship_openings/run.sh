@@ -1,7 +1,8 @@
 #!/bin/bash
 # Where smoke can come out of a ship (ship_openings_test.cpp says what it holds) and how the game's hits send it there
 # (ship_looks_test.cpp, over Battle/ShipLooks.cpp itself and the stand-ins for the engine in shim/): built with g++ and clang++,
-# and with g++'s address and undefined-behaviour checkers, over the game's own table and the ships' models.
+# and with g++'s address and undefined-behaviour checkers, over the game's own table and the ships' models; and whether the
+# searchlights of Battle/ShipLamps.h stand where the models have them.
 # Usage: Tools/ship_openings/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -33,6 +34,8 @@ for WHAT in One Hit; do
 done
 NAMES=(openings_g++ openings_clang++ openings_checked looks_g++ looks_clang++ looks_checked)
 BAD=0
+echo "== find_lamps: the searchlights of Battle/ShipLamps.h"
+python3 -B "$HERE/find_lamps.py" --check || BAD=1
 for K in "${!NAMES[@]}"; do
   DONE=0
   wait "${JOBS[$K]}" || DONE=$?

@@ -3588,7 +3588,9 @@ namespace LandCrater
 		}
 		const double Apart = std::sqrt((LX - RX) * (LX - RX) + (LY - RY) * (LY - RY));
 		// (snow on a street takes her mark as it does anywhere)
-		const bool bWhite = Snow >= 0.5;
+		// (thin snow too: how much of it lies there she is told by the ground's own paint. Under half a cover her tracks were
+		// ladders of bare earth across white fields)
+		const bool bWhite = Snow >= 0.25;
 		const auto KindAt = [&](double X, double Y) { const Under On = Kind(X, Y); return On == Under::Street && bWhite ? Under::Earth : On; };
 		const Under Mid = KindAt(0.5 * (MX + PX), 0.5 * (MY + PY));
 		const Under Of[2] = { KindAt(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), KindAt(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };

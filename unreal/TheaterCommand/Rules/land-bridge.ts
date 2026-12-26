@@ -49,7 +49,8 @@
 //                                             there), land:smoke { units, x0, y0, x1, y1 } (smoke on call: men on foot lay
 //                                             a screen along that line); a refusal says why
 //                                             land:fallBack {} (all fall back, release 1.5: his whole army goes back behind
-//                                             the ground it drew up on, and the battle ends as his withdrawal; no orders after)
+//                                             the ground it drew up on, and the battle ends as his withdrawal; no orders after;
+//                                             land:end then has the rest fought out at once, unseen)
 //   TC.landFallBackWhy()                   -> { why }: why his army may not fall back now (null where it may)
 //                                             land:pursue and land:end (release 2, opts' pursue: true; the rules' sim.pursue,
 //                                             "After the break"): with pursue on an army's break does not end the battle.

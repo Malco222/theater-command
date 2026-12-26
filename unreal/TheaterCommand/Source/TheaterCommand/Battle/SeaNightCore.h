@@ -113,6 +113,8 @@ namespace SeaNight
 		bool bStruck = false;  // hit and going down, or burning (a convoy's sweep after an attack)
 		int Aim = -1;          // the ship her guns are laid on (her key), -1 none
 		double FiredAt = -1.0; // battle time her guns last fired, below 0 never
+		bool bOwnLamps = false; // OwnLamps is said (the scene, for a ship whose light burns: Night::Burns)
+		P3 OwnLamps[2];        // where her own searchlights stand as she is drawn now, to port and to starboard (Battle/ShipLamps)
 	};
 	struct PieceIn
 	{
@@ -195,6 +197,8 @@ namespace SeaNight
 		/** How strong the unlit shafts and glows are drawn: 1 at full night, less under a moon, 0 by day. */
 		double Glow() const { return bNight ? 1.0 - DayShare : 0.0; }
 		void Step(const Frame& F);
+		/** Whether a ship's light burned as of the last Step: hers alone need their OwnLamps before the next. */
+		bool Burns(int Key) const;
 		/** A picture run's skip, or the clock gone back: every beam out at once, nothing carried over. */
 		void Reset();
 		const std::vector<Beam>& Beams() const { return OutBeams; }
@@ -213,6 +217,7 @@ namespace SeaNight
 			Doing What = Doing::Searching;
 			bool bLit = false, bSweep = false;
 			int Target = -1, Episode = 0;
+			int Hand = -1;            // (which of her two lamps burns: 0 to port, 1 to starboard, -1 not yet chosen)
 			double Since = 0.0, Until = 0.0, OnAt = 0.0, OutAt = -1.0, NextTry = -1e9;
 			double LastFired = -1.0;  // (her guns' last firing seen)
 			double SwingFrom = 0.0;   // (radians off her target's bearing as it came on; a sweep's middle bearing)

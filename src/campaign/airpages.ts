@@ -198,8 +198,9 @@ function countrySections<T>(g: Game, all: T[], at: (t: T) => number, holderOf: (
   // (the sort is stable: among the enemy's own countries, and among the lands he holds, the nearest stays first)
   if (ownFirst) groups.sort((a, b) => Number(b.owner === b.holder) - Number(a.owner === a.holder));
   const name = (n: string): string => (g.nations[n]?.name ?? n).toUpperCase();
+  const by = (n: string): string => (g.nations[n] ? theName(g.nations[n]) : n).toUpperCase(); // ("HELD BY THE SOVIET UNION")
   return groups.map((x) => ({
-    heading: `${x.owner === x.holder ? name(x.owner) : `${name(x.owner)}, HELD BY ${name(x.holder)}`}  \u00B7  ${x.list.length} ${word}${x.list.length === 1 ? '' : 'S'}`,
+    heading: `${x.owner === x.holder ? name(x.owner) : `${name(x.owner)}, HELD BY ${by(x.holder)}`}  \u00B7  ${x.list.length} ${word}${x.list.length === 1 ? '' : 'S'}`,
     text: '', rows: x.list.map(row),
   }));
 }

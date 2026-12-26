@@ -66,6 +66,8 @@ namespace ShipCrew
 		{
 			const Place Up = Upright(M, On.Vertical());
 			Place Ahead { std::cos(Facing), std::sin(Facing), 0.0 };
+			// (with his seat on her side his feet point down it, each man's a little his own way)
+			if (M.State == Man::Is::OnSide) Ahead = { 0.5 * (Own(M.Seed, 43) - 0.5), M.Side * Up.Z, -M.Side * Up.Y };
 			Ahead = Plus(Ahead, Up, -Dot(Ahead, Up));
 			const double Len = Long(Ahead);
 			Ahead = Len > 1e-4 ? Place { Ahead.X / Len, Ahead.Y / Len, Ahead.Z / Len } : Place { 1.0, 0.0, 0.0 };
@@ -150,6 +152,7 @@ namespace ShipCrew
 		if (!Her || Of < 0 || static_cast<size_t>(Of) >= All.size()) return;
 		Aboard& New = Ships[Id];
 		New.Her = Her;
+		New.Id = Id;
 		New.Of = Of;
 		New.Seed = Seed | 1u;
 		New.bCruises = bStations;
@@ -331,7 +334,7 @@ namespace ShipCrew
 			for (size_t M = 0; M < Hands.size(); ++M)
 			{
 				const Man& One = Hands[M];
-				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::OnRope) continue;
+				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::OnRope || One.State == Man::Is::OnSide) continue;
 				Foreseen F;
 				F.Feet = MineOf(One, Her.How, F.Facing);
 				const bool bLow = One.Now == Move::SitDeck, bSits = One.Now == Move::Sit;
@@ -428,7 +431,9 @@ namespace ShipCrew
 			const int Side = Told->bQuick && Roll() < 0.5 ? -1 : Told->bQuick ? 1 : Told->Side >= 0 ? 1 : -1;
 			Place At;
 			uint32_t Whose = 0;
-			if (!Her.Men.TakeOver((Roll() - 0.5) * 0.9 * Her.Her->Long, Side, 0.3 * Her.Her->Long, At, Whose)) continue;
+			bool bSlides = false;
+			if (!Her.Men.TakeOver((Roll() - 0.5) * 0.9 * Her.Her->Long, Side, 0.3 * Her.Her->Long, At, Whose, &bSlides)) continue;
+			if (bSlides) continue; // (TakeWent: he drops into the sea from the end of it)
 			const Frame& On = Her.How.Under(At.X);
 			Drop(Her, At, On, Whose, static_cast<float>(0.955 + 0.09 * Own(Whose, 1)), Level(On.Way({ 0.0, static_cast<double>(Side), 0.0 }), { 1.0, 0.0, 0.0 }), true);
 		}
@@ -476,6 +481,29 @@ namespace ShipCrew
 			Her.Men.Step(To, Her.bFires, Her.How.Rest.Vertical(), &SeaOn, &Her.How, Her.Guns.empty() ? nullptr : &Her.Guns);
 			const size_t First = Water.size();
 			Overboard(Her, To);
+			for (const Went& W : Her.Men.TakeWent())
+			{
+				const Frame& On = Her.How.Under(W.At.X);
+				const bool bScenes = W.bScenes && !bOwnWater;
+				const size_t Were = Water.size();
+				Drop(Her, W.At, On, W.Seed, W.Tall, Level(On.Way({ 0.0, W.At.Y > 0.0 ? 1.0 : -1.0, 0.0 }), { 1.0, 0.0, 0.0 }), false);
+				if (Water.size() == Were)
+				{
+					if (bScenes) Her.InSea.push_back({ W.Seed, On.Point(W.At) });
+					continue;
+				}
+				// (as fast as he came down it, and lying as he did)
+				Loose& L = Water.back();
+				const Place Runs = On.Way(W.Goes);
+				const double Side = W.At.Y > 0.0 ? 1.0 : -1.0;
+				L.Goes = { Her.How.Goes.X * 0.8 + Runs.X, Her.How.Goes.Y * 0.8 + Runs.Y, Runs.Z };
+				L.Did = Move::Slip;
+				L.Over = 0.0;
+				L.Lay = On.Way(W.Steel);
+				L.Feet = On.Way({ 0.0, Side * W.Steel.Z, -Side * W.Steel.Y });
+				L.Rights = 1.0;
+				L.Scene = bScenes ? Her.Id : -1;
+			}
 			// (those who went while nobody looked are where they have got to since)
 			for (size_t K = First; To < Now - 1e-6 && K < Water.size(); ++K) Water[K].Since -= Now - To;
 			Her.Clock = To;
@@ -500,6 +528,7 @@ namespace ShipCrew
 				L.Since += Step;
 				L.DidSince += Step;
 				if (L.Over < 1.0) L.Over = std::min(1.0, L.Over + Step / 0.3);
+				L.Rights = std::max(0.0, L.Rights - Step / 0.45);
 				auto Do = [&L](Move What)
 				{
 					L.Did = L.Does;
@@ -514,6 +543,13 @@ namespace ShipCrew
 					L.Goes.Z -= Gravity * Step;
 					if (L.At.Z > L.SeaZ) continue;
 					L.At.Z = L.SeaZ;
+					if (L.Scene >= 0)
+					{
+						const auto Hers = Ships.find(L.Scene);
+						if (Hers != Ships.end()) Hers->second.InSea.push_back({ L.Seed, L.At });
+						L.Until = -1.0;
+						break;
+					}
 					if (Left < 0.5 && ShowsSplash(L.At)) Splashes.push_back(L.At); // (not one the clock has jumped past)
 					Do(Move::Plunge);
 					L.Over = 0.6;
@@ -767,7 +803,9 @@ namespace ShipCrew
 				const Frame& On = Her.How.Under(Mine.X);
 				// (a deck too steep to keep one's feet on: he goes down it and off her. And no way over from one of her halves to
 				// the other)
-				const bool bSlips = On.Up.Z < 0.64 && M.State != Man::Is::OnRope && Roll() < 7.0 * (0.70 - On.Up.Z) * std::min(Dt, 0.25);
+				bool bSlips = On.Up.Z < 0.64 && M.State != Man::Is::OnRope && M.State != Man::Is::OnSide && Roll() < 7.0 * (0.70 - On.Up.Z) * std::min(Dt, 0.25);
+				// (at the rail that has come up he goes over it instead, onto her side)
+				if (bSlips && Her.Men.OverSide(K)) bSlips = false;
 				const bool bGap = bSame && Her.How.bBroken && Her.bWas && Her.Was.bBroken && (Mine.X > Her.How.CutAt) != (Kept.Mine.X > Her.Was.CutAt);
 				if (bSlips || bGap)
 				{
@@ -806,6 +844,20 @@ namespace ShipCrew
 			Stance S;
 			S.At = L.At;
 			S.Ahead = { std::cos(L.Facing), std::sin(L.Facing), 0.0 };
+			if (L.Rights > 0.0)
+			{
+				const double W0 = L.Rights * L.Rights * (3.0 - 2.0 * L.Rights);
+				Place Up = Plus({ 0.0, 0.0, 1.0 - W0 }, L.Lay, W0), Feet = Plus({ S.Ahead.X * (1.0 - W0), S.Ahead.Y * (1.0 - W0), 0.0 }, L.Feet, W0);
+				const double A = std::max(1e-4, Long(Up));
+				Up = { Up.X / A, Up.Y / A, Up.Z / A };
+				Feet = Plus(Feet, Up, -Dot(Feet, Up));
+				const double B = Long(Feet);
+				if (B > 0.05)
+				{
+					S.Up = Up;
+					S.Ahead = { Feet.X / B, Feet.Y / B, Feet.Z / B };
+				}
+			}
 			S.Tall = L.Tall;
 			Shown(M, S.A, S.B, S.Share);
 			Put(Out, Count, L.Of, Job::Hand, L.Seed, true, false, S, L.bLast ? &L.Last : nullptr);
@@ -815,14 +867,41 @@ namespace ShipCrew
 		}
 	}
 
-	bool Fleet::GoesOver(int Id, double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed)
+	bool Fleet::GoesOver(int Id, double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed, bool& OutSlides)
 	{
+		OutSlides = false;
 		const auto It = Ships.find(Id);
 		if (It == Ships.end() || !It->second.bShown) return false;
 		Place At;
-		if (!It->second.Men.TakeOver(Along, Side, Reach, At, OutSeed)) return false;
+		if (!It->second.Men.TakeOver(Along, Side, Reach, At, OutSeed, &OutSlides)) return false;
 		OutAt = It->second.How.Under(At.X).Point(At);
 		return true;
+	}
+
+	Fleet::Slide Fleet::Slides(int Id, uint32_t Whose, Place& OutAt) const
+	{
+		const auto It = Ships.find(Id);
+		if (It == Ships.end()) return Slide::Nowhere;
+		const Aboard& Her = It->second;
+		for (const Man& M : Her.Men.Men())
+		{
+			if (M.Seed != Whose || M.State != Man::Is::OnSide) continue;
+			OutAt = Her.How.Under(M.At.X).Point(M.At);
+			return Slide::OnHer;
+		}
+		for (const Loose& L : Water)
+		{
+			if (L.Scene != Id || L.Seed != Whose) continue;
+			OutAt = L.At;
+			return Slide::OnHer;
+		}
+		for (const Aboard::Wet& W : Her.InSea)
+		{
+			if (W.Whose != Whose) continue;
+			OutAt = W.At;
+			return Slide::InSea;
+		}
+		return Slide::Nowhere;
 	}
 
 	bool Fleet::ShowsSplash(const Place& At) const

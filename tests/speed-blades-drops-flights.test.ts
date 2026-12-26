@@ -100,14 +100,14 @@ function fall(whole: boolean, costs: number, held: number, parts = 3): string {
   l.say("Whole look timing: 2 settings read; they take turns once a ground battle's field is laid");
   l.say(`Land battle: rain at 0.45, wind 2.6, 1.2 m/s, the drops wrapped round the eye on the graphics chip (M_LandFall): near 8 m box, 4147 of 9216 drops; 29804 showing in all; the meshes hold ${held} of 66231 drops (made for a strength up to ${held < 66231 ? '0.45' : '1.00'}${whole ? ', whole' : ''})`);
   l.wait(7);
-  l.say('Land battle: placed eye 00 from 20.0 s for 150 s: at 1375, 1487, 2.2 m up, looking at 1375, 1467');
+  l.say('Land battle: placed eye 00 from 20.0 s for 76 s: at 1375, 1487, 2.2 m up, looking at 1375, 1467');
   for (let w = 0; w < 48; w += 1) {
     const hidden = w % 2 === 1;
     if (hidden) l.say(`Speed probe: tc.Speed.ProbeHide "WeatherFall_" hid ${parts} parts (${parts} copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)`);
     l.wait(3);
     l.window(hidden ? 'hidden' : 'base', (whole ? 17 : 15) + own(w) - (hidden ? costs : 0), 6.1, 9.5);
   }
-  l.say('Land battle: placed eye 00 done at 170.0 s: 10 stills');
+  l.say('Land battle: placed eye 00 done at 96.0 s: 10 stills');
   return l.text();
 }
 
@@ -150,7 +150,7 @@ describe('single blades only near the eye, and only the drops that show: what th
       eyes.forEach((e, k) => {
         expect(e.length === 9 || e.length === 12, name).toBe(true);
         expect(e[1]).toBeLessThanOrEqual(180);
-        if (k) expect(e[0]).toBeGreaterThanOrEqual(eyes[k - 1][0] + eyes[k - 1][1] + 6);
+        if (k) expect(e[0]).toBeGreaterThanOrEqual(eyes[k - 1][0] + eyes[k - 1][1] + 4);
       });
     }
     // (the rice is priced standing and riding, from the same place; the cloud's fight of that ticket ends at second 263)
@@ -158,6 +158,8 @@ describe('single blades only near the eye, and only the drops that show: what th
     expect([stand.length, ride.length]).toEqual([9, 12]);
     expect(ride.slice(2, 4)).toEqual(stand.slice(2, 4));
     expect(ride[0] + ride[1]).toBeLessThan(263);
+    // (432 m at a tank's 16 km an hour are 96 real seconds, and a battle second lasts two of them)
+    expect(ride[1]).toBe(48);
     // (the corn pair's own two eyes, held longer)
     const pair = eyesOf('CORNEYES').split(',').map((e) => e.split('/').slice(2).join('/'));
     expect(eyesOf('CORNNEAREYES').split(',').map((e) => e.split('/').slice(2).join('/'))).toEqual(pair);

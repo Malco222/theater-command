@@ -192,9 +192,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect(cls('generals', '2 GENERALS HAVE NO COMMAND')).toBe('generals');
     expect(cls('research', 'A RESEARCH TEAM IS IDLE')).toBe('idle');
     expect(cls('arsenal', 'NOTHING IS ON ORDER')).toBe('order');
-    // (find 5 of the campaign playtest of 24 December 2026: the row counts only the towns worth building in)
-    expect(cls('page:home', '2 TOWNS ARE WORTH BUILDING IN')).toBe('towns');
-    expect(cls('page:home', 'A TOWN IS WORTH BUILDING IN')).toBe('towns');
+    // (find 5 of the campaign playtest of 24 December 2026: the row counts the buildings he can pay for, in the towns worth one)
+    expect(cls('page:home', 'YOU CAN PAY FOR 2 BUILDINGS')).toBe('towns');
+    expect(cls('page:home', 'YOU CAN PAY FOR A BUILDING')).toBe('towns');
     expect([quietRowClass({ k: 'arsenal', t: 'MONEY LIES IDLE', tip: '', sort: 'new' }).id, quietRowClass({ k: 'page:home', t: 'MONEY LIES IDLE', tip: '', sort: 'old' }).id]).toEqual(['money', 'money-old']);
     expect(cls('page:home', 'A TOWN HAS NOTHING QUEUED')).toBe('queue');
     expect(cls('page:goals', '2 DIVISIONS SHORT OF YOUR GOAL')).toBe('short');

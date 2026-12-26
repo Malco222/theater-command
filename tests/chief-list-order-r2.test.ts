@@ -69,10 +69,10 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(bare(before)[0]).toBe('GROUND YOU COULD TAKE THIS MONTH');
     // (The Pacific playtest of the same day, find J61: with a red row on the list, what only offers him something, here
     // the idle design teams and the towns that can build, stands after every other job.)
-    const offers = (t: string): boolean => /RESEARCH TEAMS|WORTH BUILDING IN$|^GROUND YOU/.test(t), jobs = bare(before);
+    const offers = (t: string): boolean => /RESEARCH TEAMS|^YOU CAN PAY FOR|^GROUND YOU/.test(t), jobs = bare(before);
     expect(jobs.filter(offers)).toHaveLength(3);
     expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
-    expect(after.at(-1)!.tip).toMatch(/2 research teams are idle \(RESEARCH\); \d+ towns are worth building in/);
+    expect(after.at(-1)!.tip).toMatch(/2 research teams are idle \(RESEARCH\); you can pay for \d+ buildings/);
     expect(after.some((r) => /NEXT AIM/.test(r.t))).toBe(false);
   }, 240000);
 
@@ -90,7 +90,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     const heap = rows.at(-1)!;
     // (Find A26: the empty offices of the cabinet are a third chore, once chores share a row; J61: a red row stands, so
     // the towns, an offer, are named last; A2: the towns counted are those the treasury pays for; find 5
-    // of the campaign playtest of the same day: and those worth building in.)
+    // of the campaign playtest of the same day: and what he can pay for.)
     // (Find 1 of the third playtest of 24 December 2026: three corps that wait behind the front are a chore too. So few take
     // no row from his next aim, as the first test shows, and share this one.)
     // (The sixth round of the same day: the ground he could take has a row of its own, so the idle design teams share too.)
@@ -98,7 +98,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(heap.tone).toBeUndefined();
     // Click to open what the first of them would open.
     expect(heap.k).toBe('page:moves');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 research teams are idle \(RESEARCH\); \d+ towns are worth building in \(BUILD\)\. Click to open the first\.$/);
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 research teams are idle \(RESEARCH\); you can pay for \d+ buildings \(BUILD\)\. Click to open the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);

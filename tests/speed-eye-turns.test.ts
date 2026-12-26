@@ -122,7 +122,7 @@ describe('the price of a row\'s parts inside one launch (speed-prints-vin, speed
     // (<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>/<lens>, as the game reads a placed eye)
     expect(n).toHaveLength(9);
     expect(battle.includes('placed eye %02d from %.1f s for %.0f s: at %.0f, %.0f, %.1f m up, looking at %.0f, %.0f')).toBe(true);
-    // (long enough for seven pairs of windows of 4.5 s, and within what the game lets an eye last)
+    // (long enough for seven pairs of windows of 4.5 s even were a battle second one real one, and within what the game lets an eye last)
     expect(n[1]).toBeGreaterThanOrEqual(60);
     expect(n[1]).toBeLessThanOrEqual(180);
     expect(Math.floor(n[1] / 4.5 / 2)).toBeGreaterThanOrEqual(7);
@@ -259,10 +259,10 @@ describe('the price of houses and walls in real stone and wood under two eyes (s
     const line = night.match(/^ +(stills=\$\(echo "\$eye" \| tr .+\)) # /m);
     expect(line).not.toBeNull();
     const count = (eye: string) => (spawnSync('bash', ['-c', `eye="$1"; ${line![1]}; echo "$stills"`, 'x', eye], { encoding: 'utf8' }).stdout as string).trim();
-    // (a still half a second into an eye and every 24 s after: three in 72 s)
-    expect(count(night.match(/^MARKSEYE="([\d.\/]+)"/m)![1])).toBe('3');
-    expect(count(eyes![1])).toBe('6');
-    expect(count('60/120/1375/1487/2.2/1375/1467/2/65')).toBe('5');
+    // (a still half a second into an eye and every 24 real seconds after: six in 72 battle seconds, which last twice as long)
+    expect(count(night.match(/^MARKSEYE="([\d.\/]+)"/m)![1])).toBe('6');
+    expect(count(eyes![1])).toBe('12');
+    expect(count('60/120/1375/1487/2.2/1375/1467/2/65')).toBe('10');
     expect(night).toContain('stills of the eye ($stills), heat at the end');
     // (and the probe's own line is shown with a long list of kinds cut to its first two, so its count stays inside the 200 letters kept)
     const cut = night.match(/\| (sed -E 's\/ProbeHide "[^']+') \| cut -c1-200 \| tail -2/);

@@ -52,7 +52,7 @@ describe('DISPATCHES: the last notices can be read again', () => {
     expect(open.indexOf('if (!IsDispatchLogStyle())')).toBeGreaterThan(0);
     expect(open.indexOf('if (!IsDispatchLogStyle())')).toBeLessThan(open.indexOf('EndNewsreel();'));
     expect(open).toMatch(/if \(Document\.bValid && Document\.Title == TEXT\("Dispatches"\)\)\s*\{\s*CloseDocument\(\);\s*return;/);
-    expect(hud).toContain('SlimRow(-1, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })');
+    expect(hud).toContain('SlimRow(3, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })');
     expect(hud).toContain('.Visibility_Lambda([]() { return ACampaignPlayerController::IsDispatchLogStyle() ? EVisibility::Visible : EVisibility::Collapsed; })');
   });
 

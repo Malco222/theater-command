@@ -522,6 +522,19 @@ function keptNow(g: Game, nat?: string, seen?: Uint8Array): Kept {
   };
 }
 
+/** How many provinces lie between a place and every other over the land, up to HELP_HOPS of them; -1 for one further off. */
+const HELP_HOPS = 24;
+function hopsAbout(g: Game, target: number): Int8Array {
+  const hops = new Int8Array(g.regions.length).fill(-1), q = [target];
+  hops[target] = 0;
+  for (let i = 0; i < q.length; i++) {
+    const d = hops[q[i]];
+    if (d >= HELP_HOPS) break;
+    for (const j of g.regions[q[i]].nb) if (hops[j] < 0) { hops[j] = d + 1; q.push(j); }
+  }
+  return hops;
+}
+
 function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails: Map<number, Set<number>>, walkIn = false, kept: Kept = keptNow(g), bares?: (h: Helper) => number): TownHelp | null {
   const t = g.regions[target];
   const mine = (id: number): boolean => allied(g, nat, g.regions[id].ctrl) && !g.regions[id].units.some((u) => !u.dead && atWar(g, u.nat, nat));
@@ -530,14 +543,8 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   // Hops over the land from the province, for the nearest armies by road. (24 since the cities version: the chart of
   // the Americas with its cities takes about twice the steps over the same ground, and the help from across the
   // continent, the army round Vancouver for Pittsburgh in Brian's December 1940, lies 14 steps off.)
-  const hops = new Map<number, number>([[target, 0]]);
-  const q = [target];
-  for (let i = 0; i < q.length; i++) {
-    const d = hops.get(q[i])!;
-    if (d >= 24) continue;
-    for (const j of g.regions[q[i]].nb) if (!hops.has(j)) { hops.set(j, d + 1); q.push(j); }
-  }
-  for (const h of all) h.hops = hops.get(h.region) ?? 99;
+  const hops = hopsAbout(g, target);
+  for (const h of all) h.hops = hops[h.region] < 0 ? 99 : hops[h.region];
   const near = [...all].sort((a, b) => a.hops - b.hops || a.region - b.region);
   type Best = { h: Helper; months: number; rail: boolean; to: number };
   let best: Best | null = null;

@@ -973,6 +973,11 @@ public:
 	void AnswerBegin(bool bBegin);
 	/** (The UI director's 84.3 check, item 6.) The door's BEGIN AS ... is up: Enter presses it, and it shows ENTER. */
 	bool CanBeginByKey() const { return Opening.bVisible && Opening.AskKind == 0 && Opening.Tab == 0 && Opening.Years.Num() > 0 && Opening.Nations.IsValidIndex(Opening.NationIndex); }
+	/**
+	 * Whether Enter is CONTINUE on the opening screen: a war is kept, the page of countries stands open and no country is
+	 * picked on it (then Enter is BEGIN AS ..., above). So the game goes on with the last war at one press after its start.
+	 */
+	bool CanContinueByKey() const { return Opening.bVisible && Opening.AskKind == 0 && Opening.Tab == 0 && !Opening.bCanReturn && !Opening.SavedLine.IsEmpty() && !Opening.Nations.IsValidIndex(Opening.NationIndex); }
 
 	/** Saves the campaign and shows the opening screen over it. */
 	void OpenMenu();

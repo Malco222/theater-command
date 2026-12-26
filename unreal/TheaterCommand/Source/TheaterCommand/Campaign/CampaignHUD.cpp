@@ -418,7 +418,7 @@ namespace
 	 * treasury on the date card's strip). (Release 2, tc.UI.MonthCard) 13 a snowflake, 14 rain on mud, 15 the sun (the
 	 * weather); 16 an oil drum, 17 a crate, 18 a helmet (the stores); 19 an officer's case (the staff); 20 a chevron up.
 	 * (Release 2, the BUILD screen) 41 a factory, 42 a flask, 43 an anchor, 44 a cross, 45 a padlock, 46 an aircraft, 47 a
-	 * shield, 48 an arrow through a line, 49 a warship, 50 a shore, 51 a plus.
+	 * shield, 48 an arrow through a line, 49 a warship, 50 a shore, 51 a plus. 55 field glasses (a war to watch).
 	 */
 	class SLineIcon : public SLeafWidget
 	{
@@ -687,6 +687,13 @@ namespace
 			case 54: // (the top bar's menu) a file with its tab, lying open: the wars that were kept
 				Line({ { 0.12, 0.8 }, { 0.12, 0.22 }, { 0.38, 0.22 }, { 0.46, 0.33 }, { 0.8, 0.33 }, { 0.8, 0.46 } });
 				Line({ { 0.12, 0.8 }, { 0.26, 0.46 }, { 0.92, 0.46 }, { 0.78, 0.8 }, { 0.12, 0.8 } });
+				break;
+			case 55: // (the opening screen) field glasses: a war to watch, with nobody to lead
+				Ring(0.29, 0.66, 0.2);
+				Ring(0.71, 0.66, 0.2);
+				Line({ { 0.1, 0.6 }, { 0.22, 0.24 }, { 0.38, 0.24 }, { 0.44, 0.52 } });
+				Line({ { 0.9, 0.6 }, { 0.78, 0.24 }, { 0.62, 0.24 }, { 0.56, 0.52 } });
+				Line({ { 0.41, 0.38 }, { 0.59, 0.38 } });
 				break;
 			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
 			{
@@ -6532,7 +6539,7 @@ namespace
 		}
 	}
 
-	/** (Ruling 141) The lamp on the door's FIRST COMMAND until the ten lessons are done: its light, round the button over it. */
+	/** (Ruling 141) The lamp on the door's first button (CONTINUE, or FIRST COMMAND where no war is kept): its light, round the button over it. */
 	class SLampGlow : public SLeafWidget
 	{
 	public:
@@ -7289,8 +7296,8 @@ namespace
 			ClearBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
 			PlainButton = MakeButtonStyle(CardFill, CardHover, Faint, 1.0f);
 			PlateButton = MakeButtonStyle(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), FLinearColor(0.35f, 0.22f, 0.08f, 0.16f), FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 1.0f);
-			// (Rules 84.3.3; ruling 141) FIRST COMMAND on the door: the kit's dark button, its brass-300 rim lit by the lamp
-			// until the ten lessons are done, then its plain brass-700 one.
+			// (Rules 84.3.3; ruling 141) The title band's buttons (MakeDoorButton): the kit's dark button, its brass-300 rim lit by
+			// the lamp on the one most players come for, a plain brass-700 one on the other.
 			FirstDoorLit = FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("2D241A"))), 5.0f, FLinearColor(FColor::FromHex(TEXT("E0B872"))), 1.5f);
 			FirstDoorPlain = FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("2D241A"))), 5.0f, FLinearColor(FColor::FromHex(TEXT("8A6B3B"))), 1.0f);
 			ChosenCard = MakeButtonStyle(FLinearColor(0.12f, 0.09f, 0.045f, 0.98f), FLinearColor(0.17f, 0.125f, 0.065f, 0.98f), BrightBrass, 2.0f);
@@ -9821,7 +9828,17 @@ namespace
 											+ SVerticalBox::Slot().AutoHeight()
 											[
 												SNew(STextBlock).Font(Font(TEXT("Bold"), 11, 240)).ColorAndOpacity(Brass)
-												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Title) : FText::GetEmpty(); })
+												.Text_Lambda([this]()
+												{
+													if (!Controller.IsValid())
+													{
+														return FText::GetEmpty();
+													}
+													// (BUILD counts its units in turns and says at its head that a turn is a month. Its CITIES count
+													// in months alone, so there that is one word more to explain.)
+													const FString& Title = Controller->GetPage().Title;
+													return FText::FromString(IsHomeBoard() && Controller->GetRaiseDesk().Tab == 1 ? Title.Replace(TEXT("  \u00B7  A TURN IS A MONTH"), TEXT("")) : Title);
+												})
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
@@ -10948,8 +10965,7 @@ namespace
 										]
 										// (Release 1.5.1; Brian, 24 November 2026: "yes add save button so i can save multiple games".)
 										// SAVE and LOAD on the title band, at its right, clear of the title: SAVE over a war under way
-										// keeps a copy of it and opens the saved wars; LOAD opens them, where there are any. (The row of
-										// pages and CONTINUE below is full at Brian's frame: they are not put there.)
+										// keeps a copy of it and opens the saved wars; LOAD opens them, where there are any.
 										+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center)
 										[
 											SNew(SHorizontalBox)
@@ -10981,101 +10997,67 @@ namespace
 										SNew(STextBlock).Text(FText::FromString(TEXT("1939 TO 1945"))).Font(Font(TEXT("Bold"), 12, 520)).ColorAndOpacity(Brass)
 									]
 
-									// (Rules 84.3.3; ruling 141.) FIRST COMMAND on the title band, on its own row above the pages' row and
-									// CONTINUE (the UI director, 04:00): lit with the kit's lamp, never brass, until the ten lessons are done; "New here? Learn as you play.", and then
-									// "The ten lessons again." It begins the campaign the rules name for it, after ruling 130's question
-									// where a campaign is saved.
+									// (Rules 84.3.3; ruling 141.) The title band's own row, above the pages' row: the one button most players
+									// come for, lit with the kit's lamp and never brass. (26 December 2026, "make it fun and easy to play": the
+									// lamp burned on FIRST COMMAND for a player with a war to go on with too, and CONTINUE stood small at the
+									// end of the pages' row.) Over a war under way that button is BACK TO THE WAR, with a war saved on this
+									// computer CONTINUE, each with the war it means under it ("GERMANY, JULY 1940, FREE PLAY"), and FIRST
+									// COMMAND stands plain beside it. With neither, FIRST COMMAND is lit until the ten lessons are done: "New
+									// here? Learn as you play.", and then "The ten lessons again." It begins the campaign the rules name for
+									// it, after ruling 130's question where a campaign is saved.
 									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 14.0f, 10.0f, 0.0f)
 									[
-										SNew(SOverlay)
-										.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetOpening().Door.bValid ? EVisibility::Visible : EVisibility::Collapsed; })
-										+ SOverlay::Slot()
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().AutoWidth()
 										[
-											SNew(SLampGlow).Visibility(EVisibility::HitTestInvisible)
-											.Lit_Lambda([this]() { return Controller.IsValid() && !Controller->GetOpening().Door.bAllDone; })
+											MakeDoorButton(TEXT("BACK TO THE WAR"), TEXT("ESC"), TEXT("Puts this screen away: the war stands as you left it."),
+												[](const FOpening& Door) { return Door.bCanReturn; },
+												[](const FOpening&) { return true; },
+												[](const FOpening&) { return true; },
+												[](const FOpening& Door) { return Door.SavedLine.ToString(); },
+												[](ACampaignPlayerController& Player) { Player.CloseMenu(); })
 										]
-										+ SOverlay::Slot()
+										+ SHorizontalBox::Slot().AutoWidth()
 										[
-											SNew(SBorder).Padding(FMargin(0.0f))
-											.BorderImage_Lambda([this]() { return Controller.IsValid() && !Controller->GetOpening().Door.bAllDone ? &FirstDoorLit : &FirstDoorPlain; })
-											[
-												SNew(SButton).ButtonStyle(&PlateButton).ContentPadding(FMargin(24.0f, 7.0f, 24.0f, 8.0f)).IsFocusable(false)
-												.ToolTipText(FText::FromString(TEXT("Germany, September 1939, at Cadet and Field command: your staff runs every desk but the armies, and ten staff notes teach the war as you play it.")))
-												.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AskToBegin(4); } return FReply::Handled(); })
-												[
-													SNew(SVerticalBox)
-													+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-													[
-														SNew(STextBlock).Font(Serif(TEXT("Bold"), 17.0f, 80))
-														.ColorAndOpacity_Lambda([this]() { return FSlateColor(Controller.IsValid() && !Controller->GetOpening().Door.bAllDone ? FLinearColor(FColor::FromHex(TEXT("F4DEA8"))) : Cream); })
-														.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetOpening().Door.Label.ToUpper()) : FText::GetEmpty(); })
-													]
-													+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 1.0f, 0.0f, 0.0f)
-													[
-														SNew(STextBlock).Font(Typed(8.5f, false, 120)).ColorAndOpacity(Cream.CopyWithNewOpacity(0.86f))
-														.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetOpening().Door.Line.ToUpper()) : FText::GetEmpty(); })
-													]
-												]
-											]
+											MakeDoorButton(TEXT("CONTINUE"), TEXT("ENTER"), TEXT("Goes on with the war the game keeps by itself, from the month you left it in."),
+												[](const FOpening& Door) { return !Door.bCanReturn && !Door.SavedLine.IsEmpty(); },
+												[](const FOpening&) { return true; },
+												[this](const FOpening&) { return Controller.IsValid() && Controller->CanContinueByKey(); },
+												[](const FOpening& Door) { return Door.SavedLine.ToString(); },
+												[](ACampaignPlayerController& Player) { Player.ContinueCampaign(); })
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SSpacer).Size(FVector2D(12.0f, 1.0f))
+											.Visibility_Lambda([this]()
+											{
+												const FOpening* Door = Controller.IsValid() ? &Controller->GetOpening() : nullptr;
+												return Door && Door->Door.bValid && (Door->bCanReturn || !Door->SavedLine.IsEmpty()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+											})
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											MakeDoorButton(FString(), nullptr, TEXT("Germany, September 1939, at Cadet and Field command: your staff runs every desk but the armies, and ten staff notes teach the war as you play it."),
+												[](const FOpening& Door) { return Door.Door.bValid; },
+												[](const FOpening& Door) { return !Door.Door.bAllDone && !Door.bCanReturn && Door.SavedLine.IsEmpty(); },
+												[](const FOpening&) { return false; },
+												[](const FOpening& Door) { return Door.Door.Line; },
+												[](ACampaignPlayerController& Player) { Player.AskToBegin(4); })
 										]
 									]
 
-									// The pages (the grand campaign, the historical scenarios, the options), and at the row's right end the
-									// way back to a campaign. (The UI director, 18 November 2026, 04:00, for the frame of Brian's Mac, 870
-									// high, and so at every size, one layout.) CONTINUE joins the pages' row as a button of one line:
-									// CONTINUE in typed capitals, then the campaign saved on this computer in the typed face of what is
-									// said ("Germany, July 1940, free play"), on the brass edge as before; with nothing saved there is no
-									// CONTINUE. BACK TO THE WAR, for the menu opened over a campaign under way, stands in the same place.
-									// The pages stand centred in the room left of it.
-									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 10.0f, 0.0f)
+									// The pages (the grand campaign, the historical scenarios, the options), centred on the card. (Until 26
+									// December 2026 the way back to a campaign stood at this row's right end and pushed them to the left.)
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 14.0f, 10.0f, 0.0f)
 									[
-										SNew(SHorizontalBox)
-										+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
-										[
-											SAssignNew(OpeningTabs, SHorizontalBox)
-										]
-										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
-										[
-											SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(20.0f, 8.0f)).IsFocusable(false)
-											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetOpening().bCanReturn ? EVisibility::Visible : EVisibility::Collapsed; })
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseMenu(); } return FReply::Handled(); })
-											[
-												SNew(SHorizontalBox)
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-												[
-													SNew(STextBlock).Text(FText::FromString(TEXT("BACK TO THE WAR"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(BrightBrass)
-												]
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), BrightBrass)]
-											]
-										]
-										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
-										[
-											SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(20.0f, 8.0f)).IsFocusable(false)
-											.Visibility_Lambda([this]()
-											{
-												return Controller.IsValid() && !Controller->GetOpening().bCanReturn && !Controller->GetOpening().SavedLine.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed;
-											})
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ContinueCampaign(); } return FReply::Handled(); })
-											[
-												SNew(SHorizontalBox)
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-												[
-													SNew(STextBlock).Text(FText::FromString(TEXT("CONTINUE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(BrightBrass)
-												]
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
-												[
-													SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Cream)
-													.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().SavedLine : FText::GetEmpty(); })
-												]
-											]
-										]
+										SAssignNew(OpeningTabs, SHorizontalBox)
 									]
 									// (The front door, 25 November 2026.) One line under the pages' row, on every page, and only while
 									// there is something to say: it takes no room otherwise, so the card stands as it always did. Here:
 									// the rules play another map than the table laid, and no grand campaign is begun (ChartFault).
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 10.0f, 0.0f)
 									[
-										SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Right)
+										SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Center)
 										.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetOpening().ChartFault.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
 										.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().ChartFault : FText::GetEmpty(); })
 									]
@@ -11084,7 +11066,7 @@ namespace
 									// no room while there is nothing to say, and gives way to the line above.
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 10.0f, 0.0f)
 									[
-										SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).Justification(ETextJustify::Right)
+										SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).Justification(ETextJustify::Center)
 										.Visibility_Lambda([this]()
 										{
 											return Controller.IsValid() && !Controller->GetOpening().bCanReturn && Controller->GetOpening().ChartFault.IsEmpty()
@@ -16770,28 +16752,39 @@ namespace
 		/**
 		 * Whether a section's rows have the room to carry their buttons at their right end, beside their words, and not on a
 		 * line of their own under them: so the list of the forces shows half as many armies again without a turn of the wheel.
-		 * All of a section's rows or none, so that the buttons stand in one column. The type is a typewriter's: every letter
-		 * is as wide as the next, and the widths are counted, with a little to spare.
+		 * All of a section's rows or none, so that the buttons stand in one column. A row may run on by one line for it (an
+		 * airfield that names six air groups), which is still shorter than a line of buttons. The type is a typewriter's:
+		 * every letter is as wide as the next, and the widths are counted, with a little to spare.
 		 */
 		static bool ButtonsBeside(const FPageSection& Section)
 		{
 			const float RowRoom = 960.0f; // (what a page of 1100 leaves inside its margins, the row's own and the flag)
+			const float LongWord = 70.0f; // (what a line that runs on leaves empty at its end, at most)
 			for (const FPageRow& Entry : Section.Rows)
 			{
 				if (Entry.Buttons.Num() > 3 || !Entry.Picture.IsEmpty())
 				{
 					return false;
 				}
-				float Across = 0.0f, Wide = Entry.Title.Len() * 9.5f;
+				float Across = 0.0f;
 				for (const FPageButton& Button : Entry.Buttons)
 				{
 					Across += Button.Label.Len() * 7.2f + 30.0f;
 				}
+				const float Room = RowRoom - Across - 20.0f;
+				if (Across > 330.0f || Entry.Title.Len() * 9.5f > Room)
+				{
+					return false;
+				}
+				int32 LinesMore = 0;
 				for (const FString& Line : Entry.Lines)
 				{
-					Wide = FMath::Max(Wide, Line.Len() * 7.8f);
+					const float Wide = Line.Len() * 7.8f;
+					const int32 Beside = Wide <= Room ? 1 : FMath::CeilToInt(Wide / (Room - LongWord));
+					const int32 Under = Wide <= RowRoom ? 1 : FMath::CeilToInt(Wide / (RowRoom - LongWord));
+					LinesMore += FMath::Max(0, Beside - Under);
 				}
-				if (Across > 330.0f || Wide + Across + 20.0f > RowRoom)
+				if (LinesMore > 1)
 				{
 					return false;
 				}
@@ -17153,6 +17146,62 @@ namespace
 						{ TEXT("1 to 5"), TEXT("the pages at the top") },
 						{ TEXT("L  R  O  H"), TEXT("forces, report, goals, how to play") },
 					})
+				];
+		}
+
+		/**
+		 * A button of the opening screen's title band: its name in the title's face, one small line in typed capitals under it,
+		 * and the lamp round it while it is the one most players come for (Lit). Shown says when it stands there at all; Key,
+		 * where it has one, is the key that presses it, shown while Keyed says it does. No name given: FIRST COMMAND's, which
+		 * the rules word.
+		 */
+		TSharedRef<SWidget> MakeDoorButton(const FString& Name, const TCHAR* Key, const FString& Tip, TFunction<bool(const FOpening&)> Shown, TFunction<bool(const FOpening&)> Lit,
+			TFunction<bool(const FOpening&)> Keyed, TFunction<FString(const FOpening&)> Line, TFunction<void(ACampaignPlayerController&)> Press)
+		{
+			auto Asks = [this](const TFunction<bool(const FOpening&)>& What) { return Controller.IsValid() && What(Controller->GetOpening()); };
+			TSharedRef<SHorizontalBox> Head = SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Serif(TEXT("Bold"), 17.0f, 80))
+					.ColorAndOpacity_Lambda([Asks, Lit]() { return FSlateColor(Asks(Lit) ? FLinearColor(FColor::FromHex(TEXT("F4DEA8"))) : Cream); })
+					.Text_Lambda([this, Name]() { return !Name.IsEmpty() ? FText::FromString(Name) : Controller.IsValid() ? FText::FromString(Controller->GetOpening().Door.Label.ToUpper()) : FText::GetEmpty(); })
+				];
+			if (Key)
+			{
+				Head->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SBox).Visibility_Lambda([Asks, Keyed]() { return Asks(Keyed) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					[
+						KeyCap(Key, BrightBrass)
+					]
+				];
+			}
+			return SNew(SOverlay)
+				.Visibility_Lambda([Asks, Shown]() { return Asks(Shown) ? EVisibility::Visible : EVisibility::Collapsed; })
+				+ SOverlay::Slot()
+				[
+					SNew(SLampGlow).Visibility(EVisibility::HitTestInvisible).Lit_Lambda([Asks, Lit]() { return Asks(Lit); })
+				]
+				+ SOverlay::Slot()
+				[
+					SNew(SBorder).Padding(FMargin(0.0f)).BorderImage_Lambda([this, Asks, Lit]() { return Asks(Lit) ? &FirstDoorLit : &FirstDoorPlain; })
+					[
+						SNew(SButton).ButtonStyle(&PlateButton).ContentPadding(FMargin(24.0f, 7.0f, 24.0f, 8.0f)).IsFocusable(false)
+						.ToolTipText(FText::FromString(Tip))
+						.OnClicked_Lambda([this, Press]() { if (Controller.IsValid()) { Press(*Controller); } return FReply::Handled(); })
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+							[
+								Head
+							]
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 1.0f, 0.0f, 0.0f)
+							[
+								SNew(STextBlock).Font(Typed(8.5f, false, 120)).ColorAndOpacity(Cream.CopyWithNewOpacity(0.86f))
+								.Text_Lambda([this, Line]() { return Controller.IsValid() ? FText::FromString(Line(Controller->GetOpening()).ToUpper()) : FText::GetEmpty(); })
+							]
+						]
+					]
 				];
 		}
 
@@ -19891,14 +19940,16 @@ namespace
 						return SNew(SBox).WidthOverride(1.0f).HeightOverride(20.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Faint.CopyWithNewOpacity(0.5f))];
 					};
 					TSharedRef<SHorizontalBox> Fighters = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.Meets.Num() == 0 ? FString(TEXT("No enemy fighters are in reach of the target.")) : Who));
-					if (Card.Meets.Num() > 0 && !Card.Meets[0].Tag.IsEmpty())
+					const bool bTheirFlag = Card.Meets.Num() > 0 && !Card.Meets[0].Tag.IsEmpty();
+					if (bTheirFlag)
 					{
 						Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
 						[
 							SNew(SBox).WidthOverride(21.0f).HeightOverride(14.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")))];
+					// (Beside their flag "fighters" is enough; without it "No fighters in reach" read as if his bombers had no escort.)
+					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, bTheirFlag ? Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")) : Card.WaysFoesWords)];
 					TSharedRef<SHorizontalBox> Guns = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.WaysGunsTip));
 					if (const FSlateBrush* Sign = OrderSignBrush(TEXT("aa")))
 					{
@@ -20203,7 +20254,7 @@ namespace
 							SNew(SBox).WidthOverride(27.0f).HeightOverride(18.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("fighters in reach") : TEXT("fighters rise"))];
+					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("enemy fighters in reach") : TEXT("fighters rise"))];
 					Forecast->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 14.0f, 9.0f))
@@ -20768,7 +20819,7 @@ namespace
 				];
 
 			TSharedRef<SVerticalBox> Whole = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Row];
-			if (bUnfolded)
+			if (bUnfolded && (Region >= 0 || Town.More.Num() > 0)) // (a plan of one size has nothing to unfold: a line with nothing under it stood there)
 			{
 				Whole->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 7.0f)[SNew(SBox).HeightOverride(1.0f)[SNew(SImage).Image(&Home.Hair)]];
 				for (const FHomeBuild& Offer : Town.More)
@@ -21181,9 +21232,11 @@ namespace
 			}
 
 			// The towns: the list asked for, the one whose best building pays back soonest first (townworth.ts), no more of them than the board is told to list.
-			auto Chip = [this, &Look, OnBrass](const TCHAR* Label, int32 Count, int32 Which, const TCHAR* Tip) -> TSharedRef<SWidget>
+			// (While every town can build, CAN BUILD and ALL are one list: ALL stands alone then, and is the one lit.)
+			const bool bAllCan = Board.Ready == Board.All && Board.Ready > 0;
+			auto Chip = [this, &Look, OnBrass, bAllCan](const TCHAR* Label, int32 Count, int32 Which, const TCHAR* Tip) -> TSharedRef<SWidget>
 			{
-				const bool bOn = Controller->GetHomeFilter() == Which;
+				const bool bOn = Controller->GetHomeFilter() == Which || (bAllCan && Which == 2 && Controller->GetHomeFilter() == 0);
 				return SNew(SButton).ButtonStyle(bOn ? &Look.SegOn : &Look.Seg).ContentPadding(FMargin(12.0f, 5.0f)).IsFocusable(false)
 					.ToolTipText(FText::FromString(Tip))
 					.OnClicked_Lambda([this, Which]() { if (Controller.IsValid()) { Controller->SetHomeFilter(Which); } return FReply::Handled(); })
@@ -21240,7 +21293,7 @@ namespace
 					[
 						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, best value first") : TEXT("Your towns, best value first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("Every town with a plot that can take a building now. Those worth its price stand first."))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[bAllCan ? SNullWidget::NullWidget : Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("Every town with a plot that can take a building now. Those worth its price stand first."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("BUILDING"), Board.Going, 1, TEXT("The towns where something is going up. A town puts up one building at a time."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("ALL"), Board.All, 2, TEXT("Every town you hold that has plots."))]
 				]
@@ -22219,7 +22272,9 @@ namespace
 
 		static FText DiplomacySummary(const FDiplomacy& Office)
 		{
-			FString Line = FString::Printf(TEXT("%d more each month, up to %d.  "), Office.Income, Office.Cap);
+			const FString More = FString::Printf(TEXT("%s%g"), Office.Income < 0.0 ? TEXT("\u2212") : TEXT(""), FMath::Abs(Office.Income));
+			FString Line = Office.Capital >= Office.Cap && Office.Income > 0.0 ? FString::Printf(TEXT("As much as you can hold: spend some, and %s more comes each month.  "), *More)
+				: FString::Printf(TEXT("%s more each month, up to %d.  "), *More, Office.Cap);
 			if (Office.Bloc.Contains(TEXT("Axis")) || Office.Bloc.Contains(TEXT("Allies")))
 			{
 				Line += FString::Printf(TEXT("%d trade partner%s.  "), Office.Partners, Office.Partners == 1 ? TEXT("") : TEXT("s"));
@@ -22788,7 +22843,7 @@ namespace
 			DiplomacyHead->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 12.0f, 8.0f)
 			[
 				SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("Every country stands somewhere between the two blocs. The dot is its public opinion: past the inner marks it leans and trades with that side, past the outer marks it joins. ") + Office.Help))
+				.Text(FText::FromString(TEXT("Every country stands somewhere between the two blocs. The dot is its public opinion: past the inner marks it leans to that side, past the outer marks it joins. ") + Office.Help))
 			];
 			DiplomacyHead->AddSlot().AutoHeight().Padding(250.0f, 0.0f, 186.0f, 6.0f)
 			[
@@ -23295,6 +23350,18 @@ namespace
 			return SNew(SBox).WidthOverride(Width).HeightOverride(Width / 1.5f)
 			[
 				SNew(SImage).Image(FlagBrush(Tag))
+			];
+		}
+
+		/** Where a flag would stand for a war nobody leads: field glasses on the plain dark chip. (The chip stood empty until 26 December 2026.) */
+		TSharedRef<SWidget> MakeWatchSign(float Width)
+		{
+			return SNew(SBox).WidthOverride(Width).HeightOverride(Width / 1.5f)
+			[
+				SNew(SBorder).BorderImage(&WatchBrush).Padding(FMargin(0.0f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(SLineIcon).Kind(55).Size(Width / 1.5f - 3.0f).Ink(Cream)
+				]
 			];
 		}
 
@@ -26654,7 +26721,7 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 10.0f, 0.0f)
 					[
-						MakeFlag(Side.Tag, 36.0f)
+						Side.Tag.IsEmpty() ? MakeWatchSign(36.0f) : MakeFlag(Side.Tag, 36.0f)
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[

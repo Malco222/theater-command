@@ -586,6 +586,8 @@ namespace
 			Entry->TryGetBoolField(TEXT("small"), Nation.bSmall);
 			Entry->TryGetStringArrayField(TEXT("abilities"), Nation.Abilities);
 			Entry->TryGetNumberField(TEXT("corps"), Nation.Corps);
+			Entry->TryGetNumberField(TEXT("divs"), Nation.Divisions);
+			Entry->TryGetNumberField(TEXT("armies"), Nation.Armies);
 			Entry->TryGetNumberField(TEXT("regions"), Nation.Regions);
 		}
 		return Out;
@@ -1699,6 +1701,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("parley"), Out.bParley); // (release 2, parley.ts)
 	Object->TryGetBoolField(TEXT("labGoals"), Out.bLabGoals); // (release 2, labgoals.ts: a goal for the research teams)
+	Object->TryGetBoolField(TEXT("anyWar"), Out.bAnyWar); // (release 2: peace talks in every war)
 	Object->TryGetBoolField(TEXT("afterWar"), Out.bAfterWar); // (release 2: peace after the great war)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
@@ -5762,6 +5765,7 @@ namespace
 					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
 					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
 					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetStringField(TEXT("swapWhen"), Row.SwapWhen);
 					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
 					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
 					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);
