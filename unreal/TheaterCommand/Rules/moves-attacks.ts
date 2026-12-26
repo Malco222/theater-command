@@ -254,6 +254,9 @@ function stillOpen(s: Game): GoodAttack[] {
   return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
 }
 
+/** The besieged towns that row names, each with a safe storm to order this month: YOU BESIEGE leaves them to it (Germany in December 1941: the same three towns in both rows). */
+export const stormsNamed = (s: Game, up: boolean): Set<number> => new Set(!up || s.flags.open !== 1 || !s.human ? [] : stillOpen(s).filter((x) => x.sure && x.what === 'storm').map((x) => x.at));
+
 /** The least chance of an attack that a beginner is shown where the front has no sure one. */
 const SHOWN = 0.6;
 /**

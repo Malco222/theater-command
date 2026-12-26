@@ -259,7 +259,7 @@ import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown }
 import { shipHelp, shipHelpRows } from './moves-ship-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
-import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
+import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, stormsNamed, strike, type Struck } from './moves-attacks';
 import { planHalf, planNow, planReady, planShips, planShut } from './moves-plan';
 import { baseNearer, fleetFirst, landNow, shoreHalf } from './moves-shores';
 import { sappersMonth } from '../../../src/campaign/bridgework';
@@ -9510,7 +9510,7 @@ function todoRows(s: Game): TodoRow[] {
     const stormed = new Map(all.filter((v) => v.holder === me.id).map((v) => [v.region, stormAgainst(s, s.regions[v.region]) ?? 0]));
     // (His capital from one chance in three: with it goes the country.)
     const worst = (v: { region: number }): number => ((stormed.get(v.region) ?? 0) >= (v.region === me.capital ? ARRIVED_CHANCE : STORM_RED) ? stormed.get(v.region)! : 0);
-    const mine = all.filter((v) => v.holder === me.id).sort((a, b) => worst(b) - worst(a)), theirs = all.filter((v) => v.by === me.id && !lone.has(v.region));
+    const mine = all.filter((v) => v.holder === me.id).sort((a, b) => worst(b) - worst(a)), named = win ? stormsNamed(s, true) : null, theirs = all.filter((v) => v.by === me.id && !lone.has(v.region) && !named?.has(v.region));
     const falls = mine.filter((v) => worst(v) > 0);
     // (The campaign playtest of 24 December 2026, find 7: Alexandria besieged for eleven months.) One his campaign asks for makes the row red, and is named as such.
     // (25 December 2026: and so does a city of his own overseas, which the home alarms leave out.)
