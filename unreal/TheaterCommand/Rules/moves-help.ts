@@ -18,13 +18,14 @@ import { inWords } from '../../../src/campaign/rifles';
 import { attackOutlook, orderSally, sallyOutlook, whyNotSallyOut, type Outlook } from '../../../src/campaign/turn';
 import type { BattleReport, Corps, Game } from '../../../src/campaign/types';
 import type { PageHalf } from './moves-page';
+import { shipHelpRows } from './moves-ship-help';
 import { NOT_UP, cap, listed, type PageRow } from './page-words';
 
 /** The most towns the section lists, the first of the chief's list first. */
 const ROWS = 3;
 
-/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `leave`, places whose last troops do not go to it. */
-export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[] }
+/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `leave`, places whose last troops do not go to it; `sea`, only ships are asked for it (moves-ship-help.ts). */
+export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[]; sea?: true }
 interface Help { x: HelpTown; go: Corps[]; to: number; from: number; name: string; months: number; bare: '' | 'open' | 'empty'; past: boolean; keep: Corps | null; /** Whether it gets there only once the enemy has moved. */ late: boolean; /** Its attack on the army round a besieged town, as far as the staff can say today. */ ring: Outlook | null }
 
 /** The chance the staff would name: the forecast's own, or its best guess where the enemy is partly a guess. */
@@ -132,25 +133,28 @@ export function helpHalf(s: Game, up: boolean, towns: HelpTown[], seen: Uint8Arr
   if (!me || !up) return { top: [], sections: [] };
   const all: Help[] = [], out: { x: HelpTown; o: Outlook }[] = [];
   for (const x of towns) { const o = x.shut ? breakOut(s, x.region) : null; if (o) out.push({ x, o }); }
-  for (const x of towns.slice(0, ROWS)) {
+  for (const x of towns.filter((y) => !y.sea).slice(0, ROWS)) {
     if (sure(out.find((y) => y.x === x)?.o ?? null)) continue;
     const h = helpFor(s, me, x, seen, idle, towns);
     if (h && !all.some((y) => y.from === h.from)) all.push(h);
   }
-  if (!all.length && !out.length) return { top: [], sections: [] };
+  // (Where no road brings anybody in time, the ships: moves-ship-help.ts.)
+  const ships = shipHelpRows(s, up, towns.filter((x) => !x.shut && s.regions[x.region].port && !all.some((h) => h.x === x)).slice(0, ROWS), seen, towns);
+  if (!all.length && !out.length && !ships.length) return { top: [], sections: [] };
   const past = all.some((h) => h.past), text = [
     out.length ? `${out.length === 1 ? 'One garrison has' : `${cap(inWords(out.length))} garrisons have`} a fair chance or better to break the ring by ${out.length === 1 ? 'itself' : 'themselves'}.` : '',
     all.length ? `${out.length ? 'For the rest, the' : 'The'} nearest army that can come${all.length > 1 ? ' to each' : ''}${past ? ', but for those whose own place the enemy could then walk into sooner' : ''}. It stands at the front or on guard, so your staff does not send it unasked.` : '',
+    ships.length ? `${all.length || out.length ? 'And your' : 'Your'} ships can bring help this month to a town no road brings it to: corps from quiet harbours, that your staff leaves where they stand unless you ask.` : '',
   ].filter(Boolean).join(' ');
   return {
-    top: [], head: [out.length ? `${listed(out.map((y) => y.x.town))} ${out.every((y) => sure(y.o)) ? 'can' : 'may'} break the siege alone` : '', all.length ? `Help can reach ${listed(all.map((h) => h.x.town))}` : ''].filter(Boolean).join('. '),
-    sections: [{ heading: 'HELP FOR A TOWN IN DANGER', text, rows: [...out.map((y) => breakRow(s, y.x, y.o)), ...all.map((h) => helpRow(s, h, up))] }],
+    top: [], head: [out.length ? `${listed(out.map((y) => y.x.town))} ${out.every((y) => sure(y.o)) ? 'can' : 'may'} break the siege alone` : '', all.length || ships.length ? `Help can reach ${listed([...all.map((h) => h.x.town), ...ships.map((x) => x.town)])}` : ''].filter(Boolean).join('. '),
+    sections: [{ heading: 'HELP FOR A TOWN IN DANGER', text, rows: [...out.map((y) => breakRow(s, y.x, y.o)), ...all.map((h) => helpRow(s, h, up)), ...ships.map((x) => x.row)] }],
   };
 }
 
 /** A press on its button (`moves:help:<province>`): what it did, in one sentence. */
 export function sendHelp(s: Game, towns: HelpTown[], region: number, seen: Uint8Array, idle: ReadonlySet<number>): { ok: boolean; note: string } {
-  const x = towns.find((t) => t.region === region), h = x && s.human ? helpFor(s, s.human, x, seen, idle, towns) : null;
+  const x = towns.find((t) => t.region === region && !t.sea), h = x && s.human ? helpFor(s, s.human, x, seen, idle, towns) : null;
   if (!h) return { ok: false, note: 'No army can come there now.' };
   const went = h.go.map((c) => ({ c, o: orderMarch(s, c, h.to) })).filter((w) => !w.o.why), n = went.length, to = placeName(s.regions[h.to].name);
   if (!n) return { ok: false, note: 'No army can come there now.' };

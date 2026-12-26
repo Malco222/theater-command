@@ -25,4 +25,6 @@ export const NIGHT = NIGHT_ as {
   clock: boolean;
   /** A player's Japan at war: MOVE THE ARMY has a row and a button for each landing its southern army was gathered for (Rules/moves-plan.ts). Without it the forces stand on the page's list of shores with everybody else. */
   planned: boolean;
+  /** HELP FOR A TOWN IN DANGER: SHIP THESE n, for a town no road brings help to in time (Rules/moves-ship-help.ts). Without it the list's row still says how many could come by sea, and from where. */
+  shiphelp: boolean;
 };

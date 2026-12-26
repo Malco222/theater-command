@@ -9,5 +9,6 @@
   "beachfleet": true,
   "foothold": true,
   "clock": true,
-  "planned": true
+  "planned": true,
+  "shiphelp": true
 }

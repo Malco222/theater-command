@@ -255,6 +255,7 @@ import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
+import { shipHelp, shipHelpRows } from './moves-ship-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
@@ -3480,7 +3481,7 @@ const HELP_TRIED = 4;
 function helpTowns(s: Game): HelpTown[] {
   const me = s.human!, sight = pictureSight(s), goals = pictureGoalWarned(s);
   const shut = pictureSieges(s).filter((v) => v.by && v.holder === me && !goals.some((x) => x.region === v.region));
-  return [
+  const towns: HelpTown[] = [
     ...goals.map((x): HelpTown => ({ region: x.region, town: x.town, words: goalThreatWords(s, me, x, sight), ...(x.road ? { via: x.road.via } : {}), shut: x.how === 'siege' })),
     ...shut.map((v): HelpTown => {
       const { who, many } = enemyWords(s, v.region, v.by!, me, false, sight);
@@ -3490,6 +3491,10 @@ function helpTowns(s: Game): HelpTown[] {
     ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).filter((x) => { const h = arrivalHelp(s, x); return !!h.help && h.then !== null && h.then < HELP_HOLDS; })
       .map((x): HelpTown => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, leave: goalTownsNear(s) })),
   ];
+  // (The newcomer's night playtest of 26 December 2026.) Singapore, a city of his own overseas that no goal of Britain's names, stood
+  // on the list and not here: for such a one only the ships are asked. By road Cairo's corps would go to Alexandria, and back.
+  for (const x of pictureCityWarned(s)) if (x.how === 'beside' && !towns.some((y) => y.region === x.region)) towns.push({ region: x.region, town: x.town, words: goalThreatWords(s, me, x, sight), shut: false, sea: true });
+  return towns;
 }
 
 // (Rules 84.2.6; ruling 211(a) as passed at 16:54 UTC.) His own guns left alone round an enemy town: his siege's own row
@@ -9095,6 +9100,8 @@ function rearRow(s: Game, me: Nation): TodoRow | null {
   };
 }
 
+/** Whether MOVE THE ARMY has a press that ships troops to this threatened town (moves-ship-help.ts). */
+const shipsWait = (s: Game, region: number): boolean => { try { const all = helpTowns(s), x = all.find((y) => y.region === region); return !!x && shipHelpRows(s, true, [x], pictureSight(s), all).length > 0; } catch { return false; } };
 /**
  * (Release 2; the campaign playtest of 24 December 2026, find 7: three British corps thrown back on Calais at 55% of
  * their strength, Italians two marches from Cairo, and a list that said "47 TOWNS CAN BUILD".) The two rows for trouble
@@ -9132,10 +9139,15 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
   if (x) {
     const named = `${x.town.toUpperCase()} IS ${x.how === 'siege' ? 'UNDER SIEGE' : 'THREATENED'}`;
     const goals = towns.every((y) => y.goal);
+    // (The newcomer's night playtest of 26 December 2026: Singapore, nobody in it and four Japanese corps next door, stood
+    // amber and fourth, under four red atolls a landing could sail for.) A town the enemy has an even chance or better to take is red, as a besieged one is, and first.
+    // (In its first two months: of 26 such towns that stood longer four fell, STANDS_FRESH below.)
+    let falls = false;
+    if (x.how === 'beside' && (todoStood[`foe:${x.region}`] ?? 0) <= STANDS_FRESH) try { falls = (chanceAgainst(s, s.regions[x.region], pictureSight(s)) ?? 0) >= STORM_RED; } catch { /* no forecast: amber */ }
     out.push({
-      k: `goto:${x.region}`, tone: x.how === 'siege' ? 2 : 1,
+      k: `goto:${x.region}`, tone: x.how === 'siege' || falls ? 2 : 1, ...(falls ? { first: true as const } : {}),
       t: towns.length > 1 ? `${towns.length} ${goals ? 'GOAL TOWNS' : 'TOWNS OF YOURS'} ARE THREATENED` : named.length <= 34 ? named : x.goal ? 'A GOAL TOWN IS THREATENED' : 'A CITY OF YOURS IS THREATENED',
-      tip: `${goalThreatWords(s, me.id, x, pictureSight(s))}${towns.length > 1 ? ` The enemy threatens ${listNames(towns.slice(1).map((y) => y.town))} too.` : ''}`,
+      tip: `${goalThreatWords(s, me.id, x, pictureSight(s))}${x.how === 'beside' && shipsWait(s, x.region) ? ' HELP FOR A TOWN IN DANGER, on MOVE THE ARMY, has the button that ships them.' : ''}${towns.length > 1 ? ` The enemy threatens ${listNames(towns.slice(1).map((y) => y.town))} too.` : ''}`,
     });
   }
   return out;
@@ -14393,7 +14405,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'moves') {
     // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
-    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part, (b, key, label) => noteOwnOrder(s, b, key, -1, label)) : part[1] === 'look' ? lookAct(s, part) : part[1] === 'base' ? baseNearer(s, part) : part[1] === 'fleet' ? fleetFirst(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
+    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'shiphelp' ? shipHelp(s, helpTowns(s), Number(part[2]), pictureSight(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part, (b, key, label) => noteOwnOrder(s, b, key, -1, label)) : part[1] === 'look' ? lookAct(s, part) : part[1] === 'base' ? baseNearer(s, part) : part[1] === 'fleet' ? fleetFirst(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {

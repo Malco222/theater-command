@@ -65,9 +65,10 @@ describe('the ground: nine cities in the world are a country\'s own overseas', (
 });
 
 describe('Manila with a Japanese army beside it', () => {
-  it('amber, named, with who and where, why it matters, who is in it and what help can come', () => {
+  // (Red and first since the newcomer's night of 26 December 2026, where the enemy has an even chance or better to take it next month.)
+  it('red where it would probably fall, named, with who and where, why it matters, who is in it and what help can come', () => {
     const g = luzon('Lingayen'), x = row(list(g), THREAT)!;
-    expect(x).toMatchObject({ k: `goto:${at(g, 'Manila').id}`, t: 'MANILA IS THREATENED', tone: 1 });
+    expect(x).toMatchObject({ k: `goto:${at(g, 'Manila').id}`, t: 'MANILA IS THREATENED', tone: 2 });
     expect(x.tip).toMatch(/^A Japanese (army of 4 corps|corps)[^.]* stands? at Lingayen, beside Manila, and can attack it next month\. Manila is one of your own cities overseas\. You have (one corps|\d+ corps|no corps) in it\./);
     // (and, since 25 December 2026, where none can come by road or rail within the month, what the sea allows)
     expect(x.tip).toMatch(/(Nearest (other )?help: .+|No (other )?army of yours can come by road or rail\. (By sea, your ships can bring (one corps|\d+ corps) more this month, from [^.]+|All your shipping is in use this month, so no more comes by sea|No corps of yours stands ready at a harbour[^.]*|The enemy holds [^.]+\. [^.]+))\.$/);
