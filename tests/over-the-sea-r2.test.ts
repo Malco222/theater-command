@@ -118,6 +118,24 @@ describe('corps that only ships can bring to the front', () => {
     expect([strong.months, weak.months, guns.months]).toEqual([[2, 2], [], []]);
   }, 60000);
 
+  // (The newcomer's night of 26 December 2026: one corps out of Wales for Aparri, which nobody held, beside four Japanese corps.)
+  it('ships nobody to a place that would fall with all who can come as well', () => {
+    const sent = (divs: number): { n: number; times: number } => {
+      const g = open((x) => {
+        calm(x);
+        // (Only ships can bring anybody: the corps of Egypt that the road brings to the front are gone, and those at it.)
+        for (const w of planReserves(x)!.goals.flatMap((y) => y.send)) removeCorps(x, w.c);
+        for (const c of x.corps.filter((y) => !y.dead && allied(x, y.nat, 'UK') && x.regions[y.reg].name === 'El Alamein')) removeCorps(x, c);
+        addCorps(x, 'ITA', 'Matruh Corps', 'inf', divs, 'Mersa Matruh', {});
+      }), plan = planReserves(g)!, at = plan.now.fronts.find((y) => g.regions[y.region].name === 'El Alamein')!;
+      const go = planSea(g, plan)!.goals.find((y) => y.front.region === at.region)?.send.map((w) => w.c) ?? [];
+      return { n: go.length, times: at.weight / Math.max(1, go.reduce((k, c) => k + c.divs, 0)) };
+    };
+    const few = sent(3), many = sent(60);
+    expect(few.n).toBeGreaterThan(0);
+    expect(many.n).toBe(0);
+  }, 60000);
+
   it('the list\'s row promises one press only where the page has it, and says whose front it is where none of his own needs them', () => {
     // (A British war of October 1941 read "your ships could take 9 corps to the front, first of all to Voronezh ... at one press".)
     const told: string[] = [];

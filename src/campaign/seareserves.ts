@@ -133,13 +133,19 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   // (Those the ships of this month and the next can take aboard: an order over the sea waits two months for a ship, and then ends.)
   let left = all.filter(fights).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id), room = ships + lift;
   // His own fights share them out, the thinnest place first, one corps at a time.
+  const given = new Set<(typeof places)[number]>();
   for (let more = true; more && left.length && room > 0;) {
     more = false;
-    for (const x of places.filter((y) => y.own && y.send.length < SEA_MOST && want(y) > SEA_WANT).sort((a, b) => want(b) - want(a) || a.f.region - b.f.region)) {
+    for (const x of places.filter((y) => y.own && !given.has(y) && y.send.length < SEA_MOST && want(y) > SEA_WANT).sort((a, b) => want(b) - want(a) || a.f.region - b.f.region)) {
       const best = first(x, left);
       if (!best) continue;
       x.send.push(best); left = left.filter((c) => c !== best.c); room--; more = true;
       break;
+    }
+    // (The newcomer's night of 26 December 2026: America's one press took a corps out of Wales for Aparri, which nobody held, with four Japanese
+    // corps beside it. A place that would fall with all who can come as well gets nobody, and the next in need may have them.)
+    if (!more) for (const x of places) if (x.own && x.send.length && x.f.weight > SEA_LOST * weigh([...x.f.held.filter((c) => c.kind !== 'fort'), ...x.f.coming, ...x.send.map((w) => w.c)])) {
+      left = [...left, ...x.send.map((w) => w.c)]; room += x.send.length; x.send = []; given.add(x); more = true;
     }
   }
   // An ally's front takes a force or nobody: where the enemy is strongest first, one place filled before the next, and
