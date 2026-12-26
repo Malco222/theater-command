@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 825a827360 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a293cb8e71 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -47783,6 +47783,8 @@
       const why = small3 ? small3.ok ? null : small3.why : o.why;
       const plans = group === "ship" && whyNoPlans(g2, nat, item) !== null;
       if (plans) needs.push({ k: "limit", ok: false, text: `plans for ${PLAN_WORDS[item].many}`, tail: "only great powers draw them: take ground from one in a war, or send an agent to steal them", n: 0, fix: null });
+      const enough = o.key === "ship:tp" && o.at >= 0 && liftFull(g2, nat);
+      if (enough) needs.push({ k: "limit", ok: false, text: "room for more troopships", tail: "your ports can handle no more", n: 0, fix: null });
       const bar = group === "ship" ? null : needs.some((x) => x.k === "tech" && !x.ok) ? null : group === "para" ? whyNoPara(g2, nat) : elite ? whyNoElite(g2, nat, elite.id) : null;
       if (bar) needs.push({ k: "limit", ok: false, text: bar.replace(/\.$/, ""), tail: "", n: 0, fix: null });
       if (why && !needs.some((x) => !x.ok)) needs.push({ k: "other", ok: false, text: why.replace(/\.$/, ""), tail: "", n: 0, fix: null });
@@ -47811,7 +47813,7 @@
         state,
         why,
         // (Why no number of turns brings it, on the card's picture: of a landlocked country's ships "NOT YET" was no answer.)
-        tag: state !== "locked" || Math.max(wait, saved) + turns5 < FAR ? "" : inland2 && missing.includes("yard") ? "no coast" : plans ? "no plans" : o.key === "ship:tp" && o.at >= 0 && liftFull(g2, nat) ? "enough" : "",
+        tag: state !== "locked" || Math.max(wait, saved) + turns5 < FAR ? "" : inland2 && missing.includes("yard") ? "no coast" : plans ? "no plans" : enough ? "enough" : "",
         city,
         faster: slot === "works" && !abroad5 && city >= 0 && g2.regions[city].fac >= QUICK.big.factories && cityTurns(g2.regions[city], turns5 + QUICK.big.faster) < turns5 + QUICK.big.faster,
         note: small3 ? small3.note : o.note,
