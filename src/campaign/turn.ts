@@ -3077,7 +3077,7 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   const C = RIVALS.characters[character];
   const source = plansKnown(g, nat);
   const me = g.human;
-  const name = (id: string): string => g.nations[id]?.name ?? id;
+  const name = (id: string): string => (g.nations[id] ? theName(g.nations[id]) : id);
   const efforts: EffortView[] = !source ? [] : effortsOf(g, nat).map((e) => ({
     name: e.name, target: e.target, targetName: g.regions[e.target].name, first: e.first, firstName: g.regions[e.first].name,
     enemy: e.enemy, from: e.from, to: e.to, won: e.won, atYou: me !== null && (e.enemy === me || allied(g, me, e.enemy)),
