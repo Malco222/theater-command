@@ -11256,7 +11256,8 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
 const CLOCK_NEAR = 6;
 function lastMonths(s: Game, me: Nation, key: GoalKey, goal: Goal, left: number): TodoRow | null {
   const checks = goalChecks(s, me.id, goal), open = checks.filter((c) => !c.done);
-  if (left > CLOCK_NEAR || goal.outlast !== undefined || !open.length || open.length * 2 > checks.length) return null;
+  // (A campaign of half a year is not in its last months on its first day: it has run as long as it has left.)
+  if (left > CLOCK_NEAR || s.turn <= left || goal.outlast !== undefined || !open.length || open.length * 2 > checks.length) return null;
   const said = open.slice(0, 3).map((c) => (c.kind === 'hold' || c.kind === 'own' ? `${c.label} in your hands` : c.label));
   const foe = open.find((c) => c.kind === 'beaten' && c.who && me.atWar.includes(c.who));
   return {
