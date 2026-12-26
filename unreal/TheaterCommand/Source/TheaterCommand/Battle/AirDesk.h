@@ -194,7 +194,7 @@ namespace AirDesk
 		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
 		std::string RunLine;
 		/** (The plainer screen) The same count for the defender, of the raiders he can see: "BOMBERS ARRIVE IN 4:12", "BOMBS FALL
-		 * IN 0:19", "THE BOMBS ARE FALLING". */
+		 * IN 0:19", "THE BOMBS ARE FALLING"; before the first of them comes in sight, "BOMBERS NOT IN SIGHT YET". */
 		std::string TheirLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
@@ -267,6 +267,13 @@ namespace AirDesk
 		 * bombed already). */
 		double Left() const { return LeftS; }
 		bool Next() const { return bNext; }
+		/** What is left of the raid once no box is still to bomb, for the aim line (AirHudWords::AimAt): the bombs are gone
+		 * and the bombers going home, or every box turned back or fell without bombing. A defender's boxes out of his
+		 * sight count as still coming. */
+		enum class Home { No, Bombed, TurnedBack };
+		Home GoingHome() const;
+		/** No box of that side has come into the views yet (a raid the defender has still to sight). */
+		bool NoneYet() const { return Boxes.empty(); }
 
 	private:
 		struct Box

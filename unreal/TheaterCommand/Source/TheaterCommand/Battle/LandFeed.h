@@ -205,7 +205,7 @@ namespace LandFeed
 		std::string What, Side, Text, Cue, Cal, Ground;
 		/** Of an army that broke: "running" (half of it running or gone) or "worn" (spent, the rest of it still steady). */
 		std::string Broke;
-		/** Of an army near breaking: which of the two it is nearer to, "running" or "worn" (told of his own alone). */
+		/** Of an army near breaking: which of the two it is nearer to, "running" or "worn" (told of his own alone); "early": worn, with hardly a loss. */
 		std::string Nearer;
 		int Unit = -1, On = -1, By = -1;
 		double X = 0.0, Y = 0.0, Reach = 0.0;

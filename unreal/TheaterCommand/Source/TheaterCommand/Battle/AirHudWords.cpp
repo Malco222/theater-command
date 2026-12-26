@@ -207,10 +207,19 @@ namespace AirHudWords
 		return Task.empty() || Time.empty() ? Task + Time : Task + "  \xC2\xB7  " + Time;
 	}
 
-	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine)
+	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine, Stage At)
 	{
 		Aim Out;
 		Out.Time = RunLine;
+		// (a fight for the sky goes on whatever its bombers have done; bombers alone against the airfields are a raid)
+		if (At != Stage::Coming && (!ForTheSky(Board.PlaceKind) || Board.bFieldsAlone))
+		{
+			const bool bShipsHit = Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet";
+			if (MyIndex == 0) Out.Task = bShipsHit ? "BRING YOUR AIRCRAFT HOME" : "BRING THE BOMBERS HOME";
+			else if (At == Stage::Over) Out.Task = "THE RAID IS OVER: YOUR FIGHTERS ARE GOING HOME";
+			else Out.Task = At == Stage::TurnedBack ? "THE RAID IS STOPPED: MAKE THEM PAY ON THE WAY HOME" : "MAKE THEM PAY ON THEIR WAY HOME";
+			return Out;
+		}
 		const std::string Place = Capitals(Board.PlaceSaid());
 		if (ForTheSky(Board.PlaceKind) && Board.bFieldsAlone)
 		{
@@ -240,7 +249,7 @@ namespace AirHudWords
 	}
 
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
-		int ShipsAblaze, double MyChance)
+		int ShipsAblaze, double MyChance, bool bGone)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -248,7 +257,7 @@ namespace AirHudWords
 		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
 		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
 		// the raid has turned for home)
-		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding);
+		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding && !bGone);
 		if (Won == 0 || Won == 1)
 		{
 			Out.Way = Won == MyIndex ? 1 : -1;

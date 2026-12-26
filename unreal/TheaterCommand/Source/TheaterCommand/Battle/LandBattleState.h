@@ -423,7 +423,7 @@ struct FLandBattleState
 	double OverReal = 0.0;
 	/**
 	 * After the break (release 2, the battle rule `pursue`). AfterSent: the phase (Rec.After, 1 asked or 2 pursuing) in
-	 * which he gave his answer or ended the pursuit, 0 with none sent: while it is the recording's phase still, his press
+	 * which he gave his answer or ended the pursuit, 3 where he skipped his whole army's falling back, 0 with none sent: while it is the recording's phase still, his press
 	 * is on its way to the rules, the buttons are put away and nothing is sent twice. AfterSeen: the phase as last said in
 	 * the log. AfterStills: the stills of it taken by a walk pressed in code. AfterUp: the real seconds the question PURSUE
 	 * or END has stood on his screen, 0 while it is not up.
