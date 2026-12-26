@@ -724,7 +724,7 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			Add(TEXT("wayoverrule"), TEXT("The way to an enemy overseas"), TEXT("When your army cannot march to a great enemy, MOVE THE ARMY names the crossing your staff would take to get at it: the harbor to gather at, the beach that leads to the enemy's capital, who would go and what is still missing. One button makes it your plan and sends the corps to the harbor. While it is your plan, your admirals keep a fleet off the beach and clear the sea on the way, if they run your navy. The landing itself is always your own order. Off: you find the way yourself, and your admirals keep to their own plans. Needs the grand campaign."),
 				Now.bWayOver ? TEXT("ON") : TEXT("OFF"), Now.bWayOver);
 			// (Release 2, grounded.ts; built 25 December 2026, off until the owner answers. NOT COMPILED where it was written.) An air group that rests burns a quarter of its oil.
-			Add(TEXT("groundedrule"), TEXT("Grounded aircraft burn less"), TEXT("An air group ordered to rest and refit burns a quarter of its oil and flies nothing at all: no raid, no escort, no defense against raids, and it is not counted over a battle. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country short of oil does the same. With it off an air group burns the same oil whether it flies or rests."),
+			Add(TEXT("groundedrule"), TEXT("Grounded aircraft burn less"), TEXT("An air group ordered to rest and refit flies nothing at all: no raid, no escort, no defense against raids, and it is not counted over a battle. From the month after the order it burns a quarter of its oil. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country short of oil does the same. With it off an air group burns the same oil whether it flies or rests."),
 				Now.bGrounded ? TEXT("ON") : TEXT("OFF"), Now.bGrounded);
 			// (Release 2, deckswait.ts; built 25 December 2026, off until the owner answers. NOT COMPILED where it was written.) The aircraft of a carrier fleet he keeps under his own orders wait for him.
 			Add(TEXT("deckswaitrule"), TEXT("Your own carriers wait for you"), TEXT("While your admirals run the navy, a carrier fleet you keep under your own orders flies no strike as the month opens. Its aircraft wait for you: the list says when it has ships in reach, and you plan the strike yourself from CARRIER AIRCRAFT, with the chance and the losses before you give the order. End the month with no strike planned and your admirals fly it then, so nothing is lost by leaving it to them. With it off your admirals fly the aircraft of every carrier fleet as each month opens, before you see the map."),
@@ -1011,6 +1011,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union that had won its whole continent stood still for years with one troopship.)
 			Add(TEXT("farquayrule"), TEXT("Conquerors take to the sea"), TEXT("A computer country with no enemy army left on its own continent sails from the harbors it has taken and builds the troopships it needs, so it can land on other continents. Off: it sails only from its own country's harbors and builds no troopships."),
 				Now.bFarQuay ? TEXT("ON") : TEXT("OFF"), Now.bFarQuay);
+			// (Release 2, openfront.ts; the computer opponent thread's find of 26 December 2026: a Soviet Union with 410 divisions traded a few provinces a month with a dozen British divisions, its army queued at borders it could not supply an advance across.)
+			Add(TEXT("openfrontrule"), TEXT("Armies go where they can advance"), TEXT("A computer country sends its armies to the borders where they can advance or where enemy troops face them. Off: it sends them to the nearest border, even an empty one it cannot supply an advance across."),
+				Now.bOpenFront ? TEXT("ON") : TEXT("OFF"), Now.bOpenFront);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1745,6 +1748,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarQuay;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("openfrontrule"))
+	{
+		// (Release 2, openfront.ts: fronts that can move; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bOpenFront;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
