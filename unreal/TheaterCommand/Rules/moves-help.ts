@@ -24,8 +24,8 @@ import { NOT_UP, cap, listed, type PageRow } from './page-words';
 /** The most towns the section lists, the first of the chief's list first. */
 const ROWS = 3;
 
-/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `corps`, whom to send, where the row names them itself (his capital: danger.ts seatGuard); `leave`, places whose last troops do not go to it; `sea`, only ships are asked for it (moves-ship-help.ts). */
-export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[]; sea?: true; corps?: readonly Corps[] }
+/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts), and `then`, his chance once the help is there; `corps`, whom to send, where the row names them itself (his capital: danger.ts seatGuard); `leave`, places whose last troops do not go to it; `sea`, only ships are asked for it (moves-ship-help.ts). */
+export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; then?: number; leave?: readonly number[]; sea?: true; corps?: readonly Corps[] }
 interface Help { x: HelpTown; go: Corps[]; to: number; from: number; name: string; months: number; bare: '' | 'open' | 'empty'; past: boolean; keep: Corps | null; /** Whether it gets there only once the enemy has moved. */ late: boolean; /** Its attack on the army round a besieged town, as far as the staff can say today. */ ring: Outlook | null }
 
 /** The chance the staff would name: the forecast's own, or its best guess where the enemy is partly a guess. */
@@ -109,13 +109,15 @@ function helpRow(g: Game, h: Help, up: boolean): PageRow {
   const late = h.late ? `${one ? 'It gets' : 'They get'} there only after the enemy's next move.` : '';
   // (The troops round his capital stay there by the staff's own press, SEND n CORPS UP: this one says what it takes away.)
   const seat = g.human ? g.nations[g.human].capital : -1, gate = seat >= 0 && g.regions[seat].nb.includes(h.from) ? `, on the way to ${placeName(g.regions[seat].name)}, your capital` : '';
+  // (Romania, July 1942: "Bessarabia, threatened: It gets there only after the enemy's next move", and the press took an army from the siege of Belgrade.) Who goes, where the words of the list have not named it.
+  const who = h.x.words.includes(h.name) || h.x.corps ? '' : `${cap(h.name)} can come.${h.x.then === undefined || h.keep ? '' : ` With ${one ? 'it' : 'them'} there the enemy would have ${h.x.then < 0.01 ? 'no chance' : `a chance of about ${pct(h.x.then)}%`}.`}`;
   const bare = h.bare ? `That leaves nobody at ${from}${gate}${h.bare === 'open' ? ', with the enemy near it' : ''}.` : '', stay = h.keep ? `${h.keep.name} stays at ${from}, with the enemy near it.` : '';
   // (The second night of whole campaigns, 26 December 2026: Nairobi's corps starved, and help was offered it out of Mogadishu.)
   ensureSupply(g);
   const hungry = g.human && !g.supply[g.human]?.[h.to] ? `No supplies would reach ${one ? 'it' : 'them'} at ${to}.` : '';
   return {
     nat: g.regions[h.x.region].ctrl, title: `${h.x.town}  \u00B7  ${h.x.shut ? 'besieged' : 'threatened'}`,
-    lines: [h.x.words, beside, late, stay, hungry, bare].filter(Boolean), tones: ['', ...(beside ? [''] : []), ...(late ? [''] : []), ...(stay ? [''] : []), ...(hungry ? ['amber'] : []), ...(bare ? ['amber'] : [])],
+    lines: [h.x.words, who, beside, late, stay, hungry, bare].filter(Boolean), tones: ['', ...(who ? [''] : []), ...(beside ? [''] : []), ...(late ? [''] : []), ...(stay ? [''] : []), ...(hungry ? ['amber'] : []), ...(bare ? ['amber'] : [])],
     buttons: [
       { label: one ? 'SEND THIS ONE' : `SEND THESE ${n}`, act: `moves:help:${h.x.region}`, ok: up, tip: up ? `Orders ${h.name} to march to ${to}, as a click on the map would. ${one ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends the march.` : NOT_UP },
       { label: 'GO THERE', act: `goto:region:${h.x.region}`, ok: true, tip: 'Looks at the place on the map.' },

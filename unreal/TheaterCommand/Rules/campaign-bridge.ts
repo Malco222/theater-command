@@ -3525,8 +3525,7 @@ function helpTowns(s: Game): HelpTown[] {
       return { region: v.region, town: v.town, words: `${who} ${many ? 'are' : 'is'} round ${v.town}. ${helpWords(helpTo(s, me, v.region, [v.region], sight), v.inside > 0)}`, shut: true };
     }),
     // (The campaign playtest of 25 December 2026, find 42.) A place a stronger enemy stands beside, where the help that can come would hold it.
-    ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).filter((x) => { const h = arrivalHelp(s, x); return !!h.help && h.then !== null && h.then < HELP_HOLDS; })
-      .map((x): HelpTown => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, leave: goalTownsNear(s) })),
+    ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).flatMap((x): HelpTown[] => { const h = arrivalHelp(s, x); return h.help && h.then !== null && h.then < HELP_HOLDS ? [{ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, then: h.then, leave: goalTownsNear(s) }] : []; }),
   ];
   // (The newcomer's night playtest of 26 December 2026.) Singapore, a city of his own overseas that no goal of Britain's names, stood
   // on the list and not here: for such a one only the ships are asked. By road Cairo's corps would go to Alexandria, and back.

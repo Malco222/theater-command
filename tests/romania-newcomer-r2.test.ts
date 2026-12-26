@@ -7,7 +7,9 @@
 //     and the five divisions inside broke out and cut off ten;
 //   - the contract that was Italy's is a second share of the same oil to the player who sells it, and one notice a month
 //     speaks of all his goods;
-//   - the question of war says what his armies could take at once, or that they go up to the border first.
+//   - the question of war says what his armies could take at once, or that they go up to the border first;
+//   - help for a threatened province says who comes, and of an army that besieges a town only what the siege can spare
+//     (July 1942, Belgrade besieged by Romania, the Yugoslavs before Ploiesti).
 // @ts-ignore the same
 import { gunzipSync } from 'node:zlib';
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -18,6 +20,7 @@ vi.hoisted(() => { (globalThis as { TC_FAR?: number }).TC_FAR = 1; });
 
 import { rowsOf, titleOf, yourGoods, yours, bargainsMonth } from '../src/campaign/bargains';
 import { attacksNow } from '../src/campaign/goodattacks';
+import { helpTo } from '../src/campaign/danger';
 import { fights } from '../src/campaign/game';
 import { guardFor, leftEmpty } from '../src/campaign/leftempty';
 import { frontNow } from '../src/campaign/openground';
@@ -114,5 +117,28 @@ describe('the question of war', () => {
     TC().r2Ship(SHIP);
     expect(surprise('HUN')).toMatch(/Next month the bonus is gone\. From where your armies stand today no attack on it looks fair: send them up to its border first/);
     expect(surprise('YUG')).toMatch(/Your armies could attack at once at Belgrade, about \d+%\. Serbia lies open to your armies\.$/);
+  });
+});
+
+describe('help for a threatened province', () => {
+  it('is named by who comes, and leaves a siege as many as are shut in', () => {
+    const g = war('1942-07-round-belgrade'), belgrade = g.regions[at(g, 'Belgrade')], ring = his(g, 'Belgrade'), to = at(g, 'Bessarabia');
+    const h = helpTo(g, 'ROM', to, [to])!;
+    expect(h).toMatchObject({ region: belgrade.id, name: '3rd Army from the siege of Belgrade' });
+    const stay = ring.filter((c) => !h.corps.includes(c.id)), shutIn = (belgrade.garr ?? []).filter((c) => !c.dead && fights(c));
+    expect(stay.reduce((n, c) => n + c.divs * c.str, 0)).toBeGreaterThanOrEqual(divs(shutIn));
+    // (With more shut in than all of them weigh nobody leaves.)
+    shutIn[0].divs = 12;
+    expect(helpTo(g, 'ROM', to, [to])?.region).not.toBe(belgrade.id);
+  });
+  it('says so on its row, with what it would change', () => {
+    TC().load(text('1942-07-round-belgrade'));
+    TC().r2Ship(SHIP);
+    TC().act('moves:help:' + at(war('1942-07-round-belgrade'), 'Budapest')); // (Budapest's comes before it on the page)
+    const page = TC().page('moves') as { sections: { heading: string; rows: { title: string; lines: string[] }[] }[] }, rows = page.sections.find((s) => /^HELP FOR/.test(s.heading))!.rows;
+    const row = rows.find((r) => /^Bessarabia/.test(r.title))!;
+    expect(row.lines[1]).toMatch(/^3rd Army from the siege of Belgrade can come\. With it there the enemy would have a chance of about \d+%\.$/);
+    const act = TC().act('moves:help:' + at(war('1942-07-round-belgrade'), 'Bessarabia')) as { note: string };
+    expect(act.note).toBe('3rd Army from the siege of Belgrade is on the road to Bessarabia, there in about 2 months.');
   });
 });

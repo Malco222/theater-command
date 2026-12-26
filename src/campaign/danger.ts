@@ -37,6 +37,7 @@ import { standsFreed } from './liberation';
 import { farGround, planMarch, type GroundOf } from './marches';
 import { RES, willLost } from './resources';
 import { inWords } from './rifles';
+import { insideOf } from './leftempty';
 import { openRoadTo as roadTo } from './seat';
 import { GOAL_KEYS, goalOf, goalState } from './goals';
 import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeView, whyNotStorm } from './siege';
@@ -528,10 +529,10 @@ function helpers(g: Game, nat: string): Helper[] {
   return out;
 }
 
-/** How the help is named: "the army round Vancouver" on enemy-held ground, a lone corps by its name, else "the army at New York". */
+/** How the help is named: "the army round Vancouver" on enemy-held ground ("3rd Army from the siege of Belgrade" where the rest stays), a lone corps by its name, else "the army at New York". */
 function helperName(g: Game, nat: string, h: Helper): string {
   const r = g.regions[h.region];
-  if (!allied(g, nat, r.ctrl)) return `the army round ${townName(r)}`;
+  if (!allied(g, nat, r.ctrl)) return h.part ? `${h.corps.length === 1 ? h.corps[0].name : `${inWords(h.corps.length)} corps`} from the siege of ${townName(r)}` : `the army round ${townName(r)}`;
   return h.corps.length === 1 ? (h.corps[0].name.includes(r.name) ? h.corps[0].name : `${h.corps[0].name} at ${r.name}`) : `${h.part ? `${inWords(h.corps.length)} corps of ` : ''}the army at ${r.name}`;
 }
 
@@ -689,14 +690,15 @@ function rankOf(g: Game, nat: string, r: Region): number {
  * The next month the same with the Somme: two presses a month that did nothing. An army in a place worth as much as the town
  * in danger, or more, sends only what its own can spare: the lightest corps stay, as many as weigh what the enemy next
  * door does, or the strongest two marches off from his capital and the towns of his goals. Null where it can spare none. So help goes
- * whole only up the ranks (with the capital goes the country), and never back.
+ * whole only up the ranks (with the capital goes the country), and never back. (Romania round Belgrade, July 1942: of an army that
+ * stands round an enemy town, as many stay as weigh what is shut in there too, or the siege is broken: leftempty.ts insideOf.)
  */
 function spared(g: Game, nat: string, h: Helper, seen: Uint8Array, worth: number): Helper | null {
   const r = g.regions[h.region], rank = rankOf(g, nat, r);
   if (rank < worth) return h;
   const weight = (cs: readonly Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0), gone = new Set(h.corps);
-  const next = weight(r.nb.flatMap((j) => (seen[j] ? g.regions[j].units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat)) : [])));
-  const held = (): boolean => weight([...r.units, ...(r.garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, nat) && !gone.has(u))) >= next && !(rank >= TOWN_RANK.goal && roadTo(g, nat, r, seen, { gone }));
+  const next = weight(r.nb.flatMap((j) => (seen[j] ? g.regions[j].units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat)) : []))), needs = Math.max(next, insideOf(g, nat, r));
+  const held = (): boolean => weight([...r.units, ...(r.garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, nat) && !gone.has(u))) >= needs && !(rank >= TOWN_RANK.goal && roadTo(g, nat, r, seen, { gone }));
   for (const c of [...h.corps].sort((a, b) => weight([a]) - weight([b]) || a.id - b.id)) { if (held()) break; gone.delete(c); }
   if (gone.size === h.corps.length) return h;
   const corps = h.corps.filter((c) => gone.has(c)), fighters = h.fighters.filter((c) => gone.has(c));

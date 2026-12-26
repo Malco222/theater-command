@@ -113,7 +113,7 @@ const holdWeight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum +
  * lighter one to keep the siege, one division, and the three inside drove it off: in 8 of 8 replays, in 2 of 8 with the
  * heavier one there, in none with both.) They count as if rested: in the town they soon are.
  */
-const insideOf = (g: Game, nat: string, r: Region): number => (r.garr ?? []).reduce((n, u) => n + (u.dead || !fights(u) || !atWar(g, u.nat, nat) ? 0 : u.divs), 0);
+export const insideOf = (g: Game, nat: string, r: Region): number => (r.garr ?? []).reduce((n, u) => n + (u.dead || !fights(u) || !atWar(g, u.nat, nat) ? 0 : u.divs), 0);
 
 /** What is left to walk into an empty town of an army just beaten, as a share of what it was: a staff's rule of thumb. */
 const BEATEN_LEFT = 0.5;
