@@ -1006,9 +1006,10 @@ const cityLine = (g: Game, target: number, pts: number): string =>
  * more than the number expected to be). The staffs' rule goes on reading the forecast's figure (air.ts forecastAir,
  * untouched).
  */
-function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
+export function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
   if ((kind !== 'bomb' && kind !== 'night') || fc.rail === undefined || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
-  return Math.min(fc.success, fc.rail + (1 - fc.rail) * Math.min(1, fc.foeLoss));
+  // (Never under 0: under guns so heavy that nothing gets through, the forecast's share of the line cut falls a hair below it.)
+  return Math.max(0, Math.min(fc.success, fc.rail + (1 - fc.rail) * Math.min(1, fc.foeLoss)));
 }
 
 function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string, sky?: { escort: number; up: number }): string[] {

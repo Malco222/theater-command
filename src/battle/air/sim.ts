@@ -3313,7 +3313,10 @@ export class AirSim implements BattleSim<AirUnit> {
       if (this.troops) value = this.troops.value(Math.max(this.droppedNow(), this.throughNow(bmrToCome)), this.strafedExpected());
     }
     const beats = (worth: number): number => { const x = Math.pow((foe + worth + 10) / (ftr + bmr + 10), R.k); return x / (1 + x); };
-    return (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
+    const all = (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
+    // (Over a place with nothing but a railway to win, the raid card's own word, campaign/airwar.ts shownChance: no more
+    // than the chance that the line is cut or an enemy aircraft shot down. It said 6% and the battle opened at 37%.)
+    return L && pf === 0 && R.value <= 1e-9 ? Math.max(0, Math.min(all, pr + (1 - pr) * Math.min(1, foe))) : all;
   }
 
   outcome(): AirOutcome {
