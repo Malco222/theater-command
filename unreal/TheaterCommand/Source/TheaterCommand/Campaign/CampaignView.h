@@ -1706,15 +1706,22 @@ struct FCampaignView
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
+	bool bLabGoals = false; // (release 2, labgoals.ts) his research teams can be given a goal to work toward (the switch as set)
 	bool bAfterWar = false; // (release 2) every country he still fights signs a peace once the war between the alliances is decided (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
 	bool bNeutralPorts = false; // (release 2, neutralports.ts) a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set)
 	bool bArmClock = false; // (release 2, armclock.ts) America's new formations, its factories' turn to war work and its fleets' moves follow its patience and its wars, not the calendar (the switch as set)
 	bool bNoScript = false; // (release 2, noscript.ts) at the history dial's last stop nothing comes by the calendar, and a new campaign deals strengths and wars afresh (the switch as set)
+	bool bRival = false; // (release 2, noscript.ts rivalOn) at Anything goes another great power may demand far ground of a great power in the player's hands that no neighbour is a match for (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
 	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
 	bool bCratedAir = false; // (release 2, cratedair.ts) more air groups than one cross an ocean in a month, each further one in the place of a corps in the troopships (the switch as set)
+	bool bCityShore = false; // (release 2, cityshore.ts) a city that enemy troops hold is shut to landings from the sea, where there is ground beside it to come by (the switch as set)
+	bool bTrueWatch = false; // (release 2, truewatch.ts) in the Pacific the coast watch warns of a landing only where one can sail as things stand, by a card and a red row (the switch as set)
+	bool bGrounded = false; // (release 2, grounded.ts) an air group that rests and refits burns a quarter of its oil and is counted nowhere (the switch as set)
+	bool bCede = false; // (release 2, cedepeace.ts) an enemy that will not sign as things stand names a price in ground, dominions sign with Britain, and a broken truce costs a year of talks (the switch as set)
+	bool bDecksWait = false; // (release 2, deckswait.ts) the aircraft of a carrier fleet he keeps under his own orders wait for him to plan their strike (the switch as set)
 	bool bSecondWave = false; // (release 2, secondwave.ts) a coast just taken from the sea takes more troops for some months without a port (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)
 	bool bExile = false; // (release 2, exile.ts) the player's government sails to his colonies and fights on when his home country falls (the switch as set)
@@ -2482,6 +2489,7 @@ struct FTechNode
 	TArray<FString> NeedIds, NeedNames;
 	TArray<bool> NeedDone;
 	FString Tag;
+	FString Go; // (release 2, labgoals.ts) the words on its brass button where the rules give them: a goal for the teams to work toward, or one to drop
 };
 
 struct FTechBranch

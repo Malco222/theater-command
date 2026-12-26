@@ -62,8 +62,9 @@ describe('peace after the great war: the picture steps say what the rules give',
     expect(talks.top).toHaveLength(1);
     const [all] = talks.top;
     expect([all.ok, all.danger]).toEqual([true, true]);
-    expect(all.tip).toMatch(/It cannot be undone\.$/);
-    says(`one red button ${all.label}`);
+    // (All his wars at once are his last ones: the button says what peace does to his money, warpurse.ts.)
+    expect(all.tip).toMatch(/It cannot be undone\. It would end your last war: /);
+    says(`one red button ${all.label} (its hover ends "${all.tip!.split('It cannot be undone. ')[1]}")`);
     expect(orders).toContain(`press\t${all.label}`);
     const britain = talks.sections[0].rows.find((r) => r.nat === 'UK')!;
     expect(talks.sections[0].rows).toHaveLength(7);

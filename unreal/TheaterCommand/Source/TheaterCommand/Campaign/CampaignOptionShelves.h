@@ -64,8 +64,8 @@ namespace OptionShelves
 			{ TEXT("r2:seagrand"), TEXT("sound") }, { TEXT("r2:seaaboard"), TEXT("sound") }, { TEXT("r2:seaepic"), TEXT("sound") }, { TEXT("r2:seaopening"), TEXT("sound") },
 			// ---- THIS WAR
 			{ TEXT("cabinet"), TEXT("war") }, { TEXT("office"), TEXT("war") }, { TEXT("depth"), TEXT("war") }, { TEXT("wholeworld"), TEXT("war") },
-			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("afterwarrule"), TEXT("war") }, { TEXT("warmeetingrule"), TEXT("war") }, { TEXT("joinwarrule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
-			{ TEXT("cabinetalarmrule"), TEXT("war") }, { TEXT("nextaimrule"), TEXT("war") }, { TEXT("annexasksrule"), TEXT("war") }, { TEXT("staffspendsrule"), TEXT("war") },
+			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("cederule"), TEXT("war") }, { TEXT("afterwarrule"), TEXT("war") }, { TEXT("warmeetingrule"), TEXT("war") }, { TEXT("joinwarrule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
+			{ TEXT("cabinetalarmrule"), TEXT("war") }, { TEXT("nextaimrule"), TEXT("war") }, { TEXT("annexasksrule"), TEXT("war") }, { TEXT("staffspendsrule"), TEXT("war") }, { TEXT("labgoalsrule"), TEXT("war") },
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
 			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") },
@@ -105,11 +105,11 @@ namespace OptionShelves
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
 			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seanightsrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
-			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
-			{ TEXT("secondwaverule"), TEXT("sea") },
+			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("month") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
+			{ TEXT("secondwaverule"), TEXT("armies") }, { TEXT("cityshorerule"), TEXT("armies") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("month") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
-			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") }, { TEXT("cratedairrule"), TEXT("air") },
+			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") }, { TEXT("cratedairrule"), TEXT("air") }, { TEXT("groundedrule"), TEXT("air") },
 			// ---- THE SECRET WAR
 			{ TEXT("secretwar"), TEXT("spies") }, { TEXT("spydroprule"), TEXT("spies") }, { TEXT("spycoverrule"), TEXT("spies") }, { TEXT("spyradiorule"), TEXT("spies") },
 			{ TEXT("dummyrule"), TEXT("spies") }, { TEXT("armsrule"), TEXT("spies") }, { TEXT("swaprule"), TEXT("spies") }, { TEXT("liesrule"), TEXT("spies") },
@@ -117,7 +117,7 @@ namespace OptionShelves
 			{ TEXT("silencerule"), TEXT("spies") }, { TEXT("escaperule"), TEXT("spies") },
 			// ---- COMPUTER COUNTRIES
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
-			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") },
+			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") }, { TEXT("rivalrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") }, { TEXT("ownarmyrule"), TEXT("rivals") }, { TEXT("hitbackrule"), TEXT("rivals") }, { TEXT("colonyhelprule"), TEXT("rivals") }, { TEXT("sidewarrule"), TEXT("rivals") },
 			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") },

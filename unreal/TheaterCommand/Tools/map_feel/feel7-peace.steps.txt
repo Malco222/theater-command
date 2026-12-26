@@ -21,7 +21,8 @@ end-month
 # France, Australia, Canada, South Africa and 2 more will sign a peace with you. PEACE TALKS says what each side would keep."
 close
 # 005: that row pressed. Must show PEACE TALKS, "7 of your enemies will sign if you ask.", at its head one red button MAKE PEACE
-# WITH ALL 7, and a row for each country. Britain's says "Britain has offered you peace. The offer stands.", "You would hand
+# WITH ALL 7 (its hover ends "It would end your last war: your industry goes back to half speed, about 649 a month less."),
+# and a row for each country. Britain's says "Britain has offered you peace. The offer stands.", "You would hand
 # back Palestine, Kuwait, Sinai and Transjordan." and "Hold on for 5 more months without losing ground to its side, and
 # each side keeps what it holds instead.", with a button ACCEPT
 press	7 COUNTRIES WILL SIGN A PEACE

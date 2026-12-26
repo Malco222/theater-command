@@ -30,7 +30,8 @@ press	GO THERE
 
 # ---- Britain, April 1942: Calcutta can break out by itself --------------------------------------------------------------------
 # 006: the war loaded. Must show, first in the chief's list, CALCUTTA IS BESIEGED. Its card ends "Its garrison can break out by
-# itself, with a chance of 83 to 89%: SALLY OUT stands on MOVE THE ARMY and on the town's own card."
+# itself, with a chance of 83 to 89%: SALLY OUT stands on MOVE THE ARMY and on the town's own card. Calcutta is one of your
+# own cities overseas."
 load	feel7-far-uk-apr1942.save.json
 # 007: the page MOVE THE ARMY. Must show the headline "Calcutta can break the siege alone. 6 attacks look worth making. 3 provinces
 # lie open. 1 corps waits in the rear, and no place at the front has room" (check that it is not cut off), and as the first
@@ -43,8 +44,8 @@ press	3 PROVINCES LIE OPEN
 # section has "Calcutta  ·  threatened", under it "Japanese troops stand at Chittagong, beside Calcutta, and can attack it next month.", with
 # the button SEND THIS ONE
 press	SALLY OUT
-# 009: Esc. The map, and a list whose second row is A STRONGER ENEMY BESIDE CALCUTTA where the first was its siege: without help the
-# town is shut in again next month
+# 009: Esc. The map, and a list whose first row is CALCUTTA IS THREATENED where its siege stood: without help the town is shut in
+# again next month
 close
 
 # ---- Germany, February 1941: another way round --------------------------------------------------------------------------------

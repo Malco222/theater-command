@@ -128,7 +128,10 @@ describe('the picture steps of the neighbour\'s demand say what the rules give',
     expect(p.title).toBe('PEACE TALKS');
     says(`Headline "${p.headline}"`);
     const arg = p.sections.flatMap((s) => s.rows).find((x) => x.title === 'Argentina')!;
-    says(`Under Argentina: "${arg.lines[arg.lines.length - 2]}" and "${arg.lines[arg.lines.length - 1]}"`);
+    says(`Under Argentina: "${arg.lines[arg.lines.length - 3]}" and "${arg.lines[arg.lines.length - 2]}"`);
+    // (what the peace costs in money, said before he signs: warpurse.ts peacePurse)
+    expect(arg.lines[arg.lines.length - 1]).toMatch(/^It would end your last war: your industry goes back to half speed, about [\d,]+ a month less\.$/);
+    says(`then in amber "${arg.lines[arg.lines.length - 1]}"`);
     says(`"${press(p, 'ACCEPT')}"`);
     expect(orders.filter((l) => l === 'open-page\tpeace')).toHaveLength(1);
     p = TC().page('peace') as Page;

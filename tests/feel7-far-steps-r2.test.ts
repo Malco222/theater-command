@@ -77,7 +77,7 @@ describe('the way home\'s picture steps say what the rules give', () => {
     const [next] = after.sections, [help] = next.rows!;
     expect([next.heading, next.rows!.length]).toEqual([first.heading, 1]);
     says(`"${help.title}", under it "${help.lines[0].split('. ')[0]}.", with the button ${help.buttons[0].label}`);
-    says(`a list whose second row is ${todo()[1].t} where`);
+    says(`a list whose first row is ${todo()[0].t} where`);
   }, 120000);
 
   it('Germany, February 1941: another way round, and its price', () => {
