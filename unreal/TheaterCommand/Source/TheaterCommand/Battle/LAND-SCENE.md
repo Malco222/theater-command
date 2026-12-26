@@ -729,6 +729,19 @@ and Japan are laid in the palm jungle of the islands and Korea's on farmland. Wi
 - **On the Mac:** `TC_REBUILD=M_LandRiver` (its text and its alpha pin changed), also where `riverwater` stays off. The log:
   `... N triangles, M flooded rice plots, ...`. To look at: May (flooded, seedlings), August (green), October (gold),
   January (stubble); from 2 m and from 60 m; no water over a bank, none on a slope.
+- **The country round the plots** (26 December, inside `rice` and `filmtrees`; Brian: "these graphics need a lot of work").
+  It read as a savanna of umbrella pines on a lawn. Now most cells of a wood hold a tree of three kinds grown in code
+  (`CamphorTree`, `MassonPine`, bamboo at the rim; `Regrow` in LandTree), dark scrub (`HillShrub`, many small sprays: a few
+  big ones read as cauliflowers) closes its edge down to the ground, and litter, moss and ferns lie under it. Without
+  `filmtrees` the woods are the old ones (`bGroves`).
+- **Grown rice stands in water too.** `BasinAt` lays a sheet under green plots as well. Painted as ground they wore the
+  drill's rows and red soil, pale stripes 1.5 m apart from the general's view; green and ripe plots lie `None` now. The
+  ink splits what the plants hide (`Canopy`) from what is painted for them far off (`Drawn`, 26 to 60 m): between near
+  plants the water mirrors dark leaves, not sky. `RiceGrain` keeps a far plot from reading as a putting green, `Paddy`
+  makes standing water greener than a river's. More of the open ground is plots, and the haze is a little thinner.
+- **A plot in a hollow** has its sheet's points half as far apart, or the water, straight from point to point, would hang
+  over the low ground between them (land_field_test: "a flooded rice plot's water lies in its plot").
+- **Trap:** a cloud film whose maker does not read the plot's leaf mark (`film_raster.h`) shows every plot as brown river.
 - **Trap:** a clutter thing whose near mesh is empty is laid by neither the game nor the painter, also when it has cards.
 
 ### What stands beside a house, and Italy's walls (repairs without a row, 25 December)

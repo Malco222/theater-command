@@ -4389,12 +4389,14 @@ float4 RvCrust = float4(0.0f, 0.0f, 0.0f, 0.0f);
 	RvCrust = River.IceLooks(RvAt, RvShelf, Ripples, RipplesSampler);
 }
 float4 RvLean = River.Lean(RvAt, RvGx, RvGy, RvWide, RvRun, RvEdge, float4(Wind.x, Wind.y, Wind.z, Wind.w + RvTime), Ripples, RipplesSampler) * ((1.0f - RvIce) * (1.0f - 0.6f * RvField));
+float RvStem = 0.0f;
 float RvRice = 0.0f;
 float3 RvLeaf = float3(0.0f, 0.0f, 0.0f);
 [branch] if (RvField > 0.5f && RvSheet.w > 0.002f)
 {
-	RvRice = River.Rice(RvAt, RvRows, RvSheet.w * 2.04f, RvRay, min(length(RvGx), length(RvGy)), RvFar, Ripples, RipplesSampler);
-	RvLeaf = River.RiceLooks(RvAt, RvRay, RvSheet.z * 2.0f, Ripples, RipplesSampler);
+	RvStem = River.Canopy(RvAt, RvRows, RvSheet.w * 2.04f, RvRay, min(length(RvGx), length(RvGy)), Ripples, RipplesSampler);
+	RvRice = RvStem * River.Drawn(RvFar);
+	RvLeaf = River.RiceLooks(RvAt, RvRay, RvSheet.z * 2.0f, Ripples, RipplesSampler) * River.RiceGrain(RvAt, RvRows, RvRay, min(length(RvGx), length(RvGy)), Ripples, RipplesSampler);
 }
 float RvMirrors = River.Mirrors(RvRay, RvLean) * High.w * (1.0f - (0.35f + 0.6f * RvCrust.w) * RvIce);
 float3 RvTurn = River.Turned(RvRay, RvLean);
@@ -4408,8 +4410,12 @@ float4 RvStands = float4(0.0f, 0.0f, 0.0f, 0.0f);
 {
 	RvStands = River.Stands(RvAt, RvTurn, River.Grain(RvAt), River.Clear(RvHere), Place, Sun, Key, Shade, Lies, LiesSampler, Looks, LooksSampler);
 }
-float3 RvBody = lerp(River.Body(RvDepth, Deep, Mud, RvLean) * lerp(1.0f, 2.4f * RvSheet.z, RvField), float3(RvCrust.x, RvCrust.y, RvCrust.z), RvIce);
+float3 RvOwn = River.Body(RvDepth, Deep, Mud, RvLean);
+float3 RvBody = lerp(lerp(RvOwn, River.Paddy(RvOwn, RvSheet.z), RvField), float3(RvCrust.x, RvCrust.y, RvCrust.z), RvIce);
 float3 RvShown = float3(RvStands.x, RvStands.y, RvStands.z) + RvSky * (1.0f - RvStands.w);
+// (between the plants the water mirrors their leaves, dark, and little of the sky)
+RvShown = lerp(RvShown, RvLeaf * float3(Shade.x, Shade.y, Shade.z) * 0.42f, 0.88f * RvStem);
+RvBody = RvBody * (1.0f - 0.45f * RvStem);
 RvLight = (RvShown * RvMirrors + RvBody * (1.0f - RvMirrors) * float3(Shade.x, Shade.y, Shade.z) * 0.75f) * (1.0f - RvRice) + RvLeaf * float3(Shade.x, Shade.y, Shade.z) * (0.75f * RvRice);
 float3 RvFaces = normalize(float3(-RvLean.y, -RvLean.x, 1.0f));
 RvNormal = RvFaces;

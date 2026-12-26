@@ -57,7 +57,11 @@ namespace LandScape
 			KBoulder = 10,
 			// (built here in KitPlain: no file to read or to miss)
 			KBundLine = 11, // a bund's ridge 16 m long, laid along the lines between the blocks of plots: the grid seen from afar
-			KBundShort = 12 // the same 6 m long, at a line's ends
+			KBundShort = 12, // the same 6 m long, at a line's ends
+			// (grown by LandTree alone, "filmtrees": the groves' own trees and what stands under them)
+			KCamphor = 13,
+			KMasson = 14,
+			KShrub = 15
 		};
 		constexpr double BundLong = 16.0, BundShort = 6.0;
 		// (a bund's width where the water meets it, how far apart its lengths' middles lie, and where the rice begins, metres from
@@ -106,10 +110,13 @@ namespace LandScape
 		const Tone BundGrass = Rgb(94, 112, 58);
 		const Tone OpenGrass = Rgb(86, 114, 50);
 		const Tone HillGrass = Rgb(95, 110, 61);
-		const Tone RedEarth = Rgb(152, 95, 65);
+		const Tone RedEarth = Rgb(139, 98, 72);
 		const Tone GreyEarth = Rgb(140, 126, 100);
 		const Tone Needles = Rgb(104, 90, 64);
 		const Tone PineCanopy = Rgb(56, 72, 42);
+		const Tone GroveCanopy = Rgb(64, 84, 42);
+		const Tone Litter = Rgb(82, 72, 46);
+		const Tone Moss = Rgb(60, 76, 36);
 
 		/** Points from First on lit as the sky lights the ground (normals up, leaning a little out). */
 		void LitUp(LandField::Mesh& M, size_t First)
@@ -209,6 +216,7 @@ namespace LandScape
 				bDelta = F.Lon > 119.0 && F.Lon < 122.5 && F.Lat > 30.0 && F.Lat < 33.5;
 				// (the snow lying, as LandField will lay it: under it no bunds, no crop and no green blade show)
 				SnowLying = SnowOf(F, Look::Rice);
+				bGroves = F.FilmTrees();
 				double Sum = 0.0;
 				for (const double H : F.Height) Sum += H;
 				MeanZ = F.Height.empty() ? 0.0 : Sum / static_cast<double>(F.Height.size());
@@ -380,9 +388,11 @@ namespace LandScape
 				switch (PlotOf(S).Stage)
 				{
 				case SSeedling:
-				case SYoung:
+				case SYoung: return Lies::Planted;
+				// (hills a foot apart, set by hand, close over the plot: no drill's rows, as the other grain has them. From above they
+				// lay as pale stripes five times too broad, with the red earth between)
 				case SGreen:
-				case SRipe: return Lies::Planted;
+				case SRipe: return Lies::None;
 				case SRape: return Lies::Standing;
 				case SStubble:
 				case SWinter: return Lies::Planted;
@@ -404,7 +414,7 @@ namespace LandScape
 			{
 				if (S.Crop != Paddy || (S.Kind != KField && S.Kind != KOpen)) return false;
 				const PlotAt P = PlotOf(S);
-				if (P.Stage != SWater && P.Stage != SSeedling && P.Stage != SYoung) return false;
+				if (P.Stage != SWater && P.Stage != SSeedling && P.Stage != SYoung && P.Stage != SGreen) return false;
 				const double Ca = std::cos(S.Angle), Sa = std::sin(S.Angle), DA = P.Along - S.Along, DB = P.Across - S.Across, U = Unit(Hash(P.Key, 0xF100));
 				Out.Key = P.Key;
 				Out.X = S.X + DA * Ca - DB * Sa;
@@ -412,8 +422,8 @@ namespace LandScape
 				Out.Way = S.Angle;
 				Out.Long = P.Long - BankWide;
 				Out.Wide = P.Wide - BankWide;
-				Out.Leaf = P.Stage == SWater ? 0.0 : P.Stage == SSeedling ? 0.10 + 0.12 * U : 0.55 + 0.7 * U;
-				Out.Shade = 0.86 + 0.28 * Unit(Hash(P.Key, 0xF101));
+				Out.Leaf = P.Stage == SWater ? 0.0 : P.Stage == SSeedling ? 0.10 + 0.12 * U : P.Stage == SYoung ? 0.55 + 0.7 * U : 1.5 + 0.35 * U;
+				Out.Shade = (P.Stage == SGreen ? 0.8 : 0.86) + 0.28 * Unit(Hash(P.Key, 0xF101));
 				return true;
 			}
 
@@ -506,8 +516,8 @@ namespace LandScape
 			{
 				if (Kind == KField) return U < 0.82 ? Paddy : Garden;
 				if (Kind == KRough) return U < 0.5 ? Terrace : Hill;
-				// (the level open ground is paddy too, three parcels in four: rice country leaves little to graze)
-				return U < 0.75 ? Paddy : Grass;
+				// (the level open ground is paddy too, six parcels in seven: rice country leaves little to graze)
+				return U < 0.86 ? Paddy : Grass;
 			}
 			const char* CropWord(int C) const override
 			{
@@ -590,13 +600,18 @@ namespace LandScape
 					// darker, a grassed verge at its edges
 					const double Off = std::fabs(S.Lane + S.LaneHalf);
 					const double Rut = std::exp(-std::pow((Off - 0.8) / 0.25, 2.0));
-					Tone T = Varied(Soil(), 1.0 + 0.05 * S.N2, 0.0);
-					T = Mixed(T, Varied(Soil(), 0.82, 0.0), 0.5 * Rut);
+					// (carts grind the red out of a road: dust and the silt of the plots lie on it)
+					const Tone Dust = Mixed(Soil(), GreyEarth, 0.5);
+					Tone T = Varied(Dust, 0.96 + 0.05 * S.N2, 0.0);
+					T = Mixed(T, Varied(Dust, 0.8, 0.0), 0.5 * Rut);
 					return Mixed(T, GrassAt(S, BundGrass), Smooth(S.LaneHalf - 0.6, S.LaneHalf + 0.6, Off));
 				}
 				case KVillage: return Mixed(GrassAt(S, OpenGrass), Varied(Soil(), 1.04, 0.0), 0.2 + 0.35 * Smooth(0.0, 0.6, S.N1)); // (grass between the houses, beaten to earth in patches)
 				case KYard: return Mixed(GrassAt(S, OpenGrass), Varied(Mixed(Soil(), Rgb(160, 150, 128), 0.35), 1.0, 0.0), 0.3 + 0.3 * Smooth(-0.3, 0.5, S.N1)); // (the farmyards' ground: grass worn to beaten earth in patches)
-				case KWoods: return Mixed(GrassAt(S, HillGrass), Needles, 0.45 + 0.2 * S.N1);
+				case KWoods:
+					// (under a closed canopy no lawn: fallen leaves, moss and thin shade grass)
+					if (bGroves) return Varied(Mixed(Mixed(GrassAt(S, HillGrass), Moss, 0.65), Litter, 0.25 + 0.35 * Smooth(-0.5, 0.6, S.N2 + 0.5 * S.N1)), 0.94 + 0.08 * S.N1, 0.0);
+					return Mixed(GrassAt(S, HillGrass), Needles, 0.45 + 0.2 * S.N1);
 				case KWater: return Rgb(92, 104, 100);
 				case KMarsh: return Mixed(GrassAt(S, Rgb(98, 112, 64)), Water, 0.25 * Smooth(0.0, 0.7, S.N1));
 				case KWorks: return Mixed(GrassAt(S, OpenGrass), Varied(Soil(), 0.85, 0.0), 0.6);
@@ -610,14 +625,14 @@ namespace LandScape
 				// (out in the ring a parcel is one plot's stage, read from its seed; the woods a dark pine canopy; the hills
 				// wooded above their terraces)
 				Tone T;
-				if (bWoods) T = Varied(PineCanopy, 0.95 + 0.1 * S.Broad, 0.0);
+				if (bWoods) T = Varied(bGroves ? GroveCanopy : PineCanopy, 0.95 + 0.1 * S.Broad, 0.0);
 				else if (S.Crop == Paddy || S.Crop == Terrace || (S.Crop < 0 && S.Kind == KField)) T = StageColour(StageOf(S.Key, S.Key, S.Key), S.Key);
 				else if (S.Crop == Garden) T = Mixed(Rgb(92, 116, 56), Mud, bWinter ? 0.5 : 0.2);
 				else T = Open(S);
 				const double Hl = HillAt(S.X, S.Y);
 				if (Hl > 0.05)
 				{
-					const Tone Wood = Varied(Mixed(PineCanopy, HillGrass, 0.25 + 0.3 * Smooth(0.2, 0.8, Fbm(S.X, S.Y, 300.0, 2, Seed ^ 0xA53))), 0.95 + 0.1 * S.Broad, 0.0);
+					const Tone Wood = Varied(Mixed(bGroves ? GroveCanopy : PineCanopy, HillGrass, 0.25 + 0.3 * Smooth(0.2, 0.8, Fbm(S.X, S.Y, 300.0, 2, Seed ^ 0xA53))), 0.95 + 0.1 * S.Broad, 0.0);
 					T = Mixed(T, Wood, Smooth(0.08, 0.3, Hl));
 				}
 				return T;
@@ -653,14 +668,14 @@ namespace LandScape
 				if (S.Kind == KYard) return Pick < 0.7 ? Grown{ ClutOf(CGrass), 0.4 } : Grown{ ClutOf(CStubble), 0.1 };
 				if (S.Kind == KWorks) return Grown{ ClutOf(CGrass), 0.15 };
 				if (S.Kind == KMarsh) return Pick < 0.6 ? Grown{ ClutOf(CReed), 0.7 } : Grown{ ClutOf(CGrass), 1.0 };
-				if (S.Kind == KWoods) return Grown{ ClutOf(CGrass), 0.6 };
+				if (S.Kind == KWoods) return bGroves ? (Pick < 0.45 ? Grown{ LandField::Base::Fern, 0.8 } : Grown{ ClutOf(CGrass), 0.9 }) : Grown{ ClutOf(CGrass), 0.6 };
 				switch (S.Crop)
 				{
 				case Paddy:
 				case Terrace:
 				{
 					const PlotAt P = PlotOf(S);
-					if (S.Edge < 1.0) return Grown{ ClutOf(CGrass), 1.6 };
+					if (S.Edge < 1.4) return Grown{ ClutOf(CGrass), 2.0 };
 					// (the paddies' bunds and what stands in rows between them: InLines)
 					if (S.Crop == Paddy && P.Stage != SMud && P.Stage != SRape) return Grown{};
 					switch (P.Stage)
@@ -712,24 +727,30 @@ namespace LandScape
 						P.Tint = bWinter ? Tint(0.95 + 0.06 * U6, 0.92 + 0.05 * U6, 0.9) : Tint(1.0 + 0.06 * U6, 1.0, 0.95);
 						return true;
 					}
-					const double L = 0.94 + 0.12 * U6;
+					// (no two plots of one green: a plot well dunged stands deep and bluish, a hungry one yellow; and in the plot a
+					// taller, darker patch where the water lies deepest)
+					const double Rich = Unit(Hash(Pl.Key, 0x61C)), Lush = Smooth(-0.4, 0.5, S.N2 + 0.5 * S.N1), Pale = 1.0 - 0.7 * Rich;
+					const double L = (0.94 + 0.12 * U6) * (0.8 + 0.12 * Pale - 0.08 * Lush);
+					const float Taller = static_cast<float>(0.92 + 0.16 * Lush);
 					switch (Pl.Stage)
 					{
 					case SSeedling:
 						P.ScaleZ = static_cast<float>(0.4 + 0.12 * U5);
-						P.Tint = Tint(0.8 * L, 1.05 * L, 0.8 * L);
+						P.Tint = Tint((0.58 + 0.1 * Pale) * L, 1.0 * L, (0.76 - 0.08 * Pale) * L);
 						break;
 					case SYoung:
 						P.ScaleZ = static_cast<float>(0.6 + 0.18 * U5);
-						P.Tint = Tint(0.75 * L, 1.02 * L, 0.75 * L);
+						P.ScaleZ *= Taller;
+						P.Tint = Tint((0.51 + 0.12 * Pale) * L, 0.94 * L, (0.74 - 0.1 * Pale) * L);
 						break;
 					case SRipe:
 						P.ScaleZ = static_cast<float>(0.95 + 0.15 * U5);
-						P.Tint = Tint(1.42 * L, 1.02 * L, 0.72 * L); // (the tips some 178, 158, 62: gold; the tint is on the linear colour)
+						P.Tint = Tint((1.3 + 0.12 * Pale) * L * 1.14, 1.02 * L * 1.14, 0.72 * L * 1.14); // (the tips some 178, 158, 62: gold; the tint is on the linear colour)
 						break;
 					default:
 						P.ScaleZ = static_cast<float>(0.9 + 0.2 * U5);
-						P.Tint = Tint(0.7 * L, 1.0 * L, 0.72 * L); // (the tips some 128, 160, 61)
+						P.ScaleZ *= Taller;
+						P.Tint = Tint((0.48 + 0.13 * Pale) * L, 0.92 * L, (0.72 - 0.1 * Pale) * L);
 						break;
 					}
 					return true;
@@ -826,11 +847,22 @@ namespace LandScape
 					// dark boards). Under the snow: its flanks drifted white, its crown blown bare, dark dead grass and earth.
 					const bool bSnow = SnowLying > 0.25;
 					const Tone Dry = Mixed(Varied(Mud, 1.05, 0.0), Soil(), 0.5 + 0.4 * Red);
-					const Tone Crest = bSnow ? Rgb(98, 90, 72) : Mixed(Dry, Green > 0.5 ? Rgb(84, 104, 50) : Rgb(124, 120, 82), 0.5);
-					const Tone Flank = bSnow ? Rgb(224, 228, 234) : Varied(Mixed(Dry, Green > 0.5 ? Rgb(82, 94, 54) : Rgb(116, 106, 84), 0.45), 0.86, 0.0);
-					const Tone Foot = bSnow ? Rgb(230, 234, 240) : Varied(Dry, 0.62, 0.0);
+					// (in the green half of the year a bank is turf from its foot to its crown, a line trodden bare along its top: bare
+					// red earth on its flanks read as rust between the plots)
+					const Tone Crest = bSnow ? Rgb(98, 90, 72) : Mixed(Dry, Green > 0.5 ? Rgb(88, 104, 54) : Rgb(124, 120, 82), Green > 0.5 ? 0.62 : 0.5);
+					const Tone Flank = bSnow ? Rgb(224, 228, 234) : Green > 0.5 ? Mixed(Dry, Rgb(74, 92, 46), 0.88) : Varied(Mixed(Dry, Rgb(116, 106, 84), 0.45), 0.86, 0.0);
+					const Tone Foot = bSnow ? Rgb(230, 234, 240) : Green > 0.5 ? Varied(Mixed(Mud, Rgb(70, 84, 44), 0.72), 0.82, 0.0) : Varied(Dry, 0.62, 0.0);
 					Bank(W, 1.55, 0.34, 0.27, 0.68, 0xB04D, Crest, Flank, Foot, true);
 					const size_t Grass = M.Near.Points();
+					// (so low a bank is lit by the whole sky: its side away from the sun is not the black of a cellar)
+					for (size_t P = 0; P < Grass; ++P)
+					{
+						float* N = &M.Near.Normals[3 * P];
+						const float Up = N[2] + 1.1f, Size = std::sqrt(N[0] * N[0] + N[1] * N[1] + Up * Up);
+						N[0] /= Size;
+						N[1] /= Size;
+						N[2] = Up / Size;
+					}
 					const Tone TuftFoot = bSnow ? Rgb(112, 100, 78) : Rgb(70, 88, 42), TuftTip = bSnow ? Rgb(160, 146, 112) : Green > 0.5 ? Rgb(118, 136, 70) : Rgb(158, 150, 102);
 					for (int T = 0; T < 18; ++T)
 					{
@@ -895,12 +927,16 @@ namespace LandScape
 				case KBoulder: return "Boulder";
 				case KBundLine: return SnowLying > 0.25 ? "BundSnow" : "BundLine";
 				case KBundShort: return SnowLying > 0.25 ? "BundSnowShort" : "BundShort";
+				case KCamphor: return bGroves ? "CamphorTree" : nullptr;
+				case KMasson: return bGroves ? "MassonPine" : nullptr;
+				case KShrub: return bGroves ? "HillShrub" : nullptr;
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return K == KBundLine || K == KBundShort; }
+			bool KitBuilt(int K) const override { return K == KBundLine || K == KBundShort || (bGroves && K >= KCamphor && K <= KShrub); }
 			void KitPlain(int K, LandField::BaseMesh& M) const override
 			{
+				if (K >= KCamphor && K <= KShrub) return; // (LandTree grows all of it)
 				if (K != KBundLine && K != KBundShort)
 				{
 					Region::KitPlain(K, M);
@@ -973,6 +1009,22 @@ namespace LandScape
 				case KBundLine:
 				case KBundShort:
 					M.FarFrom = 50.0f;
+					break;
+				case KCamphor:
+					M.bTree = true;
+					M.Paint = 1;
+					M.FarFrom = 90.0f;
+					Sight(0.58f, 0.42f, 0.85f, 0.35f);
+					break;
+				case KMasson:
+					M.bTree = true;
+					M.Paint = 1;
+					M.FarFrom = 90.0f;
+					Sight(0.68f, 0.32f, 0.7f, 0.3f);
+					break;
+				case KShrub:
+					M.Paint = 1;
+					M.FarFrom = 60.0f;
 					break;
 				case KWillow:
 					M.bTree = true;
@@ -1104,6 +1156,44 @@ namespace LandScape
 								Put(H, KitOf(KBamboo), GX + D * std::cos(A), GY + D * std::sin(A), 2.5, GYaw, GS, GZ, Leaf);
 							}
 						};
+						// under the trees and out over their edge: scrub from knee to head high, more of it where the light comes in
+						auto Scrub = [&](double Share, int Most) {
+							for (int C = 0; C < Most; ++C)
+							{
+								const double On = R.Next(), GX = X0 + R.Next() * Cell, GY = Y0 + R.Next() * Cell, GYaw = R.Range(0.0, 2.0 * Pi), GS = R.Range(0.55, 1.25), GZ = GS * R.Range(0.6, 1.0), GL = R.Range(0.84, 1.1);
+								if (On < Share && H.At(GX, GY).Kind == S.Kind) Put(H, KitOf(KShrub), GX, GY, 0.8, GYaw, GS, GZ, Tint(GL, GL, GL));
+							}
+						};
+						// a grove tree: the broadleaves of every age, the pines in stands of their own
+						auto Wood = [&](double Pines, double Room) {
+							const double Own = R.Next(), Age = R.Next();
+							if (Own < Pines) Put(H, KitOf(KMasson), X, Y, Room, Yaw, 0.72 + 0.4 * Age, (0.72 + 0.4 * Age) * Sz, Leaf);
+							else Put(H, KitOf(KCamphor), X, Y, Room, Yaw, 0.5 + 0.62 * Age, (0.5 + 0.62 * Age) * Sz, Tint(Lf, Lf * R.Range(0.96, 1.04), Lf));
+						};
+						if (bGroves && (S.Kind == KWoods || (S.Kind == KRough && S.Crop == Hill) || S.Kind == KVillage || S.Kind == KYard))
+						{
+							if (S.Kind == KWoods)
+							{
+								const double Stand = Fbm(X, Y, 170.0, 2, Seed ^ 0xA54);
+								int Rim = 0;
+								for (int D = 0; D < 4; ++D) Rim += H.At(X + (D == 0 ? 11.0 : D == 1 ? -11.0 : 0.0), Y + (D == 2 ? 11.0 : D == 3 ? -11.0 : 0.0)).Kind != KWoods ? 1 : 0;
+								if (Rim > 0 && Keep < 0.05 + 0.1 * Village) Grove(X, Y);
+								else if (Keep < 0.72) Wood(Smooth(0.0, 0.22, Stand) * (1.0 - Village), 1.6);
+								Scrub(Rim > 0 ? 0.8 : 0.42, Rim > 0 ? 3 : 2);
+							}
+							else if (S.Kind == KRough)
+							{
+								if (Keep < 0.07) Wood(0.7, 1.6);
+								else if (Keep < 0.085) Put(H, KitOf(KOutcrop), X, Y, 4.0, Yaw, 0.6 + 0.6 * (Sc - 0.8), Sz, Tint(1.0, 1.0, 1.0));
+								else if (Keep < 0.11) Put(H, KitOf(KBoulder), X, Y, 1.5, Yaw, Sc, Sz, Tint(1.0, 1.0, 1.0));
+								Scrub(0.3, 1);
+							}
+							else if (Keep < 0.012) Grove(X, Y);
+							else if (Keep < 0.03) Put(H, KitOf(KWillow), X, Y, 1.5, Yaw, Sc, Sz, Leaf);
+							else if (Keep < 0.06) Wood(0.0, 2.2);
+							else if (bStacks && Keep < 0.2) Put(H, KitOf(KStack), X, Y, 1.6, Yaw, Sc, Sz, Tint(1.0, 1.0, 1.0));
+							continue;
+						}
 						switch (S.Kind)
 						{
 						case KWoods:
@@ -1228,6 +1318,7 @@ namespace LandScape
 
 		private:
 			int Month = 7;
+			bool bGroves = false; // its woods as they grow there ("filmtrees"): camphor and pine, bamboo and scrub, not pines alone
 			bool bWinter = false, bRape = false, bLate = false, bDelta = false;
 			double Green = 1.0, Red = 0.0, MeanZ = 0.0, SnowLying = 0.0;
 		};

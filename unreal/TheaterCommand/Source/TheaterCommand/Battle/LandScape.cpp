@@ -427,10 +427,10 @@ namespace LandScape
 			A.bSet = true;
 			Ink(A.HazeInk, 0.62, 0.66, 0.60);
 			Ink(A.HazeOvercast, 0.52, 0.54, 0.52);
-			A.HazeDensity = 0.0072;
-			A.SkyDust = 0.55;
+			A.HazeDensity = 0.0062;
+			A.SkyDust = 0.8;
 			Grade(0.55, 0.62, 1.25, -0.35, 0.5, 1.0, 1.0);
-			A.SkyLift = 3.2; // (as the farmland's: no night sky between the clouds at noon)
+			A.SkyLift = 4.6; // (a damp summer's sky is pale to its top: lifted no more than the farmland's, 3.2, it stood slate blue between the clouds)
 			break;
 		case Look::America:
 			// (the farm belt's summer: a clear blue-grey continental haze over the corn, the sight long; more contrast

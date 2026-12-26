@@ -12837,7 +12837,24 @@ namespace LandField
 				LandScape::Region::Basin B;
 				if (!Rg->BasinAt(SpotAt(X0, Y0, false), B) || B.Long < 2.0 || B.Wide < 2.0 || !Seen.insert(B.Key).second) continue;
 				const double Ca = std::cos(B.Way), Sa = std::sin(B.Way);
-				const int NA = std::max(1, static_cast<int>(std::lround(B.Long / Cell))), NB = std::max(1, static_cast<int>(std::lround(B.Wide / Cell)));
+				// (its points a cell apart; half as far where the plot lies in a hollow or over a hump, or the water, straight from
+				// point to point, would hang over the low ground between them)
+				int NA = std::max(1, static_cast<int>(std::lround(B.Long / Cell))), NB = std::max(1, static_cast<int>(std::lround(B.Wide / Cell)));
+				double Hangs = 0.0;
+				for (int J = 0; J < NB; ++J)
+					for (int I = 0; I < NA; ++I)
+					{
+						auto Of = [&](double DI, double DJ) {
+							const double A = B.Long * ((I + DI) / NA - 0.5), C = B.Wide * ((J + DJ) / NB - 0.5);
+							return Land(B.X + A * Ca - C * Sa, B.Y + A * Sa + C * Ca);
+						};
+						Hangs = std::max(Hangs, 0.5 * (Of(0.0, 0.0) + Of(1.0, 1.0)) - Of(0.5, 0.5));
+					}
+				if (Hangs > 0.025)
+				{
+					NA *= 2;
+					NB *= 2;
+				}
 				// (metres in from where the plot ends: its parcel's edge, a lane, a house's yard, the river's bank. No bank stands
 				// there: over its last half metre the water dips under the ground, and so ends on the ground's own line)
 				struct Point

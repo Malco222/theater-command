@@ -2356,6 +2356,21 @@ namespace LandTree
 			Grow(Out, { 12.3, 4.6, 0.3, 1.1, 1.0, 9.0, 6.2, 3.1, 0.0, 15, 2.35, 1.0, 0.1, 15, 1.5, 1, 0.12, { 62, 84, 50 }, { 124, 92, 70 }, true, false, Pine, Pine, PineBough, PineBough, 0.42, 0.0, Rind::Plates }, Seed);
 			From = 80.0f;
 		}
+		else if (Is("CamphorTree"))
+		{
+			// (rice country's own wood, the grove behind every village and on every rise left unplowed: evergreen, dense, its
+			// crown a great uneven dome that comes down nearly to a man's head)
+			Grow(Out, { 13.6, 2.5, 0.36, 0.35, 0.8, 7.9, 5.2, 5.5, 0.12, 27, 1.95, 0.75, 0.3, 15, 1.55, 1, 0.2, { 82, 102, 50 }, { 108, 98, 84 }, true, false, Oval, Round, BoughTwo, Bough, 1.0, 0.0, Rind::Furrow }, Seed);
+			From = 80.0f;
+		}
+		else if (Is("MassonPine"))
+		{
+			// (the south's red pine as it grows in a stand, not alone on a painter's crag: a tall stem, red toward its top, its
+			// boughs in uneven tufts from its middle up, narrow for its height)
+			Grow(Out, { 16.4, 6.2, 0.24, 0.6, 0.7, 11.2, 3.3, 5.0, 0.0, 22, 1.36, 1.25, 0.35, 14, 1.25, 1, 0.16, { 86, 106, 62 }, { 138, 98, 74 }, true, false, Pine, Pine, PineBough, PineBough, 0.62, 0.0, Rind::Plates }, Seed);
+			From = 80.0f;
+		}
+		else if (Is("HillShrub")) Hedge(Out, { 1.7, 0.25, 1.45, 1.9, 120, 0.7, 0.62, { 56, 74, 34 }, { 70, 82, 38 }, 0.35, Oval, Thorn, Bough, 0.5 }, Seed);
 		else if (Is("Bamboo"))
 		{
 			Clump(Out, 11.8, 6.5, 17, { 98, 122, 54 }, { 116, 128, 66 }, Seed);
@@ -2392,7 +2407,7 @@ namespace LandTree
 		if (From <= 0.0f && std::strstr(Name, "Palm")) From = 80.0f;
 
 		// (an evergreen under the snow: what faces up on it whitened, at every level alike)
-		if (When == Season::Snow && (Is("HillPine") || Is("OliveTree") || Is("Cypress") || Is("Macchia") || Is("CamelThorn") || Is("Bamboo")))
+		if (When == Season::Snow && (Is("HillPine") || Is("OliveTree") || Is("Cypress") || Is("Macchia") || Is("CamelThorn") || Is("Bamboo") || Is("CamphorTree") || Is("MassonPine") || Is("HillShrub")))
 			for (Mesh* Each : { &Out.Near, &Out.Cards, &Out.Far, &Out.FarCards, &Out.Crown, &Out.CrownCards }) Whiten(*Each, 0.3, 0.55);
 
 		Out.Name = M.Name;

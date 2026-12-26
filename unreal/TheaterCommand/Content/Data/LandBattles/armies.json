@@ -196,8 +196,8 @@
       "about": "Chinese National Revolutionary Army infantry (soldier_CHN, the soldiers thread's own file): blue-grey cotton. Cloth from the art director; every other paint stands in from the American row until the art director rules it.",
       "helmets": "file",
       "paints": {
-        "tunic": { "rgb": "7F8A96", "about": "Art director: the art director's unit table (art-director/generic-units/unit-table.json, cloth \"as built\")" },
-        "trousers": { "rgb": "7F8A96", "about": "Art director: the art director's unit table (art-director/generic-units/unit-table.json, cloth \"as built\")" },
+        "tunic": { "rgb": "6E7475", "about": "Art director: the art director's unit table (art-director/generic-units/unit-table.json, cloth \"as built\"), 26 December a shade darker and grayer: in the field its own read as sky blue" },
+        "trousers": { "rgb": "696E70", "about": "Art director: the art director's unit table (art-director/generic-units/unit-table.json, cloth \"as built\"), 26 December a shade darker and grayer: in the field its own read as sky blue" },
         "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Chinese" },
         "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Chinese" },
         "straps": { "rgb": "6A604A", "about": "cloth bandoliers and belt, faded grey khaki (26 December)" },

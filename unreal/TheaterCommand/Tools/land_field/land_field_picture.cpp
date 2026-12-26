@@ -1795,16 +1795,18 @@ namespace LandFieldPicture
 			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), F(0.6 * L.Glitter) }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), Of.Spare }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
 			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Ink.Clear(Here), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
 			const float Fr = Ink.Mirrors(Eye, Lean) * (1.0f - (0.35f + 0.6f * Crust.w) * Ice);
-			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean) * (bField ? 2.4f * Own1 : 1.0f), { Crust.x, Crust.y, Crust.z }, Ice);
+			const float3 Bed = Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean);
 			const bool bRice = bField && Alpha > 0.002f;
-			const float Rice = bRice ? Ink.Rice(At, Rows, Alpha * 2.04f, Eye, F(Across), F(Away), Of.Ripples) : 0.0f;
-			const float3 Leaf = bRice ? Ink.RiceLooks(At, Eye, Own1 * 2.0f, Of.Ripples) : float3{};
+			const float Stem = bRice ? Ink.Canopy(At, Rows, Alpha * 2.04f, Eye, F(Across), Of.Ripples) : 0.0f, Rice = Stem * Ink.Drawn(F(Away));
+			const float3 Body = Ink.Mixed(bField ? Ink.Paddy(Bed, Own1) : Bed, { Crust.x, Crust.y, Crust.z }, Ice) * (1.0f - 0.45f * Stem);
+			const float3 Leaf = bRice ? Ink.RiceLooks(At, Eye, Own1 * 2.0f, Of.Ripples) * Ink.RiceGrain(At, Rows, Eye, F(Across), Of.Ripples) : float3{};
 			const V3 N = Unit({ -Lean.x, -Lean.y, 1.0 });
 			const Sheen Glint = SheenOf(N, Ray, L.Sun, 0.255, 0.22 + (0.06 + 0.4 * Crust.w) * Ice);
 			const double Mirror[3] = { Stands.x, Stands.y, Stands.z }, Own[3] = { Body.x, Body.y, Body.z }, Green[3] = { Leaf.x, Leaf.y, Leaf.z };
 			for (int C = 0; C < 3; ++C)
 			{
-				const double Shown = Mirror[C] + Above[C] / L.Exposure * 0.82 * (1.0 - Stands.w);
+				// (between the plants the water mirrors their leaves, dark, and little of the sky)
+				const double Open = Mirror[C] + Above[C] / L.Exposure * 0.82 * (1.0 - Stands.w), Shown = Open + (Green[C] * L.Sky[C] * 0.56 - Open) * 0.88 * Stem;
 				const double Lamps = L.SunCol[C] * std::max(0.0, Dot(N, L.Sun)) * Lit + L.Sky[C];
 				Out[C] = (Own[C] * (1.0 - Fr) * Lamps + Shown * Fr + Glint.Sun * L.SunCol[C] * Lit) * (1.0 - Rice) + Green[C] * Lamps * Rice;
 			}

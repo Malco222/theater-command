@@ -194,25 +194,43 @@ struct LandRiverFns
 	// ---- A rice field under water (Battle/LandAsia): still, a hand deep, the young rice standing in it in its rows.
 
 	// (how much of the water the rice hides from the eye: Leaf, its leaf over a square metre of ground; the flatter one looks,
-	// the more. Rows: which way they run; Wide: a point's width there, metres; Far: metres from the eye, for near by the rice
-	// stands there itself)
-	float Rice(float2 At, float2 Rows, float Leaf, float3 Ray, float Wide, float Far, LR_TEXTURE(Ripples))
+	// the more. Rows: which way they run; Wide: a point's width there, metres. As much of the sky it hides from the water)
+	float Canopy(float2 At, float2 Rows, float Leaf, float3 Ray, float Wide, LR_TEXTURE(Ripples))
 	{
 		// (it takes better in one corner of a plot than in the next, and here and there a hill has failed)
 		float4 Broad = LR_READ_LOD(Ripples, Two(At.x * 0.0131f, At.y * 0.0131f), 1.0f);
 		float4 Close = LR_READ_LOD(Ripples, Two(At.x * 0.071f + 0.37f, At.y * 0.071f + 0.11f), 1.0f);
 		float Takes = max(0.15f, 1.0f + 1.5f * (Broad.x - 0.502f) + 1.3f * (Close.w - 0.502f));
-		float Row = cos((At.y * Rows.x - At.x * Rows.y) * 20.944f) * saturate(1.4f - Wide / 0.11f);
-		float Hides = 1.0f - exp(-0.55f * Leaf * Takes * (1.0f + 0.85f * Row) / max(-Ray.z, 0.045f));
-		return Hides * Ease(26.0f, 60.0f, Far);
+		float Row = cos((At.y * Rows.x - At.x * Rows.y) * 20.944f) * saturate(1.4f - Wide / 0.07f);
+		float Hides = 1.0f - exp(-0.55f * Leaf * Takes * (1.0f + 0.6f * Row) / max(-Ray.z, 0.045f));
+		return Hides;
+	}
+	// (and how much of that the water's own ink has to draw: round the eye the plants stand there themselves)
+	float Drawn(float Far)
+	{
+		return Ease(26.0f, 60.0f, Far);
+	}
+	float Rice(float2 At, float2 Rows, float Leaf, float3 Ray, float Wide, float Far, LR_TEXTURE(Ripples))
+	{
+		return Canopy(At, Rows, Leaf, Ray, Wide, LR_PASS(Ripples)) * Drawn(Far);
 	}
 
 	// (the young rice's own colour: the tops lighter and yellower than what lies deep in it, seen between them from above)
 	float3 RiceLooks(float2 At, float3 Ray, float Shade1, LR_TEXTURE(Ripples))
 	{
 		float4 N = LR_READ_LOD(Ripples, Two(At.x * 0.031f, At.y * 0.031f), 1.0f);
-		float3 Own = Mixed(float3(0.070f, 0.138f, 0.020f), float3(0.115f, 0.172f, 0.030f), saturate(1.0f + Ray.z + 1.2f * (N.y - 0.502f)));
+		float3 Own = Mixed(float3(0.057f, 0.112f, 0.019f), float3(0.098f, 0.146f, 0.028f), saturate(1.0f + Ray.z + 1.2f * (N.y - 0.502f)));
 		return Own * Shade1;
+	}
+	// (the light and dark in it: the dark between its rows, and hills that stand higher than the next. A plot grown shut is
+	// velvet, not paint. It goes where a pixel spans too much of it: Wide, a point's width over the ground the way it spans least)
+	float RiceGrain(float2 At, float2 Rows, float3 Ray, float Wide, LR_TEXTURE(Ripples))
+	{
+		float Long = Wide / max(-Ray.z, 0.08f);
+		float4 Hills = LR_READ_LOD(Ripples, Two(At.x * 0.19f + 0.53f, At.y * 0.19f + 0.29f), 2.0f);
+		float4 Drifts = LR_READ_LOD(Ripples, Two(At.x * 0.047f + 0.11f, At.y * 0.047f + 0.73f), 1.0f);
+		float Row = cos((At.y * Rows.x - At.x * Rows.y) * 20.944f) * saturate(1.5f - Long / 0.11f);
+		return 1.0f + 0.16f * Row + 1.1f * (Hills.w - 0.502f) * saturate(1.5f - Long / 0.5f) + 0.45f * (Drifts.y - 0.502f);
 	}
 
 	// (its own colour, lit by the engine's lamps: the bed near the edge, then the silt it carries)
@@ -220,5 +238,13 @@ struct LandRiverFns
 	{
 		float Lost = 1.0f - exp(-max(Depth, 0.0f) * Deep.w);
 		return Mixed(float3(Mud.x, Mud.y, Mud.z), float3(Deep.x, Deep.y, Deep.z), Lost) * (1.0f - 0.10f * Slope.w);
+	}
+
+	// (the same in a rice field, whose water stands for months: green with algae over its mud. The river's brown silt between so
+	// much green read as mauve. Own: the plot's own light and dark)
+	float3 Paddy(float3 Own1, float Own)
+	{
+		float Of = 2.4f * Own;
+		return float3(Own1.x * 0.80f * Of, Own1.y * 1.02f * Of, Own1.z * 0.92f * Of);
 	}
 };
