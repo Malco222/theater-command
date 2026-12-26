@@ -249,7 +249,7 @@ namespace AirHudWords
 	}
 
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
-		int ShipsAblaze, double MyChance)
+		int ShipsAblaze, double MyChance, bool bGone)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -257,7 +257,7 @@ namespace AirHudWords
 		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
 		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
 		// the raid has turned for home)
-		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding);
+		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding && !bGone);
 		if (Won == 0 || Won == 1)
 		{
 			Out.Way = Won == MyIndex ? 1 : -1;

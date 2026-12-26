@@ -53,9 +53,9 @@ namespace AirHudWords
 	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
 	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
 	 * under her fires and never going down. MyChance: the rules' forecast for him as the screen shows it (under 0: none), which
-	 * the word never goes against. */
+	 * the word never goes against. bGone: every bomb of the raid has fallen or been brought home (AimAt's Bombed and after). */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0);
+		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0, bool bGone = false);
 
 	/**
 	 * A line of the after card with its long lists of squadrons cut short: "the A, the B, the C and 8 more came late to the

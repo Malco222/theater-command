@@ -149,6 +149,8 @@ int main(int Count, char** Words)
 		Home.bWinding = true;
 		At = StandingOf(Fleet, Home, 1, "American", false, 0, 0, -1);
 		Check(At.Word == "AHEAD SO FAR" && At.Way == 1, "defending, the raid turned for home with nothing done");
+		At = StandingOf(City, Lost(72, 3, 0.0, 0.6), 1, "German", false, 0, 0, -1, false, 0, 0.8, true);
+		Check(At.Way == 1 && At.Word == "AHEAD SO FAR", "the bombs all down and no harm done: the defender is told that he is ahead while the last of them are still fought");
 		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 1, "American", false, 0, 0, -1, false, 0, 0.02);
 		Check(At.Word == "SO FAR" && At.Way == 0, "never ahead beside almost no chance");
 		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 0, "German", false, 0, 0, -1, false, 0, 0.98);
