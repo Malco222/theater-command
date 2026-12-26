@@ -102,8 +102,8 @@ namespace OptionShelves
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
 			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seanightsrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
-			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
-			{ TEXT("secondwaverule"), TEXT("sea") }, { TEXT("cityshorerule"), TEXT("sea") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("sea") },
+			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("month") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
+			{ TEXT("secondwaverule"), TEXT("armies") }, { TEXT("cityshorerule"), TEXT("armies") }, { TEXT("deckswaitrule"), TEXT("sea") }, { TEXT("truewatchrule"), TEXT("month") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
 			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") }, { TEXT("cratedairrule"), TEXT("air") }, { TEXT("groundedrule"), TEXT("air") },

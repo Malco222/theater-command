@@ -154,16 +154,16 @@ describe('the stood-down groups that missed a fight', () => {
     TC().endMonth();
     expect(TC().view().date).toBe('May 1943');
     const g = game(), near = restingMissed(g, 'JAP').map((x) => x.f.id);
-    expect(near).toHaveLength(2);
-    // nobody counting, or both named for the first month running: amber
+    expect(near).toHaveLength(3);
+    // nobody counting, or all named for the first month running: amber
     for (const stood of [undefined, () => 1, (id: number) => (id === near[0] ? 3 : 1)]) {
       const row = groundRow(g, 'JAP', stood)!;
-      expect([row.t, row.tone, row.cls]).toEqual(['2 STOOD-DOWN AIR GROUPS MISSED A FIGHT', 1, undefined]);
+      expect([row.t, row.tone, row.cls]).toEqual(['3 STOOD-DOWN AIR GROUPS MISSED A FIGHT', 1, undefined]);
       expect(row.tip).not.toContain('You have left them down before.');
     }
-    // both named a second month running: a standing job, which the list lets sink
+    // all named a second month running: a standing job, which the list lets sink
     const known = groundRow(g, 'JAP', () => 2)!;
-    expect([known.t, known.tone, known.cls, known.n, known.said]).toEqual(['2 STOOD-DOWN AIR GROUPS MISSED A FIGHT', undefined, 'ground', 2, '2 stood-down air groups missed a fight']);
+    expect([known.t, known.tone, known.cls, known.n, known.said]).toEqual(['3 STOOD-DOWN AIR GROUPS MISSED A FIGHT', undefined, 'ground', 3, '3 stood-down air groups missed a fight']);
     expect(known.tip.endsWith('You have left them down before. A press opens OIL.')).toBe(true);
     // the list asks it of the months it has counted: in May the row is new
     const row = list().find((r) => /STOOD-DOWN/.test(r.t))!;
@@ -175,7 +175,7 @@ describe('the stood-down groups that missed a fight', () => {
     TC().act('ground:down');
     TC().endMonth();
     const may = restingMissed(game(), 'JAP').map((x) => x.f.name).sort();
-    expect(may).toEqual(['1st Air Brigade', '2nd Air Division']);
+    expect(may).toEqual(['15th Air Brigade', '1st Air Brigade', '2nd Air Division']);
     TC().endMonth();
     expect(TC().view().date).toBe('June 1943');
     // three more had fighting in their reach in June: new names, so amber once more
@@ -196,9 +196,9 @@ describe('the stood-down groups that missed a fight', () => {
     TC().endMonth();
     const g = game();
     const did = backNearFight(g, 'JAP');
-    expect(did.groups.map((f) => f.name).sort()).toEqual(['1st Air Brigade', '2nd Air Division']);
-    expect(did.note).toBe('Two air groups are back on patrol: 1st Air Brigade and 2nd Air Division. Three air groups still stand down.');
-    expect(g.airFleets.filter((f) => f.nat === 'JAP' && f.mission === 'rest').map((f) => f.name).sort()).toEqual(['14th Air Brigade', '15th Air Brigade', '8th Air Brigade']);
+    expect(did.groups.map((f) => f.name).sort()).toEqual(['15th Air Brigade', '1st Air Brigade', '2nd Air Division']);
+    expect(did.note).toBe('Three air groups are back on patrol: 1st Air Brigade, 2nd Air Division and 15th Air Brigade. Two air groups still stand down.');
+    expect(g.airFleets.filter((f) => f.nat === 'JAP' && f.mission === 'rest').map((f) => f.name).sort()).toEqual(['14th Air Brigade', '8th Air Brigade']);
     expect(groundRow(g, 'JAP')).toBeNull();
     // pressed again there is nobody to put back, and it says so
     const again = backNearFight(g, 'JAP');
