@@ -82,6 +82,10 @@ namespace
 			bool bLit = true;
 			for (int C = 0; C < 3; ++C) { bLit = bLit && D.Inks.Sun[C] >= 0.0 && D.Inks.Sun[C] < 4.0 && D.Inks.Sky[C] > 0.0 && D.Inks.Sky[C] < 2.0; }
 			Check(Name + ": its inks are lights", bLit, Of(D.Inks.Sun[0], D.Inks.Sky[0]));
+			// (a clear sky higher up has some fifth of the light over the horizon: under clouds the sea is grey, not black)
+			bool bGrey = D.Falls > 0.05 && D.Falls < 0.5;
+			for (const double C : D.Over) { bGrey = bGrey && C > 0.3 && C < 0.7; }
+			Check(Name + ": the water mirrors the clouds, more light than a clear sky and less than the horizon", bGrey && std::fabs(D.Over[0] - D.Over[2]) < 0.1, Of(D.Over[1], D.Falls));
 		}
 		const SeaFilmSky::Day Fair = SeaFilmSky::Under(LandDome::Kind::Fair, false, 40.0), Deck = SeaFilmSky::Under(LandDome::Kind::Deck, false, 40.0);
 		Check("a fair day's light is a clear day's", Fair.Sun == 1.0 && Fair.Above == 1.0 && Fair.Horizon == 1.0 && Fair.Unlit == 1.0);

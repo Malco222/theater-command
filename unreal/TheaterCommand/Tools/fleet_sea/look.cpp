@@ -788,7 +788,13 @@ int main(int Argc, char** Argv)
 		{
 			if (Ask.SkyIs == LandDome::NameOf(K)) { Clouds.Day = SeaFilmSky::Under(K, Ask.Of("turned", 0.0) > 0.5, By.SunUp / Deg); }
 		}
-		for (double& C : By.SkyLow) { C *= Clouds.Day.Horizon; }
+		for (int C = 0; C < 3; ++C)
+		{
+			By.SkyLow[C] *= Clouds.Day.Horizon;
+			By.SkyHigh[C] = Clouds.Day.Over[C];
+		}
+		By.SkyFalls = Clouds.Day.Falls;
+		By.SunShare = Clouds.Day.Sun;
 	}
 	FleetSea::Numbers Nums;
 	FleetSea::NumbersOf(Sea, By, Rows, Columns, Nums);
@@ -1409,6 +1415,13 @@ int main(int Argc, char** Argv)
 	{
 		FleetSea::NumbersFire(K, static_cast<size_t>(K) < Fires.size() ? Fires[static_cast<size_t>(K)] : FleetSea::Fire(), EyeX, EyeY, Nums);
 	}
+	// (the ships the water mirrors, as SeaBattle.cpp's LightRealSea gives them; "mirrored=0": none)
+	std::vector<FleetSea::Hull> Hulls;
+	for (const Stood& One : Standing)
+	{
+		if (Ask.Of("mirrored", 1.0) > 0.0 && One.Of != &Afloat) { Hulls.push_back({ One.X, One.Y, std::cos(One.Way), std::sin(One.Way), One.Of->Long, One.Of->Beam, FleetSea::StandsOf(One.Of->Long) }); }
+	}
+	FleetSea::NumbersHulls(Hulls.data(), static_cast<int>(Hulls.size()), EyeX, EyeY, Nums);
 	auto Num = [&Nums, bStage](FleetSea::Number Which)
 	{
 		const float* V = Nums[Which];
@@ -1442,7 +1455,8 @@ int main(int Argc, char** Argv)
 	C.Deep.assign(static_cast<size_t>(Wide) * High, 0.0f);
 	C.Light.assign(static_cast<size_t>(Wide) * High, float3());
 	Chip::FleetSeaFns Fns;
-	const float4 Sky = Num(FN::Sky), Hi = Num(FN::High);
+	// (the plain sky behind the clouds, which also lights the ships: a clear day's, whatever the water mirrors)
+	const float4 Sky = Num(FN::Sky), Hi(Sky.x * 0.17f, Sky.y * 0.20f, Sky.z * 0.23f, 1.0f);
 	const float3 Sun(Num(FN::Sun).x, Num(FN::Sun).y, Num(FN::Sun).z);
 
 	// The sheet's points.
@@ -1663,7 +1677,7 @@ int main(int Argc, char** Argv)
 			float3 Finish;
 			float2 Said;
 			Fns.Water(Rest, float2(At.x, At.y), At.z, Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
-				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Lain), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Lain), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Num(FN::Ship0), Num(FN::Ship1), Num(FN::Ship2), Num(FN::Ship3), Num(FN::Beams), Num(FN::Tops), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
 			float3 Seen2 = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
 			if (bStage) { Seen2 = float3(Seen2.x * Tone[0], Seen2.y * Tone[1], Seen2.z * Tone[2]); }
 			if (bMade)

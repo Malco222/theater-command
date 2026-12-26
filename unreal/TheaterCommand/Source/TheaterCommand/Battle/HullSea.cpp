@@ -354,6 +354,7 @@ namespace HullSea
 				}
 				Mine.OwnFor = Her.Speed;
 			}
+			Mine.bLevel = !bSeen;
 			Wash(Mine, Off, bAnew ? 0.0 : Dt);
 		}
 		return Mine.Lies;
