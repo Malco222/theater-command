@@ -1629,6 +1629,12 @@ function placeGone(g: Game, l: AllyLetter): string | null {
   // the month's close, and by Britain's turn the enemy had 19 in the English Channel to its 7.)
   const shut = landingsOn(g) ? seaShutTo(g, a.at) : -1;
   if (shut >= 0) return `I asked for your landing at ${at(g, a.at)}. ${seaHead(g.seas[shut].name)} ${seaIs(g.seas[shut].name)} closed to your troopships now. Forget what I asked.${still}`;
+  // (Or a landing his own staff gives no fair chance any more: it says which of its two tests the shore fails now. A pretend
+  // Britain read "Open a second front: land at Narvik in March" in the news and, in the letter itself the same day, "The
+  // war has moved on, and your army can no longer come at it." Its army could come at Narvik as well as the day before:
+  // Germany had moved first, and Britain's staff no longer expected a force landed there to be still ashore three months on.)
+  const L = landingsOn(g) ? landingRead(g, a.at) : null;
+  if (L) return `I asked for your landing at ${at(g, a.at)}. Your own staff ${L.take < M.land.fair ? 'no longer gives a landing there a fair chance' : 'would no longer expect a force landed there to be still ashore three months on'}. Forget what I asked.${still}`;
   return `I asked for your attack on ${at(g, a.at)}. The war has moved on, and your army can no longer come at it. Forget what I asked.${still}`;
 }
 /** The sea whose closing keeps his troopships from a shore: a force of his on a quay has a lane there but for it. -1 where no quay of his is barred that way. */
