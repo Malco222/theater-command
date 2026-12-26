@@ -15,6 +15,7 @@
 // A carrier wing is an air group: 'group:<its id>' is its page, and the kinds 'fleet' (target: a fleet id) and
 // 'harbour' (target: a province) are raids like the rest.
 
+import { whatIf } from './look';
 import type { AirFleet, AirReport, AirSide, Game } from './types';
 import { AIR, airRange, airWar, carrierRules, closeRules, groupAt, hasAirfield, km, overOcean, skyWords } from './air';
 import { offers } from './arsenal';
@@ -260,7 +261,7 @@ function reachOnceFreed(g: Game, kind: RaidKind, id: number): number {
   delete free.escorts; delete free.close;
   g.airFleets[i] = free;
   try {
-    return raidCountFor(g, kind, id);
+    return whatIf(() => raidCountFor(g, kind, id));
   } finally {
     g.airFleets[i] = f;
   }

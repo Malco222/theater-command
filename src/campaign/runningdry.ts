@@ -15,6 +15,7 @@ import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
 import { burnOf, groundHelps, lately, restingOver } from './groundstaff';
 import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
+import { whatIf } from './look';
 import { oddsWord } from './seaplan';
 import { NAVY, atSea, fleetName, inPassage, seaRoutes, shipCount } from './navy';
 import { prizeTaker } from './prizes';
@@ -379,7 +380,7 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
   // as the books count them (the Pacific playtest of 25 December 2026, on this page: "savings are shown without the
   // extra sinkings").
   const lanesOil = (): number => lanesTo(g, nat).reduce((sum, l) => sum + l.oil, 0), brings = lanesOil();
-  const without = (f: Fleet): number => { const was = f.stance; try { f.stance = 'port'; return Math.max(0, brings - lanesOil()); } finally { f.stance = was; } };
+  const without = (f: Fleet): number => { const was = f.stance; try { f.stance = 'port'; return Math.max(0, brings - whatIf(lanesOil)); } finally { f.stance = was; } };
   // (A carrier fleet whose aircraft struck from where it lies has not been idle, though no ship fought in its own sea.)
   const struck = (f: Fleet): boolean => {
     const wings = new Set(g.airFleets.filter((a) => a.ship === f.id).map((a) => a.id));

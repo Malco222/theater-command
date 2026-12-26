@@ -75,6 +75,15 @@ namespace ShipCrew
 		bool bLadder = false; // on one now
 	};
 
+	/** A steel door that her men come up by, for whoever hears it: the foot of it in her own frame, and how far it stands open
+	 * (0 shut, 1 wide). */
+	struct DoorNow
+	{
+		int Number = 0; // (Stations::Doors')
+		Place Sill;
+		double Open = 0.0;
+	};
+
 	/** A man as he will be some seconds from now, for whoever has to choose now where to film him from: in her own frame. */
 	struct Foreseen
 	{
@@ -85,12 +94,13 @@ namespace ShipCrew
 		int Gun = 0;          // the light gun he serves
 		bool bRuns = false, bLadder = false; // on his way to his post, and on a ladder
 		bool bThere = false;  // at his post
+		bool bDucks = false;  // he hunches under a blow or under water that comes down
 	};
 
 	/** What befell a ship, and when. */
 	struct Happening
 	{
-		enum class Is : uint8_t { Strike, Lose, BlowUp, FiresOut, Stations }; // (the last: the gong, Crew::Call)
+		enum class Is : uint8_t { Strike, Lose, BlowUp, FiresOut, Stations, Water }; // (Stations: the gong, Crew::Call; Water: Crew::Water)
 		Is What = Is::Strike;
 		double At = 0.0;     // the scene's clock, seconds
 		double Along = 0.0;  // as Crew::Strike's
@@ -98,7 +108,12 @@ namespace ShipCrew
 		double Hard = 1.0;
 		bool bQuick = false;
 		int Below = 0;       // (Lose) so many men still come up
+		Place Foot {};       // (Water) as Crew::Water's
+		double High = 0.0, Falls = 0.0, Speed = 0.0;
 	};
+	/** A shell that missed, for a ship's men: its column High metres high went up Dx metres east and Dy north of her middle at At,
+	 * as she lay at Heading (radians clockwise from north) and made Speed metres a second. */
+	Happening Splashed(double At, double Dx, double Dy, double Heading, double Speed, double High);
 
 	/** A man of a navy as he is drawn: her looks, and what of them each job wears. */
 	struct Kind
@@ -200,6 +215,8 @@ namespace ShipCrew
 		int Serves(int Id, int Gun) const;
 		/** Her men who are on their way to their posts now, up on deck. False: not known, she has not been seen yet. */
 		bool Running(int Id, std::vector<Runner>& Out) const;
+		/** Her steel doors that open for them, as they stand now. False: not known, or she has none. */
+		bool DoorsOf(int Id, std::vector<DoorNow>& Out) const;
 		/** Where her men on deck will be, now and every Every seconds from now on, Many times more, if nothing befalls her; GongIn: she
 		 * is called to her stations so many seconds from now, if she has not been yet (below 0: she is not). Played on a copy of
 		 * them, so it is true but for what they decide by chance on the way. False: she has no crew here, or is lost. */

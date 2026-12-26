@@ -366,49 +366,6 @@
 			"big": true,
 			"within": 8000
 		},
-		"debris": {
-			"_gap": 2.5,
-			"_what": "what a blow tears off a ship, heard falling in the sea beside her from 3 s after it (the air battle's picture lets the pieces down from 3 to 9 s)",
-			"bomb": {
-				"takes": [
-					"deep_debris_sea_01",
-					"deep_debris_sea_02",
-					"deep_debris_sea_03"
-				],
-				"db": -1,
-				"after": 3,
-				"family": "sea_debris"
-			},
-			"heavy": {
-				"takes": [
-					"deep_debris_sea_01",
-					"deep_debris_sea_02",
-					"deep_debris_sea_03"
-				],
-				"db": 1,
-				"after": 3,
-				"family": "sea_debris"
-			},
-			"torpedo": {
-				"takes": [
-					"deep_debris_sea_01",
-					"deep_debris_sea_02",
-					"deep_debris_sea_03"
-				],
-				"db": 1,
-				"after": 3,
-				"family": "sea_debris"
-			},
-			"blowUp": {
-				"takes": [
-					"deep_debris_sea_long_01",
-					"deep_debris_sea_long_02"
-				],
-				"db": 4,
-				"after": 2.5,
-				"family": "sea_debris"
-			}
-		},
 		"swap": {
 			"torpedo_hit": {
 				"takes": [
@@ -478,31 +435,6 @@
 	},
 	"air": {
 		"swap": {
-			"flak_burst_01": {
-				"takes": [
-					"deep_flak_near_01",
-					"deep_flak_near_02",
-					"deep_flak_near_03"
-				],
-				"db": 0,
-				"far": [
-					"deep_flak_01",
-					"deep_flak_02",
-					"deep_flak_03",
-					"deep_flak_04"
-				],
-				"farFrom": 250
-			},
-			"plane_explode": {
-				"takes": [
-					"deep_planeblast_01",
-					"deep_planeblast_02",
-					"deep_planeblast_03"
-				],
-				"db": 1,
-				"big": true,
-				"within": 600
-			},
 			"explosion_far_01": {
 				"takes": [
 					"deep_shell_far_01",
@@ -510,7 +442,9 @@
 					"deep_shell_far_03",
 					"deep_shell_far_04"
 				],
-				"db": 0
+				"db": 0,
+				"farFrom": 1200,
+				"farToday": true
 			},
 			"explosion_far_02": {
 				"takes": [
@@ -519,7 +453,9 @@
 					"deep_shell_far_03",
 					"deep_shell_far_04"
 				],
-				"db": 0
+				"db": 0,
+				"farFrom": 1200,
+				"farToday": true
 			},
 			"bomb_stick_01": {
 				"takes": [
@@ -527,14 +463,11 @@
 					"deep_stick_02"
 				],
 				"db": 0,
-				"far": [
-					"deep_stick_far_01",
-					"deep_stick_far_02"
-				],
-				"farFrom": 900,
+				"farFrom": 1200,
 				"family": "air_blasts",
 				"big": true,
-				"within": 1500
+				"within": 1500,
+				"farToday": true
 			},
 			"shell_impact_near": {
 				"takes": [
@@ -544,14 +477,9 @@
 					"deep_bomb_04"
 				],
 				"db": -1,
-				"far": [
-					"deep_bomb_far_01",
-					"deep_bomb_far_02",
-					"deep_bomb_far_03",
-					"deep_bomb_far_04"
-				],
-				"farFrom": 900,
-				"family": "air_blasts"
+				"farFrom": 1200,
+				"family": "air_blasts",
+				"farToday": true
 			},
 			"shell_impact_near_02": {
 				"takes": [
@@ -561,14 +489,9 @@
 					"deep_bomb_04"
 				],
 				"db": -1,
-				"far": [
-					"deep_bomb_far_01",
-					"deep_bomb_far_02",
-					"deep_bomb_far_03",
-					"deep_bomb_far_04"
-				],
-				"farFrom": 900,
-				"family": "air_blasts"
+				"farFrom": 1200,
+				"family": "air_blasts",
+				"farToday": true
 			},
 			"shell_impact_near_03": {
 				"takes": [
@@ -578,14 +501,9 @@
 					"deep_bomb_04"
 				],
 				"db": -1,
-				"far": [
-					"deep_bomb_far_01",
-					"deep_bomb_far_02",
-					"deep_bomb_far_03",
-					"deep_bomb_far_04"
-				],
-				"farFrom": 900,
-				"family": "air_blasts"
+				"farFrom": 1200,
+				"family": "air_blasts",
+				"farToday": true
 			},
 			"shell_impact_far": {
 				"takes": [
@@ -595,7 +513,9 @@
 					"deep_bomb_far_04"
 				],
 				"db": 0,
-				"family": "air_blasts"
+				"family": "air_blasts",
+				"farFrom": 1200,
+				"farToday": true
 			},
 			"torpedo_hit": {
 				"takes": [
@@ -674,49 +594,6 @@
 			"big": true,
 			"within": 8000
 		},
-		"debris": {
-			"_gap": 2.5,
-			"_what": "as sea.debris; Battle/ShipLooks throws the pieces up",
-			"bomb": {
-				"takes": [
-					"deep_debris_sea_01",
-					"deep_debris_sea_02",
-					"deep_debris_sea_03"
-				],
-				"db": -1,
-				"after": 3,
-				"family": "sea_debris"
-			},
-			"heavy": {
-				"takes": [
-					"deep_debris_sea_01",
-					"deep_debris_sea_02",
-					"deep_debris_sea_03"
-				],
-				"db": 1,
-				"after": 3,
-				"family": "sea_debris"
-			},
-			"torpedo": {
-				"takes": [
-					"deep_debris_sea_01",
-					"deep_debris_sea_02",
-					"deep_debris_sea_03"
-				],
-				"db": 1,
-				"after": 3,
-				"family": "sea_debris"
-			},
-			"blowUp": {
-				"takes": [
-					"deep_debris_sea_long_01",
-					"deep_debris_sea_long_02"
-				],
-				"db": 4,
-				"after": 2.5,
-				"family": "sea_debris"
-			}
-		},
 		"shipFires": {
 			"take": "deep_ship_fire_loop",
 			"family": "ship_fire",
@@ -732,8 +609,10 @@
 			"most": 3,
 			"together": 400,
 			"fadeIn": 2.5,
-			"fadeOut": 2.5
-		}
+			"fadeOut": 2.5,
+			"within": 1200
+		},
+		"_marks": "The player's marks on the listening page, 26 December: flak bursts, a plane blown up beside them and the bombs as the bombers hear them \"like the old one\", so those rows are gone and past 1200 m (farToday) today's take plays, and no city fire is heard; what falls off a ship into the sea \"sounds horrible like chewing\", so there is no debris row here or at sea until it is made anew."
 	},
 	"land": {
 		"closeView": {

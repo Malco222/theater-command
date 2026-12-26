@@ -567,7 +567,7 @@ void ALandBattle::PumpLive()
 		// (the rules stopped: the battle shown up to what they fought, and then held; the log says why)
 		bLiveBroken = true;
 		LiveBrokenAt = RealT;
-		S.Note = "THE BATTLE STOPPED HERE: ITS RULES FAILED. NOTHING IS BOOKED; BACK TO THE MAP IN A MOMENT";
+		S.Note = "SOMETHING WENT WRONG AND THE BATTLE HAD TO STOP. YOUR ARMIES ARE WHERE THEY WERE; BACK TO THE MAP IN A MOMENT";
 		S.NoteAge = -1.0;
 	}
 
@@ -773,7 +773,18 @@ void ALandBattle::WatchLive()
 		return;
 	}
 	FLandBattleState& S = *State;
-	static const std::string Finishing = "YOUR STAFF ARE FINISHING THE BATTLE";
+	if (OnOver && Live->IsOver())
+	{
+		// (over by the rules, whether or not its end has come through to the screen yet: the campaign books it now)
+		FString Fought;
+		if (LiveResult(Fought))
+		{
+			TFunction<void(const FString&)> Book = MoveTemp(OnOver);
+			OnOver = nullptr;
+			Book(Fought);
+		}
+	}
+	static const std::string Finishing = "YOUR STAFF IS FINISHING THE BATTLE";
 	if (S.Rec.bOver)
 	{
 		// (it came through: the after card as ever)
@@ -867,7 +878,7 @@ void ALandBattle::StallDo(const FString& What)
 		// (the rest rolled on the dice at the ratio then standing, as HAND IT TO THE STAFF does: the rules' 'dice')
 		S.Stalled = 0;
 		LiveStaffAt = RealT;
-		S.Note = "YOUR STAFF ARE FINISHING THE BATTLE";
+		S.Note = "YOUR STAFF IS FINISHING THE BATTLE";
 		S.NoteAge = -1.0;
 		// (once an army has broken the day is decided and there is nothing to roll: his staff end the pursuit, `pursue`)
 		OrderLive(S.Rec.After != 0 ? TEXT("{\"do\":\"land:end\"}") : TEXT("{\"do\":\"dice\"}"));

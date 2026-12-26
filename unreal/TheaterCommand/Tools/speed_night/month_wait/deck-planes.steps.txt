@@ -1,0 +1,135 @@
+# deck-planes.steps.txt (speed thread, 26 December 2026; asked by the graphics thread): what the campaign map's army and fleet pieces
+# cost, and what is saved where the fighters on the ships' decks come in the map's own plain form (tc.Speed.DeckPlanes, ae0a44dfa on
+# claude/project-thread-rwqi9j). One war opened FOUR times in one launch, the switch 0, 1, 1, 0. Flown by the piece speed-deckplanes
+# of night-speed.sh, which unpacks the two saved wars beside a copy of this file.
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterMapSize=100 -TheaterSet=tc.Speed.DeckPlanes=0,...
+# Why one launch: the switch is read as a fleet's ships are made, so it cannot be turned in the middle of a war; a war opened again
+# makes them again, and two launches differ by the Mac's heat. But a fleet whose ships are the same as before is NOT made again when a
+# war is opened: so between two blocks Switzerland's war of March 1944 is opened for a moment. The Swiss see four fleets, none of them
+# in the view held still, and only Argentina's and Peru's have the ships of 1942: the American war lays all the others anew.
+# The war: the Pacific run's America of March 1942, 37 fleets, 30 of them seen whole, 2.3 million triangles together (Germany's
+# September 1943: 1.8). The view: the Peloponnese from far. Of all the places a step can look at from there it has the most triangles
+# of ships well inside the picture: Britain's Mediterranean Fleet, Force H, the Italian fleets and the Black Sea's, 618,000 triangles
+# at 0 and 137,000 at 1 by the graphics thread's count of each kind of ship.
+# In each block: the view held still, then the same without the pieces' models (tc.Speed.ProbeHide names parts without their owner:
+# Body is every army's and fleet's model, Hull a ship's own where the row shipride is on), then with them again; then one month.
+# -TheaterMapSize=100 draws the map at its window's full size, so that the chip is never idle and no saving hides in its slack.
+# Read with piecesspread.py --switch=tc.Speed.DeckPlanes beside night-speed.sh. To look at: the pictures of the Peloponnese, the
+# switch at 1 beside 0: the same fleets, the same decks.
+# block 1: the switch at 0 from the launch. America's war of March 1942 opens
+load	usa-1942-03-landings-on.json	does
+# the view held still, the pieces drawn
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# the same view without the models of the armies and fleets
+set	tc.Speed.ProbeHide=Body+Hull
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# and with them again
+set	tc.Speed.ProbeHide=
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# March 1942 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# another war for a moment, so that every fleet is made again
+load	sui-1944-03-late-war.json	does
+# block 2: the switch at 1, then the American war again
+set	tc.Speed.DeckPlanes=1
+load	usa-1942-03-landings-on.json	does
+# the view held still, the pieces drawn
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# the same view without the models of the armies and fleets
+set	tc.Speed.ProbeHide=Body+Hull
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# and with them again
+set	tc.Speed.ProbeHide=
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# March 1942 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# another war for a moment, so that every fleet is made again
+load	sui-1944-03-late-war.json	does
+# block 3: the switch at 1, then the American war again
+set	tc.Speed.DeckPlanes=1
+load	usa-1942-03-landings-on.json	does
+# the view held still, the pieces drawn
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# the same view without the models of the armies and fleets
+set	tc.Speed.ProbeHide=Body+Hull
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# and with them again
+set	tc.Speed.ProbeHide=
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# March 1942 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# another war for a moment, so that every fleet is made again
+load	sui-1944-03-late-war.json	does
+# block 4: the switch at 0, then the American war again
+set	tc.Speed.DeckPlanes=0
+load	usa-1942-03-landings-on.json	does
+# the view held still, the pieces drawn
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# the same view without the models of the armies and fleets
+set	tc.Speed.ProbeHide=Body+Hull
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# and with them again
+set	tc.Speed.ProbeHide=
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+look-at	Peloponnese far
+# March 1942 ends, its tour watched
+end-month	watched
+end-month	watched
+close

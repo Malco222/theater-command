@@ -69,6 +69,12 @@
 // played on fbd087cf1 (on which this test passed whole) and on that head with those words, the one nobody plays to
 // month thirty-four, every month's save laid beside its fellow, field by field: they differ in the texts of air reports
 // and headlines alone. So all the fingerprints were taken again but the one of the war nobody plays on its first day.
+// Retaken on 26 December 2026 (3310ead0e, an army lifted home finds a harbour with room). It has no switch: where the
+// capital is full, game.ts refuge() takes a corps on to its country's nearest harbour that has room. Both wars were
+// played on bb211919c (on which this test passed whole) and on that head, every month's save laid beside its fellow,
+// field by field: in June 1940 (July in the war nobody plays) III Corps (BEF), lifted from France, lies in Kent, not as the sixth corps in
+// London, and nothing else differs that month; what follows, follows from there. So the fingerprints from that month on
+// were taken again: seated Japan's nine to twelve, and those of the war nobody plays from ten on.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

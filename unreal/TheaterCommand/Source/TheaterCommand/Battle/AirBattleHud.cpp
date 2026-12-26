@@ -65,6 +65,60 @@ void AAirBattle::TakeSquadron(int32 Id, bool bAdd)
 	}
 }
 
+bool AAirBattle::WingCardsOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyWingCards"));
+}
+
+void AAirBattle::TakeSquadrons(const std::vector<int>& Ids, bool bAdd)
+{
+	FAirBattleState& S = *State;
+	if (Ids.empty())
+	{
+		return;
+	}
+	auto Held = [&S](int Id) { return std::find(S.Hand.begin(), S.Hand.end(), Id) != S.Hand.end(); };
+	if (!bAdd && S.Hand.size() == Ids.size() && std::all_of(Ids.begin(), Ids.end(), Held))
+	{
+		// (they are in hand: the eye goes on to the next of them)
+		const auto At = std::find(Ids.begin(), Ids.end(), S.bClose ? S.RiddenGroup() : S.Watch);
+		TakeSquadron(At == Ids.end() || At + 1 == Ids.end() ? Ids.front() : *(At + 1), true);
+		return;
+	}
+	TakeSquadron(Ids.front(), bAdd);
+	if (S.bCard || S.bFlying)
+	{
+		return;
+	}
+	for (const int Id : Ids)
+	{
+		const AirDesk::Tag* Tag = S.TagOf(Id);
+		if (Tag && Tag->bMine && !Tag->bGone && !Held(Id))
+		{
+			S.Hand.push_back(Id);
+		}
+	}
+}
+
+void AAirBattle::TakeWithIt(const FVector2D& Pixel, int32 Id)
+{
+	const FAirBattleState& S = *State;
+	for (auto Box = S.TagBoxes.rbegin(); Box != S.TagBoxes.rend(); ++Box)
+	{
+		if (Box->Id == Id && !Box->With.empty() && Pixel.X >= Box->Min.X && Pixel.X <= Box->Max.X && Pixel.Y >= Box->Min.Y && Pixel.Y <= Box->Max.Y)
+		{
+			for (const int Other : Box->With)
+			{
+				if (std::find(State->Hand.begin(), State->Hand.end(), Other) == State->Hand.end())
+				{
+					State->Hand.push_back(Other);
+				}
+			}
+			return;
+		}
+	}
+}
+
 bool AAirBattle::AllFightersOn()
 {
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
@@ -96,6 +150,14 @@ bool AAirBattle::NextMomentOn()
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyFollowKeep")) && FLandLive::RuleNow(TEXT("flyNextMoment"));
 }
 
+// (a raid by night: how long until the green target flares fall; -1 by day)
+static double GreenFlaresIn(const FAirBattleState& S)
+{
+	const AirFeed::NightNow& Night = S.Desk.Head().Night;
+	const AirFeed::NightNow::Flares *Red = Night.Of(false), *Green = Night.Of(true);
+	return AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
+}
+
 void AAirBattle::ReadMoments()
 {
 	FAirBattleState& S = *State;
@@ -104,16 +166,16 @@ void AAirBattle::ReadMoments()
 		return;
 	}
 	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
-	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), GreenFlaresIn(S)));
 }
 
 double AAirBattle::CalmNow() const
 {
 	const FAirBattleState& S = *State;
 	const AirFeed::Top& Head = S.Desk.Head();
-	// (before they meet and on the way home the clock is cut by itself; held, or with a question or a shot of the game's own
-	// on, it stands or runs for that)
-	if (!S.bStraightIn || Head.Contact < 0.0 || Head.bWinding || Head.bOver || S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard || S.Clock.bStrike || S.Show.StrikeOn())
+	// (before they meet, by night before the target's lights, and on the way home the clock is cut by itself; held, or with a
+	// question or a shot of the game's own on, it stands or runs for that)
+	if (!S.bStraightIn || (Head.Contact < 0.0 && !S.Desk.AtTheLights()) || Head.bWinding || Head.bOver || S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard || S.Clock.bStrike || S.Show.StrikeOn())
 	{
 		return 0.0;
 	}
@@ -123,6 +185,7 @@ double AAirBattle::CalmNow() const
 	At.Ring = S.Board.TargetR;
 	At.Guns = S.Board.FlakR;
 	At.Scale = S.Board.Scale;
+	At.Flares = GreenFlaresIn(S);
 	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), At);
 }
 
@@ -332,7 +395,7 @@ void AAirBattle::FirstWordStep()
 void AAirBattle::TipFor()
 {
 	FAirBattleState& S = *State;
-	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort"))), S.Ledger) : std::string();
+	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0), S.Ledger) : std::string();
 	if (!S.NextTime.empty())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: next time: %s"), UTF8_TO_TCHAR(S.NextTime.c_str()));

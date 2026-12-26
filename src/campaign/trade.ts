@@ -11,6 +11,7 @@ import { civicHouses, civicSum } from './buildings';
 import { govMul } from './government';
 import { provinceYield } from './economy';
 import { atWar, bloc, headline } from './game';
+import { lookAt } from './look';
 import { canPass, seaOdds, seaReading, zoneOf } from './navy';
 import { WORLD, worldOn } from './world';
 import type { Game, Nation, Region, TradeDeal } from './types';
@@ -363,6 +364,10 @@ export function endTrade(g: Game, a: string, b: string): boolean {
 
 /** What a nation's agreements pay it this month, with its own commerce counted. */
 export function tradeIncome(g: Game, nat: string): number {
+  const L = lookAt(g);
+  return L ? L.once(`trade:${nat}`, () => tradeNow(g, nat)) : tradeNow(g, nat);
+}
+function tradeNow(g: Game, nat: string): number {
   if (!tradeRules(g) || !g.trade.length) return 0;
   let sum = 0;
   for (const d of g.trade) if ((d.a === nat || d.b === nat) && d.state !== 'cut') sum += d.worth * (1 - d.lost);

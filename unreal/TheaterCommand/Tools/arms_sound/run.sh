@@ -3,7 +3,8 @@
 # Content/Data/Sound/mix-arms.json laid over mix.json, with mix-deep.json between them and without; every army's rifles,
 # machine guns and submachine guns, every tank's and support team's gun and every aircraft's gun has takes of its own; each
 # machine gun has a take that outlasts the longest burst asked of it, and a burst is cut to its rounds; the aircraft's
-# takes come in turn, and two aircraft that collide are heard once; with the row off nothing of it is reached.
+# takes come in turn, two aircraft that collide are heard once, and a gun that stops rings out, a few at a time; with the
+# row off nothing of it is reached.
 # Usage: Tools/arms_sound/run.sh            the test
 #        Tools/arms_sound/run.sh --takes    the test, then each take mix-arms.json names that Sounds/Real has not
 set -euo pipefail

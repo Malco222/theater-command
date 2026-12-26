@@ -62,6 +62,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;
+	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 
 	/** The share of the screen's height the top bar takes (its brass line too), as last drawn: the dark read leaves those
 	 * rows out, so it reads the picture under the words (the art director's 30% is read on the picture alone). */
@@ -118,6 +119,8 @@ private:
 	/** Where his pointer was last painted, and the real second it last moved: its words go when it is left lying. */
 	mutable double PointerWasX = -1.0, PointerWasY = -1.0, PointerMoved = 0.0;
 	mutable TArray<FSlateRect> NewsBoxes;
+	/** The staff note as last drawn; empty with none up. */
+	mutable FSlateRect NoteBox;
 	/** The general's mouse button held (-1 none): his drags are his, not the camera's look aside. */
 	int32 GeneralHeld = -1;
 	/** His view's keys held (W A S D and the arrows, Q E), a bit each; and the middle button sliding the view. */
@@ -164,8 +167,12 @@ private:
 	bool bDragging = false;
 	double SpeedBefore = 1.0;
 
+	/** He has moved the pointer, pressed or turned something (release 2, the row `stepback`: his screen comes back). */
+	void Touched();
 	const FButton* ButtonAt(const FVector2D& Local) const;
 	void Do(const FString& Action);
+	/** The pace a step slower or faster than the one now (0: held), through x1, x2 and x4. */
+	double PaceStepped(double SpeedNow, int32 Step) const;
 	/** The general's screen is up (a live battle of his, the film not holding the camera). */
 	bool IsGeneral() const;
 	/** The viewport's pixels from this widget's own units, and back. */

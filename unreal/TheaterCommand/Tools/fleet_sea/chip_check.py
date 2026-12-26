@@ -49,7 +49,7 @@ void main(float4 Place : SV_Position, float4 SeaPlaces : TEXCOORD0, float SeaUp 
 # (the ships' foam, their oil, the water on their plating and the torn whitecaps: every pin named in the text's glue is wired, and nothing else)
 for maker, text, pins in (("build_sea_foam", foam, ("FoamPlace", "FoamMark", "FoamMuch", "FoamTold", "FoamWhite", "FoamSky", "FoamDeep", "Lace")),
                           ("build_sea_oil", oil, ("OilPlace", "OilMark", "OilMuch", "OilEye", "OilSun", "OilWind", "OilNow", "OilSky", "OilHigh", "OilGlare", "OilUnits", "OilSkyTilt", "OilBend", "OilFar", "OilSwellA", "OilSwellB", "OilChopA", "OilChopB", "OilRippleA", "OilRippleB", "Lace", "Ripples")),
-                          ("build_hull_wash", wash, ("WashFlow", "WashPlate", "WashRan", "WashMark", "WashMuch", "WashTold", "WashWhite", "WashSky", "WashDeep", "Lace")), ("build_stage_sea", caps, ("CapPlace", "CapHead", "CapTail", "CapHow", "Lace"))):
+                          ("build_hull_wash", wash, ("WashFlow", "WashPlate", "WashRan", "WashMark", "WashMuch", "WashTold", "WashWhite", "WashSky", "WashDeep", "Lace")), ("build_stage_sea", caps, ("CapPlace", "CapHead", "CapTail", "CapHow", "CapCrisp", "Lace"))):
     for pin in pins:
         assert f'"{pin}": ' in taken[maker] and pin in text, f"{maker} does not wire {pin}"
 foam = shader("ps", foam, [], ["Lace"], [("float2", "FoamPlace"), ("float3", "FoamMark"), ("float", "FoamMuch"), ("float2", "FoamTold"), ("float3", "FoamWhite"), ("float3", "FoamSky"), ("float3", "FoamDeep")], [("float", "FoamHid")], lambda call: f"""
@@ -64,8 +64,8 @@ wash = shader("ps", wash, [], ["Lace"], [("float2", "WashFlow"), ("float2", "Was
 void main(float4 Place : SV_Position, float2 WashFlow : TEXCOORD0, float2 WashTold : TEXCOORD1, float2 WashPlate : TEXCOORD2, float WashRan : TEXCOORD3, float3 WashMark : TEXCOORD4, float WashMuch : TEXCOORD5, float3 WashWhite : TEXCOORD6, float3 WashSky : TEXCOORD7, float3 WashDeep : TEXCOORD8, out float4 A : SV_Target0)
 {{ float WashHid = 0; float3 Light = {call}; A = float4(Light, WashHid); }}
 """)
-caps = shader("ps", caps, [], ["Lace"], [("float2", "CapPlace"), ("float", "CapHead"), ("float", "CapTail"), ("float", "CapHow")], [], lambda call: f"""
-void main(float4 Place : SV_Position, float2 CapPlace : TEXCOORD0, float CapHead : TEXCOORD1, float CapTail : TEXCOORD2, float CapHow : TEXCOORD3, out float4 A : SV_Target0)
+caps = shader("ps", caps, [], ["Lace"], [("float2", "CapPlace"), ("float", "CapHead"), ("float", "CapTail"), ("float", "CapHow"), ("float", "CapCrisp")], [], lambda call: f"""
+void main(float4 Place : SV_Position, float2 CapPlace : TEXCOORD0, float CapHead : TEXCOORD1, float CapTail : TEXCOORD2, float CapHow : TEXCOORD3, float CapCrisp : TEXCOORD4, out float4 A : SV_Target0)
 {{ A = float4({call}, 0, 0); }}
 """, "float2")
 bad = 0

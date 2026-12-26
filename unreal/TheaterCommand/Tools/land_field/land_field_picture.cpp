@@ -10,6 +10,7 @@
 
 #include "Battle/LandTree.h"
 #include "Battle/LandBladesNear.h"
+#include "Battle/LandLeavesNear.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandCrater.h"
 #include "Battle/LandGrass.h"
@@ -1139,6 +1140,24 @@ namespace LandFieldPicture
 			return Got->second.Empty() || Got->second.Tris() >= Bm.Near.Tris() ? nullptr : &Got->second;
 		}
 
+		/** LAND_FIELD_LEAVES_NEAR=1 (the game's tc.Speed.LeavesNear, Battle/LandLeavesNear.h): a beet row's leaves are
+		 * drawn flat where the game's carpet lays them so, in a 16 m square whose nearest point is LandLeavesNear::To or
+		 * more from the eye. A leafy base's flat mesh, made once a kind; null where the base is none, or without the word. */
+		const LandField::Mesh* FlatFor(const LandField::BaseMesh& Bm)
+		{
+			static const bool bOn = std::getenv("LAND_FIELD_LEAVES_NEAR") && std::atoi(std::getenv("LAND_FIELD_LEAVES_NEAR")) > 0;
+			if (!bOn) return nullptr;
+			static std::map<const LandField::BaseMesh*, LandField::Mesh> Made;
+			auto Got = Made.find(&Bm);
+			if (Got == Made.end()) Got = Made.emplace(&Bm, LandLeavesNear::Leafy(Bm) ? LandLeavesNear::Flat(Bm.Near) : LandField::Mesh()).first;
+			return Got->second.Empty() ? nullptr : &Got->second;
+		}
+		BladesNearTally& LeavesNearSeen()
+		{
+			static BladesNearTally Beet;
+			return Beet;
+		}
+
 		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter, bool bShades = false)
 		{
 			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat, const Unpainted* Thin = nullptr) {
@@ -1221,6 +1240,19 @@ namespace LandFieldPicture
 						++(Lean ? Seen.Lean : Seen.Whole);
 						Seen.Tris += static_cast<long long>((Lean ? Lean : Whole)->Tris() + Bm.Cards.Tris());
 						Seen.WereTris += static_cast<long long>(Whole->Tris() + Bm.Cards.Tris());
+					}
+				}
+				// (LAND_FIELD_LEAVES_NEAR=1: the beet's row, by its square and its own line)
+				else if (const LandField::Mesh* Flat = !bAllNear && Whole == &Bm.Near ? FlatFor(Bm) : nullptr)
+				{
+					const double Side = LandCarpet::Squares::Side, X0 = std::floor(P.X / Side) * Side, Y0 = std::floor(P.Y / Side) * Side;
+					if (std::hypot(std::clamp(Eye.X, X0, X0 + Side) - Eye.X, std::clamp(Eye.Y, Y0, Y0 + Side) - Eye.Y) >= LandLeavesNear::To) Lean = Flat;
+					if (!bShades)
+					{
+						BladesNearTally& Seen = LeavesNearSeen();
+						++(Lean ? Seen.Lean : Seen.Whole);
+						Seen.Tris += static_cast<long long>((Lean ? Lean : Whole)->Tris());
+						Seen.WereTris += static_cast<long long>(Whole->Tris());
 					}
 				}
 				const LandField::Mesh& M = Lean ? *Lean : *Whole;
@@ -1969,6 +2001,10 @@ namespace LandFieldPicture
 				const BladesNearTally& Corn = BladesNearSeen(true);
 				std::printf("  blades near (LAND_FIELD_BLADES_NEAR): %lld patches of rice whole and %lld lean in the picture, %lld triangles for the %lld they were\n", Seen.Whole, Seen.Lean, Seen.Tris, Seen.WereTris);
 				std::printf("  blades near (LAND_FIELD_BLADES_NEAR): %lld bundles of corn whole and %lld lean in the picture, %lld triangles for the %lld they were\n", Corn.Whole, Corn.Lean, Corn.Tris, Corn.WereTris);
+			}
+			if (const BladesNearTally& Beet = LeavesNearSeen(); Beet.Whole + Beet.Lean > 0)
+			{
+				std::printf("  leaves near (LAND_FIELD_LEAVES_NEAR): %lld rows of beet whole and %lld flat in the picture, %lld triangles for the %lld they were\n", Beet.Whole, Beet.Lean, Beet.Tris, Beet.WereTris);
 			}
 			return Save(Path, V.W / 2, V.H / 2, Pic);
 		}

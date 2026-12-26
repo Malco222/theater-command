@@ -115,17 +115,20 @@ describe('what it leaves to the other readings', () => {
     expect(new Set(both).size).toBe(both.length);
   });
 
-  it('a goal town and a city together share the one row, the goal\'s town first', () => {
+  it('a goal town and a city with a stronger enemy beside it: the goal\'s town here, the city in that reading\'s own row', () => {
     const g = seat('UK', ['GER', 'ITA']), r = at(g, 'El Alamein');
     clear(g, r); r.ctrl = 'ITA'; r.since = g.turn;
     // (An army with a real chance of taking them: at a few chances in a hundred the list keeps quiet, army-abroad-r2.)
     put(g, 'ITA', '10th Army (test)', 16, r);
     const cities = cityThreats(g, 'UK', all(g)).map((t) => g.regions[t.region].name);
     expect(cities).toEqual(['Alexandria']);
-    const x = row(list(g), THREAT)!;
-    expect(x.t).toBe('2 TOWNS OF YOURS ARE THREATENED');
+    const rows = list(g), x = row(rows, THREAT)!;
+    // (26 December 2026, the two lines joined: with a stronger enemy beside it the city has that reading's own row, which
+    // says how strong and what help can come. The goal's row then names the goal's town alone: each town is said once.)
+    expect(x.t).toBe('CAIRO IS THREATENED');
     expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for.');
-    expect(x.tip).toContain('The enemy threatens Alexandria too.');
+    expect(x.tip).not.toContain('Alexandria');
+    expect(rows.filter((r) => /ALEXANDRIA/.test(r.t)).map((r) => r.t)).toEqual(['A STRONGER ENEMY BESIDE ALEXANDRIA']);
   });
 
   it('ground he has conquered, and his home ground, are not in it', () => {

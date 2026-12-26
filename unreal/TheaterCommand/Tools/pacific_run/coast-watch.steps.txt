@@ -51,10 +51,10 @@ end-month		does
 # ---- December 1942: the row has gone, and no landing came ----
 # 011: Esc. The chief's list has no red row any more, and Palawan is still America's
 close
-# 012 to 014: OPTIONS, THE SEA: the switch "The coast watch reports real sailings" reads ON (this saved game has it
+# 012 to 014: OPTIONS, THE MONTH'S END: the switch "The coast watch reports real sailings" reads ON (this saved game has it
 # on, and so has a new campaign since the owner's pick)
 press	MENU
 press	OPTIONS
-press	THE SEA
+press	THE MONTH'S END
 # 015: back on the map
 press	BACK TO THE WAR

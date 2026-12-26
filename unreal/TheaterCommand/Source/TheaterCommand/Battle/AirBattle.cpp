@@ -1498,6 +1498,8 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
 	NightRead(S.Recording.Views.front().Groups); // (release 2, a raid by night, the row "flyNight": AirBattleNight.cpp; by day, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
+	FightViewRead(); // (the row "flyFightView", read once as the battle opens; off, nothing of it runs)
+	RoughRead(); // (the row "flyRoughAir", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
 	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
@@ -1505,7 +1507,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
-	S.Card = S.Desk.CardOf(S.Recording.Card);
+	S.Card = S.Desk.CardOf(S.Recording.Card, &S.Recording.Views.front());
 	S.BattleT = S.Recording.Views.front().Head.T;
 	return Open(Key);
 }
@@ -1624,6 +1626,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
 	NightRead(First.Groups); // (release 2, a raid by night, the row "flyNight": AirBattleNight.cpp; by day, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
+	FightViewRead(); // (the row "flyFightView", read once as the battle opens; off, nothing of it runs)
+	RoughRead(); // (the row "flyRoughAir", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	ClashFilmRead(); // (the row "flyClashFilm", read once as the battle opens; off, nothing of it runs)
 	CrashFilmRead(); // (the row "flyCrashFilm", read once as the battle opens; off, nothing of it runs)
@@ -2252,6 +2256,11 @@ bool AAirBattle::Open(const FString& Why)
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldStrikes")))
 		{
 			Kit.LayOver(TEXT("battle-fx-air-strike.json"));
+		}
+		// (AIR-SCENE.md item 199: where two aircraft can strike one another, what is torn out of them there)
+		if (S.Show.Crashes())
+		{
+			Kit.LayOver(TEXT("battle-fx-air-tear.json"));
 		}
 		if (bTorpedoColumn || S.bFilmWater)
 		{
@@ -5723,8 +5732,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 		if (BrokenAt >= 0.0)
 		{
 			// (release 2, the scramble offer: an enemy raid he met himself goes back to his staff, who meet it as the month runs on)
-			S.Note = S.bScramble ? "THE BATTLE STOPPED HERE: ITS RULES FAILED. YOUR STAFF MEETS THE RAID; BACK TO THE MAP IN A MOMENT"
-				: "THE RAID STOPPED HERE: ITS RULES FAILED. NOTHING IS BOOKED; BACK TO THE MAP IN A MOMENT";
+			S.Note = S.bScramble ? "SOMETHING WENT WRONG AND THE BATTLE HAD TO STOP. YOUR STAFF MEETS THE RAID; BACK TO THE MAP IN A MOMENT"
+				: "SOMETHING WENT WRONG AND THE RAID HAD TO STOP. NOTHING WAS LOST; BACK TO THE MAP IN A MOMENT";
 			S.NoteAge = -1.0; // (held, and put back each frame: no other note takes its place)
 			if (Now - BrokenAt > 4.0)
 			{
@@ -5750,6 +5759,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
 		S.Show.Advance(S.BattleT);
 	}
+	RoughStep(); // (the row "flyRoughAir": what the gusts and this frame's bursts lay over each aircraft; off, nothing)
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
 	FirstWordStep(); // (the row "flyFirstOrders": his word in the opening film, carried out; off, nothing)
@@ -10329,8 +10339,9 @@ void AAirBattle::Draw(double Real)
 		{
 			continue;
 		}
-		const FQuat Attitude = FRotator(P.Pitch, P.Heading, P.Bank).Quaternion() * HalfRound;
-		const FVector Where = World(P.At.X, P.At.Y, P.At.Z);
+		const AirRough::Pose Rides = RoughLaid(P); // (the row "flyRoughAir"; off, as the show has her)
+		const FQuat Attitude = FRotator(Rides.Pitch, Rides.Heading, Rides.Bank).Quaternion() * HalfRound;
+		const FVector Where = World(Rides.At.X, Rides.At.Y, Rides.At.Z);
 		const double Away = FVector::Dist(Where, EyeAt) / U;
 		const FTransform Now(Attitude, Where);
 		FPlaneMade* Lit = PlaneMade.Find(P.Key);
@@ -10847,7 +10858,8 @@ void AAirBattle::PlayEffects()
 	}
 	for (const AirShow::Fx& E : S.Show.Effects)
 	{
-		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
+		const AirShow::Vec OnHer = RoughAt(E); // (the row "flyRoughAir": what is an aircraft's, on her as she is drawn; off, E.At)
+		const FVector At = World(OnHer.X, OnHer.Y, OnHer.Z);
 		switch (E.Kind)
 		{
 		case AirShow::FxKind::Gun:
@@ -11014,6 +11026,10 @@ void AAirBattle::PlayEffects()
 						}
 					}
 					GunTakes.Add(SoundKey, Played);
+					if (!bShip)
+					{
+						S.Arms.Fires(SoundKey, E.What, E.Text, Together, bOwnGuns);
+					}
 				}
 				else if (Recording)
 				{
@@ -11113,14 +11129,17 @@ void AAirBattle::PlayEffects()
 			// shooting"): a take still playing is faded out at once, not left to run to its end after the trigger is up.
 			TArray<TWeakObjectPtr<UAudioComponent>> Playing;
 			GunTakes.MultiFind(StopKey, Playing);
+			const UAudioComponent* Heard = nullptr;
 			for (const TWeakObjectPtr<UAudioComponent>& Take : Playing)
 			{
 				if (Take.IsValid())
 				{
+					Heard = Take->IsPlaying() ? Take.Get() : Heard;
 					Take->FadeOut(0.08f, 0.0f);
 				}
 			}
 			GunTakes.Remove(StopKey);
+			GunRings(StopKey, Heard); // (row "armsound": and dies away with its last rounds, where it was only cut off)
 			break;
 		}
 		case AirShow::FxKind::Hit:
@@ -11419,6 +11438,19 @@ void AAirBattle::PlayEffects()
 			}
 			break;
 		}
+		case AirShow::FxKind::Tear:
+			// (the row "flyCrashes", AIR-SCENE.md item 199: two aircraft tearing at one another: sheets of skin, dust and a torn
+			// tank's petrol all along what gives, not at one point of it)
+			if (FBattleEffects* const Kit = KitAt(At))
+			{
+				const FVector Off = WorldVector(E.Normal.X, E.Normal.Y, E.Normal.Z).GetSafeNormal(), Way = WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z);
+				for (int32 Nth = -1; Nth <= 1; ++Nth)
+				{
+					AirParts::AirHit(Kit, Now, At + Way.GetSafeNormal() * (Nth * 0.33 * E.Size * U), Nth == 0 ? Off : (Off + FMath::VRand() * 0.8).GetSafeNormal(), Way, TEXT("tear"),
+						Nth == 0 && E.Text == "wing" && S.OilFilmOn == 1 ? FString(TEXT("fuel")) : FString());
+				}
+			}
+			break;
 		case AirShow::FxKind::Blast:
 		{
 			// Blown apart (the art director, 03:14Z): a short torn flame streaming on with the wreck, never a ball, the
@@ -12267,6 +12299,11 @@ void AAirBattle::AimEye(double Real)
 		}
 	}
 	double Away = Distance * TypeAway / 800.0, Down = Pitch, Heading = Yaw;
+	// (release 2, row flyFightView: a fighter held, seen from the side with the most of the battle behind her; off, nothing)
+	if (ShipsLook < 0 && GunsLook < 0 && !bChutesLook)
+	{
+		FightViewLook(Real, Focus, Away, Heading, Down);
+	}
 	StrategyAway = Away;
 	StrategySpan = CrowdSpan;
 	StrategyGroups = static_cast<int32>(Picked.size());
@@ -12799,6 +12836,11 @@ void AAirBattle::Orbit(const FVector2D& DeltaPixels)
 		State->LockTilt += DeltaPixels.Y * 0.2;
 		return;
 	}
+	// (the row "flyFightView": what the camera had laid over his own way of looking is his from here; off, nothing)
+	if (State.IsValid())
+	{
+		FightViewTaken();
+	}
 	Yaw += DeltaPixels.X * 0.25;
 	Pitch = FMath::Clamp(Pitch - DeltaPixels.Y * 0.2, -80.0, 10.0);
 }
@@ -12973,6 +13015,10 @@ void AAirBattle::PickAt(const FVector2D& Pixel, bool bAdd)
 	if (Tag && Tag->bMine && std::find(S.Hand.begin(), S.Hand.end(), Id) == S.Hand.end())
 	{
 		S.Hand.push_back(Id);
+	}
+	if (Tag && Tag->bMine)
+	{
+		TakeWithIt(Pixel, Id); // (release 2, the row flyWingCards: one name for a formation's squadrons)
 	}
 	// (in the close view a click on a tag rides that squadron, his or the enemy's: the chase view's switch)
 	if (Tag && S.bClose && !S.bFlying && Id != S.RideGroup)

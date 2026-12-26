@@ -329,6 +329,10 @@ bool AAirBattle::PickCamera(const FVector2D& Pixel, bool bAdd)
 	{
 		S.Hand.push_back(Id);
 	}
+	if (Tag->bMine)
+	{
+		TakeWithIt(Pixel, Id); // (release 2, the row flyWingCards: one name for a formation's squadrons)
+	}
 	S.Watch = Id;
 	if (S.bClose && Id != S.RideGroup)
 	{
@@ -491,6 +495,8 @@ void AAirBattle::LockLetGo(const TCHAR* Why)
 		S.LockGlideFacing = Eye->GetActorRotation();
 		Yaw = FMath::RadiansToDegrees(S.Lock.Heading());
 		Pitch = FMath::Clamp(-FMath::RadiansToDegrees(S.Lock.Tilt()), -80.0, 10.0);
+		S.ViewTurn = AirView::Turn();
+		S.bViewHand = true; // (row flyFightView: the way he looked from the lock is his)
 	}
 	bLookSet = false;
 	// (with the follow's row on, the strategy view stays on its squadron, not the fight)

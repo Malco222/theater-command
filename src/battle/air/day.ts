@@ -95,11 +95,18 @@ export function cloudWords(place: string, month: number, d: DayCloud, raid: bool
   const when = MONTHS[((month % 12) + 12) % 12];
   const more = d.cover > d.usual + 0.15, less = d.cover < d.usual - 0.15;
   const usual = more ? `, more than usual for ${when}` : less ? `, less than usual for ${when}` : `, about usual for ${when}`;
-  const then = d.find >= 1.1
-    ? raid ? ': the defence will find the bombers easily, and the bomb aimers will see their aiming point.' : ': the fighters will find each other easily.'
-    : d.find <= 0.9
-      ? raid ? ': the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target.' : ': the fighters will struggle to find each other.'
-      : '.';
+  // An easy day for this place can still be more cloud than sky, and a hard one more sky than cloud: said as the sky looks.
+  const thick = d.eighths >= 5, thin = d.eighths <= 3;
+  const then = d.eighths === 8 && d.find >= 1.1 ? '.'
+    : d.find >= 1.1
+      ? raid
+        ? thick ? ': there are gaps enough for the defence to find the bombers, and for the bomb aimers to see their aiming point.' : ': the defence will find the bombers easily, and the bomb aimers will see their aiming point.'
+        : thick ? ': there are gaps enough for the fighters to find each other.' : ': the fighters will find each other easily.'
+      : d.find <= 0.9
+        ? raid
+          ? thin ? ': enough of it to hide bombers from some of the fighters, and the target from some of the bomb aimers.' : ': the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target.'
+          : thin ? ': enough of it for fighters to lose each other.' : ': the fighters will struggle to find each other.'
+        : '.';
   return `${sky} over ${place}${usual}${then}`;
 }
 

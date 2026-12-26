@@ -161,6 +161,9 @@ namespace SeaLookSwitches
 		// (and that film's beginning in a battle the player commands: BEGIN rings the alarm and his flagship's men run to their
 		// guns, Battle/SeaOpening.h)
 		{ "TheaterSeaOpening=", "0", "with Aboard", "grand", true },
+		// (and "Make the water missed shots dramatic", "Make the waves dynamic hitting the hull": a bow filmed as it goes into a sea,
+		// and a deck as the water of a near miss comes down on its men, Battle/SeaPlunge.h and Battle/SeaSoak.h)
+		{ "TheaterSeaDrench=", "0", "with Grand", "grand", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

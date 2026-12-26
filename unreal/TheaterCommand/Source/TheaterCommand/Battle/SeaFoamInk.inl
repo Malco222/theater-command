@@ -62,7 +62,8 @@ struct SeaFoamFns
 	// The stage's whitecaps near the eye: their picture, three points a metre, shows there as a flat white patch. Head and Tail: how
 	// much of each that picture has; what comes back is as much of each, eaten into by the same lace: a crest of heaped bubbles,
 	// some of it thin enough for the water to show through, going to threads at its edges and as it dies. How: 0 as they were, 1 all of it.
-	float2 Capped(float2 At, float2 Gx, float2 Gy, float Head, float Tail, float How, FS_TEXTURE(Lace))
+	// Crisp: 1 for the sea battle's torn waves (Battle/SeaCaps.h), which close by are made anew out of the lace; 0 leaves them as How has them.
+	float2 Capped(float2 At, float2 Gx, float2 Gy, float Head, float Tail, float How, float Crisp, FS_TEXTURE(Lace))
 	{
 		float2 Made = Two(Head, Tail);
 		FS_BRANCH if (How * (Head + Tail) > 0.001f)
@@ -79,6 +80,13 @@ struct SeaFoamFns
 			float White = Heaps * (0.55f + 0.62f * Wide.w) * (0.62f + 0.60f * Crest);
 			float Thin = saturate(Tail * 1.7f + Head * 0.4f), Threads = Ease(0.10f + 0.80f * Eaten, 0.50f + 0.80f * Eaten, Thin) * (0.25f + 0.75f * Thin) * lerp(0.45f + 0.75f * Fine.y, 0.82f, Far);
 			Made = Two(lerp(Head, saturate(Crest * White), How), lerp(Tail, saturate(Threads * (1.0f - Crest)), How));
+			// (close by, where a point of their picture covers many of the screen's, it is a smooth smear like spilled milk, and half
+			// torn a smear with lace on it. There all of it is lace: what was a faint edge is threads, and only its heart is whole)
+			float By = Ease(0.85f, 0.12f, Most) * saturate(Crisp);
+			float Holes = 0.46f * Raft.x + 0.54f * Fine.x, Heart = saturate(Head * 1.6f) * (0.50f + 0.62f * Raft.w);
+			float Whole = Ease(0.0f, 0.85f, 1.50f * Heart - 0.96f * Holes), Rags = Ease(0.58f * Holes, 0.40f + 0.58f * Holes, saturate(Head * 1.25f + Tail * 2.4f));
+			float Bright = (0.10f + 0.40f * Fine.y + 0.62f * Raft.y * (0.35f + 0.65f * Fine.x) + 0.30f * Whole) * (0.62f + 0.55f * Wide.w);
+			Made = Two(lerp(Made.x, saturate(Whole * Bright), By), lerp(Made.y, saturate(Rags * (0.34f + 0.62f * Fine.y) * (1.0f - Whole)), By));
 		}
 		return Made;
 	}

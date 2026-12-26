@@ -197,6 +197,8 @@ export interface AirPlace {
   forecast: { foe: number; foeGuns?: number; ftr: number; bmr: number; through: number; bomberLoss: number; fire?: number };
   /** The raid card's chance of success (forecastAir's 'success'), for the after card's reckoning line. */
   chance: number;
+  /** What the raid card said, where that was another figure: the staff's guess at a defence out of its sight (fog on raids). */
+  told?: number;
   /**
    * How forecastAir weighs that chance, so the staff can weigh it again from where a battle stands (AirSim.staffChance):
    * the steepness k, what the bombers should achieve beyond aircraft (value), and the chances of a cut railway and a
@@ -365,8 +367,9 @@ export interface AirOutcome {
     /** A bomber group's gunners' kills: the enemy fighters whose loss the battle booked to its boxes (ruling 227). */
     guns?: number;
   }[];
-  /** The raid card's chance of success, for the after card's reckoning line. */
+  /** The raid card's chance of success, for the after card's reckoning line; told: what the card said, where another figure (AirPlace.told). */
   chance: number;
+  told?: number;
   /** Bombers that dropped on the target, and bombers that jettisoned and turned back. */
   dropped: number;
   jettisoned: number;

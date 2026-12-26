@@ -124,6 +124,12 @@ bool AAirStage::CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const
 	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Running(Id, Out);
 }
 
+bool AAirStage::CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().DoorsOf(Id, Out);
+}
+
 bool AAirStage::CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const
 {
 	const FShip* Ship = Ships.Find(Id);
@@ -349,6 +355,14 @@ void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side
 	Blow.Side = Port > 0.0 ? -1 : Port < 0.0 ? 1 : 0;
 	Blow.Hard = AirStageCrew::HardOf(Strike);
 	Crews->Men().Tell(Ship.Given.Id, Blow);
+}
+
+void AAirStage::CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now)
+{
+	if (Crews.IsValid() && High > 0.0)
+	{
+		Crews->Men().Tell(Id, ShipCrew::Splashed(Now - CrewsBehind, Off.X, Off.Y, Heading, Speed, High));
+	}
 }
 
 void AAirStage::CrewSinks(const FShip& Ship, double Now)

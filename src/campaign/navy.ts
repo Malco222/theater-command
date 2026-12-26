@@ -4,6 +4,7 @@
 // lives in data/campaign/navy.json and data/campaign/seas.json.
 
 import { AAn, aAn } from './articles';
+import { lookAt, whatIf } from './look';
 import { chartDist, seaDist } from './wrap';
 import { byHand } from './depth';
 import { SIGHT, fogOn, sightOf } from './intel';
@@ -71,6 +72,7 @@ import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
 import { noScript } from './noscript';
 import { FLEETFRONT, fleetFrontOn, leftHarbour, noteWithdrawn, restsFromFront } from './fleetfront';
+import { WAYOVER, wayOverOn } from './wayoverrule';
 import {
   MEN_PER_DIV, STACK, type BattleReport, type Corps, type Fleet, type Game, type Gate, type Nation, type Region, type SeaReport, type SeaSide, type SeaZone, type ShipClass, type Ships, type Stance, type FleetStance,
   type SubLook, type SubLookFleet,
@@ -583,7 +585,12 @@ export function fleetPower(g: Game, f: Fleet): number {
  * far side's seas it is counted from the land air groups in reach instead (rulings 184 and 187: pacific.json 'skies',
  * air.ts groupsOver); none while the far side's switch is off.
  */
-export function airOver(g: Game, z: number, nat: string, hostile = false, beside: ((x: string) => boolean) | null | undefined = hostile ? null : besideIn(g, z, nat)): number {
+export function airOver(g: Game, z: number, nat: string, hostile = false, beside?: ((x: string) => boolean) | null): number {
+  // (Kept in a look where the friends are the ones of the rule's own choice, never where the caller names them.)
+  const L = beside === undefined || (beside === null && hostile) ? lookAt(g) : null;
+  return L ? L.once(`air:${hostile ? '-' : '+'}${nat}:${z}`, () => airNow(g, z, nat, hostile)) : airNow(g, z, nat, hostile, beside);
+}
+function airNow(g: Game, z: number, nat: string, hostile: boolean, beside: ((x: string) => boolean) | null | undefined = hostile ? null : besideIn(g, z, nat)): number {
   const zone = g.seas[z];
   const S = skiesOver(g, z);
   if (S) return groupsOver(g, z, nat, hostile, S, beside);
@@ -729,17 +736,19 @@ interface SeaReading { g: Game; closed: Map<string, Int8Array>; risk: Map<string
   /** Whether enemy fighters shut the sky over a coast to a nation's landings (skyDenies). */
   denied?: Map<string, boolean>; }
 let reading: SeaReading | null = null;
+const newReading = (g: Game): SeaReading => ({ g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
 export function seaReading<T>(g: Game, f: () => T): T {
-  if (reading) return f();
-  reading = { g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() };
+  if (reading || lookAt(g)) return f();
+  reading = newReading(g);
   try { return f(); } finally { reading = null; }
 }
-const readingOf = (g: Game): SeaReading | null => (reading !== null && reading.g === g ? reading : null);
+/** (A look at the war, look.ts, is a sea reading of its own from the first sea it asks about to its end.) */
+const readingOf = (g: Game): SeaReading | null => (reading !== null ? (reading.g === g ? reading : null) : lookAt(g)?.once('sea', () => newReading(g)) ?? null);
 /** Asks something of a war changed for the moment of asking (withSky): nothing kept is read, and nothing it finds is kept. */
 function outsideReading<T>(f: () => T): T {
   const was = reading;
   reading = null;
-  try { return f(); } finally { reading = was; }
+  try { return whatIf(f); } finally { reading = was; }
 }
 
 /**
@@ -755,8 +764,8 @@ function outsideReading<T>(f: () => T): T {
 export interface SeaKept { r: SeaReading | null }
 export const seaKept = (): SeaKept => ({ r: null });
 export function seaReadingKept<T>(g: Game, kept: SeaKept, f: () => T): T {
-  if (reading) return f();
-  reading = kept.r !== null && kept.r.g === g ? kept.r : (kept.r = { g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
+  if (reading || lookAt(g)) return f();
+  reading = kept.r !== null && kept.r.g === g ? kept.r : (kept.r = newReading(g));
   try { return f(); } finally { reading = null; }
 }
 
@@ -2474,7 +2483,7 @@ export function planCrossing(g: Game, nat: string, from: Region | null, to: Regi
  * The coast watch counts by it too (until Version 77 it counted an ally's front as the attacker's own, and with
  * the Soviet Union in the war no German coast was watched).
  */
-function armyReach(g: Game, nat: string): Uint8Array {
+export function armyReach(g: Game, nat: string): Uint8Array {
   const byLand = new Uint8Array(g.regions.length);
   const q: number[] = [];
   const own = (u: Corps): boolean => u.nat === nat && !u.dead && u.kind !== 'fort';
@@ -6326,10 +6335,10 @@ export function escortGain(g: Game, f: Fleet, route: string): { dL: number; tons
   try {
     // (Off the route: in harbour, as sail sends a fleet home. A fleet in harbour reads no lane, so its own is left.)
     f.stance = 'port'; f.zone = f.home;
-    off = month();
+    off = whatIf(month);
     // (Bound to the route as its full escort, in the sea escort would choose.)
     f.stance = 'escort'; f.zone = z; f.lane = route;
-    on = month();
+    on = whatIf(month);
   } finally {
     f.zone = was.zone; f.stance = was.stance;
     if (was.had) f.lane = was.lane; else delete f.lane;
@@ -6925,6 +6934,15 @@ function crossings(g: Game, nat: string, of = nat): { off: Set<number>; way: Set
 }
 
 /**
+ * (Release 2, wayoverrule.ts, behind its switch.) The crossing the player has named, for the fleets of his that his
+ * admirals command. (The playtest of late wars, 26 December 2026: America's 17 battleships and 16 carriers lay in
+ * harbour from January 1944 to April 1946 against a Japan with a quarter of their weight, for the fleet table has them
+ * on harbour duty, and every reason of the admirals to clear a crossing is asked of fleets on patrol duty alone.) Null
+ * for a computer staff, whose own fleets go by `coverBases`' older rule.
+ */
+const hisWay = (g: Game, nat: string): { from: Region; to: Region } | null => (nat === g.human && wayOverOn(g) ? plannedCrossing(g, nat) : null);
+
+/**
  * The cover of the Pacific's hops (ruling 200; the shores a staff has named are pacific.ts's, `hopAims`). A sea on
  * the way to a named shore that is closed to the nation's troopships is opened by its patrol fleets together: of
  * those fit for sea, with no order from the plan and the sea in reach, the strongest go there until the enemy is
@@ -6934,7 +6952,8 @@ function crossings(g: Game, nat: string, of = nat): { off: Set<number>; way: Set
  */
 function coverHops(g: Game, nat: string, orders?: { fleet: string }[], cover?: { covers: Set<number>; moved: Set<number> }): Set<number> {
   const sent = new Set<number>();
-  const aims = hopAims(g, nat);
+  const mine = hisWay(g, nat);
+  const aims = mine ? [...hopAims(g, nat), mine] : hopAims(g, nat);
   if (!aims.length) return sent;
   const seas: number[] = [];
   for (const { from, to } of aims) for (const z of seaPath(g, nat, from, to, { max: NAVY.landing.range, surprise: true }) ?? []) if (!seas.includes(z)) seas.push(z);
@@ -7007,6 +7026,8 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
     forget(f);
     return turnBack(g, f);
   };
+  const his = hisWay(g, nat);
+  if (his) return coverHis(g, nat, his, mine, ordered);
   if (!coversBeaches(g, nat)) {
     for (const f of mine) if (was(f) !== undefined && !ordered(f) && goBack(f, g.regions[was(f)! - 1])) moved.add(f.id);
     return { covers, moved };
@@ -7058,6 +7079,50 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
     if (!going) headline(g, 'info', `The ${f.name} returns to ${r.name}.`, nat, r.id);
   }
   return { covers, moved };
+}
+
+/**
+ * The fleets that cover the crossing the player has named (hisWay): every surface fleet of his that is free to sail and
+ * has a sea of the way in its reach covers it as a patrol fleet does, whatever its own duty. While they are together
+ * less than 'odds' times what the enemy is reckoned to have on those seas, the strongest of the others moves its base,
+ * one a month, to the harbour nearest the beach's sea from which it reaches it. No fleet goes back by itself when the
+ * crossing is done: the war has moved on with it, and where nothing of the enemy is left in its reach the admirals'
+ * own rule for that (fleetfront.ts) moves it on.
+ */
+function coverHis(g: Game, nat: string, his: { from: Region; to: Region }, mine: Fleet[], ordered: (f: Fleet) => boolean): { covers: Set<number>; moved: Set<number> } {
+  const covers = new Set<number>(), moved = new Set<number>();
+  const path = seaPath(g, nat, his.from, his.to, { max: NAVY.landing.range, surprise: true });
+  if (!path?.length) return { covers, moved };
+  const off = path[path.length - 1];
+  const free = (f: Fleet): boolean => surfaceShips(f) > 0 && f.duty !== 'raid' && !inPassage(f) && !f.tied && !ordered(f) && !keptByHand(g, f) && f.shadow === undefined && f.base >= 0;
+  const fit = (f: Fleet): boolean => free(f) && f.ready >= 0.5;
+  let own = 0;
+  for (const f of mine) if (free(f) && fleetReach(g, f).includes(off)) { covers.add(f.id); own += fleetPower(g, f); }
+  for (const f of mine) if (inPassage(f) && g.regions[f.base]?.seas.length) own += fleetPower(g, f);
+  const theirs = Math.max(...path.map((z) => seaReckoned(g, z, nat).total));
+  if (own >= WAYOVER.cover.odds * theirs) return { covers, moved };
+  for (const f of mine.filter((x) => fit(x) && !covers.has(x.id)).sort((a, b) => fleetPower(g, b) - fleetPower(g, a) || a.id - b.id)) {
+    if (moved.size >= WAYOVER.cover.move) break;
+    const r = coverBase(g, f, off);
+    if (!r) continue;
+    const beat = f.station;
+    if (!rebase(g, f, r)) continue;
+    if (beatReachOn(g)) f.station = beatOnMove(g, f, beat, { seas: [off], keep: true });
+    moved.add(f.id);
+    headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to clear the way to ${his.to.name}.`, nat, r.id);
+  }
+  return { covers, moved };
+}
+
+/**
+ * For a crossing (wayover.ts): the weight of his surface fleets that could be brought to it, wherever they lie, and the
+ * heaviest enemy he reckons in any sea on the way. His admirals clear a named crossing while the first is
+ * WAYOVER.cover.odds times the second (coverHis).
+ */
+export function wayWeights(g: Game, nat: string, path: readonly number[]): { own: number; theirs: number } {
+  let own = 0;
+  for (const f of fleetsOf(g, nat)) if (surfaceShips(f) > 0 && f.duty !== 'raid' && f.shadow === undefined) own += fleetPower(g, f);
+  return { own, theirs: path.length ? Math.max(...path.map((z) => seaReckoned(g, z, nat).total)) : 0 };
 }
 
 /**
@@ -7193,6 +7258,7 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
   const bases = coverBases(g, nat, orders);
   const covering = n.atWar.length ? coverHops(g, nat, orders, bases) : null;
   const duty = (f: Fleet): Stance => (bases.covers.has(f.id) ? 'patrol' : f.duty);
+  const named = hisWay(g, nat), his = named ? new Set(seaPath(g, nat, named.from, named.to, { max: NAVY.landing.range, surprise: true }) ?? []) : null;
   let theirs: { off: Set<number>; way: Set<number> } | null = null;
   // (Release 2, fleetwhy.ts) The admirals' reason for each of the player's fleets, in a sentence, where that is switched on.
   const says = nat === g.human && fleetWhyOn(g);
@@ -7280,7 +7346,10 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       const own = seaSide(g, z, nat, false).total + (f.zone === z && atSea(f) ? 0 : mine);
       // Keep out of water the enemy's bombers command, unless the homeland is being invaded across it and there is a fighting chance.
       const invaded = invadedHere(g, z, nat) && own >= 0.5 * e.total;
-      if (airOver(g, z, nat, true) - airOver(g, z, nat, false) > NAVY.air.avoid && !invaded) { shy++; continue; }
+      // (Release 2, wayoverrule.ts: nor from the seas of the crossing the player has named, where the fleets are much the
+      // stronger all told, the enemy's aircraft counted: `seaReckoned` has them.)
+      const forced = his && bases.covers.has(f.id) && his.has(z) && own >= WAYOVER.cover.least * e.total;
+      if (airOver(g, z, nat, true) - airOver(g, z, nat, false) > NAVY.air.avoid && !invaded && !forced) { shy++; continue; }
       // A fleet that aircraft have just struck in a sea keeps out of it for a while (the grand campaign).
       if (f.struck && f.struck[2] === z && g.turn - f.struck[0] <= CARRIERS.ai.shy && !invaded && carrierRules(g)) continue;
       // Enemy surface ships that could be brought to battle here. Submarines are no quarry for a battle fleet.

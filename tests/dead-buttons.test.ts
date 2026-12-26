@@ -100,7 +100,7 @@ describe('Raise a lost corps again says why not', () => {
   it('the arsenal names the reserve of men when it is spent, and the order is refused', () => {
     const { g, id, cap } = withFallen();
     g.flags['mp:GER'] = 0;
-    expect(offer(g, cap).why).toMatch(/^There are not enough men in the reserve/);
+    expect(offer(g, cap).why).toMatch(/^The reserve is short of men/);
     expect(orderCorps(g, 'GER', 'inf', cap, id)).toBeNull();
   });
 

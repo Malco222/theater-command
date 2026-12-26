@@ -127,12 +127,15 @@ namespace AirNextTime
 		return N;
 	}
 
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer)
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet)
 	{
 		Day Out;
 		Out.Level = Card.Level;
 		Out.Side = Side;
 		Out.bOffer = bOffer;
+		Out.bNight = bNight;
+		Out.bMet = bMet;
+		Out.bLittle = !Card.Stamp.empty();
 		for (const AirDesk::Tag& T : Tags)
 		{
 			if (T.bMine && T.bFighter)
@@ -152,6 +155,14 @@ namespace AirNextTime
 		if (!WentBadly(Of.Level))
 		{
 			return std::string();
+		}
+		if (Of.Side == 0 && Of.bLittle)
+		{
+			return "Your raid got through, but there was little there to hit. A target with more factories gives the same bombs more to do.";
+		}
+		if (Of.Side == 0 && (Of.bNight || !Of.bMet))
+		{
+			return std::string(); // (no fighter goes along by night, and with nobody met none of them could have done better)
 		}
 		const int All = static_cast<int>(Of.Fighters.size());
 		if (Of.Side == 0 && Of.Bombers > 0 && All == 0 && Of.FightersFlew == 0)
@@ -191,7 +202,7 @@ namespace AirNextTime
 			if (const int Divers = Book.Divers(Of.Side); Divers < All)
 			{
 				return (Divers == 0 ? "None" : "Only " + std::to_string(Divers)) + std::string(" of your ") + (All == 1 ? "fighters" : std::to_string(All) + " fighter squadrons")
-					+ " struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.";
+					+ " struck from above, where a dive hits 50% harder. Press U in the opening film, and they climb first.";
 			}
 		}
 		if (Of.Side == 1 && Of.TheirBombers > 0 && Book.SentAt(Of.Fighters) == 0)

@@ -271,7 +271,7 @@ FReply SSeaAdmiralScreen::OnTouchGesture(const FGeometry& Geometry, const FPoint
 
 FCursorReply SSeaAdmiralScreen::OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const
 {
-	return FCursorReply::Cursor(Pointer == 1 ? EMouseCursor::Hand : Pointer == 2 ? EMouseCursor::Crosshairs : EMouseCursor::Default);
+	return FCursorReply::Cursor(Pointer == 1 ? EMouseCursor::Hand : Pointer == 2 ? EMouseCursor::Crosshairs : Pointer == 3 ? EMouseCursor::None : EMouseCursor::Default);
 }
 
 void SSeaAdmiralScreen::OnMouseLeave(const FPointerEvent& Event)

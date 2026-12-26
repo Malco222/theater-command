@@ -13,6 +13,7 @@
 // is read or written and every war is what it was.
 
 import data from '../../data/campaign/parley.json';
+import { flagNames, lookAt } from './look';
 import type { Corps, Game, Nation, Region } from './types';
 import { allied, atWar, capitalLost, collapseScore, collapseTo, computeSupply, ensureSupply, fieldArmy, goHome, hasRoom, headline, homeLost, natIndex, newsName, newsWeek, relocate, sameSide, theName, theWords } from './game';
 import { signPeace, transfer } from './diplomacy';
@@ -234,6 +235,10 @@ function seaPower(g: Game, nat: string): number {
  * holds no province on any sea (nobody comes at Bolivia by sea, whatever Chile has afloat).
  */
 export function parleySea(g: Game, x: string, y: string): { his: number; yours: number; met: boolean } {
+  const L = lookAt(g);
+  return L ? L.once(`parley:sea:${x}:${y}`, () => seaNow(g, x, y)) : seaNow(g, x, y);
+}
+function seaNow(g: Game, x: string, y: string): { his: number; yours: number; met: boolean } {
   const fleets = (p: string, foe: string): number => led(g, p, foe).reduce((t, n) => t + seaPower(g, n), seaPower(g, p));
   const his = fleets(y, x), yours = fleets(x, y);
   const safe = noScript(g) && (his < PARLEY.sand.fleet || !g.regions.some((r) => r.ctrl === x && r.seas.length > 0));
@@ -248,6 +253,10 @@ export function parleySea(g: Game, x: string, y: string): { his: number; yours: 
  * touch, or his is at most 'land' of yours.
  */
 export function parleyLand(g: Game, x: string, y: string): { touch: boolean; his: number; yours: number; met: boolean } {
+  const L = lookAt(g);
+  return L ? L.once(`parley:land:${x}:${y}`, () => landNow(g, x, y)) : landNow(g, x, y);
+}
+function landNow(g: Game, x: string, y: string): { touch: boolean; his: number; yours: number; met: boolean } {
   const cx = camp(g, x).filter((c) => c === x || atWar(g, c, y)), cy = camp(g, y).filter((c) => c === y || atWar(g, c, x));
   const N = g.regions.length;
   const reach = (who: string[]): Uint8Array => {
@@ -299,6 +308,10 @@ export const parleyOld = (g: Game, x: string, y: string): boolean =>
  * lost less taken, less what stood before, is at least 'lead' (parleyLead: less for a small country where nothing is scripted).
  */
 export function parleyGround(g: Game, x: string, y: string): { lost: number; taken: number; before: number; met: boolean } {
+  const L = lookAt(g);
+  return L ? L.once(`parley:ground:${x}:${y}`, () => groundNow(g, x, y)) : groundNow(g, x, y);
+}
+function groundNow(g: Game, x: string, y: string): { lost: number; taken: number; before: number; met: boolean } {
   const sx = side(g, x, y), sy = side(g, y, x), ox = folk(g, x, y), oy = folk(g, y, x);
   let lost = 0, taken = 0;
   for (const r of g.regions) {
@@ -338,6 +351,8 @@ const hKey = (x: string, y: string): string => `parley:held:${x}:${y}`;
 const wKey = (x: string, y: string): string => `parley:why:${x}:${y}`;
 const fKey = (x: string, y: string): string => `parley:full:${x}:${y}`;
 const brokeKey = (x: string): string => `parley:broke:${x}`;
+/** (Peace at a price.) A peace the player gave ground for is kept as `cede:paid:<a>:<b>`, the two codes sorted, while its truce runs (wordHolds). */
+const paidKey = (a: string, b: string): string => (a < b ? `cede:paid:${a}:${b}` : `cede:paid:${b}:${a}`);
 const ranKey = (a: string, b: string): string => (a < b ? `parley:ran:${a}:${b}` : `parley:ran:${b}:${a}`);
 /** (Peace at a price.) The month from which an enemy signs with x again after x broke a truce, or null where nothing keeps one from it. */
 function brokeTill(g: Game, x: string): number | null {
@@ -582,6 +597,7 @@ export function truceMonth(g: Game): void {
       say(g, fill(S.truceOverHead, { Name: nameOf(g, other) }), fill(S.truceOver, { A: nameOf(g, me.id, true), b: nameOf(g, other), truce: PARLEY.truce }), other);
     }
   }
+  for (const k of Object.keys(g.flags)) if (k.startsWith('cede:paid:') && g.flags[k.replace('cede:paid:', 'parley:truce:')] === undefined) delete g.flags[k];
   if (cedeSet(g)) freeGuards(g);
 }
 
@@ -892,6 +908,7 @@ function priceCard(g: Game, x: string, y: string): ParleyPrice | null {
     ...(g.nations[x].atWar.some((e) => !camp(g, y).includes(e)) ? [T.tipThird] : []),
     ...(withIt.length ? [fill(T.tipWith, { names: names(g, withIt, true), sign: withIt.length > 1 ? T.signMany : T.sign })] : []),
     fill(T.tipTruce, { truce: PARLEY.truce }),
+    ...(CEDE.word && (!nothing || back.length) ? [T.tipWord] : []),
   ].join(' ');
   return { line, deal: { label: nothing && !back.length ? T.buttonNone : T.button, tip, gone: [...gives, ...back].map((r) => r.id), purse, asked: gives.map((r) => r.id), order: '' } };
 }
@@ -1120,6 +1137,9 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
   if (home) flyHome(g);
   g.supplyDirty = true;
   g.flags[tKey(x, y)] = g.turn;
+  // (And that he gave ground for it: who breaks one such word has broken it to all of them, wordHolds.)
+  if (paid && (moved.length || paid.back.length)) g.flags[paidKey(x, y)] = g.turn;
+  else delete g.flags[paidKey(x, y)];
   delete g.flags[nKey(x, y)];
   delete g.flags[oKey(x, y)];
   delete g.flags[hKey(x, y)];
@@ -1347,6 +1367,41 @@ export function truceBars(g: Game, a: string, b: string): boolean {
 }
 
 /**
+ * (Peace at a price; the playtest of 25 December 2026: Japan gave the Dutch their oil ports back for peace, broke its
+ * word a year later and took the three of them with a corps each, for a war with the Netherlands alone. Brian's pick of
+ * 26 December 2026: "End all your peace deals".) Whom else the player gave ground to for a peace whose truce still
+ * runs, were he to declare war on `b`, to whom he gave ground for peace as well: his word is one word, and each of them
+ * is at war with him again the same day (wordBroken). The largest army first. None where `b`'s peace cost him no
+ * ground: that truce is broken at the old price, a year in which nobody signs with him.
+ */
+export function wordHolds(g: Game, a: string, b: string): string[] {
+  if (!CEDE.word || a !== g.human || !cedeOn(g) || !truceBars(g, a, b)) return [];
+  const pa = principal(g, a), pb = principal(g, b);
+  if (g.flags[paidKey(pa, pb)] === undefined && g.flags[paidKey(a, b)] === undefined) return [];
+  return Object.keys(g.nations).filter((y) => y !== pb && y !== b && g.nations[y].alive && !g.nations[y].dormant && g.flags[paidKey(pa, y)] !== undefined
+    && truceLeft(g, pa, y) > 0 && !atWar(g, a, y) && !allied(g, a, y)).sort((p, q) => g.nations[q].armyPeak - g.nations[p].armyPeak || (p < q ? -1 : 1));
+}
+
+/**
+ * The day the player broke one such peace, once that war is declared (game.ts declareWar): the truces with the others
+ * he gave ground to are over too, and the news says why, before each declares its war (`declare`, the game's own road,
+ * with all that hangs on it: the dominions' war with Britain's, the Dutch and the Pacific's ties). The war is of his own
+ * making: he is counted as the one who began it when the next price is reckoned (asksOf), and nobody is caught unready.
+ */
+export function wordBroken(g: Game, a: string, b: string, to: string[], declare: (y: string) => void): void {
+  const all = to.filter((y) => g.nations[y]?.alive && !allied(g, a, y)), T = CEDE.says;
+  if (!all.length) return;
+  for (const y of all) for (const k of [tKey(a, y), paidKey(a, y)]) delete g.flags[k];
+  say(g, all.length > 1 ? T.wordHeadMany : fill(T.wordHead, { Name: nameOf(g, all[0], true) }),
+    fill(all.length > 1 ? T.wordMany : T.word, { A: nameOf(g, a, true), b: nameOf(g, principal(g, b)), names: names(g, all) }), all[0]);
+  for (const y of all) {
+    if (!atWar(g, a, y)) declare(y);
+    delete g.flags[`sneak:${y}:${a}`];
+    g.flags[`war:${a}:${y}`] = g.turn;
+  }
+}
+
+/**
  * A declaration of war the truce stands against (game.ts declareWar): true where it may go on, which is only where
  * the declarer is the player's own country. The truce is over that day, and the news says who ended it.
  */
@@ -1354,11 +1409,12 @@ export function truceEnds(g: Game, a: string, b: string): boolean {
   if (a !== g.human) return false;
   const pa = principal(g, a), pb = principal(g, b);
   delete g.flags[tKey(pa, pb)];
+  delete g.flags[paidKey(pa, pb)];
   say(g, PARLEY.says.brokenHead, fill(PARLEY.says.broken, { A: nameOf(g, a, true), b: nameOf(g, pb) }), a);
   // (Peace at a price, note A62: "Breaking the truce is one press with no price named". For a year nobody signs with him,
   // and what was offered him is withdrawn that day.)
   if (cedeOn(g)) {
-    delete g.flags[tKey(a, b)];
+    for (const k of [tKey(a, b), paidKey(a, b)]) delete g.flags[k];
     g.flags[brokeKey(a)] = g.turn;
     for (const y of g.nations[a].atWar) {
       if (g.flags[oKey(a, y)] === undefined) continue;
@@ -1375,7 +1431,9 @@ export function parleyWarLine(g: Game, by: string, on: string): string | null {
   if (silent(g) || by !== g.human || !truceBars(g, by, on)) return null;
   const pb = principal(g, on);
   const line = fill(PARLEY.says.warLine, { Name: nameOf(g, pb), n: truceLeft(g, principal(g, by), pb) || truceLeft(g, by, on), truce: PARLEY.truce });
-  return cedeOn(g) ? `${line} ${fill(CEDE.says.warLine, { broke: CEDE.broke })}` : line;
+  if (!cedeOn(g)) return line;
+  const T = CEDE.says, too = wordHolds(g, by, on), n = Math.round(too.reduce((t, y) => t + fieldArmy(g, y), 0));
+  return `${line} ${fill(T.warLine, { broke: CEDE.broke })}${too.length ? ` ${fill(too.length > 1 ? T.wordWarMany : T.wordWar, { names: names(g, too), divs: n === 1 ? T.wordDiv : fill(T.wordDivs, { n }) })}` : ''}`;
 }
 
 // ---- What the player reads ------------------------------------------------------------------------------
@@ -1540,7 +1598,9 @@ function howFar(g: Game, x: string, y: string, read: ParleyRead): { sea: string;
     const theirs = g.regions.filter((r) => worth(g, r) > 0 && oy.has(r.owner) && !sx.has(r.ctrl));
     const near = theirs.filter((r) => r.nb.some((j) => sx.has(g.regions[j].ctrl))).sort(byWorth).slice(0, 4);
     const ports = g.regions.filter((r) => r.port && sx.has(r.ctrl));
-    const away = (r: Region): number => ports.reduce((d, q) => Math.min(d, Math.hypot(q.x - r.x, q.y - r.y)), Infinity);
+    // (Worked out once a province: a sort asks it at every comparison, and a side has a hundred ports.)
+    const off = new Map<Region, number>();
+    const away = (r: Region): number => { let d = off.get(r); if (d === undefined) off.set(r, (d = ports.reduce((m, q) => Math.min(m, Math.hypot(q.x - r.x, q.y - r.y)), Infinity))); return d; };
     const sea = near.length >= 2 || !ports.length ? [] : theirs.filter((r) => r.seas.length > 0 && !near.includes(r)).sort((a, b) => away(a) - away(b) || byWorth(a, b)).slice(0, 3);
     const top = theirs.slice().sort(byWorth)[0];
     const parts = [
@@ -1637,7 +1697,7 @@ export function parleyHas(g: Game): boolean {
   const me = player(g);
   if (!me || silent(g) || !truceOn(g)) return false;
   if (me.atWar.some((y) => covered(g, me.id, y))) return true;
-  if (Object.keys(g.flags).some((k) => { if (!k.startsWith('parley:truce:')) return false; const [, , a, b] = k.split(':'); return (a === me.id || b === me.id) && truceLeft(g, a, b) > 0 && !atWar(g, a, b); })) return true;
+  if (flagNames(g).some((k) => { if (!k.startsWith('parley:truce:')) return false; const [, , a, b] = k.split(':'); return (a === me.id || b === me.id) && truceLeft(g, a, b) > 0 && !atWar(g, a, b); })) return true;
   // (Or an enemy near its end with whom there are no talks: its line is the room's then.)
   return parleyFalls(g).length > 0;
 }
@@ -1655,13 +1715,15 @@ export function parleyView(g: Game): ParleyView | null {
     if (same.length) d.order = fill(CEDE.says.tipOrder, { Names: someNames(g, same, true), ask: same.length > 1 ? CEDE.says.askMany : CEDE.says.ask });
   }
   const truces: ParleyTruce[] = [];
-  for (const k of Object.keys(g.flags)) {
+  for (const k of flagNames(g)) {
     if (!k.startsWith('parley:truce:')) continue;
     const [, , a, b] = k.split(':');
     if (a !== me.id && b !== me.id) continue;
     const other = a === me.id ? b : a, left = truceLeft(g, a, b);
     if (left <= 0 || !g.nations[other]?.alive || atWar(g, a, b)) continue;
-    truces.push({ nat: other, name: nameOf(g, other, true), left, of: PARLEY.truce, line: fill(PARLEY.says.truceRow, { Name: nameOf(g, other), n: left, truce: PARLEY.truce }) });
+    // (Peace at a price: and whom else he would have on his hands again, were he to break it.)
+    const too = wordHolds(g, me.id, other), T = CEDE.says;
+    truces.push({ nat: other, name: nameOf(g, other, true), left, of: PARLEY.truce, line: `${fill(PARLEY.says.truceRow, { Name: nameOf(g, other), n: left, truce: PARLEY.truce })}${too.length ? ` ${fill(too.length > 1 ? T.rowWordMany : T.rowWord, { names: names(g, too) })}` : ''}` });
   }
   truces.sort((p, q) => (p.nat < q.nat ? -1 : 1));
   const falls = parleyFalls(g);

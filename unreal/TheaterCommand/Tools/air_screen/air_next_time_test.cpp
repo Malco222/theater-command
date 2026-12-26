@@ -110,10 +110,10 @@ namespace
 		// The film's button passed by.
 		Ledger Asked;
 		Asked.FilmAsked();
-		Says(Tip(Raid(3), Asked), "None of your 3 fighter squadrons struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.", "the film's button, no dive");
+		Says(Tip(Raid(3), Asked), "None of your 3 fighter squadrons struck from above, where a dive hits 50% harder. Press U in the opening film, and they climb first.", "the film's button, no dive");
 		Asked.Told("air:bounce", 0, 2);
 		Asked.Told("air:bounce", 0, 2);
-		Says(Tip(Raid(3), Asked), "Only 1 of your 3 fighter squadrons struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.", "one squadron's dives");
+		Says(Tip(Raid(3), Asked), "Only 1 of your 3 fighter squadrons struck from above, where a dive hits 50% harder. Press U in the opening film, and they climb first.", "one squadron's dives");
 		Ledger Under;
 		Under.FilmAsked();
 		Under.Told("air:bounce", 0, 11);
@@ -148,6 +148,43 @@ namespace
 		Says(Tip(Raid(2), Odd), "", "no order, or none of these");
 	}
 
+	/** A raid by night, one that met nobody, and one that got through to little (the air battle tester, 26 December 2026, finds 2 and 3). */
+	void Unmet()
+	{
+		const Ledger None;
+		Ledger Asked;
+		Asked.FilmAsked();
+		Day Night = Raid(0);
+		Night.bNight = true;
+		Night.bOffer = true;
+		Says(Tip(Night, None), "", "a night raid without fighters: none can go along");
+		Day Quiet = Raid(0);
+		Quiet.bMet = false;
+		Quiet.bOffer = true;
+		Says(Tip(Quiet, None), "", "bombers alone that no fighter met");
+		Day Escort = Raid(8);
+		Escort.bMet = false;
+		Says(Tip(Escort, Asked), "", "an escort that met nobody is not told to climb");
+		Day Defended = Defence(2);
+		Defended.bNight = true;
+		Says(Tip(Defended, None), "Your fighters had no order from you. Sent at the enemy's fighters (HUNT, key F), they stop more raids.", "the defender's lessons stand");
+		const std::string Little = "Your raid got through, but there was little there to hit. A target with more factories gives the same bombs more to do.";
+		for (Day* Of : { &Night, &Quiet, &Escort })
+		{
+			Of->bLittle = true;
+			Says(Tip(*Of, Asked), Little, "a raid that got through to little");
+		}
+		// The day as the card has it.
+		AirDesk::Card Card;
+		Card.Level = "DECISIVE DEFEAT";
+		Card.Stamp = "LITTLE GAINED";
+		Card.Bombers[0].Flew = 700;
+		const Day Of = DayOf(Card, {}, 0, true, true, false);
+		Check(Of.bLittle && Of.bNight && !Of.bMet && Of.Level == "DECISIVE DEFEAT", "the day takes the card's stamp, the night and the meeting");
+		Card.Stamp.clear();
+		Check(!DayOf(Card, {}, 0, true, false, true).bLittle, "no stamp, no such day");
+	}
+
 	std::string Flat(const std::string& Path)
 	{
 		std::ifstream In(Path);
@@ -170,6 +207,7 @@ namespace
 		Check(Has(Scene, "S.Desk.Say(E.What, E.Text, E.Side, E.Key); S.Ledger.Told(E.What, E.Side, E.Key);"), "every dispatch told is entered");
 		Check(Has(Scene, "S.Card = S.Desk.CardOf(After); TipFor();"), "the line is made with the card");
 		Check(Has(Hud, "if (!S.Ledger.Asked() && FirstWordOffered()) { S.Ledger.FilmAsked(); }"), "the film's button is noted when it is shown");
+		Check(Has(Hud, "S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0)"), "the night and the meeting are the battle's own");
 		Check(Has(Hud, "S.NextTime = S.bOrderWords && !S.bReplay ? "), "only with the row flyOrderWords, and never in a recording");
 	}
 }
@@ -177,7 +215,11 @@ namespace
 int main(int Argc, char** Argv)
 {
 	if (Argc == 3 && std::string(Argv[1]) == "--source") Source(Argv[2]);
-	else Lessons();
+	else
+	{
+		Lessons();
+		Unmet();
+	}
 	std::printf("%s\n", Failures == 0 ? "ALL CHECKS PASSED" : "FAILED");
 	return Failures == 0 ? 0 : 1;
 }

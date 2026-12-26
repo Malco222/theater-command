@@ -131,10 +131,10 @@ describe('the picture steps of The coast watch reports real sailings say what th
   }, 900000);
 
   it('the Options steps open the shelf the switch stands on', () => {
-    expect(orders.slice(-4)).toEqual(['press\tMENU', 'press\tOPTIONS', 'press\tTHE SEA', 'press\tBACK TO THE WAR']);
+    expect(orders.slice(-4)).toEqual(['press\tMENU', 'press\tOPTIONS', "press\tTHE MONTH'S END", 'press\tBACK TO THE WAR']);
     expect(read(`${SRC}Campaign/CampaignPlayerController.cpp`)).toContain('Add(TEXT("truewatchrule"), TEXT("The coast watch reports real sailings")');
-    expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("truewatchrule"), TEXT("sea") }');
-    expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("sea"), TEXT("THE SEA")');
+    expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("truewatchrule"), TEXT("month") }');
+    expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain(`{ TEXT("month"), TEXT("THE MONTH'S END")`);
     says('the switch "The coast watch reports real sailings" reads ON');
   });
 });

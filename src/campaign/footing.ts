@@ -24,6 +24,7 @@
 // ladder), game.ts (political capital each month), diplomacy.ts (the month), staff.ts (the switch, as a campaign
 // opens), turn.ts (the player's orders).
 
+import { whatIf } from './look';
 import { claimsList } from './noscript';
 import data from '../../data/campaign/footing.json';
 import { collapseScore, headline, homeLost, theName } from './game';
@@ -483,7 +484,7 @@ export function footingView(g: Game, nat: string | null = g.human): FootingView 
 /** The income a month this country would have with its share of industry on war work at this figure. */
 function weigh(g: Game, nat: string, share: number): number {
   forced = { nat, share };
-  try { return income(g, nat); } finally { forced = null; }
+  try { return whatIf(() => income(g, nat)); } finally { forced = null; }
 }
 
 /** One word for a country's footing, for the Powers tab: public, like its alliances. Null with the switch off. */

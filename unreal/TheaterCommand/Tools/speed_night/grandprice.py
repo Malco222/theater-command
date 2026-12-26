@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""grandprice.py [--worst] <log>: what the war on the skyline and the smoke over a long fight cost a land battle, view by view.
+"""grandprice.py [--worst | --fires] <log>: what the war on the skyline and the smoke over a long fight cost a land battle, view by view.
 
 The thread "Make land battles grand and epic" (25 December 2026) draws two new things in a land battle: the war beyond
 the field's edge (row farfront: smoke columns, far barrages and gun flashes, one mesh "LandFarWar") and the smoke of
@@ -24,6 +24,14 @@ the picture (the land thread's count of 25 December: 125 to 135 % of it, coat ov
 26 %). The reading is the same and so are the budgets, which should hold there too; the words say that OVER there
 alone is the land thread's to cure by thinner smoke near the lens, and no word against the rows.
 
+--fires: the log is speed-grandfires-pro's, the same battle under eyes that stand round its burning fields (row fieldfires,
+26 December 2026: ripe wheat and dry grass that catch fire round burning tanks; the flames and their smoke one mesh
+"LandFieldFires", the black ground a mesh "LandBurnt" for each 32 m that has burned). The turns there hide the flames and
+smoke, the black ground, and those together with the other two looks' meshes: the same two budgets are for all of them.
+The reader says how far from the point looked at the nearest field burned and when it was lit. An eye with none within
+FAR metres prices no fire and is left out of the verdict; a launch in which no eye had one is NO READING. It adds what
+the game's own thread spent on the fires while each eye stood (the job LandFields of the speed log), which no turn hides.
+
 Not told: the haze that battlesmoke thickens (the same fog pass, no mesh), the grand opening and the film's big shots
 (a camera's path, nothing drawn).
 
@@ -34,12 +42,19 @@ import os
 import re
 import sys
 
-PARTS = {"far": ("farfront", "the war on the skyline"), "banks": ("battlesmoke", "the smoke over the fight"), "both": ("both rows", "the two together")}
-GENERAL, FILM = 0.4, 0.6   # (ms of the chip a frame: the speed thread's budget for both rows together, by the view)
+PARTS = {"far": ("farfront", "the war on the skyline"), "banks": ("battlesmoke", "the smoke over the fight"), "both": ("both rows", "the two together"),
+         "fires": ("fieldfires", "the flames and smoke of burning fields"), "burnt": ("fieldfires", "the black ground they leave"),
+         "all": ("all three", "skyline, smoke, fires and black ground together")}
+GENERAL, FILM = 0.4, 0.6   # (ms of the chip a frame: the speed thread's budget for the rows together, by the view)
 HIGH = 30.0                # (m over the ground: from there up an eye is counted as the general's view)
 UP = re.compile(r", ([\d.]+) m up")
 LAID = re.compile(r'Land battle look: the war beyond the field \("farfront"\) (\w+), (\d+) pieces, its size ([\d.]+); the smoke over the fight \("battlesmoke"\) (\w+)')
 MISSING = "Land battle look: M_LandVeil is missing"
+FAR = 120.0                # (m from the point looked at to where a field was lit: farther, and the eye prices no fire)
+BURNS = 'Land battle look: ripe corn and dry grass can catch fire ("fieldfires")'
+CAUGHT = re.compile(r"Land battle look: a field has caught fire at (-?[\d.]+), (-?[\d.]+) \(([\d.]+) s of the battle")
+LOOKED = re.compile(r"looking at (-?[\d.]+), (-?[\d.]+)")
+OWN = re.compile(r"Speed: ms a frame \(jobs inside others are counted in both\): .*?\bLandFields ([\d.]+) \(worst ([\d.]+)\)")
 
 
 def beside(name):
@@ -61,9 +76,41 @@ def said(path):
     return laid, missing
 
 
+def burning(path):
+    """The fields that caught fire, (x, y, battle second) each; None in a game or a launch without the row."""
+    lit, on = [], False
+    for line in open(path, errors="replace"):
+        on = on or BURNS in line
+        m = CAUGHT.search(line)
+        if m:
+            lit.append((float(m[1]), float(m[2]), float(m[3])))
+    return lit if on else None
+
+
+def nearest(eye, lit):
+    """The field on fire nearest to what an eye looks at, of those lit before it was done: (metres, second), None without one."""
+    at = LOOKED.search(eye["where"])
+    found = [(((x - float(at[1])) ** 2 + (y - float(at[2])) ** 2) ** 0.5, s) for x, y, s in lit if s < eye["at"] + eye["secs"] - 10] if at else []
+    return min(found) if found else None
+
+
+def own(path, turns, eyes):
+    """The game thread's own ms for the burning fields while each eye stood, by its number: (mean, worst frame)."""
+    told = {e["n"]: [] for e in eyes}
+    for line in open(path, errors="replace"):
+        m, t = OWN.search(line), turns.T.match(line)
+        if not m or not t:
+            continue
+        for e in eyes:
+            # (a report speaks for the five seconds before it)
+            if e["began"] + 5 <= turns.when(t) <= (e["ended"] or float("inf")):
+                told[e["n"]].append((float(m[1]), float(m[2])))
+    return {n: (sum(a for a, _ in v) / len(v), max(b for _, b in v)) for n, v in told.items() if v}
+
+
 def together(turns):
-    """Both meshes' price in one view: the turn that hides both, or else the two single turns added."""
-    both = turns.get("both")
+    """The meshes' price in one view: the turn that hides them all, or else the two single turns added."""
+    both = turns.get("all") or turns.get("both")
     if both and both["pairs"]:
         return both["mean"], both["err"], "hidden together"
     far, banks = turns.get("far"), turns.get("banks")
@@ -87,12 +134,13 @@ def judged(mean, err, budget):
 
 def main():
     logs = [a for a in sys.argv[1:] if not a.startswith("--")]
-    worst = "--worst" in sys.argv[1:]
+    worst, fires = "--worst" in sys.argv[1:], "--fires" in sys.argv[1:]
     if not logs:
         print(__doc__)
         return 2
     look = beside("lookprice")
-    run = look.eyeturns().read(logs[0])
+    eyes_ = look.eyeturns()
+    run = eyes_.read(logs[0])
     name = run["path"].rsplit("/", 1)[-1]
     laid, missing = said(logs[0])
     if missing:
@@ -107,9 +155,20 @@ def main():
     if not run["eyes"] or not look.hides(run["asked"]):
         print(f"== {name}: NO READING: " + ("no placed eye in this log" if not run["eyes"] else "the launch hid nothing in turns"))
         return 0
-    head = "THE SAME WHERE THE TWO LOOKS COVER MOST OF THE PICTURE (the land thread's count: 125 to 135 % of it, 26 % on the field's mean)" if worst else "WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST"
+    lit, near, spent = [], {}, {}
+    if fires:
+        lit = burning(logs[0])
+        if lit is None:
+            print(f"== {name}: NO READING: the game does not say that its fields can catch fire (the row fieldfires off, or a game without it)")
+            return 0
+        near = {e["n"]: nearest(e, lit) for e in run["eyes"]}
+        spent = own(logs[0], eyes_, run["eyes"])
+        if not any(n and n[0] <= FAR for n in near.values()):
+            print(f"== {name}: NO READING: {len(lit)} field{'' if len(lit) == 1 else 's'} caught fire ({'; '.join('%.0f, %.0f at second %.0f' % f for f in lit) or 'none'}) and none within {FAR:.0f} m of what an eye looked at")
+            return 0
+    head = "WHAT BURNING FIELDS COST CLOSE TO THEM AND FROM HIGH UP" if fires else "THE SAME WHERE THE TWO LOOKS COVER MOST OF THE PICTURE (the land thread's count: 125 to 135 % of it, 26 % on the field's mean)" if worst else "WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST"
     print(f"== {head}, ms of the graphics chip a frame (the game: farfront {'laid, %d pieces' % laid['pieces'] if laid['far'] else 'OFF'}, "
-          f"battlesmoke {'on' if laid['banks'] else 'OFF'}; the budget for both together: {GENERAL} in the general's view, {FILM} in the film's)")
+          f"battlesmoke {'on' if laid['banks'] else 'OFF'}; the budget for {'all of it' if fires else 'both'} together: {GENERAL} in the general's view, {FILM} in the film's)")
     told = look.prices(run)
     over, views = [], {}
     for eye in run["eyes"]:
@@ -119,7 +178,12 @@ def main():
         chip, fps, n = look.base(eye)
         print(f"   eye {eye['n']:02d}, {view}, from battle second {eye['at']:.0f} ({eye['where']}): {chip:.1f} ms, {fps:.1f} frames a second, heat {look.heats(eye)}, {n} windows of its own picture" + ("; CUT SHORT" if eye["cut"] else ""))
         turns = told[eye["n"]]
-        for turn, p in turns.items():
+        if fires:
+            at = near[eye["n"]]
+            burns = at is not None and at[0] <= FAR
+            print("      " + (f"a field was lit {at[0]:.0f} m from what it looks at, at battle second {at[1]:.0f}" if burns else f"NO FIELD BURNED within {FAR:.0f} m of what it looks at: it prices no fire and is left out below")
+                  + (f"; the game's own thread spent {spent[eye['n']][0]:.2f} ms a frame on the fires, {spent[eye['n']][1]:.1f} in its worst" if eye["n"] in spent else ""))
+        for turn, p in sorted(turns.items(), key=lambda t: t[0] in ("both", "all")):  # (what they cost together last)
             row, plain = PARTS.get(turn, (turn, turn))
             if p["none"] or p["unread"]:
                 why = "its mesh is not in this battle (the row off, or M_LandVeil missing)" if p["none"] else "no window of it between two of the launch's own"
@@ -129,10 +193,12 @@ def main():
             print(f"      {turn:<6} {row:<11} {p['mean']:+.2f} give or take {p['err']:.2f}  {'a price' if sure and p['mean'] > 0 else 'no price to be seen'}  ({plain}; {len(p['pairs'])} pairs)")
         sum_ = together(turns)
         tag = f"eye {eye['n']:02d}"
+        if fires and not burns:
+            continue
         seen = views.setdefault(view, dict(budget=budget, eyes=[], found=[]))
         seen["eyes"].append(f"{eye['n']:02d}")
         if sum_ is None:
-            print(f"      NOT TO BE TOLD against the {budget} ms of {view}: no reading of both")
+            print(f"      NOT TO BE TOLD against the {budget} ms of {view}: no reading of {'all' if fires else 'both'}")
             continue
         mean, err, how = sum_
         if err != err:
@@ -148,11 +214,16 @@ def main():
         one = joined(seen["found"])
         eyes = "eye " + seen["eyes"][0] if len(seen["eyes"]) == 1 else "eyes " + ", ".join(seen["eyes"][:-1]) + " and " + seen["eyes"][-1] + " together"
         if one is None:
-            said_.append(f"{view} ({eyes}) NOT TO BE TOLD, no reading of both")
+            said_.append(f"{view} ({eyes}) NOT TO BE TOLD, no reading of {'all' if fires else 'both'}")
             continue
         word = judged(one[0], one[1], seen["budget"])
         bad = bad or word == "OVER"
-        said_.append(f"{view} ({eyes}) {word} {seen['budget']} ms: {one[0]:.2f} give or take {one[1]:.2f}")
+        said_.append(f"{view} ({eyes}) {word} {seen['budget']} ms: {one[0]:.2f} give or take {one[1]:.2f}" + (f", {one[0] - seen['budget']:.2f} too much" if fires and word == "OVER" else ""))
+    if fires:
+        print("== THE BUDGET, where fields burn: " + "; ".join(said_) + (f". OVER for sure in {', '.join(over)}" if over else "")
+              + (". These eyes stand where the fires fill the picture most. Tell the land thread by how much it is over: it thins the smoke near the lens first."
+                 if bad else ". Look at each eye's still first: a fire should stand in the middle of it."))
+        return 0
     if worst:
         print("== THE BUDGET, where the two looks cover most of the picture: " + "; ".join(said_) + (f". OVER for sure in {', '.join(over)}" if over else "")
               + (". OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word against the rows."

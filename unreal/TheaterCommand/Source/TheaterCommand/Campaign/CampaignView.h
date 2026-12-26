@@ -855,8 +855,10 @@ struct FLessonNote
 	/** The deed by its name in the list ('pick', 'march', 'rail', ...), and the moment it came due by ('army', 'train', ...). */
 	FString Does;
 	FString Due;
-	/** Where the pointer stands on the map for a lesson that points at a flag: the army to pick up, one beside the enemy, the siege. */
+	/** Where the pointer stands on the map for a note that points at a place: the army to pick up, the army for the attack, the siege, the army that can ride, the bombers' airfield, a line cut. */
 	int32 Region = INDEX_NONE;
+	/** The ground lesson 4 would have him attack: the one its words name. */
+	int32 Target = INDEX_NONE;
 };
 
 /** (Rules 84.3.3) What stands on the desk for FIRST COMMAND now, as the rules answer TC.lessonNow. */
@@ -1100,6 +1102,28 @@ struct FRaiseCity
 	TArray<FRaiseSlot> Slots;
 };
 
+/** (Release 2, forces.ts) One kind of unit in a force: what it does for the others, how many of it, and when the last of them is here. */
+struct FRaiseForceRow
+{
+	FString Key, Id, Name, Why; // Key opens the unit's own card beside the units
+	FString Ready, State, Step; // "Nov to Dec 1939"; now, later, never, out; and of a force under way here, built, step with what is being done
+	FString Less, More, Swap, SwapAct; // the presses that take one away, add one, and put another unit in its place; empty where there is none
+	int32 Count = 0, Cost = 0, Turns = 0, Here = 0;
+	bool bOwn = false;
+};
+
+/** (Release 2, forces.ts) A whole force for one way of fighting: the one he could have at a press, or one his staff is building. */
+struct FRaiseForce
+{
+	FString Plan, Name, Say, Label, Act, WhyNot, Under, Ready, Reset;
+	FString CallLabel, CallTerms, CallAct, CallWhy; // more of his people called up, where men are what holds it up
+	int32 Count = 0, Total = 0, Turns = 0, Here = 0, Open = 0; // Open: how many of a force under way are not on order yet
+	float Share = 0.0f;
+	bool bOn = false, bCan = false, bCall = false;
+	TArray<FRaiseForceRow> Rows;
+	TArray<TPair<FString, int32>> Works; // what goes up for it first, and its price: "Shipyard in Athens"
+};
+
 /** A heading of the screen (FOOT AND CREWS), or a way of fighting (Break their line), with its words. */
 struct FRaiseChoice
 {
@@ -1115,6 +1139,7 @@ struct FRaiseScreen
 	TArray<FRaiseUnit> Units;
 	TArray<FRaiseCity> Cities;
 	TArray<FRaiseComing> Coming; // (wish.ts) the units his staff is bringing about, the first pressed first
+	TArray<FRaiseForce> Forces, UnderWay; // (forces.ts) the force of each way of fighting, and those his staff is building; none with that rule off
 };
 
 struct FHomeBoard
@@ -1742,6 +1767,7 @@ struct FCampaignView
 	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
 	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
 	bool bStaffSpends = false; // (release 2, staffspends.ts; the playtest's third round of 24 December 2026, find 2) his staff spends its share of each month's money and lets none pile up
+	bool bForces = false; // (release 2, forces.ts) a whole force for each way of fighting on the BUILD screen, built at one press (as set: it stands still without the next)
 	bool bWish = false; // (release 2, wish.ts) one press on the BUILD screen, and his staff takes every step to a unit he cannot order yet
 	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
@@ -1834,6 +1860,8 @@ struct FCampaignView
 	bool bWarMeeting = false;
 	/** (Release 2, joinwar.ts) 'Ask an ally to join your war': an ally at peace with an enemy of the player's can be asked to declare war on it. */
 	bool bJoinWar = false;
+	/** (Release 2, goodname.ts) 'Your word follows you': countries remember what the player did, allies call on a partner who fades, and he can leave his alliance. */
+	bool bGoodName = false;
 	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
 	bool bSecondFront = false;
 	/** (Release 2, ownarmy.ts) 'An offensive needs an army of its own': an offensive on a front where a computer staff has no troops of its own does not hold its army. */
@@ -1844,6 +1872,8 @@ struct FCampaignView
 	bool bColonyHelp = false;
 	/** (Release 2, sidewar.ts) 'Every front has a commander': a computer country's army across the sea fights its own front whatever the main army does, and comes home when its war is won. */
 	bool bSideWar = false;
+	/** (Release 2, shipsout.ts) 'Armies overseas set out': an enemy on a far island no longer keeps computer America's whole army at home, nor a full harbour across the Atlantic its next corps on the quay. */
+	bool bShipsOut = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */
@@ -1852,6 +1882,8 @@ struct FCampaignView
 	bool bNextWar = false;
 	/** (Release 2, fleetfront.ts) 'Fleets go back to the front': a fleet that withdrew from a bombed harbour, or that the war has left behind, moves its base forward again. */
 	bool bFleetFront = false;
+	/** (Release 2, wayover.ts) 'The way to an enemy overseas': his staff names the crossing to an enemy his army cannot march to, and his admirals and air staff work for the crossing he names. */
+	bool bWayOver = false;
 	/** (Release 2, islekeep.ts) 'Taken islands keep a guard': a computer staff's landing force stays on an island it took until the men left there could stop the strongest landing the enemy has within reach. */
 	bool bIsleKeep = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

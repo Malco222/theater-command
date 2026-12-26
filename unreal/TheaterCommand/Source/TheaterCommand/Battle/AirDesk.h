@@ -189,7 +189,8 @@ namespace AirDesk
 		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
 		std::string RunLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
-		std::string NearLine;                // "Your raid is near breaking off" (amber, stays)
+		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
+		bool bAllHome = false;               // every squadron of his is out of the fight and on its way home
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
 		/** (Release 2, the plainer screen, the row flyClearHud) The same news gathered, several of a kind in one line
@@ -201,9 +202,10 @@ namespace AirDesk
 	/** The after card, from TC.battleEnd().after (or the recording's), with his side first. */
 	struct Card
 	{
-		std::string Kicker, Title, Level, Reckoning;
+		/** Level: the verdict as booked; Stamp: what the card prints in its place, where the rules send it (AirFeed::After). */
+		std::string Kicker, Title, Level, Stamp, Reckoning;
 		std::vector<std::string> Lines;
-		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; };
+		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; int Lost = 0; };
 		std::vector<Row> Rows;
 		/** What each side sent up and lost, fighters and bombers: [0] his, [1] the enemy's. bTally: the groups' own
 		 * figures add up to the rules' count of the day, so they may be shown side by side (row flyClearHud). */
@@ -307,7 +309,9 @@ namespace AirDesk
 		void Say(const std::string& What, const std::string& Text, int Side, int Unit);
 		/** Ages the dispatches (real seconds) and writes the words for the groups as shown now. */
 		void Write(double Real, const std::map<int, AirShow::Group>& Shown, const std::string& ClockTag, Words& Out);
-		Card CardOf(const AirFeed::After& After) const;
+		/** The after card. Opening: the battle's first view, for the squadrons' names where none has been taken yet (a
+		 * recording's card is made as it opens). */
+		Card CardOf(const AirFeed::After& After, const AirFeed::Frame* Opening = nullptr) const;
 
 		/** The orders, as TC.battleOrder takes them (handoff section 4). Empty where the order cannot be given. */
 		std::string Attack(const std::vector<int>& Units, int Target) const;
@@ -339,7 +343,7 @@ namespace AirDesk
 		std::string HandOver() const;
 		/** The question HAND IT TO THE STAFF asks, with the staff's chance now. */
 		std::string StaffQuestion() const;
-		static std::string BreakOffAllQuestion() { return "Break off every air group? The battle ends here."; }
+		static std::string BreakOffAllQuestion() { return "Break off with every squadron? They all turn for home, bombers let their bombs go where they are, and the battle ends here."; }
 
 		int MySideIndex() const { return MyIndex; }
 		/**

@@ -34,6 +34,7 @@ class UProceduralMeshComponent;
 class UTheaterStillMesh;
 namespace ShipCrew
 {
+	struct DoorNow;
 	struct Foreseen;
 	struct GunHand;
 	struct Plan;
@@ -444,9 +445,15 @@ public:
 	/** The gong rings on ship Id: her men run to their posts. INDEX_NONE: on all of them, those laid later too. Said as often as
 	 * one likes, heard once. Without bStations nothing. */
 	void CrewStations(int32 Id, double Now);
+	/** A shell that missed went into the sea off ship Id, Off metres (east, north) from her middle as she lies, heading Heading
+	 * (radians clockwise from north) at Speed metres a second, and threw up a column High metres high: her men near it hunch until
+	 * its water is down (ShipCrew::Crew::Water). */
+	void CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now);
 	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
 	 * them. False: not known. */
 	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
+	/** Her steel doors that open for them, as they stand now, in her own frame: for whoever hears them. False: not known. */
+	bool CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const;
 	/** Where her men on deck will be, now and every Every seconds from now on, Many times more; GongIn: the gong rings so many
 	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
 	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */

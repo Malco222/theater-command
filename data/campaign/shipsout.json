@@ -1,0 +1,4 @@
+{
+  "_about": "The army that waits for a ship sets out (release 2, src/campaign/shipsout.ts; off unless the switch is thrown). For a computer country that ships its army across an ocean (world.json 'overseas': the United States, Canada, Brazil). An enemy from the other side of the ocean keeps that army at home only where he is at its door: on the country's own homeland, next to friendly ground that hangs together with it, or on a shore of a sea the homeland's coast lies on. And the harbour across the Atlantic where the army is built up must take 'room' corps more, it and the harbours within three marches of it together; a full one gives its place to the next best.",
+  "room": 2
+}

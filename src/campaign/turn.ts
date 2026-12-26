@@ -2,6 +2,7 @@
 // the player does not, and the player's orders go through the same rules.
 
 import type { FoughtAir } from './airfought';
+import { flagNames, lookAt } from './look';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
 import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
@@ -63,6 +64,7 @@ import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName,
 import { yieldMonth } from './yield';
 import { acrossTheWater, farOn, standWithAllies } from './world';
 import { founders, invite, invites, pathOptions, takePath, whyNotInvite, type Invite, type PathId, type PathOption } from './league';
+import { note, warDeed } from './goodname';
 import { awardOf, cashHonour, whyNoSchool } from './stories';
 import { takeWinterPeace, whyNotWinterPeace, winterMonth } from './winter';
 import { setCrewOrder } from './bombers';
@@ -3036,9 +3038,12 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }));
   const offensives: StaffView['offensives'] = [];
   if (source) {
+    // (Speed, 26 December 2026: its words are picked out of the war's flags once, not again for each country it is at war with.)
+    const said = `st:on:${nat}:`, words = flagNames(g).filter((k) => k.startsWith(said));
     for (const e of n.atWar) {
       // (The far-side fronts' word is kept under a key of its own, staff.ts `farWordKey`: never written with the far side off.)
-      const keys = Object.keys(g.flags).filter((k) => k === `st:on:${nat}:${e}` || k === `st:on:${nat}:${e}:far` || k.startsWith(`st:on:${nat}:${e}:t`));
+      const on = said + e, far = `${on}:far`, apart = `${on}:t`;
+      const keys = words.filter((k) => k === on || k === far || k.startsWith(apart));
       const since = keys.reduce((s, k) => Math.max(s, g.flags[k]), 0);
       // (ownarmy.ts: with that rule on, a word under which the staff's main army was given no orders at its last move,
       // having no troops of its own on any front it covers, is none the player is told of. An army apart has its own.)
@@ -3091,6 +3096,10 @@ export interface LastAct {
 
 /** The state of the campaign's last act, for an interface. Null outside the grand campaign or with nobody at the controls. */
 export function lastAct(g: Game): LastAct | null {
+  const L = lookAt(g);
+  return L ? L.once('last act', () => lastActNow(g)) : lastActNow(g);
+}
+function lastActNow(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
   const why = whyNotDomination(g, g.human), decided = warDecided(g);
   return {
@@ -3329,6 +3338,10 @@ export function orderSkill(g: Game, general: number, skill: Skill): boolean {
 }
 
 export function declarable(g: Game): string[] {
+  const L = lookAt(g);
+  return L ? L.once('declarable', () => declarableNow(g)).slice() : declarableNow(g);
+}
+function declarableNow(g: Game): string[] {
   const me = g.human;
   if (!me || !g.nations[me].alive || onEve(g)) return [];
   const out = new Set<string>();
@@ -3446,7 +3459,10 @@ export function whyNotDeclare(g: Game, on: string): string | null {
 export function orderDeclare(g: Game, on: string): boolean {
   if (!g.human || current(g) !== g.human || !declarable(g).includes(on)) return false;
   const was = bloc(g.nations[g.human]) ?? 'none';
+  // What this war is to the world, read before it is made (release 2, goodname.ts; null with that switch off).
+  const deed = warDeed(g, on);
   declareWar(g, g.human, on);
+  if (deed && atWar(g, g.human, on)) note(g, deed.kind, deed.to);
   // At war with an Axis power, a country across the ocean stands with the Allies (ruling 32).
   standWithAllies(g, g.human, was);
   // The plan's strike falls in the month of the declaration (the far side, ruling 200(c)). A computer's staff flies

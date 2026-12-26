@@ -161,11 +161,34 @@ namespace ShipCrew
 		return It == Ships.end() ? 0 : static_cast<int>(It->second.Her->Posts.size() + It->second.Her->Beats.size());
 	}
 
+	Happening Splashed(double At, double Dx, double Dy, double Heading, double Speed, double High)
+	{
+		Happening Out;
+		Out.What = Happening::Is::Water;
+		Out.At = At;
+		Out.Foot = { Dx * std::sin(Heading) + Dy * std::cos(Heading), Dx * std::cos(Heading) - Dy * std::sin(Heading), 0.0 };
+		Out.High = High;
+		Out.Falls = 3.4 * std::sqrt(std::max(High, 0.0) / 40.0); // (the last of it a little later: SeaDeluge::Over)
+		Out.Speed = Speed;
+		return Out;
+	}
+
 	void Fleet::Tell(int Id, const Happening& What)
 	{
 		const auto It = Ships.find(Id);
 		if (It == Ships.end()) return;
 		std::vector<Happening>& Told = It->second.Told;
+		if (What.What == Happening::Is::Water)
+		{
+			// (hundreds in a battle, and once it is down nobody asks for it again)
+			for (size_t K = It->second.Played; K-- > 0;)
+			{
+				if (Told[K].What != Happening::Is::Water) continue;
+				Told.erase(Told.begin() + static_cast<std::ptrdiff_t>(K));
+				--It->second.Played;
+			}
+			if (Told.size() >= 96) return;
+		}
 		// (a ship is lost once; and more blows than this no crew remembers)
 		if (What.What == Happening::Is::Lose && Lost(Id)) return;
 		if (Told.size() >= 64 && What.What == Happening::Is::Strike) return;
@@ -272,6 +295,19 @@ namespace ShipCrew
 		return true;
 	}
 
+	bool Fleet::DoorsOf(int Id, std::vector<DoorNow>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		const std::vector<Doorway>& Hers = It->second.Her->Gong.Doors;
+		for (size_t K = 0; K < Hers.size(); ++K)
+		{
+			if (Hers[K].bShut) Out.push_back({ static_cast<int>(K), Hers[K].Sill, It->second.Men.Open(K) });
+		}
+		return !Out.empty();
+	}
+
 	bool Fleet::Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out)
 	{
 		Out.clear();
@@ -295,11 +331,12 @@ namespace ShipCrew
 			for (size_t M = 0; M < Hands.size(); ++M)
 			{
 				const Man& One = Hands[M];
-				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::Down || One.State == Man::Is::OnRope) continue;
+				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::OnRope) continue;
 				Foreseen F;
 				F.Feet = MineOf(One, Her.How, F.Facing);
 				const bool bLow = One.Now == Move::SitDeck, bSits = One.Now == Move::Sit;
-				F.High = static_cast<float>(One.Tall * (bLow ? 0.80f : bSits ? 1.16f : 1.64f));
+				F.bDucks = One.State == Man::Is::Down;
+				F.High = static_cast<float>(One.Tall * (bLow ? 0.80f : bSits || F.bDucks ? 1.16f : 1.64f));
 				F.Whose = static_cast<int>(M);
 				F.Gun = One.Post >= 0 ? Her.Her->Posts[static_cast<size_t>(One.Post)].Gun : 0;
 				F.bLadder = One.bLadder;
@@ -404,7 +441,7 @@ namespace ShipCrew
 			double From = Now;
 			for (const Happening& H : Her.Told)
 			{
-				if (H.What != Happening::Is::Stations || H.At > Now - Settled) From = std::min(From, H.At - 0.1);
+				if ((H.What != Happening::Is::Stations && H.What != Happening::Is::Water) || H.At > Now - Settled) From = std::min(From, H.At - 0.1);
 			}
 			From = std::max(From, Now - Longest);
 			const bool bRung = std::any_of(Her.Told.begin(), Her.Told.end(), [From](const Happening& H) { return H.What == Happening::Is::Stations && H.At < From; });
@@ -414,7 +451,7 @@ namespace ShipCrew
 			Her.NextOver = 0.0;
 			Her.Last.clear();
 			// (the blows before that are long over; that she was lost is not)
-			while (Her.Played < Her.Told.size() && Her.Told[Her.Played].At < From && (Her.Told[Her.Played].What == Happening::Is::Strike || Her.Told[Her.Played].What == Happening::Is::Stations)) ++Her.Played;
+			while (Her.Played < Her.Told.size() && Her.Told[Her.Played].At < From && (Her.Told[Her.Played].What == Happening::Is::Strike || Her.Told[Her.Played].What == Happening::Is::Stations || Her.Told[Her.Played].What == Happening::Is::Water)) ++Her.Played;
 		}
 		Her.Men.Lay(Her.How.Guns);
 		while (Her.Clock < Now)
@@ -429,6 +466,7 @@ namespace ShipCrew
 				case Happening::Is::BlowUp: Her.Men.BlowUp(H.Along); break;
 				case Happening::Is::FiresOut: Her.Men.FiresOut(); break;
 				case Happening::Is::Stations: Her.Men.Call(); break;
+				case Happening::Is::Water: Her.Men.Water(H.Foot, H.High, H.Falls, H.Speed); break;
 				case Happening::Is::Lose:
 					Her.Men.Lose(H.Side, H.bQuick);
 					Her.Men.FromBelow(H.Below);

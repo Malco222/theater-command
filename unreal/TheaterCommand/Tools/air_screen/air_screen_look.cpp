@@ -12,7 +12,9 @@
 //   flyFirstOrders: he has given his word in the film), ordered=<hunt> (with the row flyOrderWords: the order he has just
 //   given with a key), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
-//   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it)
+//   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it),
+//   rest=<real seconds> (the row stepback: he has touched nothing for so long; the pointer, clicks and keys come after it),
+//   then=<real seconds> (so long after those)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -41,6 +43,22 @@ void AAirBattle::GiveFirstWord()
 bool AAirBattle::AllFightersOn()
 {
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
+}
+
+bool AAirBattle::WingCardsOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyWingCards"));
+}
+
+void AAirBattle::TakeSquadrons(const std::vector<int>& Ids, bool bAdd)
+{
+	FAirBattleState& S = *State;
+	std::string Says = std::string(bAdd ? "take and add" : "take") + " a formation of " + std::to_string(Ids.size()) + ":";
+	for (const int Id : Ids) Says += " " + std::to_string(Id);
+	Done.push_back(Says);
+	if (!bAdd) S.Hand.clear();
+	S.Hand.insert(S.Hand.end(), Ids.begin(), Ids.end());
+	S.Watch = Ids.front();
 }
 
 void AAirBattle::TakeFighters()
@@ -158,7 +176,7 @@ int main(int Argc, char** Argv)
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");
 	S.Desk.Begin(S.Board, Me);
-	S.Card = S.Desk.CardOf(S.Recording.Card);
+	S.Card = S.Desk.CardOf(S.Recording.Card, &S.Recording.Views.front());
 	S.bFollowKeep = S.bLockOn = true;
 	S.bFirstOrders = FLandLive::RuleNow(TEXT("flyFirstOrders"));
 	S.bNextMoment = FLandLive::RuleNow(TEXT("flyNextMoment"));
@@ -176,6 +194,7 @@ int main(int Argc, char** Argv)
 	const double Real = 1.0 / 30.0;
 	while (S.BattleT < At - 1e-9)
 	{
+		S.Clock.bLights = S.Desk.AtTheLights();
 		const double Run = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 		S.BattleT = std::min(At, S.BattleT + std::max(Run, 1e-4));
 		while (S.NextView < S.Recording.Views.size() && S.Recording.Views[S.NextView].Head.T <= S.BattleT + 1.0 + 1e-9)
@@ -202,9 +221,11 @@ int main(int Argc, char** Argv)
 			S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.Watch);
 			// (AAirBattle::CalmNow, for a battle that runs)
 			const AirFeed::Top& Head = S.Desk.Head();
-			const bool bFlown = FLandLive::RuleNow(TEXT("flyStraightIn")) && Head.Contact >= 0.0 && !Head.bWinding && !Head.bOver && !S.Show.StrikeOn();
-			const AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale };
-			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+			const bool bFlown = FLandLive::RuleNow(TEXT("flyStraightIn")) && (Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !Head.bOver && !S.Show.StrikeOn();
+			const AirFeed::NightNow::Flares *Red = Head.Night.Of(false), *Green = Head.Night.Of(true);
+			const double Flares = AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
+			const AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale, Flares };
+			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), Flares));
 		}
 	}
 	S.bOver = S.Desk.Head().bOver && S.Show.Shown() >= S.Desk.Head().T - 1e-6; // (AAirBattle::Tick; its card four seconds on)
@@ -226,7 +247,7 @@ int main(int Argc, char** Argv)
 		std::stringstream Gave(Asked["gave"]);
 		for (std::string One; std::getline(Gave, One, ';');) S.Ledger.Took(One, true);
 	}
-	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort"))), S.Ledger);
+	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0), S.Ledger);
 	S.Note = Asked["note"];
 	if (Asked["hand"].rfind("ids:", 0) == 0)
 	{
@@ -338,6 +359,17 @@ int main(int Argc, char** Argv)
 	Geometry.Scale = static_cast<float>(Scale);
 	FSlateWindowElementList Drawn;
 	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	// (the frames of a while in which nothing new is asked of the screen)
+	auto Sit = [&](double Seconds)
+	{
+		for (double T = 0.0; T < Seconds; T += 0.02)
+		{
+			FPlatformTime::Now += 0.02;
+			Screen.Tick(Geometry, FPlatformTime::Now, 0.02f);
+		}
+		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	};
+	Sit(Num("rest", 0.0));
 	if (Asked.count("x"))
 	{
 		FPointerEvent Move;
@@ -366,6 +398,8 @@ int main(int Argc, char** Argv)
 		Event.Key = It->second;
 		Screen.OnKeyDown(Geometry, Event);
 	}
+	Sit(Num("then", 0.0));
+	if (Asked.count("rest")) std::printf("the pointer: %s\n", Screen.OnCursorQuery(Geometry, FPointerEvent()).bNone ? "gone" : "there");
 	// (paints=<n>: painted n times over, to time a paint: the difference between two runs, by the paints between them)
 	for (int K = static_cast<int>(Num("paints", 1.0)); K > 0; --K)
 	{

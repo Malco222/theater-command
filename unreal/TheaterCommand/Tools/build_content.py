@@ -923,10 +923,11 @@ def build_stage_sea():
     tail = times(m, tail, near_keep, -100, 5700)
     # (or, in the fleet action's scene, torn near the eye into bubbles and threads as the ships' foam is, by the same text and
     # the same picture (the row "seafoam", AAirStage::TearCaps): "CapLace" 1 there; elsewhere, as made, 0, and they stay as
-    # they are)
+    # they are. "CapCrisp" 1 in a sea battle, whose waves are close by made anew out of that foam (Battle/SeaCaps.h); elsewhere 0)
     torn = custom(m, 100, 5500, "SeaCapsTorn", _sea_foam_texts()[1],
                   {"CapPlace": sea_metres(m, position, scalar(m, "LaceUnits", 100.0, -1500, 6100), -1300, 6100), "CapHead": head, "CapTail": tail,
-                   "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200), "Lace": lace_picture(m, -300, 6300)},
+                   "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200),
+                   "CapCrisp": times(m, scalar(m, "CapCrisp", 0.0, -300, 6400), close, -100, 6400), "Lace": lace_picture(m, -300, 6300)},
                   (), unreal.CustomMaterialOutputType.CMOT_FLOAT2)
     head = node_from(m, MASK, torn, 300, 5400, r=True, g=False, b=False, a=False)
     tail = node_from(m, MASK, torn, 300, 5700, r=False, g=True, b=False, a=False)
@@ -5298,7 +5299,7 @@ float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
 Sea.Water(SeaAt, SeaStands, SeaUp, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Ship0, Ship1, Ship2, Ship3, Beams, Tops, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -5315,7 +5316,7 @@ def build_fleet_sea():
     node lays each out in a fan round the eye and lifts it with the waves ("Place0" to "Place3", four sizes of them, worked
     out afresh each frame) and with the ships' own ("Shape0", "Shape1"). The second runs for each point of the picture: the
     waves' slopes ("Lean0" to "Lean3"), the foam's lace ("Lace"), the wakes and the oil ("Mark0", "Mark1"), the sky mirrored
-    in it and the four fires nearest ("Fire0" to "Fire3"). What clear water mirrors it gives as its own light, since the
+    in it, the four fires nearest ("Fire0" to "Fire3") and the four ships ("Ship0" to "Ship3"). What clear water mirrors it gives as its own light, since the
     room has no other mirror; foam is lit by the lamps as the ships are, and the ambient occlusion pin keeps the sky's soft
     light to the foam. All the numbers are Battle/FleetSeaCore.h's, by name, and FleetSea.cpp sets them; "Eye" is the point
     of the still sea under the eye from the sheet's middle (world units), and the units of a metre."""
@@ -5327,7 +5328,7 @@ def build_fleet_sea():
     # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
     defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
                 "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
-                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Kept": (0.5, 0.2, -0.3, 0.45), "Fires": (1.0, 1.0, 1.0, 1.0), "Deeps": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
+                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Kept": (0.5, 0.2, -0.3, 0.45), "Fires": (1.0, 1.0, 1.0, 1.0), "Deeps": (1.0, 1.0, 1.0, 1.0), "Beams": (5.0, 5.0, 5.0, 5.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
     kept = {}
 
     def number(name):
@@ -5348,7 +5349,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Ship0", "Ship1", "Ship2", "Ship3", "Beams", "Tops")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -5392,7 +5393,7 @@ return FoamLight;
 // (the glue: one point of the stage's sea; CapHow is 0 in every scene but the fleet's, and far off, and then nothing is read)
 SeaFoamFns Foams;
 float2 CapAt = float2(CapPlace.y, CapPlace.x);
-return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, Lace, LaceSampler);
+return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, CapCrisp, Lace, LaceSampler);
 """
     return foam, caps
 
@@ -6867,30 +6868,50 @@ return max(Lit, 0.0) * Tint;
 # sheet of its own: two films of 64 pictures, sixteen to a row (TheaterFx::Battle::SetFilmBursts; Tools/land_burst). A picture
 # holds how much light comes back from each spot from the right (red), from above (green) and from the left (blue), less from
 # black smoke than from dust; what gives none back is not black but has the sky's own light in it, BurstShade. Its alpha is
-# what it hides, eaten from its thin edges in by Wear.x as the smoke goes.
+# what it hides, eaten from its thin edges in by Wear.x as the smoke goes. Where Shows.x is 9 it is a big gun's smoke, held the
+# same way in the sheet of its own: 64 pictures twice as wide as high, eight to a row (SetFilmShots; Tools/land_muzzle).
 LAND_FILM_BURST_HLSL = """
 [branch]
 if (Shows.x > 5.5)
 {
 	float2 Own = clamp(Place, 0.004, 0.996);
-	float2 Grid = float2(16.0, 8.0);
 	float Frame = Shows.y + 0.01;
-	float One = fmod(floor(Frame), 128.0);
-	float Two = fmod(One + 1.0, 128.0);
-	float4 Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
-	float4 Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	float4 Is;
+	float4 Next;
+	[branch]
+	if (Shows.x > 8.5)
+	{
+		float One = fmod(floor(Frame), 64.0);
+		float Two = fmod(One + 1.0, 64.0);
+		Is = Texture2DSampleGrad(Shot, ShotSampler, (float2(fmod(One, 8.0), floor(One / 8.0)) + Own) / 8.0, SlopeX / 8.0, SlopeY / 8.0);
+		Next = Texture2DSampleGrad(Shot, ShotSampler, (float2(fmod(Two, 8.0), floor(Two / 8.0)) + Own) / 8.0, SlopeX / 8.0, SlopeY / 8.0);
+	}
+	else
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float One = fmod(floor(Frame), 128.0);
+		float Two = fmod(One + 1.0, 128.0);
+		Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	}
 	float4 Film = lerp(Is, Next, frac(Frame));
 	float Side = abs(Light.x);
 	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
 	Lights = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
 	Lit *= (BurstShade + (1.0 - BurstShade) * Lights) * (1.0 + 0.11 * Fine);
-	float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+	float Worn = Shows.x < 8.5 ? max(Wear.x, saturate((Wear.y - (1.0 - Own.y)) / 0.2)) : Wear.x;
+	float Thin = 1.0 - saturate((Film.a - Worn) / max(1.0 - Worn, 0.02));
 	float Thick = 1.0 - Thin * sqrt(Thin);
 	There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
 }
 else
 """
 LAND_FILM_LOOK_HLSL = BATTLE_FIRE_LOOK_HLSL.replace("[branch]\nif (Shows.x > 0.5)\n", LAND_FILM_BURST_HLSL.lstrip("\n") + "[branch]\nif (Shows.x > 0.5)\n", 1)
+# (a gun's smoke is twice as wide as high: the close smoke's own dots are as square on it as on the others)
+for _was, _is in (("float Size = 256.0 * ", "float2 Dots = Shows.x > 8.5 ? float2(512.0, 256.0) : float2(256.0, 256.0);\nfloat Size = sqrt(Dots.x * Dots.y) * "),
+                  ("float2 Dot = Spot * 256.0;", "float2 Dot = Spot * Dots;"), ("Place += Shake * (Nearness / 256.0);", "Place += Shake * Nearness / Dots;")):
+    assert LAND_FILM_LOOK_HLSL.count(_was) == 1, _was
+    LAND_FILM_LOOK_HLSL = LAND_FILM_LOOK_HLSL.replace(_was, _is)
 
 
 def battle_fire_sheet(name, maker="battle_fire", script="make_sheets.sh"):
@@ -6922,8 +6943,9 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
     ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row, or of
     the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires).
-    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst (release 2, the row
-    "shellfilm"; the owner, 24 December 2026, on all graphics: "Make it look great")."""
+    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst and a big gun's smoke out of
+    T_LandShot (release 2, the rows "shellfilm" and "gunfilm"; the owner, 24 December 2026, on all graphics: "Make it look
+    great")."""
     m = new_material(name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -6937,7 +6959,9 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     own = {}
     if bursts:
         thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
+        fired = battle_fire_sheet("T_LandShot", "land_muzzle", "make_sheet.sh")
         own = {"Burst": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown)),
+               "Shot": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Shot", texture=fired, sampler_type=sampler_for(fired)),
                "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 1200)}
     look = custom(m, -600, 0, name[2:] + "Look", LAND_FILM_LOOK_HLSL if bursts else BATTLE_FIRE_LOOK_HLSL,
                   own | {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
@@ -6981,6 +7005,177 @@ def build_battle_fire_or_tell(name, *how):
                 eal.delete_asset(f"{MATERIALS}/{name}")
         except Exception:
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
+# What a card of the war round a land battle looks like (build_land_veil): Battle/LandVeil lays them, Tools/land_film draws
+# the same sums, and Tools/land_front/run.sh holds the numbers here to LandVeil's (Lamp 0.9, Open 0.6, OpenLeast 0.35,
+# BurstFoot 0.34). Shows.x is 0 a soft round light, 2 a billow of the smoke in the lower half of T_SeaFire, 6 a shell burst
+# out of T_LandBurst, 12 a stretch of a standing column out of T_LandPlume, whose film of 64 comes round to its beginning and
+# rolls on from one picture to the next (each of the two read as far down or up as the smoke climbs between them: ClimbFoot
+# 0.008, ClimbTop 0.003); Shows.y the picture, which stays within its own film of 64. The pictures are read a little inside
+# their edges, the farther off the more: a card eight pixels wide would have its neighbours' rims in it. The colours are
+# shares of the haze's own light, so a card stands in any day's air without the engine's haze over it.
+LAND_VEIL_LOOK_HLSL = """
+float2 SlopeX = ddx(Spot);
+float2 SlopeY = ddy(Spot);
+float Rim = clamp(max(length(SlopeX), length(SlopeY)), 0.004, 0.45);
+float2 Own = clamp(Spot, Rim, 1.0 - Rim);
+float Shown = 0.0;
+float3 Lit = float3(1.0, 1.0, 1.0);
+float3 Air = Haze;
+Quick = 1.0;
+[branch]
+if (Shows.x > 0.5)
+{
+	float Frame = Shows.y + 0.01;
+	float One = fmod(floor(Frame), 128.0);
+	float Two = min(One + 1.0, One < 63.5 ? 63.0 : 127.0);
+	float Part = frac(Frame);
+	float2 First = float2(fmod(One, 16.0), floor(One / 16.0)) + Own;
+	float2 Then = float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own;
+	[branch]
+	if (Shows.x > 13.5)
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float Now = fmod(floor(Shows.y), 64.0);
+		float After = fmod(Now + 1.0, 64.0);
+		float2 Edge = clamp(max(abs(SlopeX), abs(SlopeY)), float2(0.004, 0.002), 0.2);
+		float2 In = clamp(Spot, Edge, 1.0 - Edge);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(Now, 16.0), floor(Now / 16.0)) + In) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(After, 16.0), floor(After / 16.0)) + In) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, frac(Shows.y));
+		Lit = pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+		float Tip = saturate((Spot.y - 0.7) / (0.285 * 0.55));
+		float Rims = saturate(min(Spot.x, 1.0 - Spot.x) / 0.14);
+		float Burns = saturate((Film.r - 0.20) / 0.22);
+		Shown = Film.a * Tip * Tip * (3.0 - 2.0 * Tip) * Rims * Rims * (3.0 - 2.0 * Rims) * (0.12 + 0.88 * Burns);
+		Air = float3(1.0, 1.0, 1.0);
+		Quick = 30.0;
+	}
+	else if (Shows.x > 11.5)
+	{
+		float2 Grid = float2(16.0, 4.0);
+		float Whole = floor(Shows.y);
+		float Goes = Shows.y - Whole;
+		float Now = fmod(Whole, 64.0);
+		float After = fmod(Whole + 1.0, 64.0);
+		float Climbs = lerp(0.003, 0.008, saturate(Spot.y) * saturate(Spot.y));
+		float2 Edge = clamp(max(abs(SlopeX), abs(SlopeY)), float2(0.004, 0.002), 0.45);
+		float2 Low = clamp(Spot + float2(0.0, Goes * Climbs), Edge, 1.0 - Edge);
+		float2 High = clamp(Spot - float2(0.0, (1.0 - Goes) * Climbs), Edge, 1.0 - Edge);
+		float4 Is = Texture2DSampleGrad(Plume, PlumeSampler, (float2(fmod(Now, 16.0), floor(Now / 16.0)) + Low) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Plume, PlumeSampler, (float2(fmod(After, 16.0), floor(After / 16.0)) + High) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Goes);
+		float Side = abs(Light.x);
+		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+		float Give = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
+		Lit = float3(Give, Give, Give);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+		Shown = 1.0 - Thin * sqrt(Thin);
+	}
+	else if (Shows.x > 5.5)
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float4 Is = Texture2DSampleGrad(Burst, BurstSampler, First / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Burst, BurstSampler, Then / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Part);
+		float Side = abs(Light.x);
+		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+		Lit = BurstShade + (1.0 - BurstShade) * saturate(1.5 * pow(max(Lights, 0.0), 1.2));
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+		Shown = 1.0 - Thin * sqrt(Thin);
+		float Low = saturate((1.0 - Spot.y) / 0.34);
+		Shown *= Low * Low * (3.0 - 2.0 * Low);
+	}
+	else
+	{
+		float2 Below = float2(0.0, 8.0);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (First + Below) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (Then + Below) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Film = lerp(Is, Next, Part);
+		float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
+		float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
+		float Give = pow(max(Lights, 0.0), 1.4);
+		Lit = float3(Give, Give, Give);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+		Shown = 1.0 - Thin * Thin * Thin;
+	}
+	if (Shows.x < 13.5) Lit = 0.9 * Lit + 0.6 * (0.35 + 0.65 * Lit);
+}
+else
+{
+	float2 Off = 2.0 * Spot - 1.0;
+	float Near = saturate(1.0 - length(Off));
+	Shown = Near * (2.0 - Near);
+	Shown *= Shown;
+}
+Seen = saturate(Shown * PaintSeen * Opacity);
+return max(Paint, 0.0) * Wear.y * Air * Lit * Brightness;
+"""
+
+
+def build_land_veil():
+    """M_LandVeil (release 2, the rows "farfront" and "battlesmoke"; Brian, 25 December 2026: "i want the air battles to be
+    grand and epic feeling", "do the same for land battles and sea battles"): the smoke columns, gun flashes and far shell
+    bursts on a land battle's skyline and the smoke that gathers over a long fight, one mesh and one draw each
+    (Battle/LandBattleWar.cpp). Light of its own, see-through, one coat; the engine's haze is not laid over it, as its
+    colours have the day's haze in them ("Haze"); a burning field's flames (the row "fieldfires", LandGrassFire: Shows.x 14, the
+    upper half of T_SeaFire) are a light of their own and take none. It thins out within "FadeCm" of the ground or a hull behind it."""
+    m = new_material("M_LandVeil")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    try:
+        m.set_editor_property("use_translucency_vertex_fog", False)
+    except Exception:
+        unreal.log_warning("Theater Command: M_LandVeil: the engine's haze cannot be kept off it; it stands a little paler")
+    billows = sea_fire_sheet()
+    smoke = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Smoke", texture=billows, sampler_type=sampler_for(billows))
+    thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
+    burst = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown))
+    spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
+    standing = battle_fire_sheet("T_LandPlume", "land_plume", "make_sheet.sh")
+    plume = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Plume", texture=standing, sampler_type=sampler_for(standing))
+    paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
+    rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
+    look = custom(m, -600, 0, "LandVeilLook", LAND_VEIL_LOOK_HLSL,
+                  {"Smoke": smoke, "Burst": burst, "Plume": plume, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                   "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
+                   "FlameGain": scalar(m, "FlameGain", 5.0, -1150, 1050), "Haze": rgb("Haze", (0.62, 0.66, 0.70, 1.0), 750), "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 900)},
+                  (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Quick", unreal.CustomMaterialOutputType.CMOT_FLOAT1)))
+    to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # (how far in front of the opaque world this pixel is, as a share of FadeCm: LandVeil's Contact)
+    gap = node(m, unreal.MaterialExpressionSubtract, -700, 480)
+    connect(node(m, unreal.MaterialExpressionSceneDepth, -900, 440), "", gap, "A")
+    connect(node(m, unreal.MaterialExpressionPixelDepth, -900, 540), "", gap, "B")
+    share = node(m, unreal.MaterialExpressionDivide, -550, 480)
+    connect(gap, "", share, "A")
+    connect(scalar(m, "FadeCm", 1200.0, -700, 600), "", share, "B")
+    # (a flame is no bank of smoke: it ends within LandVeil's FlameContact, so many times sooner)
+    sooner = node(m, unreal.MaterialExpressionMultiply, -480, 560)
+    connect(share, "", sooner, "A")
+    connect(look, "Quick", sooner, "B")
+    touch = one_in(m, unreal.MaterialExpressionSaturate, sooner, -400, 480)
+    faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
+    connect(look, "Seen", faded, "A")
+    connect(touch, "", faded, "B")
+    to_property(faded, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_land_veil_or_tell():
+    """Without M_LandVeil a land battle has no war on its skyline and no smoke lying over it, as before: whatever goes wrong in
+    it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_veil()
+    except Exception:
+        unreal.log_error("Theater Command: M_LandVeil was not built (the land battle's skyline stays empty, as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandVeil"):
+                eal.delete_asset(f"{MATERIALS}/M_LandVeil")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandVeil could not be removed:\n" + traceback.format_exc())
 
 
 # The fire's spread, after the scene's grade: in the post-process input (the picture as the screen shows it), a pixel
@@ -7074,6 +7269,12 @@ for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_LandFilm", "T_Land
         build_battle_fire_or_tell(name, *how)
     else:
         unreal.log(f"Theater Command: {MATERIALS}/{name} already exists, left alone")
+# (M_LandVeil, the war round a land battle (the rows "farfront" and "battlesmoke"): built when missing, or with
+# TC_REBUILD=M_LandVeil or all, which also brings both its sheets in again)
+if REBUILD == "all" or "M_LandVeil" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_LandVeil"):
+    build_land_veil_or_tell()
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_LandVeil already exists, left alone")
 # (M_TallyMark, the air battle's aces' marks: built when missing, or with TC_REBUILD=M_TallyMark or all. Without it no
 # ace's victories are painted)
 if REBUILD == "all" or "M_TallyMark" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_TallyMark"):

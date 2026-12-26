@@ -12,6 +12,7 @@ The ship modeller stood 8 to 328 figures on every finer ship (4,285 on the 44), 
 
 - **At work.** Every figure is a living man at the same place with the same job: gunners at the light guns' sights, loaders with clips, lookouts with glasses, officers on the bridge, men who walk the deck. The still figures are left out of the near form. When a light gun fires, its own crew serve it and the others stand ready with a round in hand.
 - **Struck.** The men near the hit go down, some for good; the rest duck and get up again. Two teams run hoses to the fire, by the ladders, and stay at it while it burns.
+- **Water from a shell** (only with the row `seadrench`, `SEA-GRAND.md`). A miss close beside her throws a column 20 to 75 m high. The men its water comes down on crouch until it is over (`Crew::Water`), and those who stand farther off, up to one and a half times its height, for a moment. A man in a gun's seat stays there, three in four at her sights do, and half of those who run. Nobody is hurt or goes anywhere for it.
 - **Lost.** Everyone leaves by the high side: up the ladders to that rail, over it in a jump or down a rope, and swims clear. Only the men at a rail with nothing but water below, or no more than a ledge of her side, go over, and one at a time from each place; those behind them, and those on a boat deck, on a bridge or in a gun's tub, come down and move up as places fall free, each on a spot of his own. A ship with less than a minute has no order: men go where they are. More come up from below than stand on deck, as many as the scene will show in the water. A ship whose magazine goes gives nobody time.
 - They ride with her: list, trim, roll, a part of her that breaks off, a turret that trains with men on its roof.
 
@@ -42,9 +43,9 @@ All of it is looks. Which ship is struck or lost, and how many men are in the wa
 | --- | --- |
 | `Content/Models/Ships/Crew/<Name>.json` | Every man's post and the guard rails, read off the near form by `Tools/ship_crew/stations.cpp`, and where at those rails and on all her decks a man has no room by her steel (`steel.h`; `tight`): whoever walks a beat keeps out of those cells, and whoever runs to a fire or to a rail goes round them where he can, and how far round his gun each man can go (`goes`, `mounts`; the guns' measures are `Ships/Mounts/<Name>.json`): the game knows her decks by half metres only, off her middle form, and would stand men in the walls of gun tubs. After a change to a finer ship or her mounts' file, or to the way places are laid along a rail (`LayRail`): run it again. `Content/Data/SeaAboard.json` is then old too (`Tools/sea_aboard/bake.sh`). |
 | `ShipCrewCore` | One crew from frame to frame (no engine). |
-| `ShipCrewMen` | The sailor's 43 moves, 692 poses, and the rig they are made on (no engine). |
+| `ShipCrewMen` | The sailor's 43 moves, 700 poses, and the rig they are made on (no engine). |
 | `ShipCrewFleet` | Which ships' men are seen, how finely, and where each stands in the scene (no engine). |
-| `ShipCrewCloth` | A navy's dressed sailor in all 692 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
+| `ShipCrewCloth` | A navy's dressed sailor in all 700 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
 | `ShipCrewDress` | Their drawing: file read and laid out beside the game, one mesh made a frame, instanced on `M_LandCloth`. |
 | `Content/Models/Soldiers/Cloth/soldier_<NAVY>_sailor.json`, `T_Cloth_<NAVY>_sailor_*` | The dressed sailor and his pictures. The pictures come in only when their ink is made again: `TC_REBUILD=M_LandCloth`. |
 | `ShipCrew` | The drawing: one pose picture a body and size, instanced meshes on `M_LandCrowd`, hoses and ropes as rods, a hose's water as many thin ones: threads that part, lumps and drops (`ShipCrew::Stream`). |

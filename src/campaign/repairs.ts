@@ -9,6 +9,7 @@
 import { DAMAGE, battlePoints, damageCity, damageKey, damageOf, damageRules, damageWords, lastHit, raidPoints, setDamage, shellCityPoints, shellPoints, siegeGunPoints, townRaidPoints, type FightKind } from './citydamage';
 import { income, incomeBook, provinceYield, type IncomeBook } from './economy';
 import { bombBuildings, townMoney } from './buildings';
+import { lookAt, whatIf } from './look';
 import { besieged } from './siege';
 import { byHand } from './depth';
 import { townName, townSize, type TownSize } from './towns';
@@ -23,6 +24,10 @@ const tenth = (x: number): number => Math.round(x * 10) / 10;
  * buildings would pay standing whole (a siege left out of account: what it pays once the roads are open again).
  */
 export function lostPay(g: Game, r: Region, nat: string = r.ctrl): number {
+  const L = lookAt(g);
+  return L ? L.onceOf(r, `lost:${nat}`, () => lostNow(g, r, nat)) : lostNow(g, r, nat);
+}
+function lostNow(g: Game, r: Region, nat: string): number {
   const d = damageOf(g, r);
   if (d <= 0) return 0;
   const y = provinceYield(g, r, nat, true);
@@ -123,7 +128,7 @@ export function repairGain(g: Game, nat: string, regions: number[], book?: Incom
   const now = book ? book.now : income(g, nat);
   const kept = ids.map((id) => g.flags[damageKey(id)]);
   for (const id of ids) g.flags[damageKey(id)] = 0;
-  try { return Math.max(0, (book ? book.again(ids.map((id) => g.regions[id])) : income(g, nat)) - now); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
+  try { return whatIf(() => Math.max(0, (book ? book.again(ids.map((id) => g.regions[id])) : income(g, nat)) - now)); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
 }
 
 /** Why this nation cannot repair this town now, apart from the money; null when it can. */

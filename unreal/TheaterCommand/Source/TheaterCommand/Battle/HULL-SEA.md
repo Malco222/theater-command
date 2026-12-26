@@ -67,6 +67,27 @@ puts it into one.
   reaches no deeper, on a battleship as on a destroyer, and under it she is red.
 - Her own bow wave must not end in a clean line on her plates (`Leaps` in `HullWash::Lay`).
 - On the level sea the sheet starts at the sea that is drawn, not at the wave she rides, or it hangs in the air.
+- Judge the sheet on a dark ship's shaded side, not on a pale one in the sun. There a smooth edge of mist or of clear water shows as a
+  pane of frosted glass, the foam's cells as cracked ice, and the sky's mirror as gray fog. So all of it ends in rags, what is thrown up
+  is drawn in upright threads (the lace picture's streaks, turned), and water seen this steeply mirrors little.
+- On the level sea the sheet's foot has to end before the drawn sea (`Level`): it shows through the foam that lies there, which hides
+  nothing, and would end in a straight line. On the new sea the waves hide the foot, and it has to go on down behind them.
+- By her stem the foam on the level sea (`SeaFoam.cpp`, `AcrossHer`: `Leaps`, `AtStem`, `Bits`) must not be heaped to one height: it had a
+  top like a ruler. No two metres of it are alike now, its face is round, its foot goes a little under the sea, and it begins a metre
+  ahead of her stem, where bare water showed her dark forefoot.
+- What falls back out beside her (`Falls`, the same place) opens from her stem on as a furrow does. Thrown out to its full 4 to 8 m at
+  once, it stood across her bow as a stiff, pointed white flap. The net's rim lies on the sea; lifted with the rest it showed as a dark
+  edge. And only the places outside her own wave's crest are drawn out for it: pushed out with their height they stood beside her in
+  rough water as pointed humps of dark glass (found and mended by the thread "Make sea battles grand and epic").
+- The foam on today's sea is a net that lies 0.2 m over the drawn sea (`Level`). Far off nobody sees it; from three metres up beside
+  a bow, that is a strip of bare hull, red where she lifts, under the white. So by the bows its foot goes down to the sea and a
+  little under it (`Down`), and `Falls` must not draw the face, foot and tongues there outward again (`Stands`).
+- Clear dark water where the stem parts it stands up as a dark fin ahead of her from low down. There all of it is white (`Glass`).
+- From a low eye any line on a level sea looks straight, however far it wanders in and out. What makes the foot of the white water
+  ragged is the white itself: dips in it (`Frays`) with the wave's dark face showing through, not the shape of the net.
+- What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
+  gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
+  run shows the bend.
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 
 ## Checks

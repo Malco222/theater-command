@@ -8,6 +8,7 @@
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import { byHand } from './depth';
 import data from '../../data/campaign/arsenal.json';
+import { lookAt } from './look';
 import { worksName } from './rivers';
 import { noScript } from './noscript';
 import { AIR, AIRWAR, airFleetsOf, airPool, airRange, airWar, airfieldsHold, carrierRules, cover, foundAirFleet, hasAirfield, joinPilots, km, poolIn, standingGuns, whyNotBase } from './air';
@@ -231,7 +232,7 @@ export function hasAircraftWorks(g: Game, nat: string, wing: Wing): boolean {
 }
 
 /** The month a shut works opens for this kind, or null where it never builds it (the same reckoning as whyNoWorks). */
-function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
+export function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
   const w = SMALL().works[nat];
   const from = w?.[wing] ?? null;
   if (!w || from === null) return null;
@@ -558,6 +559,10 @@ export const canLay = (g: Game, nat: string, r: Region | undefined, yard: number
 
 /** Where a ship would be laid down: the port asked for if its yard will do, else the nation's best yard. -1 if it has none big enough. */
 export function slipSite(g: Game, nat: string, yard: number, want = -1): number {
+  const L = lookAt(g);
+  return L ? L.once(`slip:${nat}:${yard}:${want}`, () => slipNow(g, nat, yard, want)) : slipNow(g, nat, yard, want);
+}
+function slipNow(g: Game, nat: string, yard: number, want: number): number {
   // (Release 2, lines.ts, behind its switch: a yard has as many slips as its level.)
   if (quick(g)) return pickSite(g, nat, 'slip', (r) => canLay(g, nat, r, yard), want);
   if (canLay(g, nat, g.regions[want], yard)) return want;
@@ -693,7 +698,7 @@ export function offers(g: Game, nat: string, sel = -1): Offer[] {
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
-export const NO_MEN = 'There are not enough men in the reserve';
+export const NO_MEN = 'The reserve is short of men';
 
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
@@ -774,7 +779,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     // (Why not in the town he picked: its line is taken, it lacks the factories, or it raises no troops at all.)
-    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: this needs ${plural(need, 'factory', 'factories')} and ${city(r)} has ${r.fac || 'none'}` : elsewhere(at);
+    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has too few factories, for this takes ${need}` : elsewhere(at);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
