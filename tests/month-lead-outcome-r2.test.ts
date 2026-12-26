@@ -98,6 +98,31 @@ describe('the outcome weighs (find 2a)', () => {
     expect(order(card).filter((r) => r.region === beach.id && r.cls === 3)).toHaveLength(1);
   });
 
+  // (The newcomer's night of 26 December 2026: the British came ashore in Brittany in January 1943, Paris fell to them in
+  // March, and Germany's card of that January was led by "Bryansk is taken and held", 232,000 men against one shore.)
+  it('a landing that opens a new front leads a hard fight won elsewhere, and says that it does', () => {
+    const month = (near: boolean): MonthCard => {
+      const g = game(), beach = g.byName.Brittany, far = fields(g)[0];
+      declareWar(g, 'UK', ME);
+      const round = new Set([beach.id]);
+      for (let k = 0; k < 6; k++) for (const i of [...round]) for (const j of g.regions[i].nb) round.add(j);
+      for (const i of round) if (atWar(g, ME, g.regions[i].ctrl) || i === beach.id) g.regions[i].ctrl = ME;
+      if (near) g.regions[beach.nb[0]].ctrl = 'UK';
+      const mark = monthMark(g, ME);
+      hold('UK', beach);
+      hold(ME, far);
+      news(g, { kind: 'battle', arm: 'land', text: `British troops land at ${beach.name} from the sea.`, nat: 'UK', won: 'UK', lost: ME, region: beach.id });
+      land(g, far, { attLost: 36000, defLost: 195000 });
+      return monthCard(g, mark, ME);
+    };
+    const lead = month(false).lead!;
+    expect(lead).toMatchObject({ tag: 'LOST', place: 'Brittany' });
+    expect(lead.follows).toMatch(/ It opens a new front: as the month began no enemy stood within six marches of it\.$/);
+    // With the British next door already it is one shore more, and the hard fight leads as before.
+    expect(month(true).lead).toMatchObject({ tag: 'WON' });
+    expect(order(month(true)).some((r) => /new front/.test(r.follows))).toBe(false);
+  });
+
   it('a landing thrown back into the sea adds nothing, and the fleet action leads', () => {
     const g = game();
     const beach = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && r.port)!;
