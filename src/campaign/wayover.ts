@@ -17,17 +17,18 @@ import { beachFields, skyDenies, skyKept, skyNeed, skyReadingKept, type BeachFie
 import { STRENGTH, ashoreSays, playersEye, reckon, type PlayersEye, type Told } from './ashore';
 import { byHand } from './depth';
 import { majorsOf } from './diplomacy';
-import { allied, assess, atWar, fights, hostileUnits, placeName, roomForAll } from './game';
+import { allied, assess, atWar, ensureSupply, fights, hostileUnits, placeName, roomForAll } from './game';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { whatIf } from './look';
 import { farGround, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch } from './marches';
-import { NAVY, armyReach, coverWaits, foeShores, landingOpts, lookAcross, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, skyBar, skyDenied, wayWeights } from './navy';
+import { NAVY, coverWaits, foeShores, hisReach, landingOpts, lookAcross, ownFronts, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, skyBar, skyDenied, wayWeights } from './navy';
 import { harbourShut } from './neutralports';
 import { boundBy } from './promised';
 import { planReserves, reservesOf } from './reserves';
 import { inWords } from './rifles';
 import { seaLook, type SeaLook } from './seamarch';
+import { fieldCtrl } from './siege';
 import { humanUp, onEve, outlookOf } from './turn';
 import type { Corps, Game, Region } from './types';
 import { WAYOVER, wayOverOn } from './wayoverrule';
@@ -52,6 +53,15 @@ export interface BeachSky {
   fields: BeachField[]; decks: boolean; need: number;
 }
 
+/**
+ * A beach without a harbour (the same playtest: five corps put ashore on twelve such beaches in saved wars were all
+ * gone within three months, beaten or out of supplies, those the staff called an even thing among them; of eighteen that
+ * landed at a harbour eleven still stood there whole). A force is fed through a port or from supplied ground beside it: the
+ * harbour next door that it would have to take before its stores are gone (-1: there is none), and the chance his staff
+ * gives it of that (null: he cannot see who holds it).
+ */
+export interface NoHarbour { next: number; chance: number | null }
+
 /** One corps of the force: how it comes to the quay, and in how many months it stands there (0: it stands there now). */
 export interface WayCorps { c: Corps; by: 'there' | 'road' | 'sea'; months: number }
 
@@ -75,6 +85,10 @@ export interface WayOver {
   chance: number | null;
   /** Three months on, as the landing card has it; null where it was not reckoned. */
   after: 'holds' | 'even' | 'lost' | null;
+  /** Where his staff expects it to be thrown back: his divisions there three months on, and about how many it would take to stay (an even thing: `ashoreSays`); null elsewhere. */
+  hold: { has: number; need: number } | null;
+  /** Where nothing would feed the force ashore: the harbour it would have to take next. Null where the beach has one, supplied ground of his side's lies beside it, or the second wave lands at one. */
+  dry: NoHarbour | null;
   /** The second wave that turns a landing his staff expects to be thrown back into one it would make; null where the first needs none, or none would do. */
   second: SecondWave | null;
   /** His own corps ashore already in that enemy's country, with the sea at their backs; 0: none. */
@@ -89,7 +103,7 @@ export interface WayOver {
   planned: boolean;
   /** His surface fleets together outweigh what he reckons of the enemy on the way as his admirals ask before they clear it (WAYOVER.cover.odds). */
   clear: boolean;
-  /** His staff would take it: the sea does not take too many (WAYOVER.risk) or his fleets could clear it, and where the beach is seen the landing has a fair chance and is not expected to be thrown back into the sea. */
+  /** His staff would take it: the sea does not take too many (WAYOVER.risk) or his fleets could clear it, and where the beach is seen the landing has a fair chance, is not expected to be thrown back into the sea, and is fed there or can take a harbour next. */
   fair: boolean;
 }
 
@@ -109,28 +123,52 @@ function markOf(g: Game, me: string, told: Told[]): string {
   return [g.turn, n, held, g.reports.length, g.nations[me].atWar.join(), g.nations[me].sealift, Object.keys(g.flags).length, g.flags[`st:aim:${me}`] ?? 0, g.flags[`st:quay:${me}`] ?? 0, told.length].join('|');
 }
 
-/**
- * His field corps ashore in an enemy's country with the sea at their backs: those on the ground in one piece with that
- * enemy's capital, where his own capital is not on it. 0 where none stands there, or where it is his own country's front.
- */
-function ashoreIn(g: Game, me: string, foe: string): number {
-  const cap = g.nations[foe].capital, home = g.nations[me].capital, seen = new Set([cap]);
-  let n = 0;
-  for (const id of seen) {
-    if (id === home) return 0;
-    for (const u of g.regions[id].units) if (!u.dead && u.nat === me && fights(u) && u.kind !== 'fort') n++;
-    for (const j of g.regions[id].nb) if (!seen.has(j) && (atWar(g, me, g.regions[j].ctrl) || allied(g, me, g.regions[j].ctrl))) seen.add(j);
+/** The ground of either side in one piece with a place. */
+function landRound(g: Game, me: string, at: number): Set<number> {
+  const out = new Set([at]);
+  for (const id of out) for (const j of g.regions[id].nb) if (!out.has(j) && (atWar(g, me, g.regions[j].ctrl) || allied(g, me, g.regions[j].ctrl))) out.add(j);
+  return out;
+}
+
+/** The enemy a named beach leads to: the one whose capital is the fewest marches on, or its holder where a road leads to none. */
+function foeBehind(g: Game, me: string, beach: Region): string {
+  let best = beach.ctrl, top = Infinity;
+  for (const x of g.nations[me].atWar) {
+    const n = g.nations[x];
+    if (!n?.alive || n.capital < 0 || g.regions[n.capital].ctrl !== x) continue;
+    const d = joinedTo(g, me, x).get(beach.id) ?? Infinity;
+    if (d < top) { top = d; best = x; }
   }
+  return best;
+}
+
+/**
+ * His field corps ashore in an enemy's country with the sea at their backs: those on a front of his own (`own`, navy.ts
+ * ownFronts) or on the enemy's ground, near the enemy ground joined to that capital (WAYOVER.lent.near marches). 0 where
+ * none stands there, Infinity where it is his own country's front. (Corps lent to an ally's line are no beachhead, and
+ * those in India are none against Germany, whatever roads there are between.)
+ */
+function ashoreIn(g: Game, me: string, foe: string, own: Uint8Array): number {
+  const piece = landRound(g, me, g.nations[foe].capital);
+  if (piece.has(g.nations[me].capital)) return Infinity;
+  const near = new Set(joinedTo(g, me, foe).keys());
+  for (let d = 0, ring = [...near]; d < WAYOVER.lent.near; d++) { const next: number[] = []; for (const id of ring) for (const j of g.regions[id].nb) if (piece.has(j) && !near.has(j)) { near.add(j); next.push(j); } ring = next; }
+  let n = 0;
+  for (const id of near) if (own[id] || !allied(g, me, g.regions[id].ctrl)) for (const u of g.regions[id].units) if (!u.dead && u.nat === me && fights(u) && u.kind !== 'fort') n++;
   return n;
 }
 
 /** The enemies with a capital that his army cannot march to, or only from a beachhead still too small to do it alone (WAYOVER.foothold), those where his troops are ashore first, then the great powers, then those that hold most. */
-function farFoes(g: Game, me: string): string[] {
-  const byLand = armyReach(g, me), great = new Set(majorsOf(g));
+function farFoes(g: Game, me: string, own: Uint8Array): string[] {
+  const byLand = hisReach(g, me, false), great = new Set(majorsOf(g));
   const held = (x: string): number => g.regions.reduce((n, r) => n + (r.ctrl === x ? 1 : 0), 0);
-  const small = (x: string): boolean => { const n = ashoreIn(g, me, x); return n > 0 && n < WAYOVER.foothold; };
-  const all = g.nations[me].atWar
-    .filter((x) => g.nations[x]?.alive && g.nations[x].capital >= 0 && g.regions[g.nations[x].capital].ctrl === x && (!byLand[g.nations[x].capital] || (great.has(x) && small(x))));
+  const cap = (x: string): number => g.nations[x].capital, here = new Map(g.nations[me].atWar.filter((x) => g.nations[x]?.alive && cap(x) >= 0 && g.regions[cap(x)].ctrl === x).map((x) => [x, ashoreIn(g, me, x, own)]));
+  // (An army ashore in force against one of them is a front against each its roads lead to: America with 24 corps in
+  // France in July 1943 was shown a way to Italy by Rotterdam.)
+  const front = [...here].filter(([x, n]) => byLand[cap(x)] === 1 && n >= WAYOVER.foothold).map(([x]) => landRound(g, me, cap(x)));
+  const small = (x: string): boolean => here.get(x)! > 0 && far(x);
+  const far = (x: string): boolean => !byLand[cap(x)] || (great.has(x) && here.get(x)! < WAYOVER.foothold && !front.some((l) => l.has(cap(x))));
+  const all = [...here.keys()].filter(far);
   // (With a great power to get at, the small ones wait: Germany of February 1941 was shown a way to Australia by one corps
   // from Mogadishu under its way to Britain.)
   return (all.some((x) => great.has(x)) ? all.filter((x) => great.has(x)) : all)
@@ -161,9 +199,13 @@ export function waysOver(g: Game, told: Told[] = []): WayOver[] {
 }
 
 function read(g: Game, me: string, told: Told[]): WayOver[] {
-  const foes = farFoes(g, me);
+  // (What he has named himself stays on the page whatever his staff would name today: in the wars of 26 December 2026 the
+  // page had lost sight of the player's own plan in 14 positions of 39, its corps at the quay and no way to drop it.)
+  const plan = plannedCrossing(g, me), his = plan ? foeBehind(g, me, plan.to) : null;
+  const own = ownFronts(g, me), far = farFoes(g, me, own), foes = his && !far.includes(his) ? [...far, his] : far;
   if (!foes.length) return [];
-  const plan = plannedCrossing(g, me), sight = sightOf(g, me), shores = foeShores(g, me), lift = g.nations[me].sealift;
+  ensureSupply(g);
+  const sight = sightOf(g, me), shores = foeShores(g, me), lift = g.nations[me].sealift;
   // Who could go: the corps no road leads from to a front, those that stand on the quay of his plan, and, where no enemy
   // stands beside any ground his corps could march to, every corps that waits in the rear.
   const sworn = boundBy(g), spare = new Set<Corps>(), res = reservesOf(g, sight);
@@ -206,7 +248,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
       from.add(c.reg); pool.push(c);
     }
   }
-  if (!pool.length && !bound.size) return [];
+  if (!pool.length && !bound.size && !plan) return [];
   // (One look at the map for corps of one kind in one place: where it can be, and in how many months. The ways over the
   // water are read once for each place, for the first corps found there: a corps of another kind may take a month more or
   // less to its harbour, and the order itself says the true count.)
@@ -258,7 +300,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     if (!r.port || !r.seas.length || !allied(g, me, r.ctrl) || harbourShut(g, me, r) || hostileUnits(g, r, me).length) continue;
     const force = forceAt(r);
     // (Germany of September 1940, Paris still French, was shown a way to London by the one corps on its way to Rouen.)
-    if (!force.length || (force.length < WAYOVER.few && r.id !== plan?.from.id)) continue;
+    if (force.length < WAYOVER.few && r.id !== plan?.from.id) continue;
     const months = force.length >= WAYOVER.force ? Math.max(...force.map((w) => w.months)) : WAYOVER.gather + 1 + (WAYOVER.force - force.length);
     const k = r.seas.join(), had = quays.get(k);
     // (The harbour of his plan stands for its stretch of water, whoever could gather sooner elsewhere.)
@@ -277,9 +319,10 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   const eyeAt = (b: Region): PlayersEye | null => (sight[b.id] > 0 ? (picture === undefined ? (picture = playersEye(g, me, b, told)) : picture) : playersEye(g, me, b, told));
   const out: WayOver[] = [];
   for (const foe of foes) {
-    if (out.length >= 2) break;
+    if (out.length >= 2 && foe !== his) continue;
     const land = joinedTo(g, me, foe);
-    let ashore = ashoreIn(g, me, foe);
+    let ashore = ashoreIn(g, me, foe, own);
+    if (ashore === Infinity) ashore = 0;
     // (Ashore there already: the shores beside his own troops, which his army could march to and his ships can land a second force on.)
     const mine = (r: Region): boolean => r.units.some((u) => !u.dead && u.nat === me && fights(u) && u.kind !== 'fort');
     const beside = (r: Region): boolean => r.nb.some((j) => mine(g.regions[j]));
@@ -288,6 +331,8 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     const rowsFor = (kind: 'home' | 'step', beaches: { b: Region; hops: number }[]): Row[] => {
       const rows: Row[] = [];
       for (const q of quays.values()) for (const { b, hops } of beaches) {
+        // (Of two harbours the one with the stronger force: seven divisions at Kuskokwim had no fair chance at Sendai in January 1944, twelve at Adak had.)
+        const heavy = Math.min(1, q.force.reduce((n, w) => n + strength(w.c), 0) / (2 * WAYOVER.force));
         const look = lookAcross(g, me, q.q, b, null);
         if (!look) continue;
         const seen = sight[b.id] > 0, weight = seen ? hostileUnits(g, b, me).reduce((n, u) => n + (fights(u) || u.kind === 'fort' ? strength(u) : 0.2), 0) : 1.5;
@@ -295,18 +340,20 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
         // mended, from carriers alone, or not at all. Closed today it is open to a force that stands on the quay today.)
         const sky = skyOf(b), won = !sky ? 1 : sky.fields.some((f) => f.state === 'open') ? 0.6 : sky.fields.length ? 0.5 : sky.decks ? 0.4 : 0.25;
         const open = look.barred === 'sea' ? 0.4 : look.barred === 'lift' ? 0.3 : sky?.closed && q.months === 0 ? 1 : won;
-        const s = open * (1 - look.account.risk) ** 2 / (1 + weight / 3) / (1 + 0.1 * hops) / (1 + 0.15 * q.months) * (b.port ? 1.15 : 1) * (islandOf(g, q.q) ? 0.7 : 1) * (q.q.ctrl === me ? 1 : 0.9) * (ashore && beside(b) ? 1.5 : 1);
+        const s = open * (1 - look.account.risk) ** 2 / (1 + weight / 3) / (1 + 0.1 * hops) / (1 + 0.15 * q.months) * (b.port ? 1.15 : kind === 'home' && !fedAt(g, me, b) ? WAYOVER.harbour.look : 1) * (islandOf(g, q.q) ? 0.7 : 1) * (q.q.ctrl === me ? 1 : 0.9) * (0.4 + 0.6 * heavy) * (ashore && beside(b) ? 1.5 : 1);
         rows.push({ kind, q, b, hops, look, s });
       }
       return rows;
     };
     const of = (bs: Region[]): Row[] => rowsFor('home', bs.map((b) => ({ b, hops: land.get(b.id)! })));
-    let rows = of(near);
+    // (An enemy his army can march to is here for his plan alone.)
+    const seeks = far.includes(foe);
+    let rows = seeks ? of(near) : [];
     // (Nobody ashore, or no shore beside them that his ships could reach: two American corps at Bergen in September 1943
     // are no front, and the way to Germany is the one it would be without them.)
     const home = shores.filter((r) => land.has(r.id));
-    if (!rows.length) { ashore = 0; rows = of(home); }
-    if (!rows.length && home.length) {
+    if (!rows.length) { ashore = 0; rows = seeks ? of(home) : []; }
+    if (!rows.length && seeks && home.length) {
       // No harbour of his side has such a shore in reach: the enemy's harbours from which one is, the nearest to it first.
       const steps: { b: Region; hops: number }[] = [];
       for (const r of shores) {
@@ -317,21 +364,31 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
       }
       rows = rowsFor('step', steps);
     }
-    if (!rows.length) continue;
+    const ofPlan = (r: Row): boolean => r.q.q.id === plan!.from.id && r.b.id === plan!.to.id;
+    const named = foe === his ? rows.find(ofPlan) ?? rowsFor(land.has(plan!.to.id) ? 'home' : 'step', [{ b: plan!.to, hops: land.get(plan!.to.id) ?? 0 }]).find(ofPlan) ?? null : null;
+    if (!rows.length && !named) continue;
     rows.sort((a, b) => b.s - a.s || a.b.id - b.b.id || a.q.q.id - b.q.q.id);
     // The few best by the look at the map are weighed as a landing card would weigh them.
     let best: { w: WayOver; s: number } | null = null, next: { w: WayOver; s: number } | null = null;
-    const named = plan ? rows.find((r) => r.q.q.id === plan.from.id && r.b.id === plan.to.id) ?? null : null;
-    for (const r of [...rows.slice(0, 4), ...(named && !rows.slice(0, 4).includes(named) ? [named] : [])]) {
+    // (Where none of those is a landing his staff would make, the next few he can see are weighed as well: the nearest to
+    // one is what the page names, with what it would take. America of July 1943 was shown Jutland, where nobody holds.)
+    // (Each beach once, from the harbour that serves it best: in July 1944 the first ten looks were Jutland from seven
+    // harbours and Antwerp from three, and Normandy with Rennes beside it, the landing to make, was never weighed.)
+    const each = rows.filter((r, i) => rows.findIndex((x) => x.b === r.b) === i);
+    const looks = each.slice(0, 4), more = each.slice(4).filter((r) => r !== named && sight[r.b.id] > 0).slice(0, WAYOVER.again);
+    if (named && !looks.includes(named)) looks.push(named);
+    for (let i = 0; i < looks.length || (more.length && !best?.w.fair && !next?.w.fair); i++) {
+      if (i >= looks.length) looks.push(more.shift()!);
+      const r = looks[i];
       // (His own plan, its sky shut and his fleets out of the bombers' reach until it opens: the sky is what bars it.)
       const waits = r === named && r.look.barred !== 'lift' && coverWaits(g, me);
-      const w = weigh(g, me, foe, r.kind, r.q.q, r.b, r.hops, r.look, r.q.force, sight[r.b.id] > 0, lift, told, eyeAt, waits);
+      const w = weigh(g, me, foe, r.kind, r.q.q, r.b, r.hops, r.look, r.q.force, sight, lift, told, eyeAt, waits);
       w.ashore = ashore; w.sky = skyOf(r.b);
-      if (w.after === 'lost' && (w.risk < WAYOVER.risk || w.clear)) {
-        w.second = secondWave(g, me, w, rows, forceAt, sight, eyeAt(r.b));
-        if (w.second) w.fair = true;
+      if ((w.after === 'lost' || ((w.chance ?? 0) >= WAYOVER.win && starves(w.dry))) && (w.risk < WAYOVER.risk || w.clear)) {
+        const x = secondWave(g, me, w, rows, forceAt, sight, eyeAt(r.b));
+        if (x) { w.second = x.wave; w.dry = x.dry; w.fair = !starves(x.dry); }
       }
-      const s = r.s * (w.chance ?? 0.6) * (w.second ? 0.6 : w.after === 'lost' ? 0.15 : w.after === 'even' ? 0.6 : 1) * (w.fair ? 1 : 0.2);
+      const s = r.s * (w.dry ? Math.max(WAYOVER.harbour.none, w.dry.chance ?? WAYOVER.harbour.unseen) : 1) * (w.chance ?? 0.6) * (w.second ? 0.6 : w.after === 'lost' ? Math.max(0.15, 0.6 * ((w.hold?.has ?? 0) / (w.hold?.need ?? 1)) ** 2) : w.after === 'even' ? 0.6 : 1) * (w.fair ? 1 : 0.2);
       if (r === named) { w.planned = true; best = { w, s: Infinity }; continue; }
       if (!next || s > next.s) next = { w, s };
       if (!best || s > best.s) best = { w, s };
@@ -345,7 +402,10 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   // greater enemy's. A beach from which roads lead to two enemies names both ways as his plan: Canada of May 1941, played by
   // hand, had one crossing on the page twice, with the same presses, "11 marches from Rome" the second time.)
   const ways = out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.ashore > 0) - Number(a.ashore > 0));
-  return ways.filter((w, i) => !ways.slice(0, i).some((v) => v.quay === w.quay));
+  // (And corps already gathering for his plan are no force for another enemy: where the staff would not send them there
+  // either, the same Canada read that three corps from Cornwall would be thrown back out of Flanders on the way to Italy.)
+  const plans = new Set(ways.filter((w) => w.planned).flatMap((w) => w.force.map((x) => x.c)));
+  return ways.filter((w, i) => !ways.slice(0, i).some((v) => v.quay === w.quay) && (w.planned || w.fair || w.force.filter((x) => plans.has(x.c)).length * 2 <= w.force.length));
 }
 
 /**
@@ -353,7 +413,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
  * first beach, by land, the best that a landing force from another harbour on the same water could take the month after;
  * with both ashore his staff reckons the three months again (ashore.ts, `reckon` with the rows that land beside).
  */
-function secondWave(g: Game, me: string, w: WayOver, rows: { b: Region; look: NonNullable<ReturnType<typeof lookAcross>>; s: number }[], forceAt: (q: Region, not?: ReadonlySet<Corps>) => WayCorps[], sight: Uint8Array, eye: PlayersEye | null): SecondWave | null {
+function secondWave(g: Game, me: string, w: WayOver, rows: { b: Region; look: NonNullable<ReturnType<typeof lookAcross>>; s: number }[], forceAt: (q: Region, not?: ReadonlySet<Corps>) => WayCorps[], sight: Uint8Array, eye: PlayersEye | null): { wave: SecondWave; dry: NoHarbour | null } | null {
   const S = STRENGTH;
   if (!S || w.kind !== 'home') return null;
   const q = g.regions[w.quay], b = g.regions[w.beach], first = new Set(w.force.map((x) => x.c));
@@ -369,7 +429,7 @@ function secondWave(g: Game, me: string, w: WayOver, rows: { b: Region; look: No
   for (let d = 0, ring = [b.id]; d < 2; d++) { const next: number[] = []; for (const id of ring) for (const j of g.regions[id].nb) if (!near.has(j)) { near.add(j); next.push(j); } ring = next; }
   const at = [...new Set(rows.filter((r) => r.b.id !== b.id && near.has(r.b.id) && r.b.id !== g.nations[w.foe].capital).sort((x, y) => y.s - x.s).map((r) => r.b))].slice(0, 2);
   const one = w.force.map((x) => ({ ...x.c, reg: q.id })), two = from;
-  let best: SecondWave | null = null, top = 0;
+  let best: { wave: SecondWave; dry: NoHarbour | null } | null = null, top = 0;
   for (const b2 of at) {
     const landing = two.force.map((x) => ({ ...x.c, reg: two.q.id, str: x.c.str * (1 - w.risk) }));
     const said = whatIf(() => {
@@ -377,13 +437,39 @@ function secondWave(g: Game, me: string, w: WayOver, rows: { b: Region; look: No
       if (held.length) { const o = outlookOf(g, assess(g, landing, b2, landingOpts(g, landing, b2)), b2, landing); if ((o.exact ? o.chance : o.guess) < WAYOVER.win) return 0; }
       return reckon(g, me, b, one, 0, undefined, undefined, landing.map((c) => ({ c, at: b2 })), eye)?.chance ?? 0;
     });
-    if (said >= S.even && said > top) { top = said; best = { beach: b2.id, quay: two.q.id, force: two.force, months: two.months, after: said >= S.sure ? 'holds' : 'even' }; }
+    if (said < S.even) continue;
+    // (Fed through a harbour at either beach, or through one beside them that both waves together could take.)
+    const dry = fedAt(g, me, b) || fedAt(g, me, b2) ? null : whatIf(() => nextHarbour(g, me, [...one.map((c) => ({ ...c, reg: b.id })), ...landing.map((c) => ({ ...c, reg: b2.id }))], sight));
+    const worth = said * (starves(dry) ? 0.1 : 1);
+    if (worth > top) { top = worth; best = { dry, wave: { beach: b2.id, quay: two.q.id, force: two.force, months: two.months, after: said >= S.sure ? 'holds' : 'even' } }; }
   }
   return best;
 }
 
+/** Whether a force ashore there would be fed: through a harbour of its own, or from ground of his side's beside it that is supplied. */
+export const fedAt = (g: Game, me: string, b: Region): boolean => b.port || b.nb.some((j) => allied(g, me, fieldCtrl(g, g.regions[j])) && !!g.supply[me]?.[j]);
+
+/** The harbour next door that these corps, as they would stand ashore, are likeliest to take. */
+function nextHarbour(g: Game, me: string, ashore: Corps[], sight: Uint8Array): NoHarbour {
+  let best: NoHarbour = { next: -1, chance: 0 };
+  for (const j of new Set(ashore.flatMap((c) => g.regions[c.reg].nb))) {
+    const r = g.regions[j], go = ashore.filter((c) => r.nb.includes(c.reg));
+    if (!r.port || !atWar(g, me, r.ctrl)) continue;
+    let chance: number | null = null;
+    if (sight[j] > 0) {
+      const o = hostileUnits(g, r, me).length ? outlookOf(g, assess(g, go, r), r, go) : null;
+      chance = !o ? 1 : o.exact ? o.chance : o.guess;
+    }
+    if (best.next < 0 || (chance ?? WAYOVER.harbour.unseen) > (best.chance ?? WAYOVER.harbour.unseen)) best = { next: j, chance };
+  }
+  return best;
+}
+/** No harbour there, and none beside it that the force would be likely to take before its stores are gone. */
+export const starves = (dry: NoHarbour | null): boolean => !!dry && (dry.next < 0 || (dry.chance !== null && dry.chance < WAYOVER.harbour.take));
+
 /** One crossing as his landing card would have it, for a force that is not on the quay yet. */
-function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Region, b: Region, hops: number, look: NonNullable<ReturnType<typeof lookAcross>>, force: WayCorps[], seen: boolean, lift: number, told: Told[], eyeAt: (b: Region) => PlayersEye | null, waits = false): WayOver {
+function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Region, b: Region, hops: number, look: NonNullable<ReturnType<typeof lookAcross>>, force: WayCorps[], sight: Uint8Array, lift: number, told: Told[], eyeAt: (b: Region) => PlayersEye | null, waits = false): WayOver {
+  const seen = sight[b.id] > 0;
   // (The corps as they would stand on the quay with their month before them: nothing in the war is moved to ask.)
   const there = force.map((w) => ({ ...w.c, reg: q.id, ap: Math.max(w.c.ap, w.c.apMax ?? 4) }));
   // (His ships carry so many corps a month: the strongest of them go first, and the beach is won or lost by those.)
@@ -391,22 +477,26 @@ function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Regio
   const risk = look.account.risk, held = seen ? hostileUnits(g, b, me) : [];
   const navy = wayWeights(g, me, look.path), clear = navy.own > 0 && navy.own >= WAYOVER.cover.odds * navy.theirs;
   // (Asked of corps that stand elsewhere today, so asked afresh: nothing a look at the war has kept is read for them, look.ts.)
-  const [chance, after] = whatIf((): [number | null, WayOver['after']] => {
+  const [chance, said, dry] = whatIf((): [number | null, ReturnType<typeof ashoreSays>, NoHarbour | null] => {
     let chance: number | null = seen ? 1 : null;
-    if (!there.length || !seen) return [chance, null];
+    const dry = kind === 'home' && !fedAt(g, me, b) ? nextHarbour(g, me, first.map((c) => ({ ...c, reg: b.id, str: c.str * (1 - Math.min(risk, WAYOVER.risk)) })), sight) : null;
+    if (!there.length || !seen) return [chance, null, dry];
     if (held.length) {
       // (Fleets that wait for the sky clear the sea first: no landing sails at a dearer price than his staff would pay.)
       const caught = waits ? Math.min(risk, WAYOVER.risk) : risk, going = first.map((c) => ({ ...c, str: c.str * (1 - caught) }));
       const o = outlookOf(g, assess(g, going, b, landingOpts(g, first, b)), b, going);
       chance = o.exact ? o.chance : o.guess;
     }
-    return [chance, (chance ?? 0) >= WAYOVER.win ? ashoreSays(g, first, b, me, told, eyeAt(b))?.tone ?? null : null];
+    return [chance, (chance ?? 0) >= WAYOVER.win ? ashoreSays(g, first, b, me, told, eyeAt(b)) : null, dry];
   });
+  const after = said?.tone ?? null;
+  // (The chance is ours / (ours + theirs): as many of these divisions as are even with what the enemy can bring.)
+  const hold = said && after === 'lost' && said.chance > 0 ? { has: said.divs.ours, need: Math.max(said.divs.ours + 1, Math.ceil(said.divs.ours * (1 - said.chance) / said.chance)) } : null;
   return {
     foe, kind, quay: q.id, beach: b.id, path: look.path, hops, barred: waits ? 'sky' : look.barred, bar: waits ? skyBar(g, b) : look.bar, waits, sky: null, risk, seen, foes: held.length,
-    weight: held.reduce((n, u) => n + strength(u), 0), chance, after, force,
+    weight: held.reduce((n, u) => n + strength(u), 0), chance, after, hold, dry, force,
     months: Math.max(0, ...force.map((w) => w.months)), lift, planned: false, second: null, ashore: 0, better: null,
-    clear, fair: (risk < WAYOVER.risk || clear) && (chance === null || chance >= WAYOVER.win) && after !== 'lost',
+    clear, fair: (risk < WAYOVER.risk || clear) && there.length > 0 && (chance === null || chance >= WAYOVER.win) && after !== 'lost' && !starves(dry),
   };
 }
 

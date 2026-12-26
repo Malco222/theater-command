@@ -159,6 +159,7 @@ import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
 import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
+import { fedAt } from '../../../src/campaign/wayover';
 import { setWayOver, wayOverHelp, wayOverOn } from '../../../src/campaign/wayoverrule';
 import { rifleWorksHelp, rifleWorksMark, rifleWorksOn, setRifleWorks } from '../../../src/campaign/rifleworks';
 import { isleKeepHelp, isleKeepOn, setIsleKeep } from '../../../src/campaign/islekeep';
@@ -6798,6 +6799,13 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     // (Release 2) The reports he has not checked count here as they do on the attack card (spyreport.ts).
     const said = ashoreSays(s, cs, s.regions[to], s.human, ghostsOf(s, s.human));
     if (said?.warn) warns.push({ tone: 'red', head: said.warn.head, text: said.warn.text, also: said.warn.also });
+    // (The second playtest of late wars, 26 December 2026: five corps put ashore on twelve beaches without a harbour in
+    // saved wars were all gone within three months, and the card said it only in a line of its small print.)
+    if (holdNow && holdNow.open && !fedAt(s, s.human!, s.regions[to])) {
+      const near = s.regions[to].nb.filter((j) => s.regions[j].port && atWar(s, s.human!, s.regions[j].ctrl)).map((j) => placeName(s.regions[j].name));
+      const take = near.length ? `unless it takes ${near.length > 1 ? 'one next door' : 'the one next door'} by then: ${orList(near)}` : 'and none lies next door to take';
+      warns.push({ tone: 'amber', head: 'Ashore, with no harbour', text: `There is no harbour at ${placeName(place)}, and an army is fed only through one. The force lives on what it carries for about ${lasts}, ${take}.`, also: `And there is no harbour at ${placeName(place)}: the force lives on what it carries for about ${lasts}, ${take}.` });
+    }
     if (!p.surprise && !p.air && lossAtSea >= 25) warns.push({ tone: 'amber', head: 'A costly crossing', text: `About ${lossAtSea}% of the force would be lost at sea before it lands.`, also: `And about ${lossAtSea}% of the force would be lost at sea before it lands.` });
     if (holdNow && !holdNow.open && holdNow.island) warns.push({ tone: 'amber', head: 'Ashore, but on its own', text: `The force can take ${place}, but the enemy can close the ${seaBehind} behind it. Cut off, it can hold out for about ${months}.${fed}`, also: `And a force that took ${place} would be on its own: the enemy can close the ${seaBehind} behind it, and cut off it can hold out for about ${months}.` });
     if (holdNow && holdNow.contested) warns.push({ tone: 'amber', head: 'Ashore, on a contested sea', text: `The force can land and the ${seaBehind} behind it is yours today. But the enemy can bring ships enough to fight you for it, and if he wins the troops are cut off.`, also: `And the ${seaBehind} behind the force is contested: yours today, but the enemy can bring ships enough to fight you for it.` });

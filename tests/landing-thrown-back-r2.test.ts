@@ -24,7 +24,7 @@ const text = (name: string): string => gunzipSync(readFileSync(new URL(`../unrea
 const CANADA = text('whole-far-can-may1941');
 const load = (from: string, change?: (g: Game) => void): Game => { const g = loadGame(from)!; change?.(g); TC.load(saveGame(g)); return loadGame(TC.save().text)!; };
 const row = (t: RegExp): Row | undefined => TC.view().todo.find((r) => t.test(r.t));
-const THROWN = 'You can see nobody in Jutland. This force would get ashore, and your staff expects it to be thrown back into the sea within three months.';
+const THROWN = 'You can see nobody in Jutland. This force would get ashore, and your staff expects it to be thrown back into the sea within three months. It would have two divisions there by then, and about 88 would be needed to stay.';
 
 describe("Canada's landing in Jutland, May 1941", () => {
   it('stands on MOVE THE ARMY once, and not again as the way to Italy, with what his staff expects of it', () => {

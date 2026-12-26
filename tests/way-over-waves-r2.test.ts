@@ -92,6 +92,51 @@ describe('a landing his staff expects to be thrown back', () => {
     expect(press(/^GATHER/).note).toBe('The second wave goes to Bristol Bay: five corps, the last there in about two months. Once the first wave is ashore, name Nagoya as your plan and land them beside it.');
     expect(stood(game()) - before).toBe(5);
   });
+
+  it('says how many divisions would stay where no force he has free is enough, named as his plan or not', () => {
+    load(TOKYO, strong(6));
+    const [row] = way().rows, g = game(), w = waysOver(g)[0];
+    expect([w.after, w.second, w.fair]).toEqual(['lost', null, false]);
+    expect(w.hold!.need).toBeGreaterThan(3 * w.hold!.has);
+    expect(row.lines[1]).toMatch(/, and your staff expects it to be thrown back into the sea within three months\. It would have \w+ divisions there by then, and about \d+ would be needed to stay\.$/);
+    press(/^DROP THE PLAN/);
+    expect([way().rows, /^Your army cannot march to Japan, and your staff sees no landing it would make today\. The nearest is .+ from .+: the force would be thrown back into the sea within three months\. It would have \w+ divisions there by then, and about \d+ would be needed to stay: free or raise more corps for it first\.$/.test(way().text)]).toEqual([[], true]);
+  });
+});
+
+describe('the crossing he has named', () => {
+  /** Troops of his ashore at Kushiro, five marches from the beach of his plan: the staff looks for the next wave beside them. */
+  const ashore = (n: number) => (g: Game): void => {
+    const r = g.regions[at(g, 'Kushiro')];
+    for (const u of r.units) if (u.nat === 'JAP') u.dead = true;
+    r.units = r.units.filter((u) => !u.dead);
+    r.ctrl = 'USA';
+    for (const c of g.corps.filter((x) => !x.dead && x.nat === 'USA' && x.kind === 'inf' && x.reg !== at(g, 'Dutch Harbor') && marchOf(g, x) < 0).slice(0, n)) { g.regions[c.reg].units = g.regions[c.reg].units.filter((u) => u !== c); c.reg = r.id; r.units.push(c); }
+  };
+
+  it('stays on the page with its orders, whatever his staff would name instead', () => {
+    load(TOKYO, ashore(4));
+    const g = game(), ways = waysOver(g), mine = ways.filter((w) => w.planned);
+    expect(mine.map((w) => [w.foe, g.regions[w.quay].name, g.regions[w.beach].name, w.ashore])).toEqual([['JAP', 'Dutch Harbor', 'Shizuoka', 4]]);
+    expect(way().rows[0].title).toBe('Dutch Harbor to Shizuoka  \u00B7  one march from Tokyo');
+    expect(button(/^DROP THE PLAN$/)?.ok).toBe(true);
+    // (Shizuoka is not beside those four, and the page does not say it is.)
+    expect(way().text).toMatch(/^Four corps of yours are ashore already, with the sea at their backs\. This is how your plan stands\./);
+  });
+
+  it('stays there too when nobody is free to sail, and says so', () => {
+    load(TOKYO, (g) => {
+      const home = at(g, 'Dutch Harbor');
+      for (const c of g.corps) if (!c.dead && c.nat === 'USA' && (c.reg === home || c.kind !== 'fort')) c.dead = true;
+      for (const r of g.regions) r.units = r.units.filter((u) => !u.dead);
+    });
+    const [row] = way().rows;
+    expect(row.lines).toContain('No corps of yours that is free could be at Dutch Harbor within five months.');
+    expect(row.lines.join(' ')).not.toMatch(/This force|this force/);
+    expect(row.buttons.some((b) => /^(LAND|SEND)/.test(b.label))).toBe(false);
+    expect(button(/^DROP THE PLAN$/)?.ok).toBe(true);
+    expect(waysOver(game())[0].fair).toBe(false);
+  });
 });
 
 /** The same July on other dice: the sky over Shizuoka is not closed, and its fighters are up. */
