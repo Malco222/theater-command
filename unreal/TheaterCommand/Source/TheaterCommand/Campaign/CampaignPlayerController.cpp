@@ -462,7 +462,12 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 		Out.DoorLine = FText::FromString(Nation.DoorLine); // (the front door: a far seat's own line)
 		Out.Standing = FText::FromString(Nation.Standing);
 		// (the UI director, 10:57 on build 1638: provinces, as the brief of round 1 asked, not territories)
-		Out.Strength = FText::FromString(FString::Printf(TEXT("%d corps, %d %s"), Nation.Corps, Nation.Regions, Nation.Regions == 1 ? TEXT("province") : TEXT("provinces")));
+		// (In divisions and armies, as the war's own first lines count them ("75 divisions in 20 armies"): it was corps here
+		// until 26 December 2026. Rules that don't count them so give the corps.)
+		const FString Army = Nation.Corps == 0 ? FString(TEXT("no army"))
+			: Nation.Armies <= 0 ? FString::Printf(TEXT("%d corps"), Nation.Corps)
+			: FString::Printf(TEXT("%d %s in %d %s"), Nation.Divisions, Nation.Divisions == 1 ? TEXT("division") : TEXT("divisions"), Nation.Armies, Nation.Armies == 1 ? TEXT("army") : TEXT("armies"));
+		Out.Strength = FText::FromString(FString::Printf(TEXT("%s, %d %s"), *Army, Nation.Regions, Nation.Regions == 1 ? TEXT("province") : TEXT("provinces")));
 		Out.bMajor = Nation.bMajor;
 		Out.bSmall = Nation.bSmall;
 		Out.Abilities = Nation.Abilities;
@@ -19901,9 +19906,14 @@ void ACampaignPlayerController::EndMonth()
 	// up for half a second. Where a campaign is saved, that asks first, and the question's lit answer keeps it.
 	if (Opening.bVisible && bEnterByKey && !bScripted)
 	{
-		if (CanBeginByKey() && FPlatformTime::Seconds() - DoorSince > 0.5)
+		const bool bStood = FPlatformTime::Seconds() - DoorSince > 0.5;
+		if (bStood && CanBeginByKey())
 		{
 			AskToBegin(1);
+		}
+		else if (bStood && CanContinueByKey())
+		{
+			ContinueCampaign(); // (26 December 2026: with no country picked the lit button is CONTINUE)
 		}
 		return;
 	}
