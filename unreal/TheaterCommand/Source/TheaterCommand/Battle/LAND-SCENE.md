@@ -1479,7 +1479,11 @@ Now the puffs are pieces of the filmed smoke in the ground's own color, with a s
 `Content/Effects/battle-fx-land-dust.json` (its twin: `tools/battle-fx/fx-land-dust.json`), laid over `battle-fx.json` for this
 battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` reads the numbers.
 
-- **No more pieces, and no wider.** As many as before within 3 in 100, over 0.67 to 0.97 of the area they covered.
+- **It lies, whichever way the wind blows.** Its long side goes with the wind over the ground, so in the picture that side only
+  climbs a little where it runs away from the eye (`LayBlast`, the pieces that hug the ground). Turned the wind's way as a
+  fire's smoke is, a low piece was stood on its end by a wind that blew away from the eye and cut off flat where it met the
+  ground: white tongues at a slow truck's wheels, flat fingers behind her.
+- **No more pieces, and no wider.** As many as before within 3 in 100, over 0.68 to 0.98 of the area they covered.
 - **A charge raises more than a column on the march** (`wide_fast`): at full speed each piece is a fifth wider. The sand's folds
   are darker than the sand itself, or a far tank's trail over pale sand is no more than a veil (the tester's Baghdad).
 - **It comes up slowly.** A filmed piece shows its edge from its first frame, where a puff was a haze; so it swells over 0.2 s

@@ -20038,14 +20038,27 @@ namespace TheaterFx
 		const double Swell = B.bAfloat && SeaUp ? SafeNum(SeaUp(At.X, At.Y), -20.0, 20.0, 0.0) : 0.0;
 		// (the skirt is flung up in its first instants and sinks back as it runs)
 		// (old smoke is drawn out down the wind, as far as the eye sees that wind go across the picture)
-		double Turn = B.Turn, Longer = 1.0;
+		double Turn = B.Turn, Longer = 1.0, Leans = 0.0;
 		if (B.FilmDrawn > 1.0 && B.StretchBy > 0.0)
 		{
 			const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Eye.Right);
 			const double DownRight = Down.Dot(Eye.Right), DownUp = Down.Dot(Eye.Up);
 			const double By = Clamp01(Age / B.StretchBy);
-			Longer = 1.0 + (B.FilmDrawn - 1.0) * std::hypot(DownRight, DownUp) * By * (2.0 - By);
-			Turn += std::atan2(DownRight < 0.0 ? -DownUp : DownUp, std::fabs(DownRight));
+			if (B.bHug)
+			{
+				// (dust that lies along the ground stays lying whichever way the wind blows: one side of it goes up in the
+				// picture as far as its length runs away from the eye. Turned the wind's way as smoke is, a low piece was
+				// stood on its end by a wind that blew away from the eye, cut off flat where it met the ground: a white
+				// tongue at a slow truck's wheels, flat fingers behind her)
+				const double DrawnOut = (B.FilmDrawn - 1.0) * By * (2.0 - By);
+				Longer = 1.0 + DrawnOut * DownRight * DownRight;
+				Leans = DrawnOut * DownRight * DownUp / Longer;
+			}
+			else
+			{
+				Longer = 1.0 + (B.FilmDrawn - 1.0) * std::hypot(DownRight, DownUp) * By * (2.0 - By);
+				Turn += std::atan2(DownRight < 0.0 ? -DownUp : DownUp, std::fabs(DownRight));
+			}
 		}
 		const double HalfUp = Half / std::sqrt(Longer) * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
 		// (what drifts along the ground, a tank's dust, stands on the ground where it is by now; the rest where it was born)
@@ -20112,7 +20125,12 @@ namespace TheaterFx
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
-			Vec Point = Stands + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half * std::sqrt(Longer) * Drawn) + Up * ((1.0 - 2.0 * V) * HalfUp);
+			const double Beside = (B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half * std::sqrt(Longer) * Drawn, Aloft = (1.0 - 2.0 * V) * HalfUp;
+			Vec Point = Stands + Right * Beside + Up * Aloft;
+			if (Leans != 0.0)
+			{
+				Point = Point + Eye.Up * (Leans * (Beside * Cos - Aloft * Sin));
+			}
 			if (B.bFilmLies)
 			{
 				// (over the waves, each of its points on its own bit of water, a hand's breadth clear of it)

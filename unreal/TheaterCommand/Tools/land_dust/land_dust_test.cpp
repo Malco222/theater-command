@@ -386,6 +386,44 @@ namespace
 		Check("where the ground sprays a burst is the same to the byte", Burst(Wet, "how105", "mud", Vec(), 45.0).Is == Burst(WetLaid, "how105", "mud", Vec(), 45.0).Is);
 	}
 
+	/** Dust lies along the ground whichever way the wind blows: turned the wind's way as smoke is, it was stood on its end by a wind that blew away from the eye. */
+	void CheckLies(const FxLamps::JsonRecipe& Laid)
+	{
+		double Tallest = 0.0;
+		long Seen = 0;
+		for (int From = 0; From < 8; ++From)
+		{
+			Battle Kit;
+			Begin(Kit, Laid, Vec(3.0 * std::cos(From * 0.785398), 3.0 * std::sin(From * 0.785398), 0.0));
+			const size_t Each = static_cast<size_t>(Kit.PerPuff());
+			for (int F = 0; F < 24 * 20; ++F)
+			{
+				const double T = F / 24.0;
+				const Vec At = On(3.0 * T - 30.0, 0.0);
+				Kit.VehicleDust(T, 2, At, Vec(3.0, 0.0, 0.0), "earth", false);
+				const Battle::View Eye = Looking(At + Vec(-14.0, 5.0, 5.0), At);
+				const int Pieces = std::max(Kit.Draw(T, Eye), 0);
+				for (size_t I = 0; I < static_cast<size_t>(Pieces); ++I)
+				{
+					if (Kit.Films()[I * Battle::FilmTold] != 2.0f) continue;
+					double Side[2] = { 1e9, -1e9 }, High[2] = { 1e9, -1e9 };
+					for (size_t K = 0; K < Each; ++K)
+					{
+						const Vec P = Kit.Points()[I * Each + K] - Eye.Eye;
+						Side[0] = std::min(Side[0], P.Dot(Eye.Right));
+						Side[1] = std::max(Side[1], P.Dot(Eye.Right));
+						High[0] = std::min(High[0], P.Dot(Eye.Up));
+						High[1] = std::max(High[1], P.Dot(Eye.Up));
+					}
+					Tallest = std::max(Tallest, (High[1] - High[0]) / std::max(Side[1] - Side[0], 1e-3));
+					++Seen;
+				}
+			}
+		}
+		std::printf("  a slow truck seen from behind, the wind from eight sides: %ld filmed pieces, the tallest %.2f times as high as wide\n", Seen, Tallest);
+		Check("a piece of dust is never stood on its end by the wind", Seen > 1000 && Tallest < 1.1);
+	}
+
 	/** A great column far off fills its room, so its trails are thinned: those keep their soft puffs. */
 	void CheckFar(const FxLamps::JsonRecipe& Laid)
 	{
@@ -441,6 +479,7 @@ int main(int Count, char** Args)
 	Check("without the filmed fires it changes nothing", Soft.Is == SoftWith.Is && Soft.Laid == SoftWith.Laid);
 	CheckTrails(Plain, Laid);
 	CheckFar(Laid);
+	CheckLies(Laid);
 	CheckShells(Plain, Laid);
 	Check("every number is a number", bNumbers);
 	std::printf("land dust: %d checks, %d failed\n", Checks, Failed);
