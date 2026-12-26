@@ -1,5 +1,7 @@
 // A lost war is the player's to end (release 2, src/campaign/laydown.ts; the playtest of late wars, second night, 26 December
 // 2026: Japan, led from Formosa with two provinces left, went through nine months with nothing to do and nobody who would end it).
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -149,7 +151,8 @@ describe('a lost war is his to end', () => {
     expect(g0.regions[batavia].name).toBe('Batavia');
     TC.act('dom:lay');
     TC.act('dom:lay:yes');
-    TC.endMonth();
+    const card = TC.endMonth().announce.find((a: { nat: string; ending?: boolean }) => a.nat === 'NED' && a.ending);
+    expect(card.more).toMatch(/ holds Amsterdam at the end of /); // (his own card says where it can come back)
     const g = loadGame(TC.save().text)!;
     expect(g.nations.NED).toMatchObject({ alive: false, capital: home });
     expect(inExile(g, 'NED')).toBe(false);
@@ -158,6 +161,13 @@ describe('a lost war is his to end', () => {
     expect(g.nations.NED.alive).toBe(false);
     expect(g.human).toBeNull();
   }, 60_000);
+
+  it('takes the first steps of the chief of staff off the screen with the country: there is no army left to pick up', () => {
+    const src = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp', import.meta.url), 'utf8');
+    const at = src.indexOf('%s has fallen. The world goes on without you.');
+    expect(at).toBeGreaterThan(0);
+    expect(src.slice(at, src.indexOf('\n\t}', at))).toContain('Adviser.bOn = false;');
+  });
 
   it('signs no armistice for a France led from its colonies: no Vichy keeps a south Germany has held for months', () => {
     const g = startOpen(createGame(4, 'FRA'));

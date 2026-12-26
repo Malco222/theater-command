@@ -21826,6 +21826,9 @@ void ACampaignPlayerController::FinishMonth()
 	{
 		const FCampaignNation* Nation = Map->GetData().FindNation(Month.Fallen);
 		Notify(FString::Printf(TEXT("%s has fallen. The world goes on without you."), Nation ? *HeadThe(Nation->Name) : *Month.Fallen), 12.0);
+		// (The chief of staff's first steps go with it: a war lost in its first two months went on telling its player to pick
+		// up an army of his. Found by breaking the game on purpose, 26 December 2026.)
+		Adviser.bOn = false;
 	}
 	else
 	{
