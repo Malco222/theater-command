@@ -1002,7 +1002,7 @@ function guardsHome(g: Game, nat: string): void {
   const back = g.corps.filter((c) => c.nat === nat && !c.dead && c.stay === true && c.full !== undefined && c.kind === 'inf' && postSized(c) && c.town === undefined
     && !c.rowed && !c.raised && !c.lent && c.garr === undefined && c.joint === undefined && g.regions[c.reg].owner === nat && g.regions[c.reg].ctrl === nat && lost(c));
   if (!back.length) return;
-  const worth = back.reduce((n, c) => n + c.divs * c.str, 0), at = g.regions[back[0].reg], says = OPEN.rear.home;
+  const worth = back.reduce((n, c) => n + c.divs * c.str, 0), at = g.regions[back[0].reg], says = OPEN.rear?.home;
   for (const c of back) removeCorps(g, c);
   returnMen(g, nat, worth);
   g.supplyDirty = true;
