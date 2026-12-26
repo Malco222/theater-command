@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f15b0df03 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 19ed42d46 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78090,7 +78090,7 @@
       if (r.attNat === nat && foes.includes(r.defNat) || r.defNat === nat && foes.includes(r.attNat)) w += P2.sea;
     }
     if (nat === g2.human) {
-      for (const v of g2.council?.pledges ?? []) if (v.by === nat && (!v.end || v.end === "kept" && (v.ended ?? 0) >= from2)) w += P2.pledge;
+      for (const v of g2.council?.pledges ?? []) if (v.by === nat && v.kind !== "favor" && (!v.end || v.end === "kept" && (v.ended ?? 0) >= from2)) w += P2.pledge;
     }
     return w;
   }
@@ -78109,7 +78109,7 @@
       t = sea[i].turn;
       break;
     }
-    for (const v of g2.council?.pledges ?? []) if (v.by === me && v.end === "kept" && (v.ended ?? -99) > t) t = v.ended;
+    for (const v of g2.council?.pledges ?? []) if (v.by === me && v.kind !== "favor" && v.end === "kept" && (v.ended ?? -99) > t) t = v.ended;
     return Math.max(t, g2.goodname?.blow ?? -99);
   }
   function partsOf(g2) {
@@ -78128,7 +78128,7 @@
     const led = allies.every((a) => patronOf(a) === me);
     const excuse = home2 ? "The enemy stands in your own country, and nobody asks more of you." : g2.turn - Math.max(1, since) < P2.young ? "This war is young, and nobody counts yet." : mine6.army < P2.least ? "Your army is small, and nobody asks more of you." : led ? "Your allies follow where you lead, and nobody counts your part." : null;
     const blow3 = foes.length ? lastBlow(g2, me, foes) : -99;
-    const idle = foes.length && !excuse && !(g2.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g2.turn - Math.max(blow3, since) : 0;
+    const idle = foes.length && !excuse && !(g2.council?.pledges ?? []).some((v) => v.by === me && !v.end && v.kind !== "favor") ? g2.turn - Math.max(blow3, since) : 0;
     const still = !(theirs > P2.floor), most = work2 > 0 && mine6.work / work2 >= P2.most, sat = idle >= P2.quiet;
     const quiet2 = !still && !most && sat ? idle : 0;
     const light = !excuse && (even < P2.light || quiet2 > 0);
@@ -79409,12 +79409,12 @@
     close2(g2, v, its.some((x) => x.late && !x.end && !x.met) ? "off" : "broken");
     return null;
   }
+  var favorRipe = (g2, v) => council(g2).pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === "kept" || !!x.met);
   function allyWrites(g2) {
     if (callMonth(g2)) return;
     const B3 = council(g2), L3 = M2.letters, me = g2.human;
     if (B3.letters?.length) return;
-    const done = (v) => B3.pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === "kept" || !!x.met);
-    const owed = B3.pledges.find((v) => !v.end && v.kind === "favor" && v.by === me && g2.turn > v.made + 1 && done(v));
+    const owed = B3.pledges.find((v) => !v.end && v.kind === "favor" && v.by === me && g2.turn > v.made + 1 && favorRipe(g2, v));
     B3.wrote ?? (B3.wrote = g2.turn - L3.gap + 2);
     if (!owed && (g2.turn - B3.wrote < L3.gap || monthly(g2, me, g2.turn, "letter") >= L3.chance)) return;
     const turn2 = g2.turn + 1;
@@ -79521,7 +79521,10 @@
     }
     if (l.due) {
       const owed = B3.pledges.find((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat);
-      if (owed) close2(g2, owed, "kept");
+      if (owed) {
+        owed.end = "kept";
+        owed.ended = g2.turn;
+      }
       B3.pledges.push(...l.asks.map((x) => write(g2, me, l.nat, B3.next++, x)));
       return `You agree. ${Name2(g2, l.nat)} counts on you.`;
     }
@@ -119546,19 +119549,21 @@
     else if (v.promises.some((x) => !x.mine)) v.foot = "An ally weighs its promise again each month, and may go back on it.";
     if (writeTo(g2).length) v.side.push(btn2("SEND WORD TO AN ALLY", "table:word", "Ask one ally for one thing."));
   }
+  var favorNote = (g2, v) => v.kind !== "favor" || v.end || v.by !== g2.human ? "" : ` It may call it in ${favorRipe(g2, v) ? "" : "once it has done its own part, "}until ${year(v.last)}.`;
   function promises(g2, most = 7) {
     const all = g2.council?.pledges ?? [], me = g2.human, open4 = all.filter((v) => !v.end), done = all.filter((v) => v.end === "kept" || v.end === "broken" || v.end === "off" && g2.turn - (v.ended ?? 0) <= 2).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
     return [...open4, ...done].slice(0, most).map((v) => {
       const mine6 = v.by === me, who = mine6 ? v.to : v.by, its = open4.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing5(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
-      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
-      const tone = v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
+      const owed = v.kind === "favor" && mine6 && !!v.end;
+      const badge = owed && v.end === "kept" ? "CALLED IN" : v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
+      const tone = owed && v.end === "kept" ? "dim" : v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
       const buttons = [];
       if (!v.end && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn2("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
       if (!v.end && mine6 && v.kind === "goods") buttons.push(btn2(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
       if (!v.end && mine6 && v.kind === "ground" && g2.regions[v.at].ctrl === me) buttons.push(btn2("Hand it over", `table:give:${v.id}`, `${nm2(g2, v.to, true)} takes over ${at4(g2, v.at)}.`));
       if (v.at !== void 0) buttons.push(btn2("Look", `table:look:${v.at}`, "Looks at the place on the map."));
-      return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm2(g2, who).toUpperCase()}` : bare2(g2, who).toUpperCase(), badge, tone, text: `${pledgeWords(g2, v)}.${v.kind === "land" && !v.end ? ` ${landingNow(g2, v)}` : ""}`, why: v.end === "broken" && v.why ? v.why : "", buttons };
+      return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm2(g2, who).toUpperCase()}` : bare2(g2, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === "kept" ? " It asked, and you agreed." : v.end === "broken" ? " It asked, and you turned it down." : ""}` : `${pledgeWords(g2, v)}.`}${v.kind === "land" && !v.end ? ` ${landingNow(g2, v)}` : ""}${favorNote(g2, v)}`, why: v.end === "broken" && v.why ? v.why : "", buttons };
     });
   }
   function tableView(g2, note5 = "", dirty = false, look = -1, up3 = true) {
