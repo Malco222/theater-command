@@ -42,8 +42,9 @@ namespace LandArmour
 
 	double WhiteOf(double Lying)
 	{
-		// (a dusting is not worth a crew's brushes; from half the ground white they all have had the order)
-		return std::clamp((Lying - 0.30) / 0.30, 0.0, 1.0);
+		// (a dusting is not worth a crew's brushes; from a cover of 0.45 on the open ground is white but for its tufts, and
+		// they all have had the order: at 0.4 a grey tank stood alone on a white steppe)
+		return std::clamp((Lying - 0.25) / 0.20, 0.0, 1.0);
 	}
 
 	float Told(double Tone, double Whitewash)
@@ -78,7 +79,9 @@ namespace LandArmour
 			Dust = std::min(1.0, Dust * 1.35 + 0.15);
 		}
 		const double Chips = Between(0.40, 0.90, 0.7 * Age + 0.3 * Chance(Seed, 5)) * (On.bDesert ? 1.15 : 1.0);
-		const double Rust = Between(0.15, 0.75, 0.75 * Age + 0.25 * Chance(Seed, 6)) * (On.bDesert ? 0.45 : 1.0);
+		// (rust: a tank in use is muddy, not rusty. It stays in the runs under bolts and in old chips; with twice as much, a third
+		// of them came out red brown from end to end, as wrecks years in the weather are)
+		const double Rust = Between(0.06, 0.36, 0.75 * Age + 0.25 * Chance(Seed, 6)) * (On.bDesert ? 0.6 : 1.0);
 		const double Streaks = Between(0.55, 0.95, 0.5 * Age + 0.5 * Chance(Seed, 7)) * (On.bDesert ? 0.55 : 1.0);
 		const double Bleach = Between(0.25, 0.65, 0.6 * Age + 0.4 * Chance(Seed, 8));
 		// (each batch of paint its own: a few in a hundred darker or paler)

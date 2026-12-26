@@ -48,12 +48,12 @@ const infantry = (): { name: string; state: string; why: string } => (TC().raise
 const order = (town: string): { ok: boolean; name: string } => TC().order('work:rifles', at(town)) as { ok: boolean; name: string };
 
 describe('the picture steps of Build your own rifle works say what the rules give', () => {
-  it('loads its one saved game as written, with the switch on in the save and off in the ship list', () => {
+  it('loads its one saved game as written, with the switch on in the save and in the ship list', () => {
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(29);
     says('ONE launch, 29 steps');
-    expect(SHIP).not.toContain('rifleworksrule');
-    says('OFF in the ship list until the owner answers the card of 26 December 2026');
+    expect(SHIP).toContain('rifleworksrule');
+    says("ON in the ship list since 26 December 2026 by the coordinator's choice");
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), rifleWorksOn(g), TC().view().rifleworks]).toEqual(['CHN', 'September 1942', 3, true, true]);

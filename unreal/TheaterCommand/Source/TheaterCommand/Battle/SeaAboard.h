@@ -175,6 +175,7 @@ namespace SeaAboard
 			Vec Aim, Goes;  // what it is on, and how fast that moves (metres a second)
 			Vec Was;        // where it was at WasAt
 			double WasAt = 0.0;
+			double Began = 0.0; // the burst it is in, from its first round: between two of them it rests half a second or more
 		};
 		/** How a gun of hers lies once it is on a place on the board. False where it cannot be laid near enough to fire. */
 		static bool LaidOn(const Her& Ship, const ShipGunMounts::Mount& Of, const Vec& Aim, Laid& Out);

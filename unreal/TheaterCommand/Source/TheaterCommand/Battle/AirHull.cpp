@@ -1,6 +1,6 @@
 #include "Battle/AirHull.h"
 
-#include "Async/Async.h" // (AsyncThread: TearAside)
+#include "Async/Async.h" // (AsyncThread: TearAside; Async: CutAside)
 #include "Async/ParallelFor.h"
 #include "Battle/AirBands.h"
 #include "Engine/StaticMesh.h"
@@ -42,11 +42,22 @@ namespace
 			Attributes.GetVertexInstanceUVs().SetNumChannels(1);
 		}
 
+		/** A point as it is handed over. */
+		struct FPoint
+		{
+			FVector3f At = FVector3f::ZeroVector, Out = FVector3f::UpVector, Along = FVector3f::ForwardVector;
+			float Side = 1.0f;
+			FVector2f Uv = FVector2f::ZeroVector;
+			FColor Colour = FColor::White;
+		};
+		static_assert(sizeof(FPoint) == 52, "nothing between or inside that nobody wrote (AirHullPack::Alike)");
+
 		/** Points of one kind and their triangles. Fill gives point I its place, facing, sheet way and side, sheet place
 		 * and colour. Her file's corners run the other way round to the engine's, so each triangle's last two change
-		 * places. */
+		 * places. bOnce: points that are the same to the last bit are laid once and shared (what is cut from her has three of
+		 * its own a triangle): the same triangles in the same order, a third of the points or fewer. */
 		template <typename TFill>
-		void Add(int32 Kind, int32 Count, const std::vector<uint32_t>& Corners, const TFill& Fill)
+		void Add(int32 Kind, int32 Count, const std::vector<uint32_t>& Corners, const TFill& Fill, bool bOnce = false)
 		{
 			if (Count <= 0 || Corners.size() < 3)
 			{
@@ -65,26 +76,53 @@ namespace
 				Section[Kind] = D.CreatePolygonGroup();
 				Attributes.GetPolygonGroupMaterialSlotNames()[Section[Kind]] = FName(Slots[Kind]);
 			}
-			D.ReserveNewVertices(Count);
-			D.ReserveNewVertexInstances(Count);
+			// (bOnce: all of them first, and each one's number or that of the first like it)
+			TArray<FPoint> Points;
+			std::vector<uint32_t> First;
+			int32 Unlike = Count;
+			if (bOnce)
+			{
+				Points.SetNum(Count);
+				for (int32 I = 0; I < Count; ++I)
+				{
+					FPoint& P = Points[I];
+					Fill(I, P.At, P.Out, P.Along, P.Side, P.Uv, P.Colour);
+				}
+				First = AirHullPack::Alike(Points.GetData(), static_cast<size_t>(Count), sizeof(FPoint));
+				for (size_t I = 0; I < First.size(); ++I)
+				{
+					Unlike -= First[I] != I ? 1 : 0;
+				}
+			}
+			D.ReserveNewVertices(Unlike);
+			D.ReserveNewVertexInstances(Unlike);
 			D.ReserveNewTriangles(static_cast<int32>(Corners.size() / 3));
 			TArray<FVertexInstanceID> Laid;
 			Laid.SetNum(Count);
 			for (int32 I = 0; I < Count; ++I)
 			{
-				FVector3f At = FVector3f::ZeroVector, Out = FVector3f::UpVector, Along = FVector3f::ForwardVector;
-				float Side = 1.0f;
-				FVector2f Uv = FVector2f::ZeroVector;
-				FColor Colour = FColor::White;
-				Fill(I, At, Out, Along, Side, Uv, Colour);
+				FPoint P;
+				if (!bOnce)
+				{
+					Fill(I, P.At, P.Out, P.Along, P.Side, P.Uv, P.Colour);
+				}
+				else if (const int32 Its = static_cast<int32>(First[static_cast<size_t>(I)]); Its != I)
+				{
+					Laid[I] = Laid[Its]; // (the first of them always comes before)
+					continue;
+				}
+				else
+				{
+					P = Points[I];
+				}
 				const FVertexID Vertex = D.CreateVertex();
-				Positions[Vertex] = At;
+				Positions[Vertex] = P.At;
 				const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
-				Normals[Corner] = Out.GetSafeNormal(1e-6f, FVector3f::UpVector);
-				Tangents[Corner] = Along.GetSafeNormal(1e-6f, FVector3f::ForwardVector);
-				Signs[Corner] = Side < 0.0f ? -1.0f : 1.0f;
-				Colours[Corner] = FVector4f(FLinearColor(Colour));
-				Uvs.Set(Corner, 0, Uv);
+				Normals[Corner] = P.Out.GetSafeNormal(1e-6f, FVector3f::UpVector);
+				Tangents[Corner] = P.Along.GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+				Signs[Corner] = P.Side < 0.0f ? -1.0f : 1.0f;
+				Colours[Corner] = FVector4f(FLinearColor(P.Colour));
+				Uvs.Set(Corner, 0, P.Uv);
 				Laid[I] = Corner;
 			}
 			for (size_t T = 0; T + 2 < Corners.size(); T += 3)
@@ -93,6 +131,10 @@ namespace
 				if (A == B || B == C || C == A || !Laid.IsValidIndex(A) || !Laid.IsValidIndex(B) || !Laid.IsValidIndex(C))
 				{
 					continue;
+				}
+				if (bOnce && (First[Corners[T]] == First[Corners[T + 1]] || First[Corners[T + 1]] == First[Corners[T + 2]] || First[Corners[T + 2]] == First[Corners[T]]))
+				{
+					continue; // (two corners in one place: nothing of it was ever drawn)
 				}
 				const FVertexInstanceID Three[3] = { Laid[A], Laid[C], Laid[B] };
 				D.CreateTriangle(Section[Kind], TArrayView<const FVertexInstanceID>(Three, 3));
@@ -251,13 +293,13 @@ namespace AirHull
 		return Fresh;
 	}
 
-	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half)
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half, bool bCut, bool bAlone)
 	{
 		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Made = MakeShared<FInkFilled, ESPMode::ThreadSafe>();
 		Made->U = Frame.U;
 		TArray<FHullLevel>& Filled = Made->Of;
 		Filled.SetNum(Levels);
-		ParallelFor(Levels, [&Filled, &Groups, &Frame, Half](int32 L)
+		ParallelFor(Levels, [&Filled, &Groups, &Frame, Half, bCut](int32 L)
 		{
 			for (const AirHullPack::Group* Group : Groups)
 			{
@@ -274,10 +316,10 @@ namespace AirHull
 						Uv = FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
 						// (on her painted sheets the alpha is her place across, for M_AirHull's sway; on her glass, its own)
 						Colour = FColor(From.Colour[K * 4], From.Colour[K * 4 + 1], From.Colour[K * 4 + 2], Kind < 2 ? AirHullOwn::Across(From.At[K * 3], From.At[K * 3 + 1], Half) : From.Colour[K * 4 + 3]);
-					});
+					}, bCut);
 				}
 			}
-		});
+		}, bAlone ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None);
 		return Made;
 	}
 
@@ -399,7 +441,7 @@ namespace AirHull
 							}
 						}
 					}
-					Filled->Pieces.Add(FillOf(Groups, Where));
+					Filled->Pieces.Add(FillOf(Groups, Where, 24.0, true));
 				}
 			}
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
@@ -407,19 +449,47 @@ namespace AirHull
 		return Tearing;
 	}
 
-	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage)
+	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage, const FFrame& Frame)
 	{
 		TSharedPtr<FSooting, ESPMode::ThreadSafe> Sooting = MakeShared<FSooting, ESPMode::ThreadSafe>();
-		Sooting->Done = AirBands::Aside([Filled = Sooting, From = Pack, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
+		Sooting->Done = AirBands::Aside([Filled = Sooting, From = Pack, Where = Frame, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
 		{
 			const double Began = FPlatformTime::Seconds();
-			AirHullTear::Soot(From->Hull, Engine, Share, Filled->Soot);
+			AirHullPack::Group Soot;
+			AirHullTear::Soot(From->Hull, Engine, Share, Soot);
+			// (filled here too, on this one thread: on the game's it held the picture for 26 ms, 81 at the most, 8 to 17 times
+			// a battle; the Mac's logs of 23 and 24 December 2026)
+			Filled->Filled = FillOf({ &Soot }, Where, 24.0, true, true);
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 		return Sooting;
 	}
 
-	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame)
+	TSharedPtr<FCutting, ESPMode::ThreadSafe> CutAside(const TSharedPtr<FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask, double U)
+	{
+		TSharedPtr<FCutting, ESPMode::ThreadSafe> Cutting = MakeShared<FCutting, ESPMode::ThreadSafe>();
+		// (the pool's threads, as the wreckage of any other aircraft (AirBattleWreck.inl) and not the painters': those may be at
+		// a job of seconds, and her wing hangs on her until this is done)
+		Cutting->Done = Async(EAsyncExecution::ThreadPool, [Filled = Cutting, From = Laying, Mask, U]()
+		{
+			const double Began = FPlatformTime::Seconds();
+			AirHullPack::Ink Of, Far;
+			for (int32 K = 0; K < AirHullTear::Parts; ++K)
+			{
+				if ((Mask >> K & 1) != 0)
+				{
+					AirHullTear::Join(Of, From->Cut[K]);
+					AirHullTear::Join(Far, From->CutFar[K]);
+				}
+			}
+			// (a scrap of paint too small for the coarser laying is the same at every level: a level with nothing in it is no mesh)
+			Filled->Filled = FillInk(Of, Far.Triangles() > 0 ? Far : Of, FFrame{ FVector::ZeroVector, U }, true);
+			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
+		});
+		return Cutting;
+	}
+
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame, bool bCut)
 	{
 		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Filled = MakeShared<FInkFilled, ESPMode::ThreadSafe>();
 		Filled->U = Frame.U;
@@ -438,7 +508,7 @@ namespace AirHull
 					Side = From.Side[K];
 					Uv = FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
 					Colour = FColor(From.Colour[K * 3], From.Colour[K * 3 + 1], From.Colour[K * 3 + 2], 255);
-				});
+				}, bCut);
 			}
 		}
 		return Filled;

@@ -633,8 +633,16 @@ namespace
 
 	/**
 	 * Every battle model with mark places, worn by her own nation (a "_" file by the Americans and the Germans), and
-	 * the owners whose marks change with the month (the British flash, then star; none before the flash) or who wear
-	 * another's kit: loaded with the marks off and on. Off must be as before; on, each body with a place gains marks
+	 * the owners whose marks change with the month (the British: none, then the flash, then the star) or who wear
+	 * another's kit; and the same owners with no mark by the year (Dress::bAnyYear, the trial word "anyyear"; Brian,
+	 * 26 November 2026, "have the paint be on it regardless of the year": the flash in 1940 and in 1944 alike, and by
+	 * the art director's ruling the campaign map's own flash, red, white, red, never the star, and never on a Pole);
+	 * and every nation's mark (Dress::bAllMarks, the trial word "allmarks": thirty-eight more nations on the light tank
+	 * and the lorry, three of them only with Dress::bNewMarks; the flash on a stone coat by her pass lines); and marks
+	 * at their real size (Dress::bRealMarks, the trial word "realmarks"; Brian, 26 November 2026, "the tank markings
+	 * are way to big": her largest mark no wider than her kind's real size, and none wider than her file's place but
+	 * the British flash on a tank):
+	 * loaded with the marks off and on. Off must be as before; on, each body with a place gains marks
 	 * (none where the owner paints none) at both levels, every point within its lift of her own skin (the near level
 	 * within 12 mm, the far within 35 mm), facing out, its triangles wound to face out, in the owner's paint (by area).
 	 * Gives the failures.
@@ -646,7 +654,15 @@ namespace
 		{
 			std::string Model, Nation;
 			int Year = 1944, Month = 7;
-			std::string Expect; // white (the star), cross, red (the star), flash, rectangle, yellow (the army star), roundel, none
+			std::string Expect; // white (the star), cross, red (the star), flash, rectangle, yellow (the army star), roundel, none;
+			                    // redflash (the map's flash: red, white, red); own (one of the thirty-eight nations' own);
+			                    // bluering (France's roundel as first painted, blue outside); redring (as the map's, red outside)
+			bool bAnyYear = false;
+			bool bAllMarks = false, bNewMarks = false;
+			std::string Coat = std::string(); // (a coat picked for her: "stone", the picture sheets' light coat)
+			// (marks at their real size, Dress::bRealMarks: her largest mark as painted is no wider than Wide, metres)
+			bool bRealMarks = false;
+			double Wide = 0.0;
 		};
 		auto Expected = [](const std::string& Nation, int Year, int Month)
 		{
@@ -681,14 +697,77 @@ namespace
 			std::string Own = Doc.Root()["nation"].Str();
 			if (Own == "any" || Own.empty())
 			{
-				Cases.push_back({ Name, "USA", 1944, 7, "white" });
+				Cases.push_back({ Name, "USA", 1944, 7, "white", false });
 				Own = "GER";
 			}
-			Cases.push_back({ Name, Own, 1944, 7, Expected(Own, 1944, 7) });
+			Cases.push_back({ Name, Own, 1944, 7, Expected(Own, 1944, 7), false });
 		}
-		for (const Case& C : std::vector<Case>{ { "LightTank", "UK", 1942, 5, "flash" }, { "LightTank", "UK", 1941, 6, "none" }, { "Sexton", "UK", 1943, 2, "flash" },
-				 { "Sherman", "UK", 1944, 7, "white" }, { "Sherman", "SOV", 1944, 7, "red" }, { "LightTank", "JAP", 1942, 1, "yellow" },
-				 { "LightTank", "ITA", 1942, 10, "rectangle" }, { "Truck", "SOV", 1943, 7, "red" } })
+		for (const Case& C : std::vector<Case>{ { "LightTank", "UK", 1942, 5, "flash", false }, { "LightTank", "UK", 1941, 6, "none", false },
+				 { "Sexton", "UK", 1943, 2, "flash", false }, { "Sherman", "UK", 1944, 7, "white", false }, { "Sherman", "SOV", 1944, 7, "red", false },
+				 { "LightTank", "JAP", 1942, 1, "yellow", false }, { "LightTank", "ITA", 1942, 10, "rectangle", false }, { "Truck", "SOV", 1943, 7, "red", false },
+				 // (no mark by the year: the flash before its month and after the star's, the Poles' from 1939, a file's
+				 // own rows read for their first mark, and the others' as in any month)
+				 { "LightTank", "UK", 1941, 6, "redflash", true }, { "Sexton", "UK", 1940, 6, "redflash", true }, { "Sexton", "UK", 1944, 7, "redflash", true },
+				 { "Sherman", "UK", 1940, 9, "redflash", true }, { "Sherman", "UK", 1944, 7, "redflash", true }, { "Sherman", "CAN", 1944, 7, "redflash", true },
+				 { "LightTank", "AUS", 1942, 1, "redflash", true }, { "LightTank", "IND", 1944, 3, "redflash", true },
+				 // (the Poles never in a British flash: bare until "allmarks" gives them their chequer)
+				 { "Sherman", "POL", 1939, 9, "none", true }, { "Sherman", "POL", 1944, 8, "none", true },
+				 { "Sherman", "USA", 1940, 1, "white", true }, { "Sherman", "SOV", 1941, 6, "red", true }, { "LightTank", "JAP", 1945, 8, "yellow", true },
+				 { "Tiger", "GER", 1940, 5, "cross", true },
+				 // (every nation's mark, with no word for the year: the flash in every month, the others as before)
+				 { "LightTank", "UK", 1940, 6, "redflash", false, true }, { "Sherman", "UK", 1944, 7, "redflash", false, true }, { "Sexton", "CAN", 1944, 7, "redflash", false, true },
+				 { "Truck", "UK", 1942, 6, "redflash", false, true }, { "LightTank", "UK", 1942, 6, "redflash", false, true, false, "stone" },
+				 { "Truck", "UK", 1942, 6, "redflash", false, true, false, "stone" }, { "Sherman", "UK", 1942, 6, "redflash", true, true },
+				 { "Sherman", "USA", 1944, 7, "white", false, true }, { "Tiger", "GER", 1944, 7, "cross", false, true }, { "T34", "SOV", 1943, 7, "red", false, true },
+				 { "LightTank", "JAP", 1942, 1, "yellow", false, true }, { "LightTank", "ITA", 1942, 10, "rectangle", false, true },
+				 // (and with it off, as shipped: no mark for a nation the game had none for, the three new ones bare without their word)
+				 { "LightTank", "BEL", 1940, 5, "none", false }, { "LightTank", "POL", 1939, 9, "none", false }, { "Truck", "GRE", 1941, 4, "none", true },
+				 { "LightTank", "POR", 1942, 6, "none", false, true }, { "LightTank", "CHN", 1942, 6, "none", false, true }, { "Truck", "VEN", 1942, 6, "none", false, true },
+				 // (France's roundel: as first painted, blue outside; with every nation's mark, the campaign map's order,
+				 // red outside, on her own, on Vichy's and on the Free French; Vichy bare without the word, as before, and
+				 // the Free French in the Americans' star)
+				 { "LightTank", "FRA", 1940, 5, "bluering", false }, { "LightTank", "FRA", 1940, 5, "bluering", true }, { "LightTank", "FRA", 1940, 5, "redring", false, true },
+				 { "Truck", "FRA", 1940, 5, "redring", true, true }, { "LightTank", "VIC", 1941, 6, "redring", false, true }, { "LightTank", "VIC", 1941, 6, "none", true },
+				 { "LightTank", "FFR", 1943, 6, "redring", false, true }, { "Truck", "FFR", 1943, 6, "redring", true, true }, { "LightTank", "FFR", 1943, 6, "white", false },
+				 { "LightTank", "FFR", 1943, 6, "white", true } })
+		{
+			Cases.push_back(C);
+		}
+		for (const char* Each : { "AUS", "NZL", "SAF", "IND", "POL", "VIC", "BEL", "NED", "LUX", "DEN", "NOR", "SWE", "FIN", "EST", "LAT", "LIT", "IRL", "ESP", "POR", "SUI", "HUN", "ROM",
+				 "YUG", "BUL", "GRE", "SVK", "TUR", "IRQ", "IRN", "THA", "CHN", "MEX", "BRA", "ARG", "CHL", "PER", "COL", "VEN" })
+		{
+			const std::string Nation = Each;
+			const bool bNew = Nation == "POR" || Nation == "CHN" || Nation == "VEN";
+			Cases.push_back({ "LightTank", Nation, 1942, 6, "own", false, true, bNew });
+			Cases.push_back({ "Truck", Nation, 1942, 6, "own", false, true, bNew });
+			Cases.push_back({ "LightTank", Nation, 1942, 6, "own", false, true, bNew, "stone" });
+			// (at her real size: a quarter of a metre at most, and half her plate's height; Vichy's is the French
+			// roundel, which keeps its place's size with France's, 0.35 m at most: the art director, 17:56Z)
+			const double Wide = Nation == "VIC" ? 0.35 : 0.25;
+			Cases.push_back({ "LightTank", Nation, 1942, 6, "own", false, true, bNew, "", true, Wide });
+			Cases.push_back({ "Truck", Nation, 1942, 6, "own", false, true, bNew, "", true, Wide });
+		}
+		// (marks at their real size, LandKit.cpp's MarkReal: the cross a quarter of a metre, 0.30 m on the Tiger and the
+		// Panther; the American star 15 inches on a medium tank and an armoured car, 20 on a tank destroyer and a
+		// half-track, a jeep's bonnet 15 and her sides 6, a motorcycle's 6, a lorry's door 25; the Red Army's star 0.30 m;
+		// the British flash 18 inches by 10 in either order of its bands; the Japanese star 0.12 m across its points
+		// (its mark's own size 0.17); the Italian rectangle 0.20 m; France's roundel 0.35 m)
+		for (const Case& C : std::vector<Case>{ { "PanzerIV", "GER", 1943, 7, "cross", false, false, false, "", true, 0.25 },
+				 { "Tiger", "GER", 1944, 7, "cross", false, false, false, "", true, 0.30 }, { "Panther", "GER", 1944, 7, "cross", false, false, false, "", true, 0.30 },
+				 { "StuG3", "GER", 1943, 7, "cross", false, false, false, "", true, 0.25 }, { "Hanomag", "GER", 1944, 7, "cross", false, false, false, "", true, 0.25 },
+				 { "Hummel", "GER", 1944, 7, "cross", false, false, false, "", true, 0.25 }, { "Kubelwagen", "GER", 1944, 7, "cross", false, false, false, "", true, 0.25 },
+				 { "LightTank", "GER", 1941, 6, "cross", true, false, false, "", true, 0.25 },
+				 { "Sherman", "USA", 1944, 7, "white", false, false, false, "", true, 0.381 }, { "M10", "USA", 1944, 7, "white", false, false, false, "", true, 0.508 },
+				 { "M8", "USA", 1944, 7, "white", false, false, false, "", true, 0.381 }, { "M3Halftrack", "USA", 1944, 7, "white", false, false, false, "", true, 0.508 },
+				 { "Jeep", "USA", 1944, 7, "white", false, false, false, "", true, 0.381 }, { "WLA", "USA", 1944, 7, "white", false, false, false, "", true, 0.1524 },
+				 { "Truck", "USA", 1944, 7, "white", false, false, false, "", true, 0.635 }, { "Sherman", "UK", 1944, 7, "white", false, false, false, "", true, 0.381 },
+				 { "T34", "SOV", 1943, 7, "red", false, false, false, "", true, 0.30 }, { "SU76", "SOV", 1943, 7, "red", false, false, false, "", true, 0.30 },
+				 { "LightTank", "UK", 1942, 5, "flash", false, false, false, "", true, 0.4572 }, { "Sexton", "UK", 1943, 2, "flash", false, false, false, "", true, 0.4572 },
+				 { "LightTank", "UK", 1942, 6, "redflash", false, true, false, "stone", true, 0.4572 }, { "Sherman", "UK", 1942, 6, "redflash", true, false, false, "", true, 0.4572 },
+				 { "Sexton", "CAN", 1944, 7, "redflash", false, true, false, "", true, 0.4572 }, { "Truck", "UK", 1942, 6, "redflash", false, true, false, "stone", true, 0.4572 },
+				 { "LightTank", "JAP", 1942, 1, "yellow", false, false, false, "", true, 0.172 }, { "Type97", "JAP", 1944, 7, "yellow", false, false, false, "", true, 0.172 },
+				 { "LightTank", "ITA", 1942, 10, "rectangle", false, false, false, "", true, 0.20 }, { "Semovente", "ITA", 1944, 7, "rectangle", false, false, false, "", true, 0.20 },
+				 { "LightTank", "FRA", 1940, 5, "bluering", false, false, false, "", true, 0.35 }, { "LightTank", "FRA", 1940, 5, "redring", false, true, false, "", true, 0.35 } })
 		{
 			Cases.push_back(C);
 		}
@@ -707,6 +786,11 @@ namespace
 			D.Nation = C.Nation;
 			D.Year = C.Year;
 			D.Month = C.Month;
+			D.bAnyYear = C.bAnyYear;
+			D.bAllMarks = C.bAllMarks;
+			D.bNewMarks = C.bNewMarks;
+			D.bRealMarks = C.bRealMarks;
+			D.Coat = C.Coat;
 			Model Off, On;
 			const auto T0 = Clock::now();
 			const bool bOff = Off.Load(Text, D, Error);
@@ -725,6 +809,8 @@ namespace
 			size_t Added[2] = { 0, 0 }, AddedTris[2] = { 0, 0 }, OnSkin[2] = { 0, 0 }, Bad = 0, Wound = 0, Tris = 0;
 			double Worst[2] = { 0.0, 0.0 };
 			double White = 0.0, Black = 0.0, Red = 0.0, Yellow = 0.0, AreaAll = 0.0;
+			// (how bright her red and her white are against the coat under them, by area: brightness 0.21 R + 0.72 G + 0.07 B)
+			double RedLum = 0.0, RedGap = 0.0, WhiteLum = 0.0, CoatLum = 0.0;
 			for (size_t B = 0; B < On.Bodies.size(); ++B)
 			{
 				// (her places on this body, in its frame)
@@ -842,7 +928,7 @@ namespace
 							// (her own paint under it, the nearest of her skin's triangles: a mark under her dust reads
 							// against her paint, a white lighter and a black darker than it, however dusty both are)
 							const V3 Mid = (A + Bv + Cv) * (1.0 / 3.0);
-							double Under = 1e18, SkinSum = 0.0;
+							double Under = 1e18, SkinSum = 0.0, SkinLum = 0.0;
 							for (size_t Ts : Skin)
 							{
 								const V3 Q = NearestOnTriangle(Mid, PointOf(Was, Was.Triangles[Ts]), PointOf(Was, Was.Triangles[Ts + 1]), PointOf(Was, Was.Triangles[Ts + 2]));
@@ -850,16 +936,30 @@ namespace
 								{
 									Under = (Mid - Q).Dot(Mid - Q);
 									SkinSum = 0.0;
+									SkinLum = 0.0;
+									const double Weigh[3] = { 0.21, 0.72, 0.07 };
 									for (int K = 0; K < 3; ++K)
 									{
 										for (int Ch = 0; Ch < 3; ++Ch)
 										{
-											SkinSum += Was.Colours[Was.Triangles[Ts + static_cast<size_t>(K)] * 4 + static_cast<size_t>(Ch)] / 3.0;
+											const double Level255 = Was.Colours[Was.Triangles[Ts + static_cast<size_t>(K)] * 4 + static_cast<size_t>(Ch)] / 3.0;
+											SkinSum += Level255;
+											SkinLum += Weigh[Ch] * Level255;
 										}
 									}
 								}
 							}
 							AreaAll += Area;
+							CoatLum += SkinLum * Area;
+							if (R >= 90 && R >= 1.6 * G)
+							{
+								RedLum += (0.21 * R + 0.72 * G + 0.07 * Bc) * Area;
+								RedGap += (R - G) * Area;
+							}
+							else if (std::min({ R, G, Bc }) >= 120 && (R + G + Bc) >= 420)
+							{
+								WhiteLum += (0.21 * R + 0.72 * G + 0.07 * Bc) * Area;
+							}
 							White += (std::min({ R, G, Bc }) >= 120 && (R + G + Bc) >= 420) || (std::min({ R, G, Bc }) >= 90 && R + G + Bc >= SkinSum + 60.0) ? Area : 0.0;
 							Black += std::max({ R, G, Bc }) <= 80 || R + G + Bc <= SkinSum - 60.0 ? Area : 0.0;
 							Red += R >= 90 && R >= 1.6 * G ? Area : 0.0;
@@ -915,16 +1015,233 @@ namespace
 			// arms' sides; the marks under her own dust, chipped and scuffed)
 			const bool bPaint = C.Expect == "none" || (C.Expect == "white" && Wh > 0.8) || (C.Expect == "cross" && Wh > 0.1 && Bl > 0.35)
 				|| (C.Expect == "red" && Rd > 0.8) || (C.Expect == "flash" && Wh > 0.45 && Rd > 0.2) || (C.Expect == "rectangle" && Rd > 0.6 && Wh > 0.05)
-				|| (C.Expect == "yellow" && Ye > 0.8) || (C.Expect == "roundel" && Wh > 0.25 && Rd > 0.06); // (France's: blue outside, white, a red middle)
+				|| (C.Expect == "yellow" && Ye > 0.8) || (C.Expect == "roundel" && Wh > 0.25 && Rd > 0.06) || (C.Expect == "redflash" && Rd > 0.45 && Wh > 0.2) || C.Expect == "own"
+				// (a roundel's rings by area: the outer 56 in a hundred, the middle 33, the disc 11)
+				|| (C.Expect == "bluering" && Rd > 0.04 && Rd < 0.25 && Wh > 0.2) || (C.Expect == "redring" && Rd > 0.4 && Rd < 0.7 && Wh > 0.2);
 			if (Why.empty() && !bPaint)
 			{
 				Why = "not her owner's paint";
 			}
+			// (the flash on a stone coat, the art director's pass lines of 26 November as paint, before any light: her red
+			// bands 45 or more below the coat beside them, red over green by 50 or more, her white band not darker than the coat)
+			std::string Read;
+			if (C.Expect == "redflash" && C.Coat == "stone" && Red > 0.0 && White > 0.0)
+			{
+				const double Coat0 = CoatLum / Near, Red0 = RedLum / Red, Gap0 = RedGap / Red, White0 = WhiteLum / White;
+				char Buf[160];
+				std::snprintf(Buf, sizeof(Buf), "  on stone: coat %.0f, red %.0f (%.0f below; red over green %.0f), white %.0f (%+.0f)", Coat0, Red0, Coat0 - Red0, Gap0, White0, White0 - Coat0);
+				Read = Buf;
+				if (Why.empty() && !(Coat0 - Red0 >= 45.0 && Gap0 >= 50.0 && White0 >= Coat0))
+				{
+					Why = "the flash does not read on stone";
+				}
+			}
+			// (every nation's mark: her places' sizes as painted, the largest and the least)
+			if (C.bAllMarks && !On.Painted.empty())
+			{
+				double Least = 1e9, Most = 0.0;
+				for (const Mark& Mk : On.Painted)
+				{
+					Least = std::min(Least, Mk.Radius);
+					Most = std::max(Most, Mk.Radius);
+				}
+				char Buf[96];
+				std::snprintf(Buf, sizeof(Buf), "  painted %.2f to %.2f m", Least, Most);
+				Read += Buf;
+			}
+			// (marks at their real size: her largest no wider than her kind's real size; none wider than the largest place
+			// her file gives, but the British flash on a tank, which is its real size wherever one plate takes it; and
+			// with the word her marks are never left off)
+			if (C.bRealMarks)
+			{
+				double Least = 1e9, Most = 0.0, FileMost = 0.0;
+				for (const Mark& Mk : On.Painted)
+				{
+					Least = std::min(Least, Mk.Radius);
+					Most = std::max(Most, Mk.Radius);
+				}
+				Json Doc;
+				std::string DocError;
+				if (Doc.Parse(Text, DocError))
+				{
+					const Json::Value List = Doc.Root()["marks"];
+					for (size_t K = 0; K < List.Count(); ++K)
+					{
+						FileMost = std::max(FileMost, List.At(K)["radius"].Num(0.2));
+					}
+				}
+				char Buf[112];
+				std::snprintf(Buf, sizeof(Buf), "  REAL SIZE %.3f to %.3f m across (her file's largest place %.2f)", On.Painted.empty() ? 0.0 : 2.0 * Least, 2.0 * Most, 2.0 * FileMost);
+				Read += Buf;
+				const bool bFlashOnTank = (C.Expect == "flash" || C.Expect == "redflash") && On.Kind == "tank";
+				if (Why.empty() && C.Expect != "none" && On.Painted.empty())
+				{
+					Why = "no mark at her real size";
+				}
+				if (Why.empty() && 2.0 * Most > C.Wide + 0.002)
+				{
+					Why = "a mark wider than its real size";
+				}
+				if (Why.empty() && !bFlashOnTank && Most > FileMost + 1e-9)
+				{
+					Why = "a mark grown past her file's place";
+				}
+			}
 			AllAdded += AddedTris[0];
 			std::printf("  %-11s %-3s %04d-%02d %-9s near %4zu triangles (%5.1f%% of points on her skin, worst %4.1f mm)  far %3zu (%5.1f%%, worst %4.1f mm)  white %3.0f%% black %3.0f%% red %3.0f%% yellow %3.0f%%  +%.0f ms  %s\n",
 				C.Model.c_str(), C.Nation.c_str(), C.Year, C.Month, C.Expect.c_str(), AddedTris[0], Share * 100.0, Worst[0] * 1000.0, AddedTris[1], FarShare * 100.0,
-				Worst[1] * 1000.0, Wh * 100.0, Bl * 100.0, Rd * 100.0, Ye * 100.0, Ms(T1, T2) - Ms(T0, T1), Why.empty() ? "ok" : ("FAIL " + Why).c_str());
+				Worst[1] * 1000.0, Wh * 100.0, Bl * 100.0, Rd * 100.0, Ye * 100.0, Ms(T1, T2) - Ms(T0, T1), (Why.empty() ? "ok" + Read : "FAIL " + Why + Read).c_str());
 			Failures += Why.empty() ? 0 : 1;
+		}
+		// A captured vehicle's captor mark with marks at their real size (Dress::bRealMarks; the art director's ruling of
+		// 26 November 2026, 17:56Z): it stays large, half as big again as the captor's mark at its real size at most,
+		// and with the word off she is laid as before (no place of her own kept, as ever). Her rulings of 18:22Z: her
+		// back plate's mark by her sides' rule ("one tank, one size on her upright plates"), her roof's an air mark of
+		// 0.6 m across at most; and each is painted onto her skin, not laid flat before it. Her ruling of 27 November
+		// 2026: under a quarter of a metre across NO back mark (the T-34's 0.20 and the light tank's 0.17 were specks
+		// low in a corner; both tanks' turret marks show from behind), and the same floor on her roof ("one tank, one
+		// floor": the tank destroyer's 0.23 and the half-track's 0.12 go; the tank destroyer's back mark went with the
+		// first floor, the half-track keeps hers of 0.375).
+		{
+			struct Taken
+			{
+				const char* Model;
+				const char* Captor;
+				const char* From;
+				double Wide; // (half as big again as the captor's mark at its real size, metres across)
+				bool bBack;  // (her back plate takes a captor's mark by her sides' rule, a quarter of a metre across or more; else none)
+				bool bRoof;  // (her roof takes an air mark, a quarter of a metre across or more; else none)
+			};
+			for (const Taken& K : { Taken{ "T34", "GER", "SOV", 0.375, false, true }, Taken{ "Sherman", "GER", "USA", 0.375, true, true },
+					 Taken{ "PanzerIV", "USA", "GER", 0.5715, true, true }, Taken{ "PanzerIV", "SOV", "GER", 0.45, true, true },
+					 Taken{ "Tiger", "USA", "GER", 0.5715, true, true }, Taken{ "LightTank", "GER", "UK", 0.375, false, true },
+					 Taken{ "M10", "GER", "USA", 0.375, false, false }, Taken{ "M3Halftrack", "GER", "USA", 0.375, true, false } })
+			{
+				std::string Text, Error;
+				if (!ReadFile(Content + "/Models/Battle/" + K.Model + ".json", Text))
+				{
+					std::printf("  FAIL cannot read %s.json\n", K.Model);
+					++Failures;
+					continue;
+				}
+				Dress D;
+				D.Nation = K.Captor;
+				D.Captured = K.From;
+				D.Year = 1943;
+				D.Month = 7;
+				D.bMarks = true;
+				Model Was, Real;
+				const bool bWas = Was.Load(Text, D, Error);
+				D.bRealMarks = true;
+				const bool bReal = bWas && Real.Load(Text, D, Error);
+				std::string Why;
+				double Least = 1e9, Most = 0.0, FileMost = 0.0, Roof = 0.0, Back = 0.0;
+				size_t Sides = 0, Under = 0;
+				if (!bReal)
+				{
+					Why = "did not load: " + Error;
+				}
+				else
+				{
+					for (const Mark& Mk : Real.Painted)
+					{
+						if (Mk.Tag == "_roof")
+						{
+							Roof = std::max(Roof, Mk.Radius);
+							continue;
+						}
+						if (Mk.Tag == "_back")
+						{
+							Back = std::max(Back, Mk.Radius);
+							continue;
+						}
+						++Sides;
+						Least = std::min(Least, Mk.Radius);
+						Most = std::max(Most, Mk.Radius);
+					}
+					for (const Mark& Mk : Real.Marks)
+					{
+						FileMost = std::max(FileMost, Mk.Radius);
+					}
+					// (her back and roof marks lie clear of whatever of hers stands proud of the plate, a hatch, a cupola, an
+					// exhaust: counted here by itself, every point of every body of hers 3 cm or more above the mark's own
+					// flat within the mark's reach and 4 cm more; her rule asks 5 cm. As first built her T-34's roof mark lay
+					// between her two hatches and under their rims.)
+					for (const Mark& Mk : Real.Painted)
+					{
+						if (Mk.Tag != "_roof" && Mk.Tag != "_back")
+						{
+							continue;
+						}
+						const V3 Fc = Mk.Facing.Unit();
+						const double Reach = Mk.Radius + 0.04;
+						for (const Body& Bo : Real.Bodies)
+						{
+							if (Bo.bTrack)
+							{
+								continue;
+							}
+							for (size_t P = 0; P + 2 < Bo.Near.Points.size(); P += 3)
+							{
+								const V3 Dv = V3(Bo.Near.Points[P], Bo.Near.Points[P + 1], Bo.Near.Points[P + 2]) + Bo.Pivot - Mk.At;
+								const double Above = Dv.Dot(Fc);
+								if (Above > 0.03 && Dv.Dot(Dv) - Above * Above < Reach * Reach)
+								{
+									++Under;
+								}
+							}
+						}
+					}
+					if (!Was.Painted.empty())
+					{
+						Why = "with the word off a captor's mark is kept as a place of her own";
+					}
+					else if (Sides == 0 || Least <= 0.0)
+					{
+						Why = "no captor's mark at its real size on her sides";
+					}
+					else if (2.0 * std::max(Most, Back) > K.Wide + 0.002)
+					{
+						Why = "a captor's mark on an upright plate wider than half as big again as its real size";
+					}
+					else if (2.0 * Roof > 0.6 + 0.002)
+					{
+						Why = "a captor's roof mark over 0.6 m across";
+					}
+					else if (Roof > 0.0 && 2.0 * Roof < 0.25 - 1e-6)
+					{
+						Why = "a captor's roof mark under a quarter of a metre across";
+					}
+					else if (Back > 0.0 && 2.0 * Back < 0.25 - 1e-6)
+					{
+						Why = "a captor's back mark under a quarter of a metre across";
+					}
+					else if (Under > 0)
+					{
+						Why = "her back or roof mark lies within 4 cm of something of hers that stands 3 cm proud of the plate (" + std::to_string(Under) + " points)";
+					}
+					else if (K.bBack && Back <= 0.0)
+					{
+						Why = "her back plate carries no captor's mark";
+					}
+					else if (!K.bBack && Back > 0.0)
+					{
+						Why = "her back plate carries a captor's mark where it takes none of a quarter of a metre";
+					}
+					else if (K.bRoof && Roof <= 0.0)
+					{
+						Why = "her roof carries no air mark";
+					}
+					else if (!K.bRoof && Roof > 0.0)
+					{
+						Why = "her roof carries an air mark where it takes none of a quarter of a metre";
+					}
+				}
+				++AllCases;
+				std::printf("  %-11s taken by %-3s from %-3s  her captor's mark on her sides %.3f to %.3f m across (at most %.3f; as it was %.3f); her back %.3f (was 0.500), her roof %.3f (was 0.600)  %s\n",
+					K.Model, K.Captor, K.From, Least > 1e8 ? 0.0 : 2.0 * Least, 2.0 * Most, K.Wide, 3.0 * FileMost, 2.0 * Back, 2.0 * Roof, Why.empty() ? "ok" : ("FAIL " + Why).c_str());
+				Failures += Why.empty() ? 0 : 1;
+			}
 		}
 		std::printf("  %zu looks checked, %zu mark triangles near in all: %s\n", AllCases, AllAdded, Failures ? "FAIL" : "ok");
 		return Failures;
@@ -2347,6 +2664,258 @@ int main(int argc, char** argv)
 			Whole.Note(false, 0.0, "the recording has no field.place.terrain or date to change");
 		}
 		Report("a recording's desert field dresses its models (Battle::Load)", Whole, "");
+	}
+
+	// ---- No coat by the year (release 2, Dress::bAnyYear, the trial word "anyyear"; Brian, 26 November 2026: "have the
+	// paint be on it regardless of the year"; the art director's ruling of the same day): with it on a model wears one
+	// coat on a ground in every month of the war: a German vehicle tank grey (the Panther and the Hummel too, whose files
+	// have no grey of their own), the desert's coat on the desert (the first of its two), any other the first coat its
+	// file names. Off, every month's coat is as before (the checks above).
+	{
+		std::printf("\nNO COAT BY THE YEAR (Dress::bAnyYear, the trial word \"anyyear\")\n");
+		struct Any
+		{
+			const char* Name;
+			const char* Nation;
+			const char* Plains;
+			const char* Desert;
+		};
+		const Any Anys[] = {
+			{ "PanzerIV", "GER", "grey", "desert41" }, { "Tiger", "GER", "grey", "desert41" }, { "StuG3", "GER", "grey", "desert41" },
+			{ "Panther", "GER", "grey", "grey" }, { "Hummel", "GER", "grey", "grey" }, { "leFH18", "GER", "grey", "desert41" },
+			{ "Hanomag", "GER", "grey", "desert41" }, { "Kubelwagen", "GER", "grey", "desert41" }, { "Truck", "GER", "grey", "desert41" },
+			{ "Truck", "UK", "own", "stone" }, { "Truck", "ITA", "own", "sand" }, { "Truck", "USA", "olive drab", "olive drab" },
+			{ "M20", "UK", "own", "stone" }, { "Sherman", "USA", "olive drab", "olive drab" }, { "Type97", "JAP", "camo_early", "camo_early" },
+			{ "T34", "SOV", "own", "own" } };
+		auto Dressed = [&Content](const char* Name, const char* Nation, int Year, int Month, const char* Terrain, bool bAnyYear, Model& Out, std::string& Why)
+		{
+			std::string Text;
+			if (!ReadFile(Content + "/Models/Battle/" + Name + ".json", Text))
+			{
+				Why = std::string("cannot read ") + Name + ".json";
+				return false;
+			}
+			Dress D;
+			D.Nation = Nation;
+			D.Year = Year;
+			D.Month = Month;
+			D.Terrain = Terrain;
+			D.bAnyYear = bAnyYear;
+			return Out.Load(Text, D, Why);
+		};
+		// (her skin's points by how far each leans red over blue, over every body's near mesh: dark yellow and its green
+		// and brown lean far, tank grey not at all, and the dust on either leans between. The shares, of 1, of her points
+		// that are grey (4 levels or less) and that are yellow or brown (30 or more))
+		struct Leaning
+		{
+			double Grey = 0.0, Yellow = 0.0;
+		};
+		auto LeanOf = [](const Model& M)
+		{
+			size_t Points = 0, GreyPoints = 0, YellowPoints = 0;
+			for (const Body& Each : M.Bodies)
+			{
+				for (size_t K = 0; K + 3 < Each.Near.Colours.size(); K += 4)
+				{
+					const int Lean = static_cast<int>(Each.Near.Colours[K]) - static_cast<int>(Each.Near.Colours[K + 2]);
+					++Points;
+					GreyPoints += Lean <= 4 ? 1 : 0;
+					YellowPoints += Lean >= 30 ? 1 : 0;
+				}
+			}
+			Leaning Out;
+			if (Points > 0)
+			{
+				Out.Grey = static_cast<double>(GreyPoints) / static_cast<double>(Points);
+				Out.Yellow = static_cast<double>(YellowPoints) / static_cast<double>(Points);
+			}
+			return Out;
+		};
+		Tally Steady, Named, Grey;
+		for (const Any& A : Anys)
+		{
+			std::string First[2];
+			bool bSteady = true, bRead = true;
+			for (int Ground = 0; Ground < 2 && bRead; ++Ground)
+			{
+				// (the first and last month of the war, and the months the coats changed by: February and June 1943, March 1942)
+				const int Months[][2] = { { 1939, 9 }, { 1941, 6 }, { 1942, 3 }, { 1943, 1 }, { 1943, 2 }, { 1943, 6 }, { 1944, 7 }, { 1945, 8 } };
+				for (const auto& When : Months)
+				{
+					Model M;
+					std::string Why;
+					if (!Dressed(A.Name, A.Nation, When[0], When[1], Ground == 0 ? "plains" : "desert", true, M, Why))
+					{
+						std::printf("  FAIL %s (%s): %s\n", A.Name, A.Nation, Why.c_str());
+						bRead = false;
+						break;
+					}
+					if (First[Ground].empty())
+					{
+						First[Ground] = M.Coat;
+					}
+					bSteady = bSteady && M.Coat == First[Ground];
+				}
+			}
+			Steady.Note(bRead && bSteady, 0.0, std::string(A.Name) + " " + A.Nation + ": her coat changes with the month");
+			Named.Note(bRead && First[0] == A.Plains && First[1] == A.Desert, 0.0,
+				std::string(A.Name) + " " + A.Nation + ": " + First[0] + " and on the desert " + First[1] + ", not " + A.Plains + " and " + A.Desert);
+			std::printf("  %-10s %-3s in every month: %-10s on the desert: %-10s %s\n", A.Name, A.Nation, First[0].c_str(), First[1].c_str(),
+				bRead && bSteady && First[0] == A.Plains && First[1] == A.Desert ? "ok" : "WRONG");
+		}
+		Report("one coat on a ground in every month of the war", Steady, "");
+		Report("the coat is the ground's, Germany's grey, or the file's first", Named, "");
+		// (the grey is grey on her skin, in July 1944, against the same model by the month in her dark yellow: at least
+		// twice as many of her points are grey, and fewer are yellow or brown. The Panther and the Hummel, whose files
+		// have no grey, as the Tiger and the Panzer IV, whose files have)
+		for (const char* Name : { "Panther", "Hummel", "Tiger", "PanzerIV" })
+		{
+			Model ByMonth, AnyYear;
+			std::string Why;
+			const bool bOk = Dressed(Name, "GER", 1944, 7, "plains", false, ByMonth, Why) && Dressed(Name, "GER", 1944, 7, "plains", true, AnyYear, Why);
+			const Leaning Was = bOk ? LeanOf(ByMonth) : Leaning(), Now = bOk ? LeanOf(AnyYear) : Leaning();
+			std::printf("  %-10s July 1944: by the month (%s) %.0f%% of her points grey, %.0f%% yellow or brown; in every year (%s) %.0f%% and %.0f%%\n", Name,
+				ByMonth.Coat.c_str(), Was.Grey * 100.0, Was.Yellow * 100.0, AnyYear.Coat.c_str(), Now.Grey * 100.0, Now.Yellow * 100.0);
+			Grey.Note(bOk && Now.Grey >= 2.0 * Was.Grey && Now.Grey >= 0.1 && Now.Yellow < Was.Yellow, Now.Grey > 0.0 ? Was.Grey / Now.Grey : 1.0,
+				std::string(Name) + ": her grey is not greyer than her dark yellow (" + Why + ")");
+		}
+		Report("the German grey is grey on her skin in 1944", Grey, "of her grey points there by the month");
+		// (less dust on the grey; the art director's mend of 26 November, 06:17Z: in every year her wheels, her lower hull
+		// and her skirts' feet stand at most 25 levels above the grey beside them in one light, and a skirt carries dust in
+		// its lowest third only. Held here as paint, before any light (brightness 0.21 red, 0.72 green, 0.07 blue): each
+		// kind of her running gear (road wheels, idlers, sprockets, return rollers) on the average at most 25 above her
+		// hull's sides a metre and more up; her skirts' feet at most 25 above the same skirts' upper halves; and those
+		// upper halves no warmer (red less blue) than her hull's sides by more than 4: the dust is a warm earth on a cool
+		// grey, so any of it up there shows as warmth. Her skirts are the side plates that stand wider than she does in
+		// June 1941, before she wore any. On the picture sheet, in one sun, the Panzer IV's wheels then stand 0 to 5
+		// above her skirts' upper halves, her sprocket 7 to 13 and her skirts' feet 5 to 11, where her wheels stood 58 to
+		// 85 above her hull. By the month the same grey keeps her files' pale dust: printed, not judged)
+		struct Dusty
+		{
+			double Sides = 0.0, SidesWarm = 0.0, Gear = -1e9, SkirtTop = 0.0, SkirtTopWarm = 0.0, SkirtFoot = 0.0;
+			size_t SidePoints = 0, GearPoints = 0, TopPoints = 0, FootPoints = 0;
+			std::string GearKind = "none";
+		};
+		// (how wide her hull's side plates stand)
+		auto Widest = [](const Model& M)
+		{
+			double Outer = 0.0;
+			for (const Body& Each : M.Bodies)
+			{
+				const Mesh& Of = Each.Near;
+				for (size_t K = 0; Each.Name == "hull" && K * 4 + 3 < Of.Colours.size(); ++K)
+				{
+					if (std::fabs(Of.Normals[K * 3 + 1]) > 0.9)
+					{
+						Outer = std::max(Outer, std::fabs(Each.Pivot.Y + static_cast<double>(Of.Points[K * 3 + 1])));
+					}
+				}
+			}
+			return Outer;
+		};
+		auto DustOf = [](const Model& M, double Bare)
+		{
+			Dusty Out;
+			auto Lum = [](const Mesh& Of, size_t K) { return 0.21 * Of.Colours[K * 4] + 0.72 * Of.Colours[K * 4 + 1] + 0.07 * Of.Colours[K * 4 + 2]; };
+			auto Warm = [](const Mesh& Of, size_t K) { return static_cast<double>(Of.Colours[K * 4]) - static_cast<double>(Of.Colours[K * 4 + 2]); };
+			const std::string Kinds[4] = { "wheel", "idler", "sprocket", "roller" };
+			double KindSum[4] = { 0.0, 0.0, 0.0, 0.0 };
+			size_t KindPoints[4] = { 0, 0, 0, 0 };
+			for (const Body& Each : M.Bodies)
+			{
+				const Mesh& Of = Each.Near;
+				const size_t N = Of.Colours.size() / 4;
+				for (size_t Which = 0; Which < 4; ++Which)
+				{
+					for (size_t K = 0; Each.Name.compare(0, Kinds[Which].size(), Kinds[Which]) == 0 && K < N; ++K)
+					{
+						KindSum[Which] += Lum(Of, K);
+						++KindPoints[Which];
+					}
+				}
+				if (Each.Name != "hull")
+				{
+					continue;
+				}
+				// (her skirts: the side plates wider than her bare hull, their foot and their top)
+				double Foot = 1e9, Top = -1e9;
+				for (size_t K = 0; K < N; ++K)
+				{
+					const double Wide = std::fabs(Each.Pivot.Y + static_cast<double>(Of.Points[K * 3 + 1])), High = Each.Pivot.Z + static_cast<double>(Of.Points[K * 3 + 2]);
+					if (std::fabs(Of.Normals[K * 3 + 1]) > 0.9 && Wide > Bare + 0.02)
+					{
+						Foot = std::min(Foot, High);
+						Top = std::max(Top, High);
+					}
+				}
+				for (size_t K = 0; K < N; ++K)
+				{
+					const double Wide = std::fabs(Each.Pivot.Y + static_cast<double>(Of.Points[K * 3 + 1])), High = Each.Pivot.Z + static_cast<double>(Of.Points[K * 3 + 2]);
+					if (std::fabs(Of.Normals[K * 3 + 1]) > 0.8 && High >= 1.0 && Wide <= Bare + 0.02)
+					{
+						Out.Sides += Lum(Of, K);
+						Out.SidesWarm += Warm(Of, K);
+						++Out.SidePoints;
+					}
+					if (std::fabs(Of.Normals[K * 3 + 1]) > 0.9 && Wide > Bare + 0.02 && Top > Foot + 0.3)
+					{
+						const double Up = (High - Foot) / (Top - Foot);
+						if (Up >= 0.5)
+						{
+							Out.SkirtTop += Lum(Of, K);
+							Out.SkirtTopWarm += Warm(Of, K);
+							++Out.TopPoints;
+						}
+						else if (Up <= 0.2)
+						{
+							Out.SkirtFoot += Lum(Of, K);
+							++Out.FootPoints;
+						}
+					}
+				}
+			}
+			Out.Sides = Out.SidePoints ? Out.Sides / static_cast<double>(Out.SidePoints) : 0.0;
+			Out.SidesWarm = Out.SidePoints ? Out.SidesWarm / static_cast<double>(Out.SidePoints) : 0.0;
+			Out.SkirtTop = Out.TopPoints ? Out.SkirtTop / static_cast<double>(Out.TopPoints) : 0.0;
+			Out.SkirtTopWarm = Out.TopPoints ? Out.SkirtTopWarm / static_cast<double>(Out.TopPoints) : 0.0;
+			Out.SkirtFoot = Out.FootPoints ? Out.SkirtFoot / static_cast<double>(Out.FootPoints) : 0.0;
+			// (the palest kind of her running gear, on its average)
+			for (size_t Which = 0; Which < 4; ++Which)
+			{
+				if (KindPoints[Which] > 50 && KindSum[Which] / static_cast<double>(KindPoints[Which]) > Out.Gear)
+				{
+					Out.Gear = KindSum[Which] / static_cast<double>(KindPoints[Which]);
+					Out.GearKind = Kinds[Which];
+					Out.GearPoints = KindPoints[Which];
+				}
+			}
+			return Out;
+		};
+		Tally Wheels, Skirts;
+		for (const char* Name : { "PanzerIV", "Tiger", "StuG3", "Panther", "Hummel", "Truck" })
+		{
+			// (the Panzer IV and the StuG wear their skirts in July 1944)
+			const bool bSkirts = std::string(Name) == "PanzerIV" || std::string(Name) == "StuG3";
+			Model ByMonth, AnyYear;
+			std::string Why;
+			const bool bOk = Dressed(Name, "GER", 1941, 6, "plains", false, ByMonth, Why) && Dressed(Name, "GER", 1944, 7, "plains", true, AnyYear, Why);
+			const double Bare = bOk ? Widest(ByMonth) : 0.0;
+			const Dusty Was = bOk ? DustOf(ByMonth, Bare) : Dusty(), Now = bOk ? DustOf(AnyYear, Bare) : Dusty();
+			std::printf("  %-10s her palest running gear over her hull's sides: June 1941 by the month (%s) %s %+.0f; in every year (%s) %s %+.0f (sides %.0f over %zu points, gear %.0f over %zu)", Name,
+				ByMonth.Coat.c_str(), Was.GearKind.c_str(), Was.Gear - Was.Sides, AnyYear.Coat.c_str(), Now.GearKind.c_str(), Now.Gear - Now.Sides, Now.Sides, Now.SidePoints, Now.Gear, Now.GearPoints);
+			Wheels.Note(bOk && Now.SidePoints > 50 && Now.GearPoints > 50 && Now.Gear - Now.Sides <= 25.0, Now.Gear - Now.Sides,
+				std::string(Name) + ": her running gear stands too far above her grey (" + Why + ")");
+			if (bSkirts)
+			{
+				std::printf("; her skirts' feet over their upper halves %+.0f, the upper halves' warmth over her sides' %+.0f (%zu and %zu points)", Now.SkirtFoot - Now.SkirtTop,
+					Now.SkirtTopWarm - Now.SidesWarm, Now.FootPoints, Now.TopPoints);
+				Skirts.Note(bOk && Now.TopPoints > 50 && Now.FootPoints > 20 && Now.SkirtFoot - Now.SkirtTop <= 25.0 && Now.SkirtTopWarm - Now.SidesWarm <= 4.0,
+					std::max(Now.SkirtFoot - Now.SkirtTop, 0.0), std::string(Name) + ": dust above the lowest third of her skirts, their feet too pale, or no skirts found");
+			}
+			std::printf("\n");
+		}
+		Report("the grey's running gear at most 25 above her sides, as paint", Wheels, "levels at the most");
+		Report("a skirt on the grey: dust in its lowest third only", Skirts, "levels, her skirts' feet over their upper halves");
 	}
 
 	std::printf("\n%s\n", Failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

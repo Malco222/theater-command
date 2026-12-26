@@ -2345,14 +2345,25 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 {
 	const FAirPens Pen(Geometry, Out, LayerId, S.Words.NearLine.empty() ? Stays() : static_cast<float>(Rest.Keeps()));
 	const FVector2D Size = Geometry.GetLocalSize();
-	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Desk.MySideIndex() == 0 ? S.Words.RunLine : S.Words.TheirLine);
+	const bool bRaider = S.Desk.MySideIndex() == 0;
 	const AirDesk::RaidClock::Part Now = S.Desk.Countdown().Now();
+	// (the bombs gone and down, or every bomber turned back: what is left to do. A raid on troops goes on while its
+	// fighters are still going down on them, so there the rules' own word that it winds up is waited for; and his clock's
+	// THE BOMBS ARE FALLING is not said beside an aim that has done with them)
+	AirHudWords::Stage At = AirHudWords::Stage::Coming;
+	const bool bWaits = S.Desk.StillFalling() || (S.Board.PlaceKind == "ground" && !S.Desk.Head().bWinding) || (!bRaider && Now == AirDesk::RaidClock::Part::BombsAway);
+	const AirDesk::RaidClock::Home Home = S.Desk.Countdown().GoingHome();
+	if (!bWaits && Home != AirDesk::RaidClock::Home::No)
+	{
+		At = !bRaider && S.Words.bAllHome ? AirHudWords::Stage::Over : Home == AirDesk::RaidClock::Home::Bombed ? AirHudWords::Stage::Bombed : AirHudWords::Stage::TurnedBack;
+	}
+	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), bRaider ? S.Words.RunLine : S.Words.TheirLine, At);
 	const bool bToFall = Now == AirDesk::RaidClock::Part::ToTarget || Now == AirDesk::RaidClock::Part::OnRun;
 	// (over: who won, by the side the card will name, for the seconds before it)
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const double Raiders = S.Desk.Head().Chance, MyChance = S.Desk.MySideIndex() == 0 ? Raiders : S.Desk.DefendRead() ? 1.0 - Raiders : -1.0;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance);
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, At != AirHudWords::Stage::Coming);
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);
@@ -2972,7 +2983,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		const FVector2D Place = Held(Put(G->X, G->Y), 8.0);
 		auto Free = [&](const FVector2D& At)
 		{
-			return (!bSkyZoom || At.X < M.X + M.W - 29.0 || At.Y > M.Y + 29.0) // (nor over the map's own key)
+			return (At.X < M.X + M.W - 29.0 || At.Y > M.Y + 29.0) // (nor over the map's own key)
 				&& !Marks.ContainsByPredicate([&At, &One](const FMark& Was)
 				{
 					const double Apart = (Was.Side + One.Side) * 0.5 + 2.0;

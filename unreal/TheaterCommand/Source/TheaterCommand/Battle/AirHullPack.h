@@ -68,6 +68,35 @@ namespace AirHullPack
 		}
 	};
 
+	/** Which of a list's points are the same to the last bit: for each its number, or that of the first one like it. Points
+	 * lies as Count records of Each bytes with nothing between or inside them that nobody wrote. (What is cut from her, halved
+	 * triangle by triangle, has three points of its own a triangle, most of them its neighbour's again: AirHull.cpp.) */
+	inline std::vector<uint32_t> Alike(const void* Points, size_t Count, size_t Each)
+	{
+		const uint8_t* const Data = static_cast<const uint8_t*>(Points);
+		size_t Room = 16;
+		while (Room < Count * 2) Room *= 2;
+		constexpr uint32_t None = 0xFFFFFFFFu;
+		std::vector<uint32_t> First(Count), Held(Room, None);
+		for (size_t I = 0; I < Count; ++I)
+		{
+			const uint8_t* const Mine = Data + I * Each;
+			uint64_t Mixed = 0x9E3779B97F4A7C15ull;
+			for (size_t At = 0; At < Each; At += 8)
+			{
+				uint64_t Word = 0;
+				std::memcpy(&Word, Mine + At, std::min<size_t>(8, Each - At));
+				Mixed = (Mixed ^ Word) * 0xBF58476D1CE4E5B9ull;
+				Mixed ^= Mixed >> 29;
+			}
+			size_t Slot = static_cast<size_t>(Mixed ^ (Mixed >> 32)) & (Room - 1);
+			while (Held[Slot] != None && std::memcmp(Data + Held[Slot] * Each, Mine, Each) != 0) Slot = (Slot + 1) & (Room - 1);
+			if (Held[Slot] == None) Held[Slot] = static_cast<uint32_t>(I);
+			First[I] = Held[Slot];
+		}
+		return First;
+	}
+
 	inline uint32_t Crc(const uint8_t* Data, size_t Size)
 	{
 		static const std::vector<uint32_t> Table = []()

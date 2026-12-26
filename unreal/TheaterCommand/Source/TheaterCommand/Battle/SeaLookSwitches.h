@@ -134,6 +134,8 @@ namespace SeaLookSwitches
 		// (the next day, "Make the water missed shots dramatic", "With water splashing out everywhere": they fling water out on
 		// every side, and it comes down on a ship close by, Battle/SeaDeluge.h)
 		{ "TheaterSeaFling=", "0", "with SplashFilm", "splashes", true },
+		// (and the ships' funnel smoke of the filmed fires' rolling smoke, FBattleEffects::SetFilmFunnels)
+		{ "TheaterSeaFunnelFilm=", "0", "with Fire", "fire", true },
 		// (and a hit on a ship, which showed nothing from where the camera watches: a ball of fire that turns into its own smoke)
 		{ "TheaterSeaStruck=", "0", "with Fire", "struck ships", true },
 		// (and a magazine that goes up: the great blast, its cloud, and her hull torn in two)

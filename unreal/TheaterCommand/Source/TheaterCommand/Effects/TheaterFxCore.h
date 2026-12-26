@@ -482,6 +482,13 @@ namespace TheaterFx
 		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
 		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
 		double FilmThins = 0.0;
+		// (a funnel's puff of the filmed smoke, PlumeMove, FilmVeil over 0: it thins as its plume does, all of it alike, FilmVeil
+		// times the round puff's own, and FilmThin of that as the plume goes to haze, for a piece of film is as thick to its edges;
+		// FilmTorn how much of those is eaten away by its end, FilmBig its size over that puff's.
+		// Where the eye is in the smoke, a puff wider than FilmWide times its distance, it goes over to FilmClose of that by
+		// FilmWidest: a piece of film is full to its edges, a round puff is thick at its middle only, so a few across the lens hid
+		// the ship behind them)
+		double FilmVeil = 0.0, FilmTorn = 0.0, FilmBig = 1.0, FilmThin = 1.0, FilmClose = 1.0, FilmWide = 0.3, FilmWidest = 1.0;
 	};
 
 	class Battle
@@ -1053,6 +1060,11 @@ namespace TheaterFx
 		 * SetFilmWater, and a material that can show it (M_SeaFilm with its sheet Fling: FBattleEffects::SetFilm). Off, as at
 		 * the start: every column is laid as before, to the byte. */
 		void SetFilmFling(bool bOn) { bFilmFling = bOn; }
+		/** Ships' funnel smoke (PlumeMove, the kind "funnel") laid of the filmed fires' rolling smoke, by the row's "film" keys: the
+		 * same puffs at the same places, as many and as wide, each a piece of that film in place of a soft round one. Beside the
+		 * filmed smoke of guns and fires (26 December 2026) the round ones were a flat brown blur over nearly every picture.
+		 * Needs SetFilm's smoke. For plumes laid from then on. Off, as at the start: every plume as before, to the byte. */
+		void SetFilmFunnels(bool bOn) { bFilmFunnels = bOn; }
 		static constexpr int FlingFrames = 32;
 		/** The film's own is a WaterHighM column's, in a picture so wide and high of which so much lies under the sea; and it
 		 * lasts this long. */
@@ -1493,6 +1505,8 @@ namespace TheaterFx
 				int EvenNear = 30, EvenFar = 0;
 				// (its roll, Bit::EvenRollLift; and a wide funnel's puffs laid closer: OverlapWide deep at WideFunnel metres and wider)
 				double RollLift = 0.0, RollShade = 0.0, RollRun = 4.0, OverlapWide = 3.0, WideFunnel = 8.0;
+				// (its puffs as pieces of the filmed smoke, the row's film: SetFilmFunnels, Bit::FilmVeil. FilmBig 0: the row has none)
+				double FilmBig = 0.0, FilmTorn = 0.0, FilmVeil = 1.0, FilmThin = 1.0, FilmClose = 1.0; Span FilmWide{ 0.3, 1.0 };
 				PlumeLook Full, Cruise, Surge;
 			};
 			PlumeRow Plume;
@@ -1629,6 +1643,10 @@ namespace TheaterFx
 			// many seconds, each of its flames small as it catches: CatchesAt. 0: all over the slick within three seconds, as
 			// before)
 			double FilmTakeS = 0.0;
+			// (wane_s, a fire with an end of its own, OilFire's Until: over its last this many seconds it burns lower and its
+			// smoke comes thinner and climbs less, to next to nothing: Battle::Wanes. 0, or put out by OilStop: all of it to
+			// the last moment, and then the whole column is cut off at its foot and hangs in the sky)
+			double WaneS = 0.0;
 			// (flame_beyond_m: its flames and the low smoke among them drawn this far off, where that is farther than the
 			// scene draws; flame_over: its flames sorted this share of its width nearer the eye, to show through the foot of
 			// their own smoke; flame_glow: a soft light this strong over the whole of it, on its own smoke and the streets
@@ -2405,6 +2423,7 @@ namespace TheaterFx
 		std::vector<SeaFoamLeft> FoamLeft;
 		void LeaveFoam(const SeaFoamLeft& Is);
 		bool bFilmFling = false; // (SetFilmFling)
+		bool bFilmFunnels = false; // (SetFilmFunnels)
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmShots = false; // (SetFilmShots)
 		bool bFilmWreck = false; // (SetFilmWreck)
@@ -2449,6 +2468,7 @@ namespace TheaterFx
 			double Left = 1.0; // (of Low, what BurnOut has left of it: a fire that runs along a ship has its size from its own seats)
 		};
 		static double RunsBy(const Source& S, double Along); // (a ship ablaze: the moment the fire's edge is at Along, a share of SlickA)
+		static double Wanes(const Source& S, double T); // (wane_s: how much of a burning slick's fire there is at T, 1 until its last seconds)
 		static double RunShare(const Source& S, double Now, double Along); // (and how much of its size the fire has there by now: 0 before that)
 		FilmGround FilmGroundOf(const Source& S, double Now) const;
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)

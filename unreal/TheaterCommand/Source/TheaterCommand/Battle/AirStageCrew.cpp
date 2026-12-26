@@ -300,8 +300,10 @@ int32 AAirStage::CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over)
 	return Lost.Side;
 }
 
-bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld)
+bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld, bool& bOutSlides, uint32& OutWhose)
 {
+	bOutSlides = false;
+	OutWhose = 0;
 	const FShip* Ship = Ships.Find(Id);
 	if (!Ship || !Ship->bCrew || !Crews.IsValid() || !Ship->Hull)
 	{
@@ -310,12 +312,29 @@ bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld
 	const FVector Mine = Ship->Hull->GetComponentTransform().InverseTransformPosition(WorldAt) / UnitsPerMetre;
 	ShipCrew::Place Stood;
 	uint32_t Whose = 0;
-	if (!Crews->Men().GoesOver(Id, -Mine.X, Mine.Y < 0.0 ? 1 : -1, 12.0, Stood, Whose))
+	if (!Crews->Men().GoesOver(Id, -Mine.X, Mine.Y < 0.0 ? 1 : -1, 12.0, Stood, Whose, bOutSlides))
 	{
 		return false;
 	}
+	OutWhose = Whose;
 	OutWorld = GetActorTransform().TransformPosition(FVector(Stood.X, Stood.Y, Stood.Z) * UnitsPerMetre);
 	return true;
+}
+
+bool AAirStage::CrewSlides(int32 Id, uint32 Whose, FVector& OutWorld) const
+{
+	if (!Crews.IsValid())
+	{
+		return false;
+	}
+	ShipCrew::Place Is;
+	const ShipCrew::Fleet::Slide How = Crews->Men().Slides(Id, Whose, Is);
+	if (How == ShipCrew::Fleet::Slide::Nowhere)
+	{
+		return false;
+	}
+	OutWorld = GetActorTransform().TransformPosition(FVector(Is.X, Is.Y, Is.Z) * UnitsPerMetre);
+	return How == ShipCrew::Fleet::Slide::OnHer;
 }
 
 bool AAirStage::ShowsCrewSplash(const FVector& WorldAt) const

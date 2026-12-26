@@ -61,6 +61,9 @@ public:
 		AActor* Owner = nullptr;
 		USceneComponent* Root = nullptr;
 		double UnitsPerMetre = 100.0;
+		/** Where ship Key's own searchlight on that side stands as she is drawn now (world); false: not known, and her beam
+		 * comes from a place by her class. */
+		TFunction<bool(int32 Key, bool bStarboard, FVector& OutWorld)> Lamp;
 	};
 
 	FSeaNight() = default;

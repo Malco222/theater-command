@@ -36,11 +36,15 @@ namespace SeaPlunge
 		 * of them give the next, how many seconds on it looks, and how far apart two looks may put one sheet. */
 		static constexpr double Every = 0.25, Ahead = 4.75, Same = 0.6;
 		static constexpr size_t Kept = 60, Least = 27, From = 8;
+		/** The least height of a sheet, metres, for which she is said to have struck a sea. */
+		static constexpr double Hard = 4.0;
 
 		/** Every frame of the film. LongOf: each ship's length as she is drawn. */
 		void Take(const SeaShow::Show& Show, double BattleT, const std::function<double(const SeaShow::ShipOut&)>& LongOf);
 		/** False: none within Ahead seconds, or she has not been watched for long enough. */
 		bool Next(int Key, Sheet& Out) const;
+		/** When her bow last went into a sea hard enough to throw one, the battle's time (-1e9: not since she is watched). */
+		double Struck(int Key) const;
 
 	private:
 		struct Stem
@@ -50,6 +54,8 @@ namespace SeaPlunge
 			double Seen = -1.0e9;
 			bool bNext = false;
 			Sheet Will;
+			bool bIn = false;           // her bow is in it at this look
+			double Struck = -1.0e9;
 		};
 		void Foretell(Stem& Hers, const SeaShow::ShipOut& Ship, double Long, const SeaShow::Show& Show) const;
 		std::map<int, Stem> Stems;

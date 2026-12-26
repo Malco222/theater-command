@@ -130,6 +130,7 @@ namespace
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		Show.SetBail(true);

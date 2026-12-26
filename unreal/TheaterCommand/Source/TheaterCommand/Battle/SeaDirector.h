@@ -302,6 +302,10 @@ namespace SeaDirector
 		/** Men in the water and what they hold on to, between a camera on the water and what it looks at. */
 		static double People(const SeaLiveEye::Seen& In, const Vec& Eye, const Vec& At, double Lens);
 		bool Among(const SeaLiveEye::Seen& In, const Beat& From, Take& Out);
+		/** A ship to be seen: not one the sea has closed over, though the show counts her end on for a while yet. */
+		bool Above(const SeaShow::ShipOut& Ship) const;
+		/** Whether a rail of a ship going down is still clear of the sea in so many seconds of the battle. */
+		bool Stays(int Key, const Aboard::Frame& Lies, const Vec& Rail, double Secs) const;
 		SeaLiveEye::Shot AmongThem(double U, double Dt);
 		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
 		double Try(const SeaLiveEye::Seen& In, const Beat& From, const SeaShow::ShipOut& Ship, double Bear, Take& Out) const;
@@ -348,6 +352,19 @@ namespace SeaDirector
 		std::vector<Beat> Beats;
 		/** The last shots, newest last: what and of whom; and the seconds of film run, and when it last rose over the fleets. */
 		std::vector<std::pair<Kind, int>> Shown;
+		/** The ships shown while nothing else happened: how, which side's, of what kind and length, and from what bearing off
+		 * their bows. Two sisters shown the same way are the same picture twice. */
+		struct Portrait
+		{
+			Kind What = Kind::Alongside;
+			int Side = 0;
+			std::string Class;
+			double Long = 0.0, Bear = 0.0;
+			bool Is(Kind How, int Whose, const std::string& Of, double Reach) const { return What == How && Side == Whose && Class == Of && std::fabs(Long - Reach) < 2.0; }
+		};
+		std::vector<Portrait> Portraits;
+		/** From what bearing off her bow a shot begins, radians. */
+		static double OffBow(const Take& Of, const SeaShow::ShipOut& Ship);
 		double Film = 0.0, RoseAt = -1.0e9;
 		/** The guns that fire now, when a gun's crew was last shown (seconds of film), the ships whose men have been
 		 * shown leaving them, and how the ship they are on lay last. */

@@ -15,7 +15,7 @@
 // share the window between them.
 // A third piece, speed-plainmen-ride, is the hand-over to look at (asked by the land thread): Normandy twice, the
 // switch at 1 and at 2 from the launch, one placed eye riding straight in over kneeling, firing men from twice the
-// hand-over's distance to half of it, a still every half second, no timing.
+// hand-over's distance to half of it, a still every second, no timing.
 // @ts-ignore (node's own modules: the test reads the night's script from the tree and runs the reader)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -70,7 +70,7 @@ function flown(how: How): string {
   eyes(how.eyes ?? 'PLAINNOR').forEach((e, k) => {
     const place = `placed eye 0${k}`;
     line(`Land battle: ${place} from ${e[0].toFixed(1)} s for ${e[1]} s: at ${e[2]}, ${e[3]}, ${e[4].toFixed(1)} m up, looking at ${e[5]}, ${e[6]}`);
-    for (let s = 0; s + 2 <= e[1]; s += 2, slot += 1) {
+    for (let s = 0; s + 2 <= 2 * e[1]; s += 2, slot += 1) { // (a battle second lasts two real ones)
       const set = slot % 2 === 0 || sets.length < 2 ? sets[0] : sets[1 + (Math.floor(slot / 2) % (sets.length - 1))]; // (WholeLook's LookTimeSetOf)
       const worn = set === 'worn' && made && wore && (how.line ?? true);
       at += 2000;
@@ -105,7 +105,7 @@ describe("what the far dressed men's plainer body saves (speed-plainmen-vin, spe
     const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
     expect(list).not.toBeNull();
     expect(list![1]).not.toContain('speed-plainmen');
-    expect(night).toMatch(/^#   speed-plainmen-vin  5 min  BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-plainmen-vin  6 min  BY NAME ONLY/m);
     expect(night).toMatch(/^#   speed-plainmen-nor  6 min  BY NAME ONLY/m);
     const body = night.slice(night.indexOf('plainmen() {'), night.indexOf('\n# the hand-over itself'));
     expect(body.length).toBeGreaterThan(400);
@@ -134,8 +134,8 @@ describe("what the far dressed men's plainer body saves (speed-plainmen-vin, spe
       for (const [from, secs, x, y, up, lookX, lookY, lookUp, lens] of found) {
         expect(from).toBeGreaterThanOrEqual(free);
         free = from + secs + 4;
-        // (a base and a worn window are 4 s: 25 pairs and more under each eye)
-        expect(secs).toBeGreaterThanOrEqual(100);
+        // (a base and a worn window are 4 real seconds, and a battle second lasts two: 25 pairs and more under each eye)
+        expect(secs).toBeGreaterThanOrEqual(50);
         expect(secs).toBeLessThanOrEqual(180);
         expect(up).toBe(70);
         expect(lookUp).toBe(2);
@@ -156,8 +156,8 @@ describe("what the far dressed men's plainer body saves (speed-plainmen-vin, spe
     const out = read(flown({ gains: [0.3, 0.2], swing: 0.1 }));
     expect(out).toContain("== WHAT THE FAR MEN'S PLAINER BODY SAVES (tc.Speed.PlainMen), ms a frame (the game: made for 3 of 4 sets of men, 0.65 of the points and 0.86 of the triangles where made; the launch began with 2, the body made and worn by no one)");
     expect(out).toMatch(/eye 00, the general's view, from battle second 6 \(at 1450, 100, 70\.0 m up, looking at 1450, 800\): 15\.\d ms of the chip/);
-    expect(out).toMatch(/      the chip         \+0\.30 give or take 0\.0\d  A GAIN  \(32 pairs; a plus is what the body saves\)/);
-    expect(out).toMatch(/      the chip         \+0\.20 give or take 0\.0\d  A GAIN  \(33 pairs/);
+    expect(out).toMatch(/      the chip         \+0\.3[01] give or take 0\.0\d  A GAIN  \(33 pairs; a plus is what the body saves\)/);
+    expect(out).toMatch(/      the chip         \+0\.(?:19|20) give or take 0\.0\d  A GAIN  \(33 pairs/);
     expect(out.match(/      the game thread  [+-]0\.00 give or take 0\.00  nothing added/g)).toHaveLength(2);
     expect(out).toContain('RHI thread +0.00, +3 draw calls with it');
     // (the men's own line counts made and worn frames alike: twice as many wore it while it was worn)
@@ -173,7 +173,7 @@ describe("what the far dressed men's plainer body saves (speed-plainmen-vin, spe
     expect(costly.match(/      the game thread  -0\.20 give or take 0\.00  IT COSTS 0\.20 ms THERE/g)).toHaveLength(2);
     expect(costly).toMatch(/A GAIN THE SPEED THREAD CAN READ; the game thread it costs 0\.20 ms there/);
     const dearer = read(flown({ gains: [-0.4, -0.4], swing: 0.1 }));
-    expect(dearer).toMatch(/      the chip         -0\.40 give or take 0\.0\d  DEARER WITH IT/);
+    expect(dearer).toMatch(/      the chip         -0\.(?:39|4[01]) give or take 0\.0\d  DEARER WITH IT/);
     expect(dearer).toMatch(/the plainer body saves -0\.40 ms of the chip a frame, give or take 0\.0\d: THE CHIP IS SLOWER WITH IT/);
   });
 
@@ -243,17 +243,17 @@ describe('the hand-over to look at (speed-plainmen-ride)', () => {
     expect(Math.hypot(lookX - 1245, lookY - 1025)).toBeLessThan(15);
   });
 
-  it('flies Normandy twice, worn and then made, a still every half second, and times nothing', () => {
+  it('flies Normandy twice, worn and then made, a still every second, and times nothing', () => {
     expect(night).toMatch(/^#   speed-plainmen-ride 5 min  BY NAME ONLY/m);
     const body = night.slice(night.indexOf('plainride() {'), night.indexOf("\n# what the grand land battle's two drawn looks cost"));
     expect(body.length).toBeGreaterThan(400);
     expect(body.match(/\bfly /g)).toHaveLength(1);
     expect(body).toContain('for way in worn=1 made=2; do i="$n-${way%=*}"');
-    expect(body).toContain('-TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none "-TheaterLandEyes=$PLAINRIDE" -TheaterLandEyesEvery=0.5 "-TheaterSet=tc.Speed.PlainMen=${way#*=}"');
+    expect(body).toContain('-TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none "-TheaterLandEyes=$PLAINRIDE" -TheaterLandEyesEvery=1 "-TheaterSet=tc.Speed.PlainMen=${way#*=}"');
     expect(body).not.toContain('TheaterLookTime');
-    // (116 stills: half a second into the eye and every half second after, for 58 s)
+    // (116 stills: half a second into the eye and every second after, for 58 battle seconds, which last twice as long)
     const secs = eyes('PLAINRIDE')[0][1];
-    expect(Math.floor((secs - 0.5) / 0.5) + 1).toBe(116);
+    expect(Math.floor(2 * secs - 0.5) + 1).toBe(116);
     expect(body).toContain('stills of the ride (116)');
     // (232 stills want room on a Mac whose disk is nearly full: not begun under 1500 MB free, and then not marked)
     expect(body).toContain('[ "${f:-9999}" -ge 1500 ] || { echo "    $n: not begun: $f MB free on the disk, and its 232 stills want room (1500 MB and more)"; return 1; }');

@@ -200,7 +200,7 @@ namespace LandScape
 				P.Core = Rgb(138, 124, 102);
 				P.Trim = Rgb(176, 168, 150);
 				P.Inner = Rgb(138, 128, 112);
-				P.Roof = Rgb(132, 80, 60);
+				P.Roof = Rgb(122, 88, 71);
 				P.Timber = Rgb(110, 92, 70);
 				P.Char = Rgb(44, 39, 34);
 				P.Soot = Rgb(36, 33, 30);

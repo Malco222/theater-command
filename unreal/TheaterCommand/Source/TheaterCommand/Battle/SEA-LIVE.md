@@ -23,12 +23,17 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
   order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer; ALL FIRE ON where the field says `admiral`), K a carrier's STRIKE.
   (Carriers send their aircraft again by themselves as soon as they are ready; K says at whom.)
+- NEXT TIME, on the card of a battle he lost: one lesson in the words of the buttons, from what his gun ships were told while the guns fired and
+  how many of their guns bore (`Battle/SeaNextTime.h`; the figures each lesson rests on stand at its Tip). None where he won, broke off
+  or gave the battle to the staff, none where nothing he did is known to have cost him it.
 - Torpedoes running at his ships are cried out: at whom, and from which side of her (ahead, behind, her left, her right). Every ship turns away from them by herself: the
   rules have no order for it, so the screen has no button. (So it is while the field does not say `admiral`.)
 - Where the opening's field says `admiral: true` he has two orders more; without it neither the keys nor a word of them are there
   (the cloud test holds the two pages against each other, thing for thing).
   B BROADSIDE: the ships in hand turn side-on to the enemy, so that every gun bears, till they are told otherwise (a carrier is
-  left out; not in the chase). With nobody in hand it is the fleet's: his battleships and cruisers turn. The lighter ships he has told
+  left out; not in the chase). Told so before the guns have met they come on with their fleet first and turn as he comes within
+  `orders.broadside.lead` metres of the range they fight side-on at (sim.ts callTurns), so the line over the tray offers it from the first
+  minute, to any fleet with a battleship or a cruiser in it; destroyers alone turn their guns on him by themselves. With nobody in hand it is the fleet's: his battleships and cruisers turn. The lighter ships he has told
   nothing keep company with the heavier ones that lie side-on, on their course, until they have a torpedo run to make (sim.ts company). With one ship picked the bar over the tray says how many of her guns can fire: ALL GUNS, MOST GUNS or FEW GUNS,
   and what to do about it.
   T TURN AWAY: the ships in hand with torpedoes at them turn away at full speed; where none of those in hand has any, every ship

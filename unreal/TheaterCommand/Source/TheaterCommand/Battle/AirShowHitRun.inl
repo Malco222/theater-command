@@ -257,7 +257,10 @@
 			// (a run that is not closing on her, a stern chase with nothing in hand, is given up for the next, not flown
 			// on for half a minute)
 			const bool bSlow = C.StepT > 6.0 && Closing < 30.0 && Dist > Range;
-			if (Dist < Near || bPast || bCrowded || bSlow || C.StepT > (bStern ? 24.0 : 18.0)) BreakOff(!C.bUnder);
+			// (SetPassFire: but one still closing on her at 40 m/s or more goes on in until he has fired: begun two kilometres
+			// off, his way in takes longer than that, and he broke away 500 to 700 m short of her without a round)
+			const bool bLate = C.StepT > (bStern ? 24.0 : 18.0) && !(bPassFire && Closing > 40.0 && C.StepT < 34.0);
+			if (Dist < Near || bPast || bCrowded || bSlow || bLate) BreakOff(!C.bUnder);
 			break;
 		}
 		case Phase::Break:

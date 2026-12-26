@@ -51,6 +51,28 @@ namespace LandHudWords
 	constexpr double NearAt = 0.75;
 
 	/**
+	 * What becomes of an army that all falls back now, and of one that fights on, by how full the two bars stand as he is
+	 * shown them (0 to 1) and by whether he attacks: ALL FALL BACK's question. It promised that his army "lives to fight
+	 * another day", and from half a bar on three of four broke on the way. Counted, not guessed: 384 battles of his own, of
+	 * up to four corps a side, and 14 of saved wars, fought in the cloud on 26 December 2026, each sent back at up to six
+	 * moments besides being fought on (1,780 moments). Where these words said a quarter, half or three quarters, 24, 53 and
+	 * 86 of 100 got away. An army hurt as little as its enemy gets away, for that one can't chase; a defender, with the
+	 * attack upon him, gets away little more than half as often as an attacker.
+	 */
+	struct Chances
+	{
+		/** Of 1: that the army gets away; that it wins if it stands. */
+		double Away = 1.0, Win = 0.5;
+	};
+	Chances BackChances(double BreakOwn, double BreakEnemy, bool bAttacks);
+	/** The same in his words, a line for each answer; Win empty until his army has been hurt enough for the count to say anything. */
+	struct Odds
+	{
+		std::string Away, Win;
+	};
+	Odds BackOdds(double BreakOwn, double BreakEnemy, bool bAttacks);
+
+	/**
 	 * How the army that broke gave way (Rec.AfterBroke, the rules' own reason in the dispatch of its break): worn out along
 	 * its line with the rest of it still steady it is spent, not broken: an attack called off, a defence giving up the
 	 * ground (the MacBook Air's pictures of 25 December: "The Soviet army has broken." beside "most of it was still

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace SeaPlunge
 {
@@ -112,6 +113,10 @@ namespace SeaPlunge
 		const double Meets = Show.Ridden() ? 1.0 : FleetSpray::Encounter(FleetSpray::WindFor(Show.WindSpeed(), false), Hull.Speed, Hull.OffBow);
 		const int Force = FleetSpray::BeaufortOf(Show.WindSpeed(), false);
 		if (Force < FleetSpray::BowOf(Hull.Class, Long).SheetFrom) return;
+		const double Now = Hers.Height.back(), Before = Hers.Height[Hers.Height.size() - 2];
+		const FleetSpray::Sea Goes = FleetSpray::BowSea(Hull, -Now, Meets * (Before - Now) / Every, Force, Hull.Class);
+		const bool bWas = std::exchange(Hers.bIn, Goes.bSheet && Goes.Top >= Hard);
+		if (Hers.bIn && !bWas) Hers.Struck = Hers.Seen;
 		const std::array<double, N> Rule = RuleOf(Hers.Height);
 		std::array<double, N> Last{}; // (the newest first)
 		for (size_t I = 0; I < N; ++I) Last[I] = Hers.Height[Hers.Height.size() - 1 - I];
@@ -133,6 +138,12 @@ namespace SeaPlunge
 			std::copy_backward(Last.begin(), Last.end() - 1, Last.end());
 			Last[0] = Then;
 		}
+	}
+
+	double Watch::Struck(int Key) const
+	{
+		const auto Hers = Stems.find(Key);
+		return Hers == Stems.end() ? -1.0e9 : Hers->second.Struck;
 	}
 
 	bool Watch::Next(int Key, Sheet& Out) const

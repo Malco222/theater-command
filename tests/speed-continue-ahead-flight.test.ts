@@ -102,7 +102,7 @@ describe('the saved war read while the opening screen is looked at, priced by CO
     expect(steps[1]).toBe('press\tCONTINUE\tdoes');
     expect(steps.some((l) => /^(load|start)\t/.test(l))).toBe(false);
     expect(steps.filter((l) => l.startsWith('end-month'))).toHaveLength(2);
-    expect(readFileSync(`${campaign}/CampaignHUD.cpp`, 'utf8')).toContain('FText::FromString(TEXT("CONTINUE"))');
+    expect(readFileSync(`${campaign}/CampaignHUD.cpp`, 'utf8')).toContain('MakeDoorButton(TEXT("CONTINUE"), TEXT("ENTER")');
   });
 
   it("borrows the test runs' own save, never one of the player's, and puts it back as it was", () => {

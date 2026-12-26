@@ -263,9 +263,9 @@ describe('the far crowns where they weigh most (speed-crowns-vin)', () => {
     expect(eyes[0].slice(2)).toEqual(nor.slice(2));
     // (the count's film shot B: 1530/1010, 2.2 m over the ground, looking at 1480/1030 at 1.2 m, a 40 degree lens)
     expect(eyes[1].slice(2)).toEqual([1530, 1010, 2.2, 1480, 1030, 1.2, 40]);
-    // (about ten pairs an eye: a window is 5 s; the second eye begins after the first is done; Vinnitsa's fight ends at second 256)
-    expect(eyes[0][1]).toBe(100);
-    expect(eyes[1][1]).toBe(100);
+    // (ten pairs an eye: a window is 5 real seconds, and a battle second lasts two; the second eye begins after the first is done; Vinnitsa's fight ends at second 256)
+    expect(eyes[0][1]).toBe(50);
+    expect(eyes[1][1]).toBe(50);
     expect(eyes[1][0]).toBeGreaterThanOrEqual(eyes[0][0] + eyes[0][1] + 4);
     expect(eyes[1][0] + eyes[1][1]).toBeLessThanOrEqual(246);
   });

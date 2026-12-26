@@ -62,6 +62,19 @@ describe('veterans for a new unit, from its card', () => {
     for (const k of ['corps:inf', 'corps:arm', 'corps:mot']) expect(row(k, 'vet')?.text ?? '', k).not.toContain(`${who} can lend`);
   }, 60_000);
 
+  // (The playtest that tries to break the game, the same night: "Far East rifle divisions is a tenth weaker", and the 7th
+  // Armoured Brigade, whole at 0.35 of a division, went to 0.25 as "a tenth weaker".)
+  it('names what a small unit gives, and speaks of divisions as many', () => {
+    start('GER');
+    const s = JSON.parse(text()), who = /^(.+) can lend it veterans$/.exec(row('corps:inf', 'vet')!.text)![1], c = s.corps.find((x: { nat: string; name: string }) => x.nat === 'GER' && x.name === who);
+    c.name = 'Far East rifle divisions';
+    TC().load(JSON.stringify(s)); TC().r2Ship(SHIP);
+    expect(row('corps:inf', 'vet')!.tail).toMatch(/, and Far East rifle divisions are a tenth weaker$/);
+    c.name = '7th Tank Brigade'; c.str = c.full = 0.35;
+    TC().load(JSON.stringify(s)); TC().r2Ship(SHIP);
+    expect(row('corps:inf', 'vet')!.tail).toMatch(/, and 7th Tank Brigade is 29% weaker$/);
+  }, 60_000);
+
   it('stands on the arms that attack and hold, and only where it makes the unit better', () => {
     start('GER');
     expect(board().units.filter((u) => u.needs.some((x) => x.act.startsWith('raise:vet:'))).map((u) => u.key.split('@')[0]).every((k) => ['corps:inf', 'corps:mtn', 'corps:mot', 'corps:arm', 'corps:cav'].includes(k))).toBe(true);

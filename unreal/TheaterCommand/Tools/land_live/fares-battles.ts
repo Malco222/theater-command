@@ -3,7 +3,8 @@
 // the drawn men (nothing here reads them). About a second a battle. Usage, built by fares.sh:
 //   node fares-battles.mjs <out file> <first seed> <last seed> [part parts]
 // A battle is "battle <name> <0 attack, 1 defence>", its units "unit <id> <side> <kind> <team, - none>", then each view
-// "view <t>" and its units "at <id> <side> <state> <heart> <the enemy it fights, -1 none> <met 1 0> <found by its fire 1 0>".
+// "view <t>" and its units "at <id> <side> <state> <heart> <the enemy it fights, -1 none> <met 1 0> <found by its fire 1 0>";
+// "cracks <t>" after the view in which an army comes apart (the rule `cracks`: from then units run for the army's sake).
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRACTICE_GROUNDS, practiceTicket, withTeams } from '../../../../src/battle/land';
@@ -31,8 +32,13 @@ for (let seed = first; seed <= last; seed++) for (let ground = 0; ground < PRACT
   L.header();
   b.drill = null;
   const lines = [`battle ${PRACTICE_GROUNDS[ground]}-${seed}-${me} ${me === 'att' ? 0 : 1}`, ...b.units.map((u) => `unit ${u.id} ${u.side === 'att' ? 0 : 1} ${u.kind} ${u.team ?? '-'}`)];
+  let apart = false;
   for (let next = 0; !b.over && b.t < 900;) {
     b.step();
+    if (!apart && (b as unknown as { events: { what: string }[] }).events.some((e) => e.what === 'land:cracks')) {
+      apart = true;
+      lines.push(`cracks ${b.t.toFixed(2)}`);
+    }
     if (b.t < next) continue;
     next += 1;
     lines.push(`view ${b.t.toFixed(2)}`);

@@ -54,7 +54,7 @@ function flown(withLooks: boolean, costs: Record<string, number>, how: { heat?: 
   eyes().forEach((e, k) => {
     const place = `placed eye 0${k}`;
     line(`Land battle: ${place} from ${e[0].toFixed(1)} s for ${e[1]} s: at ${e[2]}, ${e[3]}, ${e[4].toFixed(1)} m up, looking at ${e[5]}, ${e[6]}`);
-    for (let s = 0; s + 2 <= e[1]; s += 2, slot += 1) {
+    for (let s = 0; s + 2 <= 2 * e[1]; s += 2, slot += 1) { // (a battle second lasts two real ones)
       const set = slot % 2 === 0 ? sets[0] : sets[1 + (Math.floor(slot / 2) % (sets.length - 1))]; // (WholeLook's LookTimeSetOf)
       // (tracks: none on the ground before the armour has crossed)
       const there = set.kinds !== '' && !(how.missing ?? []).includes(set.name) && !(set.name === 'tracks' && e[0] + s < 172);
@@ -124,7 +124,7 @@ describe('which of the new looks is the dear one (speed-lookswith-vin, speed-loo
     list.forEach((e, k) => {
       expect(e).toHaveLength(9);
       if (k > 0) expect(e[0]).toBeGreaterThanOrEqual(list[k - 1][0] + list[k - 1][1] + 6); // (the game hurries between two eyes to within 6 s of the next)
-      expect(Math.floor(e[1] / (2 * 2 * 6))).toBeGreaterThanOrEqual(3);
+      expect(Math.floor((2 * e[1]) / (2 * 2 * 6))).toBeGreaterThanOrEqual(3);
     });
     const last = list[2];
     expect(last[0] + last[1]).toBeLessThanOrEqual(244); // (the last eye of 24 December's noon-vin ended there)

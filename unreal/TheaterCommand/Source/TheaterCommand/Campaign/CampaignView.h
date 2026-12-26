@@ -1114,6 +1114,7 @@ struct FRaiseForceRow
 	FString Key, Id, Name, Why; // Key opens the unit's own card beside the units
 	FString Ready, State, Step; // "Nov to Dec 1939"; now, later, never, out; and of a force under way here, built, step with what is being done
 	FString Less, More, Swap, SwapAct; // the presses that take one away, add one, and put another unit in its place; empty where there is none
+	FString SwapWhen; // "Aug 1940" for another unit that he cannot order today; empty where he can
 	int32 Count = 0, Cost = 0, Turns = 0, Here = 0;
 	bool bOwn = false;
 };
@@ -1740,6 +1741,7 @@ struct FCampaignView
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
 	bool bLabGoals = false; // (release 2, labgoals.ts) his research teams can be given a goal to work toward (the switch as set)
+	bool bAnyWar = false; // (release 2) PEACE TALKS reads every war he fights, not only wars with Japan in them (the rules' peace talks, "Peace talks in every war")
 	bool bAfterWar = false; // (release 2) every country he still fights signs a peace once the war between the alliances is decided (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
@@ -2300,6 +2302,7 @@ struct FGrandNation
 	bool bSmall = false; // a small country whose path is its own to choose
 	TArray<FString> Abilities; // what the country does in its own way, and its special formation, a line each
 	int32 Corps = 0;
+	int32 Divisions = 0, Armies = 0; // counted as the war's first lines count them; no armies from rules that don't say
 	int32 Regions = 0;
 };
 

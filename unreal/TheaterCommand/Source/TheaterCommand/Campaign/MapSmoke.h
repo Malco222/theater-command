@@ -263,6 +263,7 @@ namespace TheaterMapSmoke
 		float Colour[3] = { 0.30f, 0.29f, 0.28f };
 		double Full = 1.0;     // 0 to 1: how much of every second puff is drawn (from far off half of them are enough)
 		uint32_t Seed = 1;
+		double Out = 0.0;      // seconds since the fire went out: what had risen by then drifts on, and no more comes after it
 	};
 	/** A chimney's grey smoke; a wreck's that still smoulders; and burning oil's or a burning store's, black and lit from below. All of one measure: Big is set by who draws them. */
 	inline FPlume Chimney() { FPlume Of; Of.Rise = 3.8; Of.Lean = 3.6; Of.Life = 9.0; Of.Count = 13; Of.Dense = 1.0f; Of.Colour[0] = 0.36f; Of.Colour[1] = 0.345f; Of.Colour[2] = 0.33f; return Of; }
@@ -296,6 +297,7 @@ namespace TheaterMapSmoke
 			const double Second = ((First - K) & 1) != 0 ? Of.Full : 1.0; // (told by the puff, not by its place in the plume: a puff keeps its share as it rises)
 			if (Second < 0.02) { continue; }
 			const double Age = (K + On) / Of.Count; // 0 as it leaves the mouth, 1 when it is gone
+			if (Age * Of.Life < Of.Out) { continue; }
 			const uint32_t Own = Of.Seed * 977u + static_cast<uint32_t>((First - K) & 0x7FFFFFFF);
 			// (fast out of the mouth and slower as it cools; the wind takes it as it slows)
 			const double Up = Of.Rise * Of.Big * (1.0 - std::pow(1.0 - Age, 1.7)), Along = Of.Lean * Of.Big * std::pow(Age, 1.35);

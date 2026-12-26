@@ -54,10 +54,11 @@ describe("the staff's building plan", () => {
     const keeps = Math.round(planKeeps(loadGame(was)!, 'GER') * 100);
     expect([keeps > 0, keeps <= 3000, all[2].cost <= 12000 - keeps]).toEqual([true, true, true]);
     // (The last card is the standing order: every-month-r2.test.ts.)
-    for (const c of all.slice(0, 3)) { expect(c.ok).toBe(true); expect(c.label).toMatch(/^\d+ buildings$/); expect(c.effect).toMatch(/, in \d+ towns: .+ at .+, .+ at .+\./); }
-    expect(all[0].effect).toMatch(/^Up to a quarter of the treasury, in \d+ towns: .+ The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of\.$/);
+    for (const c of all.slice(0, 3)) { expect(c.ok).toBe(true); expect(c.label).toMatch(/^\d+ buildings$/); expect(c.effect).toMatch(/\. .+ at .+: price back (in|within) .+\.$/); expect(c.effect.length).toBeLessThan(230); }
+    // (Two lines of the page each since 26 December 2026, five before: how much, what and where, and when the money is back.)
+    expect(all[0].effect).toMatch(/^Up to a quarter of the treasury\. Market halls at .+: price back in \d+ months\.$/);
     expect(all[1].effect).toMatch(/^Up to half the treasury/);
-    expect(all[2].effect).toContain(`All you can spare, with at least ${keeps.toLocaleString('en-US')} kept in hand, about two months of upkeep and orders, in `);
+    expect(all[2].effect).toContain(`All you can spare, with at least ${keeps.toLocaleString('en-US')} kept in hand, about two months of upkeep and orders. `);
     const s = page().sections.find((x) => x.heading === "THE STAFF'S BUILDING PLAN")!;
     expect(s.rows.map((r) => r.buttons[0].act)).toEqual(all.map((c) => c.act));
     expect(text()).toBe(was);
@@ -73,7 +74,7 @@ describe("the staff's building plan", () => {
       expect(done.ok).toBe(true);
       const count = Number(card.label.split(' ')[0]);
       expect(done.note).toMatch(new RegExp(`^${count} buildings ordered in ${count} towns for ${card.cost.toLocaleString('en-US')}: .+ (and|at) .+\\. ${after.money.toLocaleString('en-US')} is left in the treasury\\. Any of them can be taken back this month\\.$`));
-      expect(card.effect).toContain(done.note.split(': ')[1].split('. ')[0]);
+      expect(card.effect.toLowerCase()).toContain(done.note.split(': ')[1].split('. ')[0].toLowerCase());
       expect(before.money - after.money).toBe(card.cost);
       expect(before.counts.ready - after.counts.ready).toBe(count);
       expect(after.counts.going - before.counts.going).toBe(count);
@@ -85,7 +86,7 @@ describe("the staff's building plan", () => {
       const { best, small } = townsWorth(loadGame(text())!, 'GER', { farms: 0, men: false });
       expect([can, best.length + small]).toEqual([undefined, after.counts.ready]);
       for (const t of board().towns) if (t.going) act(t.going.act);
-      expect((TC().view() as { todo: { t: string; tip: string }[] }).todo.some((t) => /WORTH BUILDING IN$/.test(t.t) || /towns are worth building in/.test(t.tip))).toBe(true);
+      expect((TC().view() as { todo: { t: string; tip: string }[] }).todo.some((t) => /^YOU CAN PAY FOR/.test(t.t) || /you can pay for \d+ buildings/.test(t.tip))).toBe(true);
     }
   });
 

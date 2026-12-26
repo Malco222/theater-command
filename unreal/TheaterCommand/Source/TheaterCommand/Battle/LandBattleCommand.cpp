@@ -2168,9 +2168,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 	else if (Word == TEXT("pursue") || Word == TEXT("endbattle"))
 	{
 		const bool bHisAsk = S.AfterUp > 0.5, bHisRun = S.Rec.After == 2 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
-		if (S.Rec.bLive && !S.Rec.bOver && S.AfterSent == 0 && (bHisAsk || (bHisRun && Word == TEXT("endbattle"))))
+		// (or his whole army falls back: the rest of its way out is fought without him)
+		const bool bHisBack = S.Rec.After == 0 && S.Rec.Me >= 0 && G.bAllBack;
+		if (S.Rec.bLive && !S.Rec.bOver && S.AfterSent == 0 && (bHisAsk || ((bHisRun || bHisBack) && Word == TEXT("endbattle"))))
 		{
-			S.AfterSent = S.Rec.After;
+			S.AfterSent = bHisBack ? 3 : S.Rec.After;
 			S.AfterUp = 0.0;
 			OrderLive(FString(Word == TEXT("pursue") ? TEXT("{\"do\":\"land:pursue\"}") : TEXT("{\"do\":\"land:end\"}")));
 			if (S.Speed <= 0.0)
@@ -2211,7 +2213,8 @@ void ALandBattle::GeneralDo(const FString& Word)
 			Clip.Clear();
 			G.bBox = G.bLine = G.bCarry = G.bSmoke = G.bGapAt = false;
 			OrderLive(TEXT("{\"do\":\"land:fallBack\"}"));
-			Say("YOUR WHOLE ARMY FALLS BACK: THE BATTLE ENDS WHEN THE LAST UNIT IS BEHIND THE GROUND IT STARTED FROM");
+			// (the plainer screen says under its title when the battle ends, for as long as they are on their way)
+			Say(FLandLive::RuleNow(TEXT("clearhud")) ? "YOUR WHOLE ARMY FALLS BACK" : "YOUR WHOLE ARMY FALLS BACK: THE BATTLE ENDS WHEN THE LAST UNIT IS BEHIND THE GROUND IT STARTED FROM");
 		}
 	}
 	else if (Word == TEXT("drawup") || Word.StartsWith(TEXT("drawup:")))

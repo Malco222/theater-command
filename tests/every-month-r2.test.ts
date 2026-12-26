@@ -73,7 +73,7 @@ describe('the building plan, said once', () => {
     open(rich);
     // (with his reserves on the road and his towns repaired the row stands by itself)
     for (const a of ['moves:send', 'repair:all']) expect(act(a).ok).toBe(true);
-    expect(row(/WORTH BUILDING IN/)!.tip).toContain('Your staff can see to this every month: say so once on YOUR STAFF.');
+    expect(row(/^YOU CAN PAY FOR/)!.tip).toContain('Your staff can see to this every month: say so once on YOUR STAFF.');
     const card = planOf()!.more.at(-1)!, g0 = game(), spare = (g0.nations.SOV.pp - planKeeps(g0, 'SOV')) * 100;
     expect(card.act).toBe('home:plan:every');
     expect(card.label).toMatch(/^\d+ buildings, and so every month$/);
@@ -83,7 +83,7 @@ describe('the building plan, said once', () => {
     expect(said.note).toMatch(/^From now on your towns are built up as each month opens, with up to half of what you can spare\. \d+ buildings ordered in /);
     const g1 = game(), n = built(g1).length;
     expect(`${n} buildings, and so every month`).toBe(card.label);
-    expect(row(/WORTH BUILDING IN/)).toBeUndefined();
+    expect(row(/^YOU CAN PAY FOR/)).toBeUndefined();
     expect(planOf()!.more.some((b) => b.act === 'home:plan:every')).toBe(false);
     TC().endMonth();
     const g2 = game();
@@ -93,7 +93,7 @@ describe('the building plan, said once', () => {
     // (the lines a run of quiet months leaves him with read the same sentence)
     expect(spentOf(told()[0])!.sum).toBe(Math.round(built(g2).reduce((t, b) => t + b.cost, 0) * 100));
     expect(g2.nations.SOV.pp).toBeGreaterThanOrEqual(planKeeps(g2, 'SOV') - 1e-6);
-    expect(row(/WORTH BUILDING IN/)).toBeUndefined();
+    expect(row(/^YOU CAN PAY FOR/)).toBeUndefined();
     expect(act('home:plan:stop').ok).toBe(true);
     TC().endMonth();
     expect(built(game())).toEqual([]);
