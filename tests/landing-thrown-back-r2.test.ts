@@ -40,7 +40,9 @@ describe("Canada's landing in Jutland, May 1941", () => {
   it('has its reason on the list, and what money can do for it', () => {
     load(CANADA);
     const tip = row(/^YOUR LANDING IS TOO WEAK$/)!.tip;
-    expect(tip.startsWith(`Three corps stand in the West Country for your landing in Jutland. ${THROWN} Your crossing to Jutland could use troopships (MOVE THE ARMY). `)).toBe(true);
+    // (Between the two, since the same night: that no other shore is better, and what would change it.)
+    expect(tip.startsWith(`Three corps stand in the West Country for your landing in Jutland. ${THROWN} Your staff sees no better shore this month. What would change that: `)).toBe(true);
+    expect(tip).toContain(' Your crossing to Jutland could use troopships (MOVE THE ARMY). ');
     // (With nothing in the treasury there is nothing it could use.)
     load(CANADA, (g) => { g.nations.CAN.pp = 0; });
     expect(row(/^YOUR LANDING IS TOO WEAK$/)!.tip).not.toContain('could use');
