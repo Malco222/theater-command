@@ -1784,7 +1784,69 @@ def build_land_crowd_or_tell():
             unreal.log_error("Theater Command: and the half-built M_LandCrowd could not be removed:\n" + traceback.format_exc())
 
 
+def _map_sky_text(full):
+    """The text of the Custom node that lays the weather over the campaign map: Campaign/MapSkyInk.inl, its words turned into the
+    shader's, and the glue that hands it one point (Tools/map_sky compiles it in the cloud). full: with mist and rain."""
+    ink = _shader_words("../Campaign/MapSkyInk.inl").replace("SK_BRANCH if (", "[branch] if (").replace("SK_GIVEN(Weather)", "Weather, WeatherSampler")
+    if "SK_" in ink.split("struct MapSkyFns", 1)[1]:
+        raise RuntimeError("Campaign/MapSkyInk.inl holds a word that _map_sky_text does not know")
+    # (the slopes with the bias that the engine gives every picture it reads itself; the world's X is north and its Y east)
+    return ink + """
+// (the glue: one point of the map)
+MapSkyFns Sk;
+float SkSharp = exp2(View.MaterialTextureMipBias);
+float2 SkStep = float2(SkyEye.y, SkyEye.x);
+""" + ("""float2 SkPixel = View.ViewSizeAndInvSize.zw * SkSharp;
+return Sk.Over(SkyC, SkyRead.x * SkyOn, SkyRead.y * SkyOn, SkyView, 1.0f, SkyAt, ddx(SkStep) * SkSharp, ddy(SkStep) * SkSharp, SkyTravel, SkyScreen, SkPixel,
+	SkyShadeDim, SkyDrain, SkyCast, SkyDim, SkyMist, SkyMists, SkyPuffs, SkyPuff, SkySheets, SkySheet, RainTiles, RainFall, SkyRainInk, SkyRain, Weather, WeatherSampler);
+""" if full else """return Sk.Over(SkyC, SkyRead.x * SkyOn, SkyRead.y * SkyOn, SkyView, 0.0f, SkyAt, ddx(SkStep) * SkSharp, ddy(SkStep) * SkSharp, SkyTravel, float2(0.0f, 0.0f), float2(0.0f, 0.0f),
+	SkyShadeDim, SkyDrain, SkyCast, SkyDim, float3(0.0f, 0.0f, 0.0f), 0.0f, SkyPuffs, SkyPuff, SkySheets, SkySheet, float4(0.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 0.0f),
+	float3(0.0f, 0.0f, 0.0f), 0.0f, Weather, WeatherSampler);
+""")
+
+
+# The weather's own numbers, as they are made (UpdateSky in CampaignMapActor.cpp sets them); the second table is that of the mist and
+# the rain, which only the ground and the sea wear.
+SKY_NUMBERS = {"SkyOn": 0.0, "SkyView": 0.0, "SkyTravel": 0.0, "SkyShadeDim": 0.72, "SkyDrain": 0.32, "SkyCast": (0.89, 0.977, 1.117, 1.0), "SkyDim": 0.57,
+               "SkyPuffs": 0.12, "SkyPuff": (0.871, 0.896, 0.93, 1.0), "SkySheets": 0.095, "SkySheet": (0.617, 0.658, 0.73, 1.0)}
+SKY_FALLING = {"SkyMist": (0.617, 0.658, 0.701, 1.0), "SkyMists": 0.02, "RainTiles": (3.125, 1.953, 0.0, 0.0), "RainFall": (0.0, 0.0, 0.0, 0.0),
+               "SkyRainInk": (0.776, 0.823, 0.888, 1.0), "SkyRain": 0.2}
+
+
 def sky_over(m, c, place, x, y, full=True):
+    """The weather over the campaign map: sky_in_nodes' picture, sum for sum, worked out only where there is weather
+    (Campaign/MapSkyInk.inl; Brian, 25 December 2026: "i dont want to compromise the graphics but finding ways to make it run
+    smoother"). A material's nodes are all worked out at every point it covers; the text of a Custom node steps over what is behind an
+    "if". So where the sky is clear, one picture is read and that is all.
+
+    With TC_SKY_NODES set the nodes themselves are laid: for the cloud's tools that work a graph out as numbers, and for
+    Tools/map_sky, which lays the two beside each other. Whoever changes the weather's look changes both."""
+    import os
+    if os.environ.get("TC_SKY_NODES"):
+        return sky_in_nodes(m, c, place, x, y, full)
+    MASK = unreal.MaterialExpressionComponentMask
+    east = node_from(m, MASK, place, x, y, r=False, g=True, b=False, a=False)
+    north = node_from(m, MASK, place, x, y + 120, r=True, g=False, b=False, a=False)
+    frame = vector(m, "SkyFrame", (0.0, 0.0, 0.0, 0.0), x, y + 260)
+    sky = picture(m, "Sky", pair(m, plus(m, times(m, east, (frame, "R"), x + 200, y), (frame, "G"), x + 350, y),
+                                 plus(m, times(m, north, (frame, "B"), x + 200, y + 120), (frame, "A"), x + 350, y + 120), x + 500, y), x + 650, y, numbers=True)
+    # (Where the point lies as plain numbers, for a Custom node takes no more: the world's own hold more places. In turns after which
+    # both of the weather's pictures begin again, so that no turn's end is seen however wide the world.)
+    turns = pair(m, one_in(m, unreal.MaterialExpressionFrac, times(m, east, 1.0 / 327600.0, x + 200, y + 400), x + 350, y + 400),
+                 one_in(m, unreal.MaterialExpressionFrac, times(m, north, 1.0 / 1800.0, x + 200, y + 520), x + 350, y + 520), x + 500, y + 450)
+    shapes = stand_in(True)
+    pins = {"SkyC": c, "SkyRead": sky, "SkyAt": turns, "SkyEye": eye_relative(m, x + 200, y + 700)}
+    if full:
+        pins["SkyScreen"] = node(m, unreal.MaterialExpressionScreenPosition, x + 200, y + 850)
+    for k, (name, value) in enumerate({**SKY_NUMBERS, **(SKY_FALLING if full else {})}.items()):
+        # (a parameter's own first output is its three colours: the rain's four numbers are taken whole)
+        pins[name] = scalar(m, name, value, x + 650, y + 400 + 130 * k) if isinstance(value, float) else \
+            (vector(m, name, value, x + 650, y + 400 + 130 * k), "RGBA" if name.startswith("Rain") else "")
+    pins["Weather"] = node(m, unreal.MaterialExpressionTextureObjectParameter, x + 200, y + 1000, parameter_name="Weather", texture=shapes, sampler_type=sampler_for(shapes))
+    return custom(m, x + 1100, y, "MapSky", _map_sky_text(full), pins, ())
+
+
+def sky_in_nodes(m, c, place, x, y, full=True):
     """THE WEATHER'S SKY (Brian, 16 November 2026: "weather and cloud cover would be interesting parts to. if the
     weather is bad then you cant do bombing raids and airplanes are grounded"; ruling 127; the art director's
     weather-sky brief). Each month every weather zone is clear, in cloud, or closed. Most of the time he sees only
