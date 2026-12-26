@@ -46,11 +46,11 @@ assert len(images) == (0 if touch else 4 if burst or sea else 3 if veil else 2) 
 
 body = "#define Texture2DSampleGrad(Tex, How, UV, DDX, DDY) Tex.SampleGrad(How, UV, DDX, DDY)\n"
 body += "".join(f"Texture2D T{n} : register(t{k}); SamplerState S{n} : register(s{k});\n" for k, n in enumerate(images))
-args = [f"Texture2D {n}, SamplerState {n}Sampler" if n in images else f"{kind[n]} {n}" for n in names] + ([] if touch else ["inout float Seen"])
+args = [f"Texture2D {n}, SamplerState {n}Sampler" if n in images else f"{kind[n]} {n}" for n in names] + ([] if touch else ["inout float Seen", "inout float Quick"] if veil else ["inout float Seen"])
 body += ("float" if touch else "float3") + " Custom(" + ", ".join(args) + ")\n{\n" + text + "\n}\n"
 given = [f"nointerpolation {kind[n]} G{n} : TEXCOORD{k}" if n in ("Shows", "Light", "Wear") else f"{kind[n]} G{n} : TEXCOORD{k}" for k, n in enumerate(numbers)]
 call = ", ".join(f"T{n}, S{n}" if n in images else "G" + n for n in names)
-body += "float4 main(float4 Place : SV_Position, " + ", ".join(given) + ") : SV_Target0\n" + ("{ return Custom(" + call + "); }\n" if touch else "{ float Seen = 0; float3 Is = Custom(" + call + ", Seen); return float4(Is, Seen); }\n")
+body += "float4 main(float4 Place : SV_Position, " + ", ".join(given) + ") : SV_Target0\n" + ("{ return Custom(" + call + "); }\n" if touch else "{ float Seen = 0; float Quick = 1; float3 Is = Custom(" + call + (", Seen, Quick" if veil else ", Seen") + "); return float4(Is, Seen * saturate(Quick)); }\n")
 with tempfile.TemporaryDirectory() as folder:
     path = os.path.join(folder, "look.frag")
     open(path, "w").write(body)

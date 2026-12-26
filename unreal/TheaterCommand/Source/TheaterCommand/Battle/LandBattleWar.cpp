@@ -13,12 +13,21 @@
 // show these very cards. No shadow, no custom depth, no light of their own, no collision. "LandFarWar" is laid again some
 // twenty times a second (its smoke climbs a few metres a second, kilometres off), "LandBanks" each frame there is one.
 //
+// And a third trial word, off until he has seen it too (26 December 2026: "make it more realistic, and dramatic battles"):
+//
+//   fieldfires   ripe corn and dry grass that catch fire round a burning vehicle or from a shell, and creep off with the
+//                wind (Battle/LandGrassFire). The flames and their smoke are cards of LandVeil's in one mesh, "LandFieldFires",
+//                hung as the first is lit and gone when the last is out; the ground they leave is a skin on the field's own
+//                paint, a mesh a patch of 32 m, and nothing stands on it any more. It hurts nobody, and keeps away from men.
+//
 // "-TheaterLandWar=sight,size,smoke" tries other numbers: how far one sees (times the day's own, 1), how big the war round
 // the field is (0 a skirmish to 1 two corps; under 0 the battle's own size), and how much smoke gathers (times, 1).
 
 #include "Battle/LandBattle.h"
 
 #include "Battle/LandBattleState.h"
+#include "Battle/LandCarpet.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandScape.h"
 #include "Battle/LandVeil.h"
 #include "Campaign/TheaterSpeed.h"
@@ -51,6 +60,14 @@ namespace LandWar
 	constexpr double WreckGives = 0.05, WreckLasts = 240.0;
 	/** The smallest gun whose own smoke is told, mm, and its share of the shell's. */
 	constexpr double GunFrom = 37.0, GunGives = 0.25;
+	/** A burning field's smoke at each of its feet: a 105 mm shell's share a second of life, and how black. */
+	constexpr double FieldGives = 0.02, FieldBlack = 0.25;
+	/** Burning fields, real seconds: how often they are told where the men are, how often the grass squares that burnt off
+	 * are laid again, how often a patch of black ground is, and how many rows of a new patch are asked for in a frame. */
+	constexpr double MenEvery = 0.25, BaredEvery = 0.8, SkinEvery = 0.12;
+	/** Their flames and smoke are laid again so often: every second frame of sixty, every frame of thirty. */
+	constexpr double FlamesEvery = 0.028;
+	constexpr int SkinRows = 4;
 
 	/** One mesh's points as Unreal takes them, kept from frame to frame. */
 	struct FLaid
@@ -61,6 +78,20 @@ namespace LandWar
 		TArray<FColor> Inks;
 	};
 }
+
+struct FLandFieldsAfire
+{
+	LandWar::FLaid Laid;
+	LandVeil::View View;
+	std::vector<LandVeil::Card> Cards;
+	std::vector<LandGrassFire::Spot> Men;
+	std::vector<LandGrassFire::Fires::Foot> Smokes;
+	/** The vehicles whose fire got into a field, or that burnt out on bare ground: nobody asks for them again. */
+	std::vector<uint8_t> Asked;
+	double LifeWas = 0.0, Clock = 0.0, KeptAt = -1.0, BaredAt = -1.0, SkinAt = -1.0, FlamesAt = -1.0;
+	int Told = 0;
+	bool bShown = false;
+};
 
 struct FLandWarRound
 {
@@ -147,6 +178,12 @@ namespace LandWar
 		Mesh->UpdateMeshSection(0, L.At, TArray<FVector>(), L.Spot, L.Shows, L.Light, L.Wear, L.Inks, TArray<FProcMeshTangent>());
 	}
 
+	/** How far one sees in this battle's haze, metres (HazeLaid: its density at the field's ground). */
+	static double SightIn(double HazeLaid, double Times)
+	{
+		return FMath::Clamp(SightInAir * AirDensity / FMath::Max(HazeLaid, 1e-5) * Times, 300.0, 20000.0);
+	}
+
 	static double GroundOf(const void* Of, double X, double Y)
 	{
 		return static_cast<const LandField::Ground*>(Of)->HeightAt(X, Y);
@@ -207,7 +244,7 @@ void ALandBattle::MakeWar()
 	W.View.SunX = TowardSun.Y;
 	W.View.SunY = TowardSun.X;
 	W.View.SunZ = TowardSun.Z;
-	W.View.Sight = FMath::Clamp(LandWar::SightInAir * LandWar::AirDensity / FMath::Max(HazeLaid, 1e-5) * SightTimes, 300.0, 20000.0);
+	W.View.Sight = LandWar::SightIn(HazeLaid, SightTimes);
 	const LandField::Ground* Lies = S.Field.get();
 	const double WindX = S.Rec.Weather.bWind ? S.Rec.Weather.WindX : 2.6, WindY = S.Rec.Weather.bWind ? S.Rec.Weather.WindY : 1.2; // (as the effects kit's smoke drifts: MakeFall)
 	W.View.X = 0.5 * S.Rec.Ground.W;
@@ -326,5 +363,206 @@ void ALandBattle::DrawWar(const FVector& EyeWorld, float RealSeconds)
 				Fog->SetFogDensity(static_cast<float>(Laid.Value * Haze));
 			}
 		}
+	}
+}
+
+void ALandBattle::MakeFields()
+{
+	// (a battle before this one on the same actor: what it left goes)
+	if (FieldFiresMesh)
+	{
+		FieldFiresMesh->DestroyComponent();
+		FieldFiresMesh = nullptr;
+	}
+	for (TObjectPtr<UProceduralMeshComponent>& Old : BurntMeshes)
+	{
+		if (Old)
+		{
+			Old->DestroyComponent();
+		}
+	}
+	BurntMeshes.Reset();
+	FieldsAfire.Reset();
+	if (!State.IsValid() || !State->Field)
+	{
+		return;
+	}
+	FLandBattleState& S = *State;
+	S.Fires.reset();
+	if (!LandWar::Asked(TEXT("fieldfires")))
+	{
+		return;
+	}
+	UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandVeil.M_LandVeil"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Paint)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle look: M_LandVeil is missing (run Tools/build_content.sh): no field burns."));
+		return;
+	}
+	const LandField::Ground* Lies = S.Field.get();
+	const LandCrater::Field* Holes = &S.Holes;
+	LandGrassFire::Settings F;
+	F.Wide = S.Rec.Ground.W;
+	F.Deep = S.Rec.Ground.H;
+	F.WindX = S.Rec.Weather.bWind ? S.Rec.Weather.WindX : 2.6; // (as the effects kit's smoke drifts)
+	F.WindY = S.Rec.Weather.bWind ? S.Rec.Weather.WindY : 1.2;
+	F.Seed = static_cast<uint32_t>(S.Rec.Seed);
+	F.Grows = LandGrassFire::GrowsOn(*Lies, S.Weather.Kind != WeatherFall::Kind::None);
+	F.Ground = [Lies](double X, double Y) { return Lies->DrawnZ(X, Y); };
+	F.Top = [Lies, Holes](double X, double Y)
+	{
+		// (over the soil that older holes threw out: under it, it would show as a ring of unburnt straw)
+		const double On = Lies->DrawnZ(X, Y);
+		double Z = 0.0;
+		return !Holes->InCut(X, Y) && Holes->TopAt(X, Y, Z) ? FMath::Max(Z, On) : On;
+	};
+	F.Shown = [Lies](double X, double Y) { return Lies->ShownAt(X, Y); };
+	F.Dug = [Holes](double X, double Y) { return Holes->InCut(X, Y); };
+	S.Fires = std::make_unique<LandGrassFire::Fires>();
+	S.Fires->Begin(F);
+	S.Fires->Ready();
+	FieldsAfire = MakeShared<FLandFieldsAfire>();
+	FLandFieldsAfire& A = *FieldsAfire;
+	A.LifeWas = S.Lived;
+	A.View.SunX = TowardSun.Y;
+	A.View.SunY = TowardSun.X;
+	A.View.SunZ = TowardSun.Z;
+	A.View.Sight = LandWar::SightIn(HazeLaid, 1.0);
+	UMaterialInstanceDynamic* Ink = UMaterialInstanceDynamic::Create(Paint, this);
+	Ink->SetVectorParameterValue(TEXT("Haze"), FallInk);
+	// (the mesh hung now, with nothing in it, and hidden: no hitch at the moment the first field catches)
+	LandVeil::LayCards(A.Cards, LandGrassFire::Fires::MostCards, A.View, A.Laid.Points);
+	FieldFiresMesh = LandWar::Hang(this, Root, TEXT("LandFieldFires"), 0, Ink, A.Laid, UnitsPerMetre); // (in front of the banks; among the effects kit's own)
+	FieldFiresMesh->SetVisibility(false);
+	UE_LOG(LogTheater, Display, TEXT("Land battle look: ripe corn and dry grass can catch fire (\"fieldfires\"): %d fires at the most, %d of them from shells."), LandGrassFire::Fires::MostFires, LandGrassFire::Fires::FromShells);
+}
+
+void ALandBattle::DrawFields(const FVector& EyeWorld, float RealSeconds)
+{
+	if (!FieldsAfire.IsValid() || !State.IsValid() || !State->Fires || !State->Field)
+	{
+		return;
+	}
+	TRACE_CPUPROFILER_EVENT_SCOPE(Land_Fields);
+	THEATER_SPEED_SCOPE(LandFields);
+	FLandBattleState& S = *State;
+	FLandFieldsAfire& A = *FieldsAfire;
+	LandGrassFire::Fires& Fires = *S.Fires;
+	A.Clock += RealSeconds;
+	const double Step = FMath::Clamp(S.Lived - A.LifeWas, 0.0, 10.0);
+	A.LifeWas = S.Lived;
+	// Where everybody is: only while something burns or is about to, for no field burns where a man lies.
+	const bool bRoom = Fires.Lit() < LandGrassFire::Fires::MostFires;
+	const bool bKeep = S.Men && A.Clock >= A.KeptAt + LandWar::MenEvery;
+	auto KeepMen = [&]()
+	{
+		A.KeptAt = A.Clock;
+		A.Men.clear();
+		for (int Man = 0; Man < S.Men->Count(); ++Man)
+		{
+			if (S.Men->Visible(Man))
+			{
+				const LandMen::Xform& At = S.Men->WorldFrame(Man);
+				A.Men.push_back({ static_cast<double>(At.T[0]), static_cast<double>(At.T[1]) });
+			}
+		}
+		Fires.Keep(A.Men);
+	};
+	bool bKept = false;
+	if (bKeep && Fires.Alive())
+	{
+		KeepMen();
+		bKept = true;
+	}
+	if (bRoom && Step > 0.0)
+	{
+		// A shell that falls in dry corn, one in many; a phosphorus round or a burning bomb, one in a few.
+		for (const LandPlay::Effect& E : S.Fx)
+		{
+			const bool bShell = E.Kind == LandPlay::FxKind::Shell || E.Kind == LandPlay::FxKind::Size;
+			const bool bBurning = E.Kind == LandPlay::FxKind::Screen && (E.Name == "wp" || E.Name == "canister");
+			if ((bShell && !E.bArmour) || bBurning)
+			{
+				Fires.FromShell(E.At.X, E.At.Y, E.CalibreMm, bBurning);
+			}
+		}
+		if (S.Armour)
+		{
+			const std::vector<LandKit::Vehicle>& All = S.Armour->Vehicles();
+			A.Asked.resize(All.size(), 0);
+			for (size_t K = 0; K < All.size(); ++K)
+			{
+				const LandKit::Vehicle& V = All[K];
+				if (A.Asked[K] || V.BurnFrom < 0.0 || S.Battle < V.BurnFrom + LandGrassFire::Fires::WreckAfter(static_cast<int>(K)))
+				{
+					continue;
+				}
+				if (!bKept && S.Men)
+				{
+					if (!bKeep)
+					{
+						break; // (asked again when the men's places are told: a quarter second at the most)
+					}
+					KeepMen();
+					bKept = true;
+				}
+				A.Asked[K] = Fires.FromWreck(V.Root.At.X, V.Root.At.Y, V.Look().Long) || S.Battle > V.BurnFrom + LandGrassFire::Fires::WreckTries;
+			}
+		}
+	}
+	if (Step > 0.0)
+	{
+		Fires.Step(Step);
+	}
+	for (; A.Told < Fires.Lit(); ++A.Told)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle look: a field has caught fire at %.0f, %.0f (%.1f s of the battle; %d so far)"), Fires.LitAt(A.Told).X, Fires.LitAt(A.Told).Y, S.Battle, A.Told + 1);
+	}
+	if (Fires.Lit() == 0)
+	{
+		return;
+	}
+	// The grass and corn that burnt off, taken from what stands round the eye.
+	if (Carpet.IsValid() && A.Clock >= A.BaredAt + LandWar::BaredEvery)
+	{
+		A.BaredAt = A.Clock;
+		for (const LandGrassFire::Spot& At : Fires.TakeBared())
+		{
+			Carpet->Mark(At.X, At.Y, 0.71 * LandGrassFire::Fires::BaredSide);
+		}
+	}
+	// The black ground, a patch at a time.
+	const bool bSkin = A.Clock >= A.SkinAt + LandWar::SkinEvery;
+	for (const int Patch : Fires.TakeChanged(bSkin ? 1 : 0, LandWar::SkinRows))
+	{
+		A.SkinAt = A.Clock;
+		SendBurnt(Patch);
+	}
+	// The flames and their smoke.
+	const bool bAny = Fires.Alive();
+	if (bAny && (S.Pose.bCut || S.bEyeSwitched || !A.bShown || A.Clock >= A.FlamesAt + LandWar::FlamesEvery))
+	{
+		A.FlamesAt = A.Clock;
+		A.View.X = EyeWorld.Y / UnitsPerMetre;
+		A.View.Y = EyeWorld.X / UnitsPerMetre;
+		A.View.Z = EyeWorld.Z / UnitsPerMetre;
+		A.View.Lens = S.Pose.Fov;
+		Fires.Cards(A.View, A.Cards);
+		LandVeil::LayCards(A.Cards, LandGrassFire::Fires::MostCards, A.View, A.Laid.Points);
+		LandWar::Send(FieldFiresMesh, A.Laid, UnitsPerMetre);
+	}
+	// (and what they give to the smoke over the fight, "battlesmoke")
+	if (bAny && Step > 0.0 && War.IsValid() && War->bBanks)
+	{
+		Fires.Smokes(A.Smokes);
+		for (const LandGrassFire::Fires::Foot& At : A.Smokes)
+		{
+			War->Pall.Add(At.X, At.Y, War->SmokeTimes * LandWar::FieldGives * At.Strong * Step, LandWar::FieldBlack);
+		}
+	}
+	if (bAny != A.bShown && FieldFiresMesh)
+	{
+		A.bShown = bAny;
+		FieldFiresMesh->SetVisibility(bAny);
 	}
 }

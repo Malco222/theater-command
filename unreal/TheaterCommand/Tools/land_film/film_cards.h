@@ -7,6 +7,7 @@
 // Write a .cpp of your own with these two functions and hand it to run.sh (HOOKS=my_hooks.cpp); film_hooks.cpp is the
 // one used without it, and does nothing.
 
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandPall.h"
 
 #include <string>
@@ -54,6 +55,8 @@ namespace LandFilm
 		double Alpha = 0.3;               // at its middle, 0 to 1
 		double Contact = 0.5;             // metres over which it thins out before what is behind it (its softness on the ground)
 		double Foot = 0.0;                // the share of its height over which it thins out downward, from its lower edge up (0 not)
+		double Tips = 0.0;                // the share of its height over which it thins out upward, from its upper edge down (0 not)
+		double From = 0.0, To = 1.0;      // how much of its picture it shows, from so far down to so far down
 		double NearGone = 0.6, NearWhole = 4.0; // metres from the lens: gone and whole
 		bool bHaze = true;
 
@@ -81,6 +84,7 @@ namespace LandFilm
 		double Dark = 0.0;                // 0 day, 1 night
 		double FieldWide = 3000.0, FieldDeep = 2000.0;
 		std::string Battle;               // the recording's name
+		const LandGrassFire::Fires* Fields = nullptr; // the corn and grass that burn (Battle/LandGrassFire); none: the row is off
 		const LandPall::Pall* Pall = nullptr; // what the fight's smoke has left lying over the field (Battle/LandPall)
 		double (*GroundAt)(double X, double Y) = nullptr; // the ground's height
 	};

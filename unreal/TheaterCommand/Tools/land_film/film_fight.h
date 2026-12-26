@@ -6,9 +6,11 @@
 //
 // Included by land_film.cpp after film_units.h.
 
+#include "Battle/LandHands.h"
 #include "Battle/Fates.h"
 #include "Battle/LandBurn.h"
 #include "Battle/LandDay.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandPall.h"
 #include "Battle/LandPlay.h"
 #include "Battle/LandSight.h"
@@ -99,6 +101,11 @@ namespace LandFilm
 		std::vector<std::array<double, 3>> NewHoles; // (torn since the last frame: where, how far)
 		double Wind[2] = { 2.6, 1.2 };
 		size_t Shells = 0, Shot = 0;
+		LandGrassFire::Fires Fires; // (the corn and grass that burn: the row "fieldfires")
+		bool bFieldFires = false;
+		double KeptAt = -1.0;
+		std::vector<uint8_t> LitBy;
+		int Told = 0;
 		LandPall::Pall Pall; // (what the fight's smoke leaves lying over the field: the row "battlesmoke"; its hooks draw it)
 
 		struct TeamGun
@@ -112,8 +119,25 @@ namespace LandFilm
 		std::vector<std::unique_ptr<LandKit::Model>> TeamModels;
 		std::map<std::string, int> TeamKindOf;
 		std::vector<int> TeamOf, VehicleOf, ManOf;
+		/** The guns whose crews' hands do the work (the game's row "crewhands", LandBattle.cpp's WorkCrews). */
+		struct CrewGun
+		{
+			int Vehicle = -1;
+			LandHands::ServedGun Served;
+		};
+		std::vector<CrewGun> CrewGuns;
+		std::vector<float> ShellAt, ShellN;
+		std::vector<uint8_t> ShellRgb;
+		std::vector<uint32_t> ShellTri;
 
-		static double GroundAt(void* Me, double X, double Y) { return static_cast<Fight*>(Me)->G->HeightAt(X, Y); }
+		static double GroundAt(void* Me, double X, double Y)
+		{
+			const LandField::Ground& Gr = *static_cast<Fight*>(Me)->G;
+			double Z = Gr.HeightAt(X, Y);
+			bool bIn = false;
+			if (const LandTrench::Works* W = Gr.Trenches()) W->StandsAt(X, Y, Z, bIn);
+			return Z;
+		}
 
 		bool Load(const std::string& RecPath, std::string& Why)
 		{
@@ -153,10 +177,15 @@ namespace LandFilm
 				Why = "LAND_FIELD_HOLES is not set (run.sh sets it to nothing)";
 				return false;
 			}
+			// (begun again, none torn yet: soil thrown over burnt ground is black at its thin edge)
+			Holes->Holes.Begin([G0 = G.get()](double X, double Y) { return G0->HeightAt(X, Y); }, 1, [this](double X, double Y) { return Fires.Inked(X, Y, G->ColourAt(X, Y)); });
+			if (const LandTrench::Works* Dug = G->Trenches()) Holes->Holes.Trench = [Dug](double X, double Y, double& Z, bool& bIn) { return Dug->StandsAt(X, Y, Z, bIn); };
 			Holes->Holes.bVariety = true; // (the row "craters", on in the game)
+			Holes->Holes.Bank = [G0 = G.get()](double X, double Y) { return G0->BankRise(X, Y); };
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Holes->Holes.bLoose = ("," + std::string(V) + ",").find(",loosesoil,") != std::string::npos;
 			const LandField::Ground* Gp = G.get();
-			Ruts.Begin([Gp](double X, double Y) { return Gp->HeightAt(X, Y); }, [Gp](double X, double Y) { return Gp->ColourAt(X, Y); }, LandCrater::Ruts::KindOn(*G));
+			Ruts.Drawn = [Gp](double X, double Y) { return Gp->DrawnZ(X, Y); };
+			Ruts.Begin([Gp](double X, double Y) { return Gp->HeightAt(X, Y); }, [this](double X, double Y) { return Fires.Inked(X, Y, G->ShownAt(X, Y)); }, LandCrater::Ruts::KindOn(*G));
 			Ruts.Snow = G->SnowLying();
 			Ruts.bPrints = true;
 			Ruts.DugAt = [this](double X, double Y) { return Holes->Holes.InCut(X, Y); };
@@ -176,6 +205,7 @@ namespace LandFilm
 			for (size_t T = 0; T < Rec.Tracks.size(); ++T)
 				if (VehicleOf[T] < 0) ManOf[T] = Men->Find(Rec.Tracks[T].Block, Rec.Tracks[T].K, Rec.Tracks[T].J);
 			MakeTeams();
+			MakeGunCrews();
 			MakeWorld();
 			if (!Replay.Begin(Rec, World))
 			{
@@ -194,6 +224,7 @@ namespace LandFilm
 			Men->SetEye(V.Eye.X, V.Eye.Y, V.Eye.Z, 1.0);
 			Men->Update(T);
 			StepTeams(Dt * Life);
+			WorkCrews(Dt * Life);
 			Fx.clear();
 			Noise.clear();
 			Lost.clear();
@@ -206,6 +237,7 @@ namespace LandFilm
 			}
 			Pall.Step(Dt * Life);
 			Dig();
+			BurnFields(Dt * Life);
 			ArmourEvents();
 			Dust();
 			for (const LandKit::Vehicle& Vh : Kit.Vehicles())
@@ -219,7 +251,7 @@ namespace LandFilm
 				if (!Vh.bMoving && Width < LandCrater::Ruts::TrackLeast) continue;
 				Ruts.EyeX = V.Eye.X;
 				Ruts.EyeY = V.Eye.Y;
-				Ruts.Drive(Vh.Index, Vh.TreadLeft.X, Vh.TreadLeft.Y, Vh.TreadRight.X, Vh.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(Vh.Look().Name, Vh.Look().Kind));
+				Ruts.Drive(Vh.Index, Vh.TreadLeft.X, Vh.TreadLeft.Y, Vh.TreadRight.X, Vh.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(Vh.Look().Name, Vh.Look().Kind), Vh.TreadBehind);
 			}
 			Puffs = Core.Draw(T * Life, LensOf(V, WideOut));
 		}
@@ -264,7 +296,7 @@ namespace LandFilm
 			ClLaid = Laid;
 			Clutter.clear();
 			for (const LandField::Placed& P : Every)
-				if (!Holes->Holes.Bare(P.X, P.Y) && !Ruts.Flat(P.X, P.Y)) Clutter.push_back(P);
+				if (!Holes->Holes.Bare(P.X, P.Y) && !Ruts.Flat(P.X, P.Y) && !Fires.Bare(P.X, P.Y)) Clutter.push_back(P);
 			return Clutter;
 		}
 
@@ -274,6 +306,7 @@ namespace LandFilm
 			GiveMen(Into, V, Fine);
 			GiveVehicles(Into, V, Fine);
 			GiveTeams(Into, V);
+			GiveRounds(Into, V);
 		}
 
 		void SetLight()
@@ -336,7 +369,7 @@ namespace LandFilm
 				{
 					const double Px = (X + 0.5) / 72.0 * F.Width(), Py = (Y + 0.5) / 48.0 * F.Depth();
 					if (G->At(Px, Py).What == LandField::Drawn::Water) continue;
-					const LandField::Rgb8 C = G->ColourAt(Px, Py);
+					const LandField::Rgb8 C = G->ShownAt(Px, Py);
 					Sum[0] += LinearOf[C.R];
 					Sum[1] += LinearOf[C.G];
 					Sum[2] += LinearOf[C.B];
@@ -998,9 +1031,81 @@ namespace LandFilm
 			std::printf("support teams' guns %zu of %zu kinds\n", Teams.size(), TeamKinds.size());
 		}
 
+		void MakeGunCrews()
+		{
+			if (!F.Tried("crewhands")) return;
+			Men->SetHands(LandHands::Put);
+			LandHands::ShellMesh(1.0f, 1.0f, ShellAt, ShellN, ShellRgb, ShellTri);
+			for (size_t K = 0; K < Kit.Vehicles().size(); ++K)
+				if (Kit.Vehicles()[K].Words().Role == "gun")
+				{
+					CrewGuns.emplace_back();
+					CrewGuns.back().Vehicle = static_cast<int>(K);
+				}
+			std::printf("guns whose crews work them %zu\n", CrewGuns.size());
+		}
+
+		/** Their crews at work. The men take a frame to do what they are told: a still asks them once more. */
+		void WorkCrews(double LifeDt)
+		{
+			if (CrewGuns.empty()) return;
+			LandHands::Moment M;
+			M.T = Now;
+			M.Life = Life;
+			M.LifeDt = LifeDt;
+			const LandHands::HeightFn Height = [this](double X, double Y) { return GroundAt(this, X, Y); };
+			for (CrewGun& C : CrewGuns)
+			{
+				int Track = -1;
+				for (size_t T = 0; T < VehicleOf.size(); ++T)
+					if (VehicleOf[T] == C.Vehicle) Track = static_cast<int>(T);
+				if (!C.Served.Step(Kit.Vehicles()[static_cast<size_t>(C.Vehicle)], Track, Rec, *Men, M, Height)) C.Served.Seen.clear();
+			}
+			Men->Update(Now);
+		}
+
+		void GiveRounds(Units& Into, const View& V)
+		{
+			for (const CrewGun& C : CrewGuns)
+			{
+				if (C.Served.Seen.empty() || Kit.Vehicles()[static_cast<size_t>(C.Vehicle)].Fade < 0.5) continue;
+				for (const LandHands::RoundNow& R : C.Served.Crew.Rounds())
+				{
+					Thing Probe;
+					Judge(Probe, V, { R.At.X, R.At.Y, R.At.Z }, 0.5, 0.4, 160.0);
+					if (!Probe.bSeen && !Probe.bShades) continue;
+					Thing& Th = Into.Add();
+					Th.Mid = Probe.Mid;
+					Th.R = Probe.R;
+					Th.bSeen = Probe.bSeen;
+					Th.bShades = Probe.bShades;
+					Th.bSmall = true;
+					Th.Rough = 0.35f;
+					Th.Shine = 0.5f;
+					Th.Tri = ShellTri.data();
+					Th.Tris = ShellTri.size() / 3;
+					const Stand S = StandOf(LandHands::RoundFrame(R));
+					const float Long = C.Served.Plan.Long, Thick = C.Served.Plan.Thick;
+					Th.Make = [this, S, Long, Thick](Thing& Me) {
+						std::vector<float> At = ShellAt;
+						for (size_t K = 0; K + 2 < At.size(); K += 3)
+						{
+							At[K] *= Long;
+							At[K + 1] *= Thick;
+							At[K + 2] *= Thick;
+						}
+						Turned(S, At.data(), At.size() / 3, Me.At, true);
+						Turned(S, ShellN.data(), ShellN.size() / 3, Me.N, false);
+						Me.C.resize(ShellRgb.size());
+						for (size_t K = 0; K < ShellRgb.size(); ++K) Me.C[K] = Lit22(static_cast<float>(ShellRgb[K]) * (1.0f / 255.0f));
+					};
+				}
+			}
+		}
+
 		void StepTeams(double LifeDt)
 		{
-			const std::function<double(double, double)> Height = [this](double X, double Y) { return G->HeightAt(X, Y); };
+			const std::function<double(double, double)> Height = [this](double X, double Y) { return GroundAt(this, X, Y); };
 			for (TeamGun& T : Teams)
 			{
 				const LandFeed::Track& Tr = Rec.Tracks[static_cast<size_t>(T.Track)];
@@ -1106,14 +1211,14 @@ namespace LandFilm
 
 		void MakeWorld()
 		{
-			World.Height = [this](double X, double Y) { return G->HeightAt(X, Y); };
+			World.Height = [this](double X, double Y) { return GroundAt(this, X, Y); };
 			World.GroundWord = [this](double X, double Y) { return std::string(G->At(X, Y).Fx); };
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bSolidShots = ("," + std::string(V) + ",").find(",landtracers,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bScreenFilm = ("," + std::string(V) + ",").find(",screenfilm,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bTankSmoke = ("," + std::string(V) + ",").find(",tanksmoke,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bLaunchers = ("," + std::string(V) + ",").find(",launchers,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bGunFilm = ("," + std::string(V) + ",").find(",gunfilm,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bHotScraps = ("," + std::string(V) + ",").find(",hotscraps,") != std::string::npos;
-			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bScreenFilm = ("," + std::string(V) + ",").find(",screenfilm,") != std::string::npos;
 			World.Muzzle = [this](int Track, double T, const std::string& Socket, LandPlay::Vec& OutAt, LandPlay::Vec& OutWay) {
 				if (const LandKit::Vehicle* V = VehicleAt(Track))
 				{
@@ -1228,16 +1333,16 @@ namespace LandFilm
 
 		bool bGunFilm = false; // (on trial "gunfilm")
 		bool bHotScraps = false; // (on trial "hotscraps")
-		bool bScreenFilm = false; // (on trial "screenfilm")
 		bool bTankSmoke = false; // (on trial "tanksmoke")
+		bool bScreenFilm = false; // (on trial "screenfilm")
 
 		bool LoadCore(std::string& Why)
 		{
-			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-screen.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json" })
+			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json", "battle-fx-land-screen.json" })
 			{
+				if (std::string(One) == "battle-fx-land-screen.json" && !bScreenFilm) continue; // (release 2, a smoke round's screen as a film shows it)
 				if (std::string(One) == "battle-fx-land-column.json" && !bTankSmoke) continue; // (release 2, a burning tank's column as it goes)
 				if (std::string(One) == "battle-fx-land-launchers.json" && !World.bLaunchers) continue; // (release 2, soldiers' own anti-tank weapons)
-				if (std::string(One) == "battle-fx-land-screen.json" && !bScreenFilm) continue; // (release 2, a smoke screen as a film shows it)
 				if (std::string(One) == "battle-fx-land-scraps.json" && !bHotScraps) continue; // (release 2, sparks, flying earth and a hit vehicle's first smoke)
 				if (std::string(One) == "battle-fx-land-guns.json" && !bGunFilm) continue; // (release 2, a big gun's shot as a film shows it)
 				if (std::string(One) == "battle-fx-land-tracers.json" && !World.bSolidShots) continue; // (release 2, thin sparks and tank shots on their way)
@@ -1261,6 +1366,25 @@ namespace LandFilm
 			}
 			Core.SetWind({ Wind[0], Wind[1], 0.0 });
 			Pall.Begin(Wind[0], Wind[1], 17u);
+			if (const char* Trial = std::getenv("LAND_FIELD_TRIAL")) bFieldFires = ("," + std::string(Trial) + ",").find(",fieldfires,") != std::string::npos;
+			if (bFieldFires)
+			{
+				LandGrassFire::Settings S;
+				S.Wide = F.Width();
+				S.Deep = F.Depth();
+				S.WindX = Wind[0];
+				S.WindY = Wind[1];
+				S.Seed = 5u;
+				S.Grows = LandGrassFire::GrowsOn(*G, Low(Rec.WeatherWord) == "rain");
+				S.Ground = [G0 = G.get()](double X, double Y) { return G0->DrawnZ(X, Y); };
+				S.Top = [this](double X, double Y) {
+					double Z = 0.0;
+					return !Holes->Holes.InCut(X, Y) && Holes->Holes.TopAt(X, Y, Z) ? std::max(Z, G->DrawnZ(X, Y)) : G->DrawnZ(X, Y);
+				};
+				S.Shown = [G0 = G.get()](double X, double Y) { return G0->ShownAt(X, Y); };
+				S.Dug = [this](double X, double Y) { return Holes->Holes.InCut(X, Y); };
+				Fires.Begin(S);
+			}
 			Core.SetLandGrade(true);
 			Core.SetFromAbove(true);
 			Core.SetSoftContact(0.1);
@@ -1313,6 +1437,45 @@ namespace LandFilm
 			}
 		}
 
+		/** The fields that burn, as Battle/LandBattleFields.cpp has it. */
+		void BurnFields(double LifeDt)
+		{
+			if (!bFieldFires) return;
+			LitBy.resize(Kit.Vehicles().size(), 0);
+			for (size_t K = 0; K < Kit.Vehicles().size(); ++K)
+			{
+				const LandKit::Vehicle& Vh = Kit.Vehicles()[K];
+				if (LitBy[K] || Vh.BurnFrom < 0.0 || Now < Vh.BurnFrom + LandGrassFire::Fires::WreckAfter(static_cast<int>(K))) continue;
+				LitBy[K] = Fires.FromWreck(Vh.Root.At.X, Vh.Root.At.Y, 6.0) || Now > Vh.BurnFrom + LandGrassFire::Fires::WreckTries;
+			}
+			for (const LandPlay::Effect& E : Fx)
+				if ((E.Kind == LandPlay::FxKind::Shell || E.Kind == LandPlay::FxKind::Size) && !E.bArmour) Fires.FromShell(E.At.X, E.At.Y, E.CalibreMm, false);
+				else if (E.Kind == LandPlay::FxKind::Screen) Fires.FromShell(E.At.X, E.At.Y, 81.0, true);
+			if (Now >= KeptAt + 0.125)
+			{
+				KeptAt = Now;
+				std::vector<LandGrassFire::Spot> At;
+				for (int M = 0; M < Men->Count(); ++M)
+					if (Men->Visible(M))
+					{
+						const LandMen::Xform& W = Men->WorldFrame(M);
+						At.push_back({ static_cast<double>(W.T[0]), static_cast<double>(W.T[1]) });
+					}
+				Fires.Keep(At);
+			}
+			Fires.Step(LifeDt);
+			for (static const bool bSay = std::getenv("LAND_WAR_SAY") != nullptr; bSay && Told < Fires.Lit(); ++Told) std::printf("a fire is lit at %.1f: %.0f %.0f\n", Now, Fires.LitAt(Told).X, Fires.LitAt(Told).Y);
+			Fires.TakeBared();
+			Fires.TakeChanged(1000, 100000);
+			for (const LandGrassFire::Fires::Foot& F : Smoking(Fires)) Pall.Add(F.X, F.Y, 0.02 * F.Strong * LifeDt, 0.25);
+		}
+		static std::vector<LandGrassFire::Fires::Foot> Smoking(const LandGrassFire::Fires& Of)
+		{
+			std::vector<LandGrassFire::Fires::Foot> Out;
+			Of.Smokes(Out);
+			return Out;
+		}
+
 		void Dig()
 		{
 			bool bDug = false;
@@ -1325,6 +1488,7 @@ namespace LandFilm
 				const double Out = Holes->Holes.All().back().Out;
 				Men->Unsettle(E.At.X, E.At.Y, Out);
 				NewHoles.push_back({ E.At.X, E.At.Y, Out });
+				Fires.Struck(E.At.X, E.At.Y, Out);
 				bDug = true;
 			}
 			if (!bDug) return;

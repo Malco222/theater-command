@@ -191,6 +191,14 @@ namespace LandFilm
 					D.Mat = MatGround;
 					Sc.Draws.push_back(D);
 				}
+			for (int P = 0; P < B.Fires.Patches(); ++P)
+			{
+				if (B.Fires.Skin(P).Triangles.empty()) continue;
+				Draw D;
+				D.M = &B.Fires.Skin(P);
+				D.Mat = MatGround;
+				Sc.Draws.push_back(D);
+			}
 			Took.FieldTris = Sc.Tris;
 			LandFilm::Lay(T, V, Sc.Draws, true, &Wind);
 			Took.Field += Lap();
@@ -294,6 +302,7 @@ namespace LandFilm
 			M.FieldWide = B.F.Width();
 			M.FieldDeep = B.F.Depth();
 			M.Battle = B.Name;
+			M.Fields = B.bFieldFires ? &B.Fires : nullptr;
 			M.Pall = &B.Pall;
 			Fighting() = &B;
 			M.GroundAt = [](double X, double Y) { return Fighting()->G->HeightAt(X, Y); };
@@ -327,7 +336,7 @@ namespace LandFilm
 			const double Reach = B.G->BaseOf(LandField::Base::Wheat).bGrass ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf;
 			const double Ex0 = std::floor((Eye.X - Reach) / Side) * Side, Ex1 = (std::floor((Eye.X + Reach) / Side) + 1.0) * Side, Ey0 = std::floor((Eye.Y - Reach) / Side) * Side, Ey1 = (std::floor((Eye.Y + Reach) / Side) + 1.0) * Side;
 			for (const LandField::Placed& P : Looked)
-				if (!(P.X >= Ex0 && P.X < Ex1 && P.Y >= Ey0 && P.Y < Ey1) && !B.Holes->Holes.Bare(P.X, P.Y) && !B.Ruts.Flat(P.X, P.Y)) Clutter.push_back(P);
+				if (!(P.X >= Ex0 && P.X < Ex1 && P.Y >= Ey0 && P.Y < Ey1) && !B.Holes->Holes.Bare(P.X, P.Y) && !B.Ruts.Flat(P.X, P.Y) && !B.Fires.Bare(P.X, P.Y)) Clutter.push_back(P);
 		}
 
 		/** The corn within 25 m of the eye casts its shadow in the game: into the maps of what moves, as it goes with the eye. */
@@ -889,35 +898,66 @@ namespace LandFilm
 			if (C.bBand) P.Fade = 1.0f;
 			V3 At[4] = { Mid - Right * C.HalfWide + Up * C.HalfHigh, Mid + Right * C.HalfWide + Up * C.HalfHigh, Mid + Right * C.HalfWide - Up * C.HalfHigh, Mid - Right * C.HalfWide - Up * C.HalfHigh };
 			for (int K = 0; K < 4 && C.bBand; ++K) At[K] = { C.Corner[K].X, C.Corner[K].Y, C.Corner[K].Z };
-			Flake Q[2];
-			float X[4], Y[4], Z[4];
+			const float Us[4] = { 0, 1, 1, 0 }, Vs[4] = { 0, 0, 1, 1 };
+			// (a band that runs past the lens: cut off before it, as a graphics chip does)
+			struct Point
+			{
+				V3 S;
+				double U = 0.0, Down = 0.0, Told[4] = {};
+			};
+			const double Cut = C.bBand ? std::max(0.5, static_cast<double>(V.Near)) : V.Near;
+			Point From[4], Kept[8];
+			int Many = 0;
 			for (int K = 0; K < 4; ++K)
 			{
-				const V3 S = V.ToView(At[K]);
-				if (S.Z < V.Near) return;
+				From[K].S = V.ToView(At[K]);
+				From[K].U = C.bFlip ? 1.0 - Us[K] : Us[K];
+				From[K].Down = C.bBand ? C.Down[K] : C.From + (C.To - C.From) * Vs[K];
+				if (C.bBand)
+				{
+					const double Told[4] = { 0.5 + 0.5 * C.Sides[K], C.Aboves[K], C.Worns[K], C.Alphas[K] };
+					std::copy(Told, Told + 4, From[K].Told);
+				}
+				if (From[K].S.Z < Cut && !C.bBand) return;
+			}
+			for (int K = 0; K < 4; ++K)
+			{
+				const Point &A = From[K], &Next = From[(K + 1) % 4];
+				if (A.S.Z >= Cut) Kept[Many++] = A;
+				if ((A.S.Z >= Cut) == (Next.S.Z >= Cut)) continue;
+				const double On = (Cut - A.S.Z) / (Next.S.Z - A.S.Z);
+				Point& M = Kept[Many++];
+				M.S = A.S + (Next.S - A.S) * On;
+				M.U = A.U + (Next.U - A.U) * On;
+				M.Down = A.Down + (Next.Down - A.Down) * On;
+				for (int T4 = 0; T4 < 4; ++T4) M.Told[T4] = A.Told[T4] + (Next.Told[T4] - A.Told[T4]) * On;
+			}
+			if (Many < 3) return;
+			Flake Q[4];
+			float X[8], Y[8], Z[8];
+			for (int K = 0; K < Many; ++K)
+			{
 				double Xx, Yy;
-				V.ToScreen(S.X, S.Y, S.Z, Xx, Yy);
+				V.ToScreen(Kept[K].S.X, Kept[K].S.Y, Kept[K].S.Z, Xx, Yy);
 				X[K] = static_cast<float>(Xx * By);
 				Y[K] = static_cast<float>(Yy * By);
-				Z[K] = static_cast<float>(S.Z);
+				Z[K] = static_cast<float>(Kept[K].S.Z);
 			}
-			const int Of[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
-			const float Us[4] = { 0, 1, 1, 0 }, Vs[4] = { 0, 0, 1, 1 };
-			for (int K = 0; K < 2; ++K)
+			for (int K = 0; K < Many - 2; ++K)
 			{
 				Q[K].Of = O;
 				for (int I = 0; I < 3; ++I)
 				{
-					const int A = Of[K][I];
+					const int A = I == 0 ? 0 : K + I;
 					Q[K].X[I] = X[A];
 					Q[K].Y[I] = Y[A];
 					Q[K].Z[I] = Z[A];
-					Q[K].U[I] = C.bFlip ? 1.0f - Us[A] : Us[A];
-					Q[K].V[I] = C.bBand ? static_cast<float>(C.Down[A]) : Vs[A];
+					Q[K].U[I] = static_cast<float>(Kept[A].U);
+					Q[K].V[I] = static_cast<float>(Kept[A].Down);
 					Q[K].C[I] = 0xFFFFFFFFu;
 					// (a band's light, wear and thickness change along it: its four bytes carry them, in the paint's order below)
 					const auto Byte = [](double Of_) { return static_cast<uint32_t>(std::lround(255.0 * std::clamp(Of_, 0.0, 1.0))); };
-					if (C.bBand) Q[K].C[I] = Byte(0.5 + 0.5 * C.Sides[A]) | Byte(C.Aboves[A]) << 8 | Byte(C.Worns[A]) << 16 | Byte(C.Alphas[A]) << 24;
+					if (C.bBand) Q[K].C[I] = Byte(Kept[A].Told[0]) | Byte(Kept[A].Told[1]) << 8 | Byte(Kept[A].Told[2]) << 16 | Byte(Kept[A].Told[3]) << 24;
 				}
 				Put(Q[K]);
 			}
@@ -1116,6 +1156,11 @@ namespace LandFilm
 						{
 							const float Low = std::clamp((1.0f - V) / static_cast<float>(P.Own->Foot), 0.0f, 1.0f);
 							A *= Low * Low * (3.0f - 2.0f * Low);
+						}
+						if (P.Own->Tips > 0.0)
+						{
+							const float High = std::clamp(static_cast<float>((V - P.Own->From) / ((P.Own->To - P.Own->From) * P.Own->Tips)), 0.0f, 1.0f);
+							A *= High * High * (3.0f - 2.0f * High);
 						}
 						if (P.Kind == 3)
 							for (int K = 0; K < 3; ++K) Col[K] = (P.Light[K] * Shows[K]) * (P.Own->bLit ? 1.0f : Light);

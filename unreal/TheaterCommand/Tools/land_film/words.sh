@@ -5,5 +5,5 @@ ON=houses,church,walltop,spruce,edge,plain,america,leaftrees,filmtrees,gritty,ro
 CARD=fieldrows,longshadows,thickgrass,openshot,filmsky,trenches,riverwater,hours,trackprints,wallwork,shellfilm
 # (the land thread's repairs of 25 December; gunfilm, a big gun's shot as a film shows it, and tanksmoke, the black smoke over a
 # burnt-out tank, are off in the game: add them by WORDS)
-MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,launchers,screenfilm,openhatches
+MENDS=landtracers,fullcorn,beetrows,haycocks,fieldmonths,loosesoil,hotscraps,launchers,screenfilm,openhatches,crewhands,snowmud
 LAND_FILM_WORDS="$ON,$CARD,$MENDS"

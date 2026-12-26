@@ -21,7 +21,8 @@ namespace LandVeil
 		Soft = 0,  // a round soft light
 		Smoke = 2, // the lower half of T_SeaFire
 		Burst = 6, // T_LandBurst
-		Plume = 12 // T_LandPlume, a standing column of smoke (this paint's own; the kit has none)
+		Plume = 12, // T_LandPlume, a standing column of smoke (this paint's own; the kit has none)
+		Flame = 14  // the upper half of T_SeaFire, a low line of flames: a light of its own, not the haze's (this paint's own number)
 	};
 
 	struct Card
@@ -35,6 +36,7 @@ namespace LandVeil
 		double Side = 0.0, Above = 0.5;   // the light on its picture, from the right (1) or the left (-1), and from above
 		double Ink[3] = { 0.0, 0.0, 0.0 }; // shares of the haze's light
 		double Alpha = 0.0;
+		double From = 0.0, To = 1.0;      // how much of its picture it shows: from so far down to so far down (a flame's)
 		// (a stretch of a standing column is no card but a piece of a band: its corners round from the upper left, the light, the
 		// wear and what it hides at each)
 		bool bBand = false;
@@ -57,6 +59,13 @@ namespace LandVeil
 	constexpr double OpenLeast = 0.35;           // what is left of the second in its deepest shade
 	constexpr double Contact = 12.0;             // metres over which it thins out before the ground or a hull behind it
 	constexpr double BurstFoot = 0.34;           // the share of a burst's height over which it is lost in its own dust below
+	/** A flame's light, times its picture's; and the share of what it shows over which it goes out at its top, where its own
+	 * picture has the smoke the sea's oil makes. */
+	constexpr double FlameGain = 5.0, FlameTips = 0.55;
+	/** The share of T_SeaFire's tall pictures its flames stand in: from so far down to their foot. */
+	constexpr double FlameTop = 0.70, FlameFoot = 0.985;
+	/** Metres over which a flame thins out before what is behind it. */
+	constexpr double FlameContact = 0.4;
 	constexpr double PlumeSeat = 0.972; // how far down its picture a column's foot lies: under that is the burning floor itself
 	/** How far a column's smoke climbs from one of its film's pictures to the next, as a share of the picture's height, at the
 	 * foot and at the top (as Tools/land_plume/sheet.py measures it, by the square of the way down): each of the two pictures
@@ -94,6 +103,8 @@ namespace LandVeil
 		float Worn = 0.0f, Gain = 1.0f;
 		uint8_t R = 0, G = 0, B = 0, A = 0;
 	};
+	/** Any cards, in the order they come: always Most of them, those there are none for folded up at the eye's own foot. */
+	void LayCards(const std::vector<Card>& Cards, size_t Most, const View& V, std::vector<Point>& Out);
 	/** Four points for each piece, always as many: what is not seen now is folded up in one place. Triangles 0 1 2, 0 2 3. */
 	void LayFront(const std::vector<LandFront::Piece>& Front, double Seconds, const View& V, std::vector<Point>& Out);
 	/** Four for each part of LandPall's Most banks, the farthest bank first. Ground: the ground's height at a place. */

@@ -35,8 +35,11 @@ got = {"Lamp": float(m.group(1)), "Open": float(m.group(2)), "OpenLeast": float(
        "Contact": float(re.search(r'"FadeCm", ([0-9.]+)', paint).group(1)) / 100.0}
 shares = float(m.group(3)) + float(m.group(4))
 m = re.search(r"float Climbs = lerp\(([0-9.]+), ([0-9.]+), saturate\(Spot\.y\) \* saturate\(Spot\.y\)\);", look)
-is_ |= {n: float(re.search(r"\b%s = ([0-9.]+)" % n, head).group(1)) for n in ("ClimbFoot", "ClimbTop")}
+is_ |= {n: float(re.search(r"\b%s = ([0-9.]+)" % n, head).group(1)) for n in ("ClimbFoot", "ClimbTop", "FlameGain", "FlameTips", "FlameTop", "FlameFoot", "FlameContact")}
 got |= {"ClimbTop": float(m.group(1)), "ClimbFoot": float(m.group(2))}
+m = re.search(r"Tip = saturate\(\(Spot\.y - ([0-9.]+)\) / \(([0-9.]+) \* ([0-9.]+)\)\);", look)
+got |= {"FlameTop": float(m.group(1)), "FlameFoot": round(float(m.group(1)) + float(m.group(2)), 9), "FlameTips": float(m.group(3)),
+        "FlameGain": float(re.search(r'"FlameGain", ([0-9.]+)', paint).group(1)), "FlameContact": got["Contact"] / float(re.search(r"Quick = ([0-9.]+);\n\t}", look).group(1))}
 bad = [f"{n}: the paint has {got[n]}, LandVeil.h {is_[n]}" for n in is_ if abs(got[n] - is_[n]) > 1e-9]
 if abs(shares - 1.0) > 1e-9: bad.append("the open light's two shares are not one")
 bad += wrong

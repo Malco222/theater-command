@@ -226,7 +226,18 @@ namespace LandVeil
 			Out[K][1] = C.Y + Ry * A + Uy * B;
 			Out[K][2] = C.Z + Uz * B;
 			OutU[K] = (Su[K] > 0.0) != C.bFlip ? 1.0 : 0.0;
-			OutV[K] = Sv[K] > 0.0 ? 0.0 : 1.0;
+			OutV[K] = Sv[K] > 0.0 ? C.From : C.To;
+		}
+	}
+
+	void LayCards(const std::vector<Card>& Cards, size_t Most, const View& V, std::vector<Point>& Out)
+	{
+		Out.clear();
+		Out.reserve(4 * Most);
+		for (size_t K = 0; K < Most; ++K)
+		{
+			if (K < Cards.size()) Put(Cards[K], V, Out);
+			else Fold(V.X, V.Y, V.Z, Out);
 		}
 	}
 

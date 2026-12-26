@@ -6699,6 +6699,8 @@ float Rim = clamp(max(length(SlopeX), length(SlopeY)), 0.004, 0.45);
 float2 Own = clamp(Spot, Rim, 1.0 - Rim);
 float Shown = 0.0;
 float3 Lit = float3(1.0, 1.0, 1.0);
+float3 Air = Haze;
+Quick = 1.0;
 [branch]
 if (Shows.x > 0.5)
 {
@@ -6709,7 +6711,23 @@ if (Shows.x > 0.5)
 	float2 First = float2(fmod(One, 16.0), floor(One / 16.0)) + Own;
 	float2 Then = float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own;
 	[branch]
-	if (Shows.x > 11.5)
+	if (Shows.x > 13.5)
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float Now = fmod(floor(Shows.y), 64.0);
+		float After = fmod(Now + 1.0, 64.0);
+		float2 Edge = clamp(max(abs(SlopeX), abs(SlopeY)), float2(0.004, 0.002), 0.2);
+		float2 In = clamp(Spot, Edge, 1.0 - Edge);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(Now, 16.0), floor(Now / 16.0)) + In) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(After, 16.0), floor(After / 16.0)) + In) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, frac(Shows.y));
+		Lit = pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+		float Tip = saturate((Spot.y - 0.7) / (0.285 * 0.55));
+		Shown = Film.a * Tip * Tip * (3.0 - 2.0 * Tip);
+		Air = float3(1.0, 1.0, 1.0);
+		Quick = 30.0;
+	}
+	else if (Shows.x > 11.5)
 	{
 		float2 Grid = float2(16.0, 4.0);
 		float Whole = floor(Shows.y);
@@ -6757,7 +6775,7 @@ if (Shows.x > 0.5)
 		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
 		Shown = 1.0 - Thin * Thin * Thin;
 	}
-	Lit = 0.9 * Lit + 0.6 * (0.35 + 0.65 * Lit);
+	if (Shows.x < 13.5) Lit = 0.9 * Lit + 0.6 * (0.35 + 0.65 * Lit);
 }
 else
 {
@@ -6767,7 +6785,7 @@ else
 	Shown *= Shown;
 }
 Seen = saturate(Shown * PaintSeen * Opacity);
-return max(Paint, 0.0) * Wear.y * Haze * Lit * Brightness;
+return max(Paint, 0.0) * Wear.y * Air * Lit * Brightness;
 """
 
 
@@ -6776,7 +6794,8 @@ def build_land_veil():
     grand and epic feeling", "do the same for land battles and sea battles"): the smoke columns, gun flashes and far shell
     bursts on a land battle's skyline and the smoke that gathers over a long fight, one mesh and one draw each
     (Battle/LandBattleWar.cpp). Light of its own, see-through, one coat; the engine's haze is not laid over it, as its
-    colours have the day's haze in them ("Haze"). It thins out within "FadeCm" of the ground or a hull behind it."""
+    colours have the day's haze in them ("Haze"); a burning field's flames (the row "fieldfires", LandGrassFire: Shows.x 14, the
+    upper half of T_SeaFire) are a light of their own and take none. It thins out within "FadeCm" of the ground or a hull behind it."""
     m = new_material("M_LandVeil")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -6797,8 +6816,8 @@ def build_land_veil():
     look = custom(m, -600, 0, "LandVeilLook", LAND_VEIL_LOOK_HLSL,
                   {"Smoke": smoke, "Burst": burst, "Plume": plume, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
-                   "Haze": rgb("Haze", (0.62, 0.66, 0.70, 1.0), 750), "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 900)},
-                  (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
+                   "FlameGain": scalar(m, "FlameGain", 5.0, -1150, 1050), "Haze": rgb("Haze", (0.62, 0.66, 0.70, 1.0), 750), "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 900)},
+                  (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Quick", unreal.CustomMaterialOutputType.CMOT_FLOAT1)))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     # (how far in front of the opaque world this pixel is, as a share of FadeCm: LandVeil's Contact)
     gap = node(m, unreal.MaterialExpressionSubtract, -700, 480)
@@ -6807,7 +6826,11 @@ def build_land_veil():
     share = node(m, unreal.MaterialExpressionDivide, -550, 480)
     connect(gap, "", share, "A")
     connect(scalar(m, "FadeCm", 1200.0, -700, 600), "", share, "B")
-    touch = one_in(m, unreal.MaterialExpressionSaturate, share, -400, 480)
+    # (a flame is no bank of smoke: it ends within LandVeil's FlameContact, so many times sooner)
+    sooner = node(m, unreal.MaterialExpressionMultiply, -480, 560)
+    connect(share, "", sooner, "A")
+    connect(look, "Quick", sooner, "B")
+    touch = one_in(m, unreal.MaterialExpressionSaturate, sooner, -400, 480)
     faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
     connect(look, "Seen", faded, "A")
     connect(touch, "", faded, "B")

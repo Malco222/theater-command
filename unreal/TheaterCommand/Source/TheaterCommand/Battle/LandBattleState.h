@@ -15,6 +15,7 @@
 #include "Battle/StaffWhisper.h"
 #include "Battle/LandGeneral.h"
 #include "Battle/LandGeneralEye.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandHands.h"
 #include "Battle/LandHulk.h"
 #include "Battle/LandKit.h"
@@ -71,6 +72,9 @@ struct FLandBattleState
 	LandCrater::Field Holes;
 	/** The tanks' and lorries' track marks so far, and the corn their tracks laid flat (LandCrater), kept the whole battle. */
 	LandCrater::Ruts Ruts;
+	/** The corn and grass that burn, and the ground they leave black (release 2, the trial word "fieldfires";
+	 * LandBattleWar.cpp makes and runs them). None with the word off. */
+	std::unique_ptr<LandGrassFire::Fires> Fires;
 	/** Mud memory's old ways as LayOldRuts laid them (none where it laid none): the old wrecks keep off them. */
 	std::vector<std::vector<std::pair<double, double>>> OldRutWays;
 	/** Old wrecks (release 2, -TheaterLandOldWrecks; LandHulk): the burnt-out armour of the battles fought here before,

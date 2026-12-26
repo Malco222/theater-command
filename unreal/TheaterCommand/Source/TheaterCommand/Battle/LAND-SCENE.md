@@ -1940,34 +1940,6 @@ for fall and skin for skin the same as with none).
   from his pose as struck, a little less or more, and nothing holds it so (in the band's battle 10 of its 1053 limbs
   under half a metre away, none toward).
 
-## Real holes under open hatches (release 2, the row `openhatches`, ON as a repair)
-
-The Mac's close film shots of the night of 24 December 2026 showed a T-34's lids, and a German tank's in the snow, standing
-open over closed armour. The model files (tools/battle-models/land/fittings.py, `well`) show the inside of a hatch as a
-black disc or a 4 mm plate laid two millimetres over the solid roof. That passed while the paint was plain; the worn paint
-(`armourskin`) lays dust on whatever looks up, and the disc turned the colour of the ground.
-
-- **LandKit cuts the plate as it reads the file** (`Dress::bOpenHatches`, `Battle::bOpenHatches`, `OpenHoles` in LandKit.cpp;
-  no model file, sheet or material changes). Under each lid it finds the disc, takes its outline, takes the disc away and
-  clips every face of hers inside the outline, down to the well's floor. A side or back door (the M13's, the Char B1's, the
-  R35's) has no disc: there the outline is the door's own, 0.88 of its size. A door in a spaced plate (the Panzer IV's skirts)
-  and a mesh screen (the Sd.Kfz. 222) get none.
-- **The well**: the armour's thickness in worn steel (3.5 cm), then the inside's pale paint, a third as bright at the lip and
-  black within a forearm, a leather seat where the way in is from above, and a black floor 55 cm down, or less where her own
-  underside is nearer. Its points carry colours of their own (`RawMesh::Own`): no coat, camouflage, dust, mud or snow reaches
-  them, and a burnt-out tank's go to soot. The floor's facing looks down so nothing settles on it.
-- **The inner side of a lid** wears plain paint: her sheet was baked with the lids shut, so there it held the crack's dark and
-  wear, drawn out over the lid like wooden planks.
-- `Model::Holes` says what was cut (depth, middle, way out, size), one for each of `Hatches`.
-- Near the camera only. The far copies (past 140 m) keep closed armour.
-- 64 openings on 28 vehicles. About 2 ms a kind of vehicle at the load, at most 1,700 small triangles a vehicle.
-- Check: `Tools/land_kit/run.sh` (`LAND_KIT_ONLY_HATCHES=1` runs this part alone, 45 s): 54,000 lines dropped on the plates
-  round the openings meet what they met before or go down the well; none slips through a crack. With the row off all models
-  come out the same to the byte. Pictures: `Tools/land_armour/armour_picture.cpp`, the scene's words `holes 1` and the last
-  number of a `car` line (how far her lids stand open).
-- Trap: the wells poke through nothing the camera can see, since M_LandArmour is one-sided. If it is ever made two-sided, look at the
-  turrets from below.
-
 ## The fighters on call over the field (release 2, off until passed)
 
 The effects brief of 23 November (Brian's ask through the coordinator): the ground-attack fighters on call "fired on"
@@ -3408,7 +3380,8 @@ the whole battle plays again in 20 real seconds on a map seen from straight abov
 ## Grand land battles (release 2, off until Brian has picked them)
 
 Brian, 25 December 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
-battles", "make it realistic and cinimatic feeling". Four rows, each a trial word of its own; with all four off the scene
+battles", "make it realistic and cinimatic feeling"; 26 December: "make it more realistic, and dramatic battles" (the
+last of them). Five rows, each a trial word of its own; with all of them off the scene
 and the film are the ones they were (the film to the bit: `Tools/land_grand/digest-*.txt`). None adds a man, a gun or a
 tank: what they show is what the battle has.
 
@@ -3445,6 +3418,25 @@ tank: what they show is what the battle has.
   looking to about 0.3 of a picture, thins a bank out as each of its three cards comes to fill 0.10 to 0.27 of it, and nothing of a bank is
   drawn within 22 m of the lens. In the test a picture holds a tenth of itself in coats on average, just under one whole coat at the worst.
 
+- **`fieldfires`, fields that burn (`LandGrassFire`, `LandBattleWar.cpp`'s `MakeFields` and `DrawFields`).** Ripe corn and
+  dry grass catch round a burning vehicle 5 to 16 battle seconds after she began to burn (asked for a minute, for a man may
+  lie there), and where one shell in some eighty of 75 mm and more falls in them, or one phosphorus round in five. What is
+  ripe or dry is read from the field's own colour there: green corn, snow, rain, lanes, hedges and houses do not burn. A grid
+  of 2 m squares knows when each caught; from a square the fire goes on to sixteen round it, fast with the wind (some 0.4 m a
+  second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
+  three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
+  comes near; no rule of the battle knows of it.
+  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200, near ones first; every burning square gives
+    off two billows of smoke that roll off with the wind (up to 160 drawn, far fires' fewer and wider, and what they cover held
+    to 1.15 pictures: from close by fewer are laid, and thicker), and over them three
+    of the skyline's bending columns a fire, paler and lower. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
+    the battle loads and laid every second frame of sixty while something burns or smokes.
+  - *The black ground* is a skin 1 to 6 cm over the field, a mesh a patch of 32 m (`LandBurnt`), on `M_LandFields` with the
+    share of each point that is its own (`ThinOf`, kind 4), baked once it stands still as a hole's is. Its points keep their
+    numbers as it grows, so `UnpaintLaid` asks only for the new ones. Nothing stands on it: `LandCarpet`'s `Stands` asks
+    `Fires::Bare`, and the squares are marked as they burn off. It drapes over the soil that older holes threw out, is cut open where a
+    new one is dug (`Struck`), and new holes' soil and tracks take the burnt colour (`Inked`).
+
 One paint, `M_LandVeil` (`Tools/build_content.py`, `build_land_veil`; it reads `T_SeaFire`, `T_LandBurst` and `T_LandPlume`), one mesh
 and one draw each, no shadow, custom depth, velocity, light or collision; both components are in the picture from the
 battle's first frame, so no paint is first used in the fight. The speed thread's budget: 0.4 ms of the chip in the
@@ -3459,10 +3451,11 @@ haze must be reckoned from the eye's height, not the card's.
 - Checks: `Tools/land_grand/run.sh <battle.json>...` (every opening flown over the men, the ends, the keys, the film's
   grand shots, the film without them against its digest; with `LAND_GRAND_LOOKS=1` on the field with all its looks on, for
   corn and grass change where a shot can be), `Tools/land_front/run.sh` (the skyline and the smoke, the paint's
-  numbers against `LandVeil.h`, the shader compiled).
+  numbers against `LandVeil.h`, the shader compiled), `Tools/land_grass_fire/run.sh` (what burns and what does not, the
+  wind, the men, the most of everything, the skin and its holes, and what a frame of it costs).
 - The clips he judges: `Tools/land_film` draws a recording in the cloud with the field, the men, the vehicles, the effects'
   own cards, shadows and haze; `HOOKS=Tools/land_film/film_war.cpp` adds the skyline and the smoke by these very files
-  (`LAND_WAR_WITHOUT=front,pall` leaves them out). It is a likeness: Unreal's own light and air differ.
+  (`LAND_WAR_WITHOUT=front,pall,fires` leaves them out; the word `fieldfires` lights the fields). It is a likeness: Unreal's own light and air differ.
 
 ## Packaging
 

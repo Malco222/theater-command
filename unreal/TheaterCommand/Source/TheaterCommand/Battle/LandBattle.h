@@ -63,6 +63,7 @@ namespace LandField
 }
 struct FLandSky;
 struct FLandWarRound;
+struct FLandFieldsAfire;
 
 /**
  * The ground battle's 3D scene (release 2; Brian, 21 November 2026: "when a soldier gets hit have their body be on
@@ -238,6 +239,14 @@ private:
 	TObjectPtr<UProceduralMeshComponent> FarWarMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BanksMesh;
+	/** Ripe corn and dry grass that catch fire round burning vehicles (release 2, the trial word "fieldfires"; the same
+	 * file): the flames and their smoke in one mesh, hung when the first of them is lit, and the ground they burnt, a mesh a
+	 * patch of 32 m on the ground's own paint. */
+	TSharedPtr<FLandFieldsAfire> FieldsAfire;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> FieldFiresMesh;
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> BurntMeshes;
 	TSharedPtr<SLandBattleScreen> Screen;
 	TSharedPtr<SWidget> ScreenFrame;
 
@@ -625,7 +634,8 @@ private:
 	 * procedural again. -TheaterLandTornProcedural: never baked, as before. */
 	struct FTornPiece
 	{
-		/** 0: holes (CraterMeshes), 1: tracks (RutMeshes), 2: dug ground (a tile's NearParts). */
+		/** 0: holes (CraterMeshes), 1: tracks (RutMeshes), 2: dug ground (a tile's NearParts), 4: burnt ground (BurntMeshes; 3 is
+		 * a wreck's own, never baked here). */
 		int32 Kind = 0;
 		/** The patch and section, or the tile and part. */
 		int32 A = 0, B = 0;
@@ -1368,6 +1378,12 @@ private:
 	 * after HideTheTable, whose haze they stand in, and drawn each frame after the effects, whose shells feed the smoke. */
 	void MakeWar();
 	void DrawWar(const FVector& EyeWorld, float RealSeconds);
+	/** The fields that burn ("fieldfires"; the same file): made once the ground and its old holes lie, run and drawn each
+	 * frame after DrawWar, whose smoke over the fight they feed. */
+	void MakeFields();
+	void DrawFields(const FVector& EyeWorld, float RealSeconds);
+	/** One patch of their black ground sent again, on the ground's own paint (LandBattle.cpp, beside the holes'). */
+	void SendBurnt(int32 Patch);
 	/** The men on each light car and motorcycle from FromVehicle on (release 2's jeeps, field cars and motorcycles): a
 	 * rider in the crowd for each seat her kind fills that his army's infantry file has a clip for. */
 	void SeatLight(int32 FromVehicle);

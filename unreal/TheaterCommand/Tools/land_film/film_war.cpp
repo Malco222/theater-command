@@ -1,7 +1,8 @@
 // The film maker's hooks with the war beyond the field in them (Battle/LandFront, the row "farfront") and the smoke that
-// gathers over a long fight (Battle/LandPall, the row "battlesmoke"), the very cards the game lays (Battle/LandVeil) as its
+// gathers over a long fight (Battle/LandPall, the row "battlesmoke") and the fields that burn (Battle/LandGrassFire, the row
+// "fieldfires"), the very cards the game lays (Battle/LandVeil) as its
 // paint M_LandVeil draws them: HOOKS=Tools/land_film/film_war.cpp Tools/land_film/run.sh ...
-// LAND_WAR_WITHOUT="front,pall" leaves them out, LAND_FRONT_SEED=3 lays another front, LAND_WAR_SAY=1 tells the banks.
+// LAND_WAR_WITHOUT="front,pall,fires" leaves them out, LAND_FRONT_SEED=3 lays another front, LAND_WAR_SAY=1 tells the banks.
 #include "film_cards.h"
 #include "Battle/LandVeil.h"
 
@@ -32,7 +33,7 @@ namespace LandFilm
 			C.bUpright = Is.bUpright;
 			C.Roll = Is.Roll;
 			C.bFlip = Is.bFlip;
-			C.Of = Is.Of == LandVeil::Show::Plume ? Sheet::Plume : Is.Of == LandVeil::Show::Smoke ? Sheet::Smoke : Is.Of == LandVeil::Show::Burst ? Sheet::Burst : Sheet::Puff;
+			C.Of = Is.Of == LandVeil::Show::Flame ? Sheet::SeaFire : Is.Of == LandVeil::Show::Plume ? Sheet::Plume : Is.Of == LandVeil::Show::Smoke ? Sheet::Smoke : Is.Of == LandVeil::Show::Burst ? Sheet::Burst : Sheet::Puff;
 			C.Picture = Is.Picture;
 			C.Side = Is.Side;
 			C.Above = Is.Above;
@@ -43,6 +44,8 @@ namespace LandFilm
 			C.Alpha = Is.Alpha;
 			C.Contact = LandVeil::Contact;
 			C.Foot = Is.Of == LandVeil::Show::Burst ? LandVeil::BurstFoot : 0.0;
+			C.From = Is.From;
+			C.To = Is.To;
 			C.NearGone = 0.6;
 			C.NearWhole = 4.0;
 			C.bBand = Is.bBand;
@@ -54,6 +57,14 @@ namespace LandFilm
 				C.Aboves[K] = Is.Aboves[K];
 				C.Worns[K] = Is.Worns[K];
 				C.Alphas[K] = Is.Alphas[K];
+			}
+			if (Is.Of == LandVeil::Show::Flame)
+			{
+				// (its own light; the film maker's fires are three times their picture already)
+				C.Contact = LandVeil::FlameContact;
+				C.Tips = LandVeil::FlameTips;
+				C.Paint = { Is.Ink[0] * LandVeil::FlameGain / 3.0, Is.Ink[1] * LandVeil::FlameGain / 3.0, Is.Ink[2] * LandVeil::FlameGain / 3.0 };
+				return C;
 			}
 			const P3 Ink{ Is.Ink[0] * M.Haze.X, Is.Ink[1] * M.Haze.Y, Is.Ink[2] * M.Haze.Z };
 			const double Dim = Is.bBand ? 0.25 * (Is.Dims[0] + Is.Dims[1] + Is.Dims[2] + Is.Dims[3]) : 1.0; // (a stretch's four are much alike)
@@ -96,6 +107,13 @@ namespace LandFilm
 			}
 			for (const LandFront::Piece& P : Front)
 				if (LandVeil::OfPiece(P, M.Life, V, Is)) Out.push_back(Shown(Is, M));
+		}
+		if (M.Fields && Wanted("fires"))
+		{
+			std::vector<LandVeil::Card> Burn;
+			M.Fields->Cards(V, Burn);
+			for (const LandVeil::Card& C : Burn) Out.push_back(Shown(C, M));
+			if (std::getenv("LAND_WAR_SAY")) std::printf("fires at %.1f: %d lit, %d squares burn, %d burnt, %zu cards\n", M.T, M.Fields->Lit(), M.Fields->Burning(), M.Fields->Burnt(), Burn.size());
 		}
 		if (M.Pall && Wanted("pall"))
 		{
