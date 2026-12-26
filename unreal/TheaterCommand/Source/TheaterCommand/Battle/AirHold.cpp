@@ -326,7 +326,7 @@ void AirHold::Alone(const std::vector<const AirShow::PlaneOut*>& Round, const st
 	}
 }
 
-const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::map<int, AirShow::Group>& Groups, const Told& Now)
+const AirHold::Aim& AirHold::Pick(const std::vector<AirShow::PlaneOut>& Planes, const std::map<int, AirShow::Group>& Groups, const Told& Now)
 {
 	std::vector<const AirShow::PlaneOut*> Up;
 	for (const AirShow::PlaneOut& P : Planes)
@@ -412,5 +412,27 @@ const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, 
 	Kept.clear();
 	With = -1;
 	if (!In.empty()) Out.Away = Fit(In, Now);
+	return Out;
+}
+
+const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::map<int, AirShow::Group>& Groups, const Told& Now)
+{
+	Pick(Planes, Groups, Now);
+	Vec Mid;
+	int Up = 0, Before = 0;
+	for (const AirShow::PlaneOut& P : Planes)
+	{
+		if (Out.Keys.count(P.Key) == 0) continue;
+		Mid = Mid + P.At;
+		++Up;
+		Before += Last.count(P.Key) != 0 ? 1 : 0;
+	}
+	if (Up > 0) Mid = Mid * (1.0 / Up);
+	// (none of those it was on a frame ago, and well out of that picture: a cut, not a sweep across empty sky. A group of
+	// dive bombers is strewn over two kilometres of height, and within one group nothing cut: the air tester, 26 December
+	// 2026, over the China Fleet, 1.9 km down in a second and a half with nobody in the picture)
+	if (Now.bPart && !Now.bCut && Up > 0 && !Last.empty() && Before == 0 && (Mid - LastMid).Length() > OtherAways * std::max(Out.Away, 1.0)) Out.bCut = true;
+	Last = Out.Keys;
+	LastMid = Mid;
 	return Out;
 }

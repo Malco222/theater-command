@@ -581,6 +581,32 @@ namespace
 			Check(Steady <= 200.0 && Now > 2000.0, "a line abreast, two kilometres of it: the look stays with those it is on, and does not run from one end to the other", Said("%.0f m at the most from one frame to the next, %.0f without the row", Steady, Now));
 		}
 		{
+			// (dive bombers strewn over two kilometres of height, one group: those it is on go down on the ships, and the look goes
+			// over to the others, far below; the air tester over the China Fleet, 26 December 2026)
+			const auto Over = [&Here](bool bPart, int& Cuts) {
+				Sky In;
+				In.Put(1, 0, false, 9, Here, 60.0, true);
+				for (size_t I = 5; I < 9; ++I) In.Planes[I].At.Z -= 1950.0;
+				AirHold Hold;
+				AirHold::Told Told;
+				Told.bPart = bPart;
+				Told.Real = 0.05;
+				bool bHigh = false, bLow = false;
+				for (int Frame = 0; Frame < 200; ++Frame)
+				{
+					if (Frame == 100) for (int K = 0; K < 5; ++K) In.Drop(In.Planes[static_cast<size_t>(K)].Key);
+					const AirHold::Aim& Its = Hold.Step(In.Planes, In.Groups, Told);
+					Cuts += Its.bCut ? 1 : 0;
+					for (const AirShow::PlaneOut& P : In.Planes)
+						if (Its.Keys.count(P.Key)) (P.At.Z > Here.Z - 900.0 ? bHigh : bLow) = true;
+				}
+				return bHigh && bLow;
+			};
+			int Now = 0, Sweeps = 0;
+			const bool bBoth = Over(true, Now) && Over(false, Sweeps);
+			Check(bBoth && Now == 1 && Sweeps == 0, "from those that have gone down to others of the same group two kilometres below: one cut, not a sweep across empty sky", Said("%.0f, %.0f without the row", Now, Sweeps));
+		}
+		{
 			// (nothing but fighters: one duel, and soon a fight elsewhere)
 			const auto Until = [&Here, &There](bool bPart) {
 				Sky In;
