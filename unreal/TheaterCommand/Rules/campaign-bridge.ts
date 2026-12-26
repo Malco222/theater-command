@@ -153,7 +153,7 @@ import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitbac
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
-import { farQuayHelp, farQuayOn, setFarQuay } from '../../../src/campaign/farquay';
+import { farQuayHelp, farQuayOn, farSailHelp, farSailSet, setFarQuay, setFarSail } from '../../../src/campaign/farquay';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
@@ -1657,6 +1657,7 @@ function drawView(step = false) {
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
+    farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
@@ -15632,6 +15633,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = openFrontHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'farsailrule') {
+    // (Release 2, farquay.ts, its second switch: a computer country that has conquered its continent builds troopships
+    // two at a time, brings its idle corps to its harbours and lands on a new shore each month. The computer opponent
+    // thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFarSail(s, on);
+    note = farSailHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'farquayrule') {
     // (Release 2, farquay.ts: a computer country whose war by land is done sails from the harbours it has taken and
     // orders the troopships it needs. The computer opponent thread's find of 26 December 2026.) In any month.
@@ -17476,6 +17486,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   shipsoutrule: (s) => setShipsOut(s, true),
   // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
   farquayrule: (s) => setFarQuay(s, true),
+  // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
+  farsailrule: (s) => setFarSail(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)
   openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
