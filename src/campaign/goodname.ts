@@ -38,11 +38,11 @@ export const NAME = data as unknown as {
   ally: { per: number; least: number; most: number; loyal: number };
   neutral: { court: number; per: number; most: number };
   deter: { friend: number; enemy: number };
-  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number };
+  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number };
   calls: { idle: number; gap: number; base: number; need: number; danger: number; calm: number; wait: number; tide: number };
   help: { from: number; gap: number; months: number; share: number };
   credit: { advance: number; iou: number; owe: number; most: number };
-  leave: { notice: number; again: number };
+  leave: { notice: number; again: number; back: number };
   alone: { young: number; trust: number; ground: number; taken: number; over: number; rest: number };
   says: Record<DeedKind, [string, string]>;
 };
@@ -128,7 +128,8 @@ function told(g: Game, nat: string, skip?: (d: Deed) => boolean, word = false): 
     const had = out.get(key);
     if (had) { had.v += v; had.n++; } else out.set(key, { say: NAME.says[d.kind][own ? 0 : 1].replace('{N}', name ? called(g, name, NAME.says[d.kind][1].startsWith('{N}')) : 'a friend'), v, kind: d.kind, turn: d.turn, n: 1, ...(own ? { own: 1 as const } : {}) });
   }
-  return [...out.values()].map(({ n, ...r }) => ({ ...r, say: r.say + times(n) }));
+  // (A third form counts in its own words: "You carry your part of the war, twice" said little.)
+  return [...out.values()].map(({ n, ...r }) => { const many = n > 1 ? (NAME.says[r.kind!] as string[])[2] : undefined; return { ...r, say: many ? many.replace('{M}', String(n * NAME.part.after)) : r.say + times(n) }; });
 }
 
 /** Where a country stands before any deed is counted, in words. */
@@ -149,6 +150,9 @@ function stands(g: Game, nat: string): Reason[] {
   if (friendly(me, nat)) out.push({ say: 'An old friendship', v: B.friend });
   return out;
 }
+
+/** True for a country that fights one of his allies without being at war with him: the other side in all but name. */
+const otherSide = (g: Game, nat: string): boolean => g.nations[nat].atWar.some((e) => g.nations[e]?.alive && allied(g, g.human!, e));
 
 export const regardAt = (v: number, war = false): Regard => (war || v <= NAME.line.enemy ? 'enemy' : v >= NAME.line.friend ? 'friend' : 'neutral');
 
@@ -272,7 +276,9 @@ export function warName(g: Game, on: string): string | null {
   if (!d) return null;
   const who = called(g, on);
   if (d.kind === 'came') { const xs = d.to.map((x) => called(g, x)); return `Your name: ${xs.length > 3 ? `${xs.slice(0, 2).join(', ')} and ${xs.length - 2} others` : list(xs)} will count you a friend for joining ${xs.length === 1 ? 'its' : 'their'} war.`; }
-  const lost = viewers(g).filter((n) => n.id !== on && !atWar(g, g.human!, n.id) && viewOf(g, n.id).regard !== 'enemy');
+  // (A country at war with an ally of his stands on the other side already: that it would see an enemy in him is no warning.
+  // Before, the card for a war on Spain named Slovakia, Hungary and Romania, which were fighting his allies. The largest first.)
+  const lost = viewers(g).filter((n) => n.id !== on && !atWar(g, g.human!, n.id) && !otherSide(g, n.id) && viewOf(g, n.id).regard !== 'enemy').sort((a, b) => (b.armyPeak ?? 0) - (a.armyPeak ?? 0) || (a.id < b.id ? -1 : 1));
   // (A question only reads: the deed is laid in the book for the count and taken out again, and a book that was not
   // there before is not left behind, so that looking at the card leaves the save as it was.)
   const was = g.goodname, deeds = nameBook(g).deeds, had = deeds.length;
@@ -320,7 +326,13 @@ function tellChange(g: Game, B: NameBook): void {
   let best: { V: View; was: Regard; why: Reason; w: number } | null = null;
   for (const n of viewers(g)) {
     const V = viewOf(g, n.id), code = V.regard === 'friend' ? 1 : V.regard === 'enemy' ? -1 : 0, was = B.seen[n.id];
-    if (was !== undefined && was !== code && !first && !V.war) {
+    // (Where it would stand without anything he did. A country that changed sides there, by joining his alliance or a war beside
+    // him, did not change its mind over his deeds: "Argentina now counts you as a friend. You carry your part of the war" was told
+    // the month Argentina joined the Allies.)
+    const bare = V.v - V.deeds, basis = bare >= NAME.line.friend ? 1 : bare <= NAME.line.enemy ? -1 : 0, basisWas = B.based?.[n.id];
+    (B.based ??= {})[n.id] = basis;
+    // (Nor is it news that a country fighting his allies thinks worse of him.)
+    if (was !== undefined && was !== code && !first && !V.war && (basisWas === undefined || basisWas === basis) && !(code < was && otherSide(g, n.id))) {
       // (What he did in the last two months that points the way it went.)
       const up = code > was, why = V.why.filter((x) => x.kind && x.turn! >= g.turn - 2 && x.v > 0 === up).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
       const w = Math.abs(V.v) + (n.armyPeak ?? 0) / 5 + (V.ally ? 40 : 0) + (why?.own ? 60 : 0);
@@ -329,7 +341,7 @@ function tellChange(g: Game, B: NameBook): void {
     }
     B.seen[n.id] = code;
   }
-  for (const k of Object.keys(B.seen)) if (!g.nations[k]?.alive) delete B.seen[k];
+  for (const k of Object.keys(B.seen)) if (!g.nations[k]?.alive) { delete B.seen[k]; if (B.based) delete B.based[k]; }
   if (B.moved) { for (const k of Object.keys(B.moved)) if (g.turn - B.moved[k] > 2) delete B.moved[k]; if (!Object.keys(B.moved).length) delete B.moved; }
   if (!best) return;
   const { V, was, why } = best, who = called(g, V.nat, true);
