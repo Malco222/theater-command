@@ -122,11 +122,29 @@ namespace AirMoments
 		return Out;
 	}
 
+	double FlaresIn(double RedAt, double GreenAt, double Battle, double Scale)
+	{
+		if (GreenAt >= 0.0) return Battle < GreenAt ? GreenAt - Battle : -1.0;
+		if (RedAt < 0.0) return -1.0;
+		// (never under 0: they may fall a step late)
+		return std::max(0.0, RedAt + GreenAfter / std::max(0.1, Scale) - Battle);
+	}
+
+	bool GreenNext(const std::map<int, AirShow::Group>& Groups, double Flares)
+	{
+		if (Flares < 0.0) return false;
+		for (const auto& [Id, G] : Groups)
+		{
+			if (G.Side == 0 && !G.bFighter && Presses(G) && !(G.Dark.bGreen && !G.Dark.bBeen)) return false;
+		}
+		return true;
+	}
+
 	double CalmFor(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At)
 	{
 		// (metres a battle second, as the views give a group's own speed)
 		const auto Pace = [&At](const AirShow::Group& G) { return std::max(G.Speed, (G.bFighter ? FighterMs : BomberMs) * std::max(0.1, At.Scale)); };
-		double Least = CalmMost;
+		double Least = At.Flares < 0.0 ? CalmMost : std::min(CalmMost, At.Flares);
 		for (const auto& [Id, G] : Groups)
 		{
 			if (!Flies(G)) continue;
@@ -134,9 +152,17 @@ namespace AirMoments
 			if (G.Side == 0 && !G.bFighter && Presses(G) && !BombsGone(Planes, Id))
 			{
 				if (G.Run > 0.0) return 0.0;
+				// (one that waits for the green flares flies its circle at the target's ring first, and is on it from Round 0 on)
+				const double ToFly = G.Dark.bGreen && !G.Dark.bBeen ? std::clamp(1.0 - G.Dark.Round, 0.0, 1.0) * CircleM / Pace(G) : 0.0;
+				if (G.Dark.Round >= 0.0 && ToFly > 0.0)
+				{
+					Least = std::min(Least, ToFly);
+					continue;
+				}
 				const double Away = std::hypot(G.X - At.X, G.Y - At.Y);
 				// (the views tell of the guns up to a kilometre inside their ring; none by then: this target has none)
-				Least = std::min(Least, std::max(0.0, Away - (G.Flak.empty() && Away > At.Guns - 1000.0 ? At.Guns : At.Ring)) / Pace(G));
+				const bool bToGuns = G.Flak.empty() && Away > At.Guns - 1000.0;
+				Least = std::min(Least, std::max(0.0, Away - (bToGuns ? At.Guns : At.Ring)) / Pace(G) + (bToGuns ? 0.0 : ToFly));
 			}
 			if (!G.bFighter || !Presses(G)) continue;
 			for (const auto& [FoeId, Foe] : Groups)
@@ -227,9 +253,18 @@ namespace AirMoments
 		return M.Group;
 	}
 
-	void Book::Rest(double Calm, bool bFlak, double Battle)
+	const char* Book::QuietSays() const
+	{
+		if (!bGuns) return bToGreen ? "ALL QUIET UNTIL THE GREEN FLARES" : "ALL QUIET";
+		if (bDark) return bToGreen ? "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES" : "SEARCHLIGHTS AND FLAK UNTIL THE TARGET";
+		return "ONLY FLAK UNTIL THE TARGET";
+	}
+
+	void Book::Rest(double Calm, bool bFlak, double Battle, bool bNight, bool bGreen)
 	{
 		bGuns = bFlak;
+		bDark = bNight;
+		bToGreen = bGreen;
 		if (Calm < (bQuiet ? CalmWorth - QuietOut : CalmWorth))
 		{
 			bQuiet = false;

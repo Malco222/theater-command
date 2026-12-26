@@ -96,6 +96,14 @@ bool AAirBattle::NextMomentOn()
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyFollowKeep")) && FLandLive::RuleNow(TEXT("flyNextMoment"));
 }
 
+// (a raid by night: how long until the green target flares fall; -1 by day)
+static double GreenFlaresIn(const FAirBattleState& S)
+{
+	const AirFeed::NightNow& Night = S.Desk.Head().Night;
+	const AirFeed::NightNow::Flares *Red = Night.Of(false), *Green = Night.Of(true);
+	return AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
+}
+
 void AAirBattle::ReadMoments()
 {
 	FAirBattleState& S = *State;
@@ -104,16 +112,16 @@ void AAirBattle::ReadMoments()
 		return;
 	}
 	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
-	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), GreenFlaresIn(S)));
 }
 
 double AAirBattle::CalmNow() const
 {
 	const FAirBattleState& S = *State;
 	const AirFeed::Top& Head = S.Desk.Head();
-	// (before they meet and on the way home the clock is cut by itself; held, or with a question or a shot of the game's own
-	// on, it stands or runs for that)
-	if (!S.bStraightIn || Head.Contact < 0.0 || Head.bWinding || Head.bOver || S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard || S.Clock.bStrike || S.Show.StrikeOn())
+	// (before they meet, by night before the target's lights, and on the way home the clock is cut by itself; held, or with a
+	// question or a shot of the game's own on, it stands or runs for that)
+	if (!S.bStraightIn || (Head.Contact < 0.0 && !S.Desk.AtTheLights()) || Head.bWinding || Head.bOver || S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard || S.Clock.bStrike || S.Show.StrikeOn())
 	{
 		return 0.0;
 	}
@@ -123,6 +131,7 @@ double AAirBattle::CalmNow() const
 	At.Ring = S.Board.TargetR;
 	At.Guns = S.Board.FlakR;
 	At.Scale = S.Board.Scale;
+	At.Flares = GreenFlaresIn(S);
 	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), At);
 }
 
