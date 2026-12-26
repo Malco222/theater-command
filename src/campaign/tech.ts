@@ -94,7 +94,7 @@ export const TECH = data as unknown as {
   ai: { tier: number; branch: number; early: number; teams: number; later: number; fuel?: number; winter?: number; guns?: number; own?: number; arms?: Record<string, string[]>; skip: Record<string, string[]>; order: Record<string, Branch[]> };
 };
 
-const BY_ID: Record<string, Tech> = {};
+const BY_ID: Record<string, Tech> = Object.create(null); // (no name but a technology's is found in it)
 const GATE: Record<string, Tech> = {};
 for (const t of TECH.techs) {
   BY_ID[t.id] = t;

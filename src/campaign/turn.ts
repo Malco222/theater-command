@@ -1855,9 +1855,10 @@ const hisOrder = (f: Fleet, ok: boolean): boolean => {
   return ok;
 };
 
+const STANCES: ReadonlySet<string> = new Set<Stance>(['patrol', 'raid', 'port', 'escort', 'hunt']);
 /** Sends one of the player's fleets to a sea to patrol or raid, or back to port. */
 export function orderFleet(g: Game, id: number, zone: number, stance: Stance): boolean {
-  const f = myFleet(g, id);
+  const f = STANCES.has(stance) ? myFleet(g, id) : null; // (an order no button gives was taken, and that fleet's page stumbled for good)
   // (Release 2, the far chart: a fleet in passage to a new base sent back to harbour turns back, to the one it left.)
   const ok = !!f && !heldAfterAttack(g, f) && hisOrder(f, f && inPassage(f) ? stance === 'port' && turnBack(g, f) : sail(g, f, zone, stance));
   // A task force given a new job keeps that one as its standing order; sent into harbour, it is released (release 2).

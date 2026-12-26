@@ -3194,9 +3194,20 @@ function peek(text: string) {
 }
 
 function load(text: string) {
-  // (A war saved on Europe and the Americas is never laid over the whole world by the player's CONTINUE or LOAD.)
-  const loaded = crossesToWhole(text) ? null : loadGame(text);
-  if (!loaded) return null;
+  // (The playtester who tries to break the game, 26 December 2026, find 6: 14 of 162 damaged saves could be read and then
+  // stumbled as they were laid out, and the broken war stood in place of the one in play, for the next save to write. The
+  // war in play is kept until the other lies whole, and is put back where it does not: a save that cannot be read.)
+  const was = { g, begun, swapAsked, wreckAsked, offersAsked, fallenNation, todoStood, idleOpen, planMonth, lastMonth, lastReel, monthBook, lastCard, quietRun, quietMark, quietCard };
+  try {
+    // (A war saved on Europe and the Americas is never laid over the whole world by the player's CONTINUE or LOAD.)
+    const loaded = crossesToWhole(text) ? null : loadGame(text);
+    return loaded && layLoaded(loaded);
+  } catch {
+    ({ g, begun, swapAsked, wreckAsked, offersAsked, fallenNation, todoStood, idleOpen, planMonth, lastMonth, lastReel, monthBook, lastCard, quietRun, quietMark, quietCard } = was);
+    return null;
+  }
+}
+function layLoaded(loaded: Game) {
   g = loaded;
   begun = null; // (release 2, noscript.ts: a war read in is not one the ship list may begin again or deal)
   airCampaignsOnLoad(g);
@@ -15225,9 +15236,9 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `${fleetView(s, Number(part[1]))?.doing ?? 'The fleet is bound to the lane'}.` : fleetWhyId(s, Number(part[1])) || 'It cannot escort that lane now.';
     return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, view: view() };
   } else if (part[0] === 'fleetshell') {
-    const rep2 = orderBombard(s, Number(part[1]), Number(part[2]), part[3] as 'troops' | 'city');
+    const coast = !!s.regions[Number(part[2])], rep2 = coast && orderBombard(s, Number(part[1]), Number(part[2]), part[3] as 'troops' | 'city');
     ok = !!rep2;
-    note = rep2 ? rep2.result : previewBombard(s, Number(part[1]), Number(part[2]), part[3] as 'troops' | 'city')?.why ?? 'The coast cannot be shelled now.';
+    note = rep2 ? rep2.result : (coast ? previewBombard(s, Number(part[1]), Number(part[2]), part[3] as 'troops' | 'city')?.why : null) ?? 'The coast cannot be shelled now.';
     // (the map shows the guns falling on the coast)
     return { ok, note, fly, flies: [], open: '', shell: ok ? Number(part[2]) : -1, view: view() };
   } else if (part[0] === 'fleetattack') {

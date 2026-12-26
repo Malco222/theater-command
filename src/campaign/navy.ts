@@ -2298,6 +2298,7 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
 /** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. (`account`: the crossing's own lines too, for a card that shows them; a list of many shores does without.) */
 export function planLanding(g: Game, cs: Corps[], to: Region, account = true): LandingPlan {
   const why = whyNotLand(g, cs, to);
+  if (why && !cs.length) return { why, surprise: false, path: [], risk: 0, defended: false, assess: null, sky: false, sortie: 0 };
   if (why) {
     // The lane's own refusal is the one that names a sea, a distance or a strait: say which, for the page.
     const from = g.regions[cs[0].reg], sur = surpriseOn(g, cs[0].nat, to);
