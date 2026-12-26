@@ -63,6 +63,33 @@ describe('a lost war is his to end', () => {
     expect(lostWar(h)).toBeNull(); // a part of the home country is his again
   });
 
+  // (The third look of the same night: Italy, fallen in April 1945, led on from Tripoli with 75 provinces of Africa; nothing
+  // changed hands from May 1945 on, and nothing could end it.)
+  it('is offered too where much is left overseas and nothing has changed hands for half a year', () => {
+    const wide = (moved: number): Game => {
+      const g = beaten();
+      let n = 0;
+      for (const r of g.regions) { if (r.prev === 'NED') r.prev = null; if ((r.first ?? r.owner) === 'NED' && r.overseas) { r.ctrl = 'NED'; r.since = 1; n++; } }
+      expect(n).toBeGreaterThan(10);
+      g.turn = 20;
+      g.flags['exile:NED'] = 10;
+      const last = g.regions.find((r) => r.ctrl !== 'NED' && r.owner !== 'NED' && !r.overseas)!;
+      last.prev = 'NED'; last.since = moved; // (the last province he lost)
+      return g;
+    };
+    expect(lostWar(wide(15))).toBeNull();
+    const g = wide(14);
+    expect(lostWar(g)).toMatchObject({ home: 0, still: 6, foes: ['GER'] });
+    TC.load(saveGame(g));
+    expect(rowOf()).toBe(ROW);
+    expect(TC.page('lastact').note).toContain('no great power fights beside you. No ground has been won or lost for 6 months. You can lay down your arms');
+    expect(TC.act('dom:lay:yes').ok).toBe(true);
+    // (A province lost in the month he said it doesn't take his word back.)
+    const said = loadGame(TC.save().text)!;
+    said.regions.find((r) => r.ctrl === 'NED' && r.id !== said.nations.NED.capital)!.since = said.turn;
+    expect(lostWar(said)).not.toBeNull();
+  });
+
   it('stands on the list and on the page, and says how the war stands', () => {
     TC.load(lost);
     expect(rowOf()).toBe(ROW);
