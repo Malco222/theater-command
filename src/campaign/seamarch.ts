@@ -47,16 +47,25 @@ const until = (c: Corps, cost: number): number => (cost <= Math.max(0, c.ap) ? 0
 
 /**
  * (The far chart.) A voyage beyond a month's sailing: the ships put in at a port of his side's on the way, the one that
- * lies nearest the port they are bound for (as navy.ts sailLeg sends a corps shipped by hand), and sail on from there.
+ * lies nearest the port they are bound for (as navy.ts sailLeg sends a corps shipped by hand), and sail on from there,
+ * month by month. Null where any of those months has no port to put in at. (Broken on purpose, 26 December 2026: only the
+ * first month was looked at. Japan of April 1943 was told to land in Scotland from Oslo, "by ship from Tokyo to Oosthaven
+ * and on to Oslo: about 2 months"; five corps sailed for Sumatra, no port lay within a month of it, and there they stood.)
  */
-function longVoyage(g: Game, c: Corps, from: Region, to: Region, direct: readonly Region[]): { months: number; via: number; risk: number } | null {
+function longVoyage(g: Game, c: Corps, from: Region, to: Region, directFrom: (q: Region) => readonly Region[]): { months: number; via: number; risk: number } | null {
   // (Asked of the port it is bound for, so that one search by sea answers for every port on the way.)
-  const reach = sailReach(g, c.nat), steps = convoySteps(g, c.nat, to).steps, now = off(steps, from);
-  if (!reach || !now) return null;
-  let on: Region | null = null, least = now;
-  for (const p of direct) { const d = p === to ? 0 : off(steps, p); if (d > 0 && d < least) { least = d; on = p; } }
-  const risk = on ? sailRisks(g, c.nat, from)(on) : -1;
-  return on && risk >= 0 ? { months: Math.max(2, Math.ceil(now / reach)), via: on.id, risk } : null;
+  const reach = sailReach(g, c.nat), steps = convoySteps(g, c.nat, to).steps;
+  let least = off(steps, from), at = from, via = -1, months = 0, safe = 1;
+  if (!reach || !least) return null;
+  while (at !== to) {
+    let on: Region | null = null;
+    for (const p of directFrom(at)) { const d = p === to ? 0 : off(steps, p); if ((d > 0 || p === to) && d < least) { least = d; on = p; } }
+    const risk = on ? sailRisks(g, c.nat, at)(on) : -1;
+    if (!on || risk < 0) return null;
+    if (via < 0) via = on.id;
+    safe *= 1 - risk; months++; at = on;
+  }
+  return { months: Math.max(2, months), via, risk: 1 - safe };
 }
 /** The fewest seas to a coast in a search by sea (navy.ts convoySteps); 0 where no way leads there. */
 function off(steps: Int16Array, r: Region): number {
@@ -192,7 +201,7 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
       const seas = off(steps, q.r), at = seas ? (q.r.id === c.reg ? 0 : q.there + 1) + Math.ceil(seas / reach) : Infinity;
       if (at < soon) { soon = at; best = q; }
     }
-    const v = best ? longVoyage(g, c, best.r, p, directFrom(best.r)) : null;
+    const v = best ? longVoyage(g, c, best.r, p, directFrom) : null;
     if (best && v) put(p, best, v);
   }
   return out;
