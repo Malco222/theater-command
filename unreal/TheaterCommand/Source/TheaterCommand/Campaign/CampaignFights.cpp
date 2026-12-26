@@ -419,6 +419,14 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 		}
 		Body.Mesh.Reset();
 	}
+	for (const FTheaterFight::FLeft& Stays : Gone.LeftBehind)
+	{
+		if (UProceduralMeshComponent* Mesh = Stays.Mesh.Get())
+		{
+			Mesh->DestroyComponent();
+		}
+	}
+	Gone.LeftBehind.Reset();
 	if (!Gone.bHomeAgain)
 	{
 		Gone.bHomeAgain = true;
@@ -628,6 +636,18 @@ void ACampaignMapActor::MakeFight(FTheaterFight& Now)
 	// The figures, a few milliseconds of them a frame, hidden until all of them are there.
 	const double Until = FPlatformTime::Seconds() + 0.005;
 	const bool bFine = LastAskedDistance < 2.0 * TheaterMapArmies::FineUnder; // (the eye is on its way down to them)
+	auto StandHidden = [this](const FMiniatureMesh& Made)
+	{
+		UProceduralMeshComponent* Mesh = UTheaterStillMesh::Make(this, TEXT("FightFigure"));
+		Mesh->SetupAttachment(Root);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCastShadow(true);
+		Mesh->CreateMeshSection(0, Made.Vertices, Made.Triangles, Made.Normals, TArray<FVector2D>(), Made.Colors, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(0, PieceMaterial);
+		Mesh->SetVisibility(false);
+		Mesh->RegisterComponent();
+		return Mesh;
+	};
 	for (int32 Done = 0; Now.Made < Now.Bodies.Num() && (Done == 0 || FPlatformTime::Seconds() < Until); ++Now.Made, ++Done)
 	{
 		const Fight::FFigure& One = Now.Plan.Figures[static_cast<size_t>(Now.Made)];
@@ -638,15 +658,23 @@ void ACampaignMapActor::MakeFight(FTheaterFight& Now)
 		{
 			continue;
 		}
-		UProceduralMeshComponent* Mesh = UTheaterStillMesh::Make(this, TEXT("FightFigure"));
-		Mesh->SetupAttachment(Root);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->SetCastShadow(true);
-		Mesh->CreateMeshSection(0, Alone.Vertices, Alone.Triangles, Alone.Normals, TArray<FVector2D>(), Alone.Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(0, PieceMaterial);
-		Mesh->SetVisibility(false);
-		Mesh->RegisterComponent();
-		Now.Bodies[Now.Made].Mesh = Mesh;
+		Now.Bodies[Now.Made].Mesh = StandHidden(Alone);
+	}
+	if (Now.Made < Now.Bodies.Num())
+	{
+		return;
+	}
+	// (their tents and their lorry stay where they are while they fight)
+	for (int32 C = -1; C < Now.Columns.Num(); ++C)
+	{
+		FMiniatureMesh Camp;
+		FTheaterFight::FLeft Stays;
+		Stays.Column = C;
+		if ((C < 0 || Now.Columns[C].bWhole) && LendCamp(C < 0 ? Now.Theirs.Get() : Now.Columns[C].Piece.Get(), bFine, Camp, Stays.Foot, Stays.Most))
+		{
+			Stays.Mesh = StandHidden(Camp);
+			Now.LeftBehind.Add(Stays);
+		}
 	}
 }
 
@@ -749,6 +777,22 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		}
 	}
 	// The flags of the armies that go, carried forward with them; and their troops, put away as long as they fight.
+	for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
+	{
+		// (until those who left it are there again themselves, or have gone from there for good)
+		const bool bThere = bPiecesShown && !Now.bHomeAgain && Time < Fight::Home && (Stays.Column >= 0 ? Time < Now.Columns[Stays.Column].LeftAt : !Now.bTold || !Now.Plan.bWon);
+		if (UProceduralMeshComponent* Mesh = Stays.Mesh.Get())
+		{
+			if (Mesh->IsVisible() != bThere)
+			{
+				Mesh->SetVisibility(bThere);
+			}
+			if (bThere)
+			{
+				Mesh->SetWorldTransform(FTransform(FQuat::Identity, BesideEye(Stays.Foot), FVector(TheaterMapArmies::Grown(Eye, Stays.Most))));
+			}
+		}
+	}
 	if (!Now.bHomeAgain)
 	{
 		const bool bHome = Time >= Fight::Home;
