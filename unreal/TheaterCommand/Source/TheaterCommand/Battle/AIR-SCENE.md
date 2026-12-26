@@ -3509,10 +3509,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    A dead engine's nacelle is scorched and its soot and oil streaked back over her wing in three stages, by the flight core's
    own count (`PlaneOut::Soot`, which nothing drew before): `HullSootOf`, one engine and stage made a frame, on a thread.
    A battle sought back to before a loss makes her whole again. Off: nothing is cut, made or asked, and she falls whole.
-   KNOWN: (1) not seen on a Mac: judge the cut's time in the log ("wings and tails that tear off: on"), and the frame a wing
-   goes in (her paint's joining is on the game thread). (2) Only the new B-17; every other aircraft falls whole. (3) Past
+   Since 26 December 2026 none of it stands in the picture's way. The Mac's logs of 23 and 24 December: a stage of soot held
+   the game thread for 26 ms (81 at most, 8 to 17 times a battle: its mesh was filled there), the frame a wing went in for 57
+   (246 at most: her paint was joined, filled and made there). The soot is now filled on the painters' thread that finds it,
+   and her paint is joined and filled on the pool's (`AirHull::CutAside`), a mesh or two made a frame (4 ms). Until it is cut
+   she is drawn as she was and the part that leaves her with her (`HullMayTear`, `HullTears`), 2 or 3 frames and never over 8;
+   aircraft that tear in one frame, two that have met, wait for one another, and the part starts from where she is when it
+   goes. One with no paint over her tears at once, and what is blown apart is there at once, its paint when it is cut.
+   What is cut from her had three points of its own a triangle; points that are the same to the bit are laid once now
+   (`AirHullPack::Alike`): her parts and ends 1.2 million for 2.9, her soot 18 in 100, every corner of every triangle as it
+   was. The log: "the paint over bomber ... cut for parts ... in ... frames", and the soot's "its mesh ... ms".
+   KNOWN: (1) not seen on a Mac since: judge those two lines. (2) Only the new B-17; every other aircraft falls whole. (3) Past
    300 m she keeps her near meshes once torn (`bNearShape`), so many torn at once cost more than whole ones far off.
-   Test: air_hull_test K9. Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
+   Test: air_hull_test K9; Tools/air_hull_mesh/run.sh (the meshes corner by corner, and when she may tear). Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
 121. **The opening shows the defence where it waits on its fields** (release 2, 23 December 2026, night; the row
    `flyClimbShot`, "The defence climbs in the opening", on since 11 December: no new row, no new switch. Number 120 is
    the brand-new B-17's, on its own branch). Brian, 23 December: "why does the scramble fighters clip new show the

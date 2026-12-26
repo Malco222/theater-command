@@ -70,9 +70,23 @@ namespace AirHull
 	/** Paint, or groups of her, filled into the engine's own points and triangles, a level each (AirHull.cpp's). */
 	struct FInkFilled;
 
-	/** MeshOf in its two halves: her groups filled, on any thread, and the mesh made of what was filled, on the game's. */
-	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half = 24.0);
+	/** MeshOf in its two halves: her groups filled, on any thread, and the mesh made of what was filled, on the game's. bCut:
+	 * they are cut from her, triangle by triangle, and points that are the same are shared again (the same to see: her torn
+	 * parts and ends have 1.1 million points so for 2.9). bAlone: on the calling thread and no other. */
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half = 24.0, bool bCut = false, bool bAlone = false);
 	UStaticMesh* FilledMeshOf(UObject* Owner, const FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr);
+
+	/** (the row "flyTornOff") Paint cut for some of her parts together (CutAside), and the mesh of it once that is made; read
+	 * Filled only once Done is ready. */
+	struct FCutting
+	{
+		TFuture<void> Done;
+		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Filled;
+		double Ms = 0.0;
+		/** The mesh of it, once made (kept by the battle; null: no paint on those parts). */
+		TWeakObjectPtr<UStaticMesh> Mesh;
+		bool bMade = false;
+	};
 
 	/** The paint of one of the battle's shapes of her (her stars and number, a group's colours), laid on her skin on a
 	 * thread of the painters' (Battle/AirBands.h); read it only once Done is ready. */
@@ -87,10 +101,10 @@ namespace AirHull
 		/** The mesh of it, once made (kept by the battle), or that there is none to make. */
 		TWeakObjectPtr<UStaticMesh> Mesh;
 		bool bMade = false;
-		/** (the row "flyTornOff") The same paint cut as she tears (AirHullTear::TearInk), laid on the same thread; and the
-		 * meshes made of it for a wreck, by the parts it has (null: no paint on those). */
+		/** (the row "flyTornOff") The same paint cut as she tears (AirHullTear::TearInk), laid on the same thread; and what is
+		 * put together of it for a wreck, by the parts it has. */
 		TUniquePtr<AirHullPack::Ink[]> Cut, CutFar;
-		TMap<int32, TWeakObjectPtr<UStaticMesh>> CutMeshes;
+		TMap<int32, TSharedPtr<FCutting, ESPMode::ThreadSafe>> Cuttings;
 	};
 
 	/** Triangles of paint: a place, a facing and a colour a corner, in Frame, three corners a triangle. */
@@ -119,11 +133,16 @@ namespace AirHull
 	};
 	TSharedPtr<FTearing, ESPMode::ThreadSafe> TearAside(const FPackRef& Pack, const FFrame& Frame);
 
-	/** A dead engine's soot over her (AirHullTear::Soot), found on a thread of the painters'; read it only once Done is ready. */
+	/** A cut laying's paint on these of her parts (a bit each) put together and filled, on a thread of the pool's; U engine units
+	 * a metre. The thread holds the laying: a battle may end meanwhile. */
+	TSharedPtr<FCutting, ESPMode::ThreadSafe> CutAside(const TSharedPtr<FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask, double U);
+
+	/** A dead engine's soot over her (AirHullTear::Soot), found and filled on a thread of the painters'; read it only once Done
+	 * is ready. */
 	struct FSooting
 	{
 		TFuture<void> Done;
-		AirHullPack::Group Soot;
+		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Filled;
 		double Ms = 0.0;
 		TWeakObjectPtr<UStaticMesh> Mesh;
 		bool bMade = false;
@@ -132,10 +151,10 @@ namespace AirHull
 	 * enough, and the eye does not see one take the last one's place. */
 	constexpr int32 SootStages = 3;
 	constexpr double SootAt[SootStages + 1] = { 0.0, 0.35, 0.7, 1.0 };
-	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage);
+	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage, const FFrame& Frame);
 
-	/** That paint filled, lifted off her a little more at each level and for each coat under it: Near on her first level, Far on the rest. On any thread. */
-	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame);
+	/** That paint filled, lifted off her a little more at each level and for each coat under it: Near on her first level, Far on the rest. On any thread. bCut: FillOf's. */
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame, bool bCut = false);
 	/** (the row "flyFarPaint", Battle/AirFar.h) A painted aircraft past 300 m: her far skin (ReadKind's "Far/<Kind>") at each level
 	 * with a shape's paint laid on it, filled on a thread of the painters'; read it only once Done is ready. */
 	struct FFarFilled;
