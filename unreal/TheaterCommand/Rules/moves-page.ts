@@ -4,6 +4,7 @@
 // is on its way; who stays, and why; and where new corps are to go. The reckoning is src/campaign/reserves.ts, and every
 // order here is the march a click on the map gives. (Its other half, the walk into open ground, is moves-open.ts.)
 
+import { townSiege } from '../../../src/campaign/turn';
 import { allied, atWar, hasRoom, headline, placeName, theName } from '../../../src/campaign/game';
 import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLine } from '../../../src/campaign/marches';
 import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
@@ -47,7 +48,8 @@ function stands(g: Game, f: FrontPlace): string {
   const n = f.held.length, more = f.coming.length ? `, with ${corpsN(f.coming.length)} on the way` : '';
   const who = n === 0 ? `Nobody holds it yet${more}` : `${corpsN(n)} ${n === 1 ? 'holds' : 'hold'} it${more}`;
   const foe = f.foes ? `You can see ${corpsN(f.foes)} ${f.war ? 'of the enemy beside it' : 'across the border'}${f.dark ? ', and there may be more' : ''}.`
-    : f.dark ? `You cannot see what stands ${f.war ? 'beside it' : 'across the border'}.` : `Nobody is seen ${f.war ? 'beside it' : 'across the border'}.`;
+    : f.dark ? `You cannot see what stands ${f.war ? 'beside it' : 'across the border'}.`
+    : f.town ? `Nobody stands in the country round ${townSiege(g, f.town.at)?.town ?? at(g, f.town.at)} beside it: with ${Math.ceil(f.town.need)} divisions here you can lay siege to the town.` : `Nobody is seen ${f.war ? 'beside it' : 'across the border'}.`;
   // (The staff serves it before a thinner place that covers nothing: reserves.ts COVER_WORTH.)
   const covers = f.covers === undefined ? '' : f.covers === f.region ? ' You cannot afford to lose it.' : ` It covers ${at(g, f.covers)}.`;
   return `${who}. ${foe}${covers}`;

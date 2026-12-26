@@ -32,7 +32,7 @@ import { ghostAt } from './spyreport';
 import { waitsForStorm } from './stormwait';
 import { mustHold, takenOn } from './takenheld';
 import { isTeam } from './teams';
-import { canOrder, humanUp, onEve } from './turn';
+import { canOrder, humanUp, onEve, townSiege } from './turn';
 import type { Corps, Game, Region } from './types';
 
 /** A corps with less than this share of its men and arms stays in the rear and takes its drafts. */
@@ -62,6 +62,13 @@ export const COVER_FAR = 3, COVER_WORTH = 3;
 export const RESERVE_COVER = 2;
 /** The most corps, those there and on their way counted, that one press brings to a place with nobody seen beside it; and where he cannot see into all the enemy ground beside it. (The Soviet Union, April 1942: the front full, and six corps marched to the Arctic to look at nobody.) */
 export const RESERVE_QUIET = 1, RESERVE_DARK = 2;
+/**
+ * So many divisions for each one that holds such a town, and one to stay on guard. (The playtest of whole campaigns, 26
+ * December 2026: Germany beside Turin for twelve months, its guard worth a division and a half, two corps of one division
+ * at the border and ten corps in the rear that "find no place: the front is full". One more made the storm 72%.)
+ * Troops that fight, not guns: three gun units came to Milan first, and with five corps there the province was full.
+ */
+export const TOWN_WANTS = 2;
 /** The most corps kept in one province just behind a front that has no room for them: the roads through it stay open. */
 export const RESERVE_BEHIND = 3;
 /** For so many months after the coast watch has named a coast of his, a corps is wanted there. */
@@ -86,6 +93,8 @@ export interface FrontPlace {
   coast?: true;
   /** The town behind it that he can least afford to lose: his capital, or one his open campaigns ask him to hold, no more than COVER_FAR marches back. It wants troops COVER_WORTH times as much as another place. */
   covers?: number;
+  /** A town of theirs beside it that nobody of theirs stands round, held by its own guard or by troops drawn back inside, and the divisions wanted here before a siege can begin (TOWN_WANTS). */
+  town?: { at: number; need: number };
   /** The seat of his government in exile, with fewer divisions in it than a landing there asks for (lastseat.ts seatGuard, this many): served before any other place. */
   seat?: number;
 }
@@ -116,7 +125,7 @@ export interface Reserves {
 
 const weigh = (cs: Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.kind === 'fort' ? c.divs * c.str : 0), 0);
 /** How badly a place wants another corps: the enemy's weight beside it over what stands there or is on its way. Ground he cannot see into comes after every enemy he can, and a place with nobody beside it last. */
-const wants = (f: FrontPlace, more: Corps[] = []): number => (f.seat ? 1e8 : f.coast ? 1e6 : f.weight > 0 ? f.weight * (f.covers === undefined ? 1 : COVER_WORTH) : f.dark ? 0.05 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
+const wants = (f: FrontPlace, more: Corps[] = []): number => (f.seat ? 1e8 : f.coast ? 1e6 : f.weight > 0 ? f.weight * (f.covers === undefined ? 1 : COVER_WORTH) : f.dark ? 0.05 : f.town ? 0.04 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
 
 /** Whether the enemy he can see beside this place at the front presses it hard (RESERVE_PRESSED). */
 const hardPressed = (f: FrontPlace): boolean => f.war && f.weight > RESERVE_PRESSED * (weigh(f.held) + weigh(f.coming));
@@ -156,7 +165,7 @@ export function covered(g: Game, me: string): Map<number, number> {
 }
 
 /** What stands beside one of his side's places at the front: the part of a FrontPlace his own marches do not change. */
-type Beside = Pick<FrontPlace, 'region' | 'foes' | 'weight' | 'dark'>;
+type Beside = Pick<FrontPlace, 'region' | 'foes' | 'weight' | 'dark' | 'town'>;
 const keptBeside = new WeakMap<Game, Map<string, Beside[]>>();
 /** Whom he is at war with and who stands with him, as one word: every reading kept below rests on it. (The playtest of 24 December 2026, on the campaign's sixth round: Italy read the page at peace, went to war with Yugoslavia, and SEND still marched its reserves to the Bulgarian border that month.) */
 const sidesOf = (g: Game, me: string): string => { let w = '', a = ''; for (const n in g.nations) if (n !== me) { if (atWar(g, me, n)) w += `${n}.`; else if (allied(g, me, n)) a += `${n}${g.nations[n].atWar.length}.`; } return `${w}/${a}`; };
@@ -182,7 +191,7 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
   const theirs = (nat: string): boolean => (eve ? eve.has(nat) : atWar(g, me, nat));
   for (const r of g.regions) {
     if (!r.ctrl || !(r.ctrl === me || allied(g, me, r.ctrl)) || !r.nb.length) continue;
-    let front = false, foes = 0, weight = 0, dark = false;
+    let front = false, foes = 0, weight = 0, dark = false, town: FrontPlace['town'];
     // (The newcomer's playtest, 26 December 2026, D9: four to nine German corps marched to Piedmont and Liguria while Italy
     // was at peace, and the front with France grew longer by it.) A friend's border with a country that friend is at
     // peace with is no front, unless troops of his own stand there already.
@@ -195,12 +204,16 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
       if (hostile) { front = true; if (!seen[j]) dark = true; }
       if (!seen[j]) continue;
       for (const u of x.units) if (foe(u) && (!host || atWar(g, host, u.nat))) { front = true; foes++; weight += u.divs * u.str; }
+      if (hostile && !eve && !x.units.some((u) => !u.dead)) {
+        const v = townSiege(g, j), need = v && !v.by && v.inside >= 0 && (v.inside || v.guard > 0) ? TOWN_WANTS * Math.max(1, v.inside, v.guard) + 1 : 0;
+        if (need && (!town || need < town.need)) town = { at: j, need };
+      }
       // (What his map reports there counts as his map shows it, true or false, as on the attack card.)
       if (hostile) for (const s of ghostAt(g, j, me)?.list ?? []) if (war(s.nat)) { foes += s.corps; weight += s.divs; }
     }
     // (Ground with an enemy army on it is no place to march to: that is an attack.)
     if (!front || !allied(g, me, fieldCtrl(g, r)) || hostileUnits(g, r, me).length) continue;
-    out.push({ region: r.id, foes, weight, dark });
+    out.push({ region: r.id, foes, weight, dark, ...(town && !weight ? { town } : {}) });
   }
   return out;
 }
@@ -208,7 +221,7 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
 /** How many more corps a province behind the front keeps: up to RESERVE_BEHIND of them, and a guard behind a place with nobody seen beside it. */
 const spareBehind = (f: FrontPlace): number => Math.max(0, (f.weight > 0 ? RESERVE_BEHIND : RESERVE_QUIET) - f.held.filter(fights).length - f.coming.length);
 /** Whether a place has room for this corps beside those there, those on their way and these; a quiet place is asked for a guard only. */
-const takesOneMore = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.seat ? weigh([...f.held, ...f.coming, ...more]) < f.seat : f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
+const takesOneMore = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.seat ? weigh([...f.held, ...f.coming, ...more]) < f.seat : f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET) || (!!f.town && fights(c) && weigh([...f.held, ...f.coming, ...more].filter(fights)) < f.town.need))
   && roomForAll(g, g.regions[f.region], [...f.coming, ...more, c]);
 
 /** The friendly provinces a road joins to any of these places. */

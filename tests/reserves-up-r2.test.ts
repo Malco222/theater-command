@@ -16,11 +16,11 @@ import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll, 
 import { sightOf } from '../src/campaign/intel';
 import { farRoad, marchOf } from '../src/campaign/marches';
 import { quietRowClass } from '../src/campaign/quiet';
-import { RESERVE_BEHIND, RESERVE_FAR, RESERVE_QUIET, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
+import { RESERVE_BEHIND, RESERVE_FAR, RESERVE_QUIET, TOWN_WANTS, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
 import { atFront, holdArmy } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { beginHuman, humanUp, stepAI, townSiege } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { monthPlan } from '../unreal/TheaterCommand/Rules/moves-page';
@@ -448,4 +448,30 @@ describe('a row only where the page has its press', () => {
     expect(sends()).toEqual([]);
     expect(row()).toBeUndefined();
   }, 120000);
+});
+
+describe('beside a town that only its own guard holds (the playtest of whole campaigns, 26 December 2026)', () => {
+  it('a quiet place asks for the divisions a siege needs, not for one corps, and the page says why', () => {
+    // (Germany beside Turin for twelve months: two corps of a division each at the border, ten in the rear, "the front is full".)
+    const { g } = rear();
+    for (const c of g.corps) if (c.nat === ME && c.kind !== 'fort') c.divs = 1;
+    const town = g.regions.find((r) => r.ctrl === 'GER' && (townSiege(g, r.id)?.guard ?? 0) > 0 && r.nb.some((j) => g.regions[j].ctrl === ME))!, place = g.regions[town.nb.find((j) => g.regions[j].ctrl === ME)!];
+    for (const j of place.nb) if (atWar(g, ME, g.regions[j].ctrl)) for (const c of [...g.regions[j].units, ...(g.regions[j].garr ?? [])]) removeCorps(g, c);
+    for (const c of [...place.units]) if (c.kind !== 'fort') removeCorps(g, c);
+    const seen = sightOf(g, ME).fill(2), f = reservesOf(g, seen)!.fronts.find((x) => x.region === place.id)!;
+    expect([f.weight, f.town?.at]).toEqual([0, town.id]);
+    expect(f.town!.need).toBeCloseTo(TOWN_WANTS * Math.max(1, townSiege(g, town.id)!.guard) + 1, 6);
+    const sent = planReserves(g, seen)!.goals.find((x) => x.front.region === place.id)!.send.map((x) => x.c), divs = (cs: Corps[]): number => cs.reduce((n, c) => n + c.divs * c.str, 0);
+    expect(sent.length).toBeGreaterThan(RESERVE_QUIET);
+    expect(divs(sent)).toBeGreaterThanOrEqual(f.town!.need);
+    expect(divs(sent.slice(0, -1))).toBeLessThan(f.town!.need); // (and no more than that)
+    // Guns alone take none of that room: three gun units came to Milan first, and with five corps there the province was full.
+    const guns = loadGame(saveGame(g))!;
+    for (const c of guns.corps) if (c.nat === ME && c.kind !== 'fort') c.kind = 'art';
+    expect(planReserves(guns, sightOf(guns, ME).fill(2))?.goals.find((x) => x.front.region === place.id)?.send.length ?? 0).toBeLessThanOrEqual(RESERVE_QUIET);
+    // Troops of the enemy in the country round the town, and it is a place like any other.
+    addCorps(g, 'GER', 'Back again', 'inf', 1, town.id, {});
+    const back = loadGame(saveGame(g))!;
+    expect(reservesOf(back, sightOf(back, ME).fill(2))!.fronts.find((x) => x.region === place.id)!.town).toBeUndefined();
+  });
 });
