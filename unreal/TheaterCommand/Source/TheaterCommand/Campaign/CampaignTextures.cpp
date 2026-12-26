@@ -1,11 +1,31 @@
 #include "Campaign/CampaignTextures.h"
 
 #include "Async/ParallelFor.h"
+#include "Campaign/PaintPatches.h" // (speed, only the provinces that changed: tc.Speed.PaintPatches)
 #include "Engine/Texture2D.h"
 #include "TextureResource.h"
+#include "UObject/ObjectKey.h"
 
 namespace
 {
+	/**
+	 * (Speed, tc.Speed.PaintPatches.) What the pixels of a picture come to, by squares of 64 by 64 of them. Each pixel of the
+	 * smallest copies stands for a good part of the picture, or for all of it, so one village made four copies from every
+	 * pixel there is. Kept from one sending to the next, only the squares that were painted are added up again.
+	 */
+	struct FSquares
+	{
+		static constexpr int32 Level = 6; // (the smaller copy whose pixels are the squares)
+		int32 Wide = 0, High = 0;
+		TArray<double> Sums; // (four a square, row by row)
+	};
+	TMap<FObjectKey, FSquares> SquaresOf; // (by the picture; only on the game's own thread)
+	/** A picture painted another way: its squares are added up afresh when they are next wanted. */
+	void ForgetSquares(const UTexture2D* Texture)
+	{
+		SquaresOf.Remove(FObjectKey(Texture));
+	}
+
 	/** Writes one level of a picture into the texture's store. */
 	void WriteLevel(FTexture2DMipMap& Target, const TArray<FColor>& Pixels)
 	{
@@ -365,6 +385,7 @@ void CampaignTextures::Update(UTexture2D* Texture, const TArray<FColor>& Pixels)
 	{
 		return;
 	}
+	ForgetSquares(Texture);
 	Fill(Texture, Pixels, Texture->GetSizeX(), Texture->GetSizeY(), Texture->SRGB);
 }
 
@@ -376,6 +397,7 @@ bool CampaignTextures::UpdateFromLevels(UTexture2D* Texture, const FLevels& Leve
 	{
 		return false;
 	}
+	ForgetSquares(Texture);
 	for (int32 Mip = 0; Mip < Levels.Each.Num(); ++Mip)
 	{
 		WriteLevel(Platform->Mips[Mip], Levels.Each[Mip]);
@@ -411,37 +433,106 @@ void CampaignTextures::UpdateBox(UTexture2D* Texture, const TArray<FColor>& Pixe
 		});
 }
 
-void CampaignTextures::UpdateBoxAll(UTexture2D* Texture, const TArray<FColor>& Pixels, int32 X0, int32 Y0, int32 X1, int32 Y1, int32 MaxLevel)
+namespace
 {
-	if (!Texture || !Texture->GetPlatformData() || !Texture->GetResource() || Pixels.Num() != Texture->GetSizeX() * Texture->GetSizeY())
+	/** What the pixels of a patch of a picture come to, U0 to U1 across and V0 to V1 down: red, green, blue and alpha, colours as light. */
+	void AddPixels(const TArray<FColor>& Pixels, int32 Wide, bool bColour, int32 U0, int32 V0, int32 U1, int32 V1, double (&Sum)[4])
 	{
-		return;
-	}
-	UpdateBox(Texture, Pixels, X0, Y0, X1, Y1); // (the picture itself)
-	const int32 Wide = Texture->GetSizeX(), High = Texture->GetSizeY();
-	X0 = FMath::Clamp(X0, 0, Wide - 1);
-	X1 = FMath::Clamp(X1, X0, Wide - 1);
-	Y0 = FMath::Clamp(Y0, 0, High - 1);
-	Y1 = FMath::Clamp(Y1, Y0, High - 1);
-	const bool bColour = Texture->SRGB;
-	// (colours are averaged as light, as Halve does it: a table gives each number its light)
-	static float Light[256];
-	static bool bLight = false;
-	if (!bLight)
-	{
-		bLight = true;
-		for (int32 Value = 0; Value < 256; ++Value)
+		// (colours are averaged as light, as Halve does it: a table gives each number its light)
+		static float Light[256];
+		static bool bLight = false;
+		if (!bLight)
 		{
-			Light[Value] = FLinearColor(FColor(static_cast<uint8>(Value), 0, 0)).R;
+			bLight = true;
+			for (int32 Value = 0; Value < 256; ++Value)
+			{
+				Light[Value] = FLinearColor(FColor(static_cast<uint8>(Value), 0, 0)).R;
+			}
 		}
+		double R = 0.0, G = 0.0, B = 0.0, A = 0.0;
+		for (int32 V = V0; V <= V1; ++V)
+		{
+			const FColor* Row = Pixels.GetData() + V * Wide;
+			for (int32 U = U0; U <= U1; ++U)
+			{
+				const FColor& Each = Row[U];
+				if (bColour)
+				{
+					R += Light[Each.R];
+					G += Light[Each.G];
+					B += Light[Each.B];
+				}
+				else
+				{
+					R += Each.R;
+					G += Each.G;
+					B += Each.B;
+				}
+				A += Each.A;
+			}
+		}
+		Sum[0] += R;
+		Sum[1] += G;
+		Sum[2] += B;
+		Sum[3] += A;
 	}
-	const int32 Levels = FMath::Min(Texture->GetPlatformData()->Mips.Num(), MaxLevel < MAX_int32 ? MaxLevel + 1 : MAX_int32);
-	for (int32 Level = 1; Level < Levels; ++Level)
+
+	/** The squares of a picture, those the boxes touch added up again. The pixels outside the boxes are those of the last sending (see UpdateBoxesAll). */
+	const FSquares& FreshSquares(const UTexture2D* Texture, const TArray<FColor>& Pixels, const TArray<FIntRect>& Boxes)
 	{
-		// Each pixel of a smaller copy stands for a square of the picture: the squares the box touches are made again.
-		const int32 LevelWide = FMath::Max(1, Wide >> Level), LevelHigh = FMath::Max(1, High >> Level), Square = 1 << Level;
-		const int32 A0 = FMath::Clamp(X0 >> Level, 0, LevelWide - 1), A1 = FMath::Clamp(X1 >> Level, A0, LevelWide - 1);
-		const int32 B0 = FMath::Clamp(Y0 >> Level, 0, LevelHigh - 1), B1 = FMath::Clamp(Y1 >> Level, B0, LevelHigh - 1);
+		const int32 Wide = Texture->GetSizeX(), High = Texture->GetSizeY(), Side = 1 << FSquares::Level;
+		const FObjectKey Key(Texture);
+		FSquares* Squares = SquaresOf.Find(Key);
+		const bool bNew = !Squares;
+		if (bNew)
+		{
+			for (auto It = SquaresOf.CreateIterator(); It; ++It)
+			{
+				if (!It.Key().ResolveObjectPtr())
+				{
+					It.RemoveCurrent(); // (a picture that is no more)
+				}
+			}
+			Squares = &SquaresOf.Add(Key);
+			Squares->Wide = FMath::DivideAndRoundUp(Wide, Side);
+			Squares->High = FMath::DivideAndRoundUp(High, Side);
+			Squares->Sums.SetNumZeroed(Squares->Wide * Squares->High * 4);
+		}
+		TArray<bool> Stale;
+		Stale.Init(bNew, Squares->Wide * Squares->High);
+		for (const FIntRect& Box : Boxes)
+		{
+			for (int32 J = FMath::Max(Box.Min.Y, 0) / Side; J <= FMath::Min(Box.Max.Y, High - 1) / Side; ++J)
+			{
+				for (int32 I = FMath::Max(Box.Min.X, 0) / Side; I <= FMath::Min(Box.Max.X, Wide - 1) / Side; ++I)
+				{
+					Stale[J * Squares->Wide + I] = true;
+				}
+			}
+		}
+		for (int32 J = 0; J < Squares->High; ++J)
+		{
+			for (int32 I = 0; I < Squares->Wide; ++I)
+			{
+				if (Stale[J * Squares->Wide + I])
+				{
+					double Sum[4] = { 0.0, 0.0, 0.0, 0.0 };
+					AddPixels(Pixels, Wide, Texture->SRGB, I * Side, J * Side, FMath::Min(I * Side + Side, Wide) - 1, FMath::Min(J * Side + Side, High) - 1, Sum);
+					FMemory::Memcpy(&Squares->Sums[(J * Squares->Wide + I) * 4], Sum, sizeof(Sum));
+				}
+			}
+		}
+		return *Squares;
+	}
+
+	/**
+	 * Makes one box of a picture's smaller copy again from the picture itself (A0 to A1 across and B0 to B1 down, in that
+	 * copy's pixels) and sends it to the chip. With Squares, a copy of their level or smaller is made from those.
+	 */
+	void SendLevelBox(UTexture2D* Texture, const TArray<FColor>& Pixels, int32 Level, int32 A0, int32 B0, int32 A1, int32 B1, const FSquares* Squares = nullptr)
+	{
+		const int32 Wide = Texture->GetSizeX(), High = Texture->GetSizeY(), Square = 1 << Level;
+		const bool bColour = Texture->SRGB;
 		const int32 BoxWide = A1 - A0 + 1, BoxHigh = B1 - B0 + 1;
 		FColor* Copy = static_cast<FColor*>(FMemory::Malloc(static_cast<SIZE_T>(BoxWide) * BoxHigh * sizeof(FColor)));
 		for (int32 J = B0; J <= B1; ++J)
@@ -450,39 +541,37 @@ void CampaignTextures::UpdateBoxAll(UTexture2D* Texture, const TArray<FColor>& P
 			for (int32 I = A0; I <= A1; ++I)
 			{
 				const int32 U0 = FMath::Min(I * Square, Wide - 1), U1 = FMath::Min(I * Square + Square - 1, Wide - 1);
-				double R = 0.0, G = 0.0, B = 0.0, A = 0.0;
-				for (int32 V = V0; V <= V1; ++V)
+				double Sum[4] = { 0.0, 0.0, 0.0, 0.0 };
+				if (Squares && Level >= FSquares::Level)
 				{
-					const FColor* Row = Pixels.GetData() + V * Wide;
-					for (int32 U = U0; U <= U1; ++U)
+					// (a pixel of these copies stands for whole squares, and at the picture's far edges for what there is of them)
+					for (int32 V = V0 >> FSquares::Level; V <= V1 >> FSquares::Level; ++V)
 					{
-						const FColor& Each = Row[U];
-						if (bColour)
+						for (int32 U = U0 >> FSquares::Level; U <= U1 >> FSquares::Level; ++U)
 						{
-							R += Light[Each.R];
-							G += Light[Each.G];
-							B += Light[Each.B];
+							const double* Each = &Squares->Sums[(V * Squares->Wide + U) * 4];
+							for (int32 K = 0; K < 4; ++K)
+							{
+								Sum[K] += Each[K];
+							}
 						}
-						else
-						{
-							R += Each.R;
-							G += Each.G;
-							B += Each.B;
-						}
-						A += Each.A;
 					}
+				}
+				else
+				{
+					AddPixels(Pixels, Wide, bColour, U0, V0, U1, V1, Sum);
 				}
 				const double Count = static_cast<double>(U1 - U0 + 1) * (V1 - V0 + 1);
 				FColor Mixed;
 				if (bColour)
 				{
-					Mixed = FLinearColor(static_cast<float>(R / Count), static_cast<float>(G / Count), static_cast<float>(B / Count), 1.0f).ToFColor(true);
+					Mixed = FLinearColor(static_cast<float>(Sum[0] / Count), static_cast<float>(Sum[1] / Count), static_cast<float>(Sum[2] / Count), 1.0f).ToFColor(true);
 				}
 				else
 				{
-					Mixed = FColor(static_cast<uint8>(FMath::RoundToInt32(R / Count)), static_cast<uint8>(FMath::RoundToInt32(G / Count)), static_cast<uint8>(FMath::RoundToInt32(B / Count)));
+					Mixed = FColor(static_cast<uint8>(FMath::RoundToInt32(Sum[0] / Count)), static_cast<uint8>(FMath::RoundToInt32(Sum[1] / Count)), static_cast<uint8>(FMath::RoundToInt32(Sum[2] / Count)));
 				}
-				Mixed.A = static_cast<uint8>(FMath::RoundToInt32(A / Count));
+				Mixed.A = static_cast<uint8>(FMath::RoundToInt32(Sum[3] / Count));
 				Copy[(J - B0) * BoxWide + (I - A0)] = Mixed;
 			}
 		}
@@ -493,6 +582,62 @@ void CampaignTextures::UpdateBoxAll(UTexture2D* Texture, const TArray<FColor>& P
 				FMemory::Free(Data);
 				delete Regions;
 			});
+	}
+}
+
+void CampaignTextures::UpdateBoxAll(UTexture2D* Texture, const TArray<FColor>& Pixels, int32 X0, int32 Y0, int32 X1, int32 Y1, int32 MaxLevel)
+{
+	if (!Texture || !Texture->GetPlatformData() || !Texture->GetResource() || Pixels.Num() != Texture->GetSizeX() * Texture->GetSizeY())
+	{
+		return;
+	}
+	ForgetSquares(Texture);
+	UpdateBox(Texture, Pixels, X0, Y0, X1, Y1); // (the picture itself)
+	const int32 Wide = Texture->GetSizeX(), High = Texture->GetSizeY();
+	X0 = FMath::Clamp(X0, 0, Wide - 1);
+	X1 = FMath::Clamp(X1, X0, Wide - 1);
+	Y0 = FMath::Clamp(Y0, 0, High - 1);
+	Y1 = FMath::Clamp(Y1, Y0, High - 1);
+	const int32 Levels = FMath::Min(Texture->GetPlatformData()->Mips.Num(), MaxLevel < MAX_int32 ? MaxLevel + 1 : MAX_int32);
+	for (int32 Level = 1; Level < Levels; ++Level)
+	{
+		// Each pixel of a smaller copy stands for a square of the picture: the squares the box touches are made again.
+		const int32 LevelWide = FMath::Max(1, Wide >> Level), LevelHigh = FMath::Max(1, High >> Level);
+		const int32 A0 = FMath::Clamp(X0 >> Level, 0, LevelWide - 1), A1 = FMath::Clamp(X1 >> Level, A0, LevelWide - 1);
+		const int32 B0 = FMath::Clamp(Y0 >> Level, 0, LevelHigh - 1), B1 = FMath::Clamp(Y1 >> Level, B0, LevelHigh - 1);
+		SendLevelBox(Texture, Pixels, Level, A0, B0, A1, B1);
+	}
+}
+
+void CampaignTextures::UpdateBoxesAll(UTexture2D* Texture, const TArray<FColor>& Pixels, const TArray<FIntRect>& Boxes)
+{
+	if (!Texture || !Texture->GetPlatformData() || !Texture->GetResource() || Pixels.Num() != Texture->GetSizeX() * Texture->GetSizeY() || Boxes.Num() == 0)
+	{
+		return;
+	}
+	const int32 Wide = Texture->GetSizeX(), High = Texture->GetSizeY();
+	for (const FIntRect& Box : Boxes)
+	{
+		UpdateBox(Texture, Pixels, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y); // (the picture itself)
+	}
+	const FSquares& Squares = FreshSquares(Texture, Pixels, Boxes);
+	TArray<FIntRect> Smaller;
+	for (int32 Level = 1; Level < Texture->GetPlatformData()->Mips.Num(); ++Level)
+	{
+		const int32 LevelWide = FMath::Max(1, Wide >> Level), LevelHigh = FMath::Max(1, High >> Level);
+		Smaller.Reset();
+		for (const FIntRect& Box : Boxes)
+		{
+			const int32 A0 = FMath::Clamp(Box.Min.X >> Level, 0, LevelWide - 1), A1 = FMath::Clamp(Box.Max.X >> Level, A0, LevelWide - 1);
+			const int32 B0 = FMath::Clamp(Box.Min.Y >> Level, 0, LevelHigh - 1), B1 = FMath::Clamp(Box.Max.Y >> Level, B0, LevelHigh - 1);
+			Smaller.Add(FIntRect(A0, B0, A1, B1));
+		}
+		// (each pixel of a smaller copy is read from a square of the picture, four times as large a level: what a box costs is told in those)
+		PaintPatches::Join(Smaller, PaintPatches::BoxCosts >> (2 * Level));
+		for (const FIntRect& Box : Smaller)
+		{
+			SendLevelBox(Texture, Pixels, Level, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y, &Squares);
+		}
 	}
 }
 

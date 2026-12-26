@@ -57,6 +57,8 @@ public:
 	 * as far as the field is ever read (the band of stain along a frontier), so that what is stale beyond it is never used.
 	 */
 	void MeasureFrontiers(const FCampaignMapData& Data, int32 I0, int32 J0, int32 I1, int32 J1);
+	/** (Speed, tc.Speed.PaintPatches.) The same for several boxes, their edges counted in: whose each province is, is looked up once for all of them. */
+	void MeasureFrontiers(const FCampaignMapData& Data, const TArray<FIntRect>& Boxes);
 
 	int32 Index(int32 I, int32 J) const { return J * NX + I; }
 
