@@ -1749,7 +1749,10 @@ function groundLedger(g: Game, x: string, y: string): string[] {
   return [
     `${q.lost ? fill(S.ledgerFor, { n: q.lost, places: said(held) }) : S.ledgerForNone}${nil(held)}`,
     `${q.taken ? fill(S.ledgerAgainst, { n: q.taken, places: said(gone) }) : S.ledgerAgainstNone}${nil(gone)}`,
-    fill(S.ledgerSum, { lost: q.lost, taken: q.taken, base, have: have > 0 ? fill(S.ledgerHaveFor, { n: have }) : have < 0 ? fill(S.ledgerHaveAgainst, { n: -have }) : S.ledgerHaveNone, lead }),
+    // (Nothing on either side and nothing from the first day: said in a plain line, not as a sum of noughts. Found by the
+    // screen check of 26 December 2026.)
+    !q.lost && !q.taken && !q.before ? fill(S.ledgerSumNone, { lead })
+      : fill(S.ledgerSum, { lost: q.lost, taken: q.taken, base, have: have > 0 ? fill(S.ledgerHaveFor, { n: have }) : have < 0 ? fill(S.ledgerHaveAgainst, { n: -have }) : S.ledgerHaveNone, lead }),
   ];
 }
 

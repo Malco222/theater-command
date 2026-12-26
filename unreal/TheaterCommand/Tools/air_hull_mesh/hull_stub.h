@@ -1,7 +1,10 @@
 #pragma once
 
-// A small stand-in for Unreal: what Battle/AirHull.cpp asks of the engine and no more, so that the game's own file is
-// compiled and run in the cloud (hull_mesh_test.cpp). Names only, no engine code. Not for the game.
+// A small stand-in for Unreal: what Battle/AirHull.cpp and Battle/StraightMesh.cpp ask of the engine and no more, so that the
+// game's own files are compiled and run in the cloud (hull_mesh_test.cpp; and Tools/quick_planes). Names only, no engine
+// code: BuildFromMeshDescriptions fills a level as what is known of Unreal's fast build has it (eight pairs of coordinates a
+// point, the third way worked out across the other two, colours through linear light and back, the triangles by their polygon
+// group and in their order there, one section a group that has any, on the material of the group's slot). Not for the game.
 
 #include <algorithm>
 #include <atomic>
@@ -16,6 +19,7 @@
 #include <functional>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -28,13 +32,31 @@
 using int32 = std::int32_t;
 using uint32 = std::uint32_t;
 using uint8 = std::uint8_t;
+using uint16 = std::uint16_t;
 using uint64 = std::uint64_t;
 using TCHAR = wchar_t;
 #define TEXT_IN(X) L##X
 #define TEXT(X) TEXT_IN(X)
 #define UTF8_TO_TCHAR(X) std::wstring(X, X + std::strlen(X)).c_str()
+#define WITH_EDITOR 1
 #define MAX_STATIC_MESH_LODS 8
+#define MAX_STATIC_TEXCOORDS 8
+#define TRACE_CPUPROFILER_EVENT_SCOPE(Name)
 #define check(X) do { if (!(X)) { std::printf("check failed: %s\n", #X); std::abort(); } } while (false)
+
+/** Which thread is the game's (the one the test begins on). */
+inline const std::thread::id StubGame = std::this_thread::get_id();
+inline bool IsInGameThread() { return std::this_thread::get_id() == StubGame; }
+template <class T> struct TNumericLimits { static constexpr T Max() { return std::numeric_limits<T>::max(); } };
+/** A console variable: the test turns it by its name. */
+struct StubVars { static inline std::map<std::wstring, std::atomic<int32>*> All; };
+template <class T> struct TAutoConsoleVariable
+{
+	mutable std::atomic<int32> Now;
+	TAutoConsoleVariable(const TCHAR* Name, T At, const TCHAR*) : Now(At) { StubVars::All[Name] = &Now; }
+	T GetValueOnAnyThread() const { return Now; }
+	T GetValueOnGameThread() const { return Now; }
+};
 
 template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
 
@@ -51,9 +73,16 @@ public:
 	int32 Add(T&& One) { V.push_back(std::move(One)); return Num() - 1; }
 	T& AddDefaulted_GetRef() { V.emplace_back(); return V.back(); }
 	template <class... A> T& Emplace_GetRef(A&&... With) { V.emplace_back(std::forward<A>(With)...); return V.back(); }
+	template <class... A> int32 Emplace(A&&... With) { V.emplace_back(std::forward<A>(With)...); return Num() - 1; }
+	void Append(const TArray& Of) { V.insert(V.end(), Of.V.begin(), Of.V.end()); }
+	void Reserve(int32 N) { V.reserve(static_cast<size_t>(N)); }
+	void Empty() { V = {}; }
 	void SetNum(int32 N) { V.resize(static_cast<size_t>(N)); }
-	T& operator[](int32 At) { check(IsValidIndex(At)); return V[static_cast<size_t>(At)]; }
-	const T& operator[](int32 At) const { check(IsValidIndex(At)); return V[static_cast<size_t>(At)]; }
+	void SetNumZeroed(int32 N) { V.assign(static_cast<size_t>(N), T()); }
+	decltype(auto) operator[](int32 At) { check(IsValidIndex(At)); return V[static_cast<size_t>(At)]; }
+	decltype(auto) operator[](int32 At) const { check(IsValidIndex(At)); return V[static_cast<size_t>(At)]; }
+	auto begin() { return V.begin(); }
+	auto end() { return V.end(); }
 	auto begin() const { return V.begin(); }
 	auto end() const { return V.end(); }
 
@@ -65,6 +94,10 @@ template <class T> struct TArrayView
 	T* At = nullptr;
 	int32 Count = 0;
 	TArrayView(T* InAt, int32 InCount) : At(InAt), Count(InCount) {}
+	TArrayView(TArray<T>& Of) : At(Of.GetData()), Count(Of.Num()) {}
+	int32 Num() const { return Count; }
+	T* begin() const { return At; }
+	T* end() const { return At + Count; }
 };
 template <class A, class B> struct TPair { A Key; B Value; };
 template <class K, class T> class TMap
@@ -171,6 +204,7 @@ struct FMath
 	template <class T> static T Clamp(T X, T Lo, T Hi) { return X < Lo ? Lo : X > Hi ? Hi : X; }
 	template <class T> static T Abs(T X) { return X < T(0) ? -X : X; }
 	static double Tan(double X) { return std::tan(X); }
+	static float Pow(float X, float P) { return std::pow(X, P); }
 	static double DegreesToRadians(double X) { return X * (3.14159265358979323846 / 180.0); }
 };
 
@@ -180,6 +214,8 @@ struct FVector
 	FVector() = default;
 	explicit FVector(double Of) : X(Of), Y(Of), Z(Of) {}
 	FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {}
+	explicit FVector(const struct FVector3f& Of);
+	double Size() const { return std::sqrt(X * X + Y * Y + Z * Z); }
 	static const FVector ZeroVector;
 	FVector operator+(const FVector& O) const { return FVector(X + O.X, Y + O.Y, Z + O.Z); }
 	FVector operator-(const FVector& O) const { return FVector(X - O.X, Y - O.Y, Z - O.Z); }
@@ -193,8 +229,10 @@ struct FVector3f
 	FVector3f() = default;
 	FVector3f(float InX, float InY, float InZ) : X(InX), Y(InY), Z(InZ) {}
 	explicit FVector3f(const FVector& Of) : X(static_cast<float>(Of.X)), Y(static_cast<float>(Of.Y)), Z(static_cast<float>(Of.Z)) {}
-	static const FVector3f ZeroVector, UpVector, ForwardVector;
-	FVector3f GetSafeNormal(float Tolerance, const FVector3f& IfZero) const
+	static const FVector3f ZeroVector, UpVector, ForwardVector, RightVector;
+	FVector3f operator-() const { return FVector3f(-X, -Y, -Z); }
+	FVector3f operator*(float K) const { return FVector3f(X * K, Y * K, Z * K); }
+	FVector3f GetSafeNormal(float Tolerance = 1.e-8f, const FVector3f& IfZero = ZeroVector) const
 	{
 		const float Sum = X * X + Y * Y + Z * Z;
 		if (Sum == 1.0f) return *this;
@@ -207,6 +245,8 @@ struct FVector3f
 inline const FVector3f FVector3f::ZeroVector(0.0f, 0.0f, 0.0f);
 inline const FVector3f FVector3f::UpVector(0.0f, 0.0f, 1.0f);
 inline const FVector3f FVector3f::ForwardVector(1.0f, 0.0f, 0.0f);
+inline const FVector3f FVector3f::RightVector(0.0f, 1.0f, 0.0f);
+inline FVector::FVector(const FVector3f& Of) : X(static_cast<double>(Of.X)), Y(static_cast<double>(Of.Y)), Z(static_cast<double>(Of.Z)) {}
 struct FVector2f
 {
 	float X = 0.0f, Y = 0.0f;
@@ -215,6 +255,7 @@ struct FVector2f
 	static const FVector2f ZeroVector;
 };
 inline const FVector2f FVector2f::ZeroVector(0.0f, 0.0f);
+struct FVector2D { double X = 0.0, Y = 0.0; FVector2D() = default; FVector2D(double InX, double InY) : X(InX), Y(InY) {} };
 struct FColor
 {
 	uint8 R = 0, G = 0, B = 0, A = 0;
@@ -223,8 +264,20 @@ struct FColor
 	static const FColor White;
 };
 inline const FColor FColor::White(255, 255, 255, 255);
-struct FLinearColor { FColor Of; explicit FLinearColor(const FColor& In) : Of(In) {} };
-struct FVector4f { FColor Of; FVector4f() = default; explicit FVector4f(const FLinearColor& In) : Of(In.Of) {} };
+struct FLinearColor
+{
+	float R = 0.0f, G = 0.0f, B = 0.0f, A = 1.0f;
+	FLinearColor() = default;
+	explicit FLinearColor(const FColor& C) : R(Of(C.R)), G(Of(C.G)), B(Of(C.B)), A(static_cast<float>(C.A) / 255.0f) {}
+	static float Of(uint8 V)
+	{
+		static const std::vector<float> All = []() { std::vector<float> Out; for (int I = 0; I < 256; ++I) { const double S = I / 255.0; Out.push_back(static_cast<float>(S <= 0.04045 ? S / 12.92 : std::pow((S + 0.055) / 1.055, 2.4))); } return Out; }();
+		return All[V];
+	}
+	static uint8 Back(float V) { const double L = std::clamp(static_cast<double>(V), 0.0, 1.0), S = L <= 0.0031308 ? L * 12.92 : 1.055 * std::pow(L, 1.0 / 2.4) - 0.055; return static_cast<uint8>(std::floor(S * 255.0 + 0.5)); }
+	FColor ToFColor(bool) const { return FColor(Back(R), Back(G), Back(B), static_cast<uint8>(std::floor(static_cast<double>(A) * 255.0 + 0.5))); }
+};
+struct FVector4f { FLinearColor Of; FVector4f() = default; explicit FVector4f(const FLinearColor& In) : Of(In) {} };
 enum EForceInit { ForceInit };
 struct FBox
 {
@@ -232,6 +285,22 @@ struct FBox
 	uint8 IsValid = 0;
 	explicit FBox(EForceInit) {}
 	FBox(const FVector& InMin, const FVector& InMax) : Min(InMin), Max(InMax), IsValid(1) {}
+	FBox& operator+=(const FVector& P)
+	{
+		Min = IsValid ? FVector(std::min(Min.X, P.X), std::min(Min.Y, P.Y), std::min(Min.Z, P.Z)) : P;
+		Max = IsValid ? FVector(std::max(Max.X, P.X), std::max(Max.Y, P.Y), std::max(Max.Z, P.Z)) : P;
+		IsValid = 1;
+		return *this;
+	}
+	void GetCenterAndExtents(FVector& Centre, FVector& Extent) const { Extent = (Max - Min) * 0.5; Centre = Min + Extent; }
+};
+struct FBoxSphereBounds
+{
+	FVector Origin, BoxExtent;
+	double SphereRadius = 0.0;
+	FBoxSphereBounds() = default;
+	explicit FBoxSphereBounds(EForceInit) {}
+	FBox GetBox() const { return FBox(Origin - BoxExtent, Origin + BoxExtent); }
 };
 
 struct FString
@@ -361,36 +430,149 @@ class UObject { public: virtual ~UObject() = default; };
 class UMaterialInterface : public UObject {};
 class UMaterialInstanceDynamic : public UMaterialInterface {};
 struct UClass {};
-struct FStaticMaterial { FStaticMaterial(UMaterialInterface*, const FName&) {} };
+
+// --- a mesh's drawing buffers ---
+struct FPositionVertexBuffer { std::vector<FVector3f> V; void Init(uint32 N, bool) { V.assign(N, FVector3f()); } FVector3f& VertexPosition(uint32 I) { return V[I]; } };
+struct FColorVertexBuffer { std::vector<FColor> V; void Init(uint32 N, bool) { V.assign(N, FColor()); } FColor& VertexColor(uint32 I) { return V[I]; } };
+struct FStaticMeshVertexBuffer
+{
+	bool bFullUvs = false, bHighTangents = false;
+	uint32 Pairs = 0;
+	std::vector<FVector3f> X, Y, Z;
+	std::vector<FVector2f> Uv;
+	void SetUseFullPrecisionUVs(bool b) { bFullUvs = b; }
+	void SetUseHighPrecisionTangentBasis(bool b) { bHighTangents = b; }
+	void Init(uint32 N, uint32 Coordinates, bool) { Pairs = Coordinates; X.assign(N, {}); Y.assign(N, {}); Z.assign(N, {}); Uv.assign(static_cast<size_t>(N) * Coordinates, FVector2f(9.0f, 9.0f)); }
+	void SetVertexTangents(uint32 I, const FVector3f& Along, const FVector3f& Across, const FVector3f& Normal) { X[I] = Along; Y[I] = Across; Z[I] = Normal; }
+	void SetVertexUV(uint32 I, uint32 K, const FVector2f& To) { check(K < Pairs); Uv[static_cast<size_t>(I) * Pairs + K] = To; }
+};
+enum class EIndexBufferStride { Force16Bit, Force32Bit };
+struct FRawStaticIndexBuffer { TArray<uint32> V; EIndexBufferStride Stride = EIndexBufferStride::Force16Bit; bool bCpu = true; void TrySetAllowCPUAccess(bool b) { bCpu = b; } void SetIndices(const TArray<uint32>& Of, EIndexBufferStride To) { V = Of; Stride = To; } };
+struct FStaticMeshSection { int32 MaterialIndex = 0; uint32 FirstIndex = 0, NumTriangles = 0, MinVertexIndex = 0, MaxVertexIndex = 0; bool bEnableCollision = false, bCastShadow = false; };
+struct FStaticMeshLODResources
+{
+	struct { FPositionVertexBuffer PositionVertexBuffer; FStaticMeshVertexBuffer StaticMeshVertexBuffer; FColorVertexBuffer ColorVertexBuffer; } VertexBuffers;
+	FRawStaticIndexBuffer IndexBuffer;
+	TArray<FStaticMeshSection> Sections;
+	bool bHasColorVertexData = false;
+};
 struct FPerPlatformFloat { float Default = 0.0f; };
-struct FStaticMeshRenderData { TArray<int32> LODResources; FPerPlatformFloat ScreenSize[MAX_STATIC_MESH_LODS]; };
-struct FBoxSphereBounds { FBox Box{ ForceInit }; double SphereRadius = 1000.0; FBox GetBox() const { return Box; } };
+class FStaticMeshRenderData
+{
+public:
+	TArray<FStaticMeshLODResources> LODResources;
+	FPerPlatformFloat ScreenSize[MAX_STATIC_MESH_LODS];
+	FBoxSphereBounds Bounds;
+	bool bRays = false;
+	void AllocateLODResources(int32 N) { LODResources.SetNum(N); }
+	void InitializeRayTracingRepresentationFromRenderingLODs() { bRays = true; }
+};
+struct UBodySetup { void InvalidatePhysicsData() {} };
+struct FStaticMaterial { UMaterialInterface* Ink; std::wstring Slot; FStaticMaterial(UMaterialInterface* InInk, const FName& InSlot) : Ink(InInk), Slot(InSlot.S) {} };
+struct FMeshSectionInfo { int32 MaterialIndex = 0; bool bEnableCollision = false, bCastShadow = false; };
+struct FMeshSectionInfoMap { std::map<std::pair<int32, int32>, FMeshSectionInfo> M; void Set(int32 L, int32 S, const FMeshSectionInfo& To) { M[{ L, S }] = To; } };
 class UStaticMesh : public UObject
 {
 public:
 	static UClass* StaticClass() { static UClass One; return &One; }
+	bool NeverStream = false, bDoFastBuild = false, bAllowCPUAccess = false, bSupportRayTracing = true, bInited = false, bExtended = false;
+	FVector More = FVector(-1.0), Less = FVector(-1.0); // (the bounds' extensions)
+	TArray<FStaticMaterial> Materials;
+	TUniquePtr<FStaticMeshRenderData> Drawn;
+	UBodySetup Body;
+	FMeshSectionInfoMap Infos;
+	/** How many of the editing format's sections had a material other than their group's number. */
+	static inline int32 OtherNumbers = 0;
 	struct FBuildMeshDescriptionsLODParams { bool bUseFullPrecisionUVs = false, bUseHighPrecisionTangentBasis = false; };
 	struct FBuildMeshDescriptionsParams { bool bMarkPackageDirty = true, bBuildSimpleCollision = false, bCommitMeshDescription = true, bFastBuild = false; TArray<FBuildMeshDescriptionsLODParams> PerLODOverrides; };
-	/** What it was made of, a level each. */
-	std::vector<FMeshDescription> Levels;
-	TArray<FStaticMaterial>& GetStaticMaterials() { return Kept; }
-	void BuildFromMeshDescriptions(const TArray<const FMeshDescription*>& Of, const FBuildMeshDescriptionsParams& Params)
+	TArray<FStaticMaterial>& GetStaticMaterials() { return Materials; }
+	bool AreRenderingResourcesInitialized() const { return bInited; }
+	void SetRenderData(TUniquePtr<FStaticMeshRenderData>&& Of) { Drawn = std::move(Of); }
+	FStaticMeshRenderData* GetRenderData() const { return Drawn.Get(); }
+	void InitResources() { check(IsInGameThread() && !bInited); bInited = true; }
+	void CalculateExtendedBounds() { bExtended = true; }
+	const FBoxSphereBounds& GetBounds() const { check(bExtended); return Drawn->Bounds; }
+	void CreateBodySetup() {}
+	UBodySetup* GetBodySetup() { return &Body; }
+	FMeshSectionInfoMap& GetSectionInfoMap() { return Infos; }
+	void SetPositiveBoundsExtension(const FVector& To) { More = To; }
+	void SetNegativeBoundsExtension(const FVector& To) { Less = To; }
+	void BuildFromMeshDescriptions(const TArray<const FMeshDescription*>& Levels, const FBuildMeshDescriptionsParams& Params)
 	{
-		check(Params.bFastBuild && Params.PerLODOverrides.Num() == Of.Num());
-		for (const FMeshDescription* One : Of) Levels.push_back(*One);
-		Drawn.LODResources.SetNum(Of.Num());
-		Bounds.Box = FBox(FVector(-1.0), FVector(1.0));
+		check(IsInGameThread() && Params.bFastBuild && !Params.bCommitMeshDescription && !Params.bBuildSimpleCollision && Levels.Num() > 0 && Levels.Num() <= MAX_STATIC_MESH_LODS);
+		NeverStream = bDoFastBuild = true;
+		Drawn = MakeUnique<FStaticMeshRenderData>();
+		Drawn->AllocateLODResources(Levels.Num());
+		for (int32 L = 0; L < Levels.Num(); ++L)
+		{
+			const bool bAsked = Params.PerLODOverrides.IsValidIndex(L);
+			FillLevel(L, *Levels[L], bAsked && Params.PerLODOverrides[L].bUseFullPrecisionUVs, bAsked && Params.PerLODOverrides[L].bUseHighPrecisionTangentBasis);
+			Drawn->ScreenSize[L].Default = std::pow(0.75f, static_cast<float>(L));
+		}
+		if (bSupportRayTracing) Drawn->InitializeRayTracingRepresentationFromRenderingLODs();
+		InitResources();
+		// (the nearest level's bounds: the box round the points that a triangle uses, and from its middle the sphere)
+		const FMeshDescription& From = *Levels[0];
+		std::vector<bool> Used(From.CornerOf.size(), false);
+		for (const std::vector<uint32>& Group : From.Triangles) for (const uint32 C : Group) Used[C] = true;
+		FPositionVertexBuffer& Places = Drawn->LODResources[0].VertexBuffers.PositionVertexBuffer;
+		FBox Box(ForceInit);
+		for (uint32 I = 0; I < Used.size(); ++I) if (Used[I]) Box += FVector(Places.VertexPosition(I));
+		Box.GetCenterAndExtents(Drawn->Bounds.Origin, Drawn->Bounds.BoxExtent);
+		for (uint32 I = 0; I < Used.size(); ++I)
+		{
+			if (Used[I]) Drawn->Bounds.SphereRadius = std::max((FVector(Places.VertexPosition(I)) - Drawn->Bounds.Origin).Size(), Drawn->Bounds.SphereRadius);
+		}
+		CalculateExtendedBounds();
 	}
-	FStaticMeshRenderData* GetRenderData() { return &Drawn; }
-	const FBoxSphereBounds& GetBounds() const { return Bounds; }
-	void SetPositiveBoundsExtension(const FVector&) {}
-	void SetNegativeBoundsExtension(const FVector&) {}
-	void CalculateExtendedBounds() {}
 
 private:
-	TArray<FStaticMaterial> Kept;
-	FStaticMeshRenderData Drawn;
-	FBoxSphereBounds Bounds;
+	void FillLevel(int32 L, const FMeshDescription& From, bool bFullUvs, bool bHighTangents)
+	{
+		FStaticMeshLODResources& To = Drawn->LODResources[L];
+		const uint32 Count = static_cast<uint32>(From.CornerOf.size());
+		To.IndexBuffer.TrySetAllowCPUAccess(bAllowCPUAccess);
+		To.VertexBuffers.PositionVertexBuffer.Init(Count, true);
+		To.VertexBuffers.ColorVertexBuffer.Init(Count, true);
+		FStaticMeshVertexBuffer& Ways = To.VertexBuffers.StaticMeshVertexBuffer;
+		Ways.SetUseFullPrecisionUVs(bFullUvs);
+		Ways.SetUseHighPrecisionTangentBasis(bHighTangents);
+		Ways.Init(Count, MAX_STATIC_TEXCOORDS, true);
+		for (uint32 I = 0; I < Count; ++I)
+		{
+			To.VertexBuffers.PositionVertexBuffer.VertexPosition(I) = From.At[static_cast<size_t>(From.CornerOf[I])];
+			Ways.SetVertexTangents(I, From.Along[I], FVector3f::CrossProduct(From.Normal[I], From.Along[I]).GetSafeNormal() * From.Sign[I], From.Normal[I]);
+			for (uint32 K = 0; K < MAX_STATIC_TEXCOORDS; ++K) Ways.SetVertexUV(I, K, K == 0 ? From.Uv[I] : FVector2f::ZeroVector);
+			To.VertexBuffers.ColorVertexBuffer.VertexColor(I) = From.Colour[I].Of.ToFColor(true);
+		}
+		To.bHasColorVertexData = true;
+		TArray<uint32> Corners;
+		uint32 Highest = 0;
+		for (int32 G = 0; G < static_cast<int32>(From.Triangles.size()); ++G)
+		{
+			const std::vector<uint32>& Group = From.Triangles[static_cast<size_t>(G)];
+			if (Group.empty()) continue;
+			FStaticMeshSection Section;
+			Section.MaterialIndex = -1;
+			for (int32 M = Materials.Num() - 1; M >= 0; --M) Section.MaterialIndex = Materials[M].Slot == From.Slots[static_cast<size_t>(G)].S ? M : Section.MaterialIndex;
+			check(Section.MaterialIndex >= 0);
+			OtherNumbers += Section.MaterialIndex != G ? 1 : 0;
+			Section.FirstIndex = static_cast<uint32>(Corners.Num());
+			Section.NumTriangles = static_cast<uint32>(Group.size() / 3);
+			Section.MinVertexIndex = TNumericLimits<uint32>::Max();
+			for (const uint32 C : Group)
+			{
+				Corners.Add(C);
+				Section.MinVertexIndex = std::min(Section.MinVertexIndex, C);
+				Section.MaxVertexIndex = std::max(Section.MaxVertexIndex, C);
+			}
+			Section.bEnableCollision = Section.bCastShadow = true;
+			Highest = std::max(Highest, Section.MaxVertexIndex);
+			Infos.Set(L, To.Sections.Num(), { Section.MaterialIndex, true, true });
+			To.Sections.Add(Section);
+		}
+		To.IndexBuffer.SetIndices(Corners, Highest > TNumericLimits<uint16>::Max() ? EIndexBufferStride::Force32Bit : EIndexBufferStride::Force16Bit);
+	}
 };
 inline FName MakeUniqueObjectName(UObject*, UClass*, const FName& Of) { return Of; }
 struct StubKept { static inline std::vector<std::unique_ptr<UObject>> All; };

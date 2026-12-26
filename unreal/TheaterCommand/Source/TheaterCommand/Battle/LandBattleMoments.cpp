@@ -7,6 +7,7 @@
 #include "Battle/LandBattleState.h"
 #include "Battle/LandField.h"
 #include "Battle/LandLive.h"
+#include "Battle/ScreenRestRule.h"
 #include "TheaterCommand.h"
 
 #include <algorithm>
@@ -199,7 +200,7 @@ void ALandBattle::GoToMoment(int32 Which)
 	S.GeneralIn.bFollow = false;
 }
 
-void ALandBattle::NextMoment()
+void ALandBattle::NextMoment(bool bHis)
 {
 	if (!MomentsShown())
 	{
@@ -215,7 +216,7 @@ void ALandBattle::NextMoment()
 	{
 		return; // (the battle is decided: its card comes in a moment)
 	}
-	++S.FieldMoments; // (field notes: the key used)
+	S.FieldMoments += bHis || ScreenRest::QuietPassOn() ? 1 : 0; // (field notes: the key used, or the quiet skipped before his eyes while he only watched)
 	auto Say = [&S](const std::string& Words)
 	{
 		S.Note = Words;

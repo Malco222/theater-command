@@ -95,6 +95,9 @@ namespace FieldNotes
 		/** The battle moves his view by itself (its first shot, the rows `grandopen` and `openshot`): what it moves is no
 		 * deed of his. */
 		bool bLed = false;
+		/** His view goes along with a unit or with the fighting (LOCK ON, the row `keepup`): where it is carried is no deed
+		 * of his; how he turns it and zooms it still is. */
+		bool bCarried = false;
 		/** He is setting out his army (the setup step, the clock still). */
 		bool bDeploying = false;
 		/** Units he has set down in the setup step, and orders he has given, so far this battle. */

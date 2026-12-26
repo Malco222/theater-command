@@ -185,6 +185,15 @@ class APlayerController;
  *                         screen, of which seven show nothing (the cloud's drawing, 26 December 2026). The spots that show
  *                         something are drawn as before, with the same material; the kit's Draw does a little more on its
  *                         worker. Tools/film_cuts. Read each frame. STILL FOR MEASURING.
+ *   tc.Speed.PuffsCores   0 (default). 1: that kit lays a frame's puffs over several cores, in up to 24 stretches each
+ *                         into a sheet of its own, then puts the sheets one behind the other, and the points are turned
+ *                         into the graphics chip's form (LeanPuffs) over the cores too (Battle::SetRun, Effects/
+ *                         TheaterFxCore). Over the target of a big raid the kit took 7 to 11.7 ms a frame at the mean and
+ *                         15 to 54 at worst on the Mac (24 December 2026, Bremen), half of the frame, and the game thread
+ *                         waited for all of it: 41 to 54 pictures a second there, 59 to 60 before and after. In the cloud
+ *                         half of what BriskPuffs leaves, on four cores. Land and air alone: a scene must say that its
+ *                         ground may be asked from several cores at once (SetGroundShared), and the sea's may not. The
+ *                         same picture to the last bit (Tools/fx_cores). Read each frame. STILL FOR MEASURING.
  *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
  *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
  *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
@@ -733,6 +742,15 @@ class APlayerController;
  *                         still is taken while that shelf hangs, into the run's picture folder, to show that
  *                         nothing of it is in the picture. Read once, as a land battle's first frame is drawn.
  *                         LandBattleTell.cpp.
+ *   tc.Speed.SettleAhead  0 (default). 1: a piece of a land battle's torn ground that has stood unchanged for three
+ *                         seconds is worked out for its static mesh on another core, two pieces at a time, and the game
+ *                         thread only lays it, a frame or two later (ALandBattle::TornMadeAhead, Battle/StraightMesh.h's
+ *                         Prepare and Finish). Before, the game thread did it all: 20.8 ms a piece at Normandy, 22.5 over
+ *                         a frame's mean in the middle of 1,202 of the 1,740 five-second windows with a hitch in all the
+ *                         Mac's land battles (24 December 2026), the commonest stutter there is. tc.Speed.StraightMesh
+ *                         takes most of that away where it stands; this halves what it leaves (0.21 ms a piece for 0.44 in
+ *                         the cloud, over a stand-in for Unreal: Tools/settle_ahead, which holds every piece of two played
+ *                         battles to the same points and triangles, to the bit). Read once a frame.
  *   tc.Speed.StraightCloth 0 (default). 1: the meshes of a land battle's dressed men, their bodies, heads and helmets at
  *                         every size, are worked out and laid in the form the graphics chip reads over all the cores at
  *                         once, and the game thread only finishes them (Battle/LandCloth.cpp's MakeReady,
@@ -859,6 +877,7 @@ namespace TheaterSpeed
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
 	bool BriskPuffs(); // (tc.Speed.BriskPuffs) the effects kit's puffs worked out all points at once: false one after another, as before
+	bool PuffsCores(); // (tc.Speed.PuffsCores) the effects kit's puffs laid over several cores: false one after another on one, as before
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
 	bool TightFilm(); // (tc.Speed.TightFilm) the effects kit's filmed pieces cut to what their pictures show: false whole squares, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
@@ -867,6 +886,7 @@ namespace TheaterSpeed
 	int32 PlainSea(); // (tc.Speed.PlainSea) a battle's sea: 0 the whole paint everywhere, as before; 1 without the parts that never show; 2 and an air battle's in blocks, the far ones without breaking waves
 	int32 PlainLand(); // (tc.Speed.PlainLand) the campaign map's land: 0 the whole paint everywhere, as before; 1 each sheet without the parts of it that never show there
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
+	bool SettleAhead(); // (tc.Speed.SettleAhead) a land battle's settled torn ground worked out on another core: false on the game thread, as before
 	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before

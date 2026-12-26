@@ -536,21 +536,43 @@ namespace TheaterMapRaid
 	 */
 	constexpr int MostWhole = 48;
 	inline double WholeOf(int Younger) { return 1.0 - Smooth(0.5 * MostWhole, 1.25 * MostWhole, static_cast<double>(Younger)); }
-	/** The same in the sea: a white column that stands up and falls back, and the patch of broken water it leaves. */
+	/**
+	 * The same in the sea: a white column that stands up and falls back, the water thrown out all round its foot, a mist that
+	 * drifts off from it, and the patch of broken water it leaves.
+	 */
 	constexpr double SplashLasts = 5.0;
 	template <class TPuff>
 	void Splash(double Age, uint32_t Own, bool bClose, TPuff&& Puff)
 	{
 		if (Age < 0.0 || Age >= SplashLasts) { return; }
-		const double Big = 0.8 + 0.5 * Dice(Own, 1u), Stands = Smooth(0.0, 0.30, Age) * (1.0 - Smooth(0.9, 2.3, Age));
+		const double Big = 0.8 + 0.5 * Dice(Own, 1u), Stands = Smooth(0.0, 0.12, Age) * (1.0 - Smooth(0.9, 2.3, Age));
 		// (the foam lies on the water, and thins as it spreads)
-		for (int K = 0; K < 2; ++K) { Puff(Billow, 0.25 * Big * (K == 0 ? -1.0 : 1.0), 0.2 * Big * (K == 0 ? 1.0 : -1.0), 0.10 * Big, Big * (0.55 + 0.32 * Age), 0.62, 0.68, 0.70, 0.60 * Smooth(0.0, 0.25, Age) * (1.0 - Smooth(1.2, SplashLasts, Age)), std::min(1.0, 0.3 + 0.2 * Age), Own * 7u + 200u + K); }
-		const int Tall = bClose ? 5 : 3;
+		for (int K = 0; K < 3; ++K)
+		{
+			const double Way = 2.094 * K + 6.2832 * Dice(Own, 2u), Off = Big * (0.28 + 0.16 * Age);
+			Puff(Billow, Off * std::cos(Way), Off * std::sin(Way), 0.08 * Big, Big * (0.55 + 0.30 * Age), 0.80, 0.86, 0.88, 0.72 * Smooth(0.0, 0.25, Age) * (1.0 - Smooth(1.2, SplashLasts, Age)), std::min(1.0, 0.3 + 0.2 * Age), Own * 7u + 200u + K);
+		}
+		// (the column: broad at its foot, torn at its head)
+		const int Tall = bClose ? 6 : 3;
 		const double Falls0 = 1.0 - 0.75 * Smooth(0.7, 2.2, Age);
 		for (int K = 0; K < Tall; ++K)
 		{
-			const double T = static_cast<double>(K) / (Tall - 1), Up = Big * 3.1 * T * (1.0 - std::exp(-6.0 * Age)) * Falls0;
-			Puff(Billow, 0.16 * Big * (Dice(Own, 30u + K) - 0.5) + 0.25 * T * Age, 0.16 * Big * (Dice(Own, 40u + K) - 0.5), Up + 0.2 * Big, Big * (0.46 - 0.16 * T + 0.22 * Age), 0.74, 0.79, 0.81, 0.9 * Stands * (1.0 - 0.35 * T), std::min(1.0, 0.15 + 0.4 * Age), Own * 7u + 300u + K);
+			const double T = static_cast<double>(K) / (Tall - 1), Up = Big * 3.5 * T * (1.0 - std::exp(-6.0 * Age)) * Falls0;
+			Puff(Billow, 0.20 * Big * (Dice(Own, 30u + K) - 0.5) + 0.25 * T * Age, 0.20 * Big * (Dice(Own, 40u + K) - 0.5), Up + 0.25 * Big, Big * (0.66 - 0.36 * T + 0.24 * Age), 0.90, 0.95, 0.97, 0.95 * Stands * (1.0 - 0.35 * T), std::min(1.0, 0.10 + 0.4 * Age), Own * 7u + 300u + K);
+		}
+		if (!bClose) { return; }
+		// (what is thrown out goes up and falls back, each its own way)
+		for (int K = 0; K < 7; ++K)
+		{
+			const double Way = 6.2832 * (K + 0.7 * Dice(Own, 50u + K)) / 7.0, Goes = 0.9 + 0.9 * Dice(Own, 60u + K), Rises = 2.6 + 1.5 * Dice(Own, 70u + K);
+			const double Off = Big * (0.25 + Goes * Age), Up = Big * (0.15 + Rises * Age - 2.4 * Age * Age);
+			const double BackAt = (Rises + std::sqrt(Rises * Rises + 1.44)) / 4.8; // (it is back in the water then, and has thinned all the way down)
+			if (Up <= 0.0 || Age >= BackAt) { continue; }
+			Puff(Billow, Off * std::cos(Way), Off * std::sin(Way), Up, Big * (0.17 + 0.17 * Age), 0.92, 0.97, 0.99, 0.85 * Smooth(0.0, 0.08, Age) * (1.0 - Smooth(0.4 * BackAt, BackAt, Age)), std::min(1.0, 0.25 + 0.5 * Age), Own * 7u + 400u + K);
+		}
+		for (int K = 0; K < 2; ++K)
+		{
+			Puff(Billow, Big * (0.1 + (0.35 + 0.15 * K) * Age), 0.3 * Big * (K == 0 ? -1.0 : 1.0), Big * (0.8 + 0.9 * K), Big * (0.65 + 0.42 * Age), 0.78, 0.83, 0.85, 0.26 * Smooth(0.35, 1.1, Age) * (1.0 - Smooth(1.8, SplashLasts, Age)), std::min(1.0, 0.45 + 0.2 * Age), Own * 7u + 420u + K);
 		}
 	}
 	/** Whether something burns where this one struck. (About one in four, and the place's fires together never more than its caller draws.) */

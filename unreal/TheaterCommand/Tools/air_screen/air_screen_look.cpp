@@ -13,7 +13,8 @@
 //   given with a key), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
 //   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it),
-//   rest=<real seconds> (the row stepback: he has touched nothing for so long; the pointer, clicks and keys come after it),
+//   rest=<real seconds> (the rows stepback and quietpass: he has touched nothing for so long; the pointer, clicks and keys
+//   come after it),
 //   then=<real seconds> (so long after those)
 
 #include "Battle/AirBattle.h"
@@ -74,6 +75,13 @@ void AAirBattle::TakeFighters()
 bool AAirBattle::NextMomentOn()
 {
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyNextMoment"));
+}
+
+void AAirBattle::Watches(double Real, bool bIdle)
+{
+	FAirBattleState& S = *State;
+	const bool bQuiet = bIdle && FLandLive::RuleNow(TEXT("quietpass")) && S.bNextMoment && !S.bPassing && !S.bClose && S.LockKey < 0 && S.Moments.Quiet();
+	if (S.QuietPass.Step(Real, bQuiet, S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir)) std::printf("the quiet passes by itself\n");
 }
 
 void AAirBattle::NextMoment()

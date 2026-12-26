@@ -121,7 +121,7 @@ namespace OptionShelves
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") }, { TEXT("rivalrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") }, { TEXT("ownarmyrule"), TEXT("rivals") }, { TEXT("hitbackrule"), TEXT("rivals") }, { TEXT("colonyhelprule"), TEXT("rivals") }, { TEXT("sidewarrule"), TEXT("rivals") }, { TEXT("shipsoutrule"), TEXT("rivals") },
-			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") }, { TEXT("farsailrule"), TEXT("rivals") }, { TEXT("openfrontrule"), TEXT("rivals") },
+			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") }, { TEXT("farsailrule"), TEXT("rivals") }, { TEXT("farrailrule"), TEXT("rivals") }, { TEXT("openfrontrule"), TEXT("rivals") }, { TEXT("quietfrontsrule"), TEXT("rivals") },
 			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
 			// ---- THE AIR (THE CAMPAIGN MAP would have grown to 41 rows on 26 December 2026, with the real warships: how a raid looks on the map stands with the raids)
@@ -138,7 +138,7 @@ namespace OptionShelves
 			{ TEXT("r2:bankfaces"), TEXT("fields") }, { TEXT("r2:worndown"), TEXT("fields") }, { TEXT("r2:openroads"), TEXT("fields") }, { TEXT("r2:farcrowns"), TEXT("fields") }, { TEXT("r2:climate"), TEXT("fields") },
 			{ TEXT("r2:rivers"), TEXT("fields") }, { TEXT("r2:riverwater"), TEXT("fields") }, { TEXT("r2:thickgrass"), TEXT("fields") }, { TEXT("r2:snowmud"), TEXT("fields") }, { TEXT("r2:fieldrows"), TEXT("fields") }, { TEXT("r2:rice"), TEXT("fields") },
 			{ TEXT("r2:outskirts"), TEXT("fields") }, { TEXT("r2:yards"), TEXT("fields") }, { TEXT("r2:desertland"), TEXT("fields") }, { TEXT("r2:trigh"), TEXT("fields") },
-			{ TEXT("r2:daysmoke"), TEXT("battle") }, // (smoke in the day's own light; BATTLE EFFECTS is full since the update after 26 December's)
+			{ TEXT("r2:daysmoke"), TEXT("battle") }, { TEXT("r2:filmdust"), TEXT("battle") }, // (smoke in the day's own light; BATTLE EFFECTS is full since the update after 26 December's)
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
 			{ TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')

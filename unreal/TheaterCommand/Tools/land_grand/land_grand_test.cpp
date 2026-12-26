@@ -176,14 +176,15 @@ namespace
 				Check(O.Move.bFound, Where + ": no way found");
 				if (!O.Move.bFound) continue;
 				// (where he takes command as the battle opens, which is when the game does this, he sees men, not specks: so many of his stand 15 lines or taller on a window 863 high,
-				// out of the corn and with nothing between)
+				// out of the corn and with nothing between, at the moment the crane comes to rest: ten seconds at half life's pace on, which is when FindEnd looks at them)
+				const double Rests = T + 0.5 * O.Move.Seconds;
 				int Large = 0, Whole = 0;
 				for (const LandFeed::Track& Tr : G.Rec.Tracks)
 				{
 					const LandFeed::Block* const B = G.Rec.BlockOf(Tr.Block);
-					if (Tr.bTwin || Tr.At.empty() || Tr.IsVehicle() || Tr.Start() > T || (Tr.Fell >= 0.0 && Tr.Fell <= T) || !B || B->Side != Side) continue;
+					if (Tr.bTwin || Tr.At.empty() || Tr.IsVehicle() || Tr.Start() > Rests || (Tr.Fell >= 0.0 && Tr.Fell <= Rests) || !B || B->Side != Side) continue;
 					++Whole;
-					const LandFeed::Spot S = LandFeed::SpotAt(Tr, T);
+					const LandFeed::Spot S = LandFeed::SpotAt(Tr, Rests);
 					const Vec At(S.X, S.Y, G.World.Height(S.X, S.Y) + 1.2);
 					if (G.World.Growth(S.X, S.Y) > 0.9 || !LandEye::InPicture(O.Rest, At) || !G.World.Open(O.Rest.Eye, At)) continue;
 					Large += 1.75 * 863.0 / (2.0 * (At - O.Rest.Eye).Length() * std::tan(0.5 * O.Rest.Fov * Deg)) >= 15.0 ? 1 : 0;

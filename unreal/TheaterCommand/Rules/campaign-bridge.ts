@@ -155,8 +155,9 @@ import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarm
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
+import { quietFrontsHelp, quietFrontsSet, setQuietFronts } from '../../../src/campaign/quietfronts';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
-import { farQuayHelp, farQuayOn, farSailHelp, farSailSet, setFarQuay, setFarSail } from '../../../src/campaign/farquay';
+import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
@@ -1688,9 +1689,11 @@ function drawView(step = false) {
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
     colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
+    quietFronts: quietFrontsSet(s), // (release 2, quietfronts.ts: quiet fronts keep fighting)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
+    farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
@@ -13926,6 +13929,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
         take(/(\d+)% chance of cutting the railway/, (m) => `${m[1]}%`, 'chance the railway is cut');
         take(/(\d+)% chance of wrecking a factory/, (m) => `${m[1]}%`, 'chance a factory is wrecked');
         take(/worn down by about (\d+)%/, (m) => `\u2212${m[1]}%`, 'of the troops\' rest');
+        take(/Too few bombers would get through to do the troops/, () => 'under 1%', 'of the troops\' rest');
         take(/break down about (\d+)% of the works/, (m) => `\u2212${m[1]}%`, 'of the town\'s works');
         take(/(\d+)% of the town guard/, (m) => `\u2212${m[1]}%`, 'of the town guard');
         take(/Fighter odds (\d+(?:\.\d+)?) to 1/, (m) => `${m[1]} to 1`, 'fighter odds going in');
@@ -16042,6 +16046,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = openFrontHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'farrailrule') {
+    // (Release 2, farquay.ts, its third switch: once a computer country that keeps sailing has no beach left near
+    // its armies, it brings idle corps to the harbours it has taken by train, and it leaves alone a beach that is
+    // hopeless for the biggest wave its ships carry. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFarRail(s, on);
+    note = farRailHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'farsailrule') {
     // (Release 2, farquay.ts, its second switch: a computer country that has conquered its continent builds troopships
     // two at a time, brings its idle corps to its harbours and lands on a new shore each month. The computer opponent
@@ -16057,6 +16070,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setFarQuay(s, on);
     note = farQuayHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'quietfrontsrule') {
+    // (Release 2, quietfronts.ts: while a computer country presses an offensive on one front of the far side, its
+    // other fronts there still strike at weak points. The Pacific thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setQuietFronts(s, on);
+    note = quietFrontsHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'sidewarrule') {
@@ -17937,10 +17958,13 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   farquayrule: (s) => setFarQuay(s, true),
   // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
   farsailrule: (s) => setFarSail(s, true),
+  farrailrule: (s) => setFarRail(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)
   openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
+  // (Release 2, quietfronts.ts: Quiet fronts keep fighting, 26 December 2026. The rule itself is off until this or the options row turns it on.)
+  quietfrontsrule: (s) => setQuietFronts(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
   twooceansrule: (s) => setTwoOceans(s, true),
   // (Release 2, isleguard.ts: island countries guard their home; switched in any month.)

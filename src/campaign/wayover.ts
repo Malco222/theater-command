@@ -19,6 +19,7 @@ import { byHand } from './depth';
 import { majorsOf } from './diplomacy';
 import { flagName } from './flagnames';
 import { allied, assess, atWar, ensureSupply, fights, hostileUnits, placeName, roomForAll } from './game';
+import { attacksNow } from './goodattacks';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { whatIf } from './look';
@@ -384,6 +385,12 @@ function read(g: Game, me: string, told: Told[], { plan, his, own, far, foes, si
   const roundTheWorld = (q: { q: Region; force: WayCorps[] }): boolean => q.q.ctrl !== me && q.q.id !== plan?.from.id && q.force.length > 0 && q.force.every((w) => w.by === 'sea' && w.months >= WAYOVER.voyage);
   const met = new Map<string, boolean>();
   const meets = (foe: string): boolean => { let v = met.get(foe); if (v === undefined) met.set(foe, v = g.corps.some((c) => fit(c) && g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === foe))); return v; };
+  // (The places his armies can take this month by land with an attack his staff calls sure, goodattacks.ts: read once,
+  // and only where a shore lies beside his own troops. The newcomer's playtest of 26 December 2026: America of February
+  // 1946 was shown "Aomori to Sendai" with five corps to bring up, while four of its corps at Akita, next door to Sendai,
+  // had the town at 99 in 100 on the same page under ATTACKS WORTH MAKING. The player waited for ships he did not need.)
+  let sure: Set<number> | null = null;
+  const byLand = (b: Region): boolean => (sure ??= new Set(attacksNow(g, sight).filter((x) => x.what === 'attack' && x.sure).map((x) => x.at))).has(b.id);
   const out: WayOver[] = [];
   for (const foe of foes) {
     if (out.length >= 2 && foe !== his) continue;
@@ -398,6 +405,8 @@ function read(g: Game, me: string, told: Told[], { plan, his, own, far, foes, si
     const rowsFor = (kind: 'home' | 'step', beaches: { b: Region; hops: number }[]): Row[] => {
       const rows: Row[] = [];
       for (const q of quays) if (!(roundTheWorld(q) && meets(foe))) for (const { b, hops } of beaches) {
+        // (A shore his army next door can take by land this month is no beach to wait for ships at; his own named plan stays.)
+        if (beside(b) && byLand(b) && !(plan?.from.id === q.q.id && plan.to.id === b.id)) continue;
         // (Of two harbours the one with the stronger force: seven divisions at Kuskokwim had no fair chance at Sendai in January 1944, twelve at Adak had.)
         const heavy = Math.min(1, q.force.reduce((n, w) => n + strength(w.c), 0) / (2 * WAYOVER.force));
         const look = lookAcross(g, me, q.q, b, null);

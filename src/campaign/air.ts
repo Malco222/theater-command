@@ -338,7 +338,10 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
   const e = byRecord(g, r, turn);
   // (A command the record renamed is gone once it has handed over, at every stop.)
   if (!e || !r.byBook || (r.to && g.flags[`air:over:${r.name}`])) return e;
-  const book = !!stopDef(g).book, from = book ? bookFrom(g) : undefined;
+  // (A country a person leads is not moved by the calendar at any stop: its commands keep the most the record has
+  // given them, as every country's do where no book is kept. Found by the break-it playtest of 26 December 2026: a
+  // led Japan at Close to history lost 500 aircraft at month 59 and 940 at month 65, nothing shot down and no word.)
+  const book = !!stopDef(g).book && r.nat !== g.human, from = book ? bookFrom(g) : undefined;
   if (book && from === undefined) return e;
   // (What left for a reason outside the game is no part of "the most": it is counted back in step by step, and what did leave taken off.)
   const left = (at: number, did: boolean): [number, number] => {
@@ -3998,10 +4001,13 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     // (The strafers' rule, the UI director 19:17Z and 21:22Z, i: where the harm rounds to nothing, a line that says the
     // outcome only, true beside any report and on either side: the cut printing as 0%, "The raids did the troops little
     // harm."; the cut nothing at all, "The raids did the troops no harm.". Off, the Play line's words of 1.5.2: a cut
-    // that rounds to nothing is "less than 1%", and a raid that reached troops and cut nothing says so.)
+    // that rounds to nothing is "less than 1%", and a raid that reached troops and cut nothing says so. Such a cut is not
+    // said to make them "fight the weaker for it": in 24 of 34 raids of up to 17 aircraft from saved wars it was so
+    // little, and a small country's bombers went out month after month for it.)
     const whom = foes.length === 1 ? foes[0].name : `the ${foes.length} corps`;
     result = (rule ? Math.round(cut * 100) > 0 : cut > 0)
-      ? `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
+      ? Math.round(cut * 100) === 0 ? `The raids wore down ${whom} at ${placeName(r.name)} by less than 1%: too few aircraft got through to trouble so many men.`
+      : `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
       : rule ? (cut > 0 ? 'The raids did the troops little harm.' : 'The raids did the troops no harm.')
         : foes.length && through + low > 0 ? `The raids did not wear down ${whom} at ${placeName(r.name)}.` : 'The aircraft found little to hit.';
   } else {

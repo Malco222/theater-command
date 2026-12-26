@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
+#include <string>
 
 /**
  * A battle's screen that steps aside while he only watches (release 2, the row `stepback`; Brian, 24 December 2026 12:37Z:
@@ -63,5 +65,43 @@ namespace ScreenRest
 
 	private:
 		double Hands = 0.0, Quiet = 0.0, Gone = 0.0, Kept = 0.0, ToldFor = 0.0;
+	};
+
+	/**
+	 * A quiet stretch that passes by itself (release 2, the row `quietpass`; Brian, 25 December 2026 03:47Z, of a wait before
+	 * a battle: "it is just a waste of time", and 24 December: "like I'm watching a World War II movie"). The key N skips a
+	 * stretch in which nobody fights and nobody can; who only watches never pressed it, and sat through three real minutes
+	 * of marching before a land battle's first shot, and three of an air raid's seventeen over a fleet. So where the screen
+	 * offers that key and he has touched nothing for a while, it presses itself, as a film cuts to where something happens.
+	 * The last seconds are counted on the plate, and whatever he touches begins the wait anew.
+	 */
+	class QuietPass
+	{
+	public:
+		/** Real seconds of quiet with nothing touched before it goes: in the air; there under the target's guns, for flak is a
+		 * thing to watch a while; and on land, where the quiet before the first shot is his time to look about and give his
+		 * orders. The last of them are counted on the plate. */
+		static constexpr double InTheAir = 8.0, UnderFlak = 20.0, OnLand = 20.0, Counted = 5.0;
+
+		/** One frame of Real seconds. bQuiet: the key is offered, he touches nothing and nothing waits for him. True once, as it
+		 * is to go. */
+		bool Step(double Real, bool bQuiet, double Wait)
+		{
+			Of = Wait;
+			For = bQuiet ? For + std::clamp(Real, 0.0, 0.25) : 0.0;
+			if (For < Of)
+			{
+				return false;
+			}
+			For = 0.0;
+			return true;
+		}
+		/** The seconds left as the plate counts them; 0: it does not count. */
+		int Counts() const { return For > 0.0 && Of - For <= Counted ? std::max(1, static_cast<int>(std::ceil(Of - For - 1.0e-9))) : 0; }
+		/** What the key's plate says it does. */
+		std::string Says() const { return Counts() > 0 ? "SKIPPING AHEAD IN " + std::to_string(Counts()) : "SKIP AHEAD"; }
+
+	private:
+		double For = 0.0, Of = InTheAir;
 	};
 }

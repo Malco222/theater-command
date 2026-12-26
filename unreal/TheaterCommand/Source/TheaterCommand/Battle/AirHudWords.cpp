@@ -133,11 +133,6 @@ namespace AirHudWords
 			return Out;
 		}
 
-		bool ForTheSky(const std::string& Kind)
-		{
-			return Kind == "sky" || Kind == "superiority";
-		}
-
 		std::string PercentOf(double Share)
 		{
 			return std::to_string(static_cast<int>(std::lround(100.0 * std::clamp(Share, 0.0, 1.0)))) + "%";
@@ -207,6 +202,11 @@ namespace AirHudWords
 		return Task.empty() || Time.empty() ? Task + Time : Task + "  \xC2\xB7  " + Time;
 	}
 
+	bool ForTheSky(const std::string& PlaceKind)
+	{
+		return PlaceKind == "sky" || PlaceKind == "superiority";
+	}
+
 	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine, Stage At)
 	{
 		Aim Out;
@@ -229,7 +229,10 @@ namespace AirHudWords
 		}
 		if (ForTheSky(Board.PlaceKind))
 		{
-			Out.Task = Place.empty() ? "WIN THE SKY" : "WIN THE SKY OVER " + Place;
+			// (nobody left to win it from, or nobody of his left to win it: the aim stood there all the way home)
+			if (At == Stage::Over) Out.Task = "THE FIGHT IS OVER: YOUR FIGHTERS ARE GOING HOME";
+			else if (At == Stage::TurnedBack && MyIndex != 0) Out.Task = "THE ENEMY IS TURNING FOR HOME";
+			else Out.Task = Place.empty() ? "WIN THE SKY" : "WIN THE SKY OVER " + Place;
 			return Out;
 		}
 		const bool bShips = Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet";

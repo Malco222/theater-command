@@ -44,4 +44,12 @@ namespace ScreenRest
 		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandRuleKeepUp"));
 		return (bAsked || !NobodyThere()) && FLandLive::RuleNow(TEXT("keepup"));
 	}
+
+	/** The row `quietpass`, the same way: a run by itself presses the key N where its steps say so, and otherwise only where
+	 * it asks for it by name (-TheaterLandRuleQuietPass). */
+	inline bool QuietPassOn()
+	{
+		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandRuleQuietPass"));
+		return (bAsked || !NobodyThere()) && FLandLive::RuleNow(TEXT("quietpass"));
+	}
 }

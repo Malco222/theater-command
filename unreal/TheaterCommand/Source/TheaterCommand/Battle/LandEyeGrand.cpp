@@ -1529,18 +1529,19 @@ namespace LandEye
 			const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
 			if ((C && C->Pose == "mounted") || HiddenNow(static_cast<int>(I))) continue;
 			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
-			Men.push_back(Vec(S.X, S.Y, 0.0));
+			Men.push_back(Vec(S.X, S.Y, S.V)); // (his pace in the place of a height)
 		}
 		RaySteps += static_cast<long>(Rec->Tracks.size() / 16);
 		if (Men.size() < 6) return false;
 		// (how many stand round each man: every so many of them asked, or all of a few)
 		const size_t Step = std::max<size_t>(1, Men.size() / 160);
-		struct Crowd { Vec At; double Of = 0.0; };
+		struct Crowd { Vec At; double Of = 0.0, Pace = 0.0; };
 		std::vector<Crowd> Crowds;
 		for (size_t I = 0; I < Men.size(); I += Step)
 		{
 			Crowd C;
-			C.At = Men[I];
+			C.At = Vec(Men[I].X, Men[I].Y, 0.0);
+			C.Pace = Men[I].Z;
 			for (size_t J = 0; J < Men.size(); J += Step) C.Of += LevelGap(Men[I], Men[J]) < 30.0 ? 1.0 : 0.0;
 			if (bClosePlaced && LevelGap(LastClose, C.At) < 90.0) C.Of *= 0.4;
 			Crowds.push_back(C);
@@ -1588,7 +1589,60 @@ namespace LandEye
 				Target = P.Look;
 				Now.Fov = P.Fov;
 			}
-		if (BestSeen < 3) return false;
+		if (BestSeen < 3)
+		{
+			// (under trees no rise shows them, and a view from high over the leaves shows nobody at all: then low among them,
+			// a few steps from one who does not stand alone and is not on his way, the lens a little over his head. In the
+			// Panama jungle a minute and a half of the film had been treetops, with eleven hundred men under them.)
+			BestSeen = 0;
+			std::vector<Vec> Asked;
+			const long From = RaySteps;
+			// (first those who stay where they are; then anybody; and only if nobody is seen elsewhere, back to where it was the
+			// last six times, the longest ago first: something is kept of what a choice may cost for those)
+			const int Passes = 2 + static_cast<int>(LowWere.size());
+			for (int Pass = 0; Pass < Passes && BestSeen == 0; ++Pass)
+			{
+				auto Spent1 = [&]() { return Set.ChooseSteps > 0 && RaySteps - From > (BestSeen > 1 ? 1L : (Pass < 2 ? 3L : 5L)) * Set.ChooseSteps; };
+				for (size_t I = 0; I < Crowds.size() && BestSeen < LowPlenty && !Spent1(); ++I)
+				{
+					const Vec& Man = Crowds[I].At;
+					if (Pass == 0 && Crowds[I].Pace > 0.4) continue;
+					if (Pass >= 2 && LevelGap(LowWere[static_cast<size_t>(Pass) - 2], Man) >= 40.0) continue;
+					bool bNear = false;
+					for (const Vec& L : LowWere) bNear = bNear || (Pass < 2 && LevelGap(L, Man) < 40.0);
+					for (const Vec& A : Asked) bNear = bNear || LevelGap(A, Man) < 15.0;
+					if (bNear) continue;
+					Asked.push_back(Man);
+					const Vec Chest(Man.X, Man.Y, HeightAt(Man.X, Man.Y) + 1.2);
+					for (int K = 0; K < 6 && BestSeen < LowPlenty && !Spent1(); ++K)
+					{
+						const Vec Base = Man + Level(Turn + K * (2.0 * Pi / 6.0)) * 7.5;
+						Pose P;
+						P.Eye = Vec(Base.X, Base.Y, HeightAt(Base.X, Base.Y) + 2.1);
+						P.Look = Chest;
+						P.Fov = 40.0;
+						Pose Q = P;
+						const Vec Along = P.Look - P.Eye;
+						Q.Eye = P.Eye + Vec(Along.Y, -Along.X, 0.0).Unit() * (CloseDrift * (Battle > Rec->End ? Set.ThereClose : Set.ShotMax * 0.7));
+						if (Here.Free && (!Here.Free(P.Eye) || !Here.Free((P.Eye + Q.Eye) * 0.5) || !Here.Free(Q.Eye))) continue;
+						if (Q.Eye.Z < HeightAt(Q.Eye.X, Q.Eye.Y) + 1.2) continue;
+						if (!SeenFrom(P.Eye, Chest, -1) || !SeenFrom(Q.Eye, Chest, -1)) continue;
+						if (BlockedShare(P.Eye, P.Look, P.Fov, -1, Set.BlockedMost) > Set.BlockedMost || ScreenShare(P.Eye, P.Look, P.Fov, -1, Set.ScreenMost) > Set.ScreenMost) continue;
+						const int Seen = std::min(MenInPicture(P, Battle, 60.0, LowPlenty, -1), MenInPicture(Q, Battle, 60.0, LowPlenty, -1));
+						if (Seen <= BestSeen) continue;
+						BestSeen = Seen;
+						BestHeart = Man;
+						Stand = P.Eye;
+						Target = P.Look;
+						Now.Fov = P.Fov;
+					}
+				}
+			}
+			if (BestSeen == 0) return false;
+			LowWere.erase(std::remove_if(LowWere.begin(), LowWere.end(), [&](const Vec& L) { return LevelGap(L, BestHeart) < 40.0; }), LowWere.end());
+			LowWere.push_back(BestHeart);
+			if (LowWere.size() > 6) LowWere.erase(LowWere.begin());
+		}
 		LastClose = BestHeart;
 		bClosePlaced = bCloseNow = true;
 		return true;
