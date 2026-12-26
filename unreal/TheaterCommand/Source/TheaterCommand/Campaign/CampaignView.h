@@ -854,8 +854,10 @@ struct FLessonNote
 	/** The deed by its name in the list ('pick', 'march', 'rail', ...), and the moment it came due by ('army', 'train', ...). */
 	FString Does;
 	FString Due;
-	/** Where the pointer stands on the map for a lesson that points at a flag: the army to pick up, one beside the enemy, the siege. */
+	/** Where the pointer stands on the map for a note that points at a place: the army to pick up, the army for the attack, the siege, the army that can ride, the bombers' airfield, a line cut. */
 	int32 Region = INDEX_NONE;
+	/** The ground lesson 4 would have him attack: the one its words name. */
+	int32 Target = INDEX_NONE;
 };
 
 /** (Rules 84.3.3) What stands on the desk for FIRST COMMAND now, as the rules answer TC.lessonNow. */

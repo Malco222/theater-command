@@ -213,10 +213,35 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
 
 /** The title of the chief's row for them. */
 export const GROUND_ROW = 'GROUND YOU COULD TAKE THIS MONTH';
-/** The sure attacks as his month opened (or a war began), kept for the chief's row: the list is drawn after every order, and the front is read once. */
+/** The attacks worth making as his month opened (or a war began), kept for the chief's row and the staff's note: the list is drawn after every order, and the front is read once. */
 let opened: { s: Game; turn: number; wars: string; list: GoodAttack[] } | null = null;
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
+
+/** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. */
+function stillOpen(s: Game): GoodAttack[] {
+  // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
+  const wars = `${s.nations[s.human!].atWar.join()}|${vowKey(s)}`;
+  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s) };
+  if (!opened.list.length) return [];
+  const all = new Map(s.corps.map((c) => [c.id, c]));
+  return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
+}
+
+/** The least chance of an attack that a beginner is shown where the front has no sure one. */
+const SHOWN = 0.6;
+/**
+ * The attack the staff's note on attacking points at: a sure one, or else one of SHOWN or better, and by an army in hand
+ * (`hand`: the provinces it stands in) before any other. Null where the front has none, and the note waits. (The newcomer's
+ * playtest of 26 December 2026: it pointed at the first army beside any enemy, on the Saar, where Lorraine stood at no
+ * chance at all, while Poznan and Lodz stood at 86 to 89%.)
+ */
+export function attackToShow(s: Game, up: boolean, hand: ReadonlySet<number> = new Set()): { army: number; at: number } | null {
+  if (!up || s.flags.open !== 1 || !s.human) return null;
+  const good = stillOpen(s).filter((x) => x.what === 'attack' && (x.sure || x.chance >= SHOWN)), sure = good.filter((x) => x.sure);
+  const of = sure.length ? sure : good, x = of.find((y) => y.from.some((id) => hand.has(id))) ?? of[0];
+  return x ? { army: x.from.find((id) => hand.has(id)) ?? x.from[0], at: x.at } : null;
+}
 
 /**
  * The chief's row while an attack of SURE or better that stood on the page as his month opened can still be ordered as it
@@ -226,12 +251,7 @@ export const forgetOpened = (): void => { opened = null; };
  */
 export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
   if (!up || s.flags.open !== 1 || !s.human) return null;
-  // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
-  const wars = `${s.nations[s.human].atWar.join()}|${vowKey(s)}`;
-  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s).filter((x) => x.sure) };
-  if (!opened.list.length) return null;
-  const all = new Map(s.corps.map((c) => [c.id, c]));
-  const still = opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
+  const still = stillOpen(s).filter((x) => x.sure);
   if (!still.length) return null;
   const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
   return {
