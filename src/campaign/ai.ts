@@ -48,6 +48,7 @@ import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
 import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, type OverseasRules } from './world';
+import { quietFrontsOn, quietFrontsWatch } from './quietfronts';
 import { heldFirst } from './far';
 import { countField, homeThreat, homeland, leavesHome, mayLeave, reinforceRules, theatreFront } from './middleeast';
 import { foldCorps, foldRules, foldView, whyNotFold } from './fold';
@@ -1582,6 +1583,15 @@ function fightOn(g: Game, nat: string, ph: PlanPhase | null, posture: string): v
   if (!ph?.massing) {
     softenLine(g, nat, enemies, halt, only, ph?.minOdds ?? 1.3, ph?.oddsFor);
     offensive(g, nat, objectivesFor(g, nat), enemies, ph?.minOdds ?? 1.3, ph?.axis ?? [], g.turn > (ph?.from ?? 0), follow, halt, only, ph?.oddsFor);
+    // (Quiet fronts keep fighting, release 2, quietfronts.ts: an offensive confined to the ground it names leaves the
+    // staff's other fronts on the far side their weak points, as a quiet month does. Nothing with that switch off.)
+    if (only && !scope && n.alive && quietFrontsOn(g)) {
+      const pressed = new Set<string>();
+      for (const name of only) { const r = g.byName[name]; if (r) pressed.add(ctl(g, r)); }
+      const fights = g.reports.length, walked: string[] = [];
+      localAttacks(g, nat, pressed, walked);
+      quietFrontsWatch.tell?.({ turn: g.turn, nat, pressed: [...pressed], fights: g.reports.length - fights, struck: g.reports.slice(fights).map((b) => b.regionName), walked });
+    }
   }
   if (!n.alive) return;
   if (posture === 'redeploy') redeploy(g, nat, ph!, enemies);
@@ -4470,8 +4480,11 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
  * A quiet front is not a truce. A staff standing on the defensive still takes a weak point when it sees one: a
  * province next to its line that nobody holds, or one where a single attack has good odds. A few a month and no
  * more, with no pursuit: the line is put in order again afterwards.
+ * With `pressed` (quietfronts.ts) they are made beside an offensive that names its ground: on the far side of the
+ * world only, into an enemy's own country only, and against nobody the offensive is pressed against. `walked` is
+ * given the empty provinces entered.
  */
-function localAttacks(g: Game, nat: string): void {
+function localAttacks(g: Game, nat: string, pressed?: ReadonlySet<string>, walked?: string[]): void {
   // (An army with a staff of its own does not wait for its front to go quiet: sidewar.ts.)
   const P = probing(g, nat) ?? (sideRun && OPEN.impatience?.local ? { enemies: new Set<string>(), odds: OPEN.impatience.local[0], most: OPEN.impatience.locals, step: 1 } : null);
   if (!P) return;
@@ -4488,6 +4501,9 @@ function localAttacks(g: Game, nat: string): void {
         const r = g.regions[j];
         const lord = ctl(g, r);
         if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || (sideRun ? !within(r) : aside(g, r, nat)) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
+        // (Beside an offensive, quietfronts.ts: only into an enemy's own country on the far side, never his colonies or
+        // islands, and never against anybody the offensive names.)
+        if (pressed && (pressed.has(lord) || shoreOf(r) !== 2 || r.overseas || r.owner !== lord)) continue;
         let list = cand.get(j);
         if (!list) cand.set(j, (list = []));
         list.push(c);
@@ -4525,6 +4541,7 @@ function localAttacks(g: Game, nat: string): void {
     const foe = ctl(g, best.target);
     const taken = best.battle ? resolveBattle(g, best.corps, best.target).taken : moveCorps(g, best.corps[0], best.target);
     if (!taken) failed.add(best.target.id);
+    else if (!best.battle) walked?.push(best.target.name);
     probed(g, nat, foe, P.step);
     // (Armies under attack hit back, release 2, hitback.ts: for whoever measures. Nothing with that switch off.)
     if (P.hit?.has(foe)) hitBackWatch.tell?.({ turn: g.turn, nat, what: 'local', enemy: foe });

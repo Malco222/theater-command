@@ -154,6 +154,7 @@ import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarm
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
+import { quietFrontsHelp, quietFrontsSet, setQuietFronts } from '../../../src/campaign/quietfronts';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
@@ -1687,6 +1688,7 @@ function drawView(step = false) {
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
     colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
+    quietFronts: quietFrontsSet(s), // (release 2, quietfronts.ts: quiet fronts keep fighting)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
@@ -15947,6 +15949,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = farQuayHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'quietfrontsrule') {
+    // (Release 2, quietfronts.ts: while a computer country presses an offensive on one front of the far side, its
+    // other fronts there still strike at weak points. The Pacific thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setQuietFronts(s, on);
+    note = quietFrontsHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'sidewarrule') {
     // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
     // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
@@ -17819,6 +17829,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
+  // (Release 2, quietfronts.ts: Quiet fronts keep fighting, 26 December 2026. The rule itself is off until this or the options row turns it on.)
+  quietfrontsrule: (s) => setQuietFronts(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
   twooceansrule: (s) => setTwoOceans(s, true),
   // (Release 2, isleguard.ts: island countries guard their home; switched in any month.)

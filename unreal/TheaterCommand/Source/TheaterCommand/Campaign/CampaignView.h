@@ -1743,6 +1743,7 @@ struct FCampaignView
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
 	bool bLabGoals = false; // (release 2, labgoals.ts) his research teams can be given a goal to work toward (the switch as set)
 	bool bAnyWar = false; // (release 2) PEACE TALKS reads every war he fights, not only wars with Japan in them (the rules' peace talks, "Peace talks in every war")
+	bool bQuietFronts = false; // (release 2) a computer country pressing an offensive on one front of Asia or the Pacific still strikes at weak points on its other fronts there (the rules' quiet fronts, "Quiet fronts keep fighting")
 	bool bAfterWar = false; // (release 2) every country he still fights signs a peace once the war between the alliances is decided (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
