@@ -447,6 +447,8 @@ public:
 	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
 	 * them. False: not known. */
 	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
+	/** Her steel doors that open for them, as they stand now, in her own frame: for whoever hears them. False: not known. */
+	bool CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const;
 	/** Where her men on deck will be, now and every Every seconds from now on, Many times more; GongIn: the gong rings so many
 	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
 	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */

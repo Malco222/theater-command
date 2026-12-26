@@ -124,6 +124,12 @@ bool AAirStage::CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const
 	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Running(Id, Out);
 }
 
+bool AAirStage::CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().DoorsOf(Id, Out);
+}
+
 bool AAirStage::CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const
 {
 	const FShip* Ship = Ships.Find(Id);
