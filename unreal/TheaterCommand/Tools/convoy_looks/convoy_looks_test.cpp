@@ -2976,7 +2976,7 @@ namespace
 				// it. The splash clip begins with him upright on the water)
 				SeaSailors::Aboard Below;
 				Below.bFromBelow = true;
-				double Was = 0.0, Fastest = 0.0, First = 0.0, Last = 0.0;
+				double Was = 0.0, Fastest = 0.0, Deep = 0.0, Last = 0.0;
 				bool bPlunges = false;
 				for (int S = 0; S <= 180; ++S)
 				{
@@ -2986,11 +2986,11 @@ namespace
 					bPlunges = bPlunges || Up.What == Act::Enter;
 					Fastest = S > 0 ? std::max(Fastest, std::fabs(Up.Z - Was) * 30.0) : 0.0;
 					Was = Up.Z;
-					First = S == 0 ? Up.Z : First;
+					Deep = S == 0 ? Up.Z : Deep;
 					Last = Up.Z;
 				}
-				Check(!bPlunges && First < -1.4 && std::fabs(Last) < 0.05 && Fastest < 4.0,
-				      N + F("a man who slid into the sea comes up through it: from %.2f m to %.2f m, at most %.1f m a second", First, Last, Fastest));
+				Check(!bPlunges && Deep < -1.4 && std::fabs(Last) < 0.05 && Fastest < 4.0,
+				      N + F("a man who slid into the sea comes up through it: from %.2f m to %.2f m, at most %.1f m a second", Deep, Last, Fastest));
 			}
 			Check(Sailors.Place(K, Giving, SeaSailors::Aboard(), 100.0, -1.0).What == Act::HandsUp, N + "a struck boat's man giving up: hands_up");
 		}

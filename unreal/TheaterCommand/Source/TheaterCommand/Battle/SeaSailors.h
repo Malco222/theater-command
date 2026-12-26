@@ -150,7 +150,7 @@ namespace SeaSailors
 	inline double StillUnder(double Since)
 	{
 		const double Up = std::max(0.0, Since - UpAfter);
-		return Up > 4.0 ? 0.0 : UpFrom * std::exp(-3.2 * Up) * std::cos(2.6 * Up);
+		return Up > 5.0 ? 0.0 : UpFrom * std::exp(-2.4 * Up) * std::cos(1.9 * Up);
 	}
 
 	/** Where he is on what he is on, for Place: the float's ride on the swell (metres up) and, in a boat, whether he is
