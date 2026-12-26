@@ -28,9 +28,14 @@ namespace AirHudWords
 		std::string Line() const;
 	};
 
+	/** How far a raid is: still to bomb, its bombs gone, or every bomber turned back without bombing. */
+	enum class Stage { Coming, Bombed, TurnedBack };
+
 	/** The player's aim: MyIndex 0 flies the raid, 1 meets it. RunLine: the raid's countdown in his side's words (AirDesk::Words'
-	 * RunLine or TheirLine). bColumnTheirs: a raid on troops, and the column the enemy's. */
-	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine);
+	 * RunLine or TheirLine). bColumnTheirs: a raid on troops, and the column the enemy's. At: on its way home a raid has an
+	 * aim of its own (the air battle tester, 26 December 2026, read STOP THE RAID ON KENT for a third of a battle in which
+	 * every bomb had fallen). */
+	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine, Stage At = Stage::Coming);
 
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
 	struct Standing

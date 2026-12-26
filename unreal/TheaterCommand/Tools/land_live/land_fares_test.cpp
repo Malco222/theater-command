@@ -331,6 +331,13 @@ namespace
 					Rec.Views.push_back({});
 					Row >> Rec.Views.back().T;
 				}
+				else if (What == "cracks")
+				{
+					LandFeed::Event E;
+					E.What = "land:cracks";
+					Row >> E.T;
+					Rec.Events.push_back(E);
+				}
 				else if (What == "at")
 				{
 					LandFeed::Unit U;

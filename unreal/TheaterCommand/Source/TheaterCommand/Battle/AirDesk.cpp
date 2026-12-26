@@ -2052,6 +2052,18 @@ namespace AirDesk
 		}
 	}
 
+	RaidClock::Home RaidClock::GoingHome() const
+	{
+		bool bAny = false, bBombed = false;
+		for (const auto& [Id, B] : Boxes)
+		{
+			bAny = true;
+			bBombed = bBombed || B.bDropped;
+			if (!B.bDropped && !B.bOut && B.bAlive) return Home::No;
+		}
+		return !bAny ? Home::No : bBombed ? Home::Bombed : Home::TurnedBack;
+	}
+
 	std::string RaidClock::Line(double Second, double Since) const
 	{
 		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));

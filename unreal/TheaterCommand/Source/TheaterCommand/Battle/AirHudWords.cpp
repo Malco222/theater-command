@@ -207,10 +207,18 @@ namespace AirHudWords
 		return Task.empty() || Time.empty() ? Task + Time : Task + "  \xC2\xB7  " + Time;
 	}
 
-	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine)
+	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine, Stage At)
 	{
 		Aim Out;
 		Out.Time = RunLine;
+		// (a fight for the sky goes on whatever its bombers have done; bombers alone against the airfields are a raid)
+		if (At != Stage::Coming && (!ForTheSky(Board.PlaceKind) || Board.bFieldsAlone))
+		{
+			const bool bShipsHit = Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet";
+			if (MyIndex == 0) Out.Task = bShipsHit ? "BRING YOUR AIRCRAFT HOME" : "BRING THE BOMBERS HOME";
+			else Out.Task = At == Stage::TurnedBack ? "THE RAID IS STOPPED: MAKE THEM PAY ON THE WAY HOME" : "MAKE THEM PAY ON THEIR WAY HOME";
+			return Out;
+		}
 		const std::string Place = Capitals(Board.PlaceSaid());
 		if (ForTheSky(Board.PlaceKind) && Board.bFieldsAlone)
 		{

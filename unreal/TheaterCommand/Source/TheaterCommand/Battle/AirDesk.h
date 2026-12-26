@@ -267,6 +267,11 @@ namespace AirDesk
 		 * bombed already). */
 		double Left() const { return LeftS; }
 		bool Next() const { return bNext; }
+		/** What is left of the raid once no box is still to bomb, for the aim line (AirHudWords::AimAt): the bombs are gone
+		 * and the bombers going home, or every box turned back or fell without bombing. A defender's boxes out of his
+		 * sight count as still coming. */
+		enum class Home { No, Bombed, TurnedBack };
+		Home GoingHome() const;
 
 	private:
 		struct Box

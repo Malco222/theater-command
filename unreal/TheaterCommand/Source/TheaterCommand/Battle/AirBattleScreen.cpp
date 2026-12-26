@@ -2345,7 +2345,11 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 {
 	const FAirPens Pen(Geometry, Out, LayerId, S.Words.NearLine.empty() ? Stays() : static_cast<float>(Rest.Keeps()));
 	const FVector2D Size = Geometry.GetLocalSize();
-	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Desk.MySideIndex() == 0 ? S.Words.RunLine : S.Words.TheirLine);
+	// (the bombs gone and down, or every bomber turned back: what is left to do. A raid on troops goes on while its
+	// fighters are still going down on them, so there the rules' own word that it winds up is waited for)
+	const AirDesk::RaidClock::Home Home = S.Desk.StillFalling() || (S.Board.PlaceKind == "ground" && !S.Desk.Head().bWinding) ? AirDesk::RaidClock::Home::No : S.Desk.Countdown().GoingHome();
+	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Desk.MySideIndex() == 0 ? S.Words.RunLine : S.Words.TheirLine,
+		Home == AirDesk::RaidClock::Home::Bombed ? AirHudWords::Stage::Bombed : Home == AirDesk::RaidClock::Home::TurnedBack ? AirHudWords::Stage::TurnedBack : AirHudWords::Stage::Coming);
 	const AirDesk::RaidClock::Part Now = S.Desk.Countdown().Now();
 	const bool bToFall = Now == AirDesk::RaidClock::Part::ToTarget || Now == AirDesk::RaidClock::Part::OnRun;
 	// (over: who won, by the side the card will name, for the seconds before it)
