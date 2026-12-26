@@ -7657,15 +7657,18 @@ const worksDue = (g: Game, t: { opens?: number }): boolean => t.opens === undefi
  * Field works in the desert, and on the eastern front where history is followed, by history's calendar: in the month named, whoever of the nations listed holds the
  * place digs it in to that level, or strips its defences down to it. The works face the open desert: an attack
  * from ground of the same colony meets them. Works marked 'taken' are a beachhead's: they are dug as the month
- * closes by a holder who won the place in that month, where the others are dug as his month opens.
+ * closes by a holder who won the place in that month, where the others are dug as his month opens. Works 'against' a
+ * country are dug, and told, only by a holder at war with it while it stands: Anzio lies under German guns only while
+ * there is a German army (a war of December 2026 told of them in the month after Germany's surrender).
  */
 function desertWorks(g: Game, nat: string, closing = false): void {
   // A theatre outside the desert can list works of its own in theatres.json: they are dug the same way.
-  const rows: [number, string, number, string[], string, { taken?: boolean; port?: boolean; vs?: string[] }?][] = [...(DESERT.works ?? []), ...(g.flags.open !== 1 ? EASTERN.works ?? [] : []), ...THEATRE_LIST.flatMap((t) => (worksDue(g, t) ? t.works ?? [] : []))];
+  const rows: [number, string, number, string[], string, { taken?: boolean; port?: boolean; vs?: string[]; against?: string }?][] = [...(DESERT.works ?? []), ...(g.flags.open !== 1 ? EASTERN.works ?? [] : []), ...THEATRE_LIST.flatMap((t) => (worksDue(g, t) ? t.works ?? [] : []))];
   for (const [when, place, lv, holders, news, o] of rows) {
     const r = g.byName[place];
     if (closing && !o?.taken) continue;
     if (when !== g.turn || !r || r.ctrl !== nat || !holders.includes(nat)) continue;
+    if (o?.against && !(g.nations[o.against]?.alive && atWar(g, nat, o.against))) continue;
     // Nothing to do where the works already stand as the row wants them: the same level, facing the same way, the harbour built.
     const faces = o?.vs ?? r.fort?.vs ?? [r.owner];
     if ((r.fort?.lv ?? 0) === lv && (!o?.vs || (r.fort?.vs ?? []).join() === o.vs.join()) && (!o?.port || r.port)) continue;

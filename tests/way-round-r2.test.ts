@@ -102,6 +102,10 @@ describe('a front that has stood still for months', () => {
     expect(stoodStill(loadGame(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel3-sov-dec1941.save.json', import.meta.url), 'utf8') as string)!)).toBe(false);
     // (Ground taken the month before: the front has moved.)
     expect(stoodStill(none((g) => { const r = g.regions.find((x) => x.ctrl === 'FRA' && x.owner === 'FRA')!; r.owner = 'GER'; r.since = g.turn - 1; }))).toBe(false);
+    // (Nor where the enemy came forward beside it: that front falls back. Ground lost months ago is no news.)
+    const lost = (ago: number) => (g: Game): void => { const r = g.regions.find((x) => x.ctrl === 'GER' && x.nb.some((j) => g.regions[j].ctrl === 'FRA'))!; r.since = g.turn - ago; };
+    expect(stoodStill(none(lost(1)))).toBe(false);
+    expect(stoodStill(none(lost(2)))).toBe(true);
     // Nothing but the countries that lie between: with no war to be had with them, no way.
     expect(waysRound(none(() => {}), () => null)).toEqual([]);
   }, 60000);

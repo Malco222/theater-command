@@ -4,7 +4,7 @@
 // countries at peace, and no row, page or aim named the way through Luxembourg, which gave attacks in 3 to 7 months of ten.
 //
 //   stoodStill   whether a month opens with armies at the front, those told to hold among them, no attack of 70% or better,
-//                no open ground beside them and nothing taken the month before: the bridge keeps the count of such months;
+//                no open ground beside them and nothing taken or lost the month before: the bridge keeps the count of such months;
 //   waysRound    the countries at peace with him that lie between an army of his and new ground of an enemy his front
 //                faces, where the attack would be a safe one if he were at war with them: the list of attacks
 //                (goodattacks.ts), read on a copy of the war. A small country comes before a great power, whatever the
@@ -47,7 +47,9 @@ export function stoodStill(s: Game): boolean {
   if (s.flags.open !== 1 || !me || !s.nations[me]?.atWar.length) return false;
   const free = unheld(s), f = frontNow(free);
   if (!f.armies.length || f.goals.length || attacksNow(free).some((x) => x.sure)) return false;
-  return !s.regions.some((r) => r.ctrl === me && r.owner !== me && r.since >= s.turn - 1);
+  // (Nor has it stood still where the enemy came forward beside it: Germany of March to June 1944, twenty provinces lost
+  // from Vienna to Bavaria, read YOUR FRONT STANDS STILL in three of those four months.)
+  return !s.regions.some((r) => r.since >= s.turn - 1 && (r.ctrl === me ? r.owner !== me : atWar(s, me, r.ctrl) && r.nb.some((j) => s.regions[j].ctrl === me)));
 }
 
 /** His best attack among those the press for all of them does not take, from STILL.bold on; null where none is, or a sure one stands on the page. */

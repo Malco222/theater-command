@@ -138,6 +138,9 @@ function listNow(s: Game, why: Map<number, string>, behind: Behind): Listed {
   return now;
 }
 
+/** The landing on that shore that stands among the shores of this page, from whatever harbour (moves-way.ts, whose row for the same beach names another force); null where none does, or the page has not been read. */
+export const shoreAt = (s: Game, to: number): GoodShore | null => kept.get(s)?.now.list?.shores.slice(0, ROWS).find((x) => x.to === to) ?? null;
+
 /**
  * What the sea puts on MOVE THE ARMY: nothing for a country at peace or without ships, and for one that has a front on land only the
  * shores worth a landing. `ways`: the beaches of THE WAY TO an enemy, above it on the page. That plan brings the fleet up by itself, so
