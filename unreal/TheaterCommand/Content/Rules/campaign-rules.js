@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cc50591ce 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b8cf80974 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -132745,6 +132745,8 @@
     return Math.max(STAFF_LEAST, Math.min(STAFF_NIGHTS, Math.floor(STAFF_WORK / Math.max(1, night))));
   }
   var MOST_STEPS = 600;
+  var STEP_MS = 5;
+  var MOST_REAL = 1;
   var r1 = (x) => Math.round(x * 10) / 10;
   var r33 = (x) => Math.round(x * 1e3) / 1e3;
   var live5 = (u) => u.state !== "gone" && u.state !== "withdrawn";
@@ -132780,9 +132782,10 @@
       return;
     }
     if (still) return;
-    n.owed += Math.min(0.25, Math.max(0, real)) * speed;
-    let steps = 0;
-    while (!sim.over && steps < MOST_STEPS) {
+    n.owed += Math.min(MOST_REAL, Math.max(0, real)) * speed;
+    const t1 = Date.now();
+    let steps = 0, late = false;
+    while (!sim.over && steps < MOST_STEPS && !late) {
       if (sim.worked !== n.at) {
         n.tempo = sim.tempo(me);
         n.at = sim.worked;
@@ -132792,8 +132795,19 @@
       sim.step();
       n.owed -= cost;
       steps++;
+      late = steps % 8 === 0 && Date.now() - t1 >= STEP_MS;
     }
-    if (steps >= MOST_STEPS) n.owed = 0;
+    if (steps >= MOST_STEPS || late) n.owed = 0;
+  }
+  function nightCount(n, ms) {
+    const most = Math.min(STAFF_MS_OVER, Math.max(0, Number.isFinite(Number(ms)) ? Number(ms) : STAFF_MS));
+    if (!n.staff.done && most > 0) {
+      const t0 = Date.now();
+      do {
+        n.staff.work(STAFF_CHUNK);
+      } while (!n.staff.done && Date.now() - t0 < most);
+    }
+    return { share: r33(n.staff.share), done: n.staff.done };
   }
   function nightPace(n, to) {
     if (to) for (const k of ["quiet", "tense", "run", "scene"]) {
@@ -132878,8 +132892,9 @@
     const boats = t.place.fleets.filter((f) => f.side === "att").reduce((s, f) => s + Math.min(20, f.n), 0);
     const escorts = t.place.fleets.filter((f) => f.side === "def").reduce((s, f) => s + f.n, 0);
     const side6 = (s) => ({ nat: t[s].nat, adj: t[s].adj, human: s === me, fleets: t.place.fleets.filter((f) => f.side === s).map((f) => f.name) });
+    const groups = escorts > 16 ? ` The escorts sail in ${countWords(16)} groups${me === "def" ? ", and a group takes your orders as one" : ""}.` : "";
     const lines2 = [
-      `${capital2(nof(boats, "boat", "boats"))} against ${nof(escorts, "escort", "escorts")} and ${nof(t.place.ships, "merchant ship", "merchant ships")}.`,
+      `${capital2(nof(boats, "boat", "boats"))} against ${nof(escorts, "escort", "escorts")} and ${nof(t.place.ships, "merchant ship", "merchant ships")}.${groups}`,
       lightWords(t),
       // (the pack is not told the escorts' kit on a campaign's night: it learns of radar by being found, sim.ts hold)
       ...me === "def" || n?.open ? [kitWords(t)] : [],
@@ -132943,7 +132958,33 @@
     const about5 = x.doing === "screen" ? "on its station" : x.doing === "back" ? "going back to its station" : x.doing === "run" ? x.echo ? `running in on ${her}` : `running to where ${her} was last seen` : x.doing === "search" ? `searching for ${her}` : x.doing === "attack" ? `attacking ${her}` : x.doing === "open" ? `firing on ${her}` : x.doing === "rescue" ? "picking up survivors" : x.doing === "move" ? "steaming to the spot you gave" : "";
     const stays = more?.stayFor ? `keeps station ${Math.max(1, Math.ceil(more.stayFor / 60))} min more` : "";
     const whose2 = x.order ? "your order" : "";
-    return capital2([about5, by2, stays, whose2].filter(Boolean).join(" · ")) + ".";
+    const group = (x.ships0 ?? 1) > 1 ? x.ships > 1 ? `a group of ${countWords(x.ships)} escorts` : "the last escort of its group" : "";
+    return capital2([group, about5, by2, stays, whose2].filter(Boolean).join(" · ")) + ".";
+  }
+  function pieceBrief(u) {
+    const x = u.extra;
+    if (u.state === "gone") return { brief: "Lost", tone: "out" };
+    if (u.kind === "ss") {
+      if (x.doing === "left") return { brief: "Gone home", tone: "out" };
+      if (x.doing === "out") return { brief: "On her way", tone: "out" };
+      if (x.doing === "up" || x.doing === "gun") return { brief: x.doomed ? "Sinking" : "Forced up", tone: "alarm" };
+      if (x.heardNames?.length) return { brief: "Hunted", tone: "alarm" };
+      if (x.doing === "close") return x.wait ? { brief: "Waiting", tone: "calm" } : x.join ? { brief: "Joining", tone: "calm" } : { brief: "Going in", tone: "busy" };
+      if (x.doing === "away") return { brief: (x.tubes ?? 0) === 0 ? "Reloading" : "Drawing off", tone: "calm" };
+      return { brief: x.doing === "evade" ? "Slipping away" : x.doing === "deep" ? "Keeping quiet" : capital2(DIVE_WORDS[x.dive ?? "surfaced"]), tone: "calm" };
+    }
+    const brief2 = {
+      screen: ["On station", "calm"],
+      back: ["Going back", "calm"],
+      run: ["Running in", "busy"],
+      search: ["Searching", "busy"],
+      attack: ["Attacking", "alarm"],
+      open: ["Firing", "alarm"],
+      rescue: ["Rescue", "busy"],
+      move: ["Steaming", "busy"]
+    };
+    const b = brief2[x.doing ?? ""] ?? ["On station", "calm"];
+    return { brief: b[0], tone: b[1] };
   }
   function planNote(p, me) {
     const who2 = p.by === "staff" ? "Your staff's plan" : "Your plan";
@@ -132979,7 +133020,7 @@
         if (!sim.ticket.place.smart) no.free = "No standing plan is in use tonight.";
         else if (!x.order && !more[u.id]?.stayFor) no.free = "It follows the plan already.";
       }
-      pieces2[u.id] = { line: u.kind === "ss" ? boatLine(u, more[u.id]) : escortLine(u, (id) => names8.get(id) ?? "a boat", more[u.id]), ...x.order ? { order: String(x.order) } : {}, ...Object.keys(no).length ? { no } : {} };
+      pieces2[u.id] = { line: u.kind === "ss" ? boatLine(u, more[u.id]) : escortLine(u, (id) => names8.get(id) ?? "a boat", more[u.id]), ...pieceBrief(u), ...x.order ? { order: String(x.order) } : {}, ...Object.keys(no).length ? { no } : {} };
     }
     const p = v.standing;
     const left2 = Math.max(0, sim.limit - sim.worked);
@@ -168506,6 +168547,11 @@
       /** An order to the night that is open (TC.convoyOrder): false where none is. */
       convoyOrder(c) {
         return { ok: !!s && !!s.night && nightCommand(s.night, s.sim, s.me, c) };
+      },
+      /** The open night's staff count worked for up to 'ms' milliseconds, nothing moved (TC.convoyCount): { share, done };
+       *  null where no night is open. Never throws: a scene may call it on any picture. */
+      convoyCount(ms) {
+        return s && s.night ? nightCount(s.night, ms) : null;
       },
       /** The open night's pace, changed where 'to' says (TC.convoyPace): null where none is open. */
       convoyPace(to) {
