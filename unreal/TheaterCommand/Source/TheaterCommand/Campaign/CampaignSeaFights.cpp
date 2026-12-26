@@ -336,8 +336,13 @@ void ACampaignMapActor::DropSeaFight()
 		if (AArmyPiece* Piece = FindFleetPiece(Id))
 		{
 			Piece->ShipsToFight(false);
+			Piece->ThinWake(1.0);
 			Piece->SetActorHiddenInGame(!bPiecesShown);
 		}
+	}
+	for (const int32 Id : Gone->Returned)
+	{
+		if (AArmyPiece* Piece = FindFleetPiece(Id)) { Piece->ThinWake(1.0); }
 	}
 }
 
@@ -487,7 +492,9 @@ void ACampaignMapActor::MoveSeaFight(FTheaterSeaFight& Now, double Time)
 		const bool bShown = bPiecesShown && !Pose.bGone;
 		// (the foam at her sides goes as the sea closes over her, or it would draw a ship that is not there)
 		const Sea::FShip& She = Now.Plan.Ships[static_cast<size_t>(K)];
-		const double Moving = Pose.Pace / Sea::Speed * (She.bLost ? 1.0 - Sea::Smooth(0.10, 0.48, (Time - She.LostAt) / FMath::Max(She.UnderAt - She.LostAt, 0.1)) : 1.0);
+		// (and comes and goes by itself as she comes out of the smoke and goes into it)
+		const double Moving = Pose.Pace / Sea::Speed * (She.bLost ? 1.0 - Sea::Smooth(0.10, 0.48, (Time - She.LostAt) / FMath::Max(She.UnderAt - She.LostAt, 0.1)) : 1.0)
+			* Sea::Smooth(Sea::Gathers - 0.1, Sea::Gathers + 1.5, Time) * (1.0 - Sea::Smooth(Now.Plan.HomeAt - 1.0, Now.Plan.HomeAt - 0.1, Time));
 		Show(Body, bShown);
 		Show(Guns, bShown);
 		Show(Wake, bShown && Moving > 0.04);
@@ -495,7 +502,7 @@ void ACampaignMapActor::MoveSeaFight(FTheaterSeaFight& Now, double Time)
 		{
 			continue;
 		}
-		const double Size = Now.Metre * Hull.Scale * FMath::Max(Pose.Small, 0.02);
+		const double Size = Now.Metre * Hull.Scale;
 		const FTransform Lies(FMatrix(-Front, -Side, Up, FVector::ZeroVector).ToQuat(), BesideEye(At), FVector(Size));
 		Body->SetWorldTransform(Lies);
 		if (Guns)
@@ -558,6 +565,12 @@ void ACampaignMapActor::KeepSeaFleets()
 	}
 	FTheaterSeaFight& Now = *SeaFight;
 	const double Time = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) - Now.Began;
+	LaySeaBanks(Now, Time);
+	const bool bOut = Time >= Sea::Gathers, bBack = Time >= Now.Plan.HomeAt; // (as the smoke is thickest)
+	for (const int32 Id : Now.Returned)
+	{
+		if (AArmyPiece* Piece = FindFleetPiece(Id)) { Piece->ThinWake(Piece->IsMarching() ? 1.0 : Sea::Smooth(Now.Plan.HomeAt, Now.Plan.Until - 0.1, Time)); }
+	}
 	for (int32 Index = Now.Fleets.Num() - 1; Index >= 0; --Index)
 	{
 		const int32 Id = Now.Fleets[Index];
@@ -566,12 +579,20 @@ void ACampaignMapActor::KeepSeaFleets()
 		{
 			continue; // (it went down with all hands)
 		}
-		if (Piece->IsSelfInHand() || Piece->IsMarching())
+		const bool bTaken = Piece->IsSelfInHand() || Piece->IsMarching();
+		if (bTaken || bBack)
 		{
-			// (taken up by hand, or sent on: it is itself again)
+			// (taken up by hand, or sent on: it is itself again; or it is over, and it lies where it belongs)
 			Now.Fleets.RemoveAt(Index);
+			Now.Returned.Add(Id);
 			Piece->ShipsToFight(false);
+			Piece->ThinWake(bTaken ? 1.0 : 0.0);
 			Piece->SetActorHiddenInGame(!bPiecesShown);
+			continue;
+		}
+		if (!bOut)
+		{
+			Piece->ThinWake(1.0 - Sea::Smooth(0.0, Sea::Gathers, Time)); // (its ships are there until the smoke hides them)
 			continue;
 		}
 		const int32 Side = Id == Now.Flags[0] ? 0 : Id == Now.Flags[1] ? 1 : INDEX_NONE;
@@ -588,9 +609,60 @@ void ACampaignMapActor::KeepSeaFleets()
 		if (bFlies)
 		{
 			Now.Lies(Leads, Time, false, At, Front, Side0, Up);
+			// (from its fleet to its line, and back at the end: not from another sea)
+			const FVector Rests = Piece->GetRestLocation();
+			if (FVector::Dist2D(Rests, Now.Middle) < 2.0 * Now.Wide)
+			{
+				At = FMath::Lerp(Rests, At, Sea::Smooth(Sea::Gathers, Sea::Gathers + Sea::Glides, Time) * (1.0 - Sea::Smooth(Now.Plan.HomeAt - Sea::Glides, Now.Plan.HomeAt, Time)));
+			}
 			At.Z = Now.Water + 0.02 * UnitScale;
 		}
 		Piece->ShipsToFight(true, bFlies ? &At : nullptr);
+	}
+}
+
+/** The smoke they change places in: over the fleets as they rest and over their lines as it opens, and the same as they go home. */
+void ACampaignMapActor::LaySeaBanks(FTheaterSeaFight& Now, double Time)
+{
+	const double From = Now.bOpened ? Now.Plan.HomeAt - Sea::Gathers : 0.0;
+	if (Now.bHome || Time < From)
+	{
+		return;
+	}
+	const bool bHome = Now.bOpened;
+	(bHome ? Now.bHome : Now.bOpened) = true;
+	Now.Banks.Reset();
+	auto Bank = [&Now, From](const FVector& Middle, const FVector& Along, double Long)
+	{
+		FTheaterSeaFight::FBank& Each = Now.Banks.AddDefaulted_GetRef();
+		Each.Middle = FVector(Middle.X, Middle.Y, Now.Water);
+		Each.Along = FVector(Along.X, Along.Y, 0.0).GetSafeNormal();
+		Each.Long = Long;
+		Each.From = From;
+		Each.Own = Now.Seed * 17u + static_cast<uint32>(Now.Banks.Num()) * 53u;
+	};
+	const double Swaps = From + Sea::Gathers;
+	for (int32 K = 0; K < Now.Hulls.Num(); ++K)
+	{
+		const Sea::FShip& She = Now.Plan.Ships[static_cast<size_t>(K)];
+		if (!Now.Hulls[K].bThere || (bHome && She.bLost))
+		{
+			continue;
+		}
+		FVector At, Front, Side, Up;
+		Now.Lies(K, Swaps, false, At, Front, Side, Up);
+		Bank(At, Front, She.Long * Now.Metre);
+	}
+	for (const int32 Id : Now.Fleets)
+	{
+		const AArmyPiece* Piece = FindFleetPiece(Id);
+		if (!Piece || Piece->IsMarching() || FVector::Dist2D(Piece->GetRestLocation(), Now.Middle) > 2.5 * Now.Wide)
+		{
+			continue;
+		}
+		TArray<AArmyPiece::FShipLies> Lying;
+		Piece->ShipsAtRest(Lying);
+		for (const AArmyPiece::FShipLies& Each : Lying) { Bank(Each.Middle, Each.Ahead, Each.Long); }
 	}
 }
 
@@ -697,6 +769,48 @@ void AArmyPiece::ShipsToFight(bool bAway, const FVector* Flag)
 	if (!bMarching && !bInHand) { SetActorLocation(Shown(HomeLocation())); }
 }
 
+void AArmyPiece::ShipsAtRest(TArray<FShipLies>& Out) const
+{
+	Out.Reset();
+	if (What != 1)
+	{
+		return;
+	}
+	const FQuat Turned = GetActorQuat();
+	const double Scale = GetActorScale3D().X;
+	for (const FHullRide& Ride : HullRides)
+	{
+		Out.Add({ RestLocation + Turned.RotateVector(Ride.Middle * Scale), Turned.RotateVector(FVector(Ride.Ahead.X, Ride.Ahead.Y, 0.0)), Ride.Long * Scale });
+	}
+	if (Out.Num() == 0)
+	{
+		// (her ships in one mesh, tc.Map.ShipRide off: where their funnels are, and a fleet's bows point along its own Y)
+		int32 Last = INDEX_NONE;
+		for (const FFunnel& Funnel : Funnels)
+		{
+			if (Funnel.Ship == Last)
+			{
+				continue;
+			}
+			Last = Funnel.Ship;
+			Out.Add({ RestLocation + Turned.RotateVector(FVector(Funnel.Top.X, Funnel.Top.Y, 0.0) * Scale), Turned.RotateVector(FVector(0.0, 1.0, 0.0)), Funnel.Long * Scale });
+		}
+	}
+}
+
+void AArmyPiece::ThinWake(double Left)
+{
+	const double Step = FMath::RoundToDouble(FMath::Clamp(Left, 0.0, 1.0) * 14.0) / 14.0;
+	if (Step == WakeLeft || !bHasWake || !WakeBody || WakeLingers >= 0.0 || WakeInks[0].Num() == 0)
+	{
+		return;
+	}
+	WakeLeft = Step;
+	TArray<FColor> Inks = WakeInks[0];
+	for (FColor& Ink : Inks) { Ink.A = static_cast<uint8>(FMath::RoundToInt32(Ink.A * Step)); }
+	WakeBody->UpdateMeshSection(1, WakeAtRest, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
+}
+
 // ---------------------------------------------------------------- what is fired, struck and burning ----
 
 void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
@@ -717,7 +831,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 	const double Time = Brush.Now - Now.Began, M = Now.Metre;
 	const bool bClose = Brush.Distance < 5200.0;
 	const FVector Aside(-Brush.Downwind.Y, Brush.Downwind.X, 0.0);
-	const float Left = static_cast<float>(1.0 - Sea::Smooth(Plan.Until - Sea::Leaves - 0.5, Plan.Until - 0.1, Time)); // (it is all gone as the pieces come back)
+	const float Left = static_cast<float>(1.0 - Sea::Smooth(Plan.HomeAt - 0.8, Plan.Until - 0.1, Time)); // (it thins with the smoke the fleets come home in)
 	const FLinearColor Foam(0.95f, 0.99f, 1.0f);
 	/** A point of a ship's own model, in the world, as she lay then. */
 	auto SpotOf = [&](int32 Which, double Then, bool bRides, const FVector& Of)
@@ -766,6 +880,27 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 			}
 		};
 	};
+	// ---- The smoke they change places in: nearer to the eye than the ships are, and going with the wind as it thins. ----
+	for (const FTheaterSeaFight::FBank& Bank : Now.Banks)
+	{
+		const double Since = Time - Bank.From, Thick = Since > 0.0 && Since < Sea::Thins ? Sea::Hides(Since) : 0.0;
+		if (Thick < 0.01)
+		{
+			continue;
+		}
+		const FVector Over = BesideEye(Bank.Middle), Eyeward = (Brush.Eye - Over).GetSafeNormal(), Hand(-Bank.Along.Y, Bank.Along.X, 0.0);
+		const double Radius = FMath::Max(0.30 * Bank.Long, 52.0 * M), Worn = FMath::Max(Since - Sea::Gathers, 0.0) / (Sea::Thins - Sea::Gathers), Swells = 0.62 + 0.38 * Sea::Smooth(0.0, Sea::Gathers, Since); // (large and soft: small ones read as cotton wool along each ship)
+		const int32 Many = FMath::CeilToInt((Bank.Long + 0.8 * Radius) / (0.58 * Radius));
+		Brush.NewHeap(Over);
+		for (int32 K = 0; K < Many; ++K)
+		{
+			const uint32 Dice = static_cast<uint32>(K) * 4u;
+			const double A = TheaterMapArmies::Throw(Bank.Own, Dice + 1u) - 0.5, B = TheaterMapArmies::Throw(Bank.Own, Dice + 2u) - 0.5, C = TheaterMapArmies::Throw(Bank.Own, Dice + 3u);
+			const double Far = ((K + 0.5) / Many - 0.5) * (Bank.Long + 0.6 * Radius);
+			Brush.Lump(Over + Bank.Along * (Far + 0.5 * A * Radius) + Hand * (0.8 * B * Radius) + Brush.Downwind * ((0.10 + 0.20 * C) * Bank.Long * Since) + Eyeward * ((0.35 + 0.25 * C) * Radius),
+				Radius * Swells * (0.80 + 0.45 * C + 0.45 * Worn), FLinearColor(0.56f, 0.60f, 0.63f), static_cast<float>(FMath::Min(1.05 * Thick, 0.92)), 0.50 + 0.45 * Worn, Bank.Own * 9u + static_cast<uint32>(K));
+		}
+	}
 	TArray<Sea::FPose> Poses;
 	for (int32 K = 0; K < Now.Hulls.Num(); ++K) { Poses.Add(Sea::ShipAt(Plan, K, Time)); }
 	// ---- What their funnels give off, and the water that closes over those who go down. ----

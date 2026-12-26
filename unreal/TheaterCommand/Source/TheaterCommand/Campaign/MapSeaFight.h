@@ -46,7 +46,12 @@ namespace TheaterMapSeaFight
 	constexpr double FirstBlow = 3.0, LastBlow = 4.7; // between these whoever is lost gets the blow that sinks her
 	constexpr double Decided = 5.0;   // and then it can be told
 	constexpr double Ceases = 8.6;    // the last salvo
-	constexpr double Leaves = 1.1;    // so long the ships take to go from the picture at the end, as the fleets' pieces come back
+	// Smoke is laid over the fleets' resting places and over both lines: at its thickest the ones are gone and the others are there,
+	// and so they go home. (Without it nine ships stood somewhere else from one picture to the next.)
+	constexpr double Gathers = 0.45, Thins = 2.1; // seconds until it is thickest, and until the last of it is gone
+	/** How thick such a bank is, so many seconds after it began to gather: 0 to 1. */
+	inline double Hides(double Since) { return Smooth(0.0, Gathers, Since) * (1.0 - Smooth(Gathers + 0.08, Thins, Since)); }
+	constexpr double Glides = 0.75;   // so long a flag takes from its fleet to its line, and back
 	constexpr double Speed = 14.0;    // metres a second: twenty-seven knots
 	constexpr double SwingsBy = 62.0; // degrees a second at most, as the guns go over to another ship: three or four times as fast as they did, as all this is
 	constexpr int LostMost = 3, EachMost = 5; // of one side
@@ -149,7 +154,8 @@ namespace TheaterMapSeaFight
 		std::vector<FSalvo> Salvos;        // by time
 		std::vector<FHit> Hits;            // by time
 		uint32_t Seed = 1;
-		double Until = 12.0;               // the last of it has gone from the picture
+		double HomeAt = 11.0;              // the fleets' own pieces are back
+		double Until = 12.0;               // and the last of it has gone from the picture
 		double Apart = 480.0;              // the two lines
 		double Low = 0.0, High = 0.0;      // the water it takes, along X
 		double Wide() const { return Apart + 2.0 * Beside; }
@@ -160,7 +166,7 @@ namespace TheaterMapSeaFight
 	{
 		double X = 0.0, Y = 0.0, Turn = 0.0; // (Turn: how far off the line's course she steers)
 		double Pace = 0.0, Ran = 0.0;
-		double List = 0.0, Trim = 0.0, Under = 0.0, Small = 1.0;
+		double List = 0.0, Trim = 0.0, Under = 0.0;
 		bool bGone = false;
 	};
 
@@ -194,8 +200,7 @@ namespace TheaterMapSeaFight
 			Now.Under = (Of(She.Class).High + 0.5 * She.Long * std::sin(std::fabs(She.Trims) / 57.29578)) * std::pow(Smooth(0.30, 1.04, Share), 1.6) * 1.12; // (she settles slowly, and goes at the last)
 			Now.bGone = Share >= 1.0;
 		}
-		Now.Small = 1.0 - Smooth(Plan.Until - Leaves, Plan.Until, Time);
-		Now.bGone = Now.bGone || Now.Small <= 0.0;
+		Now.bGone = Now.bGone || Time < Gathers || Time >= Plan.HomeAt; // (out of the smoke, and into it again)
 		return Now;
 	}
 
@@ -518,8 +523,9 @@ namespace TheaterMapSeaFight
 		for (FSalvo& Salvo : Plan.Salvos) { if (Salvo.Hit >= 0) { Salvo.Hit = Now[static_cast<size_t>(Salvo.Hit)]; } }
 		double End = Ceases + 2.2;
 		for (const FShip& She : Ships) { if (She.bLost) { End = std::max(End, She.UnderAt + 0.9); } }
-		Plan.Until = End + Leaves;
-		for (int K = 0; K < Many; ++K) { Plan.High = std::max(Plan.High, ShipAt(Plan, K, Plan.Until).X + 0.5 * Ships[static_cast<size_t>(K)].Long + 12.0); }
+		Plan.HomeAt = End + Gathers;
+		Plan.Until = End + Thins;
+		for (int K = 0; K < Many; ++K) { Plan.High = std::max(Plan.High, ShipAt(Plan, K, Plan.HomeAt).X + 0.5 * Ships[static_cast<size_t>(K)].Long + 12.0); }
 		return true;
 	}
 

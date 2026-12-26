@@ -265,6 +265,15 @@ public:
 	bool AreTroopsFighting() const { return bFighting; }
 	/** (tc.Map.TrueFightSea; Campaign/CampaignSeaFights.cpp.) The same of a fleet: its ships and its ring are put away while the battle shows ships of its own, and its flag is carried over them. */
 	void ShipsToFight(bool bAway, const FVector* Flag = nullptr);
+	/** Where its ships lie as it rests: the middle of each on the water, the way it points, and how long it is, in the world. */
+	struct FShipLies
+	{
+		FVector Middle = FVector::ZeroVector, Ahead = FVector::ForwardVector;
+		double Long = 0.0;
+	};
+	void ShipsAtRest(TArray<FShipLies>& Out) const;
+	/** How much of the foam behind a fleet that lies is seen, 0 to 1. (A model made anew has all of it.) */
+	void ThinWake(double Left);
 	bool IsSelfInHand() const { return bInHand; }
 	bool AreTroopsWalking() const { return TroopWalk.IsValid(); }
 	bool HasWalkers() const { return Walkers.Num() > 0; }
@@ -550,6 +559,7 @@ private:
 	// is left on the water). LingerWake goes on with it, and is false once it is gone.
 	TArray<FVector> WakeAtRest;
 	TArray<FColor> WakeInks[2];
+	double WakeLeft = 1.0; // (tc.Map.TrueFightSea) how much of the foam at rest is seen: ThinWake
 	double WakeLingers = -1.0, WakeGoneShown = -1.0;
 	bool LingerWake(double Seconds);
 	/**

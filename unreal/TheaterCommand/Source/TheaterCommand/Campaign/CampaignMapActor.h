@@ -1440,6 +1440,7 @@ private:
 	void MakeSeaFight(FTheaterSeaFight& Now);
 	void MoveSeaFight(FTheaterSeaFight& Now, double Time);
 	void KeepSeaFleets();
+	void LaySeaBanks(FTheaterSeaFight& Now, double Time);
 	void SoundSeaFight(FTheaterSeaFight& Now, double Time);
 	void UpdateSeaFight();
 	void DrawSeaFight(const FRaidBrush& Brush) const;
