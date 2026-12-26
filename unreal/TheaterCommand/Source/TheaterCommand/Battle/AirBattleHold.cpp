@@ -59,6 +59,7 @@ bool AAirBattle::HoldAim(double Real, FVector& OutFocus, double& OutSpan, double
 	if (Held.bCut)
 	{
 		bLookSet = false; // (AimEye tells the camera's cut)
+		S.bHeldCut = true; // (and PictureStands)
 		S.JumpRun = 0;
 		UE_LOG(LogTheater, Display, TEXT("Air battle: at air %.1f s the camera goes over to group %d%s, %d aircraft."), S.Show.AirNow(), Held.Group,
 			Held.Plane >= 0 ? TEXT(", one aircraft and those about it") : TEXT(""), static_cast<int32>(Held.Keys.size()));

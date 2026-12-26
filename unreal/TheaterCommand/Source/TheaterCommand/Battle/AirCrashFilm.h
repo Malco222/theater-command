@@ -55,6 +55,10 @@ public:
 		double Base = 0.0;     // the cloud deck's underside (metres; its top is the show's CloudTop, 0 no deck)
 	};
 
+	/** Whether it is about to begin: none is taken yet, and somebody comes down on a bomber so many air seconds from now at the
+	 * most. The picture is not cut elsewhere just before (AirRoam). */
+	static constexpr double CrashSoonS = 6.0;
+	bool Waits(const AirShow::Show& Show, double Within = CrashSoonS) const;
 	/** Each frame once the show has advanced. */
 	void Watch(const AirShow::Show& Show, const Told& Now);
 	/** The shot, as the bomb run's eye gives its own (Part::Fall: a camera of its own, no ridden bay). */

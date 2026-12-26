@@ -88,10 +88,10 @@ public:
 	static bool RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY, double Within = SoonM);
 
 	/** Whether it is about to begin: none is taken yet, and a bomber is going down whose crew, enough of them, goes over the
-	 * side within so many air seconds. A film that can wait (AirClashFilm) is not begun then: it would have the camera as they
-	 * jump, and many a battle has no other such crew. */
+	 * side within so many air seconds, or whose first man has only just gone. A film that can wait (AirClashFilm) is not begun
+	 * then: it would have the camera as they jump, and many a battle has no other such crew. */
 	static constexpr double CrewSoonS = 8.0;
-	bool Waits(const AirShow::Show& Show) const;
+	bool Waits(const AirShow::Show& Show, double Within = CrewSoonS) const;
 
 	/** Each frame once the show has advanced. */
 	void Watch(const AirShow::Show& Show, const Told& Now);

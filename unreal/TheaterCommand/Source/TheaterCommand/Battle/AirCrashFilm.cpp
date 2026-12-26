@@ -137,6 +137,19 @@ void AirCrashFilm::GiveUp()
 	bOver = true;
 }
 
+bool AirCrashFilm::Waits(const AirShow::Show& Show, double Within) const
+{
+	if (bOn || bOver || static_cast<int>(All.size()) >= FilmsMost)
+	{
+		return false;
+	}
+	const std::vector<AirShow::Show::Collision> Coming = Show.CrashesToCome();
+	return std::any_of(Coming.begin(), Coming.end(), [&](const AirShow::Show::Collision& It) {
+		const AirShow::PlaneOut* She = Find(Show, It.Victim);
+		return She && !She->bFalling && Find(Show, It.Faller) && It.At - Show.AirNow() >= LeastS && It.At - Show.AirNow() <= Within;
+	});
+}
+
 bool AirCrashFilm::Begin(const AirShow::Show& Show, const Told& Now, double Air)
 {
 	for (const AirShow::Show::Collision& It : Show.CrashesToCome())

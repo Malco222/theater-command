@@ -484,7 +484,7 @@ bool AirClashFilm::Beside(const AirShow::Show& Show, const Told& Now, double Air
 	Out.Lens = BesideLens;
 	if (bFell)
 	{
-		return Air - FellAt < FellS && !CrewLeaves(Show, Prey);
+		return Air - FellAt < FellS + (Now.bNear ? LingerS : 0.0) && !CrewLeaves(Show, Prey);
 	}
 	// (another of the formation that drifts up to the eye once he is past ends it sooner)
 	const bool bRoom = Film.PastAt < 0.0 || ClearOf(Show, Prey, EyeAt, Going, 0.25) >= 0.8;
@@ -615,10 +615,10 @@ bool AirClashFilm::GoAlong(const AirShow::Show& Show, const Told& Now, double Ai
 	Since = Film.AwayAt = Air;
 	Film.Last = Prey;
 	Out.bCut = true;
-	return Along(Show, Air, 0.0);
+	return Along(Show, Now, Air, 0.0);
 }
 
-bool AirClashFilm::Along(const AirShow::Show& Show, double Air, double Step)
+bool AirClashFilm::Along(const AirShow::Show& Show, const Told& Now, double Air, double Step)
 {
 	const AirShow::PlaneOut* Her = Find(Show, Prey);
 	const bool bFell = Her && Her->bFalling;
@@ -647,7 +647,7 @@ bool AirClashFilm::Along(const AirShow::Show& Show, double Air, double Step)
 	Out.Look = EyeAt + Way * 100.0;
 	Out.Plane = Prey;
 	Out.Lens = AlongLens;
-	return Air - Since < AwayS && !(bFell && CrewLeaves(Show, Prey)) && (Air - Since < 1.0 || ClearOf(Show, Prey, EyeAt, Going, 0.25) >= 0.8);
+	return Air - Since < AwayS + (Now.bNear ? LingerS : 0.0) && !(bFell && CrewLeaves(Show, Prey)) && (Air - Since < 1.0 || ClearOf(Show, Prey, EyeAt, Going, 0.25) >= 0.8);
 }
 
 void AirClashFilm::Watch(const AirShow::Show& Show, const Told& Now)
@@ -685,7 +685,7 @@ void AirClashFilm::Watch(const AirShow::Show& Show, const Told& Now)
 	}
 	Out.What = AirDesk::BombEye::Part::Fall;
 	Out.OverGround = LowM - 4.0;
-	const bool bGoesOn = What == Take::Beside ? Beside(Show, Now, Air, Step) : What == Take::Away ? Along(Show, Air, Step) : Behind(Show, Now, Air, Step);
+	const bool bGoesOn = What == Take::Beside ? Beside(Show, Now, Air, Step) : What == Take::Away ? Along(Show, Now, Air, Step) : Behind(Show, Now, Air, Step);
 	if (!bGoesOn)
 	{
 		End(Air);
