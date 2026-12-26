@@ -18,6 +18,7 @@ to stand where the moon does not show him, and to light the enemy up at the righ
 - The computer bides its time in three battles of ten, and fires star shells of its own.
 - `night.caught` [8, 3]: while a side that is found has not laid its guns yet, what hits it counts eightfold from near and threefold from far. Played by the tests with even fleets and no radar, a player who gives no order wins 36 in a hundred, and 67 who holds fire to 2,500 m; fired on first out of the dark, he still has 91 of 100 of his strength after a minute, and wins 27 with no order, 33 with everyone turned side-on.
 - A ship that breaks in two or blows up loses her current: her searchlight is out (`SeaNightCore`, bPower). A searchlight that looks into the camera has its glare up to 140 m before the lamp, or her own masts stand black in the middle of it.
+- What that glare looks like: a small burning middle and two wide, faint glows (`Glares` in SeaNight.cpp), none of them larger to the eye than a set angle, so a lamp close by is a dazzling lamp and never a white disc over a third of the picture, as it was. A ship between the lamp and the camera hides it, softly at her edge (`Night::InSight`: her hull and upper works as two boxes; not the ship that carries it, nor one the camera stands aboard).
 - Filmed smoke by night keeps a quarter of its own colour (`Battle::SetSmokePaint`, `ASeaBattle::NightSmokePaint`): brown, gun smoke in the moonlight was a hedge.
 
 ## What the rules give (TC)

@@ -198,6 +198,9 @@ namespace SeaNight
 		/** A picture run's skip, or the clock gone back: every beam out at once, nothing carried over. */
 		void Reset();
 		const std::vector<Beam>& Beams() const { return OutBeams; }
+		/** How much of a beam's lamp the eye has in sight, 0 to 1, past the ships of the last frame: another ship's hull or
+		 * her upper works in between hide it (the ship that carries it never does). The glare in the eye goes by this. */
+		double InSight(const Beam& B, const P3& Eye) const;
 		/** The fleet star shells alive (fired, flying, burning, or just burnt out): fly each with ConvoyLook::StarAt. */
 		const std::vector<Star>& Stars() const { return OutStars; }
 		const Tally& Counted() const { return Count; }
@@ -233,6 +236,7 @@ namespace SeaNight
 		std::map<int, double> StruckAt;  // (ships of each side seen struck, and when: a convoy's sweeps answer them)
 		std::vector<Star> AllStars;
 		std::vector<Beam> OutBeams;
+		std::vector<ShipIn> Hulls;       // (the ships afloat and shown in the last frame, for InSight)
 		std::vector<Star> OutStars;
 		int NextStar = 1;
 		Tally Count;
