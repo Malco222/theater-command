@@ -25575,11 +25575,8 @@ namespace
 			if (Opening.Tab == 0 && Opening.Years.Num() > 0)
 			{
 				// ---- The grand campaign: a day to take over on, and a country.
-				Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 12.0f)
-				[
-					Folding(TEXT("Grand.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
-					.Text(FText::FromString(TEXT("Pick a country and a year. From the day you take over, the war is yours to shape.")))) // (03:53: one line)
-				];
+				// (26 December 2026: the page's one sentence stands at the foot, where the country is chosen. Here it cost the list
+				// a third row of countries, and left the room of one empty under the plate.)
 				TSharedRef<SHorizontalBox> YearRow = SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 14.0f, 0.0f)
 					[
@@ -25782,18 +25779,14 @@ namespace
 						Saying(TEXT("Foot.History"), Says, [&Opening](int32 Index) { return Opening.Histories.IsValidIndex(Index) ? Opening.Histories[Index].Under + TEXT(". ") + Opening.Histories[Index].Blurb : FString(); }, Opening.Histories.Num())
 					];
 				}
-				Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 0.0f, 0.0f, 0.0f)
-				[
+				const TSharedRef<SWidget> Watch =
 					SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(16.0f, 9.0f)).IsFocusable(false)
 					.ToolTipText(FText::FromString(TEXT("Nobody leads: every nation decides for itself, and you watch the war play out.")))
 					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AskToBegin(2); } return FReply::Handled(); })
 					[
 						SNew(STextBlock).Text(FText::FromString(TEXT("JUST WATCH"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(Muted)
-					]
-				];
-				// (Without a pick the BEGIN button keeps its room, unseen, so that the row is as high either way.)
-				Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
-				[
+					];
+				const TSharedRef<SWidget> Begin =
 					SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(26.0f, 12.0f)).IsFocusable(false)
 					.Visibility(bChosen ? EVisibility::Visible : EVisibility::Hidden)
 					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AskToBegin(1); } return FReply::Handled(); })
@@ -25806,8 +25799,11 @@ namespace
 							.Text(FText::FromString(bChosen ? FString::Printf(TEXT("BEGIN AS %s"), *Opening.Nations[Opening.NationIndex].Name.ToString().ToUpper()) : FString(TEXT("BEGIN"))))
 						]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ENTER"), BrightBrass)]
-					]
-				];
+					];
+				// (Without a pick the BEGIN button keeps its room, unseen, so that the row is as high either way. It stands first
+				// then, so that JUST WATCH is at the row's right end and not adrift in the middle of it; 26 December 2026.)
+				Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 0.0f, 0.0f, 0.0f)[bChosen ? Watch : Begin];
+				Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[bChosen ? Begin : Watch];
 				// (The UI director's review of build 1628, item 4: the list shows the same rows whichever nation is picked,
 				// so that nothing jumps under the pointer as the player chooses.) The summary stands as high as the tallest
 				// nation's: every nation's lines stand in it, one over another, folded at the summary's own width, and only
@@ -25878,7 +25874,7 @@ namespace
 						[
 							bChosen
 								? StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(Opening.Nations[Opening.NationIndex].Name).Font(Font(TEXT("Regular"), 22)).ColorAndOpacity(Cream))
-								: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(TEXT("Choose a country above to lead it."))).Font(Font(TEXT("Italic"), 13)).ColorAndOpacity(Muted))
+								: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(TEXT("Choose a country above to lead it. From the day you take over, the war is yours to shape."))).Font(Font(TEXT("Italic"), 13)).ColorAndOpacity(Muted))
 						]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 						[
