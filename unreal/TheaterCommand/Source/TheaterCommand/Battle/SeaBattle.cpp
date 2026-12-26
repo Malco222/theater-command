@@ -1,5 +1,6 @@
 #include "Battle/SeaBattle.h"
 
+#include "Async/ParallelFor.h"
 #include "Battle/AirStage.h"
 #include "Battle/BattleMix.h" // (the mix, and the deep one over it: row "deepsound")
 #include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
@@ -41,7 +42,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/OwnMachines.h"
-#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside)
+#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside, tc.Speed.LeanFoam, tc.Speed.SwimmersMoved)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -2584,7 +2585,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	Marks->bUseAsyncCooking = false;
 	Marks->SetTranslucentSortPriority(-2); // (the oil, under the foam)
 	Marks->RegisterComponent();
-	Foam = NewObject<UProceduralMeshComponent>(this, TEXT("SeaFoam"));
+	Foam = NewObject<USeaFoamMesh>(this, TEXT("SeaFoam"));
 	Foam->SetupAttachment(Root);
 	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Foam->SetCastShadow(false);
@@ -5253,7 +5254,11 @@ void ASeaBattle::DrawMarks()
 	}
 	if (Foam && bInk)
 	{
-		if (FV.Num() == 0)
+		if (bFoamLean)
+		{
+			SendFoam(FV, FU, FC, FT);
+		}
+		else if (FV.Num() == 0)
 		{
 			Foam->ClearMeshSection(0);
 		}
@@ -5688,6 +5693,10 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	By.SunX = Sun.Y; // (the board's east is the world's Y, its north the world's X)
 	By.SunY = Sun.X;
 	By.SunZ = Sun.Z;
+	if (LayFoamLean(By))
+	{
+		return; // (tc.Speed.LeanFoam: SendFoam writes it, at DrawMarks' end)
+	}
 	SeaFoam::Lay(FoamScene, By, FoamSheet);
 	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
 	const int32 First = V.Num(), Count = static_cast<int32>(FoamSheet.Points.size());
@@ -5710,6 +5719,103 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	{
 		T.Add(First + K);
 	}
+}
+
+bool ASeaBattle::LayFoamLean(const SeaFoam::Look& By)
+{
+	const int32 Lean = TheaterSpeed::LeanFoam();
+	bFoamLean = Lean > 0 && !bMarksPool && FoamInk && Foam && Foam->Takes();
+	if (!bFoamLean)
+	{
+		return false;
+	}
+	if (Lean > 1)
+	{
+		FoamHands = [](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		};
+	}
+	else
+	{
+		FoamHands = [](int Count, const std::function<void(int)>& Job)
+		{
+			for (int K = 0; K < Count; ++K)
+			{
+				Job(K);
+			}
+		};
+	}
+	FoamPieces.Lay(FoamScene, By, FoamHands);
+	return true;
+}
+
+void ASeaBattle::SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T)
+{
+	const int32 Pieces = FoamPieces.Count(), Ships = FoamPieces.First(Pieces);
+	const FSeaFoamFrameRef Frame = Foam->Spare();
+	Frame->Open(Ships + V.Num());
+	// (the same sums as LayFoam's, and the turn into the chip's form as the procedural mesh and its proxy make it)
+	auto Lay = [&Frame](int32 K, const FVector& Place, const FVector2D& Spot, const FColor& Colour, FBox& Round)
+	{
+		Frame->Places[K] = FVector3f(Place);
+		Frame->Colours[K] = Colour;
+		FVector2DHalf* Spots = &Frame->Spots[K * FSeaFoamFrame::SpotsAPoint];
+		Spots[0] = FVector2DHalf(FVector2f(Spot));
+		for (int32 Which = 1; Which < FSeaFoamFrame::SpotsAPoint; ++Which)
+		{
+			Spots[Which] = FVector2DHalf(FVector2f::ZeroVector);
+		}
+		Round += Place;
+	};
+	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
+	const bool bOiled = bSeaOil && OilTrails.Any();
+	TArray<FBox> Rounds;
+	Rounds.Init(FBox(ForceInit), Pieces + 1);
+	FoamHands(Pieces, [&](int Job)
+	{
+		const int32 Piece = Pieces - 1 - Job; // (the nearest ship's first, the largest)
+		int32 K = FoamPieces.First(Piece);
+		for (const SeaFoam::Point& P : FoamPieces.Points(Piece))
+		{
+			const float Left = bOiled ? static_cast<float>(1.0 - 0.9 * OilTrails.ThickAt(P.X, P.Y)) : 1.0f;
+			Lay(K++, World(P.X, P.Y, P.Z), FVector2D(P.Sky, P.Lit), FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255), Rounds[Piece]);
+		}
+	});
+	for (int32 K = 0; K < V.Num(); ++K)
+	{
+		Lay(Ships + K, V[K], U[K], C[K], Rounds[Pieces]);
+	}
+	for (const FBox& Round : Rounds)
+	{
+		Frame->Round += Round;
+	}
+	// The triangles: the last picture's own list while they are the same, so that the mesh need not send them again.
+	const std::vector<SeaFoam::Net>& Nets = FoamPieces.Nets();
+	if (!FoamCorners.IsValid() || Nets != FoamNets || T != FoamRest)
+	{
+		FoamNets = Nets;
+		FoamRest = T;
+		size_t Count = 0;
+		for (const SeaFoam::Net& One : Nets)
+		{
+			Count += One.Corners();
+		}
+		FoamCorners = MakeShared<TArray<int32>, ESPMode::ThreadSafe>();
+		FoamCorners->SetNumUninitialized(static_cast<int32>(Count) + T.Num());
+		int32* To = FoamCorners->GetData();
+		for (const SeaFoam::Net& One : Nets)
+		{
+			SeaFoam::Corners(One, To);
+			To += One.Corners();
+		}
+		for (const int32 K : T)
+		{
+			*To++ = Ships + K;
+		}
+	}
+	Frame->Corners = FoamCorners;
+	Foam->Send(Frame);
 }
 
 void ASeaBattle::TakeSeaScars(bool bPaints)
@@ -7152,6 +7258,7 @@ void ASeaBattle::DrawWrecks()
 		{
 			SailorBanked.Remove(Key);
 		}
+		const bool bSwimmersMoved = TheaterSpeed::SwimmersMoved();
 		for (int32 Copy = 0; Copy < SailorCopies.Num(); ++Copy)
 		{
 			if (SailorDirty[Copy])
@@ -7163,7 +7270,16 @@ void ASeaBattle::DrawWrecks()
 				{
 					SailorCopies[Copy]->SetVisibility(bAnyIn);
 				}
-				SailorCopies[Copy]->MarkRenderStateDirty();
+				if (bSwimmersMoved)
+				{
+					// (tc.Speed.SwimmersMoved: the places alone, sent at the frame's end, and the box they are left out of the picture by)
+					static_cast<USceneComponent*>(SailorCopies[Copy].Get())->UpdateBounds();
+					SailorCopies[Copy]->MarkRenderInstancesDirty();
+				}
+				else
+				{
+					SailorCopies[Copy]->MarkRenderStateDirty();
+				}
 				SailorDirty[Copy] = 0;
 			}
 		}
