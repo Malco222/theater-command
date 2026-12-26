@@ -188,6 +188,7 @@ void AAirBattle::B17NewRead()
 	HullTearing.Reset();
 	HullSootMeshes.Reset();
 	HullSoots.Reset();
+	HullTears.Reset();
 	for (TPair<int32, FHullPiece>& Piece : HullPieces)
 	{
 		HullPieceDrop(Piece.Value);
@@ -793,7 +794,9 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 			Made.Span = -1.0; // (a battle sought back to before it: made again whole, PlaneMesh, the next frame)
 			return;
 		}
-		if (Gone != Made.HullGone)
+		// (one with no paint over her, not laid yet or she herself made again this frame, has none that could blink off)
+		const bool bBare = !Made.HullInk.IsValid() && !Made.HullOwnInk.IsValid();
+		if (Gone != Made.HullGone && (bBare || HullMayTear(Made, P.Key, Gone)))
 		{
 			HullTear(Made, Mesh, Near->Middle, P.Key, Gone);
 		}
@@ -1290,35 +1293,106 @@ void AAirBattle::HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, cons
 	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: bomber %d has lost parts %02x; %d meshes left on her."), Key, Gone, Made.HullParts.Num());
 }
 
-UStaticMesh* AAirBattle::HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask)
+bool AAirBattle::HullCutReady(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask)
 {
 	if (!Laying.IsValid() || !Laying->bMade || !Laying->Cut.IsValid() || HullMeshes.Num() == 0)
 	{
+		return true; // (nothing over her to cut)
+	}
+	TSharedPtr<AirHull::FCutting, ESPMode::ThreadSafe>& Cutting = Laying->Cuttings.FindOrAdd(Mask);
+	if (!Cutting.IsValid())
+	{
+		Cutting = AirHull::CutAside(Laying, Mask, UnitsPerMetre);
+	}
+	// (as many a frame as four milliseconds hold)
+	if (!Cutting->bMade && Cutting->Done.IsReady() && HullCutMs < 4.0)
+	{
+		const double Began = FPlatformTime::Seconds();
+		Cutting->bMade = true;
+		const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullPainted].Get(), HullInks[AirParts::HullPainted + 1].Get() };
+		if (UStaticMesh* Made = AirHull::InkMeshOf(this, Cutting->Filled.Get(), Inks, HullMeshes[0].Get()))
+		{
+			HullInkMeshes.Add(Made);
+			Cutting->Mesh = Made;
+		}
+		Cutting->Filled.Reset();
+		HullCutMs += 1000.0 * (FPlatformTime::Seconds() - Began);
+	}
+	return Cutting->bMade;
+}
+
+UStaticMesh* AAirBattle::HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask)
+{
+	if (!HullCutReady(Laying, Mask) || !Laying.IsValid())
+	{
 		return nullptr;
 	}
-	if (const TWeakObjectPtr<UStaticMesh>* Has = Laying->CutMeshes.Find(Mask))
+	const TSharedPtr<AirHull::FCutting, ESPMode::ThreadSafe>* Has = Laying->Cuttings.Find(Mask);
+	return Has ? (*Has)->Mesh.Get() : nullptr;
+}
+
+bool AAirBattle::HullTearCut(int32 Key, const FHullTear& Tear)
+{
+	// (what is left of her and what leaves her, in her shape's paint and in her own: all four begun at once)
+	bool bAll = true;
+	const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* const Shapes = HullLayings.Find(Tear.Shape);
+	const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* const Own = HullOwns.Find(Key);
+	for (const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* const Laying : { Shapes, Own })
 	{
-		return Has->Get();
-	}
-	AirHullPack::Ink Of, Far;
-	for (int32 K = 0; K < AirHullTear::Parts; ++K)
-	{
-		if ((Mask >> K & 1) != 0)
+		for (const int32 Mask : { AirHullTear::AllParts & ~Tear.Gone, Tear.Gone & ~Tear.Was })
 		{
-			AirHullTear::Join(Of, Laying->Cut[K]);
-			AirHullTear::Join(Far, Laying->CutFar[K]);
+			bAll = (!Laying || Mask == 0 || HullCutReady(*Laying, Mask)) && bAll;
 		}
 	}
-	const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullPainted].Get(), HullInks[AirParts::HullPainted + 1].Get() };
-	// (a scrap of paint too small for the coarser laying is the same at every level: a level with nothing in it is no mesh)
-	const TSharedPtr<AirHull::FInkFilled, ESPMode::ThreadSafe> Filled = AirHull::FillInk(Of, Far.Triangles() > 0 ? Far : Of, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre });
-	UStaticMesh* Made = AirHull::InkMeshOf(this, Filled.Get(), Inks, HullMeshes[0].Get());
-	if (Made)
+	return bAll;
+}
+
+bool AAirBattle::HullMayTear(const FPlaneMade& Made, int32 Key, int32 Gone)
+{
+	// Her paint has to be cut where she tears before she can be drawn torn, or her stars would blink off. That is done on
+	// threads, two or three frames long, and until then she is drawn as she was and the part that leaves her with her
+	// (HullPiece): on the game's thread it held the whole picture for 57 ms, 246 at the most (the Mac's logs of 23 and 24
+	// December 2026). Aircraft that tear in the same frame, two that have met, wait for one another (HullTearsTick, the next
+	// frame at the soonest).
+	FHullTear& Tear = HullTears.FindOrAdd(Key);
+	if (Tear.Gone != Gone || Tear.Shape != Made.Shape)
 	{
-		HullInkMeshes.Add(Made);
+		Tear = FHullTear{ Made.Shape, Gone, Made.HullGone, HullFrame, HullFrame, false };
+		HullTearCut(Key, Tear);
 	}
-	Laying->CutMeshes.Add(Mask, Made);
-	return Made;
+	Tear.Asked = HullFrame;
+	if (!Tear.bReady)
+	{
+		return false;
+	}
+	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: the paint over bomber %d cut for parts %02x in %d frames."), Key, Gone, static_cast<int32>(HullFrame - Tear.From));
+	HullTears.Remove(Key);
+	return true;
+}
+
+void AAirBattle::HullTearsTick()
+{
+	HullCutMs = 0.0;
+	for (auto Tear = HullTears.CreateIterator(); Tear; ++Tear)
+	{
+		if (Tear.Value().Asked + 1 < HullFrame)
+		{
+			Tear.RemoveCurrent(); // (no longer asked for: gone altogether, or a battle sought back)
+		}
+	}
+	TSet<uint64> Waited; // (the frames whose tears are not all cut)
+	for (const TPair<int32, FHullTear>& Tear : HullTears)
+	{
+		constexpr uint64 Longest = 8; // (frames: after it she tears as she is, her paint as soon as it is cut)
+		if (!HullTearCut(Tear.Key, Tear.Value) && HullFrame - Tear.Value.From < Longest)
+		{
+			Waited.Add(Tear.Value.From);
+		}
+	}
+	for (TPair<int32, FHullTear>& Tear : HullTears)
+	{
+		Tear.Value.bReady = !Waited.Contains(Tear.Value.From);
+	}
 }
 
 UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Sooted)
@@ -1327,7 +1401,7 @@ UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Sooted)
 	if (!Sooting.IsValid())
 	{
 		FString Why;
-		Sooting = AirHull::LaySoot(AirHull::Read(Why), Engine, Sooted);
+		Sooting = AirHull::LaySoot(AirHull::Read(Why), Engine, Sooted, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre });
 	}
 	if (!Sooting->bMade && Sooting->Done.IsReady() && HullSootFrame != HullFrame)
 	{
@@ -1336,13 +1410,13 @@ UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Sooted)
 		Sooting->bMade = true;
 		const double Began = FPlatformTime::Seconds();
 		const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullSkin].Get(), HullInks[AirParts::HullSkin + 1].Get() };
-		if (UStaticMesh* Made = AirHull::MeshOf(this, { &Sooting->Soot }, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre }, Inks, HullMeshes[0].Get()))
+		if (UStaticMesh* Made = Sooting->Filled.IsValid() ? AirHull::FilledMeshOf(this, *Sooting->Filled, Inks, HullMeshes[0].Get()) : nullptr)
 		{
 			HullSootMeshes.Add(Made);
 			Sooting->Mesh = Made;
 		}
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the soot behind the new B-17's engine %d, stage %d: %.0f ms on a thread, its mesh %.1f ms."), Engine, Sooted, Sooting->Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
-		Sooting->Soot = AirHullPack::Group();
+		Sooting->Filled.Reset();
 	}
 	return Sooting->Mesh.Get();
 }
@@ -1365,6 +1439,10 @@ bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
 		if (!Near || HullPieces.Num() >= MostPieces)
 		{
 			return false;
+		}
+		if (const FHullTear* const Tear = HullTears.Find(Of); Tear && Tear->Asked == HullFrame)
+		{
+			return true; // (still drawn on her, HullMayTear: it leaves her from where she is once she is drawn without it)
 		}
 		int32 Mask = AirHullTear::Lost((T.Part & AirShow::PartPort) != 0, (T.Part & AirShow::PartStarboard) != 0, (T.Part & AirShow::PartTail) != 0, T.PartAt);
 		if ((T.Part & AirShow::PartBody) != 0)
@@ -1501,6 +1579,7 @@ void AAirBattle::HullPieceDrop(FHullPiece& Piece)
 void AAirBattle::HullPiecesTick()
 {
 	++HullFrame;
+	HullTearsTick();
 	for (auto Piece = HullPieces.CreateIterator(); Piece; ++Piece)
 	{
 		if (Piece.Value().Drawn + 1 < HullFrame)
