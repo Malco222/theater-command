@@ -210,6 +210,26 @@ describe('the ships the field sinks are the ones the campaign books (b397\'s law
     }
   });
 
+  it('handed to the staff with every bomb down: what the bombs left afloat is not thrown for again', () => {
+    const coming = (s: AirSim): boolean => s.units.some((u) => u.side === 'att' && u.air === 'bmr' && u.n > 0 && !u.dropped && !u.jettisoned && u.state === 'steady');
+    let handed = 0;
+    for (const kind of ['harbour', 'fleet'] as const) for (let k = 0; k < 8; k++) {
+      const r = strike(kind, k), s = airBattle(r.ticket, { show: false }); s.ai.att = true; s.ai.def = true;
+      while (!s.over && !(s.droppedNow() > 0 && !coming(s))) s.step();
+      if (s.over) continue;
+      const sunk = s.outcome().sunk!, now = s.staffChance(), worth = s.score().worth;
+      expect(s.outcome().throws).toBeUndefined();
+      s.command({ do: 'dice' }, 'att');
+      const o = s.outcome();
+      expect(Object.keys(o.throws!)).toEqual(Object.keys(o.sunk!));
+      const rep = launchRaid(r.g, kind, r.target, r.ids, 'UK', foughtAir(o))!;
+      for (const row of rep.ships!) for (const c of CLASSES) expect(row.sunk[c], `${kind} ${k} ${c}`).toBe(sunk[r.g.fleets.find((x) => x.name === row.fleet)!.id][c] ?? 0);
+      if (worth === 0 && s.score().lost.att > 15) expect(now).toBeLessThan(0.2);
+      handed++;
+    }
+    expect(handed).toBeGreaterThan(8);
+  });
+
   it('the same with the showing on and off: the sinkings, the counts, the verdict, every dispatch', () => {
     for (const kind of ['harbour', 'fleet', 'carriers'] as const) for (let k = 0; k < 4; k++) {
       const on = fight(kind, k, true).s, off = fight(kind, k, false).s;

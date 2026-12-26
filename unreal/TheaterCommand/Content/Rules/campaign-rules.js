@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5f2b46599 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c32af3fb2 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92223,6 +92223,10 @@
   var troopCutOf = (L3, dropped, strafed) => L3.divs > 0 ? Math.min(L3.max, Math.max(0, L3.bomber * dropped + L3.fighter * strafed) / (L3.scale + L3.perDiv * L3.divs)) * L3.cover : 0;
   var troopWorth = (L3, dropped, strafed) => troopCutOf(L3, dropped, strafed) * L3.divs * L3.value;
   var bombStopped = (L3, n) => n > 0 ? Math.min(L3.out.most, n * L3.hit / L3.out.scale) * L3.out.keep : 0;
+  var downAt = (due, u) => {
+    const whole4 = Math.floor(due);
+    return whole4 + (u < due - whole4 ? 1 : 0);
+  };
   var bombWorth = (L3, n) => L3.out.worth * bombStopped(L3, n);
   var railChanceOf = (L3, n) => L3.rail && n > 0 ? Math.min(L3.rail.most, n * L3.hit / L3.rail.scale) * (1 - L3.rail.stop) : 0;
   var ruinChanceOf = (L3, n) => {
@@ -95122,7 +95126,9 @@
         for (const c of SHIPS) {
           if (have[c] <= 0) continue;
           const share3 = plain3[c] * (x.ships[c] / have[c]);
-          const [n, n02] = rng.rollBoth(exp.by ? exp.by[i][c] : share3, share3);
+          const due = exp.by ? exp.by[i][c] : share3, dice2 = rng.rollBoth(due, share3);
+          const own4 = staff ? battle?.throws?.[x.id]?.[c] : void 0;
+          const [n, n02] = own4 === void 0 ? dice2 : [downAt(due, own4), downAt(share3, own4)];
           const field6 = battle?.sunk?.[x.id]?.[c];
           const k = Math.min(x.ships[c], field6 === void 0 ? n : staff ? Math.max(field6, n) : field6);
           kept13[c] = field6 !== void 0 && (!staff || field6 >= n) ? battle?.kept?.[x.id]?.[c] ?? 0 : Math.min(x.ships[c], n02) - k;
@@ -95400,7 +95406,9 @@
     const aLost = att.reduce((s, x) => s + x.lostFtr + x.lostBmr, 0);
     const dLost = def.reduce((s, x) => s + x.lostFtr + x.lostBmr, 0);
     const ratio = (dLost + value + 10) / (aLost + 10);
-    const rolled = sky || ratio >= 1;
+    const party = !!g2.human && (nat === g2.human || a.def.some((x) => x.f.nat === g2.human) || target >= 0 && m !== "fleet" && m !== "strike" && m !== "seapatrol" && g2.regions[target]?.ctrl === g2.human || m === "fleet" && a.ships.some((x) => x.nat === g2.human));
+    const nothing = party && m !== "superiority" && aLost + dLost === 0 && !(value > 0);
+    const rolled = sky || ratio >= 1 && !nothing;
     const seen2 = (rows) => rows.reduce((t, x) => t + (battle.lost[x.f.id]?.ftr ?? 0) + (battle.lost[x.f.id]?.bmr ?? 0), 0);
     const flown2 = (rows) => rows.reduce((t, x) => t + (battle.flew?.[x.f.id]?.ftr ?? 0), 0);
     const fieldWon = battle && !staff ? quit ? quit === "def" : sky || (seen2(a.def) + value + 10) / (seen2(a.att) + 10) >= 1 && (seen2(a.def) + value + seen2(a.att) > 0 || m === "superiority" && sweptSky(flown2(a.att), flown2(a.def))) : null;
@@ -95413,7 +95421,7 @@
       x.f.ready = Math.max(AIR.ready.floor, x.f.ready - AIR.ready.defend * I * (night ? 0.2 : 1));
       gainXp(g2, x.f, !won);
     }
-    const level = fieldWon !== null && fieldWon !== rolled ? won ? "Close victory" : "Close defeat" : sky || ratio >= 2 ? "Decisive victory" : ratio >= 1 ? "Close victory" : ratio >= 0.5 ? "Close defeat" : "Decisive defeat";
+    const level = fieldWon !== null && fieldWon !== rolled ? won ? "Close victory" : "Close defeat" : sky || ratio >= 2 ? "Decisive victory" : ratio >= 1 && !nothing ? "Close victory" : ratio >= 0.5 ? "Close defeat" : "Decisive defeat";
     if (quit === "att") result = m === "superiority" ? BROKE_OFF_SKY : `The raid broke off and turned for home before it met the enemy${bombed > 0 ? "" : ", its bombs jettisoned"}.`;
     g2.flags.airBattles = (g2.flags.airBattles ?? 0) + 1;
     const troops2 = m === "ground" || m === "line" ? g2.regions[target].units.find((u) => !u.dead && atWar(g2, nat, u.nat))?.nat : void 0;
@@ -150448,6 +150456,16 @@
       }
       return out;
     }
+    /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */
+    thrown() {
+      var _a;
+      const out = {};
+      for (const [key10, u] of this.throws) {
+        const [f, c] = key10.split(":");
+        (out[_a = Number(f)] ?? (out[_a] = {}))[c] = u;
+      }
+      return out;
+    }
     /**
      * Ruling 240 (C3; the design director, 13:38Z on step 9): the ships of each class in each fleet that damage control
      * kept afloat so far, every class it has (0 included): on each fleet and class's own throw, what the plain law would
@@ -154815,7 +154833,10 @@
       let pr, pf, value;
       if (L3) {
         const t = this.hitsNow(), T3 = Math.max(t, this.throughNow(bmrToCome) + t - this.droppedNow());
-        const rest2 = (done, p) => done ? 1 : p(T3);
+        const rest2 = (done, p) => {
+          const was = p(t);
+          return done ? 1 : was < 1 ? Math.max(0, p(T3) - was) / (1 - was) : 0;
+        };
         pr = rest2(this.railCut, (n) => railChanceOf(L3, n));
         pf = rest2(this.ruined, (n) => ruinChanceOf(L3, n));
         value = bombWorth(L3, T3);
@@ -154871,14 +154892,15 @@
         // Fought to the end, the ships the field sank are the ones the campaign books; handed over, they stay sunk (ships.ts).
         ...this.sea ? { sunk: this.sea.sunk() } : {},
         // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
+        ...this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {},
         ...this.sea?.kept() ? { kept: this.sea.kept() } : {},
         // A raid on troops: the fighters that strafed, and the organisation cut the field earned by the campaign's own law
         // from them and the bombers that dropped. Fought to the end, the campaign books the cut from these same counts.
         ...this.troops ? { strafed: this.strafed, troops: { cut: troopCutOf(this.troops.law, att.reduce((s, u) => s + u.dropped, 0), this.strafed) } } : {},
         ...this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed, strafedBy: Object.fromEntries([...this.booked].sort((x, y) => x[0] - y[0])), ...this.ended.size ? { strafeEnd: Object.fromEntries([...this.ended].sort((x, y) => x[0] - y[0])) } : {} } : {},
-        ...this.place.bombs ? { rolls: this.staff ? { ...this.railCut ? { rail: 0 } : {}, ...this.ruined ? { ruin: 0 } : {} } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {},
+        ...this.place.bombs ? { rolls: !this.staff ? { ...this.rolls } : this.hitsNow() > 0 ? { rail: this.railCut ? 0 : this.rolls.rail, ruin: this.ruined ? 0 : this.rolls.ruin } : {}, railCut: this.railCut, ruined: this.ruined } : {},
         // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
-        ...this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : 1, told: this.dayTold() } } : {},
+        ...this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : this.sea ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {},
         // (A night raid) How its bombs counted, and the after card's line on the flares they fell on.
         ...this.night ? { night: { aim: this.bombsAim(), told: this.nightTold() } } : {},
         ...this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}
@@ -155409,6 +155431,7 @@
       ...o.gaveUp ? { gaveUp: o.gaveUp } : {},
       ...o.sunk ? { sunk: o.sunk } : {},
       ...o.kept ? { kept: o.kept } : {},
+      ...o.throws ? { throws: o.throws } : {},
       ...o.staff ? { staff: o.staff } : {},
       ...o.rolls ? { rolls: o.rolls } : {},
       ...Object.keys(fell2).length ? { fell: fell2, shot } : {},
