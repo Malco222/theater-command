@@ -66,8 +66,9 @@ const btn = (label: string, act: string, tip = '', ok = true, on = false): NameB
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 /** The largest armies first, and no more than `n` by name: "Germany, Japan, Spain and 5 more". */
 const some = (g: Game, xs: string[], n: number, start = false, more = 'more'): string => {
-  const by = [...xs].sort((a, b) => (g.nations[b].armyPeak ?? 0) - (g.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names = by.slice(0, n).map((x, k) => nm(g, x, start && k === 0));
-  return by.length > n ? `${names.join(', ')} and ${by.length - n} ${more}` : listed(names);
+  // (One left over is named too: a pretend Australia read "Your wars with Germany, Japan, Italy and 1 others go on.")
+  const by = [...xs].sort((a, b) => (g.nations[b].armyPeak ?? 0) - (g.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names = by.slice(0, by.length === n + 1 ? n + 1 : n).map((x, k) => nm(g, x, start && k === 0));
+  return by.length > n + 1 ? `${names.join(', ')} and ${by.length - n} ${more}` : listed(names);
 };
 const DEEDS = 'deeds';
 const TABS: { id: string; label: string; head: string }[] = [

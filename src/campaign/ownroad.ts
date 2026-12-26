@@ -175,8 +175,8 @@ export function leftFighting(g: Game, e: string): string[] {
   return Object.values(g.nations).filter((n) => n.id !== me && n.alive && !n.dormant && patronOf(n.id) !== me && allied(g, me, n.id) && atWar(g, n.id, e) && (big || tiedRead(g, n.id, e).here >= 1)).map((n) => n.id);
 }
 
-/** Up to three countries by name and the rest counted, as a sentence begins or goes on. */
-const some = (g: Game, xs: string[], cap = false): string => { const ns = xs.map((x, k) => called(g, x, cap && k === 0)); return ns.length > 3 ? `${ns.slice(0, 3).join(', ')} and ${ns.length - 3} more` : list(ns); };
+/** Up to three countries by name and the rest counted (a fourth alone is named too), as a sentence begins or goes on. */
+const some = (g: Game, xs: string[], cap = false): string => { const ns = xs.map((x, k) => called(g, x, cap && k === 0)); return ns.length > 4 ? `${ns.slice(0, 3).join(', ')} and ${ns.length - 3} more` : list(ns); };
 /** True for an ally that went to war with this enemy because he asked it to (joinwar.ts goesToWar). */
 const broughtIn = (g: Game, ally: string, e: string): boolean => g.goodname?.brought?.[`${ally}:${e}`] !== undefined;
 
