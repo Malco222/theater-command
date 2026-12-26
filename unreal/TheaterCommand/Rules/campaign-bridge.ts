@@ -62,7 +62,7 @@ import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
 import { enemyWords, gunsAlone, helpTo, homeAlarms, landingWords, seatEnds } from '../../../src/campaign/danger';
-import { ARRIVED_CHANCE, HELP_HOLDS, STORM_RED, arrivals, chanceAgainst, enemyBeside, noteArrivals, stormAgainst, type Arrival } from '../../../src/campaign/arrived';
+import { ARRIVED_CHANCE, HELP_HOLDS, STORM_RED, arrivals, chanceAgainst, enemyBeside, nextBehind, noteArrivals, stormAgainst, type Arrival } from '../../../src/campaign/arrived';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { wentHome } from '../../../src/campaign/liberation';
 import { cityThreats, cornered, goalThreatWords, goalThreats, helpWords, ofFull, threatWhy, type GoalThreat } from '../../../src/campaign/troubleabroad';
@@ -9164,10 +9164,11 @@ function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
   const advice = own ? (help && !late ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
     : help && !late ? 'Send troops there before it comes, or be ready to lose it.' : 'Raise troops near it (BUILD), or be ready to lose it.';
   const with_ = !help || then === null ? '' : ` With ${help.corps.length === 1 ? 'it' : 'them'} there the enemy would ${late ? 'still ' : ''}have ${then < 0.01 ? 'no chance' : then >= 0.95 ? 'it all but certain' : `a chance of about ${Math.max(1, Math.round(then * 100))}%`}.`;
+  const next = nextBehind(s, r.id, new Set(open.map((y) => y.region))), behind = next ? ` Behind it lies ${next.name}, and ${next.units.some((c) => !c.dead && (c.joint ?? c.nat) === me) ? 'less than one division holds it' : 'no army of yours stands there'}.` : '';
   return {
     k: `${own ? 'siege' : 'goto'}:${r.id}`, ...(fresh ? { tone: 1 } : { sort: 'old', cls: `foe:${r.id}`, said: `a stronger enemy stands beside ${r.name}` }),
     t: long.length <= 34 ? long : `A STRONGER ENEMY ${x.stands ? 'STANDS NEXT DOOR' : 'HAS COME UP'}`,
-    tip: `${arrivalWords(s, x)} ${helpWords(help, own)}${with_} ${advice}${more}`,
+    tip: `${arrivalWords(s, x)} ${helpWords(help, own)}${with_} ${advice}${behind}${more}`,
   };
 }
 
@@ -13760,7 +13761,7 @@ function warPrice(on: string): string[] {
  * last (moves-attacks.ts, moves-open.ts, moves-shores.ts).
  */
 function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
-  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket, up ? boldNow(s) : null), open = openHalf(s, up, holdOrderOn()), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to)),
+  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket, up ? boldNow(s) : null), open = openHalf(s, up, holdOrderOn(), new Set(pictureArrivals(s).map((x) => x.region))), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to)),
     help = helpHalf(s, up, helpTowns(s), pictureSight(s), waitsInRear(s));
   // (Release 2, wayover.ts: the crossing his staff would take to an enemy his army cannot march to, before the shores.)
   const way = wayHalf(s, up);

@@ -134,8 +134,8 @@ export function openTop(s: Game, up: boolean, hold = true, f: Front = frontNow(s
   return [...ringButton(s, up, f), ...takeButton(s, up, f), ...(hold ? idleButton(s, up, f) : [])];
 }
 
-/** The page's sections: what the last press came to, the open ground, and the armies with nothing worth doing. */
-export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): RoomPage['sections'] {
+/** The page's sections: what the last press came to, the open ground, and the armies with nothing worth doing. `near`: the places a stronger enemy stands beside (arrived.ts). */
+export function openSections(s: Game, up: boolean, f: Front = frontNow(s), near: ReadonlySet<number> = new Set()): RoomPage['sections'] {
   const out: RoomPage['sections'] = [];
   const line = (title: string, lines: string[]): PageRow => ({ nat: '', title, lines, buttons: [] });
   const done = walked && walked.s === s && walked.turn === s.turn ? walked.lines : [];
@@ -159,7 +159,9 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
       rows: f.rings.slice(0, ROWS).map((x) => ringRow(s, up, x)),
     });
   }
-  const held = lulled(s), back = lullsBack(s), idle = f.idle;
+  // (The second night of whole campaigns, 26 December 2026: the list had A STRONGER ENEMY BESIDE IZMIR, 92 chances in a
+  // hundred to lose it, and this section said "no danger near" of the army there.)
+  const far = (ids: number[]): number[] => ids.filter((j) => !near.has(j)), all = lulled(s), held = far(all), idle = far(f.idle), back = lullsBack(s), pressed = [...new Set([...all, ...f.idle])].filter((j) => near.has(j));
   if (idle.length || held.length || back.length) {
     out.push({
       heading: `NOTHING WORTH DOING${idle.length ? `  \u00B7  ${idle.length} ${idle.length === 1 ? 'ARMY' : 'ARMIES'}` : ''}`,
@@ -171,15 +173,22 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
       ],
     });
   }
+  if (pressed.length) {
+    const one = pressed.length === 1;
+    out.push({
+      heading: `A STRONGER ENEMY BESIDE ${one ? s.regions[pressed[0]].name.toUpperCase() : `${pressed.length} ARMIES`}`, text: '',
+      rows: [line(`${cap(armies(pressed.length))} may be driven out`, [`At ${names(s, pressed, 8)}. No attack from there is worth making. Dig in, bring up more troops, or fall back before the enemy comes.`])],
+    });
+  }
   return out;
 }
 
 /** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
-export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
+export function openHalf(s: Game, up: boolean, hold = true, near: ReadonlySet<number> = new Set()): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
   if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
   const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length, rings = sureRings(f);
   const ring = !rings.length ? '' : rings.length === 1 ? `${townOf(s, rings[0])} can be surrounded` : `${rings.length} towns can be surrounded`;
-  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: [ring, n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : ''].filter(Boolean).join('. ') };
+  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f, near), head: [ring, n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : ''].filter(Boolean).join('. ') };
 }
 
 /** What the bridge's `take` answers, as far as this needs it: whether the place fell, what still holds it, how many marched, and its sentence. */
