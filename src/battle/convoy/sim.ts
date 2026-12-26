@@ -21,7 +21,7 @@ import type { VictoryLevel } from '../../core/ticket';
 import type { BattleSim, Command, FieldEvent, FieldResult, Side, Zone } from '../core/types';
 import { attackKills, CONVOY, gunMmOf } from './numbers';
 import type {
-  BoatDoing, ConvoyClass, ConvoyCommand, ConvoyCounts, ConvoyFleet, ConvoyKit, ConvoyOverExtra, ConvoySpot, ConvoyTally, ConvoyTicket, ConvoyUnit, ConvoyView, Dive, Echo, EscortDoing,
+  BoatDoing, ConvoyClass, ConvoyCommand, ConvoyCounts, ConvoyFleet, ConvoyKit, ConvoyOverExtra, ConvoyPlan, ConvoyPlanView, ConvoySpot, ConvoyTempo, ConvoyTally, ConvoyTicket, ConvoyUnit, ConvoyView, Dive, Echo, EscortDoing,
 } from './types';
 
 const B = CONVOY.boat, E = CONVOY.escort, D = CONVOY.detect, T = CONVOY.torpedo, H = CONVOY.hunt, S = CONVOY.surface;
@@ -40,7 +40,7 @@ export const QUIET = 300;
 /** Battle seconds a side keeps a piece it has lost touch with at her last known spot (the faded mark; a hunt may still be sent there). */
 const LAST_SEEN = 180;
 /** The page's own notes, never the scene's: an order answered, a boat of the pack found, the first salvo, a contact sure lost, a duck's dive said late. Left out of the whole picture. */
-const PAGE_ONLY = new Set(['sea:order', 'sea:found', 'sea:attack', 'sea:lost', 'sea:depth']);
+const PAGE_ONLY = new Set(['sea:order', 'sea:found', 'sea:attack', 'sea:lost', 'sea:depth', 'sea:plan']);
 /** What Dive and Go deep do to a boat's attack, in each reply (the design director's R6 (a), 26 Nov 03:54Z). */
 const OUT = 'out of the attack until your next order';
 /** A captain's reason for keeping his boat down, as it reads after 'with': 'an escort is closing' -> 'an escort closing on her'. */
@@ -62,6 +62,53 @@ const UNDER_AHEAD = 1500;
 /** Battle seconds a dived boat may take to get within firing reach of a ship, at her best heading, before she runs round on the surface instead (M). */
 const DIVED_IN = 3600;
 /** A battle second as the night's clock reads it, from dusk: '0:15', '2:56'. */
+/**
+ * A smart night's figures (ConvoyPlace.smart; judgment, M: nothing here is read on an old night). THINK: the seconds
+ * between a staff's looks at its plan. The share of a screen that may be away hunting at once, by its plan (balanced is
+ * convoy.json's keepAway), and the share that may go when a boat is found within NEAR of the convoy's edge, about to
+ * fire. A screen kept close hunts only what it finds within CLOSE_OUT of its ring, for CLOSE_FOR, and comes back from
+ * LEASH off its station; one hunting to the kill stays twice as long on a contact. STAY: how long an escort ordered
+ * back keeps her station before she hunts by herself again. GATHER_FOR: the longest a pack waits to gather before the
+ * boats in place go in; GATHER_MOST: the most it waits for. PICK: the seconds between a captain's looks at where to go in.
+ */
+const THINK = 60, AWAY = { close: 0.34, balanced: E.keepAway, hard: 0.67 } as const, AWAY_NEAR = 0.75, NEAR = B.fireAt * 2;
+const CLOSE_OUT = 1500, CLOSE_FOR = 1200, LEASH = { close: 6000, balanced: 12000, hard: 20000 } as const, STAY = 900;
+const GATHER_FOR = 2700, GATHER_MOST = 5, PICK = 300;
+/** A dived boat hears an escort's screws within HEARS (a smart night's steering only: no contact, no roll), and edges up to EDGE off her course away from them. */
+const HEARS = 3200, EDGE = 1400;
+/** A boat within PATH ahead of the convoy's front and in the way of its columns is hunted first; one left ASTERN of its rear and under is let go. */
+const PATH = 6000, ASTERN = 1500;
+const SCOPE_VIS = 2200, SCOPE_LEAST = 0.4;
+/** What the screen remembers of where it met the pack fades by this each THINK (half gone in about an hour and a half). */
+const FADE = 0.992;
+export const PACK_WORDS = {
+  will: 'The pack attacks at will: each boat goes in as soon as she is ready.',
+  together: 'The pack gathers out of the escorts\' reach and goes in together.',
+  hold: 'The pack holds off, out of the escorts\' reach, until your word.',
+} as const;
+export const DEPTH_WORDS = {
+  captain: 'Each captain picks his own depth: on the surface, and submerged once the pack learns that the escorts have radar.',
+  surface: 'Captains attack on the surface.',
+  under: 'Captains attack submerged, from ahead of the convoy.',
+} as const;
+export const SCREEN_WORDS = {
+  close: 'The escorts stay close: one in three may leave the screen, and only for a short hunt near the convoy.',
+  balanced: 'The escorts hunt what they find: half of them may leave the screen at once.',
+  hard: 'The escorts hunt to the kill: two in three may leave the screen, two to a boat, and they stay on her twice as long.',
+} as const;
+
+/**
+ * What the 3D game's clock slows to real time for, and for how many battle seconds after it (tempo(); looks only, the
+ * night itself never reads it): a salvo fired, a hit, a ship going down, a pattern dropped, guns opening, a boat forced up.
+ */
+const SCENE_FOR: Record<string, number> = {
+  'sea:torpedo': 8, 'sea:torpedoHit': 20, 'sea:sunk': 10, 'sea:depthCharge': 18, 'sea:depthChargeHit': 12, 'sea:gun': 10, 'sea:surrender': 20, 'sea:starshell': 6,
+};
+/** A boat forced to the surface: longer, it is the hunt's end. */
+const SCENE_FORCED = 30;
+/** A long hunt drops pattern after pattern: the clock slows for a hunt's first SCENE_PATTERNS and for every one that hits. */
+const SCENE_PATTERNS = 1;
+
 const clockOf = (sec: number): string => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}`;
 /** A count as the screens write it in a sentence: one to ten in words, figures from 11 up (the UI director's marks of 25 November). */
 export function countWords(k: number): string { return k >= 1 && k <= 10 && Number.isInteger(k) ? ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][k - 1] : String(k); }
@@ -201,6 +248,8 @@ interface Boat {
    * to the surface from such a dive waits for her look round, though she is above the band again by then.
    */
   band: boolean;
+  /** A smart night: gathered and waiting to go in with the pack; sent in (the pack's word, or her own under 'will'); the second she next looks at where to go in. */
+  wait: boolean; sent: boolean; pickAt: number;
 }
 interface Escort {
   u: ConvoyUnit; fleet: number; nat: string; kit: ConvoyKit;
@@ -215,12 +264,15 @@ interface Escort {
   prey: number;
   /** When she last lost each boat (found again within AGAIN, it is the same contact). */
   lostAt: Map<number, number>;
+  /** A smart night: her first bearing round the ring, and the second until which she keeps her station (ordered back to it). */
+  th: number; stay: number;
 }
 /** An order's answer for the page's log: taken, in words said of one piece and of several ('hunts', 'hunt'); or a whole sentence (a refusal and why). */
 interface Reply { ok: boolean; u: ConvoyUnit; does?: [string, string]; says?: string }
 
 interface Merchant { u: ConvoyUnit; dx: number; dy: number; armed: boolean; nextGun: number; lost: boolean }
-interface Torp { by: number; at: number; aims: number[]; escort: boolean; x: number; y: number }
+/** 'aim': the share of a salvo's usual chance it runs at (a smart night's periscope shot in the dark, scopeSight; 1 where left out). */
+interface Torp { by: number; at: number; aims: number[]; escort: boolean; x: number; y: number; aim?: number }
 interface Burst { at: number; by: number; on: number; x: number; y: number; ahead: boolean; group: boolean; kit: ConvoyKit }
 /** A thing to do at a later battle second. 'words': it only says something (a line, a sinking shown, the men in the
  *  water), so it never holds the clock in a quiet spell (quiet). */
@@ -258,6 +310,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
   private readonly boatOf = new Map<number, Boat>();
   private readonly escortOf = new Map<number, Escort>();
   private torps: Torp[] = [];
+  /** Until when each side's player has something to watch (noteScene, tempo): the 3D game's clock alone reads it. */
+  private sceneTo: Record<Side, number> = { att: -1, def: -1 };
   private bursts: Burst[] = [];
   private later: Later[] = [];
   private events: FieldEvent[] = [];
@@ -282,6 +336,26 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
   private readonly firedAt = new Map<string, number>();
   /** The live merchants of the outermost column on each side (-1 west, 1 east), kept until a merchant is lost. */
   private outerCols: Map<number, Merchant[]> | null = null;
+  /** A smart night (ConvoyPlace.smart): both sides fight to a plan; off, nothing below is read and the night is the old one. */
+  private readonly smart: boolean;
+  /** Which sides fight to it: both, or the one the ticket names (the tables' own, to set one side's wits against the other's old play). */
+  private readonly wit: Record<Side, boolean>;
+  private readonly plans: ConvoyPlan = { pack: 'will', depth: 'captain', screen: 'balanced' };
+  /** Who set each side's plan: the staff (it follows the night) until the player gives one of his own. */
+  private readonly planBy: Record<Side, 'staff' | 'player'> = { att: 'staff', def: 'staff' };
+  /** Whether the pack has learnt that the escorts find surfaced boats from beyond sight (a boat found so, hold). */
+  private radarKnown = false;
+  /** The second the first boat of this gathering came to her place (-1: none waits), and the second the gathered boats were last sent in. */
+  private waitFrom = -1;
+  private strikeAt = -1;
+  /** The escorts on the screen when its stations were last shared out. */
+  private screenKey = '';
+  /**
+   * Where the screen has met the pack lately, fading over an hour or two: boats first found ahead of the convoy's front,
+   * and boats first found anywhere else. While most come from ahead, the screen leans forward (respace).
+   */
+  private metAhead = 0;
+  private metElse = 0;
   private handed = false;
   /** How the last boat to leave the night left it: gone home, or lost (the after card's 'when the last boat ...'). */
   private lastOut: 'home' | 'sunk' | null = null;
@@ -296,6 +370,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     this.limit = Math.round(ticket.place.light.hours * 3600);
     this.ai = { att: !ticket.att.human, def: !ticket.def.human };
     const p = ticket.place;
+    this.wit = { att: p.smart === true || p.smart === 'att', def: p.smart === true || p.smart === 'def' };
+    this.smart = this.wit.att || this.wit.def;
     // The convoy in columns, ships one hull each.
     const n = Math.max(1, Math.min(CONVOY.convoy.most, p.ships));
     const cols = Math.max(1, Math.ceil(n / CONVOY.convoy.perColumn)), rows = Math.ceil(n / cols);
@@ -323,7 +399,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         const u = this.unit(id++, 'def', 'dd', `Escort ${k + 1}`, f.nat, f.id, f.name, count[j], this.cx + sx, this.cy + sy);
         const e: Escort = { u, fleet: f.id, nat: f.nat, kit: p.kit[f.nat] ?? { asdic: true, radar: false, hedgehog: false, groups: false }, doing: 'screen', sx, sy,
           holds: -1, echo: null, seenAt: -1, huntFrom: -1, dx: 0, dy: 0, openTo: 0, nextGun: 0, nextShell: 0, harm: 0, order: null, target: -1, tx: 0, ty: 0, until: 0, attacks: 0,
-          chase: -1, prey: -1, lostAt: new Map() };
+          chase: -1, prey: -1, lostAt: new Map(), th, stay: 0 };
         this.escorts.push(e);
         this.escortOf.set(u.id, e);
         k++;
@@ -348,7 +424,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
           harm: 0, doomed: false, repairAt: Infinity, scuttleAt: Infinity, struck: -1, nextGun: 0, gunOn: -1,
           side: Math.sin(from) >= 0 ? 1 : -1, ahead: this.rng.range(-0.3, 0.7), until: 0, lastHeard: -Infinity, sees: new Set(), order: null, target: -1, depth: null,
           abandoned: false, saying: null, ducking: false, duckQuiet: false, duckWhy: '', duckUp: -Infinity, downAt: -Infinity, kept: false, off: false, stopped: '',
-          scopeAt: -1, rise: null, looking: false, band: false };
+          scopeAt: -1, rise: null, looking: false, band: false, wait: false, sent: false, pickAt: 0 };
         u.extra.dive = 'surfaced'; u.extra.keel = 0; u.extra.scope = false; u.extra.tubes = B.tubes; u.extra.heard = []; u.extra.gunMm = gunMmOf(f.nat);
         this.boats.push(boat);
         this.boatOf.set(u.id, boat);
@@ -414,6 +490,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     for (const m of this.merchants) if (!m.lost) { m.u.x = this.cx + m.dx; m.u.y = this.cy + m.dy; }
     for (const b of this.boats) if (b.doing === 'out' && b.arrive <= now) this.comeUp(b);
     const checking = now % CONVOY.check < CONVOY.tick;
+    if (this.smart && now % THINK < CONVOY.tick) this.think();
     for (const e of this.escorts) if (e.doing !== 'lost') this.escortHelm(e, dt, checking);
     for (const b of this.boats) if (b.doing !== 'out' && b.doing !== 'left' && b.doing !== 'lost') this.boatHelm(b, dt, checking);
     if (checking) { this.seek(); this.look(); }
@@ -674,6 +751,13 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     switch (b.doing) {
       case 'close': {
         if (this.boatWantsDown(b, heard)) break;
+        // (a smart night, her captain's own: she gathers with the pack, runs round the screen's reach and goes in
+        // submerged, as the pack's plan has it (closeOwn); 'surface' is the old way in, below)
+        if (this.wit.att && b.order === null) {
+          const own = this.closeOwn(b, heard, up);
+          if (own === null) break;
+          if (own !== 'surface') { [goX, goY, speed] = own; break; }
+        }
         const under = b.order === 'under';
         const [gx, gy] = this.station(b);
         const far = dist(u.x, u.y, gx, gy);
@@ -737,11 +821,21 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         if (b.dive !== 'surfaced' && b.order === null) {
           const hunt = this.hunted(b);
           if (hunt) { this.goDeep(b, hunt); break; }
-          if (this.free(b, heard)) this.setDive(b, 'surfaced', 'attack');
+          // (a smart night: where the screen finds boats on the surface from afar she keeps under until she is out of its reach)
+          if ((!this.wit.att || !this.goesUnder(b) || this.offBox(u.x, u.y) > this.screenReach()) && this.free(b, heard)) this.setDive(b, 'surfaced', 'attack');
         } else if (b.dive !== 'surfaced' && b.order === 'gun' && this.atScope(b) && !this.seesEscort(b) && this.lookedRound(b)) this.setDive(b, 'surfaced', 'attack');
         if (now >= b.until) {
           if (b.tubes === 0 && b.load === 0) this.leave(b, 'spent');
-          else if (b.tubes > 0) b.doing = 'close';
+          // (a smart night, where she must run round the screen to go in submerged: she comes again only with a whole
+          // salvo loaded, or all she has left; the long way round is not worth one torpedo)
+          else if (this.wit.att && b.order === null && this.goesUnder(b) ? b.tubes >= Math.min(B.salvo, b.tubes + b.load) : b.tubes > 0) b.doing = 'close';
+        }
+        if (this.wit.att && b.order === null && b.doing === 'away') {
+          // (a smart night: dived inside the screen's reach she draws out and astern, and lets the convoy pass; clear of
+          // it on the surface she runs up its side, to be off its bow again when her tubes are loaded)
+          const reach = this.screenReach(), off = this.offBox(u.x, u.y);
+          if (b.dive !== 'surfaced' && off <= reach && this.goesUnder(b)) { goX = u.x + b.side * 1000; goY = u.y - 1000; }
+          else if (off > reach + 800) [goX, goY] = this.lead(u, ...this.gatherAt(b, reach), speed);
         }
         break;
       }
@@ -956,7 +1050,9 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     const escort = target.kind === 'dd';
     const aims: number[] = [];
     for (let k = 0; k < n; k++) aims.push(target.id);
-    this.torps.push({ by: b.u.id, at: this.sec + running, aims, escort, x: ax, y: ay });
+    // (a smart night: fired through the periscope in the dark, a salvo is a poorer one, scopeSight)
+    const aim = this.smart && (b.dive !== 'surfaced' || b.keel > 0) ? this.scopeSight() : 1;
+    this.torps.push({ by: b.u.id, at: this.sec + running, aims, escort, x: ax, y: ay, ...(aim < 1 ? { aim } : {}) });
     this.tally.salvoes++;
     this.noteContact('torpedo');
     // (with the salvo's running time: the screens hold their slow-down until its torpedoes are home)
@@ -964,8 +1060,11 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     // (a salvo is the whole of one: fewer said by their number, one torpedo never a salvo, the playtester's repro-extra-2
     // and the UI director's round 7 W4)
     const fires = n >= B.salvo ? 'fires a salvo' : n === 1 ? 'fires a single torpedo' : `fires ${countWords(n)} torpedoes`;
+    // (which tubes, a look: the four forward; the one aft where she fires a single torpedo at a ship abaft her beam)
+    const tube = n === 1 && Math.abs(turn(b.u.face, bearing(b.u.x, b.u.y, ax, ay))) > Math.PI / 2 ? 'stern' : 'bow';
+    b.sent = false; b.wait = false;
     this.say('sea:torpedo', b.u, `${b.u.name} ${fires} at ${escort ? target.name : 'the convoy'}.`, {
-      target: target.id, x: Math.round(ax), y: Math.round(ay), running, fish: n, spread: 10, wakeless: CONVOY.wakeless.includes(b.nat),
+      target: target.id, x: Math.round(ax), y: Math.round(ay), running, fish: n, spread: 10, wakeless: CONVOY.wakeless.includes(b.nat), tube,
       // (fired below the surface on her way up to it: dived, as her keel is)
       dive: b.dive === 'surfaced' && b.keel > 0 ? 'periscope' : b.dive,
     }, 'torpedo_launch');
@@ -991,7 +1090,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
       for (let k = 0; k < t.aims.length; k++) {
         if (t.escort) {
           const e = this.escortOf.get(t.aims[k]);
-          if (!e || e.doing === 'lost' || struck.has(e.u.id) || !this.rng.chance(T.escortHit)) continue;
+          if (!e || e.doing === 'lost' || struck.has(e.u.id) || !this.rng.chance(T.escortHit * (t.aim ?? 1))) continue;
           struck.add(e.u.id);
           this.tally.hits++;
           this.say('sea:torpedoHit', e.u, `A torpedo hits ${e.u.name}.`, { from: t.by }, 'torpedo_hit', 'att');
@@ -1000,7 +1099,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
           continue;
         }
         // Into the columns: each fish that runs true takes any ship within its reach of the aim.
-        if (!this.rng.chance(T.hit)) continue;
+        if (!this.rng.chance(T.hit * (t.aim ?? 1))) continue;
         const near = this.merchants.filter((m) => !m.lost && !struck.has(m.u.id) && dist(m.u.x, m.u.y, t.x, t.y + (k - (t.aims.length - 1) / 2) * 120) <= T.column);
         if (!near.length) continue;
         near.sort((a, b2) => dist(a.u.x, a.u.y, t.x, t.y) - dist(b2.u.x, b2.u.y, t.x, t.y) || a.u.id - b2.u.id);
@@ -1014,6 +1113,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
   }
 
   private merchantLost(m: Merchant, by: number): void {
+    // (a smart night: a ship torpedoed by a boat no escort holds tells the screen where she came from, by the ship's place in her column)
+    if (this.wit.def && !this.known.def.has(by)) { if (m.dy > this.halfL * 0.4) this.metAhead++; else this.metElse += 0.5; }
     m.lost = true;
     this.outerCols = null;
     this.counts.mv++;
@@ -1044,7 +1145,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     let goX = this.cx + e.sx, goY = this.cy + e.sy, speed = E.screen;
     const target = e.holds >= 0 ? this.boatOf.get(e.holds) : undefined;
     if (target && (target.doing === 'lost' || target.doing === 'left')) this.drop(e, 'ended');
-    const huntCap = groupsKit ? E.groupFor : E.huntFor;
+    const huntCap = this.huntCapOf(e);
     // Sent after a boat she does not hold: her datum follows the boat while another of the side holds her.
     if (e.chase >= 0 && e.holds < 0 && this.known.def.has(e.chase)) { const k = this.boatOf.get(e.chase)!; e.dx = k.u.x; e.dy = k.u.y; e.seenAt = now; }
     switch (e.doing) {
@@ -1053,7 +1154,9 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         goX += off; goY += Math.cos(now / 300 + u.id) * 200;
         const want = dist(u.x, u.y, goX, goY);
         speed = clamp(CONVOY.convoy.speed + want / 60, 0, E.top);
-        if (this.staffRuns(u) && e.holds >= 0 && (this.awayCount() < Math.ceil(E.keepAway * this.escorts.length) || e.u.extra.ships > 1)) this.beginHunt(e);
+        // (a smart night: the player's own escorts hunt by their side's plan too, as the staff's do, wantsHunt)
+        if (this.wit.def) { if (e.holds >= 0 && this.wantsHunt(e)) this.beginHunt(e); }
+        else if (this.staffRuns(u) && e.holds >= 0 && (this.awayCount() < Math.ceil(E.keepAway * this.escorts.length) || e.u.extra.ships > 1)) this.beginHunt(e);
         break;
       }
       case 'run': {
@@ -1120,6 +1223,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
       default:
         break;
     }
+    // (a smart night: a hunt of her own with nothing held ends where it has taken her too far from her station for her side's plan)
+    if (this.wit.def && e.order === null && HUNTING.has(e.doing) && e.holds < 0 && dist(u.x, u.y, this.cx + e.sx, this.cy + e.sy) > LEASH[this.plans.screen]) this.goBack(e, true);
     if (e.harm >= 0.6) speed = Math.min(speed, 3);
     this.steer(u, goX, goY, speed, dt);
   }
@@ -1137,19 +1242,30 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     e.prey = b.u.id;
     this.tally.hunts++;
     // A group trained to hunt sends a second ship to work the contact with the first (escortgroups): the creeping attack.
-    if (by === 'staff' && e.kit.groups && this.staffRuns(e.u)) {
-      const mate = this.escorts.filter((o) => o !== e && o.doing === 'screen' && o.kit.groups && o.holds < 0)
+    // (a smart night: so does a screen that hunts to the kill, trained for it or not, and the player's own as the staff's)
+    const pair = this.wit.def ? e.kit.groups || this.plans.screen === 'hard' : e.kit.groups && this.staffRuns(e.u);
+    let with2: Escort | undefined;
+    if (by === 'staff' && pair) {
+      const mate = this.escorts.filter((o) => o !== e && o.doing === 'screen' && (o.kit.groups || (this.wit.def && this.plans.screen === 'hard')) && o.holds < 0 && this.sec >= o.stay)
         .sort((a, c) => dist(a.u.x, a.u.y, b.u.x, b.u.y) - dist(c.u.x, c.u.y, b.u.x, b.u.y) || a.u.id - c.u.id)[0];
-      if (mate && this.awayCount() < Math.ceil(E.keepAway * this.escorts.length)) {
+      if (mate && this.awayCount() < (this.wit.def ? this.mostAway() : Math.ceil(E.keepAway * this.escorts.length))) {
         mate.holds = b.u.id; mate.echo = e.echo ? { ...e.echo } : null; mate.prey = b.u.id; mate.doing = 'search'; mate.huntFrom = this.sec; mate.seenAt = this.sec; mate.dx = b.u.x; mate.dy = b.u.y; mate.attacks = 0;
+        with2 = mate;
       }
+    }
+    // (a smart night: the player's own escort that leaves the screen by her side's plan says so, on his page)
+    if (this.wit.def && by === 'staff' && !this.staffRuns(e.u)) {
+      const who = with2 && !this.staffRuns(with2.u) ? [e.u, with2.u] : [e.u];
+      this.say('sea:order', e.u, `${namesOf(who.map((w) => w.name))} ${who.length === 1 ? 'leaves' : 'leave'} the screen to hunt ${b.u.name}.`, { ok: true, do: 'hunt', own: true, units: who.map((w) => w.id), target: b.u.id }, undefined, 'def');
     }
   }
 
   private goBack(e: Escort, gaveUp = false): void {
     // (an escort her commander sent to hunt or search that gives it up says so, m9: the staff's own go back unsaid)
-    if (gaveUp && (e.order === 'hunt' || e.order === 'move')) {
-      const prey = e.order === 'hunt' ? this.boatOf.get(e.prey >= 0 ? e.prey : e.chase) : undefined;
+    // (a smart night: so does the player's own escort that gives up a hunt she began by her side's plan)
+    const own = this.wit.def && e.order === null && e.prey >= 0 && HUNTING.has(e.doing) && !this.staffRuns(e.u);
+    if (gaveUp && (e.order === 'hunt' || e.order === 'move' || own)) {
+      const prey = e.order === 'hunt' || own ? this.boatOf.get(e.prey >= 0 ? e.prey : e.chase) : undefined;
       this.say('sea:order', e.u, prey ? `${e.u.name} gives up the hunt for ${prey.u.name} and goes back to the convoy.` : `${e.u.name} has found nothing there and goes back to the convoy.`, { ok: true, do: 'back', units: [e.u.id] }, undefined, 'def');
     }
     if (e.holds >= 0) this.drop(e, 'left');
@@ -1386,6 +1502,344 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     this.later.push({ words: true, at: this.sec + 120, run: () => this.say('sea:sunk', u, `${u.name} goes down under the boat's gunfire.`, { cls: 'mv', how: 'shelled', ship: 1, from: by }, 'ship_sinking', 'att') });
   }
 
+  // ---- A smart night (ConvoyPlace.smart): both sides fight to a plan ---------------------------------------------
+
+  /** The escorts still afloat. */
+  private guard(): number { let n = 0; for (const e of this.escorts) if (e.doing !== 'lost') n++; return n; }
+
+  /** The boats still in the night or still to come up, fit to attack. */
+  private packFit(): number { let n = 0; for (const b of this.boats) if (b.doing !== 'left' && b.doing !== 'lost' && b.arrive !== Infinity && b.harm < 0.5) n++; return n; }
+
+  /**
+   * How well a captain aims through his periscope tonight, as a share of a salvo's usual chance (a smart night's own
+   * rule; judgment, M): a periscope gathers little light, so in the dark a dived salvo is fired half blind, and only
+   * under a bright moon in clear weather is it as good as one aimed from the bridge. From SCOPE_LEAST on the darkest
+   * night to 1 where an escort's lookouts would see a surfaced boat at SCOPE_VIS. It is what radar costs a pack: driven
+   * under, it shoots worse.
+   */
+  private scopeSight(): number { return clamp(this.ticket.place.light.vis / SCOPE_VIS, SCOPE_LEAST, 1); }
+
+  /** How far a point lies outside the convoy's box of columns (0 inside it). */
+  private offBox(x: number, y: number): number {
+    const dx = Math.max(0, Math.abs(x - this.cx) - this.halfW), dy = Math.max(0, Math.abs(y - this.cy) - this.halfL);
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  /**
+   * How far outside the convoy's box the screen finds a boat on the surface, as the pack reckons it: the ring's
+   * stations and its radar's reach once the pack has learnt of it (hold), else a lookout's sight on this night.
+   */
+  private screenReach(): number { return E.station + (this.radarKnown ? E.radar + 500 : this.ticket.place.light.vis * 1.2 + 300); }
+
+  /**
+   * Whether her captain, left to his own call, attacks submerged: where the pack's plan says so; by his own, once the
+   * pack has learnt that the escorts find boats on the surface from afar (radar). Until then he goes in on the surface,
+   * where he aims best (scopeSight) and is fastest; measured over the practice nights, going under for a bright moon
+   * alone cost the pack ships.
+   */
+  private goesUnder(b: Boat): boolean {
+    void b;
+    const d = this.plans.depth;
+    return d === 'under' || (d === 'captain' && this.radarKnown);
+  }
+
+  /**
+   * Where a boat waits for the pack, or runs to while her tubes are loaded: on the surface out of the screen's reach.
+   * One that will go in submerged waits ahead of the convoy, across the track of the columns on her side; one that
+   * will go in on the surface waits off its bow, on her side.
+   */
+  private gatherAt(b: Boat, reach: number): [number, number] {
+    const front = this.cy + this.halfL;
+    if (this.goesUnder(b)) {
+      // (not yet ahead of the convoy: up its side first, outside the screen's reach, never across its front)
+      const y = front + reach + 300;
+      if (b.u.y < y - 400) return [this.cx + b.side * (this.halfW + reach + 400), y + 600];
+      return [this.cx + b.side * (this.halfW * 0.45 + b.ahead * 1300), y];
+    }
+    return [this.cx + b.side * (this.halfW + reach + 400), front + reach * 0.5 + b.ahead * 1500];
+  }
+
+  /** Where to steer to meet a place that steams with the convoy, at a speed: the place led by the convoy's way over her run to it. */
+  private lead(u: ConvoyUnit, x: number, y: number, speed: number): [number, number, number] {
+    const v = CONVOY.convoy.speed, dx = x - u.x, dy = y - u.y;
+    const a = speed * speed - v * v;
+    if (a <= 1e-6) return [x, y + 1000, speed];
+    const t = (dy * v + Math.sqrt(dy * dy * v * v + a * (dx * dx + dy * dy))) / a;
+    return [x, y + v * Math.min(t, 3600), speed];
+  }
+
+  /**
+   * A boat closing by her captain's own on a smart night. Held by the pack's plan ('together' until the gathered boats are sent in, 'hold'
+   * until the word) she makes for her waiting place and keeps it. Sent in, a captain who attacks submerged runs on the
+   * surface round the screen's reach to a place ahead of the convoy, with a whole salvo loaded (or all she has left),
+   * dives there and lets the columns come down on her: dived she listens for the escorts' screws and edges away from the nearest as she closes, fires from periscope
+   * depth, and never comes up inside the screen's reach. One who attacks on the surface picks the side of the convoy
+   * the pack has seen fewest escorts on, and goes in as on any other night ('surface': boatHelm's own way).
+   * Null: she is no longer closing (gone deep, turned away, fired, or spent).
+   */
+  private closeOwn(b: Boat, heard: number, up: boolean): [number, number, number] | 'surface' | null {
+    const u = b.u, now = this.sec;
+    if (b.tubes === 0 && b.load === 0) { this.leave(b, 'spent'); return null; }
+    const under = this.goesUnder(b);
+    if (under && b.tubes < Math.min(B.salvo, b.tubes + b.load)) { b.doing = 'away'; b.wait = false; b.until = Math.min(b.until, now); return null; }
+    if (b.dive !== 'surfaced') { const hunt = this.hunted(b); if (hunt) { b.wait = false; this.goDeep(b, hunt); return null; } }
+    const holds = this.plans.pack !== 'will' && !b.sent;
+    if (!holds && !under) { b.wait = false; this.pickSide(b); return 'surface'; }
+    const reach = this.screenReach(), off = this.offBox(u.x, u.y);
+    const [gx, gy] = this.gatherAt(b, reach);
+    const away = dist(u.x, u.y, gx, gy);
+    // (a rise held for her look round is hers to take or leave from here: the page says nothing of it)
+    b.rise = null;
+    if (b.dive !== 'surfaced') {
+      const across = this.acrossTrack(b);
+      if (!holds && across.reach) {
+        // Sent in and dived: across the track of the ship she can reach soonest, edging away from the nearest screws she hears.
+        b.wait = false;
+        let x = across.x, y = across.y;
+        const near = this.nearestEscort(u.x, u.y);
+        if (near && near.holds !== u.id) {
+          const d = dist(near.u.x, near.u.y, u.x, u.y);
+          if (d < HEARS) {
+            // (to the side of her course the escort is not on, the harder the nearer it is)
+            const hx = x - u.x, hy = y - u.y, h = Math.max(1, Math.sqrt(hx * hx + hy * hy));
+            const side = (near.u.x - u.x) * (hy / h) - (near.u.y - u.y) * (hx / h) >= 0 ? -1 : 1;
+            const push = EDGE * (1 - d / HEARS);
+            x += (hy / h) * side * push; y += (-hx / h) * side * push;
+          }
+        }
+        if (off <= B.fireAt + 300 && b.tubes > 0 && this.atScope(b)) {
+          const m = this.targetFor(b);
+          if (m && dist(u.x, u.y, m.x, m.y) <= B.fireAt) { this.fire(b, m); return null; }
+        }
+        return [x, y, B.dived];
+      }
+      // Dived and held back, or unable to get in from here: out of the screen's reach below, and up there to run round on the surface.
+      if (off > reach) { if (this.free(b, heard)) this.setDive(b, 'surfaced', 'attack'); return this.lead(u, gx, gy, B.dived); }
+      b.wait = false;
+      return [u.x + b.side * 1000, u.y + (u.y > this.cy ? 600 : -600), B.dived];
+    }
+    // On the surface: to her place out of the screen's reach.
+    const there = away < 1500 && off > reach - 300;
+    if (holds) {
+      b.wait = there;
+      if (there && this.waitFrom < 0) this.waitFrom = now;
+      return this.lead(u, gx, gy, up ? (away > 2500 ? B.surfaced : B.cruise) : B.dived);
+    }
+    b.wait = false;
+    // (sent in: down at her place ahead of the convoy; or at once where she is inside the screen's reach and can get in from there)
+    if ((there && u.y >= this.cy + this.halfL + reach) || (off < reach - 300 && this.acrossTrack(b).reach)) { this.setDive(b, 'periscope', 'attack'); return [gx, gy, B.dived]; }
+    return this.lead(u, gx, gy, up ? (away > 2500 ? B.surfaced : B.cruise) : B.dived);
+  }
+
+  /**
+   * A captain going in on the surface looks, every PICK seconds while he is still far off, at which side of the convoy
+   * and how far along it to go in: where the escorts the pack has in sight leave most room, and not so far round that
+   * the run costs more than the room is worth.
+   */
+  private pickSide(b: Boat): void {
+    const now = this.sec;
+    if (now < b.pickAt) return;
+    b.pickAt = now + PICK;
+    const seen: ConvoyUnit[] = [];
+    for (const id of this.known.att) { const e = this.byId.get(id); if (e && e.kind === 'dd' && live(e)) seen.push(e); }
+    if (!seen.length) return;
+    const u = b.u, side0 = b.side, ahead0 = b.ahead;
+    const [x0, y0] = this.station(b);
+    if (dist(u.x, u.y, x0, y0) < 2500) return;
+    let best = -Infinity, bs = side0, ba = ahead0;
+    for (const side of [side0, -side0]) for (const ahead of [ahead0, -0.6, 0, 0.6]) {
+      b.side = side; b.ahead = ahead;
+      const [x, y] = this.station(b);
+      let clear = 5000;
+      for (const e of seen) { const d = dist(e.x, e.y, x, y); if (d < clear) clear = d; }
+      const score = clear - dist(u.x, u.y, x, y) * 0.12 + (side === side0 && ahead === ahead0 ? 400 : 0);
+      if (score > best + 1e-6) { best = score; bs = side; ba = ahead; }
+    }
+    b.side = bs; b.ahead = ba;
+  }
+
+  /** The most escorts her side's plan lets away from the screen at once. */
+  private mostAway(): number { return Math.ceil(AWAY[this.plans.screen] * this.guard()); }
+
+  /** How long a hunt runs before she gives it up for the screen: the close escort's or the trained group's, and on a smart night her side's plan's for a hunt of her own. */
+  private huntCapOf(e: Escort): number {
+    const cap = e.kit.groups ? E.groupFor : E.huntFor;
+    if (!this.wit.def || e.order !== null) return cap;
+    return this.plans.screen === 'close' ? Math.min(cap, CLOSE_FOR) : this.plans.screen === 'hard' && !e.kit.groups ? cap * 2 : cap;
+  }
+
+  /**
+   * Whether an escort on the screen that holds a boat leaves it to hunt her, by her side's plan (the staff's escorts
+   * and the player's own alike): not while she keeps a station she was ordered back to; a screen kept close only for a
+   * boat near its ring. A boat within NEAR of the convoy's edge, or ahead of it in the path of its columns, will have
+   * her shot unless she is put down, and the escort that holds her goes for her whoever else is away, up to AWAY_NEAR
+   * of the screen. Farther out, one escort hunts a boat (two where the
+   * group is trained for it or the screen hunts to the kill), while fewer are away than the plan lets go.
+   */
+  private wantsHunt(e: Escort): boolean {
+    const b = this.boatOf.get(e.holds);
+    if (!b || this.sec < e.stay) return false;
+    const plan = this.plans.screen, away = this.awayCount();
+    const off = this.offBox(b.u.x, b.u.y);
+    // (unless her screen hunts to the kill: not a boat under and left ASTERN of the convoy. Dived she cannot catch it
+    // up, and on the surface she would be seen coming: the convoy's safe passage is the job)
+    if (plan !== 'hard' && !e.kit.groups && b.dive !== 'surfaced' && b.u.y < this.cy - this.halfL - ASTERN) return false;
+    // (so does one that holds a boat ahead of the convoy, in the path of its columns: left alone she will have her shot)
+    const front = this.cy + this.halfL;
+    const inPath = b.u.y > front && b.u.y - front < PATH && Math.abs(b.u.x - this.cx) < this.halfW + B.fireAt;
+    if (off <= NEAR || inPath) return e.u.extra.ships > 1 || away < Math.max(this.mostAway(), Math.ceil(AWAY_NEAR * this.guard()));
+    if (plan === 'close' && off > E.station + CLOSE_OUT) return false;
+    let on = 0;
+    for (const o of this.escorts) if (o !== e && o.doing !== 'lost' && HUNTING.has(o.doing) && (o.prey === b.u.id || o.chase === b.u.id)) on++;
+    if (on >= (plan === 'hard' || e.kit.groups ? 2 : 1)) return false;
+    return e.u.extra.ships > 1 || away < this.mostAway();
+  }
+
+  /** The boats in the order an escort looks for them: on a hunt, the boat it is after first. */
+  private quarryFirst(e: Escort): Boat[] {
+    const id = HUNTING.has(e.doing) ? (e.prey >= 0 ? e.prey : e.chase) : -1;
+    const q = id >= 0 ? this.boatOf.get(id) : undefined;
+    return q ? [q, ...this.boats.filter((b) => b !== q)] : this.boats;
+  }
+
+  /**
+   * Once every THINK seconds: each staff looks at its side's plan (the computer's side always; the player's until he
+   * gives a plan of his own), the gathered pack is sent in when it is time, the screen's stations are shared out again
+   * among the escorts on it, and a hunt gone cold is called back where more are away than the plan lets go.
+   */
+  private think(): void {
+    const now = this.sec;
+    for (const side of ['att', 'def'] as const) if (this.wit[side] && (this.ai[side] || this.planBy[side] === 'staff')) this.staffPlans(side);
+    if (this.wit.att && this.plans.pack === 'together') {
+      const there = this.boats.filter((b) => b.wait && b.doing === 'close' && b.order === null && !b.sent);
+      if (there.length) {
+        // (enough boats in place to split the screen, or the first has waited long enough, or the night is running out)
+        const need = Math.min(this.packFit(), GATHER_MOST, Math.max(2, Math.ceil(this.guard() / 2) + 1));
+        if (there.length >= need || (this.waitFrom >= 0 && now - this.waitFrom >= GATHER_FOR) || this.limit - now < 2 * GATHER_FOR) this.strike(there);
+      } else this.waitFrom = -1;
+    }
+    if (!this.wit.def) return;
+    this.respace();
+    const over = this.awayCount() - this.mostAway();
+    if (over > 0) {
+      const cold = this.escorts.filter((e) => e.order === null && HUNTING.has(e.doing) && e.holds < 0 && now - e.seenAt > 300).sort((a, c) => a.seenAt - c.seenAt || a.u.id - c.u.id);
+      for (let k = 0; k < cold.length && k < over; k++) this.goBack(cold[k], true);
+    }
+  }
+
+  /**
+   * A staff's plan for its side, by what it meets. The pack gathers and goes in together where the screen can stop
+   * boats that come one at a time: once it has learnt of the escorts' radar, or where the escorts are as many as the
+   * boats; else each boat goes in as she is ready. Its captains pick their own depth. The screen hunts to the kill
+   * where its ships are trained in groups and there are enough of them to keep a ring; a small one stays close; else
+   * it is balanced.
+   */
+  private staffPlans(side: Side): void {
+    if (side === 'att') {
+      const want = this.packFit() >= 2 && (this.radarKnown || this.guard() >= this.packFit()) ? 'together' : 'will';
+      this.plans.depth = 'captain';
+      this.setPack(want, false);
+      return;
+    }
+    const guard = this.guard();
+    this.plans.screen = guard <= 3 ? 'close' : guard >= 6 && this.escorts.some((e) => e.doing !== 'lost' && e.kit.groups) ? 'hard' : 'balanced';
+  }
+
+  /** The pack's way in changes: under a plan that gathers, boats already inside the screen's reach go on in (all of them hold off where 'all'), the rest make for their waiting places. */
+  private setPack(want: ConvoyPlan['pack'], all: boolean): void {
+    if (want === this.plans.pack) return;
+    this.plans.pack = want;
+    if (want === 'will') return;
+    const reach = this.screenReach();
+    for (const b of this.boats) b.sent = !all && b.doing === 'close' && this.offBox(b.u.x, b.u.y) < reach;
+  }
+
+  /** The gathered boats are sent in together, and their side told. */
+  private strike(there: Boat[]): void {
+    for (const b of there) { b.sent = true; b.wait = false; }
+    this.strikeAt = this.sec;
+    this.waitFrom = -1;
+    const names = namesOf(there.map((b) => b.u.name));
+    this.events.push({ t: this.sec, what: 'sea:plan', unit: there[0].u.id, side: 'att', text: there.length === 1 ? `${names} goes in alone: no other boat has come up in time.` : `${names} go in together.`, extra: { strike: there.map((b) => b.u.id) } });
+  }
+
+  /**
+   * The screen's stations shared out again among the escorts on it (or on their way back to it) whenever one leaves or
+   * returns, or its lean changes: evenly round the ring, turned so that its ships move least, so that no gap stays open
+   * where a hunter left. Where most boats have lately come from ahead of the convoy (submerged, to let the columns come
+   * down on them) and four escorts or more are on the screen, it leans forward: nearly half of them in a line across
+   * the convoy's front, close enough for their sonars to overlap, the rest round its sides and stern.
+   */
+  private respace(): void {
+    this.metAhead *= FADE; this.metElse *= FADE;
+    const here = this.escorts.filter((e) => e.doing === 'screen' || e.doing === 'back');
+    const m = here.length;
+    const lean = m >= 4 && this.metAhead >= 1.5 && this.metAhead > this.metElse;
+    const key = `${lean ? 'f' : 'r'}${here.map((e) => e.u.id).join(',')}`;
+    if (key === this.screenKey) return;
+    this.screenKey = key;
+    if (!m) return;
+    const rx = this.halfW + E.station, ry = this.halfL + E.station;
+    if (lean) {
+      const front = Math.max(2, Math.min(m - 2, Math.round(m * 0.45)));
+      // (the ships nearest the bow take the line, west to east; the rest keep their order round the stern)
+      const byBow = here.slice().sort((a, c) => Math.abs(turn(0, a.th)) - Math.abs(turn(0, c.th)) || a.u.id - c.u.id);
+      const line = byBow.slice(0, front).sort((a, c) => Math.sin(a.th) - Math.sin(c.th) || a.u.id - c.u.id);
+      const rest = byBow.slice(front).sort((a, c) => ((a.th % TAU) + TAU) % TAU - ((c.th % TAU) + TAU) % TAU || a.u.id - c.u.id);
+      line.forEach((e, i) => { e.sx = this.halfW * ((2 * i + 1) / front - 1); e.sy = ry; });
+      rest.forEach((e, j) => { const th = (80 + (200 * (j + 0.5)) / rest.length) * (Math.PI / 180); e.sx = Math.sin(th) * rx; e.sy = Math.cos(th) * ry; });
+      return;
+    }
+    here.sort((a, c) => a.th - c.th || a.u.id - c.u.id);
+    let best = Infinity, phi = 0;
+    for (let j = 0; j < m; j++) {
+      const f = here[j].th - (TAU * j) / m;
+      let cost = 0;
+      for (let i = 0; i < m; i++) cost += Math.abs(turn(here[i].th, f + (TAU * i) / m));
+      if (cost < best - 1e-9) { best = cost; phi = f; }
+    }
+    here.forEach((e, i) => { const th = phi + (TAU * i) / m; e.sx = Math.sin(th) * rx; e.sy = Math.cos(th) * ry; });
+  }
+
+  /** A side's plan as its own picture shows it. */
+  private planView(as: Side): ConvoyPlanView {
+    const by = this.ai[as] ? 'staff' : this.planBy[as];
+    if (as === 'att') {
+      let waiting = 0, coming = 0;
+      for (const b of this.boats) { if (b.wait && b.doing === 'close') waiting++; if (b.doing === 'out' && b.arrive !== Infinity) coming++; }
+      return { pack: this.plans.pack, depth: this.plans.depth, by, waiting, coming, radar: this.radarKnown, ...(this.strikeAt >= 0 ? { strike: this.strikeAt } : {}) };
+    }
+    return { screen: this.plans.screen, by, away: this.awayCount(), most: this.mostAway() };
+  }
+
+  /**
+   * The player's standing plan for his whole side (a smart night): the pack's way in and its captains' depth, or the
+   * screen's leash; 'go' sends in every boat that is waiting, now; 'staff' hands the plan back to his staff. Answered
+   * on his page in plain words. It stands until he changes it; an order to one piece still overrides it for her.
+   */
+  private orderPlan(c: Extract<ConvoyCommand, { do: 'convoy:plan' }>, by: Side): boolean {
+    const tell = (ok: boolean, text: string): boolean => { this.events.push({ t: this.sec, what: 'sea:order', side: by, text, extra: { ok, do: 'convoy:plan', ...(ok ? { plan: this.planView(by) } : {}) } }); return ok; };
+    if (!this.wit[by]) return tell(false, 'Standing plans are not in use tonight: order each ship herself.');
+    const said: string[] = [];
+    if (c.staff) {
+      this.planBy[by] = 'staff';
+      this.staffPlans(by);
+      return tell(true, by === 'att' ? 'The pack\'s plan is your staff\'s again: it changes as the night does.' : 'The screen\'s plan is your staff\'s again: it changes as the night does.');
+    }
+    if (by === 'att') {
+      if (c.pack === 'will' || c.pack === 'together' || c.pack === 'hold') { this.setPack(c.pack, c.pack === 'hold'); if (c.pack === 'hold') for (const b of this.boats) b.sent = false; said.push(PACK_WORDS[c.pack]); }
+      if (c.depth === 'captain' || c.depth === 'surface' || c.depth === 'under') { this.plans.depth = c.depth; said.push(DEPTH_WORDS[c.depth]); }
+      if (c.go) {
+        const there = this.boats.filter((b) => b.doing === 'close' && b.order === null && !b.sent && this.plans.pack !== 'will');
+        if (there.length) { this.planBy.att = 'player'; this.strike(there); if (!said.length) return true; }
+        else if (!said.length) return tell(false, this.plans.pack === 'will' ? 'No boat is being held back: the pack attacks at will.' : 'No boat is waiting to go in.');
+      }
+    } else if (c.screen === 'close' || c.screen === 'balanced' || c.screen === 'hard') { this.plans.screen = c.screen; said.push(SCREEN_WORDS[c.screen]); }
+    if (!said.length) return tell(false, 'That plan is not your side\'s to give.');
+    this.planBy[by] = 'player';
+    return tell(true, said.join(' '));
+  }
+
   // ---- Contacts -----------------------------------------------------------------------------------------------------
 
   /** The first escort that holds a boat now, or -1. */
@@ -1410,7 +1864,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         this.hold(e, b, kind, d, false);
         continue;
       }
-      for (const b of this.boats) {
+      // (a smart night: a hunter looks first for the boat her hunt is after, so that it is not another's by the list's order)
+      for (const b of this.wit.def ? this.quarryFirst(e) : this.boats) {
         if (b.doing === 'out' || b.doing === 'left' || b.doing === 'lost') continue;
         const d = dist(u.x, u.y, b.u.x, b.u.y);
         if (d > Math.max(E.radar, vis * 2, E.asdic)) continue;
@@ -1465,12 +1920,26 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     const hunted = this.escorts.some((o) => o.prey === b.u.id && HUNTING.has(o.doing));
     // (news in the second her loss is to be told: the loss first, then the contact)
     if (news) { this.losing.get(b.u.id)?.(); this.reported.add(b.u.id); }
+    // (a smart night: where the screen first meets each boat, ahead of the convoy's front or elsewhere, respace)
+    // (only a boat going in counts: one found ahead of the convoy, dived or inside the ring, or one found on the surface
+    // inside the ring elsewhere; a boat on the surface far out, or dived abeam or astern where she cannot get in, tells
+    // nothing of where the pack attacks from)
+    if (this.wit.def && news) {
+      const inside = this.offBox(b.u.x, b.u.y) <= E.station + 600;
+      if (b.u.y > this.cy + this.halfL + 300 && Math.abs(b.u.x - this.cx) < this.halfW + E.station) { if (kind === 'asdic' || inside) this.metAhead++; }
+      else if (kind !== 'asdic' && inside) this.metElse++;
+    }
     if (HUNTING.has(e.doing)) e.prey = b.u.id;
     e.holds = b.u.id;
     e.echo = { on: b.u.id, kind, range: Math.round(d), bearing: br, err };
     e.seenAt = now;
     e.dx = b.u.x; e.dy = b.u.y;
     if (e.chase === b.u.id) e.chase = -1;
+    // (a smart night: a boat found on the surface from beyond any lookout's sight tells the pack the escorts have radar)
+    if (this.wit.att && gained && kind === 'radar' && !this.radarKnown && d > this.ticket.place.light.vis) {
+      this.radarKnown = true;
+      this.events.push({ t: now, what: 'sea:plan', unit: b.u.id, side: 'att', text: `${b.u.name} is found on the surface from beyond any lookout's sight: the escorts have radar.${this.plans.depth === 'captain' ? ' From now on each captain left to his own call attacks submerged.' : ''}`, extra: { radar: true } });
+    }
     this.known.def.add(b.u.id);
     this.heldAt.set(b.u.id, now);
     this.spots.def.set(b.u.id, { id: b.u.id, name: b.u.name, cls: 'ss', x: Math.round(b.u.x), y: Math.round(b.u.y), t: now, dive: b.dive, kind });
@@ -1528,6 +1997,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
       }
     }
     if (gone) this.known.def.delete(on);
+    // (a smart night: a run on a boat still far off stays a run, at full speed to where she was last held, and the search begins there)
+    if (this.wit.def && e.doing === 'run' && real && dist(e.u.x, e.u.y, e.dx, e.dy) > 600) return;
     if (e.doing === 'attack' || e.doing === 'open' || e.doing === 'run') e.doing = 'search';
   }
 
@@ -1596,6 +2067,53 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     if (cue) e.cue = cue;
     if (x !== undefined && y !== undefined) { e.x = x; e.y = y; }
     this.events.push(e);
+    this.noteScene(e, u);
+  }
+
+  /** Marks a moment the 3D game's clock slows for, for each side that is told of it (tempo; the night never reads it). */
+  private noteScene(e: FieldEvent, u: ConvoyUnit): void {
+    let hold = SCENE_FOR[e.what] ?? (e.what === 'sea:dive' && (e.extra as { why?: string }).why === 'forced' ? SCENE_FORCED : 0);
+    if (!hold) return;
+    const on = e.what === 'sea:depthCharge' ? this.boatOf.get((e.extra as { on?: number }).on ?? -1) : undefined;
+    // (a long hunt drops pattern after pattern: its first few are watched, the rest pass at the hunt's own pace)
+    if (on && (this.escortOf.get(u.id)?.attacks ?? 0) >= SCENE_PATTERNS) return;
+    const both = e.what === 'sea:torpedoHit' || e.what === 'sea:sunk';
+    for (const s of ['att', 'def'] as const) if (both || e.side === s || u.side === s || on?.u.side === s) this.sceneTo[s] = Math.max(this.sceneTo[s], this.sec + hold);
+  }
+
+  /**
+   * The night's pace for a side's player, as the 3D game's clock reads it (looks only; the night is the same at any
+   * pace): 'scene' while something he would watch is happening (a salvo fired, a hit, a ship going down, a pattern
+   * dropped, guns firing, a boat forced up), 'run' while torpedoes he knows of are running (his own, or those of a
+   * boat his escorts hold), 'tense' while it is building (his escorts hunting or holding a contact, a boat he knows
+   * of near the columns; his boats going in or held by an escort), 'quiet' otherwise: the hours of the night that
+   * pass in seconds.
+   */
+  tempo(as: Side): ConvoyTempo {
+    if (this.over || this.sec < this.sceneTo[as]) return 'scene';
+    if (this.torps.some((t) => as === 'att' || this.known.def.has(t.by))) return 'run';
+    const near = E.station + 1500;
+    for (const b of this.boats) {
+      if (b.doing === 'out' || b.doing === 'left' || b.doing === 'lost') continue;
+      if (as === 'def' ? this.known.def.has(b.u.id) && this.offBox(b.u.x, b.u.y) < near : (!b.wait && this.offBox(b.u.x, b.u.y) < near) || this.firstHeard(b) >= 0) return 'tense';
+    }
+    if (as === 'def') for (const e of this.escorts) if (e.doing !== 'lost' && (HUNTING.has(e.doing) || e.holds >= 0)) return 'tense';
+    return 'quiet';
+  }
+
+  /** The middle of the convoy's columns now, its course (north) and speed: for the 3D game's camera and sea to keep with it. */
+  get centre(): { x: number; y: number; halfW: number; halfL: number; speed: number } { return { x: this.cx, y: this.cy, halfW: this.halfW, halfL: this.halfL, speed: CONVOY.convoy.speed }; }
+
+  /**
+   * What a side's order desk reads of its own pieces beyond the view (desk.ts): a boat's torpedoes below and the
+   * seconds until her tubes are loaded again; the seconds until an escort can fire star shell again, and for how long
+   * an escort ordered back keeps her station.
+   */
+  deskOf(as: Side): Record<number, { load?: number; reloadIn?: number; shellIn?: number; stayFor?: number }> {
+    const out: Record<number, { load?: number; reloadIn?: number; shellIn?: number; stayFor?: number }> = {};
+    if (as === 'att') for (const b of this.boats) out[b.u.id] = { load: b.load, ...(b.reloadAt !== Infinity ? { reloadIn: Math.max(0, Math.round(b.reloadAt - this.sec)) } : {}) };
+    else for (const e of this.escorts) out[e.u.id] = { shellIn: Math.max(0, Math.round(e.nextShell - this.sec)), ...(e.stay > this.sec ? { stayFor: Math.round(e.stay - this.sec) } : {}) };
+    return out;
   }
 
   /** What the scene reads off each piece each view (a boat's depth and hunters, an escort's echo and hunt), and what the page reads of what each is about. */
@@ -1624,19 +2142,24 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         : b.order === 'dive' && b.dive === 'deep' ? Math.max(b.lastHeard + E.lostFor, b.until) : undefined;
       // (forced up too badly hurt to save: her crew will give her up, whatever they try first)
       x.doomed = (b.doing === 'up' || b.doing === 'gun') && b.doomed ? true : undefined;
+      if (this.wit.att) {
+        x.wait = b.wait && b.doing === 'close' ? true : undefined;
+        // (on her way to where the pack gathers, held by its plan: not going in yet)
+        x.join = !b.wait && !b.sent && b.doing === 'close' && b.order === null && this.plans.pack !== 'will' ? true : undefined;
+      }
       if (b.doing === 'up' || b.doing === 'gun') b.u.act = 'idle';
     }
     for (const e of this.escorts) {
       const x = e.u.extra;
       x.echo = e.echo ?? undefined;
       x.huntPhase = e.doing === 'search' ? 'search' : e.doing === 'run' || e.doing === 'attack' ? (e.echo && e.echo.kind === 'asdic' && e.echo.range <= E.blind ? 'blind' : 'run') : e.doing === 'open' ? 'open' : undefined;
-      x.huntUntil = x.huntPhase ? e.huntFrom + (e.kit.groups ? E.groupFor : E.huntFor) : undefined;
+      x.huntUntil = x.huntPhase ? e.huntFrom + this.huntCapOf(e) : undefined;
       x.doing = e.doing; x.chase = e.chase >= 0 ? e.chase : undefined; x.prey = e.prey >= 0 ? e.prey : undefined; x.order = e.order ?? undefined;
       // (where she makes for and holds nothing to steer by: the spot given, the wreck, where her hunt last knew the boat)
       x.goal = e.doing === 'move' || e.doing === 'rescue' ? { x: Math.round(e.tx), y: Math.round(e.ty) }
         : e.holds < 0 && (e.doing === 'run' || e.doing === 'search') ? { x: Math.round(e.dx), y: Math.round(e.dy) } : undefined;
       // (the second she gives up and goes back to the screen, as escortHelm has it: her hunt's time, or a search's without contact)
-      const cap = e.kit.groups ? E.groupFor : E.huntFor;
+      const cap = this.huntCapOf(e);
       x.giveUp = HUNTING.has(e.doing) ? e.huntFrom + cap : undefined;
       // (a search gives up after its quarter hour without contact only while she holds nothing: holding the boat, the clock is her hunt's own)
       if (e.doing === 'search' && e.holds < 0 && x.giveUp !== undefined) x.giveUp = Math.min(x.giveUp as number, e.seenAt + E.lostFor);
@@ -1654,6 +2177,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
     if (this.over) return false;
     if (c.do === 'auto') { this.ai[c.side] = c.on; return true; }
     if (c.do === 'dice') { this.handToStaff(); return true; }
+    if (c.do === 'convoy:plan') return this.orderPlan(c, by);
     const units = 'units' in c && Array.isArray(c.units) ? (c.units as number[]) : [];
     const replies: Reply[] = [];
     for (const id of units) {
@@ -1723,6 +2247,8 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
       case 'convoy:screen': case 'hold': {
         const was = this.letGo(e);
         this.goBack(e);
+        // (a smart night: ordered back, she keeps her station a quarter of an hour before she hunts by her side's plan again)
+        if (this.wit.def) { e.stay = this.sec + STAY; return { ok: true, u, does: [`${was}goes back to its station round the convoy, and keeps it for a quarter of an hour`, `${was}go back to their stations round the convoy, and keep them for a quarter of an hour`] }; }
         return { ok: true, u, does: [`${was}goes back to its station round the convoy`, `${was}go back to their stations round the convoy`] };
       }
       case 'convoy:rescue': {
@@ -1745,6 +2271,18 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         if (e.holds >= 0) this.drop(e, 'left');
         e.doing = 'move'; e.order = 'move'; e.tx = c.x; e.ty = c.y; e.chase = -1; e.prey = -1;
         return { ok: true, u, does: [`${was}steams to the spot to search there`, `${was}steam to the spot to search there`] };
+      }
+      case 'convoy:free': {
+        // Handed back to the screen's plan (a smart night): a hunt he ordered goes on as the plan's own, with its
+        // leash; from anything else she goes back to her station, and hunts by the plan from there at once.
+        if (!this.wit.def) return no('follow a standing plan: none is in use tonight');
+        const stood = e.stay > this.sec;
+        e.stay = 0;
+        if (e.order === null) return { ok: true, u, says: stood ? `${u.name} is free to hunt by the screen's plan again.` : `${u.name} follows the screen's plan already.` };
+        if (e.order === 'hunt' && HUNTING.has(e.doing)) { e.order = null; return { ok: true, u, does: ['hunts on by the screen\'s plan', 'hunt on by the screen\'s plan'] }; }
+        const was = this.letGo(e);
+        this.goBack(e);
+        return { ok: true, u, does: [`${was}goes back to its station, and follows the screen's plan`, `${was}go back to their stations, and follow the screen's plan`] };
       }
       default: return { ok: false, u };
     }
@@ -1840,6 +2378,16 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
         if (up) return hurt('leave the night');
         this.leave(b, 'ordered');
         return { ok: true, u };
+      }
+      case 'convoy:free': {
+        // Handed back to her captain: he fights her from where she is, by the pack's plan on a smart night (waiting
+        // for the pack again where it gathers). Down on an order, she stays down as on a dive of his own, and comes
+        // up when nothing hears her.
+        if (b.order === null) return { ok: true, u, says: `${u.name} is her captain's to fight already.` };
+        const down = b.order === 'dive' || b.order === 'deep' || b.order === 'evade';
+        b.order = null; b.target = -1; b.rise = null; b.sent = false; b.wait = false;
+        if (!up && !down) b.doing = b.tubes > 0 ? 'close' : 'away';
+        return { ok: true, u, does: ['is her captain\'s to fight again', 'are their captains\' to fight again'] };
       }
       default: return { ok: false, u };
     }
@@ -1987,6 +2535,7 @@ export class ConvoySim implements BattleSim<ConvoyUnit> {
       events: told,
       zones: as === undefined ? this.zones.slice() : this.zones.filter((z) => z.side === as || z.kind === 'oil' || z.kind === 'starshell'),
       ai: { ...this.ai }, over: this.over, contact: this.contactAt, lastSeen, pack: this.boats.length,
+      ...(as !== undefined && this.wit[as] ? { standing: this.planView(as) } : {}),
     };
   }
 }

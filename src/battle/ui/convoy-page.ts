@@ -749,7 +749,7 @@ function order(c: ConvoyCommand | { do: 'move'; units: number[]; x: number; y: n
   // order sent the last boat home and the night ended with it)
   take();
   if (S.screen !== 'night') return;
-  if (follow) { const u = picked().find((p) => c.units.includes(p.id)); if (u) { S.cam.follow = u.id; S.cam.fit = false; S.cam.byOrder = true; S.cam.glide = undefined; } }
+  if (follow && 'units' in c) { const u = picked().find((p) => c.units.includes(p.id)); if (u) { S.cam.follow = u.id; S.cam.fit = false; S.cam.byOrder = true; S.cam.glide = undefined; } }
   paintOrders(true);
   paintBar();
 }

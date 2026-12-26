@@ -573,6 +573,10 @@ import { SeaSim, type SeaLosses } from '../../../src/battle/sea/sim';
 import { SEA_CLASSES, type SeaShips, type SeaTicket, type SeaUnit } from '../../../src/battle/sea/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { kitLook, pressedOn } from '../../../src/campaign/pressed';
+// (A convoy's night, Rules/convoy-bridge.ts: the wolf pack and convoy field on this clock, at the night's own pace.)
+import { NIGHT_FIELD, nightCommand, nightField, nightHead, nightOpen, nightOver, nightPace, nightTick, nightView, type NightDesk } from '../../../src/battle/convoy/desk';
+import { ConvoySim } from '../../../src/battle/convoy/sim';
+import type { ConvoyCommand, ConvoyTempo, ConvoyTicket, ConvoyView } from '../../../src/battle/convoy/types';
 
 export interface BattleHooks {
   game: () => Game;
@@ -597,6 +601,8 @@ interface Session {
   band?: { lo: number; hi: number };
   /** A fleet action's desk as last told: once the action is over its odds keep the figure they last showed (b476). */
   desk?: SeaDesk;
+  /** A convoy's night (convoyStartOn): its own clock, the scene's field and the staff's nights (src/battle/convoy/desk.ts). */
+  night?: NightDesk;
 }
 
 /** An air group's loop: its engines while it flies, nothing on the ground or once it is gone. */
@@ -704,6 +710,8 @@ function skyOut(a: AirSim, me: Side): Record<string, unknown> {
 }
 
 function viewOut(s: Session, v: BattleView): Record<string, unknown> {
+  // (a convoy's night is told whole by its own desk, in a recorded night's names)
+  if (s.night && s.sim instanceof ConvoySim) return nightView(s.night, s.sim, s.me, s.clock.speed, v as ConvoyView);
   const land = s.sim instanceof LandBattle ? s.sim : null;
   return {
     ...(s.sim instanceof AirSim ? { sky: skyOut(s.sim, s.me) } : {}),
@@ -1027,6 +1035,8 @@ export function battleCalls(h: BattleHooks) {
     },
     battleTick(seconds: number) {
       const ses = need();
+      // (a convoy's night runs at its own pace: its hours pass in seconds, and what he would watch in real time)
+      if (ses.night && ses.sim instanceof ConvoySim) { nightTick(ses.night, ses.sim, ses.me, ses.clock.speed, seconds); return viewOut(ses, ses.sim.view(ses.me)); }
       const met = (ses.sim as Partial<LandBattle>).contactAt;
       const sp = ses.clock.speed;
       ses.clock.rush = met === null && !ses.byHand && sp > 0 && sp < RUSH ? RUSH / sp : 1;
@@ -1045,6 +1055,8 @@ export function battleCalls(h: BattleHooks) {
     },
     battleOrder(c: Command) {
       const ses = need();
+      // (a convoy's night takes its orders' places on the scene's field, and a hand-over once its staff has counted)
+      if (ses.night && ses.sim instanceof ConvoySim) return { ok: nightCommand(ses.night, ses.sim, ses.me, c) };
       return { ok: ses.sim.command(c, ses.me) };
     },
     battleView() {
@@ -1076,6 +1088,8 @@ export function battleCalls(h: BattleHooks) {
     battleEnd() {
       const ses = need();
       if (!ses.sim.over) return null;
+      // (a convoy's night is over once its staff has counted its own nights, a few pictures after dawn at the most)
+      if (ses.night && ses.sim instanceof ConvoySim && !nightOver(ses.night, ses.sim)) return null;
       if (ses.settled === undefined) ses.settled = ses.settle(ses.sim.over) ?? null;
       const out = ses.settled;
       s = null;
@@ -1123,6 +1137,28 @@ export function battleCalls(h: BattleHooks) {
      */
     seaStartOn(ticket: SeaTicket, P: FieldLook, settle: (r: FieldResult, me: Side) => object) {
       return seaBegin(ticket, P, (r) => ({ ...seaBooked(r), ...settle(r, ticket.att.human ? 'att' : 'def') }));
+    },
+    /**
+     * A convoy's night (release 2, Rules/convoy-bridge.ts): the wolf pack and convoy field opened on this clock from its
+     * ticket, his side the one the ticket gives him. 'settle' takes the night once it is over, and what it answers is
+     * battleEnd's answer. It opens paused, as every battle does; from then TC.battleTick runs it at the night's own pace.
+     */
+    convoyStartOn(ticket: ConvoyTicket, o: { inCampaign?: boolean; open?: boolean }, settle: (sim: ConvoySim, night: NightDesk, me: Side) => object) {
+      const sim = new ConvoySim(ticket), night = nightOpen(sim, o);
+      const ses = begin(sim, () => settle(sim, night, ses.me));
+      ses.night = night;
+      return {
+        field: { size: NIGHT_FIELD.size, edge: NIGHT_FIELD.edge, zoneName: ticket.place.seaName, convoy: true as const, ...(ticket.place.smart ? { smart: true as const } : {}) },
+        head: nightHead(ticket, ses.me, night), look: nightField(ticket, sim, night, ses.me), view: viewOut(ses, sim.view(ses.me)),
+      };
+    },
+    /** An order to the night that is open (TC.convoyOrder): false where none is. */
+    convoyOrder(c: ConvoyCommand) {
+      return { ok: !!s && !!s.night && nightCommand(s.night, s.sim as ConvoySim, s.me, c) };
+    },
+    /** The open night's pace, changed where 'to' says (TC.convoyPace): null where none is open. */
+    convoyPace(to?: Partial<Record<ConvoyTempo, number>>) {
+      return s && s.night ? { pace: nightPace(s.night, to && typeof to === 'object' ? to : undefined) } : null;
     },
     airKinds(kinds?: string[]) {
       return { kinds: flyKinds(Array.isArray(kinds) ? kinds.map(String) : undefined) };
