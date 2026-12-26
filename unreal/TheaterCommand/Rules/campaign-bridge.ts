@@ -252,7 +252,7 @@ import { foldFloods } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
-import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
+import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, fleetsLaidUp, laidUpRow, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
@@ -9650,11 +9650,13 @@ function todoRows(s: Game): TodoRow[] {
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
   // (The playtest of 25 December 2026, on the mended OIL page: a fleet he sent into harbour from that page is not asked about while the oil is short.)
   try {
-    const short = s.fleets.some((f) => f.nat === me.id && laidUp(s, f)) && dryOf(pictureStores(s), 'oil') > 0;
+    // (Nor once it is not: with it in harbour the oil lasts, and at sea it might not. runningdry.ts says when it can sail again.)
     // (screenorder.ts: nor about destroyers on their way to screen another fleet of his, which join it by themselves.)
-    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, (f) => (short && laidUp(s, f)) || !!screenBound(s, f));
+    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, (f) => laidUp(s, f) || !!screenBound(s, f));
     if (row) out.push(row);
   } catch { /* the list stands without the row */ }
+  // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up to save oil, once the depots can bear it at sea again.
+  try { const row = laidUpRow(s, fleetsLaidUp(s, me.id, pictureStores(s))); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
@@ -14791,6 +14793,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok && f
       ? `The ${f.name} makes for harbour at ${f.port}${less >= 0.05 ? ` and burns ${(Math.round(less * 10) / 10).toLocaleString('en-US')} a month less` : ''}. It lies there until you give it another order on its own page${staffRunsDesk(s, 'navy') ? ', or hand it back to your admirals' : ''}.`
       : (f ? fleetWhyId(s, id) : '') || 'That order cannot be given now.';
+    open = 'oil';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'oilsail') {
+    // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up from the OIL page goes back to work: to his
+    // admirals where they run the navy, else to the sea it kept, on the duty it had.
+    const id = Number(part[1]), f = s.fleets.find((x) => x.id === id && x.nat === s.human), staff = staffRunsDesk(s, 'navy');
+    ok = !!f && laidUp(s, f) && (staff ? handBackFleet(s, id) : orderFleet(s, id, f.station, f.duty === 'port' ? 'patrol' : f.duty));
+    note = ok && f ? (staff ? `Your admirals sail the ${f.name} again from next month.` : `The ${f.name} puts to sea again.`) : (f ? fleetWhyId(s, id) : '') || 'That order cannot be given now.';
     open = 'oil';
     return { ok, note, fly, flies, open, view: view() };
   }

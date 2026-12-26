@@ -117,6 +117,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'oil-low', k: '^page:oil$', t: '^OIL RUNS OUT ', key: 'warning', by: 'there', why: '{t}.' },
   { id: 'supplies-out', k: '^page:supplies$', t: 'EMPTY$', key: 'warning', by: 'there', why: '{t}.' },
   { id: 'supplies-low', k: '^page:supplies$', t: '^SUPPLIES RUN OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up to save oil can sail again: no month waits for it, and it is told once.
+  { id: 'laid-up', k: '^page:oil$', t: ' CAN SAIL AGAIN$', key: null, by: 'title', why: '', told: '{t}.' },
   { id: 'stores-year', k: '^page:(oil|supplies)$', t: '', key: null, by: 'title', why: '', told: '{t}, at this rate.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },

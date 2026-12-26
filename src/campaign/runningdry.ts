@@ -14,6 +14,7 @@ import { CIVIC, whyNotCivic } from './buildings';
 import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
 import { burnOf, groundHelps, lately, restingOver } from './groundstaff';
+import { laidSince, laidUp } from './laidup';
 import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
 import { lookAt, whatIf } from './look';
 import { oddsWord } from './seaplan';
@@ -411,6 +412,49 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
     });
   }
   return out.sort((a, b) => (b.now - b.harbour) - (a.now - a.harbour) || a.id - b.id);
+}
+
+/** A fleet of his that lies in harbour because he sent it in to save oil: what it would burn a month more at sea, and whether the depots can bear it there again. */
+export interface FleetLaidUp { id: number; name: string; port: string; since: number; more: number; can: boolean }
+/** Those fleets, the largest first, and how long the oil lasts with the ones at sea that it can bear: Infinity where the stock does not fall. */
+export interface LaidUp { fleets: FleetLaidUp[]; months: number }
+
+/**
+ * His fleets laid up to save oil (laidup.ts), and which of them the depots can bear at sea again (whole campaigns, the
+ * second night, 26 December 2026: Italy sent three fleets in from the OIL page in December 1939, the plain warning of the
+ * oil was gone a month later, and from then on the list asked for an order to them in fourteen months of twenty-eight,
+ * in amber. All three at sea would have emptied the same depots in eight months). Taken from the largest down: a fleet can
+ * sail while the oil then still lasts longer than it must for the plain row to go (DRY.yearOff), so that the one row does
+ * not call back the other. Nothing is written but the fleet's order for the asking, which is put back.
+ */
+export function fleetsLaidUp(g: Game, nat: string, v: StoresView | null): LaidUp {
+  const n = g.nations[nat], out: FleetLaidUp[] = [];
+  if (!v || !n?.alive || navyAllowance(g, nat) > 0) return { fleets: out, months: Infinity };
+  const b = v.oil, k = n.atWar.length ? 1 : RES.oil.need.peace;
+  let net = b.net;
+  const lasts = (at: number): number => (at >= 0 ? Infinity : b.stock / -at);
+  const atSeaBurn = (f: Fleet): number => { const was = f.stance; try { f.stance = f.duty === 'port' ? 'patrol' : f.duty; return whatIf(() => fleetBurn(g, f)).now * k; } finally { f.stance = was; } };
+  for (const f of g.fleets.filter((x) => x.nat === nat && shipCount(x.ships) > 0 && laidUp(g, x)).sort((p, q) => shipCount(q.ships) - shipCount(p.ships) || p.id - q.id)) {
+    const more = Math.max(0, atSeaBurn(f) - fleetBurn(g, f).harbour * k);
+    const can = b.met >= DRY.met && lasts(net - more) >= DRY.yearOff + 1;
+    if (can) net -= more;
+    out.push({ id: f.id, name: f.name, port: f.port, since: laidSince(g, f.id), more, can });
+  }
+  return { fleets: out, months: lasts(net) };
+}
+
+/** The chief's row for them: only when the oil can bear one or more of them at sea again. A press opens OIL, where each has its own order. */
+export function laidUpRow(g: Game, laid: LaidUp): { k: string; t: string; tip: string; cls: string; n: number; said: string } | null {
+  const can = laid.fleets.filter((f) => f.can), rest = laid.fleets.filter((f) => !f.can);
+  if (!can.length) return null;
+  const one = can.length === 1, name = can[0].name.toUpperCase(), burn = can.reduce((sum, f) => sum + f.more, 0), long = one ? `THE ${name} CAN SAIL AGAIN` : '';
+  return {
+    k: `page:${PAGE.oil}`, cls: 'laidup', n: can.length, said: `${one ? 'a fleet' : `${can.length} fleets`} laid up to save oil can sail again (OIL)`,
+    t: one ? (long.length <= 34 ? long : 'A FLEET CAN SAIL AGAIN') : `${can.length} FLEETS CAN SAIL AGAIN`,
+    tip: `You sent ${one ? 'it' : 'them'} into harbour to save oil: ${list(can.slice(0, 4).map((f) => `the ${f.name} at ${f.port} (${turnToDate(f.since).label})`).concat(can.length > 4 ? [`${can.length - 4} more`] : []))}. `
+      + `At sea ${one ? 'it burns' : 'they burn'} ${num(burn)} a month more, and the depots can bear that now: ${Number.isFinite(laid.months) ? `they would still last ${Math.floor(laid.months)} months` : 'the stock would not fall'}.`
+      + `${rest.length ? ` ${rest.length === 1 ? `The ${rest[0].name} is` : `The other ${rest.length} are`} better left in for now.` : ''} Click to open OIL and press SAIL AGAIN.`,
+  };
 }
 
 function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
