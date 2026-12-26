@@ -41,10 +41,10 @@ shopt -s nullglob
 STATUS=0
 if [ "$#" -eq 0 ]; then
   set -- "$ROOT/Tools/sea_show/stand-ins/convoy-night.json" "$ROOT/Tools/sea_show/stand-ins/wolf-pack-surrender.json" "$ROOT/Tools/sea_show/stand-ins/wolf-pack-abeam.json" \
-    "$ROOT/Tools/sea_show/stand-ins/wolf-pack-abandon.json" "$ROOT"/Tools/sea_show/recordings/*.json
+    "$ROOT/Tools/sea_show/stand-ins/wolf-pack-abandon.json" "$ROOT"/Tools/sea_show/recordings/convoy-*.json
   # (where the real nights' recordings are here at all, every night of the table is among them, so none of its lines goes
   # unasked for a name that matches no recording; a recording there with no line in the table convoy_looks_show fails)
-  REAL=("$ROOT"/Tools/sea_show/recordings/*.json)
+  REAL=("$ROOT"/Tools/sea_show/recordings/convoy-*.json)
   if [ "${#REAL[@]}" -gt 0 ] && [ -r "$CONVOY_LOOKS_NIGHTS" ]; then
     while IFS=$'\t' read -r NIGHT _; do
       case "$NIGHT" in '' | '#'*) continue ;; esac

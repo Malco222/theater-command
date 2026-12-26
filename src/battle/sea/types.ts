@@ -134,8 +134,9 @@ export type SeaTicket = FieldTicket<SeaPlace>;
 export type SeaSpeed = 'slow' | 'cruise' | 'flank';
 
 /** The ships turned side-on by one order, and the one course they steer (sim.ts sideOn): 'hand' is the side of the bearing
- *  to the enemy they steam to, + to starboard, and 'turned' the second they last went about. */
-export interface SideOn { hand: number; course: number; speed: number; turned: number; t: number }
+ *  to the enemy they steam to, + to starboard, and 'turned' the second they last went about. 'now': it is time (sim.ts
+ *  callTurns); until then they come on as ships with no order do. */
+export interface SideOn { hand: number; course: number; speed: number; turned: number; t: number; now: boolean }
 
 /** What a piece has been told to do. */
 export type SeaOrder =

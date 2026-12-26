@@ -12,6 +12,9 @@
 //     and none is left where she was;
 //   - of a ship that has turned, with the way she came told, it hangs round her turn as one laid all along does; without it
 //     (every plume behind a cut until 26 December 2026) it stood straight out astern, a pole beside a wake that curves;
+//   - under SetFilmFunnels (the row "seafunnels", 26 December 2026) the same plume is laid of the filmed fires' rolling smoke:
+//     as many pieces at the same places, neighbours never the same picture, thick at the funnel and haze astern, and an eye in
+//     the middle of it sees through; without it every frame is what it was;
 //   - a place or a time that is no number lays nothing;
 //   - and the scene calls them.
 //
@@ -327,6 +330,77 @@ int main(int Argc, char** Argv)
 		Check(std::max(Beside(True, Part), Beside(Part, True)) < 25.0, "told from just before the turn only, she came straight on until then", Say("%.0f m off it", std::max(Beside(True, Part), Beside(Part, True))));
 	}
 
+	std::printf("of the filmed smoke\n");
+	{
+		auto Laid = [&](Battle& Kit, bool bFilm, bool bFunnels, double Power, const Vec& Sees)
+		{
+			Set(Kit, Row);
+			Kit.SetFilm(bFilm, bFilm);
+			Kit.SetFilmFunnels(bFunnels);
+			Kit.TrailStart(0.0, 5, FunnelAt(0.0), Goes, "funnel", 4.0);
+			for (double T = 0.0; T < Cut + 1.0e-6; T += Tick)
+			{
+				Kit.TrailMove(T, 5, FunnelAt(T), Goes, Power);
+				Kit.Draw(T, Looking(Sees));
+			}
+			return Kit.Draw(Cut, Looking(Sees));
+		};
+		/** How thick a piece is: the most of its points. */
+		auto Thick = [](const Battle& Kit, int K)
+		{
+			int Most = 0;
+			for (int I = 0; I < Kit.PerPuff(); ++I) { Most = std::max(Most, static_cast<int>(Kit.Colours()[static_cast<size_t>((K * Kit.PerPuff() + I) * 4 + 3)])); }
+			return Most / 255.0;
+		};
+		Battle Round, Fires, Rolls;
+		const int Of = Laid(Round, false, false, 0.85, Eye), Beside_ = Laid(Fires, true, false, 0.85, Eye), Now_ = Laid(Rolls, true, true, 0.85, Eye);
+		Check(Of > 60 && Beside_ == Of && Round.Points().size() == Fires.Points().size() && Round.Colours() == Fires.Colours(), "the filmed fires alone leave a plume as it was, to the byte", Say("%.0f pieces", Beside_));
+		Battle Alone;
+		Set(Alone, Row);
+		Alone.SetFilmFunnels(true);
+		Alone.TrailStart(0.0, 5, FunnelAt(0.0), Goes, "funnel", 4.0);
+		Steam(Alone, 5, 0.0, Cut, Eye);
+		Check(Alone.Draw(Cut, Looking(Eye)) == Of && Alone.Colours() == Round.Colours(), "and so does the switch without them");
+		int Shown = 0, Twins = 0;
+		for (int K = 0; K < Now_; ++K)
+		{
+			const float* Each = Rolls.Films().data() + static_cast<size_t>(K * Battle::FilmTold);
+			Shown += std::fabs(Each[0] - 2.0f) < 0.1f ? 1 : 0;
+			Twins += K > 0 && std::fabs(Each[1] - Each[1 - Battle::FilmTold]) < 0.02f ? 1 : 0;
+		}
+		Check(Now_ <= Of && Now_ > 0.9 * Of && Shown == Now_, "with both, no more pieces than before, and each one a piece of the film", Say("%.0f, was %.0f", Now_, Of));
+		Check(Twins * 20 < Now_, "neighbours show different pictures of it", Say("%.0f pairs alike", Twins));
+		const std::vector<Vec> Was_ = Pieces(Round, Cut, Eye), Is = Pieces(Rolls, Cut, Eye);
+		Check(std::max(Beside(Was_, Is), Beside(Is, Was_)) < 6.0, "where the round ones were", Say("%.1f m off them at most", std::max(Beside(Was_, Is), Beside(Is, Was_))));
+		const Seen Full = Look(Rolls, Cut, FunnelAt(Cut), Eye), Soft = Look(Round, Cut, FunnelAt(Cut), Eye);
+		Battle Haze, Crawl;
+		Laid(Haze, true, true, 0.3, Eye);
+		Laid(Crawl, false, false, 0.3, Eye);
+		const Seen Thin = Look(Haze, Cut, FunnelAt(Cut), Eye), ThinWas = Look(Crawl, Cut, FunnelAt(Cut), Eye);
+		Check(Full.Much > 0.4 * Soft.Much && Full.Much < 1.1 * Soft.Much && Thin.Much < 0.7 * ThinWas.Much && Thin.Much < 0.5 * Full.Much, "dark at full power, a thin haze when she cruises", Say("%.1f against %.1f, and %.1f against %.1f", Full.Much, Soft.Much, Thin.Much, ThinWas.Much));
+		// (the camera astern of her, down in her smoke, looking along it at her)
+		const Vec In = FunnelAt(Cut) + Vec(-70.0, 20.0, 12.0);
+		Battle About;
+		const int Near = Laid(About, true, true, 0.85, In);
+		double Worst = 0.0;
+		for (int K = 0; K < Near; ++K)
+		{
+			Vec Mid, Side;
+			const int Each = About.PerPuff(), Ring = About.Ring();
+			for (int I = 0; I < Ring; ++I) { Mid = Mid + About.Points()[static_cast<size_t>(K * Each + Each - Ring + I)] * (1.0 / Ring); }
+			for (int I = 0; I < Ring; ++I) { const Vec Out = About.Points()[static_cast<size_t>(K * Each + Each - Ring + I)] - Mid; Side = Out.Length() > Side.Length() ? Out : Side; }
+			Worst = Side.Length() > 0.7 * (Mid - In).Length() ? std::max(Worst, Thick(About, K)) : Worst;
+		}
+		Check(Near > 30 && Worst > 0.02 && Worst < 0.2, "a piece wide across the picture is seen through", Say("the thickest %.2f", Worst));
+		bool bReal = true;
+		for (const Battle* Kit : { &Rolls, &Haze, &About })
+		{
+			for (const Vec& Each : Kit->Points()) { bReal = bReal && std::isfinite(Each.X) && std::isfinite(Each.Y) && std::isfinite(Each.Z); }
+			for (const float Each : Kit->Films()) { bReal = bReal && std::isfinite(Each); }
+		}
+		Check(bReal, "and every number of it is one");
+	}
+
 	std::printf("numbers that are none\n");
 	{
 		const double Nan = std::numeric_limits<double>::quiet_NaN();
@@ -347,6 +421,7 @@ int main(int Argc, char** Argv)
 	{
 		const std::string Scene = ReadAll(Root + "/Source/TheaterCommand/Battle/SeaBattle.cpp");
 		auto Has = [&](const char* Words) { return Scene.find(Words) != std::string::npos; };
+		Check(Has("bFilmedFunnels = SeaLookSwitches::TakeOnOffWhere(SeaLook, \"TheaterSeaFunnelFilm=\", bFilmedFires, &bRefused);") && Has("if (bFilmedFires && bFilmedFunnels)") && Has("Effects->SetFilmFunnels(true);"), "it lays them of the filmed smoke where its word and the filmed fires are there");
 		Check(Has("Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce, Way);") && Has("Wakes.Find(Ship.Key)") && Has("Kit->PlumeGone(Now, *It, bFunnelsAtOnce);"), "it lays a plume's past where one begins, along her wake, and takes away one that is no longer chosen");
 	}
 	std::printf("sea_plume_test: %s\n", Failed == 0 ? "all passed" : (std::to_string(Failed) + " failed").c_str());

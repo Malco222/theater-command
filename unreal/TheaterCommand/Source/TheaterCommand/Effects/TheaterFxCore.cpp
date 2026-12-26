@@ -11294,6 +11294,14 @@ namespace TheaterFx
 			Pl.RollRun = SafeNum(Num(Q + "roll_run", 4.0), 1.0, 64.0, 4.0);
 			Pl.OverlapWide = SafeNum(Num(Q + "overlap_wide", Pl.Overlap), Pl.Overlap, 6.0, Pl.Overlap);
 			Pl.WideFunnel = SafeNum(Num(Q + "wide_funnel_m", 8.0), Pl.Funnel + 0.1, 30.0, std::max(8.0, Pl.Funnel + 0.1));
+			Pl.FilmBig = SafeNum(Num(Q + "film.big", 0.0), 0.0, 4.0, 0.0);
+			Pl.FilmTorn = SafeNum(Num(Q + "film.torn", 0.0), 0.0, 1.0, 0.0);
+			Pl.FilmVeil = SafeNum(Num(Q + "film.veil", 1.0), 0.1, 4.0, 1.0);
+			Pl.FilmThin = SafeNum(Num(Q + "film.thin", 1.0), 0.0, 1.0, 1.0);
+			Pl.FilmClose = SafeNum(Num(Q + "film.close", 1.0), 0.0, 1.0, 1.0);
+			Pl.FilmWide = Range(Q + "film.close_wide", 0.3, 1.0);
+			Pl.FilmWide.A = SafeNum(Pl.FilmWide.A, 0.0, 100.0, 0.3);
+			Pl.FilmWide.B = SafeNum(Pl.FilmWide.B, Pl.FilmWide.A + 0.01, 101.0, Pl.FilmWide.A + 0.7);
 			Pl.SurgeRise = SafeNum(Num(Q + "surge.rise", 0.08), 0.005, 1.0, 0.08);
 			Pl.SurgeWithin = SafeNum(Num(Q + "surge.within_s", 5.0), 0.2, 60.0, 5.0);
 			Pl.SurgeFor = Range(Q + "surge.for_s", 15.0, 25.0);
@@ -12804,6 +12812,23 @@ namespace TheaterFx
 				// (its side away from the sun: darker and a little cool)
 				B.ShadowCol = Rgb(static_cast<float>(B.Col.R * P.ShadowOfLit * 0.96), static_cast<float>(B.Col.G * P.ShadowOfLit), static_cast<float>(B.Col.B * P.ShadowOfLit * 1.05));
 				B.ShadowK = P.ShadowK;
+			}
+			if (bFilmFunnels && bFilmSmoke && P.FilmBig > 0.0)
+			{
+				// (the same puff as a piece of the rolling smoke: each from its own moment of either film, every other one
+				// mirrored, so no two neighbours are the same picture. SetFilmFunnels)
+				B.Film = 2;
+				B.FilmFlip = (N & 1u) != 0u;
+				B.FilmFrom = D.U(0.0, 0.25 * FilmFrames) + ((N >> 1 & 1u) != 0u ? static_cast<double>(FilmFrames) : 0.0);
+				B.FilmPale = 1.0;
+				B.FilmVeil = P.FilmVeil;
+				B.FilmTorn = P.FilmTorn;
+				B.FilmBig = P.FilmBig;
+				B.FilmThin = P.FilmThin;
+				B.FilmClose = P.FilmClose;
+				B.FilmWide = P.FilmWide.A;
+				B.FilmWidest = P.FilmWide.B;
+				B.FilmSeat = B.From;
 			}
 			if (B.Born + B.Life > Tr.PlumeKeeps)
 			{
@@ -18705,19 +18730,19 @@ namespace TheaterFx
 	{
 		// The sea boiling over a ship as she goes under it (a size's spout.film_boil; 25 December 2026: low over the water and
 		// 150 m off, Spout's domes were white balls of cotton wool lying on it). Her air comes up in gusts for boil_s seconds:
-		// low rags of water torn up everywhere across the patch (rags), here and there a jet of water and air (jets), between
-		// them the sea beaten to white lace, which spreads and breaks up (lace), and off the top of it all a mist down the
-		// wind (mist). The lace is the filmed smoke in the water's white, as a big gun's blast lays it on the sea (GunBlast);
-		// the others are the filmed column of water, low and wide, high and narrow, or thin and slow. (The mist was that smoke
-		// too: from low on the water each piece of it was a pale plate with an edge, and three over each other a stack of them)
+		// low rags of water torn up everywhere across the patch (rags), here and there a jet of water and air (jets), and off
+		// the top of it all a mist down the wind (mist): each the filmed column of water, low and wide, high and narrow, or
+		// thin and slow. The white that lies on the sea between them is the spout's own foam and, over the ship, the sea
+		// closing (Battle/SeaClosing). (Filmed smoke in the water's white lay there too, and was the mist until 26 December:
+		// from low on the water a pale plate with an edge, an ice floe; from the deck's edge spilled milk)
 		auto Many = [&](const char* Key, double A, double B)
 		{
 			const Span S = Range(P + Key, A, B);
 			const int Least = static_cast<int>(SafeNum(S.A, 0.0, 60.0, A));
 			return D.Whole(Least, std::max(Least, static_cast<int>(SafeNum(S.B, 0.0, 60.0, B))));
 		};
-		const double Boils = SafeNum(Num(P + "boil_s", 7.0), 0.2, 60.0, 7.0), LaceAlpha = SafeNum(Num(P + "lace_alpha", 0.75), 0.0, 1.0, 0.75), MistAlpha = SafeNum(Num(P + "mist_alpha", 0.4), 0.0, 1.0, 0.4);
-		const Span LaceS = Range(P + "lace_s", 9.0, 16.0), MistS = Range(P + "mist_s", 4.0, 8.0);
+		const double Boils = SafeNum(Num(P + "boil_s", 7.0), 0.2, 60.0, 7.0), MistAlpha = SafeNum(Num(P + "mist_alpha", 0.4), 0.0, 1.0, 0.4);
+		const Span MistS = Range(P + "mist_s", 4.0, 8.0);
 		// (two and more gusts of air, and most of what comes up comes with one of them)
 		const int Gusts = 1 + static_cast<int>(Boils / 3.0);
 		auto Gust = [&]() { return T0 + (D.Whole(0, Gusts - 1) + D.U() * D.U()) * Boils / Gusts; };
@@ -18726,38 +18751,7 @@ namespace TheaterFx
 			const double Way = D.U(0.0, 2.0 * Pi), Off = Reach * (Least + (Most - Least) * std::sqrt(D.U()));
 			return Vec(At.X + std::cos(Way) * Off, At.Y + std::sin(Way) * Off, 0.0);
 		};
-		const int NLace = Many("lace", 3.0, 5.0), NRags = Many("rags", 9.0, 13.0), NJets = Many("jets", 2.0, 4.0), NMist = Many("mist", 2.0, 4.0);
-		for (int I = 0; I < NLace; ++I)
-		{
-			const Vec Spot = Place(0.0, 0.8);
-			const double Sea = Height(Spot.X, Spot.Y);
-			Bit B;
-			B.Film = 2;
-			B.FilmFlip = D.U() < 0.5;
-			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
-			B.FilmSeat = Vec(Spot.X, Spot.Y, Sea);
-			B.From = Vec(Spot.X, Spot.Y, Sea);
-			B.bAfloat = B.bFilmLies = true;
-			B.Born = T0 + 0.6 * Boils * D.U() * D.U();
-			B.Life = SafeNum(LaceS.Pick(D), 0.2, 120.0, 8.0);
-			B.FadeIn = 0.7;
-			B.RMid = Reach * D.U(0.38, 0.6);
-			B.R0 = 0.35 * B.RMid;
-			B.R1 = B.RMid * D.U(1.3, 1.7);
-			B.GrowBy = std::min(2.2, 0.4 * B.Life);
-			B.GrowEarly = 0.6;
-			B.Grow = 0.8;
-			B.Rise = B.Windage = 0.0;
-			B.Col = B.Col2 = Water * D.U(0.86, 0.96);
-			B.Alpha = LaceAlpha * D.U(0.8, 1.0);
-			B.Hold = 0.25;
-			B.FilmThins = 0.35;
-			B.Turn = D.U(-Pi, Pi);
-			B.FilmHotS = 0.3;
-			B.FilmPaint = 1.0;
-			B.FilmRollS = 4.0;
-			Bits.push_back(B);
-		}
+		const int NRags = Many("rags", 9.0, 13.0), NJets = Many("jets", 2.0, 4.0), NMist = Many("mist", 2.0, 4.0);
 		for (int I = 0; I < NRags + NJets + NMist; ++I)
 		{
 			const bool bJet = I >= NRags && I < NRags + NJets, bMist = I >= NRags + NJets;
@@ -19804,14 +19798,14 @@ namespace TheaterFx
 		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
 		// rag: never whole and see-through, for where such a piece hangs out of the column it is a pale flat ghost with an edge)
 		const double Old = Clamp01(Age / B.Life), Come = Clamp01(Age / std::max(B.FadeIn, 1e-3));
-		const double Solid = Clamp01(1.35 * std::min(Alpha / std::max(Come, 1e-3), B.Alpha)), Left = Clamp01(2.2 * Solid);
+		const double Solid = B.FilmVeil > 0.0 ? 1.0 : Clamp01(1.35 * std::min(Alpha / std::max(Come, 1e-3), B.Alpha)), Left = Clamp01(2.2 * Solid);
 		// (the smoke fills the middle three quarters of its picture)
 		const double Half = 1.35 * Rad * (0.3 + 0.7 * std::sqrt(Come)) * (0.4 + 0.6 * Left);
 		const bool bSlip = B.FilmWay.Dot(B.FilmWay) > 0.5; // (in an aircraft's slipstream: SlipBillow)
 		const bool bBlast = B.FilmHeat > 0.0; // (an aircraft blowing up: FilmBlast)
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
 		// it thin)
-		const double Eaten = (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
+		const double Eaten = B.FilmVeil > 0.0 ? B.FilmTorn * Clamp01(Age / 12.0) : (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
 		const double Thinned = B.FilmThins > 0.0 ? Clamp01((Old - B.FilmThins) / (1.0 - B.FilmThins)) : 0.0; // (Bit::FilmThins)
 		const double A = Veil * Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
@@ -23435,6 +23429,12 @@ namespace TheaterFx
 			const Rgb Lit = B.SunSide > 0.0 ? Rgb(LitOwn.R * Eye.SmokeLight.R, LitOwn.G * Eye.SmokeLight.G, LitOwn.B * Eye.SmokeLight.B) : Col * 1.8;
 			// (its young smoke, low over the fire, takes little of the light, as the soft puffs' did: Bit::SunBy)
 			const double Grown = B.SunBy > 0.0 ? B.SunYoung + (1.0 - B.SunYoung) * Clamp01((Age - B.SunFrom) / std::max(B.SunBy - B.SunFrom, 1e-3)) : 1.0;
+			if (B.FilmVeil > 0.0) // (a funnel's: PlumeMove)
+			{
+				const double In = Clamp01((2.0 * Rad / std::max(Dist, 1.0) - B.FilmWide) / std::max(B.FilmWidest - B.FilmWide, 1e-3));
+				A *= (1.0 - (1.0 - B.FilmClose) * In * In * (3.0 - 2.0 * In)) * (B.FilmThin + (1.0 - B.FilmThin) * Clamp01(2.0 * A));
+				return LaySmokeFilm(Slot, B, Age, P, B.FilmBig * Rad, Col, Col.Mix(Lit, static_cast<float>(Day)), B.Alpha, Eye, Clamp01(B.FilmVeil * A));
+			}
 			return LaySmokeFilm(Slot, B, Age, P, Rad, Col, Col.Mix(Lit, static_cast<float>(Day * (0.3 + 0.7 * Grown))), A, Eye);
 		}
 		double Outer = 1.0; // (how near the puff is to its cloud's edge: only a cloud's own fringe lets the sun through)

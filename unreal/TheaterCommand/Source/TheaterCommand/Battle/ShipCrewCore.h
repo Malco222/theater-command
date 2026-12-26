@@ -99,7 +99,12 @@ namespace ShipCrew
 		double Edge = 0.0; // how far out from her middle her side is there
 		bool bSheer = false; // nothing of hers lies outside him (Floor::Falls)
 		bool bWire = false;  // a guard rail stands there: his hands are on it
+		bool bHigh = false;  // far up over the deck beside her side, as a bridge's wing: nobody leaps from there
+		/** (Row 0, where nothing of hers lies outside him) how far out from her middle her plates are under his place, from his feet down,
+		 * each PlatesEvery metres, as far as they are known without a step a man would fall from. */
+		std::vector<float> Plates;
 	};
+	constexpr double PlatesEvery = 0.5;
 
 	struct Plan
 	{
@@ -139,6 +144,7 @@ namespace ShipCrew
 		enum class Is : uint8_t
 		{
 			AtPost, OnBeat, Down, Going, AtFire, Coming, Leaving, AtRail, OnRope, Dead, Away,
+			OnSide, // over the rail of a ship that rolls the other way, and down her plates sitting
 			AtEase, // off watch, on deck: before the gong
 			Called  // the gong has rung: on his way to his post
 		};
@@ -182,10 +188,25 @@ namespace ShipCrew
 		bool bBelow = false;  // (Away) he has not come up yet
 		bool bCalled = false; // he is not at his post yet, whatever he is doing
 		bool bCap = false;    // his helmet is not on his head yet
+
+		// (OnSide: Next, the seconds since he went for the rail)
+		Place Steel { 0.0, 1.0, 0.0 }; // which way out of her the plates he sits on face, a unit long
+		double Slips = 0.0;   // how fast he goes down them, metres a second
+		bool bScenes = false; // whoever took him over (TakeOver) has a man of his own come up where he goes into the sea
 	};
 
 	/** The two poses he is between and the second's share, for the bank (Body::At). */
 	void Shown(const Man& Of, int& OutA, int& OutB, float& OutShare);
+
+	/** A man who has come down her side: into the sea, or over the last of the plates that are known and off her. */
+	struct Went
+	{
+		uint32_t Seed = 0;
+		float Tall = 1.f;
+		Place At, Goes;      // in her own frame; metres a second
+		Place Steel { 0.0, 1.0, 0.0 }; // (Man::Steel)
+		bool bScenes = false; // (Man::bScenes)
+	};
 
 	/** A hose run out: from where it is screwed on, by the men who hold it, to its nozzle, and the water from there. */
 	struct Hose
@@ -244,8 +265,16 @@ namespace ShipCrew
 		bool Leaving() const { return bLost; }
 		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest of those with their hands on that
 		 * rail is taken off her and where he stood given. Never one who stands behind them, or higher up inside her: he would
-		 * fall through the deck. False: nobody stands at the rail within Reach metres of there. */
-		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
+		 * fall through the deck. Nor one on a bridge's wing (RailPlace::bHigh). False: nobody stands at the rail within Reach metres of there.
+		 * Where she has rolled so far the other way that her side is a slope under that rail, he does not leap: he climbs over and slides
+		 * down her plates (Man::Is::OnSide), still one of Men, and OutSlides says so; TakeWent tells when he is in the sea. (Without
+		 * OutSlides: he leaps all the same.) */
+		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed, bool* OutSlides = nullptr);
+		/** Her man of that number stands at the rail and climbs over it onto her side, as above. False: her side is no slope there, or he
+		 * is not at the rail. */
+		bool OverSide(size_t Which);
+		/** Those who have come down her side since this was last asked. */
+		std::vector<Went> TakeWent() { std::vector<Went> Out; Out.swap(Slid); return Out; }
 		/** Her man of that number in Men is off her. */
 		void Gone(size_t Which);
 		/** So many men still come up from below, once she is lost. */
@@ -272,6 +301,8 @@ namespace ShipCrew
 		std::vector<Party> Parties;
 		std::vector<Hose> Lines;
 		std::vector<Rope> Over;
+		std::vector<Went> Slid;   // since TakeWent
+		Place Vertical { 0.0, 0.0, 1.0 }; // the world's, in her own frame, as of the last Step
 		std::vector<Place> Burns; // where she was struck hard
 		std::vector<uint8_t> Taken[2];
 		std::vector<int> AtGuns; // by light gun: how many are at their posts there
@@ -303,6 +334,10 @@ namespace ShipCrew
 		void Do(Man& M, Move What, double From = 0.0);
 		void Fall(Man& M);
 		void Leave(Man& M);
+		/** Her plates on that side at X and Z: how far out of her middle, and which way out they face. False: not known there. */
+		bool PlatesAt(int Side, double X, double Z, double& OutY, Place& OutFaces) const;
+		/** On his way over the rail and down her side. */
+		void Slides(Man& M, double Dt, double (*SeaAt)(const void*, const Place&), const void* With);
 		/** He stands behind the others at her side, or found no place there: on to one that has come free nearer the rail. */
 		void MoveUp(Man& M);
 		bool Walk(Man& M, double Dt, double Speed, Move Gait);
