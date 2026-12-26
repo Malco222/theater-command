@@ -7774,6 +7774,11 @@ void ACampaignMapActor::LayRiverInksOwed()
 	bRiverInksOwed = false;
 }
 
+bool ACampaignMapActor::DrawsBordersNow() const
+{
+	return BordersDue != 0 && GFrameCounter >= BordersDue;
+}
+
 bool ACampaignMapActor::KeepRivers()
 {
 	// The rivers as BuildWaterways would lay them this moment, but for their courses: their ice is the winter's and their

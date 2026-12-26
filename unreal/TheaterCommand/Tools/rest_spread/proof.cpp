@@ -29,7 +29,12 @@ template <class T> struct TArray
 	int32 Num() const { return static_cast<int32>(D.size()); }
 	void Add(T&& Of) { D.push_back(std::move(Of)); }
 	void Add(const T& Of) { D.push_back(Of); }
-	void Insert(T&& Of, int32 At) { D.insert(D.begin() + At, std::move(Of)); }
+	void Insert(T&& Of, int32 At)
+	{
+		if (++Inserted > 1000000) { printf("FAULT  a step goes back on the list for ever\n"); exit(1); }
+		D.insert(D.begin() + At, std::move(Of));
+	}
+	static inline long Inserted = 0;
 	void RemoveAt(int32 At) { D.erase(D.begin() + At); }
 	void Reset() { D.clear(); }
 	bool Contains(const char* Of) const { return std::find(D.begin(), D.end(), Of) != D.end(); }
@@ -158,7 +163,16 @@ struct ACampaignMapActor
 	void SetTowns(int32) {}
 	void SetTownPlots(bool) {}
 	void SetInkAllowed(bool) {}
-	void SetHolders(const TArray<int32>& Holder, const TArray<int32>&, const TArray<int32>&, const TArray<int32>&) { Lay("holders", Holder.D); }
+	// ---- the borders: put off to the third frame after the ground changed hands (SetHolders)
+	uint64 BordersDue = 0;
+	int32 BordersDrawn = 0;
+	bool DrawsBordersNow() const;
+	void SetHolders(const TArray<int32>& Holder, const TArray<int32>&, const TArray<int32>&, const TArray<int32>&) 
+	{
+		const bool bLandLaid = Table.count("holders") > 0; // (a war that opens draws them at once)
+		if (Lay("holders", Holder.D) && bLandLaid) { BordersDue = GFrameCounter + 3; }
+	}
+	void BuildBorders() { ++BordersDrawn; Clock += Cost.count("borders") ? Cost["borders"] : 0.0; }
 	bool IsSeasonDue(int32 Turn) const { const auto Was = Table.find("season"); return Was == Table.end() || Was->second != std::vector<int32>{ Turn % 12 }; }
 	void ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>&, const FVector*) { Lay("armies", { View.Turn, View.Cuts }); }
 	void ShowAgents(const FCampaignView&) {}
@@ -283,8 +297,9 @@ struct ACampaignMapActor
 	bool AreSidesShown() const { return bSides; }
 	void ShowSides(bool, int32 Of) { Lay("sides", { Of }); }
 
-	void UpdateForCamera()
+	void UpdateForCamera(float, float, int32)
 	{
+#include "tick_borders.inc"
 #include "tick_rivers.inc"
 #include "tick_works.inc"
 	}
@@ -399,14 +414,26 @@ struct ACampaignPlayerController
 	void PlayerTick()
 	{
 #include "tell.inc"
+		const int32 PartsWere = RestNext;
+		const uint32 LayingWas = RestLaying;
 #include "step.inc"
 		if (bNextStop)
 		{
 			bNextStop = false;
 			WatchNextStep();
 		}
-		TheMap.UpdateForCamera();
+		// (the borders have their frame to themselves, but where END MONTH runs the whole list out in one)
+		const int32 Drawn = TheMap.BordersDrawn;
+#include "camera.inc"
+		const bool bPart = RestNext > PartsWere && LayingWas == RestLaying;
+		if (TheMap.BordersDrawn > Drawn && bPart)
+		{
+			(SpreadsRest() ? BesideBorders : BesideBordersAtOnce) += 1;
+		}
 	}
+	struct FEye { float GetDistance() const { return 0.0f; } float GetYaw() const { return 0.0f; } int32 GetFocus() const { return 0; } } TheEye;
+	const FEye* Eye = &TheEye;
+	int32 BesideBorders = 0, BesideBordersAtOnce = 0;
 	/** One frame: whatever was pressed in it, and its tick. */
 	void Frame(const std::function<void()>& Pressed = {})
 	{
@@ -484,7 +511,7 @@ namespace
 	{
 		Map.Cost = { { "holders", 0.05 }, { "armies", 0.2 }, { "season", 0.04 }, { "standing", 0.014 }, { "bridges", 0.02 }, { "civic", 0.0014 }, { "scars", 0.0011 }, { "left", 0.0034 },
 			{ "wrecked", 0.001 }, { "lights", 0.011 }, { "front", 0.016 }, { "works", 0.017 }, { "signs", 0.0019 }, { "lanes", 0.0014 }, { "columns", 0.018 }, { "bargains", 0.0073 },
-			{ "shroud", 0.019 }, { "rivers", 0.023 }, { "rivers laid", 0.16 }, { "mud", 0.048 }, { "skies", 0.002 } };
+			{ "shroud", 0.019 }, { "rivers", 0.023 }, { "rivers laid", 0.16 }, { "mud", 0.048 }, { "skies", 0.002 }, { "borders", 0.06 } };
 	}
 
 	/**
@@ -580,6 +607,7 @@ namespace
 		P.Settle();
 		Stood.push_back(P.TheMap.Seen());
 		Check(P.IsWhole(P.War.View), "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + ": the last table is not the war as it stands");
+		Check(P.BesideBorders == 0, "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + ": a part is laid beside the borders in " + std::to_string(P.BesideBorders) + " frames");
 		Check(P.TornSaves == 0, "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + ": the war was kept before the whole table was laid");
 		return Stood;
 	}
@@ -611,6 +639,7 @@ namespace
 			*One = 7;
 		}
 		View.Turn = 4; // (a new winter: the rivers' ice)
+		View.RegionHolder.D = { 3, 3 }; // (ground taken: the borders, three frames after)
 		View.bMud = true;
 		View.WeatherGround.D = { 3 };
 		View.RegionWorks.D = { 2, 2 };
@@ -619,7 +648,8 @@ namespace
 		P.FrameWork.clear();
 		Said.clear();
 		const int32 Paintings = P.TheMap.RiverPaintings, WorksWere = P.TheMap.WorksLaid;
-		P.Frame([&]() { P.FinishMonth(); });
+		P.bNextStop = true; // (no stop in it: the watch lays the month, where the game does)
+		P.Frame();
 		FMonth Out;
 		Out.Steps = P.Settle();
 		Out.Work = P.FrameWork;
@@ -660,8 +690,8 @@ int main(int Count, char** Args)
 	Check(Off.Told == On.Told, "the table is not told the same things in the same order");
 	Check(Off.Rivers == 2 && On.Rivers == 1, "the rivers are painted " + std::to_string(Off.Rivers) + " times at 0 and " + std::to_string(On.Rivers) + " at 1, not 2 and 1");
 	Check(Off.Works == 1 && On.Works == 1, "the works are stood " + std::to_string(Off.Works) + " times at 0 and " + std::to_string(On.Works) + " at 1, not once");
-	Check(Off.Steps == 2, "at 0 a month's end takes " + std::to_string(Off.Steps) + " frames after its own, not 2 (the rest, the save)");
-	Check(Worst(Off) > 0.2 && Worst(On) < 0.057, "the longest frame of the rest works " + std::to_string(Worst(Off) * 1000) + " ms at 0 and " + std::to_string(Worst(On) * 1000) + " at 1");
+	Check(Off.Steps == 3, "at 0 a month's end takes " + std::to_string(Off.Steps) + " frames after its own, not 3 (the season, the rest, the save)");
+	Check(Worst(Off) > 0.2 && Worst(On) < 0.0605, "the longest frame of the rest works " + std::to_string(Worst(Off) * 1000) + " ms at 0 and " + std::to_string(Worst(On) * 1000) + " at 1");
 	Check(On.Steps <= 14, "at 1 a month's end takes " + std::to_string(On.Steps) + " frames after its own");
 	double AllOff = 0.0, AllOn = 0.0;
 	for (const double One : Off.Work) { AllOff += One; }
@@ -672,6 +702,8 @@ int main(int Count, char** Args)
 	{
 		Check(On.Work[Index] > 0.0, "a frame laid nothing");
 	}
+	// (the borders are as long as the mud, and stand alone: at 0 in the save's frame, at 1 in one of their own)
+	Check(Off.Line.find(", 76 (the borders 60)") != std::string::npos && On.Line.find(", 76 (the borders 60), ") != std::string::npos, "the borders' frame is not told, or not alone: " + Off.Line + " / " + On.Line);
 	Check(Off.Line.find("tc.Speed.RestSpread 0: the rest of the table in 1 frames, the longest ") != std::string::npos && Off.Line.find("(the mud 48)") != std::string::npos, "at 0 the line reads: " + Off.Line);
 	Check(On.Line.find("tc.Speed.RestSpread 1: the rest of the table in ") != std::string::npos && On.Line.find("(the mud 48); all of it ") != std::string::npos
 		&& On.Line.find("(the ground and the armies 2") != std::string::npos && On.Line.find("(the season 40)") != std::string::npos && On.Line.find("(the rivers 23)") != std::string::npos, "at 1 the line reads: " + On.Line);
@@ -692,6 +724,7 @@ int main(int Count, char** Args)
 		Then.RegionWorks.D = { 2, 2 };
 		Then.bMud = true;
 		Then.WeatherGround.D = { 3 };
+		Then.RegionHolder.D = { 3, 3 };
 		P.War.View.Turn = 4;
 		P.War.View.Unseen = 9; // (the war as it stands is further on than the stop)
 		P.Month.Steps.Add({ Then });
@@ -704,7 +737,7 @@ int main(int Count, char** Args)
 		const int32 Frames = P.Settle();
 		const double Longest = *std::max_element(P.FrameWork.begin() + 1, P.FrameWork.end());
 		Check(P.IsWhole(Then), "a stop shows another war than its own");
-		Check(Way < 2 ? Frames == 0 && P.FrameWork[0] > 0.4 : Frames > 5 && P.FrameWork[0] < 0.23 && Longest < 0.07, "a stop at " + std::to_string(Way) + " takes " + std::to_string(Frames) + " frames after its own, the first "
+		Check(Way < 2 ? Frames == 0 && P.FrameWork[0] > 0.4 : Frames > 5 && P.FrameWork[0] < 0.26 && Longest < 0.0605, "a stop at " + std::to_string(Way) + " takes " + std::to_string(Frames) + " frames after its own, the first "
 			+ std::to_string(P.FrameWork[0] * 1000) + " ms and the longest after it " + std::to_string(Longest * 1000));
 		Check(P.TheMap.RiverPaintings - Paintings == (Way < 2 ? 2 : 1), "a stop paints the rivers " + std::to_string(P.TheMap.RiverPaintings - Paintings) + " times at " + std::to_string(Way));
 		Check(Said.size() == 1 && Said[0].find("A stop of the tour laid on the table, tc.Speed.RestSpread " + std::to_string(Way) + ": the rest of the table in " + (Way < 2 ? "1 frames" : "")) == 0, "a stop's line reads: " + (Said.empty() ? std::string("nothing") : Said[0]));

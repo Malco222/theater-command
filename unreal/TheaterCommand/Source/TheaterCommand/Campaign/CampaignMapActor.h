@@ -307,6 +307,8 @@ public:
 	 */
 	void LayInParts(bool bParts);
 	void LayRiverInksOwed();
+	/** (tc.Speed.RestSpread) Whether the borders put off by SetHolders are drawn as this frame's UpdateForCamera comes. */
+	bool DrawsBordersNow() const;
 	/** Rings in gold the capitals of fallen countries that the player would set free by taking them. */
 	void ShowFreeCapitals(const TArray<int32>& Capitals);
 	/** Rings the seas a fleet in hand can sail to, the one the pointer is over more brightly, and the fleet itself. None clears them. */
