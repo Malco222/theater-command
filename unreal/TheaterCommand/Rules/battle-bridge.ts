@@ -368,6 +368,8 @@
 //   (b on her men). fate, on a round that knocked out a tank (r kill): out (she stops, crew bail out), burn (she
 //   catches fire) or blow (she burns and her ammunition goes up), by her measured armour and the face struck (a hit in
 //   a German tank's rear burns and blows up more often). Looks only: draw it; where a kill round has none, draw your own.
+//   hid: [x, y, h], only on a round with no shooter (no k) that struck a vehicle: the window it came out of, h metres
+//   over its ground. Draw the launcher's flash and the shot from there.
 //   Poses, as the soldier's clips (battle-models/land/soldier/README.md): idle, walk, run, advance, creep, crawl, flee,
 //   fire_stand, fire_kneel, fire_prone, lmg_burst, throw_grenade, cower play as named; wait is kneeling, rifle up,
 //   watching (fire_kneel's aim held, no shot); hide is lying still in cover (fire_prone's aim held); observe a spotter

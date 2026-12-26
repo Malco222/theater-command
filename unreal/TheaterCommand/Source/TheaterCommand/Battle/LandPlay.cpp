@@ -515,7 +515,9 @@ namespace LandPlay
 		Round AtFire = R;
 		const Vec To = LandingOf(AtFire, Target, Normal);
 		Vec Facing;
-		const Vec At = MuzzleOf(S, R.T, R.W, Facing, To, R.N, R.G);
+		// (out of a window, by nobody seen: from there; bSeen: there is a place where its flash is drawn)
+		const Vec At = R.bHid ? Vec(R.HidX, R.HidY, HeightAt(R.HidX, R.HidY) + R.HidH) : MuzzleOf(S, R.T, R.W, Facing, To, R.N, R.G);
+		const bool bSeen = S >= 0 || R.bHid;
 		if (Facing.Length() < 0.5) Facing = (To - At).Unit();
 		const std::string Ground = GroundAt(At.X, At.Y);
 
@@ -597,11 +599,12 @@ namespace LandPlay
 				M.Name += std::string(":") + LauncherOf(Army, Here.HoldsTube && Here.HoldsTube(S));
 				if ((To - At).Length() > 1.0) M.Way = (To - At).Unit(); // (along his aim: his arms may still be on their way up, and the fire behind him would go into the ground)
 			}
-			if (S >= 0 && !bVeiled) OutFx.push_back(M);
+			else if (Here.bLaunchers && R.bHid) M.Name += std::string(":") + LauncherOf(Army, true);
+			if (bSeen && !bVeiled) OutFx.push_back(M);
 			// (a solid shot, the round Land draws as one: at armour, not the high explosive that men and houses get)
 			const LandFeed::Block* On = R.On >= 0 ? Rec->BlockOf(R.On) : nullptr;
 			const bool bAtArmour = (On && On->Kind == "arm") || (Target >= 0 && Rec->Tracks[static_cast<size_t>(Target)].IsVehicle() && R.R != Result::Miss);
-			if (Here.bSolidShots && (R.W == "tank" || R.W == "at") && S >= 0 && !bVeiled && bAtArmour)
+			if (Here.bSolidShots && (R.W == "tank" || R.W == "at") && bSeen && !bVeiled && bAtArmour)
 			{
 				Effect Shot;
 				Shot.T = R.T;
@@ -634,7 +637,7 @@ namespace LandPlay
 		const bool bOnVehicle = Target >= 0 && Rec->Tracks[static_cast<size_t>(Target)].IsVehicle() && R.R != Result::Miss;
 		// Which way it came: from its muzzle (the shooter where he stood when he fired).
 		Vec Facing;
-		const Vec From = MuzzleOf(S, R.T, R.W, Facing, At, R.N, R.G);
+		const Vec From = R.bHid ? Vec(R.HidX, R.HidY, HeightAt(R.HidX, R.HidY) + R.HidH) : MuzzleOf(S, R.T, R.W, Facing, At, R.N, R.G);
 		Vec Incoming = (At - From).Unit();
 		if ((At - From).Length() < 0.5) Incoming = Vec(0.0, 1.0, 0.0);
 		const std::string Model = By ? By->Model : std::string();

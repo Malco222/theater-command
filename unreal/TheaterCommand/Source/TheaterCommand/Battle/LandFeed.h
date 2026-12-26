@@ -196,6 +196,10 @@ namespace LandFeed
 		/** A sniper's one aimed round (release 2's sniper teams, the rules' sn: 1), and whether he still lies hidden as he
 		 * fires it (hd: 1): heard as a sniper's, and while hidden from where it arrives, never from his spot. */
 		bool bSn = false, bHd = false;
+		/** Fired at a vehicle by nobody seen (no K), out of a window (the rules' hid: [x, y, h]): the place, and how high
+		 * over its ground. Its flash and its shot are drawn from there, and heard there. */
+		bool bHid = false;
+		double HidX = 0.0, HidY = 0.0, HidH = 0.0;
 	};
 
 	struct Event

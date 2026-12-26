@@ -604,6 +604,14 @@ namespace LandFeed
 			Row.Hang = R["hang"].IsNumber() ? R["hang"].Num() : -1.0;
 			Row.bSn = R["sn"].Int(0) != 0;
 			Row.bHd = Row.bSn && R["hd"].Int(0) != 0;
+			const Json& Hid = R["hid"];
+			Row.bHid = Row.K < 0 && Hid.Items.size() == 3;
+			if (Row.bHid)
+			{
+				Row.HidX = Hid.Items[0].Num(0.0);
+				Row.HidY = Hid.Items[1].Num(0.0);
+				Row.HidH = Hid.Items[2].Num(1.4);
+			}
 		}
 
 		bool RoundBefore(const Round& A, const Round& B) { return A.T != B.T ? A.T < B.T : A.N < B.N; }

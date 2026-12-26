@@ -78,17 +78,22 @@ describe('a battle among houses', () => {
   };
 
   /** The battle to its end, and of the rifles', machine guns' and tanks' rounds drawn how many fly on through a house, and how many show who fired them. */
-  function fight(clearline: boolean): { end: string; rounds: number; through: number; kills: number; unseen: number; seen: number } {
+  function fight(clearline: boolean): { end: string; rounds: number; through: number; kills: number; unseen: number; seen: number; struck: number; byNobody: number; windows: number } {
     const L = livePiece('prokhorovka-1943', 14, { ...ROWS, clearline }), D = L.drill as unknown as { squads: Map<number, { men: M[]; veh: M[] }> };
     const solids = town(L), boxes = solids.map((q) => box(q.x, q.y, q.long, q.deep, q.yaw)), H = housesOf(boxes);
     expect(L.solids(solids)).toBe(solids.length);
     let last = 0;
-    const n = { rounds: 0, through: 0, kills: 0, unseen: 0, seen: 0 };
+    const n = { rounds: 0, through: 0, kills: 0, unseen: 0, seen: 0, struck: 0, byNobody: 0, windows: 0 }, cars = new Set(['tank', 'gun', 'lorry']);
     for (let i = 0; i < 60000 && !L.sim.over; i++) {
       L.sim.step();
       for (const r of L.drill!.rounds()) {
         if (r.n <= last) continue;
         last = r.n;
+        // (every vehicle struck by a tank, a gun or a launcher shows somebody who struck her, or a window he fired from)
+        if (r.r === 'kill' && (r.w === 'at' || r.w === 'tank') && r.ok !== undefined) {
+          const q = D.squads.get(r.on), v = q && [...q.men, ...q.veh].find((m) => m.k === r.ok && m.j === r.oj);
+          if (v && cars.has(v.role)) { n.struck++; if (r.hid) { n.windows++; expect(r.k).toBeUndefined(); expect(r.w).toBe('at'); } else if (r.k === undefined) n.byNobody++; }
+        }
         if (r.m || (r.w !== 'mg' && r.w !== 'rifle' && r.w !== 'tank')) continue;
         n.rounds++;
         if (r.r === 'kill') { n.kills++; if (r.k === undefined) n.unseen++; }
@@ -113,6 +118,10 @@ describe('a battle among houses', () => {
     expect(on.kills).toBeGreaterThan(0);
     // (off, every man who falls to small arms or a tank is shot by one who is drawn; on, by one who sees him where there is one)
     expect(on.unseen).toBeLessThan(on.kills * 0.6);
+    // (and no vehicle bursts into flames with nobody firing: the playtester's TANK16-1)
+    expect(on.struck).toBeGreaterThan(2);
+    expect(on.byNobody).toBe(0);
+    expect(off.windows).toBe(0);
   }, 240_000);
 });
 

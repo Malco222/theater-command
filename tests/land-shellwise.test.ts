@@ -109,6 +109,38 @@ describe('veterans hear it coming (looks only)', () => {
     expect(down[0]).toBeLessThan(l); expect(down[0]).toBeGreaterThanOrEqual(l - 3);
   });
 
+  it('sends men down who stand beside a mortar bomb, a while and no longer (the playtester\'s MEN15)', () => {
+    /** Of the men on their feet within 5 m of a mortar bomb, how many lie a battle second and two after it burst, and how many of those are up again 7 s after. */
+    const beside = (on: boolean): { sig: string; n: number; low: number; up: number } => {
+      const lies = (m: Lad): boolean => m.hp === 'flat' || LOW.has(m.pose), { b, d, in_ } = start(on, undefined, 7), out = { sig: '', n: 0, low: 0, up: 0 };
+      const bombs: { x: number; y: number; l: number }[] = [], due: { at: number; what: 'low' | 'up'; men: Lad[] }[] = [];
+      let seen = 0;
+      while (!b.over && b.t < 260) {
+        b.step();
+        for (const r of d.rounds()) if (r.n > seen) { seen = r.n; if (r.w === 'mortar' && r.hang === undefined) bombs.push(r); }
+        for (const a of bombs.splice(0)) {
+          if (b.t < a.l - 0.11) { bombs.push(a); continue; }
+          const men = [...in_.squads.values()].filter((q) => ['inf', 'mtn', 'eng'].includes(q.u.kind) && !q.u.team).flatMap((q) => q.men).filter((m) => m.fell === undefined && !lies(m) && Math.hypot(m.x - a.x, m.y - a.y) < 5);
+          if (men.length) { out.n += men.length; due.push({ at: a.l + 1, what: 'low', men }); }
+        }
+        for (const q of due.splice(0)) {
+          if (b.t < q.at) { due.push(q); continue; }
+          const left = q.men.filter((m) => m.fell === undefined);
+          if (q.what === 'low') { const lie = left.filter((m) => lies(m)); out.low += lie.length + q.men.length - left.length; due.push({ at: q.at + 6, what: 'up', men: lie }); }
+          else out.up += left.filter((m) => !lies(m)).length;
+        }
+      }
+      out.sig = sig(b);
+      return out;
+    };
+    const off = beside(false), on = beside(true);
+    expect(on.sig).toBe(off.sig);
+    expect(on.n).toBeGreaterThan(20);
+    expect(on.low / on.n).toBeGreaterThan(0.6);
+    expect(off.low / off.n).toBeLessThan(0.5);
+    expect(on.up).toBeGreaterThan(0);
+  }, 120_000);
+
   it('reads one experience, the same the nerve reads: less while its leaders are shot', () => {
     const { b } = start(true), u = b.units[0];
     u.xp = 0.6;

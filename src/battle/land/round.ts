@@ -203,6 +203,23 @@ export class Houses {
     return at;
   }
 
+  /**
+   * The walls a man in a house could fire on (x, y) from, near to far metres off: the middle of each that faces it (as far
+   * along it as a window may be), half a metre out.
+   */
+  windows(x: number, y: number, near: number, far: number): [number, number][] {
+    const out: [number, number][] = [], E = 0.5;
+    for (const b of this.boxes) {
+      if (b.wall || Math.hypot(x - b.x, y - b.y) > far + b.hl + b.hd) continue;
+      const ax = x - b.x, ay = y - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, U = b.hl + E, V = b.hd + E;
+      for (const [on, pu, pv] of [[Math.abs(u) > U + 4, Math.sign(u) * U, Math.max(-b.hd + 1.5, Math.min(b.hd - 1.5, 0.5 * v))], [Math.abs(v) > V + 4, Math.max(-b.hl + 1.5, Math.min(b.hl - 1.5, 0.5 * u)), Math.sign(v) * V]] as const) {
+        const px = b.x + pu * b.c - pv * b.s, py = b.y + pu * b.s + pv * b.c, d = Math.hypot(px - x, py - y);
+        if (on && d >= near && d <= far) out.push([px, py]);
+      }
+    }
+    return out;
+  }
+
   /** The way by those corners pulled straight, past each he need not touch (all along the inside of a yard, say), and its length. */
   private taut(way: readonly [number, number][], x: number, y: number, tx: number, ty: number, g: Girth, bad?: (x: number, y: number) => boolean): { pts: [number, number][]; len: number } {
     const pts: [number, number][] = [];

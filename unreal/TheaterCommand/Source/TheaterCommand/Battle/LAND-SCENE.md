@@ -3672,7 +3672,14 @@ and in Normandy nine in ten through a closed hedge bank. Now each shooter has a 
 - **Where a shut round goes** (`round`): it strikes what stands in the line and goes no further. A battery's gun lobs hers.
 - **Tanks** that see nobody for 4 s drive to a place near by where they would (`lookout`), clear of houses and mates.
 - **Who falls** is a man somebody is firing at, where there is one (`firedAt`), and is shot by the nearest who sees him.
-  Where nobody of that block does, the round has no shooter (`k` left out): it comes from an enemy who is not seen.
+  Where nobody of that block does, another tank, gun or launcher of its side with an open line fires it (`standIn`), and
+  at a vehicle a man on foot within 130 m, on his knee. Only then has the round no shooter (`k` left out): it comes from
+  an enemy who is not seen.
+- **A shot out of a window** (`lair`): a vehicle nobody at all has a line to, as in most towns, is struck out of a house
+  whose wall faces her, 8 to 160 m off, with none of her own men beside it. The round has `hid: [x, y, height]` and no
+  `k`; `LandPlay` draws the launcher's flash, its smoke and the shot from there, and it is heard there. Before, 23 of 35
+  vehicles struck in five battles burst into flames with nobody firing (the playtester's TANK16-1): none now, 12 of them
+  from a window. It is the middle of the wall, not a drawn window, so look on the Mac whether the flash sits right.
 - **One gun, one kill** (`took`, `OWN_LINE.reload`): a tank, a gun or a launcher whose shell has just taken somebody is
   loading for 5 s, and a kill in that time is a mate's, or nobody's who is seen. (Before, three of nine killing shells in
   Calabria and six of fifty in Kharkov came from a gun that had fired another at the same moment.)
@@ -3696,6 +3703,21 @@ Counted by `tools/land-lines/run.sh`, which looks along the lines by its own geo
 The tool must be given the field as the game lays it (the look words of the ship list), or Kharkov is open farmland. The
 drill costs the same within the measure's noise (`Houses.towns` lets a line over open country ask nothing). In a city about
 half as many bursts are drawn, as most men there see nobody. Test: `tests/land-clearline-r2.test.ts`.
+
+## Men who throw themselves down (release 2, inside the row `shellwise`)
+
+A mortar bomb used to mark its block "under fire", and a block on the move takes no notice of the mark: of men on their
+feet within 5 m of one, 26 of 100 lay down in the next four seconds of life, and the rest walked on past the smoke (the
+playtester's MEN15). `Drill.flinch` now goes by each burst, from the one place that writes every round down (`book`):
+
+- Men on foot within reach (`FLINCH.reach`: mortar 22 m, tank shell 16, grenade 9, gun 30) go down, each at his own
+  moment, 0.2 to 1.2 s of life after the bang, all of them close by and a third at the edge. He lies 2 to 6 s, longer
+  the nearer it was and the greener he is, then runs on. It is `m.hug`, the far guns' own mark, so `back()` knows it.
+- One in a trench ducks below its edge sooner and is up again sooner.
+- A battalion marching far from the enemy goes in files 10 m apart, not in one pack ten metres wide.
+
+Within 5 m of a mortar bomb 78 of 100 are flat after four seconds now. Five battles have the same winners and lengths and
+lose the same men within one. Looks only. The playtester's counts: `shell.py` in the kit's round16.
 
 ## White winter paint on vehicles (release 2, on from the update after 26 December's: row `whitewash`)
 
